@@ -5,6 +5,13 @@ manufacturer) runs on. [docs/function-inventory.md](docs/function-inventory.md) 
 program in the old system and [docs/functional/](docs/functional/) describes how they work.
 The [README](README.md) covers the stack, layout, and commands.
 
+## Parity with OrderlineBOX
+
+`data/parity.json` tracks, program by program, how far RL One is from doing what OrderlineBOX
+does. Use the [parity](.agents/skills/parity/SKILL.md) skill to report progress, pick what to
+build next, or look up how OrderlineBOX does something, and whenever a change adds or changes
+RPCs, staff screens, or browser tests: the tracker is updated in the same pull request.
+
 ## Land every change
 
 When a task changes files in this repository, finish it with the
@@ -21,6 +28,7 @@ only.
 | Run the stack | `pnpm dev` (`alchemy dev`; prints the website URL) |
 | Lint and format | `pnpm lint` (check), `pnpm format` (fix) |
 | Typecheck | `pnpm typecheck` |
+| Parity with OrderlineBOX | `pnpm parity` (`next`, `show <program>`, `check`) |
 | Tests | `pnpm test` (needs the migrated local database) |
 | Browser tests | `pnpm e2e` (boots the stack and runs Playwright in `apps/e2e`) |
 | Deploy | staging deploys itself from `main`; see [docs/ci.md](docs/ci.md) |
