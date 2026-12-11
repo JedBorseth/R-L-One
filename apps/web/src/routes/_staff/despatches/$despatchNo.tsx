@@ -1,0 +1,119 @@
+import type { DespatchLine } from "@rl-one/domain";
+import { createFileRoute } from "@tanstack/react-router";
+import { type Column, DataTable } from "@/components/data-table";
+import { DetailList } from "@/components/detail-list";
+import { CustomerLink, InvoiceLink, OrderLink, PartLink } from "@/components/links";
+import { Page, Section } from "@/components/page";
+import { ErrorMessage, QueryView } from "@/components/query-view";
+import { StatusBadge } from "@/components/status-badge";
+import { date, dateTime, money, qty, text } from "@/lib/format";
+import { RlOneClient } from "@/rpc-client";
+
+export const Route = createFileRoute("/_staff/despatches/$despatchNo")({
+  component: DespatchNotePage,
+});
+
+const lineColumns: ReadonlyArray<Column<DespatchLine>> = [
+  {
+    header: "Order / line",
+    cell: (l) => <OrderLink orderNo={l.orderNo}>{`${l.orderNo}/${l.lineNo}`}</OrderLink>,
+  },
+  { header: "Customer PO", cell: (l) => text(l.customerPo) },
+  { header: "Part", cell: (l) => <PartLink partId={l.partId}>{l.partNo}</PartLink> },
+  { header: "Description", cell: (l) => text(l.description), className: "max-w-xs truncate" },
+  { header: "Due", cell: (l) => date(l.dueOn) },
+  { header: "Quantity", cell: (l) => qty(l.quantity), numeric: true },
+  { header: "Closed line", cell: (l) => (l.completeLine ? "Yes" : "No") },
+  {
+    header: "Pallets",
+    cell: (l) => l.pallets.map((p) => `${p.palletId}×${qty(p.quantity)}`).join(", ") || "—",
+    className: "font-mono text-xs",
+  },
+];
+
+function DespatchNotePage() {
+  const { despatchNo } = Route.useParams();
+  const no = Number(despatchNo);
+  if (!Number.isInteger(no) || no <= 0) {
+    return (
+      <Page title="Despatch note">
+        <ErrorMessage message={`"${despatchNo}" is not a despatch note number.`} />
+      </Page>
+    );
+  }
+  return <DespatchDetailView despatchNo={no} />;
+}
+
+function DespatchDetailView({ despatchNo }: { despatchNo: number }) {
+  const atom = RlOneClient.query("getDespatch", { despatchNo });
+  return (
+    <QueryView atom={atom}>
+      {(d) => {
+        const address = d.deliveryAddress;
+        return (
+          <Page
+            title={
+              <span className="flex flex-wrap items-center gap-2">
+                Despatch note <span className="font-mono">{d.despatchNo}</span>
+                <StatusBadge status={d.status} />
+              </span>
+            }
+            description="Despatch note and bill of lading data."
+          >
+            <Section title="Despatch">
+              <DetailList
+                items={[
+                  [
+                    "Customer",
+                    <span key="c">
+                      <CustomerLink code={d.customerCode} /> {d.customerName}
+                    </span>,
+                  ],
+                  ["Despatch date", date(d.despatchDate)],
+                  ["Haulier", text(d.haulier)],
+                  [
+                    "Deliver to",
+                    address
+                      ? [
+                          address.number ? `${address.number}. ${address.name}` : address.name,
+                          ...address.addressLines,
+                          address.postcode,
+                          address.phone,
+                        ]
+                          .filter(Boolean)
+                          .join("\n")
+                      : "Account address",
+                  ],
+                  [
+                    "Invoice",
+                    d.invoiceNo ? (
+                      <span key="i" className="flex items-center gap-1">
+                        <InvoiceLink invoiceNo={d.invoiceNo} />
+                        {d.invoiceStatus && <StatusBadge status={d.invoiceStatus} />}
+                      </span>
+                    ) : (
+                      "—"
+                    ),
+                  ],
+                  ["Invoice total", money(d.invoiceTotal)],
+                  ["Lines", d.lineCount],
+                  ["Total quantity", qty(d.totalQuantity)],
+                  ["Narrative", text(d.narrative)],
+                  ["Created", dateTime(d.createdAt)],
+                ]}
+              />
+            </Section>
+            <Section title="Lines">
+              <DataTable
+                rows={d.lines}
+                columns={lineColumns}
+                rowKey={(l) => l.id}
+                empty="No lines."
+              />
+            </Section>
+          </Page>
+        );
+      }}
+    </QueryView>
+  );
+}

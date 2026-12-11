@@ -35,7 +35,7 @@ test.describe("signed out", () => {
 test("shows who is signed in, and signs out", async ({ page }) => {
   // Its own session: signing out revokes it, and the shared one is in use by other tests.
   await signIn(page.request);
-  await page.goto("/");
+  await page.goto("/customers");
   await expect(page.getByTestId("signed-in-as")).toHaveText(TEST_EMAIL);
   // The customer list renders in the browser only: once it shows, React has hydrated.
   await expect(page.getByRole("table").or(page.getByText("No customers yet."))).toBeVisible();

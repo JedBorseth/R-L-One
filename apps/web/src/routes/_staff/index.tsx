@@ -1,121 +1,135 @@
-import { useAtomSet, useAtomValue } from "@effect/atom-react";
-import { ClientOnly, createFileRoute } from "@tanstack/react-router";
-import * as Exit from "effect/Exit";
-import * as AsyncResult from "effect/reactivity/AsyncResult";
-import { type FormEvent, useState } from "react";
-import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table";
-import { createCustomerAtom, customersAtom, customersKey } from "@/rpc-client";
+import type { IsoDate } from "@rl-one/domain";
+import { createFileRoute, Link, type LinkProps } from "@tanstack/react-router";
+import type * as AsyncResult from "effect/reactivity/AsyncResult";
+import type * as Atom from "effect/reactivity/Atom";
+import { Page, Section } from "@/components/page";
+import { QueryView } from "@/components/query-view";
+import { Skeleton } from "@/components/ui/skeleton";
+import { todayIso } from "@/lib/format";
+import { navigation } from "@/lib/navigation";
+import { coverage } from "@/lib/orderline-coverage";
+import { RlOneClient } from "@/rpc-client";
 
-export const Route = createFileRoute("/_staff/")({ component: CustomersPage });
+export const Route = createFileRoute("/_staff/")({ component: DashboardPage });
 
-function CustomersPage() {
+/** Counts come from list RPCs capped at this many rows. */
+const CAP = 500;
+
+function DashboardPage() {
+  const today = todayIso() as IsoDate;
+  const inRlOne = coverage.filter((r) => r.status === "screen" || r.status === "view").length;
+
   return (
-    <main className="mx-auto max-w-3xl space-y-6 px-4 py-10">
-      <header>
-        <h1 className="text-3xl font-semibold tracking-tight">Customers</h1>
-        <p className="text-muted-foreground mt-1 text-sm">
-          TanStack Start → AtomRpc → Effect RPC worker → @effect/sql-pg → Postgres
+    <Page title="Dashboard" description="Today's work at a glance, and every screen in RL One.">
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        <CountTile
+          title="Open sales orders"
+          to="/orders"
+          atom={RlOneClient.query("listSalesOrders", { status: "open", limit: CAP })}
+        />
+        <CountTile
+          title="Lines ready to despatch"
+          to="/despatch"
+          atom={RlOneClient.query("listDespatchableLines", { limit: CAP })}
+        />
+        <CountTile
+          title="Outstanding works orders"
+          to="/jobs"
+          atom={RlOneClient.query("listWorksOrders", { outstandingOnly: true, limit: CAP })}
+        />
+        <CountTile
+          title="Job sheets to print"
+          to="/jobs"
+          atom={RlOneClient.query("listWorksOrders", {
+            outstandingOnly: true,
+            jobSheetPrinted: false,
+            limit: CAP,
+          })}
+        />
+        <CountTile
+          title="Invoices awaiting print"
+          to="/invoices"
+          atom={RlOneClient.query("listInvoices", { status: "awaiting_print", limit: CAP })}
+        />
+        <CountTile
+          title="CRM tasks due"
+          to="/crm"
+          atom={RlOneClient.query("listCrmTasks", { dueOnOrBefore: today, limit: CAP })}
+        />
+        <CountTile
+          title="Outstanding purchase orders"
+          to="/purchase-orders"
+          atom={RlOneClient.query("listPurchaseOrders", { outstandingOnly: true, limit: CAP })}
+        />
+        <CountTile
+          title="Parts below minimum"
+          to="/stock/valuation"
+          atom={RlOneClient.query("minimumStockList", {})}
+        />
+      </div>
+
+      <Section
+        title="Progress vs OrderlineBOX"
+        actions={
+          <Link to="/progress" className="text-primary text-sm underline-offset-4 hover:underline">
+            See every menu entry
+          </Link>
+        }
+      >
+        <p className="text-sm">
+          <span className="text-2xl font-semibold tabular-nums">{inRlOne}</span>
+          <span className="text-muted-foreground">
+            {" "}
+            of {coverage.length} OrderlineBOX menu entries have a screen in RL One.
+          </span>
         </p>
-      </header>
-      <NewCustomerForm />
-      {/* The query runs in the browser only: the server has no /rpc origin to call. */}
-      <ClientOnly fallback={<LoadingCustomers />}>
-        <CustomerTable />
-      </ClientOnly>
-    </main>
-  );
-}
+      </Section>
 
-function NewCustomerForm() {
-  const createCustomer = useAtomSet(createCustomerAtom, { mode: "promiseExit" });
-  const [code, setCode] = useState("");
-  const [name, setName] = useState("");
-  const [error, setError] = useState<string | null>(null);
-
-  const submit = async (event: FormEvent) => {
-    event.preventDefault();
-    setError(null);
-    const exit = await createCustomer({
-      // The server re-validates with the same schema; branded here for the type.
-      payload: { code: code.trim().toUpperCase() as never, name: name.trim() },
-      reactivityKeys: [customersKey],
-    });
-    if (Exit.isSuccess(exit)) {
-      setCode("");
-      setName("");
-    } else {
-      setError("Could not create the customer. Is the code already taken, or not A–Z/0–9?");
-    }
-  };
-
-  return (
-    <Card>
-      <CardHeader>
-        <CardTitle>New customer</CardTitle>
-        <CardDescription>Account codes are 1–10 letters or digits.</CardDescription>
-      </CardHeader>
-      <CardContent>
-        <form onSubmit={submit} className="flex flex-col gap-4 sm:flex-row sm:items-end">
-          <div className="grid gap-2 sm:w-40">
-            <Label htmlFor="code">Code</Label>
-            <Input id="code" value={code} onChange={(e) => setCode(e.target.value)} />
-          </div>
-          <div className="grid flex-1 gap-2">
-            <Label htmlFor="name">Name</Label>
-            <Input id="name" value={name} onChange={(e) => setName(e.target.value)} />
-          </div>
-          <Button type="submit">Add</Button>
-        </form>
-        {error && <p className="text-destructive mt-3 text-sm">{error}</p>}
-      </CardContent>
-    </Card>
-  );
-}
-
-function LoadingCustomers() {
-  return <p className="text-muted-foreground text-sm">Loading customers…</p>;
-}
-
-function CustomerTable() {
-  const result = useAtomValue(customersAtom);
-
-  return AsyncResult.builder(result)
-    .onInitial(() => <LoadingCustomers />)
-    .onFailure(() => <p className="text-destructive text-sm">Couldn't load customers.</p>)
-    .onSuccess((customers) =>
-      customers.length === 0 ? (
-        <p className="text-muted-foreground text-sm">No customers yet.</p>
-      ) : (
-        <Table>
-          <TableHeader>
-            <TableRow>
-              <TableHead>Code</TableHead>
-              <TableHead>Name</TableHead>
-              <TableHead className="text-right">Added</TableHead>
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {customers.map((c) => (
-              <TableRow key={c.code}>
-                <TableCell className="font-mono">{c.code}</TableCell>
-                <TableCell>{c.name}</TableCell>
-                <TableCell className="text-right">{c.createdAt.toLocaleDateString()}</TableCell>
-              </TableRow>
+      {navigation.slice(1).map((section) => (
+        <Section key={section.title} title={section.title}>
+          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+            {section.items.map((item) => (
+              <Link
+                key={item.title}
+                to={item.to}
+                className="hover:bg-accent flex gap-3 rounded-lg border p-3 transition-colors"
+              >
+                <item.icon className="text-muted-foreground mt-0.5 size-4 shrink-0" />
+                <div>
+                  <div className="text-sm font-medium">{item.title}</div>
+                  <div className="text-muted-foreground text-xs">{item.description}</div>
+                </div>
+              </Link>
             ))}
-          </TableBody>
-        </Table>
-      ),
-    )
-    .render();
+          </div>
+        </Section>
+      ))}
+    </Page>
+  );
+}
+
+function CountTile<E>({
+  title,
+  to,
+  atom,
+}: {
+  title: string;
+  to: NonNullable<LinkProps["to"]>;
+  atom: Atom.Atom<AsyncResult.AsyncResult<ReadonlyArray<unknown>, E>>;
+}) {
+  return (
+    <Link to={to} className="bg-card hover:bg-accent rounded-xl border p-4 transition-colors">
+      <div className="text-muted-foreground text-sm">{title}</div>
+      <div className="mt-2 text-3xl font-semibold tabular-nums">
+        <QueryView
+          atom={atom}
+          loading={
+            <Skeleton role="status" aria-busy="true" aria-label="Loading" className="h-9 w-16" />
+          }
+        >
+          {(rows) => (rows.length >= CAP ? `${CAP}+` : rows.length)}
+        </QueryView>
+      </div>
+    </Link>
+  );
 }

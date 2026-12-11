@@ -1,0 +1,149 @@
+import type { InvoiceLine, InvoiceSummary } from "@rl-one/domain";
+import { createFileRoute } from "@tanstack/react-router";
+import { type Column, DataTable } from "@/components/data-table";
+import { DetailList } from "@/components/detail-list";
+import { CustomerLink, DespatchLink, InvoiceLink, OrderLink, PartLink } from "@/components/links";
+import { Page, ReadOnlyNote, Section } from "@/components/page";
+import { ErrorMessage, QueryView } from "@/components/query-view";
+import { StatusBadge } from "@/components/status-badge";
+import { date, dateTime, label, money, price, qty, text } from "@/lib/format";
+import { RlOneClient } from "@/rpc-client";
+
+export const Route = createFileRoute("/_staff/invoices/$invoiceNo")({ component: InvoicePage });
+
+const lineColumns: ReadonlyArray<Column<InvoiceLine>> = [
+  { header: "Line", cell: (l) => l.lineNo, numeric: true },
+  {
+    header: "Part",
+    cell: (l) => (l.partId && l.partNo ? <PartLink partId={l.partId}>{l.partNo}</PartLink> : "—"),
+  },
+  {
+    header: "Description",
+    cell: (l) => (
+      <span>
+        {text(l.description)}
+        {l.isCharge && <span className="text-muted-foreground ml-1 text-xs">(charge)</span>}
+      </span>
+    ),
+    className: "max-w-sm whitespace-normal",
+  },
+  { header: "Quantity", cell: (l) => qty(l.quantity), numeric: true },
+  { header: "Price", cell: (l) => `${price(l.price)} ${l.priceUnitCode}`, numeric: true },
+  { header: "Goods", cell: (l) => money(l.goodsValue), numeric: true },
+  {
+    header: "Tax code",
+    cell: (l) => (l.taxCode ? `${l.taxCode} (${qty(l.taxRatePct)}%)` : "—"),
+  },
+  { header: "Tax", cell: (l) => money(l.taxValue), numeric: true },
+];
+
+const creditColumns: ReadonlyArray<Column<InvoiceSummary>> = [
+  { header: "Credit note", cell: (c) => <InvoiceLink invoiceNo={c.invoiceNo} /> },
+  { header: "Date", cell: (c) => date(c.invoiceDate) },
+  { header: "Goods", cell: (c) => money(c.goodsTotal), numeric: true },
+  { header: "Tax", cell: (c) => money(c.taxTotal), numeric: true },
+  { header: "Total", cell: (c) => money(c.total), numeric: true },
+  { header: "Status", cell: (c) => <StatusBadge status={c.status} /> },
+];
+
+function InvoicePage() {
+  const { invoiceNo } = Route.useParams();
+  const no = Number(invoiceNo);
+  if (!Number.isInteger(no) || no <= 0) {
+    return (
+      <Page title="Invoice">
+        <ErrorMessage message={`"${invoiceNo}" is not an invoice number.`} />
+      </Page>
+    );
+  }
+  return <InvoiceDetailView invoiceNo={no} />;
+}
+
+function InvoiceDetailView({ invoiceNo }: { invoiceNo: number }) {
+  const atom = RlOneClient.query("getInvoice", { invoiceNo });
+  return (
+    <QueryView atom={atom}>
+      {(inv) => (
+        <Page
+          title={
+            <span className="flex flex-wrap items-center gap-2">
+              {label(inv.type)} <span className="font-mono">{inv.invoiceNo}</span>
+              <StatusBadge status={inv.status} />
+            </span>
+          }
+          description={inv.customerName}
+        >
+          <Section title="Totals">
+            <DetailList
+              items={[
+                ["Goods", money(inv.goodsTotal)],
+                ["Tax", money(inv.taxTotal)],
+                ["Total", `${money(inv.total)} ${inv.currencyCode}`],
+              ]}
+            />
+          </Section>
+          <Section title="Details">
+            <DetailList
+              items={[
+                [
+                  "Customer",
+                  <span key="c">
+                    <CustomerLink code={inv.customerCode} /> {inv.customerName}
+                  </span>,
+                ],
+                ["Date", date(inv.invoiceDate)],
+                [
+                  "Despatch note",
+                  inv.despatchNo ? <DespatchLink key="d" despatchNo={inv.despatchNo} /> : "—",
+                ],
+                [
+                  "Sales order",
+                  inv.salesOrderNo ? <OrderLink key="o" orderNo={inv.salesOrderNo} /> : "—",
+                ],
+                ["Customer PO", text(inv.customerPo)],
+                [
+                  "Credits invoice",
+                  inv.creditedInvoiceNo ? (
+                    <InvoiceLink key="ci" invoiceNo={inv.creditedInvoiceNo} />
+                  ) : (
+                    "—"
+                  ),
+                ],
+                ["Printed", dateTime(inv.printedAt)],
+                ["Posted", dateTime(inv.postedAt)],
+                ["Posting reference", text(inv.postingRef)],
+                ["Narrative", text(inv.narrative)],
+                ...(inv.type === "credit_note"
+                  ? ([["Goods returned", inv.returnGoods ? "Yes" : "No"]] as const)
+                  : []),
+                ["Created", dateTime(inv.createdAt)],
+              ]}
+            />
+          </Section>
+          <Section title="Lines">
+            <DataTable
+              rows={inv.lines}
+              columns={lineColumns}
+              rowKey={(l) => l.id}
+              empty="No lines."
+            />
+          </Section>
+          {inv.creditNotes.length > 0 && (
+            <Section title="Credit notes against this invoice">
+              <DataTable
+                rows={inv.creditNotes}
+                columns={creditColumns}
+                rowKey={(c) => c.invoiceNo}
+              />
+            </Section>
+          )}
+          <ReadOnlyNote>
+            View only for now: marking printed or posted, crediting and voiding are done through the
+            backend (markInvoicesPrinted, markInvoicesPosted, createCreditNote, voidInvoice); forms
+            come next.
+          </ReadOnlyNote>
+        </Page>
+      )}
+    </QueryView>
+  );
+}

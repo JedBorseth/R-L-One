@@ -1,0 +1,92 @@
+import { type Machine, MachineCapability } from "@rl-one/domain";
+import { createFileRoute } from "@tanstack/react-router";
+import * as Schema from "effect/Schema";
+import { type Column, DataTable } from "@/components/data-table";
+import { CheckboxFilter, FilterBar, SelectFilter } from "@/components/filters";
+import { Page, ReadOnlyNote, Section } from "@/components/page";
+import { QueryView } from "@/components/query-view";
+import { StatusBadge } from "@/components/status-badge";
+import { label, money, qty, text } from "@/lib/format";
+import { RlOneClient } from "@/rpc-client";
+
+const MachinesSearch = Schema.Struct({
+  capability: Schema.optional(MachineCapability),
+  inactive: Schema.optional(Schema.Boolean),
+});
+
+export const Route = createFileRoute("/_staff/setup/machines")({
+  validateSearch: Schema.toStandardSchemaV1(MachinesSearch),
+  component: MachinesPage,
+});
+
+const columns: ReadonlyArray<Column<Machine>> = [
+  { header: "Code", cell: (m) => <span className="font-mono">{m.code}</span> },
+  { header: "Description", cell: (m) => text(m.description) },
+  { header: "Operation", cell: (m) => text(m.operationCode) },
+  { header: "Cost centre", cell: (m) => text(m.costCentreCode) },
+  { header: "Crew", cell: (m) => qty(m.operators), numeric: true },
+  { header: "Run speed (/h)", cell: (m) => qty(m.runSpeed), numeric: true },
+  { header: "Setup (min)", cell: (m) => qty(m.setupMinutes), numeric: true },
+  { header: "Hours / day", cell: (m) => qty(m.hoursPerDay), numeric: true },
+  { header: "Labour /h", cell: (m) => money(m.labourRate), numeric: true },
+  { header: "Variable /h", cell: (m) => money(m.variableRate), numeric: true },
+  { header: "Fixed /h", cell: (m) => money(m.fixedRate), numeric: true },
+  {
+    header: "Capabilities",
+    cell: (m) => (m.capabilities.length ? m.capabilities.map(label).join(", ") : "—"),
+    className: "max-w-48 whitespace-normal",
+  },
+  {
+    header: "Planned on",
+    cell: (m) => (m.isPlanningResource ? "Self" : text(m.planningResourceCode)),
+  },
+  { header: "Status", cell: (m) => <StatusBadge status={m.active ? "live" : "inactive"} /> },
+];
+
+function MachinesPage() {
+  const search = Route.useSearch();
+  const navigate = Route.useNavigate();
+  const setSearch = (patch: Partial<typeof search>) =>
+    navigate({ search: (prev) => ({ ...prev, ...patch }), replace: true });
+
+  const atom = RlOneClient.query("listMachines", {
+    ...(search.capability ? { capability: search.capability } : {}),
+    ...(search.inactive ? { includeInactive: true } : {}),
+  });
+
+  return (
+    <Page
+      title="Machines"
+      description="Machines (WIPm002) with speeds, crews, rates, capabilities and the planning resource that carries them."
+    >
+      <Section title="Machines">
+        <div className="space-y-4">
+          <FilterBar>
+            <SelectFilter
+              label="Capability"
+              value={search.capability}
+              options={MachineCapability.literals}
+              onChange={(capability) => setSearch({ capability })}
+            />
+            <CheckboxFilter
+              label="Include inactive"
+              checked={search.inactive ?? false}
+              onChange={(inactive) => setSearch({ inactive: inactive || undefined })}
+            />
+          </FilterBar>
+          <QueryView atom={atom}>
+            {(rows) => (
+              <DataTable
+                rows={rows}
+                columns={columns}
+                rowKey={(m) => m.code}
+                empty="No machines yet."
+              />
+            )}
+          </QueryView>
+        </div>
+      </Section>
+      <ReadOnlyNote />
+    </Page>
+  );
+}

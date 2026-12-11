@@ -1,0 +1,112 @@
+import {
+  type IsoDate,
+  type MinimumStockLine,
+  StockPartKind,
+  type StockValuationLine,
+} from "@rl-one/domain";
+import { createFileRoute } from "@tanstack/react-router";
+import * as Schema from "effect/Schema";
+import { type Column, DataTable } from "@/components/data-table";
+import { DateFilter, FilterBar, SelectFilter } from "@/components/filters";
+import { PartLink } from "@/components/links";
+import { Page, Section } from "@/components/page";
+import { QueryView } from "@/components/query-view";
+import { date, label, money, qty, text, todayIso } from "@/lib/format";
+import { RlOneClient } from "@/rpc-client";
+
+const ValuationSearch = Schema.Struct({
+  asAt: Schema.optional(Schema.String),
+  kind: Schema.optional(StockPartKind),
+});
+
+export const Route = createFileRoute("/_staff/stock/valuation")({
+  validateSearch: Schema.toStandardSchemaV1(ValuationSearch),
+  component: ValuationPage,
+});
+
+const valuationColumns: ReadonlyArray<Column<StockValuationLine>> = [
+  { header: "Part", cell: (l) => <PartLink partId={l.partId}>{l.partNo}</PartLink> },
+  { header: "Kind", cell: (l) => label(l.kind) },
+  { header: "Description", cell: (l) => text(l.description), className: "max-w-sm truncate" },
+  { header: "Quantity", cell: (l) => qty(l.quantity), numeric: true },
+  { header: "Value", cell: (l) => money(l.value), numeric: true },
+];
+
+const minimumColumns: ReadonlyArray<Column<MinimumStockLine>> = [
+  { header: "Part", cell: (l) => <PartLink partId={l.partId}>{l.partNo}</PartLink> },
+  { header: "Kind", cell: (l) => label(l.kind) },
+  { header: "Description", cell: (l) => text(l.description), className: "max-w-xs truncate" },
+  { header: "Minimum", cell: (l) => qty(l.minStock), numeric: true },
+  { header: "Re-order", cell: (l) => qty(l.reorderLevel), numeric: true },
+  { header: "Physical", cell: (l) => qty(l.physical), numeric: true },
+  { header: "Free", cell: (l) => qty(l.free), numeric: true },
+  { header: "On order", cell: (l) => qty(l.onOrder), numeric: true },
+  { header: "Shortfall", cell: (l) => qty(l.shortfall), numeric: true },
+];
+
+function ValuationPage() {
+  const search = Route.useSearch();
+  const navigate = Route.useNavigate();
+  const setSearch = (patch: Partial<typeof search>) =>
+    navigate({ search: (prev) => ({ ...prev, ...patch }), replace: true });
+
+  const asAt = (search.asAt ?? todayIso()) as IsoDate;
+  const kind = search.kind ? { kind: search.kind } : {};
+  const valuationAtom = RlOneClient.query("stockValuation", { asAt, ...kind });
+  const minimumAtom = RlOneClient.query("minimumStockList", kind);
+
+  return (
+    <Page
+      title="Valuation and minimums"
+      description="Stock value as at a date, rebuilt from the movement ledger (Finished Parts and Material Stock Valuation), and parts below their minimum (Minimum Stock List)."
+    >
+      <FilterBar>
+        <DateFilter label="As at" value={asAt} onChange={(value) => setSearch({ asAt: value })} />
+        <SelectFilter
+          label="Kind"
+          value={search.kind}
+          options={StockPartKind.literals}
+          onChange={(value) => setSearch({ kind: value })}
+        />
+      </FilterBar>
+      <Section title={`Stock valuation as at ${date(asAt)}`}>
+        <QueryView atom={valuationAtom}>
+          {(valuation) => (
+            <div className="space-y-4">
+              <p className="text-sm">
+                <span className="text-2xl font-semibold tabular-nums">
+                  {money(valuation.totalValue)}
+                </span>
+                <span className="text-muted-foreground">
+                  {" "}
+                  across {valuation.lines.length} parts
+                </span>
+              </p>
+              <DataTable
+                rows={valuation.lines}
+                columns={valuationColumns}
+                rowKey={(l) => l.partId}
+                empty="No stock held at that date."
+              />
+            </div>
+          )}
+        </QueryView>
+      </Section>
+      <Section
+        title="Below minimum"
+        description="Parts whose free stock plus stock on order is below their minimum."
+      >
+        <QueryView atom={minimumAtom}>
+          {(rows) => (
+            <DataTable
+              rows={rows}
+              columns={minimumColumns}
+              rowKey={(l) => l.partId}
+              empty="No parts are below their minimum."
+            />
+          )}
+        </QueryView>
+      </Section>
+    </Page>
+  );
+}

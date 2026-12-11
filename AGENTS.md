@@ -24,7 +24,7 @@ only.
 
 | What | Command |
 | --- | --- |
-| Local Postgres | `pnpm db:up`, then `pnpm db:migrate` (one shared server; see below) |
+| Local Postgres | `pnpm db:up`, then `pnpm db:migrate` (one shared server; see below); `pnpm db:seed` adds made-up ZZ demo data |
 | Run the stack | `pnpm dev` (`alchemy dev`; prints the website URL) |
 | Lint and format | `pnpm lint` (check), `pnpm format` (fix) |
 | Typecheck | `pnpm typecheck` |

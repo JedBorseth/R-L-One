@@ -1,0 +1,104 @@
+import { type CrmTask, CrmTaskStatus, type IsoDate } from "@rl-one/domain";
+import { createFileRoute } from "@tanstack/react-router";
+import * as Schema from "effect/Schema";
+import { type Column, DataTable } from "@/components/data-table";
+import { DateFilter, FilterBar, SearchFilter, SelectFilter } from "@/components/filters";
+import { CustomerLink, SpecLink } from "@/components/links";
+import { Page, ReadOnlyNote, Section } from "@/components/page";
+import { QueryView } from "@/components/query-view";
+import { StatusBadge } from "@/components/status-badge";
+import { date, text } from "@/lib/format";
+import { RlOneClient } from "@/rpc-client";
+
+const LIMIT = 200;
+
+const CrmSearch = Schema.Struct({
+  status: Schema.optional(CrmTaskStatus),
+  assignedTo: Schema.optional(Schema.String),
+  dueTo: Schema.optional(Schema.String),
+});
+
+export const Route = createFileRoute("/_staff/crm")({
+  validateSearch: Schema.toStandardSchemaV1(CrmSearch),
+  component: CrmPage,
+});
+
+const columns: ReadonlyArray<Column<CrmTask>> = [
+  { header: "Due", cell: (t) => date(t.dueOn) },
+  {
+    header: "Customer",
+    cell: (t) => (
+      <span className="flex flex-col">
+        <CustomerLink code={t.customerCode} />
+        <span className="text-muted-foreground text-xs">{t.customerName}</span>
+      </span>
+    ),
+  },
+  { header: "Spec", cell: (t) => (t.specNo ? <SpecLink specNo={t.specNo} /> : "—") },
+  { header: "Type", cell: (t) => t.taskTypeCode },
+  { header: "Assigned to", cell: (t) => text(t.assignedTo) },
+  { header: "Notes", cell: (t) => text(t.notes), className: "max-w-sm whitespace-normal" },
+  { header: "Rating", cell: (t) => (t.ratingPct == null ? "—" : `${t.ratingPct}%`), numeric: true },
+  {
+    header: "Status",
+    cell: (t) => <StatusBadge status={t.completedAt ? "completed" : "open"} />,
+  },
+];
+
+function CrmPage() {
+  const search = Route.useSearch();
+  const navigate = Route.useNavigate();
+  const setSearch = (patch: Partial<typeof search>) =>
+    navigate({ search: (prev) => ({ ...prev, ...patch }), replace: true });
+
+  const atom = RlOneClient.query("listCrmTasks", {
+    status: search.status ?? "open",
+    ...(search.assignedTo ? { assignedTo: search.assignedTo } : {}),
+    ...(search.dueTo ? { dueOnOrBefore: search.dueTo as IsoDate } : {}),
+    limit: LIMIT,
+  });
+
+  return (
+    <Page
+      title="CRM tasks"
+      description="Follow-ups on accounts and specs, most urgent first (CRM tasks and My CRM)."
+    >
+      <Section title="Tasks">
+        <div className="space-y-4">
+          <FilterBar>
+            <SelectFilter
+              label="Status"
+              value={search.status === "all" ? undefined : (search.status ?? "open")}
+              options={CrmTaskStatus.literals.filter((s) => s !== "all")}
+              allLabel="All"
+              onChange={(status) => setSearch({ status: status ?? "all" })}
+            />
+            <SearchFilter
+              label="Assigned to (My CRM)"
+              placeholder="Name or email"
+              value={search.assignedTo ?? ""}
+              onChange={(assignedTo) => setSearch({ assignedTo: assignedTo || undefined })}
+            />
+            <DateFilter
+              label="Due on or before"
+              value={search.dueTo}
+              onChange={(dueTo) => setSearch({ dueTo })}
+            />
+          </FilterBar>
+          <QueryView atom={atom}>
+            {(rows) => (
+              <DataTable
+                rows={rows}
+                columns={columns}
+                rowKey={(t) => t.id}
+                limit={LIMIT}
+                empty="No CRM tasks match."
+              />
+            )}
+          </QueryView>
+        </div>
+      </Section>
+      <ReadOnlyNote />
+    </Page>
+  );
+}
