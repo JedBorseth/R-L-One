@@ -192,12 +192,10 @@ def _create_views(con: sqlite3.Connection) -> None:
                 taken.add(c.lower())
                 names.append(c)
         selects = ", ".join(
-            f'json_extract(data, \'$."{c.replace(chr(39), chr(39) * 2)}"\') AS "{c}"'
-            for c in names
+            f'json_extract(data, \'$."{c.replace(chr(39), chr(39) * 2)}"\') AS "{c}"' for c in names
         )
         where = " OR ".join(
-            f"(stage = '{s}' AND key = '{k.replace(chr(39), chr(39) * 2)}')"
-            for s, k in members
+            f"(stage = '{s}' AND key = '{k.replace(chr(39), chr(39) * 2)}')" for s, k in members
         )
         body = f"stage, key, row_no{', ' + selects if selects else ''}"
         con.execute(f'CREATE VIEW "{view}" AS SELECT {body} FROM rows WHERE {where}')
@@ -207,21 +205,13 @@ def _refuse_repo_path(path: Path) -> None:
     """The archive holds live business data; it must not land in a git checkout."""
     for parent in [path.resolve(), *path.resolve().parents]:
         if (parent / ".git").exists():
-            raise SystemExit(
-                f"{path} is inside the git checkout {parent}; keep it outside"
-            )
+            raise SystemExit(f"{path} is inside the git checkout {parent}; keep it outside")
 
 
 def main() -> None:
-    p = argparse.ArgumentParser(
-        description=__doc__, formatter_class=argparse.RawTextHelpFormatter
-    )
-    p.add_argument(
-        "snapshot", type=Path, help="the snapshot directory extract.py wrote"
-    )
-    p.add_argument(
-        "--db", type=Path, required=True, help="the SQLite file to create or update"
-    )
+    p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawTextHelpFormatter)
+    p.add_argument("snapshot", type=Path, help="the snapshot directory extract.py wrote")
+    p.add_argument("--db", type=Path, required=True, help="the SQLite file to create or update")
     args = p.parse_args()
     _refuse_repo_path(args.db)
     counts = load(args.snapshot, args.db)

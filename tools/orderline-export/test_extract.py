@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import logging
 import sqlite3
 import sys
 import tempfile
@@ -56,9 +57,7 @@ class FakeSource:
             "quality-reports": [{"report_no": "1"}],
             "samples": [{"spec_ref": "200001", "sample_no": 1}],
             # An order older than --since, found through the customer's own history.
-            "orders-by-customer": [{"sales_order": "299001"}]
-            if params.get("customer")
-            else [],
+            "orders-by-customer": [{"sales_order": "299001"}] if params.get("customer") else [],
             "purchase-orders-by-supplier": [{"purchase_order": "70002"}],
         }
         return {"enquiry": key, "rows": rows.get(key, []), "truncated": False}
@@ -210,12 +209,8 @@ class ExtractTest(unittest.TestCase):
         run(make(self.root, source), ["lists", "history_reports"])
         orders = [c[2] for c in source.calls if c[1] == "orders-by-date"]
         self.assertEqual(len(orders), 7)  # 2020 .. 2026
-        self.assertEqual(
-            orders[0], {"date_from": "2020-01-01", "date_to": "2020-12-31"}
-        )
-        self.assertEqual(
-            orders[-1], {"date_from": "2026-01-01", "date_to": extract.FAR_FUTURE}
-        )
+        self.assertEqual(orders[0], {"date_from": "2020-01-01", "date_to": "2020-12-31"})
+        self.assertEqual(orders[-1], {"date_from": "2026-01-01", "date_to": extract.FAR_FUTURE})
         merged = Store(self.root).read("lists", "orders-by-date")
         assert merged is not None
         self.assertEqual(len(merged["data"]["rows"]), 14)
@@ -256,15 +251,11 @@ class ExtractTest(unittest.TestCase):
             (records,) = con.execute("SELECT count(*) FROM records").fetchone()
             self.assertEqual(records, len(files))
             self.assertEqual(
-                con.execute(
-                    "SELECT code FROM list_customers ORDER BY row_no"
-                ).fetchall(),
+                con.execute("SELECT code FROM list_customers ORDER BY row_no").fetchall(),
                 [("ZZC1",), ("ZZC2",)],
             )
             # A history report's years share one view.
-            (years,) = con.execute(
-                "SELECT count(DISTINCT key) FROM report_gross_profit"
-            ).fetchone()
+            (years,) = con.execute("SELECT count(DISTINCT key) FROM report_gross_profit").fetchone()
             self.assertEqual(years, 7)
             (pdf,) = con.execute(
                 "SELECT content FROM files WHERE key = 'customer-status'"
@@ -282,9 +273,7 @@ class ExtractTest(unittest.TestCase):
         archive.load(self.root / "snap", db)
         con = sqlite3.connect(db)
         try:
-            self.assertEqual(
-                con.execute("SELECT count(*) FROM rows").fetchone(), (rows,)
-            )
+            self.assertEqual(con.execute("SELECT count(*) FROM rows").fetchone(), (rows,))
         finally:
             con.close()
 
@@ -356,6 +345,38 @@ class ExtractTest(unittest.TestCase):
         (self.root / ".git").mkdir()
         with self.assertRaises(SystemExit):
             extract._refuse_repo_dir(self.root / "snapshot")
+
+    def test_progress_shows_each_stage_against_what_it_will_hold(self) -> None:
+        import progress
+
+        seen: list[str] = []
+        asyncio.run(make(self.root, FakeSource()).run(["lists", "customers", "specs"], seen.append))
+        self.assertEqual(seen, ["lists", "customers", "specs"])  # the archive hook
+        text = progress.report(self.root)
+        lines = {line.split()[0]: line.split() for line in text.splitlines() if line.strip()}
+        self.assertEqual(lines["customers"][1:4], ["2", "2", "100%"])
+        self.assertEqual(lines["specs"][1:4], ["1", "1", "100%"])
+        self.assertEqual(lines["sales_orders"][1:3], ["0", "1"])  # from the lists read so far
+        self.assertIn("not running", text)
+
+    def test_progress_names_the_stage_running_now(self) -> None:
+        import progress
+
+        run(make(self.root, FakeSource()), ["lists"])
+        manifest = json.loads((self.root / "manifest.json").read_text())
+        manifest["running"] = {"stage": "customers", "started_at": "2026-12-11T23:00:00+00:00"}
+        (self.root / "manifest.json").write_text(json.dumps(manifest))
+        self.assertIn("running: customers", progress.report(self.root))
+
+    def test_a_refused_run_exits_2_so_a_service_does_not_restart_it(self) -> None:
+        (self.root / ".git").mkdir()
+        argv = sys.argv
+        sys.argv = ["extract.py", "--out", str(self.root / "snapshot")]
+        try:
+            self.assertEqual(extract.main(), extract.EXIT_REFUSED)
+        finally:
+            sys.argv = argv
+            logging.getLogger().handlers.clear()  # main() set up logging
 
 
 if __name__ == "__main__":

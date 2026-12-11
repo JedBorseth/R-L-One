@@ -80,9 +80,9 @@ than a laptop. It needs:
 - A few GB of disk for the snapshot and the archive, on a disk only you can read
   (ideally encrypted).
 
-Start it in `tmux` (or `systemd-run --user`) so it keeps going when your SSH session drops.
-A full run makes one request per record (tens of thousands) and can take more than one
-night; stop it in the morning with Ctrl-C and run the same command the next evening.
+Run it as a systemd user service (below): it keeps going when you log out, restarts after a
+crash or a network failure, and resumes after a reboot. A full run makes one request per
+record (tens of thousands) and can take more than one night.
 
 ### Run it
 
@@ -97,7 +97,32 @@ uv run --project ~/orderlineconnector python tools/orderline-export/extract.py \
 `--limit` caps every detail stage, so that snapshot's manifest says `complete: false`. Look
 at a few record files, then delete the directory.
 
-The real run, loading the archive whenever a run ends:
+The real run, as the service `orderline-export`:
+
+```sh
+tools/orderline-export/install-service.sh
+```
+
+It checks the connector first, writes `~/.config/systemd/user/orderline-export.service`, and
+starts it. The defaults are `~/orderlineconnector`, `~/orderline-export/snapshot` and
+`~/orderline-export/orderline-archive.sqlite`; `--connector`, `--out`, `--archive` and
+`--delay` change them. The archive is loaded again after every stage, so it is never more
+than one stage behind. Then:
+
+| What | Command |
+| --- | --- |
+| Progress | `python3 tools/orderline-export/progress.py ~/orderline-export/snapshot` (`watch -n 60 …` to keep it on screen) |
+| Log | `journalctl --user -u orderline-export -f` |
+| Pause, resume | `systemctl --user stop orderline-export`, `… start orderline-export` |
+| When it has finished | `systemctl --user disable orderline-export`, or it reads again after each reboot |
+
+`progress.py` shows each stage's records against the number it will hold (`?` until the lists
+it is worked out from are read, and later stages' totals grow as orders are read), errors,
+and for the stage running now the rate and time left. The service restarts two minutes after
+a failure, but not when OrderlineBOX refuses the login (a retry could lock the account) or a
+check refuses the run; the log says which.
+
+Without systemd, the same run in a terminal (`tmux` keeps it alive when SSH drops):
 
 ```sh
 uv run --project ~/orderlineconnector python tools/orderline-export/extract.py \
@@ -114,15 +139,15 @@ skips what it already has and retries what failed. Useful flags:
 | `--since 2010-01-01` | First year of the lists and reports read year by year (default 2010). Older orders and POs are still found through each account's history |
 | `--calendar-year 2027` (repeatable) | Production calendar years (default: `--since`'s year to next year) |
 | `--delay 1` | Slow it down if Coretime is busy |
-| `--archive FILE` | Load the snapshot into this SQLite file when the run ends |
+| `--archive FILE` | Load the snapshot into this SQLite file after every stage |
 
 When it finishes, `manifest.json` says `complete: true` and lists any records that failed
 for good (for example a works order OrderlineBOX no longer has).
 
 ## The archive
 
-`archive.py` turns the snapshot into one SQLite file (`--archive` runs it for you; run it by
-hand with `python3 tools/orderline-export/archive.py <snapshot> --db <file>`). Loading again
+`archive.py` turns the snapshot into one SQLite file (`--archive` runs it after every stage;
+run it by hand with `python3 tools/orderline-export/archive.py <snapshot> --db <file>`). Loading again
 replaces records with their latest copy, so it is safe after every run. It holds:
 
 | Table | What |

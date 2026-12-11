@@ -44,6 +44,11 @@ from typing import Any, Protocol
 
 log = logging.getLogger("orderline-export")
 
+# Exit codes, so a service manager restarts the script after a crash but not when a restart
+# cannot help (systemd: RestartPreventExitStatus=2 3).
+EXIT_REFUSED = 2  # a check refused the run (a write on the allowlist, a path in a repo...)
+EXIT_LOGIN = 3  # OrderlineBOX refused the login: retrying could lock the account
+
 FORMAT = "rl-one-orderline-snapshot"
 FORMAT_VERSION = 1
 
@@ -395,12 +400,8 @@ def check_read_only() -> None:
         for name in sorted(READ_OPERATIONS)
         if name not in by_name or by_name[name].writes
     ]
-    problems += [
-        f"operation {name!r} prints" for name in sorted(READ_OPERATIONS & NEVER)
-    ]
-    problems += [
-        f"enquiry {k!r} is unknown" for k in ENQUIRIES if k not in ENQUIRIES_BY_KEY
-    ]
+    problems += [f"operation {name!r} prints" for name in sorted(READ_OPERATIONS & NEVER)]
+    problems += [f"enquiry {k!r} is unknown" for k in ENQUIRIES if k not in ENQUIRIES_BY_KEY]
     problems += [f"report {k!r} is unknown" for k in REPORTS if k not in REPORTS_BY_KEY]
     if problems:
         raise SystemExit("refusing to run: " + "; ".join(problems))
@@ -514,9 +515,7 @@ class Pacer:
     requests: int = 0
     _last: float = field(default=-1e9, repr=False)
 
-    async def call(
-        self, what: str, fn: Callable[[], Awaitable[dict[str, Any]]]
-    ) -> dict[str, Any]:
+    async def call(self, what: str, fn: Callable[[], Awaitable[dict[str, Any]]]) -> dict[str, Any]:
         attempt = 0
         while True:
             wait = self.delay - (self.clock() - self._last)
@@ -576,11 +575,7 @@ class Store:
 
     def records(self, stage: str) -> list[dict[str, Any]]:
         d = self.root / stage
-        return (
-            [json.loads(p.read_text()) for p in sorted(d.glob("*.json"))]
-            if d.exists()
-            else []
-        )
+        return [json.loads(p.read_text()) for p in sorted(d.glob("*.json"))] if d.exists() else []
 
     def list_rows(self, name: str, stage: str = "lists") -> list[dict[str, Any]]:
         record = self.read(stage, name)
@@ -657,9 +652,7 @@ class Extractor:
             entry = {"at": datetime.now(UTC).isoformat(), "stage": stage, "key": key}
             f.write(json.dumps({**entry, "error": error}) + "\n")
 
-    def _op(
-        self, name: str, args: dict[str, Any]
-    ) -> Callable[[], Awaitable[dict[str, Any]]]:
+    def _op(self, name: str, args: dict[str, Any]) -> Callable[[], Awaitable[dict[str, Any]]]:
         what = f"{name}({', '.join(f'{k}={v}' for k, v in args.items())})"
         return lambda: self.pacer.call(what, lambda: self.source.operation(name, args))
 
@@ -687,13 +680,9 @@ class Extractor:
     def _fill(self, params: dict[str, Any], **values: Any) -> dict[str, Any]:
         fill = {"{since}": self.since.isoformat(), "{today}": self.today.isoformat()}
         fill.update({f"{{{k}}}": v for k, v in values.items()})
-        return {
-            k: fill.get(v, v) if isinstance(v, str) else v for k, v in params.items()
-        }
+        return {k: fill.get(v, v) if isinstance(v, str) else v for k, v in params.items()}
 
-    def _enquiry(
-        self, key: str, params: dict[str, Any]
-    ) -> Callable[[], Awaitable[Any]]:
+    def _enquiry(self, key: str, params: dict[str, Any]) -> Callable[[], Awaitable[Any]]:
         return lambda: self.pacer.call(key, lambda: self.source.enquiry(key, params))
 
     def _report(self, key: str, params: dict[str, Any]) -> Callable[[], Awaitable[Any]]:
@@ -703,36 +692,26 @@ class Extractor:
         record = self.store.read(stage, name)
         if record and record["data"].get("truncated"):
             self.results[stage].errors.append({"key": name, "error": "truncated"})
-            self._log_error(
-                stage, name, "truncated: the screen or report has more rows"
-            )
+            self._log_error(stage, name, "truncated: the screen or report has more rows")
 
     async def reference(self) -> None:
         for table in self.source.reference_tables():
-            await self._record(
-                "reference", table, self._op("reference_data", {"table": table})
-            )
+            await self._record("reference", table, self._op("reference_data", {"table": table}))
 
     async def lists(self) -> None:
         for name, key, params in LISTS:
             if "{from}" in params.values():
 
-                async def read(
-                    key: str = key, params: dict[str, Any] = params
-                ) -> dict[str, Any]:
+                async def read(key: str = key, params: dict[str, Any] = params) -> dict[str, Any]:
                     merged: dict[str, Any] = {}
                     chunks = []
                     for _, first, last in self._years():
                         part = await self._enquiry(
                             key, self._fill(params, to=last, **{"from": first})
                         )()
-                        merged = merged or {
-                            k: v for k, v in part.items() if k != "rows"
-                        }
+                        merged = merged or {k: v for k, v in part.items() if k != "rows"}
                         merged.setdefault("rows", []).extend(part.get("rows") or [])
-                        merged["truncated"] = bool(
-                            merged.get("truncated") or part.get("truncated")
-                        )
+                        merged["truncated"] = bool(merged.get("truncated") or part.get("truncated"))
                         chunks.append(
                             {
                                 "from": first,
@@ -747,9 +726,7 @@ class Extractor:
 
                 await self._record("lists", name, read)
             else:
-                await self._record(
-                    "lists", name, self._enquiry(key, self._fill(params))
-                )
+                await self._record("lists", name, self._enquiry(key, self._fill(params)))
             self._flag_truncated("lists", name)
 
     async def reports(self) -> None:
@@ -759,9 +736,7 @@ class Extractor:
 
     async def other_reports(self) -> None:
         for name, key, params in OTHER_REPORTS:
-            await self._record(
-                "other_reports", name, self._report(key, self._fill(params))
-            )
+            await self._record("other_reports", name, self._report(key, self._fill(params)))
             self._flag_truncated("other_reports", name)
 
     async def history_reports(self) -> None:
@@ -771,9 +746,7 @@ class Extractor:
                 filled = self._fill(
                     params, to=last, year=year, year_text=str(year), **{"from": first}
                 )
-                await self._record(
-                    "history_reports", f"{name}-{year}", self._report(key, filled)
-                )
+                await self._record("history_reports", f"{name}-{year}", self._report(key, filled))
                 self._flag_truncated("history_reports", f"{name}-{year}")
 
     async def _each(self, stage: str, op: str, arg: str, keys: Iterable[str]) -> None:
@@ -796,9 +769,7 @@ class Extractor:
         for key, list_name, arg in PER_ACCOUNT:
             for code in self._codes(list_name):
                 name = f"{key}_{code}"
-                await self._record(
-                    "account_history", name, self._enquiry(key, {arg: code})
-                )
+                await self._record("account_history", name, self._enquiry(key, {arg: code}))
                 self._flag_truncated("account_history", name)
 
     def _history_rows(self, *keys: str) -> list[dict[str, Any]]:
@@ -808,12 +779,14 @@ class Extractor:
                 rows += record["data"].get("rows") or []
         return rows
 
-    async def specs(self) -> None:
-        refs = unique(
+    def _spec_refs(self) -> list[str]:
+        return unique(
             [r.get("spec_ref") for r in self.store.list_rows("specifications")]
             + [r.get("spec_ref") for r in self.store.list_rows("samples")]
         )
-        for ref in refs:
+
+    async def specs(self) -> None:
+        for ref in self._spec_refs():
 
             async def read(ref: str = ref) -> dict[str, Any]:
                 spec = await self._op("get_spec", {"spec_ref": ref})()
@@ -827,11 +800,7 @@ class Extractor:
                 records, ok3, e3 = await self._optional(
                     "get_spec_records", {"spec_ref": ref, "version": version}
                 )
-                errors = {
-                    k: v
-                    for k, v in (("prices", e1), ("notes", e2), ("records", e3))
-                    if v
-                }
+                errors = {k: v for k, v in (("prices", e1), ("notes", e2), ("records", e3)) if v}
                 complete = ok1 and ok2 and ok3
                 # Earlier versions: their prices and notes (get_spec reads only the latest).
                 history: dict[str, Any] = {}
@@ -848,9 +817,7 @@ class Extractor:
                     history[str(v)] = {
                         "prices": old_prices,
                         "notes": old_notes,
-                        "errors": {
-                            k: e for k, e in (("prices", e4), ("notes", e5)) if e
-                        },
+                        "errors": {k: e for k, e in (("prices", e4), ("notes", e5)) if e},
                     }
                     complete = complete and ok4 and ok5
                 return {
@@ -881,9 +848,7 @@ class Extractor:
         return [n for n in unique(numbers) if n and n.strip("0")]
 
     async def sales_orders(self) -> None:
-        await self._each(
-            "sales_orders", "get_sales_order", "sales_order", self._order_numbers()
-        )
+        await self._each("sales_orders", "get_sales_order", "sales_order", self._order_numbers())
 
     def _order_lines(self) -> list[dict[str, Any]]:
         lines = []
@@ -899,9 +864,7 @@ class Extractor:
                 )
         return lines
 
-    async def _bookings(
-        self, job: dict[str, Any]
-    ) -> tuple[list[Any], bool, dict[str, str]]:
+    async def _bookings(self, job: dict[str, Any]) -> tuple[list[Any], bool, dict[str, str]]:
         """Every booking on each of the job's operations that has any."""
         bookings, complete, errors = [], True, {}
         for op in job.get("operations") or []:
@@ -943,9 +906,7 @@ class Extractor:
                 tried = []
                 complete = True
                 for wo in candidates:
-                    job, ok, error = await self._optional(
-                        "get_job", {"works_order": wo}
-                    )
+                    job, ok, error = await self._optional("get_job", {"works_order": wo})
                     complete = complete and ok
                     tried.append({"works_order": wo, "error": error})
                     if job and job.get("spec_ref") == line.get("spec_ref"):
@@ -980,13 +941,15 @@ class Extractor:
                 self._op("get_despatches", {"sales_order": so, "line": str(n)}),
             )
 
-    async def purchase_orders(self) -> None:
+    def _po_numbers(self) -> list[str]:
         pos = [r.get("purchase_order") for r in self.store.list_rows("po-order-book")]
-        pos += [
-            r.get("purchase_order")
-            for r in self._history_rows("purchase-orders-by-supplier")
-        ]
-        await self._each("purchase_orders", "get_purchase_order", "purchase_order", pos)
+        pos += [r.get("purchase_order") for r in self._history_rows("purchase-orders-by-supplier")]
+        return unique(pos)
+
+    async def purchase_orders(self) -> None:
+        await self._each(
+            "purchase_orders", "get_purchase_order", "purchase_order", self._po_numbers()
+        )
 
     def _stock_parts(self, *, in_stock: bool) -> list[tuple[str, str]]:
         parts: list[tuple[str, str]] = []
@@ -1016,21 +979,20 @@ class Extractor:
         """Parts with no stock now: their latest stock movements, for the archive."""
         await self._pallets("stock_history", self._stock_parts(in_stock=False))
 
-    async def invoices(self) -> None:
+    def _invoice_numbers(self) -> list[tuple[str, bool]]:
+        """(number, is a credit note)."""
         numbers = [r.get("invoice_no") for r in self.store.list_rows("invoices")]
         for name in ("invoices-awaiting-printing", "invoices-not-updated"):
             numbers += [r.get("invoice_no") for r in self.store.list_rows(name)]
-        credit_notes = [
-            r.get("invoice_no") for r in self.store.list_rows("credit-notes")
-        ]
-        todo = [(n, False) for n in unique(numbers) if n] + [
+        credit_notes = [r.get("invoice_no") for r in self.store.list_rows("credit-notes")]
+        return [(n, False) for n in unique(numbers) if n] + [
             (n, True) for n in unique(credit_notes) if n
         ]
-        for number, credit in todo:
 
-            async def read(
-                number: str = number, credit: bool = credit
-            ) -> dict[str, Any]:
+    async def invoices(self) -> None:
+        for number, credit in self._invoice_numbers():
+
+            async def read(number: str = number, credit: bool = credit) -> dict[str, Any]:
                 invoice = await self._op(
                     "get_invoice", {"invoice_no": number, "credit_note": credit}
                 )()
@@ -1053,9 +1015,7 @@ class Extractor:
                 await self._record(
                     "calendars",
                     f"{machine}-{year}",
-                    self._op(
-                        "get_production_calendar", {"machine": machine, "year": year}
-                    ),
+                    self._op("get_production_calendar", {"machine": machine, "year": year}),
                 )
 
     async def trips(self) -> None:
@@ -1070,8 +1030,7 @@ class Extractor:
             await self._record("trips", name, self._op("list_trips", args))
             record = self.store.read("trips", name)
             numbers = unique(
-                str(t.get("trip"))
-                for t in (record or {"data": {}})["data"].get("trips") or []
+                str(t.get("trip")) for t in (record or {"data": {}})["data"].get("trips") or []
             )
             for trip in numbers:
                 await self._record(
@@ -1093,12 +1052,71 @@ class Extractor:
         ):
             await self._record("live", key, self._op(op, {}))
 
-    async def run(self, stages: list[str]) -> None:
+    def expected(self, stage: str) -> int | None:
+        """How many records `stage` will hold once done, from what is on disk now; None
+        while the lists it is worked out from have not been read."""
+        lists_read = (self.store.root / "lists").exists()
+        if stage == "reference":
+            return None  # the connector's table list; not known offline
+        if stage == "lists":
+            return len(LISTS)
+        if stage == "reports":
+            return len(REPORT_RUNS)
+        if stage == "other_reports":
+            return len(OTHER_REPORTS)
+        if stage == "history_reports":
+            return len(HISTORY_REPORTS) * len(self._years())
+        if stage == "live":
+            return 3
+        if not lists_read:
+            return None
+        if stage in ("customers", "prospects", "suppliers"):
+            return len(self._codes(stage))
+        if stage == "account_history":
+            return sum(len(self._codes(list_name)) for _, list_name, _ in PER_ACCOUNT)
+        if stage == "specs":
+            return len(self._spec_refs())
+        if stage == "sales_orders":
+            return len(self._order_numbers())
+        if stage in ("jobs", "despatches") and not (self.store.root / "sales_orders").exists():
+            return None  # worked out from the orders' lines
+        if stage == "jobs":
+            return sum(
+                1
+                for line in self._order_lines()
+                if str(line.get("routing", "")).strip().upper() != "BOUGHT IN"
+            )
+        if stage == "despatches":
+            return sum(1 for line in self._order_lines() if line.get("despatched_qty"))
+        if stage == "purchase_orders":
+            return len(self._po_numbers())
+        if stage == "stock":
+            return len(self._stock_parts(in_stock=True))
+        if stage == "stock_history":
+            return len(self._stock_parts(in_stock=False))
+        if stage == "invoices":
+            return len(self._invoice_numbers())
+        if stage == "calendars":
+            return len(self._codes("machines")) * len(self.calendar_years)
+        if stage == "quality":
+            return len(unique(r.get("report_no") for r in self.store.list_rows("quality-reports")))
+        if stage == "trips":
+            lists = [self.store.read("trips", f"list-{k}") for k in ("delivery", "collection")]
+            if None in lists:
+                return None
+            return 2 + sum(len(r["data"].get("trips") or []) for r in lists if r)
+        return None
+
+    async def run(
+        self, stages: list[str], after_stage: Callable[[str], None] | None = None
+    ) -> None:
         manifest = self._read_manifest()
         for stage in stages:
             started = datetime.now(UTC).isoformat()
             self.results[stage] = StageResult()
             log.info("stage %s", stage)
+            manifest["running"] = {"stage": stage, "started_at": started}
+            self._write_manifest(manifest)
             await getattr(self, stage)()
             r = self.results[stage]
             log.info(
@@ -1119,7 +1137,10 @@ class Extractor:
             }
             manifest["requests"] = manifest.get("requests", 0) + self.pacer.requests
             self.pacer.requests = 0
+            manifest.pop("running", None)
             self._write_manifest(manifest)
+            if after_stage is not None:
+                after_stage(stage)
 
     def _read_manifest(self) -> dict[str, Any]:
         p = self.store.root / "manifest.json"
@@ -1163,12 +1184,8 @@ def unique(items: Iterable[Any]) -> list[Any]:
 
 # ---- command line ----------------------------------------------------------------------
 def _parser() -> argparse.ArgumentParser:
-    p = argparse.ArgumentParser(
-        description=__doc__, formatter_class=argparse.RawTextHelpFormatter
-    )
-    p.add_argument(
-        "--out", required=True, type=Path, help="snapshot directory (outside the repo)"
-    )
+    p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawTextHelpFormatter)
+    p.add_argument("--out", required=True, type=Path, help="snapshot directory (outside the repo)")
     p.add_argument(
         "--only",
         action="append",
@@ -1176,18 +1193,10 @@ def _parser() -> argparse.ArgumentParser:
         metavar="STAGE",
         help=f"run only these stages (repeatable): {', '.join(STAGES)}",
     )
-    p.add_argument(
-        "--refresh", action="store_true", help="read records again even if saved"
-    )
-    p.add_argument(
-        "--delay", type=float, default=0.4, help="seconds between requests (0.4)"
-    )
-    p.add_argument(
-        "--retries", type=int, default=5, help="retries per request on failures (5)"
-    )
-    p.add_argument(
-        "--limit", type=int, help="at most N new records per stage (smoke test)"
-    )
+    p.add_argument("--refresh", action="store_true", help="read records again even if saved")
+    p.add_argument("--delay", type=float, default=0.4, help="seconds between requests (0.4)")
+    p.add_argument("--retries", type=int, default=5, help="retries per request on failures (5)")
+    p.add_argument("--limit", type=int, help="at most N new records per stage (smoke test)")
     p.add_argument(
         "--since",
         type=date.fromisoformat,
@@ -1210,7 +1219,7 @@ def _parser() -> argparse.ArgumentParser:
         "--archive",
         type=Path,
         metavar="FILE",
-        help="when the run ends, load the snapshot into this SQLite file (see archive.py)",
+        help="after every stage, load the snapshot into this SQLite file (see archive.py)",
     )
     p.add_argument("-v", "--verbose", action="store_true")
     return p
@@ -1249,20 +1258,26 @@ async def _main(args: argparse.Namespace) -> None:
             Pacer(delay=args.delay, retries=args.retries),
             since=args.since,
             today=today,
-            calendar_years=args.calendar_years
-            or list(range(args.since.year, today.year + 2)),
+            calendar_years=args.calendar_years or list(range(args.since.year, today.year + 2)),
             refresh=args.refresh,
             limit=args.limit,
         )
-        await extractor.run(list(args.only or STAGES))
+        after_stage = None
+        if args.archive:
+            import archive
+
+            def after_stage(stage: str) -> None:
+                counts = archive.load(args.out, args.archive)
+                log.info("archive %s: %d records", args.archive, sum(counts.values()))
+
+        await extractor.run(list(args.only or STAGES), after_stage)
     finally:
         await source.aclose()
     manifest = json.loads((args.out / "manifest.json").read_text())
     print(
         json.dumps(
             {
-                s: {k: v for k, v in r.items() if k != "errors"}
-                | {"errors": len(r["errors"])}
+                s: {k: v for k, v in r.items() if k != "errors"} | {"errors": len(r["errors"])}
                 for s, r in manifest["stages"].items()
             },
             indent=1,
@@ -1270,19 +1285,28 @@ async def _main(args: argparse.Namespace) -> None:
     )
     print(f"snapshot: {args.out} (complete: {manifest['complete']})")
     if args.archive:
-        import archive
-
-        counts = archive.load(args.out, args.archive)
-        print(f"archive: {args.archive} ({sum(counts.values())} records)")
+        print(f"archive: {args.archive}")
 
 
-def main() -> None:
+def main() -> int:
     args = _parser().parse_args()
     logging.basicConfig(
         level=logging.DEBUG if args.verbose else logging.INFO,
         format="%(asctime)s %(levelname)s %(message)s",
     )
-    asyncio.run(_main(args))
+    try:
+        asyncio.run(_main(args))
+    except SystemExit as exc:
+        if not isinstance(exc.code, str):
+            raise
+        log.error("%s", exc.code)
+        return EXIT_REFUSED
+    except Exception as exc:
+        if type(exc).__name__ == "LoginError":
+            log.error("OrderlineBOX refused the login (%s); fix the connector's .env", exc)
+            return EXIT_LOGIN
+        raise
+    return 0
 
 
 if __name__ == "__main__":
