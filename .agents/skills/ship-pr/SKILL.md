@@ -26,9 +26,10 @@ In those cases, say in the final reply what you left unpublished.
 - Merge method: squash only. The repository deletes the head branch after a merge, so do not
   pass `--delete-branch` (it fails in a worktree because `main` is checked out elsewhere).
 - CI is one workflow, `CI` (`.github/workflows/ci.yml`): Biome lint and format, typecheck,
-  migrations and tests against Postgres, and an end-to-end job that boots the stack with
-  `alchemy dev` and calls it through `/rpc`. Its last job, `CI passed`, passes only when every
-  other job did. [docs/ci.md](../../../docs/ci.md) describes the pipeline.
+  migrations and tests against Postgres, and Playwright browser tests against the stack
+  running under `alchemy dev`. `CI passed` passes only when every check job did. After a
+  merge, the push to `main` deploys staging and runs the browser tests there.
+  [docs/ci.md](../../../docs/ci.md) describes the pipeline.
 - The repository holds RL Packaging's business documentation. Never put secrets, customer
   names, prices, or other live business data in commits, PR titles, or PR bodies.
 - Other agents work in parallel and land their own PRs. Without a merge queue, merge one PR
@@ -52,7 +53,9 @@ Fix failures before you push.
 - Server, domain, or migrations changed: `pnpm test`. It needs the local database
   (`pnpm db:up` and `pnpm db:migrate`). If Docker is not available, say so and leave the tests
   to CI.
-- Worker wiring, infra, or the RPC path changed: `pnpm e2e` (needs the migrated database).
+- Anything a user sees, worker wiring, infra, or the RPC path changed: `pnpm e2e` (needs the
+  migrated database and Chromium: `pnpm --filter @rl-one/e2e exec playwright install
+  chromium`).
 
 ### 3. Rebase and push
 
@@ -149,7 +152,12 @@ fix that. Never use `--admin` and never change the ruleset to get a merge throug
 
 ### 8. Confirm and report
 
-Run `gh pr view <number> --json state,mergeCommit` and confirm the state is `MERGED`. In T3
+Run `gh pr view <number> --json state,mergeCommit` and confirm the state is `MERGED`.
+
+The merge starts a `CI` run on `main` that ends with **Deploy staging**. Find it with
+`gh run list --branch main --workflow CI --limit 1`. If you changed anything that deploys
+(app code, infra, migrations), watch it finish (`gh run watch <run-id> --exit-status`). If the
+deploy or its browser tests fail, fix it in a new pull request. In T3
 Code, call `unwatch_pull_request` on the PR.
 
 In the final reply, give the PR URL, the merge commit, and one line on what CI ran. If you

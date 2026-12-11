@@ -1,32 +1,55 @@
-# CI
+# CI and deploys
 
 Every pull request, merge queue entry, and push to `main` runs one GitHub Actions workflow,
-`CI` (`.github/workflows/ci.yml`).
+`CI` (`.github/workflows/ci.yml`). A push to `main` that passes is then deployed to staging.
 
 ## Jobs
 
-| Job | What it does |
-| --- | --- |
-| Lint, typecheck, test | Biome (`pnpm lint`), `tsc` in every package (`pnpm typecheck`), applies the migrations to a Postgres 17 service container, then runs every package's Vitest suite |
-| End-to-end (alchemy dev) | Applies the migrations, boots both workers with `alchemy dev` (workerd, Hyperdrive emulated against the service container), then creates and lists a customer through the website's `/rpc` route (`.github/scripts/e2e-smoke.sh`) |
-| CI passed | Passes only when every other job passed or was skipped |
+| Job | Runs on | What it does |
+| --- | --- | --- |
+| Lint, typecheck, test | every run | Biome (`pnpm lint`), `tsc` in every package (`pnpm typecheck`), applies the migrations to a Postgres 17 service container, then runs every package's Vitest suite |
+| Browser tests (alchemy dev) | every run | Applies the migrations, boots both workers with `alchemy dev` (workerd, Hyperdrive emulated against the service container, local state), then runs the Playwright tests in `apps/e2e` against it (`.github/scripts/e2e.sh`). The HTML report is uploaded when it fails |
+| CI passed | every run | Passes only when every job above passed or was skipped |
+| Deploy staging | pushes to `main`, after CI passed | `.github/scripts/deploy.sh staging` (Neon branch and migrations, Hyperdrive, both workers), waits for the site to answer, then runs the Playwright tests against the deployed site |
 
 `CI passed` is the one check branch protection should require, so jobs can be added, split, or
 renamed without changing the rule. Rulesets need GitHub Pro (or a Team organization) for a
-private repository; until then no rule is set and agents check CI themselves before merging. A new push to a pull request cancels that pull
-request's older run; runs on `main` always finish.
+private repository; until then no rule is set and agents check CI themselves before merging.
 
-No job needs cloud credentials: nothing is deployed from CI yet.
+A new push to a pull request cancels that pull request's older run; runs on `main` always
+finish, and deploys to one stage never overlap.
+
+## Production
+
+Production is deployed by hand: Actions → **Deploy** → Run workflow → stage `prod`
+(`.github/workflows/deploy.yml`). The browser tests are not run against production, because
+they create records.
+
+## Credentials and state
+
+| Name | Kind | Used for |
+| --- | --- | --- |
+| `CLOUDFLARE_API_TOKEN` | secret | Workers Scripts, Hyperdrive and Secrets Store (edit), Account Settings (read) |
+| `CLOUDFLARE_ACCOUNT_ID` | variable | the Cloudflare account to deploy to |
+| `NEON_API_KEY` | secret | creating the Neon project, branches and migrations |
+
+Deploy state lives in the Cloudflare account, in Alchemy's `alchemy-state-store` Worker (its
+token is kept in Secrets Store), so CI and every machine share it. `pnpm dev` and `pnpm e2e`
+set `ALCHEMY_STATE=local` and keep their state in `.alchemy/` instead.
 
 ## Merging
 
 Pull requests are squash-merged (the only method enabled) once `CI passed` succeeds, and the
-head branch is deleted. GitHub auto-merge turns on with branch protection. Agents follow the [ship-pr](../.agents/skills/ship-pr/SKILL.md) skill.
+head branch is deleted. GitHub auto-merge turns on with branch protection. Agents follow the
+[ship-pr](../.agents/skills/ship-pr/SKILL.md) skill.
 
 ## Running it locally
 
 ```sh
 pnpm db:up && pnpm db:migrate
 pnpm lint && pnpm typecheck && pnpm test
-pnpm e2e
+pnpm e2e                      # Playwright against alchemy dev; args go to playwright
 ```
+
+The first `pnpm e2e` on a machine needs Chromium:
+`pnpm --filter @rl-one/e2e exec playwright install chromium`.

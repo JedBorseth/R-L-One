@@ -1,13 +1,14 @@
 #!/usr/bin/env bash
 # Boot the whole stack with `alchemy dev` (both workers in workerd, Hyperdrive
-# emulated against DATABASE_URL's Postgres), then create and list a customer
-# through the website's /rpc route. Needs a migrated database on localhost:5432.
+# emulated against the local Postgres), then run the Playwright tests against
+# it. Needs a migrated database on localhost:5432. Extra arguments go to
+# `playwright test` (e.g. a file name or --headed).
 set -euo pipefail
 
 log="$(mktemp)"
 stage="${ALCHEMY_STAGE:-e2e}"
 
-pnpm exec alchemy dev --no-input --stage "$stage" >"$log" 2>&1 &
+ALCHEMY_STATE=local pnpm exec alchemy dev --no-input --stage "$stage" >"$log" 2>&1 &
 pid=$!
 cleanup() {
   pkill -P "$pid" 2>/dev/null || true
@@ -34,7 +35,7 @@ if [[ -z "$url" ]]; then
 fi
 
 echo "Stack is up at $url"
-if ! pnpm --filter @rl-one/server smoke "$url"; then
+if ! BASE_URL="$url" pnpm --filter @rl-one/e2e exec playwright test "$@"; then
   echo "--- alchemy dev log ---" >&2
   cat "$log" >&2
   exit 1

@@ -32,6 +32,7 @@ infra/database.ts     Neon + Hyperdrive (deploy) / local Postgres (dev)
 packages/domain       schemas, errors and RpcGroups shared by both ends
 apps/server           RPC handlers, repositories, worker entry, SQL migrations
 apps/web              TanStack Start app, AtomRpc client, shadcn components
+apps/e2e              Playwright browser tests
 ```
 
 ## Develop
@@ -46,13 +47,13 @@ pnpm db:migrate       # apply apps/server/migrations
 pnpm dev              # alchemy dev: runs both workers locally, prints the website URL
 ```
 
-`alchemy dev` needs no cloud credentials: the workers run in workerd and Hyperdrive is
-emulated against the local database.
+`pnpm dev` needs no cloud credentials: the workers run in workerd, Hyperdrive is emulated
+against the local database, and state stays in `.alchemy/` (`ALCHEMY_STATE=local`).
 
 ```sh
 pnpm typecheck
-pnpm test                                   # RPC integration tests against DATABASE_URL
-pnpm --filter @rl-one/server smoke <url> # call the running stack through /rpc
+pnpm test             # RPC integration tests against DATABASE_URL
+pnpm e2e              # boot the stack and run the Playwright tests (args go to playwright)
 pnpm --filter @rl-one/web exec shadcn add <component>
 ```
 
@@ -64,11 +65,16 @@ Neon branch on deploy use the same runner and `__alchemy_migrations` table.
 
 ## Deploy
 
+Every push to `main` that passes CI deploys the `staging` stage and runs the Playwright
+tests against it. Production is deployed by hand from the **Deploy** workflow in GitHub
+Actions (or locally). See [docs/ci.md](docs/ci.md).
+
 ```sh
-alchemy profile edit       # or set CLOUDFLARE_API_TOKEN and NEON_API_KEY
+alchemy profile edit          # or set CLOUDFLARE_API_TOKEN, CLOUDFLARE_ACCOUNT_ID, NEON_API_KEY
 pnpm deploy --stage staging   # or --stage prod; add --yes to skip the approval prompt
-pnpm destroy
+pnpm destroy --stage <stage>
 ```
 
 A deploy creates the Neon project/branch, applies migrations, creates the Hyperdrive pool
-and uploads both workers. Stages named `pr-*` branch off the `staging` Neon project.
+and uploads both workers. Deploy state lives in the Cloudflare account (the
+`alchemy-state-store` Worker), so CI and every machine share it.

@@ -22,7 +22,8 @@ only.
 | Lint and format | `pnpm lint` (check), `pnpm format` (fix) |
 | Typecheck | `pnpm typecheck` |
 | Tests | `pnpm test` (needs the migrated local database) |
-| End-to-end | `pnpm e2e` (boots the stack and calls it through `/rpc`) |
+| Browser tests | `pnpm e2e` (boots the stack and runs Playwright in `apps/e2e`) |
+| Deploy | staging deploys itself from `main`; see [docs/ci.md](docs/ci.md) |
 
 ## How the code is organised
 
@@ -33,6 +34,7 @@ only.
 - `apps/web` calls the backend only through the AtomRpc client in `src/rpc-client.ts`. Use
   shadcn components (`pnpm --filter @rl-one/web exec shadcn add <name>`) before writing
   your own.
+- `apps/e2e` holds the Playwright tests. A user-facing change gets a browser test there.
 - `infra/` and `alchemy.run.ts` declare the cloud resources. Code there also runs inside the
   deployed workers, so it must not depend on deploy-only services.
 
