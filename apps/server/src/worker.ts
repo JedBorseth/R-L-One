@@ -1,6 +1,6 @@
 import * as Cloudflare from "@alchemy.run/cloudflare";
 import * as SQL from "@alchemy.run/sql/Postgres";
-import { OrderlineRpcs } from "@orderline/domain";
+import { RlOneRpcs } from "@rl-one/domain";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import { RpcSerialization, RpcServer } from "effect/rpc";
@@ -17,13 +17,13 @@ export default class Backend extends Cloudflare.Workers.RpcWorker<Backend>()(
   {
     main: import.meta.filename,
     workersDev: false,
-    schema: OrderlineRpcs,
+    schema: RlOneRpcs,
   },
   Effect.gen(function* () {
     const hd = yield* Cloudflare.Hyperdrive.Connect(Hyperdrive);
     const SqlLive = SQL.PostgresLayer({ url: hd.connectionString });
 
-    return RpcServer.toHttpEffect(OrderlineRpcs).pipe(
+    return RpcServer.toHttpEffect(RlOneRpcs).pipe(
       Effect.provide(
         Layer.mergeAll(RpcHandlers, RpcSerialization.layerJson).pipe(Layer.provide(SqlLive)),
       ),

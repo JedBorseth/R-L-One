@@ -2,9 +2,9 @@ services:
   postgres:
     image: postgres:17
     environment:
-      POSTGRES_USER: orderline
-      POSTGRES_PASSWORD: orderline
-      POSTGRES_DB: orderline
+      POSTGRES_USER: rlone
+      POSTGRES_PASSWORD: rlone
+      POSTGRES_DB: rlone
     ports:
       - "5432:5432"
     volumes:

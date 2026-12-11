@@ -1,7 +1,7 @@
-# Orderline
+# RL One
 
-Full rebuild of the Orderline app for RL Packaging. The existing system's screens and
-behaviour are documented in [`docs/`](docs/function-inventory.md).
+RL One is RL Packaging's own ERP, a full rebuild of OrderlineBOX. The existing system's
+screens and behaviour are documented in [`docs/`](docs/function-inventory.md).
 
 ## Stack
 
@@ -52,8 +52,8 @@ emulated against the local database.
 ```sh
 pnpm typecheck
 pnpm test                                   # RPC integration tests against DATABASE_URL
-pnpm --filter @orderline/server smoke <url> # call the running stack through /rpc
-pnpm --filter @orderline/web exec shadcn add <component>
+pnpm --filter @rl-one/server smoke <url> # call the running stack through /rpc
+pnpm --filter @rl-one/web exec shadcn add <component>
 ```
 
 ## Migrations

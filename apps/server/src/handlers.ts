@@ -1,9 +1,9 @@
-import { OrderlineRpcs } from "@orderline/domain";
+import { RlOneRpcs } from "@rl-one/domain";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import { CustomerRepo, CustomerRepoLive } from "./CustomerRepo.ts";
 
-export const CustomerHandlers = OrderlineRpcs.toLayer(
+export const CustomerHandlers = RlOneRpcs.toLayer(
   Effect.gen(function* () {
     const repo = yield* CustomerRepo;
     return {

@@ -20,6 +20,8 @@ export class Website extends Cloudflare.Website.Vite<Website>()("Website", {
 export type WebsiteEnv = Cloudflare.InferEnv<typeof Website>;
 
 export default Alchemy.Stack(
+  // The app is RL One, but the stack keeps its original id: Alchemy names and tracks the
+  // deployed resources by it, and changing it would orphan the live staging stack.
   "Orderline",
   {
     providers: Layer.mergeAll(Cloudflare.providers(), Neon.providers()),

@@ -27,4 +27,4 @@ export class CustomerRpcs extends RpcGroup.make(
  * Every RPC group the backend serves. Add new groups with
  * `CustomerRpcs.merge(OrderRpcs, ...)` as the app grows.
  */
-export const OrderlineRpcs = CustomerRpcs;
+export const RlOneRpcs = CustomerRpcs;
