@@ -1,6 +1,6 @@
 // Manual smoke test: `node test/e2e-smoke.ts http://localhost:1338` while `pnpm dev` runs.
 import { NodeRuntime } from "@effect/platform-node";
-import { OrderlineRpcs, type CustomerCode } from "@orderline/domain";
+import { type CustomerCode, OrderlineRpcs } from "@orderline/domain";
 import * as Effect from "effect/Effect";
 import * as FetchHttpClient from "effect/http/FetchHttpClient";
 import * as Layer from "effect/Layer";

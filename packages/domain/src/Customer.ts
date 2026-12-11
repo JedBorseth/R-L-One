@@ -13,10 +13,9 @@ export class Customer extends Schema.Class<Customer>("Customer")({
   createdAt: Schema.Date,
 }) {}
 
-export class CustomerNotFound extends Schema.TaggedError<CustomerNotFound>()(
-  "CustomerNotFound",
-  { code: CustomerCode },
-) {}
+export class CustomerNotFound extends Schema.TaggedError<CustomerNotFound>()("CustomerNotFound", {
+  code: CustomerCode,
+}) {}
 
 export class CustomerCodeTaken extends Schema.TaggedError<CustomerCodeTaken>()(
   "CustomerCodeTaken",

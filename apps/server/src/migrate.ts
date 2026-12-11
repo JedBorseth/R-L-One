@@ -4,16 +4,17 @@
  * Uses Alchemy's migration runner and bookkeeping table, so local databases
  * and the Neon branches that `alchemy deploy` migrates share one history.
  */
-import { NodeRuntime, NodeServices } from "@effect/platform-node";
+
+import * as NodePath from "node:path";
 import {
   ALCHEMY_DEFAULT_TABLE,
   applyMigrations,
   withPgExecutor,
 } from "@alchemy.run/sql/Migrations";
+import { NodeRuntime, NodeServices } from "@effect/platform-node";
 import * as Config from "effect/Config";
 import * as Effect from "effect/Effect";
 import * as Redacted from "effect/Redacted";
-import * as NodePath from "node:path";
 
 const dir = NodePath.resolve(import.meta.dirname, "../migrations");
 

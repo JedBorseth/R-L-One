@@ -1,5 +1,5 @@
 import { RegistryProvider } from "@effect/atom-react";
-import { HeadContent, Outlet, Scripts, createRootRoute } from "@tanstack/react-router";
+import { createRootRoute, HeadContent, Outlet, Scripts } from "@tanstack/react-router";
 import type { ReactNode } from "react";
 import styles from "../styles.css?url";
 
