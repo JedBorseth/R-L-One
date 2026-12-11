@@ -1,6 +1,6 @@
-import { describe, expect, it, layer } from "@effect/vitest";
 import { PgClient } from "@effect/sql-pg";
-import { OrderlineRpcs, type CustomerCode } from "@orderline/domain";
+import { describe, expect, it, layer } from "@effect/vitest";
+import { type CustomerCode, OrderlineRpcs } from "@orderline/domain";
 import * as Config from "effect/Config";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -37,7 +37,9 @@ layer(TestLive)("customer RPCs", (it) => {
     Effect.gen(function* () {
       const client = yield* RpcTest.makeClient(OrderlineRpcs);
       yield* client.createCustomer({ code: code("ZZTEST2"), name: "One" }).pipe(Effect.ignore);
-      const error = yield* client.createCustomer({ code: code("ZZTEST2"), name: "Two" }).pipe(Effect.flip);
+      const error = yield* client
+        .createCustomer({ code: code("ZZTEST2"), name: "Two" })
+        .pipe(Effect.flip);
       expect(error._tag).toBe("CustomerCodeTaken");
     }),
   );

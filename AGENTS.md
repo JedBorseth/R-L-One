@@ -1,0 +1,60 @@
+# Agent instructions
+
+Orderline is a full rebuild of OrderlineBOX, the ERP RL Packaging (a corrugated box
+manufacturer) runs on. [docs/function-inventory.md](docs/function-inventory.md) lists every
+program in the old system and [docs/functional/](docs/functional/) describes how they work.
+The [README](README.md) covers the stack, layout, and commands.
+
+## Land every change
+
+When a task changes files in this repository, finish it with the
+[ship-pr](.agents/skills/ship-pr/SKILL.md) skill: open a pull request, wait for every CI check to
+pass, fix any failures, and squash-merge it into `main`. Do this without being asked. Skip it
+only for read-only work, or when the user says not to push, not to merge, draft only, or local
+only.
+
+## Commands
+
+| What | Command |
+| --- | --- |
+| Local Postgres | `pnpm db:up`, then `pnpm db:migrate` |
+| Run the stack | `pnpm dev` (`alchemy dev`; prints the website URL) |
+| Lint and format | `pnpm lint` (check), `pnpm format` (fix) |
+| Typecheck | `pnpm typecheck` |
+| Tests | `pnpm test` (needs the migrated local database) |
+| End-to-end | `pnpm e2e` (boots the stack and calls it through `/rpc`) |
+
+## How the code is organised
+
+- `packages/domain` is the contract. Schemas, tagged errors, and `RpcGroup`s live here and
+  nowhere else; both the server and the web app import them.
+- `apps/server` implements the contract. Persistence goes in a `Context.Service` written
+  against `SqlClient`, so it runs the same on the worker and in tests. RPC handlers stay thin.
+- `apps/web` calls the backend only through the AtomRpc client in `src/rpc-client.ts`. Use
+  shadcn components (`pnpm --filter @orderline/web exec shadcn add <name>`) before writing
+  your own.
+- `infra/` and `alchemy.run.ts` declare the cloud resources. Code there also runs inside the
+  deployed workers, so it must not depend on deploy-only services.
+
+## Effect conventions
+
+- Effect v4 (`effect@4.x`). Read the docs that ship in `node_modules` (each `@effect/*`
+  package has an `AGENTS.md` and `ai-docs/`) rather than Effect 3 material from the web: many
+  APIs were renamed (`Context.Service`, `Schema.TaggedError`, `Config.Redacted`,
+  `effect/rpc`, `effect/reactivity`).
+- Use `Effect.gen` inline and `Effect.fn("Name.method")` for reusable functions.
+- Model every input and output with `Schema`; never parse by hand.
+- Expected failures are tagged errors in the RPC contract. Unexpected ones (database outages,
+  decode bugs) become defects with `Effect.orDie`, so error channels match the contract.
+
+## Database changes
+
+Add a new SQL file to `apps/server/migrations` named `<yyyymmddhhmmss>_<name>.sql`. Never edit
+or delete an applied migration; history is forward-only and a deploy fails on a rewritten
+file. Test against the local database before you ship.
+
+## Data and privacy
+
+The repository is private and holds RL Packaging's business documentation. Never commit
+secrets or `.env` files, and never put customer names, prices, or other live business data in
+code, tests, commits, or PR bodies. Use made-up records (codes starting `ZZ`) in tests.

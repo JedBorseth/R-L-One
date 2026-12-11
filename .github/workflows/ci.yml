@@ -1,0 +1,103 @@
+name: CI
+
+# One workflow checks and tests every pull request, merge queue entry, and push
+# to main.
+#
+# The "CI passed" job at the end is the one check the "Protect main" ruleset
+# requires: it passes only when every other job passed or was skipped, so jobs
+# can be added, split, or renamed without touching the ruleset.
+
+on:
+  pull_request:
+  merge_group:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.event_name }}-${{ github.ref }}
+  # A new push to a pull request replaces its old run. Runs on main finish.
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+env:
+  DATABASE_URL: postgres://orderline:orderline@localhost:5432/orderline
+
+jobs:
+  check:
+    name: Lint, typecheck, test
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_USER: orderline
+          POSTGRES_PASSWORD: orderline
+          POSTGRES_DB: orderline
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U orderline"
+          --health-interval 2s --health-timeout 5s --health-retries 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .node-version
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Lint and format
+        run: pnpm lint
+      - name: Typecheck
+        run: pnpm typecheck
+      - name: Migrate
+        run: pnpm db:migrate
+      - name: Test
+        run: pnpm test
+
+  e2e:
+    name: End-to-end (alchemy dev)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_USER: orderline
+          POSTGRES_PASSWORD: orderline
+          POSTGRES_DB: orderline
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U orderline"
+          --health-interval 2s --health-timeout 5s --health-retries 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .node-version
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Migrate
+        run: pnpm db:migrate
+      - name: Boot the stack and call it through /rpc
+        run: pnpm e2e
+
+  ci-passed:
+    name: CI passed
+    if: ${{ !cancelled() }}
+    needs: [check, e2e]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Require every job to pass
+        env:
+          RESULTS: ${{ join(needs.*.result, ' ') }}
+        run: |
+          echo "Job results: $RESULTS"
+          if [[ " $RESULTS " == *" failure "* || " $RESULTS " == *" cancelled "* ]]; then
+            exit 1
+          fi
