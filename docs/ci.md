@@ -7,7 +7,7 @@ Every pull request, merge queue entry, and push to `main` runs one GitHub Action
 
 | Job | What it does |
 | --- | --- |
-| Lint, typecheck, test | Biome (`pnpm lint`), `tsc` in every package (`pnpm typecheck`), applies the migrations to a Postgres 18 service container, then runs every package's Vitest suite |
+| Lint, typecheck, test | Biome (`pnpm lint`), `tsc` in every package (`pnpm typecheck`), applies the migrations to a Postgres 17 service container, then runs every package's Vitest suite |
 | End-to-end (alchemy dev) | Applies the migrations, boots both workers with `alchemy dev` (workerd, Hyperdrive emulated against the service container), then creates and lists a customer through the website's `/rpc` route (`.github/scripts/e2e-smoke.sh`) |
 | CI passed | Passes only when every other job passed or was skipped |
 

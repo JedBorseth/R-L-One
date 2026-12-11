@@ -41,7 +41,7 @@ Requires Node 24+, pnpm, and Docker (or Podman).
 ```sh
 pnpm install
 cp .env.example .env
-pnpm db:up            # Postgres 18 on localhost:5432
+pnpm db:up            # Postgres 17 on localhost:5432
 pnpm db:migrate       # apply apps/server/migrations
 pnpm dev              # alchemy dev: runs both workers locally, prints the website URL
 ```
@@ -66,7 +66,7 @@ Neon branch on deploy use the same runner and `__alchemy_migrations` table.
 
 ```sh
 alchemy profile edit       # or set CLOUDFLARE_API_TOKEN and NEON_API_KEY
-pnpm deploy                # stage defaults to dev_$USER; pass --stage prod for production
+pnpm deploy --stage staging   # or --stage prod; add --yes to skip the approval prompt
 pnpm destroy
 ```
 

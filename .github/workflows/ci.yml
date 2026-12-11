@@ -32,7 +32,7 @@ jobs:
     timeout-minutes: 15
     services:
       postgres:
-        image: postgres:18
+        image: postgres:17
         env:
           POSTGRES_USER: orderline
           POSTGRES_PASSWORD: orderline
@@ -64,7 +64,7 @@ jobs:
     timeout-minutes: 15
     services:
       postgres:
-        image: postgres:18
+        image: postgres:17
         env:
           POSTGRES_USER: orderline
           POSTGRES_PASSWORD: orderline
