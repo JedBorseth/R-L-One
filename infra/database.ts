@@ -7,6 +7,9 @@ import * as Redacted from "effect/Redacted";
 
 const MIGRATIONS = "./apps/server/migrations";
 
+/** The Neon organization that owns the projects (not a secret). */
+const NEON_ORG_ID = "org-lucky-mountain-97660665";
+
 /**
  * Local Postgres from `docker compose up -d postgres`. `alchemy dev` points the
  * Hyperdrive binding straight at it; run `pnpm db:migrate` to apply migrations.
@@ -48,7 +51,7 @@ export const Database = Effect.gen(function* () {
   const { stage } = yield* Alchemy.Stack;
   const project = stage.startsWith("pr-")
     ? yield* Neon.Project.ref("Database", { stage: "staging" })
-    : yield* Neon.Project("Database", { region: "aws-us-east-2" });
+    : yield* Neon.Project("Database", { region: "aws-us-east-2", orgId: NEON_ORG_ID });
 
   const branch = yield* Neon.Branch("Branch", { project, migrations: MIGRATIONS });
 
