@@ -18,7 +18,7 @@ In those cases, say in the final reply what you left unpublished.
 
 ## Repository facts
 
-- Repository: `JedBorseth/rl-one` (private). Default branch: `main`.
+- Repository: `JedBorseth/R-L-One` (private). Default branch: `main`.
 - Branch protection is not available yet (the repository is private on a free plan), so
   nothing stops a merge with failing checks and GitHub auto-merge is off. You are the gate:
   never merge until every check on the head commit has passed. Once the "Protect main"
