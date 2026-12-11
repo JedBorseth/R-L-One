@@ -109,7 +109,7 @@ function InvoiceDetailView({ invoiceNo }: { invoiceNo: number }) {
                     "—"
                   ),
                 ],
-                ["Printed", dateTime(inv.printedAt)],
+                ["Issued", dateTime(inv.issuedAt)],
                 ["Posted", dateTime(inv.postedAt)],
                 ["Posting reference", text(inv.postingRef)],
                 ["Narrative", text(inv.narrative)],
@@ -138,9 +138,8 @@ function InvoiceDetailView({ invoiceNo }: { invoiceNo: number }) {
             </Section>
           )}
           <ReadOnlyNote>
-            View only for now: marking printed or posted, crediting and voiding are done through the
-            backend (markInvoicesPrinted, markInvoicesPosted, createCreditNote, voidInvoice); forms
-            come next.
+            View only for now: issuing, posting, crediting and voiding are done through the backend
+            (issueInvoices, markInvoicesPosted, createCreditNote, voidInvoice); forms come next.
           </ReadOnlyNote>
         </Page>
       )}

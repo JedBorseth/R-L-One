@@ -1,18 +1,11 @@
-import type { IsoDate } from "@rl-one/domain";
+import type { CurrentUser, IsoDate } from "@rl-one/domain";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
+import { actorId } from "../shared/Actor.ts";
 import { ProductionCalendar } from "./Calendar.ts";
-
-/** Operation codes of the two pseudo operations that bracket every route. */
-export const ISSUE_MATERIAL = "ISM";
-export const BOOK_TO_STOCK = "BTS";
-
-/** The usual seq of BTS; a route that reaches it pushes BTS to max + 10. */
-const BTS_SEQ = 90;
-const ISM_SEQ = 10;
 
 const RouteOp = Schema.Struct({
   seq: Schema.Int,
@@ -40,16 +33,19 @@ export interface NewWorksOrder {
 }
 
 /**
- * Creates a works order with the part's spec route: ISM at seq 10, the route's machine
- * operations, BTS at seq 90. The first machine operation is planned on the due date (snapped
- * to a working day), each later one on its machine's next working day; ISM and BTS stay
- * unplanned. Every operation's planned quantity is the job quantity.
+ * Creates a works order with the part's spec route: one operation per machine step. The
+ * first is planned on the due date (snapped to a working day), each later one on its
+ * machine's next working day. Every operation's planned quantity is the job quantity.
+ *
+ * OrderlineBOX also puts two pseudo operations on every job, ISM (issue material) and BTS
+ * (book to stock), on pseudo machines. RL One records those as material issues and job
+ * receipts instead (docs/orderline-departures.md, "Routing holds machine steps only").
  *
  * Joins the caller's transaction. Used by sales order entry and stock jobs.
  */
 export class JobFactory extends Context.Service<
   JobFactory,
-  { readonly create: (input: NewWorksOrder) => Effect.Effect<void> }
+  { readonly create: (input: NewWorksOrder) => Effect.Effect<void, never, CurrentUser> }
 >()("rl-one/production/JobFactory") {
   static readonly layer = Layer.effect(
     JobFactory,
@@ -57,17 +53,7 @@ export class JobFactory extends Context.Service<
       const sql = yield* SqlClient.SqlClient;
       const calendar = yield* ProductionCalendar;
 
-      // OrderlineBOX keeps ISM and BTS as pseudo machines; job operations need a machine.
-      const ensurePseudoMachines = sql`
-        INSERT INTO machines (code, description, operation_code, operators, run_speed,
-                              setup_minutes, hours_per_day)
-        VALUES ('ISM', 'Issue material', 'ISM', 0, 0, 0, 0),
-               ('BTS', 'Book to stock', 'BTS', 0, 0, 0, 0)
-        ON CONFLICT (code) DO NOTHING
-      `.pipe(Effect.asVoid);
-
       const create = Effect.fn("JobFactory.create")(function* (input: NewWorksOrder) {
-        yield* ensurePseudoMachines;
         const route = yield* sql`
             SELECT r.seq, r.machine_code AS "machineCode",
                    coalesce(r.operation_code, m.operation_code) AS "operationCode",
@@ -95,16 +81,11 @@ export class JobFactory extends Context.Service<
               job_notes: input.jobNotes ?? notes[0]?.jobNotes ?? "",
               special_requirements:
                 input.specialRequirements ?? notes[0]?.specialRequirements ?? "",
+              created_by: yield* actorId,
             })}
           `;
 
-        // Keep ISM first: a route starting at or before seq 10 is shifted up.
-        const minSeq = route[0]?.seq ?? ISM_SEQ + 10;
-        const offset = minSeq <= ISM_SEQ ? ISM_SEQ + 10 - minSeq : 0;
-        const maxSeq = (route[route.length - 1]?.seq ?? 0) + offset;
-        const btsSeq = maxSeq >= BTS_SEQ ? maxSeq + 10 : BTS_SEQ;
-
-        const rows: Array<Record<string, unknown>> = [pseudoOp(input, ISM_SEQ, ISSUE_MATERIAL)];
+        const rows: Array<Record<string, unknown>> = [];
         let previous: IsoDate | null = null;
         for (const op of route) {
           const plannedOn: IsoDate =
@@ -114,7 +95,7 @@ export class JobFactory extends Context.Service<
           previous = plannedOn;
           rows.push({
             wo_no: input.woNo,
-            seq: op.seq + offset,
+            seq: op.seq,
             machine_code: op.machineCode,
             operation_code: op.operationCode,
             setup_minutes: op.setupMinutes,
@@ -124,24 +105,12 @@ export class JobFactory extends Context.Service<
             planned_on: plannedOn,
           });
         }
-        rows.push(pseudoOp(input, btsSeq, BOOK_TO_STOCK));
-        // Same keys in every row, as the multi-row insert requires.
-        yield* sql`INSERT INTO job_operations ${sql.insert(rows as [Record<string, unknown>])}`;
+        if (rows.length > 0) {
+          yield* sql`INSERT INTO job_operations ${sql.insert(rows as [Record<string, unknown>])}`;
+        }
       }, Effect.orDie);
 
       return JobFactory.of({ create });
     }),
   );
 }
-
-const pseudoOp = (input: NewWorksOrder, seq: number, code: string) => ({
-  wo_no: input.woNo,
-  seq,
-  machine_code: code,
-  operation_code: code,
-  setup_minutes: 0,
-  run_speed: 0,
-  operators: 0,
-  planned_qty: input.quantity,
-  planned_on: null,
-});

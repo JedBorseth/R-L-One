@@ -2,8 +2,9 @@ import { describe, expect, it, layer } from "@effect/vitest";
 import { SupplierRpcs } from "@rl-one/domain";
 import * as Effect from "effect/Effect";
 import { RpcTest } from "effect/rpc";
+import * as SqlClient from "effect/sql/SqlClient";
 import { SupplierHandlers } from "../src/suppliers/handlers.ts";
-import { fixtures, testLayer, zz } from "./support.ts";
+import { fixtures, testLayer, testUser, zz } from "./support.ts";
 
 layer(testLayer(SupplierHandlers))("supplier RPCs", (it) => {
   it.effect("creates, lists, gets and patches a supplier", () =>
@@ -125,8 +126,32 @@ layer(testLayer(SupplierHandlers))("supplier RPCs", (it) => {
       expect(missing._tag).toBe("NotFound");
     }),
   );
+
+  it.effect("renames a supplier and keeps its records", () =>
+    Effect.gen(function* () {
+      const client = yield* RpcTest.makeClient(SupplierRpcs);
+      const sql = yield* SqlClient.SqlClient;
+      const code = zz("S");
+      const taken = yield* fixtures.supplier();
+      yield* client.createSupplier({ code, name: "Old Code Mill", city: "Testville" });
+      const stamp = yield* sql<{ createdBy: string }>`
+        SELECT created_by AS "createdBy" FROM suppliers WHERE code = ${code}
+      `;
+      expect(stamp[0]!.createdBy).toBe(testUser.id);
+
+      const newCode = zz("S");
+      const renamed = yield* client.renameSupplier({ code, newCode });
+      expect(renamed).toMatchObject({ code: newCode, name: "Old Code Mill", city: "Testville" });
+      const gone = yield* client.getSupplier({ code }).pipe(Effect.flip);
+      expect(gone._tag).toBe("NotFound");
+      const clash = yield* client
+        .renameSupplier({ code: newCode, newCode: taken })
+        .pipe(Effect.flip);
+      expect(clash._tag).toBe("AlreadyExists");
+    }),
+  );
 });
 
 describe("schema", () => {
-  it("has every supplier RPC", () => expect(SupplierRpcs.requests.size).toBe(11));
+  it("has every supplier RPC", () => expect(SupplierRpcs.requests.size).toBe(12));
 });

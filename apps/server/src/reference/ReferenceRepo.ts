@@ -141,7 +141,8 @@ export class ReferenceRepo extends Context.Service<
       });
 
       const listSequences = sql`
-        SELECT name, next_value AS "nextValue" FROM number_sequences ORDER BY next_value
+        SELECT name, next_value AS "nextValue", max_value AS "maxValue"
+        FROM number_sequences ORDER BY next_value
       `.pipe(
         Effect.flatMap(decodeSequences),
         Effect.orDie,
@@ -151,7 +152,8 @@ export class ReferenceRepo extends Context.Service<
       const setSequence = Effect.fn("ReferenceRepo.setSequence")(
         function* (name: string, nextValue: number) {
           const rows = yield* sql`
-            SELECT name, next_value AS "nextValue" FROM number_sequences
+            SELECT name, next_value AS "nextValue", max_value AS "maxValue"
+            FROM number_sequences
             WHERE name = ${name}
             FOR UPDATE
           `.pipe(Effect.flatMap(decodeSequences), Effect.orDie);
@@ -162,10 +164,15 @@ export class ReferenceRepo extends Context.Service<
               message: `Sequence ${name} is at ${current.nextValue}; it can be raised but never lowered`,
             });
           }
+          if (current.maxValue !== null && nextValue > current.maxValue + 1) {
+            return yield* new ValidationFailed({
+              message: `Sequence ${name} ends at ${current.maxValue}, so it cannot continue from ${nextValue}`,
+            });
+          }
           yield* sql`UPDATE number_sequences SET next_value = ${nextValue} WHERE name = ${name}`.pipe(
             Effect.orDie,
           );
-          return new NumberSequence({ name, nextValue });
+          return new NumberSequence({ name, nextValue, maxValue: current.maxValue });
         },
         sql.withTransaction,
         Effect.catchTag("SqlError", Effect.die),

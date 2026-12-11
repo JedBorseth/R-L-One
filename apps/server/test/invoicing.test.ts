@@ -67,7 +67,7 @@ layer(testLayer(Layer.mergeAll(DespatchHandlers, InvoiceHandlers)))("invoice RPC
       expect(invoice.invoiceNo).toBeGreaterThanOrEqual(700000);
       expect(invoice).toMatchObject({
         type: "manual_invoice",
-        status: "awaiting_print",
+        status: "pending",
         invoiceDate: "2026-12-05",
         customerPo: "PO-ZZ9",
         goodsTotal: 1330,
@@ -103,7 +103,7 @@ layer(testLayer(Layer.mergeAll(DespatchHandlers, InvoiceHandlers)))("invoice RPC
     }),
   );
 
-  it.effect("moves invoices to printed and posted all-or-nothing", () =>
+  it.effect("moves invoices to issued and posted all-or-nothing", () =>
     Effect.gen(function* () {
       const client = yield* RpcTest.makeClient(InvoiceRpcs);
       const { customerCode } = yield* customer();
@@ -115,14 +115,14 @@ layer(testLayer(Layer.mergeAll(DespatchHandlers, InvoiceHandlers)))("invoice RPC
         .pipe(Effect.flip);
       expect(early).toMatchObject({ _tag: "InvalidState", key: String(a) });
 
-      yield* client.markInvoicesPrinted({ invoiceNos: [a] });
-      const mixed = yield* client.markInvoicesPrinted({ invoiceNos: [a, b] }).pipe(Effect.flip);
+      yield* client.issueInvoices({ invoiceNos: [a] });
+      const mixed = yield* client.issueInvoices({ invoiceNos: [a, b] }).pipe(Effect.flip);
       expect(mixed).toMatchObject({ _tag: "InvalidState", key: String(a) });
       const untouched = yield* client.getInvoice({ invoiceNo: b });
-      expect(untouched.status).toBe("awaiting_print");
+      expect(untouched.status).toBe("pending");
 
-      const printed = yield* client.markInvoicesPrinted({ invoiceNos: [b] });
-      expect(printed[0]!.printedAt).toBeInstanceOf(Date);
+      const issued = yield* client.issueInvoices({ invoiceNos: [b] });
+      expect(issued[0]!.issuedAt).toBeInstanceOf(Date);
       const posted = yield* client.markInvoicesPosted({
         invoiceNos: [a, b],
         postingRef: "BATCH-ZZ",
@@ -136,7 +136,7 @@ layer(testLayer(Layer.mergeAll(DespatchHandlers, InvoiceHandlers)))("invoice RPC
         .voidInvoice({ invoiceNo: a, reason: "no" })
         .pipe(Effect.flip);
       expect(voidDespatchInvoice._tag).toBe("InvalidState");
-      const missing = yield* client.markInvoicesPrinted({ invoiceNos: [1] }).pipe(Effect.flip);
+      const missing = yield* client.issueInvoices({ invoiceNos: [1] }).pipe(Effect.flip);
       expect(missing._tag).toBe("NotFound");
     }),
   );
@@ -149,15 +149,15 @@ layer(testLayer(Layer.mergeAll(DespatchHandlers, InvoiceHandlers)))("invoice RPC
       const invoice = yield* client.getInvoice({ invoiceNo });
       const lineId = invoice.lines[0]!.id;
 
-      const unprinted = yield* client
+      const unissued = yield* client
         .createCreditNote({
           invoiceNo,
           narrative: "Damaged",
           lines: [{ invoiceLineId: lineId, quantity: 1 }],
         })
         .pipe(Effect.flip);
-      expect(unprinted._tag).toBe("InvalidState");
-      yield* client.markInvoicesPrinted({ invoiceNos: [invoiceNo] });
+      expect(unissued._tag).toBe("InvalidState");
+      yield* client.issueInvoices({ invoiceNos: [invoiceNo] });
 
       const credit = yield* client.createCreditNote({
         invoiceNo,
@@ -201,7 +201,7 @@ layer(testLayer(Layer.mergeAll(DespatchHandlers, InvoiceHandlers)))("invoice RPC
       const withCredits = yield* client.getInvoice({ invoiceNo });
       expect(withCredits.creditNotes.map((c) => [c.invoiceNo, c.status])).toEqual([
         [credit.invoiceNo, "void"],
-        [rest.invoiceNo, "awaiting_print"],
+        [rest.invoiceNo, "pending"],
       ]);
       const ofCustomer = yield* client.listInvoices({ customerCode, type: "credit_note" });
       expect(ofCustomer.map((c) => c.invoiceNo)).toEqual([rest.invoiceNo, credit.invoiceNo]);

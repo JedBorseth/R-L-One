@@ -1,5 +1,6 @@
 import {
   type CreateDespatchPayload,
+  type CurrentUser,
   DespatchAddress,
   DespatchableLine,
   type DespatchDetail,
@@ -18,6 +19,7 @@ import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 import { InvoiceStore } from "../invoicing/InvoiceStore.ts";
+import { actorId } from "../shared/Actor.ts";
 import { Sequences } from "../shared/Sequences.ts";
 import { StockLedger } from "../shared/StockLedger.ts";
 
@@ -37,7 +39,9 @@ const CustomerRow = Schema.Struct({
 });
 const decodeCustomers = Schema.decodeUnknownEffect(Schema.Array(CustomerRow));
 const decodeAddressOwners = Schema.decodeUnknownEffect(
-  Schema.Array(Schema.Struct({ customerCode: Schema.String })),
+  Schema.Array(
+    Schema.Struct({ customerCode: Schema.String, taxCode: Schema.NullOr(Schema.String) }),
+  ),
 );
 
 const OrderLineRow = Schema.Struct({
@@ -105,12 +109,13 @@ export class DespatchService extends Context.Service<
       input: CreateDespatchPayload,
     ) => Effect.Effect<
       DespatchDetail,
-      NotFound | InvalidState | ValidationFailed | InsufficientStock
+      NotFound | InvalidState | ValidationFailed | InsufficientStock,
+      CurrentUser
     >;
     readonly cancel: (
       despatchNo: number,
       reason: string,
-    ) => Effect.Effect<DespatchDetail, NotFound | InvalidState>;
+    ) => Effect.Effect<DespatchDetail, NotFound | InvalidState, CurrentUser>;
     readonly list: (input: ListDespatchesPayload) => Effect.Effect<ReadonlyArray<DespatchSummary>>;
     readonly get: (despatchNo: number) => Effect.Effect<DespatchDetail, NotFound>;
   }
@@ -373,9 +378,13 @@ export class DespatchService extends Context.Service<
                   message: "The account is on stop: nothing can be despatched to it",
                 });
               }
+              // Tax follows where the goods go: the delivery address's code, else the
+              // customer's (docs/orderline-departures.md, "Addresses and tax").
+              let taxCode = customer.taxCode;
               if (input.deliveryAddressId !== undefined) {
                 const [address] = yield* sql`
-                  SELECT customer_code AS "customerCode" FROM delivery_addresses
+                  SELECT customer_code AS "customerCode", tax_code AS "taxCode"
+                  FROM delivery_addresses
                   WHERE id = ${input.deliveryAddressId}
                 `.pipe(Effect.flatMap(decodeAddressOwners), Effect.orDie);
                 if (address?.customerCode !== customer.code) {
@@ -383,6 +392,7 @@ export class DespatchService extends Context.Service<
                     message: `Delivery address ${input.deliveryAddressId} is not an address of ${customer.code}`,
                   });
                 }
+                taxCode = address.taxCode ?? taxCode;
               }
 
               const ids = input.lines.map((line) => line.salesOrderLineId);
@@ -426,13 +436,15 @@ export class DespatchService extends Context.Service<
               }
 
               const despatchNo = yield* sequences.next("despatch");
+              const createdBy = yield* actorId;
               const [head] = yield* sql`
                 INSERT INTO despatch_notes (despatch_no, customer_code, delivery_address_id,
-                                            despatch_date, narrative, haulier, idempotency_key)
+                                            despatch_date, narrative, haulier, idempotency_key,
+                                            created_by)
                 VALUES (${despatchNo}, ${customer.code}, ${input.deliveryAddressId ?? null},
                         coalesce(${input.despatchDate ?? null}::date, current_date),
                         ${input.narrative ?? ""}, ${input.haulier ?? ""},
-                        ${input.idempotencyKey ?? null})
+                        ${input.idempotencyKey ?? null}, ${createdBy})
                 RETURNING despatch_no AS "despatchNo", status, despatch_date::text AS "despatchDate"
               `.pipe(Effect.flatMap(decodeHeads), Effect.orDie);
 
@@ -483,7 +495,7 @@ export class DespatchService extends Context.Service<
 
               // The invoice: same number, one line per despatch line, then order charges.
               const single = orderNos.length === 1 ? shipped[0]!.line : undefined;
-              const taxRatePct = yield* invoices.taxRate(customer.taxCode);
+              const taxRatePct = yield* invoices.taxRate(taxCode);
               const invoiceId = yield* invoices.insertHeader({
                 invoiceNo: despatchNo,
                 type: "invoice",
@@ -510,7 +522,7 @@ export class DespatchService extends Context.Service<
                   quantity,
                   price: line.price,
                   priceUnitCode: line.priceUnitCode,
-                  taxCode: customer.taxCode,
+                  taxCode,
                   taxRatePct,
                   costPrice: line.costPrice,
                   isCharge: false,
@@ -533,7 +545,7 @@ export class DespatchService extends Context.Service<
                   price: charge.value,
                   priceUnitCode: "EAC",
                   goodsValue: charge.value,
-                  taxCode: customer.taxCode,
+                  taxCode,
                   taxRatePct,
                   costPrice: 0,
                   isCharge: true,
@@ -576,11 +588,11 @@ export class DespatchService extends Context.Service<
                 SELECT invoice_no AS "despatchNo" FROM invoices WHERE despatch_no = ${despatchNo}
               `.pipe(Effect.flatMap(decodeNos), Effect.orDie);
               const locked = invoice ? yield* invoices.lock(invoice.despatchNo) : undefined;
-              if (locked && locked.status !== "awaiting_print") {
+              if (locked && locked.status !== "pending") {
                 return yield* new InvalidState({
                   entity: "Despatch",
                   key: String(despatchNo),
-                  message: `Invoice ${locked.invoiceNo} is ${locked.status.replace("_", " ")}: raise a credit note instead`,
+                  message: `Invoice ${locked.invoiceNo} is ${locked.status}: raise a credit note instead`,
                 });
               }
 

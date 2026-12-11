@@ -1,6 +1,7 @@
 import type {
   CreateCreditNotePayload,
   CreateManualInvoicePayload,
+  CurrentUser,
   InvoiceDetail,
   InvoiceStatus,
   InvoiceSummary,
@@ -25,7 +26,9 @@ const decodePartRows = Schema.decodeUnknownEffect(
   Schema.Array(Schema.Struct({ id: Schema.Int, description: Schema.String })),
 );
 const decodeAddressRows = Schema.decodeUnknownEffect(
-  Schema.Array(Schema.Struct({ customerCode: Schema.String })),
+  Schema.Array(
+    Schema.Struct({ customerCode: Schema.String, taxCode: Schema.NullOr(Schema.String) }),
+  ),
 );
 const CreditableLine = Schema.Struct({
   id: Schema.Int,
@@ -52,23 +55,28 @@ const decodeCreditable = Schema.decodeUnknownEffect(Schema.Array(CreditableLine)
 const cents = (value: number) => Math.round(value * 100);
 
 const statusLabel: Record<InvoiceStatus, string> = {
-  awaiting_print: "awaiting print",
-  printed: "printed",
+  pending: "pending",
+  issued: "issued",
   posted: "posted",
   void: "void",
 };
 
-/** Manual invoices, credit notes and the print / post / void lifecycle. */
+/**
+ * Manual invoices, credit notes and the issue / post / void lifecycle. An invoice is
+ * `pending` until accounting issues it (sends or prints it, however they do that), then
+ * `posted` once it is in the ledger. OrderlineBOX tracks "printed" instead; see
+ * docs/orderline-departures.md ("Invoices are issued, not printed").
+ */
 export class InvoiceService extends Context.Service<
   InvoiceService,
   {
     readonly createManualInvoice: (
       input: CreateManualInvoicePayload,
-    ) => Effect.Effect<InvoiceDetail, NotFound | ValidationFailed | UnknownReference>;
+    ) => Effect.Effect<InvoiceDetail, NotFound | ValidationFailed | UnknownReference, CurrentUser>;
     readonly createCreditNote: (
       input: CreateCreditNotePayload,
-    ) => Effect.Effect<InvoiceDetail, NotFound | InvalidState | ValidationFailed>;
-    readonly markPrinted: (
+    ) => Effect.Effect<InvoiceDetail, NotFound | InvalidState | ValidationFailed, CurrentUser>;
+    readonly issue: (
       invoiceNos: ReadonlyArray<number>,
     ) => Effect.Effect<ReadonlyArray<InvoiceSummary>, NotFound | InvalidState>;
     readonly markPosted: (
@@ -98,9 +106,13 @@ export class InvoiceService extends Context.Service<
           if (!customer) {
             return yield* new NotFound({ entity: "Customer", key: input.customerCode });
           }
+          // Tax follows where the goods go: a line's own code, else the delivery
+          // address's, else the customer's.
+          let defaultTaxCode = customer.taxCode;
           if (input.deliveryAddressId !== undefined) {
             const [address] = yield* sql`
-              SELECT customer_code AS "customerCode" FROM delivery_addresses
+              SELECT customer_code AS "customerCode", tax_code AS "taxCode"
+              FROM delivery_addresses
               WHERE id = ${input.deliveryAddressId}
             `.pipe(Effect.flatMap(decodeAddressRows), Effect.orDie);
             if (address?.customerCode !== customer.code) {
@@ -108,6 +120,7 @@ export class InvoiceService extends Context.Service<
                 message: `Delivery address ${input.deliveryAddressId} is not an address of ${customer.code}`,
               });
             }
+            defaultTaxCode = address.taxCode ?? defaultTaxCode;
           }
 
           const lines: Array<Omit<InvoiceLineInput, "invoiceId" | "lineNo" | "isCharge">> = [];
@@ -127,7 +140,7 @@ export class InvoiceService extends Context.Service<
                 message: `Line ${index + 1} needs a description or a part`,
               });
             }
-            const taxCode = line.taxCode ?? customer.taxCode;
+            const taxCode = line.taxCode ?? defaultTaxCode;
             lines.push({
               description,
               partId: line.partId ?? null,
@@ -181,12 +194,12 @@ export class InvoiceService extends Context.Service<
                   message: "A credit note cannot be credited",
                 });
               }
-              if (invoice.status === "awaiting_print") {
+              if (invoice.status === "pending") {
                 return yield* new InvalidState({
                   entity: "Invoice",
                   key: String(invoice.invoiceNo),
                   message:
-                    "Not printed yet: void the manual invoice or cancel the despatch instead of crediting it",
+                    "Not issued yet: void the manual invoice or cancel the despatch instead of crediting it",
                 });
               }
               if (invoice.status === "void") {
@@ -320,16 +333,16 @@ export class InvoiceService extends Context.Service<
           return yield* store.summaries(unique);
         }).pipe(Effect.catchTag("SqlError", Effect.die));
 
-      const markPrinted = (invoiceNos: ReadonlyArray<number>) =>
-        advance(invoiceNos, "awaiting_print", (locked) =>
+      const issue = (invoiceNos: ReadonlyArray<number>) =>
+        advance(invoiceNos, "pending", (locked) =>
           sql`
-            UPDATE invoices SET status = 'printed', printed_at = now()
+            UPDATE invoices SET status = 'issued', issued_at = now()
             WHERE id IN ${sql.in(locked.map((row) => row.id))}
           `.pipe(Effect.asVoid, Effect.orDie),
-        ).pipe(Effect.withSpan("InvoiceService.markPrinted"));
+        ).pipe(Effect.withSpan("InvoiceService.issue"));
 
       const markPosted = (invoiceNos: ReadonlyArray<number>, postingRef: string) =>
-        advance(invoiceNos, "printed", (locked) =>
+        advance(invoiceNos, "issued", (locked) =>
           sql`
             UPDATE invoices SET status = 'posted', posted_at = now(), posting_ref = ${postingRef}
             WHERE id IN ${sql.in(locked.map((row) => row.id))}
@@ -348,11 +361,11 @@ export class InvoiceService extends Context.Service<
                   message: "A despatch invoice is voided by cancelling its despatch",
                 });
               }
-              if (invoice.status !== "awaiting_print") {
+              if (invoice.status !== "pending") {
                 return yield* new InvalidState({
                   entity: "Invoice",
                   key: String(invoiceNo),
-                  message: `Only an invoice awaiting print can be voided; this one is ${statusLabel[invoice.status]}`,
+                  message: `Only a pending invoice can be voided; this one is ${statusLabel[invoice.status]}`,
                 });
               }
               yield* sql`
@@ -371,7 +384,7 @@ export class InvoiceService extends Context.Service<
       return InvoiceService.of({
         createManualInvoice,
         createCreditNote,
-        markPrinted,
+        issue,
         markPosted,
         voidInvoice,
       });

@@ -99,6 +99,8 @@ export class ReferenceCode extends Schema.Class<ReferenceCode>("ReferenceCode")(
 export class NumberSequence extends Schema.Class<NumberSequence>("NumberSequence")({
   name: Schema.String,
   nextValue: PositiveInt,
+  /** The last number the series may hand out, so it never runs into another; null = none. */
+  maxValue: Schema.NullOr(PositiveInt),
 }) {}
 
 export class ReferenceRpcs extends RpcGroup.make(
@@ -135,7 +137,10 @@ export class ReferenceRpcs extends RpcGroup.make(
   Rpc.make("listNumberSequences", {
     success: Schema.Array(NumberSequence),
   }),
-  /** Raise the next number of a series (to continue OrderlineBOX's numbers). Never lowers. */
+  /**
+   * Raise the next number of a series (to continue OrderlineBOX's numbers). Never lowers,
+   * and never past the series' `maxValue`.
+   */
   Rpc.make("setNumberSequence", {
     payload: { name: Schema.String, nextValue: PositiveInt },
     success: NumberSequence,

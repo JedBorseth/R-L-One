@@ -1,5 +1,6 @@
 import {
   AlreadyExists,
+  type CurrentUser,
   type InsufficientStock,
   InvalidState,
   type IsoDate,
@@ -147,18 +148,20 @@ export class StockRepo extends Context.Service<
       input: AdjustStockInput,
     ) => Effect.Effect<
       StockPallet,
-      NotFound | UnknownReference | ValidationFailed | InsufficientStock
+      NotFound | UnknownReference | ValidationFailed | InsufficientStock,
+      CurrentUser
     >;
     readonly transferStock: (
       input: TransferStockInput,
     ) => Effect.Effect<
       StockTransferResult,
-      NotFound | InvalidState | ValidationFailed | InsufficientStock
+      NotFound | InvalidState | ValidationFailed | InsufficientStock,
+      CurrentUser
     >;
     readonly allocatePallet: (
       palletId: number,
       worksOrderNo: number | null,
-    ) => Effect.Effect<StockPallet, NotFound | InvalidState>;
+    ) => Effect.Effect<StockPallet, NotFound | InvalidState, CurrentUser>;
     readonly listMovements: (
       input: ListMovementsInput,
     ) => Effect.Effect<ReadonlyArray<StockMovement>>;

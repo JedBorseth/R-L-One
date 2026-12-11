@@ -75,7 +75,7 @@ function InvoicesPage() {
   return (
     <Page
       title="Invoices and credits"
-      description='Invoices, manual invoices and credit notes (SOPe002). "Invoices not updated" (PCKe013) is status Printed: printed but not yet posted to accounting.'
+      description='Invoices, manual invoices and credit notes (SOPe002). "Invoices not updated" (PCKe013) is status Issued: sent to the customer but not yet posted to accounting.'
     >
       <Section title="Invoices">
         <div className="space-y-4">

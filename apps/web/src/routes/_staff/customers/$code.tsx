@@ -2,6 +2,7 @@ import type {
   Contact,
   CrmTask,
   Customer,
+  CustomerActivity,
   CustomerCode,
   DeliveryAddress,
   InvoiceSummary,
@@ -50,6 +51,7 @@ function CustomerPage() {
             <TabsList className="flex-wrap">
               <TabsTrigger value="account">Account</TabsTrigger>
               <TabsTrigger value="contacts">Contacts</TabsTrigger>
+              <TabsTrigger value="log">Contact log</TabsTrigger>
               <TabsTrigger value="addresses">Delivery addresses</TabsTrigger>
               <TabsTrigger value="crm">CRM tasks</TabsTrigger>
               <TabsTrigger value="specs">Specs</TabsTrigger>
@@ -61,6 +63,9 @@ function CustomerPage() {
             </TabsContent>
             <TabsContent value="contacts">
               <Contacts code={customer.code} />
+            </TabsContent>
+            <TabsContent value="log">
+              <ContactLog code={customer.code} />
             </TabsContent>
             <TabsContent value="addresses">
               <Addresses code={customer.code} />
@@ -85,13 +90,13 @@ function CustomerPage() {
 }
 
 function AccountDetails({ customer: c }: { customer: Customer }) {
-  const d = c.salesDiary;
+  const sales = c.sales;
   return (
     <>
       <Section title="Account">
         <DetailList
           items={[
-            ["Address", [...c.addressLines, c.postcode].filter(Boolean).join("\n") || "—"],
+            ["Address", addressText(c) || "—"],
             ["Phone", text(c.phone)],
             ["Email", text(c.email)],
             ["Rep", text(c.repCode)],
@@ -132,18 +137,17 @@ function AccountDetails({ customer: c }: { customer: Customer }) {
           ]}
         />
       </Section>
-      <Section title="Sales diary">
+      <Section
+        title="Sales status"
+        description="Last contact, quote and order dates come from the contact log, specs and orders."
+      >
         <DetailList
           items={[
-            ["Last contact", date(d.lastContactOn)],
-            ["Contacted by", text(d.contactedBy)],
-            ["Follow up", date(d.followUpOn)],
-            ["Next contact", date(d.nextContactOn)],
-            ["No further contact", d.noFurtherContact ? "Yes" : "No"],
-            ["Outcome", text(d.outcomeCode)],
-            ["Lapsed reason", text(d.lapsedReasonCode)],
-            ["Last quote", date(d.lastQuoteOn)],
-            ["Last order", date(d.lastOrderOn)],
+            ["Last contact", date(sales.lastContactOn)],
+            ["Last quote", date(sales.lastQuoteOn)],
+            ["Last order", date(sales.lastOrderOn)],
+            ["No further contact", sales.noFurtherContact ? "Yes" : "No"],
+            ["Lapsed reason", text(sales.lapsedReasonCode)],
           ]}
         />
       </Section>
@@ -154,6 +158,48 @@ function AccountDetails({ customer: c }: { customer: Customer }) {
       )}
       <ReadOnlyNote />
     </>
+  );
+}
+
+/** Address lines, then "city REGION postcode", then the country when not Canada. */
+const addressText = (a: {
+  addressLines: ReadonlyArray<string>;
+  city: string;
+  region: string;
+  postcode: string;
+  country: string;
+}) =>
+  [
+    ...a.addressLines,
+    [a.city, a.region, a.postcode].filter(Boolean).join(" "),
+    a.country === "CA" ? "" : a.country,
+  ]
+    .filter(Boolean)
+    .join("\n");
+
+const activityColumns: ReadonlyArray<Column<CustomerActivity>> = [
+  { header: "Date", cell: (a) => date(a.occurredOn) },
+  { header: "Contact", cell: (a) => text(a.contactName) },
+  { header: "Outcome", cell: (a) => text(a.outcomeCode) },
+  { header: "Notes", cell: (a) => text(a.notes), className: "max-w-md whitespace-pre-line" },
+  { header: "Logged by", cell: (a) => text(a.loggedBy) },
+];
+
+function ContactLog({ code }: { code: CustomerCode }) {
+  const atom = RlOneClient.query("listCustomerActivities", { customerCode: code });
+  return (
+    <Section title="Contact log" description="Calls and visits, newest first.">
+      <QueryView atom={atom}>
+        {(rows) => (
+          <DataTable
+            rows={rows}
+            columns={activityColumns}
+            rowKey={(a) => a.id}
+            empty="No contacts logged."
+          />
+        )}
+      </QueryView>
+    </Section>
   );
 }
 
@@ -192,8 +238,9 @@ const addressColumns: ReadonlyArray<Column<DeliveryAddress>> = [
   { header: "Name", cell: (a) => text(a.name) },
   {
     header: "Address",
-    cell: (a) => [...a.addressLines, a.postcode].filter(Boolean).join(", ") || "—",
+    cell: (a) => addressText(a).replaceAll("\n", ", ") || "—",
   },
+  { header: "Tax code", cell: (a) => text(a.taxCode) },
   { header: "Phone", cell: (a) => text(a.phone) },
   { header: "Delivery code", cell: (a) => text(a.deliveryCode) },
   { header: "Zone", cell: (a) => text(a.zoneCode) },

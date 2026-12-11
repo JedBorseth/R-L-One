@@ -18,12 +18,19 @@ each old program did. "Left for later" at the end lists what Phase 1 does not bu
   latest); orders, works orders, POs, GRNs, despatches and invoices by their document numbers;
   everything else by a numeric `id`.
 - **Numbers.** Document numbers come from `Sequences.next` inside the transaction that writes
-  the document, so they are gap-free: spec 200000+, sales order 300000+, POs 40000+ (bought-in),
-  50000+ (sundry), 70000+ (board), despatch note = invoice 500000+, manual invoice 700000+,
-  credit note 900000+.
+  the document, so they are gap-free: spec 200000+, sales order 300000+, POs 40000-49999
+  (bought-in), 50000-69999 (sundry), 70000+ (board), despatch note = invoice 500000-699999,
+  manual invoice 700000-899999, credit note 900000+, stock job 1000000-9999999. A series with
+  a ceiling refuses to run into the next one. An order line's job is order x 100 + line
+  (lines 1-99). See [orderline-departures.md](orderline-departures.md).
+- **Who.** Documents record the member of staff who created them (`created_by`, from
+  `CurrentUser`).
 - **Wire types.** Dates are `IsoDate` strings, instants are `Date`, money and quantities are
   numbers, dimensions are integer sixteenths of an inch. Inputs: optional fields are
   `Schema.optionalKey`; updates are patches (omit a field to keep it).
+- **Line values.** Every priced line (sales order, invoice, purchase order) is valued by the
+  SQL function `priced_value`: quantity / the unit's `perValue` x price, except a lot unit
+  (`perValue` 0), whose price is the line's value whatever the quantity.
 - **Codes.** Fields that name a reference code (rep, unit, tax code, ...) are checked with
   `References.check` and fail with `UnknownReference { field, value }`.
 - **Sign-in.** Every group is staff-only (`.middleware(Authentication)`) and fails with
@@ -61,12 +68,14 @@ Old programs: `SLPm010`, `PCKm006`, `PCKm008`, `SLPm011`, `PCKm015`, `PCKt001na`
 | RPC | What |
 | --- | --- |
 | `listCustomers` | Search by code/name/postcode; filter by account type (customer/prospect), rep, inactive. |
-| `getCustomer` | Full account: address, codes, credit, tax, delivery restrictions, notes, sales diary. |
+| `getCustomer` | Full account: address (with city, region, country), codes, credit, tax, delivery restrictions, notes, and the last contact, quote and order dates (derived, never typed). |
 | `createCustomer`, `updateCustomer` | Create (code must be free) and patch an account. |
+| `renameCustomer` | Change an account code; every record that names it follows. |
 | `convertProspect` | Turn a prospect into a customer account. |
 | `listContacts`, `createContact`, `updateContact`, `deleteContact` | Contacts (surrogate ids, so renames are edits). |
-| `listDeliveryAddresses`, `createDeliveryAddress`, `updateDeliveryAddress` | Numbered delivery addresses with restrictions, delivery code and zone. |
-| `listCrmTasks`, `createCrmTask`, `updateCrmTask`, `completeCrmTask` | Follow-up tasks per account or spec; completing can raise the next task. "My CRM" is `listCrmTasks` by assignee. |
+| `listDeliveryAddresses`, `createDeliveryAddress`, `updateDeliveryAddress` | Numbered delivery addresses with restrictions, delivery code, zone and an optional tax code (overrides the account's for goods sent there). |
+| `listCustomerActivities`, `logCustomerActivity` | The contact log: one row per call or visit (contact, outcome, notes, who logged it); logging can raise a follow-up task. |
+| `listCrmTasks`, `createCrmTask`, `updateCrmTask`, `completeCrmTask` | Follow-up tasks per account or spec, assigned to a member of staff by work email (default: whoever raises it); completing can raise the next task. "My CRM" is `listCrmTasks` by assignee. |
 
 ### Suppliers: `SupplierRpcs`
 
@@ -75,6 +84,7 @@ Old programs: `POPm004`, `POPm008`, `PCKt016x`.
 | RPC | What |
 | --- | --- |
 | `listSuppliers`, `getSupplier`, `createSupplier`, `updateSupplier` | Supplier accounts. |
+| `renameSupplier` | Change a supplier code; every record that names it follows. |
 | `listSupplierContacts`, `createSupplierContact`, `updateSupplierContact`, `deleteSupplierContact` | Contacts. |
 | `listSupplierAddresses`, `createSupplierAddress`, `updateSupplierAddress` | Order / collection addresses. |
 
@@ -102,12 +112,12 @@ Old programs: `PCKt001` and its sub-screens (`a`, `d`, `dr`, `dcp`, `f`, `x`, `d
 | `searchSpecsBySize` | Specs within a tolerance of L x W x D, any customer. |
 | `getSpec` | One version with quantity breaks, route, charges, and the list of versions. |
 | `createSpec` | New spec number, version 1, status pending; route copied from the style unless given. |
-| `updateSpecVersion` | Patch design fields of a version. |
+| `updateSpecVersion` | Patch design fields of a version. Design, prices, route and charges change only on the latest version while it is pending or unapproved and has no orders; an approved or ordered version is frozen. |
 | `raiseSpecVersion` | Copy the latest version to a new one with a reason (existing orders keep theirs). |
 | `cloneSpec` | New spec from an existing one, optionally for another customer. |
 | `setSpecQtyBreaks` | Up to 10 breaks: cost snapshot, markup and approved price (either drives the other). |
 | `setSpecRoute`, `setSpecCharges` | Replace the process route / additional charges of a version. |
-| `setSpecStatus` | Pending, unapproved, approved, live, dead (+ lost reason) with allowed transitions. |
+| `setSpecStatus` | Pending, unapproved, approved, live, dead (+ lost reason) with allowed transitions; an ordered version cannot go back to pending or unapproved. |
 | `archiveSpec` | Archive or restore. |
 | `listSpecSamples`, `createSpecSample`, `replySpecSample` | Sample requests and replies. |
 | `listCustomerPrices`, `setCustomerPriceBands`, `listCustomerPriceHistory` | Per-customer price bands for a part, with a reasoned history. |
@@ -122,7 +132,7 @@ Old programs: `PCKt001eb`, `PCKt014`/`PCKt014a`/`PCKt014x`, `PCKt030`, `PCKe004`
 | `listSalesOrders` | Orders by customer, status, date. |
 | `listOrderLines` | Lines across orders: by customer, part/spec, outstanding only, due or entry dates. Covers orders by customer / by date, order history by spec, outstanding orders. |
 | `getSalesOrder` | Header, lines (with despatched quantity and works order), charges. |
-| `createOrderFromSpec` | Turn a quote into an order line in one transaction: new or existing order, line priced from the spec break or customer price, part and customer price created on the first order, works order with the spec route (sales + works / works only), spec set live, credit check (on stop refuses). |
+| `createOrderFromSpec` | Turn a quote into an order line in one transaction: new or existing order, line priced from the spec break or customer price, part and customer price created on the first order, works order number order x 100 + line with the spec route (sales + works / works only), spec set live, credit check (on stop refuses). |
 | `addOrderLine` | Repeat order of an existing part, priced from the customer's price bands; works order optional. |
 | `updateSalesOrder` | Customer PO, delivery address, special instructions. |
 | `updateOrderLine` | Quantity, price, dates, customer PO; quantity and due date flow to an unstarted works order. |
@@ -137,14 +147,15 @@ Old programs: `PCKt024`/`PCKt001ej`/`ejx`/`ejn`, `PCKt003`, `PCKt036`, `PCKt011`
 | RPC | What |
 | --- | --- |
 | `listWorksOrders` | Jobs by status, customer, machine, due dates (outstanding job sheets, job status). |
-| `getWorksOrder` | Job with operations, bookings, material issued and stock produced. |
-| `createStockWorksOrder` | A job for stock (no order line). |
+| `getWorksOrder` | Job with operations (machine steps only), bookings, material issued, stock receipts and the pallets they made. |
+| `createStockWorksOrder` | A job for stock (no order line), numbered from the 7-digit stock job series. |
 | `updateWorksOrder` | Notes, special requirements, quantity, due date. |
 | `markJobSheetPrinted` | Record that the job sheet went to the floor. |
 | `addJobOperation`, `updateJobOperation`, `deleteJobOperation` | Edit a job's routing (operations with bookings cannot be deleted). |
 | `planOperation` | Set an operation's planned date and run order; snaps to a working day and can push later operations. |
 | `machineSchedule` | Planned operations per machine and day with hours and capacity (production plan, works order plan, machine view, work-to list). |
-| `bookProduction` | Good and scrap quantity, time and operator against an operation; booking the BTS operation puts finished stock on a pallet for the job. |
+| `bookProduction` | Good and scrap quantity, time and operator against a machine operation. |
+| `bookToStock` | Receive finished stock from a job onto one or more pallets allocated to it, at the order line's cost. |
 | `correctBooking` | A correcting booking (bookings are never edited). |
 | `listBookings` | Bookings by machine, job or date (bookings by machine). |
 | `issueMaterial`, `reverseMaterialIssue` | Issue board from a pallet to a job, or return it. |
@@ -190,14 +201,14 @@ Old programs: `PCKt004`, `PCKt009`, `SOPe017`, `SOPe018`, `PCKm012`, `PCKe013`, 
 | RPC | What |
 | --- | --- |
 | `listDespatchableLines` | Open order lines with their job's stock and the part's free stock (delivery requirements). |
-| `createDespatch` | Ship lines of one customer on one note; takes stock from pallets, closes lines, invoices goods and order charges with tax, all in one transaction. On-stop customers are refused. |
-| `cancelDespatch` | Undo a despatch whose invoice is not yet printed: stock back, invoice void. |
+| `createDespatch` | Ship lines of one customer on one note; takes stock from pallets, closes lines, invoices goods and order charges with tax (the delivery address's tax code, else the account's), all in one transaction. On-stop customers are refused. |
+| `cancelDespatch` | Undo a despatch whose invoice is still pending: stock back, invoice void. |
 | `listDespatches`, `getDespatch` | Despatch history and one note (bill of lading data). |
 | `listInvoices`, `getInvoice` | Invoices and credit notes by customer, type, status, date. |
 | `createManualInvoice` | An invoice with no despatch. |
 | `createCreditNote` | Credit lines of an invoice (never more than was invoiced). |
-| `markInvoicesPrinted`, `markInvoicesPosted` | Move invoices along awaiting print, printed, posted (to accounting). |
-| `voidInvoice` | Void an unprinted manual invoice or credit note. |
+| `issueInvoices`, `markInvoicesPosted` | Move invoices along pending, issued (sent to the customer, however accounting sends it), posted (to accounting). |
+| `voidInvoice` | Void a pending manual invoice or credit note. |
 
 ## Left for later
 
@@ -209,8 +220,8 @@ the functional specs, or depends on something Phase 1 lays down.
 - **Roles, permissions and an audit log** (`UTLm001`/`UTLm002`, `PCKs026`). Every group
   requires a signed-in member of staff ([auth.md](auth.md)), but any member of staff can call
   any RPC: who may approve prices, issue invoices or adjust stock is not enforced yet.
-  Records do not yet say who created or changed them, and there is no audit log beyond the
-  stock ledger.
+  Documents say who created them (`created_by`); who changed them later is not recorded, and
+  there is no audit log beyond the stock ledger.
 - **Documents and email** (`PCKp004` quotations, acknowledgements, job sheets, bills of lading,
   invoices, credit notes, POs, pallet labels `PCKp007`, `PCKz002`). Phase 1 stores the data each
   document prints; rendering PDFs, labels and sending email come later.
@@ -273,4 +284,4 @@ the functional specs, or depends on something Phase 1 lays down.
   accounting system and file format is still open; `markInvoicesPosted` records the hand-off.
   Customer balances from accounting, automatic credit control.
 - **Accounting calendar and period end** (`UTLm009`, `SOPe010`), **credit-check override**
-  (`PCKs017`), amending printed invoices (`PCKs025`).
+  (`PCKs017`), amending issued invoices (`PCKs025`).

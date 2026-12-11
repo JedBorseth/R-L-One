@@ -1,9 +1,10 @@
-import { InsufficientStock, NotFound } from "@rl-one/domain";
+import { type CurrentUser, InsufficientStock, NotFound } from "@rl-one/domain";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
+import { actorId } from "./Actor.ts";
 
 /** Movement types that add stock (`receive`, `addToPallet`). */
 export type InboundType =
@@ -38,6 +39,8 @@ export interface ReceiveInput extends MovementNote {
   /** Allocate the new pallet to this works order (finished stock booked from a job). */
   readonly worksOrderNo?: number | null | undefined;
   readonly sourceGrnLineId?: number | null | undefined;
+  /** The job receipt that made this pallet (finished stock booked from a job). */
+  readonly sourceJobReceiptId?: number | null | undefined;
   /** Written to the pallet's reference; defaults to `reference`. */
   readonly palletReference?: string | undefined;
 }
@@ -82,19 +85,21 @@ export class StockLedger extends Context.Service<
   StockLedger,
   {
     /** Put stock on a new pallet. Returns the pallet id. */
-    readonly receive: (input: ReceiveInput) => Effect.Effect<number>;
+    readonly receive: (input: ReceiveInput) => Effect.Effect<number, never, CurrentUser>;
     /** Add stock to an existing open pallet (e.g. a positive adjustment). */
     readonly addToPallet: (
       input: MovementNote & { palletId: number; quantity: number; type: InboundType },
-    ) => Effect.Effect<void, NotFound>;
+    ) => Effect.Effect<void, NotFound, CurrentUser>;
     /** Remove stock from a pallet; fails if the pallet holds less than `quantity`. */
-    readonly take: (input: TakeInput) => Effect.Effect<PalletRow, NotFound | InsufficientStock>;
+    readonly take: (
+      input: TakeInput,
+    ) => Effect.Effect<PalletRow, NotFound | InsufficientStock, CurrentUser>;
     /** Allocate a pallet to a works order, or free it with `null`. Quantity is unchanged. */
     readonly allocate: (
       palletId: number,
       worksOrderNo: number | null,
       reference: string,
-    ) => Effect.Effect<void, NotFound>;
+    ) => Effect.Effect<void, NotFound, CurrentUser>;
     /** Read a pallet and lock it for the rest of the transaction. */
     readonly lockPallet: (palletId: number) => Effect.Effect<PalletRow, NotFound>;
   }
@@ -126,14 +131,20 @@ export class StockLedger extends Context.Service<
         readonly unitCost: number;
         readonly note: MovementNote;
       }) =>
-        sql`
-          INSERT INTO stock_movements (part_id, pallet_id, type, quantity_delta, unit_cost,
-                                       reference, reason_code, reason_text, stock_after)
-          VALUES (${input.partId}, ${input.palletId}, ${input.type}, ${input.delta},
-                  ${input.unitCost}, ${input.note.reference}, ${input.note.reasonCode ?? null},
-                  ${input.note.reasonText ?? ""},
-                  (SELECT coalesce(sum(quantity), 0) FROM pallets WHERE part_id = ${input.partId}))
-        `.pipe(Effect.asVoid, Effect.orDie);
+        Effect.flatMap(
+          actorId,
+          (createdBy) => sql`
+            INSERT INTO stock_movements (part_id, pallet_id, type, quantity_delta, unit_cost,
+                                         reference, reason_code, reason_text, stock_after,
+                                         created_by)
+            VALUES (${input.partId}, ${input.palletId}, ${input.type}, ${input.delta},
+                    ${input.unitCost}, ${input.note.reference}, ${input.note.reasonCode ?? null},
+                    ${input.note.reasonText ?? ""},
+                    (SELECT coalesce(sum(quantity), 0) FROM pallets
+                     WHERE part_id = ${input.partId}),
+                    ${createdBy})
+          `,
+        ).pipe(Effect.asVoid, Effect.orDie);
 
       const receive = Effect.fn("StockLedger.receive")(
         function* (input: ReceiveInput) {
@@ -147,6 +158,7 @@ export class StockLedger extends Context.Service<
             unit_cost: input.unitCost,
             works_order_no: input.worksOrderNo ?? null,
             source_grn_line_id: input.sourceGrnLineId ?? null,
+            source_job_receipt_id: input.sourceJobReceiptId ?? null,
           })}
           RETURNING id
         `.pipe(Effect.flatMap(decodeIds), Effect.orDie);

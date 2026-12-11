@@ -31,6 +31,21 @@ export const TestAuthentication = Layer.succeed(Authentication, (effect) =>
   Effect.provideService(effect, CurrentUser, testUser),
 );
 
+/**
+ * `testUser`'s Better Auth row, so `created_by` (a foreign key to `auth_user`) holds for
+ * what tests create. A real member of staff has one from signing in.
+ */
+const TestUserRow = Layer.effectDiscard(
+  Effect.gen(function* () {
+    const sql = yield* SqlClient.SqlClient;
+    yield* sql`
+      INSERT INTO auth_user (id, name, email, email_verified)
+      VALUES (${testUser.id}, ${testUser.name}, ${testUser.email}, true)
+      ON CONFLICT DO NOTHING
+    `;
+  }),
+);
+
 /** Calls made as `testUser`, the way the website's `/rpc` proxy sends them. */
 export const signedIn = RpcClient.withHeaders({
   [STAFF_USER_HEADER]: JSON.stringify(testUser),
@@ -38,14 +53,16 @@ export const signedIn = RpcClient.withHeaders({
 
 /**
  * Handlers under test, signed in as `testUser`, with the shared services (Sequences,
- * References, StockLedger) and the SqlClient provided and also exposed to the test body,
- * for `layer(testLayer(...))`.
+ * References, StockLedger), `CurrentUser` and the SqlClient provided and also exposed to
+ * the test body, for `layer(testLayer(...))`.
  */
 export const testLayer = <A, E>(handlers: Layer.Layer<A, E, SqlClient.SqlClient | Shared>) =>
-  Layer.merge(handlers, TestAuthentication).pipe(
-    Layer.provideMerge(SharedLive),
-    Layer.provideMerge(SqlLive),
-  );
+  Layer.mergeAll(
+    handlers,
+    TestAuthentication,
+    Layer.succeed(CurrentUser, testUser),
+    TestUserRow,
+  ).pipe(Layer.provideMerge(SharedLive), Layer.provideMerge(SqlLive));
 
 const alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 /** A fresh test code: "ZZ" + `prefix` + random characters, 10 chars total. */

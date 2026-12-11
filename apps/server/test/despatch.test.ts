@@ -9,7 +9,7 @@ import * as SqlClient from "effect/sql/SqlClient";
 import { DespatchHandlers } from "../src/despatch/handlers.ts";
 import { InvoiceHandlers } from "../src/invoicing/handlers.ts";
 import { Sequences, StockLedger } from "../src/shared/index.ts";
-import { fixtures, testLayer, zz } from "./support.ts";
+import { fixtures, testLayer, testUser, zz } from "./support.ts";
 
 const Rows = <S extends Schema.Top>(schema: S) => Schema.decodeUnknownEffect(Schema.Array(schema));
 const decodeIds = Rows(Schema.Struct({ id: Schema.Int }));
@@ -61,7 +61,7 @@ const salesOrder = (
       `.pipe(Effect.flatMap(decodeIds));
       let woNo: number | null = null;
       if (line.withJob) {
-        woNo = lineNo === 1 ? orderNo : orderNo * 100 + lineNo;
+        woNo = orderNo * 100 + lineNo;
         yield* sql`
           INSERT INTO works_orders (wo_no, sales_order_line_id, part_id, quantity, due_on)
           VALUES (${woNo}, ${row!.id}, ${line.partId}, ${line.quantity}, '2026-12-01')
@@ -134,7 +134,7 @@ layer(testLayer(Layer.mergeAll(DespatchHandlers, InvoiceHandlers)))("despatch RP
         lineNo: 1,
         customerPo: "PO-ZZ1",
         outstanding: 1000,
-        worksOrderNo: order.orderNo,
+        worksOrderNo: order.orderNo * 100 + 1,
         allocatedStock: 300,
         freeStock: 120,
         dueOn: "2026-12-01",
@@ -196,7 +196,7 @@ layer(testLayer(Layer.mergeAll(DespatchHandlers, InvoiceHandlers)))("despatch RP
         totalQuantity: 1200,
         lineCount: 2,
         invoiceNo: despatch.despatchNo,
-        invoiceStatus: "awaiting_print",
+        invoiceStatus: "pending",
       });
       // Job pallet first, then the oldest free pallet.
       expect(despatch.lines[0]!.pallets).toEqual([
@@ -364,7 +364,7 @@ layer(testLayer(Layer.mergeAll(DespatchHandlers, InvoiceHandlers)))("despatch RP
     }),
   );
 
-  it.effect("cancels an unprinted despatch and refuses once the invoice is printed", () =>
+  it.effect("cancels a despatch while its invoice is pending, not once it is issued", () =>
     Effect.gen(function* () {
       const sql = yield* SqlClient.SqlClient;
       const client = yield* RpcTest.makeClient(DespatchRpcs);
@@ -400,20 +400,72 @@ layer(testLayer(Layer.mergeAll(DespatchHandlers, InvoiceHandlers)))("despatch RP
         .pipe(Effect.flip);
       expect(again._tag).toBe("InvalidState");
 
-      // Despatch again (the charge comes back), print, then cancelling is refused.
+      // Despatch again (the charge comes back), issue, then cancelling is refused.
       const redo = yield* client.createDespatch({
         customerCode,
         lines: [{ salesOrderLineId: order.lines[0]!.lineId, quantity: 100 }],
       });
       expect(redo.invoiceTotal).toBeCloseTo((100 + 75) * 1.13, 2);
-      yield* invoices.markInvoicesPrinted({ invoiceNos: [redo.despatchNo] });
-      const printed = yield* client
+      yield* invoices.issueInvoices({ invoiceNos: [redo.despatchNo] });
+      const issued = yield* client
         .cancelDespatch({ despatchNo: redo.despatchNo, reason: "late" })
         .pipe(Effect.flip);
-      expect(printed._tag).toBe("InvalidState");
+      expect(issued._tag).toBe("InvalidState");
 
       const missing = yield* client.getDespatch({ despatchNo: 1 }).pipe(Effect.flip);
       expect(missing._tag).toBe("NotFound");
+    }),
+  );
+
+  it.effect("invoices a lot price as a fixed sum, taxed where the goods go", () =>
+    Effect.gen(function* () {
+      const sql = yield* SqlClient.SqlClient;
+      const client = yield* RpcTest.makeClient(DespatchRpcs);
+      const invoices = yield* RpcTest.makeClient(InvoiceRpcs);
+      const { customerCode, partId, taxCode } = yield* customerWithPart();
+      const lowTax = yield* fixtures.referenceCode("tax_code", zz("TX"), { ratePct: 5 });
+      const [address] = yield* sql`
+        INSERT INTO delivery_addresses (customer_code, number, name, region, tax_code)
+        VALUES (${customerCode}, 1, 'Other province', 'AB', ${lowTax})
+        RETURNING id
+      `.pipe(Effect.flatMap(decodeIds));
+      const order = yield* salesOrder(customerCode, [
+        { partId, quantity: 100, price: 250, priceUnitCode: "LOT" },
+      ]);
+      yield* pallet(partId, 100);
+
+      // To the account's own address: the customer's tax code.
+      const home = yield* client.createDespatch({
+        customerCode,
+        lines: [{ salesOrderLineId: order.lines[0]!.lineId, quantity: 40 }],
+      });
+      const homeInvoice = yield* invoices.getInvoice({ invoiceNo: home.despatchNo });
+      expect(homeInvoice.lines[0]).toMatchObject({ goodsValue: 250, taxCode, taxValue: 32.5 });
+
+      // To the delivery address: its own tax code wins.
+      const away = yield* client.createDespatch({
+        customerCode,
+        deliveryAddressId: address!.id,
+        lines: [{ salesOrderLineId: order.lines[0]!.lineId, quantity: 60 }],
+      });
+      const awayInvoice = yield* invoices.getInvoice({ invoiceNo: away.despatchNo });
+      expect(awayInvoice.lines[0]).toMatchObject({
+        goodsValue: 250,
+        taxCode: lowTax,
+        taxValue: 12.5,
+      });
+      expect(awayInvoice).toMatchObject({ status: "pending", issuedAt: null });
+
+      const [stamp] = yield* sql`
+        SELECT d.created_by AS "despatchBy", i.created_by AS "invoiceBy"
+        FROM despatch_notes d JOIN invoices i ON i.despatch_no = d.despatch_no
+        WHERE d.despatch_no = ${away.despatchNo}
+      `.pipe(
+        Effect.flatMap(
+          Rows(Schema.Struct({ despatchBy: Schema.String, invoiceBy: Schema.String })),
+        ),
+      );
+      expect(stamp).toEqual({ despatchBy: testUser.id, invoiceBy: testUser.id });
     }),
   );
 });

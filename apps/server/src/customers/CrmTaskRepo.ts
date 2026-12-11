@@ -3,6 +3,7 @@ import {
   type CreateCrmTaskInput,
   CrmTask,
   CrmTaskCompletion,
+  type CurrentUser,
   type CustomerNotFound,
   InvalidState,
   type ListCrmTasksInput,
@@ -16,6 +17,7 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
+import { actorEmail, actorId } from "../shared/Actor.ts";
 import { References } from "../shared/index.ts";
 import { CustomerRepo } from "./CustomerRepo.ts";
 import { columnsOf, firstId, pageOf } from "./sqlHelpers.ts";
@@ -30,15 +32,20 @@ export class CrmTaskRepo extends Context.Service<
   CrmTaskRepo,
   {
     readonly list: (input: ListCrmTasksInput) => Effect.Effect<ReadonlyArray<CrmTask>>;
+    /** Joins the caller's transaction. Assigned to the signed-in user unless the input says. */
     readonly create: (
       input: CreateCrmTaskInput,
-    ) => Effect.Effect<CrmTask, CustomerNotFound | NotFound | UnknownReference | ValidationFailed>;
+    ) => Effect.Effect<
+      CrmTask,
+      CustomerNotFound | NotFound | UnknownReference | ValidationFailed,
+      CurrentUser
+    >;
     readonly update: (
       input: UpdateCrmTaskInput,
     ) => Effect.Effect<CrmTask, NotFound | InvalidState | UnknownReference>;
     readonly complete: (
       input: CompleteCrmTaskInput,
-    ) => Effect.Effect<CrmTaskCompletion, NotFound | InvalidState | UnknownReference>;
+    ) => Effect.Effect<CrmTaskCompletion, NotFound | InvalidState | UnknownReference, CurrentUser>;
   }
 >()("rl-one/CrmTaskRepo") {
   static readonly layer = Layer.effect(
@@ -119,7 +126,12 @@ export class CrmTaskRepo extends Context.Service<
           }
           specId = spec.id;
         }
-        const id = yield* insert({ ...columnsOf(input, ["specNo"]), spec_id: specId });
+        const id = yield* insert({
+          ...columnsOf(input, ["specNo", "assignedTo"]),
+          assigned_to: input.assignedTo === undefined ? yield* actorEmail : input.assignedTo,
+          spec_id: specId,
+          created_by: yield* actorId,
+        });
         return (yield* find(id))!;
       });
 
@@ -153,12 +165,14 @@ export class CrmTaskRepo extends Context.Service<
             const next = input.followUp;
             yield* references.check("followUp.taskTypeCode", "crm_task_type", next.taskTypeCode);
             // The next task stays on the same account and spec, and keeps the rating.
+            const assignedTo = next.assignedTo === undefined ? task.assignedTo : next.assignedTo;
+            const createdBy = yield* actorId;
             const id = yield* firstId(sql`
               INSERT INTO crm_tasks (customer_code, spec_id, task_type_code, assigned_to, due_on,
-                                     notes, rating_pct)
+                                     notes, rating_pct, created_by)
               SELECT customer_code, spec_id, ${next.taskTypeCode},
-                     ${next.assignedTo ?? task.assignedTo}, ${next.dueOn}::date,
-                     ${next.notes ?? ""}, rating_pct
+                     ${assignedTo}, ${next.dueOn}::date,
+                     ${next.notes ?? ""}, rating_pct, ${createdBy}
               FROM crm_tasks WHERE id = ${input.id}
               RETURNING id
             `).pipe(Effect.orDie);

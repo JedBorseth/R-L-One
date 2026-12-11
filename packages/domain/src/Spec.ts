@@ -23,8 +23,11 @@ import { MachineCode } from "./Estimating.ts";
  * template in one record, versioned), their samples, and per-customer price bands for parts.
  *
  * A spec is named on the wire by `specNo` plus an optional `versionNo` (default: the latest
- * version). Edits other than status apply to the latest version only: to change a version
- * that orders already use, raise a new one.
+ * version). Design, price, route and charge edits apply only to the latest version while it
+ * is pending or unapproved and has never been ordered. An approved or ordered version is
+ * frozen: raise a new version to change it (OrderlineBOX lets staff save over a version
+ * that orders use; see docs/orderline-departures.md, "Spec versions are frozen"). An
+ * approved version with no orders can go back to unapproved to be reworked.
  */
 
 const NonNegativeInt = Schema.Int.pipe(Schema.check(Schema.isGreaterThanOrEqualTo(0)));

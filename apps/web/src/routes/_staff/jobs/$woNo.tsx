@@ -1,5 +1,6 @@
 import type {
   JobOperation,
+  JobReceipt,
   MaterialIssue,
   ProductionBooking,
   WorksOrderPallet,
@@ -17,6 +18,14 @@ import { RlOneClient } from "@/rpc-client";
 export const Route = createFileRoute("/_staff/jobs/$woNo")({ component: WorksOrderPage });
 
 const hours = (value: number) => qty(value);
+
+const receiptColumns: ReadonlyArray<Column<JobReceipt>> = [
+  { header: "Received", cell: (r) => dateTime(r.receivedAt) },
+  { header: "Quantity", cell: (r) => qty(r.quantity), numeric: true },
+  { header: "Unit cost", cell: (r) => price(r.unitCost), numeric: true },
+  { header: "Pallets", cell: (r) => r.palletIds.map((id) => `#${id}`).join(", ") || "—" },
+  { header: "Notes", cell: (r) => text(r.notes) },
+];
 
 const operationColumns: ReadonlyArray<Column<JobOperation>> = [
   { header: "Seq", cell: (o) => o.seq, numeric: true },
@@ -129,6 +138,7 @@ function WorksOrderPage() {
                   job.specNo ? <SpecLink specNo={job.specNo} versionNo={job.versionNo} /> : "—",
                 ],
                 ["Quantity", qty(job.quantity)],
+                ["Material issued", qty(job.issuedQty)],
                 ["Booked to stock", qty(job.bookedToStockQty)],
                 ["Due", date(job.dueOn)],
                 ["Planned", date(job.plannedOn)],
@@ -144,7 +154,7 @@ function WorksOrderPage() {
               ]}
             />
           </Section>
-          <Section title="Operations" description="The job's routing, ISM first and BTS last.">
+          <Section title="Operations" description="The job's routing: its machine steps in order.">
             <DataTable
               rows={job.operations}
               columns={operationColumns}
@@ -171,6 +181,17 @@ function WorksOrderPage() {
               columns={issueColumns}
               rowKey={(i) => i.id}
               empty="No material issued."
+            />
+          </Section>
+          <Section
+            title="Stock received"
+            description="Finished stock booked to stock from the job."
+          >
+            <DataTable
+              rows={job.receipts}
+              columns={receiptColumns}
+              rowKey={(r) => r.id}
+              empty="No finished stock received yet."
             />
           </Section>
           <Section title="Pallets produced">

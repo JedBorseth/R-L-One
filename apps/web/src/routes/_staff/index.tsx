@@ -49,9 +49,9 @@ function DashboardPage() {
           })}
         />
         <CountTile
-          title="Invoices awaiting print"
+          title="Invoices to issue"
           to="/invoices"
-          atom={RlOneClient.query("listInvoices", { status: "awaiting_print", limit: CAP })}
+          atom={RlOneClient.query("listInvoices", { status: "pending", limit: CAP })}
         />
         <CountTile
           title="CRM tasks due"

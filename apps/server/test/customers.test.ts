@@ -1,10 +1,11 @@
 import { describe, expect, it, layer } from "@effect/vitest";
-import { type CustomerCode, CustomerRpcs, type IsoDate } from "@rl-one/domain";
+import { type CustomerCode, CustomerRpcs, type IsoDate, StaffEmail } from "@rl-one/domain";
 import * as Effect from "effect/Effect";
 import { RpcTest } from "effect/rpc";
+import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 import { CustomerHandlers } from "../src/customers/handlers.ts";
-import { fixtures, testLayer, zz } from "./support.ts";
+import { fixtures, testLayer, testUser, zz } from "./support.ts";
 
 const newCode = (prefix = "C") => zz(prefix) as CustomerCode;
 const date = (s: string) => s as IsoDate;
@@ -24,7 +25,9 @@ layer(testLayer(CustomerHandlers))("customer RPCs", (it) => {
 
       const fetched = yield* client.getCustomer({ code });
       expect(fetched.code).toBe(code);
-      expect(fetched.salesDiary.lastContactOn).toBeNull();
+      expect(fetched.sales.lastContactOn).toBeNull();
+      expect(fetched.sales.lastOrderOn).toBeNull();
+      expect(fetched.country).toBe("CA");
 
       const newest = yield* client.listCustomers({});
       expect(newest.map((c) => c.code)).toContain(code);
@@ -70,15 +73,15 @@ layer(testLayer(CustomerHandlers))("customer RPCs", (it) => {
         creditLimit: 2500.5,
         creditStatus: "refer",
         notes: "Line one\nLine two",
-        salesDiary: { lastContactOn: date("2026-12-01"), contactedBy: "ZZ tester" },
+        city: "Testville",
+        region: "BC",
       });
       expect(created.addressLines).toEqual(["1 Test Street", "Testville"]);
       expect(created.repCode).toBe(rep);
       expect(created.taxCode).toBe(tax);
       expect(created.deliveryRestrictions).toEqual(["tail_lift", "booking_24h"]);
       expect(created.creditLimit).toBe(2500.5);
-      expect(created.salesDiary.lastContactOn).toBe("2026-12-01");
-      expect(created.salesDiary.contactedBy).toBe("ZZ tester");
+      expect(created).toMatchObject({ city: "Testville", region: "BC", country: "CA" });
 
       const byRep = yield* client.listCustomers({ repCode: rep });
       expect(byRep.map((c) => c.code)).toEqual([code]);
@@ -102,14 +105,13 @@ layer(testLayer(CustomerHandlers))("customer RPCs", (it) => {
         name: "After",
         repCode: null,
         inactive: true,
-        salesDiary: { followUpOn: date("2027-01-15"), noFurtherContact: true },
+        noFurtherContact: true,
       });
       expect(updated.name).toBe("After");
       expect(updated.repCode).toBeNull();
       expect(updated.phone).toBe("555-0100");
       expect(updated.inactive).toBe(true);
-      expect(updated.salesDiary.followUpOn).toBe("2027-01-15");
-      expect(updated.salesDiary.noFurtherContact).toBe(true);
+      expect(updated.sales.noFurtherContact).toBe(true);
       expect(updated.updatedAt.getTime()).toBeGreaterThanOrEqual(updated.createdAt.getTime());
 
       const inactive = yield* client.listCustomers({ search: code, inactive: true });
@@ -243,7 +245,7 @@ layer(testLayer(CustomerHandlers))("customer RPCs", (it) => {
       const code = (yield* fixtures.customer()) as CustomerCode;
       const other = yield* fixtures.customer();
       const taskType = yield* fixtures.referenceCode("crm_task_type", zz("T"));
-      const user = zz("U");
+      const user = `${zz("U").toLowerCase()}@rlpackaging.ca`;
       const { specNo } = yield* fixtures.spec(code);
       const { specNo: otherSpecNo } = yield* fixtures.spec(other);
 
@@ -329,10 +331,153 @@ layer(testLayer(CustomerHandlers))("customer RPCs", (it) => {
       expect(badFollowUp._tag).toBe("UnknownReference");
       const stillOpen = yield* client.listCrmTasks({ assignedTo: user });
       expect(stillOpen.map((t) => t.id)).toContain(accountTask.id);
+
+      // Unassigned on create means the signed-in member of staff; only staff emails fit.
+      const own = yield* client.createCrmTask({
+        customerCode: code,
+        taskTypeCode: taskType,
+        dueOn: date("2027-05-01"),
+      });
+      expect(own.assignedTo).toBe(testUser.email);
+    }),
+  );
+
+  it.effect("logs contacts and derives the last contact, quote and order dates", () =>
+    Effect.gen(function* () {
+      const client = yield* RpcTest.makeClient(CustomerRpcs);
+      const code = (yield* fixtures.customer()) as CustomerCode;
+      const outcome = yield* fixtures.referenceCode("outcome", zz("O"));
+      const taskType = yield* fixtures.referenceCode("crm_task_type", zz("T"));
+      const smith = yield* client.createContact({ customerCode: code, surname: "Smith" });
+      const other = yield* fixtures.customer();
+      const stranger = yield* client.createContact({
+        customerCode: other as CustomerCode,
+        surname: "Stranger",
+      });
+
+      const first = yield* client.logCustomerActivity({
+        customerCode: code,
+        occurredOn: date("2026-11-02"),
+        contactId: smith.id,
+        outcomeCode: outcome,
+        notes: "Sample sent",
+      });
+      expect(first.activity).toMatchObject({
+        customerCode: code,
+        occurredOn: "2026-11-02",
+        contactId: smith.id,
+        outcomeCode: outcome,
+        notes: "Sample sent",
+        loggedBy: testUser.name,
+      });
+      expect(first.followUp).toBeNull();
+
+      const second = yield* client.logCustomerActivity({
+        customerCode: code,
+        occurredOn: date("2026-12-01"),
+        notes: "Rang about pricing",
+        followUp: { taskTypeCode: taskType, dueOn: date("2027-01-12") },
+      });
+      expect(second.followUp).toMatchObject({
+        customerCode: code,
+        assignedTo: testUser.email,
+        dueOn: "2027-01-12",
+      });
+
+      // The log keeps every contact, newest first; the account shows the latest.
+      const log = yield* client.listCustomerActivities({ customerCode: code });
+      expect(log.map((a) => a.id)).toEqual([second.activity.id, first.activity.id]);
+      const account = yield* client.getCustomer({ code });
+      expect(account.sales.lastContactOn).toBe("2026-12-01");
+
+      const wrongContact = yield* client
+        .logCustomerActivity({
+          customerCode: code,
+          occurredOn: date("2026-12-02"),
+          contactId: stranger.id,
+        })
+        .pipe(Effect.flip);
+      expect(wrongContact._tag).toBe("ValidationFailed");
+      const badOutcome = yield* client
+        .logCustomerActivity({
+          customerCode: code,
+          occurredOn: date("2026-12-02"),
+          outcomeCode: "ZZNOOUT",
+        })
+        .pipe(Effect.flip);
+      expect(badOutcome).toMatchObject({ _tag: "UnknownReference", field: "outcomeCode" });
+      const missing = yield* client
+        .logCustomerActivity({ customerCode: newCode("NOPE"), occurredOn: date("2026-12-02") })
+        .pipe(Effect.flip);
+      expect(missing._tag).toBe("CustomerNotFound");
+
+      // A quote (spec version) and an order set the other dates.
+      const sql = yield* SqlClient.SqlClient;
+      const { specVersionId } = yield* fixtures.spec(code);
+      yield* sql`
+        INSERT INTO sales_orders (order_no, customer_code, order_date)
+        VALUES (next_number('sales_order'), ${code}, '2026-12-05')
+      `;
+      const quoted = yield* sql<{ day: string }>`
+        SELECT created_at::date::text AS day FROM spec_versions WHERE id = ${specVersionId}
+      `;
+      const withOrder = yield* client.getCustomer({ code });
+      expect(withOrder.sales.lastOrderOn).toBe("2026-12-05");
+      expect(withOrder.sales.lastQuoteOn).toBe(quoted[0]!.day);
+    }),
+  );
+
+  it.effect("renames an account and carries its records with it", () =>
+    Effect.gen(function* () {
+      const client = yield* RpcTest.makeClient(CustomerRpcs);
+      const sql = yield* SqlClient.SqlClient;
+      const code = (yield* fixtures.customer()) as CustomerCode;
+      const taken = (yield* fixtures.customer()) as CustomerCode;
+      yield* client.createContact({ customerCode: code, surname: "Smith" });
+      const { specId } = yield* fixtures.spec(code);
+
+      const newCodeValue = newCode("R");
+      const renamed = yield* client.renameCustomer({ code, newCode: newCodeValue });
+      expect(renamed.code).toBe(newCodeValue);
+      const contacts = yield* client.listContacts({ customerCode: newCodeValue });
+      expect(contacts.map((c) => c.surname)).toEqual(["Smith"]);
+      const specs = yield* sql<{ customerCode: string }>`
+        SELECT customer_code AS "customerCode" FROM specs WHERE id = ${specId}
+      `;
+      expect(specs[0]!.customerCode).toBe(newCodeValue);
+      const gone = yield* client.getCustomer({ code }).pipe(Effect.flip);
+      expect(gone._tag).toBe("CustomerNotFound");
+
+      const clash = yield* client
+        .renameCustomer({ code: newCodeValue, newCode: taken })
+        .pipe(Effect.flip);
+      expect(clash._tag).toBe("CustomerCodeTaken");
+      const missing = yield* client
+        .renameCustomer({ code: newCode("NOPE"), newCode: newCode("R") })
+        .pipe(Effect.flip);
+      expect(missing._tag).toBe("CustomerNotFound");
+    }),
+  );
+
+  it.effect("stamps who created an account", () =>
+    Effect.gen(function* () {
+      const client = yield* RpcTest.makeClient(CustomerRpcs);
+      const sql = yield* SqlClient.SqlClient;
+      const code = newCode();
+      yield* client.createCustomer({ code, name: "Stamped" });
+      const rows = yield* sql<{ createdBy: string }>`
+        SELECT created_by AS "createdBy" FROM customers WHERE code = ${code}
+      `;
+      expect(rows[0]!.createdBy).toBe(testUser.id);
     }),
   );
 });
 
 describe("schema", () => {
-  it("has every customer RPC", () => expect(CustomerRpcs.requests.size).toBe(16));
+  it("has every customer RPC", () => expect(CustomerRpcs.requests.size).toBe(19));
+  it("assigns CRM tasks to staff emails only", () => {
+    expect(Schema.is(StaffEmail)("zz-rep@rlpackaging.ca")).toBe(true);
+    expect(Schema.is(StaffEmail)("someone@example.com")).toBe(false);
+    expect(Schema.is(StaffEmail)("JB")).toBe(false);
+  });
 });

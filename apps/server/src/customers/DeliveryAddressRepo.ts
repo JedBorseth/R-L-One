@@ -55,9 +55,9 @@ export class DeliveryAddressRepo extends Context.Service<
 
       const select = sql`
         SELECT id, customer_code AS "customerCode", number, name, address_lines AS "addressLines",
-               postcode, phone, is_default AS "isDefault", trade_delivery AS "tradeDelivery",
+               city, region, country, postcode, phone, is_default AS "isDefault", trade_delivery AS "tradeDelivery",
                delivery_restrictions AS "deliveryRestrictions", delivery_code AS "deliveryCode",
-               zone_code AS "zoneCode", active
+               zone_code AS "zoneCode", tax_code AS "taxCode", active
         FROM delivery_addresses
       `;
 
@@ -71,9 +71,11 @@ export class DeliveryAddressRepo extends Context.Service<
       const checkCodes = Effect.fn("DeliveryAddressRepo.checkCodes")(function* (fields: {
         readonly deliveryCode?: string | null;
         readonly zoneCode?: string | null;
+        readonly taxCode?: string | null;
       }) {
         yield* references.check("deliveryCode", "delivery_code", fields.deliveryCode);
         yield* references.check("zoneCode", "zone", fields.zoneCode);
+        yield* references.check("taxCode", "tax_code", fields.taxCode);
       });
 
       /** Only one default address per customer. */

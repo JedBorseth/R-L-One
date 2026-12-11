@@ -17,10 +17,10 @@ const tones: Record<string, string> = {
   in_progress: "bg-sky-100 text-sky-900 dark:bg-sky-900/40 dark:text-sky-100",
   part_received: "bg-sky-100 text-sky-900 dark:bg-sky-900/40 dark:text-sky-100",
   printed: "bg-sky-100 text-sky-900 dark:bg-sky-900/40 dark:text-sky-100",
+  issued: "bg-sky-100 text-sky-900 dark:bg-sky-900/40 dark:text-sky-100",
   // waiting
   pending: "bg-amber-100 text-amber-900 dark:bg-amber-900/40 dark:text-amber-100",
   unapproved: "bg-amber-100 text-amber-900 dark:bg-amber-900/40 dark:text-amber-100",
-  awaiting_print: "bg-amber-100 text-amber-900 dark:bg-amber-900/40 dark:text-amber-100",
   refer: "bg-amber-100 text-amber-900 dark:bg-amber-900/40 dark:text-amber-100",
   pro_forma: "bg-amber-100 text-amber-900 dark:bg-amber-900/40 dark:text-amber-100",
   limit_exceeded: "bg-amber-100 text-amber-900 dark:bg-amber-900/40 dark:text-amber-100",

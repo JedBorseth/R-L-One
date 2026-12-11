@@ -27,6 +27,7 @@ import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Redacted from "effect/Redacted";
 import { RpcTest } from "effect/rpc";
+import * as SqlClient from "effect/sql/SqlClient";
 import { devDatabaseUrl } from "../../../infra/dev-database.ts";
 import { CustomerHandlers } from "./customers/handlers.ts";
 import { DespatchHandlers } from "./despatch/handlers.ts";
@@ -87,6 +88,14 @@ const seed = Effect.gen(function* () {
     yield* Effect.log("Demo data already present");
     return;
   }
+
+  // The demo user's sign-in row, so `created_by` on every demo record points at someone.
+  const sql = yield* SqlClient.SqlClient;
+  yield* sql`
+    INSERT INTO auth_user (id, name, email, email_verified)
+    VALUES (${demoUser.id}, ${demoUser.name}, ${demoUser.email}, true)
+    ON CONFLICT DO NOTHING
+  `;
 
   // Code tables ---------------------------------------------------------------------------
   const codes: ReadonlyArray<{
@@ -552,22 +561,9 @@ const seed = Effect.gen(function* () {
     palletTypeCode: "ZZSTD",
   });
 
-  // Book the cereal job through its machines and to stock.
+  // Book the cereal job through its machines, then receive it to stock.
   const cerealOps = (yield* rpc.getWorksOrder({ woNo: cerealJob })).operations;
   for (const op of cerealOps) {
-    if (op.machineCode === "ISM") continue;
-    if (op.machineCode === "BTS") {
-      yield* rpc.bookProduction({
-        operationId: op.id,
-        goodQty: 1000,
-        operatorCode: "ZZOP1",
-        pallets: [
-          { quantity: 500, palletTypeCode: "ZZSTD" },
-          { quantity: 500, palletTypeCode: "ZZSTD" },
-        ],
-      });
-      continue;
-    }
     yield* rpc.bookProduction({
       operationId: op.id,
       goodQty: 1010,
@@ -581,6 +577,14 @@ const seed = Effect.gen(function* () {
     });
     yield* rpc.completeOperation({ operationId: op.id });
   }
+  yield* rpc.bookToStock({
+    woNo: cerealJob,
+    quantity: 1000,
+    pallets: [
+      { quantity: 500, palletTypeCode: "ZZSTD" },
+      { quantity: 500, palletTypeCode: "ZZSTD" },
+    ],
+  });
 
   // Book the first machine of the toolbox job part way.
   const toolboxOps = (yield* rpc.getWorksOrder({ woNo: toolboxJob })).operations;
@@ -603,7 +607,7 @@ const seed = Effect.gen(function* () {
     lines: [{ salesOrderLineId: first.line.id, quantity: 600 }],
   });
   const invoiceNo = despatch.invoiceNo!;
-  yield* rpc.markInvoicesPrinted({ invoiceNos: [invoiceNo] });
+  yield* rpc.issueInvoices({ invoiceNos: [invoiceNo] });
   const invoice = yield* rpc.getInvoice({ invoiceNo });
   yield* rpc.createCreditNote({
     invoiceNo,

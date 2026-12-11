@@ -1,5 +1,6 @@
 import {
   JobOperation,
+  JobReceipt,
   MaterialIssue,
   ProductionBooking,
   WorksOrderPallet,
@@ -21,9 +22,6 @@ export const ESTIMATED_HOURS = `(CASE WHEN o.completed_at IS NOT NULL THEN 0
        + CASE WHEN o.run_speed > 0 THEN ${REMAINING} / o.run_speed * o.operators ELSE 0 END
   END)::float8`;
 
-/** True for an operation `o` that is not one of the ISM / BTS pseudo operations. */
-export const IS_MACHINE_OP = "coalesce(o.operation_code, '') NOT IN ('ISM', 'BTS')";
-
 export const OPERATION_COLUMNS = `
   o.id, o.wo_no AS "woNo", o.seq, o.machine_code AS "machineCode",
   o.operation_code AS "operationCode", o.setup_minutes AS "setupMinutes",
@@ -39,9 +37,9 @@ export const OPERATION_COLUMNS = `
 
 export const REMAINING_QTY = `${REMAINING}::float8`;
 
-/** Stock movement reference of a BTS booking's pallets. */
-export const bookingReference = (woNo: number, bookingId: number) =>
-  `WO ${woNo} booking ${bookingId}`;
+/** Stock movement reference of a job receipt's pallets. */
+export const receiptReference = (woNo: number, receiptId: number) =>
+  `WO ${woNo} receipt ${receiptId}`;
 
 export const BOOKING_COLUMNS = `
   b.id, b.job_operation_id AS "operationId", o.wo_no AS "woNo", o.seq,
@@ -51,11 +49,14 @@ export const BOOKING_COLUMNS = `
   b.down_hours::float8 AS "downHours", b.reason_code AS "reasonCode",
   b.operator_code AS "operatorCode", b.booked_at AS "bookedAt", b.notes,
   b.corrects_id AS "correctsId", b.idempotency_key AS "idempotencyKey",
-  ARRAY(SELECT DISTINCT m.pallet_id FROM stock_movements m
-        WHERE m.type = 'production_receipt'
-          AND m.reference = 'WO ' || o.wo_no || ' booking ' || b.id
-        ORDER BY m.pallet_id) AS "palletIds",
   b.created_at AS "createdAt"`;
+
+export const RECEIPT_COLUMNS = `
+  r.id, r.wo_no AS "woNo", r.quantity::float8 AS quantity, r.unit_cost::float8 AS "unitCost",
+  r.received_at AS "receivedAt", r.notes,
+  ARRAY(SELECT pl.id FROM pallets pl WHERE pl.source_job_receipt_id = r.id ORDER BY pl.id)
+    AS "palletIds",
+  r.idempotency_key AS "idempotencyKey", r.created_at AS "createdAt"`;
 
 export const ISSUE_COLUMNS = `
   i.id, i.wo_no AS "woNo", i.pallet_id AS "palletId", i.part_id AS "partId",
@@ -76,13 +77,14 @@ export const WORKS_ORDER_COLUMNS = `
   w.quantity::float8 AS quantity, w.due_on::text AS "dueOn", w.status,
   w.job_sheet_printed_at AS "jobSheetPrintedAt", w.completed_at AS "completedAt",
   (SELECT o.machine_code FROM job_operations o
-   WHERE o.wo_no = w.wo_no AND o.completed_at IS NULL AND ${IS_MACHINE_OP}
+   WHERE o.wo_no = w.wo_no AND o.completed_at IS NULL
    ORDER BY o.seq LIMIT 1) AS "nextMachineCode",
   (SELECT min(o.planned_on)::text FROM job_operations o
    WHERE o.wo_no = w.wo_no AND o.completed_at IS NULL) AS "plannedOn",
-  coalesce((SELECT sum(o.booked_qty) FROM job_operations o
-            WHERE o.wo_no = w.wo_no AND o.operation_code = 'BTS'), 0)::float8
+  coalesce((SELECT sum(r.quantity) FROM job_receipts r WHERE r.wo_no = w.wo_no), 0)::float8
     AS "bookedToStockQty",
+  coalesce((SELECT sum(i.quantity) FROM material_issues i WHERE i.wo_no = w.wo_no), 0)::float8
+    AS "issuedQty",
   w.created_at AS "createdAt", w.job_notes AS "jobNotes",
   w.special_requirements AS "specialRequirements"`;
 
@@ -99,8 +101,9 @@ export const WORKS_ORDER_FROM = `works_orders w ${WORKS_ORDER_JOINS}`;
 
 export const PALLET_COLUMNS = `
   pl.id AS "palletId", pp.part_no AS "partNo",
-  coalesce((SELECT sum(m.quantity_delta) FROM stock_movements m
-            WHERE m.pallet_id = pl.id AND m.type = 'production_receipt'), 0)::float8
+  coalesce((SELECT r.quantity_delta FROM stock_movements r
+            WHERE r.pallet_id = pl.id AND r.type = 'production_receipt'
+            ORDER BY r.id LIMIT 1), 0)::float8
     AS "producedQty",
   pl.quantity::float8 AS quantity, pl.location_code AS "locationCode",
   pl.pallet_type_code AS "palletTypeCode", pl.created_at AS "createdAt"`;
@@ -108,5 +111,6 @@ export const PALLET_COLUMNS = `
 export const decodeOperations = Schema.decodeUnknownEffect(Schema.Array(JobOperation));
 export const decodeBookings = Schema.decodeUnknownEffect(Schema.Array(ProductionBooking));
 export const decodeIssues = Schema.decodeUnknownEffect(Schema.Array(MaterialIssue));
+export const decodeReceipts = Schema.decodeUnknownEffect(Schema.Array(JobReceipt));
 export const decodeSummaries = Schema.decodeUnknownEffect(Schema.Array(WorksOrderSummary));
 export const decodePallets = Schema.decodeUnknownEffect(Schema.Array(WorksOrderPallet));
