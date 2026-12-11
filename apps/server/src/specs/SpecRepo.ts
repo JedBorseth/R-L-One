@@ -1,4 +1,5 @@
 import {
+  type CurrentUser,
   InvalidState,
   type IsoDate,
   NotFound,
@@ -27,6 +28,7 @@ import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 import { RouteOps } from "../estimating/RouteOps.ts";
 import { decodeRows, pageOf, round, selectList, toColumns } from "../estimating/sqlSupport.ts";
+import { actorId } from "../shared/Actor.ts";
 import { References, Sequences } from "../shared/index.ts";
 
 /** Which version a request names: the latest unless `versionNo` is given. */
@@ -141,6 +143,7 @@ const VersionRef = Schema.Struct({
   versionId: Schema.Int,
   versionNo: Schema.Int,
   status: Schema.String,
+  ordered: Schema.Boolean,
 });
 
 const VersionRow = Schema.Struct(
@@ -164,17 +167,21 @@ export class SpecRepo extends Context.Service<
         readonly customerCode: string;
         readonly route?: ReadonlyArray<SpecRouteOpInput>;
       },
-    ) => Effect.Effect<SpecDetail, NotFound | InvalidState | UnknownReference | ValidationFailed>;
+    ) => Effect.Effect<
+      SpecDetail,
+      NotFound | InvalidState | UnknownReference | ValidationFailed,
+      CurrentUser
+    >;
     readonly update: (
       input: SpecRef & SpecDesignPatch,
     ) => Effect.Effect<SpecDetail, NotFound | InvalidState | UnknownReference | ValidationFailed>;
     readonly raiseVersion: (
       specNo: number,
       versionReason: string,
-    ) => Effect.Effect<SpecDetail, NotFound | InvalidState>;
+    ) => Effect.Effect<SpecDetail, NotFound | InvalidState, CurrentUser>;
     readonly clone: (
       ref: SpecRef & { readonly customerCode?: string },
-    ) => Effect.Effect<SpecDetail, NotFound>;
+    ) => Effect.Effect<SpecDetail, NotFound, CurrentUser>;
     readonly setQtyBreaks: (
       ref: SpecRef,
       breaks: ReadonlyArray<SpecQtyBreakInput>,
@@ -231,7 +238,8 @@ export class SpecRepo extends Context.Service<
         const [row] = yield* decodeRefs(sql`
           SELECT s.id AS "specId", s.spec_no AS "specNo", s.customer_code AS "customerCode",
                  s.latest_version AS "latestVersion", s.archived, v.id AS "versionId",
-                 v.version_no AS "versionNo", v.status
+                 v.version_no AS "versionNo", v.status,
+                 EXISTS (SELECT 1 FROM parts p WHERE p.spec_version_id = v.id) AS ordered
           FROM specs s
           JOIN spec_versions v
             ON v.spec_id = s.id AND v.version_no = coalesce(${ref.versionNo ?? null}::int, s.latest_version)
@@ -246,7 +254,11 @@ export class SpecRepo extends Context.Service<
         return row;
       });
 
-      /** Locks a version for a design or price change: latest version of a current spec. */
+      /**
+       * Locks a version for a design or price change: the latest version of a current spec,
+       * not yet approved and never ordered. Anything else is frozen: what the customer
+       * approved, and what orders were made to, stays as it was.
+       */
       const findEditable = Effect.fn("SpecRepo.findEditable")(function* (ref: SpecRef) {
         const found = yield* findVersion(ref, true);
         const key = `${found.specNo}/${found.versionNo}`;
@@ -258,6 +270,20 @@ export class SpecRepo extends Context.Service<
             entity: "Spec",
             key,
             message: `Version ${found.versionNo} is not the latest (${found.latestVersion}); raise a new version to change it`,
+          });
+        }
+        if (found.ordered) {
+          return yield* new InvalidState({
+            entity: "Spec",
+            key,
+            message: `Version ${found.versionNo} has been ordered; raise a new version to change it`,
+          });
+        }
+        if (found.status === "approved" || found.status === "live") {
+          return yield* new InvalidState({
+            entity: "Spec",
+            key,
+            message: `Version ${found.versionNo} is ${found.status}; make it unapproved or raise a new version to change it`,
           });
         }
         return found;
@@ -500,12 +526,6 @@ export class SpecRepo extends Context.Service<
         }
       });
 
-      const markQuoted = (customerCode: string) =>
-        sql`UPDATE customers SET last_quote_on = CURRENT_DATE WHERE code = ${customerCode}`.pipe(
-          Effect.asVoid,
-          Effect.orDie,
-        );
-
       /** Copies breaks, route and charges from one version to another. */
       const copyChildren = (fromVersionId: number, toVersionId: number) =>
         Effect.all([
@@ -542,9 +562,11 @@ export class SpecRepo extends Context.Service<
           Effect.gen(function* () {
             yield* requireCustomer(input.customerCode);
             yield* checkDesign(input.customerCode, input);
+            const createdBy = yield* actorId;
             const specNo = yield* sequences.next("spec");
             const [spec] = yield* decodeIds(sql`
-              INSERT INTO specs (spec_no, customer_code) VALUES (${specNo}, ${input.customerCode})
+              INSERT INTO specs (spec_no, customer_code, created_by)
+              VALUES (${specNo}, ${input.customerCode}, ${createdBy})
               RETURNING id
             `);
             const [version] = yield* decodeIds(sql`
@@ -552,6 +574,7 @@ export class SpecRepo extends Context.Service<
                 spec_id: spec!.id,
                 version_no: 1,
                 status: "pending",
+                created_by: createdBy,
                 ...designRow(input),
               })}
               RETURNING id
@@ -569,7 +592,6 @@ export class SpecRepo extends Context.Service<
                 FROM style_route_ops WHERE style_id = ${input.styleId}
               `.pipe(Effect.orDie);
             }
-            yield* markQuoted(input.customerCode);
             return versionId;
           }),
         );
@@ -611,8 +633,10 @@ export class SpecRepo extends Context.Service<
             }
             const versionNo = latest.latestVersion + 1;
             const [version] = yield* decodeIds(sql`
-              INSERT INTO spec_versions (spec_id, version_no, status, version_reason, ${designColumnList})
-              SELECT spec_id, ${versionNo}, 'pending', ${versionReason}, ${designColumnList}
+              INSERT INTO spec_versions (spec_id, version_no, status, version_reason, created_by,
+                                         ${designColumnList})
+              SELECT spec_id, ${versionNo}, 'pending', ${versionReason}, ${yield* actorId},
+                     ${designColumnList}
               FROM spec_versions WHERE id = ${latest.versionId}
               RETURNING id
             `);
@@ -635,13 +659,16 @@ export class SpecRepo extends Context.Service<
             const customerCode = ref.customerCode ?? source.customerCode;
             yield* requireCustomer(customerCode);
             const specNo = yield* sequences.next("spec");
+            const createdBy = yield* actorId;
             const [spec] = yield* decodeIds(sql`
-              INSERT INTO specs (spec_no, customer_code) VALUES (${specNo}, ${customerCode})
+              INSERT INTO specs (spec_no, customer_code, created_by)
+              VALUES (${specNo}, ${customerCode}, ${createdBy})
               RETURNING id
             `);
             const [version] = yield* decodeIds(sql`
-              INSERT INTO spec_versions (spec_id, version_no, status, ${designColumnList})
-              SELECT ${spec!.id}, 1, 'pending', ${designColumnList}
+              INSERT INTO spec_versions (spec_id, version_no, status, created_by,
+                                         ${designColumnList})
+              SELECT ${spec!.id}, 1, 'pending', ${createdBy}, ${designColumnList}
               FROM spec_versions WHERE id = ${source.versionId}
               RETURNING id
             `);
@@ -653,7 +680,6 @@ export class SpecRepo extends Context.Service<
               `.pipe(Effect.orDie);
             }
             yield* copyChildren(source.versionId, versionId);
-            yield* markQuoted(customerCode);
             return versionId;
           }),
         );
@@ -705,14 +731,6 @@ export class SpecRepo extends Context.Service<
         const versionId = yield* transaction(
           Effect.gen(function* () {
             const found = yield* findEditable(ref);
-            if (
-              (found.status === "approved" || found.status === "live") &&
-              (rows.length === 0 || rows.some((row) => row.price_each === null))
-            ) {
-              return yield* new ValidationFailed({
-                message: `An ${found.status} spec needs a price on every break`,
-              });
-            }
             yield* sql`DELETE FROM spec_qty_breaks WHERE spec_version_id = ${found.versionId}`.pipe(
               Effect.orDie,
             );
@@ -802,6 +820,13 @@ export class SpecRepo extends Context.Service<
               });
             }
             yield* references.check("lostReasonCode", "lost_reason", input.lostReasonCode);
+            if (found.ordered && (input.status === "pending" || input.status === "unapproved")) {
+              return yield* new InvalidState({
+                entity: "Spec",
+                key,
+                message: `Version ${found.versionNo} has been ordered and cannot be reopened; raise a new version`,
+              });
+            }
             if (input.status === "approved" || input.status === "live") {
               const [counts] = yield* sql<{ total: number; unpriced: number }>`
                 SELECT count(*)::int AS total, count(*) FILTER (WHERE price_each IS NULL)::int AS unpriced

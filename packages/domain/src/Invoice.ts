@@ -19,7 +19,9 @@ import {
 /**
  * Sales invoices and credit notes. A despatch raises an invoice with its own number
  * (500000+); manual invoices (700000+) and credit notes (900000+) have their own series.
- * Lifecycle: awaiting_print -> printed -> posted (handed to accounting); void cancels.
+ * Lifecycle: pending (raised, not yet sent) -> issued (final: corrections only by credit note)
+ * -> posted (handed to accounting); void cancels a pending one. OrderlineBOX calls these
+ * awaiting printing / printed / updated (docs/orderline-departures.md).
  */
 
 /** Invoice, manual invoice or credit note number. Unique across the three series. */
@@ -28,7 +30,7 @@ export const InvoiceNo = RowId;
 export const InvoiceType = Schema.Literals(["invoice", "manual_invoice", "credit_note"]);
 export type InvoiceType = typeof InvoiceType.Type;
 
-export const InvoiceStatus = Schema.Literals(["awaiting_print", "printed", "posted", "void"]);
+export const InvoiceStatus = Schema.Literals(["pending", "issued", "posted", "void"]);
 export type InvoiceStatus = typeof InvoiceStatus.Type;
 
 /** One line of an invoice or credit note. Money on credit notes is positive; the type gives the sign. */
@@ -72,7 +74,7 @@ export const InvoiceSummary = Schema.Struct({
   goodsTotal: Schema.Number,
   taxTotal: Schema.Number,
   total: Schema.Number,
-  printedAt: Schema.NullOr(Schema.Date),
+  issuedAt: Schema.NullOr(Schema.Date),
   postedAt: Schema.NullOr(Schema.Date),
   postingRef: Schema.String,
   createdAt: Schema.Date,
@@ -134,7 +136,7 @@ export const CreditNoteLineInput = Schema.Struct({
 export type CreditNoteLineInput = typeof CreditNoteLineInput.Type;
 
 export const CreateCreditNotePayload = Schema.Struct({
-  /** The printed or posted invoice (or manual invoice) to credit. */
+  /** The issued or posted invoice (or manual invoice) to credit. */
   invoiceNo: InvoiceNo,
   narrative: Schema.String,
   /** Defaults to today. */
@@ -147,7 +149,7 @@ export type CreateCreditNotePayload = typeof CreateCreditNotePayload.Type;
 const InvoiceNos = Schema.Array(InvoiceNo).check(Schema.isMinLength(1));
 
 /**
- * Invoices and credit notes: lists, manual invoices, credits and the print/post hand-off.
+ * Invoices and credit notes: lists, manual invoices, credits and the issue/post hand-off.
  * Despatch invoices are created and cancelled by `DespatchRpcs`.
  */
 export class InvoiceRpcs extends RpcGroup.make(
@@ -170,7 +172,8 @@ export class InvoiceRpcs extends RpcGroup.make(
     success: InvoiceDetail,
     error: Schema.Union([NotFound, InvalidState, ValidationFailed]),
   }),
-  Rpc.make("markInvoicesPrinted", {
+  /** Issue pending invoices: they become final (sent to the customer). */
+  Rpc.make("issueInvoices", {
     payload: { invoiceNos: InvoiceNos },
     success: Schema.Array(InvoiceSummary),
     error: Schema.Union([NotFound, InvalidState]),

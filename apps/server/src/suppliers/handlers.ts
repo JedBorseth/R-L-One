@@ -11,6 +11,7 @@ export const SupplierHandlers = SupplierRpcs.toLayer(
       getSupplier: ({ code }) => repo.get(code),
       createSupplier: (input) => repo.create(input),
       updateSupplier: (input) => repo.update(input),
+      renameSupplier: (input) => repo.rename(input),
 
       listSupplierContacts: (input) => repo.listContacts(input),
       createSupplierContact: (input) => repo.createContact(input),

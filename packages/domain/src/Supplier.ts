@@ -5,6 +5,8 @@ import { Authentication } from "./Auth.ts";
 import {
   AccountCode,
   AddressLines,
+  AddressPlace,
+  AddressPlaceInput,
   AlreadyExists,
   Code,
   InvalidState,
@@ -22,6 +24,7 @@ export class Supplier extends Schema.Class<Supplier>("Supplier")({
   code: SupplierCode,
   name: Schema.String,
   addressLines: AddressLines(6),
+  ...AddressPlace,
   postcode: Schema.String,
   phone: Schema.String,
   fax: Schema.String,
@@ -41,6 +44,7 @@ export class Supplier extends Schema.Class<Supplier>("Supplier")({
 
 const SupplierFields = {
   addressLines: Schema.optionalKey(AddressLines(6)),
+  ...AddressPlaceInput,
   postcode: Schema.optionalKey(Schema.String),
   phone: Schema.optionalKey(Schema.String),
   fax: Schema.optionalKey(Schema.String),
@@ -66,6 +70,13 @@ export const UpdateSupplierInput = Schema.Struct({
   ...SupplierFields,
 });
 export type UpdateSupplierInput = typeof UpdateSupplierInput.Type;
+
+/** Change a supplier's code everywhere it is used. The new code must be free. */
+export const RenameSupplierInput = Schema.Struct({
+  code: SupplierCode,
+  newCode: SupplierCode,
+});
+export type RenameSupplierInput = typeof RenameSupplierInput.Type;
 
 export const ListSuppliersInput = Schema.Struct({
   /** Matches code, name or postcode (case-insensitive, contains). */
@@ -126,6 +137,7 @@ export class SupplierAddress extends Schema.Class<SupplierAddress>("SupplierAddr
   number: Schema.Int,
   name: Schema.String,
   addressLines: AddressLines(4),
+  ...AddressPlace,
   postcode: Schema.String,
   phone: Schema.String,
   active: Schema.Boolean,
@@ -134,6 +146,7 @@ export class SupplierAddress extends Schema.Class<SupplierAddress>("SupplierAddr
 const SupplierAddressFields = {
   name: Schema.optionalKey(Schema.String),
   addressLines: Schema.optionalKey(AddressLines(4)),
+  ...AddressPlaceInput,
   postcode: Schema.optionalKey(Schema.String),
   phone: Schema.optionalKey(Schema.String),
 };
@@ -176,6 +189,12 @@ export class SupplierRpcs extends RpcGroup.make(
     payload: UpdateSupplierInput,
     success: Supplier,
     error: Schema.Union([NotFound, UnknownReference]),
+  }),
+  /** Change a supplier's code on every record that uses it. */
+  Rpc.make("renameSupplier", {
+    payload: RenameSupplierInput,
+    success: Supplier,
+    error: Schema.Union([NotFound, AlreadyExists]),
   }),
 
   Rpc.make("listSupplierContacts", {

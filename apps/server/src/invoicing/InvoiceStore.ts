@@ -1,3 +1,4 @@
+import type { CurrentUser } from "@rl-one/domain";
 import {
   type InvoiceDetail,
   InvoiceLine,
@@ -12,6 +13,7 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
+import { actorId } from "../shared/Actor.ts";
 
 export interface InvoiceHeaderInput {
   readonly invoiceNo: number;
@@ -92,7 +94,7 @@ export class InvoiceStore extends Context.Service<
     /** The rate of a tax code (`attributes.ratePct`); no code or no rate = 0. */
     readonly taxRate: (taxCode: string | null) => Effect.Effect<number>;
     /** Insert a header; returns the invoice id. */
-    readonly insertHeader: (input: InvoiceHeaderInput) => Effect.Effect<number>;
+    readonly insertHeader: (input: InvoiceHeaderInput) => Effect.Effect<number, never, CurrentUser>;
     readonly insertLine: (input: InvoiceLineInput) => Effect.Effect<number>;
     /** Recompute goods, tax and total from the lines. */
     readonly refreshTotals: (invoiceId: number) => Effect.Effect<void>;
@@ -120,7 +122,7 @@ export class InvoiceStore extends Context.Service<
                i.sales_order_no AS "salesOrderNo", ci.invoice_no AS "creditedInvoiceNo",
                i.customer_po AS "customerPo", i.currency_code AS "currencyCode",
                i.goods_total::float8 AS "goodsTotal", i.tax_total::float8 AS "taxTotal",
-               i.total::float8 AS total, i.printed_at AS "printedAt", i.posted_at AS "postedAt",
+               i.total::float8 AS total, i.issued_at AS "issuedAt", i.posted_at AS "postedAt",
                i.posting_ref AS "postingRef", i.created_at AS "createdAt"
         FROM invoices i
         JOIN customers c ON c.code = i.customer_code
@@ -139,15 +141,16 @@ export class InvoiceStore extends Context.Service<
       const insertHeader = Effect.fn("InvoiceStore.insertHeader")(function* (
         input: InvoiceHeaderInput,
       ) {
+        const createdBy = yield* actorId;
         const rows = yield* sql`
           INSERT INTO invoices (invoice_no, type, customer_code, delivery_address_id, despatch_no,
                                 sales_order_no, credited_invoice_id, invoice_date, customer_po,
-                                narrative, currency_code, return_goods)
+                                narrative, currency_code, return_goods, created_by)
           VALUES (${input.invoiceNo}, ${input.type}, ${input.customerCode},
                   ${input.deliveryAddressId}, ${input.despatchNo}, ${input.salesOrderNo},
                   ${input.creditedInvoiceId},
                   coalesce(${input.invoiceDate}::date, current_date), ${input.customerPo},
-                  ${input.narrative}, ${input.currencyCode}, ${input.returnGoods})
+                  ${input.narrative}, ${input.currencyCode}, ${input.returnGoods}, ${createdBy})
           RETURNING id
         `.pipe(Effect.flatMap(decodeIds), Effect.orDie);
         return rows[0]!.id;
@@ -170,11 +173,8 @@ export class InvoiceStore extends Context.Service<
           FROM (
             SELECT coalesce(
                      ${input.goodsValue ?? null}::numeric,
-                     round(${input.quantity}::numeric
-                           / coalesce((SELECT nullif((attributes->>'perValue')::numeric, 0)
-                                       FROM reference_codes
-                                       WHERE kind = 'unit' AND code = ${input.priceUnitCode}), 1)
-                           * ${input.price}::numeric, 2)) AS goods
+                     round(priced_value(${input.quantity}::numeric, ${input.price}::numeric,
+                                        ${input.priceUnitCode}), 2)) AS goods
           ) g
           RETURNING id
         `.pipe(Effect.flatMap(decodeIds), Effect.orDie);

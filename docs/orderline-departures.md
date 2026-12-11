@@ -1,0 +1,183 @@
+# Where RL One departs from OrderlineBOX
+
+RL One copies what OrderlineBOX does, not how it does it. OrderlineBOX has run RL Packaging for
+years, but some of its design comes from the limits of an old system: fixed-width fields,
+magic values, free text where a link belongs, one record overwritten where a history belongs.
+This page lists each place RL One does it differently on purpose, and why, so nobody
+"fixes" it back to match OrderlineBOX.
+
+Each entry says what OrderlineBOX does, what RL One does, why, and where the change lives.
+The last two sections list what we looked at and chose to keep, and what is waiting on a
+decision.
+
+When you change RL One away from OrderlineBOX on purpose, add an entry here in the same pull
+request.
+
+## Lot prices
+
+**OrderlineBOX** marks a lot price (one sum for the whole quantity) with the magic unit value
+99999.
+
+**RL One** stores it as the `LOT` unit with `perValue` 0. Phase 1 read that 0 two ways: a sales
+order line valued a lot price as a fixed sum, but the invoice raised by its despatch valued it
+as quantity x price, so the invoice could be a thousand times the order.
+
+**Now** one SQL function, `priced_value(quantity, price, unit)`, values every priced line:
+sales order lines and order totals, invoice lines, and purchase order lines. A lot price is the
+line's value whatever the quantity.
+
+Why: a value is a business rule, and a rule written twice drifts. Migration
+`20261213000000_priced_value.sql`.
+
+## Number ranges
+
+**OrderlineBOX** tells document types apart by number range (bought-in POs 40xxx, sundry
+50xxx, board 70xxx; despatch notes and their invoices 500xxx, manual invoices 700xxx, credit
+notes 900xxx). Nothing stops one range growing into the next; the first sign is a duplicate
+number.
+
+**RL One** gives each series a ceiling (`number_sequences.max_value`). `next_number` refuses to
+go past it with "number sequence X has used its range", and `setNumberSequence` refuses a value
+past it. Ceilings: bought-in POs 49999, sundry POs 69999, despatch/invoice 699999, manual
+invoices 899999. Credit notes and board POs are open-ended.
+
+Why: a clear error months ahead beats a collision on the day. Raising a ceiling is a
+deliberate migration. Migration `20261213000100_number_ranges.sql`.
+
+## Job numbers
+
+**OrderlineBOX** numbers the works order of an order's first line with the order number itself
+(300052), and later lines order x 100 + line (30005202). Stock jobs take a number from the
+sales order series.
+
+**RL One** numbers every order line's job order x 100 + line, line 1 included (30005201). An
+order holds at most 99 lines, which the database enforces. Stock jobs have their own 7-digit
+series from 1000000.
+
+Why: with one rule a job number always says which order line it is for, and a job number can
+never be mistaken for an order number. Jobs created before the change keep their numbers.
+Migration `20261213000100_number_ranges.sql`; `SalesOrderRepo.insertLine`,
+`WorksOrderRepo.createStock`.
+
+## Routing holds machine steps only
+
+**OrderlineBOX** brackets every job's routing with two pseudo machines: ISM (issue material)
+at the start and BTS (book to stock) at the end. Issuing board books quantity against ISM;
+finished stock reaches a pallet by booking quantity against BTS.
+
+**RL One** keeps only real machine operations on a route. Material issued is a
+`material_issues` row (as it already was); finished stock received from a job is a
+`job_receipts` row made by the `bookToStock` RPC, which puts the stock on pallets allocated to
+the job and links each pallet to its receipt (`pallets.source_job_receipt_id`). A job shows
+`issuedQty` and `bookedToStockQty` from those records.
+
+Why: pseudo machines leaked into everything that lists machines or operations (schedules,
+capacity, "next machine", planning pushes), and every one of those had to remember to skip
+them. A receipt is its own kind of record with its own rules (pallets, cost, idempotency).
+Existing BTS bookings were converted into receipts, and the ISM/BTS operations, machines and
+operation codes removed. Migration `20261213000200_job_receipts.sql`.
+
+## Addresses and tax
+
+**OrderlineBOX** keeps an address as four free lines and a post code, and one tax code per
+customer.
+
+**RL One** adds `city`, `region` (province or state, two letters) and `country` (ISO 3166,
+default `CA`) to customer, delivery, supplier and supplier order addresses. A delivery address
+can carry its own tax code. A despatch invoice and a manual invoice with a delivery address use
+that address's tax code, else the customer's; a manual invoice line can still name its own.
+
+Why: Canadian sales tax follows the province the goods are delivered to, which free text cannot
+tell, and reports by region need a field to group on. Migration
+`20261213000300_structured_addresses.sql`.
+
+## Contact log
+
+**OrderlineBOX** has a "sales diary" on the customer: last contact date, contacted by (free
+text), follow-up date, next contact date, outcome, and last quote and last order dates. Each
+save overwrites the last, so there is no history, and staff keep the quote and order dates by
+hand or not at all.
+
+**RL One** logs each contact as a row in `customer_activities` (date, contact, outcome, notes,
+who logged it) through `logCustomerActivity`, which can raise a follow-up CRM task in the same
+transaction; `listCustomerActivities` reads the log. Follow-ups are CRM tasks only. The
+customer's last contact, last quote and last order dates are worked out from the log, spec
+versions and sales orders (`Customer.sales`). "No further contact" and the lapsed reason stay
+on the account.
+
+Why: a history answers "when did we last talk to them and what happened", and derived dates
+are never stale. Each existing diary entry became one log row. Migration
+`20261213000400_customer_activities.sql`.
+
+## People are users
+
+**OrderlineBOX** names people in free text: who a CRM task is assigned to, who made a contact,
+and nothing at all for who created a document.
+
+**RL One** assigns CRM tasks to a member of staff by work email (default: whoever raises the
+task), and stamps `created_by` (the signed-in user) on customers, suppliers, specs and spec
+versions, customer price changes, CRM tasks, contact log entries, sales orders and lines,
+works orders, bookings, material issues, job receipts, purchase orders, goods receipts, stock
+movements, despatch notes and invoices.
+
+Why: "my CRM tasks" and "my unapproved specs" need a person to filter on, and an audit of who
+did what needs a person, not initials. Old free-text assignees that were not staff emails were
+moved into the task's notes. Migrations `20261213000400_customer_activities.sql` and
+`20261213000600_created_by.sql`.
+
+## Invoices are issued, not printed
+
+**OrderlineBOX** moves an invoice from "awaiting print" to "printed" to "posted" (to Sage).
+
+**RL One** calls the states pending, issued and posted, and the RPC `issueInvoices` (was
+`markInvoicesPrinted`); `issuedAt` replaces `printedAt`. A pending invoice can be voided (manual
+invoices) or its despatch cancelled; an issued one can only be credited.
+
+Why: what matters is that the customer has the invoice, whether it went by post, email or a
+portal. Printing is one way to issue it. Migration `20261213000500_invoice_issue.sql`.
+
+## Account codes can change
+
+**OrderlineBOX** has no way to rename a customer or supplier code once records use it; a
+mistyped code stays.
+
+**RL One** renames an account with `renameCustomer` and `renameSupplier`. Every foreign key to
+an account code cascades on update, so specs, orders, invoices and everything else follow.
+
+Why: codes are keyed by people and people make mistakes; customers merge and rebrand.
+Migration `20261213000700_rename_account_codes.sql`.
+
+## Spec versions are frozen
+
+**OrderlineBOX** lets staff save over a spec version that a customer approved or that orders
+were made to, so an old order can point at a design it was never made to.
+
+**RL One** allows design, price, route and charge edits only on the latest version while it is
+pending or unapproved and has never been ordered. An approved version with no orders can go
+back to unapproved to be reworked; an ordered one cannot go back to pending or unapproved. To
+change it, raise a new version (`raiseSpecVersion`).
+
+Why: a version is what the customer signed off and what the factory made; editing it rewrites
+history. `SpecRepo.findEditable` and `SpecRepo.setStatus`.
+
+## Looked at and kept
+
+- **Despatch note number = invoice number.** One number for both is unusual, but accounting
+  and customers know it and it makes a despatch and its invoice easy to match. Changing it is
+  an accounting decision, not a design fix.
+- **Field lengths.** OrderlineBOX caps many fields (names, references, address lines) because
+  its documents print them in fixed boxes. RL One does not copy those caps; it will set limits
+  from its own document layouts when they are designed.
+
+## Waiting on a decision
+
+- **Credit status codes.** RL One keeps OrderlineBOX's keyed credit statuses (clear, refer,
+  on stop). Working credit out from the balance and limit needs customer balances from
+  accounting (left for later in [api-phase-1.md](api-phase-1.md)).
+- **Two price sources.** A line is priced from the spec's quantity breaks on the first order
+  and from the customer's price bands on repeats, as in OrderlineBOX. Whether the bands should
+  be the only source is a question for the owner.
+- **Planning timestamps.** Operations are planned by day, as in OrderlineBOX. Planning by
+  time of day belongs with the scheduler (left for later).
+- **Province to tax code.** A delivery address can name its tax code; choosing it from the
+  region automatically needs the owner's tax table.

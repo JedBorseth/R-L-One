@@ -1,4 +1,5 @@
 import {
+  type CurrentUser,
   CustomerPrice,
   CustomerPriceChange,
   NotFound,
@@ -12,6 +13,7 @@ import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 import { decodeRows, pageOf, toColumns } from "../estimating/sqlSupport.ts";
+import { actorId } from "../shared/Actor.ts";
 import { References } from "../shared/index.ts";
 
 export interface CustomerPriceQuery {
@@ -53,7 +55,7 @@ export class CustomerPriceRepo extends Context.Service<
     readonly list: (query: CustomerPriceQuery) => Effect.Effect<ReadonlyArray<CustomerPrice>>;
     readonly setBands: (
       input: SetCustomerPriceBands,
-    ) => Effect.Effect<CustomerPrice, NotFound | UnknownReference | ValidationFailed>;
+    ) => Effect.Effect<CustomerPrice, NotFound | UnknownReference | ValidationFailed, CurrentUser>;
     readonly history: (
       query: CustomerPriceHistoryQuery,
     ) => Effect.Effect<ReadonlyArray<CustomerPriceChange>>;
@@ -166,6 +168,7 @@ export class CustomerPriceRepo extends Context.Service<
               const quantities = [...new Set([...oldPrices.keys(), ...newPrices.keys()])].sort(
                 (a, b) => a - b,
               );
+              const createdBy = yield* actorId;
               const changes: Array<Record<string, unknown>> = [];
               for (const fromQty of quantities) {
                 const oldPrice = oldPrices.get(fromQty) ?? null;
@@ -177,6 +180,7 @@ export class CustomerPriceRepo extends Context.Service<
                   old_price: oldPrice,
                   new_price: newPrice,
                   reason: input.reason,
+                  created_by: createdBy,
                 });
               }
 

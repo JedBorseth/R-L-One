@@ -5,7 +5,7 @@ import * as Effect from "effect/Effect";
 import { RpcTest } from "effect/rpc";
 import * as SqlClient from "effect/sql/SqlClient";
 import { SpecHandlers } from "../src/specs/handlers.ts";
-import { fixtures, testLayer, zz } from "./support.ts";
+import { fixtures, testLayer, testUser, zz } from "./support.ts";
 
 const client = RpcTest.makeClient(SpecRpcs);
 
@@ -41,7 +41,7 @@ const deliveryAddress = (customerCode: string) =>
   }).pipe(Effect.orDie);
 
 layer(testLayer(SpecHandlers))("spec RPCs", (it) => {
-  it.effect("creates a pending spec with the style's route and marks the customer quoted", () =>
+  it.effect("creates a pending spec with the style's route", () =>
     Effect.gen(function* () {
       const rpc = yield* client;
       const sql = yield* SqlClient.SqlClient;
@@ -75,10 +75,12 @@ layer(testLayer(SpecHandlers))("spec RPCs", (it) => {
         [10, machine, 900],
         [20, machine, 1000],
       ]);
-      const [quoted] = yield* sql<{ today: boolean }>`
-        SELECT last_quote_on = CURRENT_DATE AS today FROM customers WHERE code = ${customerCode}
+      const [stamp] = yield* sql<{ specBy: string; versionBy: string }>`
+        SELECT s.created_by AS "specBy", v.created_by AS "versionBy"
+        FROM specs s JOIN spec_versions v ON v.spec_id = s.id
+        WHERE s.spec_no = ${spec.specNo}
       `;
-      expect(quoted?.today).toBe(true);
+      expect(stamp).toEqual({ specBy: testUser.id, versionBy: testUser.id });
 
       const explicit = yield* rpc.createSpec({
         customerCode,
@@ -105,7 +107,8 @@ layer(testLayer(SpecHandlers))("spec RPCs", (it) => {
       const otherAddress = yield* deliveryAddress(otherCustomer);
       const { partId } = yield* fixtures.boardPart();
       const spec = yield* fixtures.spec(customerCode, { status: "pending" });
-      const finished = yield* fixtures.finishedPart(spec.specVersionId, customerCode);
+      const ordered = yield* fixtures.spec(customerCode);
+      const finished = yield* fixtures.finishedPart(ordered.specVersionId, customerCode);
 
       const wrongAddress = yield* rpc
         .createSpec({ customerCode, deliveryAddressId: otherAddress })
@@ -210,10 +213,11 @@ layer(testLayer(SpecHandlers))("spec RPCs", (it) => {
 
       yield* rpc.setSpecQtyBreaks({ specNo, breaks: [{ quantity: 500, priceEach: 1.25 }] });
       expect((yield* rpc.setSpecStatus({ specNo, status: "approved" })).status).toBe("approved");
+      // Approved is frozen: no price changes until it goes back to unapproved.
       const clearPrice = yield* rpc
         .setSpecQtyBreaks({ specNo, breaks: [{ quantity: 500 }] })
         .pipe(Effect.flip);
-      expect(clearPrice._tag).toBe("ValidationFailed");
+      expect(clearPrice._tag).toBe("InvalidState");
       expect((yield* rpc.setSpecStatus({ specNo, status: "live" })).status).toBe("live");
 
       const reasonNotDead = yield* rpc
@@ -239,7 +243,7 @@ layer(testLayer(SpecHandlers))("spec RPCs", (it) => {
       const rpc = yield* client;
       const customerCode = yield* fixtures.customer();
       const machine = yield* fixtures.machine();
-      const spec = yield* fixtures.spec(customerCode, { machines: [machine] });
+      const spec = yield* fixtures.spec(customerCode, { machines: [machine], status: "pending" });
       yield* rpc.setSpecCharges({
         specNo: spec.specNo,
         charges: [
@@ -247,6 +251,7 @@ layer(testLayer(SpecHandlers))("spec RPCs", (it) => {
           { description: "Packing", unitCode: "EAC", price: 0.05 },
         ],
       });
+      yield* rpc.setSpecStatus({ specNo: spec.specNo, status: "approved" });
 
       const raised = yield* rpc.raiseSpecVersion({
         specNo: spec.specNo,
@@ -300,13 +305,54 @@ layer(testLayer(SpecHandlers))("spec RPCs", (it) => {
     }),
   );
 
+  it.effect("freezes an approved or ordered version", () =>
+    Effect.gen(function* () {
+      const rpc = yield* client;
+      const customerCode = yield* fixtures.customer();
+      const approved = yield* fixtures.spec(customerCode);
+
+      // Approved but never ordered: back to unapproved, rework, approve again.
+      const frozen = yield* rpc
+        .updateSpecVersion({ specNo: approved.specNo, description: "Changed" })
+        .pipe(Effect.flip);
+      expect(frozen).toMatchObject({ _tag: "InvalidState" });
+      yield* rpc.setSpecStatus({ specNo: approved.specNo, status: "unapproved" });
+      const reworked = yield* rpc.updateSpecVersion({
+        specNo: approved.specNo,
+        description: "Changed",
+      });
+      expect(reworked.description).toBe("Changed");
+
+      // Ordered: every edit and every way back to editable is refused; raise a version.
+      const ordered = yield* fixtures.spec(customerCode, { status: "pending" });
+      yield* fixtures.finishedPart(ordered.specVersionId, customerCode);
+      const edits = [
+        rpc.updateSpecVersion({ specNo: ordered.specNo, description: "x" }),
+        rpc.setSpecQtyBreaks({ specNo: ordered.specNo, breaks: [{ quantity: 500 }] }),
+        rpc.setSpecRoute({ specNo: ordered.specNo, route: [] }),
+        rpc.setSpecCharges({ specNo: ordered.specNo, charges: [] }),
+        rpc.setSpecStatus({ specNo: ordered.specNo, status: "unapproved" }),
+      ];
+      for (const edit of edits) {
+        const error = yield* Effect.flip(edit);
+        expect(error._tag).toBe("InvalidState");
+      }
+      const next = yield* rpc.raiseSpecVersion({
+        specNo: ordered.specNo,
+        versionReason: "New print",
+      });
+      const edited = yield* rpc.updateSpecVersion({ specNo: ordered.specNo, description: "y" });
+      expect([edited.versionNo, edited.description]).toEqual([next.versionNo, "y"]);
+    }),
+  );
+
   it.effect("clones a spec for another customer", () =>
     Effect.gen(function* () {
       const rpc = yield* client;
       const customerCode = yield* fixtures.customer();
       const otherCustomer = yield* fixtures.customer();
       const addressId = yield* deliveryAddress(customerCode);
-      const spec = yield* fixtures.spec(customerCode);
+      const spec = yield* fixtures.spec(customerCode, { status: "pending" });
       yield* rpc.updateSpecVersion({ specNo: spec.specNo, deliveryAddressId: addressId });
 
       const sameCustomer = yield* rpc.cloneSpec({ specNo: spec.specNo });

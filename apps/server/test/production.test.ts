@@ -5,7 +5,7 @@ import { RpcTest } from "effect/rpc";
 import * as SqlClient from "effect/sql/SqlClient";
 import { ProductionHandlers } from "../src/production/handlers.ts";
 import { StockLedger } from "../src/shared/index.ts";
-import { fixtures, testLayer, zz } from "./support.ts";
+import { fixtures, testLayer, testUser, zz } from "./support.ts";
 
 const day = (s: string) => s as IsoDate;
 
@@ -39,14 +39,16 @@ layer(testLayer(ProductionHandlers))("production RPCs", (it) => {
       expect(job.status).toBe("open");
       expect(job.jobNotes).toBe("Test job");
       expect(job.nextMachineCode).toBe(m1);
+      // Stock jobs have their own 7-digit series.
+      expect(job.woNo).toBeGreaterThanOrEqual(1_000_000);
+      expect(job.woNo).toBeLessThan(10_000_000);
+      // The route holds machine steps only: no ISM / BTS pseudo operations.
       expect(job.operations.map((o) => [o.seq, o.machineCode, o.plannedOn, o.plannedQty])).toEqual([
-        [10, "ISM", null, 1000],
         [20, m1, "2033-03-03", 1000],
         [30, m2, "2033-03-04", 1000],
-        [90, "BTS", null, 1000],
       ]);
       // 30 min setup + 1000 at 1000/h x crew 2.
-      expect(job.operations[1]!.estimatedHours).toBe(2.5);
+      expect(job.operations[0]!.estimatedHours).toBe(2.5);
 
       const outstanding = yield* client.listWorksOrders({ customerCode, jobSheetPrinted: false });
       expect(outstanding.map((w) => w.woNo)).toEqual([job.woNo]);
@@ -141,7 +143,7 @@ layer(testLayer(ProductionHandlers))("production RPCs", (it) => {
     }),
   );
 
-  it.effect("books production, books finished stock to pallets and corrects bookings", () =>
+  it.effect("books production, receives finished stock and corrects bookings", () =>
     Effect.gen(function* () {
       const sql = yield* SqlClient.SqlClient;
       const { client, m1, job, op, partId } = yield* stockJob;
@@ -169,32 +171,39 @@ layer(testLayer(ProductionHandlers))("production RPCs", (it) => {
         600, 10, 390, 1.25,
       ]);
 
-      const ism = yield* client
-        .bookProduction({ operationId: op("ISM").id, goodQty: 1 })
-        .pipe(Effect.flip);
-      expect(ism._tag).toBe("InvalidState");
       const nothing = yield* client
         .bookProduction({ operationId: op(m1).id, goodQty: 0 })
         .pipe(Effect.flip);
       expect(nothing._tag).toBe("ValidationFailed");
       const badPallets = yield* client
-        .bookProduction({
-          operationId: op("BTS").id,
-          goodQty: 500,
+        .bookToStock({
+          woNo: job.woNo,
+          quantity: 500,
           pallets: [{ quantity: 300 }, { quantity: 100 }],
         })
         .pipe(Effect.flip);
       expect(badPallets._tag).toBe("ValidationFailed");
 
-      const bts = yield* client.bookProduction({
-        operationId: op("BTS").id,
-        goodQty: 500,
+      const receiptKey = `zz-${zz()}`;
+      const receipt = yield* client.bookToStock({
+        woNo: job.woNo,
+        quantity: 500,
         pallets: [{ quantity: 300 }, { quantity: 200 }],
+        notes: "First run",
+        idempotencyKey: receiptKey,
       });
-      expect(bts.palletIds).toHaveLength(2);
+      expect(receipt).toMatchObject({ woNo: job.woNo, quantity: 500, notes: "First run" });
+      expect(receipt.palletIds).toHaveLength(2);
+      const again = yield* client.bookToStock({
+        woNo: job.woNo,
+        quantity: 500,
+        idempotencyKey: receiptKey,
+      });
+      expect(again.id).toBe(receipt.id);
       const pallets = yield* sql<{ quantity: number; partId: number; woNo: number }>`
         SELECT quantity::float8 AS quantity, part_id AS "partId", works_order_no AS "woNo"
-        FROM pallets WHERE id IN (${bts.palletIds[0]!}, ${bts.palletIds[1]!}) ORDER BY id
+        FROM pallets WHERE id IN (${receipt.palletIds[0]!}, ${receipt.palletIds[1]!})
+        ORDER BY id
       `;
       expect(pallets).toEqual([
         { quantity: 300, partId, woNo: job.woNo },
@@ -202,10 +211,15 @@ layer(testLayer(ProductionHandlers))("production RPCs", (it) => {
       ]);
       current = yield* client.getWorksOrder({ woNo: job.woNo });
       expect(current.bookedToStockQty).toBe(500);
+      expect(current.receipts.map((r) => r.id)).toEqual([receipt.id]);
       expect(current.pallets.map((p) => p.producedQty)).toEqual([300, 200]);
-      expect(current.bookings).toHaveLength(2);
+      expect(current.bookings).toHaveLength(1);
+      const [stamp] = yield* sql<{ createdBy: string }>`
+        SELECT created_by AS "createdBy" FROM job_receipts WHERE id = ${receipt.id}
+      `;
+      expect(stamp!.createdBy).toBe(testUser.id);
 
-      // Corrections are new rows with deltas; totals never go negative; BTS is refused.
+      // Corrections are new rows with deltas; totals never go negative.
       const correction = yield* client.correctBooking({
         bookingId: booking.id,
         goodQty: -100,
@@ -217,13 +231,9 @@ layer(testLayer(ProductionHandlers))("production RPCs", (it) => {
         .correctBooking({ bookingId: booking.id, goodQty: -1000 })
         .pipe(Effect.flip);
       expect(negative._tag).toBe("ValidationFailed");
-      const onBts = yield* client
-        .correctBooking({ bookingId: bts.id, goodQty: -10 })
-        .pipe(Effect.flip);
-      expect(onBts._tag).toBe("InvalidState");
 
       const listed = yield* client.listBookings({ woNo: job.woNo });
-      expect(listed.map((b) => b.id).sort()).toEqual([booking.id, bts.id, correction.id].sort());
+      expect(listed.map((b) => b.id).sort()).toEqual([booking.id, correction.id].sort());
       const byMachine = yield* client.listBookings({ machineCode: m1 });
       expect(byMachine.map((b) => b.id).sort()).toEqual([booking.id, correction.id].sort());
       const afterCorrection = yield* client.getWorksOrder({ woNo: job.woNo });
@@ -240,6 +250,10 @@ layer(testLayer(ProductionHandlers))("production RPCs", (it) => {
         .bookProduction({ operationId: op(m1).id, goodQty: 1 })
         .pipe(Effect.flip);
       expect(late._tag).toBe("InvalidState");
+      const lateReceipt = yield* client
+        .bookToStock({ woNo: job.woNo, quantity: 1 })
+        .pipe(Effect.flip);
+      expect(lateReceipt._tag).toBe("InvalidState");
     }),
   );
 
@@ -279,7 +293,7 @@ layer(testLayer(ProductionHandlers))("production RPCs", (it) => {
       expect(tooMuch._tag).toBe("InsufficientStock");
 
       let current = yield* client.getWorksOrder({ woNo: job.woNo });
-      expect(current.operations.find((o) => o.machineCode === "ISM")!.bookedQty).toBe(150);
+      expect(current.issuedQty).toBe(150);
       expect(current.status).toBe("in_progress");
 
       const returned = yield* client.reverseMaterialIssue({ issueId: issued.id, quantity: 50 });
@@ -294,7 +308,7 @@ layer(testLayer(ProductionHandlers))("production RPCs", (it) => {
       expect(done._tag).toBe("InvalidState");
 
       current = yield* client.getWorksOrder({ woNo: job.woNo });
-      expect(current.operations.find((o) => o.machineCode === "ISM")!.bookedQty).toBe(0);
+      expect(current.issuedQty).toBe(0);
       expect(current.materialIssues.map((i) => i.quantity)).toEqual([150, -50, -100]);
       expect((yield* ledger.lockPallet(palletId)).quantity).toBe(400);
 
@@ -328,10 +342,6 @@ layer(testLayer(ProductionHandlers))("production RPCs", (it) => {
         .addJobOperation({ woNo: job.woNo, seq: 25, machineCode: m3 })
         .pipe(Effect.flip);
       expect(duplicate._tag).toBe("AlreadyExists");
-      const afterBts = yield* client
-        .addJobOperation({ woNo: job.woNo, seq: 95, machineCode: m3 })
-        .pipe(Effect.flip);
-      expect(afterBts._tag).toBe("ValidationFailed");
 
       const moved = yield* client.updateJobOperation({
         operationId: added.id,
@@ -339,8 +349,6 @@ layer(testLayer(ProductionHandlers))("production RPCs", (it) => {
         setupMinutes: 15,
       });
       expect([moved.machineCode, moved.setupMinutes]).toEqual([m1, 15]);
-      const ism = yield* client.deleteJobOperation({ operationId: op("ISM").id }).pipe(Effect.flip);
-      expect(ism._tag).toBe("InvalidState");
 
       yield* client.bookProduction({ operationId: op(m1).id, goodQty: 5 });
       const bookedMove = yield* client
@@ -361,7 +369,7 @@ layer(testLayer(ProductionHandlers))("production RPCs", (it) => {
       });
       expect(reopened.completedAt).toBeNull();
       const after = yield* client.getWorksOrder({ woNo: job.woNo });
-      expect(after.operations.map((o) => o.seq)).toEqual([10, 20, 30, 90]);
+      expect(after.operations.map((o) => o.seq)).toEqual([20, 30]);
 
       // A fresh job with nothing booked can be cancelled, and then refuses bookings.
       const fresh = yield* stockJob;

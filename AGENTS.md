@@ -12,6 +12,10 @@ does. Use the [parity](.agents/skills/parity/SKILL.md) skill to report progress,
 build next, or look up how OrderlineBOX does something, and whenever a change adds or changes
 RPCs, staff screens, or browser tests: the tracker is updated in the same pull request.
 
+Parity means doing what OrderlineBOX does, not copying how. [docs/orderline-departures.md](docs/orderline-departures.md)
+lists where RL One deliberately works differently and why; read it before matching an
+OrderlineBOX behaviour it covers, and add an entry when you depart from OrderlineBOX on purpose.
+
 ## Land every change
 
 When a task changes files in this repository, finish it with the

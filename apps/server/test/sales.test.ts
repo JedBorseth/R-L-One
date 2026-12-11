@@ -4,7 +4,7 @@ import * as Effect from "effect/Effect";
 import { RpcTest } from "effect/rpc";
 import * as SqlClient from "effect/sql/SqlClient";
 import { SalesOrderHandlers } from "../src/sales/handlers.ts";
-import { fixtures, testLayer } from "./support.ts";
+import { fixtures, testLayer, testUser } from "./support.ts";
 
 const day = (s: string) => s as IsoDate;
 
@@ -44,7 +44,8 @@ layer(testLayer(SalesOrderHandlers))("sales order RPCs", (it) => {
       expect(line.partNo).toBe(`${specNo}.001`);
       expect(line.orderType).toBe("sales_and_works");
       expect(line.planOn).toBe("2033-03-04");
-      expect(line.worksOrderNo).toBe(order.orderNo);
+      // Every job is order x 100 + line, line 1 included.
+      expect(line.worksOrderNo).toBe(order.orderNo * 100 + 1);
 
       const ops = yield* rows(sql<{
         seq: number;
@@ -54,32 +55,42 @@ layer(testLayer(SalesOrderHandlers))("sales order RPCs", (it) => {
       }>`
         SELECT seq, machine_code AS "machineCode", planned_on::text AS "plannedOn",
                planned_qty::float8 AS "plannedQty"
-        FROM job_operations WHERE wo_no = ${order.orderNo} ORDER BY seq
+        FROM job_operations WHERE wo_no = ${line.worksOrderNo!} ORDER BY seq
       `);
       expect(ops).toEqual([
-        { seq: 10, machineCode: "ISM", plannedOn: null, plannedQty: 1000 },
         { seq: 20, machineCode: m1, plannedOn: "2033-03-04", plannedQty: 1000 },
         // Friday, then the weekend is skipped.
         { seq: 30, machineCode: m2, plannedOn: "2033-03-07", plannedQty: 1000 },
-        { seq: 90, machineCode: "BTS", plannedOn: null, plannedQty: 1000 },
       ]);
 
       const spec = yield* rows(sql<{ status: string }>`
         SELECT status FROM spec_versions WHERE id = ${specVersionId}
       `);
       expect(spec[0]!.status).toBe("live");
-      const bands = yield* rows(sql<{ fromQty: number; price: number; reason: string }>`
-        SELECT b.from_qty AS "fromQty", b.price_each::float8 AS price, h.reason
+      const bands = yield* rows(sql<{
+        fromQty: number;
+        price: number;
+        reason: string;
+        createdBy: string;
+      }>`
+        SELECT b.from_qty AS "fromQty", b.price_each::float8 AS price, h.reason,
+               h.created_by AS "createdBy"
         FROM customer_prices cp
         JOIN customer_price_bands b ON b.customer_price_id = cp.id
         JOIN customer_price_history h ON h.customer_price_id = cp.id
         WHERE cp.customer_code = ${customerCode} AND cp.part_id = ${line.partId}
       `);
-      expect(bands).toEqual([{ fromQty: 0, price: 1.5, reason: "first order" }]);
-      const customer = yield* rows(sql<{ lastOrderOn: string }>`
-        SELECT last_order_on::text AS "lastOrderOn" FROM customers WHERE code = ${customerCode}
+      expect(bands).toEqual([
+        { fromQty: 0, price: 1.5, reason: "first order", createdBy: testUser.id },
+      ]);
+      const stamps = yield* rows(sql<{ orderBy: string; lineBy: string; jobBy: string }>`
+        SELECT so.created_by AS "orderBy", l.created_by AS "lineBy", w.created_by AS "jobBy"
+        FROM sales_orders so
+        JOIN sales_order_lines l ON l.order_no = so.order_no
+        JOIN works_orders w ON w.sales_order_line_id = l.id
+        WHERE l.id = ${line.id}
       `);
-      expect(customer[0]!.lastOrderOn).toBe("2033-02-01");
+      expect(stamps).toEqual([{ orderBy: testUser.id, lineBy: testUser.id, jobBy: testUser.id }]);
 
       // A second spec of the same customer onto the same order, at an unquoted quantity.
       const other = yield* fixtures.spec(customerCode, { machines: [m1] });
@@ -278,18 +289,18 @@ layer(testLayer(SalesOrderHandlers))("sales order RPCs", (it) => {
       const job = yield* rows(sql<{ quantity: number; dueOn: string; planned: number }>`
         SELECT w.quantity::float8 AS quantity, w.due_on::text AS "dueOn",
                (SELECT min(planned_qty)::float8 FROM job_operations WHERE wo_no = w.wo_no) AS planned
-        FROM works_orders w WHERE w.wo_no = ${order.orderNo}
+        FROM works_orders w WHERE w.wo_no = ${order.orderNo * 100 + 1}
       `);
       expect(job[0]).toEqual({ quantity: 1200, dueOn: "2033-03-11", planned: 1200 });
 
       // Once a booking exists the job keeps its quantity.
       yield* sql`
         INSERT INTO production_bookings (job_operation_id, good_qty)
-        SELECT id, 10 FROM job_operations WHERE wo_no = ${order.orderNo} AND seq = 20
+        SELECT id, 10 FROM job_operations WHERE wo_no = ${order.orderNo * 100 + 1} AND seq = 20
       `;
       yield* client.updateOrderLine({ lineId: line.id, quantity: 1300 });
       const after = yield* rows(sql<{ quantity: number }>`
-        SELECT quantity::float8 AS quantity FROM works_orders WHERE wo_no = ${order.orderNo}
+        SELECT quantity::float8 AS quantity FROM works_orders WHERE wo_no = ${order.orderNo * 100 + 1}
       `);
       expect(after[0]!.quantity).toBe(1200);
 
@@ -322,7 +333,7 @@ layer(testLayer(SalesOrderHandlers))("sales order RPCs", (it) => {
       const cancelled = yield* client.cancelOrderLine({ lineId: line.id });
       expect(cancelled.status).toBe("cancelled");
       const job = yield* rows(sql<{ status: string }>`
-        SELECT status FROM works_orders WHERE wo_no = ${order.orderNo}
+        SELECT status FROM works_orders WHERE wo_no = ${order.orderNo * 100 + 1}
       `);
       expect(job[0]!.status).toBe("cancelled");
       const fetched = yield* client.getSalesOrder({ orderNo: order.orderNo });
@@ -386,6 +397,23 @@ layer(testLayer(SalesOrderHandlers))("sales order RPCs", (it) => {
 
       const missing = yield* client.getSalesOrder({ orderNo: 1 }).pipe(Effect.flip);
       expect(missing._tag).toBe("NotFound");
+    }),
+  );
+
+  it.effect("values a lot price as a fixed sum, whatever the quantity", () =>
+    Effect.gen(function* () {
+      const client = yield* RpcTest.makeClient(SalesOrderRpcs);
+      const { customerCode, specNo } = yield* setup();
+      const { order, line } = yield* client.createOrderFromSpec({
+        specNo,
+        quantity: 1000,
+        price: 250,
+        priceUnitCode: "LOT",
+        dueOn: day("2033-03-04"),
+      });
+      expect(line.lineValue).toBe(250);
+      const [summary] = yield* client.listSalesOrders({ customerCode });
+      expect(summary).toMatchObject({ orderNo: order.orderNo, orderValue: 250 });
     }),
   );
 });

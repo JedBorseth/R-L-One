@@ -2,6 +2,7 @@ import {
   type AddOrderLineInput,
   AlreadyExists,
   type CreateOrderFromSpecInput,
+  type CurrentUser,
   InvalidState,
   type IsoDate,
   type ListOrderLinesInput,
@@ -25,14 +26,15 @@ import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 import { JobFactory } from "../production/JobFactory.ts";
+import { actorId } from "../shared/Actor.ts";
 import { References } from "../shared/References.ts";
 import { Sequences } from "../shared/Sequences.ts";
 
-/** Value of a sales order line `l` with its price unit `u`: qty / per-value x price. */
-const LINE_VALUE = `round(CASE
-    WHEN coalesce((u.attributes->>'perValue')::numeric, 1) > 0
-      THEN l.quantity / coalesce((u.attributes->>'perValue')::numeric, 1) * l.price
-    ELSE l.price END, 2)`;
+/**
+ * Value of a sales order line `l`: the same `priced_value` rule the invoice uses, so a lot
+ * price is a fixed sum on both (docs/orderline-departures.md, "Lot prices").
+ */
+const LINE_VALUE = `round(priced_value(l.quantity, l.price, l.price_unit_code), 2)`;
 
 const LINE_COLUMNS = `
   l.id, l.order_no AS "orderNo", l.line_no AS "lineNo", so.customer_code AS "customerCode",
@@ -54,8 +56,7 @@ const LINE_FROM = `
   JOIN sales_orders so ON so.order_no = l.order_no
   JOIN parts p ON p.id = l.part_id
   LEFT JOIN spec_versions v ON v.id = p.spec_version_id
-  LEFT JOIN specs s ON s.id = v.spec_id
-  LEFT JOIN reference_codes u ON u.kind = 'unit' AND u.code = l.price_unit_code`;
+  LEFT JOIN specs s ON s.id = v.spec_id`;
 
 const decodeLines = Schema.decodeUnknownEffect(Schema.Array(SalesOrderLine));
 const decodeSummaries = Schema.decodeUnknownEffect(Schema.Array(SalesOrderSummary));
@@ -120,7 +121,7 @@ const LineLockRow = Schema.Struct({
 });
 const decodeLineLocks = Schema.decodeUnknownEffect(Schema.Array(LineLockRow));
 
-/** An order holds lines 1..99: later works orders are numbered order x 100 + line. */
+/** An order holds lines 1..99: works orders are numbered order x 100 + line. */
 const MAX_LINES = 99;
 
 const listLimit = (limit: number | undefined) => Math.min(limit ?? 100, 500);
@@ -162,13 +163,15 @@ export class SalesOrderRepo extends Context.Service<
       input: CreateOrderFromSpecInput,
     ) => Effect.Effect<
       SalesOrderLineCreated,
-      NotFound | InvalidState | ValidationFailed | UnknownReference | AlreadyExists
+      NotFound | InvalidState | ValidationFailed | UnknownReference | AlreadyExists,
+      CurrentUser
     >;
     readonly addLine: (
       input: AddOrderLineInput,
     ) => Effect.Effect<
       SalesOrderLineCreated,
-      NotFound | InvalidState | ValidationFailed | UnknownReference | AlreadyExists
+      NotFound | InvalidState | ValidationFailed | UnknownReference | AlreadyExists,
+      CurrentUser
     >;
     readonly updateOrder: (
       input: UpdateSalesOrderInput,
@@ -244,7 +247,6 @@ export class SalesOrderRepo extends Context.Service<
                    AS "lineCount",
                  coalesce((SELECT sum(${sql.literal(LINE_VALUE)})
                            FROM sales_order_lines l
-                           LEFT JOIN reference_codes u ON u.kind = 'unit' AND u.code = l.price_unit_code
                            WHERE l.order_no = so.order_no AND l.status <> 'cancelled'), 0)::float8
                    AS "orderValue",
                  coalesce((SELECT sum(CASE WHEN l.quantity > 0
@@ -252,7 +254,6 @@ export class SalesOrderRepo extends Context.Service<
                                            * greatest(l.quantity - l.despatched_qty, 0) / l.quantity
                                       ELSE 0 END)
                            FROM sales_order_lines l
-                           LEFT JOIN reference_codes u ON u.kind = 'unit' AND u.code = l.price_unit_code
                            WHERE l.order_no = so.order_no AND l.status = 'open'), 0)::float8
                    AS "outstandingValue",
                  (SELECT min(l.due_on)::text FROM sales_order_lines l
@@ -417,7 +418,7 @@ export class SalesOrderRepo extends Context.Service<
         }
       });
 
-      /** Insert a line on a locked open order, raise its works order, stamp the customer. */
+      /** Insert a line on a locked open order and raise its works order. */
       const insertLine = Effect.fn("SalesOrderRepo.insertLine")(function* (input: NewLine) {
         const next = yield* sql`
           SELECT coalesce(max(line_no), 0) + 1 AS value FROM sales_order_lines
@@ -444,25 +445,22 @@ export class SalesOrderRepo extends Context.Service<
             plan_on: input.planOn,
             customer_po: input.customerPo,
             delivery_ref: input.deliveryRef,
+            created_by: yield* actorId,
           })}
           RETURNING id
         `.pipe(Effect.flatMap(decodeIds), Effect.orDie);
         const lineId = inserted[0]!.id;
         if (input.orderType === "sales_and_works" || input.orderType === "works_only") {
+          // One numbering rule for every job: order x 100 + line. OrderlineBOX gives line 1
+          // the order number itself (docs/orderline-departures.md, "Job numbers").
           yield* jobs.create({
-            woNo: lineNo === 1 ? input.orderNo : input.orderNo * 100 + lineNo,
+            woNo: input.orderNo * 100 + lineNo,
             salesOrderLineId: lineId,
             partId: input.partId,
             quantity: input.quantity,
             dueOn: input.dueOn,
           });
         }
-        yield* sql`
-          UPDATE customers
-          SET last_order_on = greatest(coalesce(last_order_on, o.order_date), o.order_date)
-          FROM sales_orders o
-          WHERE o.order_no = ${input.orderNo} AND customers.code = o.customer_code
-        `.pipe(Effect.orDie);
         yield* sql`UPDATE sales_orders SET updated_at = now() WHERE order_no = ${input.orderNo}`.pipe(
           Effect.orDie,
         );
@@ -535,6 +533,7 @@ export class SalesOrderRepo extends Context.Service<
                 customer_po: input.customerPo ?? "",
                 delivery_address_id: deliveryAddressId,
                 special_instructions: input.specialInstructions ?? "",
+                created_by: yield* actorId,
                 ...(input.orderDate === undefined ? {} : { order_date: input.orderDate }),
               })}
             `.pipe(Effect.orDie);
@@ -599,8 +598,8 @@ export class SalesOrderRepo extends Context.Service<
             `.pipe(Effect.orDie);
             yield* sql`
               INSERT INTO customer_price_history (customer_price_id, from_qty, old_price,
-                                                  new_price, reason)
-              VALUES (${priceId}, 0, NULL, ${price}, 'first order')
+                                                  new_price, reason, created_by)
+              VALUES (${priceId}, 0, NULL, ${price}, 'first order', ${yield* actorId})
             `.pipe(Effect.orDie);
           }
 

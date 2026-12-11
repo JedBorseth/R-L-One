@@ -3,6 +3,7 @@ import {
   AlreadyExists,
   type CompleteOperationInput,
   type CreateStockWorksOrderInput,
+  type CurrentUser,
   InvalidState,
   type IsoDate,
   type JobOperation,
@@ -26,16 +27,16 @@ import * as SqlClient from "effect/sql/SqlClient";
 import { References } from "../shared/References.ts";
 import { Sequences } from "../shared/Sequences.ts";
 import { daysBetween, ProductionCalendar } from "./Calendar.ts";
-import { BOOK_TO_STOCK, ISSUE_MATERIAL, JobFactory } from "./JobFactory.ts";
+import { JobFactory } from "./JobFactory.ts";
 import {
   BOOKING_COLUMNS,
   decodeOperations,
   decodeSummaries,
   ESTIMATED_HOURS,
-  IS_MACHINE_OP,
   ISSUE_COLUMNS,
   OPERATION_COLUMNS,
   PALLET_COLUMNS,
+  RECEIPT_COLUMNS,
   REMAINING_QTY,
   WORKS_ORDER_COLUMNS,
   WORKS_ORDER_FROM,
@@ -91,9 +92,6 @@ const decodeCodes = Schema.decodeUnknownEffect(
 );
 const decodeCount = Schema.decodeUnknownEffect(Schema.Array(Schema.Struct({ n: Schema.Number })));
 
-const isPseudo = (operationCode: string | null) =>
-  operationCode === ISSUE_MATERIAL || operationCode === BOOK_TO_STOCK;
-
 const closed = (status: string) => status === "complete" || status === "cancelled";
 
 /** At most this many days on one machine schedule. */
@@ -113,7 +111,7 @@ export class WorksOrderRepo extends Context.Service<
     readonly operation: (id: number) => Effect.Effect<JobOperation, NotFound>;
     readonly createStock: (
       input: CreateStockWorksOrderInput,
-    ) => Effect.Effect<WorksOrder, NotFound | ValidationFailed>;
+    ) => Effect.Effect<WorksOrder, NotFound | ValidationFailed, CurrentUser>;
     readonly update: (
       input: UpdateWorksOrderInput,
     ) => Effect.Effect<WorksOrder, NotFound | InvalidState>;
@@ -186,12 +184,15 @@ export class WorksOrderRepo extends Context.Service<
           FROM material_issues i JOIN parts ip ON ip.id = i.part_id
           WHERE i.wo_no = ${woNo} ORDER BY i.issued_at, i.id
         `.pipe(Effect.orDie);
+        const receipts = yield* sql`
+          SELECT ${sql.literal(RECEIPT_COLUMNS)}
+          FROM job_receipts r WHERE r.wo_no = ${woNo} ORDER BY r.received_at, r.id
+        `.pipe(Effect.orDie);
         const pallets = yield* sql`
           SELECT ${sql.literal(PALLET_COLUMNS)}
           FROM pallets pl JOIN parts pp ON pp.id = pl.part_id
-          WHERE pl.id IN (SELECT m.pallet_id FROM stock_movements m
-                          WHERE m.type = 'production_receipt'
-                            AND m.reference LIKE ${`WO ${woNo} booking %`})
+          JOIN job_receipts r ON r.id = pl.source_job_receipt_id
+          WHERE r.wo_no = ${woNo}
           ORDER BY pl.id
         `.pipe(Effect.orDie);
         return yield* decodeWorksOrder({
@@ -199,6 +200,7 @@ export class WorksOrderRepo extends Context.Service<
           operations,
           bookings,
           materialIssues,
+          receipts,
           pallets,
         }).pipe(Effect.orDie);
       });
@@ -291,7 +293,9 @@ export class WorksOrderRepo extends Context.Service<
               message: "a works order needs a finished part (a spec version)",
             });
           }
-          const woNo = yield* sequences.next("sales_order");
+          // Stock jobs have their own 7-digit series; an order line's job is
+          // order x 100 + line (docs/orderline-departures.md, "Job numbers").
+          const woNo = yield* sequences.next("stock_job");
           yield* jobs.create({
             woNo,
             salesOrderLineId: null,
@@ -345,11 +349,6 @@ export class WorksOrderRepo extends Context.Service<
         const id = yield* Effect.gen(function* () {
           const job = yield* lockJob(input.woNo);
           yield* requireOpen(job);
-          if (isPseudo(input.machineCode)) {
-            return yield* new ValidationFailed({
-              message: "ISM and BTS are added with the job, not by hand",
-            });
-          }
           const machine = yield* machineDefaults(input.machineCode);
           yield* references.check("operationCode", "operation_code", input.operationCode);
           const ops = yield* operationsOf(job.woNo);
@@ -357,13 +356,6 @@ export class WorksOrderRepo extends Context.Service<
             return yield* new AlreadyExists({
               entity: "JobOperation",
               key: `${job.woNo}/${input.seq}`,
-            });
-          }
-          const ism = ops.find((o) => o.operationCode === ISSUE_MATERIAL);
-          const bts = ops.find((o) => o.operationCode === BOOK_TO_STOCK);
-          if ((ism && input.seq < ism.seq) || (bts && input.seq > bts.seq)) {
-            return yield* new ValidationFailed({
-              message: "an operation goes between ISM and BTS",
             });
           }
           if (ops.some((o) => o.seq > input.seq && o.bookingCount > 0)) {
@@ -406,12 +398,6 @@ export class WorksOrderRepo extends Context.Service<
           if (op.complete) return yield* opState(op.id, "operation is complete");
           const patch: Record<string, unknown> = {};
           if (input.machineCode !== undefined && input.machineCode !== op.machineCode) {
-            if (isPseudo(op.operationCode)) {
-              return yield* opState(op.id, "ISM and BTS cannot move to a machine");
-            }
-            if (isPseudo(input.machineCode)) {
-              return yield* new ValidationFailed({ message: "ISM and BTS are not machines" });
-            }
             if (op.bookingCount > 0) {
               return yield* opState(op.id, "an operation with bookings cannot change machine");
             }
@@ -424,9 +410,6 @@ export class WorksOrderRepo extends Context.Service<
             patch.operators = machine.operators;
           }
           if (input.operationCode !== undefined) {
-            if (isPseudo(op.operationCode) || isPseudo(input.operationCode)) {
-              return yield* opState(op.id, "the ISM and BTS operation codes are fixed");
-            }
             yield* references.check("operationCode", "operation_code", input.operationCode);
             patch.operation_code = input.operationCode;
           }
@@ -445,9 +428,6 @@ export class WorksOrderRepo extends Context.Service<
         yield* Effect.gen(function* () {
           const op = yield* lockOperation(id);
           yield* requireOpen({ woNo: op.woNo, status: op.jobStatus });
-          if (isPseudo(op.operationCode)) {
-            return yield* opState(id, "ISM and BTS cannot be deleted");
-          }
           if (op.bookingCount > 0) {
             return yield* opState(id, "an operation with bookings cannot be deleted");
           }
@@ -473,7 +453,6 @@ export class WorksOrderRepo extends Context.Service<
                      o.date_locked AS "dateLocked"
               FROM job_operations o
               WHERE o.wo_no = ${op.woNo} AND o.seq > ${op.seq} AND o.completed_at IS NULL
-                AND ${sql.literal(IS_MACHINE_OP)}
               ORDER BY o.seq
               FOR UPDATE
             `.pipe(Effect.flatMap(decodePlanRows));
@@ -556,7 +535,7 @@ export class WorksOrderRepo extends Context.Service<
             ? [input.machineCode]
             : yield* sql`
                 SELECT code FROM machines
-                WHERE (active AND coalesce(operation_code, '') NOT IN ('ISM', 'BTS'))
+                WHERE active
                    OR code IN (SELECT machine_code FROM job_operations
                                WHERE planned_on BETWEEN ${input.from}::date AND ${input.to}::date)
                 ORDER BY code
@@ -634,13 +613,15 @@ export class WorksOrderRepo extends Context.Service<
           const counts = yield* sql`
             SELECT ((SELECT count(*) FROM production_bookings b
                      JOIN job_operations o ON o.id = b.job_operation_id WHERE o.wo_no = ${woNo})
-                  + (SELECT count(*) FROM material_issues i WHERE i.wo_no = ${woNo}))::float8 AS n
+                  + (SELECT count(*) FROM material_issues i WHERE i.wo_no = ${woNo})
+                  + (SELECT count(*) FROM job_receipts r WHERE r.wo_no = ${woNo}))::float8 AS n
           `.pipe(Effect.flatMap(decodeCount));
           if ((counts[0]?.n ?? 0) > 0) {
             return yield* new InvalidState({
               entity: "WorksOrder",
               key: String(woNo),
-              message: "a works order with bookings or material issued cannot be cancelled",
+              message:
+                "a works order with bookings, material issued or stock received cannot be cancelled",
             });
           }
           yield* sql`UPDATE works_orders SET status = 'cancelled' WHERE wo_no = ${woNo}`;

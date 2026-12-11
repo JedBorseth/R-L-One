@@ -13,7 +13,7 @@ export const InvoiceHandlers = InvoiceRpcs.toLayer(
       getInvoice: ({ invoiceNo }) => store.get(invoiceNo),
       createManualInvoice: (input) => invoices.createManualInvoice(input),
       createCreditNote: (input) => invoices.createCreditNote(input),
-      markInvoicesPrinted: ({ invoiceNos }) => invoices.markPrinted(invoiceNos),
+      issueInvoices: ({ invoiceNos }) => invoices.issue(invoiceNos),
       markInvoicesPosted: ({ invoiceNos, postingRef }) =>
         invoices.markPosted(invoiceNos, postingRef),
       voidInvoice: ({ invoiceNo, reason }) => invoices.voidInvoice(invoiceNo, reason),

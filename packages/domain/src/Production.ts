@@ -23,8 +23,13 @@ import {
  * Production: works orders (jobs) with their routing of operations, manual planning per
  * machine and day, production bookings (good, scrap, time) and material issued to jobs.
  *
- * Every route starts with the ISM (issue material) operation and ends with BTS (book to
- * stock); booking BTS puts finished stock on pallets for the job.
+ * A job's routing holds machine operations only. Board goes to the job with
+ * `issueMaterial`; finished goods come off it with `bookToStock`, which puts them on pallets
+ * allocated to the job. (OrderlineBOX models both as pseudo machines ISM and BTS in every
+ * route; see docs/orderline-departures.md, "Routing holds machine steps only".)
+ *
+ * Job numbers: an order line's job is order number x 100 + line (300146 line 1 = 30014601);
+ * a stock job has its own 7-digit series.
  */
 
 const NonNegativeInt = Schema.Int.pipe(Schema.check(Schema.isGreaterThanOrEqualTo(0)));
@@ -84,8 +89,20 @@ export class ProductionBooking extends Schema.Class<ProductionBooking>("Producti
   /** Set on a correcting booking: the booking it corrects (its values are deltas). */
   correctsId: Schema.NullOr(RowId),
   idempotencyKey: Schema.NullOr(Schema.String),
-  /** Pallets of finished stock this booking created (BTS only). */
+  createdAt: Schema.Date,
+}) {}
+
+/** Finished goods booked off a job into stock, on one or more pallets. */
+export class JobReceipt extends Schema.Class<JobReceipt>("JobReceipt")({
+  id: RowId,
+  woNo: Schema.Int,
+  quantity: Schema.Number,
+  /** Cost per unit the pallets carry (the order line's cost price). */
+  unitCost: Schema.Number,
+  receivedAt: Schema.Date,
+  notes: Schema.String,
   palletIds: Schema.Array(RowId),
+  idempotencyKey: Schema.NullOr(Schema.String),
   createdAt: Schema.Date,
 }) {}
 
@@ -141,8 +158,10 @@ const WorksOrderSummaryFields = {
   nextMachineCode: Schema.NullOr(Schema.String),
   /** Earliest planned date of an incomplete operation. */
   plannedOn: Schema.NullOr(IsoDate),
-  /** Quantity booked to stock (BTS). */
+  /** Quantity booked to stock (`bookToStock`). */
   bookedToStockQty: Schema.Number,
+  /** Material issued to the job, net of returns (all parts). */
+  issuedQty: Schema.Number,
   createdAt: Schema.Date,
 };
 
@@ -157,6 +176,7 @@ export class WorksOrder extends Schema.Class<WorksOrder>("WorksOrder")({
   operations: Schema.Array(JobOperation),
   bookings: Schema.Array(ProductionBooking),
   materialIssues: Schema.Array(MaterialIssue),
+  receipts: Schema.Array(JobReceipt),
   pallets: Schema.Array(WorksOrderPallet),
 }) {}
 
@@ -244,7 +264,7 @@ export type UpdateWorksOrderInput = typeof UpdateWorksOrderInput.Type;
 
 export const AddJobOperationInput = Schema.Struct({
   woNo: PositiveInt,
-  /** Between ISM and BTS, unique in the job. */
+  /** Unique in the job. */
   seq: PositiveInt,
   machineCode: JobMachineCode,
   /** Machine standards are the defaults. */
@@ -309,10 +329,20 @@ export const BookProductionInput = Schema.Struct({
   notes: Schema.optionalKey(Schema.String),
   /** A retried request with the same key returns the first booking. */
   idempotencyKey: Schema.optionalKey(Schema.NonEmptyString),
-  /** BTS only: how the good quantity is palletised (sum = goodQty). Default one pallet. */
-  pallets: Schema.optionalKey(Schema.Array(BookingPalletInput)),
 });
 export type BookProductionInput = typeof BookProductionInput.Type;
+
+export const BookToStockInput = Schema.Struct({
+  woNo: PositiveInt,
+  quantity: Positive,
+  /** How the quantity is palletised (sum = quantity). Default one pallet. */
+  pallets: Schema.optionalKey(Schema.Array(BookingPalletInput)),
+  receivedAt: Schema.optionalKey(Schema.Date),
+  notes: Schema.optionalKey(Schema.String),
+  /** A retried request with the same key returns the first receipt. */
+  idempotencyKey: Schema.optionalKey(Schema.NonEmptyString),
+});
+export type BookToStockInput = typeof BookToStockInput.Type;
 
 export const CorrectBookingInput = Schema.Struct({
   bookingId: RowId,
@@ -433,6 +463,12 @@ export class ProductionRpcs extends RpcGroup.make(
   Rpc.make("listBookings", {
     payload: ListBookingsInput,
     success: Schema.Array(ProductionBooking),
+  }),
+  /** Put finished goods from a job into stock, on pallets allocated to the job. */
+  Rpc.make("bookToStock", {
+    payload: BookToStockInput,
+    success: JobReceipt,
+    error: Schema.Union([NotFound, InvalidState, ValidationFailed, UnknownReference]),
   }),
   Rpc.make("issueMaterial", {
     payload: IssueMaterialInput,

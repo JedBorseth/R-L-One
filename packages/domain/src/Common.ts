@@ -1,4 +1,5 @@
 import * as Schema from "effect/Schema";
+import { STAFF_EMAIL_DOMAIN } from "./Auth.ts";
 
 /**
  * Building blocks shared by every RPC group.
@@ -33,9 +34,34 @@ export const AccountCode = Schema.String.pipe(Schema.check(Schema.isPattern(/^[A
 /** A code in one of the reference tables (rep, unit, tax code, ...). */
 export const Code = Schema.String.pipe(Schema.check(Schema.isPattern(/^[A-Za-z0-9 _./-]{1,20}$/)));
 
-/** Up to `max` address lines. */
+/** Up to `max` street lines; the city, region and country have fields of their own. */
 export const AddressLines = (max: number) =>
   Schema.Array(Schema.String).pipe(Schema.check(Schema.isMaxLength(max)));
+
+/** Province or state, two upper-case letters ("AB", "WA"); "" when not known. */
+export const Region = Schema.String.pipe(Schema.check(Schema.isPattern(/^([A-Z]{2})?$/)));
+
+/** ISO 3166-1 alpha-2 country code ("CA", "US"). */
+export const Country = Schema.String.pipe(Schema.check(Schema.isPattern(/^[A-Z]{2}$/)));
+
+/** City, region and country of an address (outputs). */
+export const AddressPlace = {
+  city: Schema.String,
+  region: Region,
+  country: Country,
+};
+
+/** City, region and country of an address (create/update inputs; omit to keep). */
+export const AddressPlaceInput = {
+  city: Schema.optionalKey(Schema.String),
+  region: Schema.optionalKey(Region),
+  country: Schema.optionalKey(Country),
+};
+
+const staffEmailPattern = new RegExp(`^[a-z0-9._%+'-]+@${STAFF_EMAIL_DOMAIN.replace(".", "\\.")}$`);
+
+/** A member of staff by their work email (lower case). They need not have signed in yet. */
+export const StaffEmail = Schema.String.pipe(Schema.check(Schema.isPattern(staffEmailPattern)));
 
 /** Options for list endpoints. `limit` defaults to 100 and is capped at 500 by the server. */
 export const Paging = {

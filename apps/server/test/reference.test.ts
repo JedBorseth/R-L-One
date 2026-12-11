@@ -6,6 +6,17 @@ import * as SqlClient from "effect/sql/SqlClient";
 import { ReferenceHandlers } from "../src/reference/handlers.ts";
 import { testLayer, zz } from "./support.ts";
 
+/** Every message along an error's `cause` chain, for checking a database exception. */
+const causeMessages = (error: unknown): string => {
+  const messages: Array<string> = [];
+  let current: unknown = error;
+  while (current instanceof Error) {
+    messages.push(current.message);
+    current = current.cause;
+  }
+  return messages.join(" / ");
+};
+
 layer(testLayer(ReferenceHandlers))("reference RPCs", (it) => {
   it.effect("adds, changes, retires and restores a code", () =>
     Effect.gen(function* () {
@@ -135,6 +146,32 @@ layer(testLayer(ReferenceHandlers))("reference RPCs", (it) => {
         next: number;
       }>`SELECT next_number(${name}) AS next`;
       expect(rows[0]!.next).toBe(5000);
+      yield* sql`DELETE FROM number_sequences WHERE name = ${name}`;
+    }),
+  );
+
+  it.effect("keeps every series inside its range", () =>
+    Effect.gen(function* () {
+      const sql = yield* SqlClient.SqlClient;
+      const client = yield* RpcTest.makeClient(ReferenceRpcs);
+      const name = `zz_${zz().toLowerCase()}`;
+      yield* sql`
+        INSERT INTO number_sequences (name, next_value, max_value) VALUES (${name}, 98, 99)
+      `;
+
+      const sequences = yield* client.listNumberSequences();
+      expect(sequences.find((s) => s.name === "despatch")?.maxValue).toBe(699999);
+      expect(sequences.find((s) => s.name === "stock_job")?.maxValue).toBe(9999999);
+
+      const past = yield* client.setNumberSequence({ name, nextValue: 101 }).pipe(Effect.flip);
+      expect(past._tag).toBe("ValidationFailed");
+
+      const first = yield* sql<{ next: number }>`SELECT next_number(${name}) AS next`;
+      const last = yield* sql<{ next: number }>`SELECT next_number(${name}) AS next`;
+      expect([first[0]!.next, last[0]!.next]).toEqual([98, 99]);
+      // The range is used up: the next number is refused, never taken from another series.
+      const exhausted = yield* sql`SELECT next_number(${name})`.pipe(Effect.flip);
+      expect(causeMessages(exhausted)).toContain("has used its range");
       yield* sql`DELETE FROM number_sequences WHERE name = ${name}`;
     }),
   );

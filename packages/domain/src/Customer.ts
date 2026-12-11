@@ -4,6 +4,8 @@ import * as Schema from "effect/Schema";
 import { Authentication } from "./Auth.ts";
 import {
   AddressLines,
+  AddressPlace,
+  AddressPlaceInput,
   Code,
   InvalidState,
   IsoDate,
@@ -12,6 +14,7 @@ import {
   Paging,
   PositiveInt,
   RowId,
+  StaffEmail,
   UnknownReference,
   ValidationFailed,
 } from "./Common.ts";
@@ -50,17 +53,20 @@ export type DeliveryRestriction = typeof DeliveryRestriction.Type;
 
 const DeliveryRestrictions = Schema.Array(DeliveryRestriction);
 
-/** The account's sales diary. `lastQuoteOn`/`lastOrderOn` are kept by quoting and orders. */
-export const CustomerSalesDiary = Schema.Struct({
+/**
+ * Where the account stands with sales. The dates are worked out from the contact log,
+ * specs and orders (OrderlineBOX stores them on the account; see
+ * docs/orderline-departures.md, "Contact log"). Follow-ups are CRM tasks.
+ */
+export const CustomerSalesStatus = Schema.Struct({
+  /** Latest logged contact (`logCustomerActivity`). */
   lastContactOn: Schema.NullOr(IsoDate),
-  contactedBy: Schema.String,
-  followUpOn: Schema.NullOr(IsoDate),
-  nextContactOn: Schema.NullOr(IsoDate),
-  noFurtherContact: Schema.Boolean,
-  outcomeCode: Schema.NullOr(Code),
-  lapsedReasonCode: Schema.NullOr(Code),
+  /** Latest spec version raised for the account. */
   lastQuoteOn: Schema.NullOr(IsoDate),
+  /** Latest sales order date. */
   lastOrderOn: Schema.NullOr(IsoDate),
+  noFurtherContact: Schema.Boolean,
+  lapsedReasonCode: Schema.NullOr(Code),
 });
 
 /** A row of `listCustomers`. */
@@ -82,6 +88,7 @@ export class Customer extends Schema.Class<Customer>("Customer")({
   name: Schema.String,
   accountType: CustomerAccountType,
   addressLines: AddressLines(4),
+  ...AddressPlace,
   postcode: Schema.String,
   phone: Schema.String,
   fax: Schema.String,
@@ -107,7 +114,7 @@ export class Customer extends Schema.Class<Customer>("Customer")({
   altCode: Schema.String,
   notes: Schema.String,
   inactive: Schema.Boolean,
-  salesDiary: CustomerSalesDiary,
+  sales: CustomerSalesStatus,
   createdAt: Schema.Date,
   updatedAt: Schema.Date,
 }) {}
@@ -121,20 +128,10 @@ export class CustomerCodeTaken extends Schema.TaggedError<CustomerCodeTaken>()(
   { code: CustomerCode },
 ) {}
 
-/** Sales diary fields staff key in; omit a field to keep it, `null` clears a date or code. */
-export const CustomerSalesDiaryInput = Schema.Struct({
-  lastContactOn: Schema.optionalKey(Schema.NullOr(IsoDate)),
-  contactedBy: Schema.optionalKey(Schema.String),
-  followUpOn: Schema.optionalKey(Schema.NullOr(IsoDate)),
-  nextContactOn: Schema.optionalKey(Schema.NullOr(IsoDate)),
-  noFurtherContact: Schema.optionalKey(Schema.Boolean),
-  outcomeCode: Schema.optionalKey(Schema.NullOr(Code)),
-  lapsedReasonCode: Schema.optionalKey(Schema.NullOr(Code)),
-});
-
 /** Account fields shared by create and update. All optional; `null` clears a code. */
 const CustomerFields = {
   addressLines: Schema.optionalKey(AddressLines(4)),
+  ...AddressPlaceInput,
   postcode: Schema.optionalKey(Schema.String),
   phone: Schema.optionalKey(Schema.String),
   fax: Schema.optionalKey(Schema.String),
@@ -160,7 +157,8 @@ const CustomerFields = {
   altCode: Schema.optionalKey(Schema.String),
   notes: Schema.optionalKey(Schema.String),
   inactive: Schema.optionalKey(Schema.Boolean),
-  salesDiary: Schema.optionalKey(CustomerSalesDiaryInput),
+  noFurtherContact: Schema.optionalKey(Schema.Boolean),
+  lapsedReasonCode: Schema.optionalKey(Schema.NullOr(Code)),
 };
 
 export const CreateCustomerInput = Schema.Struct({
@@ -178,6 +176,13 @@ export const UpdateCustomerInput = Schema.Struct({
   ...CustomerFields,
 });
 export type UpdateCustomerInput = typeof UpdateCustomerInput.Type;
+
+/** Change an account's code everywhere it is used. The new code must be free. */
+export const RenameCustomerInput = Schema.Struct({
+  code: CustomerCode,
+  newCode: CustomerCode,
+});
+export type RenameCustomerInput = typeof RenameCustomerInput.Type;
 
 export const ListCustomersInput = Schema.Struct({
   /** Matches code, name or postcode (case-insensitive, contains). */
@@ -241,6 +246,7 @@ export class DeliveryAddress extends Schema.Class<DeliveryAddress>("DeliveryAddr
   number: Schema.Int,
   name: Schema.String,
   addressLines: AddressLines(4),
+  ...AddressPlace,
   postcode: Schema.String,
   phone: Schema.String,
   isDefault: Schema.Boolean,
@@ -248,12 +254,15 @@ export class DeliveryAddress extends Schema.Class<DeliveryAddress>("DeliveryAddr
   deliveryRestrictions: DeliveryRestrictions,
   deliveryCode: Schema.NullOr(Code),
   zoneCode: Schema.NullOr(Code),
+  /** Tax code for goods shipped here; null = the customer's. */
+  taxCode: Schema.NullOr(Code),
   active: Schema.Boolean,
 }) {}
 
 const DeliveryAddressFields = {
   name: Schema.optionalKey(Schema.String),
   addressLines: Schema.optionalKey(AddressLines(4)),
+  ...AddressPlaceInput,
   postcode: Schema.optionalKey(Schema.String),
   phone: Schema.optionalKey(Schema.String),
   /** Setting one address as default clears the flag on the customer's others. */
@@ -262,6 +271,8 @@ const DeliveryAddressFields = {
   deliveryRestrictions: Schema.optionalKey(DeliveryRestrictions),
   deliveryCode: Schema.optionalKey(Schema.NullOr(Code)),
   zoneCode: Schema.optionalKey(Schema.NullOr(Code)),
+  /** Overrides the customer's tax code for goods shipped here; `null` clears. */
+  taxCode: Schema.optionalKey(Schema.NullOr(Code)),
 };
 
 /** Takes the customer's next free number (1, 2, ...). */
@@ -287,7 +298,8 @@ export class CrmTask extends Schema.Class<CrmTask>("CrmTask")({
   customerName: Schema.String,
   specNo: Schema.NullOr(PositiveInt),
   taskTypeCode: Code,
-  assignedTo: Schema.String,
+  /** Staff email; null = nobody. */
+  assignedTo: Schema.NullOr(StaffEmail),
   dueOn: IsoDate,
   notes: Schema.String,
   /** Chance of winning (spec tasks), 0-100. */
@@ -304,7 +316,8 @@ export const CreateCrmTaskInput = Schema.Struct({
   /** Makes it a spec task; the spec must belong to the customer. */
   specNo: Schema.optionalKey(PositiveInt),
   taskTypeCode: Code,
-  assignedTo: Schema.optionalKey(Schema.String),
+  /** Staff email. Defaults to the signed-in user; `null` leaves it unassigned. */
+  assignedTo: Schema.optionalKey(Schema.NullOr(StaffEmail)),
   dueOn: IsoDate,
   notes: Schema.optionalKey(Schema.String),
   ratingPct: Schema.optionalKey(Schema.NullOr(RatingPct)),
@@ -314,19 +327,22 @@ export type CreateCrmTaskInput = typeof CreateCrmTaskInput.Type;
 export const UpdateCrmTaskInput = Schema.Struct({
   id: RowId,
   taskTypeCode: Schema.optionalKey(Code),
-  assignedTo: Schema.optionalKey(Schema.String),
+  assignedTo: Schema.optionalKey(Schema.NullOr(StaffEmail)),
   dueOn: Schema.optionalKey(IsoDate),
   notes: Schema.optionalKey(Schema.String),
   ratingPct: Schema.optionalKey(Schema.NullOr(RatingPct)),
 });
 export type UpdateCrmTaskInput = typeof UpdateCrmTaskInput.Type;
 
-/** The next task to raise when completing one; same account, spec and (by default) assignee. */
+/**
+ * The next task to raise: on completing a task (same account, spec and by default assignee)
+ * or on logging a contact (by default assigned to the signed-in user).
+ */
 export const CrmFollowUpInput = Schema.Struct({
   taskTypeCode: Code,
   dueOn: IsoDate,
   notes: Schema.optionalKey(Schema.String),
-  assignedTo: Schema.optionalKey(Schema.String),
+  assignedTo: Schema.optionalKey(Schema.NullOr(StaffEmail)),
 });
 
 export const CompleteCrmTaskInput = Schema.Struct({
@@ -346,8 +362,8 @@ export const CrmTaskStatus = Schema.Literals(["open", "completed", "all"]);
 export const ListCrmTasksInput = Schema.Struct({
   customerCode: Schema.optionalKey(CustomerCode),
   specNo: Schema.optionalKey(PositiveInt),
-  /** "My CRM": tasks assigned to this user. */
-  assignedTo: Schema.optionalKey(Schema.String),
+  /** "My CRM": tasks assigned to this staff email. */
+  assignedTo: Schema.optionalKey(StaffEmail),
   /** Defaults to `open`. */
   status: Schema.optionalKey(CrmTaskStatus),
   /** Tasks due on or before this date. */
@@ -356,8 +372,48 @@ export const ListCrmTasksInput = Schema.Struct({
 });
 export type ListCrmTasksInput = typeof ListCrmTasksInput.Type;
 
+// Contact log ---------------------------------------------------------------------------
+
+/** One logged contact with an account: a call, visit, email or meeting. */
+export class CustomerActivity extends Schema.Class<CustomerActivity>("CustomerActivity")({
+  id: RowId,
+  customerCode: CustomerCode,
+  occurredOn: IsoDate,
+  contactId: Schema.NullOr(RowId),
+  contactName: Schema.NullOr(Schema.String),
+  outcomeCode: Schema.NullOr(Code),
+  notes: Schema.String,
+  /** Name of the member of staff who logged it (null for rows carried over). */
+  loggedBy: Schema.NullOr(Schema.String),
+  createdAt: Schema.Date,
+}) {}
+
+export const LogCustomerActivityInput = Schema.Struct({
+  customerCode: CustomerCode,
+  occurredOn: IsoDate,
+  /** One of the account's contacts. */
+  contactId: Schema.optionalKey(RowId),
+  outcomeCode: Schema.optionalKey(Code),
+  notes: Schema.optionalKey(Schema.String),
+  /** Raise a CRM task to follow the contact up, in the same transaction. */
+  followUp: Schema.optionalKey(CrmFollowUpInput),
+});
+export type LogCustomerActivityInput = typeof LogCustomerActivityInput.Type;
+
+export class LoggedActivity extends Schema.Class<LoggedActivity>("LoggedActivity")({
+  activity: CustomerActivity,
+  followUp: Schema.NullOr(CrmTask),
+}) {}
+
+export const ListCustomerActivitiesInput = Schema.Struct({
+  customerCode: CustomerCode,
+  ...Paging,
+});
+export type ListCustomerActivitiesInput = typeof ListCustomerActivitiesInput.Type;
+
 /**
- * Customer and prospect accounts, their contacts, delivery addresses and CRM tasks.
+ * Customer and prospect accounts, their contacts, delivery addresses, contact log and CRM
+ * tasks.
  */
 export class CustomerRpcs extends RpcGroup.make(
   /** Newest first. */
@@ -380,6 +436,12 @@ export class CustomerRpcs extends RpcGroup.make(
     payload: UpdateCustomerInput,
     success: Customer,
     error: Schema.Union([CustomerNotFound, UnknownReference]),
+  }),
+  /** Change an account's code on every record that uses it. */
+  Rpc.make("renameCustomer", {
+    payload: RenameCustomerInput,
+    success: Customer,
+    error: Schema.Union([CustomerNotFound, CustomerCodeTaken]),
   }),
   /** Turn a prospect into a customer account (same code). */
   Rpc.make("convertProspect", {
@@ -428,6 +490,19 @@ export class CustomerRpcs extends RpcGroup.make(
     payload: UpdateDeliveryAddressInput,
     success: DeliveryAddress,
     error: Schema.Union([NotFound, UnknownReference]),
+  }),
+
+  /** Newest first. */
+  Rpc.make("listCustomerActivities", {
+    payload: ListCustomerActivitiesInput,
+    success: Schema.Array(CustomerActivity),
+    error: CustomerNotFound,
+  }),
+  /** Log a contact with an account and, with `followUp`, raise the CRM task that follows it. */
+  Rpc.make("logCustomerActivity", {
+    payload: LogCustomerActivityInput,
+    success: LoggedActivity,
+    error: Schema.Union([CustomerNotFound, UnknownReference, ValidationFailed]),
   }),
 
   /** Most urgent (earliest due) first. */

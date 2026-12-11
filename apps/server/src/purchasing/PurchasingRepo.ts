@@ -1,4 +1,5 @@
 import {
+  type CurrentUser,
   GoodsReceipt,
   GoodsReceiptLine,
   GoodsReceiptSummary,
@@ -25,6 +26,7 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
+import { actorId } from "../shared/Actor.ts";
 import { References } from "../shared/References.ts";
 import { type SequenceName, Sequences } from "../shared/Sequences.ts";
 import { StockLedger } from "../shared/StockLedger.ts";
@@ -222,7 +224,7 @@ export class PurchasingRepo extends Context.Service<
     readonly getPurchaseOrder: (poNo: number) => Effect.Effect<PurchaseOrder, NotFound>;
     readonly createPurchaseOrder: (
       input: CreatePurchaseOrderInput,
-    ) => Effect.Effect<PurchaseOrder, Errors>;
+    ) => Effect.Effect<PurchaseOrder, Errors, CurrentUser>;
     readonly updatePurchaseOrder: (
       input: UpdatePurchaseOrderInput,
     ) => Effect.Effect<PurchaseOrder, NotFound | ValidationFailed>;
@@ -239,7 +241,9 @@ export class PurchasingRepo extends Context.Service<
     readonly cancelPurchaseOrderLine: (
       id: number,
     ) => Effect.Effect<PurchaseOrderLine, NotFound | InvalidState>;
-    readonly receiveGoods: (input: ReceiveGoodsInput) => Effect.Effect<GoodsReceipt, Errors>;
+    readonly receiveGoods: (
+      input: ReceiveGoodsInput,
+    ) => Effect.Effect<GoodsReceipt, Errors, CurrentUser>;
     readonly listGoodsReceipts: (
       input: ListGoodsReceiptsInput,
     ) => Effect.Effect<ReadonlyArray<GoodsReceiptSummary>>;
@@ -258,8 +262,8 @@ export class PurchasingRepo extends Context.Service<
       const perValue = sql`coalesce((u.attributes->>'perValue')::numeric, 1)`;
       const lineValue = sql`round(
         (CASE WHEN l.price_basis = 'per_msf' THEN l.quantity * l.sheet_ft2 / 1000 * l.price
-              WHEN ${perValue} = 0 THEN l.price
-              ELSE l.quantity / ${perValue} * l.price END) * (1 - l.discount_pct / 100), 2)`;
+              ELSE priced_value(l.quantity, l.price, l.unit_code) END)
+        * (1 - l.discount_pct / 100), 2)`;
       const unitCost = sql`round(
         (CASE WHEN l.price_basis = 'per_msf' THEN l.sheet_ft2 / 1000 * l.price
               WHEN ${perValue} = 0 THEN l.price / l.quantity
@@ -663,6 +667,7 @@ export class PurchasingRepo extends Context.Service<
               sales_order_no: salesOrderNo,
               currency_code: currencyCode,
               notes: input.notes ?? "",
+              created_by: yield* actorId,
               ...(input.orderDate === undefined ? {} : { order_date: input.orderDate }),
             })}
           `.pipe(Effect.orDie);
@@ -962,10 +967,10 @@ export class PurchasingRepo extends Context.Service<
         const grnNo = yield* sequences.next("grn");
         const inserted = yield* sql`
             INSERT INTO goods_receipts (grn_no, po_no, supplier_advice_no, received_on,
-                                        idempotency_key)
+                                        idempotency_key, created_by)
             VALUES (${grnNo}, ${input.poNo}, ${input.supplierAdviceNo ?? ""},
                     coalesce(${input.receivedOn ?? null}::date, current_date),
-                    ${input.idempotencyKey ?? null})
+                    ${input.idempotencyKey ?? null}, ${yield* actorId})
             ON CONFLICT (idempotency_key) DO NOTHING
             RETURNING grn_no AS id
           `.pipe(Effect.flatMap(decodeIds), Effect.orDie);

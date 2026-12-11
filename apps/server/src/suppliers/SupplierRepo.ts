@@ -3,9 +3,11 @@ import {
   type CreateSupplierAddressInput,
   type CreateSupplierContactInput,
   type CreateSupplierInput,
+  type CurrentUser,
   InvalidState,
   type ListSuppliersInput,
   NotFound,
+  type RenameSupplierInput,
   Supplier,
   SupplierAddress,
   SupplierContact,
@@ -19,6 +21,7 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
+import { actorId } from "../shared/Actor.ts";
 import { References } from "../shared/index.ts";
 
 const decodeSuppliers = Schema.decodeUnknownEffect(Schema.Array(Supplier));
@@ -60,10 +63,14 @@ export class SupplierRepo extends Context.Service<
     readonly get: (code: string) => Effect.Effect<Supplier, NotFound>;
     readonly create: (
       input: CreateSupplierInput,
-    ) => Effect.Effect<Supplier, AlreadyExists | UnknownReference>;
+    ) => Effect.Effect<Supplier, AlreadyExists | UnknownReference, CurrentUser>;
     readonly update: (
       input: UpdateSupplierInput,
     ) => Effect.Effect<Supplier, NotFound | UnknownReference>;
+    /** Change the code; foreign keys cascade it to every record that uses it. */
+    readonly rename: (
+      input: RenameSupplierInput,
+    ) => Effect.Effect<Supplier, NotFound | AlreadyExists>;
 
     readonly listContacts: (input: {
       readonly supplierCode: string;
@@ -99,7 +106,8 @@ export class SupplierRepo extends Context.Service<
       const references = yield* References;
 
       const selectSupplier = sql`
-        SELECT code, name, address_lines AS "addressLines", postcode, phone, fax, email,
+        SELECT code, name, address_lines AS "addressLines", city, region, country, postcode,
+               phone, fax, email,
                po_email AS "poEmail", currency_code AS "currencyCode", tax_code AS "taxCode",
                is_outworker AS "isOutworker", notes, inactive, created_at AS "createdAt",
                updated_at AS "updatedAt"
@@ -112,7 +120,7 @@ export class SupplierRepo extends Context.Service<
       `;
       const selectAddress = sql`
         SELECT id, supplier_code AS "supplierCode", number, name, address_lines AS "addressLines",
-               postcode, phone, active
+               city, region, country, postcode, phone, active
         FROM supplier_addresses
       `;
 
@@ -189,7 +197,8 @@ export class SupplierRepo extends Context.Service<
 
       const create = Effect.fn("SupplierRepo.create")(function* (input: CreateSupplierInput) {
         yield* checkCodes(input);
-        yield* sql`INSERT INTO suppliers ${sql.insert(columnsOf(input))}`.pipe(
+        const createdBy = yield* actorId;
+        yield* sql`INSERT INTO suppliers ${sql.insert({ ...columnsOf(input), created_by: createdBy })}`.pipe(
           Effect.catchIf(
             (error) => error.reason._tag === "UniqueViolation",
             () => new AlreadyExists({ entity: "Supplier", key: input.code }),
@@ -210,6 +219,30 @@ export class SupplierRepo extends Context.Service<
         }
         return yield* get(input.code);
       });
+
+      const rename = Effect.fn("SupplierRepo.rename")(
+        function* (input: RenameSupplierInput) {
+          const rows =
+            yield* sql`SELECT code FROM suppliers WHERE code = ${input.code} FOR UPDATE`.pipe(
+              Effect.orDie,
+            );
+          if (rows.length === 0) return yield* notFound("Supplier", input.code);
+          if (input.newCode !== input.code) {
+            yield* sql`
+              UPDATE suppliers SET code = ${input.newCode}, updated_at = now()
+              WHERE code = ${input.code}
+            `.pipe(
+              Effect.catchIf(
+                (error) => error.reason._tag === "UniqueViolation",
+                () => new AlreadyExists({ entity: "Supplier", key: input.newCode }),
+              ),
+            );
+          }
+          return (yield* findSupplier(input.newCode))!;
+        },
+        sql.withTransaction,
+        Effect.catchTag("SqlError", Effect.die),
+      );
 
       const listContacts = Effect.fn("SupplierRepo.listContacts")(function* (input: {
         readonly supplierCode: string;
@@ -312,6 +345,7 @@ export class SupplierRepo extends Context.Service<
       });
 
       return SupplierRepo.of({
+        rename,
         list,
         get,
         create,
