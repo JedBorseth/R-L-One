@@ -213,7 +213,7 @@ export const navigation: ReadonlyArray<NavSection> = [
         title: "Invoices and credits",
         to: "/invoices",
         icon: Receipt,
-        description: "Invoices, credit notes, and what awaits printing or posting.",
+        description: "Invoices, credit notes, and what awaits issuing or posting.",
       },
     ],
   },
