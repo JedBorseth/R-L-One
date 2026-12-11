@@ -1,32 +1,30 @@
-import * as Rpc from "effect/rpc/Rpc";
-import * as RpcGroup from "effect/rpc/RpcGroup";
-import * as Schema from "effect/Schema";
-import { Authentication } from "./Auth.ts";
-import { Customer, CustomerCode, CustomerCodeTaken, CustomerNotFound } from "./Customer.ts";
+import { CustomerRpcs } from "./Customer.ts";
+import { DespatchRpcs } from "./Despatch.ts";
+import { EstimatingRpcs } from "./Estimating.ts";
+import { InvoiceRpcs } from "./Invoice.ts";
+import { ProductionRpcs } from "./Production.ts";
+import { PurchasingRpcs } from "./Purchasing.ts";
+import { ReferenceRpcs } from "./Reference.ts";
+import { SalesOrderRpcs } from "./SalesOrder.ts";
+import { SpecRpcs } from "./Spec.ts";
+import { StockRpcs } from "./Stock.ts";
+import { SupplierRpcs } from "./Supplier.ts";
 
 /**
- * The RPC contract between the web app and the backend worker. Both sides
- * import this group; one Schema codec round-trips every value over the wire.
- */
-export class CustomerRpcs extends RpcGroup.make(
-  Rpc.make("listCustomers", {
-    success: Schema.Array(Customer),
-  }),
-  Rpc.make("getCustomer", {
-    payload: { code: CustomerCode },
-    success: Customer,
-    error: CustomerNotFound,
-  }),
-  Rpc.make("createCustomer", {
-    payload: { code: CustomerCode, name: Schema.NonEmptyString },
-    success: Customer,
-    error: CustomerCodeTaken,
-  }),
-).middleware(Authentication) {}
-
-/**
- * Every RPC group the backend serves. Add new groups with
- * `CustomerRpcs.merge(OrderRpcs, ...)` as the app grows. Staff groups apply
+ * The RPC contract between the web app and the backend worker: every group merged into
+ * one. Both sides import it; one Schema codec round-trips every value over the wire.
+ * RPC names are unique across groups. docs/api-phase-1.md lists them. Staff groups apply
  * `.middleware(Authentication)`; only groups meant for customers leave it off.
  */
-export const RlOneRpcs = CustomerRpcs;
+export const RlOneRpcs = ReferenceRpcs.merge(
+  CustomerRpcs,
+  SupplierRpcs,
+  EstimatingRpcs,
+  SpecRpcs,
+  SalesOrderRpcs,
+  ProductionRpcs,
+  PurchasingRpcs,
+  StockRpcs,
+  DespatchRpcs,
+  InvoiceRpcs,
+);

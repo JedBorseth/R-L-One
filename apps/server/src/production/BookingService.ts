@@ -1,0 +1,459 @@
+import {
+  type BookProductionInput,
+  type CorrectBookingInput,
+  type InsufficientStock,
+  InvalidState,
+  type IssueMaterialInput,
+  type ListBookingsInput,
+  type MaterialIssue,
+  NotFound,
+  type ProductionBooking,
+  type ReverseMaterialIssueInput,
+  type UnknownReference,
+  ValidationFailed,
+} from "@rl-one/domain";
+import * as Context from "effect/Context";
+import * as Effect from "effect/Effect";
+import * as Layer from "effect/Layer";
+import * as Schema from "effect/Schema";
+import * as SqlClient from "effect/sql/SqlClient";
+import { References } from "../shared/References.ts";
+import { StockLedger } from "../shared/StockLedger.ts";
+import { BOOK_TO_STOCK, ISSUE_MATERIAL } from "./JobFactory.ts";
+import {
+  BOOKING_COLUMNS,
+  bookingReference,
+  decodeBookings,
+  decodeIssues,
+  ISSUE_COLUMNS,
+} from "./rows.ts";
+import { listLimit } from "./WorksOrderRepo.ts";
+
+const decodeIds = Schema.decodeUnknownEffect(Schema.Array(Schema.Struct({ id: Schema.Int })));
+
+const BookingTarget = Schema.Struct({
+  id: Schema.Int,
+  woNo: Schema.Int,
+  operationCode: Schema.NullOr(Schema.String),
+  complete: Schema.Boolean,
+  jobStatus: Schema.String,
+  partId: Schema.Int,
+  bookedQty: Schema.Number,
+  scrappedQty: Schema.Number,
+  setupHours: Schema.Number,
+  runHours: Schema.Number,
+  downHours: Schema.Number,
+  costPrice: Schema.Number,
+});
+const decodeTargets = Schema.decodeUnknownEffect(Schema.Array(BookingTarget));
+
+const JobRow = Schema.Struct({ woNo: Schema.Int, status: Schema.String });
+const decodeJobs = Schema.decodeUnknownEffect(Schema.Array(JobRow));
+
+const IssueRow = Schema.Struct({
+  id: Schema.Int,
+  woNo: Schema.Int,
+  palletId: Schema.Int,
+  partId: Schema.Int,
+  unitCost: Schema.Number,
+  reversalOf: Schema.NullOr(Schema.Int),
+  returnable: Schema.Number,
+});
+const decodeIssueRows = Schema.decodeUnknownEffect(Schema.Array(IssueRow));
+
+/** Float tolerance for quantities stored with 2 decimals. */
+const EPSILON = 0.000_001;
+
+/**
+ * Production bookings (good, scrap and time against an operation; BTS bookings put finished
+ * stock on pallets) and material issued to jobs. Bookings and issues are append-only:
+ * corrections and returns are new rows.
+ */
+export class BookingService extends Context.Service<
+  BookingService,
+  {
+    readonly book: (
+      input: BookProductionInput,
+    ) => Effect.Effect<
+      ProductionBooking,
+      NotFound | InvalidState | ValidationFailed | UnknownReference
+    >;
+    readonly correct: (
+      input: CorrectBookingInput,
+    ) => Effect.Effect<ProductionBooking, NotFound | InvalidState | ValidationFailed>;
+    readonly list: (input: ListBookingsInput) => Effect.Effect<ReadonlyArray<ProductionBooking>>;
+    readonly issue: (
+      input: IssueMaterialInput,
+    ) => Effect.Effect<MaterialIssue, NotFound | InvalidState | InsufficientStock>;
+    readonly reverseIssue: (
+      input: ReverseMaterialIssueInput,
+    ) => Effect.Effect<MaterialIssue, NotFound | InvalidState | ValidationFailed>;
+  }
+>()("rl-one/production/BookingService") {
+  static readonly layer = Layer.effect(
+    BookingService,
+    Effect.gen(function* () {
+      const sql = yield* SqlClient.SqlClient;
+      const references = yield* References;
+      const ledger = yield* StockLedger;
+
+      const readBooking = (id: number) =>
+        sql`
+          SELECT ${sql.literal(BOOKING_COLUMNS)}
+          FROM production_bookings b JOIN job_operations o ON o.id = b.job_operation_id
+          WHERE b.id = ${id}
+        `.pipe(
+          Effect.flatMap(decodeBookings),
+          Effect.map((rows) => rows[0]!),
+          Effect.orDie,
+        );
+
+      const readIssue = (id: number) =>
+        sql`
+          SELECT ${sql.literal(ISSUE_COLUMNS)}
+          FROM material_issues i JOIN parts ip ON ip.id = i.part_id
+          WHERE i.id = ${id}
+        `.pipe(
+          Effect.flatMap(decodeIssues),
+          Effect.map((rows) => rows[0]!),
+          Effect.orDie,
+        );
+
+      /** Lock an operation and its job; with the job's part and the line's cost price. */
+      const lockTarget = Effect.fn("BookingService.lockTarget")(function* (operationId: number) {
+        const rows = yield* sql`
+          SELECT o.id, o.wo_no AS "woNo", o.operation_code AS "operationCode",
+                 o.completed_at IS NOT NULL AS complete, w.status AS "jobStatus",
+                 w.part_id AS "partId", o.booked_qty::float8 AS "bookedQty",
+                 o.scrapped_qty::float8 AS "scrappedQty", o.setup_hours::float8 AS "setupHours",
+                 o.run_hours::float8 AS "runHours", o.down_hours::float8 AS "downHours",
+                 coalesce((SELECT l.cost_price FROM sales_order_lines l
+                           WHERE l.id = w.sales_order_line_id), 0)::float8 AS "costPrice"
+          FROM job_operations o JOIN works_orders w ON w.wo_no = o.wo_no
+          WHERE o.id = ${operationId}
+          FOR UPDATE OF o, w
+        `.pipe(Effect.flatMap(decodeTargets), Effect.orDie);
+        const [row] = rows;
+        if (!row) return yield* new NotFound({ entity: "JobOperation", key: String(operationId) });
+        return row;
+      });
+
+      const jobState = (woNo: number, message: string) =>
+        new InvalidState({ entity: "WorksOrder", key: String(woNo), message });
+      const opState = (id: number, message: string) =>
+        new InvalidState({ entity: "JobOperation", key: String(id), message });
+
+      const markStarted = (woNo: number) =>
+        sql`UPDATE works_orders SET status = 'in_progress' WHERE wo_no = ${woNo} AND status = 'open'`;
+
+      const book = Effect.fn("BookingService.book")(function* (input: BookProductionInput) {
+        const id = yield* Effect.gen(function* () {
+          if (input.idempotencyKey !== undefined) {
+            const existing = yield* sql`
+              SELECT id FROM production_bookings WHERE idempotency_key = ${input.idempotencyKey}
+            `.pipe(Effect.flatMap(decodeIds));
+            if (existing[0]) return existing[0].id;
+          }
+          const op = yield* lockTarget(input.operationId);
+          if (op.jobStatus === "complete" || op.jobStatus === "cancelled") {
+            return yield* jobState(op.woNo, `works order is ${op.jobStatus}`);
+          }
+          if (op.complete) return yield* opState(op.id, "operation is complete");
+          if (op.operationCode === ISSUE_MATERIAL) {
+            return yield* opState(op.id, "material is booked to ISM with issueMaterial");
+          }
+          yield* references.check("reasonCode", "reason", input.reasonCode);
+          yield* references.check("operatorCode", "operator", input.operatorCode);
+          for (const pallet of input.pallets ?? []) {
+            yield* references.check("palletTypeCode", "pallet_type", pallet.palletTypeCode);
+          }
+
+          const scrapQty = input.scrapQty ?? 0;
+          const setupHours = input.setupHours ?? 0;
+          const runHours = input.runHours ?? 0;
+          const downHours = input.downHours ?? 0;
+          if (input.goodQty + scrapQty + setupHours + runHours + downHours <= 0) {
+            return yield* new ValidationFailed({ message: "a booking needs a quantity or hours" });
+          }
+          const isBts = op.operationCode === BOOK_TO_STOCK;
+          if (input.pallets !== undefined) {
+            if (!isBts) {
+              return yield* new ValidationFailed({
+                message: "pallets are given only when booking to stock (BTS)",
+              });
+            }
+            const total = input.pallets.reduce((sum, p) => sum + p.quantity, 0);
+            if (Math.abs(total - input.goodQty) > EPSILON) {
+              return yield* new ValidationFailed({
+                message: `pallet quantities add up to ${total}, not the good quantity ${input.goodQty}`,
+              });
+            }
+          }
+
+          const inserted = yield* sql`
+            INSERT INTO production_bookings ${sql.insert({
+              job_operation_id: op.id,
+              good_qty: input.goodQty,
+              scrap_qty: scrapQty,
+              setup_hours: setupHours,
+              run_hours: runHours,
+              down_hours: downHours,
+              reason_code: input.reasonCode ?? null,
+              operator_code: input.operatorCode ?? null,
+              booked_at: input.bookedAt ?? new Date(),
+              notes: input.notes ?? "",
+              idempotency_key: input.idempotencyKey ?? null,
+            })}
+            RETURNING id
+          `.pipe(Effect.flatMap(decodeIds));
+          const bookingId = inserted[0]!.id;
+          yield* sql`
+            UPDATE job_operations
+            SET booked_qty = booked_qty + ${input.goodQty},
+                scrapped_qty = scrapped_qty + ${scrapQty},
+                setup_hours = setup_hours + ${setupHours},
+                run_hours = run_hours + ${runHours},
+                down_hours = down_hours + ${downHours}
+            WHERE id = ${op.id}
+          `;
+          yield* markStarted(op.woNo);
+
+          if (isBts && input.goodQty > 0) {
+            const pallets = input.pallets ?? [{ quantity: input.goodQty }];
+            for (const pallet of pallets) {
+              yield* ledger.receive({
+                type: "production_receipt",
+                partId: op.partId,
+                quantity: pallet.quantity,
+                unitCost: op.costPrice,
+                worksOrderNo: op.woNo,
+                palletTypeCode: pallet.palletTypeCode ?? null,
+                reference: bookingReference(op.woNo, bookingId),
+              });
+            }
+          }
+          return bookingId;
+        }).pipe(
+          sql.withTransaction,
+          Effect.catchTag("SqlError", Effect.die),
+          Effect.catchTag("SchemaError", Effect.die),
+        );
+        return yield* readBooking(id);
+      });
+
+      const correct = Effect.fn("BookingService.correct")(function* (input: CorrectBookingInput) {
+        const id = yield* Effect.gen(function* () {
+          const found = yield* sql`
+            SELECT job_operation_id AS id FROM production_bookings WHERE id = ${input.bookingId}
+          `.pipe(Effect.flatMap(decodeIds));
+          const [booking] = found;
+          if (!booking) {
+            return yield* new NotFound({
+              entity: "ProductionBooking",
+              key: String(input.bookingId),
+            });
+          }
+          const op = yield* lockTarget(booking.id);
+          if (op.operationCode === BOOK_TO_STOCK) {
+            return yield* opState(
+              op.id,
+              "BTS bookings put stock on pallets: adjust stock instead of correcting",
+            );
+          }
+          if (op.jobStatus === "cancelled") {
+            return yield* jobState(op.woNo, "works order is cancelled");
+          }
+          const delta = {
+            good: input.goodQty ?? 0,
+            scrap: input.scrapQty ?? 0,
+            setup: input.setupHours ?? 0,
+            run: input.runHours ?? 0,
+            down: input.downHours ?? 0,
+          };
+          if (Object.values(delta).every((d) => d === 0)) {
+            return yield* new ValidationFailed({ message: "a correction needs a change" });
+          }
+          const totals = [
+            ["booked quantity", op.bookedQty + delta.good],
+            ["scrapped quantity", op.scrappedQty + delta.scrap],
+            ["setup hours", op.setupHours + delta.setup],
+            ["run hours", op.runHours + delta.run],
+            ["down hours", op.downHours + delta.down],
+          ] as const;
+          for (const [name, total] of totals) {
+            if (total < -EPSILON) {
+              return yield* new ValidationFailed({
+                message: `the correction would take the operation's ${name} below zero`,
+              });
+            }
+          }
+          const inserted = yield* sql`
+            INSERT INTO production_bookings ${sql.insert({
+              job_operation_id: op.id,
+              good_qty: delta.good,
+              scrap_qty: delta.scrap,
+              setup_hours: delta.setup,
+              run_hours: delta.run,
+              down_hours: delta.down,
+              notes: input.notes ?? "",
+              corrects_id: input.bookingId,
+            })}
+            RETURNING id
+          `.pipe(Effect.flatMap(decodeIds));
+          yield* sql`
+            UPDATE job_operations
+            SET booked_qty = booked_qty + ${delta.good},
+                scrapped_qty = scrapped_qty + ${delta.scrap},
+                setup_hours = setup_hours + ${delta.setup},
+                run_hours = run_hours + ${delta.run},
+                down_hours = down_hours + ${delta.down}
+            WHERE id = ${op.id}
+          `;
+          return inserted[0]!.id;
+        }).pipe(
+          sql.withTransaction,
+          Effect.catchTag("SqlError", Effect.die),
+          Effect.catchTag("SchemaError", Effect.die),
+        );
+        return yield* readBooking(id);
+      });
+
+      const list = Effect.fn("BookingService.list")(function* (input: ListBookingsInput) {
+        const where = [];
+        if (input.machineCode !== undefined) where.push(sql`o.machine_code = ${input.machineCode}`);
+        if (input.woNo !== undefined) where.push(sql`o.wo_no = ${input.woNo}`);
+        if (input.operationId !== undefined) {
+          where.push(sql`b.job_operation_id = ${input.operationId}`);
+        }
+        if (input.from !== undefined) where.push(sql`b.booked_at::date >= ${input.from}::date`);
+        if (input.to !== undefined) where.push(sql`b.booked_at::date <= ${input.to}::date`);
+        return yield* sql`
+          SELECT ${sql.literal(BOOKING_COLUMNS)}
+          FROM production_bookings b JOIN job_operations o ON o.id = b.job_operation_id
+          WHERE ${sql.and(where)}
+          ORDER BY b.booked_at DESC, b.id DESC
+          LIMIT ${listLimit(input.limit)} OFFSET ${input.offset ?? 0}
+        `.pipe(Effect.flatMap(decodeBookings), Effect.orDie);
+      });
+
+      const issue = Effect.fn("BookingService.issue")(function* (input: IssueMaterialInput) {
+        const id = yield* Effect.gen(function* () {
+          if (input.idempotencyKey !== undefined) {
+            const existing = yield* sql`
+              SELECT id FROM material_issues WHERE idempotency_key = ${input.idempotencyKey}
+            `.pipe(Effect.flatMap(decodeIds));
+            if (existing[0]) return existing[0].id;
+          }
+          const jobs = yield* sql`
+            SELECT wo_no AS "woNo", status FROM works_orders WHERE wo_no = ${input.woNo} FOR UPDATE
+          `.pipe(Effect.flatMap(decodeJobs));
+          const [job] = jobs;
+          if (!job) return yield* new NotFound({ entity: "WorksOrder", key: String(input.woNo) });
+          if (job.status === "complete" || job.status === "cancelled") {
+            return yield* jobState(job.woNo, `works order is ${job.status}`);
+          }
+          const pallet = yield* ledger.lockPallet(input.palletId);
+          if (pallet.worksOrderNo !== null && pallet.worksOrderNo !== job.woNo) {
+            return yield* new InvalidState({
+              entity: "Pallet",
+              key: String(pallet.id),
+              message: `pallet is allocated to works order ${pallet.worksOrderNo}`,
+            });
+          }
+          yield* ledger.take({
+            type: "material_issue",
+            palletId: pallet.id,
+            quantity: input.quantity,
+            reference: `WO ${job.woNo} material issue`,
+          });
+          const inserted = yield* sql`
+            INSERT INTO material_issues ${sql.insert({
+              wo_no: job.woNo,
+              pallet_id: pallet.id,
+              part_id: pallet.partId,
+              quantity: input.quantity,
+              unit_cost: pallet.unitCost,
+              idempotency_key: input.idempotencyKey ?? null,
+            })}
+            RETURNING id
+          `.pipe(Effect.flatMap(decodeIds));
+          yield* sql`
+            UPDATE job_operations SET booked_qty = booked_qty + ${input.quantity}
+            WHERE wo_no = ${job.woNo} AND operation_code = ${ISSUE_MATERIAL}
+          `;
+          yield* markStarted(job.woNo);
+          return inserted[0]!.id;
+        }).pipe(
+          sql.withTransaction,
+          Effect.catchTag("SqlError", Effect.die),
+          Effect.catchTag("SchemaError", Effect.die),
+        );
+        return yield* readIssue(id);
+      });
+
+      const reverseIssue = Effect.fn("BookingService.reverseIssue")(function* (
+        input: ReverseMaterialIssueInput,
+      ) {
+        const id = yield* Effect.gen(function* () {
+          const rows = yield* sql`
+            SELECT i.id, i.wo_no AS "woNo", i.pallet_id AS "palletId", i.part_id AS "partId",
+                   i.unit_cost::float8 AS "unitCost", i.reversal_of AS "reversalOf",
+                   (i.quantity + coalesce((SELECT sum(r.quantity) FROM material_issues r
+                                           WHERE r.reversal_of = i.id), 0))::float8 AS returnable
+            FROM material_issues i WHERE i.id = ${input.issueId}
+            FOR UPDATE
+          `.pipe(Effect.flatMap(decodeIssueRows));
+          const [original] = rows;
+          if (!original) {
+            return yield* new NotFound({ entity: "MaterialIssue", key: String(input.issueId) });
+          }
+          if (original.reversalOf !== null) {
+            return yield* new ValidationFailed({ message: "a return cannot itself be reversed" });
+          }
+          if (original.returnable <= EPSILON) {
+            return yield* new InvalidState({
+              entity: "MaterialIssue",
+              key: String(original.id),
+              message: "the issue has already been returned in full",
+            });
+          }
+          const quantity = input.quantity ?? original.returnable;
+          if (quantity > original.returnable + EPSILON) {
+            return yield* new ValidationFailed({
+              message: `at most ${original.returnable} can be returned`,
+            });
+          }
+          yield* ledger.addToPallet({
+            type: "material_return",
+            palletId: original.palletId,
+            quantity,
+            reference: `WO ${original.woNo} material return`,
+          });
+          const inserted = yield* sql`
+            INSERT INTO material_issues ${sql.insert({
+              wo_no: original.woNo,
+              pallet_id: original.palletId,
+              part_id: original.partId,
+              quantity: -quantity,
+              unit_cost: original.unitCost,
+              reversal_of: original.id,
+            })}
+            RETURNING id
+          `.pipe(Effect.flatMap(decodeIds));
+          yield* sql`
+            UPDATE job_operations SET booked_qty = greatest(booked_qty - ${quantity}, 0)
+            WHERE wo_no = ${original.woNo} AND operation_code = ${ISSUE_MATERIAL}
+          `;
+          return inserted[0]!.id;
+        }).pipe(
+          sql.withTransaction,
+          Effect.catchTag("SqlError", Effect.die),
+          Effect.catchTag("SchemaError", Effect.die),
+        );
+        return yield* readIssue(id);
+      });
+
+      return BookingService.of({ book, correct, list, issue, reverseIssue });
+    }),
+  );
+}

@@ -19,7 +19,11 @@ export class RlOneClient extends AtomRpc.Service<RlOneClient>()("RlOneClient", {
 /** Mutations that pass the same reactivity key refetch this query. */
 export const customersKey = "customers";
 
-export const customersAtom = RlOneClient.query("listCustomers", undefined, {
-  reactivityKeys: [customersKey],
-});
+export const customersAtom = RlOneClient.query(
+  "listCustomers",
+  {},
+  {
+    reactivityKeys: [customersKey],
+  },
+);
 export const createCustomerAtom = RlOneClient.mutation("createCustomer");

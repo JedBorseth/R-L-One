@@ -1,0 +1,237 @@
+import {
+  CustomerPrice,
+  CustomerPriceChange,
+  NotFound,
+  type UnknownReference,
+  ValidationFailed,
+} from "@rl-one/domain";
+import * as Arr from "effect/Array";
+import * as Context from "effect/Context";
+import * as Effect from "effect/Effect";
+import * as Layer from "effect/Layer";
+import * as Schema from "effect/Schema";
+import * as SqlClient from "effect/sql/SqlClient";
+import { decodeRows, pageOf, toColumns } from "../estimating/sqlSupport.ts";
+import { References } from "../shared/index.ts";
+
+export interface CustomerPriceQuery {
+  readonly customerCode?: string;
+  readonly partId?: number;
+  readonly includeInactive?: boolean;
+  readonly limit?: number;
+  readonly offset?: number;
+}
+
+export interface CustomerPriceHistoryQuery {
+  readonly customerPriceId?: number;
+  readonly customerCode?: string;
+  readonly partId?: number;
+  readonly limit?: number;
+  readonly offset?: number;
+}
+
+export interface SetCustomerPriceBands {
+  readonly customerCode: string;
+  readonly partId: number;
+  readonly customerPartNo?: string;
+  readonly description?: string;
+  readonly currencyCode?: string;
+  readonly live?: boolean;
+  readonly bands: ReadonlyArray<{ readonly fromQty: number; readonly priceEach: number }>;
+  readonly reason: string;
+}
+
+const Band = Schema.Struct({ fromQty: Schema.Int, priceEach: Schema.Number });
+
+/**
+ * Per-customer price lists for a part (repeat orders take their price from here), with a
+ * history row for every band that is added, changed or removed.
+ */
+export class CustomerPriceRepo extends Context.Service<
+  CustomerPriceRepo,
+  {
+    readonly list: (query: CustomerPriceQuery) => Effect.Effect<ReadonlyArray<CustomerPrice>>;
+    readonly setBands: (
+      input: SetCustomerPriceBands,
+    ) => Effect.Effect<CustomerPrice, NotFound | UnknownReference | ValidationFailed>;
+    readonly history: (
+      query: CustomerPriceHistoryQuery,
+    ) => Effect.Effect<ReadonlyArray<CustomerPriceChange>>;
+  }
+>()("rl-one/specs/CustomerPriceRepo") {
+  static readonly layer = Layer.effect(
+    CustomerPriceRepo,
+    Effect.gen(function* () {
+      const sql = yield* SqlClient.SqlClient;
+      const references = yield* References;
+
+      const decodePrices = decodeRows(CustomerPrice);
+      const decodeChanges = decodeRows(CustomerPriceChange);
+      const decodeBands = decodeRows(Band);
+      const decodeIds = decodeRows(Schema.Struct({ id: Schema.Int }));
+
+      const priceSelect = sql`
+        SELECT cp.id, cp.customer_code AS "customerCode", cp.part_id AS "partId",
+               p.part_no AS "partNo", cp.customer_part_no AS "customerPartNo", cp.description,
+               cp.currency_code AS "currencyCode", cp.live,
+               coalesce((
+                 SELECT json_agg(json_build_object('fromQty', b.from_qty,
+                                                   'priceEach', b.price_each::float8)
+                                 ORDER BY b.from_qty)
+                 FROM customer_price_bands b WHERE b.customer_price_id = cp.id
+               ), '[]'::json) AS bands
+        FROM customer_prices cp JOIN parts p ON p.id = cp.part_id
+      `;
+
+      const list = Effect.fn("CustomerPriceRepo.list")(function* (query: CustomerPriceQuery) {
+        const page = pageOf(query);
+        const where = sql.and([
+          query.customerCode === undefined
+            ? sql`true`
+            : sql`cp.customer_code = ${query.customerCode}`,
+          query.partId === undefined ? sql`true` : sql`cp.part_id = ${query.partId}`,
+          query.includeInactive ? sql`true` : sql`cp.live`,
+        ]);
+        return yield* decodePrices(sql`
+          ${priceSelect} WHERE ${where}
+          ORDER BY cp.customer_code, p.part_no, cp.customer_part_no
+          LIMIT ${page.limit} OFFSET ${page.offset}
+        `);
+      });
+
+      const setBands = Effect.fn("CustomerPriceRepo.setBands")(function* (
+        input: SetCustomerPriceBands,
+      ) {
+        const bands = [...input.bands].sort((a, b) => a.fromQty - b.fromQty);
+        if (new Set(bands.map((b) => b.fromQty)).size !== bands.length) {
+          return yield* new ValidationFailed({ message: "Price band quantities must be unique" });
+        }
+        const id = yield* sql
+          .withTransaction(
+            Effect.gen(function* () {
+              const customer =
+                yield* sql`SELECT 1 FROM customers WHERE code = ${input.customerCode}`.pipe(
+                  Effect.orDie,
+                );
+              if (customer.length === 0) {
+                return yield* new NotFound({ entity: "Customer", key: input.customerCode });
+              }
+              const part = yield* sql`SELECT 1 FROM parts WHERE id = ${input.partId}`.pipe(
+                Effect.orDie,
+              );
+              if (part.length === 0) {
+                return yield* new NotFound({ entity: "Part", key: String(input.partId) });
+              }
+              yield* references.check("currencyCode", "currency", input.currencyCode);
+
+              const customerPartNo = input.customerPartNo ?? "";
+              const patch = toColumns(input, {
+                description: "description",
+                currencyCode: "currency_code",
+                live: "live",
+              });
+              const [existing] = yield* decodeIds(sql`
+                SELECT id FROM customer_prices
+                WHERE customer_code = ${input.customerCode} AND part_id = ${input.partId}
+                  AND customer_part_no = ${customerPartNo}
+                FOR UPDATE
+              `);
+              let id: number;
+              if (existing) {
+                id = existing.id;
+                if (Object.keys(patch).length > 0) {
+                  yield* sql`UPDATE customer_prices SET ${sql.update(patch)} WHERE id = ${id}`.pipe(
+                    Effect.orDie,
+                  );
+                }
+              } else {
+                const [row] = yield* decodeIds(sql`
+                  INSERT INTO customer_prices ${sql.insert({
+                    customer_code: input.customerCode,
+                    part_id: input.partId,
+                    customer_part_no: customerPartNo,
+                    ...patch,
+                  })}
+                  RETURNING id
+                `);
+                id = row!.id;
+              }
+
+              const old = yield* decodeBands(sql`
+                SELECT from_qty AS "fromQty", price_each::float8 AS "priceEach"
+                FROM customer_price_bands WHERE customer_price_id = ${id}
+              `);
+              const oldPrices = new Map(old.map((b) => [b.fromQty, b.priceEach]));
+              const newPrices = new Map(bands.map((b) => [b.fromQty, b.priceEach]));
+              const quantities = [...new Set([...oldPrices.keys(), ...newPrices.keys()])].sort(
+                (a, b) => a - b,
+              );
+              const changes: Array<Record<string, unknown>> = [];
+              for (const fromQty of quantities) {
+                const oldPrice = oldPrices.get(fromQty) ?? null;
+                const newPrice = newPrices.get(fromQty) ?? null;
+                if (oldPrice === newPrice) continue;
+                changes.push({
+                  customer_price_id: id,
+                  from_qty: fromQty,
+                  old_price: oldPrice,
+                  new_price: newPrice,
+                  reason: input.reason,
+                });
+              }
+
+              yield* sql`DELETE FROM customer_price_bands WHERE customer_price_id = ${id}`.pipe(
+                Effect.orDie,
+              );
+              const rows: Array<Record<string, unknown>> = bands.map((b) => ({
+                customer_price_id: id,
+                from_qty: b.fromQty,
+                price_each: b.priceEach,
+              }));
+              if (Arr.isReadonlyArrayNonEmpty(rows)) {
+                yield* sql`INSERT INTO customer_price_bands ${sql.insert(rows)}`.pipe(Effect.orDie);
+              }
+              if (Arr.isReadonlyArrayNonEmpty(changes)) {
+                yield* sql`INSERT INTO customer_price_history ${sql.insert(changes)}`.pipe(
+                  Effect.orDie,
+                );
+              }
+              return id;
+            }),
+          )
+          .pipe(Effect.catchTag("SqlError", Effect.die));
+        const [price] = yield* decodePrices(sql`${priceSelect} WHERE cp.id = ${id}`);
+        return price!;
+      });
+
+      const history = Effect.fn("CustomerPriceRepo.history")(function* (
+        query: CustomerPriceHistoryQuery,
+      ) {
+        const page = pageOf(query);
+        const where = sql.and([
+          query.customerPriceId === undefined
+            ? sql`true`
+            : sql`h.customer_price_id = ${query.customerPriceId}`,
+          query.customerCode === undefined
+            ? sql`true`
+            : sql`cp.customer_code = ${query.customerCode}`,
+          query.partId === undefined ? sql`true` : sql`cp.part_id = ${query.partId}`,
+        ]);
+        return yield* decodeChanges(sql`
+          SELECT h.id, h.customer_price_id AS "customerPriceId", cp.customer_code AS "customerCode",
+                 p.part_no AS "partNo", cp.customer_part_no AS "customerPartNo",
+                 h.changed_at AS "changedAt", h.from_qty AS "fromQty",
+                 h.old_price::float8 AS "oldPrice", h.new_price::float8 AS "newPrice", h.reason
+          FROM customer_price_history h
+          JOIN customer_prices cp ON cp.id = h.customer_price_id
+          JOIN parts p ON p.id = cp.part_id
+          WHERE ${where}
+          ORDER BY h.changed_at DESC, h.id DESC
+          LIMIT ${page.limit} OFFSET ${page.offset}
+        `);
+      });
+
+      return CustomerPriceRepo.of({ list, setBands, history });
+    }),
+  );
+}

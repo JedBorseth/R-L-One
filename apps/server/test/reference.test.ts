@@ -1,0 +1,145 @@
+import { describe, expect, it, layer } from "@effect/vitest";
+import { ReferenceRpcs } from "@rl-one/domain";
+import * as Effect from "effect/Effect";
+import { RpcTest } from "effect/rpc";
+import * as SqlClient from "effect/sql/SqlClient";
+import { ReferenceHandlers } from "../src/reference/handlers.ts";
+import { testLayer, zz } from "./support.ts";
+
+layer(testLayer(ReferenceHandlers))("reference RPCs", (it) => {
+  it.effect("adds, changes, retires and restores a code", () =>
+    Effect.gen(function* () {
+      const client = yield* RpcTest.makeClient(ReferenceRpcs);
+      const code = zz("R");
+
+      const created = yield* client.upsertReferenceCode({
+        kind: "rep",
+        code,
+        description: "Test rep",
+        attributes: { initials: "TR" },
+      });
+      expect(created).toMatchObject({ kind: "rep", code, active: true, sortOrder: 0 });
+      expect(created.attributes).toEqual({ initials: "TR" });
+
+      const changed = yield* client.upsertReferenceCode({ kind: "rep", code, sortOrder: 5 });
+      expect(changed.description).toBe("Test rep");
+      expect(changed.sortOrder).toBe(5);
+      expect(changed.attributes).toEqual({ initials: "TR" });
+
+      const retired = yield* client.setReferenceCodeActive({ kind: "rep", code, active: false });
+      expect(retired.active).toBe(false);
+      const active = yield* client.listReferenceCodes({ kind: "rep", limit: 500 });
+      expect(active.map((c) => c.code)).not.toContain(code);
+      const all = yield* client.listReferenceCodes({
+        kind: "rep",
+        includeInactive: true,
+        limit: 500,
+      });
+      expect(all.map((c) => c.code)).toContain(code);
+
+      const restored = yield* client.setReferenceCodeActive({ kind: "rep", code, active: true });
+      expect(restored.active).toBe(true);
+
+      const missing = yield* client
+        .setReferenceCodeActive({ kind: "rep", code: zz("NOPE"), active: false })
+        .pipe(Effect.flip);
+      expect(missing._tag).toBe("NotFound");
+    }),
+  );
+
+  it.effect("checks attributes against the kind", () =>
+    Effect.gen(function* () {
+      const client = yield* RpcTest.makeClient(ReferenceRpcs);
+
+      const unit = yield* client.upsertReferenceCode({
+        kind: "unit",
+        code: zz("U"),
+        attributes: { unitType: "quantity", perValue: 1000 },
+      });
+      expect(unit.attributes).toEqual({ unitType: "quantity", perValue: 1000 });
+
+      const tax = yield* client.upsertReferenceCode({
+        kind: "tax_code",
+        code: zz("T"),
+        attributes: { ratePct: 13 },
+      });
+      expect(tax.attributes).toEqual({ ratePct: 13 });
+
+      const delivery = yield* client.upsertReferenceCode({
+        kind: "delivery_code",
+        code: zz("D"),
+        attributes: { price: 40, priceUnit: "PAL" },
+      });
+      expect(delivery.attributes).toEqual({ price: 40, priceUnit: "PAL" });
+
+      const failures = yield* Effect.all(
+        [
+          client.upsertReferenceCode({ kind: "unit", code: zz("U") }),
+          client.upsertReferenceCode({
+            kind: "unit",
+            code: zz("U"),
+            attributes: { unitType: "quantity", perValue: "lots" },
+          }),
+          client.upsertReferenceCode({
+            kind: "tax_code",
+            code: zz("T"),
+            attributes: { rate: 5 },
+          }),
+          client.upsertReferenceCode({
+            kind: "classification",
+            code: zz("C"),
+            attributes: { marginFromPct: 20 },
+          }),
+          client.upsertReferenceCode({
+            kind: "zone",
+            code: zz("Z"),
+            attributes: { prize: 10 },
+          }),
+        ].map(Effect.flip),
+      );
+      expect(failures.map((e) => e._tag)).toEqual(Array(5).fill("ValidationFailed"));
+
+      // A change that leaves out the attributes keeps the stored (valid) ones.
+      const renamed = yield* client.upsertReferenceCode({
+        kind: "unit",
+        code: unit.code,
+        description: "Per thousand (test)",
+      });
+      expect(renamed.attributes).toEqual({ unitType: "quantity", perValue: 1000 });
+    }),
+  );
+
+  it.effect("lists the number sequences and only raises them", () =>
+    Effect.gen(function* () {
+      const sql = yield* SqlClient.SqlClient;
+      const client = yield* RpcTest.makeClient(ReferenceRpcs);
+      const name = `zz_${zz().toLowerCase()}`;
+      yield* sql`INSERT INTO number_sequences (name, next_value) VALUES (${name}, 1000)`;
+
+      const sequences = yield* client.listNumberSequences();
+      expect(sequences.map((s) => s.name)).toEqual(expect.arrayContaining(["spec", name]));
+
+      const raised = yield* client.setNumberSequence({ name, nextValue: 5000 });
+      expect(raised.nextValue).toBe(5000);
+      const same = yield* client.setNumberSequence({ name, nextValue: 5000 });
+      expect(same.nextValue).toBe(5000);
+
+      const lowered = yield* client.setNumberSequence({ name, nextValue: 4999 }).pipe(Effect.flip);
+      expect(lowered._tag).toBe("ValidationFailed");
+      const missing = yield* client
+        .setNumberSequence({ name: "zz_no_such_sequence", nextValue: 1 })
+        .pipe(Effect.flip);
+      expect(missing._tag).toBe("NotFound");
+
+      const rows = yield* sql<{
+        next: number;
+      }>`SELECT next_number(${name}) AS next`;
+      expect(rows[0]!.next).toBe(5000);
+      yield* sql`DELETE FROM number_sequences WHERE name = ${name}`;
+    }),
+  );
+});
+
+describe("schema", () => {
+  it("has every reference RPC", () => expect(ReferenceRpcs.requests.size).toBe(5));
+});

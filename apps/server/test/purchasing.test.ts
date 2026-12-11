@@ -1,0 +1,340 @@
+import { expect, layer } from "@effect/vitest";
+import { PurchasingRpcs, StockRpcs } from "@rl-one/domain";
+import * as Effect from "effect/Effect";
+import * as Layer from "effect/Layer";
+import { RpcTest } from "effect/rpc";
+import * as Schema from "effect/Schema";
+import * as SqlClient from "effect/sql/SqlClient";
+import { PurchasingHandlers } from "../src/purchasing/handlers.ts";
+import { StockHandlers } from "../src/stock/handlers.ts";
+import { fixtures, testLayer, zz } from "./support.ts";
+
+const decodeIds = Schema.decodeUnknownEffect(Schema.Array(Schema.Struct({ id: Schema.Int })));
+const firstId = <E, R>(rows: Effect.Effect<ReadonlyArray<unknown>, E, R>) =>
+  rows.pipe(
+    Effect.flatMap(decodeIds),
+    Effect.map((r) => r[0]!.id),
+    Effect.orDie,
+  );
+
+/** A stock job for a part; returns its number. */
+const worksOrder = (partId: number) =>
+  Effect.gen(function* () {
+    const sql = yield* SqlClient.SqlClient;
+    return yield* firstId(sql`
+      INSERT INTO works_orders (wo_no, part_id, quantity, due_on)
+      VALUES (next_number('sales_order'), ${partId}, 1000, current_date + 14)
+      RETURNING wo_no AS id
+    `);
+  });
+
+/** A customer with a finished part, a bought-in order line for it and a delivery address. */
+const boughtInOrder = Effect.gen(function* () {
+  const sql = yield* SqlClient.SqlClient;
+  const customerCode = yield* fixtures.customer();
+  const { specVersionId } = yield* fixtures.spec(customerCode, { boughtIn: true });
+  const partId = yield* fixtures.finishedPart(specVersionId, customerCode);
+  const orderNo = yield* firstId(sql`
+    INSERT INTO sales_orders (order_no, customer_code) VALUES (next_number('sales_order'), ${customerCode})
+    RETURNING order_no AS id
+  `);
+  const salesOrderLineId = yield* firstId(sql`
+    INSERT INTO sales_order_lines (order_no, line_no, part_id, order_type, quantity, price, due_on)
+    VALUES (${orderNo}, 1, ${partId}, 'bought_in', 500, 2, current_date + 21)
+    RETURNING id
+  `);
+  const deliveryAddressId = yield* firstId(sql`
+    INSERT INTO delivery_addresses (customer_code, number, name) VALUES (${customerCode}, 1, 'Test site')
+    RETURNING id
+  `);
+  return { customerCode, partId, orderNo, salesOrderLineId, deliveryAddressId };
+});
+
+const otherPart = Effect.gen(function* () {
+  const sql = yield* SqlClient.SqlClient;
+  return yield* firstId(sql`
+    INSERT INTO parts (part_no, kind, description) VALUES (${zz("O")}, 'other', 'Test glue')
+    RETURNING id
+  `);
+});
+
+const TestLive = testLayer(Layer.mergeAll(PurchasingHandlers, StockHandlers));
+
+layer(TestLive)("purchasing RPCs", (it) => {
+  it.effect("raises a board PO, values it per MSF and receives it onto pallets", () =>
+    Effect.gen(function* () {
+      const client = yield* RpcTest.makeClient(PurchasingRpcs);
+      const stock = yield* RpcTest.makeClient(StockRpcs);
+      const supplierCode = yield* fixtures.supplier();
+      const { partId: stockBoard } = yield* fixtures.boardPart();
+      const { partId: jobBoard } = yield* fixtures.boardPart();
+      const woNo = yield* worksOrder(jobBoard);
+
+      const po = yield* client.createPurchaseOrder({
+        type: "board",
+        supplierCode,
+        notes: "Test order",
+        lines: [
+          { partId: stockBoard, quantity: 12, price: 100 },
+          { partId: jobBoard, quantity: 100, price: 100, worksOrderNo: woNo },
+        ],
+      });
+      expect(po.poNo).toBeGreaterThanOrEqual(70000);
+      expect(po.category).toBe("raw_material");
+      expect(po.status).toBe("open");
+      expect(po.lines.map((l) => l.lineNo)).toEqual([1, 2]);
+      const [first, second] = po.lines;
+      expect(first!.priceBasis).toBe("per_msf");
+      expect(first!.sheetFt2).toBeCloseTo(26.6667, 3);
+      expect(first!.value).toBe(32);
+      expect(po.totalValue).toBeCloseTo(32 + 266.67, 2);
+
+      const onOrder = yield* stock.getPart({ id: jobBoard });
+      expect(onOrder.onOrder).toBe(100);
+
+      const otherId = yield* otherPart;
+      const wrongPart = yield* client
+        .addPurchaseOrderLine({ poNo: po.poNo, line: { partId: otherId, quantity: 1 } })
+        .pipe(Effect.flip);
+      expect(wrongPart._tag).toBe("ValidationFailed");
+      const wrongBasis = yield* client
+        .addPurchaseOrderLine({
+          poNo: po.poNo,
+          line: { partId: stockBoard, quantity: 1, priceBasis: "per_unit" },
+        })
+        .pipe(Effect.flip);
+      expect(wrongBasis._tag).toBe("ValidationFailed");
+
+      const badSplit = yield* client
+        .receiveGoods({
+          poNo: po.poNo,
+          lines: [{ poLineId: first!.id, quantity: 12, pallets: [{ quantity: 5 }] }],
+        })
+        .pipe(Effect.flip);
+      expect(badSplit._tag).toBe("ValidationFailed");
+
+      const key = `test-${zz()}`;
+      const grn = yield* client.receiveGoods({
+        poNo: po.poNo,
+        supplierAdviceNo: "ADV1",
+        idempotencyKey: key,
+        lines: [
+          { poLineId: first!.id, quantity: 12, pallets: [{ quantity: 6 }, { quantity: 6 }] },
+          { poLineId: second!.id, quantity: 40 },
+        ],
+      });
+      expect(grn.poNo).toBe(po.poNo);
+      expect(grn.lines.map((l) => l.palletIds.length)).toEqual([2, 1]);
+
+      const again = yield* client.receiveGoods({
+        poNo: po.poNo,
+        idempotencyKey: key,
+        lines: [{ poLineId: second!.id, quantity: 40 }],
+      });
+      expect(again.grnNo).toBe(grn.grnNo);
+
+      const afterReceipt = yield* client.getPurchaseOrder({ poNo: po.poNo });
+      expect(afterReceipt.lines.map((l) => l.status)).toEqual(["complete", "part_received"]);
+      expect(afterReceipt.lines[1]!.receivedQty).toBe(40);
+      expect(afterReceipt.lines[1]!.outstandingQty).toBe(60);
+      expect(afterReceipt.receipts.map((r) => r.grnNo)).toEqual([grn.grnNo]);
+      expect(afterReceipt.status).toBe("open");
+
+      const stockBoardPart = yield* stock.getPart({ id: stockBoard });
+      expect(stockBoardPart.physical).toBe(12);
+      expect(stockBoardPart.free).toBe(12);
+      expect(stockBoardPart.pallets.map((p) => p.unitCost)).toEqual([2.6667, 2.6667]);
+      const jobBoardPart = yield* stock.getPart({ id: jobBoard });
+      expect(jobBoardPart.allocated).toBe(40);
+      expect(jobBoardPart.free).toBe(0);
+      expect(jobBoardPart.onOrder).toBe(60);
+      expect(jobBoardPart.pallets[0]!.worksOrderNo).toBe(woNo);
+      const movements = yield* stock.listStockMovements({ partId: stockBoard });
+      expect(movements.every((m) => m.type === "goods_receipt")).toBe(true);
+
+      const onComplete = yield* client
+        .receiveGoods({ poNo: po.poNo, lines: [{ poLineId: first!.id, quantity: 1 }] })
+        .pipe(Effect.flip);
+      expect(onComplete._tag).toBe("InvalidState");
+
+      const cancelReceived = yield* client
+        .cancelPurchaseOrderLine({ id: second!.id })
+        .pipe(Effect.flip);
+      expect(cancelReceived._tag).toBe("InvalidState");
+
+      yield* client.receiveGoods({
+        poNo: po.poNo,
+        lines: [{ poLineId: second!.id, quantity: 60 }],
+      });
+      const done = yield* client.getPurchaseOrder({ poNo: po.poNo });
+      expect(done.status).toBe("complete");
+      const receipts = yield* client.listGoodsReceipts({ poNo: po.poNo });
+      expect(receipts).toHaveLength(2);
+      const fetched = yield* client.getGoodsReceipt({ grnNo: grn.grnNo });
+      expect(fetched.supplierAdviceNo).toBe("ADV1");
+    }),
+  );
+
+  it.effect("values sundry lines per unit and keeps complete lines closed", () =>
+    Effect.gen(function* () {
+      const client = yield* RpcTest.makeClient(PurchasingRpcs);
+      const supplierCode = yield* fixtures.supplier();
+
+      const missingDescription = yield* client
+        .createPurchaseOrder({ type: "sundry", supplierCode, lines: [{ quantity: 1 }] })
+        .pipe(Effect.flip);
+      expect(missingDescription._tag).toBe("ValidationFailed");
+
+      const po = yield* client.createPurchaseOrder({
+        type: "sundry",
+        category: "out_work",
+        supplierCode,
+        lines: [
+          { description: "Labels", quantity: 5000, unitCode: "THO", price: 20, discountPct: 10 },
+          { description: "Die repair", quantity: 1, unitCode: "LOT", price: 250 },
+          { description: "Ink", quantity: 10, price: 4 },
+        ],
+      });
+      expect(po.poNo).toBeGreaterThanOrEqual(50000);
+      expect(po.poNo).toBeLessThan(70000);
+      expect(po.category).toBe("out_work");
+      expect(po.lines.map((l) => l.value)).toEqual([90, 250, 40]);
+      expect(po.lines[0]!.partId).toBeNull();
+      expect(po.totalValue).toBe(380);
+
+      const [labels, repair, ink] = po.lines;
+      const grn = yield* client.receiveGoods({
+        poNo: po.poNo,
+        lines: [{ poLineId: labels!.id, quantity: 3000 }],
+      });
+      expect(grn.lines[0]!.palletIds).toEqual([]);
+      const noPallets = yield* client
+        .receiveGoods({
+          poNo: po.poNo,
+          lines: [{ poLineId: ink!.id, quantity: 10, pallets: [{ quantity: 10 }] }],
+        })
+        .pipe(Effect.flip);
+      expect(noPallets._tag).toBe("ValidationFailed");
+
+      const completed = yield* client.completePurchaseOrderLine({ id: labels!.id });
+      expect(completed.status).toBe("complete");
+      expect(completed.outstandingQty).toBe(0);
+
+      const silentReopen = yield* client
+        .updatePurchaseOrderLine({ id: labels!.id, quantity: 6000 })
+        .pipe(Effect.flip);
+      expect(silentReopen._tag).toBe("InvalidState");
+      const notAbove = yield* client
+        .updatePurchaseOrderLine({ id: labels!.id, quantity: 3000, reopen: true })
+        .pipe(Effect.flip);
+      expect(notAbove._tag).toBe("InvalidState");
+      const inkChanged = yield* client.updatePurchaseOrderLine({
+        id: ink!.id,
+        quantity: 1,
+        price: 5,
+      });
+      expect(inkChanged.value).toBe(5);
+
+      const reopened = yield* client.updatePurchaseOrderLine({
+        id: labels!.id,
+        quantity: 6000,
+        reopen: true,
+      });
+      expect(reopened.status).toBe("part_received");
+      expect(reopened.outstandingQty).toBe(3000);
+      const tooLow = yield* client
+        .updatePurchaseOrderLine({ id: labels!.id, quantity: 2000 })
+        .pipe(Effect.flip);
+      expect(tooLow._tag).toBe("ValidationFailed");
+
+      const priceOnly = yield* client.updatePurchaseOrderLine({ id: repair!.id, price: 300 });
+      expect(priceOnly.value).toBe(300);
+
+      yield* client.cancelPurchaseOrderLine({ id: repair!.id });
+      yield* client.completePurchaseOrderLine({ id: labels!.id });
+      yield* client.completePurchaseOrderLine({ id: ink!.id });
+      const closed = yield* client.getPurchaseOrder({ poNo: po.poNo });
+      expect(closed.status).toBe("complete");
+      expect(closed.totalValue).toBe(108 + 5); // 6000 labels after the reopen, plus the ink
+
+      const cancelled = yield* client
+        .completePurchaseOrderLine({ id: repair!.id })
+        .pipe(Effect.flip);
+      expect(cancelled._tag).toBe("InvalidState");
+    }),
+  );
+
+  it.effect("raises stocked-product and back-to-back POs in the bought-in series", () =>
+    Effect.gen(function* () {
+      const client = yield* RpcTest.makeClient(PurchasingRpcs);
+      const supplierCode = yield* fixtures.supplier();
+      const order = yield* boughtInOrder;
+      const { partId: boardId } = yield* fixtures.boardPart();
+
+      const notFinished = yield* client
+        .createPurchaseOrder({
+          type: "stocked_product",
+          supplierCode,
+          lines: [{ partId: boardId, quantity: 10 }],
+        })
+        .pipe(Effect.flip);
+      expect(notFinished._tag).toBe("ValidationFailed");
+
+      const stocked = yield* client.createPurchaseOrder({
+        type: "stocked_product",
+        supplierCode,
+        lines: [{ partId: order.partId, quantity: 1000, unitCode: "THO", price: 450 }],
+      });
+      expect(stocked.poNo).toBeGreaterThanOrEqual(40000);
+      expect(stocked.poNo).toBeLessThan(50000);
+      expect(stocked.category).toBe("bought_in");
+      expect(stocked.lines[0]!.value).toBe(450);
+
+      const noLink = yield* client
+        .createPurchaseOrder({
+          type: "back_to_back",
+          supplierCode,
+          lines: [{ partId: order.partId, quantity: 500 }],
+        })
+        .pipe(Effect.flip);
+      expect(noLink._tag).toBe("ValidationFailed");
+
+      const noAddress = yield* client
+        .createPurchaseOrder({ type: "back_to_back", supplierCode, deliverTo: "customer" })
+        .pipe(Effect.flip);
+      expect(noAddress._tag).toBe("ValidationFailed");
+
+      const backToBack = yield* client.createPurchaseOrder({
+        type: "back_to_back",
+        supplierCode,
+        deliverTo: "customer",
+        customerDeliveryAddressId: order.deliveryAddressId,
+        lines: [{ salesOrderLineId: order.salesOrderLineId, quantity: 500, price: 1.2 }],
+      });
+      expect(backToBack.salesOrderNo).toBe(order.orderNo);
+      expect(backToBack.lines[0]!.partId).toBe(order.partId);
+      expect(backToBack.lines[0]!.value).toBe(600);
+
+      const updated = yield* client.updatePurchaseOrder({
+        poNo: backToBack.poNo,
+        notes: "Ship direct",
+        deliverTo: "company",
+      });
+      expect(updated.notes).toBe("Ship direct");
+      expect(updated.deliverTo).toBe("company");
+
+      const listed = yield* client.listPurchaseOrders({ supplierCode, outstandingOnly: true });
+      expect(listed.map((p) => p.poNo).sort()).toEqual([stocked.poNo, backToBack.poNo].sort());
+      const lines = yield* client.listPurchaseOrderLines({ supplierCode, type: "back_to_back" });
+      expect(lines).toHaveLength(1);
+      expect(lines[0]!.poType).toBe("back_to_back");
+
+      const missing = yield* client.getPurchaseOrder({ poNo: 1 }).pipe(Effect.flip);
+      expect(missing._tag).toBe("NotFound");
+      const unknownSupplier = yield* client
+        .createPurchaseOrder({ type: "sundry", supplierCode: "ZZNOSUCH" })
+        .pipe(Effect.flip);
+      expect(unknownSupplier._tag).toBe("NotFound");
+    }),
+  );
+});

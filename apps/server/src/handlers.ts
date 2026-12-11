@@ -1,22 +1,32 @@
-import { RlOneRpcs } from "@rl-one/domain";
-import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import { AuthenticationLive } from "./Authentication.ts";
-import { CustomerRepo, CustomerRepoLive } from "./CustomerRepo.ts";
-
-export const CustomerHandlers = RlOneRpcs.toLayer(
-  Effect.gen(function* () {
-    const repo = yield* CustomerRepo;
-    return {
-      listCustomers: () => repo.list,
-      getCustomer: ({ code }) => repo.get(code),
-      createCustomer: (input) => repo.create(input),
-    };
-  }),
-).pipe(Layer.provide(CustomerRepoLive));
+import { CustomerHandlers } from "./customers/handlers.ts";
+import { DespatchHandlers } from "./despatch/handlers.ts";
+import { EstimatingHandlers } from "./estimating/handlers.ts";
+import { InvoiceHandlers } from "./invoicing/handlers.ts";
+import { ProductionHandlers } from "./production/handlers.ts";
+import { PurchasingHandlers } from "./purchasing/handlers.ts";
+import { ReferenceHandlers } from "./reference/handlers.ts";
+import { SalesOrderHandlers } from "./sales/handlers.ts";
+import { SharedLive } from "./shared/index.ts";
+import { SpecHandlers } from "./specs/handlers.ts";
+import { StockHandlers } from "./stock/handlers.ts";
+import { SupplierHandlers } from "./suppliers/handlers.ts";
 
 /**
- * Every RPC handler the backend serves, plus the middleware the contract
- * declares. Requires a `SqlClient`.
+ * Every RPC handler the backend serves, one layer per group of `RlOneRpcs`, plus the
+ * middleware the contract declares. Requires a `SqlClient`.
  */
-export const RpcHandlers = Layer.mergeAll(CustomerHandlers, AuthenticationLive);
+export const RpcHandlers = Layer.mergeAll(
+  ReferenceHandlers,
+  CustomerHandlers,
+  SupplierHandlers,
+  EstimatingHandlers,
+  SpecHandlers,
+  SalesOrderHandlers,
+  ProductionHandlers,
+  PurchasingHandlers,
+  StockHandlers,
+  DespatchHandlers,
+  InvoiceHandlers,
+).pipe(Layer.provide(SharedLive), Layer.merge(AuthenticationLive));

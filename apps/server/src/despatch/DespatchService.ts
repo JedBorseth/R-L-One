@@ -1,0 +1,658 @@
+import {
+  type CreateDespatchPayload,
+  DespatchAddress,
+  DespatchableLine,
+  type DespatchDetail,
+  DespatchLine,
+  DespatchSummary,
+  InsufficientStock,
+  InvalidState,
+  type ListDespatchableLinesPayload,
+  type ListDespatchesPayload,
+  NotFound,
+  ValidationFailed,
+} from "@rl-one/domain";
+import * as Context from "effect/Context";
+import * as Effect from "effect/Effect";
+import * as Layer from "effect/Layer";
+import * as Schema from "effect/Schema";
+import * as SqlClient from "effect/sql/SqlClient";
+import { InvoiceStore } from "../invoicing/InvoiceStore.ts";
+import { Sequences } from "../shared/Sequences.ts";
+import { StockLedger } from "../shared/StockLedger.ts";
+
+const decodeDespatchable = Schema.decodeUnknownEffect(Schema.Array(DespatchableLine));
+const decodeSummaries = Schema.decodeUnknownEffect(Schema.Array(DespatchSummary));
+const decodeLines = Schema.decodeUnknownEffect(Schema.Array(DespatchLine));
+const decodeAddresses = Schema.decodeUnknownEffect(Schema.Array(DespatchAddress));
+const decodeNos = Schema.decodeUnknownEffect(
+  Schema.Array(Schema.Struct({ despatchNo: Schema.Int })),
+);
+
+const CustomerRow = Schema.Struct({
+  code: Schema.String,
+  creditStatus: Schema.String,
+  taxCode: Schema.NullOr(Schema.String),
+  currencyCode: Schema.String,
+});
+const decodeCustomers = Schema.decodeUnknownEffect(Schema.Array(CustomerRow));
+const decodeAddressOwners = Schema.decodeUnknownEffect(
+  Schema.Array(Schema.Struct({ customerCode: Schema.String })),
+);
+
+const OrderLineRow = Schema.Struct({
+  id: Schema.Int,
+  orderNo: Schema.Int,
+  lineNo: Schema.Int,
+  customerCode: Schema.String,
+  orderCustomerPo: Schema.String,
+  partId: Schema.Int,
+  partNo: Schema.String,
+  description: Schema.String,
+  quantity: Schema.Number,
+  despatchedQty: Schema.Number,
+  price: Schema.Number,
+  priceUnitCode: Schema.String,
+  costPrice: Schema.Number,
+  status: Schema.String,
+  worksOrderNo: Schema.NullOr(Schema.Int),
+});
+type OrderLineRow = typeof OrderLineRow.Type;
+const decodeOrderLines = Schema.decodeUnknownEffect(Schema.Array(OrderLineRow));
+
+const PalletCandidate = Schema.Struct({ id: Schema.Int, quantity: Schema.Number });
+const decodeCandidates = Schema.decodeUnknownEffect(Schema.Array(PalletCandidate));
+
+const ChargeRow = Schema.Struct({
+  id: Schema.Int,
+  orderNo: Schema.Int,
+  description: Schema.String,
+  value: Schema.Number,
+  recurring: Schema.Boolean,
+});
+const decodeCharges = Schema.decodeUnknownEffect(Schema.Array(ChargeRow));
+
+const DespatchHead = Schema.Struct({
+  despatchNo: Schema.Int,
+  status: Schema.String,
+  despatchDate: Schema.String,
+});
+const decodeHeads = Schema.decodeUnknownEffect(Schema.Array(DespatchHead));
+
+const CancelLine = Schema.Struct({
+  id: Schema.Int,
+  salesOrderLineId: Schema.Int,
+  orderNo: Schema.Int,
+  quantity: Schema.Number,
+  completeLine: Schema.Boolean,
+});
+const decodeCancelLines = Schema.decodeUnknownEffect(Schema.Array(CancelLine));
+const decodeCancelPallets = Schema.decodeUnknownEffect(
+  Schema.Array(Schema.Struct({ palletId: Schema.Int, quantity: Schema.Number })),
+);
+
+/** Quantities in integer hundredths (the columns are numeric(14, 2)). */
+const cents = (value: number) => Math.round(value * 100);
+
+/** Despatch notes: stock off pallets, order lines closed, the invoice raised. */
+export class DespatchService extends Context.Service<
+  DespatchService,
+  {
+    readonly listDespatchable: (
+      input: ListDespatchableLinesPayload,
+    ) => Effect.Effect<ReadonlyArray<DespatchableLine>>;
+    readonly create: (
+      input: CreateDespatchPayload,
+    ) => Effect.Effect<
+      DespatchDetail,
+      NotFound | InvalidState | ValidationFailed | InsufficientStock
+    >;
+    readonly cancel: (
+      despatchNo: number,
+      reason: string,
+    ) => Effect.Effect<DespatchDetail, NotFound | InvalidState>;
+    readonly list: (input: ListDespatchesPayload) => Effect.Effect<ReadonlyArray<DespatchSummary>>;
+    readonly get: (despatchNo: number) => Effect.Effect<DespatchDetail, NotFound>;
+  }
+>()("rl-one/despatch/DespatchService") {
+  static readonly layer = Layer.effect(
+    DespatchService,
+    Effect.gen(function* () {
+      const sql = yield* SqlClient.SqlClient;
+      const sequences = yield* Sequences;
+      const ledger = yield* StockLedger;
+      const invoices = yield* InvoiceStore;
+
+      const listDespatchable = (input: ListDespatchableLinesPayload) => {
+        const filters = [
+          sql`sol.status = 'open'`,
+          ...(input.customerCode === undefined
+            ? []
+            : [sql`so.customer_code = ${input.customerCode}`]),
+          ...(input.dueTo === undefined ? [] : [sql`sol.due_on <= ${input.dueTo}::date`]),
+        ];
+        const stockFilter =
+          input.includeWithoutStock === true
+            ? sql`true`
+            : sql`l."allocatedStock" + l."freeStock" > 0`;
+        return sql`
+          SELECT * FROM (
+            SELECT sol.id AS "salesOrderLineId", so.order_no AS "orderNo", sol.line_no AS "lineNo",
+                   so.customer_code AS "customerCode", c.name AS "customerName",
+                   coalesce(nullif(sol.customer_po, ''), so.customer_po) AS "customerPo",
+                   so.delivery_address_id AS "deliveryAddressId", sol.part_id AS "partId",
+                   p.part_no AS "partNo",
+                   coalesce(nullif(sol.description, ''), p.description) AS description,
+                   sol.due_on::text AS "dueOn", sol.quantity::float8 AS quantity,
+                   sol.despatched_qty::float8 AS "despatchedQty",
+                   (sol.quantity - sol.despatched_qty)::float8 AS outstanding,
+                   wo.wo_no AS "worksOrderNo",
+                   coalesce((SELECT sum(pa.quantity) FROM pallets pa
+                             WHERE pa.works_order_no = wo.wo_no AND pa.part_id = sol.part_id
+                               AND pa.quantity > 0), 0)::float8 AS "allocatedStock",
+                   coalesce((SELECT sum(pa.quantity) FROM pallets pa
+                             WHERE pa.part_id = sol.part_id AND pa.works_order_no IS NULL
+                               AND pa.quantity > 0), 0)::float8 AS "freeStock"
+            FROM sales_order_lines sol
+            JOIN sales_orders so ON so.order_no = sol.order_no
+            JOIN customers c ON c.code = so.customer_code
+            JOIN parts p ON p.id = sol.part_id
+            LEFT JOIN works_orders wo ON wo.sales_order_line_id = sol.id
+            WHERE ${sql.and(filters)}
+          ) l
+          WHERE ${stockFilter}
+          ORDER BY l."dueOn", l."orderNo", l."lineNo"
+          LIMIT ${Math.min(input.limit ?? 100, 500)} OFFSET ${input.offset ?? 0}
+        `.pipe(
+          Effect.flatMap(decodeDespatchable),
+          Effect.orDie,
+          Effect.withSpan("DespatchService.listDespatchable"),
+        );
+      };
+
+      const summarySelect = sql`
+        SELECT d.despatch_no AS "despatchNo", d.status, d.customer_code AS "customerCode",
+               c.name AS "customerName", d.delivery_address_id AS "deliveryAddressId",
+               d.despatch_date::text AS "despatchDate", d.narrative, d.haulier,
+               coalesce(t.qty, 0)::float8 AS "totalQuantity", coalesce(t.lines, 0)::int AS "lineCount",
+               i.invoice_no AS "invoiceNo", i.status AS "invoiceStatus",
+               i.total::float8 AS "invoiceTotal", d.created_at AS "createdAt"
+        FROM despatch_notes d
+        JOIN customers c ON c.code = d.customer_code
+        LEFT JOIN invoices i ON i.despatch_no = d.despatch_no
+        LEFT JOIN LATERAL (
+          SELECT sum(quantity) AS qty, count(*) AS lines
+          FROM despatch_lines WHERE despatch_no = d.despatch_no
+        ) t ON true
+      `;
+
+      const list = (input: ListDespatchesPayload) => {
+        const filters = [
+          ...(input.customerCode === undefined
+            ? []
+            : [sql`d.customer_code = ${input.customerCode}`]),
+          ...(input.status === undefined ? [] : [sql`d.status = ${input.status}`]),
+          ...(input.from === undefined ? [] : [sql`d.despatch_date >= ${input.from}::date`]),
+          ...(input.to === undefined ? [] : [sql`d.despatch_date <= ${input.to}::date`]),
+          ...(input.orderNo === undefined
+            ? []
+            : [
+                sql`EXISTS (SELECT 1 FROM despatch_lines dl
+                            JOIN sales_order_lines sol ON sol.id = dl.sales_order_line_id
+                            WHERE dl.despatch_no = d.despatch_no
+                              AND sol.order_no = ${input.orderNo})`,
+              ]),
+        ];
+        return sql`
+          ${summarySelect}
+          WHERE ${sql.and(filters)}
+          ORDER BY d.despatch_date DESC, d.despatch_no DESC
+          LIMIT ${Math.min(input.limit ?? 100, 500)} OFFSET ${input.offset ?? 0}
+        `.pipe(
+          Effect.flatMap(decodeSummaries),
+          Effect.orDie,
+          Effect.withSpan("DespatchService.list"),
+        );
+      };
+
+      const get = Effect.fn("DespatchService.get")(function* (despatchNo: number) {
+        const [summary] = yield* sql`${summarySelect} WHERE d.despatch_no = ${despatchNo}`.pipe(
+          Effect.flatMap(decodeSummaries),
+          Effect.orDie,
+        );
+        if (!summary) return yield* new NotFound({ entity: "Despatch", key: String(despatchNo) });
+        const lines = yield* sql`
+          SELECT dl.id, dl.sales_order_line_id AS "salesOrderLineId", sol.order_no AS "orderNo",
+                 sol.line_no AS "lineNo",
+                 coalesce(nullif(sol.customer_po, ''), so.customer_po) AS "customerPo",
+                 dl.part_id AS "partId", p.part_no AS "partNo",
+                 coalesce(nullif(sol.description, ''), p.description) AS description,
+                 sol.due_on::text AS "dueOn", dl.quantity::float8 AS quantity,
+                 dl.complete_line AS "completeLine",
+                 coalesce((SELECT json_agg(json_build_object('palletId', dp.pallet_id,
+                                                             'quantity', dp.quantity::float8)
+                                           ORDER BY dp.pallet_id)
+                           FROM despatch_pallets dp WHERE dp.despatch_line_id = dl.id),
+                          '[]'::json) AS pallets
+          FROM despatch_lines dl
+          JOIN sales_order_lines sol ON sol.id = dl.sales_order_line_id
+          JOIN sales_orders so ON so.order_no = sol.order_no
+          JOIN parts p ON p.id = dl.part_id
+          WHERE dl.despatch_no = ${despatchNo}
+          ORDER BY dl.id
+        `.pipe(Effect.flatMap(decodeLines), Effect.orDie);
+        const [deliveryAddress] =
+          summary.deliveryAddressId === null
+            ? []
+            : yield* sql`
+                SELECT id, number, name, address_lines AS "addressLines", postcode, phone
+                FROM delivery_addresses WHERE id = ${summary.deliveryAddressId}
+              `.pipe(Effect.flatMap(decodeAddresses), Effect.orDie);
+        const detail: DespatchDetail = {
+          ...summary,
+          deliveryAddress: deliveryAddress ?? null,
+          lines,
+        };
+        return detail;
+      });
+
+      /** Take `line`'s quantity from pallets and record them on the despatch line. */
+      const takeStock = Effect.fn("DespatchService.takeStock")(function* (
+        despatchNo: number,
+        despatchLineId: number,
+        line: OrderLineRow,
+        request: CreateDespatchPayload["lines"][number],
+      ) {
+        const reference = `Despatch ${despatchNo}`;
+        const record = (palletId: number, quantity: number) =>
+          sql`
+            INSERT INTO despatch_pallets (despatch_line_id, pallet_id, quantity)
+            VALUES (${despatchLineId}, ${palletId}, ${quantity})
+          `.pipe(Effect.orDie);
+
+        if (request.pallets !== undefined) {
+          const ids = request.pallets.map((p) => p.palletId);
+          if (new Set(ids).size !== ids.length) {
+            return yield* new ValidationFailed({
+              message: `Order line ${line.orderNo}/${line.lineNo}: a pallet is listed more than once`,
+            });
+          }
+          const total = request.pallets.reduce((sum, p) => sum + cents(p.quantity), 0);
+          if (total !== cents(request.quantity)) {
+            return yield* new ValidationFailed({
+              message: `Order line ${line.orderNo}/${line.lineNo}: pallet quantities add up to ${total / 100}, not ${request.quantity}`,
+            });
+          }
+          for (const pallet of request.pallets) {
+            const locked = yield* ledger
+              .lockPallet(pallet.palletId)
+              .pipe(
+                Effect.catchTag("NotFound", () =>
+                  Effect.fail(
+                    new ValidationFailed({ message: `Pallet ${pallet.palletId} does not exist` }),
+                  ),
+                ),
+              );
+            const usable =
+              locked.partId === line.partId &&
+              (locked.worksOrderNo === null || locked.worksOrderNo === line.worksOrderNo);
+            if (!usable) {
+              return yield* new ValidationFailed({
+                message: `Pallet ${pallet.palletId} does not hold free or job stock of ${line.partNo} for order line ${line.orderNo}/${line.lineNo}`,
+              });
+            }
+            yield* ledger
+              .take({
+                type: "despatch_issue",
+                palletId: pallet.palletId,
+                quantity: pallet.quantity,
+                reference,
+              })
+              .pipe(Effect.catchTag("NotFound", Effect.die));
+            yield* record(pallet.palletId, pallet.quantity);
+          }
+          return;
+        }
+
+        // The line's job pallets first, then free pallets of the part, oldest first.
+        const candidates = yield* sql`
+          SELECT id, quantity::float8 AS quantity FROM pallets
+          WHERE part_id = ${line.partId} AND quantity > 0
+            AND (works_order_no IS NULL OR works_order_no = ${line.worksOrderNo})
+          ORDER BY (works_order_no IS NULL), created_at, id
+          FOR UPDATE
+        `.pipe(Effect.flatMap(decodeCandidates), Effect.orDie);
+        const available = candidates.reduce((sum, p) => sum + cents(p.quantity), 0);
+        let remaining = cents(request.quantity);
+        if (available < remaining) {
+          return yield* new InsufficientStock({
+            partNo: line.partNo,
+            requested: request.quantity,
+            available: available / 100,
+          });
+        }
+        for (const pallet of candidates) {
+          if (remaining === 0) break;
+          const quantity = Math.min(remaining, cents(pallet.quantity)) / 100;
+          yield* ledger
+            .take({ type: "despatch_issue", palletId: pallet.id, quantity, reference })
+            .pipe(Effect.catchTag("NotFound", Effect.die));
+          yield* record(pallet.id, quantity);
+          remaining -= cents(quantity);
+        }
+      });
+
+      const create = Effect.fn("DespatchService.create")(
+        function* (input: CreateDespatchPayload) {
+          const despatchNo = yield* sql.withTransaction(
+            Effect.gen(function* () {
+              if (input.idempotencyKey !== undefined) {
+                // Serialise retries of one request, then return the despatch already made.
+                yield* sql`SELECT pg_advisory_xact_lock(hashtext(${`despatch:${input.idempotencyKey}`}))`.pipe(
+                  Effect.orDie,
+                );
+                const [existing] = yield* sql`
+                  SELECT despatch_no AS "despatchNo" FROM despatch_notes
+                  WHERE idempotency_key = ${input.idempotencyKey}
+                `.pipe(Effect.flatMap(decodeNos), Effect.orDie);
+                if (existing) return existing.despatchNo;
+              }
+
+              const [customer] = yield* sql`
+                SELECT code, credit_status AS "creditStatus", tax_code AS "taxCode",
+                       currency_code AS "currencyCode"
+                FROM customers WHERE code = ${input.customerCode}
+              `.pipe(Effect.flatMap(decodeCustomers), Effect.orDie);
+              if (!customer) {
+                return yield* new NotFound({ entity: "Customer", key: input.customerCode });
+              }
+              if (customer.creditStatus === "on_stop") {
+                return yield* new InvalidState({
+                  entity: "Customer",
+                  key: customer.code,
+                  message: "The account is on stop: nothing can be despatched to it",
+                });
+              }
+              if (input.deliveryAddressId !== undefined) {
+                const [address] = yield* sql`
+                  SELECT customer_code AS "customerCode" FROM delivery_addresses
+                  WHERE id = ${input.deliveryAddressId}
+                `.pipe(Effect.flatMap(decodeAddressOwners), Effect.orDie);
+                if (address?.customerCode !== customer.code) {
+                  return yield* new ValidationFailed({
+                    message: `Delivery address ${input.deliveryAddressId} is not an address of ${customer.code}`,
+                  });
+                }
+              }
+
+              const ids = input.lines.map((line) => line.salesOrderLineId);
+              if (new Set(ids).size !== ids.length) {
+                return yield* new ValidationFailed({
+                  message: "An order line is listed more than once",
+                });
+              }
+              const orderLines = yield* sql`
+                SELECT sol.id, sol.order_no AS "orderNo", sol.line_no AS "lineNo",
+                       so.customer_code AS "customerCode", so.customer_po AS "orderCustomerPo",
+                       sol.part_id AS "partId", p.part_no AS "partNo",
+                       coalesce(nullif(sol.description, ''), p.description) AS description,
+                       sol.quantity::float8 AS quantity,
+                       sol.despatched_qty::float8 AS "despatchedQty",
+                       sol.price::float8 AS price, sol.price_unit_code AS "priceUnitCode",
+                       sol.cost_price::float8 AS "costPrice", sol.status,
+                       wo.wo_no AS "worksOrderNo"
+                FROM sales_order_lines sol
+                JOIN sales_orders so ON so.order_no = sol.order_no
+                JOIN parts p ON p.id = sol.part_id
+                LEFT JOIN works_orders wo ON wo.sales_order_line_id = sol.id
+                WHERE sol.id IN ${sql.in(ids)}
+                ORDER BY sol.id
+                FOR UPDATE OF sol
+              `.pipe(Effect.flatMap(decodeOrderLines), Effect.orDie);
+              const byId = new Map(orderLines.map((line) => [line.id, line]));
+              for (const request of input.lines) {
+                const line = byId.get(request.salesOrderLineId);
+                if (!line || line.customerCode !== customer.code || line.status !== "open") {
+                  return yield* new ValidationFailed({
+                    message: `Order line ${request.salesOrderLineId} is not an open order line of ${customer.code}`,
+                  });
+                }
+                const outstanding = cents(line.quantity) - cents(line.despatchedQty);
+                if (cents(request.quantity) > outstanding) {
+                  return yield* new ValidationFailed({
+                    message: `Order line ${line.orderNo}/${line.lineNo}: ${request.quantity} is more than the ${outstanding / 100} outstanding`,
+                  });
+                }
+              }
+
+              const despatchNo = yield* sequences.next("despatch");
+              const [head] = yield* sql`
+                INSERT INTO despatch_notes (despatch_no, customer_code, delivery_address_id,
+                                            despatch_date, narrative, haulier, idempotency_key)
+                VALUES (${despatchNo}, ${customer.code}, ${input.deliveryAddressId ?? null},
+                        coalesce(${input.despatchDate ?? null}::date, current_date),
+                        ${input.narrative ?? ""}, ${input.haulier ?? ""},
+                        ${input.idempotencyKey ?? null})
+                RETURNING despatch_no AS "despatchNo", status, despatch_date::text AS "despatchDate"
+              `.pipe(Effect.flatMap(decodeHeads), Effect.orDie);
+
+              const shipped: Array<{
+                despatchLineId: number;
+                line: OrderLineRow;
+                quantity: number;
+              }> = [];
+              for (const request of input.lines) {
+                const line = byId.get(request.salesOrderLineId)!;
+                const closes =
+                  request.completeLine === true ||
+                  cents(line.despatchedQty) + cents(request.quantity) >= cents(line.quantity);
+                const [despatchLine] = yield* sql`
+                  INSERT INTO despatch_lines (despatch_no, sales_order_line_id, part_id, quantity,
+                                              complete_line)
+                  VALUES (${despatchNo}, ${line.id}, ${line.partId}, ${request.quantity}, ${closes})
+                  RETURNING id
+                `.pipe(
+                  Effect.flatMap(
+                    Schema.decodeUnknownEffect(Schema.Array(Schema.Struct({ id: Schema.Int }))),
+                  ),
+                  Effect.orDie,
+                );
+                yield* takeStock(despatchNo, despatchLine!.id, line, request);
+                yield* sql`
+                  UPDATE sales_order_lines
+                  SET despatched_qty = despatched_qty + ${request.quantity},
+                      status = CASE WHEN ${closes} THEN 'complete' ELSE status END
+                  WHERE id = ${line.id}
+                `.pipe(Effect.orDie);
+                shipped.push({
+                  despatchLineId: despatchLine!.id,
+                  line,
+                  quantity: request.quantity,
+                });
+              }
+
+              const orderNos = [...new Set(shipped.map((s) => s.line.orderNo))].sort(
+                (a, b) => a - b,
+              );
+              yield* sql`
+                UPDATE sales_orders so SET status = 'complete', updated_at = now()
+                WHERE so.order_no IN ${sql.in(orderNos)} AND so.status = 'open'
+                  AND NOT EXISTS (SELECT 1 FROM sales_order_lines sol
+                                  WHERE sol.order_no = so.order_no AND sol.status = 'open')
+              `.pipe(Effect.orDie);
+
+              // The invoice: same number, one line per despatch line, then order charges.
+              const single = orderNos.length === 1 ? shipped[0]!.line : undefined;
+              const taxRatePct = yield* invoices.taxRate(customer.taxCode);
+              const invoiceId = yield* invoices.insertHeader({
+                invoiceNo: despatchNo,
+                type: "invoice",
+                customerCode: customer.code,
+                deliveryAddressId: input.deliveryAddressId ?? null,
+                despatchNo,
+                salesOrderNo: single?.orderNo ?? null,
+                creditedInvoiceId: null,
+                invoiceDate: head!.despatchDate,
+                customerPo: single?.orderCustomerPo ?? "",
+                narrative: input.narrative ?? "",
+                currencyCode: customer.currencyCode,
+                returnGoods: false,
+              });
+              let lineNo = 0;
+              for (const { despatchLineId, line, quantity } of shipped) {
+                yield* invoices.insertLine({
+                  invoiceId,
+                  lineNo: ++lineNo,
+                  salesOrderLineId: line.id,
+                  despatchLineId,
+                  partId: line.partId,
+                  description: line.description,
+                  quantity,
+                  price: line.price,
+                  priceUnitCode: line.priceUnitCode,
+                  taxCode: customer.taxCode,
+                  taxRatePct,
+                  costPrice: line.costPrice,
+                  isCharge: false,
+                });
+              }
+              const charges = yield* sql`
+                SELECT id, order_no AS "orderNo", description, value::float8 AS value, recurring
+                FROM sales_order_charges
+                WHERE order_no IN ${sql.in(orderNos)} AND (recurring OR NOT invoiced)
+                ORDER BY order_no, id
+                FOR UPDATE
+              `.pipe(Effect.flatMap(decodeCharges), Effect.orDie);
+              for (const charge of charges) {
+                yield* invoices.insertLine({
+                  invoiceId,
+                  lineNo: ++lineNo,
+                  salesOrderChargeId: charge.id,
+                  description: charge.description,
+                  quantity: 1,
+                  price: charge.value,
+                  priceUnitCode: "EAC",
+                  goodsValue: charge.value,
+                  taxCode: customer.taxCode,
+                  taxRatePct,
+                  costPrice: 0,
+                  isCharge: true,
+                });
+              }
+              const oneOff = charges.filter((charge) => !charge.recurring).map((c) => c.id);
+              if (oneOff.length > 0) {
+                yield* sql`
+                  UPDATE sales_order_charges SET invoiced = true WHERE id IN ${sql.in(oneOff)}
+                `.pipe(Effect.orDie);
+              }
+              yield* invoices.refreshTotals(invoiceId);
+              return despatchNo;
+            }),
+          );
+          return yield* get(despatchNo).pipe(Effect.orDie);
+        },
+        Effect.catchTag("SqlError", Effect.die),
+      );
+
+      const cancel = Effect.fn("DespatchService.cancel")(
+        function* (despatchNo: number, reason: string) {
+          yield* sql.withTransaction(
+            Effect.gen(function* () {
+              const [head] = yield* sql`
+                SELECT despatch_no AS "despatchNo", status, despatch_date::text AS "despatchDate"
+                FROM despatch_notes WHERE despatch_no = ${despatchNo}
+                FOR UPDATE
+              `.pipe(Effect.flatMap(decodeHeads), Effect.orDie);
+              if (!head)
+                return yield* new NotFound({ entity: "Despatch", key: String(despatchNo) });
+              if (head.status === "cancelled") {
+                return yield* new InvalidState({
+                  entity: "Despatch",
+                  key: String(despatchNo),
+                  message: "The despatch is already cancelled",
+                });
+              }
+              const [invoice] = yield* sql`
+                SELECT invoice_no AS "despatchNo" FROM invoices WHERE despatch_no = ${despatchNo}
+              `.pipe(Effect.flatMap(decodeNos), Effect.orDie);
+              const locked = invoice ? yield* invoices.lock(invoice.despatchNo) : undefined;
+              if (locked && locked.status !== "awaiting_print") {
+                return yield* new InvalidState({
+                  entity: "Despatch",
+                  key: String(despatchNo),
+                  message: `Invoice ${locked.invoiceNo} is ${locked.status.replace("_", " ")}: raise a credit note instead`,
+                });
+              }
+
+              const reference = `Cancel despatch ${despatchNo}`;
+              const lines = yield* sql`
+                SELECT dl.id, dl.sales_order_line_id AS "salesOrderLineId",
+                       sol.order_no AS "orderNo", dl.quantity::float8 AS quantity,
+                       dl.complete_line AS "completeLine"
+                FROM despatch_lines dl JOIN sales_order_lines sol ON sol.id = dl.sales_order_line_id
+                WHERE dl.despatch_no = ${despatchNo}
+                ORDER BY dl.id
+              `.pipe(Effect.flatMap(decodeCancelLines), Effect.orDie);
+              for (const line of lines) {
+                const pallets = yield* sql`
+                  SELECT pallet_id AS "palletId", quantity::float8 AS quantity
+                  FROM despatch_pallets WHERE despatch_line_id = ${line.id}
+                  ORDER BY pallet_id
+                `.pipe(Effect.flatMap(decodeCancelPallets), Effect.orDie);
+                for (const pallet of pallets) {
+                  yield* ledger.addToPallet({
+                    type: "adjustment",
+                    palletId: pallet.palletId,
+                    quantity: pallet.quantity,
+                    reference,
+                    reasonText: reason,
+                  });
+                }
+                yield* sql`
+                  UPDATE sales_order_lines
+                  SET despatched_qty = despatched_qty - ${line.quantity},
+                      status = CASE WHEN ${line.completeLine} AND status = 'complete'
+                                    THEN 'open' ELSE status END
+                  WHERE id = ${line.salesOrderLineId}
+                `.pipe(Effect.orDie);
+              }
+              const orderNos = [...new Set(lines.map((line) => line.orderNo))];
+              if (orderNos.length > 0) {
+                yield* sql`
+                  UPDATE sales_orders so SET status = 'open', updated_at = now()
+                  WHERE so.order_no IN ${sql.in(orderNos)} AND so.status = 'complete'
+                    AND EXISTS (SELECT 1 FROM sales_order_lines sol
+                                WHERE sol.order_no = so.order_no AND sol.status = 'open')
+                `.pipe(Effect.orDie);
+              }
+              if (locked) {
+                yield* sql`
+                  UPDATE sales_order_charges SET invoiced = false
+                  WHERE NOT recurring AND id IN (
+                    SELECT sales_order_charge_id FROM invoice_lines
+                    WHERE invoice_id = ${locked.id} AND sales_order_charge_id IS NOT NULL)
+                `.pipe(Effect.orDie);
+                yield* sql`
+                  UPDATE invoices
+                  SET status = 'void',
+                      narrative = concat_ws(E'\n', nullif(narrative, ''), ${`Void: ${reason}`}::text)
+                  WHERE id = ${locked.id}
+                `.pipe(Effect.orDie);
+              }
+              yield* sql`
+                UPDATE despatch_notes
+                SET status = 'cancelled',
+                    narrative = concat_ws(E'\n', nullif(narrative, ''), ${`Cancelled: ${reason}`}::text)
+                WHERE despatch_no = ${despatchNo}
+              `.pipe(Effect.orDie);
+            }),
+          );
+          return yield* get(despatchNo).pipe(Effect.orDie);
+        },
+        Effect.catchTag("SqlError", Effect.die),
+      );
+
+      return DespatchService.of({ listDespatchable, create, cancel, list, get });
+    }),
+  );
+}
