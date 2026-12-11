@@ -19,8 +19,10 @@ In those cases, say in the final reply what you left unpublished.
 ## Repository facts
 
 - Repository: `JedBorseth/orderline-rebuild` (private). Default branch: `main`.
-- A ruleset ("Protect main") requires a pull request and the `CI passed` check. GitHub
-  auto-merge waits for it. You still confirm every check yourself.
+- Branch protection is not available yet (the repository is private on a free plan), so
+  nothing stops a merge with failing checks and GitHub auto-merge is off. You are the gate:
+  never merge until every check on the head commit has passed. Once the "Protect main"
+  ruleset exists, it will require a pull request and the `CI passed` check.
 - Merge method: squash only. The repository deletes the head branch after a merge, so do not
   pass `--delete-branch` (it fails in a worktree because `main` is checked out elsewhere).
 - CI is one workflow, `CI` (`.github/workflows/ci.yml`): Biome lint and format, typecheck,
@@ -79,13 +81,15 @@ with the PR attribution line your harness gives you, if any. Do not open it as a
 
 In T3 Code, link the PR to the thread with `link_pull_request` right after you create it.
 
-Then turn on auto-merge, so GitHub merges the PR as soon as the required check passes:
+Then try to turn on auto-merge, so GitHub merges the PR as soon as the required check passes:
 
 ```sh
 gh pr merge <number> --auto --squash
 ```
 
-Skip auto-merge if the user asked you to hold the PR.
+If GitHub answers that auto-merge is not allowed, leave it off and merge by hand in step 7.
+Never run `gh pr merge` without `--auto` before step 7: with no branch protection it merges at
+once, before CI runs. Skip auto-merge if the user asked you to hold the PR.
 
 ### 5. Wait for every check
 
