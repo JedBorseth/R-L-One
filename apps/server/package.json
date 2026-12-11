@@ -9,8 +9,7 @@
   "scripts": {
     "migrate": "node --env-file-if-exists=../../.env src/migrate.ts",
     "typecheck": "tsc --noEmit",
-    "test": "vitest run --passWithNoTests",
-    "smoke": "node test/e2e-smoke.ts"
+    "test": "vitest run --passWithNoTests"
   },
   "dependencies": {
     "@alchemy.run/sql": "2.0.0-beta.88",

@@ -1,11 +1,12 @@
 name: CI
 
 # One workflow checks and tests every pull request, merge queue entry, and push
-# to main.
+# to main. A push to main that passes is then deployed to the staging stage and
+# tested in a browser there (docs/ci.md).
 #
-# The "CI passed" job at the end is the one check the "Protect main" ruleset
-# requires: it passes only when every other job passed or was skipped, so jobs
-# can be added, split, or renamed without touching the ruleset.
+# The "CI passed" job is the one check branch protection requires: it passes
+# only when every other check job passed or was skipped, so jobs can be added,
+# split, or renamed without touching the rule.
 
 on:
   pull_request:
@@ -59,7 +60,7 @@ jobs:
         run: pnpm test
 
   e2e:
-    name: End-to-end (alchemy dev)
+    name: Browser tests (alchemy dev)
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     services:
@@ -81,10 +82,17 @@ jobs:
           node-version-file: .node-version
           cache: pnpm
       - run: pnpm install --frozen-lockfile
+      - uses: ./.github/actions/setup-playwright
       - name: Migrate
         run: pnpm db:migrate
-      - name: Boot the stack and call it through /rpc
+      - name: Boot the stack and run Playwright
         run: pnpm e2e
+      - uses: actions/upload-artifact@v7
+        if: failure()
+        with:
+          name: playwright-report-dev
+          path: apps/e2e/playwright-report
+          retention-days: 14
 
   ci-passed:
     name: CI passed
@@ -101,3 +109,42 @@ jobs:
           if [[ " $RESULTS " == *" failure "* || " $RESULTS " == *" cancelled "* ]]; then
             exit 1
           fi
+
+  deploy-staging:
+    name: Deploy staging
+    if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
+    needs: [ci-passed]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    environment:
+      name: staging
+      url: ${{ steps.deploy.outputs.url }}
+    concurrency:
+      group: deploy-staging
+      cancel-in-progress: false
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+      NEON_API_KEY: ${{ secrets.NEON_API_KEY }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .node-version
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Deploy
+        id: deploy
+        run: .github/scripts/deploy.sh staging
+      - uses: ./.github/actions/setup-playwright
+      - name: Browser tests against staging
+        env:
+          BASE_URL: ${{ steps.deploy.outputs.url }}
+        run: pnpm --filter @rl-one/e2e exec playwright test
+      - uses: actions/upload-artifact@v7
+        if: failure()
+        with:
+          name: playwright-report-staging
+          path: apps/e2e/playwright-report
+          retention-days: 14

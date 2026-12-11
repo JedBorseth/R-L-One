@@ -1,0 +1,25 @@
+import { defineConfig, devices } from "@playwright/test";
+
+/**
+ * Browser tests against a running stack. BASE_URL is required:
+ * - `pnpm e2e` (repo root) boots `alchemy dev` and sets it;
+ * - the deploy workflow sets it to the deployed website.
+ */
+const baseURL = process.env.BASE_URL;
+if (!baseURL) {
+  throw new Error("Set BASE_URL to the website URL, or run `pnpm e2e` from the repo root.");
+}
+
+export default defineConfig({
+  testDir: "./tests",
+  fullyParallel: true,
+  forbidOnly: !!process.env.CI,
+  retries: process.env.CI ? 1 : 0,
+  reporter: process.env.CI ? [["github"], ["html", { open: "never" }]] : "list",
+  use: {
+    baseURL,
+    trace: "retain-on-failure",
+    screenshot: "only-on-failure",
+  },
+  projects: [{ name: "chromium", use: { ...devices["Desktop Chrome"] } }],
+});

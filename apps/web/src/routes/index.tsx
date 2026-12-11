@@ -1,5 +1,5 @@
 import { useAtomSet, useAtomValue } from "@effect/atom-react";
-import { createFileRoute } from "@tanstack/react-router";
+import { ClientOnly, createFileRoute } from "@tanstack/react-router";
 import * as Exit from "effect/Exit";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { type FormEvent, useState } from "react";
@@ -29,7 +29,10 @@ function CustomersPage() {
         </p>
       </header>
       <NewCustomerForm />
-      <CustomerTable />
+      {/* The query runs in the browser only: the server has no /rpc origin to call. */}
+      <ClientOnly fallback={<LoadingCustomers />}>
+        <CustomerTable />
+      </ClientOnly>
     </main>
   );
 }
@@ -80,11 +83,15 @@ function NewCustomerForm() {
   );
 }
 
+function LoadingCustomers() {
+  return <p className="text-muted-foreground text-sm">Loading customers…</p>;
+}
+
 function CustomerTable() {
   const result = useAtomValue(customersAtom);
 
   return AsyncResult.builder(result)
-    .onInitial(() => <p className="text-muted-foreground text-sm">Loading customers…</p>)
+    .onInitial(() => <LoadingCustomers />)
     .onFailure(() => <p className="text-destructive text-sm">Couldn't load customers.</p>)
     .onSuccess((customers) =>
       customers.length === 0 ? (

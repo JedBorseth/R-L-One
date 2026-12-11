@@ -17,6 +17,17 @@ export class Website extends Cloudflare.Website.Vite<Website>()("Website", {
   env: { BACKEND: Backend },
 }) {}
 
+/**
+ * Deploys keep their state in the Cloudflare account (the shared
+ * `alchemy-state-store` Worker), so CI and every machine see the same record.
+ * `pnpm dev` and `pnpm e2e` set ALCHEMY_STATE=local: local development needs no
+ * cloud credentials.
+ */
+const state =
+  process.env.ALCHEMY_STATE === "local"
+    ? Alchemy.localState()
+    : Cloudflare.state({ accountId: "848af5794bf59b84498b8ff067b81388" });
+
 export type WebsiteEnv = Cloudflare.InferEnv<typeof Website>;
 
 export default Alchemy.Stack(
@@ -25,7 +36,7 @@ export default Alchemy.Stack(
   "Orderline",
   {
     providers: Layer.mergeAll(Cloudflare.providers(), Neon.providers()),
-    state: Alchemy.localState(),
+    state,
   },
   Effect.gen(function* () {
     const { hyperdrive, branchId } = yield* Database;
