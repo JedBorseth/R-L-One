@@ -668,7 +668,7 @@ function EmptyRow({
 
 function ListSkeleton() {
   return (
-    <div className="space-y-3">
+    <div className="space-y-3" role="status" aria-busy="true" aria-label="Loading">
       <Skeleton className="h-9 w-full" />
       <Skeleton className="h-9 w-4/5" />
     </div>
@@ -678,13 +678,15 @@ function ListSkeleton() {
 function OrderSkeleton() {
   return (
     <Page>
-      <div className="space-y-2">
-        <Skeleton className="h-3 w-20" />
-        <Skeleton className="h-7 w-48" />
-        <Skeleton className="h-4 w-80" />
+      <div className="space-y-6" role="status" aria-busy="true" aria-label="Loading">
+        <div className="space-y-2">
+          <Skeleton className="h-3 w-20" />
+          <Skeleton className="h-7 w-48" />
+          <Skeleton className="h-4 w-80" />
+        </div>
+        <Skeleton className="h-[92px] w-full rounded-xl" />
+        <Skeleton className="h-72 w-full rounded-xl" />
       </div>
-      <Skeleton className="h-[92px] w-full rounded-xl" />
-      <Skeleton className="h-72 w-full rounded-xl" />
     </Page>
   );
 }

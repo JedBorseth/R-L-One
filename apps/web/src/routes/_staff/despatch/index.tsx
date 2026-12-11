@@ -595,7 +595,7 @@ function DespatchStats({
 }
 
 function ValueSkeleton() {
-  return <Skeleton className="h-7 w-24" />;
+  return <Skeleton role="status" aria-busy="true" aria-label="Loading" className="h-7 w-24" />;
 }
 
 function FailedMessage({ what }: { readonly what: string }) {

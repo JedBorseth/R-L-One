@@ -32,7 +32,12 @@ import {
   type Tone,
 } from "@/components/app/page";
 import { ColumnChart, RankChart, Sparkline, TrendChart } from "@/components/charts/charts";
-import { DataTable, DataTableColumnHeader, useDataTable } from "@/components/data-table/data-table";
+import {
+  DataTable,
+  DataTableColumnHeader,
+  DataTableSkeleton,
+  useDataTable,
+} from "@/components/data-table/data-table";
 import { createDataTableColumns } from "@/components/data-table/features";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -701,7 +706,7 @@ function RecentOrders({
 
 function DashboardSkeleton() {
   return (
-    <div className="flex flex-col gap-6">
+    <div className="flex flex-col gap-6" role="status" aria-busy="true" aria-label="Loading">
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
         {[0, 1, 2, 3].map((i) => (
           <div key={i} className="bg-card shadow-card space-y-4 rounded-xl p-5">
@@ -721,6 +726,23 @@ function DashboardSkeleton() {
           <Skeleton className="h-64 w-full" />
         </div>
       </div>
+      <div className="grid gap-6 lg:grid-cols-2 xl:grid-cols-3">
+        {[0, 1, 2].map((i) => (
+          <div
+            key={i}
+            className={cn(
+              "bg-card shadow-card rounded-xl p-5",
+              i === 2 && "lg:col-span-2 xl:col-span-1",
+            )}
+          >
+            <Skeleton className="mb-6 h-4 w-32" />
+            <Skeleton className="h-64 w-full" />
+          </div>
+        ))}
+      </div>
+      <Panel>
+        <DataTableSkeleton rows={5} columns={6} />
+      </Panel>
     </div>
   );
 }

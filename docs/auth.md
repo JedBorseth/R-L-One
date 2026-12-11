@@ -7,8 +7,13 @@ sessions in our own Postgres (`auth_*` tables).
 ## How a request is checked
 
 1. **Pages.** Every staff page sits under the pathless `_staff` layout
-   (`apps/web/src/routes/_staff.tsx`). Its `beforeLoad` reads the session and sends anyone
-   signed out to `/sign-in?redirect=…`.
+   (`apps/web/src/routes/_staff.tsx`). Its `beforeLoad` verifies the session on the server
+   during SSR and sends anyone signed out to `/sign-in?redirect=…`. Once hydrated in the
+   browser, subsequent client-side navigations reuse that cached user synchronously
+   (`apps/web/src/lib/session-cache.ts`) so clicking links transitions immediately to the
+   destination page and its skeleton loaders; if a session expires or is revoked, the next
+   staff RPC fails with `Unauthorized` and `apps/web/src/rpc-client.ts` clears the cache and
+   redirects to `/sign-in`.
 2. **RPCs.** The website's `/rpc` proxy reads the session cookie and passes the user to the
    private backend in the `x-rl-one-user` header. It always drops the browser's own copy of
    that header first. The backend has no public URL, so only the proxy can set it.

@@ -4,7 +4,7 @@ import { type Column, DataTable } from "@/components/data-table";
 import { DetailList } from "@/components/detail-list";
 import { PartLink, PurchaseOrderLink, SupplierLink } from "@/components/links";
 import { Page, Section } from "@/components/page";
-import { ErrorMessage, QueryView } from "@/components/query-view";
+import { DetailPageSkeleton, ErrorMessage, QueryView } from "@/components/query-view";
 import { date, dateTime, qty, text } from "@/lib/format";
 import { RlOneClient } from "@/rpc-client";
 
@@ -38,7 +38,10 @@ function GoodsReceiptPage() {
   const atom = RlOneClient.query("getGoodsReceipt", { grnNo: number });
 
   return (
-    <QueryView atom={atom}>
+    <QueryView
+      atom={atom}
+      loading={<DetailPageSkeleton title={`Goods received note ${number}`} fields={5} />}
+    >
       {(grn) => (
         <Page title={`Goods received note ${grn.grnNo}`}>
           <Section title="Receipt">

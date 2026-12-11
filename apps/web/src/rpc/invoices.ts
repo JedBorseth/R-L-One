@@ -1,5 +1,6 @@
 import type { CustomerCode, InvoiceSummary, IsoDate, ListInvoicesPayload } from "@rl-one/domain";
 import * as Effect from "effect/Effect";
+import * as Atom from "effect/reactivity/Atom";
 import { monthKey, todayIso } from "@/lib/format";
 import { RlOneClient } from "@/rpc-client";
 
@@ -25,37 +26,39 @@ export const historyStart = (today = todayIso()) => `${monthKey(today, -(HISTORY
  * plus anything older that accounting still has open (to issue or post). The
  * server pages at 500 rows, so each query is followed until a short page comes back.
  */
-export const invoiceRegisterAtom = RlOneClient.runtime.factory.withReactivity([invoicesKey])(
-  RlOneClient.runtime.atom(
-    Effect.gen(function* () {
-      const client = yield* RlOneClient;
-      const all = Effect.fn("invoices.listAll")(function* (filter: ListInvoicesPayload) {
-        const rows: Array<InvoiceSummary> = [];
-        for (let offset = 0; ; offset += PAGE) {
-          const page = yield* client("listInvoices", { ...filter, limit: PAGE, offset });
-          rows.push(...page);
-          if (page.length < PAGE) return rows;
-        }
-      });
-      const [recent, toIssue, issued] = yield* Effect.all(
-        [
-          all({ from: historyStart() as IsoDate }),
-          all({ status: "pending" }),
-          all({ status: "issued" }),
-        ],
-        { concurrency: "unbounded" },
-      );
-      const byNo = new Map<number, InvoiceSummary>();
-      for (const row of [...recent, ...toIssue, ...issued]) byNo.set(row.invoiceNo, row);
-      return Array.from(byNo.values()).sort(
-        (a, b) =>
-          b.invoiceDate.localeCompare(a.invoiceDate) ||
-          b.createdAt.getTime() - a.createdAt.getTime() ||
-          b.invoiceNo - a.invoiceNo,
-      );
-    }),
-  ),
-);
+export const invoiceRegisterAtom = RlOneClient.runtime.factory
+  .withReactivity([invoicesKey])(
+    RlOneClient.runtime.atom(
+      Effect.gen(function* () {
+        const client = yield* RlOneClient;
+        const all = Effect.fn("invoices.listAll")(function* (filter: ListInvoicesPayload) {
+          const rows: Array<InvoiceSummary> = [];
+          for (let offset = 0; ; offset += PAGE) {
+            const page = yield* client("listInvoices", { ...filter, limit: PAGE, offset });
+            rows.push(...page);
+            if (page.length < PAGE) return rows;
+          }
+        });
+        const [recent, toIssue, issued] = yield* Effect.all(
+          [
+            all({ from: historyStart() as IsoDate }),
+            all({ status: "pending" }),
+            all({ status: "issued" }),
+          ],
+          { concurrency: "unbounded" },
+        );
+        const byNo = new Map<number, InvoiceSummary>();
+        for (const row of [...recent, ...toIssue, ...issued]) byNo.set(row.invoiceNo, row);
+        return Array.from(byNo.values()).sort(
+          (a, b) =>
+            b.invoiceDate.localeCompare(a.invoiceDate) ||
+            b.createdAt.getTime() - a.createdAt.getTime() ||
+            b.invoiceNo - a.invoiceNo,
+        );
+      }),
+    ),
+  )
+  .pipe(Atom.setIdleTTL("5 minutes"), Atom.swr({ staleTime: 0 }));
 
 export const invoiceAtom = (invoiceNo: number) =>
   RlOneClient.query(

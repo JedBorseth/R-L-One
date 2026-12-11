@@ -476,12 +476,12 @@ function TopParts({ rows }: { readonly rows: ReadonlyArray<StockRow> }) {
 }
 
 function ValueSkeleton() {
-  return <Skeleton className="h-7 w-24" />;
+  return <Skeleton role="status" aria-busy="true" aria-label="Loading" className="h-7 w-24" />;
 }
 
 function ListSkeleton() {
   return (
-    <div className="space-y-3 py-1">
+    <div className="space-y-3 py-1" role="status" aria-busy="true" aria-label="Loading">
       {[0, 1, 2, 3, 4].map((i) => (
         <Skeleton key={i} className="h-9 w-full" style={{ opacity: 1 - i * 0.15 }} />
       ))}

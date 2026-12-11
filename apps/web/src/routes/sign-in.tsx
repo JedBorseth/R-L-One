@@ -5,6 +5,7 @@ import { useState } from "react";
 import { BrandMark } from "@/components/app/app-sidebar";
 import { Button } from "@/components/ui/button";
 import { authClient } from "@/lib/auth-client";
+import { clearCachedSessionUser, setCachedSessionUser } from "@/lib/session-cache";
 import { getSessionUser, getSignInOptions } from "@/server/session";
 
 const SignInSearch = Schema.Struct({
@@ -20,7 +21,12 @@ const safeRedirect = (target: string | undefined) =>
 export const Route = createFileRoute("/sign-in")({
   validateSearch: Schema.toStandardSchemaV1(SignInSearch),
   beforeLoad: async ({ search }) => {
-    if (await getSessionUser()) throw redirect({ href: safeRedirect(search.redirect) });
+    const user = await getSessionUser();
+    if (user) {
+      setCachedSessionUser(user);
+      throw redirect({ href: safeRedirect(search.redirect) });
+    }
+    clearCachedSessionUser();
   },
   loader: () => getSignInOptions(),
   component: SignInPage,

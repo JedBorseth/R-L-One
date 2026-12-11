@@ -350,13 +350,13 @@ function Fact({
 
 function JobSkeleton({ woNo }: { readonly woNo: string }) {
   return (
-    <>
+    <div className="flex flex-col gap-6" role="status" aria-busy="true" aria-label="Loading">
       <PageHeader title={`Job ${woNo}`} description="Loading…" />
       <Skeleton className="h-[92px] rounded-xl" />
       <div className="grid gap-6 lg:grid-cols-3">
         <Skeleton className="h-96 rounded-xl lg:col-span-2" />
         <Skeleton className="h-64 rounded-xl" />
       </div>
-    </>
+    </div>
   );
 }
