@@ -17,7 +17,7 @@ import {
 } from "@/components/ui/table";
 import { createCustomerAtom, customersAtom, customersKey } from "@/rpc-client";
 
-export const Route = createFileRoute("/")({ component: CustomersPage });
+export const Route = createFileRoute("/_staff/")({ component: CustomersPage });
 
 function CustomersPage() {
   return (

@@ -31,6 +31,10 @@ only.
   nowhere else; both the server and the web app import them.
 - `apps/server` implements the contract. Persistence goes in a `Context.Service` written
   against `SqlClient`, so it runs the same on the worker and in tests. RPC handlers stay thin.
+- Everything is staff-only unless it is meant for customers ([docs/auth.md](docs/auth.md)): a
+  staff `RpcGroup` applies `.middleware(Authentication)` and reads `CurrentUser`, and a staff
+  page goes under `apps/web/src/routes/_staff/`. Customer pages (order-status links) live
+  under `/s/` and use their own RPC group without the middleware.
 - `apps/web` calls the backend only through the AtomRpc client in `src/rpc-client.ts`. Use
   shadcn components (`pnpm --filter @rl-one/web exec shadcn add <name>`) before writing
   your own.

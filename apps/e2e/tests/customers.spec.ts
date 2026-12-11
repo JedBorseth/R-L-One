@@ -1,4 +1,7 @@
 import { expect, type Page, test } from "@playwright/test";
+import { STAFF_STATE } from "./auth.ts";
+
+test.use({ storageState: STAFF_STATE });
 
 /** A made-up account code (tests only use codes starting with ZZ). */
 const testCode = () => `ZZ${Date.now().toString(36).toUpperCase().slice(-6)}`;
