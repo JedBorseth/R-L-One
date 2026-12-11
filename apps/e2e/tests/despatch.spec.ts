@@ -28,8 +28,13 @@ test("shows lines ready to ship and the despatch history", async ({ page }) => {
 
   await page.getByRole("tab", { name: /History/ }).click();
   await expect(page.getByPlaceholder("Search despatches…")).toBeVisible();
-  const firstDespatch = page.getByRole("tabpanel").getByRole("row").nth(1);
   const empty = page.getByText("No despatches yet");
+  // With no despatches the empty message sits inside the table, in a row of its own.
+  const firstDespatch = page
+    .getByRole("tabpanel")
+    .getByRole("row")
+    .filter({ hasNotText: "No despatches yet" })
+    .nth(1);
   await expect(firstDespatch.or(empty)).toBeVisible();
 
   if (await empty.isVisible()) return;
