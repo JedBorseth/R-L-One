@@ -6,6 +6,7 @@ import * as Layer from "effect/Layer";
 import Backend from "./apps/server/src/worker.ts";
 import { AuthEnv } from "./infra/auth.ts";
 import { Database, Hyperdrive } from "./infra/database.ts";
+import { resourceName } from "./infra/names.ts";
 
 /**
  * The TanStack Start web app, deployed as a Worker + static assets. The
@@ -20,6 +21,7 @@ export class Website extends Cloudflare.Website.Vite<Website>()(
   "Website",
   Effect.gen(function* () {
     return {
+      name: yield* resourceName(),
       rootDir: "apps/web",
       compatibility: { flags: ["enable_request_signal"] },
       env: {
@@ -46,8 +48,9 @@ const state =
 export type WebsiteEnv = Cloudflare.InferEnv<typeof Website>;
 
 export default Alchemy.Stack(
-  // The app is RL One, but the stack keeps its original id: Alchemy names and tracks the
-  // deployed resources by it, and changing it would orphan the live staging stack.
+  // The app is RL One, but the stack keeps its original id: Alchemy tracks the deployed
+  // resources under it, and changing it would orphan the live staging stack. Deployed
+  // names come from `infra/names.ts` (`rl-one-…`), so this id appears nowhere users see.
   "Orderline",
   {
     providers: Layer.mergeAll(Cloudflare.providers(), Neon.providers()),

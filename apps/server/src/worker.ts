@@ -5,6 +5,7 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import { RpcSerialization, RpcServer } from "effect/rpc";
 import { Hyperdrive } from "../../../infra/database.ts";
+import { resourceName } from "../../../infra/names.ts";
 import { RpcHandlers } from "./handlers.ts";
 
 /**
@@ -16,6 +17,7 @@ export default class Backend extends Cloudflare.Workers.RpcWorker<Backend>()(
   "Backend",
   {
     main: import.meta.filename,
+    name: resourceName("backend"),
     workersDev: false,
     schema: RlOneRpcs,
   },

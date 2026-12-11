@@ -85,15 +85,10 @@ with the PR attribution line your harness gives you, if any. Do not open it as a
 
 In T3 Code, link the PR to the thread with `link_pull_request` right after you create it.
 
-Then try to turn on auto-merge, so GitHub merges the PR as soon as the required check passes:
-
-```sh
-gh pr merge <number> --auto --squash
-```
-
-If GitHub answers that auto-merge is not allowed, leave it off and merge by hand in step 7.
-Never run `gh pr merge` without `--auto` before step 7: with no branch protection it merges at
-once, before CI runs. Skip auto-merge if the user asked you to hold the PR.
+Do not run `gh pr merge` at this point, not even with `--auto`. Without a required check on
+`main`, `gh pr merge --auto` merges at once, before CI runs (it did once, on PR #5). Merge by
+hand in step 7 after every check passed. Once the "Protect main" ruleset requires `CI passed`,
+`gh pr merge <number> --auto --squash` becomes safe here; until then, never.
 
 ### 5. Wait for every check
 
@@ -140,8 +135,7 @@ to your branch, run `git pull --ff-only` first and look at what they changed.
 Do not merge if the PR is a draft, has a "changes requested" review, or the user asked you to
 hold it.
 
-Auto-merge usually lands the PR by itself. If `gh pr view <number> --json state` still shows
-`OPEN` once it is current and every check has passed, merge it yourself:
+Once the PR is current and every check has passed, merge it:
 
 ```sh
 gh pr merge <number> --squash --match-head-commit "$(git rev-parse HEAD)"

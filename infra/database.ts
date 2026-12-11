@@ -5,6 +5,7 @@ import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Redacted from "effect/Redacted";
 import { devDatabaseUrl } from "./dev-database.ts";
+import { resourceName } from "./names.ts";
 
 const MIGRATIONS = "./apps/server/migrations";
 
@@ -67,11 +68,16 @@ export const Database = Effect.gen(function* () {
   const { stage } = yield* Alchemy.Stack;
   const project = stage.startsWith("pr-")
     ? yield* Neon.Project.ref("Database", { stage: "staging" })
-    : yield* Neon.Project("Database", { region: "aws-us-east-2", orgId: NEON_ORG_ID });
+    : yield* Neon.Project("Database", {
+        name: yield* resourceName(),
+        region: "aws-us-east-2",
+        orgId: NEON_ORG_ID,
+      });
 
   const branch = yield* Neon.Branch("Branch", { project, migrations: MIGRATIONS });
 
   const hyperdrive = yield* Cloudflare.Hyperdrive.Connection("Hyperdrive", {
+    name: yield* resourceName(),
     origin: branch.origin,
     // Writes must be visible immediately in an ERP; keep pooling, skip caching.
     caching: { disabled: true },
