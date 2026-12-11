@@ -10,7 +10,12 @@
         "updateStyle",
         "setStyleRoute"
       ],
+      "screens": [
+        "apps/web/src/routes/_staff/setup/styles/index.tsx",
+        "apps/web/src/routes/_staff/setup/styles/$styleId.tsx"
+      ],
       "gaps": [
+        "The styles screen is view only: styles and their standard routes are changed through the API.",
         "Style components (up to 5, with description and quantity) and their element formulae are not stored, so blank size cannot be worked out from L x W x D (left for later).",
         "Style route rows have no conditions (join type, print type, hand holes, component, stock board, die cut, case maker), so a new spec copies every row unfiltered.",
         "Style route rows have no outside process code, cost centre or backflush station.",
@@ -26,7 +31,11 @@
         "listFlutes",
         "upsertFlute"
       ],
+      "screens": [
+        "apps/web/src/routes/_staff/setup/flutes.tsx"
+      ],
       "gaps": [
+        "The flutes screen is view only: flutes are changed through the API.",
         "Flutes have no board flutes 1-3 (`boardflute1..3`).",
         "Flutes have no take-up (`takeup`) or end cell difference from/to (`celldifffrom`/`celldiffto`) for partitions.",
         "A new spec's glue flap is not defaulted from its flute's glue flap."
@@ -42,7 +51,11 @@
         "listSupplierMaterials",
         "upsertSupplierMaterial"
       ],
+      "screens": [
+        "apps/web/src/routes/_staff/setup/materials.tsx"
+      ],
       "gaps": [
+        "The board grades screen is view only: grades and supplier price bands are changed through the API.",
         "Board materials have no board type (single/double/triple wall) and no Contract Prices flag.",
         "Replacing a supplier material's price bands keeps no history of old and new prices (left for later)."
       ]
@@ -61,7 +74,12 @@
         "createPart",
         "updatePart"
       ],
+      "screens": [
+        "apps/web/src/routes/_staff/stock/index.tsx",
+        "apps/web/src/routes/_staff/stock/$partId.tsx"
+      ],
       "gaps": [
+        "Board sheet costs are shown but cannot be changed on screen (updatePart is API only).",
         "Changing a stock board's sheet price does not recost the material cost of the specs that use that board (`Recost`).",
         "listParts cannot filter to stock-board sizes only (`isStockBoard`), so a board listing mixes in bespoke job board."
       ]
@@ -73,6 +91,12 @@
         "listReferenceCodes",
         "upsertReferenceCode",
         "setReferenceCodeActive"
+      ],
+      "screens": [
+        "apps/web/src/routes/_staff/setup/codes.tsx"
+      ],
+      "e2e": [
+        "apps/e2e/tests/codes.spec.ts"
       ],
       "notes": "Reference code kind standard_po_note."
     },
@@ -89,7 +113,12 @@
         "createContact",
         "updateContact"
       ],
+      "screens": [
+        "apps/web/src/routes/_staff/customers/index.tsx",
+        "apps/web/src/routes/_staff/customers/$code.tsx"
+      ],
       "gaps": [
+        "Prospects can be created on screen but not converted to customers there (convertProspect is API only).",
         "A converted prospect cannot get a new customer code: convertProspect keeps the prospect's code, but OrderlineBOX's Convert takes a `newcode`.",
         "Prospects have no Home/Export (`homeexp`), Country Code (`countrycode`) or Cash Account (`cashaccount`) field."
       ],
@@ -109,13 +138,14 @@
         "deleteContact"
       ],
       "screens": [
-        "apps/web/src/routes/_staff/index.tsx"
+        "apps/web/src/routes/_staff/customers/index.tsx",
+        "apps/web/src/routes/_staff/customers/$code.tsx"
       ],
       "e2e": [
         "apps/e2e/tests/customers.spec.ts"
       ],
       "gaps": [
-        "The staff screen only lists customers and creates one from a code and a name: no customer detail, editing, contacts, credit, notes or sales diary on screen yet.",
+        "Customers can be created on screen and every account detail is shown, but nothing can be edited there yet: account fields, contacts, addresses, credit, notes and the sales diary change only through the API.",
         "Contacts have no Position or Fax No field (SLPm011a), so they hold less than the spec's contact field list.",
         "Customer accounts have no Home/Export, Country Code, Cash Account or Apply Delivery Charge? field.",
         "The customer's balance is not read from accounting, and the credit limit is never checked against it (left for later)."
@@ -134,6 +164,12 @@
         "upsertReferenceCode",
         "setReferenceCodeActive"
       ],
+      "screens": [
+        "apps/web/src/routes/_staff/setup/codes.tsx"
+      ],
+      "e2e": [
+        "apps/e2e/tests/codes.spec.ts"
+      ],
       "notes": "Reference code kinds rep and sales_coordinator."
     },
     "SLPm002": {
@@ -144,6 +180,12 @@
         "upsertReferenceCode",
         "setReferenceCodeActive"
       ],
+      "screens": [
+        "apps/web/src/routes/_staff/setup/codes.tsx"
+      ],
+      "e2e": [
+        "apps/e2e/tests/codes.spec.ts"
+      ],
       "notes": "Reference code kind area."
     },
     "PCKm018": {
@@ -153,6 +195,12 @@
         "listReferenceCodes",
         "upsertReferenceCode",
         "setReferenceCodeActive"
+      ],
+      "screens": [
+        "apps/web/src/routes/_staff/setup/codes.tsx"
+      ],
+      "e2e": [
+        "apps/e2e/tests/codes.spec.ts"
       ],
       "gaps": [
         "The classification nominal code (`nominal`) cannot be stored: ClassificationAttributes holds only marginFromPct/marginToPct, and upsertReferenceCode rejects any other key."
@@ -167,6 +215,12 @@
         "upsertReferenceCode",
         "setReferenceCodeActive"
       ],
+      "screens": [
+        "apps/web/src/routes/_staff/setup/codes.tsx"
+      ],
+      "e2e": [
+        "apps/e2e/tests/codes.spec.ts"
+      ],
       "notes": "Reference code kind market."
     },
     "PCKm034": {
@@ -176,6 +230,12 @@
         "listReferenceCodes",
         "upsertReferenceCode",
         "setReferenceCodeActive"
+      ],
+      "screens": [
+        "apps/web/src/routes/_staff/setup/codes.tsx"
+      ],
+      "e2e": [
+        "apps/e2e/tests/codes.spec.ts"
       ],
       "notes": "Reference code kind sector."
     },
@@ -187,6 +247,12 @@
         "upsertReferenceCode",
         "setReferenceCodeActive"
       ],
+      "screens": [
+        "apps/web/src/routes/_staff/setup/codes.tsx"
+      ],
+      "e2e": [
+        "apps/e2e/tests/codes.spec.ts"
+      ],
       "notes": "Reference code kind enquiry_source."
     },
     "PCKm036": {
@@ -197,6 +263,12 @@
         "upsertReferenceCode",
         "setReferenceCodeActive"
       ],
+      "screens": [
+        "apps/web/src/routes/_staff/setup/codes.tsx"
+      ],
+      "e2e": [
+        "apps/e2e/tests/codes.spec.ts"
+      ],
       "notes": "Reference code kind lapsed_reason."
     },
     "PCKm017": {
@@ -206,6 +278,12 @@
         "listReferenceCodes",
         "upsertReferenceCode",
         "setReferenceCodeActive"
+      ],
+      "screens": [
+        "apps/web/src/routes/_staff/setup/codes.tsx"
+      ],
+      "e2e": [
+        "apps/e2e/tests/codes.spec.ts"
       ],
       "gaps": [
         "The delivery price unit (`priceUnit` attribute) is not checked against the unit codes, though OrderlineBOX's ValidateUnit/SERdsunits does check it, so any well-formed string is accepted.",
@@ -231,7 +309,12 @@
         "createDeliveryAddress",
         "updateDeliveryAddress"
       ],
+      "screens": [
+        "apps/web/src/routes/_staff/customers/index.tsx",
+        "apps/web/src/routes/_staff/customers/$code.tsx"
+      ],
       "gaps": [
+        "Delivery addresses show on the customer page but cannot be added or changed there (API only).",
         "Delivery addresses have no Short Name (`shortname`, 12) or Country Code (`countrycode`) field."
       ]
     },
@@ -251,7 +334,12 @@
         "createSupplierAddress",
         "updateSupplierAddress"
       ],
+      "screens": [
+        "apps/web/src/routes/_staff/suppliers/index.tsx",
+        "apps/web/src/routes/_staff/suppliers/$code.tsx"
+      ],
       "gaps": [
+        "Suppliers, their contacts and addresses are shown but cannot be created or changed on screen (API only).",
         "Suppliers have no buyer code (`buyercode`), so it cannot be validated against a buyer table or used to filter the PO order book.",
         "The home/import flag (`homeimp`) and the supplier's country are not stored.",
         "The supplier's default nominal code (`defnom`) is not stored.",
@@ -267,6 +355,12 @@
         "upsertReferenceCode",
         "setReferenceCodeActive"
       ],
+      "screens": [
+        "apps/web/src/routes/_staff/setup/codes.tsx"
+      ],
+      "e2e": [
+        "apps/e2e/tests/codes.spec.ts"
+      ],
       "gaps": [
         "Cost centre fields `location`, `material`, `overhead` and `subcont` codes, `orderbudget`, `despatchesbudget` and the `defaultcc` flag are not modelled: kind cost_centre takes only untyped attributes, which nothing checks or uses."
       ],
@@ -281,7 +375,11 @@
         "createMachine",
         "updateMachine"
       ],
+      "screens": [
+        "apps/web/src/routes/_staff/setup/machines.tsx"
+      ],
       "gaps": [
+        "The machines screen is view only: machines are changed through the API.",
         "Board size limits (`min/maxboardwidth`, `min/maxboardlength`, `min/maxpanel`, `min/maxchop`) and the non-die-cut trims `deckletrim`/`choptrim` are not stored, so no out-of-tolerance check or alternate-machine offer (`altmc`) is possible.",
         "Alternate machines (WIPm002a: up to 5 per machine, each with a min/max board width) are not stored.",
         "Extra crew above a board size (`extraoperators` with `extraoperatorslength/width`) and the start of day (`startdayhrs/mins`) are not stored.",
@@ -297,6 +395,12 @@
         "upsertReferenceCode",
         "setReferenceCodeActive"
       ],
+      "screens": [
+        "apps/web/src/routes/_staff/setup/codes.tsx"
+      ],
+      "e2e": [
+        "apps/e2e/tests/codes.spec.ts"
+      ],
       "gaps": [
         "Operation code flags `manutime` (manual time), `multiop`, `outprocess` (outside process) and `passwordreq` are not modelled: kind operation_code takes only untyped attributes."
       ],
@@ -310,6 +414,12 @@
         "upsertReferenceCode",
         "setReferenceCodeActive"
       ],
+      "screens": [
+        "apps/web/src/routes/_staff/setup/codes.tsx"
+      ],
+      "e2e": [
+        "apps/e2e/tests/codes.spec.ts"
+      ],
       "gaps": [
         "Supplier contracts per outside process (`suppcode`, `cost`, `stockunit`, `preferred`, `blanket` PO) and the expense codes `expcode1..3` are not stored."
       ],
@@ -322,6 +432,12 @@
         "listReferenceCodes",
         "upsertReferenceCode",
         "setReferenceCodeActive"
+      ],
+      "screens": [
+        "apps/web/src/routes/_staff/setup/codes.tsx"
+      ],
+      "e2e": [
+        "apps/e2e/tests/codes.spec.ts"
       ],
       "gaps": [
         "The task type's Initial Default Task flag (`defaulttask`) is not a typed attribute and drives nothing: no task is raised when a spec is quoted (left for later)."
@@ -341,7 +457,11 @@
         "setCalendarDay",
         "deleteCalendarDay"
       ],
+      "screens": [
+        "apps/web/src/routes/_staff/setup/calendar.tsx"
+      ],
       "gaps": [
+        "The production calendar is view only: days are set and removed through the API.",
         "There is no recurring weekly pattern: a day without a row works Monday to Friday, so the plant's default closed Mondays need one 0-hour row for every Monday.",
         "Calendar days can only be set one at a time: no setting a whole year or date range, and no copying one machine's calendar to every machine (`New`, `UpdateAll`).",
         "A day's class (weekend, holiday, short day, overtime) is not stored; there is only a free-text note."
@@ -354,6 +474,12 @@
         "listReferenceCodes",
         "upsertReferenceCode",
         "setReferenceCodeActive"
+      ],
+      "screens": [
+        "apps/web/src/routes/_staff/setup/codes.tsx"
+      ],
+      "e2e": [
+        "apps/e2e/tests/codes.spec.ts"
       ],
       "gaps": [
         "A unit's type cannot be Volume or Pcent: `unitType` only allows quantity, measure, weight and pallet."
@@ -373,6 +499,12 @@
         "upsertReferenceCode",
         "setReferenceCodeActive"
       ],
+      "screens": [
+        "apps/web/src/routes/_staff/setup/codes.tsx"
+      ],
+      "e2e": [
+        "apps/e2e/tests/codes.spec.ts"
+      ],
       "gaps": [
         "The default-warehouse flag (`defaultwarehouse`) is not a typed attribute, and nothing keeps exactly one warehouse as the default (left for later)."
       ],
@@ -386,6 +518,12 @@
         "upsertReferenceCode",
         "setReferenceCodeActive"
       ],
+      "screens": [
+        "apps/web/src/routes/_staff/setup/codes.tsx"
+      ],
+      "e2e": [
+        "apps/e2e/tests/codes.spec.ts"
+      ],
       "notes": "Reference code kind location."
     },
     "PCKm030": {
@@ -395,6 +533,12 @@
         "listReferenceCodes",
         "upsertReferenceCode",
         "setReferenceCodeActive"
+      ],
+      "screens": [
+        "apps/web/src/routes/_staff/setup/codes.tsx"
+      ],
+      "e2e": [
+        "apps/e2e/tests/codes.spec.ts"
       ],
       "gaps": [
         "A pallet type's weight in kg is not a typed, validated attribute; `pallet_type` codes take free-form attributes."
@@ -409,6 +553,12 @@
         "upsertReferenceCode",
         "setReferenceCodeActive"
       ],
+      "screens": [
+        "apps/web/src/routes/_staff/setup/codes.tsx"
+      ],
+      "e2e": [
+        "apps/e2e/tests/codes.spec.ts"
+      ],
       "notes": "Reference code kind operator."
     },
     "WIPm004": {
@@ -418,6 +568,12 @@
         "listReferenceCodes",
         "upsertReferenceCode",
         "setReferenceCodeActive"
+      ],
+      "screens": [
+        "apps/web/src/routes/_staff/setup/codes.tsx"
+      ],
+      "e2e": [
+        "apps/e2e/tests/codes.spec.ts"
       ],
       "notes": "Reference code kind reason."
     },
@@ -448,7 +604,13 @@
         "getPart",
         "transferStock"
       ],
+      "screens": [
+        "apps/web/src/routes/_staff/specs/index.tsx",
+        "apps/web/src/routes/_staff/specs/$specNo.tsx",
+        "apps/web/src/routes/_staff/specs/by-size.tsx"
+      ],
       "gaps": [
+        "Specs can be listed and viewed on screen but not created, edited, versioned, cloned or archived there (API only).",
         "Specs are not costed: no blank size from the style formula, no board cost by area band and exchange rate, no process cost from the route, and no markup to price; staff key in cost snapshots (left for later).",
         "Spec scores are not stored (first-way and second-way scores, and manual scores per component from PCKt001ds).",
         "Pending specs cannot be ordered: createOrderFromSpec accepts only approved or live specs, while OrderlineBOX refuses only Unapproved ones.",
@@ -464,6 +626,10 @@
       "rpcs": [
         "listSpecs"
       ],
+      "screens": [
+        "apps/web/src/routes/_staff/specs/index.tsx",
+        "apps/web/src/routes/_staff/specs/$specNo.tsx"
+      ],
       "gaps": [
         "Specs cannot be filtered to stocked only, and the catalogue rows carry no stock quantity."
       ]
@@ -473,6 +639,9 @@
       "plan": "phase-1",
       "rpcs": [
         "searchSpecsBySize"
+      ],
+      "screens": [
+        "apps/web/src/routes/_staff/specs/by-size.tsx"
       ]
     },
     "PCKe021": {
@@ -493,7 +662,11 @@
         "createSpecSample",
         "replySpecSample"
       ],
+      "screens": [
+        "apps/web/src/routes/_staff/samples.tsx"
+      ],
       "gaps": [
+        "Samples are listed but cannot be requested or answered on screen (API only).",
         "A sample request cannot be changed after it is created (due date, quantity, notes): there are only create and reply RPCs."
       ]
     },
@@ -504,7 +677,12 @@
         "listWorksOrders",
         "markJobSheetPrinted"
       ],
+      "screens": [
+        "apps/web/src/routes/_staff/jobs/index.tsx",
+        "apps/web/src/routes/_staff/jobs/$woNo.tsx"
+      ],
       "gaps": [
+        "Job sheets cannot be marked printed from the list (markJobSheetPrinted is API only).",
         "Outstanding job sheet rows do not carry the order line's customer PO or customer reference (`WorksOrderSummary` has neither).",
         "Job sheets cannot be printed in bulk from the list (`Print`, `PrintAll`) (left for later)."
       ]
@@ -515,6 +693,10 @@
       "rpcs": [
         "listWorksOrders",
         "getWorksOrder"
+      ],
+      "screens": [
+        "apps/web/src/routes/_staff/jobs/index.tsx",
+        "apps/web/src/routes/_staff/jobs/$woNo.tsx"
       ]
     },
     "PCKe004": {
@@ -525,6 +707,10 @@
         "listOrderLines",
         "listParts",
         "getPart"
+      ],
+      "screens": [
+        "apps/web/src/routes/_staff/orders/index.tsx",
+        "apps/web/src/routes/_staff/orders/$orderNo.tsx"
       ]
     },
     "PCKe005": {
@@ -532,6 +718,9 @@
       "plan": "phase-1",
       "rpcs": [
         "listOrderLines"
+      ],
+      "screens": [
+        "apps/web/src/routes/_staff/order-lines.tsx"
       ],
       "gaps": [
         "Lines entered in a date range cannot be limited to converted quotes only: listOrderLines has no filter for lines created from a spec quote."
@@ -543,6 +732,10 @@
       "rpcs": [
         "listDespatches",
         "getDespatch"
+      ],
+      "screens": [
+        "apps/web/src/routes/_staff/despatches/index.tsx",
+        "apps/web/src/routes/_staff/despatches/$despatchNo.tsx"
       ],
       "gaps": [
         "Despatch history can only be listed per note: no line-level list across despatches gives order, customer PO, product, customer reference, due date and despatched quantity per row.",
@@ -562,6 +755,9 @@
       "rpcs": [
         "listDespatchableLines",
         "updateOrderLine"
+      ],
+      "screens": [
+        "apps/web/src/routes/_staff/despatch.tsx"
       ],
       "gaps": [
         "Delivery requirements can only be bounded by `dueTo`; `listDespatchableLines` has no due-from date, but the screen filters a from-to range (`fromdue`).",
@@ -584,6 +780,9 @@
         "listOrderLines",
         "listDespatches",
         "listPurchaseOrderLines"
+      ],
+      "screens": [
+        "apps/web/src/routes/_staff/specs/$specNo.tsx"
       ]
     },
     "SOPe002": {
@@ -592,6 +791,10 @@
       "rpcs": [
         "listInvoices",
         "getInvoice"
+      ],
+      "screens": [
+        "apps/web/src/routes/_staff/invoices/index.tsx",
+        "apps/web/src/routes/_staff/invoices/$invoiceNo.tsx"
       ],
       "gaps": [
         "Invoice detail lacks haulier, gross and net weight, volume, stillages and despatch date ('Despatched On').",
@@ -607,7 +810,12 @@
         "listInvoices",
         "markInvoicesPosted"
       ],
+      "screens": [
+        "apps/web/src/routes/_staff/invoices/index.tsx",
+        "apps/web/src/routes/_staff/invoices/$invoiceNo.tsx"
+      ],
       "gaps": [
+        "Invoices cannot be marked posted from the list (markInvoicesPosted is API only).",
         "`listInvoices` returns no total of all printed, unposted invoices (`totinvval`).",
         "Invoices carry no accounting period, so posting cannot be limited to the current period ('Only Update Where Period Matches') (left for later).",
         "Posting produces no export file for the accounting system (`OPT=sage`); `markInvoicesPosted` only records a reference (left for later)."
@@ -619,6 +827,10 @@
       "rpcs": [
         "listPurchaseOrders",
         "listPurchaseOrderLines"
+      ],
+      "screens": [
+        "apps/web/src/routes/_staff/purchase-orders/index.tsx",
+        "apps/web/src/routes/_staff/purchase-orders/$poNo.tsx"
       ]
     },
     "PCKe009": {
@@ -635,6 +847,9 @@
         "listPallets",
         "listStockMovements"
       ],
+      "screens": [
+        "apps/web/src/routes/_staff/stock/pallets.tsx"
+      ],
       "gaps": [
         "Stock is not summed per part per location (physical and allocated by location); only part-wide totals or single pallets are returned.",
         "Pallet rows carry no part description or kind, and listPallets cannot filter finished stock from material stock."
@@ -650,7 +865,11 @@
         "completeCrmTask",
         "listSpecs"
       ],
+      "screens": [
+        "apps/web/src/routes/_staff/crm.tsx"
+      ],
       "gaps": [
+        "CRM tasks are listed but cannot be created, changed or completed on screen (API only).",
         "Spec CRM tasks have no potential value field (the spec's value at a quantity).",
         "Completing a task cannot set its spec Live or Dead (actions E/B) or start an order from it (action C); completeCrmTask can only raise a follow-up task.",
         "'My Unapproved specs' cannot be listed because specs do not record who created them (left for later).",
@@ -671,6 +890,9 @@
         "listWorksOrders",
         "machineSchedule"
       ],
+      "screens": [
+        "apps/web/src/routes/_staff/schedule.tsx"
+      ],
       "gaps": [
         "The production plan has no board information per job (grade, supplier, board PO and its due date, board stock) and no material availability view (`Avail`).",
         "Job rows do not carry the route text (the machine sequence, `tableroute`) or the order line's customer PO and reference."
@@ -682,6 +904,9 @@
       "rpcs": [
         "machineSchedule"
       ],
+      "screens": [
+        "apps/web/src/routes/_staff/schedule.tsx"
+      ],
       "gaps": [
         "`machineSchedule` ignores `planningResourceCode`, so load and capacity are per machine and do not roll up by planning resource (JLP and JMP onto JSP, AOS and SLI onto AOL).",
         "Scheduled operations have no board-in-stock or board-short flag (the board's material icon)."
@@ -692,6 +917,9 @@
       "plan": "phase-1",
       "rpcs": [
         "machineSchedule"
+      ],
+      "screens": [
+        "apps/web/src/routes/_staff/schedule.tsx"
       ],
       "gaps": [
         "`machineSchedule` cannot group or filter by planning resource (one table per primary machine carrying its child machines); it works only per machine code."
@@ -710,7 +938,12 @@
         "setSpecStatus",
         "setSpecQtyBreaks"
       ],
+      "screens": [
+        "apps/web/src/routes/_staff/specs/index.tsx",
+        "apps/web/src/routes/_staff/specs/$specNo.tsx"
+      ],
       "gaps": [
+        "The unapproved specs queue is listed but prices cannot be approved on screen (setSpecQtyBreaks and setSpecStatus are API only).",
         "Anyone signed in can approve prices; approval is not limited to permitted users (PCKs026) (left for later).",
         "Approval queue rows (SpecSummary) have no blank size, which PCKt015 shows."
       ]
@@ -736,7 +969,12 @@
         "correctBooking",
         "issueMaterial"
       ],
+      "screens": [
+        "apps/web/src/routes/_staff/jobs/index.tsx",
+        "apps/web/src/routes/_staff/jobs/$woNo.tsx"
+      ],
       "gaps": [
+        "Jobs are shown but their notes, routing and status cannot be changed on screen (API only).",
         "Operations have no loaded quantity: marking the job sheet printed does not load ISM and the first machine operation, and a booking does not load the next operation, so 'bookable' is not modelled.",
         "A completed works order cannot be reopened (OrderlineBOX's `Complete` toggles back to open and unticks every operation).",
         "Moving an operation to another machine does not re-snap its planned date to the new machine's working calendar.",
@@ -784,7 +1022,11 @@
         "correctBooking",
         "listBookings"
       ],
+      "screens": [
+        "apps/web/src/routes/_staff/bookings.tsx"
+      ],
       "gaps": [
+        "Bookings are listed but cannot be entered or corrected on screen (bookProduction and correctBooking are API only).",
         "Booking is not refused when the job sheet is not printed (\"WORKS DOCUMENTS HAVE NOT BEEN PRINTED\") or the operation is not loaded (\"OPERATION IS NOT LOADED\").",
         "A BTS booking is not limited to what the last machine operation produced, so finished stock can exceed production.",
         "Correcting a BTS booking is refused instead of moving the operation's booked quantity and the job's finished stock (OrderlineBOX's amend does both).",
@@ -800,6 +1042,9 @@
         "machineSchedule",
         "listWorksOrders",
         "listBookings"
+      ],
+      "screens": [
+        "apps/web/src/routes/_staff/bookings.tsx"
       ],
       "gaps": [
         "There is no per-machine list of outstanding operations planned on or before a date that includes all arrears: `machineSchedule` needs a `from` date and covers at most 92 days.",
@@ -843,7 +1088,12 @@
         "setOrderCharges",
         "createOrderFromSpec"
       ],
+      "screens": [
+        "apps/web/src/routes/_staff/orders/index.tsx",
+        "apps/web/src/routes/_staff/orders/$orderNo.tsx"
+      ],
       "gaps": [
+        "Sales orders are shown but cannot be entered or changed on screen (createOrderFromSpec, addOrderLine, updateOrderLine and cancelOrderLine are API only).",
         "Changing a line's quantity does not re-price it from the spec break or the customer's price bands; only the cost price is recalculated.",
         "Changing a line's price cannot also update the customer's price bands (OrderlineBOX asks 'Update Customer Special Price?').",
         "Order lines have no Exact Qty?, Disposable Pallets? or V on Flats? flag.",
@@ -887,7 +1137,13 @@
         "listDespatches",
         "getSalesOrder"
       ],
+      "screens": [
+        "apps/web/src/routes/_staff/despatch.tsx",
+        "apps/web/src/routes/_staff/despatches/index.tsx",
+        "apps/web/src/routes/_staff/despatches/$despatchNo.tsx"
+      ],
       "gaps": [
+        "Despatchable lines are listed but nothing can be despatched on screen (createDespatch and cancelDespatch are API only).",
         "Despatching more than the outstanding order quantity after confirming it (`excessstock=Y`, 'Despatch Excess Stock to Customer') is not allowed; `createDespatch` refuses any quantity above outstanding.",
         "A despatch dated other than today needs no confirmation (`datechangedok`, 'Changing Date May Affect Invoicing Reports'); any past or future `despatchDate` is taken silently.",
         "Gross weight, net weight, pallet count (`labelqty`) and the pallet groups (pallets x qty, `PCKt001eca`) are not recorded on the despatch.",
@@ -906,7 +1162,13 @@
         "getDespatch",
         "updateOrderLine"
       ],
+      "screens": [
+        "apps/web/src/routes/_staff/despatch.tsx",
+        "apps/web/src/routes/_staff/despatches/index.tsx",
+        "apps/web/src/routes/_staff/despatches/$despatchNo.tsx"
+      ],
       "gaps": [
+        "Despatchable lines are listed but nothing can be despatched on screen (createDespatch is API only).",
         "One despatch is not held to one delivery address: `listDespatchableLines` cannot filter by delivery address and `createDespatch` does not check that every line's order goes to `deliveryAddressId`.",
         "The 'No Company Details?' choice for the bill of lading (`nocompanyadd`) is not stored.",
         "The number of pallets per row (`nopallets`) is not recorded on despatch lines.",
@@ -1006,7 +1268,12 @@
         "completePurchaseOrderLine",
         "cancelPurchaseOrderLine"
       ],
+      "screens": [
+        "apps/web/src/routes/_staff/purchase-orders/index.tsx",
+        "apps/web/src/routes/_staff/purchase-orders/$poNo.tsx"
+      ],
       "gaps": [
+        "Board purchase orders are shown but cannot be raised or changed on screen (API only).",
         "The board line price does not default from the supplier's material price bands for the quantity (the price lookup by quantity break); it defaults to 0.",
         "A board line is not checked against the grades the supplier supplies (the \"INVALID MATERIAL ENTERED\" rule).",
         "Deliver-to blank (`podeladdress` B) is not supported; `deliverTo` is only company or customer."
@@ -1025,7 +1292,12 @@
         "completePurchaseOrderLine",
         "cancelPurchaseOrderLine"
       ],
+      "screens": [
+        "apps/web/src/routes/_staff/purchase-orders/index.tsx",
+        "apps/web/src/routes/_staff/purchase-orders/$poNo.tsx"
+      ],
       "gaps": [
+        "Stocked-product purchase orders are shown but cannot be raised or changed on screen (API only).",
         "A stocked-product line accepts any finished part; it is not checked to be a bought-in, receive-to-stock spec (the \"NOT A PURCHASED PRODUCT\" rule).",
         "Ordering an older spec version is not flagged (\"THIS IS NOT LATEST VERSION - USE LATEST INSTEAD??\").",
         "No supplier price per product is held, so the line price does not default from a price on file.",
@@ -1046,7 +1318,12 @@
         "completePurchaseOrderLine",
         "cancelPurchaseOrderLine"
       ],
+      "screens": [
+        "apps/web/src/routes/_staff/purchase-orders/index.tsx",
+        "apps/web/src/routes/_staff/purchase-orders/$poNo.tsx"
+      ],
       "gaps": [
+        "Sundry purchase orders are shown but cannot be raised or changed on screen (API only).",
         "Sundry lines have no expense coding (department `expdept`, cost centre `expcc`, nominal `exp1`).",
         "Lines on a foreign-currency PO have no local-currency price, and no exchange rate is held.",
         "The PO document (PDF or email to the supplier, `POPt001e`) and the lock set when it is printed (`orderslocked`) are not built (left for later).",
@@ -1063,7 +1340,12 @@
         "getGoodsReceipt",
         "getPurchaseOrder"
       ],
+      "screens": [
+        "apps/web/src/routes/_staff/goods-in/index.tsx",
+        "apps/web/src/routes/_staff/goods-in/$grnNo.tsx"
+      ],
       "gaps": [
+        "Goods receipts are listed but goods cannot be received on screen (receiveGoods is API only).",
         "One supplier delivery note that covers lines from several POs cannot be booked as one receipt; receiveGoods takes a single PO per GRN.",
         "Lines due in the range do not return their linked jobs' customer or order reference (Linked Jobs, Order Ref)."
       ]
@@ -1078,7 +1360,12 @@
         "getGoodsReceipt",
         "getPurchaseOrder"
       ],
+      "screens": [
+        "apps/web/src/routes/_staff/goods-in/index.tsx",
+        "apps/web/src/routes/_staff/goods-in/$grnNo.tsx"
+      ],
       "gaps": [
+        "Goods receipts are listed but goods cannot be received on screen (receiveGoods is API only).",
         "Cancelling a GRN (`PCKt006` Delete, \"CANCEL Receipt\"), which reverses its pallets and the line's received quantity, is not supported (left for later).",
         "Receipts above the outstanding quantity are accepted with no limit or flag (no over-receipt handling).",
         "Receiving against a complete line is refused outright instead of allowed after confirmation (\"ITEM ALREADY COMPLETE - RECEIVE ARE YOU SURE?\"); the line must be reopened first.",
@@ -1095,7 +1382,12 @@
         "getGoodsReceipt",
         "getPurchaseOrder"
       ],
+      "screens": [
+        "apps/web/src/routes/_staff/goods-in/index.tsx",
+        "apps/web/src/routes/_staff/goods-in/$grnNo.tsx"
+      ],
       "gaps": [
+        "Goods receipts are listed but goods cannot be received on screen (receiveGoods is API only).",
         "Supplier PO lines do not return the linked customer, sales order or customer reference shown per line (Customer, Customer Ref)."
       ]
     },
@@ -1104,6 +1396,9 @@
       "plan": "phase-1",
       "rpcs": [
         "listPurchaseOrderLines"
+      ],
+      "screens": [
+        "apps/web/src/routes/_staff/po-lines.tsx"
       ],
       "gaps": [
         "The supplier acknowledgement flag (`OrderAckn`) and the unacknowledged-only filter are not supported.",
@@ -1129,7 +1424,11 @@
         "machineSchedule",
         "planOperation"
       ],
+      "screens": [
+        "apps/web/src/routes/_staff/schedule.tsx"
+      ],
       "gaps": [
+        "The works order plan is shown but operations cannot be planned or moved on screen (planOperation is API only).",
         "`machineSchedule` does not group load and capacity by planning resource, so the board's resource columns (JSP carrying JLP and JMP, AOL carrying AOS and SLI) cannot be built.",
         "Scheduled operations have no material (board in stock or short) flag.",
         "What-if recalculation without saving and arrears rescheduling (`PCKt020c`) are not supported (left for later).",
@@ -1222,6 +1521,9 @@
       "rpcs": [
         "listOrderLines"
       ],
+      "screens": [
+        "apps/web/src/routes/_staff/order-lines.tsx"
+      ],
       "gaps": [
         "`listOrderLines` has no part-despatched-only filter (`part_despatched_only`).",
         "Outstanding lines cannot include each job's routing (`print_routing`).",
@@ -1235,6 +1537,9 @@
       "rpcs": [
         "listOrderLines",
         "listDespatchableLines"
+      ],
+      "screens": [
+        "apps/web/src/routes/_staff/order-lines.tsx"
       ],
       "gaps": [
         "`listOrderLines` cannot filter a customer code range (`customer` to `customer_to`), only one customer.",
@@ -1259,6 +1564,10 @@
         "listPurchaseOrderLines",
         "listPurchaseOrders"
       ],
+      "screens": [
+        "apps/web/src/routes/_staff/purchase-orders/index.tsx",
+        "apps/web/src/routes/_staff/purchase-orders/$poNo.tsx"
+      ],
       "gaps": [
         "CSV/PDF report output is not built (left for later)."
       ]
@@ -1268,6 +1577,9 @@
       "plan": "phase-1",
       "rpcs": [
         "listPurchaseOrderLines"
+      ],
+      "screens": [
+        "apps/web/src/routes/_staff/po-lines.tsx"
       ],
       "gaps": [
         "Lines cannot be sorted by order date (the report's sequence option); listPurchaseOrderLines always sorts by due date.",
@@ -1294,6 +1606,9 @@
       "plan": "phase-1",
       "rpcs": [
         "minimumStockList"
+      ],
+      "screens": [
+        "apps/web/src/routes/_staff/stock/valuation.tsx"
       ],
       "gaps": [
         "Only one mode exists (free stock plus on order below the minimum); the list cannot show all parts with a minimum, physical stock below it, or available stock less open orders below it.",
@@ -1343,6 +1658,9 @@
       "rpcs": [
         "stockValuation"
       ],
+      "screens": [
+        "apps/web/src/routes/_staff/stock/valuation.tsx"
+      ],
       "gaps": [
         "Finished stock can only be valued at pallet cost, not at selling price, board cost or total spec cost (`value_using`).",
         "The valuation cannot be filtered by customer, style, part range or location.",
@@ -1355,6 +1673,9 @@
       "plan": "phase-1",
       "rpcs": [
         "stockValuation"
+      ],
+      "screens": [
+        "apps/web/src/routes/_staff/stock/valuation.tsx"
       ],
       "gaps": [
         "There is no detailed (per-pallet) material valuation.",
@@ -1500,6 +1821,12 @@
         "listReferenceCodes",
         "upsertReferenceCode",
         "setReferenceCodeActive"
+      ],
+      "screens": [
+        "apps/web/src/routes/_staff/setup/codes.tsx"
+      ],
+      "e2e": [
+        "apps/e2e/tests/codes.spec.ts"
       ],
       "gaps": [
         "The zone price unit (`priceUnit` attribute) is not checked against the unit codes (ValidateUnit/SERdsunits).",

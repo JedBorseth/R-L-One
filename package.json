@@ -9,6 +9,7 @@
   "scripts": {
     "db:down": "docker compose down",
     "db:migrate": "pnpm --filter @rl-one/server migrate",
+    "db:seed": "pnpm --filter @rl-one/server seed",
     "db:up": "tools/db-up.sh",
     "deploy": "alchemy deploy",
     "destroy": "alchemy destroy",

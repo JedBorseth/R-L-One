@@ -1,0 +1,310 @@
+import { useAtomSet } from "@effect/atom-react";
+import { type ReferenceCode, ReferenceCodeKind } from "@rl-one/domain";
+import { createFileRoute } from "@tanstack/react-router";
+import * as Schema from "effect/Schema";
+import { type FormEvent, useState } from "react";
+import { type Column, DataTable } from "@/components/data-table";
+import { CheckboxFilter, FilterBar } from "@/components/filters";
+import { Page, Section } from "@/components/page";
+import { ErrorMessage, QueryView } from "@/components/query-view";
+import { StatusBadge } from "@/components/status-badge";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import { describeExit } from "@/lib/errors";
+import { keys, RlOneClient } from "@/rpc-client";
+
+type Kind = typeof ReferenceCodeKind.Type;
+
+const kindLabels: Record<Kind, string> = {
+  rep: "Reps",
+  sales_coordinator: "Sales coordinators",
+  area: "Areas",
+  classification: "Classifications",
+  market: "Markets",
+  sector: "Sectors",
+  enquiry_source: "Enquiry sources",
+  lapsed_reason: "Lapsed reasons",
+  lost_reason: "Lost reasons",
+  outcome: "Outcomes",
+  delivery_code: "Delivery codes",
+  zone: "Zones",
+  crm_task_type: "CRM task types",
+  unit: "Units",
+  pallet_type: "Pallet types",
+  currency: "Currencies",
+  tax_code: "Tax codes",
+  operation_code: "Operation codes",
+  cost_centre: "Cost centres",
+  outside_process: "Outside processes",
+  reason: "Reasons",
+  operator: "Operators",
+  warehouse: "Warehouses",
+  location: "Stock locations",
+  standard_po_note: "Standard PO notes",
+  charge_type: "Charge types",
+};
+
+const kindOptions = ReferenceCodeKind.literals
+  .map((k) => [k, kindLabels[k]] as const)
+  .sort((a, b) => a[1].localeCompare(b[1]));
+
+const CodesSearch = Schema.Struct({
+  kind: Schema.optional(ReferenceCodeKind),
+  retired: Schema.optional(Schema.Boolean),
+});
+
+export const Route = createFileRoute("/_staff/setup/codes")({
+  validateSearch: Schema.toStandardSchemaV1(CodesSearch),
+  component: CodesPage,
+});
+
+const CODE_PATTERN = /^[A-Za-z0-9 _./-]{1,20}$/;
+
+const upsertAtom = RlOneClient.mutation("upsertReferenceCode");
+const setActiveAtom = RlOneClient.mutation("setReferenceCodeActive");
+
+/** Attributes as compact "key: value" pairs. */
+function attributesText(attributes: Readonly<Record<string, unknown>>) {
+  const entries = Object.entries(attributes);
+  if (entries.length === 0) return "—";
+  return entries
+    .map(
+      ([key, value]) =>
+        `${key}: ${typeof value === "object" ? JSON.stringify(value) : String(value)}`,
+    )
+    .join(" · ");
+}
+
+interface Draft {
+  code: string;
+  description: string;
+  sortOrder: string;
+}
+
+const emptyDraft: Draft = { code: "", description: "", sortOrder: "" };
+
+function CodesPage() {
+  const search = Route.useSearch();
+  const navigate = Route.useNavigate();
+  const setSearch = (patch: Partial<typeof search>) =>
+    navigate({ search: (prev) => ({ ...prev, ...patch }), replace: true });
+  const kind: Kind = search.kind ?? "rep";
+
+  const [draft, setDraft] = useState<Draft>(emptyDraft);
+
+  const atom = RlOneClient.query(
+    "listReferenceCodes",
+    { kind, ...(search.retired ? { includeInactive: true } : {}), limit: 500 },
+    { reactivityKeys: [keys.referenceCodes] },
+  );
+
+  const columns: ReadonlyArray<Column<ReferenceCode>> = [
+    { header: "Code", cell: (c) => <span className="font-mono">{c.code}</span> },
+    { header: "Description", cell: (c) => c.description || "—" },
+    {
+      header: "Attributes",
+      cell: (c) => attributesText(c.attributes),
+      className: "text-muted-foreground max-w-xs whitespace-normal text-xs",
+    },
+    { header: "Sort", cell: (c) => c.sortOrder, numeric: true },
+    { header: "Status", cell: (c) => <StatusBadge status={c.active ? "live" : "inactive"} /> },
+    {
+      header: "",
+      cell: (c) => (
+        <div className="flex justify-end gap-2">
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() =>
+              setDraft({ code: c.code, description: c.description, sortOrder: String(c.sortOrder) })
+            }
+          >
+            Edit
+          </Button>
+          <ActiveButton code={c} />
+        </div>
+      ),
+    },
+  ];
+
+  return (
+    <Page
+      title="Code tables"
+      description="The small code lists other records refer to. Kind-specific attributes (unit per-value, tax rate, margin range, delivery price) are shown here but set through the API for now. Codes are never deleted: retire them instead."
+    >
+      <FilterBar>
+        <div className="grid gap-1.5">
+          <Label htmlFor="code-kind">Code table</Label>
+          <Select
+            value={kind}
+            onValueChange={(next) => {
+              setDraft(emptyDraft);
+              setSearch({ kind: next as Kind });
+            }}
+          >
+            <SelectTrigger id="code-kind" className="w-56">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {kindOptions.map(([value, text]) => (
+                <SelectItem key={value} value={value}>
+                  {text}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </div>
+        <CheckboxFilter
+          label="Include retired"
+          checked={search.retired ?? false}
+          onChange={(retired) => setSearch({ retired: retired || undefined })}
+        />
+      </FilterBar>
+      <CodeForm kind={kind} draft={draft} setDraft={setDraft} />
+      <Section title={kindLabels[kind]}>
+        <QueryView atom={atom}>
+          {(codes) => (
+            <DataTable
+              rows={codes}
+              columns={columns}
+              rowKey={(c) => c.code}
+              limit={500}
+              empty="No codes in this table yet."
+            />
+          )}
+        </QueryView>
+      </Section>
+    </Page>
+  );
+}
+
+function ActiveButton({ code }: { code: ReferenceCode }) {
+  const setActive = useAtomSet(setActiveAtom, { mode: "promiseExit" });
+  const [pending, setPending] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const toggle = async () => {
+    setPending(true);
+    setError(null);
+    const exit = await setActive({
+      payload: { kind: code.kind, code: code.code, active: !code.active },
+      reactivityKeys: [keys.referenceCodes],
+    });
+    setPending(false);
+    setError(describeExit(exit));
+  };
+  return (
+    <span className="flex items-center gap-2">
+      {error && <span className="text-destructive text-xs">{error}</span>}
+      <Button variant="ghost" size="sm" onClick={toggle} disabled={pending}>
+        {code.active ? "Retire" : "Restore"}
+      </Button>
+    </span>
+  );
+}
+
+function CodeForm({
+  kind,
+  draft,
+  setDraft,
+}: {
+  kind: Kind;
+  draft: Draft;
+  setDraft: (draft: Draft) => void;
+}) {
+  const upsert = useAtomSet(upsertAtom, { mode: "promiseExit" });
+  const [error, setError] = useState<string | null>(null);
+  const [saved, setSaved] = useState<string | null>(null);
+  const [pending, setPending] = useState(false);
+
+  const submit = async (event: FormEvent) => {
+    event.preventDefault();
+    setSaved(null);
+    const code = draft.code.trim();
+    if (!CODE_PATTERN.test(code)) {
+      setError("Codes are 1–20 characters: letters, digits, spaces and _ . / -");
+      return;
+    }
+    const sortText = draft.sortOrder.trim();
+    const sortOrder = sortText === "" ? undefined : Number(sortText);
+    if (sortOrder !== undefined && !Number.isInteger(sortOrder)) {
+      setError("Sort order is a whole number.");
+      return;
+    }
+    setError(null);
+    setPending(true);
+    const exit = await upsert({
+      payload: {
+        kind,
+        code,
+        description: draft.description.trim(),
+        ...(sortOrder !== undefined ? { sortOrder } : {}),
+      },
+      reactivityKeys: [keys.referenceCodes],
+    });
+    setPending(false);
+    const message = describeExit(exit);
+    if (message) {
+      setError(message);
+      return;
+    }
+    setSaved(`Saved ${code}.`);
+    setDraft(emptyDraft);
+  };
+
+  return (
+    <Section
+      title="Add or change a code"
+      description="Saving an existing code changes its description and sort order."
+    >
+      <form onSubmit={submit} className="flex flex-col gap-4 sm:flex-row sm:items-end">
+        <div className="grid gap-2 sm:w-40">
+          <Label htmlFor="code-code">Code</Label>
+          <Input
+            id="code-code"
+            value={draft.code}
+            onChange={(e) => setDraft({ ...draft, code: e.target.value })}
+          />
+        </div>
+        <div className="grid flex-1 gap-2">
+          <Label htmlFor="code-description">Description</Label>
+          <Input
+            id="code-description"
+            value={draft.description}
+            onChange={(e) => setDraft({ ...draft, description: e.target.value })}
+          />
+        </div>
+        <div className="grid gap-2 sm:w-28">
+          <Label htmlFor="code-sort">Sort order</Label>
+          <Input
+            id="code-sort"
+            inputMode="numeric"
+            value={draft.sortOrder}
+            onChange={(e) => setDraft({ ...draft, sortOrder: e.target.value })}
+          />
+        </div>
+        <Button type="submit" disabled={pending}>
+          Save
+        </Button>
+        {(draft.code || draft.description || draft.sortOrder) && (
+          <Button type="button" variant="ghost" onClick={() => setDraft(emptyDraft)}>
+            Clear
+          </Button>
+        )}
+      </form>
+      {error && (
+        <div className="mt-3">
+          <ErrorMessage message={error} />
+        </div>
+      )}
+      {saved && <p className="text-muted-foreground mt-3 text-sm">{saved}</p>}
+    </Section>
+  );
+}

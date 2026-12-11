@@ -1,6 +1,7 @@
 import { RegistryProvider } from "@effect/atom-react";
 import { createRootRoute, HeadContent, Outlet, Scripts } from "@tanstack/react-router";
 import type { ReactNode } from "react";
+import { TooltipProvider } from "@/components/ui/tooltip";
 import styles from "../styles.css?url";
 
 export const Route = createRootRoute({
@@ -20,7 +21,9 @@ function RootComponent() {
     <Document>
       {/* One atom registry for the app; every AtomRpc query resolves here. */}
       <RegistryProvider>
-        <Outlet />
+        <TooltipProvider delayDuration={0}>
+          <Outlet />
+        </TooltipProvider>
       </RegistryProvider>
     </Document>
   );
