@@ -1,4 +1,4 @@
-"""Copy everything RL One needs out of OrderlineBOX into a snapshot directory, read-only.
+"""Copy everything OrderlineBOX can show out of it into a snapshot directory, read-only.
 
 Run it with the OrderlineConnector's environment, which holds the client and the login
 (`.env` in the connector checkout); this script never sees or stores a password:
@@ -18,14 +18,17 @@ picks up where it stopped: run the same command again. ``--only`` re-runs some s
 ``--refresh`` reads records again even if they are on disk, ``--limit`` caps each detail
 stage for a smoke test.
 
-The snapshot format (one JSON file per record, ``manifest.json`` at the top) is what
-``pnpm import:orderline`` reads; see docs/orderline-migration.md.
+The snapshot is the archive: every list, report and record the connector can read, whether
+or not RL One imports it yet. ``pnpm import:orderline`` loads what RL One has tables for, and
+``archive.py`` (or ``--archive``) loads all of it into one SQLite file; see
+docs/orderline-migration.md.
 """
 
 from __future__ import annotations
 
 import argparse
 import asyncio
+import base64
 import hashlib
 import json
 import logging
@@ -40,6 +43,11 @@ from pathlib import Path
 from typing import Any, Protocol
 
 log = logging.getLogger("orderline-export")
+
+# Exit codes, so a service manager restarts the script after a crash but not when a restart
+# cannot help (systemd: RestartPreventExitStatus=2 3).
+EXIT_REFUSED = 2  # a check refused the run (a write on the allowlist, a path in a repo...)
+EXIT_LOGIN = 3  # OrderlineBOX refused the login: retrying could lock the account
 
 FORMAT = "rl-one-orderline-snapshot"
 FORMAT_VERSION = 1
@@ -56,35 +64,34 @@ READ_OPERATIONS = frozenset(
         "get_spec",
         "spec_prices",
         "get_spec_notes",
+        "get_spec_records",
         "get_sales_order",
         "get_job",
+        "get_operation_bookings",
         "get_despatches",
+        "list_trips",
+        "get_trip",
         "get_purchase_order",
         "get_stock_pallets",
         "get_invoice",
         "get_invoice_status",
         "get_production_calendar",
+        "get_quality_report",
+        "customer_quote_requests",
+        "customer_order_requests",
+        "list_runs",
     }
 )
-
-# Report and export screens (vetted read-only by the connector: Print/Export only spools a
-# file on the OrderlineBOX server).
-REPORTS = frozenset(
-    {
-        "export-specifications",
-        "export-customer-contacts",
-        "export-supplier-contacts",
-        "material-prices",
-        "styles",
-        "finished-stock",
-        "material-stock",
-        "located-stock",
-    }
-)
+# Registered as reads but they print or render a document, which OrderlineBOX may record
+# (e.g. "job sheet printed"). Never called, even if they show up in READ_OPERATIONS.
+NEVER = frozenset({"pallet_labels", "job_sheet", "despatch_note", "quote_document"})
 
 FAR_FUTURE = "2099-12-31"
 
 # (snapshot name, enquiry key, params). `{since}` / `{today}` are filled in at run time.
+# A list whose params hold `{from}` / `{to}` is read one calendar year at a time from
+# --since (the last year runs to FAR_FUTURE) and saved as one list, so no read is long
+# enough to hit the page cap.
 LISTS: tuple[tuple[str, str, dict[str, Any]], ...] = (
     ("customers", "customers", {}),
     ("prospects", "prospects", {}),
@@ -98,23 +105,89 @@ LISTS: tuple[tuple[str, str, dict[str, Any]], ...] = (
     ("stock-board", "stock-board", {}),
     ("stock", "stock", {"kind": "all"}),
     ("crm-task-types", "crm-task-types", {}),
-    ("crm-tasks-outstanding", "crm-tasks", {"status": "outstanding", "due_by": FAR_FUTURE}),
+    (
+        "crm-tasks-outstanding",
+        "crm-tasks",
+        {"status": "outstanding", "due_by": FAR_FUTURE},
+    ),
     ("crm-tasks-complete", "crm-tasks", {"status": "complete", "due_by": FAR_FUTURE}),
     ("invoices", "invoices", {}),
     ("credit-notes", "invoices", {"credit_notes": True}),
     ("invoices-awaiting-printing", "invoices-awaiting-printing", {}),
     ("invoices-not-updated", "invoices-not-updated", {}),
-    ("orders-by-date", "orders-by-date", {"date_from": "{since}", "date_to": "{today}"}),
+    ("orders-by-date", "orders-by-date", {"date_from": "{from}", "date_to": "{to}"}),
     (
         "po-order-book",
         "po-order-book",
-        {"date_from": "{since}", "date_to": "{today}", "category": "all"},
+        {"date_from": "{from}", "date_to": "{to}", "category": "all"},
     ),
-    ("despatch-history", "despatch-history", {"date_from": "{since}", "date_to": "{today}"}),
+    (
+        "despatch-history",
+        "despatch-history",
+        {"date_from": "{from}", "date_to": "{to}"},
+    ),
+    # Kept in the archive; RL One does not import these yet.
+    ("samples", "samples", {}),
+    ("quality-reports", "quality-reports", {}),
+    ("specs-awaiting-approval", "specs-awaiting-approval", {}),
+    ("outstanding-job-sheets", "outstanding-job-sheets", {"due_by": FAR_FUTURE}),
+    ("job-status-wip", "job-status", {"due_by": FAR_FUTURE, "job_type": "wip"}),
+    (
+        "job-status-uncompleted",
+        "job-status",
+        {"due_by": FAR_FUTURE, "job_type": "uncompleted"},
+    ),
+    (
+        "job-status-unprinted",
+        "job-status",
+        {"due_by": FAR_FUTURE, "job_type": "unprinted"},
+    ),
+    ("production-plan", "production-plan", {"due_from": "{from}", "due_to": "{to}"}),
+    (
+        "delivery-requirements",
+        "delivery-requirements",
+        {"due_from": "{from}", "due_to": "{to}", "report": "all"},
+    ),
+    (
+        "delivery-schedule",
+        "delivery-schedule",
+        {"due_from": "{from}", "due_to": "{to}"},
+    ),
+    ("delivery-schedule-by-day", "delivery-schedule-by-day", {}),
+    (
+        "collection-schedule",
+        "collection-schedule",
+        {
+            "due_from": "{from}",
+            "due_to": "{to}",
+            "statuses": ["on_order", "ready", "collected", "late"],
+        },
+    ),
+    (
+        "board-shortages",
+        "board-shortages",
+        {"date_from": "{today}", "date_to": FAR_FUTURE},
+    ),
+    ("employee-kpi", "employee-kpi", {"date_from": "{from}", "date_to": "{to}"}),
+    ("works-order-plan", "works-order-plan", {}),
+    ("machine-plan", "machine-plan", {}),
 )
-ENQUIRIES = frozenset(key for _, key, _ in LISTS)
+# Enquiries read once per customer, supplier or machine (stage `account_history`). They
+# list every order and purchase order whatever its date, so history older than --since
+# is still found.
+PER_ACCOUNT = (
+    ("orders-by-customer", "customers", "customer"),
+    ("order-history-by-spec", "customers", "customer"),
+    ("purchase-orders-by-supplier", "suppliers", "supplier"),
+    ("machine-jobs", "machines", "machine"),
+    ("machine-work-to", "machines", "machine"),
+)
+ENQUIRIES = frozenset([key for _, key, _ in LISTS] + [key for key, _, _ in PER_ACCOUNT])
 
-# (snapshot name, report key, params)
+# Report and export screens (vetted read-only by the connector: Print/Export only spools a
+# file on the OrderlineBOX server). CSV where the report has it, else the PDF.
+# (snapshot name, report key, params), each run once. `reports` holds what RL One imports;
+# `other_reports` the rest, for the archive.
 REPORT_RUNS: tuple[tuple[str, str, dict[str, Any]], ...] = (
     ("export-specifications", "export-specifications", {}),
     ("export-customer-contacts", "export-customer-contacts", {}),
@@ -126,16 +199,161 @@ REPORT_RUNS: tuple[tuple[str, str, dict[str, Any]], ...] = (
     ("located-stock-finished", "located-stock", {"type": "finished"}),
     ("located-stock-raw-material", "located-stock", {"type": "raw_material"}),
 )
+OTHER_REPORTS: tuple[tuple[str, str, dict[str, Any]], ...] = (
+    ("export-marketing-contacts", "export-marketing-contacts", {}),
+    ("spec-price-list", "spec-price-list", {"status": "all"}),
+    (
+        "spec-price-list-special",
+        "spec-price-list",
+        {"status": "all", "special_prices": True},
+    ),
+    ("stock-product-prices", "stock-product-prices", {}),
+    ("finished-stock-valuation-board-cost", "finished-stock-valuation", {}),
+    (
+        "finished-stock-valuation-total-cost",
+        "finished-stock-valuation",
+        {"value_using": "total_cost"},
+    ),
+    (
+        "finished-stock-valuation-selling-price",
+        "finished-stock-valuation",
+        {"value_using": "selling_price"},
+    ),
+    ("material-stock-valuation", "material-stock-valuation", {"detailed": True}),
+    ("material-wip-valuation", "material-wip-valuation", {}),
+    ("minimum-stock", "minimum-stock", {}),
+    ("customer-stock-retention", "customer-stock-retention", {}),
+    ("customer-location-stock", "customer-location-stock", {}),
+    ("customer-stock-status", "customer-stock-status", {"order_detail": True}),
+    ("customer-status", "customer-status", {}),
+    ("outstanding-orders", "outstanding-orders", {}),
+    (
+        "outstanding-orders-by-customer",
+        "outstanding-orders-by-customer",
+        {"show": "value"},
+    ),
+    ("outstanding-purchase-orders", "outstanding-purchase-orders", {}),
+    ("unallocated-purchase-receipts", "unallocated-purchase-receipts", {}),
+)
+# Reports over a period, run once per calendar year from --since (stage `history_reports`,
+# key `<name>-<year>`). `{from}`/`{to}` are the year's first and last day, `{year}` the year
+# as a number and `{year_text}` as text.
+HISTORY_REPORTS: tuple[tuple[str, str, dict[str, Any]], ...] = (
+    ("export-invoices", "export-invoices", {"date_from": "{from}", "date_to": "{to}"}),
+    ("order-intake", "order-intake", {"date_from": "{from}", "date_to": "{to}"}),
+    ("markup-analysis", "markup-analysis", {"date_from": "{from}", "date_to": "{to}"}),
+    (
+        "invoice-analysis",
+        "invoice-analysis",
+        {"date_from": "{from}", "date_to": "{to}", "summary_only": False},
+    ),
+    (
+        "gross-profit",
+        "gross-profit",
+        {"date_from": "{from}", "date_to": "{to}", "sequence": "invoice"},
+    ),
+    (
+        "customer-sales-volume",
+        "customer-sales-volume",
+        {"date_from": "{from}", "date_to": "{to}"},
+    ),
+    ("sales-valuation-sales", "sales-valuation", {"year": "{year}", "report": "sales"}),
+    ("sales-valuation-cost", "sales-valuation", {"year": "{year}", "report": "cost"}),
+    (
+        "sales-valuation-margin",
+        "sales-valuation",
+        {"year": "{year}", "report": "margin"},
+    ),
+    (
+        "sales-by-product-value",
+        "sales-by-product",
+        {"year": "{year_text}", "detail": "value"},
+    ),
+    (
+        "sales-by-product-volume",
+        "sales-by-product",
+        {"year": "{year_text}", "detail": "volume"},
+    ),
+    ("valuation-by-rep", "valuation-by-rep", {"year": "{year_text}"}),
+    (
+        "quote-conversion",
+        "quote-conversion",
+        {"date_from": "{from}", "date_to": "{to}"},
+    ),
+    (
+        "purchase-orders-by-supplier",
+        "purchase-orders-by-supplier",
+        {"date_from": "{from}", "date_to": "{to}"},
+    ),
+    (
+        "board-receipts-by-grade",
+        "board-receipts-by-grade",
+        {"date_from": "{from}", "date_to": "{to}"},
+    ),
+    (
+        "supplier-returns",
+        "supplier-returns",
+        {"date_from": "{from}", "date_to": "{to}"},
+    ),
+    (
+        "outstanding-supplier-quotes",
+        "outstanding-supplier-quotes",
+        {"date_from": "{from}", "date_to": "{to}"},
+    ),
+    (
+        "supplier-performance",
+        "supplier-performance",
+        {"due_from": "{from}", "due_to": "{to}"},
+    ),
+    (
+        "production-valuation",
+        "production-valuation",
+        {"date_from": "{from}", "date_to": "{to}", "analyse_by": "works_order"},
+    ),
+    (
+        "production-report",
+        "production-report",
+        {"date_from": "{from}", "date_to": "{to}"},
+    ),
+    ("downtime", "downtime", {"date_from": "{from}", "date_to": "{to}"}),
+    (
+        "material-conversion-efficiency",
+        "material-conversion-efficiency",
+        {"date_from": "{from}", "date_to": "{to}"},
+    ),
+    (
+        "production-efficiency",
+        "production-efficiency",
+        {"date_from": "{from}", "date_to": "{to}"},
+    ),
+    (
+        "weight-despatched",
+        "weight-despatched",
+        {"date_from": "{from}", "date_to": "{to}"},
+    ),
+    (
+        "board-volume-despatched",
+        "board-volume-despatched",
+        {"date_from": "{from}", "date_to": "{to}"},
+    ),
+)
+REPORTS = frozenset(key for _, key, _ in REPORT_RUNS + OTHER_REPORTS + HISTORY_REPORTS)
 MAX_PAGES = 500
 MAX_ROWS = 50_000
+STOCK_MOVEMENTS = 100  # the most stock audit entries get_stock_pallets returns
 
+# In order: the bulk reads first (a few hundred requests that hold most of the data), then
+# one request per record. Stages after `calendars` only feed the archive.
 STAGES = (
     "reference",
     "lists",
     "reports",
+    "other_reports",
+    "history_reports",
     "customers",
     "prospects",
     "suppliers",
+    "account_history",
     "specs",
     "sales_orders",
     "jobs",
@@ -144,6 +362,10 @@ STAGES = (
     "stock",
     "invoices",
     "calendars",
+    "trips",
+    "quality",
+    "live",
+    "stock_history",
 )
 
 
@@ -178,6 +400,7 @@ def check_read_only() -> None:
         for name in sorted(READ_OPERATIONS)
         if name not in by_name or by_name[name].writes
     ]
+    problems += [f"operation {name!r} prints" for name in sorted(READ_OPERATIONS & NEVER)]
     problems += [f"enquiry {k!r} is unknown" for k in ENQUIRIES if k not in ENQUIRIES_BY_KEY]
     problems += [f"report {k!r} is unknown" for k in REPORTS if k not in REPORTS_BY_KEY]
     if problems:
@@ -227,7 +450,7 @@ class ConnectorSource:
             raise PermanentError(f"HTTP {exc.response.status_code}") from exc
         except (httpx.TransportError, SessionExpiredError, ServerFileError) as exc:
             raise TransientError(f"{type(exc).__name__}: {exc}") from exc
-        return result.model_dump(mode="json")
+        return jsonable(result)
 
     async def enquiry(self, key: str, params: dict[str, Any]) -> dict[str, Any]:
         from orderline_connector.screens.engine import run_enquiry
@@ -246,19 +469,37 @@ class ConnectorSource:
         if key not in REPORTS:
             raise AssertionError(f"report {key!r} is not on the allowlist")
         report = BY_KEY[key]
-        extra = {"format": "csv"} if "format" in report.params.model_fields else {}
-        model = report.params.model_validate({"max_rows": MAX_ROWS, **extra, **params})
+        fields = report.params.model_fields
+        extra: dict[str, Any] = {}
+        if "format" in fields:
+            extra["format"] = "csv" if "csv" in report.formats else "pdf"
+        if "max_rows" in fields:
+            extra["max_rows"] = MAX_ROWS
+        model = report.params.model_validate({**extra, **params})
         return await self._guard(lambda: run_report(self.client, report, model))
 
     async def operation(self, name: str, args: dict[str, Any]) -> dict[str, Any]:
         from orderline_connector.writes.registry import OPERATIONS
 
-        if name not in READ_OPERATIONS:
+        if name not in READ_OPERATIONS or name in NEVER:
             raise AssertionError(f"operation {name!r} is not on the allowlist")
         op = next(o for o in OPERATIONS if o.name == name)
         if op.writes:  # checked at startup too; never call a write
             raise AssertionError(f"operation {name!r} writes")
         return await self._guard(lambda: op.call(self.client, args))
+
+
+def jsonable(result: Any) -> dict[str, Any]:
+    """A connector result as plain JSON. A PDF (reports that only print) is kept whole,
+    base64-encoded; archive.py stores it as a file."""
+    pdf = getattr(result, "pdf", None)
+    if isinstance(pdf, bytes):
+        return {
+            "filename": result.filename,
+            "summary": getattr(result, "summary", ""),
+            "pdf_base64": base64.b64encode(pdf).decode("ascii"),
+        }
+    return result.model_dump(mode="json")
 
 
 # ---- pacing and retries ----------------------------------------------------------------
@@ -336,9 +577,9 @@ class Store:
         d = self.root / stage
         return [json.loads(p.read_text()) for p in sorted(d.glob("*.json"))] if d.exists() else []
 
-    def list_rows(self, name: str) -> list[dict[str, Any]]:
-        record = self.read("lists", name)
-        return list(record["data"]["rows"]) if record else []
+    def list_rows(self, name: str, stage: str = "lists") -> list[dict[str, Any]]:
+        record = self.read(stage, name)
+        return list(record["data"].get("rows") or []) if record else []
 
 
 # ---- the run ---------------------------------------------------------------------------
@@ -426,50 +667,126 @@ class Extractor:
             return None, False, str(exc)
 
     # ---- stages ------------------------------------------------------------------------
+    def _years(self) -> list[tuple[int, str, str]]:
+        """(year, first day, last day) from --since to this year; the last runs to
+        FAR_FUTURE so lists by due date take in what is planned ahead."""
+        out = []
+        for year in range(self.since.year, self.today.year + 1):
+            first = max(self.since, date(year, 1, 1)).isoformat()
+            last = FAR_FUTURE if year == self.today.year else f"{year}-12-31"
+            out.append((year, first, last))
+        return out
+
+    def _fill(self, params: dict[str, Any], **values: Any) -> dict[str, Any]:
+        fill = {"{since}": self.since.isoformat(), "{today}": self.today.isoformat()}
+        fill.update({f"{{{k}}}": v for k, v in values.items()})
+        return {k: fill.get(v, v) if isinstance(v, str) else v for k, v in params.items()}
+
+    def _enquiry(self, key: str, params: dict[str, Any]) -> Callable[[], Awaitable[Any]]:
+        return lambda: self.pacer.call(key, lambda: self.source.enquiry(key, params))
+
+    def _report(self, key: str, params: dict[str, Any]) -> Callable[[], Awaitable[Any]]:
+        return lambda: self.pacer.call(key, lambda: self.source.report(key, params))
+
+    def _flag_truncated(self, stage: str, name: str) -> None:
+        record = self.store.read(stage, name)
+        if record and record["data"].get("truncated"):
+            self.results[stage].errors.append({"key": name, "error": "truncated"})
+            self._log_error(stage, name, "truncated: the screen or report has more rows")
+
     async def reference(self) -> None:
         for table in self.source.reference_tables():
             await self._record("reference", table, self._op("reference_data", {"table": table}))
 
     async def lists(self) -> None:
-        fill = {"{since}": self.since.isoformat(), "{today}": self.today.isoformat()}
         for name, key, params in LISTS:
-            p = {k: fill.get(v, v) if isinstance(v, str) else v for k, v in params.items()}
-            await self._record(
-                "lists",
-                name,
-                lambda key=key, p=p: self.pacer.call(key, lambda: self.source.enquiry(key, p)),
-            )
-            record = self.store.read("lists", name)
-            if record and record["data"].get("truncated"):
-                self.results["lists"].errors.append({"key": name, "error": "truncated"})
+            if "{from}" in params.values():
+
+                async def read(key: str = key, params: dict[str, Any] = params) -> dict[str, Any]:
+                    merged: dict[str, Any] = {}
+                    chunks = []
+                    for _, first, last in self._years():
+                        part = await self._enquiry(
+                            key, self._fill(params, to=last, **{"from": first})
+                        )()
+                        merged = merged or {k: v for k, v in part.items() if k != "rows"}
+                        merged.setdefault("rows", []).extend(part.get("rows") or [])
+                        merged["truncated"] = bool(merged.get("truncated") or part.get("truncated"))
+                        chunks.append(
+                            {
+                                "from": first,
+                                "to": last,
+                                "rows": len(part.get("rows") or []),
+                                "truncated": bool(part.get("truncated")),
+                            }
+                        )
+                    merged["row_count"] = len(merged.get("rows", []))
+                    merged["chunks"] = chunks
+                    return merged
+
+                await self._record("lists", name, read)
+            else:
+                await self._record("lists", name, self._enquiry(key, self._fill(params)))
+            self._flag_truncated("lists", name)
 
     async def reports(self) -> None:
         for name, key, params in REPORT_RUNS:
-            await self._record(
-                "reports",
-                name,
-                lambda key=key, p=params: self.pacer.call(key, lambda: self.source.report(key, p)),
-            )
+            await self._record("reports", name, self._report(key, self._fill(params)))
+            self._flag_truncated("reports", name)
+
+    async def other_reports(self) -> None:
+        for name, key, params in OTHER_REPORTS:
+            await self._record("other_reports", name, self._report(key, self._fill(params)))
+            self._flag_truncated("other_reports", name)
+
+    async def history_reports(self) -> None:
+        for name, key, params in HISTORY_REPORTS:
+            for year, first, _ in self._years():
+                last = min(date(year, 12, 31), self.today).isoformat()
+                filled = self._fill(
+                    params, to=last, year=year, year_text=str(year), **{"from": first}
+                )
+                await self._record("history_reports", f"{name}-{year}", self._report(key, filled))
+                self._flag_truncated("history_reports", f"{name}-{year}")
 
     async def _each(self, stage: str, op: str, arg: str, keys: Iterable[str]) -> None:
         for key in unique(keys):
             await self._record(stage, key, self._op(op, {arg: key}))
 
+    def _codes(self, list_name: str) -> list[str]:
+        return unique(r.get("code") for r in self.store.list_rows(list_name))
+
     async def customers(self) -> None:
-        codes = (r["code"] for r in self.store.list_rows("customers"))
-        await self._each("customers", "get_customer", "code", codes)
+        await self._each("customers", "get_customer", "code", self._codes("customers"))
 
     async def prospects(self) -> None:
-        codes = (r["code"] for r in self.store.list_rows("prospects"))
-        await self._each("prospects", "get_prospect", "code", codes)
+        await self._each("prospects", "get_prospect", "code", self._codes("prospects"))
 
     async def suppliers(self) -> None:
-        codes = (r["code"] for r in self.store.list_rows("suppliers"))
-        await self._each("suppliers", "get_supplier", "code", codes)
+        await self._each("suppliers", "get_supplier", "code", self._codes("suppliers"))
+
+    async def account_history(self) -> None:
+        for key, list_name, arg in PER_ACCOUNT:
+            for code in self._codes(list_name):
+                name = f"{key}_{code}"
+                await self._record("account_history", name, self._enquiry(key, {arg: code}))
+                self._flag_truncated("account_history", name)
+
+    def _history_rows(self, *keys: str) -> list[dict[str, Any]]:
+        rows: list[dict[str, Any]] = []
+        for record in self.store.records("account_history"):
+            if record["key"].split("_", 1)[0] in keys:
+                rows += record["data"].get("rows") or []
+        return rows
+
+    def _spec_refs(self) -> list[str]:
+        return unique(
+            [r.get("spec_ref") for r in self.store.list_rows("specifications")]
+            + [r.get("spec_ref") for r in self.store.list_rows("samples")]
+        )
 
     async def specs(self) -> None:
-        refs = unique(r["spec_ref"] for r in self.store.list_rows("specifications"))
-        for ref in refs:
+        for ref in self._spec_refs():
 
             async def read(ref: str = ref) -> dict[str, Any]:
                 spec = await self._op("get_spec", {"spec_ref": ref})()
@@ -480,22 +797,54 @@ class Extractor:
                 notes, ok2, e2 = await self._optional(
                     "get_spec_notes", {"spec_ref": ref, "version": version}
                 )
-                errors = {k: v for k, v in (("prices", e1), ("notes", e2)) if v}
+                records, ok3, e3 = await self._optional(
+                    "get_spec_records", {"spec_ref": ref, "version": version}
+                )
+                errors = {k: v for k, v in (("prices", e1), ("notes", e2), ("records", e3)) if v}
+                complete = ok1 and ok2 and ok3
+                # Earlier versions: their prices and notes (get_spec reads only the latest).
+                history: dict[str, Any] = {}
+                for row in (records or {}).get("versions") or []:
+                    v = row.get("version")
+                    if not v or v == version or str(v) in history:
+                        continue
+                    old_prices, ok4, e4 = await self._optional(
+                        "spec_prices", {"spec_ref": ref, "version": v}
+                    )
+                    old_notes, ok5, e5 = await self._optional(
+                        "get_spec_notes", {"spec_ref": ref, "version": v}
+                    )
+                    history[str(v)] = {
+                        "prices": old_prices,
+                        "notes": old_notes,
+                        "errors": {k: e for k, e in (("prices", e4), ("notes", e5)) if e},
+                    }
+                    complete = complete and ok4 and ok5
                 return {
                     "spec": spec,
                     "prices": prices,
                     "notes": notes,
+                    "records": records,
+                    "versions": history,
                     "errors": errors,
-                    "_complete": ok1 and ok2,
+                    "_complete": complete,
                 }
 
             await self._record("specs", ref, read)
 
     def _order_numbers(self) -> list[str]:
         numbers = [r.get("sales_order") for r in self.store.list_rows("orders-by-date")]
-        for name in ("invoices", "despatch-history", "invoices-not-updated"):
+        for name in (
+            "invoices",
+            "despatch-history",
+            "invoices-not-updated",
+            "po-order-book",
+        ):
             numbers += [r.get("sales_order") for r in self.store.list_rows(name)]
-        numbers += [r.get("sales_order") for r in self.store.list_rows("po-order-book")]
+        numbers += [
+            r.get("sales_order")
+            for r in self._history_rows("orders-by-customer", "order-history-by-spec")
+        ]
         return [n for n in unique(numbers) if n and n.strip("0")]
 
     async def sales_orders(self) -> None:
@@ -507,13 +856,36 @@ class Extractor:
             order = record["data"]
             for line in order.get("lines", []):
                 lines.append(
-                    {**line, "sales_order": order["sales_order"], "n": len(order["lines"])}
+                    {
+                        **line,
+                        "sales_order": order["sales_order"],
+                        "n": len(order["lines"]),
+                    }
                 )
         return lines
 
+    async def _bookings(self, job: dict[str, Any]) -> tuple[list[Any], bool, dict[str, str]]:
+        """Every booking on each of the job's operations that has any."""
+        bookings, complete, errors = [], True, {}
+        for op in job.get("operations") or []:
+            if not (op.get("booked_qty") or str(op.get("last_booked") or "").strip()):
+                continue
+            seq = str(op.get("sequence"))
+            data, ok, error = await self._optional(
+                "get_operation_bookings",
+                {"works_order": job["works_order"], "operation": seq},
+            )
+            complete = complete and ok
+            if data is not None:
+                bookings.append(data)
+            if error:
+                errors[seq] = error
+        return bookings, complete, errors
+
     async def jobs(self) -> None:
         """A line's job is usually numbered as the order (one-line orders) or order + line
-        (`30014602`). Both are tried; the job must be for the line's spec."""
+        (`30014602`). Both are tried; the job must be for the line's spec. Each job comes
+        with its operations' booking history."""
         for line in self._order_lines():
             if str(line.get("routing", "")).strip().upper() == "BOUGHT IN":
                 continue
@@ -526,7 +898,10 @@ class Extractor:
                 candidates = [f"{so}01", so]
 
             async def read(
-                so: str = so, n: int = n, candidates: list[str] = candidates, line: dict = line
+                so: str = so,
+                n: int = n,
+                candidates: list[str] = candidates,
+                line: dict = line,
             ) -> dict[str, Any]:
                 tried = []
                 complete = True
@@ -535,7 +910,16 @@ class Extractor:
                     complete = complete and ok
                     tried.append({"works_order": wo, "error": error})
                     if job and job.get("spec_ref") == line.get("spec_ref"):
-                        return {"sales_order": so, "line": n, "job": job, "tried": tried}
+                        bookings, ok, errors = await self._bookings(job)
+                        return {
+                            "sales_order": so,
+                            "line": n,
+                            "job": job,
+                            "tried": tried,
+                            "bookings": bookings,
+                            "errors": errors,
+                            "_complete": ok,
+                        }
                 return {
                     "sales_order": so,
                     "line": n,
@@ -557,35 +941,56 @@ class Extractor:
                 self._op("get_despatches", {"sales_order": so, "line": str(n)}),
             )
 
-    async def purchase_orders(self) -> None:
-        pos = (r.get("purchase_order") for r in self.store.list_rows("po-order-book"))
-        await self._each("purchase_orders", "get_purchase_order", "purchase_order", pos)
+    def _po_numbers(self) -> list[str]:
+        pos = [r.get("purchase_order") for r in self.store.list_rows("po-order-book")]
+        pos += [r.get("purchase_order") for r in self._history_rows("purchase-orders-by-supplier")]
+        return unique(pos)
 
-    async def stock(self) -> None:
+    async def purchase_orders(self) -> None:
+        await self._each(
+            "purchase_orders", "get_purchase_order", "purchase_order", self._po_numbers()
+        )
+
+    def _stock_parts(self, *, in_stock: bool) -> list[tuple[str, str]]:
         parts: list[tuple[str, str]] = []
-        for row in self.store.list_rows("stock"):
-            if (row.get("stock") or 0) != 0 and row.get("part_no"):
-                kind = "board" if row.get("kind") == "material" else "finished"
-                parts.append((kind, row["part_no"]))
-        for row in self.store.list_rows("stock-board"):
-            if (row.get("stock") or 0) != 0 and row.get("part_no"):
-                parts.append(("board", row["part_no"]))
-        for kind, part_no in unique(parts):
+        for name in ("stock", "stock-board"):
+            for row in self.store.list_rows(name):
+                if not row.get("part_no") or ((row.get("stock") or 0) != 0) != in_stock:
+                    continue
+                board = name == "stock-board" or row.get("kind") == "material"
+                parts.append(("board" if board else "finished", row["part_no"]))
+        return unique(parts)
+
+    async def _pallets(self, stage: str, parts: list[tuple[str, str]]) -> None:
+        for kind, part_no in parts:
             await self._record(
-                "stock",
+                stage,
                 f"{kind}-{part_no}",
-                self._op("get_stock_pallets", {"part_no": part_no, "kind": kind, "movements": 0}),
+                self._op(
+                    "get_stock_pallets",
+                    {"part_no": part_no, "kind": kind, "movements": STOCK_MOVEMENTS},
+                ),
             )
 
-    async def invoices(self) -> None:
+    async def stock(self) -> None:
+        await self._pallets("stock", self._stock_parts(in_stock=True))
+
+    async def stock_history(self) -> None:
+        """Parts with no stock now: their latest stock movements, for the archive."""
+        await self._pallets("stock_history", self._stock_parts(in_stock=False))
+
+    def _invoice_numbers(self) -> list[tuple[str, bool]]:
+        """(number, is a credit note)."""
         numbers = [r.get("invoice_no") for r in self.store.list_rows("invoices")]
         for name in ("invoices-awaiting-printing", "invoices-not-updated"):
             numbers += [r.get("invoice_no") for r in self.store.list_rows(name)]
         credit_notes = [r.get("invoice_no") for r in self.store.list_rows("credit-notes")]
-        todo = [(n, False) for n in unique(numbers) if n] + [
+        return [(n, False) for n in unique(numbers) if n] + [
             (n, True) for n in unique(credit_notes) if n
         ]
-        for number, credit in todo:
+
+    async def invoices(self) -> None:
+        for number, credit in self._invoice_numbers():
 
             async def read(number: str = number, credit: bool = credit) -> dict[str, Any]:
                 invoice = await self._op(
@@ -605,21 +1010,113 @@ class Extractor:
             await self._record("invoices", f"{'C' if credit else ''}{number}", read)
 
     async def calendars(self) -> None:
-        for row in self.store.list_rows("machines"):
+        for machine in self._codes("machines"):
             for year in self.calendar_years:
-                machine = row["code"]
                 await self._record(
                     "calendars",
                     f"{machine}-{year}",
                     self._op("get_production_calendar", {"machine": machine, "year": year}),
                 )
 
-    async def run(self, stages: list[str]) -> None:
+    async def trips(self) -> None:
+        for kind in ("delivery", "collection"):
+            name = f"list-{kind}"
+            args = {
+                "kind": kind,
+                "status": "all",
+                "date_from": self.since.isoformat(),
+                "date_to": FAR_FUTURE,
+            }
+            await self._record("trips", name, self._op("list_trips", args))
+            record = self.store.read("trips", name)
+            numbers = unique(
+                str(t.get("trip")) for t in (record or {"data": {}})["data"].get("trips") or []
+            )
+            for trip in numbers:
+                await self._record(
+                    "trips",
+                    f"{kind}-{trip}",
+                    self._op("get_trip", {"trip": trip, "kind": kind}),
+                )
+
+    async def quality(self) -> None:
+        numbers = (r.get("report_no") for r in self.store.list_rows("quality-reports"))
+        await self._each("quality", "get_quality_report", "report_no", numbers)
+
+    async def live(self) -> None:
+        """What is in flight right now: customer portal requests and open machine runs."""
+        for key, op in (
+            ("quote-requests", "customer_quote_requests"),
+            ("order-requests", "customer_order_requests"),
+            ("open-runs", "list_runs"),
+        ):
+            await self._record("live", key, self._op(op, {}))
+
+    def expected(self, stage: str) -> int | None:
+        """How many records `stage` will hold once done, from what is on disk now; None
+        while the lists it is worked out from have not been read."""
+        lists_read = (self.store.root / "lists").exists()
+        if stage == "reference":
+            return None  # the connector's table list; not known offline
+        if stage == "lists":
+            return len(LISTS)
+        if stage == "reports":
+            return len(REPORT_RUNS)
+        if stage == "other_reports":
+            return len(OTHER_REPORTS)
+        if stage == "history_reports":
+            return len(HISTORY_REPORTS) * len(self._years())
+        if stage == "live":
+            return 3
+        if not lists_read:
+            return None
+        if stage in ("customers", "prospects", "suppliers"):
+            return len(self._codes(stage))
+        if stage == "account_history":
+            return sum(len(self._codes(list_name)) for _, list_name, _ in PER_ACCOUNT)
+        if stage == "specs":
+            return len(self._spec_refs())
+        if stage == "sales_orders":
+            return len(self._order_numbers())
+        if stage in ("jobs", "despatches") and not (self.store.root / "sales_orders").exists():
+            return None  # worked out from the orders' lines
+        if stage == "jobs":
+            return sum(
+                1
+                for line in self._order_lines()
+                if str(line.get("routing", "")).strip().upper() != "BOUGHT IN"
+            )
+        if stage == "despatches":
+            return sum(1 for line in self._order_lines() if line.get("despatched_qty"))
+        if stage == "purchase_orders":
+            return len(self._po_numbers())
+        if stage == "stock":
+            return len(self._stock_parts(in_stock=True))
+        if stage == "stock_history":
+            return len(self._stock_parts(in_stock=False))
+        if stage == "invoices":
+            return len(self._invoice_numbers())
+        if stage == "calendars":
+            return len(self._codes("machines")) * len(self.calendar_years)
+        if stage == "quality":
+            return len(unique(r.get("report_no") for r in self.store.list_rows("quality-reports")))
+        if stage == "trips":
+            lists = [self.store.read("trips", f"list-{k}") for k in ("delivery", "collection")]
+            if None in lists:
+                return None
+            return 2 + sum(len(r["data"].get("trips") or []) for r in lists if r)
+        return None
+
+    async def run(
+        self, stages: list[str], after_stage: Callable[[str], None] | None = None
+    ) -> None:
         manifest = self._read_manifest()
         for stage in stages:
             started = datetime.now(UTC).isoformat()
             self.results[stage] = StageResult()
             log.info("stage %s", stage)
+            manifest["running"] = {"stage": stage, "started_at": started}
+            self._write_manifest(manifest)
             await getattr(self, stage)()
             r = self.results[stage]
             log.info(
@@ -640,7 +1137,10 @@ class Extractor:
             }
             manifest["requests"] = manifest.get("requests", 0) + self.pacer.requests
             self.pacer.requests = 0
+            manifest.pop("running", None)
             self._write_manifest(manifest)
+            if after_stage is not None:
+                after_stage(stage)
 
     def _read_manifest(self) -> dict[str, Any]:
         p = self.store.root / "manifest.json"
@@ -700,20 +1200,26 @@ def _parser() -> argparse.ArgumentParser:
     p.add_argument(
         "--since",
         type=date.fromisoformat,
-        default=date(2020, 1, 1),
-        help="earliest order / PO / despatch date to list (2020-01-01)",
+        default=date(2010, 1, 1),
+        help="first year of the lists and reports read year by year (2010-01-01)",
     )
     p.add_argument(
         "--calendar-year",
         type=int,
         action="append",
         dest="calendar_years",
-        help="production calendar years to read (default: this year and next)",
+        help="production calendar years to read (default: --since's year to next year)",
     )
     p.add_argument(
         "--env-file",
         type=Path,
         help="the connector's .env (default: the .env of the connector checkout in use)",
+    )
+    p.add_argument(
+        "--archive",
+        type=Path,
+        metavar="FILE",
+        help="after every stage, load the snapshot into this SQLite file (see archive.py)",
     )
     p.add_argument("-v", "--verbose", action="store_true")
     return p
@@ -740,6 +1246,8 @@ def _refuse_repo_dir(out: Path) -> None:
 async def _main(args: argparse.Namespace) -> None:
     check_read_only()
     _refuse_repo_dir(args.out)
+    if args.archive:
+        _refuse_repo_dir(args.archive)
     args.out.mkdir(parents=True, exist_ok=True)
     today = date.today()
     source = ConnectorSource(args.env_file or _connector_env_file())
@@ -750,11 +1258,19 @@ async def _main(args: argparse.Namespace) -> None:
             Pacer(delay=args.delay, retries=args.retries),
             since=args.since,
             today=today,
-            calendar_years=args.calendar_years or [today.year, today.year + 1],
+            calendar_years=args.calendar_years or list(range(args.since.year, today.year + 2)),
             refresh=args.refresh,
             limit=args.limit,
         )
-        await extractor.run(list(args.only or STAGES))
+        after_stage = None
+        if args.archive:
+            import archive
+
+            def after_stage(stage: str) -> None:
+                counts = archive.load(args.out, args.archive)
+                log.info("archive %s: %d records", args.archive, sum(counts.values()))
+
+        await extractor.run(list(args.only or STAGES), after_stage)
     finally:
         await source.aclose()
     manifest = json.loads((args.out / "manifest.json").read_text())
@@ -768,15 +1284,29 @@ async def _main(args: argparse.Namespace) -> None:
         )
     )
     print(f"snapshot: {args.out} (complete: {manifest['complete']})")
+    if args.archive:
+        print(f"archive: {args.archive}")
 
 
-def main() -> None:
+def main() -> int:
     args = _parser().parse_args()
     logging.basicConfig(
         level=logging.DEBUG if args.verbose else logging.INFO,
         format="%(asctime)s %(levelname)s %(message)s",
     )
-    asyncio.run(_main(args))
+    try:
+        asyncio.run(_main(args))
+    except SystemExit as exc:
+        if not isinstance(exc.code, str):
+            raise
+        log.error("%s", exc.code)
+        return EXIT_REFUSED
+    except Exception as exc:
+        if type(exc).__name__ == "LoginError":
+            log.error("OrderlineBOX refused the login (%s); fix the connector's .env", exc)
+            return EXIT_LOGIN
+        raise
+    return 0
 
 
 if __name__ == "__main__":
