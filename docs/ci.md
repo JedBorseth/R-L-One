@@ -32,6 +32,10 @@ they create records.
 | `CLOUDFLARE_API_TOKEN` | secret | Workers Scripts, Hyperdrive and Secrets Store (edit), Account Settings (read) |
 | `CLOUDFLARE_ACCOUNT_ID` | variable | the Cloudflare account to deploy to |
 | `NEON_API_KEY` | secret | creating the Neon project, branches and migrations |
+| `BETTER_AUTH_SECRET` | environment secret (`staging`, `production`) | signs session cookies; a different random value per environment |
+| `MICROSOFT_CLIENT_ID`, `MICROSOFT_TENANT_ID` | variable | the Entra app for Microsoft sign-in ([auth.md](auth.md)) |
+| `MICROSOFT_CLIENT_SECRET` | secret | the Entra app's client secret; Microsoft sign-in stays off until it is set |
+| `TEST_SIGN_IN_SECRET` | environment secret (`staging` only) | lets the browser tests sign in on staging; ignored on `prod` |
 
 Deploy state lives in the Cloudflare account, in Alchemy's `alchemy-state-store` Worker (its
 token is kept in Secrets Store), so CI and every machine share it. `pnpm dev` and `pnpm e2e`

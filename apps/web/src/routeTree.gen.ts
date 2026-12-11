@@ -9,12 +9,15 @@
 // Additionally, you should also exclude this file from your linter and/or formatter to prevent it from being checked or modified.
 
 import { Route as rootRouteImport } from './routes/__root'
-import { Route as IndexRouteImport } from './routes/index'
+import { Route as StaffRouteImport } from './routes/_staff'
 import { Route as RpcRouteImport } from './routes/rpc'
+import { Route as SignInRouteImport } from './routes/sign-in'
+import { Route as StaffIndexRouteImport } from './routes/_staff/index'
+import { Route as ApiAuthSplatRouteImport } from './routes/api/auth/$'
+import { Route as ApiTestSignInRouteImport } from './routes/api/test/sign-in'
 
-const IndexRoute = IndexRouteImport.update({
-  id: '/',
-  path: '/',
+const StaffRoute = StaffRouteImport.update({
+  id: '/_staff',
   getParentRoute: () => rootRouteImport,
 } as any)
 const RpcRoute = RpcRouteImport.update({
@@ -22,40 +25,80 @@ const RpcRoute = RpcRouteImport.update({
   path: '/rpc',
   getParentRoute: () => rootRouteImport,
 } as any)
+const SignInRoute = SignInRouteImport.update({
+  id: '/sign-in',
+  path: '/sign-in',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const StaffIndexRoute = StaffIndexRouteImport.update({
+  id: '/',
+  path: '/',
+  getParentRoute: () => StaffRoute,
+} as any)
+const ApiAuthSplatRoute = ApiAuthSplatRouteImport.update({
+  id: '/api/auth/$',
+  path: '/api/auth/$',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiTestSignInRoute = ApiTestSignInRouteImport.update({
+  id: '/api/test/sign-in',
+  path: '/api/test/sign-in',
+  getParentRoute: () => rootRouteImport,
+} as any)
 
 export interface FileRoutesByFullPath {
-  '/': typeof IndexRoute
+  '/': typeof StaffIndexRoute
   '/rpc': typeof RpcRoute
+  '/sign-in': typeof SignInRoute
+  '/api/auth/$': typeof ApiAuthSplatRoute
+  '/api/test/sign-in': typeof ApiTestSignInRoute
 }
 export interface FileRoutesByTo {
-  '/': typeof IndexRoute
   '/rpc': typeof RpcRoute
+  '/sign-in': typeof SignInRoute
+  '/': typeof StaffIndexRoute
+  '/api/auth/$': typeof ApiAuthSplatRoute
+  '/api/test/sign-in': typeof ApiTestSignInRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
-  '/': typeof IndexRoute
+  '/_staff': typeof StaffRouteWithChildren
   '/rpc': typeof RpcRoute
+  '/sign-in': typeof SignInRoute
+  '/_staff/': typeof StaffIndexRoute
+  '/api/auth/$': typeof ApiAuthSplatRoute
+  '/api/test/sign-in': typeof ApiTestSignInRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
-  fullPaths: '/' | '/rpc'
+  fullPaths: '/' | '/rpc' | '/sign-in' | '/api/auth/$' | '/api/test/sign-in'
   fileRoutesByTo: FileRoutesByTo
-  to: '/' | '/rpc'
-  id: '__root__' | '/' | '/rpc'
+  to: '/rpc' | '/sign-in' | '/' | '/api/auth/$' | '/api/test/sign-in'
+  id:
+    | '__root__'
+    | '/_staff'
+    | '/rpc'
+    | '/sign-in'
+    | '/_staff/'
+    | '/api/auth/$'
+    | '/api/test/sign-in'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
-  IndexRoute: typeof IndexRoute
+  StaffRoute: typeof StaffRouteWithChildren
   RpcRoute: typeof RpcRoute
+  SignInRoute: typeof SignInRoute
+  ApiAuthSplatRoute: typeof ApiAuthSplatRoute
+  ApiTestSignInRoute: typeof ApiTestSignInRoute
 }
 
 declare module '@tanstack/react-router' {
   interface FileRoutesByPath {
-    '/': {
-      id: '/'
-      path: '/'
+    '/_staff': {
+      id: '/_staff'
+      path: ''
       fullPath: '/'
-      preLoaderRoute: typeof IndexRouteImport
+      preLoaderRoute: typeof StaffRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/rpc': {
@@ -65,12 +108,53 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof RpcRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/sign-in': {
+      id: '/sign-in'
+      path: '/sign-in'
+      fullPath: '/sign-in'
+      preLoaderRoute: typeof SignInRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/_staff/': {
+      id: '/_staff/'
+      path: '/'
+      fullPath: '/'
+      preLoaderRoute: typeof StaffIndexRouteImport
+      parentRoute: typeof StaffRoute
+    }
+    '/api/auth/$': {
+      id: '/api/auth/$'
+      path: '/api/auth/$'
+      fullPath: '/api/auth/$'
+      preLoaderRoute: typeof ApiAuthSplatRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/test/sign-in': {
+      id: '/api/test/sign-in'
+      path: '/api/test/sign-in'
+      fullPath: '/api/test/sign-in'
+      preLoaderRoute: typeof ApiTestSignInRouteImport
+      parentRoute: typeof rootRouteImport
+    }
   }
 }
 
+interface StaffRouteChildren {
+  StaffIndexRoute: typeof StaffIndexRoute
+}
+
+const StaffRouteChildren: StaffRouteChildren = {
+  StaffIndexRoute: StaffIndexRoute,
+}
+
+const StaffRouteWithChildren = StaffRoute._addFileChildren(StaffRouteChildren)
+
 const rootRouteChildren: RootRouteChildren = {
-  IndexRoute: IndexRoute,
+  StaffRoute: StaffRouteWithChildren,
   RpcRoute: RpcRoute,
+  SignInRoute: SignInRoute,
+  ApiAuthSplatRoute: ApiAuthSplatRoute,
+  ApiTestSignInRoute: ApiTestSignInRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

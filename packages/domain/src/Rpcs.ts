@@ -1,6 +1,7 @@
 import * as Rpc from "effect/rpc/Rpc";
 import * as RpcGroup from "effect/rpc/RpcGroup";
 import * as Schema from "effect/Schema";
+import { Authentication } from "./Auth.ts";
 import { Customer, CustomerCode, CustomerCodeTaken, CustomerNotFound } from "./Customer.ts";
 
 /**
@@ -21,10 +22,11 @@ export class CustomerRpcs extends RpcGroup.make(
     success: Customer,
     error: CustomerCodeTaken,
   }),
-) {}
+).middleware(Authentication) {}
 
 /**
  * Every RPC group the backend serves. Add new groups with
- * `CustomerRpcs.merge(OrderRpcs, ...)` as the app grows.
+ * `CustomerRpcs.merge(OrderRpcs, ...)` as the app grows. Staff groups apply
+ * `.middleware(Authentication)`; only groups meant for customers leave it off.
  */
 export const RlOneRpcs = CustomerRpcs;

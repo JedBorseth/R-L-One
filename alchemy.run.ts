@@ -4,18 +4,33 @@ import * as Alchemy from "alchemy";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import Backend from "./apps/server/src/worker.ts";
-import { Database } from "./infra/database.ts";
+import { AuthEnv } from "./infra/auth.ts";
+import { Database, Hyperdrive } from "./infra/database.ts";
 
 /**
  * The TanStack Start web app, deployed as a Worker + static assets. The
  * backend RPC worker is bound privately as `BACKEND`; the `/rpc` route
  * proxies the browser's AtomRpc calls to it.
+ *
+ * The website also runs Better Auth (`/api/auth/*`), so it binds the same
+ * Hyperdrive connection for the `auth_*` tables, and its auth settings
+ * (`infra/auth.ts`).
  */
-export class Website extends Cloudflare.Website.Vite<Website>()("Website", {
-  rootDir: "apps/web",
-  compatibility: { flags: ["enable_request_signal"] },
-  env: { BACKEND: Backend },
-}) {}
+export class Website extends Cloudflare.Website.Vite<Website>()(
+  "Website",
+  Effect.gen(function* () {
+    return {
+      rootDir: "apps/web",
+      compatibility: { flags: ["enable_request_signal"] },
+      env: {
+        BACKEND: Backend,
+        HYPERDRIVE: yield* Hyperdrive,
+        BETTER_AUTH_URL: Cloudflare.Workers.URL,
+        ...(yield* AuthEnv),
+      },
+    };
+  }),
+) {}
 
 /**
  * Deploys keep their state in the Cloudflare account (the shared
