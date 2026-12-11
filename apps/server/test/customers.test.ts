@@ -1,6 +1,6 @@
 import { PgClient } from "@effect/sql-pg";
 import { describe, expect, it, layer } from "@effect/vitest";
-import { type CustomerCode, OrderlineRpcs } from "@orderline/domain";
+import { type CustomerCode, RlOneRpcs } from "@rl-one/domain";
 import * as Config from "effect/Config";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -19,7 +19,7 @@ layer(TestLive)("customer RPCs", (it) => {
     Effect.gen(function* () {
       const sql = yield* SqlClient.SqlClient;
       yield* sql`DELETE FROM customers WHERE code LIKE 'ZZT%'`;
-      const client = yield* RpcTest.makeClient(OrderlineRpcs);
+      const client = yield* RpcTest.makeClient(RlOneRpcs);
 
       const created = yield* client.createCustomer({ code: code("ZZTEST1"), name: "Test Co" });
       expect(created.name).toBe("Test Co");
@@ -35,7 +35,7 @@ layer(TestLive)("customer RPCs", (it) => {
 
   it.effect("rejects a duplicate code with CustomerCodeTaken", () =>
     Effect.gen(function* () {
-      const client = yield* RpcTest.makeClient(OrderlineRpcs);
+      const client = yield* RpcTest.makeClient(RlOneRpcs);
       yield* client.createCustomer({ code: code("ZZTEST2"), name: "One" }).pipe(Effect.ignore);
       const error = yield* client
         .createCustomer({ code: code("ZZTEST2"), name: "Two" })
@@ -46,7 +46,7 @@ layer(TestLive)("customer RPCs", (it) => {
 
   it.effect("fails getCustomer with CustomerNotFound", () =>
     Effect.gen(function* () {
-      const client = yield* RpcTest.makeClient(OrderlineRpcs);
+      const client = yield* RpcTest.makeClient(RlOneRpcs);
       const error = yield* client.getCustomer({ code: code("ZZNOPE") }).pipe(Effect.flip);
       expect(error._tag).toBe("CustomerNotFound");
     }),
@@ -54,5 +54,5 @@ layer(TestLive)("customer RPCs", (it) => {
 });
 
 describe("schema", () => {
-  it("is wired", () => expect(OrderlineRpcs.requests.size).toBe(3));
+  it("is wired", () => expect(RlOneRpcs.requests.size).toBe(3));
 });

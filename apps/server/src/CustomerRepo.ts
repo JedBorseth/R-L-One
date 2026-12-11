@@ -1,9 +1,4 @@
-import {
-  Customer,
-  type CustomerCode,
-  CustomerCodeTaken,
-  CustomerNotFound,
-} from "@orderline/domain";
+import { Customer, type CustomerCode, CustomerCodeTaken, CustomerNotFound } from "@rl-one/domain";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -26,7 +21,7 @@ export class CustomerRepo extends Context.Service<
       readonly name: string;
     }) => Effect.Effect<Customer, CustomerCodeTaken>;
   }
->()("orderline/CustomerRepo") {}
+>()("rl-one/CustomerRepo") {}
 
 export const CustomerRepoLive = Layer.effect(
   CustomerRepo,

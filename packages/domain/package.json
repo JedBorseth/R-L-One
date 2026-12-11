@@ -1,5 +1,5 @@
 {
-  "name": "@orderline/domain",
+  "name": "@rl-one/domain",
   "private": true,
   "type": "module",
   "exports": {

@@ -1,5 +1,5 @@
 {
-  "name": "orderline",
+  "name": "rl-one",
   "private": true,
   "type": "module",
   "packageManager": "pnpm@12.24.0",
@@ -8,7 +8,7 @@
   },
   "scripts": {
     "db:down": "docker compose down",
-    "db:migrate": "pnpm --filter @orderline/server migrate",
+    "db:migrate": "pnpm --filter @rl-one/server migrate",
     "db:up": "docker compose up -d postgres",
     "deploy": "alchemy deploy",
     "destroy": "alchemy destroy",

@@ -34,7 +34,7 @@ if [[ -z "$url" ]]; then
 fi
 
 echo "Stack is up at $url"
-if ! pnpm --filter @orderline/server smoke "$url"; then
+if ! pnpm --filter @rl-one/server smoke "$url"; then
   echo "--- alchemy dev log ---" >&2
   cat "$log" >&2
   exit 1

@@ -18,9 +18,9 @@ const localOrigin = {
   scheme: "postgres",
   host: "localhost",
   port: 5432,
-  database: "orderline",
-  user: "orderline",
-  password: Redacted.make("orderline"),
+  database: "rlone",
+  user: "rlone",
+  password: Redacted.make("rlone"),
 } as const;
 
 /**

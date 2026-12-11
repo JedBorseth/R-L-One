@@ -23,7 +23,7 @@ permissions:
   contents: read
 
 env:
-  DATABASE_URL: postgres://orderline:orderline@localhost:5432/orderline
+  DATABASE_URL: postgres://rlone:rlone@localhost:5432/rlone
 
 jobs:
   check:
@@ -34,12 +34,12 @@ jobs:
       postgres:
         image: postgres:17
         env:
-          POSTGRES_USER: orderline
-          POSTGRES_PASSWORD: orderline
-          POSTGRES_DB: orderline
+          POSTGRES_USER: rlone
+          POSTGRES_PASSWORD: rlone
+          POSTGRES_DB: rlone
         ports: ["5432:5432"]
         options: >-
-          --health-cmd "pg_isready -U orderline"
+          --health-cmd "pg_isready -U rlone"
           --health-interval 2s --health-timeout 5s --health-retries 30
     steps:
       - uses: actions/checkout@v7
@@ -66,12 +66,12 @@ jobs:
       postgres:
         image: postgres:17
         env:
-          POSTGRES_USER: orderline
-          POSTGRES_PASSWORD: orderline
-          POSTGRES_DB: orderline
+          POSTGRES_USER: rlone
+          POSTGRES_PASSWORD: rlone
+          POSTGRES_DB: rlone
         ports: ["5432:5432"]
         options: >-
-          --health-cmd "pg_isready -U orderline"
+          --health-cmd "pg_isready -U rlone"
           --health-interval 2s --health-timeout 5s --health-retries 30
     steps:
       - uses: actions/checkout@v7

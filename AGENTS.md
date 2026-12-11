@@ -1,6 +1,6 @@
 # Agent instructions
 
-Orderline is a full rebuild of OrderlineBOX, the ERP RL Packaging (a corrugated box
+RL One is a full rebuild of OrderlineBOX, the ERP RL Packaging (a corrugated box
 manufacturer) runs on. [docs/function-inventory.md](docs/function-inventory.md) lists every
 program in the old system and [docs/functional/](docs/functional/) describes how they work.
 The [README](README.md) covers the stack, layout, and commands.
@@ -31,7 +31,7 @@ only.
 - `apps/server` implements the contract. Persistence goes in a `Context.Service` written
   against `SqlClient`, so it runs the same on the worker and in tests. RPC handlers stay thin.
 - `apps/web` calls the backend only through the AtomRpc client in `src/rpc-client.ts`. Use
-  shadcn components (`pnpm --filter @orderline/web exec shadcn add <name>`) before writing
+  shadcn components (`pnpm --filter @rl-one/web exec shadcn add <name>`) before writing
   your own.
 - `infra/` and `alchemy.run.ts` declare the cloud resources. Code there also runs inside the
   deployed workers, so it must not depend on deploy-only services.

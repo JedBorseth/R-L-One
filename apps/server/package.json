@@ -1,5 +1,5 @@
 {
-  "name": "@orderline/server",
+  "name": "@rl-one/server",
   "private": true,
   "type": "module",
   "exports": {
@@ -16,7 +16,7 @@
     "@alchemy.run/sql": "2.0.0-beta.88",
     "@effect/platform-node": "catalog:",
     "@effect/sql-pg": "catalog:",
-    "@orderline/domain": "workspace:*",
+    "@rl-one/domain": "workspace:*",
     "effect": "catalog:",
     "pg": "^8.23.1"
   },
