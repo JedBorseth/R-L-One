@@ -51,8 +51,9 @@ Fix failures before you push.
 
 - Always: `pnpm lint` and `pnpm typecheck`. `pnpm format` fixes formatting and import order.
 - Server, domain, or migrations changed: `pnpm test`. It needs the local database
-  (`pnpm db:up` and `pnpm db:migrate`). If Docker is not available, say so and leave the tests
-  to CI.
+  (`pnpm db:up` and `pnpm db:migrate`; `db:up` reuses the shared server if it is running and
+  `db:migrate` creates this checkout's own database on it). If neither Docker nor Podman can
+  start it, say so and leave the tests to CI. Never start a Postgres of your own.
 - Anything a user sees, worker wiring, infra, or the RPC path changed: `pnpm e2e` (needs the
   migrated database and Chromium: `pnpm --filter @rl-one/e2e exec playwright install
   chromium`).

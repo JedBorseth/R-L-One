@@ -8,7 +8,7 @@ import { RpcClient, RpcTest } from "effect/rpc";
 import * as SqlClient from "effect/sql/SqlClient";
 import { RpcHandlers } from "../src/handlers.ts";
 
-// Runs against DATABASE_URL (the local docker Postgres, migrated).
+// Runs against DATABASE_URL: CI's Postgres, or locally this checkout's migrated database.
 const SqlLive = PgClient.layerConfig({ url: Config.Redacted("DATABASE_URL") });
 const TestLive = Layer.mergeAll(RpcHandlers, SqlLive).pipe(Layer.provideMerge(SqlLive));
 

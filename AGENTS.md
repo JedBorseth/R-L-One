@@ -17,7 +17,7 @@ only.
 
 | What | Command |
 | --- | --- |
-| Local Postgres | `pnpm db:up`, then `pnpm db:migrate` |
+| Local Postgres | `pnpm db:up`, then `pnpm db:migrate` (one shared server; see below) |
 | Run the stack | `pnpm dev` (`alchemy dev`; prints the website URL) |
 | Lint and format | `pnpm lint` (check), `pnpm format` (fix) |
 | Typecheck | `pnpm typecheck` |
@@ -52,6 +52,17 @@ only.
 - Model every input and output with `Schema`; never parse by hand.
 - Expected failures are tagged errors in the RPC contract. Unexpected ones (database outages,
   decode bugs) become defects with `Effect.orDie`, so error channels match the contract.
+
+## The shared dev database
+
+Every checkout, worktree, and agent on a machine shares one Postgres server on
+`localhost:5432` (user and password `rlone`). `pnpm db:up` starts it if nothing answers on
+that port and otherwise does nothing; it falls back to Podman when the Docker socket is not
+reachable. Each checkout gets its own database on that server, `rlone_<checkout directory>`,
+which `pnpm db:migrate` creates; tests and `pnpm dev` use it, so branches never see each
+other's migrations. Leave `DATABASE_URL` unset unless you mean to point somewhere else. Do
+not start another Postgres container, use another port, or run `pnpm db:down`: other
+sessions are using the server.
 
 ## Database changes
 

@@ -1,6 +1,12 @@
+# One dev Postgres for the whole machine. The fixed project and container names
+# make every checkout and worktree share it (Compose would otherwise name the
+# project after the directory and start one per worktree). Start it with
+# `pnpm db:up`, which reuses whatever already answers on localhost:5432.
+name: rl-one
 services:
   postgres:
     image: postgres:17
+    container_name: rl-one-postgres
     environment:
       POSTGRES_USER: rlone
       POSTGRES_PASSWORD: rlone

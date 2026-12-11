@@ -4,6 +4,7 @@ import * as Alchemy from "alchemy";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Redacted from "effect/Redacted";
+import { devDatabaseUrl } from "./dev-database.ts";
 
 const MIGRATIONS = "./apps/server/migrations";
 
@@ -11,10 +12,24 @@ const MIGRATIONS = "./apps/server/migrations";
 const NEON_ORG_ID = "org-lucky-mountain-97660665";
 
 /**
- * Local Postgres from `docker compose up -d postgres`. `alchemy dev` points the
- * Hyperdrive binding straight at it; run `pnpm db:migrate` to apply migrations.
+ * Local Postgres for `alchemy dev`: DATABASE_URL, or this checkout's own database
+ * on the shared dev server (`pnpm db:up`, then `pnpm db:migrate` creates and
+ * migrates it). Only called while planning, where Node's `process` exists.
  */
-const localOrigin = {
+const localOrigin = () => {
+  const url = new URL(process.env.DATABASE_URL ?? devDatabaseUrl(process.cwd()));
+  return {
+    scheme: "postgres",
+    host: url.hostname,
+    port: Number(url.port || 5432),
+    database: decodeURIComponent(url.pathname.slice(1)),
+    user: decodeURIComponent(url.username),
+    password: Redacted.make(decodeURIComponent(url.password)),
+  } as const;
+};
+
+/** Stands in for `localOrigin` inside a running worker, where the props are unused. */
+const unusedOrigin = {
   scheme: "postgres",
   host: "localhost",
   port: 5432,
@@ -29,7 +44,7 @@ const localOrigin = {
  * - `alchemy deploy`: a Neon project + branch per stage. The branch applies
  *   `apps/server/migrations` before the workers go live.
  * - `alchemy dev`: no cloud database. Hyperdrive is emulated and connects to
- *   the local docker Postgres.
+ *   this checkout's database on the shared local Postgres.
  */
 export const Database = Effect.gen(function* () {
   // AlchemyContext only exists while planning (deploy/dev). Inside a running
@@ -40,10 +55,11 @@ export const Database = Effect.gen(function* () {
   const planningDeploy = Option.isSome(context) && !context.value.dev;
 
   if (!planningDeploy) {
+    const origin = Option.isSome(context) ? localOrigin() : unusedOrigin;
     const hyperdrive = yield* Cloudflare.Hyperdrive.Connection("Hyperdrive", {
       // `origin` is unused while emulated; `dev` is what the worker connects to.
-      origin: localOrigin,
-      dev: { ...localOrigin, sslmode: "disable" },
+      origin,
+      dev: { ...origin, sslmode: "disable" },
     });
     return { hyperdrive, branchId: undefined };
   }

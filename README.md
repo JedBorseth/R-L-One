@@ -42,8 +42,8 @@ Requires Node 24+, pnpm, and Docker (or Podman).
 ```sh
 pnpm install
 cp .env.example .env
-pnpm db:up            # Postgres 17 on localhost:5432
-pnpm db:migrate       # apply apps/server/migrations
+pnpm db:up            # Postgres 17 on localhost:5432, one server for every worktree
+pnpm db:migrate       # create this checkout's database (rlone_<dir>) and migrate it
 pnpm dev              # alchemy dev: runs both workers locally, prints the website URL
 ```
 
@@ -52,7 +52,7 @@ against the local database, and state stays in `.alchemy/` (`ALCHEMY_STATE=local
 
 ```sh
 pnpm typecheck
-pnpm test             # RPC integration tests against DATABASE_URL
+pnpm test             # RPC integration tests against this checkout's database
 pnpm e2e              # boot the stack and run the Playwright tests (args go to playwright)
 pnpm --filter @rl-one/web exec shadcn add <component>
 ```
