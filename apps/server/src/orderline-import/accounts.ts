@@ -1,0 +1,205 @@
+/** Customer and prospect accounts, their contacts and delivery addresses. */
+import * as Effect from "effect/Effect";
+import * as Schema from "effect/Schema";
+import { accountCode, creditStatus, num, parseAddress, text } from "./mapping.ts";
+import { ensureCode, importContacts } from "./master.ts";
+import {
+  count,
+  decodeIdRows,
+  decodeInserted,
+  IMPORT_USER,
+  ownership,
+  type Run,
+  record,
+  remember,
+  warn,
+} from "./Run.ts";
+import type { Customer, Prospect } from "./Snapshot.ts";
+
+const decodeAddresses = Schema.decodeUnknownEffect(
+  Schema.Array(Schema.Struct({ key: Schema.String, id: Schema.Int })),
+);
+
+export const loadDeliveryAddresses = (run: Run) =>
+  Effect.gen(function* () {
+    const rows = yield* run.sql`
+      SELECT customer_code || '/' || number AS key, id FROM delivery_addresses
+    `.pipe(Effect.flatMap(decodeAddresses), Effect.orDie);
+    for (const r of rows) run.ids.deliveryAddresses.set(r.key, r.id);
+  });
+
+/** The id of a customer's delivery address by its OrderlineBOX number, if imported. */
+export const deliveryAddressId = (run: Run, customer: string, number: number | null | undefined) =>
+  number === null || number === undefined
+    ? null
+    : (run.ids.deliveryAddresses.get(`${customer}/${number}`) ?? null);
+
+const customerColumns = (run: Run, c: Customer) =>
+  Effect.gen(function* () {
+    const address = parseAddress(c.address, 4);
+    if (!address.placed && (c.address ?? []).some((l) => text(l) !== ""))
+      warn(run, "Addresses without a recognised province or state", `customer ${c.code}`);
+    const credit = creditStatus(c.credit_status);
+    if (credit === null)
+      warn(run, "Unknown credit status (set to clear)", `${c.code}: ${text(c.credit_status)}`);
+    return {
+      name: text(c.name) || text(c.code),
+      account_type: "customer",
+      address_lines: [...address.lines],
+      city: address.city,
+      region: address.region,
+      country: address.country,
+      postcode: text(c.postcode),
+      phone: text(c.phone),
+      fax: text(c.fax),
+      email: text(c.email),
+      rep_code: yield* ensureCode(run, "rep", c.rep_code),
+      classification_code: yield* ensureCode(run, "classification", c.class_code),
+      delivery_code: yield* ensureCode(run, "delivery_code", c.delivery_code),
+      delivery_instructions: text(c.delivery_instructions),
+      credit_limit: num(c.credit_limit),
+      credit_status: credit ?? "clear",
+      tax_code: yield* ensureCode(run, "tax_code", c.tax_code),
+      tax_number: text(c.tax_number),
+      email_invoices: c.email_invoices === true,
+      inactive: c.inactive === true,
+      alt_code: text(c.alt_code),
+    };
+  });
+
+const prospectColumns = (run: Run, p: Prospect) =>
+  Effect.gen(function* () {
+    const address = parseAddress(p.address, 4);
+    return {
+      name: text(p.name) || text(p.code),
+      account_type: "prospect",
+      address_lines: [...address.lines],
+      city: address.city,
+      region: address.region,
+      country: address.country,
+      postcode: text(p.postcode),
+      phone: text(p.phone),
+      fax: text(p.fax),
+      email: text(p.email),
+      rep_code: yield* ensureCode(run, "rep", p.rep_code),
+      area_code: yield* ensureCode(run, "area", p.area_code),
+      sales_coordinator_code: yield* ensureCode(run, "sales_coordinator", p.sales_coordinator_code),
+      delivery_code: yield* ensureCode(run, "delivery_code", p.delivery_code),
+      sector_code: yield* ensureCode(run, "sector", p.sector),
+      enquiry_source_code: yield* ensureCode(run, "enquiry_source", p.enquiry_source),
+      currency_code: (yield* ensureCode(run, "currency", text(p.currency) || "CAD")) ?? "CAD",
+      tax_code: yield* ensureCode(run, "tax_code", p.tax_code),
+    };
+  });
+
+const upsertAccount = (run: Run, code: string, columns: Record<string, unknown>) =>
+  Effect.gen(function* () {
+    const [r] = yield* run.sql`
+      INSERT INTO customers ${run.sql.insert({ code, ...columns, created_by: IMPORT_USER.id })}
+      ON CONFLICT (code) DO UPDATE SET ${run.sql.update({ ...columns, updated_at: new Date() })}
+      RETURNING (xmax = 0) AS inserted
+    `.pipe(Effect.flatMap(decodeInserted));
+    count(run, "customers", r?.inserted ? "inserted" : "updated");
+    run.ids.customers.add(code);
+    yield* remember(run, "customer", code, 0);
+  });
+
+/** Whether an account may be written; reports it when it may not. */
+const writable = (run: Run, raw: string, kind: string): string | null => {
+  const code = accountCode(raw);
+  if (code === null) {
+    count(run, "customers", "skipped");
+    warn(run, "Account codes RL One cannot hold (not imported)", `${kind} ${raw}`);
+    return null;
+  }
+  if (ownership(run, "customer", code, run.ids.customers.has(code)) === "foreign") {
+    count(run, "customers", "skipped");
+    warn(run, "Already in RL One, not from an import (left as is)", `${kind} ${code}`);
+    return null;
+  }
+  return code;
+};
+
+export const importCustomers = Effect.fn("OrderlineImport.customers")(function* (run: Run) {
+  const customerCodes = new Set<string>();
+  for (const { data: c } of run.snapshot.customers) {
+    const code = writable(run, c.code, "customer");
+    if (code === null) continue;
+    customerCodes.add(code);
+    yield* record(
+      run,
+      "customers",
+      code,
+      Effect.gen(function* () {
+        yield* upsertAccount(run, code, yield* customerColumns(run, c));
+        yield* importContacts(run, "contact", code, c.contacts ?? []);
+        for (const a of c.delivery_addresses ?? []) {
+          const address = parseAddress(a.address, 4);
+          const columns = {
+            name: text(a.name),
+            address_lines: [...address.lines],
+            city: address.city,
+            region: address.region,
+            country: address.country,
+            postcode: text(a.postcode),
+            phone: text(a.phone),
+            is_default: a.default === true,
+            trade_delivery: a.trade_delivery === true,
+            active: true,
+          };
+          const [r] = yield* run.sql`
+            INSERT INTO delivery_addresses ${run.sql.insert({
+              customer_code: code,
+              number: a.number,
+              ...columns,
+            })}
+            ON CONFLICT (customer_code, number) DO UPDATE SET ${run.sql.update(columns)}
+            RETURNING id, (xmax = 0) AS inserted
+          `.pipe(Effect.flatMap(decodeIdRows));
+          count(run, "delivery_addresses", r!.inserted ? "inserted" : "updated");
+          run.ids.deliveryAddresses.set(`${code}/${a.number}`, r!.id);
+        }
+      }),
+    );
+  }
+  for (const { data: p } of run.snapshot.prospects) {
+    const raw = accountCode(p.code);
+    if (raw !== null && customerCodes.has(raw)) continue; // became a customer
+    const code = writable(run, p.code, "prospect");
+    if (code === null) continue;
+    yield* record(
+      run,
+      "customers",
+      code,
+      Effect.gen(function* () {
+        yield* upsertAccount(run, code, yield* prospectColumns(run, p));
+        yield* importContacts(run, "contact", code, [
+          {
+            surname: p.contact_surname ?? null,
+            forename: p.contact_forename ?? null,
+            salutation: p.contact_salutation ?? null,
+          },
+        ]);
+      }),
+    );
+  }
+});
+
+/** A customer a document names but the snapshot doesn't hold: an inactive placeholder. */
+export const ensureCustomer = (run: Run, value: string | null | undefined) =>
+  Effect.gen(function* () {
+    const code = accountCode(value);
+    if (code === null) return null;
+    if (run.ids.customers.has(code)) return code;
+    yield* run.sql`
+      INSERT INTO customers (code, name, inactive, notes, created_by)
+      VALUES (${code}, ${code}, true,
+              'Placeholder: OrderlineBOX records name this customer but it was not in the import.',
+              ${IMPORT_USER.id})
+      ON CONFLICT (code) DO NOTHING
+    `;
+    yield* remember(run, "customer", code, 0);
+    run.ids.customers.add(code);
+    warn(run, "Placeholder accounts (named by records, not in the snapshot)", `customer ${code}`);
+    return code;
+  });

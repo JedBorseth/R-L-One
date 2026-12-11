@@ -1,0 +1,274 @@
+/**
+ * What every import step shares: the database, the snapshot, what has been imported so far
+ * (ids by OrderlineBOX key), and the tallies and warnings the reconciliation prints.
+ */
+import * as Effect from "effect/Effect";
+import * as Predicate from "effect/Predicate";
+import * as Schema from "effect/Schema";
+import type * as SqlClient from "effect/sql/SqlClient";
+import type { SqlError } from "effect/sql/SqlError";
+import { text } from "./mapping.ts";
+import type { Snapshot } from "./Snapshot.ts";
+
+/** The `auth_user` the import writes `created_by` as. It has no sign-in. */
+export const IMPORT_USER = {
+  id: "orderline-import",
+  name: "OrderlineBOX import",
+  email: "orderline-import@rlpackaging.ca",
+} as const;
+
+export const IdRow = Schema.Struct({ id: Schema.Int, inserted: Schema.Boolean });
+/**
+ * Row decoders for statements inside `record`: a row that doesn't match is a bug (a
+ * defect), while the statement's own `SqlError` stays in the error channel so `record`
+ * can roll the record back and report it.
+ */
+const dieOnMismatch =
+  <S extends Schema.Top & { readonly DecodingServices: never }>(schema: S) =>
+  (rows: unknown) =>
+    Schema.decodeUnknownEffect(schema)(rows).pipe(Effect.orDie);
+export const decodeIdRows = dieOnMismatch(Schema.Array(IdRow));
+export const decodeInserted = dieOnMismatch(
+  Schema.Array(Schema.Struct({ inserted: Schema.Boolean })),
+);
+export const decodeIds = dieOnMismatch(Schema.Array(Schema.Struct({ id: Schema.Int })));
+const KeyRow = Schema.Struct({
+  entity: Schema.String,
+  source_key: Schema.String,
+  target_id: Schema.Int,
+});
+const decodeKeys = Schema.decodeUnknownEffect(Schema.Array(KeyRow));
+
+export type Outcome = "inserted" | "updated" | "skipped";
+
+export interface Tally {
+  inserted: number;
+  updated: number;
+  skipped: number;
+}
+
+/** Whose a row with a natural key is: new, from an earlier import, or made in RL One. */
+export type Ownership = "new" | "ours" | "foreign";
+
+export interface Run {
+  readonly sql: SqlClient.SqlClient;
+  readonly snapshot: Snapshot;
+  readonly tallies: Map<string, Tally>;
+  readonly warnings: Map<string, Array<string>>;
+  /** `entity|source key` -> id, from `orderline_import_keys` and this run. */
+  readonly keys: Map<string, number>;
+  /** Caches of ids by natural key, filled as steps go. */
+  readonly ids: {
+    readonly flutes: Set<string>;
+    readonly machines: Set<string>;
+    readonly styles: Map<string, number>;
+    readonly materials: Map<string, number>;
+    readonly supplierMaterials: Map<string, number>;
+    readonly customers: Set<string>;
+    readonly suppliers: Set<string>;
+    readonly deliveryAddresses: Map<string, number>;
+    readonly specs: Map<number, number>;
+    readonly specVersions: Map<string, number>;
+    readonly parts: Map<string, number>;
+    readonly boardParts: Map<string, number>;
+    readonly salesOrders: Set<number>;
+    readonly salesLines: Map<string, { id: number; partId: number; quantity: number }>;
+    readonly worksOrders: Set<number>;
+    readonly despatches: Set<number>;
+    readonly despatchLines: Map<string, number>;
+    readonly referenceCodes: Set<string>;
+  };
+}
+
+/**
+ * Undo steps for the caches, so a record the database refuses (rolled back to its
+ * savepoint) also leaves no ids behind in memory for later records to point at.
+ */
+class Journal {
+  readonly undo: Array<() => void> = [];
+}
+
+class JournaledMap<K, V> extends Map<K, V> {
+  readonly #journal: Journal;
+  constructor(journal: Journal) {
+    super();
+    this.#journal = journal;
+  }
+  override set(key: K, value: V) {
+    // `#journal` is unset while `super()` runs; nothing is recorded then.
+    if (this.#journal) {
+      const had = super.has(key);
+      const old = super.get(key);
+      this.#journal.undo.push(() => (had ? super.set(key, old as V) : super.delete(key)));
+    }
+    return super.set(key, value);
+  }
+  override delete(key: K) {
+    if (this.#journal && super.has(key)) {
+      const old = super.get(key) as V;
+      this.#journal.undo.push(() => super.set(key, old));
+    }
+    return super.delete(key);
+  }
+}
+
+class JournaledSet<T> extends Set<T> {
+  readonly #journal: Journal;
+  constructor(journal: Journal) {
+    super();
+    this.#journal = journal;
+  }
+  override add(value: T) {
+    if (this.#journal && !super.has(value)) this.#journal.undo.push(() => super.delete(value));
+    return super.add(value);
+  }
+}
+
+const journals = new WeakMap<Run, Journal>();
+
+export const newRun = (sql: SqlClient.SqlClient, snapshot: Snapshot): Run => {
+  const journal = new Journal();
+  const map = <K, V>() => new JournaledMap<K, V>(journal);
+  const set = <T>() => new JournaledSet<T>(journal);
+  const run: Run = {
+    sql,
+    snapshot,
+    tallies: new Map(),
+    warnings: new Map(),
+    keys: map(),
+    ids: {
+      flutes: set(),
+      machines: set(),
+      styles: map(),
+      materials: map(),
+      supplierMaterials: map(),
+      customers: set(),
+      suppliers: set(),
+      deliveryAddresses: map(),
+      specs: map(),
+      specVersions: map(),
+      parts: map(),
+      boardParts: map(),
+      salesOrders: set(),
+      salesLines: map(),
+      worksOrders: set(),
+      despatches: set(),
+      despatchLines: map(),
+      referenceCodes: set(),
+    },
+  };
+  journals.set(run, journal);
+  return run;
+};
+
+export const count = (run: Run, entity: string, outcome: Outcome, n = 1) => {
+  const tally = run.tallies.get(entity) ?? { inserted: 0, updated: 0, skipped: 0 };
+  tally[outcome] += n;
+  run.tallies.set(entity, tally);
+};
+
+export const warn = (run: Run, category: string, detail: string) => {
+  const list = run.warnings.get(category) ?? [];
+  list.push(detail);
+  run.warnings.set(category, list);
+};
+
+/** Load the keys earlier imports recorded. */
+export const loadKeys = (run: Run) =>
+  Effect.gen(function* () {
+    const rows = yield* run.sql`
+      SELECT entity, source_key, target_id FROM orderline_import_keys
+    `.pipe(Effect.flatMap(decodeKeys), Effect.orDie);
+    for (const r of rows) run.keys.set(`${r.entity}|${r.source_key}`, r.target_id);
+  });
+
+export const keyOf = (run: Run, entity: string, sourceKey: string) =>
+  run.keys.get(`${entity}|${sourceKey}`);
+
+/** Record that `entity` `sourceKey` was imported as `id`. */
+export const remember = (run: Run, entity: string, sourceKey: string, id: number) =>
+  Effect.gen(function* () {
+    if (run.keys.get(`${entity}|${sourceKey}`) === id) return;
+    yield* run.sql`
+      INSERT INTO orderline_import_keys (entity, source_key, target_id)
+      VALUES (${entity}, ${sourceKey}, ${id})
+      ON CONFLICT (entity, source_key) DO UPDATE
+        SET target_id = EXCLUDED.target_id, imported_at = now()
+    `;
+    run.keys.set(`${entity}|${sourceKey}`, id);
+  });
+
+/**
+ * Whether a row with this natural key may be written: a row created in RL One (not by an
+ * earlier import) is never overwritten.
+ */
+export const ownership = (
+  run: Run,
+  entity: string,
+  sourceKey: string,
+  exists: boolean,
+): Ownership => {
+  if (keyOf(run, entity, sourceKey) !== undefined) return "ours";
+  return exists ? "foreign" : "new";
+};
+
+/**
+ * Import one record in a savepoint: if a statement fails (a constraint, a bad value), that
+ * record is rolled back, reported, and the import goes on with the next.
+ */
+export const record = <A, R>(
+  run: Run,
+  entity: string,
+  key: string,
+  effect: Effect.Effect<A, SqlError, R>,
+): Effect.Effect<A | undefined, never, R> =>
+  Effect.suspend(() => {
+    const journal = journals.get(run);
+    const mark = journal?.undo.length ?? 0;
+    const tallies = new Map([...run.tallies].map(([k, t]) => [k, { ...t }]));
+    const warnings = new Map([...run.warnings].map(([k, list]) => [k, list.length]));
+    return run.sql.withTransaction(effect).pipe(
+      // Kept: nothing to undo any more (records are not nested).
+      Effect.tap(() =>
+        Effect.sync(() => {
+          if (journal) journal.undo.length = mark;
+        }),
+      ),
+      Effect.catchTag("SqlError", (error) =>
+        Effect.sync(() => {
+          // The savepoint is rolled back: forget what this record cached and counted.
+          while (journal && journal.undo.length > mark) journal.undo.pop()!();
+          run.tallies.clear();
+          for (const [k, t] of tallies) run.tallies.set(k, t);
+          for (const k of [...run.warnings.keys()]) {
+            const n = warnings.get(k);
+            if (n === undefined) run.warnings.delete(k);
+            else run.warnings.get(k)!.length = n;
+          }
+          count(run, entity, "skipped");
+          warn(run, "Records the database refused", `${entity} ${key}: ${sqlMessage(error)}`);
+          return undefined;
+        }),
+      ),
+    );
+  });
+
+/** Postgres's own words for a refused statement: the innermost cause's message. */
+const sqlMessage = (error: SqlError): string => {
+  let current: unknown = error;
+  let message = error.message;
+  for (let depth = 0; depth < 6 && Predicate.isObject(current); depth++) {
+    if ("message" in current && Predicate.isString(current.message) && current.message)
+      message = current.message;
+    if ("detail" in current && Predicate.isString(current.detail) && current.detail)
+      message = `${message} (${current.detail})`;
+    current =
+      "reason" in current && current.reason
+        ? current.reason
+        : (current as { cause?: unknown }).cause;
+  }
+  return text(message).slice(0, 300);
+};
+
+/** The newest `fetched_at` of a record, as a timestamp for "completed" style columns. */
+export const fetchedAt = (iso: string) => (iso === "" ? new Date().toISOString() : iso);

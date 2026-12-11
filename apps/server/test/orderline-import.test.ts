@@ -1,0 +1,647 @@
+/**
+ * The OrderlineBOX import, end to end: a made-up snapshot (ZZ codes) in the extractor's
+ * format is loaded, read back through the RPC handlers, loaded again (nothing changes),
+ * and its numbers move the number series on.
+ *
+ * Tests share the database and never clean up, so document numbers are taken near each
+ * series' next number: a little past it for open-ended series (the import must move the
+ * series past them), and reserved with next_number() for the capped ranges, so repeated
+ * runs never use a range up.
+ */
+import * as NodeFs from "node:fs";
+import * as NodeOs from "node:os";
+import * as NodePath from "node:path";
+import { NodeServices } from "@effect/platform-node";
+import { expect, layer } from "@effect/vitest";
+import {
+  CustomerRpcs,
+  DespatchRpcs,
+  InvoiceRpcs,
+  ProductionRpcs,
+  PurchasingRpcs,
+  SalesOrderRpcs,
+  SpecRpcs,
+  StockRpcs,
+  SupplierRpcs,
+} from "@rl-one/domain";
+import * as Effect from "effect/Effect";
+import * as Layer from "effect/Layer";
+import { RpcTest } from "effect/rpc";
+import * as Schema from "effect/Schema";
+import * as SqlClient from "effect/sql/SqlClient";
+import { CustomerHandlers } from "../src/customers/handlers.ts";
+import { DespatchHandlers } from "../src/despatch/handlers.ts";
+import { InvoiceHandlers } from "../src/invoicing/handlers.ts";
+import { type ImportOptions, OrderlineImport } from "../src/orderline-import/Importer.ts";
+import { ProductionHandlers } from "../src/production/handlers.ts";
+import { PurchasingHandlers } from "../src/purchasing/handlers.ts";
+import { SalesOrderHandlers } from "../src/sales/handlers.ts";
+import { SpecHandlers } from "../src/specs/handlers.ts";
+import { StockHandlers } from "../src/stock/handlers.ts";
+import { SupplierHandlers } from "../src/suppliers/handlers.ts";
+import { fixtures, testLayer, zz } from "./support.ts";
+
+// ---- a made-up snapshot ----------------------------------------------------------------
+const Next = Schema.Array(Schema.Struct({ next_value: Schema.Int }));
+const nextValue = (name: string) =>
+  Effect.gen(function* () {
+    const sql = yield* SqlClient.SqlClient;
+    const rows = yield* sql`SELECT next_value FROM number_sequences WHERE name = ${name}`.pipe(
+      Effect.flatMap(Schema.decodeUnknownEffect(Next)),
+      Effect.orDie,
+    );
+    return rows[0]!.next_value;
+  });
+const reserve = (name: string) =>
+  Effect.gen(function* () {
+    const sql = yield* SqlClient.SqlClient;
+    const rows = yield* sql`SELECT next_number(${name}) AS next_value`.pipe(
+      Effect.flatMap(Schema.decodeUnknownEffect(Next)),
+      Effect.orDie,
+    );
+    return rows[0]!.next_value;
+  });
+const ahead = (name: string) =>
+  Effect.map(nextValue(name), (n) => n + 500 + Math.floor(Math.random() * 500));
+
+/** Codes and numbers of one made-up snapshot. */
+const makeIds = Effect.gen(function* () {
+  return {
+    customer: zz("C"),
+    prospect: zz("P"),
+    supplier: zz("S"),
+    rep: zz("R"),
+    tax: zz("T"),
+    taskType: zz("K"),
+    taskKey: zz("Q"),
+    machine: zz("M").slice(0, 6),
+    flute: zz("F").slice(0, 6),
+    style: zz("Y"),
+    grade: zz("G"),
+    specNo: yield* ahead("spec"),
+    orderNo: yield* ahead("sales_order"),
+    boardPo: yield* ahead("po_board"),
+    grnNo: yield* ahead("grn"),
+    sundryPo: yield* reserve("po_sundry"),
+    despatchNo: yield* reserve("despatch"),
+    manualInvoiceNo: yield* reserve("manual_invoice"),
+  };
+});
+type Ids = Effect.Success<typeof makeIds>;
+
+const writeSnapshot = (ids: Ids, options: { complete?: boolean; customerName?: string } = {}) => {
+  const dir = NodeFs.mkdtempSync(NodePath.join(NodeOs.tmpdir(), "zz-orderline-"));
+  const now = new Date().toISOString();
+  const put = (stage: string, key: string, data: unknown) => {
+    NodeFs.mkdirSync(NodePath.join(dir, stage), { recursive: true });
+    NodeFs.writeFileSync(
+      NodePath.join(dir, stage, `${key}.json`),
+      JSON.stringify({ key, fetched_at: now, complete: true, data }),
+    );
+  };
+  const part = `${ids.specNo}.001`;
+  const board = `${ids.grade}-0768x1280`;
+  const job1 = ids.orderNo;
+  const job2 = ids.orderNo * 100 + 2;
+
+  NodeFs.writeFileSync(
+    NodePath.join(dir, "manifest.json"),
+    JSON.stringify({
+      format: "rl-one-orderline-snapshot",
+      version: 1,
+      created_at: now,
+      updated_at: now,
+      complete: options.complete ?? true,
+      stages: {},
+    }),
+  );
+
+  put("reference", "reps", { table: "reps", rows: [{ code: ids.rep, description: "ZZ Rep" }] });
+  put("reference", "flutes", {
+    table: "flutes",
+    rows: [{ code: ids.flute, description: "ZZ flute" }],
+  });
+
+  const list = (key: string, rows: ReadonlyArray<object>) => put("lists", key, { rows });
+  list("machines", [{ code: ids.machine, description: "ZZ folder gluer" }]);
+  list("styles", [{ style: ids.style, flute: ids.flute, description: "ZZ RSC" }]);
+  list("materials", [
+    { material: ids.grade, flute: ids.flute, description: "ZZ board", supplier: ids.supplier },
+  ]);
+  list("specifications", [{ spec_ref: String(ids.specNo), date: "2031-05-06" }]);
+  list("stock-board", [
+    {
+      part_no: board,
+      material: ids.grade,
+      description: "ZZ sheet",
+      deckle: 48,
+      chop: 80,
+      sheet_cost: 3.2,
+      stock: 600,
+    },
+  ]);
+  list("crm-task-types", [{ task: ids.taskType, description: "ZZ follow-up call" }]);
+  list("crm-tasks-outstanding", [
+    {
+      task_key: ids.taskKey,
+      due_date: "2033-01-15",
+      user: "ZZUSER",
+      customer: ids.customer,
+      spec_ref: String(ids.specNo),
+      task: "ZZ follow-up call",
+    },
+  ]);
+  list("crm-tasks-complete", []);
+  list("po-order-book", [{ purchase_order: String(ids.boardPo), kind: "board" }]);
+  list("invoices-awaiting-printing", [{ invoice_no: String(ids.manualInvoiceNo) }]);
+  list("invoices-not-updated", [{ invoice_no: String(ids.despatchNo) }]);
+
+  put("customers", ids.customer, {
+    code: ids.customer,
+    name: options.customerName ?? "ZZ Test Box Co",
+    address: ["1 Test Road", "Red Deer AB"],
+    postcode: "T0T 0T0",
+    phone: "555-0100",
+    rep_code: ids.rep,
+    tax_code: ids.tax,
+    credit_status: "",
+    credit_limit: 5000,
+    contacts: [{ surname: "Tester", forename: "Zed", email: "zed@example.test" }],
+    delivery_addresses: [
+      { number: 1, name: "ZZ Main plant", address: ["2 Test Road", "Red Deer AB"], default: true },
+    ],
+  });
+  put("prospects", ids.prospect, {
+    code: ids.prospect,
+    name: "ZZ Maybe Ltd",
+    address: ["3 Test Road", "Calgary, AB"],
+    contact_surname: "Prospect",
+  });
+  put("suppliers", ids.supplier, {
+    code: ids.supplier,
+    name: "ZZ Board Mill",
+    address: ["4 Test Road", "Toronto ON"],
+    currency: "CAD",
+    contacts: [{ surname: "Seller" }],
+  });
+  put("specs", String(ids.specNo), {
+    spec: {
+      spec_ref: String(ids.specNo),
+      version: 1,
+      customer: ids.customer,
+      status: "Live",
+      style: ids.style,
+      flute: ids.flute,
+      material: ids.grade,
+      supplier: ids.supplier,
+      length: 12,
+      width: 10,
+      depth: 8,
+      routing: `${ids.machine} ~ ISM`,
+      quantities: [500, 1000],
+      price_unit: "EAC",
+    },
+    prices: {
+      prices: [
+        { quantity: 500, total_cost_per_1000: 1300, markup_pct: 50, sell_price_each: 2 },
+        { quantity: 1000, total_cost_per_1000: 1000, markup_pct: 50, sell_price_each: 1.5 },
+      ],
+    },
+    notes: { job_notes: "ZZ handle with care", full_description: "ZZ 12x10x8 RSC" },
+  });
+  put("sales_orders", String(ids.orderNo), {
+    sales_order: String(ids.orderNo),
+    customer: ids.customer,
+    order_date: "2033-01-02",
+    customer_order: "ZZPO-1",
+    delivery_address_no: 1,
+    lines: [
+      {
+        line: 1,
+        part_no: part,
+        quantity: 1000,
+        despatched_qty: 400,
+        price: 1.5,
+        price_per: 1,
+        cost_price: 1,
+        due_date: "2033-02-01",
+        routing: ids.machine,
+      },
+      {
+        line: 2,
+        part_no: part,
+        quantity: 500,
+        despatched_qty: 0,
+        price: 2,
+        price_per: 1,
+        due_date: "2033-02-15",
+        routing: ids.machine,
+      },
+    ],
+  });
+  put("jobs", `${ids.orderNo}-1`, {
+    sales_order: String(ids.orderNo),
+    line: 1,
+    job: {
+      works_order: String(job1),
+      job_sheet_printed: true,
+      operations: [
+        {
+          sequence: 10,
+          machine: ids.machine,
+          planned_date: "2033-01-20",
+          planned_qty: 1000,
+          booked_qty: 400,
+        },
+        { sequence: 20, machine: "ISM", planned_qty: 1000 },
+      ],
+    },
+  });
+  put("jobs", `${ids.orderNo}-2`, {
+    sales_order: String(ids.orderNo),
+    line: 2,
+    job: { works_order: String(job2), operations: [] },
+  });
+  put("despatches", `${ids.orderNo}-1`, {
+    sales_order: String(ids.orderNo),
+    line: 1,
+    line_complete: false,
+    despatches: [
+      { despatch_note: String(ids.despatchNo), despatch_date: "2033-01-25", quantity: 400 },
+    ],
+  });
+  put("purchase_orders", String(ids.boardPo), {
+    purchase_order: String(ids.boardPo),
+    supplier: ids.supplier,
+    order_date: "2033-01-03",
+    lines: [
+      {
+        line: 1,
+        part_no: board,
+        quantity: 1000,
+        outstanding: 400,
+        price: 250,
+        price_unit: "MSF",
+        due_date: "2033-01-10",
+      },
+    ],
+    receipts: [
+      {
+        grn_no: String(ids.grnNo),
+        receipt_date: "2033-01-09",
+        advice_note: "ZZADV1",
+        product: board,
+        quantity: 600,
+      },
+    ],
+  });
+  put("purchase_orders", String(ids.sundryPo), {
+    purchase_order: String(ids.sundryPo),
+    supplier: ids.supplier,
+    order_date: "2033-01-04",
+    lines: [
+      {
+        line: 1,
+        description: "ZZ tape",
+        quantity: 10,
+        outstanding: 10,
+        price: 5,
+        price_unit: "EAC",
+        sundry: true,
+      },
+    ],
+  });
+  put("stock", `finished-${part}`, {
+    part_no: part,
+    kind: "finished",
+    unit_cost: 1,
+    pallets: [
+      { pallet_key: "P1", quantity: 300, works_order: String(job1) },
+      { pallet_key: "P2", quantity: 200 },
+    ],
+  });
+  put("stock", `board-${ids.grade}`, {
+    part_no: board,
+    kind: "board",
+    unit_cost: 3.2,
+    pallets: [{ pallet_key: "B1", quantity: 600 }],
+  });
+  put("invoices", String(ids.despatchNo), {
+    invoice: {
+      invoice_no: String(ids.despatchNo),
+      customer: ids.customer,
+      sales_order: String(ids.orderNo),
+      invoice_date: "2033-01-25",
+      lines: [
+        {
+          item: 1,
+          part_no: part,
+          quantity: 400,
+          price: 1.5,
+          per: 1,
+          goods_value: 600,
+          tax_value: 30,
+        },
+      ],
+      goods_total: 600,
+      tax_total: 30,
+      total: 630,
+    },
+    status: {
+      status: "PRINTED",
+      delivery_address_no: 1,
+      lines: [{ item: 1, tax_code: ids.tax, tax_rate: 5, cost_price: 1 }],
+    },
+  });
+  put("invoices", String(ids.manualInvoiceNo), {
+    invoice: {
+      invoice_no: String(ids.manualInvoiceNo),
+      customer: ids.customer,
+      invoice_date: "2033-01-26",
+      lines: [
+        {
+          item: 1,
+          description: "ZZ tooling",
+          quantity: 1,
+          price: 100,
+          per: 1,
+          goods_value: 100,
+          tax_value: 5,
+        },
+      ],
+      goods_total: 100,
+      tax_total: 5,
+      total: 105,
+    },
+  });
+  put("calendars", `${ids.machine}-2033`, {
+    machine: ids.machine,
+    year: 2033,
+    days: [
+      { date: "2033-01-03", hours: 7.5, working: true },
+      { date: "2033-01-04", hours: 7.5, working: true },
+      { date: "2033-01-05", hours: 7.5, working: true },
+      { date: "2033-01-06", hours: 0, working: false, marker: "holiday" },
+      { date: "2033-01-08", hours: 4, working: true },
+    ],
+  });
+  return dir;
+};
+
+const runImport = (options: Partial<ImportOptions> & { input: string }) =>
+  OrderlineImport.use((s) => s.run({ dryRun: false, allowIncomplete: false, ...options })).pipe(
+    Effect.provide(NodeServices.layer),
+  );
+
+const refused = (report: {
+  warnings: ReadonlyArray<{ category: string; examples: ReadonlyArray<string> }>;
+}) => report.warnings.find((w) => w.category === "Records the database refused")?.examples ?? [];
+
+const Count = Schema.Array(Schema.Struct({ n: Schema.Number }));
+/** Rows the snapshot's records own, counted per table. */
+const footprint = (ids: Ids) =>
+  Effect.gen(function* () {
+    const sql = yield* SqlClient.SqlClient;
+    const q = (query: Effect.Effect<ReadonlyArray<unknown>, unknown>) =>
+      query.pipe(
+        Effect.flatMap(Schema.decodeUnknownEffect(Count)),
+        Effect.map((r) => r[0]!.n),
+        Effect.orDie,
+      );
+    return {
+      customers: yield* q(
+        sql`SELECT count(*)::int AS n FROM customers WHERE code IN (${ids.customer}, ${ids.prospect})`,
+      ),
+      contacts: yield* q(
+        sql`SELECT count(*)::int AS n FROM contacts WHERE customer_code IN (${ids.customer}, ${ids.prospect})`,
+      ),
+      lines: yield* q(
+        sql`SELECT count(*)::int AS n FROM sales_order_lines WHERE order_no = ${ids.orderNo}`,
+      ),
+      ops: yield* q(
+        sql`SELECT count(*)::int AS n FROM job_operations WHERE wo_no = ${ids.orderNo}`,
+      ),
+      poLines: yield* q(
+        sql`SELECT count(*)::int AS n FROM purchase_order_lines WHERE po_no IN (${ids.boardPo}, ${ids.sundryPo})`,
+      ),
+      grnLines: yield* q(
+        sql`SELECT count(*)::int AS n FROM goods_receipt_lines WHERE grn_no = ${ids.grnNo}`,
+      ),
+      pallets: yield* q(sql`
+        SELECT count(*)::int AS n FROM pallets p JOIN parts t ON t.id = p.part_id
+        WHERE t.part_no IN (${`${ids.specNo}.001`}, ${`${ids.grade}-0768x1280`})`),
+      movements: yield* q(sql`
+        SELECT count(*)::int AS n FROM stock_movements m JOIN parts t ON t.id = m.part_id
+        WHERE t.part_no IN (${`${ids.specNo}.001`}, ${`${ids.grade}-0768x1280`})`),
+      despatchLines: yield* q(
+        sql`SELECT count(*)::int AS n FROM despatch_lines WHERE despatch_no = ${ids.despatchNo}`,
+      ),
+      invoiceLines: yield* q(sql`
+        SELECT count(*)::int AS n FROM invoice_lines l JOIN invoices i ON i.id = l.invoice_id
+        WHERE i.invoice_no IN (${ids.despatchNo}, ${ids.manualInvoiceNo})`),
+      crmTasks: yield* q(
+        sql`SELECT count(*)::int AS n FROM crm_tasks WHERE customer_code = ${ids.customer}`,
+      ),
+      calendarDays: yield* q(
+        sql`SELECT count(*)::int AS n FROM calendar_days WHERE machine_code = ${ids.machine}`,
+      ),
+    };
+  });
+
+const Handlers = Layer.mergeAll(
+  CustomerHandlers,
+  SupplierHandlers,
+  SpecHandlers,
+  SalesOrderHandlers,
+  ProductionHandlers,
+  PurchasingHandlers,
+  StockHandlers,
+  DespatchHandlers,
+  InvoiceHandlers,
+  OrderlineImport.layer,
+);
+
+layer(testLayer(Handlers), { timeout: 60_000 })("OrderlineBOX import", (it) => {
+  it.effect("loads a snapshot that reads back through the RPCs, and loads again unchanged", () =>
+    Effect.gen(function* () {
+      const ids = yield* makeIds;
+      const input = writeSnapshot(ids);
+
+      const report = yield* runImport({ input });
+      expect(refused(report)).toEqual([]);
+      expect(report.dryRun).toBe(false);
+
+      // Accounts.
+      const customers = yield* RpcTest.makeClient(CustomerRpcs);
+      const customer = yield* customers.getCustomer({ code: ids.customer as never });
+      expect(customer.name).toBe("ZZ Test Box Co");
+      expect(customer.repCode).toBe(ids.rep);
+      expect(customer.taxCode).toBe(ids.tax);
+      expect(customer.creditLimit).toBe(5000);
+      expect(customer.addressLines).toEqual(["1 Test Road"]);
+      const prospect = yield* customers.getCustomer({ code: ids.prospect as never });
+      expect(prospect.accountType).toBe("prospect");
+      const suppliers = yield* RpcTest.makeClient(SupplierRpcs);
+      expect((yield* suppliers.getSupplier({ code: ids.supplier as never })).name).toBe(
+        "ZZ Board Mill",
+      );
+
+      // The spec, its prices and route (the ISM pseudo-machine is dropped).
+      const specs = yield* RpcTest.makeClient(SpecRpcs);
+      const spec = yield* specs.getSpec({ specNo: ids.specNo } as never);
+      expect(spec.qtyBreaks.map((b) => [b.quantity, b.priceEach])).toEqual([
+        [500, 2],
+        [1000, 1.5],
+      ]);
+      expect(spec.route.map((op) => op.machineCode)).toEqual([ids.machine]);
+
+      // The order keeps OrderlineBOX's number, prices, despatched quantities and jobs.
+      const orders = yield* RpcTest.makeClient(SalesOrderRpcs);
+      const order = yield* orders.getSalesOrder({ orderNo: ids.orderNo as never });
+      expect(order.customerPo).toBe("ZZPO-1");
+      expect(order.orderDate).toBe("2033-01-02");
+      expect(order.deliveryAddressId).not.toBeNull();
+      expect(
+        order.lines.map((l) => [
+          l.lineNo,
+          l.partNo,
+          l.quantity,
+          l.price,
+          l.despatchedQty,
+          l.worksOrderNo,
+        ]),
+      ).toEqual([
+        [1, `${ids.specNo}.001`, 1000, 1.5, 400, ids.orderNo],
+        [2, `${ids.specNo}.001`, 500, 2, 0, ids.orderNo * 100 + 2],
+      ]);
+      const production = yield* RpcTest.makeClient(ProductionRpcs);
+      const job = yield* production.getWorksOrder({ woNo: ids.orderNo } as never);
+      expect(job.status).toBe("in_progress");
+      expect(job.operations.map((op) => [op.seq, op.machineCode, op.bookedQty])).toEqual([
+        [10, ids.machine, 400],
+      ]);
+
+      // Purchasing and goods-in.
+      const purchasing = yield* RpcTest.makeClient(PurchasingRpcs);
+      const po = yield* purchasing.getPurchaseOrder({ poNo: ids.boardPo as never });
+      expect(po.type).toBe("board");
+      expect(po.lines.map((l) => [l.priceBasis, l.quantity, l.receivedQty, l.status])).toEqual([
+        ["per_msf", 1000, 600, "part_received"],
+      ]);
+      expect(po.receipts.map((r) => r.grnNo)).toEqual([ids.grnNo]);
+      const sundry = yield* purchasing.getPurchaseOrder({ poNo: ids.sundryPo as never });
+      expect(sundry.type).toBe("sundry");
+      expect(sundry.lines[0]!.partId).toBeNull();
+
+      // Stock: two finished pallets and one of board, with opening movements.
+      const stock = yield* RpcTest.makeClient(StockRpcs);
+      const pallets = yield* stock.listPallets({ partId: order.lines[0]!.partId } as never);
+      expect(pallets.map((p) => p.quantity).sort()).toEqual([200, 300]);
+
+      // The despatch and the invoice that shares its number.
+      const despatch = yield* RpcTest.makeClient(DespatchRpcs);
+      const note = yield* despatch.getDespatch({ despatchNo: ids.despatchNo as never });
+      expect(note.lines.map((l) => [l.orderNo, l.lineNo, l.quantity])).toEqual([
+        [ids.orderNo, 1, 400],
+      ]);
+      const invoicing = yield* RpcTest.makeClient(InvoiceRpcs);
+      const invoice = yield* invoicing.getInvoice({ invoiceNo: ids.despatchNo as never });
+      expect([invoice.type, invoice.status, invoice.total]).toEqual(["invoice", "issued", 630]);
+      expect(
+        invoice.lines.map((l) => [l.taxCode, l.taxRatePct, l.despatchLineId !== null]),
+      ).toEqual([[ids.tax, 5, true]]);
+      const manual = yield* invoicing.getInvoice({ invoiceNo: ids.manualInvoiceNo as never });
+      expect([manual.type, manual.status]).toEqual(["manual_invoice", "pending"]);
+
+      // Loading the same snapshot again changes nothing.
+      const before = yield* footprint(ids);
+      expect(before).toMatchObject({
+        customers: 2,
+        contacts: 2,
+        lines: 2,
+        ops: 1,
+        poLines: 2,
+        grnLines: 1,
+        pallets: 3,
+        movements: 3,
+        despatchLines: 1,
+        invoiceLines: 2,
+        crmTasks: 1,
+        // Only the days that differ from the usual 7.5 hours: the holiday and a Saturday.
+        calendarDays: 2,
+      });
+      const again = yield* runImport({ input });
+      expect(refused(again)).toEqual([]);
+      expect(yield* footprint(ids)).toEqual(before);
+      const inserted = (entity: string) =>
+        again.tallies.find((t) => t.entity === entity)?.inserted ?? 0;
+      for (const entity of [
+        "customers",
+        "sales_orders",
+        "sales_order_lines",
+        "pallets",
+        "invoices",
+      ])
+        expect(inserted(entity)).toBe(0);
+    }),
+  );
+
+  it.effect("moves every number series past the numbers it imports", () =>
+    Effect.gen(function* () {
+      const ids = yield* makeIds;
+      const report = yield* runImport({ input: writeSnapshot(ids) });
+      expect(refused(report)).toEqual([]);
+      expect(yield* nextValue("spec")).toBeGreaterThan(ids.specNo);
+      expect(yield* nextValue("sales_order")).toBeGreaterThan(ids.orderNo);
+      expect(yield* nextValue("po_board")).toBeGreaterThan(ids.boardPo);
+      expect(yield* nextValue("grn")).toBeGreaterThan(ids.grnNo);
+      // The next number each series hands out is free.
+      const sql = yield* SqlClient.SqlClient;
+      const orderNo = yield* reserve("sales_order");
+      const taken = yield* sql`SELECT 1 FROM sales_orders WHERE order_no = ${orderNo}`.pipe(
+        Effect.orDie,
+      );
+      expect(taken).toEqual([]);
+    }),
+  );
+
+  it.effect("a dry run reports the load and leaves nothing behind", () =>
+    Effect.gen(function* () {
+      const ids = yield* makeIds;
+      const report = yield* runImport({ input: writeSnapshot(ids), dryRun: true });
+      expect(report.dryRun).toBe(true);
+      expect(refused(report)).toEqual([]);
+      expect(report.tallies.find((t) => t.entity === "sales_orders")?.inserted).toBe(1);
+      expect(yield* footprint(ids)).toMatchObject({ customers: 0, lines: 0, pallets: 0 });
+      expect(yield* nextValue("sales_order")).toBeLessThanOrEqual(ids.orderNo);
+    }),
+  );
+
+  it.effect("never overwrites a record made in RL One", () =>
+    Effect.gen(function* () {
+      const ids = yield* makeIds;
+      yield* fixtures.customer(ids.customer, { name: "Made in RL One" });
+      const report = yield* runImport({
+        input: writeSnapshot(ids, { customerName: "From OrderlineBOX" }),
+      });
+      const customers = yield* RpcTest.makeClient(CustomerRpcs);
+      expect((yield* customers.getCustomer({ code: ids.customer as never })).name).toBe(
+        "Made in RL One",
+      );
+      const left = report.warnings.find(
+        (w) => w.category === "Already in RL One, not from an import (left as is)",
+      );
+      expect(left?.examples).toContain(`customer ${ids.customer}`);
+    }),
+  );
+
+  it.effect("refuses a snapshot whose extraction did not finish", () =>
+    Effect.gen(function* () {
+      const ids = yield* makeIds;
+      const error = yield* runImport({ input: writeSnapshot(ids, { complete: false }) }).pipe(
+        Effect.flip,
+      );
+      expect(error._tag).toBe("OrderlineImportError");
+    }),
+  );
+});

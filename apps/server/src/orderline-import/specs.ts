@@ -1,0 +1,488 @@
+/**
+ * Specs (with their current version, quantity breaks and route), and the parts stock and
+ * documents refer to: finished parts ("200247.001"), board sheets and anything else.
+ */
+import * as Effect from "effect/Effect";
+import * as Schema from "effect/Schema";
+import type { SqlError } from "effect/sql/SqlError";
+import { ensureCustomer } from "./accounts.ts";
+import {
+  boardPartNo,
+  closure,
+  finishedPartNo,
+  int,
+  isoDate,
+  joint,
+  num,
+  PSEUDO_MACHINES,
+  parseBoardPartNo,
+  parseFinishedPartNo,
+  printMethod,
+  routingMachines,
+  sixteenths,
+  specStatus,
+  text,
+} from "./mapping.ts";
+import {
+  ensureCode,
+  ensureMachine,
+  ensureMaterial,
+  ensureSupplier,
+  ensureSupplierMaterial,
+  findStyle,
+} from "./master.ts";
+import {
+  count,
+  decodeIdRows,
+  decodeIds,
+  IMPORT_USER,
+  ownership,
+  type Run,
+  record,
+  remember,
+  warn,
+} from "./Run.ts";
+import { listRows, SpecListRow, type SpecRecord, StockBoardRow } from "./Snapshot.ts";
+
+const decodeKeyed = Schema.decodeUnknownEffect(
+  Schema.Array(Schema.Struct({ key: Schema.String, id: Schema.Int })),
+);
+
+export const loadSpecIds = (run: Run) =>
+  Effect.gen(function* () {
+    const sql = run.sql;
+    for (const r of yield* sql`SELECT spec_no::text AS key, id FROM specs`.pipe(
+      Effect.flatMap(decodeKeyed),
+      Effect.orDie,
+    ))
+      run.ids.specs.set(Number(r.key), r.id);
+    for (const r of yield* sql`
+      SELECT s.spec_no || '/' || v.version_no AS key, v.id
+      FROM spec_versions v JOIN specs s ON s.id = v.spec_id
+    `.pipe(Effect.flatMap(decodeKeyed), Effect.orDie))
+      run.ids.specVersions.set(r.key, r.id);
+    for (const r of yield* sql`SELECT part_no AS key, id FROM parts`.pipe(
+      Effect.flatMap(decodeKeyed),
+      Effect.orDie,
+    ))
+      run.ids.parts.set(r.key, r.id);
+    for (const r of yield* sql`
+      SELECT m.grade || '|' || p.deckle_16ths || '|' || p.chop_16ths AS key, p.id
+      FROM parts p JOIN materials m ON m.id = p.material_id WHERE p.kind = 'board'
+    `.pipe(Effect.flatMap(decodeKeyed), Effect.orDie))
+      run.ids.boardParts.set(r.key, r.id);
+  });
+
+// ---- board parts -----------------------------------------------------------------------
+const upsertPart = (run: Run, partNo: string, columns: Record<string, unknown>) =>
+  Effect.gen(function* () {
+    const [r] = yield* run.sql`
+      INSERT INTO parts ${run.sql.insert({ part_no: partNo, ...columns })}
+      ON CONFLICT (part_no) DO UPDATE SET ${run.sql.update(columns)}
+      RETURNING id, (xmax = 0) AS inserted
+    `.pipe(Effect.flatMap(decodeIdRows));
+    count(run, "parts", r!.inserted ? "inserted" : "updated");
+    run.ids.parts.set(partNo, r!.id);
+    return r!.id;
+  });
+
+export const importBoardParts = Effect.fn("OrderlineImport.boardParts")(function* (run: Run) {
+  for (const row of listRows(run.snapshot, "stock-board", StockBoardRow)) {
+    const partNo = text(row.part_no);
+    if (partNo === "") continue;
+    yield* record(
+      run,
+      "parts",
+      partNo,
+      Effect.gen(function* () {
+        const parsed = parseBoardPartNo(partNo);
+        const grade = text(row.material) || parsed?.grade || "";
+        const deckle16 = row.deckle != null ? sixteenths(row.deckle) : (parsed?.deckle16 ?? 0);
+        const chop16 = row.chop != null ? sixteenths(row.chop) : (parsed?.chop16 ?? 0);
+        if (grade === "" || deckle16 <= 0 || chop16 <= 0) {
+          count(run, "parts", "skipped");
+          warn(run, "Board sheets without a grade or size (not imported)", partNo);
+          return;
+        }
+        const materialId = yield* ensureMaterial(run, grade);
+        const id = yield* upsertPart(run, partNo, {
+          kind: "board",
+          description: text(row.description),
+          material_id: materialId,
+          deckle_16ths: deckle16,
+          chop_16ths: chop16,
+          is_stock_board: true,
+          sheet_cost: num(row.sheet_cost),
+          active: true,
+        });
+        run.ids.boardParts.set(`${grade}|${deckle16}|${chop16}`, id);
+      }),
+    );
+  }
+});
+
+/** The board part a stock code or PO product names, created if missing. */
+export const ensureBoardPart = (run: Run, value: string | null | undefined) =>
+  Effect.gen(function* () {
+    const raw = text(value);
+    const known = run.ids.parts.get(raw);
+    if (known !== undefined) return known;
+    const parsed = parseBoardPartNo(raw);
+    if (parsed === null) return null;
+    const key = `${parsed.grade}|${parsed.deckle16}|${parsed.chop16}`;
+    const byKey = run.ids.boardParts.get(key);
+    if (byKey !== undefined) return byKey;
+    const materialId = yield* ensureMaterial(run, parsed.grade);
+    const partNo = boardPartNo(parsed.grade, parsed.deckle16, parsed.chop16);
+    const id = yield* upsertPart(run, partNo, {
+      kind: "board",
+      description: raw,
+      material_id: materialId,
+      deckle_16ths: parsed.deckle16,
+      chop_16ths: parsed.chop16,
+      is_stock_board: false,
+    });
+    run.ids.boardParts.set(key, id);
+    return id;
+  });
+
+/** A part that is neither a spec's nor a board sheet (bought-in sundries, charges). */
+export const ensureOtherPart = (run: Run, partNo: string, description: string) =>
+  Effect.gen(function* () {
+    const known = run.ids.parts.get(partNo);
+    if (known !== undefined) return known;
+    return yield* upsertPart(run, partNo, { kind: "other", description });
+  });
+
+// ---- specs -----------------------------------------------------------------------------
+const specDescription = (r: SpecRecord) => {
+  const full = text(r.notes?.full_description);
+  if (full) return full;
+  const s = r.spec;
+  const size = [s.length, s.width, s.depth].map((v) => num(v)).filter((v) => v > 0);
+  return [`${text(s.style)}${text(s.flute)}`, size.join(" x ")].filter(Boolean).join(" ");
+};
+
+const versionColumns = (run: Run, r: SpecRecord) =>
+  Effect.gen(function* () {
+    const s = r.spec;
+    const status = specStatus(s.status);
+    if (status === null)
+      warn(run, "Unknown spec status (set to pending)", `${s.spec_ref}: ${text(s.status)}`);
+    let supplierMaterialId: number | null = null;
+    if (text(s.material) !== "") {
+      const materialId = yield* ensureMaterial(run, text(s.material));
+      const supplier = yield* ensureSupplier(run, s.supplier);
+      if (supplier !== null)
+        supplierMaterialId = yield* ensureSupplierMaterial(run, materialId, supplier);
+    }
+    const colours = (s.colours ?? []).map((c) => text(c)).filter((c) => c !== "");
+    if (colours.length > 5) warn(run, "Specs with more than 5 colours (first 5 kept)", s.spec_ref);
+    const notes = r.notes;
+    return {
+      status: status ?? "pending",
+      customer_ref: text(s.customer_ref),
+      alt_ref: text(s.alt_spec_ref),
+      description: specDescription(r),
+      style_id: yield* findStyle(run, s.style, s.flute),
+      length_16ths: sixteenths(s.length),
+      width_16ths: sixteenths(s.width),
+      depth_16ths: sixteenths(s.depth),
+      joint: joint(s.joint) ?? "internal",
+      closure: closure(s.closure) ?? "none",
+      die_cut: s.die_cut === true,
+      die_ref: text(s.die_ref),
+      supplier_material_id: supplierMaterialId,
+      printed: s.printed === true,
+      print_method: printMethod(s.print_method),
+      print_ref: text(s.print_ref),
+      colours: colours.slice(0, 5),
+      pallet_type_code: yield* ensureCode(run, "pallet_type", s.pallet),
+      pallet_qty: Math.max(0, Math.round(num(s.pallet_qty))),
+      bundled: s.bundled === true,
+      bundle_qty: Math.max(0, Math.round(num(s.bundle_qty))),
+      bought_in: s.bought_in === true,
+      price_unit_code: (yield* ensureCode(run, "unit", text(s.price_unit) || "EAC")) ?? "EAC",
+      job_notes: text(notes?.job_notes),
+      special_requirements: text(notes?.special_requirements),
+      external_notes: [text(notes?.external_charges_notes), text(notes?.external_requirements)]
+        .filter(Boolean)
+        .join("\n"),
+      updated_at: new Date(),
+    };
+  });
+
+/** The route of a spec version from its routing ("JMP ~ GL1"), at seq 10, 20, ... */
+const writeRoute = (run: Run, versionId: number, routing: string | null | undefined) =>
+  Effect.gen(function* () {
+    const machines = routingMachines(routing);
+    yield* run.sql`DELETE FROM spec_route_ops WHERE spec_version_id = ${versionId}`;
+    let seq = 0;
+    for (const m of machines) {
+      if (PSEUDO_MACHINES.has(m)) continue;
+      const machine = yield* ensureMachine(run, m);
+      if (machine === null) {
+        warn(run, "Routing steps RL One cannot hold (dropped)", `${m} in ${text(routing)}`);
+        continue;
+      }
+      seq += 10;
+      yield* run.sql`
+        INSERT INTO spec_route_ops (spec_version_id, seq, machine_code, operation_code,
+                                    setup_minutes, run_speed, operators)
+        SELECT ${versionId}, ${seq}, code, operation_code, setup_minutes, run_speed, operators
+        FROM machines WHERE code = ${machine}
+      `;
+      count(run, "spec_route_ops", "inserted");
+    }
+  });
+
+const writeQtyBreaks = (run: Run, versionId: number, r: SpecRecord) =>
+  Effect.gen(function* () {
+    const priced = (r.prices?.prices ?? []).filter((p) => num(p.quantity) > 0);
+    const breaks =
+      priced.length > 0
+        ? priced.map((p) => ({
+            quantity: Math.round(num(p.quantity)),
+            total_cost_per_1000: p.total_cost_per_1000 ?? null,
+            markup_pct: p.markup_pct ?? null,
+            price_each:
+              p.sell_price_each != null && p.sell_price_each >= 0 ? p.sell_price_each : null,
+          }))
+        : (r.spec.quantities ?? [])
+            .filter((q) => q > 0)
+            .map((q) => ({
+              quantity: Math.round(q),
+              total_cost_per_1000: null,
+              markup_pct: null,
+              price_each: null,
+            }));
+    if (breaks.length > 10)
+      warn(run, "Specs with more than 10 quantity breaks (first 10 kept)", r.spec.spec_ref);
+    yield* run.sql`DELETE FROM spec_qty_breaks WHERE spec_version_id = ${versionId}`;
+    for (const [i, b] of breaks.slice(0, 10).entries()) {
+      yield* run.sql`
+        INSERT INTO spec_qty_breaks ${run.sql.insert({ spec_version_id: versionId, seq: i + 1, ...b })}
+      `;
+      count(run, "spec_qty_breaks", "inserted");
+    }
+  });
+
+/** The spec's row, created or updated; returns its id. */
+const upsertSpec = (run: Run, specNo: number, customer: string, createdOn: string | null) =>
+  Effect.gen(function* () {
+    const [r] = yield* run.sql`
+      INSERT INTO specs ${run.sql.insert({
+        spec_no: specNo,
+        customer_code: customer,
+        created_by: IMPORT_USER.id,
+        ...(createdOn ? { created_at: createdOn } : {}),
+      })}
+      ON CONFLICT (spec_no) DO UPDATE SET customer_code = EXCLUDED.customer_code
+      RETURNING id, (xmax = 0) AS inserted
+    `.pipe(Effect.flatMap(decodeIdRows));
+    count(run, "specs", r!.inserted ? "inserted" : "updated");
+    run.ids.specs.set(specNo, r!.id);
+    yield* remember(run, "spec", String(specNo), r!.id);
+    return r!.id;
+  });
+
+const upsertVersion = (
+  run: Run,
+  specNo: number,
+  specId: number,
+  versionNo: number,
+  columns: Record<string, unknown>,
+) =>
+  Effect.gen(function* () {
+    const [r] = yield* run.sql`
+      INSERT INTO spec_versions ${run.sql.insert({
+        spec_id: specId,
+        version_no: versionNo,
+        ...columns,
+        created_by: IMPORT_USER.id,
+      })}
+      ON CONFLICT (spec_id, version_no) DO UPDATE SET ${run.sql.update(columns)}
+      RETURNING id, (xmax = 0) AS inserted
+    `.pipe(Effect.flatMap(decodeIdRows));
+    count(run, "spec_versions", r!.inserted ? "inserted" : "updated");
+    run.ids.specVersions.set(`${specNo}/${versionNo}`, r!.id);
+    yield* run.sql`
+      UPDATE specs SET latest_version = GREATEST(latest_version, ${versionNo}) WHERE id = ${specId}
+    `;
+    return r!.id;
+  });
+
+const upsertFinishedPart = (
+  run: Run,
+  specNo: number,
+  versionNo: number,
+  versionId: number,
+  customer: string,
+  description: string,
+) =>
+  upsertPart(run, finishedPartNo(specNo, versionNo), {
+    kind: "finished",
+    description,
+    spec_version_id: versionId,
+    customer_code: customer,
+  });
+
+export const importSpecs = Effect.fn("OrderlineImport.specs")(function* (run: Run) {
+  const created = new Map<string, string>();
+  for (const row of listRows(run.snapshot, "specifications", SpecListRow)) {
+    const date = isoDate(row.date);
+    if (date) created.set(text(row.spec_ref), date);
+  }
+  for (const stored of run.snapshot.specs) {
+    const r = stored.data;
+    const specNo = int(r.spec.spec_ref);
+    if (specNo === null) {
+      count(run, "specs", "skipped");
+      warn(run, "Specs with a reference RL One cannot hold (not imported)", r.spec.spec_ref);
+      continue;
+    }
+    if (ownership(run, "spec", String(specNo), run.ids.specs.has(specNo)) === "foreign") {
+      count(run, "specs", "skipped");
+      warn(run, "Already in RL One, not from an import (left as is)", `spec ${specNo}`);
+      continue;
+    }
+    if (text(r.spec.customer) === "") {
+      count(run, "specs", "skipped");
+      warn(run, "Specs with no customer (not imported)", String(specNo));
+      continue;
+    }
+    if (stored.complete === false || r.prices == null)
+      warn(run, "Specs read without their prices or notes", String(specNo));
+    yield* record(
+      run,
+      "specs",
+      String(specNo),
+      Effect.gen(function* () {
+        const customer = yield* ensureCustomer(run, r.spec.customer);
+        if (customer === null) {
+          count(run, "specs", "skipped");
+          warn(run, "Specs with no customer (not imported)", String(specNo));
+          return;
+        }
+        const versionNo = Math.max(1, Math.round(num(r.spec.version, 1)));
+        const specId = yield* upsertSpec(
+          run,
+          specNo,
+          customer,
+          created.get(r.spec.spec_ref) ?? null,
+        );
+        const columns = yield* versionColumns(run, r);
+        const versionId = yield* upsertVersion(run, specNo, specId, versionNo, columns);
+        yield* writeQtyBreaks(run, versionId, r);
+        yield* writeRoute(run, versionId, r.spec.routing);
+        yield* upsertFinishedPart(run, specNo, versionNo, versionId, customer, columns.description);
+      }),
+    );
+  }
+});
+
+/**
+ * The finished part a document names, e.g. "200247.001". OrderlineBOX reads give only a
+ * spec's current version, so an earlier version an old order or pallet still names is made
+ * from the current one (and reported); a spec missing altogether gets a bare version.
+ */
+export const ensureFinishedPart = (
+  run: Run,
+  partNo: string,
+  customerValue: string | null,
+  description: string,
+): Effect.Effect<number | null, SqlError> =>
+  Effect.gen(function* () {
+    const known = run.ids.parts.get(partNo);
+    if (known !== undefined) return known;
+    const parsed = parseFinishedPartNo(partNo);
+    if (parsed === null) return null;
+    const { specNo, versionNo } = parsed;
+    const customer = yield* ensureCustomer(run, customerValue);
+    let specId = run.ids.specs.get(specNo);
+    if (specId === undefined) {
+      if (customer === null) return null;
+      specId = yield* upsertSpec(run, specNo, customer, null);
+      warn(run, "Specs named by records but not in the snapshot (bare spec made)", String(specNo));
+    }
+    let versionId = run.ids.specVersions.get(`${specNo}/${versionNo}`);
+    if (versionId === undefined) {
+      const [from] = yield* run.sql`
+        SELECT id FROM spec_versions WHERE spec_id = ${specId} ORDER BY version_no DESC LIMIT 1
+      `.pipe(Effect.flatMap(decodeIds));
+      if (from) {
+        const [copy] = yield* run.sql`
+          INSERT INTO spec_versions (spec_id, version_no, status, customer_ref, alt_ref,
+            description, classification_code, style_id, length_16ths, width_16ths,
+            depth_16ths, joint, closure, glue_flap_16ths, number_out_deckle, number_out_chop,
+            die_cut, die_ref, supplier_material_id, stock_board_part_id, blank_width_16ths,
+            blank_length_16ths, printed, print_method, print_ref, colours, pallet_type_code,
+            pallet_qty, bundled, bundle_qty, bought_in, bought_in_type, price_unit_code,
+            job_notes, special_requirements, external_notes, version_reason, created_by)
+          SELECT spec_id, ${versionNo}, status, customer_ref, alt_ref, description,
+            classification_code, style_id, length_16ths, width_16ths, depth_16ths, joint,
+            closure, glue_flap_16ths, number_out_deckle, number_out_chop, die_cut, die_ref,
+            supplier_material_id, stock_board_part_id, blank_width_16ths, blank_length_16ths,
+            printed, print_method, print_ref, colours, pallet_type_code, pallet_qty, bundled,
+            bundle_qty, bought_in, bought_in_type, price_unit_code, job_notes,
+            special_requirements, external_notes,
+            'Imported from OrderlineBOX: an earlier version, details copied from version '
+              || version_no,
+            ${IMPORT_USER.id}
+          FROM spec_versions WHERE id = ${from.id}
+          RETURNING id
+        `.pipe(Effect.flatMap(decodeIds));
+        versionId = copy!.id;
+        warn(run, "Earlier spec versions made from the current one", partNo);
+      } else {
+        const [bare] = yield* run.sql`
+          INSERT INTO spec_versions (spec_id, version_no, description, version_reason, created_by)
+          VALUES (${specId}, ${versionNo}, ${description},
+                  'Imported from OrderlineBOX: named by a record, spec not read', ${IMPORT_USER.id})
+          RETURNING id
+        `.pipe(Effect.flatMap(decodeIds));
+        versionId = bare!.id;
+      }
+      count(run, "spec_versions", "inserted");
+      run.ids.specVersions.set(`${specNo}/${versionNo}`, versionId);
+      yield* run.sql`
+        UPDATE specs SET latest_version = GREATEST(latest_version, ${versionNo}) WHERE id = ${specId}
+      `;
+    }
+    const owner = customer ?? (yield* specCustomer(run, specId));
+    return yield* upsertFinishedPart(run, specNo, versionNo, versionId, owner, description);
+  });
+
+const decodeCustomer = Schema.decodeUnknownEffect(
+  Schema.Array(Schema.Struct({ customer_code: Schema.String })),
+);
+const specCustomer = (run: Run, specId: number) =>
+  run.sql`SELECT customer_code FROM specs WHERE id = ${specId}`.pipe(
+    Effect.flatMap((rows) => decodeCustomer(rows).pipe(Effect.orDie)),
+    Effect.map((rows) => rows[0]!.customer_code),
+  );
+
+/** Any part a document or pallet names: a spec part, a board sheet, or something else. */
+export const ensurePart = (
+  run: Run,
+  value: string | null | undefined,
+  options: { customer?: string | null; description?: string; board?: boolean } = {},
+): Effect.Effect<number | null, SqlError> =>
+  Effect.gen(function* () {
+    const partNo = text(value);
+    if (partNo === "") return null;
+    const known = run.ids.parts.get(partNo);
+    if (known !== undefined) return known;
+    if (parseFinishedPartNo(partNo) && !options.board)
+      return yield* ensureFinishedPart(
+        run,
+        partNo,
+        options.customer ?? null,
+        options.description ?? "",
+      );
+    if (options.board || parseBoardPartNo(partNo)) {
+      const board = yield* ensureBoardPart(run, partNo);
+      if (board !== null) return board;
+    }
+    return yield* ensureOtherPart(run, partNo, options.description ?? "");
+  });

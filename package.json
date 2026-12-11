@@ -10,6 +10,7 @@
     "db:down": "docker compose down",
     "db:migrate": "pnpm --filter @rl-one/server migrate",
     "db:seed": "pnpm --filter @rl-one/server seed",
+    "import:orderline": "pnpm --filter @rl-one/server import-orderline",
     "db:up": "tools/db-up.sh",
     "deploy": "alchemy deploy",
     "destroy": "alchemy destroy",

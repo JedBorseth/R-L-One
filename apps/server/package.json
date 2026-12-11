@@ -9,6 +9,7 @@
   "scripts": {
     "migrate": "node --env-file-if-exists=../../.env src/migrate.ts",
     "seed": "node --env-file-if-exists=../../.env src/seed.ts",
+    "import-orderline": "node --env-file-if-exists=../../.env src/import-orderline.ts",
     "typecheck": "tsc --noEmit",
     "test": "vitest run --passWithNoTests"
   },
