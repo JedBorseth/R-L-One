@@ -224,12 +224,17 @@ function OrderStats() {
 }
 
 function ValueSkeleton() {
-  return <Skeleton className="h-7 w-20" />;
+  return <Skeleton role="status" aria-busy="true" aria-label="Loading" className="h-7 w-20" />;
 }
 
 function StatsSkeleton() {
   return (
-    <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+    <div
+      className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4"
+      role="status"
+      aria-busy="true"
+      aria-label="Loading"
+    >
       {["a", "b", "c", "d"].map((k) => (
         <div key={k} className="bg-card shadow-card h-[118px] rounded-xl p-5">
           <Skeleton className="h-3.5 w-24" />

@@ -4,7 +4,7 @@ import { type Column, DataTable } from "@/components/data-table";
 import { DetailList } from "@/components/detail-list";
 import { CustomerLink, InvoiceLink, OrderLink, PartLink } from "@/components/links";
 import { Page, Section } from "@/components/page";
-import { ErrorMessage, QueryView } from "@/components/query-view";
+import { DetailPageSkeleton, ErrorMessage, QueryView } from "@/components/query-view";
 import { StatusBadge } from "@/components/status-badge";
 import { date, dateTime, money, qty, text } from "@/lib/format";
 import { RlOneClient } from "@/rpc-client";
@@ -47,7 +47,19 @@ function DespatchNotePage() {
 function DespatchDetailView({ despatchNo }: { despatchNo: number }) {
   const atom = RlOneClient.query("getDespatch", { despatchNo });
   return (
-    <QueryView atom={atom}>
+    <QueryView
+      atom={atom}
+      loading={
+        <DetailPageSkeleton
+          title={
+            <span className="flex flex-wrap items-center gap-2">
+              Despatch note <span className="font-mono">{despatchNo}</span>
+            </span>
+          }
+          description="Despatch note and bill of lading data."
+        />
+      }
+    >
       {(d) => {
         const address = d.deliveryAddress;
         return (

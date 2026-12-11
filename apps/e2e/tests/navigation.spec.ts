@@ -87,3 +87,62 @@ test("the Setup group opens to show its screens", async ({ page }) => {
   await nav.getByRole("link", { name: "Code tables" }).click();
   await expect(page).toHaveURL(/\/setup\/codes$/);
 });
+
+test("navigates immediately to skeletons without waiting on auth or RPCs", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.getByRole("heading", { name: "Recent orders" })).toBeVisible();
+  await expect(page.locator('[aria-busy="true"]')).toHaveCount(0);
+
+  const serverFnRequests: Array<string> = [];
+  page.on("request", (req) => {
+    if (req.url().includes("/_serverFn/")) serverFnRequests.push(req.url());
+  });
+
+  // Hold /rpc responses until we confirm the destination route & skeleton rendered.
+  let releaseRpc: (() => void) | undefined;
+  const rpcGate = new Promise<void>((resolve) => {
+    releaseRpc = resolve;
+  });
+  await page.route("**/rpc", async (route) => {
+    await rpcGate;
+    await route.continue();
+  });
+
+  const nav = page.getByRole("navigation", { name: "Main" });
+  await nav.getByRole("link", { name: "Customers" }).click();
+
+  // Route, heading and skeleton appear while /rpc is still blocked, with no auth server roundtrip.
+  await expect(page).toHaveURL(/\/customers$/);
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Customers");
+  await expect(page.locator('[aria-busy="true"]').first()).toBeVisible();
+  expect(serverFnRequests).toEqual([]);
+
+  // Release /rpc and confirm the data resolves cleanly.
+  releaseRpc?.();
+  await expect(page.locator('[aria-busy="true"]')).toHaveCount(0);
+  await expect(page.getByRole("table").or(page.getByText("No customers yet"))).toBeVisible();
+  await page.unroute("**/rpc");
+
+  // Navigating away and back reuses the cached query immediately while refreshing in the background.
+  await nav.getByRole("link", { name: "Suppliers" }).click();
+  await expect(page).toHaveURL(/\/suppliers$/);
+  await expect(page.locator('[aria-busy="true"]')).toHaveCount(0);
+
+  let releaseRevisitRpc: (() => void) | undefined;
+  const revisitGate = new Promise<void>((resolve) => {
+    releaseRevisitRpc = resolve;
+  });
+  await page.route("**/rpc", async (route) => {
+    await revisitGate;
+    await route.continue();
+  });
+
+  await nav.getByRole("link", { name: "Customers" }).click();
+  await expect(page).toHaveURL(/\/customers$/);
+  await expect(page.getByRole("table").or(page.getByText("No customers yet"))).toBeVisible();
+  await expect(page.locator('[aria-busy="true"]')).toHaveCount(0);
+  expect(serverFnRequests).toEqual([]);
+
+  releaseRevisitRpc?.();
+  await page.unroute("**/rpc");
+});

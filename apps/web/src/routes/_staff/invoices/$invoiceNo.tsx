@@ -4,7 +4,7 @@ import { type Column, DataTable } from "@/components/data-table";
 import { DetailList } from "@/components/detail-list";
 import { CustomerLink, DespatchLink, InvoiceLink, OrderLink, PartLink } from "@/components/links";
 import { Page, ReadOnlyNote, Section } from "@/components/page";
-import { ErrorMessage, QueryView } from "@/components/query-view";
+import { DetailPageSkeleton, ErrorMessage, QueryView } from "@/components/query-view";
 import { StatusBadge } from "@/components/status-badge";
 import { date, dateTime, label, money, price, qty, text } from "@/lib/format";
 import { RlOneClient } from "@/rpc-client";
@@ -62,7 +62,19 @@ function InvoicePage() {
 function InvoiceDetailView({ invoiceNo }: { invoiceNo: number }) {
   const atom = RlOneClient.query("getInvoice", { invoiceNo });
   return (
-    <QueryView atom={atom}>
+    <QueryView
+      atom={atom}
+      loading={
+        <DetailPageSkeleton
+          title={
+            <span className="flex flex-wrap items-center gap-2">
+              Invoice <span className="font-mono">{invoiceNo}</span>
+            </span>
+          }
+          fields={9}
+        />
+      }
+    >
       {(inv) => (
         <Page
           title={

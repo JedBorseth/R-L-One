@@ -4,7 +4,7 @@ import { type Column, DataTable } from "@/components/data-table";
 import { DetailList } from "@/components/detail-list";
 import { CustomerLink, JobLink } from "@/components/links";
 import { Page, ReadOnlyNote, Section } from "@/components/page";
-import { ErrorMessage, QueryView } from "@/components/query-view";
+import { DetailPageSkeleton, ErrorMessage, QueryView } from "@/components/query-view";
 import { StatusBadge } from "@/components/status-badge";
 import { dateTime, inches, label, money, price, qty, text } from "@/lib/format";
 import { RlOneClient } from "@/rpc-client";
@@ -54,7 +54,18 @@ function PartDetail({ id }: { id: number }) {
   const movementsAtom = RlOneClient.query("listStockMovements", { partId: id, limit: 50 });
 
   return (
-    <QueryView atom={atom}>
+    <QueryView
+      atom={atom}
+      loading={
+        <DetailPageSkeleton
+          title={
+            <span className="flex flex-wrap items-center gap-2">
+              Part <span className="font-mono">#{id}</span>
+            </span>
+          }
+        />
+      }
+    >
       {(part) => (
         <Page
           title={

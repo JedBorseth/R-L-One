@@ -50,6 +50,22 @@ test("shows who is signed in, and signs out", async ({ page }) => {
   await expect(page).toHaveURL(/\/sign-in/);
 });
 
+test("redirects to sign-in when a cached session expires on an RPC", async ({ page }) => {
+  await signIn(page.request);
+  await page.goto("/customers");
+  await expect(page.getByRole("table").or(page.getByText("No customers yet"))).toBeVisible({
+    timeout: 15_000,
+  });
+
+  // Drop session cookies in the background without clicking Sign out, then navigate client-side.
+  await page.context().clearCookies();
+  await page
+    .getByRole("navigation", { name: "Main" })
+    .getByRole("link", { name: "Suppliers" })
+    .click();
+  await expect(page).toHaveURL(/\/sign-in\?redirect=%2Fsuppliers/);
+});
+
 test.describe("signed in", () => {
   test.use({ storageState: STAFF_STATE });
 

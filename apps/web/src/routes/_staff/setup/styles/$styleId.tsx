@@ -3,7 +3,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { type Column, DataTable } from "@/components/data-table";
 import { DetailList } from "@/components/detail-list";
 import { Page, ReadOnlyNote, Section } from "@/components/page";
-import { ErrorMessage, QueryView } from "@/components/query-view";
+import { DetailPageSkeleton, ErrorMessage, QueryView } from "@/components/query-view";
 import { StatusBadge } from "@/components/status-badge";
 import { money, qty, text } from "@/lib/format";
 import { RlOneClient } from "@/rpc-client";
@@ -37,7 +37,7 @@ function StylePage() {
 function StyleDetail({ id }: { id: number }) {
   const atom = RlOneClient.query("getStyle", { id });
   return (
-    <QueryView atom={atom}>
+    <QueryView atom={atom} loading={<DetailPageSkeleton title={`Style #${id}`} fields={8} />}>
       {(style) => (
         <Page
           title={

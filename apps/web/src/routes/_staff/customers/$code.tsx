@@ -115,7 +115,7 @@ function CustomerRecord({ code }: { readonly code: CustomerCode }) {
 
 function RecordSkeleton() {
   return (
-    <div className="grid gap-6">
+    <div className="grid gap-6" role="status" aria-busy="true" aria-label="Loading">
       <div className="flex items-center gap-4">
         <Skeleton className="size-12 rounded-xl" />
         <div className="space-y-2">
@@ -124,7 +124,10 @@ function RecordSkeleton() {
         </div>
       </div>
       <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_320px]">
-        <Skeleton className="h-96 rounded-xl" />
+        <div className="space-y-6">
+          <Skeleton className="h-[92px] rounded-xl" />
+          <Skeleton className="h-96 rounded-xl" />
+        </div>
         <Skeleton className="h-96 rounded-xl" />
       </div>
     </div>

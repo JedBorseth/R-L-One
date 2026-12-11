@@ -51,16 +51,18 @@ function SupplierPage() {
 function LoadingState() {
   return (
     <Page>
-      <div className="flex items-center gap-4">
-        <Skeleton className="size-11 rounded-lg" />
-        <div className="space-y-2">
-          <Skeleton className="h-7 w-64" />
-          <Skeleton className="h-4 w-40" />
+      <div className="flex flex-col gap-6" role="status" aria-busy="true" aria-label="Loading">
+        <div className="flex items-center gap-4">
+          <Skeleton className="size-11 rounded-lg" />
+          <div className="space-y-2">
+            <Skeleton className="h-7 w-64" />
+            <Skeleton className="h-4 w-40" />
+          </div>
         </div>
-      </div>
-      <div className="grid gap-6 lg:grid-cols-3">
-        <Skeleton className="h-96 rounded-xl lg:col-span-2" />
-        <Skeleton className="h-96 rounded-xl" />
+        <div className="grid gap-6 lg:grid-cols-3">
+          <Skeleton className="h-96 rounded-xl lg:col-span-2" />
+          <Skeleton className="h-96 rounded-xl" />
+        </div>
       </div>
     </Page>
   );
