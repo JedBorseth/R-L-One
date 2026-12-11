@@ -1,0 +1,74 @@
+# Orderline
+
+Full rebuild of the Orderline app for RL Packaging. The existing system's screens and
+behaviour are documented in [`docs/`](docs/function-inventory.md).
+
+## Stack
+
+| Layer | Tech |
+| --- | --- |
+| Language/runtime | [Effect v4](https://effect.website) |
+| API | Effect RPC (`effect/rpc`), contract in `packages/domain` |
+| Database | Postgres via `@effect/sql-pg`; Neon in the cloud, Docker locally |
+| Frontend | TanStack Start + React, AtomRpc (`effect/reactivity`) + `@effect/atom-react`, shadcn/ui + Tailwind v4 |
+| Infra | [Alchemy v2](https://alchemy.run) on Cloudflare Workers + Hyperdrive |
+
+```
+Browser ── useAtomValue / useAtomSet
+  │  POST /rpc (JSON)
+  ▼
+Website worker (apps/web)        src/routes/rpc.ts proxies over a private service binding
+  ▼
+Backend RpcWorker (apps/server)  src/worker.ts → handlers → CustomerRepo (SqlClient)
+  ▼
+Hyperdrive ──► Postgres (Neon branch per stage; local Postgres under `alchemy dev`)
+```
+
+## Layout
+
+```
+alchemy.run.ts        the stack: Website + Backend + Database
+infra/database.ts     Neon + Hyperdrive (deploy) / local Postgres (dev)
+packages/domain       schemas, errors and RpcGroups shared by both ends
+apps/server           RPC handlers, repositories, worker entry, SQL migrations
+apps/web              TanStack Start app, AtomRpc client, shadcn components
+```
+
+## Develop
+
+Requires Node 24+, pnpm, and Docker (or Podman).
+
+```sh
+pnpm install
+cp .env.example .env
+pnpm db:up            # Postgres 18 on localhost:5432
+pnpm db:migrate       # apply apps/server/migrations
+pnpm dev              # alchemy dev: runs both workers locally, prints the website URL
+```
+
+`alchemy dev` needs no cloud credentials: the workers run in workerd and Hyperdrive is
+emulated against the local database.
+
+```sh
+pnpm typecheck
+pnpm test                                   # RPC integration tests against DATABASE_URL
+pnpm --filter @orderline/server smoke <url> # call the running stack through /rpc
+pnpm --filter @orderline/web exec shadcn add <component>
+```
+
+## Migrations
+
+Plain SQL files in `apps/server/migrations`, named `<yyyymmddhhmmss>_<name>.sql`. History is
+forward-only: never edit an applied file, add a new one. `pnpm db:migrate` (local) and the
+Neon branch on deploy use the same runner and `__alchemy_migrations` table.
+
+## Deploy
+
+```sh
+alchemy profile edit       # or set CLOUDFLARE_API_TOKEN and NEON_API_KEY
+pnpm deploy                # stage defaults to dev_$USER; pass --stage prod for production
+pnpm destroy
+```
+
+A deploy creates the Neon project/branch, applies migrations, creates the Hyperdrive pool
+and uploads both workers. Stages named `pr-*` branch off the `staging` Neon project.

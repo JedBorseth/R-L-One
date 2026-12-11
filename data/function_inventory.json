@@ -1,0 +1,1690 @@
+[
+  {
+    "section": "Maintenance",
+    "label": "Styles",
+    "program": "PCKm003",
+    "status": "partial",
+    "connector_serves": "/styles",
+    "note": "Styles are readable through the quote lookup; style maintenance (formulas, allowances) is not opened. Editing is excluded (owner decision 2026-12-09: master data stays read-only)."
+  },
+  {
+    "section": "Maintenance",
+    "label": "Flutes",
+    "program": "PCKm014",
+    "status": "partial",
+    "connector_serves": "reference_data: flutes",
+    "note": "Flute codes, descriptions and board flutes are readable (lookup PCKSERuqflutes); flute maintenance (glue flap, take-up, thickness) is not opened. Editing is excluded (owner decision 2026-12-09: master data stays read-only)."
+  },
+  {
+    "section": "Maintenance",
+    "label": "Material Prices",
+    "program": "PCKm001",
+    "status": "partial",
+    "connector_serves": "/materials, report material-prices",
+    "note": "Materials and their suppliers are readable (lookup and the material-prices report); price maintenance is not opened. Edits change the costing of every new quote. Editing is excluded (owner decision 2026-12-09: master data stays read-only)."
+  },
+  {
+    "section": "Maintenance",
+    "label": "Adjust Material Prices",
+    "program": "PCKm011",
+    "status": "excluded",
+    "connector_serves": "",
+    "note": "Adjust Material Prices: a per-supplier price list editor (ValidateSuppCode, then that supplier's materials with GSM and 10 quantity-break prices, Update behind 'Update Prices - Are You Sure?'). Changes every new quote's board costing. Editing is excluded (owner decision 2026-12-09: master data stays read-only). The prices are readable through /materials and report material-prices."
+  },
+  {
+    "section": "Maintenance",
+    "label": "Stock Board Prices",
+    "program": "PCKm007",
+    "status": "partial",
+    "connector_serves": "/stock-board",
+    "note": "Stock board sizes and sheet costs are readable; price maintenance is not opened. Editing is excluded (owner decision 2026-12-09: master data stays read-only)."
+  },
+  {
+    "section": "Maintenance",
+    "label": "Std Order Notes",
+    "program": "PCKm013",
+    "status": "built",
+    "connector_serves": "reference_data: standard-purchase-notes",
+    "note": "Standard notes: the screen is titled Maintain Standard Purchase Notes; four text blocks, read by opening it (all empty on 2026-12-09). Update is never sent."
+  },
+  {
+    "section": "Maintenance",
+    "label": "Prospect Details",
+    "program": "PCKm006",
+    "status": "built",
+    "connector_serves": "/prospects, get_prospect, create_prospect, update_prospect",
+    "note": "Prospects: list, read, create, update. Convert-to-customer and Delete are never used."
+  },
+  {
+    "section": "Maintenance",
+    "label": "Customer Details",
+    "program": "SLPm010",
+    "status": "built",
+    "connector_serves": "/customers, get_customer, create_customer, update_customer, add_contact, update_contact, add_crm_task",
+    "note": "Customer accounts, contacts and CRM tasks: read, create, update."
+  },
+  {
+    "section": "Maintenance",
+    "label": "Sage Customer Details",
+    "program": "PCKm008",
+    "status": "covered_elsewhere",
+    "connector_serves": "get_customer (credit_limit, credit_status)",
+    "note": "Sage-style layout of the customer record SLPm010 reads: address, credit limit, credit status, payment days, rep, area. No balance or aged debt (that stays in Sage). Its Terms popup (SOPm008a) is free text, empty for every customer checked. Update and Convert ('Upload Customer To XERO') are never pressed."
+  },
+  {
+    "section": "Customer Data",
+    "label": "Reps",
+    "program": "SLPm001",
+    "status": "partial",
+    "connector_serves": "reference_data: reps, sales-coordinators",
+    "note": "Reps and Sales Coordinators (?progtype=C) are readable (lookup SERdbreps, after Restart; no coordinators on file). Adding or renaming them is not built. Editing is excluded (owner decision 2026-12-09: master data stays read-only)."
+  },
+  {
+    "section": "Customer Data",
+    "label": "Sales Coordinators",
+    "program": "SLPm001",
+    "status": "partial",
+    "connector_serves": "reference_data: reps, sales-coordinators",
+    "note": "Reps and Sales Coordinators (?progtype=C) are readable (lookup SERdbreps, after Restart; no coordinators on file). Adding or renaming them is not built. Editing is excluded (owner decision 2026-12-09: master data stays read-only)."
+  },
+  {
+    "section": "Customer Data",
+    "label": "Areas",
+    "program": "SLPm002",
+    "status": "partial",
+    "connector_serves": "reference_data: areas",
+    "note": "Areas are readable (lookup SERdbareas); none on file on 2026-12-09. Maintenance not built. Editing is excluded (owner decision 2026-12-09: master data stays read-only)."
+  },
+  {
+    "section": "Customer Data",
+    "label": "Classification Types",
+    "program": "PCKm018",
+    "status": "partial",
+    "connector_serves": "reference_data: classifications",
+    "note": "Classification types with their margin range are readable (lookup SERdbclass). Maintenance (nominal codes, margins) not built. Editing is excluded (owner decision 2026-12-09: master data stays read-only)."
+  },
+  {
+    "section": "Customer Data",
+    "label": "Market Codes",
+    "program": "SLPm003",
+    "status": "partial",
+    "connector_serves": "reference_data: market-codes",
+    "note": "Market codes are readable (lookup SERdbmkts); none on file on 2026-12-09. Maintenance (nominal codes) not built. Editing is excluded (owner decision 2026-12-09: master data stays read-only)."
+  },
+  {
+    "section": "Customer Data",
+    "label": "Sectors",
+    "program": "PCKm034",
+    "status": "partial",
+    "connector_serves": "reference_data: sectors",
+    "note": "Sectors are readable (lookup PCKSERdbsector); none on file on 2026-12-09. Editing is excluded (owner decision 2026-12-09: master data stays read-only)."
+  },
+  {
+    "section": "Customer Data",
+    "label": "Enquiry Source",
+    "program": "PCKm035",
+    "status": "partial",
+    "connector_serves": "reference_data: enquiry-sources",
+    "note": "Enquiry sources are readable (lookup PCKSERdbsource); none on file on 2026-12-09. Editing is excluded (owner decision 2026-12-09: master data stays read-only)."
+  },
+  {
+    "section": "Customer Data",
+    "label": "Lapsed Reason",
+    "program": "PCKm036",
+    "status": "partial",
+    "connector_serves": "reference_data: lapsed-reasons",
+    "note": "Lapsed reasons are readable (lookup PCKSERdblapsed); none on file on 2026-12-09. Editing is excluded (owner decision 2026-12-09: master data stays read-only)."
+  },
+  {
+    "section": "Maintenance",
+    "label": "Delivery Codes",
+    "program": "PCKm017",
+    "status": "partial",
+    "connector_serves": "reference_data: delivery-codes",
+    "note": "Delivery codes are readable (lookup SERdecarr; it cuts descriptions to 14 characters and doesn't show the delivery price). Maintenance not built. Editing is excluded (owner decision 2026-12-09: master data stays read-only)."
+  },
+  {
+    "section": "Maintenance",
+    "label": "Default Delivery Costs",
+    "program": "PCKm019",
+    "status": "built",
+    "connector_serves": "reference_data: default-delivery-costs",
+    "note": "Default pallet transport costs, read by opening the screen. Update is never sent."
+  },
+  {
+    "section": "Maintenance",
+    "label": "Delivery Post Codes",
+    "program": "PCKm020",
+    "status": "partial",
+    "connector_serves": "reference_data: delivery-post-codes",
+    "note": "Delivery post codes are readable (lookup PCKSERuqpcodes). Maintenance not built. Editing is excluded (owner decision 2026-12-09: master data stays read-only)."
+  },
+  {
+    "section": "Maintenance",
+    "label": "Delivery Addresses",
+    "program": "PCKm015",
+    "status": "built",
+    "connector_serves": "get_customer, add_delivery_address, update_delivery_address",
+    "note": "Customer delivery addresses: read, add, update."
+  },
+  {
+    "section": "Maintenance",
+    "label": "Supplier Details",
+    "program": "POPm004",
+    "status": "built",
+    "connector_serves": "/suppliers, get_supplier, create_supplier, update_supplier, add_supplier_contact, update_supplier_contact",
+    "note": "Supplier accounts and contacts: read, create, update."
+  },
+  {
+    "section": "Maintenance",
+    "label": "Cost Centres",
+    "program": "WIPm001",
+    "status": "partial",
+    "connector_serves": "reference_data: cost-centres",
+    "note": "Cost centres are readable (descriptions file, record type A). Budgets and costing percentages on the maintenance screen are not. Editing is excluded (owner decision 2026-12-09: master data stays read-only)."
+  },
+  {
+    "section": "Maintenance",
+    "label": "Machines",
+    "program": "WIPm002",
+    "status": "partial",
+    "connector_serves": "/machines",
+    "note": "Machine codes and names are readable (descriptions file, record type B); speeds, crews and costs on the maintenance screen are not. Editing is excluded (owner decision 2026-12-09: master data stays read-only)."
+  },
+  {
+    "section": "Maintenance",
+    "label": "Operation Codes",
+    "program": "WIPm003",
+    "status": "partial",
+    "connector_serves": "reference_data: operation-codes",
+    "note": "Operation codes are readable (descriptions file, record type C). Maintenance is password-protected and not built. Editing is excluded (owner decision 2026-12-09: master data stays read-only)."
+  },
+  {
+    "section": "Maintenance",
+    "label": "Outside Process Spec's",
+    "program": "WIPm007",
+    "status": "partial",
+    "connector_serves": "reference_data: outside-processes",
+    "note": "Outside process codes are readable (lookup SERoutwork); their cost/machine details are not. Editing is excluded (owner decision 2026-12-09: master data stays read-only)."
+  },
+  {
+    "section": "Maintenance",
+    "label": "CRM Tasks",
+    "program": "PCKm022",
+    "status": "partial",
+    "connector_serves": "/crm-task-types",
+    "note": "CRM task types are readable; their maintenance is not opened. Editing is excluded (owner decision 2026-12-09: master data stays read-only)."
+  },
+  {
+    "section": "Maintenance",
+    "label": "Lead Times",
+    "program": "PCKs014",
+    "status": "built",
+    "connector_serves": "reference_data: lead-times",
+    "note": "Sales and purchase lead times, read by opening the screen (both 0 on 2026-12-09)."
+  },
+  {
+    "section": "Maintenance",
+    "label": "Production Calendar",
+    "program": "WIPm016",
+    "status": "built",
+    "connector_serves": "get_production_calendar",
+    "note": "Production calendar, read per machine and year (year by the browser's default 'Submit Query', vetted for this screen only, then ValidateMC). Update, UpdateAll, Delete and New are never sent."
+  },
+  {
+    "section": "Maintenance",
+    "label": "Units",
+    "program": "STKm003",
+    "status": "partial",
+    "connector_serves": "reference_data: units",
+    "note": "Units are readable (lookup SERdsunits); the unit type is not. Editing is excluded (owner decision 2026-12-09: master data stays read-only)."
+  },
+  {
+    "section": "Maintenance",
+    "label": "Portal Customers",
+    "program": "PCKm029",
+    "status": "mapped",
+    "connector_serves": "",
+    "note": "Customer portal users: a list of logon, name, last logon and disabled (no passwords). Empty on 2026-12-09 (the portal is off: portalinuse=N), so not built. A row opens SLPm010p, which holds the portal password: never read it."
+  },
+  {
+    "section": "Maintenance",
+    "label": "Warehouses",
+    "program": "PCKm041",
+    "status": "partial",
+    "connector_serves": "reference_data: warehouses",
+    "note": "Warehouses are readable (lookup SERuqwhse; two on file although multi-warehouse is off). The default-warehouse flag is not. Editing is excluded (owner decision 2026-12-09: master data stays read-only)."
+  },
+  {
+    "section": "Maintenance",
+    "label": "Stock Locations",
+    "program": "PCKm021",
+    "status": "partial",
+    "connector_serves": "reference_data: stock-locations",
+    "note": "Stock locations are readable (lookup SERuqlocn); none on file on 2026-12-09 (stock shows WHSE, which has no record). Editing is excluded (owner decision 2026-12-09: master data stays read-only)."
+  },
+  {
+    "section": "Maintenance",
+    "label": "Pallets",
+    "program": "PCKm030",
+    "status": "partial",
+    "connector_serves": "reference_data: pallets",
+    "note": "Pallet types are readable (lookup SERuqpalletsize); their weights are not. Editing is excluded (owner decision 2026-12-09: master data stays read-only)."
+  },
+  {
+    "section": "Maintenance",
+    "label": "Operators",
+    "program": "WIPm019",
+    "status": "built",
+    "connector_serves": "reference_data: operators",
+    "note": "Operators: read by stepping through the screen with Next (its lookup, descriptions file type F, lists nothing). Update and Delete are never sent."
+  },
+  {
+    "section": "Maintenance",
+    "label": "Reasons",
+    "program": "WIPm004",
+    "status": "partial",
+    "connector_serves": "reference_data: reasons",
+    "note": "Reason codes are readable (descriptions file, record type E); none on file on 2026-12-09. Editing is excluded (owner decision 2026-12-09: master data stays read-only)."
+  },
+  {
+    "section": "Enquiries",
+    "label": "Specifications",
+    "program": "PCKt001",
+    "status": "built",
+    "connector_serves": "get_spec, create_quote, update_spec, update_spec_prices, update_spec_notes, spec_prices, quote_document",
+    "note": "Specifications: read, quote, update, prices, notes, status. Archived specifications (?archived=Y, a separate file) through get_spec archived=true; none existed on 2026-12-09."
+  },
+  {
+    "section": "Enquiries",
+    "label": "Specifications By Customer",
+    "program": "PCKe006",
+    "status": "built",
+    "connector_serves": "/specifications",
+    "note": "Specifications by customer."
+  },
+  {
+    "section": "Enquiries",
+    "label": "Search Specifications By Size",
+    "program": "PCKe027",
+    "status": "built",
+    "connector_serves": "/specs-by-size",
+    "note": "Specs near a size."
+  },
+  {
+    "section": "Enquiries",
+    "label": "Archived Specifications",
+    "program": "PCKt001",
+    "status": "built",
+    "connector_serves": "get_spec, create_quote, update_spec, update_spec_prices, update_spec_notes, spec_prices, quote_document",
+    "note": "Specifications: read, quote, update, prices, notes, status. Archived specifications (?archived=Y, a separate file) through get_spec archived=true; none existed on 2026-12-09."
+  },
+  {
+    "section": "Enquiries",
+    "label": "Forme List",
+    "program": "PCKe021",
+    "status": "built",
+    "connector_serves": "/formes",
+    "note": "Cutting dies."
+  },
+  {
+    "section": "Enquiries",
+    "label": "Stereo List",
+    "program": "PCKe022",
+    "status": "built",
+    "connector_serves": "/stereos",
+    "note": "Print plates."
+  },
+  {
+    "section": "Enquiries",
+    "label": "Samples List",
+    "program": "PCKe023",
+    "status": "built",
+    "connector_serves": "/samples",
+    "note": "Samples (no data on this system)."
+  },
+  {
+    "section": "Enquiries",
+    "label": "Outstanding Job Sheets",
+    "program": "PCKe002",
+    "status": "built",
+    "connector_serves": "/outstanding-job-sheets",
+    "note": "Jobs whose sheet is not printed."
+  },
+  {
+    "section": "Enquiries",
+    "label": "Job Status",
+    "program": "PCKe003",
+    "status": "built",
+    "connector_serves": "/job-status",
+    "note": "Job status."
+  },
+  {
+    "section": "Enquiries",
+    "label": "Orders by Customer",
+    "program": "PCKe004",
+    "status": "built",
+    "connector_serves": "/orders-by-customer",
+    "note": "Orders by customer."
+  },
+  {
+    "section": "Enquiries",
+    "label": "Orders by Date",
+    "program": "PCKe005",
+    "status": "built",
+    "connector_serves": "/orders-by-date",
+    "note": "Orders by date."
+  },
+  {
+    "section": "Enquiries",
+    "label": "Despatch History",
+    "program": "SOPe018",
+    "status": "built",
+    "connector_serves": "/despatch-history",
+    "note": "Despatch history."
+  },
+  {
+    "section": "Enquiries",
+    "label": "Orders Due Analysis",
+    "program": "SOPe016",
+    "status": "mapped",
+    "connector_serves": "",
+    "note": "Orders Due Analysis is a chart popup with no table."
+  },
+  {
+    "section": "Enquiries",
+    "label": "Delivery Requirements",
+    "program": "SOPe017",
+    "status": "built",
+    "connector_serves": "/delivery-requirements",
+    "note": "Delivery requirements."
+  },
+  {
+    "section": "Enquiries",
+    "label": "Customer Sales History",
+    "program": "SOPe011",
+    "status": "mapped",
+    "connector_serves": "",
+    "note": "Customer sales history showed no rows for any customer (re-checked 2026-12-09 for WF0001, RAD001 and ZZTEST: still none, and nothing had been posted to Sage yet); probably lists only invoices posted to Sage. Re-check after a posting."
+  },
+  {
+    "section": "Enquiries",
+    "label": "Customer Order History By Spec",
+    "program": "PCKe010",
+    "status": "built",
+    "connector_serves": "/order-history-by-spec",
+    "note": "Order history by spec (sell vs cost)."
+  },
+  {
+    "section": "Enquiries",
+    "label": "Invoice/Credit Notes",
+    "program": "SOPe002",
+    "status": "built",
+    "connector_serves": "/invoices, get_invoice",
+    "note": "Invoices and one invoice."
+  },
+  {
+    "section": "Enquiries",
+    "label": "Invoices Not Updated",
+    "program": "PCKe013",
+    "status": "built",
+    "connector_serves": "/invoices-not-updated",
+    "note": "Invoices not posted to Sage."
+  },
+  {
+    "section": "Enquiries",
+    "label": "P/Orders by Supplier",
+    "program": "PCKe007",
+    "status": "built",
+    "connector_serves": "/purchase-orders-by-supplier",
+    "note": "Purchase orders by supplier."
+  },
+  {
+    "section": "Enquiries",
+    "label": "Board Shortages",
+    "program": "PCKe009",
+    "status": "built",
+    "connector_serves": "/board-shortages",
+    "note": "Board shortages."
+  },
+  {
+    "section": "Enquiries",
+    "label": "Location Stock",
+    "program": "PCKp046",
+    "status": "built",
+    "connector_serves": "/stock",
+    "note": "Location stock (on-screen table)."
+  },
+  {
+    "section": "Enquiries",
+    "label": "My CRM",
+    "program": "PCKe008d",
+    "status": "built",
+    "connector_serves": "/crm-tasks, /specs-awaiting-approval",
+    "note": "My CRM: its task table is /crm-tasks; its spec table is the user's own Unapproved specs (/specs-awaiting-approval lists them all)."
+  },
+  {
+    "section": "Enquiries",
+    "label": "PO Progress Chase List",
+    "program": "PCKe011",
+    "status": "mapped",
+    "connector_serves": "",
+    "note": "PO Progress Chase List reports 'not in use' on this system."
+  },
+  {
+    "section": "Enquiries",
+    "label": "Production Plan",
+    "program": "PCKe026",
+    "status": "built",
+    "connector_serves": "/production-plan",
+    "note": "Production plan."
+  },
+  {
+    "section": "Enquiries",
+    "label": "Works Order Plan",
+    "program": "PCKe012",
+    "status": "built",
+    "connector_serves": "/works-order-plan",
+    "note": "Works order plan by day."
+  },
+  {
+    "section": "Enquiries",
+    "label": "Works Order Plan by MC",
+    "program": "PCKt020x",
+    "status": "built",
+    "connector_serves": "/machine-plan",
+    "note": "Plan by planning resource."
+  },
+  {
+    "section": "Enquiries",
+    "label": "Employee KPI",
+    "program": "PCKe015",
+    "status": "built",
+    "connector_serves": "/employee-kpi",
+    "note": "Employee KPI."
+  },
+  {
+    "section": "Transactions",
+    "label": "Specifications",
+    "program": "PCKt001",
+    "status": "built",
+    "connector_serves": "get_spec, create_quote, update_spec, update_spec_prices, update_spec_notes, spec_prices, quote_document",
+    "note": "Specifications: read, quote, update, prices, notes, status. Archived specifications (?archived=Y, a separate file) through get_spec archived=true; none existed on 2026-12-09."
+  },
+  {
+    "section": "Transactions",
+    "label": "Approve Prices",
+    "program": "PCKt015",
+    "status": "built",
+    "connector_serves": "/specs-awaiting-approval, approve_spec",
+    "note": "Approve prices."
+  },
+  {
+    "section": "Transactions",
+    "label": "Job Status",
+    "program": "PCKt024",
+    "status": "built",
+    "connector_serves": "get_job, set_planned_date, complete_operation, complete_job, set_operation_machine, add_operation, delete_operation, job_sheet",
+    "note": "Job status and routing: read, reschedule, complete operations and jobs, move, add and delete operations, job sheet. Works order Delete/Cancel are hidden and never used."
+  },
+  {
+    "section": "Transactions",
+    "label": "Shopfloor Data Collection",
+    "program": "PCKt037",
+    "status": "partial",
+    "connector_serves": "/machine-work-to, start_run, list_runs, get_run, stop_run, discard_run, book_production (waste_qty)",
+    "note": "The work-to list is readable. Its run screen (PCKt037a) is used for time recording (start_run / stop_run: setup, production and downtime timers kept by the API, Stop books the hours) and its Bookings panel (book_production with waste_qty). The material and quality panels, Cancel, Print and Docs are never used."
+  },
+  {
+    "section": "Transactions",
+    "label": "Issue Material",
+    "program": "PCKt011",
+    "status": "built",
+    "connector_serves": "issue_material",
+    "note": "Issue material to a job (shared board: needs confirm_shared_stock). No undo: no negative issue or return exists. Utilise WIP Stock and Replace Material are not used."
+  },
+  {
+    "section": "Transactions",
+    "label": "Production Bookings",
+    "program": "PCKt003",
+    "status": "built",
+    "connector_serves": "book_production",
+    "note": "Production bookings (no labels, no material issue). Waste goes through PCKt037a."
+  },
+  {
+    "section": "Transactions",
+    "label": "Bookings By Machine",
+    "program": "PCKt036",
+    "status": "built",
+    "connector_serves": "/machine-jobs",
+    "note": "Jobs by machine (read)."
+  },
+  {
+    "section": "Transactions",
+    "label": "Batch Production Bookings",
+    "program": "PCKt033",
+    "status": "excluded",
+    "connector_serves": "",
+    "note": "Batch production bookings: every customer's jobs at once."
+  },
+  {
+    "section": "Transactions",
+    "label": "Quality Reporting",
+    "program": "PCKt035",
+    "status": "built",
+    "connector_serves": "/quality-reports, get_quality_report, create_quality_report",
+    "note": "Quality reports: list, read, create. Amend and delete are never used (the screen swaps day and year on reopen)."
+  },
+  {
+    "section": "Transactions",
+    "label": "Batch Order Entry",
+    "program": "PCKt030",
+    "status": "covered_elsewhere",
+    "connector_serves": "create_order, add_order_line",
+    "note": "Batch order entry."
+  },
+  {
+    "section": "Transactions",
+    "label": "Sales Order",
+    "program": "PCKt014",
+    "status": "built",
+    "connector_serves": "get_sales_order, update_sales_order, update_order_line, add_order_line, delete_order_line, order_acknowledgement, create_order",
+    "note": "Sales orders: read, amend header and lines, add and delete lines, acknowledgement."
+  },
+  {
+    "section": "Transactions",
+    "label": "Back to Back Order",
+    "program": "PCKt018",
+    "status": "partial",
+    "connector_serves": "create_back_to_back_order",
+    "note": "Back-to-back order: header and items create the sales order and its supplier PO together (bought-in specs only). Amending an item (PCKt018a with storekey) and back-to-back despatches (PCKt018b/bc/bd) are not built; Prt Ackn, Prt PO and Labels are never pressed."
+  },
+  {
+    "section": "Transactions",
+    "label": "Despatch Order",
+    "program": "PCKt004",
+    "status": "built",
+    "connector_serves": "despatch_order_line, get_despatches, despatch_note",
+    "note": "Despatch one order line (raises its invoice); despatch note PDF."
+  },
+  {
+    "section": "Transactions",
+    "label": "Despatch By Customer",
+    "program": "PCKt009",
+    "status": "built",
+    "connector_serves": "despatch_customer_lines, get_despatchable_lines",
+    "note": "Despatch several lines of one customer (one delivery address) on one note and invoice. Balance notes, extra charges and pallet ids are not used."
+  },
+  {
+    "section": "Transactions",
+    "label": "Draft Despatch",
+    "program": "PCKt027",
+    "status": "mapped",
+    "connector_serves": "",
+    "note": "Draft despatch notes: the PCKt009 screen saving a draft instead. Unused (no unconfirmed drafts on 2026-12-09) and no screen deletes a draft, so not built."
+  },
+  {
+    "section": "Transactions",
+    "label": "Confirm Draft Despatch",
+    "program": "PCKt028",
+    "status": "mapped",
+    "connector_serves": "",
+    "note": "Confirm a draft note: reopens PCKt009 on the draft, so the despatch itself is despatch_customer_lines. Not built with PCKt027."
+  },
+  {
+    "section": "Transactions",
+    "label": "Balance List",
+    "program": "PCKt031",
+    "status": "excluded",
+    "connector_serves": "",
+    "note": "Balance list: its only action prints a balance list."
+  },
+  {
+    "section": "Transactions",
+    "label": "Approve Proformas",
+    "program": "PCKt021",
+    "status": "excluded",
+    "connector_serves": "",
+    "note": "Approve proformas (lists unapproved proforma invoices with Approve and Print). Owner decision 2026-12-09: stays with accounting."
+  },
+  {
+    "section": "Transactions",
+    "label": "Print Invoice Batch",
+    "program": "SOPp016",
+    "status": "excluded",
+    "connector_serves": "",
+    "note": "Print invoices: marks invoices printed and can email customers. Owner decision 2026-12-09: stays with accounting."
+  },
+  {
+    "section": "Transactions",
+    "label": "Print Invoices",
+    "program": "PCKm012",
+    "status": "partial",
+    "connector_serves": "/invoices-awaiting-printing",
+    "note": "Invoices waiting to be printed are readable. Printing is excluded (owner decision 2026-12-09: stays with accounting)."
+  },
+  {
+    "section": "Transactions",
+    "label": "Create Manual Invoice",
+    "program": "PCKt007",
+    "status": "partial",
+    "connector_serves": "create_manual_invoice",
+    "note": "Invoice-only manual invoices are built. Manual invoices with a despatch are not. The 'Prt Invoice' reprint is excluded (owner decision 2026-12-09: stays with accounting)."
+  },
+  {
+    "section": "Transactions",
+    "label": "Update Invoices",
+    "program": "SAGESOPs001",
+    "status": "excluded",
+    "connector_serves": "",
+    "note": "Update invoices to Sage: posts every customer's invoices. Owner decision 2026-12-09: stays with accounting."
+  },
+  {
+    "section": "Transactions",
+    "label": "Create Manual Credit",
+    "program": "PCKt013",
+    "status": "partial",
+    "connector_serves": "create_credit_note",
+    "note": "Credit notes against a printed invoice are built; returning goods to stock is not. New credit notes get no number and no read-only screen lists them: /invoices with credit_notes=true (SERdeinvc invtype C) still had none on 2026-12-09, after two were raised on 2026-12-04."
+  },
+  {
+    "section": "Transactions",
+    "label": "Update Credit Notes",
+    "program": "SAGESOPs008",
+    "status": "excluded",
+    "connector_serves": "",
+    "note": "Update credit notes to Sage. Owner decision 2026-12-09: stays with accounting."
+  },
+  {
+    "section": "Transactions",
+    "label": "Board Stock Orders",
+    "program": "PCKt005",
+    "status": "partial",
+    "connector_serves": "create_board_purchase_order, update_board_purchase_order_line, get_purchase_order",
+    "note": "Board purchase orders (70xxx, items on PCKt005a): raise a stock board order of existing board stock parts, amend a board line (sheets, price per 1000 ft\u00b2, due date); job board is raised with create_order's board_order. New sheet sizes (grade + size) are not built: the grade must be one the supplier supplies and ZZTEST supplies none, so the path couldn't be tried. Print and Delete are never used."
+  },
+  {
+    "section": "Transactions",
+    "label": "Stocked Products Purchase Orders",
+    "program": "PCKt016",
+    "status": "built",
+    "connector_serves": "create_stock_purchase_order, update_stock_purchase_order_line, get_purchase_order",
+    "note": "Stocked-product purchase orders (40xxx, bought-in spec parts): create, amend a line (quantity, price, due date). Print Order, Complete and Delete are never used."
+  },
+  {
+    "section": "Transactions",
+    "label": "Sundry Purchase Orders",
+    "program": "POPt001",
+    "status": "built",
+    "connector_serves": "create_purchase_order, update_purchase_order_line, get_purchase_order",
+    "note": "Sundry purchase orders: create, amend a line. Never printed or emailed."
+  },
+  {
+    "section": "Transactions",
+    "label": "Receive Orders By Supplier",
+    "program": "PCKt029",
+    "status": "covered_elsewhere",
+    "connector_serves": "/purchase-orders-by-supplier, /po-order-book",
+    "note": "Receive orders by supplier (by due date)."
+  },
+  {
+    "section": "Transactions",
+    "label": "Receive Orders",
+    "program": "PCKt006",
+    "status": "built",
+    "connector_serves": "receive_purchase_order, get_purchase_order",
+    "note": "Goods-in (PCKt006a): non-stocked lines, and stocked lines (board, stocked products) into stock on pallets. The total-pallets and stock-location variants of the form are refused (both off here). Reversing a GRN (Delete) is not built."
+  },
+  {
+    "section": "Transactions",
+    "label": "Receive Orders By Supplier",
+    "program": "PCKt025",
+    "status": "covered_elsewhere",
+    "connector_serves": "/purchase-orders-by-supplier, /po-order-book",
+    "note": "Receive orders by supplier."
+  },
+  {
+    "section": "Transactions",
+    "label": "PO Order Book",
+    "program": "PCKt008",
+    "status": "built",
+    "connector_serves": "/po-order-book",
+    "note": "PO order book."
+  },
+  {
+    "section": "Transactions",
+    "label": "Allocate PO Invoice",
+    "program": "PCKt017",
+    "status": "excluded",
+    "connector_serves": "",
+    "note": "Allocate PO invoice (supplier invoice matching): allocations are posted to Sage for every supplier at once. Owner decision 2026-12-09: stays with accounting."
+  },
+  {
+    "section": "Transactions",
+    "label": "Update PO Invoice to Sage",
+    "program": "SAGEpops001",
+    "status": "excluded",
+    "connector_serves": "",
+    "note": "Update PO invoices to Sage. Owner decision 2026-12-09: stays with accounting."
+  },
+  {
+    "section": "Transactions",
+    "label": "Works Order Plan",
+    "program": "PCKt020",
+    "status": "partial",
+    "connector_serves": "/works-order-plan, set_planned_date",
+    "note": "The board is readable (same rows as /works-order-plan). Update re-saves the whole factory plan for every customer, so run order is not writable; day moves use set_planned_date. Its Arrears button opens PCKt020c (Reschedule Works Order Arrears) with Action=Extract: that screen's Update reschedules every listed job and posts no job list, so Extract keeps the list on the server; not used (machine-jobs shows arrears per machine)."
+  },
+  {
+    "section": "Transactions",
+    "label": "Customer Quote Requests",
+    "program": "PCKt022",
+    "status": "partial",
+    "connector_serves": "/portal/quote-requests",
+    "note": "Portal quote requests are readable. Accept, reject and reply may notify the customer."
+  },
+  {
+    "section": "Transactions",
+    "label": "Customer Order Requests",
+    "program": "PCKt023",
+    "status": "partial",
+    "connector_serves": "/portal/order-requests",
+    "note": "Portal order requests are readable. Accept, reject and reply may notify the customer."
+  },
+  {
+    "section": "Documents",
+    "label": "Quotations",
+    "program": "PCKp004",
+    "status": "covered_elsewhere",
+    "connector_serves": "quote_document (one spec at a time)",
+    "note": "Quotations (batch)."
+  },
+  {
+    "section": "Documents",
+    "label": "Approved Quotations (Batch)",
+    "program": "PCKp031",
+    "status": "excluded",
+    "connector_serves": "",
+    "note": "Approved quotations (batch): customer documents."
+  },
+  {
+    "section": "Documents",
+    "label": "Order Acknowledgements",
+    "program": "PCKp033",
+    "status": "covered_elsewhere",
+    "connector_serves": "order_acknowledgement (one order at a time)",
+    "note": "Order acknowledgements (batch)."
+  },
+  {
+    "section": "Documents",
+    "label": "Board Orders (Batch)",
+    "program": "PCKp005",
+    "status": "excluded",
+    "connector_serves": "",
+    "note": "Board orders (batch): prints supplier POs and marks them printed."
+  },
+  {
+    "section": "Documents",
+    "label": "Board Orders (Select)",
+    "program": "PCKp045",
+    "status": "excluded",
+    "connector_serves": "",
+    "note": "Board orders (select): prints supplier POs."
+  },
+  {
+    "section": "Documents",
+    "label": "Supplier Requests",
+    "program": "PCKp023",
+    "status": "excluded",
+    "connector_serves": "",
+    "note": "Supplier requests: prints quote requests for suppliers."
+  },
+  {
+    "section": "Documents",
+    "label": "Pallet Labels",
+    "program": "PCKp007",
+    "status": "excluded",
+    "connector_serves": "",
+    "note": "Pallet labels."
+  },
+  {
+    "section": "Documents",
+    "label": "Print Invoices",
+    "program": "SOPp016",
+    "status": "excluded",
+    "connector_serves": "",
+    "note": "Print invoices: marks invoices printed and can email customers. Owner decision 2026-12-09: stays with accounting."
+  },
+  {
+    "section": "Documents",
+    "label": "Reprint Invoices",
+    "program": "SOPp043",
+    "status": "excluded",
+    "connector_serves": "",
+    "note": "Reprint invoices: customer documents. Owner decision 2026-12-09: stays with accounting."
+  },
+  {
+    "section": "Reports",
+    "label": "Styles",
+    "program": "PCKp003",
+    "status": "built",
+    "connector_serves": "report styles",
+    "note": "Styles"
+  },
+  {
+    "section": "Reports",
+    "label": "Material Prices",
+    "program": "PCKp001",
+    "status": "built",
+    "connector_serves": "report material-prices",
+    "note": "Material Prices"
+  },
+  {
+    "section": "Reports",
+    "label": "Specification List",
+    "program": "PCKp011",
+    "status": "built",
+    "connector_serves": "report spec-list",
+    "note": "Specification List"
+  },
+  {
+    "section": "Reports",
+    "label": "Spec Price List",
+    "program": "PCKp012",
+    "status": "built",
+    "connector_serves": "report spec-price-list",
+    "note": "Spec Price List"
+  },
+  {
+    "section": "Reports",
+    "label": "Stock Product Prices",
+    "program": "PCKp041",
+    "status": "built",
+    "connector_serves": "report stock-product-prices",
+    "note": "Stock Product Prices"
+  },
+  {
+    "section": "Reports",
+    "label": "Outstanding Job Sheets",
+    "program": "PCKe002",
+    "status": "built",
+    "connector_serves": "/outstanding-job-sheets",
+    "note": "Jobs whose sheet is not printed."
+  },
+  {
+    "section": "Reports",
+    "label": "Job Status",
+    "program": "PCKe003",
+    "status": "built",
+    "connector_serves": "/job-status",
+    "note": "Job status."
+  },
+  {
+    "section": "Reports",
+    "label": "Order Intake by Customer",
+    "program": "PCKp039",
+    "status": "built",
+    "connector_serves": "report order-intake",
+    "note": "Order Intake by Customer"
+  },
+  {
+    "section": "Reports",
+    "label": "Orders Due Analysis",
+    "program": "SOPe016",
+    "status": "mapped",
+    "connector_serves": "",
+    "note": "Orders Due Analysis is a chart popup with no table."
+  },
+  {
+    "section": "Reports",
+    "label": "Outstanding Orders",
+    "program": "PCKp050",
+    "status": "built",
+    "connector_serves": "report outstanding-orders",
+    "note": "Outstanding Orders"
+  },
+  {
+    "section": "Reports",
+    "label": "Outst Orders by Customer",
+    "program": "SOPp022",
+    "status": "built",
+    "connector_serves": "report outstanding-orders-by-customer",
+    "note": "Outstanding Orders by Customer"
+  },
+  {
+    "section": "Reports",
+    "label": "Sales Order Markup Analysis",
+    "program": "PCKp036",
+    "status": "built",
+    "connector_serves": "report markup-analysis",
+    "note": "Sales Order Markup Analysis"
+  },
+  {
+    "section": "Reports",
+    "label": "Delivery Requirements",
+    "program": "SOPe017",
+    "status": "built",
+    "connector_serves": "/delivery-requirements",
+    "note": "Delivery requirements."
+  },
+  {
+    "section": "Reports",
+    "label": "Outstanding Supp Quotes",
+    "program": "PCKp026",
+    "status": "built",
+    "connector_serves": "report outstanding-supplier-quotes",
+    "note": "Outstanding Supplier Quotes"
+  },
+  {
+    "section": "Reports",
+    "label": "P/Orders By Supplier",
+    "program": "PCKp040",
+    "status": "built",
+    "connector_serves": "report purchase-orders-by-supplier",
+    "note": "P/Orders By Supplier"
+  },
+  {
+    "section": "Reports",
+    "label": "Outstanding P/Orders",
+    "program": "PCKp025",
+    "status": "built",
+    "connector_serves": "report outstanding-purchase-orders",
+    "note": "Outstanding P/Orders"
+  },
+  {
+    "section": "Reports",
+    "label": "P/O Supplier Performance",
+    "program": "PCKp018",
+    "status": "built",
+    "connector_serves": "report supplier-performance",
+    "note": "P/O Supplier Performance"
+  },
+  {
+    "section": "Reports",
+    "label": "Board Order Receipts By Grade",
+    "program": "PCKp058",
+    "status": "built",
+    "connector_serves": "report board-receipts-by-grade",
+    "note": "Board Order Receipts By Grade"
+  },
+  {
+    "section": "Reports",
+    "label": "Finished Parts Stock List",
+    "program": "PCKp014",
+    "status": "built",
+    "connector_serves": "report finished-stock",
+    "note": "Finished Parts Stock List"
+  },
+  {
+    "section": "Reports",
+    "label": "Minimum Stock List",
+    "program": "PCKp042",
+    "status": "built",
+    "connector_serves": "report minimum-stock",
+    "note": "Minimum Stock List"
+  },
+  {
+    "section": "Reports",
+    "label": "Customer Stock Retention",
+    "program": "PCKp043",
+    "status": "built",
+    "connector_serves": "report customer-stock-retention",
+    "note": "Customer Stock Retention"
+  },
+  {
+    "section": "Reports",
+    "label": "Customer Location Stock",
+    "program": "PCKp048",
+    "status": "built",
+    "connector_serves": "report customer-location-stock",
+    "note": "Customer Location Stock"
+  },
+  {
+    "section": "Reports",
+    "label": "Located Stock",
+    "program": "PCKp078",
+    "status": "built",
+    "connector_serves": "report located-stock",
+    "note": "Located Stock"
+  },
+  {
+    "section": "Reports",
+    "label": "Customer Pick List",
+    "program": "PCKp047",
+    "status": "built",
+    "connector_serves": "report customer-pick-list",
+    "note": "Customer Pick List"
+  },
+  {
+    "section": "Reports",
+    "label": "Customer Stock Status",
+    "program": "PCKp052",
+    "status": "built",
+    "connector_serves": "report customer-stock-status",
+    "note": "Customer Stock Status"
+  },
+  {
+    "section": "Reports",
+    "label": "Material Conversion Efficiency",
+    "program": "PCKp044",
+    "status": "built",
+    "connector_serves": "report material-conversion-efficiency",
+    "note": "Material Conversion Efficiency"
+  },
+  {
+    "section": "Reports",
+    "label": "Material Stock List",
+    "program": "PCKp015",
+    "status": "built",
+    "connector_serves": "report material-stock",
+    "note": "Material Stock List"
+  },
+  {
+    "section": "Reports",
+    "label": "Finished Parts Stock Valuation",
+    "program": "PCKp016",
+    "status": "built",
+    "connector_serves": "report finished-stock-valuation",
+    "note": "Finished Parts Stock Valuation"
+  },
+  {
+    "section": "Reports",
+    "label": "Material Stock Valuation",
+    "program": "PCKp017",
+    "status": "built",
+    "connector_serves": "report material-stock-valuation",
+    "note": "Material Stock Valuation"
+  },
+  {
+    "section": "Reports",
+    "label": "Material WIP Stock Valuation",
+    "program": "PCKp022",
+    "status": "built",
+    "connector_serves": "report material-wip-valuation",
+    "note": "Material WIP Stock Valuation"
+  },
+  {
+    "section": "Reports",
+    "label": "Finished Parts Stocktake",
+    "program": "PCKp020",
+    "status": "excluded",
+    "connector_serves": "",
+    "note": "Finished parts stocktake sheets (stocktake workflow). Owner decision 2026-12-09: stocktakes stay manual."
+  },
+  {
+    "section": "Reports",
+    "label": "Finished Parts Stocktake Valuation",
+    "program": "PCKp029",
+    "status": "excluded",
+    "connector_serves": "",
+    "note": "Finished parts stocktake valuation (needs a stocktake sheet). Owner decision 2026-12-09: stocktakes stay manual."
+  },
+  {
+    "section": "Reports",
+    "label": "Material Stocktake Valuation",
+    "program": "PCKp030",
+    "status": "excluded",
+    "connector_serves": "",
+    "note": "Material stocktake valuation (needs a stocktake sheet). Owner decision 2026-12-09: stocktakes stay manual."
+  },
+  {
+    "section": "Reports",
+    "label": "Material Stocktake",
+    "program": "PCKp021",
+    "status": "excluded",
+    "connector_serves": "",
+    "note": "Material stocktake sheets (stocktake workflow). Owner decision 2026-12-09: stocktakes stay manual."
+  },
+  {
+    "section": "Reports",
+    "label": "Sales/Cost Valuation",
+    "program": "PCKp024",
+    "status": "built",
+    "connector_serves": "report sales-valuation",
+    "note": "Sales/Cost Valuation"
+  },
+  {
+    "section": "Reports",
+    "label": "Sales Valuation By Product",
+    "program": "PCKp028",
+    "status": "built",
+    "connector_serves": "report sales-by-product",
+    "note": "Sales Valuation By Product"
+  },
+  {
+    "section": "Reports",
+    "label": "Sales Charts",
+    "program": "PCKp027",
+    "status": "excluded",
+    "connector_serves": "",
+    "note": "Sales charts: a chart popup with no printable or CSV output."
+  },
+  {
+    "section": "Reports",
+    "label": "Customer Activity",
+    "program": "PCKp032",
+    "status": "built",
+    "connector_serves": "report customer-activity",
+    "note": "Customer Activity"
+  },
+  {
+    "section": "Reports",
+    "label": "Customer Status",
+    "program": "PCKp055",
+    "status": "built",
+    "connector_serves": "report customer-status",
+    "note": "Customer Status"
+  },
+  {
+    "section": "Reports",
+    "label": "Invoice Analysis",
+    "program": "PCKp034",
+    "status": "built",
+    "connector_serves": "report invoice-analysis",
+    "note": "Invoice Analysis"
+  },
+  {
+    "section": "Reports",
+    "label": "Gross Profit Analysis",
+    "program": "PCKp035",
+    "status": "built",
+    "connector_serves": "report gross-profit",
+    "note": "Gross Profit Analysis"
+  },
+  {
+    "section": "Reports",
+    "label": "Customer Sales Volume",
+    "program": "PCKp049",
+    "status": "built",
+    "connector_serves": "report customer-sales-volume",
+    "note": "Customer Sales Volume"
+  },
+  {
+    "section": "Reports",
+    "label": "Sales Comparison",
+    "program": "PCKp068",
+    "status": "built",
+    "connector_serves": "report sales-comparison",
+    "note": "Sales Comparison"
+  },
+  {
+    "section": "Reports",
+    "label": "Valuation By Rep",
+    "program": "PCKp051",
+    "status": "built",
+    "connector_serves": "report valuation-by-rep",
+    "note": "Valuation By Rep"
+  },
+  {
+    "section": "Reports",
+    "label": "Supplier Returns",
+    "program": "PCKp062",
+    "status": "built",
+    "connector_serves": "report supplier-returns",
+    "note": "Supplier Returns"
+  },
+  {
+    "section": "Reports",
+    "label": "Production Efficiency",
+    "program": "WIPp028",
+    "status": "built",
+    "connector_serves": "report production-efficiency",
+    "note": "Production Efficiency"
+  },
+  {
+    "section": "Reports",
+    "label": "Quote Conversion Analysis",
+    "program": "PCKp019",
+    "status": "built",
+    "connector_serves": "report quote-conversion",
+    "note": "Quote Conversion Analysis"
+  },
+  {
+    "section": "Reports",
+    "label": "Production Valuation",
+    "program": "PCKp063",
+    "status": "built",
+    "connector_serves": "report production-valuation",
+    "note": "Production Valuation"
+  },
+  {
+    "section": "Reports",
+    "label": "Production Report",
+    "program": "PCKp073",
+    "status": "built",
+    "connector_serves": "report production-report",
+    "note": "Production Report"
+  },
+  {
+    "section": "Reports",
+    "label": "Downtime Report",
+    "program": "PCKp075",
+    "status": "built",
+    "connector_serves": "report downtime",
+    "note": "Downtime Report"
+  },
+  {
+    "section": "Reports",
+    "label": "Weight Despatched",
+    "program": "PCKp065",
+    "status": "built",
+    "connector_serves": "report weight-despatched",
+    "note": "Weight Despatched"
+  },
+  {
+    "section": "Reports",
+    "label": "Board Volume Despatched",
+    "program": "PCKp067",
+    "status": "built",
+    "connector_serves": "report board-volume-despatched",
+    "note": "Board Volume Despatched"
+  },
+  {
+    "section": "Reports",
+    "label": "Unallocated Purchase Receipts",
+    "program": "PCKp066",
+    "status": "built",
+    "connector_serves": "report unallocated-purchase-receipts",
+    "note": "Unallocated Purchase Receipts"
+  },
+  {
+    "section": "Planning",
+    "label": "Maintain Machines",
+    "program": "WIPm002",
+    "status": "partial",
+    "connector_serves": "/machines",
+    "note": "Machine codes and names are readable (descriptions file, record type B); speeds, crews and costs on the maintenance screen are not. Editing is excluded (owner decision 2026-12-09: master data stays read-only)."
+  },
+  {
+    "section": "Planning",
+    "label": "Maintain Operators",
+    "program": "WIPm019",
+    "status": "built",
+    "connector_serves": "reference_data: operators",
+    "note": "Operators: read by stepping through the screen with Next (its lookup, descriptions file type F, lists nothing). Update and Delete are never sent."
+  },
+  {
+    "section": "Planning",
+    "label": "Maintain Reasons",
+    "program": "WIPm004",
+    "status": "partial",
+    "connector_serves": "reference_data: reasons",
+    "note": "Reason codes are readable (descriptions file, record type E); none on file on 2026-12-09. Editing is excluded (owner decision 2026-12-09: master data stays read-only)."
+  },
+  {
+    "section": "Planning",
+    "label": "Maintain Prod Calendar",
+    "program": "WIPm016",
+    "status": "built",
+    "connector_serves": "get_production_calendar",
+    "note": "Production calendar, read per machine and year (year by the browser's default 'Submit Query', vetted for this screen only, then ValidateMC). Update, UpdateAll, Delete and New are never sent."
+  },
+  {
+    "section": "Planning",
+    "label": "Production Planning",
+    "program": "PCKe026",
+    "status": "built",
+    "connector_serves": "/production-plan",
+    "note": "Production plan."
+  },
+  {
+    "section": "Planning",
+    "label": "Job Status",
+    "program": "PCKt024",
+    "status": "built",
+    "connector_serves": "get_job, set_planned_date, complete_operation, complete_job, set_operation_machine, add_operation, delete_operation, job_sheet",
+    "note": "Job status and routing: read, reschedule, complete operations and jobs, move, add and delete operations, job sheet. Works order Delete/Cancel are hidden and never used."
+  },
+  {
+    "section": "Planning",
+    "label": "Jobs By Machine",
+    "program": "PCKt036",
+    "status": "built",
+    "connector_serves": "/machine-jobs",
+    "note": "Jobs by machine (read)."
+  },
+  {
+    "section": "Planning",
+    "label": "Works Order Plan",
+    "program": "PCKt020",
+    "status": "partial",
+    "connector_serves": "/works-order-plan, set_planned_date",
+    "note": "The board is readable (same rows as /works-order-plan). Update re-saves the whole factory plan for every customer, so run order is not writable; day moves use set_planned_date. Its Arrears button opens PCKt020c (Reschedule Works Order Arrears) with Action=Extract: that screen's Update reschedules every listed job and posts no job list, so Extract keeps the list on the server; not used (machine-jobs shows arrears per machine)."
+  },
+  {
+    "section": "Planning",
+    "label": "Machine View",
+    "program": "PCKt020x",
+    "status": "built",
+    "connector_serves": "/machine-plan",
+    "note": "Plan by planning resource."
+  },
+  {
+    "section": "Planning",
+    "label": "Production Report",
+    "program": "PCKp073",
+    "status": "built",
+    "connector_serves": "report production-report",
+    "note": "Production Report"
+  },
+  {
+    "section": "Planning",
+    "label": "Downtime Report",
+    "program": "PCKp075",
+    "status": "built",
+    "connector_serves": "report downtime",
+    "note": "Downtime Report"
+  },
+  {
+    "section": "Transport",
+    "label": "Maintain Drivers",
+    "program": "PCKm025",
+    "status": "built",
+    "connector_serves": "reference_data: drivers",
+    "note": "Drivers (code, name, mobile) are readable (lookup PCKSERtddrivers)."
+  },
+  {
+    "section": "Transport",
+    "label": "Maintain Vehicles",
+    "program": "PCKm026",
+    "status": "partial",
+    "connector_serves": "reference_data: vehicles",
+    "note": "Vehicles are readable (lookup PCKSERtdvehicles); capacities and default driver are not. Editing is excluded (owner decision 2026-12-09: master data stays read-only)."
+  },
+  {
+    "section": "Transport",
+    "label": "Maintain Zones",
+    "program": "PCKm027",
+    "status": "partial",
+    "connector_serves": "reference_data: zones",
+    "note": "Delivery zones are readable (lookup PCKSERtdzones); zone prices are not. Editing is excluded (owner decision 2026-12-09: master data stays read-only)."
+  },
+  {
+    "section": "Transport",
+    "label": "Delivery Schedule",
+    "program": "PCKe014",
+    "status": "built",
+    "connector_serves": "/delivery-schedule",
+    "note": "Delivery schedule (zones, trips, stock)."
+  },
+  {
+    "section": "Transport",
+    "label": "Delivery Schedule By Day",
+    "program": "PCKe016",
+    "status": "built",
+    "connector_serves": "/delivery-schedule-by-day",
+    "note": "Deliveries day by day."
+  },
+  {
+    "section": "Transport",
+    "label": "Delivery Trips",
+    "program": "PCKm028",
+    "status": "partial",
+    "connector_serves": "list_trips, get_trip, order_trips",
+    "note": "Delivery trips: list, one trip with its drops, an order's trips (read). No trip existed on 2026-12-09 (transport module off: transportinuse=N), so rows are read by heading, unverified. Writes mapped, not built (writes/trips.py): create (Add, Update), add lines (PCKm028s UpdateTrip posts every row), remove (Delete), reorder drops, status, Complete. Never: PickList/Print, despatch by trip (PCKt009, invoices). The owner wants transport (2026-12-09); build trip writes once the module is on and one real trip exists."
+  },
+  {
+    "section": "Transport",
+    "label": "Collection Schedule",
+    "program": "PCKe019",
+    "status": "built",
+    "connector_serves": "/collection-schedule",
+    "note": "Collection schedule."
+  },
+  {
+    "section": "Transport",
+    "label": "Collection Trips",
+    "program": "PCKm031",
+    "status": "partial",
+    "connector_serves": "list_trips, get_trip (kind=collection)",
+    "note": "Collection trips: list and one trip (read), as PCKm028, also unverified. Writes mapped (PCKm031s: due range, Filter, per-row trip, UpdateTrip), not built. Never: Print, SupplierSheet, goods-in from the trip (PCKt006). The owner wants transport (2026-12-09); build trip writes once the module is on and one real trip exists."
+  },
+  {
+    "section": "Special Routines",
+    "label": "Maintain Parameters",
+    "program": "PCKs001",
+    "status": "excluded",
+    "connector_serves": "",
+    "note": "System parameters."
+  },
+  {
+    "section": "Special Routines",
+    "label": "Material Prices - Global Change",
+    "program": "PCKs005",
+    "status": "excluded",
+    "connector_serves": "",
+    "note": "Material prices: global change."
+  },
+  {
+    "section": "Special Routines",
+    "label": "Costing Material Prices - Global Change",
+    "program": "PCKs021",
+    "status": "excluded",
+    "connector_serves": "",
+    "note": "Costing material prices: global change."
+  },
+  {
+    "section": "Special Routines",
+    "label": "Supplier Prices - Global Change",
+    "program": "PCKs010",
+    "status": "excluded",
+    "connector_serves": "",
+    "note": "Supplier prices: global change."
+  },
+  {
+    "section": "Special Routines",
+    "label": "Material Import Costs",
+    "program": "PCKm009",
+    "status": "excluded",
+    "connector_serves": "",
+    "note": "Set Material Transport Costs (per flute grade, per 1000 m2). Its only actions are Validate (the Enter key) and Update. Validate for B, C and an unknown flute returned the form unchanged (0.00 GBP, no message) and the cost field stays hidden, so there is nothing to read. Not built. Editing is excluded (owner decision 2026-12-09: master data stays read-only)."
+  },
+  {
+    "section": "Special Routines",
+    "label": "Pallet Import Costs",
+    "program": "PCKm010",
+    "status": "built",
+    "connector_serves": "reference_data: pallet-transport-costs",
+    "note": "Material/pallet transport costs, read by opening the screen. Update is never sent."
+  },
+  {
+    "section": "Special Routines",
+    "label": "Spec Rate Change",
+    "program": "PCKs008",
+    "status": "excluded",
+    "connector_serves": "",
+    "note": "Spec rate change (global)."
+  },
+  {
+    "section": "Special Routines",
+    "label": "Selling Prices - Global Change",
+    "program": "PCKm004",
+    "status": "excluded",
+    "connector_serves": "",
+    "note": "Selling prices: global change."
+  },
+  {
+    "section": "Special Routines",
+    "label": "Delete Specifications",
+    "program": "PCKs004",
+    "status": "excluded",
+    "connector_serves": "",
+    "note": "Delete specifications (bulk)."
+  },
+  {
+    "section": "Special Routines",
+    "label": "Delete Board Orders",
+    "program": "PCKs003",
+    "status": "excluded",
+    "connector_serves": "",
+    "note": "Delete board orders (bulk)."
+  },
+  {
+    "section": "Special Routines",
+    "label": "Adjust Pallet Stock",
+    "program": "PCKt010",
+    "status": "built",
+    "connector_serves": "get_stock_pallets, adjust_stock",
+    "note": "Adjust pallet stock: finished, bought-in and board pallets (shared stock needs confirm_shared_stock). Clear is never pressed."
+  },
+  {
+    "section": "Special Routines",
+    "label": "Transfer Spec Stock",
+    "program": "PCKt012",
+    "status": "built",
+    "connector_serves": "transfer_spec_stock",
+    "note": "Transfer spec stock (free pallets only)."
+  },
+  {
+    "section": "Special Routines",
+    "label": "Enter Stock Take",
+    "program": "PCKs007",
+    "status": "excluded",
+    "connector_serves": "",
+    "note": "Enter stock take. Owner decision 2026-12-09: stocktakes stay manual."
+  },
+  {
+    "section": "Special Routines",
+    "label": "Import Stock Take",
+    "program": "PCKs028",
+    "status": "excluded",
+    "connector_serves": "",
+    "note": "Import stock take. Owner decision 2026-12-09: stocktakes stay manual."
+  },
+  {
+    "section": "Special Routines",
+    "label": "Transfer Customer Location Stock",
+    "program": "PCKt019",
+    "status": "mapped",
+    "connector_serves": "",
+    "note": "Transfer customer location stock: needs a second location; the location and area lookups are empty and multi-location stock is off (re-checked 2026-12-09)."
+  },
+  {
+    "section": "Special Routines",
+    "label": "Export Invoice Details",
+    "program": "PCKs013",
+    "status": "built",
+    "connector_serves": "report export-invoices",
+    "note": "Export invoice details (CSV). Vetted: no 'exported' flag; reads posted invoices, so no rows until accounting posts to Sage."
+  },
+  {
+    "section": "Special Routines",
+    "label": "Export Specifications",
+    "program": "PCKs011",
+    "status": "built",
+    "connector_serves": "report export-specifications",
+    "note": "Export specifications (CSV, one row per quantity break). Vetted: no 'exported' flag."
+  },
+  {
+    "section": "Special Routines",
+    "label": "Export Customer Contacts",
+    "program": "SOPs016",
+    "status": "built",
+    "connector_serves": "report export-customer-contacts",
+    "note": "Export customer and prospect contacts (CSV)."
+  },
+  {
+    "section": "Special Routines",
+    "label": "Export Supplier Contacts",
+    "program": "PCKs023",
+    "status": "built",
+    "connector_serves": "report export-supplier-contacts",
+    "note": "Export supplier contacts (CSV)."
+  },
+  {
+    "section": "Special Routines",
+    "label": "Export Marketing Campaign Data",
+    "program": "PCKs027",
+    "status": "built",
+    "connector_serves": "report export-marketing-contacts",
+    "note": "Export marketing campaign contacts (CSV). No rows on 2026-12-09."
+  },
+  {
+    "section": "Special Routines",
+    "label": "Unlock Printed PO",
+    "program": "PCKs016",
+    "status": "excluded",
+    "connector_serves": "",
+    "note": "Unlock printed PO (admin fix-up)."
+  },
+  {
+    "section": "Special Routines",
+    "label": "Override Credit Check",
+    "program": "PCKs017",
+    "status": "excluded",
+    "connector_serves": "",
+    "note": "Override credit check: password-protected, a credit-control decision. Owner decision 2026-12-09: stays manual."
+  },
+  {
+    "section": "Special Routines",
+    "label": "Period End",
+    "program": "SOPs010",
+    "status": "excluded",
+    "connector_serves": "",
+    "note": "Period end."
+  },
+  {
+    "section": "Special Routines",
+    "label": "Create Accounting Calendar",
+    "program": "UTLm009",
+    "status": "excluded",
+    "connector_serves": "",
+    "note": "Create accounting calendar."
+  },
+  {
+    "section": "Special Routines",
+    "label": "Update Accounting Calendar",
+    "program": "UTLm009a",
+    "status": "excluded",
+    "connector_serves": "",
+    "note": "Update accounting calendar."
+  },
+  {
+    "section": "Special Routines",
+    "label": "Users",
+    "program": "UTLm001",
+    "status": "excluded",
+    "connector_serves": "",
+    "note": "Users."
+  },
+  {
+    "section": "Special Routines",
+    "label": "Programs",
+    "program": "UTLm002",
+    "status": "excluded",
+    "connector_serves": "",
+    "note": "Programs (menu and access setup)."
+  },
+  {
+    "section": "Special Routines",
+    "label": "Archive Specifications",
+    "program": "PCKs020",
+    "status": "excluded",
+    "connector_serves": "",
+    "note": "Archive specifications (bulk)."
+  },
+  {
+    "section": "Special Routines",
+    "label": "Amend Specification Customer",
+    "program": "PCKs022",
+    "status": "excluded",
+    "connector_serves": "",
+    "note": "Amend specification customer (moves a spec to another customer). Owner decision 2026-12-09: stays manual."
+  },
+  {
+    "section": "Special Routines",
+    "label": "Maintain Printed/Updated Invoices",
+    "program": "PCKs025",
+    "status": "partial",
+    "connector_serves": "get_invoice_status",
+    "note": "Invoice print/post status, tax codes and cost prices are readable; every other action edits the invoice."
+  },
+  {
+    "section": "Special Routines",
+    "label": "Spec Pricing Access",
+    "program": "PCKs026",
+    "status": "excluded",
+    "connector_serves": "",
+    "note": "Spec pricing access (access control)."
+  }
+]

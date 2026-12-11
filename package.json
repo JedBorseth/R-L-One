@@ -1,0 +1,31 @@
+{
+  "name": "orderline",
+  "private": true,
+  "type": "module",
+  "packageManager": "pnpm@12.24.0",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "dev": "alchemy dev",
+    "deploy": "alchemy deploy",
+    "destroy": "alchemy destroy",
+    "db:up": "docker compose up -d postgres",
+    "db:down": "docker compose down",
+    "db:migrate": "pnpm --filter @orderline/server migrate",
+    "typecheck": "pnpm -r typecheck && tsc -p tsconfig.json --noEmit",
+    "test": "pnpm -r test"
+  },
+  "devDependencies": {
+    "@alchemy.run/cloudflare": "catalog:",
+    "@alchemy.run/neon": "catalog:",
+    "@cloudflare/workers-types": "catalog:",
+    "@effect/platform-bun": "4.2.1",
+    "@effect/platform-node": "catalog:",
+    "@types/node": "catalog:",
+    "alchemy": "catalog:",
+    "effect": "catalog:",
+    "typescript": "catalog:",
+    "vite": "catalog:"
+  }
+}
