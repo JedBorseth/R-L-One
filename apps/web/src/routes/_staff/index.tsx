@@ -7,7 +7,7 @@ import { QueryView } from "@/components/query-view";
 import { Skeleton } from "@/components/ui/skeleton";
 import { todayIso } from "@/lib/format";
 import { navigation } from "@/lib/navigation";
-import { coverage } from "@/lib/orderline-coverage";
+import { programs } from "@/lib/parity";
 import { RlOneClient } from "@/rpc-client";
 
 export const Route = createFileRoute("/_staff/")({ component: DashboardPage });
@@ -17,7 +17,9 @@ const CAP = 500;
 
 function DashboardPage() {
   const today = todayIso() as IsoDate;
-  const inRlOne = coverage.filter((r) => r.status === "screen" || r.status === "view").length;
+  const phase1 = programs.filter((p) => p.plan === "phase-1");
+  const onScreen = phase1.filter((p) => p.level !== "api" && p.level !== "none").length;
+  const tested = phase1.filter((p) => p.level === "e2e" || p.level === "done").length;
 
   return (
     <Page title="Dashboard" description="Today's work at a glance, and every screen in RL One.">
@@ -72,15 +74,17 @@ function DashboardPage() {
         title="Progress vs OrderlineBOX"
         actions={
           <Link to="/progress" className="text-primary text-sm underline-offset-4 hover:underline">
-            See every menu entry
+            See every program
           </Link>
         }
       >
         <p className="text-sm">
-          <span className="text-2xl font-semibold tabular-nums">{inRlOne}</span>
+          <span className="text-2xl font-semibold tabular-nums">{onScreen}</span>
           <span className="text-muted-foreground">
             {" "}
-            of {coverage.length} OrderlineBOX menu entries have a screen in RL One.
+            of the {phase1.length} OrderlineBOX programs planned for phase 1 have a screen in RL
+            One; {tested} are browser-tested. {programs.length - phase1.length} more are left for
+            later.
           </span>
         </p>
       </Section>
