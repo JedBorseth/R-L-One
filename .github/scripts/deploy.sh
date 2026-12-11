@@ -7,7 +7,8 @@ set -euo pipefail
 stage="${1:?usage: deploy.sh <stage>}"
 log="$(mktemp)"
 
-pnpm exec alchemy deploy --no-input --yes --stage "$stage" 2>&1 | tee "$log"
+# ALCHEMY_STAGE as well as --stage: infra/names.ts reads it to name the backend worker.
+ALCHEMY_STAGE="$stage" pnpm exec alchemy deploy --no-input --yes --stage "$stage" 2>&1 | tee "$log"
 
 url="$(grep -oE "websiteUrl: 'https://[^']+" "$log" | tail -1 | sed "s/websiteUrl: '//")"
 if [[ -z "$url" ]]; then

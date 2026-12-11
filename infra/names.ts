@@ -12,5 +12,20 @@ import * as Effect from "effect/Effect";
 export const resourceName = (part?: string) =>
   Effect.gen(function* () {
     const stage = yield* Alchemy.Stage;
-    return ["rl-one", part, stage === "prod" ? undefined : stage].filter(Boolean).join("-");
+    return nameFor(stage, part);
   });
+
+const nameFor = (stage: string, part?: string) =>
+  ["rl-one", part, stage === "prod" ? undefined : stage].filter(Boolean).join("-");
+
+/**
+ * {@link resourceName} for props that must be plain values when the module
+ * loads, like the backend `RpcWorker`'s: Alchemy drops Effect-valued Worker
+ * names. Reads ALCHEMY_STAGE, which `.github/scripts/deploy.sh` and `e2e.sh` set
+ * (and the Alchemy CLI also reads). Without it (e.g. `pnpm dev`) the name is left
+ * to Alchemy.
+ */
+export const staticResourceName = (part?: string): { readonly name?: string } => {
+  const stage = globalThis.process?.env?.ALCHEMY_STAGE;
+  return stage ? { name: nameFor(stage, part) } : {};
+};
