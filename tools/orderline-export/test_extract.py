@@ -1,13 +1,14 @@
 """Offline tests for extract.py: a fake source stands in for OrderlineBOX, so nothing here
-touches the network. Run with the connector's environment:
+touches the network. Run with the connector's environment, from this directory:
 
-    uv run --project ~/orderlineconnector python -m unittest tools/orderline-export/test_extract.py
+    uv run --project ~/orderlineconnector python -m unittest test_extract
 """
 
 from __future__ import annotations
 
 import asyncio
 import json
+import sqlite3
 import sys
 import tempfile
 import unittest
@@ -17,6 +18,7 @@ from typing import Any
 
 sys.path.insert(0, str(Path(__file__).parent))
 
+import archive
 import extract
 from extract import Extractor, Pacer, PermanentError, Store, TransientError
 
@@ -46,33 +48,77 @@ class FakeSource:
             "orders-by-date": [{"sales_order": "300001"}, {"sales_order": "300001"}],
             "po-order-book": [{"purchase_order": "70001", "sales_order": "0"}],
             "machines": [{"code": "ZZM"}],
-            "stock": [{"part_no": "200001.001", "kind": "finished", "stock": 10}],
+            "stock": [
+                {"part_no": "200001.001", "kind": "finished", "stock": 10},
+                {"part_no": "200002.001", "kind": "finished", "stock": 0},
+            ],
             "invoices": [{"invoice_no": "500001", "sales_order": "300001"}],
+            "quality-reports": [{"report_no": "1"}],
+            "samples": [{"spec_ref": "200001", "sample_no": 1}],
+            # An order older than --since, found through the customer's own history.
+            "orders-by-customer": [{"sales_order": "299001"}]
+            if params.get("customer")
+            else [],
+            "purchase-orders-by-supplier": [{"purchase_order": "70002"}],
         }
         return {"enquiry": key, "rows": rows.get(key, []), "truncated": False}
 
     async def report(self, key: str, params: dict[str, Any]) -> dict[str, Any]:
         self.calls.append(("report", key, params))
-        return {"report": key, "columns": [], "rows": []}
+        if key == "customer-status":  # a report OrderlineBOX only prints
+            return {
+                "filename": "customer-status.pdf",
+                "summary": "",
+                "pdf_base64": "JVBERi0=",
+            }
+        return {
+            "report": key,
+            "columns": ["code"],
+            "rows": [{"code": "ZZC1", "Code": "x"}],
+        }
 
     async def operation(self, name: str, args: dict[str, Any]) -> dict[str, Any]:
         self.calls.append(("operation", name, args))
         self._maybe_fail(f"{name}:{json.dumps(args, sort_keys=True)}")
         if name == "reference_data":
-            return {"table": args["table"], "rows": [{"code": "ZZ1", "description": "ZZ code"}]}
+            return {
+                "table": args["table"],
+                "rows": [{"code": "ZZ1", "description": "ZZ code"}],
+            }
         if name == "get_spec":
             return {"spec_ref": args["spec_ref"], "version": 2}
+        if name == "get_spec_records":
+            return {"versions": [{"version": 1}, {"version": 2}]}
+        if name == "list_trips":
+            return {"kind": args["kind"], "trips": [{"trip": 7}]}
         if name == "get_sales_order":
             return {
                 "sales_order": args["sales_order"],
                 "lines": [
-                    {"line": 1, "spec_ref": "200001", "despatched_qty": 5, "routing": "JLP"},
-                    {"line": 2, "spec_ref": "200001", "despatched_qty": 0, "routing": "BOUGHT IN"},
+                    {
+                        "line": 1,
+                        "spec_ref": "200001",
+                        "despatched_qty": 5,
+                        "routing": "JLP",
+                    },
+                    {
+                        "line": 2,
+                        "spec_ref": "200001",
+                        "despatched_qty": 0,
+                        "routing": "BOUGHT IN",
+                    },
                 ],
             }
         if name == "get_job":
             if args["works_order"] == "30000101":
-                return {"works_order": "30000101", "spec_ref": "200001"}
+                return {
+                    "works_order": "30000101",
+                    "spec_ref": "200001",
+                    "operations": [
+                        {"sequence": 10, "booked_qty": 5, "last_booked": "12/01/26"},
+                        {"sequence": 20, "booked_qty": 0, "last_booked": ""},
+                    ],
+                }
             raise PermanentError("works order not found")
         return {"op": name, **args}
 
@@ -119,13 +165,128 @@ class ExtractTest(unittest.TestCase):
         assert spec is not None
         # Prices and notes are read for the spec's current version.
         self.assertEqual(spec["data"]["prices"]["version"], 2)
-        # One order although the list repeats it; its bought-in line has no job.
-        self.assertEqual(manifest["stages"]["sales_orders"]["records"], 1)
-        jobs = Store(self.root).records("jobs")
-        self.assertEqual([j["key"] for j in jobs], ["300001-1"])
-        self.assertEqual(jobs[0]["data"]["job"]["works_order"], "30000101")
-        # Only the despatched line is asked for its despatches.
-        self.assertEqual([d["key"] for d in Store(self.root).records("despatches")], ["300001-1"])
+        # Earlier versions' prices and notes are read too.
+        self.assertEqual(spec["data"]["versions"]["1"]["prices"]["version"], 1)
+        self.assertEqual(spec["data"]["records"]["versions"][0]["version"], 1)
+        # Each order once although the lists repeat it, including the one older than
+        # --since that only the customer's history lists; bought-in lines have no job.
+        self.assertEqual(
+            [o["key"] for o in Store(self.root).records("sales_orders")],
+            ["299001", "300001"],
+        )
+        jobs = {j["key"]: j["data"] for j in Store(self.root).records("jobs")}
+        self.assertEqual(sorted(jobs), ["299001-1", "300001-1"])
+        self.assertEqual(jobs["300001-1"]["job"]["works_order"], "30000101")
+        # Bookings are read for the operation that has any.
+        self.assertEqual([b["operation"] for b in jobs["300001-1"]["bookings"]], ["10"])
+        # Only despatched lines are asked for their despatches.
+        self.assertEqual(
+            [d["key"] for d in Store(self.root).records("despatches")],
+            ["299001-1", "300001-1"],
+        )
+        # POs from the PO book and from each supplier's history.
+        self.assertEqual(
+            [p["key"] for p in Store(self.root).records("purchase_orders")],
+            ["70001", "70002"],
+        )
+        self.assertEqual(
+            sorted(t["key"] for t in Store(self.root).records("trips")),
+            ["collection-7", "delivery-7", "list-collection", "list-delivery"],
+        )
+        self.assertEqual([q["key"] for q in Store(self.root).records("quality")], ["1"])
+        self.assertEqual(manifest["stages"]["live"]["records"], 3)
+        # Parts with no stock now are read for their movement history only.
+        self.assertEqual(
+            [r["key"] for r in Store(self.root).records("stock")],
+            ["finished-200001.001"],
+        )
+        self.assertEqual(
+            [r["key"] for r in Store(self.root).records("stock_history")],
+            ["finished-200002.001"],
+        )
+
+    def test_long_lists_and_period_reports_are_read_a_year_at_a_time(self) -> None:
+        source = FakeSource()
+        run(make(self.root, source), ["lists", "history_reports"])
+        orders = [c[2] for c in source.calls if c[1] == "orders-by-date"]
+        self.assertEqual(len(orders), 7)  # 2020 .. 2026
+        self.assertEqual(
+            orders[0], {"date_from": "2020-01-01", "date_to": "2020-12-31"}
+        )
+        self.assertEqual(
+            orders[-1], {"date_from": "2026-01-01", "date_to": extract.FAR_FUTURE}
+        )
+        merged = Store(self.root).read("lists", "orders-by-date")
+        assert merged is not None
+        self.assertEqual(len(merged["data"]["rows"]), 14)
+        self.assertEqual(len(merged["data"]["chunks"]), 7)
+        gp = [c[2] for c in source.calls if c[1] == "gross-profit"]
+        self.assertEqual(gp[-1]["date_to"], "2026-12-11")  # a report's year ends today
+        sv = [c[2] for c in source.calls if c[1] == "sales-valuation"]
+        self.assertIn({"year": 2021, "report": "margin"}, sv)
+        self.assertEqual(
+            len(Store(self.root).records("history_reports")),
+            len(extract.HISTORY_REPORTS) * 7,
+        )
+
+    def test_never_calls_an_operation_that_prints(self) -> None:
+        original = extract.READ_OPERATIONS
+        extract.READ_OPERATIONS = original | {"pallet_labels"}
+        try:
+            with self.assertRaises(SystemExit):
+                extract.check_read_only()
+        finally:
+            extract.READ_OPERATIONS = original
+
+    def test_a_pdf_is_kept_base64_encoded(self) -> None:
+        from orderline_connector.writes.operation import PdfDocument
+
+        data = extract.jsonable(PdfDocument(filename="r.pdf", pdf=b"%PDF-\xff"))
+        self.assertEqual(data["filename"], "r.pdf")
+        self.assertEqual(data["pdf_base64"], "JVBERi3/")
+
+    def test_the_archive_holds_every_record_rows_and_pdfs(self) -> None:
+        run(make(self.root / "snap", FakeSource()), list(extract.STAGES))
+        db = self.root / "archive.sqlite"
+        counts = archive.load(self.root / "snap", db)
+        files = list((self.root / "snap").glob("*/*.json"))
+        self.assertEqual(sum(counts.values()), len(files))
+        con = sqlite3.connect(db)
+        try:
+            (records,) = con.execute("SELECT count(*) FROM records").fetchone()
+            self.assertEqual(records, len(files))
+            self.assertEqual(
+                con.execute(
+                    "SELECT code FROM list_customers ORDER BY row_no"
+                ).fetchall(),
+                [("ZZC1",), ("ZZC2",)],
+            )
+            # A history report's years share one view.
+            (years,) = con.execute(
+                "SELECT count(DISTINCT key) FROM report_gross_profit"
+            ).fetchone()
+            self.assertEqual(years, 7)
+            (pdf,) = con.execute(
+                "SELECT content FROM files WHERE key = 'customer-status'"
+            ).fetchone()
+            self.assertEqual(pdf, b"%PDF-")
+            name = con.execute(
+                "SELECT json_extract(data, '$.spec.spec_ref') FROM records"
+                " WHERE stage = 'specs' AND key = '200001'"
+            ).fetchone()
+            self.assertEqual(name, ("200001",))
+            (rows,) = con.execute("SELECT count(*) FROM rows").fetchone()
+        finally:
+            con.close()
+        # Loading again replaces, never duplicates.
+        archive.load(self.root / "snap", db)
+        con = sqlite3.connect(db)
+        try:
+            self.assertEqual(
+                con.execute("SELECT count(*) FROM rows").fetchone(), (rows,)
+            )
+        finally:
+            con.close()
 
     def test_a_second_run_reads_nothing_again(self) -> None:
         run(make(self.root, FakeSource()), list(extract.STAGES))
