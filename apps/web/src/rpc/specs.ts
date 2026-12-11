@@ -1,0 +1,35 @@
+import { RlOneClient } from "@/rpc-client";
+import { salesOrdersKey } from "./orders";
+
+/** Mutations that change specs pass this key so every spec query refetches. */
+export const specsKey = "specs";
+
+export const SPEC_PAGE_LIMIT = 500;
+
+export const specsQuery = (archived: boolean) =>
+  RlOneClient.query(
+    "listSpecs",
+    { archived, limit: SPEC_PAGE_LIMIT },
+    { reactivityKeys: [specsKey] },
+  );
+
+export const specQuery = (specNo: number, versionNo?: number) =>
+  RlOneClient.query("getSpec", versionNo === undefined ? { specNo } : { specNo, versionNo }, {
+    reactivityKeys: [specsKey],
+  });
+
+/** Every order line of a spec, all versions: its order history. */
+export const specOrderLinesQuery = (specNo: number) =>
+  RlOneClient.query(
+    "listOrderLines",
+    { specNo, limit: 100 },
+    { reactivityKeys: [specsKey, salesOrdersKey] },
+  );
+
+/** The catalogue row of one spec, for the names the detail only has ids for. */
+export const specSummaryQuery = (specNo: number, archived: boolean) =>
+  RlOneClient.query(
+    "listSpecs",
+    { search: String(specNo), archived, limit: 20 },
+    { reactivityKeys: [specsKey] },
+  );

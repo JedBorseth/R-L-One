@@ -1,0 +1,479 @@
+import { useAtomSet, useAtomValue } from "@effect/atom-react";
+import type { ReferenceCode, Supplier } from "@rl-one/domain";
+import * as Cause from "effect/Cause";
+import * as Exit from "effect/Exit";
+import * as Option from "effect/Option";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
+import * as Schema from "effect/Schema";
+import { CircleAlertIcon } from "lucide-react";
+import { useState } from "react";
+import { toast } from "sonner";
+import { useAppForm, withForm } from "@/components/form";
+import { Button } from "@/components/ui/button";
+import {
+  Dialog,
+  DialogClose,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import { FieldGroup, FieldSeparator } from "@/components/ui/field";
+import {
+  Sheet,
+  SheetClose,
+  SheetContent,
+  SheetDescription,
+  SheetFooter,
+  SheetHeader,
+  SheetTitle,
+} from "@/components/ui/sheet";
+import {
+  createSupplierAtom,
+  currenciesAtom,
+  suppliersKey,
+  taxCodesAtom,
+  updateSupplierAtom,
+} from "@/rpc/suppliers";
+
+/* -------------------------------------------------------------------------------------------- */
+/* Schema                                                                                        */
+/* -------------------------------------------------------------------------------------------- */
+
+const optionalEmail = Schema.String.pipe(
+  Schema.check(
+    Schema.isPattern(/^$|^[^\s@]+@[^\s@]+\.[^\s@]+$/, { message: "Enter a valid email address" }),
+  ),
+);
+
+/** What the supplier form edits; strings throughout so every input stays controlled. */
+const SupplierFormValues = Schema.Struct({
+  code: Schema.String.pipe(
+    Schema.check(
+      Schema.isPattern(/^[A-Z0-9]{1,10}$/, { message: "1–10 capital letters or digits" }),
+    ),
+  ),
+  name: Schema.String.pipe(
+    Schema.check(Schema.isPattern(/\S/, { message: "Enter the supplier's name" })),
+  ),
+  kind: Schema.Literals(["supplier", "outworker"]),
+  status: Schema.Literals(["active", "inactive"]),
+  currencyCode: Schema.String.pipe(
+    Schema.check(Schema.isPattern(/\S/, { message: "Choose a currency" })),
+  ),
+  taxCode: Schema.String,
+  phone: Schema.String,
+  email: optionalEmail,
+  poEmail: optionalEmail,
+  address: Schema.String.pipe(
+    Schema.check(
+      Schema.isPattern(/^(?:[^\n]*\n){0,5}[^\n]*$/, { message: "At most 6 address lines" }),
+    ),
+  ),
+  city: Schema.String,
+  region: Schema.String.pipe(
+    Schema.check(Schema.isPattern(/^([A-Za-z]{2})?$/, { message: "Two letters, like ON" })),
+  ),
+  postcode: Schema.String,
+  notes: Schema.String,
+});
+type SupplierFormValues = typeof SupplierFormValues.Type;
+
+const validator = Schema.toStandardSchemaV1(SupplierFormValues);
+
+const NO_TAX = "__none__";
+
+const emptyValues: SupplierFormValues = {
+  code: "",
+  name: "",
+  kind: "supplier",
+  status: "active",
+  currencyCode: "CAD",
+  taxCode: NO_TAX,
+  phone: "",
+  email: "",
+  poEmail: "",
+  address: "",
+  city: "",
+  region: "",
+  postcode: "",
+  notes: "",
+};
+
+const valuesOf = (s: Supplier): SupplierFormValues => ({
+  code: s.code,
+  name: s.name,
+  kind: s.isOutworker ? "outworker" : "supplier",
+  status: s.inactive ? "inactive" : "active",
+  currencyCode: s.currencyCode,
+  taxCode: s.taxCode ?? NO_TAX,
+  phone: s.phone,
+  email: s.email,
+  poEmail: s.poEmail,
+  address: s.addressLines.join("\n"),
+  city: s.city,
+  region: s.region,
+  postcode: s.postcode,
+  notes: s.notes,
+});
+
+const fieldsOf = (v: SupplierFormValues) => ({
+  name: v.name.trim(),
+  isOutworker: v.kind === "outworker",
+  inactive: v.status === "inactive",
+  currencyCode: v.currencyCode,
+  taxCode: v.taxCode === NO_TAX ? null : v.taxCode,
+  phone: v.phone.trim(),
+  email: v.email.trim(),
+  poEmail: v.poEmail.trim(),
+  addressLines: v.address
+    .split("\n")
+    .map((l) => l.trim())
+    .filter(Boolean),
+  city: v.city.trim(),
+  region: v.region.trim().toUpperCase(),
+  postcode: v.postcode.trim().toUpperCase(),
+  notes: v.notes.trim(),
+});
+
+/** A friendly sentence for a tagged failure from the supplier RPCs. */
+const failureMessage = (cause: Cause.Cause<unknown>, code: string) => {
+  const error = Option.getOrUndefined(Cause.findErrorOption(cause)) as
+    | { readonly _tag: string; readonly field?: string; readonly value?: string }
+    | undefined;
+  switch (error?._tag) {
+    case "AlreadyExists":
+      return `A supplier with code ${code} already exists. Pick another code.`;
+    case "UnknownReference":
+      return `${error.value ?? "That code"} isn't a valid ${
+        error.field === "taxCode" ? "tax code" : "currency"
+      }.`;
+    case "NotFound":
+      return `Supplier ${code} no longer exists.`;
+    default:
+      return "Something went wrong saving the supplier. Try again.";
+  }
+};
+
+const codeOptions = (result: AsyncResult.AsyncResult<ReadonlyArray<ReferenceCode>, unknown>) =>
+  AsyncResult.isSuccess(result)
+    ? result.value.map((c) => ({
+        value: c.code,
+        label: c.description ? `${c.code} · ${c.description}` : c.code,
+      }))
+    : [];
+
+/* -------------------------------------------------------------------------------------------- */
+/* The form body                                                                                 */
+/* -------------------------------------------------------------------------------------------- */
+
+function useSupplierForm({
+  mode,
+  initial,
+  onSaved,
+}: {
+  readonly mode: "create" | "edit";
+  readonly initial: SupplierFormValues;
+  readonly onSaved: (supplier: Supplier) => void;
+}) {
+  const createSupplier = useAtomSet(createSupplierAtom, { mode: "promiseExit" });
+  const updateSupplier = useAtomSet(updateSupplierAtom, { mode: "promiseExit" });
+  const [serverError, setServerError] = useState<string | null>(null);
+
+  const form = useAppForm({
+    defaultValues: initial,
+    validators: { onChange: validator },
+    onSubmit: async ({ value }) => {
+      setServerError(null);
+      const fields = fieldsOf(value);
+      const payload = { code: value.code, ...fields };
+      const exit: Exit.Exit<Supplier, unknown> =
+        mode === "create"
+          ? await createSupplier({ payload, reactivityKeys: [suppliersKey] })
+          : await updateSupplier({ payload, reactivityKeys: [suppliersKey] });
+      if (Exit.isSuccess(exit)) {
+        onSaved(exit.value);
+      } else {
+        setServerError(failureMessage(exit.cause, value.code));
+      }
+    },
+  });
+  return { form, serverError, setServerError };
+}
+
+const SupplierFields = withForm({
+  defaultValues: emptyValues,
+  props: { mode: "create" as "create" | "edit" },
+  render: function SupplierFieldsRender({ form, mode }) {
+    const currencies = codeOptions(useAtomValue(currenciesAtom));
+    const taxCodes = codeOptions(useAtomValue(taxCodesAtom));
+    const AppField = form.AppField;
+
+    return (
+      <FieldGroup className="gap-5">
+        <div className="grid gap-4 sm:grid-cols-[9rem_1fr]">
+          <AppField name="code">
+            {(f) => (
+              <f.TextField
+                label="Code"
+                autoComplete="off"
+                placeholder="ACME01"
+                className="font-mono"
+                disabled={mode === "edit"}
+                transform={(v) => v.toUpperCase().replace(/\s/g, "")}
+                autoFocus={mode === "create"}
+              />
+            )}
+          </AppField>
+          <AppField name="name">
+            {(f) => <f.TextField label="Name" autoComplete="off" autoFocus={mode === "edit"} />}
+          </AppField>
+        </div>
+        <div className="grid gap-4 sm:grid-cols-2">
+          <AppField name="kind">
+            {(f) => (
+              <f.SelectField
+                label="Type"
+                options={[
+                  { value: "supplier", label: "Supplier" },
+                  { value: "outworker", label: "Outworker" },
+                ]}
+              />
+            )}
+          </AppField>
+          <AppField name="currencyCode">
+            {(f) => (
+              <f.SelectField
+                label="Currency"
+                placeholder="Choose…"
+                options={currencies.length > 0 ? currencies : [{ value: "CAD", label: "CAD" }]}
+              />
+            )}
+          </AppField>
+        </div>
+        <FieldSeparator />
+        <div className="grid gap-4 sm:grid-cols-2">
+          <AppField name="phone">
+            {(f) => <f.TextField label="Phone" type="tel" autoComplete="off" />}
+          </AppField>
+          <AppField name="email">
+            {(f) => <f.TextField label="Email" type="email" autoComplete="off" />}
+          </AppField>
+        </div>
+        <AppField name="poEmail">
+          {(f) => (
+            <f.TextField
+              label="PO email"
+              type="email"
+              autoComplete="off"
+              description="Purchase orders are emailed here."
+            />
+          )}
+        </AppField>
+        <AppField name="address">
+          {(f) => <f.TextareaField label="Address" rows={3} placeholder="One line per row" />}
+        </AppField>
+        <div className="grid gap-4 sm:grid-cols-[1fr_6rem_9rem]">
+          <AppField name="city">{(f) => <f.TextField label="City" autoComplete="off" />}</AppField>
+          <AppField name="region">
+            {(f) => (
+              <f.TextField label="Province" autoComplete="off" transform={(v) => v.toUpperCase()} />
+            )}
+          </AppField>
+          <AppField name="postcode">
+            {(f) => (
+              <f.TextField
+                label="Postal code"
+                autoComplete="off"
+                transform={(v) => v.toUpperCase()}
+              />
+            )}
+          </AppField>
+        </div>
+        {mode === "edit" && (
+          <>
+            <FieldSeparator />
+            <div className="grid gap-4 sm:grid-cols-2">
+              <AppField name="taxCode">
+                {(f) => (
+                  <f.SelectField
+                    label="Purchase tax code"
+                    options={[{ value: NO_TAX, label: "None" }, ...taxCodes]}
+                  />
+                )}
+              </AppField>
+              <AppField name="status">
+                {(f) => (
+                  <f.SelectField
+                    label="Status"
+                    options={[
+                      { value: "active", label: "Active" },
+                      { value: "inactive", label: "Inactive" },
+                    ]}
+                  />
+                )}
+              </AppField>
+            </div>
+            <AppField name="notes">{(f) => <f.TextareaField label="Notes" rows={3} />}</AppField>
+          </>
+        )}
+      </FieldGroup>
+    );
+  },
+});
+
+function ServerError({ message }: { readonly message: string | null }) {
+  if (!message) return null;
+  return (
+    <div
+      role="alert"
+      className="bg-critical-soft text-critical-ink flex items-start gap-2 rounded-lg px-3 py-2.5 text-sm"
+    >
+      <CircleAlertIcon className="mt-0.5 size-4 shrink-0" />
+      <span>{message}</span>
+    </div>
+  );
+}
+
+/* -------------------------------------------------------------------------------------------- */
+/* Create (dialog) and edit (sheet)                                                              */
+/* -------------------------------------------------------------------------------------------- */
+
+export function NewSupplierDialog({
+  open,
+  onOpenChange,
+  onCreated,
+}: {
+  readonly open: boolean;
+  readonly onOpenChange: (open: boolean) => void;
+  readonly onCreated?: (supplier: Supplier) => void;
+}) {
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className="sm:max-w-xl">
+        {open && (
+          <NewSupplierForm
+            onDone={(supplier) => {
+              onOpenChange(false);
+              toast.success(`Supplier ${supplier.code} created`, { description: supplier.name });
+              onCreated?.(supplier);
+            }}
+          />
+        )}
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+function NewSupplierForm({ onDone }: { readonly onDone: (supplier: Supplier) => void }) {
+  const { form, serverError, setServerError } = useSupplierForm({
+    mode: "create",
+    initial: emptyValues,
+    onSaved: onDone,
+  });
+  return (
+    <form
+      noValidate
+      onSubmit={(e) => {
+        e.preventDefault();
+        form.handleSubmit();
+      }}
+      onChange={() => serverError && setServerError(null)}
+      className="grid gap-6"
+    >
+      <DialogHeader>
+        <DialogTitle>New supplier</DialogTitle>
+        <DialogDescription>
+          Add a supplier or outwork contractor. You can fill in the rest later.
+        </DialogDescription>
+      </DialogHeader>
+      <SupplierFields form={form} mode="create" />
+      <ServerError message={serverError} />
+      <DialogFooter>
+        <DialogClose asChild>
+          <Button type="button" variant="outline">
+            Cancel
+          </Button>
+        </DialogClose>
+        <form.AppForm>
+          <form.SubmitButton>Create supplier</form.SubmitButton>
+        </form.AppForm>
+      </DialogFooter>
+    </form>
+  );
+}
+
+export function EditSupplierSheet({
+  supplier,
+  open,
+  onOpenChange,
+}: {
+  readonly supplier: Supplier;
+  readonly open: boolean;
+  readonly onOpenChange: (open: boolean) => void;
+}) {
+  return (
+    <Sheet open={open} onOpenChange={onOpenChange}>
+      <SheetContent className="w-full gap-0 sm:max-w-lg">
+        {open && (
+          <EditSupplierForm
+            supplier={supplier}
+            onDone={() => {
+              onOpenChange(false);
+              toast.success(`Supplier ${supplier.code} saved`);
+            }}
+          />
+        )}
+      </SheetContent>
+    </Sheet>
+  );
+}
+
+function EditSupplierForm({
+  supplier,
+  onDone,
+}: {
+  readonly supplier: Supplier;
+  readonly onDone: () => void;
+}) {
+  const { form, serverError, setServerError } = useSupplierForm({
+    mode: "edit",
+    initial: valuesOf(supplier),
+    onSaved: onDone,
+  });
+  return (
+    <form
+      noValidate
+      onSubmit={(e) => {
+        e.preventDefault();
+        form.handleSubmit();
+      }}
+      onChange={() => serverError && setServerError(null)}
+      className="flex min-h-0 flex-1 flex-col"
+    >
+      <SheetHeader className="border-b px-6 py-5">
+        <SheetTitle>Edit supplier</SheetTitle>
+        <SheetDescription>
+          {supplier.name} · <span className="font-mono">{supplier.code}</span>
+        </SheetDescription>
+      </SheetHeader>
+      <div className="flex-1 overflow-y-auto px-6 py-5">
+        <SupplierFields form={form} mode="edit" />
+      </div>
+      <SheetFooter className="border-t px-6 py-4">
+        <ServerError message={serverError} />
+        <div className="flex justify-end gap-2">
+          <SheetClose asChild>
+            <Button type="button" variant="outline">
+              Cancel
+            </Button>
+          </SheetClose>
+          <form.AppForm>
+            <form.SubmitButton>Save changes</form.SubmitButton>
+          </form.AppForm>
+        </div>
+      </SheetFooter>
+    </form>
+  );
+}

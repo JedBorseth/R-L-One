@@ -1,380 +1,503 @@
-import type {
-  Contact,
-  CrmTask,
-  Customer,
-  CustomerActivity,
+import { useAtomValue } from "@effect/atom-react";
+import {
+  type Customer,
   CustomerCode,
-  DeliveryAddress,
-  InvoiceSummary,
-  SalesOrderSummary,
-  SpecSummary,
+  type InvoiceSummary,
+  type SalesOrderSummary,
 } from "@rl-one/domain";
-import { createFileRoute } from "@tanstack/react-router";
-import { type Column, DataTable } from "@/components/data-table";
-import { DetailList } from "@/components/detail-list";
-import { InvoiceLink, OrderLink, SpecLink } from "@/components/links";
-import { Page, ReadOnlyNote, Section } from "@/components/page";
-import { QueryView } from "@/components/query-view";
-import { StatusBadge } from "@/components/status-badge";
+import { ClientOnly, createFileRoute, Link } from "@tanstack/react-router";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
+import * as Schema from "effect/Schema";
+import { ArrowLeftIcon, CircleAlertIcon, SearchXIcon } from "lucide-react";
+import type { ReactNode } from "react";
+import { Code, EmptyMessage, Page, Panel, StatusBadge } from "@/components/app/page";
+import { AddContactDialog } from "@/components/customers/add-contact-dialog";
+import {
+  AccountTypeBadge,
+  CreditStatusBadge,
+  creditStatusMeta,
+} from "@/components/customers/customer-meta";
+import { CustomerSpecs } from "@/components/customers/customer-specs";
+import {
+  AddressesTab,
+  ContactLogTab,
+  ContactsTab,
+  InvoicesTab,
+  OrdersTab,
+  orderValueByMonth,
+  TasksTab,
+} from "@/components/customers/customer-tabs";
+import { EditCustomerSheet } from "@/components/customers/edit-customer-sheet";
+import { RepLabel } from "@/components/customers/rep-label";
+import { Button } from "@/components/ui/button";
+import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { date, dateTime, label, money, size, text } from "@/lib/format";
-import { keys, RlOneClient } from "@/rpc-client";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
+import {
+  formatDate,
+  formatInteger,
+  formatMoney,
+  formatMoneyCompact,
+  formatMonthYear,
+  formatPlace,
+  initials,
+  monthKey,
+  todayIso,
+} from "@/lib/format";
+import { cn } from "@/lib/utils";
+import {
+  contactsAtom,
+  customerActivitiesAtom,
+  customerAtom,
+  customerInvoicesAtom,
+  customerOrdersAtom,
+  customerTasksAtom,
+  deliveryAddressesAtom,
+} from "@/rpc/customers";
 
 export const Route = createFileRoute("/_staff/customers/$code")({ component: CustomerPage });
 
+const isCustomerCode = Schema.is(CustomerCode);
+
 function CustomerPage() {
   const { code } = Route.useParams();
-  const atom = RlOneClient.query(
-    "getCustomer",
-    { code: code as CustomerCode },
-    { reactivityKeys: [keys.customers] },
-  );
-
+  const normalized = code.toUpperCase();
   return (
-    <QueryView atom={atom}>
-      {(customer) => (
-        <Page
-          title={
-            <span className="flex flex-wrap items-center gap-2">
-              {customer.name}
-              <span className="text-muted-foreground font-mono text-base font-normal">
-                {customer.code}
-              </span>
-              {customer.accountType === "prospect" && <StatusBadge status="prospect" />}
-              <StatusBadge status={customer.creditStatus} />
-              {customer.inactive && <StatusBadge status="inactive" />}
-            </span>
-          }
-          description="Customer Details (SLPm010), with its contacts, addresses, CRM, specs, orders and invoices."
-        >
-          <Tabs defaultValue="account">
-            <TabsList className="flex-wrap">
-              <TabsTrigger value="account">Account</TabsTrigger>
-              <TabsTrigger value="contacts">Contacts</TabsTrigger>
-              <TabsTrigger value="log">Contact log</TabsTrigger>
-              <TabsTrigger value="addresses">Delivery addresses</TabsTrigger>
-              <TabsTrigger value="crm">CRM tasks</TabsTrigger>
-              <TabsTrigger value="specs">Specs</TabsTrigger>
-              <TabsTrigger value="orders">Orders</TabsTrigger>
-              <TabsTrigger value="invoices">Invoices</TabsTrigger>
-            </TabsList>
-            <TabsContent value="account" className="space-y-4">
-              <AccountDetails customer={customer} />
-            </TabsContent>
-            <TabsContent value="contacts">
-              <Contacts code={customer.code} />
-            </TabsContent>
-            <TabsContent value="log">
-              <ContactLog code={customer.code} />
-            </TabsContent>
-            <TabsContent value="addresses">
-              <Addresses code={customer.code} />
-            </TabsContent>
-            <TabsContent value="crm">
-              <CrmTasks code={customer.code} />
-            </TabsContent>
-            <TabsContent value="specs">
-              <Specs code={customer.code} />
-            </TabsContent>
-            <TabsContent value="orders">
-              <Orders code={customer.code} />
-            </TabsContent>
-            <TabsContent value="invoices">
-              <Invoices code={customer.code} />
-            </TabsContent>
-          </Tabs>
-        </Page>
+    <Page>
+      {isCustomerCode(normalized) ? (
+        <ClientOnly fallback={<RecordSkeleton />}>
+          <CustomerRecord code={normalized} />
+        </ClientOnly>
+      ) : (
+        <NotFound code={code} />
       )}
-    </QueryView>
+    </Page>
   );
 }
 
-function AccountDetails({ customer: c }: { customer: Customer }) {
-  const sales = c.sales;
+function NotFound({ code }: { readonly code: string }) {
+  return (
+    <Panel>
+      <EmptyMessage
+        icon={SearchXIcon}
+        title={`No customer “${code}”`}
+        description="It may have been mistyped, or the account was never set up in RL One."
+        action={
+          <Button asChild variant="outline" size="sm">
+            <Link to="/customers">
+              <ArrowLeftIcon />
+              All customers
+            </Link>
+          </Button>
+        }
+      />
+    </Panel>
+  );
+}
+
+function CustomerRecord({ code }: { readonly code: CustomerCode }) {
+  const result = useAtomValue(customerAtom(code));
+  return AsyncResult.builder(result)
+    .onInitial(() => <RecordSkeleton />)
+    .onErrorTag("CustomerNotFound", () => <NotFound code={code} />)
+    .onFailure(() => (
+      <Panel>
+        <EmptyMessage
+          icon={CircleAlertIcon}
+          title="Couldn't load this customer"
+          description="The server didn't answer. Reload the page to try again."
+        />
+      </Panel>
+    ))
+    .onSuccess((customer) => <CustomerView customer={customer} />)
+    .render();
+}
+
+function RecordSkeleton() {
+  return (
+    <div className="grid gap-6">
+      <div className="flex items-center gap-4">
+        <Skeleton className="size-12 rounded-xl" />
+        <div className="space-y-2">
+          <Skeleton className="h-6 w-56" />
+          <Skeleton className="h-4 w-40" />
+        </div>
+      </div>
+      <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_320px]">
+        <Skeleton className="h-96 rounded-xl" />
+        <Skeleton className="h-96 rounded-xl" />
+      </div>
+    </div>
+  );
+}
+
+/* -------------------------------------------------------------------------------------------- */
+/* The record                                                                                   */
+/* -------------------------------------------------------------------------------------------- */
+
+function CustomerView({ customer }: { readonly customer: Customer }) {
+  const code = customer.code;
+  const orders = useAtomValue(customerOrdersAtom(code));
+  const invoices = useAtomValue(customerInvoicesAtom(code));
+  const contacts = useAtomValue(contactsAtom(code));
+  const addresses = useAtomValue(deliveryAddressesAtom(code));
+  const tasks = useAtomValue(customerTasksAtom(code));
+  const activities = useAtomValue(customerActivitiesAtom(code));
+
+  const addContact = <AddContactDialog customerCode={code} customerName={customer.name} />;
+  const count = (r: AsyncResult.AsyncResult<ReadonlyArray<unknown>, unknown>) =>
+    AsyncResult.isSuccess(r) ? r.value.length : undefined;
+  const openTasks = AsyncResult.isSuccess(tasks)
+    ? tasks.value.filter((t) => !t.completedAt).length
+    : undefined;
+
   return (
     <>
-      <Section title="Account">
-        <DetailList
-          items={[
-            ["Address", addressText(c) || "—"],
-            ["Phone", text(c.phone)],
-            ["Email", text(c.email)],
-            ["Rep", text(c.repCode)],
-            ["Sales coordinator", text(c.salesCoordinatorCode)],
-            ["Area", text(c.areaCode)],
-            ["Classification", text(c.classificationCode)],
-            ["Market", text(c.marketCode)],
-            ["Sector", text(c.sectorCode)],
-            ["Enquiry source", text(c.enquirySourceCode)],
-            ["Alternate code", text(c.altCode)],
-            ["Added", dateTime(c.createdAt)],
-          ]}
-        />
-      </Section>
-      <Section title="Credit and invoicing">
-        <DetailList
-          items={[
-            ["Credit status", label(c.creditStatus)],
-            ["Credit limit", money(c.creditLimit)],
-            ["Payment terms", text(c.paymentTerms)],
-            ["Currency", c.currencyCode],
-            ["Tax code", text(c.taxCode)],
-            ["Tax number", text(c.taxNumber)],
-            ["Email invoices", c.emailInvoices ? "Yes" : "No"],
-          ]}
-        />
-      </Section>
-      <Section title="Delivery">
-        <DetailList
-          items={[
-            ["Delivery code", text(c.deliveryCode)],
-            ["Zone", text(c.zoneCode)],
-            [
-              "Restrictions",
-              c.deliveryRestrictions.length ? c.deliveryRestrictions.map(label).join(", ") : "—",
-            ],
-            ["Instructions", text(c.deliveryInstructions)],
-          ]}
-        />
-      </Section>
-      <Section
-        title="Sales status"
-        description="Last contact, quote and order dates come from the contact log, specs and orders."
-      >
-        <DetailList
-          items={[
-            ["Last contact", date(sales.lastContactOn)],
-            ["Last quote", date(sales.lastQuoteOn)],
-            ["Last order", date(sales.lastOrderOn)],
-            ["No further contact", sales.noFurtherContact ? "Yes" : "No"],
-            ["Lapsed reason", text(sales.lapsedReasonCode)],
-          ]}
-        />
-      </Section>
-      {c.notes && (
-        <Section title="Notes">
-          <p className="text-sm whitespace-pre-line">{c.notes}</p>
-        </Section>
-      )}
-      <ReadOnlyNote />
+      <RecordHeader customer={customer} actions={addContact} />
+      <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-6 lg:grid-cols-[minmax(0,1fr)_320px]">
+        <div className="@container grid min-w-0 grid-cols-[minmax(0,1fr)] gap-6">
+          <Highlights orders={orders} invoices={invoices} openTasks={openTasks} />
+          <Tabs defaultValue="orders" className="min-w-0 gap-4">
+            <div className="overflow-x-auto overflow-y-hidden border-b [scrollbar-width:none]">
+              <TabsList variant="line" className="h-10 gap-1 p-0">
+                <RecordTab value="orders" label="Orders" count={count(orders)} />
+                <RecordTab value="invoices" label="Invoices" count={count(invoices)} />
+                <RecordTab value="specs" label="Specifications" count={undefined} />
+                <RecordTab value="contacts" label="Contacts" count={count(contacts)} />
+                <RecordTab value="log" label="Contact log" count={count(activities)} />
+                <RecordTab value="addresses" label="Delivery addresses" count={count(addresses)} />
+                <RecordTab value="tasks" label="CRM tasks" count={openTasks} />
+              </TabsList>
+            </div>
+            <TabsContent value="orders" className="min-w-0">
+              <OrdersTab result={orders} />
+            </TabsContent>
+            <TabsContent value="invoices" className="min-w-0">
+              <InvoicesTab result={invoices} />
+            </TabsContent>
+            <TabsContent value="specs" className="min-w-0">
+              <CustomerSpecs code={customer.code} />
+            </TabsContent>
+            <TabsContent value="contacts" className="min-w-0">
+              <ContactsTab result={contacts} addContact={addContact} />
+            </TabsContent>
+            <TabsContent value="log" className="min-w-0">
+              <ContactLogTab result={activities} />
+            </TabsContent>
+            <TabsContent value="addresses" className="min-w-0">
+              <AddressesTab result={addresses} />
+            </TabsContent>
+            <TabsContent value="tasks" className="min-w-0">
+              <TasksTab result={tasks} />
+            </TabsContent>
+          </Tabs>
+        </div>
+        <aside className="grid gap-6 lg:sticky lg:top-20">
+          <DetailsPanel customer={customer} />
+          <SalesPanel customer={customer} />
+          {(customer.notes || customer.deliveryInstructions) && <NotesPanel customer={customer} />}
+        </aside>
+      </div>
     </>
   );
 }
 
-/** Address lines, then "city REGION postcode", then the country when not Canada. */
-const addressText = (a: {
-  addressLines: ReadonlyArray<string>;
-  city: string;
-  region: string;
-  postcode: string;
-  country: string;
-}) =>
-  [
-    ...a.addressLines,
-    [a.city, a.region, a.postcode].filter(Boolean).join(" "),
-    a.country === "CA" ? "" : a.country,
-  ]
-    .filter(Boolean)
-    .join("\n");
-
-const activityColumns: ReadonlyArray<Column<CustomerActivity>> = [
-  { header: "Date", cell: (a) => date(a.occurredOn) },
-  { header: "Contact", cell: (a) => text(a.contactName) },
-  { header: "Outcome", cell: (a) => text(a.outcomeCode) },
-  { header: "Notes", cell: (a) => text(a.notes), className: "max-w-md whitespace-pre-line" },
-  { header: "Logged by", cell: (a) => text(a.loggedBy) },
-];
-
-function ContactLog({ code }: { code: CustomerCode }) {
-  const atom = RlOneClient.query("listCustomerActivities", { customerCode: code });
+function RecordTab({
+  value,
+  label,
+  count,
+}: {
+  readonly value: string;
+  readonly label: string;
+  readonly count: number | undefined;
+}) {
   return (
-    <Section title="Contact log" description="Calls and visits, newest first.">
-      <QueryView atom={atom}>
-        {(rows) => (
-          <DataTable
-            rows={rows}
-            columns={activityColumns}
-            rowKey={(a) => a.id}
-            empty="No contacts logged."
-          />
-        )}
-      </QueryView>
-    </Section>
+    <TabsTrigger
+      value={value}
+      className="flex-none px-2.5 group-data-[orientation=horizontal]/tabs:after:bottom-[-1px]"
+    >
+      {label}
+      {count !== undefined && count > 0 && (
+        <span className="bg-muted text-muted-foreground rounded-full px-1.5 text-[11px] font-medium tabular">
+          {formatInteger(count)}
+        </span>
+      )}
+    </TabsTrigger>
   );
 }
 
-const contactColumns: ReadonlyArray<Column<Contact>> = [
-  {
-    header: "Name",
-    cell: (c) => [c.salutation, c.forename, c.surname].filter(Boolean).join(" "),
-  },
-  { header: "Job title", cell: (c) => text(c.jobTitle) },
-  { header: "Phone", cell: (c) => text(c.phone) },
-  { header: "Mobile", cell: (c) => text(c.mobile) },
-  { header: "Email", cell: (c) => text(c.email) },
-  { header: "Mailshots", cell: (c) => (c.excludeFromMailshots ? "Excluded" : "Yes") },
-];
-
-function Contacts({ code }: { code: CustomerCode }) {
-  const atom = RlOneClient.query("listContacts", { customerCode: code });
+function RecordHeader({
+  customer,
+  actions,
+}: {
+  readonly customer: Customer;
+  readonly actions: ReactNode;
+}) {
+  const credit = creditStatusMeta[customer.creditStatus];
   return (
-    <Section title="Contacts">
-      <QueryView atom={atom}>
-        {(rows) => (
-          <DataTable
-            rows={rows}
-            columns={contactColumns}
-            rowKey={(c) => c.id}
-            empty="No contacts."
-          />
-        )}
-      </QueryView>
-    </Section>
+    <header className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
+      <div className="flex min-w-0 items-center gap-4">
+        <div
+          aria-hidden
+          className="bg-brand-soft text-foreground flex size-12 shrink-0 items-center justify-center rounded-xl text-base font-semibold tracking-tight"
+        >
+          {initials(customer.name)}
+        </div>
+        <div className="min-w-0 space-y-1.5">
+          <h1 className="text-foreground truncate text-2xl leading-tight font-semibold tracking-[-0.02em]">
+            {customer.name}
+          </h1>
+          <div className="text-muted-foreground flex flex-wrap items-center gap-2 text-[13px]">
+            <Code className="bg-muted rounded px-1.5 py-0.5">{customer.code}</Code>
+            <AccountTypeBadge type={customer.accountType} />
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <span>
+                  <CreditStatusBadge status={customer.creditStatus} />
+                </span>
+              </TooltipTrigger>
+              <TooltipContent>{credit.hint}</TooltipContent>
+            </Tooltip>
+            {customer.inactive && <StatusBadge tone="neutral">Inactive</StatusBadge>}
+            <span className="hidden sm:inline">·</span>
+            <span>Since {formatMonthYear(localIso(customer.createdAt))}</span>
+          </div>
+        </div>
+      </div>
+      <div className="flex shrink-0 items-center gap-2">
+        {actions}
+        <EditCustomerSheet customer={customer} />
+      </div>
+    </header>
   );
 }
 
-const addressColumns: ReadonlyArray<Column<DeliveryAddress>> = [
-  { header: "No.", cell: (a) => a.number, numeric: true },
-  { header: "Name", cell: (a) => text(a.name) },
-  {
-    header: "Address",
-    cell: (a) => addressText(a).replaceAll("\n", ", ") || "—",
-  },
-  { header: "Tax code", cell: (a) => text(a.taxCode) },
-  { header: "Phone", cell: (a) => text(a.phone) },
-  { header: "Delivery code", cell: (a) => text(a.deliveryCode) },
-  { header: "Zone", cell: (a) => text(a.zoneCode) },
-  { header: "Default", cell: (a) => (a.isDefault ? "Yes" : "") },
-];
+const localIso = (date: Date) =>
+  `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
 
-function Addresses({ code }: { code: CustomerCode }) {
-  const atom = RlOneClient.query("listDeliveryAddresses", { customerCode: code });
+/* -------------------------------------------------------------------------------------------- */
+/* Highlights strip                                                                             */
+/* -------------------------------------------------------------------------------------------- */
+
+function Highlights({
+  orders,
+  invoices,
+  openTasks,
+}: {
+  readonly orders: AsyncResult.AsyncResult<ReadonlyArray<SalesOrderSummary>, unknown>;
+  readonly invoices: AsyncResult.AsyncResult<ReadonlyArray<InvoiceSummary>, unknown>;
+  readonly openTasks: number | undefined;
+}) {
+  const orderRows = AsyncResult.isSuccess(orders) ? orders.value : undefined;
+  const invoiceRows = AsyncResult.isSuccess(invoices) ? invoices.value : undefined;
+
+  const ordered12 = orderRows
+    ? orderValueByMonth(orderRows).reduce((s, m) => s + m.value, 0)
+    : undefined;
+  const openOrders = orderRows?.filter((o) => o.status === "open");
+  const outstanding = openOrders?.reduce((s, o) => s + o.outstandingValue, 0);
+  const since = `${monthKey(todayIso(), -11)}-01`;
+  const invoiced12 = invoiceRows
+    ?.filter((i) => i.status !== "void" && i.invoiceDate >= since)
+    .reduce((s, i) => s + (i.type === "credit_note" ? -i.goodsTotal : i.goodsTotal), 0);
+  const lastOrder = orderRows?.[0];
+
   return (
-    <Section title="Delivery addresses">
-      <QueryView atom={atom}>
-        {(rows) => (
-          <DataTable
-            rows={rows}
-            columns={addressColumns}
-            rowKey={(a) => a.id}
-            empty="No delivery addresses: goods go to the account address."
-          />
-        )}
-      </QueryView>
-    </Section>
+    <section className="bg-card shadow-card grid grid-cols-2 overflow-hidden rounded-xl @2xl:grid-cols-4">
+      <Highlight
+        label="Ordered, 12 months"
+        value={ordered12 === undefined ? undefined : formatMoneyCompact(ordered12)}
+        sub={lastOrder ? `Last order ${formatDate(lastOrder.orderDate)}` : "No orders yet"}
+      />
+      <Highlight
+        label="Open orders"
+        value={outstanding === undefined ? undefined : formatMoneyCompact(outstanding)}
+        sub={
+          openOrders
+            ? `${openOrders.length} ${openOrders.length === 1 ? "order" : "orders"} to despatch`
+            : undefined
+        }
+      />
+      <Highlight
+        label="Invoiced, 12 months"
+        value={invoiced12 === undefined ? undefined : formatMoneyCompact(invoiced12)}
+        sub="Goods, net of credits"
+      />
+      <Highlight
+        label="Open CRM tasks"
+        value={openTasks === undefined ? undefined : formatInteger(openTasks)}
+        sub={openTasks ? "Follow-ups waiting" : "Nothing to follow up"}
+      />
+    </section>
   );
 }
 
-const crmColumns: ReadonlyArray<Column<CrmTask>> = [
-  { header: "Due", cell: (t) => date(t.dueOn) },
-  { header: "Type", cell: (t) => t.taskTypeCode },
-  { header: "Spec", cell: (t) => (t.specNo ? <SpecLink specNo={t.specNo} /> : "—") },
-  { header: "Assigned to", cell: (t) => text(t.assignedTo) },
-  { header: "Notes", cell: (t) => text(t.notes), className: "max-w-sm whitespace-normal" },
-  {
-    header: "Status",
-    cell: (t) => <StatusBadge status={t.completedAt ? "completed" : "open"} />,
-  },
-];
-
-function CrmTasks({ code }: { code: CustomerCode }) {
-  const atom = RlOneClient.query("listCrmTasks", { customerCode: code, status: "all" });
+function Highlight({
+  label,
+  value,
+  sub,
+}: {
+  readonly label: string;
+  readonly value: string | undefined;
+  readonly sub: string | undefined;
+}) {
   return (
-    <Section title="CRM tasks">
-      <QueryView atom={atom}>
-        {(rows) => (
-          <DataTable rows={rows} columns={crmColumns} rowKey={(t) => t.id} empty="No CRM tasks." />
-        )}
-      </QueryView>
-    </Section>
+    <div className="border-border/70 flex flex-col gap-1.5 border-r border-b p-4 last:border-r-0 @2xl:border-b-0 [&:nth-child(2)]:border-r-0 @2xl:[&:nth-child(2)]:border-r [&:nth-child(n+3)]:border-b-0">
+      <div className="text-muted-foreground text-xs font-medium">{label}</div>
+      {value === undefined ? (
+        <Skeleton className="h-6 w-20" />
+      ) : (
+        <div className="text-xl leading-none font-semibold tracking-[-0.02em] tabular">{value}</div>
+      )}
+      <div className="text-muted-foreground truncate text-xs">{sub ?? " "}</div>
+    </div>
   );
 }
 
-const specColumns: ReadonlyArray<Column<SpecSummary>> = [
-  { header: "Spec", cell: (s) => <SpecLink specNo={s.specNo} /> },
-  { header: "Customer ref", cell: (s) => text(s.customerRef) },
-  { header: "Description", cell: (s) => text(s.description) },
-  { header: "Style", cell: (s) => text(s.styleNo) },
-  { header: "Size (L × W × D)", cell: (s) => size(s.length16ths, s.width16ths, s.depth16ths) },
-  { header: "Grade", cell: (s) => text(s.grade) },
-  { header: "Status", cell: (s) => <StatusBadge status={s.status} /> },
-];
+/* -------------------------------------------------------------------------------------------- */
+/* Sidebar                                                                                      */
+/* -------------------------------------------------------------------------------------------- */
 
-function Specs({ code }: { code: CustomerCode }) {
-  const atom = RlOneClient.query("listSpecs", { customerCode: code, limit: 200 });
+function Facts({ children }: { readonly children: ReactNode }) {
+  return <dl className="divide-border/70 -my-1 divide-y">{children}</dl>;
+}
+
+function Fact({
+  label,
+  children,
+  mono,
+}: {
+  readonly label: string;
+  readonly children: ReactNode;
+  readonly mono?: boolean;
+}) {
+  const empty = children === "" || children === null || children === undefined;
   return (
-    <Section title="Specifications">
-      <QueryView atom={atom}>
-        {(rows) => (
-          <DataTable
-            rows={rows}
-            columns={specColumns}
-            rowKey={(s) => s.specNo}
-            limit={200}
-            empty="No specifications."
-          />
+    <div className="grid grid-cols-[7.5rem_minmax(0,1fr)] items-baseline gap-3 py-2 text-[13px]">
+      <dt className="text-muted-foreground">{label}</dt>
+      <dd
+        className={cn(
+          "min-w-0 break-words",
+          empty ? "text-muted-foreground/60" : "text-foreground",
+          mono && "font-mono text-xs",
         )}
-      </QueryView>
-    </Section>
+      >
+        {empty ? "—" : children}
+      </dd>
+    </div>
   );
 }
 
-const orderColumns: ReadonlyArray<Column<SalesOrderSummary>> = [
-  { header: "Order", cell: (o) => <OrderLink orderNo={o.orderNo} /> },
-  { header: "Date", cell: (o) => date(o.orderDate) },
-  { header: "Customer PO", cell: (o) => text(o.customerPo) },
-  { header: "Lines", cell: (o) => o.lineCount, numeric: true },
-  { header: "Value", cell: (o) => money(o.orderValue), numeric: true },
-  { header: "Outstanding", cell: (o) => money(o.outstandingValue), numeric: true },
-  { header: "Next due", cell: (o) => date(o.nextDueOn) },
-  { header: "Status", cell: (o) => <StatusBadge status={o.status} /> },
-];
-
-function Orders({ code }: { code: CustomerCode }) {
-  const atom = RlOneClient.query("listSalesOrders", { customerCode: code, limit: 200 });
+function DetailsPanel({ customer: c }: { readonly customer: Customer }) {
+  const address = [...c.addressLines.filter((l) => l.trim()), ...formatPlace(c)];
   return (
-    <Section title="Sales orders">
-      <QueryView atom={atom}>
-        {(rows) => (
-          <DataTable
-            rows={rows}
-            columns={orderColumns}
-            rowKey={(o) => o.orderNo}
-            limit={200}
-            empty="No orders."
-          />
+    <Panel title="Details">
+      <Facts>
+        <Fact label="Address">
+          {address.length > 0 ? (
+            <address className="not-italic">
+              {address.map((line) => (
+                <div key={line}>{line}</div>
+              ))}
+            </address>
+          ) : null}
+        </Fact>
+        <Fact label="Phone">
+          {c.phone ? (
+            <a href={`tel:${c.phone}`} className="tabular hover:underline">
+              {c.phone}
+            </a>
+          ) : null}
+        </Fact>
+        <Fact label="Email">
+          {c.email ? (
+            <a href={`mailto:${c.email}`} className="hover:underline">
+              {c.email}
+            </a>
+          ) : null}
+        </Fact>
+        {c.fax && <Fact label="Fax">{c.fax}</Fact>}
+        <Fact label="Rep">{c.repCode ? <RepLabel code={c.repCode} /> : null}</Fact>
+        {c.salesCoordinatorCode && (
+          <Fact label="Coordinator" mono>
+            {c.salesCoordinatorCode}
+          </Fact>
         )}
-      </QueryView>
-    </Section>
+        <Fact label="Payment terms">{c.paymentTerms}</Fact>
+        <Fact label="Credit limit">
+          {c.creditLimit > 0 ? (
+            <span className="tabular">
+              {formatMoney(c.creditLimit)}{" "}
+              <span className="text-muted-foreground text-xs">{c.currencyCode}</span>
+            </span>
+          ) : null}
+        </Fact>
+        <Fact label="Tax number" mono>
+          {c.taxNumber}
+        </Fact>
+        <Fact label="Invoices by email">{c.emailInvoices ? "Yes" : "No"}</Fact>
+        {c.altCode && (
+          <Fact label="Alt. code" mono>
+            {c.altCode}
+          </Fact>
+        )}
+        {(c.areaCode || c.classificationCode || c.sectorCode || c.marketCode) && (
+          <Fact label="Segment">
+            {[c.areaCode, c.classificationCode, c.sectorCode, c.marketCode]
+              .filter(Boolean)
+              .join(" · ")}
+          </Fact>
+        )}
+      </Facts>
+    </Panel>
   );
 }
 
-const invoiceColumns: ReadonlyArray<Column<InvoiceSummary>> = [
-  { header: "Number", cell: (i) => <InvoiceLink invoiceNo={i.invoiceNo} /> },
-  { header: "Type", cell: (i) => label(i.type) },
-  { header: "Date", cell: (i) => date(i.invoiceDate) },
-  { header: "Customer PO", cell: (i) => text(i.customerPo) },
-  { header: "Goods", cell: (i) => money(i.goodsTotal), numeric: true },
-  { header: "Tax", cell: (i) => money(i.taxTotal), numeric: true },
-  { header: "Total", cell: (i) => money(i.total), numeric: true },
-  { header: "Status", cell: (i) => <StatusBadge status={i.status} /> },
-];
-
-function Invoices({ code }: { code: CustomerCode }) {
-  const atom = RlOneClient.query("listInvoices", { customerCode: code, limit: 200 });
+/** Where the account stands with sales: dates worked out from the contact log, specs and orders. */
+function SalesPanel({ customer: c }: { readonly customer: Customer }) {
+  const sales = c.sales;
   return (
-    <Section title="Invoices and credit notes" description="Customer sales history (SOPe011).">
-      <QueryView atom={atom}>
-        {(rows) => (
-          <DataTable
-            rows={rows}
-            columns={invoiceColumns}
-            rowKey={(i) => i.invoiceNo}
-            limit={200}
-            empty="No invoices."
-          />
+    <Panel title="Sales">
+      <Facts>
+        <Fact label="Last contact">
+          {sales.noFurtherContact ? (
+            <span className="text-muted-foreground">
+              No further contact
+              {sales.lapsedReasonCode && ` · ${sales.lapsedReasonCode}`}
+            </span>
+          ) : sales.lastContactOn ? (
+            formatDate(sales.lastContactOn)
+          ) : null}
+        </Fact>
+        <Fact label="Last quote">{sales.lastQuoteOn ? formatDate(sales.lastQuoteOn) : null}</Fact>
+        <Fact label="Last order">{sales.lastOrderOn ? formatDate(sales.lastOrderOn) : null}</Fact>
+        {sales.lapsedReasonCode && !sales.noFurtherContact && (
+          <Fact label="Lapsed" mono>
+            {sales.lapsedReasonCode}
+          </Fact>
         )}
-      </QueryView>
-    </Section>
+      </Facts>
+    </Panel>
+  );
+}
+
+function NotesPanel({ customer: c }: { readonly customer: Customer }) {
+  return (
+    <Panel title="Notes">
+      <div className="space-y-3 text-[13px] leading-relaxed">
+        {c.deliveryInstructions && (
+          <div>
+            <div className="text-muted-foreground mb-0.5 text-xs font-medium">Delivery</div>
+            <p className="whitespace-pre-line">{c.deliveryInstructions}</p>
+          </div>
+        )}
+        {c.notes && (
+          <div>
+            <div className="text-muted-foreground mb-0.5 text-xs font-medium">Account</div>
+            <p className="whitespace-pre-line">{c.notes}</p>
+          </div>
+        )}
+      </div>
+    </Panel>
   );
 }

@@ -1,0 +1,800 @@
+import type {
+  Contact,
+  CrmTask,
+  CustomerActivity,
+  DeliveryAddress,
+  DeliveryRestriction,
+  InvoiceStatus,
+  InvoiceSummary,
+  InvoiceType,
+  SalesOrderStatus,
+  SalesOrderSummary,
+} from "@rl-one/domain";
+import { useNavigate } from "@tanstack/react-router";
+import type { RowData } from "@tanstack/react-table";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
+import {
+  CircleAlertIcon,
+  ClipboardListIcon,
+  MailIcon,
+  MapPinIcon,
+  MessageSquareTextIcon,
+  PhoneIcon,
+  ReceiptTextIcon,
+  ShoppingCartIcon,
+  SmartphoneIcon,
+  StarIcon,
+  UsersIcon,
+} from "lucide-react";
+import { type ReactNode, useMemo } from "react";
+import { Code, EmptyMessage, Panel, StatusBadge, type Tone } from "@/components/app/page";
+import { TrendChart } from "@/components/charts/charts";
+import {
+  DataTable,
+  DataTableColumnHeader,
+  type DataTableInstance,
+  DataTablePagination,
+  DataTableSkeleton,
+  useDataTable,
+} from "@/components/data-table/data-table";
+import { createDataTableColumns } from "@/components/data-table/features";
+import {
+  formatDate,
+  formatDue,
+  formatMoney,
+  formatMoneyCompact,
+  formatMonth,
+  formatMonthYear,
+  formatPlace,
+  initials,
+  monthKey,
+  todayIso,
+} from "@/lib/format";
+import { cn } from "@/lib/utils";
+
+/* -------------------------------------------------------------------------------------------- */
+/* Shared                                                                                       */
+/* -------------------------------------------------------------------------------------------- */
+
+/** Render one tab's list result: skeleton, failure message, or the rows. */
+function TabResult<A>({
+  result,
+  what,
+  columns = 5,
+  children,
+}: {
+  readonly result: AsyncResult.AsyncResult<A, unknown>;
+  readonly what: string;
+  readonly columns?: number;
+  readonly children: (value: A) => ReactNode;
+}) {
+  if (AsyncResult.isInitial(result)) {
+    return (
+      <Panel>
+        <DataTableSkeleton rows={4} columns={columns} />
+      </Panel>
+    );
+  }
+  if (AsyncResult.isSuccess(result)) return children(result.value);
+  return (
+    <Panel>
+      <EmptyMessage
+        icon={CircleAlertIcon}
+        title={`Couldn't load ${what}`}
+        description="The server didn't answer. Reload the page to try again."
+      />
+    </Panel>
+  );
+}
+
+/** A record-page table: no toolbar, pagination only when there is more than a page. */
+function RecordTable<T extends RowData>({
+  table,
+  onRowClick,
+}: {
+  readonly table: DataTableInstance<T>;
+  readonly onRowClick?: (row: T) => void;
+}) {
+  return (
+    <div className="space-y-4">
+      <DataTable<T>
+        table={table}
+        dense
+        {...(onRowClick ? { onRowClick: (row) => onRowClick(row.original) } : {})}
+      />
+      {table.getPageCount() > 1 && <DataTablePagination table={table} />}
+    </div>
+  );
+}
+
+const muted = (value: string) =>
+  value ? <span className="text-muted-foreground">{value}</span> : <Dash />;
+
+const Dash = () => <span className="text-muted-foreground/60">—</span>;
+
+/* -------------------------------------------------------------------------------------------- */
+/* Orders                                                                                       */
+/* -------------------------------------------------------------------------------------------- */
+
+const orderStatusMeta: Record<SalesOrderStatus, { label: string; tone: Tone }> = {
+  open: { label: "Open", tone: "info" },
+  complete: { label: "Complete", tone: "success" },
+  cancelled: { label: "Cancelled", tone: "neutral" },
+};
+
+const orderColumnHelper = createDataTableColumns<SalesOrderSummary>();
+const orderColumns = orderColumnHelper.columns([
+  orderColumnHelper.accessor("orderNo", {
+    header: ({ column }) => <DataTableColumnHeader column={column} title="Order" />,
+    cell: (info) => <Code>{info.getValue()}</Code>,
+    sortFn: "basic",
+  }),
+  orderColumnHelper.accessor("orderDate", {
+    header: ({ column }) => <DataTableColumnHeader column={column} title="Date" />,
+    cell: (info) => <span className="tabular">{formatDate(info.getValue())}</span>,
+  }),
+  orderColumnHelper.accessor("customerPo", {
+    header: ({ column }) => <DataTableColumnHeader column={column} title="Customer PO" />,
+    cell: (info) => muted(info.getValue()),
+    enableSorting: false,
+  }),
+  orderColumnHelper.accessor("status", {
+    header: ({ column }) => <DataTableColumnHeader column={column} title="Status" />,
+    cell: (info) => {
+      const meta = orderStatusMeta[info.getValue()];
+      return <StatusBadge tone={meta.tone}>{meta.label}</StatusBadge>;
+    },
+  }),
+  orderColumnHelper.accessor("lineCount", {
+    header: ({ column }) => <DataTableColumnHeader column={column} title="Lines" />,
+    meta: { align: "right" },
+    sortFn: "basic",
+  }),
+  orderColumnHelper.accessor("nextDueOn", {
+    header: ({ column }) => <DataTableColumnHeader column={column} title="Next due" />,
+    cell: (info) => {
+      const due = info.getValue();
+      return due ? <span className="tabular">{formatDate(due)}</span> : <Dash />;
+    },
+  }),
+  orderColumnHelper.accessor("outstandingValue", {
+    header: ({ column }) => <DataTableColumnHeader column={column} title="Outstanding" />,
+    cell: (info) => (info.getValue() > 0 ? formatMoney(info.getValue()) : <Dash />),
+    meta: { align: "right" },
+    sortFn: "basic",
+  }),
+  orderColumnHelper.accessor("orderValue", {
+    header: ({ column }) => <DataTableColumnHeader column={column} title="Value" />,
+    cell: (info) => <span className="font-medium">{formatMoney(info.getValue())}</span>,
+    meta: { align: "right" },
+    sortFn: "basic",
+  }),
+]);
+
+/** Order value per calendar month over the last 12 months (cancelled orders excluded). */
+export const orderValueByMonth = (orders: ReadonlyArray<SalesOrderSummary>) => {
+  const today = todayIso();
+  const months = Array.from({ length: 12 }, (_, i) => monthKey(today, i - 11));
+  const totals = new Map(months.map((m) => [m, 0]));
+  for (const o of orders) {
+    if (o.status === "cancelled") continue;
+    const m = o.orderDate.slice(0, 7);
+    if (totals.has(m)) totals.set(m, (totals.get(m) ?? 0) + o.orderValue);
+  }
+  return months.map((m) => ({ key: m, label: formatMonth(m), value: totals.get(m) ?? 0 }));
+};
+
+export function OrdersTab({
+  result,
+}: {
+  readonly result: AsyncResult.AsyncResult<ReadonlyArray<SalesOrderSummary>, unknown>;
+}) {
+  return (
+    <TabResult result={result} what="orders" columns={7}>
+      {(orders) => <OrdersContent orders={orders} />}
+    </TabResult>
+  );
+}
+
+function OrdersContent({ orders }: { readonly orders: ReadonlyArray<SalesOrderSummary> }) {
+  const navigate = useNavigate();
+  const byMonth = useMemo(() => orderValueByMonth(orders), [orders]);
+  const total = byMonth.reduce((sum, m) => sum + m.value, 0);
+  const table = useDataTable({
+    data: orders,
+    columns: orderColumns,
+    pageSize: 10,
+    getRowId: (o) => String(o.orderNo),
+  });
+
+  if (orders.length === 0) {
+    return (
+      <Panel>
+        <EmptyMessage
+          icon={ShoppingCartIcon}
+          title="No orders yet"
+          description="Sales orders for this account will show here."
+        />
+      </Panel>
+    );
+  }
+  const first = byMonth[0];
+  const last = byMonth[byMonth.length - 1];
+  return (
+    <div className="grid grid-cols-[minmax(0,1fr)] gap-4">
+      <Panel
+        title="Order value by month"
+        description={
+          first && last
+            ? `${formatMonthYear(first.key)} – ${formatMonthYear(last.key)} · ${formatMoneyCompact(total)} in total`
+            : undefined
+        }
+      >
+        <TrendChart
+          data={byMonth}
+          height={200}
+          ariaLabel="Order value by month over the last 12 months"
+          format={formatMoneyCompact}
+          valueLabel="Ordered"
+        />
+      </Panel>
+      <Panel title="Orders" description={`${orders.length} on file, newest first`}>
+        <RecordTable
+          table={table}
+          onRowClick={(o) =>
+            navigate({ to: "/orders/$orderNo", params: { orderNo: String(o.orderNo) } })
+          }
+        />
+      </Panel>
+    </div>
+  );
+}
+
+/* -------------------------------------------------------------------------------------------- */
+/* Invoices                                                                                     */
+/* -------------------------------------------------------------------------------------------- */
+
+const invoiceTypeLabel: Record<InvoiceType, string> = {
+  invoice: "Invoice",
+  manual_invoice: "Manual invoice",
+  credit_note: "Credit note",
+};
+
+const invoiceStatusMeta: Record<InvoiceStatus, { label: string; tone: Tone }> = {
+  pending: { label: "To issue", tone: "warning" },
+  issued: { label: "Issued", tone: "info" },
+  posted: { label: "Posted", tone: "success" },
+  void: { label: "Void", tone: "neutral" },
+};
+
+const invoiceColumnHelper = createDataTableColumns<InvoiceSummary>();
+const invoiceColumns = invoiceColumnHelper.columns([
+  invoiceColumnHelper.accessor("invoiceNo", {
+    header: ({ column }) => <DataTableColumnHeader column={column} title="Number" />,
+    cell: (info) => <Code>{info.getValue()}</Code>,
+    sortFn: "basic",
+  }),
+  invoiceColumnHelper.accessor("invoiceDate", {
+    header: ({ column }) => <DataTableColumnHeader column={column} title="Date" />,
+    cell: (info) => <span className="tabular">{formatDate(info.getValue())}</span>,
+  }),
+  invoiceColumnHelper.accessor("type", {
+    header: ({ column }) => <DataTableColumnHeader column={column} title="Type" />,
+    cell: (info) => (
+      <span className={cn(info.getValue() === "credit_note" && "text-serious-ink")}>
+        {invoiceTypeLabel[info.getValue()]}
+      </span>
+    ),
+  }),
+  invoiceColumnHelper.accessor("status", {
+    header: ({ column }) => <DataTableColumnHeader column={column} title="Status" />,
+    cell: (info) => {
+      const meta = invoiceStatusMeta[info.getValue()];
+      return <StatusBadge tone={meta.tone}>{meta.label}</StatusBadge>;
+    },
+  }),
+  invoiceColumnHelper.accessor("salesOrderNo", {
+    header: ({ column }) => <DataTableColumnHeader column={column} title="Order" />,
+    cell: (info) => {
+      const no = info.getValue();
+      return no ? <Code className="text-muted-foreground">{no}</Code> : <Dash />;
+    },
+    sortFn: "basic",
+  }),
+  invoiceColumnHelper.accessor("customerPo", {
+    header: ({ column }) => <DataTableColumnHeader column={column} title="Customer PO" />,
+    cell: (info) => muted(info.getValue()),
+    enableSorting: false,
+  }),
+  invoiceColumnHelper.accessor("goodsTotal", {
+    header: ({ column }) => <DataTableColumnHeader column={column} title="Goods" />,
+    cell: (info) => <span className="text-muted-foreground">{formatMoney(info.getValue())}</span>,
+    meta: { align: "right" },
+    sortFn: "basic",
+  }),
+  invoiceColumnHelper.accessor((row) => (row.type === "credit_note" ? -row.total : row.total), {
+    id: "total",
+    header: ({ column }) => <DataTableColumnHeader column={column} title="Total" />,
+    cell: (info) => <span className="font-medium">{formatMoney(info.getValue())}</span>,
+    meta: { align: "right" },
+    sortFn: "basic",
+  }),
+]);
+
+export function InvoicesTab({
+  result,
+}: {
+  readonly result: AsyncResult.AsyncResult<ReadonlyArray<InvoiceSummary>, unknown>;
+}) {
+  return (
+    <TabResult result={result} what="invoices" columns={7}>
+      {(invoices) => <InvoicesContent invoices={invoices} />}
+    </TabResult>
+  );
+}
+
+function InvoicesContent({ invoices }: { readonly invoices: ReadonlyArray<InvoiceSummary> }) {
+  const table = useDataTable({
+    data: invoices,
+    columns: invoiceColumns,
+    pageSize: 10,
+    getRowId: (i) => String(i.invoiceNo),
+  });
+  if (invoices.length === 0) {
+    return (
+      <Panel>
+        <EmptyMessage
+          icon={ReceiptTextIcon}
+          title="No invoices yet"
+          description="Invoices and credit notes appear once goods are despatched."
+        />
+      </Panel>
+    );
+  }
+  return (
+    <Panel
+      title="Invoices and credit notes"
+      description={`${invoices.length} on file · credit notes shown negative`}
+    >
+      <RecordTable table={table} />
+    </Panel>
+  );
+}
+
+/* -------------------------------------------------------------------------------------------- */
+/* Contacts                                                                                     */
+/* -------------------------------------------------------------------------------------------- */
+
+const fullName = (c: Contact) =>
+  [c.salutation, c.forename, c.surname].filter((p) => p.trim()).join(" ");
+
+const contactColumnHelper = createDataTableColumns<Contact>();
+const contactColumns = contactColumnHelper.columns([
+  contactColumnHelper.accessor((c) => `${c.surname} ${c.forename}`, {
+    id: "name",
+    header: ({ column }) => <DataTableColumnHeader column={column} title="Name" />,
+    cell: (info) => {
+      const c = info.row.original;
+      return (
+        <div className="flex items-center gap-2.5 py-1">
+          <span
+            aria-hidden
+            className="bg-muted text-muted-foreground flex size-7 shrink-0 items-center justify-center rounded-full text-[10px] font-semibold"
+          >
+            {initials(`${c.forename} ${c.surname}`)}
+          </span>
+          <div className="min-w-0 leading-tight">
+            <div className="text-foreground font-medium">{fullName(c)}</div>
+            {c.jobTitle && <div className="text-muted-foreground text-xs">{c.jobTitle}</div>}
+          </div>
+        </div>
+      );
+    },
+  }),
+  contactColumnHelper.accessor("phone", {
+    header: "Phone",
+    cell: (info) => contactLink(info.getValue(), "tel", PhoneIcon),
+  }),
+  contactColumnHelper.accessor("mobile", {
+    header: "Mobile",
+    cell: (info) => contactLink(info.getValue(), "tel", SmartphoneIcon),
+  }),
+  contactColumnHelper.accessor("email", {
+    header: "Email",
+    cell: (info) => contactLink(info.getValue(), "mailto", MailIcon),
+  }),
+  contactColumnHelper.accessor("notes", {
+    header: "Notes",
+    cell: (info) => {
+      const c = info.row.original;
+      return (
+        <div className="flex items-center gap-2">
+          {c.excludeFromMailshots && <StatusBadge tone="neutral">No mailshots</StatusBadge>}
+          <span className="text-muted-foreground block max-w-[16rem] truncate">{c.notes}</span>
+        </div>
+      );
+    },
+  }),
+]);
+
+function contactLink(
+  value: string,
+  scheme: "tel" | "mailto",
+  Icon: React.ComponentType<{ className?: string }>,
+) {
+  if (!value) return <Dash />;
+  return (
+    <a
+      href={`${scheme}:${value}`}
+      onClick={(e) => e.stopPropagation()}
+      className="text-foreground/90 hover:text-foreground inline-flex items-center gap-1.5 underline-offset-4 hover:underline"
+    >
+      <Icon className="text-muted-foreground size-3.5" />
+      <span className={scheme === "tel" ? "tabular" : undefined}>{value}</span>
+    </a>
+  );
+}
+
+export function ContactsTab({
+  result,
+  addContact,
+}: {
+  readonly result: AsyncResult.AsyncResult<ReadonlyArray<Contact>, unknown>;
+  readonly addContact: ReactNode;
+}) {
+  return (
+    <TabResult result={result} what="contacts">
+      {(contacts) => <ContactsContent contacts={contacts} addContact={addContact} />}
+    </TabResult>
+  );
+}
+
+function ContactsContent({
+  contacts,
+  addContact,
+}: {
+  readonly contacts: ReadonlyArray<Contact>;
+  readonly addContact: ReactNode;
+}) {
+  const table = useDataTable({
+    data: contacts,
+    columns: contactColumns,
+    pageSize: 25,
+    getRowId: (c) => String(c.id),
+    initialState: { sorting: [{ id: "name", desc: false }] },
+  });
+  if (contacts.length === 0) {
+    return (
+      <Panel>
+        <EmptyMessage
+          icon={UsersIcon}
+          title="No contacts yet"
+          description="Add the buyers, accounts and goods-in people you deal with here."
+          action={addContact}
+        />
+      </Panel>
+    );
+  }
+  return (
+    <Panel
+      title="Contacts"
+      description={`${contacts.length} ${contacts.length === 1 ? "person" : "people"}`}
+      action={addContact}
+    >
+      <RecordTable table={table} />
+    </Panel>
+  );
+}
+
+/* -------------------------------------------------------------------------------------------- */
+/* Contact log                                                                                  */
+/* -------------------------------------------------------------------------------------------- */
+
+const activityColumnHelper = createDataTableColumns<CustomerActivity>();
+const activityColumns = activityColumnHelper.columns([
+  activityColumnHelper.accessor("occurredOn", {
+    header: ({ column }) => <DataTableColumnHeader column={column} title="Date" />,
+    cell: (info) => (
+      <span className="tabular whitespace-nowrap">{formatDate(info.getValue())}</span>
+    ),
+    sortFn: "basic",
+  }),
+  activityColumnHelper.accessor("contactName", {
+    header: "Contact",
+    cell: (info) => muted(info.getValue() ?? ""),
+  }),
+  activityColumnHelper.accessor("outcomeCode", {
+    header: "Outcome",
+    cell: (info) => {
+      const code = info.getValue();
+      return code ? <Code>{code}</Code> : <Dash />;
+    },
+  }),
+  activityColumnHelper.accessor("notes", {
+    header: "Notes",
+    cell: (info) => (
+      <span className="block max-w-[28rem] whitespace-pre-line">{info.getValue() || <Dash />}</span>
+    ),
+  }),
+  activityColumnHelper.accessor("loggedBy", {
+    header: "Logged by",
+    cell: (info) => muted(info.getValue() ?? ""),
+  }),
+]);
+
+/** Calls, visits and emails with the account (`listCustomerActivities`), newest first. */
+export function ContactLogTab({
+  result,
+}: {
+  readonly result: AsyncResult.AsyncResult<ReadonlyArray<CustomerActivity>, unknown>;
+}) {
+  return (
+    <TabResult result={result} what="the contact log">
+      {(activities) => <ContactLogContent activities={activities} />}
+    </TabResult>
+  );
+}
+
+function ContactLogContent({
+  activities,
+}: {
+  readonly activities: ReadonlyArray<CustomerActivity>;
+}) {
+  const table = useDataTable({
+    data: activities,
+    columns: activityColumns,
+    pageSize: 25,
+    getRowId: (a) => String(a.id),
+    initialState: { sorting: [{ id: "occurredOn", desc: true }] },
+  });
+  if (activities.length === 0) {
+    return (
+      <Panel>
+        <EmptyMessage
+          icon={MessageSquareTextIcon}
+          title="No contacts logged"
+          description="Calls, visits and emails with this account show here once they are logged."
+        />
+      </Panel>
+    );
+  }
+  return (
+    <Panel
+      title="Contact log"
+      description={`${activities.length} ${activities.length === 1 ? "contact" : "contacts"}, newest first`}
+    >
+      <RecordTable table={table} />
+    </Panel>
+  );
+}
+
+/* -------------------------------------------------------------------------------------------- */
+/* Delivery addresses                                                                           */
+/* -------------------------------------------------------------------------------------------- */
+
+const restrictionLabel: Record<DeliveryRestriction, string> = {
+  trailer_40ft: "40ft trailer",
+  short_vehicle: "Short vehicle",
+  tail_lift: "Tail lift",
+  pallet_truck: "Pallet truck",
+  booking_24h: "24h booking",
+};
+
+export function AddressesTab({
+  result,
+}: {
+  readonly result: AsyncResult.AsyncResult<ReadonlyArray<DeliveryAddress>, unknown>;
+}) {
+  return (
+    <TabResult result={result} what="delivery addresses">
+      {(addresses) =>
+        addresses.length === 0 ? (
+          <Panel>
+            <EmptyMessage
+              icon={MapPinIcon}
+              title="No delivery addresses"
+              description="Goods go to the account's own address until one is added."
+            />
+          </Panel>
+        ) : (
+          <div className="grid gap-4 sm:grid-cols-2 2xl:grid-cols-3">
+            {addresses.map((a) => (
+              <AddressCard key={a.id} address={a} />
+            ))}
+          </div>
+        )
+      }
+    </TabResult>
+  );
+}
+
+function AddressCard({ address: a }: { readonly address: DeliveryAddress }) {
+  return (
+    <section className="bg-card shadow-card flex flex-col gap-3 rounded-xl p-4">
+      <div className="flex items-start justify-between gap-3">
+        <div className="flex min-w-0 items-center gap-2.5">
+          <span className="bg-muted text-muted-foreground flex size-7 shrink-0 items-center justify-center rounded-md font-mono text-xs font-semibold">
+            {a.number}
+          </span>
+          <h3 className="truncate text-sm font-semibold">{a.name || "Unnamed address"}</h3>
+        </div>
+        {a.isDefault && (
+          <StatusBadge tone="brand">
+            <StarIcon className="-ml-0.5 size-3" />
+            Default
+          </StatusBadge>
+        )}
+      </div>
+      <address className="text-muted-foreground text-[13px] leading-relaxed not-italic">
+        {a.addressLines.filter(Boolean).map((line) => (
+          <div key={line}>{line}</div>
+        ))}
+        {formatPlace(a).map((line) => (
+          <div key={line}>{line}</div>
+        ))}
+      </address>
+      {(a.phone ||
+        a.deliveryRestrictions.length > 0 ||
+        a.zoneCode ||
+        a.taxCode ||
+        a.tradeDelivery) && (
+        <div className="mt-auto flex flex-wrap items-center gap-1.5 border-t pt-3">
+          {a.phone && (
+            <span className="text-muted-foreground mr-1 inline-flex items-center gap-1 text-xs tabular">
+              <PhoneIcon className="size-3" />
+              {a.phone}
+            </span>
+          )}
+          {a.taxCode && (
+            <span className="bg-muted text-muted-foreground rounded px-1.5 py-0.5 text-[11px]">
+              Tax {a.taxCode}
+            </span>
+          )}
+          {a.zoneCode && (
+            <span className="bg-muted text-muted-foreground rounded px-1.5 py-0.5 text-[11px]">
+              Zone {a.zoneCode}
+            </span>
+          )}
+          {a.tradeDelivery && (
+            <span className="bg-muted text-muted-foreground rounded px-1.5 py-0.5 text-[11px]">
+              Trade
+            </span>
+          )}
+          {a.deliveryRestrictions.map((r) => (
+            <span
+              key={r}
+              className="bg-warning-soft text-warning-ink rounded px-1.5 py-0.5 text-[11px] font-medium"
+            >
+              {restrictionLabel[r]}
+            </span>
+          ))}
+        </div>
+      )}
+    </section>
+  );
+}
+
+/* -------------------------------------------------------------------------------------------- */
+/* CRM tasks                                                                                    */
+/* -------------------------------------------------------------------------------------------- */
+
+type TaskState = "done" | "overdue" | "open";
+
+const taskState = (t: CrmTask, today: string): TaskState =>
+  t.completedAt ? "done" : t.dueOn < today ? "overdue" : "open";
+
+const taskStateMeta: Record<TaskState, { label: string; tone: Tone }> = {
+  overdue: { label: "Overdue", tone: "critical" },
+  open: { label: "Open", tone: "info" },
+  done: { label: "Done", tone: "success" },
+};
+
+const taskColumnHelper = createDataTableColumns<CrmTask>();
+const taskColumns = taskColumnHelper.columns([
+  taskColumnHelper.accessor((t) => taskState(t, todayIso()), {
+    id: "state",
+    header: ({ column }) => <DataTableColumnHeader column={column} title="Status" />,
+    cell: (info) => {
+      const meta = taskStateMeta[info.getValue()];
+      return <StatusBadge tone={meta.tone}>{meta.label}</StatusBadge>;
+    },
+  }),
+  taskColumnHelper.accessor("dueOn", {
+    header: ({ column }) => <DataTableColumnHeader column={column} title="Due" />,
+    cell: (info) => {
+      const t = info.row.original;
+      return (
+        <div className="leading-tight">
+          <div className="tabular">{formatDate(t.dueOn)}</div>
+          {!t.completedAt && (
+            <div
+              className={cn(
+                "text-xs",
+                t.dueOn < todayIso() ? "text-critical-ink" : "text-muted-foreground",
+              )}
+            >
+              {formatDue(t.dueOn)}
+            </div>
+          )}
+        </div>
+      );
+    },
+  }),
+  taskColumnHelper.accessor("taskTypeCode", {
+    header: ({ column }) => <DataTableColumnHeader column={column} title="Type" />,
+    cell: (info) => <span className="font-medium">{info.getValue()}</span>,
+  }),
+  taskColumnHelper.accessor("assignedTo", {
+    header: ({ column }) => <DataTableColumnHeader column={column} title="Assigned to" />,
+    cell: (info) => muted(info.getValue() ?? ""),
+  }),
+  taskColumnHelper.accessor("specNo", {
+    header: "Spec",
+    cell: (info) => {
+      const no = info.getValue();
+      return no ? <Code>{no}</Code> : <Dash />;
+    },
+  }),
+  taskColumnHelper.accessor("notes", {
+    header: "Notes",
+    cell: (info) => {
+      const t = info.row.original;
+      const text = t.completedAt && t.completionNote ? t.completionNote : t.notes;
+      return (
+        <span className="text-muted-foreground block max-w-[24rem] truncate" title={text}>
+          {text || "—"}
+        </span>
+      );
+    },
+  }),
+]);
+
+const taskOrder: Record<TaskState, number> = { overdue: 0, open: 1, done: 2 };
+
+export function TasksTab({
+  result,
+}: {
+  readonly result: AsyncResult.AsyncResult<ReadonlyArray<CrmTask>, unknown>;
+}) {
+  return (
+    <TabResult result={result} what="CRM tasks">
+      {(tasks) => <TasksContent tasks={tasks} />}
+    </TabResult>
+  );
+}
+
+function TasksContent({ tasks }: { readonly tasks: ReadonlyArray<CrmTask> }) {
+  // Overdue first, then open by due date, then done (latest first).
+  const sorted = useMemo(() => {
+    const today = todayIso();
+    return [...tasks].sort((a, b) => {
+      const sa = taskState(a, today);
+      const sb = taskState(b, today);
+      if (sa !== sb) return taskOrder[sa] - taskOrder[sb];
+      return sa === "done" ? b.dueOn.localeCompare(a.dueOn) : a.dueOn.localeCompare(b.dueOn);
+    });
+  }, [tasks]);
+  const table = useDataTable({
+    data: sorted,
+    columns: taskColumns,
+    pageSize: 10,
+    getRowId: (t) => String(t.id),
+  });
+  if (tasks.length === 0) {
+    return (
+      <Panel>
+        <EmptyMessage
+          icon={ClipboardListIcon}
+          title="No CRM tasks"
+          description="Follow-ups for this account (calls, visits, samples) will show here."
+        />
+      </Panel>
+    );
+  }
+  const open = tasks.filter((t) => !t.completedAt).length;
+  return (
+    <Panel title="CRM tasks" description={`${open} open · ${tasks.length - open} done`}>
+      <RecordTable table={table} />
+    </Panel>
+  );
+}

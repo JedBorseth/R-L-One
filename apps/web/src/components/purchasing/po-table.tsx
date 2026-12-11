@@ -1,0 +1,167 @@
+import type {
+  PurchaseOrderBookLine,
+  PurchaseOrderCategory,
+  PurchaseOrderSummary,
+  PurchaseOrderType,
+} from "@rl-one/domain";
+import { Code } from "@/components/app/page";
+import { DataTableColumnHeader } from "@/components/data-table/data-table";
+import { createDataTableColumns } from "@/components/data-table/features";
+import { formatDate, formatInteger, todayIso } from "@/lib/format";
+import {
+  DueDate,
+  displayStatus,
+  factsByPo,
+  formatAmount,
+  type PoDisplayStatus,
+  PoStatusBadge,
+  poCategoryLabels,
+  poStatusOptions,
+  poTypeLabels,
+  poTypeOptions,
+} from "./po-meta";
+
+/** One row of a purchase order list: the header plus facts from its open lines. */
+export interface PoRow {
+  readonly poNo: number;
+  readonly supplierCode: string;
+  readonly supplierName: string;
+  readonly type: PurchaseOrderType;
+  readonly category: PurchaseOrderCategory;
+  readonly orderDate: string;
+  readonly nextDue: string | null;
+  readonly overdueLines: number;
+  readonly status: PoDisplayStatus;
+  readonly lineCount: number;
+  readonly openLines: number;
+  readonly totalValue: number;
+  readonly outstandingValue: number;
+  readonly currencyCode: string;
+}
+
+export const buildPoRows = (
+  orders: ReadonlyArray<PurchaseOrderSummary>,
+  lines: ReadonlyArray<PurchaseOrderBookLine>,
+  today = todayIso(),
+): ReadonlyArray<PoRow> => {
+  const facts = factsByPo(lines, today);
+  return orders.map((po) => {
+    const f = facts.get(po.poNo);
+    const openLines = f?.outstandingLines ?? 0;
+    return {
+      poNo: po.poNo,
+      supplierCode: po.supplierCode,
+      supplierName: po.supplierName,
+      type: po.type,
+      category: po.category,
+      orderDate: po.orderDate,
+      nextDue: po.status === "open" ? (f?.nextDue ?? null) : null,
+      overdueLines: f?.overdueLines ?? 0,
+      status: displayStatus(
+        po.status,
+        (f?.anyReceived ?? false) || (po.outstanding && openLines < po.lineCount),
+      ),
+      lineCount: po.lineCount,
+      openLines,
+      totalValue: po.totalValue,
+      outstandingValue: f?.outstandingValue ?? 0,
+      currencyCode: po.currencyCode,
+    };
+  });
+};
+
+/** The category each type gets unless the order says otherwise. */
+const defaultCategory: Record<PurchaseOrderType, PurchaseOrderCategory> = {
+  board: "raw_material",
+  sundry: "sundries",
+  stocked_product: "bought_in",
+  back_to_back: "bought_in",
+};
+
+const columnHelper = createDataTableColumns<PoRow>();
+
+export const poColumns = columnHelper.columns([
+  columnHelper.accessor((r) => String(r.poNo), {
+    id: "poNo",
+    header: ({ column }) => <DataTableColumnHeader column={column} title="PO" />,
+    cell: (info) => <Code>{info.getValue()}</Code>,
+    sortFn: "alphanumeric",
+    meta: { label: "PO", cellClassName: "w-24" },
+  }),
+  columnHelper.accessor("supplierName", {
+    id: "supplier",
+    header: ({ column }) => <DataTableColumnHeader column={column} title="Supplier" />,
+    cell: (info) => (
+      <span className="block max-w-64 truncate font-medium" title={info.row.original.supplierCode}>
+        {info.getValue()}
+      </span>
+    ),
+    filterFn: "oneOf",
+    meta: { label: "Supplier", facet: {} },
+  }),
+  // Hidden by default; keeps account codes searchable.
+  columnHelper.accessor("supplierCode", {
+    header: ({ column }) => <DataTableColumnHeader column={column} title="Account" />,
+    cell: (info) => <Code className="text-muted-foreground">{info.getValue()}</Code>,
+    meta: { label: "Account" },
+  }),
+  columnHelper.accessor("type", {
+    header: ({ column }) => <DataTableColumnHeader column={column} title="Type" />,
+    cell: (info) => {
+      const { category } = info.row.original;
+      return (
+        <span>
+          {poTypeLabels[info.getValue()]}
+          {category !== defaultCategory[info.getValue()] && (
+            <span className="text-muted-foreground"> · {poCategoryLabels[category]}</span>
+          )}
+        </span>
+      );
+    },
+    filterFn: "oneOf",
+    meta: { label: "Type", facet: { options: poTypeOptions } },
+  }),
+  columnHelper.accessor("orderDate", {
+    header: ({ column }) => <DataTableColumnHeader column={column} title="Ordered" />,
+    cell: (info) => (
+      <span className="text-muted-foreground tabular">{formatDate(info.getValue())}</span>
+    ),
+    meta: { label: "Ordered" },
+  }),
+  columnHelper.accessor((r) => r.nextDue ?? "", {
+    id: "due",
+    header: ({ column }) => <DataTableColumnHeader column={column} title="Due" />,
+    cell: (info) => <DueDate dueOn={info.row.original.nextDue} />,
+    meta: { label: "Due" },
+  }),
+  columnHelper.accessor("status", {
+    header: ({ column }) => <DataTableColumnHeader column={column} title="Status" />,
+    cell: (info) => <PoStatusBadge status={info.getValue()} />,
+    filterFn: "oneOf",
+    meta: { label: "Status", facet: { options: poStatusOptions } },
+  }),
+  columnHelper.accessor("lineCount", {
+    header: ({ column }) => <DataTableColumnHeader column={column} title="Lines" />,
+    cell: (info) => {
+      const { openLines, lineCount } = info.row.original;
+      return openLines > 0 && openLines < lineCount ? (
+        <span title={`${openLines} of ${lineCount} lines still to come`}>
+          <span className="text-muted-foreground">{formatInteger(openLines)}/</span>
+          {formatInteger(lineCount)}
+        </span>
+      ) : (
+        formatInteger(lineCount)
+      );
+    },
+    meta: { label: "Lines", align: "right" },
+  }),
+  columnHelper.accessor("totalValue", {
+    header: ({ column }) => <DataTableColumnHeader column={column} title="Value" />,
+    cell: (info) => (
+      <span className="font-medium">
+        {formatAmount(info.getValue(), info.row.original.currencyCode)}
+      </span>
+    ),
+    meta: { label: "Value", align: "right" },
+  }),
+]);

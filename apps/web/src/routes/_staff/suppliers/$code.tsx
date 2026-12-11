@@ -1,225 +1,531 @@
+import { useAtomValue } from "@effect/atom-react";
 import type {
+  PurchaseOrderBookLine,
   PurchaseOrderSummary,
   Supplier,
   SupplierAddress,
   SupplierContact,
-  SupplierMaterial,
 } from "@rl-one/domain";
-import { createFileRoute } from "@tanstack/react-router";
-import { type Column, DataTable } from "@/components/data-table";
-import { DetailList } from "@/components/detail-list";
-import { PurchaseOrderLink } from "@/components/links";
-import { Page, ReadOnlyNote, Section } from "@/components/page";
-import { QueryView } from "@/components/query-view";
-import { StatusBadge } from "@/components/status-badge";
+import { ClientOnly, createFileRoute, Link, useNavigate } from "@tanstack/react-router";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
+import {
+  ArrowLeftIcon,
+  CircleAlertIcon,
+  ClipboardListIcon,
+  MailIcon,
+  MapPinIcon,
+  PencilIcon,
+  PhoneIcon,
+  SmartphoneIcon,
+  UserRoundSearchIcon,
+  UsersIcon,
+} from "lucide-react";
+import { type ReactNode, useMemo, useState } from "react";
+import { Code, EmptyMessage, Page, PageHeader, Panel, StatusBadge } from "@/components/app/page";
+import { DataTable, DataTablePagination, useDataTable } from "@/components/data-table/data-table";
+import { errorTag } from "@/components/purchasing/po-meta";
+import { buildPoRows, poColumns } from "@/components/purchasing/po-table";
+import { BoardPrices } from "@/components/suppliers/board-prices";
+import { EditSupplierSheet } from "@/components/suppliers/supplier-form";
+import { SupplierMark } from "@/components/suppliers/supplier-mark";
+import { Avatar, AvatarFallback } from "@/components/ui/avatar";
+import { Button } from "@/components/ui/button";
+import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { date, dateTime, label, money, qty, text } from "@/lib/format";
-import { RlOneClient } from "@/rpc-client";
+import { formatDate, formatInteger, formatMoneyCompact, formatPlace, initials } from "@/lib/format";
+import { cn } from "@/lib/utils";
+import { outstandingLinesAtom, supplierPurchaseOrdersAtom } from "@/rpc/purchasing";
+import { supplierAddressesAtom, supplierAtom, supplierContactsAtom } from "@/rpc/suppliers";
 
 export const Route = createFileRoute("/_staff/suppliers/$code")({ component: SupplierPage });
 
 function SupplierPage() {
   const { code } = Route.useParams();
-  const atom = RlOneClient.query("getSupplier", { code });
+  return (
+    <ClientOnly fallback={<LoadingState />}>
+      <SupplierContent code={code.toUpperCase()} />
+    </ClientOnly>
+  );
+}
+
+function LoadingState() {
+  return (
+    <Page>
+      <div className="flex items-center gap-4">
+        <Skeleton className="size-11 rounded-lg" />
+        <div className="space-y-2">
+          <Skeleton className="h-7 w-64" />
+          <Skeleton className="h-4 w-40" />
+        </div>
+      </div>
+      <div className="grid gap-6 lg:grid-cols-3">
+        <Skeleton className="h-96 rounded-xl lg:col-span-2" />
+        <Skeleton className="h-96 rounded-xl" />
+      </div>
+    </Page>
+  );
+}
+
+function SupplierContent({ code }: { readonly code: string }) {
+  const result = useAtomValue(supplierAtom(code));
+  return AsyncResult.builder(result)
+    .onInitial(() => <LoadingState />)
+    .onFailure((cause) => (
+      <Page>
+        <Panel>
+          {errorTag(cause) === "NotFound" ? (
+            <EmptyMessage
+              icon={UserRoundSearchIcon}
+              title={`Supplier ${code} not found`}
+              description="Check the code, or find the supplier in the list."
+              action={
+                <Button asChild variant="outline" size="sm">
+                  <Link to="/suppliers">
+                    <ArrowLeftIcon />
+                    All suppliers
+                  </Link>
+                </Button>
+              }
+            />
+          ) : (
+            <EmptyMessage
+              icon={CircleAlertIcon}
+              title="Couldn't load this supplier"
+              description="Check your connection and reload the page."
+            />
+          )}
+        </Panel>
+      </Page>
+    ))
+    .onSuccess((supplier) => <SupplierView supplier={supplier} />)
+    .render();
+}
+
+function SupplierView({ supplier }: { readonly supplier: Supplier }) {
+  const [editing, setEditing] = useState(false);
+  const orders = useAtomValue(supplierPurchaseOrdersAtom(supplier.code));
+  const lines = useAtomValue(outstandingLinesAtom);
+  const contacts = useAtomValue(supplierContactsAtom(supplier.code));
+  const addresses = useAtomValue(supplierAddressesAtom(supplier.code));
+
+  const contactCount = AsyncResult.isSuccess(contacts) ? contacts.value.length : undefined;
+  const addressCount = AsyncResult.isSuccess(addresses) ? addresses.value.length : undefined;
 
   return (
-    <QueryView atom={atom}>
-      {(supplier) => (
-        <Page
-          title={
-            <span className="flex flex-wrap items-center gap-2">
-              {supplier.name}
-              <span className="text-muted-foreground font-mono text-base font-normal">
-                {supplier.code}
-              </span>
-              {supplier.inactive && <StatusBadge status="inactive" />}
-            </span>
-          }
-          description="Supplier Details (POPm004), with its contacts, addresses, purchase orders and board prices."
-        >
-          <Tabs defaultValue="account">
-            <TabsList className="flex-wrap">
-              <TabsTrigger value="account">Account</TabsTrigger>
-              <TabsTrigger value="contacts">Contacts</TabsTrigger>
-              <TabsTrigger value="addresses">Addresses</TabsTrigger>
+    <Page>
+      <PageHeader
+        title={
+          <span className="flex items-center gap-3">
+            <SupplierMark name={supplier.name} outworker={supplier.isOutworker} size="lg" />
+            <span className="min-w-0 truncate">{supplier.name}</span>
+          </span>
+        }
+        description={
+          <span className="flex flex-wrap items-center gap-x-2 gap-y-1 pl-14">
+            <Code>{supplier.code}</Code>
+            <span className="text-muted-foreground/50">·</span>
+            <span>{supplier.isOutworker ? "Outwork contractor" : "Supplier"}</span>
+            <span className="text-muted-foreground/50">·</span>
+            <StatusBadge tone={supplier.inactive ? "neutral" : "success"}>
+              {supplier.inactive ? "Inactive" : "Active"}
+            </StatusBadge>
+          </span>
+        }
+        actions={
+          <>
+            {supplier.email && (
+              <Button asChild variant="outline">
+                <a href={`mailto:${supplier.email}`}>
+                  <MailIcon />
+                  Email
+                </a>
+              </Button>
+            )}
+            <Button variant="outline" onClick={() => setEditing(true)}>
+              <PencilIcon />
+              Edit
+            </Button>
+          </>
+        }
+      />
+
+      <div className="grid items-start gap-6 lg:grid-cols-3">
+        <div className="flex min-w-0 flex-col gap-6 lg:col-span-2">
+          <OrdersSummary orders={orders} lines={lines} currency={supplier.currencyCode} />
+          <Tabs defaultValue="orders" className="gap-4">
+            <TabsList>
               <TabsTrigger value="orders">Purchase orders</TabsTrigger>
+              <TabsTrigger value="contacts">
+                Contacts
+                {contactCount !== undefined && <Count n={contactCount} />}
+              </TabsTrigger>
+              <TabsTrigger value="addresses">
+                Addresses
+                {addressCount !== undefined && <Count n={addressCount} />}
+              </TabsTrigger>
               <TabsTrigger value="prices">Board prices</TabsTrigger>
             </TabsList>
-            <TabsContent value="account" className="space-y-4">
-              <AccountDetails supplier={supplier} />
+            <TabsContent value="orders">
+              <OrdersPanel orders={orders} lines={lines} />
             </TabsContent>
             <TabsContent value="contacts">
-              <Contacts code={supplier.code} />
+              <ContactsPanel result={contacts} />
             </TabsContent>
             <TabsContent value="addresses">
-              <Addresses code={supplier.code} />
-            </TabsContent>
-            <TabsContent value="orders">
-              <PurchaseOrders code={supplier.code} />
+              <AddressesPanel result={addresses} />
             </TabsContent>
             <TabsContent value="prices">
               <BoardPrices code={supplier.code} />
             </TabsContent>
           </Tabs>
-        </Page>
-      )}
-    </QueryView>
+        </div>
+        <DetailsPanel supplier={supplier} />
+      </div>
+
+      <EditSupplierSheet supplier={supplier} open={editing} onOpenChange={setEditing} />
+    </Page>
   );
 }
 
-function AccountDetails({ supplier: s }: { supplier: Supplier }) {
+function Count({ n }: { readonly n: number }) {
   return (
-    <>
-      <Section title="Account">
-        <DetailList
-          items={[
-            ["Address", [...s.addressLines, s.postcode].filter(Boolean).join("\n") || "—"],
-            ["Phone", text(s.phone)],
-            ["Fax", text(s.fax)],
-            ["Email", text(s.email)],
-            ["PO email", text(s.poEmail)],
-            ["Currency", s.currencyCode],
-            ["Tax code", text(s.taxCode)],
-            ["Outworker", s.isOutworker ? "Yes" : "No"],
-            ["Added", dateTime(s.createdAt)],
-          ]}
-        />
-      </Section>
-      {s.notes && (
-        <Section title="Notes">
-          <p className="text-sm whitespace-pre-line">{s.notes}</p>
-        </Section>
-      )}
-      <ReadOnlyNote />
-    </>
+    <span className="bg-muted text-muted-foreground ml-1 rounded px-1.5 text-[11px] font-medium tabular">
+      {n}
+    </span>
   );
 }
 
-const contactColumns: ReadonlyArray<Column<SupplierContact>> = [
-  {
-    header: "Name",
-    cell: (c) => [c.salutation, c.forename, c.surname].filter(Boolean).join(" "),
-  },
-  { header: "Job title", cell: (c) => text(c.jobTitle) },
-  { header: "Phone", cell: (c) => text(c.phone) },
-  { header: "Mobile", cell: (c) => text(c.mobile) },
-  { header: "Email", cell: (c) => text(c.email) },
-];
+type Loaded<A> = AsyncResult.AsyncResult<A, unknown>;
 
-function Contacts({ code }: { code: string }) {
-  const atom = RlOneClient.query("listSupplierContacts", { supplierCode: code });
+function OrdersSummary({
+  orders,
+  lines,
+  currency,
+}: {
+  readonly orders: Loaded<ReadonlyArray<PurchaseOrderSummary>>;
+  readonly lines: Loaded<ReadonlyArray<PurchaseOrderBookLine>>;
+  readonly currency: string;
+}) {
+  if (!AsyncResult.isSuccess(orders) || !AsyncResult.isSuccess(lines)) {
+    return <Skeleton className="h-[92px] rounded-xl" />;
+  }
+  const rows = buildPoRows(orders.value, lines.value);
+  const open = rows.filter((r) => r.status === "open" || r.status === "part_received");
+  const onOrder = open.reduce((s, r) => s + r.outstandingValue, 0);
+  const overdue = open.reduce((s, r) => s + r.overdueLines, 0);
+  const lastOrder = orders.value.reduce<string | null>(
+    (latest, o) => (!latest || o.orderDate > latest ? o.orderDate : latest),
+    null,
+  );
   return (
-    <Section title="Contacts">
-      <QueryView atom={atom}>
-        {(rows) => (
-          <DataTable
-            rows={rows}
-            columns={contactColumns}
-            rowKey={(c) => c.id}
-            empty="No contacts."
-          />
+    <section className="bg-card shadow-card grid grid-cols-2 divide-y rounded-xl sm:grid-cols-4 sm:divide-x sm:divide-y-0">
+      <Metric label="Open POs" value={formatInteger(open.length)} />
+      <Metric
+        label="On order"
+        value={formatMoneyCompact(onOrder)}
+        hint={currency !== "CAD" ? currency : undefined}
+      />
+      <Metric
+        label="Overdue lines"
+        value={formatInteger(overdue)}
+        tone={overdue > 0 ? "critical" : undefined}
+      />
+      <Metric label="Last ordered" value={lastOrder ? formatDate(lastOrder) : "Never"} small />
+    </section>
+  );
+}
+
+function Metric({
+  label,
+  value,
+  hint,
+  tone,
+  small,
+}: {
+  readonly label: string;
+  readonly value: string;
+  readonly hint?: string | undefined;
+  readonly tone?: "critical" | undefined;
+  readonly small?: boolean;
+}) {
+  return (
+    <div className="px-5 py-4">
+      <div className="text-muted-foreground text-xs font-medium">{label}</div>
+      <div
+        className={cn(
+          "mt-1.5 font-semibold tracking-[-0.02em] tabular",
+          small ? "text-base" : "text-xl",
+          tone === "critical" && "text-critical-ink",
         )}
-      </QueryView>
-    </Section>
+      >
+        {value}
+        {hint && <span className="text-muted-foreground ml-1 text-xs font-medium">{hint}</span>}
+      </div>
+    </div>
   );
 }
 
-const addressColumns: ReadonlyArray<Column<SupplierAddress>> = [
-  { header: "No.", cell: (a) => a.number, numeric: true },
-  { header: "Name", cell: (a) => text(a.name) },
-  {
-    header: "Address",
-    cell: (a) => [...a.addressLines, a.postcode].filter(Boolean).join(", ") || "—",
-  },
-  { header: "Phone", cell: (a) => text(a.phone) },
-  { header: "", cell: (a) => (a.active ? null : <StatusBadge status="inactive" />) },
-];
+function OrdersPanel({
+  orders,
+  lines,
+}: {
+  readonly orders: Loaded<ReadonlyArray<PurchaseOrderSummary>>;
+  readonly lines: Loaded<ReadonlyArray<PurchaseOrderBookLine>>;
+}) {
+  return AsyncResult.builder(AsyncResult.all([orders, lines]))
+    .onInitial(() => (
+      <Panel>
+        <Skeleton className="h-48" />
+      </Panel>
+    ))
+    .onFailure(() => (
+      <Panel>
+        <EmptyMessage icon={CircleAlertIcon} title="Couldn't load purchase orders" />
+      </Panel>
+    ))
+    .onSuccess(([o, l]) => <OrdersTable orders={o} lines={l} />)
+    .render();
+}
 
-function Addresses({ code }: { code: string }) {
-  const atom = RlOneClient.query("listSupplierAddresses", {
-    supplierCode: code,
-    includeInactive: true,
+function OrdersTable({
+  orders,
+  lines,
+}: {
+  readonly orders: ReadonlyArray<PurchaseOrderSummary>;
+  readonly lines: ReadonlyArray<PurchaseOrderBookLine>;
+}) {
+  const navigate = useNavigate();
+  const rows = useMemo(() => buildPoRows(orders, lines), [orders, lines]);
+  const table = useDataTable({
+    data: rows,
+    columns: poColumns,
+    pageSize: 10,
+    getRowId: (r) => String(r.poNo),
+    initialState: {
+      sorting: [{ id: "poNo", desc: true }],
+      columnVisibility: { supplier: false, supplierCode: false, type: false },
+    },
   });
   return (
-    <Section title="Order and collection addresses">
-      <QueryView atom={atom}>
-        {(rows) => (
-          <DataTable
-            rows={rows}
-            columns={addressColumns}
-            rowKey={(a) => a.id}
-            empty="No other addresses: orders go to the account address."
+    <Panel contentClassName="space-y-4">
+      <DataTable
+        table={table}
+        dense
+        onRowClick={(row) =>
+          navigate({ to: "/purchasing/$poNo", params: { poNo: String(row.original.poNo) } })
+        }
+        emptyState={
+          <EmptyMessage
+            icon={ClipboardListIcon}
+            title="No purchase orders"
+            description="Orders placed with this supplier show here."
           />
-        )}
-      </QueryView>
-    </Section>
+        }
+      />
+      {rows.length > 10 && <DataTablePagination table={table} />}
+    </Panel>
   );
 }
 
-const orderColumns: ReadonlyArray<Column<PurchaseOrderSummary>> = [
-  { header: "PO", cell: (p) => <PurchaseOrderLink poNo={p.poNo} /> },
-  { header: "Type", cell: (p) => label(p.type) },
-  { header: "Date", cell: (p) => date(p.orderDate) },
-  { header: "Lines", cell: (p) => p.lineCount, numeric: true },
-  { header: "Value", cell: (p) => money(p.totalValue), numeric: true },
-  { header: "Currency", cell: (p) => p.currencyCode },
-  { header: "Status", cell: (p) => <StatusBadge status={p.status} /> },
-];
-
-function PurchaseOrders({ code }: { code: string }) {
-  const atom = RlOneClient.query("listPurchaseOrders", { supplierCode: code, limit: 200 });
+function ContactsPanel({ result }: { readonly result: Loaded<ReadonlyArray<SupplierContact>> }) {
   return (
-    <Section title="Purchase orders">
-      <QueryView atom={atom}>
-        {(rows) => (
-          <DataTable
-            rows={rows}
-            columns={orderColumns}
-            rowKey={(p) => p.poNo}
-            limit={200}
-            empty="No purchase orders."
-          />
-        )}
-      </QueryView>
-    </Section>
+    <Panel contentClassName="p-0">
+      {AsyncResult.builder(result)
+        .onInitial(() => (
+          <div className="space-y-3 p-5">
+            <Skeleton className="h-12" />
+            <Skeleton className="h-12" />
+          </div>
+        ))
+        .onFailure(() => <EmptyMessage icon={CircleAlertIcon} title="Couldn't load contacts" />)
+        .onSuccess((contacts) =>
+          contacts.length === 0 ? (
+            <EmptyMessage
+              icon={UsersIcon}
+              title="No contacts"
+              description="People you deal with at this supplier show here."
+            />
+          ) : (
+            <ul className="divide-border/70 divide-y">
+              {contacts.map((c) => {
+                const name = [c.salutation, c.forename, c.surname].filter(Boolean).join(" ");
+                return (
+                  <li
+                    key={c.id}
+                    className="flex flex-wrap items-center gap-x-4 gap-y-2 px-5 py-3.5"
+                  >
+                    <Avatar className="size-9">
+                      <AvatarFallback className="bg-brand-soft text-foreground text-xs font-semibold">
+                        {initials(`${c.forename} ${c.surname}`)}
+                      </AvatarFallback>
+                    </Avatar>
+                    <div className="min-w-40 flex-1">
+                      <div className="text-sm font-medium">{name}</div>
+                      <div className="text-muted-foreground text-xs">{c.jobTitle || "—"}</div>
+                    </div>
+                    <div className="text-muted-foreground flex flex-wrap items-center gap-x-4 gap-y-1 text-sm">
+                      {c.phone && (
+                        <ContactLink href={`tel:${c.phone}`} icon={<PhoneIcon />}>
+                          {c.phone}
+                        </ContactLink>
+                      )}
+                      {c.mobile && (
+                        <ContactLink href={`tel:${c.mobile}`} icon={<SmartphoneIcon />}>
+                          {c.mobile}
+                        </ContactLink>
+                      )}
+                      {c.email && (
+                        <ContactLink href={`mailto:${c.email}`} icon={<MailIcon />}>
+                          {c.email}
+                        </ContactLink>
+                      )}
+                    </div>
+                  </li>
+                );
+              })}
+            </ul>
+          ),
+        )
+        .render()}
+    </Panel>
   );
 }
 
-const priceColumns: ReadonlyArray<Column<SupplierMaterial>> = [
-  { header: "Grade", cell: (m) => m.grade },
-  { header: "Supplier ref", cell: (m) => text(m.supplierRef) },
-  { header: "Currency", cell: (m) => m.currencyCode },
-  { header: "Transport", cell: (m) => money(m.transportCost), numeric: true },
-  {
-    header: "Price per MSF by ft² band",
-    cell: (m) =>
-      m.bands.length === 0
-        ? "—"
-        : m.bands
-            .map((b) => `${qty(b.fromFt2)}–${qty(b.toFt2)}: ${money(b.pricePerMsf)}`)
-            .join(" · "),
-    className: "max-w-lg whitespace-normal text-xs",
-  },
-  { header: "", cell: (m) => (m.active ? null : <StatusBadge status="inactive" />) },
-];
-
-function BoardPrices({ code }: { code: string }) {
-  const atom = RlOneClient.query("listSupplierMaterials", {
-    supplierCode: code,
-    includeInactive: true,
-  });
+function ContactLink({
+  href,
+  icon,
+  children,
+}: {
+  readonly href: string;
+  readonly icon: ReactNode;
+  readonly children: ReactNode;
+}) {
   return (
-    <Section title="Board prices" description="Grades this supplier sells, with area price bands.">
-      <QueryView atom={atom}>
-        {(rows) => (
-          <DataTable
-            rows={rows}
-            columns={priceColumns}
-            rowKey={(m) => m.id}
-            empty="No board grades from this supplier."
+    <a
+      href={href}
+      className="hover:text-foreground inline-flex items-center gap-1.5 transition-colors [&_svg]:size-3.5"
+    >
+      {icon}
+      <span className="tabular">{children}</span>
+    </a>
+  );
+}
+
+function AddressesPanel({ result }: { readonly result: Loaded<ReadonlyArray<SupplierAddress>> }) {
+  return AsyncResult.builder(result)
+    .onInitial(() => (
+      <div className="grid gap-4 sm:grid-cols-2">
+        <Skeleton className="h-32 rounded-xl" />
+        <Skeleton className="h-32 rounded-xl" />
+      </div>
+    ))
+    .onFailure(() => (
+      <Panel>
+        <EmptyMessage icon={CircleAlertIcon} title="Couldn't load addresses" />
+      </Panel>
+    ))
+    .onSuccess((addresses) =>
+      addresses.length === 0 ? (
+        <Panel>
+          <EmptyMessage
+            icon={MapPinIcon}
+            title="No order or collection addresses"
+            description="Purchase orders go to the supplier's main address."
           />
+        </Panel>
+      ) : (
+        <div className="grid gap-4 sm:grid-cols-2">
+          {addresses.map((a) => (
+            <section
+              key={a.id}
+              className={cn("bg-card shadow-card rounded-xl p-5", !a.active && "opacity-60")}
+            >
+              <div className="flex items-start justify-between gap-3">
+                <div className="flex min-w-0 items-center gap-2">
+                  <span className="bg-muted text-muted-foreground flex size-6 shrink-0 items-center justify-center rounded-md font-mono text-[11px] font-semibold">
+                    {a.number}
+                  </span>
+                  <span className="truncate text-sm font-semibold">{a.name || "Unnamed"}</span>
+                </div>
+                {!a.active && <StatusBadge tone="neutral">Inactive</StatusBadge>}
+              </div>
+              <address className="text-muted-foreground mt-3 text-sm leading-relaxed not-italic">
+                {[...a.addressLines, ...formatPlace(a)].map((line, i) => (
+                  <div key={i}>{line}</div>
+                ))}
+              </address>
+              {a.phone && (
+                <div className="text-muted-foreground mt-3 flex items-center gap-1.5 text-sm">
+                  <PhoneIcon className="size-3.5" />
+                  <span className="tabular">{a.phone}</span>
+                </div>
+              )}
+            </section>
+          ))}
+        </div>
+      ),
+    )
+    .render();
+}
+
+function DetailsPanel({ supplier }: { readonly supplier: Supplier }) {
+  const address = [...supplier.addressLines, ...formatPlace(supplier)];
+  return (
+    <Panel title="Details">
+      <dl className="divide-border/70 divide-y text-sm">
+        <Detail label="Phone">
+          {supplier.phone ? (
+            <a href={`tel:${supplier.phone}`} className="hover:underline tabular">
+              {supplier.phone}
+            </a>
+          ) : null}
+        </Detail>
+        <Detail label="Fax">{supplier.fax || null}</Detail>
+        <Detail label="Email">
+          {supplier.email ? (
+            <a href={`mailto:${supplier.email}`} className="hover:underline">
+              {supplier.email}
+            </a>
+          ) : null}
+        </Detail>
+        <Detail label="PO email">{supplier.poEmail || null}</Detail>
+        <Detail label="Currency">
+          <Code>{supplier.currencyCode}</Code>
+        </Detail>
+        <Detail label="Tax code">
+          {supplier.taxCode ? <Code>{supplier.taxCode}</Code> : null}
+        </Detail>
+        <Detail label="Added">{formatDate(supplier.createdAt)}</Detail>
+      </dl>
+      <div className="mt-5">
+        <div className="text-muted-foreground mb-1.5 text-xs font-medium">Address</div>
+        {address.length > 0 ? (
+          <address className="text-sm leading-relaxed not-italic">
+            {address.map((line, i) => (
+              <div key={i}>{line}</div>
+            ))}
+          </address>
+        ) : (
+          <span className="text-muted-foreground text-sm">No address on file</span>
         )}
-      </QueryView>
-    </Section>
+      </div>
+      {supplier.notes && (
+        <div className="mt-5">
+          <div className="text-muted-foreground mb-1.5 text-xs font-medium">Notes</div>
+          <p className="bg-muted/50 rounded-lg p-3 text-sm whitespace-pre-line">{supplier.notes}</p>
+        </div>
+      )}
+    </Panel>
+  );
+}
+
+function Detail({ label, children }: { readonly label: string; readonly children: ReactNode }) {
+  return (
+    <div className="flex items-center justify-between gap-4 py-2 first:pt-0">
+      <dt className="text-muted-foreground shrink-0">{label}</dt>
+      <dd className="min-w-0 truncate text-right">
+        {children ?? <span className="text-muted-foreground/60">—</span>}
+      </dd>
+    </div>
   );
 }

@@ -1,0 +1,248 @@
+import { useAtomValue } from "@effect/atom-react";
+import type { PurchaseOrderBookLine, PurchaseOrderSummary } from "@rl-one/domain";
+import { ClientOnly, createFileRoute, useNavigate } from "@tanstack/react-router";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
+import {
+  AlarmClockIcon,
+  CalendarClockIcon,
+  CircleAlertIcon,
+  ClipboardListIcon,
+  PackageOpenIcon,
+  WalletIcon,
+} from "lucide-react";
+import { useMemo } from "react";
+import { EmptyMessage, Page, PageHeader, Panel, StatCard } from "@/components/app/page";
+import { ColumnChart, RankChart } from "@/components/charts/charts";
+import {
+  DataTable,
+  DataTablePagination,
+  DataTableSkeleton,
+  DataTableToolbar,
+  useDataTable,
+} from "@/components/data-table/data-table";
+import { outstandingValue } from "@/components/purchasing/po-meta";
+import { buildPoRows, poColumns } from "@/components/purchasing/po-table";
+import { Skeleton } from "@/components/ui/skeleton";
+import {
+  addDays,
+  daysBetween,
+  formatInteger,
+  formatMoney,
+  formatMoneyCompact,
+  todayIso,
+} from "@/lib/format";
+import { outstandingLinesAtom, purchaseOrdersAtom } from "@/rpc/purchasing";
+
+export const Route = createFileRoute("/_staff/purchasing/")({ component: PurchasingPage });
+
+function PurchasingPage() {
+  return (
+    <Page>
+      <PageHeader
+        title="Purchase orders"
+        description="Board, sundries, stocked product and back-to-back orders placed with suppliers."
+      />
+      <ClientOnly fallback={<LoadingState />}>
+        <PurchasingContent />
+      </ClientOnly>
+    </Page>
+  );
+}
+
+function LoadingState() {
+  return (
+    <>
+      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        {[0, 1, 2, 3].map((i) => (
+          <Skeleton key={i} className="h-[118px] rounded-xl" />
+        ))}
+      </div>
+      <Panel>
+        <DataTableSkeleton columns={8} />
+      </Panel>
+    </>
+  );
+}
+
+function PurchasingContent() {
+  const orders = useAtomValue(purchaseOrdersAtom);
+  const lines = useAtomValue(outstandingLinesAtom);
+  return AsyncResult.builder(AsyncResult.all([orders, lines]))
+    .onInitial(() => <LoadingState />)
+    .onFailure(() => (
+      <Panel>
+        <EmptyMessage
+          icon={CircleAlertIcon}
+          title="Couldn't load purchase orders"
+          description="Check your connection and reload the page."
+        />
+      </Panel>
+    ))
+    .onSuccess(([o, l]) => <PurchasingLoaded orders={o} lines={l} />)
+    .render();
+}
+
+/** Outstanding value bucketed by when it is due. */
+const dueBuckets = (lines: ReadonlyArray<PurchaseOrderBookLine>, today: string) => {
+  const buckets = [
+    { label: "Overdue", value: 0 },
+    { label: "This week", value: 0 },
+    { label: "Next week", value: 0 },
+    { label: "In 2–4 weeks", value: 0 },
+    { label: "Later", value: 0 },
+    { label: "No date", value: 0 },
+  ];
+  for (const line of lines) {
+    const v = outstandingValue(line);
+    if (!line.dueOn) {
+      buckets[5]!.value += v;
+      continue;
+    }
+    const d = daysBetween(today, line.dueOn);
+    const i = d < 0 ? 0 : d <= 7 ? 1 : d <= 14 ? 2 : d <= 28 ? 3 : 4;
+    buckets[i]!.value += v;
+  }
+  return buckets;
+};
+
+function PurchasingLoaded({
+  orders,
+  lines,
+}: {
+  readonly orders: ReadonlyArray<PurchaseOrderSummary>;
+  readonly lines: ReadonlyArray<PurchaseOrderBookLine>;
+}) {
+  const navigate = useNavigate();
+  const today = todayIso();
+  const rows = useMemo(() => buildPoRows(orders, lines, today), [orders, lines, today]);
+  const table = useDataTable({
+    data: rows,
+    columns: poColumns,
+    getRowId: (r) => String(r.poNo),
+    initialState: {
+      sorting: [{ id: "poNo", desc: true }],
+      columnVisibility: { supplierCode: false },
+      // Start on what is still to come, unless nothing is.
+      columnFilters: rows.some((r) => r.status === "open" || r.status === "part_received")
+        ? [{ id: "status", value: ["open", "part_received"] }]
+        : [],
+    },
+  });
+
+  const weekEnd = addDays(today, 7);
+  const openPos = orders.filter((o) => o.outstanding).length;
+  const onOrder = lines.reduce((sum, l) => sum + outstandingValue(l), 0);
+  const dueThisWeek = lines.filter((l) => l.dueOn && l.dueOn >= today && l.dueOn <= weekEnd);
+  const overdue = lines.filter((l) => l.dueOn && l.dueOn < today);
+  const overduePos = new Set(overdue.map((l) => l.poNo)).size;
+  const buckets = useMemo(() => dueBuckets(lines, today), [lines, today]);
+  const bySupplier = useMemo(() => {
+    const totals = new Map<string, number>();
+    for (const l of lines)
+      totals.set(l.supplierName, (totals.get(l.supplierName) ?? 0) + outstandingValue(l));
+    return Array.from(totals, ([label, value]) => ({ label, value }))
+      .sort((a, b) => b.value - a.value)
+      .slice(0, 6);
+  }, [lines]);
+
+  return (
+    <>
+      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        <StatCard
+          label="Open purchase orders"
+          icon={ClipboardListIcon}
+          value={formatInteger(openPos)}
+          footer={<span>{formatInteger(lines.length)} lines to receive</span>}
+        />
+        <StatCard
+          label="Value on order"
+          icon={WalletIcon}
+          value={formatMoneyCompact(onOrder)}
+          footer={<span>still to be received</span>}
+        />
+        <StatCard
+          label="Due this week"
+          icon={CalendarClockIcon}
+          value={formatInteger(dueThisWeek.length)}
+          footer={
+            <span>
+              {dueThisWeek.length === 1 ? "line" : "lines"} ·{" "}
+              {formatMoney(dueThisWeek.reduce((s, l) => s + outstandingValue(l), 0))}
+            </span>
+          }
+        />
+        <StatCard
+          label="Overdue lines"
+          icon={AlarmClockIcon}
+          value={
+            <span className={overdue.length > 0 ? "text-critical-ink" : undefined}>
+              {formatInteger(overdue.length)}
+            </span>
+          }
+          footer={
+            <span>
+              {overdue.length === 0
+                ? "nothing late"
+                : `on ${formatInteger(overduePos)} ${overduePos === 1 ? "order" : "orders"} · chase suppliers`}
+            </span>
+          }
+        />
+      </div>
+
+      {lines.length > 0 && (
+        <div className="grid gap-4 lg:grid-cols-5">
+          <Panel
+            className="lg:col-span-3"
+            title="Arriving"
+            description="Value still to be received, by when it is due"
+          >
+            <ColumnChart
+              data={buckets}
+              ariaLabel="Outstanding purchase order value by due date"
+              valueLabel="On order"
+              format={formatMoneyCompact}
+              height={200}
+            />
+          </Panel>
+          <Panel
+            className="lg:col-span-2"
+            title="On order by supplier"
+            description="Largest outstanding balances"
+          >
+            <RankChart
+              data={bySupplier}
+              ariaLabel="Outstanding purchase order value by supplier"
+              valueLabel="On order"
+              format={formatMoneyCompact}
+            />
+          </Panel>
+        </div>
+      )}
+
+      <Panel contentClassName="space-y-4">
+        <DataTableToolbar table={table} searchPlaceholder="Search POs, suppliers…" />
+        <DataTable
+          table={table}
+          onRowClick={(row) =>
+            navigate({ to: "/purchasing/$poNo", params: { poNo: String(row.original.poNo) } })
+          }
+          emptyState={
+            rows.length === 0 ? (
+              <EmptyMessage
+                icon={PackageOpenIcon}
+                title="No purchase orders yet"
+                description="Purchase orders raised for board, sundries and bought-in work show here."
+              />
+            ) : (
+              <EmptyMessage
+                title="No matching purchase orders"
+                description="Try a different search or clear the filters."
+              />
+            )
+          }
+        />
+        <DataTablePagination table={table} />
+      </Panel>
+    </>
+  );
+}

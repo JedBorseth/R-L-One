@@ -1,8 +1,138 @@
 /**
- * Display formatting shared by every page. Wire values follow `packages/domain/src/Common.ts`:
- * dates are ISO strings, instants are `Date`, money and quantities are numbers, dimensions are
- * integer sixteenths of an inch.
+ * Display formatting shared by every screen. Amounts are Canadian dollars; dates on the
+ * wire are ISO strings ("2026-12-11") and are shown in the en-CA short form.
  */
+
+const currency = new Intl.NumberFormat("en-CA", {
+  style: "currency",
+  currency: "CAD",
+  currencyDisplay: "narrowSymbol",
+  maximumFractionDigits: 2,
+  minimumFractionDigits: 2,
+});
+
+const currencyWhole = new Intl.NumberFormat("en-CA", {
+  style: "currency",
+  currency: "CAD",
+  currencyDisplay: "narrowSymbol",
+  maximumFractionDigits: 0,
+});
+
+const compact = new Intl.NumberFormat("en-CA", {
+  notation: "compact",
+  maximumFractionDigits: 1,
+});
+
+const compactCurrency = new Intl.NumberFormat("en-CA", {
+  style: "currency",
+  currency: "CAD",
+  currencyDisplay: "narrowSymbol",
+  notation: "compact",
+  maximumFractionDigits: 1,
+});
+
+const integer = new Intl.NumberFormat("en-CA", { maximumFractionDigits: 0 });
+const decimal = new Intl.NumberFormat("en-CA", { maximumFractionDigits: 2 });
+const percent = new Intl.NumberFormat("en-CA", { style: "percent", maximumFractionDigits: 1 });
+
+/** $1,234.50 */
+export const formatMoney = (value: number) => currency.format(value);
+/** $1,235 */
+export const formatMoneyWhole = (value: number) => currencyWhole.format(value);
+/** $12.9K — tile values and axes that reach 10,000. */
+export const formatMoneyCompact = (value: number) =>
+  Math.abs(value) < 10_000 ? currencyWhole.format(value) : compactCurrency.format(value);
+/** 12.9K — counts on axes that reach 10,000. */
+export const formatCompact = (value: number) =>
+  Math.abs(value) < 10_000 ? integer.format(value) : compact.format(value);
+export const formatInteger = (value: number) => integer.format(value);
+export const formatNumber = (value: number) => decimal.format(value);
+/** 0.125 → 12.5% */
+export const formatPercent = (value: number) => percent.format(value);
+
+const parseIso = (iso: string) => {
+  const [y, m, d] = iso.split("-").map(Number);
+  return new Date(Date.UTC(y ?? 1970, (m ?? 1) - 1, d ?? 1));
+};
+
+const shortDate = new Intl.DateTimeFormat("en-CA", {
+  month: "short",
+  day: "numeric",
+  year: "numeric",
+  timeZone: "UTC",
+});
+const dayMonth = new Intl.DateTimeFormat("en-CA", {
+  month: "short",
+  day: "numeric",
+  timeZone: "UTC",
+});
+const monthName = new Intl.DateTimeFormat("en-CA", { month: "short", timeZone: "UTC" });
+const monthYear = new Intl.DateTimeFormat("en-CA", {
+  month: "short",
+  year: "numeric",
+  timeZone: "UTC",
+});
+
+/** "Dec 11, 2026" from an ISO date or a Date. */
+export const formatDate = (value: string | Date | null | undefined) =>
+  value == null ? "—" : shortDate.format(typeof value === "string" ? parseIso(value) : value);
+/** "Dec 11" */
+export const formatDayMonth = (value: string | Date) =>
+  dayMonth.format(typeof value === "string" ? parseIso(value) : value);
+/** "Dec" from "2026-12" or an ISO date. */
+export const formatMonth = (yearMonth: string) =>
+  monthName.format(parseIso(`${yearMonth.slice(0, 7)}-01`));
+/** "Dec 2026" */
+export const formatMonthYear = (yearMonth: string) =>
+  monthYear.format(parseIso(`${yearMonth.slice(0, 7)}-01`));
+
+/** Today's date as an ISO string in the user's local calendar. */
+export const todayIso = () => {
+  const now = new Date();
+  const pad = (n: number) => String(n).padStart(2, "0");
+  return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
+};
+
+/** Whole days from `from` to `to` (ISO dates); negative when `to` is earlier. */
+export const daysBetween = (from: string, to: string) =>
+  Math.round((parseIso(to).getTime() - parseIso(from).getTime()) / 86_400_000);
+
+/** ISO date `days` after (or before, when negative) `iso`. */
+export const addDays = (iso: string, days: number) => {
+  const date = parseIso(iso);
+  date.setUTCDate(date.getUTCDate() + days);
+  return date.toISOString().slice(0, 10);
+};
+
+/** "2026-12" for the month `offset` months from the month of `iso`. */
+export const monthKey = (iso: string, offset = 0) => {
+  const date = parseIso(iso);
+  date.setUTCDate(1);
+  date.setUTCMonth(date.getUTCMonth() + offset);
+  return date.toISOString().slice(0, 7);
+};
+
+/** "Relative" phrasing for due dates: "Today", "in 3 days", "2 days late". */
+export const formatDue = (dueIso: string, today = todayIso()) => {
+  const diff = daysBetween(today, dueIso);
+  if (diff === 0) return "Today";
+  if (diff === 1) return "Tomorrow";
+  if (diff === -1) return "1 day late";
+  return diff > 0 ? `in ${diff} days` : `${-diff} days late`;
+};
+
+/** Initials for an avatar from a name or email. */
+export const initials = (value: string) => {
+  const name = value.split("@")[0] ?? value;
+  const parts = name.split(/[\s._-]+/).filter(Boolean);
+  return ((parts[0]?.[0] ?? "") + (parts[1]?.[0] ?? "")).toUpperCase() || "?";
+};
+
+/* ------------------------------------------------------------------------------------------ */
+/* Plain-value helpers used by the record and setup screens. Wire values follow               */
+/* packages/domain/src/Common.ts: dates are ISO strings, instants are Date, dimensions are     */
+/* integer sixteenths of an inch. Each shows a dash for a missing value.                       */
+/* ------------------------------------------------------------------------------------------ */
 
 const dash = "—";
 
@@ -78,16 +208,13 @@ export const label = (value: string | null | undefined) => {
 export const text = (value: string | null | undefined) =>
   value == null || value.trim() === "" ? dash : value;
 
-/** Today as an ISO date in the viewer's time zone. */
-export const todayIso = () => {
-  const now = new Date();
-  const offset = now.getTimezoneOffset() * 60_000;
-  return new Date(now.getTime() - offset).toISOString().slice(0, 10);
-};
-
-/** An ISO date `days` after `iso`. */
-export const addDays = (iso: string, days: number) => {
-  const d = new Date(`${iso}T00:00:00Z`);
-  d.setUTCDate(d.getUTCDate() + days);
-  return d.toISOString().slice(0, 10);
-};
+/** The place line of an address, "Thunder Ridge ON P7B 1A1", plus the country unless Canada. */
+export const formatPlace = (a: {
+  readonly city: string;
+  readonly region: string;
+  readonly postcode: string;
+  readonly country: string;
+}): ReadonlyArray<string> =>
+  [[a.city, a.region, a.postcode].filter(Boolean).join(" "), a.country === "CA" ? "" : a.country]
+    .map((line) => line.trim())
+    .filter(Boolean);

@@ -1,0 +1,143 @@
+import { type APIRequestContext, expect, type Page, test } from "@playwright/test";
+import { STAFF_STATE } from "./auth.ts";
+
+test.use({ storageState: STAFF_STATE });
+
+/** A made-up account code (tests only use codes starting with ZZ). */
+const testCode = () =>
+  `ZZ${(Date.now().toString(36) + Math.random().toString(36).slice(2, 4)).toUpperCase().slice(-6)}`;
+
+/** Calls a staff RPC with the signed-in cookies and returns its success value. */
+async function rpc<A = unknown>(
+  request: APIRequestContext,
+  tag: string,
+  payload: unknown,
+): Promise<A> {
+  const response = await request.post("/rpc", {
+    headers: { "content-type": "application/json" },
+    data: { _tag: "Request", id: "1", tag, payload, headers: [] },
+  });
+  const body = await response.text();
+  const messages = JSON.parse(body) as Array<{
+    _tag: string;
+    exit?: { _tag: string; value?: unknown; cause?: unknown };
+  }>;
+  const exit = messages.find((m) => m._tag === "Exit")?.exit;
+  if (exit?._tag !== "Success") throw new Error(`${tag} failed: ${body}`);
+  return exit.value as A;
+}
+
+const isoDaysFromToday = (days: number) => {
+  const d = new Date();
+  d.setDate(d.getDate() + days);
+  const pad = (n: number) => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+};
+
+/** A customer with one approved spec and one open order line due a week ago. */
+async function lateOrder(request: APIRequestContext) {
+  const code = testCode();
+  await rpc(request, "createCustomer", { code, name: `ZZ Orders ${code}` });
+  const spec = await rpc<{ specNo: number }>(request, "createSpec", {
+    customerCode: code,
+    description: "ZZ test carton",
+    length16ths: 293,
+    width16ths: 200,
+    depth16ths: 168,
+  });
+  await rpc(request, "setSpecQtyBreaks", {
+    specNo: spec.specNo,
+    breaks: [{ quantity: 100, priceEach: 1.5 }],
+  });
+  await rpc(request, "setSpecStatus", { specNo: spec.specNo, status: "approved" });
+  const created = await rpc<{ order: { orderNo: number } }>(request, "createOrderFromSpec", {
+    specNo: spec.specNo,
+    quantity: 1000,
+    price: 1.5,
+    dueOn: isoDaysFromToday(-7),
+    customerPo: `ZZPO-${code}`,
+  });
+  return { code, specNo: spec.specNo, orderNo: created.order.orderNo };
+}
+
+async function openOrderBook(page: Page) {
+  await page.goto("/orders");
+  await expect(page.getByRole("heading", { name: "Sales orders" })).toBeVisible();
+  await expect(page.getByRole("table")).toBeVisible();
+}
+
+test("the order book lists an open order and opens it", async ({ page, request }) => {
+  const { code, orderNo } = await lateOrder(request);
+  await openOrderBook(page);
+
+  await page.getByRole("textbox", { name: "Search" }).fill(code);
+  const row = page.getByRole("row").filter({ hasText: String(orderNo) });
+  await expect(row).toBeVisible();
+  await expect(row).toContainText(`ZZPO-${code}`);
+  await expect(row).toContainText("Late");
+  await expect(row).toContainText("7 days late");
+  await expect(row).toContainText("$1,500.00");
+
+  await row.click();
+  await expect(page).toHaveURL(new RegExp(`/orders/${orderNo}$`));
+  await expect(page.getByRole("heading", { level: 1 })).toContainText(String(orderNo));
+  await expect(page.getByText(`PO ZZPO-${code}`)).toBeVisible();
+  const line = page.getByRole("row").filter({ hasText: "ZZ test carton" });
+  await expect(line).toContainText("1,000");
+  await expect(line).toContainText("Late");
+  await expect(page.getByText("Nothing has shipped on this order yet.")).toBeVisible();
+});
+
+test("the status filter and the All orders tab change what is listed", async ({
+  page,
+  request,
+}) => {
+  const { code, orderNo } = await lateOrder(request);
+  await openOrderBook(page);
+  await page.getByRole("textbox", { name: "Search" }).fill(code);
+  const row = page.getByRole("row").filter({ hasText: String(orderNo) });
+  await expect(row).toBeVisible();
+
+  const statusFilter = page.getByRole("button", { name: /^Filter by Status/ });
+  await statusFilter.click();
+  await page.getByRole("option", { name: /Complete/ }).click();
+  await page.keyboard.press("Escape");
+  await expect(row).toHaveCount(0);
+  await expect(page.getByText("No orders match")).toBeVisible();
+
+  // Adding the order's own status brings it back: the filter keeps any selected status.
+  await statusFilter.click();
+  await page.getByRole("option", { name: /^Open/ }).click();
+  await page.keyboard.press("Escape");
+  await expect(row).toBeVisible();
+
+  await page.getByRole("button", { name: "Reset" }).click();
+  await page.getByRole("tab", { name: "All orders" }).click();
+  await expect(page).toHaveURL(/view=all/);
+  await page.getByRole("textbox", { name: "Search" }).fill(code);
+  await expect(row).toBeVisible();
+});
+
+test("cancels an order line after confirming", async ({ page, request }) => {
+  const { orderNo } = await lateOrder(request);
+  await page.goto(`/orders/${orderNo}`);
+  await expect(page.getByRole("heading", { level: 1 })).toContainText(String(orderNo));
+
+  await page.getByRole("button", { name: "Actions for line 1" }).click();
+  await page.getByRole("menuitem", { name: "Cancel line…" }).click();
+  const dialog = page.getByRole("dialog", { name: "Cancel line 1?" });
+  await expect(dialog).toBeVisible();
+  await dialog.getByRole("button", { name: "Cancel line" }).click();
+
+  await expect(page.getByText("Line 1 cancelled")).toBeVisible();
+  const line = page.getByRole("row").filter({ hasText: "ZZ test carton" });
+  await expect(line).toContainText("Cancelled");
+  await expect(page.getByRole("heading", { level: 1 })).toContainText("Cancelled");
+});
+
+test("an unknown order number says so", async ({ page }) => {
+  await page.goto("/orders/999999999");
+  await expect(page.getByText("Order 999999999 doesn't exist")).toBeVisible();
+  await page.getByRole("link", { name: "Order book", exact: true }).click();
+  await expect(page).toHaveURL(/\/orders$/);
+});

@@ -1,0 +1,133 @@
+import * as Effect from "effect/Effect";
+import * as Schema from "effect/Schema";
+import * as SqlClient from "effect/sql/SqlClient";
+import { customerCodes, materialGrades, sundryPartNos, supplierCodes } from "./catalogue.ts";
+
+const decodeCount = Schema.decodeUnknownEffect(Schema.Array(Schema.Struct({ n: Schema.Number })));
+
+/** How many of the seed's customer and supplier accounts exist. */
+export const countSeeded = Effect.gen(function* () {
+  const sql = yield* SqlClient.SqlClient;
+  const rows = yield* sql`
+    SELECT ((SELECT count(*) FROM customers WHERE code IN ${sql.in(customerCodes)})
+          + (SELECT count(*) FROM suppliers WHERE code IN ${sql.in(supplierCodes)}))::float8 AS n
+  `.pipe(Effect.flatMap(decodeCount), Effect.orDie);
+  return rows[0]?.n ?? 0;
+});
+
+/**
+ * Delete everything the seed made for its own accounts, children first, in one
+ * transaction: documents of the seed's customers and suppliers, their specs and parts, and
+ * the board and sundry parts of the seed's grades. Shared master data (reference codes,
+ * flutes, machines, styles, board grades) stays: the seed upserts it, and test data may use
+ * the same rows. Test records (random 10-character `ZZ` codes) are never touched.
+ */
+export const resetSeeded = Effect.gen(function* () {
+  const sql = yield* SqlClient.SqlClient;
+  const c = sql.in(customerCodes);
+  const s = sql.in(supplierCodes);
+  yield* Effect.gen(function* () {
+    yield* sql`
+      CREATE TEMP TABLE seed_parts ON COMMIT DROP AS
+      SELECT id FROM parts
+      WHERE customer_code IN ${c}
+         OR part_no IN ${sql.in(sundryPartNos)}
+         OR (kind = 'board' AND material_id IN (SELECT id FROM materials
+                                               WHERE grade IN ${sql.in(materialGrades)}))
+    `;
+    yield* sql`
+      CREATE TEMP TABLE seed_jobs ON COMMIT DROP AS
+      SELECT wo_no FROM works_orders WHERE part_id IN (SELECT id FROM seed_parts)
+    `;
+    yield* sql`
+      CREATE TEMP TABLE seed_pallets ON COMMIT DROP AS
+      SELECT id FROM pallets WHERE part_id IN (SELECT id FROM seed_parts)
+    `;
+    yield* sql`
+      CREATE TEMP TABLE seed_pos ON COMMIT DROP AS
+      SELECT po_no FROM purchase_orders WHERE supplier_code IN ${s}
+    `;
+
+    // Invoices and credit notes (credits point at invoice lines: one statement drops both).
+    yield* sql`
+      DELETE FROM invoice_lines
+      WHERE invoice_id IN (SELECT id FROM invoices WHERE customer_code IN ${c})
+    `;
+    yield* sql`DELETE FROM invoices WHERE customer_code IN ${c}`;
+    yield* sql`
+      DELETE FROM despatch_pallets WHERE despatch_line_id IN (
+        SELECT l.id FROM despatch_lines l JOIN despatch_notes d ON d.despatch_no = l.despatch_no
+        WHERE d.customer_code IN ${c})
+    `;
+    yield* sql`
+      DELETE FROM despatch_lines
+      WHERE despatch_no IN (SELECT despatch_no FROM despatch_notes WHERE customer_code IN ${c})
+    `;
+    yield* sql`DELETE FROM despatch_notes WHERE customer_code IN ${c}`;
+
+    // Stock.
+    yield* sql`
+      DELETE FROM material_issues
+      WHERE wo_no IN (SELECT wo_no FROM seed_jobs) OR pallet_id IN (SELECT id FROM seed_pallets)
+    `;
+    yield* sql`
+      DELETE FROM stock_movements
+      WHERE pallet_id IN (SELECT id FROM seed_pallets) OR part_id IN (SELECT id FROM seed_parts)
+    `;
+    yield* sql`DELETE FROM pallets WHERE id IN (SELECT id FROM seed_pallets)`;
+    yield* sql`DELETE FROM job_receipts WHERE wo_no IN (SELECT wo_no FROM seed_jobs)`;
+
+    // Purchasing.
+    yield* sql`
+      DELETE FROM goods_receipt_lines
+      WHERE grn_no IN (SELECT grn_no FROM goods_receipts WHERE po_no IN (SELECT po_no FROM seed_pos))
+    `;
+    yield* sql`DELETE FROM goods_receipts WHERE po_no IN (SELECT po_no FROM seed_pos)`;
+    yield* sql`DELETE FROM purchase_order_lines WHERE po_no IN (SELECT po_no FROM seed_pos)`;
+    yield* sql`DELETE FROM purchase_orders WHERE po_no IN (SELECT po_no FROM seed_pos)`;
+
+    // Production.
+    yield* sql`
+      DELETE FROM production_bookings WHERE job_operation_id IN (
+        SELECT id FROM job_operations WHERE wo_no IN (SELECT wo_no FROM seed_jobs))
+    `;
+    yield* sql`DELETE FROM job_operations WHERE wo_no IN (SELECT wo_no FROM seed_jobs)`;
+    yield* sql`DELETE FROM works_orders WHERE wo_no IN (SELECT wo_no FROM seed_jobs)`;
+
+    // Sales.
+    yield* sql`
+      DELETE FROM sales_order_charges
+      WHERE order_no IN (SELECT order_no FROM sales_orders WHERE customer_code IN ${c})
+    `;
+    yield* sql`
+      DELETE FROM sales_order_lines
+      WHERE order_no IN (SELECT order_no FROM sales_orders WHERE customer_code IN ${c})
+    `;
+    yield* sql`DELETE FROM sales_orders WHERE customer_code IN ${c}`;
+    yield* sql`DELETE FROM customer_prices WHERE customer_code IN ${c}`;
+
+    // Specs and parts (finished parts point at spec versions, specs at board parts).
+    yield* sql`DELETE FROM crm_tasks WHERE customer_code IN ${c}`;
+    yield* sql`DELETE FROM customer_activities WHERE customer_code IN ${c}`;
+    yield* sql`
+      DELETE FROM spec_samples
+      WHERE spec_id IN (SELECT id FROM specs WHERE customer_code IN ${c})
+    `;
+    yield* sql`DELETE FROM parts WHERE id IN (SELECT id FROM seed_parts) AND kind = 'finished'`;
+    yield* sql`
+      DELETE FROM spec_versions
+      WHERE spec_id IN (SELECT id FROM specs WHERE customer_code IN ${c})
+    `;
+    yield* sql`DELETE FROM specs WHERE customer_code IN ${c}`;
+    yield* sql`DELETE FROM parts WHERE id IN (SELECT id FROM seed_parts)`;
+
+    // Accounts.
+    yield* sql`DELETE FROM contacts WHERE customer_code IN ${c}`;
+    yield* sql`DELETE FROM delivery_addresses WHERE customer_code IN ${c}`;
+    yield* sql`DELETE FROM customers WHERE code IN ${c}`;
+    yield* sql`DELETE FROM supplier_materials WHERE supplier_code IN ${s}`;
+    yield* sql`DELETE FROM supplier_contacts WHERE supplier_code IN ${s}`;
+    yield* sql`DELETE FROM supplier_addresses WHERE supplier_code IN ${s}`;
+    yield* sql`DELETE FROM suppliers WHERE code IN ${s}`;
+  }).pipe(sql.withTransaction, Effect.orDie);
+});

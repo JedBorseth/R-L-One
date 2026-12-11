@@ -1,0 +1,220 @@
+import { useAtomValue } from "@effect/atom-react";
+import type { DespatchDetail } from "@rl-one/domain";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
+import { MapPinIcon, ReceiptTextIcon, TruckIcon } from "lucide-react";
+import type { ReactNode } from "react";
+import { Code, StatusBadge } from "@/components/app/page";
+import { ScrollArea } from "@/components/ui/scroll-area";
+import {
+  Sheet,
+  SheetContent,
+  SheetDescription,
+  SheetHeader,
+  SheetTitle,
+} from "@/components/ui/sheet";
+import { Skeleton } from "@/components/ui/skeleton";
+import { formatDate, formatMoney, formatNumber } from "@/lib/format";
+import { despatchAtom } from "@/rpc/despatch";
+import {
+  despatchStatusLabels,
+  despatchStatusTones,
+  invoiceStatusLabels,
+  invoiceStatusTones,
+} from "./model";
+
+/** A despatch note: its lines, delivery address and the invoice it raised. */
+export function DespatchSheet({
+  despatchNo,
+  onOpenChange,
+}: {
+  readonly despatchNo: number | null;
+  readonly onOpenChange: (open: boolean) => void;
+}) {
+  return (
+    <Sheet open={despatchNo !== null} onOpenChange={onOpenChange}>
+      <SheetContent
+        className="w-full gap-0 p-0 sm:max-w-xl"
+        onOpenAutoFocus={(e) => e.preventDefault()}
+      >
+        {despatchNo !== null && <DespatchSheetBody despatchNo={despatchNo} />}
+      </SheetContent>
+    </Sheet>
+  );
+}
+
+function DespatchSheetBody({ despatchNo }: { readonly despatchNo: number }) {
+  const result = useAtomValue(despatchAtom(despatchNo));
+  return AsyncResult.builder(result)
+    .onInitial(() => (
+      <>
+        <SheetHeader className="border-b px-6 pt-6 pb-5">
+          <SheetTitle className="font-mono text-lg">Despatch {despatchNo}</SheetTitle>
+          <SheetDescription>Loading…</SheetDescription>
+        </SheetHeader>
+        <div className="space-y-3 px-6 py-5">
+          <Skeleton className="h-20 w-full" />
+          <Skeleton className="h-9 w-full" />
+          <Skeleton className="h-9 w-full opacity-60" />
+        </div>
+      </>
+    ))
+    .onFailure(() => (
+      <SheetHeader className="px-6 pt-6">
+        <SheetTitle className="font-mono text-lg">Despatch {despatchNo}</SheetTitle>
+        <SheetDescription className="text-critical-ink">
+          Couldn't load this despatch note.
+        </SheetDescription>
+      </SheetHeader>
+    ))
+    .onSuccess((d) => <DespatchDetailView despatch={d} />)
+    .render();
+}
+
+function DespatchDetailView({ despatch: d }: { readonly despatch: DespatchDetail }) {
+  return (
+    <>
+      <SheetHeader className="gap-3 border-b px-6 pt-6 pb-5">
+        <div className="flex flex-wrap items-center gap-2 pr-8">
+          <StatusBadge tone={despatchStatusTones[d.status]}>
+            {despatchStatusLabels[d.status]}
+          </StatusBadge>
+          {d.invoiceStatus && (
+            <StatusBadge tone={invoiceStatusTones[d.invoiceStatus]}>
+              Invoice {invoiceStatusLabels[d.invoiceStatus].toLowerCase()}
+            </StatusBadge>
+          )}
+        </div>
+        <div className="space-y-1">
+          <SheetTitle className="font-mono text-lg tracking-tight">
+            Despatch {d.despatchNo}
+          </SheetTitle>
+          <SheetDescription>
+            <span className="text-foreground">{d.customerName}</span>
+            {" · "}
+            <span className="font-mono text-xs">{d.customerCode}</span>
+            {" · "}
+            {formatDate(d.despatchDate)}
+          </SheetDescription>
+        </div>
+      </SheetHeader>
+      <ScrollArea className="min-h-0 flex-1">
+        <div className="space-y-7 px-6 py-5">
+          <dl className="bg-border grid grid-cols-3 gap-px overflow-hidden rounded-lg border">
+            <Figure label="Lines" value={formatNumber(d.lineCount)} />
+            <Figure label="Quantity" value={formatNumber(d.totalQuantity)} />
+            <Figure
+              label="Invoice total"
+              value={d.invoiceTotal === null ? "—" : formatMoney(d.invoiceTotal)}
+            />
+          </dl>
+
+          <div className="grid gap-4 sm:grid-cols-2">
+            <InfoBlock icon={MapPinIcon} title="Deliver to">
+              {d.deliveryAddress ? (
+                <>
+                  <p className="text-foreground font-medium">{d.deliveryAddress.name}</p>
+                  {d.deliveryAddress.addressLines.map((line) => (
+                    <p key={line}>{line}</p>
+                  ))}
+                  {d.deliveryAddress.postcode && <p>{d.deliveryAddress.postcode}</p>}
+                </>
+              ) : (
+                <p>Customer's main address</p>
+              )}
+            </InfoBlock>
+            <InfoBlock icon={ReceiptTextIcon} title="Invoice">
+              {d.invoiceNo ? (
+                <>
+                  <p>
+                    <Code>{d.invoiceNo}</Code>
+                  </p>
+                  <p>Same number as the despatch note</p>
+                </>
+              ) : (
+                <p>No invoice raised</p>
+              )}
+            </InfoBlock>
+            {(d.haulier || d.narrative) && (
+              <InfoBlock icon={TruckIcon} title="Haulier and notes" className="sm:col-span-2">
+                {d.haulier && <p className="text-foreground">{d.haulier}</p>}
+                {d.narrative && <p className="whitespace-pre-line">{d.narrative}</p>}
+              </InfoBlock>
+            )}
+          </div>
+
+          <section>
+            <h3 className="mb-2.5 text-sm font-semibold tracking-[-0.01em]">Lines</h3>
+            <div className="overflow-hidden rounded-lg border">
+              <table className="w-full text-sm">
+                <thead className="bg-muted/40 text-muted-foreground text-xs">
+                  <tr className="[&>th]:h-8 [&>th]:px-3 [&>th]:font-medium">
+                    <th className="text-left">Order</th>
+                    <th className="text-left">Part</th>
+                    <th className="text-right">Qty</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {d.lines.map((l) => (
+                    <tr key={l.id} className="border-t [&>td]:px-3 [&>td]:py-2.5 [&>td]:align-top">
+                      <td>
+                        <Code>
+                          {l.orderNo}/{l.lineNo}
+                        </Code>
+                        {l.customerPo && (
+                          <p className="text-muted-foreground text-xs">PO {l.customerPo}</p>
+                        )}
+                      </td>
+                      <td>
+                        <Code>{l.partNo}</Code>
+                        <p className="text-muted-foreground max-w-64 truncate text-xs">
+                          {l.description}
+                        </p>
+                      </td>
+                      <td className="text-right">
+                        <p className="font-medium tabular">{formatNumber(l.quantity)}</p>
+                        {l.completeLine && (
+                          <p className="text-muted-foreground text-xs">Line complete</p>
+                        )}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </section>
+        </div>
+      </ScrollArea>
+    </>
+  );
+}
+
+function Figure({ label, value }: { readonly label: string; readonly value: ReactNode }) {
+  return (
+    <div className="bg-card px-3.5 py-3">
+      <dt className="text-muted-foreground text-xs">{label}</dt>
+      <dd className="mt-1 text-[15px] font-semibold tabular">{value}</dd>
+    </div>
+  );
+}
+
+function InfoBlock({
+  icon: Icon,
+  title,
+  children,
+  className,
+}: {
+  readonly icon: typeof MapPinIcon;
+  readonly title: string;
+  readonly children: ReactNode;
+  readonly className?: string;
+}) {
+  return (
+    <div className={className}>
+      <div className="text-muted-foreground mb-1.5 flex items-center gap-1.5 text-xs font-medium">
+        <Icon className="size-3.5" />
+        {title}
+      </div>
+      <div className="text-muted-foreground space-y-0.5 text-sm">{children}</div>
+    </div>
+  );
+}

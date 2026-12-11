@@ -1,0 +1,609 @@
+import { useAtomValue } from "@effect/atom-react";
+import type { DespatchSummary } from "@rl-one/domain";
+import { ClientOnly, createFileRoute } from "@tanstack/react-router";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
+import {
+  AlertTriangleIcon,
+  CalendarClockIcon,
+  CoinsIcon,
+  PackageCheckIcon,
+  TruckIcon,
+  XIcon,
+} from "lucide-react";
+import { createContext, useContext, useMemo, useState } from "react";
+import {
+  Code,
+  EmptyMessage,
+  Page,
+  PageHeader,
+  Panel,
+  StatCard,
+  StatusBadge,
+} from "@/components/app/page";
+import {
+  DataTable,
+  DataTableColumnHeader,
+  DataTablePagination,
+  DataTableSkeleton,
+  DataTableToolbar,
+  useDataTable,
+} from "@/components/data-table/data-table";
+import { createDataTableColumns } from "@/components/data-table/features";
+import { CreateDespatchDialog } from "@/components/despatch/create-despatch-dialog";
+import { DespatchSheet } from "@/components/despatch/despatch-sheet";
+import {
+  buildReadyRows,
+  despatchStatusLabels,
+  despatchStatusTones,
+  dueBucketLabels,
+  invoiceStatusLabels,
+  invoiceStatusTones,
+  type ReadyRow,
+  startOfWeek,
+} from "@/components/despatch/model";
+import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
+import { Skeleton } from "@/components/ui/skeleton";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
+import {
+  formatDate,
+  formatDue,
+  formatInteger,
+  formatMoney,
+  formatMoneyCompact,
+  formatNumber,
+  todayIso,
+} from "@/lib/format";
+import { cn } from "@/lib/utils";
+import { despatchableLinesAtom, despatchesAtom, outstandingOrderLinesAtom } from "@/rpc/despatch";
+
+export const Route = createFileRoute("/_staff/despatch/")({ component: DespatchPage });
+
+function DespatchPage() {
+  return (
+    <ClientOnly fallback={<DespatchSkeleton />}>
+      <DespatchScreen />
+    </ClientOnly>
+  );
+}
+
+function Header() {
+  return (
+    <PageHeader
+      title="Despatch"
+      description="Ship finished stock against open order lines. Each despatch note raises its invoice."
+    />
+  );
+}
+
+function DespatchSkeleton() {
+  return (
+    <Page>
+      <Header />
+      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        {[0, 1, 2, 3].map((i) => (
+          <Skeleton key={i} className="h-[118px] rounded-xl" />
+        ))}
+      </div>
+      <Panel>
+        <DataTableSkeleton columns={7} />
+      </Panel>
+    </Page>
+  );
+}
+
+/* -------------------------------------------------------------------------------------------- */
+/* Selection: one customer per despatch note                                                    */
+/* -------------------------------------------------------------------------------------------- */
+
+interface Selection {
+  readonly selected: ReadonlySet<string>;
+  readonly customerCode: string | null;
+  readonly toggle: (row: ReadyRow) => void;
+}
+
+const SelectionContext = createContext<Selection | null>(null);
+
+function SelectCell({ row }: { readonly row: ReadyRow }) {
+  const selection = useContext(SelectionContext);
+  if (!selection) return null;
+  const checked = selection.selected.has(row.id);
+  const blocked = selection.customerCode !== null && selection.customerCode !== row.customerCode;
+  const box = (
+    <Checkbox
+      checked={checked}
+      disabled={blocked || row.shipQty <= 0}
+      onCheckedChange={() => selection.toggle(row)}
+      onClick={(e) => e.stopPropagation()}
+      aria-label={`Select line ${row.orderRef}`}
+    />
+  );
+  if (!blocked) return box;
+  return (
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <span className="inline-flex">{box}</span>
+      </TooltipTrigger>
+      <TooltipContent>One customer per despatch note</TooltipContent>
+    </Tooltip>
+  );
+}
+
+/* -------------------------------------------------------------------------------------------- */
+/* Ready to despatch                                                                            */
+/* -------------------------------------------------------------------------------------------- */
+
+const readyHelper = createDataTableColumns<ReadyRow>();
+
+const dueOptions = (["late", "week", "later"] as const).map((v) => ({
+  value: v,
+  label: dueBucketLabels[v],
+}));
+
+const readyColumns = readyHelper.columns([
+  readyHelper.display({
+    id: "select",
+    header: () => <span className="sr-only">Select</span>,
+    cell: (info) => <SelectCell row={info.row.original} />,
+    enableHiding: false,
+    meta: { cellClassName: "w-10 pr-0" },
+  }),
+  readyHelper.accessor("customerName", {
+    header: ({ column }) => <DataTableColumnHeader column={column} title="Customer" />,
+    cell: (info) => (
+      <span className="flex max-w-[15rem] items-baseline gap-2" title={info.getValue()}>
+        <span className="truncate font-medium">{info.getValue()}</span>
+        <Code className="text-muted-foreground">{info.row.original.customerCode}</Code>
+      </span>
+    ),
+    filterFn: "oneOf",
+    meta: { label: "Customer", facet: {} },
+  }),
+  readyHelper.accessor("orderRef", {
+    header: ({ column }) => <DataTableColumnHeader column={column} title="Order / line" />,
+    cell: (info) => <Code>{info.getValue()}</Code>,
+    sortFn: "alphanumeric",
+    meta: { label: "Order / line" },
+  }),
+  readyHelper.accessor("partNo", {
+    header: ({ column }) => <DataTableColumnHeader column={column} title="Part" />,
+    cell: (info) => (
+      <div className="flex max-w-[18rem] flex-col">
+        <Code>{info.getValue()}</Code>
+        <span className="text-muted-foreground truncate text-xs">
+          {info.row.original.description}
+        </span>
+      </div>
+    ),
+    meta: { label: "Part" },
+  }),
+  readyHelper.accessor("customerPo", {
+    header: ({ column }) => <DataTableColumnHeader column={column} title="Customer PO" />,
+    cell: (info) =>
+      info.getValue() ? (
+        <span className="text-muted-foreground">{info.getValue()}</span>
+      ) : (
+        <span className="text-muted-foreground/60">—</span>
+      ),
+    meta: { label: "Customer PO" },
+  }),
+  readyHelper.accessor("dueBucket", {
+    id: "due",
+    header: ({ column }) => <DataTableColumnHeader column={column} title="Due" />,
+    sortFn: (a: { original: ReadyRow }, b: { original: ReadyRow }) =>
+      a.original.dueOn.localeCompare(b.original.dueOn),
+    cell: (info) => {
+      const row = info.row.original;
+      return (
+        <div className="flex flex-col">
+          <span>{formatDate(row.dueOn)}</span>
+          <span
+            className={cn(
+              "text-xs",
+              row.dueBucket === "late" ? "text-critical-ink font-medium" : "text-muted-foreground",
+            )}
+          >
+            {formatDue(row.dueOn)}
+          </span>
+        </div>
+      );
+    },
+    filterFn: "oneOf",
+    meta: { label: "Due", facet: { options: dueOptions } },
+  }),
+  readyHelper.accessor("outstanding", {
+    header: ({ column }) => <DataTableColumnHeader column={column} title="Outstanding" />,
+    cell: (info) => <span className="text-muted-foreground">{formatNumber(info.getValue())}</span>,
+    meta: { label: "Outstanding", align: "right" },
+  }),
+  readyHelper.accessor("available", {
+    header: ({ column }) => <DataTableColumnHeader column={column} title="In stock" />,
+    cell: (info) => <Availability row={info.row.original} />,
+    meta: { label: "In stock", align: "right" },
+  }),
+  readyHelper.accessor("valueReady", {
+    header: ({ column }) => <DataTableColumnHeader column={column} title="Value ready" />,
+    cell: (info) => {
+      const v = info.getValue();
+      return v === null ? (
+        <span className="text-muted-foreground/60">—</span>
+      ) : (
+        <span className="font-medium">{formatMoney(v)}</span>
+      );
+    },
+    meta: { label: "Value ready", align: "right" },
+  }),
+]);
+
+/** Stock against outstanding: a small coverage bar and the figure. */
+function Availability({ row }: { readonly row: ReadyRow }) {
+  const covered = row.outstanding > 0 ? Math.min(1, row.available / row.outstanding) : 1;
+  const full = covered >= 1;
+  return (
+    <div className="flex items-center justify-end gap-2.5">
+      <div className="bg-muted hidden h-1.5 w-12 overflow-hidden rounded-full md:block" aria-hidden>
+        <div
+          className={cn("h-full rounded-full", full ? "bg-success" : "bg-warning")}
+          style={{ width: `${covered * 100}%` }}
+        />
+      </div>
+      <span className={cn("font-medium tabular", !full && "text-warning-ink")}>
+        {formatNumber(row.available)}
+      </span>
+    </div>
+  );
+}
+
+/* -------------------------------------------------------------------------------------------- */
+/* History                                                                                      */
+/* -------------------------------------------------------------------------------------------- */
+
+const historyHelper = createDataTableColumns<DespatchSummary>();
+
+const statusOptions = (["confirmed", "cancelled"] as const).map((v) => ({
+  value: v,
+  label: despatchStatusLabels[v],
+}));
+
+const historyColumns = historyHelper.columns([
+  historyHelper.accessor("despatchNo", {
+    header: ({ column }) => <DataTableColumnHeader column={column} title="Despatch" />,
+    cell: (info) => <Code>{info.getValue()}</Code>,
+    meta: { label: "Despatch" },
+  }),
+  historyHelper.accessor("despatchDate", {
+    header: ({ column }) => <DataTableColumnHeader column={column} title="Date" />,
+    cell: (info) => formatDate(info.getValue()),
+    meta: { label: "Date" },
+  }),
+  historyHelper.accessor("customerName", {
+    header: ({ column }) => <DataTableColumnHeader column={column} title="Customer" />,
+    cell: (info) => (
+      <span className="flex max-w-[16rem] items-baseline gap-2" title={info.getValue()}>
+        <span className="truncate font-medium">{info.getValue()}</span>
+        <Code className="text-muted-foreground">{info.row.original.customerCode}</Code>
+      </span>
+    ),
+    filterFn: "oneOf",
+    meta: { label: "Customer", facet: {} },
+  }),
+  historyHelper.accessor("lineCount", {
+    header: ({ column }) => <DataTableColumnHeader column={column} title="Lines" />,
+    cell: (info) => formatInteger(info.getValue()),
+    meta: { label: "Lines", align: "right" },
+  }),
+  historyHelper.accessor("totalQuantity", {
+    header: ({ column }) => <DataTableColumnHeader column={column} title="Quantity" />,
+    cell: (info) => <span className="text-muted-foreground">{formatNumber(info.getValue())}</span>,
+    meta: { label: "Quantity", align: "right" },
+  }),
+  historyHelper.accessor("invoiceTotal", {
+    header: ({ column }) => <DataTableColumnHeader column={column} title="Value" />,
+    cell: (info) => {
+      const v = info.getValue();
+      return v === null ? (
+        <span className="text-muted-foreground/60">—</span>
+      ) : (
+        <span className="font-medium">{formatMoney(v)}</span>
+      );
+    },
+    meta: { label: "Value", align: "right" },
+  }),
+  historyHelper.accessor("invoiceStatus", {
+    header: ({ column }) => <DataTableColumnHeader column={column} title="Invoice" />,
+    cell: (info) => {
+      const s = info.getValue();
+      return s ? (
+        <StatusBadge tone={invoiceStatusTones[s]}>{invoiceStatusLabels[s]}</StatusBadge>
+      ) : (
+        <span className="text-muted-foreground/60">—</span>
+      );
+    },
+    meta: { label: "Invoice" },
+  }),
+  historyHelper.accessor("status", {
+    header: ({ column }) => <DataTableColumnHeader column={column} title="Status" />,
+    cell: (info) => (
+      <StatusBadge tone={despatchStatusTones[info.getValue()]}>
+        {despatchStatusLabels[info.getValue()]}
+      </StatusBadge>
+    ),
+    filterFn: "oneOf",
+    meta: { label: "Status", facet: { options: statusOptions } },
+  }),
+]);
+
+/* -------------------------------------------------------------------------------------------- */
+
+function DespatchScreen() {
+  const today = todayIso();
+  const linesResult = useAtomValue(despatchableLinesAtom);
+  const orderLinesResult = useAtomValue(outstandingOrderLinesAtom);
+  const historyResult = useAtomValue(despatchesAtom);
+
+  const lines = AsyncResult.isSuccess(linesResult) ? linesResult.value : undefined;
+  const orderLines = AsyncResult.isSuccess(orderLinesResult) ? orderLinesResult.value : undefined;
+  const history = AsyncResult.isSuccess(historyResult) ? historyResult.value : undefined;
+
+  const readyRows = useMemo(
+    () => (lines ? buildReadyRows(lines, orderLines, today) : undefined),
+    [lines, orderLines, today],
+  );
+
+  const readyTable = useDataTable({
+    data: readyRows,
+    columns: readyColumns,
+    getRowId: (r) => r.id,
+    initialState: { sorting: [{ id: "due", desc: false }] },
+  });
+  const historyTable = useDataTable({
+    data: history,
+    columns: historyColumns,
+    getRowId: (d) => String(d.despatchNo),
+    initialState: { sorting: [{ id: "despatchNo", desc: true }] },
+  });
+
+  const [selected, setSelected] = useState<ReadonlySet<string>>(new Set());
+  const [confirming, setConfirming] = useState(false);
+  const [openDespatch, setOpenDespatch] = useState<number | null>(null);
+  const [tab, setTab] = useState("ready");
+
+  // Drop selections for lines that are no longer ready (shipped, or the stock went).
+  const selectedRows = readyRows?.filter((r) => selected.has(r.id)) ?? [];
+  const selectedCustomer = selectedRows[0]?.customerCode ?? null;
+
+  const selection = useMemo<Selection>(
+    () => ({
+      selected,
+      customerCode: selectedCustomer,
+      toggle: (row) =>
+        setSelected((prev) => {
+          const next = new Set(prev);
+          if (next.has(row.id)) next.delete(row.id);
+          else next.add(row.id);
+          return next;
+        }),
+    }),
+    [selected, selectedCustomer],
+  );
+
+  const showBar = selectedRows.length > 0 && tab === "ready";
+
+  return (
+    <Page className={cn(showBar && "pb-24 lg:pb-24")}>
+      <Header />
+      <DespatchStats readyRows={readyRows} history={history} today={today} />
+
+      <Tabs value={tab} onValueChange={setTab} className="gap-4">
+        <TabsList>
+          <TabsTrigger value="ready">
+            Ready to despatch
+            {readyRows && <TabCount>{readyRows.length}</TabCount>}
+          </TabsTrigger>
+          <TabsTrigger value="history">
+            History
+            {history && <TabCount>{history.length >= 500 ? "500+" : history.length}</TabCount>}
+          </TabsTrigger>
+        </TabsList>
+
+        <TabsContent value="ready">
+          <Panel contentClassName="space-y-4">
+            {AsyncResult.builder(linesResult)
+              .onInitial(() => <DataTableSkeleton columns={7} />)
+              .onFailure(() => <FailedMessage what="the lines ready to despatch" />)
+              .onSuccess(() => (
+                <SelectionContext.Provider value={selection}>
+                  <DataTableToolbar table={readyTable} searchPlaceholder="Search lines…" />
+                  <DataTable
+                    table={readyTable}
+                    onRowClick={(row) => {
+                      if (row.original.shipQty <= 0) return;
+                      if (selectedCustomer && selectedCustomer !== row.original.customerCode)
+                        return;
+                      selection.toggle(row.original);
+                    }}
+                    emptyState={
+                      <EmptyMessage
+                        icon={PackageCheckIcon}
+                        title="Nothing ready to ship"
+                        description="Open order lines show here once finished stock is on a pallet."
+                      />
+                    }
+                  />
+                  <DataTablePagination table={readyTable} />
+                </SelectionContext.Provider>
+              ))
+              .render()}
+          </Panel>
+        </TabsContent>
+
+        <TabsContent value="history">
+          <Panel contentClassName="space-y-4">
+            {AsyncResult.builder(historyResult)
+              .onInitial(() => <DataTableSkeleton columns={7} />)
+              .onFailure(() => <FailedMessage what="despatch history" />)
+              .onSuccess(() => (
+                <>
+                  <DataTableToolbar table={historyTable} searchPlaceholder="Search despatches…" />
+                  <DataTable
+                    table={historyTable}
+                    onRowClick={(row) => setOpenDespatch(row.original.despatchNo)}
+                    emptyState={
+                      <EmptyMessage
+                        icon={TruckIcon}
+                        title="No despatches yet"
+                        description="Despatch notes appear here as lines ship."
+                      />
+                    }
+                  />
+                  <DataTablePagination table={historyTable} />
+                </>
+              ))
+              .render()}
+          </Panel>
+        </TabsContent>
+      </Tabs>
+
+      {showBar && (
+        <SelectionBar
+          rows={selectedRows}
+          onClear={() => setSelected(new Set())}
+          onDespatch={() => setConfirming(true)}
+        />
+      )}
+
+      <CreateDespatchDialog
+        rows={selectedRows}
+        open={confirming}
+        onOpenChange={setConfirming}
+        onCreated={(despatchNo) => {
+          setConfirming(false);
+          setSelected(new Set());
+          setOpenDespatch(despatchNo);
+        }}
+      />
+      <DespatchSheet
+        despatchNo={openDespatch}
+        onOpenChange={(open) => !open && setOpenDespatch(null)}
+      />
+    </Page>
+  );
+}
+
+function TabCount({ children }: { readonly children: React.ReactNode }) {
+  return (
+    <span className="bg-muted-foreground/10 text-muted-foreground ml-1 rounded-full px-1.5 font-mono text-[11px] leading-[18px] tabular">
+      {children}
+    </span>
+  );
+}
+
+/** Floating bar for the lines picked to ship together. */
+function SelectionBar({
+  rows,
+  onClear,
+  onDespatch,
+}: {
+  readonly rows: ReadonlyArray<ReadyRow>;
+  readonly onClear: () => void;
+  readonly onDespatch: () => void;
+}) {
+  const first = rows[0];
+  const value = rows.reduce((sum, r) => sum + (r.valueReady ?? 0), 0);
+  return (
+    <div className="pointer-events-none fixed inset-x-0 bottom-6 z-20 flex justify-center px-4 md:left-[var(--sidebar-width)]">
+      <div className="bg-popover text-popover-foreground shadow-card pointer-events-auto flex items-center gap-3 rounded-xl border py-2 pr-2 pl-4 text-sm shadow-lg">
+        <span className="font-medium tabular">
+          {rows.length} {rows.length === 1 ? "line" : "lines"}
+        </span>
+        <span className="text-muted-foreground hidden sm:inline">
+          {first?.customerName} · {formatMoney(value)}
+        </span>
+        <Button variant="ghost" size="sm" onClick={onClear} aria-label="Clear selection">
+          <XIcon />
+          Clear
+        </Button>
+        <Button size="sm" onClick={onDespatch}>
+          <TruckIcon />
+          Create despatch…
+        </Button>
+      </div>
+    </div>
+  );
+}
+
+function DespatchStats({
+  readyRows,
+  history,
+  today,
+}: {
+  readonly readyRows: ReadonlyArray<ReadyRow> | undefined;
+  readonly history: ReadonlyArray<DespatchSummary> | undefined;
+  readonly today: string;
+}) {
+  const ready = readyRows?.filter((r) => r.shipQty > 0);
+  const readyValue = ready?.reduce((s, r) => s + (r.valueReady ?? 0), 0);
+  const customers = ready ? new Set(ready.map((r) => r.customerCode)).size : undefined;
+  const late = readyRows?.filter((r) => r.dueBucket === "late");
+  const weekStart = startOfWeek(today);
+  const thisWeek = history?.filter((d) => d.status === "confirmed" && d.despatchDate >= weekStart);
+  const thisWeekValue = thisWeek?.reduce((s, d) => s + (d.invoiceTotal ?? 0), 0);
+
+  return (
+    <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+      <StatCard
+        label="Lines ready"
+        icon={PackageCheckIcon}
+        value={ready === undefined ? <ValueSkeleton /> : formatInteger(ready.length)}
+        footer={
+          customers === undefined
+            ? undefined
+            : `${formatInteger(customers)} ${customers === 1 ? "customer" : "customers"}`
+        }
+      />
+      <StatCard
+        label="Value ready"
+        icon={CoinsIcon}
+        value={readyValue === undefined ? <ValueSkeleton /> : formatMoneyCompact(readyValue)}
+        footer="At order prices, stock on hand"
+      />
+      <StatCard
+        label="Late lines ready"
+        icon={AlertTriangleIcon}
+        value={late === undefined ? <ValueSkeleton /> : formatInteger(late.length)}
+        footer={
+          late === undefined ? undefined : late.length === 0 ? (
+            <StatusBadge tone="success">Nothing overdue</StatusBadge>
+          ) : (
+            <StatusBadge tone="critical">Past due date</StatusBadge>
+          )
+        }
+      />
+      <StatCard
+        label="Despatched this week"
+        icon={CalendarClockIcon}
+        value={thisWeek === undefined ? <ValueSkeleton /> : formatInteger(thisWeek.length)}
+        footer={
+          thisWeekValue === undefined
+            ? undefined
+            : `${formatMoney(thisWeekValue)} invoiced since ${formatDate(weekStart)}`
+        }
+      />
+    </div>
+  );
+}
+
+function ValueSkeleton() {
+  return <Skeleton className="h-7 w-24" />;
+}
+
+function FailedMessage({ what }: { readonly what: string }) {
+  return (
+    <EmptyMessage
+      icon={AlertTriangleIcon}
+      title={`Couldn't load ${what}`}
+      description="Check your connection and reload the page."
+    />
+  );
+}

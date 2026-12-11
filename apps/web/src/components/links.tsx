@@ -39,7 +39,7 @@ export function SpecLink({
     <Link
       to="/specs/$specNo"
       params={{ specNo: String(specNo) }}
-      search={versionNo == null ? {} : { version: Number(versionNo) }}
+      search={versionNo == null ? {} : { v: Number(versionNo) }}
       className={linkClass}
     >
       {children ?? (versionNo == null ? specNo : `${specNo}/${versionNo}`)}
@@ -57,7 +57,7 @@ export function OrderLink({ orderNo, children }: { orderNo: Key; children?: Reac
 
 export function JobLink({ woNo, children }: { woNo: Key; children?: ReactNode }) {
   return (
-    <Link to="/jobs/$woNo" params={{ woNo: String(woNo) }} className={linkClass}>
+    <Link to="/production/$woNo" params={{ woNo: String(woNo) }} className={linkClass}>
       {children ?? woNo}
     </Link>
   );
@@ -65,7 +65,7 @@ export function JobLink({ woNo, children }: { woNo: Key; children?: ReactNode })
 
 export function PurchaseOrderLink({ poNo, children }: { poNo: Key; children?: ReactNode }) {
   return (
-    <Link to="/purchase-orders/$poNo" params={{ poNo: String(poNo) }} className={linkClass}>
+    <Link to="/purchasing/$poNo" params={{ poNo: String(poNo) }} className={linkClass}>
       {children ?? poNo}
     </Link>
   );

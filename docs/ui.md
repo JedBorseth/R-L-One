@@ -1,0 +1,128 @@
+# Staff UI conventions
+
+How RL One's staff screens look and are built. Read this before adding or restyling a page
+under `apps/web/src/routes/_staff/`.
+
+## Look
+
+- **Shell**: an inset sidebar (`components/app/app-sidebar.tsx`) on a warm off-white plane, with
+  the page content on a floating white panel. The top bar (`app-header.tsx`) shows breadcrumbs
+  derived from the URL, a ⌘K command menu and a theme toggle. New top-level screens go in
+  `components/app/nav.ts`; the sidebar, command menu and breadcrumbs read it.
+- **Type**: Inter (UI) and JetBrains Mono (codes, order numbers). Page titles are 24px semibold
+  with tight tracking; panel titles 14px semibold; table text 14px; secondary text muted.
+- **Colour**: neutral warm greys, ink-black primary buttons, and one brand colour, kraft amber
+  (`text-brand`, `bg-brand`, `bg-brand-soft`), used sparingly: active nav icon, the logo, focus.
+  Status colours (`success`, `warning`, `serious`, `critical`, `info`, each with `-soft` and
+  `-ink`) are reserved for state and always come with a label (use `StatusBadge`). Chart series
+  use `--chart-1..8` in fixed order; never reuse a status colour as a series colour.
+- **Surfaces**: use `Panel` (white card with a hairline ring, `shadow-card`), not raw `Card`
+  with borders. Spacing between blocks is `gap-6`; inside panels `p-5`.
+- Dark mode is first-class: never hard-code colours, use the tokens in `src/styles.css`.
+
+## Building blocks
+
+| Need | Use |
+| --- | --- |
+| Page frame and title | `Page`, `PageHeader` from `components/app/page.tsx` |
+| Headline numbers | `StatCard` (label, value, optional delta and `Sparkline`) |
+| Status pill | `StatusBadge tone="success"…` (dot + label) |
+| Account codes, order numbers | `Code` (monospace) |
+| Empty or failed list | `EmptyMessage` |
+| Lists | TanStack Table via `components/data-table/` (below) |
+| Charts | TanStack Charts via `components/charts/charts.tsx` (below) |
+| Forms | TanStack Form via `components/form.tsx` (below) |
+| Formatting | `lib/format.ts`: `formatMoney`, `formatMoneyCompact`, `formatDate`, `formatDue`, … |
+| Primitives | shadcn in `components/ui/` (Dialog, Sheet, Tabs, DropdownMenu, Select, Tooltip, …). Add more with `pnpm --filter @rl-one/web exec shadcn add <name>`; then replace any `from "cn"` import it writes with `from "@/lib/utils"` and run `pnpm format`. |
+
+### Tables (TanStack Table v9)
+
+Every list uses one feature set (`dataTableFeatures`: sorting, global search, faceted filters,
+column visibility, pagination), processed in the browser over the rows the RPC returned.
+
+```tsx
+const columnHelper = createDataTableColumns<SalesOrderSummary>(); // module scope
+const columns = columnHelper.columns([
+  columnHelper.accessor("orderNo", {
+    header: ({ column }) => <DataTableColumnHeader column={column} title="Order" />,
+    cell: (info) => <Code>{info.getValue()}</Code>,
+    meta: { label: "Order" },
+  }),
+  columnHelper.accessor("status", {
+    header: ({ column }) => <DataTableColumnHeader column={column} title="Status" />,
+    cell: (info) => <OrderStatusBadge status={info.getValue()} />,
+    filterFn: "oneOf",          // required for a faceted filter
+    meta: { label: "Status", facet: { options: statusOptions } },
+  }),
+  columnHelper.accessor("orderValue", {
+    header: ({ column }) => <DataTableColumnHeader column={column} title="Value" />,
+    cell: (info) => formatMoney(info.getValue()),
+    meta: { label: "Value", align: "right" },
+  }),
+]);
+
+function Orders({ rows }: { rows: ReadonlyArray<SalesOrderSummary> }) {
+  const table = useDataTable({ data: rows, columns, getRowId: (r) => String(r.orderNo) });
+  return (
+    <Panel contentClassName="space-y-4">
+      <DataTableToolbar table={table} searchPlaceholder="Search orders…" />
+      <DataTable table={table} onRowClick={(row) => navigate(...)} />
+      <DataTablePagination table={table} />
+    </Panel>
+  );
+}
+```
+
+Keep `columns` at module scope. Show `DataTableSkeleton` while loading.
+
+Some record and setup screens (CRM tasks, setup code tables, progress) still use the simpler
+view-only blocks in `components/`: `page.tsx`, `data-table.tsx` (a plain column list),
+`query-view.tsx`, `detail-list.tsx`, `status-badge.tsx` and the cross-links in `links.tsx`.
+Wrap them in a `Panel` when you put them on a restyled page, and move a list to the TanStack
+table above when it needs search or filters. Every screen in `nav.ts` must also be listed in
+`apps/e2e/tests/navigation.spec.ts`.
+
+### Charts (TanStack Charts)
+
+`TrendChart` (line + area wash, one measure over ordered categories), `ColumnChart`,
+`StackedColumnChart` (series coloured by their order in `series`), `RankChart` (horizontal
+ranking) and `Sparkline`. They take plain rows (`{ label, value }`). Follow the dataviz rules:
+one axis, no dual scales, a legend for two or more series, labels in text colours, never a
+pie for more than a couple of parts. Build new chart types in `charts.tsx` on
+`@tanstack/charts` (docs in `node_modules/@tanstack/charts/docs`) rather than in a page.
+
+### Forms (TanStack Form)
+
+```tsx
+const form = useAppForm({
+  defaultValues: { code: "", name: "" },
+  validators: { onChange: Schema.toStandardSchemaV1(NewCustomerForm) },
+  onSubmit: async ({ value }) => { … },
+});
+<form onSubmit={(e) => { e.preventDefault(); form.handleSubmit(); }}>
+  <form.AppField name="code">{(f) => <f.TextField label="Code" transform={(v) => v.toUpperCase()} />}</form.AppField>
+  <form.AppForm><form.SubmitButton>Create</form.SubmitButton></form.AppForm>
+</form>
+```
+
+Field components: `TextField`, `NumberField`, `TextareaField`, `SelectField`. Validate with
+an Effect Schema converted by `Schema.toStandardSchemaV1`; show server failures (tagged errors
+from the RPC) with `toast.error` from `sonner` or inline under the form. Put create/edit forms
+in a `Dialog` or `Sheet` opened from the page header.
+
+## Data
+
+- Read through AtomRpc only. Put a screen's atoms in `apps/web/src/rpc/<area>.ts`, importing
+  `RlOneClient` from `src/rpc-client.ts`. A parameterised query can be built in render:
+  `useAtomValue(RlOneClient.query("getCustomer", { code }, { reactivityKeys: [key] }))`;
+  identical payloads share one atom.
+- Lists render in the browser only: wrap them in `<ClientOnly fallback={<DataTableSkeleton />}>`
+  (the server has no `/rpc` origin to call).
+- Render `AsyncResult` with `AsyncResult.builder(result).onInitial(…).onFailure(…).onSuccess(…)`.
+- Mutations: `useAtomSet(RlOneClient.mutation("createCustomer"), { mode: "promiseExit" })`, and
+  pass the list's `reactivityKeys` so it refetches.
+
+## Local data
+
+`pnpm db:seed` fills this checkout's database with made-up `ZZ` records (customers, orders over
+the past year, jobs, invoices…) so screens have something to show.

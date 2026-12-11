@@ -1,108 +1,372 @@
-import { SpecStatus, type SpecSummary } from "@rl-one/domain";
-import { createFileRoute, Link } from "@tanstack/react-router";
-import * as Schema from "effect/Schema";
-import { type Column, DataTable } from "@/components/data-table";
-import { CheckboxFilter, FilterBar, SearchFilter, SelectFilter } from "@/components/filters";
-import { CustomerLink, SpecLink } from "@/components/links";
-import { Page, Section } from "@/components/page";
-import { QueryView } from "@/components/query-view";
-import { StatusBadge } from "@/components/status-badge";
+import { useAtomValue } from "@effect/atom-react";
+import type { SpecSummary } from "@rl-one/domain";
+import { ClientOnly, createFileRoute, Link, useNavigate } from "@tanstack/react-router";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
+import { ArrowUpRightIcon, RulerIcon } from "lucide-react";
+import { useState } from "react";
+import { Code, EmptyMessage, Page, PageHeader, Panel } from "@/components/app/page";
+import {
+  DataTable,
+  DataTableColumnHeader,
+  DataTablePagination,
+  DataTableSkeleton,
+  DataTableToolbar,
+  useDataTable,
+} from "@/components/data-table/data-table";
+import { createDataTableColumns } from "@/components/data-table/features";
+import {
+  QtyBreaks,
+  RouteSteps,
+  SectionTitle,
+  SpecFacts,
+  SpecSize,
+  VersionList,
+} from "@/components/specs/spec-detail";
+import {
+  formatDimensions,
+  gradeWithoutFlute,
+  SpecStatusBadge,
+  specStatusOptions,
+} from "@/components/specs/spec-format";
 import { Button } from "@/components/ui/button";
-import { size, text } from "@/lib/format";
-import { RlOneClient } from "@/rpc-client";
+import { Separator } from "@/components/ui/separator";
+import {
+  Sheet,
+  SheetContent,
+  SheetDescription,
+  SheetFooter,
+  SheetHeader,
+  SheetTitle,
+} from "@/components/ui/sheet";
+import { Skeleton } from "@/components/ui/skeleton";
+import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { formatDate, formatInteger } from "@/lib/format";
+import { SPEC_PAGE_LIMIT, specQuery, specsQuery } from "@/rpc/specs";
 
-const LIMIT = 200;
-
-const SpecsSearch = Schema.Struct({
-  q: Schema.optional(Schema.String),
-  status: Schema.optional(SpecStatus),
-  customer: Schema.optional(Schema.String),
-  archived: Schema.optional(Schema.Boolean),
-});
+interface SpecsSearch {
+  /** The spec open in the quick-look sheet. */
+  readonly spec?: number;
+  readonly archived?: true;
+}
 
 export const Route = createFileRoute("/_staff/specs/")({
-  validateSearch: Schema.toStandardSchemaV1(SpecsSearch),
+  validateSearch: (search: Record<string, unknown>): SpecsSearch => {
+    const spec = Number(search.spec);
+    return {
+      ...(Number.isInteger(spec) && spec > 0 ? { spec } : {}),
+      ...(search.archived === true || search.archived === "true" ? { archived: true } : {}),
+    };
+  },
   component: SpecsPage,
 });
 
-const specColumns: ReadonlyArray<Column<SpecSummary>> = [
-  { header: "Spec", cell: (s) => <SpecLink specNo={s.specNo} /> },
-  { header: "Customer", cell: (s) => <CustomerLink code={s.customerCode} /> },
-  { header: "Customer ref", cell: (s) => text(s.customerRef) },
-  { header: "Description", cell: (s) => text(s.description), className: "max-w-xs truncate" },
-  {
-    header: "Style / flute",
-    cell: (s) => (s.styleNo || s.fluteCode ? `${s.styleNo ?? "—"} / ${s.fluteCode ?? "—"}` : "—"),
-  },
-  { header: "Size (L × W × D)", cell: (s) => size(s.length16ths, s.width16ths, s.depth16ths) },
-  { header: "Grade", cell: (s) => text(s.grade) },
-  { header: "Status", cell: (s) => <StatusBadge status={s.status} /> },
-];
-
 function SpecsPage() {
-  const search = Route.useSearch();
-  const navigate = Route.useNavigate();
-  const setSearch = (patch: Partial<typeof search>) =>
-    navigate({ search: (prev) => ({ ...prev, ...patch }), replace: true });
-
-  const atom = RlOneClient.query("listSpecs", {
-    ...(search.q ? { search: search.q } : {}),
-    ...(search.status ? { status: search.status } : {}),
-    ...(search.customer ? { customerCode: search.customer.toUpperCase() } : {}),
-    ...(search.archived ? { archived: true } : {}),
-    limit: LIMIT,
-  });
-
   return (
-    <Page
-      title="Specifications"
-      description='Quotes and product specs (PCKt001). The price approval queue is status "unapproved".'
-      actions={
-        <Button variant="outline" asChild>
-          <Link to="/specs/by-size">Search by size</Link>
-        </Button>
-      }
-    >
-      <Section title="Catalogue">
-        <div className="space-y-4">
-          <FilterBar>
-            <SearchFilter
-              label="Search"
-              placeholder="Spec no., ref or description"
-              value={search.q ?? ""}
-              onChange={(q) => setSearch({ q: q || undefined })}
-            />
-            <SelectFilter
-              label="Status"
-              value={search.status}
-              options={SpecStatus.literals}
-              onChange={(status) => setSearch({ status })}
-            />
-            <SearchFilter
-              label="Customer code"
-              className="grid w-full gap-1.5 sm:w-40"
-              value={search.customer ?? ""}
-              onChange={(customer) => setSearch({ customer: customer || undefined })}
-            />
-            <CheckboxFilter
-              label="Archived"
-              checked={search.archived ?? false}
-              onChange={(archived) => setSearch({ archived: archived || undefined })}
-            />
-          </FilterBar>
-          <QueryView atom={atom}>
-            {(rows) => (
-              <DataTable
-                rows={rows}
-                columns={specColumns}
-                rowKey={(s) => s.specNo}
-                limit={LIMIT}
-                empty="No specifications match."
-              />
-            )}
-          </QueryView>
-        </div>
-      </Section>
+    <Page>
+      <PageHeader
+        title="Specifications"
+        description="Every box design on file: its size, board, route and price breaks."
+      />
+      <ClientOnly
+        fallback={
+          <Panel>
+            <DataTableSkeleton columns={7} />
+          </Panel>
+        }
+      >
+        <SpecCatalogue />
+      </ClientOnly>
     </Page>
   );
+}
+
+const columnHelper = createDataTableColumns<SpecSummary>();
+
+const columns = columnHelper.columns([
+  columnHelper.accessor("specNo", {
+    header: ({ column }) => <DataTableColumnHeader column={column} title="Spec" />,
+    cell: (info) => (
+      <span className="inline-flex items-baseline gap-1">
+        <Code>{info.getValue()}</Code>
+        {info.row.original.versionNo > 1 && (
+          <span className="text-muted-foreground font-mono text-[11px]">
+            v{info.row.original.versionNo}
+          </span>
+        )}
+      </span>
+    ),
+    meta: { label: "Spec" },
+  }),
+  columnHelper.accessor("customerName", {
+    id: "customer",
+    header: ({ column }) => <DataTableColumnHeader column={column} title="Customer" />,
+    cell: (info) => (
+      <div className="flex max-w-[190px] items-baseline gap-2">
+        <span className="truncate font-medium">{info.getValue()}</span>
+        <span className="text-muted-foreground font-mono text-[11.5px]">
+          {info.row.original.customerCode}
+        </span>
+      </div>
+    ),
+    filterFn: "oneOf",
+    meta: { label: "Customer", facet: {} },
+  }),
+  columnHelper.accessor("description", {
+    header: ({ column }) => <DataTableColumnHeader column={column} title="Description" />,
+    cell: (info) => (
+      <div className="flex max-w-[230px] flex-col leading-tight">
+        <span className="truncate">{info.getValue() || "—"}</span>
+        {info.row.original.customerRef && (
+          <span className="text-muted-foreground mt-0.5 truncate text-xs">
+            Ref {info.row.original.customerRef}
+          </span>
+        )}
+      </div>
+    ),
+    meta: { label: "Description" },
+  }),
+  columnHelper.accessor((row) => row.styleNo ?? "", {
+    id: "style",
+    header: ({ column }) => <DataTableColumnHeader column={column} title="Style" />,
+    cell: (info) =>
+      info.getValue() ? (
+        <Code>{info.getValue()}</Code>
+      ) : (
+        <span className="text-muted-foreground/50">—</span>
+      ),
+    filterFn: "oneOf",
+    meta: { label: "Style", facet: {} },
+  }),
+  columnHelper.accessor((row) => row.fluteCode ?? "", {
+    id: "flute",
+    header: ({ column }) => <DataTableColumnHeader column={column} title="Board" />,
+    cell: (info) => (
+      <span className="inline-flex items-baseline gap-1.5">
+        {info.getValue() ? (
+          <span className="bg-muted rounded px-1.5 py-0.5 font-mono text-[11.5px] font-medium">
+            {info.getValue()}
+          </span>
+        ) : null}
+        <span className="text-muted-foreground max-w-[140px] truncate text-[13px]">
+          {gradeWithoutFlute(info.row.original.grade, info.getValue()) ??
+            (info.getValue() ? "" : "—")}
+        </span>
+      </span>
+    ),
+    filterFn: "oneOf",
+    meta: { label: "Flute", facet: {} },
+  }),
+  columnHelper.accessor((row) => row.length16ths * 1e6 + row.width16ths * 1e3 + row.depth16ths, {
+    id: "size",
+    header: ({ column }) => <DataTableColumnHeader column={column} title="Size (L × W × D)" />,
+    cell: (info) => {
+      const r = info.row.original;
+      return (
+        <span className="tabular">
+          {formatDimensions(r.length16ths, r.width16ths, r.depth16ths)}
+        </span>
+      );
+    },
+    enableGlobalFilter: false,
+    meta: { label: "Size" },
+  }),
+  columnHelper.accessor("status", {
+    header: ({ column }) => <DataTableColumnHeader column={column} title="Status" />,
+    cell: (info) => <SpecStatusBadge status={info.getValue()} />,
+    filterFn: "oneOf",
+    meta: { label: "Status", facet: { options: specStatusOptions } },
+  }),
+  columnHelper.accessor((row) => row.createdAt.getTime(), {
+    id: "created",
+    header: ({ column }) => <DataTableColumnHeader column={column} title="Created" />,
+    cell: (info) => (
+      <span className="text-muted-foreground tabular">
+        {formatDate(info.row.original.createdAt)}
+      </span>
+    ),
+    enableGlobalFilter: false,
+    meta: { label: "Created", align: "right" },
+  }),
+]);
+
+function SpecCatalogue() {
+  const search = Route.useSearch();
+  const navigate = useNavigate({ from: Route.fullPath });
+  const archived = search.archived === true;
+  const result = useAtomValue(specsQuery(archived));
+  const rows = AsyncResult.isSuccess(result) ? result.value : undefined;
+  const table = useDataTable({ data: rows, columns, getRowId: (r) => String(r.specNo) });
+  const openSummary = rows?.find((r) => r.specNo === search.spec);
+
+  return (
+    <>
+      <Panel contentClassName="space-y-4">
+        <Tabs
+          value={archived ? "archived" : "current"}
+          onValueChange={(v) =>
+            navigate({
+              search: ({ archived: _, ...s }) =>
+                v === "archived" ? { ...s, archived: true as const } : s,
+              replace: true,
+            })
+          }
+        >
+          <TabsList className="h-8">
+            <TabsTrigger value="current" className="px-3 text-[13px]">
+              Current
+            </TabsTrigger>
+            <TabsTrigger value="archived" className="px-3 text-[13px]">
+              Archived
+            </TabsTrigger>
+          </TabsList>
+        </Tabs>
+        <DataTableToolbar table={table} searchPlaceholder="Search specs, customers, refs…" />
+        {AsyncResult.builder(result)
+          .onInitial(() => <DataTableSkeleton columns={7} />)
+          .onFailure(() => (
+            <EmptyMessage
+              icon={RulerIcon}
+              title="Couldn't load specifications"
+              description="The server did not answer. Check your connection and reload the page."
+            />
+          ))
+          .onSuccess(() => (
+            <>
+              <DataTable
+                table={table}
+                onRowClick={(row) =>
+                  navigate({ search: (s) => ({ ...s, spec: row.original.specNo }) })
+                }
+                emptyState={
+                  <EmptyMessage
+                    icon={RulerIcon}
+                    title={
+                      rows?.length
+                        ? "No specs match"
+                        : archived
+                          ? "Nothing archived"
+                          : "No specs yet"
+                    }
+                    description={
+                      rows?.length
+                        ? "Try another search or clear the filters."
+                        : archived
+                          ? "Specs you archive are kept here."
+                          : "Specs are created from a quote."
+                    }
+                  />
+                }
+              />
+              <div className="space-y-2">
+                <DataTablePagination table={table} />
+                {rows && rows.length >= SPEC_PAGE_LIMIT && (
+                  <p className="text-muted-foreground text-xs">
+                    Showing the newest {formatInteger(SPEC_PAGE_LIMIT)} specs.
+                  </p>
+                )}
+              </div>
+            </>
+          ))
+          .render()}
+      </Panel>
+      <Sheet
+        open={search.spec !== undefined}
+        onOpenChange={(open) => {
+          if (!open) navigate({ search: ({ spec: _, ...s }) => s });
+        }}
+      >
+        <SheetContent className="w-full gap-0 overflow-y-auto sm:max-w-xl">
+          {search.spec !== undefined && (
+            <SpecQuickLook key={search.spec} specNo={search.spec} summary={openSummary} />
+          )}
+        </SheetContent>
+      </Sheet>
+    </>
+  );
+}
+
+function SpecQuickLook({
+  specNo,
+  summary,
+}: {
+  readonly specNo: number;
+  readonly summary: SpecSummary | undefined;
+}) {
+  const [version, setVersion] = useState<number | undefined>(undefined);
+  const result = useAtomValue(specQuery(specNo, version));
+
+  return AsyncResult.builder(result)
+    .onInitial(() => (
+      <>
+        <SheetHeader className="border-b p-5">
+          <SheetTitle className="font-mono">{specNo}</SheetTitle>
+          <SheetDescription>Loading…</SheetDescription>
+        </SheetHeader>
+        <div className="space-y-4 p-5">
+          <Skeleton className="h-20 w-full" />
+          <Skeleton className="h-32 w-full" />
+          <Skeleton className="h-40 w-full" />
+        </div>
+      </>
+    ))
+    .onFailure(() => (
+      <>
+        <SheetHeader className="border-b p-5">
+          <SheetTitle className="font-mono">{specNo}</SheetTitle>
+          <SheetDescription>Not available</SheetDescription>
+        </SheetHeader>
+        <EmptyMessage
+          icon={RulerIcon}
+          title={`Spec ${specNo} couldn't be loaded`}
+          description="It may not exist, or the server did not answer."
+        />
+      </>
+    ))
+    .onSuccess((spec) => (
+      <>
+        <SheetHeader className="space-y-1 border-b p-5 pr-12">
+          <div className="flex items-center gap-2.5">
+            <SheetTitle className="font-mono text-lg tracking-tight">{spec.specNo}</SheetTitle>
+            <span className="text-muted-foreground font-mono text-xs">
+              v{spec.versionNo}
+              {spec.versionNo !== spec.latestVersion && ` of ${spec.latestVersion}`}
+            </span>
+            <SpecStatusBadge status={spec.status} />
+          </div>
+          <SheetDescription className="text-foreground text-sm">
+            {spec.description || "No description"}
+          </SheetDescription>
+          <div className="text-muted-foreground flex items-baseline gap-2 text-xs">
+            <span>{spec.customerName}</span>
+            <Code className="text-muted-foreground text-[11px]">{spec.customerCode}</Code>
+          </div>
+        </SheetHeader>
+        <div className="space-y-6 p-5">
+          <SpecSize spec={spec} />
+          <SpecFacts spec={spec} summary={summary} />
+          <Separator />
+          <section>
+            <SectionTitle>Price breaks</SectionTitle>
+            <QtyBreaks breaks={spec.qtyBreaks} priceUnitCode={spec.priceUnitCode} />
+          </section>
+          <section>
+            <SectionTitle>Route</SectionTitle>
+            <RouteSteps route={spec.route} />
+          </section>
+          <section>
+            <SectionTitle>Versions</SectionTitle>
+            <VersionList versions={spec.versions} current={spec.versionNo} onSelect={setVersion} />
+          </section>
+        </div>
+        <SheetFooter className="bg-background/90 sticky bottom-0 mt-auto border-t p-4 backdrop-blur">
+          <Button asChild>
+            <Link to="/specs/$specNo" params={{ specNo: String(spec.specNo) }}>
+              Open full spec
+              <ArrowUpRightIcon />
+            </Link>
+          </Button>
+        </SheetFooter>
+      </>
+    ))
+    .render();
 }

@@ -1,0 +1,95 @@
+import {
+  type CellData,
+  columnFacetingFeature,
+  columnFilteringFeature,
+  columnVisibilityFeature,
+  constructFilterFn,
+  createColumnHelper,
+  createFacetedRowModel,
+  createFacetedUniqueValues,
+  createFilteredRowModel,
+  createPaginatedRowModel,
+  createSortedRowModel,
+  filterFn_includesString,
+  globalFilteringFeature,
+  type RowData,
+  rowPaginationFeature,
+  rowSortingFeature,
+  sortFn_alphanumeric,
+  sortFn_basic,
+  sortFn_datetime,
+  sortFn_text,
+  type TableFeatures,
+  tableFeatures,
+} from "@tanstack/react-table";
+import type { ComponentType } from "react";
+
+/**
+ * Faceted filter for a column holding one value per row (a status, a customer code):
+ * keep rows whose value is one of the selected options. TanStack's `arrIncludesSome`
+ * only matches when the cell value is itself an array, so it is not registered here.
+ */
+export const filterFn_oneOf = constructFilterFn({
+  filter: (dataValue: unknown, filterValue: ReadonlyArray<string>) =>
+    filterValue.includes(String(dataValue ?? "")),
+  autoRemove: (value: unknown) => !Array.isArray(value) || value.length === 0,
+});
+
+/**
+ * The one feature set every staff list uses: client-side sorting, a global search box,
+ * faceted column filters, column visibility and pagination. Lists load at most a few
+ * hundred rows (the RPC page cap is 500), so the browser does the processing.
+ */
+export const dataTableFeatures = tableFeatures({
+  rowSortingFeature,
+  sortedRowModel: createSortedRowModel(),
+  sortFns: {
+    alphanumeric: sortFn_alphanumeric,
+    text: sortFn_text,
+    basic: sortFn_basic,
+    datetime: sortFn_datetime,
+  },
+  columnFilteringFeature,
+  globalFilteringFeature,
+  filteredRowModel: createFilteredRowModel(),
+  filterFns: {
+    includesString: filterFn_includesString,
+    oneOf: filterFn_oneOf,
+  },
+  columnFacetingFeature,
+  facetedRowModel: createFacetedRowModel(),
+  facetedUniqueValues: createFacetedUniqueValues(),
+  columnVisibilityFeature,
+  rowPaginationFeature,
+  paginatedRowModel: createPaginatedRowModel(),
+});
+
+export type DataTableFeatures = typeof dataTableFeatures;
+
+/** A column helper bound to the shared feature set. Call it at module scope. */
+export const createDataTableColumns = <TData extends RowData>() =>
+  createColumnHelper<DataTableFeatures, TData>();
+
+/** One choice in a faceted filter (status, rep, ...). */
+export interface FacetOption {
+  readonly value: string;
+  readonly label: string;
+  readonly icon?: ComponentType<{ className?: string }>;
+}
+
+declare module "@tanstack/react-table" {
+  interface ColumnMeta<
+    TFeatures extends TableFeatures,
+    TData extends RowData,
+    TValue extends CellData,
+  > {
+    /** Name shown in the column toggle menu and filter buttons. Defaults to the id. */
+    label?: string;
+    /** Right-align numbers and money. */
+    align?: "left" | "right" | "center";
+    /** Extra classes for this column's cells. */
+    cellClassName?: string;
+    /** Offer a faceted filter for this column in the toolbar. */
+    facet?: { readonly options?: ReadonlyArray<FacetOption> };
+  }
+}

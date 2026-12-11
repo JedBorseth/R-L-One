@@ -1,0 +1,485 @@
+import { useAtomValue } from "@effect/atom-react";
+import type { GoodsReceiptSummary, PurchaseOrder, PurchaseOrderLine } from "@rl-one/domain";
+import { ClientOnly, createFileRoute, Link } from "@tanstack/react-router";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
+import {
+  ArrowLeftIcon,
+  ChevronRightIcon,
+  CircleAlertIcon,
+  FileSearchIcon,
+  PackageCheckIcon,
+  PackageOpenIcon,
+} from "lucide-react";
+import { type ReactNode, useState } from "react";
+import { Code, EmptyMessage, Page, PageHeader, Panel } from "@/components/app/page";
+import {
+  DueDate,
+  displayStatus,
+  errorTag,
+  formatAmount,
+  PoLineStatusBadge,
+  PoStatusBadge,
+  poCategoryLabels,
+  poTypeLabels,
+  ReceiptBar,
+} from "@/components/purchasing/po-meta";
+import { ReceiveGoodsDialog } from "@/components/purchasing/receive-goods-dialog";
+import { Button } from "@/components/ui/button";
+import { Skeleton } from "@/components/ui/skeleton";
+import { formatDate, formatInteger, formatNumber, formatPercent } from "@/lib/format";
+import { cn } from "@/lib/utils";
+import { goodsReceiptAtom, goodsReceiptsAtom, purchaseOrderAtom } from "@/rpc/purchasing";
+
+export const Route = createFileRoute("/_staff/purchasing/$poNo")({ component: PurchaseOrderPage });
+
+function PurchaseOrderPage() {
+  const { poNo } = Route.useParams();
+  const n = Number(poNo);
+  return (
+    <ClientOnly fallback={<LoadingState />}>
+      {Number.isInteger(n) && n > 0 ? <PurchaseOrderContent poNo={n} /> : <Missing poNo={poNo} />}
+    </ClientOnly>
+  );
+}
+
+function LoadingState() {
+  return (
+    <Page>
+      <div className="space-y-2">
+        <Skeleton className="h-3 w-24" />
+        <Skeleton className="h-7 w-64" />
+        <Skeleton className="h-4 w-80" />
+      </div>
+      <div className="grid gap-6 lg:grid-cols-3">
+        <Skeleton className="h-80 rounded-xl lg:col-span-2" />
+        <Skeleton className="h-80 rounded-xl" />
+      </div>
+    </Page>
+  );
+}
+
+function Missing({ poNo }: { readonly poNo: string }) {
+  return (
+    <Page>
+      <Panel>
+        <EmptyMessage
+          icon={FileSearchIcon}
+          title={`Purchase order ${poNo} not found`}
+          description="It may have been typed wrong, or it doesn't exist in RL One."
+          action={
+            <Button asChild variant="outline" size="sm">
+              <Link to="/purchasing">
+                <ArrowLeftIcon />
+                All purchase orders
+              </Link>
+            </Button>
+          }
+        />
+      </Panel>
+    </Page>
+  );
+}
+
+function PurchaseOrderContent({ poNo }: { readonly poNo: number }) {
+  const result = useAtomValue(purchaseOrderAtom(poNo));
+  return AsyncResult.builder(result)
+    .onInitial(() => <LoadingState />)
+    .onFailure((cause) =>
+      errorTag(cause) === "NotFound" ? (
+        <Missing poNo={String(poNo)} />
+      ) : (
+        <Page>
+          <Panel>
+            <EmptyMessage
+              icon={CircleAlertIcon}
+              title="Couldn't load this purchase order"
+              description="Check your connection and reload the page."
+            />
+          </Panel>
+        </Page>
+      ),
+    )
+    .onSuccess((order) => <PurchaseOrderView order={order} />)
+    .render();
+}
+
+function PurchaseOrderView({ order }: { readonly order: PurchaseOrder }) {
+  const [receiving, setReceiving] = useState(false);
+  const live = order.lines.filter((l) => l.status !== "cancelled");
+  const outstanding = live.filter((l) => l.status === "open" || l.status === "part_received");
+  const receivedValue = live.reduce(
+    (s, l) =>
+      s + (l.quantity > 0 ? (l.value * Math.min(l.receivedQty, l.quantity)) / l.quantity : 0),
+    0,
+  );
+  const outstandingValue = live.reduce(
+    (s, l) => s + (l.quantity > 0 ? (l.value * l.outstandingQty) / l.quantity : 0),
+    0,
+  );
+  const anyReceived = order.lines.some((l) => l.receivedQty > 0);
+  const progress = order.totalValue > 0 ? receivedValue / order.totalValue : 0;
+  const money = (v: number) => formatAmount(v, order.currencyCode);
+
+  return (
+    <Page>
+      <PageHeader
+        title={
+          <span className="flex items-center gap-3">
+            <span>
+              PO <span className="font-mono tracking-normal">{order.poNo}</span>
+            </span>
+            <PoStatusBadge status={displayStatus(order.status, anyReceived)} />
+          </span>
+        }
+        description={
+          <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
+            <Link
+              to="/suppliers/$code"
+              params={{ code: order.supplierCode }}
+              className="text-foreground font-medium underline-offset-4 hover:underline"
+            >
+              {order.supplierName}
+            </Link>
+            <Sep />
+            <span>{poTypeLabels[order.type]}</span>
+            <Sep />
+            <span>Ordered {formatDate(order.orderDate)}</span>
+          </span>
+        }
+        actions={
+          outstanding.length > 0 && (
+            <Button onClick={() => setReceiving(true)}>
+              <PackageCheckIcon />
+              Receive goods
+            </Button>
+          )
+        }
+      />
+
+      <div className="grid items-start gap-6 lg:grid-cols-3">
+        <div className="flex min-w-0 flex-col gap-6 lg:col-span-2">
+          <Panel
+            title="Lines"
+            description={`${formatInteger(order.lines.length)} ${
+              order.lines.length === 1 ? "line" : "lines"
+            } · ${formatInteger(outstanding.length)} still to come`}
+            contentClassName="px-0 pb-1"
+          >
+            <LinesTable lines={order.lines} currency={order.currencyCode} />
+          </Panel>
+          <Panel
+            title="Goods received"
+            description="Receipts (GRNs) booked against this order"
+            contentClassName="px-0 pb-2"
+          >
+            <ReceiptsList poNo={order.poNo} />
+          </Panel>
+        </div>
+
+        <div className="flex flex-col gap-6">
+          <Panel title="Summary">
+            <div className="space-y-4">
+              <div>
+                <div className="text-muted-foreground text-xs">Order value</div>
+                <div className="mt-1 text-[1.75rem] leading-none font-semibold tracking-[-0.03em] tabular">
+                  {money(order.totalValue)}
+                </div>
+              </div>
+              <div className="space-y-2">
+                <ReceiptBar
+                  received={receivedValue}
+                  ordered={order.totalValue}
+                  cancelled={order.status === "cancelled"}
+                  className="h-2"
+                />
+                <div className="text-muted-foreground flex justify-between text-xs tabular">
+                  <span>{formatPercent(progress)} received</span>
+                  <span>{money(outstandingValue)} to come</span>
+                </div>
+              </div>
+              <dl className="divide-border/70 divide-y text-sm">
+                <Row label="Received">{money(receivedValue)}</Row>
+                <Row label="Outstanding">{money(outstandingValue)}</Row>
+                <Row label="Currency">
+                  <Code>{order.currencyCode}</Code>
+                </Row>
+              </dl>
+            </div>
+          </Panel>
+          <Panel title="Details">
+            <dl className="divide-border/70 divide-y text-sm">
+              <Row label="Supplier">
+                <Link
+                  to="/suppliers/$code"
+                  params={{ code: order.supplierCode }}
+                  className="hover:underline"
+                >
+                  <Code>{order.supplierCode}</Code>
+                </Link>
+              </Row>
+              <Row label="Type">{poTypeLabels[order.type]}</Row>
+              <Row label="Category">{poCategoryLabels[order.category]}</Row>
+              <Row label="Deliver to">
+                {order.deliverTo === "customer" ? "Customer's address" : "Our works"}
+              </Row>
+              {order.salesOrderNo !== null && (
+                <Row label="Sales order">
+                  <Code>{order.salesOrderNo}</Code>
+                </Row>
+              )}
+              <Row label="Ordered">{formatDate(order.orderDate)}</Row>
+              <Row label="Last changed">{formatDate(order.updatedAt)}</Row>
+            </dl>
+            {order.notes && (
+              <div className="bg-muted/50 mt-4 rounded-lg p-3 text-sm whitespace-pre-line">
+                {order.notes}
+              </div>
+            )}
+          </Panel>
+        </div>
+      </div>
+
+      <ReceiveGoodsDialog order={order} open={receiving} onOpenChange={setReceiving} />
+    </Page>
+  );
+}
+
+function Sep() {
+  return <span className="text-muted-foreground/50">·</span>;
+}
+
+function Row({ label, children }: { readonly label: string; readonly children: ReactNode }) {
+  return (
+    <div className="flex items-center justify-between gap-4 py-2 first:pt-0 last:pb-0">
+      <dt className="text-muted-foreground">{label}</dt>
+      <dd className="min-w-0 truncate text-right">{children}</dd>
+    </div>
+  );
+}
+
+function LinesTable({
+  lines,
+  currency,
+}: {
+  readonly lines: ReadonlyArray<PurchaseOrderLine>;
+  readonly currency: string;
+}) {
+  if (lines.length === 0) {
+    return (
+      <EmptyMessage
+        icon={PackageOpenIcon}
+        title="No lines"
+        description="This order has no lines yet."
+      />
+    );
+  }
+  return (
+    <div className="overflow-x-auto">
+      <table className="w-full border-separate border-spacing-0 text-sm">
+        <thead>
+          <tr className="text-muted-foreground text-xs">
+            <Th className="w-10 pl-5">#</Th>
+            <Th>Item</Th>
+            <Th>Due</Th>
+            <Th>Received</Th>
+            <Th className="text-right">Value</Th>
+            <Th className="pr-5">Status</Th>
+          </tr>
+        </thead>
+        <tbody>
+          {lines.map((line) => {
+            const settled = line.status === "complete" || line.status === "cancelled";
+            return (
+              <tr
+                key={line.id}
+                className={cn(
+                  "hover:bg-muted/40 transition-colors",
+                  line.status === "cancelled" && "opacity-60",
+                )}
+              >
+                <Td className="text-muted-foreground pl-5 font-mono text-xs">{line.lineNo}</Td>
+                <Td className="min-w-44 whitespace-normal">
+                  <div className="line-clamp-2 max-w-[16rem] font-medium">
+                    {line.description || "—"}
+                  </div>
+                  <div className="text-muted-foreground flex gap-2 text-xs">
+                    {line.partNo && (
+                      <Code className="text-muted-foreground text-[11.5px]">{line.partNo}</Code>
+                    )}
+                    {line.worksOrderNo !== null && <span>Job {line.worksOrderNo}</span>}
+                    {line.discountPct > 0 && <span>{formatNumber(line.discountPct)}% off</span>}
+                  </div>
+                </Td>
+                <Td>
+                  <DueDate dueOn={line.dueOn} settled={settled} stacked />
+                </Td>
+                <Td>
+                  <div className="flex items-center gap-3">
+                    <ReceiptBar
+                      received={line.receivedQty}
+                      ordered={line.quantity}
+                      cancelled={line.status === "cancelled"}
+                      className="w-14"
+                    />
+                    <span className="text-xs whitespace-nowrap tabular">
+                      <span className="font-medium">{formatNumber(line.receivedQty)}</span>
+                      <span className="text-muted-foreground">
+                        {" "}
+                        / {formatNumber(line.quantity)} {line.unitCode}
+                      </span>
+                    </span>
+                  </div>
+                </Td>
+                <Td className="text-right tabular">
+                  <div className="font-medium">{formatAmount(line.value, currency)}</div>
+                  <div className="text-muted-foreground text-[11px]">
+                    {formatAmount(line.price, currency)}{" "}
+                    {line.priceBasis === "per_msf" ? "/ MSF" : `/ ${line.unitCode || "unit"}`}
+                  </div>
+                </Td>
+                <Td className="pr-5">
+                  <PoLineStatusBadge status={line.status} />
+                </Td>
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+function Th({
+  children,
+  className,
+}: {
+  readonly children?: ReactNode;
+  readonly className?: string;
+}) {
+  return (
+    <th className={cn("border-b px-3 pb-2 text-left font-medium whitespace-nowrap", className)}>
+      {children}
+    </th>
+  );
+}
+
+function Td({
+  children,
+  className,
+}: {
+  readonly children?: ReactNode;
+  readonly className?: string;
+}) {
+  return (
+    <td
+      className={cn(
+        "border-border/70 border-b px-3 py-2.5 align-middle whitespace-nowrap",
+        className,
+      )}
+    >
+      {children}
+    </td>
+  );
+}
+
+function ReceiptsList({ poNo }: { readonly poNo: number }) {
+  const result = useAtomValue(goodsReceiptsAtom(poNo));
+  return AsyncResult.builder(result)
+    .onInitial(() => (
+      <div className="space-y-2 px-5 py-2">
+        <Skeleton className="h-10" />
+        <Skeleton className="h-10" />
+      </div>
+    ))
+    .onFailure(() => <EmptyMessage icon={CircleAlertIcon} title="Couldn't load the receipts" />)
+    .onSuccess((receipts) =>
+      receipts.length === 0 ? (
+        <EmptyMessage
+          icon={PackageOpenIcon}
+          title="Nothing received yet"
+          description="Book a receipt when the goods arrive."
+        />
+      ) : (
+        <ul className="divide-border/70 divide-y">
+          {receipts.map((r) => (
+            <ReceiptItem key={r.grnNo} receipt={r} />
+          ))}
+        </ul>
+      ),
+    )
+    .render();
+}
+
+function ReceiptItem({ receipt }: { readonly receipt: GoodsReceiptSummary }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <li>
+      <button
+        type="button"
+        onClick={() => setOpen((o) => !o)}
+        aria-expanded={open}
+        className="hover:bg-muted/40 flex w-full items-center gap-4 px-5 py-3 text-left transition-colors"
+      >
+        <div className="bg-success-soft text-success-ink flex size-8 shrink-0 items-center justify-center rounded-lg">
+          <PackageCheckIcon className="size-4" />
+        </div>
+        <div className="min-w-0 flex-1">
+          <div className="flex items-baseline gap-2 text-sm">
+            <span className="font-medium">GRN</span>
+            <Code>{receipt.grnNo}</Code>
+            {receipt.supplierAdviceNo && (
+              <span className="text-muted-foreground truncate text-xs">
+                Advice {receipt.supplierAdviceNo}
+              </span>
+            )}
+          </div>
+          <div className="text-muted-foreground text-xs">
+            {formatDate(receipt.receivedOn)} · {formatInteger(receipt.lineCount)}{" "}
+            {receipt.lineCount === 1 ? "line" : "lines"}
+          </div>
+        </div>
+        <div className="text-right text-sm font-medium tabular">
+          {formatNumber(receipt.totalQuantity)}
+          <div className="text-muted-foreground text-xs font-normal">total qty</div>
+        </div>
+        <ChevronRightIcon
+          className={cn("text-muted-foreground size-4 transition-transform", open && "rotate-90")}
+        />
+      </button>
+      {open && <ReceiptLines grnNo={receipt.grnNo} />}
+    </li>
+  );
+}
+
+function ReceiptLines({ grnNo }: { readonly grnNo: number }) {
+  const result = useAtomValue(goodsReceiptAtom(grnNo));
+  return (
+    <div className="bg-muted/30 px-5 py-3 pl-[4.25rem]">
+      {AsyncResult.builder(result)
+        .onInitial(() => <Skeleton className="h-8" />)
+        .onFailure(() => (
+          <span className="text-muted-foreground text-sm">Couldn't load the lines.</span>
+        ))
+        .onSuccess((grn) => (
+          <ul className="space-y-1.5 text-sm">
+            {grn.lines.map((l) => (
+              <li key={l.id} className="flex items-center gap-3">
+                <span className="text-muted-foreground w-6 font-mono text-xs">{l.lineNo}</span>
+                <span className="min-w-0 flex-1 truncate">{l.description || l.partNo || "—"}</span>
+                {l.markComplete && (
+                  <span className="text-muted-foreground text-xs">closed short</span>
+                )}
+                {l.palletIds.length > 0 && (
+                  <span className="text-muted-foreground text-xs">
+                    {l.palletIds.length} {l.palletIds.length === 1 ? "pallet" : "pallets"}
+                  </span>
+                )}
+                <span className="font-medium tabular">{formatNumber(l.quantity)}</span>
+              </li>
+            ))}
+          </ul>
+        ))
+        .render()}
+    </div>
+  );
+}

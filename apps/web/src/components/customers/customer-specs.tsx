@@ -1,0 +1,38 @@
+import type { CustomerCode, SpecSummary } from "@rl-one/domain";
+import { Panel } from "@/components/app/page";
+import { type Column, DataTable } from "@/components/data-table";
+import { SpecLink } from "@/components/links";
+import { QueryView } from "@/components/query-view";
+import { StatusBadge } from "@/components/status-badge";
+import { size, text } from "@/lib/format";
+import { RlOneClient } from "@/rpc-client";
+
+const specColumns: ReadonlyArray<Column<SpecSummary>> = [
+  { header: "Spec", cell: (s) => <SpecLink specNo={s.specNo} /> },
+  { header: "Customer ref", cell: (s) => text(s.customerRef) },
+  { header: "Description", cell: (s) => text(s.description) },
+  { header: "Style", cell: (s) => text(s.styleNo) },
+  { header: "Size (L × W × D)", cell: (s) => size(s.length16ths, s.width16ths, s.depth16ths) },
+  { header: "Grade", cell: (s) => text(s.grade) },
+  { header: "Status", cell: (s) => <StatusBadge status={s.status} /> },
+];
+
+/** The customer's specifications (Specifications By Customer, PCKe006). */
+export function CustomerSpecs({ code }: { readonly code: CustomerCode }) {
+  const atom = RlOneClient.query("listSpecs", { customerCode: code, limit: 200 });
+  return (
+    <Panel title="Specifications" description="Every spec on file for this account">
+      <QueryView atom={atom}>
+        {(rows) => (
+          <DataTable
+            rows={rows}
+            columns={specColumns}
+            rowKey={(s) => s.specNo}
+            limit={200}
+            empty="No specifications."
+          />
+        )}
+      </QueryView>
+    </Panel>
+  );
+}

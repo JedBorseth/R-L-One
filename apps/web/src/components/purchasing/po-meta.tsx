@@ -1,0 +1,219 @@
+import type {
+  PurchaseOrderBookLine,
+  PurchaseOrderCategory,
+  PurchaseOrderLineStatus,
+  PurchaseOrderStatus,
+  PurchaseOrderType,
+} from "@rl-one/domain";
+import * as Cause from "effect/Cause";
+import * as Option from "effect/Option";
+import { StatusBadge, type Tone } from "@/components/app/page";
+import type { FacetOption } from "@/components/data-table/features";
+import { daysBetween, formatDate, formatDue, formatMoney, todayIso } from "@/lib/format";
+import { cn } from "@/lib/utils";
+
+/**
+ * Labels, tones and small pieces shared by the purchasing and supplier screens.
+ */
+
+export const poTypeLabels: Record<PurchaseOrderType, string> = {
+  sundry: "Sundry",
+  board: "Board",
+  stocked_product: "Stocked product",
+  back_to_back: "Back-to-back",
+};
+
+export const poCategoryLabels: Record<PurchaseOrderCategory, string> = {
+  raw_material: "Raw material",
+  out_work: "Outwork",
+  bought_in: "Bought-in",
+  sundries: "Sundries",
+};
+
+/** What a PO list shows as its state: `part_received` is an open PO with goods in. */
+export type PoDisplayStatus = "open" | "part_received" | "complete" | "cancelled";
+
+const poStatus: Record<PoDisplayStatus, { label: string; tone: Tone }> = {
+  open: { label: "Open", tone: "info" },
+  part_received: { label: "Part received", tone: "brand" },
+  complete: { label: "Complete", tone: "success" },
+  cancelled: { label: "Cancelled", tone: "neutral" },
+};
+
+export const poStatusOptions: ReadonlyArray<FacetOption> = (
+  Object.keys(poStatus) as Array<PoDisplayStatus>
+).map((value) => ({ value, label: poStatus[value].label }));
+
+export const poTypeOptions: ReadonlyArray<FacetOption> = (
+  Object.keys(poTypeLabels) as Array<PurchaseOrderType>
+).map((value) => ({ value, label: poTypeLabels[value] }));
+
+export function PoStatusBadge({ status }: { readonly status: PoDisplayStatus }) {
+  const s = poStatus[status];
+  return <StatusBadge tone={s.tone}>{s.label}</StatusBadge>;
+}
+
+export const displayStatus = (
+  status: PurchaseOrderStatus,
+  anyReceived: boolean,
+): PoDisplayStatus => (status === "open" && anyReceived ? "part_received" : status);
+
+const lineStatus: Record<PurchaseOrderLineStatus, { label: string; tone: Tone }> = {
+  open: { label: "Open", tone: "info" },
+  part_received: { label: "Part received", tone: "brand" },
+  complete: { label: "Complete", tone: "success" },
+  cancelled: { label: "Cancelled", tone: "neutral" },
+};
+
+export function PoLineStatusBadge({ status }: { readonly status: PurchaseOrderLineStatus }) {
+  const s = lineStatus[status];
+  return <StatusBadge tone={s.tone}>{s.label}</StatusBadge>;
+}
+
+/** Money in the PO's currency; CAD shows as "$", others carry their code. */
+export const formatAmount = (value: number, currency = "CAD") => {
+  if (currency === "CAD") return formatMoney(value);
+  try {
+    return new Intl.NumberFormat("en-CA", {
+      style: "currency",
+      currency,
+      currencyDisplay: "code",
+      minimumFractionDigits: 2,
+      maximumFractionDigits: 2,
+    }).format(value);
+  } catch {
+    return `${formatMoney(value)} ${currency}`;
+  }
+};
+
+/** Value of what is still to arrive on an open line. */
+export const outstandingValue = (line: {
+  readonly value: number;
+  readonly quantity: number;
+  readonly outstandingQty: number;
+}) => (line.quantity > 0 ? (line.value * line.outstandingQty) / line.quantity : 0);
+
+export type DueState = "late" | "soon" | "later" | "none";
+
+export const dueState = (dueOn: string | null, today = todayIso()): DueState => {
+  if (!dueOn) return "none";
+  const diff = daysBetween(today, dueOn);
+  if (diff < 0) return "late";
+  if (diff <= 7) return "soon";
+  return "later";
+};
+
+/** A due date with its relative phrasing, coloured when late or close. */
+export function DueDate({
+  dueOn,
+  settled = false,
+  stacked = false,
+  className,
+}: {
+  readonly dueOn: string | null;
+  /** Complete or cancelled: show the date without urgency. */
+  readonly settled?: boolean;
+  /** Relative phrasing on its own line under the date. */
+  readonly stacked?: boolean;
+  readonly className?: string;
+}) {
+  if (!dueOn) return <span className="text-muted-foreground">—</span>;
+  const state = settled ? "later" : dueState(dueOn);
+  return (
+    <span
+      className={cn(
+        "tabular",
+        stacked ? "flex flex-col leading-tight" : "inline-flex items-baseline gap-2",
+        className,
+      )}
+    >
+      <span>{formatDate(dueOn)}</span>
+      {!settled && (
+        <span
+          className={cn(
+            stacked ? "text-[11px]" : "text-xs",
+            state === "late" && "text-critical-ink font-medium",
+            state === "soon" && "text-warning-ink font-medium",
+            state === "later" && "text-muted-foreground",
+          )}
+        >
+          {formatDue(dueOn)}
+        </span>
+      )}
+    </span>
+  );
+}
+
+/** A thin received-vs-ordered bar. */
+export function ReceiptBar({
+  received,
+  ordered,
+  cancelled = false,
+  className,
+}: {
+  readonly received: number;
+  readonly ordered: number;
+  readonly cancelled?: boolean;
+  readonly className?: string;
+}) {
+  const pct = ordered > 0 ? Math.min(100, (received / ordered) * 100) : 0;
+  return (
+    <div
+      role="progressbar"
+      aria-valuemin={0}
+      aria-valuemax={100}
+      aria-valuenow={Math.round(pct)}
+      aria-label="Received"
+      className={cn("bg-muted relative h-1.5 w-full overflow-hidden rounded-full", className)}
+    >
+      <div
+        className={cn(
+          "h-full rounded-full transition-[width] duration-500",
+          cancelled ? "bg-muted-foreground/40" : pct >= 100 ? "bg-success" : "bg-info",
+        )}
+        style={{ width: `${pct}%` }}
+      />
+    </div>
+  );
+}
+
+/** Per-PO facts derived from its outstanding lines. */
+export interface PoLineFacts {
+  /** Earliest due date of a line still to come. */
+  readonly nextDue: string | null;
+  readonly overdueLines: number;
+  readonly anyReceived: boolean;
+  readonly outstandingValue: number;
+  /** Lines still open or part received. */
+  readonly outstandingLines: number;
+}
+
+export const factsByPo = (lines: ReadonlyArray<PurchaseOrderBookLine>, today = todayIso()) => {
+  const facts = new Map<number, PoLineFacts>();
+  for (const line of lines) {
+    const prev = facts.get(line.poNo) ?? {
+      nextDue: null,
+      overdueLines: 0,
+      anyReceived: false,
+      outstandingValue: 0,
+      outstandingLines: 0,
+    };
+    facts.set(line.poNo, {
+      nextDue:
+        line.dueOn && (!prev.nextDue || line.dueOn < prev.nextDue) ? line.dueOn : prev.nextDue,
+      overdueLines: prev.overdueLines + (line.dueOn && line.dueOn < today ? 1 : 0),
+      anyReceived: prev.anyReceived || line.receivedQty > 0,
+      outstandingValue: prev.outstandingValue + outstandingValue(line),
+      outstandingLines: prev.outstandingLines + 1,
+    });
+  }
+  return facts;
+};
+
+/** The `_tag` of a failed RPC's expected error, if it has one. */
+export const errorTag = (cause: Cause.Cause<unknown>): string | undefined => {
+  const error = Option.getOrUndefined(Cause.findErrorOption(cause));
+  return typeof error === "object" && error !== null && "_tag" in error
+    ? String(error._tag)
+    : undefined;
+};

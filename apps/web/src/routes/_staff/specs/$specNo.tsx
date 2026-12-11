@@ -1,325 +1,343 @@
-import type {
-  SalesOrderLine,
-  SpecCharge,
-  SpecDetail,
-  SpecQtyBreak,
-  SpecRouteOp,
-  SpecSample,
-  SpecVersionSummary,
-} from "@rl-one/domain";
-import { createFileRoute } from "@tanstack/react-router";
-import * as Schema from "effect/Schema";
-import { type Column, DataTable } from "@/components/data-table";
-import { DetailList } from "@/components/detail-list";
+import { useAtomValue } from "@effect/atom-react";
+import type { SalesOrderLine, SpecDetail } from "@rl-one/domain";
+import { ClientOnly, createFileRoute, Link, useNavigate } from "@tanstack/react-router";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
+import { ArrowLeftIcon, HistoryIcon, SearchXIcon } from "lucide-react";
+import type { ReactNode } from "react";
+import { Code, EmptyMessage, Page, PageHeader, Panel } from "@/components/app/page";
 import {
-  CustomerLink,
-  JobLink,
-  OrderLink,
-  PartLink,
-  SpecLink,
-  StyleLink,
-} from "@/components/links";
-import { Page, ReadOnlyNote, Section } from "@/components/page";
-import { ErrorMessage, QueryView } from "@/components/query-view";
-import { StatusBadge } from "@/components/status-badge";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { date, dateTime, inches, label, money, price, qty, size, text } from "@/lib/format";
-import { RlOneClient } from "@/rpc-client";
+  DataTable,
+  DataTableColumnHeader,
+  DataTablePagination,
+  DataTableSkeleton,
+  useDataTable,
+} from "@/components/data-table/data-table";
+import { createDataTableColumns } from "@/components/data-table/features";
+import { OrderStatusBadge, ShippedBar } from "@/components/orders/order-status";
+import {
+  QtyBreaks,
+  RouteSteps,
+  SpecCharges,
+  SpecFacts,
+  SpecSize,
+  VersionList,
+} from "@/components/specs/spec-detail";
+import { SpecStatusBadge } from "@/components/specs/spec-format";
+import { SpecSamples } from "@/components/specs/spec-samples";
+import { Button } from "@/components/ui/button";
+import { Skeleton } from "@/components/ui/skeleton";
+import { formatDate, formatInteger, formatMoney, formatMoneyCompact } from "@/lib/format";
+import { specOrderLinesQuery, specQuery, specSummaryQuery } from "@/rpc/specs";
+
+interface SpecSearch {
+  /** A version other than the latest. */
+  readonly v?: number;
+}
 
 export const Route = createFileRoute("/_staff/specs/$specNo")({
-  validateSearch: Schema.toStandardSchemaV1(
-    Schema.Struct({ version: Schema.optional(Schema.Number) }),
-  ),
+  validateSearch: (search: Record<string, unknown>): SpecSearch => {
+    const v = Number(search.v);
+    return Number.isInteger(v) && v > 0 ? { v } : {};
+  },
   component: SpecPage,
 });
 
-const yesNo = (value: boolean) => (value ? "Yes" : "No");
-
 function SpecPage() {
-  const params = Route.useParams();
-  const search = Route.useSearch();
-  const specNo = Number(params.specNo);
-  if (!Number.isInteger(specNo) || specNo <= 0) {
-    return (
-      <Page title="Specification">
-        <ErrorMessage message={`"${params.specNo}" is not a spec number.`} />
-      </Page>
-    );
-  }
-  return <SpecView specNo={specNo} version={search.version} />;
-}
-
-function SpecView({ specNo, version }: { specNo: number; version: number | undefined }) {
-  const atom = RlOneClient.query("getSpec", {
-    specNo,
-    ...(version ? { versionNo: version } : {}),
-  });
-
+  const { specNo } = Route.useParams();
+  const parsed = Number(specNo);
+  if (!Number.isInteger(parsed) || parsed <= 0) return <SpecNotFound specNo={specNo} />;
   return (
-    <QueryView atom={atom}>
-      {(spec) => (
-        <Page
-          title={
-            <span className="flex flex-wrap items-center gap-2">
-              Spec {spec.specNo}/{spec.versionNo}
-              <StatusBadge status={spec.status} />
-              {spec.archived && <StatusBadge status="inactive" className="ml-1" />}
-              {spec.versionNo !== spec.latestVersion && (
-                <span className="text-muted-foreground text-sm font-normal">
-                  (latest is version {spec.latestVersion})
-                </span>
-              )}
-            </span>
-          }
-          description={
-            <span>
-              <CustomerLink code={spec.customerCode} /> {spec.customerName}
-              {spec.description ? ` · ${spec.description}` : ""}
-            </span>
-          }
-        >
-          <Tabs defaultValue="design">
-            <TabsList className="flex-wrap">
-              <TabsTrigger value="design">Design</TabsTrigger>
-              <TabsTrigger value="breaks">Quantity breaks</TabsTrigger>
-              <TabsTrigger value="route">Route</TabsTrigger>
-              <TabsTrigger value="charges">Charges</TabsTrigger>
-              <TabsTrigger value="versions">Versions</TabsTrigger>
-              <TabsTrigger value="samples">Samples</TabsTrigger>
-              <TabsTrigger value="orders">Orders</TabsTrigger>
-            </TabsList>
-            <TabsContent value="design" className="space-y-4">
-              <Design spec={spec} />
-            </TabsContent>
-            <TabsContent value="breaks">
-              <Section title="Quantity breaks" description="Cost snapshot, markup and price each.">
-                <DataTable
-                  rows={spec.qtyBreaks}
-                  columns={breakColumns}
-                  rowKey={(b) => b.seq}
-                  empty="No quantity breaks."
-                />
-              </Section>
-            </TabsContent>
-            <TabsContent value="route">
-              <Section title="Process route">
-                <DataTable
-                  rows={spec.route}
-                  columns={routeColumns}
-                  rowKey={(op) => op.seq}
-                  empty="No route."
-                />
-              </Section>
-            </TabsContent>
-            <TabsContent value="charges">
-              <Section title="Additional charges">
-                <DataTable
-                  rows={spec.charges}
-                  columns={chargeColumns}
-                  rowKey={(c) => c.id}
-                  empty="No additional charges."
-                />
-              </Section>
-            </TabsContent>
-            <TabsContent value="versions">
-              <Section title="Versions">
-                <DataTable
-                  rows={spec.versions}
-                  columns={versionColumns(spec.specNo)}
-                  rowKey={(v) => v.versionNo}
-                />
-              </Section>
-            </TabsContent>
-            <TabsContent value="samples">
-              <Samples specNo={spec.specNo} />
-            </TabsContent>
-            <TabsContent value="orders">
-              <Orders specNo={spec.specNo} />
-            </TabsContent>
-          </Tabs>
-          <ReadOnlyNote />
-        </Page>
-      )}
-    </QueryView>
+    <ClientOnly fallback={<SpecSkeleton />}>
+      <SpecView specNo={parsed} />
+    </ClientOnly>
   );
 }
 
-function Design({ spec: s }: { spec: SpecDetail }) {
-  return (
-    <>
-      <Section title="Product">
-        <DetailList
-          items={[
-            ["Customer ref", text(s.customerRef)],
-            ["Alternate ref", text(s.altRef)],
-            ["Description", text(s.description)],
-            ["Classification", text(s.classificationCode)],
-            [
-              "Style",
-              s.styleId ? <StyleLink styleId={s.styleId}>Style {s.styleId}</StyleLink> : "—",
-            ],
-            ["Size (L × W × D)", size(s.length16ths, s.width16ths, s.depth16ths)],
-            ["Joint", label(s.joint)],
-            ["Closure", label(s.closure)],
-            ["Glue flap", inches(s.glueFlap16ths)],
-            ["Delivery address", s.deliveryAddressId ? `#${s.deliveryAddressId}` : "—"],
-            ["Contact", s.contactId ? `#${s.contactId}` : "—"],
-            ["Price unit", s.priceUnitCode],
-          ]}
-        />
-      </Section>
-      <Section title="Board and blank">
-        <DetailList
-          items={[
-            ["Supplier material", s.supplierMaterialId ? `#${s.supplierMaterialId}` : "—"],
-            [
-              "Stock board",
-              s.stockBoardPartId ? (
-                <PartLink partId={s.stockBoardPartId}>Part {s.stockBoardPartId}</PartLink>
-              ) : (
-                "—"
-              ),
-            ],
-            ["Blank (W × L)", `${inches(s.blankWidth16ths)} × ${inches(s.blankLength16ths)}`],
-            ["Number out (deckle × chop)", `${s.numberOutDeckle} × ${s.numberOutChop}`],
-            ["Trim (deckle / chop)", `${inches(s.trimDeckle16ths)} / ${inches(s.trimChop16ths)}`],
-            ["Die cut", s.dieCut ? `Yes${s.dieRef ? ` (${s.dieRef})` : ""}` : "No"],
-          ]}
-        />
-      </Section>
-      <Section title="Print, packing and supply">
-        <DetailList
-          items={[
-            ["Printed", yesNo(s.printed)],
-            ["Print method", label(s.printMethod)],
-            ["Print ref", text(s.printRef)],
-            ["Colours", s.colours.length ? s.colours.join(", ") : "—"],
-            ["Pallet", `${text(s.palletTypeCode)}${s.palletQty ? ` × ${qty(s.palletQty)}` : ""}`],
-            ["Bundled", s.bundled ? `Yes, ${qty(s.bundleQty)} per bundle` : "No"],
-            ["Bought in", s.boughtIn ? label(s.boughtInType) : "No"],
-            ["Version reason", text(s.versionReason)],
-            ["Lost reason", text(s.lostReasonCode)],
-            ["Created", dateTime(s.createdAt)],
-            ["Updated", dateTime(s.updatedAt)],
-          ]}
-        />
-      </Section>
-      <Section title="Notes">
-        <DetailList
-          items={[
-            ["Job notes", text(s.jobNotes)],
-            ["Special requirements", text(s.specialRequirements)],
-            ["External notes (on the quotation)", text(s.externalNotes)],
-          ]}
-        />
-      </Section>
-    </>
-  );
-}
-
-const breakColumns: ReadonlyArray<Column<SpecQtyBreak>> = [
-  { header: "Quantity", cell: (b) => qty(b.quantity), numeric: true },
-  { header: "Cost / 1000", cell: (b) => money(b.totalCostPer1000), numeric: true },
-  {
-    header: "Markup %",
-    cell: (b) => (b.markupPct == null ? "—" : qty(b.markupPct)),
-    numeric: true,
-  },
-  { header: "Price each", cell: (b) => price(b.priceEach), numeric: true },
-  { header: "Price fixed", cell: (b) => (b.priceFixed ? "Yes" : "") },
-];
-
-const routeColumns: ReadonlyArray<Column<SpecRouteOp>> = [
-  { header: "Seq", cell: (op) => op.seq, numeric: true },
-  { header: "Machine", cell: (op) => <span className="font-mono">{op.machineCode}</span> },
-  { header: "Operation", cell: (op) => text(op.operationCode) },
-  { header: "Setup (min)", cell: (op) => op.setupMinutes, numeric: true },
-  { header: "Run speed (/h)", cell: (op) => qty(op.runSpeed), numeric: true },
-  { header: "Operators", cell: (op) => op.operators, numeric: true },
-  { header: "Outside process", cell: (op) => text(op.outsideProcessCode) },
-];
-
-const chargeColumns: ReadonlyArray<Column<SpecCharge>> = [
-  { header: "Description", cell: (c) => c.description },
-  { header: "Unit", cell: (c) => c.unitCode },
-  { header: "Price", cell: (c) => price(c.price), numeric: true },
-];
-
-const versionColumns = (specNo: number): ReadonlyArray<Column<SpecVersionSummary>> => [
-  {
-    header: "Version",
-    cell: (v) => <SpecLink specNo={specNo} versionNo={v.versionNo} />,
-  },
-  { header: "Status", cell: (v) => <StatusBadge status={v.status} /> },
-  { header: "Reason", cell: (v) => text(v.versionReason) },
-  { header: "Created", cell: (v) => dateTime(v.createdAt) },
-];
-
-const sampleColumns: ReadonlyArray<Column<SpecSample>> = [
-  { header: "Sample", cell: (s) => s.sampleNo, numeric: true },
-  { header: "Version", cell: (s) => s.versionNo, numeric: true },
-  { header: "Requested", cell: (s) => `${date(s.requestedOn)} · ${text(s.requestedBy)}` },
-  { header: "Due", cell: (s) => date(s.dueOn) },
-  { header: "Qty", cell: (s) => qty(s.quantity), numeric: true },
-  { header: "Notes", cell: (s) => text(s.notes), className: "max-w-xs whitespace-normal" },
-  { header: "Status", cell: (s) => <StatusBadge status={s.status} /> },
-  {
-    header: "Reply",
-    cell: (s) =>
-      s.repliedOn ? `${date(s.repliedOn)} · ${text(s.repliedBy)}: ${text(s.replyNotes)}` : "—",
-    className: "max-w-xs whitespace-normal",
-  },
-];
-
-function Samples({ specNo }: { specNo: number }) {
-  const atom = RlOneClient.query("listSpecSamples", { specNo });
-  return (
-    <Section title="Samples">
-      <QueryView atom={atom}>
-        {(rows) => (
-          <DataTable rows={rows} columns={sampleColumns} rowKey={(s) => s.id} empty="No samples." />
-        )}
-      </QueryView>
-    </Section>
-  );
-}
-
-const orderColumns: ReadonlyArray<Column<SalesOrderLine>> = [
-  {
-    header: "Order / line",
-    cell: (l) => (
-      <OrderLink orderNo={l.orderNo}>
-        {l.orderNo}/{l.lineNo}
-      </OrderLink>
-    ),
-  },
-  { header: "Version", cell: (l) => l.versionNo ?? "—", numeric: true },
-  { header: "Ordered", cell: (l) => date(l.orderDate) },
-  { header: "Customer PO", cell: (l) => text(l.customerPo) },
-  { header: "Qty", cell: (l) => qty(l.quantity), numeric: true },
-  { header: "Price", cell: (l) => `${price(l.price)} ${l.priceUnitCode}`, numeric: true },
-  { header: "Value", cell: (l) => money(l.lineValue), numeric: true },
-  { header: "Due", cell: (l) => date(l.dueOn) },
-  { header: "Despatched", cell: (l) => qty(l.despatchedQty), numeric: true },
-  { header: "Job", cell: (l) => (l.worksOrderNo ? <JobLink woNo={l.worksOrderNo} /> : "—") },
-  { header: "Status", cell: (l) => <StatusBadge status={l.status} /> },
-];
-
-function Orders({ specNo }: { specNo: number }) {
-  const atom = RlOneClient.query("listOrderLines", { specNo, limit: 200 });
-  return (
-    <Section title="Order history" description="Every order line of this spec, any version.">
-      <QueryView atom={atom}>
-        {(rows) => (
-          <DataTable
-            rows={rows}
-            columns={orderColumns}
-            rowKey={(l) => l.id}
-            limit={200}
-            empty="Never ordered."
+function SpecView({ specNo }: { readonly specNo: number }) {
+  const { v } = Route.useSearch();
+  const result = useAtomValue(specQuery(specNo, v));
+  return AsyncResult.builder(result)
+    .onInitial(() => <SpecSkeleton />)
+    .onErrorTag("NotFound", () => <SpecNotFound specNo={String(specNo)} />)
+    .onFailure(() => (
+      <Page>
+        <Panel>
+          <EmptyMessage
+            icon={SearchXIcon}
+            title="Couldn't load this spec"
+            description="The server did not answer. Check your connection and reload the page."
           />
-        )}
-      </QueryView>
-    </Section>
+        </Panel>
+      </Page>
+    ))
+    .onSuccess((spec) => <SpecDetailPage spec={spec} />)
+    .render();
+}
+
+function SpecNotFound({ specNo }: { readonly specNo: string }) {
+  return (
+    <Page>
+      <Panel>
+        <EmptyMessage
+          icon={SearchXIcon}
+          title={`Spec ${specNo} doesn't exist`}
+          description="It may have been typed wrong, or that version was never raised."
+          action={
+            <Button variant="outline" size="sm" asChild>
+              <Link to="/specs">
+                <ArrowLeftIcon />
+                All specifications
+              </Link>
+            </Button>
+          }
+        />
+      </Panel>
+    </Page>
+  );
+}
+
+function SpecDetailPage({ spec }: { readonly spec: SpecDetail }) {
+  const navigate = useNavigate({ from: Route.fullPath });
+  const summaryResult = useAtomValue(specSummaryQuery(spec.specNo, spec.archived));
+  const summary = AsyncResult.isSuccess(summaryResult)
+    ? summaryResult.value.find((s) => s.specNo === spec.specNo)
+    : undefined;
+  const notes: ReadonlyArray<[string, string]> = (
+    [
+      ["Job notes", spec.jobNotes],
+      ["Special requirements", spec.specialRequirements],
+      ["Notes for the customer", spec.externalNotes],
+    ] as const
+  ).filter(([, text]) => text.trim() !== "") as Array<[string, string]>;
+
+  return (
+    <Page>
+      <PageHeader
+        eyebrow={spec.archived ? "Specification · archived" : "Specification"}
+        title={
+          <span className="flex items-center gap-3">
+            <span className="font-mono tracking-tight">{spec.specNo}</span>
+            <span className="text-muted-foreground font-mono text-base font-normal">
+              v{spec.versionNo}
+            </span>
+            <SpecStatusBadge status={spec.status} />
+          </span>
+        }
+        description={
+          <span className="flex flex-wrap items-center gap-x-1.5">
+            <span className="text-foreground">{spec.description || "No description"}</span>
+            <span aria-hidden>·</span>
+            <Link
+              to="/customers/$code"
+              params={{ code: spec.customerCode }}
+              className="hover:text-foreground underline-offset-4 hover:underline"
+            >
+              {spec.customerName}
+            </Link>
+            <Code className="text-muted-foreground">{spec.customerCode}</Code>
+            {spec.versionNo !== spec.latestVersion && (
+              <>
+                <span aria-hidden>·</span>
+                <Link
+                  to="/specs/$specNo"
+                  params={{ specNo: String(spec.specNo) }}
+                  search={{}}
+                  className="text-brand font-medium hover:underline"
+                >
+                  Go to latest (v{spec.latestVersion})
+                </Link>
+              </>
+            )}
+          </span>
+        }
+      />
+
+      <div className="grid gap-6 lg:grid-cols-3">
+        <div className="min-w-0 space-y-6 lg:col-span-2">
+          <Panel title="Design">
+            <div className="space-y-5">
+              <SpecSize spec={spec} />
+              <SpecFacts spec={spec} summary={summary} />
+            </div>
+          </Panel>
+          <Panel
+            title="Price breaks"
+            description="The approved price at each quantity, from the latest costing"
+          >
+            <QtyBreaks breaks={spec.qtyBreaks} priceUnitCode={spec.priceUnitCode} />
+          </Panel>
+          <OrderHistory specNo={spec.specNo} />
+        </div>
+        <div className="min-w-0 space-y-6">
+          <Panel title="Route" description="How the job runs through the factory">
+            <RouteSteps route={spec.route} />
+          </Panel>
+          <SpecSamples specNo={spec.specNo} />
+          <Panel title="Versions" description={`${spec.versions.length} on file`}>
+            <VersionList
+              versions={spec.versions}
+              current={spec.versionNo}
+              onSelect={(v) =>
+                navigate({ search: v === spec.latestVersion ? {} : { v }, replace: true })
+              }
+            />
+          </Panel>
+          <Panel title="Additional charges">
+            <SpecCharges charges={spec.charges} />
+          </Panel>
+          {notes.length > 0 && (
+            <Panel title="Notes">
+              <div className="space-y-4">
+                {notes.map(([label, text]) => (
+                  <Note key={label} label={label}>
+                    {text}
+                  </Note>
+                ))}
+              </div>
+            </Panel>
+          )}
+        </div>
+      </div>
+    </Page>
+  );
+}
+
+function Note({ label, children }: { readonly label: string; readonly children: ReactNode }) {
+  return (
+    <div>
+      <div className="text-muted-foreground text-xs font-medium">{label}</div>
+      <p className="mt-1 text-sm leading-relaxed whitespace-pre-line">{children}</p>
+    </div>
+  );
+}
+
+/* ------------------------------------------------------------------------------------------ */
+/* Order history                                                                              */
+/* ------------------------------------------------------------------------------------------ */
+
+const lineHelper = createDataTableColumns<SalesOrderLine>();
+
+const historyColumns = lineHelper.columns([
+  lineHelper.accessor("orderNo", {
+    header: ({ column }) => <DataTableColumnHeader column={column} title="Order" />,
+    cell: (info) => (
+      <span className="inline-flex items-baseline gap-1">
+        <Code>{info.getValue()}</Code>
+        <span className="text-muted-foreground font-mono text-[11px]">
+          /{info.row.original.lineNo}
+        </span>
+      </span>
+    ),
+    meta: { label: "Order" },
+  }),
+  lineHelper.accessor("orderDate", {
+    header: ({ column }) => <DataTableColumnHeader column={column} title="Ordered" />,
+    cell: (info) => (
+      <span className="text-muted-foreground tabular">{formatDate(info.getValue())}</span>
+    ),
+    meta: { label: "Ordered" },
+  }),
+  lineHelper.accessor("versionNo", {
+    header: ({ column }) => <DataTableColumnHeader column={column} title="Ver." />,
+    cell: (info) => (
+      <span className="text-muted-foreground font-mono text-xs">
+        {info.getValue() !== null ? `v${info.getValue()}` : "—"}
+      </span>
+    ),
+    meta: { label: "Version" },
+  }),
+  lineHelper.accessor("quantity", {
+    header: ({ column }) => <DataTableColumnHeader column={column} title="Qty" />,
+    cell: (info) => (
+      <div className="ml-auto flex w-24 flex-col items-end gap-1">
+        <span>{formatInteger(info.getValue())}</span>
+        <ShippedBar shipped={info.row.original.despatchedQty} total={info.getValue()} />
+      </div>
+    ),
+    meta: { label: "Quantity", align: "right" },
+  }),
+  lineHelper.accessor("lineValue", {
+    header: ({ column }) => <DataTableColumnHeader column={column} title="Value" />,
+    cell: (info) => formatMoney(info.getValue()),
+    meta: { label: "Value", align: "right" },
+  }),
+  lineHelper.accessor("status", {
+    header: ({ column }) => <DataTableColumnHeader column={column} title="Status" />,
+    cell: (info) => <OrderStatusBadge status={info.getValue()} />,
+    meta: { label: "Status" },
+  }),
+]);
+
+function OrderHistory({ specNo }: { readonly specNo: number }) {
+  const navigate = useNavigate();
+  const result = useAtomValue(specOrderLinesQuery(specNo));
+  const rows = AsyncResult.isSuccess(result)
+    ? [...result.value].sort(
+        (a, b) => b.orderDate.localeCompare(a.orderDate) || b.orderNo - a.orderNo,
+      )
+    : undefined;
+  const table = useDataTable({
+    data: rows,
+    columns: historyColumns,
+    pageSize: 10,
+    getRowId: (l) => String(l.id),
+  });
+  const total = rows?.filter((l) => l.status !== "cancelled").reduce((s, l) => s + l.lineValue, 0);
+
+  return (
+    <Panel
+      title="Order history"
+      description={
+        rows && rows.length > 0
+          ? `${rows.length} order line${rows.length === 1 ? "" : "s"} · ${formatMoneyCompact(total ?? 0)} ordered · last on ${formatDate(rows[0]?.orderDate)}`
+          : "Every order line placed for this spec"
+      }
+      contentClassName="space-y-4"
+    >
+      {AsyncResult.builder(result)
+        .onInitial(() => <DataTableSkeleton rows={3} columns={6} />)
+        .onFailure(() => (
+          <p className="text-muted-foreground text-sm">Couldn't load the order history.</p>
+        ))
+        .onSuccess(() => (
+          <>
+            <DataTable
+              table={table}
+              dense
+              onRowClick={(row) =>
+                navigate({
+                  to: "/orders/$orderNo",
+                  params: { orderNo: String(row.original.orderNo) },
+                })
+              }
+              emptyState={
+                <EmptyMessage
+                  icon={HistoryIcon}
+                  title="Never ordered"
+                  description="Orders placed for this spec will show here."
+                />
+              }
+            />
+            {(rows?.length ?? 0) > 10 && <DataTablePagination table={table} />}
+          </>
+        ))
+        .render()}
+    </Panel>
+  );
+}
+
+function SpecSkeleton() {
+  return (
+    <Page>
+      <div className="space-y-2">
+        <Skeleton className="h-3 w-24" />
+        <Skeleton className="h-7 w-56" />
+        <Skeleton className="h-4 w-72" />
+      </div>
+      <div className="grid gap-6 lg:grid-cols-3">
+        <Skeleton className="h-80 rounded-xl lg:col-span-2" />
+        <Skeleton className="h-80 rounded-xl" />
+      </div>
+    </Page>
   );
 }

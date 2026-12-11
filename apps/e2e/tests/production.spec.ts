@@ -1,0 +1,161 @@
+import { type APIRequestContext, expect, test } from "@playwright/test";
+import { STAFF_STATE } from "./auth.ts";
+
+test.use({ storageState: STAFF_STATE });
+
+/** A made-up account code (tests only use codes starting with ZZ). */
+const testCode = () =>
+  `ZZ${(Date.now().toString(36) + Math.random().toString(36).slice(2, 4)).toUpperCase().slice(-6)}`;
+
+/** Calls a staff RPC with the signed-in cookies and returns its success value. */
+async function rpc<A = unknown>(
+  request: APIRequestContext,
+  tag: string,
+  payload: unknown,
+): Promise<A> {
+  const response = await request.post("/rpc", {
+    headers: { "content-type": "application/json" },
+    data: { _tag: "Request", id: "1", tag, payload, headers: [] },
+  });
+  const body = await response.text();
+  const messages = JSON.parse(body) as Array<{
+    _tag: string;
+    exit?: { _tag: string; value?: unknown };
+  }>;
+  const exit = messages.find((m) => m._tag === "Exit")?.exit;
+  if (exit?._tag !== "Success") throw new Error(`${tag} failed: ${body}`);
+  return exit.value as A;
+}
+
+const isoDaysFromToday = (days: number) => {
+  const d = new Date();
+  d.setDate(d.getDate() + days);
+  const pad = (n: number) => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+};
+
+/** A ZZ customer with an approved spec and an order line, which raises a works order. */
+async function newJob(request: APIRequestContext) {
+  const code = testCode();
+  await rpc(request, "createCustomer", { code, name: `ZZ Production ${code}` });
+  const spec = await rpc<{ specNo: number }>(request, "createSpec", {
+    customerCode: code,
+    description: "ZZ production carton",
+    length16ths: 293,
+    width16ths: 200,
+    depth16ths: 168,
+  });
+  await rpc(request, "setSpecQtyBreaks", {
+    specNo: spec.specNo,
+    breaks: [{ quantity: 100, priceEach: 1.5 }],
+  });
+  await rpc(request, "setSpecStatus", { specNo: spec.specNo, status: "approved" });
+  const created = await rpc<{ line: { worksOrderNo: number | null } }>(
+    request,
+    "createOrderFromSpec",
+    { specNo: spec.specNo, quantity: 1000, price: 1.5, dueOn: isoDaysFromToday(10) },
+  );
+  const woNo = created.line.worksOrderNo;
+  if (woNo === null) throw new Error("the order line raised no works order");
+  // A made-up machine for the job's one operation (machine codes are at most 6 characters).
+  const machineCode = `ZZ${code.slice(-4)}`;
+  await rpc(request, "createMachine", { code: machineCode, description: "ZZ test press" });
+  await rpc(request, "addJobOperation", { woNo, seq: 10, machineCode });
+  return { code, woNo, machineCode };
+}
+
+test("lists outstanding jobs and opens one", async ({ page, request }) => {
+  const { code, woNo } = await newJob(request);
+  await page.goto("/production");
+  await expect(page.getByRole("heading", { name: "Production" })).toBeVisible();
+  await expect(page.getByText("Job sheets to print")).toBeVisible();
+
+  await page.getByRole("textbox", { name: "Search" }).fill(code);
+  const row = page.getByRole("row").filter({ hasText: String(woNo) });
+  await expect(row).toBeVisible();
+  await expect(row).toContainText(`ZZ Production ${code}`);
+  await expect(row).toContainText("Open");
+  await expect(row).toContainText("in 10 days");
+  await expect(row).toContainText("To print");
+
+  await row.click();
+  await expect(page).toHaveURL(new RegExp(`/production/${woNo}$`));
+  await expect(page.getByRole("heading", { name: `Job ${woNo}` })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Route" })).toBeVisible();
+  const route = page.getByRole("list").filter({ hasText: "Material issued" });
+  await expect(route.getByText("Material issued", { exact: true })).toBeVisible();
+  await expect(route.getByText("In stock", { exact: true })).toBeVisible();
+});
+
+test("books production, then to stock, and marks the job sheet printed", async ({
+  page,
+  request,
+}) => {
+  const { woNo, machineCode } = await newJob(request);
+  await page.goto(`/production/${woNo}`);
+  await expect(page.getByRole("heading", { name: `Job ${woNo}` })).toBeVisible();
+  await expect(page.getByText("Nothing booked yet")).toBeVisible();
+
+  await page.getByRole("button", { name: "Mark sheet printed" }).click();
+  await expect(page.getByText(/Printed .*\d/)).toBeVisible();
+  await expect(page.getByRole("button", { name: "Mark sheet printed" })).toHaveCount(0);
+
+  await page.getByRole("button", { name: "Book production" }).first().click();
+  const dialog = page.getByRole("dialog");
+  await expect(dialog.getByRole("heading", { name: "Book production" })).toBeVisible();
+  await expect(dialog.getByRole("combobox", { name: "Operation" })).toContainText(machineCode);
+  await dialog.getByRole("spinbutton", { name: "Good" }).fill("250");
+  await dialog.getByRole("spinbutton", { name: "Run hours" }).fill("0.5");
+  await dialog.getByRole("button", { name: "Book" }).click();
+
+  await expect(dialog).toBeHidden();
+  const bookings = page.getByRole("table").first();
+  await expect(bookings.getByRole("row").filter({ hasText: machineCode })).toContainText("250");
+  await expect(page.getByText("No pallets yet")).toBeVisible();
+
+  // What came off the machine goes to stock, split over two pallets.
+  await page.getByRole("button", { name: "Book to stock" }).first().click();
+  const stock = page.getByRole("dialog");
+  await expect(stock.getByRole("heading", { name: "Book to stock" })).toBeVisible();
+  await expect(stock.getByRole("spinbutton", { name: "Quantity" })).toHaveValue("250");
+  await stock.getByRole("spinbutton", { name: "Pallets" }).fill("2");
+  await stock.getByRole("button", { name: "Book to stock" }).click();
+
+  await expect(stock).toBeHidden();
+  await expect(page.getByText("25%")).toBeVisible();
+  await expect(page.getByText("No pallets yet")).toHaveCount(0);
+  await expect(page.getByText("Nothing in stock yet")).toHaveCount(0);
+});
+
+test("explains a booking the server refuses", async ({ page, request }) => {
+  const { woNo } = await newJob(request);
+  await page.goto(`/production/${woNo}`);
+  await page.getByRole("button", { name: "Book production" }).first().click();
+  const dialog = page.getByRole("dialog");
+  // Nothing good, scrapped or timed: the server rejects an empty booking.
+  await dialog.getByRole("spinbutton", { name: "Good" }).fill("0");
+  await dialog.getByRole("button", { name: "Book" }).click();
+  await expect(dialog.getByRole("alert")).toBeVisible();
+  await expect(dialog).toBeVisible();
+});
+
+test("shows the machine schedule and an unknown job", async ({ page }) => {
+  await page.goto("/production?view=schedule");
+  await expect(page.getByRole("tab", { name: "Schedule" })).toHaveAttribute(
+    "aria-selected",
+    "true",
+  );
+  await expect(page.getByRole("heading", { name: "Machine schedule" })).toBeVisible();
+  await expect(page.getByText("Operations planned")).toBeVisible();
+  await expect(
+    page
+      .getByRole("columnheader", { name: "Machine" })
+      .or(page.getByText("No machines on the board")),
+  ).toBeVisible();
+
+  await page.getByRole("tab", { name: "Jobs" }).click();
+  await expect(page).toHaveURL(/\/production$/);
+
+  await page.goto("/production/999999999");
+  await expect(page.getByText("Job 999999999 not found")).toBeVisible();
+});
