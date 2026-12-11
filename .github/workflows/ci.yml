@@ -54,6 +54,8 @@ jobs:
         run: pnpm lint
       - name: Typecheck
         run: pnpm typecheck
+      - name: Parity tracker
+        run: pnpm parity check
       - name: Migrate
         run: pnpm db:migrate
       - name: Test

@@ -16,6 +16,7 @@
     "e2e": ".github/scripts/e2e.sh",
     "format": "biome check --write .",
     "lint": "biome check .",
+    "parity": "node tools/parity.ts",
     "test": "pnpm -r test",
     "typecheck": "pnpm -r typecheck && tsc -p tsconfig.json --noEmit"
   },
