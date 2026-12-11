@@ -1,143 +1,500 @@
-import { type StockPart, StockPartKind } from "@rl-one/domain";
-import { createFileRoute, Link } from "@tanstack/react-router";
-import * as Schema from "effect/Schema";
-import { type Column, DataTable } from "@/components/data-table";
-import { CheckboxFilter, FilterBar, SearchFilter, SelectFilter } from "@/components/filters";
-import { CustomerLink, PartLink } from "@/components/links";
-import { Page, Section } from "@/components/page";
-import { QueryView } from "@/components/query-view";
-import { StatusBadge } from "@/components/status-badge";
+import { useAtomValue } from "@effect/atom-react";
+import { ClientOnly, createFileRoute } from "@tanstack/react-router";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
+import {
+  AlertTriangleIcon,
+  CoinsIcon,
+  LayersIcon,
+  PackageIcon,
+  PackageOpenIcon,
+  SlidersHorizontalIcon,
+} from "lucide-react";
+import { type ReactNode, useMemo, useRef, useState } from "react";
+import {
+  Code,
+  EmptyMessage,
+  Page,
+  PageHeader,
+  Panel,
+  StatCard,
+  StatusBadge,
+} from "@/components/app/page";
+import { RankChart } from "@/components/charts/charts";
+import {
+  DataTable,
+  DataTableColumnHeader,
+  DataTablePagination,
+  DataTableSkeleton,
+  DataTableToolbar,
+  useDataTable,
+} from "@/components/data-table/data-table";
+import { createDataTableColumns } from "@/components/data-table/features";
+import { AdjustStockDialog } from "@/components/stock/adjust-stock-dialog";
+import { BelowMinimumList } from "@/components/stock/below-minimum";
+import {
+  buildStockRows,
+  kindLabels,
+  levelLabels,
+  levelTones,
+  type StockRow,
+} from "@/components/stock/model";
+import { PartSheet } from "@/components/stock/part-sheet";
 import { Button } from "@/components/ui/button";
-import { inches, label, money, qty, text } from "@/lib/format";
-import { RlOneClient } from "@/rpc-client";
+import { Skeleton } from "@/components/ui/skeleton";
+import {
+  formatInteger,
+  formatMoney,
+  formatMoneyCompact,
+  formatNumber,
+  formatPercent,
+} from "@/lib/format";
+import { cn } from "@/lib/utils";
+import {
+  minimumStockAtom,
+  openPalletsAtom,
+  stockCustomersAtom,
+  stockPartsAtom,
+  stockValuationAtom,
+} from "@/rpc/stock";
 
-const LIMIT = 200;
-
-const StockSearch = Schema.Struct({
-  q: Schema.optional(Schema.String),
-  kind: Schema.optional(StockPartKind),
-  customer: Schema.optional(Schema.String),
-  inStock: Schema.optional(Schema.Boolean),
-  inactive: Schema.optional(Schema.Boolean),
-});
-
-export const Route = createFileRoute("/_staff/stock/")({
-  validateSearch: Schema.toStandardSchemaV1(StockSearch),
-  component: StockPage,
-});
-
-const columns: ReadonlyArray<Column<StockPart>> = [
-  {
-    header: "Part",
-    cell: (p) => (
-      <span className="flex items-center gap-1">
-        <PartLink partId={p.id}>{p.partNo}</PartLink>
-        {!p.active && <StatusBadge status="inactive" />}
-      </span>
-    ),
-  },
-  { header: "Kind", cell: (p) => label(p.kind) },
-  { header: "Description", cell: (p) => text(p.description), className: "max-w-xs truncate" },
-  {
-    header: "Customer",
-    cell: (p) => (p.customerCode ? <CustomerLink code={p.customerCode} /> : "—"),
-  },
-  { header: "Grade", cell: (p) => text(p.grade) },
-  {
-    header: "Sheet",
-    cell: (p) =>
-      p.deckle16ths != null && p.chop16ths != null
-        ? `${inches(p.deckle16ths)} × ${inches(p.chop16ths)}`
-        : "—",
-  },
-  { header: "Unit", cell: (p) => p.unitCode },
-  { header: "Physical", cell: (p) => qty(p.physical), numeric: true },
-  { header: "Allocated", cell: (p) => qty(p.allocated), numeric: true },
-  { header: "Free", cell: (p) => qty(p.free), numeric: true },
-  { header: "On order", cell: (p) => qty(p.onOrder), numeric: true },
-  { header: "Min", cell: (p) => qty(p.minStock), numeric: true },
-  { header: "Sheet cost", cell: (p) => money(p.sheetCost), numeric: true },
-];
+export const Route = createFileRoute("/_staff/stock/")({ component: StockPage });
 
 function StockPage() {
-  const search = Route.useSearch();
-  const navigate = Route.useNavigate();
-  const setSearch = (patch: Partial<typeof search>) =>
-    navigate({ search: (prev) => ({ ...prev, ...patch }), replace: true });
+  return (
+    <ClientOnly fallback={<StockSkeleton />}>
+      <StockScreen />
+    </ClientOnly>
+  );
+}
 
-  const atom = RlOneClient.query("listParts", {
-    ...(search.kind ? { kind: search.kind } : {}),
-    ...(search.q ? { search: search.q } : {}),
-    ...(search.customer ? { customerCode: search.customer.toUpperCase() } : {}),
-    ...(search.inStock ? { inStockOnly: true } : {}),
-    ...(search.inactive ? { includeInactive: true } : {}),
-    limit: LIMIT,
+function Header({ onAdjust }: { readonly onAdjust?: (() => void) | undefined }) {
+  return (
+    <PageHeader
+      title="Stock"
+      description="Finished goods, board and stocked items on every open pallet."
+      actions={
+        <Button onClick={onAdjust} disabled={!onAdjust}>
+          <SlidersHorizontalIcon />
+          Adjust stock
+        </Button>
+      }
+    />
+  );
+}
+
+function StockSkeleton() {
+  return (
+    <Page>
+      <Header />
+      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        {[0, 1, 2, 3].map((i) => (
+          <Skeleton key={i} className="h-[118px] rounded-xl" />
+        ))}
+      </div>
+      <Panel>
+        <DataTableSkeleton columns={8} />
+      </Panel>
+    </Page>
+  );
+}
+
+/* -------------------------------------------------------------------------------------------- */
+
+const columnHelper = createDataTableColumns<StockRow>();
+
+const kindOptions = (Object.keys(kindLabels) as Array<keyof typeof kindLabels>).map((k) => ({
+  value: k,
+  label: kindLabels[k],
+}));
+const levelOptions = (["below", "empty", "ok"] as const).map((l) => ({
+  value: l,
+  label: levelLabels[l],
+}));
+
+const quantityCell = (value: number, muteZero = true) =>
+  muteZero && value === 0 ? (
+    <span className="text-muted-foreground/60">—</span>
+  ) : (
+    formatNumber(value)
+  );
+
+const columns = columnHelper.columns([
+  columnHelper.accessor((r) => `${r.partNo} ${r.description}`, {
+    id: "part",
+    header: ({ column }) => <DataTableColumnHeader column={column} title="Part" />,
+    cell: (info) => {
+      const row = info.row.original;
+      return (
+        <div className="flex max-w-[20rem] flex-col py-1">
+          <Code>{row.partNo}</Code>
+          <span className="text-muted-foreground truncate text-xs" title={row.description}>
+            {row.description || "No description"}
+          </span>
+        </div>
+      );
+    },
+    enableHiding: false,
+    meta: { label: "Part" },
+  }),
+  columnHelper.accessor("kind", {
+    header: ({ column }) => <DataTableColumnHeader column={column} title="Type" />,
+    cell: (info) => {
+      const grade = info.row.original.grade;
+      return (
+        <span className="whitespace-nowrap">
+          {kindLabels[info.getValue()]}
+          {grade && <span className="text-muted-foreground"> · {grade}</span>}
+        </span>
+      );
+    },
+    filterFn: "oneOf",
+    meta: { label: "Type", facet: { options: kindOptions } },
+  }),
+  columnHelper.accessor((r) => r.customerName ?? r.customerCode, {
+    id: "customer",
+    header: ({ column }) => <DataTableColumnHeader column={column} title="Customer" />,
+    cell: (info) => {
+      const name = info.getValue();
+      if (!name) return <span className="text-muted-foreground/60">—</span>;
+      return (
+        <span
+          className="block max-w-[11rem] truncate"
+          title={`${name} (${info.row.original.customerCode})`}
+        >
+          {name}
+        </span>
+      );
+    },
+    filterFn: "oneOf",
+    meta: { label: "Customer", facet: {} },
+  }),
+  columnHelper.accessor("level", {
+    header: ({ column }) => <DataTableColumnHeader column={column} title="Status" />,
+    cell: (info) => {
+      const level = info.getValue();
+      return level === "ok" ? (
+        <StatusBadge tone="success">In stock</StatusBadge>
+      ) : (
+        <StatusBadge tone={levelTones[level]}>
+          {level === "below" ? "Below min" : levelLabels[level]}
+        </StatusBadge>
+      );
+    },
+    filterFn: "oneOf",
+    meta: { label: "Status", facet: { options: levelOptions } },
+  }),
+  columnHelper.accessor("physical", {
+    header: ({ column }) => <DataTableColumnHeader column={column} title="On hand" />,
+    cell: (info) => <span className="font-medium">{quantityCell(info.getValue())}</span>,
+    meta: { label: "On hand", align: "right" },
+  }),
+  columnHelper.accessor("allocated", {
+    header: ({ column }) => <DataTableColumnHeader column={column} title="Allocated" />,
+    cell: (info) => <span className="text-muted-foreground">{quantityCell(info.getValue())}</span>,
+    meta: { label: "Allocated", align: "right" },
+  }),
+  columnHelper.accessor("free", {
+    header: ({ column }) => <DataTableColumnHeader column={column} title="Free" />,
+    cell: (info) => (
+      <span className={cn(info.row.original.level === "below" && "text-warning-ink font-medium")}>
+        {quantityCell(info.getValue())}
+      </span>
+    ),
+    meta: { label: "Free", align: "right" },
+  }),
+  columnHelper.accessor("minStock", {
+    header: ({ column }) => <DataTableColumnHeader column={column} title="Min" />,
+    cell: (info) => <span className="text-muted-foreground">{quantityCell(info.getValue())}</span>,
+    meta: { label: "Minimum", align: "right" },
+  }),
+  columnHelper.accessor("unitValue", {
+    header: ({ column }) => <DataTableColumnHeader column={column} title="Unit value" />,
+    cell: (info) => <span className="text-muted-foreground">{formatMoney(info.getValue())}</span>,
+    meta: { label: "Unit value", align: "right" },
+  }),
+  columnHelper.accessor("value", {
+    header: ({ column }) => <DataTableColumnHeader column={column} title="Value" />,
+    cell: (info) => <span className="font-medium">{formatMoney(info.getValue())}</span>,
+    meta: { label: "Value", align: "right" },
+  }),
+]);
+
+/* -------------------------------------------------------------------------------------------- */
+
+function StockScreen() {
+  const partsResult = useAtomValue(stockPartsAtom);
+  const valuationResult = useAtomValue(stockValuationAtom);
+  const minimumResult = useAtomValue(minimumStockAtom);
+  const palletsResult = useAtomValue(openPalletsAtom);
+  const customersResult = useAtomValue(stockCustomersAtom);
+
+  const parts = AsyncResult.isSuccess(partsResult) ? partsResult.value : undefined;
+  const valuation = AsyncResult.isSuccess(valuationResult) ? valuationResult.value : undefined;
+  const minimum = AsyncResult.isSuccess(minimumResult) ? minimumResult.value : undefined;
+  const pallets = AsyncResult.isSuccess(palletsResult) ? palletsResult.value : undefined;
+  const customers = AsyncResult.isSuccess(customersResult) ? customersResult.value : undefined;
+
+  const rows = useMemo(
+    () => (parts ? buildStockRows(parts, valuation, customers) : undefined),
+    [parts, valuation, customers],
+  );
+
+  const table = useDataTable({
+    data: rows,
+    columns,
+    getRowId: (r) => String(r.id),
+    initialState: { sorting: [{ id: "value", desc: true }] },
   });
 
+  const [openPartId, setOpenPartId] = useState<number | null>(null);
+  const [adjusting, setAdjusting] = useState<{ part: StockRow | null } | null>(null);
+  const tableRef = useRef<HTMLDivElement>(null);
+
+  // Look the open part up in the latest rows, so the sheet shows fresh figures after an adjustment.
+  const openRow = rows?.find((r) => r.id === openPartId) ?? null;
+
+  const showBelowMinimum = () => {
+    table.setColumnFilters([{ id: "level", value: ["below"] }]);
+    tableRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+  };
+
   return (
-    <Page
-      title="Parts and stock"
-      description="Finished parts, board and other stocked items with their stock figures (Finished Parts and Material Stock Lists)."
-      actions={
-        <>
-          <Button variant="outline" size="sm" asChild>
-            <Link to="/stock/pallets">Pallets</Link>
-          </Button>
-          <Button variant="outline" size="sm" asChild>
-            <Link to="/stock/movements">Stock audit</Link>
-          </Button>
-          <Button variant="outline" size="sm" asChild>
-            <Link to="/stock/valuation">Valuation and minimums</Link>
-          </Button>
-        </>
-      }
-    >
-      <Section title="Parts">
-        <div className="space-y-4">
-          <FilterBar>
-            <SearchFilter
-              label="Search"
-              placeholder="Part number or description"
-              value={search.q ?? ""}
-              onChange={(q) => setSearch({ q: q || undefined })}
-            />
-            <SelectFilter
-              label="Kind"
-              value={search.kind}
-              options={StockPartKind.literals}
-              onChange={(kind) => setSearch({ kind })}
-            />
-            <SearchFilter
-              label="Customer"
-              placeholder="Account code"
-              className="grid w-full gap-1.5 sm:w-36"
-              value={search.customer ?? ""}
-              onChange={(customer) => setSearch({ customer: customer || undefined })}
-            />
-            <CheckboxFilter
-              label="In stock only"
-              checked={search.inStock ?? false}
-              onChange={(inStock) => setSearch({ inStock: inStock || undefined })}
-            />
-            <CheckboxFilter
-              label="Include inactive"
-              checked={search.inactive ?? false}
-              onChange={(inactive) => setSearch({ inactive: inactive || undefined })}
-            />
-          </FilterBar>
-          <QueryView atom={atom}>
-            {(parts) => (
-              <DataTable
-                rows={parts}
-                columns={columns}
-                rowKey={(p) => p.id}
-                limit={LIMIT}
-                empty="No parts match."
-              />
-            )}
-          </QueryView>
-        </div>
-      </Section>
+    <Page>
+      <Header onAdjust={rows ? () => setAdjusting({ part: null }) : undefined} />
+
+      <StockStats
+        rows={rows}
+        totalValue={valuation?.totalValue}
+        belowMinimum={minimum}
+        palletCount={pallets?.length}
+        allocatedPallets={pallets?.filter((p) => p.worksOrderNo !== null).length}
+      />
+
+      <div className="grid gap-6 lg:grid-cols-5">
+        <Panel
+          className="lg:col-span-3"
+          title="Below minimum"
+          description="Free stock plus stock on order, against each part's minimum"
+          action={
+            minimum && minimum.length > 0 ? (
+              <Button variant="ghost" size="sm" className="-my-1 h-7" onClick={showBelowMinimum}>
+                View all {minimum.length}
+              </Button>
+            ) : undefined
+          }
+        >
+          {AsyncResult.builder(minimumResult)
+            .onInitial(() => <ListSkeleton />)
+            .onFailure(() => <FailedMessage what="the minimum stock list" />)
+            .onSuccess((lines) => (
+              <BelowMinimumList lines={lines} onSelect={(id) => setOpenPartId(id)} />
+            ))
+            .render()}
+        </Panel>
+        <Panel
+          className="lg:col-span-2"
+          title="Top parts by value"
+          description={valuation ? `Stock value as at today` : undefined}
+        >
+          {rows ? <TopParts rows={rows} /> : <ListSkeleton />}
+        </Panel>
+      </div>
+
+      <div ref={tableRef} className="scroll-mt-6">
+        <Panel contentClassName="space-y-4">
+          {AsyncResult.builder(partsResult)
+            .onInitial(() => <DataTableSkeleton columns={8} />)
+            .onFailure(() => <FailedMessage what="parts" />)
+            .onSuccess(() => (
+              <>
+                <DataTableToolbar table={table} searchPlaceholder="Search parts…" />
+                <DataTable
+                  table={table}
+                  onRowClick={(row) => setOpenPartId(row.original.id)}
+                  emptyState={
+                    <EmptyMessage
+                      icon={PackageOpenIcon}
+                      title="No parts match"
+                      description="Try another search or clear the filters."
+                    />
+                  }
+                />
+                <DataTablePagination table={table} />
+              </>
+            ))
+            .render()}
+        </Panel>
+      </div>
+
+      <PartSheet
+        row={openRow}
+        onOpenChange={(open) => !open && setOpenPartId(null)}
+        onAdjust={(row) => setAdjusting({ part: row })}
+      />
+      <AdjustStockDialog
+        open={adjusting !== null}
+        onOpenChange={(open) => !open && setAdjusting(null)}
+        rows={rows ?? []}
+        part={adjusting?.part ?? null}
+      />
     </Page>
+  );
+}
+
+function StockStats({
+  rows,
+  totalValue,
+  belowMinimum,
+  palletCount,
+  allocatedPallets,
+}: {
+  readonly rows: ReadonlyArray<StockRow> | undefined;
+  readonly totalValue: number | undefined;
+  readonly belowMinimum: ReadonlyArray<{ readonly shortfall: number }> | undefined;
+  readonly palletCount: number | undefined;
+  readonly allocatedPallets: number | undefined;
+}) {
+  const inStock = rows?.filter((r) => r.physical > 0).length;
+  const physical = rows?.reduce((sum, r) => sum + Math.max(0, r.physical), 0) ?? 0;
+  const allocated = rows?.reduce((sum, r) => sum + Math.max(0, r.allocated), 0) ?? 0;
+  const free = Math.max(0, physical - allocated);
+  const freeShare = physical > 0 ? free / physical : undefined;
+
+  return (
+    <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+      <StatCard
+        label="Stock value"
+        icon={CoinsIcon}
+        value={totalValue === undefined ? <ValueSkeleton /> : formatMoneyCompact(totalValue)}
+        footer={inStock === undefined ? undefined : `${formatInteger(inStock)} parts in stock`}
+      />
+      <StatCard
+        label="Below minimum"
+        icon={AlertTriangleIcon}
+        value={belowMinimum === undefined ? <ValueSkeleton /> : formatInteger(belowMinimum.length)}
+        footer={
+          belowMinimum === undefined ? undefined : belowMinimum.length === 0 ? (
+            <StatusBadge tone="success">All parts covered</StatusBadge>
+          ) : (
+            <span>
+              Short by{" "}
+              <span className="text-foreground font-medium tabular">
+                {formatInteger(belowMinimum.reduce((s, l) => s + l.shortfall, 0))}
+              </span>{" "}
+              units
+            </span>
+          )
+        }
+      />
+      <StatCard
+        label="Pallets on hand"
+        icon={LayersIcon}
+        value={
+          palletCount === undefined ? (
+            <ValueSkeleton />
+          ) : palletCount >= 500 ? (
+            "500+"
+          ) : (
+            formatInteger(palletCount)
+          )
+        }
+        footer={
+          allocatedPallets === undefined
+            ? undefined
+            : `${formatInteger(allocatedPallets)} allocated to jobs`
+        }
+      />
+      <StatCard
+        label="Free stock"
+        icon={PackageIcon}
+        value={
+          rows === undefined ? (
+            <ValueSkeleton />
+          ) : freeShare === undefined ? (
+            "—"
+          ) : (
+            formatPercent(freeShare)
+          )
+        }
+        footer={
+          rows === undefined ? undefined : <FreeAllocatedBar free={free} allocated={allocated} />
+        }
+      />
+    </div>
+  );
+}
+
+/** Free vs allocated units as one bar with a two-entry legend. */
+function FreeAllocatedBar({ free, allocated }: { free: number; allocated: number }) {
+  const total = free + allocated;
+  const freePct = total > 0 ? (free / total) * 100 : 0;
+  const allocatedPct = total > 0 ? 100 - freePct : 0;
+  return (
+    <div className="w-full space-y-2">
+      <div className="bg-muted flex h-1.5 w-full overflow-hidden rounded-full">
+        <div className="bg-chart-1 h-full" style={{ width: `${freePct}%` }} />
+        <div className="bg-chart-2 h-full" style={{ width: `${allocatedPct}%` }} />
+      </div>
+      <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
+        <LegendDot className="bg-chart-1">{formatNumber(free)} free</LegendDot>
+        <LegendDot className="bg-chart-2">{formatNumber(allocated)} allocated</LegendDot>
+      </div>
+    </div>
+  );
+}
+
+function LegendDot({ className, children }: { className: string; children: ReactNode }) {
+  return (
+    <span className="inline-flex items-center gap-1.5 whitespace-nowrap tabular">
+      <span className={cn("size-2 rounded-full", className)} aria-hidden />
+      {children}
+    </span>
+  );
+}
+
+function TopParts({ rows }: { readonly rows: ReadonlyArray<StockRow> }) {
+  const data = useMemo(
+    () =>
+      [...rows]
+        .filter((r) => r.value > 0)
+        .sort((a, b) => b.value - a.value)
+        .slice(0, 8)
+        .map((r) => ({ label: r.partNo, value: r.value })),
+    [rows],
+  );
+  if (data.length === 0) {
+    return <EmptyMessage icon={CoinsIcon} title="No stock on hand to value" />;
+  }
+  return (
+    <RankChart
+      data={data}
+      ariaLabel="Top parts by stock value"
+      valueLabel="Value"
+      format={formatMoneyCompact}
+    />
+  );
+}
+
+function ValueSkeleton() {
+  return <Skeleton className="h-7 w-24" />;
+}
+
+function ListSkeleton() {
+  return (
+    <div className="space-y-3 py-1">
+      {[0, 1, 2, 3, 4].map((i) => (
+        <Skeleton key={i} className="h-9 w-full" style={{ opacity: 1 - i * 0.15 }} />
+      ))}
+    </div>
+  );
+}
+
+function FailedMessage({ what }: { readonly what: string }) {
+  return (
+    <EmptyMessage
+      icon={AlertTriangleIcon}
+      title={`Couldn't load ${what}`}
+      description="Check your connection and reload the page."
+    />
   );
 }

@@ -1,153 +1,690 @@
-import type { DespatchSummary, SalesOrderCharge, SalesOrderLine } from "@rl-one/domain";
-import { createFileRoute } from "@tanstack/react-router";
-import { type Column, DataTable } from "@/components/data-table";
-import { DetailList } from "@/components/detail-list";
+import { useAtomValue } from "@effect/atom-react";
+import type {
+  DespatchSummary,
+  InvoiceStatus,
+  InvoiceSummary,
+  SalesOrder,
+  SalesOrderLine,
+} from "@rl-one/domain";
+import { ClientOnly, createFileRoute, Link } from "@tanstack/react-router";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
 import {
-  CustomerLink,
-  DespatchLink,
-  InvoiceLink,
-  JobLink,
-  PartLink,
-  SpecLink,
-} from "@/components/links";
-import { Page, ReadOnlyNote, Section } from "@/components/page";
-import { ErrorMessage, QueryView } from "@/components/query-view";
-import { StatusBadge } from "@/components/status-badge";
-import { date, dateTime, label, money, price, qty, text } from "@/lib/format";
-import { RlOneClient } from "@/rpc-client";
+  ArrowLeftIcon,
+  FileTextIcon,
+  MoreHorizontalIcon,
+  ReceiptTextIcon,
+  SearchXIcon,
+  TruckIcon,
+  XCircleIcon,
+} from "lucide-react";
+import { type ReactNode, useState } from "react";
+import {
+  Code,
+  EmptyMessage,
+  Page,
+  PageHeader,
+  Panel,
+  StatusBadge,
+  type Tone,
+} from "@/components/app/page";
+import { DataTable, DataTableColumnHeader, useDataTable } from "@/components/data-table/data-table";
+import { createDataTableColumns } from "@/components/data-table/features";
+import { CancelLineDialog } from "@/components/orders/cancel-line-dialog";
+import { OrderStatusBadge, orderTypeLabel, ShippedBar } from "@/components/orders/order-status";
+import { Button } from "@/components/ui/button";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+import { Skeleton } from "@/components/ui/skeleton";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
+import {
+  daysBetween,
+  formatDate,
+  formatDayMonth,
+  formatDue,
+  formatInteger,
+  formatMoney,
+  todayIso,
+} from "@/lib/format";
+import { cn } from "@/lib/utils";
+import { customerInvoicesQuery, orderDespatchesQuery, salesOrderQuery } from "@/rpc/orders";
 
-export const Route = createFileRoute("/_staff/orders/$orderNo")({ component: OrderPage });
+export const Route = createFileRoute("/_staff/orders/$orderNo")({
+  component: OrderPage,
+});
 
 function OrderPage() {
-  const params = Route.useParams();
-  const orderNo = Number(params.orderNo);
-  if (!Number.isInteger(orderNo) || orderNo <= 0) {
-    return (
-      <Page title="Sales order">
-        <ErrorMessage message={`"${params.orderNo}" is not an order number.`} />
-      </Page>
-    );
-  }
-  return <OrderView orderNo={orderNo} />;
+  const { orderNo } = Route.useParams();
+  const parsed = Number(orderNo);
+  if (!Number.isInteger(parsed) || parsed <= 0) return <OrderNotFound orderNo={orderNo} />;
+  return (
+    <ClientOnly fallback={<OrderSkeleton />}>
+      <OrderView orderNo={parsed} />
+    </ClientOnly>
+  );
 }
 
-const lineColumns: ReadonlyArray<Column<SalesOrderLine>> = [
-  { header: "Line", cell: (l) => l.lineNo, numeric: true },
-  {
-    header: "Part / spec",
-    cell: (l) => (
-      <span className="flex flex-col">
-        <PartLink partId={l.partId}>{l.partNo}</PartLink>
-        {l.specNo != null && <SpecLink specNo={l.specNo} versionNo={l.versionNo} />}
-      </span>
-    ),
-  },
-  {
-    header: "Description",
-    cell: (l) => text(l.description),
-    className: "max-w-xs whitespace-normal",
-  },
-  { header: "Type", cell: (l) => label(l.orderType) },
-  { header: "Qty", cell: (l) => qty(l.quantity), numeric: true },
-  { header: "Price", cell: (l) => `${price(l.price)} ${l.priceUnitCode}`, numeric: true },
-  { header: "Value", cell: (l) => money(l.lineValue), numeric: true },
-  { header: "Due", cell: (l) => date(l.dueOn) },
-  { header: "Despatched", cell: (l) => qty(l.despatchedQty), numeric: true },
-  { header: "Outstanding", cell: (l) => qty(l.outstandingQty), numeric: true },
-  { header: "Job", cell: (l) => (l.worksOrderNo ? <JobLink woNo={l.worksOrderNo} /> : "—") },
-  { header: "Status", cell: (l) => <StatusBadge status={l.status} /> },
-];
+function OrderView({ orderNo }: { readonly orderNo: number }) {
+  const result = useAtomValue(salesOrderQuery(orderNo));
+  return AsyncResult.builder(result)
+    .onInitial(() => <OrderSkeleton />)
+    .onErrorTag("NotFound", () => <OrderNotFound orderNo={String(orderNo)} />)
+    .onFailure(() => (
+      <Page>
+        <Panel>
+          <EmptyMessage
+            icon={FileTextIcon}
+            title="Couldn't load this order"
+            description="The server did not answer. Check your connection and reload the page."
+          />
+        </Panel>
+      </Page>
+    ))
+    .onSuccess((order) => <OrderDetail order={order} />)
+    .render();
+}
 
-const chargeColumns: ReadonlyArray<Column<SalesOrderCharge>> = [
-  { header: "Description", cell: (c) => c.description },
-  { header: "Value", cell: (c) => money(c.value), numeric: true },
-  { header: "Recurring", cell: (c) => (c.recurring ? "Every despatch" : "Once") },
-  { header: "Invoiced", cell: (c) => (c.invoiced ? "Yes" : "No") },
-];
+function OrderNotFound({ orderNo }: { readonly orderNo: string }) {
+  return (
+    <Page>
+      <Panel>
+        <EmptyMessage
+          icon={SearchXIcon}
+          title={`Order ${orderNo} doesn't exist`}
+          description="It may have been typed wrong. Find it in the order book instead."
+          action={
+            <Button variant="outline" size="sm" asChild>
+              <Link to="/orders">
+                <ArrowLeftIcon />
+                Order book
+              </Link>
+            </Button>
+          }
+        />
+      </Panel>
+    </Page>
+  );
+}
 
-const despatchColumns: ReadonlyArray<Column<DespatchSummary>> = [
-  { header: "Despatch", cell: (d) => <DespatchLink despatchNo={d.despatchNo} /> },
-  { header: "Date", cell: (d) => date(d.despatchDate) },
-  { header: "Lines", cell: (d) => d.lineCount, numeric: true },
-  { header: "Quantity", cell: (d) => qty(d.totalQuantity), numeric: true },
-  { header: "Haulier", cell: (d) => text(d.haulier) },
-  {
-    header: "Invoice",
-    cell: (d) => (d.invoiceNo ? <InvoiceLink invoiceNo={d.invoiceNo} /> : "—"),
-  },
-  { header: "Invoice total", cell: (d) => money(d.invoiceTotal), numeric: true },
-  { header: "Status", cell: (d) => <StatusBadge status={d.status} /> },
-];
+/* ------------------------------------------------------------------------------------------ */
 
-function OrderView({ orderNo }: { orderNo: number }) {
-  const atom = RlOneClient.query("getSalesOrder", { orderNo });
-  const despatchesAtom = RlOneClient.query("listDespatches", { orderNo, limit: 200 });
+const isLineLate = (line: SalesOrderLine) =>
+  line.status === "open" && line.outstandingQty > 0 && daysBetween(todayIso(), line.dueOn) < 0;
+
+function OrderDetail({ order }: { readonly order: SalesOrder }) {
+  const live = order.lines.filter((l) => l.status !== "cancelled");
+  const orderValue = live.reduce((s, l) => s + l.lineValue, 0);
+  const outstandingValue = live
+    .filter((l) => l.status === "open")
+    .reduce((s, l) => s + (l.quantity > 0 ? (l.lineValue * l.outstandingQty) / l.quantity : 0), 0);
+  const chargesValue = order.charges.reduce((s, c) => s + c.value, 0);
+  const openLines = order.lines.filter((l) => l.status === "open");
+  const late = openLines.some(isLineLate);
+  const nextDue = openLines
+    .filter((l) => l.outstandingQty > 0)
+    .map((l) => l.dueOn)
+    .sort()[0];
+  const shippedPct = orderValue > 0 ? (orderValue - outstandingValue) / orderValue : 0;
 
   return (
-    <QueryView atom={atom}>
-      {(order) => (
-        <Page
-          title={
-            <span className="flex flex-wrap items-center gap-2">
-              Sales order {order.orderNo}
-              <StatusBadge status={order.status} />
-            </span>
-          }
-          description={
-            <span>
-              <CustomerLink code={order.customerCode} /> {order.customerName}
-            </span>
+    <Page>
+      <PageHeader
+        eyebrow="Sales order"
+        title={
+          <span className="flex items-center gap-3">
+            <span className="font-mono tracking-tight">{order.orderNo}</span>
+            <OrderStatusBadge status={order.status} late={late} />
+          </span>
+        }
+        description={
+          <span className="flex flex-wrap items-center gap-x-1.5">
+            <Link
+              to="/customers/$code"
+              params={{ code: order.customerCode }}
+              className="text-foreground hover:text-brand font-medium underline-offset-4 hover:underline"
+            >
+              {order.customerName}
+            </Link>
+            <Code className="text-muted-foreground">{order.customerCode}</Code>
+            <span aria-hidden>·</span>
+            <span>Ordered {formatDate(order.orderDate)}</span>
+            {order.customerPo && (
+              <>
+                <span aria-hidden>·</span>
+                <span>
+                  PO <span className="text-foreground">{order.customerPo}</span>
+                </span>
+              </>
+            )}
+          </span>
+        }
+      />
+
+      <div className="bg-card shadow-card grid grid-cols-2 divide-y rounded-xl sm:divide-y-0 lg:grid-cols-4 lg:divide-x [&>*]:border-border/70">
+        <Figure label="Order value" value={formatMoney(orderValue)}>
+          {live.length} line{live.length === 1 ? "" : "s"}
+          {chargesValue !== 0 && <> + {formatMoney(chargesValue)} charges</>}
+        </Figure>
+        <Figure label="Outstanding" value={formatMoney(outstandingValue)}>
+          <div className="flex items-center gap-2">
+            <ShippedBar shipped={shippedPct * 100} total={100} className="w-20" />
+            <span>{Math.round(shippedPct * 100)}% shipped</span>
+          </div>
+        </Figure>
+        <Figure
+          label="Next due"
+          value={
+            nextDue ? (
+              <span className={cn(late && "text-warning-ink")}>{formatDayMonth(nextDue)}</span>
+            ) : (
+              "—"
+            )
           }
         >
-          <Section title="Order">
-            <DetailList
-              items={[
-                ["Customer", order.customerName],
-                ["Order date", date(order.orderDate)],
-                ["Customer PO", text(order.customerPo)],
-                [
-                  "Delivery address",
-                  order.deliveryAddressId ? `#${order.deliveryAddressId}` : "Account address",
-                ],
-                ["Special instructions", text(order.specialInstructions)],
-                ["Status", label(order.status)],
-                ["Entered", dateTime(order.createdAt)],
-                ["Updated", dateTime(order.updatedAt)],
-              ]}
-            />
-          </Section>
-          <Section title="Lines">
-            <DataTable
-              rows={order.lines}
-              columns={lineColumns}
-              rowKey={(l) => l.id}
-              empty="No lines."
-            />
-          </Section>
-          <Section title="Charges">
-            <DataTable
-              rows={order.charges}
-              columns={chargeColumns}
-              rowKey={(c) => c.id}
-              empty="No extra charges."
-            />
-          </Section>
-          <Section title="Despatches">
-            <QueryView atom={despatchesAtom}>
-              {(rows) => (
-                <DataTable
-                  rows={rows}
-                  columns={despatchColumns}
-                  rowKey={(d) => d.despatchNo}
-                  limit={200}
-                  empty="Nothing despatched yet."
-                />
-              )}
-            </QueryView>
-          </Section>
-          <ReadOnlyNote />
-        </Page>
+          {nextDue ? (
+            <span className={cn(late && "text-warning-ink")}>{formatDue(nextDue)}</span>
+          ) : (
+            "nothing left to ship"
+          )}
+        </Figure>
+        <Figure label="Open lines" value={`${openLines.length} of ${order.lines.length}`}>
+          {order.lines.length - openLines.length > 0
+            ? `${order.lines.filter((l) => l.status === "complete").length} complete, ${order.lines.filter((l) => l.status === "cancelled").length} cancelled`
+            : "none closed yet"}
+        </Figure>
+      </div>
+
+      <LinesPanel lines={order.lines} />
+
+      <div className="grid gap-6 lg:grid-cols-3">
+        <div className="space-y-6 lg:col-span-2">
+          <RelatedPanel order={order} />
+        </div>
+        <div className="space-y-6">
+          <Panel title="Details">
+            <dl className="grid grid-cols-[auto_1fr] gap-x-6 gap-y-2.5 text-sm">
+              <Term label="Customer">
+                <Link
+                  to="/customers/$code"
+                  params={{ code: order.customerCode }}
+                  className="hover:text-brand truncate underline-offset-4 hover:underline"
+                >
+                  {order.customerName}
+                </Link>
+              </Term>
+              <Term label="Account">
+                <Code>{order.customerCode}</Code>
+              </Term>
+              <Term label="Order date">{formatDate(order.orderDate)}</Term>
+              <Term label="Customer PO">{order.customerPo || <Muted>None</Muted>}</Term>
+              <Term label="Delivery">
+                {order.deliveryAddressId !== null ? "Address on file" : <Muted>Default</Muted>}
+              </Term>
+              <Term label="Entered">{formatDate(order.createdAt)}</Term>
+              <Term label="Last change">{formatDate(order.updatedAt)}</Term>
+            </dl>
+          </Panel>
+          <ChargesPanel order={order} />
+          <Panel title="Special instructions">
+            {order.specialInstructions ? (
+              <p className="text-sm leading-relaxed whitespace-pre-line">
+                {order.specialInstructions}
+              </p>
+            ) : (
+              <p className="text-muted-foreground text-sm">None for this order.</p>
+            )}
+          </Panel>
+        </div>
+      </div>
+    </Page>
+  );
+}
+
+function Figure({
+  label,
+  value,
+  children,
+}: {
+  readonly label: string;
+  readonly value: ReactNode;
+  readonly children?: ReactNode;
+}) {
+  return (
+    <div className="min-w-0 px-5 py-4">
+      <div className="text-muted-foreground text-[13px] font-medium">{label}</div>
+      <div className="mt-1.5 text-xl font-semibold tracking-[-0.02em] tabular">{value}</div>
+      <div className="text-muted-foreground mt-1 truncate text-xs">{children}</div>
+    </div>
+  );
+}
+
+function Term({ label, children }: { readonly label: string; readonly children: ReactNode }) {
+  return (
+    <>
+      <dt className="text-muted-foreground">{label}</dt>
+      <dd className="min-w-0 text-right">{children}</dd>
+    </>
+  );
+}
+
+function Muted({ children }: { readonly children: ReactNode }) {
+  return <span className="text-muted-foreground">{children}</span>;
+}
+
+/* ------------------------------------------------------------------------------------------ */
+/* Lines                                                                                      */
+/* ------------------------------------------------------------------------------------------ */
+
+const lineHelper = createDataTableColumns<SalesOrderLine>();
+
+const unitLabel = (code: string) =>
+  code === "EAC" ? "ea" : code === "THO" ? "/ 1,000" : code === "LOT" ? "lot" : code;
+
+const lineColumns = lineHelper.columns([
+  lineHelper.accessor("lineNo", {
+    header: ({ column }) => <DataTableColumnHeader column={column} title="#" />,
+    cell: (info) => <span className="text-muted-foreground tabular">{info.getValue()}</span>,
+    meta: { label: "Line" },
+  }),
+  lineHelper.accessor("partNo", {
+    header: ({ column }) => <DataTableColumnHeader column={column} title="Part" />,
+    cell: (info) => {
+      const line = info.row.original;
+      return (
+        <div className="flex max-w-[340px] flex-col py-1.5 leading-tight">
+          <span className="flex items-center gap-2">
+            {line.specNo !== null ? (
+              <Link
+                to="/specs/$specNo"
+                params={{ specNo: String(line.specNo) }}
+                onClick={(e) => e.stopPropagation()}
+                className="hover:text-brand underline-offset-4 hover:underline"
+              >
+                <Code>{line.partNo}</Code>
+              </Link>
+            ) : (
+              <Code>{line.partNo}</Code>
+            )}
+            <span className="text-muted-foreground text-xs">{orderTypeLabel[line.orderType]}</span>
+          </span>
+          <span className="text-muted-foreground mt-0.5 truncate text-[13px]">
+            {line.description || "No description"}
+          </span>
+        </div>
+      );
+    },
+    meta: { label: "Part" },
+  }),
+  lineHelper.accessor("quantity", {
+    header: ({ column }) => <DataTableColumnHeader column={column} title="Ordered" />,
+    cell: (info) => formatInteger(info.getValue()),
+    meta: { label: "Ordered", align: "right" },
+  }),
+  lineHelper.accessor("despatchedQty", {
+    header: ({ column }) => <DataTableColumnHeader column={column} title="Despatched" />,
+    cell: (info) => {
+      const line = info.row.original;
+      return (
+        <div className="ml-auto flex w-28 flex-col items-end gap-1">
+          <span className={cn(info.getValue() === 0 && "text-muted-foreground")}>
+            {formatInteger(info.getValue())}
+          </span>
+          <ShippedBar shipped={line.despatchedQty} total={line.quantity} />
+        </div>
+      );
+    },
+    meta: { label: "Despatched", align: "right" },
+  }),
+  lineHelper.accessor("outstandingQty", {
+    header: ({ column }) => <DataTableColumnHeader column={column} title="To ship" />,
+    cell: (info) =>
+      info.getValue() > 0 && info.row.original.status === "open" ? (
+        <span className="font-medium">{formatInteger(info.getValue())}</span>
+      ) : (
+        <span className="text-muted-foreground/50">—</span>
+      ),
+    meta: { label: "To ship", align: "right" },
+  }),
+  lineHelper.accessor("price", {
+    header: ({ column }) => <DataTableColumnHeader column={column} title="Price" />,
+    cell: (info) => (
+      <span>
+        {formatMoney(info.getValue())}{" "}
+        <span className="text-muted-foreground text-xs">
+          {unitLabel(info.row.original.priceUnitCode)}
+        </span>
+      </span>
+    ),
+    meta: { label: "Price", align: "right" },
+  }),
+  lineHelper.accessor("lineValue", {
+    header: ({ column }) => <DataTableColumnHeader column={column} title="Value" />,
+    cell: (info) => (
+      <span
+        className={cn(
+          "font-medium",
+          info.row.original.status === "cancelled" && "text-muted-foreground line-through",
+        )}
+      >
+        {formatMoney(info.getValue())}
+      </span>
+    ),
+    meta: { label: "Value", align: "right" },
+  }),
+  lineHelper.accessor("dueOn", {
+    header: ({ column }) => <DataTableColumnHeader column={column} title="Due" />,
+    cell: (info) => {
+      const line = info.row.original;
+      const late = isLineLate(line);
+      return (
+        <span className="inline-flex flex-col leading-tight tabular">
+          <span className={cn(late && "text-warning-ink font-medium")}>
+            {formatDate(info.getValue())}
+          </span>
+          {line.status === "open" && line.outstandingQty > 0 && (
+            <span className={cn("text-xs", late ? "text-warning-ink" : "text-muted-foreground")}>
+              {formatDue(info.getValue())}
+            </span>
+          )}
+        </span>
+      );
+    },
+    meta: { label: "Due" },
+  }),
+  lineHelper.accessor("status", {
+    header: ({ column }) => <DataTableColumnHeader column={column} title="Status" />,
+    cell: (info) => (
+      <OrderStatusBadge status={info.getValue()} late={isLineLate(info.row.original)} />
+    ),
+    meta: { label: "Status" },
+  }),
+  lineHelper.display({
+    id: "actions",
+    header: () => <span className="sr-only">Actions</span>,
+    cell: (info) => <LineActions line={info.row.original} />,
+    meta: { label: "Actions", align: "right", cellClassName: "w-10" },
+  }),
+]);
+
+function LinesPanel({ lines }: { readonly lines: ReadonlyArray<SalesOrderLine> }) {
+  const table = useDataTable({
+    data: lines,
+    columns: lineColumns,
+    pageSize: 200,
+    getRowId: (l) => String(l.id),
+  });
+  return (
+    <Panel
+      title="Lines"
+      description={`${lines.length} line${lines.length === 1 ? "" : "s"} on this order`}
+    >
+      <DataTable
+        table={table}
+        emptyState={<EmptyMessage icon={FileTextIcon} title="This order has no lines" />}
+      />
+    </Panel>
+  );
+}
+
+function LineActions({ line }: { readonly line: SalesOrderLine }) {
+  const [confirming, setConfirming] = useState(false);
+  const canCancel = line.status === "open" && line.despatchedQty === 0;
+  return (
+    <>
+      <DropdownMenu>
+        <DropdownMenuTrigger asChild>
+          <Button
+            variant="ghost"
+            size="icon-sm"
+            className="text-muted-foreground size-7"
+            aria-label={`Actions for line ${line.lineNo}`}
+          >
+            <MoreHorizontalIcon />
+          </Button>
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="end" className="w-52">
+          {line.specNo !== null && (
+            <DropdownMenuItem asChild>
+              <Link to="/specs/$specNo" params={{ specNo: String(line.specNo) }}>
+                <FileTextIcon />
+                Open spec {line.specNo}
+              </Link>
+            </DropdownMenuItem>
+          )}
+          <DropdownMenuItem
+            variant="destructive"
+            disabled={!canCancel}
+            onSelect={() => setConfirming(true)}
+          >
+            <XCircleIcon />
+            {canCancel
+              ? "Cancel line…"
+              : line.status !== "open"
+                ? `Line is ${line.status}`
+                : "Part shipped: can't cancel"}
+          </DropdownMenuItem>
+        </DropdownMenuContent>
+      </DropdownMenu>
+      {canCancel && <CancelLineDialog line={line} open={confirming} onOpenChange={setConfirming} />}
+    </>
+  );
+}
+
+/* ------------------------------------------------------------------------------------------ */
+/* Charges                                                                                    */
+/* ------------------------------------------------------------------------------------------ */
+
+function ChargesPanel({ order }: { readonly order: SalesOrder }) {
+  return (
+    <Panel title="Charges" description="Tooling, pallets and other extras billed with the order">
+      {order.charges.length === 0 ? (
+        <p className="text-muted-foreground text-sm">No extra charges.</p>
+      ) : (
+        <ul className="divide-border/70 -my-2 divide-y">
+          {order.charges.map((charge) => (
+            <li key={charge.id} className="flex items-center gap-3 py-2.5 text-sm">
+              <div className="min-w-0 flex-1">
+                <div className="truncate">{charge.description}</div>
+                <div className="text-muted-foreground mt-0.5 flex gap-2 text-xs">
+                  <span>{charge.recurring ? "Every despatch" : "Once"}</span>
+                  {charge.invoiced && (
+                    <>
+                      <span aria-hidden>·</span>
+                      <span className="text-success-ink">Invoiced</span>
+                    </>
+                  )}
+                </div>
+              </div>
+              <span className="font-medium tabular">{formatMoney(charge.value)}</span>
+            </li>
+          ))}
+        </ul>
       )}
-    </QueryView>
+    </Panel>
+  );
+}
+
+/* ------------------------------------------------------------------------------------------ */
+/* Despatches and invoices                                                                    */
+/* ------------------------------------------------------------------------------------------ */
+
+const invoiceTone: Record<InvoiceStatus, Tone> = {
+  pending: "warning",
+  issued: "info",
+  posted: "success",
+  void: "neutral",
+};
+const invoiceLabel: Record<InvoiceStatus, string> = {
+  pending: "To issue",
+  issued: "Issued",
+  posted: "Posted",
+  void: "Void",
+};
+
+function RelatedPanel({ order }: { readonly order: SalesOrder }) {
+  const despatches = useAtomValue(orderDespatchesQuery(order.orderNo));
+  const invoices = useAtomValue(customerInvoicesQuery(order.customerCode));
+  const despatchNos = AsyncResult.isSuccess(despatches)
+    ? new Set(despatches.value.map((d) => d.despatchNo))
+    : new Set<number>();
+  const orderInvoices = AsyncResult.isSuccess(invoices)
+    ? invoices.value.filter(
+        (i) =>
+          i.salesOrderNo === order.orderNo ||
+          (i.despatchNo !== null && despatchNos.has(i.despatchNo)),
+      )
+    : [];
+
+  return (
+    <>
+      <Panel
+        title="Despatches"
+        description="Despatch notes that shipped a line of this order"
+        action={
+          <Button variant="ghost" size="sm" className="h-7 text-xs" asChild>
+            <Link to="/despatch">All despatches</Link>
+          </Button>
+        }
+      >
+        {AsyncResult.builder(despatches)
+          .onInitial(() => <ListSkeleton />)
+          .onFailure(() => (
+            <p className="text-muted-foreground text-sm">Couldn't load despatches.</p>
+          ))
+          .onSuccess((rows) =>
+            rows.length === 0 ? (
+              <EmptyRow icon={TruckIcon}>Nothing has shipped on this order yet.</EmptyRow>
+            ) : (
+              <ul className="divide-border/70 -my-2 divide-y">
+                {rows.map((d) => (
+                  <DespatchRow key={d.despatchNo} despatch={d} />
+                ))}
+              </ul>
+            ),
+          )
+          .render()}
+      </Panel>
+      <Panel
+        title="Invoices"
+        description="Invoices and credit notes raised for this order"
+        action={
+          <Button variant="ghost" size="sm" className="h-7 text-xs" asChild>
+            <Link to="/invoices">All invoices</Link>
+          </Button>
+        }
+      >
+        {AsyncResult.builder(invoices)
+          .onInitial(() => <ListSkeleton />)
+          .onFailure(() => <p className="text-muted-foreground text-sm">Couldn't load invoices.</p>)
+          .onSuccess(() =>
+            orderInvoices.length === 0 ? (
+              <EmptyRow icon={ReceiptTextIcon}>
+                No invoices yet. One is raised with each despatch.
+              </EmptyRow>
+            ) : (
+              <ul className="divide-border/70 -my-2 divide-y">
+                {orderInvoices.map((i) => (
+                  <InvoiceRow key={i.invoiceNo} invoice={i} />
+                ))}
+              </ul>
+            ),
+          )
+          .render()}
+      </Panel>
+    </>
+  );
+}
+
+function DespatchRow({ despatch }: { readonly despatch: DespatchSummary }) {
+  return (
+    <li className="flex items-center gap-4 py-2.5 text-sm">
+      <div className="bg-muted text-muted-foreground flex size-8 shrink-0 items-center justify-center rounded-md">
+        <TruckIcon className="size-4" />
+      </div>
+      <div className="min-w-0 flex-1">
+        <div className="flex items-center gap-2">
+          <Code>{despatch.despatchNo}</Code>
+          {despatch.status === "cancelled" && <StatusBadge tone="neutral">Cancelled</StatusBadge>}
+        </div>
+        <div className="text-muted-foreground mt-0.5 truncate text-xs">
+          {formatDate(despatch.despatchDate)} · {formatInteger(despatch.totalQuantity)} pcs on{" "}
+          {despatch.lineCount} line{despatch.lineCount === 1 ? "" : "s"}
+          {despatch.haulier && <> · {despatch.haulier}</>}
+        </div>
+      </div>
+      {despatch.invoiceTotal !== null && (
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <span className="font-medium tabular">{formatMoney(despatch.invoiceTotal)}</span>
+          </TooltipTrigger>
+          <TooltipContent>Invoice {despatch.invoiceNo} total, with tax</TooltipContent>
+        </Tooltip>
+      )}
+    </li>
+  );
+}
+
+function InvoiceRow({ invoice }: { readonly invoice: InvoiceSummary }) {
+  const credit = invoice.type === "credit_note";
+  return (
+    <li className="flex items-center gap-4 py-2.5 text-sm">
+      <div className="bg-muted text-muted-foreground flex size-8 shrink-0 items-center justify-center rounded-md">
+        <ReceiptTextIcon className="size-4" />
+      </div>
+      <div className="min-w-0 flex-1">
+        <div className="flex items-center gap-2">
+          <Code>{invoice.invoiceNo}</Code>
+          {credit && <span className="text-muted-foreground text-xs">Credit note</span>}
+        </div>
+        <div className="text-muted-foreground mt-0.5 text-xs">
+          {formatDate(invoice.invoiceDate)}
+        </div>
+      </div>
+      <StatusBadge tone={invoiceTone[invoice.status]}>{invoiceLabel[invoice.status]}</StatusBadge>
+      <span className="w-24 text-right font-medium tabular">
+        {formatMoney(credit ? -invoice.total : invoice.total)}
+      </span>
+    </li>
+  );
+}
+
+function EmptyRow({
+  icon: Icon,
+  children,
+}: {
+  readonly icon: typeof TruckIcon;
+  readonly children: ReactNode;
+}) {
+  return (
+    <div className="text-muted-foreground flex items-center gap-3 rounded-lg border border-dashed px-4 py-3 text-sm">
+      <Icon className="size-4 shrink-0" />
+      {children}
+    </div>
+  );
+}
+
+function ListSkeleton() {
+  return (
+    <div className="space-y-3">
+      <Skeleton className="h-9 w-full" />
+      <Skeleton className="h-9 w-4/5" />
+    </div>
+  );
+}
+
+function OrderSkeleton() {
+  return (
+    <Page>
+      <div className="space-y-2">
+        <Skeleton className="h-3 w-20" />
+        <Skeleton className="h-7 w-48" />
+        <Skeleton className="h-4 w-80" />
+      </div>
+      <Skeleton className="h-[92px] w-full rounded-xl" />
+      <Skeleton className="h-72 w-full rounded-xl" />
+    </Page>
   );
 }

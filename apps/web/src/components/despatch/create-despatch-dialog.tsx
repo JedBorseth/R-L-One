@@ -1,0 +1,270 @@
+import { useAtomSet } from "@effect/atom-react";
+import type { IsoDate } from "@rl-one/domain";
+import * as Exit from "effect/Exit";
+import * as Schema from "effect/Schema";
+import { AlertCircleIcon, ReceiptTextIcon } from "lucide-react";
+import { useMemo, useState } from "react";
+import { toast } from "sonner";
+import { Code } from "@/components/app/page";
+import { useAppForm } from "@/components/form";
+import { mutationErrorMessage } from "@/components/stock/rpc-errors";
+import { Button } from "@/components/ui/button";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
+import { formatMoney, formatNumber, todayIso } from "@/lib/format";
+import { cn } from "@/lib/utils";
+import { createDespatchAtom, despatchKey } from "@/rpc/despatch";
+import { stockKey } from "@/rpc/stock";
+import type { ReadyRow } from "./model";
+
+const CreateDespatchForm = Schema.Struct({
+  despatchDate: Schema.String.check(
+    Schema.isPattern(/^\d{4}-\d{2}-\d{2}$/, { message: "Pick the despatch date" }),
+  ),
+  haulier: Schema.String,
+  narrative: Schema.String,
+});
+
+/**
+ * Confirms and creates one despatch note for the selected lines of one customer. The
+ * server raises the invoice in the same transaction, so this asks before it submits.
+ */
+export function CreateDespatchDialog({
+  rows,
+  open,
+  onOpenChange,
+  onCreated,
+}: {
+  readonly rows: ReadonlyArray<ReadyRow>;
+  readonly open: boolean;
+  readonly onOpenChange: (open: boolean) => void;
+  readonly onCreated: (despatchNo: number) => void;
+}) {
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className="gap-0 p-0 sm:max-w-[640px]">
+        {open && rows.length > 0 && (
+          <CreateDespatchBody
+            rows={rows}
+            onCancel={() => onOpenChange(false)}
+            onCreated={onCreated}
+          />
+        )}
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+function CreateDespatchBody({
+  rows,
+  onCancel,
+  onCreated,
+}: {
+  readonly rows: ReadonlyArray<ReadyRow>;
+  readonly onCancel: () => void;
+  readonly onCreated: (despatchNo: number) => void;
+}) {
+  const create = useAtomSet(createDespatchAtom, { mode: "promiseExit" });
+  const [serverError, setServerError] = useState<string | null>(null);
+  // One key per dialog: a double submit or a retry returns the despatch already made.
+  const idempotencyKey = useMemo(() => crypto.randomUUID(), []);
+  const first = rows[0];
+  const addresses = new Set(rows.map((r) => r.line.deliveryAddressId));
+  const sharedAddress = addresses.size === 1 ? first?.line.deliveryAddressId : null;
+
+  const form = useAppForm({
+    defaultValues: {
+      despatchDate: todayIso(),
+      haulier: "",
+      narrative: "",
+      quantities: rows.map((r) => r.shipQty) as Array<number | undefined>,
+    },
+    validators: {
+      onChange: ({ value }) =>
+        Schema.decodeUnknownExit(CreateDespatchForm)(value)._tag === "Failure"
+          ? "Pick the despatch date"
+          : value.quantities.some((q) => q === undefined || q <= 0)
+            ? "Enter a quantity above 0 on every line"
+            : undefined,
+    },
+    onSubmit: async ({ value }) => {
+      setServerError(null);
+      if (!first) return;
+      const over = rows.find((r, i) => (value.quantities[i] ?? 0) > r.available);
+      if (over) {
+        setServerError(
+          `Line ${over.orderRef} has only ${formatNumber(over.available)} in stock to ship.`,
+        );
+        return;
+      }
+      const exit = await create({
+        payload: {
+          customerCode: first.customerCode,
+          despatchDate: value.despatchDate as IsoDate,
+          idempotencyKey,
+          lines: rows.map((r, i) => ({
+            salesOrderLineId: r.line.salesOrderLineId,
+            quantity: value.quantities[i] ?? 0,
+          })),
+          ...(sharedAddress ? { deliveryAddressId: sharedAddress } : {}),
+          ...(value.haulier.trim() ? { haulier: value.haulier.trim() } : {}),
+          ...(value.narrative.trim() ? { narrative: value.narrative.trim() } : {}),
+        },
+        reactivityKeys: [despatchKey, stockKey],
+      });
+      if (Exit.isSuccess(exit)) {
+        toast.success(`Despatch ${exit.value.despatchNo} created`, {
+          description: exit.value.invoiceNo
+            ? `Invoice ${exit.value.invoiceNo} is waiting for accounting to issue.`
+            : undefined,
+        });
+        onCreated(exit.value.despatchNo);
+      } else {
+        setServerError(mutationErrorMessage(exit.cause));
+      }
+    },
+  });
+
+  return (
+    <form
+      onSubmit={(e) => {
+        e.preventDefault();
+        void form.handleSubmit();
+      }}
+    >
+      <DialogHeader className="border-b px-6 pt-6 pb-4">
+        <DialogTitle>Create despatch note</DialogTitle>
+        <DialogDescription>
+          {rows.length} {rows.length === 1 ? "line" : "lines"} for{" "}
+          <span className="text-foreground font-medium">{first?.customerName}</span>{" "}
+          <span className="font-mono text-xs">{first?.customerCode}</span>
+        </DialogDescription>
+      </DialogHeader>
+
+      <div className="grid max-h-[60vh] gap-5 overflow-y-auto px-6 py-5">
+        <div className="overflow-hidden rounded-lg border">
+          <table className="w-full text-sm">
+            <thead className="bg-muted/40 text-muted-foreground text-xs">
+              <tr className="[&>th]:h-8 [&>th]:px-3 [&>th]:font-medium">
+                <th className="text-left">Line</th>
+                <th className="text-right">Outstanding</th>
+                <th className="text-right">In stock</th>
+                <th className="w-32 text-right">Ship</th>
+              </tr>
+            </thead>
+            <tbody>
+              {rows.map((r, i) => (
+                <tr key={r.id} className="border-t [&>td]:px-3 [&>td]:py-2">
+                  <td>
+                    <div className="flex items-baseline gap-2">
+                      <Code>{r.orderRef}</Code>
+                      <span className="font-mono text-xs">{r.partNo}</span>
+                    </div>
+                    <p className="text-muted-foreground max-w-56 truncate text-xs">
+                      {r.description}
+                    </p>
+                  </td>
+                  <td className="text-muted-foreground text-right tabular">
+                    {formatNumber(r.outstanding)}
+                  </td>
+                  <td className="text-muted-foreground text-right tabular">
+                    {formatNumber(r.available)}
+                  </td>
+                  <td className="text-right">
+                    <form.Field name={`quantities[${i}]`}>
+                      {(field) => {
+                        const value = field.state.value;
+                        const invalid = value === undefined || value <= 0 || value > r.available;
+                        return (
+                          <Input
+                            type="number"
+                            inputMode="decimal"
+                            aria-label={`Quantity to ship for line ${r.orderRef}`}
+                            className={cn("h-8 text-right tabular")}
+                            aria-invalid={invalid || undefined}
+                            min={0}
+                            step="any"
+                            value={value ?? ""}
+                            onBlur={field.handleBlur}
+                            onChange={(e) =>
+                              field.handleChange(
+                                e.target.value === "" ? undefined : e.target.valueAsNumber,
+                              )
+                            }
+                          />
+                        );
+                      }}
+                    </form.Field>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+
+        <div className="grid gap-5 sm:grid-cols-2">
+          <form.AppField name="despatchDate">
+            {(f) => <f.TextField label="Despatch date" type="date" />}
+          </form.AppField>
+          <form.AppField name="haulier">
+            {(f) => <f.TextField label="Haulier" placeholder="Optional" />}
+          </form.AppField>
+        </div>
+        <form.AppField name="narrative">
+          {(f) => <f.TextareaField label="Notes" placeholder="Optional" rows={2} />}
+        </form.AppField>
+
+        <form.Subscribe selector={(s) => s.values.quantities}>
+          {(quantities) => {
+            const value = rows.reduce(
+              (sum, r, i) => sum + (r.unitPrice ?? 0) * (quantities[i] ?? 0),
+              0,
+            );
+            const priced = rows.every((r) => r.unitPrice !== null);
+            return (
+              <div className="bg-warning-soft text-warning-ink flex items-start gap-3 rounded-lg px-3.5 py-3 text-sm">
+                <ReceiptTextIcon className="mt-0.5 size-4 shrink-0" />
+                <div>
+                  <p className="font-medium">
+                    This also raises the invoice
+                    {priced && value > 0 ? ` (about ${formatMoney(value)} before tax)` : ""}.
+                  </p>
+                  <p className="opacity-90">
+                    The stock comes off its pallets now. A despatch can't be undone; only a credit
+                    note reverses the invoice.
+                  </p>
+                </div>
+              </div>
+            );
+          }}
+        </form.Subscribe>
+
+        {serverError && (
+          <div
+            role="alert"
+            className="bg-critical-soft text-critical-ink flex items-start gap-2 rounded-lg px-3 py-2.5 text-sm"
+          >
+            <AlertCircleIcon className="mt-0.5 size-4 shrink-0" />
+            {serverError}
+          </div>
+        )}
+      </div>
+
+      <DialogFooter className="bg-muted/30 border-t px-6 py-4">
+        <Button type="button" variant="ghost" onClick={onCancel}>
+          Cancel
+        </Button>
+        <form.AppForm>
+          <form.SubmitButton>Despatch and invoice</form.SubmitButton>
+        </form.AppForm>
+      </DialogFooter>
+    </form>
+  );
+}

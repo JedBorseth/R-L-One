@@ -3,9 +3,12 @@ import { STAFF_STATE } from "./auth.ts";
 
 test.use({ storageState: STAFF_STATE });
 
-/** Every screen in the sidebar (apps/web/src/lib/navigation.ts) with its page heading. */
-const screens: ReadonlyArray<readonly [path: string, heading: string]> = [
-  ["/", "Dashboard"],
+/**
+ * Every screen in the sidebar (apps/web/src/components/app/nav.ts) with its page heading,
+ * plus the old URLs that now redirect.
+ */
+const screens: ReadonlyArray<readonly [path: string, heading: string | RegExp]> = [
+  ["/", /^Good (morning|afternoon|evening)/],
   ["/progress", "Progress vs OrderlineBOX"],
   ["/customers", "Customers"],
   ["/crm", "CRM tasks"],
@@ -15,20 +18,19 @@ const screens: ReadonlyArray<readonly [path: string, heading: string]> = [
   ["/prices", "Customer prices"],
   ["/orders", "Sales orders"],
   ["/order-lines", "Order lines"],
-  ["/jobs", "Works orders"],
-  ["/schedule", "Machine schedule"],
+  ["/production", "Production"],
   ["/bookings", "Production bookings"],
   ["/suppliers", "Suppliers"],
-  ["/purchase-orders", "Purchase orders"],
+  ["/purchasing", "Purchase orders"],
   ["/po-lines", "PO order book"],
   ["/goods-in", "Goods received"],
-  ["/stock", "Parts and stock"],
+  ["/stock", "Stock"],
   ["/stock/pallets", "Pallets"],
   ["/stock/movements", "Stock audit"],
   ["/stock/valuation", "Valuation and minimums"],
-  ["/despatch", "Delivery requirements"],
+  ["/despatch", "Despatch"],
   ["/despatches", "Despatch notes"],
-  ["/invoices", "Invoices and credits"],
+  ["/invoices", "Invoices"],
   ["/setup/codes", "Code tables"],
   ["/setup/sequences", "Document numbers"],
   ["/setup/flutes", "Flutes"],
@@ -36,6 +38,13 @@ const screens: ReadonlyArray<readonly [path: string, heading: string]> = [
   ["/setup/materials", "Board grades"],
   ["/setup/machines", "Machines"],
   ["/setup/calendar", "Production calendar"],
+];
+
+/** Pages that moved: the old address lands on the new one. */
+const moved: ReadonlyArray<readonly [from: string, to: RegExp]> = [
+  ["/jobs", /\/production$/],
+  ["/schedule", /\/production\?view=schedule$/],
+  ["/purchase-orders", /\/purchasing$/],
 ];
 
 for (const [path, heading] of screens) {
@@ -48,12 +57,33 @@ for (const [path, heading] of screens) {
   });
 }
 
+for (const [from, to] of moved) {
+  test(`${from} redirects to its new page`, async ({ page }) => {
+    await page.goto(from);
+    await expect(page).toHaveURL(to);
+  });
+}
+
 test("the sidebar reaches a screen", async ({ page }) => {
   await page.goto("/");
   await page
     .getByRole("navigation", { name: "Main" })
-    .getByRole("link", { name: "Works orders" })
+    .getByRole("link", { name: "Bookings" })
     .click();
-  await expect(page).toHaveURL(/\/jobs$/);
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Works orders");
+  await expect(page).toHaveURL(/\/bookings$/);
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Production bookings");
+});
+
+test("the Setup group opens to show its screens", async ({ page }) => {
+  await page.goto("/");
+  const nav = page.getByRole("navigation", { name: "Main" });
+  await expect(nav.getByRole("link", { name: "Code tables" })).toBeHidden();
+  const setup = nav.getByRole("button", { name: "Setup" });
+  // The sidebar is server-rendered: retry until the click lands after hydration.
+  await expect(async () => {
+    if ((await setup.getAttribute("aria-expanded")) !== "true") await setup.click();
+    await expect(setup).toHaveAttribute("aria-expanded", "true", { timeout: 1000 });
+  }).toPass();
+  await nav.getByRole("link", { name: "Code tables" }).click();
+  await expect(page).toHaveURL(/\/setup\/codes$/);
 });

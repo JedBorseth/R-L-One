@@ -1,0 +1,207 @@
+import { createFormHook, createFormHookContexts } from "@tanstack/react-form";
+import { Loader2Icon } from "lucide-react";
+import type { ComponentProps, ReactNode } from "react";
+import { Button } from "@/components/ui/button";
+import { Field, FieldDescription, FieldError, FieldLabel } from "@/components/ui/field";
+import { Input } from "@/components/ui/input";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import { Textarea } from "@/components/ui/textarea";
+
+/**
+ * TanStack Form bound to the shadcn field components. Every staff form uses `useAppForm`
+ * and `<form.AppField name="…">{(field) => <field.TextField label="…" />}</form.AppField>`.
+ * Validate with an Effect Schema: `validators: { onChange: Schema.toStandardSchemaV1(S) }`.
+ */
+export const { fieldContext, formContext, useFieldContext, useFormContext } =
+  createFormHookContexts();
+
+/** Field errors are strings or Standard Schema issues; show the messages. */
+const errorMessages = (errors: ReadonlyArray<unknown>) =>
+  errors
+    .map((e) =>
+      typeof e === "string"
+        ? e
+        : e && typeof e === "object" && "message" in e
+          ? String((e as { message: unknown }).message)
+          : null,
+    )
+    .filter((m): m is string => !!m);
+
+function FieldShell({
+  label,
+  description,
+  children,
+  className,
+}: {
+  readonly label: ReactNode;
+  readonly description?: ReactNode | undefined;
+  readonly children: ReactNode;
+  readonly className?: string | undefined;
+}) {
+  const field = useFieldContext<unknown>();
+  const messages = field.state.meta.isTouched ? errorMessages(field.state.meta.errors) : [];
+  const invalid = messages.length > 0;
+  return (
+    <Field data-invalid={invalid || undefined} className={className}>
+      <FieldLabel htmlFor={field.name}>{label}</FieldLabel>
+      {children}
+      {description && !invalid && <FieldDescription>{description}</FieldDescription>}
+      {invalid && <FieldError>{messages[0]}</FieldError>}
+    </Field>
+  );
+}
+
+function TextField({
+  label,
+  description,
+  className,
+  transform,
+  ...input
+}: {
+  readonly label: ReactNode;
+  readonly description?: ReactNode | undefined;
+  readonly className?: string | undefined;
+  /** Applied to every keystroke, e.g. upper-casing account codes. */
+  readonly transform?: (value: string) => string;
+} & Omit<ComponentProps<typeof Input>, "value" | "onChange" | "onBlur" | "id" | "name">) {
+  const field = useFieldContext<string>();
+  const invalid = field.state.meta.isTouched && field.state.meta.errors.length > 0;
+  return (
+    <FieldShell label={label} description={description} className={className}>
+      <Input
+        id={field.name}
+        name={field.name}
+        value={field.state.value ?? ""}
+        onBlur={field.handleBlur}
+        onChange={(e) => field.handleChange(transform ? transform(e.target.value) : e.target.value)}
+        aria-invalid={invalid || undefined}
+        {...input}
+      />
+    </FieldShell>
+  );
+}
+
+function NumberField({
+  label,
+  description,
+  className,
+  ...input
+}: {
+  readonly label: ReactNode;
+  readonly description?: ReactNode | undefined;
+  readonly className?: string | undefined;
+} & Omit<ComponentProps<typeof Input>, "value" | "onChange" | "onBlur" | "id" | "name" | "type">) {
+  const field = useFieldContext<number | undefined>();
+  const invalid = field.state.meta.isTouched && field.state.meta.errors.length > 0;
+  return (
+    <FieldShell label={label} description={description} className={className}>
+      <Input
+        id={field.name}
+        name={field.name}
+        type="number"
+        inputMode="decimal"
+        value={field.state.value ?? ""}
+        onBlur={field.handleBlur}
+        onChange={(e) =>
+          field.handleChange(e.target.value === "" ? undefined : e.target.valueAsNumber)
+        }
+        aria-invalid={invalid || undefined}
+        className="tabular"
+        {...input}
+      />
+    </FieldShell>
+  );
+}
+
+function TextareaField({
+  label,
+  description,
+  className,
+  ...input
+}: {
+  readonly label: ReactNode;
+  readonly description?: ReactNode | undefined;
+  readonly className?: string | undefined;
+} & Omit<ComponentProps<typeof Textarea>, "value" | "onChange" | "onBlur" | "id" | "name">) {
+  const field = useFieldContext<string>();
+  return (
+    <FieldShell label={label} description={description} className={className}>
+      <Textarea
+        id={field.name}
+        name={field.name}
+        value={field.state.value ?? ""}
+        onBlur={field.handleBlur}
+        onChange={(e) => field.handleChange(e.target.value)}
+        {...input}
+      />
+    </FieldShell>
+  );
+}
+
+function SelectField({
+  label,
+  description,
+  className,
+  placeholder,
+  options,
+}: {
+  readonly label: ReactNode;
+  readonly description?: ReactNode | undefined;
+  readonly className?: string | undefined;
+  readonly placeholder?: string;
+  readonly options: ReadonlyArray<{ readonly value: string; readonly label: string }>;
+}) {
+  const field = useFieldContext<string>();
+  return (
+    <FieldShell label={label} description={description} className={className}>
+      <Select
+        value={field.state.value ?? ""}
+        onValueChange={(v) => {
+          field.handleChange(v);
+          field.handleBlur();
+        }}
+      >
+        <SelectTrigger id={field.name} className="w-full">
+          <SelectValue placeholder={placeholder} />
+        </SelectTrigger>
+        <SelectContent>
+          {options.map((o) => (
+            <SelectItem key={o.value} value={o.value}>
+              {o.label}
+            </SelectItem>
+          ))}
+        </SelectContent>
+      </Select>
+    </FieldShell>
+  );
+}
+
+function SubmitButton({
+  children,
+  ...props
+}: { readonly children: ReactNode } & Omit<ComponentProps<typeof Button>, "type">) {
+  const form = useFormContext();
+  return (
+    <form.Subscribe selector={(s) => [s.canSubmit, s.isSubmitting] as const}>
+      {([canSubmit, isSubmitting]) => (
+        <Button type="submit" disabled={!canSubmit || isSubmitting} {...props}>
+          {isSubmitting && <Loader2Icon className="animate-spin" />}
+          {children}
+        </Button>
+      )}
+    </form.Subscribe>
+  );
+}
+
+export const { useAppForm, withForm } = createFormHook({
+  fieldContext,
+  formContext,
+  fieldComponents: { TextField, NumberField, TextareaField, SelectField },
+  formComponents: { SubmitButton },
+});

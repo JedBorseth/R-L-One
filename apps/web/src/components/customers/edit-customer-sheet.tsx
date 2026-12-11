@@ -1,0 +1,301 @@
+import { useAtomSet, useAtomValue } from "@effect/atom-react";
+import { type CreditStatus, type Customer, UpdateCustomerInput } from "@rl-one/domain";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
+import * as Schema from "effect/Schema";
+import { PencilIcon } from "lucide-react";
+import { type ReactNode, useState } from "react";
+import { toast } from "sonner";
+import { useAppForm } from "@/components/form";
+import { Button } from "@/components/ui/button";
+import {
+  Sheet,
+  SheetContent,
+  SheetDescription,
+  SheetFooter,
+  SheetHeader,
+  SheetTitle,
+  SheetTrigger,
+} from "@/components/ui/sheet";
+import {
+  customerKeys,
+  customersListKey,
+  repCodesAtom,
+  updateCustomerMutation,
+} from "@/rpc/customers";
+import {
+  creditStatuses,
+  creditStatusMeta,
+  describeCustomerError,
+  failureOf,
+} from "./customer-meta";
+
+const NO_REP = "__none";
+
+const optionalEmail = Schema.String.check(
+  Schema.isPattern(/^$|^[^\s@]+@[^\s@]+\.[^\s@]+$/, { message: "Enter a valid email" }),
+);
+
+/** What the sheet checks before it calls `updateCustomer` (the server checks again). */
+const EditCustomerForm = Schema.Struct({
+  name: Schema.String.check(Schema.isNonEmpty({ message: "Enter a name" })),
+  address: Schema.String.check(
+    Schema.makeFilter((s: string) => s.split("\n").filter((l) => l.trim()).length <= 4, {
+      message: "At most 4 lines",
+    }),
+  ),
+  city: Schema.String,
+  region: Schema.String.pipe(
+    Schema.check(Schema.isPattern(/^([A-Za-z]{2})?$/, { message: "Two letters, like ON" })),
+  ),
+  postcode: Schema.String,
+  phone: Schema.String,
+  fax: Schema.String,
+  email: optionalEmail,
+  repCode: Schema.String,
+  status: Schema.Literals(["active", "inactive"]),
+  creditStatus: Schema.Literals(creditStatuses as [CreditStatus, ...Array<CreditStatus>]),
+  creditLimit: Schema.UndefinedOr(
+    Schema.Number.check(Schema.isGreaterThanOrEqualTo(0, { message: "Can't be negative" })),
+  ),
+  paymentTerms: Schema.String,
+  taxNumber: Schema.String,
+  deliveryInstructions: Schema.String,
+  notes: Schema.String,
+});
+
+const decodeInput = Schema.decodeUnknownSync(UpdateCustomerInput);
+
+/** "Edit" on a customer's record: the account's details in a side sheet. */
+export function EditCustomerSheet({ customer }: { readonly customer: Customer }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <Sheet open={open} onOpenChange={setOpen}>
+      <SheetTrigger asChild>
+        <Button variant="outline" size="sm" className="h-8">
+          <PencilIcon />
+          Edit
+        </Button>
+      </SheetTrigger>
+      <SheetContent className="w-full gap-0 sm:max-w-xl">
+        <SheetHeader className="border-b px-6 py-5">
+          <SheetTitle>Edit {customer.name}</SheetTitle>
+          <SheetDescription>
+            Account <span className="font-mono">{customer.code}</span>. Changes save when you press
+            Save.
+          </SheetDescription>
+        </SheetHeader>
+        {open && <EditCustomerFields customer={customer} onDone={() => setOpen(false)} />}
+      </SheetContent>
+    </Sheet>
+  );
+}
+
+function Section({ title, children }: { readonly title: string; readonly children: ReactNode }) {
+  return (
+    <fieldset className="grid gap-4">
+      <legend className="text-muted-foreground mb-3 text-xs font-semibold tracking-wide uppercase">
+        {title}
+      </legend>
+      {children}
+    </fieldset>
+  );
+}
+
+function EditCustomerFields({
+  customer,
+  onDone,
+}: {
+  readonly customer: Customer;
+  readonly onDone: () => void;
+}) {
+  const updateCustomer = useAtomSet(updateCustomerMutation, { mode: "promiseExit" });
+  const reps = AsyncResult.getOrElse(useAtomValue(repCodesAtom), () => []);
+  const [formError, setFormError] = useState<string | null>(null);
+
+  const form = useAppForm({
+    defaultValues: {
+      name: customer.name,
+      address: customer.addressLines.join("\n"),
+      city: customer.city,
+      region: customer.region,
+      postcode: customer.postcode,
+      phone: customer.phone,
+      fax: customer.fax,
+      email: customer.email,
+      repCode: customer.repCode ?? NO_REP,
+      status: (customer.inactive ? "inactive" : "active") as "active" | "inactive",
+      creditStatus: customer.creditStatus as CreditStatus,
+      creditLimit: customer.creditLimit as number | undefined,
+      paymentTerms: customer.paymentTerms,
+      taxNumber: customer.taxNumber,
+      deliveryInstructions: customer.deliveryInstructions,
+      notes: customer.notes,
+    },
+    validators: { onChange: Schema.toStandardSchemaV1(EditCustomerForm) },
+    onSubmit: async ({ value }) => {
+      setFormError(null);
+      const payload = decodeInput({
+        code: customer.code,
+        name: value.name.trim(),
+        addressLines: value.address
+          .split("\n")
+          .map((l) => l.trim())
+          .filter(Boolean),
+        city: value.city.trim(),
+        region: value.region.trim().toUpperCase(),
+        postcode: value.postcode.trim().toUpperCase(),
+        phone: value.phone.trim(),
+        fax: value.fax.trim(),
+        email: value.email.trim(),
+        repCode: value.repCode === NO_REP ? null : value.repCode,
+        inactive: value.status === "inactive",
+        creditStatus: value.creditStatus,
+        creditLimit: value.creditLimit ?? 0,
+        paymentTerms: value.paymentTerms.trim(),
+        taxNumber: value.taxNumber.trim(),
+        deliveryInstructions: value.deliveryInstructions.trim(),
+        notes: value.notes.trim(),
+      });
+      const keys = customerKeys(customer.code);
+      const exit = await updateCustomer({
+        payload,
+        reactivityKeys: [keys.record, customersListKey],
+      });
+      if (exit._tag === "Success") {
+        toast.success("Customer saved");
+        onDone();
+        return;
+      }
+      setFormError(describeCustomerError(failureOf(exit)));
+    },
+  });
+
+  return (
+    <form
+      noValidate
+      onSubmit={(e) => {
+        e.preventDefault();
+        form.handleSubmit();
+      }}
+      className="flex min-h-0 flex-1 flex-col"
+    >
+      <div className="grid flex-1 gap-8 overflow-y-auto px-6 py-6">
+        <Section title="Account">
+          <form.AppField name="name">{(f) => <f.TextField label="Name" />}</form.AppField>
+          <div className="grid gap-4 sm:grid-cols-2">
+            <form.AppField name="repCode">
+              {(f) => (
+                <f.SelectField
+                  label="Rep"
+                  options={[
+                    { value: NO_REP, label: "No rep" },
+                    ...reps.map((r) => ({
+                      value: r.code,
+                      label: r.description ? `${r.description} (${r.code})` : r.code,
+                    })),
+                    // Keep a code that's no longer in the table selectable.
+                    ...(customer.repCode && !reps.some((r) => r.code === customer.repCode)
+                      ? [{ value: customer.repCode, label: customer.repCode }]
+                      : []),
+                  ]}
+                />
+              )}
+            </form.AppField>
+            <form.AppField name="status">
+              {(f) => (
+                <f.SelectField
+                  label="Status"
+                  options={[
+                    { value: "active", label: "Active" },
+                    { value: "inactive", label: "Inactive" },
+                  ]}
+                />
+              )}
+            </form.AppField>
+          </div>
+        </Section>
+
+        <Section title="Contact">
+          <div className="grid gap-4 sm:grid-cols-2">
+            <form.AppField name="phone">
+              {(f) => <f.TextField label="Phone" type="tel" />}
+            </form.AppField>
+            <form.AppField name="fax">
+              {(f) => <f.TextField label="Fax" type="tel" />}
+            </form.AppField>
+          </div>
+          <form.AppField name="email">
+            {(f) => <f.TextField label="Email" type="email" />}
+          </form.AppField>
+          <form.AppField name="address">
+            {(f) => (
+              <f.TextareaField
+                label="Address"
+                description="Street lines, one per row, up to 4."
+                rows={3}
+              />
+            )}
+          </form.AppField>
+          <div className="grid gap-4 sm:grid-cols-[1fr_6rem_9rem]">
+            <form.AppField name="city">{(f) => <f.TextField label="City" />}</form.AppField>
+            <form.AppField name="region">
+              {(f) => <f.TextField label="Province" transform={(v) => v.toUpperCase()} />}
+            </form.AppField>
+            <form.AppField name="postcode">
+              {(f) => <f.TextField label="Postcode" transform={(v) => v.toUpperCase()} />}
+            </form.AppField>
+          </div>
+        </Section>
+
+        <Section title="Credit and terms">
+          <div className="grid gap-4 sm:grid-cols-2">
+            <form.AppField name="creditStatus">
+              {(f) => (
+                <f.SelectField
+                  label="Credit status"
+                  options={creditStatuses.map((s) => ({
+                    value: s,
+                    label: creditStatusMeta[s].label,
+                  }))}
+                />
+              )}
+            </form.AppField>
+            <form.AppField name="creditLimit">
+              {(f) => <f.NumberField label="Credit limit" min={0} step="100" />}
+            </form.AppField>
+            <form.AppField name="paymentTerms">
+              {(f) => <f.TextField label="Payment terms" placeholder="30 days net" />}
+            </form.AppField>
+            <form.AppField name="taxNumber">
+              {(f) => <f.TextField label="Tax number" />}
+            </form.AppField>
+          </div>
+        </Section>
+
+        <Section title="Notes">
+          <form.AppField name="deliveryInstructions">
+            {(f) => <f.TextareaField label="Delivery instructions" rows={2} />}
+          </form.AppField>
+          <form.AppField name="notes">
+            {(f) => <f.TextareaField label="Account notes" rows={3} />}
+          </form.AppField>
+        </Section>
+      </div>
+      <SheetFooter className="bg-muted/30 border-t px-6 py-4">
+        {formError && (
+          <p role="alert" className="text-destructive mr-auto text-sm">
+            {formError}
+          </p>
+        )}
+        <div className="flex justify-end gap-2">
+          <Button type="button" variant="outline" onClick={onDone}>
+            Cancel
+          </Button>
+          <form.AppForm>
+            <form.SubmitButton>Save</form.SubmitButton>
+          </form.AppForm>
+        </div>
+      </SheetFooter>
+    </form>
+  );
+}

@@ -1,0 +1,243 @@
+import { ArrowDownRightIcon, ArrowUpRightIcon, MinusIcon } from "lucide-react";
+import type { ComponentType, ReactNode } from "react";
+import { cn } from "@/lib/utils";
+
+/**
+ * Layout primitives for staff pages. A page is `<Page>` with a `<PageHeader>` and then
+ * panels, stat tiles and tables. Keep pages to these so every screen shares one rhythm.
+ */
+
+export function Page({
+  children,
+  className,
+  width = "default",
+}: {
+  readonly children: ReactNode;
+  readonly className?: string;
+  readonly width?: "default" | "narrow" | "full";
+}) {
+  return (
+    <div
+      className={cn(
+        "mx-auto flex w-full flex-col gap-6 px-4 py-6 sm:px-6 lg:px-8 lg:py-8",
+        width === "default" && "max-w-[1440px]",
+        width === "narrow" && "max-w-3xl",
+        className,
+      )}
+    >
+      {children}
+    </div>
+  );
+}
+
+export function PageHeader({
+  title,
+  description,
+  actions,
+  eyebrow,
+}: {
+  readonly title: ReactNode;
+  readonly description?: ReactNode;
+  readonly actions?: ReactNode;
+  readonly eyebrow?: ReactNode;
+}) {
+  return (
+    <header className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+      <div className="min-w-0 space-y-1">
+        {eyebrow && <div className="text-muted-foreground text-xs font-medium">{eyebrow}</div>}
+        <h1 className="text-foreground truncate text-2xl font-semibold tracking-[-0.02em]">
+          {title}
+        </h1>
+        {description && <p className="text-muted-foreground text-sm">{description}</p>}
+      </div>
+      {actions && <div className="flex shrink-0 flex-wrap items-center gap-2">{actions}</div>}
+    </header>
+  );
+}
+
+/** A surface for a chart, table or list, with an optional title row. */
+export function Panel({
+  title,
+  description,
+  action,
+  children,
+  className,
+  contentClassName,
+}: {
+  readonly title?: ReactNode;
+  readonly description?: ReactNode;
+  readonly action?: ReactNode;
+  readonly children: ReactNode;
+  readonly className?: string;
+  readonly contentClassName?: string;
+}) {
+  return (
+    <section
+      className={cn("bg-card text-card-foreground shadow-card min-w-0 rounded-xl", className)}
+    >
+      {(title || action) && (
+        <div className="flex items-start justify-between gap-4 px-5 pt-4">
+          <div className="min-w-0">
+            {title && <h2 className="text-sm font-semibold tracking-[-0.01em]">{title}</h2>}
+            {description && <p className="text-muted-foreground mt-0.5 text-xs">{description}</p>}
+          </div>
+          {action && <div className="shrink-0">{action}</div>}
+        </div>
+      )}
+      <div className={cn("min-w-0 p-5", (title || action) && "pt-3", contentClassName)}>
+        {children}
+      </div>
+    </section>
+  );
+}
+
+export type Trend = "up" | "down" | "flat";
+
+/**
+ * A headline number. `delta` is a signed change vs `deltaLabel` (e.g. "vs last month");
+ * `goodWhen` says which direction is good so the colour means the right thing.
+ */
+export function StatCard({
+  label,
+  value,
+  icon: Icon,
+  delta,
+  deltaLabel,
+  goodWhen = "up",
+  footer,
+  chart,
+  className,
+}: {
+  readonly label: string;
+  readonly value: ReactNode;
+  readonly icon?: ComponentType<{ className?: string }>;
+  readonly delta?: { readonly value: string; readonly trend: Trend } | undefined;
+  readonly deltaLabel?: string;
+  readonly goodWhen?: "up" | "down";
+  readonly footer?: ReactNode;
+  readonly chart?: ReactNode;
+  readonly className?: string;
+}) {
+  const good =
+    delta && delta.trend !== "flat" ? (delta.trend === "up") === (goodWhen === "up") : undefined;
+  const DeltaIcon =
+    delta?.trend === "up"
+      ? ArrowUpRightIcon
+      : delta?.trend === "down"
+        ? ArrowDownRightIcon
+        : MinusIcon;
+  return (
+    <section
+      className={cn(
+        "bg-card text-card-foreground shadow-card relative flex flex-col overflow-hidden rounded-xl p-5",
+        className,
+      )}
+    >
+      <div className="text-muted-foreground flex items-center gap-2 text-[13px] font-medium">
+        {Icon && <Icon className="size-4" />}
+        {label}
+      </div>
+      <div className="mt-3 flex items-end justify-between gap-3">
+        <div className="text-[1.75rem] leading-none font-semibold tracking-[-0.03em]">{value}</div>
+        {chart && <div className="-mb-1 h-9 w-24 shrink-0">{chart}</div>}
+      </div>
+      {(delta || footer) && (
+        <div className="text-muted-foreground mt-3 flex items-center gap-1.5 text-xs">
+          {delta && (
+            <span
+              className={cn(
+                "inline-flex items-center gap-0.5 rounded-md px-1.5 py-0.5 font-medium tabular",
+                good === true && "bg-success-soft text-success-ink",
+                good === false && "bg-critical-soft text-critical-ink",
+                good === undefined && "bg-muted text-muted-foreground",
+              )}
+            >
+              <DeltaIcon className="size-3" />
+              {delta.value}
+            </span>
+          )}
+          {deltaLabel && <span>{deltaLabel}</span>}
+          {footer}
+        </div>
+      )}
+    </section>
+  );
+}
+
+export type Tone = "neutral" | "info" | "success" | "warning" | "serious" | "critical" | "brand";
+
+const toneClasses: Record<Tone, { pill: string; dot: string }> = {
+  neutral: { pill: "bg-muted text-muted-foreground", dot: "bg-muted-foreground/60" },
+  info: { pill: "bg-info-soft text-info-ink", dot: "bg-info" },
+  success: { pill: "bg-success-soft text-success-ink", dot: "bg-success" },
+  warning: { pill: "bg-warning-soft text-warning-ink", dot: "bg-warning" },
+  serious: { pill: "bg-serious-soft text-serious-ink", dot: "bg-serious" },
+  critical: { pill: "bg-critical-soft text-critical-ink", dot: "bg-critical" },
+  brand: { pill: "bg-brand-soft text-foreground", dot: "bg-brand" },
+};
+
+/** A status pill: a coloured dot plus the label, so colour never carries meaning alone. */
+export function StatusBadge({
+  tone,
+  children,
+  className,
+}: {
+  readonly tone: Tone;
+  readonly children: ReactNode;
+  readonly className?: string;
+}) {
+  const t = toneClasses[tone];
+  return (
+    <span
+      className={cn(
+        "inline-flex h-[22px] items-center gap-1.5 rounded-full px-2 text-xs font-medium whitespace-nowrap",
+        t.pill,
+        className,
+      )}
+    >
+      <span className={cn("size-1.5 rounded-full", t.dot)} aria-hidden />
+      {children}
+    </span>
+  );
+}
+
+/** A monospaced identifier (order numbers, account codes). */
+export function Code({
+  children,
+  className,
+}: {
+  readonly children: ReactNode;
+  readonly className?: string;
+}) {
+  return (
+    <span className={cn("text-foreground font-mono text-[12.5px] font-medium", className)}>
+      {children}
+    </span>
+  );
+}
+
+/** Centered message for an empty or failed list. */
+export function EmptyMessage({
+  icon: Icon,
+  title,
+  description,
+  action,
+}: {
+  readonly icon?: ComponentType<{ className?: string }>;
+  readonly title: string;
+  readonly description?: ReactNode;
+  readonly action?: ReactNode;
+}) {
+  return (
+    <div className="flex flex-col items-center justify-center gap-2 px-6 py-12 text-center">
+      {Icon && (
+        <div className="bg-muted text-muted-foreground mb-1 flex size-10 items-center justify-center rounded-lg">
+          <Icon className="size-5" />
+        </div>
+      )}
+      <p className="text-sm font-medium">{title}</p>
+      {description && <p className="text-muted-foreground max-w-sm text-sm">{description}</p>}
+      {action && <div className="mt-2">{action}</div>}
+    </div>
+  );
+}

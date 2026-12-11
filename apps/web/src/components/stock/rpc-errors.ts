@@ -1,0 +1,39 @@
+import * as Cause from "effect/Cause";
+import * as Option from "effect/Option";
+import { formatNumber } from "@/lib/format";
+
+/** The tagged errors Stock and Despatch mutations can fail with. */
+type MutationError =
+  | { readonly _tag: "InsufficientStock"; partNo: string; requested: number; available: number }
+  | { readonly _tag: "ValidationFailed"; message: string }
+  | { readonly _tag: "InvalidState"; entity: string; key: string; message: string }
+  | { readonly _tag: "NotFound"; entity: string; key: string }
+  | { readonly _tag: "UnknownReference"; field: string; value: string }
+  | { readonly _tag: "AlreadyExists"; entity: string; key: string };
+
+const fieldNames: Record<string, string> = {
+  reasonCode: "reason code",
+  locationCode: "location",
+  palletTypeCode: "pallet type",
+};
+
+/** A sentence a person can act on, from a failed mutation's cause. */
+export function mutationErrorMessage(cause: Cause.Cause<unknown>): string {
+  const error = Option.getOrUndefined(Cause.findErrorOption(cause)) as MutationError | undefined;
+  switch (error?._tag) {
+    case "InsufficientStock":
+      return `Not enough stock of ${error.partNo}: ${formatNumber(error.requested)} asked for, ${formatNumber(error.available)} available.`;
+    case "ValidationFailed":
+      return error.message.endsWith(".") ? error.message : `${error.message}.`;
+    case "InvalidState":
+      return `${error.entity} ${error.key}: ${error.message}`;
+    case "NotFound":
+      return `${error.entity} ${error.key} no longer exists. Refresh and try again.`;
+    case "UnknownReference":
+      return `“${error.value}” is not a known ${fieldNames[error.field] ?? error.field}.`;
+    case "AlreadyExists":
+      return `${error.entity} ${error.key} already exists.`;
+    default:
+      return "Something went wrong on the server. Try again in a moment.";
+  }
+}

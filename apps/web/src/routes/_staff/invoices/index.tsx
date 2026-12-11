@@ -1,120 +1,510 @@
-import { InvoiceStatus, type InvoiceSummary, InvoiceType, type IsoDate } from "@rl-one/domain";
-import { createFileRoute } from "@tanstack/react-router";
-import * as Schema from "effect/Schema";
-import { type Column, DataTable } from "@/components/data-table";
-import { DateFilter, FilterBar, SearchFilter, SelectFilter } from "@/components/filters";
-import { CustomerLink, DespatchLink, InvoiceLink, OrderLink } from "@/components/links";
-import { Page, Section } from "@/components/page";
-import { QueryView } from "@/components/query-view";
-import { StatusBadge } from "@/components/status-badge";
-import { date, label, money } from "@/lib/format";
-import { RlOneClient } from "@/rpc-client";
+import { useAtomValue } from "@effect/atom-react";
+import type { InvoiceSummary } from "@rl-one/domain";
+import { ClientOnly, createFileRoute } from "@tanstack/react-router";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
+import {
+  BookCheckIcon,
+  CircleAlertIcon,
+  FileMinusIcon,
+  ReceiptTextIcon,
+  SendIcon,
+  TrendingUpIcon,
+} from "lucide-react";
+import { useEffect, useMemo } from "react";
+import { EmptyMessage, Page, PageHeader, Panel, StatCard } from "@/components/app/page";
+import { Sparkline, StackedColumnChart } from "@/components/charts/charts";
+import {
+  DataTable,
+  DataTablePagination,
+  DataTableSkeleton,
+  DataTableToolbar,
+} from "@/components/data-table/data-table";
+import { InvoiceBatchBar } from "@/components/invoices/invoice-batch";
+import { InvoiceSheet } from "@/components/invoices/invoice-sheet";
+import { computeInvoiceStats, type InvoiceStats } from "@/components/invoices/invoice-stats";
+import { asDataTable, useInvoiceTable } from "@/components/invoices/invoice-table";
+import { Skeleton } from "@/components/ui/skeleton";
+import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import {
+  formatInteger,
+  formatMoney,
+  formatMoneyCompact,
+  formatMonthYear,
+  formatPercent,
+  monthKey,
+  todayIso,
+} from "@/lib/format";
+import { invoiceRegisterAtom } from "@/rpc/invoices";
 
-const LIMIT = 200;
+/**
+ * The invoice register (OrderlineBOX's invoice enquiry, "Invoices awaiting printing" and
+ * "Invoices not updated"): headline figures, invoiced value by month, and the list with
+ * the issue → Sage posting hand-off. `?invoice=` opens one document in a side sheet.
+ */
 
-const InvoicesSearch = Schema.Struct({
-  customer: Schema.optional(Schema.String),
-  type: Schema.optional(InvoiceType),
-  status: Schema.optional(InvoiceStatus),
-  from: Schema.optional(Schema.String),
-  to: Schema.optional(Schema.String),
-});
+const views = ["all", "issue", "post", "posted"] as const;
+type View = (typeof views)[number];
+
+const viewStatus: Record<View, InvoiceSummary["status"] | undefined> = {
+  all: undefined,
+  issue: "pending",
+  post: "issued",
+  posted: "posted",
+};
+
+interface InvoicesSearch {
+  readonly view?: View;
+  readonly invoice?: number;
+}
 
 export const Route = createFileRoute("/_staff/invoices/")({
-  validateSearch: Schema.toStandardSchemaV1(InvoicesSearch),
+  validateSearch: (search: Record<string, unknown>): InvoicesSearch => {
+    const invoice = Number(search.invoice);
+    return {
+      ...(views.includes(search.view as View) && search.view !== "all"
+        ? { view: search.view as View }
+        : {}),
+      ...(Number.isInteger(invoice) && invoice > 0 ? { invoice } : {}),
+    };
+  },
   component: InvoicesPage,
 });
 
-const columns: ReadonlyArray<Column<InvoiceSummary>> = [
-  { header: "Number", cell: (i) => <InvoiceLink invoiceNo={i.invoiceNo} /> },
-  { header: "Type", cell: (i) => label(i.type) },
-  { header: "Date", cell: (i) => date(i.invoiceDate) },
-  {
-    header: "Customer",
-    cell: (i) => (
-      <span className="flex flex-col">
-        <CustomerLink code={i.customerCode} />
-        <span className="text-muted-foreground text-xs">{i.customerName}</span>
-      </span>
-    ),
-  },
-  {
-    header: "Despatch",
-    cell: (i) => (i.despatchNo ? <DespatchLink despatchNo={i.despatchNo} /> : "—"),
-  },
-  {
-    header: "Order",
-    cell: (i) => (i.salesOrderNo ? <OrderLink orderNo={i.salesOrderNo} /> : "—"),
-  },
-  {
-    header: "Credits",
-    cell: (i) => (i.creditedInvoiceNo ? <InvoiceLink invoiceNo={i.creditedInvoiceNo} /> : "—"),
-  },
-  { header: "Goods", cell: (i) => money(i.goodsTotal), numeric: true },
-  { header: "Tax", cell: (i) => money(i.taxTotal), numeric: true },
-  { header: "Total", cell: (i) => money(i.total), numeric: true },
-  { header: "Currency", cell: (i) => i.currencyCode },
-  { header: "Status", cell: (i) => <StatusBadge status={i.status} /> },
-];
-
 function InvoicesPage() {
-  const search = Route.useSearch();
+  const { invoice } = Route.useSearch();
   const navigate = Route.useNavigate();
-  const setSearch = (patch: Partial<typeof search>) =>
-    navigate({ search: (prev) => ({ ...prev, ...patch }), replace: true });
-
-  const atom = RlOneClient.query("listInvoices", {
-    ...(search.customer ? { customerCode: search.customer.toUpperCase() } : {}),
-    ...(search.type ? { type: search.type } : {}),
-    ...(search.status ? { status: search.status } : {}),
-    ...(search.from ? { from: search.from as IsoDate } : {}),
-    ...(search.to ? { to: search.to as IsoDate } : {}),
-    limit: LIMIT,
-  });
+  const openInvoice = (invoiceNo: number | undefined) =>
+    navigate({
+      search: ({ invoice: _open, ...rest }) =>
+        invoiceNo === undefined ? rest : { ...rest, invoice: invoiceNo },
+      replace: true,
+    });
 
   return (
-    <Page
-      title="Invoices and credits"
-      description='Invoices, manual invoices and credit notes (SOPe002). "Invoices not updated" (PCKe013) is status Issued: sent to the customer but not yet posted to accounting.'
-    >
-      <Section title="Invoices">
-        <div className="space-y-4">
-          <FilterBar>
-            <SearchFilter
-              label="Customer"
-              placeholder="Account code"
-              className="grid w-full gap-1.5 sm:w-36"
-              value={search.customer ?? ""}
-              onChange={(customer) => setSearch({ customer: customer || undefined })}
-            />
-            <SelectFilter
-              label="Type"
-              value={search.type}
-              options={InvoiceType.literals}
-              onChange={(type) => setSearch({ type })}
-            />
-            <SelectFilter
-              label="Status"
-              value={search.status}
-              options={InvoiceStatus.literals}
-              onChange={(status) => setSearch({ status })}
-            />
-            <DateFilter label="From" value={search.from} onChange={(from) => setSearch({ from })} />
-            <DateFilter label="To" value={search.to} onChange={(to) => setSearch({ to })} />
-          </FilterBar>
-          <QueryView atom={atom}>
-            {(rows) => (
-              <DataTable
-                rows={rows}
-                columns={columns}
-                rowKey={(i) => i.invoiceNo}
-                limit={LIMIT}
-                empty="No invoices match."
-              />
-            )}
-          </QueryView>
-        </div>
-      </Section>
+    <Page>
+      <PageHeader
+        title="Invoices"
+        description="Invoices and credit notes, and accounting's issue and Sage posting hand-off."
+      />
+      <ClientOnly fallback={<RegisterLoading />}>
+        <Register onOpenInvoice={openInvoice} />
+        <InvoiceSheet
+          invoiceNo={invoice}
+          onOpenInvoice={openInvoice}
+          onClose={() => openInvoice(undefined)}
+        />
+      </ClientOnly>
     </Page>
+  );
+}
+
+function Register({ onOpenInvoice }: { readonly onOpenInvoice: (no: number) => void }) {
+  const result = useAtomValue(invoiceRegisterAtom);
+  return AsyncResult.builder(result)
+    .onInitial(() => <RegisterLoading />)
+    .onFailure(() => (
+      <Panel>
+        <EmptyMessage
+          icon={CircleAlertIcon}
+          title="Couldn't load invoices"
+          description="The server didn't answer. Check your connection and reload the page."
+        />
+      </Panel>
+    ))
+    .onSuccess((rows, r) => (
+      <RegisterView rows={rows} refreshing={r.waiting} onOpenInvoice={onOpenInvoice} />
+    ))
+    .render();
+}
+
+function RegisterView({
+  rows,
+  refreshing,
+  onOpenInvoice,
+}: {
+  readonly rows: ReadonlyArray<InvoiceSummary>;
+  readonly refreshing: boolean;
+  readonly onOpenInvoice: (no: number) => void;
+}) {
+  const today = todayIso();
+  const stats = useMemo(() => computeInvoiceStats(rows, today), [rows, today]);
+  return (
+    <>
+      <StatTiles stats={stats} today={today} />
+      <div className="grid gap-6 lg:grid-cols-3">
+        <MonthlyChart stats={stats} className="lg:col-span-2" />
+        <MonthBreakdown rows={rows} today={today} />
+      </div>
+      <RegisterTable rows={rows} refreshing={refreshing} onOpenInvoice={onOpenInvoice} />
+    </>
+  );
+}
+
+/* -------------------------------------------------------------------------------------------- */
+/* Headline tiles                                                                               */
+/* -------------------------------------------------------------------------------------------- */
+
+const ageLabel = (days: number | null) =>
+  days === null ? "" : days <= 0 ? "oldest today" : `oldest ${days} ${days === 1 ? "day" : "days"}`;
+
+function StatTiles({ stats, today }: { readonly stats: InvoiceStats; readonly today: string }) {
+  const month = formatMonthYear(monthKey(today)).split(" ")[0];
+  const change = stats.monthToDateChange;
+  return (
+    <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+      <StatCard
+        label={`Net invoiced · ${month}`}
+        icon={TrendingUpIcon}
+        value={formatMoneyCompact(stats.thisMonth.net)}
+        delta={
+          change === null
+            ? undefined
+            : {
+                value: formatPercent(Math.abs(change)),
+                trend: Math.abs(change) < 0.005 ? "flat" : change > 0 ? "up" : "down",
+              }
+        }
+        deltaLabel={change === null ? "No sales this point last month" : "vs same point last month"}
+        chart={
+          <Sparkline
+            values={stats.months.map((m) => m.net)}
+            ariaLabel="Net invoiced, last 12 months"
+          />
+        }
+      />
+      <StatCard
+        label="To issue"
+        icon={SendIcon}
+        value={formatInteger(stats.toIssue.count)}
+        footer={
+          <span className="tabular">
+            {formatMoney(stats.toIssue.total)}
+            {stats.toIssue.count > 0 && ` · ${ageLabel(stats.toIssue.oldestDays)}`}
+          </span>
+        }
+      />
+      <StatCard
+        label="Awaiting Sage posting"
+        icon={BookCheckIcon}
+        value={formatInteger(stats.awaitingPosting.count)}
+        footer={
+          <span className="tabular">
+            {formatMoney(stats.awaitingPosting.total)}
+            {stats.awaitingPosting.count > 0 && ` · ${ageLabel(stats.awaitingPosting.oldestDays)}`}
+          </span>
+        }
+      />
+      <StatCard
+        label={`Credit notes · ${month}`}
+        icon={FileMinusIcon}
+        value={formatMoneyCompact(stats.creditsThisMonth.goods)}
+        footer={
+          <span className="tabular">
+            {stats.creditsThisMonth.count === 0
+              ? "None raised this month"
+              : `${formatInteger(stats.creditsThisMonth.count)} ${stats.creditsThisMonth.count === 1 ? "credit note" : "credit notes"}`}
+            {stats.thisMonth.invoiced > 0 &&
+              stats.creditsThisMonth.goods > 0 &&
+              ` · ${formatPercent(stats.creditsThisMonth.goods / stats.thisMonth.invoiced)} of sales`}
+          </span>
+        }
+      />
+    </div>
+  );
+}
+
+/* -------------------------------------------------------------------------------------------- */
+/* Chart                                                                                        */
+/* -------------------------------------------------------------------------------------------- */
+
+const chartSeries = ["Invoiced", "Credited"] as const;
+
+function MonthlyChart({
+  stats,
+  className,
+}: {
+  readonly stats: InvoiceStats;
+  readonly className: string;
+}) {
+  const data = useMemo(
+    () =>
+      stats.months.flatMap((m) => [
+        { label: m.label, series: "Invoiced", value: m.invoiced },
+        { label: m.label, series: "Credited", value: -m.credited },
+      ]),
+    [stats.months],
+  );
+  return (
+    <Panel
+      className={className}
+      title="Invoiced by month"
+      description={`Goods before tax, last 12 months · ${formatMoney(stats.yearNet)} net`}
+      action={<Legend />}
+    >
+      <StackedColumnChart
+        data={data}
+        series={chartSeries}
+        format={formatMoneyCompact}
+        height={248}
+        ariaLabel="Goods invoiced and credited by month over the last 12 months"
+      />
+    </Panel>
+  );
+}
+
+function Legend() {
+  return (
+    <div className="text-muted-foreground flex items-center gap-4 text-xs">
+      {chartSeries.map((name, i) => (
+        <span key={name} className="inline-flex items-center gap-1.5">
+          <span
+            className="size-2 rounded-[3px]"
+            style={{ background: `var(--chart-${i + 1})` }}
+            aria-hidden
+          />
+          {name === "Credited" ? "Credit notes" : "Invoices"}
+        </span>
+      ))}
+    </div>
+  );
+}
+
+/** This month by document type: what the net figure is made of. */
+function MonthBreakdown({
+  rows,
+  today,
+}: {
+  readonly rows: ReadonlyArray<InvoiceSummary>;
+  readonly today: string;
+}) {
+  const current = monthKey(today);
+  const parts = useMemo(() => {
+    const acc = {
+      invoice: { count: 0, goods: 0 },
+      manual_invoice: { count: 0, goods: 0 },
+      credit_note: { count: 0, goods: 0 },
+      tax: 0,
+    };
+    for (const r of rows) {
+      if (r.status === "void" || r.invoiceDate.slice(0, 7) !== current) continue;
+      acc[r.type].count += 1;
+      acc[r.type].goods += r.goodsTotal;
+      acc.tax += r.type === "credit_note" ? -r.taxTotal : r.taxTotal;
+    }
+    return acc;
+  }, [rows, current]);
+  const net = parts.invoice.goods + parts.manual_invoice.goods - parts.credit_note.goods;
+  const max = Math.max(parts.invoice.goods, parts.manual_invoice.goods, parts.credit_note.goods, 1);
+  const items = [
+    {
+      key: "invoice",
+      label: "Despatch invoices",
+      ...parts.invoice,
+      sign: 1,
+      color: "var(--chart-1)",
+    },
+    {
+      key: "manual",
+      label: "Manual invoices",
+      ...parts.manual_invoice,
+      sign: 1,
+      color: "var(--chart-1)",
+    },
+    {
+      key: "credit",
+      label: "Credit notes",
+      ...parts.credit_note,
+      sign: -1,
+      color: "var(--chart-2)",
+    },
+  ];
+
+  return (
+    <Panel
+      title={`${formatMonthYear(current)} so far`}
+      description="By document type, goods before tax"
+    >
+      <div className="space-y-4">
+        {items.map((item) => (
+          <div key={item.key}>
+            <div className="flex items-baseline justify-between gap-3 text-sm">
+              <span>
+                {item.label}
+                <span className="text-muted-foreground ml-1.5 text-xs tabular">
+                  {formatInteger(item.count)}
+                </span>
+              </span>
+              <span className={item.sign < 0 ? "text-muted-foreground tabular" : "tabular"}>
+                {item.sign < 0 && item.goods > 0 ? "−" : ""}
+                {formatMoney(item.goods)}
+              </span>
+            </div>
+            <div className="bg-muted mt-1.5 h-1.5 overflow-hidden rounded-full">
+              <div
+                className="h-full rounded-full"
+                style={{ width: `${(item.goods / max) * 100}%`, background: item.color }}
+              />
+            </div>
+          </div>
+        ))}
+        <dl className="space-y-1.5 border-t pt-3 text-sm">
+          <div className="flex justify-between">
+            <dt className="text-muted-foreground">Net goods</dt>
+            <dd className="font-medium tabular">{formatMoney(net)}</dd>
+          </div>
+          <div className="flex justify-between">
+            <dt className="text-muted-foreground">Tax</dt>
+            <dd className="tabular">{formatMoney(parts.tax)}</dd>
+          </div>
+          <div className="flex justify-between">
+            <dt className="text-muted-foreground">Gross</dt>
+            <dd className="tabular">{formatMoney(net + parts.tax)}</dd>
+          </div>
+        </dl>
+      </div>
+    </Panel>
+  );
+}
+
+/* -------------------------------------------------------------------------------------------- */
+/* Register table                                                                               */
+/* -------------------------------------------------------------------------------------------- */
+
+const viewLabels: Record<View, string> = {
+  all: "All",
+  issue: "To issue",
+  post: "Awaiting posting",
+  posted: "Posted",
+};
+
+function RegisterTable({
+  rows,
+  refreshing,
+  onOpenInvoice,
+}: {
+  readonly rows: ReadonlyArray<InvoiceSummary>;
+  readonly refreshing: boolean;
+  readonly onOpenInvoice: (no: number) => void;
+}) {
+  const { view = "all" } = Route.useSearch();
+  const navigate = Route.useNavigate();
+  const counts = useMemo(() => {
+    const c: Record<View, number> = { all: rows.length, issue: 0, post: 0, posted: 0 };
+    for (const r of rows) {
+      if (r.status === "pending") c.issue += 1;
+      else if (r.status === "issued") c.post += 1;
+      else if (r.status === "posted") c.posted += 1;
+    }
+    return c;
+  }, [rows]);
+  const status = viewStatus[view];
+  const visible = useMemo(
+    () => (status ? rows.filter((r) => r.status === status) : rows),
+    [rows, status],
+  );
+  const table = useInvoiceTable(visible);
+  const shared = asDataTable(table);
+
+  // A batch belongs to the view it was picked in.
+  useEffect(() => {
+    table.resetRowSelection();
+    table.setPageIndex(0);
+  }, [view]);
+
+  const selected = table.getSelectedRowModel().rows.map((r) => r.original);
+  const filtering =
+    table.state.columnFilters.length > 0 || Boolean(table.state.globalFilter as string | undefined);
+
+  return (
+    <Panel contentClassName="space-y-4">
+      <div className="flex flex-wrap items-end justify-between gap-x-6 gap-y-3">
+        <div className="min-w-0">
+          <h2 className="text-sm font-semibold tracking-[-0.01em]">Register</h2>
+          <p className="text-muted-foreground mt-0.5 text-xs">
+            Last 12 months, plus anything older still waiting on accounting
+          </p>
+        </div>
+        <div className="max-w-full overflow-x-auto overflow-y-hidden [scrollbar-width:none]">
+          <Tabs
+            value={view}
+            onValueChange={(v) =>
+              navigate({
+                search: ({ view: _view, ...rest }) =>
+                  v === "all" ? rest : { ...rest, view: v as View },
+                replace: true,
+              })
+            }
+          >
+            <TabsList className="h-8">
+              {views.map((v) => (
+                <TabsTrigger key={v} value={v} className="px-2.5 text-[13px]">
+                  {viewLabels[v]}
+                  <span className="text-muted-foreground font-mono text-[11px] tabular">
+                    {formatInteger(counts[v])}
+                  </span>
+                </TabsTrigger>
+              ))}
+            </TabsList>
+          </Tabs>
+        </div>
+      </div>
+      <DataTableToolbar table={shared} searchPlaceholder="Search number, customer, PO…">
+        {refreshing && <Skeleton className="h-2 w-10 rounded-full" />}
+      </DataTableToolbar>
+      <DataTable
+        table={shared}
+        onRowClick={(row) => onOpenInvoice(row.original.invoiceNo)}
+        emptyState={
+          <EmptyMessage
+            icon={ReceiptTextIcon}
+            title={
+              rows.length === 0
+                ? "No invoices yet"
+                : filtering
+                  ? "No invoices match"
+                  : view === "issue"
+                    ? "Nothing waiting to issue"
+                    : view === "post"
+                      ? "Nothing waiting for Sage"
+                      : "No invoices match"
+            }
+            description={
+              rows.length === 0
+                ? "Invoices appear here when goods are despatched or a manual invoice is raised."
+                : filtering
+                  ? "Try a different search or clear the filters."
+                  : view === "issue" || view === "post"
+                    ? "Accounting is all caught up."
+                    : "Nothing in this view yet."
+            }
+          />
+        }
+      />
+      <DataTablePagination table={shared} />
+      <InvoiceBatchBar selected={selected} onDone={() => table.resetRowSelection()} />
+    </Panel>
+  );
+}
+
+function RegisterLoading() {
+  return (
+    <>
+      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        {[0, 1, 2, 3].map((i) => (
+          <div key={i} className="bg-card shadow-card space-y-3 rounded-xl p-5">
+            <Skeleton className="h-3.5 w-28" />
+            <Skeleton className="h-7 w-24" />
+            <Skeleton className="h-3 w-32" />
+          </div>
+        ))}
+      </div>
+      <div className="grid gap-6 lg:grid-cols-3">
+        <Skeleton className="h-[330px] rounded-xl lg:col-span-2" />
+        <Skeleton className="h-[330px] rounded-xl" />
+      </div>
+      <Panel>
+        <DataTableSkeleton columns={8} />
+      </Panel>
+    </>
   );
 }

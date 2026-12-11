@@ -1,7 +1,8 @@
 import { createFileRoute, Outlet, redirect, useRouter } from "@tanstack/react-router";
-import { AppSidebar } from "@/components/app-sidebar";
-import { Separator } from "@/components/ui/separator";
-import { SidebarInset, SidebarProvider, SidebarTrigger } from "@/components/ui/sidebar";
+import { useState } from "react";
+import { AppHeader, CommandMenu } from "@/components/app/app-header";
+import { AppSidebar } from "@/components/app/app-sidebar";
+import { SidebarInset, SidebarProvider } from "@/components/ui/sidebar";
 import { authClient } from "@/lib/auth-client";
 import { getSessionUser } from "@/server/session";
 
@@ -24,6 +25,7 @@ export const Route = createFileRoute("/_staff")({
 function StaffLayout() {
   const { user } = Route.useRouteContext();
   const router = useRouter();
+  const [searchOpen, setSearchOpen] = useState(false);
 
   const signOut = async () => {
     await authClient.signOut();
@@ -32,15 +34,19 @@ function StaffLayout() {
 
   return (
     <SidebarProvider>
-      <AppSidebar email={user.email} onSignOut={signOut} />
-      <SidebarInset>
-        <header className="bg-background sticky top-0 z-10 flex h-12 shrink-0 items-center gap-2 border-b px-4">
-          <SidebarTrigger className="-ml-1" />
-          <Separator orientation="vertical" className="mr-2 data-[orientation=vertical]:h-4" />
-          <span className="text-muted-foreground text-sm">RL One</span>
-        </header>
-        <Outlet />
+      <AppSidebar
+        email={user.email}
+        name={user.name}
+        onSearch={() => setSearchOpen(true)}
+        onSignOut={signOut}
+      />
+      <SidebarInset className="min-w-0">
+        <AppHeader onSearch={() => setSearchOpen(true)} />
+        <div className="flex-1">
+          <Outlet />
+        </div>
       </SidebarInset>
+      <CommandMenu open={searchOpen} onOpenChange={setSearchOpen} />
     </SidebarProvider>
   );
 }

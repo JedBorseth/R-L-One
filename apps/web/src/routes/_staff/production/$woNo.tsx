@@ -1,0 +1,362 @@
+import { useAtomSet, useAtomValue } from "@effect/atom-react";
+import type { JobOperation, WorksOrder } from "@rl-one/domain";
+import { ClientOnly, createFileRoute, Link } from "@tanstack/react-router";
+import * as Cause from "effect/Cause";
+import * as Exit from "effect/Exit";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
+import {
+  ArrowLeftIcon,
+  CheckIcon,
+  ClipboardListIcon,
+  FileTextIcon,
+  PackageCheckIcon,
+  PackageIcon,
+  PrinterIcon,
+  SearchXIcon,
+  TriangleAlertIcon,
+} from "lucide-react";
+import { type ReactNode, useState } from "react";
+import { toast } from "sonner";
+import { Code, EmptyMessage, Page, PageHeader, Panel, StatusBadge } from "@/components/app/page";
+import { BookProductionDialog, isBookable } from "@/components/production/book-production-dialog";
+import { BookToStockDialog } from "@/components/production/book-to-stock-dialog";
+import {
+  BookingsTable,
+  formatDateTime,
+  MaterialIssuesTable,
+  PalletsTable,
+  ReceiptsTable,
+} from "@/components/production/job-detail-tables";
+import { OperationRoute } from "@/components/production/operation-route";
+import {
+  DueLabel,
+  describeFailure,
+  isOutstanding,
+  Meter,
+  WorksOrderStatusBadge,
+} from "@/components/production/status";
+import { Button } from "@/components/ui/button";
+import { Skeleton } from "@/components/ui/skeleton";
+import { formatDate, formatInteger } from "@/lib/format";
+import { markJobSheetPrintedAtom, productionKey, worksOrderQuery } from "@/rpc/production";
+
+export const Route = createFileRoute("/_staff/production/$woNo")({
+  component: JobPage,
+});
+
+function JobPage() {
+  const { woNo } = Route.useParams();
+  const number = Number(woNo);
+  const valid = Number.isInteger(number) && number > 0;
+  return (
+    <Page>
+      <ClientOnly fallback={<JobSkeleton woNo={woNo} />}>
+        {valid ? <JobLoader woNo={number} /> : <JobNotFound woNo={woNo} />}
+      </ClientOnly>
+    </Page>
+  );
+}
+
+function JobLoader({ woNo }: { readonly woNo: number }) {
+  const result = useAtomValue(worksOrderQuery(woNo));
+  return AsyncResult.builder(result)
+    .onInitial(() => <JobSkeleton woNo={String(woNo)} />)
+    .onErrorTag("NotFound", () => <JobNotFound woNo={String(woNo)} />)
+    .onFailure((cause) => (
+      <Panel>
+        <EmptyMessage
+          icon={TriangleAlertIcon}
+          title="Couldn't load this job"
+          description={
+            Cause.hasDies(cause) ? "Something went wrong on the server." : "Reload to try again."
+          }
+        />
+      </Panel>
+    ))
+    .onSuccess((job) => <JobDetail job={job} />)
+    .render();
+}
+
+function JobNotFound({ woNo }: { readonly woNo: string }) {
+  return (
+    <Panel>
+      <EmptyMessage
+        icon={SearchXIcon}
+        title={`Job ${woNo} not found`}
+        description="It may have been mistyped, or it was never raised."
+        action={
+          <Button variant="outline" size="sm" asChild>
+            <Link to="/production">
+              <ArrowLeftIcon />
+              All jobs
+            </Link>
+          </Button>
+        }
+      />
+    </Panel>
+  );
+}
+
+function JobDetail({ job }: { readonly job: WorksOrder }) {
+  const [bookingOp, setBookingOp] = useState<number | null>(null);
+  const [bookOpen, setBookOpen] = useState(false);
+  const [stockOpen, setStockOpen] = useState(false);
+  const markPrinted = useAtomSet(markJobSheetPrintedAtom, { mode: "promiseExit" });
+  const [printing, setPrinting] = useState(false);
+  const outstanding = isOutstanding(job.status);
+  const canBook = outstanding && job.operations.some(isBookable);
+
+  const openBook = (op: JobOperation | null) => {
+    setBookingOp(op?.id ?? null);
+    setBookOpen(true);
+  };
+
+  const onMarkPrinted = async () => {
+    setPrinting(true);
+    const exit = await markPrinted({
+      payload: { woNo: job.woNo },
+      reactivityKeys: [productionKey],
+    });
+    setPrinting(false);
+    if (Exit.isSuccess(exit)) toast.success(`Job sheet for job ${job.woNo} marked printed`);
+    else toast.error("Couldn't mark the job sheet printed", { description: describeFailure(exit) });
+  };
+
+  return (
+    <>
+      <PageHeader
+        eyebrow={
+          <Link
+            to="/production"
+            className="hover:text-foreground inline-flex items-center gap-1 transition-colors"
+          >
+            <ArrowLeftIcon className="size-3.5" />
+            Production
+          </Link>
+        }
+        title={
+          <span className="flex items-center gap-3">
+            <span>
+              Job <span className="font-mono">{job.woNo}</span>
+            </span>
+            <WorksOrderStatusBadge status={job.status} />
+          </span>
+        }
+        description={
+          <>
+            {job.customerName ?? "Stock job"} · <span className="font-mono">{job.partNo}</span>
+            {job.description ? ` · ${job.description}` : ""}
+          </>
+        }
+        actions={
+          <>
+            {outstanding && job.jobSheetPrintedAt === null && (
+              <Button variant="outline" onClick={onMarkPrinted} disabled={printing}>
+                <PrinterIcon />
+                Mark sheet printed
+              </Button>
+            )}
+            {outstanding && (
+              <Button variant="outline" onClick={() => setStockOpen(true)}>
+                <PackageCheckIcon />
+                Book to stock
+              </Button>
+            )}
+            {canBook && (
+              <Button onClick={() => openBook(null)}>
+                <ClipboardListIcon />
+                Book production
+              </Button>
+            )}
+          </>
+        }
+      />
+
+      <JobFacts job={job} />
+
+      <div className="grid items-start gap-6 lg:grid-cols-3">
+        <Panel
+          title="Route"
+          description={`Material in, ${job.operations.length} machine ${job.operations.length === 1 ? "operation" : "operations"}, stock out`}
+          className="lg:col-span-2"
+          contentClassName="pt-5"
+        >
+          <OperationRoute job={job} onBook={openBook} onBookToStock={() => setStockOpen(true)} />
+        </Panel>
+        <div className="flex flex-col gap-6">
+          <Panel title="Special requirements">
+            {job.specialRequirements.trim() ? (
+              <div className="bg-warning-soft text-warning-ink rounded-lg px-3 py-2.5 text-sm whitespace-pre-wrap">
+                {job.specialRequirements}
+              </div>
+            ) : (
+              <p className="text-muted-foreground text-sm">None.</p>
+            )}
+          </Panel>
+          <Panel title="Job notes">
+            {job.jobNotes.trim() ? (
+              <p className="text-sm whitespace-pre-wrap">{job.jobNotes}</p>
+            ) : (
+              <p className="text-muted-foreground text-sm">No notes on this job.</p>
+            )}
+          </Panel>
+        </div>
+      </div>
+
+      <Panel
+        title="Bookings"
+        description="Good, scrap and time booked against each operation"
+        contentClassName={job.bookings.length ? "" : "pt-0"}
+      >
+        {job.bookings.length > 0 ? (
+          <BookingsTable rows={job.bookings} />
+        ) : (
+          <EmptyMessage
+            icon={ClipboardListIcon}
+            title="Nothing booked yet"
+            description="Book good and scrap quantities as each machine runs the job."
+            action={
+              canBook ? (
+                <Button size="sm" variant="outline" onClick={() => openBook(null)}>
+                  Book production
+                </Button>
+              ) : undefined
+            }
+          />
+        )}
+      </Panel>
+
+      <div className="grid items-start gap-6 lg:grid-cols-2">
+        <Panel
+          title="Material issued"
+          description="Board and materials taken from stock for the job"
+        >
+          {job.materialIssues.length > 0 ? (
+            <MaterialIssuesTable rows={job.materialIssues} />
+          ) : (
+            <EmptyMessage icon={FileTextIcon} title="No material issued" />
+          )}
+        </Panel>
+        <Panel title="Stock received" description="Finished goods booked off the job into stock">
+          {job.receipts.length > 0 ? (
+            <ReceiptsTable rows={job.receipts} />
+          ) : (
+            <EmptyMessage icon={PackageCheckIcon} title="Nothing in stock yet" />
+          )}
+        </Panel>
+      </div>
+
+      <Panel title="Pallets" description="Finished stock this job put on pallets">
+        {job.pallets.length > 0 ? (
+          <PalletsTable rows={job.pallets} />
+        ) : (
+          <EmptyMessage icon={PackageIcon} title="No pallets yet" />
+        )}
+      </Panel>
+
+      <BookProductionDialog
+        job={job}
+        operationId={bookingOp}
+        open={bookOpen}
+        onOpenChange={setBookOpen}
+      />
+      <BookToStockDialog job={job} open={stockOpen} onOpenChange={setStockOpen} />
+    </>
+  );
+}
+
+function JobFacts({ job }: { readonly job: WorksOrder }) {
+  const toStock = job.quantity > 0 ? job.bookedToStockQty / job.quantity : 0;
+  return (
+    <section className="bg-card shadow-card grid grid-cols-2 divide-y rounded-xl sm:grid-cols-3 sm:divide-y-0 lg:grid-cols-5 lg:divide-x">
+      <Fact label="Quantity">
+        <span className="text-lg font-semibold tracking-[-0.02em] whitespace-nowrap tabular lg:text-xl">
+          {formatInteger(job.quantity)}
+        </span>
+      </Fact>
+      <Fact label="Booked to stock">
+        <div className="flex items-baseline gap-2">
+          <span className="text-lg font-semibold tracking-[-0.02em] whitespace-nowrap tabular lg:text-xl">
+            {formatInteger(job.bookedToStockQty)}
+          </span>
+          <span className="text-muted-foreground text-xs tabular">
+            {Math.round(toStock * 100)}%
+          </span>
+        </div>
+        <Meter
+          value={toStock}
+          tone={toStock >= 1 ? "success" : "brand"}
+          className="mt-2"
+          label="Booked to stock"
+        />
+      </Fact>
+      <Fact label="Due">
+        <span className="text-lg font-semibold tracking-[-0.02em] whitespace-nowrap tabular lg:text-xl">
+          {formatDate(job.dueOn)}
+        </span>
+        <DueLabel dueOn={job.dueOn} status={job.status} className="mt-0.5 block" />
+      </Fact>
+      <Fact label="Order">
+        {job.orderNo !== null ? (
+          <Link
+            to="/orders/$orderNo"
+            params={{ orderNo: String(job.orderNo) }}
+            className="hover:text-brand underline-offset-4 transition-colors hover:underline"
+          >
+            <Code className="text-base">
+              {job.orderNo}/{job.lineNo}
+            </Code>
+          </Link>
+        ) : (
+          <span className="text-muted-foreground text-sm">Stock job</span>
+        )}
+        {job.customerCode && (
+          <div className="text-muted-foreground mt-0.5 font-mono text-xs">{job.customerCode}</div>
+        )}
+      </Fact>
+      <Fact label="Job sheet" className="col-span-2 sm:col-span-1">
+        {job.jobSheetPrintedAt ? (
+          <span className="inline-flex items-center gap-1.5 text-sm font-medium">
+            <CheckIcon className="text-success size-4" />
+            Printed {formatDateTime(job.jobSheetPrintedAt)}
+          </span>
+        ) : isOutstanding(job.status) ? (
+          <StatusBadge tone="warning">To print</StatusBadge>
+        ) : (
+          <span className="text-muted-foreground text-sm">Not printed</span>
+        )}
+        <div className="text-muted-foreground mt-1 text-xs">Raised {formatDate(job.createdAt)}</div>
+      </Fact>
+    </section>
+  );
+}
+
+function Fact({
+  label,
+  children,
+  className,
+}: {
+  readonly label: string;
+  readonly children: ReactNode;
+  readonly className?: string;
+}) {
+  return (
+    <div className={`min-w-0 px-5 py-4 ${className ?? ""}`}>
+      <div className="text-muted-foreground mb-1.5 text-xs font-medium">{label}</div>
+      {children}
+    </div>
+  );
+}
+
+function JobSkeleton({ woNo }: { readonly woNo: string }) {
+  return (
+    <>
+      <PageHeader title={`Job ${woNo}`} description="Loading…" />
+      <Skeleton className="h-[92px] rounded-xl" />
+      <div className="grid gap-6 lg:grid-cols-3">
+        <Skeleton className="h-96 rounded-xl lg:col-span-2" />
+        <Skeleton className="h-64 rounded-xl" />
+      </div>
+    </>
+  );
+}

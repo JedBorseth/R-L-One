@@ -1,0 +1,75 @@
+import type { CustomerCode } from "@rl-one/domain";
+import { RlOneClient } from "@/rpc-client";
+
+/**
+ * Atoms for the customer screens. Mutations pass the matching reactivity keys so the
+ * lists and the record page refetch: `customers` for the list, and the per-account keys
+ * for one customer's record, contacts and so on.
+ */
+
+/** The account list refetches on this key (shared with the original `customersKey`). */
+export const customersListKey = "customers";
+
+/** Keys of one account's record page. */
+export const customerKeys = (code: string) => ({
+  record: `customer:${code}`,
+  contacts: `customer:${code}:contacts`,
+  addresses: `customer:${code}:addresses`,
+  tasks: `customer:${code}:tasks`,
+  activities: `customer:${code}:activities`,
+});
+
+/** Every account, newest first. The server caps a page at 500 rows. */
+export const customerListAtom = RlOneClient.query(
+  "listCustomers",
+  { limit: 500 },
+  { reactivityKeys: [customersListKey] },
+);
+
+export const repCodesAtom = RlOneClient.query(
+  "listReferenceCodes",
+  { kind: "rep", limit: 500 },
+  { timeToLive: "5 minutes" },
+);
+
+export const customerAtom = (code: CustomerCode) =>
+  RlOneClient.query("getCustomer", { code }, { reactivityKeys: [customerKeys(code).record] });
+
+export const contactsAtom = (code: CustomerCode) =>
+  RlOneClient.query(
+    "listContacts",
+    { customerCode: code, limit: 500 },
+    { reactivityKeys: [customerKeys(code).contacts] },
+  );
+
+export const deliveryAddressesAtom = (code: CustomerCode) =>
+  RlOneClient.query(
+    "listDeliveryAddresses",
+    { customerCode: code, limit: 500 },
+    { reactivityKeys: [customerKeys(code).addresses] },
+  );
+
+export const customerOrdersAtom = (code: CustomerCode) =>
+  RlOneClient.query("listSalesOrders", { customerCode: code, limit: 500 });
+
+export const customerInvoicesAtom = (code: CustomerCode) =>
+  RlOneClient.query("listInvoices", { customerCode: code, limit: 500 });
+
+export const customerTasksAtom = (code: CustomerCode) =>
+  RlOneClient.query(
+    "listCrmTasks",
+    { customerCode: code, status: "all", limit: 500 },
+    { reactivityKeys: [customerKeys(code).tasks] },
+  );
+
+/** The account's contact log, newest first. */
+export const customerActivitiesAtom = (code: CustomerCode) =>
+  RlOneClient.query(
+    "listCustomerActivities",
+    { customerCode: code, limit: 500 },
+    { reactivityKeys: [customerKeys(code).activities] },
+  );
+
+export const createCustomerMutation = RlOneClient.mutation("createCustomer");
+export const updateCustomerMutation = RlOneClient.mutation("updateCustomer");
+export const createContactMutation = RlOneClient.mutation("createContact");

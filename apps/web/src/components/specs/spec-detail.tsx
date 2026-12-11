@@ -1,0 +1,332 @@
+import type {
+  SpecCharge,
+  SpecClosure,
+  SpecDetail,
+  SpecJoint,
+  SpecQtyBreak,
+  SpecRouteOp,
+  SpecSummary,
+  SpecVersionSummary,
+} from "@rl-one/domain";
+import { PinIcon } from "lucide-react";
+import type { ReactNode } from "react";
+import { Code } from "@/components/app/page";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
+import { formatDate, formatInteger, formatMoney, formatNumber } from "@/lib/format";
+import { cn } from "@/lib/utils";
+import {
+  formatDimensions,
+  formatSixteenths,
+  gradeWithoutFlute,
+  SpecStatusBadge,
+} from "./spec-format";
+
+/**
+ * Read-only sections of a spec, shared by the quick-look sheet on /specs and the full
+ * /specs/$specNo page. `summary` carries the names the detail only has ids for (style,
+ * flute, board grade).
+ */
+
+const jointLabel: Record<SpecJoint, string> = {
+  internal: "Internal",
+  external: "External",
+  both: "Both",
+  none: "None",
+};
+
+const closureLabel: Record<SpecClosure, string> = {
+  none: "None",
+  stitch: "Stitched",
+  glue: "Glued",
+  stitch_and_glue: "Stitched & glued",
+  either: "Stitch or glue",
+  tape: "Taped",
+  hot_glue: "Hot glue",
+};
+
+const printLabel = {
+  flexo: "Flexo",
+  screen: "Screen",
+  litho: "Litho",
+  digital: "Digital",
+  stamped: "Stamped",
+} as const;
+
+/** The headline size, big, with the blank underneath. */
+export function SpecSize({ spec }: { readonly spec: SpecDetail }) {
+  return (
+    <div className="bg-muted/40 rounded-lg border px-4 py-3">
+      <div className="text-muted-foreground text-xs font-medium">Inside dimensions (L × W × D)</div>
+      <div className="mt-1 text-lg font-semibold tracking-[-0.01em] tabular">
+        {formatDimensions(spec.length16ths, spec.width16ths, spec.depth16ths)}
+      </div>
+      {(spec.blankLength16ths > 0 || spec.blankWidth16ths > 0) && (
+        <div className="text-muted-foreground mt-1 text-xs tabular">
+          Blank {formatSixteenths(spec.blankLength16ths)} × {formatSixteenths(spec.blankWidth16ths)}
+          {spec.numberOutDeckle * spec.numberOutChop > 1 && (
+            <> · {spec.numberOutDeckle * spec.numberOutChop} out</>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
+export function SpecFacts({
+  spec,
+  summary,
+}: {
+  readonly spec: SpecDetail;
+  readonly summary?: SpecSummary | undefined;
+}) {
+  const board = summary
+    ? [summary.fluteCode, gradeWithoutFlute(summary.grade, summary.fluteCode)]
+        .filter(Boolean)
+        .join(" · ")
+    : spec.stockBoardPartId !== null
+      ? "From stock"
+      : spec.supplierMaterialId !== null
+        ? "From a mill"
+        : "";
+  return (
+    <dl className="grid grid-cols-2 gap-x-6 gap-y-3 text-sm sm:grid-cols-3">
+      <Fact label="Style">{summary?.styleNo ? <Code>{summary.styleNo}</Code> : <None />}</Fact>
+      <Fact label="Board">{board || <None />}</Fact>
+      <Fact label="Joint">{jointLabel[spec.joint]}</Fact>
+      <Fact label="Closure">{closureLabel[spec.closure]}</Fact>
+      <Fact label="Glue flap">
+        {spec.glueFlap16ths > 0 ? formatSixteenths(spec.glueFlap16ths) : <None />}
+      </Fact>
+      <Fact label="Die">{spec.dieCut ? spec.dieRef || "Die cut" : <None>Not die cut</None>}</Fact>
+      <Fact label="Print">
+        {spec.printed ? (
+          <span>
+            {spec.printMethod ? printLabel[spec.printMethod] : "Printed"}
+            {spec.colours.length > 0 && (
+              <span className="text-muted-foreground">
+                {" "}
+                · {spec.colours.length} colour{spec.colours.length === 1 ? "" : "s"}
+              </span>
+            )}
+          </span>
+        ) : (
+          <None>Plain</None>
+        )}
+      </Fact>
+      <Fact label="Pallet">
+        {spec.palletQty > 0 ? (
+          <span>
+            {formatInteger(spec.palletQty)}
+            <span className="text-muted-foreground"> / {spec.palletTypeCode ?? "pallet"}</span>
+          </span>
+        ) : (
+          <None />
+        )}
+      </Fact>
+      <Fact label="Bundles">
+        {spec.bundled && spec.bundleQty > 0 ? `${formatInteger(spec.bundleQty)} each` : <None />}
+      </Fact>
+      {spec.customerRef && <Fact label="Customer ref">{spec.customerRef}</Fact>}
+      {spec.altRef && <Fact label="Alt ref">{spec.altRef}</Fact>}
+      {spec.boughtIn && (
+        <Fact label="Supply">
+          Bought in
+          {spec.boughtInType === "supplier_despatch" && (
+            <span className="text-muted-foreground"> · supplier ships</span>
+          )}
+        </Fact>
+      )}
+    </dl>
+  );
+}
+
+function Fact({ label, children }: { readonly label: string; readonly children: ReactNode }) {
+  return (
+    <div className="min-w-0">
+      <dt className="text-muted-foreground text-xs">{label}</dt>
+      <dd className="mt-0.5 truncate">{children}</dd>
+    </div>
+  );
+}
+
+function None({ children = "—" }: { readonly children?: ReactNode }) {
+  return <span className="text-muted-foreground/60">{children}</span>;
+}
+
+/** Quantity-break price list. */
+export function QtyBreaks({
+  breaks,
+  priceUnitCode,
+}: {
+  readonly breaks: ReadonlyArray<SpecQtyBreak>;
+  readonly priceUnitCode: string;
+}) {
+  if (breaks.length === 0) return <SectionEmpty>No prices set yet.</SectionEmpty>;
+  return (
+    <div className="overflow-hidden rounded-lg border">
+      <table className="w-full text-sm">
+        <thead className="bg-muted/40 text-muted-foreground text-xs">
+          <tr>
+            <th className="h-8 px-3 text-left font-medium">Quantity</th>
+            <th className="h-8 px-3 text-right font-medium">Cost / 1,000</th>
+            <th className="h-8 px-3 text-right font-medium">Markup</th>
+            <th className="h-8 px-3 text-right font-medium">
+              Price {priceUnitCode === "THO" ? "/ 1,000" : "each"}
+            </th>
+          </tr>
+        </thead>
+        <tbody className="tabular">
+          {breaks.map((b) => (
+            <tr key={b.seq} className="border-t">
+              <td className="h-9 px-3 font-medium">{formatInteger(b.quantity)}+</td>
+              <td className="text-muted-foreground h-9 px-3 text-right">
+                {b.totalCostPer1000 !== null ? formatMoney(b.totalCostPer1000) : "—"}
+              </td>
+              <td className="text-muted-foreground h-9 px-3 text-right">
+                {b.markupPct !== null ? `${formatNumber(b.markupPct)}%` : "—"}
+              </td>
+              <td className="h-9 px-3 text-right font-medium">
+                <span className="inline-flex items-center gap-1.5">
+                  {b.priceFixed && (
+                    <Tooltip>
+                      <TooltipTrigger asChild>
+                        <PinIcon
+                          className="text-muted-foreground size-3"
+                          aria-label="Fixed price"
+                        />
+                      </TooltipTrigger>
+                      <TooltipContent>Fixed: a recost keeps this price</TooltipContent>
+                    </Tooltip>
+                  )}
+                  {b.priceEach !== null
+                    ? formatMoney(priceUnitCode === "THO" ? b.priceEach * 1000 : b.priceEach)
+                    : "—"}
+                </span>
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+/** The process route as numbered steps. */
+export function RouteSteps({ route }: { readonly route: ReadonlyArray<SpecRouteOp> }) {
+  if (route.length === 0)
+    return <SectionEmpty>No route: production has nothing to plan.</SectionEmpty>;
+  return (
+    <ol className="relative space-y-0">
+      {route.map((op, i) => (
+        <li key={op.seq} className="relative flex gap-3 pb-3 last:pb-0">
+          {i < route.length - 1 && (
+            <span className="bg-border absolute top-6 bottom-0 left-[11px] w-px" aria-hidden />
+          )}
+          <span className="bg-muted text-muted-foreground relative z-10 flex size-6 shrink-0 items-center justify-center rounded-full text-[11px] font-semibold tabular">
+            {i + 1}
+          </span>
+          <div className="min-w-0 flex-1 pt-0.5">
+            <div className="flex items-center gap-2 text-sm">
+              <Code>{op.machineCode}</Code>
+              {op.operationCode && (
+                <span className="text-muted-foreground text-xs">{op.operationCode}</span>
+              )}
+              {op.outsideProcessCode && (
+                <span className="text-muted-foreground text-xs">
+                  · outside: {op.outsideProcessCode}
+                </span>
+              )}
+            </div>
+            <div className="text-muted-foreground mt-0.5 text-xs tabular">
+              {op.setupMinutes} min setup · {formatInteger(op.runSpeed)}/h · {op.operators} crew
+            </div>
+          </div>
+        </li>
+      ))}
+    </ol>
+  );
+}
+
+export function VersionList({
+  versions,
+  current,
+  onSelect,
+}: {
+  readonly versions: ReadonlyArray<SpecVersionSummary>;
+  readonly current: number;
+  readonly onSelect?: (versionNo: number) => void;
+}) {
+  const sorted = [...versions].sort((a, b) => b.versionNo - a.versionNo);
+  return (
+    <ul className="-mx-2 space-y-0.5">
+      {sorted.map((v) => {
+        const active = v.versionNo === current;
+        const Row = onSelect ? "button" : "div";
+        return (
+          <li key={v.versionNo}>
+            <Row
+              {...(onSelect
+                ? { type: "button" as const, onClick: () => onSelect(v.versionNo) }
+                : {})}
+              className={cn(
+                "flex w-full items-center gap-3 rounded-md px-2 py-1.5 text-left text-sm",
+                active ? "bg-muted" : onSelect && "hover:bg-muted/60",
+              )}
+            >
+              <span className="w-8 shrink-0 font-mono text-xs font-medium">v{v.versionNo}</span>
+              <span className="text-muted-foreground min-w-0 flex-1 truncate text-xs">
+                {v.versionReason || (v.versionNo === 1 ? "First version" : "No reason given")}
+              </span>
+              <span className="text-muted-foreground text-xs tabular">
+                {formatDate(v.createdAt)}
+              </span>
+              <SpecStatusBadge status={v.status} />
+            </Row>
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
+
+export function SpecCharges({ charges }: { readonly charges: ReadonlyArray<SpecCharge> }) {
+  if (charges.length === 0) return <SectionEmpty>No additional charges.</SectionEmpty>;
+  return (
+    <ul className="divide-border/70 -my-1.5 divide-y">
+      {charges.map((c) => (
+        <li key={c.id} className="flex items-center justify-between gap-3 py-1.5 text-sm">
+          <span className="truncate">{c.description}</span>
+          <span className="font-medium tabular">
+            {formatMoney(c.price)}{" "}
+            <span className="text-muted-foreground text-xs font-normal">
+              {c.unitCode === "LOT" ? "per order" : c.unitCode === "EAC" ? "each" : c.unitCode}
+            </span>
+          </span>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+export function SectionTitle({
+  children,
+  action,
+}: {
+  readonly children: ReactNode;
+  readonly action?: ReactNode;
+}) {
+  return (
+    <div className="mb-2.5 flex items-center justify-between gap-2">
+      <h3 className="text-[13px] font-semibold tracking-[-0.01em]">{children}</h3>
+      {action}
+    </div>
+  );
+}
+
+export function SectionEmpty({ children }: { readonly children: ReactNode }) {
+  return (
+    <p className="text-muted-foreground rounded-lg border border-dashed px-3 py-2.5 text-sm">
+      {children}
+    </p>
+  );
+}

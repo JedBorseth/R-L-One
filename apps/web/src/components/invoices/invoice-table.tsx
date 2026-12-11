@@ -1,0 +1,241 @@
+import type { InvoiceSummary } from "@rl-one/domain";
+import {
+  type ColumnDef,
+  createColumnHelper,
+  type ReactTable,
+  rowSelectionFeature,
+  tableFeatures,
+  useTable,
+} from "@tanstack/react-table";
+import { CornerDownLeftIcon } from "lucide-react";
+import { type ReactNode, useMemo } from "react";
+import { Code } from "@/components/app/page";
+import { DataTableColumnHeader, type DataTableInstance } from "@/components/data-table/data-table";
+import { dataTableFeatures } from "@/components/data-table/features";
+import { Checkbox } from "@/components/ui/checkbox";
+import { formatDate, formatMoney } from "@/lib/format";
+import {
+  InvoiceStatusBadge,
+  InvoiceTypeBadge,
+  SignedMoney,
+  statusOptions,
+  typeOptions,
+} from "./invoice-meta";
+
+/**
+ * The invoice register's table: the shared list feature set plus row selection, so
+ * accounting can issue or post a batch. Rendering reuses the shared
+ * `DataTable`, toolbar and pagination.
+ */
+export const invoiceTableFeatures = tableFeatures({ ...dataTableFeatures, rowSelectionFeature });
+type InvoiceFeatures = typeof invoiceTableFeatures;
+export type InvoiceTable = ReactTable<InvoiceFeatures, InvoiceSummary>;
+
+/** Only documents with a next step (issue or posting) can be picked for a batch. */
+export const isActionable = (invoice: InvoiceSummary) =>
+  invoice.status === "pending" || invoice.status === "issued";
+
+const helper = createColumnHelper<InvoiceFeatures, InvoiceSummary>();
+
+/** The shared sortable header, typed for this table's feature set. */
+const header =
+  (title: string) =>
+  ({ column }: { column: unknown }) => (
+    <DataTableColumnHeader column={column as never} title={title} />
+  );
+
+const columns = helper.columns([
+  helper.display({
+    id: "select",
+    header: ({ table }) => {
+      const actionable = table.getRowModel().rows.filter((r) => r.getCanSelect());
+      const selected = actionable.filter((r) => r.getIsSelected()).length;
+      return (
+        <Checkbox
+          aria-label="Select all on this page"
+          disabled={actionable.length === 0}
+          checked={
+            selected > 0 && selected === actionable.length
+              ? true
+              : selected > 0
+                ? "indeterminate"
+                : false
+          }
+          onCheckedChange={(value) => {
+            for (const row of actionable) row.toggleSelected(!!value);
+          }}
+          className="translate-y-0.5"
+        />
+      );
+    },
+    cell: ({ row }) => (
+      // The cell swallows clicks so ticking a box never opens the invoice.
+      // biome-ignore lint/a11y/noStaticElementInteractions: wrapper only stops propagation.
+      // biome-ignore lint/a11y/useKeyWithClickEvents: the checkbox inside handles the keyboard.
+      <span onClick={(e) => e.stopPropagation()} className="inline-flex">
+        <Checkbox
+          aria-label={`Select invoice ${row.original.invoiceNo}`}
+          disabled={!row.getCanSelect()}
+          checked={row.getIsSelected()}
+          onCheckedChange={(value) => row.toggleSelected(!!value)}
+          className="translate-y-0.5"
+        />
+      </span>
+    ),
+    enableSorting: false,
+    enableHiding: false,
+    meta: { cellClassName: "w-10 pr-0" },
+  }),
+  helper.accessor("invoiceNo", {
+    header: header("Number"),
+    cell: (info) => <Code>{info.getValue()}</Code>,
+    meta: { label: "Number" },
+  }),
+  helper.accessor("type", {
+    header: header("Type"),
+    cell: (info) => <InvoiceTypeBadge type={info.getValue()} />,
+    filterFn: "oneOf",
+    meta: { label: "Type", facet: { options: typeOptions } },
+  }),
+  helper.accessor("customerName", {
+    id: "customer",
+    header: header("Customer"),
+    cell: (info) => (
+      <div className="flex max-w-64 items-baseline gap-2">
+        <span className="truncate font-medium">{info.getValue()}</span>
+        <span className="text-muted-foreground font-mono text-[11.5px]">
+          {info.row.original.customerCode}
+        </span>
+      </div>
+    ),
+    filterFn: "oneOf",
+    meta: { label: "Customer", facet: {} },
+  }),
+  helper.accessor("invoiceDate", {
+    header: header("Date"),
+    cell: (info) => <span className="tabular">{formatDate(info.getValue())}</span>,
+    meta: { label: "Date" },
+  }),
+  helper.display({
+    id: "refs",
+    header: "References",
+    cell: ({ row }) => <InvoiceRefs invoice={row.original} />,
+    meta: { label: "References" },
+  }),
+  helper.accessor("goodsTotal", {
+    header: header("Goods"),
+    cell: (info) => (
+      <SignedMoney value={info.getValue()} credit={info.row.original.type === "credit_note"} />
+    ),
+    meta: { label: "Goods", align: "right", cellClassName: "text-muted-foreground" },
+  }),
+  helper.accessor("taxTotal", {
+    header: header("Tax"),
+    cell: (info) => (
+      <SignedMoney
+        value={info.getValue()}
+        credit={info.row.original.type === "credit_note"}
+        className="text-muted-foreground"
+      />
+    ),
+    meta: { label: "Tax", align: "right" },
+  }),
+  helper.accessor("total", {
+    header: header("Total"),
+    cell: (info) => (
+      <SignedMoney
+        value={info.getValue()}
+        credit={info.row.original.type === "credit_note"}
+        className="text-foreground font-medium"
+      />
+    ),
+    meta: { label: "Total", align: "right" },
+  }),
+  helper.accessor("status", {
+    header: header("Status"),
+    cell: (info) => <InvoiceStatusBadge status={info.getValue()} />,
+    filterFn: "oneOf",
+    meta: { label: "Status", facet: { options: statusOptions } },
+  }),
+  // Hidden: one string per row, so the search box finds numbers, codes and PO references.
+  helper.accessor(
+    (row) =>
+      [
+        row.invoiceNo,
+        row.customerCode,
+        row.customerName,
+        row.customerPo,
+        row.salesOrderNo ?? "",
+        row.despatchNo ?? "",
+        row.creditedInvoiceNo ?? "",
+        row.postingRef,
+      ].join(" "),
+    { id: "search", enableHiding: false, enableSorting: false },
+  ),
+]);
+
+function InvoiceRefs({ invoice }: { readonly invoice: InvoiceSummary }) {
+  const parts: Array<ReactNode> = [];
+  if (invoice.creditedInvoiceNo !== null) {
+    parts.push(
+      <span key="credits" className="inline-flex items-center gap-1">
+        <CornerDownLeftIcon className="size-3" aria-label="Credits" />
+        <Code className="text-muted-foreground">{invoice.creditedInvoiceNo}</Code>
+      </span>,
+    );
+  }
+  if (invoice.salesOrderNo !== null) {
+    parts.push(
+      <span key="order">
+        <span className="text-muted-foreground/80 mr-1 text-[11px]">SO</span>
+        <Code className="text-muted-foreground">{invoice.salesOrderNo}</Code>
+      </span>,
+    );
+  }
+  if (invoice.despatchNo !== null && invoice.despatchNo !== invoice.invoiceNo) {
+    parts.push(
+      <span key="despatch">
+        <span className="text-muted-foreground/80 mr-1 text-[11px]">DN</span>
+        <Code className="text-muted-foreground">{invoice.despatchNo}</Code>
+      </span>,
+    );
+  }
+  if (invoice.customerPo) {
+    parts.push(
+      <span key="po" className="text-muted-foreground max-w-28 truncate text-xs">
+        PO {invoice.customerPo}
+      </span>,
+    );
+  }
+  if (parts.length === 0) return <span className="text-muted-foreground/60">—</span>;
+  return <div className="flex items-center gap-3">{parts}</div>;
+}
+
+const emptyRows: Array<InvoiceSummary> = [];
+
+export function useInvoiceTable(data: ReadonlyArray<InvoiceSummary> | undefined): InvoiceTable {
+  const initialState = useMemo(
+    () => ({
+      pagination: { pageIndex: 0, pageSize: 25 },
+      // Goods and tax stay one click away under View; the total is what accounting checks.
+      columnVisibility: { search: false, goodsTotal: false, taxTotal: false },
+    }),
+    [],
+  );
+  return useTable({
+    features: invoiceTableFeatures,
+    columns: columns as Array<ColumnDef<InvoiceFeatures, InvoiceSummary, unknown>>,
+    data: (data as Array<InvoiceSummary> | undefined) ?? emptyRows,
+    initialState,
+    globalFilterFn: "includesString",
+    getRowId: (row) => String(row.invoiceNo),
+    enableRowSelection: (row) => isActionable(row.original),
+  });
+}
+
+/** The same table seen through the shared rendering pieces' type. */
+export const asDataTable = (table: InvoiceTable) =>
+  table as unknown as DataTableInstance<InvoiceSummary>;
+
+export const formatBatchValue = (rows: ReadonlyArray<InvoiceSummary>) =>
+  formatMoney(rows.reduce((sum, r) => sum + (r.type === "credit_note" ? -r.total : r.total), 0));

@@ -1,91 +1,306 @@
-import type { Supplier } from "@rl-one/domain";
-import { createFileRoute } from "@tanstack/react-router";
-import * as Schema from "effect/Schema";
-import { type Column, DataTable } from "@/components/data-table";
-import { CheckboxFilter, FilterBar, SearchFilter } from "@/components/filters";
-import { SupplierLink } from "@/components/links";
-import { Page, ReadOnlyNote, Section } from "@/components/page";
-import { QueryView } from "@/components/query-view";
-import { StatusBadge } from "@/components/status-badge";
-import { text } from "@/lib/format";
-import { RlOneClient } from "@/rpc-client";
+import { useAtomValue } from "@effect/atom-react";
+import type { PurchaseOrderBookLine, PurchaseOrderSummary, Supplier } from "@rl-one/domain";
+import { ClientOnly, createFileRoute, useNavigate } from "@tanstack/react-router";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
+import { CircleAlertIcon, ClipboardListIcon, PlusIcon, TruckIcon, WalletIcon } from "lucide-react";
+import { useMemo, useState } from "react";
+import {
+  Code,
+  EmptyMessage,
+  Page,
+  PageHeader,
+  Panel,
+  StatCard,
+  StatusBadge,
+} from "@/components/app/page";
+import {
+  DataTable,
+  DataTableColumnHeader,
+  DataTablePagination,
+  DataTableSkeleton,
+  DataTableToolbar,
+  useDataTable,
+} from "@/components/data-table/data-table";
+import { createDataTableColumns } from "@/components/data-table/features";
+import { outstandingValue } from "@/components/purchasing/po-meta";
+import { NewSupplierDialog } from "@/components/suppliers/supplier-form";
+import { SupplierMark } from "@/components/suppliers/supplier-mark";
+import { Button } from "@/components/ui/button";
+import { Skeleton } from "@/components/ui/skeleton";
+import { formatInteger, formatMoney, formatMoneyCompact } from "@/lib/format";
+import { outstandingLinesAtom, purchaseOrdersAtom } from "@/rpc/purchasing";
+import { suppliersAtom } from "@/rpc/suppliers";
 
-const LIMIT = 200;
+export const Route = createFileRoute("/_staff/suppliers/")({ component: SuppliersPage });
 
-const SuppliersSearch = Schema.Struct({
-  q: Schema.optional(Schema.String),
-  outworker: Schema.optional(Schema.Boolean),
-  inactive: Schema.optional(Schema.Boolean),
-});
+/** One row of the supplier list: the account plus what is on order with it. */
+interface SupplierRow {
+  readonly code: string;
+  readonly name: string;
+  readonly kind: "Supplier" | "Outworker";
+  readonly phone: string;
+  readonly email: string;
+  readonly currencyCode: string;
+  readonly status: "Active" | "Inactive";
+  readonly postcode: string;
+  readonly openPos: number;
+  readonly onOrder: number;
+}
 
-export const Route = createFileRoute("/_staff/suppliers/")({
-  validateSearch: Schema.toStandardSchemaV1(SuppliersSearch),
-  component: SuppliersPage,
-});
+const buildRows = (
+  suppliers: ReadonlyArray<Supplier>,
+  orders: ReadonlyArray<PurchaseOrderSummary>,
+  lines: ReadonlyArray<PurchaseOrderBookLine>,
+): ReadonlyArray<SupplierRow> => {
+  const openPos = new Map<string, number>();
+  for (const po of orders) {
+    if (po.outstanding) openPos.set(po.supplierCode, (openPos.get(po.supplierCode) ?? 0) + 1);
+  }
+  const onOrder = new Map<string, number>();
+  for (const line of lines) {
+    onOrder.set(line.supplierCode, (onOrder.get(line.supplierCode) ?? 0) + outstandingValue(line));
+  }
+  return suppliers.map((s) => ({
+    code: s.code,
+    name: s.name,
+    kind: s.isOutworker ? "Outworker" : "Supplier",
+    phone: s.phone,
+    email: s.email,
+    currencyCode: s.currencyCode,
+    status: s.inactive ? "Inactive" : "Active",
+    postcode: s.postcode,
+    openPos: openPos.get(s.code) ?? 0,
+    onOrder: onOrder.get(s.code) ?? 0,
+  }));
+};
 
-const columns: ReadonlyArray<Column<Supplier>> = [
-  { header: "Code", cell: (s) => <SupplierLink code={s.code} /> },
-  { header: "Name", cell: (s) => s.name },
-  { header: "Postcode", cell: (s) => text(s.postcode) },
-  { header: "Phone", cell: (s) => text(s.phone) },
-  { header: "Email", cell: (s) => text(s.email) },
-  { header: "Currency", cell: (s) => s.currencyCode },
-  { header: "Outworker", cell: (s) => (s.isOutworker ? "Yes" : "") },
-  { header: "", cell: (s) => (s.inactive ? <StatusBadge status="inactive" /> : null) },
-];
+const columnHelper = createDataTableColumns<SupplierRow>();
+
+const columns = columnHelper.columns([
+  columnHelper.accessor("code", {
+    header: ({ column }) => <DataTableColumnHeader column={column} title="Code" />,
+    cell: (info) => <Code>{info.getValue()}</Code>,
+    meta: { label: "Code", cellClassName: "w-28" },
+  }),
+  columnHelper.accessor("name", {
+    header: ({ column }) => <DataTableColumnHeader column={column} title="Name" />,
+    cell: (info) => (
+      <div className="flex min-w-0 items-center gap-2.5">
+        <SupplierMark name={info.getValue()} outworker={info.row.original.kind === "Outworker"} />
+        <span className="truncate font-medium">{info.getValue()}</span>
+      </div>
+    ),
+    meta: { label: "Name", cellClassName: "max-w-72" },
+  }),
+  columnHelper.accessor("kind", {
+    header: ({ column }) => <DataTableColumnHeader column={column} title="Type" />,
+    cell: (info) => <span className="text-muted-foreground">{info.getValue()}</span>,
+    filterFn: "oneOf",
+    meta: { label: "Type", facet: {} },
+  }),
+  columnHelper.accessor("phone", {
+    header: ({ column }) => <DataTableColumnHeader column={column} title="Phone" />,
+    cell: (info) => <span className="tabular">{info.getValue() || <Dash />}</span>,
+    enableSorting: false,
+    meta: { label: "Phone" },
+  }),
+  columnHelper.accessor("email", {
+    header: ({ column }) => <DataTableColumnHeader column={column} title="Email" />,
+    cell: (info) =>
+      info.getValue() ? (
+        <span className="text-muted-foreground block max-w-56 truncate">{info.getValue()}</span>
+      ) : (
+        <Dash />
+      ),
+    meta: { label: "Email" },
+  }),
+  columnHelper.accessor("currencyCode", {
+    header: ({ column }) => <DataTableColumnHeader column={column} title="Currency" />,
+    cell: (info) => <Code className="text-muted-foreground">{info.getValue()}</Code>,
+    filterFn: "oneOf",
+    meta: { label: "Currency", facet: {} },
+  }),
+  columnHelper.accessor("openPos", {
+    header: ({ column }) => <DataTableColumnHeader column={column} title="Open POs" />,
+    cell: (info) => (info.getValue() > 0 ? formatInteger(info.getValue()) : <Dash />),
+    meta: { label: "Open POs", align: "right" },
+  }),
+  columnHelper.accessor("onOrder", {
+    header: ({ column }) => <DataTableColumnHeader column={column} title="On order" />,
+    cell: (info) =>
+      info.getValue() > 0 ? (
+        <span className="font-medium">{formatMoney(info.getValue())}</span>
+      ) : (
+        <Dash />
+      ),
+    meta: { label: "On order", align: "right" },
+  }),
+  columnHelper.accessor("status", {
+    header: ({ column }) => <DataTableColumnHeader column={column} title="Status" />,
+    cell: (info) => (
+      <StatusBadge tone={info.getValue() === "Active" ? "success" : "neutral"}>
+        {info.getValue()}
+      </StatusBadge>
+    ),
+    filterFn: "oneOf",
+    meta: { label: "Status", facet: {} },
+  }),
+]);
+
+function Dash() {
+  return <span className="text-muted-foreground/60">—</span>;
+}
 
 function SuppliersPage() {
-  const search = Route.useSearch();
-  const navigate = Route.useNavigate();
-  const setSearch = (patch: Partial<typeof search>) =>
-    navigate({ search: (prev) => ({ ...prev, ...patch }), replace: true });
+  const [creating, setCreating] = useState(false);
+  const navigate = useNavigate();
+  return (
+    <Page>
+      <PageHeader
+        title="Suppliers"
+        description="Board mills, sundry suppliers and outwork contractors you buy from."
+        actions={
+          <Button onClick={() => setCreating(true)}>
+            <PlusIcon />
+            New supplier
+          </Button>
+        }
+      />
+      <ClientOnly fallback={<LoadingState />}>
+        <SuppliersContent onCreate={() => setCreating(true)} />
+      </ClientOnly>
+      <NewSupplierDialog
+        open={creating}
+        onOpenChange={setCreating}
+        onCreated={(s) => navigate({ to: "/suppliers/$code", params: { code: s.code } })}
+      />
+    </Page>
+  );
+}
 
-  const atom = RlOneClient.query("listSuppliers", {
-    ...(search.q ? { search: search.q } : {}),
-    ...(search.outworker ? { isOutworker: true } : {}),
-    ...(search.inactive ? {} : { inactive: false }),
-    limit: LIMIT,
+function LoadingState() {
+  return (
+    <>
+      <div className="grid gap-4 sm:grid-cols-3">
+        {[0, 1, 2].map((i) => (
+          <Skeleton key={i} className="h-[118px] rounded-xl" />
+        ))}
+      </div>
+      <Panel>
+        <DataTableSkeleton columns={7} />
+      </Panel>
+    </>
+  );
+}
+
+function SuppliersContent({ onCreate }: { readonly onCreate: () => void }) {
+  const suppliers = useAtomValue(suppliersAtom);
+  const orders = useAtomValue(purchaseOrdersAtom);
+  const lines = useAtomValue(outstandingLinesAtom);
+
+  return AsyncResult.builder(AsyncResult.all([suppliers, orders, lines]))
+    .onInitial(() => <LoadingState />)
+    .onFailure(() => (
+      <Panel>
+        <EmptyMessage
+          icon={CircleAlertIcon}
+          title="Couldn't load suppliers"
+          description="Check your connection and reload the page."
+        />
+      </Panel>
+    ))
+    .onSuccess(([s, o, l]) => (
+      <SuppliersLoaded suppliers={s} orders={o} lines={l} onCreate={onCreate} />
+    ))
+    .render();
+}
+
+function SuppliersLoaded({
+  suppliers,
+  orders,
+  lines,
+  onCreate,
+}: {
+  readonly suppliers: ReadonlyArray<Supplier>;
+  readonly orders: ReadonlyArray<PurchaseOrderSummary>;
+  readonly lines: ReadonlyArray<PurchaseOrderBookLine>;
+  readonly onCreate: () => void;
+}) {
+  const navigate = useNavigate();
+  const rows = useMemo(() => buildRows(suppliers, orders, lines), [suppliers, orders, lines]);
+  const table = useDataTable({
+    data: rows,
+    columns,
+    getRowId: (r) => r.code,
+    initialState: { columnFilters: [{ id: "status", value: ["Active"] }] },
   });
 
+  const active = rows.filter((r) => r.status === "Active");
+  const outworkers = active.filter((r) => r.kind === "Outworker").length;
+  const openPos = orders.filter((o) => o.outstanding).length;
+  const withOpen = rows.filter((r) => r.openPos > 0).length;
+  const onOrder = rows.reduce((sum, r) => sum + r.onOrder, 0);
+
   return (
-    <Page
-      title="Suppliers"
-      description="Supplier accounts (OrderlineBOX Supplier Details, POPm004)."
-    >
-      <Section title="Accounts">
-        <div className="space-y-4">
-          <FilterBar>
-            <SearchFilter
-              label="Search"
-              placeholder="Code, name or postcode"
-              value={search.q ?? ""}
-              onChange={(q) => setSearch({ q: q || undefined })}
-            />
-            <CheckboxFilter
-              label="Outworkers only"
-              checked={search.outworker ?? false}
-              onChange={(outworker) => setSearch({ outworker: outworker || undefined })}
-            />
-            <CheckboxFilter
-              label="Include inactive"
-              checked={search.inactive ?? false}
-              onChange={(inactive) => setSearch({ inactive: inactive || undefined })}
-            />
-          </FilterBar>
-          <QueryView atom={atom}>
-            {(rows) => (
-              <DataTable
-                rows={rows}
-                columns={columns}
-                rowKey={(s) => s.code}
-                limit={LIMIT}
-                empty="No suppliers yet."
+    <>
+      <div className="grid gap-4 sm:grid-cols-3">
+        <StatCard
+          label="Active suppliers"
+          icon={TruckIcon}
+          value={formatInteger(active.length)}
+          footer={
+            <span>
+              {formatInteger(outworkers)} outwork {outworkers === 1 ? "contractor" : "contractors"}
+            </span>
+          }
+        />
+        <StatCard
+          label="Open purchase orders"
+          icon={ClipboardListIcon}
+          value={formatInteger(openPos)}
+          footer={
+            <span>
+              with {formatInteger(withOpen)} {withOpen === 1 ? "supplier" : "suppliers"}
+            </span>
+          }
+        />
+        <StatCard
+          label="Value on order"
+          icon={WalletIcon}
+          value={formatMoneyCompact(onOrder)}
+          footer={<span>still to be received</span>}
+        />
+      </div>
+      <Panel contentClassName="space-y-4">
+        <DataTableToolbar table={table} searchPlaceholder="Search suppliers…" />
+        <DataTable
+          table={table}
+          onRowClick={(row) =>
+            navigate({ to: "/suppliers/$code", params: { code: row.original.code } })
+          }
+          emptyState={
+            rows.length === 0 ? (
+              <EmptyMessage
+                icon={TruckIcon}
+                title="No suppliers yet"
+                description="Add the board mills and suppliers you buy from."
+                action={
+                  <Button size="sm" onClick={onCreate}>
+                    <PlusIcon />
+                    New supplier
+                  </Button>
+                }
               />
-            )}
-          </QueryView>
-        </div>
-      </Section>
-      <ReadOnlyNote />
-    </Page>
+            ) : (
+              <EmptyMessage
+                title="No matching suppliers"
+                description="Try a different search or filter."
+              />
+            )
+          }
+        />
+        <DataTablePagination table={table} />
+      </Panel>
+    </>
   );
 }

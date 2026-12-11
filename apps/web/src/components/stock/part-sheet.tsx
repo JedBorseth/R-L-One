@@ -1,0 +1,293 @@
+import { useAtomValue } from "@effect/atom-react";
+import type { StockMovement, StockPallet } from "@rl-one/domain";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
+import { ArrowLeftRightIcon, LayersIcon, SlidersHorizontalIcon } from "lucide-react";
+import type { ReactNode } from "react";
+import { Code, EmptyMessage, StatusBadge } from "@/components/app/page";
+import { Button } from "@/components/ui/button";
+import { ScrollArea } from "@/components/ui/scroll-area";
+import {
+  Sheet,
+  SheetContent,
+  SheetDescription,
+  SheetHeader,
+  SheetTitle,
+} from "@/components/ui/sheet";
+import { Skeleton } from "@/components/ui/skeleton";
+import { formatDate, formatInteger, formatMoney, formatNumber } from "@/lib/format";
+import { cn } from "@/lib/utils";
+import { partMovementsAtom, partPalletsAtom } from "@/rpc/stock";
+import { kindLabels, levelLabels, levelTones, movementLabels, type StockRow } from "./model";
+
+/** A part's pallets and latest movements, opened from a row of the stock list. */
+export function PartSheet({
+  row,
+  onOpenChange,
+  onAdjust,
+}: {
+  readonly row: StockRow | null;
+  readonly onOpenChange: (open: boolean) => void;
+  readonly onAdjust: (row: StockRow) => void;
+}) {
+  return (
+    <Sheet open={row !== null} onOpenChange={onOpenChange}>
+      <SheetContent
+        className="w-full gap-0 p-0 sm:max-w-xl"
+        onOpenAutoFocus={(e) => e.preventDefault()}
+      >
+        {row && <PartSheetBody row={row} onAdjust={onAdjust} />}
+      </SheetContent>
+    </Sheet>
+  );
+}
+
+function PartSheetBody({
+  row,
+  onAdjust,
+}: {
+  readonly row: StockRow;
+  readonly onAdjust: (row: StockRow) => void;
+}) {
+  return (
+    <>
+      <SheetHeader className="gap-3 border-b px-6 pt-6 pb-5">
+        <div className="flex flex-wrap items-center gap-2 pr-8">
+          <StatusBadge tone="neutral">{kindLabels[row.kind]}</StatusBadge>
+          {row.level !== "ok" && (
+            <StatusBadge tone={levelTones[row.level]}>{levelLabels[row.level]}</StatusBadge>
+          )}
+        </div>
+        <div className="space-y-1">
+          <SheetTitle className="font-mono text-lg tracking-tight">{row.partNo}</SheetTitle>
+          <SheetDescription>
+            {row.description || "No description"}
+            {row.customerCode && (
+              <>
+                {" · "}
+                <span className="text-foreground">{row.customerName ?? row.customerCode}</span>
+              </>
+            )}
+          </SheetDescription>
+        </div>
+        <div>
+          <Button size="sm" variant="outline" onClick={() => onAdjust(row)}>
+            <SlidersHorizontalIcon />
+            Adjust stock
+          </Button>
+        </div>
+      </SheetHeader>
+      <ScrollArea className="min-h-0 flex-1">
+        <div className="space-y-7 px-6 py-5">
+          <dl className="grid grid-cols-3 gap-px overflow-hidden rounded-lg border bg-border">
+            <Figure label="On hand" value={formatNumber(row.physical)} />
+            <Figure label="Allocated" value={formatNumber(row.allocated)} />
+            <Figure label="Free" value={formatNumber(row.free)} />
+            <Figure label="On order" value={formatNumber(row.onOrder)} />
+            <Figure
+              label="Minimum"
+              value={row.minStock > 0 ? formatNumber(row.minStock) : "—"}
+              tone={row.level === "below" ? "text-warning-ink" : undefined}
+            />
+            <Figure label="Value" value={formatMoney(row.value)} />
+          </dl>
+          <Pallets partId={row.id} />
+          <Movements partId={row.id} />
+        </div>
+      </ScrollArea>
+    </>
+  );
+}
+
+function Figure({
+  label,
+  value,
+  tone,
+}: {
+  readonly label: string;
+  readonly value: ReactNode;
+  readonly tone?: string | undefined;
+}) {
+  return (
+    <div className="bg-card px-3.5 py-3">
+      <dt className="text-muted-foreground text-xs">{label}</dt>
+      <dd className={cn("mt-1 text-[15px] font-semibold tabular", tone)}>{value}</dd>
+    </div>
+  );
+}
+
+function SectionTitle({ children, count }: { children: ReactNode; count?: number | undefined }) {
+  return (
+    <h3 className="mb-2.5 flex items-center gap-2 text-sm font-semibold tracking-[-0.01em]">
+      {children}
+      {count !== undefined && (
+        <span className="text-muted-foreground font-mono text-xs font-normal tabular">{count}</span>
+      )}
+    </h3>
+  );
+}
+
+function ListSkeleton() {
+  return (
+    <div className="space-y-2">
+      <Skeleton className="h-9 w-full" />
+      <Skeleton className="h-9 w-full opacity-70" />
+      <Skeleton className="h-9 w-full opacity-40" />
+    </div>
+  );
+}
+
+function Pallets({ partId }: { readonly partId: number }) {
+  const result = useAtomValue(partPalletsAtom(partId));
+  return (
+    <section>
+      {AsyncResult.builder(result)
+        .onInitial(() => (
+          <>
+            <SectionTitle>Pallets</SectionTitle>
+            <ListSkeleton />
+          </>
+        ))
+        .onFailure(() => (
+          <>
+            <SectionTitle>Pallets</SectionTitle>
+            <p className="text-critical-ink text-sm">Couldn't load the pallets.</p>
+          </>
+        ))
+        .onSuccess((pallets) => (
+          <>
+            <SectionTitle count={pallets.length}>Pallets</SectionTitle>
+            {pallets.length === 0 ? (
+              <div className="rounded-lg border border-dashed">
+                <EmptyMessage
+                  icon={LayersIcon}
+                  title="No pallets on hand"
+                  description="Stock received, produced or adjusted in lands on a pallet."
+                />
+              </div>
+            ) : (
+              <PalletTable pallets={pallets} />
+            )}
+          </>
+        ))
+        .render()}
+    </section>
+  );
+}
+
+function PalletTable({ pallets }: { readonly pallets: ReadonlyArray<StockPallet> }) {
+  return (
+    <div className="overflow-hidden rounded-lg border">
+      <table className="w-full text-sm">
+        <thead className="bg-muted/40 text-muted-foreground text-xs">
+          <tr className="[&>th]:h-8 [&>th]:px-3 [&>th]:font-medium">
+            <th className="text-left">Pallet</th>
+            <th className="text-left">Location</th>
+            <th className="text-left">Job</th>
+            <th className="text-right">Qty</th>
+            <th className="text-right">Unit cost</th>
+          </tr>
+        </thead>
+        <tbody>
+          {pallets.map((p) => (
+            <tr key={p.id} className="border-t [&>td]:h-10 [&>td]:px-3">
+              <td>
+                <div className="flex flex-col">
+                  <Code>#{p.id}</Code>
+                  {p.reference && (
+                    <span className="text-muted-foreground max-w-40 truncate text-xs">
+                      {p.reference}
+                    </span>
+                  )}
+                </div>
+              </td>
+              <td className="text-muted-foreground">{p.locationCode}</td>
+              <td>
+                {p.worksOrderNo !== null ? (
+                  <StatusBadge tone="info">Job {p.worksOrderNo}</StatusBadge>
+                ) : (
+                  <span className="text-muted-foreground text-xs">Free</span>
+                )}
+              </td>
+              <td className="text-right font-medium tabular">{formatNumber(p.quantity)}</td>
+              <td className="text-muted-foreground text-right tabular">
+                {formatMoney(p.unitCost)}
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+function Movements({ partId }: { readonly partId: number }) {
+  const result = useAtomValue(partMovementsAtom(partId));
+  return (
+    <section>
+      <SectionTitle>Recent movements</SectionTitle>
+      {AsyncResult.builder(result)
+        .onInitial(() => <ListSkeleton />)
+        .onFailure(() => <p className="text-critical-ink text-sm">Couldn't load the movements.</p>)
+        .onSuccess((movements) =>
+          movements.length === 0 ? (
+            <div className="rounded-lg border border-dashed">
+              <EmptyMessage icon={ArrowLeftRightIcon} title="No movements yet" />
+            </div>
+          ) : (
+            <ol className="relative space-y-0">
+              {movements.map((m, i) => (
+                <MovementItem key={m.id} movement={m} last={i === movements.length - 1} />
+              ))}
+            </ol>
+          ),
+        )
+        .render()}
+    </section>
+  );
+}
+
+function MovementItem({
+  movement: m,
+  last,
+}: {
+  readonly movement: StockMovement;
+  readonly last: boolean;
+}) {
+  const inbound = m.quantityDelta > 0;
+  const note = [m.reasonCode, m.reasonText || m.reference].filter(Boolean).join(" · ");
+  return (
+    <li className="relative flex gap-3 pb-4">
+      {!last && <span className="bg-border absolute top-4 bottom-0 left-[5px] w-px" aria-hidden />}
+      <span
+        className={cn(
+          "ring-card relative mt-1.5 size-[11px] shrink-0 rounded-full ring-[3px]",
+          inbound ? "bg-success" : "bg-muted-foreground/50",
+        )}
+        aria-hidden
+      />
+      <div className="flex min-w-0 flex-1 items-start justify-between gap-4">
+        <div className="min-w-0">
+          <p className="text-sm font-medium">{movementLabels[m.type]}</p>
+          <p className="text-muted-foreground truncate text-xs">
+            {formatDate(m.occurredAt)}
+            {note && ` · ${note}`}
+          </p>
+        </div>
+        <div className="shrink-0 text-right">
+          <p
+            className={cn(
+              "text-sm font-medium tabular",
+              inbound ? "text-success-ink" : "text-foreground",
+            )}
+          >
+            {inbound ? "+" : "−"}
+            {formatNumber(Math.abs(m.quantityDelta))}
+          </p>
+          <p className="text-muted-foreground text-xs tabular">
+            {formatInteger(m.stockAfter)} after
+          </p>
+        </div>
+      </div>
+    </li>
+  );
+}

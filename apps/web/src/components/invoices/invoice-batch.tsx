@@ -1,0 +1,244 @@
+import { useAtomSet } from "@effect/atom-react";
+import type { InvoiceSummary } from "@rl-one/domain";
+import * as Cause from "effect/Cause";
+import * as Exit from "effect/Exit";
+import * as Option from "effect/Option";
+import { BookCheckIcon, Loader2Icon, SendIcon, XIcon } from "lucide-react";
+import { useState } from "react";
+import { toast } from "sonner";
+import { Code } from "@/components/app/page";
+import { Button } from "@/components/ui/button";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Separator } from "@/components/ui/separator";
+import { invoicesKey, issueInvoicesMutation, markInvoicesPostedMutation } from "@/rpc/invoices";
+import { formatBatchValue } from "./invoice-table";
+
+type BatchError =
+  | { readonly _tag: "InvalidState"; entity: string; key: string; message: string }
+  | { readonly _tag: "NotFound"; entity: string; key: string };
+
+/** A sentence accounting can act on, from a failed issue or posting batch. */
+export function batchErrorMessage(cause: Cause.Cause<unknown>): string {
+  const error = Option.getOrUndefined(Cause.findErrorOption(cause)) as BatchError | undefined;
+  switch (error?._tag) {
+    case "InvalidState":
+      return `${error.message}. Nothing in the batch was changed; refresh and try again.`;
+    case "NotFound":
+      return `Invoice ${error.key} no longer exists. Nothing in the batch was changed.`;
+    default:
+      return "The server could not update the batch. Nothing was changed; try again in a moment.";
+  }
+}
+
+type Action = "issue" | "post";
+
+const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
+
+/**
+ * A floating bar for the selected rows (Linear-style), with the two hand-off steps
+ * accounting takes: issue, then mark posted to Sage. Each asks first.
+ */
+export function InvoiceBatchBar({
+  selected,
+  onDone,
+}: {
+  readonly selected: ReadonlyArray<InvoiceSummary>;
+  readonly onDone: () => void;
+}) {
+  const [action, setAction] = useState<Action | null>(null);
+  const toIssue = selected.filter((r) => r.status === "pending");
+  const toPost = selected.filter((r) => r.status === "issued");
+  if (selected.length === 0) return null;
+
+  return (
+    <>
+      <div
+        role="toolbar"
+        aria-label="Selected invoices"
+        className="bg-popover text-popover-foreground shadow-lg ring-border animate-in fade-in-0 slide-in-from-bottom-2 fixed bottom-6 left-1/2 z-40 flex -translate-x-1/2 items-center gap-1 rounded-xl p-1.5 pl-3 ring-1 md:left-[calc(50%+var(--sidebar-width,0px)/2)]"
+      >
+        <span className="text-sm font-medium tabular whitespace-nowrap">
+          {plural(selected.length, "selected", "selected")}
+        </span>
+        <span className="text-muted-foreground ml-1 hidden text-sm whitespace-nowrap tabular sm:inline">
+          · {formatBatchValue(selected)}
+        </span>
+        <Separator orientation="vertical" className="mx-2 h-5" />
+        <Button
+          size="sm"
+          variant="ghost"
+          disabled={toIssue.length === 0}
+          onClick={() => setAction("issue")}
+        >
+          <SendIcon />
+          Issue
+          {toIssue.length > 0 && toIssue.length !== selected.length && (
+            <span className="text-muted-foreground tabular">({toIssue.length})</span>
+          )}
+        </Button>
+        <Button
+          size="sm"
+          variant="ghost"
+          disabled={toPost.length === 0}
+          onClick={() => setAction("post")}
+        >
+          <BookCheckIcon />
+          Mark posted
+          {toPost.length > 0 && toPost.length !== selected.length && (
+            <span className="text-muted-foreground tabular">({toPost.length})</span>
+          )}
+        </Button>
+        <Separator orientation="vertical" className="mx-1 h-5" />
+        <Button
+          size="icon"
+          variant="ghost"
+          className="size-8"
+          onClick={onDone}
+          aria-label="Clear selection"
+        >
+          <XIcon />
+        </Button>
+      </div>
+      <ConfirmBatchDialog
+        action={action}
+        rows={action === "post" ? toPost : toIssue}
+        onClose={() => setAction(null)}
+        onDone={onDone}
+      />
+    </>
+  );
+}
+
+export function ConfirmBatchDialog({
+  action,
+  rows,
+  onClose,
+  onDone,
+}: {
+  readonly action: Action | null;
+  readonly rows: ReadonlyArray<InvoiceSummary>;
+  readonly onClose: () => void;
+  readonly onDone: () => void;
+}) {
+  const issue = useAtomSet(issueInvoicesMutation, { mode: "promiseExit" });
+  const markPosted = useAtomSet(markInvoicesPostedMutation, { mode: "promiseExit" });
+  const [postingRef, setPostingRef] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const close = () => {
+    if (busy) return;
+    setError(null);
+    setPostingRef("");
+    onClose();
+  };
+
+  const confirm = async () => {
+    setBusy(true);
+    setError(null);
+    const invoiceNos = rows.map((r) => r.invoiceNo);
+    const exit =
+      action === "post"
+        ? await markPosted({
+            payload: { invoiceNos, postingRef: postingRef.trim() },
+            reactivityKeys: [invoicesKey],
+          })
+        : await issue({ payload: { invoiceNos }, reactivityKeys: [invoicesKey] });
+    setBusy(false);
+    if (Exit.isSuccess(exit)) {
+      toast.success(
+        action === "post"
+          ? `${plural(rows.length, "document")} marked posted to Sage`
+          : `${plural(rows.length, "document")} issued`,
+      );
+      setPostingRef("");
+      onClose();
+      onDone();
+    } else {
+      setError(batchErrorMessage(exit.cause));
+    }
+  };
+
+  const post = action === "post";
+  const shown = rows.slice(0, 6);
+  return (
+    <Dialog open={action !== null} onOpenChange={(open) => !open && close()}>
+      <DialogContent className="sm:max-w-md">
+        <DialogHeader>
+          <DialogTitle>
+            {post
+              ? `Mark ${plural(rows.length, "document")} posted to Sage?`
+              : `Issue ${plural(rows.length, "document")}?`}
+          </DialogTitle>
+          <DialogDescription>
+            {post
+              ? "Record that accounting has posted these to Sage. They leave the posting queue; this cannot be undone here."
+              : "Record that accounting has issued these. They become final (only a credit note changes them) and move to the Sage posting queue. RL One sends nothing to the customer."}
+          </DialogDescription>
+        </DialogHeader>
+
+        <div className="bg-muted/40 divide-border/70 divide-y rounded-lg border text-sm">
+          {shown.map((r) => (
+            <div key={r.invoiceNo} className="flex items-center gap-3 px-3 py-2">
+              <Code>{r.invoiceNo}</Code>
+              <span className="text-muted-foreground min-w-0 flex-1 truncate">
+                {r.customerName}
+              </span>
+              <span className="tabular">{formatBatchValue([r])}</span>
+            </div>
+          ))}
+          {rows.length > shown.length && (
+            <div className="text-muted-foreground px-3 py-2">
+              and {plural(rows.length - shown.length, "more")}
+            </div>
+          )}
+          <div className="flex items-center justify-between px-3 py-2 font-medium">
+            <span>Total</span>
+            <span className="tabular">{formatBatchValue(rows)}</span>
+          </div>
+        </div>
+
+        {post && (
+          <div className="grid gap-2">
+            <Label htmlFor="posting-ref">Sage batch reference</Label>
+            <Input
+              id="posting-ref"
+              value={postingRef}
+              onChange={(e) => setPostingRef(e.target.value)}
+              placeholder="Optional, e.g. the Sage batch number"
+              autoComplete="off"
+            />
+          </div>
+        )}
+
+        {error && (
+          <p
+            role="alert"
+            className="bg-critical-soft text-critical-ink rounded-md px-3 py-2 text-sm"
+          >
+            {error}
+          </p>
+        )}
+
+        <DialogFooter>
+          <Button variant="outline" onClick={close} disabled={busy}>
+            Cancel
+          </Button>
+          <Button onClick={confirm} disabled={busy || rows.length === 0}>
+            {busy && <Loader2Icon className="animate-spin" />}
+            {post ? "Mark posted" : "Issue"}
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
