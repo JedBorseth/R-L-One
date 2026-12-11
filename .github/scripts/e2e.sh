@@ -8,7 +8,7 @@ set -euo pipefail
 log="$(mktemp)"
 stage="${ALCHEMY_STAGE:-e2e}"
 
-ALCHEMY_STATE=local pnpm exec alchemy dev --no-input --stage "$stage" >"$log" 2>&1 &
+ALCHEMY_STATE=local ALCHEMY_STAGE="$stage" pnpm exec alchemy dev --no-input --stage "$stage" >"$log" 2>&1 &
 pid=$!
 cleanup() {
   pkill -P "$pid" 2>/dev/null || true
