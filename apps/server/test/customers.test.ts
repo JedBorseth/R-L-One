@@ -1,85 +1,338 @@
-import { PgClient } from "@effect/sql-pg";
 import { describe, expect, it, layer } from "@effect/vitest";
-import { type CustomerCode, RlOneRpcs, STAFF_USER_HEADER } from "@rl-one/domain";
-import * as Config from "effect/Config";
+import { type CustomerCode, CustomerRpcs, type IsoDate } from "@rl-one/domain";
 import * as Effect from "effect/Effect";
-import * as Layer from "effect/Layer";
-import { RpcClient, RpcTest } from "effect/rpc";
+import { RpcTest } from "effect/rpc";
 import * as SqlClient from "effect/sql/SqlClient";
-import { RpcHandlers } from "../src/handlers.ts";
+import { CustomerHandlers } from "../src/customers/handlers.ts";
+import { fixtures, testLayer, zz } from "./support.ts";
 
-// Runs against DATABASE_URL: CI's Postgres, or locally this checkout's migrated database.
-const SqlLive = PgClient.layerConfig({ url: Config.Redacted("DATABASE_URL") });
-const TestLive = Layer.mergeAll(RpcHandlers, SqlLive).pipe(Layer.provideMerge(SqlLive));
+const newCode = (prefix = "C") => zz(prefix) as CustomerCode;
+const date = (s: string) => s as IsoDate;
 
-const code = (s: string) => s as CustomerCode;
-
-/** Calls made as a signed-in user, the way the website's `/rpc` proxy sends them. */
-const signedIn = RpcClient.withHeaders({
-  [STAFF_USER_HEADER]: JSON.stringify({
-    id: "zz-test-user",
-    email: "zz-test@rlpackaging.ca",
-    name: "ZZ Test",
-  }),
-});
-
-layer(TestLive)("customer RPCs", (it) => {
+layer(testLayer(CustomerHandlers))("customer RPCs", (it) => {
   it.effect("creates, lists and gets a customer", () =>
     Effect.gen(function* () {
-      const sql = yield* SqlClient.SqlClient;
-      yield* sql`DELETE FROM customers WHERE code LIKE 'ZZT%'`;
-      const client = yield* RpcTest.makeClient(RlOneRpcs);
+      const client = yield* RpcTest.makeClient(CustomerRpcs);
+      const code = newCode();
 
-      const created = yield* client.createCustomer({ code: code("ZZTEST1"), name: "Test Co" });
+      const created = yield* client.createCustomer({ code, name: "Test Co" });
       expect(created.name).toBe("Test Co");
+      expect(created.accountType).toBe("customer");
+      expect(created.currencyCode).toBe("CAD");
+      expect(created.creditStatus).toBe("clear");
       expect(created.createdAt).toBeInstanceOf(Date);
 
-      const fetched = yield* client.getCustomer({ code: code("ZZTEST1") });
-      expect(fetched.code).toBe("ZZTEST1");
+      const fetched = yield* client.getCustomer({ code });
+      expect(fetched.code).toBe(code);
+      expect(fetched.salesDiary.lastContactOn).toBeNull();
 
-      const all = yield* client.listCustomers();
-      expect(all.map((c) => c.code)).toContain("ZZTEST1");
-    }).pipe(signedIn),
+      const newest = yield* client.listCustomers({});
+      expect(newest.map((c) => c.code)).toContain(code);
+
+      const found = yield* client.listCustomers({ search: code.toLowerCase() });
+      expect(found.map((c) => c.code)).toEqual([code]);
+    }),
   );
 
   it.effect("rejects a duplicate code with CustomerCodeTaken", () =>
     Effect.gen(function* () {
-      const client = yield* RpcTest.makeClient(RlOneRpcs);
-      yield* client.createCustomer({ code: code("ZZTEST2"), name: "One" }).pipe(Effect.ignore);
-      const error = yield* client
-        .createCustomer({ code: code("ZZTEST2"), name: "Two" })
-        .pipe(Effect.flip);
+      const client = yield* RpcTest.makeClient(CustomerRpcs);
+      const code = newCode();
+      yield* client.createCustomer({ code, name: "One" });
+      const error = yield* client.createCustomer({ code, name: "Two" }).pipe(Effect.flip);
       expect(error._tag).toBe("CustomerCodeTaken");
-    }).pipe(signedIn),
+    }),
   );
 
   it.effect("fails getCustomer with CustomerNotFound", () =>
     Effect.gen(function* () {
-      const client = yield* RpcTest.makeClient(RlOneRpcs);
-      const error = yield* client.getCustomer({ code: code("ZZNOPE") }).pipe(Effect.flip);
+      const client = yield* RpcTest.makeClient(CustomerRpcs);
+      const error = yield* client.getCustomer({ code: newCode("NOPE") }).pipe(Effect.flip);
       expect(error._tag).toBe("CustomerNotFound");
-    }).pipe(signedIn),
-  );
-
-  it.effect("fails with Unauthorized when no user is signed in", () =>
-    Effect.gen(function* () {
-      const client = yield* RpcTest.makeClient(RlOneRpcs);
-      const error = yield* client.listCustomers().pipe(Effect.flip);
-      expect(error._tag).toBe("Unauthorized");
     }),
   );
 
-  it.effect("fails with Unauthorized when the user header is malformed", () =>
+  it.effect("creates a full account and refuses unknown codes", () =>
     Effect.gen(function* () {
-      const client = yield* RpcTest.makeClient(RlOneRpcs);
+      const client = yield* RpcTest.makeClient(CustomerRpcs);
+      const rep = yield* fixtures.referenceCode("rep", zz("R"));
+      const tax = yield* fixtures.referenceCode("tax_code", zz("T"), { ratePct: 5 });
+      const code = newCode();
+
+      const created = yield* client.createCustomer({
+        code,
+        name: "Full Co",
+        addressLines: ["1 Test Street", "Testville"],
+        postcode: "V0V 0V0",
+        repCode: rep,
+        taxCode: tax,
+        deliveryRestrictions: ["tail_lift", "booking_24h"],
+        creditLimit: 2500.5,
+        creditStatus: "refer",
+        notes: "Line one\nLine two",
+        salesDiary: { lastContactOn: date("2026-12-01"), contactedBy: "ZZ tester" },
+      });
+      expect(created.addressLines).toEqual(["1 Test Street", "Testville"]);
+      expect(created.repCode).toBe(rep);
+      expect(created.taxCode).toBe(tax);
+      expect(created.deliveryRestrictions).toEqual(["tail_lift", "booking_24h"]);
+      expect(created.creditLimit).toBe(2500.5);
+      expect(created.salesDiary.lastContactOn).toBe("2026-12-01");
+      expect(created.salesDiary.contactedBy).toBe("ZZ tester");
+
+      const byRep = yield* client.listCustomers({ repCode: rep });
+      expect(byRep.map((c) => c.code)).toEqual([code]);
+
       const error = yield* client
-        .listCustomers()
-        .pipe(Effect.flip, RpcClient.withHeaders({ [STAFF_USER_HEADER]: "{not json" }));
-      expect(error._tag).toBe("Unauthorized");
+        .createCustomer({ code: newCode(), name: "Bad", repCode: "ZZNOSUCHREP" })
+        .pipe(Effect.flip);
+      expect(error).toMatchObject({ _tag: "UnknownReference", field: "repCode" });
+    }),
+  );
+
+  it.effect("patches an account and keeps fields it does not name", () =>
+    Effect.gen(function* () {
+      const client = yield* RpcTest.makeClient(CustomerRpcs);
+      const rep = yield* fixtures.referenceCode("rep", zz("R"));
+      const code = newCode();
+      yield* client.createCustomer({ code, name: "Before", repCode: rep, phone: "555-0100" });
+
+      const updated = yield* client.updateCustomer({
+        code,
+        name: "After",
+        repCode: null,
+        inactive: true,
+        salesDiary: { followUpOn: date("2027-01-15"), noFurtherContact: true },
+      });
+      expect(updated.name).toBe("After");
+      expect(updated.repCode).toBeNull();
+      expect(updated.phone).toBe("555-0100");
+      expect(updated.inactive).toBe(true);
+      expect(updated.salesDiary.followUpOn).toBe("2027-01-15");
+      expect(updated.salesDiary.noFurtherContact).toBe(true);
+      expect(updated.updatedAt.getTime()).toBeGreaterThanOrEqual(updated.createdAt.getTime());
+
+      const inactive = yield* client.listCustomers({ search: code, inactive: true });
+      expect(inactive.map((c) => c.code)).toEqual([code]);
+      const active = yield* client.listCustomers({ search: code, inactive: false });
+      expect(active).toHaveLength(0);
+
+      const missing = yield* client
+        .updateCustomer({ code: newCode("NOPE"), name: "X" })
+        .pipe(Effect.flip);
+      expect(missing._tag).toBe("CustomerNotFound");
+    }),
+  );
+
+  it.effect("converts a prospect into a customer once", () =>
+    Effect.gen(function* () {
+      const client = yield* RpcTest.makeClient(CustomerRpcs);
+      const code = newCode("P");
+      const prospect = yield* client.createCustomer({
+        code,
+        name: "Prospect Co",
+        accountType: "prospect",
+      });
+      expect(prospect.accountType).toBe("prospect");
+
+      const prospects = yield* client.listCustomers({ search: code, accountType: "prospect" });
+      expect(prospects.map((c) => c.code)).toEqual([code]);
+
+      const converted = yield* client.convertProspect({ code });
+      expect(converted.accountType).toBe("customer");
+
+      const again = yield* client.convertProspect({ code }).pipe(Effect.flip);
+      expect(again._tag).toBe("InvalidState");
+      const missing = yield* client.convertProspect({ code: newCode("NOPE") }).pipe(Effect.flip);
+      expect(missing._tag).toBe("CustomerNotFound");
+    }),
+  );
+
+  it.effect("maintains contacts and refuses to delete one a spec names", () =>
+    Effect.gen(function* () {
+      const sql = yield* SqlClient.SqlClient;
+      const client = yield* RpcTest.makeClient(CustomerRpcs);
+      const code = (yield* fixtures.customer()) as CustomerCode;
+
+      const smith = yield* client.createContact({
+        customerCode: code,
+        surname: "Smith",
+        forename: "Pat",
+        email: "pat@example.test",
+      });
+      const jones = yield* client.createContact({ customerCode: code, surname: "Jones" });
+      expect(smith.excludeFromMailshots).toBe(false);
+
+      const renamed = yield* client.updateContact({ id: smith.id, surname: "Smyth" });
+      expect(renamed.surname).toBe("Smyth");
+      expect(renamed.email).toBe("pat@example.test");
+
+      const contacts = yield* client.listContacts({ customerCode: code });
+      expect(contacts.map((c) => c.surname)).toEqual(["Jones", "Smyth"]);
+
+      yield* client.deleteContact({ id: jones.id });
+      const gone = yield* client.deleteContact({ id: jones.id }).pipe(Effect.flip);
+      expect(gone._tag).toBe("NotFound");
+
+      const { specVersionId } = yield* fixtures.spec(code);
+      yield* sql`UPDATE spec_versions SET contact_id = ${smith.id} WHERE id = ${specVersionId}`;
+      const named = yield* client.deleteContact({ id: smith.id }).pipe(Effect.flip);
+      expect(named._tag).toBe("InvalidState");
+
+      const noCustomer = yield* client
+        .createContact({ customerCode: newCode("NOPE"), surname: "X" })
+        .pipe(Effect.flip);
+      expect(noCustomer._tag).toBe("CustomerNotFound");
+    }),
+  );
+
+  it.effect("numbers delivery addresses and keeps one default", () =>
+    Effect.gen(function* () {
+      const client = yield* RpcTest.makeClient(CustomerRpcs);
+      const code = (yield* fixtures.customer()) as CustomerCode;
+      const deliveryCode = yield* fixtures.referenceCode("delivery_code", zz("D"), {
+        price: 25,
+        priceUnit: "PAL",
+      });
+
+      const first = yield* client.createDeliveryAddress({
+        customerCode: code,
+        name: "Warehouse",
+        addressLines: ["2 Dock Road"],
+        isDefault: true,
+        deliveryCode,
+        deliveryRestrictions: ["short_vehicle"],
+      });
+      const second = yield* client.createDeliveryAddress({
+        customerCode: code,
+        name: "Plant",
+        isDefault: true,
+      });
+      expect([first.number, second.number]).toEqual([1, 2]);
+      expect(first.deliveryCode).toBe(deliveryCode);
+
+      const listed = yield* client.listDeliveryAddresses({ customerCode: code });
+      expect(listed.map((a) => [a.number, a.isDefault])).toEqual([
+        [1, false],
+        [2, true],
+      ]);
+
+      yield* client.updateDeliveryAddress({ id: first.id, active: false });
+      const active = yield* client.listDeliveryAddresses({ customerCode: code });
+      expect(active.map((a) => a.number)).toEqual([2]);
+      const all = yield* client.listDeliveryAddresses({
+        customerCode: code,
+        includeInactive: true,
+      });
+      expect(all.map((a) => a.number)).toEqual([1, 2]);
+
+      const badCode = yield* client
+        .updateDeliveryAddress({ id: second.id, zoneCode: "ZZNOZONE" })
+        .pipe(Effect.flip);
+      expect(badCode).toMatchObject({ _tag: "UnknownReference", field: "zoneCode" });
+      const missing = yield* client
+        .updateDeliveryAddress({ id: 2_000_000_000, name: "X" })
+        .pipe(Effect.flip);
+      expect(missing._tag).toBe("NotFound");
+    }),
+  );
+
+  it.effect("raises, completes and follows up CRM tasks", () =>
+    Effect.gen(function* () {
+      const client = yield* RpcTest.makeClient(CustomerRpcs);
+      const code = (yield* fixtures.customer()) as CustomerCode;
+      const other = yield* fixtures.customer();
+      const taskType = yield* fixtures.referenceCode("crm_task_type", zz("T"));
+      const user = zz("U");
+      const { specNo } = yield* fixtures.spec(code);
+      const { specNo: otherSpecNo } = yield* fixtures.spec(other);
+
+      const accountTask = yield* client.createCrmTask({
+        customerCode: code,
+        taskTypeCode: taskType,
+        assignedTo: user,
+        dueOn: date("2027-02-01"),
+        notes: "Call about the spring range",
+      });
+      expect(accountTask.specNo).toBeNull();
+      expect(accountTask.customerName).toBe("Test Customer");
+
+      const specTask = yield* client.createCrmTask({
+        customerCode: code,
+        specNo,
+        taskTypeCode: taskType,
+        assignedTo: user,
+        dueOn: date("2027-01-10"),
+        ratingPct: 50,
+      });
+      expect(specTask.specNo).toBe(specNo);
+
+      const wrongSpec = yield* client
+        .createCrmTask({
+          customerCode: code,
+          specNo: otherSpecNo,
+          taskTypeCode: taskType,
+          dueOn: date("2027-01-10"),
+        })
+        .pipe(Effect.flip);
+      expect(wrongSpec._tag).toBe("ValidationFailed");
+      const badType = yield* client
+        .createCrmTask({ customerCode: code, taskTypeCode: "ZZNOTYPE", dueOn: date("2027-01-10") })
+        .pipe(Effect.flip);
+      expect(badType._tag).toBe("UnknownReference");
+
+      // "My CRM": open tasks of one user, earliest due first.
+      const mine = yield* client.listCrmTasks({ assignedTo: user });
+      expect(mine.map((t) => t.id)).toEqual([specTask.id, accountTask.id]);
+
+      const moved = yield* client.updateCrmTask({ id: accountTask.id, dueOn: date("2027-01-05") });
+      expect(moved.dueOn).toBe("2027-01-05");
+      expect(moved.notes).toBe("Call about the spring range");
+
+      const done = yield* client.completeCrmTask({
+        id: specTask.id,
+        completionNote: "Spoke to buyer",
+        followUp: { taskTypeCode: taskType, dueOn: date("2027-03-01"), notes: "Chase decision" },
+      });
+      expect(done.completed.completedAt).toBeInstanceOf(Date);
+      expect(done.completed.completionNote).toBe("Spoke to buyer");
+      expect(done.followUp).toMatchObject({
+        customerCode: code,
+        specNo,
+        assignedTo: user,
+        dueOn: "2027-03-01",
+        ratingPct: 50,
+        completedAt: null,
+      });
+
+      const open = yield* client.listCrmTasks({ assignedTo: user });
+      expect(open.map((t) => t.id)).toEqual([accountTask.id, done.followUp!.id]);
+      const completed = yield* client.listCrmTasks({ assignedTo: user, status: "completed" });
+      expect(completed.map((t) => t.id)).toEqual([specTask.id]);
+      const bySpec = yield* client.listCrmTasks({ specNo, status: "all" });
+      expect(bySpec).toHaveLength(2);
+
+      const readOnly = yield* client
+        .updateCrmTask({ id: specTask.id, notes: "Too late" })
+        .pipe(Effect.flip);
+      expect(readOnly._tag).toBe("InvalidState");
+      const twice = yield* client.completeCrmTask({ id: specTask.id }).pipe(Effect.flip);
+      expect(twice._tag).toBe("InvalidState");
+
+      // A bad follow-up type rolls the completion back.
+      const badFollowUp = yield* client
+        .completeCrmTask({
+          id: accountTask.id,
+          followUp: { taskTypeCode: "ZZNOTYPE", dueOn: date("2027-04-01") },
+        })
+        .pipe(Effect.flip);
+      expect(badFollowUp._tag).toBe("UnknownReference");
+      const stillOpen = yield* client.listCrmTasks({ assignedTo: user });
+      expect(stillOpen.map((t) => t.id)).toContain(accountTask.id);
     }),
   );
 });
 
 describe("schema", () => {
-  it("is wired", () => expect(RlOneRpcs.requests.size).toBe(3));
+  it("has every customer RPC", () => expect(CustomerRpcs.requests.size).toBe(16));
 });

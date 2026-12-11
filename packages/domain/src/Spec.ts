@@ -1,0 +1,474 @@
+import * as Rpc from "effect/rpc/Rpc";
+import * as RpcGroup from "effect/rpc/RpcGroup";
+import * as Schema from "effect/Schema";
+import { Authentication } from "./Auth.ts";
+import {
+  AccountCode,
+  Code,
+  InvalidState,
+  IsoDate,
+  NonNegative,
+  NotFound,
+  Paging,
+  PositiveInt,
+  RowId,
+  Sixteenths,
+  UnknownReference,
+  ValidationFailed,
+} from "./Common.ts";
+import { MachineCode } from "./Estimating.ts";
+
+/**
+ * Specifications (the customer's product design, estimate, price list and production
+ * template in one record, versioned), their samples, and per-customer price bands for parts.
+ *
+ * A spec is named on the wire by `specNo` plus an optional `versionNo` (default: the latest
+ * version). Edits other than status apply to the latest version only: to change a version
+ * that orders already use, raise a new one.
+ */
+
+const NonNegativeInt = Schema.Int.pipe(Schema.check(Schema.isGreaterThanOrEqualTo(0)));
+
+/** Spec number, 200000 and up. */
+export const SpecNo = PositiveInt;
+
+export const SpecStatus = Schema.Literals(["pending", "unapproved", "approved", "live", "dead"]);
+export type SpecStatus = typeof SpecStatus.Type;
+
+/** Joint position: internal, external, both, none. */
+export const SpecJoint = Schema.Literals(["internal", "external", "both", "none"]);
+export type SpecJoint = typeof SpecJoint.Type;
+
+export const SpecClosure = Schema.Literals([
+  "none",
+  "stitch",
+  "glue",
+  "stitch_and_glue",
+  "either",
+  "tape",
+  "hot_glue",
+]);
+export type SpecClosure = typeof SpecClosure.Type;
+
+export const SpecPrintMethod = Schema.Literals(["flexo", "screen", "litho", "digital", "stamped"]);
+export type SpecPrintMethod = typeof SpecPrintMethod.Type;
+
+export const SpecBoughtInType = Schema.Literals(["receive_to_stock", "supplier_despatch"]);
+export type SpecBoughtInType = typeof SpecBoughtInType.Type;
+
+const Colours = Schema.Array(Schema.String).pipe(Schema.check(Schema.isMaxLength(5)));
+
+/** The design fields of a spec version, as stored and returned. */
+const SpecDesignFields = {
+  customerRef: Schema.String,
+  altRef: Schema.String,
+  description: Schema.String,
+  classificationCode: Schema.NullOr(Code),
+  deliveryAddressId: Schema.NullOr(RowId),
+  contactId: Schema.NullOr(RowId),
+  styleId: Schema.NullOr(RowId),
+  length16ths: Sixteenths,
+  width16ths: Sixteenths,
+  depth16ths: Sixteenths,
+  joint: SpecJoint,
+  closure: SpecClosure,
+  glueFlap16ths: Sixteenths,
+  numberOutDeckle: PositiveInt,
+  numberOutChop: PositiveInt,
+  dieCut: Schema.Boolean,
+  dieRef: Schema.String,
+  trimDeckle16ths: Sixteenths,
+  trimChop16ths: Sixteenths,
+  /** Board from a mill: a grade from one supplier. */
+  supplierMaterialId: Schema.NullOr(RowId),
+  /** Or board from stock: a `parts` row of kind board. */
+  stockBoardPartId: Schema.NullOr(RowId),
+  blankWidth16ths: Sixteenths,
+  blankLength16ths: Sixteenths,
+  printed: Schema.Boolean,
+  printMethod: Schema.NullOr(SpecPrintMethod),
+  printRef: Schema.String,
+  colours: Colours,
+  palletTypeCode: Schema.NullOr(Code),
+  palletQty: NonNegativeInt,
+  bundled: Schema.Boolean,
+  bundleQty: NonNegativeInt,
+  boughtIn: Schema.Boolean,
+  boughtInType: Schema.NullOr(SpecBoughtInType),
+  /** Selling price unit, default EAC. */
+  priceUnitCode: Code,
+  /** Printed on the job sheet. */
+  jobNotes: Schema.String,
+  specialRequirements: Schema.String,
+  /** Customer-facing: additional charges and special requirements on the quotation. */
+  externalNotes: Schema.String,
+};
+
+/** Every design field optional: the input of create, clone and update. */
+export const SpecDesignPatch = Schema.Struct(
+  Object.fromEntries(
+    Object.entries(SpecDesignFields).map(([key, schema]) => [key, Schema.optionalKey(schema)]),
+  ) as { [K in keyof typeof SpecDesignFields]: Schema.optionalKey<(typeof SpecDesignFields)[K]> },
+);
+export type SpecDesignPatch = typeof SpecDesignPatch.Type;
+
+/** One quantity break: cost snapshot, markup and the approved price each. */
+export class SpecQtyBreak extends Schema.Class<SpecQtyBreak>("SpecQtyBreak")({
+  seq: PositiveInt,
+  quantity: PositiveInt,
+  totalCostPer1000: Schema.NullOr(Schema.Number),
+  markupPct: Schema.NullOr(Schema.Number),
+  priceEach: Schema.NullOr(NonNegative),
+  /** The price is pinned: a recost keeps it and moves the markup. */
+  priceFixed: Schema.Boolean,
+}) {}
+
+/**
+ * A break to set. Give `markupPct` or `priceEach`, not both: with `totalCostPer1000` the
+ * server derives the other (price rounded to the cent, markup to 2 dp).
+ */
+export const SpecQtyBreakInput = Schema.Struct({
+  quantity: PositiveInt,
+  totalCostPer1000: Schema.optionalKey(NonNegative),
+  markupPct: Schema.optionalKey(Schema.Number),
+  priceEach: Schema.optionalKey(NonNegative),
+  priceFixed: Schema.optionalKey(Schema.Boolean),
+});
+export type SpecQtyBreakInput = typeof SpecQtyBreakInput.Type;
+
+export class SpecRouteOp extends Schema.Class<SpecRouteOp>("SpecRouteOp")({
+  seq: PositiveInt,
+  machineCode: MachineCode,
+  operationCode: Schema.NullOr(Code),
+  setupMinutes: NonNegativeInt,
+  /** Blanks per hour. */
+  runSpeed: NonNegative,
+  operators: NonNegativeInt,
+  outsideProcessCode: Schema.NullOr(Code),
+}) {}
+
+export const SpecRouteOpInput = Schema.Struct({
+  seq: PositiveInt,
+  machineCode: MachineCode,
+  /** Defaults to the machine's standard operation. */
+  operationCode: Schema.optionalKey(Schema.NullOr(Code)),
+  /** Defaults to the machine's setup time. */
+  setupMinutes: Schema.optionalKey(NonNegativeInt),
+  /** Defaults to the machine's run speed. */
+  runSpeed: Schema.optionalKey(NonNegative),
+  /** Defaults to the machine's crew. */
+  operators: Schema.optionalKey(NonNegativeInt),
+  outsideProcessCode: Schema.optionalKey(Schema.NullOr(Code)),
+});
+export type SpecRouteOpInput = typeof SpecRouteOpInput.Type;
+
+/** An additional charge: a LOT charge is a fixed sum per order, a per-unit one multiplies. */
+export class SpecCharge extends Schema.Class<SpecCharge>("SpecCharge")({
+  id: RowId,
+  description: Schema.String,
+  unitCode: Code,
+  price: NonNegative,
+}) {}
+
+export const SpecChargeInput = Schema.Struct({
+  description: Schema.NonEmptyString,
+  /** Defaults to LOT. */
+  unitCode: Schema.optionalKey(Code),
+  price: NonNegative,
+});
+export type SpecChargeInput = typeof SpecChargeInput.Type;
+
+export class SpecVersionSummary extends Schema.Class<SpecVersionSummary>("SpecVersionSummary")({
+  versionNo: PositiveInt,
+  status: SpecStatus,
+  versionReason: Schema.String,
+  createdAt: Schema.Date,
+}) {}
+
+const SpecVersionFields = {
+  specNo: SpecNo,
+  versionNo: PositiveInt,
+  latestVersion: PositiveInt,
+  customerCode: AccountCode,
+  customerName: Schema.String,
+  archived: Schema.Boolean,
+  status: SpecStatus,
+  lostReasonCode: Schema.NullOr(Code),
+  ...SpecDesignFields,
+  versionReason: Schema.String,
+  createdAt: Schema.Date,
+  updatedAt: Schema.Date,
+};
+
+/** One spec version with its breaks, route, charges and the list of all versions. */
+export class SpecDetail extends Schema.Class<SpecDetail>("SpecDetail")({
+  ...SpecVersionFields,
+  qtyBreaks: Schema.Array(SpecQtyBreak),
+  route: Schema.Array(SpecRouteOp),
+  charges: Schema.Array(SpecCharge),
+  versions: Schema.Array(SpecVersionSummary),
+}) {}
+
+/** A row of the spec catalogue (latest version). */
+export class SpecSummary extends Schema.Class<SpecSummary>("SpecSummary")({
+  specNo: SpecNo,
+  versionNo: PositiveInt,
+  customerCode: AccountCode,
+  customerName: Schema.String,
+  customerRef: Schema.String,
+  altRef: Schema.String,
+  description: Schema.String,
+  status: SpecStatus,
+  styleNo: Schema.NullOr(Schema.String),
+  fluteCode: Schema.NullOr(Schema.String),
+  length16ths: Sixteenths,
+  width16ths: Sixteenths,
+  depth16ths: Sixteenths,
+  /** Board grade, from the supplier material or the stock board. */
+  grade: Schema.NullOr(Schema.String),
+  archived: Schema.Boolean,
+  createdAt: Schema.Date,
+}) {}
+
+/** A size search hit: `difference16ths` is |ΔL| + |ΔW| + |ΔD|. */
+export class SpecSizeMatch extends Schema.Class<SpecSizeMatch>("SpecSizeMatch")({
+  spec: SpecSummary,
+  difference16ths: Sixteenths,
+}) {}
+
+// ---------------------------------------------------------------------------------------
+// Samples
+
+export const SpecSampleStatus = Schema.Literals(["pending", "approved", "rejected"]);
+export type SpecSampleStatus = typeof SpecSampleStatus.Type;
+
+export class SpecSample extends Schema.Class<SpecSample>("SpecSample")({
+  id: RowId,
+  specNo: SpecNo,
+  sampleNo: PositiveInt,
+  versionNo: PositiveInt,
+  customerCode: AccountCode,
+  requestedBy: Schema.String,
+  requestedOn: IsoDate,
+  dueOn: Schema.NullOr(IsoDate),
+  quantity: NonNegativeInt,
+  notes: Schema.String,
+  status: SpecSampleStatus,
+  repliedBy: Schema.String,
+  repliedOn: Schema.NullOr(IsoDate),
+  replyNotes: Schema.String,
+}) {}
+
+// ---------------------------------------------------------------------------------------
+// Customer prices
+
+export class CustomerPriceBand extends Schema.Class<CustomerPriceBand>("CustomerPriceBand")({
+  fromQty: NonNegativeInt,
+  priceEach: NonNegative,
+}) {}
+
+/** A customer's price list for a part: quantity bands with a price each. */
+export class CustomerPrice extends Schema.Class<CustomerPrice>("CustomerPrice")({
+  id: RowId,
+  customerCode: AccountCode,
+  partId: RowId,
+  partNo: Schema.String,
+  customerPartNo: Schema.String,
+  description: Schema.String,
+  currencyCode: Code,
+  live: Schema.Boolean,
+  bands: Schema.Array(CustomerPriceBand),
+}) {}
+
+/** One band change: added (old null), changed, or removed (new null). */
+export class CustomerPriceChange extends Schema.Class<CustomerPriceChange>("CustomerPriceChange")({
+  id: RowId,
+  customerPriceId: RowId,
+  customerCode: AccountCode,
+  partNo: Schema.String,
+  customerPartNo: Schema.String,
+  changedAt: Schema.Date,
+  fromQty: NonNegativeInt,
+  oldPrice: Schema.NullOr(Schema.Number),
+  newPrice: Schema.NullOr(Schema.Number),
+  reason: Schema.String,
+}) {}
+
+// ---------------------------------------------------------------------------------------
+// Group
+
+const SpecRef = {
+  specNo: SpecNo,
+  /** Defaults to the latest version. */
+  versionNo: Schema.optionalKey(PositiveInt),
+};
+
+const SpecWriteError = Schema.Union([NotFound, InvalidState, UnknownReference, ValidationFailed]);
+
+export class SpecRpcs extends RpcGroup.make(
+  Rpc.make("listSpecs", {
+    payload: {
+      customerCode: Schema.optionalKey(AccountCode),
+      status: Schema.optionalKey(SpecStatus),
+      /** Spec number, customer ref, alternate ref or description contains. */
+      search: Schema.optionalKey(Schema.String),
+      /** List archived specs instead of current ones. */
+      archived: Schema.optionalKey(Schema.Boolean),
+      ...Paging,
+    },
+    success: Schema.Array(SpecSummary),
+  }),
+  Rpc.make("searchSpecsBySize", {
+    payload: {
+      length16ths: Sixteenths,
+      width16ths: Sixteenths,
+      depth16ths: Sixteenths,
+      /** Allowed difference per dimension; default 48 (3"). */
+      tolerance16ths: Schema.optionalKey(Sixteenths),
+      customerCode: Schema.optionalKey(AccountCode),
+      includeArchived: Schema.optionalKey(Schema.Boolean),
+      ...Paging,
+    },
+    success: Schema.Array(SpecSizeMatch),
+  }),
+  Rpc.make("getSpec", {
+    payload: SpecRef,
+    success: SpecDetail,
+    error: NotFound,
+  }),
+  Rpc.make("createSpec", {
+    payload: Schema.Struct({
+      customerCode: AccountCode,
+      ...SpecDesignPatch.fields,
+      /** The process route; copied from the style's standard route when omitted. */
+      route: Schema.optionalKey(Schema.Array(SpecRouteOpInput)),
+    }),
+    success: SpecDetail,
+    error: SpecWriteError,
+  }),
+  Rpc.make("updateSpecVersion", {
+    payload: Schema.Struct({ ...SpecRef, ...SpecDesignPatch.fields }),
+    success: SpecDetail,
+    error: SpecWriteError,
+  }),
+  Rpc.make("raiseSpecVersion", {
+    payload: { specNo: SpecNo, versionReason: Schema.NonEmptyString },
+    success: SpecDetail,
+    error: Schema.Union([NotFound, InvalidState]),
+  }),
+  Rpc.make("cloneSpec", {
+    payload: {
+      ...SpecRef,
+      /** Clone for another customer; delivery address and contact are then cleared. */
+      customerCode: Schema.optionalKey(AccountCode),
+    },
+    success: SpecDetail,
+    error: NotFound,
+  }),
+  Rpc.make("setSpecQtyBreaks", {
+    payload: {
+      ...SpecRef,
+      breaks: Schema.Array(SpecQtyBreakInput).pipe(Schema.check(Schema.isMaxLength(10))),
+    },
+    success: SpecDetail,
+    error: Schema.Union([NotFound, InvalidState, ValidationFailed]),
+  }),
+  Rpc.make("setSpecRoute", {
+    payload: { ...SpecRef, route: Schema.Array(SpecRouteOpInput) },
+    success: SpecDetail,
+    error: SpecWriteError,
+  }),
+  Rpc.make("setSpecCharges", {
+    payload: { ...SpecRef, charges: Schema.Array(SpecChargeInput) },
+    success: SpecDetail,
+    error: Schema.Union([NotFound, InvalidState, UnknownReference]),
+  }),
+  Rpc.make("setSpecStatus", {
+    payload: {
+      ...SpecRef,
+      status: SpecStatus,
+      /** Only with `dead`. */
+      lostReasonCode: Schema.optionalKey(Code),
+    },
+    success: SpecDetail,
+    error: SpecWriteError,
+  }),
+  Rpc.make("archiveSpec", {
+    payload: { specNo: SpecNo, archived: Schema.Boolean },
+    success: SpecDetail,
+    error: NotFound,
+  }),
+
+  Rpc.make("listSpecSamples", {
+    payload: {
+      specNo: Schema.optionalKey(SpecNo),
+      customerCode: Schema.optionalKey(AccountCode),
+      status: Schema.optionalKey(SpecSampleStatus),
+      ...Paging,
+    },
+    success: Schema.Array(SpecSample),
+  }),
+  Rpc.make("createSpecSample", {
+    payload: {
+      ...SpecRef,
+      requestedBy: Schema.optionalKey(Schema.String),
+      /** Defaults to today. */
+      requestedOn: Schema.optionalKey(IsoDate),
+      dueOn: Schema.optionalKey(IsoDate),
+      quantity: Schema.optionalKey(NonNegativeInt),
+      notes: Schema.optionalKey(Schema.String),
+    },
+    success: SpecSample,
+    error: NotFound,
+  }),
+  Rpc.make("replySpecSample", {
+    payload: {
+      id: RowId,
+      status: Schema.Literals(["approved", "rejected"]),
+      repliedBy: Schema.optionalKey(Schema.String),
+      /** Defaults to today. */
+      repliedOn: Schema.optionalKey(IsoDate),
+      replyNotes: Schema.optionalKey(Schema.String),
+    },
+    success: SpecSample,
+    error: Schema.Union([NotFound, InvalidState]),
+  }),
+
+  Rpc.make("listCustomerPrices", {
+    payload: {
+      customerCode: Schema.optionalKey(AccountCode),
+      partId: Schema.optionalKey(RowId),
+      /** Include price lists that are no longer live. */
+      includeInactive: Schema.optionalKey(Schema.Boolean),
+      ...Paging,
+    },
+    success: Schema.Array(CustomerPrice),
+  }),
+  Rpc.make("setCustomerPriceBands", {
+    payload: {
+      customerCode: AccountCode,
+      partId: RowId,
+      customerPartNo: Schema.optionalKey(Schema.String),
+      description: Schema.optionalKey(Schema.String),
+      currencyCode: Schema.optionalKey(Code),
+      live: Schema.optionalKey(Schema.Boolean),
+      /** Replaces every band. `fromQty` unique. */
+      bands: Schema.Array(Schema.Struct({ fromQty: NonNegativeInt, priceEach: NonNegative })).pipe(
+        Schema.check(Schema.isMaxLength(10)),
+      ),
+      /** Why the prices changed; written to the history. */
+      reason: Schema.NonEmptyString,
+    },
+    success: CustomerPrice,
+    error: Schema.Union([NotFound, UnknownReference, ValidationFailed]),
+  }),
+  Rpc.make("listCustomerPriceHistory", {
+    payload: {
+      customerPriceId: Schema.optionalKey(RowId),
+      customerCode: Schema.optionalKey(AccountCode),
+      partId: Schema.optionalKey(RowId),
+      ...Paging,
+    },
+    success: Schema.Array(CustomerPriceChange),
+  }),
+).middleware(Authentication) {}

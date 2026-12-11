@@ -1,0 +1,329 @@
+import {
+  AlreadyExists,
+  type CreateSupplierAddressInput,
+  type CreateSupplierContactInput,
+  type CreateSupplierInput,
+  InvalidState,
+  type ListSuppliersInput,
+  NotFound,
+  Supplier,
+  SupplierAddress,
+  SupplierContact,
+  type UnknownReference,
+  type UpdateSupplierAddressInput,
+  type UpdateSupplierContactInput,
+  type UpdateSupplierInput,
+} from "@rl-one/domain";
+import * as Context from "effect/Context";
+import * as Effect from "effect/Effect";
+import * as Layer from "effect/Layer";
+import * as Schema from "effect/Schema";
+import * as SqlClient from "effect/sql/SqlClient";
+import { References } from "../shared/index.ts";
+
+const decodeSuppliers = Schema.decodeUnknownEffect(Schema.Array(Supplier));
+const decodeContacts = Schema.decodeUnknownEffect(Schema.Array(SupplierContact));
+const decodeAddresses = Schema.decodeUnknownEffect(Schema.Array(SupplierAddress));
+const decodeIds = Schema.decodeUnknownEffect(Schema.Array(Schema.Struct({ id: Schema.Int })));
+const decodeNumbers = Schema.decodeUnknownEffect(
+  Schema.Array(Schema.Struct({ number: Schema.Int })),
+);
+
+/** List paging: `limit` defaults to 100 and is capped at 500. */
+const pageOf = (input: { readonly limit?: number; readonly offset?: number }) => ({
+  limit: Math.min(input.limit ?? 100, 500),
+  offset: input.offset ?? 0,
+});
+
+const snake = (key: string) => key.replace(/[A-Z]/g, (c) => `_${c.toLowerCase()}`);
+
+/** The given fields of a patch as `snake_case` columns (field names map 1:1 to columns). */
+const columnsOf = (
+  patch: { readonly [key: string]: unknown },
+  omit: ReadonlyArray<string> = [],
+): Record<string, unknown> => {
+  const columns: Record<string, unknown> = {};
+  for (const [key, value] of Object.entries(patch)) {
+    if (value !== undefined && !omit.includes(key)) columns[snake(key)] = value;
+  }
+  return columns;
+};
+
+const notFound = (entity: string, key: string | number) =>
+  new NotFound({ entity, key: String(key) });
+
+/** Supplier accounts, their contacts and numbered order / collection addresses. */
+export class SupplierRepo extends Context.Service<
+  SupplierRepo,
+  {
+    readonly list: (input: ListSuppliersInput) => Effect.Effect<ReadonlyArray<Supplier>>;
+    readonly get: (code: string) => Effect.Effect<Supplier, NotFound>;
+    readonly create: (
+      input: CreateSupplierInput,
+    ) => Effect.Effect<Supplier, AlreadyExists | UnknownReference>;
+    readonly update: (
+      input: UpdateSupplierInput,
+    ) => Effect.Effect<Supplier, NotFound | UnknownReference>;
+
+    readonly listContacts: (input: {
+      readonly supplierCode: string;
+      readonly limit?: number;
+      readonly offset?: number;
+    }) => Effect.Effect<ReadonlyArray<SupplierContact>, NotFound>;
+    readonly createContact: (
+      input: CreateSupplierContactInput,
+    ) => Effect.Effect<SupplierContact, NotFound>;
+    readonly updateContact: (
+      input: UpdateSupplierContactInput,
+    ) => Effect.Effect<SupplierContact, NotFound>;
+    readonly deleteContact: (id: number) => Effect.Effect<void, NotFound | InvalidState>;
+
+    readonly listAddresses: (input: {
+      readonly supplierCode: string;
+      readonly includeInactive?: boolean;
+      readonly limit?: number;
+      readonly offset?: number;
+    }) => Effect.Effect<ReadonlyArray<SupplierAddress>, NotFound>;
+    readonly createAddress: (
+      input: CreateSupplierAddressInput,
+    ) => Effect.Effect<SupplierAddress, NotFound>;
+    readonly updateAddress: (
+      input: UpdateSupplierAddressInput,
+    ) => Effect.Effect<SupplierAddress, NotFound>;
+  }
+>()("rl-one/SupplierRepo") {
+  static readonly layer = Layer.effect(
+    SupplierRepo,
+    Effect.gen(function* () {
+      const sql = yield* SqlClient.SqlClient;
+      const references = yield* References;
+
+      const selectSupplier = sql`
+        SELECT code, name, address_lines AS "addressLines", postcode, phone, fax, email,
+               po_email AS "poEmail", currency_code AS "currencyCode", tax_code AS "taxCode",
+               is_outworker AS "isOutworker", notes, inactive, created_at AS "createdAt",
+               updated_at AS "updatedAt"
+        FROM suppliers
+      `;
+      const selectContact = sql`
+        SELECT id, supplier_code AS "supplierCode", surname, forename, salutation,
+               job_title AS "jobTitle", phone, mobile, email, notes, created_at AS "createdAt"
+        FROM supplier_contacts
+      `;
+      const selectAddress = sql`
+        SELECT id, supplier_code AS "supplierCode", number, name, address_lines AS "addressLines",
+               postcode, phone, active
+        FROM supplier_addresses
+      `;
+
+      const findSupplier = (code: string) =>
+        sql`${selectSupplier} WHERE code = ${code}`.pipe(
+          Effect.flatMap(decodeSuppliers),
+          Effect.map((rows) => rows[0]),
+          Effect.orDie,
+        );
+      const findContact = (id: number) =>
+        sql`${selectContact} WHERE id = ${id}`.pipe(
+          Effect.flatMap(decodeContacts),
+          Effect.map((rows) => rows[0]),
+          Effect.orDie,
+        );
+      const findAddress = (id: number) =>
+        sql`${selectAddress} WHERE id = ${id}`.pipe(
+          Effect.flatMap(decodeAddresses),
+          Effect.map((rows) => rows[0]),
+          Effect.orDie,
+        );
+      const insertId = (table: string, row: Record<string, unknown>) =>
+        sql`INSERT INTO ${sql(table)} ${sql.insert(row)} RETURNING id`.pipe(
+          Effect.flatMap(decodeIds),
+          Effect.map((rows) => rows[0]!.id),
+          Effect.orDie,
+        );
+
+      /** Fails unless the supplier exists; with `lock`, holds its row until commit. */
+      const ensureSupplier = Effect.fn("SupplierRepo.ensureSupplier")(function* (
+        code: string,
+        lock = false,
+      ) {
+        const rows = yield* (
+          lock
+            ? sql`SELECT code FROM suppliers WHERE code = ${code} FOR UPDATE`
+            : sql`SELECT code FROM suppliers WHERE code = ${code}`
+        ).pipe(Effect.orDie);
+        if (rows.length === 0) return yield* notFound("Supplier", code);
+      });
+
+      const checkCodes = Effect.fn("SupplierRepo.checkCodes")(function* (fields: {
+        readonly currencyCode?: string;
+        readonly taxCode?: string | null;
+      }) {
+        yield* references.check("currencyCode", "currency", fields.currencyCode);
+        yield* references.check("taxCode", "tax_code", fields.taxCode);
+      });
+
+      const list = Effect.fn("SupplierRepo.list")(function* (input: ListSuppliersInput) {
+        const { limit, offset } = pageOf(input);
+        const where = [];
+        if (input.search?.trim()) {
+          const pattern = `%${input.search.trim().replace(/[\\%_]/g, "\\$&")}%`;
+          where.push(
+            sql`(code ILIKE ${pattern} OR name ILIKE ${pattern} OR postcode ILIKE ${pattern})`,
+          );
+        }
+        if (input.isOutworker !== undefined) where.push(sql`is_outworker = ${input.isOutworker}`);
+        if (input.inactive !== undefined) where.push(sql`inactive = ${input.inactive}`);
+        return yield* sql`
+          ${selectSupplier}
+          WHERE ${sql.and(where)}
+          ORDER BY created_at DESC, code
+          LIMIT ${limit} OFFSET ${offset}
+        `.pipe(Effect.flatMap(decodeSuppliers), Effect.orDie);
+      });
+
+      const get = Effect.fn("SupplierRepo.get")(function* (code: string) {
+        const supplier = yield* findSupplier(code);
+        if (!supplier) return yield* notFound("Supplier", code);
+        return supplier;
+      });
+
+      const create = Effect.fn("SupplierRepo.create")(function* (input: CreateSupplierInput) {
+        yield* checkCodes(input);
+        yield* sql`INSERT INTO suppliers ${sql.insert(columnsOf(input))}`.pipe(
+          Effect.catchIf(
+            (error) => error.reason._tag === "UniqueViolation",
+            () => new AlreadyExists({ entity: "Supplier", key: input.code }),
+          ),
+          Effect.catchTag("SqlError", Effect.die),
+        );
+        return (yield* findSupplier(input.code))!;
+      });
+
+      const update = Effect.fn("SupplierRepo.update")(function* (input: UpdateSupplierInput) {
+        yield* checkCodes(input);
+        const columns = columnsOf(input, ["code"]);
+        if (Object.keys(columns).length > 0) {
+          yield* sql`
+            UPDATE suppliers SET ${sql.update(columns)}, updated_at = now()
+            WHERE code = ${input.code}
+          `.pipe(Effect.orDie);
+        }
+        return yield* get(input.code);
+      });
+
+      const listContacts = Effect.fn("SupplierRepo.listContacts")(function* (input: {
+        readonly supplierCode: string;
+        readonly limit?: number;
+        readonly offset?: number;
+      }) {
+        yield* ensureSupplier(input.supplierCode);
+        const { limit, offset } = pageOf(input);
+        return yield* sql`
+          ${selectContact} WHERE supplier_code = ${input.supplierCode}
+          ORDER BY surname, forename, id
+          LIMIT ${limit} OFFSET ${offset}
+        `.pipe(Effect.flatMap(decodeContacts), Effect.orDie);
+      });
+
+      const createContact = Effect.fn("SupplierRepo.createContact")(function* (
+        input: CreateSupplierContactInput,
+      ) {
+        yield* ensureSupplier(input.supplierCode);
+        const id = yield* insertId("supplier_contacts", columnsOf(input));
+        return (yield* findContact(id))!;
+      });
+
+      const updateContact = Effect.fn("SupplierRepo.updateContact")(function* (
+        input: UpdateSupplierContactInput,
+      ) {
+        const columns = columnsOf(input, ["id"]);
+        if (Object.keys(columns).length > 0) {
+          yield* sql`UPDATE supplier_contacts SET ${sql.update(columns)} WHERE id = ${input.id}`.pipe(
+            Effect.orDie,
+          );
+        }
+        const contact = yield* findContact(input.id);
+        if (!contact) return yield* notFound("SupplierContact", input.id);
+        return contact;
+      });
+
+      const deleteContact = Effect.fn("SupplierRepo.deleteContact")(function* (id: number) {
+        const rows = yield* sql`DELETE FROM supplier_contacts WHERE id = ${id} RETURNING id`.pipe(
+          Effect.catchIf(
+            (error) => error.reason._tag === "ConstraintError",
+            () =>
+              new InvalidState({
+                entity: "SupplierContact",
+                key: String(id),
+                message: "The contact is still referenced",
+              }),
+          ),
+          Effect.catchTag("SqlError", Effect.die),
+        );
+        if (rows.length === 0) return yield* notFound("SupplierContact", id);
+      });
+
+      const listAddresses = Effect.fn("SupplierRepo.listAddresses")(function* (input: {
+        readonly supplierCode: string;
+        readonly includeInactive?: boolean;
+        readonly limit?: number;
+        readonly offset?: number;
+      }) {
+        yield* ensureSupplier(input.supplierCode);
+        const { limit, offset } = pageOf(input);
+        return yield* sql`
+          ${selectAddress}
+          WHERE supplier_code = ${input.supplierCode} AND (${input.includeInactive ?? false} OR active)
+          ORDER BY number
+          LIMIT ${limit} OFFSET ${offset}
+        `.pipe(Effect.flatMap(decodeAddresses), Effect.orDie);
+      });
+
+      const createAddress = Effect.fn("SupplierRepo.createAddress")(
+        function* (input: CreateSupplierAddressInput) {
+          // Locking the supplier serialises numbering of its addresses.
+          yield* ensureSupplier(input.supplierCode, true);
+          const [next] = yield* sql`
+            SELECT coalesce(max(number), 0) + 1 AS number FROM supplier_addresses
+            WHERE supplier_code = ${input.supplierCode}
+          `.pipe(Effect.flatMap(decodeNumbers), Effect.orDie);
+          const id = yield* insertId("supplier_addresses", {
+            ...columnsOf(input),
+            number: next!.number,
+          });
+          return (yield* findAddress(id))!;
+        },
+        sql.withTransaction,
+        Effect.catchTag("SqlError", Effect.die),
+      );
+
+      const updateAddress = Effect.fn("SupplierRepo.updateAddress")(function* (
+        input: UpdateSupplierAddressInput,
+      ) {
+        const columns = columnsOf(input, ["id"]);
+        if (Object.keys(columns).length > 0) {
+          yield* sql`UPDATE supplier_addresses SET ${sql.update(columns)} WHERE id = ${input.id}`.pipe(
+            Effect.orDie,
+          );
+        }
+        const address = yield* findAddress(input.id);
+        if (!address) return yield* notFound("SupplierAddress", input.id);
+        return address;
+      });
+
+      return SupplierRepo.of({
+        list,
+        get,
+        create,
+        update,
+        listContacts,
+        createContact,
+        updateContact,
+        deleteContact,
+        listAddresses,
+        createAddress,
+        updateAddress,
+      });
+    }),
+  );
+}

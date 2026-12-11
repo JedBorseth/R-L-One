@@ -1,0 +1,112 @@
+import {
+  JobOperation,
+  MaterialIssue,
+  ProductionBooking,
+  WorksOrderPallet,
+  WorksOrderSummary,
+} from "@rl-one/domain";
+import * as Schema from "effect/Schema";
+
+/**
+ * SQL select lists and row decoders shared by the production services. Each select list
+ * matches the domain schema it decodes into (numeric as float8, dates as text).
+ */
+
+/** Quantity still to make on an operation `o`. */
+const REMAINING = "greatest(o.planned_qty - o.booked_qty - o.scrapped_qty, 0)";
+
+/** Crew-hours still to do on an operation `o` (0 once complete; guards speed 0). */
+export const ESTIMATED_HOURS = `(CASE WHEN o.completed_at IS NOT NULL THEN 0
+  ELSE o.setup_minutes / 60.0
+       + CASE WHEN o.run_speed > 0 THEN ${REMAINING} / o.run_speed * o.operators ELSE 0 END
+  END)::float8`;
+
+/** True for an operation `o` that is not one of the ISM / BTS pseudo operations. */
+export const IS_MACHINE_OP = "coalesce(o.operation_code, '') NOT IN ('ISM', 'BTS')";
+
+export const OPERATION_COLUMNS = `
+  o.id, o.wo_no AS "woNo", o.seq, o.machine_code AS "machineCode",
+  o.operation_code AS "operationCode", o.setup_minutes AS "setupMinutes",
+  o.run_speed::float8 AS "runSpeed", o.operators, o.planned_qty::float8 AS "plannedQty",
+  o.planned_on::text AS "plannedOn", o.sequence_on_day AS "sequenceOnDay",
+  o.date_locked AS "dateLocked", o.booked_qty::float8 AS "bookedQty",
+  o.scrapped_qty::float8 AS "scrappedQty", ${REMAINING}::float8 AS "remainingQty",
+  o.setup_hours::float8 AS "setupHours", o.run_hours::float8 AS "runHours",
+  o.down_hours::float8 AS "downHours", ${ESTIMATED_HOURS} AS "estimatedHours",
+  (SELECT count(*) FROM production_bookings pb WHERE pb.job_operation_id = o.id)::int
+    AS "bookingCount",
+  o.completed_at AS "completedAt"`;
+
+export const REMAINING_QTY = `${REMAINING}::float8`;
+
+/** Stock movement reference of a BTS booking's pallets. */
+export const bookingReference = (woNo: number, bookingId: number) =>
+  `WO ${woNo} booking ${bookingId}`;
+
+export const BOOKING_COLUMNS = `
+  b.id, b.job_operation_id AS "operationId", o.wo_no AS "woNo", o.seq,
+  o.machine_code AS "machineCode", o.operation_code AS "operationCode",
+  b.good_qty::float8 AS "goodQty", b.scrap_qty::float8 AS "scrapQty",
+  b.setup_hours::float8 AS "setupHours", b.run_hours::float8 AS "runHours",
+  b.down_hours::float8 AS "downHours", b.reason_code AS "reasonCode",
+  b.operator_code AS "operatorCode", b.booked_at AS "bookedAt", b.notes,
+  b.corrects_id AS "correctsId", b.idempotency_key AS "idempotencyKey",
+  ARRAY(SELECT DISTINCT m.pallet_id FROM stock_movements m
+        WHERE m.type = 'production_receipt'
+          AND m.reference = 'WO ' || o.wo_no || ' booking ' || b.id
+        ORDER BY m.pallet_id) AS "palletIds",
+  b.created_at AS "createdAt"`;
+
+export const ISSUE_COLUMNS = `
+  i.id, i.wo_no AS "woNo", i.pallet_id AS "palletId", i.part_id AS "partId",
+  ip.part_no AS "partNo", i.quantity::float8 AS quantity, i.unit_cost::float8 AS "unitCost",
+  i.issued_at AS "issuedAt", i.reversal_of AS "reversalOf",
+  (CASE WHEN i.reversal_of IS NULL
+        THEN i.quantity + coalesce((SELECT sum(r.quantity) FROM material_issues r
+                                    WHERE r.reversal_of = i.id), 0)
+        ELSE 0 END)::float8 AS "returnableQty"`;
+
+/** Select list for `works_orders w` with `WORKS_ORDER_JOINS`. */
+export const WORKS_ORDER_COLUMNS = `
+  w.wo_no AS "woNo", w.sales_order_line_id AS "salesOrderLineId", l.order_no AS "orderNo",
+  l.line_no AS "lineNo", c.code AS "customerCode", c.name AS "customerName",
+  w.part_id AS "partId", p.part_no AS "partNo", s.spec_no AS "specNo",
+  v.version_no AS "versionNo",
+  coalesce(nullif(l.description, ''), nullif(p.description, ''), v.description, '') AS description,
+  w.quantity::float8 AS quantity, w.due_on::text AS "dueOn", w.status,
+  w.job_sheet_printed_at AS "jobSheetPrintedAt", w.completed_at AS "completedAt",
+  (SELECT o.machine_code FROM job_operations o
+   WHERE o.wo_no = w.wo_no AND o.completed_at IS NULL AND ${IS_MACHINE_OP}
+   ORDER BY o.seq LIMIT 1) AS "nextMachineCode",
+  (SELECT min(o.planned_on)::text FROM job_operations o
+   WHERE o.wo_no = w.wo_no AND o.completed_at IS NULL) AS "plannedOn",
+  coalesce((SELECT sum(o.booked_qty) FROM job_operations o
+            WHERE o.wo_no = w.wo_no AND o.operation_code = 'BTS'), 0)::float8
+    AS "bookedToStockQty",
+  w.created_at AS "createdAt", w.job_notes AS "jobNotes",
+  w.special_requirements AS "specialRequirements"`;
+
+/** Joins from `works_orders w` to its part, spec, order line and customer. */
+export const WORKS_ORDER_JOINS = `
+  JOIN parts p ON p.id = w.part_id
+  LEFT JOIN spec_versions v ON v.id = p.spec_version_id
+  LEFT JOIN specs s ON s.id = v.spec_id
+  LEFT JOIN sales_order_lines l ON l.id = w.sales_order_line_id
+  LEFT JOIN sales_orders so ON so.order_no = l.order_no
+  LEFT JOIN customers c ON c.code = coalesce(so.customer_code, p.customer_code)`;
+
+export const WORKS_ORDER_FROM = `works_orders w ${WORKS_ORDER_JOINS}`;
+
+export const PALLET_COLUMNS = `
+  pl.id AS "palletId", pp.part_no AS "partNo",
+  coalesce((SELECT sum(m.quantity_delta) FROM stock_movements m
+            WHERE m.pallet_id = pl.id AND m.type = 'production_receipt'), 0)::float8
+    AS "producedQty",
+  pl.quantity::float8 AS quantity, pl.location_code AS "locationCode",
+  pl.pallet_type_code AS "palletTypeCode", pl.created_at AS "createdAt"`;
+
+export const decodeOperations = Schema.decodeUnknownEffect(Schema.Array(JobOperation));
+export const decodeBookings = Schema.decodeUnknownEffect(Schema.Array(ProductionBooking));
+export const decodeIssues = Schema.decodeUnknownEffect(Schema.Array(MaterialIssue));
+export const decodeSummaries = Schema.decodeUnknownEffect(Schema.Array(WorksOrderSummary));
+export const decodePallets = Schema.decodeUnknownEffect(Schema.Array(WorksOrderPallet));

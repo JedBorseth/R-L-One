@@ -1,0 +1,181 @@
+import { PgClient } from "@effect/sql-pg";
+import { Authentication, CurrentUser, STAFF_USER_HEADER, StaffUser } from "@rl-one/domain";
+import * as Config from "effect/Config";
+import * as Effect from "effect/Effect";
+import * as Layer from "effect/Layer";
+import { RpcClient } from "effect/rpc";
+import * as Schema from "effect/Schema";
+import * as SqlClient from "effect/sql/SqlClient";
+import { SharedLive } from "../src/shared/index.ts";
+
+/**
+ * Test plumbing. Tests run against DATABASE_URL (the local Postgres, migrated) and never
+ * clean up: every fixture gets a fresh random `ZZ` code, so runs never collide.
+ */
+export const SqlLive = PgClient.layerConfig({ url: Config.Redacted("DATABASE_URL") });
+
+type Shared = Layer.Success<typeof SharedLive>;
+
+/** The member of staff domain tests run as. */
+export const testUser = new StaffUser({
+  id: "zz-test-user",
+  email: "zz-test@rlpackaging.ca",
+  name: "ZZ Test",
+});
+
+/**
+ * Signs every call in as `testUser`, so domain tests need no headers. Tests of sign-in
+ * itself use the real `AuthenticationLive` with `signedIn` (customers.test.ts).
+ */
+export const TestAuthentication = Layer.succeed(Authentication, (effect) =>
+  Effect.provideService(effect, CurrentUser, testUser),
+);
+
+/** Calls made as `testUser`, the way the website's `/rpc` proxy sends them. */
+export const signedIn = RpcClient.withHeaders({
+  [STAFF_USER_HEADER]: JSON.stringify(testUser),
+});
+
+/**
+ * Handlers under test, signed in as `testUser`, with the shared services (Sequences,
+ * References, StockLedger) and the SqlClient provided and also exposed to the test body,
+ * for `layer(testLayer(...))`.
+ */
+export const testLayer = <A, E>(handlers: Layer.Layer<A, E, SqlClient.SqlClient | Shared>) =>
+  Layer.merge(handlers, TestAuthentication).pipe(
+    Layer.provideMerge(SharedLive),
+    Layer.provideMerge(SqlLive),
+  );
+
+const alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+/** A fresh test code: "ZZ" + `prefix` + random characters, 10 chars total. */
+export const zz = (prefix = "") => {
+  let code = `ZZ${prefix}`.toUpperCase();
+  while (code.length < 10) code += alphabet[Math.floor(Math.random() * alphabet.length)];
+  return code.slice(0, 10);
+};
+
+const decodeId = Schema.decodeUnknownEffect(Schema.Array(Schema.Struct({ id: Schema.Int })));
+const firstId = <E, R>(rows: Effect.Effect<ReadonlyArray<unknown>, E, R>) =>
+  rows.pipe(
+    Effect.flatMap(decodeId),
+    Effect.map((r) => r[0]!.id),
+    Effect.orDie,
+  );
+
+/**
+ * SQL-level fixtures, so a domain's tests do not depend on another domain's RPCs. Each
+ * returns the natural key or id it created.
+ */
+export const fixtures = {
+  referenceCode: (kind: string, code: string, attributes: object = {}) =>
+    Effect.gen(function* () {
+      const sql = yield* SqlClient.SqlClient;
+      yield* sql`
+        INSERT INTO reference_codes (kind, code, description, attributes)
+        VALUES (${kind}, ${code}, ${`Test ${kind}`}, ${JSON.stringify(attributes)}::jsonb)
+        ON CONFLICT (kind, code) DO NOTHING
+      `.pipe(Effect.orDie);
+      return code;
+    }),
+
+  customer: (code = zz("C"), fields: { name?: string; taxCode?: string } = {}) =>
+    Effect.gen(function* () {
+      const sql = yield* SqlClient.SqlClient;
+      yield* sql`
+        INSERT INTO customers (code, name, tax_code)
+        VALUES (${code}, ${fields.name ?? "Test Customer"}, ${fields.taxCode ?? null})
+      `.pipe(Effect.orDie);
+      return code;
+    }),
+
+  supplier: (code = zz("S")) =>
+    Effect.gen(function* () {
+      const sql = yield* SqlClient.SqlClient;
+      yield* sql`INSERT INTO suppliers (code, name) VALUES (${code}, 'Test Supplier')`.pipe(
+        Effect.orDie,
+      );
+      return code;
+    }),
+
+  /** A machine with costing figures; returns its code. */
+  machine: (code = zz("").slice(0, 6)) =>
+    Effect.gen(function* () {
+      const sql = yield* SqlClient.SqlClient;
+      yield* sql`
+        INSERT INTO machines (code, description, operators, run_speed, setup_minutes, labour_rate)
+        VALUES (${code}, 'Test machine', 2, 1000, 30, 80)
+      `.pipe(Effect.orDie);
+      return code;
+    }),
+
+  /**
+   * A spec (version 1) for a customer with quantity breaks 500 and 1000 priced 2.00 and
+   * 1.50 each, and a route of `machines` at seq 20, 30, ... Status defaults to approved.
+   */
+  spec: (
+    customerCode: string,
+    options: { machines?: ReadonlyArray<string>; status?: string; boughtIn?: boolean } = {},
+  ) =>
+    Effect.gen(function* () {
+      const sql = yield* SqlClient.SqlClient;
+      const specId = yield* firstId(sql`
+        INSERT INTO specs (spec_no, customer_code) VALUES (next_number('spec'), ${customerCode})
+        RETURNING id
+      `);
+      const specVersionId = yield* firstId(sql`
+        INSERT INTO spec_versions (spec_id, version_no, status, description, length_16ths,
+                                   width_16ths, depth_16ths, blank_width_16ths,
+                                   blank_length_16ths, bought_in)
+        VALUES (${specId}, 1, ${options.status ?? "approved"}, 'Test RSC', 192, 160, 128,
+                293, 736, ${options.boughtIn ?? false})
+        RETURNING id
+      `);
+      yield* sql`
+        INSERT INTO spec_qty_breaks (spec_version_id, seq, quantity, total_cost_per_1000, markup_pct, price_each)
+        VALUES (${specVersionId}, 1, 500, 1300, 53.85, 2.00), (${specVersionId}, 2, 1000, 1000, 50, 1.50)
+      `.pipe(Effect.orDie);
+      let seq = 20;
+      for (const machine of options.machines ?? []) {
+        yield* sql`
+          INSERT INTO spec_route_ops (spec_version_id, seq, machine_code, setup_minutes, run_speed, operators)
+          VALUES (${specVersionId}, ${seq}, ${machine}, 30, 1000, 2)
+        `.pipe(Effect.orDie);
+        seq += 10;
+      }
+      const rows = yield* sql<{
+        specNo: number;
+      }>`SELECT spec_no AS "specNo" FROM specs WHERE id = ${specId}`.pipe(Effect.orDie);
+      return { specId, specVersionId, specNo: rows[0]!.specNo };
+    }),
+
+  /** A finished part for a spec version ("<spec_no>.001"). */
+  finishedPart: (specVersionId: number, customerCode: string) =>
+    Effect.gen(function* () {
+      const sql = yield* SqlClient.SqlClient;
+      return yield* firstId(sql`
+        INSERT INTO parts (part_no, kind, description, spec_version_id, customer_code)
+        SELECT s.spec_no::text || '.' || lpad(v.version_no::text, 3, '0'), 'finished',
+               v.description, v.id, ${customerCode}
+        FROM spec_versions v JOIN specs s ON s.id = v.spec_id WHERE v.id = ${specVersionId}
+        RETURNING id
+      `);
+    }),
+
+  /** A board material and a stock-board part of it (48" x 80" by default). */
+  boardPart: (grade = zz("G"), deckle16 = 768, chop16 = 1280) =>
+    Effect.gen(function* () {
+      const sql = yield* SqlClient.SqlClient;
+      const materialId = yield* firstId(sql`
+        INSERT INTO materials (grade, description) VALUES (${grade}, 'Test board') RETURNING id
+      `);
+      const partId = yield* firstId(sql`
+        INSERT INTO parts (part_no, kind, description, material_id, deckle_16ths, chop_16ths,
+                           is_stock_board, sheet_cost)
+        VALUES (${`${grade}-${String(deckle16).padStart(4, "0")}x${String(chop16).padStart(4, "0")}`},
+                'board', 'Test sheet', ${materialId}, ${deckle16}, ${chop16}, true, 3.22)
+        RETURNING id
+      `);
+      return { materialId, partId };
+    }),
+};

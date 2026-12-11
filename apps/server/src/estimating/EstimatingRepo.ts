@@ -1,0 +1,674 @@
+import {
+  AlreadyExists,
+  CalendarDay,
+  type CreateMachineInput,
+  type CreateMaterialInput,
+  type CreateStyleInput,
+  Flute,
+  type IsoDate,
+  Machine,
+  type MachineCapability,
+  Material,
+  NotFound,
+  Style,
+  StyleDetail,
+  StyleRouteOp,
+  type StyleRouteOpInput,
+  SupplierMaterial,
+  type UnknownReference,
+  type UpdateMachineInput,
+  type UpdateMaterialInput,
+  type UpdateStyleInput,
+  type UpsertSupplierMaterialInput,
+  ValidationFailed,
+} from "@rl-one/domain";
+import * as Arr from "effect/Array";
+import * as Context from "effect/Context";
+import * as Effect from "effect/Effect";
+import * as Layer from "effect/Layer";
+import * as Schema from "effect/Schema";
+import * as SqlClient from "effect/sql/SqlClient";
+import { References } from "../shared/index.ts";
+import { RouteOps } from "./RouteOps.ts";
+import { decodeRows, toColumns } from "./sqlSupport.ts";
+
+export interface FlutePatch {
+  readonly code: string;
+  readonly description?: string;
+  readonly glueFlap16ths?: number;
+  readonly thickness16ths?: number;
+  readonly stackHeight?: number;
+  readonly active?: boolean;
+}
+
+export interface CalendarDayInput {
+  readonly machineCode?: string;
+  readonly day: IsoDate;
+  readonly hours: number;
+  readonly note?: string;
+}
+
+export interface CalendarQuery {
+  readonly machineCode?: string;
+  readonly includePlant?: boolean;
+  readonly from?: IsoDate;
+  readonly to?: IsoDate;
+}
+
+const fluteColumns = {
+  description: "description",
+  glueFlap16ths: "glue_flap_16ths",
+  thickness16ths: "thickness_16ths",
+  stackHeight: "stack_height",
+  active: "active",
+};
+
+const styleColumns = {
+  description: "description",
+  flapRequired: "flap_required",
+  twoDimensional: "two_dimensional",
+  manualDimensions: "manual_dimensions",
+  nonCorrugated: "non_corrugated",
+  minJobValue: "min_job_value",
+  live: "live",
+};
+
+const materialColumns = {
+  grade: "grade",
+  fluteCode: "flute_code",
+  description: "description",
+  lbsPerMsf: "lbs_per_msf",
+  active: "active",
+};
+
+const machineColumns = {
+  description: "description",
+  operationCode: "operation_code",
+  costCentreCode: "cost_centre_code",
+  operators: "operators",
+  runSpeed: "run_speed",
+  setupMinutes: "setup_minutes",
+  hoursPerDay: "hours_per_day",
+  labourRate: "labour_rate",
+  variableRate: "variable_rate",
+  fixedRate: "fixed_rate",
+  minOrderQty: "min_order_qty",
+  minOrderPenalty: "min_order_penalty",
+  boardWastePct: "board_waste_pct",
+  capabilities: "capabilities",
+  planningResourceCode: "planning_resource_code",
+  isPlanningResource: "is_planning_resource",
+  planningSeq: "planning_seq",
+  active: "active",
+};
+
+type Errors = NotFound | UnknownReference | ValidationFailed;
+
+/**
+ * Estimating master data: flutes, styles and their standard routes, board materials and
+ * supplier prices, machines, and the plant/machine calendar.
+ */
+export class EstimatingRepo extends Context.Service<
+  EstimatingRepo,
+  {
+    readonly listFlutes: (includeInactive: boolean) => Effect.Effect<ReadonlyArray<Flute>>;
+    readonly upsertFlute: (input: FlutePatch) => Effect.Effect<Flute>;
+
+    readonly listStyles: (query: {
+      readonly styleNo?: string;
+      readonly fluteCode?: string;
+      readonly includeRetired?: boolean;
+    }) => Effect.Effect<ReadonlyArray<Style>>;
+    readonly getStyle: (id: number) => Effect.Effect<StyleDetail, NotFound>;
+    readonly createStyle: (
+      input: CreateStyleInput,
+    ) => Effect.Effect<StyleDetail, AlreadyExists | Errors>;
+    readonly updateStyle: (input: UpdateStyleInput) => Effect.Effect<StyleDetail, NotFound>;
+    readonly setStyleRoute: (
+      id: number,
+      route: ReadonlyArray<StyleRouteOpInput>,
+    ) => Effect.Effect<StyleDetail, Errors>;
+
+    readonly listMaterials: (query: {
+      readonly search?: string;
+      readonly fluteCode?: string;
+      readonly includeInactive?: boolean;
+    }) => Effect.Effect<ReadonlyArray<Material>>;
+    readonly createMaterial: (
+      input: CreateMaterialInput,
+    ) => Effect.Effect<Material, AlreadyExists | NotFound>;
+    readonly updateMaterial: (
+      input: UpdateMaterialInput,
+    ) => Effect.Effect<Material, AlreadyExists | NotFound>;
+
+    readonly listSupplierMaterials: (query: {
+      readonly materialId?: number;
+      readonly supplierCode?: string;
+      readonly includeInactive?: boolean;
+    }) => Effect.Effect<ReadonlyArray<SupplierMaterial>>;
+    readonly upsertSupplierMaterial: (
+      input: UpsertSupplierMaterialInput,
+    ) => Effect.Effect<SupplierMaterial, Errors>;
+
+    readonly listMachines: (query: {
+      readonly includeInactive?: boolean;
+      readonly capability?: MachineCapability;
+      readonly planningResourcesOnly?: boolean;
+    }) => Effect.Effect<ReadonlyArray<Machine>>;
+    readonly getMachine: (code: string) => Effect.Effect<Machine, NotFound>;
+    readonly createMachine: (
+      input: CreateMachineInput,
+    ) => Effect.Effect<Machine, AlreadyExists | Errors>;
+    readonly updateMachine: (input: UpdateMachineInput) => Effect.Effect<Machine, Errors>;
+
+    readonly listCalendarDays: (
+      query: CalendarQuery,
+    ) => Effect.Effect<ReadonlyArray<CalendarDay>, NotFound>;
+    readonly setCalendarDay: (input: CalendarDayInput) => Effect.Effect<CalendarDay, NotFound>;
+    readonly deleteCalendarDay: (id: number) => Effect.Effect<void, NotFound>;
+  }
+>()("rl-one/estimating/EstimatingRepo") {
+  static readonly layer = Layer.effect(
+    EstimatingRepo,
+    Effect.gen(function* () {
+      const sql = yield* SqlClient.SqlClient;
+      const references = yield* References;
+      const routeOps = yield* RouteOps;
+
+      const transaction = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
+        sql.withTransaction(effect).pipe(Effect.catchTag("SqlError", Effect.die));
+
+      const decodeFlutes = decodeRows(Flute);
+      const decodeStyles = decodeRows(Style);
+      const decodeRouteOps = decodeRows(StyleRouteOp);
+      const decodeMaterials = decodeRows(Material);
+      const decodeSupplierMaterials = decodeRows(SupplierMaterial);
+      const decodeMachines = decodeRows(Machine);
+      const decodeCalendarDays = decodeRows(CalendarDay);
+      const decodeIds = decodeRows(Schema.Struct({ id: Schema.Int }));
+
+      const exists = (statement: Effect.Effect<ReadonlyArray<unknown>, unknown>) =>
+        statement.pipe(
+          Effect.map((rows) => rows.length > 0),
+          Effect.orDie,
+        );
+
+      // -- Flutes ---------------------------------------------------------------------
+
+      const fluteSelect = sql`
+        SELECT code, description, glue_flap_16ths AS "glueFlap16ths",
+               thickness_16ths AS "thickness16ths", stack_height AS "stackHeight", active
+        FROM flutes
+      `;
+
+      const listFlutes = Effect.fn("EstimatingRepo.listFlutes")(function* (
+        includeInactive: boolean,
+      ) {
+        return yield* decodeFlutes(sql`
+          ${fluteSelect} WHERE ${includeInactive ? sql`true` : sql`active`} ORDER BY code
+        `);
+      });
+
+      const requireFlute = Effect.fn("EstimatingRepo.requireFlute")(function* (code: string) {
+        const found = yield* exists(sql`SELECT 1 FROM flutes WHERE code = ${code}`);
+        if (!found) return yield* new NotFound({ entity: "Flute", key: code });
+      });
+
+      const upsertFlute = Effect.fn("EstimatingRepo.upsertFlute")(function* (input: FlutePatch) {
+        const patch = toColumns(input, fluteColumns);
+        const onConflict =
+          Object.keys(patch).length === 0
+            ? sql`DO NOTHING`
+            : sql`DO UPDATE SET ${sql.update(patch)}`;
+        yield* sql`
+          INSERT INTO flutes ${sql.insert({ code: input.code, ...patch })}
+          ON CONFLICT (code) ${onConflict}
+        `.pipe(Effect.orDie);
+        const [flute] = yield* decodeFlutes(sql`${fluteSelect} WHERE code = ${input.code}`);
+        return flute!;
+      });
+
+      // -- Styles ---------------------------------------------------------------------
+
+      const styleSelect = sql`
+        SELECT id, style_no AS "styleNo", flute_code AS "fluteCode", description,
+               flap_required AS "flapRequired", two_dimensional AS "twoDimensional",
+               manual_dimensions AS "manualDimensions", non_corrugated AS "nonCorrugated",
+               min_job_value::float8 AS "minJobValue", live
+        FROM styles
+      `;
+
+      const listStyles = Effect.fn("EstimatingRepo.listStyles")(function* (query: {
+        readonly styleNo?: string;
+        readonly fluteCode?: string;
+        readonly includeRetired?: boolean;
+      }) {
+        const where = sql.and([
+          query.styleNo === undefined ? sql`true` : sql`style_no = ${query.styleNo}`,
+          query.fluteCode === undefined ? sql`true` : sql`flute_code = ${query.fluteCode}`,
+          query.includeRetired ? sql`true` : sql`live`,
+        ]);
+        return yield* decodeStyles(
+          sql`${styleSelect} WHERE ${where} ORDER BY style_no, flute_code`,
+        );
+      });
+
+      const getStyle = Effect.fn("EstimatingRepo.getStyle")(function* (id: number) {
+        const [style] = yield* decodeStyles(sql`${styleSelect} WHERE id = ${id}`);
+        if (!style) return yield* new NotFound({ entity: "Style", key: String(id) });
+        const route = yield* decodeRouteOps(sql`
+          SELECT seq, machine_code AS "machineCode", operation_code AS "operationCode",
+                 setup_minutes AS "setupMinutes", run_speed::float8 AS "runSpeed", operators
+          FROM style_route_ops WHERE style_id = ${id} ORDER BY seq
+        `);
+        return new StyleDetail({ ...style, route });
+      });
+
+      const writeStyleRoute = Effect.fn("EstimatingRepo.writeStyleRoute")(function* (
+        id: number,
+        route: ReadonlyArray<StyleRouteOpInput>,
+      ) {
+        const ops = yield* routeOps.resolve(route);
+        yield* sql`DELETE FROM style_route_ops WHERE style_id = ${id}`.pipe(Effect.orDie);
+        const rows: Array<Record<string, unknown>> = ops.map((op) => ({
+          style_id: id,
+          seq: op.seq,
+          machine_code: op.machine_code,
+          operation_code: op.operation_code,
+          setup_minutes: op.setup_minutes,
+          run_speed: op.run_speed,
+          operators: op.operators,
+        }));
+        if (Arr.isReadonlyArrayNonEmpty(rows)) {
+          yield* sql`INSERT INTO style_route_ops ${sql.insert(rows)}`.pipe(Effect.orDie);
+        }
+      });
+
+      const createStyle = Effect.fn("EstimatingRepo.createStyle")(function* (
+        input: CreateStyleInput,
+      ) {
+        const id = yield* transaction(
+          Effect.gen(function* () {
+            yield* requireFlute(input.fluteCode);
+            const taken = yield* exists(sql`
+              SELECT 1 FROM styles WHERE style_no = ${input.styleNo} AND flute_code = ${input.fluteCode}
+            `);
+            if (taken) {
+              return yield* new AlreadyExists({
+                entity: "Style",
+                key: `${input.styleNo}/${input.fluteCode}`,
+              });
+            }
+            const [row] = yield* decodeIds(sql`
+              INSERT INTO styles ${sql.insert({
+                style_no: input.styleNo,
+                flute_code: input.fluteCode,
+                ...toColumns(input, styleColumns),
+              })}
+              RETURNING id
+            `);
+            if (input.route) yield* writeStyleRoute(row!.id, input.route);
+            return row!.id;
+          }),
+        );
+        return yield* getStyle(id).pipe(Effect.orDie);
+      });
+
+      const updateStyle = Effect.fn("EstimatingRepo.updateStyle")(function* (
+        input: UpdateStyleInput,
+      ) {
+        const patch = toColumns(input, styleColumns);
+        if (Object.keys(patch).length > 0) {
+          yield* sql`UPDATE styles SET ${sql.update(patch)} WHERE id = ${input.id}`.pipe(
+            Effect.orDie,
+          );
+        }
+        return yield* getStyle(input.id);
+      });
+
+      const setStyleRoute = Effect.fn("EstimatingRepo.setStyleRoute")(function* (
+        id: number,
+        route: ReadonlyArray<StyleRouteOpInput>,
+      ) {
+        yield* transaction(
+          Effect.gen(function* () {
+            const found = yield* exists(sql`SELECT 1 FROM styles WHERE id = ${id} FOR UPDATE`);
+            if (!found) return yield* new NotFound({ entity: "Style", key: String(id) });
+            yield* writeStyleRoute(id, route);
+          }),
+        );
+        return yield* getStyle(id);
+      });
+
+      // -- Materials ------------------------------------------------------------------
+
+      const materialSelect = sql`
+        SELECT id, grade, flute_code AS "fluteCode", description,
+               lbs_per_msf::float8 AS "lbsPerMsf", active
+        FROM materials
+      `;
+
+      const listMaterials = Effect.fn("EstimatingRepo.listMaterials")(function* (query: {
+        readonly search?: string;
+        readonly fluteCode?: string;
+        readonly includeInactive?: boolean;
+      }) {
+        const where = sql.and([
+          query.search === undefined
+            ? sql`true`
+            : sql`(grade ILIKE ${`%${query.search}%`} OR description ILIKE ${`%${query.search}%`})`,
+          query.fluteCode === undefined ? sql`true` : sql`flute_code = ${query.fluteCode}`,
+          query.includeInactive ? sql`true` : sql`active`,
+        ]);
+        return yield* decodeMaterials(sql`${materialSelect} WHERE ${where} ORDER BY grade`);
+      });
+
+      const getMaterial = Effect.fn("EstimatingRepo.getMaterial")(function* (id: number) {
+        const [material] = yield* decodeMaterials(sql`${materialSelect} WHERE id = ${id}`);
+        if (!material) return yield* new NotFound({ entity: "Material", key: String(id) });
+        return material;
+      });
+
+      const gradeTaken = (grade: string, exceptId: number) =>
+        exists(sql`SELECT 1 FROM materials WHERE grade = ${grade} AND id <> ${exceptId}`);
+
+      const createMaterial = Effect.fn("EstimatingRepo.createMaterial")(function* (
+        input: CreateMaterialInput,
+      ) {
+        if (input.fluteCode) yield* requireFlute(input.fluteCode);
+        if (yield* gradeTaken(input.grade, 0)) {
+          return yield* new AlreadyExists({ entity: "Material", key: input.grade });
+        }
+        const [row] = yield* decodeIds(sql`
+          INSERT INTO materials ${sql.insert(toColumns(input, materialColumns))} RETURNING id
+        `);
+        return yield* getMaterial(row!.id);
+      });
+
+      const updateMaterial = Effect.fn("EstimatingRepo.updateMaterial")(function* (
+        input: UpdateMaterialInput,
+      ) {
+        yield* getMaterial(input.id);
+        if (input.fluteCode) yield* requireFlute(input.fluteCode);
+        if (input.grade !== undefined && (yield* gradeTaken(input.grade, input.id))) {
+          return yield* new AlreadyExists({ entity: "Material", key: input.grade });
+        }
+        const patch = toColumns(input, materialColumns);
+        if (Object.keys(patch).length > 0) {
+          yield* sql`UPDATE materials SET ${sql.update(patch)} WHERE id = ${input.id}`.pipe(
+            Effect.orDie,
+          );
+        }
+        return yield* getMaterial(input.id);
+      });
+
+      // -- Supplier materials ---------------------------------------------------------
+
+      const supplierMaterialSelect = sql`
+        SELECT sm.id, sm.material_id AS "materialId", m.grade, sm.supplier_code AS "supplierCode",
+               sm.supplier_ref AS "supplierRef", sm.currency_code AS "currencyCode",
+               sm.transport_cost::float8 AS "transportCost", sm.active,
+               coalesce((
+                 SELECT json_agg(json_build_object(
+                          'fromFt2', b.from_ft2::float8, 'toFt2', b.to_ft2::float8,
+                          'pricePerMsf', b.price_per_msf::float8) ORDER BY b.band_no)
+                 FROM supplier_material_price_bands b WHERE b.supplier_material_id = sm.id
+               ), '[]'::json) AS bands
+        FROM supplier_materials sm JOIN materials m ON m.id = sm.material_id
+      `;
+
+      const listSupplierMaterials = Effect.fn("EstimatingRepo.listSupplierMaterials")(
+        function* (query: {
+          readonly materialId?: number;
+          readonly supplierCode?: string;
+          readonly includeInactive?: boolean;
+        }) {
+          const where = sql.and([
+            query.materialId === undefined ? sql`true` : sql`sm.material_id = ${query.materialId}`,
+            query.supplierCode === undefined
+              ? sql`true`
+              : sql`sm.supplier_code = ${query.supplierCode}`,
+            query.includeInactive ? sql`true` : sql`sm.active`,
+          ]);
+          return yield* decodeSupplierMaterials(
+            sql`${supplierMaterialSelect} WHERE ${where} ORDER BY m.grade, sm.supplier_code`,
+          );
+        },
+      );
+
+      const upsertSupplierMaterial = Effect.fn("EstimatingRepo.upsertSupplierMaterial")(function* (
+        input: UpsertSupplierMaterialInput,
+      ) {
+        const bands = input.bands;
+        if (bands) {
+          for (const [i, band] of bands.entries()) {
+            if (band.toFt2 < band.fromFt2) {
+              return yield* new ValidationFailed({
+                message: `Price band ${i + 1}: to ft² is below from ft²`,
+              });
+            }
+            const previous = bands[i - 1];
+            if (previous && band.fromFt2 < previous.toFt2) {
+              return yield* new ValidationFailed({
+                message: `Price band ${i + 1} overlaps band ${i}: bands must ascend`,
+              });
+            }
+          }
+        }
+        const id = yield* transaction(
+          Effect.gen(function* () {
+            yield* getMaterial(input.materialId);
+            const supplier = yield* exists(
+              sql`SELECT 1 FROM suppliers WHERE code = ${input.supplierCode}`,
+            );
+            if (!supplier) {
+              return yield* new NotFound({ entity: "Supplier", key: input.supplierCode });
+            }
+            yield* references.check("currencyCode", "currency", input.currencyCode);
+            const patch = toColumns(input, {
+              supplierRef: "supplier_ref",
+              currencyCode: "currency_code",
+              transportCost: "transport_cost",
+              active: "active",
+            });
+            const onConflict =
+              Object.keys(patch).length === 0
+                ? sql`DO UPDATE SET material_id = EXCLUDED.material_id`
+                : sql`DO UPDATE SET ${sql.update(patch)}`;
+            const [row] = yield* decodeIds(sql`
+                INSERT INTO supplier_materials ${sql.insert({
+                  material_id: input.materialId,
+                  supplier_code: input.supplierCode,
+                  ...patch,
+                })}
+                ON CONFLICT (material_id, supplier_code) ${onConflict}
+                RETURNING id
+              `);
+            const id = row!.id;
+            if (bands) {
+              yield* sql`
+                  DELETE FROM supplier_material_price_bands WHERE supplier_material_id = ${id}
+                `.pipe(Effect.orDie);
+              const rows: Array<Record<string, unknown>> = bands.map((band, i) => ({
+                supplier_material_id: id,
+                band_no: i + 1,
+                from_ft2: band.fromFt2,
+                to_ft2: band.toFt2,
+                price_per_msf: band.pricePerMsf,
+              }));
+              if (Arr.isReadonlyArrayNonEmpty(rows)) {
+                yield* sql`INSERT INTO supplier_material_price_bands ${sql.insert(rows)}`.pipe(
+                  Effect.orDie,
+                );
+              }
+            }
+            return id;
+          }),
+        );
+        const [result] = yield* decodeSupplierMaterials(
+          sql`${supplierMaterialSelect} WHERE sm.id = ${id}`,
+        );
+        return result!;
+      });
+
+      // -- Machines -------------------------------------------------------------------
+
+      const machineSelect = sql`
+        SELECT code, description, operation_code AS "operationCode",
+               cost_centre_code AS "costCentreCode", operators, run_speed::float8 AS "runSpeed",
+               setup_minutes AS "setupMinutes", hours_per_day::float8 AS "hoursPerDay",
+               labour_rate::float8 AS "labourRate", variable_rate::float8 AS "variableRate",
+               fixed_rate::float8 AS "fixedRate", min_order_qty AS "minOrderQty",
+               min_order_penalty::float8 AS "minOrderPenalty",
+               board_waste_pct::float8 AS "boardWastePct", capabilities,
+               planning_resource_code AS "planningResourceCode",
+               is_planning_resource AS "isPlanningResource", planning_seq AS "planningSeq", active
+        FROM machines
+      `;
+
+      const listMachines = Effect.fn("EstimatingRepo.listMachines")(function* (query: {
+        readonly includeInactive?: boolean;
+        readonly capability?: MachineCapability;
+        readonly planningResourcesOnly?: boolean;
+      }) {
+        const where = sql.and([
+          query.includeInactive ? sql`true` : sql`active`,
+          query.capability === undefined
+            ? sql`true`
+            : sql`${query.capability} = ANY (capabilities)`,
+          query.planningResourcesOnly ? sql`is_planning_resource` : sql`true`,
+        ]);
+        return yield* decodeMachines(sql`${machineSelect} WHERE ${where} ORDER BY code`);
+      });
+
+      const getMachine = Effect.fn("EstimatingRepo.getMachine")(function* (code: string) {
+        const [machine] = yield* decodeMachines(sql`${machineSelect} WHERE code = ${code}`);
+        if (!machine) return yield* new NotFound({ entity: "Machine", key: code });
+        return machine;
+      });
+
+      const machinePatch = Effect.fn("EstimatingRepo.machinePatch")(function* (
+        code: string,
+        input: Omit<UpdateMachineInput, "code">,
+      ) {
+        yield* references.check("operationCode", "operation_code", input.operationCode);
+        yield* references.check("costCentreCode", "cost_centre", input.costCentreCode);
+        const resource = input.planningResourceCode;
+        if (resource !== undefined && resource !== null) {
+          if (resource === code) {
+            return yield* new ValidationFailed({
+              message: "A machine cannot be its own planning resource",
+            });
+          }
+          yield* getMachine(resource);
+        }
+        const patch = toColumns(input, machineColumns);
+        if (input.capabilities) patch.capabilities = [...new Set(input.capabilities)];
+        return patch;
+      });
+
+      const createMachine = Effect.fn("EstimatingRepo.createMachine")(function* (
+        input: CreateMachineInput,
+      ) {
+        const taken = yield* exists(sql`SELECT 1 FROM machines WHERE code = ${input.code}`);
+        if (taken) return yield* new AlreadyExists({ entity: "Machine", key: input.code });
+        const patch = yield* machinePatch(input.code, input);
+        yield* sql`INSERT INTO machines ${sql.insert({ code: input.code, ...patch })}`.pipe(
+          Effect.orDie,
+        );
+        return yield* getMachine(input.code);
+      });
+
+      const updateMachine = Effect.fn("EstimatingRepo.updateMachine")(function* (
+        input: UpdateMachineInput,
+      ) {
+        yield* getMachine(input.code);
+        const patch = yield* machinePatch(input.code, input);
+        if (Object.keys(patch).length > 0) {
+          yield* sql`UPDATE machines SET ${sql.update(patch)} WHERE code = ${input.code}`.pipe(
+            Effect.orDie,
+          );
+        }
+        return yield* getMachine(input.code);
+      });
+
+      // -- Calendar -------------------------------------------------------------------
+
+      const calendarSelect = sql`
+        SELECT id, machine_code AS "machineCode", day::text AS day, hours::float8 AS hours, note
+        FROM calendar_days
+      `;
+
+      const listCalendarDays = Effect.fn("EstimatingRepo.listCalendarDays")(function* (
+        query: CalendarQuery,
+      ) {
+        if (query.machineCode !== undefined) yield* getMachine(query.machineCode);
+        const owner =
+          query.machineCode === undefined
+            ? sql`machine_code IS NULL`
+            : query.includePlant
+              ? sql`(machine_code = ${query.machineCode} OR machine_code IS NULL)`
+              : sql`machine_code = ${query.machineCode}`;
+        const where = sql.and([
+          owner,
+          query.from === undefined ? sql`true` : sql`day >= ${query.from}::date`,
+          query.to === undefined ? sql`true` : sql`day <= ${query.to}::date`,
+        ]);
+        return yield* decodeCalendarDays(
+          sql`${calendarSelect} WHERE ${where} ORDER BY day, machine_code NULLS FIRST`,
+        );
+      });
+
+      const setCalendarDay = Effect.fn("EstimatingRepo.setCalendarDay")(function* (
+        input: CalendarDayInput,
+      ) {
+        if (input.machineCode !== undefined) yield* getMachine(input.machineCode);
+        const keepNote = input.note === undefined;
+        const [row] = yield* decodeIds(sql`
+          INSERT INTO calendar_days (machine_code, day, hours, note)
+          VALUES (${input.machineCode ?? null}, ${input.day}::date, ${input.hours},
+                  ${input.note ?? ""})
+          ON CONFLICT ((coalesce(machine_code, '')), day) DO UPDATE
+            SET hours = EXCLUDED.hours,
+                note = CASE WHEN ${keepNote} THEN calendar_days.note ELSE EXCLUDED.note END
+          RETURNING id
+        `);
+        const [day] = yield* decodeCalendarDays(sql`${calendarSelect} WHERE id = ${row!.id}`);
+        return day!;
+      });
+
+      const deleteCalendarDay = Effect.fn("EstimatingRepo.deleteCalendarDay")(function* (
+        id: number,
+      ) {
+        const deleted = yield* decodeIds(
+          sql`DELETE FROM calendar_days WHERE id = ${id} RETURNING id`,
+        );
+        if (deleted.length === 0) {
+          return yield* new NotFound({ entity: "CalendarDay", key: String(id) });
+        }
+      });
+
+      return EstimatingRepo.of({
+        listFlutes,
+        upsertFlute,
+        listStyles,
+        getStyle,
+        createStyle,
+        updateStyle,
+        setStyleRoute,
+        listMaterials,
+        createMaterial,
+        updateMaterial,
+        listSupplierMaterials,
+        upsertSupplierMaterial,
+        listMachines,
+        getMachine,
+        createMachine,
+        updateMachine,
+        listCalendarDays,
+        setCalendarDay,
+        deleteCalendarDay,
+      });
+    }),
+  );
+}

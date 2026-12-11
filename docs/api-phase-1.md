@@ -1,0 +1,276 @@
+# Phase 1 API
+
+The backend is one Effect RPC contract, `RlOneRpcs` in `packages/domain`, served at
+`POST /rpc`. Phase 1 covers the order-to-cash and buy-to-stock backbone: every record a user
+keys in OrderlineBOX today, and every state change between enquiry and invoice. It has no UI
+of its own; screens call these RPCs through `apps/web/src/rpc-client.ts`.
+
+The [function inventory](function-inventory.md) and [functional specs](functional/) say what
+each old program did. "Left for later" at the end lists what Phase 1 does not build.
+
+## Conventions
+
+- **One group per area.** Each area has `packages/domain/src/<Area>.ts` (schemas, errors, its
+  `RpcGroup`) and `apps/server/src/<area>/` (services written against `SqlClient`, and a thin
+  `handlers.ts`). `Rpcs.ts` and `apps/server/src/handlers.ts` merge the groups. RPC names are
+  unique across groups.
+- **Keys.** Customers and suppliers by account code; specs by `specNo` (+ `versionNo`, default
+  latest); orders, works orders, POs, GRNs, despatches and invoices by their document numbers;
+  everything else by a numeric `id`.
+- **Numbers.** Document numbers come from `Sequences.next` inside the transaction that writes
+  the document, so they are gap-free: spec 200000+, sales order 300000+, POs 40000+ (bought-in),
+  50000+ (sundry), 70000+ (board), despatch note = invoice 500000+, manual invoice 700000+,
+  credit note 900000+.
+- **Wire types.** Dates are `IsoDate` strings, instants are `Date`, money and quantities are
+  numbers, dimensions are integer sixteenths of an inch. Inputs: optional fields are
+  `Schema.optionalKey`; updates are patches (omit a field to keep it).
+- **Codes.** Fields that name a reference code (rep, unit, tax code, ...) are checked with
+  `References.check` and fail with `UnknownReference { field, value }`.
+- **Sign-in.** Every group is staff-only (`.middleware(Authentication)`) and fails with
+  `Unauthorized` without a signed-in user; handlers can read `CurrentUser`.
+- **Errors.** Shared tagged errors in `Common.ts`: `NotFound`, `UnknownReference`,
+  `InvalidState`, `ValidationFailed`, `AlreadyExists`, `InsufficientStock`. Database faults are
+  defects.
+- **Stock.** Only `StockLedger` changes pallet quantities; every change writes a
+  `stock_movements` row. Writes that move stock (goods-in, bookings, issues, despatch) take an
+  optional `idempotencyKey` so a retried request does not double the stock.
+- **Lists** take `limit` (default 100, max 500) and `offset`, newest or most urgent first.
+
+## Groups
+
+### Reference data: `ReferenceRpcs`
+
+The small code tables (reps, areas, classifications, sectors, enquiry sources, lapsed and lost
+reasons, outcomes, delivery codes, zones, CRM task types, units, pallet types, currencies, tax
+codes, operation codes, cost centres, outside processes, reasons, operators, warehouses,
+locations, standard PO notes, charge types) in one table keyed by `(kind, code)`, with typed
+attributes per kind (unit `perValue`, tax `ratePct`, classification margin range, delivery
+code price).
+
+| RPC | What |
+| --- | --- |
+| `listReferenceCodes` | Codes of one kind (active only unless asked). |
+| `upsertReferenceCode` | Add or change a code and its attributes. |
+| `setReferenceCodeActive` | Retire or restore a code (codes are never deleted). |
+| `listNumberSequences`, `setNumberSequence` | See and raise the next document numbers (to continue OrderlineBOX's series at cut-over; never lowered). |
+
+### Customers, prospects and CRM: `CustomerRpcs`
+
+Old programs: `SLPm010`, `PCKm006`, `PCKm008`, `SLPm011`, `PCKm015`, `PCKt001na`, `PCKe008`.
+
+| RPC | What |
+| --- | --- |
+| `listCustomers` | Search by code/name/postcode; filter by account type (customer/prospect), rep, inactive. |
+| `getCustomer` | Full account: address, codes, credit, tax, delivery restrictions, notes, sales diary. |
+| `createCustomer`, `updateCustomer` | Create (code must be free) and patch an account. |
+| `convertProspect` | Turn a prospect into a customer account. |
+| `listContacts`, `createContact`, `updateContact`, `deleteContact` | Contacts (surrogate ids, so renames are edits). |
+| `listDeliveryAddresses`, `createDeliveryAddress`, `updateDeliveryAddress` | Numbered delivery addresses with restrictions, delivery code and zone. |
+| `listCrmTasks`, `createCrmTask`, `updateCrmTask`, `completeCrmTask` | Follow-up tasks per account or spec; completing can raise the next task. "My CRM" is `listCrmTasks` by assignee. |
+
+### Suppliers: `SupplierRpcs`
+
+Old programs: `POPm004`, `POPm008`, `PCKt016x`.
+
+| RPC | What |
+| --- | --- |
+| `listSuppliers`, `getSupplier`, `createSupplier`, `updateSupplier` | Supplier accounts. |
+| `listSupplierContacts`, `createSupplierContact`, `updateSupplierContact`, `deleteSupplierContact` | Contacts. |
+| `listSupplierAddresses`, `createSupplierAddress`, `updateSupplierAddress` | Order / collection addresses. |
+
+### Estimating master data: `EstimatingRpcs`
+
+Old programs: `PCKm014`, `PCKm003`/`PCKm003d`, `PCKm001`, `WIPm002`, `WIPm016`, `PCKm023`.
+
+| RPC | What |
+| --- | --- |
+| `listFlutes`, `upsertFlute` | Flutes with glue flap, thickness, stack height. |
+| `listStyles`, `getStyle`, `createStyle`, `updateStyle`, `setStyleRoute` | Styles per flute with flags and the standard process route new specs copy. |
+| `listMaterials`, `createMaterial`, `updateMaterial` | Board grades. |
+| `listSupplierMaterials`, `upsertSupplierMaterial` | A grade from a supplier, with currency and up to 10 ft² price bands. |
+| `listMachines`, `getMachine`, `createMachine`, `updateMachine` | Machines with speeds, crew, rates, limits, capabilities, planning resource. |
+| `listCalendarDays`, `setCalendarDay`, `deleteCalendarDay` | Plant and per-machine working hours exceptions (holidays, closed days, overtime). |
+
+### Specifications and customer prices: `SpecRpcs`
+
+Old programs: `PCKt001` and its sub-screens (`a`, `d`, `dr`, `dcp`, `f`, `x`, `dx`), `PCKt015`,
+`PCKe006`, `PCKe027`, `PCKe023`.
+
+| RPC | What |
+| --- | --- |
+| `listSpecs` | Catalogue by customer, status, text; the approval queue is `status: unapproved`. |
+| `searchSpecsBySize` | Specs within a tolerance of L x W x D, any customer. |
+| `getSpec` | One version with quantity breaks, route, charges, and the list of versions. |
+| `createSpec` | New spec number, version 1, status pending; route copied from the style unless given. |
+| `updateSpecVersion` | Patch design fields of a version. |
+| `raiseSpecVersion` | Copy the latest version to a new one with a reason (existing orders keep theirs). |
+| `cloneSpec` | New spec from an existing one, optionally for another customer. |
+| `setSpecQtyBreaks` | Up to 10 breaks: cost snapshot, markup and approved price (either drives the other). |
+| `setSpecRoute`, `setSpecCharges` | Replace the process route / additional charges of a version. |
+| `setSpecStatus` | Pending, unapproved, approved, live, dead (+ lost reason) with allowed transitions. |
+| `archiveSpec` | Archive or restore. |
+| `listSpecSamples`, `createSpecSample`, `replySpecSample` | Sample requests and replies. |
+| `listCustomerPrices`, `setCustomerPriceBands`, `listCustomerPriceHistory` | Per-customer price bands for a part, with a reasoned history. |
+
+### Sales orders: `SalesOrderRpcs`
+
+Old programs: `PCKt001eb`, `PCKt014`/`PCKt014a`/`PCKt014x`, `PCKt030`, `PCKe004`, `PCKe005`,
+`PCKe010`, `SOPe017`.
+
+| RPC | What |
+| --- | --- |
+| `listSalesOrders` | Orders by customer, status, date. |
+| `listOrderLines` | Lines across orders: by customer, part/spec, outstanding only, due or entry dates. Covers orders by customer / by date, order history by spec, outstanding orders. |
+| `getSalesOrder` | Header, lines (with despatched quantity and works order), charges. |
+| `createOrderFromSpec` | Turn a quote into an order line in one transaction: new or existing order, line priced from the spec break or customer price, part and customer price created on the first order, works order with the spec route (sales + works / works only), spec set live, credit check (on stop refuses). |
+| `addOrderLine` | Repeat order of an existing part, priced from the customer's price bands; works order optional. |
+| `updateSalesOrder` | Customer PO, delivery address, special instructions. |
+| `updateOrderLine` | Quantity, price, dates, customer PO; quantity and due date flow to an unstarted works order. |
+| `cancelOrderLine` | Cancel a line with nothing despatched; cancels its unstarted works order. |
+| `setOrderCharges` | Extra charges (tooling, pallets, carriage), one-off or recurring. |
+
+### Production: `ProductionRpcs`
+
+Old programs: `PCKt024`/`PCKt001ej`/`ejx`/`ejn`, `PCKt003`, `PCKt036`, `PCKt011`, `PCKt037`,
+`PCKe026`, `PCKt020`/`PCKt020x`, `PCKe002`.
+
+| RPC | What |
+| --- | --- |
+| `listWorksOrders` | Jobs by status, customer, machine, due dates (outstanding job sheets, job status). |
+| `getWorksOrder` | Job with operations, bookings, material issued and stock produced. |
+| `createStockWorksOrder` | A job for stock (no order line). |
+| `updateWorksOrder` | Notes, special requirements, quantity, due date. |
+| `markJobSheetPrinted` | Record that the job sheet went to the floor. |
+| `addJobOperation`, `updateJobOperation`, `deleteJobOperation` | Edit a job's routing (operations with bookings cannot be deleted). |
+| `planOperation` | Set an operation's planned date and run order; snaps to a working day and can push later operations. |
+| `machineSchedule` | Planned operations per machine and day with hours and capacity (production plan, works order plan, machine view, work-to list). |
+| `bookProduction` | Good and scrap quantity, time and operator against an operation; booking the BTS operation puts finished stock on a pallet for the job. |
+| `correctBooking` | A correcting booking (bookings are never edited). |
+| `listBookings` | Bookings by machine, job or date (bookings by machine). |
+| `issueMaterial`, `reverseMaterialIssue` | Issue board from a pallet to a job, or return it. |
+| `completeOperation`, `completeWorksOrder`, `cancelWorksOrder` | Close out operations and jobs. |
+
+### Purchasing: `PurchasingRpcs`
+
+Old programs: `POPt001`, `PCKt005`, `PCKt016`, `PCKt018`, `PCKt006`, `PCKt008`, `PCKe007`,
+`PCKe019`.
+
+| RPC | What |
+| --- | --- |
+| `listPurchaseOrders` | POs by supplier, type, outstanding, date. |
+| `listPurchaseOrderLines` | Lines across POs: by supplier, part, job, due date, outstanding (PO order book, chase list, collection schedule). |
+| `getPurchaseOrder` | Header, lines with values and received quantities, receipts. |
+| `createPurchaseOrder` | Sundry, board (job or stock), stocked-product and back-to-back POs, numbered by type. |
+| `updatePurchaseOrder` | Notes, delivery, supplier address. |
+| `addPurchaseOrderLine`, `updatePurchaseOrderLine`, `completePurchaseOrderLine`, `cancelPurchaseOrderLine` | Line maintenance with the open / part received / complete states. |
+| `receiveGoods` | A GRN against PO lines; stocked lines become pallets at the PO price, job board is allocated to its job. |
+| `listGoodsReceipts`, `getGoodsReceipt` | Receipt history. |
+
+### Stock: `StockRpcs`
+
+Old programs: `PCKp046`, `PCKt001s`, `STKw002`, `PCKt010`, `PCKt012`, `PCKm007`.
+
+| RPC | What |
+| --- | --- |
+| `listParts`, `getPart` | Parts (finished, board, other) with physical, free, allocated and on-order quantities, and pallets. |
+| `createPart`, `updatePart` | Board sizes and other stocked items; minimum and re-order levels, sheet cost. |
+| `listPallets` | Pallets by part, job, location; free only. |
+| `adjustStock` | Add or remove stock with a reason. |
+| `transferStock` | Move stock from one part to another (e.g. to a new spec version). |
+| `allocatePallet` | Reserve a pallet for a job, or free it. |
+| `listStockMovements` | The stock audit. |
+| `stockValuation` | Quantity and value per part as at a date. |
+| `minimumStockList` | Parts below their minimum (free + on order). |
+
+### Despatch and invoicing: `DespatchRpcs`, `InvoiceRpcs`
+
+Old programs: `PCKt004`, `PCKt009`, `SOPe017`, `SOPe018`, `PCKm012`, `PCKe013`, `SOPe002`,
+`PCKt007`, `PCKt013`, `PCKs025`.
+
+| RPC | What |
+| --- | --- |
+| `listDespatchableLines` | Open order lines with their job's stock and the part's free stock (delivery requirements). |
+| `createDespatch` | Ship lines of one customer on one note; takes stock from pallets, closes lines, invoices goods and order charges with tax, all in one transaction. On-stop customers are refused. |
+| `cancelDespatch` | Undo a despatch whose invoice is not yet printed: stock back, invoice void. |
+| `listDespatches`, `getDespatch` | Despatch history and one note (bill of lading data). |
+| `listInvoices`, `getInvoice` | Invoices and credit notes by customer, type, status, date. |
+| `createManualInvoice` | An invoice with no despatch. |
+| `createCreditNote` | Credit lines of an invoice (never more than was invoiced). |
+| `markInvoicesPrinted`, `markInvoicesPosted` | Move invoices along awaiting print, printed, posted (to accounting). |
+| `voidInvoice` | Void an unprinted manual invoice or credit note. |
+
+## Left for later
+
+What Phase 1 does not build, and why. Each needs the owner's answers in the open questions of
+the functional specs, or depends on something Phase 1 lays down.
+
+**Cross-cutting**
+
+- **Roles, permissions and an audit log** (`UTLm001`/`UTLm002`, `PCKs026`). Every group
+  requires a signed-in member of staff ([auth.md](auth.md)), but any member of staff can call
+  any RPC: who may approve prices, issue invoices or adjust stock is not enforced yet.
+  Records do not yet say who created or changed them, and there is no audit log beyond the
+  stock ledger.
+- **Documents and email** (`PCKp004` quotations, acknowledgements, job sheets, bills of lading,
+  invoices, credit notes, POs, pallet labels `PCKp007`, `PCKz002`). Phase 1 stores the data each
+  document prints; rendering PDFs, labels and sending email come later.
+- **Attachments** (`PCKt001g` spec documents, artwork).
+- **Reports** (49 report screens and the CSV exports `PCKs011`, `PCKs013`, `SOPs016`, `PCKs023`,
+  `PCKs027`). The list RPCs cover the enquiry screens; sales, valuation and efficiency
+  reports and a report runner come later.
+- **Data migration from OrderlineBOX** (customers, specs with versions and prices, open orders,
+  stock). `setNumberSequence` is there so numbering can continue.
+
+**Estimating**
+
+- **The costing engine** (blank size from style formulas, board cost by area band and currency,
+  process cost from the route, charges, markup) and the style formula editor. Phase 1 stores
+  the blank size, cost snapshot, markup and approved price that staff enter; the engine fills
+  them later. Several of its inputs are unknown (minimum job value, uplift matrix, ink).
+- **System parameters** (`PCKs001`): the costing settings belong with the engine.
+- **Global price changes** (`PCKs005`, `PCKs021`, `PCKs010`, `PCKm004`, `PCKs008`, `PCKm011`)
+  and import costs (`PCKm009`, `PCKm010`).
+- **Origination / tooling register** (`PCKt001o`, `PCKe021`, `PCKe022`), spec cost history and
+  price audit (`PCKt001c`), deliver-to prices, board special prices, partition calculator,
+  supplier quote requests (`PCKt001dq`, `PCKp023`, `PCKp026`), bought-in components on specs
+  (`PCKt001db`).
+- **Spec drafts** (suspend/resume of an unsaved working copy) and bulk housekeeping (`PCKs004`
+  delete, `PCKs020` archive by date, `PCKs022` move a spec to another customer).
+- **Automatic CRM task on quote** (T1 after 5 days): needs the parameters above.
+
+**Sales**
+
+- **Customer portal** (`PCKt022`, `PCKt023`, `PCKm029`): off at RL; build only if wanted.
+- **Pro-forma orders and approval** (`PCKt021`), **call-off delivery schedules**
+  (`PCKt001es`), **multi-component orders**.
+- **Raising the job's board PO from Create Order** in the same call: Phase 1 raises it with
+  `createPurchaseOrder` linked to the works order.
+
+**Production**
+
+- **Machine run timers and live machine state** (`PCKt037` start/stop, downtime timers): Phase 1
+  takes hours on the booking.
+- **Automatic scheduler** (finite capacity, backward scheduling, what-if, arrears), drag-and-drop
+  sequencing for the whole factory. `planOperation` and `machineSchedule` cover manual planning.
+- **Quality / NCR reports** (`PCKt035`), quality checkpoints, shop-floor tablets, label printing.
+- **Board requirements and shortages** (`PCKe009`): the netting rules are unknown.
+
+**Purchasing and stock**
+
+- **Supplier invoice matching and posting** (`PCKt017`, `SAGEpops001`, `PCKp066`).
+- **Supplier returns and GRN reversal** (`PCKt001err`, `PCKt006` delete), **PO approval and
+  locking** (`PCKs016`), **PO progress chasing**, **collection trips**.
+- **Stocktakes** (`PCKs007`, `PCKs028`, count sheets and valuations), **multi-warehouse and
+  customer location stock** (`PCKt019`, `PCKp048`, `PCKp078`), barcode label ids.
+
+**Despatch, transport and finance**
+
+- **Transport** (`PCKm025`-`PCKm028`, `PCKm031`, `PCKe014`, `PCKe016`, `PCKe019`): drivers,
+  vehicles, zones, delivery and collection trips. The owner wants it; it is off today.
+- **Draft despatch** (`PCKt027`/`PCKt028`), **balance list** (`PCKt031`), despatch charges by
+  delivery code or zone.
+- **Accounting integration** (`SAGESOPs001`, `SAGESOPs008`, `PCKm008`, `PCKs013`): which
+  accounting system and file format is still open; `markInvoicesPosted` records the hand-off.
+  Customer balances from accounting, automatic credit control.
+- **Accounting calendar and period end** (`UTLm009`, `SOPe010`), **credit-check override**
+  (`PCKs017`), amending printed invoices (`PCKs025`).

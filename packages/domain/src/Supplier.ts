@@ -1,0 +1,221 @@
+import * as Rpc from "effect/rpc/Rpc";
+import * as RpcGroup from "effect/rpc/RpcGroup";
+import * as Schema from "effect/Schema";
+import { Authentication } from "./Auth.ts";
+import {
+  AccountCode,
+  AddressLines,
+  AlreadyExists,
+  Code,
+  InvalidState,
+  NotFound,
+  Paging,
+  RowId,
+  UnknownReference,
+} from "./Common.ts";
+
+/** Supplier account code: upper-case letters and digits, 1-10 chars. */
+export const SupplierCode = AccountCode;
+
+/** A supplier account. */
+export class Supplier extends Schema.Class<Supplier>("Supplier")({
+  code: SupplierCode,
+  name: Schema.String,
+  addressLines: AddressLines(6),
+  postcode: Schema.String,
+  phone: Schema.String,
+  fax: Schema.String,
+  email: Schema.String,
+  /** Where purchase orders are emailed. */
+  poEmail: Schema.String,
+  currencyCode: Code,
+  /** Purchase tax code. */
+  taxCode: Schema.NullOr(Code),
+  /** An outwork contractor (outside processes). */
+  isOutworker: Schema.Boolean,
+  notes: Schema.String,
+  inactive: Schema.Boolean,
+  createdAt: Schema.Date,
+  updatedAt: Schema.Date,
+}) {}
+
+const SupplierFields = {
+  addressLines: Schema.optionalKey(AddressLines(6)),
+  postcode: Schema.optionalKey(Schema.String),
+  phone: Schema.optionalKey(Schema.String),
+  fax: Schema.optionalKey(Schema.String),
+  email: Schema.optionalKey(Schema.String),
+  poEmail: Schema.optionalKey(Schema.String),
+  currencyCode: Schema.optionalKey(Code),
+  taxCode: Schema.optionalKey(Schema.NullOr(Code)),
+  isOutworker: Schema.optionalKey(Schema.Boolean),
+  notes: Schema.optionalKey(Schema.String),
+  inactive: Schema.optionalKey(Schema.Boolean),
+};
+
+export const CreateSupplierInput = Schema.Struct({
+  code: SupplierCode,
+  name: Schema.NonEmptyString,
+  ...SupplierFields,
+});
+export type CreateSupplierInput = typeof CreateSupplierInput.Type;
+
+export const UpdateSupplierInput = Schema.Struct({
+  code: SupplierCode,
+  name: Schema.optionalKey(Schema.NonEmptyString),
+  ...SupplierFields,
+});
+export type UpdateSupplierInput = typeof UpdateSupplierInput.Type;
+
+export const ListSuppliersInput = Schema.Struct({
+  /** Matches code, name or postcode (case-insensitive, contains). */
+  search: Schema.optionalKey(Schema.String),
+  isOutworker: Schema.optionalKey(Schema.Boolean),
+  /** Only inactive (`true`) or only active (`false`) accounts; omit for both. */
+  inactive: Schema.optionalKey(Schema.Boolean),
+  ...Paging,
+});
+export type ListSuppliersInput = typeof ListSuppliersInput.Type;
+
+// Contacts ------------------------------------------------------------------------------
+
+export class SupplierContact extends Schema.Class<SupplierContact>("SupplierContact")({
+  id: RowId,
+  supplierCode: SupplierCode,
+  surname: Schema.String,
+  forename: Schema.String,
+  salutation: Schema.String,
+  jobTitle: Schema.String,
+  phone: Schema.String,
+  mobile: Schema.String,
+  email: Schema.String,
+  notes: Schema.String,
+  createdAt: Schema.Date,
+}) {}
+
+const SupplierContactFields = {
+  forename: Schema.optionalKey(Schema.String),
+  salutation: Schema.optionalKey(Schema.String),
+  jobTitle: Schema.optionalKey(Schema.String),
+  phone: Schema.optionalKey(Schema.String),
+  mobile: Schema.optionalKey(Schema.String),
+  email: Schema.optionalKey(Schema.String),
+  notes: Schema.optionalKey(Schema.String),
+};
+
+export const CreateSupplierContactInput = Schema.Struct({
+  supplierCode: SupplierCode,
+  surname: Schema.NonEmptyString,
+  ...SupplierContactFields,
+});
+export type CreateSupplierContactInput = typeof CreateSupplierContactInput.Type;
+
+export const UpdateSupplierContactInput = Schema.Struct({
+  id: RowId,
+  surname: Schema.optionalKey(Schema.NonEmptyString),
+  ...SupplierContactFields,
+});
+export type UpdateSupplierContactInput = typeof UpdateSupplierContactInput.Type;
+
+// Order / collection addresses ----------------------------------------------------------
+
+/** A numbered order or collection address. Number 0 means the supplier's own address. */
+export class SupplierAddress extends Schema.Class<SupplierAddress>("SupplierAddress")({
+  id: RowId,
+  supplierCode: SupplierCode,
+  number: Schema.Int,
+  name: Schema.String,
+  addressLines: AddressLines(4),
+  postcode: Schema.String,
+  phone: Schema.String,
+  active: Schema.Boolean,
+}) {}
+
+const SupplierAddressFields = {
+  name: Schema.optionalKey(Schema.String),
+  addressLines: Schema.optionalKey(AddressLines(4)),
+  postcode: Schema.optionalKey(Schema.String),
+  phone: Schema.optionalKey(Schema.String),
+};
+
+/** Takes the supplier's next free number (1, 2, ...). */
+export const CreateSupplierAddressInput = Schema.Struct({
+  supplierCode: SupplierCode,
+  ...SupplierAddressFields,
+});
+export type CreateSupplierAddressInput = typeof CreateSupplierAddressInput.Type;
+
+export const UpdateSupplierAddressInput = Schema.Struct({
+  id: RowId,
+  ...SupplierAddressFields,
+  active: Schema.optionalKey(Schema.Boolean),
+});
+export type UpdateSupplierAddressInput = typeof UpdateSupplierAddressInput.Type;
+
+/**
+ * Supplier accounts, their contacts and order / collection addresses.
+ */
+export class SupplierRpcs extends RpcGroup.make(
+  /** Newest first. */
+  Rpc.make("listSuppliers", {
+    payload: ListSuppliersInput,
+    success: Schema.Array(Supplier),
+  }),
+  Rpc.make("getSupplier", {
+    payload: { code: SupplierCode },
+    success: Supplier,
+    error: NotFound,
+  }),
+  /** The code must be free. */
+  Rpc.make("createSupplier", {
+    payload: CreateSupplierInput,
+    success: Supplier,
+    error: Schema.Union([AlreadyExists, UnknownReference]),
+  }),
+  Rpc.make("updateSupplier", {
+    payload: UpdateSupplierInput,
+    success: Supplier,
+    error: Schema.Union([NotFound, UnknownReference]),
+  }),
+
+  Rpc.make("listSupplierContacts", {
+    payload: { supplierCode: SupplierCode, ...Paging },
+    success: Schema.Array(SupplierContact),
+    error: NotFound,
+  }),
+  Rpc.make("createSupplierContact", {
+    payload: CreateSupplierContactInput,
+    success: SupplierContact,
+    error: NotFound,
+  }),
+  Rpc.make("updateSupplierContact", {
+    payload: UpdateSupplierContactInput,
+    success: SupplierContact,
+    error: NotFound,
+  }),
+  Rpc.make("deleteSupplierContact", {
+    payload: { id: RowId },
+    error: Schema.Union([NotFound, InvalidState]),
+  }),
+
+  /** By number; active only unless `includeInactive`. */
+  Rpc.make("listSupplierAddresses", {
+    payload: {
+      supplierCode: SupplierCode,
+      includeInactive: Schema.optionalKey(Schema.Boolean),
+      ...Paging,
+    },
+    success: Schema.Array(SupplierAddress),
+    error: NotFound,
+  }),
+  Rpc.make("createSupplierAddress", {
+    payload: CreateSupplierAddressInput,
+    success: SupplierAddress,
+    error: NotFound,
+  }),
+  Rpc.make("updateSupplierAddress", {
+    payload: UpdateSupplierAddressInput,
+    success: SupplierAddress,
+    error: NotFound,
+  }),
+).middleware(Authentication) {}

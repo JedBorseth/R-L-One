@@ -1,0 +1,176 @@
+import {
+  type CompleteCrmTaskInput,
+  type CreateCrmTaskInput,
+  CrmTask,
+  CrmTaskCompletion,
+  type CustomerNotFound,
+  InvalidState,
+  type ListCrmTasksInput,
+  NotFound,
+  type UnknownReference,
+  type UpdateCrmTaskInput,
+  ValidationFailed,
+} from "@rl-one/domain";
+import * as Context from "effect/Context";
+import * as Effect from "effect/Effect";
+import * as Layer from "effect/Layer";
+import * as Schema from "effect/Schema";
+import * as SqlClient from "effect/sql/SqlClient";
+import { References } from "../shared/index.ts";
+import { CustomerRepo } from "./CustomerRepo.ts";
+import { columnsOf, firstId, pageOf } from "./sqlHelpers.ts";
+
+const decodeTasks = Schema.decodeUnknownEffect(Schema.Array(CrmTask));
+const decodeSpecs = Schema.decodeUnknownEffect(
+  Schema.Array(Schema.Struct({ id: Schema.Int, customerCode: Schema.String })),
+);
+
+/** CRM follow-up tasks on an account or one of its specs. Completed tasks are read-only. */
+export class CrmTaskRepo extends Context.Service<
+  CrmTaskRepo,
+  {
+    readonly list: (input: ListCrmTasksInput) => Effect.Effect<ReadonlyArray<CrmTask>>;
+    readonly create: (
+      input: CreateCrmTaskInput,
+    ) => Effect.Effect<CrmTask, CustomerNotFound | NotFound | UnknownReference | ValidationFailed>;
+    readonly update: (
+      input: UpdateCrmTaskInput,
+    ) => Effect.Effect<CrmTask, NotFound | InvalidState | UnknownReference>;
+    readonly complete: (
+      input: CompleteCrmTaskInput,
+    ) => Effect.Effect<CrmTaskCompletion, NotFound | InvalidState | UnknownReference>;
+  }
+>()("rl-one/CrmTaskRepo") {
+  static readonly layer = Layer.effect(
+    CrmTaskRepo,
+    Effect.gen(function* () {
+      const sql = yield* SqlClient.SqlClient;
+      const references = yield* References;
+      const customers = yield* CustomerRepo;
+
+      const select = sql`
+        SELECT t.id, t.customer_code AS "customerCode", c.name AS "customerName",
+               s.spec_no AS "specNo", t.task_type_code AS "taskTypeCode",
+               t.assigned_to AS "assignedTo", t.due_on::text AS "dueOn", t.notes,
+               t.rating_pct AS "ratingPct", t.created_at AS "createdAt",
+               t.completed_at AS "completedAt", t.completion_note AS "completionNote"
+        FROM crm_tasks t
+        JOIN customers c ON c.code = t.customer_code
+        LEFT JOIN specs s ON s.id = t.spec_id
+      `;
+
+      const find = (id: number) =>
+        sql`${select} WHERE t.id = ${id}`.pipe(
+          Effect.flatMap(decodeTasks),
+          Effect.map((rows) => rows[0]),
+          Effect.orDie,
+        );
+
+      /** Read a task and lock it for the rest of the transaction. */
+      const lockTask = Effect.fn("CrmTaskRepo.lockTask")(function* (id: number) {
+        yield* sql`SELECT id FROM crm_tasks WHERE id = ${id} FOR UPDATE`.pipe(Effect.orDie);
+        const task = yield* find(id);
+        if (!task) return yield* new NotFound({ entity: "CrmTask", key: String(id) });
+        return task;
+      });
+
+      const readOnly = (task: CrmTask) =>
+        new InvalidState({
+          entity: "CrmTask",
+          key: String(task.id),
+          message: "The task is completed and read-only",
+        });
+
+      const list = Effect.fn("CrmTaskRepo.list")(function* (input: ListCrmTasksInput) {
+        const { limit, offset } = pageOf(input);
+        const where = [];
+        const status = input.status ?? "open";
+        if (status === "open") where.push(sql`t.completed_at IS NULL`);
+        if (status === "completed") where.push(sql`t.completed_at IS NOT NULL`);
+        if (input.customerCode) where.push(sql`t.customer_code = ${input.customerCode}`);
+        if (input.specNo !== undefined) where.push(sql`s.spec_no = ${input.specNo}`);
+        if (input.assignedTo !== undefined) where.push(sql`t.assigned_to = ${input.assignedTo}`);
+        if (input.dueOnOrBefore) where.push(sql`t.due_on <= ${input.dueOnOrBefore}::date`);
+        return yield* sql`
+          ${select}
+          WHERE ${sql.and(where)}
+          ORDER BY t.due_on, t.id
+          LIMIT ${limit} OFFSET ${offset}
+        `.pipe(Effect.flatMap(decodeTasks), Effect.orDie);
+      });
+
+      /** Insert a task (inside the caller's transaction) and return its id. */
+      const insert = (row: Record<string, unknown>) =>
+        firstId(sql`INSERT INTO crm_tasks ${sql.insert(row)} RETURNING id`).pipe(Effect.orDie);
+
+      const create = Effect.fn("CrmTaskRepo.create")(function* (input: CreateCrmTaskInput) {
+        yield* customers.ensureExists(input.customerCode);
+        yield* references.check("taskTypeCode", "crm_task_type", input.taskTypeCode);
+        let specId: number | null = null;
+        if (input.specNo !== undefined) {
+          const [spec] = yield* sql`
+            SELECT id, customer_code AS "customerCode" FROM specs WHERE spec_no = ${input.specNo}
+          `.pipe(Effect.flatMap(decodeSpecs), Effect.orDie);
+          if (!spec) return yield* new NotFound({ entity: "Spec", key: String(input.specNo) });
+          if (spec.customerCode !== input.customerCode) {
+            return yield* new ValidationFailed({
+              message: `Spec ${input.specNo} belongs to another customer`,
+            });
+          }
+          specId = spec.id;
+        }
+        const id = yield* insert({ ...columnsOf(input, ["specNo"]), spec_id: specId });
+        return (yield* find(id))!;
+      });
+
+      const update = Effect.fn("CrmTaskRepo.update")(
+        function* (input: UpdateCrmTaskInput) {
+          const task = yield* lockTask(input.id);
+          if (task.completedAt !== null) return yield* readOnly(task);
+          yield* references.check("taskTypeCode", "crm_task_type", input.taskTypeCode);
+          const columns = columnsOf(input, ["id"]);
+          if (Object.keys(columns).length === 0) return task;
+          yield* sql`UPDATE crm_tasks SET ${sql.update(columns)} WHERE id = ${input.id}`.pipe(
+            Effect.orDie,
+          );
+          return (yield* find(input.id))!;
+        },
+        sql.withTransaction,
+        Effect.catchTag("SqlError", Effect.die),
+      );
+
+      const complete = Effect.fn("CrmTaskRepo.complete")(
+        function* (input: CompleteCrmTaskInput) {
+          const task = yield* lockTask(input.id);
+          if (task.completedAt !== null) return yield* readOnly(task);
+          yield* sql`
+            UPDATE crm_tasks
+            SET completed_at = now(), completion_note = ${input.completionNote ?? ""}
+            WHERE id = ${input.id}
+          `.pipe(Effect.orDie);
+          let followUp: CrmTask | null = null;
+          if (input.followUp) {
+            const next = input.followUp;
+            yield* references.check("followUp.taskTypeCode", "crm_task_type", next.taskTypeCode);
+            // The next task stays on the same account and spec, and keeps the rating.
+            const id = yield* firstId(sql`
+              INSERT INTO crm_tasks (customer_code, spec_id, task_type_code, assigned_to, due_on,
+                                     notes, rating_pct)
+              SELECT customer_code, spec_id, ${next.taskTypeCode},
+                     ${next.assignedTo ?? task.assignedTo}, ${next.dueOn}::date,
+                     ${next.notes ?? ""}, rating_pct
+              FROM crm_tasks WHERE id = ${input.id}
+              RETURNING id
+            `).pipe(Effect.orDie);
+            followUp = (yield* find(id))!;
+          }
+          return new CrmTaskCompletion({ completed: (yield* find(input.id))!, followUp });
+        },
+        sql.withTransaction,
+        Effect.catchTag("SqlError", Effect.die),
+      );
+
+      return CrmTaskRepo.of({ list, create, update, complete });
+    }),
+  );
+}

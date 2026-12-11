@@ -1,0 +1,928 @@
+import {
+  InvalidState,
+  type IsoDate,
+  NotFound,
+  SpecCharge,
+  type SpecChargeInput,
+  type SpecDesignPatch,
+  SpecDetail,
+  SpecQtyBreak,
+  type SpecQtyBreakInput,
+  SpecRouteOp,
+  type SpecRouteOpInput,
+  SpecSample,
+  type SpecSampleStatus,
+  SpecSizeMatch,
+  type SpecStatus,
+  SpecSummary,
+  SpecVersionSummary,
+  type UnknownReference,
+  ValidationFailed,
+} from "@rl-one/domain";
+import * as Arr from "effect/Array";
+import * as Context from "effect/Context";
+import * as Effect from "effect/Effect";
+import * as Layer from "effect/Layer";
+import * as Schema from "effect/Schema";
+import * as SqlClient from "effect/sql/SqlClient";
+import { RouteOps } from "../estimating/RouteOps.ts";
+import { decodeRows, pageOf, round, selectList, toColumns } from "../estimating/sqlSupport.ts";
+import { References, Sequences } from "../shared/index.ts";
+
+/** Which version a request names: the latest unless `versionNo` is given. */
+export interface SpecRef {
+  readonly specNo: number;
+  readonly versionNo?: number;
+}
+
+export interface SpecListQuery {
+  readonly customerCode?: string;
+  readonly status?: SpecStatus;
+  readonly search?: string;
+  readonly archived?: boolean;
+  readonly limit?: number;
+  readonly offset?: number;
+}
+
+export interface SpecSizeQuery {
+  readonly length16ths: number;
+  readonly width16ths: number;
+  readonly depth16ths: number;
+  readonly tolerance16ths?: number;
+  readonly customerCode?: string;
+  readonly includeArchived?: boolean;
+  readonly limit?: number;
+  readonly offset?: number;
+}
+
+export interface SampleListQuery {
+  readonly specNo?: number;
+  readonly customerCode?: string;
+  readonly status?: SpecSampleStatus;
+  readonly limit?: number;
+  readonly offset?: number;
+}
+
+export interface SampleRequest extends SpecRef {
+  readonly requestedBy?: string;
+  readonly requestedOn?: IsoDate;
+  readonly dueOn?: IsoDate;
+  readonly quantity?: number;
+  readonly notes?: string;
+}
+
+export interface SampleReply {
+  readonly id: number;
+  readonly status: "approved" | "rejected";
+  readonly repliedBy?: string;
+  readonly repliedOn?: IsoDate;
+  readonly replyNotes?: string;
+}
+
+/** Spec design fields and their `spec_versions` columns. */
+const designColumns = {
+  customerRef: "customer_ref",
+  altRef: "alt_ref",
+  description: "description",
+  classificationCode: "classification_code",
+  deliveryAddressId: "delivery_address_id",
+  contactId: "contact_id",
+  styleId: "style_id",
+  length16ths: "length_16ths",
+  width16ths: "width_16ths",
+  depth16ths: "depth_16ths",
+  joint: "joint",
+  closure: "closure",
+  glueFlap16ths: "glue_flap_16ths",
+  numberOutDeckle: "number_out_deckle",
+  numberOutChop: "number_out_chop",
+  dieCut: "die_cut",
+  dieRef: "die_ref",
+  trimDeckle16ths: "trim_deckle_16ths",
+  trimChop16ths: "trim_chop_16ths",
+  supplierMaterialId: "supplier_material_id",
+  stockBoardPartId: "stock_board_part_id",
+  blankWidth16ths: "blank_width_16ths",
+  blankLength16ths: "blank_length_16ths",
+  printed: "printed",
+  printMethod: "print_method",
+  printRef: "print_ref",
+  colours: "colours",
+  palletTypeCode: "pallet_type_code",
+  palletQty: "pallet_qty",
+  bundled: "bundled",
+  bundleQty: "bundle_qty",
+  boughtIn: "bought_in",
+  boughtInType: "bought_in_type",
+  priceUnitCode: "price_unit_code",
+  jobNotes: "job_notes",
+  specialRequirements: "special_requirements",
+  externalNotes: "external_notes",
+} satisfies Record<keyof SpecDesignPatch, string>;
+
+/**
+ * Allowed status moves. Approval is the move to approved; a first order makes a spec live;
+ * a lost quote is dead and can be revived to pending.
+ */
+const transitions: Record<SpecStatus, ReadonlyArray<SpecStatus>> = {
+  pending: ["unapproved", "approved", "dead"],
+  unapproved: ["approved", "pending", "dead"],
+  approved: ["unapproved", "live", "dead"],
+  live: ["dead", "approved"],
+  dead: ["pending"],
+};
+
+const VersionRef = Schema.Struct({
+  specId: Schema.Int,
+  specNo: Schema.Int,
+  customerCode: Schema.String,
+  latestVersion: Schema.Int,
+  archived: Schema.Boolean,
+  versionId: Schema.Int,
+  versionNo: Schema.Int,
+  status: Schema.String,
+});
+
+const VersionRow = Schema.Struct(
+  (({ qtyBreaks, route, charges, versions, ...fields }) => fields)(SpecDetail.fields),
+);
+
+const SizeMatchRow = Schema.Struct({
+  ...SpecSummary.fields,
+  difference16ths: Schema.Int,
+});
+
+/** Specs, their versions, prices, routes, charges, status and samples. */
+export class SpecRepo extends Context.Service<
+  SpecRepo,
+  {
+    readonly list: (query: SpecListQuery) => Effect.Effect<ReadonlyArray<SpecSummary>>;
+    readonly searchBySize: (query: SpecSizeQuery) => Effect.Effect<ReadonlyArray<SpecSizeMatch>>;
+    readonly get: (ref: SpecRef) => Effect.Effect<SpecDetail, NotFound>;
+    readonly create: (
+      input: SpecDesignPatch & {
+        readonly customerCode: string;
+        readonly route?: ReadonlyArray<SpecRouteOpInput>;
+      },
+    ) => Effect.Effect<SpecDetail, NotFound | InvalidState | UnknownReference | ValidationFailed>;
+    readonly update: (
+      input: SpecRef & SpecDesignPatch,
+    ) => Effect.Effect<SpecDetail, NotFound | InvalidState | UnknownReference | ValidationFailed>;
+    readonly raiseVersion: (
+      specNo: number,
+      versionReason: string,
+    ) => Effect.Effect<SpecDetail, NotFound | InvalidState>;
+    readonly clone: (
+      ref: SpecRef & { readonly customerCode?: string },
+    ) => Effect.Effect<SpecDetail, NotFound>;
+    readonly setQtyBreaks: (
+      ref: SpecRef,
+      breaks: ReadonlyArray<SpecQtyBreakInput>,
+    ) => Effect.Effect<SpecDetail, NotFound | InvalidState | ValidationFailed>;
+    readonly setRoute: (
+      ref: SpecRef,
+      route: ReadonlyArray<SpecRouteOpInput>,
+    ) => Effect.Effect<SpecDetail, NotFound | InvalidState | UnknownReference | ValidationFailed>;
+    readonly setCharges: (
+      ref: SpecRef,
+      charges: ReadonlyArray<SpecChargeInput>,
+    ) => Effect.Effect<SpecDetail, NotFound | InvalidState | UnknownReference>;
+    readonly setStatus: (
+      ref: SpecRef & { readonly status: SpecStatus; readonly lostReasonCode?: string },
+    ) => Effect.Effect<SpecDetail, NotFound | InvalidState | UnknownReference | ValidationFailed>;
+    readonly archive: (specNo: number, archived: boolean) => Effect.Effect<SpecDetail, NotFound>;
+    readonly listSamples: (query: SampleListQuery) => Effect.Effect<ReadonlyArray<SpecSample>>;
+    readonly createSample: (input: SampleRequest) => Effect.Effect<SpecSample, NotFound>;
+    readonly replySample: (
+      input: SampleReply,
+    ) => Effect.Effect<SpecSample, NotFound | InvalidState>;
+  }
+>()("rl-one/specs/SpecRepo") {
+  static readonly layer = Layer.effect(
+    SpecRepo,
+    Effect.gen(function* () {
+      const sql = yield* SqlClient.SqlClient;
+      const references = yield* References;
+      const sequences = yield* Sequences;
+      const routeOps = yield* RouteOps;
+
+      const transaction = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
+        sql.withTransaction(effect).pipe(Effect.catchTag("SqlError", Effect.die));
+
+      const decodeRefs = decodeRows(VersionRef);
+      const decodeVersions = decodeRows(VersionRow);
+      const decodeBreaks = decodeRows(SpecQtyBreak);
+      const decodeRoute = decodeRows(SpecRouteOp);
+      const decodeCharges = decodeRows(SpecCharge);
+      const decodeVersionSummaries = decodeRows(SpecVersionSummary);
+      const decodeSummaries = decodeRows(SpecSummary);
+      const decodeSizeMatches = decodeRows(SizeMatchRow);
+      const decodeSamples = decodeRows(SpecSample);
+      const decodeIds = decodeRows(Schema.Struct({ id: Schema.Int }));
+      const decodeCustomers = decodeRows(Schema.Struct({ customerCode: Schema.String }));
+
+      const designSelect = sql.literal(selectList("v", designColumns));
+      const designColumnList = sql.literal(Object.values(designColumns).join(", "));
+
+      // -- Reading ----------------------------------------------------------------------
+
+      /** Finds a version; `lock` holds the spec row until the transaction ends. */
+      const findVersion = Effect.fn("SpecRepo.findVersion")(function* (ref: SpecRef, lock = false) {
+        const [row] = yield* decodeRefs(sql`
+          SELECT s.id AS "specId", s.spec_no AS "specNo", s.customer_code AS "customerCode",
+                 s.latest_version AS "latestVersion", s.archived, v.id AS "versionId",
+                 v.version_no AS "versionNo", v.status
+          FROM specs s
+          JOIN spec_versions v
+            ON v.spec_id = s.id AND v.version_no = coalesce(${ref.versionNo ?? null}::int, s.latest_version)
+          WHERE s.spec_no = ${ref.specNo}
+          ${lock ? sql`FOR UPDATE OF s` : sql``}
+        `);
+        if (!row) {
+          const key =
+            ref.versionNo === undefined ? String(ref.specNo) : `${ref.specNo}/${ref.versionNo}`;
+          return yield* new NotFound({ entity: "Spec", key });
+        }
+        return row;
+      });
+
+      /** Locks a version for a design or price change: latest version of a current spec. */
+      const findEditable = Effect.fn("SpecRepo.findEditable")(function* (ref: SpecRef) {
+        const found = yield* findVersion(ref, true);
+        const key = `${found.specNo}/${found.versionNo}`;
+        if (found.archived) {
+          return yield* new InvalidState({ entity: "Spec", key, message: "The spec is archived" });
+        }
+        if (found.versionNo !== found.latestVersion) {
+          return yield* new InvalidState({
+            entity: "Spec",
+            key,
+            message: `Version ${found.versionNo} is not the latest (${found.latestVersion}); raise a new version to change it`,
+          });
+        }
+        return found;
+      });
+
+      const detail = Effect.fn("SpecRepo.detail")(function* (versionId: number) {
+        const [version] = yield* decodeVersions(sql`
+          SELECT s.spec_no AS "specNo", v.version_no AS "versionNo",
+                 s.latest_version AS "latestVersion", s.customer_code AS "customerCode",
+                 c.name AS "customerName", s.archived, v.status,
+                 v.lost_reason_code AS "lostReasonCode", ${designSelect},
+                 v.version_reason AS "versionReason", v.created_at AS "createdAt",
+                 v.updated_at AS "updatedAt"
+          FROM spec_versions v
+          JOIN specs s ON s.id = v.spec_id
+          JOIN customers c ON c.code = s.customer_code
+          WHERE v.id = ${versionId}
+        `);
+        const qtyBreaks = yield* decodeBreaks(sql`
+          SELECT seq, quantity, total_cost_per_1000::float8 AS "totalCostPer1000",
+                 markup_pct::float8 AS "markupPct", price_each::float8 AS "priceEach",
+                 price_fixed AS "priceFixed"
+          FROM spec_qty_breaks WHERE spec_version_id = ${versionId} ORDER BY seq
+        `);
+        const route = yield* decodeRoute(sql`
+          SELECT seq, machine_code AS "machineCode", operation_code AS "operationCode",
+                 setup_minutes AS "setupMinutes", run_speed::float8 AS "runSpeed", operators,
+                 outside_process_code AS "outsideProcessCode"
+          FROM spec_route_ops WHERE spec_version_id = ${versionId} ORDER BY seq
+        `);
+        const charges = yield* decodeCharges(sql`
+          SELECT id, description, unit_code AS "unitCode", price::float8 AS price
+          FROM spec_charges WHERE spec_version_id = ${versionId} ORDER BY id
+        `);
+        const versions = yield* decodeVersionSummaries(sql`
+          SELECT version_no AS "versionNo", status, version_reason AS "versionReason",
+                 created_at AS "createdAt"
+          FROM spec_versions
+          WHERE spec_id = (SELECT spec_id FROM spec_versions WHERE id = ${versionId})
+          ORDER BY version_no
+        `);
+        return new SpecDetail({ ...version!, qtyBreaks, route, charges, versions });
+      });
+
+      const get = Effect.fn("SpecRepo.get")(function* (ref: SpecRef) {
+        const found = yield* findVersion(ref);
+        return yield* detail(found.versionId);
+      });
+
+      /** The catalogue columns of a spec's latest version (`s`, `v`, `c` and board joins). */
+      const summaryFrom = sql`
+        SELECT s.spec_no AS "specNo", v.version_no AS "versionNo",
+               s.customer_code AS "customerCode", c.name AS "customerName",
+               v.customer_ref AS "customerRef", v.alt_ref AS "altRef", v.description, v.status,
+               st.style_no AS "styleNo", st.flute_code AS "fluteCode",
+               v.length_16ths AS "length16ths", v.width_16ths AS "width16ths",
+               v.depth_16ths AS "depth16ths", coalesce(m.grade, bm.grade) AS grade,
+               s.archived, s.created_at AS "createdAt"
+      `;
+      const summaryJoins = sql`
+        FROM specs s
+        JOIN spec_versions v ON v.spec_id = s.id AND v.version_no = s.latest_version
+        JOIN customers c ON c.code = s.customer_code
+        LEFT JOIN styles st ON st.id = v.style_id
+        LEFT JOIN supplier_materials sm ON sm.id = v.supplier_material_id
+        LEFT JOIN materials m ON m.id = sm.material_id
+        LEFT JOIN parts bp ON bp.id = v.stock_board_part_id
+        LEFT JOIN materials bm ON bm.id = bp.material_id
+      `;
+
+      const list = Effect.fn("SpecRepo.list")(function* (query: SpecListQuery) {
+        const page = pageOf(query);
+        const search = query.search?.trim();
+        const where = sql.and([
+          sql`s.archived = ${query.archived ?? false}`,
+          query.customerCode === undefined
+            ? sql`true`
+            : sql`s.customer_code = ${query.customerCode}`,
+          query.status === undefined ? sql`true` : sql`v.status = ${query.status}`,
+          !search
+            ? sql`true`
+            : sql`(s.spec_no::text LIKE ${`${search}%`} OR v.customer_ref ILIKE ${`%${search}%`}
+                   OR v.alt_ref ILIKE ${`%${search}%`} OR v.description ILIKE ${`%${search}%`})`,
+        ]);
+        return yield* decodeSummaries(sql`
+          ${summaryFrom} ${summaryJoins}
+          WHERE ${where}
+          ORDER BY s.spec_no DESC
+          LIMIT ${page.limit} OFFSET ${page.offset}
+        `);
+      });
+
+      const searchBySize = Effect.fn("SpecRepo.searchBySize")(function* (query: SpecSizeQuery) {
+        const page = pageOf(query);
+        const tolerance = query.tolerance16ths ?? 48;
+        const dl = sql`abs(v.length_16ths - ${query.length16ths}::int)`;
+        const dw = sql`abs(v.width_16ths - ${query.width16ths}::int)`;
+        const dd = sql`abs(v.depth_16ths - ${query.depth16ths}::int)`;
+        const where = sql.and([
+          sql`${dl} <= ${tolerance}::int`,
+          sql`${dw} <= ${tolerance}::int`,
+          sql`${dd} <= ${tolerance}::int`,
+          query.includeArchived ? sql`true` : sql`NOT s.archived`,
+          query.customerCode === undefined
+            ? sql`true`
+            : sql`s.customer_code = ${query.customerCode}`,
+        ]);
+        const rows = yield* decodeSizeMatches(sql`
+          ${summaryFrom}, (${dl} + ${dw} + ${dd}) AS "difference16ths"
+          ${summaryJoins}
+          WHERE ${where}
+          ORDER BY "difference16ths", s.spec_no DESC
+          LIMIT ${page.limit} OFFSET ${page.offset}
+        `);
+        return rows.map(
+          ({ difference16ths, ...spec }) =>
+            new SpecSizeMatch({ spec: new SpecSummary(spec), difference16ths }),
+        );
+      });
+
+      // -- Validation -------------------------------------------------------------------
+
+      const requireCustomer = Effect.fn("SpecRepo.requireCustomer")(function* (code: string) {
+        const rows = yield* sql`SELECT 1 FROM customers WHERE code = ${code}`.pipe(Effect.orDie);
+        if (rows.length === 0) return yield* new NotFound({ entity: "Customer", key: code });
+      });
+
+      /** The account a row (delivery address, contact) belongs to, or NotFound. */
+      const ownerOf = Effect.fn("SpecRepo.ownerOf")(function* (
+        entity: "DeliveryAddress" | "Contact",
+        id: number,
+      ) {
+        const table = entity === "DeliveryAddress" ? sql`delivery_addresses` : sql`contacts`;
+        const [row] = yield* decodeCustomers(
+          sql`SELECT customer_code AS "customerCode" FROM ${table} WHERE id = ${id}`,
+        );
+        if (!row) return yield* new NotFound({ entity, key: String(id) });
+        return row.customerCode;
+      });
+
+      const checkDesign = Effect.fn("SpecRepo.checkDesign")(function* (
+        customerCode: string,
+        input: SpecDesignPatch,
+      ) {
+        yield* references.check("classificationCode", "classification", input.classificationCode);
+        yield* references.check("palletTypeCode", "pallet_type", input.palletTypeCode);
+        yield* references.check("priceUnitCode", "unit", input.priceUnitCode);
+        if (input.styleId != null) {
+          const rows = yield* sql`SELECT 1 FROM styles WHERE id = ${input.styleId}`.pipe(
+            Effect.orDie,
+          );
+          if (rows.length === 0) {
+            return yield* new NotFound({ entity: "Style", key: String(input.styleId) });
+          }
+        }
+        if (input.supplierMaterialId != null) {
+          const rows = yield* sql`
+            SELECT 1 FROM supplier_materials WHERE id = ${input.supplierMaterialId}
+          `.pipe(Effect.orDie);
+          if (rows.length === 0) {
+            return yield* new NotFound({
+              entity: "SupplierMaterial",
+              key: String(input.supplierMaterialId),
+            });
+          }
+        }
+        if (input.stockBoardPartId != null) {
+          const rows = yield* sql<{ kind: string }>`
+            SELECT kind FROM parts WHERE id = ${input.stockBoardPartId}
+          `.pipe(Effect.orDie);
+          if (rows.length === 0) {
+            return yield* new NotFound({ entity: "Part", key: String(input.stockBoardPartId) });
+          }
+          if (rows[0]!.kind !== "board") {
+            return yield* new ValidationFailed({
+              message: `Part ${input.stockBoardPartId} is not a board part`,
+            });
+          }
+        }
+        if (input.deliveryAddressId != null) {
+          const owner = yield* ownerOf("DeliveryAddress", input.deliveryAddressId);
+          if (owner !== customerCode) {
+            return yield* new ValidationFailed({
+              message: `Delivery address ${input.deliveryAddressId} is not one of ${customerCode}'s`,
+            });
+          }
+        }
+        if (input.contactId != null) {
+          const owner = yield* ownerOf("Contact", input.contactId);
+          if (owner !== customerCode) {
+            return yield* new ValidationFailed({
+              message: `Contact ${input.contactId} is not one of ${customerCode}'s`,
+            });
+          }
+        }
+      });
+
+      /** Rules over the whole stored version, checked after a write (which then rolls back). */
+      const checkStoredDesign = Effect.fn("SpecRepo.checkStoredDesign")(function* (
+        versionId: number,
+      ) {
+        const rows = yield* sql`
+          SELECT 1 FROM spec_versions
+          WHERE id = ${versionId}
+            AND supplier_material_id IS NOT NULL AND stock_board_part_id IS NOT NULL
+        `.pipe(Effect.orDie);
+        if (rows.length > 0) {
+          return yield* new ValidationFailed({
+            message: "Board is either a supplier material or a stock board, not both",
+          });
+        }
+      });
+
+      const designRow = (input: SpecDesignPatch) => {
+        const row = toColumns(input, designColumns);
+        if (input.colours !== undefined) row.colours = [...input.colours];
+        return row;
+      };
+
+      const touch = (versionId: number) =>
+        sql`UPDATE spec_versions SET updated_at = now() WHERE id = ${versionId}`.pipe(
+          Effect.asVoid,
+          Effect.orDie,
+        );
+
+      const writeRoute = Effect.fn("SpecRepo.writeRoute")(function* (
+        versionId: number,
+        route: ReadonlyArray<SpecRouteOpInput>,
+      ) {
+        const ops = yield* routeOps.resolve(route);
+        yield* sql`DELETE FROM spec_route_ops WHERE spec_version_id = ${versionId}`.pipe(
+          Effect.orDie,
+        );
+        const rows: Array<Record<string, unknown>> = ops.map((op) => ({
+          spec_version_id: versionId,
+          ...op,
+        }));
+        if (Arr.isReadonlyArrayNonEmpty(rows)) {
+          yield* sql`INSERT INTO spec_route_ops ${sql.insert(rows)}`.pipe(Effect.orDie);
+        }
+      });
+
+      const markQuoted = (customerCode: string) =>
+        sql`UPDATE customers SET last_quote_on = CURRENT_DATE WHERE code = ${customerCode}`.pipe(
+          Effect.asVoid,
+          Effect.orDie,
+        );
+
+      /** Copies breaks, route and charges from one version to another. */
+      const copyChildren = (fromVersionId: number, toVersionId: number) =>
+        Effect.all([
+          sql`
+            INSERT INTO spec_qty_breaks (spec_version_id, seq, quantity, total_cost_per_1000,
+                                         markup_pct, price_each, price_fixed)
+            SELECT ${toVersionId}, seq, quantity, total_cost_per_1000, markup_pct, price_each,
+                   price_fixed
+            FROM spec_qty_breaks WHERE spec_version_id = ${fromVersionId}
+          `,
+          sql`
+            INSERT INTO spec_route_ops (spec_version_id, seq, machine_code, operation_code,
+                                        setup_minutes, run_speed, operators, outside_process_code)
+            SELECT ${toVersionId}, seq, machine_code, operation_code, setup_minutes, run_speed,
+                   operators, outside_process_code
+            FROM spec_route_ops WHERE spec_version_id = ${fromVersionId}
+          `,
+          sql`
+            INSERT INTO spec_charges (spec_version_id, description, unit_code, price)
+            SELECT ${toVersionId}, description, unit_code, price
+            FROM spec_charges WHERE spec_version_id = ${fromVersionId} ORDER BY id
+          `,
+        ]).pipe(Effect.asVoid, Effect.orDie);
+
+      // -- Writing ----------------------------------------------------------------------
+
+      const create = Effect.fn("SpecRepo.create")(function* (
+        input: SpecDesignPatch & {
+          readonly customerCode: string;
+          readonly route?: ReadonlyArray<SpecRouteOpInput>;
+        },
+      ) {
+        const versionId = yield* transaction(
+          Effect.gen(function* () {
+            yield* requireCustomer(input.customerCode);
+            yield* checkDesign(input.customerCode, input);
+            const specNo = yield* sequences.next("spec");
+            const [spec] = yield* decodeIds(sql`
+              INSERT INTO specs (spec_no, customer_code) VALUES (${specNo}, ${input.customerCode})
+              RETURNING id
+            `);
+            const [version] = yield* decodeIds(sql`
+              INSERT INTO spec_versions ${sql.insert({
+                spec_id: spec!.id,
+                version_no: 1,
+                status: "pending",
+                ...designRow(input),
+              })}
+              RETURNING id
+            `);
+            const versionId = version!.id;
+            yield* checkStoredDesign(versionId);
+            if (input.route !== undefined) {
+              yield* writeRoute(versionId, input.route);
+            } else if (input.styleId != null) {
+              yield* sql`
+                INSERT INTO spec_route_ops (spec_version_id, seq, machine_code, operation_code,
+                                            setup_minutes, run_speed, operators)
+                SELECT ${versionId}, seq, machine_code, operation_code, setup_minutes, run_speed,
+                       operators
+                FROM style_route_ops WHERE style_id = ${input.styleId}
+              `.pipe(Effect.orDie);
+            }
+            yield* markQuoted(input.customerCode);
+            return versionId;
+          }),
+        );
+        return yield* detail(versionId);
+      });
+
+      const update = Effect.fn("SpecRepo.update")(function* (input: SpecRef & SpecDesignPatch) {
+        const versionId = yield* transaction(
+          Effect.gen(function* () {
+            const found = yield* findEditable(input);
+            yield* checkDesign(found.customerCode, input);
+            const patch = designRow(input);
+            if (Object.keys(patch).length > 0) {
+              yield* sql`
+                UPDATE spec_versions SET ${sql.update(patch)} WHERE id = ${found.versionId}
+              `.pipe(Effect.orDie);
+            }
+            yield* touch(found.versionId);
+            yield* checkStoredDesign(found.versionId);
+            return found.versionId;
+          }),
+        );
+        return yield* detail(versionId);
+      });
+
+      const raiseVersion = Effect.fn("SpecRepo.raiseVersion")(function* (
+        specNo: number,
+        versionReason: string,
+      ) {
+        const versionId = yield* transaction(
+          Effect.gen(function* () {
+            const latest = yield* findVersion({ specNo }, true);
+            if (latest.archived) {
+              return yield* new InvalidState({
+                entity: "Spec",
+                key: String(specNo),
+                message: "The spec is archived",
+              });
+            }
+            const versionNo = latest.latestVersion + 1;
+            const [version] = yield* decodeIds(sql`
+              INSERT INTO spec_versions (spec_id, version_no, status, version_reason, ${designColumnList})
+              SELECT spec_id, ${versionNo}, 'pending', ${versionReason}, ${designColumnList}
+              FROM spec_versions WHERE id = ${latest.versionId}
+              RETURNING id
+            `);
+            yield* copyChildren(latest.versionId, version!.id);
+            yield* sql`
+              UPDATE specs SET latest_version = ${versionNo} WHERE id = ${latest.specId}
+            `.pipe(Effect.orDie);
+            return version!.id;
+          }),
+        );
+        return yield* detail(versionId);
+      });
+
+      const clone = Effect.fn("SpecRepo.clone")(function* (
+        ref: SpecRef & { readonly customerCode?: string },
+      ) {
+        const versionId = yield* transaction(
+          Effect.gen(function* () {
+            const source = yield* findVersion(ref);
+            const customerCode = ref.customerCode ?? source.customerCode;
+            yield* requireCustomer(customerCode);
+            const specNo = yield* sequences.next("spec");
+            const [spec] = yield* decodeIds(sql`
+              INSERT INTO specs (spec_no, customer_code) VALUES (${specNo}, ${customerCode})
+              RETURNING id
+            `);
+            const [version] = yield* decodeIds(sql`
+              INSERT INTO spec_versions (spec_id, version_no, status, ${designColumnList})
+              SELECT ${spec!.id}, 1, 'pending', ${designColumnList}
+              FROM spec_versions WHERE id = ${source.versionId}
+              RETURNING id
+            `);
+            const versionId = version!.id;
+            if (customerCode !== source.customerCode) {
+              yield* sql`
+                UPDATE spec_versions SET delivery_address_id = NULL, contact_id = NULL
+                WHERE id = ${versionId}
+              `.pipe(Effect.orDie);
+            }
+            yield* copyChildren(source.versionId, versionId);
+            yield* markQuoted(customerCode);
+            return versionId;
+          }),
+        );
+        return yield* detail(versionId);
+      });
+
+      const setQtyBreaks = Effect.fn("SpecRepo.setQtyBreaks")(function* (
+        ref: SpecRef,
+        breaks: ReadonlyArray<SpecQtyBreakInput>,
+      ) {
+        if (breaks.length > 10) {
+          return yield* new ValidationFailed({ message: "A spec has at most 10 quantity breaks" });
+        }
+        const rows: Array<Record<string, unknown>> = [];
+        for (const [i, b] of breaks.entries()) {
+          const previous = breaks[i - 1];
+          if (previous && b.quantity <= previous.quantity) {
+            return yield* new ValidationFailed({
+              message: "Break quantities must be unique and ascending",
+            });
+          }
+          if (b.markupPct !== undefined && b.priceEach !== undefined) {
+            return yield* new ValidationFailed({
+              message: `Break ${b.quantity}: give a markup or a price, not both`,
+            });
+          }
+          const cost = b.totalCostPer1000;
+          let markupPct = b.markupPct ?? null;
+          let priceEach = b.priceEach ?? null;
+          if (cost !== undefined && markupPct !== null) {
+            priceEach = round((cost / 1000) * (1 + markupPct / 100), 2);
+          } else if (cost !== undefined && cost > 0 && priceEach !== null) {
+            markupPct = round((priceEach / (cost / 1000) - 1) * 100, 2);
+          }
+          if (priceEach !== null && priceEach < 0) {
+            return yield* new ValidationFailed({
+              message: `Break ${b.quantity}: the markup gives a negative price`,
+            });
+          }
+          rows.push({
+            seq: i + 1,
+            quantity: b.quantity,
+            total_cost_per_1000: cost ?? null,
+            markup_pct: markupPct,
+            price_each: priceEach,
+            price_fixed: b.priceFixed ?? false,
+          });
+        }
+        const versionId = yield* transaction(
+          Effect.gen(function* () {
+            const found = yield* findEditable(ref);
+            if (
+              (found.status === "approved" || found.status === "live") &&
+              (rows.length === 0 || rows.some((row) => row.price_each === null))
+            ) {
+              return yield* new ValidationFailed({
+                message: `An ${found.status} spec needs a price on every break`,
+              });
+            }
+            yield* sql`DELETE FROM spec_qty_breaks WHERE spec_version_id = ${found.versionId}`.pipe(
+              Effect.orDie,
+            );
+            const withVersion: Array<Record<string, unknown>> = rows.map((row) => ({
+              spec_version_id: found.versionId,
+              ...row,
+            }));
+            if (Arr.isReadonlyArrayNonEmpty(withVersion)) {
+              yield* sql`INSERT INTO spec_qty_breaks ${sql.insert(withVersion)}`.pipe(Effect.orDie);
+            }
+            yield* touch(found.versionId);
+            return found.versionId;
+          }),
+        );
+        return yield* detail(versionId);
+      });
+
+      const setRoute = Effect.fn("SpecRepo.setRoute")(function* (
+        ref: SpecRef,
+        route: ReadonlyArray<SpecRouteOpInput>,
+      ) {
+        const versionId = yield* transaction(
+          Effect.gen(function* () {
+            const found = yield* findEditable(ref);
+            yield* writeRoute(found.versionId, route);
+            yield* touch(found.versionId);
+            return found.versionId;
+          }),
+        );
+        return yield* detail(versionId);
+      });
+
+      const setCharges = Effect.fn("SpecRepo.setCharges")(function* (
+        ref: SpecRef,
+        charges: ReadonlyArray<SpecChargeInput>,
+      ) {
+        const versionId = yield* transaction(
+          Effect.gen(function* () {
+            const found = yield* findEditable(ref);
+            for (const charge of charges) {
+              yield* references.check("charges.unitCode", "unit", charge.unitCode);
+            }
+            yield* sql`DELETE FROM spec_charges WHERE spec_version_id = ${found.versionId}`.pipe(
+              Effect.orDie,
+            );
+            const rows: Array<Record<string, unknown>> = charges.map((charge) => ({
+              spec_version_id: found.versionId,
+              description: charge.description,
+              unit_code: charge.unitCode ?? "LOT",
+              price: charge.price,
+            }));
+            if (Arr.isReadonlyArrayNonEmpty(rows)) {
+              yield* sql`INSERT INTO spec_charges ${sql.insert(rows)}`.pipe(Effect.orDie);
+            }
+            yield* touch(found.versionId);
+            return found.versionId;
+          }),
+        );
+        return yield* detail(versionId);
+      });
+
+      const setStatus = Effect.fn("SpecRepo.setStatus")(function* (
+        input: SpecRef & { readonly status: SpecStatus; readonly lostReasonCode?: string },
+      ) {
+        const versionId = yield* transaction(
+          Effect.gen(function* () {
+            const found = yield* findVersion(input, true);
+            const key = `${found.specNo}/${found.versionNo}`;
+            if (found.archived) {
+              return yield* new InvalidState({
+                entity: "Spec",
+                key,
+                message: "The spec is archived",
+              });
+            }
+            const from = found.status as SpecStatus;
+            if (!transitions[from].includes(input.status)) {
+              return yield* new InvalidState({
+                entity: "Spec",
+                key,
+                message: `A ${from} spec cannot become ${input.status}`,
+              });
+            }
+            if (input.lostReasonCode !== undefined && input.status !== "dead") {
+              return yield* new ValidationFailed({
+                message: "A lost reason is only given when a spec becomes dead",
+              });
+            }
+            yield* references.check("lostReasonCode", "lost_reason", input.lostReasonCode);
+            if (input.status === "approved" || input.status === "live") {
+              const [counts] = yield* sql<{ total: number; unpriced: number }>`
+                SELECT count(*)::int AS total, count(*) FILTER (WHERE price_each IS NULL)::int AS unpriced
+                FROM spec_qty_breaks WHERE spec_version_id = ${found.versionId}
+              `.pipe(Effect.orDie);
+              if (!counts || counts.total === 0 || counts.unpriced > 0) {
+                return yield* new ValidationFailed({
+                  message: `Every quantity break needs a price before the spec is ${input.status}`,
+                });
+              }
+            }
+            yield* sql`
+              UPDATE spec_versions
+              SET status = ${input.status}, lost_reason_code = ${input.lostReasonCode ?? null},
+                  updated_at = now()
+              WHERE id = ${found.versionId}
+            `.pipe(Effect.orDie);
+            return found.versionId;
+          }),
+        );
+        return yield* detail(versionId);
+      });
+
+      const archive = Effect.fn("SpecRepo.archive")(function* (specNo: number, archived: boolean) {
+        const found = yield* findVersion({ specNo });
+        yield* sql`UPDATE specs SET archived = ${archived} WHERE id = ${found.specId}`.pipe(
+          Effect.orDie,
+        );
+        return yield* detail(found.versionId);
+      });
+
+      // -- Samples ----------------------------------------------------------------------
+
+      const sampleSelect = sql`
+        SELECT sa.id, s.spec_no AS "specNo", sa.sample_no AS "sampleNo",
+               sa.version_no AS "versionNo", s.customer_code AS "customerCode",
+               sa.requested_by AS "requestedBy", sa.requested_on::text AS "requestedOn",
+               sa.due_on::text AS "dueOn", sa.quantity, sa.notes, sa.status,
+               sa.replied_by AS "repliedBy", sa.replied_on::text AS "repliedOn",
+               sa.reply_notes AS "replyNotes"
+        FROM spec_samples sa JOIN specs s ON s.id = sa.spec_id
+      `;
+
+      const getSample = Effect.fn("SpecRepo.getSample")(function* (id: number) {
+        const [sample] = yield* decodeSamples(sql`${sampleSelect} WHERE sa.id = ${id}`);
+        if (!sample) return yield* new NotFound({ entity: "SpecSample", key: String(id) });
+        return sample;
+      });
+
+      const listSamples = Effect.fn("SpecRepo.listSamples")(function* (query: SampleListQuery) {
+        const page = pageOf(query);
+        const where = sql.and([
+          query.specNo === undefined ? sql`true` : sql`s.spec_no = ${query.specNo}`,
+          query.customerCode === undefined
+            ? sql`true`
+            : sql`s.customer_code = ${query.customerCode}`,
+          query.status === undefined ? sql`true` : sql`sa.status = ${query.status}`,
+        ]);
+        return yield* decodeSamples(sql`
+          ${sampleSelect} WHERE ${where}
+          ORDER BY sa.requested_on DESC, sa.id DESC
+          LIMIT ${page.limit} OFFSET ${page.offset}
+        `);
+      });
+
+      const createSample = Effect.fn("SpecRepo.createSample")(function* (input: SampleRequest) {
+        const id = yield* transaction(
+          Effect.gen(function* () {
+            const found = yield* findVersion(input, true);
+            const [row] = yield* decodeIds(sql`
+              INSERT INTO spec_samples (spec_id, sample_no, version_no, requested_by, requested_on,
+                                        due_on, quantity, notes)
+              SELECT ${found.specId}, coalesce(max(sample_no), 0) + 1, ${found.versionNo},
+                     ${input.requestedBy ?? ""},
+                     coalesce(${input.requestedOn ?? null}::date, CURRENT_DATE),
+                     ${input.dueOn ?? null}::date, ${input.quantity ?? 0}, ${input.notes ?? ""}
+              FROM spec_samples WHERE spec_id = ${found.specId}
+              RETURNING id
+            `);
+            return row!.id;
+          }),
+        );
+        return yield* getSample(id).pipe(Effect.orDie);
+      });
+
+      const replySample = Effect.fn("SpecRepo.replySample")(function* (input: SampleReply) {
+        const sample = yield* getSample(input.id);
+        if (sample.status !== "pending") {
+          return yield* new InvalidState({
+            entity: "SpecSample",
+            key: String(input.id),
+            message: `The sample was already ${sample.status}`,
+          });
+        }
+        yield* sql`
+          UPDATE spec_samples
+          SET status = ${input.status}, replied_by = ${input.repliedBy ?? ""},
+              replied_on = coalesce(${input.repliedOn ?? null}::date, CURRENT_DATE),
+              reply_notes = ${input.replyNotes ?? ""}
+          WHERE id = ${input.id} AND status = 'pending'
+        `.pipe(Effect.orDie);
+        return yield* getSample(input.id);
+      });
+
+      return SpecRepo.of({
+        list,
+        searchBySize,
+        get,
+        create,
+        update,
+        raiseVersion,
+        clone,
+        setQtyBreaks,
+        setRoute,
+        setCharges,
+        setStatus,
+        archive,
+        listSamples,
+        createSample,
+        replySample,
+      });
+    }),
+  );
+}

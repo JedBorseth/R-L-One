@@ -15,7 +15,7 @@ test.describe("signed out", () => {
         "content-type": "application/json",
         "x-rl-one-user": JSON.stringify({ id: "x", email: "x@rlpackaging.ca", name: "x" }),
       },
-      data: { _tag: "Request", id: "1", tag: "listCustomers", payload: null, headers: [] },
+      data: { _tag: "Request", id: "1", tag: "listCustomers", payload: {}, headers: [] },
     });
     const body = await response.text();
     expect(body).toContain('"_tag":"Unauthorized"');
