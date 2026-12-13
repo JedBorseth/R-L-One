@@ -64,7 +64,7 @@ packages/domain/src/quoting/           the engine, shared by the browser and the
   board.ts                             BoardPricer: price a BoardSpec from the price books
   types/<type>.ts                      one engine per quote type
   index.ts                             QUOTE_ENGINES registry, runQuote()
-apps/server/migrations/20261215*.sql
+apps/server/migrations/20261216001*.sql
 apps/server/src/quoting/               repos + handlers (three parts: quotes, price books, increases)
 apps/web/src/components/quotes/        editor, price table, board picker, fields, workflow pieces
 apps/web/src/components/quotes/types/  one input form (and rates editor) per quote type
