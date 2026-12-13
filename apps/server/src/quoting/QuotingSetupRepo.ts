@@ -1,4 +1,5 @@
 import {
+  businessDate,
   type CurrentUser,
   PriceBook,
   QuotingSettingsValue,
@@ -116,7 +117,7 @@ export class QuotingSetupRepo extends Context.Service<
       const snapshot = Effect.fn("QuotingSetupRepo.snapshot")(function* () {
         const [row] = yield* readSettings();
         const rawSettings = isRecord(row?.value) ? row.value : {};
-        const today = row?.today ?? new Date().toISOString().slice(0, 10);
+        const today = row?.today ?? businessDate();
         const settings = yield* decodeSettings(quotingSettings(rawSettings)).pipe(Effect.orDie);
         const rateRows = yield* readRates;
         const rates: Record<string, unknown> = {};

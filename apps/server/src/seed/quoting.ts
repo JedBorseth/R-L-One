@@ -1,4 +1,5 @@
 import {
+  businessDate,
   type IsoDate,
   QuoteRpcs,
   type QuoteTypeId,
@@ -321,7 +322,7 @@ const NOTES_DOC = [
  */
 export const loadQuotingSeed = Effect.gen(function* () {
   const client = yield* RpcTest.makeClient(QuoteRpcs);
-  const today = new Date().toISOString().slice(0, 10);
+  const today = businessDate();
 
   yield* client.upsertPriceBook(book(CAD_BOOK, "ZZ Seed Board (CAD)", "ZZPINEMIL", "CAD", 10));
   yield* client.upsertPriceBook(book(USD_BOOK, "ZZ Seed Board (USD)", "ZZNORGATE", "USD", 5));

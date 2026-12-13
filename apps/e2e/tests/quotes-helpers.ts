@@ -3,6 +3,7 @@ import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
 import { type APIRequestContext, expect, type Page } from "@playwright/test";
+import { businessToday } from "./dates.ts";
 
 /** Helpers for the quoting browser tests (quotes*.spec.ts). Made-up ZZ data only. */
 
@@ -49,7 +50,7 @@ export async function newPriceBook(request: APIRequestContext) {
     code,
     name,
     currency: "CAD",
-    effectiveDate: new Date().toISOString().slice(0, 10),
+    effectiveDate: businessToday(),
     active: true,
     body: {
       tiers: [
