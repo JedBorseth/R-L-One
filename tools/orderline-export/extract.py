@@ -86,7 +86,9 @@ READ_OPERATIONS = frozenset(
 # (e.g. "job sheet printed"). Never called, even if they show up in READ_OPERATIONS.
 NEVER = frozenset({"pallet_labels", "job_sheet", "despatch_note", "quote_document"})
 
-FAR_FUTURE = "2099-12-31"
+# OrderlineBOX keeps two-digit years: it reads 2099 as 1999 and rejects the range
+# ("INVALID DATE RANGE"), so the far future must stay below 2050.
+FAR_FUTURE = "2049-12-31"
 
 # (snapshot name, enquiry key, params). `{since}` / `{today}` are filled in at run time.
 # A list whose params hold `{from}` / `{to}` is read one calendar year at a time from
@@ -166,7 +168,8 @@ LISTS: tuple[tuple[str, str, dict[str, Any]], ...] = (
     (
         "board-shortages",
         "board-shortages",
-        {"date_from": "{today}", "date_to": FAR_FUTURE},
+        # Not FAR_FUTURE: this screen refuses dates past the accounting calendar.
+        {"date_from": "{today}", "date_to": "{next_year_end}"},
     ),
     ("employee-kpi", "employee-kpi", {"date_from": "{from}", "date_to": "{to}"}),
     ("works-order-plan", "works-order-plan", {}),
@@ -237,7 +240,8 @@ OTHER_REPORTS: tuple[tuple[str, str, dict[str, Any]], ...] = (
 )
 # Reports over a period, run once per calendar year from --since (stage `history_reports`,
 # key `<name>-<year>`). `{from}`/`{to}` are the year's first and last day, `{year}` the year
-# as a number and `{year_text}` as text.
+# as a number, `{year_text}` as text and `{fy_text}` as OrderlineBOX's accounting year
+# code (2026 -> '2627').
 HISTORY_REPORTS: tuple[tuple[str, str, dict[str, Any]], ...] = (
     ("export-invoices", "export-invoices", {"date_from": "{from}", "date_to": "{to}"}),
     ("order-intake", "order-intake", {"date_from": "{from}", "date_to": "{to}"}),
@@ -267,14 +271,14 @@ HISTORY_REPORTS: tuple[tuple[str, str, dict[str, Any]], ...] = (
     (
         "sales-by-product-value",
         "sales-by-product",
-        {"year": "{year_text}", "detail": "value"},
+        {"year": "{fy_text}", "detail": "value"},
     ),
     (
         "sales-by-product-volume",
         "sales-by-product",
-        {"year": "{year_text}", "detail": "volume"},
+        {"year": "{fy_text}", "detail": "volume"},
     ),
-    ("valuation-by-rep", "valuation-by-rep", {"year": "{year_text}"}),
+    ("valuation-by-rep", "valuation-by-rep", {"year": "{fy_text}"}),
     (
         "quote-conversion",
         "quote-conversion",
@@ -354,8 +358,9 @@ STAGES = (
     "prospects",
     "suppliers",
     "account_history",
-    "specs",
     "sales_orders",
+    # After the orders: their lines name old specs no list shows.
+    "specs",
     "jobs",
     "despatches",
     "purchase_orders",
@@ -678,7 +683,11 @@ class Extractor:
         return out
 
     def _fill(self, params: dict[str, Any], **values: Any) -> dict[str, Any]:
-        fill = {"{since}": self.since.isoformat(), "{today}": self.today.isoformat()}
+        fill = {
+            "{since}": self.since.isoformat(),
+            "{today}": self.today.isoformat(),
+            "{next_year_end}": f"{self.today.year + 1}-12-31",
+        }
         fill.update({f"{{{k}}}": v for k, v in values.items()})
         return {k: fill.get(v, v) if isinstance(v, str) else v for k, v in params.items()}
 
@@ -744,7 +753,12 @@ class Extractor:
             for year, first, _ in self._years():
                 last = min(date(year, 12, 31), self.today).isoformat()
                 filled = self._fill(
-                    params, to=last, year=year, year_text=str(year), **{"from": first}
+                    params,
+                    to=last,
+                    year=year,
+                    year_text=str(year),
+                    fy_text=f"{year % 100:02d}{(year + 1) % 100:02d}",
+                    **{"from": first},
                 )
                 await self._record("history_reports", f"{name}-{year}", self._report(key, filled))
                 self._flag_truncated("history_reports", f"{name}-{year}")
@@ -780,10 +794,15 @@ class Extractor:
         return rows
 
     def _spec_refs(self) -> list[str]:
-        return unique(
-            [r.get("spec_ref") for r in self.store.list_rows("specifications")]
-            + [r.get("spec_ref") for r in self.store.list_rows("samples")]
-        )
+        refs = [r.get("spec_ref") for r in self.store.list_rows("specifications")]
+        refs += [r.get("spec_ref") for r in self.store.list_rows("samples")]
+        # Specs only named elsewhere (old specs still on order lines or holding board stock).
+        refs += [line.get("spec_ref") for line in self._order_lines()]
+        refs += [
+            str(r.get("spec_ref") or "").split(".")[0]
+            for r in self.store.list_rows("material-stock", stage="reports")
+        ]
+        return [r for r in unique(refs) if r and str(r).strip("0")]
 
     async def specs(self) -> None:
         for ref in self._spec_refs():
@@ -843,7 +862,14 @@ class Extractor:
             numbers += [r.get("sales_order") for r in self.store.list_rows(name)]
         numbers += [
             r.get("sales_order")
-            for r in self._history_rows("orders-by-customer", "order-history-by-spec")
+            for r in self._history_rows(
+                "orders-by-customer", "order-history-by-spec", "purchase-orders-by-supplier"
+            )
+        ]
+        # Works orders on the machine lists carry the sales order as `order_item` 'ORDER/LINE'.
+        numbers += [
+            str(r.get("order_item") or "").split("/")[0]
+            for r in self._history_rows("machine-jobs", "machine-work-to")
         ]
         return [n for n in unique(numbers) if n and n.strip("0")]
 
@@ -944,7 +970,12 @@ class Extractor:
     def _po_numbers(self) -> list[str]:
         pos = [r.get("purchase_order") for r in self.store.list_rows("po-order-book")]
         pos += [r.get("purchase_order") for r in self._history_rows("purchase-orders-by-supplier")]
-        return unique(pos)
+        # Bought-in order lines name the supplier PO raised for them.
+        pos += [
+            r.get("purchase_order")
+            for r in self._history_rows("orders-by-customer", "order-history-by-spec")
+        ]
+        return [n for n in unique(pos) if n and str(n).strip("0")]
 
     async def purchase_orders(self) -> None:
         await self._each(

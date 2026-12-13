@@ -42,8 +42,9 @@ data:
 | `history_reports` | Every report over a period (invoices, order intake, gross profit, markup, sales valuations, production, downtime, efficiency, receipts, returns, weights …), once per year from `--since` |
 | `customers`, `prospects`, `suppliers` | Each account in full, with contacts and addresses |
 | `account_history` | Each customer's order lines and order history by spec, each supplier's PO lines, each machine's job lists, whatever their date |
-| `specs` | Each spec: latest version, quantity breaks and prices, notes, version history, price audit, samples, origination, documents, and every earlier version's prices and notes |
-| `sales_orders`, `jobs`, `despatches`, `purchase_orders` | Each order with its lines and charges; each line's job with every operation's booking history; each despatch; each PO with goods-in |
+| `sales_orders` | Each order with its lines and charges, from the order lists and every account's history |
+| `specs` | Each spec on the spec and sample lists, on an order line or holding board stock: latest version, quantity breaks and prices, notes, version history, price audit, samples, origination, documents, and every earlier version's prices and notes |
+| `jobs`, `despatches`, `purchase_orders` | Each line's job with every operation's booking history; each despatch; each PO with goods-in |
 | `stock`, `stock_history` | Each part's pallets and its last 100 stock movements (parts with no stock now in `stock_history`) |
 | `invoices` | Each invoice and credit note, with its print/Sage status |
 | `calendars` | Each machine's production calendar, every year from `--since` to next year |

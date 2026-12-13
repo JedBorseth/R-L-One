@@ -122,6 +122,43 @@ class FakeSource:
         return {"op": name, **args}
 
 
+class NamedElsewhereSource(FakeSource):
+    """Records that no list names: only order lines, machine lists, board stock and the
+    account histories point at them."""
+
+    async def enquiry(self, key: str, params: dict[str, Any]) -> dict[str, Any]:
+        result = await super().enquiry(key, params)
+        extra: dict[str, list[dict[str, Any]]] = {
+            # A works order on a machine names its sales order as 'ORDER/LINE'.
+            "machine-jobs": [{"order_item": "300777/1"}, {"order_item": ""}],
+            "machine-work-to": [{"order_item": "300777/2"}],
+            # A supplier's PO raised for a customer's order.
+            "purchase-orders-by-supplier": [{"purchase_order": "70002", "sales_order": "300888"}],
+            # A bought-in line names the supplier PO raised for it.
+            "orders-by-customer": [{"sales_order": "299001", "purchase_order": "70777"}]
+            if params.get("customer")
+            else [],
+        }
+        if key in extra:
+            result["rows"] = result["rows"] + extra[key]
+        return result
+
+    async def report(self, key: str, params: dict[str, Any]) -> dict[str, Any]:
+        if key == "material-stock":
+            self.calls.append(("report", key, params))
+            # Board held for an old spec, and board held for no spec.
+            rows = [{"spec_ref": "200003.001"}, {"spec_ref": ""}, {"spec_ref": "0"}]
+            return {"report": key, "columns": ["spec_ref"], "rows": rows}
+        return await super().report(key, params)
+
+    async def operation(self, name: str, args: dict[str, Any]) -> dict[str, Any]:
+        if name == "get_sales_order" and args["sales_order"] == "300888":
+            self.calls.append(("operation", name, args))
+            line = {"line": 1, "spec_ref": "200004", "despatched_qty": 0, "routing": "BOUGHT IN"}
+            return {"sales_order": "300888", "lines": [line]}
+        return await super().operation(name, args)
+
+
 def run(extractor: Extractor, stages: list[str]) -> None:
     asyncio.run(extractor.run(stages))
 
@@ -223,6 +260,57 @@ class ExtractTest(unittest.TestCase):
             len(Store(self.root).records("history_reports")),
             len(extract.HISTORY_REPORTS) * 7,
         )
+
+    def test_every_date_sent_has_a_year_orderlinebox_can_read(self) -> None:
+        # OrderlineBOX keeps two-digit years: 2099 would be read as 1999.
+        self.assertLess(extract.FAR_FUTURE, "2050")
+        source = FakeSource()
+        run(make(self.root, source), ["lists", "reports", "other_reports", "history_reports"])
+        dates = [
+            v
+            for _, _, params in source.calls
+            for v in params.values()
+            if isinstance(v, str) and len(v) == 10 and v[4] == "-" and v[7] == "-"
+        ]
+        self.assertTrue(dates)
+        self.assertLessEqual(max(dates), extract.FAR_FUTURE)
+
+    def test_board_shortages_stop_at_the_end_of_next_year(self) -> None:
+        source = FakeSource()
+        run(make(self.root, source), ["lists"])
+        calls = [c[2] for c in source.calls if c[1] == "board-shortages"]
+        # Past the accounting calendar the screen refuses the range.
+        self.assertEqual(calls, [{"date_from": "2026-12-11", "date_to": "2027-12-31"}])
+
+    def test_reports_by_accounting_year_get_its_four_digit_code(self) -> None:
+        source = FakeSource()
+        run(make(self.root, source), ["history_reports"])
+        for key in ("sales-by-product", "valuation-by-rep"):
+            years = [c[2]["year"] for c in source.calls if c[1] == key]
+            self.assertIn("2021", years, key)  # 2020
+            self.assertIn("2627", years, key)  # 2026
+            self.assertNotIn("2026", years, key)
+        details = {
+            (c[2]["year"], c[2]["detail"]) for c in source.calls if c[1] == "sales-by-product"
+        }
+        self.assertIn(("2627", "value"), details)
+        self.assertIn(("2627", "volume"), details)
+
+    def test_records_named_only_elsewhere_are_read(self) -> None:
+        run(make(self.root, NamedElsewhereSource()), list(extract.STAGES))
+        store = Store(self.root)
+        orders = [o["key"] for o in store.records("sales_orders")]
+        self.assertIn("300777", orders)  # from the machine lists
+        self.assertIn("300888", orders)  # from a supplier's PO history
+        self.assertEqual(orders.count("300777"), 1)
+        specs = [s["key"] for s in store.records("specs")]
+        self.assertIn("200003", specs)  # holds board stock
+        self.assertIn("200004", specs)  # only on an order line
+        self.assertNotIn("0", specs)
+        self.assertNotIn("", specs)
+        pos = [p["key"] for p in store.records("purchase_orders")]
+        self.assertIn("70777", pos)  # named on a bought-in order line
+        self.assertEqual(json.loads((self.root / "manifest.json").read_text())["complete"], True)
 
     def test_never_calls_an_operation_that_prints(self) -> None:
         original = extract.READ_OPERATIONS

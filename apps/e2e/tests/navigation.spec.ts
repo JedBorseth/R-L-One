@@ -3,6 +3,9 @@ import { STAFF_STATE } from "./auth.ts";
 
 test.use({ storageState: STAFF_STATE });
 
+/** The RPC endpoint, which the browser calls as `/rpc` or `/rpc/` depending on the server. */
+const RPC = /\/rpc\/?(\?.*)?$/;
+
 /**
  * Every screen in the sidebar (apps/web/src/components/app/nav.ts) with its page heading,
  * plus the old URLs that now redirect.
@@ -103,7 +106,9 @@ test("navigates immediately to skeletons without waiting on auth or RPCs", async
   const rpcGate = new Promise<void>((resolve) => {
     releaseRpc = resolve;
   });
-  await page.route("**/rpc", async (route) => {
+  let heldRpc = 0;
+  await page.route(RPC, async (route) => {
+    heldRpc++;
     await rpcGate;
     await route.continue();
   });
@@ -116,12 +121,14 @@ test("navigates immediately to skeletons without waiting on auth or RPCs", async
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Customers");
   await expect(page.locator('[aria-busy="true"]').first()).toBeVisible();
   expect(serverFnRequests).toEqual([]);
+  // The gate really held the page's query (else the skeleton above was a race).
+  expect(heldRpc).toBeGreaterThan(0);
 
   // Release /rpc and confirm the data resolves cleanly.
   releaseRpc?.();
   await expect(page.locator('[aria-busy="true"]')).toHaveCount(0);
   await expect(page.getByRole("table").or(page.getByText("No customers yet"))).toBeVisible();
-  await page.unroute("**/rpc");
+  await page.unrouteAll({ behavior: "wait" });
 
   // Navigating away and back reuses the cached query immediately while refreshing in the background.
   await nav.getByRole("link", { name: "Suppliers" }).click();
@@ -132,7 +139,7 @@ test("navigates immediately to skeletons without waiting on auth or RPCs", async
   const revisitGate = new Promise<void>((resolve) => {
     releaseRevisitRpc = resolve;
   });
-  await page.route("**/rpc", async (route) => {
+  await page.route(RPC, async (route) => {
     await revisitGate;
     await route.continue();
   });
@@ -144,5 +151,5 @@ test("navigates immediately to skeletons without waiting on auth or RPCs", async
   expect(serverFnRequests).toEqual([]);
 
   releaseRevisitRpc?.();
-  await page.unroute("**/rpc");
+  await page.unrouteAll({ behavior: "wait" });
 });
