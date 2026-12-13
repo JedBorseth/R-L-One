@@ -1,0 +1,343 @@
+import {
+  type BoxesRates as BoxesRateTable,
+  type BoxMachineRate,
+  boxesRates,
+  boxMachineCost,
+  defaultBoxesRates,
+  frac,
+} from "@rl-one/domain/quoting";
+import type { ReactNode } from "react";
+import { formatMoney } from "@/lib/format";
+import { cn } from "@/lib/utils";
+import {
+  FieldGrid,
+  InchInput,
+  NumberInput,
+  QuoteHint,
+  QuoteSection,
+  SelectInput,
+  TextInput,
+} from "../../fields.tsx";
+import type { RatesEditorProps } from "../form-types.ts";
+
+/**
+ * The boxes rate table on the Quoting rates screen (rl-erp's "B&P Hourly" and box & pad rules).
+ * Values still equal to the shipped defaults are made-up placeholders and say so.
+ */
+
+const PLACEHOLDER = "placeholder — enter your rate";
+const DEFAULTS = defaultBoxesRates();
+
+type MachineNumber =
+  | "wages"
+  | "glue"
+  | "dies"
+  | "hydro"
+  | "ink"
+  | "setupHrs"
+  | "pcsPerHr"
+  | "smallSetupX";
+const MACHINE_FIELDS: ReadonlyArray<{ readonly key: MachineNumber; readonly label: string }> = [
+  { key: "wages", label: "Wages $/h" },
+  { key: "glue", label: "Glue $/h" },
+  { key: "dies", label: "Dies $/h" },
+  { key: "hydro", label: "Hydro $/h" },
+  { key: "ink", label: "Ink $/h" },
+  { key: "setupHrs", label: "Set-up hrs" },
+  { key: "pcsPerHr", label: "Pcs / hr" },
+  { key: "smallSetupX", label: "Small set-up ×" },
+];
+
+const money4 = (v: number) => `$${v.toFixed(v < 10 ? 4 : 2)}`;
+
+function Placeholder({ on, children }: { readonly on: boolean; readonly children?: ReactNode }) {
+  if (!on) return children ?? null;
+  return <span className="text-warning-ink text-[11px] leading-tight">{PLACEHOLDER}</span>;
+}
+
+export function BoxesRates({ value, onChange, ctx }: RatesEditorProps) {
+  const R = boxesRates(value);
+  const set = (patch: Partial<BoxesRateTable>) => onChange({ ...R, ...patch });
+  const setMachine = (i: number, patch: Partial<BoxMachineRate>) =>
+    set({ machines: R.machines.map((m, j) => (j === i ? { ...m, ...patch } : m)) });
+  const ben = Object.values(ctx.settings.benefits).reduce((a, b) => a + b, 0);
+  const isDefault = (path: ReadonlyArray<string | number>) => {
+    const get = (o: unknown) =>
+      path.reduce<unknown>(
+        (x, k) => (x && typeof x === "object" ? (x as Record<string, unknown>)[k] : undefined),
+        o,
+      );
+    return get(R) === get(DEFAULTS);
+  };
+  const rule = (
+    key: keyof BoxesRateTable & string,
+    label: string,
+    opts: { suffix?: string; prefix?: string; hint?: string } = {},
+  ) => (
+    <NumberInput
+      label={label}
+      value={R[key] as number}
+      min={0}
+      prefix={opts.prefix}
+      suffix={opts.suffix}
+      onChange={(v) => set({ [key]: v ?? 0 } as Partial<BoxesRateTable>)}
+      hint={
+        isDefault([key]) &&
+        key !== "truckLengthIn" &&
+        key !== "smallSqft" &&
+        key !== "dcGutter" &&
+        key !== "dcMargin" ? (
+          <Placeholder on />
+        ) : (
+          opts.hint
+        )
+      }
+    />
+  );
+  const defaultMachine = (m: BoxMachineRate) => {
+    const d = DEFAULTS.machines.find((x) => x.key === m.key);
+    return (
+      !!d && MACHINE_FIELDS.every((f) => d[f.key] === m[f.key]) && d.pcsPerHrDW === m.pcsPerHrDW
+    );
+  };
+  return (
+    <div className="space-y-4">
+      <p className="bg-warning-soft text-warning-ink rounded-lg px-3 py-2 text-sm">
+        The rates shipped with RL One are made-up placeholders. Anything marked “{PLACEHOLDER}” has
+        not been changed yet.
+      </p>
+
+      <QuoteSection
+        title="Machines"
+        hint={`total $/h = wages × (1 + benefits ${(ben * 100).toFixed(2)}%) + glue + dies + hydro + ink; $/pc = total ÷ pcs/hr`}
+      >
+        <div className="-mx-4 overflow-x-auto px-4">
+          <table className="w-full min-w-[1100px] text-sm">
+            <thead>
+              <tr className="text-muted-foreground text-left text-xs">
+                <th className="py-1 pr-2 font-medium">Machine</th>
+                {MACHINE_FIELDS.map((f) => (
+                  <th key={f.key} className="px-1 py-1 text-right font-medium">
+                    {f.label}
+                  </th>
+                ))}
+                <th className="px-1 py-1 text-right font-medium">DW pcs / hr</th>
+                <th className="px-1 py-1 font-medium">No benefits</th>
+                <th className="px-1 py-1 font-medium">RL One machine</th>
+                <th className="px-1 py-1 text-right font-medium">Total $/h</th>
+                <th className="px-1 py-1 text-right font-medium">$/pc</th>
+                <th className="py-1 pl-1 text-right font-medium">Set-up $</th>
+              </tr>
+            </thead>
+            <tbody>
+              {R.machines.map((m, i) => {
+                const c = boxMachineCost(m, ctx.settings);
+                return (
+                  <tr key={m.key} className="border-border/60 border-t align-top">
+                    <td className="py-1.5 pr-2">
+                      <div className="font-medium">{m.label}</div>
+                      <div className="text-muted-foreground text-[11px]">
+                        {m.basis === "sheet" ? "per sheet ÷ number up" : "per piece"}
+                      </div>
+                      <Placeholder on={defaultMachine(m)} />
+                    </td>
+                    {MACHINE_FIELDS.map((f) => (
+                      <td key={f.key} className="w-24 px-1 py-1.5">
+                        <NumberInput
+                          aria-label={`${m.label} ${f.label}`}
+                          value={m[f.key]}
+                          min={0}
+                          onChange={(v) => setMachine(i, { [f.key]: v ?? 0 })}
+                        />
+                      </td>
+                    ))}
+                    <td className="w-24 px-1 py-1.5">
+                      <NumberInput
+                        aria-label={`${m.label} double wall pieces per hour`}
+                        value={m.pcsPerHrDW}
+                        allowBlank
+                        min={0}
+                        onChange={(v) => setMachine(i, { pcsPerHrDW: v && v > 0 ? v : null })}
+                      />
+                    </td>
+                    <td className="px-1 py-1.5 text-center">
+                      <input
+                        type="checkbox"
+                        aria-label={`${m.label}: rate is a total $/h, no benefits`}
+                        className="accent-foreground mt-2 size-4"
+                        checked={m.noBen}
+                        onChange={(e) => setMachine(i, { noBen: e.target.checked })}
+                      />
+                    </td>
+                    <td className="w-28 px-1 py-1.5">
+                      <TextInput
+                        aria-label={`${m.label} RL One machine code`}
+                        value={m.machineCode ?? ""}
+                        placeholder="none"
+                        onChange={(v) =>
+                          setMachine(i, { machineCode: v.trim() ? v.trim().toUpperCase() : null })
+                        }
+                      />
+                    </td>
+                    <td className="px-1 py-1.5 pt-3 text-right tabular-nums">
+                      {formatMoney(c.hourly)}
+                    </td>
+                    <td className="px-1 py-1.5 pt-3 text-right font-medium tabular-nums">
+                      {m.pcsPerHr > 0 ? money4(c.perPc) : "—"}
+                    </td>
+                    <td className="py-1.5 pt-3 pl-1 text-right tabular-nums">
+                      {formatMoney(c.setup)}
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+        <QuoteHint>
+          Set-up charge = set-up hrs × wages incl. benefits; small runs × the small set-up factor.
+          Die cutters take a total $/h (no benefits) and run sheets. The RL One machine puts the
+          step on a won quote's route.
+        </QuoteHint>
+      </QuoteSection>
+
+      <QuoteSection title="Small runs, waste and freight">
+        <FieldGrid cols={4}>
+          <NumberInput
+            label="Handling $ (light)"
+            prefix="$"
+            min={0}
+            value={R.smallRun.light}
+            onChange={(v) => set({ smallRun: { ...R.smallRun, light: v ?? 0 } })}
+            hint={<Placeholder on={isDefault(["smallRun", "light"])} />}
+          />
+          <NumberInput
+            label="Handling $ (heavy)"
+            prefix="$"
+            min={0}
+            value={R.smallRun.heavy}
+            onChange={(v) => set({ smallRun: { ...R.smallRun, heavy: v ?? 0 } })}
+            hint={<Placeholder on={isDefault(["smallRun", "heavy"])} />}
+          />
+          <SelectInput
+            label="Light means"
+            value={R.smallRun.rule}
+            options={[
+              { value: "grade", label: "SW under 32 ECT" },
+              { value: "wall", label: "Every single wall" },
+            ]}
+            onChange={(rule) => set({ smallRun: { ...R.smallRun, rule } })}
+          />
+          {rule("smallSqft", "Small run under", { suffix: "sq ft" })}
+          {rule("smallPriceX", "Small-run $/MSF ×")}
+          {rule("wasteSmall", "Small-run waste ×")}
+          {rule("wasteNormal", "Normal waste ×")}
+          {rule("truckLengthIn", "Truck length", {
+            suffix: "in",
+            hint: "Pallets/truck = ⌊length ÷ blank width⌋ × 2",
+          })}
+        </FieldGrid>
+      </QuoteSection>
+
+      <QuoteSection title="Printing, extras and pads">
+        <FieldGrid cols={4}>
+          {rule("printSetupMinPerColour", "Print set-up / colour", { suffix: "min" })}
+          {rule("inkPerMSF", "Ink $/MSF per colour", { prefix: "$", hint: "at 100% coverage" })}
+          {rule("printMaterialPct", "Printing: % of material", { suffix: "%" })}
+          {rule("bandPerPc", "Pads: count & band", { prefix: "$", hint: "per piece" })}
+          {rule("padCustomSetup", "No-trim sheet, one-time", {
+            prefix: "$",
+            hint: "pads and die cut",
+          })}
+        </FieldGrid>
+        {Object.entries(R.extras).map(([k, x]) => (
+          <FieldGrid key={k} cols={4}>
+            <NumberInput
+              label={`${x.label} $ / box`}
+              prefix="$"
+              min={0}
+              value={x.perPc}
+              onChange={(v) => set({ extras: { ...R.extras, [k]: { ...x, perPc: v ?? 0 } } })}
+              hint={<Placeholder on={isDefault(["extras", k, "perPc"])} />}
+            />
+            <NumberInput
+              label={`${x.label} set-up`}
+              suffix="min"
+              min={0}
+              value={x.setupMin}
+              onChange={(v) => set({ extras: { ...R.extras, [k]: { ...x, setupMin: v ?? 0 } } })}
+              hint={x.jumboOnly ? "Jumbo only; at the Jumbo plain wage" : undefined}
+            />
+          </FieldGrid>
+        ))}
+      </QuoteSection>
+
+      <QuoteSection title="Die cut">
+        <FieldGrid cols={4}>
+          <InchInput
+            label="Gap between blanks"
+            value={R.dcGutter}
+            onChange={(dcGutter) => set({ dcGutter })}
+            hint="0 = common-line"
+          />
+          <InchInput
+            label="Sheet edge"
+            value={R.dcMargin}
+            onChange={(dcMargin) => set({ dcMargin })}
+          />
+          {rule("stripPerPc", "Hand stripping $/pc", { prefix: "$", hint: "per difficulty level" })}
+          <TextInput
+            label="Stripping: RL One machine"
+            value={R.stripMachineCode ?? ""}
+            placeholder="none"
+            onChange={(v) => set({ stripMachineCode: v.trim() ? v.trim().toUpperCase() : null })}
+          />
+        </FieldGrid>
+      </QuoteSection>
+
+      <QuoteSection
+        title="Flute allowances"
+        hint="inches added to each inside dimension, per panel · caliper converts OD ↔ ID"
+      >
+        <div className="-mx-4 overflow-x-auto px-4">
+          <table className="w-full min-w-[420px] text-sm">
+            <thead>
+              <tr className="text-muted-foreground text-left text-xs">
+                <th className="py-1 pr-2 font-medium">Flute</th>
+                <th className="px-1 py-1 font-medium">Length</th>
+                <th className="px-1 py-1 font-medium">Width</th>
+                <th className="px-1 py-1 font-medium">Depth</th>
+                <th className="px-1 py-1 font-medium">Caliper</th>
+              </tr>
+            </thead>
+            <tbody>
+              {Object.entries(R.allow).map(([f, a]) => (
+                <tr key={f} className="border-border/60 border-t">
+                  <td className="py-1.5 pr-2 font-medium">{f}</td>
+                  {(["l", "w", "d", "cal"] as const).map((k) => (
+                    <td key={k} className={cn("w-28 px-1 py-1.5")}>
+                      <InchInput
+                        label={<span className="sr-only">{`${f} ${k}`}</span>}
+                        value={a[k]}
+                        onChange={(v) => set({ allow: { ...R.allow, [f]: { ...a, [k]: v } } })}
+                      />
+                    </td>
+                  ))}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+        <QuoteHint>
+          The common sheet-plant chart; check it against a measured box off the AOpack and the
+          Jumbo. E.g. C flute adds {frac(R.allow.C?.l ?? 0)} to length and width and{" "}
+          {frac(R.allow.C?.d ?? 0)} to depth.
+        </QuoteHint>
+      </QuoteSection>
+      <QuoteHint>
+        Benefits, FX, the US$ selling divisor, overs % and the near-break % are shared quoting
+        settings, set on the Quoting settings screen.
+      </QuoteHint>
+    </div>
+  );
+}

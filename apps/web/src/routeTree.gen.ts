@@ -34,17 +34,25 @@ import { Route as StaffJobsIndexRouteImport } from './routes/_staff/jobs/index'
 import { Route as StaffJobsWoNoRouteImport } from './routes/_staff/jobs/$woNo'
 import { Route as StaffOrdersIndexRouteImport } from './routes/_staff/orders/index'
 import { Route as StaffOrdersOrderNoRouteImport } from './routes/_staff/orders/$orderNo'
+import { Route as StaffPriceIncreasesIndexRouteImport } from './routes/_staff/price-increases/index'
+import { Route as StaffPriceIncreasesIdRouteImport } from './routes/_staff/price-increases/$id'
 import { Route as StaffProductionIndexRouteImport } from './routes/_staff/production/index'
 import { Route as StaffProductionWoNoRouteImport } from './routes/_staff/production/$woNo'
 import { Route as StaffPurchaseOrdersIndexRouteImport } from './routes/_staff/purchase-orders/index'
 import { Route as StaffPurchaseOrdersPoNoRouteImport } from './routes/_staff/purchase-orders/$poNo'
 import { Route as StaffPurchasingIndexRouteImport } from './routes/_staff/purchasing/index'
 import { Route as StaffPurchasingPoNoRouteImport } from './routes/_staff/purchasing/$poNo'
+import { Route as StaffQuotesIndexRouteImport } from './routes/_staff/quotes/index'
+import { Route as StaffQuotesQuoteNoRouteImport } from './routes/_staff/quotes/$quoteNo'
+import { Route as StaffQuotesNewRouteImport } from './routes/_staff/quotes/new'
+import { Route as StaffQuotesPrintRouteImport } from './routes/_staff/quotes/print'
+import { Route as StaffSetupBoardPricesRouteImport } from './routes/_staff/setup/board-prices'
 import { Route as StaffSetupCalendarRouteImport } from './routes/_staff/setup/calendar'
 import { Route as StaffSetupCodesRouteImport } from './routes/_staff/setup/codes'
 import { Route as StaffSetupFlutesRouteImport } from './routes/_staff/setup/flutes'
 import { Route as StaffSetupMachinesRouteImport } from './routes/_staff/setup/machines'
 import { Route as StaffSetupMaterialsRouteImport } from './routes/_staff/setup/materials'
+import { Route as StaffSetupQuotingRatesRouteImport } from './routes/_staff/setup/quoting-rates'
 import { Route as StaffSetupSequencesRouteImport } from './routes/_staff/setup/sequences'
 import { Route as StaffSpecsIndexRouteImport } from './routes/_staff/specs/index'
 import { Route as StaffSpecsSpecNoRouteImport } from './routes/_staff/specs/$specNo'
@@ -58,6 +66,7 @@ import { Route as StaffSuppliersIndexRouteImport } from './routes/_staff/supplie
 import { Route as StaffSuppliersCodeRouteImport } from './routes/_staff/suppliers/$code'
 import { Route as ApiAuthSplatRouteImport } from './routes/api/auth/$'
 import { Route as ApiTestSignInRouteImport } from './routes/api/test/sign-in'
+import { Route as StaffQuotesQuoteNoPrintRouteImport } from './routes/_staff/quotes/$quoteNo_.print'
 import { Route as StaffSetupStylesIndexRouteImport } from './routes/_staff/setup/styles/index'
 import { Route as StaffSetupStylesStyleIdRouteImport } from './routes/_staff/setup/styles/$styleId'
 
@@ -186,6 +195,17 @@ const StaffOrdersOrderNoRoute = StaffOrdersOrderNoRouteImport.update({
   path: '/orders/$orderNo',
   getParentRoute: () => StaffRoute,
 } as any)
+const StaffPriceIncreasesIndexRoute =
+  StaffPriceIncreasesIndexRouteImport.update({
+    id: '/price-increases/',
+    path: '/price-increases/',
+    getParentRoute: () => StaffRoute,
+  } as any)
+const StaffPriceIncreasesIdRoute = StaffPriceIncreasesIdRouteImport.update({
+  id: '/price-increases/$id',
+  path: '/price-increases/$id',
+  getParentRoute: () => StaffRoute,
+} as any)
 const StaffProductionIndexRoute = StaffProductionIndexRouteImport.update({
   id: '/production/',
   path: '/production/',
@@ -217,6 +237,31 @@ const StaffPurchasingPoNoRoute = StaffPurchasingPoNoRouteImport.update({
   path: '/purchasing/$poNo',
   getParentRoute: () => StaffRoute,
 } as any)
+const StaffQuotesIndexRoute = StaffQuotesIndexRouteImport.update({
+  id: '/quotes/',
+  path: '/quotes/',
+  getParentRoute: () => StaffRoute,
+} as any)
+const StaffQuotesQuoteNoRoute = StaffQuotesQuoteNoRouteImport.update({
+  id: '/quotes/$quoteNo',
+  path: '/quotes/$quoteNo',
+  getParentRoute: () => StaffRoute,
+} as any)
+const StaffQuotesNewRoute = StaffQuotesNewRouteImport.update({
+  id: '/quotes/new',
+  path: '/quotes/new',
+  getParentRoute: () => StaffRoute,
+} as any)
+const StaffQuotesPrintRoute = StaffQuotesPrintRouteImport.update({
+  id: '/quotes/print',
+  path: '/quotes/print',
+  getParentRoute: () => StaffRoute,
+} as any)
+const StaffSetupBoardPricesRoute = StaffSetupBoardPricesRouteImport.update({
+  id: '/setup/board-prices',
+  path: '/setup/board-prices',
+  getParentRoute: () => StaffRoute,
+} as any)
 const StaffSetupCalendarRoute = StaffSetupCalendarRouteImport.update({
   id: '/setup/calendar',
   path: '/setup/calendar',
@@ -240,6 +285,11 @@ const StaffSetupMachinesRoute = StaffSetupMachinesRouteImport.update({
 const StaffSetupMaterialsRoute = StaffSetupMaterialsRouteImport.update({
   id: '/setup/materials',
   path: '/setup/materials',
+  getParentRoute: () => StaffRoute,
+} as any)
+const StaffSetupQuotingRatesRoute = StaffSetupQuotingRatesRouteImport.update({
+  id: '/setup/quoting-rates',
+  path: '/setup/quoting-rates',
   getParentRoute: () => StaffRoute,
 } as any)
 const StaffSetupSequencesRoute = StaffSetupSequencesRouteImport.update({
@@ -307,6 +357,11 @@ const ApiTestSignInRoute = ApiTestSignInRouteImport.update({
   path: '/api/test/sign-in',
   getParentRoute: () => rootRouteImport,
 } as any)
+const StaffQuotesQuoteNoPrintRoute = StaffQuotesQuoteNoPrintRouteImport.update({
+  id: '/quotes/$quoteNo_/print',
+  path: '/quotes/$quoteNo/print',
+  getParentRoute: () => StaffRoute,
+} as any)
 const StaffSetupStylesIndexRoute = StaffSetupStylesIndexRouteImport.update({
   id: '/setup/styles/',
   path: '/setup/styles/',
@@ -336,14 +391,20 @@ export interface FileRoutesByFullPath {
   '/invoices/$invoiceNo': typeof StaffInvoicesInvoiceNoRoute
   '/jobs/$woNo': typeof StaffJobsWoNoRoute
   '/orders/$orderNo': typeof StaffOrdersOrderNoRoute
+  '/price-increases/$id': typeof StaffPriceIncreasesIdRoute
   '/production/$woNo': typeof StaffProductionWoNoRoute
   '/purchase-orders/$poNo': typeof StaffPurchaseOrdersPoNoRoute
   '/purchasing/$poNo': typeof StaffPurchasingPoNoRoute
+  '/quotes/$quoteNo': typeof StaffQuotesQuoteNoRoute
+  '/quotes/new': typeof StaffQuotesNewRoute
+  '/quotes/print': typeof StaffQuotesPrintRoute
+  '/setup/board-prices': typeof StaffSetupBoardPricesRoute
   '/setup/calendar': typeof StaffSetupCalendarRoute
   '/setup/codes': typeof StaffSetupCodesRoute
   '/setup/flutes': typeof StaffSetupFlutesRoute
   '/setup/machines': typeof StaffSetupMachinesRoute
   '/setup/materials': typeof StaffSetupMaterialsRoute
+  '/setup/quoting-rates': typeof StaffSetupQuotingRatesRoute
   '/setup/sequences': typeof StaffSetupSequencesRoute
   '/specs/$specNo': typeof StaffSpecsSpecNoRoute
   '/specs/by-size': typeof StaffSpecsBySizeRoute
@@ -361,12 +422,15 @@ export interface FileRoutesByFullPath {
   '/invoices/': typeof StaffInvoicesIndexRoute
   '/jobs/': typeof StaffJobsIndexRoute
   '/orders/': typeof StaffOrdersIndexRoute
+  '/price-increases/': typeof StaffPriceIncreasesIndexRoute
   '/production/': typeof StaffProductionIndexRoute
   '/purchase-orders/': typeof StaffPurchaseOrdersIndexRoute
   '/purchasing/': typeof StaffPurchasingIndexRoute
+  '/quotes/': typeof StaffQuotesIndexRoute
   '/specs/': typeof StaffSpecsIndexRoute
   '/stock/': typeof StaffStockIndexRoute
   '/suppliers/': typeof StaffSuppliersIndexRoute
+  '/quotes/$quoteNo/print': typeof StaffQuotesQuoteNoPrintRoute
   '/setup/styles/$styleId': typeof StaffSetupStylesStyleIdRoute
   '/setup/styles/': typeof StaffSetupStylesIndexRoute
 }
@@ -388,14 +452,20 @@ export interface FileRoutesByTo {
   '/invoices/$invoiceNo': typeof StaffInvoicesInvoiceNoRoute
   '/jobs/$woNo': typeof StaffJobsWoNoRoute
   '/orders/$orderNo': typeof StaffOrdersOrderNoRoute
+  '/price-increases/$id': typeof StaffPriceIncreasesIdRoute
   '/production/$woNo': typeof StaffProductionWoNoRoute
   '/purchase-orders/$poNo': typeof StaffPurchaseOrdersPoNoRoute
   '/purchasing/$poNo': typeof StaffPurchasingPoNoRoute
+  '/quotes/$quoteNo': typeof StaffQuotesQuoteNoRoute
+  '/quotes/new': typeof StaffQuotesNewRoute
+  '/quotes/print': typeof StaffQuotesPrintRoute
+  '/setup/board-prices': typeof StaffSetupBoardPricesRoute
   '/setup/calendar': typeof StaffSetupCalendarRoute
   '/setup/codes': typeof StaffSetupCodesRoute
   '/setup/flutes': typeof StaffSetupFlutesRoute
   '/setup/machines': typeof StaffSetupMachinesRoute
   '/setup/materials': typeof StaffSetupMaterialsRoute
+  '/setup/quoting-rates': typeof StaffSetupQuotingRatesRoute
   '/setup/sequences': typeof StaffSetupSequencesRoute
   '/specs/$specNo': typeof StaffSpecsSpecNoRoute
   '/specs/by-size': typeof StaffSpecsBySizeRoute
@@ -413,12 +483,15 @@ export interface FileRoutesByTo {
   '/invoices': typeof StaffInvoicesIndexRoute
   '/jobs': typeof StaffJobsIndexRoute
   '/orders': typeof StaffOrdersIndexRoute
+  '/price-increases': typeof StaffPriceIncreasesIndexRoute
   '/production': typeof StaffProductionIndexRoute
   '/purchase-orders': typeof StaffPurchaseOrdersIndexRoute
   '/purchasing': typeof StaffPurchasingIndexRoute
+  '/quotes': typeof StaffQuotesIndexRoute
   '/specs': typeof StaffSpecsIndexRoute
   '/stock': typeof StaffStockIndexRoute
   '/suppliers': typeof StaffSuppliersIndexRoute
+  '/quotes/$quoteNo/print': typeof StaffQuotesQuoteNoPrintRoute
   '/setup/styles/$styleId': typeof StaffSetupStylesStyleIdRoute
   '/setup/styles': typeof StaffSetupStylesIndexRoute
 }
@@ -442,14 +515,20 @@ export interface FileRoutesById {
   '/_staff/invoices/$invoiceNo': typeof StaffInvoicesInvoiceNoRoute
   '/_staff/jobs/$woNo': typeof StaffJobsWoNoRoute
   '/_staff/orders/$orderNo': typeof StaffOrdersOrderNoRoute
+  '/_staff/price-increases/$id': typeof StaffPriceIncreasesIdRoute
   '/_staff/production/$woNo': typeof StaffProductionWoNoRoute
   '/_staff/purchase-orders/$poNo': typeof StaffPurchaseOrdersPoNoRoute
   '/_staff/purchasing/$poNo': typeof StaffPurchasingPoNoRoute
+  '/_staff/quotes/$quoteNo': typeof StaffQuotesQuoteNoRoute
+  '/_staff/quotes/new': typeof StaffQuotesNewRoute
+  '/_staff/quotes/print': typeof StaffQuotesPrintRoute
+  '/_staff/setup/board-prices': typeof StaffSetupBoardPricesRoute
   '/_staff/setup/calendar': typeof StaffSetupCalendarRoute
   '/_staff/setup/codes': typeof StaffSetupCodesRoute
   '/_staff/setup/flutes': typeof StaffSetupFlutesRoute
   '/_staff/setup/machines': typeof StaffSetupMachinesRoute
   '/_staff/setup/materials': typeof StaffSetupMaterialsRoute
+  '/_staff/setup/quoting-rates': typeof StaffSetupQuotingRatesRoute
   '/_staff/setup/sequences': typeof StaffSetupSequencesRoute
   '/_staff/specs/$specNo': typeof StaffSpecsSpecNoRoute
   '/_staff/specs/by-size': typeof StaffSpecsBySizeRoute
@@ -467,12 +546,15 @@ export interface FileRoutesById {
   '/_staff/invoices/': typeof StaffInvoicesIndexRoute
   '/_staff/jobs/': typeof StaffJobsIndexRoute
   '/_staff/orders/': typeof StaffOrdersIndexRoute
+  '/_staff/price-increases/': typeof StaffPriceIncreasesIndexRoute
   '/_staff/production/': typeof StaffProductionIndexRoute
   '/_staff/purchase-orders/': typeof StaffPurchaseOrdersIndexRoute
   '/_staff/purchasing/': typeof StaffPurchasingIndexRoute
+  '/_staff/quotes/': typeof StaffQuotesIndexRoute
   '/_staff/specs/': typeof StaffSpecsIndexRoute
   '/_staff/stock/': typeof StaffStockIndexRoute
   '/_staff/suppliers/': typeof StaffSuppliersIndexRoute
+  '/_staff/quotes/$quoteNo_/print': typeof StaffQuotesQuoteNoPrintRoute
   '/_staff/setup/styles/$styleId': typeof StaffSetupStylesStyleIdRoute
   '/_staff/setup/styles/': typeof StaffSetupStylesIndexRoute
 }
@@ -496,14 +578,20 @@ export interface FileRouteTypes {
     | '/invoices/$invoiceNo'
     | '/jobs/$woNo'
     | '/orders/$orderNo'
+    | '/price-increases/$id'
     | '/production/$woNo'
     | '/purchase-orders/$poNo'
     | '/purchasing/$poNo'
+    | '/quotes/$quoteNo'
+    | '/quotes/new'
+    | '/quotes/print'
+    | '/setup/board-prices'
     | '/setup/calendar'
     | '/setup/codes'
     | '/setup/flutes'
     | '/setup/machines'
     | '/setup/materials'
+    | '/setup/quoting-rates'
     | '/setup/sequences'
     | '/specs/$specNo'
     | '/specs/by-size'
@@ -521,12 +609,15 @@ export interface FileRouteTypes {
     | '/invoices/'
     | '/jobs/'
     | '/orders/'
+    | '/price-increases/'
     | '/production/'
     | '/purchase-orders/'
     | '/purchasing/'
+    | '/quotes/'
     | '/specs/'
     | '/stock/'
     | '/suppliers/'
+    | '/quotes/$quoteNo/print'
     | '/setup/styles/$styleId'
     | '/setup/styles/'
   fileRoutesByTo: FileRoutesByTo
@@ -548,14 +639,20 @@ export interface FileRouteTypes {
     | '/invoices/$invoiceNo'
     | '/jobs/$woNo'
     | '/orders/$orderNo'
+    | '/price-increases/$id'
     | '/production/$woNo'
     | '/purchase-orders/$poNo'
     | '/purchasing/$poNo'
+    | '/quotes/$quoteNo'
+    | '/quotes/new'
+    | '/quotes/print'
+    | '/setup/board-prices'
     | '/setup/calendar'
     | '/setup/codes'
     | '/setup/flutes'
     | '/setup/machines'
     | '/setup/materials'
+    | '/setup/quoting-rates'
     | '/setup/sequences'
     | '/specs/$specNo'
     | '/specs/by-size'
@@ -573,12 +670,15 @@ export interface FileRouteTypes {
     | '/invoices'
     | '/jobs'
     | '/orders'
+    | '/price-increases'
     | '/production'
     | '/purchase-orders'
     | '/purchasing'
+    | '/quotes'
     | '/specs'
     | '/stock'
     | '/suppliers'
+    | '/quotes/$quoteNo/print'
     | '/setup/styles/$styleId'
     | '/setup/styles'
   id:
@@ -601,14 +701,20 @@ export interface FileRouteTypes {
     | '/_staff/invoices/$invoiceNo'
     | '/_staff/jobs/$woNo'
     | '/_staff/orders/$orderNo'
+    | '/_staff/price-increases/$id'
     | '/_staff/production/$woNo'
     | '/_staff/purchase-orders/$poNo'
     | '/_staff/purchasing/$poNo'
+    | '/_staff/quotes/$quoteNo'
+    | '/_staff/quotes/new'
+    | '/_staff/quotes/print'
+    | '/_staff/setup/board-prices'
     | '/_staff/setup/calendar'
     | '/_staff/setup/codes'
     | '/_staff/setup/flutes'
     | '/_staff/setup/machines'
     | '/_staff/setup/materials'
+    | '/_staff/setup/quoting-rates'
     | '/_staff/setup/sequences'
     | '/_staff/specs/$specNo'
     | '/_staff/specs/by-size'
@@ -626,12 +732,15 @@ export interface FileRouteTypes {
     | '/_staff/invoices/'
     | '/_staff/jobs/'
     | '/_staff/orders/'
+    | '/_staff/price-increases/'
     | '/_staff/production/'
     | '/_staff/purchase-orders/'
     | '/_staff/purchasing/'
+    | '/_staff/quotes/'
     | '/_staff/specs/'
     | '/_staff/stock/'
     | '/_staff/suppliers/'
+    | '/_staff/quotes/$quoteNo_/print'
     | '/_staff/setup/styles/$styleId'
     | '/_staff/setup/styles/'
   fileRoutesById: FileRoutesById
@@ -821,6 +930,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof StaffOrdersOrderNoRouteImport
       parentRoute: typeof StaffRoute
     }
+    '/_staff/price-increases/': {
+      id: '/_staff/price-increases/'
+      path: '/price-increases'
+      fullPath: '/price-increases/'
+      preLoaderRoute: typeof StaffPriceIncreasesIndexRouteImport
+      parentRoute: typeof StaffRoute
+    }
+    '/_staff/price-increases/$id': {
+      id: '/_staff/price-increases/$id'
+      path: '/price-increases/$id'
+      fullPath: '/price-increases/$id'
+      preLoaderRoute: typeof StaffPriceIncreasesIdRouteImport
+      parentRoute: typeof StaffRoute
+    }
     '/_staff/production/': {
       id: '/_staff/production/'
       path: '/production'
@@ -863,6 +986,41 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof StaffPurchasingPoNoRouteImport
       parentRoute: typeof StaffRoute
     }
+    '/_staff/quotes/': {
+      id: '/_staff/quotes/'
+      path: '/quotes'
+      fullPath: '/quotes/'
+      preLoaderRoute: typeof StaffQuotesIndexRouteImport
+      parentRoute: typeof StaffRoute
+    }
+    '/_staff/quotes/$quoteNo': {
+      id: '/_staff/quotes/$quoteNo'
+      path: '/quotes/$quoteNo'
+      fullPath: '/quotes/$quoteNo'
+      preLoaderRoute: typeof StaffQuotesQuoteNoRouteImport
+      parentRoute: typeof StaffRoute
+    }
+    '/_staff/quotes/new': {
+      id: '/_staff/quotes/new'
+      path: '/quotes/new'
+      fullPath: '/quotes/new'
+      preLoaderRoute: typeof StaffQuotesNewRouteImport
+      parentRoute: typeof StaffRoute
+    }
+    '/_staff/quotes/print': {
+      id: '/_staff/quotes/print'
+      path: '/quotes/print'
+      fullPath: '/quotes/print'
+      preLoaderRoute: typeof StaffQuotesPrintRouteImport
+      parentRoute: typeof StaffRoute
+    }
+    '/_staff/setup/board-prices': {
+      id: '/_staff/setup/board-prices'
+      path: '/setup/board-prices'
+      fullPath: '/setup/board-prices'
+      preLoaderRoute: typeof StaffSetupBoardPricesRouteImport
+      parentRoute: typeof StaffRoute
+    }
     '/_staff/setup/calendar': {
       id: '/_staff/setup/calendar'
       path: '/setup/calendar'
@@ -896,6 +1054,13 @@ declare module '@tanstack/react-router' {
       path: '/setup/materials'
       fullPath: '/setup/materials'
       preLoaderRoute: typeof StaffSetupMaterialsRouteImport
+      parentRoute: typeof StaffRoute
+    }
+    '/_staff/setup/quoting-rates': {
+      id: '/_staff/setup/quoting-rates'
+      path: '/setup/quoting-rates'
+      fullPath: '/setup/quoting-rates'
+      preLoaderRoute: typeof StaffSetupQuotingRatesRouteImport
       parentRoute: typeof StaffRoute
     }
     '/_staff/setup/sequences': {
@@ -989,6 +1154,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiTestSignInRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/_staff/quotes/$quoteNo_/print': {
+      id: '/_staff/quotes/$quoteNo_/print'
+      path: '/quotes/$quoteNo/print'
+      fullPath: '/quotes/$quoteNo/print'
+      preLoaderRoute: typeof StaffQuotesQuoteNoPrintRouteImport
+      parentRoute: typeof StaffRoute
+    }
     '/_staff/setup/styles/': {
       id: '/_staff/setup/styles/'
       path: '/setup/styles'
@@ -1022,14 +1194,20 @@ interface StaffRouteChildren {
   StaffInvoicesInvoiceNoRoute: typeof StaffInvoicesInvoiceNoRoute
   StaffJobsWoNoRoute: typeof StaffJobsWoNoRoute
   StaffOrdersOrderNoRoute: typeof StaffOrdersOrderNoRoute
+  StaffPriceIncreasesIdRoute: typeof StaffPriceIncreasesIdRoute
   StaffProductionWoNoRoute: typeof StaffProductionWoNoRoute
   StaffPurchaseOrdersPoNoRoute: typeof StaffPurchaseOrdersPoNoRoute
   StaffPurchasingPoNoRoute: typeof StaffPurchasingPoNoRoute
+  StaffQuotesQuoteNoRoute: typeof StaffQuotesQuoteNoRoute
+  StaffQuotesNewRoute: typeof StaffQuotesNewRoute
+  StaffQuotesPrintRoute: typeof StaffQuotesPrintRoute
+  StaffSetupBoardPricesRoute: typeof StaffSetupBoardPricesRoute
   StaffSetupCalendarRoute: typeof StaffSetupCalendarRoute
   StaffSetupCodesRoute: typeof StaffSetupCodesRoute
   StaffSetupFlutesRoute: typeof StaffSetupFlutesRoute
   StaffSetupMachinesRoute: typeof StaffSetupMachinesRoute
   StaffSetupMaterialsRoute: typeof StaffSetupMaterialsRoute
+  StaffSetupQuotingRatesRoute: typeof StaffSetupQuotingRatesRoute
   StaffSetupSequencesRoute: typeof StaffSetupSequencesRoute
   StaffSpecsSpecNoRoute: typeof StaffSpecsSpecNoRoute
   StaffSpecsBySizeRoute: typeof StaffSpecsBySizeRoute
@@ -1045,12 +1223,15 @@ interface StaffRouteChildren {
   StaffInvoicesIndexRoute: typeof StaffInvoicesIndexRoute
   StaffJobsIndexRoute: typeof StaffJobsIndexRoute
   StaffOrdersIndexRoute: typeof StaffOrdersIndexRoute
+  StaffPriceIncreasesIndexRoute: typeof StaffPriceIncreasesIndexRoute
   StaffProductionIndexRoute: typeof StaffProductionIndexRoute
   StaffPurchaseOrdersIndexRoute: typeof StaffPurchaseOrdersIndexRoute
   StaffPurchasingIndexRoute: typeof StaffPurchasingIndexRoute
+  StaffQuotesIndexRoute: typeof StaffQuotesIndexRoute
   StaffSpecsIndexRoute: typeof StaffSpecsIndexRoute
   StaffStockIndexRoute: typeof StaffStockIndexRoute
   StaffSuppliersIndexRoute: typeof StaffSuppliersIndexRoute
+  StaffQuotesQuoteNoPrintRoute: typeof StaffQuotesQuoteNoPrintRoute
   StaffSetupStylesStyleIdRoute: typeof StaffSetupStylesStyleIdRoute
   StaffSetupStylesIndexRoute: typeof StaffSetupStylesIndexRoute
 }
@@ -1071,14 +1252,20 @@ const StaffRouteChildren: StaffRouteChildren = {
   StaffInvoicesInvoiceNoRoute: StaffInvoicesInvoiceNoRoute,
   StaffJobsWoNoRoute: StaffJobsWoNoRoute,
   StaffOrdersOrderNoRoute: StaffOrdersOrderNoRoute,
+  StaffPriceIncreasesIdRoute: StaffPriceIncreasesIdRoute,
   StaffProductionWoNoRoute: StaffProductionWoNoRoute,
   StaffPurchaseOrdersPoNoRoute: StaffPurchaseOrdersPoNoRoute,
   StaffPurchasingPoNoRoute: StaffPurchasingPoNoRoute,
+  StaffQuotesQuoteNoRoute: StaffQuotesQuoteNoRoute,
+  StaffQuotesNewRoute: StaffQuotesNewRoute,
+  StaffQuotesPrintRoute: StaffQuotesPrintRoute,
+  StaffSetupBoardPricesRoute: StaffSetupBoardPricesRoute,
   StaffSetupCalendarRoute: StaffSetupCalendarRoute,
   StaffSetupCodesRoute: StaffSetupCodesRoute,
   StaffSetupFlutesRoute: StaffSetupFlutesRoute,
   StaffSetupMachinesRoute: StaffSetupMachinesRoute,
   StaffSetupMaterialsRoute: StaffSetupMaterialsRoute,
+  StaffSetupQuotingRatesRoute: StaffSetupQuotingRatesRoute,
   StaffSetupSequencesRoute: StaffSetupSequencesRoute,
   StaffSpecsSpecNoRoute: StaffSpecsSpecNoRoute,
   StaffSpecsBySizeRoute: StaffSpecsBySizeRoute,
@@ -1094,12 +1281,15 @@ const StaffRouteChildren: StaffRouteChildren = {
   StaffInvoicesIndexRoute: StaffInvoicesIndexRoute,
   StaffJobsIndexRoute: StaffJobsIndexRoute,
   StaffOrdersIndexRoute: StaffOrdersIndexRoute,
+  StaffPriceIncreasesIndexRoute: StaffPriceIncreasesIndexRoute,
   StaffProductionIndexRoute: StaffProductionIndexRoute,
   StaffPurchaseOrdersIndexRoute: StaffPurchaseOrdersIndexRoute,
   StaffPurchasingIndexRoute: StaffPurchasingIndexRoute,
+  StaffQuotesIndexRoute: StaffQuotesIndexRoute,
   StaffSpecsIndexRoute: StaffSpecsIndexRoute,
   StaffStockIndexRoute: StaffStockIndexRoute,
   StaffSuppliersIndexRoute: StaffSuppliersIndexRoute,
+  StaffQuotesQuoteNoPrintRoute: StaffQuotesQuoteNoPrintRoute,
   StaffSetupStylesStyleIdRoute: StaffSetupStylesStyleIdRoute,
   StaffSetupStylesIndexRoute: StaffSetupStylesIndexRoute,
 }

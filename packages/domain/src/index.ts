@@ -6,6 +6,7 @@ export * from "./Estimating.ts";
 export * from "./Invoice.ts";
 export * from "./Production.ts";
 export * from "./Purchasing.ts";
+export * from "./Quote.ts";
 export * from "./Reference.ts";
 export * from "./Rpcs.ts";
 export * from "./SalesOrder.ts";

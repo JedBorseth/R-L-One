@@ -1,0 +1,58 @@
+import type { PriceIncrease } from "@rl-one/domain";
+import { priceBookKey, priceBooksKey } from "@/rpc/price-books";
+import { quotingSetupKey } from "@/rpc/quoting-setup";
+import { specsKey } from "@/rpc/specs";
+import { RlOneClient } from "@/rpc-client";
+
+/**
+ * Atoms for the price increases screen (docs/quoting.md, "Price increases"). Applying or
+ * undoing an increase changes price books (supplier) or selling prices (customer), so those
+ * mutations also pass the quoting setup and price book keys.
+ */
+
+export const priceIncreasesKey = "priceIncreases";
+
+/**
+ * Keys applying or undoing an increase passes: the increases, the quoting setup, the price
+ * book list and, for a supplier increase, that book's history (Setup › Board prices), and the
+ * specs whose prices a customer increase changes.
+ */
+export const priceChangeKeys = (increase: PriceIncrease) => [
+  priceIncreasesKey,
+  `priceIncrease:${increase.id}`,
+  quotingSetupKey,
+  priceBooksKey,
+  ...(increase.kind === "supplier" && increase.bookCode ? [priceBookKey(increase.bookCode)] : []),
+  specsKey,
+];
+
+export const priceIncreasesAtom = RlOneClient.query(
+  "listPriceIncreases",
+  {},
+  { reactivityKeys: [priceIncreasesKey] },
+);
+
+export const priceIncreaseImpactAtom = (id: number) =>
+  RlOneClient.query(
+    "priceIncreaseImpact",
+    { id },
+    { reactivityKeys: [priceIncreasesKey, `priceIncrease:${id}`] },
+  );
+
+/** Active price books, for a supplier increase's book. */
+export const priceBooksForIncreasesAtom = RlOneClient.query(
+  "listPriceBooks",
+  {},
+  { reactivityKeys: [priceBooksKey, quotingSetupKey] },
+);
+
+export const savePriceIncreaseMutation = RlOneClient.mutation("savePriceIncrease");
+export const deletePriceIncreaseMutation = RlOneClient.mutation("deletePriceIncrease");
+export const applyPriceIncreaseMutation = RlOneClient.mutation("applyPriceIncrease");
+export const undoPriceIncreaseMutation = RlOneClient.mutation("undoPriceIncrease");
+
+/**
+ * One page of specs, called on demand (not a live query): the "customers with live specs"
+ * helper pages through live and approved specs to find their customers.
+ */
+export const specPageCall = RlOneClient.mutation("listSpecs");

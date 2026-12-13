@@ -1,0 +1,172 @@
+import { useEffect, useState } from "react";
+import { cn } from "@/lib/utils";
+import { fmt4, parsePrice } from "./draft";
+
+/**
+ * Compact inline inputs for the price-book tables. A number cell keeps what is typed while
+ * it does not parse (and says so), commits on every keystroke that does, and follows its
+ * value when it changes elsewhere (a paste, a discard).
+ */
+
+const cellClass =
+  "border-input bg-background focus-visible:ring-ring/50 h-9 rounded-md border px-2 text-sm outline-none focus-visible:ring-[3px] aria-invalid:border-critical";
+
+export function NumCell({
+  value,
+  onChange,
+  label,
+  blank = "—",
+  allowBlank = true,
+  className,
+  title,
+}: {
+  readonly value: number | null | undefined;
+  readonly onChange: (value: number | null) => void;
+  readonly label: string;
+  /** Placeholder when blank. */
+  readonly blank?: string | undefined;
+  readonly allowBlank?: boolean | undefined;
+  readonly className?: string | undefined;
+  readonly title?: string | undefined;
+}) {
+  const shown = fmt4(value);
+  const [text, setText] = useState(shown);
+  const [bad, setBad] = useState(false);
+  useEffect(() => {
+    const n = parsePrice(text);
+    const same =
+      n === (value ?? null) || (n != null && value != null && Math.abs(n - value) < 1e-9);
+    if (!same) {
+      setText(fmt4(value));
+      setBad(false);
+    }
+  }, [value]);
+  return (
+    <input
+      type="text"
+      inputMode="decimal"
+      autoComplete="off"
+      aria-label={label}
+      aria-invalid={bad || undefined}
+      title={
+        bad
+          ? "Enter a number"
+          : (title ?? (shown !== String(value ?? "") ? `Exact: ${value}` : undefined))
+      }
+      placeholder={blank}
+      value={text}
+      onChange={(e) => {
+        const t = e.target.value;
+        setText(t);
+        const n = parsePrice(t);
+        if (Number.isNaN(n) || (n === null && !allowBlank)) {
+          setBad(true);
+          return;
+        }
+        setBad(false);
+        onChange(n);
+      }}
+      onBlur={() => {
+        if (bad) {
+          setText(fmt4(value));
+          setBad(false);
+        }
+      }}
+      className={cn(
+        cellClass,
+        "w-24 text-right tabular-nums placeholder:text-muted-foreground/60",
+        className,
+      )}
+    />
+  );
+}
+
+export function TextCell({
+  value,
+  onChange,
+  label,
+  placeholder,
+  className,
+  title,
+}: {
+  readonly value: string;
+  readonly onChange: (value: string) => void;
+  readonly label: string;
+  readonly placeholder?: string | undefined;
+  readonly className?: string | undefined;
+  readonly title?: string | undefined;
+}) {
+  return (
+    <input
+      type="text"
+      autoComplete="off"
+      aria-label={label}
+      title={title}
+      placeholder={placeholder}
+      value={value}
+      onChange={(e) => onChange(e.target.value)}
+      className={cn(cellClass, "w-32", className)}
+    />
+  );
+}
+
+/** A text cell committed on blur (lists and rules, which only parse once typed in full). */
+export function BlurCell({
+  value,
+  onCommit,
+  label,
+  placeholder,
+  className,
+}: {
+  readonly value: string;
+  readonly onCommit: (value: string) => void;
+  readonly label: string;
+  readonly placeholder?: string | undefined;
+  readonly className?: string | undefined;
+}) {
+  const [text, setText] = useState(value);
+  useEffect(() => setText(value), [value]);
+  return (
+    <input
+      type="text"
+      autoComplete="off"
+      aria-label={label}
+      placeholder={placeholder}
+      value={text}
+      onChange={(e) => setText(e.target.value)}
+      onBlur={() => {
+        if (text !== value) onCommit(text);
+      }}
+      className={cn(cellClass, "w-28", className)}
+    />
+  );
+}
+
+export function SelectCell<T extends string>({
+  value,
+  options,
+  onChange,
+  label,
+  className,
+}: {
+  readonly value: T;
+  readonly options: ReadonlyArray<{ readonly value: T; readonly label: string }>;
+  readonly onChange: (value: T) => void;
+  readonly label: string;
+  readonly className?: string | undefined;
+}) {
+  return (
+    <select
+      aria-label={label}
+      value={value}
+      onChange={(e) => onChange(e.target.value as T)}
+      className={cn(cellClass, "px-1.5", className)}
+    >
+      {options.map((o) => (
+        <option key={o.value} value={o.value}>
+          {o.label}
+        </option>
+      ))}
+    </select>
+  );
+}

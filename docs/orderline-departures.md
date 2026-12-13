@@ -173,6 +173,57 @@ change it, raise a new version (`raiseSpecVersion`).
 Why: a version is what the customer signed off and what the factory made; editing it rewrites
 history. `SpecRepo.findEditable` and `SpecRepo.setStatus`.
 
+One exception: a customer price increase (below) changes the quantity-break prices of approved
+and live versions in place, as OrderlineBOX's Selling Prices - Global Change does when "Raise
+Spec Version" is off. The design is untouched, every old and new price is recorded with the
+increase, and the increase can be undone. Raising a version per spec on every yearly increase
+would bury the real design changes. `PriceIncreaseRepo`.
+
+## Quotes are worksheets
+
+**OrderlineBOX** has no quote record. A quotation is a spec version with approved prices,
+printed from Quotations (`PCKp004`); a quote the customer turns down stays behind as a spec.
+
+**RL One** keeps a quote as its own record: the quote type (slotted, pad, die cut, partition,
+laminated, kitting, custom, ...), the costing inputs, the priced quantity breaks with any
+manual prices, notes, sent/won/lost with a reason, and an approval step. The costing engine
+for each type runs in the browser as staff type and again on the server when the quote is
+saved. Only a won quote becomes a spec (and, if asked, a sales order) through `convertQuote`.
+
+Why: estimators price many boxes that are never ordered, and the costing that produced a
+price must stay readable afterwards. This is how the owner's earlier quoting app, rl-erp,
+works. `packages/domain/src/quoting/`, `QuoteRepo`, `ConvertQuote`; design in
+[quoting.md](quoting.md).
+
+## Board prices are supplier price books
+
+**OrderlineBOX** holds one price record per supplier and material (grade and flute), each with
+ten square-foot quantity breaks priced per MSF. Adjust Material Prices (`PCKm011`) edits them
+one supplier at a time and keeps no history.
+
+**RL One** costs quotes from one price book per supplier list, laid out the way corrugators
+publish prices: a grid of grade by quantity tier, plus adders (coatings, colours), surcharges,
+size adders and set-up charges, in CAD or USD. Every save keeps the previous book with a
+reason, and an old book can be restored. The board grades and supplier prices used for
+purchasing (`PCKm001`) are unchanged.
+
+Why: a supplier's list change becomes one book edit instead of hundreds of records, and the
+history shows what a quote was costed against. `quoting/board.ts`, `PriceBookRepo`.
+
+## Price increases can be undone
+
+**OrderlineBOX**'s global price changes (`PCKs005`, `PCKm004`) either print what would change
+or update and print; an update cannot be reversed.
+
+**RL One** saves an increase as a draft, shows its impact (customers, specs, old and new
+prices) before it is applied, records every price it changes, and can undo an applied
+increase if nothing has changed the prices since. A supplier increase raises a price book; a
+customer increase raises the chosen customers' spec break prices and price bands, with a
+reason in the price history.
+
+Why: a yearly increase touches hundreds of prices, and a wrong percentage has to be put right
+without rekeying them. `PriceIncreaseRepo`.
+
 ## Looked at and kept
 
 - **Despatch note number = invoice number.** One number for both is unusual, but accounting

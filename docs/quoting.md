@@ -1,0 +1,204 @@
+# Quoting
+
+RL One's quoting is built to do everything RL Packaging's quoting app, **rl-erp**
+(`JedBorseth/rl-erp`), does: costing from the owner's own quote sheets and the board suppliers'
+price books, a quote type per box style, quantity breaks, approvals, a requirements page, the
+customer's copy, price increases, and turning a won quote into a spec and an order. It is
+designed around RL One: quotes are Postgres records behind Effect RPCs, the screens are staff
+routes, and a won quote becomes an RL One spec (OrderlineBOX's "quotation") and sales order.
+
+This page is the design. Read it before changing quoting code.
+
+## Where rl-erp keeps it
+
+rl-erp's quoting is plain browser JS under `legacy/js/`, written in rounds; each round's
+contract in `docs/` records the owner's words and the decisions. Read the contract for your
+area before porting, and port the **current** behaviour (the latest round), not the older
+behaviour rl-erp keeps for quotes saved before a change: RL One has no such quotes.
+
+| Area | rl-erp files | rl-erp contracts |
+| --- | --- | --- |
+| Board price books, picker | `legacy/js/board.js`, `legacy/js/modules/pricebook.js`, `legacy/data/pricebooks.json` | CONTRACT-2 (ERP.board), CONTRACT-9/10 (upgrades dropdown) |
+| Template host, columns, sheets to order | `legacy/js/quotetpl.js` | CONTRACT-2, CONTRACT-3 |
+| Slotted boxes, pads, trays, wraps, specialty, die cut | `legacy/js/templates/boxpad.js` | CONTRACT-2, -9, -10 rounds 9-16 |
+| Partitions, sheeter | `legacy/js/templates/partition.js`, `sheeter.js` | CONTRACT-2, -10 rounds 17, 18, 20 |
+| Laminated, kitted | `legacy/js/templates/laminate.js` | CONTRACT-10 round 19 |
+| Custom (free-form) | `legacy/js/calc.js`, the custom editor in `legacy/js/modules/quotes.js` | CONTRACT.md |
+| Quotes list and editor, approvals, notes | `legacy/js/modules/quotes.js`, `roles.js`, `sales.js` | CONTRACT-5, -8 |
+| Customer's copy (PDF) | `legacy/js/quotepdf.js` | CONTRACT.md, -5 |
+| Quoting rates | `legacy/js/modules/quoterates.js` | CONTRACT-2 |
+| Price increases | `legacy/js/modules/increases.js` | CONTRACT-8 |
+
+rl-erp's `ref/` and `legacy/data/` hold real supplier price lists and spreadsheets: read them,
+never copy their numbers into this repo.
+
+## Rules
+
+- **No live business data in the repo** (AGENTS.md). Supplier prices, machine rates, wages,
+  margins and customer names from rl-erp stay out of code, tests, docs and commits. Default
+  rate tables use made-up round numbers and say in the UI that they are placeholders to be
+  replaced; tests use made-up books and inputs (codes starting `ZZ`). Real price books and
+  rates are loaded into the database by `pnpm import:rl-erp` (reads a local rl-erp clone).
+  Formulas, allowance tables by flute, layouts and the shape of a rate table are not business
+  data: port them faithfully.
+- **Keep rl-erp's names.** Rate tables keep rl-erp's field names and nesting (machine rows keep
+  their `key`s), and inputs keep rl-erp's field names where the concept is the same, so the
+  importer can carry rl-erp's values across 1:1 and a reader can compare the two side by side.
+- **Faithful maths.** Each engine gives the same numbers as rl-erp's current engine for the
+  same inputs, rates and prices. Check it: run rl-erp's legacy JS in Node (a `vm` context with a
+  stub `window`, `ERP.ui` and `ERP.store`) on a handful of inputs and compare with the TS port.
+  Keep that harness in your scratchpad, not the repo. Committed tests use made-up rates and
+  hand-checked expectations. Where rl-erp has a known slip (the contracts name some), do what
+  the contract says the sheet means and note it in a comment.
+- Engines are pure TypeScript: no Effect, no I/O, no DOM, no `Date.now()` (use `ctx.today`).
+- Money is CAD unless a field says otherwise; sizes are inches (decimals) in the engine and
+  sixteenths only in the spec tables; percentages are numbers (32.5 means 32.5%).
+
+## Architecture
+
+```
+packages/domain/src/Quote.ts           schemas + QuoteRpcs (the contract)
+packages/domain/src/quoting/           the engine, shared by the browser and the server
+  types.ts                             QuoteEngine, CalcResult, QuotingContext, SpecDraft ...
+  common.ts                            settings defaults, mergeRates, rounding, inches, sheets to order, price breaks
+  board.ts                             BoardPricer: price a BoardSpec from the price books
+  types/<type>.ts                      one engine per quote type
+  index.ts                             QUOTE_ENGINES registry, runQuote()
+apps/server/migrations/20261215*.sql
+apps/server/src/quoting/               repos + handlers (three parts: quotes, price books, increases)
+apps/web/src/components/quotes/        editor, price table, board picker, fields, workflow pieces
+apps/web/src/components/quotes/types/  one input form (and rates editor) per quote type
+apps/web/src/routes/_staff/quotes/     list, new, editor, print ($quoteNo_.print.tsx, print.tsx)
+apps/server/src/import-rl-erp*         loads rl-erp's real books, rates and settings into a database
+```
+
+The browser runs the engine on every edit for the live price table (no round trip). Saving
+sends the inputs; the server runs the same engine against the database's price books and rates
+and stores the inputs, the results and one `quote_breaks` row per price column. The stored
+results are therefore always the server's.
+
+### The engine contract
+
+`packages/domain/src/quoting/types.ts` is the reference. In short, a quote type is a
+`QuoteEngine<I>`:
+
+| Member | Does |
+| --- | --- |
+| `id`, `title`, `sub`, `group`, `order`, `unit` | the new-quote picker and labels |
+| `ratesKey` | its rate table (`boxes` is shared by every box type) |
+| `columnModes` | `["qty"]`, or `["sqft", "qty"]` for the sheet-style sq ft brackets |
+| `defaults(ctx)` | a believable starting quote (rl-erp's example inputs) |
+| `normalize(raw, ctx)` | tolerant read of stored inputs: anything missing takes its default |
+| `calc(inputs, ctx)` | `CalcResult`: columns, bottom-table rows, summary, warnings, near breaks, one-time charges, alternatives |
+| `describe(inputs, ctx)` | title, dimensions, customer-facing lines, board label |
+| `toSpec(inputs, column, ctx)` | the spec and job a won quote becomes: route, sheets to order, job notes |
+| `defaultRates()`, `rates(ctx)` | the rate table's defaults, and the saved table merged over them (`mergeRates`) |
+
+Every engine's inputs have `columns: { mode, values, small? }` (the editor draws the quantity
+editor from it) and, if they use corrugated board, a `BoardSpec` priced with
+`ctx.board.resolve(spec, msf)`. When the board cannot be priced (`ok: false`), the engine adds a
+warning and uses the manual $/MSF override field the form offers, as rl-erp does. A margin is a
+gross-profit % on the inputs (`gpPct`); selling price = cost ÷ (1 − gp).
+
+`runQuote(id, raw, ctx)` normalizes, prices and describes a quote and never throws: an engine
+error comes back as a warning on an empty result.
+
+### Board
+
+A price book is a supplier's list as printed: tiers (the supplier's own MSF brackets and
+labels), base grades by tier, adders ($/MSF or per medium), % surcharges, small-sheet adders and
+set-up charges, in the supplier's currency (`PriceBookBody` in `Quote.ts`, documented in rl-erp's
+`board.js` header). Nothing is stored as a pre-multiplied grade combination: the estimator picks
+base grade + liner + upgrades and the pricer composes the price. `supplier: "auto"` picks the
+cheapest book that can make it, in CAD (USD books × `settings.fxUSDCAD`). Every change to a book
+keeps the previous version in `board_price_book_history`.
+
+### Rates and settings
+
+`quoting_settings` (one JSON row) holds what every type shares: benefits on wages, FX, US$
+selling divisor, overhead, overs %, near-break %, validity, lead time, terms and approval
+settings (`QuotingSettingsValue`, defaults in `common.ts`). `quoting_rates` holds one JSON rate
+table per rates key; the engine merges it over `defaultRates()`, so a table only stores what
+someone changed. A machine row can name an RL One machine (`machineCode`) so a won quote's route
+lands on real machines.
+
+### Quotes
+
+A quote has a number (sequence `quote`, from 10001), a type, a customer (optional while
+drafting), a title, inputs, results, manual price overrides keyed by quantity, notes for the
+customer and for staff, a requirements page (blocks), a status (`draft`, `sent`, `won`, `lost`)
+and an approval status (`none`, `submitted`, `approved`, `changes`, `rejected`). `quote_events`
+records each step with who and when.
+
+**Approval.** With `approval.required = "all"` and at least one approver named, a quote needs
+approval unless its author is an approver or its largest break total is under
+`autoApproveUnder`. Until it is approved it cannot be marked sent or won, printed for the
+customer, or converted. The author submits it (with a note); an approver approves, sends it back
+with comments, or rejects it. While submitted, only an approver can edit it. Editing an approved
+quote's inputs or prices as a non-approver puts it back to `none` (event
+`edited_after_approval`). Approvers see each break's margin and a warning under
+`minMarginPct`. With no approvers named, nothing needs approval.
+
+**Convert.** A won (or approved) quote becomes a spec: description and style from
+`describe()`/`toSpec()`, box and blank sizes, die cut and print flags, the chosen breaks as the
+spec's quantity breaks (cost per 1000 and price each, price pinned), one-time charges as spec
+charges, the route from `toSpec().route` where a rate row names a machine, and the sheets to
+order, layout and scores as job notes. Optionally it raises a sales order for one break with
+the existing order service. The quote keeps the spec and order numbers.
+
+### Price increases
+
+A **supplier increase** raises a price book by a % (grade prices, $/MSF adders and size adders;
+set-up charges only when asked; % surcharges never) and keeps the old book for undo, or records
+an increase already in the list. A **customer increase** has a default %, an effective date and
+a % per customer (with a reason whenever it differs), is checked for impact (revenue increase vs
+board cost increase), then applied: it raises those customers' current selling prices (spec
+quantity-break prices and customer price bands), keeping what it changed so it can be undone.
+This is OrderlineBOX's "Selling Prices - Global Change" done rl-erp's way. A customer notice can
+be printed for each customer.
+
+## Working on quoting
+
+- Engine tests: `cd packages/domain && npx vitest run test/quoting/`. Server tests:
+  `apps/server/test/quoting-*.test.ts` (need the database). Browser tests:
+  `apps/e2e/tests/{quotes,quotes-workflow,board-prices,quoting-rates,price-increases}.spec.ts`;
+  the approval and rates specs change the shared quoting settings and put them back afterwards.
+- Changing an engine's maths: compare with rl-erp first. Run its legacy JS in Node (a `vm`
+  context with a stub `window`, `ERP.ui` and `ERP.store`) on a handful of inputs, outside the
+  repo, and keep committed tests on made-up rates and hand-checked numbers.
+- Adding a quote type: an engine in `quoting/types/`, registered in `QUOTE_ENGINES`, a form and
+  (if it has its own rate table) a rates editor in `components/quotes/types/`, registered in
+  `QUOTE_TYPE_UI` and `RATES_EDITORS`, and a mapping in `apps/server/src/import-rl-erp/rates.ts`
+  if rl-erp has the table.
+- A submitted quote can be taken back by its author or an approver (`withdrawQuote`).
+
+## Importing from rl-erp
+
+Real price books and rates live only in a database, never in git. `pnpm import:rl-erp` copies
+them from a local rl-erp clone into the database (DATABASE_URL, or this checkout's dev
+database; another host needs `--confirm-remote <host>`):
+
+```sh
+pnpm import:rl-erp -- --from ../rl-erp                    # books, rates and settings
+pnpm import:rl-erp -- --from ../rl-erp --only rates --dry-run
+pnpm import:rl-erp -- --from ../rl-erp --backup rl-erp-backup.json --supplier BOOK=SUPPCODE
+```
+
+| Part | From rl-erp | Into |
+| --- | --- | --- |
+| `books` | `legacy/data/pricebooks.json` | `board_price_books` (history reason "Imported from rl-erp") |
+| `rates` | each quote template's rate table, read by running rl-erp's template JS in a Node `vm` (what `ERP.qt.rates(id)` returns) | `quoting_rates`: `boxes` (rl-erp `boxpad`), `partition`, `sheeter`, `lamination`, `kitting`, `custom` (app settings + work centres) |
+| `settings` | benefits, USD buy and sell rates, overs %, overhead %, near-break % | `quoting_settings`, merged key by key |
+
+Without `--backup` rates and settings are rl-erp's built-in defaults (the owner's spreadsheet
+numbers); with an rl-erp backup export (Settings → Back up) its saved tables, settings and
+work centres win, as in rl-erp. Custom work centres come only from a backup. The mapping is in
+`apps/server/src/import-rl-erp/rates.ts`: rl-erp fields RL One has no place for (work-centre
+ids, partition bobst/assembler rows, rl-erp-only keys) are dropped and listed in the output;
+fields only RL One has (machine codes, partition calipers) keep their stored value. rl-erp's
+role-based approval is not imported. Re-running changes nothing that is already the same;
+`--dry-run` reports and rolls back.
+
+`pnpm db:seed` loads only made-up quoting data (two `ZZSEED…` books, a dozen quotes for the ZZ
+customers) and never changes rates or settings, so on a database with imported rates its
+quotes price with the real rates.

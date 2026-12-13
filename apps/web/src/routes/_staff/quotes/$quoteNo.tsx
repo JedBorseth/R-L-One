@@ -1,0 +1,109 @@
+import { useAtomValue } from "@effect/atom-react";
+import type { Quote, QuotingSetup } from "@rl-one/domain";
+import { ClientOnly, createFileRoute, Link, useRouteContext } from "@tanstack/react-router";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
+import { ArrowLeftIcon, SearchXIcon } from "lucide-react";
+import { EmptyMessage, Page, Panel } from "@/components/app/page";
+import { QuoteEditor } from "@/components/quotes/editor";
+import { useQuotingContextFor, useQuotingSetup } from "@/components/quotes/use-quoting";
+import { Button } from "@/components/ui/button";
+import { Skeleton } from "@/components/ui/skeleton";
+import { quoteQuery } from "@/rpc/quotes";
+
+export const Route = createFileRoute("/_staff/quotes/$quoteNo")({ component: QuotePage });
+
+function QuotePage() {
+  const { quoteNo } = Route.useParams();
+  const parsed = Number(quoteNo);
+  if (!Number.isInteger(parsed) || parsed <= 0) return <QuoteNotFound quoteNo={quoteNo} />;
+  return (
+    <ClientOnly fallback={<EditorSkeleton />}>
+      <QuoteLoader key={parsed} quoteNo={parsed} />
+    </ClientOnly>
+  );
+}
+
+function QuoteLoader({ quoteNo }: { readonly quoteNo: number }) {
+  const quote = useAtomValue(quoteQuery(quoteNo));
+  const setup = useQuotingSetup();
+  return AsyncResult.builder(quote)
+    .onInitial(() => <EditorSkeleton />)
+    .onErrorTag("NotFound", () => <QuoteNotFound quoteNo={String(quoteNo)} />)
+    .onFailure(() => <LoadFailed what="this quote" />)
+    .onSuccess((q) =>
+      AsyncResult.builder(setup)
+        .onInitial(() => <EditorSkeleton />)
+        .onFailure(() => <LoadFailed what="the quoting rates and price books" />)
+        .onSuccess((s) => <LoadedEditor quote={q} setup={s} />)
+        .render(),
+    )
+    .render();
+}
+
+function LoadedEditor({ quote, setup }: { readonly quote: Quote; readonly setup: QuotingSetup }) {
+  const ctx = useQuotingContextFor(setup);
+  const { user } = useRouteContext({ from: "/_staff" });
+  return (
+    <Page>
+      <QuoteEditor quote={quote} ctx={ctx} viewer={user} />
+    </Page>
+  );
+}
+
+function LoadFailed({ what }: { readonly what: string }) {
+  return (
+    <Page>
+      <Panel>
+        <EmptyMessage
+          icon={SearchXIcon}
+          title={`Couldn't load ${what}`}
+          description="The server did not answer. Check your connection and reload the page."
+        />
+      </Panel>
+    </Page>
+  );
+}
+
+function QuoteNotFound({ quoteNo }: { readonly quoteNo: string }) {
+  return (
+    <Page>
+      <Panel>
+        <EmptyMessage
+          icon={SearchXIcon}
+          title={`Quote ${quoteNo} was not found`}
+          description="It may have been deleted, or the number is wrong."
+          action={
+            <Button asChild variant="outline">
+              <Link to="/quotes">
+                <ArrowLeftIcon />
+                All quotes
+              </Link>
+            </Button>
+          }
+        />
+      </Panel>
+    </Page>
+  );
+}
+
+function EditorSkeleton() {
+  return (
+    <Page>
+      <div role="status" aria-busy="true" aria-label="Loading" className="flex flex-col gap-6">
+        <div className="space-y-2">
+          <Skeleton className="h-3.5 w-20" />
+          <Skeleton className="h-7 w-48" />
+          <Skeleton className="h-4 w-72" />
+        </div>
+        <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_360px]">
+          <div className="flex flex-col gap-6">
+            <Skeleton className="h-36 rounded-xl" />
+            <Skeleton className="h-64 rounded-xl" />
+            <Skeleton className="h-72 rounded-xl" />
+          </div>
+          <Skeleton className="hidden h-96 rounded-xl lg:block" />
+        </div>
+      </div>
+    </Page>
+  );
+}

@@ -1,0 +1,172 @@
+import { useAtomValue } from "@effect/atom-react";
+import type { PriceIncrease, PriceIncreaseImpact } from "@rl-one/domain";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
+import { CircleAlertIcon, FactoryIcon, ScaleIcon, TrendingUpIcon } from "lucide-react";
+import { Code, EmptyMessage, Panel, StatCard } from "@/components/app/page";
+import { Skeleton } from "@/components/ui/skeleton";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableFooter,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
+import { formatInteger, formatMoneyWhole } from "@/lib/format";
+import { cn } from "@/lib/utils";
+import { priceIncreaseImpactAtom } from "@/rpc/price-increases";
+import { pctText } from "./increase-meta";
+
+/**
+ * The impact check (docs/quoting.md, "Price increases"): what a customer increase brings in
+ * a year on last year's sales, against the board cost increase it has to answer. For a
+ * supplier increase, the yearly board cost it adds.
+ */
+export function ImpactPanel({
+  increase,
+  stale,
+}: {
+  readonly increase: PriceIncrease;
+  /** The editor has unsaved changes: the impact is of the saved draft. */
+  readonly stale?: boolean | undefined;
+}) {
+  const result = useAtomValue(priceIncreaseImpactAtom(increase.id));
+  return AsyncResult.builder(result)
+    .onInitial(() => <Skeleton className="h-[220px] rounded-xl" />)
+    .onFailure(() => (
+      <Panel>
+        <EmptyMessage icon={CircleAlertIcon} title="Couldn't check the impact" />
+      </Panel>
+    ))
+    .onSuccess((impact) =>
+      increase.kind === "supplier" ? (
+        <SupplierImpact impact={impact} />
+      ) : (
+        <CustomerImpact impact={impact} stale={stale ?? false} />
+      ),
+    )
+    .render();
+}
+
+function SupplierImpact({ impact }: { readonly impact: PriceIncreaseImpact }) {
+  return (
+    <div className="grid gap-4 sm:grid-cols-2">
+      <StatCard
+        label="Board cost increase"
+        icon={FactoryIcon}
+        value={formatMoneyWhole(impact.boardCostIncrease)}
+        footer={<span>a year, on what this supplier's board cost us in the last 12 months</span>}
+      />
+    </div>
+  );
+}
+
+function CustomerImpact({
+  impact,
+  stale,
+}: {
+  readonly impact: PriceIncreaseImpact;
+  readonly stale: boolean;
+}) {
+  const sales = impact.rows.reduce((t, r) => t + r.annualSales, 0);
+  const specs = impact.rows.reduce((t, r) => t + r.specCount, 0);
+  const net = impact.totalRevenueIncrease - impact.boardCostIncrease;
+  const blended = sales > 0 ? (impact.totalRevenueIncrease / sales) * 100 : 0;
+  return (
+    <>
+      <div className="grid gap-4 sm:grid-cols-3">
+        <StatCard
+          label="Revenue increase"
+          icon={TrendingUpIcon}
+          value={formatMoneyWhole(impact.totalRevenueIncrease)}
+          footer={
+            <span>
+              a year on {formatMoneyWhole(sales)} of sales (last 12 months)
+              {sales > 0 ? `, ${pctText(blended)} blended` : ""}
+            </span>
+          }
+        />
+        <StatCard
+          label="Board cost increase"
+          icon={FactoryIcon}
+          value={formatMoneyWhole(impact.boardCostIncrease)}
+          footer={<span>a year, from supplier increases since the last customer increase</span>}
+        />
+        <StatCard
+          label="Net"
+          icon={ScaleIcon}
+          value={
+            <span className={cn(net >= 0 ? "text-success-ink" : "text-critical-ink")}>
+              {net >= 0 ? "+" : "−"}
+              {formatMoneyWhole(Math.abs(net))}
+            </span>
+          }
+          footer={
+            <span>
+              {net >= 0 ? "more than covers the board increase" : "short of the board increase"}
+            </span>
+          }
+        />
+      </div>
+      <Panel
+        title="Impact by customer"
+        description={
+          stale
+            ? "Of the saved draft: save your changes to update it."
+            : "Based on last year's invoiced sales. If customers buy less after the increase, these shrink."
+        }
+      >
+        {impact.rows.length === 0 ? (
+          <EmptyMessage title="No customers yet" description="Add the customers it covers." />
+        ) : (
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead>Customer</TableHead>
+                <TableHead className="text-right">Increase</TableHead>
+                <TableHead className="text-right">Sales, 12 months</TableHead>
+                <TableHead className="text-right">Revenue increase</TableHead>
+                <TableHead className="text-right">Live specs raised</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {impact.rows.map((r) => (
+                <TableRow key={r.customerCode}>
+                  <TableCell>
+                    <span className="font-medium">{r.customerName}</span>{" "}
+                    <Code className="text-muted-foreground">{r.customerCode}</Code>
+                  </TableCell>
+                  <TableCell className="text-right tabular-nums">{pctText(r.pct)}</TableCell>
+                  <TableCell className="text-right tabular-nums">
+                    {formatMoneyWhole(r.annualSales)}
+                  </TableCell>
+                  <TableCell className="text-right tabular-nums">
+                    {formatMoneyWhole(r.revenueIncrease)}
+                  </TableCell>
+                  <TableCell className="text-right tabular-nums">
+                    {formatInteger(r.specCount)}
+                  </TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+            <TableFooter>
+              <TableRow>
+                <TableCell className="font-medium">Total</TableCell>
+                <TableCell className="text-right tabular-nums">
+                  {/* A blended % needs sales to weigh by; with none it would read 0%. */}
+                  {sales > 0 ? pctText(blended) : "—"}
+                </TableCell>
+                <TableCell className="text-right tabular-nums">{formatMoneyWhole(sales)}</TableCell>
+                <TableCell className="text-right font-medium tabular-nums">
+                  {formatMoneyWhole(impact.totalRevenueIncrease)}
+                </TableCell>
+                <TableCell className="text-right tabular-nums">{formatInteger(specs)}</TableCell>
+              </TableRow>
+            </TableFooter>
+          </Table>
+        )}
+      </Panel>
+    </>
+  );
+}

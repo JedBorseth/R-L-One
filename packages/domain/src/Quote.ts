@@ -1,0 +1,693 @@
+import * as Rpc from "effect/rpc/Rpc";
+import * as RpcGroup from "effect/rpc/RpcGroup";
+import * as Schema from "effect/Schema";
+import { Authentication } from "./Auth.ts";
+import {
+  AccountCode,
+  Code,
+  InvalidState,
+  IsoDate,
+  NonNegative,
+  NotFound,
+  Positive,
+  PositiveInt,
+  RowId,
+  StaffEmail,
+  UnknownReference,
+  ValidationFailed,
+} from "./Common.ts";
+import { SpecNo } from "./Spec.ts";
+
+/**
+ * Quoting (docs/quoting.md). A quote is a costing worksheet for one quote type: the
+ * estimator's inputs, priced by the engine in `./quoting/` against the board price books and
+ * the quoting rate tables, with a selling price per quantity break. An approved, accepted
+ * quote becomes a spec (and optionally a sales order).
+ */
+
+const NonNegativeInt = Schema.Int.pipe(Schema.check(Schema.isGreaterThanOrEqualTo(0)));
+
+/** Any JSON value. Inputs, results and rate tables are owned by the engine's code. */
+export const Json = Schema.Unknown;
+
+// ---------------------------------------------------------------------------------------
+// Board price books
+
+/** Price book code, e.g. "ZZBOARD". Upper-case letters and digits, 1-10 chars. */
+export const PriceBookCode = Schema.String.pipe(Schema.check(Schema.isPattern(/^[A-Z0-9]{1,10}$/)));
+
+export const Currency = Schema.Literals(["CAD", "USD"]);
+export type Currency = typeof Currency.Type;
+
+export const Wall = Schema.Literals(["SW", "DW"]);
+export type Wall = typeof Wall.Type;
+
+/** A volume tier as the supplier labels it. `minMsf` is inclusive; it runs to the next tier. */
+export const PriceTier = Schema.Struct({
+  key: Schema.String,
+  label: Schema.String,
+  minMsf: NonNegative,
+  note: Schema.optionalKey(Schema.String),
+  /** Where the tier came from in the supplier's file (e.g. the column heading). */
+  src: Schema.optionalKey(Schema.String),
+  /** The supplier's per-KSM (1000 sq m) tier label, when the list is in KSM too. */
+  ksm: Schema.optionalKey(Schema.String),
+});
+export type PriceTier = typeof PriceTier.Type;
+
+/** One row of the supplier's base grid. `prices` has one entry per tier; null = not listed. */
+export const PriceGrade = Schema.Struct({
+  id: Schema.String,
+  /** Canonical grade key ('ECT32', '200#', '40PT', ...), shared across books. */
+  key: Schema.String,
+  /** More canonical keys this row satisfies. */
+  also: Schema.optionalKey(Schema.Array(Schema.String)),
+  /** The supplier's own wording. */
+  label: Schema.String,
+  wall: Wall,
+  /** Flutes this row is sold in; null when the list does not say. */
+  flutes: Schema.NullOr(Schema.Array(Schema.String)),
+  liner: Schema.Literals(["kraft", "white", "coated"]),
+  code: Schema.optionalKey(Schema.String),
+  combo: Schema.optionalKey(Schema.String),
+  top: Schema.optionalKey(Schema.String),
+  mediums: Schema.optionalKey(PositiveInt),
+  prices: Schema.Array(Schema.NullOr(NonNegative)),
+  note: Schema.optionalKey(Schema.String),
+  /** Marked by the supplier (restrictions apply); its note becomes a warning. */
+  star: Schema.optionalKey(Schema.Boolean),
+  /** The supplier's ECT and Mullen ratings as listed. */
+  ect: Schema.optionalKey(Schema.String),
+  mullen: Schema.optionalKey(Schema.String),
+  /** Prices per KSM as listed, one per tier (reference only). */
+  ksm: Schema.optionalKey(Schema.Array(Schema.NullOr(Schema.Number))),
+  /** Listed as price on request. */
+  onRequest: Schema.optionalKey(Schema.Boolean),
+});
+export type PriceGrade = typeof PriceGrade.Type;
+
+/** An upgrade or extra priced per MSF (or per medium) on top of the base grid. */
+export const PriceAdder = Schema.Struct({
+  id: Schema.String,
+  label: Schema.String,
+  /** What it does: 'white', 'coated', 'medium33', 'wra', 'waxMedium', 'waxLiner', 'waxOutside', 'nonskid', 'oilResist', 'extra', ... */
+  on: Schema.String,
+  perMSF: Schema.Number,
+  /** 'medium' multiplies by the grade's mediums (double wall has two). */
+  per: Schema.optionalKey(Schema.Literals(["msf", "medium"])),
+  wall: Schema.optionalKey(Wall),
+  topMin: Schema.optionalKey(Schema.Number),
+  topMax: Schema.optionalKey(Schema.Number),
+  variant: Schema.optionalKey(Schema.String),
+  /** One-off charge per order, book currency. */
+  setup: Schema.optionalKey(Schema.Number),
+  note: Schema.optionalKey(Schema.String),
+  /** Outside liner the upgrade replaces, e.g. '35K' (matched against the grade's combo). */
+  from: Schema.optionalKey(Schema.String),
+  /** Where `from` must be in the combo: 'first' (outside liner, the default) or 'any'. */
+  pos: Schema.optionalKey(Schema.Literals(["first", "any"])),
+  /** What the liner becomes, e.g. '42W' (BoardSpec.whiteTo picks among white adders). */
+  to: Schema.optionalKey(Schema.String),
+  /** Another adder's `on` this one needs (wax needs Vinamyl); added automatically. */
+  requires: Schema.optionalKey(Schema.String),
+  /** Another adder's `on` this one replaces when both are picked. */
+  replaces: Schema.optionalKey(Schema.String),
+  /** '1000lf': priced per 1000 lineal feet (`per1000lf`), quoted separately. */
+  unit: Schema.optionalKey(Schema.String),
+  per1000lf: Schema.optionalKey(Schema.Number),
+  /** The supplier's item code. */
+  code: Schema.optionalKey(Schema.String),
+  /** Marked by the supplier (restrictions apply); its note becomes a warning. */
+  star: Schema.optionalKey(Schema.Boolean),
+});
+export type PriceAdder = typeof PriceAdder.Type;
+
+/** A percentage on (base + adders), e.g. F flute +20%. */
+export const PriceSurcharge = Schema.Struct({
+  id: Schema.String,
+  label: Schema.String,
+  pct: Schema.Number,
+  flutes: Schema.optionalKey(Schema.Array(Schema.String)),
+  liners: Schema.optionalKey(Schema.Array(Schema.String)),
+});
+export type PriceSurcharge = typeof PriceSurcharge.Type;
+
+/** A small-sheet adder per MSF, applied when the sheet is under a size. */
+export const PriceSizeAdder = Schema.Struct({
+  label: Schema.String,
+  dim: Schema.Literals(["width", "length"]),
+  /** Inches. */
+  under: Schema.Number,
+  SW: Schema.Number,
+  DW: Schema.Number,
+});
+export type PriceSizeAdder = typeof PriceSizeAdder.Type;
+
+/** A set-up charge per order, book currency. */
+export const PriceSetup = Schema.Struct({
+  label: Schema.String,
+  amount: Schema.Number,
+  wall: Schema.optionalKey(Wall),
+  tiers: Schema.optionalKey(Schema.Array(Schema.String)),
+});
+export type PriceSetup = typeof PriceSetup.Type;
+
+/** The supplier's list, kept as printed: base grid + adders, never pre-multiplied combos. */
+export const PriceBookBody = Schema.Struct({
+  effectiveNote: Schema.optionalKey(Schema.String),
+  source: Schema.optionalKey(Schema.String),
+  /** Supplier notes, one per line. */
+  notes: Schema.optionalKey(Schema.String),
+  tiers: Schema.Array(PriceTier),
+  grades: Schema.Array(PriceGrade),
+  adders: Schema.Array(PriceAdder),
+  surcharges: Schema.Array(PriceSurcharge),
+  sizeAdders: Schema.Array(PriceSizeAdder),
+  setup: Schema.Array(PriceSetup),
+  /** White liners are their own grade rows instead of an adder. */
+  linerInGrades: Schema.optionalKey(Schema.Boolean),
+  /** Whether the supplier's list states the flutes each grade comes in. */
+  flutesStated: Schema.optionalKey(Schema.Boolean),
+  /** Extra scores included free per sheet, as the supplier lists it. */
+  extraScore: Schema.optionalKey(Schema.Number),
+  /** Supplier's insert charge: `pct` % with a `min` per order (book currency). */
+  insertCharge: Schema.optionalKey(Schema.Struct({ min: Schema.Number, pct: Schema.Number })),
+});
+export type PriceBookBody = typeof PriceBookBody.Type;
+
+export class PriceBook extends Schema.Class<PriceBook>("PriceBook")({
+  code: PriceBookCode,
+  name: Schema.String,
+  supplierCode: Schema.NullOr(AccountCode),
+  currency: Currency,
+  effectiveDate: IsoDate,
+  body: PriceBookBody,
+  active: Schema.Boolean,
+  updatedAt: Schema.Date,
+  updatedBy: Schema.NullOr(Schema.String),
+}) {}
+
+export class PriceBookVersion extends Schema.Class<PriceBookVersion>("PriceBookVersion")({
+  id: RowId,
+  bookCode: PriceBookCode,
+  effectiveDate: IsoDate,
+  body: PriceBookBody,
+  reason: Schema.String,
+  createdAt: Schema.Date,
+  createdBy: Schema.NullOr(Schema.String),
+}) {}
+
+export const UpsertPriceBookInput = Schema.Struct({
+  code: PriceBookCode,
+  name: Schema.NonEmptyString,
+  supplierCode: Schema.optionalKey(Schema.NullOr(AccountCode)),
+  currency: Schema.optionalKey(Currency),
+  effectiveDate: Schema.optionalKey(IsoDate),
+  body: PriceBookBody,
+  active: Schema.optionalKey(Schema.Boolean),
+  /** Kept with the previous version in the history. */
+  reason: Schema.optionalKey(Schema.String),
+});
+export type UpsertPriceBookInput = typeof UpsertPriceBookInput.Type;
+
+/** What the estimator picked: base grade + liner + upgrades, priced from the books. */
+export const BoardSpec = Schema.Struct({
+  wall: Wall,
+  flute: Schema.NullOr(Schema.String),
+  grade: Schema.String,
+  liner: Schema.Literals(["kraft", "white", "coated"]),
+  upgrades: Schema.Record(Schema.String, Schema.Union([Schema.Boolean, Schema.String])),
+  /** Ids of extra adders picked from the "every upgrade" list. */
+  extras: Schema.optionalKey(Schema.Array(Schema.String)),
+  whiteTo: Schema.optionalKey(Schema.String),
+  /** Ordered sheet size in inches, for size adders. */
+  sheetW: Schema.optionalKey(Schema.Number),
+  sheetL: Schema.optionalKey(Schema.Number),
+  /** 'auto' = cheapest book that can make it, in CAD; otherwise a book code. */
+  supplier: Schema.String,
+});
+export type BoardSpec = typeof BoardSpec.Type;
+
+// ---------------------------------------------------------------------------------------
+// Settings
+
+export const Benefits = Schema.Struct({
+  cpp: NonNegative,
+  ei: NonNegative,
+  wcb: NonNegative,
+  holidays: NonNegative,
+  stat: NonNegative,
+  misc: NonNegative,
+});
+export type Benefits = typeof Benefits.Type;
+
+export const ApprovalSettings = Schema.Struct({
+  /** 'all': every quote needs approval before it is sent or converted; 'off': none do. */
+  required: Schema.Literals(["all", "off"]),
+  /** Staff who may approve. Their own quotes need no approval; empty = nothing needs approval. */
+  approvers: Schema.Array(StaffEmail),
+  /** Quotes whose largest break total is under this (CAD) approve themselves; 0 = never. */
+  autoApproveUnder: NonNegative,
+  /** Warn approvers when any break's margin is below this %. */
+  minMarginPct: NonNegative,
+});
+export type ApprovalSettings = typeof ApprovalSettings.Type;
+
+/** Shared quoting settings. Every key has a default (`quoting/common.ts`). */
+export const QuotingSettingsValue = Schema.Struct({
+  benefits: Benefits,
+  /** CAD per USD when buying (USD price books). */
+  fxUSDCAD: Positive,
+  /** CAD ÷ this = the US$ selling price shown on quotes. */
+  usdSell: Positive,
+  /** Overhead % on labour (custom quotes). */
+  overheadPct: NonNegative,
+  /** Default extra sheets for set-up and spoilage, %. */
+  oversPct: NonNegative,
+  /** Offer the next quantity when it is within this % of a cheaper board tier. */
+  nearBreakPct: NonNegative,
+  defaultValidDays: PositiveInt,
+  leadTimeDays: PositiveInt,
+  /** Terms printed on the customer's quote. */
+  terms: Schema.String,
+  approval: ApprovalSettings,
+});
+export type QuotingSettingsValue = typeof QuotingSettingsValue.Type;
+
+/** Settings and every saved rate table (raw, merged over engine defaults by the engine). */
+export class QuotingSetup extends Schema.Class<QuotingSetup>("QuotingSetup")({
+  settings: QuotingSettingsValue,
+  /** Saved rate tables by rates key ('boxes', 'partition', ...). Missing = engine defaults. */
+  rates: Schema.Record(Schema.String, Json),
+  books: Schema.Array(PriceBook),
+}) {}
+
+// ---------------------------------------------------------------------------------------
+// Quotes
+
+/** Quote type ids. Engines in `./quoting/types/` implement each one. */
+export const QuoteTypeId = Schema.Literals([
+  "slotted",
+  "pad",
+  "tray",
+  "wrap",
+  "specialty",
+  "diecut",
+  "partition",
+  "sheeter",
+  "lamination",
+  "kitting",
+  "custom",
+]);
+export type QuoteTypeId = typeof QuoteTypeId.Type;
+
+export const QuoteStatus = Schema.Literals(["draft", "sent", "won", "lost"]);
+export type QuoteStatus = typeof QuoteStatus.Type;
+
+export const ApprovalStatus = Schema.Literals([
+  "none",
+  "submitted",
+  "approved",
+  "changes",
+  "rejected",
+]);
+export type ApprovalStatus = typeof ApprovalStatus.Type;
+
+export const QuoteEventAction = Schema.Literals([
+  "created",
+  "submitted",
+  "withdrawn",
+  "approved",
+  "changes",
+  "rejected",
+  "edited_after_approval",
+  "sent",
+  "won",
+  "lost",
+  "reopened",
+  "converted",
+  "duplicated",
+]);
+export type QuoteEventAction = typeof QuoteEventAction.Type;
+
+export const QuoteNo = PositiveInt;
+
+/** One block of the requirements page (Notion-style). Plain text only. */
+export const QuoteNoteBlock = Schema.Struct({
+  id: Schema.String,
+  type: Schema.Literals(["p", "h1", "h2", "h3", "bullet", "todo", "callout", "quote", "divider"]),
+  text: Schema.String,
+  checked: Schema.optionalKey(Schema.Boolean),
+});
+export type QuoteNoteBlock = typeof QuoteNoteBlock.Type;
+
+/** A price column of the last calculation, with the selling price used. */
+export class QuoteBreak extends Schema.Class<QuoteBreak>("QuoteBreak")({
+  seq: PositiveInt,
+  quantity: NonNegative,
+  unitCost: Schema.Number,
+  /** The engine's price. */
+  calcUnitPrice: Schema.Number,
+  /** The price quoted: the override when there is one. */
+  unitPrice: Schema.Number,
+  priceOverride: Schema.Boolean,
+  total: Schema.Number,
+  marginPct: Schema.Number,
+  labourHours: Schema.Number,
+}) {}
+
+export class QuoteEvent extends Schema.Class<QuoteEvent>("QuoteEvent")({
+  id: RowId,
+  action: QuoteEventAction,
+  note: Schema.String,
+  createdAt: Schema.Date,
+  createdBy: Schema.NullOr(Schema.String),
+  createdByName: Schema.NullOr(Schema.String),
+}) {}
+
+const QuoteSummaryFields = {
+  quoteNo: QuoteNo,
+  quoteType: QuoteTypeId,
+  customerCode: Schema.NullOr(AccountCode),
+  customerName: Schema.NullOr(Schema.String),
+  title: Schema.String,
+  /** One line from the engine's describe(), e.g. "RSC 12 × 10 × 8 ID · C 32 ECT kraft". */
+  description: Schema.String,
+  quoteDate: IsoDate,
+  validUntil: IsoDate,
+  status: QuoteStatus,
+  approvalStatus: ApprovalStatus,
+  /** Approval is required by the settings and not yet given (or auto-given). */
+  needsApproval: Schema.Boolean,
+  breaks: Schema.Array(QuoteBreak),
+  /** Largest break total. */
+  topTotal: Schema.Number,
+  /** Lowest break margin %. */
+  minMarginPct: Schema.NullOr(Schema.Number),
+  specNo: Schema.NullOr(SpecNo),
+  salesOrderNo: Schema.NullOr(PositiveInt),
+  createdAt: Schema.Date,
+  createdBy: Schema.NullOr(Schema.String),
+  createdByName: Schema.NullOr(Schema.String),
+  updatedAt: Schema.Date,
+};
+
+export class QuoteSummary extends Schema.Class<QuoteSummary>("QuoteSummary")(QuoteSummaryFields) {}
+
+export class Quote extends Schema.Class<Quote>("Quote")({
+  ...QuoteSummaryFields,
+  contactId: Schema.NullOr(RowId),
+  validDays: PositiveInt,
+  lostReasonCode: Schema.NullOr(Code),
+  lostNote: Schema.String,
+  sentAt: Schema.NullOr(Schema.Date),
+  inputs: Json,
+  /** The engine's CalcResult (`quoting/types.ts`). */
+  results: Json,
+  /** Manual unit prices keyed by quantity ("1000"). */
+  priceOverrides: Schema.Record(Schema.String, NonNegative),
+  customerNotes: Schema.String,
+  internalNotes: Schema.String,
+  notesDoc: Schema.Array(QuoteNoteBlock),
+  events: Schema.Array(QuoteEvent),
+  /** Who may decide its approval now (empty when nobody needs to). */
+  canApprove: Schema.Boolean,
+  updatedBy: Schema.NullOr(Schema.String),
+}) {}
+
+export const QuoteFilter = Schema.Struct({
+  status: Schema.optionalKey(QuoteStatus),
+  approvalStatus: Schema.optionalKey(ApprovalStatus),
+  customerCode: Schema.optionalKey(AccountCode),
+  quoteType: Schema.optionalKey(QuoteTypeId),
+  /** Only quotes the signed-in user created. */
+  mine: Schema.optionalKey(Schema.Boolean),
+  /** Only quotes waiting for the signed-in user's approval. */
+  awaitingMyApproval: Schema.optionalKey(Schema.Boolean),
+  /** Quote number, title, description or customer contains. */
+  search: Schema.optionalKey(Schema.String),
+  from: Schema.optionalKey(IsoDate),
+  to: Schema.optionalKey(IsoDate),
+});
+export type QuoteFilter = typeof QuoteFilter.Type;
+
+export const CreateQuoteInput = Schema.Struct({
+  quoteType: QuoteTypeId,
+  customerCode: Schema.optionalKey(Schema.NullOr(AccountCode)),
+  contactId: Schema.optionalKey(Schema.NullOr(RowId)),
+  title: Schema.optionalKey(Schema.String),
+  /** Omit for the engine's defaults. */
+  inputs: Schema.optionalKey(Json),
+});
+export type CreateQuoteInput = typeof CreateQuoteInput.Type;
+
+export const SaveQuoteInput = Schema.Struct({
+  quoteNo: QuoteNo,
+  customerCode: Schema.optionalKey(Schema.NullOr(AccountCode)),
+  contactId: Schema.optionalKey(Schema.NullOr(RowId)),
+  title: Schema.optionalKey(Schema.String),
+  quoteDate: Schema.optionalKey(IsoDate),
+  validDays: Schema.optionalKey(PositiveInt),
+  inputs: Schema.optionalKey(Json),
+  priceOverrides: Schema.optionalKey(Schema.Record(Schema.String, NonNegative)),
+  customerNotes: Schema.optionalKey(Schema.String),
+  internalNotes: Schema.optionalKey(Schema.String),
+  notesDoc: Schema.optionalKey(Schema.Array(QuoteNoteBlock)),
+});
+export type SaveQuoteInput = typeof SaveQuoteInput.Type;
+
+export const ConvertQuoteInput = Schema.Struct({
+  quoteNo: QuoteNo,
+  /** Breaks to carry to the spec as its quantity breaks; omit for all. */
+  breakSeqs: Schema.optionalKey(Schema.Array(PositiveInt)),
+  /** Also raise a sales order for one break. */
+  order: Schema.optionalKey(
+    Schema.Struct({
+      breakSeq: PositiveInt,
+      /** Defaults to the break's quantity. */
+      quantity: Schema.optionalKey(PositiveInt),
+      requiredDate: Schema.optionalKey(IsoDate),
+      customerOrderRef: Schema.optionalKey(Schema.String),
+    }),
+  ),
+});
+export type ConvertQuoteInput = typeof ConvertQuoteInput.Type;
+
+export class ConvertQuoteResult extends Schema.Class<ConvertQuoteResult>("ConvertQuoteResult")({
+  quote: Quote,
+  specNo: SpecNo,
+  salesOrderNo: Schema.NullOr(PositiveInt),
+}) {}
+
+// ---------------------------------------------------------------------------------------
+// Price increases
+
+export const PriceIncreaseKind = Schema.Literals(["supplier", "customer"]);
+export type PriceIncreaseKind = typeof PriceIncreaseKind.Type;
+
+export const PriceIncreaseCustomer = Schema.Struct({
+  customerCode: AccountCode,
+  customerName: Schema.optionalKey(Schema.String),
+  pct: Schema.Number,
+  /** Required whenever pct differs from the default. */
+  reason: Schema.String,
+});
+export type PriceIncreaseCustomer = typeof PriceIncreaseCustomer.Type;
+
+export class PriceIncrease extends Schema.Class<PriceIncrease>("PriceIncrease")({
+  id: RowId,
+  kind: PriceIncreaseKind,
+  name: Schema.String,
+  status: Schema.Literals(["draft", "applied"]),
+  effectiveDate: IsoDate,
+  defaultPct: Schema.Number,
+  bookCode: Schema.NullOr(PriceBookCode),
+  recordOnly: Schema.Boolean,
+  includeSetup: Schema.Boolean,
+  notes: Schema.String,
+  customers: Schema.Array(PriceIncreaseCustomer),
+  appliedAt: Schema.NullOr(Schema.Date),
+  appliedBy: Schema.NullOr(Schema.String),
+  createdAt: Schema.Date,
+}) {}
+
+export const SavePriceIncreaseInput = Schema.Struct({
+  /** Omit to create. */
+  id: Schema.optionalKey(RowId),
+  kind: PriceIncreaseKind,
+  name: Schema.NonEmptyString,
+  effectiveDate: IsoDate,
+  defaultPct: Schema.Number,
+  bookCode: Schema.optionalKey(Schema.NullOr(PriceBookCode)),
+  recordOnly: Schema.optionalKey(Schema.Boolean),
+  includeSetup: Schema.optionalKey(Schema.Boolean),
+  notes: Schema.optionalKey(Schema.String),
+  /** Customer increases: the customers it covers and any that differ from the default. */
+  customers: Schema.optionalKey(Schema.Array(PriceIncreaseCustomer)),
+});
+export type SavePriceIncreaseInput = typeof SavePriceIncreaseInput.Type;
+
+/** Per customer: what the increase does to their prices, and the board cost it answers. */
+export class PriceIncreaseImpactRow extends Schema.Class<PriceIncreaseImpactRow>(
+  "PriceIncreaseImpactRow",
+)({
+  customerCode: AccountCode,
+  customerName: Schema.String,
+  pct: Schema.Number,
+  /** Sales in the last 12 months. */
+  annualSales: Schema.Number,
+  revenueIncrease: Schema.Number,
+  /** Live specs whose prices it raises. */
+  specCount: NonNegativeInt,
+}) {}
+
+export class PriceIncreaseImpact extends Schema.Class<PriceIncreaseImpact>("PriceIncreaseImpact")({
+  increaseId: RowId,
+  rows: Schema.Array(PriceIncreaseImpactRow),
+  totalRevenueIncrease: Schema.Number,
+  /** Estimated yearly board cost increase from the supplier increases since the last customer increase. */
+  boardCostIncrease: Schema.Number,
+}) {}
+
+// ---------------------------------------------------------------------------------------
+// RPCs
+
+const QuoteRef = { quoteNo: QuoteNo };
+
+export class QuoteRpcs extends RpcGroup.make(
+  // Settings, rate tables and price books (everything the engine needs, in one call).
+  Rpc.make("getQuotingSetup", {
+    success: QuotingSetup,
+  }),
+  Rpc.make("updateQuotingSettings", {
+    /** Top-level keys replace; omitted keys keep their value. */
+    payload: { settings: Schema.Record(Schema.String, Json) },
+    success: QuotingSetup,
+    error: ValidationFailed,
+  }),
+  Rpc.make("setQuotingRates", {
+    payload: { ratesKey: Schema.String, value: Json },
+    success: QuotingSetup,
+    error: ValidationFailed,
+  }),
+
+  Rpc.make("listPriceBooks", {
+    payload: { includeInactive: Schema.optionalKey(Schema.Boolean) },
+    success: Schema.Array(PriceBook),
+  }),
+  Rpc.make("upsertPriceBook", {
+    payload: UpsertPriceBookInput,
+    success: PriceBook,
+    error: Schema.Union([UnknownReference, ValidationFailed]),
+  }),
+  Rpc.make("listPriceBookHistory", {
+    payload: { code: PriceBookCode },
+    success: Schema.Array(PriceBookVersion),
+    error: NotFound,
+  }),
+  Rpc.make("restorePriceBook", {
+    payload: { code: PriceBookCode, versionId: RowId },
+    success: PriceBook,
+    error: NotFound,
+  }),
+
+  // Quotes
+  Rpc.make("listQuotes", {
+    payload: QuoteFilter,
+    success: Schema.Array(QuoteSummary),
+  }),
+  Rpc.make("getQuote", {
+    payload: QuoteRef,
+    success: Quote,
+    error: NotFound,
+  }),
+  Rpc.make("createQuote", {
+    payload: CreateQuoteInput,
+    success: Quote,
+    error: Schema.Union([NotFound, UnknownReference, ValidationFailed]),
+  }),
+  Rpc.make("saveQuote", {
+    payload: SaveQuoteInput,
+    success: Quote,
+    error: Schema.Union([NotFound, InvalidState, UnknownReference, ValidationFailed]),
+  }),
+  Rpc.make("duplicateQuote", {
+    payload: {
+      ...QuoteRef,
+      /** Quote the copy to another customer. */
+      customerCode: Schema.optionalKey(Schema.NullOr(AccountCode)),
+    },
+    success: Quote,
+    error: Schema.Union([NotFound, UnknownReference]),
+  }),
+  Rpc.make("deleteQuote", {
+    payload: QuoteRef,
+    error: Schema.Union([NotFound, InvalidState]),
+  }),
+  Rpc.make("setQuoteStatus", {
+    payload: {
+      ...QuoteRef,
+      status: QuoteStatus,
+      /** With `lost`. */
+      lostReasonCode: Schema.optionalKey(Code),
+      note: Schema.optionalKey(Schema.String),
+    },
+    success: Quote,
+    error: Schema.Union([NotFound, InvalidState, UnknownReference]),
+  }),
+  Rpc.make("submitQuote", {
+    payload: { ...QuoteRef, note: Schema.optionalKey(Schema.String) },
+    success: Quote,
+    error: Schema.Union([NotFound, InvalidState]),
+  }),
+  /** The author or an approver takes a submitted quote back out of approval (to `none`). */
+  Rpc.make("withdrawQuote", {
+    payload: { ...QuoteRef, note: Schema.optionalKey(Schema.String) },
+    success: Quote,
+    error: Schema.Union([NotFound, InvalidState]),
+  }),
+  Rpc.make("decideQuote", {
+    payload: {
+      ...QuoteRef,
+      decision: Schema.Literals(["approved", "changes", "rejected"]),
+      note: Schema.optionalKey(Schema.String),
+    },
+    success: Quote,
+    error: Schema.Union([NotFound, InvalidState]),
+  }),
+  Rpc.make("convertQuote", {
+    payload: ConvertQuoteInput,
+    success: ConvertQuoteResult,
+    error: Schema.Union([NotFound, InvalidState, UnknownReference, ValidationFailed]),
+  }),
+
+  // Price increases
+  Rpc.make("listPriceIncreases", {
+    payload: { kind: Schema.optionalKey(PriceIncreaseKind) },
+    success: Schema.Array(PriceIncrease),
+  }),
+  Rpc.make("savePriceIncrease", {
+    payload: SavePriceIncreaseInput,
+    success: PriceIncrease,
+    error: Schema.Union([NotFound, InvalidState, UnknownReference, ValidationFailed]),
+  }),
+  Rpc.make("deletePriceIncrease", {
+    payload: { id: RowId },
+    error: Schema.Union([NotFound, InvalidState]),
+  }),
+  Rpc.make("priceIncreaseImpact", {
+    payload: { id: RowId },
+    success: PriceIncreaseImpact,
+    error: NotFound,
+  }),
+  Rpc.make("applyPriceIncrease", {
+    payload: { id: RowId },
+    success: PriceIncrease,
+    error: Schema.Union([NotFound, InvalidState, ValidationFailed]),
+  }),
+  Rpc.make("undoPriceIncrease", {
+    payload: { id: RowId },
+    success: PriceIncrease,
+    error: Schema.Union([NotFound, InvalidState]),
+  }),
+).middleware(Authentication) {}

@@ -62,8 +62,23 @@
     },
     "PCKm011": {
       "area": "estimating",
-      "plan": "later",
-      "why": "Global price changes and import costs are left for later (docs/api-phase-1.md, Estimating). Single supplier prices can be set with upsertSupplierMaterial (PCKm001)."
+      "plan": "phase-1",
+      "rpcs": [
+        "listPriceBooks",
+        "upsertPriceBook",
+        "listPriceBookHistory",
+        "restorePriceBook"
+      ],
+      "screens": [
+        "apps/web/src/routes/_staff/setup/board-prices.tsx"
+      ],
+      "e2e": [
+        "apps/e2e/tests/board-prices.spec.ts"
+      ],
+      "gaps": [
+        "Price books hold no minimum deckle or chop, maximum number of scores or minimum gap between scores per grade."
+      ],
+      "notes": "Moved to phase-1 on the owner's request (2026-12-12): build the quoting of the owner's earlier app rl-erp into RL One (docs/quoting.md). Board prices are kept as supplier price books (docs/orderline-departures.md)."
     },
     "PCKm007": {
       "area": "stock",
@@ -1602,13 +1617,57 @@
     },
     "PCKp004": {
       "area": "estimating",
-      "plan": "later",
-      "why": "Documents are left for later: Phase 1 stores the data each document prints; rendering PDFs and labels and sending email come later (docs/api-phase-1.md)."
+      "plan": "phase-1",
+      "rpcs": [
+        "getQuotingSetup",
+        "updateQuotingSettings",
+        "setQuotingRates",
+        "listQuotes",
+        "getQuote",
+        "createQuote",
+        "saveQuote",
+        "duplicateQuote",
+        "deleteQuote",
+        "setQuoteStatus",
+        "submitQuote",
+        "withdrawQuote",
+        "decideQuote",
+        "convertQuote"
+      ],
+      "screens": [
+        "apps/web/src/routes/_staff/quotes/index.tsx",
+        "apps/web/src/routes/_staff/quotes/new.tsx",
+        "apps/web/src/routes/_staff/quotes/$quoteNo.tsx",
+        "apps/web/src/routes/_staff/quotes/$quoteNo_.print.tsx",
+        "apps/web/src/routes/_staff/setup/quoting-rates.tsx"
+      ],
+      "e2e": [
+        "apps/e2e/tests/quotes.spec.ts",
+        "apps/e2e/tests/quotes-workflow.spec.ts",
+        "apps/e2e/tests/quoting-rates.spec.ts"
+      ],
+      "gaps": [
+        "A quotation is printed from the browser; no PDF is stored and it cannot be emailed from RL One with a log (PCKz002).",
+        "Printing does not record a printed quotation; staff mark the quote sent.",
+        "Quote approvers are set by staff email in quoting settings; approval is not tied to permitted users (PCKs026)."
+      ],
+      "notes": "Moved to phase-1 on the owner's request (2026-12-12): build the quoting of the owner's earlier app rl-erp into RL One (docs/quoting.md)."
     },
     "PCKp031": {
       "area": "estimating",
-      "plan": "later",
-      "why": "Documents are left for later: Phase 1 stores the data each document prints; rendering PDFs and labels and sending email come later (docs/api-phase-1.md)."
+      "plan": "phase-1",
+      "rpcs": [
+        "listQuotes",
+        "getQuote"
+      ],
+      "screens": [
+        "apps/web/src/routes/_staff/quotes/index.tsx",
+        "apps/web/src/routes/_staff/quotes/print.tsx"
+      ],
+      "gaps": [
+        "Batch-printed quotations cannot be emailed from RL One."
+      ],
+      "notes": "Moved to phase-1 on the owner's request (2026-12-12): build the quoting of the owner's earlier app rl-erp into RL One (docs/quoting.md)."
     },
     "PCKp033": {
       "area": "sales",
@@ -2052,8 +2111,27 @@
     },
     "PCKs005": {
       "area": "estimating",
-      "plan": "later",
-      "why": "Global price changes and import costs are left for later (docs/api-phase-1.md, Estimating)."
+      "plan": "phase-1",
+      "rpcs": [
+        "listPriceIncreases",
+        "savePriceIncrease",
+        "deletePriceIncrease",
+        "priceIncreaseImpact",
+        "applyPriceIncrease",
+        "undoPriceIncrease"
+      ],
+      "screens": [
+        "apps/web/src/routes/_staff/price-increases/index.tsx",
+        "apps/web/src/routes/_staff/price-increases/$id.tsx"
+      ],
+      "e2e": [
+        "apps/e2e/tests/price-increases.spec.ts"
+      ],
+      "gaps": [
+        "A supplier increase has no rounding choice or material range; it raises a whole price book by one percentage.",
+        "Specs are not recosted or given a new version when board prices change."
+      ],
+      "notes": "Moved to phase-1 on the owner's request (2026-12-12): build the quoting of the owner's earlier app rl-erp into RL One (docs/quoting.md)."
     },
     "PCKs021": {
       "area": "estimating",
@@ -2082,8 +2160,28 @@
     },
     "PCKm004": {
       "area": "estimating",
-      "plan": "later",
-      "why": "Global price changes and import costs are left for later (docs/api-phase-1.md, Estimating)."
+      "plan": "phase-1",
+      "rpcs": [
+        "listPriceIncreases",
+        "savePriceIncrease",
+        "deletePriceIncrease",
+        "priceIncreaseImpact",
+        "applyPriceIncrease",
+        "undoPriceIncrease"
+      ],
+      "screens": [
+        "apps/web/src/routes/_staff/price-increases/index.tsx",
+        "apps/web/src/routes/_staff/price-increases/$id.tsx"
+      ],
+      "e2e": [
+        "apps/e2e/tests/price-increases.spec.ts"
+      ],
+      "gaps": [
+        "A customer increase cannot be limited by style, product type, stocked or pending specs, or specs raised before a date; customers are picked by hand.",
+        "Prospects cannot be included.",
+        "Prices change on the customer's approved and live spec versions in place; no new spec version is raised (docs/orderline-departures.md)."
+      ],
+      "notes": "Moved to phase-1 on the owner's request (2026-12-12): build the quoting of the owner's earlier app rl-erp into RL One (docs/quoting.md)."
     },
     "PCKs004": {
       "area": "estimating",

@@ -1,0 +1,133 @@
+import { type APIRequestContext, expect, type Page, test } from "@playwright/test";
+import { STAFF_STATE } from "./auth.ts";
+import { acquireQuotingSettingsLock, rpc } from "./quotes-helpers.ts";
+
+test.use({ storageState: STAFF_STATE });
+
+// The quoting settings and rate tables are shared by every test and quote: the tests here
+// run one after another, hold the shared settings lock against parallel specs (like approval),
+// and restore everything in afterEach so even a timeout leaves the database clean.
+test.describe.configure({ mode: "serial" });
+
+interface Setup {
+  readonly settings: { readonly nearBreakPct: number } & Record<string, unknown>;
+  readonly rates: Record<string, unknown>;
+}
+
+const getSetup = (request: APIRequestContext) => rpc<Setup>(request, "getQuotingSetup", null);
+
+async function openRates(page: Page) {
+  await page.goto("/setup/quoting-rates");
+  await expect(page.getByRole("heading", { name: "Quoting rates", level: 1 })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Save settings" })).toBeVisible({
+    timeout: 30_000,
+  });
+}
+
+/** The panel of one rate table, by its title. */
+const ratesPanel = (page: Page, title: RegExp) =>
+  page.locator("section").filter({ has: page.getByRole("heading", { name: title }) });
+
+let releaseLock: (() => void) | undefined;
+let restoreNearBreak: number | undefined;
+let restoreBoxesRates: { readonly value: unknown } | undefined;
+
+test.afterEach(async ({ request }) => {
+  try {
+    if (restoreNearBreak !== undefined) {
+      const before = restoreNearBreak;
+      restoreNearBreak = undefined;
+      await rpc(request, "updateQuotingSettings", { settings: { nearBreakPct: before } });
+    }
+    if (restoreBoxesRates !== undefined) {
+      const before = restoreBoxesRates.value;
+      restoreBoxesRates = undefined;
+      await rpc(request, "setQuotingRates", { ratesKey: "boxes", value: before ?? {} });
+    }
+  } finally {
+    releaseLock?.();
+    releaseLock = undefined;
+  }
+});
+
+test("saves a quoting setting, keeps it after a reload, and puts it back", async ({
+  page,
+  request,
+}) => {
+  releaseLock = await acquireQuotingSettingsLock(test.info().project.use.baseURL);
+  const before = (await getSetup(request)).settings.nearBreakPct;
+  restoreNearBreak = before;
+  const next = before === 12.5 ? 13.5 : 12.5;
+
+  await openRates(page);
+  const nearBreak = page.getByRole("textbox", { name: "Near break" });
+  await expect(nearBreak).toHaveValue(String(before));
+  const save = page.getByRole("button", { name: "Save settings" });
+  await expect(save).toBeDisabled();
+
+  await nearBreak.fill(String(next));
+  await expect(save).toBeEnabled();
+  await save.click();
+  await expect(page.getByText("Quoting settings saved")).toBeVisible();
+  await expect(save).toBeDisabled();
+
+  await page.reload();
+  await expect(page.getByRole("textbox", { name: "Near break" })).toHaveValue(String(next));
+
+  // Discard drops an unsaved edit.
+  await page.getByRole("textbox", { name: "Near break" }).fill("1");
+  await page.getByRole("button", { name: "Discard", exact: true }).first().click();
+  await expect(page.getByRole("textbox", { name: "Near break" })).toHaveValue(String(next));
+
+  await rpc(request, "updateQuotingSettings", { settings: { nearBreakPct: before } });
+  restoreNearBreak = undefined;
+  expect((await getSetup(request)).settings.nearBreakPct).toBe(before);
+});
+
+test("edits a rate table, saves it, then resets it to the defaults", async ({ page, request }) => {
+  releaseLock = await acquireQuotingSettingsLock(test.info().project.use.baseURL);
+  const before = (await getSetup(request)).rates.boxes;
+  restoreBoxesRates = { value: before };
+
+  // Start from the defaults so the test knows what it sees.
+  await rpc(request, "setQuotingRates", { ratesKey: "boxes", value: {} });
+  await openRates(page);
+  const boxes = ratesPanel(page, /Slotted boxes/);
+  await expect(boxes.getByText("Placeholder defaults")).toBeVisible();
+  const handling = boxes.getByRole("textbox", { name: "Handling $ (light)" });
+  const placeholder = await handling.inputValue();
+  const next = String(Number(placeholder) + 17);
+
+  await handling.fill(next);
+  await expect(boxes.getByText("Unsaved changes")).toBeVisible();
+  await boxes.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(page.getByText("rates saved").first()).toBeVisible();
+  await expect(boxes.getByText("Unsaved changes")).toBeHidden();
+  await expect(boxes.getByText("Placeholder defaults")).toBeHidden();
+
+  await page.reload();
+  const reloaded = ratesPanel(page, /Slotted boxes/);
+  await expect(reloaded.getByRole("textbox", { name: "Handling $ (light)" })).toHaveValue(next);
+
+  // Reset to defaults and save: the placeholders are back.
+  await reloaded.getByRole("button", { name: "Reset to defaults" }).click();
+  await expect(reloaded.getByRole("textbox", { name: "Handling $ (light)" })).toHaveValue(
+    placeholder,
+  );
+  await reloaded.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(reloaded.getByText("Placeholder defaults")).toBeVisible();
+  await expect(reloaded.getByRole("button", { name: "Reset to defaults" })).toBeDisabled();
+  expect((await getSetup(request)).rates.boxes).toEqual({});
+});
+
+test("the rate cards fit a phone screen", async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 800 });
+  await openRates(page);
+  await expect(
+    ratesPanel(page, /Slotted boxes/).getByRole("button", { name: "Save" }),
+  ).toBeVisible();
+  const overflow = await page.evaluate(
+    () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+  );
+  expect(overflow).toBeLessThanOrEqual(0);
+});

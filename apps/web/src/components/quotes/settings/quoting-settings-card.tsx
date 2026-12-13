@@ -1,0 +1,298 @@
+import { useAtomSet } from "@effect/atom-react";
+import {
+  type Benefits,
+  type QuotingSettingsValue,
+  STAFF_EMAIL_DOMAIN,
+  StaffEmail,
+} from "@rl-one/domain";
+import { BENEFIT_LABELS, benefitsTotal, round } from "@rl-one/domain/quoting";
+import * as Exit from "effect/Exit";
+import * as Schema from "effect/Schema";
+import { PlusIcon, RotateCcwIcon, SaveIcon, XIcon } from "lucide-react";
+import { useState } from "react";
+import { toast } from "sonner";
+import { Panel } from "@/components/app/page";
+import {
+  FieldGrid,
+  NumberInput,
+  QField,
+  QuoteHint,
+  QuoteSection,
+  Segmented,
+} from "@/components/quotes/fields";
+import { LabelledField } from "@/components/quotes/increases/increase-meta";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/textarea";
+import { describeExit } from "@/lib/errors";
+import { formatMoney } from "@/lib/format";
+import { quotesKey } from "@/rpc/quotes";
+import { quotingSetupKey, updateQuotingSettingsMutation } from "@/rpc/quoting-setup";
+
+const isStaffEmail = Schema.is(StaffEmail);
+
+/** Fractions (0.0336) shown and typed as percents (3.36). */
+const toPct = (fraction: number) => round(fraction * 100, 4);
+
+/**
+ * What every quote type shares (docs/quoting.md, "Rates and settings"): benefits on wages,
+ * exchange rate, margins and allowances, validity and terms, and who approves quotes.
+ * `value` is the saved settings merged over the defaults; the card keeps its own draft.
+ */
+export function QuotingSettingsCard({ value }: { readonly value: QuotingSettingsValue }) {
+  const [draft, setDraft] = useState(value);
+  const [saving, setSaving] = useState(false);
+  const save = useAtomSet(updateQuotingSettingsMutation, { mode: "promiseExit" });
+  const dirty = JSON.stringify(draft) !== JSON.stringify(value);
+
+  const set = <K extends keyof QuotingSettingsValue>(key: K, v: QuotingSettingsValue[K]) =>
+    setDraft((d) => ({ ...d, [key]: v }));
+  const setBenefit = (key: keyof Benefits, pct: number | null) =>
+    setDraft((d) => ({ ...d, benefits: { ...d.benefits, [key]: (pct ?? 0) / 100 } }));
+  const setApproval = <K extends keyof QuotingSettingsValue["approval"]>(
+    key: K,
+    v: QuotingSettingsValue["approval"][K],
+  ) => setDraft((d) => ({ ...d, approval: { ...d.approval, [key]: v } }));
+
+  const onSave = async () => {
+    setSaving(true);
+    // Only the settings changed here: the rest keep following the defaults until set.
+    const changed = Object.fromEntries(
+      Object.entries(draft).filter(
+        ([k, v]) => JSON.stringify(v) !== JSON.stringify(value[k as keyof QuotingSettingsValue]),
+      ),
+    );
+    const exit = await save({
+      payload: { settings: changed },
+      reactivityKeys: [quotingSetupKey, quotesKey],
+    });
+    setSaving(false);
+    if (Exit.isSuccess(exit)) toast.success("Quoting settings saved");
+    else toast.error(describeExit(exit) ?? "Couldn't save the settings");
+  };
+
+  return (
+    <Panel
+      title="Quoting settings"
+      description="Shared by every quote type. New prices use them as soon as they are saved."
+      action={
+        <div className="flex items-center gap-2">
+          <Button
+            variant="ghost"
+            size="sm"
+            disabled={!dirty || saving}
+            onClick={() => setDraft(value)}
+          >
+            <RotateCcwIcon />
+            Discard
+          </Button>
+          <Button size="sm" disabled={!dirty || saving} onClick={onSave}>
+            <SaveIcon />
+            {saving ? "Saving…" : "Save settings"}
+          </Button>
+        </div>
+      }
+      contentClassName="grid gap-4 lg:grid-cols-2"
+    >
+      <QuoteSection
+        title="Benefits on wages"
+        hint={`Total ${round(benefitsTotal(draft) * 100, 2)}%`}
+      >
+        <FieldGrid cols={3}>
+          {(Object.keys(BENEFIT_LABELS) as Array<keyof Benefits>).map((key) => (
+            <NumberInput
+              key={key}
+              label={BENEFIT_LABELS[key]}
+              value={toPct(draft.benefits[key])}
+              onChange={(v) => setBenefit(key, v)}
+              suffix="%"
+              min={0}
+            />
+          ))}
+        </FieldGrid>
+        <QuoteHint>Added to every wage rate to give the burdened labour cost per hour.</QuoteHint>
+      </QuoteSection>
+
+      <QuoteSection title="Currency and costing">
+        <FieldGrid cols={2}>
+          <NumberInput
+            label="FX US$ → CA$"
+            hint="CA$ per US$ when buying from a US$ price book"
+            value={draft.fxUSDCAD}
+            onChange={(v) => v !== null && v > 0 && set("fxUSDCAD", v)}
+          />
+          <NumberInput
+            label="US$ selling divisor"
+            hint="CA$ price ÷ this = the US$ price on a quote"
+            value={draft.usdSell}
+            onChange={(v) => v !== null && v > 0 && set("usdSell", v)}
+          />
+          <NumberInput
+            label="Overhead"
+            hint="On labour, custom quotes"
+            value={draft.overheadPct}
+            onChange={(v) => set("overheadPct", v ?? 0)}
+            suffix="%"
+          />
+          <NumberInput
+            label="Overs"
+            hint="Extra sheets for set-up and spoilage"
+            value={draft.oversPct}
+            onChange={(v) => set("oversPct", v ?? 0)}
+            suffix="%"
+            min={0}
+          />
+          <NumberInput
+            label="Near break"
+            hint="Offer a quantity within this % of a cheaper board tier"
+            value={draft.nearBreakPct}
+            onChange={(v) => set("nearBreakPct", v ?? 0)}
+            suffix="%"
+            min={0}
+          />
+        </FieldGrid>
+      </QuoteSection>
+
+      <QuoteSection title="Customer's quote">
+        <FieldGrid cols={2}>
+          <NumberInput
+            label="Valid for"
+            value={draft.defaultValidDays}
+            onChange={(v) => v !== null && v >= 1 && set("defaultValidDays", Math.round(v))}
+            suffix="days"
+            min={1}
+          />
+          <NumberInput
+            label="Lead time"
+            value={draft.leadTimeDays}
+            onChange={(v) => v !== null && v >= 1 && set("leadTimeDays", Math.round(v))}
+            suffix="days"
+            min={1}
+          />
+        </FieldGrid>
+        <LabelledField label="Terms printed on the quote">
+          {(id) => (
+            <Textarea
+              id={id}
+              value={draft.terms}
+              onChange={(e) => set("terms", e.target.value)}
+              rows={4}
+              className="text-sm"
+            />
+          )}
+        </LabelledField>
+      </QuoteSection>
+
+      <QuoteSection title="Approval">
+        <Segmented
+          label="Approval required"
+          value={draft.approval.required}
+          options={[
+            { value: "all", label: "Every quote" },
+            { value: "off", label: "Off" },
+          ]}
+          onChange={(v) => setApproval("required", v)}
+        />
+        <ApproversEditor
+          value={draft.approval.approvers}
+          onChange={(v) => setApproval("approvers", v)}
+        />
+        <FieldGrid cols={2}>
+          <NumberInput
+            label="Auto-approve under"
+            hint={
+              draft.approval.autoApproveUnder > 0
+                ? `Quotes whose largest break is under ${formatMoney(draft.approval.autoApproveUnder)} approve themselves`
+                : "0 = never"
+            }
+            value={draft.approval.autoApproveUnder}
+            onChange={(v) => setApproval("autoApproveUnder", Math.max(0, v ?? 0))}
+            prefix="$"
+            min={0}
+          />
+          <NumberInput
+            label="Minimum margin"
+            hint="Approvers are warned below this"
+            value={draft.approval.minMarginPct}
+            onChange={(v) => setApproval("minMarginPct", v ?? 0)}
+            suffix="%"
+          />
+        </FieldGrid>
+        <QuoteHint>
+          With approval on and at least one approver named, a quote needs approval before it is
+          sent, printed for the customer or converted, unless its author is an approver. With no
+          approvers named, nothing needs approval.
+        </QuoteHint>
+      </QuoteSection>
+    </Panel>
+  );
+}
+
+/** Approvers by work email, added one at a time. */
+function ApproversEditor({
+  value,
+  onChange,
+}: {
+  readonly value: ReadonlyArray<string>;
+  readonly onChange: (next: ReadonlyArray<string>) => void;
+}) {
+  const [text, setText] = useState("");
+  const email = text.trim().toLowerCase();
+  const valid = isStaffEmail(email) && !value.includes(email);
+  const add = () => {
+    if (!valid) return;
+    onChange([...value, email]);
+    setText("");
+  };
+  return (
+    <QField label="Approvers">
+      <div className="flex flex-wrap gap-1.5">
+        {value.length === 0 && (
+          <span className="text-muted-foreground text-sm">
+            Nobody named: nothing needs approval.
+          </span>
+        )}
+        {value.map((a) => (
+          <span
+            key={a}
+            className="bg-muted inline-flex h-7 items-center gap-1 rounded-full pr-1 pl-3 text-sm"
+          >
+            {a}
+            <Button
+              variant="ghost"
+              size="icon-xs"
+              aria-label={`Remove ${a}`}
+              onClick={() => onChange(value.filter((x) => x !== a))}
+            >
+              <XIcon />
+            </Button>
+          </span>
+        ))}
+      </div>
+      <div className="mt-1.5 flex gap-2">
+        <Input
+          value={text}
+          placeholder={`name@${STAFF_EMAIL_DOMAIN}`}
+          aria-label="Approver email"
+          className="h-9"
+          onChange={(e) => setText(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === "Enter") {
+              e.preventDefault();
+              add();
+            }
+          }}
+        />
+        <Button variant="outline" size="sm" className="h-9" disabled={!valid} onClick={add}>
+          <PlusIcon />
+          Add
+        </Button>
+      </div>
+      {email !== "" && !isStaffEmail(email) && (
+        <span className="text-muted-foreground text-[11px]">
+          Use a work email ending in @{STAFF_EMAIL_DOMAIN}.
+        </span>
+      )}
+    </QField>
+  );
+}

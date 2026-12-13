@@ -1,0 +1,1002 @@
+import {
+  type CalcColumn,
+  CUSTOM_BLANK_STYLES,
+  CUSTOM_COST_SOURCE_TEXT,
+  CUSTOM_DEFAULT_RATES,
+  CUSTOM_EXTRA_CHIPS,
+  CUSTOM_QUICK_OPS,
+  CUSTOM_STARTERS,
+  CUSTOM_STYLES,
+  type CustomBoardLine,
+  type CustomCostSource,
+  type CustomExtra,
+  type CustomInputs,
+  type CustomOp,
+  type CustomRates as CustomRateTable,
+  type CustomTooling,
+  type CustomWorkCentre,
+  customOutsOnSheet,
+  customRates,
+  customSuggestBlank,
+  defaultBoardSpec,
+  frac,
+  mergeRates,
+  newCustomBoardLine,
+  newCustomOp,
+} from "@rl-one/domain/quoting";
+import { useState } from "react";
+import { Button } from "@/components/ui/button";
+import { formatInteger, formatMoney, formatNumber } from "@/lib/format";
+import { BoardPicker } from "../board-picker.tsx";
+import {
+  CheckChip,
+  ChipRow,
+  FieldGrid,
+  InchInput,
+  LineItem,
+  NumberInput,
+  QField,
+  QuantityListInput,
+  QuoteHint,
+  QuoteSection,
+  Segmented,
+  SelectInput,
+  TextInput,
+} from "../fields.tsx";
+import type { QuoteFormProps, RatesEditorProps } from "./form-types.ts";
+
+/**
+ * Custom (free-form) quote form: rl-erp's custom quote editor (legacy/js/modules/quotes.js).
+ * Board lines, operations, extras, tooling and freight, each with a live hint at the largest
+ * quantity. The editor host draws the quantity breaks and the price table.
+ */
+
+const money4 = (v: number) => (Math.abs(v) < 10 ? `$${v.toFixed(4)}` : formatMoney(v));
+const n = (v: unknown) => (typeof v === "number" && Number.isFinite(v) ? v : 0);
+
+/** The column with the largest quantity: the form's hints show it. */
+const topColumn = (columns: ReadonlyArray<CalcColumn>): CalcColumn | null =>
+  columns.reduce<CalcColumn | null>((a, c) => (a === null || c.qty > a.qty ? c : a), null);
+
+const move = <T,>(list: ReadonlyArray<T>, i: number, to: number): ReadonlyArray<T> => {
+  if (to < 0 || to >= list.length) return list;
+  const out = [...list];
+  const [x] = out.splice(i, 1);
+  if (x !== undefined) out.splice(to, 0, x);
+  return out;
+};
+const replace = <T,>(list: ReadonlyArray<T>, i: number, patch: Partial<T>): ReadonlyArray<T> =>
+  list.map((x, j) => (j === i ? { ...x, ...patch } : x));
+
+export function CustomForm({
+  inputs,
+  onChange,
+  ctx,
+  result,
+  readOnly,
+}: QuoteFormProps<CustomInputs>) {
+  const R = customRates(ctx);
+  const top = topColumn(result.columns);
+  const set = (patch: Partial<CustomInputs>) => onChange({ ...inputs, ...patch });
+  return (
+    <fieldset disabled={readOnly} className="m-0 min-w-0 space-y-4 border-0 p-0">
+      <JobSection inputs={inputs} set={set} R={R} ctx={ctx} />
+      <BoardSection inputs={inputs} set={set} ctx={ctx} top={top} readOnly={readOnly} />
+      <OpsSection inputs={inputs} set={set} R={R} top={top} />
+      <ExtrasSection inputs={inputs} set={set} top={top} />
+      <ToolingSection inputs={inputs} set={set} />
+    </fieldset>
+  );
+}
+
+type SectionProps = {
+  readonly inputs: CustomInputs;
+  readonly set: (patch: Partial<CustomInputs>) => void;
+};
+
+// ---------------------------------------------------------------------------------------
+// Job: style, inside size, blank, margin / waste / overhead
+
+function JobSection({
+  inputs,
+  set,
+  R,
+  ctx,
+}: SectionProps & { readonly R: CustomRateTable; readonly ctx: QuoteFormProps["ctx"] }) {
+  const [blankOpen, setBlankOpen] = useState(false);
+  const first = inputs.board[0];
+  const flute = first?.board?.flute ?? "C";
+  const blank = customSuggestBlank(inputs.style, inputs.dims, flute);
+  const canBlank = CUSTOM_BLANK_STYLES.includes(inputs.style);
+  const outs =
+    blank && first && first.sheetW > 0 && first.sheetL > 0
+      ? customOutsOnSheet(blank, first.sheetW, first.sheetL)
+      : 0;
+  const dims = (k: "L" | "W" | "D") => (v: number) => set({ dims: { ...inputs.dims, [k]: v } });
+  const useBlank = () => {
+    if (!blank) return;
+    const lines = inputs.board.length ? inputs.board : [newCustomBoardLine("Box")];
+    set({
+      blank,
+      board: replace(lines, 0, { sheetW: blank.w, sheetL: blank.l, outs: 1 }),
+    });
+  };
+  const fitBlank = () => {
+    if (!blank || !first) return;
+    set({ blank, board: replace(inputs.board, 0, { outs: outs || 1 }) });
+  };
+  return (
+    <QuoteSection title="The job" hint="Style, inside size and pricing basics">
+      <FieldGrid cols={4}>
+        <SelectInput
+          label="Style"
+          value={inputs.style}
+          options={
+            CUSTOM_STYLES.some((s) => s.value === inputs.style)
+              ? CUSTOM_STYLES
+              : [...CUSTOM_STYLES, { value: inputs.style, label: inputs.style }]
+          }
+          onChange={(style) => set({ style })}
+        />
+        <InchInput label="Inside length" value={inputs.dims.L} onChange={dims("L")} />
+        <InchInput label="Inside width" value={inputs.dims.W} onChange={dims("W")} />
+        <InchInput label="Inside depth" value={inputs.dims.D} onChange={dims("D")} />
+      </FieldGrid>
+      <div className="flex flex-wrap items-center gap-2">
+        <Button type="button" size="sm" variant="outline" onClick={() => setBlankOpen((o) => !o)}>
+          Suggest blank
+        </Button>
+        {inputs.blank && (
+          <span className="text-muted-foreground text-xs">
+            Blank on the quote: {frac(inputs.blank.w)} × {frac(inputs.blank.l)} in
+          </span>
+        )}
+      </div>
+      {blankOpen && (
+        <div className="bg-muted/50 space-y-2 rounded-lg p-3 text-sm">
+          {!canBlank ? (
+            <QuoteHint>
+              Blank suggestions cover RSC, HSC, FOL and tray. Draw {inputs.style || "this style"} in
+              ArtiosCAD and type the sheet size on the board line.
+            </QuoteHint>
+          ) : !blank ? (
+            <QuoteHint>Enter the inside length, width and depth first.</QuoteHint>
+          ) : (
+            <>
+              <p>
+                <b>
+                  Blank ≈ {frac(blank.w)} × {frac(blank.l)} in
+                </b>{" "}
+                <span className="text-muted-foreground text-xs">
+                  ({formatNumber((blank.w * blank.l) / 144)} sq ft · {inputs.style}, {flute} flute,
+                  approximate allowances; confirm in ArtiosCAD)
+                </span>
+              </p>
+              <div className="flex flex-wrap gap-2">
+                <Button type="button" size="sm" onClick={useBlank}>
+                  Order sheets to this size
+                </Button>
+                {first && first.sheetW > 0 && first.sheetL > 0 && (
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    onClick={fitBlank}
+                    disabled={outs < 1}
+                  >
+                    {outs >= 1
+                      ? `Cut from the ${frac(first.sheetW)} × ${frac(first.sheetL)} sheet: ${outs} out`
+                      : `Doesn't fit the ${frac(first.sheetW)} × ${frac(first.sheetL)} sheet`}
+                  </Button>
+                )}
+              </div>
+            </>
+          )}
+        </div>
+      )}
+      <FieldGrid cols={3}>
+        <NumberInput
+          label="Target margin"
+          suffix="%"
+          allowBlank
+          value={inputs.marginPct}
+          onChange={(marginPct) => set({ marginPct })}
+          hint={inputs.marginPct === null ? `Default ${R.defaultMarginPct}%` : undefined}
+        />
+        <NumberInput
+          label="Board waste"
+          suffix="%"
+          allowBlank
+          min={0}
+          value={inputs.wastePct}
+          onChange={(wastePct) => set({ wastePct })}
+          hint={inputs.wastePct === null ? `Default ${R.defaultWastePct}%` : undefined}
+        />
+        <NumberInput
+          label="Overhead on labour"
+          suffix="%"
+          allowBlank
+          min={0}
+          value={inputs.overheadPct}
+          onChange={(overheadPct) => set({ overheadPct })}
+          hint={inputs.overheadPct === null ? `Settings: ${ctx.settings.overheadPct}%` : undefined}
+        />
+      </FieldGrid>
+    </QuoteSection>
+  );
+}
+
+// ---------------------------------------------------------------------------------------
+// Board lines
+
+const BOARD_ADDS: ReadonlyArray<readonly [string, string]> = [
+  ["", "Board line"],
+  ["Insert", "Insert"],
+  ["Partitions", "Partitions"],
+  ["Header / riser", "Display part"],
+];
+
+function BoardSection({
+  inputs,
+  set,
+  ctx,
+  top,
+  readOnly,
+}: SectionProps & {
+  readonly ctx: QuoteFormProps["ctx"];
+  readonly top: CalcColumn | null;
+  readonly readOnly: boolean;
+}) {
+  const setLines = (board: ReadonlyArray<CustomBoardLine>) => set({ board });
+  const remove = (i: number) =>
+    set({
+      board: inputs.board.filter((_, j) => j !== i),
+      // keep ops pointing at the same line (rl-erp: del-board)
+      ops: inputs.ops.map((op) =>
+        op.boardIdx === null
+          ? op
+          : op.boardIdx === i
+            ? { ...op, boardIdx: null }
+            : op.boardIdx > i
+              ? { ...op, boardIdx: op.boardIdx - 1 }
+              : op,
+      ),
+    });
+  return (
+    <QuoteSection
+      title="Board"
+      hint={top ? `Sheets incl. waste · cost at ${formatInteger(top.qty)}` : "Sheets incl. waste"}
+    >
+      {inputs.board.length === 0 && (
+        <QuoteHint>No board yet. Add a line for each sheet the job is cut from.</QuoteHint>
+      )}
+      {inputs.board.map((ln, i) => (
+        <BoardLineRow
+          key={i}
+          i={i}
+          line={ln}
+          ctx={ctx}
+          top={top}
+          readOnly={readOnly}
+          onChange={(patch) => setLines(replace(inputs.board, i, patch))}
+          onRemove={() => remove(i)}
+        />
+      ))}
+      <ChipRow>
+        {BOARD_ADDS.map(([desc, label], k) => (
+          <Button
+            key={label}
+            type="button"
+            size="sm"
+            variant={k === 0 ? "outline" : "ghost"}
+            onClick={() => setLines([...inputs.board, newCustomBoardLine(desc)])}
+          >
+            + {label}
+          </Button>
+        ))}
+      </ChipRow>
+    </QuoteSection>
+  );
+}
+
+function BoardLineRow({
+  i,
+  line,
+  ctx,
+  top,
+  readOnly,
+  onChange,
+  onRemove,
+}: {
+  readonly i: number;
+  readonly line: CustomBoardLine;
+  readonly ctx: QuoteFormProps["ctx"];
+  readonly top: CalcColumn | null;
+  readonly readOnly: boolean;
+  readonly onChange: (patch: Partial<CustomBoardLine>) => void;
+  readonly onRemove: () => void;
+}) {
+  const v = top?.values ?? {};
+  const k = `board.${i}.`;
+  const source = v[`${k}source`] as CustomCostSource | undefined;
+  const perSheet = n(v[`${k}costPerSheet`]);
+  const perMSF = v[`${k}perMSF`];
+  const setup = n(v[`${k}setup`]);
+  const hint =
+    top && source
+      ? `${formatInteger(n(v[`${k}sheets`]))} sh · ${formatMoney(n(v[`${k}cost`]))}`
+      : undefined;
+  return (
+    <LineItem title={line.desc || `Board line ${i + 1}`} hint={hint} onRemove={onRemove}>
+      <FieldGrid cols={6}>
+        <TextInput
+          label="Used for"
+          value={line.desc}
+          placeholder="Box, insert…"
+          onChange={(desc) => onChange({ desc })}
+          className="col-span-2"
+        />
+        <InchInput
+          label="Sheet width"
+          value={line.sheetW}
+          onChange={(sheetW) => onChange({ sheetW })}
+        />
+        <InchInput
+          label="Sheet length"
+          value={line.sheetL}
+          onChange={(sheetL) => onChange({ sheetL })}
+        />
+        <NumberInput
+          label="Outs / sheet"
+          value={line.outs}
+          min={0}
+          onChange={(outs) => onChange({ outs: outs ?? 1 })}
+        />
+        <NumberInput
+          label="Pieces / unit"
+          value={line.piecesPerUnit}
+          min={0}
+          onChange={(piecesPerUnit) => onChange({ piecesPerUnit: piecesPerUnit ?? 1 })}
+        />
+      </FieldGrid>
+      <div className="flex flex-wrap items-center gap-3">
+        <Segmented
+          label="Price the board from"
+          value={line.board ? "book" : "typed"}
+          options={[
+            { value: "book", label: "Price books" },
+            { value: "typed", label: "Typed $/sheet" },
+          ]}
+          onChange={(m) =>
+            onChange(
+              m === "book"
+                ? { board: line.board ?? defaultBoardSpec("SW") }
+                : { board: null, msfOverride: null },
+            )
+          }
+        />
+        {top && source && (
+          <span className="text-muted-foreground text-xs">
+            {CUSTOM_COST_SOURCE_TEXT[source]} {money4(perSheet)}/sheet
+            {typeof perMSF === "number" ? ` · ${formatMoney(perMSF)}/MSF` : ""}
+            {setup > 0 ? ` · set-up ${formatMoney(setup)}` : ""}
+          </span>
+        )}
+      </div>
+      {line.board && (
+        <BoardPicker
+          value={line.board}
+          onChange={(board) => onChange({ board })}
+          ctx={ctx}
+          msf={
+            n(top?.values[`board.${i}.sheets`]) * ((line.sheetW * line.sheetL) / 144000) ||
+            undefined
+          }
+          compact
+          readOnly={readOnly}
+        />
+      )}
+      <FieldGrid cols={3}>
+        <NumberInput
+          label="$ per sheet"
+          prefix="$"
+          allowBlank
+          min={0}
+          value={line.costPerSheet}
+          onChange={(costPerSheet) => onChange({ costPerSheet })}
+          hint={
+            line.costPerSheet === null
+              ? line.board
+                ? "Blank = price books"
+                : "Type the sheet's cost"
+              : "Your price beats the books"
+          }
+        />
+        {line.board && (
+          <NumberInput
+            label="$ per MSF"
+            prefix="$"
+            allowBlank
+            min={0}
+            value={line.msfOverride}
+            onChange={(msfOverride) => onChange({ msfOverride })}
+            hint={line.msfOverride === null ? "Blank = price books" : "Instead of the books"}
+          />
+        )}
+      </FieldGrid>
+    </LineItem>
+  );
+}
+
+// ---------------------------------------------------------------------------------------
+// Operations
+
+function OpsSection({
+  inputs,
+  set,
+  R,
+  top,
+}: SectionProps & { readonly R: CustomRateTable; readonly top: CalcColumn | null }) {
+  const wcs = R.workcenters.filter((w) => w.active);
+  const has = (key: string) => R.workcenters.some((w) => w.key === key);
+  const setOps = (ops: ReadonlyArray<CustomOp>) => set({ ops });
+  const add = (ops: ReadonlyArray<CustomOp>) => setOps([...inputs.ops, ...ops]);
+  const setWc = (i: number, key: string) => {
+    const old = inputs.ops[i];
+    if (!old) return;
+    const oldWc = R.workcenters.find((w) => w.key === old.workcenterId);
+    const fresh = newCustomOp(R, key);
+    // rl-erp: keep a description the estimator typed
+    const keepDesc =
+      old.desc !== "" &&
+      old.desc !== oldWc?.name &&
+      !CUSTOM_QUICK_OPS.some(([, label]) => label === old.desc);
+    setOps(
+      replace(inputs.ops, i, {
+        workcenterId: key,
+        setupMin: fresh.setupMin,
+        runPerHr: fresh.runPerHr,
+        basis: fresh.basis,
+        boardIdx: null,
+        desc: keepDesc ? old.desc : fresh.desc,
+      }),
+    );
+  };
+  return (
+    <QuoteSection
+      title="Operations: labour & machine"
+      hint={top ? `Hours at ${formatInteger(top.qty)}` : undefined}
+    >
+      {inputs.ops.length === 0 && (
+        <>
+          <QuoteHint>
+            No operations yet. Every job can have as many steps as it needs: add them below, or
+            start from a typical routing.
+          </QuoteHint>
+          <ChipRow>
+            {CUSTOM_STARTERS.filter((s) => s.ops.some(([k]) => has(k))).map((s) => (
+              <Button
+                key={s.label}
+                type="button"
+                size="sm"
+                variant="outline"
+                onClick={() =>
+                  add(s.ops.filter(([k]) => has(k)).map(([k, label]) => newCustomOp(R, k, label)))
+                }
+              >
+                {s.label}
+              </Button>
+            ))}
+          </ChipRow>
+        </>
+      )}
+      {inputs.ops.map((op, i) => (
+        <OpRow
+          key={i}
+          i={i}
+          op={op}
+          inputs={inputs}
+          wcs={wcs}
+          all={R.workcenters}
+          top={top}
+          onChange={(patch) => setOps(replace(inputs.ops, i, patch))}
+          onWc={(key) => setWc(i, key)}
+          onUp={i > 0 ? () => setOps(move(inputs.ops, i, i - 1)) : undefined}
+          onDown={i < inputs.ops.length - 1 ? () => setOps(move(inputs.ops, i, i + 1)) : undefined}
+          onRemove={() => setOps(inputs.ops.filter((_, j) => j !== i))}
+        />
+      ))}
+      <ChipRow>
+        {CUSTOM_QUICK_OPS.filter(([k]) => has(k)).map(([k, label]) => (
+          <Button
+            key={label}
+            type="button"
+            size="sm"
+            variant="ghost"
+            onClick={() => add([newCustomOp(R, k, label)])}
+          >
+            + {label}
+          </Button>
+        ))}
+        <Button
+          type="button"
+          size="sm"
+          variant="outline"
+          onClick={() =>
+            add([
+              {
+                workcenterId: "",
+                desc: "",
+                setupMin: 0,
+                runPerHr: 0,
+                basis: "units",
+                boardIdx: null,
+                crew: null,
+              },
+            ])
+          }
+        >
+          + Other step
+        </Button>
+      </ChipRow>
+      <QuoteHint>
+        Rates are burdened for the work centre's standard crew. Only fill crew to change it (3
+        people on a 2-person table = 1.5× the rate).
+      </QuoteHint>
+    </QuoteSection>
+  );
+}
+
+function OpRow({
+  i,
+  op,
+  inputs,
+  wcs,
+  all,
+  top,
+  onChange,
+  onWc,
+  onUp,
+  onDown,
+  onRemove,
+}: {
+  readonly i: number;
+  readonly op: CustomOp;
+  readonly inputs: CustomInputs;
+  readonly wcs: ReadonlyArray<CustomWorkCentre>;
+  readonly all: ReadonlyArray<CustomWorkCentre>;
+  readonly top: CalcColumn | null;
+  readonly onChange: (patch: Partial<CustomOp>) => void;
+  readonly onWc: (key: string) => void;
+  readonly onUp: (() => void) | undefined;
+  readonly onDown: (() => void) | undefined;
+  readonly onRemove: () => void;
+}) {
+  const w = all.find((x) => x.key === op.workcenterId);
+  const wcOptions = [
+    { value: "", label: "— Work centre —" },
+    ...wcs.map((x) => ({ value: x.key, label: `${x.name} · ${formatMoney(x.ratePerHr)}/h` })),
+    ...(op.workcenterId && !wcs.some((x) => x.key === op.workcenterId)
+      ? [{ value: op.workcenterId, label: w ? `${w.name} (inactive)` : "(missing work centre)" }]
+      : []),
+  ];
+  const basisValue =
+    op.basis === "units"
+      ? "units"
+      : op.boardIdx !== null && inputs.board.length > 1
+        ? `sheets:${op.boardIdx}`
+        : "sheets";
+  const basisOptions = [
+    { value: "units", label: "Finished unit" },
+    { value: "sheets", label: "Sheet (all board)" },
+    ...(inputs.board.length > 1
+      ? inputs.board.map((ln, j) => ({
+          value: `sheets:${j}`,
+          label: `Sheet: ${ln.desc || `line ${j + 1}`}`,
+        }))
+      : []),
+  ];
+  const v = top?.values ?? {};
+  const hrs = v[`ops.${i}.hrs`];
+  const hint =
+    typeof hrs === "number"
+      ? `${formatNumber(hrs)} h · ${formatMoney(n(v[`ops.${i}.cost`]))} @ ${formatMoney(n(v[`ops.${i}.rate`]))}/h`
+      : undefined;
+  return (
+    <LineItem
+      title={op.desc || w?.name || `Step ${i + 1}`}
+      hint={hint}
+      onUp={onUp}
+      onDown={onDown}
+      onRemove={onRemove}
+    >
+      <FieldGrid cols={6}>
+        <SelectInput
+          label="Work centre"
+          value={op.workcenterId}
+          options={wcOptions}
+          onChange={onWc}
+          className="col-span-2"
+        />
+        <TextInput
+          label="What"
+          value={op.desc}
+          placeholder="Describe the step"
+          onChange={(desc) => onChange({ desc })}
+          className="col-span-2"
+        />
+        <NumberInput
+          label="Set-up"
+          suffix="min"
+          min={0}
+          value={op.setupMin}
+          onChange={(setupMin) => onChange({ setupMin: setupMin ?? 0 })}
+        />
+        <NumberInput
+          label="Run / hr"
+          min={0}
+          value={op.runPerHr}
+          onChange={(runPerHr) => onChange({ runPerHr: runPerHr ?? 0 })}
+        />
+        <SelectInput
+          label="Counted per"
+          value={basisValue}
+          options={basisOptions}
+          onChange={(b) =>
+            onChange(
+              b === "units"
+                ? { basis: "units", boardIdx: null }
+                : b === "sheets"
+                  ? { basis: "sheets", boardIdx: null }
+                  : { basis: "sheets", boardIdx: Number(b.split(":")[1]) },
+            )
+          }
+          className="col-span-2"
+        />
+        <NumberInput
+          label="Crew"
+          allowBlank
+          min={0}
+          value={op.crew}
+          onChange={(crew) => onChange({ crew })}
+          hint={op.crew === null ? `Standard ${w?.crew ?? 1}` : undefined}
+        />
+      </FieldGrid>
+    </LineItem>
+  );
+}
+
+// ---------------------------------------------------------------------------------------
+// Extras
+
+function ExtrasSection({ inputs, set, top }: SectionProps & { readonly top: CalcColumn | null }) {
+  const setExtras = (extras: ReadonlyArray<CustomExtra>) => set({ extras });
+  const add = (desc: string, per: "unit" | "job") =>
+    setExtras([...inputs.extras, { desc, cost: 0, per, markup: true }]);
+  return (
+    <QuoteSection
+      title="Extras & bought-out items"
+      hint="Glue, tape, ink, labels, outside services"
+    >
+      {inputs.extras.map((x, i) => (
+        <LineItem
+          key={i}
+          title={x.desc || `Extra ${i + 1}`}
+          hint={
+            top
+              ? `${formatMoney(x.cost * (x.per === "job" ? 1 : top.qty))} at ${formatInteger(top.qty)} · ${x.markup ? "+ margin" : "at cost"}`
+              : undefined
+          }
+          onRemove={() => setExtras(inputs.extras.filter((_, j) => j !== i))}
+        >
+          <FieldGrid cols={4}>
+            <TextInput
+              label="Description"
+              value={x.desc}
+              placeholder="e.g. Printed header card"
+              onChange={(desc) => setExtras(replace(inputs.extras, i, { desc }))}
+              className="col-span-2 sm:col-span-1"
+            />
+            <NumberInput
+              label="Cost"
+              prefix="$"
+              min={0}
+              value={x.cost}
+              onChange={(cost) => setExtras(replace(inputs.extras, i, { cost: cost ?? 0 }))}
+            />
+            <SelectInput
+              label="Per"
+              value={x.per}
+              options={[
+                { value: "unit", label: "Per unit" },
+                { value: "job", label: "Per job" },
+              ]}
+              onChange={(per) => setExtras(replace(inputs.extras, i, { per }))}
+            />
+            <div className="flex items-end">
+              <CheckChip
+                checked={x.markup}
+                onChange={(markup) => setExtras(replace(inputs.extras, i, { markup }))}
+              >
+                Add margin
+              </CheckChip>
+            </div>
+          </FieldGrid>
+        </LineItem>
+      ))}
+      <ChipRow>
+        {CUSTOM_EXTRA_CHIPS.map(([desc, per]) => (
+          <Button key={desc} type="button" size="sm" variant="ghost" onClick={() => add(desc, per)}>
+            + {desc}
+          </Button>
+        ))}
+        <Button type="button" size="sm" variant="outline" onClick={() => add("", "unit")}>
+          + Other extra
+        </Button>
+      </ChipRow>
+    </QuoteSection>
+  );
+}
+
+// ---------------------------------------------------------------------------------------
+// Tooling & freight
+
+const BILLING: ReadonlyArray<{ readonly value: CustomTooling["billing"]; readonly label: string }> =
+  [
+    { value: "separate", label: "Bill separately" },
+    { value: "amortize", label: "Spread into unit price" },
+    { value: "absorb", label: "We absorb it" },
+  ];
+
+function ToolingSection({ inputs, set }: SectionProps) {
+  const setTooling = (tooling: ReadonlyArray<CustomTooling>) => set({ tooling });
+  const add = (desc: string) =>
+    setTooling([...inputs.tooling, { desc, cost: 0, billing: "separate" }]);
+  return (
+    <QuoteSection title="Tooling & freight">
+      {inputs.tooling.map((t, i) => (
+        <LineItem
+          key={i}
+          title={t.desc || `Tooling ${i + 1}`}
+          onRemove={() => setTooling(inputs.tooling.filter((_, j) => j !== i))}
+        >
+          <FieldGrid cols={3}>
+            <TextInput
+              label="Tooling"
+              value={t.desc}
+              placeholder="e.g. Steel rule die"
+              onChange={(desc) => setTooling(replace(inputs.tooling, i, { desc }))}
+              className="col-span-2 sm:col-span-1"
+            />
+            <NumberInput
+              label="Cost"
+              prefix="$"
+              min={0}
+              value={t.cost}
+              onChange={(cost) => setTooling(replace(inputs.tooling, i, { cost: cost ?? 0 }))}
+            />
+            <SelectInput
+              label="How it's billed"
+              value={t.billing}
+              options={BILLING}
+              onChange={(billing) => setTooling(replace(inputs.tooling, i, { billing }))}
+            />
+          </FieldGrid>
+        </LineItem>
+      ))}
+      <ChipRow>
+        <Button type="button" size="sm" variant="ghost" onClick={() => add("Cutting die")}>
+          + Cutting die
+        </Button>
+        <Button type="button" size="sm" variant="ghost" onClick={() => add("Print plates")}>
+          + Print plates
+        </Button>
+        <Button type="button" size="sm" variant="outline" onClick={() => add("")}>
+          + Other tooling
+        </Button>
+      </ChipRow>
+      <FieldGrid cols={2}>
+        <NumberInput
+          label="Freight (per order)"
+          prefix="$"
+          min={0}
+          value={inputs.freight.cost}
+          onChange={(cost) => set({ freight: { ...inputs.freight, cost: cost ?? 0 } })}
+        />
+        <SelectInput
+          label="Freight billing"
+          value={inputs.freight.billing}
+          options={[
+            { value: "separate", label: "Bill separately" },
+            { value: "include", label: "Include in price" },
+          ]}
+          onChange={(billing) => set({ freight: { ...inputs.freight, billing } })}
+        />
+      </FieldGrid>
+    </QuoteSection>
+  );
+}
+
+// ---------------------------------------------------------------------------------------
+// Rates editor
+
+const PLACEHOLDER = "placeholder — enter your rate";
+
+const isPlaceholder = (key: string, field: keyof CustomWorkCentre, value: unknown) => {
+  const d = CUSTOM_DEFAULT_RATES.workcenters.find((w) => w.key === key);
+  return d !== undefined && d[field] === value;
+};
+
+export function CustomRates({ value, onChange }: RatesEditorProps) {
+  const R = mergeRates(CUSTOM_DEFAULT_RATES, value);
+  const set = (patch: Partial<CustomRateTable>) => onChange({ ...R, ...patch });
+  const setWc = (i: number, patch: Partial<CustomWorkCentre>) =>
+    set({ workcenters: replace(R.workcenters, i, patch) });
+  const [newKey, setNewKey] = useState("");
+  const keyOk = /^[a-z0-9_]+$/.test(newKey) && !R.workcenters.some((w) => w.key === newKey);
+  const same = (k: keyof CustomRateTable) => R[k] === CUSTOM_DEFAULT_RATES[k];
+  return (
+    <div className="space-y-4">
+      <QuoteSection title="Custom quotes" hint="New quotes copy these; each quote can change them">
+        <FieldGrid cols={4}>
+          <NumberInput
+            label="Default margin"
+            suffix="%"
+            value={R.defaultMarginPct}
+            onChange={(v) => set({ defaultMarginPct: v ?? 0 })}
+            hint={same("defaultMarginPct") ? PLACEHOLDER : undefined}
+          />
+          <NumberInput
+            label="Board waste"
+            suffix="%"
+            min={0}
+            value={R.defaultWastePct}
+            onChange={(v) => set({ defaultWastePct: v ?? 0 })}
+            hint={same("defaultWastePct") ? PLACEHOLDER : undefined}
+          />
+          <NumberInput
+            label="Minimum order"
+            prefix="$"
+            min={0}
+            value={R.minOrderCharge}
+            onChange={(v) => set({ minOrderCharge: v ?? 0 })}
+            hint={same("minOrderCharge") ? PLACEHOLDER : "0 = none"}
+          />
+          <QField label="Default quantities">
+            <QuantityListInput
+              value={R.columns}
+              onChange={(columns) => set({ columns: columns.length ? columns : R.columns })}
+            />
+          </QField>
+        </FieldGrid>
+      </QuoteSection>
+      <QuoteSection
+        title="Work centres"
+        hint="Burdened labour + machine $/hr for the standard crew"
+      >
+        <QuoteHint>
+          The starting numbers are placeholders, not RL Packaging's rates: enter your own. A work
+          centre can name an RL One machine code so a won quote's route lands on it.
+        </QuoteHint>
+        {R.workcenters.map((w, i) => (
+          <LineItem
+            key={w.key}
+            title={w.name || w.key}
+            hint={<code className="font-mono">{w.key}</code>}
+            onRemove={
+              CUSTOM_DEFAULT_RATES.workcenters.some((d) => d.key === w.key)
+                ? undefined
+                : () => set({ workcenters: R.workcenters.filter((_, j) => j !== i) })
+            }
+          >
+            <FieldGrid cols={6}>
+              <TextInput
+                label="Name"
+                value={w.name}
+                onChange={(name) => setWc(i, { name })}
+                className="col-span-2"
+              />
+              <NumberInput
+                label="Rate"
+                prefix="$"
+                suffix="/hr"
+                min={0}
+                value={w.ratePerHr}
+                onChange={(v) => setWc(i, { ratePerHr: v ?? 0 })}
+                hint={isPlaceholder(w.key, "ratePerHr", w.ratePerHr) ? PLACEHOLDER : undefined}
+              />
+              <NumberInput
+                label="Standard crew"
+                min={0}
+                value={w.crew}
+                onChange={(v) => setWc(i, { crew: v ?? 1 })}
+              />
+              <NumberInput
+                label="Set-up"
+                suffix="min"
+                min={0}
+                value={w.defaultSetupMin}
+                onChange={(v) => setWc(i, { defaultSetupMin: v ?? 0 })}
+              />
+              <NumberInput
+                label="Run / hr"
+                min={0}
+                value={w.defaultRunPerHr}
+                onChange={(v) => setWc(i, { defaultRunPerHr: v ?? 0 })}
+              />
+              <SelectInput
+                label="Kind"
+                value={w.kind}
+                options={[
+                  { value: "machine", label: "Machine" },
+                  { value: "manual", label: "Manual" },
+                  { value: "outside", label: "Outside" },
+                ]}
+                onChange={(kind) => setWc(i, { kind })}
+              />
+              <SelectInput
+                label="Counts"
+                value={w.unitLabel}
+                options={[
+                  { value: "sheets", label: "Sheets" },
+                  { value: "pcs", label: "Pieces" },
+                  { value: "boxes", label: "Boxes" },
+                ]}
+                onChange={(unitLabel) => setWc(i, { unitLabel })}
+              />
+              <TextInput
+                label="RL One machine"
+                value={w.machineCode ?? ""}
+                placeholder="none"
+                onChange={(code) =>
+                  setWc(i, { machineCode: code.trim() ? code.trim().toUpperCase() : null })
+                }
+              />
+              <div className="flex items-end">
+                <CheckChip checked={w.active} onChange={(active) => setWc(i, { active })}>
+                  Active
+                </CheckChip>
+              </div>
+            </FieldGrid>
+          </LineItem>
+        ))}
+        <div className="flex flex-wrap items-end gap-2">
+          <TextInput
+            label="New work centre key"
+            value={newKey}
+            placeholder="e.g. wc_router"
+            onChange={(k) => setNewKey(k.toLowerCase())}
+          />
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            disabled={!keyOk}
+            onClick={() => {
+              set({
+                workcenters: [
+                  ...R.workcenters,
+                  {
+                    key: newKey,
+                    name: newKey,
+                    kind: "manual",
+                    ratePerHr: 0,
+                    crew: 1,
+                    defaultSetupMin: 0,
+                    defaultRunPerHr: 0,
+                    unitLabel: "pcs",
+                    active: true,
+                    machineCode: null,
+                  },
+                ],
+              });
+              setNewKey("");
+            }}
+          >
+            + Add work centre
+          </Button>
+        </div>
+      </QuoteSection>
+    </div>
+  );
+}

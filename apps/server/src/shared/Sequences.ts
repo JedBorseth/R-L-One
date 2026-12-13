@@ -15,7 +15,8 @@ export type SequenceName =
   | "grn"
   | "despatch"
   | "manual_invoice"
-  | "credit_note";
+  | "credit_note"
+  | "quote";
 
 const Row = Schema.Struct({ value: Schema.Int });
 const decodeRows = Schema.decodeUnknownEffect(Schema.Array(Row));
