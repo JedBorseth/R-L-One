@@ -42,7 +42,14 @@ import {
   remember,
   warn,
 } from "./Run.ts";
-import { listRows, SpecListRow, type SpecRecord, StockBoardRow } from "./Snapshot.ts";
+import {
+  CustomerStockRow,
+  listRows,
+  reportRows,
+  SpecListRow,
+  type SpecRecord,
+  StockBoardRow,
+} from "./Snapshot.ts";
 
 const decodeKeyed = Schema.decodeUnknownEffect(
   Schema.Array(Schema.Struct({ key: Schema.String, id: Schema.Int })),
@@ -486,3 +493,26 @@ export const ensurePart = (
     }
     return yield* ensureOtherPart(run, partNo, options.description ?? "");
   });
+
+// ---- minimum stock ---------------------------------------------------------------------
+/**
+ * Each finished part's minimum stock, from OrderlineBOX's customer stock status report
+ * (`other_reports`). Zero there means none was set, which leaves RL One's value alone.
+ */
+export const importMinimumStock = Effect.fn("OrderlineImport.minimumStock")(function* (run: Run) {
+  for (const row of reportRows(run.snapshot, "customer-stock-status", CustomerStockRow)) {
+    const partNo = text(row.spec_ref);
+    const minimum = num(row.min_stock);
+    const partId = run.ids.parts.get(partNo);
+    if (minimum <= 0 || partId === undefined) continue;
+    yield* record(
+      run,
+      "parts",
+      partNo,
+      Effect.gen(function* () {
+        yield* run.sql`UPDATE parts SET min_stock = ${minimum} WHERE id = ${partId}`;
+        count(run, "parts (minimum stock)", "updated");
+      }),
+    );
+  }
+});

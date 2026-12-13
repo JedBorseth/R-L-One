@@ -104,14 +104,47 @@ const upsertAccount = (run: Run, code: string, columns: Record<string, unknown>)
     yield* remember(run, "customer", code, 0);
   });
 
+/**
+ * The RL One code of each snapshot account, after dropping marks RL One's codes can't
+ * hold. Where two OrderlineBOX codes would become one ("#ZZ100" and "ZZ100"), the one
+ * already in RL One's form keeps it and the other is not imported.
+ */
+const accountCodes = (run: Run): Map<string, string> => {
+  const byCode = new Map<string, string>();
+  const raws = [...run.snapshot.customers, ...run.snapshot.prospects].map((r) => text(r.data.code));
+  for (const raw of raws) {
+    const code = accountCode(raw);
+    if (code === null) continue;
+    const taken = byCode.get(code);
+    if (taken === undefined || (taken !== code && raw.toUpperCase() === code))
+      byCode.set(code, raw);
+  }
+  const out = new Map<string, string>();
+  for (const [code, raw] of byCode) out.set(raw, code);
+  return out;
+};
+
 /** Whether an account may be written; reports it when it may not. */
-const writable = (run: Run, raw: string, kind: string): string | null => {
-  const code = accountCode(raw);
+const writable = (
+  run: Run,
+  raw: string,
+  kind: string,
+  codes: ReadonlyMap<string, string>,
+): string | null => {
+  const code = codes.get(text(raw)) ?? null;
   if (code === null) {
     count(run, "customers", "skipped");
-    warn(run, "Account codes RL One cannot hold (not imported)", `${kind} ${raw}`);
+    warn(
+      run,
+      "Account codes RL One cannot hold (not imported)",
+      accountCode(raw) === null
+        ? `${kind} ${raw}`
+        : `${kind} ${raw} (${accountCode(raw)} is taken)`,
+    );
     return null;
   }
+  if (code !== text(raw).toUpperCase())
+    warn(run, "Account codes changed to fit RL One", `${kind} ${raw} -> ${code}`);
   if (ownership(run, "customer", code, run.ids.customers.has(code)) === "foreign") {
     count(run, "customers", "skipped");
     warn(run, "Already in RL One, not from an import (left as is)", `${kind} ${code}`);
@@ -121,9 +154,10 @@ const writable = (run: Run, raw: string, kind: string): string | null => {
 };
 
 export const importCustomers = Effect.fn("OrderlineImport.customers")(function* (run: Run) {
+  const codes = accountCodes(run);
   const customerCodes = new Set<string>();
   for (const { data: c } of run.snapshot.customers) {
-    const code = writable(run, c.code, "customer");
+    const code = writable(run, c.code, "customer", codes);
     if (code === null) continue;
     customerCodes.add(code);
     yield* record(
@@ -165,7 +199,7 @@ export const importCustomers = Effect.fn("OrderlineImport.customers")(function* 
   for (const { data: p } of run.snapshot.prospects) {
     const raw = accountCode(p.code);
     if (raw !== null && customerCodes.has(raw)) continue; // became a customer
-    const code = writable(run, p.code, "prospect");
+    const code = writable(run, p.code, "prospect", codes);
     if (code === null) continue;
     yield* record(
       run,

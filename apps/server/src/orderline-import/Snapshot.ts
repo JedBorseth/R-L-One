@@ -57,6 +57,12 @@ export const ReportResult = Schema.Struct({
   truncated: Bool,
 });
 
+/** A report kept for the archive: CSV rows, or only a PDF (`pdf_base64`, no rows). */
+export const ArchivedReport = Schema.Struct({
+  rows: List(Schema.Record(Schema.String, Schema.Unknown)),
+  truncated: Bool,
+});
+
 export const MaterialRow = Schema.Struct({
   material: Str,
   flute: Str,
@@ -96,6 +102,36 @@ export const PoBookRow = Schema.Struct({
   order_date: Str,
 });
 export const InvoiceListRow = Schema.Struct({ invoice_no: Str });
+/** `orders-by-date`: every order line with its due date, open or closed. */
+export const OrderListRow = Schema.Struct({ order_item: Str, due_date: Str });
+
+// ---- account history, report rows used to reconcile ------------------------------------
+/** A report cell: text, or a number on screens that type their columns. */
+const Val = Schema.optionalKey(Schema.NullOr(Key));
+/** `orders-by-customer`: one row per order line, whatever its date. */
+export const AccountOrderRow = Schema.Struct({
+  sales_order: Val,
+  order_item: Val,
+  purchase_order: Val,
+});
+/** `purchase-orders-by-supplier`: one row per PO line, whatever its date. */
+export const AccountPoRow = Schema.Struct({ purchase_order: Val, po_item: Val });
+/** `outstanding-orders-by-customer`: OrderlineBOX's open order lines and their value. */
+export const OutstandingOrderRow = Schema.Struct({
+  order: Val,
+  item: Val,
+  quantity: Val,
+  value: Val,
+});
+/** `outstanding-purchase-orders`: open PO lines; `price_per` is "price/unit". */
+export const OutstandingPoRow = Schema.Struct({
+  p_order: Val,
+  product: Val,
+  out_qty: Val,
+  price_per: Val,
+});
+/** `customer-stock-status`: each finished part's minimum stock. */
+export const CustomerStockRow = Schema.Struct({ spec_ref: Val, min_stock: Val });
 
 // ---- detail records ---------------------------------------------------------------------
 const Contact = Schema.Struct({
@@ -422,6 +458,13 @@ export const ProductionCalendar = Schema.Struct({
 export type ProductionCalendar = typeof ProductionCalendar.Type;
 
 // ---- reading ---------------------------------------------------------------------------
+/**
+ * Stages the extractor keeps for the archive that RL One has no table for: delivery and
+ * collection trips, quality reports, open production runs and portal requests (`live`),
+ * and reports over past years (RL One works its reports out from its own records).
+ */
+export const ARCHIVE_ONLY_STAGES = ["trips", "quality", "live", "history_reports"] as const;
+
 const Envelope = Schema.Struct({
   key: Schema.String,
   fetched_at: Str,
@@ -456,6 +499,14 @@ export interface Snapshot {
   readonly stock: ReadonlyArray<Stored<PartStock>>;
   readonly invoices: ReadonlyArray<Stored<InvoiceRecord>>;
   readonly calendars: ReadonlyArray<Stored<ProductionCalendar>>;
+  /** `account_history` rows by enquiry (`orders-by-customer`, `machine-jobs`, ...). */
+  readonly accountHistory: ReadonlyMap<string, ReadonlyArray<Record<string, unknown>>>;
+  /** `other_reports`: archive reports, some used to reconcile the load. */
+  readonly otherReports: ReadonlyMap<string, typeof ArchivedReport.Type>;
+  /** `stock_history`: parts with no stock when the stock list was read. */
+  readonly stockHistory: ReadonlyArray<Stored<PartStock>>;
+  /** Records of stages RL One has no table for, by stage: read and counted only. */
+  readonly archiveOnly: ReadonlyArray<{ readonly stage: string; readonly records: number }>;
   /** Stage directories that are missing (not extracted). */
   readonly missingStages: ReadonlyArray<string>;
   /** Records saved incomplete (part of them failed to read). */
@@ -475,10 +526,29 @@ export const listRows = <S extends Schema.Top & { readonly DecodingServices: nev
   snapshot: Snapshot,
   name: string,
   row: S,
+): ReadonlyArray<S["Type"]> => decodeRows(snapshot.lists.get(name)?.rows, row);
+
+/** Rows of an archive report (`other_reports`), decoded with `row`. */
+export const reportRows = <S extends Schema.Top & { readonly DecodingServices: never }>(
+  snapshot: Snapshot,
+  name: string,
+  row: S,
+): ReadonlyArray<S["Type"]> => decodeRows(snapshot.otherReports.get(name)?.rows, row);
+
+/** Rows of one `account_history` enquiry across every account, decoded with `row`. */
+export const historyRows = <S extends Schema.Top & { readonly DecodingServices: never }>(
+  snapshot: Snapshot,
+  enquiry: string,
+  row: S,
+): ReadonlyArray<S["Type"]> => decodeRows(snapshot.accountHistory.get(enquiry), row);
+
+const decodeRows = <S extends Schema.Top & { readonly DecodingServices: never }>(
+  rows: ReadonlyArray<unknown> | null | undefined,
+  row: S,
 ): ReadonlyArray<S["Type"]> => {
   const decode = Schema.decodeUnknownOption(row);
   const out: Array<S["Type"]> = [];
-  for (const raw of snapshot.lists.get(name)?.rows ?? []) {
+  for (const raw of rows ?? []) {
     const decoded = decode(raw);
     if (decoded._tag === "Some") out.push(decoded.value);
   }
@@ -562,6 +632,19 @@ export const readSnapshot = Effect.fn("OrderlineImport.readSnapshot")(function* 
   for (const r of yield* stage("lists", ListResult)) lists.set(r.key, r.data);
   const reports = new Map<string, typeof ReportResult.Type>();
   for (const r of yield* stage("reports", ReportResult)) reports.set(r.key, r.data);
+  const otherReports = new Map<string, typeof ArchivedReport.Type>();
+  for (const r of yield* stage("other_reports", ArchivedReport)) otherReports.set(r.key, r.data);
+  // Keys are `<enquiry>_<account>`: rows of one enquiry are read together.
+  const accountHistory = new Map<string, Array<Record<string, unknown>>>();
+  for (const r of yield* stage("account_history", ArchivedReport)) {
+    const enquiry = r.key.split("_", 1)[0]!;
+    const rows = accountHistory.get(enquiry) ?? [];
+    rows.push(...(r.data.rows ?? []));
+    accountHistory.set(enquiry, rows);
+  }
+  const archiveOnly: Array<{ stage: string; records: number }> = [];
+  for (const name of ARCHIVE_ONLY_STAGES)
+    archiveOnly.push({ stage: name, records: (yield* stage(name, Schema.Unknown)).length });
 
   return {
     dir,
@@ -580,6 +663,10 @@ export const readSnapshot = Effect.fn("OrderlineImport.readSnapshot")(function* 
     stock: yield* stage("stock", PartStock),
     invoices: yield* stage("invoices", InvoiceRecord),
     calendars: yield* stage("calendars", ProductionCalendar),
+    accountHistory,
+    otherReports,
+    stockHistory: yield* stage("stock_history", PartStock),
+    archiveOnly,
     missingStages,
     incomplete,
     invalid,

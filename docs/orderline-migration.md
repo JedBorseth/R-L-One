@@ -185,6 +185,11 @@ it also shows what the database would refuse. Read the report:
 
 - **Snapshot**: stages missing from it, records only partly read, and record files that
   could not be decoded (skipped; the report names each one).
+- **Records OrderlineBOX would not give the extractor**, per stage, from the manifest: orders
+  and POs deleted in OrderlineBOX but still named elsewhere, specs no longer live, calendars
+  and reports for years before RL went live on OrderlineBOX, and so on.
+- **Stages read but not imported**: those RL One has no table for (see below), with how many
+  records each holds.
 - **Table** counts: new, updated and skipped rows per table.
 - **Number series**: each series moves past the highest number it now holds, so the next
   order, PO, despatch or invoice RL One raises never repeats an OrderlineBOX number. A series
@@ -192,6 +197,20 @@ it also shows what the database would refuse. Read the report:
 - **Totals** to compare with OrderlineBOX's own screens: open order lines and value, open jobs
   and POs, pallets and stock value, invoice counts and total. They count the whole database,
   so compare them on a database that held nothing else.
+- **Checked against OrderlineBOX's own reports**: the load compared, record by record, with
+  what OrderlineBOX itself reported when the snapshot was taken, counting only the
+  snapshot's own documents on the RL One side. Each line gives OrderlineBOX's figure, RL
+  One's, and every difference by name:
+  - records read against records held (accounts, suppliers, specs, orders and lines, jobs,
+    POs, despatch notes and lines, invoices);
+  - orders and POs named in the account histories, and POs named on order lines, that the
+    snapshot could not read (deleted in OrderlineBOX);
+  - open order lines and their value (`outstanding-orders-by-customer`), open POs and their
+    value (`outstanding-purchase-orders`, whose prices are cut to the cent, so a cent a unit
+    is allowed), stock per part (the `stock` list) and invoices awaiting print.
+
+  A difference here is either an import bug or something OrderlineBOX itself disagrees
+  about; say which in the cut-over notes.
 - **Warnings**, grouped, with examples: codes created because records use them, placeholder
   accounts for records naming a customer or supplier the snapshot lacks, addresses whose
   province was not recognised, records the database refused (with Postgres's reason), and
@@ -249,7 +268,25 @@ differently ([job numbers](orderline-departures.md#job-numbers)).
 
 Stock arrives as each pallet's current quantity, with one opening-balance movement per
 pallet; on a later load a changed pallet gets an adjustment and a pallet OrderlineBOX no
-longer has is emptied.
+longer has is emptied. Parts in `stock_history` (no stock when the list was read) are
+created as parts with no pallets.
+
+A few OrderlineBOX values mean something else in RL One:
+
+- An order line whose order screen shows no due date while the order list (`orders-by-date`)
+  does is one OrderlineBOX has closed, including one closed short: it is imported complete,
+  due when the list says.
+- A unit's "per" value: OrderlineBOX marks a lot price with 99999, RL One with 0
+  ([lot prices](orderline-departures.md#lot-prices)), and OrderlineBOX's 0 (pallet, case)
+  is per one unit in RL One.
+- An account code with a leading mark RL One's codes can't hold loses it (`#ZZ100` becomes
+  `ZZ100`) and is reported; if that code is taken by another account, it is not imported.
+- A minimum stock set in OrderlineBOX (customer stock status report) becomes the part's
+  minimum stock.
+
+The stages the extractor reads only for the archive feed the report, not tables:
+`account_history` (cross-checks: every order and PO line it names is also in the detail
+stages) and `other_reports` (the reconciliation, and minimum stock).
 
 ## What it does not import
 
@@ -262,14 +299,19 @@ the import does not map it yet.
 - Customer-specific prices (the Spec Price List's special prices) and sales order charges.
 - Production bookings (`jobs` records hold each operation's bookings): job operations keep
   their booked totals.
-- Delivery and collection trips, with their drops.
+- Stages RL One has no table for: `trips` (delivery and collection trips, with their
+  drops), `quality` (quality reports), `live` (open production runs and portal order and
+  quote requests) and `history_reports` (reports over past years: RL One works its reports
+  out from its own records). The report counts their records.
 - Credit notes: OrderlineBOX's reads do not say which invoice a credit note credits, and RL
   One requires that link.
-- Stock movement history (each part's last 100 movements): each pallet starts with an
-  opening balance.
+- Stock movement history (each part's last 100 movements, in `stock` and `stock_history`):
+  OrderlineBOX's movements name no pallet, so each pallet starts with an opening balance.
+- The other archive reports in `other_reports` (valuations, price lists, the contacts
+  export), beyond what the reconciliation and minimum stock use.
 - CRM task assignees: OrderlineBOX users are not RL One users, so the name is kept in the
   task's notes.
-- Spec version history, quality reports, the reports and the plans.
+- Spec version history and the plans.
 
 Earlier spec versions that an old order or pallet still names are made from the current
 version (the archive has their prices and notes, not their full design) and reported.
@@ -278,7 +320,8 @@ version (the archive has their prices and notes, not their full design) and repo
 
 - Importer: `apps/server/test/orderline-import.test.ts` loads a made-up snapshot (all codes
   `ZZ…`), reads it back through the RPC handlers, loads it again unchanged, checks the number
-  series, a dry run, and that RL One's own records are left alone. `pnpm test` runs it.
+  series, a dry run, that RL One's own records are left alone, unit values, closed-short
+  lines, account codes, the archive stages and the reconciliation. `pnpm test` runs it.
 - Extractor and archive: `tools/orderline-export/test_extract.py`, against a fake
   connector, checks the allowlist against the real registry (and that nothing prints),
   every stage, year-by-year reads, resuming, retries and backoff, the manifest, and the

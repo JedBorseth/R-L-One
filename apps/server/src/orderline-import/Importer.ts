@@ -39,14 +39,15 @@ import {
   REFERENCE_NOT_IMPORTED,
 } from "./master.ts";
 import { IMPORT_USER, loadKeys, newRun, type Run } from "./Run.ts";
-import { readSnapshot, type SnapshotError } from "./Snapshot.ts";
+import { type Reconciliation, reconcile } from "./reconcile.ts";
+import { readSnapshot, type Snapshot, type SnapshotError } from "./Snapshot.ts";
 import {
   advanceSequences,
   reconciliationTotals,
   type SequenceRow,
   type Total,
 } from "./sequences.ts";
-import { importBoardParts, importSpecs, loadSpecIds } from "./specs.ts";
+import { importBoardParts, importMinimumStock, importSpecs, loadSpecIds } from "./specs.ts";
 
 export interface ImportOptions {
   /** The snapshot directory. */
@@ -68,6 +69,14 @@ export interface ImportReport {
     readonly incompleteRecords: ReadonlyArray<string>;
     /** Record files skipped because they could not be decoded. */
     readonly invalidRecords: ReadonlyArray<string>;
+    /** Records OrderlineBOX refused to give the extractor, per stage (from the manifest). */
+    readonly sourceErrors: ReadonlyArray<{
+      readonly stage: string;
+      readonly count: number;
+      readonly examples: ReadonlyArray<string>;
+    }>;
+    /** Stages read but not imported: RL One has no table for them. */
+    readonly archiveOnly: ReadonlyArray<{ readonly stage: string; readonly records: number }>;
   };
   readonly tallies: ReadonlyArray<{
     readonly entity: string;
@@ -85,6 +94,8 @@ export interface ImportReport {
     readonly after: ReadonlyArray<SequenceRow>;
   };
   readonly totals: ReadonlyArray<Total>;
+  /** The load checked against OrderlineBOX's own reports in the snapshot. */
+  readonly reconciliation: ReadonlyArray<Reconciliation>;
   readonly notImported: ReadonlyArray<string>;
 }
 
@@ -97,12 +108,14 @@ export class OrderlineImportError extends Schema.TaggedError<OrderlineImportErro
 /** What OrderlineBOX holds that this import leaves behind, and why. */
 export const NOT_IMPORTED: ReadonlyArray<string> = [
   `Code tables with no RL One table yet: ${REFERENCE_NOT_IMPORTED.join(", ")}`,
+  "Stages with no RL One table: trips (delivery and collection trips), quality (quality reports), live (open production runs, portal order and quote requests), history_reports (reports over past years; RL One works its reports out from its own records)",
   "Formes, stereos and samples (listed in the snapshot for reference)",
   "Customer-specific prices and sales order charges",
   "Production bookings (job operations keep their booked totals)",
-  "Despatch pallets and trips",
+  "Despatch pallets",
   "Credit notes (OrderlineBOX does not say which invoice a credit note credits)",
-  "Stock movement history (each pallet starts with an opening balance)",
+  "Stock movement history, from stock and stock_history (OrderlineBOX's movements name no pallet; each pallet starts with an opening balance)",
+  "Archive reports other than those used to check the load (other_reports: valuations, price lists, contacts export)",
   "CRM task assignees (kept as a note; assign them to RL One users)",
 ];
 
@@ -124,6 +137,7 @@ const steps: ReadonlyArray<(run: Run) => Effect.Effect<unknown, SqlError>> = [
   importJobs,
   importPurchaseOrders,
   importStock,
+  importMinimumStock,
   importDespatches,
   importInvoices,
   importCrmTasks,
@@ -168,7 +182,8 @@ export class OrderlineImport extends Context.Service<
           for (const step of steps) yield* step(state);
           const sequences = yield* advanceSequences(state);
           const totals = yield* reconciliationTotals(state);
-          return { sequences, totals };
+          const reconciliation = yield* reconcile(state);
+          return { sequences, totals, reconciliation };
         });
 
         let result: LoadResult | undefined;
@@ -197,7 +212,33 @@ interface LoadResult {
     readonly after: ReadonlyArray<SequenceRow>;
   };
   readonly totals: ReadonlyArray<Total>;
+  readonly reconciliation: ReadonlyArray<Reconciliation>;
 }
+
+const ManifestStage = Schema.Struct({
+  errors: Schema.optionalKey(
+    Schema.NullOr(Schema.Array(Schema.Struct({ key: Schema.String, error: Schema.String }))),
+  ),
+});
+const decodeManifestStage = Schema.decodeUnknownOption(ManifestStage);
+
+/** What OrderlineBOX would not give the extractor, per stage, as the manifest records it. */
+const sourceErrors = (snapshot: Snapshot) =>
+  Object.entries(snapshot.manifest.stages ?? {}).flatMap(([stage, raw]) => {
+    const decoded = decodeManifestStage(raw);
+    const errors = decoded._tag === "Some" ? (decoded.value.errors ?? []) : [];
+    return errors.length === 0
+      ? []
+      : [
+          {
+            stage,
+            count: errors.length,
+            examples: errors
+              .slice(0, 8)
+              .map((e) => `${e.key}: ${e.error.replace(/\s+/g, " ").slice(0, 120)}`),
+          },
+        ];
+  });
 
 const report = (options: ImportOptions, run: Run, result: LoadResult): ImportReport => ({
   dryRun: options.dryRun,
@@ -209,6 +250,8 @@ const report = (options: ImportOptions, run: Run, result: LoadResult): ImportRep
     missingStages: run.snapshot.missingStages,
     incompleteRecords: run.snapshot.incomplete,
     invalidRecords: run.snapshot.invalid,
+    sourceErrors: sourceErrors(run.snapshot),
+    archiveOnly: run.snapshot.archiveOnly,
   },
   tallies: [...run.tallies.entries()].map(([entity, t]) => ({ entity, ...t })),
   warnings: [...run.warnings.entries()].map(([category, list]) => ({
@@ -218,5 +261,6 @@ const report = (options: ImportOptions, run: Run, result: LoadResult): ImportRep
   })),
   sequences: result.sequences,
   totals: result.totals,
+  reconciliation: result.reconciliation,
   notImported: NOT_IMPORTED,
 });

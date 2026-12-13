@@ -29,6 +29,19 @@ line's value whatever the quantity.
 Why: a value is a business rule, and a rule written twice drifts. Migration
 `20261213000000_priced_value.sql`.
 
+## Account codes
+
+**OrderlineBOX** accepts any character in an account code; one customer's code starts with
+`#`.
+
+**RL One** codes are upper-case letters and digits, so they work in URLs, file names and
+document references without escaping.
+
+**Now** the import drops a leading mark (`#ZZ100` becomes `ZZ100`) and reports it. If the
+shortened code is another account's, the account is not imported and is reported.
+
+Why: one code format everywhere beats escaping rules in every screen and export.
+
 ## Number ranges
 
 **OrderlineBOX** tells document types apart by number range (bought-in POs 40xxx, sundry

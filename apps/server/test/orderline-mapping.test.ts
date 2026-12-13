@@ -11,6 +11,7 @@ import {
   routingMachines,
   sixteenths,
   unitForPer,
+  unitPerValue,
 } from "../src/orderline-import/mapping.ts";
 
 describe("OrderlineBOX value mapping", () => {
@@ -20,7 +21,17 @@ describe("OrderlineBOX value mapping", () => {
     expect(int("30-01")).toBeNull();
     expect(accountCode("zzc1")).toBe("ZZC1");
     expect(accountCode("ZZ C1")).toBeNull();
+    // A leading mark RL One's codes can't hold is dropped.
+    expect(accountCode("#ZZ12001")).toBe("ZZ12001");
+    expect(accountCode("#")).toBeNull();
     expect(accountCode("ZZ12345678901")).toBeNull();
+  });
+
+  it("reads OrderlineBOX's unit values the way RL One prices", () => {
+    expect(unitPerValue(99999)).toBe(0); // a lot price
+    expect(unitPerValue(0)).toBe(1); // pallet, case: per one
+    expect(unitPerValue(1000)).toBe(1000);
+    expect(unitPerValue(null)).toBe(1);
   });
 
   it("names parts the way RL One does", () => {
