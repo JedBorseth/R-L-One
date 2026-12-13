@@ -36,6 +36,7 @@ import {
   CrmTaskTypeRow,
   InvoiceListRow,
   listRows,
+  OrderListRow,
   PoBookRow,
   type SalesOrder,
 } from "./Snapshot.ts";
@@ -97,12 +98,25 @@ const jobsByLine = (run: Run) => {
   return out;
 };
 
-const lineStatus = (quantity: number, despatched: number) =>
-  despatched >= quantity ? "complete" : "open";
+const lineStatus = (quantity: number, despatched: number, closed: boolean) =>
+  closed || despatched >= quantity ? "complete" : "open";
+
+/** Each order line's due date from `orders-by-date`, by "order/line". */
+const listedDueDates = (run: Run) => {
+  const out = new Map<string, string>();
+  for (const row of listRows(run.snapshot, "orders-by-date", OrderListRow)) {
+    const [order, line] = text(row.order_item).split("/");
+    const due = isoDate(row.due_date);
+    if (int(order) !== null && int(line) !== null && due)
+      out.set(`${int(order)}/${int(line)}`, due);
+  }
+  return out;
+};
 
 // ---- sales orders ----------------------------------------------------------------------
 export const importSalesOrders = Effect.fn("OrderlineImport.salesOrders")(function* (run: Run) {
   const jobs = jobsByLine(run);
+  const dueDates = listedDueDates(run);
   const haveJobs = run.snapshot.jobs.length > 0;
   for (const { data: o, fetchedAt: at } of run.snapshot.salesOrders) {
     const orderNo = int(o.sales_order);
@@ -122,7 +136,7 @@ export const importSalesOrders = Effect.fn("OrderlineImport.salesOrders")(functi
       run,
       "sales_orders",
       String(orderNo),
-      importOrder(run, o, orderNo, at, jobs, haveJobs),
+      importOrder(run, o, orderNo, at, jobs, haveJobs, dueDates),
     );
   }
 });
@@ -134,6 +148,7 @@ const importOrder = (
   at: string,
   jobs: ReturnType<typeof jobsByLine>,
   haveJobs: boolean,
+  dueDates: ReadonlyMap<string, string>,
 ) =>
   Effect.gen(function* () {
     const customer = yield* ensureCustomer(run, o.customer);
@@ -149,11 +164,18 @@ const importOrder = (
       }
       return true;
     });
+    // OrderlineBOX's order screen blanks the due date of a line it has closed, including
+    // one closed short (part despatched, the rest no longer wanted), while the order list
+    // still shows it: such a line is complete, due when the list says.
+    const closed = (l: (typeof lines)[number]) =>
+      isoDate(l.due_date) === null && dueDates.has(`${orderNo}/${l.line}`);
     const orderDate =
       isoDate(o.order_date) ??
       lines.map((l) => isoDate(l.due_date)).find((d) => d !== null) ??
       at.slice(0, 10);
-    const status = lines.every((l) => num(l.despatched_qty) >= num(l.quantity))
+    const status = lines.every(
+      (l) => lineStatus(num(l.quantity), num(l.despatched_qty), closed(l)) === "complete",
+    )
       ? "complete"
       : "open";
     const header = {
@@ -200,10 +222,10 @@ const importOrder = (
         price: Math.max(0, num(l.price)),
         price_unit_code: unit,
         cost_price: num(l.cost_price),
-        due_on: isoDate(l.due_date) ?? orderDate,
+        due_on: isoDate(l.due_date) ?? dueDates.get(`${orderNo}/${l.line}`) ?? orderDate,
         customer_po: text(l.customer_order),
         despatched_qty: despatched,
-        status: lineStatus(quantity, despatched),
+        status: lineStatus(quantity, despatched, closed(l)),
       };
       const [r] = yield* run.sql`
         INSERT INTO sales_order_lines ${run.sql.insert({
@@ -516,7 +538,15 @@ export const importPurchaseOrders = Effect.fn("OrderlineImport.purchaseOrders")(
  * an imported pallet no longer in OrderlineBOX is emptied.
  */
 export const importStock = Effect.fn("OrderlineImport.stock")(function* (run: Run) {
-  for (const { data: part } of run.snapshot.stock) {
+  // `stock_history` holds parts that had no stock when the stock list was read: they are
+  // still parts (and any pallet an earlier load gave them is emptied). A part in both
+  // stages is read from `stock`.
+  const inStock = new Set(run.snapshot.stock.map(({ data }) => `${data.kind}/${data.part_no}`));
+  const parts = [
+    ...run.snapshot.stock,
+    ...run.snapshot.stockHistory.filter(({ data }) => !inStock.has(`${data.kind}/${data.part_no}`)),
+  ];
+  for (const { data: part } of parts) {
     yield* record(
       run,
       "pallets",

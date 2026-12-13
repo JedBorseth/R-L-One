@@ -31,9 +31,15 @@ export const isoDate = (value: string | null | undefined): string | null => {
   return /^\d{4}-\d{2}-\d{2}$/.test(s) ? s : null;
 };
 
-/** Account codes: upper-case letters and digits, 1-10 characters. */
+/**
+ * Account codes: upper-case letters and digits, 1-10 characters. A leading mark that
+ * RL One's codes can't hold is dropped (OrderlineBOX's "#ZZ100" is RL One's "ZZ100");
+ * anything else that doesn't fit is not an account code.
+ */
 export const accountCode = (value: string | null | undefined): string | null => {
-  const s = text(value).toUpperCase();
+  const s = text(value)
+    .toUpperCase()
+    .replace(/^[^A-Z0-9]+/, "");
   return /^[A-Z0-9]{1,10}$/.test(s) ? s : null;
 };
 
@@ -87,6 +93,17 @@ export const parseBoardPartNo = (
 /** RL One's board part number: grade and size in sixteenths, "ECT 32 B W-0768x1280". */
 export const boardPartNo = (grade: string, deckle16: number, chop16: number) =>
   `${grade}-${String(deckle16).padStart(4, "0")}x${String(chop16).padStart(4, "0")}`;
+
+/**
+ * A unit's `perValue` in RL One from OrderlineBOX's `per_value`. OrderlineBOX marks a lot
+ * price (one sum for the whole quantity) with 99999 and gives units that are not a multiple
+ * (pallet, case) 0; RL One marks a lot with 0 and prices those per one unit.
+ */
+export const unitPerValue = (perValue: number | null | undefined): number => {
+  const n = num(perValue, 1);
+  if (n === 99999) return 0;
+  return n > 0 ? n : 1;
+};
 
 /** The unit a price is per, from OrderlineBOX's "per" (1, 100, 1000; 0 = a lot). */
 export const unitForPer = (per: number | null | undefined): string | null => {

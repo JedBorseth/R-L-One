@@ -18,6 +18,7 @@ import {
   shortCode,
   styleNo,
   text,
+  unitPerValue,
 } from "./mapping.ts";
 import {
   count,
@@ -150,7 +151,10 @@ export const importReferenceCodes = Effect.fn("OrderlineImport.referenceCodes")(
       }
       const attributes: Record<string, unknown> = {};
       if (kind === "unit")
-        Object.assign(attributes, { unitType: unitType(code), perValue: num(row.per_value, 1) });
+        Object.assign(attributes, {
+          unitType: unitType(code),
+          perValue: unitPerValue(row.per_value),
+        });
       if (kind === "classification" && row.margin_from_pct != null && row.margin_to_pct != null)
         Object.assign(attributes, {
           marginFromPct: row.margin_from_pct,

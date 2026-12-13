@@ -73,6 +73,8 @@ const makeIds = Effect.gen(function* () {
     rep: zz("R"),
     tax: zz("T"),
     taskType: zz("K"),
+    lotUnit: zz("L"),
+    caseUnit: zz("U"),
     taskKey: zz("Q"),
     machine: zz("M").slice(0, 6),
     flute: zz("F").slice(0, 6),
@@ -117,6 +119,13 @@ const writeSnapshot = (ids: Ids, options: { complete?: boolean; customerName?: s
   );
 
   put("reference", "reps", { table: "reps", rows: [{ code: ids.rep, description: "ZZ Rep" }] });
+  put("reference", "units", {
+    table: "units",
+    rows: [
+      { code: ids.lotUnit, description: "ZZ lot", per_value: 99999 },
+      { code: ids.caseUnit, description: "ZZ case", per_value: 0 },
+    ],
+  });
   put("reference", "flutes", {
     table: "flutes",
     rows: [{ code: ids.flute, description: "ZZ flute" }],
@@ -471,6 +480,20 @@ layer(testLayer(Handlers), { timeout: 60_000 })("OrderlineBOX import", (it) => {
       expect(refused(report)).toEqual([]);
       expect(report.dryRun).toBe(false);
 
+      // OrderlineBOX's lot (per 99999) is RL One's lot (per 0); a case (per 0 there) is per one.
+      const sql = yield* SqlClient.SqlClient;
+      const Units = Schema.Array(Schema.Struct({ code: Schema.String, per: Schema.Number }));
+      const units = yield* sql`
+        SELECT code, (attributes ->> 'perValue')::float8 AS per FROM reference_codes
+        WHERE kind = 'unit' AND code IN (${ids.lotUnit}, ${ids.caseUnit}) ORDER BY code`.pipe(
+        Effect.flatMap(Schema.decodeUnknownEffect(Units)),
+        Effect.orDie,
+      );
+      expect(Object.fromEntries(units.map((u) => [u.code, u.per]))).toEqual({
+        [ids.lotUnit]: 0,
+        [ids.caseUnit]: 1,
+      });
+
       // Accounts.
       const customers = yield* RpcTest.makeClient(CustomerRpcs);
       const customer = yield* customers.getCustomer({ code: ids.customer as never });
@@ -632,6 +655,193 @@ layer(testLayer(Handlers), { timeout: 60_000 })("OrderlineBOX import", (it) => {
         (w) => w.category === "Already in RL One, not from an import (left as is)",
       );
       expect(left?.examples).toContain(`customer ${ids.customer}`);
+    }),
+  );
+
+  it.effect("reads the archive stages and checks the load against OrderlineBOX's reports", () =>
+    Effect.gen(function* () {
+      const ids = yield* makeIds;
+      const input = writeSnapshot(ids);
+      const put = (stage: string, key: string, data: unknown) => {
+        NodeFs.mkdirSync(NodePath.join(input, stage), { recursive: true });
+        NodeFs.writeFileSync(
+          NodePath.join(input, stage, `${key}.json`),
+          JSON.stringify({ key, fetched_at: "", complete: true, data }),
+        );
+      };
+      const part = `${ids.specNo}.001`;
+      const hashed = zz("H");
+      const missingPo = ids.boardPo + 1;
+
+      // Line 2 closed short: 100 of 500 despatched, so the order screen shows no due date
+      // while the order list still does.
+      put("sales_orders", String(ids.orderNo), {
+        sales_order: String(ids.orderNo),
+        customer: ids.customer,
+        order_date: "2033-01-02",
+        delivery_address_no: 1,
+        lines: [
+          {
+            line: 1,
+            part_no: part,
+            quantity: 1000,
+            despatched_qty: 400,
+            price: 1.5,
+            price_per: 1,
+            due_date: "2033-02-01",
+            routing: ids.machine,
+          },
+          {
+            line: 2,
+            part_no: part,
+            quantity: 500,
+            despatched_qty: 100,
+            price: 2,
+            price_per: 1,
+            due_date: null,
+            routing: ids.machine,
+          },
+        ],
+      });
+      put("lists", "orders-by-date", {
+        rows: [
+          { order_item: `${ids.orderNo}/01`, due_date: "2033-02-01" },
+          { order_item: `${ids.orderNo}/02`, due_date: "2033-02-15" },
+        ],
+      });
+      // An account code RL One can't hold as it is.
+      put("customers", `_${hashed}`, { code: `#${hashed}`, name: "ZZ Hashed Code Ltd" });
+      // A board sheet with no stock now, and a part's minimum stock.
+      put("stock_history", `board-${ids.grade}-0640x0768`, {
+        part_no: `${ids.grade}-0640x0768`,
+        kind: "board",
+        unit_cost: 1,
+        pallets: [],
+        movements: [{ date: "2033-01-01", quantity: -10 }],
+      });
+      put("other_reports", "customer-stock-status", {
+        rows: [{ spec_ref: part, min_stock: "250" }],
+      });
+      put("other_reports", "material-wip-valuation", { filename: "x.pdf", pdf_base64: "JVBERi0=" });
+      // Stages RL One has no table for.
+      put("trips", "list-delivery", { kind: "delivery", trips: [] });
+      put("quality", "00000001", { report_no: "1", customer: ids.customer });
+      // OrderlineBOX's own view: what is open, in stock and awaiting print.
+      put("other_reports", "outstanding-orders-by-customer", {
+        rows: [{ order: String(ids.orderNo), item: "1", quantity: "600", value: "900.00" }],
+      });
+      put("other_reports", "outstanding-purchase-orders", {
+        rows: [
+          // 250 per 1000 ft² of a 48 x 80 sheet is 6.6667 each, printed cut to the cent.
+          {
+            p_order: String(ids.boardPo),
+            product: `${ids.grade}-0768x1280`,
+            out_qty: "400",
+            price_per: "6.66/EAC",
+          },
+          {
+            p_order: String(ids.sundryPo),
+            product: "ZZ tape",
+            out_qty: "10",
+            price_per: "5.00/EAC",
+          },
+        ],
+      });
+      put("lists", "stock", {
+        rows: [
+          { part_no: part, kind: "finished", stock: 500 },
+          { part_no: `${ids.grade}-48.0000 x80.0000`, kind: "material", stock: 600 },
+        ],
+      });
+      put("account_history", `orders-by-customer_${ids.customer}`, {
+        rows: [
+          {
+            sales_order: String(ids.orderNo),
+            order_item: `${ids.orderNo}/01`,
+            purchase_order: String(missingPo),
+          },
+        ],
+      });
+
+      const report = yield* runImport({ input });
+      expect(refused(report)).toEqual([]);
+
+      const sql = yield* SqlClient.SqlClient;
+      const Line = Schema.Array(
+        Schema.Struct({ line_no: Schema.Int, status: Schema.String, due: Schema.String }),
+      );
+      const lines = yield* sql`
+        SELECT line_no, status, due_on::text AS due FROM sales_order_lines
+        WHERE order_no = ${ids.orderNo} ORDER BY line_no`.pipe(
+        Effect.flatMap(Schema.decodeUnknownEffect(Line)),
+        Effect.orDie,
+      );
+      expect(lines).toEqual([
+        { line_no: 1, status: "open", due: "2033-02-01" },
+        { line_no: 2, status: "complete", due: "2033-02-15" },
+      ]);
+
+      const customers = yield* RpcTest.makeClient(CustomerRpcs);
+      expect((yield* customers.getCustomer({ code: hashed as never })).name).toBe(
+        "ZZ Hashed Code Ltd",
+      );
+      expect(
+        report.warnings.find((w) => w.category === "Account codes changed to fit RL One")?.examples,
+      ).toContain(`customer #${hashed} -> ${hashed}`);
+
+      const Part = Schema.Array(
+        Schema.Struct({ part_no: Schema.String, min_stock: Schema.Number }),
+      );
+      const parts = yield* sql`
+        SELECT part_no, min_stock::float8 AS min_stock FROM parts
+        WHERE part_no IN (${part}, ${`${ids.grade}-0640x0768`}) ORDER BY part_no`.pipe(
+        Effect.flatMap(Schema.decodeUnknownEffect(Part)),
+        Effect.orDie,
+      );
+      expect(parts).toEqual([
+        { part_no: part, min_stock: 250 },
+        { part_no: `${ids.grade}-0640x0768`, min_stock: 0 },
+      ]);
+
+      expect(report.snapshot.archiveOnly).toEqual(
+        expect.arrayContaining([
+          { stage: "trips", records: 1 },
+          { stage: "quality", records: 1 },
+        ]),
+      );
+      expect(report.snapshot.invalidRecords).toEqual([]);
+
+      const checked = (label: string) => report.reconciliation.find((r) => r.label === label);
+      expect(checked("Open order lines")).toMatchObject({ orderline: 1, rlOne: 1, differences: 0 });
+      expect(checked("Open order value")).toMatchObject({
+        orderline: 900,
+        rlOne: 900,
+        differences: 0,
+      });
+      expect(checked("Open purchase orders")).toMatchObject({
+        orderline: 2,
+        rlOne: 2,
+        differences: 0,
+      });
+      expect(checked("Open purchase order value")?.differences).toBe(0);
+      expect(checked("Stock (units, all parts)")).toMatchObject({
+        orderline: 1100,
+        rlOne: 1100,
+        differences: 0,
+      });
+      expect(checked("Invoices awaiting print")).toMatchObject({
+        orderline: 1,
+        rlOne: 1,
+        differences: 0,
+      });
+      expect(checked("Customers and prospects")).toMatchObject({
+        orderline: 3,
+        rlOne: 3,
+        differences: 0,
+      });
+      expect(checked("POs named on order lines")?.examples).toEqual([
+        `PO ${missingPo} not read (named on ${ids.orderNo}/01)`,
+      ]);
     }),
   );
 

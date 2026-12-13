@@ -86,11 +86,37 @@ const printReport = (report: ImportReport, host: string) =>
       );
     }
 
+    if (snapshot.sourceErrors.length > 0) {
+      yield* Console.log("\nRecords OrderlineBOX would not give the extractor (from the manifest)");
+      for (const e of snapshot.sourceErrors) {
+        yield* Console.log(`  ${e.stage}: ${e.count}`);
+        for (const x of e.examples) yield* Console.log(`    - ${x}`);
+      }
+    }
+    if (snapshot.archiveOnly.length > 0)
+      yield* Console.log(
+        `\nStages read but not imported (no RL One table): ${snapshot.archiveOnly
+          .map((s) => `${s.stage} (${s.records} records)`)
+          .join(", ")}`,
+      );
+
     yield* Console.log("\nTotals to check against OrderlineBOX");
     for (const t of report.totals)
       yield* Console.log(
         `  ${t.label.padEnd(30)}${pad(/value|total/i.test(t.label) ? money(t.value) : t.value, 16)}`,
       );
+
+    yield* Console.log(
+      `\nChecked against OrderlineBOX's own reports\n  ${"".padEnd(34)}${pad("OrderlineBOX", 14)}${pad("RL One", 14)}${pad("differ", 8)}`,
+    );
+    for (const r of report.reconciliation) {
+      const show = (n: number | null) =>
+        n === null ? "no report" : /value/i.test(r.label) ? money(n) : n;
+      yield* Console.log(
+        `  ${r.label.padEnd(34)}${pad(show(r.orderline), 14)}${pad(show(r.rlOne), 14)}${pad(r.differences, 8)}`,
+      );
+      for (const e of r.examples) yield* Console.log(`    - ${e}`);
+    }
 
     if (report.warnings.length > 0) {
       yield* Console.log("\nWarnings");
