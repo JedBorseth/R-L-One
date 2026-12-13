@@ -3,6 +3,8 @@
  * wire are ISO strings ("2026-12-11") and are shown in the en-CA short form.
  */
 
+import { businessDate } from "@rl-one/domain";
+
 const currency = new Intl.NumberFormat("en-CA", {
   style: "currency",
   currency: "CAD",
@@ -86,12 +88,8 @@ export const formatMonth = (yearMonth: string) =>
 export const formatMonthYear = (yearMonth: string) =>
   monthYear.format(parseIso(`${yearMonth.slice(0, 7)}-01`));
 
-/** Today's date as an ISO string in the user's local calendar. */
-export const todayIso = () => {
-  const now = new Date();
-  const pad = (n: number) => String(n).padStart(2, "0");
-  return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
-};
+/** Today's date as an ISO string on the business calendar (Vancouver). */
+export const todayIso = (): string => businessDate();
 
 /** Whole days from `from` to `to` (ISO dates); negative when `to` is earlier. */
 export const daysBetween = (from: string, to: string) =>

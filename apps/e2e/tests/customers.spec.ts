@@ -122,7 +122,7 @@ test("lists the account's contact log", async ({ page }) => {
 
   await rpc(page.request, "logCustomerActivity", {
     customerCode: code,
-    occurredOn: new Date().toISOString().slice(0, 10),
+    occurredOn: new Date().toLocaleDateString("en-CA", { timeZone: "America/Vancouver" }),
     notes: "ZZ called about spring volumes",
   });
   await page.reload();

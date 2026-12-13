@@ -1,4 +1,4 @@
-import { type CustomerCode, type IsoDate, RlOneRpcs } from "@rl-one/domain";
+import { businessDate, type CustomerCode, type IsoDate, RlOneRpcs } from "@rl-one/domain";
 import * as Effect from "effect/Effect";
 import { RpcTest } from "effect/rpc";
 import * as Schema from "effect/Schema";
@@ -110,7 +110,7 @@ export const loadSeed = Effect.gen(function* () {
   const sql = yield* SqlClient.SqlClient;
   const client = yield* RpcTest.makeClient(RlOneRpcs);
   const random = makeRandom(20_261_211);
-  const today = new Date().toISOString().slice(0, 10);
+  const today = businessDate();
   const yesterday = weekdayOnOrBefore(addDays(today, -1));
   const start = addDays(today, -364);
   const ts = (day: string, hour: number) => {
