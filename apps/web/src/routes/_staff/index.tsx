@@ -6,6 +6,7 @@ import type {
   SalesOrderSummary,
   WorksOrderSummary,
 } from "@rl-one/domain";
+import { BUSINESS_TIME_ZONE } from "@rl-one/domain";
 import { ClientOnly, createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import {
@@ -772,9 +773,12 @@ const shortWeekday = (iso: string) => {
 };
 
 const longToday = () =>
-  new Intl.DateTimeFormat("en-CA", { weekday: "long", month: "long", day: "numeric" }).format(
-    new Date(),
-  );
+  new Intl.DateTimeFormat("en-CA", {
+    weekday: "long",
+    month: "long",
+    day: "numeric",
+    timeZone: BUSINESS_TIME_ZONE,
+  }).format(new Date());
 
 const greeting = () => {
   const hour = new Date().getHours();

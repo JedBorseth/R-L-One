@@ -1,5 +1,6 @@
 import { type APIRequestContext, expect, type Page, test } from "@playwright/test";
 import { STAFF_STATE } from "./auth.ts";
+import { businessDaysFromToday } from "./dates.ts";
 
 test.use({ storageState: STAFF_STATE });
 
@@ -27,13 +28,6 @@ async function rpc<A = unknown>(
   return exit.value as A;
 }
 
-const isoDaysFromToday = (days: number) => {
-  const d = new Date();
-  d.setDate(d.getDate() + days);
-  const pad = (n: number) => String(n).padStart(2, "0");
-  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
-};
-
 /** A customer with one approved spec and one open order line due a week ago. */
 async function lateOrder(request: APIRequestContext) {
   const code = testCode();
@@ -54,7 +48,7 @@ async function lateOrder(request: APIRequestContext) {
     specNo: spec.specNo,
     quantity: 1000,
     price: 1.5,
-    dueOn: isoDaysFromToday(-7),
+    dueOn: businessDaysFromToday(-7),
     customerPo: `ZZPO-${code}`,
   });
   return { code, specNo: spec.specNo, orderNo: created.order.orderNo };

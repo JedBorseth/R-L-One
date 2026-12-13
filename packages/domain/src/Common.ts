@@ -18,6 +18,26 @@ export const IsoDate = Schema.String.pipe(
 );
 export type IsoDate = typeof IsoDate.Type;
 
+/**
+ * RL Packaging works on Vancouver time. "Today", document dates and due dates follow this
+ * calendar wherever the code runs (the database sets the same zone; workers and CI run on UTC).
+ */
+export const BUSINESS_TIME_ZONE = "America/Vancouver";
+
+const businessCalendar = new Intl.DateTimeFormat("en-CA", {
+  timeZone: BUSINESS_TIME_ZONE,
+  year: "numeric",
+  month: "2-digit",
+  day: "2-digit",
+});
+
+/** The business calendar date of `at` (now by default), "YYYY-MM-DD". */
+export const businessDate = (at: Date = new Date()): IsoDate => {
+  const part = (type: Intl.DateTimeFormatPartTypes) =>
+    businessCalendar.formatToParts(at).find((p) => p.type === type)?.value ?? "";
+  return `${part("year")}-${part("month")}-${part("day")}` as IsoDate;
+};
+
 /** Integer sixteenths of an inch. */
 export const Sixteenths = Schema.Int.pipe(Schema.check(Schema.isGreaterThanOrEqualTo(0)));
 

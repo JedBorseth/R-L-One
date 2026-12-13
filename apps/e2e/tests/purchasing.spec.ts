@@ -1,5 +1,6 @@
 import { type APIRequestContext, expect, test } from "@playwright/test";
 import { STAFF_STATE } from "./auth.ts";
+import { businessDaysFromToday } from "./dates.ts";
 
 test.use({ storageState: STAFF_STATE });
 
@@ -20,12 +21,6 @@ async function rpc<A>(request: APIRequestContext, tag: string, payload: unknown)
   return message?.exit.value as A;
 }
 
-const isoDaysFromNow = (days: number) => {
-  const date = new Date();
-  date.setDate(date.getDate() + days);
-  return date.toISOString().slice(0, 10);
-};
-
 /** A made-up supplier with a two-line sundry purchase order. */
 async function createOrder(request: APIRequestContext) {
   const code = testCode();
@@ -39,14 +34,14 @@ async function createOrder(request: APIRequestContext) {
         quantity: 10,
         unitCode: "EAC",
         price: 20,
-        dueOn: isoDaysFromNow(-2),
+        dueOn: businessDaysFromToday(-2),
       },
       {
         description: "ZZ pallet labels",
         quantity: 4,
         unitCode: "EAC",
         price: 5,
-        dueOn: isoDaysFromNow(10),
+        dueOn: businessDaysFromToday(10),
       },
     ],
   });

@@ -2,6 +2,7 @@
  * Documents, with OrderlineBOX's own numbers, dates, statuses and prices: sales orders,
  * jobs, purchase orders and goods-in, stock pallets, despatches, invoices and CRM tasks.
  */
+import { businessDate } from "@rl-one/domain";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import { deliveryAddressId, ensureCustomer } from "./accounts.ts";
@@ -42,7 +43,7 @@ import {
 } from "./Snapshot.ts";
 import { ensureBoardPart, ensurePart } from "./specs.ts";
 
-const today = () => new Date().toISOString().slice(0, 10);
+const today = () => businessDate();
 
 const decodeCurrency = Schema.decodeUnknownEffect(
   Schema.Array(Schema.Struct({ currency_code: Schema.String })),
