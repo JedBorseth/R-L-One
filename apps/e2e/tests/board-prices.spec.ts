@@ -133,9 +133,15 @@ test("creates a book, edits and pastes prices, restores a version and deactivate
   await expect(
     page.getByRole("list", { name: "Price books" }).getByRole("button", { name: new RegExp(code) }),
   ).toContainText("Inactive");
+  // With other active books the grade shows as not listed; with none (a fresh database) the
+  // picker has no books to price from at all.
   await expect(
-    check.getByLabel("Grade", { exact: true }).locator(`option[value="${grade}"]`),
-  ).toHaveText(/not listed/);
+    check
+      .getByLabel("Grade", { exact: true })
+      .locator(`option[value="${grade}"]`)
+      .filter({ hasText: /not listed/ })
+      .or(check.getByText("No board price books yet")),
+  ).toHaveCount(1);
 
   // The reason the dialog offers follows the book's state (Activate now).
   await page.getByRole("button", { name: "Activate" }).click();
