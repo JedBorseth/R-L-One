@@ -1,0 +1,389 @@
+import { useAtomValue } from "@effect/atom-react";
+import type { QuoteFilter, QuoteSummary } from "@rl-one/domain";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
+import { CalculatorIcon, FilePenLineIcon, HourglassIcon, SendIcon, TrophyIcon } from "lucide-react";
+import type { ReactNode } from "react";
+import { Code, EmptyMessage, Panel, StatCard } from "@/components/app/page";
+import {
+  DataTable,
+  DataTableColumnHeader,
+  DataTablePagination,
+  DataTableSkeleton,
+  DataTableToolbar,
+  useDataTable,
+} from "@/components/data-table/data-table";
+import { createDataTableColumns } from "@/components/data-table/features";
+import { Skeleton } from "@/components/ui/skeleton";
+import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import {
+  formatDate,
+  formatInteger,
+  formatMoney,
+  formatMoneyCompact,
+  formatPercent,
+  todayIso,
+} from "@/lib/format";
+import { cn } from "@/lib/utils";
+import { quotesQuery } from "@/rpc/quotes";
+import {
+  ApprovalBadge,
+  approvalKey,
+  approvalOptions,
+  isExpired,
+  QuoteStatusBadge,
+  quoteStatusOptions,
+  quoteTypeOptions,
+  quoteTypeTitle,
+} from "./editor/badges";
+import { useQuotingSetup } from "./use-quoting";
+
+/** The list's views: a server filter each. */
+export const quoteTabs = ["all", "mine", "approval", "draft", "sent", "won", "lost"] as const;
+export type QuoteTab = (typeof quoteTabs)[number];
+
+const tabLabel: Record<QuoteTab, string> = {
+  all: "All",
+  mine: "Mine",
+  approval: "Needs my approval",
+  draft: "Drafts",
+  sent: "Sent",
+  won: "Won",
+  lost: "Lost",
+};
+
+const tabFilter: Record<QuoteTab, QuoteFilter> = {
+  all: {},
+  mine: { mine: true },
+  approval: { awaitingMyApproval: true },
+  draft: { status: "draft" },
+  sent: { status: "sent" },
+  won: { status: "won" },
+  lost: { status: "lost" },
+};
+
+const tabEmpty: Record<QuoteTab, string> = {
+  all: "No quotes yet. Start one: it takes a minute.",
+  mine: "You have not started any quotes yet.",
+  approval: "Nothing is waiting for your approval.",
+  draft: "No drafts in progress.",
+  sent: "No quotes are waiting on a customer.",
+  won: "No quotes won yet.",
+  lost: "No quotes lost.",
+};
+
+const ALL: QuoteFilter = {};
+const AWAITING_ME: QuoteFilter = { awaitingMyApproval: true };
+
+/* ------------------------------------------------------------------------------------------ */
+/* Columns                                                                                    */
+/* ------------------------------------------------------------------------------------------ */
+
+const columnHelper = createDataTableColumns<QuoteSummary>();
+
+const muted = <span className="text-muted-foreground/50">—</span>;
+
+const columns = columnHelper.columns([
+  columnHelper.accessor("quoteNo", {
+    header: ({ column }) => <DataTableColumnHeader column={column} title="Quote" />,
+    cell: (info) => <Code>{info.getValue()}</Code>,
+    meta: { label: "Quote" },
+  }),
+  columnHelper.accessor((q) => q.customerName ?? q.customerCode ?? "No customer", {
+    id: "customer",
+    header: ({ column }) => <DataTableColumnHeader column={column} title="Customer" />,
+    cell: (info) =>
+      info.row.original.customerCode ? (
+        <div className="flex max-w-[200px] items-baseline gap-2">
+          <span className="truncate font-medium">{info.row.original.customerName}</span>
+          <span className="text-muted-foreground font-mono text-[11.5px]">
+            {info.row.original.customerCode}
+          </span>
+        </div>
+      ) : (
+        <span className="text-muted-foreground">No customer</span>
+      ),
+    filterFn: "oneOf",
+    meta: { label: "Customer", facet: {} },
+  }),
+  columnHelper.accessor((q) => `${q.title} ${q.description}`, {
+    id: "title",
+    header: ({ column }) => <DataTableColumnHeader column={column} title="Title" />,
+    cell: (info) => (
+      <div className="max-w-[280px] min-w-[160px]">
+        <div className="truncate font-medium">{info.row.original.title || "Untitled"}</div>
+        {info.row.original.description && (
+          <div className="text-muted-foreground truncate text-xs">
+            {info.row.original.description}
+          </div>
+        )}
+      </div>
+    ),
+    meta: { label: "Title" },
+  }),
+  columnHelper.accessor("quoteType", {
+    header: ({ column }) => <DataTableColumnHeader column={column} title="Type" />,
+    cell: (info) => (
+      <span className="text-muted-foreground whitespace-nowrap">
+        {quoteTypeTitle(info.getValue())}
+      </span>
+    ),
+    filterFn: "oneOf",
+    meta: { label: "Type", facet: { options: quoteTypeOptions } },
+  }),
+  columnHelper.accessor("quoteDate", {
+    header: ({ column }) => <DataTableColumnHeader column={column} title="Date" />,
+    cell: (info) => (
+      <span className="text-muted-foreground tabular whitespace-nowrap">
+        {formatDate(info.getValue())}
+      </span>
+    ),
+    meta: { label: "Date" },
+  }),
+  columnHelper.accessor("validUntil", {
+    header: ({ column }) => <DataTableColumnHeader column={column} title="Valid until" />,
+    cell: (info) => {
+      const expired = isExpired(info.row.original);
+      return (
+        <span
+          className={cn(
+            "tabular whitespace-nowrap",
+            expired ? "text-warning-ink font-medium" : "text-muted-foreground",
+          )}
+        >
+          {formatDate(info.getValue())}
+          {expired && <span className="ml-1.5 text-xs">expired</span>}
+        </span>
+      );
+    },
+    meta: { label: "Valid until" },
+  }),
+  columnHelper.accessor("status", {
+    header: ({ column }) => <DataTableColumnHeader column={column} title="Status" />,
+    cell: (info) => <QuoteStatusBadge status={info.getValue()} />,
+    filterFn: "oneOf",
+    meta: { label: "Status", facet: { options: quoteStatusOptions } },
+  }),
+  columnHelper.accessor((q) => approvalKey(q) ?? "none", {
+    id: "approval",
+    header: ({ column }) => <DataTableColumnHeader column={column} title="Approval" />,
+    cell: (info) => (
+      <ApprovalBadge
+        approvalStatus={info.row.original.approvalStatus}
+        needsApproval={info.row.original.needsApproval}
+      />
+    ),
+    filterFn: "oneOf",
+    meta: { label: "Approval", facet: { options: approvalOptions } },
+  }),
+  columnHelper.accessor("topTotal", {
+    header: ({ column }) => <DataTableColumnHeader column={column} title="Top total" />,
+    cell: (info) => (info.getValue() > 0 ? formatMoney(info.getValue()) : muted),
+    meta: { label: "Top total", align: "right" },
+  }),
+  columnHelper.accessor("minMarginPct", {
+    header: ({ column }) => <DataTableColumnHeader column={column} title="Min margin" />,
+    cell: (info) => <MarginCell value={info.getValue()} />,
+    meta: { label: "Min margin", align: "right" },
+  }),
+  columnHelper.accessor((q) => q.createdByName ?? q.createdBy ?? "Unknown", {
+    id: "author",
+    header: ({ column }) => <DataTableColumnHeader column={column} title="Author" />,
+    cell: (info) => (
+      <span className="text-muted-foreground block max-w-[140px] truncate">{info.getValue()}</span>
+    ),
+    filterFn: "oneOf",
+    meta: { label: "Author", facet: {} },
+  }),
+]);
+
+/** A break margin, red when under the approval minimum. */
+function MarginCell({ value }: { readonly value: number | null }) {
+  const setup = useQuotingSetup();
+  if (value === null) return muted;
+  const min = AsyncResult.isSuccess(setup) ? setup.value.settings.approval.minMarginPct : 0;
+  const low = value < 0 || (min > 0 && value < min);
+  return (
+    <span className={cn("tabular", low && "text-critical-ink font-medium")}>
+      {value.toFixed(1)}%
+    </span>
+  );
+}
+
+/* ------------------------------------------------------------------------------------------ */
+/* List                                                                                       */
+/* ------------------------------------------------------------------------------------------ */
+
+/** The quotes table with its view tabs, search and filters. */
+export function QuoteList({
+  tab,
+  onTabChange,
+  onOpen,
+  newQuoteAction,
+}: {
+  readonly tab: QuoteTab;
+  readonly onTabChange: (tab: QuoteTab) => void;
+  readonly onOpen: (quoteNo: number) => void;
+  /** Offered in the empty state. */
+  readonly newQuoteAction?: ReactNode;
+}) {
+  const result = useAtomValue(quotesQuery(tabFilter[tab]));
+  const awaiting = useAtomValue(quotesQuery(AWAITING_ME));
+  const awaitingCount = AsyncResult.isSuccess(awaiting) ? awaiting.value.length : undefined;
+  const rows = AsyncResult.isSuccess(result) ? result.value : undefined;
+  const table = useDataTable({ data: rows, columns, getRowId: (r) => String(r.quoteNo) });
+
+  return (
+    <Panel contentClassName="space-y-4">
+      <Tabs value={tab} onValueChange={(v) => onTabChange(v as QuoteTab)}>
+        <div className="-mx-1 overflow-x-auto px-1">
+          <TabsList className="h-8">
+            {quoteTabs.map((t) => (
+              <TabsTrigger key={t} value={t} className="px-3 text-[13px]">
+                {tabLabel[t]}
+                {t === "approval" && awaitingCount !== undefined && (
+                  <span
+                    className={cn(
+                      "ml-1 rounded-full px-1.5 text-[11px] tabular",
+                      awaitingCount > 0
+                        ? "bg-warning-soft text-warning-ink"
+                        : "text-muted-foreground",
+                    )}
+                  >
+                    {awaitingCount}
+                  </span>
+                )}
+              </TabsTrigger>
+            ))}
+          </TabsList>
+        </div>
+      </Tabs>
+      <DataTableToolbar table={table} searchPlaceholder="Search quote, customer, title…" />
+      {AsyncResult.builder(result)
+        .onInitial(() => <DataTableSkeleton columns={8} />)
+        .onFailure(() => (
+          <EmptyMessage
+            icon={CalculatorIcon}
+            title="Couldn't load the quotes"
+            description="The server did not answer. Check your connection and reload the page."
+          />
+        ))
+        .onSuccess(() => (
+          <>
+            <DataTable
+              table={table}
+              onRowClick={(row) => onOpen(row.original.quoteNo)}
+              emptyState={
+                <EmptyMessage
+                  icon={CalculatorIcon}
+                  title={rows?.length ? "No quotes match" : "No quotes here"}
+                  description={
+                    rows?.length ? "Try another search or clear the filters." : tabEmpty[tab]
+                  }
+                  action={!rows?.length && tab === "all" ? newQuoteAction : undefined}
+                />
+              }
+            />
+            <DataTablePagination table={table} />
+          </>
+        ))
+        .render()}
+    </Panel>
+  );
+}
+
+/* ------------------------------------------------------------------------------------------ */
+/* Stat tiles                                                                                 */
+/* ------------------------------------------------------------------------------------------ */
+
+/** Drafts, quotes waiting on customers, win rate and approvals waiting on me. */
+export function QuoteStats() {
+  const all = useAtomValue(quotesQuery(ALL));
+  const awaiting = useAtomValue(quotesQuery(AWAITING_ME));
+  const rows = AsyncResult.isSuccess(all) ? all.value : undefined;
+  const awaitingRows = AsyncResult.isSuccess(awaiting) ? awaiting.value : undefined;
+
+  // A failed query shows a dash rather than a skeleton that never resolves.
+  const failed = AsyncResult.isFailure(all);
+  const awaitingFailed = AsyncResult.isFailure(awaiting);
+  const pending = (isFailed: boolean) => (isFailed ? "—" : <ValueSkeleton />);
+
+  const today = todayIso();
+  const count = (s: QuoteSummary["status"]) => rows?.filter((q) => q.status === s).length ?? 0;
+  const sent = rows?.filter((q) => q.status === "sent") ?? [];
+  const sentValue = sent.reduce((a, q) => a + q.topTotal, 0);
+  const expired = sent.filter((q) => isExpired(q, today)).length;
+  const won = count("won");
+  const lost = count("lost");
+
+  return (
+    <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+      <StatCard
+        label="Drafts in progress"
+        icon={FilePenLineIcon}
+        value={rows ? formatInteger(count("draft")) : pending(failed)}
+        footer={rows && <span>not sent yet</span>}
+      />
+      <StatCard
+        label="Waiting on customer"
+        icon={SendIcon}
+        value={rows ? formatInteger(sent.length) : pending(failed)}
+        footer={
+          rows && (
+            <span>
+              {formatMoneyCompact(sentValue)} at top quantity
+              {expired > 0 && <span className="text-warning-ink"> · {expired} expired</span>}
+            </span>
+          )
+        }
+      />
+      <StatCard
+        label="Win rate"
+        icon={TrophyIcon}
+        value={rows ? (won + lost > 0 ? formatPercent(won / (won + lost)) : "—") : pending(failed)}
+        footer={
+          rows && (
+            <span>
+              {won} won · {lost} lost
+            </span>
+          )
+        }
+      />
+      <StatCard
+        label="Needs my approval"
+        icon={HourglassIcon}
+        value={
+          awaitingRows ? (
+            <span className={cn(awaitingRows.length > 0 && "text-warning-ink")}>
+              {formatInteger(awaitingRows.length)}
+            </span>
+          ) : (
+            pending(awaitingFailed)
+          )
+        }
+        footer={awaitingRows && <span>submitted and waiting for you</span>}
+      />
+    </div>
+  );
+}
+
+function ValueSkeleton() {
+  return <Skeleton role="status" aria-busy="true" aria-label="Loading" className="h-7 w-20" />;
+}
+
+export function QuoteStatsSkeleton() {
+  return (
+    <div
+      className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4"
+      role="status"
+      aria-busy="true"
+      aria-label="Loading"
+    >
+      {["a", "b", "c", "d"].map((k) => (
+        <div key={k} className="bg-card shadow-card h-[118px] rounded-xl p-5">
+          <Skeleton className="h-3.5 w-24" />
+          <Skeleton className="mt-4 h-7 w-20" />
+        </div>
+      ))}
+    </div>
+  );
+}

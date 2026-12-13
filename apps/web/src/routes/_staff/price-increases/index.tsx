@@ -1,0 +1,224 @@
+import { useAtomValue } from "@effect/atom-react";
+import type { PriceIncrease } from "@rl-one/domain";
+import { ClientOnly, createFileRoute, useNavigate } from "@tanstack/react-router";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
+import { CircleAlertIcon, FactoryIcon, PlusIcon, TrendingUpIcon } from "lucide-react";
+import { useMemo, useState } from "react";
+import { Code, EmptyMessage, Page, PageHeader, Panel } from "@/components/app/page";
+import {
+  DataTable,
+  DataTableColumnHeader,
+  DataTablePagination,
+  DataTableSkeleton,
+  DataTableToolbar,
+  useDataTable,
+} from "@/components/data-table/data-table";
+import { createDataTableColumns } from "@/components/data-table/features";
+import {
+  NewCustomerIncreaseDialog,
+  SupplierIncreaseDialog,
+} from "@/components/quotes/increases/increase-dialogs";
+import {
+  IncreaseStatusBadge,
+  kindLabel,
+  pctText,
+} from "@/components/quotes/increases/increase-meta";
+import { Button } from "@/components/ui/button";
+import { formatDate } from "@/lib/format";
+import { priceIncreasesAtom } from "@/rpc/price-increases";
+
+export const Route = createFileRoute("/_staff/price-increases/")({
+  component: PriceIncreasesPage,
+});
+
+interface Row {
+  readonly id: number;
+  readonly kind: "Supplier" | "Customer";
+  readonly name: string;
+  readonly effectiveDate: string;
+  readonly defaultPct: number;
+  /** The book raised, or how many customers it covers. */
+  readonly covers: string;
+  readonly status: "Draft" | "Applied" | "Recorded";
+  readonly increase: PriceIncrease;
+}
+
+const toRow = (i: PriceIncrease): Row => ({
+  id: i.id,
+  kind: kindLabel(i.kind),
+  name: i.name,
+  effectiveDate: i.effectiveDate,
+  defaultPct: i.defaultPct,
+  covers:
+    i.kind === "supplier"
+      ? (i.bookCode ?? "")
+      : `${i.customers.length} ${i.customers.length === 1 ? "customer" : "customers"}`,
+  status:
+    i.status === "draft" ? "Draft" : i.kind === "supplier" && i.recordOnly ? "Recorded" : "Applied",
+  increase: i,
+});
+
+const columnHelper = createDataTableColumns<Row>();
+
+const columns = columnHelper.columns([
+  columnHelper.accessor("kind", {
+    header: ({ column }) => <DataTableColumnHeader column={column} title="Kind" />,
+    cell: (info) => (
+      <span className="text-muted-foreground inline-flex items-center gap-1.5">
+        {info.getValue() === "Supplier" ? (
+          <FactoryIcon className="size-4" />
+        ) : (
+          <TrendingUpIcon className="size-4" />
+        )}
+        {info.getValue()}
+      </span>
+    ),
+    filterFn: "oneOf",
+    meta: { label: "Kind", facet: {} },
+  }),
+  columnHelper.accessor("name", {
+    header: ({ column }) => <DataTableColumnHeader column={column} title="Name" />,
+    cell: (info) => <span className="font-medium">{info.getValue()}</span>,
+    meta: { label: "Name" },
+  }),
+  columnHelper.accessor("covers", {
+    header: ({ column }) => <DataTableColumnHeader column={column} title="Covers" />,
+    cell: (info) =>
+      info.row.original.kind === "Supplier" ? (
+        <Code>{info.getValue()}</Code>
+      ) : (
+        <span className="text-muted-foreground">{info.getValue()}</span>
+      ),
+    enableSorting: false,
+    meta: { label: "Covers" },
+  }),
+  columnHelper.accessor("effectiveDate", {
+    header: ({ column }) => <DataTableColumnHeader column={column} title="Effective" />,
+    cell: (info) => <span className="tabular">{formatDate(info.getValue())}</span>,
+    meta: { label: "Effective" },
+  }),
+  columnHelper.accessor("defaultPct", {
+    header: ({ column }) => <DataTableColumnHeader column={column} title="Increase" />,
+    cell: (info) => <span className="tabular">{pctText(info.getValue())}</span>,
+    meta: { label: "Increase", align: "right" },
+  }),
+  columnHelper.accessor("status", {
+    header: ({ column }) => <DataTableColumnHeader column={column} title="Status" />,
+    cell: (info) => <IncreaseStatusBadge increase={info.row.original.increase} />,
+    filterFn: "oneOf",
+    meta: { label: "Status", facet: {} },
+  }),
+]);
+
+function PriceIncreasesPage() {
+  const navigate = useNavigate();
+  const [supplierOpen, setSupplierOpen] = useState(false);
+  const [customerOpen, setCustomerOpen] = useState(false);
+  const open = (id: number) => navigate({ to: "/price-increases/$id", params: { id: String(id) } });
+  return (
+    <Page>
+      <PageHeader
+        title="Price increases"
+        description="Record supplier board increases, then raise customer prices with individual exceptions."
+        actions={
+          <>
+            <Button variant="outline" onClick={() => setSupplierOpen(true)}>
+              <PlusIcon />
+              Supplier increase
+            </Button>
+            <Button onClick={() => setCustomerOpen(true)}>
+              <PlusIcon />
+              Customer increase
+            </Button>
+          </>
+        }
+      />
+      <ClientOnly
+        fallback={
+          <Panel>
+            <DataTableSkeleton columns={6} />
+          </Panel>
+        }
+      >
+        <PriceIncreasesContent onOpen={open} onNew={() => setCustomerOpen(true)} />
+      </ClientOnly>
+      <SupplierIncreaseDialog
+        open={supplierOpen}
+        onOpenChange={setSupplierOpen}
+        onSaved={(i) => open(i.id)}
+      />
+      <NewCustomerIncreaseDialog
+        open={customerOpen}
+        onOpenChange={setCustomerOpen}
+        onCreated={(i) => open(i.id)}
+      />
+    </Page>
+  );
+}
+
+function PriceIncreasesContent({
+  onOpen,
+  onNew,
+}: {
+  readonly onOpen: (id: number) => void;
+  readonly onNew: () => void;
+}) {
+  const result = useAtomValue(priceIncreasesAtom);
+  return AsyncResult.builder(result)
+    .onInitial(() => (
+      <Panel>
+        <DataTableSkeleton columns={6} />
+      </Panel>
+    ))
+    .onFailure(() => (
+      <Panel>
+        <EmptyMessage
+          icon={CircleAlertIcon}
+          title="Couldn't load price increases"
+          description="Check your connection and reload the page."
+        />
+      </Panel>
+    ))
+    .onSuccess((rows) => <PriceIncreasesTable increases={rows} onOpen={onOpen} onNew={onNew} />)
+    .render();
+}
+
+function PriceIncreasesTable({
+  increases,
+  onOpen,
+  onNew,
+}: {
+  readonly increases: ReadonlyArray<PriceIncrease>;
+  readonly onOpen: (id: number) => void;
+  readonly onNew: () => void;
+}) {
+  const rows = useMemo(() => increases.map(toRow), [increases]);
+  const table = useDataTable({ data: rows, columns, getRowId: (r) => String(r.id) });
+  return (
+    <Panel contentClassName="space-y-4">
+      <DataTableToolbar table={table} searchPlaceholder="Search increases…" />
+      <DataTable
+        table={table}
+        onRowClick={(row) => onOpen(row.original.id)}
+        emptyState={
+          rows.length === 0 ? (
+            <EmptyMessage
+              icon={TrendingUpIcon}
+              title="No price increases yet"
+              description="Record a supplier's increase, or start a customer increase."
+              action={
+                <Button size="sm" onClick={onNew}>
+                  <PlusIcon />
+                  Customer increase
+                </Button>
+              }
+            />
+          ) : (
+            <EmptyMessage title="No matching increases" description="Try a different search." />
+          )
+        }
+      />
+      <DataTablePagination table={table} />
+    </Panel>
+  );
+}

@@ -210,6 +210,26 @@ Old programs: `PCKt004`, `PCKt009`, `SOPe017`, `SOPe018`, `PCKm012`, `PCKe013`, 
 | `issueInvoices`, `markInvoicesPosted` | Move invoices along pending, issued (sent to the customer, however accounting sends it), posted (to accounting). |
 | `voidInvoice` | Void a pending manual invoice or credit note. |
 
+### Quoting: `QuoteRpcs`
+
+Costing worksheets per quote type, priced by the engine in `packages/domain/src/quoting`
+against the board price books and quoting rates. [quoting.md](quoting.md) has the design.
+
+| RPC | Purpose |
+| --- | --- |
+| `getQuotingSetup` | Settings, saved rate tables and active price books: everything the engine reads. |
+| `updateQuotingSettings`, `setQuotingRates` | Shared settings (benefits, FX, approval, terms) and one rate table. |
+| `listPriceBooks`, `upsertPriceBook` | Board price books: base grid + adders as the supplier prints it. |
+| `listPriceBookHistory`, `restorePriceBook` | Earlier versions of a book, and putting one back. |
+| `listQuotes`, `getQuote` | Quotes by status, approval, customer, type, author; one quote with its breaks and events. |
+| `createQuote`, `saveQuote` | Start a quote of a type; save inputs, header and manual prices (the server recalculates). |
+| `duplicateQuote`, `deleteQuote` | Copy a quote (optionally to another customer); delete a draft. |
+| `setQuoteStatus` | Mark sent, won, lost (with a reason) or back to draft. |
+| `submitQuote`, `withdrawQuote`, `decideQuote` | Approval: submit with a note; the author or an approver withdraws a submitted quote; approve, send back or reject. |
+| `convertQuote` | A won quote becomes a spec with its price breaks, and optionally a sales order. |
+| `listPriceIncreases`, `savePriceIncrease`, `deletePriceIncrease` | Supplier and customer price increases, drafted. |
+| `priceIncreaseImpact`, `applyPriceIncrease`, `undoPriceIncrease` | Check, apply and undo an increase. |
+
 ## Left for later
 
 What Phase 1 does not build, and why. Each needs the owner's answers in the open questions of

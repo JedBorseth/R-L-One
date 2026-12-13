@@ -38,6 +38,7 @@ import {
   weekdayOnOrAfter,
   weekdayOnOrBefore,
 } from "./catalogue.ts";
+import { loadQuotingSeed } from "./quoting.ts";
 
 const iso = (day: string) => day as IsoDate;
 const account = (code: string) => code as CustomerCode;
@@ -1383,6 +1384,11 @@ export const loadSeed = Effect.gen(function* () {
         : {}),
     });
   }
+
+  // ---- quoting ------------------------------------------------------------------------
+
+  yield* Effect.log("Board price books and quotes");
+  yield* loadQuotingSeed;
 
   // ---- what the staff screens will read ----------------------------------------------
 

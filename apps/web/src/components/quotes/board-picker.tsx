@@ -1,0 +1,594 @@
+import type { BoardSpec, Wall } from "@rl-one/domain";
+import {
+  BOARD_LINERS,
+  type BoardLiner,
+  type BoardResolution,
+  boardBookExtras,
+  boardBookGradeKeys,
+  boardBookOffers,
+  boardMoney,
+  boardUpgradeChips,
+  boardUpgradeMenu,
+  boardUpgradeMenuEmpty,
+  DEFAULT_BOARD_GRADE,
+  gradeLabel,
+  NONSKID_VARIANTS,
+  type NonskidVariant,
+  normalizeBoardSpec,
+  type QuotingContext,
+  type UpgradeMenuOption,
+} from "@rl-one/domain/quoting";
+import { TriangleAlertIcon, XIcon } from "lucide-react";
+import { type ReactNode, useId, useMemo, useState } from "react";
+import { cn } from "@/lib/utils";
+
+/**
+ * Picks a board: wall, flute, grade, liner, upgrades and supplier, with the live price
+ * line ("ZZBOARD 20–50 MSF: $100.00 + 10.00 white = $110.00/MSF") and a supplier compare.
+ * OWNER: board agent. Quote type forms use it as below; the props are the contract.
+ *
+ * A port of rl-erp's board picker (legacy/js/board.js): every upgrade any book lists is in
+ * one dropdown and the chosen ones show as chips; a supplier-only option sets the supplier,
+ * and removing it again goes back to Auto.
+ */
+export interface BoardPickerProps {
+  readonly value: BoardSpec;
+  readonly onChange: (next: BoardSpec) => void;
+  readonly ctx: QuotingContext;
+  /** Total board MSF of the order, for the price line's tier. */
+  readonly msf?: number | undefined;
+  /** Fewer controls, for a component inside a bigger form. */
+  readonly compact?: boolean | undefined;
+  /** Shown above the picker, e.g. "Outer board". */
+  readonly label?: string | undefined;
+  readonly readOnly?: boolean | undefined;
+}
+
+type Spec = ReturnType<typeof normalizeBoardSpec>;
+
+/** The spec as stored: no empty `extras`. */
+const clean = (s: Spec): BoardSpec => {
+  const { extras, ...rest } = s;
+  return extras.length ? { ...rest, extras } : rest;
+};
+
+export function BoardPicker({
+  value,
+  onChange,
+  ctx,
+  msf,
+  compact,
+  label,
+  readOnly,
+}: BoardPickerProps) {
+  const board = ctx.board;
+  const books = useMemo(() => board.books.filter((b) => b.active), [board]);
+  const [showCompare, setShowCompare] = useState(false);
+  /** A supplier-only extra that switched Supplier from Auto; removing it switches back. */
+  const [autoSwitch, setAutoSwitch] = useState<{ book: string; id: string } | null>(null);
+  const [nsv, setNsv] = useState<NonskidVariant>("full");
+
+  const s: Spec = useMemo(() => {
+    const n = normalizeBoardSpec(value);
+    return n.grade ? n : { ...n, grade: DEFAULT_BOARD_GRADE[n.wall] };
+  }, [value]);
+  const r = useMemo(() => board.resolve(s, msf ?? 0), [board, s, msf]);
+  const menu = useMemo(
+    () => (readOnly || !board.books.length ? [] : boardUpgradeMenu(board, s)),
+    [readOnly, board, s],
+  );
+  const options = useMemo(() => menu.flatMap((g) => g.options), [menu]);
+  const chips = useMemo(
+    () => (readOnly || !board.books.length ? [] : boardUpgradeChips(board, s, r)),
+    [readOnly, board, s, r],
+  );
+  const sel = s.supplier !== "auto" ? board.books.find((b) => b.code === s.supplier) : undefined;
+
+  const commit = (next: Spec) => onChange(clean(next));
+
+  if (readOnly) {
+    return (
+      <div className="space-y-2">
+        {label && <h4 className="text-muted-foreground text-xs font-medium">{label}</h4>}
+        <p className="text-sm font-medium">{board.label(s)}</p>
+        <PriceLine r={r} />
+      </div>
+    );
+  }
+  if (!board.books.length) {
+    return (
+      <div className="space-y-2">
+        {label && <h4 className="text-muted-foreground text-xs font-medium">{label}</h4>}
+        <p className="text-muted-foreground text-sm">
+          No board price books yet. Add them under Setup › Board prices.
+        </p>
+      </div>
+    );
+  }
+
+  const gradeOpts = [...board.grades(s.wall)];
+  if (s.grade && !gradeOpts.some((g) => g.key === s.grade))
+    gradeOpts.push({ key: s.grade, label: `${gradeLabel(s.grade)} (not listed)`, wall: s.wall });
+  const selGrades = sel ? boardBookGradeKeys(sel, s.wall) : null;
+  const flutes = [...board.flutes(s.wall)];
+  if (s.flute && !flutes.includes(s.flute)) flutes.push(s.flute);
+  const anyOffers = (k: string) => books.some((b) => boardBookOffers(b, k));
+  const liners = BOARD_LINERS.filter(
+    (l) => l.value === "kraft" || anyOffers(l.value) || s.liner === l.value,
+  );
+
+  const setWall = (w: Wall) => {
+    if (w === s.wall) return;
+    const gs = board.grades(w);
+    const grade = gs.some((g) => g.key === s.grade)
+      ? s.grade
+      : gs.some((g) => g.key === DEFAULT_BOARD_GRADE[w])
+        ? DEFAULT_BOARD_GRADE[w]
+        : (gs[0]?.key ?? "");
+    const flute = s.flute && board.flutes(w).includes(s.flute) ? s.flute : null;
+    commit({ ...s, wall: w, grade, flute });
+  };
+
+  const addOption = (o: UpgradeMenuOption) => {
+    if (o.kind === "up" && o.k) {
+      if (o.k === "nonskid") {
+        const v = o.v ?? nsv;
+        setNsv(v);
+        commit({ ...s, upgrades: { ...s.upgrades, nonskid: v } });
+      } else commit({ ...s, upgrades: { ...s.upgrades, [o.k]: true } });
+    } else if (o.kind === "ex" && o.id) {
+      const next = { ...s, extras: [...s.extras.filter((x) => x !== o.id), o.id] };
+      if (s.supplier === "auto" && o.book) {
+        next.supplier = o.book;
+        setAutoSwitch({ book: o.book, id: o.id });
+      }
+      commit(next);
+    }
+  };
+  const remove = (key: string) => {
+    if (key.startsWith("up:")) {
+      const { [key.slice(3)]: _gone, ...upgrades } = s.upgrades;
+      commit({ ...s, upgrades });
+      return;
+    }
+    const id = key.slice(3);
+    const next = { ...s, extras: s.extras.filter((x) => x !== id) };
+    if (autoSwitch?.id === id) {
+      setAutoSwitch(null);
+      const b = board.books.find((x) => x.code === autoSwitch.book);
+      const stillUsed = b && next.extras.some((x) => boardBookExtras(b).includes(x));
+      if (next.supplier === autoSwitch.book && !stillUsed) next.supplier = "auto";
+    }
+    commit(next);
+  };
+  const gap = compact ? "gap-2" : "gap-3";
+
+  return (
+    <div className={cn("flex min-w-0 flex-col", gap)}>
+      {label && <h4 className="text-muted-foreground text-xs font-medium">{label}</h4>}
+      <div className={cn("flex min-w-0 flex-wrap items-center", gap, "gap-x-5")}>
+        <Group label="Wall">
+          <Seg
+            label="Wall"
+            value={s.wall}
+            onChange={(w) => setWall(w as Wall)}
+            options={[
+              { value: "SW", label: "SW", title: "Single wall" },
+              { value: "DW", label: "DW", title: "Double wall" },
+            ]}
+          />
+        </Group>
+        <Group label="Flute">
+          <fieldset aria-label="Flute" className="flex flex-wrap gap-1.5 border-0 p-0">
+            {["", ...flutes].map((f) => (
+              <button
+                key={f || "any"}
+                type="button"
+                aria-pressed={(s.flute ?? "") === f}
+                onClick={() => commit({ ...s, flute: f || null })}
+                className={cn(
+                  "min-w-9 rounded-full border px-3 text-sm font-medium",
+                  compact ? "min-h-8" : "min-h-9",
+                  (s.flute ?? "") === f
+                    ? "border-foreground bg-foreground text-background"
+                    : "border-border bg-card hover:bg-muted",
+                )}
+              >
+                {f || "Any"}
+              </button>
+            ))}
+          </fieldset>
+        </Group>
+      </div>
+      <div className={cn("flex min-w-0 flex-wrap items-end", gap, "gap-x-5")}>
+        <NativeSelect
+          label="Grade"
+          className="min-w-[9rem] flex-[1_1_12rem]"
+          value={s.grade}
+          onChange={(grade) => commit({ ...s, grade })}
+        >
+          {gradeOpts.map((g) => (
+            <option key={g.key} value={g.key}>
+              {g.label}
+              {selGrades && sel && !selGrades.has(g.key) ? ` — not at ${sel.name}` : ""}
+            </option>
+          ))}
+        </NativeSelect>
+        <Group label="Liner">
+          <Seg
+            label="Outside liner"
+            value={s.liner}
+            onChange={(v) => commit({ ...s, liner: v as BoardLiner })}
+            options={liners.map((l) => {
+              const off = l.value !== "kraft" && sel && !boardBookOffers(sel, l.value);
+              return {
+                value: l.value,
+                label: l.label,
+                disabled: Boolean(off) && s.liner !== l.value,
+                title: off && sel ? `Not offered by ${sel.name}` : undefined,
+              };
+            })}
+          />
+        </Group>
+      </div>
+      <div className={cn("grid min-w-0 sm:grid-cols-2", gap)}>
+        <NativeSelect
+          label="Supplier"
+          value={s.supplier}
+          onChange={(supplier) => {
+            setAutoSwitch(null);
+            commit({ ...s, supplier: supplier || "auto" });
+          }}
+        >
+          <option value="auto">Auto — cheapest</option>
+          {books.map((b) => (
+            <option key={b.code} value={b.code}>
+              {b.name} ({b.currency})
+            </option>
+          ))}
+          {s.supplier !== "auto" && !books.some((b) => b.code === s.supplier) && (
+            <option value={s.supplier}>
+              {sel ? `${sel.name} (inactive)` : "Missing price list"}
+            </option>
+          )}
+        </NativeSelect>
+        <NativeSelect
+          label="Upgrades"
+          value=""
+          disabled={!options.length}
+          onChange={(v) => {
+            const o = options[Number(v)];
+            if (o) addOption(o);
+          }}
+        >
+          <option value="">
+            {options.length ? "Add an upgrade…" : boardUpgradeMenuEmpty(board, s)}
+          </option>
+          {menu.map((g) => (
+            <optgroup key={g.label} label={g.label}>
+              {g.options.map((o) => (
+                <option
+                  key={`${o.kind}:${o.k ?? ""}:${o.v ?? ""}:${o.id ?? ""}`}
+                  value={options.indexOf(o)}
+                >
+                  {o.text}
+                </option>
+              ))}
+            </optgroup>
+          ))}
+        </NativeSelect>
+      </div>
+      {!compact && !sel && menu.some((g) => g.supplierOnly) && (
+        <p className="text-muted-foreground text-xs">
+          Picking a supplier-only option sets Supplier to that supplier.
+        </p>
+      )}
+      {!compact && sel && books.length > 1 && (
+        <p className="text-muted-foreground text-xs">
+          {options.length ? `Showing ${sel.name}’s upgrades. ` : ""}Set Supplier to Auto to see
+          every supplier’s.
+        </p>
+      )}
+      {chips.length > 0 && (
+        <ul aria-label="Chosen upgrades" className="flex min-w-0 flex-wrap gap-1.5">
+          {chips.map((c) => (
+            <li
+              key={c.key}
+              className={cn(
+                "inline-flex max-w-full min-w-0 items-center gap-1 rounded-full border py-0.5 pr-0.5 pl-3 text-sm",
+                c.warn ? "border-warning bg-warning-soft" : "border-foreground/70 bg-muted",
+              )}
+            >
+              <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5 [overflow-wrap:anywhere]">
+                <span className="font-medium">{c.label}</span>
+                {c.nonskid && (
+                  <select
+                    aria-label="Non-skid coverage"
+                    value={c.nonskid}
+                    onChange={(e) => {
+                      const v = e.target.value as NonskidVariant;
+                      setNsv(v);
+                      commit({ ...s, upgrades: { ...s.upgrades, nonskid: v } });
+                    }}
+                    className="border-input bg-background h-7 rounded-md border px-1 text-xs"
+                  >
+                    {NONSKID_VARIANTS.map((n) => (
+                      <option key={n.value} value={n.value}>
+                        {n.label}
+                      </option>
+                    ))}
+                  </select>
+                )}
+                {c.warn ? (
+                  <span className="text-warning-ink inline-flex items-center gap-1 text-xs font-medium">
+                    <TriangleAlertIcon className="size-3" aria-hidden />
+                    {c.warn}
+                  </span>
+                ) : (
+                  c.price && (
+                    <span className="text-muted-foreground text-xs tabular-nums">{c.price}</span>
+                  )
+                )}
+              </span>
+              <button
+                type="button"
+                onClick={() => remove(c.key)}
+                aria-label={`Remove ${c.label}`}
+                title="Remove"
+                className="hover:bg-background flex size-7 shrink-0 items-center justify-center rounded-full"
+              >
+                <XIcon className="size-3.5" />
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+      <PriceLine r={r} />
+      <div>
+        <button
+          type="button"
+          aria-expanded={showCompare}
+          onClick={() => setShowCompare((v) => !v)}
+          className="text-info-ink min-h-8 text-sm font-medium hover:underline"
+        >
+          {showCompare ? "Hide supplier comparison" : "Compare suppliers"}
+        </button>
+        {showCompare && (
+          <CompareTable
+            rows={board.compare(s, msf ?? 0)}
+            onUse={(code) => {
+              setAutoSwitch(null);
+              commit({ ...s, supplier: code });
+            }}
+          />
+        )}
+      </div>
+    </div>
+  );
+}
+
+function Group({ label, children }: { readonly label: string; readonly children: ReactNode }) {
+  return (
+    <div className="flex min-w-0 flex-wrap items-center gap-2">
+      <span className="text-muted-foreground text-xs font-medium">{label}</span>
+      {children}
+    </div>
+  );
+}
+
+/** A segmented choice whose options can be disabled (Segmented in fields.tsx can't). */
+function Seg({
+  label,
+  value,
+  options,
+  onChange,
+}: {
+  readonly label: string;
+  readonly value: string;
+  readonly options: ReadonlyArray<{
+    readonly value: string;
+    readonly label: string;
+    readonly disabled?: boolean;
+    readonly title?: string | undefined;
+  }>;
+  readonly onChange: (value: string) => void;
+}) {
+  return (
+    <fieldset
+      aria-label={label}
+      className="bg-muted inline-flex flex-wrap gap-0.5 rounded-lg border-0 p-0.5"
+    >
+      {options.map((o) => (
+        <button
+          key={o.value}
+          type="button"
+          title={o.title}
+          disabled={o.disabled}
+          aria-pressed={o.value === value}
+          onClick={() => onChange(o.value)}
+          className={cn(
+            "min-h-8 rounded-md px-3 text-sm font-medium disabled:cursor-not-allowed disabled:opacity-40",
+            o.value === value
+              ? "bg-card text-foreground shadow-sm"
+              : "text-muted-foreground hover:text-foreground",
+          )}
+        >
+          {o.label}
+        </button>
+      ))}
+    </fieldset>
+  );
+}
+
+function NativeSelect({
+  label,
+  value,
+  onChange,
+  children,
+  disabled,
+  className,
+}: {
+  readonly label: string;
+  readonly value: string;
+  readonly onChange: (value: string) => void;
+  readonly children: ReactNode;
+  readonly disabled?: boolean | undefined;
+  readonly className?: string | undefined;
+}) {
+  const id = useId();
+  return (
+    <div className={cn("flex min-w-0 flex-col gap-1", className)}>
+      <label htmlFor={id} className="text-muted-foreground text-xs font-medium">
+        {label}
+      </label>
+      <select
+        id={id}
+        value={value}
+        disabled={disabled}
+        onChange={(e) => onChange(e.target.value)}
+        className="border-input bg-background focus-visible:ring-ring/50 h-9 w-full min-w-0 rounded-md border px-2 text-sm shadow-xs outline-none focus-visible:ring-[3px] disabled:opacity-60"
+      >
+        {children}
+      </select>
+    </div>
+  );
+}
+
+const shortAdder = (a: BoardResolution["adders"][number]) => {
+  let t = a.short || a.label;
+  const m = a.label.match(/×(\d+)/);
+  if (m && !t.includes("×")) t += ` ×${m[1]}`;
+  return t;
+};
+
+const n2 = (n: number) =>
+  n.toLocaleString("en-CA", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
+/** The live price line: supplier, tier, base + adders (+ %) = $/MSF, CAD, set-up, warnings. */
+export function PriceLine({ r }: { readonly r: BoardResolution }) {
+  if (!r.ok)
+    return (
+      <div
+        role="status"
+        className="border-critical bg-muted/60 rounded-md border-l-4 px-3 py-2 text-sm"
+      >
+        <span className="font-semibold">No price:</span> {r.reason}
+      </div>
+    );
+  const cur = r.currency;
+  return (
+    <div
+      role="status"
+      className="border-brand bg-muted/60 rounded-md border-l-4 px-3 py-2 text-sm leading-relaxed tabular-nums [overflow-wrap:anywhere]"
+    >
+      {r.auto && <span className="text-muted-foreground">Auto → </span>}
+      <span className="font-semibold">{r.supplier}</span>{" "}
+      <span className="text-muted-foreground">{r.tier?.label}</span>:{" "}
+      {boardMoney(r.basePerMSF, cur)}
+      {r.adders.map((a) => (
+        <span key={`${a.id ?? a.label}`}>
+          {" "}
+          + {n2(a.perMSF)} {shortAdder(a)}
+        </span>
+      ))}
+      {r.surchargePct ? ` + ${r.surchargePct}%` : ""} ={" "}
+      <span className="font-semibold">{boardMoney(r.perMSF, cur)}/MSF</span>
+      {cur === "USD" && (
+        <>
+          {" "}
+          <span className="font-semibold whitespace-nowrap">
+            ≈ {boardMoney(r.perMSFCAD, "CAD")} CAD
+          </span>{" "}
+          <span className="text-muted-foreground">at {r.fx}</span>
+        </>
+      )}
+      {r.setupCharge ? (
+        <span className="text-muted-foreground">
+          {" "}
+          · setup {boardMoney(r.setupCharge, "CAD")}
+          {cur === "USD" ? ` (${boardMoney(r.setupChargeSupplier ?? 0, "USD")})` : ""} per order
+        </span>
+      ) : null}
+      {r.grade && (r.grade.code || r.grade.combo) && (
+        <div className="text-muted-foreground text-xs">
+          {[r.grade.code, r.grade.combo].filter(Boolean).join(" · ")}
+        </div>
+      )}
+      {r.warnings.length > 0 && (
+        <ul className="text-warning-ink mt-1 list-disc space-y-0.5 pl-4 text-xs">
+          {r.warnings.map((w) => (
+            <li key={w}>{w}</li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}
+
+function CompareTable({
+  rows,
+  onUse,
+}: {
+  readonly rows: ReadonlyArray<BoardResolution>;
+  readonly onUse: (code: string) => void;
+}) {
+  if (!rows.length) return <p className="text-muted-foreground text-sm">No price books loaded.</p>;
+  const best = rows.find((r) => r.ok);
+  return (
+    <div className="mt-1 overflow-hidden rounded-lg border">
+      <table className="w-full text-sm">
+        <tbody>
+          {rows.map((r) => (
+            <tr
+              key={r.bookCode ?? r.supplier}
+              className={cn("border-b last:border-b-0", r === best && "bg-success-soft/60")}
+            >
+              <td className="px-3 py-2 align-top">
+                <span className="font-semibold">{r.supplier}</span>
+                {r === best && <span className="text-muted-foreground text-xs"> cheapest</span>}
+                <div className="text-muted-foreground text-xs">
+                  {r.ok
+                    ? [
+                        r.tier?.label,
+                        r.grade?.code,
+                        r.setupCharge ? `setup ${boardMoney(r.setupCharge, "CAD")}` : null,
+                      ]
+                        .filter(Boolean)
+                        .join(" · ")
+                    : r.reason}
+                </div>
+              </td>
+              <td className="px-3 py-2 text-right align-top whitespace-nowrap tabular-nums">
+                {r.ok ? (
+                  <>
+                    {r.currency === "USD" && (
+                      <div className="text-muted-foreground hidden text-xs sm:block">
+                        {boardMoney(r.perMSF, "USD")}
+                      </div>
+                    )}
+                    <div className="font-semibold">{boardMoney(r.perMSFCAD, "CAD")}</div>
+                    <div className="text-muted-foreground text-xs">/MSF CAD</div>
+                  </>
+                ) : (
+                  <span className="text-muted-foreground">—</span>
+                )}
+              </td>
+              <td className="px-2 py-2 text-right align-top">
+                {r.ok && r.bookCode && (
+                  <button
+                    type="button"
+                    onClick={() => onUse(r.bookCode!)}
+                    aria-label={`Use ${r.supplier}`}
+                    className="border-border bg-card hover:bg-muted min-h-8 rounded-md border px-2.5 text-xs font-semibold"
+                  >
+                    Use
+                  </button>
+                )}
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}

@@ -1,0 +1,1186 @@
+import type { BoardSpec } from "../../Quote.ts";
+import type { BoardResolution } from "../board.ts";
+import {
+  ceil16,
+  clone,
+  columnLabel,
+  dimsText,
+  frac,
+  intText,
+  mergeRates,
+  normalizeColumns,
+  num,
+  numOr,
+  r2,
+  r4,
+  roundUnitPrice,
+} from "../common.ts";
+import type {
+  BaseInputs,
+  CalcColumn,
+  CalcResult,
+  CalcRow,
+  OneTimeCharge,
+  OrderSheet,
+  QuoteDescription,
+  QuoteEngine,
+  QuotingContext,
+  SpecDraft,
+  SpecRouteDraft,
+} from "../types.ts";
+
+/**
+ * Custom (free-form) quote: rl-erp's round-1 costing engine (`legacy/js/calc.js`) and the custom
+ * quote editor in `legacy/js/modules/quotes.js` (docs/CONTRACT.md). Inputs and rate rows keep
+ * rl-erp's field names (`board[]`, `ops[]`, `extras[]`, `tooling[]`, `freight`, `wastePct`,
+ * `marginPct`, `overheadPct`; work centres `ratePerHr`, `crew`, `defaultSetupMin`, ...).
+ *
+ * Costing model (CAD), per quantity column:
+ *  Board     each line: sheets = ⌈qty × piecesPerUnit ÷ outs × (1 + waste %)⌉.
+ *            Cost per sheet, first match wins:
+ *              1. `costPerSheet` typed on the line;
+ *              2. the line's board (`BoardSpec`): `msfOverride` if typed, else the price books
+ *                 (`ctx.board.resolve`, the line's own MSF picks the tier) × the sheet's sq ft ÷ 1000.
+ *                 This replaces rl-erp's stocked sheet item scaled by area: the books price per MSF,
+ *                 so any sheet size is priced at its grade's $/MSF. A book's per-order set-up charge
+ *                 is added to the line once per order, as on the box types.
+ *  Labour    Σ ops (setupMin ÷ 60 + units ÷ runPerHr) × the work centre's ratePerHr. The rate is
+ *            burdened for the centre's standard crew; an op's `crew` scales it by crew ÷ standard crew.
+ *            Units are sheets (all board lines, or the line `boardIdx`) or finished units.
+ *  Overhead  overheadPct (the quote's, else settings.overheadPct) × labour.
+ *  Extras    per unit × qty or per job; `markup` true → in the margin base, false → passed through at cost.
+ *  Tooling   separate → its own one-time charge (not in cost or price); amortize → in the price at cost;
+ *            absorb → in the cost only (lowers the real margin).
+ *  Freight   separate → its own charge; include → in the price at cost.
+ *  Price     (board + labour + overhead + marked-up extras) ÷ (1 − margin) + pass-throughs; the unit
+ *            price is rounded (3 dp under $10, else cents); the minimum order charge (rate table)
+ *            lifts the total. Margin shown is the real margin: (price − total cost) ÷ price.
+ */
+
+// ---------------------------------------------------------------------------------------
+// Inputs
+
+export type CustomBasis = "sheets" | "units";
+export type CustomToolingBilling = "separate" | "amortize" | "absorb";
+export type CustomFreightBilling = "separate" | "include";
+
+/** One sheet the job is cut from (rl-erp `quote.board[]`). */
+export interface CustomBoardLine {
+  /** What it is for: "Box", "Insert", "Header / riser". */
+  readonly desc: string;
+  /** Inches, the sheet as ordered. */
+  readonly sheetW: number;
+  readonly sheetL: number;
+  /** Pieces per sheet. */
+  readonly outs: number;
+  /** Pieces of this sheet in one finished unit. */
+  readonly piecesPerUnit: number;
+  /** CAD per sheet typed on the quote; null = price from the board. */
+  readonly costPerSheet: number | null;
+  /** The board, priced from the books (rl-erp's stocked sheet item); null = typed $/sheet only. */
+  readonly board: BoardSpec | null;
+  /** CAD per MSF typed instead of the books (or when the books cannot price the board). */
+  readonly msfOverride: number | null;
+}
+
+/** One step of the job (rl-erp `quote.ops[]`). */
+export interface CustomOp {
+  /** Key of a work centre in the rate table. */
+  readonly workcenterId: string;
+  readonly desc: string;
+  readonly setupMin: number;
+  /** Units (see `basis`) per hour. */
+  readonly runPerHr: number;
+  readonly basis: CustomBasis;
+  /** Sheets basis only: count one board line (index) instead of all of them. */
+  readonly boardIdx: number | null;
+  /** People on it when not the work centre's standard crew; null = standard. */
+  readonly crew: number | null;
+}
+
+export interface CustomExtra {
+  readonly desc: string;
+  /** CAD. */
+  readonly cost: number;
+  readonly per: "unit" | "job";
+  /** True: the margin applies to it; false: passed through at cost. */
+  readonly markup: boolean;
+}
+
+export interface CustomTooling {
+  readonly desc: string;
+  readonly cost: number;
+  readonly billing: CustomToolingBilling;
+}
+
+export interface CustomInputs extends BaseInputs {
+  /** RSC, HSC, FOL, Tray, Die-cut, Pad, Partition, Display, Insert, Custom. */
+  readonly style: string;
+  /** Inside dimensions, inches (0 = not given). */
+  readonly dims: { readonly L: number; readonly W: number; readonly D: number };
+  /** The blank chosen with "Suggest blank", inches. */
+  readonly blank: { readonly w: number; readonly l: number } | null;
+  readonly board: ReadonlyArray<CustomBoardLine>;
+  readonly ops: ReadonlyArray<CustomOp>;
+  readonly extras: ReadonlyArray<CustomExtra>;
+  readonly tooling: ReadonlyArray<CustomTooling>;
+  /** CAD per order. */
+  readonly freight: { readonly cost: number; readonly billing: CustomFreightBilling };
+  /** null = the rate table's default. */
+  readonly wastePct: number | null;
+  readonly marginPct: number | null;
+  /** null = settings.overheadPct. */
+  readonly overheadPct: number | null;
+}
+
+// ---------------------------------------------------------------------------------------
+// Rates
+
+/** A costing centre (rl-erp `workcenters`). */
+export interface CustomWorkCentre {
+  readonly key: string;
+  readonly name: string;
+  readonly kind: "machine" | "manual" | "outside";
+  /** Burdened labour + machine CAD per hour, for the standard crew. */
+  readonly ratePerHr: number;
+  /** Standard crew the rate is for. */
+  readonly crew: number;
+  readonly defaultSetupMin: number;
+  readonly defaultRunPerHr: number;
+  /** What it counts: sheets → new ops count sheets. */
+  readonly unitLabel: "sheets" | "pcs" | "boxes";
+  readonly active: boolean;
+  /** RL One machine a won quote's route step lands on. */
+  readonly machineCode: string | null;
+}
+
+export interface CustomRates {
+  readonly defaultMarginPct: number;
+  /** Board waste %, added to sheets. */
+  readonly defaultWastePct: number;
+  /** CAD; a quote's total is never under it (0 = none). */
+  readonly minOrderCharge: number;
+  /** Quantity breaks a new quote starts with. */
+  readonly columns: ReadonlyArray<number>;
+  readonly workcenters: ReadonlyArray<CustomWorkCentre>;
+}
+
+const wc = (
+  key: string,
+  name: string,
+  kind: CustomWorkCentre["kind"],
+  ratePerHr: number,
+  crew: number,
+  defaultSetupMin: number,
+  defaultRunPerHr: number,
+  unitLabel: CustomWorkCentre["unitLabel"],
+): CustomWorkCentre => ({
+  key,
+  name,
+  kind,
+  ratePerHr,
+  crew,
+  defaultSetupMin,
+  defaultRunPerHr,
+  unitLabel,
+  active: true,
+  machineCode: null,
+});
+
+/**
+ * PLACEHOLDER rates: made-up round numbers so a new quote prices. The owner's real work-centre
+ * rates are entered on the Quoting rates screen (or imported from rl-erp, keys match).
+ */
+export const CUSTOM_DEFAULT_RATES: CustomRates = {
+  defaultMarginPct: 25,
+  defaultWastePct: 5,
+  minOrderCharge: 100,
+  columns: [250, 500, 1000, 2500],
+  workcenters: [
+    wc("wc_cnc", "CNC cutting table", "machine", 100, 1, 15, 20, "sheets"),
+    wc("wc_laser", "Laser", "machine", 100, 1, 10, 30, "pcs"),
+    wc("wc_flatbed", "Flatbed die cutter", "machine", 100, 2, 30, 500, "sheets"),
+    wc("wc_rotary", "Rotary die cutter", "machine", 100, 2, 30, 1000, "sheets"),
+    wc("wc_ffg", "Flexo folder-gluer", "machine", 100, 2, 30, 1000, "sheets"),
+    wc("wc_slitter", "Slitter-scorer", "machine", 100, 1, 15, 500, "sheets"),
+    wc("wc_stitch", "Stitcher", "machine", 50, 1, 10, 200, "pcs"),
+    wc("wc_partition", "Partition assembler", "machine", 50, 2, 20, 500, "pcs"),
+    wc("wc_glue", "Glue & tape (manual)", "manual", 50, 1, 5, 100, "pcs"),
+    wc("wc_assembly", "Hand assembly / kitting", "manual", 50, 2, 10, 60, "pcs"),
+    wc("wc_pack", "Bundle, pallet & wrap", "manual", 50, 1, 5, 500, "pcs"),
+  ],
+};
+
+// ---------------------------------------------------------------------------------------
+// Editor helpers (rl-erp quotes.js)
+
+export const CUSTOM_STYLES: ReadonlyArray<{ readonly value: string; readonly label: string }> = [
+  { value: "RSC", label: "RSC — regular slotted" },
+  { value: "HSC", label: "HSC — half slotted" },
+  { value: "FOL", label: "FOL — full overlap" },
+  { value: "Tray", label: "Tray" },
+  { value: "Die-cut", label: "Die-cut" },
+  { value: "Pad", label: "Pad" },
+  { value: "Partition", label: "Partition" },
+  { value: "Display", label: "Display" },
+  { value: "Insert", label: "Insert" },
+  { value: "Custom", label: "Custom" },
+];
+
+/** How a style is written on the customer's copy. */
+export const CUSTOM_STYLE_WORDS: Readonly<Record<string, string>> = {
+  RSC: "Regular slotted container (RSC)",
+  HSC: "Half slotted container (HSC)",
+  FOL: "Full overlap container (FOL)",
+  Tray: "Tray",
+  "Die-cut": "Die-cut",
+  Pad: "Pad",
+  Partition: "Partition set",
+  Display: "Display",
+  Insert: "Insert",
+  Custom: "Custom",
+};
+
+/** One-click steps: [work centre key, what]. */
+export const CUSTOM_QUICK_OPS: ReadonlyArray<readonly [string, string]> = [
+  ["wc_cnc", "CNC cut"],
+  ["wc_laser", "Laser cut / etch"],
+  ["wc_flatbed", "Die cut (flatbed)"],
+  ["wc_rotary", "Rotary die cut"],
+  ["wc_ffg", "Print, fold & glue"],
+  ["wc_slitter", "Slit & score"],
+  ["wc_stitch", "Stitch"],
+  ["wc_partition", "Partition assembly"],
+  ["wc_glue", "Glue & tape"],
+  ["wc_assembly", "Hand assembly"],
+  ["wc_pack", "Bundle & pallet"],
+];
+
+/** Typical routings to start from. */
+export const CUSTOM_STARTERS: ReadonlyArray<{
+  readonly label: string;
+  readonly ops: ReadonlyArray<readonly [string, string]>;
+}> = [
+  {
+    label: "RSC on folder-gluer",
+    ops: [
+      ["wc_ffg", "Print, fold & glue"],
+      ["wc_pack", "Bundle & pallet"],
+    ],
+  },
+  {
+    label: "Die-cut box",
+    ops: [
+      ["wc_flatbed", "Die cut (flatbed)"],
+      ["wc_glue", "Glue & tape"],
+      ["wc_pack", "Bundle & pallet"],
+    ],
+  },
+  {
+    label: "Display",
+    ops: [
+      ["wc_cnc", "CNC cut"],
+      ["wc_assembly", "Hand assembly"],
+      ["wc_pack", "Bundle & pallet"],
+    ],
+  },
+  {
+    label: "Partitions",
+    ops: [
+      ["wc_slitter", "Slit & score"],
+      ["wc_partition", "Partition assembly"],
+      ["wc_pack", "Bundle & pallet"],
+    ],
+  },
+  {
+    label: "CNC short run",
+    ops: [
+      ["wc_cnc", "CNC cut"],
+      ["wc_glue", "Glue & tape"],
+      ["wc_pack", "Bundle & pallet"],
+    ],
+  },
+];
+
+/** Extras offered as chips: [what, per]. The cost is typed. */
+export const CUSTOM_EXTRA_CHIPS: ReadonlyArray<readonly [string, "unit" | "job"]> = [
+  ["Hot-melt glue", "unit"],
+  ["Tape", "unit"],
+  ["Ink", "job"],
+  ["Printed label", "unit"],
+  ["Outside service", "job"],
+];
+
+/** A labour + overhead share of cost at or above this flags a labour-heavy job. */
+export const CUSTOM_LABOUR_HEAVY_PCT = 40;
+
+export const newCustomBoardLine = (desc = ""): CustomBoardLine => ({
+  desc,
+  sheetW: 0,
+  sheetL: 0,
+  outs: 1,
+  piecesPerUnit: desc === "Partitions" ? 2 : 1,
+  costPerSheet: null,
+  board: null,
+  msfOverride: null,
+});
+
+/** A new op on a work centre, with its default set-up, speed and counting basis. */
+export const newCustomOp = (rates: CustomRates, workcenterId: string, desc?: string): CustomOp => {
+  const w = rates.workcenters.find((x) => x.key === workcenterId);
+  return {
+    workcenterId,
+    desc: desc ?? w?.name ?? "",
+    setupMin: w?.defaultSetupMin ?? 0,
+    runPerHr: w?.defaultRunPerHr ?? 0,
+    basis: w?.unitLabel === "sheets" ? "sheets" : "units",
+    boardIdx: null,
+    crew: null,
+  };
+};
+
+// ---------------------------------------------------------------------------------------
+// Blank suggestion (calc.js `blank` / `customOutsOnSheet`)
+
+/** Approximate board caliper / score allowance per flute, inches. */
+export const CUSTOM_FLUTE_ALLOW: Readonly<Record<string, number>> = {
+  E: 0.0625,
+  F: 0.0625,
+  B: 0.125,
+  C: 0.1875,
+  A: 0.25,
+  EB: 0.1875,
+  BE: 0.1875,
+  BC: 0.3125,
+  CB: 0.3125,
+};
+export const CUSTOM_GLUE_FLAP = 1.375;
+export const CUSTOM_BLANK_STYLES: ReadonlyArray<string> = ["RSC", "HSC", "FOL", "Tray"];
+
+/**
+ * Suggested blank {w, l} (to the next 1/16") from inside dims for RSC / HSC / FOL / Tray;
+ * null for other styles (draw them in ArtiosCAD). l runs around the box, w flap to flap.
+ */
+export const customSuggestBlank = (
+  style: string,
+  dims: { readonly L: number; readonly W: number; readonly D: number },
+  flute: string | null,
+): { readonly w: number; readonly l: number } | null => {
+  const L = num(dims.L);
+  const W = num(dims.W);
+  const D = num(dims.D);
+  if (!(L > 0 && W > 0) || !(D > 0)) return null;
+  const a =
+    CUSTOM_FLUTE_ALLOW[String(flute || "C").toUpperCase()] ?? (CUSTOM_FLUTE_ALLOW.C as number);
+  const st = style.toUpperCase();
+  let w: number;
+  let l: number;
+  if (st === "RSC") {
+    l = 2 * L + 2 * W + CUSTOM_GLUE_FLAP + 2 * a;
+    w = D + W + 2 * a;
+  } else if (st === "HSC") {
+    l = 2 * L + 2 * W + CUSTOM_GLUE_FLAP + 2 * a;
+    w = D + W / 2 + 1.5 * a;
+  } else if (st === "FOL") {
+    l = 2 * L + 2 * W + CUSTOM_GLUE_FLAP + 2 * a;
+    w = D + 2 * W + 2 * a;
+  } else if (st === "TRAY") {
+    l = L + 2 * D + 2 * a;
+    w = W + 2 * D + 2 * a;
+  } else return null;
+  return { w: ceil16(w), l: ceil16(l) };
+};
+
+/** Blanks that fit on a sheet, either way round (simple grid). */
+export const customOutsOnSheet = (
+  blank: { readonly w: number; readonly l: number } | null,
+  sheetW: number,
+  sheetL: number,
+): number => {
+  if (!blank || !(blank.w > 0) || !(blank.l > 0)) return 0;
+  const a = Math.floor(sheetW / blank.w) * Math.floor(sheetL / blank.l);
+  const b = Math.floor(sheetW / blank.l) * Math.floor(sheetL / blank.w);
+  return Math.max(a, b);
+};
+
+// ---------------------------------------------------------------------------------------
+// Normalize
+
+const isRecord = (v: unknown): v is Record<string, unknown> =>
+  typeof v === "object" && v !== null && !Array.isArray(v);
+const str = (v: unknown, d = ""): string =>
+  typeof v === "string" ? v : typeof v === "number" ? String(v) : d;
+/** A number, or null when blank/missing/invalid. */
+const optNum = (v: unknown): number | null => {
+  if (v === null || v === undefined || v === "") return null;
+  const x = numOr(v, Number.NaN);
+  return Number.isFinite(x) ? x : null;
+};
+const arr = (v: unknown): ReadonlyArray<unknown> => (Array.isArray(v) ? v : []);
+
+const normalizeBoardSpec = (v: unknown): BoardSpec | null => {
+  if (!isRecord(v)) return null;
+  const wall = v.wall === "DW" ? "DW" : "SW";
+  const liner = v.liner === "white" || v.liner === "coated" ? v.liner : "kraft";
+  const upgrades: Record<string, boolean | string> = {};
+  if (isRecord(v.upgrades)) {
+    for (const [k, x] of Object.entries(v.upgrades)) {
+      if (typeof x === "boolean" || typeof x === "string") upgrades[k] = x;
+    }
+  }
+  return {
+    ...(clone(v) as Record<string, unknown>),
+    wall,
+    flute: typeof v.flute === "string" ? v.flute : null,
+    grade: str(v.grade, wall === "SW" ? "ECT32" : "ECT48"),
+    liner,
+    upgrades,
+    supplier: str(v.supplier, "auto") || "auto",
+  } as BoardSpec;
+};
+
+const normalizeLine = (v: unknown): CustomBoardLine => {
+  const o = isRecord(v) ? v : {};
+  return {
+    desc: str(o.desc),
+    sheetW: Math.max(0, num(o.sheetW)),
+    sheetL: Math.max(0, num(o.sheetL)),
+    outs: numOr(o.outs, 1),
+    // rl-erp: blank pieces per unit = 1
+    piecesPerUnit: numOr(o.piecesPerUnit, 1),
+    costPerSheet: optNum(o.costPerSheet),
+    board: normalizeBoardSpec(o.board),
+    msfOverride: optNum(o.msfOverride),
+  };
+};
+
+const normalizeOp = (v: unknown): CustomOp => {
+  const o = isRecord(v) ? v : {};
+  const idx = optNum(o.boardIdx);
+  return {
+    workcenterId: str(o.workcenterId),
+    desc: str(o.desc),
+    setupMin: num(o.setupMin),
+    runPerHr: num(o.runPerHr),
+    basis: o.basis === "sheets" ? "sheets" : "units",
+    boardIdx: o.basis === "sheets" && idx !== null && idx >= 0 ? Math.floor(idx) : null,
+    crew: optNum(o.crew),
+  };
+};
+
+const normalizeExtra = (v: unknown): CustomExtra => {
+  const o = isRecord(v) ? v : {};
+  return {
+    desc: str(o.desc),
+    cost: num(o.cost),
+    per: o.per === "job" ? "job" : "unit",
+    markup: o.markup !== false,
+  };
+};
+
+const normalizeTooling = (v: unknown): CustomTooling => {
+  const o = isRecord(v) ? v : {};
+  return {
+    desc: str(o.desc),
+    cost: num(o.cost),
+    billing: o.billing === "amortize" || o.billing === "absorb" ? o.billing : "separate",
+  };
+};
+
+// ---------------------------------------------------------------------------------------
+// Costing (calc.js quoteOne)
+
+export type CustomCostSource = "override" | "book" | "manual" | "none";
+
+export const CUSTOM_COST_SOURCE_TEXT: Readonly<Record<CustomCostSource, string>> = {
+  override: "your price",
+  book: "price book, to size",
+  manual: "your $/MSF, to size",
+  none: "no price yet",
+};
+
+const sqftOf = (w: number, l: number) => (num(w) * num(l)) / 144;
+
+/** Sheets incl. waste for `qty` units: ⌈qty × pieces ÷ outs × (1 + waste %)⌉. */
+export const customLineSheets = (line: CustomBoardLine, qty: number, wastePct: number): number => {
+  const outs = line.outs > 0 ? line.outs : 1;
+  const ppu = line.piecesPerUnit;
+  if (!(qty > 0) || !(ppu > 0)) return 0;
+  return Math.ceil(((qty * ppu) / outs) * (1 + wastePct / 100) - 1e-9);
+};
+
+/** The board with the line's sheet size (width = the shorter side) for the books' size adders. */
+const sizedSpec = (line: CustomBoardLine, spec: BoardSpec): BoardSpec =>
+  line.sheetW > 0 && line.sheetL > 0
+    ? {
+        ...spec,
+        sheetW: Math.min(line.sheetW, line.sheetL),
+        sheetL: Math.max(line.sheetW, line.sheetL),
+      }
+    : spec;
+
+export interface CustomLineCost {
+  readonly costPerSheet: number;
+  readonly source: CustomCostSource;
+  /** CAD per MSF used (book or typed), when priced by area. */
+  readonly perMSF: number | null;
+  /** Per-order board set-up, CAD (price books only). */
+  readonly setup: number;
+  readonly resolution: BoardResolution | null;
+}
+
+/** Cost per sheet (CAD) of one board line for an order of `msf` of it. */
+export const customLineSheetCost = (
+  line: CustomBoardLine,
+  ctx: QuotingContext,
+  msf: number,
+): CustomLineCost => {
+  if (line.costPerSheet !== null && line.costPerSheet > 0) {
+    return {
+      costPerSheet: line.costPerSheet,
+      source: "override",
+      perMSF: null,
+      setup: 0,
+      resolution: null,
+    };
+  }
+  const area = sqftOf(line.sheetW, line.sheetL);
+  if (line.msfOverride !== null && line.msfOverride > 0) {
+    return {
+      costPerSheet: (line.msfOverride * area) / 1000,
+      source: "manual",
+      perMSF: line.msfOverride,
+      setup: 0,
+      resolution: null,
+    };
+  }
+  if (line.board) {
+    const res = ctx.board.resolve(sizedSpec(line, line.board), msf);
+    if (res.ok) {
+      return {
+        costPerSheet: (res.perMSFCAD * area) / 1000,
+        source: "book",
+        perMSF: res.perMSFCAD,
+        setup: Math.max(0, num(res.setupCharge)),
+        resolution: res,
+      };
+    }
+    return { costPerSheet: 0, source: "none", perMSF: null, setup: 0, resolution: res };
+  }
+  return { costPerSheet: 0, source: "none", perMSF: null, setup: 0, resolution: null };
+};
+
+/** Hours on the work centre (elapsed): set-up + units ÷ run per hour. */
+export const customOpHours = (op: CustomOp, qty: number, sheets: number): number => {
+  const units = op.basis === "sheets" ? sheets : qty;
+  return op.setupMin / 60 + (op.runPerHr > 0 ? units / op.runPerHr : 0);
+};
+
+/** The sheets an op runs: one board line (`boardIdx`) or all of them. */
+export const customOpSheets = (op: CustomOp, sheetsByLine: ReadonlyArray<number>): number => {
+  if (op.boardIdx !== null && sheetsByLine[op.boardIdx] !== undefined) {
+    return sheetsByLine[op.boardIdx] as number;
+  }
+  return sheetsByLine.reduce((a, b) => a + b, 0);
+};
+
+/** Rate factor when an op's crew differs from the work centre's standard crew. */
+export const customCrewFactor = (op: CustomOp, w: CustomWorkCentre | undefined): number => {
+  const oc = op.crew ?? 0;
+  const wcc = (w?.crew ?? 0) || 1;
+  return oc > 0 ? oc / wcc : 1;
+};
+
+export interface CustomBreak {
+  readonly qty: number;
+  readonly sheets: number;
+  readonly sqft: number;
+  readonly boardCost: number;
+  readonly labourHrs: number;
+  readonly crewHrs: number;
+  readonly labourCost: number;
+  readonly overheadCost: number;
+  readonly extrasCost: number;
+  readonly toolingCost: number;
+  readonly freightCost: number;
+  readonly totalCost: number;
+  readonly unitCost: number;
+  readonly price: number;
+  readonly unitPrice: number;
+  readonly minApplied: boolean;
+  readonly toolingSeparate: number;
+  readonly freightSeparate: number;
+  readonly labourSharePct: number;
+  readonly marginPct: number;
+  readonly lines: ReadonlyArray<{
+    readonly sheets: number;
+    readonly costPerSheet: number;
+    readonly source: CustomCostSource;
+    readonly perMSF: number | null;
+    readonly setup: number;
+    readonly cost: number;
+    readonly sqft: number;
+    readonly msf: number;
+    readonly resolution: BoardResolution | null;
+  }>;
+  readonly opsDetail: ReadonlyArray<{
+    readonly hrs: number;
+    readonly crewHrs: number;
+    readonly rate: number;
+    readonly cost: number;
+  }>;
+}
+
+const effective = (I: CustomInputs, R: CustomRates, ctx: QuotingContext) => ({
+  wastePct: Math.max(0, I.wastePct ?? R.defaultWastePct),
+  marginPct: Math.min(95, I.marginPct ?? R.defaultMarginPct),
+  overheadPct: Math.max(0, I.overheadPct ?? ctx.settings.overheadPct),
+});
+
+/** One quantity break (calc.js `quoteOne`). */
+export const customBreak = (
+  I: CustomInputs,
+  R: CustomRates,
+  ctx: QuotingContext,
+  qtyIn: number,
+): CustomBreak => {
+  const qty = num(qtyIn);
+  const eff = effective(I, R, ctx);
+  const margin = eff.marginPct / 100;
+
+  const lines = I.board.map((ln) => {
+    const sheets = customLineSheets(ln, qty, eff.wastePct);
+    const sqft = sheets * sqftOf(ln.sheetW, ln.sheetL);
+    const c = customLineSheetCost(ln, ctx, sqft / 1000);
+    const setup = sheets > 0 ? c.setup : 0;
+    return {
+      sheets,
+      costPerSheet: c.costPerSheet,
+      source: c.source,
+      perMSF: c.perMSF,
+      setup,
+      cost: sheets * c.costPerSheet + setup,
+      sqft,
+      msf: sqft / 1000,
+      resolution: c.resolution,
+    };
+  });
+  const sheetsByLine = lines.map((l) => l.sheets);
+  const sheets = sheetsByLine.reduce((a, b) => a + b, 0);
+  const boardCost = lines.reduce((a, l) => a + l.cost, 0);
+  const sqft = lines.reduce((a, l) => a + l.sqft, 0);
+
+  const opsDetail = I.ops.map((op) => {
+    const w = R.workcenters.find((x) => x.key === op.workcenterId);
+    const hrs = customOpHours(op, qty, customOpSheets(op, sheetsByLine));
+    const f = customCrewFactor(op, w);
+    const crew = op.crew !== null && op.crew > 0 ? op.crew : (w?.crew ?? 0) || 1;
+    const ratePerHr = w?.ratePerHr ?? 0;
+    // hrs × rate × factor, in rl-erp's order (floating point can move a cent otherwise)
+    return { hrs, crewHrs: hrs * crew, rate: ratePerHr * f, cost: hrs * ratePerHr * f };
+  });
+  const labourHrs = opsDetail.reduce((a, o) => a + o.hrs, 0);
+  const crewHrs = opsDetail.reduce((a, o) => a + o.crewHrs, 0);
+  const labourCost = opsDetail.reduce((a, o) => a + o.cost, 0);
+  const overheadCost = (labourCost * eff.overheadPct) / 100;
+
+  let extrasMarkup = 0;
+  let extrasPass = 0;
+  for (const x of I.extras) {
+    const c = x.cost * (x.per === "job" ? 1 : qty);
+    if (x.markup) extrasMarkup += c;
+    else extrasPass += c;
+  }
+  const extrasCost = extrasMarkup + extrasPass;
+
+  let toolAmort = 0;
+  let toolAbsorb = 0;
+  let toolingSeparate = 0;
+  for (const t of I.tooling) {
+    if (t.billing === "amortize") toolAmort += t.cost;
+    else if (t.billing === "absorb") toolAbsorb += t.cost;
+    else toolingSeparate += t.cost;
+  }
+  const toolingCost = toolAmort + toolAbsorb;
+
+  const freightCost = I.freight.billing === "include" ? I.freight.cost : 0;
+  const freightSeparate = I.freight.billing === "include" ? 0 : I.freight.cost;
+
+  const totalCost = boardCost + labourCost + overheadCost + extrasCost + toolingCost + freightCost;
+  const marginBase = boardCost + labourCost + overheadCost + extrasMarkup;
+  const passThrough = extrasPass + toolAmort + freightCost;
+
+  let calcPrice = qty > 0 ? marginBase / (1 - margin) + passThrough : 0;
+  let unitPrice = qty > 0 ? roundUnitPrice(calcPrice / qty) : 0;
+  calcPrice = r2(unitPrice * qty);
+  let minApplied = false;
+  const minOrder = num(R.minOrderCharge);
+  if (qty > 0 && minOrder > 0 && calcPrice < minOrder) {
+    calcPrice = r2(minOrder);
+    unitPrice = r4(minOrder / qty);
+    minApplied = true;
+  }
+
+  return {
+    qty,
+    sheets,
+    sqft: r2(sqft),
+    boardCost: r2(boardCost),
+    labourHrs: r2(labourHrs),
+    crewHrs: r2(crewHrs),
+    labourCost: r2(labourCost),
+    overheadCost: r2(overheadCost),
+    extrasCost: r2(extrasCost),
+    toolingCost: r2(toolingCost),
+    freightCost: r2(freightCost),
+    totalCost: r2(totalCost),
+    unitCost: qty > 0 ? r4(totalCost / qty) : 0,
+    price: calcPrice,
+    unitPrice,
+    minApplied,
+    toolingSeparate: r2(toolingSeparate),
+    freightSeparate: r2(freightSeparate),
+    labourSharePct: totalCost > 0 ? r2(((labourCost + overheadCost) / totalCost) * 100) : 0,
+    marginPct: calcPrice > 0 ? r2(((calcPrice - totalCost) / calcPrice) * 100) : 0,
+    lines: lines.map((l) => ({
+      ...l,
+      costPerSheet: r4(l.costPerSheet),
+      cost: r2(l.cost),
+      sqft: r2(l.sqft),
+    })),
+    opsDetail: opsDetail.map((o) => ({
+      hrs: r4(o.hrs),
+      crewHrs: r4(o.crewHrs),
+      rate: r2(o.rate),
+      cost: r2(o.cost),
+    })),
+  };
+};
+
+/** Quantities to price: positive, unique, in the order typed (as rl-erp). */
+const quantities = (I: CustomInputs) => [
+  ...new Set(I.columns.values.map(num).filter((x) => x > 0)),
+];
+
+// ---------------------------------------------------------------------------------------
+// Result
+
+const ROWS: ReadonlyArray<CalcRow> = [
+  { key: "sheets", label: "Sheets incl. waste", fmt: "int", section: "Quantities" },
+  { key: "sqft", label: "Board sq ft", fmt: "int" },
+  { key: "labourHrs", label: "Labour hours", fmt: "num" },
+  {
+    key: "crewHrs",
+    label: "Person-hours",
+    fmt: "num",
+    hint: "Hours × crew on each step",
+  },
+  { key: "boardCost", label: "Board", fmt: "money", section: "Cost" },
+  { key: "labourCost", label: "Labour & machine", fmt: "money" },
+  { key: "overheadCost", label: "Overhead", fmt: "money" },
+  { key: "extrasCost", label: "Extras", fmt: "money" },
+  { key: "toolingCost", label: "Tooling in price", fmt: "money" },
+  { key: "freightCost", label: "Freight in price", fmt: "money" },
+  { key: "totalCost", label: "Total cost", fmt: "money", strong: true },
+  { key: "unitCost", label: "Cost per unit", fmt: "money4" },
+  {
+    key: "labourSharePct",
+    label: "Labour share",
+    fmt: "pct",
+    hint: `Labour and overhead as a share of cost; ${CUSTOM_LABOUR_HEAVY_PCT}% or more is labour-heavy`,
+  },
+  { key: "unitPrice", label: "Unit price", fmt: "money4", strong: true, section: "Price" },
+  { key: "marginPct", label: "Margin", fmt: "pct" },
+  { key: "price", label: "Total price", fmt: "money", strong: true },
+  { key: "separate", label: "Billed separately", fmt: "money" },
+];
+
+const toolingKind = (desc: string): OneTimeCharge["kind"] =>
+  /plate/i.test(desc) ? "plates" : /\bdie\b/i.test(desc) ? "die" : "tooling";
+
+const lineName = (ln: CustomBoardLine, i: number) => ln.desc || `Board line ${i + 1}`;
+
+const boardLabelOf = (ln: CustomBoardLine, ctx: QuotingContext) =>
+  ln.board ? ctx.board.label(ln.board) : "";
+
+const orderSheetsFor = (
+  I: CustomInputs,
+  b: CustomBreak,
+  ctx: QuotingContext,
+  wastePct: number,
+): ReadonlyArray<OrderSheet> =>
+  I.board.flatMap((ln, i) => {
+    const l = b.lines[i];
+    if (!l || !(ln.sheetW > 0 && ln.sheetL > 0) || l.sheets <= 0) return [];
+    const outs = ln.outs > 0 ? ln.outs : 1;
+    const sheetsNet = Math.ceil((b.qty * ln.piecesPerUnit) / outs - 1e-9);
+    return [
+      {
+        key: `line${i}`,
+        label: lineName(ln, i),
+        sheetW: ln.sheetW,
+        sheetL: ln.sheetL,
+        up: outs,
+        piecesPerUnit: ln.piecesPerUnit,
+        oversPct: wastePct,
+        sheetsNet,
+        sheets: l.sheets,
+        msf: (l.sheets * sqftOf(ln.sheetW, ln.sheetL)) / 1000,
+        boardLabel: boardLabelOf(ln, ctx) || ln.desc,
+        yieldPct: null,
+      },
+    ];
+  });
+
+/** Column values: the rows, plus per-line / per-op details the form shows as live hints. */
+const columnValues = (b: CustomBreak): Record<string, number | string | null> => {
+  const v: Record<string, number | string | null> = {
+    sheets: b.sheets,
+    sqft: b.sqft,
+    labourHrs: b.labourHrs,
+    crewHrs: b.crewHrs,
+    boardCost: b.boardCost,
+    labourCost: b.labourCost,
+    overheadCost: b.overheadCost,
+    extrasCost: b.extrasCost,
+    toolingCost: b.toolingCost,
+    freightCost: b.freightCost,
+    totalCost: b.totalCost,
+    unitCost: b.unitCost,
+    labourSharePct: b.labourSharePct,
+    unitPrice: b.unitPrice,
+    marginPct: b.marginPct,
+    price: b.price,
+    separate:
+      b.toolingSeparate + b.freightSeparate > 0 ? r2(b.toolingSeparate + b.freightSeparate) : null,
+    minApplied: b.minApplied ? 1 : 0,
+  };
+  b.lines.forEach((l, i) => {
+    v[`board.${i}.sheets`] = l.sheets;
+    v[`board.${i}.cost`] = l.cost;
+    v[`board.${i}.costPerSheet`] = l.costPerSheet;
+    v[`board.${i}.perMSF`] = l.perMSF === null ? null : r2(l.perMSF);
+    v[`board.${i}.setup`] = r2(l.setup);
+    v[`board.${i}.source`] = l.source;
+    v[`board.${i}.label`] = l.resolution?.ok ? l.resolution.label : null;
+  });
+  b.opsDetail.forEach((o, i) => {
+    v[`ops.${i}.hrs`] = o.hrs;
+    v[`ops.${i}.crewHrs`] = o.crewHrs;
+    v[`ops.${i}.rate`] = o.rate;
+    v[`ops.${i}.cost`] = o.cost;
+  });
+  return v;
+};
+
+const calc = (I: CustomInputs, ctx: QuotingContext): CalcResult => {
+  const R = customRates(ctx);
+  const eff = effective(I, R, ctx);
+  const warnings: Array<string> = [];
+  const qtys = quantities(I);
+  const breaks = qtys.map((q) => customBreak(I, R, ctx, q));
+
+  const columns: Array<CalcColumn> = breaks.map((b) => ({
+    key: `q${b.qty}`,
+    label: columnLabel("qty", b.qty),
+    qty: b.qty,
+    sqft: b.sqft,
+    msf: r4(b.sqft / 1000),
+    costPerPc: b.unitCost,
+    pricePerPc: b.unitPrice,
+    total: b.price,
+    marginPct: b.marginPct,
+    labourHrs: b.labourHrs,
+    values: columnValues(b),
+    orderSheets: orderSheetsFor(I, b, ctx, eff.wastePct),
+  }));
+
+  // Warnings
+  if (!I.board.length && !I.ops.length && !I.extras.length) {
+    warnings.push("Add a board line, an operation or an extra to price this quote.");
+  }
+  const top = breaks.reduce<CustomBreak | null>(
+    (a, b) => (a === null || b.qty > a.qty ? b : a),
+    null,
+  );
+  I.board.forEach((ln, i) => {
+    const name = lineName(ln, i);
+    if (ln.costPerSheet !== null && ln.costPerSheet > 0) return;
+    if (!(ln.sheetW > 0 && ln.sheetL > 0)) {
+      warnings.push(`${name}: enter the sheet size, or type a $/sheet.`);
+      return;
+    }
+    if (ln.msfOverride !== null && ln.msfOverride > 0) return;
+    if (!ln.board) {
+      warnings.push(`${name}: no price yet. Pick a board or type a $/sheet.`);
+      return;
+    }
+    const res = top?.lines[i]?.resolution;
+    if (res && !res.ok) {
+      warnings.push(
+        `${name}: no board price (${res.reason ?? "not found"}). Type a $/MSF or $/sheet.`,
+      );
+    }
+    for (const w of res?.warnings ?? []) warnings.push(`${name}: ${w}`);
+  });
+  I.ops.forEach((op, i) => {
+    const name = op.desc || `Operation ${i + 1}`;
+    if (!op.workcenterId) warnings.push(`${name}: pick a work centre.`);
+    else if (!R.workcenters.some((w) => w.key === op.workcenterId)) {
+      warnings.push(`${name}: work centre "${op.workcenterId}" is not in the rate table.`);
+    }
+    if (op.basis === "sheets" && !I.board.length) {
+      warnings.push(`${name}: counted per sheet, but the quote has no board lines.`);
+    }
+  });
+  const heavy = breaks.find((b) => b.labourSharePct >= CUSTOM_LABOUR_HEAVY_PCT);
+  if (heavy) {
+    warnings.push(
+      `Labour-heavy job: labour and overhead are ${Math.round(heavy.labourSharePct)}% of cost at ${intText(heavy.qty)} (${heavy.labourHrs.toFixed(1)} h). The run rates matter more than the board price; check them with the floor.`,
+    );
+  }
+  const minHit = breaks.filter((b) => b.minApplied);
+  if (minHit.length) {
+    warnings.push(
+      `Minimum order charge ($${R.minOrderCharge.toFixed(2)}) applies at ${minHit.map((b) => intText(b.qty)).join(", ")}.`,
+    );
+  }
+
+  // One-time charges
+  const oneTime: Array<OneTimeCharge> = [];
+  I.tooling.forEach((t, i) => {
+    if (t.billing === "separate" && t.cost > 0) {
+      oneTime.push({
+        key: `tooling${i}`,
+        label: t.desc || "Tooling",
+        amount: r2(t.cost),
+        kind: toolingKind(t.desc),
+      });
+    }
+  });
+  if (I.freight.billing === "separate" && I.freight.cost > 0) {
+    oneTime.push({
+      key: "freight",
+      label: "Freight, per delivery",
+      amount: r2(I.freight.cost),
+      kind: "freight",
+    });
+  }
+
+  // Summary
+  const summary: Array<{ label: string; value: string }> = [];
+  const d = I.dims;
+  if (d.L > 0 && d.W > 0) {
+    summary.push({
+      label: "Inside",
+      value: `${dimsText(...[d.L, d.W, d.D].filter((x) => x > 0))} in`,
+    });
+  }
+  if (I.blank)
+    summary.push({ label: "Blank", value: `${frac(I.blank.w)} × ${frac(I.blank.l)} in` });
+  summary.push({
+    label: "Margin · waste · overhead",
+    value: `${eff.marginPct}% · ${eff.wastePct}% · ${eff.overheadPct}% on labour`,
+  });
+  I.board.forEach((ln, i) => {
+    const l = top?.lines[i];
+    const size =
+      ln.sheetW > 0 && ln.sheetL > 0 ? `${frac(ln.sheetW)} × ${frac(ln.sheetL)}` : "no size";
+    const label = boardLabelOf(ln, ctx);
+    const price = l
+      ? `${CUSTOM_COST_SOURCE_TEXT[l.source]} $${l.costPerSheet.toFixed(4)}/sheet${l.perMSF !== null ? ` ($${l.perMSF.toFixed(2)}/MSF)` : ""}`
+      : "";
+    summary.push({
+      label: lineName(ln, i),
+      value: [label, size, `${ln.outs > 0 ? ln.outs : 1} out`, price].filter(Boolean).join(" · "),
+    });
+  });
+  if (R.minOrderCharge > 0) {
+    summary.push({ label: "Minimum order", value: `$${R.minOrderCharge.toFixed(2)}` });
+  }
+
+  return {
+    columns,
+    rows: ROWS,
+    summary,
+    warnings: [...new Set(warnings)],
+    nearBreaks: [],
+    oneTime,
+    alternatives: [],
+  };
+};
+
+// ---------------------------------------------------------------------------------------
+// Describe and spec
+
+const dimsOf = (I: CustomInputs) =>
+  I.dims.L > 0 && I.dims.W > 0 ? { length: I.dims.L, width: I.dims.W, depth: I.dims.D } : null;
+
+/** "Box: C flute · 32 ECT" per board line (rl-erp boardDesc). */
+const materialLines = (I: CustomInputs, ctx: QuotingContext) =>
+  I.board.map((ln) => [ln.desc, boardLabelOf(ln, ctx)].filter(Boolean).join(": ")).filter(Boolean);
+
+const describe = (I: CustomInputs, ctx: QuotingContext): QuoteDescription => {
+  const dims = dimsOf(I);
+  const dimText = dims
+    ? `${dimsText(...[dims.length, dims.width, dims.depth].filter((x) => x > 0))} ID`
+    : "";
+  const words = CUSTOM_STYLE_WORDS[I.style] ?? I.style;
+  const material = materialLines(I, ctx);
+  const labels = [...new Set(I.board.map((ln) => boardLabelOf(ln, ctx)).filter(Boolean))];
+  return {
+    title: [I.style || "Custom", dimText].filter(Boolean).join(" "),
+    dims,
+    dimsAre: dims ? "ID" : null,
+    lines: [
+      [words, dims ? `${dimText.replace(/ ID$/, "")} in (inside)` : ""].filter(Boolean).join(" · "),
+      ...(material.length ? [`Material: ${material.join("; ")}`] : []),
+    ].filter(Boolean),
+    boardLabel: labels.length ? labels.join("; ") : null,
+  };
+};
+
+const toSpec = (I: CustomInputs, column: CalcColumn, ctx: QuotingContext): SpecDraft => {
+  const R = customRates(ctx);
+  const eff = effective(I, R, ctx);
+  const b = customBreak(I, R, ctx, column.qty);
+  const sheetsByLine = b.lines.map((l) => l.sheets);
+  const first = I.board[0];
+  const route: Array<SpecRouteDraft> = I.ops.map((op, i) => {
+    const w = R.workcenters.find((x) => x.key === op.workcenterId);
+    return {
+      machineKey: op.workcenterId,
+      label: op.desc || w?.name || `Step ${i + 1}`,
+      setupMinutes: op.setupMin,
+      runPerHour: op.runPerHr,
+      basis: op.basis === "sheets" ? "sheets" : "pieces",
+      operators: op.crew !== null && op.crew > 0 ? op.crew : (w?.crew ?? 0) || 1,
+      machineCode: w?.machineCode ?? null,
+    };
+  });
+  const dims = dimsOf(I);
+  const notes: Array<string> = [];
+  notes.push(
+    `Style: ${I.style}${
+      dims
+        ? ` · inside ${[I.dims.L, I.dims.W, I.dims.D]
+            .filter((x) => x > 0)
+            .map(frac)
+            .join(" × ")} in`
+        : ""
+    }${I.blank ? ` · blank ${frac(I.blank.w)} × ${frac(I.blank.l)}` : ""}`,
+  );
+  I.board.forEach((ln, i) => {
+    notes.push(
+      `Board ${i + 1}: ${[ln.desc, boardLabelOf(ln, ctx)].filter(Boolean).join(" — ")}${ln.sheetW > 0 ? ` ${frac(ln.sheetW)}×${frac(ln.sheetL)}` : ""} · ${ln.outs > 0 ? ln.outs : 1} out · ${ln.piecesPerUnit} pc/unit · ${intText(sheetsByLine[i] ?? 0)} sheets incl. waste`,
+    );
+  });
+  I.ops.forEach((op, i) => {
+    const o = b.opsDetail[i];
+    if (o) notes.push(`Step ${i + 1}: ${op.desc || op.workcenterId} · ${o.hrs.toFixed(2)} h`);
+  });
+  if (I.extras.length) {
+    notes.push(
+      `Extras: ${I.extras.map((x) => `${x.desc || "extra"} (${x.per === "job" ? "per job" : "per unit"})`).join("; ")}`,
+    );
+  }
+  if (I.tooling.length)
+    notes.push(`Tooling: ${I.tooling.map((t) => t.desc || "tooling").join("; ")}`);
+  const blankW = I.blank?.w ?? first?.sheetW ?? 0;
+  const blankL = I.blank?.l ?? first?.sheetL ?? 0;
+  const d = describe(I, ctx);
+  return {
+    style: I.style || "Custom",
+    description: d.title,
+    lengthIn: I.dims.L,
+    widthIn: I.dims.W,
+    depthIn: I.dims.D,
+    blankWidthIn: blankW,
+    blankLengthIn: blankL,
+    numberUp: first && first.outs > 0 ? first.outs : 1,
+    dieCut: I.style === "Die-cut",
+    printed: false,
+    colours: 0,
+    board: first?.board ?? null,
+    boardLabel: d.boardLabel,
+    route,
+    sheets: orderSheetsFor(I, b, ctx, eff.wastePct),
+    jobNotes: notes,
+  };
+};
+
+// ---------------------------------------------------------------------------------------
+// Engine
+
+/** The custom rate table in use: saved values merged over the placeholders. */
+export const customRates = (ctx: QuotingContext): CustomRates =>
+  mergeRates(CUSTOM_DEFAULT_RATES, ctx.savedRates("custom"));
+
+const defaults = (ctx: QuotingContext): CustomInputs => {
+  const R = customRates(ctx);
+  return {
+    columns: { mode: "qty", values: [...R.columns] },
+    style: "Custom",
+    dims: { L: 0, W: 0, D: 0 },
+    blank: null,
+    board: [newCustomBoardLine()],
+    ops: [],
+    extras: [],
+    tooling: [],
+    freight: { cost: 0, billing: "separate" },
+    wastePct: R.defaultWastePct,
+    marginPct: R.defaultMarginPct,
+    overheadPct: null,
+  };
+};
+
+const normalize = (raw: unknown, ctx: QuotingContext): CustomInputs => {
+  const d = defaults(ctx);
+  if (!isRecord(raw)) return d;
+  const dims = isRecord(raw.dims) ? raw.dims : {};
+  const blank =
+    isRecord(raw.blank) && num(raw.blank.w) > 0 && num(raw.blank.l) > 0
+      ? { w: num(raw.blank.w), l: num(raw.blank.l) }
+      : null;
+  const freight = isRecord(raw.freight) ? raw.freight : {};
+  const columns = normalizeColumns(raw.columns, d.columns);
+  return {
+    columns: { mode: "qty", values: columns.values },
+    style: str(raw.style, d.style) || d.style,
+    dims: {
+      L: Math.max(0, num(dims.L)),
+      W: Math.max(0, num(dims.W)),
+      D: Math.max(0, num(dims.D)),
+    },
+    blank,
+    board: Array.isArray(raw.board) ? raw.board.map(normalizeLine) : d.board,
+    ops: arr(raw.ops).map(normalizeOp),
+    extras: arr(raw.extras).map(normalizeExtra),
+    tooling: arr(raw.tooling).map(normalizeTooling),
+    freight: {
+      cost: num(freight.cost),
+      billing: freight.billing === "include" ? "include" : "separate",
+    },
+    wastePct: "wastePct" in raw ? optNum(raw.wastePct) : d.wastePct,
+    marginPct: "marginPct" in raw ? optNum(raw.marginPct) : d.marginPct,
+    overheadPct: optNum(raw.overheadPct),
+  };
+};
+
+export const customEngine: QuoteEngine<CustomInputs> = {
+  id: "custom",
+  title: "Custom (free-form)",
+  sub: "Any board, operations and extras",
+  group: "Other",
+  order: 200,
+  ratesKey: "custom",
+  columnModes: ["qty"],
+  unit: "units",
+  defaults,
+  normalize,
+  calc,
+  describe,
+  toSpec,
+  defaultRates: () => clone(CUSTOM_DEFAULT_RATES),
+  rates: customRates,
+};

@@ -28,6 +28,7 @@ import { EstimatingHandlers } from "./estimating/handlers.ts";
 import { InvoiceHandlers } from "./invoicing/handlers.ts";
 import { ProductionHandlers } from "./production/handlers.ts";
 import { PurchasingHandlers } from "./purchasing/handlers.ts";
+import { QuoteHandlers } from "./quoting/handlers.ts";
 import { ReferenceHandlers } from "./reference/handlers.ts";
 import { SalesOrderHandlers } from "./sales/handlers.ts";
 import { backdateSeeded } from "./seed/backdate.ts";
@@ -60,6 +61,7 @@ const SeedHandlers = Layer.mergeAll(
   StockHandlers,
   DespatchHandlers,
   InvoiceHandlers,
+  QuoteHandlers,
 ).pipe(
   Layer.provide(SharedLive),
   Layer.merge(

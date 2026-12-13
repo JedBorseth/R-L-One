@@ -1,0 +1,479 @@
+import { describe, expect, it } from "vitest";
+import type { BoardSpec } from "../../src/Quote.ts";
+import type { BoardPricer, BoardResolution } from "../../src/quoting/board.ts";
+import { DEFAULT_SETTINGS } from "../../src/quoting/common.ts";
+import {
+  type BoxesInputs,
+  boxesRates,
+  boxGeometry,
+  diecutEngine,
+  padEngine,
+  priceSlottedPiece,
+  slottedEngine,
+  specialtyEngine,
+  trayEngine,
+  wrapEngine,
+} from "../../src/quoting/types/boxes.ts";
+import type { QuotingContext } from "../../src/quoting/types.ts";
+
+/**
+ * Box engines with made-up rates and a made-up board book (ZZ codes). Every expectation is
+ * worked by hand from the formulas in rl-erp's boxpad.js (see the comments).
+ */
+
+// A made-up book: $600/MSF under 20 MSF, $500/MSF from 20 MSF; $25 set-up under 5 MSF.
+const TIERS = [
+  { key: "t1", label: "Under 20 MSF", minMsf: 0 },
+  { key: "t2", label: "20 MSF and up", minMsf: 20 },
+];
+const fakePricer = (opts: { readonly fail?: boolean } = {}): BoardPricer => {
+  const resolve = (spec: BoardSpec, msf: number): BoardResolution => {
+    const t = msf >= 20 ? 1 : 0;
+    const perMSF = t === 1 ? 500 : 600;
+    return {
+      ok: !opts.fail,
+      bookCode: "ZZBOOK",
+      supplier: "ZZ Board",
+      currency: "CAD",
+      tier: TIERS[t] ?? null,
+      basePerMSF: perMSF,
+      adders: [],
+      surchargePct: 0,
+      perMSF,
+      perMSFCAD: opts.fail ? 0 : perMSF,
+      setupCharge: msf < 5 ? 25 : 0,
+      label: `ZZ ${spec.grade}`,
+      warnings: [],
+      ...(opts.fail ? { reason: "No ZZ book sells it" } : {}),
+      nextTier: t === 0 ? { ...(TIERS[1] as (typeof TIERS)[number]), perMSFCAD: 500 } : null,
+    };
+  };
+  return {
+    books: [],
+    resolve,
+    compare: (spec, msf) => [resolve(spec, msf)],
+    label: (spec) => `${spec.flute} flute ${spec.grade}`,
+    grades: () => [],
+    flutes: () => [],
+    upgrades: () => [],
+  };
+};
+
+// Made-up rates: no benefits, round machine numbers.
+const RATES = {
+  machines: [
+    {
+      key: "aopack",
+      wages: 100,
+      glue: 0,
+      dies: 0,
+      hydro: 0,
+      ink: 0,
+      setupHrs: 0.5,
+      pcsPerHr: 500,
+      machineCode: "ZZAO",
+    },
+    { key: "gluing", wages: 60, glue: 0, dies: 0, hydro: 0, ink: 0, setupHrs: 0.25, pcsPerHr: 600 },
+    {
+      key: "jumboprint",
+      wages: 120,
+      glue: 0,
+      dies: 0,
+      hydro: 0,
+      ink: 50,
+      setupHrs: 1,
+      pcsPerHr: 600,
+    },
+    { key: "jumbo", wages: 120, glue: 0, dies: 0, hydro: 0, ink: 0, setupHrs: 0.5, pcsPerHr: 600 },
+    {
+      key: "guillotine",
+      wages: 60,
+      glue: 0,
+      dies: 0,
+      hydro: 0,
+      ink: 0,
+      setupHrs: 0.25,
+      pcsPerHr: 3000,
+    },
+    { key: "rotary", wages: 150, noBen: true, setupHrs: 0.5, pcsPerHr: 3000, pcsPerHrDW: 1500 },
+    { key: "flatbed", wages: 60, noBen: true, setupHrs: 0.5, pcsPerHr: 600, pcsPerHrDW: 300 },
+  ],
+  wasteNormal: 1.05,
+  wasteSmall: 1.2,
+  smallPriceX: 1.2,
+  smallRun: { light: 25, heavy: 40, rule: "grade" },
+  printMaterialPct: 5,
+  printSetupMinPerColour: 15,
+  inkPerMSF: 10,
+  padCustomSetup: 100,
+  stripPerPc: 0.04,
+  bandPerPc: 0.02,
+};
+
+const makeCtx = (
+  opts: { readonly fail?: boolean; readonly rates?: unknown } = {},
+): QuotingContext => ({
+  settings: {
+    ...DEFAULT_SETTINGS,
+    benefits: { cpp: 0, ei: 0, wcb: 0, holidays: 0, stat: 0, misc: 0 },
+    oversPct: 3,
+    usdSell: 1.25,
+    nearBreakPct: 15,
+  },
+  savedRates: (key) => (key === "boxes" ? (opts.rates ?? RATES) : undefined),
+  board: fakePricer(opts),
+  today: "2026-12-12",
+});
+const ctx = makeCtx();
+const R = boxesRates(RATES);
+const C_SW: BoardSpec = {
+  wall: "SW",
+  flute: "C",
+  grade: "ECT32",
+  liner: "kraft",
+  upgrades: {},
+  supplier: "auto",
+};
+
+const slotted = (patch: Partial<BoxesInputs> = {}) =>
+  slottedEngine.normalize({ ...slottedEngine.defaults(ctx), board: C_SW, ...patch }, ctx);
+const geometry = (inp: BoxesInputs) => boxGeometry(inp, R, ctx.settings, "");
+
+describe("blank sizes from inside sizes and the flute allowances", () => {
+  // C flute: length and width +3/16, depth +3/8, caliper 5/32.
+  it("RSC 12 × 9 × 13 ID, glue tab 1 5/8", () => {
+    const g = geometry(slotted({ L: 12, W: 9, D: 13, glueTab: 1.625 }));
+    // l = 1.625 + 2(12 3/16) + 2(9 3/16) = 44 3/8; w = (13 + 3/8) + 2 × (9 3/16)/2 = 22 9/16
+    expect(g.blank.l).toBeCloseTo(44.375, 9);
+    expect(g.blank.w).toBeCloseTo(22.5625, 9);
+  });
+  it("HSC has one flap and one depth score; FOL full-width flaps; a sleeve neither", () => {
+    const w = (flaps: BoxesInputs["flaps"]) => geometry(slotted({ flaps })).blank.w;
+    expect(w("HSC")).toBeCloseTo(13 + 0.1875 + 9.1875 / 2, 9);
+    expect(w("FOL")).toBeCloseTo(13.375 + 2 * 9.1875, 9);
+    expect(w("SLEEVE")).toBeCloseTo(13, 9);
+  });
+  it("OD converts with 2 calipers on L and W and the flap layers on D, giving the same blank", () => {
+    const id = slotted();
+    const g = geometry(id);
+    expect(g.dims?.od).toEqual({ L: 12.3125, W: 9.3125, D: 13.625 });
+    const od = slotted({ dimsAre: "OD", L: 12.3125, W: 9.3125, D: 13.625 });
+    expect(geometry(od).blank.w).toBeCloseTo(g.blank.w, 9);
+    expect(geometry(od).blank.l).toBeCloseTo(g.blank.l, 9);
+  });
+  it("double wall picks the DW type and the BC allowances", () => {
+    const inp = slotted({ board: { ...C_SW, wall: "DW", flute: "BC" } });
+    expect(inp.boxType).toBe("dw-rsc");
+    // BC: +1/4 on L and W, +1/2 on D
+    expect(geometry(inp).blank.l).toBeCloseTo(1.625 + 2 * 12.25 + 2 * 9.25, 9);
+  });
+  it("tray: base plus a side of depth all round, half the depth allowance on each side", () => {
+    const g = geometry(trayEngine.normalize({ ...trayEngine.defaults(ctx), board: C_SW }, ctx));
+    // 16 × 12 × 3: (16 3/16) + 2(3 3/16) by (12 3/16) + 2(3 3/16)
+    expect(g.blank.l).toBeCloseTo(22.5625, 9);
+    expect(g.blank.w).toBeCloseTo(18.5625, 9);
+  });
+  it("5-panel wrap: W | L | W | L | W around, D + 2W across", () => {
+    const g = geometry(wrapEngine.normalize({ ...wrapEngine.defaults(ctx), board: C_SW }, ctx));
+    // 16 × 12 × 4: 2(16 3/16) + 3(12 3/16) = 68 15/16; (4 3/8) + 2(12 3/16) = 28 3/4
+    expect(g.blank.l).toBeCloseTo(68.9375, 9);
+    expect(g.blank.w).toBeCloseTo(28.75, 9);
+  });
+  it("specialty uses the jumbo.xlsm formulas", () => {
+    const inp = specialtyEngine.normalize(
+      { ...specialtyEngine.defaults(ctx), L: 12, W: 9, D: 13 },
+      ctx,
+    );
+    // two piece: l = (L + W) × 2 + 2 7/8 + 1 1/2, w = W + D + 1/2
+    expect(geometry(inp).blank.l).toBeCloseTo(42 + 4.375, 9);
+    expect(geometry(inp).blank.w).toBeCloseTo(22.5, 9);
+  });
+});
+
+describe("corrugator scores and slotter panels (order only)", () => {
+  it("RSC: flap – depth – flap rounded on the running total; glue tab | L | W | L | W", () => {
+    const g = geometry(slotted());
+    // flaps 4 19/32 round to 4 5/8 at the first score; the parts still add to 22 9/16
+    expect(g.scores?.corrugator).toEqual([4.625, 13.375, 4.5625]);
+    expect(g.scores?.panels).toEqual([1.625, 12.1875, 9.1875, 12.1875, 9.1875]);
+  });
+  it("die cuts have none: the die makes the scores", () => {
+    expect(geometry(diecutEngine.defaults(ctx)).scores).toBeNull();
+  });
+  it("toSpec puts the blank, scores and panels in the job notes and on the ordered sheet", () => {
+    const inp = slotted({ machines: { aopack: true } });
+    const res = slottedEngine.calc(inp, ctx);
+    const col = res.columns[1];
+    if (!col) throw new Error("no column");
+    const spec = slottedEngine.toSpec(inp, col, ctx);
+    expect(spec.jobNotes).toContain(
+      "Blank to order 22 9/16 × 44 3/8 in · corrugator scores 4 5/8 – 13 3/8 – 4 9/16",
+    );
+    expect(spec.jobNotes).toContain(
+      "Slotter panels: 1 5/8 | 12 3/16 | 9 3/16 | 12 3/16 | 9 3/16 in (glue tab | L | W | L | W)",
+    );
+    expect(spec.sheets[0]?.scores).toBe("4 5/8 – 13 3/8 – 4 9/16");
+    expect(spec.route).toEqual([
+      {
+        machineKey: "aopack",
+        label: "AOpack",
+        setupMinutes: 30,
+        runPerHour: 500,
+        basis: "pieces",
+        operators: 1,
+        machineCode: "ZZAO",
+      },
+    ]);
+    // the scores never reach the quote's columns
+    expect(col.orderSheets[0]?.scores).toBeUndefined();
+  });
+});
+
+describe("number up on a sheet", () => {
+  it("pads: 11 × 11 on 48 × 80 is 28 up (4 × 7), 11.8% trim; the no-trim sheet is 44 × 77", () => {
+    const inp = padEngine.normalize({ ...padEngine.defaults(ctx), board: C_SW }, ctx);
+    const g = geometry(inp);
+    expect(g.layout).toMatchObject({
+      up: 28,
+      cols: 4,
+      rows: 7,
+      custom: { sheetW: 44, sheetL: 77 },
+    });
+    expect(g.layout?.trimPct).toBeCloseTo((1 - (28 * 121) / 3840) * 100, 9);
+    expect(g.orderLine).toMatchObject({ sheetW: 48, sheetL: 80, up: 28 });
+    // 1,000 pads ÷ 28 = 36 sheets, + 3% overs = 38
+    const res = padEngine.calc(inp, ctx);
+    expect(res.columns[0]?.orderSheets[0]).toMatchObject({ sheetsNet: 36, sheets: 38 });
+  });
+  it("die cut, common-line: 12 × 20 on 48 × 80 is 16 up with no trim", () => {
+    const inp = diecutEngine.normalize({ ...diecutEngine.defaults(ctx), board: C_SW }, ctx);
+    expect(geometry(inp).layout).toMatchObject({ up: 16, cols: 4, rows: 4, trimPct: 0 });
+  });
+  it("die cut mailer from inside sizes: l = 2W' + 3D' + 1, w = L' + 4D' + 1.5", () => {
+    const inp = diecutEngine.normalize(
+      { ...diecutEngine.defaults(ctx), board: C_SW, dcShape: "mailer", L: 10, W: 8, D: 3 },
+      ctx,
+    );
+    // L' 10 3/16, W' 8 3/16, D' 3 3/16
+    const g = geometry(inp);
+    expect(g.blank.l).toBeCloseTo(2 * 8.1875 + 3 * 3.1875 + 1, 9);
+    expect(g.blank.w).toBeCloseTo(10.1875 + 4 * 3.1875 + 1.5, 9);
+  });
+});
+
+describe("a full price column", () => {
+  // RSC ordered on a 36 × 48 sheet, 1 up: 12 sq ft a box. AOpack only. 30% GP.
+  const inp = slotted({
+    machines: { aopack: true },
+    orderSheets: [{ auto: false, sheetW: 36, sheetL: 48, up: 1, oversPct: null }],
+    columns: { mode: "qty", values: [100, 1000] },
+    gpPct: 30,
+  });
+  const res = slottedEngine.calc(inp, ctx);
+  const [small, big] = res.columns;
+
+  it("1,000 boxes", () => {
+    // 12,000 sq ft = 12 MSF → $600/MSF. Material 600 × 12 / 1000 × 1.05 = 7.56.
+    // AOpack $100/hr ÷ 500 = 0.20/box; set-up 0.5 h × $100 = $50 ÷ 1,000 = 0.05.
+    // Cost 7.81; price 7.81 ÷ 0.7 = 11.157142…; labour 0.5 + 1000/500 = 2.5 h.
+    expect(big?.values.perMSF).toBe(600);
+    expect(big?.values.material).toBeCloseTo(7.56, 9);
+    expect(big?.values.m_aopack).toBeCloseTo(0.2, 9);
+    expect(big?.values.setup).toBeCloseTo(0.05, 9);
+    expect(big?.costPerPc).toBeCloseTo(7.81, 9);
+    expect(big?.pricePerPc).toBeCloseTo(7.81 / 0.7, 9);
+    expect(big?.total).toBeCloseTo((7.81 / 0.7) * 1000, 6);
+    expect(big?.labourHrs).toBeCloseTo(2.5, 9);
+    expect(big?.values.usd).toBeCloseTo(7.81 / 0.7 / 1.25, 9);
+    // 1,000 sheets + 3% overs
+    expect(big?.orderSheets[0]).toMatchObject({ sheetsNet: 1000, sheets: 1030 });
+  });
+  it("100 boxes is a small run", () => {
+    // 1,200 sq ft < 5,000: tier at 5 MSF ($600, no set-up charge) × 1.2; waste 1.2;
+    // material 720 × 12 / 1000 × 1.2 = 10.368; handling (32 ECT = heavy) $40 ÷ 100 = 0.40;
+    // set-up $50 × 1.25 ÷ 100 = 0.625; AOpack 0.20. Cost 11.593.
+    expect(small?.values.material).toBeCloseTo(10.368, 9);
+    expect(small?.values.handling).toBeCloseTo(0.4, 9);
+    expect(small?.values.setup).toBeCloseTo(0.625, 9);
+    expect(small?.costPerPc).toBeCloseTo(11.593, 9);
+  });
+  it("printing: set-up per colour, ink by coverage, % of material on the price, plates one-time", () => {
+    const p = slottedEngine.calc(
+      {
+        ...inp,
+        machines: { aopack: true, jumboprint: true },
+        print: { colours: 2, coverage: 50, plateCost: 300 },
+      },
+      ctx,
+    );
+    const c = p.columns[1];
+    // Jumbo printing $120/hr (ink $/hr dropped) ÷ 600 = 0.20; set-up 2 × 15 min = 0.5 h × 120 = 60.
+    expect(c?.values.m_jumboprint).toBeCloseTo(0.2, 9);
+    // ink 12 / 1000 × $10 × 2 colours × 50% = 0.12
+    expect(c?.values.ink).toBeCloseTo(0.12, 9);
+    const cost = 7.56 + 0.2 + 0.2 + 0.12 + (50 + 60) / 1000;
+    expect(c?.costPerPc).toBeCloseTo(cost, 9);
+    expect(c?.pricePerPc).toBeCloseTo(cost / 0.7 + 7.56 * 0.05, 9);
+    expect(p.oneTime).toEqual([
+      { key: "plates", label: "Printing plates", amount: 300, kind: "plates" },
+    ]);
+  });
+  it("gluing is × difficulty", () => {
+    const g = slottedEngine.calc({ ...inp, machines: { gluing: true }, difficulty: 3 }, ctx);
+    expect(g.columns[1]?.values.m_gluing).toBeCloseTo((60 / 600) * 3, 9);
+  });
+});
+
+describe("board", () => {
+  it("a board the books cannot price warns and takes the manual $/MSF", () => {
+    const failing = makeCtx({ fail: true });
+    const inp = slottedEngine.normalize(
+      { ...slottedEngine.defaults(failing), board: C_SW },
+      failing,
+    );
+    const res = slottedEngine.calc(inp, failing);
+    expect(res.warnings.some((w) => w.includes("No ZZ book sells it"))).toBe(true);
+    expect(res.columns[0]?.values.perMSF).toBe(0);
+    const manual = slottedEngine.calc({ ...inp, msfOverride: 450 }, failing);
+    expect(manual.columns[3]?.values.perMSF).toBe(450);
+    expect(manual.warnings.some((w) => w.startsWith("No board price"))).toBe(false);
+  });
+  it("offers the quantity that reaches the next tier when it is within the near-break %", () => {
+    const inp = slotted({
+      machines: { aopack: true },
+      orderSheets: [{ auto: false, sheetW: 36, sheetL: 48, up: 1, oversPct: null }],
+      columns: { mode: "qty", values: [1500] },
+    });
+    const res = slottedEngine.calc(inp, ctx);
+    // 1,500 × 12 = 18 MSF, 10% short of 20 MSF → 20,000 ÷ 12 = 1,667 boxes
+    expect(res.nearBreaks).toHaveLength(1);
+    expect(res.nearBreaks[0]?.qty).toBe(1667);
+    expect(res.nearBreaks[0]?.pricePerPc).toBeLessThan(res.columns[0]?.pricePerPc ?? 0);
+  });
+});
+
+describe("columns by total sq ft", () => {
+  it("brackets work out the boxes, with a small-run column on the actual sheet", () => {
+    const inp = specialtyEngine.normalize(
+      {
+        ...specialtyEngine.defaults(ctx),
+        boxType: "manual",
+        L: 48,
+        W: 36,
+        actualW: 48,
+        actualL: 72,
+        perSheet: 2,
+        machines: {},
+        columns: { mode: "sqft", values: [6000, 24000], small: { show: true, qty: 50 } },
+      },
+      ctx,
+    );
+    const res = specialtyEngine.calc(inp, ctx);
+    expect(res.columns.map((c) => [c.key, c.qty])).toEqual([
+      ["small", 50],
+      ["s6000", 500], // 6,000 ÷ 12 sq ft
+      ["s24000", 2000],
+    ]);
+    // small run: 48 × 72 ÷ 2 = 12 sq ft; 50 boxes → 25 sheets + 3% = 26
+    expect(res.columns[0]?.orderSheets[0]).toMatchObject({
+      key: "small",
+      sheetsNet: 25,
+      sheets: 26,
+    });
+    expect(res.columns[2]?.values.perMSF).toBe(500);
+  });
+});
+
+describe("pads and die cut", () => {
+  it("prices the custom no-trim sheet as an alternative when it is cheaper", () => {
+    // 10 × 10 on 48 × 80: 32 up with 16.7% trim; a 40 × 80 sheet has none.
+    const inp = padEngine.normalize(
+      {
+        ...padEngine.defaults(ctx),
+        board: C_SW,
+        L: 10,
+        W: 10,
+        columns: { mode: "qty", values: [1000, 50000] },
+      },
+      ctx,
+    );
+    const res = padEngine.calc(inp, ctx);
+    const alt = res.alternatives[0];
+    expect(alt?.patch).toEqual({ padSheet: { mode: "custom", stockW: 48, stockL: 80 } });
+    expect(alt?.pricePerPc.q50000).toBeLessThan(res.columns[1]?.pricePerPc ?? 0);
+  });
+  it("count & band adds a flat amount to the price", () => {
+    const inp = padEngine.normalize({ ...padEngine.defaults(ctx), board: C_SW }, ctx);
+    const a = padEngine.calc(inp, ctx).columns[0]?.pricePerPc ?? 0;
+    const b = padEngine.calc({ ...inp, band: true }, ctx).columns[0]?.pricePerPc ?? 0;
+    expect(b - a).toBeCloseTo(0.02, 9);
+  });
+  it("die cut: cutter per sheet ÷ up, a new die is one-time, an existing die is free", () => {
+    const inp = diecutEngine.normalize(
+      { ...diecutEngine.defaults(ctx), board: C_SW, die: { cost: 800, existingId: "" } },
+      ctx,
+    );
+    const res = diecutEngine.calc(inp, ctx);
+    // rotary $150/hr total ÷ 3,000 sheets/hr ÷ 16 up
+    expect(res.columns[0]?.values.m_rotary).toBeCloseTo(150 / 3000 / 16, 12);
+    expect(res.oneTime).toEqual([{ key: "die", label: "Cutting die", amount: 800, kind: "die" }]);
+    const existing = diecutEngine.calc({ ...inp, die: { cost: 800, existingId: "ZZ-D12" } }, ctx);
+    expect(existing.oneTime).toEqual([]);
+    const spec = diecutEngine.toSpec(inp, res.columns[0] as never, ctx);
+    expect(spec).toMatchObject({ dieCut: true, numberUp: 16, style: "Die cut" });
+    expect(spec.route[0]).toMatchObject({
+      machineKey: "rotary",
+      basis: "sheets",
+      runPerHour: 3000,
+    });
+  });
+  it("flatbed on double wall runs at the DW speed and adds hand stripping", () => {
+    const inp = diecutEngine.normalize(
+      {
+        ...diecutEngine.defaults(ctx),
+        board: { ...C_SW, wall: "DW", flute: "BC", grade: "ECT48" },
+        dcMachine: "flatbed",
+        stripDiff: 2,
+      },
+      ctx,
+    );
+    const c = diecutEngine.calc(inp, ctx).columns[0];
+    expect(c?.values.m_flatbed).toBeCloseTo(60 / 300 / inp.orderSheets[0]!.up, 12);
+    expect(c?.values.strip).toBeCloseTo(0.08, 12);
+  });
+});
+
+describe("lamination helper", () => {
+  it("prices a piece with gluing off and no margin", () => {
+    const p = priceSlottedPiece(
+      { flaps: "SLEEVE", board: C_SW, L: 12, W: 9, D: 13, machine: "aopack" },
+      [1020],
+      ctx,
+    );
+    const c = p.columns[0];
+    expect(c?.qty).toBe(1020);
+    expect(c?.pricePerPc).toBeCloseTo(c?.costPerPc ?? 0, 12);
+    expect(p.inputs.machines.gluing).toBe(false);
+    expect(p.geometry.blank.w).toBeCloseTo(13, 9);
+    expect(p.toSpec(c as never).route.map((r) => r.machineKey)).toEqual(["aopack"]);
+  });
+});
+
+describe("normalize", () => {
+  it("is tolerant: junk takes the style's defaults", () => {
+    const n = slottedEngine.normalize(
+      { L: "abc", flaps: "XYZ", machines: { ritesize: true }, columns: null },
+      ctx,
+    );
+    expect(n.L).toBe(12);
+    expect(n.flaps).toBe("RSC");
+    expect(n.machines.aopack).toBe(true);
+    expect(n.columns.mode).toBe("qty");
+  });
+  it("describes the box with both sizes", () => {
+    const d = slottedEngine.describe(slotted(), ctx);
+    expect(d.title).toBe("SW RSC 12 × 9 × 13 ID");
+    expect(d.lines[0]).toBe("SW RSC · 12 × 9 × 13 in ID (outside 12 5/16 × 9 5/16 × 13 5/8)");
+    expect(d.dimsAre).toBe("ID");
+  });
+});

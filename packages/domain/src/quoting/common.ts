@@ -1,0 +1,350 @@
+import type { Benefits, PriceBook, QuotingSettingsValue } from "../Quote.ts";
+import { makeBoardPricer } from "./board.ts";
+import type { CalcColumn, CalcResult, ColumnsInput, OrderSheet, QuotingContext } from "./types.ts";
+
+/**
+ * Helpers every quote type shares: settings defaults, rate-table merging, rounding, inches
+ * as sixteenths, the "sheets to order" maths, price columns and the price breaks a quote
+ * stores. Pure functions; safe in the browser and on the server.
+ */
+
+// ---------------------------------------------------------------------------------------
+// Numbers
+
+/** A finite number, or 0. */
+export const num = (v: unknown): number => {
+  const x =
+    typeof v === "number" ? v : typeof v === "string" ? Number(v.replace(/[$,\s]/g, "")) : NaN;
+  return Number.isFinite(x) ? x : 0;
+};
+/** A finite number, or `fallback` when missing/blank/invalid. */
+export const numOr = (v: unknown, fallback: number): number => {
+  if (v === null || v === undefined || v === "") return fallback;
+  const x = typeof v === "number" ? v : Number(String(v).replace(/[$,\s]/g, ""));
+  return Number.isFinite(x) ? x : fallback;
+};
+export const round = (v: number, dp: number): number => {
+  const f = 10 ** dp;
+  return Math.round((v + Number.EPSILON) * f) / f;
+};
+export const r2 = (v: number) => round(v, 2);
+export const r4 = (v: number) => round(v, 4);
+/** A unit price: 3 dp under $10, else cents. */
+export const roundUnitPrice = (v: number) => (v < 10 ? round(v, 3) : round(v, 2));
+/** Rounds up to the next 1/16". */
+export const ceil16 = (inches: number) => Math.ceil(inches * 16 - 1e-9) / 16;
+/** Nearest 1/16". */
+export const round16 = (inches: number) => Math.round(inches * 16) / 16;
+export const ceilInt = (v: number) => Math.ceil(v - 1e-9);
+export const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
+
+/** 18.3125 → "18 5/16". */
+export const frac = (inches: number): string => {
+  const neg = inches < 0;
+  let v = Math.abs(num(inches));
+  let whole = Math.floor(v + 1e-9);
+  let s = Math.round((v - whole) * 16);
+  if (s === 16) {
+    whole += 1;
+    s = 0;
+  }
+  v = whole;
+  if (!s) return `${neg ? "-" : ""}${whole}`;
+  let d = 16;
+  while (s % 2 === 0) {
+    s /= 2;
+    d /= 2;
+  }
+  return `${neg ? "-" : ""}${whole ? `${whole} ` : ""}${s}/${d}`;
+};
+
+/** "18 5/16", "18-5/16", "18.3125", "5/8" → inches; NaN when unreadable. */
+export const parseInches = (text: string): number => {
+  const s = text
+    .trim()
+    .replace(/["”]/g, "")
+    .replace(/\s*-\s*(?=\d+\/)/, " ");
+  if (s === "") return NaN;
+  const m = s.match(/^(\d+(?:\.\d+)?)?\s*(?:(\d+)\/(\d+))?$/);
+  if (!m || (m[1] === undefined && m[2] === undefined)) return NaN;
+  const whole = m[1] === undefined ? 0 : Number(m[1]);
+  const part = m[2] === undefined ? 0 : Number(m[2]) / Number(m[3]);
+  return Number.isFinite(whole + part) ? whole + part : NaN;
+};
+
+/** 12, 10, 8 → "12 × 10 × 8". */
+export const dimsText = (...dims: ReadonlyArray<number>) => dims.map(frac).join(" × ");
+
+const intFormat = new Intl.NumberFormat("en-CA", { maximumFractionDigits: 0 });
+export const intText = (v: number) => intFormat.format(v);
+
+// ---------------------------------------------------------------------------------------
+// Settings
+
+export const DEFAULT_BENEFITS: Benefits = {
+  cpp: 0.03,
+  ei: 0.0336,
+  wcb: 0.0158,
+  holidays: 0.04,
+  stat: 0.04,
+  misc: 0.0324,
+};
+
+export const BENEFIT_LABELS: Record<keyof Benefits, string> = {
+  cpp: "CPP",
+  ei: "EI",
+  wcb: "WCB",
+  holidays: "Holidays",
+  stat: "Stat days",
+  misc: "Misc.",
+};
+
+export const DEFAULT_SETTINGS: QuotingSettingsValue = {
+  benefits: DEFAULT_BENEFITS,
+  fxUSDCAD: 1.38,
+  usdSell: 1.32,
+  overheadPct: 0,
+  oversPct: 3,
+  nearBreakPct: 15,
+  defaultValidDays: 30,
+  leadTimeDays: 15,
+  terms:
+    "Prices are in Canadian dollars, FOB our plant, plus applicable taxes. Quantities may vary ±10%. Valid for the period shown.",
+  approval: { required: "all", approvers: [], autoApproveUnder: 0, minMarginPct: 0 },
+};
+
+/** A deep copy of plain JSON data. */
+export const clone = <T>(v: T): T =>
+  v === null || typeof v !== "object" ? v : (JSON.parse(JSON.stringify(v)) as T);
+
+const isRecord = (v: unknown): v is Record<string, unknown> =>
+  typeof v === "object" && v !== null && !Array.isArray(v);
+
+/**
+ * Deep-merges `saved` over `defaults`. Objects merge key by key; arrays of `{key}` rows merge
+ * row by row (saved rows the defaults lack are appended); other arrays and values replace.
+ * Blank strings and nulls keep the default. Tolerates anything in `saved`.
+ */
+export const mergeRates = <T>(defaults: T, saved: unknown): T => {
+  if (saved === undefined || saved === null || saved === "") return clone(defaults);
+  if (Array.isArray(defaults)) {
+    if (!Array.isArray(saved)) return clone(defaults);
+    const keyed = defaults.length > 0 && isRecord(defaults[0]) && "key" in defaults[0];
+    if (!keyed) return clone(saved) as T;
+    const out: Array<unknown> = defaults.map((d) => {
+      const s = saved.find((x) => isRecord(x) && x.key === (d as { key: unknown }).key);
+      return s === undefined ? clone(d) : mergeRates(d, s);
+    });
+    for (const s of saved) {
+      if (isRecord(s) && s.key !== undefined && !defaults.some((d) => d.key === s.key)) {
+        out.push(clone(s));
+      }
+    }
+    return out as T;
+  }
+  if (isRecord(defaults)) {
+    if (!isRecord(saved)) return clone(defaults);
+    const out: Record<string, unknown> = clone(defaults);
+    for (const [k, v] of Object.entries(saved)) {
+      out[k] = k in defaults ? mergeRates(defaults[k], v) : clone(v);
+    }
+    return out as T;
+  }
+  if (typeof defaults === "number") return numOr(saved, defaults) as T;
+  if (typeof defaults === "boolean") return (typeof saved === "boolean" ? saved : defaults) as T;
+  return saved as T;
+};
+
+/** Settings as saved (any JSON) merged over the defaults. */
+export const quotingSettings = (saved: unknown): QuotingSettingsValue =>
+  mergeRates(DEFAULT_SETTINGS, saved);
+
+/** Total benefits on wages as a fraction (0.1918). */
+export const benefitsTotal = (s: QuotingSettingsValue): number =>
+  Object.values(s.benefits).reduce((a, b) => a + num(b), 0);
+
+/** Wages per hour → burdened labour cost per hour. */
+export const burdened = (wagePerHour: number, s: QuotingSettingsValue) =>
+  wagePerHour * (1 + benefitsTotal(s));
+
+/** Selling price from cost and a gross-profit %: cost ÷ (1 − gp). */
+export const priceFromMargin = (cost: number, gpPct: number) =>
+  gpPct >= 100 ? cost : cost / (1 - gpPct / 100);
+
+/** Real margin % of a price over its cost. */
+export const marginOf = (price: number, cost: number) =>
+  price > 0 ? ((price - cost) / price) * 100 : 0;
+
+/** Gross-profit choices for a select: 0 … max in `step`s. */
+export const gpOptions = (max = 80, step = 2.5): ReadonlyArray<number> => {
+  const out: Array<number> = [];
+  for (let v = 0; v <= max + 1e-9; v += step) out.push(round(v, 2));
+  return out;
+};
+
+// ---------------------------------------------------------------------------------------
+// Context
+
+/** Everything the engine needs from the database, as `getQuotingSetup` returns it. */
+export interface QuotingSetupData {
+  readonly settings: unknown;
+  readonly rates: Readonly<Record<string, unknown>>;
+  readonly books: ReadonlyArray<PriceBook>;
+}
+
+export const makeQuotingContext = (setup: QuotingSetupData, today: string): QuotingContext => {
+  const settings = quotingSettings(setup.settings);
+  return {
+    settings,
+    savedRates: (key) => setup.rates[key],
+    board: makeBoardPricer(setup.books, settings, today),
+    today,
+  };
+};
+
+// ---------------------------------------------------------------------------------------
+// Columns
+
+export const DEFAULT_QTY_COLUMNS: ReadonlyArray<number> = [500, 1000, 2500, 5000];
+export const DEFAULT_SQFT_COLUMNS: ReadonlyArray<number> = [5000, 20000, 50000, 75000, 100000];
+
+/** Reads stored `columns`, falling back to `fallback` for anything missing. */
+export const normalizeColumns = (raw: unknown, fallback: ColumnsInput): ColumnsInput => {
+  if (!isRecord(raw)) return clone(fallback);
+  const mode = raw.mode === "sqft" || raw.mode === "qty" ? raw.mode : fallback.mode;
+  const values = Array.isArray(raw.values)
+    ? raw.values.map(num).filter((v) => v > 0)
+    : [...fallback.values];
+  const small = isRecord(raw.small)
+    ? { show: raw.small.show !== false, qty: Math.max(1, numOr(raw.small.qty, 20)) }
+    : fallback.small;
+  return {
+    mode,
+    values: values.length ? values : [...fallback.values],
+    ...(small === undefined ? {} : { small }),
+  };
+};
+
+/** "1,000" for a quantity column, "20,000 sq ft" for a bracket. */
+export const columnLabel = (mode: "qty" | "sqft", value: number) =>
+  mode === "qty" ? intText(value) : `${intText(value)} sq ft`;
+
+// ---------------------------------------------------------------------------------------
+// Sheets to order
+
+export interface SheetLine {
+  readonly key: string;
+  readonly label: string;
+  /** Inches, the size ordered from the supplier. */
+  readonly sheetW: number;
+  readonly sheetL: number;
+  /** Pieces per sheet (≥ 1). */
+  readonly up: number;
+  /** Pieces of this line in one finished unit. */
+  readonly piecesPerUnit: number;
+  readonly oversPct: number;
+  readonly boardLabel: string;
+  /** Sq ft of one finished piece, for the yield. */
+  readonly pieceSqft?: number;
+  readonly scores?: string;
+}
+
+/** Sheets for `qty` finished units: net = ⌈qty × pieces ÷ up⌉, then + overs %. */
+export const sheetOrder = (line: SheetLine, qty: number): OrderSheet => {
+  const up = line.up > 0 ? line.up : 1;
+  const sqftPerSheet = (line.sheetW * line.sheetL) / 144;
+  const sheetsNet =
+    qty > 0 && line.piecesPerUnit > 0 ? ceilInt((qty * line.piecesPerUnit) / up) : 0;
+  const sheets = sheetsNet > 0 ? ceilInt(sheetsNet * (1 + Math.max(0, line.oversPct) / 100)) : 0;
+  const yieldPct =
+    line.pieceSqft && line.pieceSqft > 0 && sqftPerSheet > 0
+      ? Math.min(100, ((line.pieceSqft * up) / sqftPerSheet) * 100)
+      : null;
+  return {
+    key: line.key,
+    label: line.label,
+    sheetW: line.sheetW,
+    sheetL: line.sheetL,
+    up,
+    piecesPerUnit: line.piecesPerUnit,
+    oversPct: line.oversPct,
+    sheetsNet,
+    sheets,
+    msf: (sheets * sqftPerSheet) / 1000,
+    boardLabel: line.boardLabel,
+    yieldPct,
+    ...(line.scores === undefined ? {} : { scores: line.scores }),
+  };
+};
+
+/** "48 × 96 · 4 up → 258". */
+export const sheetText = (s: OrderSheet) =>
+  `${frac(s.sheetW)} × ${frac(s.sheetL)} · ${s.up} up → ${intText(s.sheets)}`;
+
+// ---------------------------------------------------------------------------------------
+// Price breaks
+
+/** A column's price as the quote stores it (QuoteBreak without `seq`). */
+export interface PricedBreak {
+  readonly seq: number;
+  readonly quantity: number;
+  readonly unitCost: number;
+  readonly calcUnitPrice: number;
+  readonly unitPrice: number;
+  readonly priceOverride: boolean;
+  readonly total: number;
+  readonly marginPct: number;
+  readonly labourHours: number;
+}
+
+/** Override key for a column: its quantity. */
+export const overrideKey = (col: CalcColumn) => String(round(col.qty, 2));
+
+/** Rounds a break unit price to what the quote prints: 4 dp under $10, else cents. */
+const roundBreakUnit = (v: number) => (Math.abs(v) < 10 ? r4(v) : r2(v));
+
+/**
+ * The quote's breaks: each column's price, or the manual price typed for its quantity
+ * (overrides follow the quantity, so they survive a recalculation).
+ *
+ * Unit prices are rounded to what the customer's copy prints (up to 4 dp under $10, cents at
+ * $10+) and totals are `r2(unitPrice * qty)` so every printed line multiplies out (matching
+ * rl-erp's calc.js and modules/quotes.js). When the custom engine's minimum order charge
+ * applies (and there is no override), its exact minimum total is kept.
+ */
+export const priceBreaks = (
+  result: CalcResult,
+  overrides: Readonly<Record<string, number>>,
+): ReadonlyArray<PricedBreak> =>
+  result.columns.map((col, i) => {
+    const o = overrides[overrideKey(col)];
+    const hasOverride = o !== undefined && Number.isFinite(o) && o >= 0;
+    const calcUnitPrice = roundBreakUnit(col.pricePerPc);
+    const unitPrice = hasOverride ? roundBreakUnit(o) : calcUnitPrice;
+    const minApplied = !hasOverride && col.values.minApplied === 1;
+    const total = minApplied ? r2(col.total) : r2(unitPrice * col.qty);
+    return {
+      seq: i + 1,
+      quantity: col.qty,
+      unitCost: r4(col.costPerPc),
+      calcUnitPrice,
+      unitPrice,
+      priceOverride: hasOverride,
+      total,
+      marginPct: r2(
+        minApplied ? marginOf(total, col.costPerPc * col.qty) : marginOf(unitPrice, col.costPerPc),
+      ),
+      labourHours: r2(col.labourHrs),
+    };
+  });
+
+/** An empty result (an engine that cannot price yet, or a failed calculation). */
+export const emptyResult = (warning?: string): CalcResult => ({
+  columns: [],
+  rows: [],
+  summary: [],
+  warnings: warning ? [warning] : [],
+  nearBreaks: [],
+  oneTime: [],
+  alternatives: [],
+});

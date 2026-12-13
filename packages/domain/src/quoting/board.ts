@@ -1,0 +1,1268 @@
+import type {
+  BoardSpec,
+  PriceAdder,
+  PriceBook,
+  PriceGrade,
+  PriceTier,
+  QuotingSettingsValue,
+  Wall,
+} from "../Quote.ts";
+
+/**
+ * Board pricing from the supplier price books (docs/quoting.md, "Board"), ported from
+ * rl-erp's legacy/js/board.js (round 9, the "every upgrade" dropdown, included).
+ *
+ * A book is the supplier's list as printed (`PriceBookBody`): tiers, a base grid of grades ×
+ * tiers, adders (liners, upgrades, extras), % surcharges, small-sheet adders and set-up
+ * charges, in the supplier's currency. The pricer composes base grade + liner + upgrades:
+ *
+ *   per MSF = (base + liner adder + upgrade/extra adders) × (1 + surcharge %) + size adders
+ *   CAD     = per MSF × settings.fxUSDCAD for USD books
+ *
+ * `supplier: "auto"` prices every active book and takes the cheapest in CAD (set-up spread
+ * over the order's MSF), preferring books whose lowest tier the order reaches. Pure: no I/O,
+ * no clock (stale-list warnings use the `today` passed in).
+ */
+
+// ---------------------------------------------------------------------------------------
+// Public types (the contract the quote types code against)
+
+export interface BoardTier {
+  readonly key: string;
+  readonly label: string;
+  /** Inclusive MSF where the tier starts. */
+  readonly minMsf: number;
+  /** Position in the book's tiers. */
+  readonly index?: number;
+}
+
+/** The grade row a resolution priced from. */
+export interface BoardGradeInfo {
+  readonly id: string;
+  readonly label: string;
+  readonly code: string;
+  readonly combo: string;
+  readonly note: string;
+}
+
+export interface BoardResolution {
+  readonly ok: boolean;
+  readonly bookCode: string | null;
+  readonly supplier: string;
+  readonly currency: "CAD" | "USD";
+  readonly tier: BoardTier | null;
+  /** Supplier currency per MSF. */
+  readonly basePerMSF: number;
+  readonly adders: ReadonlyArray<{
+    readonly label: string;
+    readonly perMSF: number;
+    /** The book's adder id (none for size adders). */
+    readonly id?: string;
+    /** Short wording for the price line ("white", "33# medium"). */
+    readonly short?: string;
+    /** A small-sheet adder (added after the surcharge). */
+    readonly size?: boolean;
+  }>;
+  readonly surchargePct: number;
+  /** Everything included, supplier currency per MSF. */
+  readonly perMSF: number;
+  /** Everything included, CAD per MSF (USD books × settings.fxUSDCAD). */
+  readonly perMSFCAD: number;
+  /** Per-order set-up charges, CAD. */
+  readonly setupCharge: number;
+  /** "ZZBOARD 20–50 MSF: $100.00 + 10.00 white + 5.00 33# medium = $115.00/MSF" (when ok; else the spec label). */
+  readonly label: string;
+  readonly warnings: ReadonlyArray<string>;
+  /** Why it could not be priced (when !ok). */
+  readonly reason?: string;
+  /**
+   * The book's next tier above the order's MSF, priced for the same board, for "add n to
+   * reach the next price break". As in rl-erp it is the next tier whatever its price; compare
+   * `perMSFCAD` to see whether it is cheaper.
+   */
+  readonly nextTier: (BoardTier & { readonly perMSFCAD: number }) | null;
+
+  // Extras (optional so hand-built resolutions in tests stay valid)
+  /** The spec in words: "C flute 32 ECT · white top". */
+  readonly specLabel?: string;
+  readonly effectiveDate?: string;
+  /** The rate used to convert to CAD (1 for CAD books). */
+  readonly fx?: number;
+  /** Set-up charges in the book's currency. */
+  readonly setupChargeSupplier?: number;
+  readonly surcharges?: ReadonlyArray<{ readonly label: string; readonly pct: number }>;
+  readonly grade?: BoardGradeInfo | null;
+  /** Picked by Auto (cheapest), or the chosen book was missing. */
+  readonly auto?: boolean;
+  /** Books that could make it, when Auto picked. */
+  readonly candidates?: number;
+  /** The order is below the book's lowest tier (priced at that tier). */
+  readonly belowMin?: boolean;
+}
+
+export interface BoardGradeOption {
+  readonly key: string;
+  readonly label: string;
+  readonly wall: Wall;
+}
+
+export interface BoardUpgradeOption {
+  /** Upgrade key in BoardSpec.upgrades ('medium33', 'wra', ...) or an extra adder id. */
+  readonly key: string;
+  readonly label: string;
+  readonly kind: "upgrade" | "extra";
+  /** Book codes that offer it. */
+  readonly books: ReadonlyArray<string>;
+  /** Non-skid: the coverages offered. */
+  readonly variants?: ReadonlyArray<NonskidVariant>;
+}
+
+export interface BoardPricer {
+  readonly books: ReadonlyArray<PriceBook>;
+  /** Price `spec` for an order of `msf` (total board MSF of the order decides the tier). */
+  resolve(spec: BoardSpec, msf: number): BoardResolution;
+  /** resolve() in every active book, cheapest CAD first; books that cannot make it last. */
+  compare(spec: BoardSpec, msf: number): ReadonlyArray<BoardResolution>;
+  /** "C flute 32 ECT · white top · 33# medium". */
+  label(spec: BoardSpec): string;
+  /** Grades any active book sells for a wall. */
+  grades(wall: Wall): ReadonlyArray<BoardGradeOption>;
+  /** Flutes any active book sells for a wall. */
+  flutes(wall: Wall): ReadonlyArray<string>;
+  /** Every upgrade and extra the active books offer. */
+  upgrades(): ReadonlyArray<BoardUpgradeOption>;
+}
+
+// ---------------------------------------------------------------------------------------
+// Constants
+
+export type UpgradeKey =
+  | "medium33"
+  | "wra"
+  | "waxMedium"
+  | "waxLiner"
+  | "waxOutside"
+  | "nonskid"
+  | "oilResist";
+
+/** The upgrades a spec can tick (`BoardSpec.upgrades`), in rl-erp's order. */
+export const BOARD_UPGRADES: ReadonlyArray<{
+  readonly key: UpgradeKey;
+  readonly label: string;
+  readonly short: string;
+  readonly chip: string;
+}> = [
+  { key: "medium33", label: "33# medium", short: "33# medium", chip: "33# medium" },
+  { key: "wra", label: "Water-resistant adhesive (WRA)", short: "WRA", chip: "WRA glue" },
+  { key: "waxMedium", label: "Wax medium", short: "wax medium", chip: "Wax medium" },
+  { key: "waxLiner", label: "Wax inside liner", short: "wax inside liner", chip: "Wax inside" },
+  {
+    key: "waxOutside",
+    label: "Wax outside liner",
+    short: "wax outside liner",
+    chip: "Wax outside",
+  },
+  { key: "nonskid", label: "Non-skid", short: "non-skid", chip: "Non-skid" },
+  {
+    key: "oilResist",
+    label: "Oil/water-resistant coating",
+    short: "oil/water-resistant coating",
+    chip: "Oil/water coat",
+  },
+];
+const UPGRADE_BY_KEY = new Map(BOARD_UPGRADES.map((u) => [u.key as string, u]));
+
+export type NonskidVariant = "flaps" | "body" | "full";
+export const NONSKID_VARIANTS: ReadonlyArray<{
+  readonly value: NonskidVariant;
+  readonly label: string;
+  readonly text: string;
+}> = [
+  { value: "flaps", label: "Flaps", text: "flaps only" },
+  { value: "body", label: "Body", text: "body only" },
+  { value: "full", label: "Full", text: "full coverage" },
+];
+
+export type BoardLiner = BoardSpec["liner"];
+export const BOARD_LINERS: ReadonlyArray<{ readonly value: BoardLiner; readonly label: string }> = [
+  { value: "kraft", label: "Kraft" },
+  { value: "white", label: "White" },
+  { value: "coated", label: "Coated white" },
+];
+
+/** What an adder's `on` can be (the Board prices screen's "Applies when"). */
+export const ADDER_ON_OPTIONS: ReadonlyArray<{ readonly value: string; readonly label: string }> = [
+  { value: "white", label: "White top" },
+  { value: "coated", label: "Coated white top" },
+  { value: "medium33", label: "33# medium" },
+  { value: "wra", label: "WRA adhesive" },
+  { value: "vinamyl", label: "Vinamyl adhesive" },
+  { value: "waxMedium", label: "Wax medium" },
+  { value: "waxLiner", label: "Wax inside liner" },
+  { value: "waxOutside", label: "Wax outside liner" },
+  { value: "nonskid", label: "Non-skid" },
+  { value: "oilResist", label: "Oil/water coating" },
+  { value: "extra", label: "Optional (More options)" },
+];
+
+export const FLUTE_ORDER: ReadonlyArray<string> = ["A", "B", "C", "E", "F", "BC", "EB", "BE", "CC"];
+export const DEFAULT_BOARD_GRADE: Readonly<Record<Wall, string>> = { SW: "ECT32", DW: "ECT48" };
+/** A list older than this many days gets a warning. */
+export const BOARD_STALE_DAYS = 90;
+
+/** Labels that can't be derived from the key (rl-erp's grade catalogue). */
+const GRADE_LABELS: Readonly<Record<string, string>> = { "275#A": "275# A (68/23/68)" };
+
+// ---------------------------------------------------------------------------------------
+// Helpers
+
+const isNum = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v);
+
+const money2Format = new Intl.NumberFormat("en-CA", {
+  minimumFractionDigits: 2,
+  maximumFractionDigits: 2,
+});
+
+/** "$1,234.56" or "US$1,234.56", as rl-erp's ERP.ui.money. */
+export const boardMoney = (n: number, currency: string = "CAD") => {
+  const v = Number(n) || 0;
+  const s = money2Format.format(Math.abs(v));
+  return `${v < 0 ? "-" : ""}${currency === "USD" ? "US$" : "$"}${s}`;
+};
+const n2 = (n: number) => money2Format.format(Number(n) || 0);
+
+/** "ECT32" → "32 ECT", "200#" → "200# test", "NT" → "Non-test". */
+export const gradeLabel = (key: string | null | undefined): string => {
+  const s = String(key ?? "");
+  const known = GRADE_LABELS[s];
+  if (known) return known;
+  const m = s.match(/^ECT(\d+)$/);
+  if (m) return `${m[1]} ECT`;
+  if (s === "NT") return "Non-test";
+  if (/^\d+#$/.test(s)) return `${s} test`;
+  return s;
+};
+
+const gradeSort = (k: string): [number, number, string] => {
+  let m = k.match(/^ECT(\d+)/);
+  if (m) return [0, Number(m[1]), k];
+  m = k.match(/^(\d+)#/);
+  if (m) return [1, Number(m[1]), k];
+  return [2, 0, k];
+};
+/** ECT grades by strength, then Mullen (#) grades, then the rest. */
+export const compareGradeKeys = (a: string, b: string) => {
+  const x = gradeSort(a);
+  const y = gradeSort(b);
+  return x[0] - y[0] || x[1] - y[1] || x[2].localeCompare(y[2]);
+};
+const fluteRank = (f: string) => {
+  const i = FLUTE_ORDER.indexOf(f);
+  return i < 0 ? 99 : i;
+};
+
+/** Days from `iso` to `today` (both "YYYY-MM-DD"); null when either is missing. */
+export const boardAgeDays = (iso: string | null | undefined, today: string | null | undefined) => {
+  if (!iso || !today) return null;
+  const a = Date.parse(`${String(iso).slice(0, 10)}T00:00:00Z`);
+  const b = Date.parse(`${String(today).slice(0, 10)}T00:00:00Z`);
+  if (!Number.isFinite(a) || !Number.isFinite(b)) return null;
+  return Math.round((b - a) / 864e5);
+};
+
+/** True/'full'/'flaps'/'body' → the coverage; anything else → null. */
+export const nonskidVariant = (v: unknown): NonskidVariant | null =>
+  v === true ? "full" : v === "flaps" || v === "body" || v === "full" ? v : null;
+
+/** A tolerant read of a stored spec (rl-erp normSpec). */
+export const normalizeBoardSpec = (raw: unknown): BoardSpec & { readonly extras: string[] } => {
+  const r = (typeof raw === "object" && raw !== null ? raw : {}) as Record<string, unknown>;
+  const upgrades =
+    typeof r.upgrades === "object" && r.upgrades !== null && !Array.isArray(r.upgrades)
+      ? { ...(r.upgrades as Record<string, boolean | string>) }
+      : {};
+  const liner = r.liner === "white" || r.liner === "coated" ? r.liner : "kraft";
+  const out: BoardSpec & { extras: string[] } = {
+    wall: r.wall === "DW" ? "DW" : "SW",
+    flute: typeof r.flute === "string" && r.flute !== "" ? r.flute : null,
+    grade: typeof r.grade === "string" ? r.grade : "",
+    liner,
+    upgrades,
+    extras: Array.isArray(r.extras)
+      ? r.extras.filter((x): x is string => typeof x === "string")
+      : [],
+    supplier: typeof r.supplier === "string" && r.supplier !== "" ? r.supplier : "auto",
+  };
+  if (typeof r.whiteTo === "string" && r.whiteTo !== "")
+    (out as { whiteTo?: string }).whiteTo = r.whiteTo;
+  if (isNum(r.sheetW)) (out as { sheetW?: number }).sheetW = r.sheetW;
+  if (isNum(r.sheetL)) (out as { sheetL?: number }).sheetL = r.sheetL;
+  return out;
+};
+
+// ---------------------------------------------------------------------------------------
+// Books
+
+/** A book flattened for pricing (rl-erp's book shape). */
+interface Book {
+  readonly code: string;
+  readonly name: string;
+  readonly currency: "CAD" | "USD";
+  readonly effective: string;
+  readonly active: boolean;
+  readonly tiers: ReadonlyArray<PriceTier>;
+  readonly grades: ReadonlyArray<PriceGrade>;
+  readonly adders: ReadonlyArray<PriceAdder>;
+  readonly surcharges: PriceBook["body"]["surcharges"];
+  readonly sizeAdders: PriceBook["body"]["sizeAdders"];
+  readonly setup: PriceBook["body"]["setup"];
+  readonly linerInGrades: boolean;
+}
+
+const arr = <T>(v: ReadonlyArray<T> | undefined | null): ReadonlyArray<T> =>
+  Array.isArray(v) ? v : [];
+
+const toBook = (b: PriceBook): Book => {
+  const body = b.body ?? ({} as PriceBook["body"]);
+  const grades = arr(body.grades);
+  return {
+    code: b.code,
+    name: b.name,
+    currency: b.currency === "USD" ? "USD" : "CAD",
+    effective: b.effectiveDate ? String(b.effectiveDate) : "",
+    active: b.active !== false,
+    tiers: arr(body.tiers),
+    grades,
+    adders: arr(body.adders),
+    surcharges: arr(body.surcharges),
+    sizeAdders: arr(body.sizeAdders),
+    setup: arr(body.setup),
+    linerInGrades: body.linerInGrades ?? grades.some((g) => g.liner === "white"),
+  };
+};
+
+const gradeKeys = (g: PriceGrade): ReadonlyArray<string> => [g.key, ...arr(g.also)].filter(Boolean);
+
+/** The number in an outside-liner listing: '35' → 35, '26K' → 26, 'K171' → 171. */
+const tnum = (t: unknown) => {
+  const m = String(t ?? "").match(/[A-Za-z]*(\d+(?:\.\d+)?)/);
+  return m ? Number(m[1]) : null;
+};
+
+/** Does adder `a` apply to grade row `g` (wall, outside-liner weight, replaced liner)? */
+const adderMatches = (a: PriceAdder, g: PriceGrade) => {
+  if (a.wall && a.wall !== g.wall) return false;
+  if (a.topMin != null || a.topMax != null) {
+    const t = tnum(g.top);
+    if (t == null) return false;
+    if (a.topMin != null && t < Number(a.topMin)) return false;
+    if (a.topMax != null && t > Number(a.topMax)) return false;
+  }
+  if (a.from) {
+    const liners = String(g.combo ?? "")
+      .replace(/^\*/, "")
+      .split("-");
+    if ((a.pos ?? "first") === "first") {
+      if (liners[0] !== a.from) return false;
+    } else if (!liners.includes(a.from)) return false;
+  }
+  return true;
+};
+
+const pickTier = (tiers: ReadonlyArray<PriceTier>, msf: number) => {
+  if (!tiers.length) return { idx: -1, below: false, msf };
+  let idx = 0;
+  const m = Number(msf);
+  if (isNum(m))
+    tiers.forEach((t, i) => {
+      if (m >= Number(t.minMsf || 0) - 1e-9) idx = i;
+    });
+  return {
+    idx,
+    below: isNum(m) && m > 0 && m < Number(tiers[0]!.minMsf || 0) - 1e-9,
+    msf: m,
+  };
+};
+
+/** Does `book` offer liner/upgrade `k` at all? */
+const offers = (book: Book, k: string) => {
+  if (k === "white")
+    return book.linerInGrades
+      ? book.grades.some((g) => g.liner === "white")
+      : book.adders.some((a) => a.on === "white");
+  if (k === "coated") return !book.linerInGrades && book.adders.some((a) => a.on === "coated");
+  return book.adders.some((a) => a.on === k);
+};
+
+/** Optional extras a book lists (the "More options" in the dropdown). */
+const extrasOf = (book: Book) => book.adders.filter((a) => a.on === "extra" || a.on === "vinamyl");
+
+/** Grade rows a book would price this spec from (resolve's filters, before tiers and adders). */
+const rowsFor = (book: Book, s: BoardSpec) => {
+  if (!s.grade) return [];
+  let c = book.grades.filter((g) => g.wall === s.wall && gradeKeys(g).includes(s.grade));
+  if (s.flute) c = c.filter((g) => !Array.isArray(g.flutes) || g.flutes.includes(s.flute!));
+  if (book.linerInGrades) {
+    if (s.liner === "coated") return [];
+    const want = s.liner === "white" ? "white" : "kraft";
+    return c.filter((g) => (g.liner || "kraft") === want);
+  }
+  return c.filter((g) => (g.liner || "kraft") === "kraft");
+};
+
+const upAdders = (book: Book, k: string, v?: NonskidVariant | null) =>
+  book.adders.filter((a) => a.on === k && (k !== "nonskid" || !v || !a.variant || a.variant === v));
+
+// ---------------------------------------------------------------------------------------
+// Pricing one grade row
+
+interface ResolvedAdder {
+  readonly id?: string;
+  readonly label: string;
+  readonly short: string;
+  readonly perMSF: number;
+  readonly size?: boolean;
+}
+
+type GradeEval =
+  | { readonly ok: false; readonly reason: string; readonly g: PriceGrade }
+  | {
+      readonly ok: true;
+      readonly g: PriceGrade;
+      readonly used: number;
+      readonly base: number;
+      readonly adders: ReadonlyArray<ResolvedAdder>;
+      readonly pct: number;
+      readonly surcharges: ReadonlyArray<{ readonly label: string; readonly pct: number }>;
+      readonly perMSF: number;
+      readonly setup: number;
+      readonly warnings: ReadonlyArray<string>;
+    };
+
+const cheapest = (list: ReadonlyArray<PriceAdder>) =>
+  list.reduce((x, y) => (Number(y.perMSF) < Number(x.perMSF) ? y : x));
+
+const evalGrade = (
+  book: Book,
+  g: PriceGrade,
+  s: BoardSpec & { readonly extras: ReadonlyArray<string> },
+  tp: { readonly idx: number },
+): GradeEval => {
+  const tiers = book.tiers;
+  const warnings: Array<string> = [];
+  let used = tp.idx;
+  let base = g.prices ? g.prices[used] : null;
+  if (!isNum(base)) {
+    let j = used - 1;
+    while (j >= 0 && !isNum(g.prices[j])) j--;
+    if (j >= 0) {
+      warnings.push(
+        `No ${tiers[used]!.label} price listed for ${g.label} — using the ${tiers[j]!.label} price.`,
+      );
+      used = j;
+      base = g.prices[j]!;
+    } else {
+      j = used + 1;
+      while (j < tiers.length && !isNum(g.prices[j])) j++;
+      if (j < tiers.length) {
+        warnings.push(
+          `Lowest priced tier for ${g.label} is ${tiers[j]!.label} — using that price; confirm with the supplier.`,
+        );
+        used = j;
+        base = g.prices[j]!;
+      } else
+        return {
+          ok: false,
+          g,
+          reason: `Price on request — ${book.name} lists ${g.label} without a price.`,
+        };
+    }
+  }
+  const adders: Array<ResolvedAdder> = [];
+  let setup = 0;
+  // outside liner as an adder
+  if (s.liner !== "kraft" && !book.linerInGrades) {
+    let opts = book.adders.filter(
+      (a) => a.on === s.liner && a.perMSF !== null && isNum(Number(a.perMSF)) && adderMatches(a, g),
+    );
+    if (s.whiteTo) {
+      const o2 = opts.filter((a) => a.to === s.whiteTo);
+      if (o2.length) opts = o2;
+    }
+    if (!opts.length)
+      return {
+        ok: false,
+        g,
+        reason: `${book.name} lists no ${s.liner === "white" ? "white top" : "coated white top"} for ${g.label}${g.top ? ` (${g.top} outside liner)` : ""}.`,
+      };
+    const a = cheapest(opts);
+    adders.push({
+      id: a.id,
+      label: a.label,
+      short: s.liner === "white" ? "white" : "coated white",
+      perMSF: Number(a.perMSF),
+    });
+    if (a.setup) setup += Number(a.setup) || 0;
+    if (a.star && a.note) warnings.push(`${a.label}: ${a.note}`);
+  }
+  // upgrades
+  const chosen: Array<PriceAdder> = [];
+  for (const u of BOARD_UPGRADES) {
+    const v = s.upgrades[u.key];
+    if (!v) continue;
+    let opts = book.adders.filter((a) => a.on === u.key && adderMatches(a, g));
+    if (u.key === "nonskid") {
+      const want = nonskidVariant(v);
+      opts = opts.filter((a) => !a.variant || a.variant === want);
+    }
+    if (!opts.length)
+      return {
+        ok: false,
+        g,
+        reason: `${book.name} doesn’t list ${u.key === "nonskid" ? `non-skid (${nonskidVariant(v)})` : u.label.toLowerCase().replace("(wra)", "(WRA)")}${book.adders.some((a) => a.on === u.key) ? ` for ${g.label}` : ""}.`,
+      };
+    chosen.push(cheapest(opts));
+  }
+  // requirements (wax needs Vinamyl adhesive)
+  for (const a of chosen.slice()) {
+    if (!a.requires || chosen.some((c) => c.on === a.requires)) continue;
+    const req = book.adders.find((x) => x.on === a.requires);
+    if (req) {
+      chosen.push(req);
+      warnings.push(`${a.label} requires ${req.label} — added.`);
+    }
+  }
+  for (const a of chosen.slice()) {
+    if (!a.replaces) continue;
+    const i = chosen.findIndex((c) => c.on === a.replaces);
+    if (i >= 0) {
+      warnings.push(`${a.label} replaces ${chosen[i]!.label}.`);
+      chosen.splice(i, 1);
+    }
+  }
+  // extras picked by adder id
+  for (const id of s.extras) {
+    const a = book.adders.find((x) => x.id === id);
+    if (!a || chosen.includes(a)) continue;
+    if (!adderMatches(a, g)) {
+      warnings.push(`${a.label} doesn’t apply to ${g.label} — skipped.`);
+      continue;
+    }
+    chosen.push(a);
+  }
+  for (const a of chosen) {
+    if (a.unit === "1000lf") {
+      warnings.push(
+        `${a.label}: ${boardMoney(Number(a.per1000lf), book.currency)} per 1000 lineal ft — add to the quote separately.`,
+      );
+      if (a.setup) setup += Number(a.setup) || 0;
+      continue;
+    }
+    const mult = a.per === "medium" ? Number(g.mediums) || 1 : 1;
+    adders.push({
+      id: a.id,
+      label: a.label + (mult > 1 ? ` ×${mult}` : ""),
+      short: UPGRADE_BY_KEY.get(a.on)?.short ?? a.label,
+      perMSF: (Number(a.perMSF) || 0) * mult,
+    });
+    if (a.setup) setup += Number(a.setup) || 0;
+    if (a.star && a.note) warnings.push(`${a.label}: ${a.note}`);
+  }
+  // surcharges
+  let pct = 0;
+  const surcharges: Array<{ label: string; pct: number }> = [];
+  for (const sc of book.surcharges) {
+    if (Array.isArray(sc.flutes) && sc.flutes.length && !sc.flutes.includes(s.flute ?? ""))
+      continue;
+    if (Array.isArray(sc.liners) && sc.liners.length && !sc.liners.includes(s.liner)) continue;
+    pct += Number(sc.pct) || 0;
+    surcharges.push({ label: sc.label, pct: sc.pct });
+  }
+  // small-sheet adders (only when the sheet size is known)
+  const size: Array<{ label: string; perMSF: number }> = [];
+  for (const z of book.sizeAdders) {
+    const dimV = Number(z.dim === "width" ? s.sheetW : s.sheetL);
+    if (isNum(dimV) && dimV > 0 && dimV < Number(z.under)) {
+      const v = Number(z[g.wall]) || 0;
+      if (v) size.push({ label: z.label, perMSF: v });
+    }
+  }
+  const sub = base + adders.reduce((t, a) => t + a.perMSF, 0);
+  const perMSF = sub * (1 + pct / 100) + size.reduce((t, a) => t + a.perMSF, 0);
+  for (const z of size)
+    adders.push({ label: z.label, short: z.label, perMSF: z.perMSF, size: true });
+  // set-up charges by wall / tier
+  for (const st of book.setup) {
+    if (st.wall && st.wall !== g.wall) continue;
+    if (Array.isArray(st.tiers) && st.tiers.length && !st.tiers.includes(tiers[tp.idx]?.key ?? ""))
+      continue;
+    setup += Number(st.amount) || 0;
+  }
+  if (g.note && (g.star || g.note.indexOf("confirm") >= 0)) warnings.push(`${g.label}: ${g.note}`);
+  return { ok: true, g, used, base, adders, pct, surcharges, perMSF, setup, warnings };
+};
+
+const gradeInfo = (g: PriceGrade): BoardGradeInfo => ({
+  id: g.id,
+  label: g.label,
+  code: g.code ?? "",
+  combo: g.combo ?? "",
+  note: g.note ?? "",
+});
+
+/** "+ 10.00 white" uses the short wording, keeping a "×2" for per-medium adders. */
+const shortAdder = (a: { readonly label: string; readonly short?: string }) => {
+  let t = a.short || a.label || "";
+  const m = String(a.label || "").match(/×(\d+)/);
+  if (m && t.indexOf("×") < 0) t += ` ×${m[1]}`;
+  return t;
+};
+
+/** "ZZBOARD 20–50 MSF: $100.00 + 10.00 white = $110.00/MSF" (+ "≈ $x CAD" for USD books). */
+const priceLineText = (r: {
+  readonly supplier: string;
+  readonly tierLabel: string;
+  readonly currency: "CAD" | "USD";
+  readonly base: number;
+  readonly adders: ReadonlyArray<ResolvedAdder>;
+  readonly pct: number;
+  readonly perMSF: number;
+  readonly perMSFCAD: number;
+}) => {
+  let h = `${r.supplier} ${r.tierLabel}: ${boardMoney(r.base, r.currency)}`;
+  for (const a of r.adders) h += ` + ${n2(a.perMSF)} ${shortAdder(a)}`;
+  if (r.pct) h += ` + ${r.pct}%`;
+  h += ` = ${boardMoney(r.perMSF, r.currency)}/MSF`;
+  if (r.currency === "USD") h += ` ≈ ${boardMoney(r.perMSFCAD, "CAD")} CAD`;
+  return h;
+};
+
+// ---------------------------------------------------------------------------------------
+// The pricer
+
+type Mutable<T> = { -readonly [K in keyof T]: T[K] };
+
+export const makeBoardPricer = (
+  books: ReadonlyArray<PriceBook>,
+  settings: QuotingSettingsValue,
+  /** "YYYY-MM-DD", for stale-list warnings. */
+  today?: string,
+): BoardPricer => {
+  const all = books.map(toBook);
+  const active = all.filter((b) => b.active);
+  const byCode = new Map(all.map((b) => [b.code, b]));
+  const ageByCode = new Map(all.map((b) => [b.code, boardAgeDays(b.effective, today)]));
+  const fxRate = Number(settings?.fxUSDCAD) > 0 ? Number(settings.fxUSDCAD) : 1.38;
+
+  const label = (spec: BoardSpec) => {
+    const s = normalizeBoardSpec(spec);
+    const parts: Array<string> = [];
+    let head = (s.flute ? `${s.flute} flute ` : "") + (s.grade ? gradeLabel(s.grade) : "board");
+    if (s.wall === "DW") head += " DW";
+    parts.push(head);
+    if (s.liner === "white") parts.push("white top");
+    else if (s.liner === "coated") parts.push("coated white top");
+    for (const u of BOARD_UPGRADES) {
+      const v = s.upgrades[u.key];
+      if (!v) continue;
+      const nv = nonskidVariant(v);
+      parts.push(
+        u.key === "nonskid"
+          ? `non-skid (${nv === "full" ? "full coverage" : `${nv} only`})`
+          : u.short,
+      );
+    }
+    if (s.extras.length) {
+      const labels: Array<string> = [];
+      for (const b of all)
+        for (const a of b.adders)
+          if (s.extras.includes(a.id) && !labels.includes(a.label)) labels.push(a.label);
+      parts.push(...labels);
+    }
+    return parts.join(" · ");
+  };
+
+  const failed = (
+    s: BoardSpec,
+    extra: Partial<Mutable<BoardResolution>>,
+  ): Mutable<BoardResolution> => ({
+    ok: false,
+    bookCode: null,
+    supplier: "",
+    currency: "CAD",
+    tier: null,
+    basePerMSF: 0,
+    adders: [],
+    surchargePct: 0,
+    perMSF: 0,
+    perMSFCAD: 0,
+    setupCharge: 0,
+    setupChargeSupplier: 0,
+    label: label(s),
+    specLabel: label(s),
+    warnings: [],
+    reason: "",
+    nextTier: null,
+    grade: null,
+    ...extra,
+  });
+
+  const resolveBook = (book: Book, spec: BoardSpec, msf: number): Mutable<BoardResolution> => {
+    const s = normalizeBoardSpec(spec);
+    const rate = book.currency === "USD" ? fxRate : 1;
+    const r = failed(s, {
+      bookCode: book.code,
+      supplier: book.name,
+      currency: book.currency,
+      effectiveDate: book.effective,
+      fx: rate,
+    });
+    if (!s.grade) return { ...r, reason: "Pick a board grade." };
+    const gl = gradeLabel(s.grade);
+    let cands = book.grades.filter((g) => g.wall === s.wall && gradeKeys(g).includes(s.grade));
+    if (!cands.length)
+      return {
+        ...r,
+        reason: `${book.name} doesn’t list ${gl}${s.wall === "DW" ? " double wall" : " single wall"}.`,
+      };
+    if (s.flute) {
+      const f = cands.filter((g) => !Array.isArray(g.flutes) || g.flutes.includes(s.flute!));
+      if (!f.length) {
+        const fl = [...new Set(cands.flatMap((g) => g.flutes ?? []))];
+        return { ...r, reason: `${book.name} lists ${gl} in ${fl.join("/")} flute only.` };
+      }
+      cands = f;
+    }
+    if (book.linerInGrades) {
+      if (s.liner === "coated") return { ...r, reason: `${book.name} lists no coated white.` };
+      const want = s.liner === "white" ? "white" : "kraft";
+      const f = cands.filter((g) => (g.liner || "kraft") === want);
+      if (!f.length)
+        return {
+          ...r,
+          reason:
+            want === "white"
+              ? `${book.name} has no white-top ${gl} listed.`
+              : `${book.name} lists ${gl} in white only.`,
+        };
+      cands = f;
+    } else cands = cands.filter((g) => (g.liner || "kraft") === "kraft");
+    if (!cands.length) return { ...r, reason: `${book.name} doesn’t list ${gl}.` };
+    const tp = pickTier(book.tiers, msf);
+    if (tp.idx < 0) return { ...r, reason: `${book.name} has no price tiers.` };
+    let best: Extract<GradeEval, { ok: true }> | null = null;
+    let firstFail: Extract<GradeEval, { ok: false }> | null = null;
+    for (const g of cands) {
+      const ev = evalGrade(book, g, s, tp);
+      if (!ev.ok) {
+        if (!firstFail) firstFail = ev;
+        continue;
+      }
+      if (
+        !best ||
+        ev.perMSF < best.perMSF - 1e-9 ||
+        (Math.abs(ev.perMSF - best.perMSF) <= 1e-9 && best.g.star && !ev.g.star)
+      )
+        best = ev;
+    }
+    if (!best)
+      return {
+        ...r,
+        reason: firstFail ? firstFail.reason : "Not listed.",
+        grade: firstFail ? gradeInfo(firstFail.g) : null,
+      };
+    const t = book.tiers[best.used]!;
+    const tq = book.tiers[tp.idx];
+    const perMSFCAD = best.perMSF * rate;
+    const warnings: Array<string> = [];
+    if (tp.below)
+      warnings.push(
+        `Order is ${n2(tp.msf)} MSF — below ${book.name}’s lowest tier (${book.tiers[0]!.label}); priced at that tier${best.setup ? ` plus ${boardMoney(best.setup, book.currency)} setup` : ""}.`,
+      );
+    if (tq?.note && tp.idx === best.used) warnings.push(`${tq.label}: ${tq.note}`);
+    if (!Array.isArray(best.g.flutes) && s.flute && /^(E|F|EB|A)$/.test(s.flute))
+      warnings.push(`${book.name} doesn’t state flutes — confirm ${s.flute} flute is available.`);
+    warnings.push(...best.warnings);
+    const age = ageByCode.get(book.code) ?? null;
+    if (age != null && age > BOARD_STALE_DAYS)
+      warnings.push(
+        `${book.name} prices are ${age} days old (effective ${book.effective}) — check for a newer list.`,
+      );
+    if (!book.effective) warnings.push(`${book.name} price list has no effective date.`);
+    return {
+      ...r,
+      ok: true,
+      reason: "",
+      tier: { key: t.key, label: t.label, minMsf: t.minMsf, index: best.used },
+      basePerMSF: best.base,
+      adders: best.adders.map((a) => ({
+        label: a.label,
+        perMSF: a.perMSF,
+        short: a.short,
+        ...(a.id === undefined ? {} : { id: a.id }),
+        ...(a.size ? { size: true } : {}),
+      })),
+      surchargePct: best.pct,
+      surcharges: best.surcharges,
+      perMSF: best.perMSF,
+      perMSFCAD,
+      setupChargeSupplier: best.setup,
+      setupCharge: best.setup * rate,
+      grade: gradeInfo(best.g),
+      belowMin: tp.below,
+      warnings,
+      label: priceLineText({
+        supplier: book.name,
+        tierLabel: t.label,
+        currency: book.currency,
+        base: best.base,
+        adders: best.adders,
+        pct: best.pct,
+        perMSF: best.perMSF,
+        perMSFCAD,
+      }),
+    };
+  };
+
+  const rankCAD = (r: BoardResolution, msf: number) => {
+    const m = Number(msf);
+    return r.perMSFCAD + (isNum(m) && m > 0 ? (r.setupCharge || 0) / m : 0);
+  };
+
+  const safeResolve = (b: Book, spec: BoardSpec, msf: number): Mutable<BoardResolution> => {
+    try {
+      return resolveBook(b, spec, msf);
+    } catch (e) {
+      return failed(normalizeBoardSpec(spec), {
+        bookCode: b.code,
+        supplier: b.name,
+        currency: b.currency,
+        reason: `Error: ${e instanceof Error ? e.message : String(e)}`,
+      });
+    }
+  };
+
+  const compareAll = (spec: BoardSpec, msf: number): Array<Mutable<BoardResolution>> =>
+    active
+      .map((b) => safeResolve(b, spec, msf))
+      .sort((a, b) =>
+        a.ok === b.ok
+          ? a.ok
+            ? (a.belowMin ? 1 : 0) - (b.belowMin ? 1 : 0) || rankCAD(a, msf) - rankCAD(b, msf)
+            : 0
+          : a.ok
+            ? -1
+            : 1,
+      );
+
+  /** The book's next tier above `msf`, priced for the same board. */
+  const withNextTier = (r: Mutable<BoardResolution>, spec: BoardSpec, msf: number) => {
+    if (!r.ok || !r.bookCode) return r;
+    const book = byCode.get(r.bookCode);
+    const m = Number(msf);
+    const next = book?.tiers.find((t) => Number(t.minMsf) > (isNum(m) ? m : 0) + 1e-9);
+    if (!book || !next) return r;
+    const at = safeResolve(book, spec, Number(next.minMsf));
+    if (at.ok)
+      r.nextTier = {
+        key: next.key,
+        label: next.label,
+        minMsf: next.minMsf,
+        index: book.tiers.indexOf(next),
+        perMSFCAD: at.perMSFCAD,
+      };
+    return r;
+  };
+
+  const resolve = (spec: BoardSpec, msf: number): BoardResolution => {
+    const s = normalizeBoardSpec(spec);
+    if (s.supplier !== "auto") {
+      const b = byCode.get(s.supplier);
+      if (b) {
+        const r = safeResolve(b, s, msf);
+        if (!b.active) r.warnings = [`${b.name} price list is inactive.`, ...r.warnings];
+        return withNextTier(r, s, msf);
+      }
+      const ok = compareAll(s, msf).filter((x) => x.ok);
+      if (ok.length) {
+        const r = ok[0]!;
+        r.warnings = [
+          `The chosen supplier price list is missing — using the cheapest (${r.supplier}).`,
+          ...r.warnings,
+        ];
+        r.auto = true;
+        return withNextTier(r, { ...s, supplier: r.bookCode ?? "auto" }, msf);
+      }
+      return failed(s, { reason: "Supplier price list not found." });
+    }
+    if (!active.length) return failed(s, { reason: "No board price books." });
+    const list = compareAll(s, msf);
+    const ok = list.filter((x) => x.ok);
+    if (ok.length) {
+      const r = ok[0]!;
+      r.auto = true;
+      r.candidates = ok.length;
+      return withNextTier(r, { ...s, supplier: r.bookCode ?? "auto" }, msf);
+    }
+    const first = list[0];
+    return {
+      ...(first ?? failed(s, {})),
+      ok: false,
+      auto: true,
+      bookCode: null,
+      supplier: "",
+      nextTier: null,
+      reason: !s.grade
+        ? "Pick a board grade."
+        : `No supplier lists this board. ${list
+            .map((x) => x.reason)
+            .filter(Boolean)
+            .join(" ")}`,
+    };
+  };
+
+  const gradesCache = new Map<string, ReadonlyArray<BoardGradeOption>>();
+  const grades = (wall: Wall): ReadonlyArray<BoardGradeOption> => {
+    const hit = gradesCache.get(wall ?? "");
+    if (hit) return hit;
+    const map = new Map<string, BoardGradeOption>();
+    for (const b of active)
+      for (const g of b.grades) {
+        if (wall && g.wall !== wall) continue;
+        for (const k of gradeKeys(g)) {
+          const id = `${k}|${g.wall}`;
+          if (!map.has(id)) map.set(id, { key: k, label: gradeLabel(k), wall: g.wall });
+        }
+      }
+    const out = [...map.values()].sort(
+      (a, b) =>
+        (a.wall === b.wall ? 0 : a.wall === "SW" ? -1 : 1) || compareGradeKeys(a.key, b.key),
+    );
+    gradesCache.set(wall ?? "", out);
+    return out;
+  };
+
+  const flutesCache = new Map<string, ReadonlyArray<string>>();
+  const flutes = (wall: Wall): ReadonlyArray<string> => {
+    const hit = flutesCache.get(wall ?? "");
+    if (hit) return hit;
+    const set = new Set<string>();
+    for (const b of active)
+      for (const g of b.grades)
+        if ((!wall || g.wall === wall) && Array.isArray(g.flutes))
+          for (const f of g.flutes) set.add(f);
+    const out = [...set].sort((a, b) => fluteRank(a) - fluteRank(b) || a.localeCompare(b));
+    flutesCache.set(wall ?? "", out);
+    return out;
+  };
+
+  let upgradesCache: ReadonlyArray<BoardUpgradeOption> | null = null;
+  const upgrades = (): ReadonlyArray<BoardUpgradeOption> => {
+    if (upgradesCache) return upgradesCache;
+    const out: Array<BoardUpgradeOption> = [];
+    for (const u of BOARD_UPGRADES) {
+      const by = active.filter((b) => offers(b, u.key));
+      if (!by.length) continue;
+      out.push({
+        key: u.key,
+        label: u.label,
+        kind: "upgrade",
+        books: by.map((b) => b.code),
+        ...(u.key === "nonskid" ? { variants: nonskidVariants(by) } : {}),
+      });
+    }
+    for (const b of active)
+      for (const a of extrasOf(b))
+        out.push({ key: a.id, label: a.label, kind: "extra", books: [b.code] });
+    upgradesCache = out;
+    return out;
+  };
+
+  return { books, resolve, compare: compareAll, label, grades, flutes, upgrades };
+};
+
+// ---------------------------------------------------------------------------------------
+// The picker's upgrade dropdown and chips (rl-erp round 9), shared so the screen stays thin
+
+const nonskidVariants = (books: ReadonlyArray<Book>): ReadonlyArray<NonskidVariant> => {
+  const set = new Set<NonskidVariant>();
+  for (const b of books)
+    for (const a of b.adders) {
+      if (a.on !== "nonskid") continue;
+      const v = nonskidVariant(a.variant);
+      if (a.variant && v) set.add(v);
+      else for (const n of NONSKID_VARIANTS) set.add(n.value);
+    }
+  return NONSKID_VARIANTS.map((n) => n.value).filter((v) => set.has(v));
+};
+
+type PriceOf =
+  | { readonly na: true }
+  | { readonly na?: false; readonly a: PriceAdder; readonly text: string };
+
+/** Cheapest adder of `list` for the grade rows; `na` = not for this grade; null = none listed. */
+const priceOf = (
+  book: Book,
+  list: ReadonlyArray<PriceAdder>,
+  rows: ReadonlyArray<PriceGrade>,
+): PriceOf | null => {
+  if (!list.length) return null;
+  const ok = rows.length ? list.filter((a) => rows.some((g) => adderMatches(a, g))) : list;
+  if (!ok.length) return { na: true };
+  const lf = ok.filter(
+    (a) => a.unit === "1000lf" && isNum(Number(a.per1000lf)) && a.per1000lf != null,
+  );
+  if (lf.length) {
+    const a = lf.reduce((x, y) => (Number(y.per1000lf) < Number(x.per1000lf) ? y : x));
+    return { a, text: `+${boardMoney(Number(a.per1000lf), book.currency)}/1000 ft` };
+  }
+  let best: number | null = null;
+  let ba: PriceAdder | null = null;
+  let med = false;
+  for (const a of ok) {
+    if (a.perMSF == null || !isNum(Number(a.perMSF))) continue;
+    const base = Number(a.perMSF);
+    const rs = rows.filter((g) => adderMatches(a, g));
+    if (a.per === "medium" && rs.length)
+      for (const g of rs) {
+        const v = base * (Number(g.mediums) || 1);
+        if (best == null || v < best) {
+          best = v;
+          ba = a;
+          med = false;
+        }
+      }
+    else if (best == null || base < best) {
+      best = base;
+      ba = a;
+      med = a.per === "medium";
+    }
+  }
+  if (best == null || !ba) return { a: ok[0]!, text: "price on request" };
+  return { a: ba, text: `+${boardMoney(best, book.currency)}${med ? "/medium" : "/MSF"}` };
+};
+
+/** An entry of the "Add an upgrade" dropdown. */
+export interface UpgradeMenuOption {
+  readonly kind: "up" | "ex";
+  /** Upgrade key (kind 'up'). */
+  readonly k?: UpgradeKey;
+  /** Non-skid coverage. */
+  readonly v?: NonskidVariant;
+  /** Book code that lists it (supplier-only extras). */
+  readonly book?: string;
+  /** Adder id (kind 'ex'). */
+  readonly id?: string;
+  readonly text: string;
+}
+export interface UpgradeMenuGroup {
+  readonly label: string;
+  readonly options: ReadonlyArray<UpgradeMenuOption>;
+  /** Picking one sets the supplier to that book. */
+  readonly supplierOnly?: boolean;
+}
+
+/** A chosen upgrade or extra, as a chip. */
+export interface UpgradeChip {
+  /** 'up:<key>' or 'ex:<adder id>'. */
+  readonly key: string;
+  readonly label: string;
+  /** "+$5.00/MSF", or "" when unknown. */
+  readonly price: string;
+  /** "not at ZZBOARD", ... */
+  readonly warn: string;
+  /** Non-skid coverage, for its select. */
+  readonly nonskid: NonskidVariant | null;
+}
+
+const pickerBooks = (pricer: BoardPricer) => {
+  const all = pricer.books.map(toBook);
+  return { all, active: all.filter((b) => b.active) };
+};
+
+/** Every upgrade the books offer that the spec doesn't have yet, grouped for the dropdown. */
+export const boardUpgradeMenu = (
+  pricer: BoardPricer,
+  spec: BoardSpec,
+): ReadonlyArray<UpgradeMenuGroup> => {
+  const s = normalizeBoardSpec(spec);
+  const { all, active } = pickerBooks(pricer);
+  const sel = s.supplier !== "auto" ? (all.find((b) => b.code === s.supplier) ?? null) : null;
+  const rowsMap = new Map(all.map((b) => [b.code, rowsFor(b, s)]));
+  const rowsOf = (b: Book) => rowsMap.get(b.code) ?? [];
+  const ex = s.extras;
+  const groups: Array<UpgradeMenuGroup> = [];
+  const nsOpt = (b: Book, v: NonskidVariant) => priceOf(b, upAdders(b, "nonskid", v), rowsOf(b));
+  const nsText = (v: NonskidVariant) => NONSKID_VARIANTS.find((n) => n.value === v)?.text ?? v;
+  if (sel) {
+    const rows = rowsOf(sel);
+    const std: Array<UpgradeMenuOption> = [];
+    const more: Array<UpgradeMenuOption> = [];
+    for (const u of BOARD_UPGRADES) {
+      if (s.upgrades[u.key] || !offers(sel, u.key)) continue;
+      if (u.key === "nonskid")
+        for (const v of nonskidVariants([sel])) {
+          const p = nsOpt(sel, v);
+          if (!p || p.na) continue;
+          std.push({
+            kind: "up",
+            k: u.key,
+            v,
+            text: `${(p.a.variant === v && p.a.label) || `${u.label}, ${nsText(v)}`} — ${p.text}`,
+          });
+        }
+      else {
+        const p = priceOf(sel, upAdders(sel, u.key), rows);
+        if (!p || p.na) continue;
+        std.push({ kind: "up", k: u.key, text: `${p.a.label || u.label} — ${p.text}` });
+      }
+    }
+    for (const a of extrasOf(sel)) {
+      if (ex.includes(a.id)) continue;
+      const p = priceOf(sel, [a], rows);
+      if (!p || p.na) continue;
+      more.push({ kind: "ex", book: sel.code, id: a.id, text: `${a.label} — ${p.text}` });
+    }
+    if (std.length) groups.push({ label: `${sel.name} upgrades`, options: std });
+    if (more.length) groups.push({ label: `More ${sel.name} options`, options: more });
+    return groups;
+  }
+  const any: Array<UpgradeMenuOption> = [];
+  const priced = (k: string, v?: NonskidVariant) =>
+    active
+      .filter((b) => offers(b, k))
+      .map((b) => {
+        const p = k === "nonskid" && v ? nsOpt(b, v) : priceOf(b, upAdders(b, k), rowsOf(b));
+        return p && !p.na ? `${b.name} ${p.text}` : null;
+      })
+      .filter(Boolean)
+      .join(" · ") || "not listed for this grade";
+  for (const u of BOARD_UPGRADES) {
+    if (s.upgrades[u.key] || !active.some((b) => offers(b, u.key))) continue;
+    if (u.key === "nonskid")
+      for (const v of nonskidVariants(active.filter((b) => offers(b, u.key))))
+        any.push({
+          kind: "up",
+          k: u.key,
+          v,
+          text: `${u.label}, ${nsText(v)} — ${priced(u.key, v)}`,
+        });
+    else any.push({ kind: "up", k: u.key, text: `${u.label} — ${priced(u.key)}` });
+  }
+  if (any.length) groups.push({ label: "Any supplier", options: any });
+  for (const b of active) {
+    const rows = rowsOf(b);
+    const opts: Array<UpgradeMenuOption> = [];
+    for (const a of extrasOf(b)) {
+      if (ex.includes(a.id)) continue;
+      const p = priceOf(b, [a], rows);
+      if (!p || p.na) continue;
+      opts.push({ kind: "ex", book: b.code, id: a.id, text: `${a.label} — ${p.text}` });
+    }
+    if (opts.length) groups.push({ label: `${b.name} only`, options: opts, supplierOnly: true });
+  }
+  return groups;
+};
+
+/** "Acme lists no more upgrades" etc., for an empty dropdown. */
+export const boardUpgradeMenuEmpty = (pricer: BoardPricer, spec: BoardSpec) => {
+  const s = normalizeBoardSpec(spec);
+  const sel = s.supplier !== "auto" ? pricer.books.find((b) => b.code === s.supplier) : undefined;
+  if (!sel) return "No upgrades listed";
+  const b = toBook(sel);
+  return `${b.name}${BOARD_UPGRADES.some((u) => offers(b, u.key)) || extrasOf(b).length ? " lists no more upgrades" : " lists no upgrades"}`;
+};
+
+/** One chip per chosen upgrade / extra, priced at the shown supplier. */
+export const boardUpgradeChips = (
+  pricer: BoardPricer,
+  spec: BoardSpec,
+  r: BoardResolution | null,
+): ReadonlyArray<UpgradeChip> => {
+  const s = normalizeBoardSpec(spec);
+  const { all, active } = pickerBooks(pricer);
+  const sel = s.supplier !== "auto" ? (all.find((b) => b.code === s.supplier) ?? null) : null;
+  const eff =
+    sel ?? (r?.ok && r.bookCode ? (all.find((b) => b.code === r.bookCode) ?? null) : null);
+  const exact = (list: ReadonlyArray<PriceAdder>) => {
+    if (!eff || !r?.ok || r.bookCode !== eff.code) return "";
+    const ids = new Set(list.map((a) => a.id));
+    const hit = r.adders.filter((x) => x.id !== undefined && ids.has(x.id));
+    return hit.length
+      ? `+${boardMoney(
+          hit.reduce((t, x) => t + (Number(x.perMSF) || 0), 0),
+          r.currency,
+        )}/MSF`
+      : "";
+  };
+  const out: Array<UpgradeChip> = [];
+  for (const u of BOARD_UPGRADES) {
+    const v = s.upgrades[u.key];
+    if (!v) continue;
+    const nv = u.key === "nonskid" ? nonskidVariant(v) : null;
+    let label = u.label;
+    let price = "";
+    let warn = "";
+    if (sel && !offers(sel, u.key)) warn = `not at ${sel.name}`;
+    else if (eff) {
+      const list = upAdders(eff, u.key, nv);
+      const p = priceOf(eff, list, rowsFor(eff, s));
+      if (p?.na) {
+        if (sel) warn = `not for this grade at ${sel.name}`;
+      } else if (p) {
+        price = exact(list) || p.text;
+        if (sel && u.key !== "nonskid" && p.a.label) label = p.a.label;
+      } else if (sel) warn = `not at ${sel.name}`;
+    }
+    out.push({
+      key: `up:${u.key}`,
+      label,
+      price,
+      warn,
+      nonskid: u.key === "nonskid" ? (nv ?? "full") : null,
+    });
+  }
+  for (const id of s.extras) {
+    const owner = eff?.adders.some((a) => a.id === id)
+      ? eff
+      : (active.find((b) => b.adders.some((a) => a.id === id)) ??
+        all.find((b) => b.adders.some((a) => a.id === id)));
+    const a = owner?.adders.find((x) => x.id === id);
+    let price = "";
+    let warn = "";
+    if (!owner || !a) warn = "not in any price list";
+    else if (eff && owner !== eff) warn = `not at ${eff.name}`;
+    else if (eff) {
+      const p = priceOf(eff, [a], rowsFor(eff, s));
+      if (p?.na) warn = "not for this grade";
+      else if (p) price = exact([a]) || p.text;
+    }
+    out.push({ key: `ex:${id}`, label: a ? a.label : id, price, warn, nonskid: null });
+  }
+  return out;
+};
+
+/** Liners and upgrades a book offers, for the picker's disabled states. */
+export const boardBookOffers = (book: PriceBook, k: string) => offers(toBook(book), k);
+
+/** Extra adder ids a book lists. */
+export const boardBookExtras = (book: PriceBook): ReadonlyArray<string> =>
+  extrasOf(toBook(book)).map((a) => a.id);
+
+/** Grade keys (with `also`) a book lists for a wall. */
+export const boardBookGradeKeys = (book: PriceBook, wall: Wall): ReadonlySet<string> =>
+  new Set(
+    arr(book.body?.grades)
+      .filter((g) => g.wall === wall)
+      .flatMap(gradeKeys),
+  );
+
+/** The default spec for new quotes. */
+export const defaultBoardSpec = (wall: Wall = "SW"): BoardSpec => ({
+  wall,
+  flute: wall === "SW" ? "C" : "BC",
+  grade: wall === "SW" ? "ECT32" : "ECT48",
+  liner: "kraft",
+  upgrades: {},
+  supplier: "auto",
+});

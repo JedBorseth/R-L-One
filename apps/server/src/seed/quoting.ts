@@ -1,0 +1,397 @@
+import {
+  type IsoDate,
+  QuoteRpcs,
+  type QuoteTypeId,
+  type UpsertPriceBookInput,
+} from "@rl-one/domain";
+import * as Effect from "effect/Effect";
+import { RpcTest } from "effect/rpc";
+import { addDays } from "./catalogue.ts";
+
+/**
+ * Quoting for the seed (docs/quoting.md): two made-up board price books and a dozen quotes
+ * across the quote types, in every status, for the seed's customers. Everything goes in
+ * through the quoting RPCs as the seed user. Prices come from whatever rate tables and
+ * settings the database has (the engine's placeholders, or rates imported from rl-erp): the
+ * seed never changes them.
+ *
+ * Every price here is invented (round numbers); the books are coded `ZZSEED...`.
+ */
+
+const CAD_BOOK = "ZZSEEDCAD";
+const USD_BOOK = "ZZSEEDUSD";
+/** The seed's price books, for `--reset`. */
+export const seedPriceBookCodes: ReadonlyArray<string> = [CAD_BOOK, USD_BOOK];
+
+const book = (
+  code: string,
+  name: string,
+  supplierCode: string,
+  currency: "CAD" | "USD",
+  step: number,
+): UpsertPriceBookInput =>
+  ({
+    code,
+    name,
+    supplierCode,
+    currency,
+    reason: "Seed data (made up)",
+    body: {
+      source: "Made-up seed list: not a real supplier's prices",
+      notes: "Prices are invented round numbers for the demo database.",
+      tiers: [
+        { key: "t1", label: "Under 10 MSF", minMsf: 0 },
+        { key: "t2", label: "10 to 50 MSF", minMsf: 10 },
+        { key: "t3", label: "50 MSF and up", minMsf: 50 },
+      ],
+      grades: [
+        {
+          id: "s32",
+          key: "ECT32",
+          label: "32 ECT",
+          wall: "SW",
+          flutes: ["B", "C", "E"],
+          liner: "kraft",
+          top: "35",
+          combo: "35-26-35",
+          mediums: 1,
+          prices: [100, 100 - step, 100 - 2 * step],
+        },
+        {
+          id: "s44",
+          key: "ECT44",
+          label: "44 ECT",
+          wall: "SW",
+          flutes: ["B", "C"],
+          liner: "kraft",
+          top: "42",
+          mediums: 1,
+          prices: [120, 120 - step, 120 - 2 * step],
+        },
+        {
+          id: "d48",
+          key: "ECT48",
+          also: ["200#"],
+          label: "48 ECT double wall",
+          wall: "DW",
+          flutes: ["BC", "EB"],
+          liner: "kraft",
+          top: "42",
+          mediums: 2,
+          prices: [180, 180 - step, 180 - 2 * step],
+        },
+      ],
+      adders: [
+        { id: "white", label: "White top", on: "white", perMSF: 10 },
+        { id: "coated", label: "Coated white", on: "coated", perMSF: 20 },
+        { id: "m33", label: "33# medium", on: "medium33", perMSF: 5, per: "medium" },
+        { id: "wra", label: "Water resistant adhesive", on: "wra", perMSF: 3 },
+      ],
+      surcharges: [],
+      sizeAdders: [{ label: "Under 12 in wide", dim: "width", under: 12, SW: 5, DW: 8 }],
+      setup: [{ label: "Small order set-up", amount: 25, tiers: ["t1"] }],
+    },
+  }) as unknown as UpsertPriceBookInput;
+
+const board = (bookCode: string, wall: "SW" | "DW" = "SW", flute = wall === "SW" ? "C" : "BC") => ({
+  wall,
+  flute,
+  grade: wall === "SW" ? "ECT32" : "ECT48",
+  liner: "kraft",
+  upgrades: {},
+  supplier: bookCode,
+});
+
+interface SeedQuote {
+  readonly type: QuoteTypeId;
+  readonly customer: string;
+  readonly title: string;
+  readonly daysAgo: number;
+  readonly inputs: Record<string, unknown>;
+  readonly status: "draft" | "sent" | "won" | "lost";
+  readonly lostReason?: string;
+  readonly customerNotes?: string;
+  readonly internalNotes?: string;
+  /** Quote the second break 2% under the engine's price. */
+  readonly override?: boolean;
+  /** Turn the won quote into a spec. */
+  readonly convert?: boolean;
+}
+
+const QUOTES: ReadonlyArray<SeedQuote> = [
+  {
+    type: "slotted",
+    customer: "ZZNORTHWD",
+    title: "Pepper carton RSC",
+    daysAgo: 3,
+    inputs: {
+      L: 19,
+      W: 12,
+      D: 6.5,
+      flaps: "RSC",
+      board: board(CAD_BOOK),
+      machines: { gluing: true, jumboprint: true },
+      columns: { mode: "qty", values: [1000, 2500, 5000, 10000] },
+    },
+    status: "draft",
+    internalNotes: "Waiting on the customer's artwork before sending.",
+  },
+  {
+    type: "slotted",
+    customer: "ZZMAPLERG",
+    title: "Six-pack shipper HSC, double wall",
+    daysAgo: 12,
+    inputs: {
+      L: 16,
+      W: 11,
+      D: 10,
+      flaps: "HSC",
+      board: board(CAD_BOOK, "DW"),
+      machines: { gluing: true, jumbo: true },
+      columns: { mode: "qty", values: [500, 1000, 2500] },
+    },
+    status: "sent",
+    customerNotes: "Price includes one colour print, customer supplies plates.",
+    override: true,
+  },
+  {
+    type: "pad",
+    customer: "ZZSUNFLD",
+    title: "Layer pads 40 × 48",
+    daysAgo: 40,
+    inputs: { L: 40, W: 48, board: board(CAD_BOOK) },
+    status: "won",
+    convert: true,
+  },
+  {
+    type: "tray",
+    customer: "ZZGRANITE",
+    title: "Display tray",
+    daysAgo: 55,
+    inputs: { L: 15, W: 11, D: 3, board: board(CAD_BOOK, "SW", "B") },
+    status: "lost",
+    lostReason: "PRICE",
+  },
+  {
+    type: "diecut",
+    customer: "ZZIRONWD",
+    title: "Die-cut mailer",
+    daysAgo: 20,
+    inputs: { L: 10, W: 8, D: 3, dcShape: "mailer", board: board(CAD_BOOK, "SW", "B") },
+    status: "sent",
+  },
+  {
+    type: "wrap",
+    customer: "ZZTIMBERL",
+    title: "Five-panel wrap, US board",
+    daysAgo: 8,
+    inputs: { L: 24, W: 16, D: 6, board: board(USD_BOOK) },
+    status: "draft",
+  },
+  {
+    type: "partition",
+    customer: "ZZHARBOR",
+    title: "12-cell chipboard partition",
+    daysAgo: 30,
+    inputs: { L: 12, W: 9, H: 10, cellType: "12 cell - 3 x 4", material: "chip" },
+    status: "won",
+  },
+  {
+    type: "partition",
+    customer: "ZZCOPPERK",
+    title: "24-cell corrugated partition",
+    daysAgo: 6,
+    inputs: {
+      L: 16,
+      W: 11,
+      H: 9,
+      cellType: "24 cell - 4 x 6",
+      material: "board",
+      board: board(CAD_BOOK),
+      slotter: true,
+      sheeter: true,
+    },
+    status: "draft",
+  },
+  {
+    type: "sheeter",
+    customer: "ZZQUILLPR",
+    title: "Chipboard sheets 30 × 40",
+    daysAgo: 15,
+    inputs: { sheetW: 30, sheetL: 40, costPerTon: 1000, weightPerMSF: 100 },
+    status: "sent",
+  },
+  {
+    type: "custom",
+    customer: "ZZFOXGLOV",
+    title: "Point-of-sale display",
+    daysAgo: 25,
+    inputs: {
+      style: "Display",
+      dims: { L: 20, W: 14, D: 60 },
+      board: [
+        {
+          desc: "Display body",
+          sheetW: 48,
+          sheetL: 96,
+          outs: 1,
+          piecesPerUnit: 1,
+          costPerSheet: null,
+          board: board(CAD_BOOK),
+          msfOverride: null,
+        },
+      ],
+      ops: [
+        {
+          workcenterId: "wc_cnc",
+          desc: "CNC cut",
+          setupMin: 15,
+          runPerHr: 20,
+          basis: "sheets",
+          boardIdx: 0,
+          crew: null,
+        },
+        {
+          workcenterId: "wc_assembly",
+          desc: "Hand assembly",
+          setupMin: 10,
+          runPerHr: 30,
+          basis: "units",
+          boardIdx: null,
+          crew: null,
+        },
+      ],
+      extras: [{ desc: "Printed header card", cost: 0.5, per: "unit", markup: true }],
+      tooling: [],
+      columns: { mode: "qty", values: [50, 100, 250] },
+    },
+    status: "lost",
+    lostReason: "LEADTIME",
+  },
+  {
+    type: "kitting",
+    customer: "ZZPRAIRIE",
+    title: "Gift set kitting",
+    daysAgo: 4,
+    inputs: {
+      desc: "Two jars and a card into a printed carton",
+      lines: [
+        {
+          id: "k1",
+          task: "Pack and close",
+          people: 2,
+          rate: 25,
+          basis: "perHr",
+          speed: 120,
+          minPer: 0,
+          hours: 0,
+          setupMin: 15,
+        },
+      ],
+      costs: [{ id: "c1", desc: "Shrink band", amount: 0.1, per: "kit" }],
+    },
+    status: "won",
+  },
+  {
+    type: "lamination",
+    customer: "ZZORCHARD",
+    title: "Laminated produce bin",
+    daysAgo: 2,
+    inputs: {
+      L: 22,
+      W: 15,
+      D: 12,
+      outer: { board: board(CAD_BOOK) },
+      inner: { board: board(CAD_BOOK, "SW", "B") },
+    },
+    status: "draft",
+  },
+];
+
+const NOTES_DOC = [
+  { id: "n1", type: "h2" as const, text: "What the customer asked for" },
+  { id: "n2", type: "bullet" as const, text: "Stacks five high on a pallet" },
+  { id: "n3", type: "todo" as const, text: "Confirm the print colour", checked: false },
+];
+
+/**
+ * Loads the quoting seed through the quoting RPCs. The seed's customers and suppliers must
+ * exist. A quote needing approval (only when the settings name approvers) is submitted, not
+ * sent: the seed never changes the approval settings.
+ */
+export const loadQuotingSeed = Effect.gen(function* () {
+  const client = yield* RpcTest.makeClient(QuoteRpcs);
+  const today = new Date().toISOString().slice(0, 10);
+
+  yield* client.upsertPriceBook(book(CAD_BOOK, "ZZ Seed Board (CAD)", "ZZPINEMIL", "CAD", 10));
+  yield* client.upsertPriceBook(book(USD_BOOK, "ZZ Seed Board (USD)", "ZZNORGATE", "USD", 5));
+
+  const counts = new Map<string, number>();
+  let submitted = 0;
+  for (const q of QUOTES) {
+    const created = yield* client.createQuote({
+      quoteType: q.type,
+      customerCode: q.customer,
+      title: q.title,
+      inputs: q.inputs,
+    });
+    const second = created.breaks[1];
+    const saved = yield* client.saveQuote({
+      quoteNo: created.quoteNo,
+      quoteDate: addDays(today, -q.daysAgo) as IsoDate,
+      ...(q.customerNotes ? { customerNotes: q.customerNotes } : {}),
+      ...(q.internalNotes ? { internalNotes: q.internalNotes } : {}),
+      ...(q.type === "slotted" ? { notesDoc: NOTES_DOC } : {}),
+      ...(q.override && second && second.calcUnitPrice > 0
+        ? {
+            priceOverrides: {
+              [String(second.quantity)]: Math.floor(second.calcUnitPrice * 0.98 * 1000) / 1000,
+            },
+          }
+        : {}),
+    });
+    let status: string = "draft";
+    if (q.status !== "draft" && q.status !== "lost" && saved.needsApproval) {
+      if (submitted === 0) {
+        yield* client.submitQuote({
+          quoteNo: saved.quoteNo,
+          note: "Seed: please check the margin",
+        });
+        submitted += 1;
+        status = "draft (submitted for approval)";
+      } else status = "draft (needs approval)";
+    } else if (q.status !== "draft") {
+      if (!saved.needsApproval) {
+        yield* client.setQuoteStatus({ quoteNo: saved.quoteNo, status: "sent" });
+        status = "sent";
+      }
+      if (q.status === "lost") {
+        yield* client.setQuoteStatus({
+          quoteNo: saved.quoteNo,
+          status: "lost",
+          ...(q.lostReason ? { lostReasonCode: q.lostReason } : {}),
+          note: "Seed: the customer went elsewhere",
+        });
+        status = "lost";
+      } else if (q.status === "won") {
+        yield* client.setQuoteStatus({ quoteNo: saved.quoteNo, status: "won" });
+        status = "won";
+        if (q.convert) {
+          const converted = yield* client.convertQuote({ quoteNo: saved.quoteNo });
+          status = `won (spec ${converted.specNo})`;
+        }
+      }
+    }
+    counts.set(status, (counts.get(status) ?? 0) + 1);
+    if (created.results && Array.isArray((created.results as { columns?: unknown }).columns)) {
+      const priced = (created.results as { columns: ReadonlyArray<unknown> }).columns.length;
+      if (priced === 0)
+        yield* Effect.logWarning(`Quote ${created.quoteNo} (${q.type}) has no prices`);
+    }
+  }
+  yield* Effect.log(
+    `Quoting: 2 price books, ${QUOTES.length} quotes (${[...counts]
+      .map(([s, n]) => `${s} ${n}`)
+      .join(", ")})`,
+  );
+});

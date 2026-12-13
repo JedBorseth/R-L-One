@@ -1,0 +1,312 @@
+import { useAtomValue } from "@effect/atom-react";
+import type { CustomerCode } from "@rl-one/domain";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
+import { CheckIcon, ChevronsUpDownIcon } from "lucide-react";
+import { useEffect, useId, useState } from "react";
+import { Button } from "@/components/ui/button";
+import {
+  Command,
+  CommandEmpty,
+  CommandGroup,
+  CommandInput,
+  CommandItem,
+  CommandList,
+} from "@/components/ui/command";
+import { Input } from "@/components/ui/input";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import { addDays, formatDate } from "@/lib/format";
+import { cn } from "@/lib/utils";
+import { contactsAtom, customerListAtom } from "@/rpc/customers";
+import { QField } from "./fields";
+
+/** The quote's header as the editor drafts it. */
+export interface QuoteHeaderValue {
+  readonly customerCode: string | null;
+  readonly contactId: number | null;
+  readonly title: string;
+  readonly quoteDate: string;
+  readonly validDays: number;
+}
+
+/**
+ * Customer, contact, title, quote date and validity (with the valid-until date it gives).
+ * Changing the customer clears the contact.
+ */
+export function QuoteHeaderFields({
+  value,
+  onChange,
+  customerName,
+  readOnly,
+}: {
+  readonly value: QuoteHeaderValue;
+  readonly onChange: (patch: Partial<QuoteHeaderValue>) => void;
+  /** The saved customer's name, shown until the customer list loads. */
+  readonly customerName?: string | null | undefined;
+  readonly readOnly?: boolean | undefined;
+}) {
+  const ids = { title: useId(), date: useId(), days: useId(), customer: useId() };
+  return (
+    <div className="grid grid-cols-2 gap-3 lg:grid-cols-6">
+      <QField label="Customer" htmlFor={ids.customer} className="col-span-2 lg:col-span-3">
+        <CustomerPicker
+          id={ids.customer}
+          value={value.customerCode}
+          fallbackName={customerName}
+          onChange={(customerCode) =>
+            customerCode !== value.customerCode && onChange({ customerCode, contactId: null })
+          }
+          disabled={readOnly}
+        />
+      </QField>
+      <QField label="Contact" className="col-span-2 lg:col-span-3">
+        <ContactSelect
+          customerCode={value.customerCode}
+          value={value.contactId}
+          onChange={(contactId) => onChange({ contactId })}
+          disabled={readOnly}
+        />
+      </QField>
+      <QField label="Title: what is it?" htmlFor={ids.title} className="col-span-2 lg:col-span-6">
+        <Input
+          id={ids.title}
+          value={value.title}
+          disabled={readOnly}
+          placeholder="e.g. Shipper for 12 × 750 ml"
+          onChange={(e) => onChange({ title: e.target.value })}
+          className="h-9"
+        />
+      </QField>
+      <QField label="Quote date" htmlFor={ids.date} className="lg:col-span-3">
+        <Input
+          id={ids.date}
+          type="date"
+          value={value.quoteDate}
+          disabled={readOnly}
+          onChange={(e) => e.target.value && onChange({ quoteDate: e.target.value })}
+          className="h-9"
+        />
+      </QField>
+      <QField
+        label="Valid for"
+        htmlFor={ids.days}
+        hint={`until ${formatDate(addDays(value.quoteDate, value.validDays))}`}
+        className="lg:col-span-3"
+      >
+        <DaysInput
+          id={ids.days}
+          value={value.validDays}
+          disabled={readOnly}
+          onChange={(validDays) => onChange({ validDays })}
+        />
+      </QField>
+    </div>
+  );
+}
+
+/** A whole number of days; commits only positive whole numbers. */
+function DaysInput({
+  id,
+  value,
+  onChange,
+  disabled,
+}: {
+  readonly id: string;
+  readonly value: number;
+  readonly onChange: (days: number) => void;
+  readonly disabled?: boolean | undefined;
+}) {
+  const [text, setText] = useState(String(value));
+  useEffect(() => {
+    setText((t) => (Number(t) === value ? t : String(value)));
+  }, [value]);
+  return (
+    <div className="relative flex items-center">
+      <Input
+        id={id}
+        inputMode="numeric"
+        autoComplete="off"
+        disabled={disabled}
+        value={text}
+        className="h-9 pr-11 text-right tabular-nums"
+        onChange={(e) => {
+          setText(e.target.value);
+          const n = Number(e.target.value.trim());
+          if (Number.isInteger(n) && n > 0 && n <= 3650) onChange(n);
+        }}
+        onBlur={() => setText(String(value))}
+      />
+      <span className="text-muted-foreground pointer-events-none absolute right-2 text-xs">
+        days
+      </span>
+    </div>
+  );
+}
+
+/** A searchable customer chooser over the account list, with "No customer". */
+export function CustomerPicker({
+  value,
+  onChange,
+  fallbackName,
+  disabled,
+  id,
+  className,
+}: {
+  readonly value: string | null;
+  readonly onChange: (code: string | null) => void;
+  readonly fallbackName?: string | null | undefined;
+  readonly disabled?: boolean | undefined;
+  readonly id?: string | undefined;
+  readonly className?: string | undefined;
+}) {
+  const [open, setOpen] = useState(false);
+  const result = useAtomValue(customerListAtom);
+  const rows = AsyncResult.isSuccess(result) ? result.value : [];
+  const selected = rows.find((c) => c.code === value);
+  const name = selected?.name ?? fallbackName ?? null;
+  return (
+    <Popover open={open} onOpenChange={setOpen}>
+      <PopoverTrigger asChild>
+        <Button
+          id={id}
+          type="button"
+          variant="outline"
+          role="combobox"
+          aria-expanded={open}
+          disabled={disabled}
+          className={cn("h-9 w-full justify-between px-3 font-normal", className)}
+        >
+          {value ? (
+            <span className="flex min-w-0 items-baseline gap-2">
+              <span className="truncate">{name ?? value}</span>
+              <span className="text-muted-foreground font-mono text-[11.5px]">{value}</span>
+            </span>
+          ) : (
+            <span className="text-muted-foreground">No customer yet</span>
+          )}
+          <ChevronsUpDownIcon className="text-muted-foreground size-4 shrink-0" />
+        </Button>
+      </PopoverTrigger>
+      <PopoverContent className="w-(--radix-popover-trigger-width) min-w-72 p-0" align="start">
+        <Command>
+          <CommandInput placeholder="Search customer name or code…" />
+          <CommandList>
+            <CommandEmpty>
+              {AsyncResult.isInitial(result) ? "Loading customers…" : "No customers match."}
+            </CommandEmpty>
+            <CommandGroup>
+              <CommandItem
+                value="__none no customer"
+                onSelect={() => {
+                  onChange(null);
+                  setOpen(false);
+                }}
+              >
+                <CheckIcon className={cn("size-4", value === null ? "opacity-100" : "opacity-0")} />
+                <span className="text-muted-foreground">No customer yet</span>
+              </CommandItem>
+              {rows.map((c) => (
+                <CommandItem
+                  key={c.code}
+                  value={`${c.code} ${c.name}`}
+                  onSelect={() => {
+                    onChange(c.code);
+                    setOpen(false);
+                  }}
+                >
+                  <CheckIcon
+                    className={cn("size-4", c.code === value ? "opacity-100" : "opacity-0")}
+                  />
+                  <span className="truncate">{c.name}</span>
+                  <span className="text-muted-foreground ml-auto font-mono text-[11.5px]">
+                    {c.code}
+                  </span>
+                </CommandItem>
+              ))}
+            </CommandGroup>
+          </CommandList>
+        </Command>
+      </PopoverContent>
+    </Popover>
+  );
+}
+
+const NO_CONTACT = "none";
+
+/** One of the customer's contacts, or none. */
+function ContactSelect({
+  customerCode,
+  value,
+  onChange,
+  disabled,
+}: {
+  readonly customerCode: string | null;
+  readonly value: number | null;
+  readonly onChange: (contactId: number | null) => void;
+  readonly disabled?: boolean | undefined;
+}) {
+  if (customerCode === null) {
+    return (
+      <Select disabled>
+        <SelectTrigger className="h-9 w-full" aria-label="Contact">
+          <SelectValue placeholder="Pick a customer first" />
+        </SelectTrigger>
+      </Select>
+    );
+  }
+  return (
+    <CustomerContactSelect
+      customerCode={customerCode as CustomerCode}
+      value={value}
+      onChange={onChange}
+      disabled={disabled}
+    />
+  );
+}
+
+function CustomerContactSelect({
+  customerCode,
+  value,
+  onChange,
+  disabled,
+}: {
+  readonly customerCode: CustomerCode;
+  readonly value: number | null;
+  readonly onChange: (contactId: number | null) => void;
+  readonly disabled?: boolean | undefined;
+}) {
+  const result = useAtomValue(contactsAtom(customerCode));
+  const contacts = AsyncResult.isSuccess(result) ? result.value : [];
+  const known = value === null || contacts.some((c) => c.id === value);
+  return (
+    <Select
+      value={value === null ? NO_CONTACT : String(value)}
+      onValueChange={(v) => onChange(v === NO_CONTACT ? null : Number(v))}
+      disabled={disabled}
+    >
+      <SelectTrigger className="h-9 w-full" aria-label="Contact">
+        <SelectValue placeholder="No contact" />
+      </SelectTrigger>
+      <SelectContent>
+        <SelectItem value={NO_CONTACT}>
+          {contacts.length || AsyncResult.isInitial(result) ? "No contact" : "No contacts on file"}
+        </SelectItem>
+        {contacts.map((c) => (
+          <SelectItem key={c.id} value={String(c.id)}>
+            {[c.forename, c.surname].filter(Boolean).join(" ")}
+            {c.jobTitle && <span className="text-muted-foreground"> · {c.jobTitle}</span>}
+          </SelectItem>
+        ))}
+        {!known && value !== null && (
+          <SelectItem value={String(value)}>Contact #{value}</SelectItem>
+        )}
+      </SelectContent>
+    </Select>
+  );
+}

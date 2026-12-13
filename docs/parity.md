@@ -12,12 +12,12 @@ staff screen), `e2e` (a browser test), `done` (browser-tested with no gaps left)
 | | Programs | Share of in scope |
 | --- | ---: | ---: |
 | In scope (not `wont-build`) | 192 of 192 | |
-| Has an API | 82 | 43% |
-| Has a screen | 75 | 39% |
-| Browser-tested | 63 | 33% |
+| Has an API | 87 | 45% |
+| Has a screen | 80 | 42% |
+| Browser-tested | 67 | 35% |
 | Done | 13 | 7% |
 
-Plans: `phase-1` 81, `later` 106, `open` 5, `wont-build` 0.
+Plans: `phase-1` 86, `later` 101, `open` 5, `wont-build` 0.
 
 ## sales
 
@@ -52,7 +52,7 @@ Plans: `phase-1` 81, `later` 106, `open` 5, `wont-build` 0.
 | `PCKm003` | Styles | `phase-1` | `ui` | 5 | The styles screen is view only: styles and their standard routes are changed through the API.; Style components (up to 5, with description and quantity) and their element formulae are not stored, so blank size cannot be worked out from L x W x D (left for later).; Style route rows have no conditions (join type, print type, hand holes, component, stock board, die cut, case maker), so a new spec copies every row unfiltered.; Style route rows have no outside process code, cost centre or backflush station.; Styles lack the flags % of flat, print scores, multi depth, divisions, buffers, pads, slits, reverse slits and pallet stack factor %.; manualDimensions is a boolean, so the third dims mode (Calculated Dims/Manual Scores) is missing.; A style cannot be cloned to a new style/flute. |
 | `PCKm014` | Flutes | `phase-1` | `ui` | 2 | The flutes screen is view only: flutes are changed through the API.; Flutes have no board flutes 1-3 (`boardflute1..3`).; Flutes have no take-up (`takeup`) or end cell difference from/to (`celldifffrom`/`celldiffto`) for partitions.; A new spec's glue flap is not defaulted from its flute's glue flap. |
 | `PCKm001` | Material Prices | `phase-1` | `ui` | 5 | The board grades screen is view only: grades and supplier price bands are changed through the API.; Board materials have no board type (single/double/triple wall) and no Contract Prices flag.; Replacing a supplier material's price bands keeps no history of old and new prices (left for later). |
-| `PCKm011` | Adjust Material Prices | `later` | `none` | 0 | Global price changes and import costs are left for later (docs/api-phase-1.md, Estimating). Single supplier prices can be set with upsertSupplierMaterial (PCKm001). |
+| `PCKm011` | Adjust Material Prices | `phase-1` | `e2e` | 4 | Price books hold no minimum deckle or chop, maximum number of scores or minimum gap between scores per grade. |
 | `PCKt001` | Specifications / Archived Specifications | `phase-1` | `e2e` | 22 | Specs can be listed and viewed on screen but not created, edited, versioned, cloned or archived there (API only).; Specs are not costed: no blank size from the style formula, no board cost by area band and exchange rate, no process cost from the route, and no markup to price; staff key in cost snapshots (left for later).; Spec scores are not stored (first-way and second-way scores, and manual scores per component from PCKt001ds).; Pending specs cannot be ordered: createOrderFromSpec accepts only approved or live specs, while OrderlineBOX refuses only Unapproved ones.; Additional charges carry a single price instead of an amount per quantity break (PCKt001dcp multi-price, which RL uses).; Specs lack hand holes, the second component's blank and number out (`dimwidth2`/`dimlength2`/`nodecal2`), and the packing fields: labels per pallet, straps, max pallet height, overhang, shrink wrap, shroud and Fix Pallet Qty.; Ordering a bought-in spec does not raise its supplier PO (40xxx) in the same transaction, as PCKt001ebp does. |
 | `PCKe006` | Specifications By Customer | `phase-1` | `e2e` | 1 | Specs cannot be filtered to stocked only, and the catalogue rows carry no stock quantity. |
 | `PCKe027` | Search Specifications By Size | `phase-1` | `ui` | 1 |  |
@@ -60,15 +60,15 @@ Plans: `phase-1` 81, `later` 106, `open` 5, `wont-build` 0.
 | `PCKe022` | Stereo List | `later` | `none` | 0 | The origination / tooling register (formes, stereos) is left for later (docs/api-phase-1.md, Estimating). |
 | `PCKe023` | Samples List | `phase-1` | `ui` | 3 | Samples are listed but cannot be requested or answered on screen (API only).; A sample request cannot be changed after it is created (due date, quantity, notes): there are only create and reply RPCs. |
 | `PCKt015` | Approve Prices | `phase-1` | `ui` | 3 | The unapproved specs queue is listed but prices cannot be approved on screen (setSpecQtyBreaks and setSpecStatus are API only).; Anyone signed in can approve prices; approval is not limited to permitted users (PCKs026) (left for later).; Approval queue rows (SpecSummary) have no blank size, which PCKt015 shows. |
-| `PCKp004` | Quotations | `later` | `none` | 0 | Documents are left for later: Phase 1 stores the data each document prints; rendering PDFs and labels and sending email come later (docs/api-phase-1.md). |
-| `PCKp031` | Approved Quotations (Batch) | `later` | `none` | 0 | Documents are left for later: Phase 1 stores the data each document prints; rendering PDFs and labels and sending email come later (docs/api-phase-1.md). |
-| `PCKs005` | Material Prices - Global Change | `later` | `none` | 0 | Global price changes and import costs are left for later (docs/api-phase-1.md, Estimating). |
+| `PCKp004` | Quotations | `phase-1` | `e2e` | 14 | A quotation is printed from the browser; no PDF is stored and it cannot be emailed from RL One with a log (PCKz002).; Printing does not record a printed quotation; staff mark the quote sent.; Quote approvers are set by staff email in quoting settings; approval is not tied to permitted users (PCKs026). |
+| `PCKp031` | Approved Quotations (Batch) | `phase-1` | `ui` | 2 | Batch-printed quotations cannot be emailed from RL One. |
+| `PCKs005` | Material Prices - Global Change | `phase-1` | `e2e` | 6 | A supplier increase has no rounding choice or material range; it raises a whole price book by one percentage.; Specs are not recosted or given a new version when board prices change. |
 | `PCKs021` | Costing Material Prices - Global Change | `later` | `none` | 0 | Global price changes and import costs are left for later (docs/api-phase-1.md, Estimating). |
 | `PCKs010` | Supplier Prices - Global Change | `later` | `none` | 0 | Global price changes and import costs are left for later (docs/api-phase-1.md, Estimating). |
 | `PCKm009` | Material Import Costs | `later` | `none` | 0 | Global price changes and import costs are left for later (docs/api-phase-1.md, Estimating). |
 | `PCKm010` | Pallet Import Costs | `later` | `none` | 0 | Global price changes and import costs are left for later (docs/api-phase-1.md, Estimating). |
 | `PCKs008` | Spec Rate Change | `later` | `none` | 0 | Global price changes and import costs are left for later (docs/api-phase-1.md, Estimating). |
-| `PCKm004` | Selling Prices - Global Change | `later` | `none` | 0 | Global price changes and import costs are left for later (docs/api-phase-1.md, Estimating). |
+| `PCKm004` | Selling Prices - Global Change | `phase-1` | `e2e` | 6 | A customer increase cannot be limited by style, product type, stocked or pending specs, or specs raised before a date; customers are picked by hand.; Prospects cannot be included.; Prices change on the customer's approved and live spec versions in place; no new spec version is raised (docs/orderline-departures.md). |
 | `PCKs004` | Delete Specifications | `later` | `none` | 0 | Bulk spec housekeeping is left for later (docs/api-phase-1.md, Estimating). |
 | `PCKs020` | Archive Specifications | `later` | `none` | 0 | Bulk spec housekeeping is left for later (docs/api-phase-1.md, Estimating). |
 | `PCKs022` | Amend Specification Customer | `later` | `none` | 0 | Bulk spec housekeeping is left for later (docs/api-phase-1.md, Estimating). |

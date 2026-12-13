@@ -1,0 +1,424 @@
+import { useAtomSet, useAtomValue } from "@effect/atom-react";
+import type { PriceBook } from "@rl-one/domain";
+import { BOARD_STALE_DAYS, boardAgeDays } from "@rl-one/domain/quoting";
+import * as Cause from "effect/Cause";
+import * as Exit from "effect/Exit";
+import * as Option from "effect/Option";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
+import { ClipboardPasteIcon, CopyIcon, PlusIcon, TriangleAlertIcon } from "lucide-react";
+import { type ReactNode, useCallback, useEffect, useId, useMemo, useState } from "react";
+import { toast } from "sonner";
+import { Panel, StatusBadge } from "@/components/app/page";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Textarea } from "@/components/ui/textarea";
+import { formatDate } from "@/lib/format";
+import { priceBookKeys, upsertPriceBookAtom } from "@/rpc/price-books";
+import { suppliersAtom } from "@/rpc/suppliers";
+import { AddersTable } from "./adders-table";
+import { AddGradeDialog, SaveDialog } from "./dialogs";
+import {
+  ageText,
+  type DraftBody,
+  type DraftBook,
+  type DraftGrade,
+  gridText,
+  toDraft,
+  toUpsert,
+} from "./draft";
+import { HistoryPanel } from "./history";
+import { PasteDialog } from "./paste-dialog";
+import { PriceGrid } from "./price-grid";
+import { RulesEditor } from "./rules";
+
+export type EditorTab = "grid" | "adders" | "rules" | "history";
+
+/** A friendly sentence for a failed save. */
+export const saveFailure = (cause: Cause.Cause<unknown>) => {
+  const e = Option.getOrUndefined(Cause.findErrorOption(cause)) as
+    | { readonly _tag: string; readonly message?: string; readonly value?: string }
+    | undefined;
+  if (e?._tag === "ValidationFailed") return e.message ?? "The book is not valid.";
+  if (e?._tag === "UnknownReference") return `Supplier ${e.value ?? ""} isn't in RL One.`;
+  return "The price book could not be saved. Try again.";
+};
+
+function Labelled({
+  label,
+  children,
+}: {
+  readonly label: string;
+  readonly children: (id: string) => ReactNode;
+}) {
+  const id = useId();
+  return (
+    <div className="flex min-w-0 flex-col gap-1">
+      <label htmlFor={id} className="text-muted-foreground text-xs font-medium">
+        {label}
+      </label>
+      {children(id)}
+    </div>
+  );
+}
+
+const selectClass =
+  "border-input bg-background focus-visible:ring-ring/50 h-9 w-full rounded-md border px-2 text-sm shadow-xs outline-none focus-visible:ring-[3px]";
+
+/**
+ * One book: header, base grid, adders, rules and history. Edits go to a draft; Save writes
+ * the whole book with a reason (the previous version is kept in the history).
+ */
+export function BookEditor({
+  book,
+  books,
+  today,
+  fx,
+  tab,
+  onTab,
+}: {
+  readonly book: PriceBook;
+  readonly books: ReadonlyArray<PriceBook>;
+  readonly today: string;
+  readonly fx: number;
+  readonly tab: EditorTab;
+  readonly onTab: (tab: EditorTab) => void;
+}) {
+  const saved = useMemo(() => toDraft(book), [book]);
+  const savedJson = useMemo(() => JSON.stringify(saved), [saved]);
+  const [draft, setDraft] = useState<DraftBook>(saved);
+  // When the saved book changes (a save here, a restore, another screen), an untouched draft follows it.
+  const [baseJson, setBaseJson] = useState(savedJson);
+  useEffect(() => {
+    if (savedJson === baseJson) return;
+    setDraft((d) => (JSON.stringify(d) === baseJson ? saved : d));
+    setBaseJson(savedJson);
+  }, [saved, savedJson, baseJson]);
+  const [dialog, setDialog] = useState<null | "save" | "paste" | "grade" | "active">(null);
+  const [saving, setSaving] = useState(false);
+  const upsert = useAtomSet(upsertPriceBookAtom, { mode: "promiseExit" });
+  const suppliers = useAtomValue(suppliersAtom);
+
+  const dirty = useMemo(() => JSON.stringify(draft) !== savedJson, [draft, savedJson]);
+  const edit = useCallback(
+    (fn: (body: DraftBody) => void) =>
+      setDraft((d) => {
+        const body = JSON.parse(JSON.stringify(d.body)) as DraftBody;
+        fn(body);
+        return { ...d, body };
+      }),
+    [],
+  );
+  // Structural update for the base grid so typing in one price cell only re-renders that row.
+  const editGrade = useCallback(
+    (index: number, fn: (grade: DraftGrade) => DraftGrade) =>
+      setDraft((d) => {
+        const g = d.body.grades[index];
+        if (!g) return d;
+        const grades = [...d.body.grades];
+        grades[index] = fn(g);
+        return { ...d, body: { ...d.body, grades } };
+      }),
+    [],
+  );
+  const removeGrade = useCallback(
+    (index: number) =>
+      setDraft((d) => ({
+        ...d,
+        body: { ...d.body, grades: d.body.grades.filter((_, j) => j !== index) },
+      })),
+    [],
+  );
+  const setHead = (patch: Partial<DraftBook>) => setDraft((d) => ({ ...d, ...patch }));
+
+  const save = async (next: DraftBook, reason: string, done: string) => {
+    if (!next.name.trim()) {
+      toast.error("Give the supplier a name.");
+      return;
+    }
+    setSaving(true);
+    const exit = await upsert({
+      payload: toUpsert(next, reason),
+      reactivityKeys: priceBookKeys(next.code),
+    });
+    setSaving(false);
+    if (Exit.isSuccess(exit)) {
+      toast.success(done);
+      setDialog(null);
+      setDraft(toDraft(exit.value));
+    } else toast.error(saveFailure(exit.cause));
+  };
+
+  const age = boardAgeDays(draft.effectiveDate, today);
+  const stale = age != null && age > BOARD_STALE_DAYS;
+  const gradeKeys = useMemo(
+    () => [
+      ...new Set(books.flatMap((b) => b.body.grades.flatMap((g) => [g.key, ...(g.also ?? [])]))),
+    ],
+    [books],
+  );
+  const supplierOptions = AsyncResult.isSuccess(suppliers) ? suppliers.value : [];
+
+  return (
+    <div className="flex flex-col gap-6">
+      {dirty && (
+        <div
+          role="status"
+          className="bg-foreground text-background sticky top-2 z-20 flex flex-wrap items-center gap-2 rounded-xl px-4 py-2.5 shadow-lg"
+        >
+          <strong className="text-sm">Unsaved changes to {draft.name || book.name}</strong>
+          <span className="flex-1" />
+          <Button
+            type="button"
+            size="sm"
+            variant="ghost"
+            className="text-background hover:bg-background/10 hover:text-background"
+            onClick={() => setDraft(saved)}
+          >
+            Discard
+          </Button>
+          <Button type="button" size="sm" variant="secondary" onClick={() => setDialog("save")}>
+            Save prices
+          </Button>
+        </div>
+      )}
+
+      <Panel>
+        <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+          <span className="text-muted-foreground text-xs">Prices effective</span>
+          <span className="text-2xl font-semibold tracking-[-0.02em]">
+            {draft.effectiveDate ? formatDate(draft.effectiveDate) : "No date"}
+          </span>
+          <StatusBadge tone={stale ? "critical" : "success"}>
+            {ageText(draft.effectiveDate, today)}
+          </StatusBadge>
+          {!draft.active && <StatusBadge tone="neutral">Inactive</StatusBadge>}
+          <span className="text-muted-foreground text-xs">
+            {draft.currency === "USD"
+              ? `Priced in US dollars — converted at ${fx} (Quoting rates)`
+              : "Priced in Canadian dollars"}
+          </span>
+        </div>
+        {draft.body.effectiveNote && (
+          <p className="text-muted-foreground mt-1 text-xs">{draft.body.effectiveNote}</p>
+        )}
+        {stale && (
+          <p className="border-critical bg-critical-soft mt-3 flex items-start gap-2 rounded-lg border px-3 py-2 text-sm font-medium">
+            <TriangleAlertIcon className="text-critical mt-0.5 size-4 shrink-0" aria-hidden />
+            These prices are {age} days old. Ask {draft.name} for a current list, then use “Paste
+            new prices”.
+          </p>
+        )}
+        <details className="mt-4" open>
+          <summary className="min-h-8 cursor-pointer text-sm font-semibold">
+            Supplier details and notes
+          </summary>
+          <div className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+            <Labelled label="Supplier name">
+              {(id) => (
+                <Input
+                  id={id}
+                  value={draft.name}
+                  onChange={(e) => setHead({ name: e.target.value })}
+                />
+              )}
+            </Labelled>
+            <Labelled label="Currency">
+              {(id) => (
+                <select
+                  id={id}
+                  className={selectClass}
+                  value={draft.currency}
+                  onChange={(e) => {
+                    const currency = e.target.value as "CAD" | "USD";
+                    if (currency !== draft.currency)
+                      toast(`Currency changed — prices are now read as ${currency}.`);
+                    setHead({ currency });
+                  }}
+                >
+                  <option value="CAD">CAD</option>
+                  <option value="USD">USD</option>
+                </select>
+              )}
+            </Labelled>
+            <Labelled label="Effective date">
+              {(id) => (
+                <Input
+                  id={id}
+                  type="date"
+                  value={draft.effectiveDate}
+                  onChange={(e) => setHead({ effectiveDate: e.target.value })}
+                />
+              )}
+            </Labelled>
+            <Labelled label="Linked supplier (for POs)">
+              {(id) => (
+                <select
+                  id={id}
+                  className={selectClass}
+                  value={draft.supplierCode ?? ""}
+                  onChange={(e) => setHead({ supplierCode: e.target.value || null })}
+                >
+                  <option value="">— not linked —</option>
+                  {supplierOptions.map((s) => (
+                    <option key={s.code} value={s.code}>
+                      {s.name} ({s.code})
+                    </option>
+                  ))}
+                  {draft.supplierCode &&
+                    !supplierOptions.some((s) => s.code === draft.supplierCode) && (
+                      <option value={draft.supplierCode}>{draft.supplierCode}</option>
+                    )}
+                </select>
+              )}
+            </Labelled>
+            <div className="sm:col-span-2 lg:col-span-4">
+              <Labelled label="Notes from the price list">
+                {(id) => (
+                  <Textarea
+                    id={id}
+                    rows={4}
+                    value={draft.body.notes ?? ""}
+                    onChange={(e) =>
+                      edit((b) => {
+                        if (e.target.value === "") delete b.notes;
+                        else b.notes = e.target.value;
+                      })
+                    }
+                  />
+                )}
+              </Labelled>
+            </div>
+          </div>
+          <p className="text-muted-foreground mt-2 text-xs">
+            Code <span className="font-mono">{draft.code}</span> · Source:{" "}
+            {draft.body.source || "entered by hand"}
+          </p>
+        </details>
+        <div className="mt-4 flex flex-wrap gap-2">
+          <Button type="button" onClick={() => setDialog("paste")}>
+            <ClipboardPasteIcon />
+            Paste new prices
+          </Button>
+          <Button type="button" variant="outline" onClick={() => setDialog("grade")}>
+            <PlusIcon />
+            Add grade
+          </Button>
+          <Button
+            type="button"
+            variant="outline"
+            onClick={() =>
+              navigator.clipboard
+                .writeText(gridText(draft.body))
+                .then(() => toast.success("Grid copied — paste it into Excel"))
+                .catch(() => toast.error("Couldn't copy the grid"))
+            }
+          >
+            <CopyIcon />
+            Copy grid
+          </Button>
+          <span className="flex-1" />
+          <Button
+            type="button"
+            variant="ghost"
+            disabled={dirty}
+            title={dirty ? "Save or discard your changes first" : undefined}
+            onClick={() => setDialog("active")}
+          >
+            {draft.active ? "Deactivate" : "Activate"}
+          </Button>
+        </div>
+      </Panel>
+
+      <Tabs value={tab} onValueChange={(v) => onTab(v as EditorTab)}>
+        <TabsList className="max-w-full overflow-x-auto">
+          <TabsTrigger value="grid">Base prices</TabsTrigger>
+          <TabsTrigger value="adders">Adders ({draft.body.adders.length})</TabsTrigger>
+          <TabsTrigger value="rules">Tiers & rules</TabsTrigger>
+          <TabsTrigger value="history">History</TabsTrigger>
+        </TabsList>
+        <TabsContent value="grid">
+          <Panel
+            title="Base prices"
+            description={`${draft.currency} per MSF · blank = price on request`}
+          >
+            <PriceGrid
+              body={draft.body}
+              currency={draft.currency}
+              onEditGrade={editGrade}
+              onRemoveGrade={removeGrade}
+            />
+          </Panel>
+        </TabsContent>
+        <TabsContent value="adders">
+          <Panel
+            title="Adders and upgrades"
+            description={`${draft.currency} per MSF unless marked`}
+          >
+            <AddersTable body={draft.body} currency={draft.currency} edit={edit} />
+          </Panel>
+        </TabsContent>
+        <TabsContent value="rules">
+          <Panel title="Tiers, surcharges and set-up">
+            <RulesEditor body={draft.body} currency={draft.currency} edit={edit} />
+          </Panel>
+        </TabsContent>
+        <TabsContent value="history">
+          <Panel title="History" description="Every save keeps the version it replaced.">
+            <HistoryPanel book={book} onRestored={(b) => setDraft(toDraft(b))} />
+          </Panel>
+        </TabsContent>
+      </Tabs>
+
+      <SaveDialog
+        open={dialog === "save"}
+        onOpenChange={(o) => setDialog(o ? "save" : null)}
+        title={`Save ${draft.name}`}
+        description="Quotes priced from now on use the new prices. The current version is kept in the history."
+        defaultReason="Price update"
+        confirm="Save prices"
+        saving={saving}
+        onSave={(reason) => save(draft, reason, `Saved ${draft.name} prices`)}
+      />
+      <SaveDialog
+        open={dialog === "active"}
+        onOpenChange={(o) => setDialog(o ? "active" : null)}
+        title={draft.active ? `Deactivate ${draft.name}?` : `Activate ${draft.name}?`}
+        description={
+          draft.active
+            ? "Auto (cheapest) stops using this book and it leaves the picker's supplier list. Quotes that named it keep pricing from it, with a warning."
+            : "The book is offered in the board picker again and Auto (cheapest) can use it."
+        }
+        defaultReason={draft.active ? "Deactivated" : "Activated"}
+        confirm={draft.active ? "Deactivate" : "Activate"}
+        saving={saving}
+        onSave={(reason) =>
+          save(
+            { ...draft, active: !draft.active },
+            reason,
+            `${draft.name} ${draft.active ? "deactivated" : "activated"}`,
+          )
+        }
+      />
+      <PasteDialog
+        open={dialog === "paste"}
+        onOpenChange={(o) => setDialog(o ? "paste" : null)}
+        book={draft}
+        today={today}
+        saving={saving}
+        onApply={(next, summary) => save(next, summary, `${summary} · ${next.name} saved`)}
+      />
+      <AddGradeDialog
+        open={dialog === "grade"}
+        onOpenChange={(o) => setDialog(o ? "grade" : null)}
+        book={draft}
+        gradeKeys={gradeKeys}
+        onAdd={(fn) => {
+          edit(fn);
+          toast("Grade added — enter its prices, then save");
+          onTab("grid");
+        }}
+      />
+    </div>
+  );
+}

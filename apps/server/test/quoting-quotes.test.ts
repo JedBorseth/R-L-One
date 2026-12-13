@@ -1,0 +1,1022 @@
+import { expect, layer } from "@effect/vitest";
+import {
+  Authentication,
+  CurrentUser,
+  type IsoDate,
+  type Quote,
+  QuoteRpcs,
+  SalesOrderRpcs,
+  SpecRpcs,
+  StaffUser,
+} from "@rl-one/domain";
+import {
+  type BaseInputs,
+  type CalcResult,
+  emptyResult,
+  marginOf,
+  priceFromMargin,
+  QUOTE_ENGINES,
+  type QuoteEngine,
+  roundUnitPrice,
+  sheetOrder,
+} from "@rl-one/domain/quoting";
+import * as Effect from "effect/Effect";
+import * as Layer from "effect/Layer";
+import { RpcTest } from "effect/rpc";
+import * as SqlClient from "effect/sql/SqlClient";
+import { todo } from "../src/quoting/handler-types.ts";
+import { QuoteEngines } from "../src/quoting/QuoteEngines.ts";
+import { QuotesServices, quotesHandlers } from "../src/quoting/quotes-handlers.ts";
+import { SalesOrderHandlers } from "../src/sales/handlers.ts";
+import { SharedLive } from "../src/shared/index.ts";
+import { SpecHandlers } from "../src/specs/handlers.ts";
+import { fixtures, SqlLive, testUser, zz } from "./support.ts";
+
+// ---------------------------------------------------------------------------------------
+// A tiny engine with known prices: every column costs `unitCost` a piece and sells at
+// `gpPct` gross profit, so a test can check the server's pricing and storage by hand.
+
+interface FakeInputs extends BaseInputs {
+  readonly unitCost: number;
+  readonly gpPct: number;
+  /** A one-time die charge when > 0. */
+  readonly die: number;
+  readonly machineCode: string | null;
+}
+
+const FAKE_DEFAULTS: FakeInputs = {
+  columns: { mode: "qty", values: [500, 1000] },
+  unitCost: 1,
+  gpPct: 50,
+  die: 0,
+  machineCode: null,
+};
+
+const numberOr = (v: unknown, d: number) => (typeof v === "number" && Number.isFinite(v) ? v : d);
+
+const fakeEngine: QuoteEngine<FakeInputs> = {
+  id: "custom",
+  title: "ZZ box",
+  sub: "Test engine",
+  group: "Other",
+  order: 1,
+  ratesKey: "zzfake",
+  columnModes: ["qty"],
+  unit: "boxes",
+  defaults: () => FAKE_DEFAULTS,
+  normalize: (raw) => {
+    const r = (typeof raw === "object" && raw !== null ? raw : {}) as Record<string, unknown>;
+    const cols = r.columns as { values?: unknown } | undefined;
+    const values = Array.isArray(cols?.values)
+      ? cols.values.filter((v): v is number => typeof v === "number" && v > 0)
+      : FAKE_DEFAULTS.columns.values;
+    return {
+      columns: { mode: "qty", values },
+      unitCost: numberOr(r.unitCost, FAKE_DEFAULTS.unitCost),
+      gpPct: numberOr(r.gpPct, FAKE_DEFAULTS.gpPct),
+      die: numberOr(r.die, 0),
+      machineCode: typeof r.machineCode === "string" ? r.machineCode : null,
+    };
+  },
+  calc: (inputs): CalcResult => ({
+    ...emptyResult(),
+    columns: inputs.columns.values.map((qty) => {
+      const price = roundUnitPrice(priceFromMargin(inputs.unitCost, inputs.gpPct));
+      return {
+        key: String(qty),
+        label: String(qty),
+        qty,
+        sqft: null,
+        msf: null,
+        costPerPc: inputs.unitCost,
+        pricePerPc: price,
+        total: price * qty,
+        marginPct: marginOf(price, inputs.unitCost),
+        labourHrs: qty / 1000,
+        values: {},
+        orderSheets: [
+          sheetOrder(
+            {
+              key: "blank",
+              label: "Blank",
+              sheetW: 24,
+              sheetL: 48,
+              up: 2,
+              piecesPerUnit: 1,
+              oversPct: 0,
+              boardLabel: "ZZ 32 ECT",
+              scores: "3 – 8 – 3",
+            },
+            qty,
+          ),
+        ],
+      };
+    }),
+    oneTime:
+      inputs.die > 0
+        ? [{ key: "die", label: "ZZ cutting die", amount: inputs.die, kind: "die" }]
+        : [],
+  }),
+  describe: () => ({
+    title: "ZZ box 12 × 10 × 8",
+    dims: { length: 12, width: 10, depth: 8 },
+    dimsAre: "ID",
+    lines: [],
+    boardLabel: "ZZ 32 ECT",
+  }),
+  toSpec: (inputs, column) => ({
+    style: "RSC",
+    description: "ZZ RSC 12 × 10 × 8",
+    lengthIn: 12,
+    widthIn: 10,
+    depthIn: 8,
+    blankWidthIn: 23.5,
+    blankLengthIn: 47.25,
+    numberUp: 2,
+    dieCut: false,
+    printed: true,
+    colours: 2,
+    board: null,
+    boardLabel: "ZZ 32 ECT",
+    route: [
+      {
+        machineKey: "flexo",
+        label: "Flexo",
+        setupMinutes: 30,
+        runPerHour: 2000,
+        basis: "sheets",
+        operators: 2,
+        machineCode: inputs.machineCode,
+      },
+      {
+        machineKey: "glue",
+        label: "Hand glue",
+        setupMinutes: 10,
+        runPerHour: 300,
+        basis: "pieces",
+        operators: 1,
+        machineCode: null,
+      },
+    ],
+    sheets: column.orderSheets,
+    jobNotes: ["Slotter: 3 – 8 – 3"],
+  }),
+  defaultRates: () => ({}),
+  rates: () => ({}),
+};
+
+const registry = { ...QUOTE_ENGINES, custom: fakeEngine };
+
+// ---------------------------------------------------------------------------------------
+// Users: the author (testUser), a sales rep and an approver. Calls run as `actingAs`.
+
+const rep = new StaffUser({
+  id: "zz-quote-rep",
+  email: "zz-quote-rep@rlpackaging.ca",
+  name: "ZZ Rep",
+});
+const approver = new StaffUser({
+  id: "zz-quote-approver",
+  email: "zz-quote-approver@rlpackaging.ca",
+  name: "ZZ Approver",
+});
+
+let actingAs: StaffUser = testUser;
+
+const ActingAuthentication = Layer.succeed(Authentication, (effect) =>
+  Effect.suspend(() => Effect.provideService(effect, CurrentUser, actingAs)),
+);
+
+/** Runs `effect` with calls made as `user`. */
+const as =
+  (user: StaffUser) =>
+  <A, E, R>(effect: Effect.Effect<A, E, R>) =>
+    Effect.acquireUseRelease(
+      Effect.sync(() => {
+        const before = actingAs;
+        actingAs = user;
+        return before;
+      }),
+      () => effect,
+      (before) =>
+        Effect.sync(() => {
+          actingAs = before;
+        }),
+    );
+
+const Users = Layer.effectDiscard(
+  Effect.gen(function* () {
+    const sql = yield* SqlClient.SqlClient;
+    for (const u of [testUser, rep, approver]) {
+      yield* sql`
+        INSERT INTO auth_user (id, name, email, email_verified)
+        VALUES (${u.id}, ${u.name}, ${u.email}, true)
+        ON CONFLICT DO NOTHING
+      `;
+    }
+  }),
+);
+
+const QuoteTestHandlers = QuoteRpcs.toLayer(
+  Effect.map(quotesHandlers, (h) => ({
+    ...h,
+    listPriceBooks: todo("listPriceBooks"),
+    upsertPriceBook: todo("upsertPriceBook"),
+    listPriceBookHistory: todo("listPriceBookHistory"),
+    restorePriceBook: todo("restorePriceBook"),
+    listPriceIncreases: todo("listPriceIncreases"),
+    savePriceIncrease: todo("savePriceIncrease"),
+    deletePriceIncrease: todo("deletePriceIncrease"),
+    priceIncreaseImpact: todo("priceIncreaseImpact"),
+    applyPriceIncrease: todo("applyPriceIncrease"),
+    undoPriceIncrease: todo("undoPriceIncrease"),
+  })),
+).pipe(Layer.provide(QuotesServices), Layer.provide(QuoteEngines.layerFrom(registry)));
+
+const TestLayer = Layer.mergeAll(
+  QuoteTestHandlers,
+  SpecHandlers,
+  SalesOrderHandlers,
+  ActingAuthentication,
+  Users,
+).pipe(Layer.provideMerge(SharedLive), Layer.provideMerge(SqlLive));
+
+const quoteClient = RpcTest.makeClient(QuoteRpcs);
+
+/**
+ * Runs `effect` with these settings stored (over the current ones) and puts the stored
+ * settings back afterwards: the settings row is shared by everything on this database.
+ */
+const withSettings =
+  (patch: Record<string, unknown>) =>
+  <A, E, R>(effect: Effect.Effect<A, E, R>) =>
+    Effect.gen(function* () {
+      const sql = yield* SqlClient.SqlClient;
+      return yield* Effect.acquireUseRelease(
+        Effect.gen(function* () {
+          const rows = yield* sql<{ value: unknown }>`
+            SELECT value FROM quoting_settings WHERE id = 1
+          `;
+          const before = rows[0]?.value ?? {};
+          yield* sql`
+            UPDATE quoting_settings
+            SET value = ${JSON.stringify({ ...(before as object), ...patch })}::jsonb
+            WHERE id = 1
+          `;
+          return before;
+        }).pipe(Effect.orDie),
+        () => effect,
+        (before) =>
+          sql`
+            UPDATE quoting_settings SET value = ${JSON.stringify(before)}::jsonb WHERE id = 1
+          `.pipe(Effect.orDie),
+      );
+    });
+
+const APPROVAL_OFF = {
+  approval: { required: "off", approvers: [], autoApproveUnder: 0, minMarginPct: 0 },
+};
+const approvalBy = (approvers: ReadonlyArray<string>, autoApproveUnder = 0) => ({
+  approval: { required: "all", approvers, autoApproveUnder, minMarginPct: 0 },
+});
+
+const contact = (customerCode: string) =>
+  Effect.gen(function* () {
+    const sql = yield* SqlClient.SqlClient;
+    const rows = yield* sql<{ id: number }>`
+      INSERT INTO contacts (customer_code, surname) VALUES (${customerCode}, 'Buyer') RETURNING id
+    `;
+    return rows[0]!.id;
+  }).pipe(Effect.orDie);
+
+const prices = (q: Quote) => q.breaks.map((b) => [b.quantity, b.unitPrice, b.total]);
+
+layer(TestLayer)("quote RPCs", (it) => {
+  it.effect("reads the settings merged over the defaults and validates changes", () =>
+    Effect.gen(function* () {
+      const rpc = yield* quoteClient;
+      const sql = yield* SqlClient.SqlClient;
+      yield* sql`UPDATE quoting_settings SET value = '{"oversPct": 4}'::jsonb WHERE id = 1`;
+
+      const setup = yield* rpc.getQuotingSetup();
+      expect(setup.settings.oversPct).toBe(4);
+      expect(setup.settings.defaultValidDays).toBe(30);
+      expect(setup.settings.approval.required).toBe("all");
+
+      const updated = yield* rpc.updateQuotingSettings({
+        settings: { fxUSDCAD: 1.5, approval: { approvers: [approver.email, approver.email] } },
+      });
+      expect(updated.settings.fxUSDCAD).toBe(1.5);
+      expect(updated.settings.oversPct).toBe(4);
+      // An object setting takes the keys given over its current value.
+      expect(updated.settings.approval).toEqual({
+        required: "all",
+        approvers: [approver.email],
+        autoApproveUnder: 0,
+        minMarginPct: 0,
+      });
+      const [stamp] = yield* sql<{ updatedBy: string; value: Record<string, unknown> }>`
+        SELECT updated_by AS "updatedBy", value FROM quoting_settings WHERE id = 1
+      `;
+      expect(stamp!.updatedBy).toBe(testUser.id);
+      expect(Object.keys(stamp!.value).sort()).toEqual(["approval", "fxUSDCAD", "oversPct"]);
+
+      for (const settings of [
+        { nope: 1 },
+        { fxUSDCAD: -1 },
+        { fxUSDCAD: "lots" },
+        { defaultValidDays: 2.5 },
+        { oversPct: -1 },
+        { benefits: { cpp: -0.01 } },
+        { approval: { approvers: ["someone@example.com"] } },
+        { approval: { required: "sometimes" } },
+      ]) {
+        const error = yield* rpc.updateQuotingSettings({ settings }).pipe(Effect.flip);
+        expect(error._tag).toBe("ValidationFailed");
+      }
+      expect((yield* rpc.getQuotingSetup()).settings.fxUSDCAD).toBe(1.5);
+    }).pipe(withSettings({})),
+  );
+
+  it.effect("saves rate tables only for keys an engine uses", () =>
+    Effect.gen(function* () {
+      const rpc = yield* quoteClient;
+      const sql = yield* SqlClient.SqlClient;
+      const setup = yield* rpc.setQuotingRates({ ratesKey: "zzfake", value: { wage: 20 } });
+      expect(setup.rates.zzfake).toEqual({ wage: 20 });
+      const [row] = yield* sql<{ updatedBy: string }>`
+        SELECT updated_by AS "updatedBy" FROM quoting_rates WHERE rates_key = 'zzfake'
+      `;
+      expect(row!.updatedBy).toBe(testUser.id);
+
+      const unknown = yield* rpc.setQuotingRates({ ratesKey: "nope", value: {} }).pipe(Effect.flip);
+      expect(unknown._tag).toBe("ValidationFailed");
+      const scalar = yield* rpc.setQuotingRates({ ratesKey: "zzfake", value: 3 }).pipe(Effect.flip);
+      expect(scalar._tag).toBe("ValidationFailed");
+      const array = yield* rpc.setQuotingRates({ ratesKey: "zzfake", value: [] }).pipe(Effect.flip);
+      expect(array._tag).toBe("ValidationFailed");
+      yield* sql`DELETE FROM quoting_rates WHERE rates_key = 'zzfake'`;
+    }),
+  );
+
+  it.effect("creates a quote priced by the engine, checking customer and contact", () =>
+    Effect.gen(function* () {
+      const rpc = yield* quoteClient;
+      const sql = yield* SqlClient.SqlClient;
+      const customerCode = yield* fixtures.customer();
+      const other = yield* fixtures.customer();
+      const contactId = yield* contact(customerCode);
+      const otherContact = yield* contact(other);
+
+      const blank = yield* rpc.createQuote({ quoteType: "custom" });
+      expect(blank.quoteNo).toBeGreaterThanOrEqual(10001);
+      expect(blank).toMatchObject({
+        status: "draft",
+        approvalStatus: "none",
+        needsApproval: false,
+        customerCode: null,
+        validDays: 30,
+        description: "ZZ box 12 × 10 × 8 · ZZ 32 ECT",
+        topTotal: 2000,
+        minMarginPct: 50,
+        createdBy: testUser.id,
+        createdByName: testUser.name,
+      });
+      expect(prices(blank)).toEqual([
+        [500, 2, 1000],
+        [1000, 2, 2000],
+      ]);
+      expect(blank.inputs).toEqual(FAKE_DEFAULTS);
+      expect((blank.results as CalcResult).columns).toHaveLength(2);
+      expect(blank.events.map((e) => [e.action, e.createdByName])).toEqual([
+        ["created", testUser.name],
+      ]);
+      const [dates] = yield* sql<{ until: string }>`
+        SELECT (quote_date + 30)::text AS until FROM quotes WHERE quote_no = ${blank.quoteNo}
+      `;
+      expect(blank.validUntil).toBe(dates!.until);
+
+      const quote = yield* rpc.createQuote({
+        quoteType: "custom",
+        customerCode,
+        contactId,
+        title: "ZZ shipper",
+        inputs: { columns: { mode: "qty", values: [100] }, unitCost: 3, gpPct: 25 },
+      });
+      expect(quote).toMatchObject({ customerCode, contactId, title: "ZZ shipper" });
+      expect(quote.customerName).toBe("Test Customer");
+      expect(prices(quote)).toEqual([[100, 4, 400]]);
+
+      const wrongContact = yield* rpc
+        .createQuote({ quoteType: "custom", customerCode, contactId: otherContact })
+        .pipe(Effect.flip);
+      expect(wrongContact._tag).toBe("ValidationFailed");
+      const noCustomer = yield* rpc
+        .createQuote({ quoteType: "custom", contactId })
+        .pipe(Effect.flip);
+      expect(noCustomer._tag).toBe("ValidationFailed");
+      const unknownCustomer = yield* rpc
+        .createQuote({ quoteType: "custom", customerCode: "ZZNOBODY" })
+        .pipe(Effect.flip);
+      expect(unknownCustomer).toMatchObject({ _tag: "UnknownReference", field: "customerCode" });
+      const unknownContact = yield* rpc
+        .createQuote({ quoteType: "custom", customerCode, contactId: 999_999_999 })
+        .pipe(Effect.flip);
+      expect(unknownContact).toMatchObject({ _tag: "UnknownReference", field: "contactId" });
+      const missing = yield* rpc.getQuote({ quoteNo: 999_999_999 }).pipe(Effect.flip);
+      expect(missing._tag).toBe("NotFound");
+    }).pipe(withSettings(APPROVAL_OFF)),
+  );
+
+  it.effect("recalculates on save and keeps manual prices with their quantity", () =>
+    Effect.gen(function* () {
+      const rpc = yield* quoteClient;
+      const customerCode = yield* fixtures.customer();
+      const other = yield* fixtures.customer();
+      const contactId = yield* contact(customerCode);
+      const quote = yield* rpc.createQuote({ quoteType: "custom", customerCode, contactId });
+
+      const saved = yield* rpc.saveQuote({
+        quoteNo: quote.quoteNo,
+        inputs: { columns: { mode: "qty", values: [1000, 2500] }, unitCost: 1, gpPct: 50 },
+        priceOverrides: { "1000": 1.5 },
+        title: "ZZ resaved",
+        validDays: 45,
+        customerNotes: "Plain kraft",
+        notesDoc: [{ id: "a", type: "p", text: "Ships flat" }],
+      });
+      expect(
+        saved.breaks.map((b) => [
+          b.quantity,
+          b.calcUnitPrice,
+          b.unitPrice,
+          b.priceOverride,
+          b.total,
+        ]),
+      ).toEqual([
+        [1000, 2, 1.5, true, 1500],
+        [2500, 2, 2, false, 5000],
+      ]);
+      expect(saved.breaks[0]!.marginPct).toBeCloseTo(33.33, 2);
+      expect(saved).toMatchObject({
+        title: "ZZ resaved",
+        validDays: 45,
+        customerNotes: "Plain kraft",
+        priceOverrides: { "1000": 1.5 },
+        updatedBy: testUser.id,
+      });
+      expect(saved.notesDoc).toEqual([{ id: "a", type: "p", text: "Ships flat" }]);
+
+      // The override follows quantity 1000 to its new column.
+      const moved = yield* rpc.saveQuote({
+        quoteNo: quote.quoteNo,
+        inputs: { columns: { mode: "qty", values: [250, 1000] }, unitCost: 2, gpPct: 50 },
+      });
+      expect(moved.breaks.map((b) => [b.seq, b.quantity, b.unitPrice, b.priceOverride])).toEqual([
+        [1, 250, 4, false],
+        [2, 1000, 1.5, true],
+      ]);
+
+      // Another customer: the contact (not theirs) is dropped.
+      const moved2 = yield* rpc.saveQuote({ quoteNo: quote.quoteNo, customerCode: other });
+      expect(moved2).toMatchObject({ customerCode: other, contactId: null });
+      const bad = yield* rpc.saveQuote({ quoteNo: quote.quoteNo, contactId }).pipe(Effect.flip);
+      expect(bad._tag).toBe("ValidationFailed");
+
+      // An extreme low override on a high-cost quote does not overflow quote_breaks.margin_pct.
+      const extreme = yield* rpc.saveQuote({
+        quoteNo: quote.quoteNo,
+        inputs: { columns: { mode: "qty", values: [100] }, unitCost: 100, gpPct: 50 },
+        priceOverrides: { "100": 0.0001 },
+      });
+      expect(extreme.breaks[0]!.marginPct).toBe(-999999.99);
+    }).pipe(withSettings(APPROVAL_OFF)),
+  );
+
+  it.effect("lists quotes by status, type, customer, author, date and search", () =>
+    Effect.gen(function* () {
+      const rpc = yield* quoteClient;
+      const customerCode = yield* fixtures.customer(undefined, { name: "ZZ Listing Co" });
+      const title = `ZZ list ${zz()}`;
+      const a = yield* rpc.createQuote({ quoteType: "custom", customerCode, title });
+      const b = yield* rpc
+        .createQuote({ quoteType: "custom", customerCode, title: `${title} B` })
+        .pipe(as(rep));
+      yield* rpc.setQuoteStatus({ quoteNo: b.quoteNo, status: "sent" });
+
+      const all = yield* rpc.listQuotes({ customerCode });
+      expect(all.map((q) => q.quoteNo)).toEqual([b.quoteNo, a.quoteNo]);
+      expect(all[0]).toMatchObject({ createdByName: rep.name, status: "sent", topTotal: 2000 });
+      expect(all[0]!.breaks).toHaveLength(2);
+      expect(
+        (yield* rpc.listQuotes({ customerCode, status: "draft" })).map((q) => q.quoteNo),
+      ).toEqual([a.quoteNo]);
+      expect((yield* rpc.listQuotes({ customerCode, quoteType: "slotted" })).length).toBe(0);
+      const mine = yield* rpc.listQuotes({ customerCode, mine: true }).pipe(as(rep));
+      expect(mine.map((q) => q.quoteNo)).toEqual([b.quoteNo]);
+      expect((yield* rpc.listQuotes({ search: title })).map((q) => q.quoteNo)).toEqual([
+        b.quoteNo,
+        a.quoteNo,
+      ]);
+      expect((yield* rpc.listQuotes({ search: `${title} b` })).map((q) => q.quoteNo)).toEqual([
+        b.quoteNo,
+      ]);
+      expect(
+        (yield* rpc.listQuotes({ customerCode, search: "listing co" })).map((q) => q.quoteNo),
+      ).toEqual([b.quoteNo, a.quoteNo]);
+      expect((yield* rpc.listQuotes({ search: String(a.quoteNo) }))[0]!.quoteNo).toBe(a.quoteNo);
+      const day = a.quoteDate;
+      expect((yield* rpc.listQuotes({ customerCode, from: day, to: day })).length).toBe(2);
+      expect((yield* rpc.listQuotes({ customerCode, to: "2000-01-01" as IsoDate })).length).toBe(0);
+    }).pipe(withSettings(APPROVAL_OFF)),
+  );
+
+  it.effect("duplicates a quote, optionally for another customer", () =>
+    Effect.gen(function* () {
+      const rpc = yield* quoteClient;
+      const customerCode = yield* fixtures.customer();
+      const other = yield* fixtures.customer();
+      const contactId = yield* contact(customerCode);
+      const source = yield* rpc.createQuote({
+        quoteType: "custom",
+        customerCode,
+        contactId,
+        title: "ZZ tray",
+      });
+      yield* rpc.saveQuote({
+        quoteNo: source.quoteNo,
+        priceOverrides: { "500": 3 },
+        internalNotes: "Rush",
+        validDays: 60,
+      });
+
+      const copy = yield* rpc.duplicateQuote({ quoteNo: source.quoteNo });
+      expect(copy.quoteNo).not.toBe(source.quoteNo);
+      expect(copy).toMatchObject({
+        title: "Copy of ZZ tray",
+        customerCode,
+        contactId,
+        status: "draft",
+        approvalStatus: "none",
+        internalNotes: "Rush",
+        validDays: 60,
+        priceOverrides: {},
+      });
+      expect(prices(copy)).toEqual([
+        [500, 2, 1000],
+        [1000, 2, 2000],
+      ]);
+      expect(copy.events.map((e) => [e.action, e.note])).toEqual([
+        ["duplicated", `Copied from quote ${source.quoteNo}`],
+      ]);
+
+      const forOther = yield* rpc.duplicateQuote({ quoteNo: source.quoteNo, customerCode: other });
+      expect(forOther).toMatchObject({ customerCode: other, contactId: null });
+      const unknown = yield* rpc
+        .duplicateQuote({ quoteNo: source.quoteNo, customerCode: "ZZNOBODY" })
+        .pipe(Effect.flip);
+      expect(unknown._tag).toBe("UnknownReference");
+      const missing = yield* rpc.duplicateQuote({ quoteNo: 999_999_999 }).pipe(Effect.flip);
+      expect(missing._tag).toBe("NotFound");
+    }).pipe(withSettings(APPROVAL_OFF)),
+  );
+
+  it.effect("deletes only drafts that were never sent", () =>
+    Effect.gen(function* () {
+      const rpc = yield* quoteClient;
+      const customerCode = yield* fixtures.customer();
+      const draft = yield* rpc.createQuote({ quoteType: "custom" });
+      yield* rpc.deleteQuote({ quoteNo: draft.quoteNo });
+      expect((yield* rpc.getQuote({ quoteNo: draft.quoteNo }).pipe(Effect.flip))._tag).toBe(
+        "NotFound",
+      );
+
+      const sent = yield* rpc.createQuote({ quoteType: "custom", customerCode });
+      yield* rpc.setQuoteStatus({ quoteNo: sent.quoteNo, status: "sent" });
+      expect((yield* rpc.deleteQuote({ quoteNo: sent.quoteNo }).pipe(Effect.flip))._tag).toBe(
+        "InvalidState",
+      );
+      yield* rpc.setQuoteStatus({ quoteNo: sent.quoteNo, status: "draft" });
+      expect((yield* rpc.deleteQuote({ quoteNo: sent.quoteNo }).pipe(Effect.flip))._tag).toBe(
+        "InvalidState",
+      );
+      expect((yield* rpc.deleteQuote({ quoteNo: 999_999_999 }).pipe(Effect.flip))._tag).toBe(
+        "NotFound",
+      );
+    }).pipe(withSettings(APPROVAL_OFF)),
+  );
+
+  it.effect("moves through sent, won, lost and back to draft", () =>
+    Effect.gen(function* () {
+      const rpc = yield* quoteClient;
+      const customerCode = yield* fixtures.customer();
+      const reason = yield* fixtures.referenceCode("lost_reason", zz("L").slice(0, 8));
+
+      const noCustomer = yield* rpc.createQuote({ quoteType: "custom" });
+      const refused = yield* rpc
+        .setQuoteStatus({ quoteNo: noCustomer.quoteNo, status: "sent" })
+        .pipe(Effect.flip);
+      expect(refused._tag).toBe("InvalidState");
+
+      const quote = yield* rpc.createQuote({ quoteType: "custom", customerCode });
+      const sent = yield* rpc.setQuoteStatus({
+        quoteNo: quote.quoteNo,
+        status: "sent",
+        note: "By email",
+      });
+      expect(sent.status).toBe("sent");
+      expect(sent.sentAt).not.toBeNull();
+      const again = yield* rpc
+        .setQuoteStatus({ quoteNo: quote.quoteNo, status: "sent" })
+        .pipe(Effect.flip);
+      expect(again._tag).toBe("InvalidState");
+
+      const badReason = yield* rpc
+        .setQuoteStatus({ quoteNo: quote.quoteNo, status: "lost", lostReasonCode: "ZZNOPE" })
+        .pipe(Effect.flip);
+      expect(badReason).toMatchObject({ _tag: "UnknownReference", field: "lostReasonCode" });
+      const lost = yield* rpc.setQuoteStatus({
+        quoteNo: quote.quoteNo,
+        status: "lost",
+        lostReasonCode: reason,
+        note: "Cheaper elsewhere",
+      });
+      expect(lost).toMatchObject({
+        status: "lost",
+        lostReasonCode: reason,
+        lostNote: "Cheaper elsewhere",
+      });
+      const editLost = yield* rpc
+        .saveQuote({ quoteNo: quote.quoteNo, title: "x" })
+        .pipe(Effect.flip);
+      expect(editLost._tag).toBe("InvalidState");
+      const lostToWon = yield* rpc
+        .setQuoteStatus({ quoteNo: quote.quoteNo, status: "won" })
+        .pipe(Effect.flip);
+      expect(lostToWon._tag).toBe("InvalidState");
+
+      const reopened = yield* rpc.setQuoteStatus({ quoteNo: quote.quoteNo, status: "draft" });
+      expect(reopened).toMatchObject({ status: "draft", lostReasonCode: null, lostNote: "" });
+      const won = yield* rpc.setQuoteStatus({ quoteNo: quote.quoteNo, status: "won" });
+      expect(won.status).toBe("won");
+      expect(won.events.map((e) => e.action)).toEqual([
+        "created",
+        "sent",
+        "lost",
+        "reopened",
+        "won",
+      ]);
+      expect(won.events[1]!.note).toBe("By email");
+      expect(won.events[2]!.note).toBe("Test lost_reason: Cheaper elsewhere");
+    }).pipe(withSettings(APPROVAL_OFF)),
+  );
+
+  it.effect("needs an approver's approval before the quote reaches the customer", () =>
+    Effect.gen(function* () {
+      const rpc = yield* quoteClient;
+      const customerCode = yield* fixtures.customer();
+
+      const quote = yield* rpc.createQuote({ quoteType: "custom", customerCode }).pipe(as(rep));
+      expect(quote).toMatchObject({
+        needsApproval: true,
+        canApprove: false,
+        approvalStatus: "none",
+      });
+      expect((yield* rpc.getQuote({ quoteNo: quote.quoteNo }).pipe(as(approver))).canApprove).toBe(
+        true,
+      );
+      const q = { quoteNo: quote.quoteNo };
+
+      // Gated until approved.
+      for (const status of ["sent", "won"] as const) {
+        const error = yield* rpc.setQuoteStatus({ ...q, status }).pipe(as(rep), Effect.flip);
+        expect(error._tag).toBe("InvalidState");
+      }
+      expect((yield* rpc.convertQuote(q).pipe(as(rep), Effect.flip))._tag).toBe("InvalidState");
+      expect(
+        (yield* rpc.decideQuote({ ...q, decision: "approved" }).pipe(as(rep), Effect.flip))._tag,
+      ).toBe("InvalidState");
+
+      // Submitted: only an approver may edit or delete.
+      const submitted = yield* rpc.submitQuote({ ...q, note: "Target $2" }).pipe(as(rep));
+      expect(submitted.approvalStatus).toBe("submitted");
+      expect((yield* rpc.submitQuote(q).pipe(as(rep), Effect.flip))._tag).toBe("InvalidState");
+      expect((yield* rpc.saveQuote({ ...q, title: "x" }).pipe(as(rep), Effect.flip))._tag).toBe(
+        "InvalidState",
+      );
+      expect((yield* rpc.deleteQuote(q).pipe(as(rep), Effect.flip))._tag).toBe("InvalidState");
+      const byApprover = yield* rpc.saveQuote({ ...q, title: "Checked" }).pipe(as(approver));
+      expect(byApprover).toMatchObject({ title: "Checked", approvalStatus: "submitted" });
+
+      const waiting = yield* rpc.listQuotes({ awaitingMyApproval: true }).pipe(as(approver));
+      expect(waiting.map((w) => w.quoteNo)).toContain(quote.quoteNo);
+      expect((yield* rpc.listQuotes({ awaitingMyApproval: true }).pipe(as(rep))).length).toBe(0);
+
+      // Sent back and rejected need a comment.
+      expect(
+        (yield* rpc.decideQuote({ ...q, decision: "changes" }).pipe(as(approver), Effect.flip))
+          ._tag,
+      ).toBe("InvalidState");
+      const changes = yield* rpc
+        .decideQuote({ ...q, decision: "changes", note: "Raise the margin" })
+        .pipe(as(approver));
+      expect(changes.approvalStatus).toBe("changes");
+      expect(changes.needsApproval).toBe(true);
+      yield* rpc.submitQuote(q).pipe(as(rep));
+      const rejected = yield* rpc
+        .decideQuote({ ...q, decision: "rejected", note: "Not for us" })
+        .pipe(as(approver));
+      expect(rejected.approvalStatus).toBe("rejected");
+      yield* rpc.submitQuote(q).pipe(as(rep));
+      const approved = yield* rpc.decideQuote({ ...q, decision: "approved" }).pipe(as(approver));
+      expect(approved).toMatchObject({
+        approvalStatus: "approved",
+        needsApproval: false,
+        canApprove: false,
+      });
+      expect(
+        (yield* rpc.decideQuote({ ...q, decision: "approved" }).pipe(as(approver), Effect.flip))
+          ._tag,
+      ).toBe("InvalidState");
+
+      // Notes don't need approval again; prices or customer changes do.
+      const otherCustomer = yield* fixtures.customer();
+      const notes = yield* rpc.saveQuote({ ...q, customerNotes: "Ships flat" }).pipe(as(rep));
+      expect(notes.approvalStatus).toBe("approved");
+      const repriced = yield* rpc.saveQuote({ ...q, priceOverrides: { "500": 1.9 } }).pipe(as(rep));
+      expect(repriced).toMatchObject({ approvalStatus: "none", needsApproval: true });
+      yield* rpc.decideQuote({ ...q, decision: "approved" }).pipe(as(approver));
+      const switchedCustomer = yield* rpc
+        .saveQuote({ ...q, customerCode: otherCustomer })
+        .pipe(as(rep));
+      expect(switchedCustomer).toMatchObject({ approvalStatus: "none", needsApproval: true });
+      yield* rpc.decideQuote({ ...q, decision: "approved" }).pipe(as(approver));
+      const approverEdit = yield* rpc
+        .saveQuote({ ...q, inputs: { ...FAKE_DEFAULTS, gpPct: 40 } })
+        .pipe(as(approver));
+      expect(approverEdit.approvalStatus).toBe("approved");
+
+      const sent = yield* rpc.setQuoteStatus({ ...q, status: "sent" }).pipe(as(rep));
+      expect(sent.status).toBe("sent");
+      expect(sent.events.map((e) => [e.action, e.createdByName])).toEqual([
+        ["created", rep.name],
+        ["submitted", rep.name],
+        ["changes", approver.name],
+        ["submitted", rep.name],
+        ["rejected", approver.name],
+        ["submitted", rep.name],
+        ["approved", approver.name],
+        ["edited_after_approval", rep.name],
+        ["approved", approver.name],
+        ["edited_after_approval", rep.name],
+        ["approved", approver.name],
+        ["sent", rep.name],
+      ]);
+      expect(sent.events[1]!.note).toBe("Target $2");
+    }).pipe(withSettings(approvalBy([approver.email]))),
+  );
+
+  it.effect("lets the author or an approver withdraw a submitted quote", () =>
+    Effect.gen(function* () {
+      const rpc = yield* quoteClient;
+      const customerCode = yield* fixtures.customer();
+      const quote = yield* rpc.createQuote({ quoteType: "custom", customerCode }).pipe(as(rep));
+      const q = { quoteNo: quote.quoteNo };
+
+      // Nothing to withdraw before it is submitted.
+      expect((yield* rpc.withdrawQuote(q).pipe(as(rep), Effect.flip))._tag).toBe("InvalidState");
+
+      yield* rpc.submitQuote(q).pipe(as(rep));
+      // Someone who is neither the author nor an approver cannot.
+      expect((yield* rpc.withdrawQuote(q).pipe(Effect.flip))._tag).toBe("InvalidState");
+
+      const byAuthor = yield* rpc.withdrawQuote({ ...q, note: "Wrong board" }).pipe(as(rep));
+      expect(byAuthor).toMatchObject({ approvalStatus: "none", needsApproval: true });
+      // Editable again by its author.
+      const edited = yield* rpc.saveQuote({ ...q, title: "Fixed" }).pipe(as(rep));
+      expect(edited.title).toBe("Fixed");
+
+      yield* rpc.submitQuote(q).pipe(as(rep));
+      const byApprover = yield* rpc.withdrawQuote(q).pipe(as(approver));
+      expect(byApprover.approvalStatus).toBe("none");
+
+      // Marking a submitted quote lost clears its pending approval so reopening starts fresh.
+      yield* rpc.submitQuote(q).pipe(as(rep));
+      const lostWhileSubmitted = yield* rpc
+        .setQuoteStatus({ ...q, status: "lost", note: "Cancelled" })
+        .pipe(as(approver));
+      expect(lostWhileSubmitted).toMatchObject({ status: "lost", approvalStatus: "none" });
+      expect((yield* rpc.withdrawQuote(q).pipe(as(approver), Effect.flip))._tag).toBe(
+        "InvalidState",
+      );
+      const reopened = yield* rpc.setQuoteStatus({ ...q, status: "draft" }).pipe(as(rep));
+      expect(reopened).toMatchObject({ status: "draft", approvalStatus: "none" });
+
+      expect(byApprover.events.map((e) => [e.action, e.createdByName, e.note])).toEqual([
+        ["created", rep.name, ""],
+        ["submitted", rep.name, ""],
+        ["withdrawn", rep.name, "Wrong board"],
+        ["submitted", rep.name, ""],
+        ["withdrawn", approver.name, ""],
+      ]);
+    }).pipe(withSettings(approvalBy([approver.email]))),
+  );
+
+  it.effect(
+    "exempts approvers' own quotes, small quotes, and everything when nobody approves",
+    () =>
+      Effect.gen(function* () {
+        const rpc = yield* quoteClient;
+        const customerCode = yield* fixtures.customer();
+
+        const own = yield* rpc
+          .createQuote({ quoteType: "custom", customerCode })
+          .pipe(as(approver));
+        expect(own).toMatchObject({ needsApproval: false, canApprove: false });
+        expect((yield* rpc.submitQuote({ quoteNo: own.quoteNo }).pipe(Effect.flip))._tag).toBe(
+          "InvalidState",
+        );
+        yield* rpc.setQuoteStatus({ quoteNo: own.quoteNo, status: "sent" });
+
+        const big = yield* rpc.createQuote({ quoteType: "custom", customerCode }).pipe(as(rep));
+        expect(big.needsApproval).toBe(true);
+
+        // Under the auto-approve limit (largest break total 2,000).
+        const small = yield* withSettings(approvalBy([approver.email], 2500))(
+          rpc.getQuote({ quoteNo: big.quoteNo }),
+        );
+        expect(small.needsApproval).toBe(false);
+        const atLimit = yield* withSettings(approvalBy([approver.email], 2000))(
+          rpc.getQuote({ quoteNo: big.quoteNo }),
+        );
+        expect(atLimit.needsApproval).toBe(true);
+
+        const nobody = yield* withSettings(approvalBy([]))(rpc.getQuote({ quoteNo: big.quoteNo }));
+        expect(nobody.needsApproval).toBe(false);
+        const off = yield* withSettings({
+          approval: { ...approvalBy([approver.email]).approval, required: "off" },
+        })(rpc.getQuote({ quoteNo: big.quoteNo }));
+        expect(off.needsApproval).toBe(false);
+        const sentWhenOff = yield* withSettings(approvalBy([]))(
+          rpc.setQuoteStatus({ quoteNo: big.quoteNo, status: "sent" }).pipe(as(rep)),
+        );
+        expect(sentWhenOff.status).toBe("sent");
+      }).pipe(withSettings(approvalBy([approver.email]))),
+  );
+
+  it.effect("converts a quote into a spec and an order", () =>
+    Effect.gen(function* () {
+      const rpc = yield* quoteClient;
+      const specs = yield* RpcTest.makeClient(SpecRpcs);
+      const orders = yield* RpcTest.makeClient(SalesOrderRpcs);
+      const customerCode = yield* fixtures.customer();
+      const contactId = yield* contact(customerCode);
+      const machine = yield* fixtures.machine();
+
+      const unpriced = yield* rpc.createQuote({ quoteType: "custom" });
+      expect((yield* rpc.convertQuote({ quoteNo: unpriced.quoteNo }).pipe(Effect.flip))._tag).toBe(
+        "InvalidState",
+      );
+
+      const quote = yield* rpc.createQuote({
+        quoteType: "custom",
+        customerCode,
+        contactId,
+        title: "ZZ convert",
+        inputs: {
+          columns: { mode: "qty", values: [500, 1000, 2500] },
+          unitCost: 1,
+          gpPct: 50,
+          die: 150,
+          machineCode: machine,
+        },
+      });
+      yield* rpc.saveQuote({ quoteNo: quote.quoteNo, customerNotes: "Print 2 colours" });
+      const badSeq = yield* rpc
+        .convertQuote({ quoteNo: quote.quoteNo, breakSeqs: [9] })
+        .pipe(Effect.flip);
+      expect(badSeq._tag).toBe("ValidationFailed");
+
+      const result = yield* rpc.convertQuote({
+        quoteNo: quote.quoteNo,
+        breakSeqs: [2, 1],
+        order: { breakSeq: 2, requiredDate: "2033-03-04" as IsoDate, customerOrderRef: "PO-ZZ9" },
+      });
+      expect(result.quote).toMatchObject({
+        status: "won",
+        specNo: result.specNo,
+        salesOrderNo: result.salesOrderNo,
+      });
+      expect(result.quote.events.map((e) => e.action)).toEqual(["created", "won", "converted"]);
+      expect(result.quote.events[2]!.note).toBe(
+        `Spec ${result.specNo}, sales order ${result.salesOrderNo}`,
+      );
+
+      const spec = yield* specs.getSpec({ specNo: result.specNo });
+      expect(spec).toMatchObject({
+        customerCode,
+        contactId,
+        description: "ZZ RSC 12 × 10 × 8",
+        altRef: `Quote ${quote.quoteNo}`,
+        length16ths: 192,
+        width16ths: 160,
+        depth16ths: 128,
+        blankWidth16ths: 376,
+        blankLength16ths: 756,
+        numberOutDeckle: 2,
+        printed: true,
+        dieCut: false,
+        externalNotes: "Print 2 colours",
+        status: "live",
+      });
+      expect(
+        spec.qtyBreaks.map((b) => [b.quantity, b.totalCostPer1000, b.priceEach, b.priceFixed]),
+      ).toEqual([
+        [500, 1000, 2, true],
+        [1000, 1000, 2, true],
+      ]);
+      expect(spec.charges.map((c) => [c.description, c.unitCode, c.price])).toEqual([
+        ["ZZ cutting die", "LOT", 150],
+      ]);
+      expect(
+        spec.route.map((op) => [
+          op.seq,
+          op.machineCode,
+          op.setupMinutes,
+          op.runSpeed,
+          op.operators,
+        ]),
+      ).toEqual([[10, machine, 30, 4000, 2]]);
+      expect(spec.jobNotes).toContain(`From quote ${quote.quoteNo}: ZZ convert`);
+      expect(spec.jobNotes).toContain("Board: ZZ 32 ECT");
+      expect(spec.jobNotes).toContain("Print: 2 colours");
+      expect(spec.jobNotes).toContain("Slotter: 3 – 8 – 3");
+      expect(spec.jobNotes).toContain("Sheets to order for 1,000:");
+      expect(spec.jobNotes).toContain(
+        "- Blank: 24 × 48 · 2 up → 500 · ZZ 32 ECT · scores 3 – 8 – 3",
+      );
+      expect(spec.jobNotes).toContain("- Hand glue: set-up 10 min, 300 pieces/h, 1 operator");
+
+      const order = yield* orders.getSalesOrder({ orderNo: result.salesOrderNo! });
+      expect(order).toMatchObject({ customerCode, customerPo: "PO-ZZ9" });
+      expect(order.lines.map((l) => [l.quantity, l.price, l.dueOn, l.specNo])).toEqual([
+        [1000, 2, "2033-03-04", result.specNo],
+      ]);
+
+      const again = yield* rpc.convertQuote({ quoteNo: quote.quoteNo }).pipe(Effect.flip);
+      expect(again._tag).toBe("InvalidState");
+      const reopen = yield* rpc
+        .setQuoteStatus({ quoteNo: quote.quoteNo, status: "draft" })
+        .pipe(Effect.flip);
+      expect(reopen._tag).toBe("InvalidState");
+
+      // Without an order the spec stays pending for review; every break is carried.
+      const plain = yield* rpc.createQuote({ quoteType: "custom", customerCode });
+      const converted = yield* rpc.convertQuote({ quoteNo: plain.quoteNo });
+      expect(converted.salesOrderNo).toBeNull();
+      const plainSpec = yield* specs.getSpec({ specNo: converted.specNo });
+      expect(plainSpec.status).toBe("pending");
+      expect(plainSpec.qtyBreaks.map((b) => b.quantity)).toEqual([500, 1000]);
+      expect(plainSpec.route).toEqual([]);
+      expect(plainSpec.charges).toEqual([]);
+
+      // At most ten breaks.
+      const many = yield* rpc.createQuote({
+        quoteType: "custom",
+        customerCode,
+        inputs: {
+          ...FAKE_DEFAULTS,
+          columns: { mode: "qty", values: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11] },
+        },
+      });
+      expect((yield* rpc.convertQuote({ quoteNo: many.quoteNo }).pipe(Effect.flip))._tag).toBe(
+        "ValidationFailed",
+      );
+      const fewer = yield* rpc.convertQuote({ quoteNo: many.quoteNo, breakSeqs: [1, 11] });
+      expect(
+        (yield* specs.getSpec({ specNo: fewer.specNo })).qtyBreaks.map((b) => b.quantity),
+      ).toEqual([1, 11]);
+    }).pipe(withSettings(APPROVAL_OFF)),
+  );
+
+  it.effect("rolls the whole conversion back when the order fails", () =>
+    Effect.gen(function* () {
+      const rpc = yield* quoteClient;
+      const sql = yield* SqlClient.SqlClient;
+      const customerCode = yield* fixtures.customer();
+      yield* sql`UPDATE customers SET credit_status = 'on_stop' WHERE code = ${customerCode}`;
+      const quote = yield* rpc.createQuote({ quoteType: "custom", customerCode });
+      const error = yield* rpc
+        .convertQuote({ quoteNo: quote.quoteNo, order: { breakSeq: 1 } })
+        .pipe(Effect.flip);
+      expect(error._tag).toBe("InvalidState");
+      const after = yield* rpc.getQuote({ quoteNo: quote.quoteNo });
+      expect(after).toMatchObject({ status: "draft", specNo: null });
+      const specRows = yield* sql`
+        SELECT 1 FROM specs s JOIN spec_versions v ON v.spec_id = s.id
+        WHERE s.customer_code = ${customerCode}
+      `;
+      expect(specRows.length).toBe(0);
+    }).pipe(withSettings(APPROVAL_OFF)),
+  );
+});

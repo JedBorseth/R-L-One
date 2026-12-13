@@ -1,0 +1,361 @@
+import { describe, expect, it } from "vitest";
+import type { BoardSpec } from "../../src/Quote.ts";
+import type { BoardPricer, BoardResolution } from "../../src/quoting/board.ts";
+import { DEFAULT_SETTINGS } from "../../src/quoting/common.ts";
+import { priceSlottedPiece } from "../../src/quoting/types/boxes.ts";
+import {
+  LAMINATION_DEFAULT_RATES,
+  type LaminationInputs,
+  laminationEngine,
+  laminationPieceDims,
+} from "../../src/quoting/types/lamination.ts";
+import type { QuotingContext } from "../../src/quoting/types.ts";
+
+/**
+ * Laminated quotes with made-up rates and a made-up board book (ZZ). The laminating terms are
+ * worked by hand from rl-erp's laminate.js; each piece's cost is worked by hand from the boxes
+ * formulas (material = $/MSF × sq ft ÷ 1000 × waste, machine $/pc, set-up ÷ quantity) on the
+ * blank the Slotted boxes engine lays out.
+ */
+
+const num = (v: unknown) => (typeof v === "number" ? v : 0);
+
+// A flat made-up book: $500/MSF, no set-up charge.
+const fakePricer = (opts: { readonly fail?: boolean } = {}): BoardPricer => {
+  const resolve = (spec: BoardSpec): BoardResolution => ({
+    ok: !opts.fail,
+    bookCode: "ZZBOOK",
+    supplier: "ZZ Board",
+    currency: "CAD",
+    tier: { key: "t1", label: "Any", minMsf: 0 },
+    basePerMSF: 500,
+    adders: [],
+    surchargePct: 0,
+    perMSF: 500,
+    perMSFCAD: opts.fail ? 0 : 500,
+    setupCharge: 0,
+    label: `ZZ ${spec.grade}`,
+    warnings: [],
+    ...(opts.fail ? { reason: "No ZZ book sells it" } : {}),
+    nextTier: null,
+  });
+  return {
+    books: [],
+    resolve,
+    compare: (spec) => [resolve(spec)],
+    label: (spec) => `${spec.flute} flute ${spec.grade}`,
+    grades: () => [],
+    flutes: () => [],
+    upgrades: () => [],
+  };
+};
+
+// Made-up boxes rates: no benefits, round machine numbers, small runs only under 1,000 sq ft.
+const BOX_RATES = {
+  machines: [
+    { key: "aopack", wages: 100, glue: 0, dies: 0, hydro: 0, ink: 0, setupHrs: 0.5, pcsPerHr: 500 },
+    { key: "jumbo", wages: 120, glue: 0, dies: 0, hydro: 0, ink: 0, setupHrs: 0.5, pcsPerHr: 600 },
+    {
+      key: "jumboprint",
+      wages: 120,
+      glue: 0,
+      dies: 0,
+      hydro: 0,
+      ink: 0,
+      setupHrs: 1,
+      pcsPerHr: 600,
+    },
+  ],
+  smallSqft: 1000,
+  wasteNormal: 1.05,
+  printMaterialPct: 5,
+  printSetupMinPerColour: 15,
+  inkPerMSF: 10,
+};
+// Made-up lamination rates.
+const LAM_RATES = {
+  setupMin: 60,
+  crew: 2,
+  ratePerPerson: 20,
+  speed: 100,
+  adhesivePerMSF: 10,
+  spoilPct: 2,
+  marginPct: 20,
+  columns: [1000, 5000],
+  machineCode: "ZZLAM",
+};
+
+const makeCtx = (opts: { readonly fail?: boolean } = {}): QuotingContext => ({
+  settings: {
+    ...DEFAULT_SETTINGS,
+    benefits: { cpp: 0, ei: 0, wcb: 0, holidays: 0, stat: 0, misc: 0 },
+    oversPct: 3,
+  },
+  savedRates: (key) => (key === "boxes" ? BOX_RATES : key === "lamination" ? LAM_RATES : undefined),
+  board: fakePricer(opts),
+  today: "2026-12-12",
+});
+const ctx = makeCtx();
+
+const quote = (patch: Record<string, unknown> = {}): LaminationInputs =>
+  laminationEngine.normalize({ ...laminationEngine.defaults(ctx), ...patch }, ctx);
+const piece = (which: "outer" | "inner", patch: Record<string, unknown>) => ({
+  ...laminationEngine.defaults(ctx)[which],
+  ...patch,
+});
+const col = (inputs: LaminationInputs, qty: number) => {
+  const c = laminationEngine.calc(inputs, ctx).columns.find((x) => x.qty === qty);
+  if (!c) throw new Error(`no column ${qty}`);
+  return c;
+};
+
+describe("defaults and rates", () => {
+  it("starts from the rate table: crew, rates, margin and quantities", () => {
+    const d = laminationEngine.defaults(ctx);
+    expect(d.lam).toEqual({
+      setupMin: 60,
+      crew: 2,
+      ratePerPerson: 20,
+      speed: 100,
+      adhesivePerMSF: 10,
+      spoilPct: 2,
+    });
+    expect(d.marginPct).toBe(20);
+    expect(d.columns).toEqual({ mode: "qty", values: [1000, 5000] });
+    // rl-erp's new pieces: HSC on C flute on the Jumbo outside, a B flute sleeve on the AOpack inside.
+    expect([d.outer.flaps, d.outer.board.flute, d.outer.machine]).toEqual(["HSC", "C", "jumbo"]);
+    expect([d.inner.flaps, d.inner.board.flute, d.inner.machine]).toEqual([
+      "SLEEVE",
+      "B",
+      "aopack",
+    ]);
+  });
+
+  it("has placeholder defaults and merges saved rates over them", () => {
+    const bare: QuotingContext = { ...ctx, savedRates: () => undefined };
+    expect(laminationEngine.rates(bare)).toEqual(LAMINATION_DEFAULT_RATES);
+    expect(LAMINATION_DEFAULT_RATES.machineCode).toBeNull();
+    const merged = laminationEngine.rates({
+      ...ctx,
+      savedRates: (k) => (k === "lamination" ? { crew: 5 } : undefined),
+    }) as typeof LAMINATION_DEFAULT_RATES;
+    expect(merged.crew).toBe(5);
+    expect(merged.speed).toBe(LAMINATION_DEFAULT_RATES.speed);
+  });
+});
+
+describe("sizes", () => {
+  it("makes the inner to the box inside and fits the outer over it", () => {
+    // B flute caliper 1/8: L and W + 2 × 1/8; a sleeve has no flap layers under the depth.
+    const d = laminationPieceDims(quote(), ctx);
+    expect(d.inner).toEqual({ L: 12, W: 10, D: 8 });
+    expect(d.outer).toEqual({ L: 12.25, W: 10.25, D: 8 });
+    // An RSC inner puts 4 layers of board under the outer's depth: 8 + 4 × 1/8.
+    const rsc = laminationPieceDims(quote({ inner: piece("inner", { flaps: "RSC" }) }), ctx);
+    expect(rsc.outer.D).toBe(8.5);
+    // A double-wall inner (BC, caliper 1/4): 12 + 2 × 1/4.
+    const dw = laminationPieceDims(
+      quote({
+        inner: piece("inner", { board: { wall: "DW", flute: "BC", grade: "ECT48" } }),
+      }),
+      ctx,
+    );
+    expect(dw.outer.L).toBe(12.5);
+  });
+
+  it("uses a typed size only when the piece is not automatic and the size is complete", () => {
+    const typedInner = quote({ inner: piece("inner", { auto: false, L: 11, W: 9, D: 7 }) });
+    const d = laminationPieceDims(typedInner, ctx);
+    expect(d.inner).toEqual({ L: 11, W: 9, D: 7 });
+    expect(d.outer).toEqual({ L: 11.25, W: 9.25, D: 7 });
+    // Typed but still automatic: ignored.
+    expect(
+      laminationPieceDims(quote({ inner: piece("inner", { auto: true, L: 11, W: 9, D: 7 }) }), ctx)
+        .inner,
+    ).toEqual({ L: 12, W: 10, D: 8 });
+    // Not automatic but blank: falls back to the box.
+    expect(
+      laminationPieceDims(quote({ outer: piece("outer", { auto: false, L: 14 }) }), ctx).outer,
+    ).toEqual({ L: 12.25, W: 10.25, D: 8 });
+    // A typed sleeve needs no depth.
+    expect(
+      laminationPieceDims(
+        quote({ outer: piece("outer", { auto: false, flaps: "SLEEVE", L: 14, W: 12, D: null }) }),
+        ctx,
+      ).outer,
+    ).toEqual({ L: 14, W: 12, D: 0 });
+  });
+});
+
+describe("calc", () => {
+  const I = quote();
+  // 1,000 good laminated pieces at 2% spoilage: 1,020 of each piece made, f = 1.02.
+  const made = 1020;
+  const f = made / 1000;
+  const dims = laminationPieceDims(I, ctx);
+  const outerSqft = priceSlottedPiece({ ...I.outer, ...dims.outer, machine: "jumbo" }, [made], ctx)
+    .geometry.sqftBox;
+  const innerSqft = priceSlottedPiece({ ...I.inner, ...dims.inner, machine: "aopack" }, [made], ctx)
+    .geometry.sqftBox;
+
+  it("prices each piece on the Slotted boxes engine at the quantity made", () => {
+    // Inner: a 12 × 10 × 8 sleeve, blank 8 × 46 1/8 = 2.5625 sq ft.
+    expect(innerSqft).toBeCloseTo(2.5625, 9);
+    const c = col(I, 1000);
+    expect(c.values.made).toBe(1020);
+    // Inner: board $500/MSF × 2.5625 ÷ 1000 × 1.05 waste; AOpack $100/hr ÷ 500 + 0.5 h × $100 ÷ 1,020.
+    const innerBoard = ((500 * innerSqft) / 1000) * 1.05;
+    expect(c.values.innerBoard).toBeCloseTo(innerBoard * f, 9);
+    expect(c.values.innerMach).toBeCloseTo((0.2 + 50 / made) * f, 9);
+    // Outer: Jumbo $120/hr ÷ 600 + 0.5 h × $120 ÷ 1,020.
+    const outerBoard = ((500 * outerSqft) / 1000) * 1.05;
+    expect(c.values.outerBoard).toBeCloseTo(outerBoard * f, 9);
+    expect(c.values.outerMach).toBeCloseTo((0.2 + 60 / made) * f, 9);
+  });
+
+  it("adds the laminator, glue and margin", () => {
+    const c = col(I, 1000);
+    // Crew 2 × $20/hr = $40/hr. Set-up 60 min: $40 ÷ 1,000.
+    expect(c.values.lamSetup).toBeCloseTo(0.04, 12);
+    // Running: $40/hr ÷ 100 pcs/hr × 1.02.
+    expect(c.values.lamRun).toBeCloseTo(0.408, 12);
+    // Glue on the smaller blank (the inner): 2.5625 sq ft ÷ 1000 × $10/MSF × 1.02.
+    expect(c.values.glue).toBeCloseTo(0.0261375, 12);
+    const pieces =
+      (((500 * outerSqft) / 1000) * 1.05 + 0.2 + 60 / made) * f +
+      (((500 * innerSqft) / 1000) * 1.05 + 0.2 + 50 / made) * f;
+    const cost = pieces + 0.04 + 0.408 + 0.0261375;
+    expect(c.costPerPc).toBeCloseTo(cost, 9);
+    // 20% margin: cost ÷ 0.8; no printing, no add-on.
+    expect(c.pricePerPc).toBeCloseTo(cost / 0.8, 9);
+    expect(c.values.printAdd).toBe(0);
+    expect(c.total).toBeCloseTo((cost / 0.8) * 1000, 6);
+    expect(c.marginPct).toBeCloseTo(20, 9);
+    // Labour: (1 h set-up + 1,020 ÷ 100) × 2 people, + Jumbo 0.5 + 1,020/600, + AOpack 0.5 + 1,020/500.
+    expect(c.labourHrs).toBeCloseTo(22.4 + 2.2 + 2.54, 9);
+    expect(c.orderSheets.map((s) => [s.key, s.sheets])).toEqual([
+      ["outer-blank", 1051], // ⌈1,020 × 1.03⌉
+      ["inner-blank", 1051],
+    ]);
+  });
+
+  it("prints the outer: ink, set-up per colour, the 5% print add-on and plates once", () => {
+    const P = quote({
+      outer: piece("outer", {
+        machine: "jumboprint",
+        print: { colours: 2, coverage: 50, plateCost: 200 },
+      }),
+    });
+    const r = laminationEngine.calc(P, ctx);
+    const c = r.columns.find((x) => x.qty === 1000);
+    const material = ((500 * outerSqft) / 1000) * 1.05;
+    // Jumbo printing: $120/hr ÷ 600; set-up 2 colours × 15 min = 0.5 h × $120; ink $10/MSF × 2 × 50%.
+    const ink = (outerSqft / 1000) * 10 * 2 * 0.5;
+    expect(c?.values.outerMach).toBeCloseTo((0.2 + 60 / made + ink) * f, 9);
+    expect(c?.values.printAdd).toBeCloseTo(material * 0.05 * f, 9);
+    expect(c?.pricePerPc).toBeCloseTo(num(c?.costPerPc) / 0.8 + material * 0.05 * f, 9);
+    expect(r.rows.some((x) => x.key === "printAdd")).toBe(true);
+    expect(r.oneTime).toEqual([
+      { key: "plates", label: "Printing plates", amount: 200, kind: "plates" },
+    ]);
+  });
+
+  it("never prints the inner", () => {
+    const P = quote({ inner: piece("inner", { machine: "jumboprint" }) });
+    expect(P.inner.machine).toBe("jumbo");
+  });
+
+  it("warns, piece by piece, when it cannot price", () => {
+    const bad = makeCtx({ fail: true });
+    const r = laminationEngine.calc(laminationEngine.defaults(bad), bad);
+    expect(r.warnings.some((w) => w.startsWith("Outer piece: No board price"))).toBe(true);
+    expect(r.warnings.some((w) => w.startsWith("Inner piece: No board price"))).toBe(true);
+    // A manual $/MSF on a piece prices it anyway.
+    const withOverride = laminationEngine.normalize(
+      {
+        ...laminationEngine.defaults(bad),
+        outer: { ...laminationEngine.defaults(bad).outer, msfOverride: 500 },
+      },
+      bad,
+    );
+    const w = laminationEngine.calc(withOverride, bad).warnings;
+    expect(w.some((x) => x.startsWith("Outer piece: No board price"))).toBe(false);
+    const empty = laminationEngine.calc(quote({ L: 0, W: 0, D: 0 }), ctx);
+    expect(empty.warnings).toContain("Enter the box size to work out both blanks.");
+  });
+});
+
+describe("normalize", () => {
+  it("is tolerant: junk takes the defaults", () => {
+    const n = laminationEngine.normalize(
+      {
+        L: "abc",
+        outer: { flaps: "XYZ", machine: "laser", L: "", print: { colours: 9 } },
+        inner: null,
+        lam: { crew: "3" },
+        columns: { mode: "sqft", values: [250, 0, "x"] },
+      },
+      ctx,
+    );
+    expect(n.L).toBe(12);
+    expect(n.outer.flaps).toBe("HSC");
+    expect(n.outer.machine).toBe("jumbo");
+    expect(n.outer.L).toBeNull();
+    expect(n.outer.print.colours).toBe(6);
+    expect(n.inner.flaps).toBe("SLEEVE");
+    expect(n.lam.crew).toBe(3);
+    expect(n.lam.speed).toBe(100);
+    expect(n.columns).toEqual({ mode: "qty", values: [250] });
+    expect(laminationEngine.normalize(null, ctx)).toEqual(laminationEngine.defaults(ctx));
+  });
+});
+
+describe("describe and toSpec", () => {
+  const P = quote({
+    outer: piece("outer", {
+      machine: "jumboprint",
+      print: { colours: 2, coverage: 50, plateCost: 0 },
+    }),
+  });
+
+  it("describes both pieces", () => {
+    const d = laminationEngine.describe(P, ctx);
+    expect(d.title).toBe("Laminated box 12 × 10 × 8 ID");
+    expect(d.dims).toEqual({ length: 12, width: 10, depth: 8 });
+    expect(d.lines).toEqual([
+      "Laminated box · 12 × 10 × 8 in ID (L × W × D)",
+      "Outer: HSC, C flute ECT32, printed 2 colours",
+      "Inner: Sleeve, B flute ECT32",
+      "Laminated together",
+    ]);
+  });
+
+  it("routes both pieces, then the laminator, and orders both blanks", () => {
+    const c = col(P, 1000);
+    const s = laminationEngine.toSpec(P, c, ctx);
+    expect(s.route.map((r) => [r.machineKey, r.label])).toEqual([
+      ["jumboprint", "Outer piece: Jumbo printing: 2 colours"],
+      ["aopack", "Inner piece: AOpack"],
+      ["laminator", "Laminate outer and inner (2 people, glue at lamination)"],
+    ]);
+    const lam = s.route[2];
+    expect([lam?.setupMinutes, lam?.runPerHour, lam?.operators, lam?.machineCode]).toEqual([
+      60,
+      100,
+      2,
+      "ZZLAM",
+    ]);
+    expect(s.sheets.map((x) => [x.key, x.sheets])).toEqual([
+      ["outer-blank", 1051],
+      ["inner-blank", 1051],
+    ]);
+    expect(s.printed).toBe(true);
+    expect(s.colours).toBe(2);
+    expect(s.jobNotes[0]).toBe(
+      "Laminated box: 12 × 10 × 8 in ID · 1,000 good pieces (1,020 made, 2% spoilage)",
+    );
+    expect(s.jobNotes).toContain("Outer piece —");
+    expect(s.jobNotes).toContain("Inner piece —");
+    expect(s.jobNotes.at(-1)).toBe("Laminate: glue at the laminator, 2 people, set-up 60 min");
+  });
+});

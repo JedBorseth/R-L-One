@@ -1,0 +1,214 @@
+import type { BoardSpec, QuoteTypeId, QuotingSettingsValue } from "../Quote.ts";
+import type { BoardPricer } from "./board.ts";
+
+/**
+ * The quoting engine's interfaces (docs/quoting.md). Every quote type is a pure
+ * `QuoteEngine`: no I/O, no Effect, no DOM. The web app runs it on every keystroke for the
+ * live price table; the server runs it again on save, so the stored results are always the
+ * engine's, against the price books and rates in the database.
+ *
+ * Units: inches for sizes (decimals; the UI shows sixteenths), sq ft and MSF (1000 sq ft) for
+ * board, CAD for money unless a field says otherwise, percentages as numbers (32.5 = 32.5%).
+ */
+
+/** How a bottom-table cell is shown. 'pct' values are percents (32.5), 'money4' shows 3-4 dp under $10. */
+export type CellFormat = "money" | "money4" | "int" | "pct" | "num" | "text";
+
+/** A row of the price-by-volume table, in the order the estimator reads it. */
+export interface CalcRow {
+  /** Looked up in each column's `values`. */
+  readonly key: string;
+  readonly label: string;
+  readonly fmt: CellFormat;
+  /** Bold (subtotals, the selling price). */
+  readonly strong?: boolean;
+  /** Section heading this row starts, e.g. "Material", "Labour", "Price". */
+  readonly section?: string;
+  readonly hint?: string;
+}
+
+/** A sheet to buy from the board supplier for one column's quantity. */
+export interface OrderSheet {
+  readonly key: string;
+  readonly label: string;
+  /** Inches, the size ordered. */
+  readonly sheetW: number;
+  readonly sheetL: number;
+  /** Pieces per sheet. */
+  readonly up: number;
+  /** Pieces of this sheet in one finished unit (partition: long/short pieces; kit: per kit). */
+  readonly piecesPerUnit: number;
+  readonly oversPct: number;
+  readonly sheetsNet: number;
+  /** With overs. */
+  readonly sheets: number;
+  readonly msf: number;
+  readonly boardLabel: string;
+  /** Used area ÷ ordered area, when known. */
+  readonly yieldPct: number | null;
+  /** Corrugator scores across the sheet, e.g. "3 15/16 – 8 – 3 15/16" (order only, never on the quote). */
+  readonly scores?: string;
+}
+
+/** One price column (a quantity break, or a total-sq-ft bracket). */
+export interface CalcColumn {
+  readonly key: string;
+  /** e.g. "1,000" or "20,000 sq ft". */
+  readonly label: string;
+  /** Finished units this column prices. */
+  readonly qty: number;
+  readonly sqft: number | null;
+  readonly msf: number | null;
+  /** Full cost per unit, CAD. */
+  readonly costPerPc: number;
+  /** Selling price per unit, CAD, from the engine's margin. */
+  readonly pricePerPc: number;
+  /** pricePerPc × qty (plus any per-order charges the engine adds). */
+  readonly total: number;
+  /** Real margin: (price − cost) ÷ price × 100. */
+  readonly marginPct: number;
+  readonly labourHrs: number;
+  /** Row key → value for the bottom table. */
+  readonly values: Readonly<Record<string, number | string | null>>;
+  readonly orderSheets: ReadonlyArray<OrderSheet>;
+}
+
+/** "Add 1,150: the board drops to the next tier and the price to $0.912". */
+export interface NearBreak {
+  /** Column this suggestion is for. */
+  readonly columnKey: string;
+  /** The quantity to offer. */
+  readonly qty: number;
+  readonly pricePerPc: number;
+  readonly note: string;
+}
+
+/** A one-time charge billed as its own line (plates, cutting die, custom sheet set-up). */
+export interface OneTimeCharge {
+  readonly key: string;
+  readonly label: string;
+  /** CAD. */
+  readonly amount: number;
+  readonly kind: "plates" | "die" | "tooling" | "setup" | "freight" | "other";
+}
+
+/** A cheaper or different way to make it, priced per column (pads: stock vs custom sheet). */
+export interface Alternative {
+  readonly key: string;
+  readonly label: string;
+  /** Column key → price per unit with the alternative. */
+  readonly pricePerPc: Readonly<Record<string, number>>;
+  /** Patch to apply to the inputs to switch to it. */
+  readonly patch: Readonly<Record<string, unknown>>;
+}
+
+export interface CalcResult {
+  readonly columns: ReadonlyArray<CalcColumn>;
+  readonly rows: ReadonlyArray<CalcRow>;
+  /** Facts beside the table: blank size, sq ft per box, board picked, $/MSF, ... */
+  readonly summary: ReadonlyArray<{ readonly label: string; readonly value: string }>;
+  readonly warnings: ReadonlyArray<string>;
+  readonly nearBreaks: ReadonlyArray<NearBreak>;
+  readonly oneTime: ReadonlyArray<OneTimeCharge>;
+  readonly alternatives: ReadonlyArray<Alternative>;
+}
+
+/** What the quote is, in words: the list, the customer's copy and the spec use it. */
+export interface QuoteDescription {
+  /** e.g. "RSC 12 × 10 × 8 ID". */
+  readonly title: string;
+  /** Inches; null when the type has no box size. */
+  readonly dims: { readonly length: number; readonly width: number; readonly depth: number } | null;
+  readonly dimsAre: "ID" | "OD" | null;
+  /** Customer-facing spec lines: board, print, style details. */
+  readonly lines: ReadonlyArray<string>;
+  readonly boardLabel: string | null;
+}
+
+/** A machine step of the job, in process order. `machineKey` is a key of the engine's rate table. */
+export interface SpecRouteDraft {
+  readonly machineKey: string;
+  readonly label: string;
+  readonly setupMinutes: number;
+  /** Units (sheets or pieces, see `basis`) per hour. */
+  readonly runPerHour: number;
+  readonly basis: "sheets" | "pieces";
+  readonly operators: number;
+  /** RL One machine code, when the rate row links one. */
+  readonly machineCode: string | null;
+}
+
+/** What converting a quote writes to the spec and the job. */
+export interface SpecDraft {
+  /** Free-text style for the spec description, e.g. "RSC", "Pad", "Partition 4 × 6". */
+  readonly style: string;
+  readonly description: string;
+  /** Box size, inches (0 when not a box). */
+  readonly lengthIn: number;
+  readonly widthIn: number;
+  readonly depthIn: number;
+  /** Blank, inches. */
+  readonly blankWidthIn: number;
+  readonly blankLengthIn: number;
+  readonly numberUp: number;
+  readonly dieCut: boolean;
+  readonly printed: boolean;
+  readonly colours: number;
+  readonly board: BoardSpec | null;
+  readonly boardLabel: string | null;
+  readonly route: ReadonlyArray<SpecRouteDraft>;
+  readonly sheets: ReadonlyArray<OrderSheet>;
+  /** Job ticket lines: blank to order and scores, slotter panels, layout, assembly notes. */
+  readonly jobNotes: ReadonlyArray<string>;
+}
+
+/** Everything an engine reads besides its inputs. Built by `makeQuotingContext`. */
+export interface QuotingContext {
+  readonly settings: QuotingSettingsValue;
+  /** The saved rate table for a rates key (raw JSON) or undefined; engines merge it over their defaults. */
+  readonly savedRates: (ratesKey: string) => unknown;
+  readonly board: BoardPricer;
+  /** "YYYY-MM-DD". */
+  readonly today: string;
+}
+
+/** How a quote's price columns are chosen. Every engine's inputs carry it as `columns`. */
+export interface ColumnsInput {
+  readonly mode: "qty" | "sqft";
+  /** Quantities (qty mode) or total sq ft brackets (sqft mode). */
+  readonly values: ReadonlyArray<number>;
+  /** sqft mode only: an extra small-run column at a custom quantity. */
+  readonly small?: { readonly show: boolean; readonly qty: number };
+}
+
+/** The fields every quote type's inputs have. */
+export interface BaseInputs {
+  readonly columns: ColumnsInput;
+}
+
+export interface QuoteEngine<I extends BaseInputs = BaseInputs> {
+  readonly id: QuoteTypeId;
+  readonly title: string;
+  /** One line under the title in the new-quote picker. */
+  readonly sub: string;
+  /** Picker heading: "Boxes", "Die cut", "Partitions & sheets", "Laminated & kitted", "Other". */
+  readonly group: string;
+  readonly order: number;
+  /** Rate table this type reads and the Quoting rates screen edits. Several types can share one. */
+  readonly ratesKey: string;
+  /** Column modes offered; the first is the default. */
+  readonly columnModes: ReadonlyArray<"qty" | "sqft">;
+  /** What a unit is called: "boxes", "pads", "partitions", "kits". */
+  readonly unit: string;
+  /** A believable starting quote. */
+  defaults(ctx: QuotingContext): I;
+  /** Tolerant read of stored or typed inputs: anything missing or invalid takes its default. */
+  normalize(raw: unknown, ctx: QuotingContext): I;
+  calc(inputs: I, ctx: QuotingContext): CalcResult;
+  describe(inputs: I, ctx: QuotingContext): QuoteDescription;
+  toSpec(inputs: I, column: CalcColumn, ctx: QuotingContext): SpecDraft;
+  /** The rate table's defaults (placeholders until the owner's numbers are entered). */
+  defaultRates(): unknown;
+  /** The rate table in use: saved values merged over the defaults. */
+  rates(ctx: QuotingContext): unknown;
+}

@@ -1,0 +1,765 @@
+import {
+  type CurrentUser,
+  InvalidState,
+  NotFound,
+  PriceIncrease,
+  PriceIncreaseImpact,
+  PriceIncreaseImpactRow,
+  type PriceIncreaseKind,
+  type SavePriceIncreaseInput,
+  UnknownReference,
+  ValidationFailed,
+} from "@rl-one/domain";
+import { quotingSettings, r2, r4 } from "@rl-one/domain/quoting";
+import * as Arr from "effect/Array";
+import * as Context from "effect/Context";
+import * as Effect from "effect/Effect";
+import * as Layer from "effect/Layer";
+import * as Schema from "effect/Schema";
+import * as SqlClient from "effect/sql/SqlClient";
+import { decodeRows } from "../estimating/sqlSupport.ts";
+import { actorId } from "../shared/Actor.ts";
+
+/**
+ * Price increases (docs/quoting.md, rl-erp `legacy/js/modules/increases.js`, CONTRACT-8):
+ * OrderlineBOX's "Selling Prices - Global Change" (PCKm004) and "Material Prices - Global
+ * Change" (PCKs005), done rl-erp's way.
+ *
+ * - A **supplier increase** raises one board price book by a %: grade prices (and their KSM
+ *   reference prices), $/MSF and per-1000-lineal-ft adders and the small-sheet size adders;
+ *   per-order set-up charges (book set-ups, adder set-ups, the insert-charge minimum) only
+ *   with `includeSetup`; % surcharges never. Each price is rounded to 4 dp as rl-erp does.
+ *   The previous body goes to `board_price_book_history`. `recordOnly` records an increase
+ *   the list already has (it counts in the impact check) without touching the book.
+ * - A **customer increase** raises each covered customer's current selling prices: the
+ *   quantity-break `price_each` of the latest version of every live or approved, unarchived
+ *   spec (the markup is recomputed from the cost snapshot when there is one), and the bands
+ *   of their live customer prices (with a `customer_price_history` row each). Unit prices
+ *   are rounded like `roundUnitPrice` (3 dp under $10, else cents).
+ *
+ * Every changed price is kept in `price_increase_changes`, so undo restores exactly what was
+ * there. Undo refuses (InvalidState) when any of those prices has changed since, which also
+ * covers a later increase on the same prices: only the most recent one can be undone.
+ */
+
+export interface PriceIncreaseFilter {
+  readonly kind?: PriceIncreaseKind;
+}
+
+/** Undo or apply wording in book history and customer price history. */
+const reasonFor = (name: string) => `Price increase: ${name}`;
+const undoReasonFor = (name: string) => `Undo price increase: ${name}`;
+
+/** Percentages outside this are a typo (rl-erp refuses them too). */
+const pctProblem = (pct: number, what: string): string | null =>
+  !Number.isFinite(pct) || pct <= -50 || pct > 100
+    ? `${what}: ${pct}% looks wrong; enter a number like 8.95`
+    : null;
+
+const differs = (a: number, b: number) => Math.abs(a - b) > 1e-9;
+
+const isRecord = (v: unknown): v is Record<string, unknown> =>
+  typeof v === "object" && v !== null && !Array.isArray(v);
+
+/**
+ * A price book body with its prices raised by `pct` %. Works on the raw JSON so every key
+ * the book carries survives; only the price fields named in the header change.
+ */
+export const raiseBookBody = (body: unknown, pct: number, includeSetup: boolean): unknown => {
+  const f = 1 + pct / 100;
+  const mul = (v: unknown) => (typeof v === "number" && Number.isFinite(v) ? r4(v * f) : v);
+  const out: Record<string, unknown> = isRecord(body) ? structuredClone(body) : {};
+  const rows = (key: string) =>
+    Array.isArray(out[key]) ? (out[key] as Array<unknown>).filter(isRecord) : [];
+  for (const g of rows("grades")) {
+    if (Array.isArray(g.prices)) g.prices = g.prices.map(mul);
+    if (Array.isArray(g.ksm)) g.ksm = g.ksm.map(mul);
+  }
+  for (const a of rows("adders")) {
+    if (a.perMSF !== undefined) a.perMSF = mul(a.perMSF);
+    if (a.per1000lf !== undefined) a.per1000lf = mul(a.per1000lf);
+    if (includeSetup && a.setup !== undefined) a.setup = mul(a.setup);
+  }
+  for (const z of rows("sizeAdders")) {
+    if (z.SW !== undefined) z.SW = mul(z.SW);
+    if (z.DW !== undefined) z.DW = mul(z.DW);
+  }
+  if (includeSetup) {
+    for (const s of rows("setup")) if (s.amount !== undefined) s.amount = mul(s.amount);
+    if (isRecord(out.insertCharge) && out.insertCharge.min !== undefined) {
+      out.insertCharge.min = mul(out.insertCharge.min);
+    }
+  }
+  return out;
+};
+
+/** Selling price rounding in SQL, the same as `roundUnitPrice` (common.ts). */
+const unitPriceSql = (raw: string) =>
+  `CASE WHEN ${raw} < 10 THEN round(${raw}, 3) ELSE round(${raw}, 2) END`;
+
+const Header = Schema.Struct({
+  id: Schema.Int,
+  kind: Schema.Literals(["supplier", "customer"]),
+  name: Schema.String,
+  status: Schema.Literals(["draft", "applied"]),
+  effectiveDate: Schema.String,
+  defaultPct: Schema.Number,
+  bookCode: Schema.NullOr(Schema.String),
+  recordOnly: Schema.Boolean,
+  includeSetup: Schema.Boolean,
+});
+type Header = typeof Header.Type;
+
+const BookRow = Schema.Struct({
+  code: Schema.String,
+  name: Schema.String,
+  supplierCode: Schema.NullOr(Schema.String),
+  body: Schema.Unknown,
+});
+
+const BookChange = Schema.Struct({
+  bookCode: Schema.String,
+  bookHistoryId: Schema.NullOr(Schema.Int),
+  unchanged: Schema.Boolean,
+  laterApplied: Schema.Boolean,
+});
+
+const Count = Schema.Struct({ n: Schema.Int });
+const SupplierPct = Schema.Struct({ supplierCode: Schema.String, pct: Schema.Number });
+const SupplierSpend = Schema.Struct({ supplierCode: Schema.String, spend: Schema.Number });
+const ImpactBase = Schema.Struct({
+  customerCode: Schema.String,
+  customerName: Schema.String,
+  pct: Schema.Number,
+  annualSales: Schema.Number,
+  specCount: Schema.Int,
+});
+const SettingsRow = Schema.Struct({ value: Schema.Unknown });
+const WindowRow = Schema.Struct({ fromDate: Schema.String, toDate: Schema.String });
+
+export class PriceIncreaseRepo extends Context.Service<
+  PriceIncreaseRepo,
+  {
+    readonly list: (filter: PriceIncreaseFilter) => Effect.Effect<ReadonlyArray<PriceIncrease>>;
+    readonly save: (
+      input: SavePriceIncreaseInput,
+    ) => Effect.Effect<
+      PriceIncrease,
+      NotFound | InvalidState | UnknownReference | ValidationFailed,
+      CurrentUser
+    >;
+    readonly remove: (id: number) => Effect.Effect<void, NotFound | InvalidState>;
+    readonly impact: (id: number) => Effect.Effect<PriceIncreaseImpact, NotFound>;
+    readonly apply: (
+      id: number,
+    ) => Effect.Effect<PriceIncrease, NotFound | InvalidState | ValidationFailed, CurrentUser>;
+    readonly undo: (
+      id: number,
+    ) => Effect.Effect<PriceIncrease, NotFound | InvalidState, CurrentUser>;
+  }
+>()("rl-one/quoting/PriceIncreaseRepo") {
+  static readonly layer = Layer.effect(
+    PriceIncreaseRepo,
+    Effect.gen(function* () {
+      const sql = yield* SqlClient.SqlClient;
+
+      const transaction = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
+        sql.withTransaction(effect).pipe(Effect.catchTag("SqlError", Effect.die));
+
+      const decodeIncreases = decodeRows(PriceIncrease);
+      const decodeHeaders = decodeRows(Header);
+      const decodeBooks = decodeRows(BookRow);
+      const decodeBookChanges = decodeRows(BookChange);
+      const decodeCounts = decodeRows(Count);
+      const decodeIds = decodeRows(Schema.Struct({ id: Schema.Int }));
+      const decodeCodes = decodeRows(Schema.Struct({ code: Schema.String }));
+      const decodeSupplierPcts = decodeRows(SupplierPct);
+      const decodeSpend = decodeRows(SupplierSpend);
+      const decodeImpact = decodeRows(ImpactBase);
+      const decodeSettings = decodeRows(SettingsRow);
+      const decodeWindow = decodeRows(WindowRow);
+
+      const select = sql`
+        SELECT pi.id, pi.kind, pi.name, pi.status, pi.effective_date::text AS "effectiveDate",
+               pi.default_pct::float8 AS "defaultPct", pi.book_code AS "bookCode",
+               pi.record_only AS "recordOnly", pi.include_setup AS "includeSetup", pi.notes,
+               coalesce((
+                 SELECT json_agg(json_build_object(
+                          'customerCode', c.customer_code, 'customerName', cu.name,
+                          'pct', c.pct::float8, 'reason', c.reason)
+                        ORDER BY cu.name, c.customer_code)
+                 FROM price_increase_customers c JOIN customers cu ON cu.code = c.customer_code
+                 WHERE c.increase_id = pi.id
+               ), '[]'::json) AS customers,
+               pi.applied_at AS "appliedAt", coalesce(au.name, pi.applied_by) AS "appliedBy",
+               pi.created_at AS "createdAt"
+        FROM price_increases pi LEFT JOIN auth_user au ON au.id = pi.applied_by
+      `;
+
+      const byId = (id: number) =>
+        Effect.gen(function* () {
+          const [row] = yield* decodeIncreases(sql`${select} WHERE pi.id = ${id}`);
+          if (!row) return yield* new NotFound({ entity: "PriceIncrease", key: String(id) });
+          return row;
+        });
+
+      /** The increase's own columns, locked until the transaction ends. */
+      const lockHeader = (id: number) =>
+        Effect.gen(function* () {
+          const [row] = yield* decodeHeaders(sql`
+            SELECT id, kind, name, status, effective_date::text AS "effectiveDate",
+                   default_pct::float8 AS "defaultPct", book_code AS "bookCode",
+                   record_only AS "recordOnly", include_setup AS "includeSetup"
+            FROM price_increases WHERE id = ${id} FOR UPDATE
+          `);
+          if (!row) return yield* new NotFound({ entity: "PriceIncrease", key: String(id) });
+          return row;
+        });
+
+      const stateError = (h: Header, message: string) =>
+        new InvalidState({ entity: "PriceIncrease", key: String(h.id), message });
+
+      // -- Reading ----------------------------------------------------------------------
+
+      const list = Effect.fn("PriceIncreaseRepo.list")(function* (filter: PriceIncreaseFilter) {
+        return yield* decodeIncreases(sql`
+          ${select}
+          WHERE ${filter.kind === undefined ? sql`true` : sql`pi.kind = ${filter.kind}`}
+          ORDER BY pi.effective_date DESC, pi.id DESC
+        `);
+      });
+
+      // -- Drafts -----------------------------------------------------------------------
+
+      const save = Effect.fn("PriceIncreaseRepo.save")(function* (input: SavePriceIncreaseInput) {
+        const name = input.name.trim();
+        if (name === "") {
+          return yield* new ValidationFailed({ message: "Enter a name for the price increase" });
+        }
+        const defaultProblem = pctProblem(input.defaultPct, "Increase");
+        if (defaultProblem) return yield* new ValidationFailed({ message: defaultProblem });
+        const supplier = input.kind === "supplier";
+        const bookCode = supplier ? (input.bookCode ?? null) : null;
+        if (supplier && bookCode === null) {
+          return yield* new ValidationFailed({
+            message: "A supplier increase needs the price book it raises",
+          });
+        }
+        const customers = supplier ? [] : (input.customers ?? []);
+        const codes = customers.map((c) => c.customerCode);
+        if (new Set(codes).size !== codes.length) {
+          return yield* new ValidationFailed({ message: "A customer is listed twice" });
+        }
+        for (const c of customers) {
+          const problem = pctProblem(c.pct, c.customerCode);
+          if (problem) return yield* new ValidationFailed({ message: problem });
+        }
+        const missing = customers.filter(
+          (c) => differs(c.pct, input.defaultPct) && c.reason.trim() === "",
+        );
+        if (missing.length > 0) {
+          return yield* new ValidationFailed({
+            message: `Give a reason for every customer not at the default %: ${missing
+              .map((c) => c.customerCode)
+              .join(", ")}`,
+          });
+        }
+
+        const createdBy = yield* actorId;
+        const id = yield* transaction(
+          Effect.gen(function* () {
+            if (bookCode !== null) {
+              const book = yield* decodeCodes(
+                sql`SELECT code FROM board_price_books WHERE code = ${bookCode}`,
+              );
+              if (book.length === 0) {
+                return yield* new UnknownReference({ field: "bookCode", value: bookCode });
+              }
+            }
+            if (Arr.isReadonlyArrayNonEmpty(codes)) {
+              const found = new Set(
+                (yield* decodeCodes(
+                  sql`SELECT code FROM customers WHERE ${sql.in("code", codes)}`,
+                )).map((r) => r.code),
+              );
+              const unknown = codes.find((c) => !found.has(c));
+              if (unknown !== undefined) {
+                return yield* new UnknownReference({ field: "customerCode", value: unknown });
+              }
+            }
+            const columns = {
+              kind: input.kind,
+              name,
+              effective_date: input.effectiveDate,
+              default_pct: input.defaultPct,
+              book_code: bookCode,
+              record_only: supplier ? (input.recordOnly ?? false) : false,
+              include_setup: supplier ? (input.includeSetup ?? false) : false,
+              notes: input.notes ?? "",
+            };
+            let id: number;
+            if (input.id !== undefined) {
+              const header = yield* lockHeader(input.id);
+              if (header.status !== "draft") {
+                return yield* stateError(
+                  header,
+                  "An applied increase cannot be changed; undo it first",
+                );
+              }
+              id = header.id;
+              yield* sql`UPDATE price_increases SET ${sql.update(columns)} WHERE id = ${id}`.pipe(
+                Effect.orDie,
+              );
+              yield* sql`DELETE FROM price_increase_customers WHERE increase_id = ${id}`.pipe(
+                Effect.orDie,
+              );
+            } else {
+              const [row] = yield* decodeIds(sql`
+                INSERT INTO price_increases ${sql.insert({ ...columns, created_by: createdBy })}
+                RETURNING id
+              `);
+              id = row!.id;
+            }
+            const rows: Array<Record<string, unknown>> = customers.map((c) => ({
+              increase_id: id,
+              customer_code: c.customerCode,
+              pct: c.pct,
+              reason: differs(c.pct, input.defaultPct) ? c.reason.trim() : "",
+            }));
+            if (Arr.isReadonlyArrayNonEmpty(rows)) {
+              yield* sql`INSERT INTO price_increase_customers ${sql.insert(rows)}`.pipe(
+                Effect.orDie,
+              );
+            }
+            return id;
+          }),
+        );
+        return yield* byId(id);
+      });
+
+      const remove = Effect.fn("PriceIncreaseRepo.remove")(function* (id: number) {
+        yield* transaction(
+          Effect.gen(function* () {
+            const header = yield* lockHeader(id);
+            if (header.status !== "draft") {
+              return yield* stateError(
+                header,
+                "An applied increase cannot be deleted; undo it first",
+              );
+            }
+            yield* sql`DELETE FROM price_increases WHERE id = ${id}`.pipe(Effect.orDie);
+          }),
+        );
+      });
+
+      // -- Impact -----------------------------------------------------------------------
+
+      const fxUSDCAD = Effect.gen(function* () {
+        const [row] = yield* decodeSettings(sql`SELECT value FROM quoting_settings WHERE id = 1`);
+        return quotingSettings(row?.value).fxUSDCAD;
+      });
+
+      /**
+       * Board bought per supplier in the last 12 months, CAD: goods received on board purchase
+       * orders, valued at the order line's price (per MSF or per unit, less discount), US$
+       * orders at the quoting FX rate.
+       */
+      const boardSpend = (fx: number, supplierCode?: string) =>
+        Effect.gen(function* () {
+          const rows = yield* decodeSpend(sql`
+            SELECT po.supplier_code AS "supplierCode",
+                   sum(round((CASE WHEN l.price_basis = 'per_msf'
+                                   THEN r.quantity * l.sheet_ft2 / 1000 * l.price
+                                   ELSE priced_value(r.quantity, l.price, l.unit_code) END)
+                             * (1 - l.discount_pct / 100), 2)
+                       * CASE WHEN po.currency_code = 'USD' THEN ${fx}::numeric ELSE 1 END
+                   )::float8 AS spend
+            FROM goods_receipt_lines r
+            JOIN goods_receipts g ON g.grn_no = r.grn_no
+            JOIN purchase_order_lines l ON l.id = r.po_line_id
+            JOIN purchase_orders po ON po.po_no = l.po_no
+            WHERE po.type = 'board'
+              AND g.received_on > current_date - 365 AND g.received_on <= current_date
+              AND ${supplierCode === undefined ? sql`true` : sql`po.supplier_code = ${supplierCode}`}
+            GROUP BY po.supplier_code
+          `);
+          return new Map(rows.map((r) => [r.supplierCode, r.spend]));
+        });
+
+      /**
+       * The board cost a customer increase answers. Method (rl-erp's impact check, on RL One's
+       * data): the supplier increases applied or recorded (`recordOnly`) with an effective date
+       * after the last customer increase applied before this one (or, with none, in the last
+       * 12 months) up to this one's effective date (or today, if later), compounded per
+       * supplier, times what that supplier's board cost us in the last 12 months.
+       */
+      const boardCostIncrease = (h: Header, fx: number) =>
+        Effect.gen(function* () {
+          if (h.kind === "supplier") {
+            const [book] = yield* decodeBooks(sql`
+              SELECT code, name, supplier_code AS "supplierCode", body
+              FROM board_price_books WHERE code = ${h.bookCode}
+            `);
+            if (!book?.supplierCode) return 0;
+            const spend = yield* boardSpend(fx, book.supplierCode);
+            const bought = spend.get(book.supplierCode) ?? 0;
+            return r2((bought * h.defaultPct) / 100);
+          }
+          const [window] = yield* decodeWindow(sql`
+            SELECT coalesce((
+                     SELECT max(effective_date) FROM price_increases
+                     WHERE kind = 'customer' AND status = 'applied' AND id <> ${h.id}
+                       AND effective_date < ${h.effectiveDate}::date
+                   ), current_date - 365)::text AS "fromDate",
+                   greatest(current_date, ${h.effectiveDate}::date)::text AS "toDate"
+          `);
+          const increases = yield* decodeSupplierPcts(sql`
+            SELECT b.supplier_code AS "supplierCode", pi.default_pct::float8 AS pct
+            FROM price_increases pi JOIN board_price_books b ON b.code = pi.book_code
+            WHERE pi.kind = 'supplier' AND pi.status = 'applied' AND b.supplier_code IS NOT NULL
+              AND pi.effective_date > ${window!.fromDate}::date
+              AND pi.effective_date <= ${window!.toDate}::date
+          `);
+          if (increases.length === 0) return 0;
+          const spend = yield* boardSpend(fx);
+          const factor = new Map<string, number>();
+          for (const i of increases) {
+            factor.set(i.supplierCode, (factor.get(i.supplierCode) ?? 1) * (1 + i.pct / 100));
+          }
+          let total = 0;
+          for (const [supplierCode, f] of factor) total += (spend.get(supplierCode) ?? 0) * (f - 1);
+          return r2(total);
+        });
+
+      const impact = Effect.fn("PriceIncreaseRepo.impact")(function* (id: number) {
+        const [header] = yield* decodeHeaders(sql`
+          SELECT id, kind, name, status, effective_date::text AS "effectiveDate",
+                 default_pct::float8 AS "defaultPct", book_code AS "bookCode",
+                 record_only AS "recordOnly", include_setup AS "includeSetup"
+          FROM price_increases WHERE id = ${id}
+        `);
+        if (!header) return yield* new NotFound({ entity: "PriceIncrease", key: String(id) });
+        const fx = yield* fxUSDCAD;
+        const base =
+          header.kind === "supplier"
+            ? []
+            : yield* decodeImpact(sql`
+                WITH sales AS (
+                  SELECT i.customer_code,
+                         sum(CASE WHEN i.type = 'credit_note' THEN -i.goods_total ELSE i.goods_total END
+                             * CASE WHEN i.currency_code = 'USD' THEN ${fx}::numeric ELSE 1 END) AS total
+                  FROM invoices i
+                  JOIN price_increase_customers c
+                    ON c.customer_code = i.customer_code AND c.increase_id = ${id}
+                  WHERE i.status <> 'void'
+                    AND i.invoice_date > current_date - 365 AND i.invoice_date <= current_date
+                  GROUP BY i.customer_code
+                ),
+                live_specs AS (
+                  SELECT s.customer_code, count(*)::int AS n
+                  FROM specs s
+                  JOIN price_increase_customers c
+                    ON c.customer_code = s.customer_code AND c.increase_id = ${id}
+                  JOIN spec_versions v ON v.spec_id = s.id AND v.version_no = s.latest_version
+                  WHERE NOT s.archived AND v.status IN ('live', 'approved')
+                    AND EXISTS (SELECT 1 FROM spec_qty_breaks b
+                                WHERE b.spec_version_id = v.id AND b.price_each IS NOT NULL)
+                  GROUP BY s.customer_code
+                )
+                SELECT c.customer_code AS "customerCode", cu.name AS "customerName",
+                       c.pct::float8 AS pct,
+                       coalesce(sa.total, 0)::float8 AS "annualSales",
+                       coalesce(ls.n, 0)::int AS "specCount"
+                FROM price_increase_customers c
+                JOIN customers cu ON cu.code = c.customer_code
+                LEFT JOIN sales sa ON sa.customer_code = c.customer_code
+                LEFT JOIN live_specs ls ON ls.customer_code = c.customer_code
+                WHERE c.increase_id = ${id}
+              `);
+        const rows = base
+          .map(
+            (r) =>
+              new PriceIncreaseImpactRow({
+                ...r,
+                annualSales: r2(r.annualSales),
+                revenueIncrease: r2((r.annualSales * r.pct) / 100),
+              }),
+          )
+          .sort(
+            (a, b) => b.annualSales - a.annualSales || a.customerName.localeCompare(b.customerName),
+          );
+        return new PriceIncreaseImpact({
+          increaseId: id,
+          rows,
+          totalRevenueIncrease: r2(rows.reduce((t, r) => t + r.revenueIncrease, 0)),
+          boardCostIncrease: yield* boardCostIncrease(header, fx),
+        });
+      });
+
+      // -- Apply ------------------------------------------------------------------------
+
+      const applySupplier = (h: Header, by: string) =>
+        Effect.gen(function* () {
+          if (h.recordOnly) return;
+          if (!differs(h.defaultPct, 0)) {
+            return yield* new ValidationFailed({ message: "Enter the increase %" });
+          }
+          const [book] = yield* decodeBooks(sql`
+            SELECT code, name, supplier_code AS "supplierCode", body
+            FROM board_price_books WHERE code = ${h.bookCode} FOR UPDATE
+          `);
+          if (!book) return yield* new NotFound({ entity: "PriceBook", key: String(h.bookCode) });
+          const [history] = yield* decodeIds(sql`
+            INSERT INTO board_price_book_history (book_code, effective_date, body, reason, created_by)
+            SELECT code, effective_date, body, ${reasonFor(h.name)}, ${by}
+            FROM board_price_books WHERE code = ${book.code}
+            RETURNING id
+          `);
+          const raised = JSON.stringify(raiseBookBody(book.body, h.defaultPct, h.includeSetup));
+          yield* sql`
+            UPDATE board_price_books
+            SET body = ${raised}::jsonb, effective_date = ${h.effectiveDate}::date,
+                updated_at = now(), updated_by = ${by}
+            WHERE code = ${book.code}
+          `.pipe(Effect.orDie);
+          yield* sql`
+            INSERT INTO price_increase_changes (increase_id, target, book_code, book_history_id, new_body)
+            VALUES (${h.id}, 'price_book', ${book.code}, ${history!.id}, ${raised}::jsonb)
+          `.pipe(Effect.orDie);
+        });
+
+      const applyCustomer = (h: Header, by: string) =>
+        Effect.gen(function* () {
+          const [covered] = yield* decodeCounts(sql`
+            SELECT count(*)::int AS n FROM price_increase_customers WHERE increase_id = ${h.id}
+          `);
+          if (covered!.n === 0) {
+            return yield* new ValidationFailed({
+              message: "Add the customers the increase covers",
+            });
+          }
+          const [unexplained] = yield* decodeCounts(sql`
+            SELECT count(*)::int AS n FROM price_increase_customers c
+            JOIN price_increases pi ON pi.id = c.increase_id
+            WHERE c.increase_id = ${h.id} AND c.pct <> pi.default_pct AND btrim(c.reason) = ''
+          `);
+          if (unexplained!.n > 0) {
+            return yield* new ValidationFailed({
+              message: "Give a reason for every customer not at the default %",
+            });
+          }
+          // Spec quantity breaks: the latest version of each live or approved spec.
+          const newBreak = sql.literal(unitPriceSql("b.price_each * (1 + c.pct / 100)"));
+          yield* sql`
+            WITH raised AS (
+              SELECT b.spec_version_id, b.seq, s.customer_code, b.price_each AS old_price,
+                     b.markup_pct AS old_markup, b.total_cost_per_1000 AS cost,
+                     ${newBreak} AS new_price
+              FROM spec_qty_breaks b
+              JOIN spec_versions v ON v.id = b.spec_version_id
+              JOIN specs s ON s.id = v.spec_id AND s.latest_version = v.version_no
+              JOIN price_increase_customers c
+                ON c.customer_code = s.customer_code AND c.increase_id = ${h.id}
+              WHERE NOT s.archived AND v.status IN ('live', 'approved')
+                AND b.price_each IS NOT NULL AND c.pct <> 0
+              ORDER BY b.spec_version_id, b.seq
+              FOR UPDATE OF b
+            ), changes AS (
+              INSERT INTO price_increase_changes (increase_id, target, customer_code, spec_version_id,
+                                                  seq, old_price, new_price, old_markup_pct,
+                                                  new_markup_pct)
+              SELECT ${h.id}, 'spec_break', customer_code, spec_version_id, seq, old_price, new_price,
+                     old_markup,
+                     CASE WHEN cost > 0
+                          THEN LEAST(999999.99, GREATEST(-999999.99, round((new_price / (cost / 1000) - 1) * 100, 2)))
+                          ELSE old_markup END
+              FROM raised WHERE new_price <> old_price
+              RETURNING spec_version_id, seq, new_price, new_markup_pct
+            )
+            UPDATE spec_qty_breaks b
+            SET price_each = ch.new_price, markup_pct = ch.new_markup_pct
+            FROM changes ch
+            WHERE b.spec_version_id = ch.spec_version_id AND b.seq = ch.seq
+          `.pipe(Effect.orDie);
+          // Customer price bands of live customer prices, with their price history.
+          const newBand = sql.literal(unitPriceSql("bd.price_each * (1 + c.pct / 100)"));
+          yield* sql`
+            WITH raised AS (
+              SELECT bd.customer_price_id, bd.from_qty, cp.customer_code,
+                     bd.price_each AS old_price, ${newBand} AS new_price
+              FROM customer_price_bands bd
+              JOIN customer_prices cp ON cp.id = bd.customer_price_id
+              JOIN price_increase_customers c
+                ON c.customer_code = cp.customer_code AND c.increase_id = ${h.id}
+              WHERE cp.live AND c.pct <> 0
+              ORDER BY bd.customer_price_id, bd.from_qty
+              FOR UPDATE OF bd
+            ), changes AS (
+              INSERT INTO price_increase_changes (increase_id, target, customer_code,
+                                                  customer_price_id, from_qty, old_price, new_price)
+              SELECT ${h.id}, 'customer_band', customer_code, customer_price_id, from_qty,
+                     old_price, new_price
+              FROM raised WHERE new_price <> old_price
+              RETURNING customer_price_id, from_qty, old_price, new_price
+            ), history AS (
+              INSERT INTO customer_price_history (customer_price_id, from_qty, old_price, new_price,
+                                                  reason, created_by)
+              SELECT customer_price_id, from_qty, old_price, new_price, ${reasonFor(h.name)}, ${by}
+              FROM changes
+            )
+            UPDATE customer_price_bands bd SET price_each = ch.new_price
+            FROM changes ch
+            WHERE bd.customer_price_id = ch.customer_price_id AND bd.from_qty = ch.from_qty
+          `.pipe(Effect.orDie);
+        });
+
+      const apply = Effect.fn("PriceIncreaseRepo.apply")(function* (id: number) {
+        const by = yield* actorId;
+        yield* transaction(
+          Effect.gen(function* () {
+            const h = yield* lockHeader(id);
+            if (h.status !== "draft")
+              return yield* stateError(h, "The increase is already applied");
+            if (h.kind === "supplier") yield* applySupplier(h, by);
+            else yield* applyCustomer(h, by);
+            yield* sql`
+              UPDATE price_increases SET status = 'applied', applied_at = now(), applied_by = ${by}
+              WHERE id = ${id}
+            `.pipe(Effect.orDie);
+          }),
+        );
+        return yield* byId(id);
+      });
+
+      // -- Undo -------------------------------------------------------------------------
+
+      const undoSupplier = (h: Header, by: string) =>
+        Effect.gen(function* () {
+          if (h.recordOnly) return;
+          const [change] = yield* decodeBookChanges(sql`
+            SELECT ch.book_code AS "bookCode", ch.book_history_id AS "bookHistoryId",
+                   (b.body = ch.new_body AND b.effective_date = ${h.effectiveDate}::date) AS unchanged,
+                   EXISTS (SELECT 1 FROM price_increase_changes later
+                           WHERE later.target = 'price_book'
+                             AND later.book_code = ch.book_code
+                             AND later.id > ch.id) AS "laterApplied"
+            FROM price_increase_changes ch
+            JOIN board_price_books b ON b.code = ch.book_code
+            WHERE ch.increase_id = ${h.id} AND ch.target = 'price_book'
+            FOR UPDATE OF b
+          `);
+          if (!change || change.bookHistoryId === null) {
+            return yield* stateError(h, "The book's previous prices are no longer on record");
+          }
+          if (!change.unchanged || change.laterApplied) {
+            return yield* stateError(
+              h,
+              `The ${change.bookCode} price book has changed since this increase was applied; restore an earlier version from its history instead`,
+            );
+          }
+          yield* sql`
+            INSERT INTO board_price_book_history (book_code, effective_date, body, reason, created_by)
+            SELECT code, effective_date, body, ${undoReasonFor(h.name)}, ${by}
+            FROM board_price_books WHERE code = ${change.bookCode}
+          `.pipe(Effect.orDie);
+          yield* sql`
+            UPDATE board_price_books b
+            SET body = hist.body, effective_date = hist.effective_date, updated_at = now(),
+                updated_by = ${by}
+            FROM board_price_book_history hist
+            WHERE hist.id = ${change.bookHistoryId} AND b.code = ${change.bookCode}
+          `.pipe(Effect.orDie);
+        });
+
+      const undoCustomer = (h: Header, by: string) =>
+        Effect.gen(function* () {
+          // Lock everything the increase changed, then refuse if any of it moved since.
+          yield* sql`
+            SELECT 1 FROM spec_qty_breaks b
+            JOIN price_increase_changes ch
+              ON b.spec_version_id = ch.spec_version_id AND b.seq = ch.seq
+            WHERE ch.increase_id = ${h.id} AND ch.target = 'spec_break'
+            ORDER BY b.spec_version_id, b.seq
+            FOR UPDATE OF b
+          `.pipe(Effect.orDie);
+          yield* sql`
+            SELECT 1 FROM customer_price_bands bd
+            JOIN price_increase_changes ch
+              ON bd.customer_price_id = ch.customer_price_id AND bd.from_qty = ch.from_qty
+            WHERE ch.increase_id = ${h.id} AND ch.target = 'customer_band'
+            ORDER BY bd.customer_price_id, bd.from_qty
+            FOR UPDATE OF bd
+          `.pipe(Effect.orDie);
+          const [moved] = yield* decodeCounts(sql`
+            SELECT (
+              (SELECT count(*)
+               FROM price_increase_changes ch
+               LEFT JOIN spec_qty_breaks b
+                 ON b.spec_version_id = ch.spec_version_id AND b.seq = ch.seq
+               LEFT JOIN spec_versions v ON v.id = ch.spec_version_id
+               LEFT JOIN specs s ON s.id = v.spec_id
+               WHERE ch.increase_id = ${h.id} AND ch.target = 'spec_break'
+                 AND (b.spec_version_id IS NULL
+                      OR b.price_each IS DISTINCT FROM ch.new_price
+                      OR b.markup_pct IS DISTINCT FROM ch.new_markup_pct
+                      OR s.latest_version IS DISTINCT FROM v.version_no))
+              + (SELECT count(*)
+                 FROM price_increase_changes ch
+                 LEFT JOIN customer_price_bands bd
+                   ON bd.customer_price_id = ch.customer_price_id AND bd.from_qty = ch.from_qty
+                 WHERE ch.increase_id = ${h.id} AND ch.target = 'customer_band'
+                   AND bd.price_each IS DISTINCT FROM ch.new_price)
+            )::int AS n
+          `);
+          if (moved!.n > 0) {
+            return yield* stateError(
+              h,
+              `${moved!.n} of the prices it raised ${moved!.n === 1 ? "has" : "have"} changed since (a later increase, a price edit or a new spec version), so it cannot be undone`,
+            );
+          }
+          yield* sql`
+            UPDATE spec_qty_breaks b
+            SET price_each = ch.old_price, markup_pct = ch.old_markup_pct
+            FROM price_increase_changes ch
+            WHERE ch.increase_id = ${h.id} AND ch.target = 'spec_break'
+              AND b.spec_version_id = ch.spec_version_id AND b.seq = ch.seq
+          `.pipe(Effect.orDie);
+          yield* sql`
+            WITH restored AS (
+              UPDATE customer_price_bands bd SET price_each = ch.old_price
+              FROM price_increase_changes ch
+              WHERE ch.increase_id = ${h.id} AND ch.target = 'customer_band'
+                AND bd.customer_price_id = ch.customer_price_id AND bd.from_qty = ch.from_qty
+              RETURNING bd.customer_price_id, bd.from_qty, ch.new_price, ch.old_price
+            )
+            INSERT INTO customer_price_history (customer_price_id, from_qty, old_price, new_price,
+                                                reason, created_by)
+            SELECT customer_price_id, from_qty, new_price, old_price, ${undoReasonFor(h.name)}, ${by}
+            FROM restored
+          `.pipe(Effect.orDie);
+        });
+
+      const undo = Effect.fn("PriceIncreaseRepo.undo")(function* (id: number) {
+        const by = yield* actorId;
+        yield* transaction(
+          Effect.gen(function* () {
+            const h = yield* lockHeader(id);
+            if (h.status !== "applied") return yield* stateError(h, "The increase is not applied");
+            if (h.kind === "supplier") yield* undoSupplier(h, by);
+            else yield* undoCustomer(h, by);
+            yield* sql`DELETE FROM price_increase_changes WHERE increase_id = ${id}`.pipe(
+              Effect.orDie,
+            );
+            yield* sql`
+              UPDATE price_increases SET status = 'draft', applied_at = NULL, applied_by = NULL
+              WHERE id = ${id}
+            `.pipe(Effect.orDie);
+          }),
+        );
+        return yield* byId(id);
+      });
+
+      return PriceIncreaseRepo.of({ list, save, remove, impact, apply, undo });
+    }),
+  );
+}

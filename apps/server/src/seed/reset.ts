@@ -2,6 +2,7 @@ import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 import { customerCodes, materialGrades, sundryPartNos, supplierCodes } from "./catalogue.ts";
+import { seedPriceBookCodes } from "./quoting.ts";
 
 const decodeCount = Schema.decodeUnknownEffect(Schema.Array(Schema.Struct({ n: Schema.Number })));
 
@@ -47,6 +48,14 @@ export const resetSeeded = Effect.gen(function* () {
       CREATE TEMP TABLE seed_pos ON COMMIT DROP AS
       SELECT po_no FROM purchase_orders WHERE supplier_code IN ${s}
     `;
+
+    // Quoting: the seed customers' quotes (before their specs), price-increase lines for them,
+    // and the seed's price books with anything raised on them.
+    yield* sql`DELETE FROM quotes WHERE customer_code IN ${c}`;
+    yield* sql`DELETE FROM price_increase_changes WHERE customer_code IN ${c}`;
+    yield* sql`DELETE FROM price_increase_customers WHERE customer_code IN ${c}`;
+    yield* sql`DELETE FROM price_increases WHERE book_code IN ${sql.in(seedPriceBookCodes)}`;
+    yield* sql`DELETE FROM board_price_books WHERE code IN ${sql.in(seedPriceBookCodes)}`;
 
     // Invoices and credit notes (credits point at invoice lines: one statement drops both).
     yield* sql`
