@@ -1,5 +1,6 @@
 import { type APIRequestContext, expect, type Page, test } from "@playwright/test";
 import { STAFF_STATE } from "./auth.ts";
+import { businessToday } from "./dates.ts";
 
 test.use({ storageState: STAFF_STATE });
 
@@ -122,7 +123,7 @@ test("lists the account's contact log", async ({ page }) => {
 
   await rpc(page.request, "logCustomerActivity", {
     customerCode: code,
-    occurredOn: new Date().toLocaleDateString("en-CA", { timeZone: "America/Vancouver" }),
+    occurredOn: businessToday(),
     notes: "ZZ called about spring volumes",
   });
   await page.reload();
