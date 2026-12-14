@@ -50,6 +50,12 @@ import { Route as StaffQuotesIndexRouteImport } from './routes/_staff/quotes/ind
 import { Route as StaffQuotesQuoteNoRouteImport } from './routes/_staff/quotes/$quoteNo'
 import { Route as StaffQuotesNewRouteImport } from './routes/_staff/quotes/new'
 import { Route as StaffQuotesPrintRouteImport } from './routes/_staff/quotes/print'
+import { Route as StaffReportsCustomerStockRetentionRouteImport } from './routes/_staff/reports/customer-stock-retention'
+import { Route as StaffReportsCustomerStockStatusRouteImport } from './routes/_staff/reports/customer-stock-status'
+import { Route as StaffReportsFinishedStockValuationRouteImport } from './routes/_staff/reports/finished-stock-valuation'
+import { Route as StaffReportsMaterialStockRouteImport } from './routes/_staff/reports/material-stock'
+import { Route as StaffReportsMaterialStockValuationRouteImport } from './routes/_staff/reports/material-stock-valuation'
+import { Route as StaffReportsMinimumStockRouteImport } from './routes/_staff/reports/minimum-stock'
 import { Route as StaffReportsProductionRouteImport } from './routes/_staff/reports/production'
 import { Route as StaffReportsProductionEfficiencyRouteImport } from './routes/_staff/reports/production-efficiency'
 import { Route as StaffReportsProductionValuationRouteImport } from './routes/_staff/reports/production-valuation'
@@ -84,6 +90,9 @@ import { Route as StaffProductionWoNoPrintRouteImport } from './routes/_staff/pr
 import { Route as StaffQuotesQuoteNoPrintRouteImport } from './routes/_staff/quotes/$quoteNo_.print'
 import { Route as StaffSetupStylesIndexRouteImport } from './routes/_staff/setup/styles/index'
 import { Route as StaffSetupStylesStyleIdRouteImport } from './routes/_staff/setup/styles/$styleId'
+import { Route as StaffStockStocktakesIndexRouteImport } from './routes/_staff/stock/stocktakes/index'
+import { Route as StaffStockStocktakesStocktakeIdRouteImport } from './routes/_staff/stock/stocktakes/$stocktakeId'
+import { Route as StaffStockStocktakesStocktakeIdCountRouteImport } from './routes/_staff/stock/stocktakes/$stocktakeId_.count'
 
 const StaffRoute = StaffRouteImport.update({
   id: '/_staff',
@@ -292,6 +301,42 @@ const StaffQuotesPrintRoute = StaffQuotesPrintRouteImport.update({
   path: '/quotes/print',
   getParentRoute: () => StaffRoute,
 } as any)
+const StaffReportsCustomerStockRetentionRoute =
+  StaffReportsCustomerStockRetentionRouteImport.update({
+    id: '/reports/customer-stock-retention',
+    path: '/reports/customer-stock-retention',
+    getParentRoute: () => StaffRoute,
+  } as any)
+const StaffReportsCustomerStockStatusRoute =
+  StaffReportsCustomerStockStatusRouteImport.update({
+    id: '/reports/customer-stock-status',
+    path: '/reports/customer-stock-status',
+    getParentRoute: () => StaffRoute,
+  } as any)
+const StaffReportsFinishedStockValuationRoute =
+  StaffReportsFinishedStockValuationRouteImport.update({
+    id: '/reports/finished-stock-valuation',
+    path: '/reports/finished-stock-valuation',
+    getParentRoute: () => StaffRoute,
+  } as any)
+const StaffReportsMaterialStockRoute =
+  StaffReportsMaterialStockRouteImport.update({
+    id: '/reports/material-stock',
+    path: '/reports/material-stock',
+    getParentRoute: () => StaffRoute,
+  } as any)
+const StaffReportsMaterialStockValuationRoute =
+  StaffReportsMaterialStockValuationRouteImport.update({
+    id: '/reports/material-stock-valuation',
+    path: '/reports/material-stock-valuation',
+    getParentRoute: () => StaffRoute,
+  } as any)
+const StaffReportsMinimumStockRoute =
+  StaffReportsMinimumStockRouteImport.update({
+    id: '/reports/minimum-stock',
+    path: '/reports/minimum-stock',
+    getParentRoute: () => StaffRoute,
+  } as any)
 const StaffReportsProductionRoute = StaffReportsProductionRouteImport.update({
   id: '/reports/production',
   path: '/reports/production',
@@ -470,6 +515,24 @@ const StaffSetupStylesStyleIdRoute = StaffSetupStylesStyleIdRouteImport.update({
   path: '/setup/styles/$styleId',
   getParentRoute: () => StaffRoute,
 } as any)
+const StaffStockStocktakesIndexRoute =
+  StaffStockStocktakesIndexRouteImport.update({
+    id: '/stock/stocktakes/',
+    path: '/stock/stocktakes/',
+    getParentRoute: () => StaffRoute,
+  } as any)
+const StaffStockStocktakesStocktakeIdRoute =
+  StaffStockStocktakesStocktakeIdRouteImport.update({
+    id: '/stock/stocktakes/$stocktakeId',
+    path: '/stock/stocktakes/$stocktakeId',
+    getParentRoute: () => StaffRoute,
+  } as any)
+const StaffStockStocktakesStocktakeIdCountRoute =
+  StaffStockStocktakesStocktakeIdCountRouteImport.update({
+    id: '/stock/stocktakes/$stocktakeId_/count',
+    path: '/stock/stocktakes/$stocktakeId/count',
+    getParentRoute: () => StaffRoute,
+  } as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof StaffIndexRoute
@@ -500,6 +563,12 @@ export interface FileRoutesByFullPath {
   '/quotes/$quoteNo': typeof StaffQuotesQuoteNoRoute
   '/quotes/new': typeof StaffQuotesNewRoute
   '/quotes/print': typeof StaffQuotesPrintRoute
+  '/reports/customer-stock-retention': typeof StaffReportsCustomerStockRetentionRoute
+  '/reports/customer-stock-status': typeof StaffReportsCustomerStockStatusRoute
+  '/reports/finished-stock-valuation': typeof StaffReportsFinishedStockValuationRoute
+  '/reports/material-stock': typeof StaffReportsMaterialStockRoute
+  '/reports/material-stock-valuation': typeof StaffReportsMaterialStockValuationRoute
+  '/reports/minimum-stock': typeof StaffReportsMinimumStockRoute
   '/reports/production': typeof StaffReportsProductionRoute
   '/reports/production-efficiency': typeof StaffReportsProductionEfficiencyRoute
   '/reports/production-valuation': typeof StaffReportsProductionValuationRoute
@@ -545,7 +614,10 @@ export interface FileRoutesByFullPath {
   '/production/$woNo/print': typeof StaffProductionWoNoPrintRoute
   '/quotes/$quoteNo/print': typeof StaffQuotesQuoteNoPrintRoute
   '/setup/styles/$styleId': typeof StaffSetupStylesStyleIdRoute
+  '/stock/stocktakes/$stocktakeId': typeof StaffStockStocktakesStocktakeIdRoute
   '/setup/styles/': typeof StaffSetupStylesIndexRoute
+  '/stock/stocktakes/': typeof StaffStockStocktakesIndexRoute
+  '/stock/stocktakes/$stocktakeId/count': typeof StaffStockStocktakesStocktakeIdCountRoute
 }
 export interface FileRoutesByTo {
   '/rpc': typeof RpcRoute
@@ -576,6 +648,12 @@ export interface FileRoutesByTo {
   '/quotes/$quoteNo': typeof StaffQuotesQuoteNoRoute
   '/quotes/new': typeof StaffQuotesNewRoute
   '/quotes/print': typeof StaffQuotesPrintRoute
+  '/reports/customer-stock-retention': typeof StaffReportsCustomerStockRetentionRoute
+  '/reports/customer-stock-status': typeof StaffReportsCustomerStockStatusRoute
+  '/reports/finished-stock-valuation': typeof StaffReportsFinishedStockValuationRoute
+  '/reports/material-stock': typeof StaffReportsMaterialStockRoute
+  '/reports/material-stock-valuation': typeof StaffReportsMaterialStockValuationRoute
+  '/reports/minimum-stock': typeof StaffReportsMinimumStockRoute
   '/reports/production': typeof StaffReportsProductionRoute
   '/reports/production-efficiency': typeof StaffReportsProductionEfficiencyRoute
   '/reports/production-valuation': typeof StaffReportsProductionValuationRoute
@@ -621,7 +699,10 @@ export interface FileRoutesByTo {
   '/production/$woNo/print': typeof StaffProductionWoNoPrintRoute
   '/quotes/$quoteNo/print': typeof StaffQuotesQuoteNoPrintRoute
   '/setup/styles/$styleId': typeof StaffSetupStylesStyleIdRoute
+  '/stock/stocktakes/$stocktakeId': typeof StaffStockStocktakesStocktakeIdRoute
   '/setup/styles': typeof StaffSetupStylesIndexRoute
+  '/stock/stocktakes': typeof StaffStockStocktakesIndexRoute
+  '/stock/stocktakes/$stocktakeId/count': typeof StaffStockStocktakesStocktakeIdCountRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -654,6 +735,12 @@ export interface FileRoutesById {
   '/_staff/quotes/$quoteNo': typeof StaffQuotesQuoteNoRoute
   '/_staff/quotes/new': typeof StaffQuotesNewRoute
   '/_staff/quotes/print': typeof StaffQuotesPrintRoute
+  '/_staff/reports/customer-stock-retention': typeof StaffReportsCustomerStockRetentionRoute
+  '/_staff/reports/customer-stock-status': typeof StaffReportsCustomerStockStatusRoute
+  '/_staff/reports/finished-stock-valuation': typeof StaffReportsFinishedStockValuationRoute
+  '/_staff/reports/material-stock': typeof StaffReportsMaterialStockRoute
+  '/_staff/reports/material-stock-valuation': typeof StaffReportsMaterialStockValuationRoute
+  '/_staff/reports/minimum-stock': typeof StaffReportsMinimumStockRoute
   '/_staff/reports/production': typeof StaffReportsProductionRoute
   '/_staff/reports/production-efficiency': typeof StaffReportsProductionEfficiencyRoute
   '/_staff/reports/production-valuation': typeof StaffReportsProductionValuationRoute
@@ -699,7 +786,10 @@ export interface FileRoutesById {
   '/_staff/production/$woNo_/print': typeof StaffProductionWoNoPrintRoute
   '/_staff/quotes/$quoteNo_/print': typeof StaffQuotesQuoteNoPrintRoute
   '/_staff/setup/styles/$styleId': typeof StaffSetupStylesStyleIdRoute
+  '/_staff/stock/stocktakes/$stocktakeId': typeof StaffStockStocktakesStocktakeIdRoute
   '/_staff/setup/styles/': typeof StaffSetupStylesIndexRoute
+  '/_staff/stock/stocktakes/': typeof StaffStockStocktakesIndexRoute
+  '/_staff/stock/stocktakes/$stocktakeId_/count': typeof StaffStockStocktakesStocktakeIdCountRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -732,6 +822,12 @@ export interface FileRouteTypes {
     | '/quotes/$quoteNo'
     | '/quotes/new'
     | '/quotes/print'
+    | '/reports/customer-stock-retention'
+    | '/reports/customer-stock-status'
+    | '/reports/finished-stock-valuation'
+    | '/reports/material-stock'
+    | '/reports/material-stock-valuation'
+    | '/reports/minimum-stock'
     | '/reports/production'
     | '/reports/production-efficiency'
     | '/reports/production-valuation'
@@ -777,7 +873,10 @@ export interface FileRouteTypes {
     | '/production/$woNo/print'
     | '/quotes/$quoteNo/print'
     | '/setup/styles/$styleId'
+    | '/stock/stocktakes/$stocktakeId'
     | '/setup/styles/'
+    | '/stock/stocktakes/'
+    | '/stock/stocktakes/$stocktakeId/count'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/rpc'
@@ -808,6 +907,12 @@ export interface FileRouteTypes {
     | '/quotes/$quoteNo'
     | '/quotes/new'
     | '/quotes/print'
+    | '/reports/customer-stock-retention'
+    | '/reports/customer-stock-status'
+    | '/reports/finished-stock-valuation'
+    | '/reports/material-stock'
+    | '/reports/material-stock-valuation'
+    | '/reports/minimum-stock'
     | '/reports/production'
     | '/reports/production-efficiency'
     | '/reports/production-valuation'
@@ -853,7 +958,10 @@ export interface FileRouteTypes {
     | '/production/$woNo/print'
     | '/quotes/$quoteNo/print'
     | '/setup/styles/$styleId'
+    | '/stock/stocktakes/$stocktakeId'
     | '/setup/styles'
+    | '/stock/stocktakes'
+    | '/stock/stocktakes/$stocktakeId/count'
   id:
     | '__root__'
     | '/_staff'
@@ -885,6 +993,12 @@ export interface FileRouteTypes {
     | '/_staff/quotes/$quoteNo'
     | '/_staff/quotes/new'
     | '/_staff/quotes/print'
+    | '/_staff/reports/customer-stock-retention'
+    | '/_staff/reports/customer-stock-status'
+    | '/_staff/reports/finished-stock-valuation'
+    | '/_staff/reports/material-stock'
+    | '/_staff/reports/material-stock-valuation'
+    | '/_staff/reports/minimum-stock'
     | '/_staff/reports/production'
     | '/_staff/reports/production-efficiency'
     | '/_staff/reports/production-valuation'
@@ -930,7 +1044,10 @@ export interface FileRouteTypes {
     | '/_staff/production/$woNo_/print'
     | '/_staff/quotes/$quoteNo_/print'
     | '/_staff/setup/styles/$styleId'
+    | '/_staff/stock/stocktakes/$stocktakeId'
     | '/_staff/setup/styles/'
+    | '/_staff/stock/stocktakes/'
+    | '/_staff/stock/stocktakes/$stocktakeId_/count'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -1230,6 +1347,48 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof StaffQuotesPrintRouteImport
       parentRoute: typeof StaffRoute
     }
+    '/_staff/reports/customer-stock-retention': {
+      id: '/_staff/reports/customer-stock-retention'
+      path: '/reports/customer-stock-retention'
+      fullPath: '/reports/customer-stock-retention'
+      preLoaderRoute: typeof StaffReportsCustomerStockRetentionRouteImport
+      parentRoute: typeof StaffRoute
+    }
+    '/_staff/reports/customer-stock-status': {
+      id: '/_staff/reports/customer-stock-status'
+      path: '/reports/customer-stock-status'
+      fullPath: '/reports/customer-stock-status'
+      preLoaderRoute: typeof StaffReportsCustomerStockStatusRouteImport
+      parentRoute: typeof StaffRoute
+    }
+    '/_staff/reports/finished-stock-valuation': {
+      id: '/_staff/reports/finished-stock-valuation'
+      path: '/reports/finished-stock-valuation'
+      fullPath: '/reports/finished-stock-valuation'
+      preLoaderRoute: typeof StaffReportsFinishedStockValuationRouteImport
+      parentRoute: typeof StaffRoute
+    }
+    '/_staff/reports/material-stock': {
+      id: '/_staff/reports/material-stock'
+      path: '/reports/material-stock'
+      fullPath: '/reports/material-stock'
+      preLoaderRoute: typeof StaffReportsMaterialStockRouteImport
+      parentRoute: typeof StaffRoute
+    }
+    '/_staff/reports/material-stock-valuation': {
+      id: '/_staff/reports/material-stock-valuation'
+      path: '/reports/material-stock-valuation'
+      fullPath: '/reports/material-stock-valuation'
+      preLoaderRoute: typeof StaffReportsMaterialStockValuationRouteImport
+      parentRoute: typeof StaffRoute
+    }
+    '/_staff/reports/minimum-stock': {
+      id: '/_staff/reports/minimum-stock'
+      path: '/reports/minimum-stock'
+      fullPath: '/reports/minimum-stock'
+      preLoaderRoute: typeof StaffReportsMinimumStockRouteImport
+      parentRoute: typeof StaffRoute
+    }
     '/_staff/reports/production': {
       id: '/_staff/reports/production'
       path: '/reports/production'
@@ -1468,6 +1627,27 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof StaffSetupStylesStyleIdRouteImport
       parentRoute: typeof StaffRoute
     }
+    '/_staff/stock/stocktakes/': {
+      id: '/_staff/stock/stocktakes/'
+      path: '/stock/stocktakes'
+      fullPath: '/stock/stocktakes/'
+      preLoaderRoute: typeof StaffStockStocktakesIndexRouteImport
+      parentRoute: typeof StaffRoute
+    }
+    '/_staff/stock/stocktakes/$stocktakeId': {
+      id: '/_staff/stock/stocktakes/$stocktakeId'
+      path: '/stock/stocktakes/$stocktakeId'
+      fullPath: '/stock/stocktakes/$stocktakeId'
+      preLoaderRoute: typeof StaffStockStocktakesStocktakeIdRouteImport
+      parentRoute: typeof StaffRoute
+    }
+    '/_staff/stock/stocktakes/$stocktakeId_/count': {
+      id: '/_staff/stock/stocktakes/$stocktakeId_/count'
+      path: '/stock/stocktakes/$stocktakeId/count'
+      fullPath: '/stock/stocktakes/$stocktakeId/count'
+      preLoaderRoute: typeof StaffStockStocktakesStocktakeIdCountRouteImport
+      parentRoute: typeof StaffRoute
+    }
   }
 }
 
@@ -1498,6 +1678,12 @@ interface StaffRouteChildren {
   StaffQuotesQuoteNoRoute: typeof StaffQuotesQuoteNoRoute
   StaffQuotesNewRoute: typeof StaffQuotesNewRoute
   StaffQuotesPrintRoute: typeof StaffQuotesPrintRoute
+  StaffReportsCustomerStockRetentionRoute: typeof StaffReportsCustomerStockRetentionRoute
+  StaffReportsCustomerStockStatusRoute: typeof StaffReportsCustomerStockStatusRoute
+  StaffReportsFinishedStockValuationRoute: typeof StaffReportsFinishedStockValuationRoute
+  StaffReportsMaterialStockRoute: typeof StaffReportsMaterialStockRoute
+  StaffReportsMaterialStockValuationRoute: typeof StaffReportsMaterialStockValuationRoute
+  StaffReportsMinimumStockRoute: typeof StaffReportsMinimumStockRoute
   StaffReportsProductionRoute: typeof StaffReportsProductionRoute
   StaffReportsProductionEfficiencyRoute: typeof StaffReportsProductionEfficiencyRoute
   StaffReportsProductionValuationRoute: typeof StaffReportsProductionValuationRoute
@@ -1541,7 +1727,10 @@ interface StaffRouteChildren {
   StaffProductionWoNoPrintRoute: typeof StaffProductionWoNoPrintRoute
   StaffQuotesQuoteNoPrintRoute: typeof StaffQuotesQuoteNoPrintRoute
   StaffSetupStylesStyleIdRoute: typeof StaffSetupStylesStyleIdRoute
+  StaffStockStocktakesStocktakeIdRoute: typeof StaffStockStocktakesStocktakeIdRoute
   StaffSetupStylesIndexRoute: typeof StaffSetupStylesIndexRoute
+  StaffStockStocktakesIndexRoute: typeof StaffStockStocktakesIndexRoute
+  StaffStockStocktakesStocktakeIdCountRoute: typeof StaffStockStocktakesStocktakeIdCountRoute
 }
 
 const StaffRouteChildren: StaffRouteChildren = {
@@ -1571,6 +1760,15 @@ const StaffRouteChildren: StaffRouteChildren = {
   StaffQuotesQuoteNoRoute: StaffQuotesQuoteNoRoute,
   StaffQuotesNewRoute: StaffQuotesNewRoute,
   StaffQuotesPrintRoute: StaffQuotesPrintRoute,
+  StaffReportsCustomerStockRetentionRoute:
+    StaffReportsCustomerStockRetentionRoute,
+  StaffReportsCustomerStockStatusRoute: StaffReportsCustomerStockStatusRoute,
+  StaffReportsFinishedStockValuationRoute:
+    StaffReportsFinishedStockValuationRoute,
+  StaffReportsMaterialStockRoute: StaffReportsMaterialStockRoute,
+  StaffReportsMaterialStockValuationRoute:
+    StaffReportsMaterialStockValuationRoute,
+  StaffReportsMinimumStockRoute: StaffReportsMinimumStockRoute,
   StaffReportsProductionRoute: StaffReportsProductionRoute,
   StaffReportsProductionEfficiencyRoute: StaffReportsProductionEfficiencyRoute,
   StaffReportsProductionValuationRoute: StaffReportsProductionValuationRoute,
@@ -1615,7 +1813,11 @@ const StaffRouteChildren: StaffRouteChildren = {
   StaffProductionWoNoPrintRoute: StaffProductionWoNoPrintRoute,
   StaffQuotesQuoteNoPrintRoute: StaffQuotesQuoteNoPrintRoute,
   StaffSetupStylesStyleIdRoute: StaffSetupStylesStyleIdRoute,
+  StaffStockStocktakesStocktakeIdRoute: StaffStockStocktakesStocktakeIdRoute,
   StaffSetupStylesIndexRoute: StaffSetupStylesIndexRoute,
+  StaffStockStocktakesIndexRoute: StaffStockStocktakesIndexRoute,
+  StaffStockStocktakesStocktakeIdCountRoute:
+    StaffStockStocktakesStocktakeIdCountRoute,
 }
 
 const StaffRouteWithChildren = StaffRoute._addFileChildren(StaffRouteChildren)

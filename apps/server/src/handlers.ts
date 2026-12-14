@@ -12,7 +12,7 @@ import { ReferenceHandlers } from "./reference/handlers.ts";
 import { SalesOrderHandlers } from "./sales/handlers.ts";
 import { SharedLive } from "./shared/index.ts";
 import { SpecHandlers } from "./specs/handlers.ts";
-import { StockHandlers } from "./stock/handlers.ts";
+import { StockHandlers, StockReportHandlers, StocktakeHandlers } from "./stock/handlers.ts";
 import { SummaryHandlers } from "./summaries/handlers.ts";
 import { SupplierHandlers } from "./suppliers/handlers.ts";
 import { ToolingHandlers } from "./tooling/handlers.ts";
@@ -32,6 +32,8 @@ export const RpcHandlers = Layer.mergeAll(
   ProductionReportHandlers,
   PurchasingHandlers,
   StockHandlers,
+  StocktakeHandlers,
+  StockReportHandlers,
   DespatchHandlers,
   InvoiceHandlers,
   QuoteHandlers,

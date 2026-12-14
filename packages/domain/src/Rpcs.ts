@@ -10,6 +10,8 @@ import { ReferenceRpcs } from "./Reference.ts";
 import { SalesOrderRpcs } from "./SalesOrder.ts";
 import { SpecRpcs } from "./Spec.ts";
 import { StockRpcs } from "./Stock.ts";
+import { StockReportRpcs } from "./StockReport.ts";
+import { StocktakeRpcs } from "./Stocktake.ts";
 import { SummaryRpcs } from "./Summary.ts";
 import { SupplierRpcs } from "./Supplier.ts";
 import { ToolingRpcs } from "./Tooling.ts";
@@ -30,6 +32,8 @@ export const RlOneRpcs = ReferenceRpcs.merge(
   ProductionReportRpcs,
   PurchasingRpcs,
   StockRpcs,
+  StocktakeRpcs,
+  StockReportRpcs,
   DespatchRpcs,
   InvoiceRpcs,
   QuoteRpcs,

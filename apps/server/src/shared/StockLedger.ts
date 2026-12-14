@@ -12,7 +12,8 @@ export type InboundType =
   | "production_receipt"
   | "material_return"
   | "adjustment"
-  | "transfer_in";
+  | "transfer_in"
+  | "stocktake";
 
 /** Movement types that remove stock (`take`). */
 export type OutboundType =
@@ -20,7 +21,8 @@ export type OutboundType =
   | "material_issue"
   | "adjustment"
   | "transfer_out"
-  | "supplier_return";
+  | "supplier_return"
+  | "stocktake";
 
 export interface MovementNote {
   /** Free text shown in the stock audit, e.g. "GRN 12 / PO 70001" or "Despatch 500004". */

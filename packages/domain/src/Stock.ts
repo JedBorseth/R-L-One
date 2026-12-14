@@ -17,7 +17,7 @@ import {
   UnknownReference,
   ValidationFailed,
 } from "./Common.ts";
-import { stockMovementTypes, stockPartKinds } from "./literals.ts";
+import { minimumStockModes, stockMovementTypes, stockPartKinds } from "./literals.ts";
 
 /**
  * Stock: parts (finished spec parts, board sheets, other stocked items), the pallets that
@@ -129,18 +129,30 @@ export class StockValuation extends Schema.Class<StockValuation>("StockValuation
   totalValue: Schema.Number,
 }) {}
 
-/** A part whose free stock plus stock on order is below its minimum. */
+/**
+ * Which parts the minimum stock list shows (`PCKp042`): `all` = every part with a minimum;
+ * `physical` = physical stock below it; `available` = free stock plus on order below it;
+ * `availableLessOrders` = free plus on order less open requirements below it.
+ */
+export const MinimumStockMode = Schema.Literals(minimumStockModes);
+export type MinimumStockMode = typeof MinimumStockMode.Type;
+
+/** A part with a minimum stock level, and how far it is below it. */
 export class MinimumStockLine extends Schema.Class<MinimumStockLine>("MinimumStockLine")({
   partId: RowId,
   partNo: Schema.String,
   kind: StockPartKind,
   description: Schema.String,
+  customerCode: Schema.NullOr(Schema.String),
+  unitCode: Schema.String,
   minStock: Schema.Number,
   reorderLevel: Schema.Number,
   physical: Schema.Number,
   free: Schema.Number,
   onOrder: Schema.Number,
-  /** `minStock - free - onOrder`. */
+  /** Open requirements: outstanding order lines (finished parts) or open jobs' sheets (board). */
+  required: Schema.Number,
+  /** `minStock` less the figure the mode compares (free + on order by default); may be <= 0. */
   shortfall: Schema.Number,
 }) {}
 
@@ -286,6 +298,9 @@ export class StockRpcs extends RpcGroup.make(
   Rpc.make("minimumStockList", {
     payload: {
       kind: Schema.optionalKey(StockPartKind),
+      /** Defaults to `available`. */
+      mode: Schema.optionalKey(MinimumStockMode),
+      customerCode: Schema.optionalKey(Schema.String),
     },
     success: Schema.Array(MinimumStockLine),
   }),
