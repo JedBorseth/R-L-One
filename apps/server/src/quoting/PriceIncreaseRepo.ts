@@ -6,6 +6,8 @@ import {
   PriceIncreaseImpact,
   PriceIncreaseImpactRow,
   type PriceIncreaseKind,
+  PriceIncreaseLetter,
+  PriceIncreaseLetterItem,
   type SavePriceIncreaseInput,
   UnknownReference,
   ValidationFailed,
@@ -39,6 +41,13 @@ import { actorId } from "../shared/Actor.ts";
  * Every changed price is kept in `price_increase_changes`, so undo restores exactly what was
  * there. Undo refuses (InvalidState) when any of those prices has changed since, which also
  * covers a later increase on the same prices: only the most recent one can be undone.
+ *
+ * A customer increase takes effect on its effective date (go-live questionnaire Q7): it is
+ * drafted, then approved (`apply`, status `applied`), which writes the new prices and the
+ * change rows at once; order entry reads prices through the `price_on` SQL function, which
+ * gives the old price to an order dated before the effective date. Customer increases take
+ * effect in date order, so one cannot be approved with an effective date before another
+ * approved increase for the same customer. `letters` gives the customer letter.
  */
 
 export interface PriceIncreaseFilter {
@@ -135,6 +144,39 @@ const ImpactBase = Schema.Struct({
 });
 const SettingsRow = Schema.Struct({ value: Schema.Unknown });
 const WindowRow = Schema.Struct({ fromDate: Schema.String, toDate: Schema.String });
+const LaterRow = Schema.Struct({
+  name: Schema.String,
+  effectiveDate: Schema.String,
+  customerCode: Schema.String,
+});
+const LetterHead = Schema.Struct({
+  customerCode: Schema.String,
+  customerName: Schema.String,
+  address: Schema.Struct({
+    name: Schema.String,
+    lines: Schema.Array(Schema.String),
+    city: Schema.String,
+    region: Schema.String,
+    postcode: Schema.String,
+    country: Schema.String,
+    phone: Schema.String,
+  }),
+  currencyCode: Schema.String,
+  pct: Schema.Number,
+});
+const LetterItemRow = Schema.Struct({
+  customerCode: Schema.String,
+  specId: Schema.NullOr(Schema.Int),
+  partNo: Schema.String,
+  specNo: Schema.NullOr(Schema.Int),
+  description: Schema.String,
+  customerRef: Schema.String,
+  basis: Schema.Literals(["band", "break"]),
+  quantity: Schema.Number,
+  oldPrice: Schema.Number,
+  newPrice: Schema.Number,
+  priceUnitCode: Schema.String,
+});
 
 export class PriceIncreaseRepo extends Context.Service<
   PriceIncreaseRepo,
@@ -155,6 +197,10 @@ export class PriceIncreaseRepo extends Context.Service<
     readonly undo: (
       id: number,
     ) => Effect.Effect<PriceIncrease, NotFound | InvalidState, CurrentUser>;
+    readonly letters: (
+      id: number,
+      customerCode?: string,
+    ) => Effect.Effect<ReadonlyArray<PriceIncreaseLetter>, NotFound>;
   }
 >()("rl-one/quoting/PriceIncreaseRepo") {
   static readonly layer = Layer.effect(
@@ -177,6 +223,9 @@ export class PriceIncreaseRepo extends Context.Service<
       const decodeImpact = decodeRows(ImpactBase);
       const decodeSettings = decodeRows(SettingsRow);
       const decodeWindow = decodeRows(WindowRow);
+      const decodeLater = decodeRows(LaterRow);
+      const decodeLetterHeads = decodeRows(LetterHead);
+      const decodeLetterItems = decodeRows(LetterItemRow);
 
       const select = sql`
         SELECT pi.id, pi.kind, pi.name, pi.status, pi.effective_date::text AS "effectiveDate",
@@ -191,6 +240,7 @@ export class PriceIncreaseRepo extends Context.Service<
                  WHERE c.increase_id = pi.id
                ), '[]'::json) AS customers,
                pi.applied_at AS "appliedAt", coalesce(au.name, pi.applied_by) AS "appliedBy",
+               (pi.status = 'applied' AND pi.effective_date <= current_date) AS "inEffect",
                pi.created_at AS "createdAt"
         FROM price_increases pi LEFT JOIN auth_user au ON au.id = pi.applied_by
       `;
@@ -549,6 +599,26 @@ export class PriceIncreaseRepo extends Context.Service<
               message: "Give a reason for every customer not at the default %",
             });
           }
+          // Increases take effect in date order: `price_on` reads them that way.
+          const later = yield* decodeLater(sql`
+            SELECT pi.name, pi.effective_date::text AS "effectiveDate", c.customer_code AS "customerCode"
+            FROM price_increases pi
+            JOIN price_increase_customers c ON c.increase_id = pi.id
+            JOIN price_increase_customers mine
+              ON mine.customer_code = c.customer_code AND mine.increase_id = ${h.id}
+            WHERE pi.kind = 'customer' AND pi.status = 'applied' AND pi.id <> ${h.id}
+              AND c.pct <> 0 AND mine.pct <> 0
+              AND pi.effective_date > ${h.effectiveDate}::date
+            ORDER BY pi.effective_date DESC, c.customer_code
+            LIMIT 1
+          `);
+          const [clash] = later;
+          if (clash) {
+            return yield* stateError(
+              h,
+              `"${clash.name}" is approved for ${clash.customerCode} from ${clash.effectiveDate}, after this increase's date; undo it first or give this one a date on or after it`,
+            );
+          }
           // Spec quantity breaks: the latest version of each live or approved spec.
           const newBreak = sql.literal(unitPriceSql("b.price_each * (1 + c.pct / 100)"));
           yield* sql`
@@ -760,7 +830,134 @@ export class PriceIncreaseRepo extends Context.Service<
         return yield* byId(id);
       });
 
-      return PriceIncreaseRepo.of({ list, save, remove, impact, apply, undo });
+      // -- Letters ----------------------------------------------------------------------
+
+      /** Spec and part columns of a letter item, for `spec_versions v`, `specs s`. */
+      const partNo = `s.spec_no::text || '.' || lpad(v.version_no::text, 3, '0')`;
+
+      /**
+       * Each price the increase changed (approved) or would change now (draft), per
+       * customer: their price bands, then the quoted breaks of their live and approved specs.
+       */
+      const letterItems = (h: Header, customerCode: string | undefined) => {
+        const only =
+          customerCode === undefined ? sql`true` : sql`x."customerCode" = ${customerCode}`;
+        if (h.status === "applied") {
+          return decodeLetterItems(sql`
+            SELECT * FROM (
+              SELECT ch.customer_code AS "customerCode", s.id AS "specId",
+                     p.part_no AS "partNo", s.spec_no AS "specNo",
+                     coalesce(nullif(cp.description, ''), nullif(p.description, ''), v.description, '') AS description,
+                     coalesce(nullif(cp.customer_part_no, ''), v.customer_ref, '') AS "customerRef",
+                     'band' AS basis, ch.from_qty::float8 AS quantity,
+                     ch.old_price::float8 AS "oldPrice", ch.new_price::float8 AS "newPrice",
+                     coalesce(v.price_unit_code, p.unit_code) AS "priceUnitCode"
+              FROM price_increase_changes ch
+              JOIN customer_prices cp ON cp.id = ch.customer_price_id
+              JOIN parts p ON p.id = cp.part_id
+              LEFT JOIN spec_versions v ON v.id = p.spec_version_id
+              LEFT JOIN specs s ON s.id = v.spec_id
+              WHERE ch.increase_id = ${h.id} AND ch.target = 'customer_band'
+              UNION ALL
+              SELECT ch.customer_code, s.id, ${sql.literal(partNo)}, s.spec_no, v.description,
+                     v.customer_ref, 'break', b.quantity::float8, ch.old_price::float8,
+                     ch.new_price::float8, v.price_unit_code
+              FROM price_increase_changes ch
+              JOIN spec_qty_breaks b ON b.spec_version_id = ch.spec_version_id AND b.seq = ch.seq
+              JOIN spec_versions v ON v.id = ch.spec_version_id
+              JOIN specs s ON s.id = v.spec_id
+              WHERE ch.increase_id = ${h.id} AND ch.target = 'spec_break'
+            ) x
+            WHERE ${only}
+            ORDER BY x."customerCode", x."partNo", x.basis, x.quantity
+          `);
+        }
+        const newBand = sql.literal(unitPriceSql("bd.price_each * (1 + c.pct / 100)"));
+        const newBreak = sql.literal(unitPriceSql("b.price_each * (1 + c.pct / 100)"));
+        return decodeLetterItems(sql`
+          SELECT * FROM (
+            SELECT cp.customer_code AS "customerCode", s.id AS "specId",
+                   p.part_no AS "partNo", s.spec_no AS "specNo",
+                   coalesce(nullif(cp.description, ''), nullif(p.description, ''), v.description, '') AS description,
+                   coalesce(nullif(cp.customer_part_no, ''), v.customer_ref, '') AS "customerRef",
+                   'band' AS basis, bd.from_qty::float8 AS quantity,
+                   bd.price_each::float8 AS "oldPrice", (${newBand})::float8 AS "newPrice",
+                   coalesce(v.price_unit_code, p.unit_code) AS "priceUnitCode"
+            FROM customer_price_bands bd
+            JOIN customer_prices cp ON cp.id = bd.customer_price_id
+            JOIN price_increase_customers c
+              ON c.customer_code = cp.customer_code AND c.increase_id = ${h.id}
+            JOIN parts p ON p.id = cp.part_id
+            LEFT JOIN spec_versions v ON v.id = p.spec_version_id
+            LEFT JOIN specs s ON s.id = v.spec_id
+            WHERE cp.live AND c.pct <> 0 AND ${newBand} <> bd.price_each
+            UNION ALL
+            SELECT s.customer_code, s.id, ${sql.literal(partNo)}, s.spec_no, v.description,
+                   v.customer_ref, 'break', b.quantity::float8, b.price_each::float8,
+                   (${newBreak})::float8, v.price_unit_code
+            FROM spec_qty_breaks b
+            JOIN spec_versions v ON v.id = b.spec_version_id
+            JOIN specs s ON s.id = v.spec_id AND s.latest_version = v.version_no
+            JOIN price_increase_customers c
+              ON c.customer_code = s.customer_code AND c.increase_id = ${h.id}
+            WHERE NOT s.archived AND v.status IN ('live', 'approved')
+              AND b.price_each IS NOT NULL AND c.pct <> 0 AND ${newBreak} <> b.price_each
+          ) x
+          WHERE ${only}
+          ORDER BY x."customerCode", x."partNo", x.basis, x.quantity
+        `);
+      };
+
+      const letters = Effect.fn("PriceIncreaseRepo.letters")(function* (
+        id: number,
+        customerCode?: string,
+      ) {
+        const [h] = yield* decodeHeaders(sql`
+          SELECT id, kind, name, status, effective_date::text AS "effectiveDate",
+                 default_pct::float8 AS "defaultPct", book_code AS "bookCode",
+                 record_only AS "recordOnly", include_setup AS "includeSetup"
+          FROM price_increases WHERE id = ${id}
+        `);
+        if (h?.kind !== "customer") {
+          return yield* new NotFound({ entity: "PriceIncrease", key: String(id) });
+        }
+        const heads = yield* decodeLetterHeads(sql`
+          SELECT c.customer_code AS "customerCode", cu.name AS "customerName",
+                 json_build_object('name', cu.name, 'lines', cu.address_lines, 'city', cu.city,
+                                   'region', cu.region, 'postcode', cu.postcode,
+                                   'country', cu.country, 'phone', cu.phone) AS address,
+                 cu.currency_code AS "currencyCode", c.pct::float8 AS pct
+          FROM price_increase_customers c
+          JOIN customers cu ON cu.code = c.customer_code
+          WHERE c.increase_id = ${id} AND c.pct <> 0
+            AND ${customerCode === undefined ? sql`true` : sql`c.customer_code = ${customerCode}`}
+          ORDER BY cu.name, c.customer_code
+        `);
+        const items = yield* letterItems(h, customerCode);
+        return heads.map((head) => {
+          const mine = items.filter((i) => i.customerCode === head.customerCode);
+          // A spec with a price list shows that (what repeat orders pay); else its quoted breaks.
+          const listed = new Set(mine.filter((i) => i.basis === "band").map((i) => i.specId));
+          return new PriceIncreaseLetter({
+            increaseId: h.id,
+            increaseName: h.name,
+            status: h.status,
+            effectiveDate: h.effectiveDate as PriceIncreaseLetter["effectiveDate"],
+            customerCode: head.customerCode as PriceIncreaseLetter["customerCode"],
+            customerName: head.customerName,
+            address: head.address,
+            currencyCode: head.currencyCode,
+            pct: head.pct,
+            items: mine
+              .filter((i) => i.basis === "band" || !listed.has(i.specId))
+              .map(
+                ({ customerCode: _c, specId: _s, ...item }) => new PriceIncreaseLetterItem(item),
+              ),
+          });
+        });
+      });
+
+      return PriceIncreaseRepo.of({ list, save, remove, impact, apply, undo, letters });
     }),
   );
 }

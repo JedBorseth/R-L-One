@@ -66,3 +66,6 @@ export const moveSpecMutation = RlOneClient.mutation("moveSpec");
 export const archiveSpecMutation = RlOneClient.mutation("archiveSpec");
 export const previewSpecArchiveMutation = RlOneClient.mutation("previewSpecArchive");
 export const archiveOldSpecsMutation = RlOneClient.mutation("archiveOldSpecs");
+
+/** The minimum order value of each quantity break, in place at any status. */
+export const setSpecMinOrderValuesMutation = RlOneClient.mutation("setSpecMinOrderValues");

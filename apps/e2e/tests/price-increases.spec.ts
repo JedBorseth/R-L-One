@@ -175,7 +175,7 @@ test("board prices shows a supplier increase applied after navigating in the app
   await expect(history).toContainText(`Price increase: ZZ ${book.code} 5%`);
 });
 
-test("a customer increase raises a customer's spec prices, prints notices, and undoes", async ({
+test("a customer increase raises a customer's spec prices, prints letters, and undoes", async ({
   page,
   request,
 }) => {
@@ -220,25 +220,27 @@ test("a customer increase raises a customer's spec prices, prints notices, and u
   await expect(impactRow.getByRole("cell").last()).toHaveText("1");
   await expect(page.getByText("Board cost increase", { exact: true })).toBeVisible();
 
-  // The customer's notice states their % and the effective date, and prints.
-  await page.getByRole("button", { name: "Notices" }).click();
-  const notices = page.getByRole("dialog", { name: "Customer notices" });
-  await expect(notices).toContainText("prices on your items will increase by 12%");
-  await expect(notices).toContainText(customer.name);
-  const popup = page.waitForEvent("popup");
-  await notices.getByRole("button", { name: "Print", exact: true }).click();
-  const letter = await popup;
-  await expect(letter.locator("body")).toContainText("will increase by 12%");
-  await letter.close();
-  await page.keyboard.press("Escape");
-  await expect(notices).toBeHidden();
+  // The customer's letter states their % and the date, and lists their prices before and
+  // after (a preview while the increase is a draft).
+  await page.getByRole("link", { name: "Letters" }).click();
+  await expect(page).toHaveURL(/\/price-increases\/\d+\/letters$/);
+  const letter = page.getByRole("article", { name: `Price increase letter for ${customer.name}` });
+  await expect(letter).toContainText("prices on your items will increase by 12%");
+  await expect(letter).toContainText("Draft: not approved yet");
+  const priceRow = letter.getByRole("row").filter({ hasText: "500" });
+  await expect(priceRow).toContainText("2.00");
+  await expect(priceRow).toContainText("2.24");
+  await expect(page.getByRole("button", { name: "Print", exact: true })).toBeEnabled();
+  await page.getByRole("link", { name: "Price increase", exact: true }).click();
+  await expect(page.getByRole("heading", { name, level: 1 })).toBeVisible();
 
-  await page.getByRole("button", { name: "Apply increase" }).click();
-  const apply = page.getByRole("dialog", { name: `Apply "${name}"?` });
+  await page.getByRole("button", { name: "Approve increase" }).click();
+  const apply = page.getByRole("dialog", { name: `Approve "${name}"?` });
   await expect(apply).toContainText("(1 specs)");
-  await apply.getByRole("button", { name: "Apply increase" }).click();
+  await expect(apply).toContainText("orders dated before then are priced at the old prices");
+  await apply.getByRole("button", { name: "Approve increase" }).click();
   await expect(apply).toBeHidden();
-  await expect(page.getByText("Price increase applied")).toBeVisible();
+  await expect(page.getByText(/Price increase approved; it takes effect/)).toBeVisible();
 
   // The spec's break prices went up 12%.
   await page.goto(`/specs/${customer.specNo}`);
@@ -252,8 +254,89 @@ test("a customer increase raises a customer's spec prices, prints notices, and u
   const undo = page.getByRole("dialog", { name: `Undo "${name}"?` });
   await undo.getByRole("button", { name: "Undo increase" }).click();
   await expect(undo).toBeHidden();
-  await expect(page.getByRole("button", { name: "Apply increase" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Approve increase" })).toBeVisible();
   await page.goto(`/specs/${customer.specNo}`);
   await expect(breaks.getByRole("row").filter({ hasText: "500+" })).toContainText("$2.00");
   await expect(breaks.getByRole("row").filter({ hasText: "2,000+" })).toContainText("$1.50");
+});
+
+test("an approved increase prices new orders, and a line can be rolled back to the old price", async ({
+  page,
+  request,
+}) => {
+  test.slow();
+  const customer = await newCustomerWithSpec(request);
+  // In effect from today, so an order entered now takes the new prices.
+  const today = new Date().toLocaleDateString("en-CA", { timeZone: "America/Vancouver" });
+  const increase = await rpc<{ id: number; name: string }>(request, "savePriceIncrease", {
+    kind: "customer",
+    name: `ZZ in effect ${customer.code}`,
+    effectiveDate: today,
+    defaultPct: 10,
+    customers: [{ customerCode: customer.code, pct: 10, reason: "" }],
+  });
+  increasesToUndo.push(increase.id);
+  await rpc(request, "applyPriceIncrease", { id: increase.id });
+  const { order, line } = await rpc<{
+    order: { orderNo: number };
+    line: { price: number; lineNo: number };
+  }>(request, "createOrderFromSpec", {
+    specNo: customer.specNo,
+    quantity: 500,
+    dueOn: "2034-01-15",
+  });
+  expect(line.price).toBe(2.2);
+
+  // The increase lists the order at its new price; roll it back as an exception.
+  await page.goto(`/price-increases/${increase.id}`);
+  await expect(page.getByText("In effect", { exact: true })).toBeVisible({ timeout: 30_000 });
+  const panel = page
+    .locator("section")
+    .filter({ has: page.getByRole("heading", { name: "Orders at the new prices" }) });
+  await panel
+    .getByRole("checkbox", { name: `Select order ${order.orderNo} line ${line.lineNo}` })
+    .click();
+  await panel.getByRole("button", { name: "Roll back (1)" }).click();
+  const dialog = page.getByRole("dialog", { name: "Roll back to the old price?" });
+  await expect(dialog).toContainText("$2.20 → $2.00");
+  const confirm = dialog.getByRole("button", { name: "Roll back", exact: true });
+  await expect(confirm).toBeDisabled();
+  await dialog.getByLabel("Reason").fill("ZZ long-standing order");
+  await confirm.click();
+  await expect(dialog).toBeHidden();
+  await expect(
+    page.getByText(`Line ${line.lineNo} of order ${order.orderNo} is back to its old price`),
+  ).toBeVisible();
+  await expect(panel.getByRole("button", { name: "Rolled back" })).toBeVisible();
+
+  // The order shows the line at the old price, marked rolled back.
+  await page.goto(`/orders/${order.orderNo}`);
+  const row = page.getByRole("row").filter({ hasText: `${customer.specNo}.001` });
+  await expect(row).toContainText("$2.00");
+  await row.getByRole("button", { name: "Rolled back" }).hover();
+  await expect(page.getByRole("tooltip")).toContainText("ZZ long-standing order");
+});
+
+test("a spec's breaks carry a minimum order value", async ({ page, request }) => {
+  const customer = await newCustomerWithSpec(request);
+  await page.goto(`/specs/${customer.specNo}`);
+  const breaks = page.getByRole("table").filter({ hasText: "Min. order" });
+  await expect(breaks).toBeVisible({ timeout: 30_000 });
+  await page.getByRole("button", { name: "Minimums" }).click();
+  const dialog = page.getByRole("dialog", { name: "Minimum order values" });
+  await dialog.getByRole("textbox", { name: "Minimum order value at 500" }).fill("1200");
+  await dialog.getByRole("button", { name: "Save" }).click();
+  await expect(dialog).toBeHidden();
+  await expect(breaks.getByRole("row").filter({ hasText: "500+" })).toContainText("$1,200.00");
+
+  // Order entry refuses a line under it unless accepted.
+  const refused = await rpc(request, "createOrderFromSpec", {
+    specNo: customer.specNo,
+    quantity: 500,
+    dueOn: "2034-01-15",
+  }).then(
+    () => null,
+    (e: unknown) => String(e),
+  );
+  expect(refused).toContain("BelowMinimumOrderValue");
 });

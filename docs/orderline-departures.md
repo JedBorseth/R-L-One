@@ -173,11 +173,14 @@ change it, raise a new version (`raiseSpecVersion`).
 Why: a version is what the customer signed off and what the factory made; editing it rewrites
 history. `SpecRepo.findEditable` and `SpecRepo.setStatus`.
 
-One exception: a customer price increase (below) changes the quantity-break prices of approved
-and live versions in place, as OrderlineBOX's Selling Prices - Global Change does when "Raise
-Spec Version" is off. The design is untouched, every old and new price is recorded with the
-increase, and the increase can be undone. Raising a version per spec on every yearly increase
-would bury the real design changes. `PriceIncreaseRepo`.
+Two exceptions, both commercial terms rather than design: a customer price increase (below)
+changes the quantity-break prices of approved and live versions in place, as OrderlineBOX's
+Selling Prices - Global Change does when "Raise Spec Version" is off; and a break's minimum
+order value (below) is set in place at any status (`setSpecMinOrderValues`). The design is
+untouched, every old and new price is recorded with the increase, and the increase can be
+undone. Raising a version per spec on every yearly increase would bury the real design
+changes, and the owner wants the spec's prices to follow the increase ("specs should be
+recosted after a price increase", go-live questionnaire Q5, 2026-12-14). `PriceIncreaseRepo`.
 
 ## Spec clean-up
 
@@ -262,19 +265,83 @@ purchasing (`PCKm001`) are unchanged.
 Why: a supplier's list change becomes one book edit instead of hundreds of records, and the
 history shows what a quote was costed against. `quoting/board.ts`, `PriceBookRepo`.
 
-## Price increases can be undone
+## Price increases can be undone, and take effect on their date
 
 **OrderlineBOX**'s global price changes (`PCKs005`, `PCKm004`) either print what would change
-or update and print; an update cannot be reversed.
+or update and print; an update cannot be reversed, and it changes prices the moment it runs.
+RL Packaging decides when to raise prices, writes to every customer that prices go up as of a
+date, and from that date all prices are adjusted, with the odd exception rolled back for one
+or several orders (go-live questionnaire Q7, 2026-12-14).
 
 **RL One** saves an increase as a draft, shows its impact (customers, specs, old and new
-prices) before it is applied, records every price it changes, and can undo an applied
-increase if nothing has changed the prices since. A supplier increase raises a price book; a
-customer increase raises the chosen customers' spec break prices and price bands, with a
-reason in the price history.
+prices), records every price it changes, and can undo an applied increase if nothing has
+changed the prices since. A supplier increase raises a price book. A customer increase is
+**approved** (`applyPriceIncrease`), which sets the chosen customers' spec break prices and
+price bands to the new prices and records each old and new price, and then **takes effect on
+its effective date**: order entry reads a break or band through the `price_on` SQL function,
+which gives an order dated before the effective date the price before the increase, and one
+dated on or after it the new price. The increase shows "Approved" until its date, then "In
+effect". Customer increases take effect in date order: one cannot be approved with a date
+before another approved increase for the same customer. A part's first order placed between
+approval and the date starts its price list at the new price, carrying the increase, so its
+repeats follow the same rule and undo still puts it back.
 
-Why: a yearly increase touches hundreds of prices, and a wrong percentage has to be put right
-without rekeying them. `PriceIncreaseRepo`.
+- **Letters.** `priceIncreaseLetters` gives one letter per customer whose prices change: the %,
+  the date, and each of their prices before and after (their price list where a part has one,
+  else the spec's quoted breaks). It prints from the increase (Letters) with the letterhead,
+  or copies as text for an email. RL One sends nothing itself yet.
+- **Exceptions.** `rollBackOrderLinePrices` puts open order lines, of one order or several,
+  back to the price before the increase they carry, with a reason; who, when, why and the
+  price it replaced show on the line. The price list and other orders keep the new price. Any
+  member of staff can do it today (RL One has no roles yet); who may is the owner's call.
+
+Why effective-dated prices rather than a job that applies the increase on the day: nothing has
+to run on time (a missed or doubled cron run would leave prices wrong or raised twice), the
+new prices can be checked on the specs and in the letters before the date, an order is priced
+by its own date whenever it is keyed (backdated orders included), and undo and the price
+history work the same before and after the date. Won specs are not recosted from board
+prices: the won price plus increases is enough (go-live questionnaire Q1, 2026-12-14).
+Supplier increases still change their price book at once; quotes always cost from the current
+book. Migration `20261220100000_effective_prices.sql`; `PriceIncreaseRepo`, `SalesOrderRepo`.
+
+## A line's price stays on the line
+
+**OrderlineBOX** asks "Update Customer Special Price?" when someone changes the price on an
+order line, and can write it into the customer's price list.
+
+**RL One** never does: a price keyed on a line, at entry or later, is that line's alone. The
+customer's price bands change only through the price list screens or a price increase, and the
+spec's breaks only through the spec or an increase. The first order still starts the price list
+at its price, as in OrderlineBOX.
+
+Why: the owner's answer was "Never" (go-live questionnaire Q3, 2026-12-14); a one-off deal on
+one order must not become the customer's price. `SalesOrderRepo.updateLine`.
+
+## Minimum order value per quantity break
+
+**OrderlineBOX** has a system-wide minimum job value (`PCKs001`, 150) and one per style
+(`PCKm003`), with no visible effect on orders.
+
+**RL One** gives each spec quantity break its own minimum order value (`min_order_value`). Order
+entry (`createOrderFromSpec`, `addOrderLine`) works out the break a line falls in (the highest at
+or below its quantity, else the smallest) and refuses a line worth less than that break's
+minimum with `BelowMinimumOrderValue`, unless it is entered again with `acceptBelowMinimum`;
+the minimum and who accepted it are kept on the line and shown on the order. Quotes carry no
+minimum per break (the custom engine's minimum order charge is already in its price), so a
+converted spec starts with none.
+
+Why: the owner said there is a minimum order value, per quantity break (go-live questionnaire
+Q6, 2026-12-14). Refusing with an override rather than only warning means nobody misses it,
+while a deliberate small order still goes through and says who let it. Migration
+`20261220100000_effective_prices.sql`; `SalesOrderRepo.checkMinimum`.
+
+## Only approved and live specs are ordered
+
+**OrderlineBOX** refuses an order only for an Unapproved spec, so a Pending one can be ordered.
+
+**RL One** orders only approved and live specs (`createOrderFromSpec`, `addOrderLine`).
+
+Why: "only live and approved specs should be ordered" (go-live questionnaire Q5, 2026-12-14).
 
 ## Job sheets come in five dockets, in inches and millimetres
 
@@ -507,6 +574,10 @@ Migration `20261219211000_board_po_proposals.sql`; `BoardPurchasing`,
 - **Despatch note number = invoice number.** One number for both is unusual, but accounting
   and customers know it and it makes a despatch and its invoice easy to match. Changing it is
   an accounting decision, not a design fix.
+- **Two price sources.** A line is priced from the spec's quantity break for its quantity on a
+  part's first order and from the customer's price bands on repeats, both raised by customer
+  price increases, as in OrderlineBOX: "quantity breaks first and then adjusted with future
+  price increases" (go-live questionnaire Q2, 2026-12-14).
 - **Field lengths.** OrderlineBOX caps many fields (names, references, address lines) because
   its documents print them in fixed boxes. RL One does not copy those caps; it will set limits
   from its own document layouts when they are designed.
@@ -516,9 +587,6 @@ Migration `20261219211000_board_po_proposals.sql`; `BoardPurchasing`,
 - **Credit status codes.** RL One keeps OrderlineBOX's keyed credit statuses (clear, refer,
   on stop). Working credit out from the balance and limit needs customer balances from
   accounting (left for later in [api-phase-1.md](api-phase-1.md)).
-- **Two price sources.** A line is priced from the spec's quantity breaks on the first order
-  and from the customer's price bands on repeats, as in OrderlineBOX. Whether the bands should
-  be the only source is a question for the owner.
 - **Planning timestamps.** Operations are planned by day, as in OrderlineBOX. Planning by
   time of day belongs with the scheduler (left for later).
 - **Province to tax code.** A delivery address can name its tax code; choosing it from the

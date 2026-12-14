@@ -184,6 +184,7 @@ export function QtyBreaks({
             <th className="h-8 px-3 text-right font-medium">
               Price {priceUnitCode === "THO" ? "/ 1,000" : "each"}
             </th>
+            <th className="h-8 px-3 text-right font-medium">Min. order</th>
           </tr>
         </thead>
         <tbody className="tabular">
@@ -213,6 +214,9 @@ export function QtyBreaks({
                     ? formatMoney(priceUnitCode === "THO" ? b.priceEach * 1000 : b.priceEach)
                     : "—"}
                 </span>
+              </td>
+              <td className="text-muted-foreground h-9 px-3 text-right">
+                {b.minOrderValue !== null ? formatMoney(b.minOrderValue) : "—"}
               </td>
             </tr>
           ))}

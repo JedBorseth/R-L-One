@@ -3,7 +3,7 @@ import type { SalesOrderLine, SpecDetail } from "@rl-one/domain";
 import { ClientOnly, createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { ArrowLeftIcon, HistoryIcon, SearchXIcon } from "lucide-react";
-import type { ReactNode } from "react";
+import { type ReactNode, useState } from "react";
 import { Code, EmptyMessage, Page, PageHeader, Panel } from "@/components/app/page";
 import {
   DataTable,
@@ -15,6 +15,7 @@ import {
 import { createDataTableColumns } from "@/components/data-table/features";
 import { OrderStatusBadge, ShippedBar } from "@/components/orders/order-status";
 import { RollNeedsPanel } from "@/components/purchasing/roll-needs-panel";
+import { MinOrderDialog } from "@/components/specs/min-order-dialog";
 import {
   QtyBreaks,
   RouteSteps,
@@ -100,6 +101,7 @@ function SpecNotFound({ specNo }: { readonly specNo: string }) {
 
 function SpecDetailPage({ spec }: { readonly spec: SpecDetail }) {
   const navigate = useNavigate({ from: Route.fullPath });
+  const [minimums, setMinimums] = useState(false);
   const summaryResult = useAtomValue(specSummaryQuery(spec.specNo, spec.archived));
   const summary = AsyncResult.isSuccess(summaryResult)
     ? summaryResult.value.find((s) => s.specNo === spec.specNo)
@@ -166,8 +168,16 @@ function SpecDetailPage({ spec }: { readonly spec: SpecDetail }) {
           <Panel
             title="Price breaks"
             description="The approved price at each quantity, from the latest costing"
+            action={
+              spec.qtyBreaks.length > 0 && !spec.archived ? (
+                <Button variant="outline" size="sm" onClick={() => setMinimums(true)}>
+                  Minimums
+                </Button>
+              ) : undefined
+            }
           >
             <QtyBreaks breaks={spec.qtyBreaks} priceUnitCode={spec.priceUnitCode} />
+            <MinOrderDialog spec={spec} open={minimums} onOpenChange={setMinimums} />
           </Panel>
           {spec.altRef.startsWith("Quote ") && <RollNeedsPanel source={{ specNo: spec.specNo }} />}
           <OrderHistory specNo={spec.specNo} />

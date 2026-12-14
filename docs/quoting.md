@@ -296,10 +296,13 @@ A **supplier increase** raises a price book by a % (grade prices, $/MSF adders a
 set-up charges only when asked; % surcharges never) and keeps the old book for undo, or records
 an increase already in the list. A **customer increase** has a default %, an effective date and
 a % per customer (with a reason whenever it differs), is checked for impact (revenue increase vs
-board cost increase), then applied: it raises those customers' current selling prices (spec
-quantity-break prices and customer price bands), keeping what it changed so it can be undone.
-This is OrderlineBOX's "Selling Prices - Global Change" done rl-erp's way. A customer notice can
-be printed for each customer.
+board cost increase), then approved: it sets those customers' selling prices (spec
+quantity-break prices and customer price bands) to the new prices, keeping what it changed so it
+can be undone, and takes effect on its effective date (orders dated before it keep the old
+prices). This is OrderlineBOX's "Selling Prices - Global Change" done rl-erp's way. A letter for
+each customer, with their prices before and after, prints from the increase, and order lines can
+be rolled back to the old price as an exception (docs/orderline-departures.md, "Price increases
+can be undone, and take effect on their date").
 
 ## Working on quoting
 

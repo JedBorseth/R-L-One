@@ -47,6 +47,27 @@ export type SalesOrderEntryType = typeof SalesOrderEntryType.Type;
 export const SalesOrderStatus = Schema.Literals(salesOrderStatuses);
 export type SalesOrderStatus = typeof SalesOrderStatus.Type;
 
+/**
+ * Where a line's price came from: the spec's quantity break (a first order), the customer's
+ * price bands (a repeat) or keyed by hand. Null on lines entered before this was recorded.
+ */
+export const PriceSource = Schema.Literals(["break", "band", "manual"]);
+export type PriceSource = typeof PriceSource.Type;
+
+/**
+ * Order entry refused a line whose value is below the minimum order value of the quantity
+ * break it is priced at. Enter it again with `acceptBelowMinimum` to take it anyway.
+ */
+export class BelowMinimumOrderValue extends Schema.TaggedError<BelowMinimumOrderValue>()(
+  "BelowMinimumOrderValue",
+  {
+    breakQuantity: Schema.Number,
+    minOrderValue: Schema.Number,
+    lineValue: Schema.Number,
+    message: Schema.String,
+  },
+) {}
+
 // ---------------------------------------------------------------------------------------
 // Outputs
 
@@ -79,6 +100,24 @@ export class SalesOrderLine extends Schema.Class<SalesOrderLine>("SalesOrderLine
   outstandingQty: Schema.Number,
   status: SalesOrderStatus,
   worksOrderNo: Schema.NullOr(Schema.Int),
+  priceSource: Schema.NullOr(PriceSource),
+  /** The latest customer price increase the price includes; null for none. */
+  priceIncreaseId: Schema.NullOr(RowId),
+  priceIncreaseName: Schema.NullOr(Schema.String),
+  /** The price before that increase: what a roll-back puts back. */
+  preIncreasePrice: Schema.NullOr(Schema.Number),
+  /**
+   * Set when the line was put back to its price before a customer increase, as an exception:
+   * when, by whom (name, else email), why, from which increase and from what price.
+   */
+  rolledBackAt: Schema.NullOr(Schema.Date),
+  rolledBackBy: Schema.NullOr(Schema.String),
+  rollbackReason: Schema.String,
+  rolledBackIncreaseName: Schema.NullOr(Schema.String),
+  rolledBackFrom: Schema.NullOr(Schema.Number),
+  /** The break's minimum order value when the line is below it and someone accepted that. */
+  belowMinOrderValue: Schema.NullOr(Schema.Number),
+  belowMinAcceptedBy: Schema.NullOr(Schema.String),
   createdAt: Schema.Date,
 }) {}
 
@@ -220,6 +259,8 @@ export const ListOrderLinesInput = Schema.Struct({
   /** Order date range (orders by date). */
   orderedFrom: Schema.optionalKey(IsoDate),
   orderedTo: Schema.optionalKey(IsoDate),
+  /** Lines priced at this customer increase, or rolled back from it. */
+  priceIncreaseId: Schema.optionalKey(RowId),
   ...Paging,
 });
 export type ListOrderLinesInput = typeof ListOrderLinesInput.Type;
@@ -231,8 +272,13 @@ export const CreateOrderFromSpecInput = Schema.Struct({
   /** Add the line to this open order of the spec's customer; omit for a new order. */
   orderNo: Schema.optionalKey(PositiveInt),
   quantity: Positive,
-  /** Defaults to the spec break for this quantity, then the customer's price bands. */
+  /**
+   * Defaults to the spec break for this quantity, then the customer's price bands, as they
+   * stood on the order date (a price increase takes effect on its effective date).
+   */
   price: Schema.optionalKey(NonNegative),
+  /** Take the line although its value is below the break's minimum order value. */
+  acceptBelowMinimum: Schema.optionalKey(Schema.Boolean),
   /** Defaults to the spec version's price unit. */
   priceUnitCode: Schema.optionalKey(Code),
   /** Defaults to sales_and_works; bought-in specs always become `bought_in`. */
@@ -257,8 +303,10 @@ export const AddOrderLineInput = Schema.Struct({
   /** A finished part of the order's customer. */
   partId: RowId,
   quantity: Positive,
-  /** Defaults to the customer's price bands for the part. */
+  /** Defaults to the customer's price bands for the part as they stood on the order date. */
   price: Schema.optionalKey(NonNegative),
+  /** Take the line although its value is below the break's minimum order value. */
+  acceptBelowMinimum: Schema.optionalKey(Schema.Boolean),
   dueOn: IsoDate,
   planOn: Schema.optionalKey(IsoDate),
   customerPo: Schema.optionalKey(Schema.String),
@@ -282,6 +330,7 @@ export const UpdateOrderLineInput = Schema.Struct({
   lineId: RowId,
   /** Not below the despatched quantity; flows to an unstarted works order. */
   quantity: Schema.optionalKey(Positive),
+  /** A price keyed by hand; never changes the customer's price bands or the spec's breaks. */
   price: Schema.optionalKey(NonNegative),
   /** Flows to an unstarted works order. */
   dueOn: Schema.optionalKey(IsoDate),
@@ -291,6 +340,17 @@ export const UpdateOrderLineInput = Schema.Struct({
   description: Schema.optionalKey(Schema.String),
 });
 export type UpdateOrderLineInput = typeof UpdateOrderLineInput.Type;
+
+/**
+ * Put open lines (of one order or several) back to their price before the customer price
+ * increase they carry, as an exception after the increase took effect. The reason, who and
+ * when are kept on each line.
+ */
+export const RollBackOrderLinePricesInput = Schema.Struct({
+  lineIds: Schema.NonEmptyArray(RowId).pipe(Schema.check(Schema.isMaxLength(200))),
+  reason: Schema.NonEmptyString,
+});
+export type RollBackOrderLinePricesInput = typeof RollBackOrderLinePricesInput.Type;
 
 export const SalesOrderChargeInput = Schema.Struct({
   description: Schema.NonEmptyString,
@@ -315,6 +375,7 @@ const OrderWriteError = Schema.Union([
   ValidationFailed,
   UnknownReference,
   AlreadyExists,
+  BelowMinimumOrderValue,
 ]);
 
 export class SalesOrderRpcs extends RpcGroup.make(
@@ -355,6 +416,11 @@ export class SalesOrderRpcs extends RpcGroup.make(
     payload: { lineId: RowId },
     success: SalesOrderLine,
     error: Schema.Union([NotFound, InvalidState]),
+  }),
+  Rpc.make("rollBackOrderLinePrices", {
+    payload: RollBackOrderLinePricesInput,
+    success: Schema.Array(SalesOrderLine),
+    error: Schema.Union([NotFound, InvalidState, ValidationFailed]),
   }),
   Rpc.make("setOrderCharges", {
     payload: SetOrderChargesInput,

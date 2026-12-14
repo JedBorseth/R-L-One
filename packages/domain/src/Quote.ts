@@ -11,6 +11,7 @@ import {
   NotFound,
   Positive,
   PositiveInt,
+  PrintedAddress,
   RowId,
   StaffEmail,
   UnknownReference,
@@ -585,8 +586,14 @@ export class PriceIncrease extends Schema.Class<PriceIncrease>("PriceIncrease")(
   includeSetup: Schema.Boolean,
   notes: Schema.String,
   customers: Schema.Array(PriceIncreaseCustomer),
+  /**
+   * When it was approved (status `applied`) and by whom. A customer increase approved before
+   * its effective date changes no order price until that date (go-live questionnaire Q7).
+   */
   appliedAt: Schema.NullOr(Schema.Date),
   appliedBy: Schema.NullOr(Schema.String),
+  /** Approved and its effective date has come: orders dated from today take its prices. */
+  inEffect: Schema.Boolean,
   createdAt: Schema.Date,
 }) {}
 
@@ -626,6 +633,44 @@ export class PriceIncreaseImpact extends Schema.Class<PriceIncreaseImpact>("Pric
   totalRevenueIncrease: Schema.Number,
   /** Estimated yearly board cost increase from the supplier increases since the last customer increase. */
   boardCostIncrease: Schema.Number,
+}) {}
+
+/** One price on a customer's increase letter: a price band or a quoted quantity break. */
+export class PriceIncreaseLetterItem extends Schema.Class<PriceIncreaseLetterItem>(
+  "PriceIncreaseLetterItem",
+)({
+  /** The part (spec.version, e.g. 200257.001). */
+  partNo: Schema.String,
+  specNo: Schema.NullOr(Schema.Int),
+  description: Schema.String,
+  /** The customer's own reference for the part. */
+  customerRef: Schema.String,
+  /** `band`: their price list for the part (repeat orders); `break`: a quoted quantity. */
+  basis: Schema.Literals(["band", "break"]),
+  /** The band's starting quantity, or the break's quantity. */
+  quantity: Schema.Number,
+  oldPrice: Schema.Number,
+  newPrice: Schema.Number,
+  /** EAC, THO or LOT: how the price reads. */
+  priceUnitCode: Schema.String,
+}) {}
+
+/**
+ * The letter that tells a customer about an increase: who, the % and the date it starts,
+ * and each of their prices before and after. For a draft the prices are what approving it
+ * now would set; once approved, what it set.
+ */
+export class PriceIncreaseLetter extends Schema.Class<PriceIncreaseLetter>("PriceIncreaseLetter")({
+  increaseId: RowId,
+  increaseName: Schema.String,
+  status: Schema.Literals(["draft", "applied"]),
+  effectiveDate: IsoDate,
+  customerCode: AccountCode,
+  customerName: Schema.String,
+  address: PrintedAddress,
+  currencyCode: Schema.String,
+  pct: Schema.Number,
+  items: Schema.Array(PriceIncreaseLetterItem),
 }) {}
 
 // ---------------------------------------------------------------------------------------
@@ -825,6 +870,12 @@ export class QuoteRpcs extends RpcGroup.make(
     payload: { id: RowId },
     success: PriceIncrease,
     error: Schema.Union([NotFound, InvalidState, ValidationFailed]),
+  }),
+  /** One letter per customer whose prices it changes; or just `customerCode`'s. */
+  Rpc.make("priceIncreaseLetters", {
+    payload: { id: RowId, customerCode: Schema.optionalKey(AccountCode) },
+    success: Schema.Array(PriceIncreaseLetter),
+    error: NotFound,
   }),
   Rpc.make("undoPriceIncrease", {
     payload: { id: RowId },

@@ -17,6 +17,7 @@ export const increasesHandlers = Effect.gen(function* () {
     | "priceIncreaseImpact"
     | "applyPriceIncrease"
     | "undoPriceIncrease"
+    | "priceIncreaseLetters"
   > = {
     listPriceIncreases: (filter) => increases.list(filter),
     savePriceIncrease: (input) => increases.save(input),
@@ -24,6 +25,7 @@ export const increasesHandlers = Effect.gen(function* () {
     priceIncreaseImpact: ({ id }) => increases.impact(id),
     applyPriceIncrease: ({ id }) => increases.apply(id),
     undoPriceIncrease: ({ id }) => increases.undo(id),
+    priceIncreaseLetters: ({ id, customerCode }) => increases.letters(id, customerCode),
   };
   return handlers;
 });

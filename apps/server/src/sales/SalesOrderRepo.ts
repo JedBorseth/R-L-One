@@ -1,6 +1,7 @@
 import {
   type AddOrderLineInput,
   AlreadyExists,
+  BelowMinimumOrderValue,
   type CreateOrderFromSpecInput,
   type CurrentUser,
   InvalidState,
@@ -8,6 +9,8 @@ import {
   type ListOrderLinesInput,
   type ListSalesOrdersInput,
   NotFound,
+  type PriceSource,
+  type RollBackOrderLinePricesInput,
   SalesOrder,
   SalesOrderCharge,
   SalesOrderLine,
@@ -50,6 +53,19 @@ const LINE_COLUMNS = `
     AS "outstandingQty",
   l.status, (SELECT w.wo_no FROM works_orders w WHERE w.sales_order_line_id = l.id)
     AS "worksOrderNo",
+  l.price_source AS "priceSource", l.price_increase_id AS "priceIncreaseId",
+  (SELECT pi.name FROM price_increases pi WHERE pi.id = l.price_increase_id) AS "priceIncreaseName",
+  l.pre_increase_price::float8 AS "preIncreasePrice",
+  l.rolled_back_at AS "rolledBackAt",
+  (SELECT coalesce(nullif(u.name, ''), u.email) FROM auth_user u WHERE u.id = l.rolled_back_by)
+    AS "rolledBackBy",
+  l.rollback_reason AS "rollbackReason",
+  (SELECT pi.name FROM price_increases pi WHERE pi.id = l.rolled_back_increase_id)
+    AS "rolledBackIncreaseName",
+  l.rolled_back_from::float8 AS "rolledBackFrom",
+  l.below_min_order_value::float8 AS "belowMinOrderValue",
+  (SELECT coalesce(nullif(u.name, ''), u.email) FROM auth_user u WHERE u.id = l.below_min_accepted_by)
+    AS "belowMinAcceptedBy",
   l.created_at AS "createdAt"`;
 
 const LINE_FROM = `
@@ -70,6 +86,53 @@ const decodeIds = Schema.decodeUnknownEffect(Schema.Array(Schema.Struct({ id: Sc
 const decodeNumbers = Schema.decodeUnknownEffect(
   Schema.Array(Schema.Struct({ value: Schema.NullOr(Schema.Number) })),
 );
+const decodeTexts = Schema.decodeUnknownEffect(
+  Schema.Array(Schema.Struct({ value: Schema.String })),
+);
+
+/** A price as it stood on a date (`price_on`), and the price row it came from. */
+const PricedRow = Schema.Struct({
+  price: Schema.Number,
+  increaseId: Schema.NullOr(Schema.Int),
+  beforePrice: Schema.NullOr(Schema.Number),
+  /** The break's or band's price today. */
+  current: Schema.Number,
+  /** Break: spec version id and seq. Band: customer price id and from qty. */
+  key: Schema.Int,
+  sub: Schema.Int,
+});
+const decodePriced = Schema.decodeUnknownEffect(Schema.Array(PricedRow));
+
+const MinimumRow = Schema.Struct({
+  quantity: Schema.Number,
+  minOrderValue: Schema.NullOr(Schema.Number),
+});
+const decodeMinimums = Schema.decodeUnknownEffect(Schema.Array(MinimumRow));
+
+const RollbackLockRow = Schema.Struct({
+  id: Schema.Int,
+  orderNo: Schema.Int,
+  lineNo: Schema.Int,
+  status: Schema.String,
+  priceIncreaseId: Schema.NullOr(Schema.Int),
+  preIncreasePrice: Schema.NullOr(Schema.Number),
+});
+const decodeRollbackLocks = Schema.decodeUnknownEffect(Schema.Array(RollbackLockRow));
+
+/** How a line was priced: the price, where it came from and the increase it carries. */
+interface Pricing {
+  readonly price: number;
+  readonly source: PriceSource;
+  readonly increaseId: number | null;
+  readonly beforePrice: number | null;
+}
+
+const manualPrice = (price: number): Pricing => ({
+  price,
+  source: "manual",
+  increaseId: null,
+  beforePrice: null,
+});
 
 const SpecVersionRow = Schema.Struct({
   specVersionId: Schema.Int,
@@ -140,9 +203,10 @@ interface NewLine {
   readonly orderType: SalesOrderType;
   readonly description: string;
   readonly quantity: number;
-  readonly price: number;
+  readonly pricing: Pricing;
   readonly priceUnitCode: string;
   readonly costPrice: number;
+  readonly belowMinimum: { readonly minOrderValue: number; readonly acceptedBy: string } | null;
   readonly dueOn: IsoDate;
   readonly planOn: IsoDate | null;
   readonly customerPo: string;
@@ -153,6 +217,17 @@ interface NewLine {
  * Sales orders and their lines and charges. Converting a quote (`createFromSpec`) and adding
  * a repeat line (`addLine`) price the line, create the part and customer price on the first
  * order, and raise the works order, all in one transaction.
+ *
+ * Selling prices (go-live questionnaire Q1-Q3, Q6, Q7, 2026-12-14):
+ * - A first order takes the spec's quantity break for its exact quantity; a repeat takes the
+ *   customer's price bands. Both as they stood on the order date (`price_on`): a customer
+ *   price increase raises both, and orders dated before its effective date keep the old
+ *   price. Nothing recosts a spec: its prices are the won quote's plus increases.
+ * - A price keyed on a line (at entry or later) never changes the price bands or breaks.
+ * - A line below the minimum order value of the break it falls in is refused
+ *   (`BelowMinimumOrderValue`) unless entered with `acceptBelowMinimum`, which is recorded.
+ * - `rollBackPrices` puts lines back to their price before the increase they carry, as an
+ *   exception, recorded on the line.
  */
 export class SalesOrderRepo extends Context.Service<
   SalesOrderRepo,
@@ -166,14 +241,24 @@ export class SalesOrderRepo extends Context.Service<
       input: CreateOrderFromSpecInput,
     ) => Effect.Effect<
       SalesOrderLineCreated,
-      NotFound | InvalidState | ValidationFailed | UnknownReference | AlreadyExists,
+      | NotFound
+      | InvalidState
+      | ValidationFailed
+      | UnknownReference
+      | AlreadyExists
+      | BelowMinimumOrderValue,
       CurrentUser
     >;
     readonly addLine: (
       input: AddOrderLineInput,
     ) => Effect.Effect<
       SalesOrderLineCreated,
-      NotFound | InvalidState | ValidationFailed | UnknownReference | AlreadyExists,
+      | NotFound
+      | InvalidState
+      | ValidationFailed
+      | UnknownReference
+      | AlreadyExists
+      | BelowMinimumOrderValue,
       CurrentUser
     >;
     readonly updateOrder: (
@@ -186,6 +271,13 @@ export class SalesOrderRepo extends Context.Service<
     readonly setCharges: (
       input: SetOrderChargesInput,
     ) => Effect.Effect<ReadonlyArray<SalesOrderCharge>, NotFound | InvalidState>;
+    readonly rollBackPrices: (
+      input: RollBackOrderLinePricesInput,
+    ) => Effect.Effect<
+      ReadonlyArray<SalesOrderLine>,
+      NotFound | InvalidState | ValidationFailed,
+      CurrentUser
+    >;
   }
 >()("rl-one/sales/SalesOrderRepo") {
   static readonly layer = Layer.effect(
@@ -303,6 +395,11 @@ export class SalesOrderRepo extends Context.Service<
         if (input.orderedTo !== undefined) {
           where.push(sql`so.order_date <= ${input.orderedTo}::date`);
         }
+        if (input.priceIncreaseId !== undefined) {
+          where.push(
+            sql`(l.price_increase_id = ${input.priceIncreaseId} OR l.rolled_back_increase_id = ${input.priceIncreaseId})`,
+          );
+        }
         return yield* sql`
           SELECT ${sql.literal(LINE_COLUMNS)} FROM ${sql.literal(LINE_FROM)}
           WHERE ${sql.and(where)}
@@ -396,32 +493,96 @@ export class SalesOrderRepo extends Context.Service<
           Effect.orDie,
         );
 
-      const priceFromBreak = (specVersionId: number, quantity: number) =>
+      /** The spec break quoted for exactly `quantity`, as it stood on `asOf`. */
+      const breakPrice = (specVersionId: number, quantity: number, asOf: string) =>
         sql`
-          SELECT price_each::float8 AS value FROM spec_qty_breaks
-          WHERE spec_version_id = ${specVersionId} AND quantity = ${quantity}
-            AND price_each IS NOT NULL
-          ORDER BY seq LIMIT 1
+          SELECT p.price::float8 AS price, p.increase_id AS "increaseId",
+                 p.before_price::float8 AS "beforePrice", b.price_each::float8 AS current,
+                 b.spec_version_id AS key, b.seq AS sub
+          FROM spec_qty_breaks b
+          CROSS JOIN LATERAL price_on('spec_break', b.spec_version_id, b.seq, b.price_each,
+                                      ${asOf}::date) p
+          WHERE b.spec_version_id = ${specVersionId} AND b.quantity = ${quantity}
+            AND b.price_each IS NOT NULL
+          ORDER BY b.seq LIMIT 1
         `.pipe(
-          Effect.flatMap(decodeNumbers),
-          Effect.map((rows) => rows[0]?.value ?? null),
+          Effect.flatMap(decodePriced),
+          Effect.map((rows) => rows[0] ?? null),
           Effect.orDie,
         );
 
-      /** The customer's band price for a part: the highest band starting at or below qty. */
-      const priceFromBands = (customerCode: string, partId: number, quantity: number) =>
+      /**
+       * The customer's band price for a part, as it stood on `asOf`: the highest band
+       * starting at or below qty.
+       */
+      const bandPrice = (customerCode: string, partId: number, quantity: number, asOf: string) =>
         sql`
-          SELECT b.price_each::float8 AS value
+          SELECT p.price::float8 AS price, p.increase_id AS "increaseId",
+                 p.before_price::float8 AS "beforePrice", b.price_each::float8 AS current,
+                 cp.id AS key, b.from_qty AS sub
           FROM customer_prices cp
           JOIN customer_price_bands b ON b.customer_price_id = cp.id
+          CROSS JOIN LATERAL price_on('customer_band', cp.id, b.from_qty, b.price_each,
+                                      ${asOf}::date) p
           WHERE cp.customer_code = ${customerCode} AND cp.part_id = ${partId} AND cp.live
             AND b.from_qty <= ${quantity}
           ORDER BY b.from_qty DESC, cp.id LIMIT 1
         `.pipe(
-          Effect.flatMap(decodeNumbers),
-          Effect.map((rows) => rows[0]?.value ?? null),
+          Effect.flatMap(decodePriced),
+          Effect.map((rows) => rows[0] ?? null),
           Effect.orDie,
         );
+
+      const pricing = (row: typeof PricedRow.Type, source: PriceSource): Pricing => ({
+        price: row.price,
+        source,
+        increaseId: row.increaseId,
+        beforePrice: row.increaseId === null ? null : row.beforePrice,
+      });
+
+      const orderDateOf = (orderNo: number) =>
+        sql`SELECT order_date::text AS value FROM sales_orders WHERE order_no = ${orderNo}`.pipe(
+          Effect.flatMap(decodeTexts),
+          Effect.map((rows) => rows[0]!.value),
+          Effect.orDie,
+        );
+
+      /**
+       * The minimum order value check (go-live questionnaire Q6). The break a line falls in
+       * is the highest at or below its quantity, else the smallest; a line valued below that
+       * break's minimum is refused unless `accept`, and then the minimum and who accepted it
+       * go on the line.
+       */
+      const checkMinimum = Effect.fn("SalesOrderRepo.checkMinimum")(function* (
+        specVersionId: number,
+        quantity: number,
+        price: number,
+        priceUnitCode: string,
+        accept: boolean,
+      ) {
+        const [minimum] = yield* sql`
+          SELECT quantity::float8 AS quantity, min_order_value::float8 AS "minOrderValue"
+          FROM spec_qty_breaks WHERE spec_version_id = ${specVersionId}
+          ORDER BY (quantity <= ${quantity}) DESC,
+                   CASE WHEN quantity <= ${quantity} THEN -quantity ELSE quantity END
+          LIMIT 1
+        `.pipe(Effect.flatMap(decodeMinimums), Effect.orDie);
+        if (!minimum || minimum.minOrderValue === null) return null;
+        const [value] = yield* sql`
+          SELECT round(priced_value(${quantity}, ${price}, ${priceUnitCode}), 2)::float8 AS value
+        `.pipe(Effect.flatMap(decodeNumbers), Effect.orDie);
+        const lineValue = value?.value ?? 0;
+        if (lineValue >= minimum.minOrderValue) return null;
+        if (!accept) {
+          return yield* new BelowMinimumOrderValue({
+            breakQuantity: minimum.quantity,
+            minOrderValue: minimum.minOrderValue,
+            lineValue,
+            message: `the line is worth ${lineValue.toFixed(2)}, below the ${minimum.minOrderValue.toFixed(2)} minimum order value of the ${minimum.quantity} break`,
+          });
+        }
+        return { minOrderValue: minimum.minOrderValue, acceptedBy: yield* actorId };
+      });
 
       const refuseDuplicatePart = Effect.fn("SalesOrderRepo.refuseDuplicatePart")(function* (
         orderNo: number,
@@ -459,9 +620,14 @@ export class SalesOrderRepo extends Context.Service<
             description: input.description,
             order_type: input.orderType,
             quantity: input.quantity,
-            price: input.price,
+            price: input.pricing.price,
+            price_source: input.pricing.source,
+            price_increase_id: input.pricing.increaseId,
+            pre_increase_price: input.pricing.beforePrice,
             price_unit_code: input.priceUnitCode,
             cost_price: input.costPrice,
+            below_min_order_value: input.belowMinimum?.minOrderValue ?? null,
+            below_min_accepted_by: input.belowMinimum?.acceptedBy ?? null,
             due_on: input.dueOn,
             plan_on: input.planOn,
             customer_po: input.customerPo,
@@ -582,15 +748,38 @@ export class SalesOrderRepo extends Context.Service<
             ));
           if (input.orderNo !== undefined) yield* refuseDuplicatePart(orderNo, partId);
 
-          const price =
-            input.price ??
-            (yield* priceFromBreak(spec.specVersionId, input.quantity)) ??
-            (yield* priceFromBands(customer.code, partId, input.quantity));
-          if (price === null) {
+          // Priced as the spec's break and the customer's bands stood on the order date.
+          const asOf = yield* orderDateOf(orderNo);
+          const fromBreak =
+            input.price === undefined
+              ? yield* breakPrice(spec.specVersionId, input.quantity, asOf)
+              : null;
+          const fromBands =
+            input.price === undefined && fromBreak === null
+              ? yield* bandPrice(customer.code, partId, input.quantity, asOf)
+              : null;
+          const priced: Pricing | null =
+            input.price !== undefined
+              ? manualPrice(input.price)
+              : fromBreak !== null
+                ? pricing(fromBreak, "break")
+                : fromBands !== null
+                  ? pricing(fromBands, "band")
+                  : null;
+          if (priced === null) {
             return yield* new ValidationFailed({
               message: `price required: no quoted break or customer price for ${input.quantity}`,
             });
           }
+          const price = priced.price;
+          const priceUnitCode = input.priceUnitCode ?? spec.priceUnitCode;
+          const belowMinimum = yield* checkMinimum(
+            spec.specVersionId,
+            input.quantity,
+            price,
+            priceUnitCode,
+            input.acceptBelowMinimum ?? false,
+          );
           const costPrice = yield* costFromBreaks(spec.specVersionId, input.quantity);
 
           // The customer's price list for the part starts at the first order's price.
@@ -599,6 +788,11 @@ export class SalesOrderRepo extends Context.Service<
             WHERE customer_code = ${customer.code} AND part_id = ${partId}
           `.pipe(Effect.flatMap(decodeIds), Effect.orDie);
           if (prices.length === 0) {
+            // Priced from the break before an approved increase takes effect: the price list
+            // starts at today's break price and carries that increase's change, so repeats
+            // dated before its effective date still get the old price and undo still works.
+            const pending = fromBreak !== null && fromBreak.current !== fromBreak.price;
+            const listPrice = pending ? fromBreak.current : price;
             const priceId = yield* sql`
               INSERT INTO customer_prices ${sql.insert({
                 customer_code: customer.code,
@@ -615,13 +809,28 @@ export class SalesOrderRepo extends Context.Service<
             );
             yield* sql`
               INSERT INTO customer_price_bands (customer_price_id, from_qty, price_each)
-              VALUES (${priceId}, 0, ${price})
+              VALUES (${priceId}, 0, ${listPrice})
             `.pipe(Effect.orDie);
             yield* sql`
               INSERT INTO customer_price_history (customer_price_id, from_qty, old_price,
                                                   new_price, reason, created_by)
-              VALUES (${priceId}, 0, NULL, ${price}, 'first order', ${yield* actorId})
+              VALUES (${priceId}, 0, NULL, ${listPrice}, 'first order', ${yield* actorId})
             `.pipe(Effect.orDie);
+            if (pending) {
+              yield* sql`
+                INSERT INTO price_increase_changes (increase_id, target, customer_code,
+                                                    customer_price_id, from_qty, old_price,
+                                                    new_price)
+                SELECT ch.increase_id, 'customer_band', ${customer.code}, ${priceId}, 0,
+                       ch.old_price, ch.new_price
+                FROM price_increase_changes ch
+                JOIN price_increases pi ON pi.id = ch.increase_id
+                WHERE ch.target = 'spec_break' AND ch.spec_version_id = ${fromBreak.key}
+                  AND ch.seq = ${fromBreak.sub} AND pi.status = 'applied'
+                  AND pi.effective_date > ${asOf}::date
+                ORDER BY pi.effective_date, ch.id
+              `.pipe(Effect.orDie);
+            }
           }
 
           if (spec.status === "approved") {
@@ -642,9 +851,10 @@ export class SalesOrderRepo extends Context.Service<
             orderType,
             description: input.description ?? spec.description,
             quantity: input.quantity,
-            price,
-            priceUnitCode: input.priceUnitCode ?? spec.priceUnitCode,
+            pricing: priced,
+            priceUnitCode,
             costPrice,
+            belowMinimum,
             dueOn: input.dueOn,
             planOn: input.planOn ?? (orderType === "sales_only" ? null : input.dueOn),
             customerPo: input.customerPo ?? "",
@@ -694,13 +904,29 @@ export class SalesOrderRepo extends Context.Service<
             });
           }
           yield* refuseDuplicatePart(order.orderNo, part.id);
-          const price =
-            input.price ?? (yield* priceFromBands(order.customerCode, part.id, input.quantity));
-          if (price === null) {
+          const asOf = yield* orderDateOf(order.orderNo);
+          const fromBands =
+            input.price === undefined
+              ? yield* bandPrice(order.customerCode, part.id, input.quantity, asOf)
+              : null;
+          const priced: Pricing | null =
+            input.price !== undefined
+              ? manualPrice(input.price)
+              : fromBands !== null
+                ? pricing(fromBands, "band")
+                : null;
+          if (priced === null) {
             return yield* new ValidationFailed({
               message: `price required: the customer has no price for ${input.quantity}`,
             });
           }
+          const belowMinimum = yield* checkMinimum(
+            spec.specVersionId,
+            input.quantity,
+            priced.price,
+            spec.priceUnitCode,
+            input.acceptBelowMinimum ?? false,
+          );
           if (spec.status === "approved") {
             yield* sql`
               UPDATE spec_versions SET status = 'live', updated_at = now()
@@ -720,9 +946,10 @@ export class SalesOrderRepo extends Context.Service<
             orderType,
             description: input.description ?? (part.description || spec.description),
             quantity: input.quantity,
-            price,
+            pricing: priced,
             priceUnitCode: spec.priceUnitCode,
             costPrice: yield* costFromBreaks(spec.specVersionId, input.quantity),
+            belowMinimum,
             dueOn: input.dueOn,
             planOn: input.planOn ?? (orderType === "sales_only" ? null : input.dueOn),
             customerPo: input.customerPo ?? "",
@@ -807,7 +1034,14 @@ export class SalesOrderRepo extends Context.Service<
               patch.cost_price = yield* costFromBreaks(current.specVersionId, input.quantity);
             }
           }
-          if (input.price !== undefined) patch.price = input.price;
+          // A price keyed on the line is the line's alone: the customer's price bands and the
+          // spec's breaks never follow it (go-live questionnaire Q3).
+          if (input.price !== undefined) {
+            patch.price = input.price;
+            patch.price_source = "manual";
+            patch.price_increase_id = null;
+            patch.pre_increase_price = null;
+          }
           if (input.dueOn !== undefined) patch.due_on = input.dueOn;
           if (input.planOn !== undefined) patch.plan_on = input.planOn;
           if (input.customerPo !== undefined) patch.customer_po = input.customerPo;
@@ -897,7 +1131,54 @@ export class SalesOrderRepo extends Context.Service<
         return yield* chargesOf(input.orderNo);
       });
 
+      const rollBackPrices = Effect.fn("SalesOrderRepo.rollBackPrices")(function* (
+        input: RollBackOrderLinePricesInput,
+      ) {
+        const reason = input.reason.trim();
+        if (reason === "") {
+          return yield* new ValidationFailed({ message: "Give the reason for the exception" });
+        }
+        const ids = [...new Set(input.lineIds)];
+        const by = yield* actorId;
+        yield* Effect.gen(function* () {
+          const locked = yield* sql`
+            SELECT id, order_no AS "orderNo", line_no AS "lineNo", status,
+                   price_increase_id AS "priceIncreaseId",
+                   pre_increase_price::float8 AS "preIncreasePrice"
+            FROM sales_order_lines WHERE ${sql.in("id", ids)}
+            ORDER BY id FOR UPDATE
+          `.pipe(Effect.flatMap(decodeRollbackLocks), Effect.orDie);
+          const missing = ids.find((id) => !locked.some((l) => l.id === id));
+          if (missing !== undefined) {
+            return yield* new NotFound({ entity: "SalesOrderLine", key: String(missing) });
+          }
+          for (const l of locked) {
+            const name = `order ${l.orderNo} line ${l.lineNo}`;
+            if (l.status !== "open") return yield* lineState(l.id, `${name} is ${l.status}`);
+            if (l.priceIncreaseId === null || l.preIncreasePrice === null) {
+              return yield* lineState(l.id, `${name} is not priced at a price increase`);
+            }
+          }
+          yield* sql`
+            UPDATE sales_order_lines
+            SET rolled_back_increase_id = price_increase_id, rolled_back_from = price,
+                price = pre_increase_price, rolled_back_at = now(), rolled_back_by = ${by},
+                rollback_reason = ${reason}, price_increase_id = NULL, pre_increase_price = NULL
+            WHERE ${sql.in("id", ids)}
+          `;
+          yield* sql`
+            UPDATE sales_orders SET updated_at = now()
+            WHERE order_no IN (SELECT order_no FROM sales_order_lines WHERE ${sql.in("id", ids)})
+          `;
+        }).pipe(sql.withTransaction, Effect.catchTag("SqlError", Effect.die));
+        return yield* sql`
+          SELECT ${sql.literal(LINE_COLUMNS)} FROM ${sql.literal(LINE_FROM)}
+          WHERE ${sql.in("l.id", ids)} ORDER BY l.order_no, l.line_no
+        `.pipe(Effect.flatMap(decodeLines), Effect.orDie);
+      });
+
       return SalesOrderRepo.of({
+        rollBackPrices,
         list,
         listLines,
         get,

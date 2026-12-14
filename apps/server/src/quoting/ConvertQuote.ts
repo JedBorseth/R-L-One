@@ -1,5 +1,6 @@
 import {
   AlreadyExists,
+  BelowMinimumOrderValue,
   type ConvertQuoteInput,
   ConvertQuoteResult,
   type CurrentUser,
@@ -304,8 +305,10 @@ export class ConvertQuote extends Context.Service<
                   : { customerPo: input.order.customerOrderRef }),
               })
               .pipe(
+                // A new spec's breaks carry no minimum order value, so neither can happen.
                 Effect.catchIf(
-                  (e): e is AlreadyExists => e instanceof AlreadyExists,
+                  (e): e is AlreadyExists | BelowMinimumOrderValue =>
+                    e instanceof AlreadyExists || e instanceof BelowMinimumOrderValue,
                   (e) => Effect.die(e),
                 ),
               );
