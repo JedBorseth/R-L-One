@@ -56,6 +56,17 @@ test("orders a won partition's rolls in one action and receives them by weight",
   await expect(firstLine).toContainText(/lin ft/);
   await expect(firstLine).toContainText("/ t");
 
+  // The quote needs part of a roll; the buyer orders two whole rolls (3,000 lb), since a
+  // receipt more than 10% over the order is refused.
+  const raised = await rpc<{ lines: ReadonlyArray<{ id: number }> }>(request, "getPurchaseOrder", {
+    poNo,
+  });
+  await rpc(request, "updatePurchaseOrderLine", { id: raised.lines[0]!.id, quantity: 3000 });
+  await page.reload();
+  await expect(page.getByRole("heading", { name: `PO ${poNo}` })).toBeVisible({
+    timeout: 30_000,
+  });
+
   // Two rolls of line 1 arrive and are weighed.
   await page.getByRole("button", { name: "Receive goods" }).click();
   const dialog = page.getByRole("dialog", { name: "Receive goods" });
