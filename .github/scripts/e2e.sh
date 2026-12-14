@@ -3,12 +3,38 @@
 # emulated against the local Postgres), then run the Playwright tests against
 # it. Needs a migrated database on localhost:5432. Extra arguments go to
 # `playwright test` (e.g. a file name or --headed).
+#
+# Every worktree on a machine boots its own stack, and each takes several GB of
+# memory. At most E2E_MAX_RUNS (default 2) run at once; the rest wait their turn.
 set -euo pipefail
+
+lock_fd=""
+acquire_slot() {
+  if ! command -v flock >/dev/null; then
+    exec {lock_fd}>/dev/null
+    return 0
+  fi
+  local dir="${XDG_RUNTIME_DIR:-/tmp}" max="${E2E_MAX_RUNS:-2}" said=""
+  while true; do
+    for i in $(seq 1 "$max"); do
+      exec {lock_fd}>"$dir/rl-one-e2e-$i.lock"
+      flock -n "$lock_fd" && return 0
+      exec {lock_fd}>&-
+    done
+    if [[ -z "$said" ]]; then
+      echo "Waiting: $max browser test runs are already going on this machine (E2E_MAX_RUNS)." >&2
+      said=1
+    fi
+    sleep 5
+  done
+}
+acquire_slot
 
 log="$(mktemp)"
 stage="${ALCHEMY_STAGE:-e2e}"
 
-ALCHEMY_STATE=local ALCHEMY_STAGE="$stage" pnpm exec alchemy dev --no-input --stage "$stage" >"$log" 2>&1 &
+# The stack must not inherit the slot's lock, or a stray worker would hold it.
+ALCHEMY_STATE=local ALCHEMY_STAGE="$stage" pnpm exec alchemy dev --no-input --stage "$stage" >"$log" 2>&1 {lock_fd}>&- &
 pid=$!
 cleanup() {
   pkill -P "$pid" 2>/dev/null || true

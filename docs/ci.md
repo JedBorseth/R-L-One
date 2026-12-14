@@ -55,5 +55,9 @@ pnpm lint && pnpm typecheck && pnpm test
 pnpm e2e                      # Playwright against alchemy dev; args go to playwright
 ```
 
+Every worktree's `pnpm e2e` boots its own stack, and several agents on one machine ran it out
+of memory, so locally Playwright uses 6 workers (`E2E_WORKERS`) and at most 2 runs go at once
+(`E2E_MAX_RUNS`); a third waits for a slot. CI keeps Playwright's defaults.
+
 The first `pnpm e2e` on a machine needs Chromium:
 `pnpm --filter @rl-one/e2e exec playwright install chromium`.
