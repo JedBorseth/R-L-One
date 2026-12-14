@@ -75,7 +75,10 @@ function Figure({
   readonly caption: string;
   readonly width: number;
   readonly height: number;
-  /** Which way the flutes run in the drawing, shown after the caption. */
+  /**
+   * Which way the flutes run in the drawing. A flat drawing shows only this under it; its
+   * caption stays as the drawing's accessible name.
+   */
   readonly flute?: FluteDirection;
   readonly children: ReactNode;
 }) {
@@ -94,7 +97,7 @@ function Figure({
         {children}
       </svg>
       <figcaption className="mt-0.5 flex text-[#6f665c] flex-wrap items-center justify-center gap-x-1.5 text-[10px]">
-        {caption}
+        {!flute && caption}
         {flute && (
           <span className="inline-flex items-center gap-0.5 rounded-sm border border-[#d6cfc4] px-1 whitespace-nowrap text-[#2b2621]">
             <svg
@@ -156,7 +159,10 @@ function useFluteFill(direction: FluteDirection) {
 const DIM_TEXT = 14;
 const DIM_SMALL = 12;
 
-/** "19.125″" with " 486" (mm) after it, centred on (x, y). */
+/**
+ * "19.125" with " 486" (mm) after it, centred on (x, y). The drawings leave off the inch
+ * mark to keep the labels short; the docket's sizes below keep it.
+ */
 function Dim({
   x,
   y,
@@ -183,7 +189,7 @@ function Dim({
       fill={INK}
       {...halo}
     >
-      <tspan fontWeight={600}>{inchText(size)}″</tspan>
+      <tspan fontWeight={600}>{inchText(size)}</tspan>
       <tspan fill={MUTED} fontSize={(small ? DIM_SMALL : DIM_TEXT) * 0.85}>
         {" "}
         {toMm(size)}
@@ -722,7 +728,7 @@ export function TrayBlank({ sheet }: { readonly sheet: JobSheet }) {
         {...halo}
       >
         <tspan fontWeight={600}>
-          {inchText(sheet.length16ths)}″ × {inchText(sheet.width16ths)}″
+          {inchText(sheet.length16ths)} × {inchText(sheet.width16ths)}
         </tspan>
       </text>
       <Dim x={X(bl / 2)} y={Y(dy / 2)} size={Math.round(dy)} small />
