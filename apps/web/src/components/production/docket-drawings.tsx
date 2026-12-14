@@ -1,6 +1,7 @@
 import type { DocketType, JobSheet } from "@rl-one/domain";
 import { type ReactNode, useId } from "react";
 import type { InnerSleeve } from "@/components/production/laminate-inner";
+import { type PartitionPiece, partitionPieces } from "@/components/production/partition-pieces";
 import { inchText, toMm } from "@/lib/units";
 
 /**
@@ -968,6 +969,90 @@ export function PadDrawing({ sheet }: { readonly sheet: JobSheet }) {
 }
 
 /**
+ * One kind of partition piece, flat: its length and height, with a slot cut halfway at each
+ * crossing, from the top on a long piece and from the bottom on a short one. `k` (drawing
+ * units per sixteenth) is shared by the long and short pieces so they draw to one scale.
+ */
+export function PartitionPieceDrawing({
+  piece,
+  k,
+}: {
+  readonly piece: PartitionPiece;
+  readonly k: number;
+}) {
+  const flute = useFluteFill("vertical");
+  const l = piece.length16ths;
+  const h = piece.height16ths;
+  // Room under the piece for its size, then its name and slots, however narrow it is.
+  const pad = { left: 32, right: 12, top: 24, bottom: 64 };
+  const width = Math.max(l * k + pad.left + pad.right, 230);
+  const p: Plan = {
+    width,
+    height: h * k + pad.top + pad.bottom,
+    k,
+    x0: pad.left + (width - (l * k + pad.left + pad.right)) / 2,
+    y0: pad.top,
+  };
+  const X = (v: number) => p.x0 + v * k;
+  const Y = (v: number) => p.y0 + v * k;
+  const slotW = Math.max(2.5, 3 * k);
+  const slots = scoreLines(piece.spaces16ths, l);
+  const fromTop = piece.slotFrom === "top";
+  const name = piece.kind === "long" ? "Long piece" : "Short piece";
+  const slotText = `${slots.length} slot${slots.length === 1 ? "" : "s"} from the ${piece.slotFrom}`;
+  const labelY = Y(h) + 36;
+  return (
+    <Figure
+      caption={`${name} × ${piece.count}: ${slotText}, cut halfway`}
+      width={p.width}
+      height={p.height}
+      flute={flute.direction}
+    >
+      {flute.defs}
+      <rect x={X(0)} y={Y(0)} width={l * k} height={h * k} fill={flute.fill} {...cutStyle} />
+      {slots.map((x) => (
+        <rect
+          key={x}
+          x={X(x) - slotW / 2}
+          y={fromTop ? Y(0) - 0.7 : Y(h / 2)}
+          width={slotW}
+          height={(h / 2) * k + 0.7}
+          fill={PAPER}
+          stroke={INK}
+          strokeWidth={1}
+        />
+      ))}
+      <text
+        x={X(l / 2)}
+        y={labelY}
+        textAnchor="middle"
+        dominantBaseline="central"
+        fontSize={DIM_TEXT + 2}
+        fontWeight={800}
+        letterSpacing={1}
+        fill={INK}
+        {...halo}
+      >
+        {name.toUpperCase()} × {piece.count}
+      </text>
+      <text
+        x={X(l / 2)}
+        y={labelY + 17}
+        textAnchor="middle"
+        dominantBaseline="central"
+        fontSize={DIM_SMALL}
+        fill={INK}
+        {...halo}
+      >
+        {slotText}
+      </text>
+      <PartLabels p={p} parts={piece.spaces16ths} side="top" along={l} />
+      <OverallDims p={p} w={l} h={h} />
+    </Figure>
+  );
+}
+
+/**
  * A partition strip: its length and height, with a slot cut halfway down at each slot
  * position so the crossing strips slide together.
  */
@@ -1195,7 +1280,18 @@ export function DocketDrawings({
   const manyUp = sheet.numberOutDeckle * sheet.numberOutChop > 1;
   const figures: Array<ReactNode> = [];
   if (shape === "partition") {
-    figures.push(<PartitionStrip key="strip" sheet={sheet} />);
+    const pieces = partitionPieces(sheet);
+    if (pieces) {
+      // One scale for both pieces, as large as the row and the figure height allow.
+      const k = Math.min(
+        600 / (pieces.long.length16ths + pieces.short.length16ths),
+        130 / pieces.long.height16ths,
+      );
+      figures.push(<PartitionPieceDrawing key="long" piece={pieces.long} k={k} />);
+      figures.push(<PartitionPieceDrawing key="short" piece={pieces.short} k={k} />);
+    } else {
+      figures.push(<PartitionStrip key="strip" sheet={sheet} />);
+    }
     if (manyUp) figures.push(<SheetLayout key="sheet" sheet={sheet} />);
   } else if (shape === "flat") {
     figures.push(<PadDrawing key="pad" sheet={sheet} />);

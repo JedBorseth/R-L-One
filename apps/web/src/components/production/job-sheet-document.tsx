@@ -11,9 +11,10 @@ import {
   type InnerSleeve,
   standInSleeve,
 } from "@/components/production/laminate-inner";
+import { type PartitionPiece, partitionPieces } from "@/components/production/partition-pieces";
 import { closureLabel, jointLabel, printLabel } from "@/components/specs/spec-detail";
 import { formatDate, formatInteger } from "@/lib/format";
-import { inchText, scoresInches, scoresMm, sizeInches, sizeMm } from "@/lib/units";
+import { inchText, scoresInches, scoresMm, sizeInches, sizeMm, toMm } from "@/lib/units";
 import { cn } from "@/lib/utils";
 
 /**
@@ -462,6 +463,19 @@ function SpecFacts({
       : [sheet.length16ths, sheet.width16ths, sheet.depth16ths];
   const blank = [sheet.blankWidth16ths, sheet.blankLength16ths];
   const numberUp = sheet.numberOutDeckle * sheet.numberOutChop;
+  const pieces = shape === "partition" ? partitionPieces(sheet) : null;
+  if (pieces) {
+    const total = pieces.cellsAlong * pieces.cellsAcross;
+    const inside = [sheet.length16ths, sheet.width16ths, sheet.depth16ths];
+    return (
+      <dl className="mt-2 grid grid-cols-4 gap-x-4 gap-y-1.5 border-t pt-1.5">
+        <Size label="Inside size (L × W × H)" inches={sizeInches(inside)} mm={sizeMm(inside)} />
+        <Size label="Cells" inches={`${pieces.cellsAlong} × ${pieces.cellsAcross} = ${total}`} />
+        <PieceFacts piece={pieces.long} cells={pieces.cellsAlong} />
+        <PieceFacts piece={pieces.short} cells={pieces.cellsAcross} />
+      </dl>
+    );
+  }
   const facts: Array<ReactNode> = [];
   facts.push(
     <Size
@@ -558,6 +572,34 @@ function SpecFacts({
     facts.push(<Size key="print" label="Print" inches={printMethodText(sheet)} />);
   }
   return <dl className="mt-2 grid grid-cols-4 gap-x-4 gap-y-1.5 border-t pt-1.5">{facts}</dl>;
+}
+
+/** A partition piece's count and size, and how far apart its slots are. */
+function PieceFacts({
+  piece,
+  cells,
+}: {
+  readonly piece: PartitionPiece;
+  /** Cells along the piece: one more than its slots. */
+  readonly cells: number;
+}) {
+  const size = [piece.length16ths, piece.height16ths];
+  const every = piece.length16ths / cells;
+  const name = piece.kind === "long" ? "Long pieces" : "Short pieces";
+  return (
+    <>
+      <Size
+        label={`${name} (L × H)`}
+        inches={`${piece.count} × ${sizeInches(size)}`}
+        mm={sizeMm(size)}
+      />
+      <Size
+        label={`${name}: slots from the ${piece.slotFrom}`}
+        inches={`${cells - 1} slots, every ${inchText(every)}″`}
+        mm={`${toMm(every)} mm apart, cut halfway`}
+      />
+    </>
+  );
 }
 
 const printMethodText = (sheet: JobSheet) =>
