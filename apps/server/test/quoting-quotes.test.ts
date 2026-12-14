@@ -3,6 +3,8 @@ import {
   Authentication,
   CurrentUser,
   CustomerRpcs,
+  DespatchRpcs,
+  InvoiceRpcs,
   type IsoDate,
   type Quote,
   QuoteRpcs,
@@ -26,11 +28,13 @@ import * as Layer from "effect/Layer";
 import { RpcTest } from "effect/rpc";
 import * as SqlClient from "effect/sql/SqlClient";
 import { CustomerHandlers } from "../src/customers/handlers.ts";
+import { DespatchHandlers } from "../src/despatch/handlers.ts";
+import { InvoiceHandlers } from "../src/invoicing/handlers.ts";
 import { todo } from "../src/quoting/handler-types.ts";
 import { QuoteEngines } from "../src/quoting/QuoteEngines.ts";
 import { QuotesServices, quotesHandlers } from "../src/quoting/quotes-handlers.ts";
 import { SalesOrderHandlers } from "../src/sales/handlers.ts";
-import { SharedLive } from "../src/shared/index.ts";
+import { SharedLive, StockLedger } from "../src/shared/index.ts";
 import { SpecHandlers } from "../src/specs/handlers.ts";
 import { fixtures, SqlLive, testUser, zz } from "./support.ts";
 
@@ -241,6 +245,8 @@ const TestLayer = Layer.mergeAll(
   CustomerHandlers,
   SpecHandlers,
   SalesOrderHandlers,
+  DespatchHandlers,
+  InvoiceHandlers,
   ActingAuthentication,
   Users,
 ).pipe(Layer.provideMerge(SharedLive), Layer.provideMerge(SqlLive));
@@ -1223,6 +1229,160 @@ layer(TestLayer)("quote RPCs", (it) => {
         (yield* specs.getSpec({ specNo: fewer.specNo })).qtyBreaks.map((b) => b.quantity),
       ).toEqual([1, 11]);
     }).pipe(withSettings(APPROVAL_OFF)),
+  );
+
+  it.effect("bills the quote's one-time charges once, on the order's first invoice", () =>
+    Effect.gen(function* () {
+      const rpc = yield* quoteClient;
+      const orders = yield* RpcTest.makeClient(SalesOrderRpcs);
+      const despatches = yield* RpcTest.makeClient(DespatchRpcs);
+      const invoices = yield* RpcTest.makeClient(InvoiceRpcs);
+      const customerCode = yield* fixtures.customer();
+      const quote = yield* rpc.createQuote({
+        quoteType: "custom",
+        customerCode,
+        title: "ZZ plates and dies",
+        inputs: { ...FAKE_DEFAULTS, die: 150 },
+      });
+      const result = yield* rpc.convertQuote({
+        quoteNo: quote.quoteNo,
+        order: { breakSeq: 1, customerOrderRef: "PO-ZZ-DIE" },
+      });
+      const orderNo = result.salesOrderNo!;
+      const order = yield* orders.getSalesOrder({ orderNo });
+      expect(order.charges.map((c) => [c.description, c.value, c.recurring, c.invoiced])).toEqual([
+        ["ZZ cutting die", 150, false, false],
+      ]);
+      const line = order.lines[0]!;
+      expect([line.quantity, line.price, line.lineValue]).toEqual([500, 2, 1000]);
+
+      // Two despatches: the die is on the first invoice only.
+      yield* (yield* StockLedger)
+        .receive({
+          type: "production_receipt",
+          partId: line.partId,
+          quantity: 500,
+          unitCost: 1,
+          reference: "ZZ stock",
+          worksOrderNo: line.worksOrderNo,
+        })
+        .pipe(Effect.provideService(CurrentUser, testUser));
+      const first = yield* despatches.createDespatch({
+        customerCode,
+        lines: [{ salesOrderLineId: line.id, quantity: 200 }],
+      });
+      const second = yield* despatches.createDespatch({
+        customerCode,
+        lines: [{ salesOrderLineId: line.id, quantity: 300 }],
+      });
+      const charged = (invoiceNo: number) =>
+        invoices
+          .getInvoice({ invoiceNo })
+          .pipe(
+            Effect.map((i) =>
+              i.lines.filter((l) => l.isCharge).map((l) => [l.description, l.goodsValue]),
+            ),
+          );
+      expect(yield* charged(first.despatchNo)).toEqual([["ZZ cutting die", 150]]);
+      expect(yield* charged(second.despatchNo)).toEqual([]);
+      expect((yield* orders.getSalesOrder({ orderNo })).charges[0]!.invoiced).toBe(true);
+
+      // A later order from the same spec pays no die again.
+      const later = yield* orders.createOrderFromSpec({
+        specNo: result.specNo,
+        quantity: 1000,
+        dueOn: "2033-05-06" as IsoDate,
+      });
+      expect(later.order.charges).toEqual([]);
+    }).pipe(withSettings(APPROVAL_OFF)),
+  );
+
+  it.effect("acknowledges an order: PO, quote, lines, one-time charges, over/under, sent", () =>
+    Effect.gen(function* () {
+      const rpc = yield* quoteClient;
+      const orders = yield* RpcTest.makeClient(SalesOrderRpcs);
+      const customerCode = yield* fixtures.customer();
+      const quote = yield* rpc.createQuote({
+        quoteType: "custom",
+        customerCode,
+        title: "ZZ acknowledged",
+        inputs: { ...FAKE_DEFAULTS, die: 150 },
+      });
+      const result = yield* rpc.convertQuote({
+        quoteNo: quote.quoteNo,
+        order: { breakSeq: 2, requiredDate: "2033-03-04" as IsoDate },
+      });
+      const orderNo = result.salesOrderNo!;
+
+      const ack = yield* orders.getOrderAcknowledgement({ orderNo });
+      expect(ack).toMatchObject({
+        orderNo,
+        customerCode,
+        customerPo: "",
+        quoteNos: [quote.reference],
+        shipBy: "2033-03-04",
+        deliveryAddress: null,
+        overUnderPct: 12,
+        total: 2150,
+        ackSentAt: null,
+        ackSentBy: null,
+      });
+      expect(ack.invoiceAddress.name).toBe(ack.customerName);
+      expect(ack.lines).toHaveLength(1);
+      expect(ack.lines[0]).toMatchObject({
+        lineNo: 1,
+        description: "ZZ RSC 12 × 10 × 8",
+        quantity: 1000,
+        price: 2,
+        priceUnitText: "each",
+        lineValue: 2000,
+        dueOn: "2033-03-04",
+      });
+      expect(ack.lines[0]!.quoteDescription).toContain("ZZ box");
+      expect(ack.charges.map((c) => [c.description, c.value, c.recurring])).toEqual([
+        ["ZZ cutting die", 150, false],
+      ]);
+
+      // A recurring charge is listed but not in the total.
+      yield* orders.setOrderCharges({
+        orderNo,
+        charges: [
+          { description: "ZZ cutting die", value: 150 },
+          { description: "ZZ pallets", value: 20, recurring: true },
+        ],
+      });
+      expect((yield* orders.getOrderAcknowledgement({ orderNo })).total).toBe(2150);
+
+      // The customer's PO, once given, is on the order and the acknowledgement.
+      yield* orders.updateSalesOrder({ orderNo, customerPo: "PO-ZZ-LATE" });
+      const sent = yield* orders.markOrderAcknowledgementSent({ orderNo });
+      expect(sent.customerPo).toBe("PO-ZZ-LATE");
+      expect(sent.ackSentAt).toBeInstanceOf(Date);
+      expect(sent.ackSentBy).toBe(testUser.name);
+      const order = yield* orders.getSalesOrder({ orderNo });
+      expect(order.ackSentAt?.getTime()).toBe(sent.ackSentAt?.getTime());
+      expect(order.ackSentBy).toBe(testUser.name);
+      expect(order.lines[0]!.customerPo).toBe("PO-ZZ-LATE");
+
+      // A later order from the spec names the same quote; a cancelled order can't be sent.
+      const later = yield* orders.createOrderFromSpec({
+        specNo: result.specNo,
+        quantity: 500,
+        dueOn: "2033-05-06" as IsoDate,
+      });
+      const laterAck = yield* orders.getOrderAcknowledgement({ orderNo: later.order.orderNo });
+      expect(laterAck.quoteNos).toEqual([quote.reference]);
+      expect(laterAck.charges).toEqual([]);
+      expect(laterAck.total).toBe(1000);
+      yield* orders.cancelOrderLine({ lineId: later.line.id });
+      const refused = yield* orders
+        .markOrderAcknowledgementSent({ orderNo: later.order.orderNo })
+        .pipe(Effect.flip);
+      expect(refused._tag).toBe("InvalidState");
+      expect(
+        (yield* orders.getOrderAcknowledgement({ orderNo: 2_000_000_000 }).pipe(Effect.flip))._tag,
+      ).toBe("NotFound");
+    }).pipe(withSettings({ ...APPROVAL_OFF, overUnderPct: 12 })),
   );
 
   it.effect("rolls the whole conversion back when the order fails", () =>

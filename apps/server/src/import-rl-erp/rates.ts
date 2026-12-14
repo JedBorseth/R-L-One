@@ -243,6 +243,9 @@ export const rlErpSettingsPatch = (
   if (usdSell > 0) patch.usdSell = usdSell;
   patch.oversPct = oversPct;
   if (finite(legacy.settings.overheadPct)) patch.overheadPct = legacy.settings.overheadPct;
+  const overUnder = legacy.settings.overUnderPct;
+  if (typeof overUnder === "number" && Number.isFinite(overUnder) && overUnder >= 0)
+    patch.overUnderPct = overUnder;
   const near = legacy.tables.boxpad?.nearBreakPct;
   if (finite(near)) patch.nearBreakPct = near;
   if (isRecord(legacy.settings.approval))

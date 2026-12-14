@@ -214,8 +214,11 @@ export class SalesOrderRepo extends Context.Service<
                  c.name AS "customerName", so.order_date::text AS "orderDate",
                  so.customer_po AS "customerPo", so.delivery_address_id AS "deliveryAddressId",
                  so.special_instructions AS "specialInstructions", so.status,
-                 so.created_at AS "createdAt", so.updated_at AS "updatedAt"
+                 so.created_at AS "createdAt", so.updated_at AS "updatedAt",
+                 so.ack_sent_at AS "ackSentAt",
+                 coalesce(nullif(u.name, ''), u.email) AS "ackSentBy"
           FROM sales_orders so JOIN customers c ON c.code = so.customer_code
+          LEFT JOIN auth_user u ON u.id = so.ack_sent_by
           WHERE so.order_no = ${orderNo}
         `.pipe(Effect.orDie);
         const [header] = headers;

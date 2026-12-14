@@ -286,6 +286,35 @@ stays pending until accounting issues it.
 Why: in British Columbia GST and PST are separate taxes, and a customer claiming input tax
 credits needs the GST amount and RL Packaging's GST number on the invoice.
 
+## Acknowledgements are marked sent, not printed
+
+**OrderlineBOX** prints an order acknowledgement from the sales order ("Prt Ackn") or in a batch
+(`PCKp033`) and ticks the order line's "Prt Ackn" flag when it prints.
+
+**RL One** shows the acknowledgement for one order (`/orders/<no>/acknowledgement`) to print or
+copy into an email, and records when it was **sent** and by whom (`markOrderAcknowledgementSent`,
+`sales_orders.ack_sent_at` and `ack_sent_by`). Printing records nothing. With no customer PO it
+asks the customer for one. It follows rl-erp's acknowledgement (CONTRACT-10 round 22): bill-to
+and ship-to, our quote, terms F.O.B. our plant, the one-time charges billed on the first
+invoice, the total with taxes extra, and the over/under % (quoting settings, `overUnderPct`).
+
+Why: as with invoices, what matters is that the customer has it, however it went. Migration
+`20261217000100_order_acknowledgement.sql`.
+
+## Quote charges are billed on the order
+
+**OrderlineBOX** spreads a spec's LOT charges (steel die, print plates) into its cost per
+1000; billing them takes a separate extra charge on the order (`PCKt014x`), entered by hand.
+
+**RL One** does both when a quote is converted with an order: the quote's one-time charges
+(plates, dies, tooling, freight billed separately) become the spec's LOT charges and the
+order's non-recurring charges, so the order's first invoice bills them once. Orders raised later
+from the spec, and repeat orders, get none. Converting without an order puts them on the spec
+only.
+
+Why: the owner asked for plates and dies to be invoiced from the quote (rl-erp CONTRACT-10
+round 22), and keying them in again was how they got missed. `ConvertQuote.ts`.
+
 ## Looked at and kept
 
 - **Despatch note number = invoice number.** One number for both is unusual, but accounting

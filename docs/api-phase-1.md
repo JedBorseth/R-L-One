@@ -125,8 +125,8 @@ Old programs: `PCKt001` and its sub-screens (`a`, `d`, `dr`, `dcp`, `f`, `x`, `d
 
 ### Sales orders: `SalesOrderRpcs`
 
-Old programs: `PCKt001eb`, `PCKt014`/`PCKt014a`/`PCKt014x`, `PCKt030`, `PCKe004`, `PCKe005`,
-`PCKe010`, `SOPe017`.
+Old programs: `PCKt001eb`, `PCKt014`/`PCKt014a`/`PCKt014x`, `PCKp033`, `PCKt030`, `PCKe004`,
+`PCKe005`, `PCKe010`, `SOPe017`.
 
 | RPC | What |
 | --- | --- |
@@ -139,6 +139,8 @@ Old programs: `PCKt001eb`, `PCKt014`/`PCKt014a`/`PCKt014x`, `PCKt030`, `PCKe004`
 | `updateOrderLine` | Quantity, price, dates, customer PO; quantity and due date flow to an unstarted works order. |
 | `cancelOrderLine` | Cancel a line with nothing despatched; cancels its unstarted works order. |
 | `setOrderCharges` | Extra charges (tooling, pallets, carriage), one-off or recurring. |
+| `getOrderAcknowledgement` | What the order acknowledgement prints (`Prt Ackn`, `PCKp033`): bill-to and ship-to, customer PO, our quote, ship date, terms, lines and charges with prices, total, the over/under %. |
+| `markOrderAcknowledgementSent` | Record when (and by whom) the acknowledgement went to the customer. |
 
 ### Production: `ProductionRpcs`
 
@@ -245,10 +247,11 @@ the functional specs, or depends on something Phase 1 lays down.
   any RPC: who may approve prices, issue invoices or adjust stock is not enforced yet.
   Documents say who created them (`created_by`); who changed them later is not recorded, and
   there is no audit log beyond the stock ledger.
-- **Documents and email** (acknowledgements, POs, `PCKz002`). Phase 1 stores the data each
-  document prints; rendering PDFs and sending email come later. Quotations, job sheets and
-  pallet labels (`PCKp007`, both from `getJobSheet`), despatch notes (the bill of lading, from
-  `getDespatch`) and invoices and credit notes (`getInvoice`) print from the browser.
+- **Documents and email** (POs, `PCKz002`). Phase 1 stores the data each document prints;
+  rendering PDFs and sending email come later. Quotations, job sheets and pallet labels
+  (`PCKp007`, both from `getJobSheet`), order acknowledgements (`getOrderAcknowledgement`),
+  despatch notes (the bill of lading, from `getDespatch`) and invoices and credit notes
+  (`getInvoice`) print from the browser.
 - **Attachments** (`PCKt001g` spec documents, artwork).
 - **Reports** (49 report screens and the CSV exports `PCKs011`, `PCKs013`, `SOPs016`, `PCKs023`,
   `PCKs027`). The list RPCs cover the enquiry screens; sales, valuation and efficiency

@@ -1,0 +1,253 @@
+import type { OrderAcknowledgement, SalesOrderCharge } from "@rl-one/domain";
+import type { ReactNode } from "react";
+import {
+  AddressBlock,
+  type AddressLike,
+  FactList,
+  Letterhead,
+  PrintSheet,
+  SectionHeading,
+} from "@/components/print/print-page";
+import { date, formatNumber, money, price, qty } from "@/lib/format";
+
+/**
+ * The order acknowledgement as the customer gets it (rl-erp round 22): bill-to and ship-to, their PO (or a request for it), our quote, the ship
+ * date, the terms F.O.B. our plant, each line with its price and amount, the one-time charges
+ * billed on the first invoice, the total with taxes extra, and the over/under tolerance.
+ * Office staff only: it shows prices.
+ */
+
+export const NO_PO_TEXT = "Please send your PO number";
+
+const chargeNote = (c: SalesOrderCharge) =>
+  c.recurring ? "Billed with each despatch" : "One-time, billed on the first invoice";
+
+const overUnderText = (ack: OrderAcknowledgement) =>
+  `Quantities may run ${formatNumber(ack.overUnderPct)}% over or under and are invoiced as shipped.`;
+
+const termsText = (ack: OrderAcknowledgement) =>
+  [ack.paymentTerms.trim(), "F.O.B. our plant"].filter(Boolean).join(" · ");
+
+/** Sub-lines under a line's description: part, their ref, the quote, a PO or date of its own. */
+const lineDetails = (ack: OrderAcknowledgement, line: OrderAcknowledgement["lines"][number]) =>
+  [
+    `Part ${line.partNo}`,
+    line.customerRef && `Your ref ${line.customerRef}`,
+    line.quoteDescription && line.quoteDescription !== line.description && line.quoteDescription,
+    line.customerPo && `Your PO ${line.customerPo}`,
+    line.dueOn !== ack.shipBy && `Ships ${date(line.dueOn)}`,
+  ].filter((s): s is string => typeof s === "string" && s !== "");
+
+export function AcknowledgementDocument({ ack }: { readonly ack: OrderAcknowledgement }) {
+  const shipTo: AddressLike = ack.deliveryAddress ?? ack.invoiceAddress;
+  return (
+    <PrintSheet label={`Order acknowledgement ${ack.orderNo}`} className="space-y-5 text-[12px]">
+      <Letterhead title="Order acknowledgement">
+        <FactList
+          className="ml-auto w-fit text-[12px]"
+          facts={[
+            ["Our order", <span className="font-mono">{ack.orderNo}</span>],
+            ["Order date", date(ack.orderDate)],
+            ["Account", ack.customerCode],
+            ...(ack.quoteNos.length > 0
+              ? [
+                  [
+                    ack.quoteNos.length === 1 ? "Our quote" : "Our quotes",
+                    ack.quoteNos.join(", "),
+                  ] as const,
+                ]
+              : []),
+          ]}
+        />
+      </Letterhead>
+
+      {ack.status === "cancelled" && (
+        <p className="border-foreground rounded-sm border-2 px-3 py-1.5 text-center text-[13px] font-semibold tracking-[0.04em] uppercase">
+          Cancelled: this order will not be made or shipped.
+        </p>
+      )}
+
+      <div className="grid grid-cols-2 gap-6 sm:grid-cols-4 print:grid-cols-4">
+        <div>
+          <SectionHeading>Bill to</SectionHeading>
+          <AddressBlock address={ack.invoiceAddress} />
+        </div>
+        <div>
+          <SectionHeading>Ship to</SectionHeading>
+          <AddressBlock address={shipTo} />
+        </div>
+        <div className="space-y-3">
+          <div>
+            <SectionHeading>Your PO</SectionHeading>
+            {ack.customerPo ? (
+              <p className="font-medium">{ack.customerPo}</p>
+            ) : (
+              <p className="text-brand font-medium italic">{NO_PO_TEXT}</p>
+            )}
+          </div>
+        </div>
+        <div className="space-y-3">
+          <div>
+            <SectionHeading>Ship date</SectionHeading>
+            <p className="font-semibold">{ack.shipBy ? date(ack.shipBy) : "To be confirmed"}</p>
+          </div>
+          <div>
+            <SectionHeading>Terms</SectionHeading>
+            <p>{termsText(ack)}</p>
+          </div>
+        </div>
+      </div>
+
+      <table className="w-full border-collapse text-left">
+        <thead>
+          <tr className="border-foreground border-b-2 text-[11px] tracking-[0.04em] uppercase">
+            <th className="py-1 pr-2 font-semibold">Description</th>
+            <th className="py-1 pr-2 text-right font-semibold">Qty</th>
+            <th className="py-1 pr-2 text-right font-semibold">Unit price</th>
+            <th className="py-1 text-right font-semibold">Amount</th>
+          </tr>
+        </thead>
+        <tbody>
+          {ack.lines.map((l) => (
+            <tr
+              key={l.lineNo}
+              className="border-foreground/20 border-b align-top break-inside-avoid"
+            >
+              <td className="py-1.5 pr-2">
+                <div className="font-medium">{l.description || "—"}</div>
+                {lineDetails(ack, l).map((d) => (
+                  <div key={d} className="text-muted-foreground text-[11px]">
+                    {d}
+                  </div>
+                ))}
+              </td>
+              <td className="py-1.5 pr-2 text-right tabular">{qty(l.quantity)}</td>
+              <td className="py-1.5 pr-2 text-right whitespace-nowrap tabular">
+                {price(l.price)}
+                <span className="text-muted-foreground ml-1 text-[10px]">{l.priceUnitText}</span>
+              </td>
+              <td className="py-1.5 text-right font-medium whitespace-nowrap tabular">
+                {money(l.lineValue)}
+              </td>
+            </tr>
+          ))}
+          {ack.charges.map((c) => (
+            <tr key={c.id} className="border-foreground/20 border-b align-top break-inside-avoid">
+              <td className="py-1.5 pr-2">
+                <div className="font-medium">{c.description}</div>
+                <div className="text-muted-foreground text-[11px]">{chargeNote(c)}</div>
+              </td>
+              <td className="py-1.5 pr-2 text-right tabular">1</td>
+              <td className="py-1.5 pr-2 text-right whitespace-nowrap tabular">{price(c.value)}</td>
+              <td className="py-1.5 text-right font-medium whitespace-nowrap tabular">
+                {money(c.value)}
+                {c.recurring && (
+                  <span className="text-muted-foreground ml-1 text-[10px]">each despatch</span>
+                )}
+              </td>
+            </tr>
+          ))}
+          {ack.lines.length === 0 && (
+            <tr>
+              <td colSpan={4} className="text-muted-foreground py-3">
+                No lines on this order.
+              </td>
+            </tr>
+          )}
+        </tbody>
+      </table>
+
+      <div className="flex items-start justify-between gap-8 break-inside-avoid">
+        <div className="max-w-[55%] space-y-2">
+          {ack.specialInstructions && (
+            <div>
+              <SectionHeading>Special instructions</SectionHeading>
+              <p className="whitespace-pre-line">{ack.specialInstructions}</p>
+            </div>
+          )}
+        </div>
+        <dl className="ml-auto w-72 space-y-1">
+          <div className="border-foreground border-t-2 pt-1">
+            <TotalRow
+              label={<span className="font-semibold">Total {ack.currencyCode}</span>}
+              value={<span className="text-[14px] font-bold">{money(ack.total)}</span>}
+            />
+          </div>
+          <TotalRow label="Taxes" value="extra as applicable" />
+          {ack.charges.some((c) => c.recurring) && (
+            <p className="text-muted-foreground text-[10px]">
+              Charges billed with each despatch are not in the total.
+            </p>
+          )}
+        </dl>
+      </div>
+
+      <footer className="border-foreground/30 text-muted-foreground space-y-0.5 border-t pt-2 text-[11px]">
+        <p>
+          {overUnderText(ack)} Please check the details above and tell us within one business day if
+          anything needs to change. Thank you for your order.
+        </p>
+        <p className="text-[10px]">RL Packaging · Order acknowledgement {ack.orderNo}</p>
+      </footer>
+    </PrintSheet>
+  );
+}
+
+function TotalRow({ label, value }: { readonly label: ReactNode; readonly value: ReactNode }) {
+  return (
+    <div className="flex items-baseline justify-between gap-4">
+      <dt>{label}</dt>
+      <dd className="tabular">{value}</dd>
+    </div>
+  );
+}
+
+const pad = (s: string, n: number, right = false) =>
+  right ? s.slice(0, n).padStart(n) : s.slice(0, n).padEnd(n);
+
+/** The acknowledgement as plain text, to paste into an email. */
+export function acknowledgementText(ack: OrderAcknowledgement): string {
+  const shipTo = ack.deliveryAddress ?? ack.invoiceAddress;
+  const place = [shipTo.city, shipTo.region].filter(Boolean).join(" ");
+  const rule = "-".repeat(74);
+  const rows = [
+    ...ack.lines.map(
+      (l) =>
+        pad(l.description || l.partNo, 38) +
+        pad(qty(l.quantity), 10, true) +
+        pad(`${price(l.price)} ${l.priceUnitText}`, 14, true) +
+        pad(money(l.lineValue), 12, true),
+    ),
+    ...ack.charges.map(
+      (c) =>
+        pad(`${c.description} (${c.recurring ? "each despatch" : "one-time"})`, 38) +
+        pad("1", 10, true) +
+        pad(price(c.value), 14, true) +
+        pad(money(c.value), 12, true),
+    ),
+  ];
+  return [
+    "RL Packaging",
+    `ORDER ACKNOWLEDGEMENT ${ack.orderNo}`,
+    `Order date: ${date(ack.orderDate)}`,
+    `Your PO: ${ack.customerPo || `(${NO_PO_TEXT.toLowerCase()})`}` +
+      (ack.quoteNos.length > 0 ? `   Our quote: ${ack.quoteNos.join(", ")}` : ""),
+    `Ship date: ${ack.shipBy ? date(ack.shipBy) : "to be confirmed"}   Terms: ${termsText(ack)}`,
+    "",
+    "Ship to:",
+    ...[shipTo.name, ...shipTo.lines, [place, shipTo.postcode].filter(Boolean).join("  ")]
+      .filter(Boolean)
+      .map((x) => `  ${x}`),
+    "",
+    pad("Description", 38) +
+      pad("Qty", 10, true) +
+      pad("Unit price", 14, true) +
+      pad("Amount", 12, true),
+    rule,
+    ...rows,
+    rule,
+    pad(`TOTAL ${ack.currencyCode} (taxes extra)`, 62) + pad(money(ack.total), 12, true),
+    "",
+    `${overUnderText(ack)} Please tell us within one business day if anything needs to change.`,
+  ].join("\n");
+}

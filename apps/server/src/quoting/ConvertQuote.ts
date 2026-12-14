@@ -82,6 +82,8 @@ const decodeIds = Schema.decodeUnknownEffect(Schema.Array(Schema.Struct({ id: Sc
  * price, price pinned); one-time charges as LOT spec charges; the route rows whose rate row
  * names an active RL One machine; and the job notes: quote and board, print colours, the
  * engine's job lines, the sheets to order with scores, and route steps without a machine.
+ * When it raises an order, the one-time charges also become that order's non-recurring
+ * charges, so the first invoice bills them.
  * The spec starts pending; raising an order approves it first (only approved specs order).
  */
 export class ConvertQuote extends Context.Service<
@@ -308,6 +310,22 @@ export class ConvertQuote extends Context.Service<
                 ),
               );
             orderNo = created.order.orderNo;
+            // Plates, dies and tooling are billed once, on the order's first invoice
+            // (rl-erp round 22; docs/orderline-departures.md, "Quote charges are billed on
+            // the order").
+            // Later orders from the spec, and repeat orders, get none.
+            if (charges.length > 0) {
+              yield* orders
+                .setCharges({
+                  orderNo,
+                  charges: charges.map((c) => ({
+                    description: c.description,
+                    value: c.price,
+                    recurring: false,
+                  })),
+                })
+                .pipe(Effect.orDie);
+            }
           }
 
           const [specRow] = yield* sql`SELECT id FROM specs WHERE spec_no = ${spec.specNo}`.pipe(
