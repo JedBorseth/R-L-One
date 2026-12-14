@@ -27,6 +27,7 @@ import {
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
+import { useAccess } from "@/lib/access";
 import { dateTime, money, qty } from "@/lib/format";
 import { literal, searchParams } from "@/lib/search-params";
 import { createStocktakeAtom, stocktakeKey, stocktakesAtom } from "@/rpc/stocktakes";
@@ -38,7 +39,8 @@ export const Route = createFileRoute("/_staff/stock/stocktakes/")({
   component: StocktakesPage,
 });
 
-const columns: ReadonlyArray<Column<Stocktake>> = [
+/** Without `costs.view` the server sends zero values, so their column is left out. */
+const columnsFor = (showCosts: boolean): ReadonlyArray<Column<Stocktake>> => [
   {
     header: "No.",
     cell: (s) => (
@@ -63,7 +65,15 @@ const columns: ReadonlyArray<Column<Stocktake>> = [
     numeric: true,
   },
   { header: "Variances", cell: (s) => qty(s.varianceLines), numeric: true },
-  { header: "Variance value", cell: (s) => money(s.varianceValue), numeric: true },
+  ...(showCosts
+    ? [
+        {
+          header: "Variance value",
+          cell: (s: Stocktake) => money(s.varianceValue),
+          numeric: true,
+        },
+      ]
+    : []),
   { header: "Posted", cell: (s) => dateTime(s.postedAt) },
 ];
 
@@ -71,16 +81,19 @@ function StocktakesPage() {
   const search = Route.useSearch();
   const navigate = Route.useNavigate();
   const [creating, setCreating] = useState(false);
+  const { can, canCall } = useAccess();
 
   return (
     <Page
       title="Stocktakes"
       description="Freeze a count list, count on phones and tablets, then post the differences in one step."
       actions={
-        <Button onClick={() => setCreating(true)}>
-          <PlusIcon />
-          New stocktake
-        </Button>
+        canCall("createStocktake") && (
+          <Button onClick={() => setCreating(true)}>
+            <PlusIcon />
+            New stocktake
+          </Button>
+        )
       }
     >
       <FilterBar>
@@ -98,7 +111,7 @@ function StocktakesPage() {
           {(rows) => (
             <DataTable
               rows={rows}
-              columns={columns}
+              columns={columnsFor(can("costs.view"))}
               rowKey={(s) => s.id}
               empty="No stocktakes yet. Start one to freeze a count list."
             />

@@ -13,6 +13,7 @@ import { CustomerLink, JobLink, OrderLink, PartLink, SpecLink } from "@/componen
 import { Page, Section } from "@/components/page";
 import { QueryView } from "@/components/query-view";
 import { StatusBadge } from "@/components/status-badge";
+import { useAccess } from "@/lib/access";
 import { date, money, qty, text } from "@/lib/format";
 import { boolean, literal, searchParams, string } from "@/lib/search-params";
 import { RlOneClient } from "@/rpc-client";
@@ -60,12 +61,16 @@ const columns: ReadonlyArray<Column<SalesOrderLine>> = [
   { header: "Status", cell: (l) => <StatusBadge status={l.status} /> },
 ];
 
+/** Without `prices.view` the server sends no line values. */
+const columnsWithoutPrices = columns.filter((c) => c.header !== "Value");
+
 function OrderLinesPage() {
   const search = Route.useSearch();
   const navigate = Route.useNavigate();
   const setSearch = (patch: Partial<typeof search>) =>
     navigate({ search: (prev) => ({ ...prev, ...patch }), replace: true });
 
+  const prices = useAccess().can("prices.view");
   const outstandingOnly = search.outstanding ?? true;
   const atom = RlOneClient.query("listOrderLines", {
     ...(search.customer ? { customerCode: search.customer.toUpperCase() } : {}),
@@ -128,7 +133,7 @@ function OrderLinesPage() {
             {(rows) => (
               <DataTable
                 rows={rows}
-                columns={columns}
+                columns={prices ? columns : columnsWithoutPrices}
                 rowKey={(l) => l.id}
                 limit={LIMIT}
                 empty="No order lines match."

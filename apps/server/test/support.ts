@@ -1,11 +1,19 @@
 import { PgClient } from "@effect/sql-pg";
-import { Authentication, CurrentUser, STAFF_USER_HEADER, StaffUser } from "@rl-one/domain";
+import {
+  Authentication,
+  CurrentUser,
+  type Role,
+  STAFF_USER_HEADER,
+  type StaffUser,
+  staffUserWithRoles,
+} from "@rl-one/domain";
 import * as Config from "effect/Config";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import { RpcClient } from "effect/rpc";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
+import { AuthenticationLive } from "../src/Authentication.ts";
 import { SharedLive } from "../src/shared/index.ts";
 
 /**
@@ -17,19 +25,46 @@ export const SqlLive = PgClient.layerConfig({ url: Config.Redacted("DATABASE_URL
 type Shared = Layer.Success<typeof SharedLive>;
 
 /** The member of staff domain tests run as. */
-export const testUser = new StaffUser({
-  id: "zz-test-user",
-  email: "zz-test@rlpackaging.ca",
-  name: "ZZ Test",
-});
+export const testUser = staffUserWithRoles(
+  {
+    id: "zz-test-user",
+    email: "zz-test@rlpackaging.ca",
+    name: "ZZ Test",
+  },
+  ["admin"],
+);
 
 /**
- * Signs every call in as `testUser`, so domain tests need no headers. Tests of sign-in
- * itself use the real `AuthenticationLive` with `signedIn` (customers.test.ts).
+ * Signs every call in as `testUser` (an admin), so domain tests need no headers. A call
+ * made `as(user)` runs as that user instead, through the real `AuthenticationLive`, so
+ * their permissions are enforced and handlers see them as `CurrentUser`.
  */
-export const TestAuthentication = Layer.succeed(Authentication, (effect) =>
-  Effect.provideService(effect, CurrentUser, testUser),
+export const TestAuthentication = Layer.effect(
+  Authentication,
+  Effect.gen(function* () {
+    const live = yield* Authentication.pipe(Effect.provide(AuthenticationLive));
+    return Authentication.of((effect, options) =>
+      options.headers[STAFF_USER_HEADER] === undefined
+        ? Effect.provideService(effect, CurrentUser, testUser)
+        : live(effect, options),
+    );
+  }),
 );
+
+/**
+ * Runs calls as a made-up member of staff holding `roles` (or as `user`), with their
+ * permissions enforced. `created_by` needs an `auth_user` row, so use it for reads and for
+ * writes expected to be refused; `testUser` has the row.
+ *
+ * ```ts
+ * const order = yield* client.getSalesOrder({ orderNo }).pipe(asRoles(["shopfloor"]));
+ * ```
+ */
+export const as = (user: StaffUser) =>
+  RpcClient.withHeaders({ [STAFF_USER_HEADER]: JSON.stringify(user) });
+
+export const asRoles = (roles: ReadonlyArray<Role>) =>
+  as(staffUserWithRoles({ id: testUser.id, email: testUser.email, name: testUser.name }, roles));
 
 /**
  * `testUser`'s Better Auth row, so `created_by` (a foreign key to `auth_user`) holds for

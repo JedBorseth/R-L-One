@@ -12,12 +12,12 @@ staff screen), `e2e` (a browser test), `done` (browser-tested with no gaps left)
 | | Programs | Share of in scope |
 | --- | ---: | ---: |
 | In scope (not `wont-build`) | 161 of 192 | |
-| Has an API | 109 | 68% |
-| Has a screen | 107 | 66% |
-| Browser-tested | 99 | 61% |
-| Done | 24 | 15% |
+| Has an API | 112 | 70% |
+| Has a screen | 110 | 68% |
+| Browser-tested | 102 | 63% |
+| Done | 25 | 16% |
 
-Plans: `phase-1` 107, `later` 52, `open` 2, `wont-build` 31.
+Plans: `phase-1` 110, `later` 49, `open` 2, `wont-build` 31.
 
 ## sales
 
@@ -257,6 +257,6 @@ Plans: `phase-1` 107, `later` 52, `open` 2, `wont-build` 31.
 | --- | --- | --- | --- | ---: | --- |
 | `PCKs014` | Lead Times | `open` | `none` | 0 | Sales and purchase lead times (both 0 at RL) have no home in Phase 1; decide whether RL One needs them, probably as system parameters (PCKs001). |
 | `PCKs001` | Maintain Parameters | `later` | `done` | 2 | System parameters belong with the costing engine, which is left for later (docs/api-phase-1.md, Estimating). Number sequences, which continue OrderlineBOX's document numbers at cut-over, are already in the API. |
-| `UTLm001` | Users | `later` | `none` | 0 | Roles, permissions and the audit log are left for later: any signed-in staff member can call any RPC today (docs/api-phase-1.md, docs/auth.md). Staff already sign in with Microsoft 365 (docs/auth.md). |
-| `UTLm002` | Programs | `later` | `none` | 0 | Roles, permissions and the audit log are left for later: any signed-in staff member can call any RPC today (docs/api-phase-1.md, docs/auth.md). |
-| `PCKs026` | Spec Pricing Access | `later` | `none` | 0 | Roles, permissions and the audit log are left for later: any signed-in staff member can call any RPC today (docs/api-phase-1.md, docs/auth.md). |
+| `UTLm001` | Users | `phase-1` | `e2e` | 4 | Per-user preferences are not kept: default printer and 'view prints immediately', language, default stock location, sales coordinator and maximum search results.; Restricted access hours (a start and end time a user may sign in between) are not supported.; The Authorise POs and Authorise Invoices flags have no RL One equivalent (both approval modules are off in OrderlineBOX). |
+| `UTLm002` | Programs | `phase-1` | `e2e` | 2 | Programs have no attached help document. |
+| `PCKs026` | Spec Pricing Access | `phase-1` | `done` | 5 |  |

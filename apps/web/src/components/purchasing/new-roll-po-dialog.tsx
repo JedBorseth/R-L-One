@@ -60,6 +60,10 @@ interface DraftLine {
 
 const toIsoDate = Schema.decodeUnknownSync(IsoDate);
 
+/** A roll part's cost per lb as a price per ton; none when it has no cost or it's hidden. */
+const perTonOf = (costPerLb: number | null | undefined) =>
+  costPerLb ? costPerLb * LB_PER_TON : undefined;
+
 /** The pounds a line orders, from what was typed in its unit. */
 const poundsOf = (line: DraftLine, roll: RollSpec | undefined) => {
   const amount = line.amount ?? 0;
@@ -215,11 +219,7 @@ function NewRollPoBody({ onDone }: { readonly onDone: () => void }) {
                   onValueChange={(partId) =>
                     setLine(line.key, {
                       partId,
-                      perTon:
-                        line.perTon ??
-                        (byId.get(partId)?.sheetCost
-                          ? byId.get(partId)!.sheetCost * LB_PER_TON
-                          : undefined),
+                      perTon: line.perTon ?? perTonOf(byId.get(partId)?.sheetCost),
                     })
                   }
                 >

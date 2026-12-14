@@ -1,7 +1,9 @@
 import { env, waitUntil } from "cloudflare:workers";
+import type { AccessStatus, Permission, Role } from "@rl-one/domain";
 import { betterAuth } from "better-auth";
 import { getSessionCookie } from "better-auth/cookies";
 import { Pool } from "pg";
+import { lookUpAccess, previewRoleFrom } from "./access.ts";
 import { authOptions, type MicrosoftConfig } from "./auth-options.ts";
 
 /**
@@ -36,10 +38,10 @@ export type Auth = ReturnType<typeof makeAuth>;
  * connection if Better Auth actually queries (a valid cookie cache needs none),
  * and it is closed once the response has gone out.
  */
-export const withAuth = async <A>(use: (auth: Auth) => Promise<A>): Promise<A> => {
+export const withAuth = async <A>(use: (auth: Auth, pool: Pool) => Promise<A>): Promise<A> => {
   const pool = new Pool({ connectionString: env.HYPERDRIVE.connectionString, max: 2 });
   try {
-    return await use(makeAuth(pool));
+    return await use(makeAuth(pool), pool);
   } finally {
     waitUntil(pool.end().catch(() => undefined));
   }
@@ -49,17 +51,30 @@ export interface SessionUser {
   readonly id: string;
   readonly email: string;
   readonly name: string;
+  readonly status: AccessStatus;
+  /** The roles they hold (their own, even while previewing). */
+  readonly roles: ReadonlyArray<Role>;
+  /** What they may do now: their roles' permissions, or the previewed role's. */
+  readonly permissions: ReadonlyArray<Permission>;
+  /** Set while an admin previews RL One as this role. */
+  readonly previewRole?: Role;
 }
 
 /**
- * The signed-in user for these request headers, or `null`. Without a session
- * cookie there is nothing to check, so it answers without building Better Auth
- * or touching the database (Better Auth would return `null` too).
+ * The signed-in user for these request headers, with what they may do, or `null`.
+ * Without a session cookie there is nothing to check, so it answers without
+ * building Better Auth or touching the database (Better Auth would return `null`
+ * too). With one, it also reads the user's roles and disabled flag every time
+ * (`lookUpAccess`), so a role change or a disable takes effect on the next request
+ * rather than when the session cookie cache expires.
  */
 export const sessionUserFor = async (headers: Headers): Promise<SessionUser | null> => {
   if (getSessionCookie(headers) === null) return null;
-  const session = await withAuth((auth) => auth.api.getSession({ headers }));
-  if (!session) return null;
-  const { id, email, name } = session.user;
-  return { id, email, name };
+  return withAuth(async (auth, pool) => {
+    const session = await auth.api.getSession({ headers });
+    if (!session) return null;
+    const { id, email, name } = session.user;
+    const access = await lookUpAccess(pool, { id, email }, previewRoleFrom(headers));
+    return { id, email, name, ...access };
+  });
 };

@@ -5,6 +5,7 @@ import { CheckboxFilter, FilterBar, SearchFilter } from "@/components/filters";
 import { JobLink, PartLink } from "@/components/links";
 import { Page, Section } from "@/components/page";
 import { QueryView } from "@/components/query-view";
+import { useAccess } from "@/lib/access";
 import { dateTime, money, price, qty, text } from "@/lib/format";
 import { boolean, number, searchParams, string } from "@/lib/search-params";
 import { RlOneClient } from "@/rpc-client";
@@ -32,11 +33,18 @@ const columns: ReadonlyArray<Column<StockPallet>> = [
   { header: "Reference", cell: (p) => text(p.reference) },
   { header: "Quantity", cell: (p) => qty(p.quantity), numeric: true },
   { header: "Unit cost", cell: (p) => price(p.unitCost), numeric: true },
-  { header: "Value", cell: (p) => money(p.quantity * p.unitCost), numeric: true },
+  {
+    header: "Value",
+    cell: (p) => money(p.unitCost === null ? null : p.quantity * p.unitCost),
+    numeric: true,
+  },
   { header: "Job", cell: (p) => (p.worksOrderNo ? <JobLink woNo={p.worksOrderNo} /> : "Free") },
   { header: "Created", cell: (p) => dateTime(p.createdAt) },
   { header: "Closed", cell: (p) => dateTime(p.closedAt) },
 ];
+
+/** Columns for staff who can't see costs. */
+const columnsWithoutCosts = columns.filter((c) => c.header !== "Unit cost" && c.header !== "Value");
 
 const positiveInt = (value: string) => {
   const n = Number(value);
@@ -44,6 +52,7 @@ const positiveInt = (value: string) => {
 };
 
 function PalletsPage() {
+  const showCosts = useAccess().can("costs.view");
   const search = Route.useSearch();
   const navigate = Route.useNavigate();
   const setSearch = (patch: Partial<typeof search>) =>
@@ -99,7 +108,7 @@ function PalletsPage() {
             {(pallets) => (
               <DataTable
                 rows={pallets}
-                columns={columns}
+                columns={showCosts ? columns : columnsWithoutCosts}
                 rowKey={(p) => p.id}
                 limit={LIMIT}
                 empty="No pallets match."

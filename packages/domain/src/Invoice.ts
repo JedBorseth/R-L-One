@@ -33,7 +33,11 @@ export type InvoiceType = typeof InvoiceType.Type;
 export const InvoiceStatus = Schema.Literals(["pending", "issued", "posted", "void"]);
 export type InvoiceStatus = typeof InvoiceStatus.Type;
 
-/** One line of an invoice or credit note. Money on credit notes is positive; the type gives the sign. */
+/**
+ * One line of an invoice or credit note. Money on credit notes is positive; the type gives
+ * the sign. Price, goods and tax are null for staff without `prices.view`; the cost without
+ * `costs.view`.
+ */
 export const InvoiceLine = Schema.Struct({
   id: RowId,
   lineNo: RowId,
@@ -47,13 +51,13 @@ export const InvoiceLine = Schema.Struct({
   partNo: Schema.NullOr(Schema.String),
   description: Schema.String,
   quantity: Schema.Number,
-  price: Schema.Number,
+  price: Schema.NullOr(Schema.Number),
   priceUnitCode: Schema.String,
-  goodsValue: Schema.Number,
+  goodsValue: Schema.NullOr(Schema.Number),
   taxCode: Schema.NullOr(Schema.String),
   taxRatePct: Schema.Number,
-  taxValue: Schema.Number,
-  costPrice: Schema.Number,
+  taxValue: Schema.NullOr(Schema.Number),
+  costPrice: Schema.NullOr(Schema.Number),
   isCharge: Schema.Boolean,
   /** Percentage added to the priced value (SOPe002 'Plussage'). */
   plussagePct: Schema.Number,
@@ -80,9 +84,10 @@ export const InvoiceSummary = Schema.Struct({
   creditedInvoiceNo: Schema.NullOr(RowId),
   customerPo: Schema.String,
   currencyCode: Schema.String,
-  goodsTotal: Schema.Number,
-  taxTotal: Schema.Number,
-  total: Schema.Number,
+  /** The totals are null for staff without `prices.view`. */
+  goodsTotal: Schema.NullOr(Schema.Number),
+  taxTotal: Schema.NullOr(Schema.Number),
+  total: Schema.NullOr(Schema.Number),
   issuedAt: Schema.NullOr(Schema.Date),
   postedAt: Schema.NullOr(Schema.Date),
   postingRef: Schema.String,
@@ -92,8 +97,8 @@ export const InvoiceSummary = Schema.Struct({
   emailInvoices: Schema.Boolean,
   /** Goods lines (charges not counted). */
   itemCount: Schema.Int,
-  /** The part of `goodsTotal` that is charges (pallets, carriage, tooling). */
-  chargesTotal: Schema.Number,
+  /** The part of `goodsTotal` that is charges (pallets, carriage, tooling); `null` without `prices.view`. */
+  chargesTotal: Schema.NullOr(Schema.Number),
 });
 export type InvoiceSummary = typeof InvoiceSummary.Type;
 
@@ -106,9 +111,9 @@ export const InvoiceTax = Schema.Struct({
   /** "GST", "PST", or the tax code's description ("HST 13%"); "No tax" without a code. */
   name: Schema.String,
   ratePct: Schema.Number,
-  /** The goods the tax was charged on. */
-  goodsValue: Schema.Number,
-  taxValue: Schema.Number,
+  /** The goods the tax was charged on; with the tax, null for staff without `prices.view`. */
+  goodsValue: Schema.NullOr(Schema.Number),
+  taxValue: Schema.NullOr(Schema.Number),
   /** Registration number to print with it; empty when none is set. */
   registrationNo: Schema.String,
 });

@@ -15,6 +15,7 @@ import {
 } from "@/components/specs/sample-dialogs";
 import { StatusBadge } from "@/components/status-badge";
 import { Button } from "@/components/ui/button";
+import { useAccess } from "@/lib/access";
 import { date, qty, text } from "@/lib/format";
 import { literal, searchParams, string } from "@/lib/search-params";
 import { specSamplesQuery } from "@/rpc/specs";
@@ -31,8 +32,9 @@ export const Route = createFileRoute("/_staff/samples")({
   component: SamplesPage,
 });
 
+/** `onReply` is omitted for users who can't record replies. */
 const sampleColumns = (
-  onReply: (sample: SpecSample) => void,
+  onReply: ((sample: SpecSample) => void) | undefined,
 ): ReadonlyArray<Column<SpecSample>> => [
   { header: "Spec", cell: (s) => <SpecLink specNo={s.specNo} versionNo={s.versionNo} /> },
   { header: "Sample", cell: (s) => s.sampleNo, numeric: true },
@@ -45,7 +47,11 @@ const sampleColumns = (
     header: "Reply",
     cell: (s) =>
       s.status === "pending" ? (
-        <RecordReplyButton sample={s} onClick={onReply} />
+        onReply ? (
+          <RecordReplyButton sample={s} onClick={onReply} />
+        ) : (
+          "Awaiting reply"
+        )
       ) : s.repliedOn ? (
         `${date(s.repliedOn)} · ${text(s.repliedBy)}: ${text(s.replyNotes)}`
       ) : (
@@ -63,7 +69,8 @@ function SamplesPage() {
 
   const [creating, setCreating] = useState(false);
   const [replying, setReplying] = useState<SpecSample | null>(null);
-  const columns = sampleColumns(setReplying);
+  const { canCall } = useAccess();
+  const columns = sampleColumns(canCall("replySpecSample") ? setReplying : undefined);
 
   const atom = specSamplesQuery({
     ...(search.status ? { status: search.status } : {}),
@@ -76,10 +83,12 @@ function SamplesPage() {
       title="Samples"
       description="Sample requests and the customer's reply to each."
       actions={
-        <Button onClick={() => setCreating(true)}>
-          <PlusIcon />
-          New sample request
-        </Button>
+        canCall("createSpecSample") ? (
+          <Button onClick={() => setCreating(true)}>
+            <PlusIcon />
+            New sample request
+          </Button>
+        ) : undefined
       }
     >
       <NewSampleDialog open={creating} onOpenChange={setCreating} />

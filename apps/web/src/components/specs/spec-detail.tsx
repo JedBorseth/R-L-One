@@ -12,6 +12,7 @@ import { PinIcon } from "lucide-react";
 import type { ReactNode } from "react";
 import { Code } from "@/components/app/page";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
+import { useAccess } from "@/lib/access";
 import { formatDate, formatInteger, formatMoney, formatNumber } from "@/lib/format";
 import { scoresInches, scoresMm } from "@/lib/units";
 import { cn } from "@/lib/utils";
@@ -164,7 +165,10 @@ function None({ children = "—" }: { readonly children?: ReactNode }) {
   return <span className="text-muted-foreground/60">{children}</span>;
 }
 
-/** Quantity-break price list. */
+/**
+ * Quantity-break price list. Cost and markup show only with `costs.view`, the price only with
+ * `prices.view` (the server sends them null otherwise).
+ */
 export function QtyBreaks({
   breaks,
   priceUnitCode,
@@ -172,6 +176,9 @@ export function QtyBreaks({
   readonly breaks: ReadonlyArray<SpecQtyBreak>;
   readonly priceUnitCode: string;
 }) {
+  const { can } = useAccess();
+  const showCosts = can("costs.view");
+  const showPrices = can("prices.view");
   if (breaks.length === 0) return <SectionEmpty>No prices set yet.</SectionEmpty>;
   return (
     <div className="overflow-hidden rounded-lg border">
@@ -179,45 +186,55 @@ export function QtyBreaks({
         <thead className="bg-muted/40 text-muted-foreground text-xs">
           <tr>
             <th className="h-8 px-3 text-left font-medium">Quantity</th>
-            <th className="h-8 px-3 text-right font-medium">Cost / 1,000</th>
-            <th className="h-8 px-3 text-right font-medium">Markup</th>
-            <th className="h-8 px-3 text-right font-medium">
-              Price {priceUnitCode === "THO" ? "/ 1,000" : "each"}
-            </th>
-            <th className="h-8 px-3 text-right font-medium">Min. order</th>
+            {showCosts && <th className="h-8 px-3 text-right font-medium">Cost / 1,000</th>}
+            {showCosts && <th className="h-8 px-3 text-right font-medium">Markup</th>}
+            {showPrices && (
+              <th className="h-8 px-3 text-right font-medium">
+                Price {priceUnitCode === "THO" ? "/ 1,000" : "each"}
+              </th>
+            )}
+            {showPrices && <th className="h-8 px-3 text-right font-medium">Min. order</th>}
           </tr>
         </thead>
         <tbody className="tabular">
           {breaks.map((b) => (
             <tr key={b.seq} className="border-t">
               <td className="h-9 px-3 font-medium">{formatInteger(b.quantity)}+</td>
-              <td className="text-muted-foreground h-9 px-3 text-right">
-                {b.totalCostPer1000 !== null ? formatMoney(b.totalCostPer1000) : "—"}
-              </td>
-              <td className="text-muted-foreground h-9 px-3 text-right">
-                {b.markupPct !== null ? `${formatNumber(b.markupPct)}%` : "—"}
-              </td>
-              <td className="h-9 px-3 text-right font-medium">
-                <span className="inline-flex items-center gap-1.5">
-                  {b.priceFixed && (
-                    <Tooltip>
-                      <TooltipTrigger asChild>
-                        <PinIcon
-                          className="text-muted-foreground size-3"
-                          aria-label="Fixed price"
-                        />
-                      </TooltipTrigger>
-                      <TooltipContent>Fixed: a recost keeps this price</TooltipContent>
-                    </Tooltip>
-                  )}
-                  {b.priceEach !== null
-                    ? formatMoney(priceUnitCode === "THO" ? b.priceEach * 1000 : b.priceEach)
-                    : "—"}
-                </span>
-              </td>
-              <td className="text-muted-foreground h-9 px-3 text-right">
-                {b.minOrderValue !== null ? formatMoney(b.minOrderValue) : "—"}
-              </td>
+              {showCosts && (
+                <td className="text-muted-foreground h-9 px-3 text-right">
+                  {b.totalCostPer1000 !== null ? formatMoney(b.totalCostPer1000) : "—"}
+                </td>
+              )}
+              {showCosts && (
+                <td className="text-muted-foreground h-9 px-3 text-right">
+                  {b.markupPct !== null ? `${formatNumber(b.markupPct)}%` : "—"}
+                </td>
+              )}
+              {showPrices && (
+                <td className="h-9 px-3 text-right font-medium">
+                  <span className="inline-flex items-center gap-1.5">
+                    {b.priceFixed && (
+                      <Tooltip>
+                        <TooltipTrigger asChild>
+                          <PinIcon
+                            className="text-muted-foreground size-3"
+                            aria-label="Fixed price"
+                          />
+                        </TooltipTrigger>
+                        <TooltipContent>Fixed: a recost keeps this price</TooltipContent>
+                      </Tooltip>
+                    )}
+                    {b.priceEach !== null
+                      ? formatMoney(priceUnitCode === "THO" ? b.priceEach * 1000 : b.priceEach)
+                      : "—"}
+                  </span>
+                </td>
+              )}
+              {showPrices && (
+                <td className="text-muted-foreground h-9 px-3 text-right">
+                  {b.minOrderValue !== null ? formatMoney(b.minOrderValue) : "—"}
+                </td>
+              )}
             </tr>
           ))}
         </tbody>
@@ -311,12 +328,15 @@ export function SpecCharges({ charges }: { readonly charges: ReadonlyArray<SpecC
       {charges.map((c) => (
         <li key={c.id} className="flex items-center justify-between gap-3 py-1.5 text-sm">
           <span className="truncate">{c.description}</span>
-          <span className="font-medium tabular">
-            {formatMoney(c.price)}{" "}
-            <span className="text-muted-foreground text-xs font-normal">
-              {c.unitCode === "LOT" ? "per order" : c.unitCode === "EAC" ? "each" : c.unitCode}
+          {/* Null for users without `prices.view`. */}
+          {c.price !== null && (
+            <span className="font-medium tabular">
+              {formatMoney(c.price)}{" "}
+              <span className="text-muted-foreground text-xs font-normal">
+                {c.unitCode === "LOT" ? "per order" : c.unitCode === "EAC" ? "each" : c.unitCode}
+              </span>
             </span>
-          </span>
+          )}
         </li>
       ))}
     </ul>

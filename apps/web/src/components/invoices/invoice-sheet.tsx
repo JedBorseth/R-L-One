@@ -16,6 +16,7 @@ import { Code, EmptyMessage } from "@/components/app/page";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from "@/components/ui/sheet";
 import { Skeleton } from "@/components/ui/skeleton";
+import { useAccess } from "@/lib/access";
 import { formatDate, formatMoney, formatNumber } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { invoiceAtom, invoiceCustomerAtom } from "@/rpc/invoices";
@@ -97,6 +98,7 @@ function InvoiceView({
   readonly onOpenInvoice: (invoiceNo: number) => void;
 }) {
   const [action, setAction] = useState<"issue" | "post" | null>(null);
+  const { canCall } = useAccess();
   const credit = invoice.type === "credit_note";
   const docLabel = typeMeta[invoice.type].label;
 
@@ -136,13 +138,13 @@ function InvoiceView({
                 Print
               </Link>
             </Button>
-            {invoice.status === "pending" && (
+            {invoice.status === "pending" && canCall("issueInvoices") && (
               <Button size="sm" variant="outline" onClick={() => setAction("issue")}>
                 <SendIcon />
                 Issue
               </Button>
             )}
-            {invoice.status === "issued" && (
+            {invoice.status === "issued" && canCall("markInvoicesPosted") && (
               <Button size="sm" variant="outline" onClick={() => setAction("post")}>
                 <BookCheckIcon />
                 Mark posted
@@ -355,8 +357,8 @@ function taxSummary(lines: ReadonlyArray<InvoiceLine>) {
     const code = line.taxCode ?? "—";
     const key = `${code}@${line.taxRatePct}`;
     const g = groups.get(key) ?? { code, rate: line.taxRatePct, goods: 0, tax: 0 };
-    g.goods += line.goodsValue;
-    g.tax += line.taxValue;
+    g.goods += line.goodsValue ?? 0;
+    g.tax += line.taxValue ?? 0;
     groups.set(key, g);
   }
   return Array.from(groups.values()).sort((a, b) => b.rate - a.rate);
@@ -364,7 +366,8 @@ function taxSummary(lines: ReadonlyArray<InvoiceLine>) {
 
 function Totals({ invoice }: { readonly invoice: InvoiceDetail }) {
   const credit = invoice.type === "credit_note";
-  const taxes = taxSummary(invoice.lines);
+  // Staff without prices.view get no amounts: the tax lines would only be dashes.
+  const taxes = invoice.taxTotal === null ? [] : taxSummary(invoice.lines);
   return (
     <section>
       <SectionTitle>Summary</SectionTitle>

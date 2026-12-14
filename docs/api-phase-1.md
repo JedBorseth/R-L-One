@@ -33,10 +33,12 @@ each old program did. "Left for later" at the end lists what Phase 1 does not bu
   (`perValue` 0), whose price is the line's value whatever the quantity.
 - **Codes.** Fields that name a reference code (rep, unit, tax code, ...) are checked with
   `References.check` and fail with `UnknownReference { field, value }`.
-- **Sign-in.** Every group is staff-only (`.middleware(Authentication)`) and fails with
-  `Unauthorized` without a signed-in user; handlers can read `CurrentUser`. The one exception
-  is `OrderStatusRpcs`, the customers' order-status page, which a token opens
-  ([auth.md](auth.md)).
+- **Sign-in and permissions.** Every group is staff-only (`.middleware(Authentication)`) and
+  fails with `Unauthorized` without a signed-in user. `RPC_PERMISSIONS`
+  (`packages/domain/src/RpcPermissions.ts`) names the permission each RPC needs; a caller
+  without it gets `Forbidden { permission }`. Handlers can read `CurrentUser`, including its
+  `permissions`. [auth.md](auth.md) describes roles. The one exception is `OrderStatusRpcs`,
+  the customers' order-status page, which a token opens instead of a sign-in.
 - **Errors.** Shared tagged errors in `Common.ts`: `NotFound`, `UnknownReference`,
   `InvalidState`, `ValidationFailed`, `AlreadyExists`, `InsufficientStock`. Database faults are
   defects.
@@ -350,7 +352,9 @@ for it (`useComponentStock`, default true). docs/orderline-departures.md, "Kits"
 ### Overview figures: `SummaryRpcs`
 
 Counts and totals the dashboard, the order book and the invoice register show, worked out by
-the database so those screens don't list every order or invoice to add them up in the browser.
+the database so those screens don't list every order or invoice to add them up in the browser. For
+staff without `prices.view` the money figures are zero and the register's amounts blank;
+the counts stay.
 
 | RPC | What |
 | --- | --- |
@@ -371,6 +375,18 @@ it corrects. The screens print and export CSV.
 | `productionEfficiency` | Production Efficiency (`WIPp028`): the same lines with the route's standard setup and run time, and each machine's working hours from the calendar; by machine or cost centre. |
 | `productionValuation` | Production Valuation (`PCKp063`): standard machine and crew hours per machine and job, valued at the machine's labour and fixed overhead rates; setup with one person or the full crew. |
 
+### Users and roles: `AccessRpcs`
+
+Who may use RL One and what they may do. Every RPC needs `users.manage`. Roles are fixed in
+`packages/domain/src/Permissions.ts`; see [auth.md](auth.md).
+
+| RPC | Purpose |
+| --- | --- |
+| `listStaffMembers` | Everyone who has signed in, with roles, status (active, pending, disabled), last seen and open sessions. |
+| `setStaffRoles` | Replace a user's roles. Refuses removing your own admin role or the last active admin. |
+| `setStaffDisabled` | Disable a user (ending their sessions) or re-enable them. Refuses disabling yourself or the last active admin. |
+| `listAccessAudit` | Every grant, revoke, disable and enable, newest first, optionally for one user. |
+
 ## Left for later
 
 What Phase 1 does not build, and why. Each needs the owner's answers in the open questions of
@@ -378,11 +394,10 @@ the functional specs, or depends on something Phase 1 lays down.
 
 **Cross-cutting**
 
-- **Roles, permissions and an audit log** (`UTLm001`/`UTLm002`, `PCKs026`). Every group
-  requires a signed-in member of staff ([auth.md](auth.md)), but any member of staff can call
-  any RPC: who may approve prices, issue invoices or adjust stock is not enforced yet.
-  Documents say who created them (`created_by`); who changed them later is not recorded, and
-  there is no audit log beyond the stock ledger.
+- **A general audit log.** Roles and permissions are enforced (`AccessRpcs`, [auth.md](auth.md))
+  and every change to someone's access is logged. Documents say who created them
+  (`created_by`); who changed them later is not recorded, and there is no audit log beyond the
+  stock ledger and access changes.
 - **Documents and email** (POs, `PCKz002`). Phase 1 stores the data each document prints;
   rendering PDFs and sending email come later. Quotations, job sheets and pallet labels
   (`PCKp007`, both from `getJobSheet`), order acknowledgements (`getOrderAcknowledgement`),

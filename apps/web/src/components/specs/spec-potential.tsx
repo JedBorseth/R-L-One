@@ -17,7 +17,14 @@ import { setSpecPotentialValueMutation, specsKey } from "@/rpc/specs";
  * The spec's potential value: what its business is estimated to be worth a year (go-live
  * questionnaire S4). It belongs to the spec, so every version shows the same figure.
  */
-export function SpecPotentialValue({ spec }: { readonly spec: SpecDetail }) {
+export function SpecPotentialValue({
+  spec,
+  canEdit,
+}: {
+  readonly spec: SpecDetail;
+  /** The user may set it (`setSpecPotentialValue`). */
+  readonly canEdit: boolean;
+}) {
   const save = useAtomSet(setSpecPotentialValueMutation, { mode: "promiseExit" });
   const [editing, setEditing] = useState(false);
   const [value, setValue] = useState("");
@@ -57,6 +64,7 @@ export function SpecPotentialValue({ spec }: { readonly spec: SpecDetail }) {
       title="Potential value"
       description="Estimated value of this spec's business a year"
       action={
+        canEdit &&
         !editing && (
           <Button size="sm" variant="ghost" onClick={start} aria-label="Edit potential value">
             <PencilIcon />

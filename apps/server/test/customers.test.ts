@@ -5,7 +5,7 @@ import { RpcTest } from "effect/rpc";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 import { CustomerHandlers } from "../src/customers/handlers.ts";
-import { fixtures, testLayer, testUser, zz } from "./support.ts";
+import { asRoles, fixtures, testLayer, testUser, zz } from "./support.ts";
 
 const newCode = (prefix = "C") => zz(prefix) as CustomerCode;
 const date = (s: string) => s as IsoDate;
@@ -34,6 +34,17 @@ layer(testLayer(CustomerHandlers))("customer RPCs", (it) => {
 
       const found = yield* client.listCustomers({ search: code.toLowerCase() });
       expect(found.map((c) => c.code)).toEqual([code]);
+    }),
+  );
+
+  it.effect("lets read-only staff list customers but not create them", () =>
+    Effect.gen(function* () {
+      const client = yield* RpcTest.makeClient(CustomerRpcs);
+      yield* client.listCustomers({}).pipe(asRoles(["readonly"]));
+      const error = yield* client
+        .createCustomer({ code: newCode(), name: "Nope" })
+        .pipe(asRoles(["readonly"]), Effect.flip);
+      expect(error).toMatchObject({ _tag: "Forbidden", permission: "sales.edit" });
     }),
   );
 

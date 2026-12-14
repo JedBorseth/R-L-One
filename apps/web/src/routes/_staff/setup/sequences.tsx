@@ -20,6 +20,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import { useAccess } from "@/lib/access";
 import { describeError } from "@/lib/errors";
 import { label } from "@/lib/format";
 import { sequencesKey, setNumberSequenceMutation } from "@/rpc/setup";
@@ -50,6 +51,7 @@ function SequencesPage() {
     reactivityKeys: [sequencesKey],
   });
   const [raising, setRaising] = useState<NumberSequence | null>(null);
+  const canRaise = useAccess().canCall("setNumberSequence");
 
   const columns: ReadonlyArray<Column<NumberSequence>> = [
     { header: "Series", cell: (s) => seriesName(s.name) },
@@ -63,19 +65,23 @@ function SequencesPage() {
       cell: (s) => (s.maxValue === null ? "—" : <span className="font-mono">{s.maxValue}</span>),
       numeric: true,
     },
-    {
-      header: "",
-      cell: (s) => (
-        <Button
-          variant="outline"
-          size="sm"
-          aria-label={`Raise ${seriesName(s.name)}`}
-          onClick={() => setRaising(s)}
-        >
-          Raise
-        </Button>
-      ),
-    },
+    ...(canRaise
+      ? [
+          {
+            header: "",
+            cell: (s: NumberSequence) => (
+              <Button
+                variant="outline"
+                size="sm"
+                aria-label={`Raise ${seriesName(s.name)}`}
+                onClick={() => setRaising(s)}
+              >
+                Raise
+              </Button>
+            ),
+          },
+        ]
+      : []),
   ];
 
   return (

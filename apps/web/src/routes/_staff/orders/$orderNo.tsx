@@ -53,6 +53,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
+import { useAccess } from "@/lib/access";
 import {
   dateTime,
   daysBetween,
@@ -130,21 +131,40 @@ function OrderNotFound({ orderNo }: { readonly orderNo: string }) {
 const isLineLate = (line: SalesOrderLine) =>
   line.status === "open" && line.outstandingQty > 0 && daysBetween(todayIso(), line.dueOn) < 0;
 
+/**
+ * How much of the order is still to ship, by value, or by quantity for staff who can't see
+ * prices (the server sends them no line values).
+ */
+const orderFigures = (lines: ReadonlyArray<SalesOrderLine>, prices: boolean) => {
+  const live = lines.filter((l) => l.status !== "cancelled");
+  const open = live.filter((l) => l.status === "open");
+  const sum = (rows: ReadonlyArray<SalesOrderLine>, f: (l: SalesOrderLine) => number) =>
+    rows.reduce((s, l) => s + f(l), 0);
+  const total = prices ? sum(live, (l) => l.lineValue ?? 0) : sum(live, (l) => l.quantity);
+  const outstanding = prices
+    ? sum(open, (l) => (l.quantity > 0 ? ((l.lineValue ?? 0) * l.outstandingQty) / l.quantity : 0))
+    : sum(open, (l) => l.outstandingQty);
+  return {
+    live,
+    total,
+    outstanding,
+    shippedPct: total > 0 ? (total - outstanding) / total : 0,
+  };
+};
+
 function OrderDetail({ order }: { readonly order: SalesOrder }) {
-  const live = order.lines.filter((l) => l.status !== "cancelled");
-  const orderValue = live.reduce((s, l) => s + l.lineValue, 0);
-  const outstandingValue = live
-    .filter((l) => l.status === "open")
-    .reduce((s, l) => s + (l.quantity > 0 ? (l.lineValue * l.outstandingQty) / l.quantity : 0), 0);
-  const chargesValue = order.charges.reduce((s, c) => s + c.value, 0);
+  const { can, canCall } = useAccess();
+  const prices = can("prices.view");
+  const { live, total, outstanding, shippedPct } = orderFigures(order.lines, prices);
+  const chargesValue = order.charges.reduce((s, c) => s + (c.value ?? 0), 0);
   const openLines = order.lines.filter((l) => l.status === "open");
   const late = openLines.some(isLineLate);
   const nextDue = openLines
     .filter((l) => l.outstandingQty > 0)
     .map((l) => l.dueOn)
     .sort()[0];
-  const shippedPct = orderValue > 0 ? (orderValue - outstandingValue) / orderValue : 0;
   const [editingPo, setEditingPo] = useState(false);
+  const canEditPo = canCall("updateSalesOrder") && order.status !== "cancelled";
 
   return (
     <Page>
@@ -190,11 +210,20 @@ function OrderDetail({ order }: { readonly order: SalesOrder }) {
       />
 
       <div className="bg-card shadow-card grid grid-cols-2 divide-y rounded-xl sm:divide-y-0 lg:grid-cols-4 lg:divide-x [&>*]:border-border/70">
-        <Figure label="Order value" value={formatMoney(orderValue)}>
-          {live.length} line{live.length === 1 ? "" : "s"}
-          {chargesValue !== 0 && <> + {formatMoney(chargesValue)} charges</>}
-        </Figure>
-        <Figure label="Outstanding" value={formatMoney(outstandingValue)}>
+        {prices ? (
+          <Figure label="Order value" value={formatMoney(total)}>
+            {live.length} line{live.length === 1 ? "" : "s"}
+            {chargesValue !== 0 && <> + {formatMoney(chargesValue)} charges</>}
+          </Figure>
+        ) : (
+          <Figure label="Ordered" value={formatInteger(total)}>
+            pieces on {live.length} line{live.length === 1 ? "" : "s"}
+          </Figure>
+        )}
+        <Figure
+          label="Outstanding"
+          value={prices ? formatMoney(outstanding) : `${formatInteger(outstanding)} pcs`}
+        >
           <div className="flex items-center gap-2">
             <ShippedBar shipped={shippedPct * 100} total={100} className="w-20" />
             <span>{Math.round(shippedPct * 100)}% shipped</span>
@@ -223,7 +252,13 @@ function OrderDetail({ order }: { readonly order: SalesOrder }) {
         </Figure>
       </div>
 
-      <LinesPanel lines={order.lines} />
+      <LinesPanel
+        lines={order.lines}
+        prices={prices}
+        actions={
+          (canCall("cancelOrderLine") || canCall("amendOrderLine")) && order.status !== "cancelled"
+        }
+      />
       {order.amendments.length > 0 && <AmendmentsPanel amendments={order.amendments} />}
       <OrderKits orderNo={order.orderNo} />
 
@@ -252,7 +287,7 @@ function OrderDetail({ order }: { readonly order: SalesOrder }) {
               <Term label="Customer PO">
                 <span className="inline-flex items-center justify-end gap-1">
                   {order.customerPo || <Muted>None</Muted>}
-                  {order.status !== "cancelled" && (
+                  {canEditPo && (
                     <Button
                       variant="ghost"
                       size="icon-sm"
@@ -283,7 +318,7 @@ function OrderDetail({ order }: { readonly order: SalesOrder }) {
           </Panel>
           {order.status !== "cancelled" && <StatusLinksPanel scope={{ orderNo: order.orderNo }} />}
           <ChargesPanel order={order} />
-          <EditPoDialog order={order} open={editingPo} onOpenChange={setEditingPo} />
+          {canEditPo && <EditPoDialog order={order} open={editingPo} onOpenChange={setEditingPo} />}
           <Panel title="Special instructions">
             {order.specialInstructions ? (
               <p className="text-sm leading-relaxed whitespace-pre-line">
@@ -481,12 +516,25 @@ function OrderKits({ orderNo }: { readonly orderNo: number }) {
   );
 }
 
-function LinesPanel({ lines }: { readonly lines: ReadonlyArray<SalesOrderLine> }) {
+function LinesPanel({
+  lines,
+  prices,
+  actions,
+}: {
+  readonly lines: ReadonlyArray<SalesOrderLine>;
+  /** The user sees selling prices; without, the price and value columns are hidden. */
+  readonly prices: boolean;
+  /** The user can cancel lines. */
+  readonly actions: boolean;
+}) {
   const table = useDataTable({
     data: lines,
     columns: lineColumns,
     pageSize: 200,
     getRowId: (l) => String(l.id),
+    initialState: {
+      columnVisibility: { price: prices, lineValue: prices, actions },
+    },
   });
   return (
     <Panel
@@ -505,10 +553,16 @@ function LineActions({ line }: { readonly line: SalesOrderLine }) {
   const [confirming, setConfirming] = useState(false);
   const [rollingBack, setRollingBack] = useState(false);
   const canCancel = line.status === "open" && line.despatchedQty === 0;
+  const { canCall } = useAccess();
+  const mayRollBack = canCall("rollBackOrderLinePrices");
+  const mayCancel = canCall("cancelOrderLine");
   const canRollBack =
-    line.status === "open" && line.priceIncreaseId !== null && line.preIncreasePrice !== null;
+    mayRollBack &&
+    line.status === "open" &&
+    line.priceIncreaseId !== null &&
+    line.preIncreasePrice !== null;
   const [amending, setAmending] = useState(false);
-  const canAmend = line.status === "open";
+  const canAmend = line.status === "open" && canCall("amendOrderLine");
   return (
     <>
       <DropdownMenu>
@@ -531,31 +585,37 @@ function LineActions({ line }: { readonly line: SalesOrderLine }) {
               </Link>
             </DropdownMenuItem>
           )}
-          <DropdownMenuItem disabled={!canAmend} onSelect={() => setAmending(true)}>
-            <PencilIcon />
-            Amend quantity, date or price…
-          </DropdownMenuItem>
+          {canCall("amendOrderLine") && (
+            <DropdownMenuItem disabled={!canAmend} onSelect={() => setAmending(true)}>
+              <PencilIcon />
+              Amend quantity, date or price…
+            </DropdownMenuItem>
+          )}
           {canRollBack && (
             <DropdownMenuItem onSelect={() => setRollingBack(true)}>
               <Undo2Icon />
               Roll back price increase…
             </DropdownMenuItem>
           )}
-          <DropdownMenuItem
-            variant="destructive"
-            disabled={!canCancel}
-            onSelect={() => setConfirming(true)}
-          >
-            <XCircleIcon />
-            {canCancel
-              ? "Cancel line…"
-              : line.status !== "open"
-                ? `Line is ${line.status}`
-                : "Part shipped: can't cancel"}
-          </DropdownMenuItem>
+          {mayCancel && (
+            <DropdownMenuItem
+              variant="destructive"
+              disabled={!canCancel}
+              onSelect={() => setConfirming(true)}
+            >
+              <XCircleIcon />
+              {canCancel
+                ? "Cancel line…"
+                : line.status !== "open"
+                  ? `Line is ${line.status}`
+                  : "Part shipped: can't cancel"}
+            </DropdownMenuItem>
+          )}
         </DropdownMenuContent>
       </DropdownMenu>
-      {canCancel && <CancelLineDialog line={line} open={confirming} onOpenChange={setConfirming} />}
+      {mayCancel && canCancel && (
+        <CancelLineDialog line={line} open={confirming} onOpenChange={setConfirming} />
+      )}
       {canAmend && <AmendLineDialog line={line} open={amending} onOpenChange={setAmending} />}
       {canRollBack && (
         <RollBackDialog lines={[line]} open={rollingBack} onOpenChange={setRollingBack} />
@@ -595,11 +655,18 @@ function AmendmentRow({ amendment: a }: { readonly amendment: SalesOrderLineAmen
   if (a.oldDueOn !== a.newDueOn) {
     changes.push(`Due ${formatDate(a.oldDueOn)} → ${formatDate(a.newDueOn)}`);
   }
-  changes.push(
-    a.oldPrice !== a.newPrice
-      ? `Price ${unitPrice(a.oldPrice, a.priceUnitCode)} → ${unitPrice(a.newPrice, a.priceUnitCode)} (${priceOptionLabel[a.priceOption]})`
-      : `Price kept at ${unitPrice(a.newPrice, a.priceUnitCode)}`,
-  );
+  // Without `prices.view` the server sends no prices: say only what happened to the price.
+  if (a.oldPrice === null || a.newPrice === null) {
+    changes.push(
+      a.priceOption === "keep" ? "Price kept" : `Price ${priceOptionLabel[a.priceOption]}`,
+    );
+  } else {
+    changes.push(
+      a.oldPrice !== a.newPrice
+        ? `Price ${unitPrice(a.oldPrice, a.priceUnitCode)} → ${unitPrice(a.newPrice, a.priceUnitCode)} (${priceOptionLabel[a.priceOption]})`
+        : `Price kept at ${unitPrice(a.newPrice, a.priceUnitCode)}`,
+    );
+  }
   const job: Array<string> = [];
   if (a.jobQuantityFrom !== null && a.jobQuantityTo !== null) {
     job.push(`qty ${formatInteger(a.jobQuantityFrom)} → ${formatInteger(a.jobQuantityTo)}`);
@@ -615,7 +682,7 @@ function AmendmentRow({ amendment: a }: { readonly amendment: SalesOrderLineAmen
         : `Works order ${a.worksOrderNo} left as it was`,
     );
   }
-  if (a.oldCostPrice !== a.newCostPrice) {
+  if (a.oldCostPrice !== null && a.newCostPrice !== null && a.oldCostPrice !== a.newCostPrice) {
     details.push(`Cost $${formatPriceText(a.oldCostPrice)} → $${formatPriceText(a.newCostPrice)}`);
   }
   details.push(`${dateTime(a.amendedAt)}${a.amendedBy ? ` by ${a.amendedBy}` : ""}`);
@@ -662,7 +729,9 @@ function ChargesPanel({ order }: { readonly order: SalesOrder }) {
                   )}
                 </div>
               </div>
-              <span className="font-medium tabular">{formatMoney(charge.value)}</span>
+              {charge.value !== null && (
+                <span className="font-medium tabular">{formatMoney(charge.value)}</span>
+              )}
             </li>
           ))}
         </ul>
@@ -688,10 +757,15 @@ const invoiceLabel: Record<InvoiceStatus, string> = {
   void: "Void",
 };
 
+/** Despatches and invoices of the order, for staff who may see them. */
 function RelatedPanel({ order }: { readonly order: SalesOrder }) {
+  const { canCall } = useAccess();
+  if (!canCall("listDespatches")) return null;
+  return <Related order={order} invoices={canCall("listInvoices")} />;
+}
+
+function Related({ order, invoices }: { readonly order: SalesOrder; readonly invoices: boolean }) {
   const despatches = useAtomValue(orderDespatchesQuery(order.orderNo));
-  const invoices = useAtomValue(orderInvoicesQuery(order.orderNo));
-  const orderInvoices = AsyncResult.isSuccess(invoices) ? invoices.value : [];
 
   return (
     <>
@@ -722,34 +796,42 @@ function RelatedPanel({ order }: { readonly order: SalesOrder }) {
           )
           .render()}
       </Panel>
-      <Panel
-        title="Invoices"
-        description="Invoices and credit notes raised for this order"
-        action={
-          <Button variant="ghost" size="sm" className="h-7 text-xs" asChild>
-            <Link to="/invoices">All invoices</Link>
-          </Button>
-        }
-      >
-        {AsyncResult.builder(invoices)
-          .onInitial(() => <ListSkeleton />)
-          .onFailure(() => <p className="text-muted-foreground text-sm">Couldn't load invoices.</p>)
-          .onSuccess(() =>
-            orderInvoices.length === 0 ? (
-              <EmptyRow icon={ReceiptTextIcon}>
-                No invoices yet. One is raised with each despatch.
-              </EmptyRow>
-            ) : (
-              <ul className="divide-border/70 -my-2 divide-y">
-                {orderInvoices.map((i) => (
-                  <InvoiceRow key={i.invoiceNo} invoice={i} />
-                ))}
-              </ul>
-            ),
-          )
-          .render()}
-      </Panel>
+      {invoices && <InvoicesPanel order={order} />}
     </>
+  );
+}
+
+function InvoicesPanel({ order }: { readonly order: SalesOrder }) {
+  const invoices = useAtomValue(orderInvoicesQuery(order.orderNo));
+  const orderInvoices = AsyncResult.isSuccess(invoices) ? invoices.value : [];
+  return (
+    <Panel
+      title="Invoices"
+      description="Invoices and credit notes raised for this order"
+      action={
+        <Button variant="ghost" size="sm" className="h-7 text-xs" asChild>
+          <Link to="/invoices">All invoices</Link>
+        </Button>
+      }
+    >
+      {AsyncResult.builder(invoices)
+        .onInitial(() => <ListSkeleton />)
+        .onFailure(() => <p className="text-muted-foreground text-sm">Couldn't load invoices.</p>)
+        .onSuccess(() =>
+          orderInvoices.length === 0 ? (
+            <EmptyRow icon={ReceiptTextIcon}>
+              No invoices yet. One is raised with each despatch.
+            </EmptyRow>
+          ) : (
+            <ul className="divide-border/70 -my-2 divide-y">
+              {orderInvoices.map((i) => (
+                <InvoiceRow key={i.invoiceNo} invoice={i} />
+              ))}
+            </ul>
+          ),
+        )
+        .render()}
+    </Panel>
   );
 }
 
@@ -800,7 +882,7 @@ function InvoiceRow({ invoice }: { readonly invoice: InvoiceSummary }) {
       </div>
       <StatusBadge tone={invoiceTone[invoice.status]}>{invoiceLabel[invoice.status]}</StatusBadge>
       <span className="w-24 text-right font-medium tabular">
-        {formatMoney(credit ? -invoice.total : invoice.total)}
+        {formatMoney(credit && invoice.total !== null ? -invoice.total : invoice.total)}
       </span>
     </li>
   );

@@ -24,6 +24,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { useAccess } from "@/lib/access";
 import { describeExit } from "@/lib/errors";
 import { addDays, formatInteger, formatMoney, todayIso } from "@/lib/format";
 import { convertQuoteAtom, convertQuoteKeys, quotingSetupAtom } from "@/rpc/quote-workflow";
@@ -53,8 +54,11 @@ const unitPriceLarge = new Intl.NumberFormat("en-CA", {
   minimumFractionDigits: 2,
   maximumFractionDigits: 2,
 });
-const unitPrice = (v: number) =>
-  Math.abs(v) < 10 ? unitPriceSmall.format(v) : unitPriceLarge.format(v);
+const unitPrice = (v: number | null) =>
+  v === null ? "—" : Math.abs(v) < 10 ? unitPriceSmall.format(v) : unitPriceLarge.format(v);
+
+/** A money total, or a dash when hidden. */
+const total = (v: number | null) => (v === null ? "—" : formatMoney(v));
 
 export function ConvertQuoteDialog({
   quote,
@@ -94,6 +98,8 @@ function ConvertForm({
   readonly onConverted: (result: ConvertQuoteResult) => void;
 }) {
   const convert = useAtomSet(convertQuoteAtom, { mode: "promiseExit" });
+  // Raising the order too is order entry (`orders.edit`).
+  const canOrder = useAccess().can("orders.edit");
   const setup = useAtomValue(quotingSetupAtom);
   const leadDays = AsyncResult.isSuccess(setup) ? setup.value.settings.leadTimeDays : 15;
   const breaks = quote.breaks.filter((b) => b.quantity > 0);
@@ -257,7 +263,7 @@ function ConvertForm({
                   <span className="text-muted-foreground"> @ {unitPrice(b.unitPrice)}</span>
                 </span>
                 <span className="text-muted-foreground ml-auto text-xs tabular-nums">
-                  {formatMoney(b.total)}
+                  {total(b.total)}
                 </span>
               </label>
             );
@@ -265,74 +271,76 @@ function ConvertForm({
         </div>
       </fieldset>
 
-      <div className="grid gap-3 rounded-md border p-3">
-        <div className="flex items-center gap-3">
-          <Checkbox
-            id={ids.order}
-            checked={withOrder}
-            onCheckedChange={(v) => setWithOrder(v === true)}
-          />
-          <Label htmlFor={ids.order} className="cursor-pointer">
-            Also raise a sales order
-          </Label>
-        </div>
-        {withOrder && (
-          <div className="grid gap-3 sm:grid-cols-2">
-            <div className="grid gap-1.5">
-              <Label htmlFor={ids.brk}>Price break</Label>
-              <Select
-                value={orderSeq === null ? "" : String(orderSeq)}
-                onValueChange={(v) => {
-                  const seq = Number(v);
-                  setOrderSeq(seq);
-                  const b = breaks.find((x) => x.seq === seq);
-                  if (b) setOrderQty(String(b.quantity));
-                }}
-              >
-                <SelectTrigger id={ids.brk} className="w-full">
-                  <SelectValue placeholder="Pick a break" />
-                </SelectTrigger>
-                <SelectContent>
-                  {breaks.map((b) => (
-                    <SelectItem key={b.seq} value={String(b.seq)}>
-                      {formatInteger(b.quantity)} @ {unitPrice(b.unitPrice)}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
-            <div className="grid gap-1.5">
-              <Label htmlFor={ids.qty}>Quantity</Label>
-              <Input
-                id={ids.qty}
-                inputMode="numeric"
-                value={orderQty}
-                aria-invalid={!qtyOk || undefined}
-                onChange={(e) => setOrderQty(e.target.value.replace(/[^\d]/g, ""))}
-              />
-            </div>
-            <div className="grid gap-1.5">
-              <Label htmlFor={ids.date}>Required by</Label>
-              <Input
-                id={ids.date}
-                type="date"
-                value={requiredDate}
-                onChange={(e) => setRequiredDate(e.target.value)}
-              />
-            </div>
-            <div className="grid gap-1.5">
-              <Label htmlFor={ids.po}>Customer PO / reference</Label>
-              <Input id={ids.po} value={poRef} onChange={(e) => setPoRef(e.target.value)} />
-            </div>
-            {orderBreak && qtyOk && (
-              <p className="text-muted-foreground text-xs sm:col-span-2">
-                Order value about {formatMoney(qty * orderBreak.unitPrice)} at{" "}
-                {unitPrice(orderBreak.unitPrice)} each.
-              </p>
-            )}
+      {canOrder && (
+        <div className="grid gap-3 rounded-md border p-3">
+          <div className="flex items-center gap-3">
+            <Checkbox
+              id={ids.order}
+              checked={withOrder}
+              onCheckedChange={(v) => setWithOrder(v === true)}
+            />
+            <Label htmlFor={ids.order} className="cursor-pointer">
+              Also raise a sales order
+            </Label>
           </div>
-        )}
-      </div>
+          {withOrder && (
+            <div className="grid gap-3 sm:grid-cols-2">
+              <div className="grid gap-1.5">
+                <Label htmlFor={ids.brk}>Price break</Label>
+                <Select
+                  value={orderSeq === null ? "" : String(orderSeq)}
+                  onValueChange={(v) => {
+                    const seq = Number(v);
+                    setOrderSeq(seq);
+                    const b = breaks.find((x) => x.seq === seq);
+                    if (b) setOrderQty(String(b.quantity));
+                  }}
+                >
+                  <SelectTrigger id={ids.brk} className="w-full">
+                    <SelectValue placeholder="Pick a break" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {breaks.map((b) => (
+                      <SelectItem key={b.seq} value={String(b.seq)}>
+                        {formatInteger(b.quantity)} @ {unitPrice(b.unitPrice)}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+              <div className="grid gap-1.5">
+                <Label htmlFor={ids.qty}>Quantity</Label>
+                <Input
+                  id={ids.qty}
+                  inputMode="numeric"
+                  value={orderQty}
+                  aria-invalid={!qtyOk || undefined}
+                  onChange={(e) => setOrderQty(e.target.value.replace(/[^\d]/g, ""))}
+                />
+              </div>
+              <div className="grid gap-1.5">
+                <Label htmlFor={ids.date}>Required by</Label>
+                <Input
+                  id={ids.date}
+                  type="date"
+                  value={requiredDate}
+                  onChange={(e) => setRequiredDate(e.target.value)}
+                />
+              </div>
+              <div className="grid gap-1.5">
+                <Label htmlFor={ids.po}>Customer PO / reference</Label>
+                <Input id={ids.po} value={poRef} onChange={(e) => setPoRef(e.target.value)} />
+              </div>
+              {orderBreak && orderBreak.unitPrice !== null && qtyOk && (
+                <p className="text-muted-foreground text-xs sm:col-span-2">
+                  Order value about {formatMoney(qty * orderBreak.unitPrice)} at{" "}
+                  {unitPrice(orderBreak.unitPrice)} each.
+                </p>
+              )}
+            </div>
+          )}
+        </div>
+      )}
 
       <DialogFooter>
         <Button type="button" variant="outline" onClick={onClose} disabled={pending}>

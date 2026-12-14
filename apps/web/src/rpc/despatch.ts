@@ -1,3 +1,6 @@
+import type { SalesOrderLine } from "@rl-one/domain";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
+import * as Atom from "effect/reactivity/Atom";
 import { RlOneClient } from "@/rpc-client";
 
 /**
@@ -21,6 +24,11 @@ export const outstandingOrderLinesAtom = RlOneClient.query(
   { outstandingOnly: true, limit: 500 },
   keys,
 );
+
+/** Stands in for `outstandingOrderLinesAtom` for staff who can't see prices: no request. */
+export const noOrderLinesAtom: Atom.Atom<
+  AsyncResult.AsyncResult<ReadonlyArray<SalesOrderLine>, never>
+> = Atom.make(AsyncResult.success([]));
 
 /** Despatch notes, newest first. */
 export const despatchesAtom = RlOneClient.query("listDespatches", { limit: 500 }, keys);

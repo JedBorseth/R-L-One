@@ -7,11 +7,12 @@ import { SupplierPriceDialog } from "@/components/estimating/supplier-price-dial
 import { QueryView } from "@/components/query-view";
 import { StatusBadge } from "@/components/status-badge";
 import { Button } from "@/components/ui/button";
+import { useAccess } from "@/lib/access";
 import { money, qty, text } from "@/lib/format";
 import { supplierMaterialsAtom } from "@/rpc/estimating";
 
 const priceColumns = (
-  onEdit: (price: SupplierMaterial) => void,
+  onEdit: ((price: SupplierMaterial) => void) | undefined,
 ): ReadonlyArray<Column<SupplierMaterial>> => [
   { header: "Grade", cell: (m) => m.grade },
   { header: "Supplier ref", cell: (m) => text(m.supplierRef) },
@@ -28,15 +29,19 @@ const priceColumns = (
     className: "max-w-lg whitespace-normal text-xs",
   },
   { header: "", cell: (m) => (m.active ? null : <StatusBadge status="inactive" />) },
-  {
-    header: "",
-    cell: (m) => (
-      <Button variant="ghost" size="sm" onClick={() => onEdit(m)}>
-        Edit
-      </Button>
-    ),
-    className: "text-right",
-  },
+  ...(onEdit
+    ? [
+        {
+          header: "",
+          cell: (m: SupplierMaterial) => (
+            <Button variant="ghost" size="sm" onClick={() => onEdit(m)}>
+              Edit
+            </Button>
+          ),
+          className: "text-right",
+        },
+      ]
+    : []),
 ];
 
 /** Board grades this supplier sells, with their area price bands. */
@@ -44,22 +49,25 @@ export function BoardPrices({ code }: { readonly code: string }) {
   const atom = supplierMaterialsAtom({ supplierCode: code, includeInactive: true });
   // undefined: closed; null: adding a grade; a row: editing it.
   const [editing, setEditing] = useState<SupplierMaterial | null | undefined>(undefined);
+  const canEdit = useAccess().canCall("upsertSupplierMaterial");
   return (
     <Panel
       title="Board prices"
       description="Grades this supplier sells, with area price bands"
       action={
-        <Button variant="outline" size="sm" onClick={() => setEditing(null)}>
-          <PlusIcon />
-          Add grade price
-        </Button>
+        canEdit && (
+          <Button variant="outline" size="sm" onClick={() => setEditing(null)}>
+            <PlusIcon />
+            Add grade price
+          </Button>
+        )
       }
     >
       <QueryView atom={atom}>
         {(rows) => (
           <DataTable
             rows={rows}
-            columns={priceColumns(setEditing)}
+            columns={priceColumns(canEdit ? setEditing : undefined)}
             rowKey={(m) => m.id}
             empty="No board grades from this supplier."
           />

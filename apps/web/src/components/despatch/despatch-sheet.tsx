@@ -15,7 +15,9 @@ import {
   SheetTitle,
 } from "@/components/ui/sheet";
 import { Skeleton } from "@/components/ui/skeleton";
+import { useAccess } from "@/lib/access";
 import { formatDate, formatMoney, formatNumber } from "@/lib/format";
+import { cn } from "@/lib/utils";
 import { despatchAtom } from "@/rpc/despatch";
 import {
   despatchStatusLabels,
@@ -73,6 +75,7 @@ function DespatchSheetBody({ despatchNo }: { readonly despatchNo: number }) {
 }
 
 function DespatchDetailView({ despatch: d }: { readonly despatch: DespatchDetail }) {
+  const prices = useAccess().can("prices.view");
   return (
     <>
       <SheetHeader className="gap-3 border-b px-6 pt-6 pb-5">
@@ -116,13 +119,20 @@ function DespatchDetailView({ despatch: d }: { readonly despatch: DespatchDetail
       </SheetHeader>
       <ScrollArea className="min-h-0 flex-1">
         <div className="space-y-7 px-6 py-5">
-          <dl className="bg-border grid grid-cols-3 gap-px overflow-hidden rounded-lg border">
+          <dl
+            className={cn(
+              "bg-border grid gap-px overflow-hidden rounded-lg border",
+              prices ? "grid-cols-3" : "grid-cols-2",
+            )}
+          >
             <Figure label="Lines" value={formatNumber(d.lineCount)} />
             <Figure label="Quantity" value={formatNumber(d.totalQuantity)} />
-            <Figure
-              label="Invoice total"
-              value={d.invoiceTotal === null ? "—" : formatMoney(d.invoiceTotal)}
-            />
+            {prices && (
+              <Figure
+                label="Invoice total"
+                value={d.invoiceTotal === null ? "—" : formatMoney(d.invoiceTotal)}
+              />
+            )}
           </dl>
 
           <div className="grid gap-4 sm:grid-cols-2">

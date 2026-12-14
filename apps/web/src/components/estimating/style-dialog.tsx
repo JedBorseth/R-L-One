@@ -16,6 +16,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import { useAccess } from "@/lib/access";
 import { describeExit } from "@/lib/errors";
 import { createStyleAtom, estimatingKey, flutesAtom, updateStyleAtom } from "@/rpc/estimating";
 import { fluteOptions, ServerError } from "./dialog-parts";
@@ -74,13 +75,15 @@ function StyleFormBody({
   const flutes = AsyncResult.getOrElse(useAtomValue(flutesAtom), () => []);
   const navigate = useNavigate();
   const [serverError, setServerError] = useState<string | null>(null);
+  // The minimum job value is a selling price: hidden, and never sent, without prices.view.
+  const seePrices = useAccess().can("prices.view");
 
   const form = useAppForm({
     defaultValues: {
       styleNo: style?.styleNo ?? "",
       fluteCode: style?.fluteCode ?? "",
       description: style?.description ?? "",
-      minJobValue: style?.minJobValue as number | undefined,
+      minJobValue: style?.minJobValue ?? undefined,
       flapRequired: style?.flapRequired ?? false,
       twoDimensional: style?.twoDimensional ?? false,
       manualDimensions: style?.manualDimensions ?? false,
@@ -92,7 +95,7 @@ function StyleFormBody({
       setServerError(null);
       const fields = {
         description: value.description.trim(),
-        minJobValue: value.minJobValue ?? 0,
+        ...(seePrices ? { minJobValue: value.minJobValue ?? 0 } : {}),
         flapRequired: value.flapRequired,
         twoDimensional: value.twoDimensional,
         manualDimensions: value.manualDimensions,
@@ -177,16 +180,18 @@ function StyleFormBody({
         <form.AppField name="description">
           {(f) => <f.TextField label="Description" autoComplete="off" />}
         </form.AppField>
-        <form.AppField name="minJobValue">
-          {(f) => (
-            <f.NumberField
-              label="Minimum job value"
-              min={0}
-              step="any"
-              className="sm:max-w-[50%]"
-            />
-          )}
-        </form.AppField>
+        {seePrices && (
+          <form.AppField name="minJobValue">
+            {(f) => (
+              <f.NumberField
+                label="Minimum job value"
+                min={0}
+                step="any"
+                className="sm:max-w-[50%]"
+              />
+            )}
+          </form.AppField>
+        )}
         <div className="grid gap-3 sm:grid-cols-2">
           <form.AppField name="flapRequired">
             {(f) => <f.CheckboxField label="Flap required" />}

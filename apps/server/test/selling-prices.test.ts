@@ -8,7 +8,7 @@ import { type QuoteHandlerFns, todo } from "../src/quoting/handler-types.ts";
 import { IncreasesLive, increasesHandlers } from "../src/quoting/increases-handlers.ts";
 import { SalesOrderHandlers } from "../src/sales/handlers.ts";
 import { SpecHandlers } from "../src/specs/handlers.ts";
-import { fixtures, testLayer, testUser, zz } from "./support.ts";
+import { asRoles, fixtures, testLayer, testUser, zz } from "./support.ts";
 
 /**
  * Selling prices, as the owner answered the go-live questionnaire (2026-12-14):
@@ -392,6 +392,9 @@ layer(testLayer(Layer.mergeAll(SalesOrderHandlers, SpecHandlers, IncreaseHandler
           ],
         });
         expect(spec.qtyBreaks.map((b) => b.minOrderValue)).toEqual([1200, null]);
+        // Minimums are selling terms: staff without prices.view see none.
+        const blind = yield* specs.getSpec({ specNo }).pipe(asRoles(["readonly"]));
+        expect(blind.qtyBreaks.map((b) => b.minOrderValue)).toEqual([null, null]);
         const unknown = yield* specs
           .setSpecMinOrderValues({ specNo, minimums: [{ quantity: 750, minOrderValue: 1 }] })
           .pipe(Effect.flip);

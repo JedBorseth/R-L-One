@@ -22,6 +22,7 @@ import {
 } from "@/components/ui/dialog";
 import { FieldLegend, FieldSet } from "@/components/ui/field";
 import { Label } from "@/components/ui/label";
+import { useAccess } from "@/lib/access";
 import { describeExit } from "@/lib/errors";
 import { label } from "@/lib/format";
 import {
@@ -156,11 +157,12 @@ const valuesOf = (m: Machine): MachineValues => ({
   runSpeed: m.runSpeed,
   setupMinutes: m.setupMinutes,
   hoursPerDay: m.hoursPerDay,
-  labourRate: m.labourRate,
-  variableRate: m.variableRate,
-  fixedRate: m.fixedRate,
+  // Rates are null for staff without costs.view; their fields are hidden and never sent.
+  labourRate: m.labourRate ?? 0,
+  variableRate: m.variableRate ?? 0,
+  fixedRate: m.fixedRate ?? 0,
   minOrderQty: m.minOrderQty,
-  minOrderPenalty: m.minOrderPenalty,
+  minOrderPenalty: m.minOrderPenalty ?? 0,
   boardWastePct: m.boardWastePct,
   minSheetWidth: inchesText(m.minSheetWidth16ths),
   maxSheetWidth: inchesText(m.maxSheetWidth16ths),
@@ -172,8 +174,20 @@ const valuesOf = (m: Machine): MachineValues => ({
   active: m.active,
 });
 
-/** Everything but the code, as `createMachine` and `updateMachine` take it. */
-const settingsOf = (v: MachineValues) => ({
+/** The rates and minimum charge, which only staff with `costs.view` see and send. */
+const costsOf = (v: MachineValues) => ({
+  labourRate: v.labourRate ?? 0,
+  variableRate: v.variableRate ?? 0,
+  fixedRate: v.fixedRate ?? 0,
+  minOrderPenalty: v.minOrderPenalty ?? 0,
+});
+
+/**
+ * Everything but the code, as `createMachine` and `updateMachine` take it. Without
+ * `seeCosts` the rates are left out, so a change keeps them (a new machine gets 0).
+ */
+const settingsOf = (v: MachineValues, seeCosts: boolean) => ({
+  ...(seeCosts ? costsOf(v) : {}),
   description: v.description.trim(),
   operationCode: v.operationCode === NONE ? null : v.operationCode,
   costCentreCode: v.costCentreCode === NONE ? null : v.costCentreCode,
@@ -181,11 +195,7 @@ const settingsOf = (v: MachineValues) => ({
   runSpeed: v.runSpeed ?? 0,
   setupMinutes: v.setupMinutes ?? 0,
   hoursPerDay: v.hoursPerDay ?? 0,
-  labourRate: v.labourRate ?? 0,
-  variableRate: v.variableRate ?? 0,
-  fixedRate: v.fixedRate ?? 0,
   minOrderQty: v.minOrderQty ?? 0,
-  minOrderPenalty: v.minOrderPenalty ?? 0,
   boardWastePct: v.boardWastePct ?? 0,
   minSheetWidth16ths: toSixteenths(v.minSheetWidth) ?? null,
   maxSheetWidth16ths: toSixteenths(v.maxSheetWidth) ?? null,
@@ -253,13 +263,14 @@ function MachineFormBody({
   const operations = AsyncResult.getOrElse(useAtomValue(operationCodesAtom), () => []);
   const costCentres = AsyncResult.getOrElse(useAtomValue(costCentreCodesAtom), () => []);
   const machines = AsyncResult.getOrElse(useAtomValue(allMachinesAtom), () => []);
+  const seeCosts = useAccess().can("costs.view");
 
   const form = useAppForm({
     defaultValues: initial,
     validators: { onChange: Schema.toStandardSchemaV1(MachineForm) },
     onSubmit: async ({ value }) => {
       setServerError(null);
-      const payload = { code: value.code, ...settingsOf(value) };
+      const payload = { code: value.code, ...settingsOf(value, seeCosts) };
       const exit = isNew
         ? await create({ payload, reactivityKeys: [machinesKey] })
         : await update({ payload, reactivityKeys: [machinesKey] });
@@ -399,20 +410,22 @@ function MachineFormBody({
           </div>
         </FieldSet>
 
-        <FieldSet>
-          <FieldLegend>Hourly rates</FieldLegend>
-          <div className="grid gap-4 sm:grid-cols-3">
-            <form.AppField name="labourRate">
-              {(f) => <f.NumberField label="Labour" step="any" />}
-            </form.AppField>
-            <form.AppField name="variableRate">
-              {(f) => <f.NumberField label="Variable overheads" step="any" />}
-            </form.AppField>
-            <form.AppField name="fixedRate">
-              {(f) => <f.NumberField label="Fixed overheads" step="any" />}
-            </form.AppField>
-          </div>
-        </FieldSet>
+        {seeCosts && (
+          <FieldSet>
+            <FieldLegend>Hourly rates</FieldLegend>
+            <div className="grid gap-4 sm:grid-cols-3">
+              <form.AppField name="labourRate">
+                {(f) => <f.NumberField label="Labour" step="any" />}
+              </form.AppField>
+              <form.AppField name="variableRate">
+                {(f) => <f.NumberField label="Variable overheads" step="any" />}
+              </form.AppField>
+              <form.AppField name="fixedRate">
+                {(f) => <f.NumberField label="Fixed overheads" step="any" />}
+              </form.AppField>
+            </div>
+          </FieldSet>
+        )}
 
         <FieldSet>
           <FieldLegend>Minimums and waste</FieldLegend>
@@ -420,9 +433,11 @@ function MachineFormBody({
             <form.AppField name="minOrderQty">
               {(f) => <f.NumberField label="Minimum order quantity" min={0} step={1} />}
             </form.AppField>
-            <form.AppField name="minOrderPenalty">
-              {(f) => <f.NumberField label="Minimum order charge" step="any" />}
-            </form.AppField>
+            {seeCosts && (
+              <form.AppField name="minOrderPenalty">
+                {(f) => <f.NumberField label="Minimum order charge" step="any" />}
+              </form.AppField>
+            )}
             <form.AppField name="boardWastePct">
               {(f) => <f.NumberField label="Board waste (%)" step="any" />}
             </form.AppField>

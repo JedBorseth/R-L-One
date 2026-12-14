@@ -52,6 +52,7 @@ import {
 } from "@/components/production/status";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
+import { useAccess } from "@/lib/access";
 import { formatDate, formatInteger, formatMoney } from "@/lib/format";
 import { kitProgressQuery } from "@/rpc/kits";
 import { markJobSheetPrintedAtom, productionKey, worksOrderQuery } from "@/rpc/production";
@@ -130,10 +131,18 @@ function JobDetail({ job }: { readonly job: WorksOrder }) {
   const [removing, setRemoving] = useState<JobOperation | null>(null);
   const markPrinted = useAtomSet(markJobSheetPrintedAtom, { mode: "promiseExit" });
   const [printing, setPrinting] = useState(false);
+  const { can, canCall } = useAccess();
   const outstanding = isOutstanding(job.status);
-  const canBook = outstanding && job.operations.some(isBookable);
+  const canBook = canCall("bookProduction") && outstanding && job.operations.some(isBookable);
+  const canIssue = canCall("issueMaterial") && outstanding;
+  const canBookToStock = canCall("bookToStock") && job.status !== "cancelled";
+  const canAddStep = canCall("addJobOperation") && isRouteEditable(job);
   const boardMissing = outstanding && job.needsBoard && job.boardIssuedQty <= 0;
-  const canComplete = outstanding || (job.status === "complete" && hasLeftover(job));
+  const canComplete =
+    canCall("completeWorksOrder") &&
+    (outstanding || (job.status === "complete" && hasLeftover(job)));
+  // Leftover costs are zero for staff without costs.view; they see no amount.
+  const showCosts = can("costs.view");
   const wasteCost = job.leftovers
     .filter((l) => l.disposition === "waste")
     .reduce((sum, l) => sum + l.quantity * l.unitCost, 0);
@@ -190,19 +199,19 @@ function JobDetail({ job }: { readonly job: WorksOrder }) {
                 </Link>
               </Button>
             )}
-            {outstanding && job.jobSheetPrintedAt === null && (
+            {canCall("markJobSheetPrinted") && outstanding && job.jobSheetPrintedAt === null && (
               <Button variant="outline" onClick={onMarkPrinted} disabled={printing}>
                 <FileCheckIcon />
                 Mark sheet printed
               </Button>
             )}
-            {outstanding && (
+            {canIssue && (
               <Button variant="outline" onClick={() => setIssueOpen(true)}>
                 <PackageOpenIcon />
                 Issue material
               </Button>
             )}
-            {job.status !== "cancelled" && (
+            {canBookToStock && (
               <Button variant="outline" onClick={openStock}>
                 <PackageCheckIcon />
                 {isKitJob ? "Assemble kits" : "Book to stock"}
@@ -235,9 +244,11 @@ function JobDetail({ job }: { readonly job: WorksOrder }) {
           <span className="flex-1">
             Board has not been issued to this job, so production can't be booked yet.
           </span>
-          <Button size="sm" variant="outline" onClick={() => setIssueOpen(true)}>
-            Issue material
-          </Button>
+          {canIssue && (
+            <Button size="sm" variant="outline" onClick={() => setIssueOpen(true)}>
+              Issue material
+            </Button>
+          )}
         </div>
       )}
       {job.status === "complete" && hasLeftover(job) && (
@@ -250,9 +261,11 @@ function JobDetail({ job }: { readonly job: WorksOrder }) {
             The job is complete with {formatInteger(job.onHandQty)} still on its pallets. Close it
             out once the order has shipped: the line closes and the rest goes to waste or stock.
           </span>
-          <Button size="sm" variant="outline" onClick={() => setCompleteOpen(true)}>
-            Close out
-          </Button>
+          {canComplete && (
+            <Button size="sm" variant="outline" onClick={() => setCompleteOpen(true)}>
+              Close out
+            </Button>
+          )}
         </div>
       )}
       {kit !== null && (
@@ -270,7 +283,7 @@ function JobDetail({ job }: { readonly job: WorksOrder }) {
           className="lg:col-span-2"
           contentClassName="pt-5"
           action={
-            isRouteEditable(job) && (
+            canAddStep && (
               <Button variant="outline" size="sm" onClick={() => setAddOpen(true)}>
                 <PlusIcon />
                 Add machine
@@ -318,7 +331,9 @@ function JobDetail({ job }: { readonly job: WorksOrder }) {
           <EmptyMessage
             icon={ClipboardListIcon}
             title="Nothing booked yet"
-            description="Book good and scrap quantities as each machine runs the job."
+            description={
+              canBook ? "Book good and scrap quantities as each machine runs the job." : undefined
+            }
             action={
               canBook ? (
                 <Button size="sm" variant="outline" onClick={() => openBook(null)}>
@@ -375,12 +390,12 @@ function JobDetail({ job }: { readonly job: WorksOrder }) {
         <Panel
           title="Leftover stock"
           description={
-            job.leftovers.some((l) => l.disposition === "waste")
+            showCosts && job.leftovers.some((l) => l.disposition === "waste")
               ? `Cleared when the job closed. ${formatMoney(wasteCost)} written off to waste, charged to the order.`
               : "Cleared when the job closed."
           }
         >
-          <LeftoversTable rows={job.leftovers} />
+          <LeftoversTable rows={job.leftovers} showCosts={showCosts} />
         </Panel>
       )}
 
@@ -412,6 +427,7 @@ function JobDetail({ job }: { readonly job: WorksOrder }) {
 }
 
 function JobFacts({ job }: { readonly job: WorksOrder }) {
+  const { canCall } = useAccess();
   const toStock = job.quantity > 0 ? job.bookedToStockQty / job.quantity : 0;
   return (
     <section className="bg-card shadow-card grid grid-cols-2 divide-y rounded-xl sm:grid-cols-3 sm:divide-y-0 lg:grid-cols-5 lg:divide-x">
@@ -443,7 +459,11 @@ function JobFacts({ job }: { readonly job: WorksOrder }) {
         <DueLabel dueOn={job.dueOn} status={job.status} className="mt-0.5 block" />
       </Fact>
       <Fact label="Order">
-        {job.orderNo !== null ? (
+        {job.orderNo !== null && !canCall("getSalesOrder") ? (
+          <Code className="text-base">
+            {job.orderNo}/{job.lineNo}
+          </Code>
+        ) : job.orderNo !== null ? (
           <Link
             to="/orders/$orderNo"
             params={{ orderNo: String(job.orderNo) }}

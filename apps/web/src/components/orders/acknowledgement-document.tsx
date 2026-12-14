@@ -14,7 +14,7 @@ import { date, formatNumber, money, price, qty } from "@/lib/format";
  * The order acknowledgement as the customer gets it (rl-erp round 22): bill-to and ship-to, their PO (or a request for it), our quote, the ship
  * date, the terms F.O.B. our plant, each line with its price and amount, the one-time charges
  * billed on the first invoice, the total with taxes extra, and the over/under tolerance.
- * Office staff only: it shows prices.
+ * Staff without `prices.view` get it with the prices and total blank.
  */
 
 export const NO_PO_TEXT = "Please send your PO number";

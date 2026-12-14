@@ -41,6 +41,7 @@ import {
 } from "@/components/ui/sheet";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { useAccess } from "@/lib/access";
 import { formatDate, formatInteger, formatMoneyWhole } from "@/lib/format";
 import { SPEC_PAGE_LIMIT, specQuery, specsQuery } from "@/rpc/specs";
 
@@ -215,7 +216,14 @@ function SpecCatalogue() {
   const archived = search.archived === true;
   const result = useAtomValue(specsQuery(archived));
   const rows = AsyncResult.isSuccess(result) ? result.value : undefined;
-  const table = useDataTable({ data: rows, columns, getRowId: (r) => String(r.specNo) });
+  // The potential value a year is a selling value: blank from the server without `prices.view`.
+  const showPrices = useAccess().can("prices.view");
+  const table = useDataTable({
+    data: rows,
+    columns,
+    getRowId: (r) => String(r.specNo),
+    initialState: { columnVisibility: { potentialValue: showPrices } },
+  });
   const openSummary = rows?.find((r) => r.specNo === search.spec);
 
   return (
@@ -314,6 +322,7 @@ function SpecQuickLook({
 }) {
   const [version, setVersion] = useState<number | undefined>(undefined);
   const result = useAtomValue(specQuery(specNo, version));
+  const showPrices = useAccess().can("prices.view");
 
   return AsyncResult.builder(result)
     .onInitial(() => (
@@ -366,7 +375,7 @@ function SpecQuickLook({
           <SpecFacts spec={spec} summary={summary} />
           <Separator />
           <section>
-            <SectionTitle>Price breaks</SectionTitle>
+            <SectionTitle>{showPrices ? "Price breaks" : "Quantity breaks"}</SectionTitle>
             <QtyBreaks breaks={spec.qtyBreaks} priceUnitCode={spec.priceUnitCode} />
           </section>
           <section>

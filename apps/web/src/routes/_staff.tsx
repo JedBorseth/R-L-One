@@ -1,8 +1,16 @@
 import { RegistryContext, RegistryProvider } from "@effect/atom-react";
-import { createFileRoute, Outlet, redirect, useRouter } from "@tanstack/react-router";
+import {
+  createFileRoute,
+  Outlet,
+  redirect,
+  useRouter,
+  useRouterState,
+} from "@tanstack/react-router";
 import { useContext, useState } from "react";
+import { NoAccess, NoAccessYet, PreviewBanner } from "@/components/app/access-gate";
 import { AppHeader, CommandMenu } from "@/components/app/app-header";
 import { AppSidebar } from "@/components/app/app-sidebar";
+import { navItemFor } from "@/components/app/nav";
 import { SidebarInset, SidebarProvider } from "@/components/ui/sidebar";
 import { Toaster } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
@@ -24,6 +32,10 @@ import { getSessionUser } from "@/server/session";
  * reuse the cached user synchronously so clicking a link navigates immediately
  * to the destination screen and its skeleton loaders; every `/rpc` request
  * still enforces the session cookie on the server.
+ *
+ * The user comes with their access (roles, permissions, status). A pending or disabled
+ * user sees only a page saying so; a screen whose nav entry needs a permission the user
+ * lacks shows "no access" (the backend refuses its RPCs regardless).
  */
 export const Route = createFileRoute("/_staff")({
   beforeLoad: ({ location }) => {
@@ -63,6 +75,9 @@ function StaffShell() {
   const router = useRouter();
   const registry = useContext(RegistryContext);
   const [searchOpen, setSearchOpen] = useState(false);
+  const pathname = useRouterState({ select: (s) => s.location.pathname });
+  const required = navItemFor(pathname)?.requires;
+  const allowed = required === undefined || user.permissions.includes(required);
 
   const signOut = async () => {
     clearCachedSessionUser();
@@ -71,21 +86,17 @@ function StaffShell() {
     await router.navigate({ to: "/sign-in", search: { redirect: undefined, error: undefined } });
   };
 
+  if (user.status !== "active") return <NoAccessYet user={user} onSignOut={signOut} />;
+
   return (
     <SidebarProvider>
-      <AppSidebar
-        email={user.email}
-        name={user.name}
-        onSearch={() => setSearchOpen(true)}
-        onSignOut={signOut}
-      />
+      <AppSidebar user={user} onSearch={() => setSearchOpen(true)} onSignOut={signOut} />
       <SidebarInset className="min-w-0">
+        {user.previewRole && <PreviewBanner role={user.previewRole} />}
         <AppHeader onSearch={() => setSearchOpen(true)} />
-        <div className="flex-1">
-          <Outlet />
-        </div>
+        <div className="flex-1">{allowed ? <Outlet /> : <NoAccess />}</div>
       </SidebarInset>
-      <CommandMenu open={searchOpen} onOpenChange={setSearchOpen} />
+      <CommandMenu open={searchOpen} onOpenChange={setSearchOpen} permissions={user.permissions} />
     </SidebarProvider>
   );
 }

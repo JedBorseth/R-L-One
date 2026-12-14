@@ -1,7 +1,7 @@
 import * as Rpc from "effect/rpc/Rpc";
 import * as RpcGroup from "effect/rpc/RpcGroup";
 import * as Schema from "effect/Schema";
-import { Authentication } from "./Auth.ts";
+import { Authentication, Forbidden } from "./Auth.ts";
 import {
   AccountCode,
   AlreadyExists,
@@ -84,13 +84,16 @@ export class SalesOrderLine extends Schema.Class<SalesOrderLine>("SalesOrderLine
   description: Schema.String,
   orderType: SalesOrderType,
   quantity: Schema.Number,
-  /** Selling price per `priceUnitCode` (EAC = each, THO = per thousand, LOT = the line). */
-  price: Schema.Number,
+  /**
+   * Selling price per `priceUnitCode` (EAC = each, THO = per thousand, LOT = the line);
+   * null for staff without `prices.view`.
+   */
+  price: Schema.NullOr(Schema.Number),
   priceUnitCode: Code,
-  /** Cost per each, from the spec's quantity breaks. */
-  costPrice: Schema.Number,
-  /** quantity / unit per-value x price (LOT: price). */
-  lineValue: Schema.Number,
+  /** Cost per each, from the spec's quantity breaks; null for staff without `costs.view`. */
+  costPrice: Schema.NullOr(Schema.Number),
+  /** quantity / unit per-value x price (LOT: price); null without `prices.view`. */
+  lineValue: Schema.NullOr(Schema.Number),
   dueOn: IsoDate,
   planOn: Schema.NullOr(IsoDate),
   orderDate: IsoDate,
@@ -124,7 +127,8 @@ export class SalesOrderLine extends Schema.Class<SalesOrderLine>("SalesOrderLine
 export class SalesOrderCharge extends Schema.Class<SalesOrderCharge>("SalesOrderCharge")({
   id: RowId,
   description: Schema.String,
-  value: Schema.Number,
+  /** Null for staff without `prices.view`. */
+  value: Schema.NullOr(Schema.Number),
   /** Invoiced with every despatch (pallets) rather than once (tooling). */
   recurring: Schema.Boolean,
   invoiced: Schema.Boolean,
@@ -138,10 +142,10 @@ export class SalesOrderSummary extends Schema.Class<SalesOrderSummary>("SalesOrd
   customerPo: Schema.String,
   status: SalesOrderStatus,
   lineCount: Schema.Int,
-  /** Value of the lines not cancelled. */
-  orderValue: Schema.Number,
-  /** Value still to despatch on open lines. */
-  outstandingValue: Schema.Number,
+  /** Value of the lines not cancelled; null for staff without `prices.view`. */
+  orderValue: Schema.NullOr(Schema.Number),
+  /** Value still to despatch on open lines; null without `prices.view`. */
+  outstandingValue: Schema.NullOr(Schema.Number),
   /** Earliest due date of an open line. */
   nextDueOn: Schema.NullOr(IsoDate),
   createdAt: Schema.Date,
@@ -176,12 +180,13 @@ export class SalesOrderLineAmendment extends Schema.Class<SalesOrderLineAmendmen
   newQuantity: Schema.Number,
   oldDueOn: IsoDate,
   newDueOn: IsoDate,
-  oldPrice: Schema.Number,
-  newPrice: Schema.Number,
+  /** The prices need `prices.view` and the cost prices `costs.view`; null without them. */
+  oldPrice: Schema.NullOr(Schema.Number),
+  newPrice: Schema.NullOr(Schema.Number),
   priceUnitCode: Code,
   priceOption: AmendPriceOption,
-  oldCostPrice: Schema.Number,
-  newCostPrice: Schema.Number,
+  oldCostPrice: Schema.NullOr(Schema.Number),
+  newCostPrice: Schema.NullOr(Schema.Number),
   /** The line's works order at the time, if it had one. */
   worksOrderNo: Schema.NullOr(Schema.Int),
   /** The job's quantity before and after; both null when the job quantity did not change. */
@@ -203,15 +208,17 @@ export class OrderLineAmendmentPreview extends Schema.Class<OrderLineAmendmentPr
   lineId: RowId,
   quantity: Schema.Number,
   dueOn: IsoDate,
-  price: Schema.Number,
+  /** Null without `prices.view`, as are the re-priced price and its source. */
+  price: Schema.NullOr(Schema.Number),
   priceUnitCode: Code,
   /** The price at the new quantity; null when nothing prices it (see `repriceNote`). */
   repricedPrice: Schema.NullOr(Schema.Number),
   repriceSource: Schema.NullOr(RepriceSource),
   repriceNote: Schema.String,
-  costPrice: Schema.Number,
+  /** Null without `costs.view`. */
+  costPrice: Schema.NullOr(Schema.Number),
   /** The cost per each at the new quantity, from the spec's quantity breaks. */
-  newCostPrice: Schema.Number,
+  newCostPrice: Schema.NullOr(Schema.Number),
   worksOrderNo: Schema.NullOr(Schema.Int),
   jobStatus: Schema.NullOr(Schema.String),
   jobQuantity: Schema.NullOr(Schema.Number),
@@ -267,18 +274,19 @@ export class AcknowledgementLine extends Schema.Class<AcknowledgementLine>("Ackn
   /** The quote's description (the engine's title and board) when the part came from one. */
   quoteDescription: Schema.String,
   quantity: Schema.Number,
-  price: Schema.Number,
+  /** Null for staff without `prices.view`, as are `lineValue` and the total. */
+  price: Schema.NullOr(Schema.Number),
   priceUnitCode: Code,
   /** "each", "per 1,000", "lot": how the price reads. */
   priceUnitText: Schema.String,
-  lineValue: Schema.Number,
+  lineValue: Schema.NullOr(Schema.Number),
   dueOn: IsoDate,
 }) {}
 
 /**
  * Everything the order acknowledgement prints: who it is
  * for, their PO, our quote, the ship date, the terms, each line and charge with its price, and
- * the over/under tolerance. Office staff only: it shows prices.
+ * the over/under tolerance. Prices come back null for staff without `prices.view`.
  */
 export class OrderAcknowledgement extends Schema.Class<OrderAcknowledgement>(
   "OrderAcknowledgement",
@@ -305,7 +313,7 @@ export class OrderAcknowledgement extends Schema.Class<OrderAcknowledgement>(
   /** Every charge: one-time charges are billed on the first invoice, recurring with each despatch. */
   charges: Schema.Array(SalesOrderCharge),
   /** Lines plus one-time charges; taxes are extra. */
-  total: Schema.Number,
+  total: Schema.NullOr(Schema.Number),
   /** Quantities may run this % over or under (quoting settings). */
   overUnderPct: Schema.Number,
   ackSentAt: Schema.NullOr(Schema.Date),
@@ -542,7 +550,8 @@ export class SalesOrderRpcs extends RpcGroup.make(
   Rpc.make("amendOrderLine", {
     payload: AmendOrderLineInput,
     success: SalesOrder,
-    error: Schema.Union([NotFound, InvalidState, ValidationFailed]),
+    /** `Forbidden` when re-pricing or setting the price without `prices.edit`. */
+    error: Schema.Union([Forbidden, NotFound, InvalidState, ValidationFailed]),
   }),
   Rpc.make("cancelOrderLine", {
     payload: { lineId: RowId },

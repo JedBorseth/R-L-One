@@ -1,0 +1,447 @@
+import { useAtomSet } from "@effect/atom-react";
+import {
+  type AccessAuditEntry,
+  PERMISSION_LABELS,
+  permissionsFor,
+  ROLE_DEFINITIONS,
+  ROLES,
+  type Role,
+  type StaffMember,
+} from "@rl-one/domain";
+import { createFileRoute } from "@tanstack/react-router";
+import * as Exit from "effect/Exit";
+import { AlertCircleIcon, EyeIcon, HourglassIcon } from "lucide-react";
+import { useState } from "react";
+import { toast } from "sonner";
+import { type Column, DataTable } from "@/components/data-table";
+import { Page, Section } from "@/components/page";
+import { QueryView } from "@/components/query-view";
+import { StatusBadge } from "@/components/status-badge";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { setPreviewRole, useAccess } from "@/lib/access";
+import { describeExit } from "@/lib/errors";
+import { dateTime } from "@/lib/format";
+import {
+  accessAuditAtom,
+  setStaffDisabledMutation,
+  setStaffRolesMutation,
+  staffKey,
+  staffMembersAtom,
+} from "@/rpc/access";
+
+export const Route = createFileRoute("/_staff/setup/users")({ component: UsersPage });
+
+const roleLabel = (role: Role) => ROLE_DEFINITIONS[role].label;
+
+function UsersPage() {
+  const [editing, setEditing] = useState<StaffMember | null>(null);
+  const [toggling, setToggling] = useState<StaffMember | null>(null);
+
+  return (
+    <Page
+      title="Users and roles"
+      description="Everyone who has signed in with their Microsoft 365 account. A new user can't open anything until you give them a role; their roles' permissions add up."
+    >
+      <RolesDialog member={editing} onClose={() => setEditing(null)} />
+      <DisableDialog member={toggling} onClose={() => setToggling(null)} />
+      <Tabs defaultValue="users">
+        <TabsList>
+          <TabsTrigger value="users">Users</TabsTrigger>
+          <TabsTrigger value="roles">Roles</TabsTrigger>
+          <TabsTrigger value="activity">Activity</TabsTrigger>
+        </TabsList>
+        <TabsContent value="users" className="mt-4">
+          <QueryView atom={staffMembersAtom}>
+            {(members) => (
+              <UsersTable members={members} onEdit={setEditing} onToggle={setToggling} />
+            )}
+          </QueryView>
+        </TabsContent>
+        <TabsContent value="roles" className="mt-4">
+          <RolesReference />
+        </TabsContent>
+        <TabsContent value="activity" className="mt-4">
+          <Section
+            title="Activity"
+            description="Every role given or taken away, and every account disabled or enabled."
+          >
+            <QueryView atom={accessAuditAtom}>
+              {(entries) => <AuditTable entries={entries} />}
+            </QueryView>
+          </Section>
+        </TabsContent>
+      </Tabs>
+    </Page>
+  );
+}
+
+function UsersTable({
+  members,
+  onEdit,
+  onToggle,
+}: {
+  readonly members: ReadonlyArray<StaffMember>;
+  readonly onEdit: (member: StaffMember) => void;
+  readonly onToggle: (member: StaffMember) => void;
+}) {
+  const { user } = useAccess();
+  const pending = members.filter((m) => m.status === "pending").length;
+
+  const columns: ReadonlyArray<Column<StaffMember>> = [
+    {
+      header: "Name",
+      cell: (m) => (
+        <div className="min-w-0">
+          <div className="flex items-center gap-2 font-medium">
+            {m.name || m.email}
+            {m.id === user.id && (
+              <Badge variant="outline" className="font-normal">
+                You
+              </Badge>
+            )}
+          </div>
+          <div className="text-muted-foreground text-xs">{m.email}</div>
+        </div>
+      ),
+    },
+    {
+      header: "Roles",
+      cell: (m) =>
+        m.roles.length === 0 ? (
+          <span className="text-muted-foreground">—</span>
+        ) : (
+          <div className="flex flex-wrap gap-1">
+            {m.roles.map((role) => (
+              <Badge key={role} variant="secondary" className="font-normal">
+                {roleLabel(role)}
+              </Badge>
+            ))}
+          </div>
+        ),
+    },
+    {
+      header: "Status",
+      cell: (m) => <StatusBadge status={m.status === "active" ? "live" : m.status} />,
+    },
+    {
+      header: "Last seen",
+      cell: (m) => (
+        <span className="text-muted-foreground whitespace-nowrap">
+          {m.lastSeenAt === null ? "Never" : dateTime(m.lastSeenAt)}
+        </span>
+      ),
+    },
+    {
+      header: "",
+      className: "text-right",
+      cell: (m) => (
+        <div className="flex justify-end gap-2">
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => onEdit(m)}
+            aria-label={`Edit roles for ${m.email}`}
+          >
+            {m.status === "pending" ? "Give a role" : "Edit roles"}
+          </Button>
+          {m.id !== user.id && (
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={() => onToggle(m)}
+              aria-label={`${m.status === "disabled" ? "Enable" : "Disable"} ${m.email}`}
+            >
+              {m.status === "disabled" ? "Enable" : "Disable"}
+            </Button>
+          )}
+        </div>
+      ),
+    },
+  ];
+
+  return (
+    <div className="space-y-4">
+      {pending > 0 && (
+        <div className="bg-warning-soft text-warning-ink flex items-center gap-2 rounded-lg px-3 py-2.5 text-sm">
+          <HourglassIcon className="size-4 shrink-0" />
+          {pending === 1
+            ? "1 person has signed in and is waiting for a role."
+            : `${pending} people have signed in and are waiting for a role.`}
+        </div>
+      )}
+      <Section title="Users">
+        <DataTable
+          rows={members}
+          columns={columns}
+          rowKey={(m) => m.id}
+          empty="Nobody has signed in yet."
+        />
+      </Section>
+    </div>
+  );
+}
+
+function RolesDialog({
+  member,
+  onClose,
+}: {
+  readonly member: StaffMember | null;
+  readonly onClose: () => void;
+}) {
+  return (
+    <Dialog open={member !== null} onOpenChange={(open) => !open && onClose()}>
+      <DialogContent className="gap-0 p-0 sm:max-w-xl">
+        {member && <RolesForm key={member.id} member={member} onDone={onClose} />}
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+function RolesForm({
+  member,
+  onDone,
+}: {
+  readonly member: StaffMember;
+  readonly onDone: () => void;
+}) {
+  const setRoles = useAtomSet(setStaffRolesMutation, { mode: "promiseExit" });
+  const [roles, setRolesState] = useState<ReadonlyArray<Role>>(member.roles);
+  const [pending, setPending] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const granted = permissionsFor(roles);
+
+  const toggle = (role: Role, on: boolean) =>
+    setRolesState((current) => ROLES.filter((r) => (r === role ? on : current.includes(r))));
+
+  const save = async () => {
+    setPending(true);
+    setError(null);
+    const exit = await setRoles({
+      payload: { userId: member.id, roles },
+      reactivityKeys: [staffKey],
+    });
+    setPending(false);
+    if (Exit.isSuccess(exit)) {
+      toast.success(`Saved roles for ${member.name || member.email}`);
+      onDone();
+      return;
+    }
+    setError(describeExit(exit));
+  };
+
+  return (
+    <div>
+      <DialogHeader className="border-b px-6 pt-6 pb-4">
+        <DialogTitle>Roles for {member.name || member.email}</DialogTitle>
+        <DialogDescription>
+          Tick every role they need. With none, they're back to waiting for access.
+        </DialogDescription>
+      </DialogHeader>
+      <div className="grid max-h-[60vh] gap-5 overflow-y-auto px-6 py-5">
+        <fieldset className="grid gap-3">
+          <legend className="sr-only">Roles</legend>
+          {ROLES.map((role) => (
+            <div key={role} className="flex items-start gap-3">
+              <Checkbox
+                id={`role-${role}`}
+                className="mt-0.5"
+                checked={roles.includes(role)}
+                onCheckedChange={(checked) => toggle(role, checked === true)}
+              />
+              <label htmlFor={`role-${role}`} className="grid cursor-pointer gap-0.5">
+                <span className="text-sm font-medium">{roleLabel(role)}</span>
+                <span className="text-muted-foreground text-xs">
+                  {ROLE_DEFINITIONS[role].description}
+                </span>
+              </label>
+            </div>
+          ))}
+        </fieldset>
+        <div className="grid gap-2">
+          <div className="text-sm font-medium">They will be able to</div>
+          {granted.length === 0 ? (
+            <p className="text-muted-foreground text-sm">Nothing: they'll wait for access.</p>
+          ) : (
+            <ul
+              className="text-muted-foreground grid gap-1 text-sm sm:grid-cols-2"
+              data-testid="granted-permissions"
+            >
+              {granted.map((p) => (
+                <li key={p}>{PERMISSION_LABELS[p]}</li>
+              ))}
+            </ul>
+          )}
+        </div>
+        {error && (
+          <div
+            role="alert"
+            className="bg-critical-soft text-critical-ink flex items-start gap-2 rounded-lg px-3 py-2.5 text-sm"
+          >
+            <AlertCircleIcon className="mt-0.5 size-4 shrink-0" />
+            {error}
+          </div>
+        )}
+      </div>
+      <DialogFooter className="bg-muted/30 border-t px-6 py-4">
+        <Button type="button" variant="ghost" onClick={onDone}>
+          Cancel
+        </Button>
+        <Button type="button" onClick={save} disabled={pending}>
+          Save roles
+        </Button>
+      </DialogFooter>
+    </div>
+  );
+}
+
+function DisableDialog({
+  member,
+  onClose,
+}: {
+  readonly member: StaffMember | null;
+  readonly onClose: () => void;
+}) {
+  const setDisabled = useAtomSet(setStaffDisabledMutation, { mode: "promiseExit" });
+  const [pending, setPending] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const disabling = member?.status !== "disabled";
+  const who = member ? member.name || member.email : "";
+
+  const confirm = async () => {
+    if (!member) return;
+    setPending(true);
+    setError(null);
+    const exit = await setDisabled({
+      payload: { userId: member.id, disabled: disabling },
+      reactivityKeys: [staffKey],
+    });
+    setPending(false);
+    if (Exit.isSuccess(exit)) {
+      toast.success(disabling ? `Disabled ${who}` : `Enabled ${who}`);
+      onClose();
+      return;
+    }
+    setError(describeExit(exit));
+  };
+
+  return (
+    <Dialog
+      open={member !== null}
+      onOpenChange={(open) => {
+        if (!open) {
+          setError(null);
+          onClose();
+        }
+      }}
+    >
+      <DialogContent className="sm:max-w-md">
+        <DialogHeader>
+          <DialogTitle>{disabling ? `Disable ${who}?` : `Enable ${who}?`}</DialogTitle>
+          <DialogDescription>
+            {disabling
+              ? "They're signed out everywhere straight away and can't sign in again until you enable them. Their roles are kept."
+              : "They can sign in again with the roles they had."}
+          </DialogDescription>
+        </DialogHeader>
+        {error && (
+          <div
+            role="alert"
+            className="bg-critical-soft text-critical-ink flex items-start gap-2 rounded-lg px-3 py-2.5 text-sm"
+          >
+            <AlertCircleIcon className="mt-0.5 size-4 shrink-0" />
+            {error}
+          </div>
+        )}
+        <DialogFooter>
+          <Button variant="ghost" onClick={onClose}>
+            Cancel
+          </Button>
+          <Button
+            variant={disabling ? "destructive" : "default"}
+            onClick={confirm}
+            disabled={pending}
+          >
+            {disabling ? "Disable" : "Enable"}
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+/** What each role can do, with a button to see RL One as it. */
+function RolesReference() {
+  return (
+    <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+      {ROLES.map((role) => (
+        <Section
+          key={role}
+          title={roleLabel(role)}
+          description={ROLE_DEFINITIONS[role].description}
+          actions={
+            <Button variant="outline" size="sm" onClick={() => setPreviewRole(role)}>
+              <EyeIcon /> Preview
+            </Button>
+          }
+        >
+          <ul className="text-muted-foreground grid gap-1 text-sm">
+            {ROLE_DEFINITIONS[role].permissions.map((p) => (
+              <li key={p}>{PERMISSION_LABELS[p]}</li>
+            ))}
+          </ul>
+        </Section>
+      ))}
+    </div>
+  );
+}
+
+const describeChange = (e: AccessAuditEntry) => {
+  switch (e.action) {
+    case "grant":
+      return `Given ${e.role ? roleLabel(e.role) : "a role"}`;
+    case "revoke":
+      return `${e.role ? roleLabel(e.role) : "A role"} taken away`;
+    case "disable":
+      return "Disabled";
+    case "enable":
+      return "Enabled";
+  }
+};
+
+function AuditTable({ entries }: { readonly entries: ReadonlyArray<AccessAuditEntry> }) {
+  const columns: ReadonlyArray<Column<AccessAuditEntry>> = [
+    {
+      header: "When",
+      cell: (e) => <span className="whitespace-nowrap">{dateTime(e.at)}</span>,
+    },
+    {
+      header: "User",
+      cell: (e) => (
+        <div>
+          <div className="font-medium">{e.userName || e.userEmail}</div>
+          <div className="text-muted-foreground text-xs">{e.userEmail}</div>
+        </div>
+      ),
+    },
+    { header: "Change", cell: describeChange },
+    {
+      header: "By",
+      cell: (e) =>
+        e.actorName ?? <span className="text-muted-foreground">Configuration (ADMIN_EMAILS)</span>,
+    },
+  ];
+  return (
+    <DataTable rows={entries} columns={columns} rowKey={(e) => e.id} empty="No changes yet." />
+  );
+}

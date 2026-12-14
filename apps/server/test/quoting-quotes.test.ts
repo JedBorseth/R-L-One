@@ -8,13 +8,16 @@ import {
   type IsoDate,
   type Quote,
   QuoteRpcs,
+  type Role,
   SalesOrderRpcs,
   SpecRpcs,
   StaffUser,
+  staffUserWithRoles,
 } from "@rl-one/domain";
 import {
   type BaseInputs,
   type CalcResult,
+  DEFAULT_SETTINGS,
   emptyResult,
   marginOf,
   priceFromMargin,
@@ -176,16 +179,35 @@ const registry = { ...QUOTE_ENGINES, custom: fakeEngine };
 // ---------------------------------------------------------------------------------------
 // Users: the author (testUser), a sales rep and an approver. Calls run as `actingAs`.
 
-const rep = new StaffUser({
-  id: "zz-quote-rep",
-  email: "zz-quote-rep@rlpackaging.ca",
-  name: "ZZ Rep",
-});
-const approver = new StaffUser({
-  id: "zz-quote-approver",
-  email: "zz-quote-approver@rlpackaging.ca",
-  name: "ZZ Approver",
-});
+const rep = staffUserWithRoles(
+  {
+    id: "zz-quote-rep",
+    email: "zz-quote-rep@rlpackaging.ca",
+    name: "ZZ Rep",
+  },
+  ["admin"],
+);
+const approver = staffUserWithRoles(
+  {
+    id: "zz-quote-approver",
+    email: "zz-quote-approver@rlpackaging.ca",
+    name: "ZZ Approver",
+  },
+  ["admin"],
+);
+
+/** `testUser` holding only `roles`, for checking what each role sees. */
+const withRoles = (roles: ReadonlyArray<Role>) =>
+  staffUserWithRoles({ id: testUser.id, email: testUser.email, name: testUser.name }, roles);
+/** Named approvers in the settings: one without `quotes.approve`, one with it. */
+const salesApprover = staffUserWithRoles(
+  { id: "zz-quote-sales-approver", email: "zz-sales-approver@rlpackaging.ca", name: "ZZ Sales" },
+  ["sales"],
+);
+const estimatingApprover = staffUserWithRoles(
+  { id: "zz-quote-est-approver", email: "zz-est-approver@rlpackaging.ca", name: "ZZ Estimator" },
+  ["estimating"],
+);
 
 let actingAs: StaffUser = testUser;
 
@@ -1671,7 +1693,8 @@ layer(TestLayer)("quote RPCs", (it) => {
         lostReasonCode: "LEADTIME",
       });
 
-      const top = a.topTotal;
+      // Null only for staff without `prices.view`; the test user is an admin.
+      const top = a.topTotal ?? 0;
       const summary = yield* rpc.summarizeQuotes({ customerCode });
       expect(summary.openCount).toBe(3);
       expect(summary.openValue).toBeCloseTo(top * 3, 2);
@@ -1715,5 +1738,109 @@ layer(TestLayer)("quote RPCs", (it) => {
       `;
       expect(specRows.length).toBe(0);
     }).pipe(withSettings(APPROVAL_OFF)),
+  );
+
+  it.effect("blanks prices, costs, margins and workings for roles that can't see them", () =>
+    Effect.gen(function* () {
+      const rpc = yield* quoteClient;
+      const sql = yield* SqlClient.SqlClient;
+      const customerCode = yield* fixtures.customer();
+      const created = yield* rpc.createQuote({ quoteType: "custom", customerCode });
+      const q = { quoteNo: created.quoteNo };
+      yield* rpc.saveQuote({ ...q, priceOverrides: { "500": 1.9 } });
+      yield* rpc.setQuotingRates({ ratesKey: "zzfake", value: { wage: 21 } });
+
+      // Read-only: no prices, costs, margins, inputs, results or manual prices.
+      const readonly = yield* rpc.getQuote(q).pipe(as(withRoles(["readonly"])));
+      expect(readonly.breaks.map((b) => [b.quantity, b.unitPrice, b.total, b.unitCost])).toEqual([
+        [500, null, null, null],
+        [1000, null, null, null],
+      ]);
+      expect(readonly).toMatchObject({
+        topTotal: null,
+        minMarginPct: null,
+        inputs: null,
+        results: null,
+        priceOverrides: {},
+      });
+      expect(readonly.breaks.every((b) => b.marginPct === null && b.calcUnitPrice === null)).toBe(
+        true,
+      );
+      const listed = yield* rpc.listQuotes({ customerCode }).pipe(as(withRoles(["readonly"])));
+      expect(listed.map((l) => [l.topTotal, l.minMarginPct, l.breaks[0]?.unitPrice])).toEqual([
+        [null, null, null],
+      ]);
+      // No rate tables or books, and the defaults for the costing settings.
+      const roSetup = yield* rpc.getQuotingSetup().pipe(as(withRoles(["shopfloor"])));
+      expect(roSetup.rates).toEqual({});
+      expect(roSetup.books).toEqual([]);
+      expect(roSetup.settings.benefits).toEqual(DEFAULT_SETTINGS.benefits);
+
+      // Sales: selling prices and the workings (to build quotes), no costs or margins.
+      const sales = yield* rpc.getQuote(q).pipe(as(withRoles(["sales"])));
+      expect(sales.breaks.map((b) => [b.quantity, b.unitPrice, b.total, b.unitCost])).toEqual([
+        [500, 1.9, 950, null],
+        [1000, 2, 2000, null],
+      ]);
+      expect(sales).toMatchObject({
+        topTotal: 2000,
+        minMarginPct: null,
+        priceOverrides: { "500": 1.9 },
+      });
+      expect(sales.breaks.every((b) => b.marginPct === null)).toBe(true);
+      expect(sales.inputs).toEqual(created.inputs);
+      expect(sales.results).toEqual({ oneTime: [] });
+      const salesSetup = yield* rpc.getQuotingSetup().pipe(as(withRoles(["sales"])));
+      expect(salesSetup.rates.zzfake).toEqual({ wage: 21 });
+
+      // Purchasing sees costs (and the rate tables) but not selling prices or the workings.
+      const purchasing = yield* rpc.getQuote(q).pipe(as(withRoles(["purchasing"])));
+      expect(purchasing.breaks.map((b) => [b.unitPrice, b.unitCost, b.marginPct])).toEqual([
+        [null, 1, null],
+        [null, 1, null],
+      ]);
+      expect(purchasing).toMatchObject({ inputs: null, results: null });
+      expect(
+        (yield* rpc.getQuotingSetup().pipe(as(withRoles(["purchasing"])))).rates.zzfake,
+      ).toEqual({ wage: 21 });
+
+      // Estimating sees everything.
+      const estimating = yield* rpc.getQuote(q).pipe(as(withRoles(["estimating"])));
+      expect(estimating.breaks.map((b) => [b.unitPrice, b.unitCost, b.marginPct])).toEqual([
+        [1.9, 1, 47.37],
+        [2, 1, 50],
+      ]);
+      expect((estimating.results as CalcResult).columns).toHaveLength(2);
+
+      // Someone who never saw the manual prices can't wipe them by sending none back.
+      const noPrices = new StaffUser({
+        ...testUser,
+        roles: ["sales"],
+        permissions: ["estimating.view", "estimating.edit"],
+      });
+      const saved = yield* rpc
+        .saveQuote({ ...q, title: "ZZ edited", priceOverrides: {} })
+        .pipe(as(noPrices));
+      expect(saved).toMatchObject({ title: "ZZ edited", priceOverrides: {} });
+      expect((yield* rpc.getQuote(q)).priceOverrides).toEqual({ "500": 1.9 });
+
+      // Raising the order with the spec needs orders.edit.
+      const refused = yield* rpc
+        .convertQuote({ ...q, order: { breakSeq: 1 } })
+        .pipe(as(withRoles(["estimating"])), Effect.flip);
+      expect(refused).toMatchObject({ _tag: "Forbidden", permission: "orders.edit" });
+      yield* sql`DELETE FROM quoting_rates WHERE rates_key = 'zzfake'`;
+    }).pipe(withSettings(APPROVAL_OFF)),
+  );
+
+  it.effect("lets only approvers holding quotes.approve decide", () =>
+    Effect.gen(function* () {
+      const rpc = yield* quoteClient;
+      const customerCode = yield* fixtures.customer();
+      const quote = yield* rpc.createQuote({ quoteType: "custom", customerCode });
+      const q = { quoteNo: quote.quoteNo };
+      expect((yield* rpc.getQuote(q).pipe(as(salesApprover))).canApprove).toBe(false);
+      expect((yield* rpc.getQuote(q).pipe(as(estimatingApprover))).canApprove).toBe(true);
+    }).pipe(withSettings(approvalBy([salesApprover.email, estimatingApprover.email]))),
   );
 });

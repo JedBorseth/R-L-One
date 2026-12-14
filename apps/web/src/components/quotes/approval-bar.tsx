@@ -17,6 +17,7 @@ import {
 } from "@/components/ui/dialog";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
+import { useAccess } from "@/lib/access";
 import { describeExit } from "@/lib/errors";
 import { dateTime, formatInteger, formatMoney } from "@/lib/format";
 import { cn } from "@/lib/utils";
@@ -32,6 +33,7 @@ import { NotesEditor, notesFilled } from "./notes-editor";
 /**
  * Approval state and actions on a quote: submit with a note (author), approve / send back /
  * reject with a note (approver), margins vs the minimum. OWNER: quote workflow web agent.
+ * Each action shows only when the user may call its RPC; margins need costs and prices.
  */
 export interface ApprovalBarProps {
   readonly quote: Quote;
@@ -87,9 +89,10 @@ const money4Large = new Intl.NumberFormat("en-CA", {
   minimumFractionDigits: 2,
   maximumFractionDigits: 2,
 });
-const money4 = (v: number) => (Math.abs(v) < 10 ? money4Small.format(v) : money4Large.format(v));
+const money4 = (v: number | null) =>
+  v === null ? "—" : Math.abs(v) < 10 ? money4Small.format(v) : money4Large.format(v);
 
-const pct = (v: number) => `${v.toFixed(1)}%`;
+const pct = (v: number | null) => (v === null ? "—" : `${v.toFixed(1)}%`);
 
 export function ApprovalBar({
   quote,
@@ -99,9 +102,11 @@ export function ApprovalBar({
   viewerIsAuthor,
   viewerIsApprover,
 }: ApprovalBarProps) {
+  const access = useAccess();
   const status = quote.approvalStatus;
   // Nothing to show when the settings need no approval for this quote.
   if (!quote.needsApproval && status === "none") return null;
+  const seeMargins = access.can("costs.view") && access.can("prices.view");
 
   const last = lastApprovalEvent(quote.events);
   const lastSubmit = lastApprovalEvent(quote.events, "submitted");
@@ -169,9 +174,18 @@ export function ApprovalBar({
   }
 
   const isOpen = quote.status === "draft" || quote.status === "sent";
-  const canSubmit = isOpen && !quote.canApprove && status !== "submitted" && status !== "approved";
+  const canSubmit =
+    access.canCall("submitQuote") &&
+    isOpen &&
+    !quote.canApprove &&
+    status !== "submitted" &&
+    status !== "approved";
   const canWithdraw =
-    isOpen && status === "submitted" && (viewerIsAuthor === true || quote.canApprove);
+    access.canCall("withdrawQuote") &&
+    isOpen &&
+    status === "submitted" &&
+    (viewerIsAuthor === true || quote.canApprove);
+  const canDecide = access.canCall("decideQuote") && quote.canApprove;
 
   return (
     <section
@@ -202,10 +216,15 @@ export function ApprovalBar({
         )}
         {canWithdraw && <WithdrawButton quote={quote} onChanged={onChanged} />}
       </div>
-      {isOpen && quote.canApprove && status !== "approved" && (
-        <ApproverPanel quote={quote} onChanged={onChanged} beforeApprove={beforeApprove} />
+      {isOpen && canDecide && status !== "approved" && (
+        <ApproverPanel
+          quote={quote}
+          onChanged={onChanged}
+          beforeApprove={beforeApprove}
+          seeMargins={seeMargins}
+        />
       )}
-      {(quote.canApprove || viewerIsApprover) && status === "approved" && (
+      {seeMargins && (canDecide || viewerIsApprover) && status === "approved" && (
         <MarginTable quote={quote} compact />
       )}
     </section>
@@ -455,10 +474,13 @@ function ApproverPanel({
   quote,
   onChanged,
   beforeApprove,
+  seeMargins,
 }: {
   readonly quote: Quote;
   readonly onChanged: (quote: Quote) => void;
   readonly beforeApprove?: (() => Promise<Quote | null>) | undefined;
+  /** Whether the approver may see costs and margins (the margin table). */
+  readonly seeMargins: boolean;
 }) {
   const decide = useAtomSet(decideQuoteAtom, { mode: "promiseExit" });
   const [comment, setComment] = useState("");
@@ -502,7 +524,7 @@ function ApproverPanel({
 
   return (
     <div className="mt-4 space-y-4 border-t pt-4">
-      <MarginTable quote={quote} />
+      {seeMargins && <MarginTable quote={quote} />}
       <details className="group rounded-md border px-3 py-2" open={notesFilled(quote.notesDoc)}>
         <summary className="cursor-pointer text-sm font-medium">
           Customer requirements
@@ -573,10 +595,12 @@ function MarginTable({ quote, compact }: { readonly quote: Quote; readonly compa
   if (breaks.length === 0) {
     return <p className="text-muted-foreground mt-3 text-sm">No price breaks yet.</p>;
   }
-  const belowCost = breaks.filter((b) => b.unitPrice < b.unitCost);
-  const lowMargin = breaks.filter((b) => minMargin > 0 && b.marginPct < minMargin);
-  const bad = (b: QuoteBreak) =>
-    b.unitPrice < b.unitCost || (minMargin > 0 && b.marginPct < minMargin);
+  const below = (b: QuoteBreak) =>
+    b.unitPrice !== null && b.unitCost !== null && b.unitPrice < b.unitCost;
+  const low = (b: QuoteBreak) => minMargin > 0 && b.marginPct !== null && b.marginPct < minMargin;
+  const belowCost = breaks.filter(below);
+  const lowMargin = breaks.filter(low);
+  const bad = (b: QuoteBreak) => below(b) || low(b);
 
   return (
     <div className={cn("space-y-2", compact && "mt-3")}>
@@ -606,7 +630,9 @@ function MarginTable({ quote, compact }: { readonly quote: Quote; readonly compa
                     <span className="text-muted-foreground block text-[11px]">typed price</span>
                   )}
                 </td>
-                <td className="px-3 py-1.5 text-right">{formatMoney(b.unitCost * b.quantity)}</td>
+                <td className="px-3 py-1.5 text-right">
+                  {formatMoney(b.unitCost === null ? null : b.unitCost * b.quantity)}
+                </td>
                 <td className="px-3 py-1.5 text-right">{formatMoney(b.total)}</td>
                 <td className="px-3 py-1.5 text-right font-semibold">{pct(b.marginPct)}</td>
               </tr>

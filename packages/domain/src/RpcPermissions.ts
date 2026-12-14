@@ -1,0 +1,337 @@
+import type * as RpcGroup from "effect/rpc/RpcGroup";
+import type { Permission } from "./Permissions.ts";
+import type { RlOneRpcs } from "./Rpcs.ts";
+import type { OrderStatusRpcs } from "./StatusLink.ts";
+
+/**
+ * The name of every staff RPC in the contract. The customers' order-status group has no
+ * `Authentication` middleware (a token opens it), so it needs no permission.
+ */
+export type RpcName = Exclude<
+  RpcGroup.Rpcs<typeof RlOneRpcs>["_tag"],
+  RpcGroup.Rpcs<typeof OrderStatusRpcs>["_tag"]
+>;
+
+/**
+ * What a call needs: a permission, or `signedIn` for lookups any active member of staff
+ * may read (code tables, flutes, styles, board grades, machines, the calendar), because
+ * screens across every area fill their pickers from them.
+ */
+export type RpcPermission = Permission | "signedIn";
+
+/**
+ * The permission each RPC needs. The backend's `Authentication` middleware refuses a call
+ * whose user lacks it with `Forbidden`, and the web app hides what a user can't call.
+ * The type lists every RPC, so a new RPC doesn't compile until it has an entry here.
+ *
+ * Reading prices or costs needs only the area's `view`; handlers blank selling prices for
+ * users without `prices.view` and costs for users without `costs.view`.
+ */
+export const RPC_PERMISSIONS: { readonly [Name in RpcName]: RpcPermission } = {
+  // Reference: code tables and document numbers
+  listReferenceCodes: "signedIn",
+  upsertReferenceCode: "setup.edit",
+  setReferenceCodeActive: "setup.edit",
+  listNumberSequences: "setup.view",
+  // The company's own details print on every document (invoices, despatch notes, quotes).
+  getCompanySettings: "signedIn",
+  updateCompanySettings: "setup.edit",
+  setNumberSequence: "setup.edit",
+
+  // Customers and CRM
+  listCustomers: "sales.view",
+  getCustomer: "sales.view",
+  createCustomer: "sales.edit",
+  updateCustomer: "sales.edit",
+  recordOnboardingCheck: "sales.edit",
+  suggestQuoteCode: "estimating.edit",
+  renameCustomer: "sales.edit",
+  convertProspect: "sales.edit",
+  listContacts: "sales.view",
+  createContact: "sales.edit",
+  updateContact: "sales.edit",
+  deleteContact: "sales.edit",
+  listDeliveryAddresses: "sales.view",
+  createDeliveryAddress: "sales.edit",
+  updateDeliveryAddress: "sales.edit",
+  listCustomerActivities: "sales.view",
+  logCustomerActivity: "sales.edit",
+  listCrmTasks: "sales.view",
+  createCrmTask: "sales.edit",
+  updateCrmTask: "sales.edit",
+  completeCrmTask: "sales.edit",
+
+  // Suppliers
+  listSuppliers: "purchasing.view",
+  getSupplier: "purchasing.view",
+  createSupplier: "purchasing.edit",
+  updateSupplier: "purchasing.edit",
+  renameSupplier: "purchasing.edit",
+  listSupplierContacts: "purchasing.view",
+  createSupplierContact: "purchasing.edit",
+  updateSupplierContact: "purchasing.edit",
+  deleteSupplierContact: "purchasing.edit",
+  listSupplierAddresses: "purchasing.view",
+  createSupplierAddress: "purchasing.edit",
+  updateSupplierAddress: "purchasing.edit",
+
+  // Estimating setup: flutes, styles, board grades, machines, calendar
+  listFlutes: "signedIn",
+  upsertFlute: "setup.edit",
+  listStyles: "signedIn",
+  getStyle: "signedIn",
+  createStyle: "setup.edit",
+  updateStyle: "setup.edit",
+  setStyleRoute: "setup.edit",
+  listMaterials: "signedIn",
+  createMaterial: "setup.edit",
+  updateMaterial: "setup.edit",
+  listSupplierMaterials: "setup.view",
+  upsertSupplierMaterial: "setup.edit",
+  listMachines: "signedIn",
+  getMachine: "signedIn",
+  createMachine: "setup.edit",
+  updateMachine: "setup.edit",
+  listCalendarDays: "signedIn",
+  setCalendarDay: "production.edit",
+  deleteCalendarDay: "production.edit",
+
+  // Specifications, samples, customer prices
+  listSpecs: "estimating.view",
+  searchSpecsBySize: "estimating.view",
+  getSpec: "estimating.view",
+  createSpec: "estimating.edit",
+  updateSpecVersion: "estimating.edit",
+  raiseSpecVersion: "estimating.edit",
+  cloneSpec: "estimating.edit",
+  setSpecQtyBreaks: "estimating.edit",
+  setSpecMinOrderValues: "prices.edit",
+  setSpecRoute: "estimating.edit",
+  // A spec's kit components; the kit's costing needs `costs.view` (blanked in the handler).
+  getSpecKit: "estimating.view",
+  setSpecComponents: "estimating.edit",
+  setSpecCharges: "estimating.edit",
+  setSpecStatus: "estimating.edit",
+  // A spec's potential value is a selling estimate: setting it needs `prices.edit` (seeing
+  // it, `prices.view`, which the handlers enforce by blanking it).
+  setSpecPotentialValue: "prices.edit",
+  moveSpec: "estimating.edit",
+  archiveSpec: "estimating.edit",
+  // The preview only counts, but it is the first step of archiving.
+  previewSpecArchive: "estimating.edit",
+  archiveOldSpecs: "estimating.edit",
+  listSpecEvents: "estimating.view",
+  listSpecSamples: "estimating.view",
+  createSpecSample: "estimating.edit",
+  replySpecSample: "estimating.edit",
+  listCustomerPrices: "prices.view",
+  setCustomerPriceBands: "prices.edit",
+  listCustomerPriceHistory: "prices.view",
+
+  // Sales orders
+  listSalesOrders: "orders.view",
+  // Money in the order book summary is zero for staff without `prices.view`.
+  orderBookSummary: "orders.view",
+  // Its job and order figures are left out for staff without production.view / orders.view.
+  dashboardSummary: "orders.view",
+  listOrderLines: "orders.view",
+  getSalesOrder: "orders.view",
+  // Amending a line: quantity and due date are order entry; re-pricing or typing a price
+  // also needs `prices.edit`, checked in the handler.
+  previewOrderLineAmendment: "orders.edit",
+  amendOrderLine: "orders.edit",
+  // Call-off schedules: delivery instalments of an order line.
+  listCallOffs: "orders.view",
+  setCallOffs: "orders.edit",
+  // Order-status links for customers: no prices, but they open an order to someone outside.
+  listStatusLinks: "orders.view",
+  createStatusLink: "orders.edit",
+  revokeStatusLink: "orders.edit",
+  createOrderFromSpec: "orders.edit",
+  addOrderLine: "orders.edit",
+  updateSalesOrder: "orders.edit",
+  updateOrderLine: "orders.edit",
+  cancelOrderLine: "orders.edit",
+  rollBackOrderLinePrices: "prices.edit",
+  setOrderCharges: "orders.edit",
+  getOrderAcknowledgement: "orders.view",
+  markOrderAcknowledgementSent: "orders.edit",
+
+  // Production: works orders, planning, crew, shop-floor bookings
+  listWorksOrders: "production.view",
+  // Production reports; the valuation prices hours at machine labour and overhead rates.
+  productionReport: "production.view",
+  productionEfficiency: "production.view",
+  productionValuation: "costs.view",
+  // Dies and plates.
+  listTooling: "production.view",
+  getTooling: "production.view",
+  createTooling: "production.edit",
+  updateTooling: "production.edit",
+  retireTooling: "production.edit",
+  getWorksOrder: "production.view",
+  createStockWorksOrder: "production.edit",
+  updateWorksOrder: "production.edit",
+  getJobSheet: "production.view",
+  markJobSheetPrinted: "production.edit",
+  addJobOperation: "production.edit",
+  updateJobOperation: "production.edit",
+  deleteJobOperation: "production.edit",
+  planOperation: "production.edit",
+  machineSchedule: "production.view",
+  moveOperation: "production.edit",
+  unplanOperation: "production.edit",
+  unplannedOperations: "production.view",
+  // Suggested days and the working week: planning is production work.
+  planSuggestions: "production.view",
+  acceptPlanSuggestions: "production.edit",
+  workingWeek: "production.view",
+  setWorkingWeekDay: "production.edit",
+  clearWorkingWeekDay: "production.edit",
+  planningSettings: "production.view",
+  updatePlanningSettings: "production.edit",
+  weekCrew: "production.view",
+  setMachineCrew: "production.edit",
+  copyWeekCrew: "production.edit",
+  bookProduction: "production.book",
+  correctBooking: "production.book",
+  listBookings: "production.view",
+  bookToStock: "production.book",
+  // Kits: assembling books components out and kits into stock, like booking to stock.
+  getKitProgress: "production.view",
+  listOrderKits: "orders.view",
+  assembleKits: "production.book",
+  issueMaterial: "production.book",
+  reverseMaterialIssue: "production.book",
+  completeOperation: "production.book",
+  completeWorksOrder: "production.edit",
+  cancelWorksOrder: "production.edit",
+
+  // Purchasing and goods in
+  listPurchaseOrders: "purchasing.view",
+  listPurchaseOrderLines: "purchasing.view",
+  getPurchaseOrder: "purchasing.view",
+  createPurchaseOrder: "purchasing.edit",
+  updatePurchaseOrder: "purchasing.edit",
+  addPurchaseOrderLine: "purchasing.edit",
+  updatePurchaseOrderLine: "purchasing.edit",
+  completePurchaseOrderLine: "purchasing.edit",
+  cancelPurchaseOrderLine: "purchasing.edit",
+  receiveGoods: "purchasing.edit",
+  // Supplier follow-ups raised at goods-in: quantities, no costs.
+  listPurchaseFollowUps: "purchasing.view",
+  clearPurchaseFollowUp: "purchasing.edit",
+  listGoodsReceipts: "purchasing.view",
+  getGoodsReceipt: "purchasing.view",
+  // Roll needs carry the quoted $ per ton, a cost.
+  rollNeeds: "costs.view",
+  raiseRollPurchaseOrder: "purchasing.edit",
+  // Job board proposals price each line from the supplier's board price bands, a cost.
+  listJobBoardProposals: "costs.view",
+  raiseJobBoardPurchaseOrders: "purchasing.edit",
+
+  // Stock
+  listParts: "stock.view",
+  getPart: "stock.view",
+  createPart: "stock.edit",
+  updatePart: "stock.edit",
+  listPallets: "stock.view",
+  adjustStock: "stock.adjust",
+  transferStock: "stock.edit",
+  allocatePallet: "stock.edit",
+  listStockMovements: "stock.view",
+  stockValuation: "costs.view",
+  // Stocktakes: counting is stock work; posting moves the book like an adjustment.
+  listStocktakes: "stock.view",
+  getStocktake: "stock.view",
+  listStocktakeCounts: "stock.view",
+  createStocktake: "stock.edit",
+  recordStocktakeCount: "stock.edit",
+  importStocktakeCounts: "stock.edit",
+  deleteStocktakeCount: "stock.edit",
+  cancelStocktake: "stock.edit",
+  postStocktake: "stock.adjust",
+  // Stock reports: the valuations are costs; the lists are quantities.
+  materialStockList: "stock.view",
+  materialStockValuation: "costs.view",
+  finishedStockValuation: "costs.view",
+  customerStockStatus: "stock.view",
+  customerStockRetention: "stock.view",
+  minimumStockList: "stock.view",
+
+  // Despatch
+  listDespatchableLines: "despatch.view",
+  createDespatch: "despatch.edit",
+  cancelDespatch: "despatch.edit",
+  listDespatches: "despatch.view",
+  getDespatch: "despatch.view",
+  setDespatchBlind: "despatch.edit",
+  // A signed proof of delivery: the drivers' paperwork, filed by despatch staff.
+  uploadProofOfDelivery: "despatch.edit",
+  getProofOfDelivery: "despatch.view",
+
+  // Invoicing
+  listInvoices: "invoicing.view",
+  // Money in both is zero or blank for staff without `prices.view`.
+  invoiceSummary: "invoicing.view",
+  invoiceRegister: "invoicing.view",
+  getInvoice: "invoicing.view",
+  manualInvoiceLineDefaults: "invoicing.edit",
+  createManualInvoice: "invoicing.edit",
+  createCreditNote: "invoices.credit",
+  issueInvoices: "invoices.issue",
+  markInvoicesPosted: "invoices.issue",
+  voidInvoice: "invoices.credit",
+
+  // Quoting: setup, supplier price books, quotes, price increases.
+  // The quote editor prices live in the browser from `getQuotingSetup` (rate tables and price
+  // books, which are costs), so it stays at `estimating.view` for the settings every quote
+  // screen reads (terms, approvers, validity), and its handler sends the rate tables and
+  // books only to staff with `costs.view` or the workings (`seesQuoteWorkings` in Quote.ts:
+  // `estimating.edit`, or costs and prices). Sales can therefore build and price quotes; the
+  // editor hides cost and margin panels without `costs.view`. Read-only and shop-floor staff
+  // get neither rates nor a quote's inputs and results: they see a saved quote's overview.
+  // On quotes, selling prices need `prices.view`, costs `costs.view`, margins both.
+  getQuotingSetup: "estimating.view",
+  updateQuotingSettings: "setup.edit",
+  setQuotingRates: "setup.edit",
+  listPriceBooks: "costs.view",
+  upsertPriceBook: "setup.edit",
+  listPriceBookHistory: "costs.view",
+  restorePriceBook: "setup.edit",
+  listQuotes: "estimating.view",
+  summarizeQuotes: "estimating.view",
+  getQuote: "estimating.view",
+  createQuote: "estimating.edit",
+  saveQuote: "estimating.edit",
+  rateQuote: "estimating.edit",
+  duplicateQuote: "estimating.edit",
+  deleteQuote: "estimating.edit",
+  setQuoteStatus: "estimating.edit",
+  sendQuote: "estimating.edit",
+  requoteQuote: "estimating.edit",
+  submitQuote: "estimating.edit",
+  withdrawQuote: "estimating.edit",
+  decideQuote: "quotes.approve",
+  convertQuote: "estimating.edit",
+  listStockSheets: "estimating.view",
+  listPriceIncreases: "prices.view",
+  savePriceIncrease: "prices.edit",
+  deletePriceIncrease: "prices.edit",
+  priceIncreaseImpact: "prices.view",
+  applyPriceIncrease: "prices.edit",
+  undoPriceIncrease: "prices.edit",
+  priceIncreaseLetters: "prices.view",
+
+  // Users and roles
+  listStaffMembers: "users.manage",
+  setStaffRoles: "users.manage",
+  setStaffDisabled: "users.manage",
+  listAccessAudit: "users.manage",
+};
+
+/** True when `permissions` allow calling `rpc`. */
+export const canCall = (permissions: ReadonlyArray<Permission>, rpc: RpcName): boolean => {
+  const needed = RPC_PERMISSIONS[rpc];
+  return needed === "signedIn" ? permissions.length > 0 : permissions.includes(needed);
+};

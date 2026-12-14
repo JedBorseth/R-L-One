@@ -1,13 +1,15 @@
 import { useAtomValue } from "@effect/atom-react";
-import type { Quote, QuotingSetup } from "@rl-one/domain";
+import { type Quote, type QuotingSetup, seesQuoteWorkings } from "@rl-one/domain";
 import { ClientOnly, createFileRoute, Link, useRouteContext } from "@tanstack/react-router";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { ArrowLeftIcon, SearchXIcon } from "lucide-react";
 import { EmptyMessage, Page, Panel } from "@/components/app/page";
 import { QuoteEditor } from "@/components/quotes/editor";
+import { QuoteOverview } from "@/components/quotes/quote-overview";
 import { useQuotingContextFor, useQuotingSetup } from "@/components/quotes/use-quoting";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
+import { useAccess } from "@/lib/access";
 import { quoteQuery } from "@/rpc/quotes";
 
 export const Route = createFileRoute("/_staff/quotes/$quoteNo")({ component: QuotePage });
@@ -23,7 +25,33 @@ function QuotePage() {
   );
 }
 
+/**
+ * The editor for staff who see the quoting workings (it prices live from the rate tables);
+ * a read-only overview of the saved quote for everyone else, who get no rates to price with.
+ */
 function QuoteLoader({ quoteNo }: { readonly quoteNo: number }) {
+  return seesQuoteWorkings(useAccess().can) ? (
+    <EditorLoader quoteNo={quoteNo} />
+  ) : (
+    <OverviewLoader quoteNo={quoteNo} />
+  );
+}
+
+function OverviewLoader({ quoteNo }: { readonly quoteNo: number }) {
+  const quote = useAtomValue(quoteQuery(quoteNo));
+  return AsyncResult.builder(quote)
+    .onInitial(() => <EditorSkeleton />)
+    .onErrorTag("NotFound", () => <QuoteNotFound quoteNo={String(quoteNo)} />)
+    .onFailure(() => <LoadFailed what="this quote" />)
+    .onSuccess((q) => (
+      <Page>
+        <QuoteOverview quote={q} />
+      </Page>
+    ))
+    .render();
+}
+
+function EditorLoader({ quoteNo }: { readonly quoteNo: number }) {
   const quote = useAtomValue(quoteQuery(quoteNo));
   const setup = useQuotingSetup();
   return AsyncResult.builder(quote)

@@ -18,6 +18,11 @@ export interface AuthConfig {
   readonly microsoft: MicrosoftConfig | undefined;
 }
 
+const disabledAccount = () =>
+  new APIError("FORBIDDEN", {
+    message: "Your RL One account is disabled. Ask an admin to turn it back on.",
+  });
+
 const notStaff = () =>
   new APIError("FORBIDDEN", { message: `Only @${STAFF_EMAIL_DOMAIN} accounts can sign in.` });
 
@@ -25,7 +30,8 @@ const notStaff = () =>
  * Better Auth's options. Staff sign in with Microsoft 365 only, locked three ways:
  * the Entra app is single-tenant, `tenantId` makes Better Auth accept tokens from
  * that tenant only, and the user hook refuses any address outside
- * @rlpackaging.ca. There are no passwords and no other providers.
+ * @rlpackaging.ca. There are no passwords and no other providers. A user an admin
+ * has disabled can't start a session.
  *
  * Tables are `auth_*` with snake_case columns, created by the
  * `*_auth.sql` migration in `apps/server/migrations`.
@@ -89,6 +95,18 @@ export const authOptions = ({
     fields: { expiresAt: "expires_at", createdAt: "created_at", updatedAt: "updated_at" },
   },
   databaseHooks: {
+    session: {
+      create: {
+        // An admin disabled them on Setup > Users (staff_disabled): no new sessions.
+        before: async (session) => {
+          const { rows } = await pool.query("SELECT 1 FROM staff_disabled WHERE user_id = $1", [
+            session.userId,
+          ]);
+          if (rows.length > 0) throw disabledAccount();
+          return { data: session };
+        },
+      },
+    },
     user: {
       create: {
         before: async (user) => {

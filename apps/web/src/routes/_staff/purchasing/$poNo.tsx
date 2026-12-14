@@ -39,6 +39,7 @@ import {
 } from "@/components/stock/roll-figures";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
+import { useAccess } from "@/lib/access";
 import { formatDate, formatInteger, formatNumber, formatPercent } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { goodsReceiptAtom, goodsReceiptsAtom, purchaseOrderAtom } from "@/rpc/purchasing";
@@ -119,22 +120,12 @@ function PurchaseOrderContent({ poNo }: { readonly poNo: number }) {
 }
 
 function PurchaseOrderView({ order }: { readonly order: PurchaseOrder }) {
+  const canReceive = useAccess().canCall("receiveGoods");
   const [receiving, setReceiving] = useState(false);
   const live = order.lines.filter((l) => l.status !== "cancelled");
   const outstanding = live.filter((l) => l.status === "open" || l.status === "part_received");
-  const receivedValue = live.reduce(
-    (s, l) =>
-      s + (l.quantity > 0 ? (l.value * Math.min(l.receivedQty, l.quantity)) / l.quantity : 0),
-    0,
-  );
-  const outstandingValue = live.reduce(
-    (s, l) => s + (l.quantity > 0 ? (l.value * l.outstandingQty) / l.quantity : 0),
-    0,
-  );
   const anyReceived = order.lines.some((l) => l.receivedQty > 0);
   const openFollowUps = order.followUps.filter((f) => f.clearedAt === null);
-  const progress = order.totalValue > 0 ? receivedValue / order.totalValue : 0;
-  const money = (v: number) => formatAmount(v, order.currencyCode);
 
   return (
     <Page>
@@ -164,6 +155,7 @@ function PurchaseOrderView({ order }: { readonly order: PurchaseOrder }) {
           </span>
         }
         actions={
+          canReceive &&
           outstanding.length > 0 && (
             <Button onClick={() => setReceiving(true)}>
               <PackageCheckIcon />
@@ -198,6 +190,7 @@ function PurchaseOrderView({ order }: { readonly order: PurchaseOrder }) {
             <LinesTable
               lines={order.lines}
               currency={order.currencyCode}
+              showValues={order.totalValue !== null}
               openFollowUps={openFollowUps.map((f) => f.poLineId)}
             />
           </Panel>
@@ -211,69 +204,18 @@ function PurchaseOrderView({ order }: { readonly order: PurchaseOrder }) {
         </div>
 
         <div className="flex flex-col gap-6">
-          <Panel title="Summary">
-            <div className="space-y-4">
-              <div>
-                <div className="text-muted-foreground text-xs">Order value</div>
-                <div className="mt-1 text-[1.75rem] leading-none font-semibold tracking-[-0.03em] tabular">
-                  {money(order.totalValue)}
-                </div>
-              </div>
-              <div className="space-y-2">
-                <ReceiptBar
-                  received={receivedValue}
-                  ordered={order.totalValue}
-                  cancelled={order.status === "cancelled"}
-                  className="h-2"
-                />
-                <div className="text-muted-foreground flex justify-between text-xs tabular">
-                  <span>{formatPercent(progress)} received</span>
-                  <span>{money(outstandingValue)} to come</span>
-                </div>
-              </div>
-              <dl className="divide-border/70 divide-y text-sm">
-                <Row label="Received">{money(receivedValue)}</Row>
-                <Row label="Outstanding">{money(outstandingValue)}</Row>
-                <Row label="Currency">
-                  <Code>{order.currencyCode}</Code>
-                </Row>
-              </dl>
-            </div>
-          </Panel>
-          <Panel title="Details">
-            <dl className="divide-border/70 divide-y text-sm">
-              <Row label="Supplier">
-                <Link
-                  to="/suppliers/$code"
-                  params={{ code: order.supplierCode }}
-                  className="hover:underline"
-                >
-                  <Code>{order.supplierCode}</Code>
-                </Link>
-              </Row>
-              <Row label="Type">{poTypeLabels[order.type]}</Row>
-              <Row label="Category">{poCategoryLabels[order.category]}</Row>
-              <Row label="Deliver to">
-                {order.deliverTo === "customer" ? "Customer's address" : "Our works"}
-              </Row>
-              {order.salesOrderNo !== null && (
-                <Row label="Sales order">
-                  <Code>{order.salesOrderNo}</Code>
-                </Row>
-              )}
-              <Row label="Ordered">{formatDate(order.orderDate)}</Row>
-              <Row label="Last changed">{formatDate(order.updatedAt)}</Row>
-            </dl>
-            {order.notes && (
-              <div className="bg-muted/50 mt-4 rounded-lg p-3 text-sm whitespace-pre-line">
-                {order.notes}
-              </div>
-            )}
-          </Panel>
+          {order.totalValue === null ? (
+            <LinesSummary order={order} />
+          ) : (
+            <ValueSummary order={order} totalValue={order.totalValue} />
+          )}
+          <DetailsPanel order={order} />
         </div>
       </div>
 
-      <ReceiveGoodsDialog order={order} open={receiving} onOpenChange={setReceiving} />
+      {canReceive && (
+        <ReceiveGoodsDialog order={order} open={receiving} onOpenChange={setReceiving} />
+      )}
     </Page>
   );
 }
@@ -285,6 +227,116 @@ const receiptQuantity = (quantity: number, line: PurchaseOrderLine | undefined) 
   const roll = rollOf(line);
   return roll ? rollQuantityText(quantity, roll) : formatNumber(quantity);
 };
+
+/** Order value, received and to come: for staff who can see costs. */
+function ValueSummary({
+  order,
+  totalValue,
+}: {
+  readonly order: PurchaseOrder;
+  readonly totalValue: number;
+}) {
+  const live = order.lines.filter((l) => l.status !== "cancelled");
+  const lineValue = (l: PurchaseOrderLine, qty: number) =>
+    l.value !== null && l.quantity > 0 ? (l.value * qty) / l.quantity : 0;
+  const receivedValue = live.reduce(
+    (s, l) => s + lineValue(l, Math.min(l.receivedQty, l.quantity)),
+    0,
+  );
+  const outstandingValue = live.reduce((s, l) => s + lineValue(l, l.outstandingQty), 0);
+  const progress = totalValue > 0 ? receivedValue / totalValue : 0;
+  const money = (v: number) => formatAmount(v, order.currencyCode);
+
+  return (
+    <Panel title="Summary">
+      <div className="space-y-4">
+        <div>
+          <div className="text-muted-foreground text-xs">Order value</div>
+          <div className="mt-1 text-[1.75rem] leading-none font-semibold tracking-[-0.03em] tabular">
+            {money(totalValue)}
+          </div>
+        </div>
+        <div className="space-y-2">
+          <ReceiptBar
+            received={receivedValue}
+            ordered={totalValue}
+            cancelled={order.status === "cancelled"}
+            className="h-2"
+          />
+          <div className="text-muted-foreground flex justify-between text-xs tabular">
+            <span>{formatPercent(progress)} received</span>
+            <span>{money(outstandingValue)} to come</span>
+          </div>
+        </div>
+        <dl className="divide-border/70 divide-y text-sm">
+          <Row label="Received">{money(receivedValue)}</Row>
+          <Row label="Outstanding">{money(outstandingValue)}</Row>
+          <Row label="Currency">
+            <Code>{order.currencyCode}</Code>
+          </Row>
+        </dl>
+      </div>
+    </Panel>
+  );
+}
+
+/** Lines received and to come: for staff who can't see costs. */
+function LinesSummary({ order }: { readonly order: PurchaseOrder }) {
+  const live = order.lines.filter((l) => l.status !== "cancelled");
+  const done = live.filter((l) => l.status === "complete").length;
+  return (
+    <Panel title="Summary">
+      <div className="space-y-2">
+        <ReceiptBar
+          received={done}
+          ordered={live.length}
+          cancelled={order.status === "cancelled"}
+          className="h-2"
+        />
+        <div className="text-muted-foreground flex justify-between text-xs tabular">
+          <span>
+            {formatInteger(done)} of {formatInteger(live.length)} lines complete
+          </span>
+        </div>
+      </div>
+    </Panel>
+  );
+}
+
+function DetailsPanel({ order }: { readonly order: PurchaseOrder }) {
+  return (
+    <Panel title="Details">
+      <dl className="divide-border/70 divide-y text-sm">
+        <Row label="Supplier">
+          <Link
+            to="/suppliers/$code"
+            params={{ code: order.supplierCode }}
+            className="hover:underline"
+          >
+            <Code>{order.supplierCode}</Code>
+          </Link>
+        </Row>
+        <Row label="Type">{poTypeLabels[order.type]}</Row>
+        <Row label="Category">{poCategoryLabels[order.category]}</Row>
+        <Row label="Deliver to">
+          {order.deliverTo === "customer" ? "Customer's address" : "Our works"}
+        </Row>
+        {order.salesOrderNo !== null && (
+          <Row label="Sales order">
+            <Code>{order.salesOrderNo}</Code>
+          </Row>
+        )}
+        <Row label="Ordered">{formatDate(order.orderDate)}</Row>
+        <Row label="Last changed">{formatDate(order.updatedAt)}</Row>
+      </dl>
+      {order.notes && (
+        <div className="bg-muted/50 mt-4 rounded-lg p-3 text-sm whitespace-pre-line">
+          {order.notes}
+        </div>
+      )}
+    </Panel>
+  );
+}
 
 function Sep() {
   return <span className="text-muted-foreground/50">·</span>;
@@ -302,10 +354,13 @@ function Row({ label, children }: { readonly label: string; readonly children: R
 function LinesTable({
   lines,
   currency,
+  showValues,
   openFollowUps,
 }: {
   readonly lines: ReadonlyArray<PurchaseOrderLine>;
   readonly currency: string;
+  /** False for staff who can't see costs: no prices or values. */
+  readonly showValues: boolean;
   /** The line of each open supplier follow-up. */
   readonly openFollowUps: ReadonlyArray<number>;
 }) {
@@ -327,7 +382,7 @@ function LinesTable({
             <Th>Item</Th>
             <Th>Due</Th>
             <Th>Received</Th>
-            <Th className="text-right">Value</Th>
+            {showValues && <Th className="text-right">Value</Th>}
             <Th className="pr-5">Status</Th>
           </tr>
         </thead>
@@ -392,21 +447,23 @@ function LinesTable({
                     )}
                   </div>
                 </Td>
-                <Td className="text-right tabular">
-                  <div className="font-medium">{formatAmount(line.value, currency)}</div>
-                  <div className="text-muted-foreground text-[11px]">
-                    {formatAmount(line.price, currency)}{" "}
-                    {line.priceBasis === "per_msf"
-                      ? "/ MSF"
-                      : line.priceBasis === "per_ton"
-                        ? `/ t${
-                            line.lbPerMsf
-                              ? ` · ${formatAmount(perTonToPerMsf(line.price, line.lbPerMsf), currency)} / MSF`
-                              : ""
-                          }`
-                        : `/ ${line.unitCode || "unit"}`}
-                  </div>
-                </Td>
+                {showValues && (
+                  <Td className="text-right tabular">
+                    <div className="font-medium">{formatAmount(line.value, currency)}</div>
+                    <div className="text-muted-foreground text-[11px]">
+                      {formatAmount(line.price, currency)}{" "}
+                      {line.priceBasis === "per_msf"
+                        ? "/ MSF"
+                        : line.priceBasis === "per_ton"
+                          ? `/ t${
+                              line.lbPerMsf && line.price !== null
+                                ? ` · ${formatAmount(perTonToPerMsf(line.price, line.lbPerMsf), currency)} / MSF`
+                                : ""
+                            }`
+                          : `/ ${line.unitCode || "unit"}`}
+                    </div>
+                  </Td>
+                )}
                 <Td className="pr-5">
                   <div className="flex flex-col items-start gap-1">
                     <PoLineStatusBadge status={line.status} />

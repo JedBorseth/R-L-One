@@ -41,8 +41,8 @@ const creditValue = (line: InvoiceLine, quantity: number, price?: number, per = 
   return line.quantity === 0
     ? { goods: 0, tax: 0 }
     : {
-        goods: round2((line.goodsValue * quantity) / line.quantity),
-        tax: round2((line.taxValue * quantity) / line.quantity),
+        goods: round2(((line.goodsValue ?? 0) * quantity) / line.quantity),
+        tax: round2(((line.taxValue ?? 0) * quantity) / line.quantity),
       };
 };
 
@@ -300,7 +300,7 @@ function CreditNoteBody({
                               className="h-8 text-right tabular"
                               min={0}
                               step="any"
-                              placeholder={formatNumber(line.price)}
+                              placeholder={line.price === null ? "" : formatNumber(line.price)}
                               value={field.state.value ?? ""}
                               onBlur={field.handleBlur}
                               onChange={(e) =>

@@ -55,7 +55,8 @@ const stockPartFields = {
   lbPerMsf: Schema.NullOr(Schema.Number),
   unitCode: Schema.String,
   isStockBoard: Schema.Boolean,
-  sheetCost: Schema.Number,
+  /** Cost of one unit; `null` for staff without `costs.view`. */
+  sheetCost: Schema.NullOr(Schema.Number),
   minStock: Schema.Number,
   reorderLevel: Schema.Number,
   active: Schema.Boolean,
@@ -82,7 +83,8 @@ export class StockPallet extends Schema.Class<StockPallet>("StockPallet")({
   palletTypeCode: Schema.NullOr(Schema.String),
   reference: Schema.String,
   quantity: Schema.Number,
-  unitCost: Schema.Number,
+  /** `null` for staff without `costs.view`. */
+  unitCost: Schema.NullOr(Schema.Number),
   /** The job the pallet is allocated to; `null` = free stock. */
   worksOrderNo: Schema.NullOr(Schema.Int),
   sourceGrnLineId: Schema.NullOr(RowId),
@@ -104,7 +106,8 @@ export class StockMovement extends Schema.Class<StockMovement>("StockMovement")(
   palletId: RowId,
   type: StockMovementType,
   quantityDelta: Schema.Number,
-  unitCost: Schema.Number,
+  /** `null` for staff without `costs.view`. */
+  unitCost: Schema.NullOr(Schema.Number),
   reference: Schema.String,
   reasonCode: Schema.NullOr(Schema.String),
   reasonText: Schema.String,

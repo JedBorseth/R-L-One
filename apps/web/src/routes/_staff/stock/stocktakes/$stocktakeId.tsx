@@ -36,6 +36,7 @@ import {
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
+import { useAccess } from "@/lib/access";
 import { downloadCsv, toCsv } from "@/lib/csv";
 import { dateTime, label, money, price, qty, todayIso } from "@/lib/format";
 import { cn } from "@/lib/utils";
@@ -65,7 +66,8 @@ const lineFilters: Record<LineFilter, (line: StocktakeLine) => boolean> = {
 const signed = (value: number | null) =>
   value === null ? "—" : value > 0 ? `+${qty(value)}` : qty(value);
 
-const lineColumns = (posted: boolean): ReadonlyArray<Column<StocktakeLine>> => [
+/** Without `costs.view` the server sends zero costs, so their columns are left out. */
+const lineColumns = (posted: boolean, showCosts: boolean): ReadonlyArray<Column<StocktakeLine>> => [
   { header: "Location", cell: (l) => l.locationCode },
   {
     header: "Part",
@@ -117,8 +119,16 @@ const lineColumns = (posted: boolean): ReadonlyArray<Column<StocktakeLine>> => [
     ),
     numeric: true,
   },
-  { header: "Unit cost", cell: (l) => price(l.unitCost), numeric: true },
-  { header: "Variance value", cell: (l) => money(l.varianceValue), numeric: true },
+  ...(showCosts
+    ? [
+        { header: "Unit cost", cell: (l: StocktakeLine) => price(l.unitCost), numeric: true },
+        {
+          header: "Variance value",
+          cell: (l: StocktakeLine) => money(l.varianceValue),
+          numeric: true,
+        },
+      ]
+    : []),
   { header: "Counts", cell: (l) => qty(l.counts), numeric: true },
   {
     header: "Last counted",
@@ -152,6 +162,12 @@ function StocktakeView({
   readonly refresh: () => void;
 }) {
   const counting = stocktake.status === "counting";
+  const { can, canCall } = useAccess();
+  const showCosts = can("costs.view");
+  const canCount = counting && canCall("recordStocktakeCount");
+  const canImport = counting && canCall("importStocktakeCounts");
+  const canCancel = counting && canCall("cancelStocktake");
+  const canPost = counting && canCall("postStocktake");
   const [filter, setFilter] = useState<LineFilter>("all");
   const [dialog, setDialog] = useState<"post" | "cancel" | "import" | null>(null);
 
@@ -180,8 +196,7 @@ function StocktakeView({
           "Now",
           "Counted",
           "Variance",
-          "Unit cost",
-          "Variance value",
+          ...(showCosts ? ["Unit cost", "Variance value"] : []),
           "Counts",
           "Posted",
         ],
@@ -194,8 +209,7 @@ function StocktakeView({
           l.currentQty,
           l.countedQty,
           l.variance,
-          l.unitCost,
-          l.varianceValue,
+          ...(showCosts ? [l.unitCost, l.varianceValue] : []),
           l.counts,
           l.postedDelta,
         ]),
@@ -230,7 +244,7 @@ function StocktakeView({
               Stocktakes
             </Link>
           </Button>
-          {counting && (
+          {canCount && (
             <Button asChild>
               <Link
                 to="/stock/stocktakes/$stocktakeId/count"
@@ -249,21 +263,23 @@ function StocktakeView({
             <DownloadIcon />
             Export CSV
           </Button>
-          {counting && (
-            <>
-              <Button variant="outline" onClick={() => setDialog("import")}>
-                <UploadIcon />
-                Import counts
-              </Button>
-              <Button variant="outline" onClick={() => setDialog("cancel")}>
-                <XIcon />
-                Cancel stocktake
-              </Button>
-              <Button onClick={() => setDialog("post")}>
-                <CheckCheckIcon />
-                Post adjustments
-              </Button>
-            </>
+          {canImport && (
+            <Button variant="outline" onClick={() => setDialog("import")}>
+              <UploadIcon />
+              Import counts
+            </Button>
+          )}
+          {canCancel && (
+            <Button variant="outline" onClick={() => setDialog("cancel")}>
+              <XIcon />
+              Cancel stocktake
+            </Button>
+          )}
+          {canPost && (
+            <Button onClick={() => setDialog("post")}>
+              <CheckCheckIcon />
+              Post adjustments
+            </Button>
           )}
         </div>
       }
@@ -277,8 +293,12 @@ function StocktakeView({
               value={`${qty(stocktake.countedLines)} of ${qty(stocktake.lineCount)}`}
             />
             <ReportFigure label="Lines with a variance" value={qty(stocktake.varianceLines)} />
-            <ReportFigure label="Variance value" value={money(stocktake.varianceValue)} />
-            <ReportFigure label="Book value" value={money(stocktake.bookValue)} />
+            {showCosts && (
+              <>
+                <ReportFigure label="Variance value" value={money(stocktake.varianceValue)} />
+                <ReportFigure label="Book value" value={money(stocktake.bookValue)} />
+              </>
+            )}
             <ReportFigure label="Counters" value={qty(stocktake.counters)} />
           </div>
           <div
@@ -320,7 +340,7 @@ function StocktakeView({
       >
         <DataTable
           rows={lines}
-          columns={lineColumns(stocktake.status === "posted")}
+          columns={lineColumns(stocktake.status === "posted", showCosts)}
           rowKey={(l) => l.id}
           empty={
             filter === "all"
@@ -331,7 +351,9 @@ function StocktakeView({
       </Section>
       <Section title="Latest counts" className="print:hidden">
         <QueryView atom={stocktakeCountsAtom(stocktake.id)}>
-          {(counts) => <CountsTable counts={counts} canDelete={counting} />}
+          {(counts) => (
+            <CountsTable counts={counts} canDelete={counting && canCall("deleteStocktakeCount")} />
+          )}
         </QueryView>
       </Section>
       <PostDialog stocktake={stocktake} open={dialog === "post"} onClose={() => setDialog(null)} />
@@ -359,6 +381,7 @@ function PostDialog({
   readonly onClose: () => void;
 }) {
   const post = useAtomSet(postStocktakeAtom, { mode: "promiseExit" });
+  const showCosts = useAccess().can("costs.view");
   const [zeroUncounted, setZeroUncounted] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
@@ -396,8 +419,8 @@ function PostDialog({
         <div className="space-y-3 text-sm">
           <p>
             {qty(stocktake.varianceLines)}{" "}
-            {stocktake.varianceLines === 1 ? "line differs" : "lines differ"} from the book, worth{" "}
-            {money(stocktake.varianceValue)}.
+            {stocktake.varianceLines === 1 ? "line differs" : "lines differ"} from the book
+            {showCosts ? `, worth ${money(stocktake.varianceValue)}` : ""}.
           </p>
           {uncounted > 0 && (
             <div className="flex items-start gap-2">

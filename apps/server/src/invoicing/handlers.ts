@@ -1,23 +1,43 @@
-import { InvoiceRpcs } from "@rl-one/domain";
+import { CurrentUser, type InvoiceDetail, InvoiceRpcs, type InvoiceSummary } from "@rl-one/domain";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import { InvoiceService } from "./InvoiceService.ts";
 import { InvoiceStore } from "./InvoiceStore.ts";
+import { redactInvoice, redactInvoiceSummary, redactLineDefaults } from "./redact.ts";
+
+/** Blanks the amounts the caller may not see. */
+const visible = <E, R>(effect: Effect.Effect<InvoiceDetail, E, R>) =>
+  Effect.gen(function* () {
+    const invoice = yield* effect;
+    return redactInvoice(yield* CurrentUser, invoice);
+  });
+
+const visibleAll = <E, R>(effect: Effect.Effect<ReadonlyArray<InvoiceSummary>, E, R>) =>
+  Effect.gen(function* () {
+    const invoices = yield* effect;
+    const user = yield* CurrentUser;
+    return invoices.map((i) => redactInvoiceSummary(user, i));
+  });
 
 export const InvoiceHandlers = InvoiceRpcs.toLayer(
   Effect.gen(function* () {
     const store = yield* InvoiceStore;
     const invoices = yield* InvoiceService;
     return {
-      listInvoices: (input) => store.list(input),
-      getInvoice: ({ invoiceNo }) => store.get(invoiceNo),
-      manualInvoiceLineDefaults: (input) => invoices.lineDefaults(input),
-      createManualInvoice: (input) => invoices.createManualInvoice(input),
-      createCreditNote: (input) => invoices.createCreditNote(input),
-      issueInvoices: ({ invoiceNos, invoiceDate }) => invoices.issue(invoiceNos, invoiceDate),
+      listInvoices: (input) => visibleAll(store.list(input)),
+      getInvoice: ({ invoiceNo }) => visible(store.get(invoiceNo)),
+      manualInvoiceLineDefaults: (input) =>
+        Effect.gen(function* () {
+          const defaults = yield* invoices.lineDefaults(input);
+          return redactLineDefaults(yield* CurrentUser, defaults);
+        }),
+      createManualInvoice: (input) => visible(invoices.createManualInvoice(input)),
+      createCreditNote: (input) => visible(invoices.createCreditNote(input)),
+      issueInvoices: ({ invoiceNos, invoiceDate }) =>
+        visibleAll(invoices.issue(invoiceNos, invoiceDate)),
       markInvoicesPosted: ({ invoiceNos, postingRef }) =>
-        invoices.markPosted(invoiceNos, postingRef),
-      voidInvoice: ({ invoiceNo, reason }) => invoices.voidInvoice(invoiceNo, reason),
+        visibleAll(invoices.markPosted(invoiceNos, postingRef)),
+      voidInvoice: ({ invoiceNo, reason }) => visible(invoices.voidInvoice(invoiceNo, reason)),
     };
   }),
 ).pipe(Layer.provide(InvoiceService.layer.pipe(Layer.provideMerge(InvoiceStore.layer))));

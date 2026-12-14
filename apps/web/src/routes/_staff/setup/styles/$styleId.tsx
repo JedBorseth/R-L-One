@@ -10,6 +10,7 @@ import { Page, Section } from "@/components/page";
 import { DetailPageSkeleton, ErrorMessage, QueryView } from "@/components/query-view";
 import { StatusBadge } from "@/components/status-badge";
 import { Button } from "@/components/ui/button";
+import { useAccess } from "@/lib/access";
 import { money, qty, text } from "@/lib/format";
 import { styleAtom } from "@/rpc/estimating";
 
@@ -43,6 +44,9 @@ function StyleDetail({ id }: { id: number }) {
   const atom = styleAtom(id);
   const [editingStyle, setEditingStyle] = useState(false);
   const [editingRoute, setEditingRoute] = useState(false);
+  const access = useAccess();
+  const canEditStyle = access.canCall("updateStyle");
+  const canEditRoute = access.canCall("setStyleRoute");
   return (
     <QueryView atom={atom} loading={<DetailPageSkeleton title={`Style #${id}`} fields={8} />}>
       {(style) => (
@@ -58,10 +62,12 @@ function StyleDetail({ id }: { id: number }) {
           }
           description={text(style.description)}
           actions={
-            <Button variant="outline" onClick={() => setEditingStyle(true)}>
-              <PencilIcon />
-              Edit style
-            </Button>
+            canEditStyle && (
+              <Button variant="outline" onClick={() => setEditingStyle(true)}>
+                <PencilIcon />
+                Edit style
+              </Button>
+            )
           }
         >
           <Section title="Style">
@@ -74,7 +80,10 @@ function StyleDetail({ id }: { id: number }) {
                 ["Two-dimensional", yesNo(style.twoDimensional)],
                 ["Manual dimensions", yesNo(style.manualDimensions)],
                 ["Non-corrugated", yesNo(style.nonCorrugated)],
-                ["Minimum job value", money(style.minJobValue)],
+                // A selling price: only for staff with prices.view.
+                ...(access.can("prices.view")
+                  ? [["Minimum job value", money(style.minJobValue)] as const]
+                  : []),
               ]}
             />
           </Section>
@@ -82,7 +91,7 @@ function StyleDetail({ id }: { id: number }) {
             title="Standard route"
             description="New specs of this style copy this route."
             actions={
-              editingRoute ? null : (
+              editingRoute || !canEditRoute ? null : (
                 <Button variant="outline" size="sm" onClick={() => setEditingRoute(true)}>
                   <PencilIcon />
                   Edit route

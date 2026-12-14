@@ -2723,13 +2723,44 @@
     },
     "UTLm001": {
       "area": "admin",
-      "plan": "later",
-      "why": "Roles, permissions and the audit log are left for later: any signed-in staff member can call any RPC today (docs/api-phase-1.md, docs/auth.md). Staff already sign in with Microsoft 365 (docs/auth.md)."
+      "plan": "phase-1",
+      "rpcs": [
+        "listStaffMembers",
+        "setStaffRoles",
+        "setStaffDisabled",
+        "listAccessAudit"
+      ],
+      "screens": [
+        "apps/web/src/routes/_staff/setup/users.tsx"
+      ],
+      "e2e": [
+        "apps/e2e/tests/users.spec.ts"
+      ],
+      "gaps": [
+        "Per-user preferences are not kept: default printer and 'view prints immediately', language, default stock location, sales coordinator and maximum search results.",
+        "Restricted access hours (a start and end time a user may sign in between) are not supported.",
+        "The Authorise POs and Authorise Invoices flags have no RL One equivalent (both approval modules are off in OrderlineBOX)."
+      ]
     },
     "UTLm002": {
       "area": "admin",
-      "plan": "later",
-      "why": "Roles, permissions and the audit log are left for later: any signed-in staff member can call any RPC today (docs/api-phase-1.md, docs/auth.md)."
+      "plan": "phase-1",
+      "rpcs": [
+        "listStaffMembers",
+        "setStaffRoles"
+      ],
+      "screens": [
+        "apps/web/src/routes/_staff/setup/users.tsx"
+      ],
+      "e2e": [
+        "apps/e2e/tests/users.spec.ts",
+        "apps/e2e/tests/production-access.spec.ts",
+        "apps/e2e/tests/orders-access.spec.ts",
+        "apps/e2e/tests/purchasing-access.spec.ts"
+      ],
+      "gaps": [
+        "Programs have no attached help document."
+      ]
     },
     "PCKs020": {
       "area": "estimating",
@@ -2770,8 +2801,24 @@
     },
     "PCKs026": {
       "area": "admin",
-      "plan": "later",
-      "why": "Roles, permissions and the audit log are left for later: any signed-in staff member can call any RPC today (docs/api-phase-1.md, docs/auth.md)."
+      "plan": "phase-1",
+      "rpcs": [
+        "setStaffRoles",
+        "getSpec",
+        "getQuote",
+        "getSalesOrder",
+        "getInvoice"
+      ],
+      "screens": [
+        "apps/web/src/routes/_staff/setup/users.tsx"
+      ],
+      "e2e": [
+        "apps/e2e/tests/sales-access.spec.ts",
+        "apps/e2e/tests/quotes-access.spec.ts",
+        "apps/e2e/tests/orders-access.spec.ts",
+        "apps/e2e/tests/purchasing-access.spec.ts"
+      ],
+      "gaps": []
     }
   }
 }

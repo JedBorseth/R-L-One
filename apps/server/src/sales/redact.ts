@@ -1,0 +1,104 @@
+import {
+  AcknowledgementLine,
+  OrderAcknowledgement,
+  OrderLineAmendmentPreview,
+  SalesOrder,
+  SalesOrderCharge,
+  SalesOrderLine,
+  SalesOrderLineAmendment,
+  SalesOrderLineCreated,
+  SalesOrderSummary,
+  type StaffUser,
+} from "@rl-one/domain";
+
+/** An order line as `user` may see it: price and value need `prices.view`, cost `costs.view`. */
+export const redactOrderLine = (user: StaffUser, line: SalesOrderLine): SalesOrderLine => {
+  const prices = user.can("prices.view");
+  const costs = user.can("costs.view");
+  if (prices && costs) return line;
+  return new SalesOrderLine({
+    ...line,
+    price: prices ? line.price : null,
+    lineValue: prices ? line.lineValue : null,
+    preIncreasePrice: prices ? line.preIncreasePrice : null,
+    rolledBackFrom: prices ? line.rolledBackFrom : null,
+    belowMinOrderValue: prices ? line.belowMinOrderValue : null,
+    costPrice: costs ? line.costPrice : null,
+  });
+};
+
+export const redactCharge = (user: StaffUser, charge: SalesOrderCharge): SalesOrderCharge =>
+  user.can("prices.view") ? charge : new SalesOrderCharge({ ...charge, value: null });
+
+export const redactOrderSummary = (
+  user: StaffUser,
+  summary: SalesOrderSummary,
+): SalesOrderSummary =>
+  user.can("prices.view")
+    ? summary
+    : new SalesOrderSummary({ ...summary, orderValue: null, outstandingValue: null });
+
+/** A line amendment's prices need `prices.view` and its cost prices `costs.view`. */
+export const redactAmendment = (
+  user: StaffUser,
+  amendment: SalesOrderLineAmendment,
+): SalesOrderLineAmendment => {
+  const prices = user.can("prices.view");
+  const costs = user.can("costs.view");
+  if (prices && costs) return amendment;
+  return new SalesOrderLineAmendment({
+    ...amendment,
+    oldPrice: prices ? amendment.oldPrice : null,
+    newPrice: prices ? amendment.newPrice : null,
+    oldCostPrice: costs ? amendment.oldCostPrice : null,
+    newCostPrice: costs ? amendment.newCostPrice : null,
+  });
+};
+
+/** An amendment preview without the prices (`prices.view`) or costs (`costs.view`). */
+export const redactAmendmentPreview = (
+  user: StaffUser,
+  preview: OrderLineAmendmentPreview,
+): OrderLineAmendmentPreview => {
+  const prices = user.can("prices.view");
+  const costs = user.can("costs.view");
+  if (prices && costs) return preview;
+  return new OrderLineAmendmentPreview({
+    ...preview,
+    ...(prices ? {} : { price: null, repricedPrice: null, repriceSource: null, repriceNote: "" }),
+    ...(costs ? {} : { costPrice: null, newCostPrice: null }),
+  });
+};
+
+export const redactOrder = (user: StaffUser, order: SalesOrder): SalesOrder =>
+  new SalesOrder({
+    ...order,
+    lines: order.lines.map((l) => redactOrderLine(user, l)),
+    charges: order.charges.map((c) => redactCharge(user, c)),
+    amendments: order.amendments.map((a) => redactAmendment(user, a)),
+  });
+
+export const redactLineCreated = (
+  user: StaffUser,
+  created: SalesOrderLineCreated,
+): SalesOrderLineCreated =>
+  new SalesOrderLineCreated({
+    order: redactOrder(user, created.order),
+    line: redactOrderLine(user, created.line),
+  });
+
+/** The acknowledgement without its prices, values and total for staff without `prices.view`. */
+export const redactAcknowledgement = (
+  user: StaffUser,
+  ack: OrderAcknowledgement,
+): OrderAcknowledgement =>
+  user.can("prices.view")
+    ? ack
+    : new OrderAcknowledgement({
+        ...ack,
+        lines: ack.lines.map(
+          (l) => new AcknowledgementLine({ ...l, price: null, lineValue: null }),
+        ),
+        charges: ack.charges.map((c) => redactCharge(user, c)),
+        total: null,
+      });

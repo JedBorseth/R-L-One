@@ -4,9 +4,32 @@ import * as Effect from "effect/Effect";
 import { RpcTest } from "effect/rpc";
 import * as SqlClient from "effect/sql/SqlClient";
 import { SupplierHandlers } from "../src/suppliers/handlers.ts";
-import { fixtures, testLayer, testUser, zz } from "./support.ts";
+import { asRoles, fixtures, testLayer, testUser, zz } from "./support.ts";
 
 layer(testLayer(SupplierHandlers))("supplier RPCs", (it) => {
+  it.effect("lets view-only staff read suppliers but not change them", () =>
+    Effect.gen(function* () {
+      const client = yield* RpcTest.makeClient(SupplierRpcs);
+      const code = yield* fixtures.supplier();
+      const readonly = asRoles(["readonly"]);
+      const supplier = yield* client.getSupplier({ code }).pipe(readonly);
+      expect(supplier.code).toBe(code);
+      yield* client.listSupplierContacts({ supplierCode: code }).pipe(readonly);
+
+      const update = yield* client
+        .updateSupplier({ code, name: "Nope" })
+        .pipe(readonly, Effect.flip);
+      expect(update).toMatchObject({ _tag: "Forbidden", permission: "purchasing.edit" });
+      const contact = yield* client
+        .createSupplierContact({ supplierCode: code, surname: "Nope" })
+        .pipe(readonly, Effect.flip);
+      expect(contact).toMatchObject({ _tag: "Forbidden", permission: "purchasing.edit" });
+
+      const shopfloor = yield* client.listSuppliers({}).pipe(asRoles(["shopfloor"]), Effect.flip);
+      expect(shopfloor).toMatchObject({ _tag: "Forbidden", permission: "purchasing.view" });
+    }),
+  );
+
   it.effect("creates, lists, gets and patches a supplier", () =>
     Effect.gen(function* () {
       const client = yield* RpcTest.makeClient(SupplierRpcs);

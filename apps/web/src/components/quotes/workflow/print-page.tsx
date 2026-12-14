@@ -1,5 +1,5 @@
 import { useAtomSet, useAtomValue } from "@effect/atom-react";
-import type { Quote } from "@rl-one/domain";
+import { type Quote, seesQuoteWorkings } from "@rl-one/domain";
 import { makeQuotingContext, type QuotingContext } from "@rl-one/domain/quoting";
 import { Link } from "@tanstack/react-router";
 import * as Exit from "effect/Exit";
@@ -10,6 +10,7 @@ import { type ReactNode, useMemo, useState } from "react";
 import { toast } from "sonner";
 import { DocumentSkeleton } from "@/components/print/print-page";
 import { Button } from "@/components/ui/button";
+import { useAccess } from "@/lib/access";
 import { describeExit } from "@/lib/errors";
 import { todayIso } from "@/lib/format";
 import {
@@ -68,8 +69,9 @@ export function BackToQuotes() {
 export function MarkSentButton({ quotes }: { readonly quotes: ReadonlyArray<Quote> }) {
   const setStatus = useAtomSet(setQuoteStatusAtom, { mode: "promiseExit" });
   const [pending, setPending] = useState(false);
+  const canMark = useAccess().canCall("setQuoteStatus");
   const drafts = quotes.filter((q) => q.status === "draft" && !q.needsApproval);
-  if (drafts.length === 0) return null;
+  if (!canMark || drafts.length === 0) return null;
 
   const go = async () => {
     setPending(true);
@@ -142,8 +144,27 @@ export function Blocked({
   );
 }
 
-/** Loads the quoting setup and builds the engine's context for today. */
-export function WithQuotingContext({
+/**
+ * Loads the quoting setup and builds the engine's context for today. The customer's copy
+ * shows selling prices and is described by the engine, so it needs `prices.view` and the
+ * workings (`seesQuoteWorkings`).
+ */
+export function WithQuotingContext(props: {
+  readonly fallback?: ReactNode;
+  readonly children: (ctx: QuotingContext) => ReactNode;
+}) {
+  const { can } = useAccess();
+  if (!can("prices.view") || !seesQuoteWorkings(can)) {
+    return (
+      <Blocked reasons={["Your role can't print customer copies: they show selling prices."]}>
+        <BackToQuotes />
+      </Blocked>
+    );
+  }
+  return <LoadQuotingContext {...props} />;
+}
+
+function LoadQuotingContext({
   fallback,
   children,
 }: {

@@ -4,7 +4,7 @@ import { EstimatingRpcs } from "@rl-one/domain";
 import * as Effect from "effect/Effect";
 import { RpcTest } from "effect/rpc";
 import { EstimatingHandlers } from "../src/estimating/handlers.ts";
-import { fixtures, testLayer, zz } from "./support.ts";
+import { asRoles, fixtures, testLayer, zz } from "./support.ts";
 
 const client = RpcTest.makeClient(EstimatingRpcs);
 const day = (s: string) => s as IsoDate;
@@ -257,6 +257,85 @@ layer(testLayer(EstimatingHandlers))("estimating RPCs", (it) => {
         .setCalendarDay({ machineCode: "ZZNONE", day: holiday, hours: 1 })
         .pipe(Effect.flip);
       expect(unknownMachine._tag).toBe("NotFound");
+    }),
+  );
+
+  it.effect("blanks machine rates, supplier prices and style minimums by role", () =>
+    Effect.gen(function* () {
+      const rpc = yield* client;
+      const machine = yield* fixtures.machine();
+      const hidden = yield* rpc.getMachine({ code: machine }).pipe(asRoles(["readonly"]));
+      expect(hidden).toMatchObject({
+        runSpeed: 1000,
+        labourRate: null,
+        variableRate: null,
+        fixedRate: null,
+        minOrderPenalty: null,
+      });
+      const listed = yield* rpc.listMachines({}).pipe(asRoles(["shopfloor"]));
+      expect(listed.find((m) => m.code === machine)?.labourRate).toBeNull();
+      expect(
+        (yield* rpc.getMachine({ code: machine }).pipe(asRoles(["purchasing"]))).labourRate,
+      ).toBe(80);
+
+      const material = yield* rpc.createMaterial({ grade: zz("G") });
+      const supplierCode = yield* fixtures.supplier();
+      yield* rpc.upsertSupplierMaterial({
+        materialId: material.id,
+        supplierCode,
+        transportCost: 9,
+        bands: [{ fromFt2: 0, toFt2: 999, pricePerMsf: 410 }],
+      });
+      const [blank] = yield* rpc
+        .listSupplierMaterials({ supplierCode })
+        .pipe(asRoles(["readonly"]));
+      expect(blank).toMatchObject({ transportCost: null });
+      expect(blank?.bands.map((b) => [b.fromFt2, b.toFt2, b.pricePerMsf])).toEqual([
+        [0, 999, null],
+      ]);
+      const [priced] = yield* rpc
+        .listSupplierMaterials({ supplierCode })
+        .pipe(asRoles(["purchasing"]));
+      expect(priced).toMatchObject({ transportCost: 9 });
+      expect(priced?.bands.map((b) => b.pricePerMsf)).toEqual([410]);
+
+      const flute = code6();
+      yield* rpc.upsertFlute({ code: flute });
+      const style = yield* rpc.createStyle({ styleNo: "201", fluteCode: flute, minJobValue: 250 });
+      expect(
+        (yield* rpc.getStyle({ id: style.id }).pipe(asRoles(["shopfloor"]))).minJobValue,
+      ).toBeNull();
+      expect((yield* rpc.getStyle({ id: style.id }).pipe(asRoles(["sales"]))).minJobValue).toBe(
+        250,
+      );
+      const styles = yield* rpc.listStyles({ fluteCode: flute }).pipe(asRoles(["purchasing"]));
+      expect(styles.map((s) => s.minJobValue)).toEqual([null]);
+    }),
+  );
+
+  it.effect("lets read-only staff look at setup but not change it", () =>
+    Effect.gen(function* () {
+      const rpc = yield* client;
+      const machine = yield* fixtures.machine();
+      yield* rpc.listFlutes({}).pipe(asRoles(["readonly"]));
+      yield* rpc.listSupplierMaterials({}).pipe(asRoles(["readonly"]));
+      const flute = yield* rpc
+        .upsertFlute({ code: code6() })
+        .pipe(asRoles(["readonly"]), Effect.flip);
+      expect(flute).toMatchObject({ _tag: "Forbidden", permission: "setup.edit" });
+      const rates = yield* rpc
+        .updateMachine({ code: machine, labourRate: 1 })
+        .pipe(asRoles(["estimating"]), Effect.flip);
+      expect(rates).toMatchObject({ _tag: "Forbidden", permission: "setup.edit" });
+      // The calendar is planning's: production.edit, not setup.edit.
+      const day = yield* rpc
+        .setCalendarDay({ day: futureDay(), hours: 0 })
+        .pipe(asRoles(["readonly"]), Effect.flip);
+      expect(day).toMatchObject({ _tag: "Forbidden", permission: "production.edit" });
+      const planned = yield* rpc
+        .setCalendarDay({ machineCode: machine, day: futureDay(), hours: 6 })
+        .pipe(asRoles(["production"]));
+      yield* rpc.deleteCalendarDay({ id: planned.id }).pipe(asRoles(["production"]));
     }),
   );
 });

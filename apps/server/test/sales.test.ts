@@ -4,7 +4,7 @@ import * as Effect from "effect/Effect";
 import { RpcTest } from "effect/rpc";
 import * as SqlClient from "effect/sql/SqlClient";
 import { SalesOrderHandlers } from "../src/sales/handlers.ts";
-import { fixtures, testLayer, testUser } from "./support.ts";
+import { asRoles, fixtures, testLayer, testUser } from "./support.ts";
 
 const day = (s: string) => s as IsoDate;
 
@@ -436,6 +436,71 @@ layer(testLayer(SalesOrderHandlers))("sales order RPCs", (it) => {
       expect(line.lineValue).toBe(250);
       const [summary] = yield* client.listSalesOrders({ customerCode });
       expect(summary).toMatchObject({ orderNo: order.orderNo, orderValue: 250 });
+    }),
+  );
+
+  it.effect("blanks prices without prices.view and costs without costs.view", () =>
+    Effect.gen(function* () {
+      const client = yield* RpcTest.makeClient(SalesOrderRpcs);
+      const { customerCode, specNo } = yield* setup();
+      const { order, line } = yield* client.createOrderFromSpec({
+        specNo,
+        quantity: 1000,
+        dueOn: day("2033-03-04"),
+      });
+      yield* client.setOrderCharges({
+        orderNo: order.orderNo,
+        charges: [{ description: "Tooling", value: 120 }],
+      });
+      const { orderNo } = order;
+
+      // Shop floor sees the order without money.
+      const floor = yield* client.getSalesOrder({ orderNo }).pipe(asRoles(["shopfloor"]));
+      expect(floor.lines[0]).toMatchObject({
+        quantity: 1000,
+        price: null,
+        lineValue: null,
+        costPrice: null,
+      });
+      expect(floor.charges[0]).toMatchObject({ description: "Tooling", value: null });
+      const [summary] = yield* client.listSalesOrders({ customerCode }).pipe(asRoles(["readonly"]));
+      expect(summary).toMatchObject({ orderNo, orderValue: null, outstandingValue: null });
+      const [listed] = yield* client.listOrderLines({ customerCode }).pipe(asRoles(["readonly"]));
+      expect(listed).toMatchObject({ id: line.id, price: null, costPrice: null });
+      const ack = yield* client.getOrderAcknowledgement({ orderNo }).pipe(asRoles(["readonly"]));
+      expect(ack.total).toBeNull();
+      expect(ack.lines[0]).toMatchObject({ price: null, lineValue: null });
+      expect(ack.charges[0]?.value).toBeNull();
+
+      // Sales see selling prices but not costs; purchasing the reverse.
+      const sales = yield* client.getSalesOrder({ orderNo }).pipe(asRoles(["sales"]));
+      expect(sales.lines[0]).toMatchObject({ price: 1.5, lineValue: 1500, costPrice: null });
+      expect(sales.charges[0]?.value).toBe(120);
+      expect(
+        (yield* client.getOrderAcknowledgement({ orderNo }).pipe(asRoles(["sales"]))).total,
+      ).toBe(1620);
+      const buyer = yield* client.getSalesOrder({ orderNo }).pipe(asRoles(["purchasing"]));
+      expect(buyer.lines[0]).toMatchObject({ price: null, costPrice: 1 });
+    }),
+  );
+
+  it.effect("refuses order changes to view-only staff", () =>
+    Effect.gen(function* () {
+      const client = yield* RpcTest.makeClient(SalesOrderRpcs);
+      const { specNo } = yield* setup();
+      const { order, line } = yield* client.createOrderFromSpec({
+        specNo,
+        quantity: 500,
+        dueOn: day("2033-03-04"),
+      });
+      const error = yield* client
+        .updateOrderLine({ lineId: line.id, quantity: 600 })
+        .pipe(asRoles(["readonly"]), Effect.flip);
+      expect(error).toMatchObject({ _tag: "Forbidden", permission: "orders.edit" });
+      const charges = yield* client
+        .setOrderCharges({ orderNo: order.orderNo, charges: [] })
+        .pipe(asRoles(["shopfloor"]), Effect.flip);
+      expect(charges).toMatchObject({ _tag: "Forbidden", permission: "orders.edit" });
     }),
   );
 });

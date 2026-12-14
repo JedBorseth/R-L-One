@@ -84,7 +84,21 @@ const decodeIds = Schema.decodeUnknownEffect(Schema.Array(Schema.Struct({ id: Sc
 const decodeRates = Schema.decodeUnknownEffect(
   Schema.Array(Schema.Struct({ rate: Schema.NullOr(Schema.Number) })),
 );
-const decodeSummaries = Schema.decodeUnknownEffect(Schema.Array(InvoiceSummary));
+/** Invoices as stored, every value present; handlers blank them for the caller. */
+const StoredSummary = Schema.Struct({
+  ...InvoiceSummary.fields,
+  goodsTotal: Schema.Number,
+  taxTotal: Schema.Number,
+  total: Schema.Number,
+});
+const StoredLine = Schema.Struct({
+  ...InvoiceLine.fields,
+  price: Schema.Number,
+  goodsValue: Schema.Number,
+  taxValue: Schema.Number,
+  costPrice: Schema.Number,
+});
+const decodeSummaries = Schema.decodeUnknownEffect(Schema.Array(StoredSummary));
 const decodeLocked = Schema.decodeUnknownEffect(Schema.Array(LockedInvoice));
 const decodePrinted = Schema.decodeUnknownEffect(
   Schema.Array(
@@ -97,8 +111,8 @@ const decodePrinted = Schema.decodeUnknownEffect(
   ),
 );
 const decodeTaxAttributes = Schema.decodeUnknownEffect(TaxCodeAttributes);
-const decodeJsonLines = decodeJsonRows(InvoiceLine);
-const decodeJsonSummaries = decodeJsonRows(InvoiceSummary);
+const decodeJsonLines = decodeJsonRows(StoredLine);
+const decodeJsonSummaries = decodeJsonRows(StoredSummary);
 const decodeJsonCodes = decodeJsonRows(
   Schema.Struct({
     kind: Schema.String,

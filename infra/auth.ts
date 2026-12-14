@@ -7,6 +7,9 @@ import * as Redacted from "effect/Redacted";
 /** Only the website signs sessions; this value is meaningless outside `alchemy dev`. */
 const DEV_AUTH_SECRET = "rl-one-local-dev-auth-secret-not-for-deploys";
 
+/** The user the dev sign-in button signs in as (apps/web/src/routes/api/test/sign-in.ts). */
+const DEV_ADMIN_EMAIL = "zz-dev@rlpackaging.ca";
+
 /** Drops unset entries: a Worker binding can't be `undefined`. */
 const defined = <T extends Record<string, unknown>>(entries: T) =>
   Object.fromEntries(Object.entries(entries).filter(([, v]) => v !== undefined)) as {
@@ -28,9 +31,10 @@ const optionalSecret = (name: string) =>
  * | `MICROSOFT_CLIENT_ID`, `MICROSOFT_TENANT_ID` | variables | the Entra app (not secret) |
  * | `MICROSOFT_CLIENT_SECRET` | secret | Microsoft sign-in is off until all three are set |
  * | `TEST_SIGN_IN_SECRET` | secret, staging only | lets the deployed browser tests sign in |
+ * | `ADMIN_EMAILS` | variable, every deployed stage | comma-separated staff emails that are always admins |
  *
  * `alchemy dev` (local dev, CI browser tests) needs none of them: it uses a fixed
- * secret and turns on the dev sign-in. Microsoft values are still read, so a
+ * secret, turns on the dev sign-in and makes the dev sign-in user an admin. Microsoft values are still read, so a
  * local `.env` can try the real sign-in on localhost.
  */
 export const AuthEnv = Effect.gen(function* () {
@@ -45,6 +49,10 @@ export const AuthEnv = Effect.gen(function* () {
       ? Redacted.make(DEV_AUTH_SECRET)
       : yield* Config.Redacted("BETTER_AUTH_SECRET"),
     AUTH_DEV_SIGN_IN: dev ? "true" : "false",
+    // Always admins, so a deploy can never be left with nobody to hand out roles.
+    ADMIN_EMAILS: [dev ? DEV_ADMIN_EMAIL : undefined, yield* optionalString("ADMIN_EMAILS")]
+      .filter((v) => v !== undefined && v !== "")
+      .join(","),
     ...defined({
       MICROSOFT_CLIENT_ID: yield* optionalString("MICROSOFT_CLIENT_ID"),
       MICROSOFT_TENANT_ID: yield* optionalString("MICROSOFT_TENANT_ID"),

@@ -1,0 +1,167 @@
+import type { Quote } from "@rl-one/domain";
+import { Link } from "@tanstack/react-router";
+import { ArrowLeftIcon } from "lucide-react";
+import { Code, PageHeader, Panel } from "@/components/app/page";
+import { OrderLink, SpecLink } from "@/components/links";
+import { useAccess } from "@/lib/access";
+import { formatDate, formatInteger, formatMoney } from "@/lib/format";
+import { ApprovalBar } from "./approval-bar";
+import { ApprovalBadge, isExpired, QuoteStatusBadge, quoteTypeTitle } from "./editor/badges";
+import { NotesEditor } from "./notes-editor";
+import { QuoteTimeline } from "./quote-timeline";
+
+/**
+ * A saved quote for staff who don't see the quoting engine's workings (`seesQuoteWorkings`):
+ * what was quoted, to whom, its quantities (and prices with `prices.view`), notes and
+ * history. The editor, which prices quotes live from the rate tables, is never shown to them.
+ */
+export function QuoteOverview({ quote }: { readonly quote: Quote }) {
+  const seePrices = useAccess().can("prices.view");
+  const breaks = quote.breaks.filter((b) => b.quantity > 0);
+  const unitPrice = (v: number | null) =>
+    v === null ? "—" : `$${v < 10 ? v.toFixed(3) : v.toFixed(2)}`;
+  return (
+    <>
+      <PageHeader
+        eyebrow={
+          <Link
+            to="/quotes"
+            className="hover:text-foreground inline-flex items-center gap-1 transition-colors"
+          >
+            <ArrowLeftIcon className="size-3.5" />
+            All quotes
+          </Link>
+        }
+        title={
+          <span className="inline-flex items-baseline gap-2">
+            Quote <Code className="text-2xl">{quote.reference}</Code>
+          </span>
+        }
+        description={
+          <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
+            <QuoteStatusBadge status={quote.status} />
+            {(quote.needsApproval || quote.approvalStatus !== "none") && (
+              <ApprovalBadge
+                approvalStatus={quote.approvalStatus}
+                needsApproval={quote.needsApproval}
+              />
+            )}
+            {isExpired(quote) && (
+              <span className="text-warning-ink text-xs font-medium">
+                Expired {formatDate(quote.validUntil)}
+              </span>
+            )}
+            <span>
+              {quoteTypeTitle(quote.quoteType)}
+              {quote.customerName ? ` · ${quote.customerName}` : ""}
+            </span>
+          </span>
+        }
+      />
+
+      <ApprovalBar quote={quote} onChanged={() => {}} />
+
+      {(quote.specNo !== null || quote.salesOrderNo !== null) && (
+        <p className="bg-success-soft text-success-ink rounded-xl px-4 py-3 text-sm">
+          Converted
+          {quote.specNo !== null && (
+            <>
+              {" "}
+              to spec <SpecLink specNo={quote.specNo} />
+            </>
+          )}
+          {quote.salesOrderNo !== null && (
+            <>
+              {" "}
+              with order <OrderLink orderNo={quote.salesOrderNo} />
+            </>
+          )}
+          .
+        </p>
+      )}
+
+      <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(320px,380px)]">
+        <div className="flex min-w-0 flex-col gap-6">
+          <Panel title="Quote details">
+            <dl className="grid gap-x-6 gap-y-3 text-sm sm:grid-cols-2">
+              <Fact label="Title">{quote.title || "Untitled"}</Fact>
+              <Fact label="Customer">
+                {quote.customerName ?? quote.customerCode ?? "No customer"}
+              </Fact>
+              <Fact label="What">{quote.description || "—"}</Fact>
+              <Fact label="Quoted by">{quote.createdByName ?? quote.createdBy ?? "—"}</Fact>
+              <Fact label="Quote date">{formatDate(quote.quoteDate)}</Fact>
+              <Fact label="Valid until">{formatDate(quote.validUntil)}</Fact>
+            </dl>
+          </Panel>
+
+          <Panel
+            title={seePrices ? "Price by volume" : "Quantities"}
+            description={seePrices ? "CAD, as last saved" : "Prices are not shown for your role"}
+          >
+            {breaks.length === 0 ? (
+              <p className="text-muted-foreground text-sm">No quantities priced yet.</p>
+            ) : (
+              <div className="overflow-x-auto rounded-md border">
+                <table className="w-full text-sm">
+                  <thead className="text-muted-foreground bg-muted/50 text-xs">
+                    <tr>
+                      <th className="px-3 py-2 text-right font-medium">Quantity</th>
+                      {seePrices && (
+                        <>
+                          <th className="px-3 py-2 text-right font-medium">Unit price</th>
+                          <th className="px-3 py-2 text-right font-medium">Total</th>
+                        </>
+                      )}
+                    </tr>
+                  </thead>
+                  <tbody className="tabular-nums">
+                    {breaks.map((b) => (
+                      <tr key={b.seq} className="border-t">
+                        <td className="px-3 py-1.5 text-right">{formatInteger(b.quantity)}</td>
+                        {seePrices && (
+                          <>
+                            <td className="px-3 py-1.5 text-right">{unitPrice(b.unitPrice)}</td>
+                            <td className="px-3 py-1.5 text-right">
+                              {b.total === null ? "—" : formatMoney(b.total)}
+                            </td>
+                          </>
+                        )}
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </Panel>
+
+          <Panel title="Notes" contentClassName="grid gap-4 md:grid-cols-2">
+            <Fact label="Notes for the customer">{quote.customerNotes || "—"}</Fact>
+            <Fact label="Internal notes">{quote.internalNotes || "—"}</Fact>
+          </Panel>
+        </div>
+
+        <aside className="flex min-w-0 flex-col gap-6">
+          <Panel
+            title="Customer requirements"
+            description="What the customer needs, for whoever approves and makes it"
+          >
+            <NotesEditor value={quote.notesDoc} onChange={() => {}} readOnly />
+          </Panel>
+          <Panel title="History">
+            <QuoteTimeline events={quote.events} />
+          </Panel>
+        </aside>
+      </div>
+    </>
+  );
+}
+
+function Fact({ label, children }: { readonly label: string; readonly children: React.ReactNode }) {
+  return (
+    <div className="min-w-0">
+      <dt className="text-muted-foreground text-xs">{label}</dt>
+      <dd className="mt-0.5 break-words whitespace-pre-wrap">{children}</dd>
+    </div>
+  );
+}

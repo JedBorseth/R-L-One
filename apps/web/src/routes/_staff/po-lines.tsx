@@ -13,6 +13,7 @@ import { JobLink, PartLink, PurchaseOrderLink, SupplierLink } from "@/components
 import { Page, Section } from "@/components/page";
 import { QueryView } from "@/components/query-view";
 import { StatusBadge } from "@/components/status-badge";
+import { useAccess } from "@/lib/access";
 import { date, label, money, qty, text } from "@/lib/format";
 import { boolean, literal, searchParams, string } from "@/lib/search-params";
 import { RlOneClient } from "@/rpc-client";
@@ -67,7 +68,11 @@ const columns: ReadonlyArray<Column<PurchaseOrderBookLine>> = [
   { header: "Status", cell: (l) => <StatusBadge status={l.status} /> },
 ];
 
+/** Columns for staff who can't see costs. */
+const columnsWithoutCosts = columns.filter((c) => c.header !== "Value");
+
 function PoLinesPage() {
+  const showCosts = useAccess().can("costs.view");
   const search = Route.useSearch();
   const navigate = Route.useNavigate();
   const setSearch = (patch: Partial<typeof search>) =>
@@ -130,7 +135,7 @@ function PoLinesPage() {
             {(rows) => (
               <DataTable
                 rows={rows}
-                columns={columns}
+                columns={showCosts ? columns : columnsWithoutCosts}
                 rowKey={(l) => l.id}
                 limit={LIMIT}
                 empty="No purchase order lines match."

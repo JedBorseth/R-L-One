@@ -1,10 +1,10 @@
 import { describe, expect, it, layer } from "@effect/vitest";
-import { ReferenceRpcs } from "@rl-one/domain";
+import { ReferenceRpcs, StaffUser } from "@rl-one/domain";
 import * as Effect from "effect/Effect";
 import { RpcTest } from "effect/rpc";
 import * as SqlClient from "effect/sql/SqlClient";
 import { ReferenceHandlers } from "../src/reference/handlers.ts";
-import { testLayer, zz } from "./support.ts";
+import { as, asRoles, testLayer, testUser, zz } from "./support.ts";
 
 /** Every message along an error's `cause` chain, for checking a database exception. */
 const causeMessages = (error: unknown): string => {
@@ -173,6 +173,61 @@ layer(testLayer(ReferenceHandlers))("reference RPCs", (it) => {
       const exhausted = yield* sql`SELECT next_number(${name})`.pipe(Effect.flip);
       expect(causeMessages(exhausted)).toContain("has used its range");
       yield* sql`DELETE FROM number_sequences WHERE name = ${name}`;
+    }),
+  );
+  it.effect("hides delivery prices and target margins from staff who can't see them", () =>
+    Effect.gen(function* () {
+      const client = yield* RpcTest.makeClient(ReferenceRpcs);
+      const delivery = zz("D");
+      const classification = zz("K");
+      yield* client.upsertReferenceCode({
+        kind: "delivery_code",
+        code: delivery,
+        attributes: { price: 45, priceUnit: "PAL" },
+      });
+      yield* client.upsertReferenceCode({
+        kind: "classification",
+        code: classification,
+        attributes: { marginFromPct: 20, marginToPct: 30 },
+      });
+      const find = (codes: ReadonlyArray<{ code: string; attributes: object }>, code: string) =>
+        codes.find((c) => c.code === code)?.attributes;
+
+      const readonly = yield* client
+        .listReferenceCodes({ kind: "delivery_code", limit: 500 })
+        .pipe(asRoles(["readonly"]));
+      expect(find(readonly, delivery)).toEqual({ priceUnit: "PAL" });
+      const sales = yield* client
+        .listReferenceCodes({ kind: "delivery_code", limit: 500 })
+        .pipe(asRoles(["sales"]));
+      expect(find(sales, delivery)).toEqual({ price: 45, priceUnit: "PAL" });
+      const margins = yield* client
+        .listReferenceCodes({ kind: "classification", limit: 500 })
+        .pipe(asRoles(["sales"]));
+      expect(find(margins, classification)).toEqual({});
+
+      // Someone who may edit codes but not see prices keeps the stored price when saving.
+      const editor = new StaffUser({
+        ...testUser,
+        roles: ["manager"],
+        permissions: ["setup.view", "setup.edit"],
+      });
+      const saved = yield* client
+        .upsertReferenceCode({
+          kind: "delivery_code",
+          code: delivery,
+          description: "ZZ zone",
+          attributes: { priceUnit: "EAC" },
+        })
+        .pipe(as(editor));
+      expect(saved.attributes).toEqual({ priceUnit: "EAC" });
+      const all = yield* client.listReferenceCodes({ kind: "delivery_code", limit: 500 });
+      expect(find(all, delivery)).toEqual({ price: 45, priceUnit: "EAC" });
+
+      const refused = yield* client
+        .upsertReferenceCode({ kind: "rep", code: zz("R") })
+        .pipe(asRoles(["readonly"]), Effect.flip);
+      expect(refused).toMatchObject({ _tag: "Forbidden", permission: "setup.edit" });
     }),
   );
 });

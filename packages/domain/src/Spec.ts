@@ -128,7 +128,10 @@ export const SpecDesignPatch = Schema.Struct(
 );
 export type SpecDesignPatch = typeof SpecDesignPatch.Type;
 
-/** One quantity break: cost snapshot, markup and the approved price each. */
+/**
+ * One quantity break: cost snapshot, markup and the approved price each. The cost and markup
+ * are null for callers without `costs.view`, the price for callers without `prices.view`.
+ */
 export class SpecQtyBreak extends Schema.Class<SpecQtyBreak>("SpecQtyBreak")({
   seq: PositiveInt,
   quantity: PositiveInt,
@@ -184,12 +187,15 @@ export const SpecRouteOpInput = Schema.Struct({
 });
 export type SpecRouteOpInput = typeof SpecRouteOpInput.Type;
 
-/** An additional charge: a LOT charge is a fixed sum per order, a per-unit one multiplies. */
+/**
+ * An additional charge: a LOT charge is a fixed sum per order, a per-unit one multiplies.
+ * `price` is null for callers without `prices.view`.
+ */
 export class SpecCharge extends Schema.Class<SpecCharge>("SpecCharge")({
   id: RowId,
   description: Schema.String,
   unitCode: Code,
-  price: NonNegative,
+  price: Schema.NullOr(NonNegative),
 }) {}
 
 export const SpecChargeInput = Schema.Struct({

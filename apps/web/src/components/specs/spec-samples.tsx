@@ -6,12 +6,14 @@ import { type Column, DataTable } from "@/components/data-table";
 import { QueryView } from "@/components/query-view";
 import { StatusBadge } from "@/components/status-badge";
 import { Button } from "@/components/ui/button";
+import { useAccess } from "@/lib/access";
 import { date, qty, text } from "@/lib/format";
 import { specSamplesQuery } from "@/rpc/specs";
 import { NewSampleDialog, RecordReplyButton, SampleReplyDialog } from "./sample-dialogs";
 
+/** `onReply` is omitted for users who can't record replies. */
 const sampleColumns = (
-  onReply: (sample: SpecSample) => void,
+  onReply: ((sample: SpecSample) => void) | undefined,
 ): ReadonlyArray<Column<SpecSample>> => [
   { header: "Sample", cell: (s) => s.sampleNo, numeric: true },
   { header: "Version", cell: (s) => s.versionNo, numeric: true },
@@ -24,7 +26,11 @@ const sampleColumns = (
     header: "Reply",
     cell: (s) =>
       s.status === "pending" ? (
-        <RecordReplyButton sample={s} onClick={onReply} />
+        onReply ? (
+          <RecordReplyButton sample={s} onClick={onReply} />
+        ) : (
+          "Awaiting reply"
+        )
       ) : s.repliedOn ? (
         `${date(s.repliedOn)} · ${text(s.repliedBy)}: ${text(s.replyNotes)}`
       ) : (
@@ -47,16 +53,20 @@ export function SpecSamples({
 }) {
   const [creating, setCreating] = useState(false);
   const [replying, setReplying] = useState<SpecSample | null>(null);
+  const { canCall } = useAccess();
+  const canReply = canCall("replySpecSample");
   const atom = specSamplesQuery({ specNo });
   return (
     <Panel
       title="Samples"
       description="Sample requests and the customer's replies"
       action={
-        <Button variant="outline" size="sm" className="h-8" onClick={() => setCreating(true)}>
-          <PlusIcon />
-          New sample
-        </Button>
+        canCall("createSpecSample") ? (
+          <Button variant="outline" size="sm" className="h-8" onClick={() => setCreating(true)}>
+            <PlusIcon />
+            New sample
+          </Button>
+        ) : undefined
       }
     >
       <NewSampleDialog
@@ -69,7 +79,7 @@ export function SpecSamples({
         {(rows) => (
           <DataTable
             rows={rows}
-            columns={sampleColumns(setReplying)}
+            columns={sampleColumns(canReply ? setReplying : undefined)}
             rowKey={(s) => s.id}
             empty="No samples."
           />

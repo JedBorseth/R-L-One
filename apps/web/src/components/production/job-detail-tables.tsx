@@ -9,6 +9,7 @@ import { CornerDownRightIcon } from "lucide-react";
 import { Code, StatusBadge } from "@/components/app/page";
 import { DataTable, DataTableColumnHeader, useDataTable } from "@/components/data-table/data-table";
 import { createDataTableColumns } from "@/components/data-table/features";
+import { useAccess } from "@/lib/access";
 import { formatInteger, formatMoney, formatNumber } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
@@ -272,44 +273,56 @@ export function PalletsTable({
 /* Stock received ----------------------------------------------------------------------------- */
 
 const receiptHelper = createDataTableColumns<JobReceipt>();
-const receiptColumns = receiptHelper.columns([
-  receiptHelper.accessor((r) => r.receivedAt.getTime(), {
-    id: "receivedAt",
-    header: ({ column }) => <DataTableColumnHeader column={column} title="Received" />,
-    cell: ({ row }) => <span className="tabular">{formatDateTime(row.original.receivedAt)}</span>,
-    meta: { label: "Received" },
-  }),
-  receiptHelper.accessor("quantity", {
-    header: ({ column }) => <DataTableColumnHeader column={column} title="Quantity" />,
-    cell: (info) => <span className="font-medium">{formatInteger(info.getValue())}</span>,
-    meta: { label: "Quantity", align: "right" },
-  }),
-  receiptHelper.accessor("unitCost", {
-    header: "Unit cost",
-    cell: (info) => formatMoney(info.getValue()),
-    meta: { label: "Unit cost", align: "right" },
-  }),
-  receiptHelper.accessor((r) => r.palletIds.length, {
-    id: "pallets",
-    header: "Pallets",
-    cell: (info) => formatInteger(info.getValue()),
-    meta: { label: "Pallets", align: "right" },
-  }),
-  receiptHelper.accessor("notes", {
-    header: "Notes",
-    cell: (info) => (
-      <span className="text-muted-foreground block max-w-64 truncate">
-        {info.getValue() || "—"}
-      </span>
-    ),
-    meta: { label: "Notes" },
-  }),
-]);
+/** With or without the unit cost column (null for users without `costs.view`). */
+const receiptColumnsFor = (showCost: boolean) =>
+  receiptHelper.columns([
+    receiptHelper.accessor((r) => r.receivedAt.getTime(), {
+      id: "receivedAt",
+      header: ({ column }) => <DataTableColumnHeader column={column} title="Received" />,
+      cell: ({ row }) => <span className="tabular">{formatDateTime(row.original.receivedAt)}</span>,
+      meta: { label: "Received" },
+    }),
+    receiptHelper.accessor("quantity", {
+      header: ({ column }) => <DataTableColumnHeader column={column} title="Quantity" />,
+      cell: (info) => <span className="font-medium">{formatInteger(info.getValue())}</span>,
+      meta: { label: "Quantity", align: "right" },
+    }),
+    ...(showCost
+      ? [
+          receiptHelper.accessor("unitCost", {
+            header: "Unit cost",
+            cell: (info) => {
+              const cost = info.getValue();
+              return cost === null ? "—" : formatMoney(cost);
+            },
+            meta: { label: "Unit cost", align: "right" },
+          }),
+        ]
+      : []),
+    receiptHelper.accessor((r) => r.palletIds.length, {
+      id: "pallets",
+      header: "Pallets",
+      cell: (info) => formatInteger(info.getValue()),
+      meta: { label: "Pallets", align: "right" },
+    }),
+    receiptHelper.accessor("notes", {
+      header: "Notes",
+      cell: (info) => (
+        <span className="text-muted-foreground block max-w-64 truncate">
+          {info.getValue() || "—"}
+        </span>
+      ),
+      meta: { label: "Notes" },
+    }),
+  ]);
+const receiptColumns = receiptColumnsFor(true);
+const receiptColumnsNoCost = receiptColumnsFor(false);
 
 export function ReceiptsTable({ rows }: { readonly rows: ReadonlyArray<JobReceipt> }) {
+  const { can } = useAccess();
   const table = useDataTable({
     data: rows,
-    columns: receiptColumns,
+    columns: can("costs.view") ? receiptColumns : receiptColumnsNoCost,
     pageSize: 100,
     getRowId: (r) => String(r.id),
     initialState: { sorting: [{ id: "receivedAt", desc: true }] },
@@ -352,10 +365,19 @@ const leftoverColumns = leftoverHelper.columns([
   }),
 ]);
 
-export function LeftoversTable({ rows }: { readonly rows: ReadonlyArray<JobLeftover> }) {
+/** Without `costs.view` the server sends zero costs, so the column is left out. */
+const leftoverColumnsWithoutCost = leftoverColumns.filter((c) => c.id !== "cost");
+
+export function LeftoversTable({
+  rows,
+  showCosts,
+}: {
+  readonly rows: ReadonlyArray<JobLeftover>;
+  readonly showCosts: boolean;
+}) {
   const table = useDataTable({
     data: rows,
-    columns: leftoverColumns,
+    columns: showCosts ? leftoverColumns : leftoverColumnsWithoutCost,
     pageSize: 100,
     getRowId: (r) => String(r.id),
   });

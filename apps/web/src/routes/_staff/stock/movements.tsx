@@ -6,6 +6,7 @@ import { DateFilter, FilterBar, SearchFilter, SelectFilter } from "@/components/
 import { PartLink } from "@/components/links";
 import { Page, Section } from "@/components/page";
 import { QueryView } from "@/components/query-view";
+import { useAccess } from "@/lib/access";
 import { dateTime, label, price, qty, text } from "@/lib/format";
 import { literal, number, searchParams, string } from "@/lib/search-params";
 import { RlOneClient } from "@/rpc-client";
@@ -44,7 +45,11 @@ const columns: ReadonlyArray<Column<StockMovement>> = [
   { header: "Stock after", cell: (m) => qty(m.stockAfter), numeric: true },
 ];
 
+/** Columns for staff who can't see costs. */
+const columnsWithoutCosts = columns.filter((c) => c.header !== "Unit cost");
+
 function MovementsPage() {
+  const showCosts = useAccess().can("costs.view");
   const search = Route.useSearch();
   const navigate = Route.useNavigate();
   const setSearch = (patch: Partial<typeof search>) =>
@@ -89,7 +94,7 @@ function MovementsPage() {
             {(rows) => (
               <DataTable
                 rows={rows}
-                columns={columns}
+                columns={showCosts ? columns : columnsWithoutCosts}
                 rowKey={(m) => m.id}
                 limit={LIMIT}
                 empty="No movements match."

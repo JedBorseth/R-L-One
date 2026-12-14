@@ -34,6 +34,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import { StatCard } from "@/components/app/page";
 import { Button } from "@/components/ui/button";
+import { useAccess } from "@/lib/access";
 import { describeExit } from "@/lib/errors";
 import { addDays, formatDayMonth, formatInteger, formatNumber, formatPercent } from "@/lib/format";
 import {
@@ -104,6 +105,9 @@ export function PlanningWorkspace({
   const copyCrew = useAtomSet(copyWeekCrewAtom, { mode: "promiseExit" });
   const acceptSuggestions = useAtomSet(acceptPlanSuggestionsAtom, { mode: "promiseExit" });
   const [accepting, setAccepting] = useState(false);
+  const { canCall } = useAccess();
+  const canMove = canCall("moveOperation");
+  const canCrew = canCall("setMachineCrew");
 
   const [pending, setPending] = useState<ReadonlyMap<number, Pending>>(new Map());
   const [crewBusy, setCrewBusy] = useState(false);
@@ -273,6 +277,7 @@ export function PlanningWorkspace({
     if (!drag || !drop) return;
 
     if (drag.kind === "operator") {
+      if (!canCrew) return;
       const row = drop.kind === "crew" || drop.kind === "cell" ? drop.row : null;
       if (row === null) return;
       const current = crew.filter((c) => c.machineCode === row).map((c) => c.operatorCode);
@@ -281,9 +286,10 @@ export function PlanningWorkspace({
       return;
     }
 
+    if (!canMove) return;
     const item = drag.item;
     if (drop.kind === "drawer") {
-      if (item.plannedOn !== null) void unplanItem(item);
+      if (item.plannedOn !== null && canCall("unplanOperation")) void unplanItem(item);
       return;
     }
     if (drop.kind !== "cell" && drop.kind !== "before") return;
@@ -364,12 +370,13 @@ export function PlanningWorkspace({
   const context: BoardContextValue = {
     today,
     byCode,
-    onUnplan: (item) => void unplanItem(item),
-    onToggleLock: (item) => void toggleLock(item),
+    onUnplan: canCall("unplanOperation") ? (item) => void unplanItem(item) : null,
+    onToggleLock: canCall("planOperation") ? (item) => void toggleLock(item) : null,
+    canMove,
     crew,
     operators,
     crewBusy,
-    onCrewChange: (code, codes) => void changeCrew(code, codes),
+    onCrewChange: canCrew ? (code, codes) => void changeCrew(code, codes) : null,
   };
 
   return (
@@ -406,8 +413,10 @@ export function PlanningWorkspace({
                     Week of {formatDayMonth(weekOf)}
                   </h2>
                   <p className="text-muted-foreground mt-0.5 text-xs">
-                    Drag jobs between days and machines, onto a job to run before it, or back to the
-                    drawer. Hours are crew-hours against each machine's day.
+                    {canMove
+                      ? "Drag jobs between days and machines, onto a job to run before it, or back to the drawer. "
+                      : ""}
+                    Hours are crew-hours against each machine's day.
                   </p>
                 </div>
                 <div className="flex items-center gap-3">
@@ -438,10 +447,14 @@ export function PlanningWorkspace({
                 crew={crew}
                 operators={operators}
                 weekOf={weekOf}
-                onCopyCrew={() => void copyLastWeek()}
+                canMove={canMove}
+                canCrew={canCrew}
+                onCopyCrew={canCall("copyWeekCrew") ? () => void copyLastWeek() : null}
                 crewBusy={crewBusy}
                 suggestions={suggestions}
-                onAcceptSuggestions={(ids) => void acceptSuggested(ids)}
+                onAcceptSuggestions={
+                  canCall("acceptPlanSuggestions") ? (ids) => void acceptSuggested(ids) : null
+                }
                 accepting={accepting}
               />
             )}

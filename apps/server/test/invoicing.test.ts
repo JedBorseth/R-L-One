@@ -9,7 +9,7 @@ import * as SqlClient from "effect/sql/SqlClient";
 import { DespatchHandlers } from "../src/despatch/handlers.ts";
 import { InvoiceHandlers } from "../src/invoicing/handlers.ts";
 import { Sequences, StockLedger } from "../src/shared/index.ts";
-import { fixtures, testLayer, zz } from "./support.ts";
+import { asRoles, fixtures, testLayer, zz } from "./support.ts";
 
 const decodeIds = Schema.decodeUnknownEffect(Schema.Array(Schema.Struct({ id: Schema.Int })));
 
@@ -93,8 +93,8 @@ layer(testLayer(Layer.mergeAll(DespatchHandlers, InvoiceHandlers)))("invoice RPC
       expect(invoice.taxes).toHaveLength(2);
       expect(gst).toMatchObject({ name: "GST", ratePct: 5, goodsValue: 1100.02 });
       expect(pst).toMatchObject({ name: "PST", ratePct: 7, registrationNo: "ZZ PST 1" });
-      expect(Math.round((gst!.taxValue + pst!.taxValue) * 100)).toBe(
-        Math.round(invoice.taxTotal * 100),
+      expect(Math.round((gst!.taxValue! + pst!.taxValue!) * 100)).toBe(
+        Math.round(invoice.taxTotal! * 100),
       );
       expect(gst!.taxValue).toBeCloseTo(55, 1);
       expect(invoice.priceUnits.find((u) => u.code === "THO")?.perValue).toBe(1000);
@@ -268,6 +268,59 @@ layer(testLayer(Layer.mergeAll(DespatchHandlers, InvoiceHandlers)))("invoice RPC
         })
         .pipe(Effect.flip);
       expect(creditACredit._tag).toBe("InvalidState");
+    }),
+  );
+
+  it.effect("blanks invoice amounts without prices.view and costs without costs.view", () =>
+    Effect.gen(function* () {
+      const client = yield* RpcTest.makeClient(InvoiceRpcs);
+      const { customerCode } = yield* customer();
+      const invoiceNo = yield* despatchInvoice(customerCode);
+
+      const viewer = yield* client.getInvoice({ invoiceNo }).pipe(asRoles(["readonly"]));
+      expect(viewer).toMatchObject({ goodsTotal: null, taxTotal: null, total: null });
+      expect(viewer.lines[0]).toMatchObject({
+        quantity: 400,
+        price: null,
+        goodsValue: null,
+        taxValue: null,
+        costPrice: null,
+      });
+      expect(viewer.taxes[0]).toMatchObject({ ratePct: 13, goodsValue: null, taxValue: null });
+      const [listed] = yield* client.listInvoices({ customerCode }).pipe(asRoles(["production"]));
+      expect(listed).toMatchObject({ invoiceNo, total: null });
+
+      // Purchasing sees costs but no selling values; accounts everything.
+      const buyer = yield* client.getInvoice({ invoiceNo }).pipe(asRoles(["purchasing"]));
+      expect(buyer.total).toBeNull();
+      expect(buyer.lines[0]?.costPrice).toEqual(expect.any(Number));
+      const office = yield* client.getInvoice({ invoiceNo }).pipe(asRoles(["accounts"]));
+      expect(office).toMatchObject({ goodsTotal: 1000, taxTotal: 130, total: 1130 });
+      expect(office.lines[0]).toMatchObject({ price: 2.5, goodsValue: 1000 });
+    }),
+  );
+
+  it.effect("keeps issuing, crediting and manual invoices to the roles that hold them", () =>
+    Effect.gen(function* () {
+      const client = yield* RpcTest.makeClient(InvoiceRpcs);
+      const { customerCode } = yield* customer();
+      const invoiceNo = yield* despatchInvoice(customerCode);
+
+      const issue = yield* client
+        .issueInvoices({ invoiceNos: [invoiceNo] })
+        .pipe(asRoles(["readonly"]), Effect.flip);
+      expect(issue).toMatchObject({ _tag: "Forbidden", permission: "invoices.issue" });
+      const voided = yield* client
+        .voidInvoice({ invoiceNo, reason: "ZZ test" })
+        .pipe(asRoles(["sales"]), Effect.flip);
+      expect(voided).toMatchObject({ _tag: "Forbidden", permission: "invoices.credit" });
+      const manual = yield* client
+        .createManualInvoice({
+          customerCode,
+          lines: [{ description: "ZZ sundry", quantity: 1, price: 10 }],
+        })
+        .pipe(asRoles(["readonly"]), Effect.flip);
+      expect(manual).toMatchObject({ _tag: "Forbidden", permission: "invoicing.edit" });
     }),
   );
 });

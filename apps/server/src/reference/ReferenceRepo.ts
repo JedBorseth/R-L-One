@@ -41,6 +41,11 @@ export class ReferenceRepo extends Context.Service<
   ReferenceRepo,
   {
     readonly list: (input: ListReferenceCodesInput) => Effect.Effect<ReadonlyArray<ReferenceCode>>;
+    /** One code, active or not; undefined when there is none. */
+    readonly get: (
+      kind: ReferenceCodeKind,
+      code: string,
+    ) => Effect.Effect<ReferenceCode | undefined>;
     readonly upsert: (
       input: UpsertReferenceCodeInput,
     ) => Effect.Effect<ReferenceCode, ValidationFailed>;
@@ -178,7 +183,7 @@ export class ReferenceRepo extends Context.Service<
         Effect.catchTag("SqlError", Effect.die),
       );
 
-      return ReferenceRepo.of({ list, upsert, setActive, listSequences, setSequence });
+      return ReferenceRepo.of({ list, get: find, upsert, setActive, listSequences, setSequence });
     }),
   );
 }

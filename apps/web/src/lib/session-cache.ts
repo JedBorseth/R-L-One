@@ -47,3 +47,12 @@ export function handleUnauthorizedSession(): void {
   const target = `${window.location.pathname}${window.location.search}${window.location.hash}`;
   window.location.assign(`/sign-in?redirect=${encodeURIComponent(target)}`);
 }
+
+/**
+ * Called when a staff RPC returns `Forbidden`: the user's roles may have changed since the
+ * page loaded, so the next navigation fetches their access again.
+ */
+export function handleForbidden(): void {
+  if (!isBrowser()) return;
+  cachedUser = undefined;
+}

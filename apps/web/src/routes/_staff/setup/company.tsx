@@ -10,6 +10,7 @@ import { Page, Section } from "@/components/page";
 import { QueryView } from "@/components/query-view";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { useAccess } from "@/lib/access";
 import { describeExit } from "@/lib/errors";
 import { dateTime } from "@/lib/format";
 import { companyKey, companySettingsAtom, updateCompanySettingsMutation } from "@/rpc/invoices";
@@ -49,6 +50,7 @@ const ADDRESS_LINES = 4;
 
 function CompanyForm({ settings }: { readonly settings: CompanySettings }) {
   const save = useAtomSet(updateCompanySettingsMutation, { mode: "promiseExit" });
+  const canEdit = useAccess().canCall("updateCompanySettings");
   const [error, setError] = useState<string | null>(null);
   const form = useAppForm({
     defaultValues: {
@@ -100,104 +102,113 @@ function CompanyForm({ settings }: { readonly settings: CompanySettings }) {
         e.preventDefault();
         void form.handleSubmit();
       }}
-      className="space-y-6"
     >
-      <Section title="Name and address" description="Printed under the logo.">
-        <div className="grid max-w-2xl gap-4 sm:grid-cols-2">
-          <div className="sm:col-span-2">
-            <form.AppField name="name">{(f) => <f.TextField label="Company name" />}</form.AppField>
-          </div>
-          {Array.from({ length: ADDRESS_LINES }, (_, i) => (
-            <div key={i} className="sm:col-span-2">
-              <form.AppField name={`addressLines[${i}]`}>
-                {(f) => <f.TextField label={`Address line ${i + 1}`} autoComplete="off" />}
+      {/* Read-only for staff who can't change setup (`updateCompanySettings`). */}
+      <fieldset disabled={!canEdit} className="space-y-6">
+        <Section title="Name and address" description="Printed under the logo.">
+          <div className="grid max-w-2xl gap-4 sm:grid-cols-2">
+            <div className="sm:col-span-2">
+              <form.AppField name="name">
+                {(f) => <f.TextField label="Company name" />}
               </form.AppField>
             </div>
-          ))}
-          <form.AppField name="city">{(f) => <f.TextField label="City" />}</form.AppField>
-          <form.AppField name="region">
-            {(f) => <f.TextField label="Province or state" />}
-          </form.AppField>
-          <form.AppField name="postcode">
-            {(f) => <f.TextField label="Postal code" />}
-          </form.AppField>
-          <form.AppField name="country">{(f) => <f.TextField label="Country" />}</form.AppField>
-          <form.AppField name="phone">{(f) => <f.TextField label="Phone" />}</form.AppField>
-          <form.AppField name="email">
-            {(f) => <f.TextField label="Email" type="email" />}
-          </form.AppField>
-        </div>
-      </Section>
+            {Array.from({ length: ADDRESS_LINES }, (_, i) => (
+              <div key={i} className="sm:col-span-2">
+                <form.AppField name={`addressLines[${i}]`}>
+                  {(f) => <f.TextField label={`Address line ${i + 1}`} autoComplete="off" />}
+                </form.AppField>
+              </div>
+            ))}
+            <form.AppField name="city">{(f) => <f.TextField label="City" />}</form.AppField>
+            <form.AppField name="region">
+              {(f) => <f.TextField label="Province or state" />}
+            </form.AppField>
+            <form.AppField name="postcode">
+              {(f) => <f.TextField label="Postal code" />}
+            </form.AppField>
+            <form.AppField name="country">{(f) => <f.TextField label="Country" />}</form.AppField>
+            <form.AppField name="phone">{(f) => <f.TextField label="Phone" />}</form.AppField>
+            <form.AppField name="email">
+              {(f) => <f.TextField label="Email" type="email" />}
+            </form.AppField>
+          </div>
+        </Section>
 
-      <Section
-        title="Tax registrations"
-        description="Printed in the footer of invoices and credit notes. A tax code's own registration number wins for that tax."
-      >
-        <form.Field name="taxRegistrations" mode="array">
-          {(field) => (
-            <div className="max-w-2xl space-y-2">
-              {field.state.value.map((_, i) => (
-                <div key={i} className="flex items-center gap-2">
-                  <form.Field name={`taxRegistrations[${i}].name`}>
-                    {(f) => (
-                      <Input
-                        aria-label={`Tax, registration ${i + 1}`}
-                        placeholder="GST"
-                        className="w-32"
-                        value={f.state.value}
-                        onChange={(e) => f.handleChange(e.target.value)}
-                      />
-                    )}
-                  </form.Field>
-                  <form.Field name={`taxRegistrations[${i}].number`}>
-                    {(f) => (
-                      <Input
-                        aria-label={`Number, registration ${i + 1}`}
-                        placeholder="Registration number"
-                        value={f.state.value}
-                        onChange={(e) => f.handleChange(e.target.value)}
-                      />
-                    )}
-                  </form.Field>
-                  <Button
-                    type="button"
-                    size="icon-sm"
-                    variant="ghost"
-                    aria-label={`Remove registration ${i + 1}`}
-                    onClick={() => field.removeValue(i)}
-                  >
-                    <Trash2Icon />
-                  </Button>
-                </div>
-              ))}
-              <Button
-                type="button"
-                size="sm"
-                variant="ghost"
-                disabled={field.state.value.length >= 6}
-                onClick={() => field.pushValue({ name: "", number: "" })}
-              >
-                <PlusIcon />
-                Add registration
-              </Button>
-            </div>
+        <Section
+          title="Tax registrations"
+          description="Printed in the footer of invoices and credit notes. A tax code's own registration number wins for that tax."
+        >
+          <form.Field name="taxRegistrations" mode="array">
+            {(field) => (
+              <div className="max-w-2xl space-y-2">
+                {field.state.value.map((_, i) => (
+                  <div key={i} className="flex items-center gap-2">
+                    <form.Field name={`taxRegistrations[${i}].name`}>
+                      {(f) => (
+                        <Input
+                          aria-label={`Tax, registration ${i + 1}`}
+                          placeholder="GST"
+                          className="w-32"
+                          value={f.state.value}
+                          onChange={(e) => f.handleChange(e.target.value)}
+                        />
+                      )}
+                    </form.Field>
+                    <form.Field name={`taxRegistrations[${i}].number`}>
+                      {(f) => (
+                        <Input
+                          aria-label={`Number, registration ${i + 1}`}
+                          placeholder="Registration number"
+                          value={f.state.value}
+                          onChange={(e) => f.handleChange(e.target.value)}
+                        />
+                      )}
+                    </form.Field>
+                    <Button
+                      type="button"
+                      size="icon-sm"
+                      variant="ghost"
+                      aria-label={`Remove registration ${i + 1}`}
+                      onClick={() => field.removeValue(i)}
+                    >
+                      <Trash2Icon />
+                    </Button>
+                  </div>
+                ))}
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="ghost"
+                  disabled={field.state.value.length >= 6}
+                  onClick={() => field.pushValue({ name: "", number: "" })}
+                >
+                  <PlusIcon />
+                  Add registration
+                </Button>
+              </div>
+            )}
+          </form.Field>
+        </Section>
+
+        {error && (
+          <p
+            role="alert"
+            className="bg-critical-soft text-critical-ink rounded-md px-3 py-2 text-sm"
+          >
+            {error}
+          </p>
+        )}
+        <div className="flex items-center gap-4">
+          {canEdit && (
+            <form.AppForm>
+              <form.SubmitButton>Save company details</form.SubmitButton>
+            </form.AppForm>
           )}
-        </form.Field>
-      </Section>
-
-      {error && (
-        <p role="alert" className="bg-critical-soft text-critical-ink rounded-md px-3 py-2 text-sm">
-          {error}
-        </p>
-      )}
-      <div className="flex items-center gap-4">
-        <form.AppForm>
-          <form.SubmitButton>Save company details</form.SubmitButton>
-        </form.AppForm>
-        <span className="text-muted-foreground text-xs">
-          Last changed {dateTime(settings.updatedAt)}
-        </span>
-      </div>
+          <span className="text-muted-foreground text-xs">
+            Last changed {dateTime(settings.updatedAt)}
+          </span>
+        </div>
+      </fieldset>
     </form>
   );
 }

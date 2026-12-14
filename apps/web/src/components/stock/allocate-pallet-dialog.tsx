@@ -31,8 +31,10 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { useAccess } from "@/lib/access";
 import { formatDate, formatNumber } from "@/lib/format";
 import { cn } from "@/lib/utils";
+import { queryIf } from "@/rpc/allowed";
 import { productionKey } from "@/rpc/production";
 import { allocatableJobsAtom, allocatePalletAtom, partPalletsAtom, stockKey } from "@/rpc/stock";
 import { FormAlert } from "./form-alert";
@@ -74,7 +76,12 @@ function AllocateFormBody({
 }) {
   const allocate = useAtomSet(allocatePalletAtom, { mode: "promiseExit" });
   const pallets = AsyncResult.getOrElse(useAtomValue(partPalletsAtom(part.id)), () => []);
-  const jobs = AsyncResult.getOrElse(useAtomValue(allocatableJobsAtom), () => []);
+  const canListJobs = useAccess().canCall("listWorksOrders");
+  const jobs =
+    AsyncResult.getOrElse(
+      useAtomValue(queryIf(canListJobs, () => allocatableJobsAtom)),
+      () => null,
+    ) ?? [];
   const [palletId, setPalletId] = useState("");
   const [woNo, setWoNo] = useState(0);
   const [error, setError] = useState<string | null>(null);

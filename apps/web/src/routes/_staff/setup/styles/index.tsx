@@ -11,6 +11,7 @@ import { QueryView } from "@/components/query-view";
 import { StatusBadge } from "@/components/status-badge";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { useAccess } from "@/lib/access";
 import { money, text } from "@/lib/format";
 import { boolean, searchParams, string } from "@/lib/search-params";
 import { flutesAtom, stylesAtom } from "@/rpc/estimating";
@@ -63,6 +64,11 @@ function StylesPage() {
     navigate({ search: (prev) => ({ ...prev, ...patch }), replace: true });
 
   const [creating, setCreating] = useState(false);
+  const access = useAccess();
+  // The minimum job value is a selling price.
+  const shown = access.can("prices.view")
+    ? columns
+    : columns.filter((c) => c.header !== "Min job value");
   const atom = stylesAtom({
     ...(search.flute ? { fluteCode: search.flute } : {}),
     ...(search.retired ? { includeRetired: true } : {}),
@@ -73,10 +79,12 @@ function StylesPage() {
       title="Styles"
       description="Box styles per flute, with the standard route new specs copy."
       actions={
-        <Button onClick={() => setCreating(true)}>
-          <PlusIcon />
-          New style
-        </Button>
+        access.canCall("createStyle") && (
+          <Button onClick={() => setCreating(true)}>
+            <PlusIcon />
+            New style
+          </Button>
+        )
       }
     >
       <Section title="Styles">
@@ -102,12 +110,7 @@ function StylesPage() {
           </FilterBar>
           <QueryView atom={atom}>
             {(rows) => (
-              <DataTable
-                rows={rows}
-                columns={columns}
-                rowKey={(s) => s.id}
-                empty="No styles yet."
-              />
+              <DataTable rows={rows} columns={shown} rowKey={(s) => s.id} empty="No styles yet." />
             )}
           </QueryView>
         </div>

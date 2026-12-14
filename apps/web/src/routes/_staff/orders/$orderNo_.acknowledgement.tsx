@@ -19,6 +19,7 @@ import {
   PrintShell,
 } from "@/components/print/print-page";
 import { Button } from "@/components/ui/button";
+import { useAccess } from "@/lib/access";
 import { dateTime } from "@/lib/format";
 import {
   markAcknowledgementSentAtom,
@@ -28,7 +29,8 @@ import {
 
 /**
  * The order acknowledgement for a sales order, ready to print or copy into an email, with
- * "Mark sent" to record when it went to the customer. Office staff only: it shows prices.
+ * "Mark sent" to record when it went to the customer. Staff without `prices.view` see it
+ * without prices.
  */
 export const Route = createFileRoute("/_staff/orders/$orderNo_/acknowledgement")({
   component: AcknowledgementPage,
@@ -143,7 +145,8 @@ function CopyTextButton({ ack }: { readonly ack: OrderAcknowledgement }) {
 function MarkSentButton({ ack }: { readonly ack: OrderAcknowledgement }) {
   const mark = useAtomSet(markAcknowledgementSentAtom, { mode: "promiseExit" });
   const [pending, setPending] = useState(false);
-  if (ack.status === "cancelled") return null;
+  const { canCall } = useAccess();
+  if (ack.status === "cancelled" || !canCall("markOrderAcknowledgementSent")) return null;
   return (
     <Button
       variant={ack.ackSentAt ? "outline" : "default"}

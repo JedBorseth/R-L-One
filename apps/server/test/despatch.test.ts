@@ -9,7 +9,7 @@ import * as SqlClient from "effect/sql/SqlClient";
 import { DespatchHandlers } from "../src/despatch/handlers.ts";
 import { InvoiceHandlers } from "../src/invoicing/handlers.ts";
 import { Sequences, StockLedger } from "../src/shared/index.ts";
-import { fixtures, testLayer, testUser, zz } from "./support.ts";
+import { asRoles, fixtures, testLayer, testUser, zz } from "./support.ts";
 
 const Rows = <S extends Schema.Top>(schema: S) => Schema.decodeUnknownEffect(Schema.Array(schema));
 const decodeIds = Rows(Schema.Struct({ id: Schema.Int }));
@@ -642,6 +642,31 @@ layer(testLayer(Layer.mergeAll(DespatchHandlers, InvoiceHandlers)))("despatch RP
         .getProofOfDelivery({ despatchNo: second.despatchNo })
         .pipe(Effect.flip);
       expect(none._tag).toBe("NotFound");
+    }),
+  );
+
+  it.effect("shows despatch notes without the invoice total to staff who can't see prices", () =>
+    Effect.gen(function* () {
+      const client = yield* RpcTest.makeClient(DespatchRpcs);
+      const { customerCode, partId } = yield* customerWithPart();
+      const order = yield* salesOrder(customerCode, [{ partId, quantity: 100, price: 2 }]);
+      yield* pallet(partId, 100);
+      const lines = [{ salesOrderLineId: order.lines[0]!.lineId, quantity: 100 }];
+
+      const refused = yield* client
+        .createDespatch({ customerCode, lines })
+        .pipe(asRoles(["shopfloor"]), Effect.flip);
+      expect(refused).toMatchObject({ _tag: "Forbidden", permission: "despatch.edit" });
+
+      const { despatchNo } = yield* client.createDespatch({ customerCode, lines });
+      const floor = yield* client.getDespatch({ despatchNo }).pipe(asRoles(["shopfloor"]));
+      expect(floor).toMatchObject({ despatchNo, totalQuantity: 100, invoiceTotal: null });
+      expect(floor.lines[0]).toMatchObject({ quantity: 100 });
+      const [listed] = yield* client.listDespatches({ customerCode }).pipe(asRoles(["readonly"]));
+      expect(listed).toMatchObject({ despatchNo, invoiceTotal: null });
+      // 100 at 2.00 plus 13% tax.
+      const office = yield* client.getDespatch({ despatchNo }).pipe(asRoles(["accounts"]));
+      expect(office.invoiceTotal).toBe(226);
     }),
   );
 });

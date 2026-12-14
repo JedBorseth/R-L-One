@@ -10,7 +10,7 @@ import * as Layer from "effect/Layer";
 import { RpcTest } from "effect/rpc";
 import { type QuoteHandlerFns, todo } from "../src/quoting/handler-types.ts";
 import { PriceBooksLive, priceBooksHandlers } from "../src/quoting/price-books-handlers.ts";
-import { fixtures, testLayer, testUser, zz } from "./support.ts";
+import { asRoles, fixtures, testLayer, testUser, zz } from "./support.ts";
 
 /** The price-book RPCs on their own; the other quoting RPCs are placeholders here. */
 const PriceBookHandlers = QuoteRpcs.toLayer(
@@ -186,6 +186,22 @@ layer(testLayer(PriceBookHandlers))("price book RPCs", (it) => {
       // Nothing was written.
       const all = yield* rpc.listPriceBooks({ includeInactive: true });
       expect(all.map((x) => x.code)).not.toContain(code);
+    }),
+  );
+
+  it.effect("shows price books only with costs.view and changes them only with setup.edit", () =>
+    Effect.gen(function* () {
+      const rpc = yield* client;
+      const code = zz("PB");
+      yield* rpc.upsertPriceBook(book(code));
+      const hidden = yield* rpc.listPriceBooks({}).pipe(asRoles(["sales"]), Effect.flip);
+      expect(hidden).toMatchObject({ _tag: "Forbidden", permission: "costs.view" });
+      const seen = yield* rpc.listPriceBooks({}).pipe(asRoles(["estimating"]));
+      expect(seen.map((b) => b.code)).toContain(code);
+      const refused = yield* rpc
+        .upsertPriceBook(book(code, { body: body(120) }))
+        .pipe(asRoles(["estimating"]), Effect.flip);
+      expect(refused).toMatchObject({ _tag: "Forbidden", permission: "setup.edit" });
     }),
   );
 });

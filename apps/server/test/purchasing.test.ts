@@ -8,7 +8,7 @@ import * as SqlClient from "effect/sql/SqlClient";
 import { ProductionHandlers } from "../src/production/handlers.ts";
 import { PurchasingHandlers } from "../src/purchasing/handlers.ts";
 import { StockHandlers } from "../src/stock/handlers.ts";
-import { fixtures, testLayer, testUser, zz } from "./support.ts";
+import { asRoles, fixtures, testLayer, testUser, zz } from "./support.ts";
 
 const decodeIds = Schema.decodeUnknownEffect(Schema.Array(Schema.Struct({ id: Schema.Int })));
 const firstId = <E, R>(rows: Effect.Effect<ReadonlyArray<unknown>, E, R>) =>
@@ -62,6 +62,46 @@ const otherPart = Effect.gen(function* () {
 const TestLive = testLayer(Layer.mergeAll(PurchasingHandlers, StockHandlers, ProductionHandlers));
 
 layer(TestLive)("purchasing RPCs", (it) => {
+  it.effect("blanks supplier prices for staff without costs.view", () =>
+    Effect.gen(function* () {
+      const client = yield* RpcTest.makeClient(PurchasingRpcs);
+      const supplierCode = yield* fixtures.supplier();
+      const po = yield* client.createPurchaseOrder({
+        type: "sundry",
+        supplierCode,
+        lines: [{ description: "Tape", quantity: 10, price: 4 }],
+      });
+      expect(po.totalValue).toBe(40);
+
+      const readonly = asRoles(["readonly"]);
+      const hidden = yield* client.getPurchaseOrder({ poNo: po.poNo }).pipe(readonly);
+      expect(hidden.totalValue).toBeNull();
+      expect(hidden.lines.map((l) => [l.price, l.value, l.quantity])).toEqual([[null, null, 10]]);
+      const [summary] = yield* client.listPurchaseOrders({ supplierCode }).pipe(readonly);
+      expect(summary?.totalValue).toBeNull();
+      const [line] = yield* client.listPurchaseOrderLines({ poNo: po.poNo }).pipe(readonly);
+      expect(line?.price).toBeNull();
+      expect(line?.value).toBeNull();
+      expect(line?.outstandingQty).toBe(10);
+
+      const purchasing = asRoles(["purchasing"]);
+      const seen = yield* client.getPurchaseOrder({ poNo: po.poNo }).pipe(purchasing);
+      expect(seen.totalValue).toBe(40);
+      expect(seen.lines[0]?.price).toBe(4);
+      const [seenLine] = yield* client.listPurchaseOrderLines({ poNo: po.poNo }).pipe(purchasing);
+      expect(seenLine?.value).toBe(40);
+
+      const receive = yield* client
+        .receiveGoods({ poNo: po.poNo, lines: [{ poLineId: po.lines[0]!.id, quantity: 10 }] })
+        .pipe(readonly, Effect.flip);
+      expect(receive).toMatchObject({ _tag: "Forbidden", permission: "purchasing.edit" });
+      const create = yield* client
+        .createPurchaseOrder({ type: "sundry", supplierCode })
+        .pipe(readonly, Effect.flip);
+      expect(create).toMatchObject({ _tag: "Forbidden", permission: "purchasing.edit" });
+    }),
+  );
+
   it.effect("raises a board PO, values it per MSF and receives it onto pallets", () =>
     Effect.gen(function* () {
       const client = yield* RpcTest.makeClient(PurchasingRpcs);

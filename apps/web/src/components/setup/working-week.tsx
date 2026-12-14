@@ -22,6 +22,7 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { useAccess } from "@/lib/access";
 import { describeExit } from "@/lib/errors";
 import { qty } from "@/lib/format";
 import {
@@ -113,6 +114,9 @@ function WeekTable({
   readonly machineCode: string | undefined;
   readonly onEdit: (weekday: number, day: WorkingWeekDay) => void;
 }) {
+  const access = useAccess();
+  const canEdit = access.canCall("setWorkingWeekDay");
+  const canClear = access.canCall("clearWorkingWeekDay");
   const columns: Array<Column<WeekRow>> = [
     { header: "Day", cell: (r) => weekdayName(r.weekday) },
     {
@@ -136,24 +140,25 @@ function WeekTable({
         ),
     });
   }
-  columns.push({
-    header: "",
-    cell: (r) => (
-      <div className="flex justify-end gap-2">
-        <Button
-          variant="outline"
-          size="sm"
-          aria-label={`Change ${weekdayName(r.weekday)}`}
-          onClick={() => onEdit(r.weekday, r.override ?? r.company)}
-        >
-          Change
-        </Button>
-        {machineCode !== undefined && r.override && (
-          <ClearOverrideButton machineCode={machineCode} weekday={r.weekday} />
-        )}
-      </div>
-    ),
-  });
+  if (canEdit)
+    columns.push({
+      header: "",
+      cell: (r) => (
+        <div className="flex justify-end gap-2">
+          <Button
+            variant="outline"
+            size="sm"
+            aria-label={`Change ${weekdayName(r.weekday)}`}
+            onClick={() => onEdit(r.weekday, r.override ?? r.company)}
+          >
+            Change
+          </Button>
+          {machineCode !== undefined && r.override && canClear && (
+            <ClearOverrideButton machineCode={machineCode} weekday={r.weekday} />
+          )}
+        </div>
+      ),
+    });
   const normal = rows.filter((r) => {
     const day = r.override ?? r.company;
     return day.hours > 0 && !day.catchUp;
@@ -335,6 +340,7 @@ function WeekDayFormBody({
 export function PlanningBufferSection() {
   const result = useAtomValue(planningSettingsAtom);
   const current = AsyncResult.isSuccess(result) ? result.value.bufferDays : null;
+  const canSave = useAccess().canCall("updatePlanningSettings");
   return (
     <Section
       title="Suggested dates"
@@ -343,13 +349,13 @@ export function PlanningBufferSection() {
       {current === null ? (
         <p className="text-muted-foreground text-sm">Loading…</p>
       ) : (
-        <BufferForm key={current} current={current} />
+        <BufferForm key={current} current={current} canSave={canSave} />
       )}
     </Section>
   );
 }
 
-function BufferForm({ current }: { readonly current: number }) {
+function BufferForm({ current, canSave }: { readonly current: number; readonly canSave: boolean }) {
   const update = useAtomSet(updatePlanningSettingsMutation, { mode: "promiseExit" });
   const [value, setValue] = useState(String(current));
   const [pending, setPending] = useState(false);
@@ -381,13 +387,16 @@ function BufferForm({ current }: { readonly current: number }) {
           step={1}
           className="w-32"
           value={value}
+          readOnly={!canSave}
           aria-invalid={!valid}
           onChange={(e) => setValue(e.target.value)}
         />
       </div>
-      <Button type="submit" variant="outline" disabled={!valid || pending || parsed === current}>
-        Save buffer
-      </Button>
+      {canSave && (
+        <Button type="submit" variant="outline" disabled={!valid || pending || parsed === current}>
+          Save buffer
+        </Button>
+      )}
     </form>
   );
 }

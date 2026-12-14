@@ -1,11 +1,11 @@
 import { expect, layer } from "@effect/vitest";
-import type { IsoDate } from "@rl-one/domain";
+import type { IsoDate, SpecDetail } from "@rl-one/domain";
 import { SpecRpcs } from "@rl-one/domain";
 import * as Effect from "effect/Effect";
 import { RpcTest } from "effect/rpc";
 import * as SqlClient from "effect/sql/SqlClient";
 import { SpecHandlers } from "../src/specs/handlers.ts";
-import { fixtures, testLayer, testUser, zz } from "./support.ts";
+import { asRoles, fixtures, testLayer, testUser, zz } from "./support.ts";
 
 const client = RpcTest.makeClient(SpecRpcs);
 
@@ -230,6 +230,65 @@ layer(testLayer(SpecHandlers))("spec RPCs", (it) => {
         })
         .pipe(Effect.flip);
       expect(descending._tag).toBe("ValidationFailed");
+    }),
+  );
+
+  it.effect("hides prices and costs from roles without them", () =>
+    Effect.gen(function* () {
+      const rpc = yield* client;
+      const customerCode = yield* fixtures.customer();
+      const spec = yield* fixtures.spec(customerCode, { status: "pending" });
+      yield* rpc.setSpecCharges({
+        specNo: spec.specNo,
+        charges: [{ description: "ZZ die", price: 450 }],
+      });
+      const view = (detail: SpecDetail) => ({
+        breaks: detail.qtyBreaks.map((b) => [b.totalCostPer1000, b.markupPct, b.priceEach]),
+        charges: detail.charges.map((c) => c.price),
+      });
+
+      // Shop floor see neither; sales see selling prices only; estimating see both.
+      const shopfloor = yield* rpc.getSpec({ specNo: spec.specNo }).pipe(asRoles(["shopfloor"]));
+      expect(view(shopfloor)).toEqual({
+        breaks: [
+          [null, null, null],
+          [null, null, null],
+        ],
+        charges: [null],
+      });
+      const sales = yield* rpc.getSpec({ specNo: spec.specNo }).pipe(asRoles(["sales"]));
+      expect(view(sales)).toEqual({
+        breaks: [
+          [null, null, 2],
+          [null, null, 1.5],
+        ],
+        charges: [450],
+      });
+      const estimating = yield* rpc.getSpec({ specNo: spec.specNo }).pipe(asRoles(["estimating"]));
+      expect(view(estimating)).toEqual({
+        breaks: [
+          [1300, 53.85, 2],
+          [1000, 50, 1.5],
+        ],
+        charges: [450],
+      });
+
+      // A new price from sales keeps the cost they cannot see, and moves the markup.
+      const repriced = yield* rpc
+        .setSpecQtyBreaks({ specNo: spec.specNo, breaks: [{ quantity: 500, priceEach: 2.6 }] })
+        .pipe(asRoles(["sales"]));
+      expect(view(repriced).breaks).toEqual([[null, null, 2.6]]);
+      const after = yield* rpc.getSpec({ specNo: spec.specNo });
+      expect(view(after).breaks).toEqual([[1300, 100, 2.6]]);
+
+      const refused = yield* rpc
+        .setSpecStatus({ specNo: spec.specNo, status: "approved" })
+        .pipe(asRoles(["shopfloor"]), Effect.flip);
+      expect(refused).toMatchObject({ _tag: "Forbidden", permission: "estimating.edit" });
+      const noPrices = yield* rpc
+        .listCustomerPrices({ customerCode })
+        .pipe(asRoles(["readonly"]), Effect.flip);
+      expect(noPrices).toMatchObject({ _tag: "Forbidden", permission: "prices.view" });
     }),
   );
 

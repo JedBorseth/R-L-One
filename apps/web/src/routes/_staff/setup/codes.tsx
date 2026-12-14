@@ -27,6 +27,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { useAccess } from "@/lib/access";
 import { describeExit } from "@/lib/errors";
 import { boolean, literal, searchParams } from "@/lib/search-params";
 import { keys, RlOneClient } from "@/rpc-client";
@@ -100,6 +101,9 @@ function CodesPage() {
   const kind: Kind = search.kind ?? "rep";
 
   const [draft, setDraft] = useState<Draft>(emptyDraft);
+  const access = useAccess();
+  const canEdit = access.canCall("upsertReferenceCode");
+  const canRetire = access.canCall("setReferenceCodeActive");
 
   const atom = RlOneClient.query(
     "listReferenceCodes",
@@ -117,28 +121,34 @@ function CodesPage() {
     },
     { header: "Sort", cell: (c) => c.sortOrder, numeric: true },
     { header: "Status", cell: (c) => <StatusBadge status={c.active ? "live" : "inactive"} /> },
-    {
-      header: "",
-      cell: (c) => (
-        <div className="flex justify-end gap-2">
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={() =>
-              setDraft({
-                code: c.code,
-                description: c.description,
-                sortOrder: String(c.sortOrder),
-                attributes: attributeDraftOf(c.attributes),
-              })
-            }
-          >
-            Edit
-          </Button>
-          <ActiveButton code={c} />
-        </div>
-      ),
-    },
+    ...(canEdit || canRetire
+      ? [
+          {
+            header: "",
+            cell: (c: ReferenceCode) => (
+              <div className="flex justify-end gap-2">
+                {canEdit && (
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() =>
+                      setDraft({
+                        code: c.code,
+                        description: c.description,
+                        sortOrder: String(c.sortOrder),
+                        attributes: attributeDraftOf(c.attributes),
+                      })
+                    }
+                  >
+                    Edit
+                  </Button>
+                )}
+                {canRetire && <ActiveButton code={c} />}
+              </div>
+            ),
+          },
+        ]
+      : []),
   ];
 
   return (
@@ -174,7 +184,7 @@ function CodesPage() {
           onChange={(retired) => setSearch({ retired: retired || undefined })}
         />
       </FilterBar>
-      <CodeForm kind={kind} draft={draft} setDraft={setDraft} />
+      {canEdit && <CodeForm kind={kind} draft={draft} setDraft={setDraft} />}
       <Section title={kindLabels[kind]}>
         <QueryView atom={atom}>
           {(codes) => (

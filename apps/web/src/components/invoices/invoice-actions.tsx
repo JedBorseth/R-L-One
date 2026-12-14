@@ -2,6 +2,7 @@ import type { InvoiceDetail, InvoiceSummary } from "@rl-one/domain";
 import { CircleSlashIcon, FileMinusIcon } from "lucide-react";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
+import { useAccess } from "@/lib/access";
 import { CreditNoteDialog } from "./credit-note-dialog";
 import { VoidInvoiceDialog } from "./void-invoice-dialog";
 
@@ -30,8 +31,9 @@ export function InvoiceActions({
   readonly onCredited: (creditNoteNo: number) => void;
 }) {
   const [dialog, setDialog] = useState<"credit" | "void" | null>(null);
-  const credit = canCredit(invoice);
-  const voidable = canVoid(invoice);
+  const { canCall } = useAccess();
+  const credit = canCredit(invoice) && canCall("createCreditNote");
+  const voidable = canVoid(invoice) && canCall("voidInvoice");
   if (!credit && !voidable) return null;
   return (
     <>

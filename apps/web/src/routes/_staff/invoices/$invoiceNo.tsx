@@ -10,6 +10,7 @@ import { Page, Section } from "@/components/page";
 import { DetailPageSkeleton, ErrorMessage, QueryView } from "@/components/query-view";
 import { StatusBadge } from "@/components/status-badge";
 import { Button } from "@/components/ui/button";
+import { useAccess } from "@/lib/access";
 import { date, dateTime, label, money, price, qty, text } from "@/lib/format";
 import { invoiceAtom } from "@/rpc/invoices";
 
@@ -53,6 +54,11 @@ const creditColumns: ReadonlyArray<Column<InvoiceSummary>> = [
   { header: "Status", cell: (c) => <StatusBadge status={c.status} /> },
 ];
 
+/** The money columns, left out for staff without `prices.view` (the server sends none). */
+const MONEY = new Set(["Price", "Goods", "Tax", "Total"]);
+const withoutMoney = <T,>(columns: ReadonlyArray<Column<T>>) =>
+  columns.filter((c) => typeof c.header !== "string" || !MONEY.has(c.header));
+
 function InvoicePage() {
   const { invoiceNo } = Route.useParams();
   const no = Number(invoiceNo);
@@ -69,6 +75,7 @@ function InvoicePage() {
 function InvoiceDetailView({ invoiceNo }: { invoiceNo: number }) {
   const atom = invoiceAtom(invoiceNo);
   const navigate = useNavigate();
+  const prices = useAccess().can("prices.view");
   return (
     <QueryView
       atom={atom}
@@ -109,15 +116,17 @@ function InvoiceDetailView({ invoiceNo }: { invoiceNo: number }) {
             </div>
           }
         >
-          <Section title="Totals">
-            <DetailList
-              items={[
-                ["Goods", money(inv.goodsTotal)],
-                ["Tax", money(inv.taxTotal)],
-                ["Total", `${money(inv.total)} ${inv.currencyCode}`],
-              ]}
-            />
-          </Section>
+          {prices && (
+            <Section title="Totals">
+              <DetailList
+                items={[
+                  ["Goods", money(inv.goodsTotal)],
+                  ["Tax", money(inv.taxTotal)],
+                  ["Total", `${money(inv.total)} ${inv.currencyCode}`],
+                ]}
+              />
+            </Section>
+          )}
           <Section title="Details">
             <DetailList
               items={[
@@ -160,7 +169,7 @@ function InvoiceDetailView({ invoiceNo }: { invoiceNo: number }) {
           <Section title="Lines">
             <DataTable
               rows={inv.lines}
-              columns={lineColumns}
+              columns={prices ? lineColumns : withoutMoney(lineColumns)}
               rowKey={(l) => l.id}
               empty="No lines."
             />
@@ -169,7 +178,7 @@ function InvoiceDetailView({ invoiceNo }: { invoiceNo: number }) {
             <Section title="Credit notes against this invoice">
               <DataTable
                 rows={inv.creditNotes}
-                columns={creditColumns}
+                columns={prices ? creditColumns : withoutMoney(creditColumns)}
                 rowKey={(c) => c.invoiceNo}
               />
             </Section>

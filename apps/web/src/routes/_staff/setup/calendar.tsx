@@ -12,6 +12,7 @@ import { QueryView } from "@/components/query-view";
 import { CalendarDayDialog } from "@/components/setup/calendar-day-dialog";
 import { PlanningBufferSection, WorkingWeekSection } from "@/components/setup/working-week";
 import { Button } from "@/components/ui/button";
+import { useAccess } from "@/lib/access";
 import { describeExit } from "@/lib/errors";
 import { addDays, date, qty, text, todayIso } from "@/lib/format";
 import { searchParams, string } from "@/lib/search-params";
@@ -63,19 +64,29 @@ function CalendarPage() {
 
   const [dialog, setDialog] = useState<{ day: CalendarDay | null } | null>(null);
 
+  // Changing the calendar is planning work: it needs production.edit, not setup.edit.
+  const access = useAccess();
+  const canSet = access.canCall("setCalendarDay");
+  const canDelete = access.canCall("deleteCalendarDay");
   const columns: ReadonlyArray<Column<CalendarDay>> = [
     ...baseColumns,
-    {
-      header: "",
-      cell: (d) => (
-        <div className="flex justify-end gap-2">
-          <Button variant="outline" size="sm" onClick={() => setDialog({ day: d })}>
-            Change
-          </Button>
-          <RemoveButton day={d} />
-        </div>
-      ),
-    },
+    ...(canSet || canDelete
+      ? [
+          {
+            header: "",
+            cell: (d: CalendarDay) => (
+              <div className="flex justify-end gap-2">
+                {canSet && (
+                  <Button variant="outline" size="sm" onClick={() => setDialog({ day: d })}>
+                    Change
+                  </Button>
+                )}
+                {canDelete && <RemoveButton day={d} />}
+              </div>
+            ),
+          },
+        ]
+      : []),
   ];
 
   return (
@@ -83,10 +94,12 @@ function CalendarPage() {
       title="Production calendar"
       description="The working week, and the days that differ from it: holidays, closed days and overtime, for the plant or one machine."
       actions={
-        <Button size="sm" className="h-8" onClick={() => setDialog({ day: null })}>
-          <PlusIcon />
-          Set a day
-        </Button>
+        canSet && (
+          <Button size="sm" className="h-8" onClick={() => setDialog({ day: null })}>
+            <PlusIcon />
+            Set a day
+          </Button>
+        )
       }
     >
       <CalendarDayDialog

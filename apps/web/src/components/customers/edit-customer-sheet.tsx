@@ -21,6 +21,8 @@ import {
   SheetTitle,
   SheetTrigger,
 } from "@/components/ui/sheet";
+import { useAccess } from "@/lib/access";
+import { queryIf } from "@/rpc/allowed";
 import {
   customerKeys,
   customersListKey,
@@ -126,8 +128,11 @@ function EditCustomerFields({
 }) {
   const updateCustomer = useAtomSet(updateCustomerMutation, { mode: "promiseExit" });
   const reps = AsyncResult.getOrElse(useAtomValue(repCodesAtom), () => []);
+  const { canCall } = useAccess();
   const suggestion = AsyncResult.getOrElse(
-    useAtomValue(quoteCodeSuggestionAtom(customer.code)),
+    useAtomValue(
+      queryIf(canCall("suggestQuoteCode"), () => quoteCodeSuggestionAtom(customer.code)),
+    ),
     () => null,
   );
   const [formError, setFormError] = useState<string | null>(null);

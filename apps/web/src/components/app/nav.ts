@@ -1,3 +1,4 @@
+import type { Permission } from "@rl-one/domain";
 import type { LinkProps } from "@tanstack/react-router";
 import {
   BadgeDollarSignIcon,
@@ -33,6 +34,7 @@ import {
   ScissorsIcon,
   SendIcon,
   ShapesIcon,
+  ShieldCheckIcon,
   ShoppingCartIcon,
   TagsIcon,
   TimerIcon,
@@ -52,6 +54,11 @@ export interface NavItem {
   readonly icon: LucideIcon;
   /** Extra words the command palette matches on. */
   readonly keywords?: ReadonlyArray<string>;
+  /**
+   * What a user needs to see the entry and open its screens (the route and every path
+   * under it). Without it, any active member of staff can.
+   */
+  readonly requires?: Permission;
 }
 
 export interface NavSection {
@@ -85,40 +92,64 @@ export const navSections: ReadonlyArray<NavSection> = [
       {
         title: "Customers",
         to: "/customers",
+        requires: "sales.view",
         icon: UsersIcon,
         keywords: ["accounts", "prospects"],
       },
       {
         title: "CRM tasks",
         to: "/crm",
+        requires: "sales.view",
         icon: CalendarCheckIcon,
         keywords: ["follow up", "my crm"],
       },
       {
         title: "Quotes",
         to: "/quotes",
+        requires: "estimating.view",
         icon: CalculatorIcon,
         keywords: ["quoting", "estimates", "costing", "approvals"],
       },
       {
         title: "Specifications",
         to: "/specs",
+        requires: "estimating.view",
         icon: RulerIcon,
         keywords: ["specs", "designs", "quotes"],
       },
-      { title: "Specs by size", to: "/specs/by-size", icon: ShapesIcon, keywords: ["dimensions"] },
-      { title: "Samples", to: "/samples", icon: FlaskConicalIcon },
-      { title: "Customer prices", to: "/prices", icon: TagsIcon, keywords: ["price bands"] },
+      {
+        title: "Specs by size",
+        to: "/specs/by-size",
+        requires: "estimating.view",
+        icon: ShapesIcon,
+        keywords: ["dimensions"],
+      },
+      { title: "Samples", to: "/samples", requires: "estimating.view", icon: FlaskConicalIcon },
+      {
+        title: "Customer prices",
+        to: "/prices",
+        requires: "prices.view",
+        icon: TagsIcon,
+        keywords: ["price bands"],
+      },
       {
         title: "Price increases",
         to: "/price-increases",
+        requires: "prices.view",
         icon: TrendingUpIcon,
         keywords: ["selling prices", "global change", "supplier increase"],
       },
-      { title: "Sales orders", to: "/orders", icon: ShoppingCartIcon, keywords: ["order book"] },
+      {
+        title: "Sales orders",
+        to: "/orders",
+        requires: "orders.view",
+        icon: ShoppingCartIcon,
+        keywords: ["order book"],
+      },
       {
         title: "Order lines",
         to: "/order-lines",
+        requires: "orders.view",
         icon: ListOrderedIcon,
         keywords: ["outstanding"],
       },
@@ -130,25 +161,35 @@ export const navSections: ReadonlyArray<NavSection> = [
       {
         title: "Production",
         to: "/production",
+        requires: "production.view",
         icon: FactoryIcon,
         keywords: ["works orders", "jobs", "machines"],
       },
       {
         title: "Planning",
         to: "/planning",
+        requires: "production.view",
         icon: CalendarDaysIcon,
         keywords: ["schedule", "works order plan", "machine plan", "crew", "operators", "board"],
       },
-      { title: "Bookings", to: "/bookings", icon: TimerIcon, keywords: ["shopfloor"] },
+      {
+        title: "Bookings",
+        to: "/bookings",
+        requires: "production.view",
+        icon: TimerIcon,
+        keywords: ["shopfloor"],
+      },
       {
         title: "Dies",
         to: "/tooling/dies",
+        requires: "production.view",
         icon: ScissorsIcon,
         keywords: ["formes", "cutting dies", "tooling", "forme list"],
       },
       {
         title: "Printing plates",
         to: "/tooling/plates",
+        requires: "production.view",
         icon: DiamondIcon,
         keywords: ["stereos", "plates", "tooling", "stereo list"],
       },
@@ -157,23 +198,38 @@ export const navSections: ReadonlyArray<NavSection> = [
   {
     label: "Purchasing",
     items: [
-      { title: "Suppliers", to: "/suppliers", icon: BoxesIcon, keywords: ["vendors"] },
+      {
+        title: "Suppliers",
+        to: "/suppliers",
+        requires: "purchasing.view",
+        icon: BoxesIcon,
+        keywords: ["vendors"],
+      },
       {
         title: "Purchase orders",
         to: "/purchasing",
+        requires: "purchasing.view",
         icon: PackageCheckIcon,
         keywords: ["po", "board"],
       },
       {
         title: "Board to order",
         to: "/board-to-order",
+        requires: "costs.view",
         icon: LayersIcon,
         keywords: ["job board", "board orders", "proposals", "shortages", "msf"],
       },
-      { title: "PO order book", to: "/po-lines", icon: ClipboardListIcon, keywords: ["po lines"] },
+      {
+        title: "PO order book",
+        to: "/po-lines",
+        requires: "purchasing.view",
+        icon: ClipboardListIcon,
+        keywords: ["po lines"],
+      },
       {
         title: "Goods received",
         to: "/goods-in",
+        requires: "purchasing.view",
         icon: PackageOpenIcon,
         keywords: ["grn", "receipts"],
       },
@@ -182,23 +238,32 @@ export const navSections: ReadonlyArray<NavSection> = [
   {
     label: "Stock",
     items: [
-      { title: "Stock", to: "/stock", icon: WarehouseIcon, keywords: ["inventory", "parts"] },
-      { title: "Pallets", to: "/stock/pallets", icon: LayersIcon },
+      {
+        title: "Stock",
+        to: "/stock",
+        requires: "stock.view",
+        icon: WarehouseIcon,
+        keywords: ["inventory", "parts"],
+      },
+      { title: "Pallets", to: "/stock/pallets", requires: "stock.view", icon: LayersIcon },
       {
         title: "Stock audit",
         to: "/stock/movements",
+        requires: "stock.view",
         icon: BookMarkedIcon,
         keywords: ["movements"],
       },
       {
         title: "Valuation and minimums",
         to: "/stock/valuation",
+        requires: "stock.view",
         icon: FileSpreadsheetIcon,
         keywords: ["minimum stock"],
       },
       {
         title: "Stocktakes",
         to: "/stock/stocktakes",
+        requires: "stock.view",
         icon: ClipboardCheckIcon,
         keywords: ["stock take", "count", "scanner", "cycle count"],
       },
@@ -207,11 +272,24 @@ export const navSections: ReadonlyArray<NavSection> = [
   {
     label: "Despatch and invoicing",
     items: [
-      { title: "Despatch", to: "/despatch", icon: TruckIcon, keywords: ["delivery", "shipping"] },
-      { title: "Despatch notes", to: "/despatches", icon: SendIcon, keywords: ["bill of lading"] },
+      {
+        title: "Despatch",
+        to: "/despatch",
+        requires: "despatch.view",
+        icon: TruckIcon,
+        keywords: ["delivery", "shipping"],
+      },
+      {
+        title: "Despatch notes",
+        to: "/despatches",
+        requires: "despatch.view",
+        icon: SendIcon,
+        keywords: ["bill of lading"],
+      },
       {
         title: "Invoices",
         to: "/invoices",
+        requires: "invoicing.view",
         icon: ReceiptTextIcon,
         keywords: ["billing", "credit notes", "sage"],
       },
@@ -223,54 +301,63 @@ export const navSections: ReadonlyArray<NavSection> = [
       {
         title: "Production report",
         to: "/reports/production",
+        requires: "production.view",
         icon: ClipboardListIcon,
         keywords: ["bookings", "operators", "hours", "csv", "pckp073"],
       },
       {
         title: "Production efficiency",
         to: "/reports/production-efficiency",
+        requires: "production.view",
         icon: GaugeIcon,
         keywords: ["utilisation", "standard time", "machines", "wipp028"],
       },
       {
         title: "Production valuation",
         to: "/reports/production-valuation",
+        requires: "costs.view",
         icon: BanknoteIcon,
         keywords: ["labour value", "overhead", "pckp063"],
       },
       {
         title: "Material stock list",
         to: "/reports/material-stock",
+        requires: "stock.view",
         icon: PackageSearchIcon,
         keywords: ["board", "stock board", "on order", "required", "pckp015"],
       },
       {
         title: "Material stock valuation",
         to: "/reports/material-stock-valuation",
+        requires: "costs.view",
         icon: CoinsIcon,
         keywords: ["stock value", "board value", "pckp017"],
       },
       {
         title: "Finished stock valuation",
         to: "/reports/finished-stock-valuation",
+        requires: "costs.view",
         icon: BadgeDollarSignIcon,
         keywords: ["finished parts", "stock value", "pckp016"],
       },
       {
         title: "Minimum stock list",
         to: "/reports/minimum-stock",
+        requires: "stock.view",
         icon: TriangleAlertIcon,
         keywords: ["re-order", "reorder", "below minimum", "pckp042"],
       },
       {
         title: "Customer stock status",
         to: "/reports/customer-stock-status",
+        requires: "stock.view",
         icon: UserRoundCheckIcon,
         keywords: ["held stock", "call-off", "pckp052"],
       },
       {
         title: "Customer stock retention",
         to: "/reports/customer-stock-retention",
+        requires: "stock.view",
         icon: HourglassIcon,
         keywords: ["aged stock", "old pallets", "pckp043"],
       },
@@ -280,36 +367,76 @@ export const navSections: ReadonlyArray<NavSection> = [
     label: "Setup",
     collapsible: true,
     items: [
-      { title: "Code tables", to: "/setup/codes", icon: CogIcon, keywords: ["reference codes"] },
+      {
+        title: "Code tables",
+        to: "/setup/codes",
+        requires: "setup.view",
+        icon: CogIcon,
+        keywords: ["reference codes"],
+      },
       {
         title: "Company",
         to: "/setup/company",
+        requires: "setup.view",
         icon: Building2Icon,
         keywords: ["company details", "letterhead", "tax registration", "gst number"],
       },
-      { title: "Document numbers", to: "/setup/sequences", icon: HashIcon },
-      { title: "Flutes", to: "/setup/flutes", icon: WavesIcon },
-      { title: "Styles", to: "/setup/styles", icon: ShapesIcon },
-      { title: "Board grades", to: "/setup/materials", icon: LayersIcon, keywords: ["materials"] },
+      { title: "Document numbers", to: "/setup/sequences", requires: "setup.view", icon: HashIcon },
+      { title: "Flutes", to: "/setup/flutes", requires: "setup.view", icon: WavesIcon },
+      { title: "Styles", to: "/setup/styles", requires: "setup.view", icon: ShapesIcon },
+      {
+        title: "Board grades",
+        to: "/setup/materials",
+        requires: "setup.view",
+        icon: LayersIcon,
+        keywords: ["materials"],
+      },
       {
         title: "Board prices",
         to: "/setup/board-prices",
+        requires: "costs.view",
         icon: ReceiptIcon,
         keywords: ["price books", "supplier prices", "msf"],
       },
       {
         title: "Quoting rates",
         to: "/setup/quoting-rates",
+        requires: "setup.view",
         icon: GaugeIcon,
         keywords: ["machine rates", "wages", "margins", "quoting settings"],
       },
-      { title: "Machines", to: "/setup/machines", icon: FactoryIcon },
-      { title: "Production calendar", to: "/setup/calendar", icon: CalendarDaysIcon },
+      { title: "Machines", to: "/setup/machines", requires: "setup.view", icon: FactoryIcon },
+      {
+        title: "Production calendar",
+        to: "/setup/calendar",
+        requires: "setup.view",
+        icon: CalendarDaysIcon,
+      },
+      {
+        title: "Users and roles",
+        to: "/setup/users",
+        requires: "users.manage",
+        icon: ShieldCheckIcon,
+        keywords: ["access", "permissions", "admin", "security"],
+      },
     ],
   },
 ];
 
 export const allNavItems: ReadonlyArray<NavItem> = navSections.flatMap((s) => s.items);
+
+/** The sections and entries a user with `permissions` can open; empty sections drop out. */
+export const visibleNavSections = (
+  permissions: ReadonlyArray<Permission>,
+): ReadonlyArray<NavSection> =>
+  navSections
+    .map((section) => ({
+      ...section,
+      items: section.items.filter(
+        (item) => item.requires === undefined || permissions.includes(item.requires),
+      ),
+    }))
+    .filter((section) => section.items.length > 0);
 
 /** The nav item a pathname belongs to (longest matching prefix). */
 export const navItemFor = (pathname: string): NavItem | undefined =>

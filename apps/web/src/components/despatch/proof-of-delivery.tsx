@@ -22,6 +22,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Skeleton } from "@/components/ui/skeleton";
+import { useAccess } from "@/lib/access";
 import { dateTime } from "@/lib/format";
 import { despatchKey, proofOfDeliveryAtom, uploadProofOfDeliveryAtom } from "@/rpc/despatch";
 
@@ -82,6 +83,7 @@ const jpegName = (name: string) => `${name.replace(/\.[^.]+$/, "")}.jpg`;
 
 export function ProofOfDeliveryPanel({ despatch: d }: { readonly despatch: DespatchDetail }) {
   const upload = useAtomSet(uploadProofOfDeliveryAtom, { mode: "promiseExit" });
+  const canUpload = useAccess().canCall("uploadProofOfDelivery");
   const input = useRef<HTMLInputElement>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -169,16 +171,18 @@ export function ProofOfDeliveryPanel({ despatch: d }: { readonly despatch: Despa
             View proof of delivery
           </Button>
         )}
-        <Button
-          type="button"
-          variant={proof ? "ghost" : "default"}
-          size="sm"
-          disabled={busy}
-          onClick={() => input.current?.click()}
-        >
-          {busy ? <Loader2Icon className="animate-spin" /> : <UploadIcon />}
-          {proof ? "Replace…" : "Upload proof of delivery…"}
-        </Button>
+        {canUpload && (
+          <Button
+            type="button"
+            variant={proof ? "ghost" : "default"}
+            size="sm"
+            disabled={busy}
+            onClick={() => input.current?.click()}
+          >
+            {busy ? <Loader2Icon className="animate-spin" /> : <UploadIcon />}
+            {proof ? "Replace…" : "Upload proof of delivery…"}
+          </Button>
+        )}
       </div>
       <p className="text-muted-foreground text-xs">
         PDF, JPEG, PNG or WebP, up to {formatSize(PROOF_MAX_BYTES)}.

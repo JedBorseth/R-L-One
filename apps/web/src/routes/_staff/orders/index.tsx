@@ -30,6 +30,7 @@ import {
 } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { useAccess } from "@/lib/access";
 import {
   addDays,
   daysBetween,
@@ -144,6 +145,7 @@ function OrdersPage() {
 const iso = (value: string) => value as IsoDate;
 
 function OrderStats() {
+  const prices = useAccess().can("prices.view");
   const today = todayIso();
   // One small summary instead of the open orders, six months of orders and every overdue
   // line. It covers twelve months, like the dashboard's, so the two share one result.
@@ -182,12 +184,14 @@ function OrderStats() {
           )
         }
       />
-      <StatCard
-        label="Outstanding value"
-        icon={CircleDollarSignIcon}
-        value={open ? formatMoneyCompact(open.outstandingValue) : <ValueSkeleton />}
-        footer={open && <span>still to despatch on open lines</span>}
-      />
+      {prices && (
+        <StatCard
+          label="Outstanding value"
+          icon={CircleDollarSignIcon}
+          value={open ? formatMoneyCompact(open.outstandingValue) : <ValueSkeleton />}
+          footer={open && <span>still to despatch on open lines</span>}
+        />
+      )}
       <StatCard
         label="Orders this month"
         icon={CalendarPlusIcon}
@@ -221,9 +225,11 @@ function OrderStats() {
         footer={
           overdue && (
             <span>
-              {overdue.count > 0
-                ? `${formatMoneyCompact(overdue.value)} past due`
-                : "nothing past due"}
+              {overdue.count === 0
+                ? "nothing past due"
+                : prices
+                  ? `${formatMoneyCompact(overdue.value)} past due`
+                  : "past their due date"}
             </span>
           )
         }
@@ -325,7 +331,7 @@ const columns = columnHelper.columns([
   columnHelper.accessor("outstandingValue", {
     header: ({ column }) => <DataTableColumnHeader column={column} title="Outstanding" />,
     cell: (info) =>
-      info.getValue() > 0 ? (
+      (info.getValue() ?? 0) > 0 ? (
         <span className="font-medium">{formatMoney(info.getValue())}</span>
       ) : (
         <span className="text-muted-foreground/50">—</span>
@@ -365,12 +371,14 @@ function OrderBook() {
     };
   }, [view, range]);
 
+  const prices = useAccess().can("prices.view");
   const result = useAtomValue(salesOrdersQuery(payload));
   const rows = AsyncResult.isSuccess(result) ? result.value : undefined;
   const table = useDataTable({
     data: rows,
     columns,
     getRowId: (r) => String(r.orderNo),
+    initialState: { columnVisibility: { orderValue: prices, outstandingValue: prices } },
   });
 
   const setView = (next: string) =>

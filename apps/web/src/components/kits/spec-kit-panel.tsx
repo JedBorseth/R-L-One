@@ -27,6 +27,7 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
+import { useAccess } from "@/lib/access";
 import { formatInteger, formatMoney, formatNumber } from "@/lib/format";
 import { kitsKey, setSpecComponentsAtom, specKitQuery } from "@/rpc/kits";
 import { specsKey } from "@/rpc/specs";
@@ -45,9 +46,10 @@ const canEditComponents = (spec: SpecDetail) =>
 export function SpecKitPanel({ spec }: { readonly spec: SpecDetail }) {
   const result = useAtomValue(specKitQuery(spec.specNo, spec.versionNo));
   const [editing, setEditing] = useState(false);
+  const { can, canCall } = useAccess();
   if (!AsyncResult.isSuccess(result)) return null;
   const kit = result.value;
-  const editable = canEditComponents(spec);
+  const editable = canEditComponents(spec) && canCall("setSpecComponents");
   const isKit = kit.components.length > 0;
   if (!isKit && kit.usedIn.length === 0 && !editable) return null;
 
@@ -72,7 +74,8 @@ export function SpecKitPanel({ spec }: { readonly spec: SpecDetail }) {
       {isKit ? (
         <>
           <ComponentsTable kit={kit} />
-          <KitCosting kit={kit} />
+          {/* Without `costs.view` the server sends no costing. */}
+          {can("costs.view") && <KitCosting kit={kit} />}
         </>
       ) : (
         kit.usedIn.length === 0 && (

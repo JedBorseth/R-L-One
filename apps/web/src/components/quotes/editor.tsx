@@ -51,6 +51,7 @@ import {
 import { Kbd } from "@/components/ui/kbd";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Textarea } from "@/components/ui/textarea";
+import { useAccess } from "@/lib/access";
 import { describeExit } from "@/lib/errors";
 import { formatDate } from "@/lib/format";
 import { cn } from "@/lib/utils";
@@ -94,7 +95,8 @@ import { FollowUpNote, WinRatingSelect } from "./win-rating";
  * local draft of the header, inputs, manual prices and notes, runs the engine on every change
  * for the live price table, and saves only what changed. The quote type's own form edits the
  * rest of the inputs; the approval bar, notes page, timeline and the lost / convert dialogs
- * are the workflow pieces it places.
+ * are the workflow pieces it places. Staff who can't save quotes see it read-only; the price
+ * panels need `prices.view`, and the engine's cost workings and margins `costs.view`.
  */
 export function QuoteEditor({
   quote,
@@ -126,10 +128,14 @@ export function QuoteEditor({
 
   const engine = quoteEngine(saved.quoteType);
   const Form = QUOTE_TYPE_UI[saved.quoteType].Form;
+  const access = useAccess();
+  const canEdit = access.canCall("saveQuote");
+  const seePrices = access.can("prices.view");
+  const seeCosts = access.can("costs.view");
   const lockedForApproval = saved.approvalStatus === "submitted" && !saved.canApprove;
   // Once sent, a quote stays as the customer got it (a change is a requote); only the internal
   // notes and the requirements page can still change.
-  const readOnly = saved.status !== "draft" || lockedForApproval;
+  const readOnly = !canEdit || saved.status !== "draft" || lockedForApproval;
   const notesReadOnly = lockedForApproval;
   const viewerIsAuthor = viewer !== undefined && saved.createdBy === viewer.id;
   const viewerIsApprover =
@@ -348,6 +354,8 @@ export function QuoteEditor({
   const gateTitle = gated ? "Needs approval first" : undefined;
   const unitWord = engine.unit === "boxes" ? "box" : "piece";
   const hasOrderSheets = run.result.columns.some((c) => c.orderSheets.length > 0);
+  // One-time charges are prices: staff without `prices.view` don't see them.
+  const oneTime = seePrices ? run.result.oneTime : [];
 
   const header: QuoteHeaderValue = draft.header;
   const noteIds = { customer: useId(), internal: useId() };
@@ -394,7 +402,7 @@ export function QuoteEditor({
           unit={engine.unit}
           readOnly={readOnly}
         />
-        {run.result.nearBreaks.length > 0 && (
+        {seePrices && run.result.nearBreaks.length > 0 && (
           <NearBreaks
             nearBreaks={run.result.nearBreaks}
             columns={columns}
@@ -413,20 +421,27 @@ export function QuoteEditor({
         contentClassName="space-y-4"
       >
         <Warnings warnings={run.result.warnings} />
-        <PriceTable
-          result={run.result}
-          overrides={draft.priceOverrides}
-          onOverridesChange={(priceOverrides) => edit((d) => ({ ...d, priceOverrides }))}
-          minMarginPct={minMarginPct}
-          unit={engine.unit}
-          readOnly={readOnly}
-        />
-        <p className="text-muted-foreground text-xs">
-          Type a price in "Your price / pc" to override a column; clear it to go back to the
-          calculated price.
-          {minMarginPct > 0 && ` Margins under ${minMarginPct}% need a second look.`}
-        </p>
-        {run.result.alternatives.length > 0 && (
+        {seePrices ? (
+          <PriceTable
+            result={run.result}
+            overrides={draft.priceOverrides}
+            onOverridesChange={(priceOverrides) => edit((d) => ({ ...d, priceOverrides }))}
+            minMarginPct={minMarginPct}
+            unit={engine.unit}
+            readOnly={readOnly}
+            showCosts={seeCosts}
+          />
+        ) : (
+          <p className="text-muted-foreground text-sm">Prices are not shown for your role.</p>
+        )}
+        {seePrices && !readOnly && (
+          <p className="text-muted-foreground text-xs">
+            Type a price in "Your price / pc" to override a column; clear it to go back to the
+            calculated price.
+            {seeCosts && minMarginPct > 0 && ` Margins under ${minMarginPct}% need a second look.`}
+          </p>
+        )}
+        {seePrices && run.result.alternatives.length > 0 && (
           <ResultBlock title="Alternatives">
             <Alternatives
               alternatives={run.result.alternatives}
@@ -443,13 +458,11 @@ export function QuoteEditor({
         )}
       </Panel>
 
-      {(run.result.oneTime.length > 0 || hasOrderSheets) && (
+      {(oneTime.length > 0 || hasOrderSheets) && (
         <div
           className={cn(
             "grid min-w-0 items-start gap-4",
-            run.result.oneTime.length > 0 &&
-              hasOrderSheets &&
-              "xl:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]",
+            oneTime.length > 0 && hasOrderSheets && "xl:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]",
           )}
         >
           {hasOrderSheets && (
@@ -460,15 +473,15 @@ export function QuoteEditor({
               <SheetsToOrder columns={run.result.columns} />
             </Panel>
           )}
-          {run.result.oneTime.length > 0 && (
+          {oneTime.length > 0 && (
             <Panel title="One-time charges" description="Billed once, as their own lines">
-              <OneTimeCharges charges={run.result.oneTime} />
+              <OneTimeCharges charges={oneTime} />
             </Panel>
           )}
         </div>
       )}
 
-      {saved.status === "won" && saved.quoteType === "partition" && (
+      {saved.status === "won" && saved.quoteType === "partition" && access.canCall("rollNeeds") && (
         <RollNeedsPanel source={{ quoteNo: saved.quoteNo }} />
       )}
 
@@ -565,7 +578,8 @@ export function QuoteEditor({
                 </span>
               )}
               {(saved.status === "draft" || saved.status === "sent") &&
-                saved.replacedBy === null && <WinRatingSelect quote={saved} onRated={accept} />}
+                saved.replacedBy === null &&
+                access.canCall("rateQuote") && <WinRatingSelect quote={saved} onRated={accept} />}
               {dirty && (
                 <span
                   className="bg-warning-soft text-warning-ink rounded-full px-2 py-0.5 text-xs font-medium"
@@ -602,12 +616,15 @@ export function QuoteEditor({
             />
           </div>
         </div>
-        <PriceStrip
-          result={run.result}
-          overrides={draft.priceOverrides}
-          minMarginPct={minMarginPct}
-          unit={engine.unit}
-        />
+        {seePrices && (
+          <PriceStrip
+            result={run.result}
+            overrides={draft.priceOverrides}
+            minMarginPct={minMarginPct}
+            unit={engine.unit}
+            showCosts={seeCosts}
+          />
+        )}
       </header>
 
       <ApprovalBar
@@ -834,9 +851,10 @@ export function QuoteEditor({
 
 /**
  * Save (and Discard while there are changes), the steps the quote can take next, print, and
- * the rarer actions in a menu. As in rl-erp there is no separate "Won": converting the quote to
- * a spec (and order) is what wins it. A sent quote is never edited back: Requote makes the next
- * version.
+ * the rarer actions in a menu; each only when the user may call its RPC, and printing the
+ * customer's copy needs `prices.view`. As in rl-erp there is no separate "Won": converting the
+ * quote to a spec (and order) is what wins it. A sent quote is never edited back: Requote
+ * makes the next version.
  */
 function EditorActions({
   quote,
@@ -870,11 +888,25 @@ function EditorActions({
   readonly onDuplicate: () => void;
   readonly onDelete: () => void;
 }) {
+  const access = useAccess();
   const s = quote.status;
   const gated = gateTitle !== undefined;
   const locked = quote.approvalStatus === "submitted" && !quote.canApprove;
-  const canConvert = quote.specNo === null && s !== "lost" && quote.replacedBy === null;
-  const canDelete = s === "draft" && quote.sentAt === null && quote.specNo === null;
+  const canStatus = access.canCall("setQuoteStatus");
+  const canSend = access.canCall("sendQuote");
+  const canRequote = access.canCall("requoteQuote");
+  const canConvert =
+    access.canCall("convertQuote") &&
+    quote.specNo === null &&
+    s !== "lost" &&
+    quote.replacedBy === null;
+  const canDelete =
+    access.canCall("deleteQuote") &&
+    s === "draft" &&
+    quote.sentAt === null &&
+    quote.specNo === null;
+  const canDuplicate = access.canCall("duplicateQuote");
+  const canPrint = access.can("prices.view");
   const working = busy !== null;
   return (
     <>
@@ -901,7 +933,7 @@ function EditorActions({
           Discard
         </Button>
       )}
-      {s === "draft" && (
+      {canSend && s === "draft" && (
         <ActionButton
           icon={<SendIcon />}
           disabled={working || gated || locked}
@@ -921,52 +953,58 @@ function EditorActions({
           Convert to order
         </ActionButton>
       )}
-      {(s === "draft" || s === "sent") && (
+      {canStatus && (s === "draft" || s === "sent") && (
         <ActionButton icon={<XIcon />} disabled={working || locked} onClick={onLost}>
           Lost
         </ActionButton>
       )}
-      {s !== "draft" && quote.replacedBy === null && (
+      {canRequote && s !== "draft" && quote.replacedBy === null && (
         <ActionButton icon={<CopyPlusIcon />} disabled={working} onClick={onRequote}>
           Requote
         </ActionButton>
       )}
-      <ActionButton
-        icon={<PrinterIcon />}
-        disabled={working || gated}
-        title={gateTitle}
-        onClick={onPrint}
-      >
-        Print
-      </ActionButton>
-      <DropdownMenu>
-        <DropdownMenuTrigger asChild>
-          <Button variant="outline" size="icon-sm" aria-label="More actions" disabled={working}>
-            <MoreHorizontalIcon />
-          </Button>
-        </DropdownMenuTrigger>
-        <DropdownMenuContent align="end">
-          <DropdownMenuItem onSelect={onDuplicate}>
-            <CopyIcon />
-            Duplicate
-          </DropdownMenuItem>
-          {s === "sent" && (
-            <DropdownMenuItem onSelect={onSend}>
-              <SendIcon />
-              Log another send
-            </DropdownMenuItem>
-          )}
-          {canDelete && (
-            <>
-              <DropdownMenuSeparator />
-              <DropdownMenuItem variant="destructive" disabled={locked} onSelect={onDelete}>
-                <Trash2Icon />
-                Delete draft
+      {canPrint && (
+        <ActionButton
+          icon={<PrinterIcon />}
+          disabled={working || gated}
+          title={gateTitle}
+          onClick={onPrint}
+        >
+          Print
+        </ActionButton>
+      )}
+      {(canDuplicate || (canSend && s === "sent") || canDelete) && (
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <Button variant="outline" size="icon-sm" aria-label="More actions" disabled={working}>
+              <MoreHorizontalIcon />
+            </Button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end">
+            {canDuplicate && (
+              <DropdownMenuItem onSelect={onDuplicate}>
+                <CopyIcon />
+                Duplicate
               </DropdownMenuItem>
-            </>
-          )}
-        </DropdownMenuContent>
-      </DropdownMenu>
+            )}
+            {canSend && s === "sent" && (
+              <DropdownMenuItem onSelect={onSend}>
+                <SendIcon />
+                Log another send
+              </DropdownMenuItem>
+            )}
+            {canDelete && (
+              <>
+                {canDuplicate && <DropdownMenuSeparator />}
+                <DropdownMenuItem variant="destructive" disabled={locked} onSelect={onDelete}>
+                  <Trash2Icon />
+                  Delete draft
+                </DropdownMenuItem>
+              </>
+            )}
+          </DropdownMenuContent>
+        </DropdownMenu>
+      )}
     </>
   );
 }

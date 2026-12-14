@@ -70,19 +70,22 @@ export function InvoiceTypeBadge({ type }: { readonly type: InvoiceType }) {
 export const signOf = (invoice: Pick<InvoiceSummary, "type">) =>
   invoice.type === "credit_note" ? -1 : 1;
 
-/** Money with a credit note's sign applied: "−$1,234.50" in the muted ink. */
+/**
+ * Money with a credit note's sign applied: "−$1,234.50" in the muted ink. Null (an amount
+ * the user may not see) shows a dash.
+ */
 export function SignedMoney({
   value,
   credit,
   className,
 }: {
-  readonly value: number;
+  readonly value: number | null;
   readonly credit: boolean;
   readonly className?: string;
 }) {
   return (
     <span className={cn("tabular", credit && "text-muted-foreground", className)}>
-      {credit && value !== 0 ? `−${formatMoney(value)}` : formatMoney(value)}
+      {value === null ? "—" : credit && value !== 0 ? `−${formatMoney(value)}` : formatMoney(value)}
     </span>
   );
 }

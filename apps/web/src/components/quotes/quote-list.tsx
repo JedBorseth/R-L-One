@@ -23,6 +23,7 @@ import {
 import { createDataTableColumns, type DataTableFeatures } from "@/components/data-table/features";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { useAccess } from "@/lib/access";
 import {
   formatDate,
   formatInteger,
@@ -169,7 +170,10 @@ const columns = columnHelper.columns([
   }),
   columnHelper.accessor("topTotal", {
     header: ({ column }) => <DataTableColumnHeader column={column} title="Total" />,
-    cell: (info) => (info.getValue() > 0 ? formatMoney(info.getValue()) : muted),
+    cell: (info) => {
+      const v = info.getValue();
+      return v !== null && v > 0 ? formatMoney(v) : muted;
+    },
     meta: { label: "Total", align: "right" },
   }),
   columnHelper.accessor((q) => q.winRatingPct ?? -1, {
@@ -273,7 +277,10 @@ function MarginCell({ value }: { readonly value: number | null }) {
 /* List                                                                                       */
 /* ------------------------------------------------------------------------------------------ */
 
-/** The quotes table with its view tabs, search and filters. */
+/**
+ * The quotes table with its view tabs, search and filters. The top total needs
+ * `prices.view` and the margin costs and prices; their columns start hidden without.
+ */
 export function QuoteList({
   tab,
   onTabChange,
@@ -299,11 +306,22 @@ export function QuoteList({
   const awaiting = useAtomValue(quotesQuery(AWAITING_ME));
   const awaitingCount = AsyncResult.isSuccess(awaiting) ? awaiting.value.length : undefined;
   const rows = AsyncResult.isSuccess(result) ? result.value : undefined;
+  const access = useAccess();
+  const seePrices = access.can("prices.view");
+  const seeMargins = seePrices && access.can("costs.view");
   const table = useDataTable({
     data: rows,
     columns,
     getRowId: (r) => String(r.quoteNo),
-    initialState: { columnVisibility: { quoteType: false, author: false } },
+    initialState: {
+      columnVisibility: {
+        quoteType: false,
+        author: false,
+        unitPrice: seePrices,
+        topTotal: seePrices,
+        minMarginPct: seeMargins,
+      },
+    },
   });
 
   return (
@@ -440,7 +458,8 @@ export function QuoteStats() {
   const today = todayIso();
   const count = (s: QuoteSummary["status"]) => rows?.filter((q) => q.status === s).length ?? 0;
   const sent = rows?.filter((q) => q.status === "sent") ?? [];
-  const sentValue = sent.reduce((a, q) => a + q.topTotal, 0);
+  const seePrices = useAccess().can("prices.view");
+  const sentValue = sent.reduce((a, q) => a + (q.topTotal ?? 0), 0);
   const expired = sent.filter((q) => isExpired(q, today)).length;
   const won = count("won");
   const lost = count("lost");
@@ -460,33 +479,38 @@ export function QuoteStats() {
         footer={
           rows && (
             <span>
-              {formatMoneyCompact(sentValue)} at top quantity
+              {seePrices ? `${formatMoneyCompact(sentValue)} at top quantity` : "sent"}
               {expired > 0 && <span className="text-warning-ink"> · {expired} expired</span>}
             </span>
           )
         }
       />
-      <StatCard
-        label="Weighted pipeline"
-        icon={GaugeIcon}
-        value={
-          summary ? (
-            <span data-testid="weighted-pipeline">{formatMoneyCompact(summary.weightedValue)}</span>
-          ) : (
-            pending(AsyncResult.isFailure(summaryResult))
-          )
-        }
-        footer={
-          summary && (
-            <span>
-              of {formatMoneyCompact(summary.openValue)} open × win chance
-              {summary.unratedCount > 0 && (
-                <span className="text-warning-ink"> · {summary.unratedCount} unrated</span>
-              )}
-            </span>
-          )
-        }
-      />
+      {/* Pipeline values are selling values: zero from the server without `prices.view`. */}
+      {seePrices && (
+        <StatCard
+          label="Weighted pipeline"
+          icon={GaugeIcon}
+          value={
+            summary ? (
+              <span data-testid="weighted-pipeline">
+                {formatMoneyCompact(summary.weightedValue)}
+              </span>
+            ) : (
+              pending(AsyncResult.isFailure(summaryResult))
+            )
+          }
+          footer={
+            summary && (
+              <span>
+                of {formatMoneyCompact(summary.openValue)} open × win chance
+                {summary.unratedCount > 0 && (
+                  <span className="text-warning-ink"> · {summary.unratedCount} unrated</span>
+                )}
+              </span>
+            )
+          }
+        />
+      )}
       <StatCard
         label="Win rate"
         icon={TrophyIcon}

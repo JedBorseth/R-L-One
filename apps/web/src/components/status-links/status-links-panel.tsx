@@ -27,6 +27,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
+import { useAccess } from "@/lib/access";
 import { addDays, dateTime, formatDate, todayIso } from "@/lib/format";
 import {
   createStatusLinkAtom,
@@ -61,7 +62,28 @@ const EXPIRY_CHOICES = [
   { value: "365", label: "1 year", days: 365 },
 ] as const;
 
+/** Left out for staff who can't see status links (`listStatusLinks`). */
 export function StatusLinksPanel({ scope }: { readonly scope: StatusLinkScope }) {
+  const { canCall } = useAccess();
+  if (!canCall("listStatusLinks")) return null;
+  return (
+    <LinksPanel
+      scope={scope}
+      canCreate={canCall("createStatusLink")}
+      canRevoke={canCall("revokeStatusLink")}
+    />
+  );
+}
+
+function LinksPanel({
+  scope,
+  canCreate,
+  canRevoke,
+}: {
+  readonly scope: StatusLinkScope;
+  readonly canCreate: boolean;
+  readonly canRevoke: boolean;
+}) {
   const result = useAtomValue(statusLinksQuery(scope));
   const [creating, setCreating] = useState(false);
   const forOrder = scope.orderNo !== undefined;
@@ -74,15 +96,17 @@ export function StatusLinksPanel({ scope }: { readonly scope: StatusLinkScope })
           : "One page with every open order of this customer: progress, shipments and ETA. No prices."
       }
       action={
-        <Button
-          variant="outline"
-          size="sm"
-          className="h-7 text-xs"
-          onClick={() => setCreating(true)}
-        >
-          <PlusIcon />
-          New link
-        </Button>
+        canCreate && (
+          <Button
+            variant="outline"
+            size="sm"
+            className="h-7 text-xs"
+            onClick={() => setCreating(true)}
+          >
+            <PlusIcon />
+            New link
+          </Button>
+        )
       }
     >
       {AsyncResult.builder(result)
@@ -91,12 +115,12 @@ export function StatusLinksPanel({ scope }: { readonly scope: StatusLinkScope })
         .onSuccess((links) =>
           links.length === 0 ? (
             <p className="text-muted-foreground text-sm">
-              No links yet. Create one to send the customer.
+              {canCreate ? "No links yet. Create one to send the customer." : "No links yet."}
             </p>
           ) : (
             <ul className="divide-border/70 -my-2 divide-y" aria-label="Status links">
               {links.map((link) => (
-                <LinkRow key={link.id} link={link} />
+                <LinkRow key={link.id} link={link} canRevoke={canRevoke} />
               ))}
             </ul>
           ),
@@ -107,7 +131,7 @@ export function StatusLinksPanel({ scope }: { readonly scope: StatusLinkScope })
   );
 }
 
-function LinkRow({ link }: { readonly link: StatusLink }) {
+function LinkRow({ link, canRevoke }: { readonly link: StatusLink; readonly canRevoke: boolean }) {
   const [revoking, setRevoking] = useState(false);
   return (
     <li className="space-y-1 py-2.5 text-sm">
@@ -117,7 +141,7 @@ function LinkRow({ link }: { readonly link: StatusLink }) {
           <span className="truncate font-mono text-[12.5px]">/s/{link.tokenHint}…</span>
           <StatusBadge tone={stateTone[link.state]}>{stateLabel[link.state]}</StatusBadge>
         </span>
-        {link.state === "active" && (
+        {link.state === "active" && canRevoke && (
           <Button
             variant="ghost"
             size="sm"

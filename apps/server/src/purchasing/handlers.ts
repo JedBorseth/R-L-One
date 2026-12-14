@@ -4,10 +4,12 @@ import * as Layer from "effect/Layer";
 import { QuoteEngines } from "../quoting/QuoteEngines.ts";
 import { QuoteRepo } from "../quoting/QuoteRepo.ts";
 import { QuotingSetupRepo } from "../quoting/QuotingSetupRepo.ts";
+import { eachOf, withCosts } from "../stock/redact.ts";
 import { StockRepo } from "../stock/StockRepo.ts";
 import { BoardPurchasing } from "./BoardPurchasing.ts";
 import { PurchasingRepo } from "./PurchasingRepo.ts";
 import { RollPurchasing } from "./RollPurchasing.ts";
+import { blankBookLine, blankLine, blankOrder, blankSummary } from "./redact.ts";
 
 /**
  * Purchasing over an engine registry (`QuoteEngines`), which the caller provides: roll
@@ -25,15 +27,22 @@ export const PurchasingHandlers = PurchasingRpcs.toLayer(
     const rolls = yield* RollPurchasing;
     const board = yield* BoardPurchasing;
     return {
-      listPurchaseOrders: (input) => repo.listPurchaseOrders(input),
-      listPurchaseOrderLines: (input) => repo.listPurchaseOrderLines(input),
-      getPurchaseOrder: ({ poNo }) => repo.getPurchaseOrder(poNo),
-      createPurchaseOrder: (input) => repo.createPurchaseOrder(input),
-      updatePurchaseOrder: (input) => repo.updatePurchaseOrder(input),
-      addPurchaseOrderLine: ({ poNo, line }) => repo.addPurchaseOrderLine(poNo, line),
-      updatePurchaseOrderLine: (input) => repo.updatePurchaseOrderLine(input),
-      completePurchaseOrderLine: ({ id }) => repo.completePurchaseOrderLine(id),
-      cancelPurchaseOrderLine: ({ id }) => repo.cancelPurchaseOrderLine(id),
+      listPurchaseOrders: (input) =>
+        repo.listPurchaseOrders(input).pipe(withCosts(eachOf(blankSummary))),
+      listPurchaseOrderLines: (input) =>
+        repo.listPurchaseOrderLines(input).pipe(withCosts(eachOf(blankBookLine))),
+      getPurchaseOrder: ({ poNo }) => repo.getPurchaseOrder(poNo).pipe(withCosts(blankOrder)),
+      createPurchaseOrder: (input) => repo.createPurchaseOrder(input).pipe(withCosts(blankOrder)),
+      updatePurchaseOrder: (input) => repo.updatePurchaseOrder(input).pipe(withCosts(blankOrder)),
+      addPurchaseOrderLine: ({ poNo, line }) =>
+        repo.addPurchaseOrderLine(poNo, line).pipe(withCosts(blankLine)),
+      updatePurchaseOrderLine: (input) =>
+        repo.updatePurchaseOrderLine(input).pipe(withCosts(blankLine)),
+      completePurchaseOrderLine: ({ id }) =>
+        repo.completePurchaseOrderLine(id).pipe(withCosts(blankLine)),
+      cancelPurchaseOrderLine: ({ id }) =>
+        repo.cancelPurchaseOrderLine(id).pipe(withCosts(blankLine)),
+      // Goods receipts carry quantities only.
       receiveGoods: (input) => repo.receiveGoods(input),
       listGoodsReceipts: (input) => repo.listGoodsReceipts(input),
       getGoodsReceipt: ({ grnNo }) => repo.getGoodsReceipt(grnNo),
@@ -42,7 +51,8 @@ export const PurchasingHandlers = PurchasingRpcs.toLayer(
       rollNeeds: (input) => rolls.needs(input),
       raiseRollPurchaseOrder: (input) => rolls.raise(input),
       listJobBoardProposals: () => board.proposals(),
-      raiseJobBoardPurchaseOrders: (input) => board.raise(input),
+      raiseJobBoardPurchaseOrders: (input) =>
+        board.raise(input).pipe(withCosts(eachOf(blankOrder))),
     };
   }),
 ).pipe(Layer.provide(PurchasingServices), Layer.provide(QuoteEngines.layer));

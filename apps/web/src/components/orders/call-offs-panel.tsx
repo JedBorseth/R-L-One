@@ -38,6 +38,7 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
+import { useAccess } from "@/lib/access";
 import { describeExit } from "@/lib/errors";
 import { formatDate, formatInteger, formatNumber } from "@/lib/format";
 import { callOffsQuery, setCallOffsAtom } from "@/rpc/call-offs";
@@ -61,6 +62,7 @@ const statusLabel: Record<CallOffStatus, string> = {
  */
 export function CallOffsPanel({ order }: { readonly order: SalesOrder }) {
   const result = useAtomValue(callOffsQuery(order.orderNo));
+  const canEdit = useAccess().canCall("setCallOffs");
   const schedules = AsyncResult.isSuccess(result) ? result.value : [];
   const [editing, setEditing] = useState<SalesOrderLine | "pick" | null>(null);
   const openLines = order.lines.filter((l) => l.status === "open");
@@ -71,6 +73,7 @@ export function CallOffsPanel({ order }: { readonly order: SalesOrder }) {
       title="Call-off schedules"
       description="Lines delivered in planned instalments. The job makes the whole quantity; each instalment ships and invoices on its own."
       action={
+        canEdit &&
         unscheduled.length > 0 && (
           <Button variant="outline" size="sm" onClick={() => setEditing("pick")}>
             <CalendarRangeIcon />
@@ -89,7 +92,9 @@ export function CallOffsPanel({ order }: { readonly order: SalesOrder }) {
               <ScheduleView
                 key={schedule.salesOrderLineId}
                 schedule={schedule}
-                onEdit={line && line.status === "open" ? () => setEditing(line) : undefined}
+                onEdit={
+                  canEdit && line && line.status === "open" ? () => setEditing(line) : undefined
+                }
               />
             );
           })}

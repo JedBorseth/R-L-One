@@ -24,6 +24,7 @@ import {
 } from "@/components/data-table/data-table";
 import { createDataTableColumns } from "@/components/data-table/features";
 import { Skeleton } from "@/components/ui/skeleton";
+import { useAccess } from "@/lib/access";
 import { formatDate, formatInteger, initials, monthKey, todayIso } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { customerListAtom } from "@/rpc/customers";
@@ -32,19 +33,22 @@ export const Route = createFileRoute("/_staff/customers/")({ component: Customer
 
 function CustomersPage() {
   const navigate = useNavigate();
+  const { canCall } = useAccess();
   return (
     <Page>
       <PageHeader
         title="Customers"
         description="Trading accounts and prospects, their credit standing and who looks after them."
         actions={
-          <ClientOnly>
-            <NewCustomerDialog
-              onCreated={(customer) =>
-                navigate({ to: "/customers/$code", params: { code: customer.code } })
-              }
-            />
-          </ClientOnly>
+          canCall("createCustomer") ? (
+            <ClientOnly>
+              <NewCustomerDialog
+                onCreated={(customer) =>
+                  navigate({ to: "/customers/$code", params: { code: customer.code } })
+                }
+              />
+            </ClientOnly>
+          ) : undefined
         }
       />
       {/* Lists render in the browser only: the server has no /rpc origin to call. */}

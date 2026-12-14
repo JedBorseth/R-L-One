@@ -147,8 +147,8 @@ export class AcknowledgementRepo extends Context.Service<
 
         const shipBy = lines.map((l) => l.dueOn).sort()[0] ?? null;
         const total = cents(
-          lines.reduce((s, l) => s + l.lineValue, 0) +
-            charges.filter((c) => !c.recurring).reduce((s, c) => s + c.value, 0),
+          lines.reduce((s, l) => s + (l.lineValue ?? 0), 0) +
+            charges.filter((c) => !c.recurring).reduce((s, c) => s + (c.value ?? 0), 0),
         );
         return new OrderAcknowledgement({
           ...header,

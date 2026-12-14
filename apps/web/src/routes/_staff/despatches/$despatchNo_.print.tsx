@@ -16,6 +16,7 @@ import {
 import { mutationErrorMessage } from "@/components/stock/rpc-errors";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Label } from "@/components/ui/label";
+import { useAccess } from "@/lib/access";
 import { despatchAtom, despatchKey, setDespatchBlindAtom } from "@/rpc/despatch";
 
 /**
@@ -77,6 +78,7 @@ function DespatchNotePrintPage() {
 
 function DespatchNotePrint({ despatchNo }: { readonly despatchNo: number }) {
   const result = useAtomValue(despatchAtom(despatchNo));
+  const canSetBlind = useAccess().canCall("setDespatchBlind");
   const title = `Despatch note ${despatchNo}`;
   const back = <BackToDespatch despatchNo={despatchNo} />;
   if (AsyncResult.isFailure(result)) {
@@ -110,7 +112,7 @@ function DespatchNotePrint({ despatchNo }: { readonly despatchNo: number }) {
       back={back}
       actions={
         <>
-          <BlindToggle despatch={despatch} />
+          {canSetBlind && <BlindToggle despatch={despatch} />}
           <PrintButton />
         </>
       }

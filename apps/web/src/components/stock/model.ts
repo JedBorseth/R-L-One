@@ -26,8 +26,9 @@ export interface StockRow {
   readonly free: number;
   readonly onOrder: number;
   readonly minStock: number;
-  readonly unitValue: number;
-  readonly value: number;
+  /** `null` when the user can't see costs. */
+  readonly unitValue: number | null;
+  readonly value: number | null;
   readonly level: StockLevel;
 }
 
@@ -67,7 +68,11 @@ export function buildStockRows(
   const names = new Map(customers?.map((c) => [c.code as string, c.name]) ?? []);
   return parts.map((part) => {
     const line = values.get(part.id);
-    const value = line ? line.value : part.physical * part.sheetCost;
+    const value = line
+      ? line.value
+      : part.sheetCost === null
+        ? null
+        : part.physical * part.sheetCost;
     const unitValue = line && line.quantity > 0 ? line.value / line.quantity : part.sheetCost;
     return {
       part,

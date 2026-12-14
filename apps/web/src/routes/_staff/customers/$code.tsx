@@ -43,6 +43,7 @@ import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
+import { useAccess } from "@/lib/access";
 import {
   formatDate,
   formatInteger,
@@ -55,6 +56,7 @@ import {
   todayIso,
 } from "@/lib/format";
 import { cn } from "@/lib/utils";
+import { queryIf } from "@/rpc/allowed";
 import {
   contactsAtom,
   customerActivitiesAtom,
@@ -150,18 +152,31 @@ function RecordSkeleton() {
 
 function CustomerView({ customer }: { readonly customer: Customer }) {
   const code = customer.code;
-  const orders = useAtomValue(customerOrdersAtom(code));
-  const invoices = useAtomValue(customerInvoicesAtom(code));
+  const { canCall } = useAccess();
+  // Orders, invoices, specs and prices belong to other areas: their tabs show only to
+  // users who may read them.
+  const seeOrders = canCall("listSalesOrders");
+  const seeInvoices = canCall("listInvoices");
+  const seeSpecs = canCall("listSpecs");
+  const seePrices = canCall("listCustomerPrices");
+  const orders = useAtomValue(queryIf(seeOrders, () => customerOrdersAtom(code)));
+  const invoices = useAtomValue(queryIf(seeInvoices, () => customerInvoicesAtom(code)));
   const contacts = useAtomValue(contactsAtom(code));
   const addresses = useAtomValue(deliveryAddressesAtom(code));
   const tasks = useAtomValue(customerTasksAtom(code));
   const activities = useAtomValue(customerActivitiesAtom(code));
 
-  const addContact = <AddContactDialog customerCode={code} customerName={customer.name} />;
-  const logActivity = <LogActivityDialog customerCode={code} customerName={customer.name} />;
-  const newTask = <NewCrmTaskDialog customer={{ code, name: customer.name }} />;
-  const count = (r: AsyncResult.AsyncResult<ReadonlyArray<unknown>, unknown>) =>
-    AsyncResult.isSuccess(r) ? r.value.length : undefined;
+  const addContact = canCall("createContact") ? (
+    <AddContactDialog customerCode={code} customerName={customer.name} />
+  ) : null;
+  const logActivity = canCall("logCustomerActivity") ? (
+    <LogActivityDialog customerCode={code} customerName={customer.name} />
+  ) : null;
+  const newTask = canCall("createCrmTask") ? (
+    <NewCrmTaskDialog customer={{ code, name: customer.name }} />
+  ) : null;
+  const count = (r: AsyncResult.AsyncResult<ReadonlyArray<unknown> | null, unknown>) =>
+    AsyncResult.isSuccess(r) ? r.value?.length : undefined;
   const openTasks = AsyncResult.isSuccess(tasks)
     ? tasks.value.filter((t) => !t.completedAt).length
     : undefined;
@@ -172,31 +187,41 @@ function CustomerView({ customer }: { readonly customer: Customer }) {
       <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-6 lg:grid-cols-[minmax(0,1fr)_320px]">
         <div className="@container grid min-w-0 grid-cols-[minmax(0,1fr)] gap-6">
           <Highlights orders={orders} invoices={invoices} openTasks={openTasks} />
-          <Tabs defaultValue="orders" className="min-w-0 gap-4">
+          <Tabs defaultValue={seeOrders ? "orders" : "contacts"} className="min-w-0 gap-4">
             <div className="overflow-x-auto overflow-y-hidden border-b [scrollbar-width:none]">
               <TabsList variant="line" className="h-10 gap-1 p-0">
-                <RecordTab value="orders" label="Orders" count={count(orders)} />
-                <RecordTab value="invoices" label="Invoices" count={count(invoices)} />
-                <RecordTab value="specs" label="Specifications" count={undefined} />
-                <RecordTab value="prices" label="Prices" count={undefined} />
+                {seeOrders && <RecordTab value="orders" label="Orders" count={count(orders)} />}
+                {seeInvoices && (
+                  <RecordTab value="invoices" label="Invoices" count={count(invoices)} />
+                )}
+                {seeSpecs && <RecordTab value="specs" label="Specifications" count={undefined} />}
+                {seePrices && <RecordTab value="prices" label="Prices" count={undefined} />}
                 <RecordTab value="contacts" label="Contacts" count={count(contacts)} />
                 <RecordTab value="log" label="Contact log" count={count(activities)} />
                 <RecordTab value="addresses" label="Delivery addresses" count={count(addresses)} />
                 <RecordTab value="tasks" label="CRM tasks" count={openTasks} />
               </TabsList>
             </div>
-            <TabsContent value="orders" className="min-w-0">
-              <OrdersTab result={orders} />
-            </TabsContent>
-            <TabsContent value="invoices" className="min-w-0">
-              <InvoicesTab result={invoices} />
-            </TabsContent>
-            <TabsContent value="specs" className="min-w-0">
-              <CustomerSpecs code={customer.code} />
-            </TabsContent>
-            <TabsContent value="prices" className="min-w-0">
-              <CustomerPrices code={customer.code} />
-            </TabsContent>
+            {seeOrders && (
+              <TabsContent value="orders" className="min-w-0">
+                <OrdersTab result={orders} />
+              </TabsContent>
+            )}
+            {seeInvoices && (
+              <TabsContent value="invoices" className="min-w-0">
+                <InvoicesTab result={invoices} />
+              </TabsContent>
+            )}
+            {seeSpecs && (
+              <TabsContent value="specs" className="min-w-0">
+                <CustomerSpecs code={customer.code} />
+              </TabsContent>
+            )}
+            {seePrices && (
+              <TabsContent value="prices" className="min-w-0">
+                <CustomerPrices code={customer.code} />
+              </TabsContent>
+            )}
             <TabsContent value="contacts" className="min-w-0">
               <ContactsTab result={contacts} addContact={addContact} />
             </TabsContent>
@@ -255,6 +280,7 @@ function RecordHeader({
   readonly actions: ReactNode;
 }) {
   const credit = creditStatusMeta[customer.creditStatus];
+  const { canCall } = useAccess();
   return (
     <header className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
       <div className="flex min-w-0 items-center gap-4">
@@ -289,8 +315,10 @@ function RecordHeader({
       </div>
       <div className="flex shrink-0 items-center gap-2">
         {actions}
-        <EditCustomerSheet customer={customer} />
-        {customer.accountType === "prospect" && <ConvertProspectDialog customer={customer} />}
+        {canCall("updateCustomer") && <EditCustomerSheet customer={customer} />}
+        {customer.accountType === "prospect" && canCall("convertProspect") && (
+          <ConvertProspectDialog customer={customer} />
+        )}
       </div>
     </header>
   );
@@ -303,50 +331,77 @@ const localIso = (date: Date) =>
 /* Highlights strip                                                                             */
 /* -------------------------------------------------------------------------------------------- */
 
+/**
+ * Order and invoice figures; a list is `null` when the user may not read it, and money shows
+ * only with `prices.view`. Without it, the tiles count orders and invoices instead.
+ */
 function Highlights({
   orders,
   invoices,
   openTasks,
 }: {
-  readonly orders: AsyncResult.AsyncResult<ReadonlyArray<SalesOrderSummary>, unknown>;
-  readonly invoices: AsyncResult.AsyncResult<ReadonlyArray<InvoiceSummary>, unknown>;
+  readonly orders: AsyncResult.AsyncResult<ReadonlyArray<SalesOrderSummary> | null, unknown>;
+  readonly invoices: AsyncResult.AsyncResult<ReadonlyArray<InvoiceSummary> | null, unknown>;
   readonly openTasks: number | undefined;
 }) {
+  const showMoney = useAccess().can("prices.view");
   const orderRows = AsyncResult.isSuccess(orders) ? orders.value : undefined;
   const invoiceRows = AsyncResult.isSuccess(invoices) ? invoices.value : undefined;
 
+  const since = `${monthKey(todayIso(), -11)}-01`;
   const ordered12 = orderRows
-    ? orderValueByMonth(orderRows).reduce((s, m) => s + m.value, 0)
+    ? showMoney
+      ? formatMoneyCompact(orderValueByMonth(orderRows).reduce((s, m) => s + m.value, 0))
+      : formatInteger(
+          orderRows.filter((o) => o.status !== "cancelled" && o.orderDate >= since).length,
+        )
     : undefined;
   const openOrders = orderRows?.filter((o) => o.status === "open");
-  const outstanding = openOrders?.reduce((s, o) => s + o.outstandingValue, 0);
-  const since = `${monthKey(todayIso(), -11)}-01`;
-  const invoiced12 = invoiceRows
-    ?.filter((i) => i.status !== "void" && i.invoiceDate >= since)
-    .reduce((s, i) => s + (i.type === "credit_note" ? -i.goodsTotal : i.goodsTotal), 0);
+  const outstanding = openOrders
+    ? showMoney
+      ? formatMoneyCompact(openOrders.reduce((s, o) => s + (o.outstandingValue ?? 0), 0))
+      : formatInteger(openOrders.length)
+    : undefined;
+  const invoices12 = invoiceRows?.filter((i) => i.status !== "void" && i.invoiceDate >= since);
+  const invoiced12 = invoices12
+    ? showMoney
+      ? formatMoneyCompact(
+          invoices12.reduce(
+            (s, i) => s + (i.type === "credit_note" ? -(i.goodsTotal ?? 0) : (i.goodsTotal ?? 0)),
+            0,
+          ),
+        )
+      : formatInteger(invoices12.length)
+    : undefined;
   const lastOrder = orderRows?.[0];
 
   return (
     <section className="bg-card shadow-card grid grid-cols-2 overflow-hidden rounded-xl @2xl:grid-cols-4">
-      <Highlight
-        label="Ordered, 12 months"
-        value={ordered12 === undefined ? undefined : formatMoneyCompact(ordered12)}
-        sub={lastOrder ? `Last order ${formatDate(lastOrder.orderDate)}` : "No orders yet"}
-      />
-      <Highlight
-        label="Open orders"
-        value={outstanding === undefined ? undefined : formatMoneyCompact(outstanding)}
-        sub={
-          openOrders
-            ? `${openOrders.length} ${openOrders.length === 1 ? "order" : "orders"} to despatch`
-            : undefined
-        }
-      />
-      <Highlight
-        label="Invoiced, 12 months"
-        value={invoiced12 === undefined ? undefined : formatMoneyCompact(invoiced12)}
-        sub="Goods, net of credits"
-      />
+      {orderRows !== null && (
+        <Highlight
+          label={showMoney ? "Ordered, 12 months" : "Orders, 12 months"}
+          value={ordered12}
+          sub={lastOrder ? `Last order ${formatDate(lastOrder.orderDate)}` : "No orders yet"}
+        />
+      )}
+      {orderRows !== null && (
+        <Highlight
+          label="Open orders"
+          value={outstanding}
+          sub={
+            openOrders
+              ? `${openOrders.length} ${openOrders.length === 1 ? "order" : "orders"} to despatch`
+              : undefined
+          }
+        />
+      )}
+      {invoiceRows !== null && (
+        <Highlight
+          label={showMoney ? "Invoiced, 12 months" : "Invoices, 12 months"}
+          value={invoiced12}
+          sub={showMoney ? "Goods, net of credits" : "Invoices and credit notes"}
+        />
+      )}
       <Highlight
         label="Open CRM tasks"
         value={openTasks === undefined ? undefined : formatInteger(openTasks)}

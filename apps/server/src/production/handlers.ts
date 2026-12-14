@@ -1,4 +1,4 @@
-import { ProductionRpcs } from "@rl-one/domain";
+import { CurrentUser, ProductionRpcs, type StaffUser } from "@rl-one/domain";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import { BookingService } from "./BookingService.ts";
@@ -7,6 +7,7 @@ import { CrewRepo } from "./CrewRepo.ts";
 import { JobFactory } from "./JobFactory.ts";
 import { JobSheetRepo } from "./JobSheetRepo.ts";
 import { PlanSuggestions } from "./PlanSuggestions.ts";
+import { redactIssue, redactReceipt, redactWorksOrder } from "./redact.ts";
 import { WorksOrderRepo } from "./WorksOrderRepo.ts";
 
 /** Production services; require a `SqlClient` and the shared services. */
@@ -26,13 +27,24 @@ export const ProductionHandlers = ProductionRpcs.toLayer(
     const crew = yield* CrewRepo;
     const calendar = yield* ProductionCalendar;
     const suggestions = yield* PlanSuggestions;
+    /** Blanks the costs the caller may not see (`redact.ts`). */
+    const visible =
+      <A>(redact: (user: StaffUser, value: A) => A) =>
+      <E, R>(effect: Effect.Effect<A, E, R>) =>
+        Effect.gen(function* () {
+          const value = yield* effect;
+          return redact(yield* CurrentUser, value);
+        });
+    const job = visible(redactWorksOrder);
+    const issue = visible(redactIssue);
+    const receipt = visible(redactReceipt);
     return {
       listWorksOrders: (input) => jobs.list(input),
-      getWorksOrder: ({ woNo }) => jobs.get(woNo),
-      createStockWorksOrder: (input) => jobs.createStock(input),
-      updateWorksOrder: (input) => jobs.update(input),
+      getWorksOrder: ({ woNo }) => job(jobs.get(woNo)),
+      createStockWorksOrder: (input) => job(jobs.createStock(input)),
+      updateWorksOrder: (input) => job(jobs.update(input)),
       getJobSheet: ({ woNo }) => sheets.get(woNo),
-      markJobSheetPrinted: ({ woNo }) => jobs.markPrinted(woNo),
+      markJobSheetPrinted: ({ woNo }) => job(jobs.markPrinted(woNo)),
       addJobOperation: (input) => jobs.addOperation(input),
       updateJobOperation: (input) => jobs.updateOperation(input),
       deleteJobOperation: ({ operationId }) => jobs.deleteOperation(operationId),
@@ -55,12 +67,12 @@ export const ProductionHandlers = ProductionRpcs.toLayer(
       bookProduction: (input) => bookings.book(input),
       correctBooking: (input) => bookings.correct(input),
       listBookings: (input) => bookings.list(input),
-      issueMaterial: (input) => bookings.issue(input),
-      reverseMaterialIssue: (input) => bookings.reverseIssue(input),
-      bookToStock: (input) => bookings.bookToStock(input),
+      issueMaterial: (input) => issue(bookings.issue(input)),
+      reverseMaterialIssue: (input) => issue(bookings.reverseIssue(input)),
+      bookToStock: (input) => receipt(bookings.bookToStock(input)),
       completeOperation: (input) => jobs.completeOperation(input),
-      completeWorksOrder: (input) => jobs.complete(input),
-      cancelWorksOrder: ({ woNo }) => jobs.cancel(woNo),
+      completeWorksOrder: (input) => job(jobs.complete(input)),
+      cancelWorksOrder: ({ woNo }) => job(jobs.cancel(woNo)),
     };
   }),
 ).pipe(Layer.provide(ProductionLive));

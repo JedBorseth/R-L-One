@@ -1,5 +1,5 @@
 import { env, waitUntil } from "cloudflare:workers";
-import { isStaffEmail } from "@rl-one/domain";
+import { isStaffEmail, ROLES, type Role } from "@rl-one/domain";
 import { createFileRoute } from "@tanstack/react-router";
 import { betterAuth } from "better-auth";
 import { testUtils } from "better-auth/plugins";
@@ -31,10 +31,19 @@ const allowed = (request: Request) => {
   return Boolean(secret && given && sameSecret(secret, given));
 };
 
+/** Roles from the request body: a list of known roles, or `admin` when none is given. */
+const rolesFrom = (value: unknown): ReadonlyArray<Role> | undefined => {
+  if (value === undefined) return ["admin"];
+  if (!Array.isArray(value)) return undefined;
+  const roles = value.filter((r): r is Role => (ROLES as ReadonlyArray<unknown>).includes(r));
+  return roles.length === value.length ? roles : undefined;
+};
+
 /**
  * Signs in as a staff user without Microsoft, for browser tests and local dev.
- * POST `{ "email"?: string }`; the user is created on first use. Answers with
- * the session cookie set.
+ * POST `{ "email"?: string, "roles"?: Role[] }`; the user is created on first
+ * use, re-enabled if disabled, and given exactly `roles` (default `["admin"]`;
+ * `[]` leaves them pending). Answers with the session cookie set.
  */
 export const Route = createFileRoute("/api/test/sign-in")({
   server: {
@@ -42,10 +51,15 @@ export const Route = createFileRoute("/api/test/sign-in")({
       POST: async ({ request }) => {
         if (!allowed(request)) return new Response("Not found", { status: 404 });
 
-        const body = (await request.json().catch(() => ({}))) as { email?: unknown };
+        const body = (await request.json().catch(() => ({}))) as {
+          email?: unknown;
+          roles?: unknown;
+        };
         const email =
           typeof body.email === "string" ? body.email.trim().toLowerCase() : DEFAULT_EMAIL;
         if (!isStaffEmail(email)) return new Response("Staff emails only", { status: 403 });
+        const roles = rolesFrom(body.roles);
+        if (roles === undefined) return new Response("Unknown role", { status: 400 });
 
         const pool = new Pool({ connectionString: env.HYPERDRIVE.connectionString, max: 2 });
         try {
@@ -69,6 +83,14 @@ export const Route = createFileRoute("/api/test/sign-in")({
                 emailVerified: true,
               }),
             ));
+          await pool.query("DELETE FROM staff_disabled WHERE user_id = $1", [user.id]);
+          await pool.query("DELETE FROM staff_roles WHERE user_id = $1", [user.id]);
+          for (const role of roles) {
+            await pool.query("INSERT INTO staff_roles (user_id, role) VALUES ($1, $2)", [
+              user.id,
+              role,
+            ]);
+          }
           const { cookies } = await ctx.test.login({ userId: user.id });
 
           const headers = new Headers({ "content-type": "application/json" });

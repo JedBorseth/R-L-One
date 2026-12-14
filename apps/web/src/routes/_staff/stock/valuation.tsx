@@ -11,6 +11,7 @@ import { DateFilter, FilterBar, SelectFilter } from "@/components/filters";
 import { PartLink } from "@/components/links";
 import { Page, Section } from "@/components/page";
 import { QueryView } from "@/components/query-view";
+import { useAccess } from "@/lib/access";
 import { date, label, money, qty, text, todayIso } from "@/lib/format";
 import { literal, searchParams, string } from "@/lib/search-params";
 import { RlOneClient } from "@/rpc-client";
@@ -46,6 +47,8 @@ const minimumColumns: ReadonlyArray<Column<MinimumStockLine>> = [
 ];
 
 function ValuationPage() {
+  // The valuation needs `costs.view`; everyone with the screen sees the minimums.
+  const showValuation = useAccess().canCall("stockValuation");
   const search = Route.useSearch();
   const navigate = Route.useNavigate();
   const setSearch = (patch: Partial<typeof search>) =>
@@ -59,10 +62,16 @@ function ValuationPage() {
   return (
     <Page
       title="Valuation and minimums"
-      description="Stock value as at any date, and the parts below their minimum."
+      description={
+        showValuation
+          ? "Stock value as at any date, and the parts below their minimum."
+          : "Parts below their minimum stock."
+      }
     >
       <FilterBar>
-        <DateFilter label="As at" value={asAt} onChange={(value) => setSearch({ asAt: value })} />
+        {showValuation && (
+          <DateFilter label="As at" value={asAt} onChange={(value) => setSearch({ asAt: value })} />
+        )}
         <SelectFilter
           label="Kind"
           value={search.kind}
@@ -70,29 +79,31 @@ function ValuationPage() {
           onChange={(value) => setSearch({ kind: value })}
         />
       </FilterBar>
-      <Section title={`Stock valuation as at ${date(asAt)}`}>
-        <QueryView atom={valuationAtom}>
-          {(valuation) => (
-            <div className="space-y-4">
-              <p className="text-sm">
-                <span className="text-2xl font-semibold tabular-nums">
-                  {money(valuation.totalValue)}
-                </span>
-                <span className="text-muted-foreground">
-                  {" "}
-                  across {valuation.lines.length} parts
-                </span>
-              </p>
-              <DataTable
-                rows={valuation.lines}
-                columns={valuationColumns}
-                rowKey={(l) => l.partId}
-                empty="No stock held at that date."
-              />
-            </div>
-          )}
-        </QueryView>
-      </Section>
+      {showValuation && (
+        <Section title={`Stock valuation as at ${date(asAt)}`}>
+          <QueryView atom={valuationAtom}>
+            {(valuation) => (
+              <div className="space-y-4">
+                <p className="text-sm">
+                  <span className="text-2xl font-semibold tabular-nums">
+                    {money(valuation.totalValue)}
+                  </span>
+                  <span className="text-muted-foreground">
+                    {" "}
+                    across {valuation.lines.length} parts
+                  </span>
+                </p>
+                <DataTable
+                  rows={valuation.lines}
+                  columns={valuationColumns}
+                  rowKey={(l) => l.partId}
+                  empty="No stock held at that date."
+                />
+              </div>
+            )}
+          </QueryView>
+        </Section>
+      )}
       <Section
         title="Below minimum"
         description="Parts whose free stock plus stock on order is below their minimum."

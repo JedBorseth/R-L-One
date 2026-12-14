@@ -2,13 +2,14 @@ import type { QuotingSetup } from "@rl-one/domain";
 import { quotingSettings, ratesKeys } from "@rl-one/domain/quoting";
 import { ClientOnly, createFileRoute } from "@tanstack/react-router";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
-import { CircleAlertIcon } from "lucide-react";
+import { CircleAlertIcon, LockIcon } from "lucide-react";
 import { useMemo } from "react";
 import { EmptyMessage, Page, PageHeader, Panel } from "@/components/app/page";
 import { QuotingSettingsCard } from "@/components/quotes/settings/quoting-settings-card";
 import { RatesCard } from "@/components/quotes/settings/rates-card";
 import { useQuotingContextFor, useQuotingSetup } from "@/components/quotes/use-quoting";
 import { Skeleton } from "@/components/ui/skeleton";
+import { useAccess } from "@/lib/access";
 
 export const Route = createFileRoute("/_staff/setup/quoting-rates")({
   component: QuotingRatesPage,
@@ -37,7 +38,23 @@ function LoadingState() {
   );
 }
 
+/** The rates and costing settings are costs: shown only to staff with `costs.view`. */
 function QuotingRatesContent() {
+  if (!useAccess().can("costs.view")) {
+    return (
+      <Panel>
+        <EmptyMessage
+          icon={LockIcon}
+          title="Quoting rates are costs"
+          description="Your role can't see costs, so the rate tables are hidden."
+        />
+      </Panel>
+    );
+  }
+  return <QuotingRatesLoader />;
+}
+
+function QuotingRatesLoader() {
   const result = useQuotingSetup();
   return AsyncResult.builder(result)
     .onInitial(() => <LoadingState />)
@@ -57,16 +74,22 @@ function QuotingRatesContent() {
 function QuotingRatesLoaded({ setup }: { readonly setup: QuotingSetup }) {
   const ctx = useQuotingContextFor(setup);
   const settings = useMemo(() => quotingSettings(setup.settings), [setup.settings]);
+  const access = useAccess();
   return (
     <>
       {/* Keyed on what is saved, so a card starts again from the server's values after a save. */}
-      <QuotingSettingsCard key={JSON.stringify(settings)} value={settings} />
+      <QuotingSettingsCard
+        key={JSON.stringify(settings)}
+        value={settings}
+        readOnly={!access.canCall("updateQuotingSettings")}
+      />
       {ratesKeys().map(({ key, types }) => (
         <RatesCard
           key={`${key}:${JSON.stringify(setup.rates[key] ?? null)}`}
           ratesKey={key}
           types={types}
           ctx={ctx}
+          readOnly={!access.canCall("setQuotingRates")}
         />
       ))}
     </>
