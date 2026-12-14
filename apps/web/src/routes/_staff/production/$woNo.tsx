@@ -14,6 +14,7 @@ import {
   PackageIcon,
   PrinterIcon,
   SearchXIcon,
+  TagIcon,
   TriangleAlertIcon,
 } from "lucide-react";
 import { type ReactNode, useState } from "react";
@@ -255,7 +256,20 @@ function JobDetail({ job }: { readonly job: WorksOrder }) {
         </Panel>
       </div>
 
-      <Panel title="Pallets" description="Finished stock this job put on pallets">
+      <Panel
+        title="Pallets"
+        description="Finished stock this job put on pallets"
+        action={
+          job.pallets.some((p) => p.quantity > 0) && (
+            <Button variant="outline" size="sm" asChild>
+              <Link to="/production/$woNo/labels" params={{ woNo: String(job.woNo) }}>
+                <TagIcon />
+                Print labels
+              </Link>
+            </Button>
+          )
+        }
+      >
         {job.pallets.length > 0 ? (
           <PalletsTable rows={job.pallets} />
         ) : (

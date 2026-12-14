@@ -1154,7 +1154,7 @@
         "A stock receipt cannot be corrected; finished stock is put right with adjustStock (OrderlineBOX's amend of a BTS booking moves the booking and the stock together).",
         "The stock location of booked pallets cannot be given (`location`); it always defaults to WHSE.",
         "A booking cannot tick its operation complete in the same call (`opncomplete`); `completeOperation` has to be called separately.",
-        "Pallet labels are not printed from a booking (`printlabels`) (left for later)."
+        "Booking does not print pallet labels (`printlabels`); they are printed afterwards from the job's Pallets panel (PCKp007)."
       ],
       "e2e": [
         "apps/e2e/tests/production.spec.ts"
@@ -1698,8 +1698,24 @@
     },
     "PCKp007": {
       "area": "production",
-      "plan": "later",
-      "why": "Documents are left for later: Phase 1 stores the data each document prints; rendering PDFs and labels and sending email come later (docs/api-phase-1.md)."
+      "plan": "phase-1",
+      "rpcs": [
+        "getJobSheet"
+      ],
+      "screens": [
+        "apps/web/src/routes/_staff/production/$woNo_.labels.tsx"
+      ],
+      "gaps": [
+        "Labels print one per pallet already booked to stock; labels cannot be printed ahead of production from a number of labels and a pallet quantity.",
+        "One label layout (RL Packaging's own); the customer-specific formats (Macfarlane, Lightning, KAB Seating, Decoma) are not built.",
+        "No address choice (`printadd`: company, customer or none) and no supplier or blank-address labels.",
+        "The barcode is the pallet id in Code 128; GS1 SSCC labels are not built.",
+        "Labels print from the browser on a 4 x 6 inch page; nothing sends ZPL to a thermal printer."
+      ],
+      "e2e": [
+        "apps/e2e/tests/pallet-labels.spec.ts"
+      ],
+      "notes": "Moved to phase-1 on the owner's request (2026-12-14): print the floor's and office's documents from RL One instead of OrderlineBOX and the Excel dockets."
     },
     "SOPp043": {
       "area": "finance",
