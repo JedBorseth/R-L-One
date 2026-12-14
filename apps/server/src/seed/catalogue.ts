@@ -210,6 +210,17 @@ export const referenceCodes: ReadonlyArray<SeedReferenceCode> = [
   ...codes("tax_code", [
     ["HST13", "HST 13%", { ratePct: 13 }],
     ["GST5", "GST 5%", { ratePct: 5 }],
+    [
+      "GSTPST12",
+      "GST 5% + PST 7%",
+      {
+        ratePct: 12,
+        components: [
+          { name: "GST", ratePct: 5 },
+          { name: "PST", ratePct: 7 },
+        ],
+      },
+    ],
     ["EXEMPT", "Zero-rated export", { ratePct: 0 }],
   ]),
   ...codes("operation_code", [

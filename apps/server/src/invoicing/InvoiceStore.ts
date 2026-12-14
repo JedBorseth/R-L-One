@@ -7,6 +7,8 @@ import {
   InvoiceType,
   type ListInvoicesPayload,
   NotFound,
+  PrintedAddress,
+  TaxCodeAttributes,
 } from "@rl-one/domain";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
@@ -14,6 +16,7 @@ import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 import { actorId } from "../shared/Actor.ts";
+import { type TaxCodeInfo, taxBreakdown } from "./taxBreakdown.ts";
 
 export interface InvoiceHeaderInput {
   readonly invoiceNo: number;
@@ -76,6 +79,33 @@ const decodeRates = Schema.decodeUnknownEffect(
 const decodeSummaries = Schema.decodeUnknownEffect(Schema.Array(InvoiceSummary));
 const decodeLines = Schema.decodeUnknownEffect(Schema.Array(InvoiceLine));
 const decodeLocked = Schema.decodeUnknownEffect(Schema.Array(LockedInvoice));
+const decodePrinted = Schema.decodeUnknownEffect(
+  Schema.Array(
+    Schema.Struct({
+      invoiceAddress: PrintedAddress,
+      deliveryAddress: Schema.NullOr(PrintedAddress),
+      paymentTerms: Schema.String,
+      customerTaxNumber: Schema.String,
+    }),
+  ),
+);
+const decodeCodeRows = Schema.decodeUnknownEffect(
+  Schema.Array(
+    Schema.Struct({
+      kind: Schema.String,
+      code: Schema.String,
+      description: Schema.String,
+      attributes: Schema.Record(Schema.String, Schema.Unknown),
+    }),
+  ),
+);
+const decodeTaxAttributes = Schema.decodeUnknownEffect(TaxCodeAttributes);
+
+/** An address row as a `PrintedAddress` JSON object. */
+const addressJson = (alias: string, name: string) => `
+  json_build_object('name', ${name}, 'lines', ${alias}.address_lines, 'city', ${alias}.city,
+                    'region', ${alias}.region, 'postcode', ${alias}.postcode,
+                    'country', ${alias}.country, 'phone', ${alias}.phone)`;
 const DetailExtra = Schema.Struct({
   id: Schema.Int,
   deliveryAddressId: Schema.NullOr(Schema.Int),
@@ -247,8 +277,52 @@ export class InvoiceStore extends Context.Service<
         const creditNotes = yield* sql`
           ${summarySelect} WHERE i.credited_invoice_id = ${extra.id} ORDER BY i.invoice_no
         `.pipe(Effect.flatMap(decodeSummaries), Effect.orDie);
+        const [printed] = yield* sql`
+          SELECT ${sql.literal(addressJson("c", "c.name"))} AS "invoiceAddress",
+                 CASE WHEN da.id IS NULL THEN NULL
+                      ELSE ${sql.literal(addressJson("da", "coalesce(nullif(da.name, ''), c.name)"))}
+                 END AS "deliveryAddress",
+                 c.payment_terms AS "paymentTerms", c.tax_number AS "customerTaxNumber"
+          FROM invoices i
+          JOIN customers c ON c.code = i.customer_code
+          LEFT JOIN delivery_addresses da ON da.id = i.delivery_address_id
+          WHERE i.id = ${extra.id}
+        `.pipe(Effect.flatMap(decodePrinted), Effect.orDie);
+        const taxCodes = [
+          ...new Set(lines.flatMap((l) => (l.taxCode === null ? [] : [l.taxCode]))),
+        ];
+        const units = [...new Set(lines.map((l) => l.priceUnitCode))];
+        const codes = yield* sql`
+          SELECT kind, code, description, attributes
+          FROM reference_codes
+          WHERE (kind = 'tax_code' AND code IN ${sql.in(taxCodes.length > 0 ? taxCodes : [""])})
+             OR (kind = 'unit' AND code IN ${sql.in(units.length > 0 ? units : [""])})
+        `.pipe(Effect.flatMap(decodeCodeRows), Effect.orDie);
+        const taxInfo = new Map<string, TaxCodeInfo>();
+        for (const row of codes) {
+          if (row.kind !== "tax_code") continue;
+          const attributes = yield* decodeTaxAttributes(row.attributes).pipe(
+            Effect.orElseSucceed(() => ({ ratePct: -1 })),
+          );
+          taxInfo.set(row.code, { code: row.code, description: row.description, attributes });
+        }
+        const priceUnits = units.map((code) => {
+          const row = codes.find((c) => c.kind === "unit" && c.code === code);
+          const per = row?.attributes.perValue;
+          return {
+            code,
+            description: row?.description ?? code,
+            perValue: typeof per === "number" ? per : 1,
+          };
+        });
         const detail: InvoiceDetail = {
           ...summary,
+          invoiceAddress: printed!.invoiceAddress,
+          deliveryAddress: printed!.deliveryAddress,
+          paymentTerms: printed!.paymentTerms,
+          customerTaxNumber: printed!.customerTaxNumber,
+          taxes: taxBreakdown(lines, taxInfo),
+          priceUnits,
           deliveryAddressId: extra.deliveryAddressId,
           narrative: extra.narrative,
           returnGoods: extra.returnGoods,

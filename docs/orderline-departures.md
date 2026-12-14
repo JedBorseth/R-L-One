@@ -242,6 +242,19 @@ Why: the Jumbo works in metric, and one layout forced the laminated, labour and 
 back onto the workbooks. Free-text scores cannot be converted. Migration
 `20261216002000_spec_scores.sql`; `JobSheetRepo`, `job-sheet-document.tsx`.
 
+## Invoices print each tax on its own line
+
+**OrderlineBOX** prints one VAT figure on an invoice.
+
+**RL One** prints goods and tax by tax code, and splits a combined code into its components:
+a tax code's attributes can list `components` (name, rate and registration number, e.g. GST 5%
+and PST 7%) whose rates add up to its rate, and each prints with its own amount and
+registration number. Printing changes nothing: a pending invoice prints marked as a draft and
+stays pending until accounting issues it.
+
+Why: in British Columbia GST and PST are separate taxes, and a customer claiming input tax
+credits needs the GST amount and RL Packaging's GST number on the invoice.
+
 ## Looked at and kept
 
 - **Despatch note number = invoice number.** One number for both is unusual, but accounting

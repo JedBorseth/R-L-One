@@ -1,5 +1,6 @@
 import { useAtomValue } from "@effect/atom-react";
 import type { InvoiceDetail, InvoiceLine, InvoiceSummary } from "@rl-one/domain";
+import { Link } from "@tanstack/react-router";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import {
   BookCheckIcon,
@@ -7,6 +8,7 @@ import {
   CircleSlashIcon,
   FilePlus2Icon,
   LockIcon,
+  PrinterIcon,
   SendIcon,
 } from "lucide-react";
 import { type ReactNode, useState } from "react";
@@ -117,6 +119,15 @@ function InvoiceView({
             </div>
           </div>
           <div className="flex gap-2">
+            <Button size="sm" variant="outline" asChild>
+              <Link
+                to="/invoices/$invoiceNo/print"
+                params={{ invoiceNo: String(invoice.invoiceNo) }}
+              >
+                <PrinterIcon />
+                Print
+              </Link>
+            </Button>
             {invoice.status === "pending" && (
               <Button size="sm" variant="outline" onClick={() => setAction("issue")}>
                 <SendIcon />

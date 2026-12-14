@@ -1348,8 +1348,26 @@
     },
     "SOPp016": {
       "area": "finance",
-      "plan": "later",
-      "why": "Documents are left for later: Phase 1 stores the data each document prints; rendering PDFs and labels and sending email come later (docs/api-phase-1.md). issueInvoices records the step (PCKm012)."
+      "plan": "phase-1",
+      "rpcs": [
+        "listInvoices",
+        "getInvoice",
+        "issueInvoices"
+      ],
+      "screens": [
+        "apps/web/src/routes/_staff/invoices/index.tsx",
+        "apps/web/src/routes/_staff/invoices/$invoiceNo_.print.tsx",
+        "apps/web/src/routes/_staff/invoices/print.tsx"
+      ],
+      "gaps": [
+        "Invoices to print are picked on the invoices list; there is no batch by invoice number range and date.",
+        "Printing does not email invoices to customers with `emailInvoices` set (left for later).",
+        "Invoices show RL Packaging's name but no company address: RL One keeps no company settings. Tax registration numbers come from the tax codes."
+      ],
+      "e2e": [
+        "apps/e2e/tests/invoice-print.spec.ts"
+      ],
+      "notes": "Moved to phase-1 on the owner's request (2026-12-14): print the floor's and office's documents from RL One instead of OrderlineBOX and the Excel dockets. Printing does not issue: accounting issues invoices as their own step (docs/orderline-departures.md)."
     },
     "PCKm012": {
       "area": "finance",
@@ -1363,13 +1381,16 @@
         "`issueInvoices` cannot set the invoice date when invoices are issued ('Leave blank to use Despatch Date').",
         "Invoice summaries lack the customer email the invoice goes to, the item count and a separate charge value (goods vs charges).",
         "Pending invoices cannot be sorted by customer or by despatch number (`invseq`); the list order is fixed.",
-        "Issuing invoices neither renders the invoice PDF nor emails it to customers with `emailInvoices` set (left for later)."
+        "Issuing invoices does not email them to customers with `emailInvoices` set (left for later); the invoice prints from the browser on its own."
       ],
       "screens": [
-        "apps/web/src/routes/_staff/invoices/index.tsx"
+        "apps/web/src/routes/_staff/invoices/index.tsx",
+        "apps/web/src/routes/_staff/invoices/$invoiceNo_.print.tsx",
+        "apps/web/src/routes/_staff/invoices/print.tsx"
       ],
       "e2e": [
-        "apps/e2e/tests/invoices.spec.ts"
+        "apps/e2e/tests/invoices.spec.ts",
+        "apps/e2e/tests/invoice-print.spec.ts"
       ]
     },
     "PCKt007": {
@@ -1402,8 +1423,7 @@
       "gaps": [
         "Only quantity credits at the invoiced price are possible: a credit cannot carry its own price (`PCKt013a` price), e.g. for an overcharge.",
         "'Return Goods' is only recorded: no stock goes back to a bin or pallet (`PCKt013a.bin`).",
-        "A credit note cannot take its own credit reference (`creditref`) or customer PO; it copies the invoice's PO.",
-        "The credit note document (PDF) cannot be printed (left for later)."
+        "A credit note cannot take its own credit reference (`creditref`) or customer PO; it copies the invoice's PO."
       ]
     },
     "SAGESOPs008": {
@@ -1723,8 +1743,23 @@
     },
     "SOPp043": {
       "area": "finance",
-      "plan": "later",
-      "why": "Documents are left for later: Phase 1 stores the data each document prints; rendering PDFs and labels and sending email come later (docs/api-phase-1.md)."
+      "plan": "phase-1",
+      "rpcs": [
+        "listInvoices",
+        "getInvoice"
+      ],
+      "screens": [
+        "apps/web/src/routes/_staff/invoices/index.tsx",
+        "apps/web/src/routes/_staff/invoices/$invoiceNo_.print.tsx",
+        "apps/web/src/routes/_staff/invoices/print.tsx"
+      ],
+      "gaps": [
+        "Reprints are picked on the invoices list, not by an invoice number range; they are rendered again from the stored invoice and are not marked 'Copy'."
+      ],
+      "e2e": [
+        "apps/e2e/tests/invoice-print.spec.ts"
+      ],
+      "notes": "Moved to phase-1 on the owner's request (2026-12-14): print the floor's and office's documents from RL One instead of OrderlineBOX and the Excel dockets."
     },
     "PCKp003": {
       "area": "reports",
