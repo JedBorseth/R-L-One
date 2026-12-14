@@ -64,7 +64,10 @@ export function SheeterForm({ inputs: I, onChange, ctx, readOnly }: QuoteFormPro
     : [...MARKUPS, I.markupPct].sort((a, b) => a - b);
 
   return (
-    <fieldset disabled={readOnly} className="m-0 grid min-w-0 gap-4 border-0 p-0 lg:grid-cols-2">
+    <fieldset
+      disabled={readOnly}
+      className="m-0 grid min-w-0 items-start gap-4 border-0 p-0 xl:grid-cols-2"
+    >
       <QuoteSection title="Roll stock" hint="priced per ton">
         <div className="flex flex-wrap gap-2">
           {R.chips.map((c) => (

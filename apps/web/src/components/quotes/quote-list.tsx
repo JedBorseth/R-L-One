@@ -36,6 +36,7 @@ import {
   quoteTypeOptions,
   quoteTypeTitle,
 } from "./editor/badges";
+import { formatUnitPrice } from "./price-table";
 import { useQuotingSetup } from "./use-quoting";
 
 /** The list's views: a server filter each. */
@@ -109,19 +110,21 @@ const columns = columnHelper.columns([
     filterFn: "oneOf",
     meta: { label: "Customer", facet: {} },
   }),
-  columnHelper.accessor((q) => `${q.title} ${q.description}`, {
+  columnHelper.accessor((q) => `${q.title} ${q.description} ${quoteTypeTitle(q.quoteType)}`, {
     id: "title",
     header: ({ column }) => <DataTableColumnHeader column={column} title="Title" />,
-    cell: (info) => (
-      <div className="max-w-[280px] min-w-[160px]">
-        <div className="truncate font-medium">{info.row.original.title || "Untitled"}</div>
-        {info.row.original.description && (
+    cell: (info) => {
+      const q = info.row.original;
+      return (
+        <div className="max-w-[320px] min-w-[180px]">
+          <div className="truncate font-medium">{q.title || "Untitled"}</div>
           <div className="text-muted-foreground truncate text-xs">
-            {info.row.original.description}
+            {quoteTypeTitle(q.quoteType)}
+            {q.description ? ` · ${q.description}` : ""}
           </div>
-        )}
-      </div>
-    ),
+        </div>
+      );
+    },
     meta: { label: "Title" },
   }),
   columnHelper.accessor("quoteType", {
@@ -134,32 +137,27 @@ const columns = columnHelper.columns([
     filterFn: "oneOf",
     meta: { label: "Type", facet: { options: quoteTypeOptions } },
   }),
-  columnHelper.accessor("quoteDate", {
-    header: ({ column }) => <DataTableColumnHeader column={column} title="Date" />,
-    cell: (info) => (
-      <span className="text-muted-foreground tabular whitespace-nowrap">
-        {formatDate(info.getValue())}
-      </span>
-    ),
-    meta: { label: "Date" },
+  columnHelper.accessor((q) => topBreak(q)?.quantity ?? 0, {
+    id: "topQty",
+    header: ({ column }) => <DataTableColumnHeader column={column} title="Top qty" />,
+    cell: (info) => (info.getValue() > 0 ? formatInteger(info.getValue()) : muted),
+    meta: { label: "Top qty", align: "right" },
   }),
-  columnHelper.accessor("validUntil", {
-    header: ({ column }) => <DataTableColumnHeader column={column} title="Valid until" />,
-    cell: (info) => {
-      const expired = isExpired(info.row.original);
-      return (
-        <span
-          className={cn(
-            "tabular whitespace-nowrap",
-            expired ? "text-warning-ink font-medium" : "text-muted-foreground",
-          )}
-        >
-          {formatDate(info.getValue())}
-          {expired && <span className="ml-1.5 text-xs">expired</span>}
-        </span>
-      );
-    },
-    meta: { label: "Valid until" },
+  columnHelper.accessor((q) => topBreak(q)?.unitPrice ?? 0, {
+    id: "unitPrice",
+    header: ({ column }) => <DataTableColumnHeader column={column} title="Unit price" />,
+    cell: (info) => (info.getValue() > 0 ? formatUnitPrice(info.getValue()) : muted),
+    meta: { label: "Unit price", align: "right" },
+  }),
+  columnHelper.accessor("topTotal", {
+    header: ({ column }) => <DataTableColumnHeader column={column} title="Total" />,
+    cell: (info) => (info.getValue() > 0 ? formatMoney(info.getValue()) : muted),
+    meta: { label: "Total", align: "right" },
+  }),
+  columnHelper.accessor("minMarginPct", {
+    header: ({ column }) => <DataTableColumnHeader column={column} title="Margin" />,
+    cell: (info) => <MarginCell value={info.getValue()} />,
+    meta: { label: "Margin", align: "right" },
   }),
   columnHelper.accessor("status", {
     header: ({ column }) => <DataTableColumnHeader column={column} title="Status" />,
@@ -179,15 +177,28 @@ const columns = columnHelper.columns([
     filterFn: "oneOf",
     meta: { label: "Approval", facet: { options: approvalOptions } },
   }),
-  columnHelper.accessor("topTotal", {
-    header: ({ column }) => <DataTableColumnHeader column={column} title="Top total" />,
-    cell: (info) => (info.getValue() > 0 ? formatMoney(info.getValue()) : muted),
-    meta: { label: "Top total", align: "right" },
-  }),
-  columnHelper.accessor("minMarginPct", {
-    header: ({ column }) => <DataTableColumnHeader column={column} title="Min margin" />,
-    cell: (info) => <MarginCell value={info.getValue()} />,
-    meta: { label: "Min margin", align: "right" },
+  columnHelper.accessor("quoteDate", {
+    header: ({ column }) => <DataTableColumnHeader column={column} title="Date" />,
+    cell: (info) => {
+      const q = info.row.original;
+      const expired = isExpired(q);
+      return (
+        <div className="tabular whitespace-nowrap">
+          <div className="text-muted-foreground">{formatDate(info.getValue())}</div>
+          {(q.status === "draft" || q.status === "sent") && (
+            <div
+              className={cn(
+                "text-xs",
+                expired ? "text-warning-ink font-medium" : "text-muted-foreground/70",
+              )}
+            >
+              {expired ? "expired" : "valid to"} {formatDate(q.validUntil)}
+            </div>
+          )}
+        </div>
+      );
+    },
+    meta: { label: "Date" },
   }),
   columnHelper.accessor((q) => q.createdByName ?? q.createdBy ?? "Unknown", {
     id: "author",
@@ -199,6 +210,13 @@ const columns = columnHelper.columns([
     meta: { label: "Author", facet: {} },
   }),
 ]);
+
+/** The break the list shows: the largest quantity. */
+const topBreak = (q: QuoteSummary) =>
+  q.breaks.reduce<QuoteSummary["breaks"][number] | undefined>(
+    (top, b) => (top === undefined || b.quantity > top.quantity ? b : top),
+    undefined,
+  );
 
 /** A break margin, red when under the approval minimum. */
 function MarginCell({ value }: { readonly value: number | null }) {
@@ -234,7 +252,12 @@ export function QuoteList({
   const awaiting = useAtomValue(quotesQuery(AWAITING_ME));
   const awaitingCount = AsyncResult.isSuccess(awaiting) ? awaiting.value.length : undefined;
   const rows = AsyncResult.isSuccess(result) ? result.value : undefined;
-  const table = useDataTable({ data: rows, columns, getRowId: (r) => String(r.quoteNo) });
+  const table = useDataTable({
+    data: rows,
+    columns,
+    getRowId: (r) => String(r.quoteNo),
+    initialState: { columnVisibility: { quoteType: false, author: false } },
+  });
 
   return (
     <Panel contentClassName="space-y-4">

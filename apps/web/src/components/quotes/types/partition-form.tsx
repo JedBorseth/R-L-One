@@ -129,7 +129,10 @@ export function PartitionForm({
   ).map((v) => ({ value: String(v), label: `${v}%` }));
 
   return (
-    <fieldset disabled={readOnly} className="m-0 grid min-w-0 gap-4 border-0 p-0 lg:grid-cols-2">
+    <fieldset
+      disabled={readOnly}
+      className="m-0 grid min-w-0 items-start gap-4 border-0 p-0 xl:grid-cols-2"
+    >
       <QuoteSection title="Partition" hint="box size and cell count">
         <FieldGrid cols={3}>
           <SelectInput

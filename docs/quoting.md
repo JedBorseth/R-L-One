@@ -182,7 +182,9 @@ quote's inputs or prices as a non-approver puts it back to `none` (event
 `edited_after_approval`). Approvers see each break's margin and a warning under
 `minMarginPct`. With no approvers named, nothing needs approval.
 
-**Convert.** A won (or approved) quote becomes a spec: description and style from
+**Convert.** A quote that is not lost (and needs no approval) becomes a spec, and converting it
+marks it won: as in rl-erp, the editor has no separate "Won" button (`setQuoteStatus` still
+accepts `won` for the API). The spec takes its description and style from
 `describe()`/`toSpec()`, box and blank sizes, die cut and print flags, the chosen breaks as the
 spec's quantity breaks (cost per 1000 and price each, price pinned), one-time charges as spec
 charges, the route from `toSpec().route` where a rate row names a machine, and the sheets to

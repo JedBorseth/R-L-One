@@ -41,7 +41,7 @@ function NewQuotePage() {
           </Link>
         }
         title="New quote"
-        description="Pick the type of quote. Fill in the inputs at the top; prices by volume appear at the bottom."
+        description="Pick the type of quote. It opens priced from a worked example: change the inputs and the prices follow as you type."
       />
       <ClientOnly fallback={<NewQuoteSkeleton />}>
         <NewQuoteForm />
