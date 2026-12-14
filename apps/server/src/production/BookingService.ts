@@ -81,9 +81,8 @@ const EPSILON = 0.000_001;
  * to jobs, and finished stock received from jobs (`bookToStock`). All append-only:
  * corrections and returns are new rows.
  *
- * OrderlineBOX books issues and receipts against ISM / BTS pseudo operations on the route;
- * RL One keeps them as their own records (docs/orderline-departures.md, "Routing holds
- * machine steps only").
+ * Issues and receipts are their own records, not operations on the route
+ * (docs/orderline-departures.md, "Routing holds machine steps only").
  */
 export class BookingService extends Context.Service<
   BookingService,

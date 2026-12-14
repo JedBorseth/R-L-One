@@ -27,8 +27,7 @@ import {
  *
  * A job's routing holds machine operations only. Board goes to the job with
  * `issueMaterial`; finished goods come off it with `bookToStock`, which puts them on pallets
- * allocated to the job. (OrderlineBOX models both as pseudo machines ISM and BTS in every
- * route; see docs/orderline-departures.md, "Routing holds machine steps only".)
+ * allocated to the job (docs/orderline-departures.md, "Routing holds machine steps only").
  *
  * Job numbers: an order line's job is order number x 100 + line (300146 line 1 = 30014601);
  * a stock job has its own 7-digit series.

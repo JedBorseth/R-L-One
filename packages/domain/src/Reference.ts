@@ -5,7 +5,7 @@ import { Authentication } from "./Auth.ts";
 import { Code, NonNegative, NotFound, Paging, PositiveInt, ValidationFailed } from "./Common.ts";
 
 /**
- * The small code tables of OrderlineBOX (reps, units, tax codes, delivery codes, ...), kept
+ * The small code tables (reps, units, tax codes, delivery codes, ...), kept
  * in one table keyed by `(kind, code)`, and the document number sequences.
  */
 
@@ -165,7 +165,7 @@ export class ReferenceRpcs extends RpcGroup.make(
     success: Schema.Array(NumberSequence),
   }),
   /**
-   * Raise the next number of a series (to continue OrderlineBOX's numbers). Never lowers,
+   * Raise the next number of a series (to continue imported numbers). Never lowers,
    * and never past the series' `maxValue`.
    */
   Rpc.make("setNumberSequence", {

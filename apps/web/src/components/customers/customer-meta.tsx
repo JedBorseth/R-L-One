@@ -6,7 +6,7 @@ import { StatusBadge, type Tone } from "@/components/app/page";
 import type { FacetOption } from "@/components/data-table/features";
 import { entityName } from "@/lib/errors";
 
-/** How each OrderlineBOX credit status reads on screen. */
+/** How each credit status reads on screen. */
 export const creditStatusMeta: Record<
   CreditStatus,
   { readonly label: string; readonly tone: Tone; readonly hint: string }

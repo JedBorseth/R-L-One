@@ -451,8 +451,8 @@ export class SalesOrderRepo extends Context.Service<
         `.pipe(Effect.flatMap(decodeIds), Effect.orDie);
         const lineId = inserted[0]!.id;
         if (input.orderType === "sales_and_works" || input.orderType === "works_only") {
-          // One numbering rule for every job: order x 100 + line. OrderlineBOX gives line 1
-          // the order number itself (docs/orderline-departures.md, "Job numbers").
+          // One numbering rule for every job: order x 100 + line
+          // (docs/orderline-departures.md, "Job numbers").
           yield* jobs.create({
             woNo: input.orderNo * 100 + lineNo,
             salesOrderLineId: lineId,

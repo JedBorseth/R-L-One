@@ -31,7 +31,7 @@ import { jobSheetQuery, markJobSheetPrintedAtom, productionKey } from "@/rpc/pro
 /**
  * The job sheet print page for one job (`/production/$woNo/print`) or several
  * (`/production/print?wos=…`, one page each). Printing records the print on every job not
- * printed before, as OrderlineBOX's Print does; a reprint keeps the first print's date.
+ * printed before; a reprint keeps the first print's date.
  */
 
 /** At most this many job sheets in one print run. */

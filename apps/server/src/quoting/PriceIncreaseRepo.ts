@@ -21,9 +21,8 @@ import { decodeRows } from "../estimating/sqlSupport.ts";
 import { actorId } from "../shared/Actor.ts";
 
 /**
- * Price increases (docs/quoting.md, rl-erp `legacy/js/modules/increases.js`, CONTRACT-8):
- * OrderlineBOX's "Selling Prices - Global Change" (PCKm004) and "Material Prices - Global
- * Change" (PCKs005), done rl-erp's way.
+ * Price increases (docs/quoting.md, rl-erp `legacy/js/modules/increases.js`, CONTRACT-8;
+ * programs PCKm004 and PCKs005), done rl-erp's way.
  *
  * - A **supplier increase** raises one board price book by a %: grade prices (and their KSM
  *   reference prices), $/MSF and per-1000-lineal-ft adders and the small-sheet size adders;
