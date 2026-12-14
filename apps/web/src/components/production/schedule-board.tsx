@@ -151,8 +151,8 @@ export function ScheduleBoard({
         title={board.rows.length === 0 ? "No machines on the board" : "Nothing planned"}
         description={
           board.rows.length === 0
-            ? "Machines that are planning resources show here once they are set up."
-            : "No operations are planned on these days. Plan jobs from their job page."
+            ? "Machines show here once they are set up for planning."
+            : "No operations are planned on these days."
         }
       />
     );

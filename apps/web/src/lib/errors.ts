@@ -1,6 +1,37 @@
 import * as Cause from "effect/Cause";
 import * as Exit from "effect/Exit";
 
+const entityNames: Record<string, string> = {
+  WorksOrder: "job",
+  JobOperation: "job step",
+  SalesOrder: "order",
+  SalesOrderLine: "order line",
+  Despatch: "despatch note",
+  CrmTask: "CRM task",
+  SpecSample: "sample",
+  ProductionBooking: "booking",
+  ReferenceCode: "code",
+  NumberSequence: "document number series",
+};
+
+/** A record type the server names in an error ("WorksOrder"), as staff call it ("job"). */
+export function entityName(entity: unknown): string {
+  const raw = String(entity ?? "record");
+  return (
+    entityNames[raw] ??
+    raw
+      .replace(/_/g, " ")
+      .replace(/([a-z])([A-Z])/g, "$1 $2")
+      .toLowerCase()
+  );
+}
+
+/** `entityName` at the start of a sentence. */
+export const EntityName = (entity: unknown): string => {
+  const name = entityName(entity);
+  return name.charAt(0).toUpperCase() + name.slice(1);
+};
+
 /**
  * A sentence for a failed RPC: the tagged errors of the contract (`packages/domain`), the
  * sign-in middleware's `Unauthorized`, and transport errors.
@@ -12,13 +43,13 @@ export function describeError(error: unknown): string {
   const e = error as Record<string, unknown> & { _tag: string };
   switch (e._tag) {
     case "NotFound":
-      return `${e.entity} ${e.key} was not found.`;
+      return `${EntityName(e.entity)} ${e.key} was not found.`;
     case "CustomerNotFound":
       return `Customer ${e.code} was not found.`;
     case "CustomerCodeTaken":
       return `Customer code ${e.code} is already taken.`;
     case "AlreadyExists":
-      return `${e.entity} ${e.key} already exists.`;
+      return `${EntityName(e.entity)} ${e.key} already exists.`;
     case "UnknownReference":
       return `"${e.value}" is not a known ${String(e.field)}.`;
     case "InvalidState":
@@ -31,7 +62,7 @@ export function describeError(error: unknown): string {
     case "RpcClientError":
       return "Couldn't reach the server. Check your connection and try again.";
     default:
-      return `Something went wrong (${e._tag}).`;
+      return "Something went wrong. Try again, and tell IT if it keeps happening.";
   }
 }
 

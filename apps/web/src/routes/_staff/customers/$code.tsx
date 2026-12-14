@@ -81,7 +81,7 @@ function NotFound({ code }: { readonly code: string }) {
       <EmptyMessage
         icon={SearchXIcon}
         title={`No customer “${code}”`}
-        description="It may have been mistyped, or the account was never set up in RL One."
+        description="It may have been mistyped."
         action={
           <Button asChild variant="outline" size="sm">
             <Link to="/customers">

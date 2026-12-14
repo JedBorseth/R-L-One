@@ -138,7 +138,7 @@ function CodesPage() {
   return (
     <Page
       title="Code tables"
-      description="The small code lists other records refer to. Kind-specific attributes (unit per-value, tax rate, margin range, delivery price) are shown here but set through the API for now. Codes are never deleted: retire them instead."
+      description="The small code lists other records refer to. Codes are never deleted: retire them instead."
     >
       <FilterBar>
         <div className="grid gap-1.5">

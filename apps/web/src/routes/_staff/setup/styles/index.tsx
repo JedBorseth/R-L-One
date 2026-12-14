@@ -4,7 +4,7 @@ import * as Schema from "effect/Schema";
 import { type Column, DataTable } from "@/components/data-table";
 import { CheckboxFilter, FilterBar, SelectFilter } from "@/components/filters";
 import { StyleLink } from "@/components/links";
-import { Page, ReadOnlyNote, Section } from "@/components/page";
+import { Page, Section } from "@/components/page";
 import { QueryView } from "@/components/query-view";
 import { StatusBadge } from "@/components/status-badge";
 import { Badge } from "@/components/ui/badge";
@@ -67,7 +67,7 @@ function StylesPage() {
   return (
     <Page
       title="Styles"
-      description="Box styles per flute (PCKm003) with the standard route new specs copy."
+      description="Box styles per flute, with the standard route new specs copy."
     >
       <Section title="Styles">
         <div className="space-y-4">
@@ -102,7 +102,6 @@ function StylesPage() {
           </QueryView>
         </div>
       </Section>
-      <ReadOnlyNote />
     </Page>
   );
 }

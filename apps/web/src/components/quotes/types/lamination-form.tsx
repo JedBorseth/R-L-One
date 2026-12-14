@@ -295,7 +295,7 @@ export function LaminationForm(props: Props) {
         </LiveLine>
         <QuoteHint>
           Price = (both pieces + laminator set-up and running + glue) ÷ (1 − margin), plus the print
-          add-on. Each piece is costed on the Slotted boxes engine with gluing off.
+          add-on. Each piece is costed as a slotted box, without gluing.
         </QuoteHint>
       </QuoteSection>
     </fieldset>

@@ -1,7 +1,7 @@
 import type { Flute } from "@rl-one/domain";
 import { createFileRoute } from "@tanstack/react-router";
 import { type Column, DataTable } from "@/components/data-table";
-import { Page, ReadOnlyNote, Section } from "@/components/page";
+import { Page, Section } from "@/components/page";
 import { QueryView } from "@/components/query-view";
 import { StatusBadge } from "@/components/status-badge";
 import { inches, qty, text } from "@/lib/format";
@@ -21,7 +21,10 @@ const columns: ReadonlyArray<Column<Flute>> = [
 function FlutesPage() {
   const atom = RlOneClient.query("listFlutes", { includeInactive: true });
   return (
-    <Page title="Flutes" description="Flutes (PCKm014) with glue flap, thickness and stack height.">
+    <Page
+      title="Flutes"
+      description="Flute types with their glue flap, thickness and stack height."
+    >
       <Section title="Flutes">
         <QueryView atom={atom}>
           {(rows) => (
@@ -34,7 +37,6 @@ function FlutesPage() {
           )}
         </QueryView>
       </Section>
-      <ReadOnlyNote />
     </Page>
   );
 }

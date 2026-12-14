@@ -267,7 +267,7 @@ const SupplierFields = withForm({
               label="PO email"
               type="email"
               autoComplete="off"
-              description="Purchase orders are emailed here."
+              description="Where purchase orders are sent."
             />
           )}
         </AppField>

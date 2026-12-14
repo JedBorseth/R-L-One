@@ -4,6 +4,7 @@ import * as Exit from "effect/Exit";
 import * as Result from "effect/Result";
 import { StatusBadge, type Tone } from "@/components/app/page";
 import type { FacetOption } from "@/components/data-table/features";
+import { entityName } from "@/lib/errors";
 import { daysBetween, formatDue, todayIso } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
@@ -119,7 +120,7 @@ export const describeFailure = (exit: Exit.Exit<unknown, unknown>): string => {
     const e = error as { _tag: string } & Record<string, unknown>;
     switch (e._tag) {
       case "NotFound":
-        return `That ${String(e.entity ?? "record").replace(/_/g, " ")} no longer exists. Reload and try again.`;
+        return `That ${entityName(e.entity)} no longer exists. Reload and try again.`;
       case "InvalidState":
         return capitalise(String(e.message ?? "That change isn't allowed right now."));
       case "ValidationFailed":

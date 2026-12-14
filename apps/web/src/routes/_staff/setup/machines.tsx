@@ -3,7 +3,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import * as Schema from "effect/Schema";
 import { type Column, DataTable } from "@/components/data-table";
 import { CheckboxFilter, FilterBar, SelectFilter } from "@/components/filters";
-import { Page, ReadOnlyNote, Section } from "@/components/page";
+import { Page, Section } from "@/components/page";
 import { QueryView } from "@/components/query-view";
 import { StatusBadge } from "@/components/status-badge";
 import { label, money, qty, text } from "@/lib/format";
@@ -57,7 +57,7 @@ function MachinesPage() {
   return (
     <Page
       title="Machines"
-      description="Machines (WIPm002) with speeds, crews, rates, capabilities and the planning resource that carries them."
+      description="Machines with speeds, crews, rates, capabilities and the planning resource that carries them."
     >
       <Section title="Machines">
         <div className="space-y-4">
@@ -86,7 +86,6 @@ function MachinesPage() {
           </QueryView>
         </div>
       </Section>
-      <ReadOnlyNote />
     </Page>
   );
 }

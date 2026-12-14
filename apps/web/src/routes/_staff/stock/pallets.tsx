@@ -59,10 +59,7 @@ function PalletsPage() {
   });
 
   return (
-    <Page
-      title="Pallets"
-      description="Location Stock (PCKp046): every pallet by part, job and location."
-    >
+    <Page title="Pallets" description="Every pallet by part, job and location.">
       <Section title="Pallets">
         <div className="space-y-4">
           <FilterBar>

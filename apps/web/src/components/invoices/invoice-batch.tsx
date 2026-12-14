@@ -189,7 +189,7 @@ export function ConfirmBatchDialog({
           <DialogDescription>
             {post
               ? "Record that accounting has posted these to Sage. They leave the posting queue; this cannot be undone here."
-              : "Record that accounting has issued these. They become final (only a credit note changes them) and move to the Sage posting queue. RL One sends nothing to the customer."}
+              : "Record that accounting has issued these. They become final (only a credit note changes them) and move to the Sage posting queue."}
           </DialogDescription>
         </DialogHeader>
 

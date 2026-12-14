@@ -962,9 +962,9 @@ export function CustomRates({ value, onChange }: RatesEditorProps) {
         ))}
         <div className="flex flex-wrap items-end gap-2">
           <TextInput
-            label="New work centre key"
+            label="New work centre code"
             value={newKey}
-            placeholder="e.g. wc_router"
+            placeholder="e.g. router"
             onChange={(k) => setNewKey(k.toLowerCase())}
           />
           <Button

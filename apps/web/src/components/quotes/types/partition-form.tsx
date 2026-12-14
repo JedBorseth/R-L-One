@@ -643,7 +643,7 @@ function Helpers({
   const W = s.cellsW * s.cellW + Math.max(0, s.cellsW - 1) * c;
   const sq = (s.sheetW * s.sheetL) / 144;
   return (
-    <QuoteSection title="Helpers" hint="Conv tab">
+    <QuoteSection title="Helpers">
       <details className="space-y-3">
         <summary className="cursor-pointer text-sm font-medium">Cell size → partition size</summary>
         <div className="mt-3 space-y-3">

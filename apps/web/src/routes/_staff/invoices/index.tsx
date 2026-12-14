@@ -84,7 +84,7 @@ function InvoicesPage() {
     <Page>
       <PageHeader
         title="Invoices"
-        description="Invoices and credit notes, and accounting's issue and Sage posting hand-off."
+        description="Invoices and credit notes, and what accounting still has to issue or post to Sage."
       />
       <ClientOnly fallback={<RegisterLoading />}>
         <Register onOpenInvoice={openInvoice} />

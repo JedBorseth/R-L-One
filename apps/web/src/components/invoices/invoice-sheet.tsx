@@ -199,8 +199,7 @@ function InvoiceView({
 
         <p className="text-muted-foreground mt-auto flex items-start gap-2 border-t pt-4 text-xs">
           <LockIcon className="mt-px size-3.5 shrink-0" />
-          Accounting prints invoices and posts them to Sage. RL One never sends invoices to
-          customers.
+          Accounting prints and sends invoices, then posts them to Sage.
         </p>
       </div>
 
@@ -449,7 +448,7 @@ function Timeline({ invoice }: { readonly invoice: InvoiceDetail }) {
   ];
   return (
     <section>
-      <SectionTitle>Hand-off</SectionTitle>
+      <SectionTitle>Accounting</SectionTitle>
       <ol className="relative">
         {steps.map((step, i) => {
           const Icon = step.icon;

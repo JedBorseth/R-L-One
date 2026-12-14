@@ -72,7 +72,7 @@ function DespatchesPage() {
   });
 
   return (
-    <Page title="Despatch notes" description="Despatch History (SOPe018), newest first.">
+    <Page title="Despatch notes" description="Every despatch note, newest first.">
       <Section title="Despatches">
         <div className="space-y-4">
           <FilterBar>

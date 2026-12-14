@@ -4,7 +4,7 @@ import * as Schema from "effect/Schema";
 import { type Column, DataTable } from "@/components/data-table";
 import { DateFilter, FilterBar, SearchFilter } from "@/components/filters";
 import { JobLink } from "@/components/links";
-import { Page, ReadOnlyNote, Section } from "@/components/page";
+import { Page, Section } from "@/components/page";
 import { QueryView } from "@/components/query-view";
 import { dateTime, qty, text } from "@/lib/format";
 import { RlOneClient } from "@/rpc-client";
@@ -61,7 +61,7 @@ function BookingsPage() {
   return (
     <Page
       title="Production bookings"
-      description="Good, scrap and time booked against operations (PCKt003, PCKt036)."
+      description="Good, scrap and time booked against job operations."
     >
       <Section title="Bookings">
         <div className="space-y-4">
@@ -94,7 +94,6 @@ function BookingsPage() {
           </QueryView>
         </div>
       </Section>
-      <ReadOnlyNote />
     </Page>
   );
 }

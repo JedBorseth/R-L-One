@@ -4,7 +4,7 @@ import * as Schema from "effect/Schema";
 import { type Column, DataTable } from "@/components/data-table";
 import { CheckboxFilter, FilterBar, SearchFilter, SelectFilter } from "@/components/filters";
 import { SupplierLink } from "@/components/links";
-import { Page, ReadOnlyNote, Section } from "@/components/page";
+import { Page, Section } from "@/components/page";
 import { QueryView } from "@/components/query-view";
 import { StatusBadge } from "@/components/status-badge";
 import { Button } from "@/components/ui/button";
@@ -88,10 +88,7 @@ function MaterialsPage() {
   ];
 
   return (
-    <Page
-      title="Board grades"
-      description="Board grades and what each supplier charges for them (Material Prices, PCKm001)."
-    >
+    <Page title="Board grades" description="Board grades and what each supplier charges for them.">
       <Section title="Grades">
         <div className="space-y-4">
           <FilterBar>
@@ -160,7 +157,6 @@ function MaterialsPage() {
           </QueryView>
         </div>
       </Section>
-      <ReadOnlyNote />
     </Page>
   );
 }

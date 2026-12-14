@@ -217,12 +217,12 @@ function AddGradeForm({
                   {gradeLabel(k)}
                 </option>
               ))}
-              <option value="_custom">Other (type a key)…</option>
+              <option value="_custom">Other grade…</option>
             </select>
           )}
         </Field>
         {key === "_custom" && (
-          <Field label="Custom key">
+          <Field label="Grade code">
             {(id) => (
               <Input
                 id={id}

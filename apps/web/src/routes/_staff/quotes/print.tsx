@@ -66,9 +66,7 @@ function QuotesPrintPage() {
     return (
       <PrintShell title="Customer copy" back={<BackToQuotes />}>
         <Blocked
-          reasons={[
-            "No quotes picked. Open a quote's customer copy and choose “Add more quotes”, or list the quote numbers in the address (?nos=10001,10002).",
-          ]}
+          reasons={["No quotes picked. Open a quote's customer copy and choose “Add more quotes”."]}
         />
       </PrintShell>
     );

@@ -58,7 +58,6 @@ function DespatchDetailView({ despatchNo }: { despatchNo: number }) {
               Despatch note <span className="font-mono">{despatchNo}</span>
             </span>
           }
-          description="Despatch note and bill of lading data."
         />
       }
     >
@@ -72,7 +71,6 @@ function DespatchDetailView({ despatchNo }: { despatchNo: number }) {
                 <StatusBadge status={d.status} />
               </span>
             }
-            description="Despatch note and bill of lading data."
             actions={
               d.status === "confirmed" && (
                 <Button asChild>

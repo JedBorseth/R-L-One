@@ -4,7 +4,7 @@ import * as Schema from "effect/Schema";
 import { type Column, DataTable } from "@/components/data-table";
 import { DateFilter, FilterBar, SearchFilter } from "@/components/filters";
 import { GoodsReceiptLink, PurchaseOrderLink, SupplierLink } from "@/components/links";
-import { Page, ReadOnlyNote, Section } from "@/components/page";
+import { Page, Section } from "@/components/page";
 import { QueryView } from "@/components/query-view";
 import { date, qty, text } from "@/lib/format";
 import { RlOneClient } from "@/rpc-client";
@@ -49,10 +49,7 @@ function GoodsInPage() {
   });
 
   return (
-    <Page
-      title="Goods received"
-      description="Goods received notes against purchase orders (PCKt006, PCKt025, PCKt029)."
-    >
+    <Page title="Goods received" description="Goods received against purchase orders.">
       <Section title="Receipts">
         <div className="space-y-4">
           <FilterBar>
@@ -92,10 +89,6 @@ function GoodsInPage() {
           </QueryView>
         </div>
       </Section>
-      <ReadOnlyNote>
-        View only for now: receiving goods against a PO is done through the backend until this
-        screen has a goods-in form.
-      </ReadOnlyNote>
     </Page>
   );
 }

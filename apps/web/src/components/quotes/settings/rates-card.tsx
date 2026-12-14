@@ -69,8 +69,8 @@ export function RatesCard({
       }
       description={
         saved
-          ? `Rate table "${ratesKey}". Values not saved here use the defaults.`
-          : `Rate table "${ratesKey}". These are made-up placeholder rates: enter your own and save.`
+          ? "Values not saved here use the defaults."
+          : "These are made-up starting rates: enter your own and save."
       }
       action={
         <div className="flex flex-wrap items-center justify-end gap-2">
@@ -110,7 +110,7 @@ export function RatesCard({
           <Editor value={draft} onChange={setDraft} ctx={ctx} />
         </div>
       ) : (
-        <p className="text-muted-foreground text-sm">This rate table has no editor yet.</p>
+        <p className="text-muted-foreground text-sm">These rates can't be changed here.</p>
       )}
     </Panel>
   );

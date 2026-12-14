@@ -3,7 +3,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import * as Schema from "effect/Schema";
 import { type Column, DataTable } from "@/components/data-table";
 import { DateFilter, FilterBar, SearchFilter } from "@/components/filters";
-import { Page, ReadOnlyNote, Section } from "@/components/page";
+import { Page, Section } from "@/components/page";
 import { QueryView } from "@/components/query-view";
 import { addDays, date, qty, text, todayIso } from "@/lib/format";
 import { RlOneClient } from "@/rpc-client";
@@ -49,7 +49,7 @@ function CalendarPage() {
   return (
     <Page
       title="Production calendar"
-      description="Working-hours exceptions (WIPm016): holidays, closed days and overtime, for the plant or one machine. A day without an entry is a normal day."
+      description="Working-hours exceptions: holidays, closed days and overtime, for the plant or one machine. A day without an entry is a normal day."
     >
       <Section title="Exceptions">
         <div className="space-y-4">
@@ -80,7 +80,6 @@ function CalendarPage() {
           </QueryView>
         </div>
       </Section>
-      <ReadOnlyNote />
     </Page>
   );
 }

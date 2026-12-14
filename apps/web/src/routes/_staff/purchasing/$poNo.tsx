@@ -67,7 +67,7 @@ function Missing({ poNo }: { readonly poNo: string }) {
         <EmptyMessage
           icon={FileSearchIcon}
           title={`Purchase order ${poNo} not found`}
-          description="It may have been typed wrong, or it doesn't exist in RL One."
+          description="It may have been typed wrong."
           action={
             <Button asChild variant="outline" size="sm">
               <Link to="/purchasing">

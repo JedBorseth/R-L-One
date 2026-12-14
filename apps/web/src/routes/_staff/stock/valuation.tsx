@@ -58,7 +58,7 @@ function ValuationPage() {
   return (
     <Page
       title="Valuation and minimums"
-      description="Stock value as at a date, rebuilt from the movement ledger (Finished Parts and Material Stock Valuation), and parts below their minimum (Minimum Stock List)."
+      description="Stock value as at any date, and the parts below their minimum."
     >
       <FilterBar>
         <DateFilter label="As at" value={asAt} onChange={(value) => setSearch({ asAt: value })} />

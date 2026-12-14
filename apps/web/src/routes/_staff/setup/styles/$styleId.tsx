@@ -2,7 +2,7 @@ import type { StyleRouteOp } from "@rl-one/domain";
 import { createFileRoute } from "@tanstack/react-router";
 import { type Column, DataTable } from "@/components/data-table";
 import { DetailList } from "@/components/detail-list";
-import { Page, ReadOnlyNote, Section } from "@/components/page";
+import { Page, Section } from "@/components/page";
 import { DetailPageSkeleton, ErrorMessage, QueryView } from "@/components/query-view";
 import { StatusBadge } from "@/components/status-badge";
 import { money, qty, text } from "@/lib/format";
@@ -73,7 +73,6 @@ function StyleDetail({ id }: { id: number }) {
               empty="No standard route."
             />
           </Section>
-          <ReadOnlyNote />
         </Page>
       )}
     </QueryView>

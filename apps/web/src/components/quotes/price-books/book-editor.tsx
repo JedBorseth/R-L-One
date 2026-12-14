@@ -40,7 +40,7 @@ export const saveFailure = (cause: Cause.Cause<unknown>) => {
     | { readonly _tag: string; readonly message?: string; readonly value?: string }
     | undefined;
   if (e?._tag === "ValidationFailed") return e.message ?? "The book is not valid.";
-  if (e?._tag === "UnknownReference") return `Supplier ${e.value ?? ""} isn't in RL One.`;
+  if (e?._tag === "UnknownReference") return `Supplier ${e.value ?? ""} isn't set up.`;
   return "The price book could not be saved. Try again.";
 };
 

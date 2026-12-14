@@ -160,7 +160,7 @@ function Books({
           <EmptyMessage
             icon={LayersIcon}
             title="No price books yet"
-            description="Create one per supplier list, or load rl-erp's books with pnpm import:rl-erp."
+            description="Create one for each supplier's price list."
           />
         </Panel>
       ) : (

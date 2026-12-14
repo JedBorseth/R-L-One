@@ -89,7 +89,7 @@ function SignInPage() {
               </Button>
             ) : (
               <p className="text-muted-foreground bg-card shadow-card rounded-lg px-4 py-3 text-sm">
-                Microsoft sign-in isn't configured on this server yet.
+                Sign-in isn't available right now. Contact IT.
               </p>
             )}
             {options?.devSignIn && (
@@ -110,9 +110,7 @@ function SignInPage() {
               </p>
             )}
           </div>
-          <p className="text-muted-foreground mt-10 text-xs">
-            Staff only. Customers follow the order-status link in their email.
-          </p>
+          <p className="text-muted-foreground mt-10 text-xs">Staff only.</p>
         </div>
       </div>
     </main>

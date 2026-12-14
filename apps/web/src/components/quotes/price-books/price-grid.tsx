@@ -48,7 +48,7 @@ export function PriceGrid({
                 {t.label}
               </th>
             ))}
-            <th className="border-b px-1 py-2 text-left font-medium">Grade key</th>
+            <th className="border-b px-1 py-2 text-left font-medium">Grade code</th>
             <th className="border-b px-1 py-2 text-left font-medium">Flutes</th>
             {linerInGrades && <th className="border-b px-1 py-2 text-left font-medium">Liner</th>}
             <th className="border-b px-1 py-2 text-left font-medium">Code · combo</th>
@@ -140,7 +140,7 @@ const GradeRow = memo(function GradeRow({
       ))}
       <td className="px-1 py-1">
         <TextCell
-          label="Grade key"
+          label="Grade code"
           value={g.key}
           className="w-24 font-mono text-xs"
           onChange={(v) =>

@@ -4,7 +4,7 @@ import * as Schema from "effect/Schema";
 import { type Column, DataTable } from "@/components/data-table";
 import { FilterBar, SearchFilter, SelectFilter } from "@/components/filters";
 import { CustomerLink, SpecLink } from "@/components/links";
-import { Page, ReadOnlyNote, Section } from "@/components/page";
+import { Page, Section } from "@/components/page";
 import { QueryView } from "@/components/query-view";
 import { StatusBadge } from "@/components/status-badge";
 import { date, qty, text } from "@/lib/format";
@@ -51,10 +51,7 @@ function SamplesPage() {
   });
 
   return (
-    <Page
-      title="Samples"
-      description="Sample requests and customer replies (Samples List, PCKe023)."
-    >
+    <Page title="Samples" description="Sample requests and the customer's reply to each.">
       <Section title="Sample requests">
         <div className="space-y-4">
           <FilterBar>
@@ -84,7 +81,6 @@ function SamplesPage() {
           </QueryView>
         </div>
       </Section>
-      <ReadOnlyNote />
     </Page>
   );
 }

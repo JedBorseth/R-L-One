@@ -1,7 +1,7 @@
 import type { NumberSequence } from "@rl-one/domain";
 import { createFileRoute } from "@tanstack/react-router";
 import { type Column, DataTable } from "@/components/data-table";
-import { Page, ReadOnlyNote, Section } from "@/components/page";
+import { Page, Section } from "@/components/page";
 import { QueryView } from "@/components/query-view";
 import { label } from "@/lib/format";
 import { RlOneClient } from "@/rpc-client";
@@ -22,7 +22,7 @@ function SequencesPage() {
   return (
     <Page
       title="Document numbers"
-      description="The number each document series hands out next. Numbers are gap-free: each is taken inside the transaction that writes the document."
+      description="The number each document series hands out next. Numbers are never skipped or reused."
     >
       <Section title="Series">
         <QueryView atom={atom}>
@@ -31,10 +31,6 @@ function SequencesPage() {
           )}
         </QueryView>
       </Section>
-      <ReadOnlyNote>
-        View only. Raising a series (setNumberSequence) is for cut-over from OrderlineBOX, so
-        numbering continues where it left off; it goes through the API and never lowers a number.
-      </ReadOnlyNote>
     </Page>
   );
 }

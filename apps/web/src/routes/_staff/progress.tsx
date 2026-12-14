@@ -181,7 +181,7 @@ function ProgressPage() {
 
       <Section
         title="By area"
-        description="Phase 1 programs only. Screen means staff can see it; most screens still leave changes to the backend until their forms are built, and the gaps say so."
+        description="Phase 1 programs only. The gaps column lists what each one still lacks."
       >
         <div className="mb-4 flex flex-wrap gap-4 text-xs">
           {levels.map((l) => (

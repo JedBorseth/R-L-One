@@ -593,7 +593,7 @@ export function AddressesTab({
             <EmptyMessage
               icon={MapPinIcon}
               title="No delivery addresses"
-              description="Goods go to the account's own address until one is added."
+              description="Goods go to the account's own address."
             />
           </Panel>
         ) : (

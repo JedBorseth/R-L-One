@@ -89,8 +89,7 @@ export function EditCustomerSheet({ customer }: { readonly customer: Customer })
         <SheetHeader className="border-b px-6 py-5">
           <SheetTitle>Edit {customer.name}</SheetTitle>
           <SheetDescription>
-            Account <span className="font-mono">{customer.code}</span>. Changes save when you press
-            Save.
+            Account <span className="font-mono">{customer.code}</span>
           </SheetDescription>
         </SheetHeader>
         {open && <EditCustomerFields customer={customer} onDone={() => setOpen(false)} />}

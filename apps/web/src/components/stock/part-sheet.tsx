@@ -161,7 +161,7 @@ function Pallets({ partId }: { readonly partId: number }) {
                 <EmptyMessage
                   icon={LayersIcon}
                   title="No pallets on hand"
-                  description="Stock received, produced or adjusted in lands on a pallet."
+                  description="Pallets show here when stock is received, made or added by an adjustment."
                 />
               </div>
             ) : (
