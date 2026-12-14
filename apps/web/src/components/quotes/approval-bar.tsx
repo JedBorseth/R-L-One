@@ -278,7 +278,7 @@ function SubmitButton({
       <Dialog open={open} onOpenChange={setOpen}>
         <DialogContent className="sm:max-w-lg">
           <DialogHeader>
-            <DialogTitle>Submit quote {quote.quoteNo} for approval</DialogTitle>
+            <DialogTitle>Submit quote {quote.reference} for approval</DialogTitle>
             <DialogDescription>
               An approver checks the prices and margins, then approves it or sends it back with
               comments. You'll see the answer on the quote.
@@ -333,7 +333,7 @@ function SubmitForm({
       toast.success(
         q.approvalStatus === "approved"
           ? "Auto-approved: under the approval limit"
-          : `Quote ${quote.quoteNo} submitted for approval`,
+          : `Quote ${quote.reference} submitted for approval`,
       );
       onChanged(q);
       onClose();
@@ -428,7 +428,7 @@ function WithdrawButton({
     });
     setPending(false);
     if (Exit.isSuccess(exit)) {
-      toast.success(`Quote ${quote.quoteNo} withdrawn from approval`);
+      toast.success(`Quote ${quote.reference} withdrawn from approval`);
       onChanged(exit.value);
       return;
     }

@@ -474,7 +474,7 @@ layer(testLayer(CustomerHandlers))("customer RPCs", (it) => {
 });
 
 describe("schema", () => {
-  it("has every customer RPC", () => expect(CustomerRpcs.requests.size).toBe(19));
+  it("has every customer RPC", () => expect(CustomerRpcs.requests.size).toBe(20));
   it("assigns CRM tasks to staff emails only", () => {
     expect(Schema.is(StaffEmail)("zz-rep@rlpackaging.ca")).toBe(true);
     expect(Schema.is(StaffEmail)("someone@example.com")).toBe(false);

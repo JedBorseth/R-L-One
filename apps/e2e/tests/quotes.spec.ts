@@ -7,6 +7,7 @@ import {
   newQuote,
   openQuote,
   quoteNoOf,
+  referenceOf,
   retirePriceBook,
   testCode,
 } from "./quotes-helpers.ts";
@@ -34,7 +35,7 @@ test("lists quotes by tab and search and opens one", async ({ page, request }) =
   await page.goto("/quotes");
   await expect(page.getByRole("heading", { name: "Quotes", level: 1 })).toBeVisible();
   await page.getByRole("textbox", { name: "Search" }).fill(title);
-  const row = page.getByRole("row").filter({ hasText: String(quote.quoteNo) });
+  const row = page.getByRole("row").filter({ hasText: quote.reference });
   await expect(row).toBeVisible();
   await expect(row).toContainText(customer.name);
   await expect(row).toContainText("Partitions");
@@ -67,8 +68,9 @@ test("prices a slotted box live as it is edited, and saves it", async ({ page, r
   await expect(page.getByRole("combobox", { name: "Customer" })).toContainText(customer.name);
   await page.getByRole("button", { name: /^Slotted boxes/ }).click();
   await expect(page).toHaveURL(/\/quotes\/\d+$/);
-  const quoteNo = quoteNoOf(page);
-  await expect(page.getByRole("heading", { level: 1, name: `Quote ${quoteNo}` })).toBeVisible();
+  const reference = await referenceOf(page);
+  // The customer's letters, not XXX: the customer was picked first.
+  expect(reference).not.toMatch(/^XXX/);
   await expect(page.getByRole("combobox", { name: "Customer" })).toContainText(customer.name);
   await expect(page.getByRole("button", { name: "Saved" })).toBeDisabled();
 
@@ -115,7 +117,7 @@ test("prices a slotted box live as it is edited, and saves it", async ({ page, r
 
   await page.getByRole("textbox", { name: "Title: what is it?" }).fill("ZZ shipper");
   await page.keyboard.press("ControlOrMeta+s");
-  await expect(page.getByText(`Quote ${quoteNo} saved`)).toBeVisible();
+  await expect(page.getByText(`Quote ${reference} saved`)).toBeVisible();
   await expect(page.getByRole("button", { name: "Saved" })).toBeDisabled();
   await expect(page.getByText("Unsaved changes")).toHaveCount(0);
 
@@ -193,18 +195,20 @@ test("duplicates a quote", async ({ page, request }) => {
     customerCode: customer.code,
     title,
   });
-  await openQuote(page, quote.quoteNo);
+  await openQuote(page, quote);
   await page.getByRole("button", { name: "More actions" }).click();
   await page.getByRole("menuitem", { name: "Duplicate" }).click();
-  await expect(page.getByText(/^Copied to quote \d+$/)).toBeVisible();
+  await expect(page.getByText(/^Copied to quote [A-Z]{3}\d{4,}$/)).toBeVisible();
   await expect(page).not.toHaveURL(new RegExp(`/quotes/${quote.quoteNo}$`));
-  const copyNo = quoteNoOf(page);
-  await expect(page.getByRole("heading", { level: 1, name: `Quote ${copyNo}` })).toBeVisible();
+  const copy = await referenceOf(page);
+  // Same customer, same letters, the next number.
+  expect(copy.slice(0, 3)).toBe(quote.reference.slice(0, 3));
+  expect(quoteNoOf(page)).toBeGreaterThan(quote.quoteNo);
   await expect(page.getByRole("textbox", { name: "Title: what is it?" })).toHaveValue(
     `Copy of ${title}`,
   );
   await expect(page.getByRole("combobox", { name: "Customer" })).toContainText(customer.name);
-  await expect(page.getByText(`Copied from quote ${quote.quoteNo}`)).toBeVisible();
+  await expect(page.getByText(`Copied from quote ${quote.reference}`)).toBeVisible();
 });
 
 test("the requirements page starts from the template and keeps what is typed", async ({
@@ -212,7 +216,7 @@ test("the requirements page starts from the template and keeps what is typed", a
   request,
 }) => {
   const quote = await newQuote(request, { quoteType: "partition" });
-  await openQuote(page, quote.quoteNo);
+  await openQuote(page, quote);
   const requirements = page.getByRole("complementary");
   await requirements.getByRole("button", { name: "Customer requirements template" }).click();
   await expect(requirements.getByRole("textbox", { name: "Heading 3" }).nth(1)).toHaveValue(
@@ -239,7 +243,7 @@ test("asks before leaving unsaved changes, and can save on the way out", async (
   request,
 }) => {
   const quote = await newQuote(request, { quoteType: "partition" });
-  await openQuote(page, quote.quoteNo);
+  await openQuote(page, quote);
   await page.getByRole("textbox", { name: "Title: what is it?" }).fill("ZZ leaving");
   await page.getByRole("link", { name: "All quotes" }).click();
   const dialog = page.getByRole("dialog", { name: "Leave without saving?" });
@@ -248,17 +252,17 @@ test("asks before leaving unsaved changes, and can save on the way out", async (
   await page.getByRole("link", { name: "All quotes" }).click();
   await dialog.getByRole("button", { name: "Save and leave" }).click();
   await expect(page).toHaveURL(/\/quotes$/);
-  await openQuote(page, quote.quoteNo);
+  await openQuote(page, quote);
   await expect(page.getByRole("textbox", { name: "Title: what is it?" })).toHaveValue("ZZ leaving");
 });
 
 test("deletes a draft that was never sent", async ({ page, request }) => {
   const quote = await newQuote(request, { quoteType: "partition" });
-  await openQuote(page, quote.quoteNo);
+  await openQuote(page, quote);
   await page.getByRole("button", { name: "More actions" }).click();
   await page.getByRole("menuitem", { name: "Delete draft" }).click();
   await page
-    .getByRole("dialog", { name: `Delete quote ${quote.quoteNo}?` })
+    .getByRole("dialog", { name: `Delete quote ${quote.reference}?` })
     .getByRole("button", { name: "Delete quote" })
     .click();
   await expect(page).toHaveURL(/\/quotes$/);

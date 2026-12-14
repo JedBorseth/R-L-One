@@ -66,7 +66,7 @@ export function ConvertQuoteDialog({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-xl">
         <DialogHeader>
-          <DialogTitle>Convert quote {quote.quoteNo} to a spec</DialogTitle>
+          <DialogTitle>Convert quote {quote.reference} to a spec</DialogTitle>
           <DialogDescription>
             The spec gets the description, sizes, route and the price breaks you pick (prices
             pinned). You can also raise the customer's order for one break.
@@ -161,7 +161,7 @@ function ConvertForm({
     setPending(false);
     if (Exit.isSuccess(exit)) {
       const r = exit.value;
-      toast.success(`Quote ${quote.quoteNo} converted`, {
+      toast.success(`Quote ${quote.reference} converted`, {
         description: (
           <span className="flex flex-wrap gap-x-3">
             <Link

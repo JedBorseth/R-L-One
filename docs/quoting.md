@@ -126,11 +126,36 @@ lands on real machines.
 
 ### Quotes
 
-A quote has a number (sequence `quote`, from 10001), a type, a customer (optional while
+A quote has a number (see "Quote numbers" below), a type, a customer (optional while
 drafting), a title, inputs, results, manual price overrides keyed by quantity, notes for the
 customer and for staff, a requirements page (blocks), a status (`draft`, `sent`, `won`, `lost`)
 and an approval status (`none`, `submitted`, `approved`, `changes`, `rejected`). `quote_events`
 records each step with who and when.
+
+**Quote numbers** (rl-erp CONTRACT-10 round 22). A quote number is the customer's three
+letters + one sequence every customer shares, padded to at least four digits: CPP0001, then
+AWP0002, then CPP0003 (CPP12345 past 9999). With no customer yet the letters are XXX.
+
+- `quotes.quote_no` is the shared sequence (`number_sequences` row `quote`, restarted at 1 by
+  `20261217000000_quote_codes.sql`) and stays the key in URLs and RPCs. A new number skips
+  any number an older quote holds.
+- `quotes.quote_code` holds the letters the quote shows, and the generated column
+  `quotes.reference` the whole number (`reference` on `QuoteSummary`; `quoteReference()` in
+  `packages/domain/src/QuoteNumber.ts` formats it the same way). Every screen, toast, event
+  note, spec reference and customer copy shows `reference`; `listQuotes` search matches it
+  (CPP0001, CPP, 0001 or 1, the exact quote first).
+- The letters follow the customer while the quote is a draft (create, save, duplicate,
+  reopen, and a change to the customer's code) and stay once it is sent, won or lost.
+- A customer's letters are its **quote code** (`customers.quote_code`, "Quote code (3
+  letters)" in the customer editor): three letters A-Z, not XXX, used by no other customer as
+  its code or on its quotes (`ValidationFailed`, `QuoteCodeTaken`). A customer with none gets
+  one with its first quote, as rl-erp picks it: the letters on its latest quote, else one
+  suggested from its name (`suggestQuoteCode()`: each word's first letter, all of a short
+  acronym's, so "CP Packaging" is CPP; never a code in use). RL One keeps the picked code on
+  the customer, so the unique index guards it and staff see it; `suggestQuoteCode` (RPC)
+  previews it. `QuoteCodes` (`apps/server/src/shared/`) picks and checks codes under an
+  advisory lock.
+- Quotes made before quote codes keep their bare numbers (10001) and never take letters.
 
 **Approval.** With `approval.required = "all"` and at least one approver named, a quote needs
 approval unless its author is an approver or its largest break total is under
@@ -200,7 +225,7 @@ be printed for each customer.
 
 - Engine tests: `cd packages/domain && npx vitest run test/quoting/`. Server tests:
   `apps/server/test/quoting-*.test.ts` (need the database). Browser tests:
-  `apps/e2e/tests/{quotes,quotes-workflow,quote-stock-sheets,board-prices,quoting-rates,price-increases}.spec.ts`;
+  `apps/e2e/tests/{quotes,quotes-workflow,quote-numbers,quote-stock-sheets,board-prices,quoting-rates,price-increases}.spec.ts`;
   the approval and rates specs change the shared quoting settings and put them back afterwards.
 - Changing an engine's maths: compare with rl-erp first. Run its legacy JS in Node (a `vm`
   context with a stub `window`, `ERP.ui` and `ERP.store`) on a handful of inputs, outside the

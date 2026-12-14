@@ -69,7 +69,8 @@ Old programs: `SLPm010`, `PCKm006`, `PCKm008`, `SLPm011`, `PCKm015`, `PCKt001na`
 | --- | --- |
 | `listCustomers` | Search by code/name/postcode; filter by account type (customer/prospect), rep, inactive. |
 | `getCustomer` | Full account: address (with city, region, country), codes, credit, tax, delivery restrictions, notes, and the last contact, quote and order dates (derived, never typed). |
-| `createCustomer`, `updateCustomer` | Create (code must be free) and patch an account. |
+| `createCustomer`, `updateCustomer` | Create (code must be free) and patch an account, including its quote code (the three letters on its quote numbers: unique, not XXX). |
+| `suggestQuoteCode` | The letters the customer's next quote takes: its quote code, else the letters on its latest quote, else a free code suggested from its name. |
 | `renameCustomer` | Change an account code; every record that names it follows. |
 | `convertProspect` | Turn a prospect into a customer account. |
 | `listContacts`, `createContact`, `updateContact`, `deleteContact` | Contacts (surrogate ids, so renames are edits). |

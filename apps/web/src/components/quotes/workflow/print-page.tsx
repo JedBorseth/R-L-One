@@ -32,7 +32,14 @@ export {
  * quoting context, the approval gate and the toolbar. OWNER: quote workflow web agent.
  */
 
-export function BackToQuote({ quoteNo }: { readonly quoteNo: number }) {
+export function BackToQuote({
+  quoteNo,
+  reference,
+}: {
+  readonly quoteNo: number;
+  /** The quote number as shown (CPP0001), once the quote has loaded. */
+  readonly reference?: string | undefined;
+}) {
   return (
     <Link
       to="/quotes/$quoteNo"
@@ -40,7 +47,7 @@ export function BackToQuote({ quoteNo }: { readonly quoteNo: number }) {
       className="text-muted-foreground hover:text-foreground inline-flex items-center gap-1 text-sm"
     >
       <ArrowLeftIcon className="size-3.5" />
-      Quote {quoteNo}
+      Quote {reference ?? quoteNo}
     </Link>
   );
 }
@@ -72,13 +79,13 @@ export function MarkSentButton({ quotes }: { readonly quotes: ReadonlyArray<Quot
         payload: { quoteNo: q.quoteNo, status: "sent" },
         reactivityKeys: quoteWorkflowKeys(q.quoteNo),
       });
-      if (Exit.isFailure(exit)) failed.push(`${q.quoteNo}: ${describeExit(exit)}`);
+      if (Exit.isFailure(exit)) failed.push(`${q.reference}: ${describeExit(exit)}`);
     }
     setPending(false);
     if (failed.length === 0) {
       toast.success(
         drafts.length === 1
-          ? `Quote ${drafts[0]?.quoteNo} marked sent`
+          ? `Quote ${drafts[0]?.reference} marked sent`
           : `${drafts.length} quotes marked sent`,
       );
     } else {
@@ -101,8 +108,8 @@ export function printBlockers(quotes: ReadonlyArray<Quote>): ReadonlyArray<strin
   if (unapproved.length > 0) {
     out.push(
       unapproved.length === 1
-        ? `Quote ${unapproved[0]?.quoteNo} needs approval before it goes to the customer. Submit it for approval first.`
-        : `Quotes ${unapproved.map((q) => q.quoteNo).join(", ")} need approval before they go to the customer.`,
+        ? `Quote ${unapproved[0]?.reference} needs approval before it goes to the customer. Submit it for approval first.`
+        : `Quotes ${unapproved.map((q) => q.reference).join(", ")} need approval before they go to the customer.`,
     );
   }
   const customers = new Set(quotes.map((q) => q.customerCode ?? ""));

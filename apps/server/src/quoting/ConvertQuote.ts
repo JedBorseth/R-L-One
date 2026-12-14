@@ -109,7 +109,7 @@ export class ConvertQuote extends Context.Service<
         const result = yield* Effect.gen(function* () {
           const locked = yield* quotes.lock(input.quoteNo);
           const { row } = locked;
-          const key = String(row.quoteNo);
+          const key = row.reference;
           const refuse = (message: string) =>
             Effect.fail(new InvalidState({ entity: "Quote", key, message }));
           if (row.specId !== null) {
@@ -224,7 +224,7 @@ export class ConvertQuote extends Context.Service<
 
           const boardLabel = draft?.boardLabel ?? run.description.boardLabel;
           const notes: Array<string> = [
-            `From quote ${row.quoteNo}${row.title ? `: ${row.title}` : ""}`,
+            `From quote ${row.reference}${row.title ? `: ${row.title}` : ""}`,
           ];
           if (draft?.style) notes.push(`Style: ${draft.style}`);
           if (boardLabel) notes.push(`Board: ${boardLabel}`);
@@ -257,7 +257,7 @@ export class ConvertQuote extends Context.Service<
           const spec = yield* specs.create({
             customerCode: row.customerCode,
             description,
-            altRef: `Quote ${row.quoteNo}`,
+            altRef: `Quote ${row.reference}`,
             contactId: row.contactId,
             length16ths: sixteenths(draft?.lengthIn ?? run.description.dims?.length ?? 0),
             width16ths: sixteenths(draft?.widthIn ?? run.description.dims?.width ?? 0),

@@ -70,6 +70,10 @@ export const customerActivitiesAtom = (code: CustomerCode) =>
     { reactivityKeys: [customerKeys(code).activities] },
   );
 
+/** The letters the customer's next quote takes (its quote code, or one picked for it). */
+export const quoteCodeSuggestionAtom = (code: CustomerCode) =>
+  RlOneClient.query("suggestQuoteCode", { code }, { reactivityKeys: [customerKeys(code).record] });
+
 export const createCustomerMutation = RlOneClient.mutation("createCustomer");
 export const updateCustomerMutation = RlOneClient.mutation("updateCustomer");
 export const createContactMutation = RlOneClient.mutation("createContact");

@@ -80,6 +80,8 @@ export async function newPriceBook(request: APIRequestContext) {
 
 export interface QuoteRef {
   readonly quoteNo: number;
+  /** The quote number as shown: the customer's letters + the sequence (CPP0001). */
+  readonly reference: string;
 }
 
 /** A quote made through the RPC (a partition prices without a board price book). */
@@ -91,13 +93,22 @@ export async function newQuote(
 }
 
 /** Opens a quote's editor and waits for it to load. */
-export async function openQuote(page: Page, quoteNo: number) {
-  await page.goto(`/quotes/${quoteNo}`);
-  await expect(page.getByRole("heading", { level: 1, name: `Quote ${quoteNo}` })).toBeVisible();
+export async function openQuote(page: Page, quote: QuoteRef) {
+  await page.goto(`/quotes/${quote.quoteNo}`);
+  await expect(
+    page.getByRole("heading", { level: 1, name: `Quote ${quote.reference}` }),
+  ).toBeVisible();
 }
 
-/** The number of the quote the editor shows. */
+/** The number of the quote the editor shows (its key in the URL). */
 export const quoteNoOf = (page: Page) => Number(new URL(page.url()).pathname.split("/").pop());
+
+/** The quote number the editor's heading shows, once it shows one (CPP0001, XXX0002). */
+export async function referenceOf(page: Page) {
+  const heading = page.getByRole("heading", { level: 1, name: /^Quote [A-Z]{3}\d{4,}$/ });
+  await expect(heading).toBeVisible();
+  return ((await heading.textContent()) ?? "").replace(/^Quote/, "").trim();
+}
 
 /** Deactivates a test price book so it leaves the quote editor's board picker. */
 export async function retirePriceBook(request: APIRequestContext, code: string) {

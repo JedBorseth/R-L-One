@@ -149,12 +149,12 @@ function ItemsBar({ quotes }: { readonly quotes: ReadonlyArray<Quote> }) {
               className="mr-1 font-mono text-[12.5px] font-medium hover:underline"
               title={q.title}
             >
-              {q.quoteNo}
+              {q.reference}
             </Link>
             <Button
               variant="ghost"
               size="icon-xs"
-              aria-label={`Move quote ${q.quoteNo} earlier`}
+              aria-label={`Move quote ${q.reference} earlier`}
               disabled={i === 0}
               onClick={() => move(i, -1)}
             >
@@ -163,7 +163,7 @@ function ItemsBar({ quotes }: { readonly quotes: ReadonlyArray<Quote> }) {
             <Button
               variant="ghost"
               size="icon-xs"
-              aria-label={`Move quote ${q.quoteNo} later`}
+              aria-label={`Move quote ${q.reference} later`}
               disabled={i === quotes.length - 1}
               onClick={() => move(i, 1)}
             >
@@ -172,7 +172,7 @@ function ItemsBar({ quotes }: { readonly quotes: ReadonlyArray<Quote> }) {
             <Button
               variant="ghost"
               size="icon-xs"
-              aria-label={`Remove quote ${q.quoteNo}`}
+              aria-label={`Remove quote ${q.reference}`}
               disabled={quotes.length === 1}
               onClick={() => void go(nos.filter((n) => n !== q.quoteNo))}
             >
@@ -202,7 +202,7 @@ function AddQuote({
   // As in rl-erp's builder: open quotes of this customer that are cleared for the customer.
   const options = result.value
     .filter((q) => !exclude.includes(q.quoteNo) && !q.needsApproval && q.status !== "lost")
-    .sort((a, b) => b.quoteNo - a.quoteNo);
+    .sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime());
   if (options.length === 0) {
     return (
       <p className="text-muted-foreground text-sm">
@@ -218,7 +218,7 @@ function AddQuote({
       <SelectContent>
         {options.map((q) => (
           <SelectItem key={q.quoteNo} value={String(q.quoteNo)}>
-            {q.quoteNo} · {q.title || q.description || "Untitled"} ({q.status})
+            {q.reference} · {q.title || q.description || "Untitled"} ({q.status})
           </SelectItem>
         ))}
       </SelectContent>

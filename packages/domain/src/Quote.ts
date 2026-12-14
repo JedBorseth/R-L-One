@@ -16,6 +16,7 @@ import {
   UnknownReference,
   ValidationFailed,
 } from "./Common.ts";
+import { QuoteCode } from "./QuoteNumber.ts";
 import { SpecNo } from "./Spec.ts";
 
 /**
@@ -330,6 +331,10 @@ export const QuoteEventAction = Schema.Literals([
 ]);
 export type QuoteEventAction = typeof QuoteEventAction.Type;
 
+/**
+ * The quote's place in the sequence every customer shares, and its key in URLs. Staff and
+ * customers see `reference` (QuoteNumber.ts).
+ */
 export const QuoteNo = PositiveInt;
 
 /** One block of the requirements page (Notion-style). Plain text only. */
@@ -367,6 +372,14 @@ export class QuoteEvent extends Schema.Class<QuoteEvent>("QuoteEvent")({
 
 const QuoteSummaryFields = {
   quoteNo: QuoteNo,
+  /**
+   * The letters stamped on the quote: the customer's quote code (XXX with no customer). They
+   * follow the customer while the quote is a draft and stay once it is sent, won or lost.
+   * Null on quotes numbered before quote codes.
+   */
+  quoteCode: Schema.NullOr(QuoteCode),
+  /** The quote number as shown: letters + the number padded to 4 digits (CPP0001). */
+  reference: Schema.String,
   quoteType: QuoteTypeId,
   customerCode: Schema.NullOr(AccountCode),
   customerName: Schema.NullOr(Schema.String),
@@ -424,7 +437,10 @@ export const QuoteFilter = Schema.Struct({
   mine: Schema.optionalKey(Schema.Boolean),
   /** Only quotes waiting for the signed-in user's approval. */
   awaitingMyApproval: Schema.optionalKey(Schema.Boolean),
-  /** Quote number, title, description or customer contains. */
+  /**
+   * Quote number (CPP0001, CPP, 0001 or 1: an exact number comes first), or title,
+   * description or customer contains.
+   */
   search: Schema.optionalKey(Schema.String),
   from: Schema.optionalKey(IsoDate),
   to: Schema.optionalKey(IsoDate),

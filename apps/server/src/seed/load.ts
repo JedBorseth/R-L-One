@@ -393,6 +393,15 @@ export const loadSeed = Effect.gen(function* () {
     yield* sql`
       UPDATE customers SET created_at = ${at(createdOn, 11)} WHERE code = ${customer.code}
     `.pipe(Effect.orDie);
+    // Made-up quote letters (ZZA, ZZB, ...), so seeded quotes read ZZA0001 and never take
+    // letters a real customer might want. Letters a test customer already took are skipped:
+    // that customer's first quote picks from its name instead.
+    yield* client
+      .updateCustomer({
+        code: account(customer.code),
+        quoteCode: `ZZ${String.fromCharCode(65 + (customers.indexOf(customer) % 26))}`,
+      })
+      .pipe(Effect.catchTag("QuoteCodeTaken", () => Effect.void));
     for (let i = 0; i < (random.chance(0.5) ? 2 : 1); i++) {
       const [forename, surname] = contactName();
       const contact = yield* client.createContact({
