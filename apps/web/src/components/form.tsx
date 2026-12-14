@@ -2,7 +2,14 @@ import { createFormHook, createFormHookContexts } from "@tanstack/react-form";
 import { Loader2Icon } from "lucide-react";
 import type { ComponentProps, ReactNode } from "react";
 import { Button } from "@/components/ui/button";
-import { Field, FieldDescription, FieldError, FieldLabel } from "@/components/ui/field";
+import { Checkbox } from "@/components/ui/checkbox";
+import {
+  Field,
+  FieldContent,
+  FieldDescription,
+  FieldError,
+  FieldLabel,
+} from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import {
   Select,
@@ -182,6 +189,38 @@ function SelectField({
   );
 }
 
+/** A yes/no setting: a checkbox with its label beside it. */
+function CheckboxField({
+  label,
+  description,
+  className,
+}: {
+  readonly label: ReactNode;
+  readonly description?: ReactNode | undefined;
+  readonly className?: string | undefined;
+}) {
+  const field = useFieldContext<boolean>();
+  return (
+    <Field orientation="horizontal" className={className}>
+      <Checkbox
+        id={field.name}
+        name={field.name}
+        checked={field.state.value ?? false}
+        onCheckedChange={(checked) => {
+          field.handleChange(checked === true);
+          field.handleBlur();
+        }}
+      />
+      <FieldContent>
+        <FieldLabel htmlFor={field.name} className="font-normal">
+          {label}
+        </FieldLabel>
+        {description && <FieldDescription>{description}</FieldDescription>}
+      </FieldContent>
+    </Field>
+  );
+}
+
 function SubmitButton({
   children,
   ...props
@@ -202,6 +241,6 @@ function SubmitButton({
 export const { useAppForm, withForm } = createFormHook({
   fieldContext,
   formContext,
-  fieldComponents: { TextField, NumberField, TextareaField, SelectField },
+  fieldComponents: { TextField, NumberField, TextareaField, SelectField, CheckboxField },
   formComponents: { SubmitButton },
 });

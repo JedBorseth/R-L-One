@@ -1,0 +1,60 @@
+import { expect, test } from "@playwright/test";
+import { STAFF_STATE } from "./auth.ts";
+import { testCode } from "./quotes-helpers.ts";
+
+test.use({ storageState: STAFF_STATE });
+
+test("adds a machine, changes it and retires it", async ({ page }) => {
+  const code = testCode(6);
+  await page.goto("/setup/machines");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Machines");
+  await expect(page.locator('[aria-busy="true"]')).toHaveCount(0);
+
+  await page.getByRole("button", { name: "New machine" }).click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByLabel("Code").fill(code);
+  await dialog.getByLabel("Description").fill("ZZ test gluer");
+  await dialog.getByLabel("Run speed (/h)").fill("1500");
+  await dialog.getByLabel("Crew").fill("3");
+  await dialog.getByLabel("Labour").fill("70");
+  await dialog.getByLabel("Gluer").check();
+  await dialog.getByLabel("Planned on").click();
+  await page.getByRole("option", { name: "Its own line on the board" }).click();
+  await dialog.getByRole("button", { name: "Add machine" }).click();
+  await expect(dialog).toBeHidden();
+
+  const row = page.getByRole("row").filter({ hasText: code });
+  await expect(row).toContainText("ZZ test gluer");
+  await expect(row).toContainText("1,500");
+  await expect(row).toContainText("Gluer");
+  await expect(row).toContainText("Self");
+
+  await row.getByRole("button", { name: `Edit ${code}` }).click();
+  await expect(dialog.getByLabel("Run speed (/h)")).toHaveValue("1500");
+  await dialog.getByLabel("Run speed (/h)").fill("1750");
+  await dialog.getByLabel("Setup (min)").fill("45");
+  await dialog.getByRole("button", { name: "Save machine" }).click();
+  await expect(dialog).toBeHidden();
+  await expect(row).toContainText("1,750");
+  await expect(row).toContainText("45");
+
+  await row.getByRole("button", { name: `Edit ${code}` }).click();
+  await dialog.getByLabel("Active").uncheck();
+  await dialog.getByRole("button", { name: "Save machine" }).click();
+  await expect(dialog).toBeHidden();
+  await expect(row).toHaveCount(0);
+});
+
+test("refuses a machine code that is taken", async ({ page }) => {
+  const code = testCode(6);
+  await page.goto("/setup/machines");
+  await expect(page.locator('[aria-busy="true"]')).toHaveCount(0);
+  const dialog = page.getByRole("dialog");
+  for (const attempt of [1, 2]) {
+    await page.getByRole("button", { name: "New machine" }).click();
+    await dialog.getByLabel("Code").fill(code);
+    await dialog.getByLabel("Description").fill(`ZZ duplicate ${attempt}`);
+    await dialog.getByRole("button", { name: "Add machine" }).click();
+  }
+  await expect(dialog.getByRole("alert")).toContainText(`Machine ${code} already exists`);
+});

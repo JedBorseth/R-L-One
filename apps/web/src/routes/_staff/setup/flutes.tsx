@@ -1,15 +1,19 @@
 import type { Flute } from "@rl-one/domain";
 import { createFileRoute } from "@tanstack/react-router";
+import { PlusIcon } from "lucide-react";
+import { useState } from "react";
 import { type Column, DataTable } from "@/components/data-table";
 import { Page, Section } from "@/components/page";
 import { QueryView } from "@/components/query-view";
+import { FluteDialog } from "@/components/setup/flute-dialog";
 import { StatusBadge } from "@/components/status-badge";
+import { Button } from "@/components/ui/button";
 import { inches, qty, text } from "@/lib/format";
-import { RlOneClient } from "@/rpc-client";
+import { flutesAtom } from "@/rpc/setup";
 
 export const Route = createFileRoute("/_staff/setup/flutes")({ component: FlutesPage });
 
-const columns: ReadonlyArray<Column<Flute>> = [
+const baseColumns: ReadonlyArray<Column<Flute>> = [
   { header: "Code", cell: (f) => <span className="font-mono">{f.code}</span> },
   { header: "Description", cell: (f) => text(f.description) },
   { header: "Glue flap", cell: (f) => inches(f.glueFlap16ths), numeric: true },
@@ -19,14 +23,43 @@ const columns: ReadonlyArray<Column<Flute>> = [
 ];
 
 function FlutesPage() {
-  const atom = RlOneClient.query("listFlutes", { includeInactive: true });
+  const [dialog, setDialog] = useState<{ flute: Flute | null } | null>(null);
+
+  const columns: ReadonlyArray<Column<Flute>> = [
+    ...baseColumns,
+    {
+      header: "",
+      cell: (f) => (
+        <Button
+          variant="outline"
+          size="sm"
+          aria-label={`Edit ${f.code}`}
+          onClick={() => setDialog({ flute: f })}
+        >
+          Edit
+        </Button>
+      ),
+    },
+  ];
+
   return (
     <Page
       title="Flutes"
       description="Flute types with their glue flap, thickness and stack height."
+      actions={
+        <Button size="sm" className="h-8" onClick={() => setDialog({ flute: null })}>
+          <PlusIcon />
+          New flute
+        </Button>
+      }
     >
+      <FluteDialog
+        open={dialog !== null}
+        flute={dialog?.flute ?? null}
+        onOpenChange={(open) => !open && setDialog(null)}
+      />
       <Section title="Flutes">
-        <QueryView atom={atom}>
+        <QueryView atom={flutesAtom}>
           {(rows) => (
             <DataTable
               rows={rows}

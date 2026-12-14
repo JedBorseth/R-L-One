@@ -1,12 +1,17 @@
 import { type Machine, MachineCapability } from "@rl-one/domain";
 import { createFileRoute } from "@tanstack/react-router";
 import * as Schema from "effect/Schema";
+import { PlusIcon } from "lucide-react";
+import { useState } from "react";
 import { type Column, DataTable } from "@/components/data-table";
 import { CheckboxFilter, FilterBar, SelectFilter } from "@/components/filters";
 import { Page, Section } from "@/components/page";
 import { QueryView } from "@/components/query-view";
+import { MachineDialog, type MachineDialogTarget } from "@/components/setup/machine-dialog";
 import { StatusBadge } from "@/components/status-badge";
+import { Button } from "@/components/ui/button";
 import { label, money, qty, text } from "@/lib/format";
+import { machinesKey } from "@/rpc/setup";
 import { RlOneClient } from "@/rpc-client";
 
 const MachinesSearch = Schema.Struct({
@@ -19,7 +24,7 @@ export const Route = createFileRoute("/_staff/setup/machines")({
   component: MachinesPage,
 });
 
-const columns: ReadonlyArray<Column<Machine>> = [
+const baseColumns: ReadonlyArray<Column<Machine>> = [
   { header: "Code", cell: (m) => <span className="font-mono">{m.code}</span> },
   { header: "Description", cell: (m) => text(m.description) },
   { header: "Operation", cell: (m) => text(m.operationCode) },
@@ -49,16 +54,46 @@ function MachinesPage() {
   const setSearch = (patch: Partial<typeof search>) =>
     navigate({ search: (prev) => ({ ...prev, ...patch }), replace: true });
 
-  const atom = RlOneClient.query("listMachines", {
-    ...(search.capability ? { capability: search.capability } : {}),
-    ...(search.inactive ? { includeInactive: true } : {}),
-  });
+  const [dialog, setDialog] = useState<MachineDialogTarget | null>(null);
+
+  const atom = RlOneClient.query(
+    "listMachines",
+    {
+      ...(search.capability ? { capability: search.capability } : {}),
+      ...(search.inactive ? { includeInactive: true } : {}),
+    },
+    { reactivityKeys: [machinesKey] },
+  );
+
+  const columns: ReadonlyArray<Column<Machine>> = [
+    ...baseColumns,
+    {
+      header: "",
+      cell: (m) => (
+        <Button
+          variant="outline"
+          size="sm"
+          aria-label={`Edit ${m.code}`}
+          onClick={() => setDialog({ kind: "edit", code: m.code })}
+        >
+          Edit
+        </Button>
+      ),
+    },
+  ];
 
   return (
     <Page
       title="Machines"
       description="Machines with speeds, crews, rates, capabilities and the planning resource that carries them."
+      actions={
+        <Button size="sm" className="h-8" onClick={() => setDialog({ kind: "new" })}>
+          <PlusIcon />
+          New machine
+        </Button>
+      }
     >
+      <MachineDialog target={dialog} onOpenChange={(open) => !open && setDialog(null)} />
       <Section title="Machines">
         <div className="space-y-4">
           <FilterBar>

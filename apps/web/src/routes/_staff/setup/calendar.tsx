@@ -1,11 +1,20 @@
+import { useAtomSet } from "@effect/atom-react";
 import type { CalendarDay, IsoDate } from "@rl-one/domain";
 import { createFileRoute } from "@tanstack/react-router";
+import * as Exit from "effect/Exit";
 import * as Schema from "effect/Schema";
+import { PlusIcon } from "lucide-react";
+import { useState } from "react";
+import { toast } from "sonner";
 import { type Column, DataTable } from "@/components/data-table";
 import { DateFilter, FilterBar, SearchFilter } from "@/components/filters";
 import { Page, Section } from "@/components/page";
 import { QueryView } from "@/components/query-view";
+import { CalendarDayDialog } from "@/components/setup/calendar-day-dialog";
+import { Button } from "@/components/ui/button";
+import { describeExit } from "@/lib/errors";
 import { addDays, date, qty, text, todayIso } from "@/lib/format";
+import { calendarKey, deleteCalendarDayMutation } from "@/rpc/setup";
 import { RlOneClient } from "@/rpc-client";
 
 const CalendarSearch = Schema.Struct({
@@ -19,7 +28,7 @@ export const Route = createFileRoute("/_staff/setup/calendar")({
   component: CalendarPage,
 });
 
-const columns: ReadonlyArray<Column<CalendarDay>> = [
+const baseColumns: ReadonlyArray<Column<CalendarDay>> = [
   { header: "Day", cell: (d) => date(d.day) },
   {
     header: "Machine",
@@ -40,17 +49,50 @@ function CalendarPage() {
   const machine = search.machine?.trim().toUpperCase();
   const machineCode = machine && /^[A-Z0-9]{1,6}$/.test(machine) ? machine : undefined;
 
-  const atom = RlOneClient.query("listCalendarDays", {
-    ...(machineCode ? { machineCode, includePlant: true } : {}),
-    from: from as IsoDate,
-    to: to as IsoDate,
-  });
+  const atom = RlOneClient.query(
+    "listCalendarDays",
+    {
+      ...(machineCode ? { machineCode, includePlant: true } : {}),
+      from: from as IsoDate,
+      to: to as IsoDate,
+    },
+    { reactivityKeys: [calendarKey] },
+  );
+
+  const [dialog, setDialog] = useState<{ day: CalendarDay | null } | null>(null);
+
+  const columns: ReadonlyArray<Column<CalendarDay>> = [
+    ...baseColumns,
+    {
+      header: "",
+      cell: (d) => (
+        <div className="flex justify-end gap-2">
+          <Button variant="outline" size="sm" onClick={() => setDialog({ day: d })}>
+            Change
+          </Button>
+          <RemoveButton day={d} />
+        </div>
+      ),
+    },
+  ];
 
   return (
     <Page
       title="Production calendar"
       description="Working-hours exceptions: holidays, closed days and overtime, for the plant or one machine. A day without an entry is a normal day."
+      actions={
+        <Button size="sm" className="h-8" onClick={() => setDialog({ day: null })}>
+          <PlusIcon />
+          Set a day
+        </Button>
+      }
     >
+      <CalendarDayDialog
+        open={dialog !== null}
+        day={dialog?.day ?? null}
+        machineCode={machineCode}
+        onOpenChange={(open) => !open && setDialog(null)}
+      />
       <Section title="Exceptions">
         <div className="space-y-4">
           <FilterBar>
@@ -81,5 +123,27 @@ function CalendarPage() {
         </div>
       </Section>
     </Page>
+  );
+}
+
+/** Removes an exception, so the day goes back to normal hours. */
+function RemoveButton({ day }: { readonly day: CalendarDay }) {
+  const remove = useAtomSet(deleteCalendarDayMutation, { mode: "promiseExit" });
+  const [pending, setPending] = useState(false);
+  const onClick = async () => {
+    setPending(true);
+    const exit = await remove({ payload: { id: day.id }, reactivityKeys: [calendarKey] });
+    setPending(false);
+    const who = day.machineCode ?? "the plant";
+    if (Exit.isSuccess(exit)) {
+      toast.success(`${date(day.day)} is a normal day again for ${who}`);
+    } else {
+      toast.error(describeExit(exit) ?? "Could not remove the day.");
+    }
+  };
+  return (
+    <Button variant="ghost" size="sm" onClick={onClick} disabled={pending}>
+      Remove
+    </Button>
   );
 }

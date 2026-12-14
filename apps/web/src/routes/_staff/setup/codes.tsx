@@ -7,6 +7,15 @@ import { type Column, DataTable } from "@/components/data-table";
 import { CheckboxFilter, FilterBar } from "@/components/filters";
 import { Page, Section } from "@/components/page";
 import { ErrorMessage, QueryView } from "@/components/query-view";
+import {
+  type AttributeDraft,
+  AttributeFields,
+  attributeDraftOf,
+  attributeKindOf,
+  buildAttributes,
+  describeAttributes,
+  emptyAttributes,
+} from "@/components/setup/code-attributes";
 import { StatusBadge } from "@/components/status-badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -71,25 +80,14 @@ const CODE_PATTERN = /^[A-Za-z0-9 _./-]{1,20}$/;
 const upsertAtom = RlOneClient.mutation("upsertReferenceCode");
 const setActiveAtom = RlOneClient.mutation("setReferenceCodeActive");
 
-/** Attributes as compact "key: value" pairs. */
-function attributesText(attributes: Readonly<Record<string, unknown>>) {
-  const entries = Object.entries(attributes);
-  if (entries.length === 0) return "—";
-  return entries
-    .map(
-      ([key, value]) =>
-        `${key}: ${typeof value === "object" ? JSON.stringify(value) : String(value)}`,
-    )
-    .join(" · ");
-}
-
 interface Draft {
   code: string;
   description: string;
   sortOrder: string;
+  attributes: AttributeDraft;
 }
 
-const emptyDraft: Draft = { code: "", description: "", sortOrder: "" };
+const emptyDraft: Draft = { code: "", description: "", sortOrder: "", attributes: emptyAttributes };
 
 function CodesPage() {
   const search = Route.useSearch();
@@ -110,8 +108,8 @@ function CodesPage() {
     { header: "Code", cell: (c) => <span className="font-mono">{c.code}</span> },
     { header: "Description", cell: (c) => c.description || "—" },
     {
-      header: "Attributes",
-      cell: (c) => attributesText(c.attributes),
+      header: "Details",
+      cell: (c) => describeAttributes(c.kind, c.attributes),
       className: "text-muted-foreground max-w-xs whitespace-normal text-xs",
     },
     { header: "Sort", cell: (c) => c.sortOrder, numeric: true },
@@ -124,7 +122,12 @@ function CodesPage() {
             variant="outline"
             size="sm"
             onClick={() =>
-              setDraft({ code: c.code, description: c.description, sortOrder: String(c.sortOrder) })
+              setDraft({
+                code: c.code,
+                description: c.description,
+                sortOrder: String(c.sortOrder),
+                attributes: attributeDraftOf(c.attributes),
+              })
             }
           >
             Edit
@@ -238,6 +241,11 @@ function CodeForm({
       setError("Sort order is a whole number.");
       return;
     }
+    const built = buildAttributes(kind, draft.attributes);
+    if ("error" in built) {
+      setError(built.error);
+      return;
+    }
     setError(null);
     setPending(true);
     const exit = await upsert({
@@ -246,6 +254,7 @@ function CodeForm({
         code,
         description: draft.description.trim(),
         ...(sortOrder !== undefined ? { sortOrder } : {}),
+        ...(built.attributes ? { attributes: built.attributes } : {}),
       },
       reactivityKeys: [keys.referenceCodes],
     });
@@ -259,45 +268,57 @@ function CodeForm({
     setDraft(emptyDraft);
   };
 
+  const hasAttributes = attributeKindOf(kind) !== null;
   return (
     <Section
       title="Add or change a code"
-      description="Saving an existing code changes its description and sort order."
+      description={
+        hasAttributes
+          ? "Saving an existing code changes its description, sort order and details."
+          : "Saving an existing code changes its description and sort order."
+      }
     >
-      <form onSubmit={submit} className="flex flex-col gap-4 sm:flex-row sm:items-end">
-        <div className="grid gap-2 sm:w-40">
-          <Label htmlFor="code-code">Code</Label>
-          <Input
-            id="code-code"
-            value={draft.code}
-            onChange={(e) => setDraft({ ...draft, code: e.target.value })}
-          />
-        </div>
-        <div className="grid flex-1 gap-2">
-          <Label htmlFor="code-description">Description</Label>
-          <Input
-            id="code-description"
-            value={draft.description}
-            onChange={(e) => setDraft({ ...draft, description: e.target.value })}
-          />
-        </div>
-        <div className="grid gap-2 sm:w-28">
-          <Label htmlFor="code-sort">Sort order</Label>
-          <Input
-            id="code-sort"
-            inputMode="numeric"
-            value={draft.sortOrder}
-            onChange={(e) => setDraft({ ...draft, sortOrder: e.target.value })}
-          />
-        </div>
-        <Button type="submit" disabled={pending}>
-          Save
-        </Button>
-        {(draft.code || draft.description || draft.sortOrder) && (
-          <Button type="button" variant="ghost" onClick={() => setDraft(emptyDraft)}>
-            Clear
+      <form onSubmit={submit} className="grid gap-4">
+        <div className="flex flex-col gap-4 sm:flex-row sm:items-end">
+          <div className="grid gap-2 sm:w-40">
+            <Label htmlFor="code-code">Code</Label>
+            <Input
+              id="code-code"
+              value={draft.code}
+              onChange={(e) => setDraft({ ...draft, code: e.target.value })}
+            />
+          </div>
+          <div className="grid flex-1 gap-2">
+            <Label htmlFor="code-description">Description</Label>
+            <Input
+              id="code-description"
+              value={draft.description}
+              onChange={(e) => setDraft({ ...draft, description: e.target.value })}
+            />
+          </div>
+          <div className="grid gap-2 sm:w-28">
+            <Label htmlFor="code-sort">Sort order</Label>
+            <Input
+              id="code-sort"
+              inputMode="numeric"
+              value={draft.sortOrder}
+              onChange={(e) => setDraft({ ...draft, sortOrder: e.target.value })}
+            />
+          </div>
+          <Button type="submit" disabled={pending}>
+            Save
           </Button>
-        )}
+          {(draft.code || draft.description || draft.sortOrder) && (
+            <Button type="button" variant="ghost" onClick={() => setDraft(emptyDraft)}>
+              Clear
+            </Button>
+          )}
+        </div>
+        <AttributeFields
+          kind={kind}
+          value={draft.attributes}
+          onChange={(attributes) => setDraft({ ...draft, attributes })}
+        />
       </form>
       {error && (
         <div className="mt-3">
