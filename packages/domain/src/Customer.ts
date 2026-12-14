@@ -55,6 +55,35 @@ export type DeliveryRestriction = typeof DeliveryRestriction.Type;
 
 const DeliveryRestrictions = Schema.Array(DeliveryRestriction);
 
+/** Whether the account trades at home or for export (OrderlineBOX `homeexp`). */
+export const HomeOrExport = Schema.Literals(["home", "export"]);
+export type HomeOrExport = typeof HomeOrExport.Type;
+
+/**
+ * The paperwork recorded before a prospect becomes a customer at its first purchase order
+ * (go-live questionnaire S3): the new customer form and the credit application.
+ */
+export const OnboardingCheck = Schema.Literals(["new_customer_form", "credit_application"]);
+export type OnboardingCheck = typeof OnboardingCheck.Type;
+
+/** One received document: when it came in and who recorded it. */
+export const OnboardingReceipt = Schema.Struct({
+  receivedOn: IsoDate,
+  /** Name of the member of staff who recorded it (null if their account is gone). */
+  recordedBy: Schema.NullOr(Schema.String),
+});
+
+/** Where the account stands on the checks before conversion, and how it was converted. */
+export const CustomerOnboarding = Schema.Struct({
+  newCustomerForm: Schema.NullOr(OnboardingReceipt),
+  creditApplication: Schema.NullOr(OnboardingReceipt),
+  /** When a prospect was converted to this customer account; null if never a prospect. */
+  convertedAt: Schema.NullOr(Schema.Date),
+  convertedBy: Schema.NullOr(Schema.String),
+  /** Staff converted it with a check still missing. */
+  convertedWithoutChecks: Schema.Boolean,
+});
+
 /**
  * Where the account stands with sales. The dates are worked out from the contact log,
  * specs and orders rather than stored on the account (docs/orderline-departures.md,
@@ -80,6 +109,7 @@ export class CustomerSummary extends Schema.Class<CustomerSummary>("CustomerSumm
   phone: Schema.String,
   repCode: Schema.NullOr(Code),
   creditStatus: CreditStatus,
+  cashAccount: Schema.Boolean,
   inactive: Schema.Boolean,
   createdAt: Schema.Date,
 }) {}
@@ -114,6 +144,12 @@ export class Customer extends Schema.Class<Customer>("Customer")({
   emailInvoices: Schema.Boolean,
   paymentTerms: Schema.String,
   altCode: Schema.String,
+  /** Home or export (stored only; go-live questionnaire S7). */
+  homeOrExport: HomeOrExport,
+  /** Pays as it goes rather than on account (stored only; S7). */
+  cashAccount: Schema.Boolean,
+  /** A delivery charge applies to its orders (stored only; how it is charged is open, D3). */
+  applyDeliveryCharge: Schema.Boolean,
   /**
    * The three letters on this customer's quote numbers (CPP0001). Null until staff set one
    * or the customer's first quote picks one from the name (docs/quoting.md, "Quote numbers").
@@ -122,6 +158,7 @@ export class Customer extends Schema.Class<Customer>("Customer")({
   notes: Schema.String,
   inactive: Schema.Boolean,
   sales: CustomerSalesStatus,
+  onboarding: CustomerOnboarding,
   createdAt: Schema.Date,
   updatedAt: Schema.Date,
 }) {}
@@ -129,6 +166,15 @@ export class Customer extends Schema.Class<Customer>("Customer")({
 export class CustomerNotFound extends Schema.TaggedError<CustomerNotFound>()("CustomerNotFound", {
   code: CustomerCode,
 }) {}
+
+/**
+ * Converting a prospect with a check not yet recorded. Retry with `overrideMissingChecks`
+ * to convert anyway; the account then shows it was converted without them.
+ */
+export class ProspectChecksMissing extends Schema.TaggedError<ProspectChecksMissing>()(
+  "ProspectChecksMissing",
+  { code: CustomerCode, missing: Schema.Array(OnboardingCheck) },
+) {}
 
 export class CustomerCodeTaken extends Schema.TaggedError<CustomerCodeTaken>()(
   "CustomerCodeTaken",
@@ -162,6 +208,9 @@ const CustomerFields = {
   emailInvoices: Schema.optionalKey(Schema.Boolean),
   paymentTerms: Schema.optionalKey(Schema.String),
   altCode: Schema.optionalKey(Schema.String),
+  homeOrExport: Schema.optionalKey(HomeOrExport),
+  cashAccount: Schema.optionalKey(Schema.Boolean),
+  applyDeliveryCharge: Schema.optionalKey(Schema.Boolean),
   /**
    * Three letters A-Z, not XXX, that no other customer uses (`ValidationFailed`,
    * `QuoteCodeTaken`); lower case is accepted. `null` or "" clears it. The customer's draft
@@ -197,6 +246,27 @@ export const RenameCustomerInput = Schema.Struct({
 });
 export type RenameCustomerInput = typeof RenameCustomerInput.Type;
 
+/**
+ * Turn a prospect into a customer account, usually when its first purchase order arrives.
+ * Everything on the prospect (flags, contacts, specs, quotes) carries over.
+ */
+export const ConvertProspectInput = Schema.Struct({
+  code: CustomerCode,
+  /** Give the customer account a new code in the same step; it must be free. */
+  newCode: Schema.optionalKey(CustomerCode),
+  /** Convert even though the new customer form or credit application is not recorded. */
+  overrideMissingChecks: Schema.optionalKey(Schema.Boolean),
+});
+export type ConvertProspectInput = typeof ConvertProspectInput.Type;
+
+/** Record (or, with `receivedOn: null`, clear) one of the checks before conversion. */
+export const RecordOnboardingCheckInput = Schema.Struct({
+  code: CustomerCode,
+  check: OnboardingCheck,
+  receivedOn: Schema.NullOr(IsoDate),
+});
+export type RecordOnboardingCheckInput = typeof RecordOnboardingCheckInput.Type;
+
 export const ListCustomersInput = Schema.Struct({
   /** Matches code, name or postcode (case-insensitive, contains). */
   search: Schema.optionalKey(Schema.String),
@@ -217,8 +287,10 @@ export class Contact extends Schema.Class<Contact>("Contact")({
   forename: Schema.String,
   salutation: Schema.String,
   jobTitle: Schema.String,
+  position: Schema.String,
   phone: Schema.String,
   mobile: Schema.String,
+  fax: Schema.String,
   email: Schema.String,
   notes: Schema.String,
   excludeFromMailshots: Schema.Boolean,
@@ -229,8 +301,10 @@ const ContactFields = {
   forename: Schema.optionalKey(Schema.String),
   salutation: Schema.optionalKey(Schema.String),
   jobTitle: Schema.optionalKey(Schema.String),
+  position: Schema.optionalKey(Schema.String),
   phone: Schema.optionalKey(Schema.String),
   mobile: Schema.optionalKey(Schema.String),
+  fax: Schema.optionalKey(Schema.String),
   email: Schema.optionalKey(Schema.String),
   notes: Schema.optionalKey(Schema.String),
   excludeFromMailshots: Schema.optionalKey(Schema.Boolean),
@@ -465,11 +539,21 @@ export class CustomerRpcs extends RpcGroup.make(
     success: Customer,
     error: Schema.Union([CustomerNotFound, CustomerCodeTaken]),
   }),
-  /** Turn a prospect into a customer account (same code). */
+  /**
+   * Turn a prospect into a customer account, optionally under a new code. Fails with
+   * `ProspectChecksMissing` while the new customer form or credit application is not
+   * recorded, unless `overrideMissingChecks`.
+   */
   Rpc.make("convertProspect", {
-    payload: { code: CustomerCode },
+    payload: ConvertProspectInput,
     success: Customer,
-    error: Schema.Union([CustomerNotFound, InvalidState]),
+    error: Schema.Union([CustomerNotFound, InvalidState, CustomerCodeTaken, ProspectChecksMissing]),
+  }),
+  /** Record when the new customer form or credit application came in, and who recorded it. */
+  Rpc.make("recordOnboardingCheck", {
+    payload: RecordOnboardingCheckInput,
+    success: Customer,
+    error: CustomerNotFound,
   }),
 
   Rpc.make("listContacts", {

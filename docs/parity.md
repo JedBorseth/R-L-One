@@ -15,7 +15,7 @@ staff screen), `e2e` (a browser test), `done` (browser-tested with no gaps left)
 | Has an API | 95 | 59% |
 | Has a screen | 92 | 57% |
 | Browser-tested | 85 | 53% |
-| Done | 16 | 10% |
+| Done | 17 | 11% |
 
 Plans: `phase-1` 94, `later` 65, `open` 2, `wont-build` 31.
 
@@ -23,8 +23,8 @@ Plans: `phase-1` 94, `later` 65, `open` 2, `wont-build` 31.
 
 | Program | Menu label | Plan | Level | RPCs | Gaps / why |
 | --- | --- | --- | --- | ---: | --- |
-| `PCKm006` | Prospect Details | `phase-1` | `e2e` | 9 | Prospects can be created on screen but not converted to customers there (convertProspect is API only).; Converting a prospect cannot give it a new customer code in the same call (OrderlineBOX's Convert takes a `newcode`); renameCustomer has to follow convertProspect.; Prospects have no Home/Export (`homeexp`) or Cash Account (`cashaccount`) field. |
-| `SLPm010` | Customer Details | `phase-1` | `e2e` | 12 | Contacts cannot be edited or deleted on the customer record; only adding one is on screen.; Contacts have no Position or Fax No field (SLPm011a), so they hold less than the spec's contact field list.; Customer accounts have no Home/Export, Cash Account or Apply Delivery Charge? field.; The customer's balance is not read from accounting, and the credit limit is never checked against it (left for later). |
+| `PCKm006` | Prospect Details | `phase-1` | `done` | 11 |  |
+| `SLPm010` | Customer Details | `phase-1` | `e2e` | 13 | The customer's balance is not read from accounting, and the credit limit is never checked against it (left for later). |
 | `SLPm001` | Reps / Sales Coordinators | `phase-1` | `done` | 3 |  |
 | `SLPm002` | Areas | `phase-1` | `done` | 3 |  |
 | `PCKm018` | Classification Types | `phase-1` | `e2e` | 3 | The classification nominal code (`nominal`) cannot be stored: ClassificationAttributes holds only marginFromPct/marginToPct, and upsertReferenceCode rejects any other key. |

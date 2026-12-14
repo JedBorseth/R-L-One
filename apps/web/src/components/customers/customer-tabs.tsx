@@ -30,6 +30,7 @@ import { type ReactNode, useMemo } from "react";
 import { Code, EmptyMessage, Panel, StatusBadge, type Tone } from "@/components/app/page";
 import { TrendChart } from "@/components/charts/charts";
 import { CrmTaskActions } from "@/components/crm/crm-task-dialogs";
+import { ContactActions } from "@/components/customers/add-contact-dialog";
 import {
   DataTable,
   DataTableColumnHeader,
@@ -386,7 +387,11 @@ const contactColumns = contactColumnHelper.columns([
           </span>
           <div className="min-w-0 leading-tight">
             <div className="text-foreground font-medium">{fullName(c)}</div>
-            {c.jobTitle && <div className="text-muted-foreground text-xs">{c.jobTitle}</div>}
+            {(c.jobTitle || c.position) && (
+              <div className="text-muted-foreground text-xs">
+                {[c.jobTitle, c.position].filter(Boolean).join(" · ")}
+              </div>
+            )}
           </div>
         </div>
       );
@@ -394,7 +399,15 @@ const contactColumns = contactColumnHelper.columns([
   }),
   contactColumnHelper.accessor("phone", {
     header: "Phone",
-    cell: (info) => contactLink(info.getValue(), "tel", PhoneIcon),
+    cell: (info) => {
+      const fax = info.row.original.fax;
+      return (
+        <div className="leading-tight">
+          {contactLink(info.getValue(), "tel", PhoneIcon)}
+          {fax && <div className="text-muted-foreground text-xs tabular">Fax {fax}</div>}
+        </div>
+      );
+    },
   }),
   contactColumnHelper.accessor("mobile", {
     header: "Mobile",
@@ -415,6 +428,12 @@ const contactColumns = contactColumnHelper.columns([
         </div>
       );
     },
+  }),
+  contactColumnHelper.display({
+    id: "actions",
+    header: () => <span className="sr-only">Actions</span>,
+    cell: ({ row }) => <ContactActions contact={row.original} />,
+    meta: { align: "right" },
   }),
 ]);
 

@@ -112,6 +112,102 @@ test("edits a customer and adds a contact", async ({ page }) => {
   await expect(page.getByRole("row").filter({ hasText: "Zed Zztester" })).toContainText("Buyer");
 });
 
+test("edits and deletes a contact with a position and fax", async ({ page }) => {
+  const code = testCode();
+  await rpc(page.request, "createCustomer", { code, name: "ZZ Contacts Ltd" });
+  await rpc(page.request, "createContact", { customerCode: code, surname: "Zzkeep" });
+  await rpc(page.request, "createContact", { customerCode: code, surname: "Zzgone" });
+  await page.goto(`/customers/${code}`);
+  await page.getByRole("tab", { name: /Contacts/ }).click();
+
+  const keep = page.getByRole("row").filter({ hasText: "Zzkeep" });
+  await keep.getByRole("button", { name: "Actions for Zzkeep" }).click();
+  await page.getByRole("menuitem", { name: "Edit" }).click();
+  const dialog = page.getByRole("dialog", { name: "Edit contact" });
+  await dialog.getByLabel("Position").fill("Goods in");
+  await dialog.getByLabel("Fax").fill("555-0177");
+  await dialog.getByRole("button", { name: "Save" }).click();
+  await expect(dialog).toBeHidden();
+  await expect(keep).toContainText("Goods in");
+  await expect(keep).toContainText("Fax 555-0177");
+
+  const gone = page.getByRole("row").filter({ hasText: "Zzgone" });
+  await gone.getByRole("button", { name: "Actions for Zzgone" }).click();
+  await page.getByRole("menuitem", { name: "Delete" }).click();
+  await page
+    .getByRole("dialog", { name: "Delete Zzgone?" })
+    .getByRole("button", { name: "Delete" })
+    .click();
+  await expect(gone).toHaveCount(0);
+  await expect(keep).toHaveCount(1);
+});
+
+test("flags an account as a cash account for export", async ({ page }) => {
+  const code = testCode();
+  await rpc(page.request, "createCustomer", { code, name: "ZZ Flags Ltd" });
+  await page.goto(`/customers/${code}`);
+  await expect(page.getByRole("heading", { level: 1, name: "ZZ Flags Ltd" })).toBeVisible({
+    timeout: 15_000,
+  });
+  await expect(page.getByText("Cash account", { exact: true })).toHaveCount(1);
+
+  await page.getByRole("button", { name: "Edit" }).click();
+  const sheet = page.getByRole("dialog", { name: /Edit ZZ Flags Ltd/ });
+  await sheet.getByLabel("Home or export").click();
+  await page.getByRole("option", { name: "Export" }).click();
+  await sheet.getByLabel("Cash account").check();
+  await sheet.getByLabel("Apply delivery charge").check();
+  await sheet.getByRole("button", { name: "Save" }).click();
+  await expect(sheet).toBeHidden();
+
+  const header = page.locator("header").filter({ has: page.getByRole("heading", { level: 1 }) });
+  await expect(header.getByText("Cash account")).toBeVisible();
+  await expect(header.getByText("Export", { exact: true })).toBeVisible();
+  await expect(page.getByRole("complementary").getByText("Applies")).toBeVisible();
+});
+
+test("records the checks and converts a prospect under a new code", async ({ page }) => {
+  const code = testCode();
+  const newCode = testCode();
+  await rpc(page.request, "createCustomer", {
+    code,
+    name: "ZZ Prospect Ltd",
+    accountType: "prospect",
+    cashAccount: true,
+  });
+  await page.goto(`/customers/${code}`);
+  const opening = page.getByRole("complementary");
+  await expect(opening.getByText("Account opening")).toBeVisible({ timeout: 15_000 });
+
+  // Record the new customer form; the credit application is still missing.
+  await opening
+    .getByRole("listitem", { name: "New customer form" })
+    .getByRole("button", { name: "Mark received" })
+    .click();
+  const record = page.getByRole("dialog", { name: "New customer form received" });
+  await record.getByLabel("Received on").fill(businessToday());
+  await record.getByRole("button", { name: "Record" }).click();
+  await expect(record).toBeHidden();
+  await expect(opening.getByRole("listitem", { name: "New customer form" })).toContainText(
+    "zz-e2e",
+  );
+
+  await page.getByRole("button", { name: "Convert to customer" }).click();
+  const convert = page.getByRole("dialog", { name: "Convert to customer" });
+  await expect(convert.getByRole("note")).toContainText("credit application isn't recorded");
+  await expect(convert.getByRole("button", { name: "Convert" })).toBeDisabled();
+  await convert.getByLabel("Convert without them").check();
+  await convert.getByLabel("New account code (optional)").fill(newCode.toLowerCase());
+  await convert.getByRole("button", { name: "Convert" }).click();
+
+  await expect(page).toHaveURL(new RegExp(`/customers/${newCode}$`));
+  const header = page.locator("header").filter({ has: page.getByRole("heading", { level: 1 }) });
+  await expect(header.getByText("Customer", { exact: true })).toBeVisible();
+  await expect(header.getByText("Cash account")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Convert to customer" })).toHaveCount(0);
+  await expect(opening).toContainText("Converted without all checks");
+});
+
 test("lists the account's contact log", async ({ page }) => {
   const code = testCode();
   await openCustomers(page);

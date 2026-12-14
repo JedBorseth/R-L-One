@@ -1,14 +1,19 @@
 import {
+  type ConvertProspectInput,
   type CreateCustomerInput,
   type CurrentUser,
   Customer,
   type CustomerCode,
   CustomerCodeTaken,
   CustomerNotFound,
+  CustomerOnboarding,
   CustomerSummary,
   InvalidState,
   type ListCustomersInput,
+  type OnboardingCheck,
+  ProspectChecksMissing,
   type QuoteCodeTaken,
+  type RecordOnboardingCheckInput,
   type RenameCustomerInput,
   type UnknownReference,
   type UpdateCustomerInput,
@@ -23,11 +28,34 @@ import { actorId } from "../shared/Actor.ts";
 import { QuoteCodes, References } from "../shared/index.ts";
 import { columnsOf, containsPattern, pageOf } from "./sqlHelpers.ts";
 
-const decodeCustomers = Schema.decodeUnknownEffect(Schema.Array(Customer));
+/** A customer row: the conversion time comes out of `json_build_object` as text. */
+const CustomerRow = Schema.Struct({
+  ...Customer.fields,
+  onboarding: Schema.Struct({
+    ...CustomerOnboarding.fields,
+    convertedAt: Schema.NullOr(Schema.DateFromString),
+  }),
+});
+const decodeCustomers = (rows: unknown) =>
+  Schema.decodeUnknownEffect(Schema.Array(CustomerRow))(rows).pipe(
+    Effect.map((decoded) => decoded.map((row) => new Customer(row))),
+  );
 const decodeSummaries = Schema.decodeUnknownEffect(Schema.Array(CustomerSummary));
-const decodeCodes = Schema.decodeUnknownEffect(
-  Schema.Array(Schema.Struct({ code: Schema.String, accountType: Schema.String })),
+const decodeProspects = Schema.decodeUnknownEffect(
+  Schema.Array(
+    Schema.Struct({
+      accountType: Schema.String,
+      newCustomerForm: Schema.Boolean,
+      creditApplication: Schema.Boolean,
+    }),
+  ),
 );
+
+/** The columns that record each check. */
+const checkColumns: Record<OnboardingCheck, { readonly on: string; readonly by: string }> = {
+  new_customer_form: { on: "new_customer_form_on", by: "new_customer_form_by" },
+  credit_application: { on: "credit_application_on", by: "credit_application_by" },
+};
 
 type AccountFields = Omit<UpdateCustomerInput, "code" | "name">;
 
@@ -57,9 +85,21 @@ export class CustomerRepo extends Context.Service<
     readonly rename: (
       input: RenameCustomerInput,
     ) => Effect.Effect<Customer, CustomerNotFound | CustomerCodeTaken>;
+    /**
+     * Prospect to customer, optionally under a new code. Refuses while a check is missing
+     * unless the input overrides it, and records who converted it and whether they did.
+     */
     readonly convertProspect: (
-      code: CustomerCode,
-    ) => Effect.Effect<Customer, CustomerNotFound | InvalidState>;
+      input: ConvertProspectInput,
+    ) => Effect.Effect<
+      Customer,
+      CustomerNotFound | InvalidState | CustomerCodeTaken | ProspectChecksMissing,
+      CurrentUser
+    >;
+    /** Record (or clear) when the new customer form or credit application came in. */
+    readonly recordCheck: (
+      input: RecordOnboardingCheckInput,
+    ) => Effect.Effect<Customer, CustomerNotFound, CurrentUser>;
     /**
      * Fails unless the account exists. With `lock`, holds the account row until the
      * transaction ends (to number its delivery addresses safely).
@@ -89,6 +129,8 @@ export class CustomerRepo extends Context.Service<
                credit_limit::float8 AS "creditLimit", credit_status AS "creditStatus",
                tax_number AS "taxNumber", email_invoices AS "emailInvoices",
                payment_terms AS "paymentTerms", alt_code AS "altCode",
+               home_or_export AS "homeOrExport", cash_account AS "cashAccount",
+               apply_delivery_charge AS "applyDeliveryCharge",
                quote_code AS "quoteCode", notes, inactive,
                json_build_object(
                  'lastContactOn', (SELECT max(a.occurred_on)::text FROM customer_activities a
@@ -101,6 +143,22 @@ export class CustomerRepo extends Context.Service<
                  'noFurtherContact', no_further_contact,
                  'lapsedReasonCode', lapsed_reason_code
                ) AS sales,
+               json_build_object(
+                 'newCustomerForm', CASE WHEN new_customer_form_on IS NOT NULL THEN
+                   json_build_object(
+                     'receivedOn', new_customer_form_on::text,
+                     'recordedBy', (SELECT u.name FROM auth_user u
+                                    WHERE u.id = customers.new_customer_form_by)) END,
+                 'creditApplication', CASE WHEN credit_application_on IS NOT NULL THEN
+                   json_build_object(
+                     'receivedOn', credit_application_on::text,
+                     'recordedBy', (SELECT u.name FROM auth_user u
+                                    WHERE u.id = customers.credit_application_by)) END,
+                 'convertedAt', converted_at,
+                 'convertedBy', (SELECT u.name FROM auth_user u
+                                 WHERE u.id = customers.converted_by),
+                 'convertedWithoutChecks', converted_without_checks
+               ) AS onboarding,
                created_at AS "createdAt", updated_at AS "updatedAt"
         FROM customers
       `;
@@ -148,8 +206,8 @@ export class CustomerRepo extends Context.Service<
         if (input.inactive !== undefined) where.push(sql`inactive = ${input.inactive}`);
         return yield* sql`
           SELECT code, name, account_type AS "accountType", postcode, phone,
-                 rep_code AS "repCode", credit_status AS "creditStatus", inactive,
-                 created_at AS "createdAt"
+                 rep_code AS "repCode", credit_status AS "creditStatus",
+                 cash_account AS "cashAccount", inactive, created_at AS "createdAt"
           FROM customers
           WHERE ${sql.and(where)}
           ORDER BY created_at DESC, code
@@ -232,11 +290,15 @@ export class CustomerRepo extends Context.Service<
       );
 
       const convertProspect = Effect.fn("CustomerRepo.convertProspect")(
-        function* (code: CustomerCode) {
+        function* (input: ConvertProspectInput) {
+          const { code } = input;
           const rows = yield* sql`
-            SELECT code, account_type AS "accountType" FROM customers WHERE code = ${code}
+            SELECT account_type AS "accountType",
+                   new_customer_form_on IS NOT NULL AS "newCustomerForm",
+                   credit_application_on IS NOT NULL AS "creditApplication"
+            FROM customers WHERE code = ${code}
             FOR UPDATE
-          `.pipe(Effect.flatMap(decodeCodes), Effect.orDie);
+          `.pipe(Effect.flatMap(decodeProspects), Effect.orDie);
           const [row] = rows;
           if (!row) return yield* new CustomerNotFound({ code });
           if (row.accountType !== "prospect") {
@@ -246,12 +308,46 @@ export class CustomerRepo extends Context.Service<
               message: "The account is already a customer",
             });
           }
+          const missing: Array<OnboardingCheck> = [];
+          if (!row.newCustomerForm) missing.push("new_customer_form");
+          if (!row.creditApplication) missing.push("credit_application");
+          if (missing.length > 0 && input.overrideMissingChecks !== true) {
+            return yield* new ProspectChecksMissing({ code, missing });
+          }
+          const newCode = input.newCode ?? code;
+          const convertedBy = yield* actorId;
           yield* sql`
-            UPDATE customers SET account_type = 'customer', updated_at = now() WHERE code = ${code}
-          `.pipe(Effect.orDie);
-          return (yield* find(code))!;
+            UPDATE customers
+            SET code = ${newCode}, account_type = 'customer', converted_at = now(),
+                converted_by = ${convertedBy},
+                converted_without_checks = ${missing.length > 0}, updated_at = now()
+            WHERE code = ${code}
+          `.pipe(
+            Effect.catchIf(
+              (error) => error.reason._tag === "UniqueViolation",
+              () => new CustomerCodeTaken({ code: newCode }),
+            ),
+          );
+          return (yield* find(newCode))!;
         },
         sql.withTransaction,
+        Effect.catchTag("SqlError", Effect.die),
+      );
+
+      const recordCheck = Effect.fn("CustomerRepo.recordCheck")(
+        function* (input: RecordOnboardingCheckInput) {
+          const columns = checkColumns[input.check];
+          const recordedBy = input.receivedOn === null ? null : yield* actorId;
+          yield* sql`
+            UPDATE customers
+            SET ${sql.update({ [columns.on]: input.receivedOn, [columns.by]: recordedBy })},
+                updated_at = now()
+            WHERE code = ${input.code}
+          `;
+          const customer = yield* find(input.code);
+          if (!customer) return yield* new CustomerNotFound({ code: input.code });
+          return customer;
+        },
         Effect.catchTag("SqlError", Effect.die),
       );
 
@@ -267,7 +363,16 @@ export class CustomerRepo extends Context.Service<
         if (rows.length === 0) return yield* new CustomerNotFound({ code });
       });
 
-      return CustomerRepo.of({ list, get, create, update, rename, convertProspect, ensureExists });
+      return CustomerRepo.of({
+        list,
+        get,
+        create,
+        update,
+        rename,
+        convertProspect,
+        recordCheck,
+        ensureExists,
+      });
     }),
   );
 }

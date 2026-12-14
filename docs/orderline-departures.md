@@ -422,6 +422,32 @@ go-live questionnaire Q11); the floor needs linear feet and costing needs MSF. M
 `20261218250000_chipboard_rolls.sql`; `RollPurchasing`, `packages/domain/src/Roll.ts`;
 docs/quoting.md, "Chipboard rolls".
 
+## Prospects become customers at their first purchase order
+
+**OrderlineBOX** converts a prospect with one button ("Convert To a Live Customer - Are You
+Sure?"), optionally under a new code, and checks nothing first. It keeps no record of the new
+customer form or credit application, and Home/Export, Cash Account and Apply Delivery Charge
+are bare flags with more flags beside them (FSC, consignment, OTIF, GS1 and others).
+
+**RL One** records, on the prospect, the date the new customer form and the credit application
+came in and who recorded each (`recordOnboardingCheck`). `convertProspect` converts the account
+under its own or a new code in one step; while either check is missing it refuses with
+`ProspectChecksMissing`, and staff can convert anyway with `overrideMissingChecks`, which the
+account then shows ("Converted without all checks", with who converted it and when). Only the
+three flags the owner uses are kept: home or export, cash account and apply delivery charge.
+They carry over on conversion and are shown, not acted on: a cash account is badged on the
+account and its orders, but what it changes on despatch and invoicing, and how a delivery
+charge is worked out, are still open (questionnaire A14, D3).
+
+Why: the owner said a prospect becomes a customer at its first purchase order, which "usually
+happens with new customer form and credit app" (go-live questionnaire S3, 2026-12-14), and
+named the three flags actually used (S7). "Usually" reads as a warning with an explicit
+override rather than a hard stop. Order entry is not on screen yet, so conversion is a button
+on the prospect rather than a step in entering the order. The OrderlineBOX import does not
+carry the three flags (the connector's `get_customer` and `get_prospect` do not return them),
+so imported accounts start as home, not cash, no delivery charge. Migration
+`20261219130000_customer_flags_onboarding.sql`.
+
 ## Looked at and kept
 
 - **Despatch note number = invoice number.** One number for both is unusual, but accounting

@@ -15,6 +15,7 @@ import { NewCrmTaskDialog } from "@/components/crm/crm-task-dialogs";
 import { AddContactDialog } from "@/components/customers/add-contact-dialog";
 import {
   AccountTypeBadge,
+  CashAccountBadge,
   CreditStatusBadge,
   creditStatusMeta,
 } from "@/components/customers/customer-meta";
@@ -31,6 +32,11 @@ import {
 } from "@/components/customers/customer-tabs";
 import { EditCustomerSheet } from "@/components/customers/edit-customer-sheet";
 import { LogActivityDialog } from "@/components/customers/log-activity-dialog";
+import {
+  ConvertProspectDialog,
+  OnboardingPanel,
+  showOnboarding,
+} from "@/components/customers/onboarding";
 import { RepLabel } from "@/components/customers/rep-label";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -205,6 +211,7 @@ function CustomerView({ customer }: { readonly customer: Customer }) {
           </Tabs>
         </div>
         <aside className="grid gap-6 lg:sticky lg:top-20">
+          {showOnboarding(customer) && <OnboardingPanel customer={customer} />}
           <DetailsPanel customer={customer} />
           <SalesPanel customer={customer} />
           {(customer.notes || customer.deliveryInstructions) && <NotesPanel customer={customer} />}
@@ -270,6 +277,8 @@ function RecordHeader({
               </TooltipTrigger>
               <TooltipContent>{credit.hint}</TooltipContent>
             </Tooltip>
+            {customer.cashAccount && <CashAccountBadge />}
+            {customer.homeOrExport === "export" && <StatusBadge tone="info">Export</StatusBadge>}
             {customer.inactive && <StatusBadge tone="neutral">Inactive</StatusBadge>}
             <span className="hidden sm:inline">·</span>
             <span>Since {formatMonthYear(localIso(customer.createdAt))}</span>
@@ -279,6 +288,7 @@ function RecordHeader({
       <div className="flex shrink-0 items-center gap-2">
         {actions}
         <EditCustomerSheet customer={customer} />
+        {customer.accountType === "prospect" && <ConvertProspectDialog customer={customer} />}
       </div>
     </header>
   );
@@ -435,6 +445,9 @@ function DetailsPanel({ customer: c }: { readonly customer: Customer }) {
             {c.salesCoordinatorCode}
           </Fact>
         )}
+        <Fact label="Home or export">{c.homeOrExport === "export" ? "Export" : "Home"}</Fact>
+        <Fact label="Cash account">{c.cashAccount ? "Yes" : "No"}</Fact>
+        <Fact label="Delivery charge">{c.applyDeliveryCharge ? "Applies" : "No"}</Fact>
         <Fact label="Payment terms">{c.paymentTerms}</Fact>
         <Fact label="Credit limit">
           {c.creditLimit > 0 ? (

@@ -29,6 +29,7 @@ import {
   StatusBadge,
   type Tone,
 } from "@/components/app/page";
+import { CashAccountBadge } from "@/components/customers/customer-meta";
 import { DataTable, DataTableColumnHeader, useDataTable } from "@/components/data-table/data-table";
 import { createDataTableColumns } from "@/components/data-table/features";
 import { CancelLineDialog } from "@/components/orders/cancel-line-dialog";
@@ -162,6 +163,7 @@ function OrderDetail({ order }: { readonly order: SalesOrder }) {
               {order.customerName}
             </Link>
             <Code className="text-muted-foreground">{order.customerCode}</Code>
+            {order.customerCashAccount && <CashAccountBadge />}
             <span aria-hidden>·</span>
             <span>Ordered {formatDate(order.orderDate)}</span>
             {order.customerPo && (

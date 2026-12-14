@@ -29,7 +29,8 @@ export const CustomerHandlers = CustomerRpcs.toLayer(
       createCustomer: (input) => customers.create(input),
       updateCustomer: (input) => customers.update(input),
       renameCustomer: (input) => customers.rename(input),
-      convertProspect: ({ code }) => customers.convertProspect(code),
+      convertProspect: (input) => customers.convertProspect(input),
+      recordOnboardingCheck: (input) => customers.recordCheck(input),
       suggestQuoteCode: ({ code }) => quoteCodes.preview(code),
 
       listContacts: (input) => contacts.list(input),

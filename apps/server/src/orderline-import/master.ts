@@ -501,7 +501,14 @@ export const importContacts = (
     for (const c of contacts) {
       const row: Record<string, unknown> = contactRow(c);
       if (row.surname === "") continue;
-      if (entity === "contact") row.exclude_from_mailshots = c.exclude_from_mailshots === true;
+      if (entity === "contact") {
+        // Customer contacts keep the position and fax apart; supplier contacts fold the
+        // position into the job title.
+        row.job_title = text(c.job_title);
+        row.position = text(c.position);
+        row.fax = text(c.fax);
+        row.exclude_from_mailshots = c.exclude_from_mailshots === true;
+      }
       const name = `${account}/${row.surname}/${row.forename}`.toUpperCase();
       const n = (seen.get(name) ?? 0) + 1;
       seen.set(name, n);

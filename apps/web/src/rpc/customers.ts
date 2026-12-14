@@ -100,3 +100,7 @@ export const createCrmTaskMutation = RlOneClient.mutation("createCrmTask");
 export const updateCrmTaskMutation = RlOneClient.mutation("updateCrmTask");
 export const completeCrmTaskMutation = RlOneClient.mutation("completeCrmTask");
 export const logCustomerActivityMutation = RlOneClient.mutation("logCustomerActivity");
+export const updateContactMutation = RlOneClient.mutation("updateContact");
+export const deleteContactMutation = RlOneClient.mutation("deleteContact");
+export const convertProspectMutation = RlOneClient.mutation("convertProspect");
+export const recordOnboardingCheckMutation = RlOneClient.mutation("recordOnboardingCheck");
