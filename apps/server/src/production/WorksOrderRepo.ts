@@ -6,19 +6,23 @@ import {
   type CurrentUser,
   InvalidState,
   type IsoDate,
-  type JobOperation,
+  JobOperation,
+  JobReceipt,
   type ListWorksOrdersInput,
   MachineSchedule,
   type MachineScheduleInput,
+  MaterialIssue,
   type MoveOperationInput,
   NotFound,
   type PlanOperationInput,
+  ProductionBooking,
   type UnknownReference,
   UnplannedOperation,
   type UpdateJobOperationInput,
   type UpdateWorksOrderInput,
   ValidationFailed,
   WorksOrder,
+  WorksOrderPallet,
   type WorksOrderSummary,
 } from "@rl-one/domain";
 import * as Context from "effect/Context";
@@ -26,6 +30,7 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
+import { decodeJsonRows, jsonRows } from "../shared/JsonRows.ts";
 import { References } from "../shared/References.ts";
 import { Sequences } from "../shared/Sequences.ts";
 import { daysBetween, ProductionCalendar } from "./Calendar.ts";
@@ -48,6 +53,39 @@ import {
 } from "./rows.ts";
 
 const decodeWorksOrder = Schema.decodeUnknownEffect(WorksOrder);
+const decodeJsonOperations = decodeJsonRows(JobOperation);
+const decodeJsonBookings = decodeJsonRows(ProductionBooking);
+const decodeJsonIssues = decodeJsonRows(MaterialIssue);
+const decodeJsonReceipts = decodeJsonRows(JobReceipt);
+const decodeJsonPallets = decodeJsonRows(WorksOrderPallet);
+
+/** A job's lists as JSON columns, for `works_orders w`. */
+const DETAIL_LISTS = `
+  ${jsonRows(`SELECT ${OPERATION_COLUMNS} FROM job_operations o WHERE o.wo_no = w.wo_no`, "x.seq")}
+    AS operations,
+  ${jsonRows(
+    `SELECT ${BOOKING_COLUMNS}
+     FROM production_bookings b JOIN job_operations o ON o.id = b.job_operation_id
+     WHERE o.wo_no = w.wo_no`,
+    `x."bookedAt", x.id`,
+  )} AS bookings,
+  ${jsonRows(
+    `SELECT ${ISSUE_COLUMNS}
+     FROM material_issues i JOIN parts ip ON ip.id = i.part_id
+     WHERE i.wo_no = w.wo_no`,
+    `x."issuedAt", x.id`,
+  )} AS "materialIssues",
+  ${jsonRows(
+    `SELECT ${RECEIPT_COLUMNS} FROM job_receipts r WHERE r.wo_no = w.wo_no`,
+    `x."receivedAt", x.id`,
+  )} AS receipts,
+  ${jsonRows(
+    `SELECT ${PALLET_COLUMNS}
+     FROM pallets pl JOIN parts pp ON pp.id = pl.part_id
+     JOIN job_receipts r ON r.id = pl.source_job_receipt_id
+     WHERE r.wo_no = w.wo_no`,
+    `x."palletId"`,
+  )} AS pallets`;
 const decodeSchedule = Schema.decodeUnknownEffect(MachineSchedule);
 const decodeUnplanned = Schema.decodeUnknownEffect(Schema.Array(UnplannedOperation));
 
@@ -194,40 +232,24 @@ export class WorksOrderRepo extends Context.Service<
         return row;
       });
 
+      /** The job with its routing, bookings, issues, receipts and pallets, in one statement. */
       const get = Effect.fn("WorksOrderRepo.get")(function* (woNo: number) {
-        const headers = yield* sql`
-          SELECT ${sql.literal(WORKS_ORDER_COLUMNS)} FROM ${sql.literal(WORKS_ORDER_FROM)}
+        const [row] = yield* sql`
+          SELECT ${sql.literal(WORKS_ORDER_COLUMNS)},
+                 ${sql.literal(DETAIL_LISTS)}
+          FROM ${sql.literal(WORKS_ORDER_FROM)}
           WHERE w.wo_no = ${woNo}
         `.pipe(Effect.orDie);
-        const [header] = headers;
-        if (!header) return yield* new NotFound({ entity: "WorksOrder", key: String(woNo) });
-        const operations = yield* sql`
-          SELECT ${sql.literal(OPERATION_COLUMNS)} FROM job_operations o
-          WHERE o.wo_no = ${woNo} ORDER BY o.seq
-        `.pipe(Effect.orDie);
-        const bookings = yield* sql`
-          SELECT ${sql.literal(BOOKING_COLUMNS)}
-          FROM production_bookings b JOIN job_operations o ON o.id = b.job_operation_id
-          WHERE o.wo_no = ${woNo} ORDER BY b.booked_at, b.id
-        `.pipe(Effect.orDie);
-        const materialIssues = yield* sql`
-          SELECT ${sql.literal(ISSUE_COLUMNS)}
-          FROM material_issues i JOIN parts ip ON ip.id = i.part_id
-          WHERE i.wo_no = ${woNo} ORDER BY i.issued_at, i.id
-        `.pipe(Effect.orDie);
-        const receipts = yield* sql`
-          SELECT ${sql.literal(RECEIPT_COLUMNS)}
-          FROM job_receipts r WHERE r.wo_no = ${woNo} ORDER BY r.received_at, r.id
-        `.pipe(Effect.orDie);
-        const pallets = yield* sql`
-          SELECT ${sql.literal(PALLET_COLUMNS)}
-          FROM pallets pl JOIN parts pp ON pp.id = pl.part_id
-          JOIN job_receipts r ON r.id = pl.source_job_receipt_id
-          WHERE r.wo_no = ${woNo}
-          ORDER BY pl.id
-        `.pipe(Effect.orDie);
+        if (!row) return yield* new NotFound({ entity: "WorksOrder", key: String(woNo) });
+        const [operations, bookings, materialIssues, receipts, pallets] = yield* Effect.all([
+          decodeJsonOperations(row.operations),
+          decodeJsonBookings(row.bookings),
+          decodeJsonIssues(row.materialIssues),
+          decodeJsonReceipts(row.receipts),
+          decodeJsonPallets(row.pallets),
+        ]);
         return yield* decodeWorksOrder({
-          ...header,
+          ...row,
           operations,
           bookings,
           materialIssues,

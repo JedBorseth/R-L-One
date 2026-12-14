@@ -30,10 +30,12 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
+import type * as Statement from "effect/sql/Statement";
 import { RouteOps } from "../estimating/RouteOps.ts";
 import { decodeRows, pageOf, round, selectList, toColumns } from "../estimating/sqlSupport.ts";
 import { actorId } from "../shared/Actor.ts";
 import { References, Sequences } from "../shared/index.ts";
+import { decodeJsonRows, jsonRows } from "../shared/JsonRows.ts";
 
 /** Which version a request names: the latest unless `versionNo` is given. */
 export interface SpecRef {
@@ -189,6 +191,39 @@ const listing = (items: ReadonlyArray<string>) =>
     ? (items[0] ?? "")
     : `${items.slice(0, -1).join(", ")} and ${items[items.length - 1]}`;
 
+/** A version's lists as JSON columns, for `spec_versions v` of `specs s`. */
+const DETAIL_LISTS = `
+  ${jsonRows(
+    `SELECT qb.seq, qb.quantity, qb.total_cost_per_1000::float8 AS "totalCostPer1000",
+            qb.markup_pct::float8 AS "markupPct", qb.price_each::float8 AS "priceEach",
+            qb.price_fixed AS "priceFixed"
+     FROM spec_qty_breaks qb WHERE qb.spec_version_id = v.id`,
+    "x.seq",
+  )} AS "qtyBreaks",
+  ${jsonRows(
+    `SELECT ro.seq, ro.machine_code AS "machineCode", ro.operation_code AS "operationCode",
+            ro.setup_minutes AS "setupMinutes", ro.run_speed::float8 AS "runSpeed",
+            ro.operators, ro.outside_process_code AS "outsideProcessCode"
+     FROM spec_route_ops ro WHERE ro.spec_version_id = v.id`,
+    "x.seq",
+  )} AS route,
+  ${jsonRows(
+    `SELECT sc.id, sc.description, sc.unit_code AS "unitCode", sc.price::float8 AS price
+     FROM spec_charges sc WHERE sc.spec_version_id = v.id`,
+    "x.id",
+  )} AS charges,
+  ${jsonRows(
+    `SELECT sv.version_no AS "versionNo", sv.status, sv.version_reason AS "versionReason",
+            sv.created_at AS "createdAt"
+     FROM spec_versions sv WHERE sv.spec_id = s.id`,
+    `x."versionNo"`,
+  )} AS versions`;
+
+const decodeJsonBreaks = decodeJsonRows(SpecQtyBreak);
+const decodeJsonRoute = decodeJsonRows(SpecRouteOp);
+const decodeJsonCharges = decodeJsonRows(SpecCharge);
+const decodeJsonVersions = decodeJsonRows(SpecVersionSummary);
+
 const SizeMatchRow = Schema.Struct({
   ...SpecSummary.fields,
   difference16ths: Schema.Int,
@@ -268,10 +303,6 @@ export class SpecRepo extends Context.Service<
 
       const decodeRefs = decodeRows(VersionRef);
       const decodeVersions = decodeRows(VersionRow);
-      const decodeBreaks = decodeRows(SpecQtyBreak);
-      const decodeRoute = decodeRows(SpecRouteOp);
-      const decodeCharges = decodeRows(SpecCharge);
-      const decodeVersionSummaries = decodeRows(SpecVersionSummary);
       const decodeSummaries = decodeRows(SpecSummary);
       const decodeSizeMatches = decodeRows(SizeMatchRow);
       const decodeSamples = decodeRows(SpecSample);
@@ -343,48 +374,49 @@ export class SpecRepo extends Context.Service<
         return found;
       });
 
+      /** A version with its prices, route, charges and the spec's versions, in one statement. */
+      const readDetail = (where: Statement.Fragment) =>
+        Effect.gen(function* () {
+          const [row] = yield* sql`
+            SELECT s.spec_no AS "specNo", v.version_no AS "versionNo",
+                   s.latest_version AS "latestVersion", s.customer_code AS "customerCode",
+                   c.name AS "customerName", s.archived, v.status,
+                   v.lost_reason_code AS "lostReasonCode", ${designSelect},
+                   v.version_reason AS "versionReason", v.created_at AS "createdAt",
+                   v.updated_at AS "updatedAt",
+                   ${sql.literal(DETAIL_LISTS)}
+            FROM spec_versions v
+            JOIN specs s ON s.id = v.spec_id
+            JOIN customers c ON c.code = s.customer_code
+            WHERE ${where}
+          `.pipe(Effect.orDie);
+          if (!row) return undefined;
+          const [version] = yield* decodeVersions(Effect.succeed([row]));
+          const [qtyBreaks, route, charges, versions] = yield* Effect.all([
+            decodeJsonBreaks(row.qtyBreaks),
+            decodeJsonRoute(row.route),
+            decodeJsonCharges(row.charges),
+            decodeJsonVersions(row.versions),
+          ]);
+          return new SpecDetail({ ...version!, qtyBreaks, route, charges, versions });
+        });
+
       const detail = Effect.fn("SpecRepo.detail")(function* (versionId: number) {
-        const [version] = yield* decodeVersions(sql`
-          SELECT s.spec_no AS "specNo", v.version_no AS "versionNo",
-                 s.latest_version AS "latestVersion", s.customer_code AS "customerCode",
-                 c.name AS "customerName", s.archived, v.status,
-                 v.lost_reason_code AS "lostReasonCode", ${designSelect},
-                 v.version_reason AS "versionReason", v.created_at AS "createdAt",
-                 v.updated_at AS "updatedAt"
-          FROM spec_versions v
-          JOIN specs s ON s.id = v.spec_id
-          JOIN customers c ON c.code = s.customer_code
-          WHERE v.id = ${versionId}
-        `);
-        const qtyBreaks = yield* decodeBreaks(sql`
-          SELECT seq, quantity, total_cost_per_1000::float8 AS "totalCostPer1000",
-                 markup_pct::float8 AS "markupPct", price_each::float8 AS "priceEach",
-                 price_fixed AS "priceFixed"
-          FROM spec_qty_breaks WHERE spec_version_id = ${versionId} ORDER BY seq
-        `);
-        const route = yield* decodeRoute(sql`
-          SELECT seq, machine_code AS "machineCode", operation_code AS "operationCode",
-                 setup_minutes AS "setupMinutes", run_speed::float8 AS "runSpeed", operators,
-                 outside_process_code AS "outsideProcessCode"
-          FROM spec_route_ops WHERE spec_version_id = ${versionId} ORDER BY seq
-        `);
-        const charges = yield* decodeCharges(sql`
-          SELECT id, description, unit_code AS "unitCode", price::float8 AS price
-          FROM spec_charges WHERE spec_version_id = ${versionId} ORDER BY id
-        `);
-        const versions = yield* decodeVersionSummaries(sql`
-          SELECT version_no AS "versionNo", status, version_reason AS "versionReason",
-                 created_at AS "createdAt"
-          FROM spec_versions
-          WHERE spec_id = (SELECT spec_id FROM spec_versions WHERE id = ${versionId})
-          ORDER BY version_no
-        `);
-        return new SpecDetail({ ...version!, qtyBreaks, route, charges, versions });
+        const found = yield* readDetail(sql`v.id = ${versionId}`);
+        return found ?? (yield* Effect.die(new Error(`spec version ${versionId} is missing`)));
       });
 
       const get = Effect.fn("SpecRepo.get")(function* (ref: SpecRef) {
-        const found = yield* findVersion(ref);
-        return yield* detail(found.versionId);
+        const found = yield* readDetail(
+          sql`s.spec_no = ${ref.specNo}
+              AND v.version_no = coalesce(${ref.versionNo ?? null}::int, s.latest_version)`,
+        );
+        if (!found) {
+          const key =
+            ref.versionNo === undefined ? String(ref.specNo) : `${ref.specNo}/${ref.versionNo}`;
+          return yield* new NotFound({ entity: "Spec", key });
+        }
+        return found;
       });
 
       /** The catalogue columns of a spec's latest version (`s`, `v`, `c` and board joins). */
@@ -482,9 +514,11 @@ export class SpecRepo extends Context.Service<
         customerCode: string,
         input: SpecDesignPatch,
       ) {
-        yield* references.check("classificationCode", "classification", input.classificationCode);
-        yield* references.check("palletTypeCode", "pallet_type", input.palletTypeCode);
-        yield* references.check("priceUnitCode", "unit", input.priceUnitCode);
+        yield* references.checkAll([
+          ["classificationCode", "classification", input.classificationCode],
+          ["palletTypeCode", "pallet_type", input.palletTypeCode],
+          ["priceUnitCode", "unit", input.priceUnitCode],
+        ]);
         if (input.styleId != null) {
           const rows = yield* sql`SELECT 1 FROM styles WHERE id = ${input.styleId}`.pipe(
             Effect.orDie,
@@ -836,9 +870,9 @@ export class SpecRepo extends Context.Service<
         const versionId = yield* transaction(
           Effect.gen(function* () {
             const found = yield* findEditable(ref);
-            for (const charge of charges) {
-              yield* references.check("charges.unitCode", "unit", charge.unitCode);
-            }
+            yield* references.checkAll(
+              charges.map((charge) => ["charges.unitCode", "unit", charge.unitCode] as const),
+            );
             yield* sql`DELETE FROM spec_charges WHERE spec_version_id = ${found.versionId}`.pipe(
               Effect.orDie,
             );

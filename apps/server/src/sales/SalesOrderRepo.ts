@@ -27,6 +27,7 @@ import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 import { JobFactory } from "../production/JobFactory.ts";
 import { actorId } from "../shared/Actor.ts";
+import { decodeJsonRows, jsonRows } from "../shared/JsonRows.ts";
 import { References } from "../shared/References.ts";
 import { Sequences } from "../shared/Sequences.ts";
 
@@ -62,6 +63,8 @@ const decodeLines = Schema.decodeUnknownEffect(Schema.Array(SalesOrderLine));
 const decodeSummaries = Schema.decodeUnknownEffect(Schema.Array(SalesOrderSummary));
 const decodeCharges = Schema.decodeUnknownEffect(Schema.Array(SalesOrderCharge));
 const decodeOrder = Schema.decodeUnknownEffect(SalesOrder);
+const decodeJsonLines = decodeJsonRows(SalesOrderLine);
+const decodeJsonCharges = decodeJsonRows(SalesOrderCharge);
 const decodeCreated = Schema.decodeUnknownEffect(SalesOrderLineCreated);
 const decodeIds = Schema.decodeUnknownEffect(Schema.Array(Schema.Struct({ id: Schema.Int })));
 const decodeNumbers = Schema.decodeUnknownEffect(
@@ -202,38 +205,43 @@ export class SalesOrderRepo extends Context.Service<
           Effect.orDie,
         );
 
-      const chargesOf = (orderNo: number) =>
-        sql`
-          SELECT id, description, value::float8 AS value, recurring, invoiced
-          FROM sales_order_charges WHERE order_no = ${orderNo} ORDER BY id
-        `.pipe(Effect.flatMap(decodeCharges), Effect.orDie);
+      const CHARGE_SELECT = `
+        SELECT ch.id, ch.description, ch.value::float8 AS value, ch.recurring, ch.invoiced
+        FROM sales_order_charges ch`;
 
+      /** The order with its lines and charges, in one statement. */
       const get = Effect.fn("SalesOrderRepo.get")(function* (orderNo: number) {
-        const headers = yield* sql`
-          SELECT so.order_no AS "orderNo", so.customer_code AS "customerCode",
-                 c.name AS "customerName", so.order_date::text AS "orderDate",
-                 so.customer_po AS "customerPo", so.delivery_address_id AS "deliveryAddressId",
-                 so.special_instructions AS "specialInstructions", so.status,
-                 so.created_at AS "createdAt", so.updated_at AS "updatedAt",
-                 so.ack_sent_at AS "ackSentAt",
-                 coalesce(nullif(u.name, ''), u.email) AS "ackSentBy"
-          FROM sales_orders so JOIN customers c ON c.code = so.customer_code
-          LEFT JOIN auth_user u ON u.id = so.ack_sent_by
-          WHERE so.order_no = ${orderNo}
+        const [row] = yield* sql`
+          SELECT h.order_no AS "orderNo", h.customer_code AS "customerCode",
+                 c.name AS "customerName", h.order_date::text AS "orderDate",
+                 h.customer_po AS "customerPo", h.delivery_address_id AS "deliveryAddressId",
+                 h.special_instructions AS "specialInstructions", h.status,
+                 h.created_at AS "createdAt", h.updated_at AS "updatedAt",
+                 h.ack_sent_at AS "ackSentAt",
+                 coalesce(nullif(u.name, ''), u.email) AS "ackSentBy",
+                 ${sql.literal(
+                   jsonRows(
+                     `SELECT ${LINE_COLUMNS} FROM ${LINE_FROM} WHERE l.order_no = h.order_no`,
+                     `x."lineNo"`,
+                   ),
+                 )} AS lines,
+                 ${sql.literal(
+                   jsonRows(`${CHARGE_SELECT} WHERE ch.order_no = h.order_no`, "x.id"),
+                 )} AS charges
+          FROM sales_orders h JOIN customers c ON c.code = h.customer_code
+          LEFT JOIN auth_user u ON u.id = h.ack_sent_by
+          WHERE h.order_no = ${orderNo}
         `.pipe(Effect.orDie);
-        const [header] = headers;
-        if (!header) return yield* new NotFound({ entity: "SalesOrder", key: String(orderNo) });
-        const lines = yield* sql`
-          SELECT ${sql.literal(LINE_COLUMNS)} FROM ${sql.literal(LINE_FROM)}
-          WHERE l.order_no = ${orderNo} ORDER BY l.line_no
-        `.pipe(Effect.orDie);
-        const charges = yield* sql`
-          SELECT id, description, value::float8 AS value, recurring, invoiced
-          FROM sales_order_charges WHERE order_no = ${orderNo} ORDER BY id
-        `.pipe(Effect.orDie);
-        return yield* decodeOrder({ ...header, lines, charges }).pipe(Effect.orDie);
+        if (!row) return yield* new NotFound({ entity: "SalesOrder", key: String(orderNo) });
+        const lines = yield* decodeJsonLines(row.lines);
+        const charges = yield* decodeJsonCharges(row.charges);
+        return yield* decodeOrder({ ...row, lines, charges }).pipe(Effect.orDie);
       });
 
+      /**
+       * A page of orders with their line totals. The page is cut first, so the lines are
+       * read (one index scan) only for the orders returned.
+       */
       const list = Effect.fn("SalesOrderRepo.list")(function* (input: ListSalesOrdersInput) {
         const where = [];
         if (input.customerCode !== undefined) {
@@ -246,26 +254,29 @@ export class SalesOrderRepo extends Context.Service<
           SELECT so.order_no AS "orderNo", so.customer_code AS "customerCode",
                  c.name AS "customerName", so.order_date::text AS "orderDate",
                  so.customer_po AS "customerPo", so.status,
-                 (SELECT count(*) FROM sales_order_lines l WHERE l.order_no = so.order_no)::int
-                   AS "lineCount",
-                 coalesce((SELECT sum(${sql.literal(LINE_VALUE)})
-                           FROM sales_order_lines l
-                           WHERE l.order_no = so.order_no AND l.status <> 'cancelled'), 0)::float8
-                   AS "orderValue",
-                 coalesce((SELECT sum(CASE WHEN l.quantity > 0
-                                      THEN ${sql.literal(LINE_VALUE)}
-                                           * greatest(l.quantity - l.despatched_qty, 0) / l.quantity
-                                      ELSE 0 END)
-                           FROM sales_order_lines l
-                           WHERE l.order_no = so.order_no AND l.status = 'open'), 0)::float8
-                   AS "outstandingValue",
-                 (SELECT min(l.due_on)::text FROM sales_order_lines l
-                  WHERE l.order_no = so.order_no AND l.status = 'open') AS "nextDueOn",
+                 t.line_count AS "lineCount", t.order_value AS "orderValue",
+                 t.outstanding_value AS "outstandingValue", t.next_due_on AS "nextDueOn",
                  so.created_at AS "createdAt"
-          FROM sales_orders so JOIN customers c ON c.code = so.customer_code
-          WHERE ${sql.and(where)}
+          FROM (
+            SELECT so.* FROM sales_orders so
+            WHERE ${sql.and(where)}
+            ORDER BY so.order_date DESC, so.order_no DESC
+            LIMIT ${listLimit(input.limit)} OFFSET ${input.offset ?? 0}
+          ) so
+          JOIN customers c ON c.code = so.customer_code
+          CROSS JOIN LATERAL (
+            SELECT count(*)::int AS line_count,
+                   coalesce(sum(${sql.literal(LINE_VALUE)})
+                              FILTER (WHERE l.status <> 'cancelled'), 0)::float8 AS order_value,
+                   coalesce(sum(CASE WHEN l.quantity > 0
+                                     THEN ${sql.literal(LINE_VALUE)}
+                                          * greatest(l.quantity - l.despatched_qty, 0) / l.quantity
+                                     ELSE 0 END)
+                              FILTER (WHERE l.status = 'open'), 0)::float8 AS outstanding_value,
+                   (min(l.due_on) FILTER (WHERE l.status = 'open'))::text AS next_due_on
+            FROM sales_order_lines l WHERE l.order_no = so.order_no
+          ) t
           ORDER BY so.order_date DESC, so.order_no DESC
-          LIMIT ${listLimit(input.limit)} OFFSET ${input.offset ?? 0}
         `.pipe(Effect.orDie);
         return yield* decodeSummaries(rows).pipe(Effect.orDie);
       });
@@ -298,6 +309,12 @@ export class SalesOrderRepo extends Context.Service<
           LIMIT ${listLimit(input.limit)} OFFSET ${input.offset ?? 0}
         `.pipe(Effect.flatMap(decodeLines), Effect.orDie);
       });
+
+      const chargesOf = (orderNo: number) =>
+        sql`${sql.literal(CHARGE_SELECT)} WHERE ch.order_no = ${orderNo} ORDER BY ch.id`.pipe(
+          Effect.flatMap(decodeCharges),
+          Effect.orDie,
+        );
 
       // ---- write helpers -------------------------------------------------------------
 

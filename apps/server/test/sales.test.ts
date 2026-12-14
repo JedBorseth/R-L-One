@@ -263,6 +263,26 @@ layer(testLayer(SalesOrderHandlers))("sales order RPCs", (it) => {
       const summary = orders.find((o) => o.orderNo === second.order.orderNo)!;
       expect(summary.lineCount).toBe(3);
       expect(summary.orderValue).toBe(1000 + 3000 + 30);
+      expect(summary.outstandingValue).toBe(1000 + 3000 + 30);
+      expect(summary.nextDueOn).toBe("2033-03-08");
+
+      // A cancelled line still counts as a line but adds no value.
+      yield* client.cancelOrderLine({ lineId: stockLine.line.id });
+      const [after] = yield* client.listSalesOrders({ customerCode, limit: 1 });
+      expect(after).toMatchObject({
+        orderNo: second.order.orderNo,
+        lineCount: 3,
+        orderValue: 4000,
+        outstandingValue: 4000,
+        nextDueOn: "2033-03-08",
+      });
+      const order = yield* client.getSalesOrder({ orderNo: second.order.orderNo });
+      expect(order.lines.map((l) => [l.lineNo, l.id, l.status])).toEqual([
+        [1, second.line.id, "open"],
+        [2, repeat.line.id, "open"],
+        [3, stockLine.line.id, "cancelled"],
+      ]);
+      expect(order.lines[1]!.createdAt).toBeInstanceOf(Date);
     }),
   );
 

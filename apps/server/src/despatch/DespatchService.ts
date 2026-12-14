@@ -21,15 +21,61 @@ import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 import { InvoiceStore } from "../invoicing/InvoiceStore.ts";
 import { actorId } from "../shared/Actor.ts";
+import { decodeJsonRows, jsonRows } from "../shared/JsonRows.ts";
 import { Sequences } from "../shared/Sequences.ts";
 import { StockLedger } from "../shared/StockLedger.ts";
 
+/** A despatch note's summary columns over `SUMMARY_FROM`. */
+const SUMMARY_COLUMNS = `
+  d.despatch_no AS "despatchNo", d.status, d.customer_code AS "customerCode",
+  c.name AS "customerName", d.delivery_address_id AS "deliveryAddressId",
+  d.despatch_date::text AS "despatchDate", d.narrative, d.haulier,
+  coalesce(t.qty, 0)::float8 AS "totalQuantity", coalesce(t.lines, 0)::int AS "lineCount",
+  i.invoice_no AS "invoiceNo", i.status AS "invoiceStatus",
+  i.total::float8 AS "invoiceTotal", d.created_at AS "createdAt"`;
+
+const SUMMARY_FROM = `
+  despatch_notes d
+  JOIN customers c ON c.code = d.customer_code
+  LEFT JOIN invoices i ON i.despatch_no = d.despatch_no
+  LEFT JOIN LATERAL (
+    SELECT sum(quantity) AS qty, count(*) AS lines
+    FROM despatch_lines WHERE despatch_no = d.despatch_no
+  ) t ON true`;
+
+/** A despatch line with its order line, part and pallets (`dl`). */
+const LINE_SELECT = `
+  SELECT dl.id, dl.sales_order_line_id AS "salesOrderLineId", sol.order_no AS "orderNo",
+         sol.line_no AS "lineNo",
+         coalesce(nullif(sol.customer_po, ''), so.customer_po) AS "customerPo",
+         dl.part_id AS "partId", p.part_no AS "partNo",
+         coalesce(v.customer_ref, '') AS "customerRef",
+         coalesce(nullif(sol.description, ''), p.description) AS description,
+         sol.due_on::text AS "dueOn", sol.quantity::float8 AS "orderedQty",
+         dl.quantity::float8 AS quantity,
+         dl.complete_line AS "completeLine",
+         coalesce((SELECT json_agg(json_build_object('palletId', dp.pallet_id,
+                                                     'quantity', dp.quantity::float8)
+                                   ORDER BY dp.pallet_id)
+                   FROM despatch_pallets dp WHERE dp.despatch_line_id = dl.id),
+                  '[]'::json) AS pallets
+  FROM despatch_lines dl
+  JOIN sales_order_lines sol ON sol.id = dl.sales_order_line_id
+  JOIN sales_orders so ON so.order_no = sol.order_no
+  JOIN parts p ON p.id = dl.part_id
+  LEFT JOIN spec_versions v ON v.id = p.spec_version_id`;
+
 const decodeDespatchable = Schema.decodeUnknownEffect(Schema.Array(DespatchableLine));
 const decodeSummaries = Schema.decodeUnknownEffect(Schema.Array(DespatchSummary));
-const decodeLines = Schema.decodeUnknownEffect(Schema.Array(DespatchLine));
-const decodeAddresses = Schema.decodeUnknownEffect(Schema.Array(DespatchAddress));
-const decodeAccounts = Schema.decodeUnknownEffect(
-  Schema.Array(Schema.Struct({ address: PrintedAddress, deliveryInstructions: Schema.String })),
+const decodeJsonLines = decodeJsonRows(DespatchLine);
+const decodePrinted = Schema.decodeUnknownEffect(
+  Schema.Array(
+    Schema.Struct({
+      deliveryAddress: Schema.NullOr(DespatchAddress),
+      invoiceAddress: PrintedAddress,
+      deliveryInstructions: Schema.String,
+    }),
+  ),
 );
 const decodeNos = Schema.decodeUnknownEffect(
   Schema.Array(Schema.Struct({ despatchNo: Schema.Int })),
@@ -179,21 +225,7 @@ export class DespatchService extends Context.Service<
         );
       };
 
-      const summarySelect = sql`
-        SELECT d.despatch_no AS "despatchNo", d.status, d.customer_code AS "customerCode",
-               c.name AS "customerName", d.delivery_address_id AS "deliveryAddressId",
-               d.despatch_date::text AS "despatchDate", d.narrative, d.haulier,
-               coalesce(t.qty, 0)::float8 AS "totalQuantity", coalesce(t.lines, 0)::int AS "lineCount",
-               i.invoice_no AS "invoiceNo", i.status AS "invoiceStatus",
-               i.total::float8 AS "invoiceTotal", d.created_at AS "createdAt"
-        FROM despatch_notes d
-        JOIN customers c ON c.code = d.customer_code
-        LEFT JOIN invoices i ON i.despatch_no = d.despatch_no
-        LEFT JOIN LATERAL (
-          SELECT sum(quantity) AS qty, count(*) AS lines
-          FROM despatch_lines WHERE despatch_no = d.despatch_no
-        ) t ON true
-      `;
+      const summarySelect = sql.literal(`SELECT ${SUMMARY_COLUMNS} FROM ${SUMMARY_FROM}`);
 
       const list = (input: ListDespatchesPayload) => {
         const filters = [
@@ -224,55 +256,35 @@ export class DespatchService extends Context.Service<
         );
       };
 
+      /** The despatch with its lines and both addresses, in one statement. */
       const get = Effect.fn("DespatchService.get")(function* (despatchNo: number) {
-        const [summary] = yield* sql`${summarySelect} WHERE d.despatch_no = ${despatchNo}`.pipe(
-          Effect.flatMap(decodeSummaries),
-          Effect.orDie,
-        );
-        if (!summary) return yield* new NotFound({ entity: "Despatch", key: String(despatchNo) });
-        const lines = yield* sql`
-          SELECT dl.id, dl.sales_order_line_id AS "salesOrderLineId", sol.order_no AS "orderNo",
-                 sol.line_no AS "lineNo",
-                 coalesce(nullif(sol.customer_po, ''), so.customer_po) AS "customerPo",
-                 dl.part_id AS "partId", p.part_no AS "partNo",
-                 coalesce(v.customer_ref, '') AS "customerRef",
-                 coalesce(nullif(sol.description, ''), p.description) AS description,
-                 sol.due_on::text AS "dueOn", sol.quantity::float8 AS "orderedQty",
-                 dl.quantity::float8 AS quantity,
-                 dl.complete_line AS "completeLine",
-                 coalesce((SELECT json_agg(json_build_object('palletId', dp.pallet_id,
-                                                             'quantity', dp.quantity::float8)
-                                           ORDER BY dp.pallet_id)
-                           FROM despatch_pallets dp WHERE dp.despatch_line_id = dl.id),
-                          '[]'::json) AS pallets
-          FROM despatch_lines dl
-          JOIN sales_order_lines sol ON sol.id = dl.sales_order_line_id
-          JOIN sales_orders so ON so.order_no = sol.order_no
-          JOIN parts p ON p.id = dl.part_id
-          LEFT JOIN spec_versions v ON v.id = p.spec_version_id
-          WHERE dl.despatch_no = ${despatchNo}
-          ORDER BY dl.id
-        `.pipe(Effect.flatMap(decodeLines), Effect.orDie);
-        const [deliveryAddress] =
-          summary.deliveryAddressId === null
-            ? []
-            : yield* sql`
-                SELECT id, number, name, address_lines AS "addressLines", city, region,
-                       postcode, country, phone
-                FROM delivery_addresses WHERE id = ${summary.deliveryAddressId}
-              `.pipe(Effect.flatMap(decodeAddresses), Effect.orDie);
-        const [account] = yield* sql`
-          SELECT json_build_object('name', name, 'lines', address_lines, 'city', city,
-                                   'region', region, 'postcode', postcode, 'country', country,
-                                   'phone', phone) AS address,
-                 delivery_instructions AS "deliveryInstructions"
-          FROM customers WHERE code = ${summary.customerCode}
-        `.pipe(Effect.flatMap(decodeAccounts), Effect.orDie);
+        const [row] = yield* sql`
+          SELECT ${sql.literal(SUMMARY_COLUMNS)},
+                 CASE WHEN da.id IS NULL THEN NULL
+                      ELSE json_build_object('id', da.id, 'number', da.number, 'name', da.name,
+                                             'addressLines', da.address_lines, 'city', da.city,
+                                             'region', da.region, 'postcode', da.postcode,
+                                             'country', da.country, 'phone', da.phone)
+                 END AS "deliveryAddress",
+                 json_build_object('name', c.name, 'lines', c.address_lines, 'city', c.city,
+                                   'region', c.region, 'postcode', c.postcode,
+                                   'country', c.country, 'phone', c.phone) AS "invoiceAddress",
+                 c.delivery_instructions AS "deliveryInstructions",
+                 ${sql.literal(jsonRows(`${LINE_SELECT} WHERE dl.despatch_no = d.despatch_no`, "x.id"))}
+                   AS lines
+          FROM ${sql.literal(SUMMARY_FROM)}
+          LEFT JOIN delivery_addresses da ON da.id = d.delivery_address_id
+          WHERE d.despatch_no = ${despatchNo}
+        `.pipe(Effect.orDie);
+        if (!row) return yield* new NotFound({ entity: "Despatch", key: String(despatchNo) });
+        const [summary] = yield* decodeSummaries([row]).pipe(Effect.orDie);
+        const [printed] = yield* decodePrinted([row]).pipe(Effect.orDie);
+        const lines = yield* decodeJsonLines(row.lines);
         const detail: DespatchDetail = {
-          ...summary,
-          deliveryAddress: deliveryAddress ?? null,
-          invoiceAddress: account!.address,
-          deliveryInstructions: account!.deliveryInstructions,
+          ...summary!,
+          deliveryAddress: printed!.deliveryAddress,
+          invoiceAddress: printed!.invoiceAddress,
+          deliveryInstructions: printed!.deliveryInstructions,
           lines,
         };
         return detail;

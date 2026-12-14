@@ -90,6 +90,28 @@ layer(testLayer(CustomerHandlers))("customer RPCs", (it) => {
         .createCustomer({ code: newCode(), name: "Bad", repCode: "ZZNOSUCHREP" })
         .pipe(Effect.flip);
       expect(error).toMatchObject({ _tag: "UnknownReference", field: "repCode" });
+
+      // Codes are checked in one query; the first bad field, in form order, is reported.
+      const second = yield* client
+        .createCustomer({
+          code: newCode(),
+          name: "Bad",
+          repCode: rep,
+          areaCode: "ZZNOSUCHAREA",
+          taxCode: tax,
+          zoneCode: "ZZNOSUCHZONE",
+        })
+        .pipe(Effect.flip);
+      expect(second).toMatchObject({
+        _tag: "UnknownReference",
+        field: "areaCode",
+        value: "ZZNOSUCHAREA",
+      });
+      // A valid code of the wrong kind is unknown too.
+      const wrongKind = yield* client
+        .createCustomer({ code: newCode(), name: "Bad", repCode: rep, zoneCode: rep })
+        .pipe(Effect.flip);
+      expect(wrongKind).toMatchObject({ _tag: "UnknownReference", field: "zoneCode" });
     }),
   );
 
