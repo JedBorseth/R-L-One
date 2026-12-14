@@ -121,6 +121,50 @@ test("books production, then to stock, and marks the job sheet printed", async (
   await expect(page.getByText("Nothing in stock yet")).toHaveCount(0);
 });
 
+test("routes a job to another machine: add, change and remove a step", async ({
+  page,
+  request,
+}) => {
+  const { code, woNo, machineCode } = await newJob(request);
+  const rotary = `ZZR${code.slice(-3)}`;
+  await rpc(request, "createMachine", { code: rotary, description: "ZZ test rotary" });
+  await page.goto(`/production/${woNo}`);
+  const route = page.getByRole("list").filter({ hasText: "Material issued" });
+  await expect(route).toContainText(machineCode);
+
+  // Add the rotary after the press.
+  await page.getByRole("button", { name: "Add machine" }).click();
+  const add = page.getByRole("dialog");
+  await expect(add.getByRole("heading", { name: "Add a machine" })).toBeVisible();
+  await expect(add.getByRole("combobox", { name: "Position" })).toContainText(
+    `After 10 · ${machineCode}`,
+  );
+  await add.getByRole("combobox", { name: "Machine" }).click();
+  await page.getByRole("option", { name: `${rotary} · ZZ test rotary` }).click();
+  await add.getByRole("button", { name: "Add to route" }).click();
+  await expect(add).toBeHidden();
+  await expect(page.getByText("Material in, 2 machine operations, stock out")).toBeVisible();
+  await expect(route.getByText("ZZ test rotary")).toBeVisible();
+
+  // Move the new step back onto the press.
+  await route.getByRole("button", { name: `Change step 20 (${rotary})` }).click();
+  await page.getByRole("menuitem", { name: "Change machine" }).click();
+  const move = page.getByRole("dialog");
+  await move.getByRole("combobox", { name: "New machine" }).click();
+  await page.getByRole("option", { name: new RegExp(`^${machineCode} · `) }).click();
+  await move.getByRole("button", { name: "Change machine" }).click();
+  await expect(move).toBeHidden();
+  await expect(route.getByText("ZZ test rotary")).toHaveCount(0);
+
+  // And take it off the route.
+  await route.getByRole("button", { name: `Change step 20 (${machineCode})` }).click();
+  await page.getByRole("menuitem", { name: "Remove step" }).click();
+  const remove = page.getByRole("dialog");
+  await remove.getByRole("button", { name: "Remove step" }).click();
+  await expect(remove).toBeHidden();
+  await expect(page.getByText("Material in, 1 machine operation, stock out")).toBeVisible();
+});
+
 test("explains a booking the server refuses", async ({ page, request }) => {
   const { woNo } = await newJob(request);
   await page.goto(`/production/${woNo}`);

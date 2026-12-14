@@ -1,0 +1,420 @@
+import { useAtomSet, useAtomValue } from "@effect/atom-react";
+import type { JobOperation, Machine, WorksOrder } from "@rl-one/domain";
+import * as Exit from "effect/Exit";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
+import * as Schema from "effect/Schema";
+import { AlertCircleIcon } from "lucide-react";
+import { useMemo, useState } from "react";
+import { toast } from "sonner";
+import { useAppForm } from "@/components/form";
+import { Button } from "@/components/ui/button";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import {
+  addJobOperationAtom,
+  deleteJobOperationAtom,
+  machinesAtom,
+  productionKey,
+  updateJobOperationAtom,
+} from "@/rpc/production";
+import { describeFailure } from "./status";
+
+/**
+ * Changing a job's route: add a machine operation, move one to another machine, or remove
+ * one. The server holds the rules (open job, no bookings on the step, nothing booked after
+ * an insert); the screen only offers what those rules allow.
+ */
+
+/** The route can change while the job is open or running. */
+export const isRouteEditable = (job: WorksOrder) =>
+  job.status === "open" || job.status === "in_progress";
+
+/** A step with nothing booked and not ticked complete can change machine or be removed. */
+export const isOperationEditable = (op: JobOperation) =>
+  op.completedAt === null && op.bookingCount === 0;
+
+const sorted = (ops: ReadonlyArray<JobOperation>) => [...ops].sort((a, b) => a.seq - b.seq);
+
+/**
+ * The sequence for a step inserted after `prev` (null: at the start) and before `next`.
+ * Like OrderlineBOX: ten after the previous step when that is free, otherwise the midpoint.
+ */
+export const insertSeq = (prev: number | null, next: number | null): number | null => {
+  const from = prev ?? 0;
+  const step = from + 10;
+  if (next === null || step < next) return step;
+  const mid = Math.floor((from + next) / 2);
+  return mid > from ? mid : null;
+};
+
+interface Position {
+  readonly value: string;
+  readonly label: string;
+  readonly seq: number;
+}
+
+/**
+ * Where a new step can go: after the last step that has started (bookings or complete), since
+ * the server refuses an insert before a step with bookings.
+ */
+export const insertPositions = (job: WorksOrder): ReadonlyArray<Position> => {
+  const ops = sorted(job.operations);
+  let firstFree = 0;
+  ops.forEach((op, i) => {
+    if (op.bookingCount > 0 || op.completedAt !== null) firstFree = i + 1;
+  });
+  const positions: Array<Position> = [];
+  for (let i = firstFree; i <= ops.length; i++) {
+    const prev = ops[i - 1] ?? null;
+    const next = ops[i] ?? null;
+    const seq = insertSeq(prev?.seq ?? null, next?.seq ?? null);
+    if (seq === null) continue;
+    positions.push({
+      value: String(seq),
+      label:
+        prev === null
+          ? next === null
+            ? "First step"
+            : `Before ${next.seq} · ${next.machineCode}`
+          : `After ${prev.seq} · ${prev.machineCode}`,
+      seq,
+    });
+  }
+  return positions;
+};
+
+const machineLabel = (m: Machine) => `${m.code} · ${m.description}`;
+
+function useMachines(): { machines: ReadonlyArray<Machine>; loading: boolean; failed: boolean } {
+  const result = useAtomValue(machinesAtom);
+  const machines = useMemo(
+    () =>
+      AsyncResult.isSuccess(result)
+        ? [...result.value].sort((a, b) => a.code.localeCompare(b.code))
+        : [],
+    [result],
+  );
+  return {
+    machines,
+    loading: AsyncResult.isInitial(result),
+    failed: AsyncResult.isFailure(result),
+  };
+}
+
+function ServerError({ message }: { readonly message: string | null }) {
+  if (!message) return null;
+  return (
+    <div
+      role="alert"
+      className="bg-critical-soft text-critical-ink flex items-start gap-2 rounded-lg px-3 py-2 text-sm"
+    >
+      <AlertCircleIcon className="mt-0.5 size-4 shrink-0" />
+      {message}
+    </div>
+  );
+}
+
+const required = (message: string) => Schema.String.check(Schema.isMinLength(1, { message }));
+
+// ---------------------------------------------------------------------------------------
+// Add a machine
+
+const AddFormSchema = Schema.Struct({
+  machineCode: required("Choose a machine"),
+  seq: required("Choose where it goes"),
+});
+
+export function AddOperationDialog({
+  job,
+  open,
+  onOpenChange,
+}: {
+  readonly job: WorksOrder;
+  readonly open: boolean;
+  readonly onOpenChange: (open: boolean) => void;
+}) {
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className="sm:max-w-[480px]">
+        {open && <AddOperationForm job={job} onDone={() => onOpenChange(false)} />}
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+function AddOperationForm({
+  job,
+  onDone,
+}: {
+  readonly job: WorksOrder;
+  readonly onDone: () => void;
+}) {
+  const add = useAtomSet(addJobOperationAtom, { mode: "promiseExit" });
+  const { machines, loading, failed } = useMachines();
+  const [serverError, setServerError] = useState<string | null>(null);
+  const positions = useMemo(() => insertPositions(job), [job]);
+  // A new step goes at the end of the route unless staff choose otherwise.
+  const last = positions[positions.length - 1];
+
+  const form = useAppForm({
+    defaultValues: { machineCode: "", seq: last?.value ?? "" },
+    validators: { onChange: Schema.toStandardSchemaV1(AddFormSchema) },
+    onSubmit: async ({ value }) => {
+      setServerError(null);
+      const exit = await add({
+        payload: { woNo: job.woNo, seq: Number(value.seq), machineCode: value.machineCode },
+        reactivityKeys: [productionKey],
+      });
+      if (Exit.isSuccess(exit)) {
+        const machine = machines.find((m) => m.code === value.machineCode);
+        toast.success(`Added ${machine?.description ?? value.machineCode} to the route`, {
+          description: `Job ${job.woNo}`,
+        });
+        onDone();
+      } else {
+        setServerError(describeFailure(exit));
+      }
+    },
+  });
+
+  const canAdd = positions.length > 0 && machines.length > 0;
+
+  return (
+    <form
+      onSubmit={(e) => {
+        e.preventDefault();
+        form.handleSubmit();
+      }}
+      className="grid gap-5"
+    >
+      <DialogHeader>
+        <DialogTitle>Add a machine</DialogTitle>
+        <DialogDescription>
+          Job {job.woNo} · the step takes the machine's standard setup, speed and crew.
+        </DialogDescription>
+      </DialogHeader>
+
+      {positions.length === 0 ? (
+        <p className="text-muted-foreground text-sm">
+          There is no free place on this route for another step.
+        </p>
+      ) : failed ? (
+        <ServerError message="Couldn't load the machines. Reload to try again." />
+      ) : (
+        <div className="grid gap-4">
+          <form.AppField name="machineCode">
+            {(f) => (
+              <f.SelectField
+                label="Machine"
+                placeholder={loading ? "Loading machines…" : "Choose a machine"}
+                options={machines.map((m) => ({ value: m.code, label: machineLabel(m) }))}
+              />
+            )}
+          </form.AppField>
+          <form.AppField name="seq">
+            {(f) => (
+              <f.SelectField
+                label="Position"
+                placeholder="Choose where it goes"
+                options={positions.map((p) => ({ value: p.value, label: p.label }))}
+              />
+            )}
+          </form.AppField>
+        </div>
+      )}
+
+      <ServerError message={serverError} />
+
+      <DialogFooter>
+        <Button type="button" variant="outline" onClick={onDone}>
+          Cancel
+        </Button>
+        {canAdd && (
+          <form.AppForm>
+            <form.SubmitButton>Add to route</form.SubmitButton>
+          </form.AppForm>
+        )}
+      </DialogFooter>
+    </form>
+  );
+}
+
+// ---------------------------------------------------------------------------------------
+// Change a step's machine
+
+const ChangeFormSchema = Schema.Struct({ machineCode: required("Choose a machine") });
+
+export function ChangeMachineDialog({
+  job,
+  operation,
+  onOpenChange,
+}: {
+  readonly job: WorksOrder;
+  /** The step to move; null closes the dialog. */
+  readonly operation: JobOperation | null;
+  readonly onOpenChange: (open: boolean) => void;
+}) {
+  return (
+    <Dialog open={operation !== null} onOpenChange={onOpenChange}>
+      <DialogContent className="sm:max-w-[480px]">
+        {operation && (
+          <ChangeMachineForm job={job} operation={operation} onDone={() => onOpenChange(false)} />
+        )}
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+function ChangeMachineForm({
+  job,
+  operation,
+  onDone,
+}: {
+  readonly job: WorksOrder;
+  readonly operation: JobOperation;
+  readonly onDone: () => void;
+}) {
+  const update = useAtomSet(updateJobOperationAtom, { mode: "promiseExit" });
+  const { machines, loading, failed } = useMachines();
+  const [serverError, setServerError] = useState<string | null>(null);
+  const others = machines.filter((m) => m.code !== operation.machineCode);
+
+  const form = useAppForm({
+    defaultValues: { machineCode: "" },
+    validators: { onChange: Schema.toStandardSchemaV1(ChangeFormSchema) },
+    onSubmit: async ({ value }) => {
+      setServerError(null);
+      const exit = await update({
+        payload: { operationId: operation.id, machineCode: value.machineCode },
+        reactivityKeys: [productionKey],
+      });
+      if (Exit.isSuccess(exit)) {
+        toast.success(`Step ${operation.seq} moved to ${value.machineCode}`, {
+          description: `Job ${job.woNo}`,
+        });
+        onDone();
+      } else {
+        setServerError(describeFailure(exit));
+      }
+    },
+  });
+
+  return (
+    <form
+      onSubmit={(e) => {
+        e.preventDefault();
+        form.handleSubmit();
+      }}
+      className="grid gap-5"
+    >
+      <DialogHeader>
+        <DialogTitle>Change machine</DialogTitle>
+        <DialogDescription>
+          Step {operation.seq} on job {job.woNo} runs on {operation.machineCode}. It takes the new
+          machine's standard setup, speed and crew; its planned date stays.
+        </DialogDescription>
+      </DialogHeader>
+
+      {failed ? (
+        <ServerError message="Couldn't load the machines. Reload to try again." />
+      ) : (
+        <form.AppField name="machineCode">
+          {(f) => (
+            <f.SelectField
+              label="New machine"
+              placeholder={loading ? "Loading machines…" : "Choose a machine"}
+              options={others.map((m) => ({ value: m.code, label: machineLabel(m) }))}
+            />
+          )}
+        </form.AppField>
+      )}
+
+      <ServerError message={serverError} />
+
+      <DialogFooter>
+        <Button type="button" variant="outline" onClick={onDone}>
+          Cancel
+        </Button>
+        {others.length > 0 && (
+          <form.AppForm>
+            <form.SubmitButton>Change machine</form.SubmitButton>
+          </form.AppForm>
+        )}
+      </DialogFooter>
+    </form>
+  );
+}
+
+// ---------------------------------------------------------------------------------------
+// Remove a step
+
+export function RemoveOperationDialog({
+  job,
+  operation,
+  onOpenChange,
+}: {
+  readonly job: WorksOrder;
+  /** The step to remove; null closes the dialog. */
+  readonly operation: JobOperation | null;
+  readonly onOpenChange: (open: boolean) => void;
+}) {
+  const remove = useAtomSet(deleteJobOperationAtom, { mode: "promiseExit" });
+  const [busy, setBusy] = useState(false);
+  const [serverError, setServerError] = useState<string | null>(null);
+
+  const close = (open: boolean) => {
+    if (!open) setServerError(null);
+    onOpenChange(open);
+  };
+
+  const onRemove = async () => {
+    if (!operation) return;
+    setBusy(true);
+    setServerError(null);
+    const exit = await remove({
+      payload: { operationId: operation.id },
+      reactivityKeys: [productionKey],
+    });
+    setBusy(false);
+    if (Exit.isSuccess(exit)) {
+      toast.success(`Removed ${operation.machineCode} from the route`, {
+        description: `Job ${job.woNo}`,
+      });
+      close(false);
+    } else {
+      setServerError(describeFailure(exit));
+    }
+  };
+
+  return (
+    <Dialog open={operation !== null} onOpenChange={close}>
+      <DialogContent className="sm:max-w-[440px]">
+        {operation && (
+          <div className="grid gap-5">
+            <DialogHeader>
+              <DialogTitle>Remove {operation.machineCode} from the route?</DialogTitle>
+              <DialogDescription>
+                Step {operation.seq} comes off job {job.woNo} and off the machine's schedule.
+              </DialogDescription>
+            </DialogHeader>
+            <ServerError message={serverError} />
+            <DialogFooter>
+              <Button type="button" variant="outline" onClick={() => close(false)}>
+                Cancel
+              </Button>
+              <Button type="button" variant="destructive" onClick={onRemove} disabled={busy}>
+                Remove step
+              </Button>
+            </DialogFooter>
+          </div>
+        )}
+      </DialogContent>
+    </Dialog>
+  );
+}
