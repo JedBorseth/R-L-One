@@ -5,8 +5,19 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import Backend from "./apps/server/src/worker.ts";
 import { AuthEnv } from "./infra/auth.ts";
-import { Database, Hyperdrive } from "./infra/database.ts";
+import { Database, DatabasePlacement, Hyperdrive } from "./infra/database.ts";
 import { resourceName } from "./infra/names.ts";
+
+/**
+ * Rules for the static assets (Cloudflare's `_headers` format). Vite puts a
+ * content hash in every file name under `/assets/`, so a file there never
+ * changes and browsers may keep it for a year without asking again. Pages
+ * are rendered by the Worker, which these rules don't touch, so a deploy still
+ * reaches everyone on their next page load.
+ */
+const ASSET_HEADERS = `/assets/*
+  Cache-Control: public, max-age=31536000, immutable
+`;
 
 /**
  * The TanStack Start web app, deployed as a Worker + static assets. The
@@ -16,6 +27,12 @@ import { resourceName } from "./infra/names.ts";
  * The website also runs Better Auth (`/api/auth/*`), so it binds the same
  * Hyperdrive connection for the `auth_*` tables, and its auth settings
  * (`infra/auth.ts`).
+ *
+ * It runs next to the database, like the backend: every `/rpc` call and every
+ * page it renders first looks up the session in Postgres, then calls the
+ * backend, so at the edge each of those would cross the continent. Static
+ * assets are served before the Worker runs, so they still come from the
+ * nearest Cloudflare location.
  */
 export class Website extends Cloudflare.Website.Vite<Website>()(
   "Website",
@@ -24,6 +41,8 @@ export class Website extends Cloudflare.Website.Vite<Website>()(
       name: yield* resourceName(),
       rootDir: "apps/web",
       compatibility: { flags: ["enable_request_signal"] },
+      placement: DatabasePlacement,
+      assets: { headers: ASSET_HEADERS },
       env: {
         BACKEND: Backend,
         HYPERDRIVE: yield* Hyperdrive,
