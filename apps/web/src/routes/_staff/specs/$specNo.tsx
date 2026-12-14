@@ -23,6 +23,7 @@ import {
   VersionList,
 } from "@/components/specs/spec-detail";
 import { SpecStatusBadge } from "@/components/specs/spec-format";
+import { SpecHistory, SpecHousekeepingActions } from "@/components/specs/spec-housekeeping";
 import { SpecSamples } from "@/components/specs/spec-samples";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -114,6 +115,7 @@ function SpecDetailPage({ spec }: { readonly spec: SpecDetail }) {
     <Page>
       <PageHeader
         eyebrow={spec.archived ? "Specification · archived" : "Specification"}
+        actions={<SpecHousekeepingActions spec={spec} />}
         title={
           <span className="flex items-center gap-3">
             <span className="font-mono tracking-tight">{spec.specNo}</span>
@@ -182,6 +184,7 @@ function SpecDetailPage({ spec }: { readonly spec: SpecDetail }) {
               }
             />
           </Panel>
+          <SpecHistory specNo={spec.specNo} />
           <Panel title="Additional charges">
             <SpecCharges charges={spec.charges} />
           </Panel>

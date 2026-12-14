@@ -179,6 +179,41 @@ Spec Version" is off. The design is untouched, every old and new price is record
 increase, and the increase can be undone. Raising a version per spec on every yearly increase
 would bury the real design changes. `PriceIncreaseRepo`.
 
+## Spec clean-up
+
+**OrderlineBOX** moves a spec to another customer with Amend Specification Customer
+(`PCKs022`, "Change Customer On Spec?"), a special routine that changes the spec's customer
+and nothing else. Archive Specifications (`PCKs020`) moves every Pending spec entered or last
+amended before a date to a separate archive file, with everyone out of the system and a
+backup taken first. Neither leaves a record of what it did.
+
+**RL One**:
+
+- *Copy* (`cloneSpec`) makes a new pending spec from a version, for the same customer or
+  another: the design, route, quantity breaks and charges. Customer prices, parts, orders and
+  stock stay with the original. For another customer the delivery address and contact are
+  left blank.
+- *Move* (`moveSpec`) refuses a spec that has an open order line, an open works order, an
+  open purchase order line or stock on any version, rather than moving them with it. When it
+  goes ahead, every version moves; its parts move with it, so repeat orders and stock are the
+  new customer's; the old customer's price lists for those parts stop being live (kept for
+  history) and the new customer's first order starts its own; the delivery address and
+  contact are cleared; completed orders and invoices stay with the old customer.
+- *Archive by date* (`previewSpecArchive`, `archiveOldSpecs`) takes specs of any status
+  created before the date and not ordered since, optionally for one customer, never one with
+  open orders, jobs, purchases or stock. It previews the list first and archives only what
+  still qualifies. Archived specs stay in place (the Archived tab) and each can be restored.
+  Archiving one spec (`archiveSpec`) follows the same rule.
+- Each copy, move, archive and restore is written to the spec's history (`spec_events`,
+  `listSpecEvents`), with who did it and the reason given.
+
+Why: moving a spec that has open orders or stock would leave orders, jobs or pallets pointing
+at a customer the spec no longer belongs to, so refusing is the safer choice; staff finish,
+cancel or transfer them first. Status alone does not say a spec is dead (a live spec can go
+unordered for years), so the owner asked for "not ordered since". A flag in place needs no
+downtime or backup and is undone with one click. Migration `20261218200000_spec_events.sql`;
+`SpecRepo.move`, `SpecRepo.archiveOld`.
+
 ## Quotes are worksheets
 
 **OrderlineBOX** has no quote record. A quotation is a spec version with approved prices,

@@ -56,3 +56,13 @@ export const specSearchQuery = (search: string) =>
 
 export const createSpecSampleMutation = RlOneClient.mutation("createSpecSample");
 export const replySpecSampleMutation = RlOneClient.mutation("replySpecSample");
+
+/** A spec's history: copies, moves, archiving and restoring. */
+export const specEventsQuery = (specNo: number) =>
+  RlOneClient.query("listSpecEvents", { specNo }, { reactivityKeys: [specsKey] });
+
+export const cloneSpecMutation = RlOneClient.mutation("cloneSpec");
+export const moveSpecMutation = RlOneClient.mutation("moveSpec");
+export const archiveSpecMutation = RlOneClient.mutation("archiveSpec");
+export const previewSpecArchiveMutation = RlOneClient.mutation("previewSpecArchive");
+export const archiveOldSpecsMutation = RlOneClient.mutation("archiveOldSpecs");

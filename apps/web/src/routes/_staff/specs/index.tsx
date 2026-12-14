@@ -28,6 +28,7 @@ import {
   SpecStatusBadge,
   specStatusOptions,
 } from "@/components/specs/spec-format";
+import { ArchiveOldSpecsButton, RestoreSpecButton } from "@/components/specs/spec-housekeeping";
 import { Button } from "@/components/ui/button";
 import { Separator } from "@/components/ui/separator";
 import {
@@ -66,6 +67,11 @@ function SpecsPage() {
       <PageHeader
         title="Specifications"
         description="Every box design on file: its size, board, route and price breaks."
+        actions={
+          <ClientOnly>
+            <ArchiveOldSpecsButton />
+          </ClientOnly>
+        }
       />
       <ClientOnly
         fallback={
@@ -359,6 +365,7 @@ function SpecQuickLook({
           </section>
         </div>
         <SheetFooter className="bg-background/90 sticky bottom-0 mt-auto border-t p-4 backdrop-blur">
+          {spec.archived && <RestoreSpecButton specNo={spec.specNo} />}
           <Button asChild>
             <Link to="/specs/$specNo" params={{ specNo: String(spec.specNo) }}>
               Open full spec

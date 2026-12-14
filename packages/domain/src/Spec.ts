@@ -252,6 +252,70 @@ export class SpecSizeMatch extends Schema.Class<SpecSizeMatch>("SpecSizeMatch")(
 }) {}
 
 // ---------------------------------------------------------------------------------------
+// Clean-up: copy, move, archive
+
+export const SpecEventKind = Schema.Literals([
+  "copied_from",
+  "copied_to",
+  "moved",
+  "archived",
+  "restored",
+]);
+export type SpecEventKind = typeof SpecEventKind.Type;
+
+/**
+ * One entry of a spec's history: copied from or to another spec, moved to another customer,
+ * archived or restored. Design and price changes are kept by its versions instead.
+ */
+export class SpecEvent extends Schema.Class<SpecEvent>("SpecEvent")({
+  id: RowId,
+  kind: SpecEventKind,
+  occurredAt: Schema.Date,
+  /** The other spec of a copy. */
+  otherSpecNo: Schema.NullOr(SpecNo),
+  /** A move: the customer before and after. */
+  fromCustomerCode: Schema.NullOr(AccountCode),
+  toCustomerCode: Schema.NullOr(AccountCode),
+  /** The reason given, or what a bulk archive ran on. */
+  note: Schema.String,
+  /** Who did it (staff name), when known. */
+  byName: Schema.NullOr(Schema.String),
+}) {}
+
+/** A spec a bulk archive would put away. */
+export class SpecArchiveCandidate extends Schema.Class<SpecArchiveCandidate>(
+  "SpecArchiveCandidate",
+)({
+  specNo: SpecNo,
+  versionNo: PositiveInt,
+  customerCode: AccountCode,
+  customerName: Schema.String,
+  customerRef: Schema.String,
+  description: Schema.String,
+  status: SpecStatus,
+  createdOn: IsoDate,
+  /** The last order date over every version; null when never ordered. */
+  lastOrderedOn: Schema.NullOr(IsoDate),
+}) {}
+
+/** What `archiveOldSpecs` would do for the same cut-off. */
+export class SpecArchivePreview extends Schema.Class<SpecArchivePreview>("SpecArchivePreview")({
+  candidates: Schema.Array(SpecArchiveCandidate),
+  /** Specs as old that stay current because they have open orders, open jobs or stock. */
+  held: NonNegativeInt,
+}) {}
+
+const ArchiveCutOff = {
+  /**
+   * Specs created before this date and not ordered on or after it. Specs with open order
+   * lines, open works orders, open purchase order lines or stock are never archived.
+   */
+  notOrderedSince: IsoDate,
+  /** Only this customer's specs. */
+  customerCode: Schema.optionalKey(AccountCode),
+};
+
+// ---------------------------------------------------------------------------------------
 // Samples
 
 export const SpecSampleStatus = Schema.Literals(["pending", "approved", "rejected"]);
@@ -371,6 +435,11 @@ export class SpecRpcs extends RpcGroup.make(
     success: SpecDetail,
     error: Schema.Union([NotFound, InvalidState]),
   }),
+  /**
+   * Copies a version to a new pending spec for the same or another customer: the design,
+   * route, price breaks and charges. Customer prices, parts, orders and stock stay with the
+   * original. Both specs' history records the copy.
+   */
   Rpc.make("cloneSpec", {
     payload: {
       ...SpecRef,
@@ -379,6 +448,22 @@ export class SpecRpcs extends RpcGroup.make(
     },
     success: SpecDetail,
     error: NotFound,
+  }),
+  /**
+   * Moves a spec, every version, to another customer (OrderlineBOX `PCKs022`). Refused while
+   * it has open order lines, open works orders, open purchase order lines or stock. Its parts
+   * follow it; the old customer's price lists for them stop being live (kept for history);
+   * delivery address and contact are cleared. Recorded in the spec's history.
+   */
+  Rpc.make("moveSpec", {
+    payload: {
+      specNo: SpecNo,
+      customerCode: AccountCode,
+      /** Why; kept in the spec's history. */
+      reason: Schema.optionalKey(Schema.String),
+    },
+    success: SpecDetail,
+    error: Schema.Union([NotFound, InvalidState, ValidationFailed]),
   }),
   Rpc.make("setSpecQtyBreaks", {
     payload: {
@@ -408,9 +493,35 @@ export class SpecRpcs extends RpcGroup.make(
     success: SpecDetail,
     error: SpecWriteError,
   }),
+  /**
+   * Archive or restore one spec. Archiving is refused while it has open order lines, open
+   * works orders, open purchase order lines or stock. Recorded in the spec's history.
+   */
   Rpc.make("archiveSpec", {
     payload: { specNo: SpecNo, archived: Schema.Boolean },
     success: SpecDetail,
+    error: Schema.Union([NotFound, InvalidState]),
+  }),
+  /** The specs `archiveOldSpecs` would archive for a cut-off (OrderlineBOX `PCKs020`). */
+  Rpc.make("previewSpecArchive", {
+    payload: ArchiveCutOff,
+    success: SpecArchivePreview,
+  }),
+  /**
+   * Archives the previewed specs that still qualify for the cut-off; returns the spec
+   * numbers archived. A spec ordered or changed since the preview is left alone.
+   */
+  Rpc.make("archiveOldSpecs", {
+    payload: {
+      ...ArchiveCutOff,
+      specNos: Schema.Array(SpecNo).pipe(Schema.check(Schema.isMaxLength(10000))),
+    },
+    success: Schema.Array(SpecNo),
+  }),
+  /** A spec's history: copies, moves, archiving and restoring, newest first. */
+  Rpc.make("listSpecEvents", {
+    payload: { specNo: SpecNo },
+    success: Schema.Array(SpecEvent),
     error: NotFound,
   }),
 
