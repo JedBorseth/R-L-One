@@ -22,35 +22,47 @@ export const productShape = (sheet: JobSheet, docket: DocketType): ProductShape 
   return "box";
 };
 
-/** Score parts → cumulative positions of the lines between them: [58, 200, 58] → [58, 258]. */
-const scoreLines = (parts: ReadonlyArray<number>) => {
+/**
+ * Score parts → cumulative positions of the lines between them, kept inside `size`:
+ * [58, 200, 58] → [58, 258].
+ */
+const scoreLines = (parts: ReadonlyArray<number>, size: number) => {
   const out: Array<number> = [];
   let at = 0;
   for (const p of parts.slice(0, -1)) {
     at += p;
-    out.push(at);
+    out.push(Math.min(at, size));
   }
   return out;
 };
 
 const sum = (parts: ReadonlyArray<number>) => parts.reduce((a, b) => a + b, 0);
 
-/** Parts that add up to the size they divide (anything else is ignored rather than misdrawn). */
+/**
+ * Parts, each above zero, that add up to the size they divide within rounding; anything
+ * else is ignored rather than misdrawn.
+ */
 const usableParts = (parts: ReadonlyArray<number>, size: number) =>
-  parts.length > 1 && size > 0 && Math.abs(sum(parts) - size) <= Math.max(2, parts.length)
+  parts.length > 1 &&
+  size > 0 &&
+  parts.every((p) => p > 0) &&
+  Math.abs(sum(parts) - size) <= Math.max(2, parts.length)
     ? parts
     : [];
 
-/** Kraft board tones, the same on screen and paper ; lines and labels follow the theme. */
+/**
+ * Kraft board on white with dark ink, the same on screen in either theme and on paper: the
+ * drawings sit on their own white panel.
+ */
 const FACE_TOP = "#f2e6d2";
 const FACE_LEFT = "#e2caa4";
 const FACE_RIGHT = "#cfae80";
 const FACE_INSIDE = "#d9bd92";
 const BLANK_FILL = "#f6eddf";
 const FLUTE_LINE = "#dcc7a6";
-const PAPER = "var(--card)";
-const INK = "var(--foreground)";
-const MUTED = "var(--muted-foreground)";
+const PAPER = "#ffffff";
+const INK = "#2b2621";
+const MUTED = "#6f665c";
 
 /** A figure that takes width in proportion to its drawing's aspect ratio. */
 function Figure({
@@ -81,10 +93,10 @@ function Figure({
       >
         {children}
       </svg>
-      <figcaption className="text-muted-foreground mt-0.5 flex flex-wrap items-center justify-center gap-x-1.5 text-[10px]">
+      <figcaption className="mt-0.5 flex text-[#6f665c] flex-wrap items-center justify-center gap-x-1.5 text-[10px]">
         {caption}
         {flute && (
-          <span className="text-foreground inline-flex items-center gap-0.5 rounded-sm border px-1 whitespace-nowrap">
+          <span className="inline-flex items-center gap-0.5 rounded-sm border border-[#d6cfc4] px-1 whitespace-nowrap text-[#2b2621]">
             <svg
               viewBox="0 0 10 10"
               aria-hidden="true"
@@ -213,7 +225,7 @@ export function ProductSketch({
   const spanY = Math.max(...ys) - minY;
   const drawW = 150;
   const scale = drawW / spanX;
-  const pad = { left: 52, right: 22, top: 8, bottom: 24 };
+  const pad = { left: 72, right: 44, top: 8, bottom: 24 };
   const width = drawW + pad.left + pad.right;
   const height = spanY * scale + pad.top + pad.bottom;
   const pt = (x: number, y: number, z: number) => {
@@ -360,12 +372,14 @@ const plan = (
   maxH = 170,
 ): Plan => {
   const k = Math.min(maxW / Math.max(w, 1), maxH / Math.max(h, 1));
+  // A very narrow shape still gets room for the rotated size label beside it.
+  const extra = Math.max(0, 70 - h * k) / 2;
   return {
     width: w * k + pad.left + pad.right,
-    height: h * k + pad.top + pad.bottom,
+    height: h * k + pad.top + pad.bottom + 2 * extra,
     k,
     x0: pad.left,
-    y0: pad.top,
+    y0: pad.top + extra,
   };
 };
 
@@ -440,11 +454,12 @@ export function SlottedBlank({ sheet }: { readonly sheet: JobSheet }) {
   const p = plan(bl, bw, { left: 24, right: 66, top: 18, bottom: 22 });
   const X = (v: number) => p.x0 + v * p.k;
   const Y = (v: number) => p.y0 + v * p.k;
-  // A first part well under the panels is the glue flap (glue flap, then four panels).
-  const glue = cross.length === 5 && (cross[0] ?? 0) * 2 < Math.min(...cross.slice(1));
+  // Glue flap, then four panels: the first part is the glue flap when it is narrower than
+  // every panel.
+  const glue = cross.length === 5 && (cross[0] ?? 0) < Math.min(...cross.slice(1));
   const g = glue ? (cross[0] ?? 0) : 0;
-  const [m1 = 0, m2 = 0] = scoreLines(mill);
-  const xLines = scoreLines(cross);
+  const [m1 = 0, m2 = 0] = scoreLines(mill, bw);
+  const xLines = scoreLines(cross, bl);
   const panelLines = glue ? xLines.slice(1) : xLines;
   const taper = Math.min(g * 0.7, (m2 - m1) * 0.15);
   const outline = glue
@@ -520,7 +535,9 @@ export function TrayBlank({ sheet }: { readonly sheet: JobSheet }) {
   const bw = sheet.blankWidth16ths;
   const dx = (bl - sheet.length16ths) / 2;
   const dy = (bw - sheet.width16ths) / 2;
-  if (dx <= 0 || dy <= 0) return <DieCutBlank sheet={sheet} />;
+  if (sheet.length16ths <= 0 || sheet.width16ths <= 0 || dx <= 0 || dy <= 0) {
+    return <DieCutBlank sheet={sheet} />;
+  }
   const p = plan(bl, bw, { left: 24, right: 12, top: 10, bottom: 22 }, 360, 170);
   const X = (v: number) => p.x0 + v * p.k;
   const Y = (v: number) => p.y0 + v * p.k;
@@ -621,7 +638,11 @@ export function PlainBlank({ sheet }: { readonly sheet: JobSheet }) {
   const p = plan(bl, bw, { left: 24, right: 12, top: 10, bottom: 22 }, 360, 170);
   return (
     <Figure
-      caption="Blank (no scores on the spec)"
+      caption={
+        sheet.millScores16ths.length > 0 || sheet.crossScores16ths.length > 0
+          ? "Blank (scores listed below)"
+          : "Blank (no scores on the spec)"
+      }
       width={p.width}
       height={p.height}
       flute={flute.direction}
@@ -654,10 +675,10 @@ export function PadDrawing({ sheet }: { readonly sheet: JobSheet }) {
     <Figure caption="One pad" width={p.width} height={p.height} flute={flute.direction}>
       {flute.defs}
       <rect x={X(0)} y={Y(0)} width={l * p.k} height={w * p.k} fill={flute.fill} {...cutStyle} />
-      {scoreLines(cross).map((x) => (
+      {scoreLines(cross, l).map((x) => (
         <line key={`x${x}`} x1={X(x)} x2={X(x)} y1={Y(0)} y2={Y(w)} {...scoreStyle} />
       ))}
-      {scoreLines(mill).map((y) => (
+      {scoreLines(mill, w).map((y) => (
         <line key={`y${y}`} x1={X(0)} x2={X(l)} y1={Y(y)} y2={Y(y)} {...scoreStyle} />
       ))}
       {cross.length > 0 && <PartLabels p={p} parts={cross} side="top" along={l} />}
@@ -694,7 +715,7 @@ export function PartitionStrip({ sheet }: { readonly sheet: JobSheet }) {
     >
       {flute.defs}
       <rect x={X(0)} y={Y(0)} width={l * p.k} height={h * p.k} fill={flute.fill} {...cutStyle} />
-      {scoreLines(slots).map((x) => (
+      {scoreLines(slots, l).map((x) => (
         <rect
           key={x}
           x={X(x) - slotW / 2}
@@ -770,7 +791,7 @@ export function LaminateLayers({ sheet }: { readonly sheet: JobSheet }) {
   const board = [sheet.board?.grade, sheet.fluteCode ? `${sheet.fluteCode} flute` : null]
     .filter(Boolean)
     .join(" · ");
-  const width = 250;
+  const width = 300;
   const height = 110;
   const layers = [
     { label: "Printed face sheet", h: 12, fill: FACE_RIGHT, flute: false },
@@ -852,5 +873,5 @@ export function DocketDrawings({
       if (manyUp) figures.push(<SheetLayout key="sheet" sheet={sheet} />);
     }
   }
-  return <div className="flex items-end gap-5">{figures}</div>;
+  return <div className="flex items-end gap-5 rounded-md bg-white p-1">{figures}</div>;
 }

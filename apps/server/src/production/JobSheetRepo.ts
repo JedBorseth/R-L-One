@@ -36,7 +36,7 @@ export interface DocketFacts {
 export const docketTypeOf = (facts: DocketFacts): DocketType => {
   const words = facts.texts.join(" ").toLowerCase();
   const route = facts.operationTexts.join(" ").toLowerCase();
-  if (/partition/.test(words) || (/divider/.test(words) && !/\bpad|sheet/.test(words))) {
+  if (/partition/.test(words) || (/divider/.test(words) && !/\b(pads?|sheets?)\b/.test(words))) {
     return "partition";
   }
   if (/lamin/.test(words) || /lamin/.test(route)) return "laminated";

@@ -108,8 +108,8 @@ export function JobSheetDocument({
 
       {notes.length > 0 && (
         <Box title="Notes" tone="warning">
-          {notes.map((n) => (
-            <p key={n} className="whitespace-pre-line">
+          {notes.map((n, i) => (
+            <p key={i} className="whitespace-pre-line">
               {n}
             </p>
           ))}
@@ -215,9 +215,10 @@ function Size({
 /** The numbers the machines are set to, under the drawings; which ones depends on the docket. */
 function SpecFacts({ sheet, docket }: { readonly sheet: JobSheet; readonly docket: DocketType }) {
   const shape = productShape(sheet, docket);
+  // A pad or strip with no product size on the spec is its blank, as its drawing shows.
   const dims =
-    shape === "flat"
-      ? [sheet.length16ths, sheet.width16ths]
+    shape === "flat" || shape === "partition"
+      ? [sheet.length16ths || sheet.blankLength16ths, sheet.width16ths || sheet.blankWidth16ths]
       : [sheet.length16ths, sheet.width16ths, sheet.depth16ths];
   const blank = [sheet.blankWidth16ths, sheet.blankLength16ths];
   const numberUp = sheet.numberOutDeckle * sheet.numberOutChop;
@@ -272,8 +273,9 @@ function SpecFacts({ sheet, docket }: { readonly sheet: JobSheet; readonly docke
       );
     }
   }
-  if (shape === "box" && docket !== "labour" && sheet.closure !== "none") {
-    const joint = jointLabel[sheet.joint as SpecJoint] ?? sheet.joint;
+  if ((shape === "box" || shape === "tray") && docket !== "labour" && sheet.closure !== "none") {
+    const joint =
+      sheet.joint === "none" ? "" : (jointLabel[sheet.joint as SpecJoint] ?? sheet.joint);
     facts.push(
       <Size
         key="closure"
