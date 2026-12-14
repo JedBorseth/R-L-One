@@ -1,0 +1,109 @@
+import { expect, type Page, test } from "@playwright/test";
+import { STAFF_STATE } from "./auth.ts";
+import { rpc, testCode } from "./quotes-helpers.ts";
+
+test.use({ storageState: STAFF_STATE });
+// The page loads two lists; a cold dev server can take a while.
+test.describe.configure({ timeout: 120_000 });
+
+/** A made-up customer with one part priced in two bands. */
+async function newPriceList(request: Parameters<typeof rpc>[0]) {
+  const code = testCode();
+  await rpc(request, "createCustomer", { code, name: `ZZ Prices ${code}` });
+  const partNo = `ZZE2E-${testCode(8)}`;
+  const part = await rpc<{ id: number }>(request, "createPart", {
+    kind: "other",
+    partNo,
+    description: "ZZ e2e shipper",
+  });
+  await rpc(request, "setCustomerPriceBands", {
+    customerCode: code,
+    partId: part.id,
+    customerPartNo: `CP-${code}`,
+    description: "ZZ e2e shipper",
+    bands: [
+      { fromQty: 0, priceEach: 2 },
+      { fromQty: 1000, priceEach: 1.5 },
+    ],
+    reason: "ZZ first prices",
+  });
+  return { code, partNo };
+}
+
+/** The price list's row (history rows name the same part, but have no Edit prices action). */
+const priceListRow = (page: Page, code: string) =>
+  page
+    .getByRole("row")
+    .filter({ hasText: `CP-${code}` })
+    .filter({ has: page.getByRole("button", { name: /^Edit prices for / }) });
+
+/** Price history rows with this reason. */
+const changes = (page: Page, reason: string) => page.getByRole("row").filter({ hasText: reason });
+
+async function openPrices(page: Page, code: string) {
+  await page.goto(`/prices?customer=${code}`);
+  await expect(page.getByRole("heading", { name: "Customer prices", level: 1 })).toBeVisible();
+}
+
+test("edits a customer's price bands and records why in the history", async ({ page, request }) => {
+  const { code, partNo } = await newPriceList(request);
+  await openPrices(page, code);
+
+  const row = priceListRow(page, code);
+  await expect(row).toContainText("from 1,000: 1.50", { timeout: 30_000 });
+  await row.getByRole("button", { name: `Edit prices for ${partNo}` }).click();
+
+  const dialog = page.getByRole("dialog", { name: `Edit prices for ${partNo}` });
+  await expect(dialog.getByLabel("From quantity, band 2")).toHaveValue("1000");
+
+  // A reason is required before the prices can be saved.
+  await dialog.getByLabel("Price each, band 2").fill("1.35");
+  await dialog.getByRole("button", { name: "Add band" }).click();
+  await dialog.getByLabel("From quantity, band 3").fill("5000");
+  await dialog.getByLabel("Price each, band 3").fill("1.2");
+  // Two bands cannot start at the same quantity.
+  await dialog.getByLabel("From quantity, band 3").fill("1000");
+  await expect(dialog.getByRole("alert")).toContainText(
+    "Each band needs a different starting quantity",
+  );
+  await dialog.getByLabel("From quantity, band 3").fill("5000");
+  await expect(dialog.getByRole("alert")).toBeHidden();
+  await dialog.getByLabel("Reason").fill("ZZ annual review");
+  await dialog.getByRole("button", { name: "Save prices" }).click();
+  await expect(dialog).toBeHidden();
+  await expect(page.getByText(`Prices saved for ${partNo}`)).toBeVisible();
+
+  // The list shows the new bands at once.
+  await expect(row).toContainText("from 1,000: 1.35");
+  await expect(row).toContainText("from 5,000: 1.20");
+
+  // Each changed band is in the history with the reason.
+  const changed = changes(page, "ZZ annual review");
+  await expect(changed).toHaveCount(2);
+  await expect(changed.filter({ hasText: "1,000" })).toContainText("1.50");
+  await expect(changed.filter({ hasText: "1,000" })).toContainText("1.35");
+  await expect(changed.filter({ hasText: "5,000" })).toContainText("1.20");
+  await expect(changes(page, "ZZ first prices")).toHaveCount(2);
+});
+
+test("edits prices from the customer's record", async ({ page, request }) => {
+  const { code, partNo } = await newPriceList(request);
+  await page.goto(`/customers/${code}`);
+  await page.getByRole("tab", { name: "Prices" }).click({ timeout: 30_000 });
+
+  const row = priceListRow(page, code);
+  await expect(row).toContainText("from 0: 2.00");
+  await row.getByRole("button", { name: `Edit prices for ${partNo}` }).click();
+
+  const dialog = page.getByRole("dialog", { name: `Edit prices for ${partNo}` });
+  await dialog.getByRole("button", { name: "Remove band 2" }).click();
+  await dialog.getByLabel("Live").uncheck();
+  await dialog.getByLabel("Reason").fill("ZZ single price");
+  await dialog.getByRole("button", { name: "Save prices" }).click();
+  await expect(dialog).toBeHidden();
+
+  // The tab lists inactive lists too.
+  await expect(row).not.toContainText("from 1,000");
+  await expect(row).toContainText("Inactive");
+  await expect(changes(page, "ZZ single price")).toHaveCount(1);
+});
