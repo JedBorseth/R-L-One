@@ -70,8 +70,16 @@ async function bookedJob(request: APIRequestContext) {
     seq: 10,
     machineCode,
   });
+  // Every booking names its operator (go-live questionnaire P5).
+  const operatorCode = `ZZOP${code.slice(-4)}`;
+  await rpc(request, "upsertReferenceCode", {
+    kind: "operator",
+    code: operatorCode,
+    description: `ZZ Operator ${code}`,
+  });
   await rpc(request, "bookProduction", {
     operationId: operation.id,
+    operatorCode,
     goodQty: 500,
     setupHours: 0.5,
     runHours: 0.6,
