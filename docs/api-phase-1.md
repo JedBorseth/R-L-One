@@ -243,10 +243,10 @@ the functional specs, or depends on something Phase 1 lays down.
   any RPC: who may approve prices, issue invoices or adjust stock is not enforced yet.
   Documents say who created them (`created_by`); who changed them later is not recorded, and
   there is no audit log beyond the stock ledger.
-- **Documents and email** (acknowledgements, bills of lading, invoices, credit notes, POs, pallet
-  labels `PCKp007`, `PCKz002`). Phase 1 stores the data each document prints; rendering PDFs,
-  labels and sending email come later. Quotations and job sheets (`getJobSheet`) print from the
-  browser.
+- **Documents and email** (acknowledgements, bills of lading, invoices, credit notes, POs,
+  `PCKz002`). Phase 1 stores the data each document prints; rendering PDFs and sending email
+  come later. Quotations, job sheets and pallet labels (`PCKp007`, both from `getJobSheet`)
+  print from the browser.
 - **Attachments** (`PCKt001g` spec documents, artwork).
 - **Reports** (49 report screens and the CSV exports `PCKs011`, `PCKs013`, `SOPs016`, `PCKs023`,
   `PCKs027`). The list RPCs cover the enquiry screens; sales, valuation and efficiency
