@@ -11,6 +11,7 @@ import {
   type ListDespatchableLinesPayload,
   type ListDespatchesPayload,
   NotFound,
+  PrintedAddress,
   ValidationFailed,
 } from "@rl-one/domain";
 import * as Context from "effect/Context";
@@ -27,6 +28,9 @@ const decodeDespatchable = Schema.decodeUnknownEffect(Schema.Array(DespatchableL
 const decodeSummaries = Schema.decodeUnknownEffect(Schema.Array(DespatchSummary));
 const decodeLines = Schema.decodeUnknownEffect(Schema.Array(DespatchLine));
 const decodeAddresses = Schema.decodeUnknownEffect(Schema.Array(DespatchAddress));
+const decodeAccounts = Schema.decodeUnknownEffect(
+  Schema.Array(Schema.Struct({ address: PrintedAddress, deliveryInstructions: Schema.String })),
+);
 const decodeNos = Schema.decodeUnknownEffect(
   Schema.Array(Schema.Struct({ despatchNo: Schema.Int })),
 );
@@ -231,8 +235,10 @@ export class DespatchService extends Context.Service<
                  sol.line_no AS "lineNo",
                  coalesce(nullif(sol.customer_po, ''), so.customer_po) AS "customerPo",
                  dl.part_id AS "partId", p.part_no AS "partNo",
+                 coalesce(v.customer_ref, '') AS "customerRef",
                  coalesce(nullif(sol.description, ''), p.description) AS description,
-                 sol.due_on::text AS "dueOn", dl.quantity::float8 AS quantity,
+                 sol.due_on::text AS "dueOn", sol.quantity::float8 AS "orderedQty",
+                 dl.quantity::float8 AS quantity,
                  dl.complete_line AS "completeLine",
                  coalesce((SELECT json_agg(json_build_object('palletId', dp.pallet_id,
                                                              'quantity', dp.quantity::float8)
@@ -243,6 +249,7 @@ export class DespatchService extends Context.Service<
           JOIN sales_order_lines sol ON sol.id = dl.sales_order_line_id
           JOIN sales_orders so ON so.order_no = sol.order_no
           JOIN parts p ON p.id = dl.part_id
+          LEFT JOIN spec_versions v ON v.id = p.spec_version_id
           WHERE dl.despatch_no = ${despatchNo}
           ORDER BY dl.id
         `.pipe(Effect.flatMap(decodeLines), Effect.orDie);
@@ -250,12 +257,22 @@ export class DespatchService extends Context.Service<
           summary.deliveryAddressId === null
             ? []
             : yield* sql`
-                SELECT id, number, name, address_lines AS "addressLines", postcode, phone
+                SELECT id, number, name, address_lines AS "addressLines", city, region,
+                       postcode, country, phone
                 FROM delivery_addresses WHERE id = ${summary.deliveryAddressId}
               `.pipe(Effect.flatMap(decodeAddresses), Effect.orDie);
+        const [account] = yield* sql`
+          SELECT json_build_object('name', name, 'lines', address_lines, 'city', city,
+                                   'region', region, 'postcode', postcode, 'country', country,
+                                   'phone', phone) AS address,
+                 delivery_instructions AS "deliveryInstructions"
+          FROM customers WHERE code = ${summary.customerCode}
+        `.pipe(Effect.flatMap(decodeAccounts), Effect.orDie);
         const detail: DespatchDetail = {
           ...summary,
           deliveryAddress: deliveryAddress ?? null,
+          invoiceAddress: account!.address,
+          deliveryInstructions: account!.deliveryInstructions,
           lines,
         };
         return detail;

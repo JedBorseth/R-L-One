@@ -1281,7 +1281,8 @@
       "screens": [
         "apps/web/src/routes/_staff/despatch/index.tsx",
         "apps/web/src/routes/_staff/despatches/index.tsx",
-        "apps/web/src/routes/_staff/despatches/$despatchNo.tsx"
+        "apps/web/src/routes/_staff/despatches/$despatchNo.tsx",
+        "apps/web/src/routes/_staff/despatches/$despatchNo_.print.tsx"
       ],
       "gaps": [
         "A despatch cannot be cancelled on screen (cancelDespatch is API only).",
@@ -1290,10 +1291,11 @@
         "Gross weight, net weight, pallet count (`labelqty`) and the pallet groups (pallets x qty, `PCKt001eca`) are not recorded on the despatch.",
         "Cash accounts (`callinvoice=Y`) get no immediate invoice issue on despatch; the customer record has no cash account flag.",
         "The option to move the order to the despatch's delivery address is not supported, and the narrative is not pre-filled from the customer.",
-        "The bill of lading (despatch note) PDF cannot be printed or reprinted (left for later)."
+        "The despatch note prints RL Packaging's name but no shipping address or company details: RL One keeps no company settings."
       ],
       "e2e": [
-        "apps/e2e/tests/despatch.spec.ts"
+        "apps/e2e/tests/despatch.spec.ts",
+        "apps/e2e/tests/despatch-note.spec.ts"
       ]
     },
     "PCKt009": {
@@ -1309,17 +1311,19 @@
       "screens": [
         "apps/web/src/routes/_staff/despatch/index.tsx",
         "apps/web/src/routes/_staff/despatches/index.tsx",
-        "apps/web/src/routes/_staff/despatches/$despatchNo.tsx"
+        "apps/web/src/routes/_staff/despatches/$despatchNo.tsx",
+        "apps/web/src/routes/_staff/despatches/$despatchNo_.print.tsx"
       ],
       "gaps": [
         "One despatch is not held to one delivery address: `listDespatchableLines` cannot filter by delivery address and `createDespatch` does not check that every line's order goes to `deliveryAddressId`.",
-        "The 'No Company Details?' choice for the bill of lading (`nocompanyadd`) is not stored.",
+        "The 'No Company Details?' choice for the bill of lading (`nocompanyadd`) is not offered; the despatch note always prints RL Packaging's name.",
         "The number of pallets per row (`nopallets`) is not recorded on despatch lines.",
         "A manually keyed despatch note number (`mandespnote`) cannot be entered, though the functional spec's rebuild note asks for it.",
         "Despatching all of a trip's drops for one customer (`trip`, ValidateTrip) is not supported (left for later)."
       ],
       "e2e": [
-        "apps/e2e/tests/despatch.spec.ts"
+        "apps/e2e/tests/despatch.spec.ts",
+        "apps/e2e/tests/despatch-note.spec.ts"
       ]
     },
     "PCKt027": {

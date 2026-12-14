@@ -10,6 +10,7 @@ import {
   NotFound,
   Paging,
   Positive,
+  PrintedAddress,
   RowId,
   ValidationFailed,
 } from "./Common.ts";
@@ -106,8 +107,12 @@ export const DespatchLine = Schema.Struct({
   customerPo: Schema.String,
   partId: RowId,
   partNo: Schema.String,
+  /** The customer's own part number for the line. */
+  customerRef: Schema.String,
   description: Schema.String,
   dueOn: IsoDate,
+  /** The order line's quantity. */
+  orderedQty: Schema.Number,
   quantity: Schema.Number,
   /** This despatch closed the order line. */
   completeLine: Schema.Boolean,
@@ -140,13 +145,20 @@ export const DespatchAddress = Schema.Struct({
   number: Schema.Int,
   name: Schema.String,
   addressLines: Schema.Array(Schema.String),
+  city: Schema.String,
+  region: Schema.String,
   postcode: Schema.String,
+  country: Schema.String,
   phone: Schema.String,
 });
 
 export const DespatchDetail = Schema.Struct({
   ...DespatchSummary.fields,
   deliveryAddress: Schema.NullOr(DespatchAddress),
+  /** The customer's account (invoice) address; the goods go here when `deliveryAddress` is null. */
+  invoiceAddress: PrintedAddress,
+  /** The customer's standing delivery instructions, printed on the despatch note. */
+  deliveryInstructions: Schema.String,
   lines: Schema.Array(DespatchLine),
 });
 export type DespatchDetail = typeof DespatchDetail.Type;

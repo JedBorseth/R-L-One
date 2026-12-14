@@ -1,0 +1,98 @@
+import { expect, test } from "@playwright/test";
+import { STAFF_STATE } from "./auth.ts";
+import { newJob, printCount, rpc, stubPrint } from "./print-helpers.ts";
+
+test.use({ storageState: STAFF_STATE });
+
+test("prints a despatch note with both addresses, the pallets and signatures", async ({
+  page,
+  request,
+}) => {
+  // A made-up ZZ customer's job, booked to stock on two pallets and shipped to a site.
+  const { code, woNo } = await newJob(request);
+  await rpc(request, "updateCustomer", {
+    code,
+    addressLines: ["1 ZZ Mill Road"],
+    city: "Testville",
+    region: "BC",
+    postcode: "V0V 0V0",
+    deliveryInstructions: "ZZ dock 4, mornings only",
+  });
+  const site = await rpc<{ id: number }>(request, "createDeliveryAddress", {
+    customerCode: code,
+    name: "ZZ Site",
+    addressLines: ["9 ZZ Yard"],
+    city: "Othertown",
+    region: "AB",
+    postcode: "T0T 0T0",
+  });
+  await rpc(request, "bookToStock", {
+    woNo,
+    quantity: 400,
+    pallets: [{ quantity: 250 }, { quantity: 150 }],
+  });
+  const [line] = await rpc<ReadonlyArray<{ salesOrderLineId: number }>>(
+    request,
+    "listDespatchableLines",
+    { customerCode: code },
+  );
+  if (!line) throw new Error("the job's order line is not ready to ship");
+  const despatch = await rpc<{ despatchNo: number }>(request, "createDespatch", {
+    customerCode: code,
+    deliveryAddressId: site.id,
+    haulier: "ZZ Haulage",
+    narrative: "ZZ gate 2",
+    lines: [{ salesOrderLineId: line.salesOrderLineId, quantity: 400 }],
+  });
+  const no = despatch.despatchNo;
+
+  await stubPrint(page);
+  await page.goto(`/despatches/${no}`);
+  await page.getByRole("link", { name: "Print despatch note" }).click();
+  await expect(page).toHaveURL(new RegExp(`/despatches/${no}/print$`));
+
+  const note = page.getByRole("article", { name: `Despatch note ${no}` });
+  await expect(note.getByRole("img", { name: `Barcode ${no}` })).toBeVisible();
+  // Sold to the account address, shipped to the site.
+  await expect(note).toContainText("1 ZZ Mill Road");
+  await expect(note).toContainText("Testville BC");
+  await expect(note).toContainText("9 ZZ Yard");
+  await expect(note).toContainText("Othertown AB");
+  await expect(note).toContainText("ZZ dock 4, mornings only");
+  await expect(note).toContainText("ZZ gate 2");
+  await expect(note).toContainText("ZZ Haulage");
+  // One line: 1,000 ordered, 400 shipped as a part delivery on two pallets.
+  const row = note.getByRole("row").filter({ hasText: `PO-${code}` });
+  await expect(row).toContainText("1,000");
+  await expect(row).toContainText("400");
+  await expect(row).toContainText("Part");
+  await expect(row.getByRole("cell").last()).toHaveText("2");
+  await expect(note.getByText("Received by")).toBeVisible();
+  await expect(note.getByText("Carrier", { exact: true }).first()).toBeVisible();
+  // A despatch note carries no prices.
+  await expect(note).not.toContainText("$");
+
+  await page.getByRole("button", { name: "Print", exact: true }).click();
+  expect(await printCount(page)).toBe(1);
+});
+
+test("a cancelled despatch has no note to print", async ({ page, request }) => {
+  const { code, woNo } = await newJob(request);
+  await rpc(request, "bookToStock", { woNo, quantity: 100 });
+  const [line] = await rpc<ReadonlyArray<{ salesOrderLineId: number }>>(
+    request,
+    "listDespatchableLines",
+    { customerCode: code },
+  );
+  if (!line) throw new Error("the job's order line is not ready to ship");
+  const { despatchNo } = await rpc<{ despatchNo: number }>(request, "createDespatch", {
+    customerCode: code,
+    lines: [{ salesOrderLineId: line.salesOrderLineId, quantity: 100 }],
+  });
+  await rpc(request, "cancelDespatch", { despatchNo, reason: "ZZ test" });
+  await page.goto(`/despatches/${despatchNo}`);
+  await expect(page.getByRole("heading", { name: new RegExp(`${despatchNo}`) })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Print despatch note" })).toHaveCount(0);
+  await page.goto(`/despatches/${despatchNo}/print`);
+  await expect(page.getByText(/is cancelled: nothing was shipped on it/)).toBeVisible();
+});
