@@ -250,7 +250,7 @@ export function QuoteEditor({
           !inFlightSaveRef.current &&
           busyRef.current === null
         ) {
-          void saveRef.current().then((q) => q && toast.success(`Quote ${q.quoteNo} saved`));
+          void saveRef.current().then((q) => q && toast.success(`Quote ${q.reference} saved`));
         }
       }
     };
@@ -260,7 +260,7 @@ export function QuoteEditor({
 
   const onSaveClick = async () => {
     const q = await save();
-    if (q) toast.success(`Quote ${q.quoteNo} saved`);
+    if (q) toast.success(`Quote ${q.reference} saved`);
   };
 
   /** Saves first when there are changes; null when the save failed. */
@@ -292,7 +292,7 @@ export function QuoteEditor({
     const exit = await duplicateQuote({ payload: { quoteNo }, reactivityKeys: [quotesKey] });
     setBusy(null);
     if (Exit.isSuccess(exit)) {
-      toast.success(`Copied to quote ${exit.value.quoteNo}`);
+      toast.success(`Copied to quote ${exit.value.reference}`);
       leavingRef.current = true;
       try {
         await navigate({ to: "/quotes/$quoteNo", params: { quoteNo: String(exit.value.quoteNo) } });
@@ -310,7 +310,7 @@ export function QuoteEditor({
     setBusy(null);
     setDialog(null);
     if (Exit.isSuccess(exit)) {
-      toast.success(`Quote ${quoteNo} deleted`);
+      toast.success(`Quote ${saved.reference} deleted`);
       leavingRef.current = true;
       await navigate({ to: "/quotes" });
     } else {
@@ -505,7 +505,7 @@ export function QuoteEditor({
         }
         title={
           <span className="inline-flex items-baseline gap-2">
-            Quote <Code className="text-2xl">{quoteNo}</Code>
+            Quote <Code className="text-2xl">{saved.reference}</Code>
           </span>
         }
         description={
@@ -698,7 +698,7 @@ export function QuoteEditor({
       <Dialog open={dialog === "delete"} onOpenChange={(o) => setDialog(o ? "delete" : null)}>
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>Delete quote {quoteNo}?</DialogTitle>
+            <DialogTitle>Delete quote {saved.reference}?</DialogTitle>
             <DialogDescription>
               The draft and its notes are removed for good. This cannot be undone.
             </DialogDescription>
@@ -780,7 +780,7 @@ function EditorActions({
           icon={<SendIcon />}
           disabled={working || gated || locked}
           title={gateTitle}
-          onClick={() => onStatus("sent", `Quote ${quote.quoteNo} marked sent`)}
+          onClick={() => onStatus("sent", `Quote ${quote.reference} marked sent`)}
         >
           Mark sent
         </ActionButton>
@@ -791,7 +791,7 @@ function EditorActions({
             icon={<TrophyIcon />}
             disabled={working || gated || locked}
             title={gateTitle}
-            onClick={() => onStatus("won", `Quote ${quote.quoteNo} won`)}
+            onClick={() => onStatus("won", `Quote ${quote.reference} won`)}
           >
             Won
           </ActionButton>
@@ -814,7 +814,7 @@ function EditorActions({
         <ActionButton
           icon={<RotateCcwIcon />}
           disabled={working}
-          onClick={() => onStatus("draft", `Quote ${quote.quoteNo} reopened`)}
+          onClick={() => onStatus("draft", `Quote ${quote.reference} reopened`)}
         >
           Reopen
         </ActionButton>
@@ -841,7 +841,7 @@ function EditorActions({
           {s === "sent" && (
             <DropdownMenuItem
               disabled={locked}
-              onSelect={() => onStatus("draft", `Quote ${quote.quoteNo} back to draft`)}
+              onSelect={() => onStatus("draft", `Quote ${quote.reference} back to draft`)}
             >
               <RotateCcwIcon />
               Back to draft

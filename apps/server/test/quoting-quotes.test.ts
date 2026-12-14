@@ -2,6 +2,7 @@ import { expect, layer } from "@effect/vitest";
 import {
   Authentication,
   CurrentUser,
+  CustomerRpcs,
   type IsoDate,
   type Quote,
   QuoteRpcs,
@@ -24,6 +25,7 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import { RpcTest } from "effect/rpc";
 import * as SqlClient from "effect/sql/SqlClient";
+import { CustomerHandlers } from "../src/customers/handlers.ts";
 import { todo } from "../src/quoting/handler-types.ts";
 import { QuoteEngines } from "../src/quoting/QuoteEngines.ts";
 import { QuotesServices, quotesHandlers } from "../src/quoting/quotes-handlers.ts";
@@ -236,6 +238,7 @@ const QuoteTestHandlers = QuoteRpcs.toLayer(
 
 const TestLayer = Layer.mergeAll(
   QuoteTestHandlers,
+  CustomerHandlers,
   SpecHandlers,
   SalesOrderHandlers,
   ActingAuthentication,
@@ -243,6 +246,43 @@ const TestLayer = Layer.mergeAll(
 ).pipe(Layer.provideMerge(SharedLive), Layer.provideMerge(SqlLive));
 
 const quoteClient = RpcTest.makeClient(QuoteRpcs);
+const customerClient = RpcTest.makeClient(CustomerRpcs);
+
+const AZ = "ABCDEFGHIJKLMNOPQRSTUVWXYZ";
+/**
+ * `n` quote codes no customer uses yet, at random: the database is shared by every run, and
+ * codes are unique across customers.
+ */
+const freeCodes = (n: number) =>
+  Effect.gen(function* () {
+    const sql = yield* SqlClient.SqlClient;
+    const rows = yield* sql<{ code: string }>`
+      SELECT quote_code AS code FROM customers WHERE quote_code IS NOT NULL
+      UNION SELECT quote_code FROM quotes WHERE quote_code IS NOT NULL
+    `.pipe(Effect.orDie);
+    const taken = new Set(rows.map((r) => r.code));
+    const out: Array<string> = [];
+    while (out.length < n) {
+      const code = Array.from({ length: 3 }, () => AZ[Math.floor(Math.random() * 26)]).join("");
+      if (code !== "XXX" && !taken.has(code) && !out.includes(code)) out.push(code);
+    }
+    return out;
+  });
+
+/** A made-up customer with these quote letters. */
+const customerWithCode = (code: string, name = "Test Customer") =>
+  Effect.gen(function* () {
+    const customers = yield* customerClient;
+    const customerCode = yield* fixtures.customer(undefined, { name });
+    const saved = yield* customers.updateCustomer({
+      code: customerCode as never,
+      quoteCode: code.toLowerCase(),
+    });
+    expect(saved.quoteCode).toBe(code);
+    return customerCode;
+  }).pipe(Effect.orDie);
+
+const ref = (code: string, quoteNo: number) => `${code}${String(quoteNo).padStart(4, "0")}`;
 
 /**
  * Runs `effect` with these settings stored (over the current ones) and puts the stored
@@ -370,7 +410,9 @@ layer(TestLayer)("quote RPCs", (it) => {
       const otherContact = yield* contact(other);
 
       const blank = yield* rpc.createQuote({ quoteType: "custom" });
-      expect(blank.quoteNo).toBeGreaterThanOrEqual(10001);
+      // No customer yet: XXX + the shared number, at least four digits.
+      expect(blank.quoteCode).toBe("XXX");
+      expect(blank.reference).toBe(`XXX${String(blank.quoteNo).padStart(4, "0")}`);
       expect(blank).toMatchObject({
         status: "draft",
         approvalStatus: "none",
@@ -525,10 +567,193 @@ layer(TestLayer)("quote RPCs", (it) => {
       expect(
         (yield* rpc.listQuotes({ customerCode, search: "listing co" })).map((q) => q.quoteNo),
       ).toEqual([b.quoteNo, a.quoteNo]);
+      // A quote number as typed: the exact quote comes first.
       expect((yield* rpc.listQuotes({ search: String(a.quoteNo) }))[0]!.quoteNo).toBe(a.quoteNo);
+      expect((yield* rpc.listQuotes({ search: a.reference }))[0]!.quoteNo).toBe(a.quoteNo);
+      expect((yield* rpc.listQuotes({ search: a.reference.toLowerCase() }))[0]!.quoteNo).toBe(
+        a.quoteNo,
+      );
+      expect(
+        (yield* rpc.listQuotes({ search: a.reference.slice(0, 3) })).map((q) => q.quoteNo),
+      ).toEqual(expect.arrayContaining([a.quoteNo, b.quoteNo]));
       const day = a.quoteDate;
       expect((yield* rpc.listQuotes({ customerCode, from: day, to: day })).length).toBe(2);
       expect((yield* rpc.listQuotes({ customerCode, to: "2000-01-01" as IsoDate })).length).toBe(0);
+    }).pipe(withSettings(APPROVAL_OFF)),
+  );
+
+  it.effect("numbers quotes with the customer's letters and one shared sequence", () =>
+    Effect.gen(function* () {
+      const rpc = yield* quoteClient;
+      const sql = yield* SqlClient.SqlClient;
+      const [a, b] = yield* freeCodes(2);
+      const ca = yield* customerWithCode(a!);
+      const cb = yield* customerWithCode(b!);
+
+      const q1 = yield* rpc.createQuote({ quoteType: "custom", customerCode: ca });
+      const q2 = yield* rpc.createQuote({ quoteType: "custom", customerCode: cb });
+      const q3 = yield* rpc.createQuote({ quoteType: "custom", customerCode: ca });
+      expect([q1.quoteCode, q2.quoteCode, q3.quoteCode]).toEqual([a, b, a]);
+      expect(q2.quoteNo).toBeGreaterThan(q1.quoteNo);
+      expect(q3.quoteNo).toBeGreaterThan(q2.quoteNo);
+      for (const q of [q1, q2, q3]) expect(q.reference).toBe(ref(q.quoteCode!, q.quoteNo));
+      // The sequence starts afresh for numbers like CPP0001, not CPP10001.
+      expect(q1.quoteNo).toBeLessThan(10001);
+
+      // Past 9999 the number simply grows; a quote from before quote codes has no letters.
+      const big = 900_000_000 + Math.floor(Math.random() * 99_999_999);
+      const shown = yield* sql<{ reference: string }>`
+        INSERT INTO quotes (quote_no, quote_type, quote_code)
+        VALUES (${big}, 'custom', ${a!}), (${big + 1}, 'custom', NULL)
+        RETURNING reference
+      `;
+      expect(shown.map((r) => r.reference)).toEqual([`${a}${big}`, String(big + 1)]);
+      yield* sql`DELETE FROM quotes WHERE quote_no IN (${big}, ${big + 1})`;
+
+      const listed = yield* rpc.listQuotes({ search: a! });
+      expect(listed.map((q) => q.quoteNo)).toEqual(
+        expect.arrayContaining([q1.quoteNo, q3.quoteNo]),
+      );
+      expect(listed.map((q) => q.quoteNo)).not.toContain(q2.quoteNo);
+      expect((yield* rpc.listQuotes({ search: q2.reference })).map((q) => q.quoteNo)[0]).toBe(
+        q2.quoteNo,
+      );
+
+      // A copy for another customer takes that customer's letters.
+      const copy = yield* rpc.duplicateQuote({ quoteNo: q1.quoteNo, customerCode: cb });
+      expect(copy.reference).toBe(ref(b!, copy.quoteNo));
+      expect(copy.title).toBe(`Copy of quote ${q1.reference}`);
+    }).pipe(withSettings(APPROVAL_OFF)),
+  );
+
+  it.effect("a draft's letters follow its customer; sent, won and lost quotes keep theirs", () =>
+    Effect.gen(function* () {
+      const rpc = yield* quoteClient;
+      const customers = yield* customerClient;
+      const [a, b, c] = yield* freeCodes(3);
+      const ca = yield* customerWithCode(a!);
+      const cb = yield* customerWithCode(b!);
+
+      const draft = yield* rpc.createQuote({ quoteType: "custom" });
+      expect(draft.quoteCode).toBe("XXX");
+      const picked = yield* rpc.saveQuote({ quoteNo: draft.quoteNo, customerCode: ca });
+      expect(picked.reference).toBe(ref(a!, draft.quoteNo));
+      const moved = yield* rpc.saveQuote({ quoteNo: draft.quoteNo, customerCode: cb });
+      expect(moved.reference).toBe(ref(b!, draft.quoteNo));
+      const dropped = yield* rpc.saveQuote({ quoteNo: draft.quoteNo, customerCode: null });
+      expect(dropped.quoteCode).toBe("XXX");
+
+      const draftA = yield* rpc.createQuote({ quoteType: "custom", customerCode: ca });
+      const sent = yield* rpc.createQuote({ quoteType: "custom", customerCode: ca });
+      yield* rpc.setQuoteStatus({ quoteNo: sent.quoteNo, status: "sent" });
+      const won = yield* rpc.createQuote({ quoteType: "custom", customerCode: ca });
+      yield* rpc.setQuoteStatus({ quoteNo: won.quoteNo, status: "won" });
+      const lost = yield* rpc.createQuote({ quoteType: "custom", customerCode: ca });
+      yield* rpc.setQuoteStatus({ quoteNo: lost.quoteNo, status: "lost" });
+
+      // New letters for the customer: its drafts take them at once, the others keep theirs.
+      yield* customers.updateCustomer({ code: ca as never, quoteCode: c! });
+      const codeOf = (quoteNo: number) => Effect.map(rpc.getQuote({ quoteNo }), (q) => q.quoteCode);
+      expect(yield* codeOf(draftA.quoteNo)).toBe(c);
+      expect(yield* codeOf(sent.quoteNo)).toBe(a);
+      expect(yield* codeOf(won.quoteNo)).toBe(a);
+      expect(yield* codeOf(lost.quoteNo)).toBe(a);
+      // Saving a sent quote keeps its letters; reopening it as a draft takes the customer's.
+      expect((yield* rpc.saveQuote({ quoteNo: sent.quoteNo, title: "ZZ resent" })).quoteCode).toBe(
+        a,
+      );
+      const reopened = yield* rpc.setQuoteStatus({ quoteNo: sent.quoteNo, status: "draft" });
+      expect(reopened.reference).toBe(ref(c!, sent.quoteNo));
+    }).pipe(withSettings(APPROVAL_OFF)),
+  );
+
+  it.effect("checks a customer's quote code: three letters, not XXX, no one else's", () =>
+    Effect.gen(function* () {
+      const customers = yield* customerClient;
+      const rpc = yield* quoteClient;
+      const [a, c] = yield* freeCodes(2);
+      const ca = yield* customerWithCode(a!);
+      const other = yield* fixtures.customer();
+
+      for (const bad of ["AB", "ABCD", "A1C", "XXX", "xxx", "ÉTÉ"]) {
+        const error = yield* customers
+          .updateCustomer({ code: other as never, quoteCode: bad })
+          .pipe(Effect.flip);
+        expect(error._tag).toBe("ValidationFailed");
+      }
+      const taken = yield* customers
+        .updateCustomer({ code: other as never, quoteCode: ` ${a!.toLowerCase()} ` })
+        .pipe(Effect.flip);
+      expect(taken).toMatchObject({ _tag: "QuoteCodeTaken", quoteCode: a, customerCode: ca });
+
+      // Letters on a customer's sent quotes stay theirs after the customer takes new letters.
+      const sent = yield* rpc.createQuote({ quoteType: "custom", customerCode: ca });
+      yield* rpc.setQuoteStatus({ quoteNo: sent.quoteNo, status: "sent" });
+      yield* customers.updateCustomer({ code: ca as never, quoteCode: c! });
+      const stillTaken = yield* customers
+        .updateCustomer({ code: other as never, quoteCode: a! })
+        .pipe(Effect.flip);
+      expect(stillTaken).toMatchObject({ _tag: "QuoteCodeTaken", customerCode: ca });
+
+      // A customer may keep its own letters, and clear them.
+      expect(
+        (yield* customers.updateCustomer({ code: ca as never, quoteCode: c! })).quoteCode,
+      ).toBe(c);
+      expect(
+        (yield* customers.updateCustomer({ code: ca as never, quoteCode: "" })).quoteCode,
+      ).toBe(null);
+      expect(
+        (yield* customers.updateCustomer({ code: ca as never, quoteCode: null })).quoteCode,
+      ).toBe(null);
+
+      // On a new account too.
+      const created = yield* customers.createCustomer({
+        code: zz("C") as never,
+        name: "ZZ New Co",
+        quoteCode: c!,
+      });
+      expect(created.quoteCode).toBe(c);
+      const clash = yield* customers
+        .createCustomer({ code: zz("C") as never, name: "ZZ Clash Co", quoteCode: c! })
+        .pipe(Effect.flip);
+      expect(clash._tag).toBe("QuoteCodeTaken");
+    }).pipe(withSettings(APPROVAL_OFF)),
+  );
+
+  it.effect("picks letters from the name for a customer with none, and keeps them", () =>
+    Effect.gen(function* () {
+      const customers = yield* customerClient;
+      const rpc = yield* quoteClient;
+      const name = `ZZ ${zz()} Packaging`;
+      const cust = yield* fixtures.customer(undefined, { name });
+      const other = yield* fixtures.customer(undefined, { name });
+
+      const preview = yield* customers.suggestQuoteCode({ code: cust as never });
+      expect(preview).toMatch(/^[A-Z]{3}$/);
+      expect(preview).not.toBe("XXX");
+      // A preview keeps nothing.
+      expect((yield* customers.getCustomer({ code: cust as never })).quoteCode).toBe(null);
+
+      const first = yield* rpc.createQuote({ quoteType: "custom", customerCode: cust });
+      expect(first.quoteCode).toBe(preview);
+      expect((yield* customers.getCustomer({ code: cust as never })).quoteCode).toBe(preview);
+      const second = yield* rpc.createQuote({ quoteType: "custom", customerCode: cust });
+      expect(second.quoteCode).toBe(preview);
+
+      // Another customer of the same name never gets the same letters.
+      const otherCode = yield* customers.suggestQuoteCode({ code: other as never });
+      expect(otherCode).not.toBe(preview);
+      const otherQuote = yield* rpc.createQuote({ quoteType: "custom", customerCode: other });
+      expect(otherQuote.quoteCode).toBe(otherCode);
+
+      // With its code cleared, a customer goes back to the letters on its latest quote.
+      yield* customers.updateCustomer({ code: cust as never, quoteCode: null });
+      expect(yield* customers.suggestQuoteCode({ code: cust as never })).toBe(preview);
+
+      const missing = yield* customers
+        .suggestQuoteCode({ code: "ZZNOBODY" as never })
+        .pipe(Effect.flip);
+      expect(missing._tag).toBe("CustomerNotFound");
     }).pipe(withSettings(APPROVAL_OFF)),
   );
 
@@ -568,7 +793,7 @@ layer(TestLayer)("quote RPCs", (it) => {
         [1000, 2, 2000],
       ]);
       expect(copy.events.map((e) => [e.action, e.note])).toEqual([
-        ["duplicated", `Copied from quote ${source.quoteNo}`],
+        ["duplicated", `Copied from quote ${source.reference}`],
       ]);
 
       const forOther = yield* rpc.duplicateQuote({ quoteNo: source.quoteNo, customerCode: other });
@@ -918,7 +1143,7 @@ layer(TestLayer)("quote RPCs", (it) => {
         customerCode,
         contactId,
         description: "ZZ RSC 12 × 10 × 8",
-        altRef: `Quote ${quote.quoteNo}`,
+        altRef: `Quote ${quote.reference}`,
         length16ths: 192,
         width16ths: 160,
         depth16ths: 128,
@@ -948,7 +1173,7 @@ layer(TestLayer)("quote RPCs", (it) => {
           op.operators,
         ]),
       ).toEqual([[10, machine, 30, 4000, 2]]);
-      expect(spec.jobNotes).toContain(`From quote ${quote.quoteNo}: ZZ convert`);
+      expect(spec.jobNotes).toContain(`From quote ${quote.reference}: ZZ convert`);
       expect(spec.jobNotes).toContain("Board: ZZ 32 ECT");
       expect(spec.jobNotes).toContain("Print: 2 colours");
       expect(spec.jobNotes).toContain("Slotter: 3 – 8 – 3");

@@ -131,7 +131,7 @@ function DocumentBody({
       .sort()
       .at(-1) ?? first.quoteDate;
   const validUntil = quotes.map((q) => q.validUntil).sort()[0] ?? first.validUntil;
-  const numbers = quotes.map((q) => q.quoteNo);
+  const numbers = quotes.map((q) => q.reference);
   const terms = ctx.settings.terms
     .split("\n")
     .map((t) => t.trim())
@@ -301,7 +301,7 @@ function QuoteItem({
           {index !== null && <span className="text-muted-foreground mr-2">Item {index}</span>}
           {title}
         </h3>
-        <span className="text-muted-foreground font-mono text-xs">Quote {q.quoteNo}</span>
+        <span className="text-muted-foreground font-mono text-xs">Quote {q.reference}</span>
       </div>
       {lines.length > 0 && (
         <ul className="text-muted-foreground mb-3 space-y-0.5">

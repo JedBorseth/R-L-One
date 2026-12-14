@@ -39,7 +39,7 @@ export function LostQuoteDialog({ quote, open, onOpenChange, onDone }: LostQuote
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-md">
         <DialogHeader>
-          <DialogTitle>Mark quote {quote.quoteNo} lost</DialogTitle>
+          <DialogTitle>Mark quote {quote.reference} lost</DialogTitle>
           <DialogDescription>
             Say why, so the win/loss reports can tell price from lead time from no answer.
           </DialogDescription>
@@ -92,7 +92,7 @@ function LostForm({
     });
     setPending(false);
     if (Exit.isSuccess(exit)) {
-      toast.success(`Quote ${quote.quoteNo} marked lost`);
+      toast.success(`Quote ${quote.reference} marked lost`);
       onDone(exit.value);
       onCancel();
       return;

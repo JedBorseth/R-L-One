@@ -27,19 +27,19 @@ test("marks a quote sent, lost with a reason, and reopens it", async ({ page, re
   });
   const customer = await newCustomer(request);
   const quote = await newQuote(request, { quoteType: "partition", customerCode: customer.code });
-  await openQuote(page, quote.quoteNo);
+  await openQuote(page, quote);
   const header = page
-    .getByRole("heading", { level: 1, name: `Quote ${quote.quoteNo}` })
+    .getByRole("heading", { level: 1, name: `Quote ${quote.reference}` })
     .locator("..")
     .locator("..");
 
   await page.getByRole("button", { name: "Mark sent" }).click();
-  await expect(page.getByText(`Quote ${quote.quoteNo} marked sent`)).toBeVisible();
+  await expect(page.getByText(`Quote ${quote.reference} marked sent`)).toBeVisible();
   await expect(header.getByText("Sent", { exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: "Mark sent" })).toHaveCount(0);
 
   await page.getByRole("button", { name: "Lost" }).click();
-  const dialog = page.getByRole("dialog", { name: `Mark quote ${quote.quoteNo} lost` });
+  const dialog = page.getByRole("dialog", { name: `Mark quote ${quote.reference} lost` });
   await dialog.getByRole("combobox", { name: "Why did we lose it?" }).click();
   await page.getByRole("option", { name: "ZZ Price" }).click();
   await dialog.getByRole("textbox", { name: "Note (optional)" }).fill("ZZ went elsewhere");
@@ -50,7 +50,7 @@ test("marks a quote sent, lost with a reason, and reopens it", async ({ page, re
   await expect(page.getByText("ZZ Price: ZZ went elsewhere")).toBeVisible();
 
   await page.getByRole("button", { name: "Reopen" }).click();
-  await expect(page.getByText(`Quote ${quote.quoteNo} reopened`)).toBeVisible();
+  await expect(page.getByText(`Quote ${quote.reference} reopened`)).toBeVisible();
   await expect(header.getByText("Draft", { exact: true })).toBeVisible();
   await expect(page.getByRole("textbox", { name: "Partition height" })).toBeEnabled();
 });
@@ -62,12 +62,12 @@ test("converts a won quote into a spec and a sales order", async ({ page, reques
     customerCode: customer.code,
     title: "ZZ convert",
   });
-  await openQuote(page, quote.quoteNo);
+  await openQuote(page, quote);
   await page.getByRole("button", { name: "Won" }).click();
-  await expect(page.getByText(`Quote ${quote.quoteNo} won`)).toBeVisible();
+  await expect(page.getByText(`Quote ${quote.reference} won`)).toBeVisible();
 
   await page.getByRole("button", { name: "Convert" }).click();
-  const dialog = page.getByRole("dialog", { name: `Convert quote ${quote.quoteNo} to a spec` });
+  const dialog = page.getByRole("dialog", { name: `Convert quote ${quote.reference} to a spec` });
   await expect(dialog.getByRole("checkbox", { name: /^1,000 @/ })).toBeChecked();
   await dialog.getByRole("checkbox", { name: "Also raise a sales order" }).click();
   await dialog.getByRole("textbox", { name: "Customer PO / reference" }).fill("ZZ-PO-1");
@@ -100,12 +100,13 @@ test("the customer's copy shows prices, never costs or margins", async ({ page, 
     customerCode: customer.code,
     title: "ZZ print",
   });
-  await openQuote(page, quote.quoteNo);
+  await openQuote(page, quote);
   await page.getByRole("button", { name: "Print" }).click();
   await expect(page).toHaveURL(new RegExp(`/quotes/${quote.quoteNo}/print$`));
   const main = page.getByRole("main");
   await expect(main.getByText("QUOTATION", { exact: false }).first()).toBeVisible();
   await expect(main.getByText(customer.name).first()).toBeVisible();
+  await expect(main.getByText(quote.reference).first()).toBeVisible();
   await expect(main.getByRole("columnheader", { name: /Unit price/ })).toBeVisible();
   await expect(main.getByRole("cell", { name: "1,000", exact: true })).toBeVisible();
   await expect(main.getByText(/cost|margin/i)).toHaveCount(0);
@@ -167,7 +168,7 @@ test.describe("approval", () => {
         customerCode: customer.code,
       });
       const authorPage = await author.newPage();
-      await openQuote(authorPage, quote.quoteNo);
+      await openQuote(authorPage, quote);
       const bar = authorPage.getByRole("region", { name: "Approval" });
       await expect(bar).toContainText("Needs approval before it goes to the customer");
       await expect(authorPage.getByRole("button", { name: "Mark sent" })).toBeDisabled();
@@ -180,7 +181,7 @@ test.describe("approval", () => {
       await expect(authorPage.getByText("Unsaved changes")).toBeVisible();
       await bar.getByRole("button", { name: "Submit for approval" }).click();
       const dialog = authorPage.getByRole("dialog", {
-        name: `Submit quote ${quote.quoteNo} for approval`,
+        name: `Submit quote ${quote.reference} for approval`,
       });
       await expect(authorPage.getByText("Unsaved changes")).toHaveCount(0);
       await dialog.getByRole("textbox", { name: "Note to the approver" }).fill("ZZ rush");
@@ -201,8 +202,8 @@ test.describe("approval", () => {
 
       // The approver sees the margins and approves.
       await page.goto("/quotes?tab=approval");
-      await expect(page.getByRole("row").filter({ hasText: String(quote.quoteNo) })).toBeVisible();
-      await openQuote(page, quote.quoteNo);
+      await expect(page.getByRole("row").filter({ hasText: quote.reference })).toBeVisible();
+      await openQuote(page, quote);
       const approverBar = page.getByRole("region", { name: "Approval" });
       await expect(approverBar.getByRole("columnheader", { name: "Margin" })).toBeVisible();
       await approverBar.getByRole("button", { name: "Approve" }).click();
@@ -213,7 +214,7 @@ test.describe("approval", () => {
       await expect(bar).toContainText("Approved by");
       await expect(authorPage.getByRole("textbox", { name: "Partition height" })).toHaveValue("20");
       await authorPage.getByRole("button", { name: "Mark sent" }).click();
-      await expect(authorPage.getByText(`Quote ${quote.quoteNo} marked sent`)).toBeVisible();
+      await expect(authorPage.getByText(`Quote ${quote.reference} marked sent`)).toBeVisible();
     } finally {
       await author.close();
     }

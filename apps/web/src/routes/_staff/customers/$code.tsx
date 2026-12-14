@@ -439,6 +439,9 @@ function DetailsPanel({ customer: c }: { readonly customer: Customer }) {
           {c.taxNumber}
         </Fact>
         <Fact label="Invoices by email">{c.emailInvoices ? "Yes" : "No"}</Fact>
+        <Fact label="Quote code" mono>
+          {c.quoteCode}
+        </Fact>
         {c.altCode && (
           <Fact label="Alt. code" mono>
             {c.altCode}

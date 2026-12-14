@@ -195,6 +195,23 @@ price must stay readable afterwards. This is how the owner's earlier quoting app
 works. `packages/domain/src/quoting/`, `QuoteRepo`, `ConvertQuote`; design in
 [quoting.md](quoting.md).
 
+## Quote numbers
+
+**OrderlineBOX** has no quote number of its own: a quotation is numbered by its spec (200xxx,
+the spec series) and version.
+
+**RL One** numbers quotes the way rl-erp does, on the owner's word (rl-erp CONTRACT-10 round
+22): the customer's three letters + one sequence shared by every customer, CPP0001, then
+AWP0002, then CPP0003. The letters are the customer's quote code (XXX while a quote has no
+customer); a draft's letters follow its customer and a sent, won or lost quote keeps them. A
+converted quote's spec still takes the next spec number and names the quote in its alternative
+reference.
+
+Why: a quote is its own record, not a spec ("Quotes are worksheets"), and estimators and
+customers tell quotes apart by customer at a glance. `customers.quote_code`,
+`quotes.quote_code`/`reference`, migration `20261217000000_quote_codes.sql`, `QuoteCodes`;
+design in [quoting.md](quoting.md) ("Quote numbers").
+
 ## Board prices are supplier price books
 
 **OrderlineBOX** holds one price record per supplier and material (grade and flute), each with

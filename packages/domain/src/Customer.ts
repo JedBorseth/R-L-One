@@ -18,6 +18,7 @@ import {
   UnknownReference,
   ValidationFailed,
 } from "./Common.ts";
+import { QuoteCode, QuoteCodeTaken } from "./QuoteNumber.ts";
 
 /** Account code, e.g. "ACME01". Upper-case letters and digits, 1–10 chars. */
 export const CustomerCode = Schema.String.pipe(
@@ -112,6 +113,11 @@ export class Customer extends Schema.Class<Customer>("Customer")({
   emailInvoices: Schema.Boolean,
   paymentTerms: Schema.String,
   altCode: Schema.String,
+  /**
+   * The three letters on this customer's quote numbers (CPP0001). Null until staff set one
+   * or the customer's first quote picks one from the name (docs/quoting.md, "Quote numbers").
+   */
+  quoteCode: Schema.NullOr(QuoteCode),
   notes: Schema.String,
   inactive: Schema.Boolean,
   sales: CustomerSalesStatus,
@@ -155,6 +161,12 @@ const CustomerFields = {
   emailInvoices: Schema.optionalKey(Schema.Boolean),
   paymentTerms: Schema.optionalKey(Schema.String),
   altCode: Schema.optionalKey(Schema.String),
+  /**
+   * Three letters A-Z, not XXX, that no other customer uses (`ValidationFailed`,
+   * `QuoteCodeTaken`); lower case is accepted. `null` or "" clears it. The customer's draft
+   * quotes take the new letters at once; sent, won and lost quotes keep theirs.
+   */
+  quoteCode: Schema.optionalKey(Schema.NullOr(Schema.String)),
   notes: Schema.optionalKey(Schema.String),
   inactive: Schema.optionalKey(Schema.Boolean),
   noFurtherContact: Schema.optionalKey(Schema.Boolean),
@@ -430,12 +442,21 @@ export class CustomerRpcs extends RpcGroup.make(
   Rpc.make("createCustomer", {
     payload: CreateCustomerInput,
     success: Customer,
-    error: Schema.Union([CustomerCodeTaken, UnknownReference]),
+    error: Schema.Union([CustomerCodeTaken, UnknownReference, ValidationFailed, QuoteCodeTaken]),
   }),
   Rpc.make("updateCustomer", {
     payload: UpdateCustomerInput,
     success: Customer,
-    error: Schema.Union([CustomerNotFound, UnknownReference]),
+    error: Schema.Union([CustomerNotFound, UnknownReference, ValidationFailed, QuoteCodeTaken]),
+  }),
+  /**
+   * The letters the customer's next quote takes: its quote code, else the letters on its
+   * latest quote, else a code suggested from its name that no other customer uses.
+   */
+  Rpc.make("suggestQuoteCode", {
+    payload: { code: CustomerCode },
+    success: QuoteCode,
+    error: CustomerNotFound,
   }),
   /** Change an account's code on every record that uses it. */
   Rpc.make("renameCustomer", {

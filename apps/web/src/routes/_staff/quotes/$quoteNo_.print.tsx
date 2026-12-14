@@ -45,10 +45,11 @@ function QuotePrintPage() {
           <LoadQuotes key={no} nos={[no]} fallback={loading}>
             {(quotes) => {
               const blockers = printBlockers(quotes);
+              const reference = quotes[0]?.reference ?? String(no);
               return (
                 <PrintShell
-                  title={`Quote ${no} · customer copy`}
-                  back={<BackToQuote quoteNo={no} />}
+                  title={`Quote ${reference} · customer copy`}
+                  back={<BackToQuote quoteNo={no} reference={reference} />}
                   actions={
                     blockers.length === 0 && (
                       <>
@@ -68,7 +69,7 @@ function QuotePrintPage() {
                     <Blocked reasons={blockers}>
                       <Button variant="outline" asChild>
                         <Link to="/quotes/$quoteNo" params={{ quoteNo: String(no) }}>
-                          Open quote {no}
+                          Open quote {reference}
                         </Link>
                       </Button>
                     </Blocked>

@@ -1,5 +1,6 @@
 import { useAtomValue } from "@effect/atom-react";
 import type { QuoteFilter, QuoteSummary } from "@rl-one/domain";
+import type { Row } from "@tanstack/react-table";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { CalculatorIcon, FilePenLineIcon, HourglassIcon, SendIcon, TrophyIcon } from "lucide-react";
 import type { ReactNode } from "react";
@@ -12,7 +13,7 @@ import {
   DataTableToolbar,
   useDataTable,
 } from "@/components/data-table/data-table";
-import { createDataTableColumns } from "@/components/data-table/features";
+import { createDataTableColumns, type DataTableFeatures } from "@/components/data-table/features";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import {
@@ -79,13 +80,16 @@ const AWAITING_ME: QuoteFilter = { awaitingMyApproval: true };
 /* ------------------------------------------------------------------------------------------ */
 
 const columnHelper = createDataTableColumns<QuoteSummary>();
+type QuoteRow = Row<DataTableFeatures, QuoteSummary>;
 
 const muted = <span className="text-muted-foreground/50">—</span>;
 
 const columns = columnHelper.columns([
-  columnHelper.accessor("quoteNo", {
+  columnHelper.accessor("reference", {
     header: ({ column }) => <DataTableColumnHeader column={column} title="Quote" />,
     cell: (info) => <Code>{info.getValue()}</Code>,
+    // The shared sequence, not the letters: CPP0003 comes after AWP0002.
+    sortFn: (a: QuoteRow, b: QuoteRow) => a.original.quoteNo - b.original.quoteNo,
     meta: { label: "Quote" },
   }),
   columnHelper.accessor((q) => q.customerName ?? q.customerCode ?? "No customer", {

@@ -19,6 +19,7 @@ import {
 import {
   customerKeys,
   customersListKey,
+  quoteCodeSuggestionAtom,
   repCodesAtom,
   updateCustomerMutation,
 } from "@/rpc/customers";
@@ -59,6 +60,14 @@ const EditCustomerForm = Schema.Struct({
   ),
   paymentTerms: Schema.String,
   taxNumber: Schema.String,
+  quoteCode: Schema.String.pipe(
+    Schema.check(Schema.isPattern(/^([A-Za-z]{3})?$/, { message: "Three letters, like CPP" })),
+    Schema.check(
+      Schema.makeFilter((s: string) => s.toUpperCase() !== "XXX", {
+        message: "XXX is kept for quotes with no customer",
+      }),
+    ),
+  ),
   deliveryInstructions: Schema.String,
   notes: Schema.String,
 });
@@ -110,6 +119,10 @@ function EditCustomerFields({
 }) {
   const updateCustomer = useAtomSet(updateCustomerMutation, { mode: "promiseExit" });
   const reps = AsyncResult.getOrElse(useAtomValue(repCodesAtom), () => []);
+  const suggestion = AsyncResult.getOrElse(
+    useAtomValue(quoteCodeSuggestionAtom(customer.code)),
+    () => null,
+  );
   const [formError, setFormError] = useState<string | null>(null);
 
   const form = useAppForm({
@@ -128,6 +141,7 @@ function EditCustomerFields({
       creditLimit: customer.creditLimit as number | undefined,
       paymentTerms: customer.paymentTerms,
       taxNumber: customer.taxNumber,
+      quoteCode: customer.quoteCode ?? "",
       deliveryInstructions: customer.deliveryInstructions,
       notes: customer.notes,
     },
@@ -153,6 +167,7 @@ function EditCustomerFields({
         creditLimit: value.creditLimit ?? 0,
         paymentTerms: value.paymentTerms.trim(),
         taxNumber: value.taxNumber.trim(),
+        quoteCode: value.quoteCode.trim() === "" ? null : value.quoteCode.trim().toUpperCase(),
         deliveryInstructions: value.deliveryInstructions.trim(),
         notes: value.notes.trim(),
       });
@@ -270,6 +285,26 @@ function EditCustomerFields({
               {(f) => <f.TextField label="Tax number" />}
             </form.AppField>
           </div>
+        </Section>
+
+        <Section title="Quotes">
+          <form.AppField name="quoteCode">
+            {(f) => (
+              <f.TextField
+                label="Quote code (3 letters)"
+                className="sm:max-w-56"
+                maxLength={3}
+                autoCapitalize="characters"
+                placeholder={suggestion ? `e.g. ${suggestion}` : "e.g. CPP"}
+                transform={(v) => v.toUpperCase()}
+                description={
+                  customer.quoteCode === null && suggestion
+                    ? `The start of this customer's quote numbers. Left empty, their next quote takes ${suggestion}.`
+                    : "The start of this customer's quote numbers, like CPP0001. Draft quotes take new letters; sent quotes keep theirs."
+                }
+              />
+            )}
+          </form.AppField>
         </Section>
 
         <Section title="Notes">

@@ -387,7 +387,7 @@ export const loadQuotingSeed = Effect.gen(function* () {
     if (created.results && Array.isArray((created.results as { columns?: unknown }).columns)) {
       const priced = (created.results as { columns: ReadonlyArray<unknown> }).columns.length;
       if (priced === 0)
-        yield* Effect.logWarning(`Quote ${created.quoteNo} (${q.type}) has no prices`);
+        yield* Effect.logWarning(`Quote ${created.reference} (${q.type}) has no prices`);
     }
   }
   yield* Effect.log(

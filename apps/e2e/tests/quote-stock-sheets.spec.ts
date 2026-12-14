@@ -93,7 +93,7 @@ test("pads: lists matching stock sheets least trim first, and Use cuts from one"
     quoteNo: quote.quoteNo,
     inputs: { ...(await quoteInputs(request, quote.quoteNo)), board: board(87), W: 10, L: 30 },
   });
-  await openQuote(page, quote.quoteNo);
+  await openQuote(page, quote);
 
   await expect(card(page)).toContainText("87 ECT C flute kraft");
   await expect(row(page, exact)).toContainText("40 × 60");
@@ -129,7 +129,7 @@ test("slotted boxes: Use orders the stock sheet at its number up; upgrades get a
       board: { ...board(88), upgrades: { medium33: true } },
     },
   });
-  await openQuote(page, quote.quoteNo);
+  await openQuote(page, quote);
 
   await expect(card(page)).toContainText("Stock sheets are plain board: this quote has upgrades.");
   await expect(row(page, sheet)).toContainText("48 × 96");
@@ -160,7 +160,7 @@ test("corrugated partitions: long and short pieces, and Use sets the stock sheet
       board: board(89),
     },
   });
-  await openQuote(page, quote.quoteNo);
+  await openQuote(page, quote);
 
   await expect(row(page, sheet)).toContainText(/Long \d+ up · Short \d+ up · trim/);
   await row(page, sheet).getByRole("button", { name: "Use 40 × 60" }).click();

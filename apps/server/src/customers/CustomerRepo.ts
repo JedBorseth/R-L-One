@@ -8,9 +8,11 @@ import {
   CustomerSummary,
   InvalidState,
   type ListCustomersInput,
+  type QuoteCodeTaken,
   type RenameCustomerInput,
   type UnknownReference,
   type UpdateCustomerInput,
+  type ValidationFailed,
 } from "@rl-one/domain";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
@@ -18,7 +20,7 @@ import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 import { actorId } from "../shared/Actor.ts";
-import { References } from "../shared/index.ts";
+import { QuoteCodes, References } from "../shared/index.ts";
 import { columnsOf, containsPattern, pageOf } from "./sqlHelpers.ts";
 
 const decodeCustomers = Schema.decodeUnknownEffect(Schema.Array(Customer));
@@ -40,10 +42,17 @@ export class CustomerRepo extends Context.Service<
     readonly get: (code: CustomerCode) => Effect.Effect<Customer, CustomerNotFound>;
     readonly create: (
       input: CreateCustomerInput,
-    ) => Effect.Effect<Customer, CustomerCodeTaken | UnknownReference, CurrentUser>;
+    ) => Effect.Effect<
+      Customer,
+      CustomerCodeTaken | UnknownReference | ValidationFailed | QuoteCodeTaken,
+      CurrentUser
+    >;
     readonly update: (
       input: UpdateCustomerInput,
-    ) => Effect.Effect<Customer, CustomerNotFound | UnknownReference>;
+    ) => Effect.Effect<
+      Customer,
+      CustomerNotFound | UnknownReference | ValidationFailed | QuoteCodeTaken
+    >;
     /** Change the code; foreign keys cascade it to every record that uses it. */
     readonly rename: (
       input: RenameCustomerInput,
@@ -66,6 +75,7 @@ export class CustomerRepo extends Context.Service<
     Effect.gen(function* () {
       const sql = yield* SqlClient.SqlClient;
       const references = yield* References;
+      const quoteCodes = yield* QuoteCodes;
 
       const select = sql`
         SELECT code, name, account_type AS "accountType", address_lines AS "addressLines",
@@ -78,7 +88,8 @@ export class CustomerRepo extends Context.Service<
                delivery_restrictions AS "deliveryRestrictions",
                credit_limit::float8 AS "creditLimit", credit_status AS "creditStatus",
                tax_number AS "taxNumber", email_invoices AS "emailInvoices",
-               payment_terms AS "paymentTerms", alt_code AS "altCode", notes, inactive,
+               payment_terms AS "paymentTerms", alt_code AS "altCode",
+               quote_code AS "quoteCode", notes, inactive,
                json_build_object(
                  'lastContactOn', (SELECT max(a.occurred_on)::text FROM customer_activities a
                                    WHERE a.customer_code = customers.code),
@@ -154,32 +165,49 @@ export class CustomerRepo extends Context.Service<
         return customer;
       });
 
-      const create = Effect.fn("CustomerRepo.create")(function* (input: CreateCustomerInput) {
-        yield* checkCodes(input);
-        const createdBy = yield* actorId;
-        yield* sql`INSERT INTO customers ${sql.insert({ code: input.code, ...accountColumns(input), created_by: createdBy })}`.pipe(
-          Effect.catchIf(
-            (error) => error.reason._tag === "UniqueViolation",
-            () => new CustomerCodeTaken({ code: input.code }),
-          ),
-          Effect.catchTag("SqlError", Effect.die),
-        );
-        return (yield* find(input.code))!;
-      });
+      const create = Effect.fn("CustomerRepo.create")(
+        function* (input: CreateCustomerInput) {
+          yield* checkCodes(input);
+          const createdBy = yield* actorId;
+          const columns = accountColumns(input);
+          if (input.quoteCode !== undefined) {
+            columns.quote_code = yield* quoteCodes.check(input.quoteCode, input.code);
+          }
+          yield* sql`INSERT INTO customers ${sql.insert({ code: input.code, ...columns, created_by: createdBy })}`.pipe(
+            Effect.catchIf(
+              (error) => error.reason._tag === "UniqueViolation",
+              () => new CustomerCodeTaken({ code: input.code }),
+            ),
+          );
+          return (yield* find(input.code))!;
+        },
+        sql.withTransaction,
+        Effect.catchTag("SqlError", Effect.die),
+      );
 
-      const update = Effect.fn("CustomerRepo.update")(function* (input: UpdateCustomerInput) {
-        yield* checkCodes(input);
-        const columns = accountColumns(input);
-        if (Object.keys(columns).length > 0) {
-          yield* sql`
-            UPDATE customers SET ${sql.update(columns)}, updated_at = now()
-            WHERE code = ${input.code}
-          `.pipe(Effect.orDie);
-        }
-        const customer = yield* find(input.code);
-        if (!customer) return yield* new CustomerNotFound({ code: input.code });
-        return customer;
-      });
+      const update = Effect.fn("CustomerRepo.update")(
+        function* (input: UpdateCustomerInput) {
+          yield* checkCodes(input);
+          const columns = accountColumns(input);
+          const quoteCode =
+            input.quoteCode === undefined
+              ? undefined
+              : yield* quoteCodes.check(input.quoteCode, input.code);
+          if (quoteCode !== undefined) columns.quote_code = quoteCode;
+          if (Object.keys(columns).length > 0) {
+            yield* sql`
+              UPDATE customers SET ${sql.update(columns)}, updated_at = now()
+              WHERE code = ${input.code}
+            `;
+          }
+          const customer = yield* find(input.code);
+          if (!customer) return yield* new CustomerNotFound({ code: input.code });
+          if (quoteCode) yield* quoteCodes.followCustomer(input.code, quoteCode);
+          return customer;
+        },
+        sql.withTransaction,
+        Effect.catchTag("SqlError", Effect.die),
+      );
 
       const rename = Effect.fn("CustomerRepo.rename")(
         function* (input: RenameCustomerInput) {

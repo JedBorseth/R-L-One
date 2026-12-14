@@ -80,6 +80,8 @@ export const describeCustomerError = (error: unknown): string => {
     case "CustomerCodeTaken":
     case "AlreadyExists":
       return "That account code is already taken";
+    case "QuoteCodeTaken":
+      return `${String(e.quoteCode)} is already on ${String(e.customerCode)}'s quotes: pick other letters`;
     case "CustomerNotFound":
       return "This account no longer exists";
     case "UnknownReference":

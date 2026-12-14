@@ -1,6 +1,7 @@
 import { CustomerRpcs } from "@rl-one/domain";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
+import { QuoteCodes } from "../shared/index.ts";
 import { ActivityRepo } from "./ActivityRepo.ts";
 import { ContactRepo } from "./ContactRepo.ts";
 import { CrmTaskRepo } from "./CrmTaskRepo.ts";
@@ -21,6 +22,7 @@ export const CustomerHandlers = CustomerRpcs.toLayer(
     const addresses = yield* DeliveryAddressRepo;
     const tasks = yield* CrmTaskRepo;
     const activities = yield* ActivityRepo;
+    const quoteCodes = yield* QuoteCodes;
     return {
       listCustomers: (input) => customers.list(input),
       getCustomer: ({ code }) => customers.get(code),
@@ -28,6 +30,7 @@ export const CustomerHandlers = CustomerRpcs.toLayer(
       updateCustomer: (input) => customers.update(input),
       renameCustomer: (input) => customers.rename(input),
       convertProspect: ({ code }) => customers.convertProspect(code),
+      suggestQuoteCode: ({ code }) => quoteCodes.preview(code),
 
       listContacts: (input) => contacts.list(input),
       createContact: (input) => contacts.create(input),
