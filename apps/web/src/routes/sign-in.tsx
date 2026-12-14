@@ -2,7 +2,7 @@ import { createFileRoute, redirect } from "@tanstack/react-router";
 import * as Schema from "effect/Schema";
 import { Loader2Icon, TerminalIcon } from "lucide-react";
 import { useState } from "react";
-import { BrandMark } from "@/components/app/app-sidebar";
+import { BrandMark } from "@/components/app/brand";
 import { Button } from "@/components/ui/button";
 import { authClient } from "@/lib/auth-client";
 import { clearCachedSessionUser, setCachedSessionUser } from "@/lib/session-cache";

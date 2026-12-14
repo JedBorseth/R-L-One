@@ -1,6 +1,7 @@
 import { RegistryProvider } from "@effect/atom-react";
 import { createRootRoute, HeadContent, Outlet, Scripts } from "@tanstack/react-router";
 import type { ReactNode } from "react";
+import { brandMarkSvg } from "@/components/app/brand";
 import { Toaster } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { ThemeProvider, themeInitScript } from "@/lib/theme";
@@ -18,9 +19,7 @@ export const Route = createRootRoute({
       {
         rel: "icon",
         type: "image/svg+xml",
-        href: `data:image/svg+xml,${encodeURIComponent(
-          '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><rect width="32" height="32" rx="8" fill="#d0782f"/><path d="M8 12.5 16 8l8 4.5v9L16 26l-8-4.5v-9ZM8 12.5 16 17l8-4.5M16 17v9" fill="none" stroke="#fff" stroke-width="1.8" stroke-linejoin="round"/></svg>',
-        )}`,
+        href: `data:image/svg+xml,${encodeURIComponent(brandMarkSvg)}`,
       },
     ],
     scripts: [{ children: themeInitScript }],
