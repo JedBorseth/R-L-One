@@ -423,12 +423,13 @@
         "apps/e2e/tests/machines.spec.ts"
       ],
       "gaps": [
-        "Board size limits (`min/maxboardwidth`, `min/maxboardlength`, `min/maxpanel`, `min/maxchop`) and the non-die-cut trims `deckletrim`/`choptrim` are not stored, so no out-of-tolerance check or alternate-machine offer (`altmc`) is possible.",
-        "Alternate machines (WIPm002a: up to 5 per machine, each with a min/max board width) are not stored.",
+        "Panel and chop limits (`min/maxpanel`, `min/maxchop`) and the non-die-cut trims `deckletrim`/`choptrim` are not stored; only the sheet width and length limits are checked.",
+        "Alternate machines are worked out (active machines on the same planning resource or with the same operation code that the sheet fits), not kept as a list of up to 5 per machine with board widths (WIPm002a).",
         "Extra crew above a board size (`extraoperators` with `extraoperatorslength/width`) and the start of day (`startdayhrs/mins`) are not stored.",
         "Tooling and order limits `maxtools`, `maxknives`, `maxrevtools`, `minsqm` and `maxordqty` are not stored, and capabilities lack slit-scorer (`slitscorer`) and feed in either flute direction (`flutefeed`).",
         "Saving a machine cannot carry its new standards to spec routes and open works orders, or recost specs (`updatefiles`, `recostspecs`)."
-      ]
+      ],
+      "notes": "Sheet width and length limits (go-live questionnaire P13, 2026-12-14) drive the planning board's and job route's warning when a job's sheet does not fit, with the machines it fits. Working hours come from the working week and calendar (WIPm016), not the machine's hours per day."
     },
     "WIPm003": {
       "area": "production",
@@ -498,7 +499,12 @@
       "rpcs": [
         "listCalendarDays",
         "setCalendarDay",
-        "deleteCalendarDay"
+        "deleteCalendarDay",
+        "workingWeek",
+        "setWorkingWeekDay",
+        "clearWorkingWeekDay",
+        "planningSettings",
+        "updatePlanningSettings"
       ],
       "screens": [
         "apps/web/src/routes/_staff/setup/calendar.tsx"
@@ -507,10 +513,10 @@
         "apps/e2e/tests/calendar.spec.ts"
       ],
       "gaps": [
-        "There is no recurring weekly pattern: a day without a row works Monday to Friday, so the plant's default closed Mondays need one 0-hour row for every Monday.",
         "Calendar days can only be set one at a time: no setting a whole year or date range, and no copying one machine's calendar to every machine (`New`, `UpdateAll`).",
-        "A day's class (weekend, holiday, short day, overtime) is not stored; there is only a free-text note."
-      ]
+        "A day's class is only closed, normal or catch-up: holidays and short days are told apart by the free-text note alone."
+      ],
+      "notes": "The working week (company Tuesday to Friday 9.5 h, Monday an 8-hour catch-up day, weekends closed; per-machine weekday overrides) replaces the Monday-to-Friday default, from go-live questionnaire P1, 2026-12-14. Catch-up days can be planned onto by hand but suggestions skip them; see docs/orderline-departures.md (Working week and catch-up Mondays). The planning buffer for suggested dates is set on the same screen."
     },
     "STKm003": {
       "area": "stock",
@@ -1752,7 +1758,9 @@
         "unplannedOperations",
         "weekCrew",
         "setMachineCrew",
-        "copyWeekCrew"
+        "copyWeekCrew",
+        "planSuggestions",
+        "acceptPlanSuggestions"
       ],
       "screens": [
         "apps/web/src/routes/_staff/planning.tsx",
@@ -1764,9 +1772,10 @@
         "The per-day work-to print (`WorkTo`) and the CSV export of the board are not available (left for later)."
       ],
       "e2e": [
-        "apps/e2e/tests/planning.spec.ts"
+        "apps/e2e/tests/planning.spec.ts",
+        "apps/e2e/tests/planning-suggestions.spec.ts"
       ],
-      "notes": "The planning board (/planning): drag jobs from the drawer of unplanned operations onto a machine and day, onto another job to run before it, or back to the drawer; one row per planning resource. The weekly crew per machine (weekCrew, setMachineCrew, copyWeekCrew) is RL One's own; see docs/orderline-departures.md (Planning board)."
+      "notes": "The planning board (/planning): drag jobs from the drawer of unplanned operations onto a machine and day, onto another job to run before it, or back to the drawer; one row per planning resource. The weekly crew per machine (weekCrew, setMachineCrew, copyWeekCrew) is RL One's own; see docs/orderline-departures.md (Planning board). Suggested dates (go-live questionnaire P12, 2026-12-14): planSuggestions works back from each job's due date less the planning buffer through its operations' working days; the drawer and the job screen offer them and acceptPlanSuggestions plans one job or every suggested job in the drawer. Nothing is planned automatically. A job whose sheet does not fit its machine is flagged with the machines it fits (P13); planning onto it is allowed."
     },
     "PCKt022": {
       "area": "sales",

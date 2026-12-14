@@ -23,7 +23,7 @@ export const IdRow = Schema.Struct({ id: Schema.Int, inserted: Schema.Boolean })
  * defect), while the statement's own `SqlError` stays in the error channel so `record`
  * can roll the record back and report it.
  */
-const dieOnMismatch =
+export const dieOnMismatch =
   <S extends Schema.Top & { readonly DecodingServices: never }>(schema: S) =>
   (rows: unknown) =>
     Schema.decodeUnknownEffect(schema)(rows).pipe(Effect.orDie);

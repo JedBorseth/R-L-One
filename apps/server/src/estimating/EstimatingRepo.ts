@@ -45,6 +45,7 @@ export interface CalendarDayInput {
   readonly machineCode?: string;
   readonly day: IsoDate;
   readonly hours: number;
+  readonly catchUp?: boolean;
   readonly note?: string;
 }
 
@@ -100,6 +101,10 @@ const machineColumns = {
   isPlanningResource: "is_planning_resource",
   planningSeq: "planning_seq",
   active: "active",
+  minSheetWidth16ths: "min_sheet_width_16ths",
+  maxSheetWidth16ths: "max_sheet_width_16ths",
+  minSheetLength16ths: "min_sheet_length_16ths",
+  maxSheetLength16ths: "max_sheet_length_16ths",
 };
 
 type Errors = NotFound | UnknownReference | ValidationFailed;
@@ -164,7 +169,9 @@ export class EstimatingRepo extends Context.Service<
     readonly listCalendarDays: (
       query: CalendarQuery,
     ) => Effect.Effect<ReadonlyArray<CalendarDay>, NotFound>;
-    readonly setCalendarDay: (input: CalendarDayInput) => Effect.Effect<CalendarDay, NotFound>;
+    readonly setCalendarDay: (
+      input: CalendarDayInput,
+    ) => Effect.Effect<CalendarDay, NotFound | ValidationFailed>;
     readonly deleteCalendarDay: (id: number) => Effect.Effect<void, NotFound>;
   }
 >()("rl-one/estimating/EstimatingRepo") {
@@ -522,7 +529,11 @@ export class EstimatingRepo extends Context.Service<
                min_order_penalty::float8 AS "minOrderPenalty",
                board_waste_pct::float8 AS "boardWastePct", capabilities,
                planning_resource_code AS "planningResourceCode",
-               is_planning_resource AS "isPlanningResource", planning_seq AS "planningSeq", active
+               is_planning_resource AS "isPlanningResource", planning_seq AS "planningSeq", active,
+               min_sheet_width_16ths AS "minSheetWidth16ths",
+               max_sheet_width_16ths AS "maxSheetWidth16ths",
+               min_sheet_length_16ths AS "minSheetLength16ths",
+               max_sheet_length_16ths AS "maxSheetLength16ths"
         FROM machines
       `;
 
@@ -562,6 +573,19 @@ export class EstimatingRepo extends Context.Service<
           }
           yield* getMachine(resource);
         }
+        const limits: ReadonlyArray<
+          readonly [string, number | null | undefined, number | null | undefined]
+        > = [
+          ["width", input.minSheetWidth16ths, input.maxSheetWidth16ths],
+          ["length", input.minSheetLength16ths, input.maxSheetLength16ths],
+        ];
+        for (const [name, min, max] of limits) {
+          if (min != null && max != null && min > max) {
+            return yield* new ValidationFailed({
+              message: `The smallest sheet ${name} is larger than the largest`,
+            });
+          }
+        }
         const patch = toColumns(input, machineColumns);
         if (input.capabilities) patch.capabilities = [...new Set(input.capabilities)];
         return patch;
@@ -595,7 +619,8 @@ export class EstimatingRepo extends Context.Service<
       // -- Calendar -------------------------------------------------------------------
 
       const calendarSelect = sql`
-        SELECT id, machine_code AS "machineCode", day::text AS day, hours::float8 AS hours, note
+        SELECT id, machine_code AS "machineCode", day::text AS day, hours::float8 AS hours,
+               catch_up AS "catchUp", note
         FROM calendar_days
       `;
 
@@ -623,13 +648,17 @@ export class EstimatingRepo extends Context.Service<
         input: CalendarDayInput,
       ) {
         if (input.machineCode !== undefined) yield* getMachine(input.machineCode);
+        const catchUp = input.catchUp ?? false;
+        if (catchUp && input.hours <= 0) {
+          return yield* new ValidationFailed({ message: "A catch-up day needs hours" });
+        }
         const keepNote = input.note === undefined;
         const [row] = yield* decodeIds(sql`
-          INSERT INTO calendar_days (machine_code, day, hours, note)
-          VALUES (${input.machineCode ?? null}, ${input.day}::date, ${input.hours},
+          INSERT INTO calendar_days (machine_code, day, hours, catch_up, note)
+          VALUES (${input.machineCode ?? null}, ${input.day}::date, ${input.hours}, ${catchUp},
                   ${input.note ?? ""})
           ON CONFLICT ((coalesce(machine_code, '')), day) DO UPDATE
-            SET hours = EXCLUDED.hours,
+            SET hours = EXCLUDED.hours, catch_up = EXCLUDED.catch_up,
                 note = CASE WHEN ${keepNote} THEN calendar_days.note ELSE EXCLUDED.note END
           RETURNING id
         `);

@@ -179,6 +179,25 @@ layer(testLayer(EstimatingHandlers))("estimating RPCs", (it) => {
       const badOp = yield* rpc.updateMachine({ code, operationCode: "ZZNOPE" }).pipe(Effect.flip);
       expect(badOp).toMatchObject({ _tag: "UnknownReference", field: "operationCode" });
 
+      // Sheet limits: null is no limit; the smallest cannot exceed the largest.
+      expect(machine).toMatchObject({ minSheetWidth16ths: null, maxSheetLength16ths: null });
+      const limited = yield* rpc.updateMachine({
+        code,
+        minSheetWidth16ths: 288,
+        maxSheetWidth16ths: 544,
+        maxSheetLength16ths: 1504,
+      });
+      expect(limited).toMatchObject({
+        minSheetWidth16ths: 288,
+        maxSheetWidth16ths: 544,
+        minSheetLength16ths: null,
+        maxSheetLength16ths: 1504,
+      });
+      const inverted = yield* rpc
+        .updateMachine({ code, minSheetLength16ths: 2000, maxSheetLength16ths: 1000 })
+        .pipe(Effect.flip);
+      expect(inverted._tag).toBe("ValidationFailed");
+
       const updated = yield* rpc.updateMachine({ code, planningResourceCode: null, active: false });
       expect(updated).toMatchObject({ planningResourceCode: null, active: false, operators: 3 });
       const active = yield* rpc.listMachines({ capability: "gluer" });
@@ -203,8 +222,18 @@ layer(testLayer(EstimatingHandlers))("estimating RPCs", (it) => {
         note: "Shut",
       });
       expect(set).toMatchObject({ machineCode: machine, day: holiday, hours: 0, note: "Shut" });
-      const overtime = yield* rpc.setCalendarDay({ machineCode: machine, day: holiday, hours: 10 });
-      expect(overtime).toMatchObject({ id: set.id, hours: 10, note: "Shut" });
+      expect(set.catchUp).toBe(false);
+      const overtime = yield* rpc.setCalendarDay({
+        machineCode: machine,
+        day: holiday,
+        hours: 10,
+        catchUp: true,
+      });
+      expect(overtime).toMatchObject({ id: set.id, hours: 10, catchUp: true, note: "Shut" });
+      const closedCatchUp = yield* rpc
+        .setCalendarDay({ machineCode: machine, day: holiday, hours: 0, catchUp: true })
+        .pipe(Effect.flip);
+      expect(closedCatchUp._tag).toBe("ValidationFailed");
 
       const plant = yield* rpc.setCalendarDay({ day: holiday, hours: 4, note: "Plant short day" });
       expect(plant.machineCode).toBeNull();

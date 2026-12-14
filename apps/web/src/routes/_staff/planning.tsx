@@ -1,5 +1,5 @@
 import { useAtomValue } from "@effect/atom-react";
-import type { CrewAssignment, IsoDate, ReferenceCode } from "@rl-one/domain";
+import type { CrewAssignment, IsoDate, PlanSuggestion, ReferenceCode } from "@rl-one/domain";
 import { ClientOnly, createFileRoute } from "@tanstack/react-router";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { ChevronLeftIcon, ChevronRightIcon, TriangleAlertIcon } from "lucide-react";
@@ -15,6 +15,7 @@ import {
   machineScheduleQuery,
   machinesAtom,
   operatorsAtom,
+  planSuggestionsQuery,
   unplannedOperationsAtom,
   weekCrewQuery,
 } from "@/rpc/production";
@@ -36,6 +37,8 @@ const LOOKBACK_DAYS = 28;
 
 const noCrew: ReadonlyArray<CrewAssignment> = [];
 const noOperators: ReadonlyArray<ReferenceCode> = [];
+const noSuggestions: ReadonlyArray<PlanSuggestion> = [];
+const allSuggestions = planSuggestionsQuery();
 
 function PlanningPage() {
   return (
@@ -66,6 +69,7 @@ function PlanningView() {
   const unplannedResult = useAtomValue(unplannedOperationsAtom);
   const crewResult = useAtomValue(weekCrewQuery(weekOf as IsoDate));
   const operatorsResult = useAtomValue(operatorsAtom);
+  const suggestionsResult = useAtomValue(allSuggestions);
 
   const goTo = (week: string) =>
     navigate({
@@ -154,6 +158,9 @@ function PlanningView() {
       machines={machinesResult.value}
       schedule={scheduleResult.value}
       unplanned={unplannedResult.value}
+      suggestions={
+        AsyncResult.isSuccess(suggestionsResult) ? suggestionsResult.value : noSuggestions
+      }
       crew={AsyncResult.isSuccess(crewResult) ? crewResult.value.assignments : noCrew}
       operators={AsyncResult.isSuccess(operatorsResult) ? operatorsResult.value : noOperators}
       showAllMachines={showAll}

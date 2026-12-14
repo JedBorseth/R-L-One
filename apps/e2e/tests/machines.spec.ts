@@ -33,10 +33,15 @@ test("adds a machine, changes it and retires it", async ({ page }) => {
   await expect(dialog.getByLabel("Run speed (/h)")).toHaveValue("1500");
   await dialog.getByLabel("Run speed (/h)").fill("1750");
   await dialog.getByLabel("Setup (min)").fill("45");
+  await dialog.getByLabel("Width from").fill("18");
+  await dialog.getByLabel("Width to").fill("34");
+  await dialog.getByLabel("Length from").fill("35");
+  await dialog.getByLabel("Length to").fill("94 1/2");
   await dialog.getByRole("button", { name: "Save machine" }).click();
   await expect(dialog).toBeHidden();
   await expect(row).toContainText("1,750");
   await expect(row).toContainText("45");
+  await expect(row).toContainText('18–34" × 35–94 1/2"');
 
   await row.getByRole("button", { name: `Edit ${code}` }).click();
   await dialog.getByLabel("Active").uncheck();

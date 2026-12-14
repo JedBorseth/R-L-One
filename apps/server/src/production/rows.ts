@@ -111,6 +111,20 @@ export const WORKS_ORDER_JOINS = `
 export const WORKS_ORDER_FROM = `works_orders w ${WORKS_ORDER_JOINS}`;
 
 /**
+ * The board sheet of a job's spec version `v`, sixteenths: its stock sheet, else the blank
+ * times the number out plus trim (as the job sheet works it out). Null when unknown.
+ */
+export const SHEET_COLUMNS = `
+  coalesce((SELECT sbp.deckle_16ths FROM parts sbp WHERE sbp.id = v.stock_board_part_id),
+           CASE WHEN v.blank_width_16ths > 0
+                THEN v.blank_width_16ths * v.number_out_deckle + v.trim_deckle_16ths END)
+    AS "sheetWidth16ths",
+  coalesce((SELECT sbp.chop_16ths FROM parts sbp WHERE sbp.id = v.stock_board_part_id),
+           CASE WHEN v.blank_length_16ths > 0
+                THEN v.blank_length_16ths * v.number_out_chop + v.trim_chop_16ths END)
+    AS "sheetLength16ths"`;
+
+/**
  * Joins an operation `o` to its job's nearest earlier operation still to do (`prev`), which
  * should run first. `BOARD_JOB_COLUMNS` selects from it.
  */
@@ -134,7 +148,8 @@ export const BOARD_JOB_COLUMNS = `
   c.name AS "customerName", p.part_no AS "partNo",
   coalesce(nullif(l.description, ''), nullif(p.description, ''), v.description, '')
     AS description,
-  ${PREVIOUS_OPERATION_COLUMNS}`;
+  ${PREVIOUS_OPERATION_COLUMNS},
+  ${SHEET_COLUMNS}`;
 
 export const PALLET_COLUMNS = `
   pl.id AS "palletId", pp.part_no AS "partNo",

@@ -203,6 +203,9 @@ export class WorksOrderSummary extends Schema.Class<WorksOrderSummary>("WorksOrd
 
 export class WorksOrder extends Schema.Class<WorksOrder>("WorksOrder")({
   ...WorksOrderSummaryFields,
+  /** The board sheet, sixteenths of an inch; null when the spec does not say. */
+  sheetWidth16ths: Schema.NullOr(Schema.Int),
+  sheetLength16ths: Schema.NullOr(Schema.Int),
   jobNotes: Schema.String,
   specialRequirements: Schema.String,
   operations: Schema.Array(JobOperation),
@@ -369,6 +372,15 @@ const PreviousOperationFields = {
   previousPlannedOn: Schema.NullOr(IsoDate),
 };
 
+/**
+ * The board sheet the job runs on, sixteenths of an inch: the spec's stock sheet, else its
+ * blank times the number out plus trim. Null when the spec does not say.
+ */
+const SheetFields = {
+  sheetWidth16ths: Schema.NullOr(Schema.Int),
+  sheetLength16ths: Schema.NullOr(Schema.Int),
+};
+
 /** One planned operation on the machine schedule. */
 export class ScheduledOperation extends Schema.Class<ScheduledOperation>("ScheduledOperation")({
   operationId: RowId,
@@ -395,6 +407,7 @@ export class ScheduledOperation extends Schema.Class<ScheduledOperation>("Schedu
   partNo: Schema.String,
   description: Schema.String,
   ...PreviousOperationFields,
+  ...SheetFields,
 }) {}
 
 /**
@@ -421,6 +434,7 @@ export class UnplannedOperation extends Schema.Class<UnplannedOperation>("Unplan
   partNo: Schema.String,
   description: Schema.String,
   ...PreviousOperationFields,
+  ...SheetFields,
 }) {}
 
 /** One operator on one machine's crew for a week. */
@@ -444,6 +458,80 @@ export class MachineDayLoad extends Schema.Class<MachineDayLoad>("MachineDayLoad
   plannedHours: Schema.Number,
   /** Working hours of the machine that day (0 = closed). */
   capacityHours: Schema.Number,
+  /** A catch-up or overtime day: plannable by hand, left out of suggestions. */
+  catchUp: Schema.Boolean,
+}) {}
+
+// ---------------------------------------------------------------------------------------
+// Working week, planning settings and suggested dates
+
+/** ISO weekday: 1 = Monday ... 7 = Sunday. */
+export const IsoWeekday = Schema.Int.pipe(
+  Schema.check(Schema.isBetween({ minimum: 1, maximum: 7 })),
+);
+const DayHours = Schema.Number.pipe(Schema.check(Schema.isBetween({ minimum: 0, maximum: 24 })));
+
+/**
+ * A weekday's working hours: the company's (`machineCode` null) or one machine's, which
+ * overrides the company's for that weekday. A dated calendar day overrides both.
+ */
+export class WorkingWeekDay extends Schema.Class<WorkingWeekDay>("WorkingWeekDay")({
+  machineCode: Schema.NullOr(Schema.String),
+  weekday: IsoWeekday,
+  hours: Schema.Number,
+  /** A catch-up or overtime day: plannable by hand, left out of suggestions. */
+  catchUp: Schema.Boolean,
+}) {}
+
+export class WorkingWeek extends Schema.Class<WorkingWeek>("WorkingWeek")({
+  /** The company week, Monday to Sunday. */
+  company: Schema.Array(WorkingWeekDay),
+  /** Machine overrides: of the machine asked for, else of every machine. */
+  overrides: Schema.Array(WorkingWeekDay),
+}) {}
+
+export const SetWorkingWeekDayInput = Schema.Struct({
+  /** Omit for the company week. */
+  machineCode: Schema.optionalKey(JobMachineCode),
+  weekday: IsoWeekday,
+  hours: DayHours,
+  /** Needs hours above 0. Default false. */
+  catchUp: Schema.optionalKey(Schema.Boolean),
+});
+export type SetWorkingWeekDayInput = typeof SetWorkingWeekDayInput.Type;
+
+export class PlanningSettings extends Schema.Class<PlanningSettings>("PlanningSettings")({
+  /** Working days between a suggested plan's finish and the due date. */
+  bufferDays: Schema.Int,
+}) {}
+
+export const UpdatePlanningSettingsInput = Schema.Struct({
+  bufferDays: Schema.Int.pipe(Schema.check(Schema.isBetween({ minimum: 0, maximum: 30 }))),
+});
+export type UpdatePlanningSettingsInput = typeof UpdatePlanningSettingsInput.Type;
+
+/**
+ * A suggested day for an unplanned operation, worked back from the job's due date less the
+ * planning buffer through each later operation's working days on its machine.
+ */
+export class PlanSuggestion extends Schema.Class<PlanSuggestion>("PlanSuggestion")({
+  operationId: RowId,
+  woNo: Schema.Int,
+  seq: Schema.Int,
+  machineCode: Schema.String,
+  jobDueOn: IsoDate,
+  /** The day to plan it on. */
+  suggestedOn: IsoDate,
+  /** The latest start that still meets the due date with the buffer; may be in the past. */
+  latestStart: IsoDate,
+  /** The latest start is already past, so the job is suggested from today instead. */
+  late: Schema.Boolean,
+  /** Planned as suggested, the job's last operation still finishes after the due date. */
+  finishesAfterDue: Schema.Boolean,
+  /** Machine hours: setup plus the remaining quantity at the run speed. */
+  machineHours: Schema.Number,
+  /** Normal working days it runs over on its machine. */
+  days: PositiveInt,
 }) {}
 
 export class MachineSchedule extends Schema.Class<MachineSchedule>("MachineSchedule")({
@@ -519,7 +607,7 @@ export type UpdateJobOperationInput = typeof UpdateJobOperationInput.Type;
 
 export const PlanOperationInput = Schema.Struct({
   operationId: RowId,
-  /** Snapped forward to the machine's next working day. */
+  /** Kept when the machine works that day (a catch-up day too), else moved to its next normal working day. */
   plannedOn: IsoDate,
   sequenceOnDay: Schema.optionalKey(Schema.NullOr(NonNegativeInt)),
   /** Lock the date against cascades. */
@@ -547,7 +635,7 @@ export const MoveOperationInput = Schema.Struct({
    * bookings; it then takes that machine's setup, speed and crew.
    */
   machineCode: Schema.optionalKey(JobMachineCode),
-  /** Snapped forward to the machine's next working day. */
+  /** Kept when the machine works that day (a catch-up day too), else moved to its next normal working day. */
   plannedOn: IsoDate,
   /**
    * Place in the day's run order on the machine's planning resource, 0 = first; omit for
@@ -686,6 +774,18 @@ export const CompleteWorksOrderInput = Schema.Struct({
 });
 export type CompleteWorksOrderInput = typeof CompleteWorksOrderInput.Type;
 
+export const PlanSuggestionsInput = Schema.Struct({
+  /** One job; omit for every job with unplanned operations. */
+  woNo: Schema.optionalKey(PositiveInt),
+});
+export type PlanSuggestionsInput = typeof PlanSuggestionsInput.Type;
+
+export const AcceptPlanSuggestionsInput = Schema.Struct({
+  /** Plans each on its current suggestion; ones no longer suggested are skipped. */
+  operationIds: Schema.NonEmptyArray(RowId),
+});
+export type AcceptPlanSuggestionsInput = typeof AcceptPlanSuggestionsInput.Type;
+
 // ---------------------------------------------------------------------------------------
 // The group
 
@@ -769,6 +869,39 @@ export class ProductionRpcs extends RpcGroup.make(
   /** Operations of open jobs with no planned date, earliest due first. */
   Rpc.make("unplannedOperations", {
     success: Schema.Array(UnplannedOperation),
+  }),
+  /** Suggested days for unplanned operations; nothing is saved. */
+  Rpc.make("planSuggestions", {
+    payload: PlanSuggestionsInput,
+    success: Schema.Array(PlanSuggestion),
+  }),
+  /** Plan operations on their suggested days; returns the suggestions applied. */
+  Rpc.make("acceptPlanSuggestions", {
+    payload: AcceptPlanSuggestionsInput,
+    success: Schema.Array(PlanSuggestion),
+  }),
+  Rpc.make("workingWeek", {
+    payload: { machineCode: Schema.optionalKey(JobMachineCode) },
+    success: WorkingWeek,
+    error: NotFound,
+  }),
+  Rpc.make("setWorkingWeekDay", {
+    payload: SetWorkingWeekDayInput,
+    success: WorkingWeek,
+    error: Schema.Union([NotFound, ValidationFailed]),
+  }),
+  /** Remove a machine's override, so the weekday follows the company week again. */
+  Rpc.make("clearWorkingWeekDay", {
+    payload: { machineCode: JobMachineCode, weekday: IsoWeekday },
+    success: WorkingWeek,
+    error: NotFound,
+  }),
+  Rpc.make("planningSettings", {
+    success: PlanningSettings,
+  }),
+  Rpc.make("updatePlanningSettings", {
+    payload: UpdatePlanningSettingsInput,
+    success: PlanningSettings,
   }),
   Rpc.make("weekCrew", {
     payload: { weekOf: WeekOf },

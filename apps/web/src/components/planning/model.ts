@@ -1,10 +1,13 @@
-import type {
-  Machine,
-  MachineSchedule,
-  ScheduledOperation,
-  UnplannedOperation,
+import {
+  type Machine,
+  type MachineSchedule,
+  type ScheduledOperation,
+  type SheetMisfit,
+  type SheetSize,
+  sheetMisfits,
+  type UnplannedOperation,
 } from "@rl-one/domain";
-import { addDays, daysBetween } from "@/lib/format";
+import { addDays, daysBetween, inches } from "@/lib/format";
 
 /**
  * The planning board as plain data: one row per planning resource (a physical machine and
@@ -38,6 +41,59 @@ export interface PlanItem {
   readonly description: string;
   readonly previousMachineCode: string | null;
   readonly previousPlannedOn: string | null;
+  /** The job's board sheet; null when the spec does not say. */
+  readonly sheet: SheetSize | null;
+  /** How the sheet is outside its machine's limits; empty when it fits. */
+  readonly misfits: ReadonlyArray<SheetMisfit>;
+  /** Other machines for the same work that the sheet fits (when it does not fit its own). */
+  readonly fitsOn: ReadonlyArray<string>;
+}
+
+const sheetOf = (op: {
+  readonly sheetWidth16ths: number | null;
+  readonly sheetLength16ths: number | null;
+}): SheetSize | null =>
+  op.sheetWidth16ths === null || op.sheetLength16ths === null
+    ? null
+    : { width16ths: op.sheetWidth16ths, length16ths: op.sheetLength16ths };
+
+/**
+ * Machines that can take an operation off `machineCode` and that the sheet fits: active,
+ * on the same planning resource or running the same operation code.
+ */
+export function fittingAlternatives(
+  machineCode: string,
+  operationCode: string | null,
+  sheet: SheetSize | null,
+  machines: ReadonlyArray<Machine>,
+): ReadonlyArray<string> {
+  const byCode = new Map(machines.map((m) => [m.code, m]));
+  const resource = resourceOf(machineCode, byCode);
+  return machines
+    .filter(
+      (m) =>
+        m.active &&
+        m.code !== machineCode &&
+        (resourceOf(m.code, byCode) === resource ||
+          (operationCode !== null && m.operationCode === operationCode)) &&
+        sheetMisfits(m, sheet).length === 0,
+    )
+    .map((m) => m.code)
+    .sort();
+}
+
+/** An item's fit on its (possibly new) machine. */
+export function withFit(item: PlanItem, machines: ReadonlyArray<Machine>): PlanItem {
+  const machine = machines.find((m) => m.code === item.machineCode);
+  const misfits = machine ? sheetMisfits(machine, item.sheet) : [];
+  return {
+    ...item,
+    misfits,
+    fitsOn:
+      misfits.length === 0
+        ? []
+        : fittingAlternatives(item.machineCode, item.operationCode, item.sheet, machines),
+  };
 }
 
 export const fromScheduled = (op: ScheduledOperation): PlanItem => ({
@@ -63,6 +119,9 @@ export const fromScheduled = (op: ScheduledOperation): PlanItem => ({
   description: op.description,
   previousMachineCode: op.previousMachineCode,
   previousPlannedOn: op.previousPlannedOn,
+  sheet: sheetOf(op),
+  misfits: [],
+  fitsOn: [],
 });
 
 export const fromUnplanned = (op: UnplannedOperation): PlanItem => ({
@@ -88,6 +147,9 @@ export const fromUnplanned = (op: UnplannedOperation): PlanItem => ({
   description: op.description,
   previousMachineCode: op.previousMachineCode,
   previousPlannedOn: op.previousPlannedOn,
+  sheet: sheetOf(op),
+  misfits: [],
+  fitsOn: [],
 });
 
 /** A move the server has not confirmed yet, shown on the board straight away. */
@@ -131,6 +193,8 @@ export interface BoardCell {
   readonly plannedHours: number;
   /** The resource's working hours that day; 0 = closed. */
   readonly capacityHours: number;
+  /** A catch-up day: plannable by hand, left out of suggestions. */
+  readonly catchUp: boolean;
 }
 
 export interface BoardRow {
@@ -145,6 +209,7 @@ export interface BoardRow {
   readonly behind: ReadonlyArray<PlanItem>;
   readonly cells: ReadonlyArray<BoardCell>;
   readonly plannedHours: number;
+  /** Normal working hours this week (catch-up days left out). */
   readonly capacityHours: number;
   /** Operations of this resource waiting in the drawer. */
   readonly unplannedCount: number;
@@ -208,10 +273,15 @@ export function buildBoard(input: BuildBoardInput): Board {
     }
   }
 
+  for (const [id, item] of items) items.set(id, withFit(item, machines));
+
   // Capacity per resource and day (the resource machine's calendar).
   const capacity = new Map<string, number>();
-  for (const load of schedule.days)
+  const catchUp = new Set<string>();
+  for (const load of schedule.days) {
     capacity.set(`${load.machineCode}|${load.day}`, load.capacityHours);
+    if (load.catchUp) catchUp.add(`${load.machineCode}|${load.day}`);
+  }
 
   const cellItems = new Map<string, Array<PlanItem>>();
   const behind = new Map<string, Array<PlanItem>>();
@@ -285,6 +355,7 @@ export function buildBoard(input: BuildBoardInput): Board {
           items: list,
           plannedHours: list.reduce((s, i) => s + i.estimatedHours, 0),
           capacityHours: capacity.get(`${code}|${day}`) ?? 0,
+          catchUp: catchUp.has(`${code}|${day}`),
         };
       });
       return {
@@ -297,7 +368,7 @@ export function buildBoard(input: BuildBoardInput): Board {
         ),
         cells,
         plannedHours: cells.reduce((s, c) => s + c.plannedHours, 0),
-        capacityHours: cells.reduce((s, c) => s + c.capacityHours, 0),
+        capacityHours: cells.reduce((s, c) => s + (c.catchUp ? 0 : c.capacityHours), 0),
         unplannedCount: unplannedByResource.get(code) ?? 0,
       };
     });
@@ -344,7 +415,7 @@ export function checkDrop(
 /* ------------------------------------------------------------------------------------------ */
 /* Flags                                                                                       */
 
-export type Flag = "behind" | "overdue" | "after-due" | "before-previous";
+export type Flag = "behind" | "overdue" | "after-due" | "before-previous" | "no-fit";
 
 /** What is wrong with an operation where it is planned, worst first. */
 export function flagsOf(item: PlanItem, today: string): ReadonlyArray<Flag> {
@@ -359,6 +430,7 @@ export function flagsOf(item: PlanItem, today: string): ReadonlyArray<Flag> {
   ) {
     flags.push("before-previous");
   }
+  if (item.misfits.length > 0) flags.push("no-fit");
   return flags;
 }
 
@@ -367,6 +439,7 @@ export const flagLabel: Record<Flag, string> = {
   overdue: "Overdue",
   "after-due": "After due",
   "before-previous": "Before previous op",
+  "no-fit": "Sheet doesn't fit",
 };
 
 /** "due in 3 days" / "due today" / "2 days late", for drawer cards. */
@@ -377,3 +450,33 @@ export const dueIn = (dueOn: string, today: string): string => {
   if (diff > 0) return `due in ${diff} days`;
   return diff === -1 ? "1 day late" : `${-diff} days late`;
 };
+
+/** A sheet as width × length in inches: `29 1/4" × 46"`. */
+export const sheetText = (sheet: SheetSize) =>
+  `${inches(sheet.width16ths)} × ${inches(sheet.length16ths)}`;
+
+/** "wider than 34", shorter than 35"" for a sheet outside a machine's limits. */
+export const misfitText = (misfits: ReadonlyArray<SheetMisfit>) =>
+  misfits
+    .map((m) => {
+      const word =
+        m.dimension === "width"
+          ? m.limit === "max"
+            ? "wider than"
+            : "narrower than"
+          : m.limit === "max"
+            ? "longer than"
+            : "shorter than";
+      return `${word} ${inches(m.limit16ths)}`;
+    })
+    .join(", ");
+
+/** One sentence on why an operation's sheet does not fit its machine, and where it would. */
+export const fitWarning = (item: Pick<PlanItem, "machineCode" | "sheet" | "misfits" | "fitsOn">) =>
+  item.misfits.length === 0 || item.sheet === null
+    ? null
+    : `The ${sheetText(item.sheet)} sheet is ${misfitText(item.misfits)} for ${item.machineCode}. ${
+        item.fitsOn.length > 0
+          ? `It fits ${item.fitsOn.join(", ")}.`
+          : "No other machine for this work takes it."
+      }`;

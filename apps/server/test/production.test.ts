@@ -87,14 +87,15 @@ layer(testLayer(ProductionHandlers))("production RPCs", (it) => {
       // m2 is closed on Tuesday 2033-03-08.
       yield* sql`INSERT INTO calendar_days (machine_code, day, hours) VALUES (${m2}, '2033-03-08', 0)`;
 
-      // Saturday snaps to Monday; m2 (Friday) moves after it, skipping its closed Tuesday.
+      // Saturday snaps past the catch-up Monday to Tuesday; m2 (Friday) moves after it,
+      // skipping its closed Tuesday.
       const ops = yield* client.planOperation({
         operationId: op(m1).id,
         plannedOn: day("2033-03-05"),
         sequenceOnDay: 2,
       });
       const byMachine = new Map(ops.map((o) => [o.machineCode, o]));
-      expect(byMachine.get(m1)!.plannedOn).toBe("2033-03-07");
+      expect(byMachine.get(m1)!.plannedOn).toBe("2033-03-08");
       expect(byMachine.get(m1)!.sequenceOnDay).toBe(2);
       expect(byMachine.get(m2)!.plannedOn).toBe("2033-03-09");
 
@@ -139,7 +140,7 @@ layer(testLayer(ProductionHandlers))("production RPCs", (it) => {
       expect(
         schedule.days.map((d) => [d.day, d.operationCount, d.plannedHours, d.capacityHours]),
       ).toEqual([
-        ["2033-03-03", 1, 2.5, 8],
+        ["2033-03-03", 1, 2.5, 9.5],
         ["2033-03-04", 0, 0, 4],
         ["2033-03-05", 0, 0, 0],
         ["2033-03-06", 0, 0, 0],
@@ -153,8 +154,8 @@ layer(testLayer(ProductionHandlers))("production RPCs", (it) => {
       });
       const capacity = (machineCode: string) =>
         plant.days.filter((d) => d.machineCode === machineCode).map((d) => d.capacityHours);
-      expect(capacity(m1)).toEqual([8, 4]);
-      expect(capacity(m2)).toEqual([6, 8]);
+      expect(capacity(m1)).toEqual([9.5, 4]);
+      expect(capacity(m2)).toEqual([6, 9.5]);
 
       const tooLong = yield* client
         .machineSchedule({ machineCode: m1, from: day("2033-01-01"), to: day("2033-12-31") })
@@ -360,7 +361,8 @@ layer(testLayer(ProductionHandlers))("production RPCs", (it) => {
         runSpeed: 1000,
         operators: 2,
         plannedQty: 1000,
-        plannedOn: "2033-03-07",
+        // Saturday snaps past the catch-up Monday.
+        plannedOn: "2033-03-08",
       });
       const duplicate = yield* client
         .addJobOperation({ woNo: job.woNo, seq: 25, machineCode: m3 })
