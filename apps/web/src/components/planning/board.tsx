@@ -1,0 +1,462 @@
+import { useDndContext, useDraggable, useDroppable } from "@dnd-kit/core";
+import type { CrewAssignment, Machine, ReferenceCode } from "@rl-one/domain";
+import { Link } from "@tanstack/react-router";
+import {
+  AlertTriangleIcon,
+  CalendarClockIcon,
+  ExternalLinkIcon,
+  InboxIcon,
+  LockIcon,
+  LockOpenIcon,
+  MoreHorizontalIcon,
+} from "lucide-react";
+import { createContext, useContext } from "react";
+import { EmptyMessage } from "@/components/app/page";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
+import { formatDayMonth, formatNumber, formatPercent } from "@/lib/format";
+import { cn } from "@/lib/utils";
+import { CrewSummary } from "./crew";
+import type { DragData, DropData } from "./dnd";
+import {
+  type Board,
+  type BoardCell,
+  type BoardRow,
+  checkDrop,
+  type DropCheck,
+  type PlanItem,
+} from "./model";
+import { BoardCard, CardDetails } from "./op-card";
+
+/** What every cell and card on the board needs, without threading props through each. */
+export interface BoardContextValue {
+  readonly today: string;
+  readonly byCode: ReadonlyMap<string, Machine>;
+  readonly onUnplan: (item: PlanItem) => void;
+  readonly onToggleLock: (item: PlanItem) => void;
+  /** This week's crew. */
+  readonly crew: ReadonlyArray<CrewAssignment>;
+  readonly operators: ReadonlyArray<ReferenceCode>;
+  readonly crewBusy: boolean;
+  readonly onCrewChange: (machineCode: string, operatorCodes: ReadonlyArray<string>) => void;
+}
+
+export const BoardContext = createContext<BoardContextValue | null>(null);
+
+const useBoard = () => {
+  const value = useContext(BoardContext);
+  if (!value) throw new Error("BoardContext is missing");
+  return value;
+};
+
+/** The operation being dragged, if any. */
+const useDraggedItem = (): PlanItem | null => {
+  const { active } = useDndContext();
+  const data = active?.data.current as DragData | undefined;
+  return data?.kind === "op" ? data.item : null;
+};
+
+const weekday = new Intl.DateTimeFormat("en-CA", { weekday: "short", timeZone: "UTC" });
+const weekdayOf = (iso: string) => weekday.format(new Date(`${iso}T00:00:00Z`));
+const hours = (value: number) => formatNumber(Math.round(value * 10) / 10);
+
+export function PlanningBoard({ board }: { readonly board: Board }) {
+  const { today } = useBoard();
+  if (board.rows.length === 0) {
+    return (
+      <EmptyMessage
+        icon={CalendarClockIcon}
+        title="No machines on the board"
+        description="Machines marked as planning resources show here, and any machine with work. Turn on “All machines” to see the rest."
+      />
+    );
+  }
+  const showBehind = board.showBehind && board.rows.some((r) => r.behind.length > 0);
+  const behindCount = board.rows.reduce((s, r) => s + r.behind.length, 0);
+
+  return (
+    <div className="relative -mx-5 overflow-x-auto px-5 pb-1">
+      <table className="w-full min-w-max border-separate border-spacing-0 text-sm">
+        <caption className="sr-only">
+          Planning board: operations by machine and day. Drag a card to another day or machine, onto
+          another card to run before it, or into the drawer to unschedule it.
+        </caption>
+        <thead>
+          <tr>
+            <th
+              scope="col"
+              className="bg-card text-muted-foreground sticky left-0 z-20 w-52 min-w-48 border-b pr-3 pb-2 text-left align-bottom text-xs font-medium shadow-[-1.25rem_0_0_0_var(--color-card)]"
+            >
+              Machine and crew
+            </th>
+            {showBehind && (
+              <th
+                scope="col"
+                className="bg-serious-soft/50 w-36 min-w-34 rounded-tl-md border-b px-2 pt-1 pb-2 text-left align-bottom text-xs font-normal"
+              >
+                <div className="text-serious-ink flex items-center gap-1 font-medium">
+                  <AlertTriangleIcon className="size-3.5" />
+                  Behind
+                </div>
+                <div className="text-serious-ink/80 tabular">{behindCount} from earlier weeks</div>
+              </th>
+            )}
+            {board.days.map((day) => (
+              <DayHeader key={day} board={board} day={day} isToday={day === today} />
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          {board.rows.map((row) => (
+            <BoardRowView key={row.code} row={row} showBehind={showBehind} />
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+function DayHeader({
+  board,
+  day,
+  isToday,
+}: {
+  readonly board: Board;
+  readonly day: string;
+  readonly isToday: boolean;
+}) {
+  let planned = 0;
+  let capacity = 0;
+  let count = 0;
+  for (const row of board.rows) {
+    const cell = row.cells.find((c) => c.day === day);
+    if (!cell) continue;
+    planned += cell.plannedHours;
+    capacity += cell.capacityHours;
+    count += cell.items.length;
+  }
+  return (
+    <th
+      scope="col"
+      className={cn(
+        "min-w-36 border-b px-2 pt-1 pb-2 text-left align-bottom text-xs font-normal",
+        isToday && "bg-brand-soft/60 rounded-t-md",
+      )}
+    >
+      <div className="flex items-center justify-between gap-2">
+        <span className={cn("font-medium", isToday ? "text-foreground" : "text-muted-foreground")}>
+          {weekdayOf(day)}
+        </span>
+        {isToday && (
+          <span className="bg-brand text-brand-foreground rounded px-1 text-[10px] font-semibold tracking-wide uppercase">
+            Today
+          </span>
+        )}
+      </div>
+      <div className="flex items-baseline justify-between gap-2">
+        <span className="text-foreground text-[13px] font-semibold tracking-[-0.01em]">
+          {formatDayMonth(day)}
+        </span>
+        <span className="text-muted-foreground tabular">
+          {capacity > 0
+            ? `${hours(planned)}/${hours(capacity)}h`
+            : count > 0
+              ? `${count} ops`
+              : "Closed"}
+        </span>
+      </div>
+    </th>
+  );
+}
+
+function BoardRowView({
+  row,
+  showBehind,
+}: {
+  readonly row: BoardRow;
+  readonly showBehind: boolean;
+}) {
+  const board = useBoard();
+  const dragged = useDraggedItem();
+  const check = dragged ? checkDrop(dragged, row, board.byCode) : null;
+  const util = row.capacityHours > 0 ? row.plannedHours / row.capacityHours : 0;
+  const crew = board.crew.filter((c) => c.machineCode === row.code);
+  const crewDrop = useDroppable({
+    id: `crew:${row.code}`,
+    data: { kind: "crew", row: row.code } satisfies DropData,
+  });
+  const { active } = useDndContext();
+  const draggingOperator = (active?.data.current as DragData | undefined)?.kind === "operator";
+
+  return (
+    <tr className="group/machine" data-machine={row.code}>
+      <th
+        scope="row"
+        ref={crewDrop.setNodeRef}
+        className={cn(
+          "bg-card sticky left-0 z-10 border-b py-2.5 pr-3 text-left align-top font-normal shadow-[-1.25rem_0_0_0_var(--color-card)] transition-colors",
+          check && !check.ok && "opacity-60",
+          draggingOperator && crewDrop.isOver && "bg-brand-soft",
+        )}
+      >
+        <div className="flex h-full flex-col gap-1.5">
+          <div className="flex items-center gap-2">
+            <span className="bg-foreground text-background inline-flex h-5 items-center rounded px-1.5 font-mono text-[11px] font-semibold">
+              {row.code}
+            </span>
+            {row.machines.length > 1 && (
+              <span className="text-muted-foreground truncate font-mono text-[10px]">
+                +{" "}
+                {row.machines
+                  .slice(1)
+                  .map((m) => m.code)
+                  .join(" ")}
+              </span>
+            )}
+            <span className="text-muted-foreground ml-auto text-[11px] tabular">
+              {hours(row.plannedHours)}h · {formatPercent(util)}
+            </span>
+          </div>
+          <span className="text-muted-foreground line-clamp-1 text-xs leading-snug">
+            {row.description || "—"}
+            {row.unplannedCount > 0 && (
+              <span className="text-foreground/70">
+                {" "}
+                · <InboxIcon className="inline size-3 align-[-2px]" /> {row.unplannedCount}
+              </span>
+            )}
+          </span>
+          <LoadBar ratio={util} />
+          <CrewSummary
+            machineCode={row.code}
+            crew={crew}
+            crewNeeded={row.crewNeeded}
+            week={board.crew}
+            operators={board.operators}
+            busy={board.crewBusy}
+            onChange={(codes) => board.onCrewChange(row.code, codes)}
+          />
+        </div>
+      </th>
+      {showBehind && (
+        <td className="bg-serious-soft/25 border-b p-1.5 align-top">
+          <div className="flex flex-col gap-1">
+            {row.behind.map((item) => (
+              <DraggableCard key={item.operationId} item={item} row={row} day={null} />
+            ))}
+          </div>
+        </td>
+      )}
+      {row.cells.map((cell) => (
+        <DayCell key={cell.day} row={row} cell={cell} check={check} />
+      ))}
+    </tr>
+  );
+}
+
+function DayCell({
+  row,
+  cell,
+  check,
+}: {
+  readonly row: BoardRow;
+  readonly cell: BoardCell;
+  readonly check: DropCheck | null;
+}) {
+  const { today } = useBoard();
+  const closed = cell.capacityHours <= 0;
+  const { setNodeRef, over, active } = useDroppableCell(row.code, cell.day);
+  const overData = over?.data.current as DropData | undefined;
+  const overHere =
+    overData !== undefined &&
+    (overData.kind === "cell" || overData.kind === "before") &&
+    overData.row === row.code &&
+    overData.day === cell.day;
+  const draggingOp = (active?.data.current as DragData | undefined)?.kind === "op";
+  const refused = draggingOp && (closed || (check !== null && !check.ok));
+  const isToday = cell.day === today;
+
+  return (
+    <td
+      ref={setNodeRef}
+      data-day={cell.day}
+      className={cn(
+        "h-20 border-b p-1.5 align-top transition-colors",
+        isToday && "bg-brand-soft/25",
+        closed &&
+          "bg-[repeating-linear-gradient(135deg,var(--color-muted)_0_1px,transparent_1px_7px)]",
+        overHere && !refused && "bg-brand-soft/70 ring-brand/50 ring-2 ring-inset",
+        overHere && refused && "bg-critical-soft/50",
+        refused && "cursor-not-allowed",
+      )}
+    >
+      <div className="flex flex-col gap-1">
+        {closed ? (
+          cell.items.length === 0 && (
+            <span className="text-muted-foreground pt-6 text-center text-[11px]">Closed</span>
+          )
+        ) : (
+          <CellLoad planned={cell.plannedHours} capacity={cell.capacityHours} />
+        )}
+        {cell.items.map((item) => (
+          <DraggableCard key={item.operationId} item={item} row={row} day={cell.day} />
+        ))}
+      </div>
+    </td>
+  );
+}
+
+const useDroppableCell = (row: string, day: string) => {
+  const drop = useDroppable({
+    id: `cell:${row}|${day}`,
+    data: { kind: "cell", row, day } satisfies DropData,
+  });
+  return { setNodeRef: drop.setNodeRef, over: drop.over, active: drop.active };
+};
+
+/**
+ * A card on the board: drag it anywhere, drop another card on it to run first, hover for
+ * details, and its menu opens the job, locks the date or sends it back to the drawer.
+ */
+function DraggableCard({
+  item,
+  row,
+  day,
+}: {
+  readonly item: PlanItem;
+  readonly row: BoardRow;
+  /** Null in the Behind column, which is not a drop target. */
+  readonly day: string | null;
+}) {
+  const board = useBoard();
+  const drag = useDraggable({
+    id: `op:${item.operationId}`,
+    data: { kind: "op", item } satisfies DragData,
+  });
+  const before = useDroppable({
+    id: `before:${item.operationId}`,
+    data: {
+      kind: "before",
+      row: row.code,
+      day: day ?? "",
+      operationId: item.operationId,
+    } satisfies DropData,
+    disabled: day === null,
+  });
+  const dragging = drag.active !== null;
+  const showLine = before.isOver && !drag.isDragging;
+
+  return (
+    <div ref={before.setNodeRef} className="group/card relative" data-operation={item.operationId}>
+      {showLine && (
+        <span aria-hidden className="bg-brand absolute inset-x-0 -top-[3px] h-[2px] rounded-full" />
+      )}
+      <Tooltip open={dragging ? false : undefined}>
+        <TooltipTrigger asChild>
+          <button
+            type="button"
+            ref={drag.setNodeRef}
+            {...drag.listeners}
+            {...drag.attributes}
+            aria-label={`Job ${item.woNo} on ${item.machineCode}${item.plannedOn ? ` ${item.plannedOn}` : ""}`}
+            className={cn(
+              "focus-visible:ring-ring/50 block w-full cursor-grab touch-none rounded-md text-left outline-none focus-visible:ring-[3px] active:cursor-grabbing",
+              drag.isDragging && "opacity-35",
+            )}
+          >
+            <BoardCard
+              item={item}
+              today={board.today}
+              showMachine={row.machines.length > 1 || item.machineCode !== row.code}
+              className="hover:border-foreground/25 transition-[border-color,box-shadow] hover:shadow-sm"
+            />
+          </button>
+        </TooltipTrigger>
+        <TooltipContent side="right" className="max-w-64">
+          <CardDetails item={item} today={board.today} />
+        </TooltipContent>
+      </Tooltip>
+      <CardMenu item={item} />
+    </div>
+  );
+}
+
+function CardMenu({ item }: { readonly item: PlanItem }) {
+  const board = useBoard();
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <button
+          type="button"
+          aria-label={`Actions: job ${item.woNo}`}
+          className="bg-card text-muted-foreground hover:text-foreground focus-visible:ring-ring/50 data-[state=open]:opacity-100 absolute top-0.5 right-0.5 inline-flex size-5 items-center justify-center rounded opacity-0 shadow-sm outline-none group-hover/card:opacity-100 focus-visible:opacity-100 focus-visible:ring-[3px]"
+        >
+          <MoreHorizontalIcon className="size-3.5" />
+        </button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end" className="w-48">
+        <DropdownMenuItem asChild>
+          <Link to="/production/$woNo" params={{ woNo: String(item.woNo) }}>
+            <ExternalLinkIcon />
+            Open job {item.woNo}
+          </Link>
+        </DropdownMenuItem>
+        <DropdownMenuItem onSelect={() => board.onToggleLock(item)}>
+          {item.dateLocked ? <LockOpenIcon /> : <LockIcon />}
+          {item.dateLocked ? "Unlock date" : "Lock date"}
+        </DropdownMenuItem>
+        <DropdownMenuSeparator />
+        <DropdownMenuItem onSelect={() => board.onUnplan(item)}>
+          <InboxIcon />
+          Unschedule
+        </DropdownMenuItem>
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+}
+
+/** Planned against available hours for one machine-day: a hairline bar plus the numbers. */
+function CellLoad({ planned, capacity }: { readonly planned: number; readonly capacity: number }) {
+  const ratio = capacity > 0 ? planned / capacity : 0;
+  if (planned <= 0) {
+    return (
+      <div className="text-muted-foreground/70 px-0.5 text-right text-[10.5px] tabular">
+        {formatNumber(capacity)}h free
+      </div>
+    );
+  }
+  return (
+    <div className="flex items-center gap-1.5 px-0.5">
+      <LoadBar ratio={ratio} className="flex-1" />
+      <span
+        className={cn(
+          "text-[10.5px] tabular",
+          ratio > 1 ? "text-critical-ink font-semibold" : "text-muted-foreground",
+        )}
+      >
+        {hours(planned)}/{formatNumber(capacity)}h
+      </span>
+    </div>
+  );
+}
+
+function LoadBar({ ratio, className }: { readonly ratio: number; readonly className?: string }) {
+  const pct = Math.min(1, ratio) * 100;
+  return (
+    <div className={cn("bg-muted h-1 rounded-full", className)} aria-hidden>
+      <div
+        className={cn(
+          "h-full rounded-full",
+          ratio > 1 ? "bg-critical" : ratio > 0.9 ? "bg-warning" : "bg-foreground/45",
+        )}
+        style={{ width: `${pct}%` }}
+      />
+    </div>
+  );
+}

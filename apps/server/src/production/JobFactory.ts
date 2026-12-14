@@ -5,7 +5,6 @@ import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 import { actorId } from "../shared/Actor.ts";
-import { ProductionCalendar } from "./Calendar.ts";
 
 const RouteOp = Schema.Struct({
   seq: Schema.Int,
@@ -33,9 +32,9 @@ export interface NewWorksOrder {
 }
 
 /**
- * Creates a works order with the part's spec route: one operation per machine step. The
- * first is planned on the due date (snapped to a working day), each later one on its
- * machine's next working day. Every operation's planned quantity is the job quantity.
+ * Creates a works order with the part's spec route: one operation per machine step, each
+ * with the job quantity. The operations start unplanned (no date): they wait in the
+ * planning board's drawer until a planner puts them on a machine and day.
  *
  * Issuing material and booking to stock are not route steps: they are recorded as material
  * issues and job receipts (docs/orderline-departures.md, "Routing holds machine steps only").
@@ -50,7 +49,6 @@ export class JobFactory extends Context.Service<
     JobFactory,
     Effect.gen(function* () {
       const sql = yield* SqlClient.SqlClient;
-      const calendar = yield* ProductionCalendar;
 
       const create = Effect.fn("JobFactory.create")(function* (input: NewWorksOrder) {
         const route = yield* sql`
@@ -84,28 +82,19 @@ export class JobFactory extends Context.Service<
             })}
           `;
 
-        const rows: Array<Record<string, unknown>> = [];
-        let previous: IsoDate | null = null;
-        for (const op of route) {
-          const plannedOn: IsoDate =
-            previous === null
-              ? yield* calendar.nextWorkingDay(op.machineCode, input.dueOn)
-              : yield* calendar.nextWorkingDay(op.machineCode, previous, { after: true });
-          previous = plannedOn;
-          rows.push({
-            wo_no: input.woNo,
-            seq: op.seq,
-            machine_code: op.machineCode,
-            operation_code: op.operationCode,
-            setup_minutes: op.setupMinutes,
-            run_speed: op.runSpeed,
-            operators: op.operators,
-            planned_qty: input.quantity,
-            planned_on: plannedOn,
-          });
-        }
+        // New jobs start unplanned, in the planning board's drawer.
+        const rows = route.map((op) => ({
+          wo_no: input.woNo,
+          seq: op.seq,
+          machine_code: op.machineCode,
+          operation_code: op.operationCode,
+          setup_minutes: op.setupMinutes,
+          run_speed: op.runSpeed,
+          operators: op.operators,
+          planned_qty: input.quantity,
+        }));
         if (rows.length > 0) {
-          yield* sql`INSERT INTO job_operations ${sql.insert(rows as [Record<string, unknown>])}`;
+          yield* sql`INSERT INTO job_operations ${sql.insert(rows as [(typeof rows)[0]])}`;
         }
       }, Effect.orDie);
 

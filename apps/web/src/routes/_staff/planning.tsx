@@ -1,0 +1,186 @@
+import { useAtomValue } from "@effect/atom-react";
+import type { CrewAssignment, IsoDate, ReferenceCode } from "@rl-one/domain";
+import { ClientOnly, createFileRoute } from "@tanstack/react-router";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
+import * as Schema from "effect/Schema";
+import { ChevronLeftIcon, ChevronRightIcon, TriangleAlertIcon } from "lucide-react";
+import { EmptyMessage, Page, PageHeader, Panel } from "@/components/app/page";
+import { isMonday, mondayOf } from "@/components/planning/model";
+import { PlanningWorkspace } from "@/components/planning/workspace";
+import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
+import { Skeleton } from "@/components/ui/skeleton";
+import { addDays, formatDayMonth, todayIso } from "@/lib/format";
+import {
+  machineScheduleQuery,
+  machinesAtom,
+  operatorsAtom,
+  unplannedOperationsAtom,
+  weekCrewQuery,
+} from "@/rpc/production";
+
+const PlanningSearch = Schema.Struct({
+  /** The Monday of the week shown; omitted = this week. */
+  week: Schema.optional(Schema.String),
+  /** Every active machine gets a row. */
+  all: Schema.optional(Schema.Boolean),
+});
+
+export const Route = createFileRoute("/_staff/planning")({
+  validateSearch: Schema.toStandardSchemaV1(PlanningSearch),
+  component: PlanningPage,
+});
+
+/** How far back the current week looks for operations still not done ("Behind"). */
+const LOOKBACK_DAYS = 28;
+
+const noCrew: ReadonlyArray<CrewAssignment> = [];
+const noOperators: ReadonlyArray<ReferenceCode> = [];
+
+function PlanningPage() {
+  return (
+    <Page width="full">
+      <PageHeader
+        title="Planning"
+        description="Plan jobs onto machines and days, set the run order, and crew each machine for the week."
+      />
+      <ClientOnly fallback={<PlanningSkeleton />}>
+        <PlanningView />
+      </ClientOnly>
+    </Page>
+  );
+}
+
+function PlanningView() {
+  const search = Route.useSearch();
+  const navigate = Route.useNavigate();
+  const today = todayIso();
+  const thisWeek = mondayOf(today);
+  const weekOf = search.week && isMonday(search.week) ? search.week : thisWeek;
+  const showAll = search.all === true;
+
+  const from = (weekOf <= today ? addDays(weekOf, -LOOKBACK_DAYS) : weekOf) as IsoDate;
+  const to = addDays(weekOf, 6) as IsoDate;
+  const scheduleResult = useAtomValue(machineScheduleQuery(from, to));
+  const machinesResult = useAtomValue(machinesAtom);
+  const unplannedResult = useAtomValue(unplannedOperationsAtom);
+  const crewResult = useAtomValue(weekCrewQuery(weekOf as IsoDate));
+  const operatorsResult = useAtomValue(operatorsAtom);
+
+  const goTo = (week: string) =>
+    navigate({
+      search: (prev) => ({ ...prev, week: week === thisWeek ? undefined : week }),
+      replace: true,
+    });
+
+  const toolbar = (
+    <div className="flex items-center gap-3">
+      <label
+        htmlFor="planning-all-machines"
+        className="text-muted-foreground hidden items-center gap-2 text-xs font-medium sm:flex"
+      >
+        <Checkbox
+          id="planning-all-machines"
+          checked={showAll}
+          onCheckedChange={(v) =>
+            navigate({
+              search: (prev) => ({ ...prev, all: v === true ? true : undefined }),
+              replace: true,
+            })
+          }
+        />
+        All machines
+      </label>
+      <div className="flex items-center gap-1">
+        <Button
+          variant="outline"
+          size="icon"
+          className="size-8"
+          aria-label="Previous week"
+          onClick={() => goTo(addDays(weekOf, -7))}
+        >
+          <ChevronLeftIcon />
+        </Button>
+        <Button
+          variant="outline"
+          size="sm"
+          className="h-8"
+          disabled={weekOf === thisWeek}
+          onClick={() => goTo(thisWeek)}
+        >
+          This week
+        </Button>
+        <Button
+          variant="outline"
+          size="icon"
+          className="size-8"
+          aria-label="Next week"
+          onClick={() => goTo(addDays(weekOf, 7))}
+        >
+          <ChevronRightIcon />
+        </Button>
+      </div>
+    </div>
+  );
+
+  if (
+    AsyncResult.isFailure(scheduleResult) ||
+    AsyncResult.isFailure(machinesResult) ||
+    AsyncResult.isFailure(unplannedResult)
+  ) {
+    return (
+      <Panel>
+        <EmptyMessage
+          icon={TriangleAlertIcon}
+          title="Couldn't load the plan"
+          description="The server didn't answer. Reload the page to try again."
+        />
+      </Panel>
+    );
+  }
+  if (
+    !AsyncResult.isSuccess(scheduleResult) ||
+    !AsyncResult.isSuccess(machinesResult) ||
+    !AsyncResult.isSuccess(unplannedResult)
+  ) {
+    return <PlanningSkeleton />;
+  }
+
+  return (
+    <PlanningWorkspace
+      key={weekOf}
+      weekOf={weekOf}
+      today={today}
+      machines={machinesResult.value}
+      schedule={scheduleResult.value}
+      unplanned={unplannedResult.value}
+      crew={AsyncResult.isSuccess(crewResult) ? crewResult.value.assignments : noCrew}
+      operators={AsyncResult.isSuccess(operatorsResult) ? operatorsResult.value : noOperators}
+      showAllMachines={showAll}
+      toolbar={
+        <div className="flex items-center gap-3">
+          <span className="text-muted-foreground hidden text-xs xl:inline">
+            {formatDayMonth(weekOf)} – {formatDayMonth(addDays(weekOf, 6))}
+          </span>
+          {toolbar}
+        </div>
+      }
+    />
+  );
+}
+
+function PlanningSkeleton() {
+  return (
+    <div className="flex flex-col gap-6" role="status" aria-busy="true" aria-label="Loading">
+      <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
+        {Array.from({ length: 4 }, (_, i) => (
+          <Skeleton key={i} className="h-[108px] rounded-xl" />
+        ))}
+      </div>
+      <div className="flex gap-6">
+        <Skeleton className="h-[560px] flex-1 rounded-xl" />
+        <Skeleton className="hidden h-[560px] w-[22rem] rounded-xl lg:block" />
+      </div>
+    </div>
+  );
+}

@@ -158,6 +158,9 @@ Old programs: `PCKt024`/`PCKt001ej`/`ejx`/`ejn`, `PCKt003`, `PCKt036`, `PCKt011`
 | `addJobOperation`, `updateJobOperation`, `deleteJobOperation` | Edit a job's routing (operations with bookings cannot be deleted). |
 | `planOperation` | Set an operation's planned date and run order; snaps to a working day and can push later operations. |
 | `machineSchedule` | Planned operations per machine and day with hours and capacity (production plan, works order plan, machine view, work-to list). |
+| `moveOperation` | The planning board's drag and drop: an operation to a machine of the same planning resource or operation, a day and a place in that day's run order. |
+| `unplanOperation`, `unplannedOperations` | Take an operation off the plan; list the operations nobody has planned (new jobs start there). |
+| `weekCrew`, `setMachineCrew`, `copyWeekCrew` | Which operators run which machine in a week; copy a week's crew to another. |
 | `bookProduction` | Good and scrap quantity, time and operator against a machine operation. |
 | `bookToStock` | Receive finished stock from a job onto one or more pallets allocated to it, at the order line's cost. |
 | `correctBooking` | A correcting booking (bookings are never edited). |
@@ -288,8 +291,8 @@ the functional specs, or depends on something Phase 1 lays down.
 
 - **Machine run timers and live machine state** (`PCKt037` start/stop, downtime timers): Phase 1
   takes hours on the booking.
-- **Automatic scheduler** (finite capacity, backward scheduling, what-if, arrears), drag-and-drop
-  sequencing for the whole factory. `planOperation` and `machineSchedule` cover manual planning.
+- **Automatic scheduler** (finite capacity, backward scheduling, what-if, arrears). The planning
+  board (`moveOperation`, `machineSchedule`) covers manual planning by drag and drop.
 - **Quality / NCR reports** (`PCKt035`), quality checkpoints, shop-floor tablets, label printing.
 - **Board requirements and shortages** (`PCKe009`): the netting rules are unknown.
 

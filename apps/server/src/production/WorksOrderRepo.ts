@@ -10,9 +10,11 @@ import {
   type ListWorksOrdersInput,
   MachineSchedule,
   type MachineScheduleInput,
+  type MoveOperationInput,
   NotFound,
   type PlanOperationInput,
   type UnknownReference,
+  UnplannedOperation,
   type UpdateJobOperationInput,
   type UpdateWorksOrderInput,
   ValidationFailed,
@@ -29,6 +31,7 @@ import { Sequences } from "../shared/Sequences.ts";
 import { daysBetween, ProductionCalendar } from "./Calendar.ts";
 import { JobFactory } from "./JobFactory.ts";
 import {
+  BOARD_JOB_COLUMNS,
   BOOKING_COLUMNS,
   decodeOperations,
   decodeSummaries,
@@ -36,6 +39,7 @@ import {
   ISSUE_COLUMNS,
   OPERATION_COLUMNS,
   PALLET_COLUMNS,
+  PREVIOUS_OPERATION_JOIN,
   RECEIPT_COLUMNS,
   REMAINING_QTY,
   WORKS_ORDER_COLUMNS,
@@ -45,6 +49,7 @@ import {
 
 const decodeWorksOrder = Schema.decodeUnknownEffect(WorksOrder);
 const decodeSchedule = Schema.decodeUnknownEffect(MachineSchedule);
+const decodeUnplanned = Schema.decodeUnknownEffect(Schema.Array(UnplannedOperation));
 
 const JobRow = Schema.Struct({
   woNo: Schema.Int,
@@ -66,13 +71,30 @@ const OperationLockRow = Schema.Struct({
 });
 const decodeOperationLocks = Schema.decodeUnknownEffect(Schema.Array(OperationLockRow));
 
-const MachineDefaults = Schema.Struct({
+const MachineRow = Schema.Struct({
+  code: Schema.String,
+  active: Schema.Boolean,
+  /** The planning resource the machine is planned on: its own code when it has none. */
+  resourceCode: Schema.String,
   operationCode: Schema.NullOr(Schema.String),
   setupMinutes: Schema.Int,
   runSpeed: Schema.Number,
   operators: Schema.Int,
 });
-const decodeMachineDefaults = Schema.decodeUnknownEffect(Schema.Array(MachineDefaults));
+type MachineRow = typeof MachineRow.Type;
+const decodeMachines = Schema.decodeUnknownEffect(Schema.Array(MachineRow));
+
+/** The standards an operation takes from the machine it moves to. */
+const standardsOf = (machine: MachineRow) => ({
+  machine_code: machine.code,
+  operation_code: machine.operationCode,
+  setup_minutes: machine.setupMinutes,
+  run_speed: machine.runSpeed,
+  operators: machine.operators,
+});
+
+const RunOrderRow = Schema.Struct({ id: Schema.Int, sequenceOnDay: Schema.NullOr(Schema.Int) });
+const decodeRunOrder = Schema.decodeUnknownEffect(Schema.Array(RunOrderRow));
 
 const PlanRow = Schema.Struct({
   id: Schema.Int,
@@ -129,6 +151,15 @@ export class WorksOrderRepo extends Context.Service<
     readonly plan: (
       input: PlanOperationInput,
     ) => Effect.Effect<ReadonlyArray<JobOperation>, NotFound | InvalidState>;
+    /** The planning board's drag and drop: machine, day and place in the day's run order. */
+    readonly move: (
+      input: MoveOperationInput,
+    ) => Effect.Effect<ReadonlyArray<JobOperation>, NotFound | InvalidState | ValidationFailed>;
+    /** Takes an operation off the plan (back to the board's drawer). */
+    readonly unplan: (
+      id: number,
+    ) => Effect.Effect<ReadonlyArray<JobOperation>, NotFound | InvalidState>;
+    readonly unplanned: () => Effect.Effect<ReadonlyArray<UnplannedOperation>>;
     readonly schedule: (
       input: MachineScheduleInput,
     ) => Effect.Effect<MachineSchedule, ValidationFailed>;
@@ -268,13 +299,20 @@ export class WorksOrderRepo extends Context.Service<
       const opState = (id: number, message: string) =>
         new InvalidState({ entity: "JobOperation", key: String(id), message });
 
-      const machineDefaults = Effect.fn("WorksOrderRepo.machineDefaults")(function* (code: string) {
-        const rows = yield* sql`
-          SELECT operation_code AS "operationCode", setup_minutes AS "setupMinutes",
+      const findMachine = (code: string) =>
+        sql`
+          SELECT code, active, coalesce(planning_resource_code, code) AS "resourceCode",
+                 operation_code AS "operationCode", setup_minutes AS "setupMinutes",
                  run_speed::float8 AS "runSpeed", operators
           FROM machines WHERE code = ${code}
-        `.pipe(Effect.flatMap(decodeMachineDefaults), Effect.orDie);
-        const [row] = rows;
+        `.pipe(
+          Effect.flatMap(decodeMachines),
+          Effect.map((rows) => rows[0]),
+          Effect.orDie,
+        );
+
+      const machineDefaults = Effect.fn("WorksOrderRepo.machineDefaults")(function* (code: string) {
+        const row = yield* findMachine(code);
         if (!row) return yield* new NotFound({ entity: "Machine", key: code });
         return row;
       });
@@ -402,12 +440,7 @@ export class WorksOrderRepo extends Context.Service<
               return yield* opState(op.id, "an operation with bookings cannot change machine");
             }
             // A move takes the new machine's standards unless the request says otherwise.
-            const machine = yield* machineDefaults(input.machineCode);
-            patch.machine_code = input.machineCode;
-            patch.operation_code = machine.operationCode;
-            patch.setup_minutes = machine.setupMinutes;
-            patch.run_speed = machine.runSpeed;
-            patch.operators = machine.operators;
+            Object.assign(patch, standardsOf(yield* machineDefaults(input.machineCode)));
           }
           if (input.operationCode !== undefined) {
             yield* references.check("operationCode", "operation_code", input.operationCode);
@@ -436,6 +469,38 @@ export class WorksOrderRepo extends Context.Service<
         }).pipe(sql.withTransaction, Effect.catchTag("SqlError", Effect.die));
       });
 
+      /**
+       * Moves the job's later planned operations that are not locked so none runs before the
+       * one planned on `plannedOn`: each goes to its machine's next working day after the
+       * operation before it. Joins the caller's transaction.
+       */
+      const pushLater = Effect.fn("WorksOrderRepo.pushLater")(function* (
+        op: { readonly woNo: number; readonly seq: number },
+        plannedOn: IsoDate,
+      ) {
+        const later = yield* sql`
+          SELECT o.id, o.machine_code AS "machineCode", o.planned_on::text AS "plannedOn",
+                 o.date_locked AS "dateLocked"
+          FROM job_operations o
+          WHERE o.wo_no = ${op.woNo} AND o.seq > ${op.seq} AND o.completed_at IS NULL
+          ORDER BY o.seq
+          FOR UPDATE
+        `.pipe(Effect.flatMap(decodePlanRows));
+        let previous: IsoDate = plannedOn;
+        for (const next of later) {
+          if (next.dateLocked || next.plannedOn === null) continue;
+          if (next.plannedOn < previous) {
+            const moved = yield* calendar.nextWorkingDay(next.machineCode, previous, {
+              after: true,
+            });
+            yield* sql`UPDATE job_operations SET planned_on = ${moved} WHERE id = ${next.id}`;
+            previous = moved;
+          } else {
+            previous = next.plannedOn as IsoDate;
+          }
+        }
+      });
+
       const plan = Effect.fn("WorksOrderRepo.plan")(function* (input: PlanOperationInput) {
         const woNo = yield* Effect.gen(function* () {
           const op = yield* lockOperation(input.operationId);
@@ -446,30 +511,7 @@ export class WorksOrderRepo extends Context.Service<
           if (input.sequenceOnDay !== undefined) patch.sequence_on_day = input.sequenceOnDay;
           if (input.lock !== undefined) patch.date_locked = input.lock;
           yield* sql`UPDATE job_operations SET ${sql.update(patch)} WHERE id = ${op.id}`;
-
-          if (input.pushLater ?? true) {
-            const later = yield* sql`
-              SELECT o.id, o.machine_code AS "machineCode", o.planned_on::text AS "plannedOn",
-                     o.date_locked AS "dateLocked"
-              FROM job_operations o
-              WHERE o.wo_no = ${op.woNo} AND o.seq > ${op.seq} AND o.completed_at IS NULL
-              ORDER BY o.seq
-              FOR UPDATE
-            `.pipe(Effect.flatMap(decodePlanRows));
-            let previous: IsoDate = plannedOn;
-            for (const next of later) {
-              if (next.dateLocked || next.plannedOn === null) continue;
-              if (next.plannedOn < previous) {
-                const moved = yield* calendar.nextWorkingDay(next.machineCode, previous, {
-                  after: true,
-                });
-                yield* sql`UPDATE job_operations SET planned_on = ${moved} WHERE id = ${next.id}`;
-                previous = moved;
-              } else {
-                previous = next.plannedOn as IsoDate;
-              }
-            }
-          }
+          if (input.pushLater ?? true) yield* pushLater(op, plannedOn);
           return op.woNo;
         }).pipe(
           sql.withTransaction,
@@ -477,6 +519,113 @@ export class WorksOrderRepo extends Context.Service<
           Effect.catchTag("SchemaError", Effect.die),
         );
         return yield* operationsOf(woNo);
+      });
+
+      const move = Effect.fn("WorksOrderRepo.move")(function* (input: MoveOperationInput) {
+        const woNo = yield* Effect.gen(function* () {
+          const op = yield* lockOperation(input.operationId);
+          yield* requireOpen({ woNo: op.woNo, status: op.jobStatus });
+          if (op.complete) return yield* opState(op.id, "operation is complete");
+          const current = yield* findMachine(op.machineCode);
+          if (!current) return yield* Effect.die(`machine ${op.machineCode} is missing`);
+          let machine = current;
+          const patch: Record<string, unknown> = {};
+          if (input.machineCode !== undefined && input.machineCode !== op.machineCode) {
+            if (op.bookingCount > 0) {
+              return yield* opState(op.id, "an operation with bookings cannot change machine");
+            }
+            const target = yield* findMachine(input.machineCode);
+            if (!target) {
+              return yield* new ValidationFailed({
+                message: `unknown machine ${input.machineCode}`,
+              });
+            }
+            if (!target.active) {
+              return yield* new ValidationFailed({ message: `${target.code} is not in use` });
+            }
+            const sameResource = target.resourceCode === current.resourceCode;
+            const sameOperation =
+              op.operationCode !== null && target.operationCode === op.operationCode;
+            if (!sameResource && !sameOperation) {
+              return yield* new ValidationFailed({
+                message:
+                  op.operationCode === null
+                    ? `${target.code} is not planned with ${op.machineCode}`
+                    : `${target.code} does not run ${op.operationCode} operations`,
+              });
+            }
+            machine = target;
+            Object.assign(patch, standardsOf(target));
+          }
+          const plannedOn = yield* calendar.nextWorkingDay(machine.code, input.plannedOn);
+
+          // The day's run order on the machine's planning resource, without this operation.
+          const others = yield* sql`
+            SELECT o.id, o.sequence_on_day AS "sequenceOnDay"
+            FROM job_operations o
+            JOIN machines m ON m.code = o.machine_code
+            JOIN works_orders w ON w.wo_no = o.wo_no
+            WHERE o.planned_on = ${plannedOn}::date AND o.completed_at IS NULL
+              AND o.id <> ${op.id} AND w.status NOT IN ('complete', 'cancelled')
+              AND coalesce(m.planning_resource_code, m.code) = ${machine.resourceCode}
+            ORDER BY o.sequence_on_day NULLS LAST, o.wo_no, o.seq
+            FOR UPDATE OF o
+          `.pipe(Effect.flatMap(decodeRunOrder));
+          const at = Math.min(input.position ?? others.length, others.length);
+          const order = [
+            ...others.slice(0, at),
+            { id: op.id, sequenceOnDay: null },
+            ...others.slice(at),
+          ];
+
+          patch.planned_on = plannedOn;
+          patch.sequence_on_day = at + 1;
+          yield* sql`UPDATE job_operations SET ${sql.update(patch)} WHERE id = ${op.id}`;
+          for (const [i, row] of order.entries()) {
+            if (row.id === op.id || row.sequenceOnDay === i + 1) continue;
+            yield* sql`UPDATE job_operations SET sequence_on_day = ${i + 1} WHERE id = ${row.id}`;
+          }
+          yield* pushLater(op, plannedOn);
+          return op.woNo;
+        }).pipe(
+          sql.withTransaction,
+          Effect.catchTag("SqlError", Effect.die),
+          Effect.catchTag("SchemaError", Effect.die),
+        );
+        return yield* operationsOf(woNo);
+      });
+
+      const unplan = Effect.fn("WorksOrderRepo.unplan")(function* (id: number) {
+        const woNo = yield* Effect.gen(function* () {
+          const op = yield* lockOperation(id);
+          yield* requireOpen({ woNo: op.woNo, status: op.jobStatus });
+          if (op.complete) return yield* opState(op.id, "operation is complete");
+          yield* sql`
+            UPDATE job_operations SET planned_on = NULL, sequence_on_day = NULL, date_locked = false
+            WHERE id = ${op.id}
+          `;
+          return op.woNo;
+        }).pipe(sql.withTransaction, Effect.catchTag("SqlError", Effect.die));
+        return yield* operationsOf(woNo);
+      });
+
+      const unplanned = Effect.fn("WorksOrderRepo.unplanned")(function* () {
+        return yield* sql`
+          SELECT o.id AS "operationId", o.wo_no AS "woNo", o.seq, o.machine_code AS "machineCode",
+                 o.operation_code AS "operationCode", o.planned_qty::float8 AS "plannedQty",
+                 o.booked_qty::float8 AS "bookedQty",
+                 ${sql.literal(REMAINING_QTY)} AS "remainingQty",
+                 ${sql.literal(ESTIMATED_HOURS)} AS "estimatedHours",
+                 w.job_sheet_printed_at IS NOT NULL AS "jobSheetPrinted",
+                 ${sql.literal(BOARD_JOB_COLUMNS)}
+          FROM job_operations o
+          JOIN works_orders w ON w.wo_no = o.wo_no
+          ${sql.literal(WORKS_ORDER_JOINS)}
+          ${sql.literal(PREVIOUS_OPERATION_JOIN)}
+          WHERE o.planned_on IS NULL AND o.completed_at IS NULL
+            AND w.status IN ('open', 'in_progress')
+          ORDER BY w.due_on, o.wo_no, o.seq
+        `.pipe(Effect.flatMap(decodeUnplanned), Effect.orDie);
       });
 
       const schedule = Effect.fn("WorksOrderRepo.schedule")(function* (
@@ -514,15 +663,12 @@ export class WorksOrderRepo extends Context.Service<
                  o.planned_qty::float8 AS "plannedQty", o.booked_qty::float8 AS "bookedQty",
                  ${sql.literal(REMAINING_QTY)} AS "remainingQty",
                  ${sql.literal(ESTIMATED_HOURS)} AS "estimatedHours",
-                 o.completed_at AS "completedAt", w.status AS "jobStatus",
-                 w.due_on::text AS "jobDueOn", o.planned_on > w.due_on AS late,
-                 l.order_no AS "orderNo", l.line_no AS "lineNo", c.code AS "customerCode",
-                 c.name AS "customerName", p.part_no AS "partNo",
-                 coalesce(nullif(l.description, ''), nullif(p.description, ''), v.description, '')
-                   AS description
+                 o.completed_at AS "completedAt", o.planned_on > w.due_on AS late,
+                 ${sql.literal(BOARD_JOB_COLUMNS)}
           FROM job_operations o
           JOIN works_orders w ON w.wo_no = o.wo_no
           ${sql.literal(WORKS_ORDER_JOINS)}
+          ${sql.literal(PREVIOUS_OPERATION_JOIN)}
           WHERE ${sql.and(where)}
           ORDER BY o.machine_code, o.planned_on, o.sequence_on_day NULLS LAST, o.wo_no, o.seq
         `.pipe(Effect.orDie);
@@ -644,6 +790,9 @@ export class WorksOrderRepo extends Context.Service<
         updateOperation,
         deleteOperation,
         plan,
+        move,
+        unplan,
+        unplanned,
         schedule,
         completeOperation,
         complete,

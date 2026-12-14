@@ -57,10 +57,10 @@ layer(testLayer(SalesOrderHandlers))("sales order RPCs", (it) => {
                planned_qty::float8 AS "plannedQty"
         FROM job_operations WHERE wo_no = ${line.worksOrderNo!} ORDER BY seq
       `);
+      // The job starts unplanned, in the planning board's drawer.
       expect(ops).toEqual([
-        { seq: 20, machineCode: m1, plannedOn: "2033-03-04", plannedQty: 1000 },
-        // Friday, then the weekend is skipped.
-        { seq: 30, machineCode: m2, plannedOn: "2033-03-07", plannedQty: 1000 },
+        { seq: 20, machineCode: m1, plannedOn: null, plannedQty: 1000 },
+        { seq: 30, machineCode: m2, plannedOn: null, plannedQty: 1000 },
       ]);
 
       const spec = yield* rows(sql<{ status: string }>`
