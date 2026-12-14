@@ -765,7 +765,7 @@ Why: the owner allows up to 10% over "with a warning so we can request credit" a
 supplier to send the rest of a delivery more than the approved 10% short (go-live
 questionnaire U14 and U9, 2026-12-14). Damaged quantity stays in the received quantity and in
 stock; writing it off is a stock adjustment. Migration
-`20261220000000_receipt_follow_ups.sql`; `PurchasingRepo.receiveGoods`.
+`20261220200000_receipt_follow_ups.sql`; `PurchasingRepo.receiveGoods`.
 
 ## Looked at and kept
 
