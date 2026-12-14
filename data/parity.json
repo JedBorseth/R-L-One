@@ -1663,7 +1663,8 @@
         "submitQuote",
         "withdrawQuote",
         "decideQuote",
-        "convertQuote"
+        "convertQuote",
+        "listStockSheets"
       ],
       "screens": [
         "apps/web/src/routes/_staff/quotes/index.tsx",
@@ -1675,7 +1676,8 @@
       "e2e": [
         "apps/e2e/tests/quotes.spec.ts",
         "apps/e2e/tests/quotes-workflow.spec.ts",
-        "apps/e2e/tests/quoting-rates.spec.ts"
+        "apps/e2e/tests/quoting-rates.spec.ts",
+        "apps/e2e/tests/quote-stock-sheets.spec.ts"
       ],
       "gaps": [
         "A quotation is printed from the browser; no PDF is stored and it cannot be emailed from RL One with a log (PCKz002).",

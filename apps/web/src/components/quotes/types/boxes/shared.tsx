@@ -5,11 +5,13 @@ import {
   boxesRates,
   boxGeometry,
   boxMachineCost,
+  boxStockPieces,
   type CalcResult,
   frac,
   gpOptions,
   type QuotingContext,
   round16,
+  stockSheetOnBox,
 } from "@rl-one/domain/quoting";
 import type { ReactNode } from "react";
 import { formatMoney } from "@/lib/format";
@@ -27,6 +29,7 @@ import {
   SelectInput,
   TextInput,
 } from "../../fields.tsx";
+import { StockSheetsCard } from "../../stock-sheets-card.tsx";
 import type { QuoteFormProps } from "../form-types.ts";
 
 /**
@@ -425,6 +428,28 @@ export function OrderSheetSection({
         {byLayout ? " The size and number up follow the sheet layout above." : ""}
       </QuoteHint>
     </QuoteSection>
+  );
+}
+
+/**
+ * Full stock sheets on hand for the board (rl-erp round 21), under Sheets to order. Use: pads
+ * and die cut cut from that sheet (stock layout); other boxes order it at its number up.
+ */
+export function BoxStockSheets({ inputs, onChange, ctx, readOnly }: BoxFormProps) {
+  const R = ratesFor(ctx);
+  const { pieces, rotate } = boxStockPieces(inputs, R);
+  return (
+    <StockSheetsCard
+      board={inputs.board}
+      pieces={pieces}
+      rotate={rotate}
+      readOnly={readOnly}
+      what={inputs.style === "pad" ? "Pad" : "Blank"}
+      onUse={(sheet) => {
+        const next = stockSheetOnBox(inputs, sheet, R);
+        if (next) onChange(next);
+      }}
+    />
   );
 }
 

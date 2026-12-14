@@ -16,6 +16,8 @@ import {
   partitionHints,
   partitionMachPerPc,
   partitionMachSetup,
+  partitionStockPieces,
+  stockSheetOnPartition,
 } from "@rl-one/domain/quoting";
 import { type ReactNode, useMemo, useState } from "react";
 import { Button } from "@/components/ui/button";
@@ -35,6 +37,7 @@ import {
   SelectInput,
   TextInput,
 } from "../fields.tsx";
+import { StockSheetsCard } from "../stock-sheets-card.tsx";
 import type { QuoteFormProps, RatesEditorProps } from "./form-types.ts";
 
 /**
@@ -384,6 +387,18 @@ export function PartitionForm({
               })}
         </Live>
       </QuoteSection>
+
+      {/* Round 21: corrugated only; chipboard comes off the roll. */}
+      {!chip && (
+        <StockSheetsCard
+          board={I.board}
+          pieces={partitionStockPieces(I, R)}
+          rotate
+          readOnly={readOnly}
+          what="Piece"
+          onUse={(sheet) => onChange(stockSheetOnPartition(I, sheet))}
+        />
+      )}
 
       <QuoteSection title="Machines">
         <ChipRow>

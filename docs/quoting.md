@@ -20,6 +20,7 @@ behaviour rl-erp keeps for quotes saved before a change: RL One has no such quot
 | --- | --- | --- |
 | Board price books, picker | `legacy/js/board.js`, `legacy/js/modules/pricebook.js`, `legacy/data/pricebooks.json` | CONTRACT-2 (ERP.board), CONTRACT-9/10 (upgrades dropdown) |
 | Template host, columns, sheets to order | `legacy/js/quotetpl.js` | CONTRACT-2, CONTRACT-3 |
+| Stock sheets card | `legacy/js/quotetpl.js` (`stockSheets`, `stockSheetsHtml`), boxpad.js, partition.js | CONTRACT-10 round 21 |
 | Slotted boxes, pads, trays, wraps, specialty, die cut | `legacy/js/templates/boxpad.js` | CONTRACT-2, -9, -10 rounds 9-16 |
 | Partitions, sheeter | `legacy/js/templates/partition.js`, `sheeter.js` | CONTRACT-2, -10 rounds 17, 18, 20 |
 | Laminated, kitted | `legacy/js/templates/laminate.js` | CONTRACT-10 round 19 |
@@ -62,10 +63,11 @@ packages/domain/src/quoting/           the engine, shared by the browser and the
   types.ts                             QuoteEngine, CalcResult, QuotingContext, SpecDraft ...
   common.ts                            settings defaults, mergeRates, rounding, inches, sheets to order, price breaks
   board.ts                             BoardPricer: price a BoardSpec from the price books
+  stock-sheets.ts                      stock sheets card: board → stock grade matching, number up, trim, Use
   types/<type>.ts                      one engine per quote type
   index.ts                             QUOTE_ENGINES registry, runQuote()
 apps/server/migrations/20261216001*.sql
-apps/server/src/quoting/               repos + handlers (three parts: quotes, price books, increases)
+apps/server/src/quoting/               repos + handlers (quotes, price books, increases, stock sheets)
 apps/web/src/components/quotes/        editor, price table, board picker, fields, workflow pieces
 apps/web/src/components/quotes/types/  one input form (and rates editor) per quote type
 apps/web/src/routes/_staff/quotes/     list, new, editor, print ($quoteNo_.print.tsx, print.tsx)
@@ -146,6 +148,43 @@ charges, the route from `toSpec().route` where a rate row names a machine, and t
 order, layout and scores as job notes. Optionally it raises a sales order for one break with
 the existing order service. The quote keeps the spec and order numbers.
 
+### Stock sheets
+
+Owner (rl-erp round 21): "Is there an option at quoting to see what our stock material list
+is?" … "Just full sheet". The box quote types (under Sheets to order) and corrugated partitions
+(under Sheet layout) have a **Stock sheets** card: the full stock sheets with free stock whose
+board matches the quote's, each with its size, free stock (and how much more is allocated), the
+locations of its free pallets, its part number, its number up per piece and its trim, least
+trim first (sheets the pieces don't fit go last, without Use). Laminated has no card: each piece
+orders its own blank there. Chipboard partitions have none: chipboard comes off the roll.
+
+- **Which sheets.** `listStockSheets` (QuoteRpcs, `StockSheetRepo`) returns active board parts
+  flagged as stock board (`is_stock_board`) with free stock (open pallets not allocated to a
+  job). Board bought for one job (OrderlineBOX's bespoke job board, imported unflagged) is not
+  a full stock sheet and is left out; RL One has no separate offcut record, so a board part
+  that is not flagged stock board is how an offcut stays out. Deckle is the sheet width, chop
+  its length.
+- **Which board matches** (`quoting/stock-sheets.ts`). An RL One grade is free text, so
+  `parseStockGrade` reads it: the grade first (`ECT 32`, `ECT32`, `32 ECT` → `ECT32`;
+  `200#`, `200 LB` → `200#`), then the words after it, each a flute (`STOCK_FLUTES`; the
+  material's flute code wins when it has one; two flutes = double wall) or a liner word
+  (`STOCK_LINER_WORDS`: W, WHT, WHITE, KW → white; K, KRAFT → kraft; COATED, CTD → coated;
+  none → kraft). A grade with any other word (WRA, wax, HEX, a name) is special board and
+  never matches. A sheet matches when grade and liner are equal, and flute (so wall) too
+  when both sides name one, as in rl-erp. To accept a new spelling, add the word to those
+  tables.
+- **Upgrades aren't stocked.** A quote with upgrades or extras still lists the plain sheets,
+  with the note "Stock sheets are plain board: this quote has upgrades."
+- **Number up and trim** (`stockSheetFit`, `rankStockSheets`). Number up = ⌊W ÷ w⌋ × ⌊L ÷ l⌋;
+  slotted boxes, trays, wraps and specialty keep their blank's direction (blank width across
+  the sheet width); pads, die cut and partitions may turn, whichever gives more. Trim =
+  1 − up × piece area ÷ sheet area, weighted by pieces per unit (partition long and short
+  pieces). Die cut uses plain number up here (no gutters), as rl-erp's card does.
+- **Use** (`stockSheetOnBox`, `stockSheetOnPartition`). Pads and die cut cut from that sheet
+  (`padSheet` = stock, that size). Other box styles order that sheet at its number up
+  (`orderSheets[0]` = not auto, that size, that number up). Partitions lay the pieces out on
+  it (`sheet` = stock, that size).
+
 ### Price increases
 
 A **supplier increase** raises a price book by a % (grade prices, $/MSF adders and size adders;
@@ -161,7 +200,7 @@ be printed for each customer.
 
 - Engine tests: `cd packages/domain && npx vitest run test/quoting/`. Server tests:
   `apps/server/test/quoting-*.test.ts` (need the database). Browser tests:
-  `apps/e2e/tests/{quotes,quotes-workflow,board-prices,quoting-rates,price-increases}.spec.ts`;
+  `apps/e2e/tests/{quotes,quotes-workflow,quote-stock-sheets,board-prices,quoting-rates,price-increases}.spec.ts`;
   the approval and rates specs change the shared quoting settings and put them back afterwards.
 - Changing an engine's maths: compare with rl-erp first. Run its legacy JS in Node (a `vm`
   context with a stub `window`, `ERP.ui` and `ERP.store`) on a handful of inputs, outside the

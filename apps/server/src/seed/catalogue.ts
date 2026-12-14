@@ -584,13 +584,23 @@ export const materials: ReadonlyArray<SeedMaterial> = [
   },
 ];
 
-/** Stock sheet sizes kept on the floor (inches). Usage decides levels at run time. */
+/**
+ * Stock sheet sizes kept on the floor (inches). Usage decides levels at run time. The first
+ * size of each grade is the one seeded specs cut from; the smaller sizes after the first five
+ * give the quote editor's Stock sheets card a choice (keep each inside its grade's first size,
+ * so the specs' random draws stay the same).
+ */
 export const stockBoards = [
   { grade: "ECT32 C", deckle: 48, chop: 96, location: "BOARD" },
   { grade: "ECT32 B", deckle: 42, chop: 84, location: "BOARD" },
   { grade: "ECT44 C", deckle: 60, chop: 96, location: "BOARD" },
   { grade: "ECT48 BC", deckle: 54, chop: 96, location: "BOARD" },
   { grade: "ECT32 E", deckle: 36, chop: 60, location: "BOARD" },
+  { grade: "ECT32 C", deckle: 42.25, chop: 51.5, location: "BOARD" },
+  { grade: "ECT32 C", deckle: 38.5, chop: 60.25, location: "BOARD" },
+  { grade: "ECT32 C", deckle: 40, chop: 60, location: "BOARD" },
+  { grade: "ECT32 B", deckle: 36, chop: 48, location: "BOARD" },
+  { grade: "ECT48 BC", deckle: 45, chop: 67, location: "BOARD" },
 ] as const;
 
 /** Consumables kept in stores: usage per month (units), price each, the supplier. */

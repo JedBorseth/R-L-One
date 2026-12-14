@@ -228,6 +228,7 @@ against the board price books and quoting rates. [quoting.md](quoting.md) has th
 | `setQuoteStatus` | Mark sent, won, lost (with a reason) or back to draft. |
 | `submitQuote`, `withdrawQuote`, `decideQuote` | Approval: submit with a note; the author or an approver withdraws a submitted quote; approve, send back or reject. |
 | `convertQuote` | A won quote becomes a spec with its price breaks, and optionally a sales order. |
+| `listStockSheets` | Full stock sheets with free stock whose grade matches a quote's board, for the editor's Stock sheets card. |
 | `listPriceIncreases`, `savePriceIncrease`, `deletePriceIncrease` | Supplier and customer price increases, drafted. |
 | `priceIncreaseImpact`, `applyPriceIncrease`, `undoPriceIncrease` | Check, apply and undo an increase. |
 

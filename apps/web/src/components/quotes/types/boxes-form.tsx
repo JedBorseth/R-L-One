@@ -25,6 +25,7 @@ import {
   BlankHint,
   BoardSection,
   type BoxFormProps,
+  BoxStockSheets,
   IdOdSwitch,
   LiveLine,
   MachinesSection,
@@ -132,6 +133,7 @@ export function SlottedForm(props: BoxFormProps) {
       <BoardSection {...props} set={set} />
       <MachinesSection inputs={inputs} set={set} ctx={ctx} />
       <OrderSheetSection inputs={inputs} set={set} ctx={ctx} result={result} />
+      <BoxStockSheets {...props} />
       <QuoteSection title="Small runs" hint="the stock sheet you cut from">
         <SmallRunFields inputs={inputs} set={set} result={result} />
       </QuoteSection>
@@ -170,6 +172,7 @@ function FlatForm(props: BoxFormProps) {
       <BoardSection {...props} set={set} />
       <MachinesSection inputs={inputs} set={set} ctx={ctx} />
       <OrderSheetSection inputs={inputs} set={set} ctx={ctx} result={result} />
+      <BoxStockSheets {...props} />
       <QuoteSection title="Small runs" hint="the stock sheet you cut from">
         <SmallRunFields inputs={inputs} set={set} result={result} />
       </QuoteSection>
@@ -214,6 +217,7 @@ export function SpecialtyForm(props: BoxFormProps) {
       <BoardSection {...props} set={set} />
       <MachinesSection inputs={inputs} set={set} ctx={ctx} />
       <OrderSheetSection inputs={inputs} set={set} ctx={ctx} result={result} />
+      <BoxStockSheets {...props} />
       <QuoteSection title="Small runs" hint="the stock sheet you cut from">
         <SmallRunFields inputs={inputs} set={set} result={result} />
       </QuoteSection>
@@ -354,6 +358,7 @@ export function PadForm(props: BoxFormProps) {
         </ChipRow>
       </MachinesSection>
       <OrderSheetSection inputs={inputs} set={set} ctx={ctx} result={result} />
+      <BoxStockSheets {...props} />
       <MarginSection inputs={inputs} set={set} ctx={ctx} result={result} />
     </Frame>
   );
@@ -467,6 +472,7 @@ export function DiecutForm(props: BoxFormProps) {
         )}
       </MachinesSection>
       <OrderSheetSection inputs={inputs} set={set} ctx={ctx} result={result} />
+      <BoxStockSheets {...props} />
       <MarginSection inputs={inputs} set={set} ctx={ctx} result={result} />
     </Frame>
   );

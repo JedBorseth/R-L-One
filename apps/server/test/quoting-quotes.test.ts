@@ -228,6 +228,7 @@ const QuoteTestHandlers = QuoteRpcs.toLayer(
     savePriceIncrease: todo("savePriceIncrease"),
     deletePriceIncrease: todo("deletePriceIncrease"),
     priceIncreaseImpact: todo("priceIncreaseImpact"),
+    listStockSheets: todo("listStockSheets"),
     applyPriceIncrease: todo("applyPriceIncrease"),
     undoPriceIncrease: todo("undoPriceIncrease"),
   })),
