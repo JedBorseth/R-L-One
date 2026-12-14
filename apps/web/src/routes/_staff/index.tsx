@@ -457,7 +457,7 @@ function attentionItems({
             key: "posting",
             icon: ReceiptTextIcon,
             tone: "info" as Tone,
-            title: <>{invoices.awaitingPosting.count} invoices to post to Sage</>,
+            title: <>{invoices.awaitingPosting.count} invoices to post to QuickBooks</>,
             detail: "Issued, not yet posted",
             value: null,
             to: "/invoices" as const,

@@ -67,7 +67,7 @@ const rowOf = (page: Page, invoiceNo: number) =>
 test("shows headline figures, the monthly chart and the register", async ({ page }) => {
   await page.goto("/invoices");
   await expect(page.getByText("To issue").first()).toBeVisible({ timeout: 20_000 });
-  await expect(page.getByText("Awaiting Sage posting")).toBeVisible();
+  await expect(page.getByText("Awaiting QuickBooks posting")).toBeVisible();
   await expect(page.getByRole("heading", { name: "Invoiced by month" })).toBeVisible();
   await expect(page.getByRole("tab", { name: /All/ })).toHaveAttribute("data-state", "active");
   await expect(page.getByRole("table")).toBeVisible({ timeout: 20_000 });
@@ -98,7 +98,7 @@ test("opens an invoice in a side sheet, with no way to send it to the customer",
   await expect(page).not.toHaveURL(/invoice=/);
 });
 
-test("issues a batch, then marks it posted to Sage", async ({ page }) => {
+test("issues a batch, then marks it posted to QuickBooks", async ({ page }) => {
   const { code, invoiceNos } = await makeInvoices(page.request);
   await openRegister(page, code);
 
@@ -116,7 +116,7 @@ test("issues a batch, then marks it posted to Sage", async ({ page }) => {
 
   for (const no of invoiceNos) await page.getByLabel(`Select invoice ${no}`).check();
   await bar.getByRole("button", { name: /Mark posted/ }).click();
-  await confirm.getByLabel("Sage batch reference").fill(`ZZ-${code}`);
+  await confirm.getByLabel("QuickBooks reference").fill(`ZZ-${code}`);
   await confirm.getByRole("button", { name: "Mark posted" }).click();
   await expect(confirm).toBeHidden({ timeout: 15_000 });
   for (const no of invoiceNos) await expect(rowOf(page, no)).toContainText("Posted");
