@@ -540,7 +540,24 @@
     "PCKm029": {
       "area": "sales",
       "plan": "later",
-      "why": "The owner wants a customer portal built for possible future use but not as a priority (go-live questionnaire S5, 2026-12-14). Customers' order status and ETA links under /s/ (X4) come first."
+      "why": "The owner wants a customer portal built for possible future use but not as a priority (go-live questionnaire S5, 2026-12-14). Customers' order status and ETA links under /s/ (X4) come first.",
+      "rpcs": [
+        "listStatusLinks",
+        "createStatusLink",
+        "revokeStatusLink",
+        "getOrderStatus"
+      ],
+      "screens": [
+        "apps/web/src/routes/_staff/orders/$orderNo.tsx",
+        "apps/web/src/routes/_staff/customers/$code.tsx"
+      ],
+      "e2e": [
+        "apps/e2e/tests/status-links.spec.ts"
+      ],
+      "gaps": [
+        "Customers have no portal logons: they cannot sign in, see past orders, quotes or invoices, or send order and quote requests (the portal stays later, go-live questionnaire S5)."
+      ],
+      "notes": "Holds the customers' order-status links (go-live questionnaire X4), the closest program to customer access: staff create, copy and revoke a tokenized link from a sales order or a customer, and the customer opens a read-only page under /s/<token> (apps/web/src/routes/s/$token.tsx) with progress, shipments and ETA, no prices. See docs/auth.md, Customer pages, and docs/orderline-departures.md."
     },
     "PCKm041": {
       "area": "stock",

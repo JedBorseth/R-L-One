@@ -43,6 +43,17 @@ layer(RpcHandlers.pipe(Layer.provide(SqlLive)))("the Phase 1 contract", (it) => 
     }),
   );
 
+  it.effect("answers the customers' order-status group without a signed-in user", () =>
+    Effect.gen(function* () {
+      const client = yield* RpcTest.makeClient(RlOneRpcs);
+      const error = yield* client.getOrderStatus({ token: "x".repeat(43) }).pipe(Effect.flip);
+      expect(error._tag).toBe("StatusLinkInvalid");
+      // Staff manage the links: that group still needs a signed-in user.
+      const staff = yield* client.createStatusLink({ orderNo: 1 }).pipe(Effect.flip);
+      expect(staff._tag).toBe("Unauthorized");
+    }),
+  );
+
   it.effect("refuses a malformed user header", () =>
     Effect.gen(function* () {
       const client = yield* RpcTest.makeClient(RlOneRpcs);

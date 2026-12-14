@@ -38,6 +38,7 @@ import {
   showOnboarding,
 } from "@/components/customers/onboarding";
 import { RepLabel } from "@/components/customers/rep-label";
+import { StatusLinksPanel } from "@/components/status-links/status-links-panel";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -214,6 +215,7 @@ function CustomerView({ customer }: { readonly customer: Customer }) {
           {showOnboarding(customer) && <OnboardingPanel customer={customer} />}
           <DetailsPanel customer={customer} />
           <SalesPanel customer={customer} />
+          <StatusLinksPanel scope={{ customerCode: customer.code }} />
           {(customer.notes || customer.deliveryInstructions) && <NotesPanel customer={customer} />}
         </aside>
       </div>

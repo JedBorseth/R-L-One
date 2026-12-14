@@ -38,6 +38,7 @@ import { EditPoDialog } from "@/components/orders/edit-po-dialog";
 import { OrderStatusBadge, orderTypeLabel, ShippedBar } from "@/components/orders/order-status";
 import { LinePriceNotes } from "@/components/orders/price-notes";
 import { RollBackDialog } from "@/components/orders/roll-back-dialog";
+import { StatusLinksPanel } from "@/components/status-links/status-links-panel";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -269,6 +270,7 @@ function OrderDetail({ order }: { readonly order: SalesOrder }) {
               <Term label="Last change">{formatDate(order.updatedAt)}</Term>
             </dl>
           </Panel>
+          {order.status !== "cancelled" && <StatusLinksPanel scope={{ orderNo: order.orderNo }} />}
           <ChargesPanel order={order} />
           <EditPoDialog order={order} open={editingPo} onOpenChange={setEditingPo} />
           <Panel title="Special instructions">

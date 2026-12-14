@@ -27,9 +27,39 @@ sessions in our own Postgres (`auth_*` tables).
    (`packages/domain/src/Auth.ts`). The middleware (`apps/server/src/Authentication.ts`)
    decodes the header into `CurrentUser`, or fails the call with `Unauthorized`.
 
-Customer pages, such as order-status links sent to customers, go under `/s/` outside the
-`_staff` layout. They call an RPC group without the middleware and look records up by an
-unguessable, revocable token. No such pages exist yet.
+## Customer pages
+
+Customers never sign in. The pages meant for them go under `/s/` outside the `_staff`
+layout, call an RPC group without the middleware, and look records up by an unguessable,
+revocable token. The one such page today is the **order-status link** (go-live questionnaire
+X4): `/s/<token>` (`apps/web/src/routes/s/$token.tsx`), read through `OrderStatusRpcs`
+(`packages/domain/src/StatusLink.ts`, `apps/server/src/status-links/`).
+
+- **Who makes them.** Staff create a link from a sales order (one order) or from a customer
+  (every open order of that customer), copy it and send it themselves; RL One sends no email.
+  Staff see who created each link, when it expires, when it was last opened and how often,
+  and who revoked it. Making, listing and revoking links are staff RPCs (`StatusLinkRpcs`,
+  behind the middleware).
+- **The token.** 32 bytes from the Web Crypto random generator, written as 43 base64url
+  characters: 256 bits, so guessing or enumerating links is pointless and needs no rate
+  limit. The database keeps only its SHA-256 (`status_links.token_hash`) and its first six
+  characters, to tell links apart. The full link is shown once, when it is made; a lost link
+  is revoked and replaced.
+- **When it stops working.** When revoked (for good), or after its last day if it has one
+  (on the business calendar). A link to an order cancelled later still opens and says the
+  order was cancelled; a cancelled order can't get a new link.
+- **One answer for every failure.** A malformed, unknown, revoked or expired token gets the
+  same `StatusLinkInvalid` and the same neutral "This link is no longer valid" page, so the
+  page never says whether a link ever existed.
+- **What it shows.** Order number, the customer's PO, order date, and for each line not
+  cancelled: description, quantity ordered and shipped, progress (in production, ready to
+  ship, part shipped, shipped), the dates and quantities shipped, and an ETA: the planned day
+  of the job's last operation plus two working days, else the line's due date ("to be
+  confirmed" once that day has passed). Never prices, costs, notes, account details, staff
+  names or another customer's orders: every order is selected by the link's customer as well
+  as its order.
+- **Not leaked on.** The page sets `noindex` and `no-referrer`, so search engines skip it and
+  the token is not sent to sites it links to.
 
 ## The @rlpackaging.ca lock
 

@@ -1,0 +1,286 @@
+import {
+  businessDate,
+  type CreateStatusLinkInput,
+  type CurrentUser,
+  InvalidState,
+  IsoDate,
+  NotFound,
+  OrderStatusLine,
+  OrderStatusOrder,
+  OrderStatusShipment,
+  OrderStatusView,
+  SalesOrderStatus,
+  StatusLink,
+  StatusLinkCreated,
+  StatusLinkInvalid,
+  type StatusLinkScope,
+  ValidationFailed,
+} from "@rl-one/domain";
+import * as Context from "effect/Context";
+import * as Effect from "effect/Effect";
+import * as Layer from "effect/Layer";
+import * as Schema from "effect/Schema";
+import * as SqlClient from "effect/sql/SqlClient";
+import { actorId } from "../shared/Actor.ts";
+import { decodeJsonRows, jsonRows } from "../shared/JsonRows.ts";
+import { lineEta, lineProgress } from "./progress.ts";
+import { hashToken, isTokenShaped, newToken, TOKEN_HINT_LENGTH } from "./token.ts";
+
+/** The most orders a customer-wide link lists. */
+const MAX_ORDERS = 200;
+
+/** A link with its state and the names of who created and revoked it (`sl`). */
+const linkSelect = `
+  SELECT sl.id, sl.customer_code AS "customerCode", sl.order_no AS "orderNo",
+         sl.token_hint AS "tokenHint", sl.expires_on::text AS "expiresOn",
+         CASE WHEN sl.revoked_at IS NOT NULL THEN 'revoked'
+              WHEN sl.expires_on < current_date THEN 'expired'
+              ELSE 'active' END AS state,
+         sl.created_at AS "createdAt",
+         coalesce(nullif(cu.name, ''), cu.email) AS "createdBy",
+         sl.revoked_at AS "revokedAt",
+         coalesce(nullif(ru.name, ''), ru.email) AS "revokedBy",
+         sl.last_viewed_at AS "lastViewedAt", sl.view_count AS "viewCount"
+  FROM status_links sl
+  LEFT JOIN auth_user cu ON cu.id = sl.created_by
+  LEFT JOIN auth_user ru ON ru.id = sl.revoked_by`;
+
+const decodeLinks = Schema.decodeUnknownEffect(Schema.Array(StatusLink));
+const decodeOrderRef = Schema.decodeUnknownEffect(
+  Schema.Array(Schema.Struct({ customerCode: Schema.String, status: SalesOrderStatus })),
+);
+const decodeCodes = Schema.decodeUnknownEffect(
+  Schema.Array(Schema.Struct({ code: Schema.String })),
+);
+const decodeIds = Schema.decodeUnknownEffect(Schema.Array(Schema.Struct({ id: Schema.Int })));
+const decodeGrant = Schema.decodeUnknownEffect(
+  Schema.Array(Schema.Struct({ customerCode: Schema.String, orderNo: Schema.NullOr(Schema.Int) })),
+);
+
+const LineRow = Schema.Struct({
+  lineNo: Schema.Int,
+  description: Schema.String,
+  quantity: Schema.Number,
+  despatchedQty: Schema.Number,
+  status: SalesOrderStatus,
+  dueOn: IsoDate,
+  jobStatus: Schema.NullOr(Schema.String),
+  lastOpPlannedOn: Schema.NullOr(IsoDate),
+  stockOnHand: Schema.Number,
+  shipments: Schema.Array(OrderStatusShipment),
+});
+const OrderRow = Schema.Struct({
+  orderNo: Schema.Int,
+  customerPo: Schema.String,
+  orderDate: IsoDate,
+  status: SalesOrderStatus,
+  lines: Schema.Unknown,
+});
+const decodeOrders = Schema.decodeUnknownEffect(Schema.Array(OrderRow));
+const decodeLines = decodeJsonRows(LineRow);
+
+/**
+ * The order-status page's query: each order's lines that are not cancelled, with what the
+ * progress and ETA rules need. It selects nothing priced, no notes and no names.
+ */
+const linesJson = jsonRows(
+  `SELECT l.line_no AS "lineNo",
+          coalesce(nullif(l.description, ''), nullif(p.description, ''), '') AS description,
+          l.quantity::float8 AS quantity, l.despatched_qty::float8 AS "despatchedQty",
+          l.status, l.due_on::text AS "dueOn", wo.status AS "jobStatus",
+          (SELECT o.planned_on::text FROM job_operations o
+           WHERE o.wo_no = wo.wo_no ORDER BY o.seq DESC LIMIT 1) AS "lastOpPlannedOn",
+          CASE WHEN wo.wo_no IS NOT NULL
+               THEN coalesce((SELECT sum(pa.quantity) FROM pallets pa
+                              WHERE pa.works_order_no = wo.wo_no AND pa.part_id = l.part_id
+                                AND pa.quantity > 0), 0)
+               ELSE coalesce((SELECT sum(pa.quantity) FROM pallets pa
+                              WHERE pa.part_id = l.part_id AND pa.works_order_no IS NULL
+                                AND pa.quantity > 0), 0)
+          END::float8 AS "stockOnHand",
+          ${jsonRows(
+            `SELECT dn.despatch_date::text AS date, sum(dl.quantity)::float8 AS quantity
+             FROM despatch_lines dl
+             JOIN despatch_notes dn ON dn.despatch_no = dl.despatch_no
+             WHERE dl.sales_order_line_id = l.id AND dn.status = 'confirmed'
+             GROUP BY dn.despatch_date`,
+            "x.date",
+          )} AS shipments
+   FROM sales_order_lines l
+   JOIN parts p ON p.id = l.part_id
+   LEFT JOIN works_orders wo ON wo.sales_order_line_id = l.id
+   WHERE l.order_no = so.order_no AND l.status <> 'cancelled'`,
+  `x."lineNo"`,
+);
+
+const invalid = new StatusLinkInvalid();
+
+/** Order-status links: staff manage them; the token opens the customer's read-only page. */
+export class StatusLinkRepo extends Context.Service<
+  StatusLinkRepo,
+  {
+    readonly list: (
+      scope: StatusLinkScope,
+    ) => Effect.Effect<ReadonlyArray<StatusLink>, ValidationFailed>;
+    readonly create: (
+      input: CreateStatusLinkInput,
+    ) => Effect.Effect<StatusLinkCreated, NotFound | InvalidState | ValidationFailed, CurrentUser>;
+    readonly revoke: (id: number) => Effect.Effect<StatusLink, NotFound, CurrentUser>;
+    /** The customer's page for `token`; one neutral error for any token that doesn't open it. */
+    readonly view: (token: string) => Effect.Effect<OrderStatusView, StatusLinkInvalid>;
+  }
+>()("rl-one/status-links/StatusLinkRepo") {
+  static readonly layer = Layer.effect(
+    StatusLinkRepo,
+    Effect.gen(function* () {
+      const sql = yield* SqlClient.SqlClient;
+
+      const one = (id: number) =>
+        sql`${sql.literal(linkSelect)} WHERE sl.id = ${id}`.pipe(
+          Effect.flatMap(decodeLinks),
+          Effect.orDie,
+          Effect.map((rows) => rows[0]),
+        );
+
+      const checkScope = (scope: StatusLinkScope) =>
+        (scope.orderNo === undefined) === (scope.customerCode === undefined)
+          ? Effect.fail(
+              new ValidationFailed({ message: "Give either an order number or a customer code" }),
+            )
+          : Effect.void;
+
+      const list = Effect.fn("StatusLinkRepo.list")(function* (scope: StatusLinkScope) {
+        yield* checkScope(scope);
+        const where =
+          scope.orderNo !== undefined
+            ? sql`sl.order_no = ${scope.orderNo}`
+            : sql`sl.customer_code = ${scope.customerCode!} AND sl.order_no IS NULL`;
+        return yield* sql`
+          ${sql.literal(linkSelect)} WHERE ${where} ORDER BY sl.created_at DESC, sl.id DESC
+        `.pipe(Effect.flatMap(decodeLinks), Effect.orDie);
+      });
+
+      const create = Effect.fn("StatusLinkRepo.create")(function* (input: CreateStatusLinkInput) {
+        yield* checkScope(input);
+        if (input.expiresOn !== undefined && input.expiresOn < businessDate()) {
+          return yield* new ValidationFailed({ message: "The expiry date has passed" });
+        }
+        let customerCode: string;
+        if (input.orderNo !== undefined) {
+          const [order] = yield* sql`
+            SELECT customer_code AS "customerCode", status FROM sales_orders
+            WHERE order_no = ${input.orderNo}
+          `.pipe(Effect.flatMap(decodeOrderRef), Effect.orDie);
+          if (!order) {
+            return yield* new NotFound({ entity: "SalesOrder", key: String(input.orderNo) });
+          }
+          if (order.status === "cancelled") {
+            return yield* new InvalidState({
+              entity: "SalesOrder",
+              key: String(input.orderNo),
+              message: "the order is cancelled",
+            });
+          }
+          customerCode = order.customerCode;
+        } else {
+          const [customer] = yield* sql`
+            SELECT code FROM customers WHERE code = ${input.customerCode!}
+          `.pipe(Effect.flatMap(decodeCodes), Effect.orDie);
+          if (!customer) {
+            return yield* new NotFound({ entity: "Customer", key: input.customerCode! });
+          }
+          customerCode = customer.code;
+        }
+
+        const by = yield* actorId;
+        const token = newToken();
+        const tokenHash = yield* hashToken(token);
+        const [row] = yield* sql`
+          INSERT INTO status_links (token_hash, token_hint, customer_code, order_no, expires_on,
+                                    created_by)
+          VALUES (${tokenHash}, ${token.slice(0, TOKEN_HINT_LENGTH)}, ${customerCode},
+                  ${input.orderNo ?? null}, ${input.expiresOn ?? null}, ${by})
+          RETURNING id
+        `.pipe(Effect.flatMap(decodeIds), Effect.orDie);
+        const link = yield* one(row!.id);
+        return new StatusLinkCreated({ link: link!, token });
+      });
+
+      const revoke = Effect.fn("StatusLinkRepo.revoke")(function* (id: number) {
+        const by = yield* actorId;
+        yield* sql`
+          UPDATE status_links SET revoked_at = now(), revoked_by = ${by}
+          WHERE id = ${id} AND revoked_at IS NULL
+        `.pipe(Effect.orDie);
+        const link = yield* one(id);
+        if (!link) return yield* new NotFound({ entity: "StatusLink", key: String(id) });
+        return link;
+      });
+
+      const view = Effect.fn("StatusLinkRepo.view")(function* (token: string) {
+        if (!isTokenShaped(token)) return yield* invalid;
+        const tokenHash = yield* hashToken(token);
+        // Finding the link and counting the view in one statement: a revoked or expired link
+        // matches nothing, exactly like an unknown one.
+        const [grant] = yield* sql`
+          UPDATE status_links SET last_viewed_at = now(), view_count = view_count + 1
+          WHERE token_hash = ${tokenHash} AND revoked_at IS NULL
+            AND (expires_on IS NULL OR expires_on >= current_date)
+          RETURNING customer_code AS "customerCode", order_no AS "orderNo"
+        `.pipe(Effect.flatMap(decodeGrant), Effect.orDie);
+        if (!grant) return yield* invalid;
+
+        // Every order is also filtered by the link's customer, so a link can only ever read
+        // its own customer's orders.
+        const where =
+          grant.orderNo !== null
+            ? sql`so.customer_code = ${grant.customerCode} AND so.order_no = ${grant.orderNo}`
+            : sql`so.customer_code = ${grant.customerCode} AND so.status = 'open'`;
+        const rows = yield* sql`
+          SELECT so.order_no AS "orderNo", so.customer_po AS "customerPo",
+                 so.order_date::text AS "orderDate", so.status,
+                 ${sql.literal(linesJson)} AS lines
+          FROM sales_orders so
+          WHERE ${where}
+          ORDER BY so.order_no DESC
+          LIMIT ${MAX_ORDERS}
+        `.pipe(Effect.flatMap(decodeOrders), Effect.orDie);
+
+        const today = businessDate();
+        const orders: Array<OrderStatusOrder> = [];
+        for (const row of rows) {
+          const lines = yield* decodeLines(row.lines);
+          orders.push(
+            new OrderStatusOrder({
+              orderNo: row.orderNo,
+              customerPo: row.customerPo,
+              orderDate: row.orderDate,
+              status: row.status,
+              lines: lines.map(
+                (l) =>
+                  new OrderStatusLine({
+                    lineNo: l.lineNo,
+                    description: l.description,
+                    quantity: l.quantity,
+                    despatchedQty: l.despatchedQty,
+                    progress: lineProgress(l),
+                    eta: lineEta(l, today),
+                    shipments: l.shipments,
+                  }),
+              ),
+            }),
+          );
+        }
+        // An order link whose order has gone (it can't be deleted today) opens nothing.
+        if (grant.orderNo !== null && orders.length === 0) return yield* invalid;
+        return new OrderStatusView({
+          scope: grant.orderNo !== null ? "order" : "customer",
+          orders,
+          asOf: today,
+        });
+      });
+
+      return StatusLinkRepo.of({ list, create, revoke, view });
+    }),
+  );
+}

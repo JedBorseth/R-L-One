@@ -710,6 +710,22 @@ suggested (go-live questionnaire P13, 2026-12-14); a derived list stays right as
 change. Panel and chop limits wait until a machine needs them. Migration
 `20261220170000_working_week.sql`.
 
+## Customers get status links, not portal logons
+
+**OrderlineBOX** has a customer portal with its own logons and passwords (`PCKm029` Portal
+Customers, `PCKt022`/`PCKt023` portal quote and order requests). RL Packaging has it switched
+off (`portalinuse=N`).
+
+**RL One** gives customers no logons at all: only `@rlpackaging.ca` staff sign in. Staff create
+an order-status link from a sales order, or one per customer for all their open orders, and
+email it themselves. The link opens a read-only page under `/s/<token>` with each line's
+progress, shipments and ETA, and no prices; staff can revoke it or give it a last day.
+[auth.md](auth.md), "Customer pages", has the token rules.
+
+Why: the owner wants only RL Packaging staff to sign in, and customers to see order status and
+ETAs (go-live questionnaire X4); a full portal is for later (S5). Migration
+`20261219220000_status_links.sql`; `packages/domain/src/StatusLink.ts`.
+
 ## Looked at and kept
 
 - **Despatch note number = invoice number.** One number for both is unusual, but accounting

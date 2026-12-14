@@ -1,0 +1,333 @@
+import { useAtomSet, useAtomValue } from "@effect/atom-react";
+import type { IsoDate, StatusLink, StatusLinkScope } from "@rl-one/domain";
+import * as Cause from "effect/Cause";
+import * as Exit from "effect/Exit";
+import * as Option from "effect/Option";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
+import { CheckIcon, CopyIcon, LinkIcon, PlusIcon } from "lucide-react";
+import { useState } from "react";
+import { toast } from "sonner";
+import { Panel, StatusBadge, type Tone } from "@/components/app/page";
+import { Button } from "@/components/ui/button";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import { Skeleton } from "@/components/ui/skeleton";
+import { addDays, dateTime, formatDate, todayIso } from "@/lib/format";
+import {
+  createStatusLinkAtom,
+  revokeStatusLinkAtom,
+  statusLinksKey,
+  statusLinksQuery,
+  statusLinkUrl,
+} from "@/rpc/status-links";
+
+/**
+ * Customer status links for a sales order, or for all of a customer's open orders: a page
+ * under `/s/` the customer opens without signing in (docs/auth.md). Staff create a link, copy
+ * it into their own email, and revoke it when it should stop working. The full link is shown
+ * once; only a hash of it is kept.
+ */
+
+const stateTone: Record<StatusLink["state"], Tone> = {
+  active: "success",
+  revoked: "neutral",
+  expired: "neutral",
+};
+const stateLabel: Record<StatusLink["state"], string> = {
+  active: "Active",
+  revoked: "Revoked",
+  expired: "Expired",
+};
+
+const EXPIRY_CHOICES = [
+  { value: "never", label: "Never expires", days: null },
+  { value: "30", label: "30 days", days: 30 },
+  { value: "90", label: "90 days", days: 90 },
+  { value: "365", label: "1 year", days: 365 },
+] as const;
+
+export function StatusLinksPanel({ scope }: { readonly scope: StatusLinkScope }) {
+  const result = useAtomValue(statusLinksQuery(scope));
+  const [creating, setCreating] = useState(false);
+  const forOrder = scope.orderNo !== undefined;
+  return (
+    <Panel
+      title="Customer status link"
+      description={
+        forOrder
+          ? "A page the customer opens without signing in: progress, shipments and ETA. No prices."
+          : "One page with every open order of this customer: progress, shipments and ETA. No prices."
+      }
+      action={
+        <Button
+          variant="outline"
+          size="sm"
+          className="h-7 text-xs"
+          onClick={() => setCreating(true)}
+        >
+          <PlusIcon />
+          New link
+        </Button>
+      }
+    >
+      {AsyncResult.builder(result)
+        .onInitial(() => <Skeleton className="h-9 w-full" />)
+        .onFailure(() => <p className="text-muted-foreground text-sm">Couldn't load the links.</p>)
+        .onSuccess((links) =>
+          links.length === 0 ? (
+            <p className="text-muted-foreground text-sm">
+              No links yet. Create one to send the customer.
+            </p>
+          ) : (
+            <ul className="divide-border/70 -my-2 divide-y" aria-label="Status links">
+              {links.map((link) => (
+                <LinkRow key={link.id} link={link} />
+              ))}
+            </ul>
+          ),
+        )
+        .render()}
+      <CreateLinkDialog scope={scope} open={creating} onOpenChange={setCreating} />
+    </Panel>
+  );
+}
+
+function LinkRow({ link }: { readonly link: StatusLink }) {
+  const [revoking, setRevoking] = useState(false);
+  return (
+    <li className="space-y-1 py-2.5 text-sm">
+      <div className="flex items-center justify-between gap-2">
+        <span className="flex min-w-0 items-center gap-2">
+          <LinkIcon className="text-muted-foreground size-3.5 shrink-0" />
+          <span className="truncate font-mono text-[12.5px]">/s/{link.tokenHint}…</span>
+          <StatusBadge tone={stateTone[link.state]}>{stateLabel[link.state]}</StatusBadge>
+        </span>
+        {link.state === "active" && (
+          <Button
+            variant="ghost"
+            size="sm"
+            className="text-muted-foreground h-7 text-xs"
+            onClick={() => setRevoking(true)}
+          >
+            Revoke
+          </Button>
+        )}
+      </div>
+      <p className="text-muted-foreground text-xs">
+        Created {formatDate(link.createdAt)}
+        {link.createdBy && <> by {link.createdBy}</>}
+        {" · "}
+        {link.expiresOn ? `Expires after ${formatDate(link.expiresOn)}` : "No expiry"}
+      </p>
+      <p className="text-muted-foreground text-xs">
+        {link.viewCount > 0
+          ? `Opened ${link.viewCount} time${link.viewCount === 1 ? "" : "s"}, last ${dateTime(link.lastViewedAt)}`
+          : "Not opened yet"}
+        {link.revokedAt && (
+          <>
+            {" · "}Revoked {dateTime(link.revokedAt)}
+            {link.revokedBy && <> by {link.revokedBy}</>}
+          </>
+        )}
+      </p>
+      <RevokeDialog link={link} open={revoking} onOpenChange={setRevoking} />
+    </li>
+  );
+}
+
+function CreateLinkDialog({
+  scope,
+  open,
+  onOpenChange,
+}: {
+  readonly scope: StatusLinkScope;
+  readonly open: boolean;
+  readonly onOpenChange: (open: boolean) => void;
+}) {
+  const create = useAtomSet(createStatusLinkAtom, { mode: "promiseExit" });
+  const [expiry, setExpiry] = useState<string>("90");
+  const [pending, setPending] = useState(false);
+  const [url, setUrl] = useState<string | null>(null);
+  const [copied, setCopied] = useState(false);
+
+  const close = (next: boolean) => {
+    onOpenChange(next);
+    if (!next) {
+      setUrl(null);
+      setCopied(false);
+    }
+  };
+
+  const submit = async () => {
+    setPending(true);
+    const days = EXPIRY_CHOICES.find((c) => c.value === expiry)?.days ?? null;
+    const exit = await create({
+      payload: {
+        ...scope,
+        ...(days !== null ? { expiresOn: addDays(todayIso(), days) as IsoDate } : {}),
+      },
+      reactivityKeys: [statusLinksKey],
+    });
+    setPending(false);
+    if (Exit.isSuccess(exit)) {
+      setUrl(statusLinkUrl(exit.value.token));
+      return;
+    }
+    const error = Option.getOrUndefined(Cause.findErrorOption(exit.cause));
+    toast.error("Couldn't create the link", {
+      description:
+        error?._tag === "InvalidState"
+          ? `The ${error.message}.`
+          : error?._tag === "NotFound"
+            ? "It no longer exists."
+            : undefined,
+    });
+  };
+
+  const copy = async () => {
+    if (!url) return;
+    try {
+      await navigator.clipboard.writeText(url);
+      setCopied(true);
+      toast.success("Link copied");
+    } catch {
+      toast.error("Couldn't copy", { description: "Select the link and copy it by hand." });
+    }
+  };
+
+  return (
+    <Dialog open={open} onOpenChange={close}>
+      <DialogContent className="sm:max-w-lg">
+        {url === null ? (
+          <>
+            <DialogHeader>
+              <DialogTitle>New customer status link</DialogTitle>
+              <DialogDescription>
+                Anyone with the link sees{" "}
+                {scope.orderNo !== undefined
+                  ? `order ${scope.orderNo}`
+                  : "this customer's open orders"}
+                : what was ordered, what has shipped and when the rest should ship. No prices.
+              </DialogDescription>
+            </DialogHeader>
+            <div className="grid gap-2">
+              <Label htmlFor="status-link-expiry">Stops working</Label>
+              <Select value={expiry} onValueChange={setExpiry}>
+                <SelectTrigger id="status-link-expiry" className="w-full">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {EXPIRY_CHOICES.map((c) => (
+                    <SelectItem key={c.value} value={c.value}>
+                      {c.days === null
+                        ? c.label
+                        : `After ${c.label} (${formatDate(addDays(todayIso(), c.days))})`}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+            <DialogFooter>
+              <Button variant="outline" onClick={() => close(false)} disabled={pending}>
+                Cancel
+              </Button>
+              <Button onClick={submit} disabled={pending}>
+                {pending ? "Creating…" : "Create link"}
+              </Button>
+            </DialogFooter>
+          </>
+        ) : (
+          <>
+            <DialogHeader>
+              <DialogTitle>Copy the link now</DialogTitle>
+              <DialogDescription>
+                Paste it into your email to the customer. It is shown only this once: RL One keeps a
+                scrambled copy that can't be turned back into the link. If it is lost, revoke it and
+                create another.
+              </DialogDescription>
+            </DialogHeader>
+            <div className="flex gap-2">
+              <Input
+                readOnly
+                value={url}
+                aria-label="Status link"
+                className="font-mono text-xs"
+                onFocus={(e) => e.currentTarget.select()}
+              />
+              <Button onClick={copy} className="shrink-0">
+                {copied ? <CheckIcon /> : <CopyIcon />}
+                {copied ? "Copied" : "Copy"}
+              </Button>
+            </div>
+            <DialogFooter>
+              <Button variant="outline" onClick={() => close(false)}>
+                Done
+              </Button>
+            </DialogFooter>
+          </>
+        )}
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+function RevokeDialog({
+  link,
+  open,
+  onOpenChange,
+}: {
+  readonly link: StatusLink;
+  readonly open: boolean;
+  readonly onOpenChange: (open: boolean) => void;
+}) {
+  const revoke = useAtomSet(revokeStatusLinkAtom, { mode: "promiseExit" });
+  const [pending, setPending] = useState(false);
+  const confirm = async () => {
+    setPending(true);
+    const exit = await revoke({ payload: { id: link.id }, reactivityKeys: [statusLinksKey] });
+    setPending(false);
+    if (Exit.isSuccess(exit)) {
+      toast.success("Link revoked");
+      onOpenChange(false);
+      return;
+    }
+    toast.error("Couldn't revoke the link", { description: "The server did not answer." });
+  };
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className="sm:max-w-md">
+        <DialogHeader>
+          <DialogTitle>Revoke this link?</DialogTitle>
+          <DialogDescription>
+            Anyone who opens <span className="font-mono">/s/{link.tokenHint}…</span> will see that
+            it is no longer valid. This can't be undone; create a new link if the customer still
+            needs one.
+          </DialogDescription>
+        </DialogHeader>
+        <DialogFooter>
+          <Button variant="outline" onClick={() => onOpenChange(false)} disabled={pending}>
+            Keep link
+          </Button>
+          <Button variant="destructive" onClick={confirm} disabled={pending}>
+            {pending ? "Revoking…" : "Revoke link"}
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}

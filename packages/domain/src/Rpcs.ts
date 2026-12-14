@@ -9,6 +9,7 @@ import { QuoteRpcs } from "./Quote.ts";
 import { ReferenceRpcs } from "./Reference.ts";
 import { SalesOrderRpcs } from "./SalesOrder.ts";
 import { SpecRpcs } from "./Spec.ts";
+import { OrderStatusRpcs, StatusLinkRpcs } from "./StatusLink.ts";
 import { StockRpcs } from "./Stock.ts";
 import { StockReportRpcs } from "./StockReport.ts";
 import { StocktakeRpcs } from "./Stocktake.ts";
@@ -20,7 +21,8 @@ import { ToolingRpcs } from "./Tooling.ts";
  * The RPC contract between the web app and the backend worker: every group merged into
  * one. Both sides import it; one Schema codec round-trips every value over the wire.
  * RPC names are unique across groups. docs/api-phase-1.md lists them. Staff groups apply
- * `.middleware(Authentication)`; only groups meant for customers leave it off.
+ * `.middleware(Authentication)`; only groups meant for customers leave it off
+ * (`OrderStatusRpcs`, the order-status links).
  */
 export const RlOneRpcs = ReferenceRpcs.merge(
   CustomerRpcs,
@@ -39,4 +41,6 @@ export const RlOneRpcs = ReferenceRpcs.merge(
   QuoteRpcs,
   ToolingRpcs,
   SummaryRpcs,
+  StatusLinkRpcs,
+  OrderStatusRpcs,
 );
