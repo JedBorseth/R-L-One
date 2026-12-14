@@ -1,4 +1,5 @@
 import type { PriceIncrease } from "@rl-one/domain";
+import { customerPricesKey } from "@/rpc/customer-prices";
 import { priceBookKey, priceBooksKey } from "@/rpc/price-books";
 import { quotingSetupKey } from "@/rpc/quoting-setup";
 import { specsKey } from "@/rpc/specs";
@@ -15,7 +16,7 @@ export const priceIncreasesKey = "priceIncreases";
 /**
  * Keys applying or undoing an increase passes: the increases, the quoting setup, the price
  * book list and, for a supplier increase, that book's history (Setup › Board prices), and the
- * specs whose prices a customer increase changes.
+ * specs and customer price lists whose prices a customer increase changes.
  */
 export const priceChangeKeys = (increase: PriceIncrease) => [
   priceIncreasesKey,
@@ -24,6 +25,7 @@ export const priceChangeKeys = (increase: PriceIncrease) => [
   priceBooksKey,
   ...(increase.kind === "supplier" && increase.bookCode ? [priceBookKey(increase.bookCode)] : []),
   specsKey,
+  customerPricesKey,
 ];
 
 export const priceIncreasesAtom = RlOneClient.query(

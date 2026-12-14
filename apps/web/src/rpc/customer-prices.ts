@@ -1,0 +1,45 @@
+import { RlOneClient } from "@/rpc-client";
+
+/**
+ * Customer price lists (Customer prices, and the Prices tab of a customer). Every query passes
+ * `customerPricesKey`, so saving a list's bands (or a customer price increase) refetches the
+ * lists and their history.
+ */
+export const customerPricesKey = "customerPrices";
+
+const keys = { reactivityKeys: [customerPricesKey] };
+
+/** Price lists, optionally for one customer and including those that are no longer live. */
+export const customerPricesAtom = (input: {
+  readonly customerCode?: string;
+  readonly includeInactive?: boolean;
+  readonly limit: number;
+}) =>
+  RlOneClient.query(
+    "listCustomerPrices",
+    {
+      ...(input.customerCode ? { customerCode: input.customerCode } : {}),
+      ...(input.includeInactive ? { includeInactive: true } : {}),
+      limit: input.limit,
+    },
+    keys,
+  );
+
+/** Band changes, newest first, optionally for one customer. */
+export const customerPriceHistoryAtom = (input: {
+  readonly customerCode?: string;
+  readonly limit: number;
+}) =>
+  RlOneClient.query(
+    "listCustomerPriceHistory",
+    {
+      ...(input.customerCode ? { customerCode: input.customerCode } : {}),
+      limit: input.limit,
+    },
+    keys,
+  );
+
+/** Currency codes a price list can be in. */
+export const priceCurrenciesAtom = RlOneClient.query("listReferenceCodes", { kind: "currency" });
+
+export const setCustomerPriceBandsAtom = RlOneClient.mutation("setCustomerPriceBands");

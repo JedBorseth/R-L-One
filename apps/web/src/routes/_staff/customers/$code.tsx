@@ -18,6 +18,7 @@ import {
   CreditStatusBadge,
   creditStatusMeta,
 } from "@/components/customers/customer-meta";
+import { CustomerPrices } from "@/components/customers/customer-prices";
 import { CustomerSpecs } from "@/components/customers/customer-specs";
 import {
   AddressesTab,
@@ -170,6 +171,7 @@ function CustomerView({ customer }: { readonly customer: Customer }) {
                 <RecordTab value="orders" label="Orders" count={count(orders)} />
                 <RecordTab value="invoices" label="Invoices" count={count(invoices)} />
                 <RecordTab value="specs" label="Specifications" count={undefined} />
+                <RecordTab value="prices" label="Prices" count={undefined} />
                 <RecordTab value="contacts" label="Contacts" count={count(contacts)} />
                 <RecordTab value="log" label="Contact log" count={count(activities)} />
                 <RecordTab value="addresses" label="Delivery addresses" count={count(addresses)} />
@@ -184,6 +186,9 @@ function CustomerView({ customer }: { readonly customer: Customer }) {
             </TabsContent>
             <TabsContent value="specs" className="min-w-0">
               <CustomerSpecs code={customer.code} />
+            </TabsContent>
+            <TabsContent value="prices" className="min-w-0">
+              <CustomerPrices code={customer.code} />
             </TabsContent>
             <TabsContent value="contacts" className="min-w-0">
               <ContactsTab result={contacts} addContact={addContact} />

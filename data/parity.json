@@ -648,7 +648,9 @@
       "screens": [
         "apps/web/src/routes/_staff/specs/index.tsx",
         "apps/web/src/routes/_staff/specs/$specNo.tsx",
-        "apps/web/src/routes/_staff/specs/by-size.tsx"
+        "apps/web/src/routes/_staff/specs/by-size.tsx",
+        "apps/web/src/routes/_staff/prices.tsx",
+        "apps/web/src/routes/_staff/customers/$code.tsx"
       ],
       "gaps": [
         "Specs can be listed and viewed on screen but not created, edited, versioned, cloned or archived there (API only).",
@@ -659,9 +661,10 @@
         "Specs lack hand holes, the second component's blank and number out (`dimwidth2`/`dimlength2`/`nodecal2`), and the packing fields: labels per pallet, straps, max pallet height, overhang, shrink wrap, shroud and Fix Pallet Qty.",
         "Ordering a bought-in spec does not raise its supplier PO (40xxx) in the same transaction, as PCKt001ebp does."
       ],
-      "notes": "Menu entries Specifications and Archived Specifications. Customer price bands (PCKt001dcp) and Create Order (PCKt001eb) are sub-screens of this program.",
+      "notes": "Menu entries Specifications and Archived Specifications. Customer special prices (PCKt001dx/dxa: price bands per customer part, edited on Customer prices and the customer's Prices tab) and Create Order (PCKt001eb) are sub-screens of this program.",
       "e2e": [
-        "apps/e2e/tests/specs.spec.ts"
+        "apps/e2e/tests/specs.spec.ts",
+        "apps/e2e/tests/customer-prices.spec.ts"
       ]
     },
     "PCKe006": {
