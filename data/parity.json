@@ -651,7 +651,8 @@
         "createSpecSample",
         "replySpecSample",
         "getPart",
-        "transferStock"
+        "transferStock",
+        "setSpecMinOrderValues"
       ],
       "screens": [
         "apps/web/src/routes/_staff/specs/index.tsx",
@@ -664,16 +665,16 @@
         "Specs can be listed and viewed on screen but not created, edited or versioned there (API only).",
         "Specs are not costed: no blank size from the style formula, no board cost by area band and exchange rate, no process cost from the route, and no markup to price; staff key in cost snapshots (left for later).",
         "Manual scores per component (`PCKt001ds`, up to three components) are not stored: a spec version has one set of mill and cross scores, set through the API.",
-        "Pending specs cannot be ordered: createOrderFromSpec accepts only approved or live specs, while OrderlineBOX refuses only Unapproved ones.",
         "Additional charges carry a single price instead of an amount per quantity break (PCKt001dcp multi-price, which RL uses).",
         "Specs lack hand holes, the second component's blank and number out (`dimwidth2`/`dimlength2`/`nodecal2`), and the packing fields: labels per pallet, straps, max pallet height, overhang, shrink wrap, shroud and Fix Pallet Qty.",
         "Ordering a bought-in spec does not raise its supplier PO (40xxx) in the same transaction, as PCKt001ebp does."
       ],
-      "notes": "Menu entries Specifications and Archived Specifications. Customer special prices (PCKt001dx/dxa: price bands per customer part, edited on Customer prices and the customer's Prices tab) and Create Order (PCKt001eb) are sub-screens of this program. Copy to the same or another customer, move to another customer (PCKs022), archive and restore one spec, and bulk archive by date (PCKs020) are on the spec page and the catalogue; each is kept in the spec's history.",
+      "notes": "Menu entries Specifications and Archived Specifications. Customer special prices (PCKt001dx/dxa: price bands per customer part, edited on Customer prices and the customer's Prices tab) and Create Order (PCKt001eb) are sub-screens of this program. Copy to the same or another customer, move to another customer (PCKs022), archive and restore one spec, and bulk archive by date (PCKs020) are on the spec page and the catalogue; each is kept in the spec's history. Only approved and live specs can be ordered, on the owner's word (go-live questionnaire Q5, 2026-12-14). Each quantity break can carry a minimum order value; order entry refuses a line below the minimum of the break it falls in unless someone accepts it, which is recorded on the line (go-live questionnaire Q6, 2026-12-14). A first order is priced from the spec's break for its quantity and repeats from the customer's price bands, both raised by customer increases (go-live questionnaire Q2, 2026-12-14).",
       "e2e": [
         "apps/e2e/tests/specs.spec.ts",
         "apps/e2e/tests/customer-prices.spec.ts",
-        "apps/e2e/tests/spec-cleanup.spec.ts"
+        "apps/e2e/tests/spec-cleanup.spec.ts",
+        "apps/e2e/tests/price-increases.spec.ts"
       ]
     },
     "PCKe006": {
@@ -1283,7 +1284,8 @@
         "createOrderFromSpec",
         "getOrderAcknowledgement",
         "markOrderAcknowledgementSent",
-        "orderBookSummary"
+        "orderBookSummary",
+        "rollBackOrderLinePrices"
       ],
       "screens": [
         "apps/web/src/routes/_staff/orders/index.tsx",
@@ -1293,15 +1295,16 @@
       "gaps": [
         "The order screen cannot create an order, edit its delivery address or special instructions, or add or change lines; it only changes the customer PO and cancels a line.",
         "Changing a line's quantity does not re-price it from the spec break or the customer's price bands; only the cost price is recalculated.",
-        "Changing a line's price cannot also update the customer's price bands (OrderlineBOX asks 'Update Customer Special Price?').",
         "Order lines have no Exact Qty?, Disposable Pallets? or V on Flats? flag.",
         "cancelOrderLine does not check for, or deal with, a board PO raised against the line's works order.",
         "The credit limit is not checked when an order is entered (CheckCreditLimit warns with ignorecreditcheck=W); only on-stop accounts are refused (left for later)."
       ],
       "e2e": [
         "apps/e2e/tests/orders.spec.ts",
-        "apps/e2e/tests/order-acknowledgement.spec.ts"
-      ]
+        "apps/e2e/tests/order-acknowledgement.spec.ts",
+        "apps/e2e/tests/price-increases.spec.ts"
+      ],
+      "notes": "Changing a line's price never changes the customer's price bands or the spec's breaks, where OrderlineBOX asks 'Update Customer Special Price?' (go-live questionnaire Q3, 2026-12-14). A line priced at a customer increase can be rolled back to the pre-increase price, with who, when and why shown on the line (go-live questionnaire Q7, 2026-12-14)."
     },
     "PCKt018": {
       "area": "purchasing",
@@ -2312,10 +2315,9 @@
         "apps/e2e/tests/price-increases.spec.ts"
       ],
       "gaps": [
-        "A supplier increase has no rounding choice or material range; it raises a whole price book by one percentage.",
-        "Specs are not recosted or given a new version when board prices change."
+        "A supplier increase has no rounding choice or material range; it raises a whole price book by one percentage."
       ],
-      "notes": "Moved to phase-1 on the owner's request (2026-12-12): build the quoting of the owner's earlier app rl-erp into RL One (docs/quoting.md)."
+      "notes": "Moved to phase-1 on the owner's request (2026-12-12): build the quoting of the owner's earlier app rl-erp into RL One (docs/quoting.md). Specs are deliberately not recosted when board prices change: the won price plus customer increases is enough (go-live questionnaire Q1, 2026-12-14)."
     },
     "PCKs021": {
       "area": "estimating",
@@ -2351,21 +2353,22 @@
         "deletePriceIncrease",
         "priceIncreaseImpact",
         "applyPriceIncrease",
-        "undoPriceIncrease"
+        "undoPriceIncrease",
+        "priceIncreaseLetters"
       ],
       "screens": [
         "apps/web/src/routes/_staff/price-increases/index.tsx",
-        "apps/web/src/routes/_staff/price-increases/$id.tsx"
+        "apps/web/src/routes/_staff/price-increases/$id.tsx",
+        "apps/web/src/routes/_staff/price-increases/$id_.letters.tsx"
       ],
       "e2e": [
         "apps/e2e/tests/price-increases.spec.ts"
       ],
       "gaps": [
         "A customer increase cannot be limited by style, product type, stocked or pending specs, or specs raised before a date; customers are picked by hand.",
-        "Prospects cannot be included.",
-        "Prices change on the customer's approved and live spec versions in place; no new spec version is raised (docs/orderline-departures.md)."
+        "Prospects cannot be included."
       ],
-      "notes": "Moved to phase-1 on the owner's request (2026-12-12): build the quoting of the owner's earlier app rl-erp into RL One (docs/quoting.md)."
+      "notes": "Moved to phase-1 on the owner's request (2026-12-12): build the quoting of the owner's earlier app rl-erp into RL One (docs/quoting.md). A customer increase is drafted, approved and takes effect on its effective date: orders dated before it keep the old prices; a printable letter per customer lists their prices before and after; open order lines can be rolled back to the old price as an exception, recorded on the line (go-live questionnaire Q7, 2026-12-14). An increase changes the prices of approved and live spec versions in place and raises no new version, on the owner's word (go-live questionnaire Q1 and Q5, 2026-12-14; docs/orderline-departures.md)."
     },
     "PCKs004": {
       "area": "estimating",

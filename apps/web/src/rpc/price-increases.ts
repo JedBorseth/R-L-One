@@ -1,5 +1,6 @@
 import type { PriceIncrease } from "@rl-one/domain";
 import { customerPricesKey } from "@/rpc/customer-prices";
+import { salesOrdersKey } from "@/rpc/orders";
 import { priceBookKey, priceBooksKey } from "@/rpc/price-books";
 import { quotingSetupKey } from "@/rpc/quoting-setup";
 import { specsKey } from "@/rpc/specs";
@@ -47,6 +48,22 @@ export const priceBooksForIncreasesAtom = RlOneClient.query(
   {},
   { reactivityKeys: [priceBooksKey, quotingSetupKey] },
 );
+
+/** The letter to each customer (or one customer) a customer increase covers. */
+export const priceIncreaseLettersQuery = (id: number, customerCode?: string) =>
+  RlOneClient.query(
+    "priceIncreaseLetters",
+    customerCode === undefined ? { id } : { id, customerCode },
+    { reactivityKeys: [priceIncreasesKey, `priceIncrease:${id}`, specsKey, customerPricesKey] },
+  );
+
+/** Order lines priced at an increase, or rolled back from it. */
+export const priceIncreaseLinesQuery = (id: number) =>
+  RlOneClient.query(
+    "listOrderLines",
+    { priceIncreaseId: id, limit: 500 },
+    { reactivityKeys: [priceIncreasesKey, `priceIncrease:${id}`, salesOrdersKey] },
+  );
 
 export const savePriceIncreaseMutation = RlOneClient.mutation("savePriceIncrease");
 export const deletePriceIncreaseMutation = RlOneClient.mutation("deletePriceIncrease");

@@ -24,7 +24,7 @@ import {
   priceIncreasesKey,
   undoPriceIncreaseMutation,
 } from "@/rpc/price-increases";
-import { differs, longDate, pctText } from "./increase-meta";
+import { applyLabel, differs, longDate, pctText } from "./increase-meta";
 
 export type IncreaseAction = "apply" | "undo" | "delete";
 
@@ -75,9 +75,11 @@ export function IncreaseActionDialog({
     if (Exit.isSuccess(exit)) {
       toast.success(
         action === "apply"
-          ? increase.recordOnly && increase.kind === "supplier"
-            ? "Increase recorded"
-            : "Price increase applied"
+          ? increase.kind === "customer"
+            ? `Price increase approved; it takes effect ${longDate(increase.effectiveDate)}`
+            : increase.recordOnly
+              ? "Increase recorded"
+              : "Price increase applied"
           : action === "undo"
             ? "Price increase undone; it is a draft again"
             : "Draft deleted",
@@ -91,9 +93,11 @@ export function IncreaseActionDialog({
 
   const title =
     action === "apply"
-      ? increase.kind === "supplier" && increase.recordOnly
-        ? `Record "${increase.name}"?`
-        : `Apply "${increase.name}"?`
+      ? increase.kind === "customer"
+        ? `Approve "${increase.name}"?`
+        : increase.recordOnly
+          ? `Record "${increase.name}"?`
+          : `Apply "${increase.name}"?`
       : action === "undo"
         ? `Undo "${increase.name}"?`
         : `Delete "${increase.name}"?`;
@@ -129,9 +133,7 @@ export function IncreaseActionDialog({
             {busy
               ? "Working…"
               : action === "apply"
-                ? increase.kind === "supplier" && increase.recordOnly
-                  ? "Record increase"
-                  : "Apply increase"
+                ? applyLabel(increase)
                 : action === "undo"
                   ? "Undo increase"
                   : "Delete draft"}
@@ -195,9 +197,9 @@ function CustomerApplyText({ increase }: { readonly increase: PriceIncrease }) {
     <List
       items={[
         `Raises the selling prices of ${formatInteger(covered.length)} ${covered.length === 1 ? "customer" : "customers"}: ${pctText(increase.defaultPct)} by default, ${formatInteger(exceptions.length)} at a different %.`,
-        `Changes now: the quantity-break prices of the latest version of each of their live or approved specs${specs === null ? "" : ` (${formatInteger(specs)} specs)`}, and their customer price bands. Prices are rounded to 3 decimals under $10, else to the cent; markups follow the cost on file.`,
-        `Effective ${longDate(increase.effectiveDate)}, for the customer notices.`,
-        "Past quotes, orders and invoices are not changed.",
+        `Sets the new quantity-break prices of the latest version of each of their live or approved specs${specs === null ? "" : ` (${formatInteger(specs)} specs)`}, and their customer price bands. Prices are rounded to 3 decimals under $10, else to the cent; markups follow the cost on file.`,
+        `Takes effect ${longDate(increase.effectiveDate)}: orders dated before then are priced at the old prices, orders dated on or after it at the new ones.`,
+        "Orders already entered, quotes and invoices are not changed. A line can be rolled back to its old price afterwards as an exception.",
         "Every changed price is kept, so you can undo it as long as none of those prices has changed since.",
       ]}
     />

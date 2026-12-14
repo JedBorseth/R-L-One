@@ -25,8 +25,24 @@ export function IncreaseStatusBadge({ increase }: { readonly increase: PriceIncr
   if (increase.kind === "supplier" && increase.recordOnly) {
     return <StatusBadge tone="info">Recorded</StatusBadge>;
   }
+  if (increase.kind === "customer") {
+    // Approved ahead of its date: orders keep the old prices until it takes effect.
+    return increase.inEffect ? (
+      <StatusBadge tone="success">In effect</StatusBadge>
+    ) : (
+      <StatusBadge tone="info">Approved</StatusBadge>
+    );
+  }
   return <StatusBadge tone="success">Applied</StatusBadge>;
 }
+
+/** What approving or applying is called: a customer increase is approved, then takes effect. */
+export const applyLabel = (increase: PriceIncrease) =>
+  increase.kind === "customer"
+    ? "Approve increase"
+    : increase.recordOnly
+      ? "Record increase"
+      : "Apply increase";
 
 /** "January 1, 2027" for letters. */
 export const longDate = (iso: string) => {

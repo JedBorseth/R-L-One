@@ -196,7 +196,7 @@ const DETAIL_LISTS = `
   ${jsonRows(
     `SELECT qb.seq, qb.quantity, qb.total_cost_per_1000::float8 AS "totalCostPer1000",
             qb.markup_pct::float8 AS "markupPct", qb.price_each::float8 AS "priceEach",
-            qb.price_fixed AS "priceFixed"
+            qb.price_fixed AS "priceFixed", qb.min_order_value::float8 AS "minOrderValue"
      FROM spec_qty_breaks qb WHERE qb.spec_version_id = v.id`,
     "x.seq",
   )} AS "qtyBreaks",
@@ -259,6 +259,10 @@ export class SpecRepo extends Context.Service<
     readonly setQtyBreaks: (
       ref: SpecRef,
       breaks: ReadonlyArray<SpecQtyBreakInput>,
+    ) => Effect.Effect<SpecDetail, NotFound | InvalidState | ValidationFailed>;
+    readonly setMinOrderValues: (
+      ref: SpecRef,
+      minimums: ReadonlyArray<{ readonly quantity: number; readonly minOrderValue: number | null }>,
     ) => Effect.Effect<SpecDetail, NotFound | InvalidState | ValidationFailed>;
     readonly setRoute: (
       ref: SpecRef,
@@ -623,9 +627,9 @@ export class SpecRepo extends Context.Service<
         Effect.all([
           sql`
             INSERT INTO spec_qty_breaks (spec_version_id, seq, quantity, total_cost_per_1000,
-                                         markup_pct, price_each, price_fixed)
+                                         markup_pct, price_each, price_fixed, min_order_value)
             SELECT ${toVersionId}, seq, quantity, total_cost_per_1000, markup_pct, price_each,
-                   price_fixed
+                   price_fixed, min_order_value
             FROM spec_qty_breaks WHERE spec_version_id = ${fromVersionId}
           `,
           sql`
@@ -826,6 +830,7 @@ export class SpecRepo extends Context.Service<
             markup_pct: markupPct,
             price_each: priceEach,
             price_fixed: b.priceFixed ?? false,
+            min_order_value: b.minOrderValue ?? null,
           });
         }
         const versionId = yield* transaction(
@@ -840,6 +845,54 @@ export class SpecRepo extends Context.Service<
             }));
             if (Arr.isReadonlyArrayNonEmpty(withVersion)) {
               yield* sql`INSERT INTO spec_qty_breaks ${sql.insert(withVersion)}`.pipe(Effect.orDie);
+            }
+            yield* touch(found.versionId);
+            return found.versionId;
+          }),
+        );
+        return yield* detail(versionId);
+      });
+
+      /**
+       * Minimum order values in place, at any status: a commercial term like the break
+       * prices a customer increase changes (docs/orderline-departures.md, "Spec versions are
+       * frozen"). Refused only on an archived spec.
+       */
+      const setMinOrderValues = Effect.fn("SpecRepo.setMinOrderValues")(function* (
+        ref: SpecRef,
+        minimums: ReadonlyArray<{
+          readonly quantity: number;
+          readonly minOrderValue: number | null;
+        }>,
+      ) {
+        const quantities = minimums.map((m) => m.quantity);
+        if (new Set(quantities).size !== quantities.length) {
+          return yield* new ValidationFailed({ message: "A break quantity is listed twice" });
+        }
+        const versionId = yield* transaction(
+          Effect.gen(function* () {
+            const found = yield* findVersion(ref, true);
+            if (found.archived) {
+              return yield* new InvalidState({
+                entity: "Spec",
+                key: `${found.specNo}/${found.versionNo}`,
+                message: "The spec is archived",
+              });
+            }
+            const existing = yield* sql<{ quantity: number }>`
+              SELECT quantity FROM spec_qty_breaks WHERE spec_version_id = ${found.versionId}
+              FOR UPDATE
+            `.pipe(Effect.orDie);
+            const known = new Set(existing.map((b) => b.quantity));
+            const unknown = quantities.find((q) => !known.has(q));
+            if (unknown !== undefined) {
+              return yield* new ValidationFailed({ message: `There is no ${unknown} break` });
+            }
+            for (const m of minimums) {
+              yield* sql`
+                UPDATE spec_qty_breaks SET min_order_value = ${m.minOrderValue}
+                WHERE spec_version_id = ${found.versionId} AND quantity = ${m.quantity}
+              `.pipe(Effect.orDie);
             }
             yield* touch(found.versionId);
             return found.versionId;
@@ -1272,6 +1325,7 @@ export class SpecRepo extends Context.Service<
         raiseVersion,
         clone,
         setQtyBreaks,
+        setMinOrderValues,
         setRoute,
         setCharges,
         setStatus,

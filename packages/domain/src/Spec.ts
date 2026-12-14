@@ -137,6 +137,11 @@ export class SpecQtyBreak extends Schema.Class<SpecQtyBreak>("SpecQtyBreak")({
   priceEach: Schema.NullOr(NonNegative),
   /** The price is pinned: a recost keeps it and moves the markup. */
   priceFixed: Schema.Boolean,
+  /**
+   * The smallest order value (quantity x price) accepted at this break; null for none. Order
+   * entry refuses a line below it unless someone accepts it (go-live questionnaire Q6).
+   */
+  minOrderValue: Schema.NullOr(NonNegative),
 }) {}
 
 /**
@@ -149,6 +154,7 @@ export const SpecQtyBreakInput = Schema.Struct({
   markupPct: Schema.optionalKey(Schema.Number),
   priceEach: Schema.optionalKey(NonNegative),
   priceFixed: Schema.optionalKey(Schema.Boolean),
+  minOrderValue: Schema.optionalKey(Schema.NullOr(NonNegative)),
 });
 export type SpecQtyBreakInput = typeof SpecQtyBreakInput.Type;
 
@@ -470,6 +476,21 @@ export class SpecRpcs extends RpcGroup.make(
     payload: {
       ...SpecRef,
       breaks: Schema.Array(SpecQtyBreakInput).pipe(Schema.check(Schema.isMaxLength(10))),
+    },
+    success: SpecDetail,
+    error: Schema.Union([NotFound, InvalidState, ValidationFailed]),
+  }),
+  /**
+   * Sets the minimum order value of a version's quantity breaks, by break quantity, in
+   * place at any status (a commercial term, like the prices a price increase changes).
+   * Breaks not listed keep theirs; null clears one.
+   */
+  Rpc.make("setSpecMinOrderValues", {
+    payload: {
+      ...SpecRef,
+      minimums: Schema.Array(
+        Schema.Struct({ quantity: PositiveInt, minOrderValue: Schema.NullOr(NonNegative) }),
+      ).pipe(Schema.check(Schema.isMaxLength(10))),
     },
     success: SpecDetail,
     error: Schema.Union([NotFound, InvalidState, ValidationFailed]),

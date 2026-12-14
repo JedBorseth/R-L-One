@@ -1,17 +1,11 @@
 import { useAtomSet, useAtomValue } from "@effect/atom-react";
 import type { IsoDate, PriceIncrease } from "@rl-one/domain";
-import {
-  ClientOnly,
-  createFileRoute,
-  Link,
-  useNavigate,
-  useRouteContext,
-} from "@tanstack/react-router";
+import { ClientOnly, createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import * as Exit from "effect/Exit";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import {
   CircleAlertIcon,
-  MailIcon,
+  FileTextIcon,
   PencilIcon,
   PlayIcon,
   SaveIcon,
@@ -32,13 +26,14 @@ import {
 } from "@/components/quotes/increases/customer-increase-editor";
 import { ImpactPanel } from "@/components/quotes/increases/impact-panel";
 import { SupplierIncreaseDialog } from "@/components/quotes/increases/increase-dialogs";
+import { IncreaseLinesPanel } from "@/components/quotes/increases/increase-lines";
 import {
+  applyLabel,
   IncreaseStatusBadge,
   kindLabel,
   needsReason,
   pctText,
 } from "@/components/quotes/increases/increase-meta";
-import { NoticeDialog } from "@/components/quotes/increases/notice-dialog";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { describeExit } from "@/lib/errors";
@@ -118,12 +113,39 @@ function PriceIncreaseContent({ id }: { readonly id: number }) {
 
 function AppliedNote({ increase }: { readonly increase: PriceIncrease }) {
   if (increase.status !== "applied" || !increase.appliedAt) return null;
+  const verb =
+    increase.kind === "customer" ? "Approved" : increase.recordOnly ? "Recorded" : "Applied";
   return (
     <span>
-      {increase.kind === "supplier" && increase.recordOnly ? "Recorded" : "Applied"}{" "}
-      {dateTime(increase.appliedAt)}
+      {verb} {dateTime(increase.appliedAt)}
       {increase.appliedBy ? ` by ${increase.appliedBy}` : ""}
+      {increase.kind === "customer" &&
+        (increase.inEffect
+          ? ` · in effect since ${formatDate(increase.effectiveDate)}`
+          : ` · takes effect ${formatDate(increase.effectiveDate)}; orders dated before then keep the old prices`)}
     </span>
+  );
+}
+
+function LettersButton({
+  increase,
+  disabled,
+}: {
+  readonly increase: PriceIncrease;
+  readonly disabled?: boolean;
+}) {
+  return disabled ? (
+    <Button variant="outline" disabled title="Save the draft first">
+      <FileTextIcon />
+      Letters
+    </Button>
+  ) : (
+    <Button variant="outline" asChild>
+      <Link to="/price-increases/$id/letters" params={{ id: String(increase.id) }}>
+        <FileTextIcon />
+        Letters
+      </Link>
+    </Button>
   );
 }
 
@@ -166,7 +188,7 @@ function SupplierIncrease({ increase }: { readonly increase: PriceIncrease }) {
               </Button>
               <Button onClick={() => setAction("apply")}>
                 <PlayIcon />
-                {increase.recordOnly ? "Record increase" : "Apply increase"}
+                {applyLabel(increase)}
               </Button>
             </>
           ) : (
@@ -219,10 +241,8 @@ function Fact({ label, children }: { readonly label: string; readonly children: 
 }
 
 function CustomerIncrease({ increase }: { readonly increase: PriceIncrease }) {
-  const { user } = useRouteContext({ from: "/_staff" });
   const [draft, setDraft] = useState<CustomerIncreaseDraft>(() => draftOf(increase));
   const [action, setAction] = useState<IncreaseAction | null>(null);
-  const [notices, setNotices] = useState(false);
   const [saving, setSaving] = useState(false);
   const save = useAtomSet(savePriceIncreaseMutation, { mode: "promiseExit" });
   const afterAction = useAfterAction();
@@ -274,10 +294,7 @@ function CustomerIncrease({ increase }: { readonly increase: PriceIncrease }) {
         actions={
           applied ? (
             <>
-              <Button variant="outline" onClick={() => setNotices(true)}>
-                <MailIcon />
-                Customer notices
-              </Button>
+              <LettersButton increase={increase} />
               <Button variant="outline" onClick={() => setAction("undo")}>
                 <Undo2Icon />
                 Undo
@@ -289,10 +306,7 @@ function CustomerIncrease({ increase }: { readonly increase: PriceIncrease }) {
                 <Trash2Icon />
                 Delete
               </Button>
-              <Button variant="outline" onClick={() => setNotices(true)} disabled={dirty}>
-                <MailIcon />
-                Notices
-              </Button>
+              <LettersButton increase={increase} disabled={dirty} />
               {dirty && (
                 <Button
                   variant="outline"
@@ -318,7 +332,7 @@ function CustomerIncrease({ increase }: { readonly increase: PriceIncrease }) {
                 }
               >
                 <PlayIcon />
-                Apply increase
+                {applyLabel(increase)}
               </Button>
             </>
           )
@@ -326,17 +340,12 @@ function CustomerIncrease({ increase }: { readonly increase: PriceIncrease }) {
       />
       <CustomerIncreaseEditor draft={draft} onChange={setDraft} readOnly={applied} />
       <ImpactPanel increase={increase} stale={dirty} />
+      {applied && <IncreaseLinesPanel increase={increase} />}
       <IncreaseActionDialog
         increase={increase}
         action={action}
         onClose={() => setAction(null)}
         onDone={afterAction}
-      />
-      <NoticeDialog
-        increase={increase}
-        open={notices}
-        onOpenChange={setNotices}
-        signedBy={user.name}
       />
     </>
   );

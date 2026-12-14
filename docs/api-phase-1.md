@@ -118,7 +118,8 @@ Old programs: `PCKt001` and its sub-screens (`a`, `d`, `dr`, `dcp`, `f`, `x`, `d
 | `raiseSpecVersion` | Copy the latest version to a new one with a reason (existing orders keep theirs). |
 | `cloneSpec` | New pending spec from a version, for the same or another customer: design, route, breaks and charges, not prices or stock. |
 | `moveSpec` | Move a spec to another customer (`PCKs022`); refused while it has open orders, jobs, purchases or stock. |
-| `setSpecQtyBreaks` | Up to 10 breaks: cost snapshot, markup and approved price (either drives the other). |
+| `setSpecQtyBreaks` | Up to 10 breaks: cost snapshot, markup and approved price (either drives the other), and a minimum order value. |
+| `setSpecMinOrderValues` | The minimum order value of each quantity break, in place at any status. |
 | `setSpecRoute`, `setSpecCharges` | Replace the process route / additional charges of a version. |
 | `setSpecStatus` | Pending, unapproved, approved, live, dead (+ lost reason) with allowed transitions; an ordered version cannot go back to pending or unapproved. |
 | `archiveSpec` | Archive or restore; archiving is refused while the spec has open orders, jobs, purchases or stock. |
@@ -137,12 +138,13 @@ Old programs: `PCKt001eb`, `PCKt014`/`PCKt014a`/`PCKt014x`, `PCKp033`, `PCKt030`
 | `listSalesOrders` | Orders by customer, status, date. |
 | `listOrderLines` | Lines across orders: by customer, part/spec, outstanding only, due or entry dates. Covers orders by customer / by date, order history by spec, outstanding orders. |
 | `getSalesOrder` | Header, lines (with despatched quantity and works order), charges. |
-| `createOrderFromSpec` | Turn a quote into an order line in one transaction: new or existing order, line priced from the spec break or customer price, part and customer price created on the first order, works order number order x 100 + line with the spec route (sales + works / works only), spec set live, credit check (on stop refuses). |
+| `createOrderFromSpec` | Turn a quote into an order line in one transaction: new or existing order, line priced from the spec break or customer price as they stood on the order date, refused below the break's minimum order value unless accepted, part and customer price created on the first order, works order number order x 100 + line with the spec route (sales + works / works only), spec set live, credit check (on stop refuses). |
 | `addOrderLine` | Repeat order of an existing part, priced from the customer's price bands; works order optional. |
 | `updateSalesOrder` | Customer PO, delivery address, special instructions. |
 | `updateOrderLine` | Quantity, price, dates, customer PO; quantity and due date flow to an unstarted works order. |
 | `cancelOrderLine` | Cancel a line with nothing despatched; cancels its unstarted works order. |
 | `setOrderCharges` | Extra charges (tooling, pallets, carriage), one-off or recurring. |
+| `rollBackOrderLinePrices` | Put open lines back to their price before the customer increase they carry, with a reason (an exception after the increase took effect). |
 | `getOrderAcknowledgement` | What the order acknowledgement prints (`Prt Ackn`, `PCKp033`): bill-to and ship-to, customer PO, our quote, ship date, terms, lines and charges with prices, total, the over/under %. |
 | `markOrderAcknowledgementSent` | Record when (and by whom) the acknowledgement went to the customer. |
 
@@ -244,7 +246,8 @@ against the board price books and quoting rates. [quoting.md](quoting.md) has th
 | `convertQuote` | A won quote becomes a spec with its price breaks, and optionally a sales order. |
 | `listStockSheets` | Full stock sheets with free stock whose grade matches a quote's board, for the editor's Stock sheets card. |
 | `listPriceIncreases`, `savePriceIncrease`, `deletePriceIncrease` | Supplier and customer price increases, drafted. |
-| `priceIncreaseImpact`, `applyPriceIncrease`, `undoPriceIncrease` | Check, apply and undo an increase. |
+| `priceIncreaseImpact`, `applyPriceIncrease`, `undoPriceIncrease` | Check, approve (apply) and undo an increase; a customer increase takes effect on its effective date. |
+| `priceIncreaseLetters` | The letter to each customer an increase covers: the %, the date and their prices before and after. |
 
 ### Tooling register: `ToolingRpcs`
 

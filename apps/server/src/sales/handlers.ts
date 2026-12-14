@@ -22,6 +22,7 @@ export const SalesOrderHandlers = SalesOrderRpcs.toLayer(
       updateOrderLine: (input) => orders.updateLine(input),
       cancelOrderLine: ({ lineId }) => orders.cancelLine(lineId),
       setOrderCharges: (input) => orders.setCharges(input),
+      rollBackOrderLinePrices: (input) => orders.rollBackPrices(input),
       getOrderAcknowledgement: ({ orderNo }) => acknowledgements.get(orderNo),
       markOrderAcknowledgementSent: ({ orderNo }) => acknowledgements.markSent(orderNo),
     };

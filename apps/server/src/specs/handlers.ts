@@ -23,6 +23,7 @@ export const SpecHandlers = SpecRpcs.toLayer(
       raiseSpecVersion: ({ specNo, versionReason }) => specs.raiseVersion(specNo, versionReason),
       cloneSpec: (input) => specs.clone(input),
       setSpecQtyBreaks: ({ breaks, ...ref }) => specs.setQtyBreaks(ref, breaks),
+      setSpecMinOrderValues: ({ minimums, ...ref }) => specs.setMinOrderValues(ref, minimums),
       setSpecRoute: ({ route, ...ref }) => specs.setRoute(ref, route),
       setSpecCharges: ({ charges, ...ref }) => specs.setCharges(ref, charges),
       setSpecStatus: (input) => specs.setStatus(input),

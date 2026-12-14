@@ -17,6 +17,7 @@ import {
   ReceiptTextIcon,
   SearchXIcon,
   TruckIcon,
+  Undo2Icon,
   XCircleIcon,
 } from "lucide-react";
 import { type ReactNode, useState } from "react";
@@ -35,6 +36,8 @@ import { createDataTableColumns } from "@/components/data-table/features";
 import { CancelLineDialog } from "@/components/orders/cancel-line-dialog";
 import { EditPoDialog } from "@/components/orders/edit-po-dialog";
 import { OrderStatusBadge, orderTypeLabel, ShippedBar } from "@/components/orders/order-status";
+import { LinePriceNotes } from "@/components/orders/price-notes";
+import { RollBackDialog } from "@/components/orders/roll-back-dialog";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -391,11 +394,14 @@ const lineColumns = lineHelper.columns([
   lineHelper.accessor("price", {
     header: ({ column }) => <DataTableColumnHeader column={column} title="Price" />,
     cell: (info) => (
-      <span>
-        {formatMoney(info.getValue())}{" "}
-        <span className="text-muted-foreground text-xs">
-          {unitLabel(info.row.original.priceUnitCode)}
+      <span className="inline-flex flex-col items-end leading-tight">
+        <span>
+          {formatMoney(info.getValue())}{" "}
+          <span className="text-muted-foreground text-xs">
+            {unitLabel(info.row.original.priceUnitCode)}
+          </span>
         </span>
+        <LinePriceNotes line={info.row.original} />
       </span>
     ),
     meta: { label: "Price", align: "right" },
@@ -471,7 +477,10 @@ function LinesPanel({ lines }: { readonly lines: ReadonlyArray<SalesOrderLine> }
 
 function LineActions({ line }: { readonly line: SalesOrderLine }) {
   const [confirming, setConfirming] = useState(false);
+  const [rollingBack, setRollingBack] = useState(false);
   const canCancel = line.status === "open" && line.despatchedQty === 0;
+  const canRollBack =
+    line.status === "open" && line.priceIncreaseId !== null && line.preIncreasePrice !== null;
   return (
     <>
       <DropdownMenu>
@@ -494,6 +503,12 @@ function LineActions({ line }: { readonly line: SalesOrderLine }) {
               </Link>
             </DropdownMenuItem>
           )}
+          {canRollBack && (
+            <DropdownMenuItem onSelect={() => setRollingBack(true)}>
+              <Undo2Icon />
+              Roll back price increase…
+            </DropdownMenuItem>
+          )}
           <DropdownMenuItem
             variant="destructive"
             disabled={!canCancel}
@@ -509,6 +524,9 @@ function LineActions({ line }: { readonly line: SalesOrderLine }) {
         </DropdownMenuContent>
       </DropdownMenu>
       {canCancel && <CancelLineDialog line={line} open={confirming} onOpenChange={setConfirming} />}
+      {canRollBack && (
+        <RollBackDialog lines={[line]} open={rollingBack} onOpenChange={setRollingBack} />
+      )}
     </>
   );
 }

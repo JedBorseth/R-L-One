@@ -1,0 +1,52 @@
+import type { SalesOrderLine } from "@rl-one/domain";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
+import { dateTime, formatMoney } from "@/lib/format";
+
+/**
+ * What staff should know about a line's price, under it: rolled back from a price increase
+ * (who, when, why), accepted below the break's minimum order value, or carrying an increase.
+ */
+export function LinePriceNotes({ line }: { readonly line: SalesOrderLine }) {
+  const notes: Array<{ label: string; detail: string; tone: string }> = [];
+  if (line.rolledBackAt !== null) {
+    notes.push({
+      label: "Rolled back",
+      detail: [
+        `Back to the price before ${line.rolledBackIncreaseName ? `"${line.rolledBackIncreaseName}"` : "the increase"}`,
+        line.rolledBackFrom !== null ? `(was ${formatMoney(line.rolledBackFrom)})` : "",
+        `by ${line.rolledBackBy ?? "someone"} on ${dateTime(line.rolledBackAt)}: ${line.rollbackReason}`,
+      ]
+        .filter(Boolean)
+        .join(" "),
+      tone: "text-info-ink",
+    });
+  } else if (line.priceIncreaseName !== null && line.preIncreasePrice !== null) {
+    notes.push({
+      label: "New price",
+      detail: `Includes "${line.priceIncreaseName}" (was ${formatMoney(line.preIncreasePrice)})`,
+      tone: "text-muted-foreground",
+    });
+  }
+  if (line.belowMinOrderValue !== null) {
+    notes.push({
+      label: "Below minimum",
+      detail: `Below the ${formatMoney(line.belowMinOrderValue)} minimum order value; accepted by ${line.belowMinAcceptedBy ?? "someone"}`,
+      tone: "text-warning-ink",
+    });
+  }
+  if (notes.length === 0) return null;
+  return (
+    <span className="flex gap-2 text-[11px]">
+      {notes.map((n) => (
+        <Tooltip key={n.label}>
+          <TooltipTrigger asChild>
+            <button type="button" className={`${n.tone} cursor-help underline decoration-dotted`}>
+              {n.label}
+            </button>
+          </TooltipTrigger>
+          <TooltipContent className="max-w-xs">{n.detail}</TooltipContent>
+        </Tooltip>
+      ))}
+    </span>
+  );
+}

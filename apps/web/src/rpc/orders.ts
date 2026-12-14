@@ -54,3 +54,6 @@ export const orderAcknowledgementQuery = (orderNo: number) =>
   RlOneClient.query("getOrderAcknowledgement", { orderNo }, { reactivityKeys: [salesOrdersKey] });
 
 export const markAcknowledgementSentAtom = RlOneClient.mutation("markOrderAcknowledgementSent");
+
+/** Puts lines back to their price before the customer increase they carry (an exception). */
+export const rollBackOrderLinePricesAtom = RlOneClient.mutation("rollBackOrderLinePrices");
