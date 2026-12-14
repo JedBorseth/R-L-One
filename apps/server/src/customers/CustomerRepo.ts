@@ -141,7 +141,10 @@ export class CustomerRepo extends Context.Service<
                  'lastOrderOn', (SELECT max(o.order_date)::text FROM sales_orders o
                                  WHERE o.customer_code = customers.code),
                  'noFurtherContact', no_further_contact,
-                 'lapsedReasonCode', lapsed_reason_code
+                 'lapsedReasonCode', lapsed_reason_code,
+                 'potentialValue', (SELECT coalesce(sum(s.potential_value), 0)::float8
+                                    FROM specs s
+                                    WHERE s.customer_code = customers.code AND NOT s.archived)
                ) AS sales,
                json_build_object(
                  'newCustomerForm', CASE WHEN new_customer_form_on IS NOT NULL THEN

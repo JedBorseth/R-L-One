@@ -87,6 +87,7 @@ import { QuoteTimeline } from "./quote-timeline";
 import { RequoteDialog } from "./requote-dialog";
 import { SendQuoteDialog } from "./send-dialog";
 import { QUOTE_TYPE_UI } from "./types";
+import { FollowUpNote, WinRatingSelect } from "./win-rating";
 
 /**
  * The quote editor (docs/quoting.md, "Web"; rl-erp quotes.js `renderTplDetail`). It keeps a
@@ -563,6 +564,8 @@ export function QuoteEditor({
                   Expired {formatDate(saved.validUntil)}
                 </span>
               )}
+              {(saved.status === "draft" || saved.status === "sent") &&
+                saved.replacedBy === null && <WinRatingSelect quote={saved} onRated={accept} />}
               {dirty && (
                 <span
                   className="bg-warning-soft text-warning-ink rounded-full px-2 py-0.5 text-xs font-medium"
@@ -662,7 +665,7 @@ export function QuoteEditor({
           <span className="flex-1">
             Sent{saved.sentAt ? ` ${formatDate(saved.sentAt)}` : ""} and kept as the customer got
             it. Requote it to change the prices or the job; internal notes and requirements can
-            still change.
+            still change. <FollowUpNote quote={saved} />
           </span>
         </Banner>
       )}
@@ -671,8 +674,10 @@ export function QuoteEditor({
         !replacement && (
           <Banner tone="neutral">
             This quote is {saved.status}
-            {saved.status === "lost" && saved.lostNote ? ` (${saved.lostNote})` : ""}. Requote it to
-            quote the customer again.
+            {saved.status === "lost" && (saved.lostReason || saved.lostNote)
+              ? ` (${[saved.lostReason, saved.lostNote].filter(Boolean).join(": ")})`
+              : ""}
+            . Requote it to quote the customer again.
           </Banner>
         )}
       {saved.approvalStatus === "approved" && !viewerIsApprover && changesPricing(changes) && (

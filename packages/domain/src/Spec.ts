@@ -216,6 +216,8 @@ const SpecVersionFields = {
   archived: Schema.Boolean,
   status: SpecStatus,
   lostReasonCode: Schema.NullOr(Code),
+  /** Estimated value of the spec's business a year, CAD (the spec's, not the version's). */
+  potentialValue: Schema.NullOr(NonNegative),
   ...SpecDesignFields,
   versionReason: Schema.String,
   createdAt: Schema.Date,
@@ -249,6 +251,8 @@ export class SpecSummary extends Schema.Class<SpecSummary>("SpecSummary")({
   /** Board grade, from the supplier material or the stock board. */
   grade: Schema.NullOr(Schema.String),
   archived: Schema.Boolean,
+  /** Estimated value of the spec's business a year, CAD. */
+  potentialValue: Schema.NullOr(NonNegative),
   createdAt: Schema.Date,
 }) {}
 
@@ -514,6 +518,15 @@ export class SpecRpcs extends RpcGroup.make(
     payload: { ...SpecRef, charges: Schema.Array(SpecChargeInput) },
     success: SpecDetail,
     error: Schema.Union([NotFound, InvalidState, UnknownReference]),
+  }),
+  /**
+   * Sets or clears the spec's potential value: the estimated value of its business a year,
+   * CAD (go-live questionnaire S4). Kept on the spec, so every version shows it.
+   */
+  Rpc.make("setSpecPotentialValue", {
+    payload: { specNo: SpecNo, potentialValue: Schema.NullOr(NonNegative) },
+    success: SpecDetail,
+    error: NotFound,
   }),
   Rpc.make("setSpecStatus", {
     payload: {

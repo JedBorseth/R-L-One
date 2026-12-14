@@ -664,6 +664,7 @@
         "setSpecQtyBreaks",
         "setSpecRoute",
         "setSpecCharges",
+        "setSpecPotentialValue",
         "setSpecStatus",
         "archiveSpec",
         "listSpecEvents",
@@ -704,7 +705,8 @@
         "apps/e2e/tests/customer-prices.spec.ts",
         "apps/e2e/tests/spec-cleanup.spec.ts",
         "apps/e2e/tests/price-increases.spec.ts",
-        "apps/e2e/tests/deliver-to-prices.spec.ts"
+        "apps/e2e/tests/deliver-to-prices.spec.ts",
+        "apps/e2e/tests/quote-crm.spec.ts"
       ]
     },
     "PCKe006": {
@@ -1064,23 +1066,26 @@
         "updateCrmTask",
         "completeCrmTask",
         "listSpecs",
-        "logCustomerActivity"
+        "logCustomerActivity",
+        "setSpecPotentialValue",
+        "sendQuote",
+        "rateQuote"
       ],
       "screens": [
         "apps/web/src/routes/_staff/crm.tsx",
         "apps/web/src/routes/_staff/customers/index.tsx",
-        "apps/web/src/routes/_staff/customers/$code.tsx"
+        "apps/web/src/routes/_staff/customers/$code.tsx",
+        "apps/web/src/routes/_staff/specs/$specNo.tsx"
       ],
       "gaps": [
-        "Spec CRM tasks have no potential value field (the spec's value at a quantity).",
         "Completing a task cannot set its spec Live or Dead (actions E/B) or start an order from it (action C); completeCrmTask can only raise a follow-up task.",
         "'My Unapproved specs' cannot be listed: specs record who created them, but listSpecs cannot filter by it.",
-        "No follow-up task (T1, due in 5 days) is raised when a spec is quoted (left for later).",
         "A task is assigned by typing a staff email: there is no list of staff users to pick the assignee from."
       ],
       "e2e": [
         "apps/e2e/tests/customers.spec.ts",
-        "apps/e2e/tests/crm.spec.ts"
+        "apps/e2e/tests/crm.spec.ts",
+        "apps/e2e/tests/quote-crm.spec.ts"
       ]
     },
     "PCKe011": {
@@ -1830,12 +1835,14 @@
         "updateQuotingSettings",
         "setQuotingRates",
         "listQuotes",
+        "summarizeQuotes",
         "getQuote",
         "createQuote",
         "saveQuote",
         "duplicateQuote",
         "deleteQuote",
         "setQuoteStatus",
+        "rateQuote",
         "sendQuote",
         "requoteQuote",
         "submitQuote",
@@ -1857,7 +1864,8 @@
         "apps/e2e/tests/quotes-workflow.spec.ts",
         "apps/e2e/tests/quoting-rates.spec.ts",
         "apps/e2e/tests/quote-stock-sheets.spec.ts",
-        "apps/e2e/tests/quote-numbers.spec.ts"
+        "apps/e2e/tests/quote-numbers.spec.ts",
+        "apps/e2e/tests/quote-crm.spec.ts"
       ],
       "gaps": [
         "A quotation is printed from the browser and emailed from the sender's own mailbox: RL One logs each send (recipients, note, prices as sent) but sends no email itself and stores no PDF (PCKz002).",

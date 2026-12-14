@@ -550,6 +550,17 @@ layer(testLayer(CustomerHandlers))("customer RPCs", (it) => {
       expect(log.map((a) => a.id)).toEqual([second.activity.id, first.activity.id]);
       const account = yield* client.getCustomer({ code });
       expect(account.sales.lastContactOn).toBe("2026-12-01");
+      expect(account.sales.potentialValue).toBe(0);
+
+      // The account's potential value adds up its current specs'.
+      const db = yield* SqlClient.SqlClient;
+      const a = yield* fixtures.spec(code);
+      const b = yield* fixtures.spec(code);
+      yield* db`UPDATE specs SET potential_value = 1200.5 WHERE spec_no = ${a.specNo}`;
+      yield* db`UPDATE specs SET potential_value = 800 WHERE spec_no = ${b.specNo}`;
+      expect((yield* client.getCustomer({ code })).sales.potentialValue).toBe(2000.5);
+      yield* db`UPDATE specs SET archived = true WHERE spec_no = ${b.specNo}`;
+      expect((yield* client.getCustomer({ code })).sales.potentialValue).toBe(1200.5);
 
       const wrongContact = yield* client
         .logCustomerActivity({

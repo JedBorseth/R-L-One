@@ -26,6 +26,7 @@ import {
 } from "@/components/specs/spec-detail";
 import { SpecStatusBadge } from "@/components/specs/spec-format";
 import { SpecHistory, SpecHousekeepingActions } from "@/components/specs/spec-housekeeping";
+import { SpecPotentialValue } from "@/components/specs/spec-potential";
 import { SpecSamples } from "@/components/specs/spec-samples";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -183,6 +184,7 @@ function SpecDetailPage({ spec }: { readonly spec: SpecDetail }) {
           <OrderHistory specNo={spec.specNo} />
         </div>
         <div className="min-w-0 space-y-6">
+          <SpecPotentialValue spec={spec} />
           <Panel title="Route" description="How the job runs through the factory">
             <RouteSteps route={spec.route} />
           </Panel>

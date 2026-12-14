@@ -272,6 +272,11 @@ export class SpecRepo extends Context.Service<
       ref: SpecRef,
       charges: ReadonlyArray<SpecChargeInput>,
     ) => Effect.Effect<SpecDetail, NotFound | InvalidState | UnknownReference>;
+    /** Sets or clears the spec's potential value a year (on the spec, every version). */
+    readonly setPotentialValue: (
+      specNo: number,
+      potentialValue: number | null,
+    ) => Effect.Effect<SpecDetail, NotFound>;
     readonly setStatus: (
       ref: SpecRef & { readonly status: SpecStatus; readonly lostReasonCode?: string },
     ) => Effect.Effect<SpecDetail, NotFound | InvalidState | UnknownReference | ValidationFailed>;
@@ -385,7 +390,8 @@ export class SpecRepo extends Context.Service<
             SELECT s.spec_no AS "specNo", v.version_no AS "versionNo",
                    s.latest_version AS "latestVersion", s.customer_code AS "customerCode",
                    c.name AS "customerName", s.archived, v.status,
-                   v.lost_reason_code AS "lostReasonCode", ${designSelect},
+                   v.lost_reason_code AS "lostReasonCode",
+                   s.potential_value::float8 AS "potentialValue", ${designSelect},
                    v.version_reason AS "versionReason", v.created_at AS "createdAt",
                    v.updated_at AS "updatedAt",
                    ${sql.literal(DETAIL_LISTS)}
@@ -431,7 +437,8 @@ export class SpecRepo extends Context.Service<
                st.style_no AS "styleNo", st.flute_code AS "fluteCode",
                v.length_16ths AS "length16ths", v.width_16ths AS "width16ths",
                v.depth_16ths AS "depth16ths", coalesce(m.grade, bm.grade) AS grade,
-               s.archived, s.created_at AS "createdAt"
+               s.archived, s.potential_value::float8 AS "potentialValue",
+               s.created_at AS "createdAt"
       `;
       const summaryJoins = sql`
         FROM specs s
@@ -1316,8 +1323,23 @@ export class SpecRepo extends Context.Service<
         return yield* getSample(input.id);
       });
 
+      const setPotentialValue = Effect.fn("SpecRepo.setPotentialValue")(function* (
+        specNo: number,
+        potentialValue: number | null,
+      ) {
+        const updated = yield* decodeIds(sql`
+          UPDATE specs SET potential_value = ${potentialValue}
+          WHERE spec_no = ${specNo} RETURNING id
+        `);
+        if (updated.length === 0) {
+          return yield* new NotFound({ entity: "Spec", key: String(specNo) });
+        }
+        return yield* get({ specNo });
+      });
+
       return SpecRepo.of({
         list,
+        setPotentialValue,
         searchBySize,
         get,
         create,

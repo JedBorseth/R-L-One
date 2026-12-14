@@ -8,13 +8,18 @@ import { Button } from "@/components/ui/button";
 
 interface QuotesSearch {
   readonly tab?: QuoteTab;
+  /** On the Lost tab: a lost reason code. */
+  readonly reason?: string;
 }
 
 export const Route = createFileRoute("/_staff/quotes/")({
-  validateSearch: (search: Record<string, unknown>): QuotesSearch =>
-    quoteTabs.includes(search.tab as QuoteTab) && search.tab !== "all"
-      ? { tab: search.tab as QuoteTab }
-      : {},
+  validateSearch: (search: Record<string, unknown>): QuotesSearch => {
+    if (!quoteTabs.includes(search.tab as QuoteTab) || search.tab === "all") return {};
+    const tab = search.tab as QuoteTab;
+    return tab === "lost" && typeof search.reason === "string" && search.reason !== ""
+      ? { tab, reason: search.reason }
+      : { tab };
+  },
   component: QuotesPage,
 });
 
@@ -52,6 +57,10 @@ function QuotesPage() {
         <QuoteList
           tab={search.tab ?? "all"}
           onTabChange={(tab) => navigate({ search: tab === "all" ? {} : { tab }, replace: true })}
+          lostReason={search.reason}
+          onLostReasonChange={(reason) =>
+            navigate({ search: reason ? { tab: "lost", reason } : { tab: "lost" }, replace: true })
+          }
           onOpen={(quoteNo) =>
             navigate({ to: "/quotes/$quoteNo", params: { quoteNo: String(quoteNo) } })
           }

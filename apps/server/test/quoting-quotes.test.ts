@@ -339,6 +339,17 @@ const contact = (customerCode: string) =>
 
 const prices = (q: Quote) => q.breaks.map((b) => [b.quantity, b.unitPrice, b.total]);
 
+/** The day `n` weekdays after `day` (ISO dates). */
+const addWeekdays = (day: string, n: number) => {
+  const d = new Date(`${day}T12:00:00Z`);
+  let left = n;
+  while (left > 0) {
+    d.setUTCDate(d.getUTCDate() + 1);
+    if (d.getUTCDay() !== 0 && d.getUTCDay() !== 6) left -= 1;
+  }
+  return d.toISOString().slice(0, 10);
+};
+
 layer(TestLayer)("quote RPCs", (it) => {
   it.effect("reads the settings merged over the defaults and validates changes", () =>
     Effect.gen(function* () {
@@ -656,7 +667,7 @@ layer(TestLayer)("quote RPCs", (it) => {
       const won = yield* rpc.createQuote({ quoteType: "custom", customerCode: ca });
       yield* rpc.setQuoteStatus({ quoteNo: won.quoteNo, status: "won" });
       const lost = yield* rpc.createQuote({ quoteType: "custom", customerCode: ca });
-      yield* rpc.setQuoteStatus({ quoteNo: lost.quoteNo, status: "lost" });
+      yield* rpc.setQuoteStatus({ quoteNo: lost.quoteNo, status: "lost", lostReasonCode: "OTHER" });
 
       // New letters for the customer: its drafts take them at once, the others keep theirs.
       yield* customers.updateCustomer({ code: ca as never, quoteCode: c! });
@@ -868,6 +879,13 @@ layer(TestLayer)("quote RPCs", (it) => {
         .setQuoteStatus({ quoteNo: quote.quoteNo, status: "lost", lostReasonCode: "ZZNOPE" })
         .pipe(Effect.flip);
       expect(badReason).toMatchObject({ _tag: "UnknownReference", field: "lostReasonCode" });
+      const noReason = yield* rpc
+        .setQuoteStatus({ quoteNo: quote.quoteNo, status: "lost" })
+        .pipe(Effect.flip);
+      expect(noReason).toMatchObject({
+        _tag: "InvalidState",
+        message: "Pick why the quote was lost",
+      });
       const lost = yield* rpc.setQuoteStatus({
         quoteNo: quote.quoteNo,
         status: "lost",
@@ -1036,7 +1054,7 @@ layer(TestLayer)("quote RPCs", (it) => {
       // Marking a submitted quote lost clears its pending approval so reopening starts fresh.
       yield* rpc.submitQuote(q).pipe(as(rep));
       const lostWhileSubmitted = yield* rpc
-        .setQuoteStatus({ ...q, status: "lost", note: "Cancelled" })
+        .setQuoteStatus({ ...q, status: "lost", lostReasonCode: "OTHER", note: "Cancelled" })
         .pipe(as(approver));
       expect(lostWhileSubmitted).toMatchObject({ status: "lost", approvalStatus: "none" });
       expect((yield* rpc.withdrawQuote(q).pipe(as(approver), Effect.flip))._tag).toBe(
@@ -1443,7 +1461,11 @@ layer(TestLayer)("quote RPCs", (it) => {
         ["zz@example.com", "other.zz@example.com"],
         ["zz@example.com"],
       ]);
-      yield* rpc.setQuoteStatus({ quoteNo: quote.quoteNo, status: "lost" });
+      yield* rpc.setQuoteStatus({
+        quoteNo: quote.quoteNo,
+        status: "lost",
+        lostReasonCode: "OTHER",
+      });
       const refused = yield* rpc
         .sendQuote({ quoteNo: quote.quoteNo, recipients: ["zz@example.com"] })
         .pipe(Effect.flip);
@@ -1513,6 +1535,164 @@ layer(TestLayer)("quote RPCs", (it) => {
       expect(v3.breaks.some((b) => b.priceOverride)).toBe(false);
       expect(v3.versions.map((v) => v.quoteNo)).toEqual([sent.quoteNo, v2.quoteNo, v3.quoteNo]);
       expect(v3.versions[1]!.status).toBe("sent");
+    }).pipe(withSettings(APPROVAL_OFF)),
+  );
+
+  it.effect("raises one follow-up task per sent quote and closes it when won or lost", () =>
+    Effect.gen(function* () {
+      const rpc = yield* quoteClient;
+      const customers = yield* customerClient;
+      const sql = yield* SqlClient.SqlClient;
+      const customerCode = yield* fixtures.customer();
+      const today = (yield* sql<{ today: string }>`SELECT current_date::text AS today`)[0]!.today;
+      const tasksFor = () =>
+        customers.listCrmTasks({ customerCode: customerCode as never, status: "all" });
+
+      const quote = yield* rpc.createQuote({ quoteType: "custom", customerCode });
+      yield* rpc.saveQuote({ quoteNo: quote.quoteNo, title: "ZZ mailers" });
+      const sent = yield* rpc.sendQuote({ quoteNo: quote.quoteNo, recipients: [] });
+      // Due 3 working days on (Monday to Friday), assigned to the quote's author.
+      expect(sent.followUp).toMatchObject({
+        assignedTo: testUser.email,
+        dueOn: addWeekdays(today, 3),
+      });
+      const [task] = yield* tasksFor();
+      expect(task).toMatchObject({
+        id: sent.followUp!.taskId,
+        taskTypeCode: "T1",
+        quoteNo: sent.quoteNo,
+        quoteReference: sent.reference,
+        notes: `Follow up quote ${sent.reference}: ZZ mailers`,
+        completedAt: null,
+        ratingPct: null,
+      });
+
+      // Sending again keeps the one open task; the rating follows the quote.
+      yield* rpc.sendQuote({ quoteNo: quote.quoteNo, recipients: [] });
+      const rated = yield* rpc.rateQuote({ quoteNo: quote.quoteNo, winRatingPct: 75 });
+      expect(rated.winRatingPct).toBe(75);
+      expect(yield* tasksFor()).toMatchObject([{ id: task!.id, ratingPct: 75 }]);
+
+      // A requote takes the rating, and once sent takes over the open task.
+      const v2 = yield* rpc.requoteQuote({
+        quoteNo: quote.quoteNo,
+        reason: "pricing",
+        prices: "as_sent",
+      });
+      expect(v2).toMatchObject({ winRatingPct: 75, followUp: null });
+      const v2sent = yield* rpc.sendQuote({ quoteNo: v2.quoteNo, recipients: [] });
+      expect(v2sent.followUp?.taskId).toBe(task!.id);
+      expect((yield* rpc.getQuote({ quoteNo: quote.quoteNo })).followUp).toBeNull();
+      expect(yield* tasksFor()).toMatchObject([{ id: task!.id, quoteNo: v2.quoteNo }]);
+
+      // Lost closes it, saying why; a lost quote is no longer rated.
+      const lost = yield* rpc.setQuoteStatus({
+        quoteNo: v2.quoteNo,
+        status: "lost",
+        lostReasonCode: "PRICE",
+      });
+      expect(lost).toMatchObject({ followUp: null, lostReasonCode: "PRICE", lostReason: "Price" });
+      const [closed] = yield* tasksFor();
+      expect(closed!.completedAt).not.toBeNull();
+      expect(closed!.completionNote).toBe(`Quote ${v2.reference} lost: Price`);
+      const notRated = yield* rpc
+        .rateQuote({ quoteNo: v2.quoteNo, winRatingPct: 50 })
+        .pipe(Effect.flip);
+      expect(notRated._tag).toBe("InvalidState");
+
+      // Won closes the follow-up of every version.
+      const other = yield* rpc.createQuote({ quoteType: "custom", customerCode });
+      yield* rpc.sendQuote({ quoteNo: other.quoteNo, recipients: [] });
+      const otherV2 = yield* rpc.requoteQuote({
+        quoteNo: other.quoteNo,
+        reason: "expired",
+        prices: "today",
+      });
+      yield* rpc.setQuoteStatus({ quoteNo: otherV2.quoteNo, status: "won" });
+      const all = yield* tasksFor();
+      expect(all).toHaveLength(2);
+      expect(all.every((t) => t.completedAt !== null)).toBe(true);
+      expect(all.find((t) => t.quoteNo === other.quoteNo)?.completionNote).toBe(
+        `Quote ${otherV2.reference} won`,
+      );
+    }).pipe(withSettings({ ...APPROVAL_OFF, followUpDays: 3, followUpTaskType: "T1" })),
+  );
+
+  it.effect("raises no follow-up when the setting is 0", () =>
+    Effect.gen(function* () {
+      const rpc = yield* quoteClient;
+      const customerCode = yield* fixtures.customer();
+      const quote = yield* rpc.createQuote({ quoteType: "custom", customerCode });
+      const sent = yield* rpc.sendQuote({ quoteNo: quote.quoteNo, recipients: [] });
+      expect(sent.followUp).toBeNull();
+    }).pipe(withSettings({ ...APPROVAL_OFF, followUpDays: 0 })),
+  );
+
+  it.effect("totals the weighted pipeline and lost quotes by reason", () =>
+    Effect.gen(function* () {
+      const rpc = yield* quoteClient;
+      const customerCode = yield* fixtures.customer();
+      const make = () => rpc.createQuote({ quoteType: "custom", customerCode });
+      const send = (quoteNo: number) => rpc.sendQuote({ quoteNo, recipients: [] });
+
+      const a = yield* make();
+      yield* send(a.quoteNo);
+      yield* rpc.rateQuote({ quoteNo: a.quoteNo, winRatingPct: 50 });
+      const b = yield* make();
+      yield* send(b.quoteNo);
+      // A requoted quote counts once, as its newest version.
+      const c = yield* make();
+      yield* send(c.quoteNo);
+      const c2 = yield* rpc.requoteQuote({
+        quoteNo: c.quoteNo,
+        reason: "pricing",
+        prices: "as_sent",
+      });
+      yield* send(c2.quoteNo);
+      yield* rpc.rateQuote({ quoteNo: c2.quoteNo, winRatingPct: 10 });
+      const draft = yield* make();
+      yield* rpc.rateQuote({ quoteNo: draft.quoteNo, winRatingPct: 90 });
+      const lostPrice = yield* make();
+      yield* rpc.setQuoteStatus({
+        quoteNo: lostPrice.quoteNo,
+        status: "lost",
+        lostReasonCode: "PRICE",
+      });
+      const lostPrice2 = yield* make();
+      yield* rpc.setQuoteStatus({
+        quoteNo: lostPrice2.quoteNo,
+        status: "lost",
+        lostReasonCode: "PRICE",
+      });
+      const lostTime = yield* make();
+      yield* rpc.setQuoteStatus({
+        quoteNo: lostTime.quoteNo,
+        status: "lost",
+        lostReasonCode: "LEADTIME",
+      });
+
+      const top = a.topTotal;
+      const summary = yield* rpc.summarizeQuotes({ customerCode });
+      expect(summary.openCount).toBe(3);
+      expect(summary.openValue).toBeCloseTo(top * 3, 2);
+      expect(summary.weightedValue).toBeCloseTo(top * 0.5 + top * 0.1, 2);
+      expect(summary.unratedCount).toBe(1);
+      expect(summary.lostCount).toBe(3);
+      expect(summary.lostByReason.map((r) => [r.lostReasonCode, r.description, r.count])).toEqual([
+        ["PRICE", "Price", 2],
+        ["LEADTIME", "Lead time", 1],
+      ]);
+
+      const byReason = yield* rpc.listQuotes({ customerCode, lostReasonCode: "PRICE" });
+      expect(byReason.map((q) => q.quoteNo).sort()).toEqual(
+        [lostPrice.quoteNo, lostPrice2.quoteNo].sort(),
+      );
+      expect(byReason[0]).toMatchObject({ status: "lost", lostReason: "Price" });
+      const listed = yield* rpc.listQuotes({ customerCode, status: "sent" });
+      expect(listed.find((q) => q.quoteNo === a.quoteNo)?.winRatingPct).toBe(50);
+      expect(
+        (yield* rpc.summarizeQuotes({ customerCode, lostReasonCode: "PRICE" })).lostCount,
+      ).toBe(2);
     }).pipe(withSettings(APPROVAL_OFF)),
   );
 

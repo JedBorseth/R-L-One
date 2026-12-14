@@ -27,6 +27,8 @@ export const SpecHandlers = SpecRpcs.toLayer(
       setSpecRoute: ({ route, ...ref }) => specs.setRoute(ref, route),
       setSpecCharges: ({ charges, ...ref }) => specs.setCharges(ref, charges),
       setSpecStatus: (input) => specs.setStatus(input),
+      setSpecPotentialValue: ({ specNo, potentialValue }) =>
+        specs.setPotentialValue(specNo, potentialValue),
       moveSpec: (input) => specs.move(input),
       archiveSpec: ({ specNo, archived }) => specs.archive(specNo, archived),
       previewSpecArchive: (cutOff) => specs.previewArchive(cutOff),

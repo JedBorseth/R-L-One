@@ -194,6 +194,32 @@ the family with each version's reason and prices, and the quotes list shows "Ver
 A won or lost quote is requoted the same way instead of being reopened (`setQuoteStatus` still
 accepts `draft` for the API).
 
+**CRM** (go-live questionnaire S4; docs/orderline-departures.md, "Quote follow-ups, win
+chance and potential value").
+
+- *Follow-up.* Sending a quote (`sendQuote`, or `setQuoteStatus` to `sent`) raises a CRM task
+  linked to it (`crm_tasks.quote_id`): assigned to the quote's author (else the sender), due
+  `followUpDays` working days (Mon-Fri) later, of type `followUpTaskType` (quoting settings,
+  "Follow-up"; defaults 5 and T1; 0 days raises none). One open follow-up per family: a resend
+  or a sent requote moves the open task to that version. Won (on any version, including by
+  Convert) completes the family's follow-ups; lost completes the quote's, noting the reason.
+  The quote shows its open follow-up (`Quote.followUp`); the CRM screen links the task to it.
+- *Win chance.* `rateQuote` sets `winRatingPct` (0, 10, 20, 25, 33, 50, 66, 75, 80, 90, 100 or
+  none) on a draft or sent quote without touching its locked prices, and copies it to the open
+  follow-up's rating. A requote keeps it. The editor header has the "Win chance" picker; the
+  list a Win column.
+- *Pipeline and lost reasons.* `summarizeQuotes` (any `QuoteFilter`, no list limit) returns the
+  open pipeline (sent quotes not replaced by a requote: count, value at each one's largest
+  break total, value × win chance, how many are unrated) and lost quotes counted by reason. The
+  quotes page shows the weighted pipeline tile; the Lost tab counts lost quotes by reason and
+  filters to one (`QuoteFilter.lostReasonCode`, `?tab=lost&reason=PRICE`).
+- *Lost reasons.* Marking a quote lost needs a `lost_reason` code while any is active
+  (`InvalidState` otherwise), plus an optional note. Every database starts with Price, Lead
+  time, Quality, Lost to competitor, No longer needed and Other; Setup → Codes edits them.
+- *Potential value.* A spec's estimated value a year, CAD (`specs.potential_value`,
+  `setSpecPotentialValue`), shown on the spec screen, the spec list, the customer's specs and
+  summed on the customer record (`Customer.sales.potentialValue`), and on spec CRM tasks.
+
 **Minimum order value.** `minBreakValue` in the quoting settings ("Minimum order value", 0 for
 none) is the least any quantity break is billed: a break whose total is under it is priced at
 the minimum (`applyMinimumPerBreak`, applied after every engine), with a "Minimum order value"

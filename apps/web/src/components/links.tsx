@@ -47,6 +47,15 @@ export function SpecLink({
   );
 }
 
+/** A quote by its number, shown as its reference (CPP0001) when given. */
+export function QuoteLink({ quoteNo, children }: { quoteNo: Key; children?: ReactNode }) {
+  return (
+    <Link to="/quotes/$quoteNo" params={{ quoteNo: String(quoteNo) }} className={linkClass}>
+      {children ?? quoteNo}
+    </Link>
+  );
+}
+
 export function OrderLink({ orderNo, children }: { orderNo: Key; children?: ReactNode }) {
   return (
     <Link to="/orders/$orderNo" params={{ orderNo: String(orderNo) }} className={linkClass}>

@@ -825,6 +825,31 @@ limit beyond the confirmation, and nothing rounds a roll PO up to whole rolls.
 `refusesBeyondOverReceiptTolerance` in `packages/domain/src/Purchasing.ts`;
 `PurchasingRepo.receiveGoods`.
 
+## Quote follow-ups, win chance and potential value
+
+**OrderlineBOX** raises a spec CRM task (default T1, due in 5 days) when a spec is quoted, and
+keeps the chance of winning (0, 10, 20, 25, 33, 50, 66, 75, 80, 90 or 100%) and a read-only
+potential value on that spec task. A lost spec records a lost reason code.
+
+**RL One** (go-live questionnaire S4, 2026-12-14) raises the follow-up when a quote is
+*sent* (`sendQuote`), not when a spec is saved, since quotes are their own records ("Quotes are
+worksheets"). The task links to the quote (`crm_tasks.quote_id`), goes to the quote's author
+(customer reps are reference codes, not users: "People are users"), and falls due
+`followUpDays` working days (Monday to Friday, default 5) later, with the task type in the
+quoting settings (default T1). A resend or a sent requote keeps the one open task, moved to the
+newest version; winning any version completes it, and losing the quote completes it with the
+reason. The chance of winning lives on the quote (`rateQuote`, OrderlineBOX's steps) and is
+copied to its follow-up; the quotes list totals a weighted pipeline from it. Potential value is
+an estimated value a year on the spec itself (`setSpecPotentialValue`), not on a task or a
+version, and the customer record adds up its specs'. Marking a quote lost needs a lost reason
+from the pick list (Setup → Codes, seeded with Price, Lead time, Quality, Lost to competitor,
+No longer needed and Other) plus an optional note.
+
+Why: the owner asked for a follow-up when a quote is sent, a win rating on quotes, potential
+value on specs and lost reasons. A spec version is frozen once approved, so a sales estimate
+that changes with the account belongs on the spec. Lost quotes recorded without a code were
+given the reason their note names, else Other. Migration `20261220230000_quote_crm.sql`.
+
 ## Looked at and kept
 
 - **Despatch note number = invoice number.** One number for both is unusual, but accounting
