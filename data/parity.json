@@ -1082,7 +1082,7 @@
         "apps/web/src/routes/_staff/production/print.tsx"
       ],
       "gaps": [
-        "The job screen cannot edit the job, add, move or delete operations, or complete or cancel the job; it only books production and marks the job sheet printed.",
+        "The job screen cannot edit the job's quantity, due date or notes, re-plan or tick an operation complete, or complete or cancel the job (routing can be changed: add a machine, change a step's machine, remove a step).",
         "Operations have no loaded quantity: marking the job sheet printed does not load the first machine operation, and a booking does not load the next operation, so 'bookable' is not modelled.",
         "A completed works order cannot be reopened (OrderlineBOX's `Complete` toggles back to open and unticks every operation).",
         "Moving an operation to another machine does not re-snap its planned date to the new machine's working calendar.",

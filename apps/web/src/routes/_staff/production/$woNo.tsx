@@ -12,6 +12,7 @@ import {
   FileTextIcon,
   PackageCheckIcon,
   PackageIcon,
+  PlusIcon,
   PrinterIcon,
   SearchXIcon,
   TagIcon,
@@ -30,6 +31,12 @@ import {
   ReceiptsTable,
 } from "@/components/production/job-detail-tables";
 import { OperationRoute } from "@/components/production/operation-route";
+import {
+  AddOperationDialog,
+  ChangeMachineDialog,
+  isRouteEditable,
+  RemoveOperationDialog,
+} from "@/components/production/route-editor";
 import {
   DueLabel,
   describeFailure,
@@ -103,6 +110,9 @@ function JobDetail({ job }: { readonly job: WorksOrder }) {
   const [bookingOp, setBookingOp] = useState<number | null>(null);
   const [bookOpen, setBookOpen] = useState(false);
   const [stockOpen, setStockOpen] = useState(false);
+  const [addOpen, setAddOpen] = useState(false);
+  const [moving, setMoving] = useState<JobOperation | null>(null);
+  const [removing, setRemoving] = useState<JobOperation | null>(null);
   const markPrinted = useAtomSet(markJobSheetPrintedAtom, { mode: "promiseExit" });
   const [printing, setPrinting] = useState(false);
   const outstanding = isOutstanding(job.status);
@@ -190,8 +200,22 @@ function JobDetail({ job }: { readonly job: WorksOrder }) {
           description={`Material in, ${job.operations.length} machine ${job.operations.length === 1 ? "operation" : "operations"}, stock out`}
           className="lg:col-span-2"
           contentClassName="pt-5"
+          action={
+            isRouteEditable(job) && (
+              <Button variant="outline" size="sm" onClick={() => setAddOpen(true)}>
+                <PlusIcon />
+                Add machine
+              </Button>
+            )
+          }
         >
-          <OperationRoute job={job} onBook={openBook} onBookToStock={() => setStockOpen(true)} />
+          <OperationRoute
+            job={job}
+            onBook={openBook}
+            onBookToStock={() => setStockOpen(true)}
+            onChangeMachine={setMoving}
+            onRemove={setRemoving}
+          />
         </Panel>
         <div className="flex flex-col gap-6">
           <Panel title="Special requirements">
@@ -284,6 +308,17 @@ function JobDetail({ job }: { readonly job: WorksOrder }) {
         onOpenChange={setBookOpen}
       />
       <BookToStockDialog job={job} open={stockOpen} onOpenChange={setStockOpen} />
+      <AddOperationDialog job={job} open={addOpen} onOpenChange={setAddOpen} />
+      <ChangeMachineDialog
+        job={job}
+        operation={moving}
+        onOpenChange={(open) => !open && setMoving(null)}
+      />
+      <RemoveOperationDialog
+        job={job}
+        operation={removing}
+        onOpenChange={(open) => !open && setRemoving(null)}
+      />
     </>
   );
 }

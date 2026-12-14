@@ -25,12 +25,15 @@ export const worksOrderQuery = (woNo: number) =>
 export const machineScheduleQuery = (from: IsoDate, to: IsoDate) =>
   RlOneClient.query("machineSchedule", { from, to }, { reactivityKeys: [productionKey] });
 
-/** Machines, for names and board order on the schedule. */
+/** Active machines, for names and board order on the schedule and for a job's route. */
 export const machinesAtom = RlOneClient.query("listMachines", {}, {});
 
 export const bookProductionAtom = RlOneClient.mutation("bookProduction");
 export const bookToStockAtom = RlOneClient.mutation("bookToStock");
 export const markJobSheetPrintedAtom = RlOneClient.mutation("markJobSheetPrinted");
+export const addJobOperationAtom = RlOneClient.mutation("addJobOperation");
+export const updateJobOperationAtom = RlOneClient.mutation("updateJobOperation");
+export const deleteJobOperationAtom = RlOneClient.mutation("deleteJobOperation");
 
 /** What the job sheet prints for one job. */
 export const jobSheetQuery = (woNo: number) =>

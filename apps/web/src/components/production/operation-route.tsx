@@ -1,10 +1,30 @@
+import { useAtomValue } from "@effect/atom-react";
 import type { JobOperation, WorksOrder } from "@rl-one/domain";
-import { CheckIcon, LockIcon, PackageCheckIcon, PackageOpenIcon, PlayIcon } from "lucide-react";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
+import {
+  ArrowRightLeftIcon,
+  CheckIcon,
+  LockIcon,
+  MoreHorizontalIcon,
+  PackageCheckIcon,
+  PackageOpenIcon,
+  PlayIcon,
+  Trash2Icon,
+} from "lucide-react";
+import { useMemo } from "react";
 import { StatusBadge, type Tone } from "@/components/app/page";
 import { Button } from "@/components/ui/button";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import { formatDate, formatInteger, formatNumber, todayIso } from "@/lib/format";
 import { cn } from "@/lib/utils";
+import { machinesAtom } from "@/rpc/production";
 import { isBookable } from "./book-production-dialog";
+import { isOperationEditable, isRouteEditable } from "./route-editor";
 import { Meter } from "./status";
 
 type OpState = "done" | "running" | "planned" | "unplanned";
@@ -34,14 +54,29 @@ export function OperationRoute({
   job,
   onBook,
   onBookToStock,
+  onChangeMachine,
+  onRemove,
 }: {
   readonly job: WorksOrder;
   readonly onBook: (op: JobOperation) => void;
   readonly onBookToStock: () => void;
+  readonly onChangeMachine: (op: JobOperation) => void;
+  readonly onRemove: (op: JobOperation) => void;
 }) {
   const ops = [...job.operations].sort((a, b) => a.seq - b.seq);
   const today = todayIso();
   const canBook = job.status === "open" || job.status === "in_progress";
+  const canEdit = isRouteEditable(job);
+  const machinesResult = useAtomValue(machinesAtom);
+  const machineNames = useMemo(
+    () =>
+      new Map(
+        AsyncResult.isSuccess(machinesResult)
+          ? machinesResult.value.map((m) => [m.code, m.description] as const)
+          : [],
+      ),
+    [machinesResult],
+  );
   return (
     <ol className="relative">
       <MaterialStep job={job} />
@@ -62,7 +97,7 @@ export function OperationRoute({
                   {op.machineCode}
                 </span>
                 <span className="text-sm font-medium">
-                  {op.operationCode ?? "Machine operation"}
+                  {machineNames.get(op.machineCode) ?? op.operationCode ?? "Machine operation"}
                 </span>
                 <StatusBadge tone={tone}>{label}</StatusBadge>
                 {(latePlan || behind) && (
@@ -70,16 +105,37 @@ export function OperationRoute({
                     {behind ? "Behind plan" : "After due date"}
                   </StatusBadge>
                 )}
-                {canBook && isBookable(op) && (
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    className="ml-auto h-7"
-                    onClick={() => onBook(op)}
-                  >
-                    Book
-                  </Button>
-                )}
+                <span className="ml-auto flex items-center gap-1">
+                  {canBook && isBookable(op) && (
+                    <Button variant="ghost" size="sm" className="h-7" onClick={() => onBook(op)}>
+                      Book
+                    </Button>
+                  )}
+                  {canEdit && isOperationEditable(op) && (
+                    <DropdownMenu>
+                      <DropdownMenuTrigger asChild>
+                        <Button
+                          variant="ghost"
+                          size="icon"
+                          className="size-7"
+                          aria-label={`Change step ${op.seq} (${op.machineCode})`}
+                        >
+                          <MoreHorizontalIcon />
+                        </Button>
+                      </DropdownMenuTrigger>
+                      <DropdownMenuContent align="end">
+                        <DropdownMenuItem onSelect={() => onChangeMachine(op)}>
+                          <ArrowRightLeftIcon />
+                          Change machine
+                        </DropdownMenuItem>
+                        <DropdownMenuItem variant="destructive" onSelect={() => onRemove(op)}>
+                          <Trash2Icon />
+                          Remove step
+                        </DropdownMenuItem>
+                      </DropdownMenuContent>
+                    </DropdownMenu>
+                  )}
+                </span>
               </div>
               <div className="text-muted-foreground mt-1 flex flex-wrap gap-x-4 gap-y-0.5 text-xs">
                 <span className="inline-flex items-center gap-1">

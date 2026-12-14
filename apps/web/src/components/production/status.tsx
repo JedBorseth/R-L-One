@@ -124,6 +124,8 @@ export const describeFailure = (exit: Exit.Exit<unknown, unknown>): string => {
         return capitalise(String(e.message ?? "That change isn't allowed right now."));
       case "ValidationFailed":
         return capitalise(String(e.message ?? "Some values aren't valid."));
+      case "AlreadyExists":
+        return "Something already sits at that place on the route. Reload and try again.";
       case "UnknownReference":
         return `Unknown ${String(e.field)
           .replace(/([A-Z])/g, " $1")
