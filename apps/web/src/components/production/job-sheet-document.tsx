@@ -17,7 +17,7 @@ import { cn } from "@/lib/utils";
  *
  * Each docket shows what its job needs: a box its finished shape and slotted blank, a pad
  * or die cut its piece and how many come off the sheet, a partition its slotted strip, a
- * laminated job its face sheet, and a labour (hand work) job its steps rather than the board.
+ * laminated job its layers, and a labour (hand work) job its steps rather than the board.
  */
 
 export const docketLabel: Record<DocketType, string> = {

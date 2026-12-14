@@ -1,12 +1,14 @@
 import type { DocketType, JobSheet } from "@rl-one/domain";
-import type { ReactNode } from "react";
+import { type ReactNode, useId } from "react";
 import { inchText, toMm } from "@/lib/units";
 
 /**
  * Drawings on the job sheet, made from the spec's sizes and scores and kept to scale: the
  * product as the customer sees it (a closed box, an open tray), the flat blank the machines
  * make with its scores and slots, a partition strip with its slots, and how blanks sit on
- * the board sheet. Each drawing sizes itself to the room it gets; labels show inches with
+ * the board sheet. Flat drawings are hatched along the flutes, with the direction in the
+ * caption: flutes run across the corrugator, along the deckle, and a blank's width (the
+ * flap–depth–flap side) lies along the deckle, so a box's flutes run up its sides. Each drawing sizes itself to the room it gets; labels show inches with
  * millimetres beside them.
  */
 
@@ -45,6 +47,7 @@ const FACE_LEFT = "#e2caa4";
 const FACE_RIGHT = "#cfae80";
 const FACE_INSIDE = "#d9bd92";
 const BLANK_FILL = "#f6eddf";
+const FLUTE_LINE = "#dcc7a6";
 const PAPER = "var(--card)";
 const INK = "var(--foreground)";
 const MUTED = "var(--muted-foreground)";
@@ -54,11 +57,14 @@ function Figure({
   caption,
   width,
   height,
+  flute,
   children,
 }: {
   readonly caption: string;
   readonly width: number;
   readonly height: number;
+  /** Which way the flutes run in the drawing, shown after the caption. */
+  readonly flute?: FluteDirection;
   readonly children: ReactNode;
 }) {
   return (
@@ -75,9 +81,60 @@ function Figure({
       >
         {children}
       </svg>
-      <figcaption className="text-muted-foreground mt-0.5 text-[10px]">{caption}</figcaption>
+      <figcaption className="text-muted-foreground mt-0.5 flex flex-wrap items-center justify-center gap-x-1.5 text-[10px]">
+        {caption}
+        {flute && (
+          <span className="text-foreground inline-flex items-center gap-0.5 rounded-sm border px-1 whitespace-nowrap">
+            <svg
+              viewBox="0 0 10 10"
+              aria-hidden="true"
+              className="size-2.5"
+              style={flute === "horizontal" ? { transform: "rotate(90deg)" } : undefined}
+            >
+              <path
+                d="M5 0.3 L8.6 4 H6.2 V6 H8.6 L5 9.7 L1.4 6 H3.8 V4 H1.4 Z"
+                fill="currentColor"
+              />
+            </svg>
+            Flute direction
+          </span>
+        )}
+      </figcaption>
     </figure>
   );
+}
+
+type FluteDirection = "vertical" | "horizontal";
+
+/**
+ * A board fill hatched along the flutes, for the flat drawings: `defs` goes inside the
+ * figure's svg and `fill` on the shapes.
+ */
+function useFluteFill(direction: FluteDirection) {
+  const id = `flute-${useId().replace(/[^a-zA-Z0-9_-]/g, "")}`;
+  const vertical = direction === "vertical";
+  const gap = 4.5;
+  const defs = (
+    <defs>
+      <pattern
+        id={id}
+        patternUnits="userSpaceOnUse"
+        width={vertical ? gap : 10}
+        height={vertical ? 10 : gap}
+      >
+        <rect width={vertical ? gap : 10} height={vertical ? 10 : gap} fill={BLANK_FILL} />
+        <line
+          x1={vertical ? gap / 2 : 0}
+          x2={vertical ? gap / 2 : 10}
+          y1={vertical ? 0 : gap / 2}
+          y2={vertical ? 10 : gap / 2}
+          stroke={FLUTE_LINE}
+          strokeWidth={0.6}
+        />
+      </pattern>
+    </defs>
+  );
+  return { fill: `url(#${id})`, defs, direction };
 }
 
 /** "19 1/8″" with " 486" (mm) after it, centred on (x, y). */
@@ -105,6 +162,7 @@ function Dim({
       fontSize={small ? 8.5 : 10}
       transform={rotate ? `rotate(-90 ${x} ${y})` : undefined}
       fill={INK}
+      {...halo}
     >
       <tspan fontWeight={600}>{inchText(size)}″</tspan>
       <tspan fill={MUTED} fontSize={small ? 7.5 : 8.5}>
@@ -311,6 +369,9 @@ const plan = (
   };
 };
 
+/** A paper-coloured outline behind text drawn over the hatched board. */
+const halo = { stroke: PAPER, strokeWidth: 3, paintOrder: "stroke" } as const;
+
 const scoreStyle = { stroke: INK, strokeWidth: 0.9, strokeDasharray: "4 3" } as const;
 const cutStyle = { stroke: INK, strokeWidth: 1.4 } as const;
 
@@ -370,6 +431,7 @@ function PartLabels({
  * with a slot down each flap between panels.
  */
 export function SlottedBlank({ sheet }: { readonly sheet: JobSheet }) {
+  const flute = useFluteFill("vertical");
   const bl = sheet.blankLength16ths;
   const bw = sheet.blankWidth16ths;
   const cross = usableParts(sheet.crossScores16ths, bl);
@@ -408,10 +470,12 @@ export function SlottedBlank({ sheet }: { readonly sheet: JobSheet }) {
       caption="Blank, printed side up: scores dashed, slots cut"
       width={p.width}
       height={p.height}
+      flute={flute.direction}
     >
+      {flute.defs}
       <polygon
         points={outline.map(([x = 0, y = 0]) => `${X(x)},${Y(y)}`).join(" ")}
-        fill={BLANK_FILL}
+        fill={flute.fill}
         {...cutStyle}
       />
       {/* Mill scores across the panels; cross scores down the body. */}
@@ -451,6 +515,7 @@ export function SlottedBlank({ sheet }: { readonly sheet: JobSheet }) {
 
 /** A die-cut tray's blank: the floor in the middle, a wall each side, corners folded in. */
 export function TrayBlank({ sheet }: { readonly sheet: JobSheet }) {
+  const flute = useFluteFill("vertical");
   const bl = sheet.blankLength16ths;
   const bw = sheet.blankWidth16ths;
   const dx = (bl - sheet.length16ths) / 2;
@@ -470,8 +535,10 @@ export function TrayBlank({ sheet }: { readonly sheet: JobSheet }) {
       caption={`Blank: floor, walls and corners${sheet.dieRef ? ` · die ${sheet.dieRef}` : ""}`}
       width={p.width}
       height={p.height}
+      flute={flute.direction}
     >
-      <rect x={X(0)} y={Y(0)} width={bl * p.k} height={bw * p.k} fill={BLANK_FILL} {...cutStyle} />
+      {flute.defs}
+      <rect x={X(0)} y={Y(0)} width={bl * p.k} height={bw * p.k} fill={flute.fill} {...cutStyle} />
       {[dx, bl - dx].map((x) => (
         <line key={`x${x}`} x1={X(x)} x2={X(x)} y1={Y(0)} y2={Y(bw)} {...scoreStyle} />
       ))}
@@ -493,10 +560,10 @@ export function TrayBlank({ sheet }: { readonly sheet: JobSheet }) {
           />
         );
       })}
-      <text x={X(bl / 2)} y={Y(bw / 2) - 7} textAnchor="middle" fontSize={9} fill={MUTED}>
+      <text x={X(bl / 2)} y={Y(bw / 2) - 7} textAnchor="middle" fontSize={9} fill={MUTED} {...halo}>
         Floor
       </text>
-      <text x={X(bl / 2)} y={Y(bw / 2) + 7} textAnchor="middle" fontSize={10} fill={INK}>
+      <text x={X(bl / 2)} y={Y(bw / 2) + 7} textAnchor="middle" fontSize={10} fill={INK} {...halo}>
         <tspan fontWeight={600}>
           {inchText(sheet.length16ths)}″ × {inchText(sheet.width16ths)}″
         </tspan>
@@ -509,14 +576,16 @@ export function TrayBlank({ sheet }: { readonly sheet: JobSheet }) {
 
 /** Any other die-cut blank: its outline, size and die. */
 export function DieCutBlank({ sheet }: { readonly sheet: JobSheet }) {
+  const flute = useFluteFill("vertical");
   const bl = sheet.blankLength16ths;
   const bw = sheet.blankWidth16ths;
   if (bl <= 0 || bw <= 0) return null;
   const p = plan(bl, bw, { left: 24, right: 12, top: 10, bottom: 22 }, 360, 170);
   const inset = Math.min(bl, bw) * 0.12 * p.k;
   return (
-    <Figure caption="Die-cut blank" width={p.width} height={p.height}>
-      <rect x={p.x0} y={p.y0} width={bl * p.k} height={bw * p.k} fill={BLANK_FILL} {...cutStyle} />
+    <Figure caption="Die-cut blank" width={p.width} height={p.height} flute={flute.direction}>
+      {flute.defs}
+      <rect x={p.x0} y={p.y0} width={bl * p.k} height={bw * p.k} fill={flute.fill} {...cutStyle} />
       <rect
         x={p.x0 + inset}
         y={p.y0 + inset}
@@ -534,6 +603,7 @@ export function DieCutBlank({ sheet }: { readonly sheet: JobSheet }) {
         fontSize={11}
         fontWeight={600}
         fill={INK}
+        {...halo}
       >
         {sheet.dieRef ? `Die ${sheet.dieRef}` : "Die cut"}
       </text>
@@ -544,13 +614,20 @@ export function DieCutBlank({ sheet }: { readonly sheet: JobSheet }) {
 
 /** A blank with no scores to draw: its outline and size. */
 export function PlainBlank({ sheet }: { readonly sheet: JobSheet }) {
+  const flute = useFluteFill("vertical");
   const bl = sheet.blankLength16ths;
   const bw = sheet.blankWidth16ths;
   if (bl <= 0 || bw <= 0) return null;
   const p = plan(bl, bw, { left: 24, right: 12, top: 10, bottom: 22 }, 360, 170);
   return (
-    <Figure caption="Blank (no scores on the spec)" width={p.width} height={p.height}>
-      <rect x={p.x0} y={p.y0} width={bl * p.k} height={bw * p.k} fill={BLANK_FILL} {...cutStyle} />
+    <Figure
+      caption="Blank (no scores on the spec)"
+      width={p.width}
+      height={p.height}
+      flute={flute.direction}
+    >
+      {flute.defs}
+      <rect x={p.x0} y={p.y0} width={bl * p.k} height={bw * p.k} fill={flute.fill} {...cutStyle} />
       <OverallDims p={p} w={bl} h={bw} />
     </Figure>
   );
@@ -558,6 +635,7 @@ export function PlainBlank({ sheet }: { readonly sheet: JobSheet }) {
 
 /** A pad or layer sheet: its size, and any scores across it. */
 export function PadDrawing({ sheet }: { readonly sheet: JobSheet }) {
+  const flute = useFluteFill("vertical");
   const l = sheet.length16ths || sheet.blankLength16ths;
   const w = sheet.width16ths || sheet.blankWidth16ths;
   if (l <= 0 || w <= 0) return null;
@@ -573,8 +651,9 @@ export function PadDrawing({ sheet }: { readonly sheet: JobSheet }) {
   const X = (v: number) => p.x0 + v * p.k;
   const Y = (v: number) => p.y0 + v * p.k;
   return (
-    <Figure caption="One pad" width={p.width} height={p.height}>
-      <rect x={X(0)} y={Y(0)} width={l * p.k} height={w * p.k} fill={BLANK_FILL} {...cutStyle} />
+    <Figure caption="One pad" width={p.width} height={p.height} flute={flute.direction}>
+      {flute.defs}
+      <rect x={X(0)} y={Y(0)} width={l * p.k} height={w * p.k} fill={flute.fill} {...cutStyle} />
       {scoreLines(cross).map((x) => (
         <line key={`x${x}`} x1={X(x)} x2={X(x)} y1={Y(0)} y2={Y(w)} {...scoreStyle} />
       ))}
@@ -593,6 +672,7 @@ export function PadDrawing({ sheet }: { readonly sheet: JobSheet }) {
  * position so the crossing strips slide together.
  */
 export function PartitionStrip({ sheet }: { readonly sheet: JobSheet }) {
+  const flute = useFluteFill("vertical");
   const l = sheet.length16ths || sheet.blankLength16ths;
   const h = sheet.width16ths || sheet.blankWidth16ths;
   if (l <= 0 || h <= 0) return null;
@@ -610,8 +690,10 @@ export function PartitionStrip({ sheet }: { readonly sheet: JobSheet }) {
       }
       width={p.width}
       height={p.height}
+      flute={flute.direction}
     >
-      <rect x={X(0)} y={Y(0)} width={l * p.k} height={h * p.k} fill={BLANK_FILL} {...cutStyle} />
+      {flute.defs}
+      <rect x={X(0)} y={Y(0)} width={l * p.k} height={h * p.k} fill={flute.fill} {...cutStyle} />
       {scoreLines(slots).map((x) => (
         <rect
           key={x}
@@ -632,6 +714,7 @@ export function PartitionStrip({ sheet }: { readonly sheet: JobSheet }) {
 
 /** How the blanks sit on the board sheet, number out deckle × chop, with the trim. */
 export function SheetLayout({ sheet }: { readonly sheet: JobSheet }) {
+  const flute = useFluteFill("horizontal");
   const board = sheet.board;
   if (!board || board.sheetDeckle16ths <= 0 || board.sheetChop16ths <= 0) return null;
   const across = Math.max(1, sheet.numberOutDeckle);
@@ -649,7 +732,9 @@ export function SheetLayout({ sheet }: { readonly sheet: JobSheet }) {
       caption={`Board sheet: ${across} × ${down} = ${across * down} out`}
       width={p.width}
       height={p.height}
+      flute={flute.direction}
     >
+      {flute.defs}
       <rect
         x={p.x0}
         y={p.y0}
@@ -669,13 +754,63 @@ export function SheetLayout({ sheet }: { readonly sheet: JobSheet }) {
             y={p.y0 + (oy + row * bl) * p.k}
             width={bw * p.k}
             height={bl * p.k}
-            fill={BLANK_FILL}
+            fill={flute.fill}
             stroke={INK}
             strokeWidth={1.1}
           />
         );
       })}
       <OverallDims p={p} w={deckle} h={chop} />
+    </Figure>
+  );
+}
+
+/** The layers of a laminated job, side on: face sheet, adhesive, then the corrugated board. */
+export function LaminateLayers({ sheet }: { readonly sheet: JobSheet }) {
+  const board = [sheet.board?.grade, sheet.fluteCode ? `${sheet.fluteCode} flute` : null]
+    .filter(Boolean)
+    .join(" · ");
+  const width = 250;
+  const height = 110;
+  const layers = [
+    { label: "Printed face sheet", h: 12, fill: FACE_RIGHT, flute: false },
+    { label: "Adhesive", h: 5, fill: "#ebe6df", flute: false },
+    { label: board ? `Board: ${board}` : "Corrugated board", h: 30, fill: BLANK_FILL, flute: true },
+  ];
+  let y = 14;
+  return (
+    <Figure caption="Laminated, face sheet up" width={width} height={height}>
+      {layers.map((layer) => {
+        const top = y;
+        y += layer.h + 6;
+        return (
+          <g key={layer.label}>
+            <rect
+              x={8}
+              y={top}
+              width={84}
+              height={layer.h}
+              fill={layer.fill}
+              stroke={INK}
+              strokeWidth={1}
+            />
+            {layer.flute && (
+              <path
+                d={Array.from({ length: 8 }, (_, i) => {
+                  const x = 8 + i * 10.25;
+                  return `${i === 0 ? "M" : "L"}${x},${top + layer.h - 3} Q${x + 2.5},${top + 3} ${x + 5},${top + 3} T${x + 10},${top + layer.h - 3}`;
+                }).join(" ")}
+                fill="none"
+                stroke={INK}
+                strokeWidth={0.9}
+              />
+            )}
+            <text x={100} y={top + layer.h / 2} dominantBaseline="middle" fontSize={9.5} fill={INK}>
+              {layer.label}
+            </text>
+          </g>
+        );
+      })}
     </Figure>
   );
 }
@@ -699,9 +834,11 @@ export function DocketDrawings({
     if (manyUp) figures.push(<SheetLayout key="sheet" sheet={sheet} />);
   } else if (shape === "flat") {
     figures.push(<PadDrawing key="pad" sheet={sheet} />);
+    if (docket === "laminated") figures.push(<LaminateLayers key="layers" sheet={sheet} />);
     figures.push(<SheetLayout key="sheet" sheet={sheet} />);
   } else {
     figures.push(<ProductSketch key="product" sheet={sheet} open={shape === "tray"} />);
+    if (docket === "laminated") figures.push(<LaminateLayers key="layers" sheet={sheet} />);
     if (docket !== "labour") {
       figures.push(
         shape === "tray" ? (

@@ -33,6 +33,7 @@ test("prints a job sheet in inches and millimetres and records the print", async
   // A box docket draws the finished box and its slotted blank, to scale.
   await expect(sheet.getByRole("img", { name: "Finished box" })).toBeVisible();
   await expect(sheet.getByRole("img", { name: /^Blank, printed side up/ })).toBeVisible();
+  await expect(sheet.getByText("Flute direction").first()).toBeVisible();
   // Planning figures and addresses stay on screen; an empty notes box is left out.
   await expect(sheet).not.toContainText("Run/h");
   await expect(sheet).not.toContainText("Deliver to");
@@ -48,8 +49,7 @@ test("prints a job sheet in inches and millimetres and records the print", async
   await expect(sheet.getByRole("img", { name: /^Partition strip/ })).toBeVisible();
   await page.getByRole("combobox", { name: "Docket layout" }).click();
   await page.getByRole("option", { name: "Laminated docket" }).click();
-  await expect(sheet.getByText("Laminated docket")).toBeVisible();
-  await expect(sheet).toContainText("Face sheet");
+  await expect(sheet.getByRole("img", { name: "Laminated, face sheet up" })).toBeVisible();
 
   await page.getByRole("button", { name: "Print", exact: true }).click();
   await expect(page.getByText(`Job sheet for job ${woNo} marked printed`)).toBeVisible();
