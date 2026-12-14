@@ -189,6 +189,12 @@ function DespatchDetailView({ despatch: d }: { readonly despatch: DespatchDetail
                         <p className="text-muted-foreground max-w-64 truncate text-xs">
                           {l.description}
                         </p>
+                        {l.callOff && (
+                          <p className="text-muted-foreground text-xs">
+                            Call-off {l.callOff.seq}
+                            {l.callOff.reference && ` · ${l.callOff.reference}`}
+                          </p>
+                        )}
                       </td>
                       <td className="text-right">
                         <p className="font-medium tabular">{formatNumber(l.quantity)}</p>

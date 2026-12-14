@@ -1,3 +1,4 @@
+import { CallOffRpcs } from "./CallOff.ts";
 import { CustomerRpcs } from "./Customer.ts";
 import { DespatchRpcs } from "./Despatch.ts";
 import { EstimatingRpcs } from "./Estimating.ts";
@@ -30,6 +31,7 @@ export const RlOneRpcs = ReferenceRpcs.merge(
   EstimatingRpcs,
   SpecRpcs,
   SalesOrderRpcs,
+  CallOffRpcs,
   ProductionRpcs,
   ProductionReportRpcs,
   PurchasingRpcs,

@@ -51,6 +51,14 @@ export const DespatchableLine = Schema.Struct({
   allocatedStock: Schema.Number,
   /** On open pallets of the part not allocated to any job. */
   freeStock: Schema.Number,
+  /**
+   * The call-off instalment this row is for. A line with a call-off schedule shows one row
+   * per instalment still to deliver, with that instalment's date as `dueOn` and its
+   * balance (capped at the line's) as `outstanding`; a line without one shows one row.
+   */
+  callOffId: Schema.NullOr(RowId),
+  callOffSeq: Schema.NullOr(Schema.Int),
+  callOffReference: Schema.NullOr(Schema.String),
 });
 export type DespatchableLine = typeof DespatchableLine.Type;
 
@@ -74,6 +82,11 @@ export const DespatchLineInput = Schema.Struct({
   quantity: Positive,
   /** Close the order line even if less than outstanding ships. */
   completeLine: Schema.optionalKey(Schema.Boolean),
+  /**
+   * The call-off instalment this delivers. Omit for a line with a schedule to deliver its
+   * earliest instalment still outstanding.
+   */
+  callOffId: Schema.optionalKey(RowId),
   /**
    * Pallets to take the stock from; their quantities must add up to `quantity`. Omit to
    * take the line's job pallets first, then free pallets of the part, oldest first.
@@ -117,6 +130,10 @@ export const DespatchLine = Schema.Struct({
   quantity: Schema.Number,
   /** This despatch closed the order line. */
   completeLine: Schema.Boolean,
+  /** The call-off instalment delivered, if the line has a schedule. */
+  callOff: Schema.NullOr(
+    Schema.Struct({ id: RowId, seq: Schema.Int, dueOn: IsoDate, reference: Schema.String }),
+  ),
   pallets: Schema.Array(DespatchPallet),
 });
 export type DespatchLine = typeof DespatchLine.Type;

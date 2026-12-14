@@ -128,7 +128,7 @@ Old programs: `PCKt001` and its sub-screens (`a`, `d`, `dr`, `dcp`, `f`, `x`, `d
 | `previewSpecArchive`, `archiveOldSpecs` | Archive specs not ordered since a date, optionally one customer's (`PCKs020`): preview, then archive the previewed list. |
 | `listSpecEvents` | A spec's history of copies, moves, archiving and restoring. |
 | `listSpecSamples`, `createSpecSample`, `replySpecSample` | Sample requests and replies. |
-| `listCustomerPrices`, `setCustomerPriceBands`, `listCustomerPriceHistory` | Per-customer price bands for a part, with a reasoned history. |
+| `listCustomerPrices`, `setCustomerPriceBands`, `listCustomerPriceHistory` | Per-customer price bands for a part, with a reasoned history. A list can name one of the customer's delivery addresses: a deliver-to price (`PCKt001dd`), which orders delivered there use before the default list. |
 
 ### Sales orders: `SalesOrderRpcs`
 
@@ -164,6 +164,16 @@ token rules.
 | `createStatusLink` | A new link for an order (not cancelled) or a customer, with an optional last day; returns the token once. |
 | `revokeStatusLink` | Turn a link off for good. |
 | `getOrderStatus` | Customers, no sign-in: the token's order (or the customer's open orders) with each line's description, quantity ordered and shipped, progress, ETA and shipment dates. No prices, costs, notes or names. |
+
+### Call-off schedules: `CallOffRpcs`
+
+Old program: `PCKt001es` (delivery schedule / call-offs). Brought into phase 1 by the go-live
+questionnaire (S6, 2026-12-14); [sales.md](sales.md) describes the rules.
+
+| RPC | What |
+| --- | --- |
+| `listCallOffs` | The call-off schedules of an order's lines: each instalment's date, quantity, reference, despatched and outstanding, and the line's scheduled, unscheduled and remaining balances. |
+| `setCallOffs` | Enter or amend a line's whole schedule: within the line's quantity, never below what an instalment has despatched. |
 
 ### Production: `ProductionRpcs`
 
@@ -266,8 +276,8 @@ Old programs: `PCKt004`, `PCKt009`, `SOPe017`, `SOPe018`, `PCKm012`, `PCKe013`, 
 
 | RPC | What |
 | --- | --- |
-| `listDespatchableLines` | Open order lines with their job's stock and the part's free stock (delivery requirements). |
-| `createDespatch` | Ship lines of one customer on one note; takes stock from pallets, closes lines, invoices goods and order charges with tax (the delivery address's tax code, else the account's), all in one transaction. On-stop customers are refused. |
+| `listDespatchableLines` | Open order lines with their job's stock and the part's free stock (delivery requirements); a line with a call-off schedule shows one row per instalment still to deliver, on its date. |
+| `createDespatch` | Ship lines of one customer on one note; takes stock from pallets, closes lines, invoices goods and order charges with tax (the delivery address's tax code, else the account's), all in one transaction. On-stop customers are refused. A line with a call-off schedule records the instalment delivered (the one named, else its earliest outstanding). |
 | `cancelDespatch` | Undo a despatch whose invoice is still pending: stock back, invoice void. |
 | `listDespatches`, `getDespatch` | Despatch history and one note: what the bill of lading prints (sold-to and ship-to addresses, delivery instructions, lines with ordered and shipped quantities and pallets). |
 | `listInvoices`, `getInvoice` | Invoices and credit notes by customer, type, status, date; one with what it prints (addresses, terms, price units, and tax by component). |
@@ -371,7 +381,7 @@ the functional specs, or depends on something Phase 1 lays down.
 - **Global price changes** (`PCKs005`, `PCKs021`, `PCKs010`, `PCKm004`, `PCKs008`, `PCKm011`)
   and import costs (`PCKm009`, `PCKm010`).
 - **Origination** (`PCKt001o`: tooling cost and charge per spec), spec cost history and
-  price audit (`PCKt001c`), deliver-to prices, board special prices, partition calculator,
+  price audit (`PCKt001c`), board special prices, partition calculator,
   supplier quote requests (`PCKt001dq`, `PCKp023`, `PCKp026`), bought-in components on specs
   (`PCKt001db`).
 - **Spec drafts** (suspend/resume of an unsaved working copy) and `PCKs004` bulk delete
@@ -382,8 +392,7 @@ the functional specs, or depends on something Phase 1 lays down.
 **Sales**
 
 - **Customer portal** (`PCKt022`, `PCKt023`, `PCKm029`): off at RL; build only if wanted.
-- **Pro-forma orders and approval** (`PCKt021`), **call-off delivery schedules**
-  (`PCKt001es`), **multi-component orders**.
+- **Pro-forma orders and approval** (`PCKt021`), **multi-component orders**.
 - **Raising the job's board PO from Create Order** in the same call: Phase 1 raises it with
   `createPurchaseOrder` linked to the works order.
 

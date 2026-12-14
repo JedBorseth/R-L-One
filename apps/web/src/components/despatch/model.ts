@@ -23,6 +23,8 @@ export interface ReadyRow {
   readonly customerCode: string;
   readonly customerName: string;
   readonly orderRef: string;
+  /** "Call-off 2 · REL-1" for an instalment of a call-off schedule, else null. */
+  readonly callOffLabel: string | null;
   readonly partNo: string;
   readonly description: string;
   readonly customerPo: string;
@@ -53,10 +55,18 @@ export function buildReadyRows(
     const days = daysBetween(today, line.dueOn);
     return {
       line,
-      id: String(line.salesOrderLineId),
+      // A line with a call-off schedule has one row per instalment.
+      id:
+        line.callOffId === null
+          ? String(line.salesOrderLineId)
+          : `${line.salesOrderLineId}-${line.callOffId}`,
       customerCode: line.customerCode,
       customerName: line.customerName,
       orderRef: `${line.orderNo}/${line.lineNo}`,
+      callOffLabel:
+        line.callOffSeq === null
+          ? null
+          : `Call-off ${line.callOffSeq}${line.callOffReference ? ` · ${line.callOffReference}` : ""}`,
       partNo: line.partNo,
       description: line.description,
       customerPo: line.customerPo,

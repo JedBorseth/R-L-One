@@ -341,7 +341,9 @@
       "rpcs": [
         "listDeliveryAddresses",
         "createDeliveryAddress",
-        "updateDeliveryAddress"
+        "updateDeliveryAddress",
+        "listCustomerPrices",
+        "setCustomerPriceBands"
       ],
       "screens": [
         "apps/web/src/routes/_staff/customers/index.tsx",
@@ -352,7 +354,8 @@
         "Delivery addresses have no Short Name (`shortname`, 12) field."
       ],
       "e2e": [
-        "apps/e2e/tests/customers.spec.ts"
+        "apps/e2e/tests/customers.spec.ts",
+        "apps/e2e/tests/deliver-to-prices.spec.ts"
       ]
     },
     "POPm004": {
@@ -692,14 +695,16 @@
         "Manual scores per component (`PCKt001ds`, up to three components) are not stored: a spec version has one set of mill and cross scores, set through the API.",
         "Additional charges carry a single price instead of an amount per quantity break (PCKt001dcp multi-price, which RL uses).",
         "Specs lack hand holes, the second component's blank and number out (`dimwidth2`/`dimlength2`/`nodecal2`), and the packing fields: labels per pallet, straps, max pallet height, overhang, shrink wrap, shroud and Fix Pallet Qty.",
-        "Ordering a bought-in spec does not raise its supplier PO (40xxx) in the same transaction, as PCKt001ebp does."
+        "Ordering a bought-in spec does not raise its supplier PO (40xxx) in the same transaction, as PCKt001ebp does.",
+        "Deliver-to prices have no margin, allowance, recost and approve step (`PCKt015a` from `PCKt001dd`); they are set like customer price bands, with a reason in the history."
       ],
-      "notes": "Menu entries Specifications and Archived Specifications. Customer special prices (PCKt001dx/dxa: price bands per customer part, edited on Customer prices and the customer's Prices tab) and Create Order (PCKt001eb) are sub-screens of this program. Copy to the same or another customer, move to another customer (PCKs022), archive and restore one spec, and bulk archive by date (PCKs020) are on the spec page and the catalogue; each is kept in the spec's history. Only approved and live specs can be ordered, on the owner's word (go-live questionnaire Q5, 2026-12-14). Each quantity break can carry a minimum order value; order entry refuses a line below the minimum of the break it falls in unless someone accepts it, which is recorded on the line (go-live questionnaire Q6, 2026-12-14). A first order is priced from the spec's break for its quantity and repeats from the customer's price bands, both raised by customer increases (go-live questionnaire Q2, 2026-12-14).",
+      "notes": "Menu entries Specifications and Archived Specifications. Customer special prices (PCKt001dx/dxa: price bands per customer part, edited on Customer prices and the customer's Prices tab), deliver-to prices (PCKt001dd/dda: price bands per delivery address, brought into phase 1 by the go-live questionnaire S6, 2026-12-14; edited on the same screens and from the delivery address) and Create Order (PCKt001eb) are sub-screens of this program. Copy to the same or another customer, move to another customer (PCKs022), archive and restore one spec, and bulk archive by date (PCKs020) are on the spec page and the catalogue; each is kept in the spec's history. Only approved and live specs can be ordered, on the owner's word (go-live questionnaire Q5, 2026-12-14). Each quantity break can carry a minimum order value; order entry refuses a line below the minimum of the break it falls in unless someone accepts it, which is recorded on the line (go-live questionnaire Q6, 2026-12-14). A first order is priced from the spec's break for its quantity and repeats from the customer's price bands, both raised by customer increases (go-live questionnaire Q2, 2026-12-14).",
       "e2e": [
         "apps/e2e/tests/specs.spec.ts",
         "apps/e2e/tests/customer-prices.spec.ts",
         "apps/e2e/tests/spec-cleanup.spec.ts",
-        "apps/e2e/tests/price-increases.spec.ts"
+        "apps/e2e/tests/price-increases.spec.ts",
+        "apps/e2e/tests/deliver-to-prices.spec.ts"
       ]
     },
     "PCKe006": {
@@ -919,7 +924,8 @@
         "The 'Despatch Note Not Printed' and 'Despatch Not Confirmed' report types need draft despatch notes (left for later)."
       ],
       "e2e": [
-        "apps/e2e/tests/despatch.spec.ts"
+        "apps/e2e/tests/despatch.spec.ts",
+        "apps/e2e/tests/call-offs.spec.ts"
       ]
     },
     "SOPe011": {
@@ -1336,7 +1342,9 @@
         "getOrderAcknowledgement",
         "markOrderAcknowledgementSent",
         "orderBookSummary",
-        "rollBackOrderLinePrices"
+        "rollBackOrderLinePrices",
+        "listCallOffs",
+        "setCallOffs"
       ],
       "screens": [
         "apps/web/src/routes/_staff/orders/index.tsx",
@@ -1353,9 +1361,10 @@
       "e2e": [
         "apps/e2e/tests/orders.spec.ts",
         "apps/e2e/tests/order-acknowledgement.spec.ts",
-        "apps/e2e/tests/price-increases.spec.ts"
+        "apps/e2e/tests/price-increases.spec.ts",
+        "apps/e2e/tests/call-offs.spec.ts"
       ],
-      "notes": "Changing a line's price never changes the customer's price bands or the spec's breaks, where OrderlineBOX asks 'Update Customer Special Price?' (go-live questionnaire Q3, 2026-12-14). A line priced at a customer increase can be rolled back to the pre-increase price, with who, when and why shown on the line (go-live questionnaire Q7, 2026-12-14)."
+      "notes": "Changing a line's price never changes the customer's price bands or the spec's breaks, where OrderlineBOX asks 'Update Customer Special Price?' (go-live questionnaire Q3, 2026-12-14). A line priced at a customer increase can be rolled back to the pre-increase price, with who, when and why shown on the line (go-live questionnaire Q7, 2026-12-14). Call-off delivery schedules (PCKt001es: dated instalments per line) were brought into phase 1 by the go-live questionnaire (S6, 2026-12-14): the order page's Call-off schedules panel; docs/sales.md has the rules."
     },
     "PCKt018": {
       "area": "purchasing",
@@ -1417,7 +1426,8 @@
       ],
       "e2e": [
         "apps/e2e/tests/despatch.spec.ts",
-        "apps/e2e/tests/despatch-note.spec.ts"
+        "apps/e2e/tests/despatch-note.spec.ts",
+        "apps/e2e/tests/call-offs.spec.ts"
       ]
     },
     "PCKt009": {
@@ -1843,7 +1853,7 @@
       ],
       "gaps": [
         "A quotation is printed from the browser and emailed from the sender's own mailbox: RL One logs each send (recipients, note, prices as sent) but sends no email itself and stores no PDF (PCKz002).",
-                "Quote approvers are set by staff email in quoting settings; approval is not tied to permitted users (PCKs026)."
+        "Quote approvers are set by staff email in quoting settings; approval is not tied to permitted users (PCKs026)."
       ],
       "notes": "Moved to phase-1 on the owner's request (2026-12-12): build the quoting of the owner's earlier app rl-erp into RL One (docs/quoting.md). Quote numbers are the customer's three letters + one shared sequence (CPP0001), as rl-erp numbers them (docs/orderline-departures.md, \"Quote numbers\"). Ported through rl-erp CONTRACT-10 round 24, except rl-erp's chipboard roll purchase orders by the ton (docs/quoting.md, Rounds ported)."
     },

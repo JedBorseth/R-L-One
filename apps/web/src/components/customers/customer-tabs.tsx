@@ -40,6 +40,7 @@ import {
   useDataTable,
 } from "@/components/data-table/data-table";
 import { createDataTableColumns } from "@/components/data-table/features";
+import { AddressPricesButton } from "@/components/prices/address-prices-dialog";
 import {
   formatDate,
   formatDue,
@@ -644,12 +645,15 @@ function AddressCard({ address: a }: { readonly address: DeliveryAddress }) {
           </span>
           <h3 className="truncate text-sm font-semibold">{a.name || "Unnamed address"}</h3>
         </div>
-        {a.isDefault && (
-          <StatusBadge tone="brand">
-            <StarIcon className="-ml-0.5 size-3" />
-            Default
-          </StatusBadge>
-        )}
+        <div className="flex shrink-0 items-center gap-1">
+          <AddressPricesButton address={a} />
+          {a.isDefault && (
+            <StatusBadge tone="brand">
+              <StarIcon className="-ml-0.5 size-3" />
+              Default
+            </StatusBadge>
+          )}
+        </div>
       </div>
       <address className="text-muted-foreground text-[13px] leading-relaxed not-italic">
         {a.addressLines.filter(Boolean).map((line) => (

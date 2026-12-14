@@ -112,6 +112,7 @@ function CreateDespatchBody({
           lines: rows.map((r, i) => ({
             salesOrderLineId: r.line.salesOrderLineId,
             quantity: value.quantities[i] ?? 0,
+            ...(r.line.callOffId === null ? {} : { callOffId: r.line.callOffId }),
           })),
           ...(sharedAddress ? { deliveryAddressId: sharedAddress } : {}),
           ...(value.haulier.trim() ? { haulier: value.haulier.trim() } : {}),
@@ -168,7 +169,7 @@ function CreateDespatchBody({
                       <span className="font-mono text-xs">{r.partNo}</span>
                     </div>
                     <p className="text-muted-foreground max-w-56 truncate text-xs">
-                      {r.description}
+                      {r.callOffLabel ? `${r.callOffLabel} · ${r.description}` : r.description}
                     </p>
                   </td>
                   <td className="text-muted-foreground text-right tabular">

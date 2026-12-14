@@ -3,7 +3,7 @@ import { type Column, DataTable } from "@/components/data-table";
 import { CustomerLink, PartLink } from "@/components/links";
 import { StatusBadge } from "@/components/status-badge";
 import { dateTime, price, qty, text } from "@/lib/format";
-import { EditPricesButton } from "./edit-prices-dialog";
+import { DeliverToPriceButton, deliverToLabel, EditPricesButton } from "./edit-prices-dialog";
 
 const customerColumn: Column<CustomerPrice> = {
   header: "Customer",
@@ -13,6 +13,15 @@ const customerColumn: Column<CustomerPrice> = {
 const priceColumns: ReadonlyArray<Column<CustomerPrice>> = [
   { header: "Part", cell: (p) => <PartLink partId={p.partId}>{p.partNo}</PartLink> },
   { header: "Customer part", cell: (p) => text(p.customerPartNo) },
+  {
+    header: "Deliver to",
+    cell: (p) =>
+      p.deliveryAddressId === null ? (
+        <span className="text-muted-foreground">Default</span>
+      ) : (
+        deliverToLabel(p)
+      ),
+  },
   { header: "Description", cell: (p) => text(p.description), className: "max-w-xs truncate" },
   { header: "Currency", cell: (p) => p.currencyCode },
   {
@@ -26,7 +35,12 @@ const priceColumns: ReadonlyArray<Column<CustomerPrice>> = [
   { header: "Live", cell: (p) => <StatusBadge status={p.live ? "live" : "inactive"} /> },
   {
     header: <span className="sr-only">Actions</span>,
-    cell: (p) => <EditPricesButton price={p} />,
+    cell: (p) => (
+      <div className="flex justify-end gap-1">
+        <EditPricesButton price={p} />
+        {p.deliveryAddressId === null && <DeliverToPriceButton price={p} />}
+      </div>
+    ),
     className: "w-0 text-right",
   },
 ];
@@ -59,6 +73,15 @@ const historyColumns: ReadonlyArray<Column<CustomerPriceChange>> = [
   { header: "Customer", cell: (c) => <CustomerLink code={c.customerCode} /> },
   { header: "Part", cell: (c) => c.partNo },
   { header: "Customer part", cell: (c) => text(c.customerPartNo) },
+  {
+    header: "Deliver to",
+    cell: (c) =>
+      c.deliveryAddressNumber === null ? (
+        <span className="text-muted-foreground">Default</span>
+      ) : (
+        `#${c.deliveryAddressNumber}`
+      ),
+  },
   { header: "From qty", cell: (c) => qty(c.fromQty), numeric: true },
   { header: "Old price", cell: (c) => price(c.oldPrice), numeric: true },
   { header: "New price", cell: (c) => price(c.newPrice), numeric: true },

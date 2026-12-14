@@ -20,6 +20,7 @@ import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 import { InvoiceStore } from "../invoicing/InvoiceStore.ts";
+import { CALL_OFF_DESPATCHED } from "../sales/CallOffRepo.ts";
 import { actorId } from "../shared/Actor.ts";
 import { decodeJsonRows, jsonRows } from "../shared/JsonRows.ts";
 import { Sequences } from "../shared/Sequences.ts";
@@ -54,6 +55,10 @@ const LINE_SELECT = `
          sol.due_on::text AS "dueOn", sol.quantity::float8 AS "orderedQty",
          dl.quantity::float8 AS quantity,
          dl.complete_line AS "completeLine",
+         CASE WHEN co.id IS NULL THEN NULL
+              ELSE json_build_object('id', co.id, 'seq', co.seq, 'dueOn', co.due_on::text,
+                                     'reference', co.reference)
+         END AS "callOff",
          coalesce((SELECT json_agg(json_build_object('palletId', dp.pallet_id,
                                                      'quantity', dp.quantity::float8)
                                    ORDER BY dp.pallet_id)
@@ -63,7 +68,8 @@ const LINE_SELECT = `
   JOIN sales_order_lines sol ON sol.id = dl.sales_order_line_id
   JOIN sales_orders so ON so.order_no = sol.order_no
   JOIN parts p ON p.id = dl.part_id
-  LEFT JOIN spec_versions v ON v.id = p.spec_version_id`;
+  LEFT JOIN spec_versions v ON v.id = p.spec_version_id
+  LEFT JOIN sales_order_call_offs co ON co.id = dl.call_off_id`;
 
 const decodeDespatchable = Schema.decodeUnknownEffect(Schema.Array(DespatchableLine));
 const decodeSummaries = Schema.decodeUnknownEffect(Schema.Array(DespatchSummary));
@@ -113,6 +119,15 @@ const OrderLineRow = Schema.Struct({
 });
 type OrderLineRow = typeof OrderLineRow.Type;
 const decodeOrderLines = Schema.decodeUnknownEffect(Schema.Array(OrderLineRow));
+
+const OpenCallOff = Schema.Struct({
+  id: Schema.Int,
+  lineId: Schema.Int,
+  seq: Schema.Int,
+  reference: Schema.String,
+  outstanding: Schema.Number,
+});
+const decodeOpenCallOffs = Schema.decodeUnknownEffect(Schema.Array(OpenCallOff));
 
 const PalletCandidate = Schema.Struct({ id: Schema.Int, quantity: Schema.Number });
 const decodeCandidates = Schema.decodeUnknownEffect(Schema.Array(PalletCandidate));
@@ -184,7 +199,12 @@ export class DespatchService extends Context.Service<
           ...(input.customerCode === undefined
             ? []
             : [sql`so.customer_code = ${input.customerCode}`]),
-          ...(input.dueTo === undefined ? [] : [sql`sol.due_on <= ${input.dueTo}::date`]),
+          ...(input.dueTo === undefined
+            ? []
+            : [sql`coalesce(co.due_on, sol.due_on) <= ${input.dueTo}::date`]),
+          // A line with a call-off schedule shows its instalments still to deliver instead.
+          sql`(co.id IS NOT NULL OR NOT EXISTS (SELECT 1 FROM sales_order_call_offs x
+                                                  WHERE x.sales_order_line_id = sol.id))`,
         ];
         const stockFilter =
           input.includeWithoutStock === true
@@ -198,25 +218,36 @@ export class DespatchService extends Context.Service<
                    so.delivery_address_id AS "deliveryAddressId", sol.part_id AS "partId",
                    p.part_no AS "partNo",
                    coalesce(nullif(sol.description, ''), p.description) AS description,
-                   sol.due_on::text AS "dueOn", sol.quantity::float8 AS quantity,
+                   coalesce(co.due_on, sol.due_on)::text AS "dueOn",
+                   sol.quantity::float8 AS quantity,
                    sol.despatched_qty::float8 AS "despatchedQty",
-                   (sol.quantity - sol.despatched_qty)::float8 AS outstanding,
+                   (CASE WHEN co.id IS NULL THEN sol.quantity - sol.despatched_qty
+                         ELSE greatest(least(co.outstanding, sol.quantity - sol.despatched_qty), 0)
+                    END)::float8 AS outstanding,
                    wo.wo_no AS "worksOrderNo",
                    coalesce((SELECT sum(pa.quantity) FROM pallets pa
                              WHERE pa.works_order_no = wo.wo_no AND pa.part_id = sol.part_id
                                AND pa.quantity > 0), 0)::float8 AS "allocatedStock",
                    coalesce((SELECT sum(pa.quantity) FROM pallets pa
                              WHERE pa.part_id = sol.part_id AND pa.works_order_no IS NULL
-                               AND pa.quantity > 0), 0)::float8 AS "freeStock"
+                               AND pa.quantity > 0), 0)::float8 AS "freeStock",
+                   co.id AS "callOffId", co.seq AS "callOffSeq",
+                   co.reference AS "callOffReference"
             FROM sales_order_lines sol
             JOIN sales_orders so ON so.order_no = sol.order_no
             JOIN customers c ON c.code = so.customer_code
             JOIN parts p ON p.id = sol.part_id
             LEFT JOIN works_orders wo ON wo.sales_order_line_id = sol.id
+            LEFT JOIN LATERAL (
+              SELECT co.id, co.seq, co.due_on, co.reference, co.quantity - d.qty AS outstanding
+              FROM sales_order_call_offs co
+              CROSS JOIN LATERAL (SELECT ${sql.literal(CALL_OFF_DESPATCHED)} AS qty) d
+              WHERE co.sales_order_line_id = sol.id AND co.quantity > d.qty
+            ) co ON true
             WHERE ${sql.and(filters)}
           ) l
           WHERE ${stockFilter}
-          ORDER BY l."dueOn", l."orderNo", l."lineNo"
+          ORDER BY l."dueOn", l."orderNo", l."lineNo", l."callOffSeq"
           LIMIT ${Math.min(input.limit ?? 100, 500)} OFFSET ${input.offset ?? 0}
         `.pipe(
           Effect.flatMap(decodeDespatchable),
@@ -449,6 +480,36 @@ export class DespatchService extends Context.Service<
                 FOR UPDATE OF sol
               `.pipe(Effect.flatMap(decodeOrderLines), Effect.orDie);
               const byId = new Map(orderLines.map((line) => [line.id, line]));
+
+              // Call-off instalments still to deliver, earliest first, for the lines with a
+              // schedule (go-live questionnaire S6, 2026-12-14).
+              const openCallOffs = yield* sql`
+                SELECT co.id, co.sales_order_line_id AS "lineId", co.seq, co.reference,
+                       (co.quantity - ${sql.literal(CALL_OFF_DESPATCHED)})::float8 AS outstanding
+                FROM sales_order_call_offs co
+                WHERE co.sales_order_line_id IN ${sql.in(ids)}
+                ORDER BY co.sales_order_line_id, co.due_on, co.seq
+                FOR UPDATE OF co
+              `.pipe(Effect.flatMap(decodeOpenCallOffs), Effect.orDie);
+              const callOffFor = new Map<number, (typeof openCallOffs)[number] | null>();
+              for (const request of input.lines) {
+                const ofLine = openCallOffs.filter((c) => c.lineId === request.salesOrderLineId);
+                if (request.callOffId !== undefined) {
+                  const chosen = ofLine.find((c) => c.id === request.callOffId);
+                  if (!chosen) {
+                    return yield* new ValidationFailed({
+                      message: `Call-off ${request.callOffId} is not on order line ${request.salesOrderLineId}`,
+                    });
+                  }
+                  callOffFor.set(request.salesOrderLineId, chosen);
+                } else {
+                  callOffFor.set(
+                    request.salesOrderLineId,
+                    ofLine.find((c) => c.outstanding > 0) ?? null,
+                  );
+                }
+              }
+
               for (const request of input.lines) {
                 const line = byId.get(request.salesOrderLineId);
                 if (!line || line.customerCode !== customer.code || line.status !== "open") {
@@ -481,16 +542,19 @@ export class DespatchService extends Context.Service<
                 despatchLineId: number;
                 line: OrderLineRow;
                 quantity: number;
+                callOff: (typeof openCallOffs)[number] | null;
               }> = [];
               for (const request of input.lines) {
                 const line = byId.get(request.salesOrderLineId)!;
                 const closes =
                   request.completeLine === true ||
                   cents(line.despatchedQty) + cents(request.quantity) >= cents(line.quantity);
+                const callOff = callOffFor.get(line.id) ?? null;
                 const [despatchLine] = yield* sql`
                   INSERT INTO despatch_lines (despatch_no, sales_order_line_id, part_id, quantity,
-                                              complete_line)
-                  VALUES (${despatchNo}, ${line.id}, ${line.partId}, ${request.quantity}, ${closes})
+                                              complete_line, call_off_id)
+                  VALUES (${despatchNo}, ${line.id}, ${line.partId}, ${request.quantity}, ${closes},
+                          ${callOff?.id ?? null})
                   RETURNING id
                 `.pipe(
                   Effect.flatMap(
@@ -509,6 +573,7 @@ export class DespatchService extends Context.Service<
                   despatchLineId: despatchLine!.id,
                   line,
                   quantity: request.quantity,
+                  callOff,
                 });
               }
 
@@ -540,14 +605,18 @@ export class DespatchService extends Context.Service<
                 returnGoods: false,
               });
               let lineNo = 0;
-              for (const { despatchLineId, line, quantity } of shipped) {
+              for (const { despatchLineId, line, quantity, callOff } of shipped) {
                 yield* invoices.insertLine({
                   invoiceId,
                   lineNo: ++lineNo,
                   salesOrderLineId: line.id,
                   despatchLineId,
                   partId: line.partId,
-                  description: line.description,
+                  // The customer matches an instalment's invoice to its call-off reference.
+                  description:
+                    callOff === null
+                      ? line.description
+                      : `${line.description} (call-off ${callOff.reference || callOff.seq})`,
                   quantity,
                   price: line.price,
                   priceUnitCode: line.priceUnitCode,
