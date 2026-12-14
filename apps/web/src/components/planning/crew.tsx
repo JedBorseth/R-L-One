@@ -1,0 +1,153 @@
+import type { CrewAssignment, ReferenceCode } from "@rl-one/domain";
+import { CheckIcon, UserPlusIcon, UsersIcon } from "lucide-react";
+import { useState } from "react";
+import {
+  Command,
+  CommandEmpty,
+  CommandGroup,
+  CommandInput,
+  CommandItem,
+  CommandList,
+} from "@/components/ui/command";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
+import { initials } from "@/lib/format";
+import { cn } from "@/lib/utils";
+
+/** An operator's name for the board: the code's description, else the code. */
+export const operatorName = (op: ReferenceCode) => op.description.trim() || op.code;
+
+/**
+ * A machine's crew for the week in its row header: who is on it, against the crew the
+ * machine needs, and a picker to change it.
+ */
+export function CrewSummary({
+  machineCode,
+  crew,
+  crewNeeded,
+  week,
+  operators,
+  onChange,
+  busy,
+}: {
+  readonly machineCode: string;
+  /** This machine's assignments. */
+  readonly crew: ReadonlyArray<CrewAssignment>;
+  readonly crewNeeded: number;
+  /** Every assignment of the week, to say who is on another machine. */
+  readonly week: ReadonlyArray<CrewAssignment>;
+  readonly operators: ReadonlyArray<ReferenceCode>;
+  readonly onChange: (operatorCodes: ReadonlyArray<string>) => void;
+  readonly busy: boolean;
+}) {
+  const [open, setOpen] = useState(false);
+  const short = crewNeeded > 0 && crew.length < crewNeeded;
+  const chosen = new Set(crew.map((c) => c.operatorCode));
+  const elsewhere = new Map<string, Array<string>>();
+  for (const a of week) {
+    if (a.machineCode === machineCode) continue;
+    const list = elsewhere.get(a.operatorCode) ?? [];
+    list.push(a.machineCode);
+    elsewhere.set(a.operatorCode, list);
+  }
+
+  const toggle = (code: string) => {
+    const next = chosen.has(code)
+      ? crew.map((c) => c.operatorCode).filter((c) => c !== code)
+      : [...crew.map((c) => c.operatorCode), code];
+    onChange(next);
+  };
+
+  return (
+    <div className="flex flex-wrap items-center gap-1">
+      {crew.map((c) => {
+        const also = elsewhere.get(c.operatorCode);
+        return (
+          <Tooltip key={c.operatorCode}>
+            <TooltipTrigger asChild>
+              <span
+                className={cn(
+                  "inline-flex h-5 items-center gap-1 rounded-full border px-1.5 text-[10.5px] font-medium",
+                  also ? "border-warning/50 bg-warning-soft text-warning-ink" : "bg-muted/60",
+                )}
+              >
+                <span className="bg-foreground/80 text-background inline-flex size-3.5 items-center justify-center rounded-full text-[8px] font-semibold">
+                  {initials(c.operatorName)}
+                </span>
+                <span className="max-w-20 truncate">{c.operatorName.split(" ")[0]}</span>
+              </span>
+            </TooltipTrigger>
+            <TooltipContent side="right">
+              {c.operatorName}
+              {also ? ` · also on ${also.join(", ")} this week` : ""}
+            </TooltipContent>
+          </Tooltip>
+        );
+      })}
+      <Popover open={open} onOpenChange={setOpen}>
+        <PopoverTrigger asChild>
+          <button
+            type="button"
+            aria-label={`Crew for ${machineCode}`}
+            disabled={busy}
+            className={cn(
+              "inline-flex h-5 items-center gap-1 rounded-full border border-dashed px-1.5 text-[10.5px] font-medium transition-colors",
+              short
+                ? "border-critical/50 text-critical-ink hover:bg-critical-soft"
+                : "text-muted-foreground hover:text-foreground hover:bg-muted",
+            )}
+          >
+            {crew.length === 0 ? (
+              <UserPlusIcon className="size-3" />
+            ) : (
+              <UsersIcon className="size-3" />
+            )}
+            {crewNeeded > 0
+              ? `${crew.length}/${crewNeeded}`
+              : crew.length === 0
+                ? "Crew"
+                : crew.length}
+          </button>
+        </PopoverTrigger>
+        <PopoverContent align="start" className="w-64 p-0">
+          <Command>
+            <CommandInput placeholder="Find an operator…" />
+            <CommandList>
+              <CommandEmpty>No operators. Add them under Setup → Codes (operator).</CommandEmpty>
+              <CommandGroup
+                heading={`${machineCode} crew · needs ${crewNeeded || "no set number"}`}
+              >
+                {operators.map((op) => {
+                  const on = chosen.has(op.code);
+                  const also = elsewhere.get(op.code);
+                  return (
+                    <CommandItem
+                      key={op.code}
+                      value={`${op.code} ${operatorName(op)}`}
+                      onSelect={() => toggle(op.code)}
+                    >
+                      <span
+                        className={cn(
+                          "flex size-4 items-center justify-center rounded-sm border",
+                          on && "bg-primary text-primary-foreground border-primary",
+                        )}
+                      >
+                        {on && <CheckIcon className="size-3" />}
+                      </span>
+                      <span className="flex-1 truncate">{operatorName(op)}</span>
+                      {also && (
+                        <span className="text-muted-foreground text-[11px]">
+                          on {also.join(", ")}
+                        </span>
+                      )}
+                    </CommandItem>
+                  );
+                })}
+              </CommandGroup>
+            </CommandList>
+          </Command>
+        </PopoverContent>
+      </Popover>
+    </div>
+  );
+}

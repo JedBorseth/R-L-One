@@ -1,0 +1,434 @@
+import { expect, layer } from "@effect/vitest";
+import { type IsoDate, ProductionRpcs, type WeekCrew } from "@rl-one/domain";
+import * as Effect from "effect/Effect";
+import { RpcTest } from "effect/rpc";
+import * as SqlClient from "effect/sql/SqlClient";
+import { addDays } from "../src/production/Calendar.ts";
+import { ProductionHandlers } from "../src/production/handlers.ts";
+import { fixtures, testLayer, testUser, zz } from "./support.ts";
+
+const day = (s: string) => s as IsoDate;
+
+/** A fresh stock job for 1000 routed over `machines`, due Thursday 2033-03-03. */
+const stockJob = (machines: ReadonlyArray<string>) =>
+  Effect.gen(function* () {
+    const client = yield* RpcTest.makeClient(ProductionRpcs);
+    const customerCode = yield* fixtures.customer();
+    const spec = yield* fixtures.spec(customerCode, { machines });
+    const partId = yield* fixtures.finishedPart(spec.specVersionId, customerCode);
+    const job = yield* client.createStockWorksOrder({
+      partId,
+      quantity: 1000,
+      dueOn: day("2033-03-03"),
+    });
+    return { client, job, ops: job.operations };
+  });
+
+/** A fresh machine with the given standards and planning fields. */
+const machine = (fields: {
+  resource?: string;
+  operationCode?: string;
+  setupMinutes?: number;
+  runSpeed?: number;
+  operators?: number;
+  planningSeq?: number;
+}) =>
+  Effect.gen(function* () {
+    const sql = yield* SqlClient.SqlClient;
+    const code = yield* fixtures.machine();
+    yield* sql`
+      UPDATE machines
+      SET planning_resource_code = ${fields.resource ?? null},
+          operation_code = ${fields.operationCode ?? null},
+          setup_minutes = ${fields.setupMinutes ?? 30}, run_speed = ${fields.runSpeed ?? 1000},
+          operators = ${fields.operators ?? 2}, planning_seq = ${fields.planningSeq ?? 0}
+      WHERE code = ${code}
+    `;
+    return code;
+  });
+
+/** The run order of a day's operations among `ids`: [id, sequence_on_day]. */
+const runOrder = (ids: ReadonlyArray<number>) =>
+  Effect.gen(function* () {
+    const sql = yield* SqlClient.SqlClient;
+    const rows = yield* sql<{ id: number; seq: number | null; plannedOn: string | null }>`
+      SELECT id, sequence_on_day AS seq, planned_on::text AS "plannedOn" FROM job_operations
+      WHERE id IN ${sql.in(ids)} ORDER BY sequence_on_day NULLS LAST, id
+    `;
+    return rows.map((r) => [r.id, r.seq, r.plannedOn]);
+  });
+
+/** A random Monday well in the future, so repeated runs do not share a week. */
+const randomMonday = () => day(addDays("2035-01-01", 7 * Math.floor(Math.random() * 5000)));
+
+layer(testLayer(ProductionHandlers))("planning board RPCs", (it) => {
+  it.effect("lists a new job's operations as unplanned, with the operation before each", () =>
+    Effect.gen(function* () {
+      const m1 = yield* fixtures.machine();
+      const m2 = yield* fixtures.machine();
+      const { client, job, ops } = yield* stockJob([m1, m2]);
+      expect(ops.map((o) => o.plannedOn)).toEqual([null, null]);
+      expect(job.plannedOn).toBeNull();
+      expect(job.nextMachineCode).toBe(m1);
+
+      const mine = <A extends { woNo: number }>(rows: ReadonlyArray<A>) =>
+        rows.filter((r) => r.woNo === job.woNo);
+      const drawer = mine(yield* client.unplannedOperations());
+      expect(drawer).toHaveLength(2);
+      expect(drawer[0]).toMatchObject({
+        operationId: ops[0]!.id,
+        seq: 20,
+        machineCode: m1,
+        plannedQty: 1000,
+        remainingQty: 1000,
+        estimatedHours: 2.5,
+        jobStatus: "open",
+        jobDueOn: "2033-03-03",
+        jobSheetPrinted: false,
+        previousMachineCode: null,
+        previousPlannedOn: null,
+      });
+      expect(drawer[1]).toMatchObject({
+        seq: 30,
+        machineCode: m2,
+        previousMachineCode: m1,
+        previousPlannedOn: null,
+      });
+
+      yield* client.markJobSheetPrinted({ woNo: job.woNo });
+      yield* client.planOperation({ operationId: ops[0]!.id, plannedOn: day("2033-03-03") });
+      const after = mine(yield* client.unplannedOperations());
+      expect(after.map((o) => [o.seq, o.previousPlannedOn, o.jobSheetPrinted])).toEqual([
+        [30, "2033-03-03", true],
+      ]);
+
+      // The schedule shows the operation before each one too.
+      yield* client.planOperation({ operationId: ops[1]!.id, plannedOn: day("2033-03-04") });
+      const scheduled = [];
+      for (const machineCode of [m1, m2]) {
+        const schedule = yield* client.machineSchedule({
+          machineCode,
+          from: day("2033-03-03"),
+          to: day("2033-03-04"),
+        });
+        scheduled.push(...mine(schedule.operations));
+      }
+      expect(
+        scheduled.map((o) => [o.machineCode, o.previousMachineCode, o.previousPlannedOn]),
+      ).toEqual([
+        [m1, null, null],
+        [m2, m1, "2033-03-03"],
+      ]);
+      // A finished operation no longer comes first.
+      yield* client.completeOperation({ operationId: ops[0]!.id });
+      const later = yield* client.machineSchedule({
+        machineCode: m2,
+        from: day("2033-03-04"),
+        to: day("2033-03-04"),
+      });
+      expect(mine(later.operations).map((o) => o.previousMachineCode)).toEqual([null]);
+      expect(mine(yield* client.unplannedOperations())).toEqual([]);
+    }),
+  );
+
+  it.effect("moves operations into a day's run order across a planning resource", () =>
+    Effect.gen(function* () {
+      const resource = yield* machine({});
+      const a = yield* machine({ resource });
+      const b = yield* machine({ resource, setupMinutes: 60, runSpeed: 500, operators: 3 });
+      const jobA = yield* stockJob([a]);
+      const jobB = yield* stockJob([b]);
+      const jobC = yield* stockJob([a]);
+      const [opA, opB, opC] = [jobA.ops[0]!.id, jobB.ops[0]!.id, jobC.ops[0]!.id];
+      const { client } = jobA;
+      const monday = day("2033-05-02");
+
+      yield* client.moveOperation({ operationId: opA, plannedOn: monday });
+      yield* client.moveOperation({ operationId: opB, plannedOn: monday });
+      expect(yield* runOrder([opA, opB, opC])).toEqual([
+        [opA, 1, monday],
+        [opB, 2, monday],
+        [opC, null, null],
+      ]);
+      // First in the day's order, across both machines of the resource.
+      const moved = yield* client.moveOperation({
+        operationId: opC,
+        plannedOn: monday,
+        position: 0,
+      });
+      expect(moved.map((o) => [o.id, o.plannedOn, o.sequenceOnDay])).toEqual([[opC, monday, 1]]);
+      expect(yield* runOrder([opA, opB, opC])).toEqual([
+        [opC, 1, monday],
+        [opA, 2, monday],
+        [opB, 3, monday],
+      ]);
+      // Within the day; a position past the end goes last.
+      yield* client.moveOperation({ operationId: opC, plannedOn: monday, position: 1 });
+      expect((yield* runOrder([opA, opB, opC])).map((r) => r[0])).toEqual([opA, opC, opB]);
+      yield* client.moveOperation({ operationId: opA, plannedOn: monday, position: 99 });
+      expect(yield* runOrder([opA, opB, opC])).toEqual([
+        [opC, 1, monday],
+        [opB, 2, monday],
+        [opA, 3, monday],
+      ]);
+
+      // To the other machine of the resource, which brings its standards; Saturday snaps
+      // to Monday.
+      const switched = yield* client.moveOperation({
+        operationId: opA,
+        machineCode: b,
+        plannedOn: day("2033-05-07"),
+      });
+      expect(switched[0]).toMatchObject({
+        machineCode: b,
+        plannedOn: "2033-05-09",
+        sequenceOnDay: 1,
+        setupMinutes: 60,
+        runSpeed: 500,
+        operators: 3,
+      });
+    }),
+  );
+
+  it.effect("changes machine only to one that runs the operation, before any bookings", () =>
+    Effect.gen(function* () {
+      const sql = yield* SqlClient.SqlClient;
+      const cut = yield* fixtures.referenceCode("operation_code", zz("OP"));
+      const print = yield* fixtures.referenceCode("operation_code", zz("OP"));
+      const m1 = yield* machine({ operationCode: cut });
+      const m3 = yield* machine({
+        operationCode: cut,
+        setupMinutes: 45,
+        runSpeed: 2000,
+        operators: 3,
+      });
+      const m4 = yield* machine({ operationCode: print });
+      const retired = yield* machine({ operationCode: cut });
+      yield* sql`UPDATE machines SET active = false WHERE code = ${retired}`;
+      const m5 = yield* machine({});
+      const { client, ops } = yield* stockJob([m1, m5]);
+      const [first, second] = [ops[0]!, ops[1]!];
+      expect(first.operationCode).toBe(cut);
+
+      // The later operation is planned first; moving the first past it pushes it on.
+      yield* client.planOperation({ operationId: second.id, plannedOn: day("2033-06-01") });
+      const moved = yield* client.moveOperation({
+        operationId: first.id,
+        machineCode: m3,
+        plannedOn: day("2033-06-03"),
+      });
+      expect(moved.map((o) => [o.machineCode, o.plannedOn])).toEqual([
+        [m3, "2033-06-03"],
+        [m5, "2033-06-06"],
+      ]);
+      expect(moved[0]).toMatchObject({
+        operationCode: cut,
+        setupMinutes: 45,
+        runSpeed: 2000,
+        operators: 3,
+      });
+
+      const otherOperation = yield* client
+        .moveOperation({ operationId: first.id, machineCode: m4, plannedOn: day("2033-06-03") })
+        .pipe(Effect.flip);
+      expect(otherOperation).toMatchObject({
+        _tag: "ValidationFailed",
+        message: `${m4} does not run ${cut} operations`,
+      });
+      const notInUse = yield* client
+        .moveOperation({
+          operationId: first.id,
+          machineCode: retired,
+          plannedOn: day("2033-06-03"),
+        })
+        .pipe(Effect.flip);
+      expect(notInUse._tag).toBe("ValidationFailed");
+      const unknown = yield* client
+        .moveOperation({
+          operationId: first.id,
+          machineCode: "ZZNONE",
+          plannedOn: day("2033-06-03"),
+        })
+        .pipe(Effect.flip);
+      expect(unknown._tag).toBe("ValidationFailed");
+
+      yield* client.bookProduction({ operationId: first.id, goodQty: 5 });
+      const booked = yield* client
+        .moveOperation({ operationId: first.id, machineCode: m1, plannedOn: day("2033-06-03") })
+        .pipe(Effect.flip);
+      expect(booked._tag).toBe("InvalidState");
+      // A booked operation can still move day on its own machine.
+      const later = yield* client.moveOperation({
+        operationId: first.id,
+        machineCode: m3,
+        plannedOn: day("2033-06-08"),
+      });
+      expect(later.map((o) => o.plannedOn)).toEqual(["2033-06-08", "2033-06-09"]);
+    }),
+  );
+
+  it.effect("unplans an operation back to the drawer", () =>
+    Effect.gen(function* () {
+      const m1 = yield* fixtures.machine();
+      const m2 = yield* fixtures.machine();
+      const { client, job, ops } = yield* stockJob([m1, m2]);
+      yield* client.planOperation({
+        operationId: ops[0]!.id,
+        plannedOn: day("2033-03-03"),
+        sequenceOnDay: 4,
+        lock: true,
+      });
+      const unplanned = yield* client.unplanOperation({ operationId: ops[0]!.id });
+      expect(unplanned[0]).toMatchObject({
+        plannedOn: null,
+        sequenceOnDay: null,
+        dateLocked: false,
+      });
+      const drawer = (yield* client.unplannedOperations()).filter((o) => o.woNo === job.woNo);
+      expect(drawer.map((o) => o.operationId)).toEqual([ops[0]!.id, ops[1]!.id]);
+
+      const missing = yield* client
+        .unplanOperation({ operationId: 2_000_000_000 })
+        .pipe(Effect.flip);
+      expect(missing._tag).toBe("NotFound");
+      const missingMove = yield* client
+        .moveOperation({ operationId: 2_000_000_000, plannedOn: day("2033-03-03") })
+        .pipe(Effect.flip);
+      expect(missingMove._tag).toBe("NotFound");
+
+      yield* client.completeOperation({ operationId: ops[0]!.id });
+      const complete = yield* client.unplanOperation({ operationId: ops[0]!.id }).pipe(Effect.flip);
+      expect(complete._tag).toBe("InvalidState");
+      const completeMove = yield* client
+        .moveOperation({ operationId: ops[0]!.id, plannedOn: day("2033-03-03") })
+        .pipe(Effect.flip);
+      expect(completeMove._tag).toBe("InvalidState");
+
+      const other = yield* stockJob([m1]);
+      yield* client.cancelWorksOrder({ woNo: other.job.woNo });
+      const cancelled = yield* client
+        .unplanOperation({ operationId: other.ops[0]!.id })
+        .pipe(Effect.flip);
+      expect(cancelled._tag).toBe("InvalidState");
+      const cancelledMove = yield* client
+        .moveOperation({ operationId: other.ops[0]!.id, plannedOn: day("2033-03-03") })
+        .pipe(Effect.flip);
+      expect(cancelledMove._tag).toBe("InvalidState");
+      // A cancelled job's operations are not in the drawer.
+      const all = yield* client.unplannedOperations();
+      expect(all.some((o) => o.woNo === other.job.woNo)).toBe(false);
+    }),
+  );
+
+  it.effect("keeps a weekly crew per machine and copies it to another week", () =>
+    Effect.gen(function* () {
+      const sql = yield* SqlClient.SqlClient;
+      const client = yield* RpcTest.makeClient(ProductionRpcs);
+      const week = randomMonday();
+      const nextWeek = addDays(week, 7);
+      const press = yield* machine({ planningSeq: 2 });
+      const folder = yield* machine({ planningSeq: 1 });
+      const old = yield* machine({ planningSeq: 3 });
+      const ann = yield* fixtures.referenceCode("operator", zz("OP"));
+      const bob = yield* fixtures.referenceCode("operator", zz("OP"));
+      const cy = zz("OP");
+      yield* sql`
+        INSERT INTO reference_codes (kind, code, description) VALUES ('operator', ${cy}, '')
+      `;
+      const ours = (crew: WeekCrew) =>
+        crew.assignments
+          .filter((a) => [press, folder, old].includes(a.machineCode))
+          .map((a) => [a.machineCode, a.operatorCode]);
+
+      const set = yield* client.setMachineCrew({
+        weekOf: week,
+        machineCode: press,
+        operatorCodes: [ann, bob, ann],
+      });
+      expect(set.weekOf).toBe(week);
+      expect(ours(set).sort()).toEqual(
+        [
+          [press, ann],
+          [press, bob],
+        ].sort(),
+      );
+      expect(set.assignments.find((a) => a.operatorCode === ann)!.operatorName).toBe(
+        "Test operator",
+      );
+      const [stamp] = yield* sql<{ createdBy: string }>`
+        SELECT created_by AS "createdBy" FROM crew_assignments
+        WHERE week_of = ${week}::date AND machine_code = ${press} LIMIT 1
+      `;
+      expect(stamp!.createdBy).toBe(testUser.id);
+
+      // An operator may run two machines in a week; machines come in planning order.
+      yield* client.setMachineCrew({ weekOf: week, machineCode: folder, operatorCodes: [ann] });
+      const both = yield* client.setMachineCrew({
+        weekOf: week,
+        machineCode: old,
+        operatorCodes: [cy],
+      });
+      expect(ours(both).map((a) => a[0])).toEqual([folder, press, press, old]);
+      expect(both.assignments.find((a) => a.operatorCode === cy)!.operatorName).toBe(cy);
+
+      // Setting a machine's crew replaces it; an empty list clears it.
+      yield* client.setMachineCrew({ weekOf: week, machineCode: press, operatorCodes: [bob] });
+      const cleared = yield* client.setMachineCrew({
+        weekOf: week,
+        machineCode: folder,
+        operatorCodes: [],
+      });
+      expect(ours(cleared)).toEqual([
+        [press, bob],
+        [old, cy],
+      ]);
+      expect(ours(yield* client.weekCrew({ weekOf: week }))).toEqual(ours(cleared));
+
+      const unknown = yield* client
+        .setMachineCrew({ weekOf: week, machineCode: press, operatorCodes: [bob, "ZZNOBODY"] })
+        .pipe(Effect.flip);
+      expect(unknown).toMatchObject({
+        _tag: "UnknownReference",
+        field: "operatorCodes",
+        value: "ZZNOBODY",
+      });
+      const noMachine = yield* client
+        .setMachineCrew({ weekOf: week, machineCode: "ZZNONE", operatorCodes: [] })
+        .pipe(Effect.flip);
+      expect(noMachine._tag).toBe("NotFound");
+      const tuesday = addDays(week, 1);
+      const notMonday = yield* client
+        .setMachineCrew({ weekOf: tuesday, machineCode: press, operatorCodes: [] })
+        .pipe(Effect.flip);
+      expect(notMonday).toMatchObject({
+        _tag: "ValidationFailed",
+        message: "weekOf must be a Monday",
+      });
+      const readTuesday = yield* client.weekCrew({ weekOf: tuesday }).pipe(Effect.flip);
+      expect(readTuesday._tag).toBe("ValidationFailed");
+
+      // Copying replaces next week's crew, leaving out machines and operators not in use.
+      yield* client.setMachineCrew({ weekOf: nextWeek, machineCode: folder, operatorCodes: [ann] });
+      yield* sql`UPDATE machines SET active = false WHERE code = ${old}`;
+      yield* client.setMachineCrew({ weekOf: week, machineCode: folder, operatorCodes: [cy] });
+      yield* sql`UPDATE reference_codes SET active = false WHERE kind = 'operator' AND code = ${cy}`;
+      const copied = yield* client.copyWeekCrew({ fromWeek: week, toWeek: nextWeek });
+      expect(copied.weekOf).toBe(nextWeek);
+      expect(ours(copied)).toEqual([[press, bob]]);
+      const inactive = yield* client
+        .setMachineCrew({ weekOf: week, machineCode: press, operatorCodes: [cy] })
+        .pipe(Effect.flip);
+      expect(inactive._tag).toBe("UnknownReference");
+
+      const same = yield* client.copyWeekCrew({ fromWeek: week, toWeek: week }).pipe(Effect.flip);
+      expect(same._tag).toBe("ValidationFailed");
+      const badCopy = yield* client
+        .copyWeekCrew({ fromWeek: week, toWeek: tuesday })
+        .pipe(Effect.flip);
+      expect(badCopy).toMatchObject({
+        _tag: "ValidationFailed",
+        message: "toWeek must be a Monday",
+      });
+    }),
+  );
+});

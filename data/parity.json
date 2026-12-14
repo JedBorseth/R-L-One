@@ -1017,15 +1017,14 @@
         "machineSchedule"
       ],
       "screens": [
-        "apps/web/src/routes/_staff/production/index.tsx",
+        "apps/web/src/routes/_staff/planning.tsx",
         "apps/web/src/routes/_staff/production/$woNo.tsx"
       ],
       "gaps": [
-        "`machineSchedule` ignores `planningResourceCode`, so load and capacity are per machine and do not roll up by planning resource (JLP and JMP onto JSP, AOS and SLI onto AOL).",
         "Scheduled operations have no board-in-stock or board-short flag (the board's material icon)."
       ],
       "e2e": [
-        "apps/e2e/tests/production.spec.ts"
+        "apps/e2e/tests/planning.spec.ts"
       ]
     },
     "PCKt020x": {
@@ -1035,15 +1034,16 @@
         "machineSchedule"
       ],
       "screens": [
-        "apps/web/src/routes/_staff/production/index.tsx",
+        "apps/web/src/routes/_staff/planning.tsx",
         "apps/web/src/routes/_staff/production/$woNo.tsx"
       ],
       "gaps": [
-        "`machineSchedule` cannot group or filter by planning resource (one table per primary machine carrying its child machines); it works only per machine code."
+        "The board shows one week at a time; the Machine View lists ten working days on one screen."
       ],
       "e2e": [
-        "apps/e2e/tests/production.spec.ts"
-      ]
+        "apps/e2e/tests/planning.spec.ts"
+      ],
+      "notes": "The planning board shows one row per planning resource with the machines it carries; there is no separate read-only machine view."
     },
     "PCKe015": {
       "area": "reports",
@@ -1653,22 +1653,27 @@
       "plan": "phase-1",
       "rpcs": [
         "machineSchedule",
-        "planOperation"
+        "planOperation",
+        "moveOperation",
+        "unplanOperation",
+        "unplannedOperations",
+        "weekCrew",
+        "setMachineCrew",
+        "copyWeekCrew"
       ],
       "screens": [
-        "apps/web/src/routes/_staff/production/index.tsx",
+        "apps/web/src/routes/_staff/planning.tsx",
         "apps/web/src/routes/_staff/production/$woNo.tsx"
       ],
       "gaps": [
-        "The works order plan is shown but operations cannot be planned or moved on screen (planOperation is API only).",
-        "`machineSchedule` does not group load and capacity by planning resource, so the board's resource columns (JSP carrying JLP and JMP, AOL carrying AOS and SLI) cannot be built.",
         "Scheduled operations have no material (board in stock or short) flag.",
         "What-if recalculation without saving and arrears rescheduling (`PCKt020c`) are not supported (left for later).",
         "The per-day work-to print (`WorkTo`) and the CSV export of the board are not available (left for later)."
       ],
       "e2e": [
-        "apps/e2e/tests/production.spec.ts"
-      ]
+        "apps/e2e/tests/planning.spec.ts"
+      ],
+      "notes": "The planning board (/planning): drag jobs from the drawer of unplanned operations onto a machine and day, onto another job to run before it, or back to the drawer; one row per planning resource. The weekly crew per machine (weekCrew, setMachineCrew, copyWeekCrew) is RL One's own; see docs/orderline-departures.md (Planning board)."
     },
     "PCKt022": {
       "area": "sales",

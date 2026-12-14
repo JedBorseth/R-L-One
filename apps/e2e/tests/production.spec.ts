@@ -177,22 +177,11 @@ test("explains a booking the server refuses", async ({ page, request }) => {
   await expect(dialog).toBeVisible();
 });
 
-test("shows the machine schedule and an unknown job", async ({ page }) => {
-  await page.goto("/production?view=schedule");
-  await expect(page.getByRole("tab", { name: "Schedule" })).toHaveAttribute(
-    "aria-selected",
-    "true",
-  );
-  await expect(page.getByRole("heading", { name: "Machine schedule" })).toBeVisible();
-  await expect(page.getByText("Operations planned")).toBeVisible();
-  await expect(
-    page
-      .getByRole("columnheader", { name: "Machine" })
-      .or(page.getByText("No machines on the board")),
-  ).toBeVisible();
-
-  await page.getByRole("tab", { name: "Jobs" }).click();
-  await expect(page).toHaveURL(/\/production$/);
+test("links to the planning board and explains an unknown job", async ({ page }) => {
+  await page.goto("/production");
+  await page.getByRole("link", { name: "Planning board" }).click();
+  await expect(page).toHaveURL(/\/planning$/);
+  await expect(page.getByRole("heading", { name: "Planning", level: 1 })).toBeVisible();
 
   await page.goto("/production/999999999");
   await expect(page.getByText("Job 999999999 not found")).toBeVisible();

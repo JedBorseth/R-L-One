@@ -1,8 +1,8 @@
 import { createFileRoute, redirect } from "@tanstack/react-router";
 
-/** The machine schedule is a tab of /production; this keeps old links working. */
+/** The machine schedule is the planning board now; this keeps old links working. */
 export const Route = createFileRoute("/_staff/schedule")({
   beforeLoad: () => {
-    throw redirect({ to: "/production", search: { view: "schedule" }, replace: true });
+    throw redirect({ to: "/planning", replace: true });
   },
 });

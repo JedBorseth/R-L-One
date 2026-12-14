@@ -1,0 +1,547 @@
+import {
+  type Announcements,
+  DndContext,
+  type DragEndEvent,
+  DragOverlay,
+  type DragStartEvent,
+  KeyboardSensor,
+  MeasuringStrategy,
+  PointerSensor,
+  useSensor,
+  useSensors,
+} from "@dnd-kit/core";
+import { useAtomSet } from "@effect/atom-react";
+import type {
+  CrewAssignment,
+  IsoDate,
+  Machine,
+  MachineSchedule,
+  ReferenceCode,
+  UnplannedOperation,
+} from "@rl-one/domain";
+import * as Exit from "effect/Exit";
+import {
+  ClockIcon,
+  GaugeIcon,
+  InboxIcon,
+  PanelRightCloseIcon,
+  PanelRightOpenIcon,
+  UsersIcon,
+} from "lucide-react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { toast } from "sonner";
+import { StatCard } from "@/components/app/page";
+import { Button } from "@/components/ui/button";
+import { describeExit } from "@/lib/errors";
+import { addDays, formatDayMonth, formatInteger, formatNumber, formatPercent } from "@/lib/format";
+import {
+  copyWeekCrewAtom,
+  crewKey,
+  moveOperationAtom,
+  planOperationAtom,
+  productionKey,
+  setMachineCrewAtom,
+  unplanOperationAtom,
+} from "@/rpc/production";
+import { BoardContext, type BoardContextValue, PlanningBoard } from "./board";
+import {
+  type DragData,
+  type DropData,
+  planningCollisions,
+  planningKeyboardCoordinates,
+} from "./dnd";
+import { OperatorBadge, PlanningDrawer } from "./drawer";
+import { type Board, buildBoard, checkDrop, type PendingMove, type PlanItem } from "./model";
+import { BoardCard } from "./op-card";
+
+/** A move on screen before the server confirms it; `settled` once it has. */
+interface Pending extends PendingMove {
+  readonly settled: boolean;
+  /** The data version when it was dropped. */
+  readonly version: number;
+}
+
+export function PlanningWorkspace({
+  weekOf,
+  today,
+  machines,
+  schedule,
+  unplanned,
+  crew,
+  operators,
+  showAllMachines,
+  toolbar,
+}: {
+  readonly weekOf: string;
+  readonly today: string;
+  readonly machines: ReadonlyArray<Machine>;
+  readonly schedule: MachineSchedule;
+  readonly unplanned: ReadonlyArray<UnplannedOperation>;
+  readonly crew: ReadonlyArray<CrewAssignment>;
+  readonly operators: ReadonlyArray<ReferenceCode>;
+  readonly showAllMachines: boolean;
+  /** Week navigation and view switches, shown on the board panel. */
+  readonly toolbar: React.ReactNode;
+}) {
+  const move = useAtomSet(moveOperationAtom, { mode: "promiseExit" });
+  const unplan = useAtomSet(unplanOperationAtom, { mode: "promiseExit" });
+  const plan = useAtomSet(planOperationAtom, { mode: "promiseExit" });
+  const setCrew = useAtomSet(setMachineCrewAtom, { mode: "promiseExit" });
+  const copyCrew = useAtomSet(copyWeekCrewAtom, { mode: "promiseExit" });
+
+  const [pending, setPending] = useState<ReadonlyMap<number, Pending>>(new Map());
+  const [crewBusy, setCrewBusy] = useState(false);
+  const [dragged, setDragged] = useState<DragData | null>(null);
+  const [drawerOpen, setDrawerOpen] = useState(true);
+
+  // Fresh data from the server replaces moves it has confirmed.
+  const version = useRef(0);
+  useEffect(() => {
+    version.current += 1;
+    setPending((prev) => {
+      if (![...prev.values()].some((p) => p.settled)) return prev;
+      return new Map([...prev].filter(([, p]) => !p.settled));
+    });
+  }, [schedule, unplanned]);
+
+  const byCode = useMemo(() => new Map(machines.map((m) => [m.code, m])), [machines]);
+  const board = useMemo(
+    () =>
+      buildBoard({
+        weekOf,
+        today,
+        machines,
+        schedule,
+        unplanned,
+        pending,
+        showAllMachines,
+      }),
+    [weekOf, today, machines, schedule, unplanned, pending, showAllMachines],
+  );
+
+  const sensors = useSensors(
+    useSensor(PointerSensor, { activationConstraint: { distance: 5 } }),
+    useSensor(KeyboardSensor, { coordinateGetter: planningKeyboardCoordinates }),
+  );
+
+  /** Show a move at once, send it, and undo it on screen if the server refuses. */
+  const send = async (
+    next: PendingMove,
+    request: () => Promise<Exit.Exit<unknown, unknown>>,
+    success: string,
+  ) => {
+    const id = next.operationId;
+    const dropped = version.current;
+    setPending((prev) => new Map(prev).set(id, { ...next, settled: false, version: dropped }));
+    const exit = await request();
+    setPending((prev) => {
+      const entry = prev.get(id);
+      if (!entry) return prev;
+      const map = new Map(prev);
+      if (Exit.isSuccess(exit) && version.current === entry.version) {
+        map.set(id, { ...entry, settled: true });
+      } else {
+        map.delete(id);
+      }
+      return map;
+    });
+    if (Exit.isSuccess(exit)) toast.success(success);
+    else toast.error("Couldn't move the job", { description: describeExit(exit) ?? undefined });
+  };
+
+  const unplanItem = (item: PlanItem) =>
+    send(
+      {
+        operationId: item.operationId,
+        machineCode: item.machineCode,
+        plannedOn: null,
+        position: undefined,
+      },
+      () => unplan({ payload: { operationId: item.operationId }, reactivityKeys: [productionKey] }),
+      `Job ${item.woNo} is back in the drawer`,
+    );
+
+  const toggleLock = async (item: PlanItem) => {
+    if (item.plannedOn === null) return;
+    const exit = await plan({
+      payload: {
+        operationId: item.operationId,
+        plannedOn: item.plannedOn as IsoDate,
+        lock: !item.dateLocked,
+        pushLater: false,
+      },
+      reactivityKeys: [productionKey],
+    });
+    if (Exit.isSuccess(exit)) {
+      toast.success(
+        item.dateLocked ? `Job ${item.woNo}'s date unlocked` : `Job ${item.woNo}'s date locked`,
+      );
+    } else {
+      toast.error("Couldn't change the lock", { description: describeExit(exit) ?? undefined });
+    }
+  };
+
+  const changeCrew = async (machineCode: string, operatorCodes: ReadonlyArray<string>) => {
+    setCrewBusy(true);
+    const exit = await setCrew({
+      payload: { weekOf: weekOf as IsoDate, machineCode, operatorCodes },
+      reactivityKeys: [crewKey],
+    });
+    setCrewBusy(false);
+    if (!Exit.isSuccess(exit)) {
+      toast.error(`Couldn't change ${machineCode}'s crew`, {
+        description: describeExit(exit) ?? undefined,
+      });
+    }
+  };
+
+  const copyLastWeek = async () => {
+    if (
+      crew.length > 0 &&
+      !window.confirm(
+        `Replace this week's crew with the week of ${formatDayMonth(addDays(weekOf, -7))}?`,
+      )
+    ) {
+      return;
+    }
+    setCrewBusy(true);
+    const exit = await copyCrew({
+      payload: { fromWeek: addDays(weekOf, -7) as IsoDate, toWeek: weekOf as IsoDate },
+      reactivityKeys: [crewKey],
+    });
+    setCrewBusy(false);
+    if (Exit.isSuccess(exit)) {
+      toast.success(
+        exit.value.assignments.length === 0
+          ? "Last week had no crew to copy"
+          : `Copied ${exit.value.assignments.length} crew places from last week`,
+      );
+    } else {
+      toast.error("Couldn't copy the crew", { description: describeExit(exit) ?? undefined });
+    }
+  };
+
+  const onDragStart = (event: DragStartEvent) => {
+    setDragged((event.active.data.current as DragData | undefined) ?? null);
+  };
+
+  const onDragEnd = (event: DragEndEvent) => {
+    setDragged(null);
+    const drag = event.active.data.current as DragData | undefined;
+    const drop = event.over?.data.current as DropData | undefined;
+    if (!drag || !drop) return;
+
+    if (drag.kind === "operator") {
+      const row = drop.kind === "crew" || drop.kind === "cell" ? drop.row : null;
+      if (row === null) return;
+      const current = crew.filter((c) => c.machineCode === row).map((c) => c.operatorCode);
+      if (current.includes(drag.code)) return;
+      void changeCrew(row, [...current, drag.code]);
+      return;
+    }
+
+    const item = drag.item;
+    if (drop.kind === "drawer") {
+      if (item.plannedOn !== null) void unplanItem(item);
+      return;
+    }
+    if (drop.kind !== "cell" && drop.kind !== "before") return;
+    if (drop.kind === "before" && drop.operationId === item.operationId) return;
+    const row = board.rows.find((r) => r.code === drop.row);
+    const cell = row?.cells.find((c) => c.day === drop.day);
+    if (!row || !cell) return;
+    if (cell.capacityHours <= 0) {
+      toast.error(`${row.code} is closed on ${formatDayMonth(cell.day)}`, {
+        description: "Give the machine hours that day in Setup → Calendar to plan on it.",
+      });
+      return;
+    }
+    const check = checkDrop(item, row, byCode);
+    if (!check.ok) {
+      toast.error("Can't plan it there", { description: check.reason });
+      return;
+    }
+    const others = cell.items.filter((i) => i.operationId !== item.operationId);
+    const position =
+      drop.kind === "before"
+        ? Math.max(
+            0,
+            others.findIndex((i) => i.operationId === drop.operationId),
+          )
+        : undefined;
+    const sameCell = item.plannedOn === cell.day && check.machineCode === item.machineCode;
+    if (sameCell) {
+      const index = cell.items.findIndex((i) => i.operationId === item.operationId);
+      const target = position ?? others.length;
+      if (index === target) return;
+    }
+    const machineChange = check.machineCode !== item.machineCode;
+    void send(
+      {
+        operationId: item.operationId,
+        machineCode: check.machineCode,
+        plannedOn: cell.day,
+        position,
+      },
+      () =>
+        move({
+          payload: {
+            operationId: item.operationId,
+            plannedOn: cell.day as IsoDate,
+            ...(machineChange ? { machineCode: check.machineCode } : {}),
+            ...(position !== undefined ? { position } : {}),
+          },
+          reactivityKeys: [productionKey],
+        }),
+      `Job ${item.woNo} planned on ${check.machineCode}, ${formatDayMonth(cell.day)}`,
+    );
+  };
+
+  const announcements: Announcements = {
+    onDragStart: ({ active }) => `Picked up ${describeDrag(active.data.current as DragData)}.`,
+    onDragOver: ({ active, over }) =>
+      over
+        ? `${describeDrag(active.data.current as DragData)} is over ${describeDrop(over.data.current as DropData)}.`
+        : `${describeDrag(active.data.current as DragData)} is not over a drop target.`,
+    onDragEnd: ({ active, over }) =>
+      over
+        ? `${describeDrag(active.data.current as DragData)} dropped on ${describeDrop(over.data.current as DropData)}.`
+        : `${describeDrag(active.data.current as DragData)} put back.`,
+    onDragCancel: ({ active }) =>
+      `Cancelled moving ${describeDrag(active.data.current as DragData)}.`,
+  };
+
+  const context: BoardContextValue = {
+    today,
+    byCode,
+    onUnplan: (item) => void unplanItem(item),
+    onToggleLock: (item) => void toggleLock(item),
+    crew,
+    operators,
+    crewBusy,
+    onCrewChange: (code, codes) => void changeCrew(code, codes),
+  };
+
+  return (
+    <BoardContext.Provider value={context}>
+      <DndContext
+        sensors={sensors}
+        collisionDetection={planningCollisions}
+        onDragStart={onDragStart}
+        onDragEnd={onDragEnd}
+        onDragCancel={() => setDragged(null)}
+        // The drawer is sticky: measure drop targets as the page scrolls, not once.
+        measuring={{ droppable: { strategy: MeasuringStrategy.Always } }}
+        // Scroll only near the very edge: a card carried in from the drawer crosses the board's
+        // right edge and should not drag the week sideways on its way.
+        autoScroll={{ threshold: { x: 0.04, y: 0.1 } }}
+        accessibility={{
+          announcements,
+          screenReaderInstructions: {
+            draggable:
+              "To pick up a card, press space or enter. Use the arrow keys to move it between days and machines, then press space or enter to drop it, or escape to cancel.",
+          },
+        }}
+      >
+        <div className="flex flex-col gap-6">
+          <PlanningStats board={board} crew={crew} today={today} />
+          <div className="flex flex-col gap-6 lg:flex-row lg:items-start">
+            <section
+              aria-label="Planning board"
+              className="bg-card text-card-foreground shadow-card min-w-0 flex-1 rounded-xl"
+            >
+              <div className="flex flex-wrap items-center justify-between gap-3 px-5 pt-4">
+                <div className="min-w-0">
+                  <h2 className="text-sm font-semibold tracking-[-0.01em]">
+                    Week of {formatDayMonth(weekOf)}
+                  </h2>
+                  <p className="text-muted-foreground mt-0.5 text-xs">
+                    Drag jobs between days and machines, onto a job to run before it, or back to the
+                    drawer. Hours are crew-hours against each machine's day.
+                  </p>
+                </div>
+                <div className="flex items-center gap-3">
+                  {toolbar}
+                  <Button
+                    variant={drawerOpen ? "secondary" : "outline"}
+                    size="sm"
+                    className="h-8"
+                    aria-pressed={drawerOpen}
+                    onClick={() => setDrawerOpen((open) => !open)}
+                  >
+                    {drawerOpen ? <PanelRightCloseIcon /> : <PanelRightOpenIcon />}
+                    Drawer
+                    <span className="text-muted-foreground tabular">{board.unplanned.length}</span>
+                  </Button>
+                </div>
+              </div>
+              <div className="p-5 pt-3">
+                <PlanningBoard board={board} />
+                <Legend />
+              </div>
+            </section>
+            {drawerOpen && (
+              <PlanningDrawer
+                board={board}
+                today={today}
+                byCode={byCode}
+                crew={crew}
+                operators={operators}
+                weekOf={weekOf}
+                onCopyCrew={() => void copyLastWeek()}
+                crewBusy={crewBusy}
+              />
+            )}
+          </div>
+        </div>
+        <DragOverlay dropAnimation={null}>
+          {dragged?.kind === "op" ? (
+            <BoardCard
+              item={dragged.item}
+              today={today}
+              showMachine
+              className="w-48 rotate-1 shadow-lg"
+            />
+          ) : dragged?.kind === "operator" ? (
+            <span className="bg-card inline-flex items-center gap-2 rounded-md border px-2 py-1.5 text-xs font-medium shadow-lg">
+              <OperatorBadge name={dragged.name} />
+              {dragged.name}
+            </span>
+          ) : null}
+        </DragOverlay>
+      </DndContext>
+    </BoardContext.Provider>
+  );
+}
+
+const describeDrag = (drag: DragData | undefined) =>
+  drag === undefined
+    ? "the card"
+    : drag.kind === "operator"
+      ? `operator ${drag.name}`
+      : `job ${drag.item.woNo} on ${drag.item.machineCode}`;
+
+const describeDrop = (drop: DropData | undefined) => {
+  if (drop === undefined) return "nothing";
+  switch (drop.kind) {
+    case "cell":
+      return `${drop.row} on ${formatDayMonth(drop.day)}`;
+    case "before":
+      return `${drop.row} on ${formatDayMonth(drop.day)}, before another job`;
+    case "drawer":
+      return "the unscheduled drawer";
+    case "crew":
+      return `${drop.row}'s crew`;
+  }
+};
+
+function PlanningStats({
+  board,
+  crew,
+  today,
+}: {
+  readonly board: Board;
+  readonly crew: ReadonlyArray<CrewAssignment>;
+  readonly today: string;
+}) {
+  const stats = useMemo(() => {
+    let ops = 0;
+    let planned = 0;
+    let capacity = 0;
+    let overloaded = 0;
+    let crewNeeded = 0;
+    let crewShort = 0;
+    for (const row of board.rows) {
+      for (const cell of row.cells) {
+        ops += cell.items.length;
+        planned += cell.plannedHours;
+        capacity += cell.capacityHours;
+        if (cell.capacityHours > 0 && cell.plannedHours > cell.capacityHours) overloaded += 1;
+      }
+      if (row.cells.some((c) => c.items.length > 0)) {
+        crewNeeded += row.crewNeeded;
+        const onRow = crew.filter((c) => c.machineCode === row.code).length;
+        if (onRow < row.crewNeeded) crewShort += 1;
+      }
+    }
+    const late = board.unplanned.filter((i) => i.jobDueOn < today).length;
+    return { ops, planned, capacity, overloaded, crewNeeded, crewShort, late };
+  }, [board, crew, today]);
+  const utilisation = stats.capacity > 0 ? stats.planned / stats.capacity : 0;
+  const people = new Set(crew.map((c) => c.operatorCode)).size;
+
+  return (
+    <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
+      <StatCard
+        label="Unscheduled"
+        icon={InboxIcon}
+        value={formatInteger(board.unplanned.length)}
+        footer={
+          <span className={stats.late > 0 ? "text-critical-ink font-medium" : undefined}>
+            {stats.late > 0 ? `${stats.late} already past due` : "none past due"}
+          </span>
+        }
+      />
+      <StatCard
+        label="Planned this week"
+        icon={ClockIcon}
+        value={`${formatNumber(Math.round(stats.planned))}h`}
+        footer={
+          <span>
+            {formatInteger(stats.ops)} operations · {formatInteger(stats.capacity)} machine hours
+          </span>
+        }
+      />
+      <StatCard
+        label="Utilisation"
+        icon={GaugeIcon}
+        value={formatPercent(utilisation)}
+        footer={
+          <span className={stats.overloaded > 0 ? "text-critical-ink font-medium" : undefined}>
+            {stats.overloaded > 0
+              ? `${stats.overloaded} machine-day${stats.overloaded === 1 ? "" : "s"} over capacity`
+              : "no machine over capacity"}
+          </span>
+        }
+      />
+      <StatCard
+        label="Crew"
+        icon={UsersIcon}
+        value={formatInteger(people)}
+        footer={
+          <span className={stats.crewShort > 0 ? "text-critical-ink font-medium" : undefined}>
+            {stats.crewShort > 0
+              ? `${stats.crewShort} busy machine${stats.crewShort === 1 ? "" : "s"} short-handed`
+              : "every busy machine crewed"}
+          </span>
+        }
+      />
+    </div>
+  );
+}
+
+function Legend() {
+  return (
+    <div className="text-muted-foreground mt-4 flex flex-wrap items-center gap-x-5 gap-y-2 text-xs">
+      <span className="flex items-center gap-1.5">
+        <span className="bg-brand/70 h-3 w-[3px] rounded-full" /> Planned
+      </span>
+      <span className="flex items-center gap-1.5">
+        <span className="bg-info h-3 w-[3px] rounded-full" /> Started
+      </span>
+      <span className="flex items-center gap-1.5">
+        <span className="bg-critical h-3 w-[3px] rounded-full" /> Late, behind, or before its
+        previous operation
+      </span>
+      <span className="flex items-center gap-1.5">
+        <span className="bg-foreground/45 h-1 w-5 rounded-full" /> Load
+        <span className="bg-warning ml-1 h-1 w-5 rounded-full" /> over 90%
+        <span className="bg-critical ml-1 h-1 w-5 rounded-full" /> over capacity
+      </span>
+      <span className="flex items-center gap-1.5">
+        <span className="h-3 w-5 rounded-sm border bg-[repeating-linear-gradient(135deg,var(--color-muted-foreground)_0_1px,transparent_1px_4px)] opacity-40" />
+        Closed
+      </span>
+    </div>
+  );
+}

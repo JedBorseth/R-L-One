@@ -99,6 +99,32 @@ export const WORKS_ORDER_JOINS = `
 
 export const WORKS_ORDER_FROM = `works_orders w ${WORKS_ORDER_JOINS}`;
 
+/**
+ * Joins an operation `o` to its job's nearest earlier operation still to do (`prev`), which
+ * should run first. `BOARD_JOB_COLUMNS` selects from it.
+ */
+export const PREVIOUS_OPERATION_JOIN = `
+  LEFT JOIN LATERAL (
+    SELECT po.machine_code, po.planned_on FROM job_operations po
+    WHERE po.wo_no = o.wo_no AND po.seq < o.seq AND po.completed_at IS NULL
+    ORDER BY po.seq DESC LIMIT 1
+  ) prev ON true`;
+
+const PREVIOUS_OPERATION_COLUMNS = `
+  prev.machine_code AS "previousMachineCode", prev.planned_on::text AS "previousPlannedOn"`;
+
+/**
+ * The job, order and part columns of the planning board, for an operation `o` of job `w`
+ * with `WORKS_ORDER_JOINS` and `PREVIOUS_OPERATION_JOIN`.
+ */
+export const BOARD_JOB_COLUMNS = `
+  w.status AS "jobStatus", w.due_on::text AS "jobDueOn",
+  l.order_no AS "orderNo", l.line_no AS "lineNo", c.code AS "customerCode",
+  c.name AS "customerName", p.part_no AS "partNo",
+  coalesce(nullif(l.description, ''), nullif(p.description, ''), v.description, '')
+    AS description,
+  ${PREVIOUS_OPERATION_COLUMNS}`;
+
 export const PALLET_COLUMNS = `
   pl.id AS "palletId", pp.part_no AS "partNo",
   coalesce((SELECT r.quantity_delta FROM stock_movements r

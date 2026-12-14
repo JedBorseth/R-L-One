@@ -1,0 +1,242 @@
+import type {
+  Machine,
+  MachineSchedule,
+  ScheduledOperation,
+  UnplannedOperation,
+} from "@rl-one/domain";
+import { describe, expect, it } from "vitest";
+import {
+  buildBoard,
+  checkDrop,
+  flagsOf,
+  fromUnplanned,
+  isMonday,
+  mondayOf,
+  type PendingMove,
+} from "../src/components/planning/model";
+
+const machine = (code: string, patch: Partial<Machine> = {}): Machine =>
+  ({
+    code,
+    description: `${code} machine`,
+    operationCode: null,
+    operators: 2,
+    planningResourceCode: null,
+    isPlanningResource: false,
+    planningSeq: 0,
+    active: true,
+    ...patch,
+  }) as unknown as Machine;
+
+const job = {
+  woNo: 1,
+  seq: 10,
+  operationCode: null,
+  plannedQty: 1000,
+  bookedQty: 0,
+  remainingQty: 1000,
+  estimatedHours: 2,
+  jobStatus: "open",
+  jobDueOn: "2033-03-10",
+  orderNo: null,
+  lineNo: null,
+  customerCode: "ZZ1",
+  customerName: "ZZ Customer",
+  partNo: "ZZ-1",
+  description: "",
+  previousMachineCode: null,
+  previousPlannedOn: null,
+} as const;
+
+const planned = (
+  operationId: number,
+  machineCode: string,
+  plannedOn: string,
+  patch: Partial<Record<keyof ScheduledOperation, unknown>> = {},
+): ScheduledOperation =>
+  ({
+    ...job,
+    operationId,
+    woNo: operationId,
+    machineCode,
+    plannedOn,
+    sequenceOnDay: null,
+    dateLocked: false,
+    completedAt: null,
+    late: false,
+    ...patch,
+  }) as unknown as ScheduledOperation;
+
+const unplanned = (
+  operationId: number,
+  machineCode: string,
+  patch: Partial<Record<keyof UnplannedOperation, unknown>> = {},
+) =>
+  ({
+    ...job,
+    operationId,
+    woNo: operationId,
+    machineCode,
+    jobSheetPrinted: false,
+    ...patch,
+  }) as unknown as UnplannedOperation;
+
+// Week of Monday 2033-03-07; the Jumbo (JSP) carries JMP, GL1 stands alone, LAM has no work.
+const machines = [
+  machine("JSP", { isPlanningResource: true, planningSeq: 1, operationCode: "PRI" }),
+  machine("JMP", { planningResourceCode: "JSP", operationCode: "PRI" }),
+  machine("GL1", { isPlanningResource: true, planningSeq: 2, operationCode: "GLU" }),
+  machine("ROT", { isPlanningResource: true, planningSeq: 3, operationCode: "DIE" }),
+  machine("PFB", { isPlanningResource: true, planningSeq: 4, operationCode: "DIE" }),
+  machine("LAM"),
+];
+const byCode = new Map(machines.map((m) => [m.code, m]));
+
+const schedule = (operations: ReadonlyArray<ScheduledOperation>): MachineSchedule =>
+  ({
+    from: "2033-03-07",
+    to: "2033-03-13",
+    operations,
+    days: ["JSP", "GL1", "ROT", "PFB"].flatMap((machineCode) =>
+      ["07", "08", "09", "10", "11", "12", "13"].map((d) => ({
+        machineCode,
+        day: `2033-03-${d}`,
+        operationCount: 0,
+        plannedHours: 0,
+        // Closed Mondays and weekends.
+        capacityHours: ["07", "12", "13"].includes(d) ? 0 : 9.5,
+      })),
+    ),
+  }) as unknown as MachineSchedule;
+
+const board = (
+  operations: ReadonlyArray<ScheduledOperation>,
+  waiting: ReadonlyArray<UnplannedOperation> = [],
+  pending: ReadonlyMap<number, PendingMove> = new Map(),
+) =>
+  buildBoard({
+    weekOf: "2033-03-07",
+    today: "2033-03-01",
+    machines,
+    schedule: schedule(operations),
+    unplanned: waiting,
+    pending,
+    showAllMachines: false,
+  });
+
+describe("weeks", () => {
+  it("finds the Monday of a week", () => {
+    expect(mondayOf("2033-03-09")).toBe("2033-03-07");
+    expect(mondayOf("2033-03-13")).toBe("2033-03-07");
+    expect(mondayOf("2033-03-07")).toBe("2033-03-07");
+    expect(isMonday("2033-03-07")).toBe(true);
+    expect(isMonday("2033-03-08")).toBe(false);
+    expect(isMonday("nonsense")).toBe(false);
+  });
+});
+
+describe("buildBoard", () => {
+  it("groups carried machines on their planning resource, in run order", () => {
+    const b = board([
+      planned(1, "JSP", "2033-03-08", { sequenceOnDay: 2 }),
+      planned(2, "JMP", "2033-03-08", { sequenceOnDay: 1 }),
+      planned(3, "GL1", "2033-03-09"),
+    ]);
+    // Planning resources and machines with work; LAM (no work, not a resource) has no row.
+    expect(b.rows.map((r) => r.code)).toEqual(["JSP", "GL1", "ROT", "PFB"]);
+    const jsp = b.rows[0]!;
+    expect(jsp.machines.map((m) => m.code)).toEqual(["JSP", "JMP"]);
+    expect(jsp.cells.find((c) => c.day === "2033-03-08")!.items.map((i) => i.operationId)).toEqual([
+      2, 1,
+    ]);
+    expect(jsp.plannedHours).toBe(4);
+    // Weekends with no hours and no work are left off; the closed Monday stays.
+    expect(b.days).toEqual(["2033-03-07", "2033-03-08", "2033-03-09", "2033-03-10", "2033-03-11"]);
+  });
+
+  it("puts unplanned operations in the drawer, earliest due first", () => {
+    const b = board(
+      [],
+      [
+        unplanned(7, "LAM", { jobDueOn: "2033-03-20" }),
+        unplanned(8, "GL1", { jobDueOn: "2033-03-09" }),
+      ],
+    );
+    expect(b.unplanned.map((i) => i.operationId)).toEqual([8, 7]);
+    // A machine with work in the drawer gets a row.
+    expect(b.rows.map((r) => r.code)).toContain("LAM");
+    expect(b.rows.find((r) => r.code === "GL1")!.unplannedCount).toBe(1);
+  });
+
+  it("shows a pending move where it was dropped", () => {
+    const pending = new Map<number, PendingMove>([
+      [9, { operationId: 9, machineCode: "JSP", plannedOn: "2033-03-08", position: 0 }],
+    ]);
+    const b = board(
+      [planned(1, "JSP", "2033-03-08", { sequenceOnDay: 1 })],
+      [unplanned(9, "JSP")],
+      pending,
+    );
+    expect(b.unplanned).toEqual([]);
+    expect(
+      b.rows[0]!.cells.find((c) => c.day === "2033-03-08")!.items.map((i) => i.operationId),
+    ).toEqual([9, 1]);
+  });
+
+  it("keeps operations planned before the week in Behind only for this week or earlier", () => {
+    const early = schedule([planned(4, "GL1", "2033-03-02")]);
+    const at = (today: string) =>
+      buildBoard({
+        weekOf: "2033-03-07",
+        today,
+        machines,
+        schedule: early,
+        unplanned: [],
+        pending: new Map(),
+        showAllMachines: false,
+      });
+    const current = at("2033-03-08");
+    expect(current.showBehind).toBe(true);
+    expect(current.rows.find((r) => r.code === "GL1")!.behind.map((i) => i.operationId)).toEqual([
+      4,
+    ]);
+    const ahead = at("2033-02-01");
+    expect(ahead.showBehind).toBe(false);
+    expect(ahead.rows.find((r) => r.code === "GL1")?.behind ?? []).toEqual([]);
+  });
+});
+
+describe("checkDrop", () => {
+  const rows = board([]).rows;
+  const row = (code: string) => rows.find((r) => r.code === code)!;
+
+  it("keeps the machine on its own resource", () => {
+    const item = fromUnplanned(unplanned(1, "JMP", { operationCode: "PRI" }));
+    expect(checkDrop(item, row("JSP"), byCode)).toEqual({ ok: true, machineCode: "JMP" });
+  });
+
+  it("moves to the row's machine for the same operation", () => {
+    const item = fromUnplanned(unplanned(1, "ROT", { operationCode: "DIE" }));
+    expect(checkDrop(item, row("PFB"), byCode)).toEqual({ ok: true, machineCode: "PFB" });
+  });
+
+  it("refuses another operation, and a machine change once booked", () => {
+    const glue = fromUnplanned(unplanned(1, "GL1", { operationCode: "GLU" }));
+    expect(checkDrop(glue, row("JSP"), byCode)).toMatchObject({ ok: false });
+    const started = fromUnplanned(unplanned(1, "ROT", { operationCode: "DIE", bookedQty: 10 }));
+    expect(checkDrop(started, row("PFB"), byCode)).toMatchObject({ ok: false });
+  });
+});
+
+describe("flagsOf", () => {
+  it("flags behind, overdue, after due and before the previous operation", () => {
+    const base = fromUnplanned(unplanned(1, "GL1"));
+    expect(flagsOf({ ...base, plannedOn: "2033-03-08" }, "2033-03-01")).toEqual([]);
+    expect(flagsOf({ ...base, plannedOn: "2033-02-28" }, "2033-03-01")).toEqual(["behind"]);
+    expect(flagsOf({ ...base, plannedOn: "2033-03-12" }, "2033-03-01")).toEqual(["after-due"]);
+    expect(flagsOf({ ...base, plannedOn: "2033-03-12" }, "2033-03-11")).toEqual(["overdue"]);
+    expect(
+      flagsOf({ ...base, plannedOn: "2033-03-08", previousPlannedOn: "2033-03-09" }, "2033-03-01"),
+    ).toEqual(["before-previous"]);
+  });
+});

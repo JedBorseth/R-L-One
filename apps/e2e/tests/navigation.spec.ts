@@ -24,6 +24,7 @@ const screens: ReadonlyArray<readonly [path: string, heading: string | RegExp]> 
   ["/orders", "Sales orders"],
   ["/order-lines", "Order lines"],
   ["/production", "Production"],
+  ["/planning", "Planning"],
   ["/bookings", "Production bookings"],
   ["/suppliers", "Suppliers"],
   ["/purchasing", "Purchase orders"],
@@ -50,7 +51,8 @@ const screens: ReadonlyArray<readonly [path: string, heading: string | RegExp]> 
 /** Pages that moved: the old address lands on the new one. */
 const moved: ReadonlyArray<readonly [from: string, to: RegExp]> = [
   ["/jobs", /\/production$/],
-  ["/schedule", /\/production\?view=schedule$/],
+  ["/schedule", /\/planning$/],
+  ["/production?view=schedule", /\/planning$/],
   ["/purchase-orders", /\/purchasing$/],
 ];
 

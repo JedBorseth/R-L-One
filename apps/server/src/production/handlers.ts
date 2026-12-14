@@ -3,6 +3,7 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import { BookingService } from "./BookingService.ts";
 import { ProductionCalendar } from "./Calendar.ts";
+import { CrewRepo } from "./CrewRepo.ts";
 import { JobFactory } from "./JobFactory.ts";
 import { JobSheetRepo } from "./JobSheetRepo.ts";
 import { WorksOrderRepo } from "./WorksOrderRepo.ts";
@@ -12,6 +13,7 @@ export const ProductionLive = Layer.mergeAll(
   WorksOrderRepo.layer,
   BookingService.layer,
   JobSheetRepo.layer,
+  CrewRepo.layer,
 ).pipe(Layer.provideMerge(JobFactory.layer), Layer.provideMerge(ProductionCalendar.layer));
 
 export const ProductionHandlers = ProductionRpcs.toLayer(
@@ -19,6 +21,7 @@ export const ProductionHandlers = ProductionRpcs.toLayer(
     const jobs = yield* WorksOrderRepo;
     const bookings = yield* BookingService;
     const sheets = yield* JobSheetRepo;
+    const crew = yield* CrewRepo;
     return {
       listWorksOrders: (input) => jobs.list(input),
       getWorksOrder: ({ woNo }) => jobs.get(woNo),
@@ -31,6 +34,12 @@ export const ProductionHandlers = ProductionRpcs.toLayer(
       deleteJobOperation: ({ operationId }) => jobs.deleteOperation(operationId),
       planOperation: (input) => jobs.plan(input),
       machineSchedule: (input) => jobs.schedule(input),
+      moveOperation: (input) => jobs.move(input),
+      unplanOperation: ({ operationId }) => jobs.unplan(operationId),
+      unplannedOperations: () => jobs.unplanned(),
+      weekCrew: ({ weekOf }) => crew.week(weekOf),
+      setMachineCrew: (input) => crew.setMachine(input),
+      copyWeekCrew: (input) => crew.copyWeek(input),
       bookProduction: (input) => bookings.book(input),
       correctBooking: (input) => bookings.correct(input),
       listBookings: (input) => bookings.list(input),

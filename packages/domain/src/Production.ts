@@ -318,6 +318,15 @@ export class JobSheet extends Schema.Class<JobSheet>("JobSheet")({
   pallets: Schema.Array(WorksOrderPallet),
 }) {}
 
+/**
+ * The job's previous operation still to do, which should run first. Null when there is none
+ * (or, for the date, when it is not planned yet).
+ */
+const PreviousOperationFields = {
+  previousMachineCode: Schema.NullOr(Schema.String),
+  previousPlannedOn: Schema.NullOr(IsoDate),
+};
+
 /** One planned operation on the machine schedule. */
 export class ScheduledOperation extends Schema.Class<ScheduledOperation>("ScheduledOperation")({
   operationId: RowId,
@@ -343,6 +352,46 @@ export class ScheduledOperation extends Schema.Class<ScheduledOperation>("Schedu
   customerName: Schema.NullOr(Schema.String),
   partNo: Schema.String,
   description: Schema.String,
+  ...PreviousOperationFields,
+}) {}
+
+/**
+ * An operation of an open job that nobody has planned yet: the planning board's drawer.
+ * New jobs start here; the planner drags them onto a machine and day.
+ */
+export class UnplannedOperation extends Schema.Class<UnplannedOperation>("UnplannedOperation")({
+  operationId: RowId,
+  woNo: Schema.Int,
+  seq: Schema.Int,
+  machineCode: Schema.String,
+  operationCode: Schema.NullOr(Schema.String),
+  plannedQty: Schema.Number,
+  bookedQty: Schema.Number,
+  remainingQty: Schema.Number,
+  estimatedHours: Schema.Number,
+  jobStatus: WorksOrderStatus,
+  jobDueOn: IsoDate,
+  jobSheetPrinted: Schema.Boolean,
+  orderNo: Schema.NullOr(Schema.Int),
+  lineNo: Schema.NullOr(Schema.Int),
+  customerCode: Schema.NullOr(Schema.String),
+  customerName: Schema.NullOr(Schema.String),
+  partNo: Schema.String,
+  description: Schema.String,
+  ...PreviousOperationFields,
+}) {}
+
+/** One operator on one machine's crew for a week. */
+export class CrewAssignment extends Schema.Class<CrewAssignment>("CrewAssignment")({
+  machineCode: Schema.String,
+  operatorCode: Schema.String,
+  operatorName: Schema.String,
+}) {}
+
+/** Who runs which machine in the week that starts on Monday `weekOf`. */
+export class WeekCrew extends Schema.Class<WeekCrew>("WeekCrew")({
+  weekOf: IsoDate,
+  assignments: Schema.Array(CrewAssignment),
 }) {}
 
 /** One machine's load on one day. */
@@ -447,6 +496,42 @@ export const MachineScheduleInput = Schema.Struct({
   includeComplete: Schema.optionalKey(Schema.Boolean),
 });
 export type MachineScheduleInput = typeof MachineScheduleInput.Type;
+
+export const MoveOperationInput = Schema.Struct({
+  operationId: RowId,
+  /**
+   * The machine to run it on; omit to keep its machine. Another machine must share the
+   * operation's planning resource or operation code, and the operation must have no
+   * bookings; it then takes that machine's setup, speed and crew.
+   */
+  machineCode: Schema.optionalKey(JobMachineCode),
+  /** Snapped forward to the machine's next working day. */
+  plannedOn: IsoDate,
+  /**
+   * Place in the day's run order on the machine's planning resource, 0 = first; omit for
+   * last. The other operations of that resource and day are renumbered around it.
+   */
+  position: Schema.optionalKey(NonNegativeInt),
+});
+export type MoveOperationInput = typeof MoveOperationInput.Type;
+
+/** A Monday: the first day of a planning week. */
+const WeekOf = IsoDate;
+
+export const SetMachineCrewInput = Schema.Struct({
+  weekOf: WeekOf,
+  machineCode: JobMachineCode,
+  /** The whole crew for the week; an empty list clears it. */
+  operatorCodes: Schema.Array(Code),
+});
+export type SetMachineCrewInput = typeof SetMachineCrewInput.Type;
+
+export const CopyWeekCrewInput = Schema.Struct({
+  fromWeek: WeekOf,
+  /** Its crew is replaced by a copy of `fromWeek`'s. */
+  toWeek: WeekOf,
+});
+export type CopyWeekCrewInput = typeof CopyWeekCrewInput.Type;
 
 export const BookingPalletInput = Schema.Struct({
   quantity: Positive,
@@ -592,6 +677,38 @@ export class ProductionRpcs extends RpcGroup.make(
   Rpc.make("machineSchedule", {
     payload: MachineScheduleInput,
     success: MachineSchedule,
+    error: ValidationFailed,
+  }),
+  /** The planning board's drag and drop: machine, day and place in the day's run order. */
+  Rpc.make("moveOperation", {
+    payload: MoveOperationInput,
+    /** The job's operations after the change. */
+    success: Schema.Array(JobOperation),
+    error: Schema.Union([NotFound, InvalidState, ValidationFailed]),
+  }),
+  /** Take an operation off the plan, back to the board's drawer. */
+  Rpc.make("unplanOperation", {
+    payload: { operationId: RowId },
+    success: Schema.Array(JobOperation),
+    error: Schema.Union([NotFound, InvalidState]),
+  }),
+  /** Operations of open jobs with no planned date, earliest due first. */
+  Rpc.make("unplannedOperations", {
+    success: Schema.Array(UnplannedOperation),
+  }),
+  Rpc.make("weekCrew", {
+    payload: { weekOf: WeekOf },
+    success: WeekCrew,
+    error: ValidationFailed,
+  }),
+  Rpc.make("setMachineCrew", {
+    payload: SetMachineCrewInput,
+    success: WeekCrew,
+    error: Schema.Union([NotFound, ValidationFailed, UnknownReference]),
+  }),
+  Rpc.make("copyWeekCrew", {
+    payload: CopyWeekCrewInput,
+    success: WeekCrew,
     error: ValidationFailed,
   }),
   Rpc.make("bookProduction", {

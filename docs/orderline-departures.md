@@ -315,6 +315,30 @@ only.
 Why: the owner asked for plates and dies to be invoiced from the quote (rl-erp CONTRACT-10
 round 22), and keying them in again was how they got missed. `ConvertQuote.ts`.
 
+## Planning board
+
+**OrderlineBOX** plans every operation the moment a job is created: the first machine
+operation on the order's due date, each later one on its machine's next working day. Planners
+then drag jobs on the Works Order Plan board (`PCKt020`), whose Update re-saves the day and
+run order of every job in the factory at once. It records a crew size per machine but not who
+runs it.
+
+**RL One** creates jobs **unplanned**. They wait in the planning board's drawer, earliest due
+first, until a planner drags them onto a machine and day. Each drop saves that one operation:
+its day, its place in the day's run order on that planning resource (JSP with JMP and JLP),
+and, when it lands on another machine for the same operation (ROT to PFB), its machine and
+that machine's speeds. Later operations of the job are pushed back as `planOperation` does. A
+card dragged back to the drawer is unplanned. Each machine also has a **crew for the week**:
+operators (the `operator` codes) chosen per Monday-to-Sunday week, compared with the
+machine's crew size, and copied from the week before.
+
+Why: the due date is not a plan. Planners pull most jobs off the date OrderlineBOX sets
+([02-production-planning.md](functional/02-production-planning.md) 3.2), so a date set
+automatically only hides which jobs nobody has planned yet. Saving one job at a time means two planners never overwrite each other's board, and the
+crew roster is what the floor plans the week around (it was kept in a separate planner app
+before). Jobs imported from OrderlineBOX keep their planned dates. Migration
+`20261217000200_planning_crew.sql`; `JobFactory`, `WorksOrderRepo.move`, `CrewRepo`.
+
 ## Looked at and kept
 
 - **Despatch note number = invoice number.** One number for both is unusual, but accounting

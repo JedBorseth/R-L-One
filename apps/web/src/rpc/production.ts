@@ -1,6 +1,6 @@
 import type { IsoDate } from "@rl-one/domain";
 import { calendarKey, machinesKey } from "@/rpc/setup";
-import { RlOneClient } from "@/rpc-client";
+import { keys, RlOneClient } from "@/rpc-client";
 
 /**
  * Production atoms: works orders (jobs), the machine schedule and production bookings.
@@ -35,6 +35,33 @@ export const machinesAtom = RlOneClient.query(
   "listMachines",
   {},
   { reactivityKeys: [machinesKey] },
+);
+
+/** Operations nobody has planned yet: the planning board's drawer. */
+export const unplannedOperationsAtom = RlOneClient.query("unplannedOperations", undefined, {
+  reactivityKeys: [productionKey],
+});
+
+/** Planning-board moves: machine, day and run order; or back to the drawer. */
+export const moveOperationAtom = RlOneClient.mutation("moveOperation");
+export const unplanOperationAtom = RlOneClient.mutation("unplanOperation");
+export const planOperationAtom = RlOneClient.mutation("planOperation");
+
+/** Mutations of the weekly crew pass this key, so every week's roster refetches. */
+export const crewKey = "crew";
+
+/** Who runs which machine in the week that starts on Monday `weekOf`. */
+export const weekCrewQuery = (weekOf: IsoDate) =>
+  RlOneClient.query("weekCrew", { weekOf }, { reactivityKeys: [crewKey] });
+
+export const setMachineCrewAtom = RlOneClient.mutation("setMachineCrew");
+export const copyWeekCrewAtom = RlOneClient.mutation("copyWeekCrew");
+
+/** Active operators, for the crew pickers. */
+export const operatorsAtom = RlOneClient.query(
+  "listReferenceCodes",
+  { kind: "operator", limit: 500 },
+  { reactivityKeys: [keys.referenceCodes] },
 );
 
 export const bookProductionAtom = RlOneClient.mutation("bookProduction");

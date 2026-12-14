@@ -1,0 +1,212 @@
+import { LockIcon } from "lucide-react";
+import type { ReactNode } from "react";
+import { Code } from "@/components/app/page";
+import {
+  formatCompact,
+  formatDate,
+  formatDayMonth,
+  formatInteger,
+  formatNumber,
+} from "@/lib/format";
+import { cn } from "@/lib/utils";
+import { dueIn, type Flag, flagLabel, flagsOf, type PlanItem } from "./model";
+
+const hours = (value: number) => `${formatNumber(Math.round(value * 10) / 10)}h`;
+
+/** The coloured edge: red when something is wrong, blue once started, amber when planned. */
+function Edge({ item, flags }: { readonly item: PlanItem; readonly flags: ReadonlyArray<Flag> }) {
+  return (
+    <span
+      aria-hidden
+      className={cn(
+        "absolute inset-y-0 left-0 w-[3px]",
+        flags.length > 0 ? "bg-critical" : item.bookedQty > 0 ? "bg-info" : "bg-brand/70",
+      )}
+    />
+  );
+}
+
+/**
+ * An operation as a card on the board: job, quantity left, customer, and what is wrong with
+ * where it sits. `showMachine` adds the machine code (rows carry more than one machine).
+ */
+export function BoardCard({
+  item,
+  today,
+  showMachine,
+  className,
+}: {
+  readonly item: PlanItem;
+  readonly today: string;
+  readonly showMachine: boolean;
+  readonly className?: string;
+}) {
+  const flags = flagsOf(item, today);
+  const progress = item.plannedQty > 0 ? item.bookedQty / item.plannedQty : 0;
+  return (
+    <span
+      className={cn(
+        "bg-card relative block overflow-hidden rounded-md border py-1 pr-1.5 pl-2 text-left shadow-[0_1px_0_0_rgb(0_0_0/0.02)]",
+        item.jobStatus === "in_progress" && "border-info/40",
+        className,
+      )}
+    >
+      <Edge item={item} flags={flags} />
+      <span className="flex items-center justify-between gap-1.5">
+        <span className="flex min-w-0 items-center gap-1">
+          <span className="font-mono text-[11.5px] font-semibold">{item.woNo}</span>
+          {showMachine && (
+            <span className="bg-muted text-muted-foreground rounded px-1 font-mono text-[10px] font-medium">
+              {item.machineCode}
+            </span>
+          )}
+          {item.dateLocked && (
+            <LockIcon className="text-muted-foreground size-3 shrink-0" aria-label="Date locked" />
+          )}
+        </span>
+        <span className="text-muted-foreground shrink-0 text-[11px] tabular">
+          {formatCompact(item.remainingQty > 0 ? item.remainingQty : item.plannedQty)} ·{" "}
+          {hours(item.estimatedHours)}
+        </span>
+      </span>
+      <span className="text-muted-foreground block truncate text-[11px] leading-tight">
+        {item.customerName ?? "Stock"}
+      </span>
+      {flags[0] && (
+        <span className="text-critical-ink mt-0.5 block text-[10px] font-semibold tracking-wide uppercase">
+          {flagLabel[flags[0]]}
+        </span>
+      )}
+      {progress > 0 && (
+        <span aria-hidden className="bg-muted absolute inset-x-0 bottom-0 h-[2px]">
+          <span
+            className="bg-info block h-full"
+            style={{ width: `${Math.min(1, progress) * 100}%` }}
+          />
+        </span>
+      )}
+    </span>
+  );
+}
+
+/** An operation in the drawer: what it is, when it is due and what has to run first. */
+export function DrawerCard({
+  item,
+  today,
+  className,
+}: {
+  readonly item: PlanItem;
+  readonly today: string;
+  readonly className?: string;
+}) {
+  const late = item.jobDueOn < today;
+  const soon = !late && item.jobDueOn <= addWorkingWeek(today);
+  return (
+    <span
+      className={cn(
+        "bg-card relative block overflow-hidden rounded-lg border py-2 pr-2.5 pl-3 text-left shadow-[0_1px_0_0_rgb(0_0_0/0.03)]",
+        className,
+      )}
+    >
+      <span
+        aria-hidden
+        className={cn(
+          "absolute inset-y-0 left-0 w-[3px]",
+          late ? "bg-critical" : soon ? "bg-warning" : "bg-brand/70",
+        )}
+      />
+      <span className="block flex items-center justify-between gap-2">
+        <span className="flex min-w-0 items-center gap-1.5">
+          <span className="font-mono text-xs font-semibold">{item.woNo}</span>
+          <span className="bg-foreground text-background rounded px-1 font-mono text-[10px] font-semibold">
+            {item.machineCode}
+          </span>
+          {item.operationCode && (
+            <span className="text-muted-foreground font-mono text-[10px]">
+              {item.operationCode}
+            </span>
+          )}
+        </span>
+        <span
+          className={cn(
+            "shrink-0 text-[11px] font-medium tabular",
+            late ? "text-critical-ink" : soon ? "text-warning-ink" : "text-muted-foreground",
+          )}
+        >
+          {dueIn(item.jobDueOn, today)}
+        </span>
+      </span>
+      <span className="block mt-0.5 truncate text-[13px] font-medium">
+        {item.customerName ?? "Stock job"}
+      </span>
+      <span className="block text-muted-foreground truncate text-xs">
+        {item.partNo}
+        {item.description ? ` · ${item.description}` : ""}
+      </span>
+      <span className="block text-muted-foreground mt-1 flex items-center justify-between gap-2 text-[11px] tabular">
+        <span>
+          {formatInteger(item.remainingQty > 0 ? item.remainingQty : item.plannedQty)} ·{" "}
+          {hours(item.estimatedHours)} · due {formatDayMonth(item.jobDueOn)}
+        </span>
+        {item.previousMachineCode && (
+          <span className="truncate" title="The job's previous operation runs first">
+            after {item.previousMachineCode}
+            {item.previousPlannedOn ? ` ${formatDayMonth(item.previousPlannedOn)}` : " (unplanned)"}
+          </span>
+        )}
+      </span>
+    </span>
+  );
+}
+
+const addWorkingWeek = (iso: string) => {
+  const date = new Date(`${iso}T00:00:00Z`);
+  date.setUTCDate(date.getUTCDate() + 7);
+  return date.toISOString().slice(0, 10);
+};
+
+/** The hover card on the board: everything about the operation in a few lines. */
+export function CardDetails({ item, today }: { readonly item: PlanItem; readonly today: string }) {
+  const flags = flagsOf(item, today);
+  const rows: Array<ReactNode> = [
+    <div key="head" className="flex items-center gap-2">
+      <Code className="text-background text-xs">Job {item.woNo}</Code>
+      <span className="opacity-70">
+        op {item.seq} · {item.machineCode}
+        {item.operationCode ? ` ${item.operationCode}` : ""}
+      </span>
+    </div>,
+    <div key="customer" className="font-medium">
+      {item.customerName ?? "Stock job"}
+    </div>,
+    <div key="part" className="opacity-80">
+      {item.partNo}
+      {item.description ? ` — ${item.description}` : ""}
+    </div>,
+    <div key="qty" className="tabular opacity-80">
+      {formatInteger(item.bookedQty)} / {formatInteger(item.plannedQty)} booked ·{" "}
+      {hours(item.estimatedHours)} left
+    </div>,
+    <div key="dates" className="opacity-80">
+      {item.plannedOn ? `Planned ${formatDate(item.plannedOn)} · ` : ""}due{" "}
+      {formatDate(item.jobDueOn)}
+      {item.dateLocked ? " · locked" : ""}
+    </div>,
+  ];
+  if (item.previousMachineCode) {
+    rows.push(
+      <div key="prev" className="opacity-80">
+        After {item.previousMachineCode}
+        {item.previousPlannedOn ? ` on ${formatDate(item.previousPlannedOn)}` : " (not planned)"}
+      </div>,
+    );
+  }
+  if (flags.length > 0) {
+    rows.push(
+      <div key="flags" className="font-semibold">
+        {flags.map((f) => flagLabel[f]).join(" · ")}
+      </div>,
+    );
+  }
+  return <div className="space-y-1 py-0.5">{rows}</div>;
+}

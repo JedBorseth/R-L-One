@@ -1,16 +1,12 @@
 import { SalesOrderRpcs } from "@rl-one/domain";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
-import { ProductionCalendar } from "../production/Calendar.ts";
 import { JobFactory } from "../production/JobFactory.ts";
 import { AcknowledgementRepo } from "./AcknowledgementRepo.ts";
 import { SalesOrderRepo } from "./SalesOrderRepo.ts";
 
 /** Sales order services; require a `SqlClient` and the shared services. */
-export const SalesOrderLive = SalesOrderRepo.layer.pipe(
-  Layer.provide(JobFactory.layer),
-  Layer.provide(ProductionCalendar.layer),
-);
+export const SalesOrderLive = SalesOrderRepo.layer.pipe(Layer.provide(JobFactory.layer));
 
 export const SalesOrderHandlers = SalesOrderRpcs.toLayer(
   Effect.gen(function* () {
