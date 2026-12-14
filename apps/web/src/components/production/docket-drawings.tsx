@@ -192,7 +192,8 @@ const COS30 = Math.cos(Math.PI / 6);
 
 /**
  * The finished box or tray in isometric view, L × W × D to scale (a very shallow or narrow
- * side is drawn at least a fifth of the longest so it stays readable).
+ * side is drawn at least a fifth of the longest so it stays readable). A printed job has
+ * PRINTED stamped across its long side, in the plane of the face, so it cannot be missed.
  */
 export function ProductSketch({
   sheet,
@@ -252,8 +253,18 @@ export function ProductSketch({
   const front = pt(L, W, 0);
   const frontRight = pt(L, 0, 0);
   const topLeft = pt(0, W, D);
+  // The long front face: along L it runs (cos 30°, ½) per unit, straight up for D.
+  const faceCentre = pt(L / 2, W, D / 2);
+  const faceLong = L * scale;
+  const faceHigh = D * scale;
+  const stampSize = Math.min(faceHigh * 0.5, faceLong / 5.6);
+  const product = open ? "Finished tray" : "Finished box";
   return (
-    <Figure caption={open ? "Finished tray" : "Finished box"} width={width} height={height}>
+    <Figure
+      caption={sheet.printed ? `${product} · printed` : product}
+      width={width}
+      height={height}
+    >
       {open ? (
         <>
           {face(
@@ -329,6 +340,32 @@ export function ProductSketch({
         ],
         FACE_RIGHT,
         "front-right",
+      )}
+      {sheet.printed && (
+        <g transform={`matrix(${COS30} 0.5 0 1 ${faceCentre[0]} ${faceCentre[1]})`}>
+          <rect
+            x={-stampSize * 2.7}
+            y={-stampSize * 0.75}
+            width={stampSize * 5.4}
+            height={stampSize * 1.5}
+            rx={stampSize * 0.2}
+            fill="none"
+            stroke={INK}
+            strokeWidth={Math.max(1.2, stampSize * 0.12)}
+          />
+          <text
+            x={0}
+            y={0}
+            textAnchor="middle"
+            dominantBaseline="central"
+            fontSize={stampSize}
+            fontWeight={800}
+            letterSpacing={stampSize * 0.08}
+            fill={INK}
+          >
+            PRINTED
+          </text>
+        </g>
       )}
       {/* Length along the front-left bottom edge, width along the front-right, depth up the left. */}
       <Dim

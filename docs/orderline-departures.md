@@ -258,7 +258,8 @@ Printing records the print on jobs not printed before; a reprint keeps the first
 A die-cut job says so in the docket's title ("Die cut docket", or "Die cut · Box docket" on
 another layout), and a die-cut or printed job carries a bold band under the heading: DIE CUT
 with the die and where it is kept, PRINTED with the plate, where it is kept and the inks, and
-the instruction to take the print from the CAD and check the docket's scores against it.
+the instruction to take the print from the CAD and check the docket's scores against it. The
+drawing of a printed box or tray has PRINTED stamped across its long side.
 
 Each docket carries a to-scale drawing made from the spec: a box its finished shape and its
 slotted blank (glue flap, panels, flaps, slots and scores), a die-cut tray its shape and its

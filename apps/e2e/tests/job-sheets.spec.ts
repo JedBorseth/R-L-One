@@ -112,6 +112,8 @@ test("a die-cut, printed job says so in its title and names its die, plate and w
   await expect(printed).toContainText("Location not recorded");
   await expect(printed).toContainText("Black, PMS 286");
   await expect(printed).toContainText("See the CAD for the print");
+  // The finished box is stamped PRINTED.
+  await expect(sheet.getByRole("img", { name: "Finished box · printed" })).toContainText("PRINTED");
 
   // On a box docket the title still says die cut.
   await page.getByRole("combobox", { name: "Docket layout" }).click();
