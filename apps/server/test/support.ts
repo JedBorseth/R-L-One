@@ -115,15 +115,25 @@ export const fixtures = {
       return code;
     }),
 
-  /** A machine with costing figures; returns its code. */
-  machine: (code = zz("").slice(0, 6)) =>
+  /**
+   * A machine with costing figures; returns its code. Machine codes are at most 6
+   * characters, so a random one ("ZZ" + 4) can clash with an earlier test's: without a
+   * given code, it draws again until the insert lands.
+   */
+  machine: (code?: string) =>
     Effect.gen(function* () {
       const sql = yield* SqlClient.SqlClient;
-      yield* sql`
-        INSERT INTO machines (code, description, operators, run_speed, setup_minutes, labour_rate)
-        VALUES (${code}, 'Test machine', 2, 1000, 30, 80)
-      `.pipe(Effect.orDie);
-      return code;
+      for (;;) {
+        const candidate = code ?? zz("").slice(0, 6);
+        const rows = yield* sql`
+          INSERT INTO machines (code, description, operators, run_speed, setup_minutes, labour_rate)
+          VALUES (${candidate}, 'Test machine', 2, 1000, 30, 80)
+          ON CONFLICT (code) DO NOTHING
+          RETURNING code
+        `.pipe(Effect.orDie);
+        if (rows.length > 0) return candidate;
+        if (code !== undefined) return yield* Effect.die(`Machine ${code} already exists`);
+      }
     }),
 
   /**
