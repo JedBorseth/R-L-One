@@ -13,7 +13,8 @@ import {
 } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { EmptyMessage, Page, PageHeader, Panel, StatCard } from "@/components/app/page";
-import { Sparkline, StackedColumnChart } from "@/components/charts/charts";
+import { StackedColumnChart } from "@/components/charts/charts";
+import { Sparkline } from "@/components/charts/sparkline";
 import {
   DataTable,
   DataTablePagination,

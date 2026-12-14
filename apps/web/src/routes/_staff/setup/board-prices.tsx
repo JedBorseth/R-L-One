@@ -3,7 +3,6 @@ import type { PriceBook } from "@rl-one/domain";
 import { ClientOnly, createFileRoute, useNavigate } from "@tanstack/react-router";
 import * as Exit from "effect/Exit";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
-import * as Schema from "effect/Schema";
 import { LayersIcon, PlusIcon } from "lucide-react";
 import { useMemo, useState } from "react";
 import { toast } from "sonner";
@@ -20,15 +19,16 @@ import { PriceCheck } from "@/components/quotes/price-books/price-check";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { todayIso } from "@/lib/format";
+import { searchParams, string } from "@/lib/search-params";
 import { priceBookKeys, priceBooksAtom, upsertPriceBookAtom } from "@/rpc/price-books";
 import { quotingSetupAtom } from "@/rpc/quoting-setup";
 
 const EDITOR_ID = "price-book-editor";
 
-const BoardPricesSearch = Schema.Struct({ book: Schema.optional(Schema.String) });
+const boardPricesSearch = searchParams({ book: string });
 
 export const Route = createFileRoute("/_staff/setup/board-prices")({
-  validateSearch: Schema.toStandardSchemaV1(BoardPricesSearch),
+  validateSearch: boardPricesSearch,
   component: BoardPricesPage,
 });
 

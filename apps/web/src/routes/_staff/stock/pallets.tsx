@@ -1,26 +1,26 @@
 import type { Code, StockPallet } from "@rl-one/domain";
 import { createFileRoute } from "@tanstack/react-router";
-import * as Schema from "effect/Schema";
 import { type Column, DataTable } from "@/components/data-table";
 import { CheckboxFilter, FilterBar, SearchFilter } from "@/components/filters";
 import { JobLink, PartLink } from "@/components/links";
 import { Page, Section } from "@/components/page";
 import { QueryView } from "@/components/query-view";
 import { dateTime, money, price, qty, text } from "@/lib/format";
+import { boolean, number, searchParams, string } from "@/lib/search-params";
 import { RlOneClient } from "@/rpc-client";
 
 const LIMIT = 200;
 
-const PalletsSearch = Schema.Struct({
-  part: Schema.optional(Schema.Number),
-  location: Schema.optional(Schema.String),
-  job: Schema.optional(Schema.Number),
-  free: Schema.optional(Schema.Boolean),
-  closed: Schema.optional(Schema.Boolean),
+const palletsSearch = searchParams({
+  part: number,
+  location: string,
+  job: number,
+  free: boolean,
+  closed: boolean,
 });
 
 export const Route = createFileRoute("/_staff/stock/pallets")({
-  validateSearch: Schema.toStandardSchemaV1(PalletsSearch),
+  validateSearch: palletsSearch,
   component: PalletsPage,
 });
 

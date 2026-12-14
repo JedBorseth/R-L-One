@@ -1,6 +1,6 @@
 import { type SpecSample, SpecSampleStatus } from "@rl-one/domain";
+import { specSampleStatuses } from "@rl-one/domain/literals";
 import { createFileRoute } from "@tanstack/react-router";
-import * as Schema from "effect/Schema";
 import { PlusIcon } from "lucide-react";
 import { useState } from "react";
 import { type Column, DataTable } from "@/components/data-table";
@@ -16,17 +16,18 @@ import {
 import { StatusBadge } from "@/components/status-badge";
 import { Button } from "@/components/ui/button";
 import { date, qty, text } from "@/lib/format";
+import { literal, searchParams, string } from "@/lib/search-params";
 import { specSamplesQuery } from "@/rpc/specs";
 
 const LIMIT = 200;
 
-const SamplesSearch = Schema.Struct({
-  status: Schema.optional(SpecSampleStatus),
-  customer: Schema.optional(Schema.String),
+const samplesSearch = searchParams({
+  status: literal(specSampleStatuses),
+  customer: string,
 });
 
 export const Route = createFileRoute("/_staff/samples")({
-  validateSearch: Schema.toStandardSchemaV1(SamplesSearch),
+  validateSearch: samplesSearch,
   component: SamplesPage,
 });
 

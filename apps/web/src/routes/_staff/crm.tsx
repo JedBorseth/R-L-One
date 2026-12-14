@@ -1,6 +1,6 @@
 import { type CrmTask, CrmTaskStatus, type IsoDate } from "@rl-one/domain";
+import { crmTaskStatuses } from "@rl-one/domain/literals";
 import { createFileRoute } from "@tanstack/react-router";
-import * as Schema from "effect/Schema";
 import { CrmTaskActions, NewCrmTaskDialog } from "@/components/crm/crm-task-dialogs";
 import { type Column, DataTable } from "@/components/data-table";
 import { DateFilter, FilterBar, SearchFilter, SelectFilter } from "@/components/filters";
@@ -9,19 +9,20 @@ import { Page, Section } from "@/components/page";
 import { QueryView } from "@/components/query-view";
 import { StatusBadge } from "@/components/status-badge";
 import { date, text } from "@/lib/format";
+import { literal, searchParams, string } from "@/lib/search-params";
 import { crmTasksKey } from "@/rpc/customers";
 import { RlOneClient } from "@/rpc-client";
 
 const LIMIT = 200;
 
-const CrmSearch = Schema.Struct({
-  status: Schema.optional(CrmTaskStatus),
-  assignedTo: Schema.optional(Schema.String),
-  dueTo: Schema.optional(Schema.String),
+const crmSearch = searchParams({
+  status: literal(crmTaskStatuses),
+  assignedTo: string,
+  dueTo: string,
 });
 
 export const Route = createFileRoute("/_staff/crm")({
-  validateSearch: Schema.toStandardSchemaV1(CrmSearch),
+  validateSearch: crmSearch,
   component: CrmPage,
 });
 

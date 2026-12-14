@@ -1,5 +1,4 @@
 import { createFileRoute } from "@tanstack/react-router";
-import * as Schema from "effect/Schema";
 import { CheckboxFilter, FilterBar, SearchFilter } from "@/components/filters";
 import { Page, Section } from "@/components/page";
 import {
@@ -7,18 +6,19 @@ import {
   CustomerPriceTable,
 } from "@/components/prices/customer-price-table";
 import { QueryView } from "@/components/query-view";
+import { boolean, searchParams, string } from "@/lib/search-params";
 import { customerPriceHistoryAtom, customerPricesAtom } from "@/rpc/customer-prices";
 
 const LIMIT = 200;
 const HISTORY_LIMIT = 50;
 
-const PricesSearch = Schema.Struct({
-  customer: Schema.optional(Schema.String),
-  inactive: Schema.optional(Schema.Boolean),
+const pricesSearch = searchParams({
+  customer: string,
+  inactive: boolean,
 });
 
 export const Route = createFileRoute("/_staff/prices")({
-  validateSearch: Schema.toStandardSchemaV1(PricesSearch),
+  validateSearch: pricesSearch,
   component: PricesPage,
 });
 

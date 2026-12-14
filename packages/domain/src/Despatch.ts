@@ -15,6 +15,7 @@ import {
   ValidationFailed,
 } from "./Common.ts";
 import { InvoiceStatus } from "./Invoice.ts";
+import { despatchStatuses } from "./literals.ts";
 
 /**
  * Despatch: ship finished stock against open order lines of one customer. A despatch note
@@ -25,7 +26,7 @@ import { InvoiceStatus } from "./Invoice.ts";
 /** Despatch note number; the invoice it raised has the same number. */
 export const DespatchNo = RowId;
 
-export const DespatchStatus = Schema.Literals(["confirmed", "cancelled"]);
+export const DespatchStatus = Schema.Literals(despatchStatuses);
 export type DespatchStatus = typeof DespatchStatus.Type;
 
 /** An open order line with the stock that could ship against it (delivery requirements). */

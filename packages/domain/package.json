@@ -2,8 +2,10 @@
   "name": "@rl-one/domain",
   "private": true,
   "type": "module",
+  "sideEffects": false,
   "exports": {
     ".": "./src/index.ts",
+    "./literals": "./src/literals.ts",
     "./quoting": "./src/quoting/index.ts"
   },
   "scripts": {

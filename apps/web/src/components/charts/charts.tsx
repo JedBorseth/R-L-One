@@ -9,6 +9,9 @@ import { useMemo } from "react";
 import { formatCompact } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
+/** Plain SVG, without the chart library; re-exported for the pages that import it from here. */
+export { Sparkline } from "./sparkline";
+
 /**
  * Dashboard charts on TanStack Charts. Each wrapper takes plain rows with a string
  * category and numeric value(s), and follows the dataviz mark specs: 2px lines with a
@@ -287,47 +290,6 @@ export function RankChart({
       height={Math.max(120, data.length * rowHeight + 32)}
       ariaLabel={ariaLabel}
       className={cn("rl-chart", className)}
-    />
-  );
-}
-
-/** A tiny trend line for stat tiles: no axes, no grid, no interaction. */
-export function Sparkline({
-  values,
-  ariaLabel,
-  height = 36,
-  color = "var(--chart-1)",
-  className,
-}: {
-  readonly values: ReadonlyArray<number>;
-  readonly ariaLabel: string;
-  readonly height?: number;
-  readonly color?: string;
-  readonly className?: string;
-}) {
-  const definition = useMemo(() => {
-    const rows = values.map((value, index) => ({ index, value }));
-    return defineChart({
-      marks: [
-        areaY(rows, { x: "index", y: "value", fill: color, fillOpacity: 0.1 }),
-        lineY(rows, { x: "index", y: "value", stroke: color, strokeWidth: 1.75 }),
-      ],
-      scales: {
-        x: { scale: scaleLinear },
-        y: { scale: scaleLinear },
-      },
-      guides: false,
-      keyboard: false,
-      margin: { top: 2, bottom: 0, left: 0, right: 0 },
-    });
-  }, [values, color]);
-
-  return (
-    <Chart
-      definition={definition}
-      height={height}
-      ariaLabel={ariaLabel}
-      className={cn("rl-chart pointer-events-none", className)}
     />
   );
 }

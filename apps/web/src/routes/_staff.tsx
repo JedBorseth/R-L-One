@@ -1,9 +1,11 @@
-import { RegistryContext } from "@effect/atom-react";
+import { RegistryContext, RegistryProvider } from "@effect/atom-react";
 import { createFileRoute, Outlet, redirect, useRouter } from "@tanstack/react-router";
 import { useContext, useState } from "react";
 import { AppHeader, CommandMenu } from "@/components/app/app-header";
 import { AppSidebar } from "@/components/app/app-sidebar";
 import { SidebarInset, SidebarProvider } from "@/components/ui/sidebar";
+import { Toaster } from "@/components/ui/sonner";
+import { TooltipProvider } from "@/components/ui/tooltip";
 import { authClient } from "@/lib/auth-client";
 import {
   clearCachedSessionUser,
@@ -38,7 +40,23 @@ export const Route = createFileRoute("/_staff")({
   component: StaffLayout,
 });
 
+/**
+ * The atom registry every AtomRpc query resolves in, the tooltip provider and the toaster.
+ * They live here rather than in the root route so the entry chunk, which the sign-in page
+ * also loads, carries neither Effect nor the tooltip and toast libraries.
+ */
 function StaffLayout() {
+  return (
+    <RegistryProvider>
+      <TooltipProvider delayDuration={300}>
+        <StaffShell />
+        <Toaster position="bottom-right" />
+      </TooltipProvider>
+    </RegistryProvider>
+  );
+}
+
+function StaffShell() {
   const { user } = Route.useRouteContext();
   // Seed the browser cache during hydration so the very first click navigates synchronously.
   setCachedSessionUser(user);

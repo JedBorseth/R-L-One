@@ -1,25 +1,25 @@
 import type { GoodsReceiptSummary, IsoDate } from "@rl-one/domain";
 import { createFileRoute } from "@tanstack/react-router";
-import * as Schema from "effect/Schema";
 import { type Column, DataTable } from "@/components/data-table";
 import { DateFilter, FilterBar, SearchFilter } from "@/components/filters";
 import { GoodsReceiptLink, PurchaseOrderLink, SupplierLink } from "@/components/links";
 import { Page, Section } from "@/components/page";
 import { QueryView } from "@/components/query-view";
 import { date, qty, text } from "@/lib/format";
+import { searchParams, string } from "@/lib/search-params";
 import { RlOneClient } from "@/rpc-client";
 
 const LIMIT = 200;
 
-const GoodsInSearch = Schema.Struct({
-  supplier: Schema.optional(Schema.String),
-  po: Schema.optional(Schema.String),
-  from: Schema.optional(Schema.String),
-  to: Schema.optional(Schema.String),
+const goodsInSearch = searchParams({
+  supplier: string,
+  po: string,
+  from: string,
+  to: string,
 });
 
 export const Route = createFileRoute("/_staff/goods-in/")({
-  validateSearch: Schema.toStandardSchemaV1(GoodsInSearch),
+  validateSearch: goodsInSearch,
   component: GoodsInPage,
 });
 

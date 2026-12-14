@@ -14,6 +14,7 @@ import {
   UnknownReference,
   ValidationFailed,
 } from "./Common.ts";
+import { machineCapabilities } from "./literals.ts";
 
 /**
  * Estimating master data: flutes, styles with their standard route, board grades and their
@@ -190,16 +191,7 @@ export type UpsertSupplierMaterialInput = typeof UpsertSupplierMaterialInput.Typ
 // ---------------------------------------------------------------------------------------
 // Machines
 
-export const MachineCapability = Schema.Literals([
-  "die_cutter",
-  "slotter",
-  "slitter",
-  "gluer",
-  "stitcher",
-  "printer",
-  "case_maker",
-  "assembler",
-]);
+export const MachineCapability = Schema.Literals(machineCapabilities);
 export type MachineCapability = typeof MachineCapability.Type;
 
 const MachineSettingFields = {

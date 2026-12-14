@@ -7,27 +7,7 @@
 import * as Schema from "effect/Schema";
 import inventoryJson from "../../../../data/function_inventory.json";
 import trackerJson from "../../../../data/parity.json";
-
-export const areas = [
-  "sales",
-  "estimating",
-  "production",
-  "purchasing",
-  "stock",
-  "despatch",
-  "transport",
-  "finance",
-  "reports",
-  "admin",
-] as const;
-export type Area = (typeof areas)[number];
-
-export const plans = ["phase-1", "later", "open", "wont-build"] as const;
-export type Plan = (typeof plans)[number];
-
-/** Furthest along first. */
-export const levels = ["done", "e2e", "ui", "api", "none"] as const;
-export type Level = (typeof levels)[number];
+import { type Area, areas, type Level, type Plan, plans } from "./parity-levels";
 
 const Strings = Schema.Array(Schema.String);
 

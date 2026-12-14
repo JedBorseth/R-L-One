@@ -1,19 +1,10 @@
 import { cn } from "@/lib/utils";
+import { LOGO_RED, MARK_DARK, MARK_RED } from "./brand-mark";
 
 /*
  * R&L Packaging's logo, traced from the vector artwork (Logo Vector-2.pdf). The black parts
  * take the text colour, so the logo reads on dark backgrounds too; the red stays the logo red.
  */
-
-const LOGO_RED = "#ee0000";
-
-/** The arrow pieces that are black in the artwork. */
-const MARK_DARK =
-  "M84.36 54.19L124.96 54.19L200.55 127.16L160.14 127.16ZM51.99 95.2L92.8 95.2L107.57 109.97L87.07 130.48ZM91.39 133.59L132 133.59L141.75 143.34L122.05 163.04Z";
-
-/** The arrow pieces that are red in the artwork. */
-const MARK_RED =
-  "M199.85 130L159.24 130L83.65 202.97L124.06 202.97ZM125.16 97.21L145.27 117.31L131.2 131.18L89.38 131.18ZM88.04 132.51L108.14 152.61L94.07 166.48L52.25 166.48Z";
 
 /** "R&L packaging", set to the right of the arrow. */
 const WORDMARK =
@@ -44,6 +35,3 @@ export function BrandLogo({ className }: { readonly className?: string }) {
     </svg>
   );
 }
-
-/** The arrow as a standalone SVG document, for the favicon; the black turns white in dark tab bars. */
-export const brandMarkSvg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="51.9 54.1 148.8 148.8"><style>path.d{fill:#000}@media (prefers-color-scheme:dark){path.d{fill:#fff}}</style><path class="d" d="${MARK_DARK}"/><path fill="${LOGO_RED}" d="${MARK_RED}"/></svg>`;

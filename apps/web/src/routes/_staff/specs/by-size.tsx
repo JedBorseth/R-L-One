@@ -1,6 +1,5 @@
 import type { SpecSizeMatch } from "@rl-one/domain";
 import { createFileRoute } from "@tanstack/react-router";
-import * as Schema from "effect/Schema";
 import { useId } from "react";
 import { type Column, DataTable } from "@/components/data-table";
 import { CheckboxFilter, FilterBar, SearchFilter } from "@/components/filters";
@@ -11,21 +10,22 @@ import { StatusBadge } from "@/components/status-badge";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { inches, size, text } from "@/lib/format";
+import { boolean, searchParams, string } from "@/lib/search-params";
 import { RlOneClient } from "@/rpc-client";
 
 const LIMIT = 200;
 
-const BySizeSearch = Schema.Struct({
-  l: Schema.optional(Schema.String),
-  w: Schema.optional(Schema.String),
-  d: Schema.optional(Schema.String),
-  tol: Schema.optional(Schema.String),
-  customer: Schema.optional(Schema.String),
-  archived: Schema.optional(Schema.Boolean),
+const bySizeSearch = searchParams({
+  l: string,
+  w: string,
+  d: string,
+  tol: string,
+  customer: string,
+  archived: boolean,
 });
 
 export const Route = createFileRoute("/_staff/specs/by-size")({
-  validateSearch: Schema.toStandardSchemaV1(BySizeSearch),
+  validateSearch: bySizeSearch,
   component: BySizePage,
 });
 

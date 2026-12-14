@@ -1,25 +1,25 @@
 import type { IsoDate, ProductionBooking } from "@rl-one/domain";
 import { createFileRoute } from "@tanstack/react-router";
-import * as Schema from "effect/Schema";
 import { type Column, DataTable } from "@/components/data-table";
 import { DateFilter, FilterBar, SearchFilter } from "@/components/filters";
 import { JobLink } from "@/components/links";
 import { Page, Section } from "@/components/page";
 import { QueryView } from "@/components/query-view";
 import { dateTime, qty, text } from "@/lib/format";
+import { searchParams, string } from "@/lib/search-params";
 import { RlOneClient } from "@/rpc-client";
 
 const LIMIT = 200;
 
-const BookingsSearch = Schema.Struct({
-  machine: Schema.optional(Schema.String),
-  job: Schema.optional(Schema.String),
-  from: Schema.optional(Schema.String),
-  to: Schema.optional(Schema.String),
+const bookingsSearch = searchParams({
+  machine: string,
+  job: string,
+  from: string,
+  to: string,
 });
 
 export const Route = createFileRoute("/_staff/bookings")({
-  validateSearch: Schema.toStandardSchemaV1(BookingsSearch),
+  validateSearch: bookingsSearch,
   component: BookingsPage,
 });
 

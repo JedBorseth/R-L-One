@@ -1,7 +1,7 @@
 import { useAtomSet } from "@effect/atom-react";
 import { type ReferenceCode, ReferenceCodeKind } from "@rl-one/domain";
+import { referenceCodeKinds } from "@rl-one/domain/literals";
 import { createFileRoute } from "@tanstack/react-router";
-import * as Schema from "effect/Schema";
 import { type FormEvent, useState } from "react";
 import { type Column, DataTable } from "@/components/data-table";
 import { CheckboxFilter, FilterBar } from "@/components/filters";
@@ -28,6 +28,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { describeExit } from "@/lib/errors";
+import { boolean, literal, searchParams } from "@/lib/search-params";
 import { keys, RlOneClient } from "@/rpc-client";
 
 type Kind = typeof ReferenceCodeKind.Type;
@@ -65,13 +66,13 @@ const kindOptions = ReferenceCodeKind.literals
   .map((k) => [k, kindLabels[k]] as const)
   .sort((a, b) => a[1].localeCompare(b[1]));
 
-const CodesSearch = Schema.Struct({
-  kind: Schema.optional(ReferenceCodeKind),
-  retired: Schema.optional(Schema.Boolean),
+const codesSearch = searchParams({
+  kind: literal(referenceCodeKinds),
+  retired: boolean,
 });
 
 export const Route = createFileRoute("/_staff/setup/codes")({
-  validateSearch: Schema.toStandardSchemaV1(CodesSearch),
+  validateSearch: codesSearch,
   component: CodesPage,
 });
 

@@ -17,6 +17,7 @@ import {
   UnknownReference,
   ValidationFailed,
 } from "./Common.ts";
+import { stockMovementTypes, stockPartKinds } from "./literals.ts";
 
 /**
  * Stock: parts (finished spec parts, board sheets, other stocked items), the pallets that
@@ -28,21 +29,10 @@ import {
  * `finished` = a spec version's part (created by sales orders); `board` = a sheet size;
  * `roll` = a roll of chipboard, stocked in pounds (unit LB) and bought by the ton.
  */
-export const StockPartKind = Schema.Literals(["finished", "board", "other", "roll"]);
+export const StockPartKind = Schema.Literals(stockPartKinds);
 export type StockPartKind = typeof StockPartKind.Type;
 
-export const StockMovementType = Schema.Literals([
-  "goods_receipt",
-  "production_receipt",
-  "despatch_issue",
-  "material_issue",
-  "material_return",
-  "adjustment",
-  "transfer_out",
-  "transfer_in",
-  "supplier_return",
-  "allocation",
-]);
+export const StockMovementType = Schema.Literals(stockMovementTypes);
 export type StockMovementType = typeof StockMovementType.Type;
 
 const stockPartFields = {

@@ -2,7 +2,6 @@ import { useAtomValue } from "@effect/atom-react";
 import type { CrewAssignment, IsoDate, ReferenceCode } from "@rl-one/domain";
 import { ClientOnly, createFileRoute } from "@tanstack/react-router";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
-import * as Schema from "effect/Schema";
 import { ChevronLeftIcon, ChevronRightIcon, TriangleAlertIcon } from "lucide-react";
 import { EmptyMessage, Page, PageHeader, Panel } from "@/components/app/page";
 import { isMonday, mondayOf } from "@/components/planning/model";
@@ -11,6 +10,7 @@ import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Skeleton } from "@/components/ui/skeleton";
 import { addDays, formatDayMonth, todayIso } from "@/lib/format";
+import { boolean, searchParams, string } from "@/lib/search-params";
 import {
   machineScheduleQuery,
   machinesAtom,
@@ -19,15 +19,15 @@ import {
   weekCrewQuery,
 } from "@/rpc/production";
 
-const PlanningSearch = Schema.Struct({
+const planningSearch = searchParams({
   /** The Monday of the week shown; omitted = this week. */
-  week: Schema.optional(Schema.String),
+  week: string,
   /** Every active machine gets a row. */
-  all: Schema.optional(Schema.Boolean),
+  all: boolean,
 });
 
 export const Route = createFileRoute("/_staff/planning")({
-  validateSearch: Schema.toStandardSchemaV1(PlanningSearch),
+  validateSearch: planningSearch,
   component: PlanningPage,
 });
 

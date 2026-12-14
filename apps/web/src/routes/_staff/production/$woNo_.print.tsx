@@ -1,7 +1,8 @@
 import type { DocketType } from "@rl-one/domain";
 import { ClientOnly, createFileRoute } from "@tanstack/react-router";
 import { DocumentSkeleton, PrintNotice, PrintShell } from "@/components/print/print-page";
-import { BackToJob, isDocketType, JobSheetsPrint } from "@/components/production/job-sheet-print";
+import { BackToJob, JobSheetsPrint } from "@/components/production/job-sheet-print";
+import { isDocketType } from "@/components/production/job-sheet-search";
 
 /**
  * One job's job sheet, ready to print. The `_` keeps it out of the job page's layout so it

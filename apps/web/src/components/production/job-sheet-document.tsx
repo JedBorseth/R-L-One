@@ -28,13 +28,7 @@ export const docketLabel: Record<DocketType, string> = {
   partition: "Partition docket",
 };
 
-export const docketTypes: ReadonlyArray<DocketType> = [
-  "box",
-  "laminated",
-  "labour",
-  "pad_die_cut",
-  "partition",
-];
+export { docketTypes } from "@rl-one/domain/literals";
 
 /** Write-in boxes for the pallet counts the floor fills in by hand. */
 const PALLET_BOXES = 8;

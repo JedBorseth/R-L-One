@@ -5,7 +5,7 @@ import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { CircleAlertIcon, SparklesIcon, UserPlusIcon, UsersIcon } from "lucide-react";
 import { useMemo } from "react";
 import { Code, EmptyMessage, Page, PageHeader, Panel, StatCard } from "@/components/app/page";
-import { Sparkline } from "@/components/charts/charts";
+import { Sparkline } from "@/components/charts/sparkline";
 import {
   AccountTypeBadge,
   accountTypeOptions,

@@ -1,6 +1,6 @@
 import { DespatchStatus, type DespatchSummary, type IsoDate } from "@rl-one/domain";
+import { despatchStatuses } from "@rl-one/domain/literals";
 import { createFileRoute } from "@tanstack/react-router";
-import * as Schema from "effect/Schema";
 import { type Column, DataTable } from "@/components/data-table";
 import { DateFilter, FilterBar, SearchFilter, SelectFilter } from "@/components/filters";
 import { CustomerLink, DespatchLink, InvoiceLink } from "@/components/links";
@@ -8,20 +8,21 @@ import { Page, Section } from "@/components/page";
 import { QueryView } from "@/components/query-view";
 import { StatusBadge } from "@/components/status-badge";
 import { date, money, qty, text } from "@/lib/format";
+import { literal, number, searchParams, string } from "@/lib/search-params";
 import { RlOneClient } from "@/rpc-client";
 
 const LIMIT = 200;
 
-const DespatchesSearch = Schema.Struct({
-  customer: Schema.optional(Schema.String),
-  status: Schema.optional(DespatchStatus),
-  order: Schema.optional(Schema.Number),
-  from: Schema.optional(Schema.String),
-  to: Schema.optional(Schema.String),
+const despatchesSearch = searchParams({
+  customer: string,
+  status: literal(despatchStatuses),
+  order: number,
+  from: string,
+  to: string,
 });
 
 export const Route = createFileRoute("/_staff/despatches/")({
-  validateSearch: Schema.toStandardSchemaV1(DespatchesSearch),
+  validateSearch: despatchesSearch,
   component: DespatchesPage,
 });
 

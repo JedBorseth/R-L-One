@@ -17,6 +17,7 @@ import {
   ValidationFailed,
 } from "./Common.ts";
 import { MachineCode } from "./Estimating.ts";
+import { specSampleStatuses } from "./literals.ts";
 
 /**
  * Specifications (the customer's product design, estimate, price list and production
@@ -318,7 +319,7 @@ const ArchiveCutOff = {
 // ---------------------------------------------------------------------------------------
 // Samples
 
-export const SpecSampleStatus = Schema.Literals(["pending", "approved", "rejected"]);
+export const SpecSampleStatus = Schema.Literals(specSampleStatuses);
 export type SpecSampleStatus = typeof SpecSampleStatus.Type;
 
 export class SpecSample extends Schema.Class<SpecSample>("SpecSample")({

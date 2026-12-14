@@ -1,6 +1,5 @@
 import type { Material, SupplierMaterial } from "@rl-one/domain";
 import { createFileRoute } from "@tanstack/react-router";
-import * as Schema from "effect/Schema";
 import { PlusIcon } from "lucide-react";
 import { useState } from "react";
 import { type Column, DataTable } from "@/components/data-table";
@@ -13,19 +12,20 @@ import { QueryView } from "@/components/query-view";
 import { StatusBadge } from "@/components/status-badge";
 import { Button } from "@/components/ui/button";
 import { money, qty, text } from "@/lib/format";
+import { boolean, number, searchParams, string } from "@/lib/search-params";
 import { flutesAtom, materialsAtom, supplierMaterialsAtom } from "@/rpc/estimating";
 
-const MaterialsSearch = Schema.Struct({
-  q: Schema.optional(Schema.String),
-  flute: Schema.optional(Schema.String),
-  inactive: Schema.optional(Schema.Boolean),
+const materialsSearch = searchParams({
+  q: string,
+  flute: string,
+  inactive: boolean,
   /** Supplier prices of one grade. */
-  material: Schema.optional(Schema.Number),
-  supplier: Schema.optional(Schema.String),
+  material: number,
+  supplier: string,
 });
 
 export const Route = createFileRoute("/_staff/setup/materials")({
-  validateSearch: Schema.toStandardSchemaV1(MaterialsSearch),
+  validateSearch: materialsSearch,
   component: MaterialsPage,
 });
 

@@ -1,6 +1,6 @@
 import { type IsoDate, type SalesOrderLine, SalesOrderStatus } from "@rl-one/domain";
+import { salesOrderStatuses } from "@rl-one/domain/literals";
 import { createFileRoute } from "@tanstack/react-router";
-import * as Schema from "effect/Schema";
 import { type Column, DataTable } from "@/components/data-table";
 import {
   CheckboxFilter,
@@ -14,23 +14,24 @@ import { Page, Section } from "@/components/page";
 import { QueryView } from "@/components/query-view";
 import { StatusBadge } from "@/components/status-badge";
 import { date, money, qty, text } from "@/lib/format";
+import { boolean, literal, searchParams, string } from "@/lib/search-params";
 import { RlOneClient } from "@/rpc-client";
 
 const LIMIT = 200;
 
-const OrderLinesSearch = Schema.Struct({
-  customer: Schema.optional(Schema.String),
+const orderLinesSearch = searchParams({
+  customer: string,
   /** Outstanding only is the default; `false` lists every line. */
-  outstanding: Schema.optional(Schema.Boolean),
-  status: Schema.optional(SalesOrderStatus),
-  dueFrom: Schema.optional(Schema.String),
-  dueTo: Schema.optional(Schema.String),
-  orderedFrom: Schema.optional(Schema.String),
-  orderedTo: Schema.optional(Schema.String),
+  outstanding: boolean,
+  status: literal(salesOrderStatuses),
+  dueFrom: string,
+  dueTo: string,
+  orderedFrom: string,
+  orderedTo: string,
 });
 
 export const Route = createFileRoute("/_staff/order-lines")({
-  validateSearch: Schema.toStandardSchemaV1(OrderLinesSearch),
+  validateSearch: orderLinesSearch,
   component: OrderLinesPage,
 });
 

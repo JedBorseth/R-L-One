@@ -2,7 +2,6 @@ import { useAtomSet } from "@effect/atom-react";
 import type { CalendarDay, IsoDate } from "@rl-one/domain";
 import { createFileRoute } from "@tanstack/react-router";
 import * as Exit from "effect/Exit";
-import * as Schema from "effect/Schema";
 import { PlusIcon } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
@@ -14,17 +13,18 @@ import { CalendarDayDialog } from "@/components/setup/calendar-day-dialog";
 import { Button } from "@/components/ui/button";
 import { describeExit } from "@/lib/errors";
 import { addDays, date, qty, text, todayIso } from "@/lib/format";
+import { searchParams, string } from "@/lib/search-params";
 import { calendarKey, deleteCalendarDayMutation } from "@/rpc/setup";
 import { RlOneClient } from "@/rpc-client";
 
-const CalendarSearch = Schema.Struct({
-  machine: Schema.optional(Schema.String),
-  from: Schema.optional(Schema.String),
-  to: Schema.optional(Schema.String),
+const calendarSearch = searchParams({
+  machine: string,
+  from: string,
+  to: string,
 });
 
 export const Route = createFileRoute("/_staff/setup/calendar")({
-  validateSearch: Schema.toStandardSchemaV1(CalendarSearch),
+  validateSearch: calendarSearch,
   component: CalendarPage,
 });
 

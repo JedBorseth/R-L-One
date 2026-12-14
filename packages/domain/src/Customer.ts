@@ -18,6 +18,7 @@ import {
   UnknownReference,
   ValidationFailed,
 } from "./Common.ts";
+import { crmTaskStatuses } from "./literals.ts";
 import { QuoteCode, QuoteCodeTaken } from "./QuoteNumber.ts";
 
 /** Account code, e.g. "ACME01". Upper-case letters and digits, 1–10 chars. */
@@ -369,7 +370,7 @@ export class CrmTaskCompletion extends Schema.Class<CrmTaskCompletion>("CrmTaskC
   followUp: Schema.NullOr(CrmTask),
 }) {}
 
-export const CrmTaskStatus = Schema.Literals(["open", "completed", "all"]);
+export const CrmTaskStatus = Schema.Literals(crmTaskStatuses);
 
 export const ListCrmTasksInput = Schema.Struct({
   customerCode: Schema.optionalKey(CustomerCode),

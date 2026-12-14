@@ -1,6 +1,6 @@
 import { type Machine, MachineCapability } from "@rl-one/domain";
+import { machineCapabilities } from "@rl-one/domain/literals";
 import { createFileRoute } from "@tanstack/react-router";
-import * as Schema from "effect/Schema";
 import { PlusIcon } from "lucide-react";
 import { useState } from "react";
 import { type Column, DataTable } from "@/components/data-table";
@@ -11,16 +11,17 @@ import { MachineDialog, type MachineDialogTarget } from "@/components/setup/mach
 import { StatusBadge } from "@/components/status-badge";
 import { Button } from "@/components/ui/button";
 import { label, money, qty, text } from "@/lib/format";
+import { boolean, literal, searchParams } from "@/lib/search-params";
 import { machinesKey } from "@/rpc/setup";
 import { RlOneClient } from "@/rpc-client";
 
-const MachinesSearch = Schema.Struct({
-  capability: Schema.optional(MachineCapability),
-  inactive: Schema.optional(Schema.Boolean),
+const machinesSearch = searchParams({
+  capability: literal(machineCapabilities),
+  inactive: boolean,
 });
 
 export const Route = createFileRoute("/_staff/setup/machines")({
-  validateSearch: Schema.toStandardSchemaV1(MachinesSearch),
+  validateSearch: machinesSearch,
   component: MachinesPage,
 });
 

@@ -16,6 +16,7 @@ import {
   UnknownReference,
   ValidationFailed,
 } from "./Common.ts";
+import { purchaseOrderTypes } from "./literals.ts";
 
 /**
  * Purchasing: purchase orders of four types (sundry, board, stocked product, back-to-back),
@@ -23,12 +24,7 @@ import {
  */
 
 /** Sets the PO number series: board 70xxx, sundry 50xxx, the two bought-in types 40xxx. */
-export const PurchaseOrderType = Schema.Literals([
-  "sundry",
-  "board",
-  "stocked_product",
-  "back_to_back",
-]);
+export const PurchaseOrderType = Schema.Literals(purchaseOrderTypes);
 export type PurchaseOrderType = typeof PurchaseOrderType.Type;
 
 export const PurchaseOrderCategory = Schema.Literals([

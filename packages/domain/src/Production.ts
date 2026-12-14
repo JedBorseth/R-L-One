@@ -20,6 +20,7 @@ import {
   UnknownReference,
   ValidationFailed,
 } from "./Common.ts";
+import { docketTypes } from "./literals.ts";
 
 /**
  * Production: works orders (jobs) with their routing of operations, manual planning per
@@ -189,13 +190,7 @@ export class WorksOrder extends Schema.Class<WorksOrder>("WorksOrder")({
  * a labour (hand work) job, a pad or die-cut sheet, and a partition. `getJobSheet` picks
  * one from the spec and route; the print page can switch it.
  */
-export const DocketType = Schema.Literals([
-  "box",
-  "laminated",
-  "labour",
-  "pad_die_cut",
-  "partition",
-]);
+export const DocketType = Schema.Literals(docketTypes);
 export type DocketType = typeof DocketType.Type;
 
 export class JobSheetOperation extends Schema.Class<JobSheetOperation>("JobSheetOperation")({
