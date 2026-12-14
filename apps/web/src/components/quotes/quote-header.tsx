@@ -151,7 +151,8 @@ function DaysInput({
 
 /**
  * A searchable customer chooser over the account list. With `allowNone` (the default) it
- * offers "No customer yet"; without it a customer must be picked.
+ * offers "No customer yet"; without it a customer must be picked. `customersOnly` leaves
+ * prospects out (for invoicing).
  */
 export function CustomerPicker({
   value,
@@ -163,6 +164,7 @@ export function CustomerPicker({
   allowNone = true,
   placeholder = "No customer yet",
   invalid,
+  customersOnly = false,
 }: {
   readonly value: string | null;
   readonly onChange: (code: string | null) => void;
@@ -173,10 +175,12 @@ export function CustomerPicker({
   readonly allowNone?: boolean | undefined;
   readonly placeholder?: string | undefined;
   readonly invalid?: boolean | undefined;
+  readonly customersOnly?: boolean | undefined;
 }) {
   const [open, setOpen] = useState(false);
   const result = useAtomValue(customerListAtom);
-  const rows = AsyncResult.isSuccess(result) ? result.value : [];
+  const all = AsyncResult.isSuccess(result) ? result.value : [];
+  const rows = customersOnly ? all.filter((c) => c.accountType === "customer" && !c.inactive) : all;
   const selected = rows.find((c) => c.code === value);
   const name = selected?.name ?? fallbackName ?? null;
   return (

@@ -16,6 +16,18 @@ const fieldNames: Record<string, string> = {
   reasonCode: "reason code",
   locationCode: "location",
   palletTypeCode: "pallet type",
+  taxCode: "tax code",
+  priceUnitCode: "price unit",
+};
+
+/** "lines[2].taxCode" -> "Line 3: ... tax code"; plain fields by their name. */
+const fieldPhrase = (field: string, value: string) => {
+  const line = /^lines\[(\d+)\]\.(\w+)$/.exec(field);
+  if (line) {
+    const name = fieldNames[line[2] ?? ""] ?? line[2];
+    return `Line ${Number(line[1]) + 1}: “${value}” is not a known ${name}.`;
+  }
+  return `“${value}” is not a known ${fieldNames[field] ?? field}.`;
 };
 
 /** A sentence a person can act on, from a failed mutation's cause. */
@@ -31,7 +43,7 @@ export function mutationErrorMessage(cause: Cause.Cause<unknown>): string {
     case "NotFound":
       return `${EntityName(error.entity)} ${error.key} no longer exists. Refresh and try again.`;
     case "UnknownReference":
-      return `“${error.value}” is not a known ${fieldNames[error.field] ?? error.field}.`;
+      return fieldPhrase(error.field, error.value);
     case "AlreadyExists":
       return `${EntityName(error.entity)} ${error.key} already exists.`;
     default:
