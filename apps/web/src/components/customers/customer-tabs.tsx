@@ -29,6 +29,7 @@ import {
 import { type ReactNode, useMemo } from "react";
 import { Code, EmptyMessage, Panel, StatusBadge, type Tone } from "@/components/app/page";
 import { TrendChart } from "@/components/charts/charts";
+import { CrmTaskActions } from "@/components/crm/crm-task-dialogs";
 import {
   DataTable,
   DataTableColumnHeader,
@@ -522,23 +523,27 @@ const activityColumns = activityColumnHelper.columns([
   }),
 ]);
 
-/** Calls, visits and emails with the account (`listCustomerActivities`), newest first. */
+/** Calls, visits and emails with the account, newest first. */
 export function ContactLogTab({
   result,
+  logActivity,
 }: {
   readonly result: AsyncResult.AsyncResult<ReadonlyArray<CustomerActivity>, unknown>;
+  readonly logActivity: ReactNode;
 }) {
   return (
     <TabResult result={result} what="the contact log">
-      {(activities) => <ContactLogContent activities={activities} />}
+      {(activities) => <ContactLogContent activities={activities} logActivity={logActivity} />}
     </TabResult>
   );
 }
 
 function ContactLogContent({
   activities,
+  logActivity,
 }: {
   readonly activities: ReadonlyArray<CustomerActivity>;
+  readonly logActivity: ReactNode;
 }) {
   const table = useDataTable({
     data: activities,
@@ -553,7 +558,8 @@ function ContactLogContent({
         <EmptyMessage
           icon={MessageSquareTextIcon}
           title="No contacts logged"
-          description="Calls, visits and emails with this account show here once they are logged."
+          description="Log calls, visits and emails with this account to keep a history of who said what."
+          action={logActivity}
         />
       </Panel>
     );
@@ -562,6 +568,7 @@ function ContactLogContent({
     <Panel
       title="Contact log"
       description={`${activities.length} ${activities.length === 1 ? "contact" : "contacts"}, newest first`}
+      action={logActivity}
     >
       <RecordTable table={table} />
     </Panel>
@@ -721,31 +728,43 @@ const taskColumns = taskColumnHelper.columns([
     },
   }),
   taskColumnHelper.accessor("taskTypeCode", {
-    header: ({ column }) => <DataTableColumnHeader column={column} title="Type" />,
-    cell: (info) => <span className="font-medium">{info.getValue()}</span>,
-  }),
-  taskColumnHelper.accessor("assignedTo", {
-    header: ({ column }) => <DataTableColumnHeader column={column} title="Assigned to" />,
-    cell: (info) => muted(info.getValue() ?? ""),
-  }),
-  taskColumnHelper.accessor("specNo", {
-    header: "Spec",
-    cell: (info) => {
-      const no = info.getValue();
-      return no ? <Code>{no}</Code> : <Dash />;
-    },
-  }),
-  taskColumnHelper.accessor("notes", {
-    header: "Notes",
+    header: ({ column }) => <DataTableColumnHeader column={column} title="Task" />,
     cell: (info) => {
       const t = info.row.original;
       const text = t.completedAt && t.completionNote ? t.completionNote : t.notes;
       return (
-        <span className="text-muted-foreground block max-w-[24rem] truncate" title={text}>
-          {text || "—"}
-        </span>
+        <div className="max-w-[12rem] min-w-[8rem] leading-tight">
+          <div className="font-medium">
+            {t.taskTypeCode}
+            {t.specNo && (
+              <span className="text-muted-foreground font-normal"> · spec {t.specNo}</span>
+            )}
+          </div>
+          <div className="text-muted-foreground truncate text-xs" title={text}>
+            {text || "—"}
+          </div>
+        </div>
       );
     },
+  }),
+  taskColumnHelper.accessor("assignedTo", {
+    header: ({ column }) => <DataTableColumnHeader column={column} title="Assigned to" />,
+    cell: (info) => {
+      const email = info.getValue();
+      return email ? (
+        <span className="text-muted-foreground" title={email}>
+          {email.split("@")[0]}
+        </span>
+      ) : (
+        <Dash />
+      );
+    },
+  }),
+  taskColumnHelper.display({
+    id: "actions",
+    header: () => <span className="sr-only">Actions</span>,
+    cell: ({ row }) => <CrmTaskActions task={row.original} />,
+    meta: { align: "right" },
   }),
 ]);
 
@@ -753,17 +772,25 @@ const taskOrder: Record<TaskState, number> = { overdue: 0, open: 1, done: 2 };
 
 export function TasksTab({
   result,
+  newTask,
 }: {
   readonly result: AsyncResult.AsyncResult<ReadonlyArray<CrmTask>, unknown>;
+  readonly newTask: ReactNode;
 }) {
   return (
     <TabResult result={result} what="CRM tasks">
-      {(tasks) => <TasksContent tasks={tasks} />}
+      {(tasks) => <TasksContent tasks={tasks} newTask={newTask} />}
     </TabResult>
   );
 }
 
-function TasksContent({ tasks }: { readonly tasks: ReadonlyArray<CrmTask> }) {
+function TasksContent({
+  tasks,
+  newTask,
+}: {
+  readonly tasks: ReadonlyArray<CrmTask>;
+  readonly newTask: ReactNode;
+}) {
   // Overdue first, then open by due date, then done (latest first).
   const sorted = useMemo(() => {
     const today = todayIso();
@@ -787,13 +814,18 @@ function TasksContent({ tasks }: { readonly tasks: ReadonlyArray<CrmTask> }) {
           icon={ClipboardListIcon}
           title="No CRM tasks"
           description="Follow-ups for this account (calls, visits, samples) will show here."
+          action={newTask}
         />
       </Panel>
     );
   }
   const open = tasks.filter((t) => !t.completedAt).length;
   return (
-    <Panel title="CRM tasks" description={`${open} open · ${tasks.length - open} done`}>
+    <Panel
+      title="CRM tasks"
+      description={`${open} open · ${tasks.length - open} done`}
+      action={newTask}
+    >
       <RecordTable table={table} />
     </Panel>
   );

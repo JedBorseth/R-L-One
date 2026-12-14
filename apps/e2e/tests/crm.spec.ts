@@ -1,0 +1,160 @@
+import { type APIRequestContext, expect, type Locator, type Page, test } from "@playwright/test";
+import { STAFF_STATE, TEST_EMAIL } from "./auth.ts";
+import { businessDaysFromToday } from "./dates.ts";
+import { newCustomer, rpc, testCode } from "./quotes-helpers.ts";
+
+test.use({ storageState: STAFF_STATE });
+
+/** A made-up CRM task type; returns its code and the label the type pickers show. */
+async function newTaskType(request: APIRequestContext) {
+  const code = testCode();
+  const description = `ZZ Call ${code}`;
+  await rpc(request, "upsertReferenceCode", { kind: "crm_task_type", code, description });
+  return { code, option: `${description} (${code})` };
+}
+
+/** Open a task row's actions menu and pick "Edit" or "Complete". */
+async function taskAction(page: Page, row: Locator, action: "Edit" | "Complete") {
+  await row.getByRole("button", { name: "Task actions" }).click();
+  await page.getByRole("menuitem", { name: action }).click();
+}
+
+/** Pick `option` in the shadcn select labelled `label` inside `scope`. */
+async function choose(page: Page, scope: Locator, label: string, option: string) {
+  await scope.getByLabel(label, { exact: true }).click();
+  await page.getByRole("option", { name: option, exact: true }).click();
+}
+
+test("adds, edits and completes a task on the CRM screen", async ({ page, request }) => {
+  const type = await newTaskType(request);
+  const customer = await newCustomer(request);
+  const notes = `ZZ ask about spring volumes ${customer.code}`;
+
+  // Only this user's tasks, so the new one is on screen whatever else is open.
+  await page.goto(`/crm?assignedTo=${encodeURIComponent(TEST_EMAIL)}`);
+  await expect(page.getByRole("table").or(page.getByText("No CRM tasks match."))).toBeVisible({
+    timeout: 15_000,
+  });
+
+  await page.getByRole("button", { name: "New task" }).click();
+  const dialog = page.getByRole("dialog", { name: "New task" });
+  await dialog.getByLabel("Customer", { exact: true }).click();
+  await page.getByPlaceholder("Search customer name or code…").fill(customer.code);
+  await page.getByRole("option", { name: new RegExp(customer.code) }).click();
+  await expect(dialog.getByLabel("Customer", { exact: true })).toContainText(customer.code);
+  await choose(page, dialog, "Type", type.option);
+  await expect(dialog.getByLabel("Assigned to")).toHaveValue(TEST_EMAIL);
+  await dialog.getByLabel("Notes").fill(notes);
+  await dialog.getByRole("button", { name: "Add task" }).click();
+  await expect(dialog).toBeHidden();
+
+  const row = page.getByRole("row").filter({ hasText: notes });
+  await expect(row).toContainText(customer.code);
+  await expect(row).toContainText(type.code);
+
+  // Edit: move the due date and reword the notes.
+  const due = businessDaysFromToday(10);
+  await taskAction(page, row, "Edit");
+  const edit = page.getByRole("dialog", { name: "Edit task" });
+  await edit.getByLabel("Due").fill(due);
+  await edit.getByLabel("Notes").fill(`${notes} (revised)`);
+  await edit.getByRole("button", { name: "Save task" }).click();
+  await expect(edit).toBeHidden();
+  const revised = page.getByRole("row").filter({ hasText: `${notes} (revised)` });
+  await expect(revised).toBeVisible();
+
+  // Complete it and raise the next task in one go.
+  await taskAction(page, revised, "Complete");
+  const complete = page.getByRole("dialog", { name: "Complete task" });
+  await complete.getByLabel("Outcome").fill("ZZ booked a visit");
+  await complete.getByLabel("Raise a follow-up task").check();
+  await complete.getByLabel("Follow-up notes").fill(`ZZ visit ${customer.code}`);
+  await complete.getByRole("button", { name: "Complete task" }).click();
+  await expect(complete).toBeHidden();
+
+  // The open list drops the completed task and shows its follow-up.
+  await expect(revised).toHaveCount(0);
+  const followUp = page.getByRole("row").filter({ hasText: `ZZ visit ${customer.code}` });
+  await expect(followUp).toContainText(type.code);
+
+  await page.goto(`/crm?status=completed&assignedTo=${encodeURIComponent(TEST_EMAIL)}`);
+  const done = page.getByRole("row").filter({ hasText: `${notes} (revised)` });
+  await expect(done).toContainText("completed", { ignoreCase: true });
+  await expect(done.getByRole("button", { name: "Task actions" })).toHaveCount(0);
+});
+
+test("manages tasks and logs activity on the customer record", async ({ page, request }) => {
+  const type = await newTaskType(request);
+  const customer = await newCustomer(request);
+  const outcome = testCode();
+  await rpc(request, "upsertReferenceCode", {
+    kind: "outcome",
+    code: outcome,
+    description: `ZZ Interested ${outcome}`,
+  });
+  await rpc(request, "createContact", {
+    customerCode: customer.code,
+    forename: "Zed",
+    surname: "Zzbuyer",
+  });
+
+  await page.goto(`/customers/${customer.code}`);
+  await expect(page.getByRole("heading", { level: 1, name: customer.name })).toBeVisible({
+    timeout: 15_000,
+  });
+
+  // CRM tasks: add one with the account filled in, edit it, complete it.
+  await page.getByRole("tab", { name: /CRM tasks/ }).click();
+  const tasks = page.getByRole("tabpanel");
+  await expect(tasks.getByText("No CRM tasks")).toBeVisible();
+  await tasks.getByRole("button", { name: "New task" }).click();
+  const dialog = page.getByRole("dialog", { name: "New task" });
+  await expect(dialog).toContainText(customer.name);
+  await expect(dialog.getByLabel("Customer", { exact: true })).toHaveCount(0);
+  await choose(page, dialog, "Type", type.option);
+  await dialog.getByLabel("Notes").fill("ZZ send board samples");
+  await dialog.getByRole("button", { name: "Add task" }).click();
+  await expect(dialog).toBeHidden();
+
+  const row = tasks.getByRole("row").filter({ hasText: "ZZ send board samples" });
+  await expect(row).toContainText("Open");
+  await taskAction(page, row, "Edit");
+  const edit = page.getByRole("dialog", { name: "Edit task" });
+  await edit.getByLabel("Notes").fill("ZZ send board samples and a price");
+  await edit.getByRole("button", { name: "Save task" }).click();
+  await expect(edit).toBeHidden();
+
+  const edited = tasks.getByRole("row").filter({ hasText: "ZZ send board samples and a price" });
+  await taskAction(page, edited, "Complete");
+  const complete = page.getByRole("dialog", { name: "Complete task" });
+  await complete.getByLabel("Outcome").fill("ZZ samples posted");
+  await complete.getByRole("button", { name: "Complete task" }).click();
+  await expect(complete).toBeHidden();
+  const done = tasks.getByRole("row").filter({ hasText: "ZZ samples posted" });
+  await expect(done).toContainText("Done");
+  await expect(done.getByRole("button", { name: "Task actions" })).toHaveCount(0);
+
+  // Contact log: log a call with the buyer and raise a follow-up from it.
+  await page.getByRole("tab", { name: /Contact log/ }).click();
+  const log = page.getByRole("tabpanel");
+  await expect(log.getByText("No contacts logged")).toBeVisible();
+  await log.getByRole("button", { name: "Log activity" }).click();
+  const activity = page.getByRole("dialog", { name: "Log activity" });
+  await choose(page, activity, "Outcome", `ZZ Interested ${outcome} (${outcome})`);
+  await choose(page, activity, "Spoke to", "Zed Zzbuyer");
+  await activity.getByLabel("Notes", { exact: true }).fill("ZZ called about spring volumes");
+  await activity.getByLabel("Raise a follow-up task").check();
+  await choose(page, activity, "Follow-up type", type.option);
+  await activity.getByLabel("Follow-up notes").fill("ZZ call back with prices");
+  await activity.getByRole("button", { name: "Log activity" }).click();
+  await expect(activity).toBeHidden();
+
+  const entry = log.getByRole("row").filter({ hasText: "ZZ called about spring volumes" });
+  await expect(entry).toContainText("Zed Zzbuyer");
+  await expect(entry).toContainText(outcome);
+
+  await page.getByRole("tab", { name: /CRM tasks/ }).click();
+  await expect(
+    page.getByRole("tabpanel").getByRole("row").filter({ hasText: "ZZ call back with prices" }),
+  ).toContainText("Open");
+});

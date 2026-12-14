@@ -1,6 +1,7 @@
 import { type CrmTask, CrmTaskStatus, type IsoDate } from "@rl-one/domain";
 import { createFileRoute } from "@tanstack/react-router";
 import * as Schema from "effect/Schema";
+import { CrmTaskActions, NewCrmTaskDialog } from "@/components/crm/crm-task-dialogs";
 import { type Column, DataTable } from "@/components/data-table";
 import { DateFilter, FilterBar, SearchFilter, SelectFilter } from "@/components/filters";
 import { CustomerLink, SpecLink } from "@/components/links";
@@ -8,6 +9,7 @@ import { Page, Section } from "@/components/page";
 import { QueryView } from "@/components/query-view";
 import { StatusBadge } from "@/components/status-badge";
 import { date, text } from "@/lib/format";
+import { crmTasksKey } from "@/rpc/customers";
 import { RlOneClient } from "@/rpc-client";
 
 const LIMIT = 200;
@@ -43,6 +45,11 @@ const columns: ReadonlyArray<Column<CrmTask>> = [
     header: "Status",
     cell: (t) => <StatusBadge status={t.completedAt ? "completed" : "open"} />,
   },
+  {
+    header: <span className="sr-only">Actions</span>,
+    cell: (t) => <CrmTaskActions task={t} />,
+    className: "w-0 text-right",
+  },
 ];
 
 function CrmPage() {
@@ -51,15 +58,23 @@ function CrmPage() {
   const setSearch = (patch: Partial<typeof search>) =>
     navigate({ search: (prev) => ({ ...prev, ...patch }), replace: true });
 
-  const atom = RlOneClient.query("listCrmTasks", {
-    status: search.status ?? "open",
-    ...(search.assignedTo ? { assignedTo: search.assignedTo } : {}),
-    ...(search.dueTo ? { dueOnOrBefore: search.dueTo as IsoDate } : {}),
-    limit: LIMIT,
-  });
+  const atom = RlOneClient.query(
+    "listCrmTasks",
+    {
+      status: search.status ?? "open",
+      ...(search.assignedTo ? { assignedTo: search.assignedTo } : {}),
+      ...(search.dueTo ? { dueOnOrBefore: search.dueTo as IsoDate } : {}),
+      limit: LIMIT,
+    },
+    { reactivityKeys: [crmTasksKey] },
+  );
 
   return (
-    <Page title="CRM tasks" description="Follow-ups on accounts and specs, most urgent first.">
+    <Page
+      title="CRM tasks"
+      description="Follow-ups on accounts and specs, most urgent first."
+      actions={<NewCrmTaskDialog />}
+    >
       <Section title="Tasks">
         <div className="space-y-4">
           <FilterBar>

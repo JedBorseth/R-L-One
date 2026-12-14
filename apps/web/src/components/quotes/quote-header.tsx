@@ -149,7 +149,10 @@ function DaysInput({
   );
 }
 
-/** A searchable customer chooser over the account list, with "No customer". */
+/**
+ * A searchable customer chooser over the account list. With `allowNone` (the default) it
+ * offers "No customer yet"; without it a customer must be picked.
+ */
 export function CustomerPicker({
   value,
   onChange,
@@ -157,6 +160,9 @@ export function CustomerPicker({
   disabled,
   id,
   className,
+  allowNone = true,
+  placeholder = "No customer yet",
+  invalid,
 }: {
   readonly value: string | null;
   readonly onChange: (code: string | null) => void;
@@ -164,6 +170,9 @@ export function CustomerPicker({
   readonly disabled?: boolean | undefined;
   readonly id?: string | undefined;
   readonly className?: string | undefined;
+  readonly allowNone?: boolean | undefined;
+  readonly placeholder?: string | undefined;
+  readonly invalid?: boolean | undefined;
 }) {
   const [open, setOpen] = useState(false);
   const result = useAtomValue(customerListAtom);
@@ -179,6 +188,7 @@ export function CustomerPicker({
           variant="outline"
           role="combobox"
           aria-expanded={open}
+          aria-invalid={invalid || undefined}
           disabled={disabled}
           className={cn("h-9 w-full justify-between px-3 font-normal", className)}
         >
@@ -188,7 +198,7 @@ export function CustomerPicker({
               <span className="text-muted-foreground font-mono text-[11.5px]">{value}</span>
             </span>
           ) : (
-            <span className="text-muted-foreground">No customer yet</span>
+            <span className="text-muted-foreground">{placeholder}</span>
           )}
           <ChevronsUpDownIcon className="text-muted-foreground size-4 shrink-0" />
         </Button>
@@ -201,16 +211,20 @@ export function CustomerPicker({
               {AsyncResult.isInitial(result) ? "Loading customers…" : "No customers match."}
             </CommandEmpty>
             <CommandGroup>
-              <CommandItem
-                value="__none no customer"
-                onSelect={() => {
-                  onChange(null);
-                  setOpen(false);
-                }}
-              >
-                <CheckIcon className={cn("size-4", value === null ? "opacity-100" : "opacity-0")} />
-                <span className="text-muted-foreground">No customer yet</span>
-              </CommandItem>
+              {allowNone && (
+                <CommandItem
+                  value="__none no customer"
+                  onSelect={() => {
+                    onChange(null);
+                    setOpen(false);
+                  }}
+                >
+                  <CheckIcon
+                    className={cn("size-4", value === null ? "opacity-100" : "opacity-0")}
+                  />
+                  <span className="text-muted-foreground">No customer yet</span>
+                </CommandItem>
+              )}
               {rows.map((c) => (
                 <CommandItem
                   key={c.code}

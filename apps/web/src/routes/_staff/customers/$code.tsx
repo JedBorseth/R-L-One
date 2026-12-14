@@ -11,6 +11,7 @@ import * as Schema from "effect/Schema";
 import { ArrowLeftIcon, CircleAlertIcon, SearchXIcon } from "lucide-react";
 import type { ReactNode } from "react";
 import { Code, EmptyMessage, Page, Panel, StatusBadge } from "@/components/app/page";
+import { NewCrmTaskDialog } from "@/components/crm/crm-task-dialogs";
 import { AddContactDialog } from "@/components/customers/add-contact-dialog";
 import {
   AccountTypeBadge,
@@ -28,6 +29,7 @@ import {
   TasksTab,
 } from "@/components/customers/customer-tabs";
 import { EditCustomerSheet } from "@/components/customers/edit-customer-sheet";
+import { LogActivityDialog } from "@/components/customers/log-activity-dialog";
 import { RepLabel } from "@/components/customers/rep-label";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -148,6 +150,8 @@ function CustomerView({ customer }: { readonly customer: Customer }) {
   const activities = useAtomValue(customerActivitiesAtom(code));
 
   const addContact = <AddContactDialog customerCode={code} customerName={customer.name} />;
+  const logActivity = <LogActivityDialog customerCode={code} customerName={customer.name} />;
+  const newTask = <NewCrmTaskDialog customer={{ code, name: customer.name }} />;
   const count = (r: AsyncResult.AsyncResult<ReadonlyArray<unknown>, unknown>) =>
     AsyncResult.isSuccess(r) ? r.value.length : undefined;
   const openTasks = AsyncResult.isSuccess(tasks)
@@ -185,13 +189,13 @@ function CustomerView({ customer }: { readonly customer: Customer }) {
               <ContactsTab result={contacts} addContact={addContact} />
             </TabsContent>
             <TabsContent value="log" className="min-w-0">
-              <ContactLogTab result={activities} />
+              <ContactLogTab result={activities} logActivity={logActivity} />
             </TabsContent>
             <TabsContent value="addresses" className="min-w-0">
               <AddressesTab result={addresses} />
             </TabsContent>
             <TabsContent value="tasks" className="min-w-0">
-              <TasksTab result={tasks} />
+              <TasksTab result={tasks} newTask={newTask} />
             </TabsContent>
           </Tabs>
         </div>
