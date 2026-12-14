@@ -16,7 +16,7 @@ export const statusMeta: Record<InvoiceStatus, { label: string; tone: Tone; hint
   },
   issued: { label: "Issued", tone: "info", hint: "Issued, waiting to be posted to Sage" },
   posted: { label: "Posted", tone: "success", hint: "Posted to Sage" },
-  void: { label: "Void", tone: "neutral", hint: "Cancelled before printing" },
+  void: { label: "Void", tone: "neutral", hint: "Cancelled before it was issued" },
 };
 
 export const typeMeta: Record<

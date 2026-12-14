@@ -4,6 +4,7 @@ import * as Exit from "effect/Exit";
 import * as Option from "effect/Option";
 import { StatusBadge, type Tone } from "@/components/app/page";
 import type { FacetOption } from "@/components/data-table/features";
+import { entityName } from "@/lib/errors";
 
 /** How each OrderlineBOX credit status reads on screen. */
 export const creditStatusMeta: Record<
@@ -90,7 +91,7 @@ export const describeCustomerError = (error: unknown): string => {
     case "ValidationFailed":
       return String(e.message);
     case "NotFound":
-      return `That ${String(e.entity)} no longer exists`;
+      return `That ${entityName(e.entity)} no longer exists`;
     default:
       return "Something went wrong. Try again in a moment.";
   }

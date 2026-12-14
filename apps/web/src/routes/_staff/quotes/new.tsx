@@ -41,7 +41,7 @@ function NewQuotePage() {
           </Link>
         }
         title="New quote"
-        description="Pick the quote sheet to start from. Each works like its spreadsheet tab: inputs on top, price by volume at the bottom."
+        description="Pick the type of quote. Fill in the inputs at the top; prices by volume appear at the bottom."
       />
       <ClientOnly fallback={<NewQuoteSkeleton />}>
         <NewQuoteForm />

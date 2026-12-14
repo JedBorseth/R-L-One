@@ -63,7 +63,9 @@ const failureMessage = (cause: Cause.Cause<unknown>) => {
     case "NotFound":
       return "This purchase order or one of its lines no longer exists. Reload the page.";
     case "UnknownReference":
-      return `Unknown ${error.field ?? "code"} on the receipt.`;
+      return error.field === "locationCode"
+        ? "That stock location isn't set up."
+        : "A code on the receipt isn't set up.";
     default:
       return "Something went wrong booking the receipt. Try again.";
   }

@@ -4,7 +4,7 @@ import { PrinterIcon } from "lucide-react";
 import { type Column, DataTable } from "@/components/data-table";
 import { DetailList } from "@/components/detail-list";
 import { CustomerLink, DespatchLink, InvoiceLink, OrderLink, PartLink } from "@/components/links";
-import { Page, ReadOnlyNote, Section } from "@/components/page";
+import { Page, Section } from "@/components/page";
 import { DetailPageSkeleton, ErrorMessage, QueryView } from "@/components/query-view";
 import { StatusBadge } from "@/components/status-badge";
 import { Button } from "@/components/ui/button";
@@ -159,10 +159,6 @@ function InvoiceDetailView({ invoiceNo }: { invoiceNo: number }) {
               />
             </Section>
           )}
-          <ReadOnlyNote>
-            View only for now: issuing, posting, crediting and voiding are done through the backend
-            (issueInvoices, markInvoicesPosted, createCreditNote, voidInvoice); forms come next.
-          </ReadOnlyNote>
         </Page>
       )}
     </QueryView>

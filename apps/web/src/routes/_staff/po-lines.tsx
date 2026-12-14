@@ -10,7 +10,7 @@ import {
   SelectFilter,
 } from "@/components/filters";
 import { JobLink, PartLink, PurchaseOrderLink, SupplierLink } from "@/components/links";
-import { Page, ReadOnlyNote, Section } from "@/components/page";
+import { Page, Section } from "@/components/page";
 import { QueryView } from "@/components/query-view";
 import { StatusBadge } from "@/components/status-badge";
 import { date, label, money, qty, text } from "@/lib/format";
@@ -86,7 +86,7 @@ function PoLinesPage() {
   return (
     <Page
       title="PO order book"
-      description="Purchase order lines across POs: order book, outstanding POs and the chase list (PCKt008, PCKp025, PCKe011)."
+      description="Every purchase order line: the order book, what is still outstanding and what to chase."
     >
       <Section title="Lines">
         <div className="space-y-4">
@@ -138,7 +138,6 @@ function PoLinesPage() {
           </QueryView>
         </div>
       </Section>
-      <ReadOnlyNote />
     </Page>
   );
 }

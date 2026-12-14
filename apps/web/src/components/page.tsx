@@ -55,13 +55,3 @@ export function Section({
     </Card>
   );
 }
-
-/** A note that a screen only shows data so far; changes go through the API until it has forms. */
-export function ReadOnlyNote({ children }: { children?: ReactNode }) {
-  return (
-    <p className="text-muted-foreground rounded-md border border-dashed px-3 py-2 text-xs">
-      {children ??
-        "View only for now: the backend can already make these changes; forms come next."}
-    </p>
-  );
-}

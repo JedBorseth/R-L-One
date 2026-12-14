@@ -78,7 +78,7 @@ export function ColumnsEditor({
           />
           <QuoteHint>
             {mode === "sqft"
-              ? `Like the sheet: each column is a total-sq-ft bracket; the ${unit} it makes are worked out.`
+              ? `Each column is a total-sq-ft bracket; the ${unit} it makes are worked out.`
               : `Type the ${unit} the customer asked for. Runs under ${intText(SMALL_RUN_SQFT)} sq ft use the small-run rules.`}
           </QuoteHint>
         </div>

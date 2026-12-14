@@ -58,7 +58,7 @@ test("creates a book, edits and pastes prices, restores a version and deactivate
   await page.getByRole("button", { name: "Add grade", exact: true }).click();
   const addGrade = page.getByRole("dialog", { name: `Add grade to ${name}` });
   await addGrade.getByLabel("Grade", { exact: true }).selectOption("_custom");
-  await addGrade.getByLabel("Custom key").fill(grade);
+  await addGrade.getByLabel("Grade code").fill(grade);
   await addGrade.getByLabel("Name as on the price list").fill(gradeName);
   await addGrade.getByRole("button", { name: "Add grade" }).click();
   await expect(addGrade).toBeHidden();

@@ -4,7 +4,7 @@ import * as Schema from "effect/Schema";
 import { type Column, DataTable } from "@/components/data-table";
 import { DateFilter, FilterBar, SearchFilter, SelectFilter } from "@/components/filters";
 import { CustomerLink, SpecLink } from "@/components/links";
-import { Page, ReadOnlyNote, Section } from "@/components/page";
+import { Page, Section } from "@/components/page";
 import { QueryView } from "@/components/query-view";
 import { StatusBadge } from "@/components/status-badge";
 import { date, text } from "@/lib/format";
@@ -59,10 +59,7 @@ function CrmPage() {
   });
 
   return (
-    <Page
-      title="CRM tasks"
-      description="Follow-ups on accounts and specs, most urgent first (CRM tasks and My CRM)."
-    >
+    <Page title="CRM tasks" description="Follow-ups on accounts and specs, most urgent first.">
       <Section title="Tasks">
         <div className="space-y-4">
           <FilterBar>
@@ -74,7 +71,7 @@ function CrmPage() {
               onChange={(status) => setSearch({ status: status ?? "all" })}
             />
             <SearchFilter
-              label="Assigned to (My CRM)"
+              label="Assigned to"
               placeholder="Name or email"
               value={search.assignedTo ?? ""}
               onChange={(assignedTo) => setSearch({ assignedTo: assignedTo || undefined })}
@@ -98,7 +95,6 @@ function CrmPage() {
           </QueryView>
         </div>
       </Section>
-      <ReadOnlyNote />
     </Page>
   );
 }

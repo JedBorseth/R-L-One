@@ -110,7 +110,7 @@ function BySizePage() {
   return (
     <Page
       title="Search specs by size"
-      description="Specs of any customer within a tolerance of a size (PCKe027). Type inches as 18, 18.3125 or 18 5/16."
+      description="Specs of any customer within a tolerance of a size. Type inches as 18, 18.3125 or 18 5/16."
     >
       <Section title="Size">
         <div className="space-y-4">

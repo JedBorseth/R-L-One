@@ -39,9 +39,7 @@ function JobSheetsPrintPage() {
       <PrintShell title="Job sheets" back={<BackToJob woNo={null} />}>
         <PrintNotice
           title="Nothing to print"
-          reasons={[
-            "No jobs picked. Print job sheets from the outstanding job sheets list, or list the job numbers in the address (?wos=30014601,30014602).",
-          ]}
+          reasons={["No jobs picked. Print job sheets from the outstanding job sheets list."]}
         />
       </PrintShell>
     );

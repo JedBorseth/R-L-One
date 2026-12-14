@@ -103,8 +103,8 @@ export function BoxesRates({ value, onChange, ctx }: RatesEditorProps) {
   return (
     <div className="space-y-4">
       <p className="bg-warning-soft text-warning-ink rounded-lg px-3 py-2 text-sm">
-        The rates shipped with RL One are made-up placeholders. Anything marked “{PLACEHOLDER}” has
-        not been changed yet.
+        The starting rates are made-up placeholders. Anything marked “{PLACEHOLDER}” has not been
+        changed yet.
       </p>
 
       <QuoteSection

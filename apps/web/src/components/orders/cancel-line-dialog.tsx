@@ -47,7 +47,7 @@ export function CancelLineDialog({
     const error = Option.getOrUndefined(Cause.findErrorOption(exit.cause));
     if (error?._tag === "InvalidState") {
       toast.error(`Line ${line.lineNo} can't be cancelled`, {
-        description: `The ${error.message}.`,
+        description: `${error.message.charAt(0).toUpperCase()}${error.message.slice(1)}.`,
       });
     } else if (error?._tag === "NotFound") {
       toast.error("That line no longer exists", { description: "Reload the order and try again." });

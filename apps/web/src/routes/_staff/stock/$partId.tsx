@@ -3,7 +3,7 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import { type Column, DataTable } from "@/components/data-table";
 import { DetailList } from "@/components/detail-list";
 import { CustomerLink, JobLink } from "@/components/links";
-import { Page, ReadOnlyNote, Section } from "@/components/page";
+import { Page, Section } from "@/components/page";
 import { DetailPageSkeleton, ErrorMessage, QueryView } from "@/components/query-view";
 import { StatusBadge } from "@/components/status-badge";
 import { dateTime, inches, label, money, price, qty, text } from "@/lib/format";
@@ -42,7 +42,7 @@ function PartPage() {
   if (!Number.isInteger(id) || id <= 0) {
     return (
       <Page title="Part">
-        <ErrorMessage message={`"${partId}" is not a part id.`} />
+        <ErrorMessage message={"That part doesn't exist."} />
       </Page>
     );
   }
@@ -153,10 +153,6 @@ function PartDetail({ id }: { id: number }) {
               )}
             </QueryView>
           </Section>
-          <ReadOnlyNote>
-            View only for now: adjusting, transferring and allocating stock are done through the
-            backend (adjustStock, transferStock, allocatePallet); forms come next.
-          </ReadOnlyNote>
         </Page>
       )}
     </QueryView>

@@ -124,7 +124,7 @@ export function SheeterForm({ inputs: I, onChange, ctx, readOnly }: QuoteFormPro
           <CheckChip
             checked={I.addTransport}
             onChange={(addTransport) => set({ addTransport })}
-            title="The sheet notes it but leaves it out of the total"
+            title="Adds the transport cost to the price"
           >
             Add transportation
           </CheckChip>

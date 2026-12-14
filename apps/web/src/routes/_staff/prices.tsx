@@ -4,7 +4,7 @@ import * as Schema from "effect/Schema";
 import { type Column, DataTable } from "@/components/data-table";
 import { CheckboxFilter, FilterBar, SearchFilter } from "@/components/filters";
 import { CustomerLink, PartLink } from "@/components/links";
-import { Page, ReadOnlyNote, Section } from "@/components/page";
+import { Page, Section } from "@/components/page";
 import { QueryView } from "@/components/query-view";
 import { StatusBadge } from "@/components/status-badge";
 import { dateTime, price, qty, text } from "@/lib/format";
@@ -71,7 +71,7 @@ function PricesPage() {
   return (
     <Page
       title="Customer prices"
-      description="Price bands per customer part (Stock Product Prices), with a reasoned history."
+      description="Price bands for each customer part, and why each price changed."
     >
       <Section title="Price lists">
         <div className="space-y-4">
@@ -114,7 +114,6 @@ function PricesPage() {
           )}
         </QueryView>
       </Section>
-      <ReadOnlyNote />
     </Page>
   );
 }

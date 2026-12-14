@@ -1,5 +1,6 @@
 import * as Cause from "effect/Cause";
 import * as Option from "effect/Option";
+import { EntityName } from "@/lib/errors";
 import { formatNumber } from "@/lib/format";
 
 /** The tagged errors Stock and Despatch mutations can fail with. */
@@ -26,13 +27,13 @@ export function mutationErrorMessage(cause: Cause.Cause<unknown>): string {
     case "ValidationFailed":
       return error.message.endsWith(".") ? error.message : `${error.message}.`;
     case "InvalidState":
-      return `${error.entity} ${error.key}: ${error.message}`;
+      return `${EntityName(error.entity)} ${error.key}: ${error.message}`;
     case "NotFound":
-      return `${error.entity} ${error.key} no longer exists. Refresh and try again.`;
+      return `${EntityName(error.entity)} ${error.key} no longer exists. Refresh and try again.`;
     case "UnknownReference":
       return `“${error.value}” is not a known ${fieldNames[error.field] ?? error.field}.`;
     case "AlreadyExists":
-      return `${error.entity} ${error.key} already exists.`;
+      return `${EntityName(error.entity)} ${error.key} already exists.`;
     default:
       return "Something went wrong on the server. Try again in a moment.";
   }

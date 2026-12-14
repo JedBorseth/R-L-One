@@ -251,7 +251,7 @@ function SpecCatalogue() {
                       rows?.length
                         ? "Try another search or clear the filters."
                         : archived
-                          ? "Specs you archive are kept here."
+                          ? "Archived specs show here."
                           : "Specs are created from a quote."
                     }
                   />
