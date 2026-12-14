@@ -57,6 +57,21 @@ const slug = (name: string) => name.toLowerCase().replace(/[^a-z0-9]+/g, "");
 const round2 = (n: number) => Math.round(n * 100) / 100;
 const roundUp = (n: number, step: number) => Math.ceil(n / step) * step;
 
+/**
+ * A regular slotted container's scores, in sixteenths: flap | depth | flap across the blank
+ * width, and glue tab | L | W | L | W along its length (each set adds up to the blank).
+ */
+const rscScores = (l: number, w: number, d: number, blankWidth: number, blankLength: number) => {
+  const depth = sixteenths(d);
+  const flapTotal = sixteenths(blankWidth) - depth;
+  const flap = Math.floor(flapTotal / 2);
+  const [L, W] = [sixteenths(l) + 2, sixteenths(w) + 2];
+  return {
+    millScores16ths: [flap, depth, flapTotal - flap],
+    crossScores16ths: [sixteenths(blankLength) - 2 * (L + W), L, W, L, W],
+  };
+};
+
 const CONTACT_NOTES = [
   "Called about next quarter's volumes.",
   "Visited the plant; walked their packing line.",
@@ -491,6 +506,7 @@ export const loadSeed = Effect.gen(function* () {
           : { supplierMaterialId: supplierMaterial.id }),
         blankWidth16ths: sixteenths(blankWidth),
         blankLength16ths: sixteenths(blankLength),
+        ...(product.style.startsWith("RSC") ? rscScores(l, w, d, blankWidth, blankLength) : {}),
         printed,
         ...(printed
           ? {

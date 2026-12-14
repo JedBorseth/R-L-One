@@ -31,3 +31,7 @@ export const machinesAtom = RlOneClient.query("listMachines", {}, {});
 export const bookProductionAtom = RlOneClient.mutation("bookProduction");
 export const bookToStockAtom = RlOneClient.mutation("bookToStock");
 export const markJobSheetPrintedAtom = RlOneClient.mutation("markJobSheetPrinted");
+
+/** What the job sheet prints for one job. */
+export const jobSheetQuery = (woNo: number) =>
+  RlOneClient.query("getJobSheet", { woNo }, { reactivityKeys: [productionKey] });

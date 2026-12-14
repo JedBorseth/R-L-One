@@ -224,6 +224,24 @@ reason in the price history.
 Why: a yearly increase touches hundreds of prices, and a wrong percentage has to be put right
 without rekeying them. `PriceIncreaseRepo`.
 
+## Job sheets come in five dockets, in inches and millimetres
+
+**OrderlineBOX** prints one job sheet layout for every job (`PCKt001ej` Print). Its spec keeps
+scores as free text (`firstwayscores`, `secondwayscores`). The floor also keeps Excel docket
+workbooks for jobs the OrderlineBOX sheet does not fit.
+
+**RL One** prints one of five dockets: box, laminated, labour, pad / die cut and partition.
+`getJobSheet` suggests one from the spec and route (partition or laminating in the
+descriptions, hand work only, die cut or no depth, else box) and the print page can switch it.
+Every size prints in inches with millimetres beside it (1 in = 25.4 mm, to 1 mm). Scores are
+stored as parts in sixteenths (`mill_scores_16ths`, `cross_scores_16ths`) so they can print in
+both units; a quote converted to a spec carries its corrugator scores and slotter panels.
+Printing records the print on jobs not printed before; a reprint keeps the first date.
+
+Why: the Jumbo works in metric, and one layout forced the laminated, labour and partition jobs
+back onto the workbooks. Free-text scores cannot be converted. Migration
+`20261216002000_spec_scores.sql`; `JobSheetRepo`, `job-sheet-document.tsx`.
+
 ## Looked at and kept
 
 - **Despatch note number = invoice number.** One number for both is unusual, but accounting

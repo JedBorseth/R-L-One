@@ -1,0 +1,307 @@
+import { type DocketType, JobSheet, NotFound } from "@rl-one/domain";
+import * as Context from "effect/Context";
+import * as Effect from "effect/Effect";
+import * as Layer from "effect/Layer";
+import * as Schema from "effect/Schema";
+import * as SqlClient from "effect/sql/SqlClient";
+import { ESTIMATED_HOURS, PALLET_COLUMNS } from "./rows.ts";
+
+/**
+ * The job sheet (production docket) of a works order: the job with its order line, customer
+ * addresses, spec design, board and the board it needs, the board ordered for it, and the
+ * route with planned dates. Read-only; `markJobSheetPrinted` records the print.
+ */
+
+const decodeJobSheet = Schema.decodeUnknownEffect(JobSheet);
+
+/** What decides the docket layout. */
+export interface DocketFacts {
+  /** Style, spec and part descriptions. */
+  readonly texts: ReadonlyArray<string>;
+  readonly dieCut: boolean;
+  readonly twoDimensional: boolean;
+  readonly depth16ths: number;
+  /** One entry per route operation: its machine's capabilities. */
+  readonly operationCapabilities: ReadonlyArray<ReadonlyArray<string>>;
+  /** Machine and operation descriptions on the route. */
+  readonly operationTexts: ReadonlyArray<string>;
+}
+
+/**
+ * The docket a job prints on, in this order: a partition (the style or description says
+ * partition or divider), a laminated job (a laminating step, or laminated in the
+ * description), a labour job (every operation is hand work), a pad or die cut (die cut,
+ * a two-dimensional style, or no depth), and otherwise a box.
+ */
+export const docketTypeOf = (facts: DocketFacts): DocketType => {
+  const words = facts.texts.join(" ").toLowerCase();
+  const route = facts.operationTexts.join(" ").toLowerCase();
+  if (/partition|divider/.test(words)) return "partition";
+  if (/lamin/.test(words) || /lamin/.test(route)) return "laminated";
+  if (
+    facts.operationCapabilities.length > 0 &&
+    facts.operationCapabilities.every((c) => c.length > 0 && c.every((x) => x === "assembler"))
+  ) {
+    return "labour";
+  }
+  if (facts.dieCut || facts.twoDimensional || facts.depth16ths === 0) return "pad_die_cut";
+  return "box";
+};
+
+const Facts = Schema.Struct({
+  styleDescription: Schema.String,
+  description: Schema.String,
+  partDescription: Schema.String,
+  dieCut: Schema.Boolean,
+  twoDimensional: Schema.Boolean,
+  depth16ths: Schema.Int,
+  blankWidth16ths: Schema.Int,
+  blankLength16ths: Schema.Int,
+  trimDeckle16ths: Schema.Int,
+  trimChop16ths: Schema.Int,
+  numberOutDeckle: Schema.Int,
+  numberOutChop: Schema.Int,
+  quantity: Schema.Number,
+});
+const decodeFacts = Schema.decodeUnknownEffect(Facts);
+
+const BoardRow = Schema.Struct({
+  source: Schema.Literals(["stock", "mill"]),
+  grade: Schema.String,
+  fluteCode: Schema.NullOr(Schema.String),
+  partNo: Schema.NullOr(Schema.String),
+  supplierCode: Schema.NullOr(Schema.String),
+  supplierName: Schema.NullOr(Schema.String),
+  deckle16ths: Schema.NullOr(Schema.Int),
+  chop16ths: Schema.NullOr(Schema.Int),
+});
+const decodeBoard = Schema.decodeUnknownEffect(Schema.Array(BoardRow));
+
+const OperationFacts = Schema.Struct({
+  capabilities: Schema.Array(Schema.String),
+  machineDescription: Schema.String,
+  operationDescription: Schema.String,
+});
+const decodeOperationFacts = Schema.decodeUnknownEffect(Schema.Array(OperationFacts));
+
+/** `<alias>` address columns (`key` is null when the join found no row) as a printed address, or null when there is no row. */
+const addressJson = (alias: string, key: string, name: string) => `
+  CASE WHEN ${alias}.${key} IS NULL THEN NULL ELSE json_build_object(
+    'name', ${name}, 'lines', ${alias}.address_lines, 'city', ${alias}.city,
+    'region', ${alias}.region, 'postcode', ${alias}.postcode, 'country', ${alias}.country,
+    'phone', ${alias}.phone) END`;
+
+export class JobSheetRepo extends Context.Service<
+  JobSheetRepo,
+  { readonly get: (woNo: number) => Effect.Effect<JobSheet, NotFound> }
+>()("rl-one/production/JobSheetRepo") {
+  static readonly layer = Layer.effect(
+    JobSheetRepo,
+    Effect.gen(function* () {
+      const sql = yield* SqlClient.SqlClient;
+
+      const get = Effect.fn("JobSheetRepo.get")(function* (woNo: number) {
+        const [header] = yield* sql`
+          SELECT w.wo_no AS "woNo", w.status, w.quantity::float8 AS quantity,
+                 w.due_on::text AS "dueOn", w.job_sheet_printed_at AS "jobSheetPrintedAt",
+                 w.created_at AS "createdAt", l.order_no AS "orderNo", l.line_no AS "lineNo",
+                 so.order_date::text AS "orderDate",
+                 coalesce(nullif(l.customer_po, ''), so.customer_po, '') AS "customerPo",
+                 coalesce(l.delivery_ref, '') AS "deliveryRef",
+                 coalesce(so.special_instructions, '') AS "orderInstructions",
+                 c.code AS "customerCode", c.name AS "customerName",
+                 ${sql.literal(addressJson("c", "code", "c.name"))} AS "invoiceAddress",
+                 ${sql.literal(addressJson("da", "id", "coalesce(nullif(da.name, ''), c.name)"))}
+                   AS "deliveryAddress",
+                 p.part_no AS "partNo", s.spec_no AS "specNo", v.version_no AS "versionNo",
+                 coalesce(nullif(l.description, ''), nullif(p.description, ''),
+                          v.description, '') AS description,
+                 coalesce(v.customer_ref, '') AS "customerRef",
+                 st.style_no AS "styleNo", coalesce(st.description, '') AS "styleDescription",
+                 coalesce(st.flute_code, m.flute_code, bm.flute_code) AS "fluteCode",
+                 coalesce(v.length_16ths, 0) AS "length16ths",
+                 coalesce(v.width_16ths, 0) AS "width16ths",
+                 coalesce(v.depth_16ths, 0) AS "depth16ths",
+                 coalesce(v.joint, 'none') AS joint, coalesce(v.closure, 'none') AS closure,
+                 coalesce(v.glue_flap_16ths, 0) AS "glueFlap16ths",
+                 coalesce(v.blank_width_16ths, 0) AS "blankWidth16ths",
+                 coalesce(v.blank_length_16ths, 0) AS "blankLength16ths",
+                 coalesce(v.number_out_deckle, 1) AS "numberOutDeckle",
+                 coalesce(v.number_out_chop, 1) AS "numberOutChop",
+                 coalesce(v.mill_scores_16ths, '{}') AS "millScores16ths",
+                 coalesce(v.cross_scores_16ths, '{}') AS "crossScores16ths",
+                 coalesce(v.die_cut, false) AS "dieCut", coalesce(v.die_ref, '') AS "dieRef",
+                 coalesce(v.printed, false) AS printed, v.print_method AS "printMethod",
+                 coalesce(v.print_ref, '') AS "printRef", coalesce(v.colours, '{}') AS colours,
+                 v.pallet_type_code AS "palletTypeCode",
+                 coalesce(pt.description, '') AS "palletTypeDescription",
+                 coalesce(v.pallet_qty, 0) AS "palletQty", coalesce(v.bundled, false) AS bundled,
+                 coalesce(v.bundle_qty, 0) AS "bundleQty",
+                 coalesce((SELECT sum(i.quantity) FROM material_issues i WHERE i.wo_no = w.wo_no),
+                          0)::float8 AS "issuedQty",
+                 w.job_notes AS "jobNotes", w.special_requirements AS "specialRequirements",
+                 v.id AS "versionId", w.sales_order_line_id AS "salesOrderLineId"
+          FROM works_orders w
+          JOIN parts p ON p.id = w.part_id
+          LEFT JOIN spec_versions v ON v.id = p.spec_version_id
+          LEFT JOIN specs s ON s.id = v.spec_id
+          LEFT JOIN styles st ON st.id = v.style_id
+          LEFT JOIN supplier_materials sm ON sm.id = v.supplier_material_id
+          LEFT JOIN materials m ON m.id = sm.material_id
+          LEFT JOIN parts bp ON bp.id = v.stock_board_part_id
+          LEFT JOIN materials bm ON bm.id = bp.material_id
+          LEFT JOIN sales_order_lines l ON l.id = w.sales_order_line_id
+          LEFT JOIN sales_orders so ON so.order_no = l.order_no
+          LEFT JOIN customers c ON c.code = coalesce(so.customer_code, p.customer_code)
+          LEFT JOIN delivery_addresses da
+            ON da.id = coalesce(so.delivery_address_id, v.delivery_address_id)
+          LEFT JOIN reference_codes pt ON pt.kind = 'pallet_type' AND pt.code = v.pallet_type_code
+          WHERE w.wo_no = ${woNo}
+        `.pipe(Effect.orDie);
+        if (!header) return yield* new NotFound({ entity: "WorksOrder", key: String(woNo) });
+        const versionId = header.versionId as number | null;
+        const lineId = header.salesOrderLineId as number | null;
+
+        const facts = yield* sql`
+          SELECT coalesce(st.description, '') AS "styleDescription",
+                 coalesce(v.description, '') AS description,
+                 p.description AS "partDescription",
+                 coalesce(v.die_cut, false) AS "dieCut",
+                 coalesce(st.two_dimensional, false) AS "twoDimensional",
+                 coalesce(v.depth_16ths, 0) AS "depth16ths",
+                 coalesce(v.blank_width_16ths, 0) AS "blankWidth16ths",
+                 coalesce(v.blank_length_16ths, 0) AS "blankLength16ths",
+                 coalesce(v.trim_deckle_16ths, 0) AS "trimDeckle16ths",
+                 coalesce(v.trim_chop_16ths, 0) AS "trimChop16ths",
+                 coalesce(v.number_out_deckle, 1) AS "numberOutDeckle",
+                 coalesce(v.number_out_chop, 1) AS "numberOutChop",
+                 w.quantity::float8 AS quantity
+          FROM works_orders w JOIN parts p ON p.id = w.part_id
+          LEFT JOIN spec_versions v ON v.id = p.spec_version_id
+          LEFT JOIN styles st ON st.id = v.style_id
+          WHERE w.wo_no = ${woNo}
+        `.pipe(
+          Effect.flatMap((rows) => decodeFacts(rows[0])),
+          Effect.orDie,
+        );
+
+        const operations = yield* sql`
+          SELECT o.seq, o.machine_code AS "machineCode",
+                 coalesce(mc.description, '') AS "machineDescription",
+                 o.operation_code AS "operationCode",
+                 coalesce(oc.description, '') AS "operationDescription",
+                 o.planned_on::text AS "plannedOn", o.planned_qty::float8 AS "plannedQty",
+                 o.booked_qty::float8 AS "bookedQty", o.setup_minutes AS "setupMinutes",
+                 o.run_speed::float8 AS "runSpeed", o.operators,
+                 ${sql.literal(ESTIMATED_HOURS)} AS "estimatedHours",
+                 o.completed_at AS "completedAt",
+                 coalesce(mc.capabilities, '{}') AS capabilities
+          FROM job_operations o
+          LEFT JOIN machines mc ON mc.code = o.machine_code
+          LEFT JOIN reference_codes oc ON oc.kind = 'operation_code' AND oc.code = o.operation_code
+          WHERE o.wo_no = ${woNo}
+          ORDER BY o.seq
+        `.pipe(Effect.orDie);
+        const operationFacts = yield* decodeOperationFacts(operations).pipe(Effect.orDie);
+
+        const boards =
+          versionId === null
+            ? []
+            : yield* sql`
+                SELECT 'stock' AS source, bm.grade, bm.flute_code AS "fluteCode",
+                       bp.part_no AS "partNo", NULL AS "supplierCode", NULL AS "supplierName",
+                       bp.deckle_16ths AS "deckle16ths", bp.chop_16ths AS "chop16ths"
+                FROM spec_versions v
+                JOIN parts bp ON bp.id = v.stock_board_part_id
+                JOIN materials bm ON bm.id = bp.material_id
+                WHERE v.id = ${versionId}
+                UNION ALL
+                SELECT 'mill', m.grade, m.flute_code, NULL, su.code, su.name, NULL, NULL
+                FROM spec_versions v
+                JOIN supplier_materials sm ON sm.id = v.supplier_material_id
+                JOIN materials m ON m.id = sm.material_id
+                JOIN suppliers su ON su.code = sm.supplier_code
+                WHERE v.id = ${versionId}
+              `.pipe(Effect.flatMap(decodeBoard), Effect.orDie);
+
+        const boardOrders = yield* sql`
+          SELECT pol.po_no AS "poNo", pol.line_no AS "lineNo", po.supplier_code AS "supplierCode",
+                 su.name AS "supplierName", pp.part_no AS "partNo", pol.description,
+                 pp.deckle_16ths AS "sheetDeckle16ths", pp.chop_16ths AS "sheetChop16ths",
+                 pol.quantity::float8 AS quantity, pol.received_qty::float8 AS "receivedQty",
+                 pol.due_on::text AS "dueOn", pol.status
+          FROM purchase_order_lines pol
+          JOIN purchase_orders po ON po.po_no = pol.po_no
+          JOIN suppliers su ON su.code = po.supplier_code
+          LEFT JOIN parts pp ON pp.id = pol.part_id
+          WHERE pol.status <> 'cancelled'
+            AND (pol.works_order_no = ${woNo}
+                 OR (${lineId}::int IS NOT NULL AND pol.sales_order_line_id = ${lineId}::int))
+          ORDER BY pol.po_no, pol.line_no
+        `.pipe(Effect.orDie);
+
+        const pallets = yield* sql`
+          SELECT ${sql.literal(PALLET_COLUMNS)}
+          FROM pallets pl JOIN parts pp ON pp.id = pl.part_id
+          JOIN job_receipts r ON r.id = pl.source_job_receipt_id
+          WHERE r.wo_no = ${woNo}
+          ORDER BY pl.id
+        `.pipe(Effect.orDie);
+
+        const numberUp = Math.max(1, facts.numberOutDeckle * facts.numberOutChop);
+        const sheetsRequired = Math.ceil(facts.quantity / numberUp);
+        const board = boards[0];
+        const deckle =
+          board?.deckle16ths ??
+          (facts.blankWidth16ths > 0
+            ? facts.blankWidth16ths * facts.numberOutDeckle + facts.trimDeckle16ths
+            : 0);
+        const chop =
+          board?.chop16ths ??
+          (facts.blankLength16ths > 0
+            ? facts.blankLength16ths * facts.numberOutChop + facts.trimChop16ths
+            : 0);
+        const sheetFt2 = (deckle * chop) / 256 / 144;
+
+        const docketType = docketTypeOf({
+          texts: [facts.styleDescription, facts.description, facts.partDescription],
+          dieCut: facts.dieCut,
+          twoDimensional: facts.twoDimensional,
+          depth16ths: facts.depth16ths,
+          operationCapabilities: operationFacts.map((o) => o.capabilities),
+          operationTexts: operationFacts.flatMap((o) => [
+            o.machineDescription,
+            o.operationDescription,
+          ]),
+        });
+
+        const { versionId: _v, salesOrderLineId: _l, ...fields } = header;
+        return yield* decodeJobSheet({
+          ...fields,
+          docketType,
+          board: board
+            ? {
+                source: board.source,
+                grade: board.grade,
+                fluteCode: board.fluteCode,
+                partNo: board.partNo,
+                supplierCode: board.supplierCode,
+                supplierName: board.supplierName,
+                sheetDeckle16ths: deckle,
+                sheetChop16ths: chop,
+                numberUp,
+                sheetsRequired,
+                sheetFt2: Math.round(sheetFt2 * 1000) / 1000,
+                totalFt2: Math.round(sheetFt2 * sheetsRequired * 10) / 10,
+              }
+            : null,
+          boardOrders,
+          operations: operations.map(({ capabilities: _c, ...op }) => op),
+          pallets,
+        }).pipe(Effect.orDie);
+      });
+
+      return { get };
+    }),
+  );
+}

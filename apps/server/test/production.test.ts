@@ -4,6 +4,7 @@ import * as Effect from "effect/Effect";
 import { RpcTest } from "effect/rpc";
 import * as SqlClient from "effect/sql/SqlClient";
 import { ProductionHandlers } from "../src/production/handlers.ts";
+import { docketTypeOf } from "../src/production/JobSheetRepo.ts";
 import { StockLedger } from "../src/shared/index.ts";
 import { fixtures, testLayer, testUser, zz } from "./support.ts";
 
@@ -381,4 +382,67 @@ layer(testLayer(ProductionHandlers))("production RPCs", (it) => {
       expect(refused._tag).toBe("InvalidState");
     }),
   );
+
+  it.effect("prints a job sheet with the spec, board, scores and route", () =>
+    Effect.gen(function* () {
+      const { client, customerCode, m1, m2, job } = yield* stockJob;
+      const sql = yield* SqlClient.SqlClient;
+      const grade = zz("ECT");
+      const board = yield* fixtures.boardPart(grade, 244, 1004);
+      // Two blanks out of the 15 1/4" x 62 3/4" stock sheet, with scores.
+      yield* sql`
+        UPDATE spec_versions v SET stock_board_part_id = ${board.partId}, number_out_deckle = 2,
+               mill_scores_16ths = '{34,225,34}', cross_scores_16ths = '{20,194,162,194,166}',
+               job_notes = 'Spec note'
+        FROM parts p WHERE p.id = ${job.partId} AND v.id = p.spec_version_id
+      `;
+
+      const sheet = yield* client.getJobSheet({ woNo: job.woNo });
+      expect(sheet.woNo).toBe(job.woNo);
+      expect(sheet.customerCode).toBe(customerCode);
+      expect(sheet.orderNo).toBeNull();
+      expect(sheet.quantity).toBe(1000);
+      expect(sheet.docketType).toBe("box");
+      expect([sheet.length16ths, sheet.width16ths, sheet.depth16ths]).toEqual([192, 160, 128]);
+      expect([sheet.blankWidth16ths, sheet.blankLength16ths]).toEqual([293, 736]);
+      expect(sheet.millScores16ths).toEqual([34, 225, 34]);
+      expect(sheet.crossScores16ths).toEqual([20, 194, 162, 194, 166]);
+      expect(sheet.jobNotes).toBe("Test job");
+      expect(sheet.board).toMatchObject({
+        source: "stock",
+        partNo: `${grade}-0244x1004`,
+        sheetDeckle16ths: 244,
+        sheetChop16ths: 1004,
+        numberUp: 2,
+        sheetsRequired: 500,
+      });
+      expect(sheet.operations.map((o) => [o.seq, o.machineCode, o.plannedOn])).toEqual([
+        [20, m1, "2033-03-03"],
+        [30, m2, "2033-03-04"],
+      ]);
+      expect(sheet.jobSheetPrintedAt).toBeNull();
+      const printed = yield* client.markJobSheetPrinted({ woNo: job.woNo });
+      expect(printed.jobSheetPrintedAt).not.toBeNull();
+
+      const missing = yield* client.getJobSheet({ woNo: 999_999_998 }).pipe(Effect.flip);
+      expect(missing._tag).toBe("NotFound");
+    }),
+  );
+
+  it("picks the docket from the spec and route", () => {
+    const base = {
+      texts: ["Regular slotted container"],
+      dieCut: false,
+      twoDimensional: false,
+      depth16ths: 96,
+      operationCapabilities: [["printer", "slotter"]],
+      operationTexts: ["Flexo folder-gluer"],
+    };
+    expect(docketTypeOf(base)).toBe("box");
+    expect(docketTypeOf({ ...base, texts: ["Partition set 4 x 6"] })).toBe("partition");
+    expect(docketTypeOf({ ...base, operationTexts: ["Litho laminator"] })).toBe("laminated");
+    expect(docketTypeOf({ ...base, operationCapabilities: [["assembler"]] })).toBe("labour");
+    expect(docketTypeOf({ ...base, dieCut: true })).toBe("pad_die_cut");
+    expect(docketTypeOf({ ...base, depth16ths: 0 })).toBe("pad_die_cut");
+  });
 });

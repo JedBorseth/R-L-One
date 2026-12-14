@@ -8,6 +8,7 @@ import {
   ArrowLeftIcon,
   CheckIcon,
   ClipboardListIcon,
+  FileCheckIcon,
   FileTextIcon,
   PackageCheckIcon,
   PackageIcon,
@@ -150,9 +151,17 @@ function JobDetail({ job }: { readonly job: WorksOrder }) {
         }
         actions={
           <>
+            {job.status !== "cancelled" && (
+              <Button variant={job.jobSheetPrintedAt === null ? "default" : "outline"} asChild>
+                <Link to="/production/$woNo/print" params={{ woNo: String(job.woNo) }}>
+                  <PrinterIcon />
+                  {job.jobSheetPrintedAt === null ? "Print job sheet" : "Reprint job sheet"}
+                </Link>
+              </Button>
+            )}
             {outstanding && job.jobSheetPrintedAt === null && (
               <Button variant="outline" onClick={onMarkPrinted} disabled={printing}>
-                <PrinterIcon />
+                <FileCheckIcon />
                 Mark sheet printed
               </Button>
             )}

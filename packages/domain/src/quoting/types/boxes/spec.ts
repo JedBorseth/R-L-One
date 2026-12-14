@@ -236,5 +236,6 @@ export const boxesToSpec = (
     route,
     sheets: [os],
     jobNotes: notes,
+    ...(sl ? { scores: { mill: sl.corrugator, cross: sl.panels.filter((p) => p > 0) } } : {}),
   };
 };

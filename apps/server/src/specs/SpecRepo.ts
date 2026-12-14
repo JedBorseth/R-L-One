@@ -106,6 +106,8 @@ const designColumns = {
   stockBoardPartId: "stock_board_part_id",
   blankWidth16ths: "blank_width_16ths",
   blankLength16ths: "blank_length_16ths",
+  millScores16ths: "mill_scores_16ths",
+  crossScores16ths: "cross_scores_16ths",
   printed: "printed",
   printMethod: "print_method",
   printRef: "print_ref",
@@ -500,6 +502,10 @@ export class SpecRepo extends Context.Service<
       const designRow = (input: SpecDesignPatch) => {
         const row = toColumns(input, designColumns);
         if (input.colours !== undefined) row.colours = [...input.colours];
+        if (input.millScores16ths !== undefined) row.mill_scores_16ths = [...input.millScores16ths];
+        if (input.crossScores16ths !== undefined) {
+          row.cross_scores_16ths = [...input.crossScores16ths];
+        }
         return row;
       };
 

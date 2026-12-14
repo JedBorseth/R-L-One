@@ -61,6 +61,11 @@ export type SpecBoughtInType = typeof SpecBoughtInType.Type;
 
 const Colours = Schema.Array(Schema.String).pipe(Schema.check(Schema.isMaxLength(5)));
 
+/** Score parts in order, each in sixteenths of an inch; they add up to the blank. */
+const Scores = Schema.Array(Schema.Int.pipe(Schema.check(Schema.isGreaterThan(0)))).pipe(
+  Schema.check(Schema.isMaxLength(12)),
+);
+
 /** The design fields of a spec version, as stored and returned. */
 const SpecDesignFields = {
   customerRef: Schema.String,
@@ -88,6 +93,13 @@ const SpecDesignFields = {
   stockBoardPartId: Schema.NullOr(RowId),
   blankWidth16ths: Sixteenths,
   blankLength16ths: Sixteenths,
+  /**
+   * Corrugator (mill, first-way) scores across the blank width: [34, 293, 34] is
+   * 2 1/8" | 18 5/16" | 2 1/8". Printed on the job sheet; empty when none are recorded.
+   */
+  millScores16ths: Scores,
+  /** Cross (second-way, slotter) scores along the blank length, as `millScores16ths`. */
+  crossScores16ths: Scores,
   printed: Schema.Boolean,
   printMethod: Schema.NullOr(SpecPrintMethod),
   printRef: Schema.String,

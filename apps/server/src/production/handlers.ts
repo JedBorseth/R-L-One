@@ -4,23 +4,27 @@ import * as Layer from "effect/Layer";
 import { BookingService } from "./BookingService.ts";
 import { ProductionCalendar } from "./Calendar.ts";
 import { JobFactory } from "./JobFactory.ts";
+import { JobSheetRepo } from "./JobSheetRepo.ts";
 import { WorksOrderRepo } from "./WorksOrderRepo.ts";
 
 /** Production services; require a `SqlClient` and the shared services. */
-export const ProductionLive = Layer.mergeAll(WorksOrderRepo.layer, BookingService.layer).pipe(
-  Layer.provideMerge(JobFactory.layer),
-  Layer.provideMerge(ProductionCalendar.layer),
-);
+export const ProductionLive = Layer.mergeAll(
+  WorksOrderRepo.layer,
+  BookingService.layer,
+  JobSheetRepo.layer,
+).pipe(Layer.provideMerge(JobFactory.layer), Layer.provideMerge(ProductionCalendar.layer));
 
 export const ProductionHandlers = ProductionRpcs.toLayer(
   Effect.gen(function* () {
     const jobs = yield* WorksOrderRepo;
     const bookings = yield* BookingService;
+    const sheets = yield* JobSheetRepo;
     return {
       listWorksOrders: (input) => jobs.list(input),
       getWorksOrder: ({ woNo }) => jobs.get(woNo),
       createStockWorksOrder: (input) => jobs.createStock(input),
       updateWorksOrder: (input) => jobs.update(input),
+      getJobSheet: ({ woNo }) => sheets.get(woNo),
       markJobSheetPrinted: ({ woNo }) => jobs.markPrinted(woNo),
       addJobOperation: (input) => jobs.addOperation(input),
       updateJobOperation: (input) => jobs.updateOperation(input),
