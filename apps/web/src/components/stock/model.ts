@@ -35,6 +35,7 @@ export const kindLabels: Record<StockPartKind, string> = {
   finished: "Finished",
   board: "Board",
   other: "Other",
+  roll: "Roll",
 };
 
 export const levelLabels: Record<StockLevel, string> = {

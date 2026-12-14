@@ -30,6 +30,7 @@ import { type ReactNode, useCallback, useEffect, useId, useMemo, useRef, useStat
 import { toast } from "sonner";
 import { Code, Panel } from "@/components/app/page";
 import { OrderLink, SpecLink } from "@/components/links";
+import { RollNeedsPanel } from "@/components/purchasing/roll-needs-panel";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -462,6 +463,10 @@ export function QuoteEditor({
             </Panel>
           )}
         </div>
+      )}
+
+      {saved.status === "won" && saved.quoteType === "partition" && (
+        <RollNeedsPanel source={{ quoteNo: saved.quoteNo }} />
       )}
 
       <Panel title="Notes" contentClassName="grid gap-4 md:grid-cols-2">

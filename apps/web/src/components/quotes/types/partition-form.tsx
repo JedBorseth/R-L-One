@@ -993,7 +993,8 @@ export function PartitionRates({ value, onChange, ctx }: RatesEditorProps) {
         </FieldGrid>
         <QuoteHint>
           Chipboard is bought off the roll by weight ({R.chipRoll.tonLbs.toLocaleString("en-CA")} lb
-          a ton). A won partition's job lists the rolls to order.
+          a ton). A won partition lists the rolls to order and raises their roll PO, priced per ton
+          of 2,000 lb.
         </QuoteHint>
       </QuoteSection>
 

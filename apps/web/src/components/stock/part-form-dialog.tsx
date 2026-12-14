@@ -4,7 +4,7 @@ import { parseInches } from "@rl-one/domain/quoting";
 import * as Exit from "effect/Exit";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Schema from "effect/Schema";
-import { LayersIcon, PackageIcon } from "lucide-react";
+import { CylinderIcon, LayersIcon, PackageIcon } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { useAppForm } from "@/components/form";
@@ -41,12 +41,15 @@ const optionalAmount = Schema.UndefinedOr(
 );
 
 const PartFormSchema = Schema.Struct({
-  kind: Schema.Literals(["board", "other"]),
+  kind: Schema.Literals(["board", "other", "roll"]),
   partNo: Schema.String.check(Schema.isMaxLength(40, { message: "Keep it under 40 characters" })),
   description: Schema.String,
   materialId: Schema.String,
   deckle: Schema.String,
   chop: Schema.String,
+  grade: Schema.String,
+  rollWidthIn: optionalAmount,
+  lbPerMsf: optionalAmount,
   unitCode: Schema.String,
   isStockBoard: Schema.Boolean,
   sheetCost: optionalAmount,
@@ -56,12 +59,15 @@ const PartFormSchema = Schema.Struct({
 });
 
 interface PartFormValues {
-  kind: "board" | "other";
+  kind: "board" | "other" | "roll";
   partNo: string;
   description: string;
   materialId: string;
   deckle: string;
   chop: string;
+  grade: string;
+  rollWidthIn: number | undefined;
+  lbPerMsf: number | undefined;
   unitCode: string;
   isStockBoard: boolean;
   sheetCost: number | undefined;
@@ -116,12 +122,15 @@ function PartFormBody({
   const editing = mode.kind === "edit" ? mode.part : null;
 
   const defaultValues: PartFormValues = {
-    kind: editing?.kind === "board" ? "board" : "other",
+    kind: editing?.kind === "board" || editing?.kind === "roll" ? editing.kind : "other",
     partNo: editing?.partNo ?? "",
     description: editing?.description ?? "",
     materialId: "",
     deckle: "",
     chop: "",
+    grade: "",
+    rollWidthIn: undefined,
+    lbPerMsf: editing?.lbPerMsf ?? undefined,
     unitCode: editing?.unitCode ?? "",
     isStockBoard: editing?.isStockBoard ?? false,
     sheetCost: editing?.sheetCost,
@@ -147,6 +156,9 @@ function PartFormBody({
           description: value.description.trim(),
           isStockBoard: value.isStockBoard,
           active: value.active,
+          ...(editing.kind === "roll" && value.lbPerMsf && value.lbPerMsf !== editing.lbPerMsf
+            ? { lbPerMsf: value.lbPerMsf }
+            : {}),
           ...amounts,
         },
         reactivityKeys: [stockKey],
@@ -170,13 +182,22 @@ function PartFormBody({
       if (deckle16ths === null) return setServerError("Enter the deckle in inches, e.g. 48 1/2.");
       if (chop16ths === null) return setServerError("Enter the chop in inches, e.g. 62 3/4.");
       board = { materialId: Number(value.materialId), deckle16ths, chop16ths };
+    } else if (value.kind === "roll") {
+      if (!value.grade.trim()) return setServerError("Enter the grade, e.g. 40pt chipboard.");
+      if (!value.rollWidthIn) return setServerError("Enter the roll width in inches.");
+      if (!value.lbPerMsf) return setServerError("Enter the basis weight, lb per MSF.");
+      board = {
+        grade: value.grade.trim(),
+        rollWidthIn: value.rollWidthIn,
+        lbPerMsf: value.lbPerMsf,
+      };
     } else if (partNo === "") {
       return setServerError("Enter a part number.");
     }
     const exit = await create({
       payload: {
         kind: value.kind,
-        isStockBoard: value.kind === "board" && value.isStockBoard,
+        isStockBoard: value.kind !== "other" && value.isStockBoard,
         ...(partNo ? { partNo } : {}),
         ...(description ? { description } : {}),
         ...board,
@@ -209,7 +230,7 @@ function PartFormBody({
               stock levels that drive re-ordering.
             </>
           ) : (
-            "A board size or a stocked item. Finished parts are added when their spec is ordered."
+            "A board size, a chipboard roll or a stocked item. Finished parts are added when their spec is ordered."
           )}
         </DialogDescription>
       </DialogHeader>
@@ -226,14 +247,18 @@ function PartFormBody({
                   className="w-full"
                   value={field.state.value}
                   onValueChange={(v) => {
-                    if (v !== "board" && v !== "other") return;
+                    if (v !== "board" && v !== "other" && v !== "roll") return;
                     field.handleChange(v);
-                    form.setFieldValue("isStockBoard", v === "board");
+                    form.setFieldValue("isStockBoard", v !== "other");
                   }}
                 >
                   <ToggleGroupItem value="board" className="flex-1" aria-label="Board">
                     <LayersIcon />
                     Board
+                  </ToggleGroupItem>
+                  <ToggleGroupItem value="roll" className="flex-1" aria-label="Roll">
+                    <CylinderIcon />
+                    Roll
                   </ToggleGroupItem>
                   <ToggleGroupItem value="other" className="flex-1" aria-label="Other item">
                     <PackageIcon />
@@ -271,6 +296,28 @@ function PartFormBody({
                   )}
                 </form.AppField>
               </>
+            ) : !editing && kind === "roll" ? (
+              <>
+                <form.AppField name="grade">
+                  {(f) => <f.TextField label="Grade" placeholder="40pt chipboard" />}
+                </form.AppField>
+                <div className="grid gap-5 sm:grid-cols-2">
+                  <form.AppField name="rollWidthIn">
+                    {(f) => <f.NumberField label="Roll width (in)" min={0} step="any" />}
+                  </form.AppField>
+                  <form.AppField name="lbPerMsf">
+                    {(f) => <f.NumberField label="Basis weight (lb / MSF)" min={0} step="any" />}
+                  </form.AppField>
+                </div>
+                <form.AppField name="partNo">
+                  {(f) => (
+                    <f.TextField
+                      label="Part no."
+                      description="Leave blank to number it from the grade and width."
+                    />
+                  )}
+                </form.AppField>
+              </>
             ) : !editing ? (
               <form.AppField name="partNo">
                 {(f) => <f.TextField label="Part no." placeholder="e.g. TAPE-48" />}
@@ -283,6 +330,19 @@ function PartFormBody({
           {(f) => <f.TextField label="Description" />}
         </form.AppField>
 
+        {editing?.kind === "roll" && (
+          <form.AppField name="lbPerMsf">
+            {(f) => (
+              <f.NumberField
+                label="Basis weight (lb / MSF)"
+                description="Turns the roll's weight into MSF and linear feet."
+                min={0}
+                step="any"
+              />
+            )}
+          </form.AppField>
+        )}
+
         <div className="grid gap-5 sm:grid-cols-2">
           <UnitField form={form} />
           <form.Subscribe selector={(s) => s.values.kind}>
@@ -290,7 +350,13 @@ function PartFormBody({
               <form.AppField name="sheetCost">
                 {(f) => (
                   <f.NumberField
-                    label={kind === "board" ? "Cost per sheet" : "Unit cost"}
+                    label={
+                      kind === "board"
+                        ? "Cost per sheet"
+                        : kind === "roll"
+                          ? "Cost per lb"
+                          : "Unit cost"
+                    }
                     min={0}
                     step="any"
                     placeholder="0.00"

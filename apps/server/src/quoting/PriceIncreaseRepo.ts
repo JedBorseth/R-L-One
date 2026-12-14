@@ -360,7 +360,7 @@ export class PriceIncreaseRepo extends Context.Service<
 
       /**
        * Board bought per supplier in the last 12 months, CAD: goods received on board purchase
-       * orders, valued at the order line's price (per MSF or per unit, less discount), US$
+       * orders, valued at the order line's price (per MSF, per ton or per unit, less discount), US$
        * orders at the quoting FX rate.
        */
       const boardSpend = (fx: number, supplierCode?: string) =>
@@ -369,6 +369,8 @@ export class PriceIncreaseRepo extends Context.Service<
             SELECT po.supplier_code AS "supplierCode",
                    sum(round((CASE WHEN l.price_basis = 'per_msf'
                                    THEN r.quantity * l.sheet_ft2 / 1000 * l.price
+                                   WHEN l.price_basis = 'per_ton'
+                                   THEN r.quantity / 2000 * l.price
                                    ELSE priced_value(r.quantity, l.price, l.unit_code) END)
                              * (1 - l.discount_pct / 100), 2)
                        * CASE WHEN po.currency_code = 'USD' THEN ${fx}::numeric ELSE 1 END

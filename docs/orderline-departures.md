@@ -407,6 +407,21 @@ not ask for ownership, linking tooling to specs, charging for it or tooling purc
 (go-live questionnaire Q8). The questions a register answers (where is this die, is it fit to
 run) are about the tool, not the spec. Migration `20261218000000_tooling.sql`.
 
+## Chipboard rolls are bought by weight
+
+**OrderlineBOX** buys board as sheets: a board PO line is a board size priced per 1000 ft²
+(MSF), and stock is counted in sheets.
+
+**RL One** also stocks chipboard rolls: a roll part has a width and a basis weight (lb per
+MSF), its stock is held in pounds (one pallet per roll, weighed in at goods in), and a roll PO
+line is priced per ton of 2,000 lb. Every roll quantity shows as tons, pounds, MSF and linear
+feet. A won chipboard partition quote, or its spec, raises the roll PO in one action.
+
+Why: RL Packaging orders chipboard rolls in tons for stock and uses them for any job (owner,
+go-live questionnaire Q11); the floor needs linear feet and costing needs MSF. Migration
+`20261218250000_chipboard_rolls.sql`; `RollPurchasing`, `packages/domain/src/Roll.ts`;
+docs/quoting.md, "Chipboard rolls".
+
 ## Looked at and kept
 
 - **Despatch note number = invoice number.** One number for both is unusual, but accounting

@@ -14,6 +14,7 @@ import {
 } from "@/components/data-table/data-table";
 import { createDataTableColumns } from "@/components/data-table/features";
 import { OrderStatusBadge, ShippedBar } from "@/components/orders/order-status";
+import { RollNeedsPanel } from "@/components/purchasing/roll-needs-panel";
 import {
   QtyBreaks,
   RouteSteps,
@@ -168,6 +169,7 @@ function SpecDetailPage({ spec }: { readonly spec: SpecDetail }) {
           >
             <QtyBreaks breaks={spec.qtyBreaks} priceUnitCode={spec.priceUnitCode} />
           </Panel>
+          {spec.altRef.startsWith("Quote ") && <RollNeedsPanel source={{ specNo: spec.specNo }} />}
           <OrderHistory specNo={spec.specNo} />
         </div>
         <div className="min-w-0 space-y-6">

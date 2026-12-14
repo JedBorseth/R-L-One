@@ -1,5 +1,11 @@
 import { useAtomValue } from "@effect/atom-react";
-import type { GoodsReceiptSummary, PurchaseOrder, PurchaseOrderLine } from "@rl-one/domain";
+import {
+  type GoodsReceiptSummary,
+  LB_PER_TON,
+  type PurchaseOrder,
+  type PurchaseOrderLine,
+  perTonToPerMsf,
+} from "@rl-one/domain";
 import { ClientOnly, createFileRoute, Link } from "@tanstack/react-router";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import {
@@ -24,6 +30,12 @@ import {
   ReceiptBar,
 } from "@/components/purchasing/po-meta";
 import { ReceiveGoodsDialog } from "@/components/purchasing/receive-goods-dialog";
+import {
+  formatTons,
+  isRoll,
+  rollDetailText,
+  rollQuantityText,
+} from "@/components/stock/roll-figures";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { formatDate, formatInteger, formatNumber, formatPercent } from "@/lib/format";
@@ -174,7 +186,7 @@ function PurchaseOrderView({ order }: { readonly order: PurchaseOrder }) {
             description="Receipts (GRNs) booked against this order"
             contentClassName="px-0 pb-2"
           >
-            <ReceiptsList poNo={order.poNo} />
+            <ReceiptsList poNo={order.poNo} lines={order.lines} />
           </Panel>
         </div>
 
@@ -245,6 +257,14 @@ function PurchaseOrderView({ order }: { readonly order: PurchaseOrder }) {
     </Page>
   );
 }
+
+const rollOf = (line: PurchaseOrderLine | undefined) => (line && isRoll(line) ? line : null);
+
+/** A received quantity; a roll line's in tons, pounds, MSF and linear feet. */
+const receiptQuantity = (quantity: number, line: PurchaseOrderLine | undefined) => {
+  const roll = rollOf(line);
+  return roll ? rollQuantityText(quantity, roll) : formatNumber(quantity);
+};
 
 function Sep() {
   return <span className="text-muted-foreground/50">·</span>;
@@ -323,20 +343,45 @@ function LinesTable({
                       cancelled={line.status === "cancelled"}
                       className="w-14"
                     />
-                    <span className="text-xs whitespace-nowrap tabular">
-                      <span className="font-medium">{formatNumber(line.receivedQty)}</span>
-                      <span className="text-muted-foreground">
-                        {" "}
-                        / {formatNumber(line.quantity)} {line.unitCode}
+                    {isRoll(line) ? (
+                      <span className="flex flex-col text-xs whitespace-nowrap tabular">
+                        <span>
+                          <span className="font-medium">
+                            {formatTons(line.receivedQty / LB_PER_TON)}
+                          </span>
+                          <span className="text-muted-foreground">
+                            {" "}
+                            / {formatTons(line.quantity / LB_PER_TON)}
+                          </span>
+                        </span>
+                        <span className="text-muted-foreground text-[11px]">
+                          {rollDetailText(line.quantity, line)}
+                        </span>
                       </span>
-                    </span>
+                    ) : (
+                      <span className="text-xs whitespace-nowrap tabular">
+                        <span className="font-medium">{formatNumber(line.receivedQty)}</span>
+                        <span className="text-muted-foreground">
+                          {" "}
+                          / {formatNumber(line.quantity)} {line.unitCode}
+                        </span>
+                      </span>
+                    )}
                   </div>
                 </Td>
                 <Td className="text-right tabular">
                   <div className="font-medium">{formatAmount(line.value, currency)}</div>
                   <div className="text-muted-foreground text-[11px]">
                     {formatAmount(line.price, currency)}{" "}
-                    {line.priceBasis === "per_msf" ? "/ MSF" : `/ ${line.unitCode || "unit"}`}
+                    {line.priceBasis === "per_msf"
+                      ? "/ MSF"
+                      : line.priceBasis === "per_ton"
+                        ? `/ t${
+                            line.lbPerMsf
+                              ? ` · ${formatAmount(perTonToPerMsf(line.price, line.lbPerMsf), currency)} / MSF`
+                              : ""
+                          }`
+                        : `/ ${line.unitCode || "unit"}`}
                   </div>
                 </Td>
                 <Td className="pr-5">
@@ -384,7 +429,9 @@ function Td({
   );
 }
 
-function ReceiptsList({ poNo }: { readonly poNo: number }) {
+type PoLines = ReadonlyArray<PurchaseOrderLine>;
+
+function ReceiptsList({ poNo, lines }: { readonly poNo: number; readonly lines: PoLines }) {
   const result = useAtomValue(goodsReceiptsAtom(poNo));
   return AsyncResult.builder(result)
     .onInitial(() => (
@@ -404,7 +451,7 @@ function ReceiptsList({ poNo }: { readonly poNo: number }) {
       ) : (
         <ul className="divide-border/70 divide-y">
           {receipts.map((r) => (
-            <ReceiptItem key={r.grnNo} receipt={r} />
+            <ReceiptItem key={r.grnNo} receipt={r} lines={lines} />
           ))}
         </ul>
       ),
@@ -412,7 +459,13 @@ function ReceiptsList({ poNo }: { readonly poNo: number }) {
     .render();
 }
 
-function ReceiptItem({ receipt }: { readonly receipt: GoodsReceiptSummary }) {
+function ReceiptItem({
+  receipt,
+  lines,
+}: {
+  readonly receipt: GoodsReceiptSummary;
+  readonly lines: PoLines;
+}) {
   const [open, setOpen] = useState(false);
   return (
     <li>
@@ -448,12 +501,13 @@ function ReceiptItem({ receipt }: { readonly receipt: GoodsReceiptSummary }) {
           className={cn("text-muted-foreground size-4 transition-transform", open && "rotate-90")}
         />
       </button>
-      {open && <ReceiptLines grnNo={receipt.grnNo} />}
+      {open && <ReceiptLines grnNo={receipt.grnNo} lines={lines} />}
     </li>
   );
 }
 
-function ReceiptLines({ grnNo }: { readonly grnNo: number }) {
+function ReceiptLines({ grnNo, lines }: { readonly grnNo: number; readonly lines: PoLines }) {
+  const poLines = new Map(lines.map((l) => [l.id, l]));
   const result = useAtomValue(goodsReceiptAtom(grnNo));
   return (
     <div className="bg-muted/30 px-5 py-3 pl-[4.25rem]">
@@ -473,10 +527,19 @@ function ReceiptLines({ grnNo }: { readonly grnNo: number }) {
                 )}
                 {l.palletIds.length > 0 && (
                   <span className="text-muted-foreground text-xs">
-                    {l.palletIds.length} {l.palletIds.length === 1 ? "pallet" : "pallets"}
+                    {l.palletIds.length}{" "}
+                    {rollOf(poLines.get(l.poLineId))
+                      ? l.palletIds.length === 1
+                        ? "roll"
+                        : "rolls"
+                      : l.palletIds.length === 1
+                        ? "pallet"
+                        : "pallets"}
                   </span>
                 )}
-                <span className="font-medium tabular">{formatNumber(l.quantity)}</span>
+                <span className="font-medium tabular">
+                  {receiptQuantity(l.quantity, poLines.get(l.poLineId))}
+                </span>
               </li>
             ))}
           </ul>

@@ -1,5 +1,5 @@
 import { useAtomSet } from "@effect/atom-react";
-import { IsoDate, type PurchaseOrder } from "@rl-one/domain";
+import { IsoDate, LB_PER_TON, type PurchaseOrder, type PurchaseOrderLine } from "@rl-one/domain";
 import * as Cause from "effect/Cause";
 import * as Exit from "effect/Exit";
 import * as Option from "effect/Option";
@@ -9,6 +9,12 @@ import { useMemo, useState } from "react";
 import { toast } from "sonner";
 import { Code } from "@/components/app/page";
 import { useAppForm } from "@/components/form";
+import {
+  formatTons,
+  isRoll,
+  type RollSpec,
+  rollQuantityText,
+} from "@/components/stock/roll-figures";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
@@ -38,6 +44,8 @@ const ReceiveLine = Schema.Struct({
     ),
   ),
   markComplete: Schema.Boolean,
+  /** Roll lines: each roll's weight in pounds, separated by spaces. */
+  rollWeights: Schema.String,
 });
 
 const ReceiveGoodsForm = Schema.Struct({
@@ -50,6 +58,33 @@ const ReceiveGoodsForm = Schema.Struct({
 type ReceiveGoodsForm = typeof ReceiveGoodsForm.Type;
 
 const validator = Schema.toStandardSchemaV1(ReceiveGoodsForm);
+
+/**
+ * Roll weights typed as "1,480 1470 + 1500": pounds, one per roll, separated by spaces, "+"
+ * or ";" (commas are thousands separators). `null` when any is not a positive number.
+ */
+export const parseRollWeights = (text: string): ReadonlyArray<number> | null => {
+  const parts = text
+    .replace(/,/g, "")
+    .split(/[\s+;]+/)
+    .filter((p) => p !== "");
+  const weights = parts.map(Number);
+  return weights.every((w) => Number.isFinite(w) && w > 0) ? weights : null;
+};
+
+/** What one form line books: a quantity, and for a roll line one pallet per roll. */
+const lineReceipt = (
+  line: ReceiveGoodsForm["lines"][number],
+  roll: boolean,
+): { quantity: number; pallets?: ReadonlyArray<{ quantity: number }> } | null => {
+  if (!roll) return (line.quantity ?? 0) > 0 ? { quantity: line.quantity ?? 0 } : null;
+  const weights = parseRollWeights(line.rollWeights);
+  if (!weights || weights.length === 0) return null;
+  return {
+    quantity: weights.reduce((a, b) => a + b, 0),
+    pallets: weights.map((quantity) => ({ quantity })),
+  };
+};
 const toIsoDate = Schema.decodeUnknownSync(IsoDate);
 
 const failureMessage = (cause: Cause.Cause<unknown>) => {
@@ -111,20 +146,28 @@ function ReceiveGoodsBody({
       receivedOn: todayIso(),
       lines: openLines.map((l) => ({
         poLineId: l.id,
-        quantity: l.outstandingQty as number | undefined,
+        quantity: isRoll(l) ? undefined : (l.outstandingQty as number | undefined),
         markComplete: false,
+        rollWeights: "",
       })),
     } satisfies ReceiveGoodsForm as ReceiveGoodsForm,
     validators: { onChange: validator },
     onSubmit: async ({ value }) => {
       setServerError(null);
-      const lines = value.lines
-        .filter((l) => (l.quantity ?? 0) > 0)
-        .map((l) => ({
-          poLineId: l.poLineId,
-          quantity: l.quantity ?? 0,
-          markComplete: l.markComplete,
-        }));
+      const lines = [];
+      for (const [index, l] of value.lines.entries()) {
+        const roll = isRoll(openLines[index]!);
+        const receipt = lineReceipt(l, roll);
+        if (roll && l.rollWeights.trim() !== "" && receipt === null) {
+          setServerError(
+            `Enter each roll's weight on line ${openLines[index]!.lineNo} in pounds, separated by spaces.`,
+          );
+          return;
+        }
+        if (receipt) {
+          lines.push({ poLineId: l.poLineId, markComplete: l.markComplete, ...receipt });
+        }
+      }
       if (lines.length === 0) {
         setServerError("Enter the quantity received on at least one line.");
         return;
@@ -207,31 +250,52 @@ function ReceiveGoodsBody({
                 )}
               </div>
               <span className="text-muted-foreground text-right text-sm tabular">
-                {formatNumber(line.outstandingQty)} <span className="text-xs">{line.unitCode}</span>
+                {isRoll(line) ? (
+                  formatTons(line.outstandingQty / LB_PER_TON)
+                ) : (
+                  <>
+                    {formatNumber(line.outstandingQty)}{" "}
+                    <span className="text-xs">{line.unitCode}</span>
+                  </>
+                )}
               </span>
-              <form.Field name={`lines[${index}].quantity`}>
-                {(field) => {
-                  const invalid = field.state.meta.errors.length > 0;
-                  return (
-                    <Input
-                      type="number"
-                      inputMode="decimal"
-                      min={0}
-                      step="any"
-                      aria-label={`Quantity received for line ${line.lineNo}`}
-                      aria-invalid={invalid || undefined}
-                      value={field.state.value ?? ""}
-                      onBlur={field.handleBlur}
-                      onChange={(e) =>
-                        field.handleChange(
-                          e.target.value === "" ? undefined : e.target.valueAsNumber,
-                        )
-                      }
-                      className={cn("h-8 text-right tabular", invalid && "border-destructive")}
-                    />
-                  );
-                }}
-              </form.Field>
+              {isRoll(line) ? (
+                <form.Subscribe selector={(s) => s.values.lines[index]?.rollWeights ?? ""}>
+                  {(text) => {
+                    const weights = parseRollWeights(text);
+                    const lbs = weights?.reduce((a, b) => a + b, 0) ?? 0;
+                    return (
+                      <span className="text-right text-sm font-medium tabular">
+                        {lbs > 0 ? formatTons(lbs / LB_PER_TON) : "—"}
+                      </span>
+                    );
+                  }}
+                </form.Subscribe>
+              ) : (
+                <form.Field name={`lines[${index}].quantity`}>
+                  {(field) => {
+                    const invalid = field.state.meta.errors.length > 0;
+                    return (
+                      <Input
+                        type="number"
+                        inputMode="decimal"
+                        min={0}
+                        step="any"
+                        aria-label={`Quantity received for line ${line.lineNo}`}
+                        aria-invalid={invalid || undefined}
+                        value={field.state.value ?? ""}
+                        onBlur={field.handleBlur}
+                        onChange={(e) =>
+                          field.handleChange(
+                            e.target.value === "" ? undefined : e.target.valueAsNumber,
+                          )
+                        }
+                        className={cn("h-8 text-right tabular", invalid && "border-destructive")}
+                      />
+                    );
+                  }}
+                </form.Field>
+              )}
               <form.Field name={`lines[${index}].markComplete`}>
                 {(field) => (
                   <div className="flex justify-center">
@@ -243,6 +307,18 @@ function ReceiveGoodsBody({
                   </div>
                 )}
               </form.Field>
+              {isRoll(line) && (
+                <form.Field name={`lines[${index}].rollWeights`}>
+                  {(field) => (
+                    <RollWeightsInput
+                      line={line}
+                      value={field.state.value}
+                      onBlur={field.handleBlur}
+                      onChange={field.handleChange}
+                    />
+                  )}
+                </form.Field>
+              )}
             </div>
           ))}
         </div>
@@ -260,7 +336,9 @@ function ReceiveGoodsBody({
 
       <DialogFooter className="items-center sm:justify-between">
         <form.Subscribe
-          selector={(s) => s.values.lines.filter((l) => (l.quantity ?? 0) > 0).length}
+          selector={(s) =>
+            s.values.lines.filter((l, i) => lineReceipt(l, isRoll(openLines[i]!)) !== null).length
+          }
         >
           {(count) => (
             <span className="text-muted-foreground text-sm">
@@ -282,5 +360,42 @@ function ReceiveGoodsBody({
         </div>
       </DialogFooter>
     </form>
+  );
+}
+
+/** A roll line's weights: one per roll, as weighed at goods in; each roll becomes a pallet. */
+function RollWeightsInput({
+  line,
+  value,
+  onBlur,
+  onChange,
+}: {
+  readonly line: PurchaseOrderLine & RollSpec;
+  readonly value: string;
+  readonly onBlur: () => void;
+  readonly onChange: (value: string) => void;
+}) {
+  const weights = parseRollWeights(value);
+  const lbs = weights?.reduce((a, b) => a + b, 0) ?? 0;
+  return (
+    <div className="col-span-full -mt-1 grid gap-1 pl-[3rem]">
+      <Input
+        inputMode="decimal"
+        aria-label={`Roll weights for line ${line.lineNo}`}
+        placeholder="Each roll's weight in lb, e.g. 1480 1470"
+        value={value}
+        onBlur={onBlur}
+        onChange={(e) => onChange(e.target.value)}
+        aria-invalid={(value.trim() !== "" && weights === null) || undefined}
+        className="h-8 tabular"
+      />
+      <span className="text-muted-foreground text-xs tabular">
+        {weights === null
+          ? "Type each roll's weight in pounds, separated by spaces."
+          : weights.length === 0
+            ? "Weigh each roll as it comes in; each one goes into stock on its own."
+            : `${weights.length} ${weights.length === 1 ? "roll" : "rolls"}: ${rollQuantityText(lbs, line)}`}
+      </span>
+    </div>
   );
 }

@@ -181,11 +181,13 @@ Old programs: `POPt001`, `PCKt005`, `PCKt016`, `PCKt018`, `PCKt006`, `PCKt008`, 
 | `listPurchaseOrders` | POs by supplier, type, outstanding, date. |
 | `listPurchaseOrderLines` | Lines across POs: by supplier, part, job, due date, outstanding (PO order book, chase list, collection schedule). |
 | `getPurchaseOrder` | Header, lines with values and received quantities, receipts. |
-| `createPurchaseOrder` | Sundry, board (job or stock), stocked-product and back-to-back POs, numbered by type. |
+| `createPurchaseOrder` | Sundry, board (job or stock; sheets per MSF, chipboard rolls in pounds per ton), stocked-product and back-to-back POs, numbered by type. |
 | `updatePurchaseOrder` | Notes, delivery, supplier address. |
 | `addPurchaseOrderLine`, `updatePurchaseOrderLine`, `completePurchaseOrderLine`, `cancelPurchaseOrderLine` | Line maintenance with the open / part received / complete states. |
 | `receiveGoods` | A GRN against PO lines; stocked lines become pallets at the PO price, job board is allocated to its job. |
 | `listGoodsReceipts`, `getGoodsReceipt` | Receipt history. |
+| `rollNeeds` | The chipboard rolls a won partition quote (or the spec made from it) needs, by grade and roll width, in MSF, linear feet, pounds and tons, with the roll part's free stock and stock on order. |
+| `raiseRollPurchaseOrder` | A board PO for those rolls in one action: MSF converted to pounds at each roll part's basis weight (adding missing roll parts), priced per ton, for general stock. |
 
 ### Stock: `StockRpcs`
 
@@ -194,7 +196,7 @@ Old programs: `PCKp046`, `PCKt001s`, `STKw002`, `PCKt010`, `PCKt012`, `PCKm007`.
 | RPC | What |
 | --- | --- |
 | `listParts`, `getPart` | Parts (finished, board, other) with physical, free, allocated and on-order quantities, and pallets. |
-| `createPart`, `updatePart` | Board sizes and other stocked items; minimum and re-order levels, sheet cost. |
+| `createPart`, `updatePart` | Board sizes, chipboard rolls (width and basis weight, stocked in pounds) and other stocked items; minimum and re-order levels, sheet cost. |
 | `listPallets` | Pallets by part, job, location; free only. |
 | `adjustStock` | Add or remove stock with a reason. |
 | `transferStock` | Move stock from one part to another (e.g. to a new spec version). |

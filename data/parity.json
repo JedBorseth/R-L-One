@@ -107,7 +107,8 @@
       ],
       "e2e": [
         "apps/e2e/tests/stock.spec.ts",
-        "apps/e2e/tests/stock-actions.spec.ts"
+        "apps/e2e/tests/stock-actions.spec.ts",
+        "apps/e2e/tests/chipboard-rolls.spec.ts"
       ]
     },
     "PCKm013": {
@@ -1521,20 +1522,25 @@
         "addPurchaseOrderLine",
         "updatePurchaseOrderLine",
         "completePurchaseOrderLine",
-        "cancelPurchaseOrderLine"
+        "cancelPurchaseOrderLine",
+        "rollNeeds",
+        "raiseRollPurchaseOrder"
       ],
       "screens": [
         "apps/web/src/routes/_staff/purchasing/index.tsx",
-        "apps/web/src/routes/_staff/purchasing/$poNo.tsx"
+        "apps/web/src/routes/_staff/purchasing/$poNo.tsx",
+        "apps/web/src/routes/_staff/quotes/$quoteNo.tsx",
+        "apps/web/src/routes/_staff/specs/$specNo.tsx"
       ],
       "gaps": [
-        "Board purchase orders are shown but cannot be raised or changed on screen (API only).",
+        "Board sheet purchase orders are shown but cannot be raised or changed on screen (API only); only chipboard roll POs are raised on screen (New roll PO, and from a won partition quote or its spec).",
         "The board line price does not default from the supplier's material price bands for the quantity (the price lookup by quantity break); it defaults to 0.",
         "A board line is not checked against the grades the supplier supplies (the \"INVALID MATERIAL ENTERED\" rule).",
         "Deliver-to blank (`podeladdress` B) is not supported; `deliverTo` is only company or customer."
       ],
       "e2e": [
-        "apps/e2e/tests/purchasing.spec.ts"
+        "apps/e2e/tests/purchasing.spec.ts",
+        "apps/e2e/tests/chipboard-rolls.spec.ts"
       ]
     },
     "PCKt016": {
@@ -1615,7 +1621,8 @@
         "Lines due in the range do not return their linked jobs' customer or order reference (Linked Jobs, Order Ref)."
       ],
       "e2e": [
-        "apps/e2e/tests/purchasing.spec.ts"
+        "apps/e2e/tests/purchasing.spec.ts",
+        "apps/e2e/tests/chipboard-rolls.spec.ts"
       ]
     },
     "PCKt006": {
@@ -1641,7 +1648,8 @@
         "Pallets received on a foreign-currency PO are costed at the PO price with no conversion to local currency."
       ],
       "e2e": [
-        "apps/e2e/tests/purchasing.spec.ts"
+        "apps/e2e/tests/purchasing.spec.ts",
+        "apps/e2e/tests/chipboard-rolls.spec.ts"
       ]
     },
     "PCKt025": {

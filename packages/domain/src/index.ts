@@ -9,6 +9,7 @@ export * from "./Purchasing.ts";
 export * from "./Quote.ts";
 export * from "./QuoteNumber.ts";
 export * from "./Reference.ts";
+export * from "./Roll.ts";
 export * from "./Rpcs.ts";
 export * from "./SalesOrder.ts";
 export * from "./Spec.ts";

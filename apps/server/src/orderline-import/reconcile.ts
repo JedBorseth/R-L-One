@@ -346,6 +346,8 @@ export const reconcile = Effect.fn("OrderlineImport.reconcile")(function* (run: 
            (l.quantity - l.received_qty)::float8 AS qty,
            (CASE WHEN l.price_basis = 'per_msf'
                  THEN (l.quantity - l.received_qty) * l.sheet_ft2 / 1000 * l.price
+                 WHEN l.price_basis = 'per_ton'
+                 THEN (l.quantity - l.received_qty) / 2000 * l.price
                  ELSE (l.quantity - l.received_qty) * l.price END)::float8 AS value
     FROM purchase_order_lines l JOIN purchase_orders p USING (po_no)
     WHERE p.status = 'open' AND l.status IN ('open', 'part_received')
