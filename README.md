@@ -66,8 +66,8 @@ Neon branch on deploy use the same runner and `__alchemy_migrations` table.
 
 ## Deploy
 
-Every push to `main` that passes CI deploys the `staging` stage and runs the Playwright
-tests against it. Production is deployed by hand from the **Deploy** workflow in GitHub
+Every push to `main` that passes CI deploys the `staging` stage (the Playwright tests run
+against it only when you ask, from the **Deploy** workflow). Production is deployed by hand from the **Deploy** workflow in GitHub
 Actions (or locally). See [docs/ci.md](docs/ci.md).
 
 ```sh

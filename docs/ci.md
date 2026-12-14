@@ -10,7 +10,7 @@ Every pull request, merge queue entry, and push to `main` runs one GitHub Action
 | Lint, typecheck, test | every run | Biome (`pnpm lint`), `tsc` in every package (`pnpm typecheck`), applies the migrations to a Postgres 17 service container, then runs every package's Vitest suite |
 | Browser tests (alchemy dev) | every run | Applies the migrations, boots both workers with `alchemy dev` (workerd, Hyperdrive emulated against the service container, local state), then runs the Playwright tests in `apps/e2e` against it (`.github/scripts/e2e.sh`). The HTML report is uploaded when it fails |
 | CI passed | every run | Passes only when every job above passed or was skipped |
-| Deploy staging | pushes to `main`, after CI passed | `.github/scripts/deploy.sh staging` (Neon branch and migrations, Hyperdrive, both workers), waits for the site to answer, then runs the Playwright tests against the deployed site |
+| Deploy staging | pushes to `main`, after CI passed | `.github/scripts/deploy.sh staging` (Neon branch and migrations, Hyperdrive, both workers), and waits for the site to answer. The browser tests are not run again here: the job above already ran them on the same commit, and running all of them against staging after every merge took 6–11 minutes and went over the Workers CPU limits |
 
 `CI passed` is the one check branch protection should require, so jobs can be added, split, or
 renamed without changing the rule. Rulesets need GitHub Pro (or a Team organization) for a
@@ -20,6 +20,9 @@ A new push to a pull request cancels that pull request's older run; runs on `mai
 finish, and deploys to one stage never overlap.
 
 ## Production
+
+To run the browser tests against staging, use Actions → **Deploy** → Run workflow → stage
+`staging` with **browser_tests** ticked: it redeploys staging, then runs the suite against it.
 
 Production is deployed by hand: Actions → **Deploy** → Run workflow → stage `prod`
 (`.github/workflows/deploy.yml`). The browser tests are not run against production, because
@@ -54,6 +57,10 @@ pnpm db:up && pnpm db:migrate
 pnpm lint && pnpm typecheck && pnpm test
 pnpm e2e                      # Playwright against alchemy dev; args go to playwright
 ```
+
+Every worktree's `pnpm e2e` boots its own stack, and several agents on one machine ran it out
+of memory, so locally Playwright uses 6 workers (`E2E_WORKERS`) and at most 2 runs go at once
+(`E2E_MAX_RUNS`); a third waits for a slot. CI keeps Playwright's defaults.
 
 The first `pnpm e2e` on a machine needs Chromium:
 `pnpm --filter @rl-one/e2e exec playwright install chromium`.

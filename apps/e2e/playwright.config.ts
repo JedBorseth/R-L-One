@@ -13,6 +13,10 @@ if (!baseURL) {
 export default defineConfig({
   testDir: "./tests",
   fullyParallel: true,
+  // Locally, several agents run this suite at once, each with its own stack, and Playwright's
+  // default (half the CPU threads per run) ran the machine out of memory. E2E_WORKERS overrides.
+  // CI keeps the default.
+  ...(process.env.CI ? {} : { workers: Number(process.env.E2E_WORKERS ?? 6) }),
   forbidOnly: !!process.env.CI,
   retries: process.env.CI ? 1 : 0,
   // A cold dev server compiles each page on its first visit, and many workers hit it at once:
