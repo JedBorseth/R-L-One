@@ -9,6 +9,18 @@ import { resourceName } from "./names.ts";
 
 const MIGRATIONS = "./apps/server/migrations";
 
+/** Where the Neon projects live. */
+const NEON_REGION = "aws-us-east-2";
+
+/**
+ * Run a Worker in the cloud region next to the database instead of at the
+ * Cloudflare location nearest the visitor. A request that runs several
+ * queries one after another then pays the long trip once (visitor to Worker)
+ * rather than once per query (Worker to Hyperdrive and Neon). Cloudflare
+ * writes the region `provider:region`.
+ */
+export const DatabasePlacement = { region: "aws:us-east-2" } as const;
+
 /** The Neon organization that owns the projects (not a secret). */
 const NEON_ORG_ID = "org-lucky-mountain-97660665";
 
@@ -70,7 +82,7 @@ export const Database = Effect.gen(function* () {
     ? yield* Neon.Project.ref("Database", { stage: "staging" })
     : yield* Neon.Project("Database", {
         name: yield* resourceName(),
-        region: "aws-us-east-2",
+        region: NEON_REGION,
         orgId: NEON_ORG_ID,
       });
 
