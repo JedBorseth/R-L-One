@@ -1,0 +1,396 @@
+import { expect, layer } from "@effect/vitest";
+import {
+  type BoardProposal,
+  bandPrice,
+  boardLineValue,
+  boardOrderHints,
+  PurchasingRpcs,
+  SupplierRpcs,
+} from "@rl-one/domain";
+import * as Effect from "effect/Effect";
+import * as Layer from "effect/Layer";
+import { RpcTest } from "effect/rpc";
+import * as Schema from "effect/Schema";
+import * as SqlClient from "effect/sql/SqlClient";
+import { PurchasingHandlers } from "../src/purchasing/handlers.ts";
+import { SupplierHandlers } from "../src/suppliers/handlers.ts";
+import { fixtures, testLayer, zz } from "./support.ts";
+
+const TestLive = testLayer(Layer.mergeAll(PurchasingHandlers, SupplierHandlers));
+
+const decodeIds = Schema.decodeUnknownEffect(Schema.Array(Schema.Struct({ id: Schema.Int })));
+const firstId = <E, R>(rows: Effect.Effect<ReadonlyArray<unknown>, E, R>) =>
+  rows.pipe(
+    Effect.flatMap(decodeIds),
+    Effect.map((r) => r[0]!.id),
+    Effect.orDie,
+  );
+
+/** A board grade with suppliers' area price bands; returns the grade's id. */
+const grade = (
+  prices: ReadonlyArray<{
+    readonly supplierCode: string;
+    readonly bands: ReadonlyArray<readonly [number, number, number]>;
+  }>,
+) =>
+  Effect.gen(function* () {
+    const sql = yield* SqlClient.SqlClient;
+    const materialId = yield* firstId(sql`
+      INSERT INTO materials (grade, flute_code, description)
+      VALUES (${`${zz("G")} ECT 32 C`}, NULL, 'Test board') RETURNING id
+    `);
+    const supplierMaterialIds: Record<string, number> = {};
+    for (const price of prices) {
+      const id = yield* firstId(sql`
+        INSERT INTO supplier_materials (material_id, supplier_code)
+        VALUES (${materialId}, ${price.supplierCode}) RETURNING id
+      `);
+      supplierMaterialIds[price.supplierCode] = id;
+      for (const [i, [from, to, perMsf]] of price.bands.entries()) {
+        yield* sql`
+          INSERT INTO supplier_material_price_bands
+            (supplier_material_id, band_no, from_ft2, to_ft2, price_per_msf)
+          VALUES (${id}, ${i + 1}, ${from}, ${to}, ${perMsf})
+        `.pipe(Effect.orDie);
+      }
+    }
+    return { materialId, supplierMaterialIds };
+  });
+
+/**
+ * An open job for a spec on the grade bought from `supplierMaterialId`: blank 18 5/16" x 46",
+ * two out across the deckle with 1" trim, so a 37 5/8" x 46" sheet (12.019 ft²) makes two.
+ */
+const job = (
+  supplierMaterialId: number,
+  quantity: number,
+  options: { readonly blank?: boolean; readonly dieCut?: boolean } = {},
+) =>
+  Effect.gen(function* () {
+    const sql = yield* SqlClient.SqlClient;
+    const customerCode = yield* fixtures.customer();
+    const { specVersionId, specNo } = yield* fixtures.spec(customerCode);
+    yield* sql`
+      UPDATE spec_versions
+      SET supplier_material_id = ${supplierMaterialId}, number_out_deckle = 2,
+          trim_deckle_16ths = 16, die_cut = ${options.dieCut ?? false},
+          blank_width_16ths = ${options.blank === false ? 0 : 293}
+      WHERE id = ${specVersionId}
+    `.pipe(Effect.orDie);
+    const partId = yield* fixtures.finishedPart(specVersionId, customerCode);
+    const woNo = yield* firstId(sql`
+      INSERT INTO works_orders (wo_no, part_id, quantity, due_on)
+      VALUES (next_number('sales_order'), ${partId}, ${quantity}, current_date + 14)
+      RETURNING wo_no AS id
+    `);
+    return { woNo, specNo };
+  });
+
+const SHEET_FT2 = (602 * 736) / 256 / 144;
+
+const proposalFor = (woNo: number) =>
+  Effect.gen(function* () {
+    const client = yield* RpcTest.makeClient(PurchasingRpcs);
+    const all = yield* client.listJobBoardProposals({});
+    return all.find((p) => p.worksOrderNo === woNo);
+  });
+
+const kinds = (p: BoardProposal | undefined) => p?.hints.map((h) => h.kind) ?? [];
+
+layer(TestLive)("job board proposals", (it) => {
+  it("prices an order from the band its area falls in", () => {
+    const bands = [
+      { fromFt2: 0, toFt2: 4999, pricePerMsf: 100 },
+      { fromFt2: 5000, toFt2: 9999, pricePerMsf: 80 },
+    ];
+    expect(bandPrice(bands, 0)).toBe(100);
+    expect(bandPrice(bands, 4999.5)).toBe(100);
+    expect(bandPrice(bands, 5000)).toBe(80);
+    expect(bandPrice(bands, 50000)).toBe(80);
+    expect(bandPrice([], 10)).toBeNull();
+    // 12 sheets of 48 x 80 (26.67 ft²) at $100/MSF = $32.00 (docs/functional 2.6).
+    expect(boardLineValue(12, (48 * 80) / 144, 100)).toBe(32);
+  });
+
+  it("counts other lines to the same supplier towards its minimum", () => {
+    const supplier = {
+      supplierCode: "ZZA",
+      supplierName: "ZZ A",
+      bands: [{ fromFt2: 0, toFt2: 99999, pricePerMsf: 100 }],
+      minMsf: 5,
+      smallOrderPremium: 50,
+      tolerancePct: 0,
+    };
+    const base = {
+      sheets: 100,
+      sheetFt2: 10,
+      jobQuantity: 100,
+      blankW: 10,
+      blankL: 10,
+      rotate: false,
+      supplier,
+      suppliers: [supplier],
+      stockSheets: [],
+    };
+    const alone = boardOrderHints(base);
+    const minimum = alone.find((h) => h.kind === "below_minimum");
+    // 1 MSF: 400 more sheets reach 5 MSF ($500) against $100 + the $50 premium.
+    expect(minimum?.quantity).toBe(500);
+    expect(minimum?.saving).toBe(-350);
+    expect(minimum?.message).toContain("$50.00 small-order premium");
+    expect(boardOrderHints({ ...base, otherMsf: 4 }).map((h) => h.kind)).not.toContain(
+      "below_minimum",
+    );
+  });
+
+  it.effect("proposes exactly the sheets a job needs from the spec's supplier, with hints", () =>
+    Effect.gen(function* () {
+      const preferred = yield* fixtures.supplier();
+      const other = yield* fixtures.supplier();
+      const { supplierMaterialIds } = yield* grade([
+        {
+          supplierCode: preferred,
+          bands: [
+            [0, 4999, 100],
+            [5000, 99999, 80],
+          ],
+        },
+        { supplierCode: other, bands: [[0, 99999, 95]] },
+      ]);
+      const { woNo } = yield* job(supplierMaterialIds[preferred]!, 700);
+
+      const p = yield* proposalFor(woNo);
+      expect(p).toBeDefined();
+      expect(p!.problem).toBeNull();
+      expect([p!.sheetDeckle16ths, p!.sheetChop16ths, p!.numberUp]).toEqual([602, 736, 2]);
+      // 700 off at 2 up: 350 sheets, no waste allowance.
+      expect(p!.sheets).toBe(350);
+      expect(p!.msf).toBe(Math.round(350 * SHEET_FT2) / 1000);
+      expect(p!.supplierCode).toBe(preferred);
+      expect(p!.pricePerMsf).toBe(100);
+      expect(p!.value).toBe(boardLineValue(350, SHEET_FT2, 100));
+      expect(p!.boardPartId).toBeNull();
+      expect(
+        p!.suppliers.map((s) => [s.supplierCode, s.preferred, s.minMsf, s.tolerancePct]),
+      ).toEqual(
+        expect.arrayContaining([
+          [preferred, true, 5, 10],
+          [other, false, 5, 10],
+        ]),
+      );
+      expect(kinds(p)).toEqual(["below_minimum", "price_break", "cheaper_supplier", "tolerance"]);
+      const breakHint = p!.hints.find((h) => h.kind === "price_break")!;
+      // 4,206.7 ft² ordered; 67 more sheets pass 5,000 ft² at $80.
+      expect(breakHint.quantity).toBe(417);
+      expect(breakHint.saving).toBe(
+        Math.round(
+          (boardLineValue(350, SHEET_FT2, 100) - boardLineValue(417, SHEET_FT2, 80)) * 100,
+        ) / 100,
+      );
+      expect(p!.hints.find((h) => h.kind === "cheaper_supplier")!.supplierCode).toBe(other);
+      expect(p!.hints.find((h) => h.kind === "tolerance")!.message).toContain("315 to 385");
+
+      // A supplier's own minimum and tolerance.
+      const suppliers = yield* RpcTest.makeClient(SupplierRpcs);
+      const updated = yield* suppliers.updateSupplier({
+        code: preferred,
+        boardMinMsf: 2,
+        boardTolerancePct: 5,
+        boardSmallOrderPremium: 40,
+      });
+      expect([
+        updated.boardMinMsf,
+        updated.boardTolerancePct,
+        updated.boardSmallOrderPremium,
+      ]).toEqual([2, 5, 40]);
+      const again = yield* proposalFor(woNo);
+      expect(kinds(again)).not.toContain("below_minimum");
+      expect(again!.hints.find((h) => h.kind === "tolerance")!.message).toContain("±5%");
+    }),
+  );
+
+  it.effect("points out a stock sheet on hand that works out cheaper", () =>
+    Effect.gen(function* () {
+      const sql = yield* SqlClient.SqlClient;
+      const supplier = yield* fixtures.supplier();
+      const { materialId, supplierMaterialIds } = yield* grade([
+        { supplierCode: supplier, bands: [[0, 99999, 100]] },
+      ]);
+      const { woNo } = yield* job(supplierMaterialIds[supplier]!, 700);
+      // A 48" x 96" stock sheet takes the 18 5/16" x 46" blank 2 x 2 = 4 up.
+      const stockPart = yield* firstId(sql`
+        INSERT INTO parts (part_no, kind, material_id, deckle_16ths, chop_16ths, is_stock_board,
+                           sheet_cost)
+        VALUES (${zz("SB")}, 'board', ${materialId}, 768, 1536, true, 9)
+        RETURNING id
+      `);
+      yield* sql`
+        INSERT INTO pallets (part_id, quantity, unit_cost) VALUES (${stockPart}, 500, 0.5)
+      `.pipe(Effect.orDie);
+
+      const p = yield* proposalFor(woNo);
+      const stock = p!.hints.find((h) => h.kind === "stock_sheet");
+      expect(stock?.partId).toBe(stockPart);
+      // 175 sheets at $0.50 = $87.50 against $420.67 ordered.
+      expect(stock?.saving).toBe(Math.round((p!.value! - 87.5) * 100) / 100);
+      expect(stock?.message).toContain("4 up");
+      expect(p!.stockSheets.map((s) => [s.partId, s.onHand, s.unitCost])).toEqual([
+        [stockPart, 500, 0.5],
+      ]);
+    }),
+  );
+
+  it.effect("raises one board PO per supplier for the lines the buyer confirms", () =>
+    Effect.gen(function* () {
+      const client = yield* RpcTest.makeClient(PurchasingRpcs);
+      const a = yield* fixtures.supplier();
+      const b = yield* fixtures.supplier();
+      const outsider = yield* fixtures.supplier();
+      const { supplierMaterialIds } = yield* grade([
+        {
+          supplierCode: a,
+          bands: [
+            [0, 4999, 100],
+            [5000, 99999, 80],
+          ],
+        },
+        { supplierCode: b, bands: [[0, 99999, 95]] },
+      ]);
+      const first = yield* job(supplierMaterialIds[a]!, 700);
+      const second = yield* job(supplierMaterialIds[a]!, 1000);
+      const third = yield* job(supplierMaterialIds[a]!, 400);
+
+      const notSold = yield* client
+        .raiseJobBoardPurchaseOrders({
+          lines: [{ worksOrderNo: first.woNo, supplierCode: outsider, quantity: 350 }],
+        })
+        .pipe(Effect.flip);
+      expect(notSold._tag).toBe("ValidationFailed");
+      const twice = yield* client
+        .raiseJobBoardPurchaseOrders({
+          lines: [
+            { worksOrderNo: first.woNo, supplierCode: a, quantity: 350 },
+            { worksOrderNo: first.woNo, supplierCode: b, quantity: 350 },
+          ],
+        })
+        .pipe(Effect.flip);
+      expect(twice._tag).toBe("ValidationFailed");
+
+      // The buyer takes the price break on the first job and moves the third to supplier B.
+      const orders = yield* client.raiseJobBoardPurchaseOrders({
+        lines: [
+          { worksOrderNo: first.woNo, supplierCode: a, quantity: 417 },
+          { worksOrderNo: second.woNo, supplierCode: a, quantity: 300 },
+          { worksOrderNo: third.woNo, supplierCode: b, quantity: 200, pricePerMsf: 90 },
+        ],
+      });
+      expect(orders.map((o) => [o.supplierCode, o.type, o.category, o.lines.length])).toEqual([
+        [a, "board", "raw_material", 2],
+        [b, "board", "raw_material", 1],
+      ]);
+      expect(orders[1]!.poNo).toBe(orders[0]!.poNo + 1);
+      const [l1, l2] = orders[0]!.lines;
+      expect([l1!.worksOrderNo, l1!.quantity, l1!.priceBasis]).toEqual([
+        first.woNo,
+        417,
+        "per_msf",
+      ]);
+      expect(l1!.sheetFt2).toBeCloseTo(SHEET_FT2, 4);
+      // 417 sheets is 5,012 ft²: the $80 band.
+      expect(l1!.price).toBe(80);
+      expect(l1!.value).toBe(boardLineValue(417, SHEET_FT2, 80));
+      expect(l2!.price).toBe(100);
+      // One board part for the grade and size, not a stock sheet.
+      expect(l2!.partId).toBe(l1!.partId);
+      expect(l1!.partNo).toMatch(/-0602x0736$/);
+      expect(l1!.dueOn).not.toBeNull();
+      expect(orders[0]!.notes).toContain(`jobs ${first.woNo}, ${second.woNo}`);
+      expect(orders[0]!.notes).toContain("±10%");
+      expect(orders[1]!.lines[0]!.price).toBe(90);
+
+      const left = yield* client.listJobBoardProposals({});
+      expect(left.map((p) => p.worksOrderNo)).not.toContain(first.woNo);
+      const again = yield* client
+        .raiseJobBoardPurchaseOrders({
+          lines: [{ worksOrderNo: first.woNo, supplierCode: a, quantity: 350 }],
+        })
+        .pipe(Effect.flip);
+      expect(again._tag).toBe("InvalidState");
+
+      // A new job of the same size reuses the board part.
+      const fourth = yield* job(supplierMaterialIds[a]!, 700);
+      expect((yield* proposalFor(fourth.woNo))!.boardPartId).toBe(l1!.partId);
+    }),
+  );
+
+  it.effect("flags a job it cannot work out the sheet for, and skips jobs with board", () =>
+    Effect.gen(function* () {
+      const sql = yield* SqlClient.SqlClient;
+      const client = yield* RpcTest.makeClient(PurchasingRpcs);
+      const supplier = yield* fixtures.supplier();
+      const { supplierMaterialIds } = yield* grade([
+        { supplierCode: supplier, bands: [[0, 99999, 100]] },
+      ]);
+      const noBlank = yield* job(supplierMaterialIds[supplier]!, 700, { blank: false });
+      const p = yield* proposalFor(noBlank.woNo);
+      expect(p!.problem).toContain(`Spec ${noBlank.specNo} has no blank size`);
+      expect(p!.hints).toEqual([]);
+      const refused = yield* client
+        .raiseJobBoardPurchaseOrders({
+          lines: [{ worksOrderNo: noBlank.woNo, supplierCode: supplier, quantity: 10 }],
+        })
+        .pipe(Effect.flip);
+      expect(refused._tag).toBe("InvalidState");
+
+      // Board ordered by hand on a PO, or the job closed: no longer proposed.
+      const ordered = yield* job(supplierMaterialIds[supplier]!, 700);
+      const { partId } = yield* fixtures.boardPart();
+      yield* client.createPurchaseOrder({
+        type: "board",
+        supplierCode: supplier,
+        lines: [{ partId, quantity: 10, worksOrderNo: ordered.woNo }],
+      });
+      const closed = yield* job(supplierMaterialIds[supplier]!, 700);
+      yield* sql`UPDATE works_orders SET status = 'complete' WHERE wo_no = ${closed.woNo}`.pipe(
+        Effect.orDie,
+      );
+      const all = (yield* client.listJobBoardProposals({})).map((x) => x.worksOrderNo);
+      expect(all).not.toContain(ordered.woNo);
+      expect(all).not.toContain(closed.woNo);
+    }),
+  );
+
+  it.effect("prices a board line from the supplier's bands when no price is given", () =>
+    Effect.gen(function* () {
+      const sql = yield* SqlClient.SqlClient;
+      const client = yield* RpcTest.makeClient(PurchasingRpcs);
+      const supplier = yield* fixtures.supplier();
+      const { materialId, partId } = yield* fixtures.boardPart();
+      const smId = yield* firstId(sql`
+        INSERT INTO supplier_materials (material_id, supplier_code)
+        VALUES (${materialId}, ${supplier}) RETURNING id
+      `);
+      yield* sql`
+        INSERT INTO supplier_material_price_bands
+          (supplier_material_id, band_no, from_ft2, to_ft2, price_per_msf)
+        VALUES (${smId}, 1, 0, 999, 120), (${smId}, 2, 1000, 99999, 110)
+      `.pipe(Effect.orDie);
+      // 48" x 80" sheets are 26.67 ft²: 30 sheets = 800 ft², 40 sheets = 1,067 ft².
+      const po = yield* client.createPurchaseOrder({
+        type: "board",
+        supplierCode: supplier,
+        lines: [
+          { partId, quantity: 30 },
+          { partId, quantity: 40 },
+          { partId, quantity: 40, price: 99 },
+        ],
+      });
+      expect(po.lines.map((l) => l.price)).toEqual([120, 110, 99]);
+      const added = yield* client.addPurchaseOrderLine({
+        poNo: po.poNo,
+        line: { partId, quantity: 10 },
+      });
+      expect(added.price).toBe(120);
+    }),
+  );
+});

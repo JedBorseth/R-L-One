@@ -12,12 +12,12 @@ staff screen), `e2e` (a browser test), `done` (browser-tested with no gaps left)
 | | Programs | Share of in scope |
 | --- | ---: | ---: |
 | In scope (not `wont-build`) | 161 of 192 | |
-| Has an API | 98 | 61% |
-| Has a screen | 95 | 59% |
-| Browser-tested | 88 | 55% |
+| Has an API | 99 | 61% |
+| Has a screen | 96 | 60% |
+| Browser-tested | 89 | 55% |
 | Done | 19 | 12% |
 
-Plans: `phase-1` 97, `later` 62, `open` 2, `wont-build` 31.
+Plans: `phase-1` 98, `later` 61, `open` 2, `wont-build` 31.
 
 ## sales
 
@@ -106,10 +106,10 @@ Plans: `phase-1` 97, `later` 62, `open` 2, `wont-build` 31.
 | `PCKm013` | Std Order Notes | `phase-1` | `done` | 3 |  |
 | `POPm004` | Supplier Details | `phase-1` | `e2e` | 12 | Supplier contacts and addresses are shown but cannot be added or changed on screen (API only).; Suppliers have no buyer code (`buyercode`), so it cannot be validated against a buyer table or used to filter the PO order book.; The home/import flag (`homeimp`) is not stored.; The supplier's default nominal code (`defnom`) is not stored.; Supplier contacts have no fax or 6-character contact code field.; A supplier's main contact cannot be marked. |
 | `PCKe007` | P/Orders by Supplier | `phase-1` | `done` | 2 |  |
-| `PCKe009` | Board Shortages | `later` | `none` | 0 | Board requirements and shortages are left for later: OrderlineBOX's netting rules are unknown (docs/api-phase-1.md, Production). |
+| `PCKe009` | Board Shortages | `phase-1` | `e2e` | 2 | The shortage enquiry's due-date range and its material stock list (PCKp015: stock, on order, requirement, available per grade and size) are not offered; Board to order lists every open job on mill board with none ordered, issued or allocated.; Board stock and board on order are not netted across jobs per grade and size: jobs on a stock board part are not proposed, because stock board re-ordering and reserving board for its job are waiting on the owner (go-live questionnaire U3, U4). |
 | `PCKe011` | PO Progress Chase List | `open` | `none` | 0 | OrderlineBOX answers "PO progress tracking not in use" at RL. Overdue PO lines are available from listPurchaseOrderLines; decide whether a chase list is wanted. |
 | `PCKt018` | Back to Back Order | `phase-1` | `e2e` | 11 | The back-to-back sales order lines and the PO are not created in one transaction: the SO line and the back_to_back PO need separate calls, so a failure can leave one without the other.; The PO line quantity is not taken from the sales line's `orderqty`, and a later sales-line quantity change does not flow to the PO line.; A back-to-back line is not checked to be for a bought-in spec's part.; Back-to-back despatches (`PCKt018b`/`bc`/`bd`), including drop-ship from the supplier with no stock, are not supported: createDespatch always takes stock from pallets.; Back-to-back lines have no supplier part reference field.; No screen raises or edits a purchase order yet: the purchasing screens view orders and receive goods only. |
-| `PCKt005` | Board Stock Orders | `phase-1` | `e2e` | 10 | Board sheet purchase orders are shown but cannot be raised or changed on screen (API only); only chipboard roll POs are raised on screen (New roll PO, and from a won partition quote or its spec).; The board line price does not default from the supplier's material price bands for the quantity (the price lookup by quantity break); it defaults to 0.; A board line is not checked against the grades the supplier supplies (the "INVALID MATERIAL ENTERED" rule).; Deliver-to blank (`podeladdress` B) is not supported; `deliverTo` is only company or customer. |
+| `PCKt005` | Board Stock Orders | `phase-1` | `e2e` | 12 | Stock board sheet purchase orders are shown but cannot be raised or changed on screen (API only); job board POs are raised from Board to order, and chipboard roll POs on screen (New roll PO, and from a won partition quote or its spec).; A board line added through createPurchaseOrder or addPurchaseOrderLine is not checked against the grades the supplier supplies (the "INVALID MATERIAL ENTERED" rule); only job board raised from Board to order is.; Deliver-to blank (`podeladdress` B) is not supported; `deliverTo` is only company or customer. |
 | `PCKt016` | Stocked Products Purchase Orders | `phase-1` | `e2e` | 8 | Stocked-product purchase orders are shown but cannot be raised or changed on screen (API only).; A stocked-product line accepts any finished part; it is not checked to be a bought-in, receive-to-stock spec (the "NOT A PURCHASED PRODUCT" rule).; Ordering an older spec version is not flagged ("THIS IS NOT LATEST VERSION - USE LATEST INSTEAD??").; No supplier price per product is held, so the line price does not default from a price on file.; PO lines have no pack size (`packsize`).; PO lines have no alternative supplier part reference (`altspecref`). |
 | `POPt001` | Sundry Purchase Orders | `phase-1` | `e2e` | 8 | Sundry purchase orders are shown but cannot be raised or changed on screen (API only).; Sundry lines have no expense coding (department `expdept`, cost centre `expcc`, nominal `exp1`).; Lines on a foreign-currency PO have no local-currency price, and no exchange rate is held.; The PO document (PDF or email to the supplier, `POPt001e`) and the lock set when it is printed (`orderslocked`) are not built (left for later).; The PO does not record its originator, the user who raised it (left for later). |
 | `PCKt029` | Receive Orders By Supplier | `phase-1` | `e2e` | 5 | One supplier delivery note that covers lines from several POs cannot be booked as one receipt; receiveGoods takes a single PO per GRN.; Lines due in the range do not return their linked jobs' customer or order reference (Linked Jobs, Order Ref). |

@@ -47,6 +47,9 @@ const optionalEmail = Schema.String.pipe(
   ),
 );
 
+const DECIMAL = /^\s*\d+(\.\d+)?\s*$/;
+const OPTIONAL_DECIMAL = /^\s*(\d+(\.\d+)?)?\s*$/;
+
 /** What the supplier form edits; strings throughout so every input stays controlled. */
 const SupplierFormValues = Schema.Struct({
   code: Schema.String.pipe(
@@ -76,6 +79,15 @@ const SupplierFormValues = Schema.Struct({
     Schema.check(Schema.isPattern(/^([A-Za-z]{2})?$/, { message: "Two letters, like ON" })),
   ),
   postcode: Schema.String,
+  boardMinMsf: Schema.String.pipe(
+    Schema.check(Schema.isPattern(DECIMAL, { message: "A number of MSF, like 5" })),
+  ),
+  boardSmallOrderPremium: Schema.String.pipe(
+    Schema.check(Schema.isPattern(OPTIONAL_DECIMAL, { message: "A dollar amount, or blank" })),
+  ),
+  boardTolerancePct: Schema.String.pipe(
+    Schema.check(Schema.isPattern(DECIMAL, { message: "A percentage, like 10" })),
+  ),
   notes: Schema.String,
 });
 type SupplierFormValues = typeof SupplierFormValues.Type;
@@ -98,6 +110,9 @@ const emptyValues: SupplierFormValues = {
   city: "",
   region: "",
   postcode: "",
+  boardMinMsf: "5",
+  boardSmallOrderPremium: "",
+  boardTolerancePct: "10",
   notes: "",
 };
 
@@ -115,6 +130,9 @@ const valuesOf = (s: Supplier): SupplierFormValues => ({
   city: s.city,
   region: s.region,
   postcode: s.postcode,
+  boardMinMsf: String(s.boardMinMsf),
+  boardSmallOrderPremium: s.boardSmallOrderPremium === null ? "" : String(s.boardSmallOrderPremium),
+  boardTolerancePct: String(s.boardTolerancePct),
   notes: s.notes,
 });
 
@@ -134,6 +152,10 @@ const fieldsOf = (v: SupplierFormValues) => ({
   city: v.city.trim(),
   region: v.region.trim().toUpperCase(),
   postcode: v.postcode.trim().toUpperCase(),
+  boardMinMsf: Number(v.boardMinMsf),
+  boardSmallOrderPremium:
+    v.boardSmallOrderPremium.trim() === "" ? null : Number(v.boardSmallOrderPremium),
+  boardTolerancePct: Math.min(100, Number(v.boardTolerancePct)),
   notes: v.notes.trim(),
 });
 
@@ -271,6 +293,38 @@ const SupplierFields = withForm({
             />
           )}
         </AppField>
+        <div className="grid gap-4 sm:grid-cols-3">
+          <AppField name="boardMinMsf">
+            {(f) => (
+              <f.TextField
+                label="Board minimum (MSF)"
+                inputMode="decimal"
+                autoComplete="off"
+                description="Smallest board order without a premium."
+              />
+            )}
+          </AppField>
+          <AppField name="boardSmallOrderPremium">
+            {(f) => (
+              <f.TextField
+                label="Small-order premium ($)"
+                inputMode="decimal"
+                autoComplete="off"
+                description="Per order under the minimum; blank if not known."
+              />
+            )}
+          </AppField>
+          <AppField name="boardTolerancePct">
+            {(f) => (
+              <f.TextField
+                label="Shipping tolerance (±%)"
+                inputMode="decimal"
+                autoComplete="off"
+                description="How far a board delivery may be over or under."
+              />
+            )}
+          </AppField>
+        </div>
         <AppField name="address">
           {(f) => <f.TextareaField label="Address" rows={3} placeholder="One line per row" />}
         </AppField>

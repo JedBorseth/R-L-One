@@ -269,6 +269,125 @@ const RollSource = {
   breakSeq: Schema.optionalKey(PositiveInt),
 };
 
+// ---------------------------------------------------------------------------------------
+// Job board proposals (go-live questionnaire U1 and U2, 2026-12-14; BoardOrder.ts)
+
+export const BoardHintKindSchema = Schema.Literals([
+  "no_price",
+  "below_minimum",
+  "price_break",
+  "cheaper_supplier",
+  "stock_sheet",
+  "tolerance",
+]);
+
+/** Something the buyer should know about a proposed line; never applied by itself. */
+export class BoardProposalHint extends Schema.Class<BoardProposalHint>("BoardProposalHint")({
+  kind: BoardHintKindSchema,
+  message: Schema.String,
+  /** The sheets to order if the buyer takes the hint. */
+  quantity: Schema.NullOr(Schema.Number),
+  /** The supplier to order from if the buyer takes the hint. */
+  supplierCode: Schema.NullOr(Schema.String),
+  /** What taking it saves against the line as proposed (negative: it costs more). */
+  saving: Schema.NullOr(Schema.Number),
+  /** Stock sheet hints: the stock board part to use instead. */
+  partId: Schema.NullOr(RowId),
+}) {}
+
+export class BoardPriceBandRow extends Schema.Class<BoardPriceBandRow>("BoardPriceBandRow")({
+  fromFt2: Schema.Number,
+  toFt2: Schema.Number,
+  pricePerMsf: Schema.Number,
+}) {}
+
+/** A supplier that sells the job's grade: its price bands and board-order terms. */
+export class BoardSupplierOption extends Schema.Class<BoardSupplierOption>("BoardSupplierOption")({
+  supplierCode: Schema.String,
+  supplierName: Schema.String,
+  /** The spec's board supplier. */
+  preferred: Schema.Boolean,
+  supplierRef: Schema.String,
+  currencyCode: Schema.String,
+  bands: Schema.Array(BoardPriceBandRow),
+  minMsf: Schema.Number,
+  smallOrderPremium: Schema.NullOr(Schema.Number),
+  tolerancePct: Schema.Number,
+  /** Its price per MSF and line value for the proposed sheets; null without a price. */
+  pricePerMsf: Schema.NullOr(Schema.Number),
+  value: Schema.NullOr(Schema.Number),
+}) {}
+
+/** A stock sheet of the job's grade with free stock, for the stock-sheet hint. */
+export class BoardStockOption extends Schema.Class<BoardStockOption>("BoardStockOption")({
+  partId: RowId,
+  partNo: Schema.String,
+  /** Deckle and chop, inches. */
+  sheetW: Schema.Number,
+  sheetL: Schema.Number,
+  onHand: Schema.Number,
+  unitCost: Schema.Number,
+}) {}
+
+/**
+ * A job that needs corrugated board sheets and has none ordered, issued or allocated, with the
+ * board PO line RL One proposes: the spec's sheet size, exactly the sheets the job needs, the
+ * spec's board supplier (else the cheapest that sells the grade) at its price for that area.
+ */
+export class BoardProposal extends Schema.Class<BoardProposal>("BoardProposal")({
+  worksOrderNo: Schema.Int,
+  salesOrderNo: Schema.NullOr(Schema.Int),
+  lineNo: Schema.NullOr(Schema.Int),
+  customerCode: Schema.NullOr(Schema.String),
+  customerName: Schema.NullOr(Schema.String),
+  specNo: Schema.Int,
+  versionNo: Schema.Int,
+  partNo: Schema.String,
+  description: Schema.String,
+  jobQuantity: Schema.Number,
+  jobDueOn: IsoDate,
+  /** When the board is wanted: the job's first planned operation, else its due date. */
+  requiredBy: IsoDate,
+  materialId: RowId,
+  grade: Schema.String,
+  fluteCode: Schema.NullOr(Schema.String),
+  /** Blank, inches, and whether it may turn on a stock sheet (die cut). */
+  blankW: Schema.Number,
+  blankL: Schema.Number,
+  rotate: Schema.Boolean,
+  numberUp: Schema.Int,
+  sheetDeckle16ths: Schema.Int,
+  sheetChop16ths: Schema.Int,
+  sheetFt2: Schema.Number,
+  /** The board part of this grade and size, if there is one; raising the PO adds it if not. */
+  boardPartId: Schema.NullOr(RowId),
+  boardPartNo: Schema.NullOr(Schema.String),
+  /** Exactly the sheets the job needs: quantity / number up, rounded up. No waste allowance. */
+  sheets: Schema.Int,
+  msf: Schema.Number,
+  supplierCode: Schema.NullOr(Schema.String),
+  pricePerMsf: Schema.NullOr(Schema.Number),
+  value: Schema.NullOr(Schema.Number),
+  suppliers: Schema.Array(BoardSupplierOption),
+  stockSheets: Schema.Array(BoardStockOption),
+  hints: Schema.Array(BoardProposalHint),
+  /** Why the job cannot be ordered from here yet; null when it can. */
+  problem: Schema.NullOr(Schema.String),
+}) {}
+
+/** A proposed line the buyer confirmed, as reviewed. */
+export const ConfirmedBoardLine = Schema.Struct({
+  worksOrderNo: Schema.Int,
+  supplierCode: AccountCode,
+  /** Sheets. */
+  quantity: PositiveInt,
+  /** Defaults to the supplier's price for the area ordered. */
+  pricePerMsf: Schema.optionalKey(NonNegative),
+  /** Defaults to the proposal's required-by date. */
+  dueOn: Schema.optionalKey(IsoDate),
+});
+export type ConfirmedBoardLine = typeof ConfirmedBoardLine.Type;
+
 /** Purchase orders and goods-in. */
 export class PurchasingRpcs extends RpcGroup.make(
   Rpc.make("listPurchaseOrders", {
@@ -425,6 +544,28 @@ export class PurchasingRpcs extends RpcGroup.make(
       notes: Schema.optionalKey(Schema.String),
     },
     success: PurchaseOrder,
+    error: Schema.Union([NotFound, UnknownReference, InvalidState, ValidationFailed]),
+  }),
+  /**
+   * Jobs that need corrugated board sheets and have none ordered, issued or allocated, each
+   * with a proposed board PO line and hints for the buyer (go-live questionnaire U1, U2).
+   */
+  Rpc.make("listJobBoardProposals", {
+    payload: {},
+    success: Schema.Array(BoardProposal),
+  }),
+  /**
+   * Raises the board POs for the lines a buyer confirmed: one PO per supplier from the board
+   * series, each line for its job (adding the board part of that grade and size when there is
+   * none). Refuses a job that has had board ordered since, or a supplier that does not sell the
+   * grade.
+   */
+  Rpc.make("raiseJobBoardPurchaseOrders", {
+    payload: {
+      lines: Schema.Array(ConfirmedBoardLine).pipe(Schema.check(Schema.isMinLength(1))),
+      notes: Schema.optionalKey(Schema.String),
+    },
+    success: Schema.Array(PurchaseOrder),
     error: Schema.Union([NotFound, UnknownReference, InvalidState, ValidationFailed]),
   }),
 ).middleware(Authentication) {}
