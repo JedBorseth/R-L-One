@@ -23,6 +23,7 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
+import { decodeJsonRows } from "../shared/JsonRows.ts";
 import { References } from "../shared/References.ts";
 import { StockLedger } from "../shared/StockLedger.ts";
 
@@ -118,7 +119,7 @@ const pageOf = (input: { readonly limit?: number; readonly offset?: number }) =>
 const decodeParts = Schema.decodeUnknownEffect(Schema.Array(StockPart));
 const decodePallets = Schema.decodeUnknownEffect(Schema.Array(StockPallet));
 const decodeMovements = Schema.decodeUnknownEffect(Schema.Array(StockMovement));
-const decodeValuationLines = Schema.decodeUnknownEffect(Schema.Array(StockValuationLine));
+const decodeJsonValuationLines = decodeJsonRows(StockValuationLine);
 const decodeMinimumLines = Schema.decodeUnknownEffect(Schema.Array(MinimumStockLine));
 const decodeMaterials = Schema.decodeUnknownEffect(
   Schema.Array(Schema.Struct({ id: Schema.Int, grade: Schema.String })),
@@ -422,9 +423,11 @@ export class StockRepo extends Context.Service<
           if (input.quantityDelta === 0) {
             return yield* new ValidationFailed({ message: "The quantity change cannot be 0" });
           }
-          yield* references.check("reasonCode", "reason", input.reasonCode);
-          yield* references.check("locationCode", "location", input.locationCode);
-          yield* references.check("palletTypeCode", "pallet_type", input.palletTypeCode);
+          yield* references.checkAll([
+            ["reasonCode", "reason", input.reasonCode],
+            ["locationCode", "location", input.locationCode],
+            ["palletTypeCode", "pallet_type", input.palletTypeCode],
+          ]);
           const part = yield* findPart(input.partId);
           const note = {
             reference: "Adjustment",
@@ -590,28 +593,31 @@ export class StockRepo extends Context.Service<
         `.pipe(Effect.flatMap(decodeMovements), Effect.orDie);
       });
 
+      /** Stock on hand at the end of `asAt` (default today), from the ledger, in one statement. */
       const valuation = Effect.fn("StockRepo.valuation")(function* (input: ValuationInput) {
-        const [day] = yield* sql`
-          SELECT coalesce(${input.asAt ?? null}::date, current_date)::text AS "asAt"
-        `.pipe(Effect.flatMap(decodeAsAt), Effect.orDie);
-        const asAt = day!.asAt;
         const where = [
-          sql`sm.occurred_at < ${asAt}::date + 1`,
+          sql`sm.occurred_at < d.as_at + 1`,
           ...(input.kind ? [sql`p.kind = ${input.kind}`] : []),
           ...(input.partId ? [sql`p.id = ${input.partId}`] : []),
         ];
-        const lines = yield* sql`
-          SELECT p.id AS "partId", p.part_no AS "partNo", p.kind, p.description,
-                 sum(sm.quantity_delta)::float8 AS quantity,
-                 round(sum(sm.quantity_delta * sm.unit_cost), 2)::float8 AS value
-          FROM stock_movements sm JOIN parts p ON p.id = sm.part_id
-          WHERE ${sql.and(where)}
-          GROUP BY p.id
-          HAVING sum(sm.quantity_delta) <> 0
-          ORDER BY p.part_no
-        `.pipe(Effect.flatMap(decodeValuationLines), Effect.orDie);
+        const [row] = yield* sql`
+          WITH d AS (SELECT coalesce(${input.asAt ?? null}::date, current_date) AS as_at)
+          SELECT d.as_at::text AS "asAt",
+                 coalesce((SELECT json_agg(x ORDER BY x."partNo") FROM (
+                   SELECT p.id AS "partId", p.part_no AS "partNo", p.kind, p.description,
+                          sum(sm.quantity_delta)::float8 AS quantity,
+                          round(sum(sm.quantity_delta * sm.unit_cost), 2)::float8 AS value
+                   FROM stock_movements sm JOIN parts p ON p.id = sm.part_id
+                   WHERE ${sql.and(where)}
+                   GROUP BY p.id
+                   HAVING sum(sm.quantity_delta) <> 0
+                 ) x), '[]'::json) AS lines
+          FROM d
+        `.pipe(Effect.orDie);
+        const [day] = yield* decodeAsAt([row]).pipe(Effect.orDie);
+        const lines = yield* decodeJsonValuationLines(row!.lines);
         const totalValue = Math.round(lines.reduce((sum, line) => sum + line.value, 0) * 100) / 100;
-        return new StockValuation({ asAt: asAt as IsoDate, lines, totalValue });
+        return new StockValuation({ asAt: day!.asAt as IsoDate, lines, totalValue });
       });
 
       const minimumStockList = Effect.fn("StockRepo.minimumStockList")(function* (

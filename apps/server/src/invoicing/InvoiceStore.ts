@@ -16,6 +16,7 @@ import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 import { actorId } from "../shared/Actor.ts";
+import { decodeJsonRows, jsonRows } from "../shared/JsonRows.ts";
 import { type TaxCodeInfo, taxBreakdown } from "./taxBreakdown.ts";
 
 export interface InvoiceHeaderInput {
@@ -77,7 +78,6 @@ const decodeRates = Schema.decodeUnknownEffect(
   Schema.Array(Schema.Struct({ rate: Schema.NullOr(Schema.Number) })),
 );
 const decodeSummaries = Schema.decodeUnknownEffect(Schema.Array(InvoiceSummary));
-const decodeLines = Schema.decodeUnknownEffect(Schema.Array(InvoiceLine));
 const decodeLocked = Schema.decodeUnknownEffect(Schema.Array(LockedInvoice));
 const decodePrinted = Schema.decodeUnknownEffect(
   Schema.Array(
@@ -89,23 +89,71 @@ const decodePrinted = Schema.decodeUnknownEffect(
     }),
   ),
 );
-const decodeCodeRows = Schema.decodeUnknownEffect(
-  Schema.Array(
-    Schema.Struct({
-      kind: Schema.String,
-      code: Schema.String,
-      description: Schema.String,
-      attributes: Schema.Record(Schema.String, Schema.Unknown),
-    }),
-  ),
-);
 const decodeTaxAttributes = Schema.decodeUnknownEffect(TaxCodeAttributes);
+const decodeJsonLines = decodeJsonRows(InvoiceLine);
+const decodeJsonSummaries = decodeJsonRows(InvoiceSummary);
+const decodeJsonCodes = decodeJsonRows(
+  Schema.Struct({
+    kind: Schema.String,
+    code: Schema.String,
+    description: Schema.String,
+    attributes: Schema.Record(Schema.String, Schema.Unknown),
+  }),
+);
 
 /** An address row as a `PrintedAddress` JSON object. */
 const addressJson = (alias: string, name: string) => `
   json_build_object('name', ${name}, 'lines', ${alias}.address_lines, 'city', ${alias}.city,
                     'region', ${alias}.region, 'postcode', ${alias}.postcode,
                     'country', ${alias}.country, 'phone', ${alias}.phone)`;
+/** An invoice's summary columns over `SUMMARY_FROM`. */
+const SUMMARY_COLUMNS = `
+  i.invoice_no AS "invoiceNo", i.type, i.status,
+  i.customer_code AS "customerCode", c.name AS "customerName",
+  i.invoice_date::text AS "invoiceDate", i.despatch_no AS "despatchNo",
+  i.sales_order_no AS "salesOrderNo", ci.invoice_no AS "creditedInvoiceNo",
+  i.customer_po AS "customerPo", i.currency_code AS "currencyCode",
+  i.goods_total::float8 AS "goodsTotal", i.tax_total::float8 AS "taxTotal",
+  i.total::float8 AS total, i.issued_at AS "issuedAt", i.posted_at AS "postedAt",
+  i.posting_ref AS "postingRef", i.created_at AS "createdAt"`;
+
+const SUMMARY_FROM = `
+  invoices i
+  JOIN customers c ON c.code = i.customer_code
+  LEFT JOIN invoices ci ON ci.id = i.credited_invoice_id`;
+
+/**
+ * An invoice's lists as JSON columns, for the invoice `h.id`: its lines, the credit notes
+ * against it, and the tax and price-unit codes its lines use.
+ */
+const DETAIL_LISTS = `
+  ${jsonRows(
+    `SELECT l.id, l.line_no AS "lineNo", l.sales_order_line_id AS "salesOrderLineId",
+            l.despatch_line_id AS "despatchLineId", l.credited_line_id AS "creditedLineId",
+            l.sales_order_charge_id AS "salesOrderChargeId", l.part_id AS "partId",
+            p.part_no AS "partNo", l.description, l.quantity::float8 AS quantity,
+            l.price::float8 AS price, l.price_unit_code AS "priceUnitCode",
+            l.goods_value::float8 AS "goodsValue", l.tax_code AS "taxCode",
+            l.tax_rate_pct::float8 AS "taxRatePct", l.tax_value::float8 AS "taxValue",
+            l.cost_price::float8 AS "costPrice", l.is_charge AS "isCharge"
+     FROM invoice_lines l LEFT JOIN parts p ON p.id = l.part_id
+     WHERE l.invoice_id = h.id`,
+    `x."lineNo"`,
+  )} AS lines,
+  ${jsonRows(
+    `SELECT ${SUMMARY_COLUMNS} FROM ${SUMMARY_FROM} WHERE i.credited_invoice_id = h.id`,
+    `x."invoiceNo"`,
+  )} AS "creditNotes",
+  ${jsonRows(
+    `SELECT rc.kind, rc.code, rc.description, rc.attributes
+     FROM reference_codes rc
+     WHERE (rc.kind = 'tax_code'
+            AND rc.code IN (SELECT tax_code FROM invoice_lines WHERE invoice_id = h.id))
+        OR (rc.kind = 'unit'
+            AND rc.code IN (SELECT price_unit_code FROM invoice_lines WHERE invoice_id = h.id))`,
+    "x.kind, x.code",
+  )} AS codes`;
+
 const DetailExtra = Schema.Struct({
   id: Schema.Int,
   deliveryAddressId: Schema.NullOr(Schema.Int),
@@ -145,19 +193,7 @@ export class InvoiceStore extends Context.Service<
     Effect.gen(function* () {
       const sql = yield* SqlClient.SqlClient;
 
-      const summarySelect = sql`
-        SELECT i.invoice_no AS "invoiceNo", i.type, i.status,
-               i.customer_code AS "customerCode", c.name AS "customerName",
-               i.invoice_date::text AS "invoiceDate", i.despatch_no AS "despatchNo",
-               i.sales_order_no AS "salesOrderNo", ci.invoice_no AS "creditedInvoiceNo",
-               i.customer_po AS "customerPo", i.currency_code AS "currencyCode",
-               i.goods_total::float8 AS "goodsTotal", i.tax_total::float8 AS "taxTotal",
-               i.total::float8 AS total, i.issued_at AS "issuedAt", i.posted_at AS "postedAt",
-               i.posting_ref AS "postingRef", i.created_at AS "createdAt"
-        FROM invoices i
-        JOIN customers c ON c.code = i.customer_code
-        LEFT JOIN invoices ci ON ci.id = i.credited_invoice_id
-      `;
+      const summarySelect = sql.literal(`SELECT ${SUMMARY_COLUMNS} FROM ${SUMMARY_FROM}`);
 
       const taxRate = Effect.fn("InvoiceStore.taxRate")(function* (taxCode: string | null) {
         if (taxCode === null) return 0;
@@ -251,53 +287,31 @@ export class InvoiceStore extends Context.Service<
               Effect.orDie,
             );
 
+      /** The invoice, its lines, credit notes and printed addresses, in one statement. */
       const get = Effect.fn("InvoiceStore.get")(function* (invoiceNo: number) {
-        const [summary] = yield* summaries([invoiceNo]);
-        const [extra] = yield* sql`
-          SELECT id, delivery_address_id AS "deliveryAddressId", narrative,
-                 return_goods AS "returnGoods"
-          FROM invoices WHERE invoice_no = ${invoiceNo}
-        `.pipe(Effect.flatMap(decodeExtras), Effect.orDie);
-        if (!summary || !extra) {
-          return yield* new NotFound({ entity: "Invoice", key: String(invoiceNo) });
-        }
-        const lines = yield* sql`
-          SELECT l.id, l.line_no AS "lineNo", l.sales_order_line_id AS "salesOrderLineId",
-                 l.despatch_line_id AS "despatchLineId", l.credited_line_id AS "creditedLineId",
-                 l.sales_order_charge_id AS "salesOrderChargeId", l.part_id AS "partId",
-                 p.part_no AS "partNo", l.description, l.quantity::float8 AS quantity,
-                 l.price::float8 AS price, l.price_unit_code AS "priceUnitCode",
-                 l.goods_value::float8 AS "goodsValue", l.tax_code AS "taxCode",
-                 l.tax_rate_pct::float8 AS "taxRatePct", l.tax_value::float8 AS "taxValue",
-                 l.cost_price::float8 AS "costPrice", l.is_charge AS "isCharge"
-          FROM invoice_lines l LEFT JOIN parts p ON p.id = l.part_id
-          WHERE l.invoice_id = ${extra.id}
-          ORDER BY l.line_no
-        `.pipe(Effect.flatMap(decodeLines), Effect.orDie);
-        const creditNotes = yield* sql`
-          ${summarySelect} WHERE i.credited_invoice_id = ${extra.id} ORDER BY i.invoice_no
-        `.pipe(Effect.flatMap(decodeSummaries), Effect.orDie);
-        const [printed] = yield* sql`
-          SELECT ${sql.literal(addressJson("c", "c.name"))} AS "invoiceAddress",
+        const [row] = yield* sql`
+          WITH h AS (SELECT id FROM invoices WHERE invoice_no = ${invoiceNo})
+          SELECT ${sql.literal(SUMMARY_COLUMNS)},
+                 i.id, i.delivery_address_id AS "deliveryAddressId", i.narrative,
+                 i.return_goods AS "returnGoods",
+                 ${sql.literal(addressJson("c", "c.name"))} AS "invoiceAddress",
                  CASE WHEN da.id IS NULL THEN NULL
                       ELSE ${sql.literal(addressJson("da", "coalesce(nullif(da.name, ''), c.name)"))}
                  END AS "deliveryAddress",
-                 c.payment_terms AS "paymentTerms", c.tax_number AS "customerTaxNumber"
-          FROM invoices i
-          JOIN customers c ON c.code = i.customer_code
+                 c.payment_terms AS "paymentTerms", c.tax_number AS "customerTaxNumber",
+                 ${sql.literal(DETAIL_LISTS)}
+          FROM h, ${sql.literal(SUMMARY_FROM)}
           LEFT JOIN delivery_addresses da ON da.id = i.delivery_address_id
-          WHERE i.id = ${extra.id}
-        `.pipe(Effect.flatMap(decodePrinted), Effect.orDie);
-        const taxCodes = [
-          ...new Set(lines.flatMap((l) => (l.taxCode === null ? [] : [l.taxCode]))),
-        ];
+          WHERE i.id = h.id
+        `.pipe(Effect.orDie);
+        if (!row) return yield* new NotFound({ entity: "Invoice", key: String(invoiceNo) });
+        const [summary] = yield* decodeSummaries([row]).pipe(Effect.orDie);
+        const [extra] = yield* decodeExtras([row]).pipe(Effect.orDie);
+        const [printed] = yield* decodePrinted([row]).pipe(Effect.orDie);
+        const lines = yield* decodeJsonLines(row.lines);
+        const creditNotes = yield* decodeJsonSummaries(row.creditNotes);
+        const codes = yield* decodeJsonCodes(row.codes);
         const units = [...new Set(lines.map((l) => l.priceUnitCode))];
-        const codes = yield* sql`
-          SELECT kind, code, description, attributes
-          FROM reference_codes
-          WHERE (kind = 'tax_code' AND code IN ${sql.in(taxCodes.length > 0 ? taxCodes : [""])})
-             OR (kind = 'unit' AND code IN ${sql.in(units.length > 0 ? units : [""])})
-        `.pipe(Effect.flatMap(decodeCodeRows), Effect.orDie);
         const taxInfo = new Map<string, TaxCodeInfo>();
         for (const row of codes) {
           if (row.kind !== "tax_code") continue;
@@ -316,16 +330,16 @@ export class InvoiceStore extends Context.Service<
           };
         });
         const detail: InvoiceDetail = {
-          ...summary,
+          ...summary!,
           invoiceAddress: printed!.invoiceAddress,
           deliveryAddress: printed!.deliveryAddress,
           paymentTerms: printed!.paymentTerms,
           customerTaxNumber: printed!.customerTaxNumber,
           taxes: taxBreakdown(lines, taxInfo),
           priceUnits,
-          deliveryAddressId: extra.deliveryAddressId,
-          narrative: extra.narrative,
-          returnGoods: extra.returnGoods,
+          deliveryAddressId: extra!.deliveryAddressId,
+          narrative: extra!.narrative,
+          returnGoods: extra!.returnGoods,
           lines,
           creditNotes,
         };

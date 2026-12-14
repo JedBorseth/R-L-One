@@ -47,6 +47,13 @@ const decodeRateRows = Schema.decodeUnknownEffect(Schema.Array(RateRow));
 const SettingsRow = Schema.Struct({ value: Schema.Unknown, today: Schema.String });
 const decodeSettingsRows = Schema.decodeUnknownEffect(Schema.Array(SettingsRow));
 
+/**
+ * The settings from a stored `quoting_settings.value` (null when there is no row), merged
+ * over the defaults. For reads that select the stored value along with their own rows.
+ */
+export const settingsFrom = (value: unknown): Effect.Effect<QuotingSettingsValue> =>
+  decodeSettings(quotingSettings(isRecord(value) ? value : {})).pipe(Effect.orDie);
+
 const RATES_KEY = /^[a-z][a-z0-9_]{0,31}$/;
 
 /**
@@ -132,9 +139,7 @@ export class QuotingSetupRepo extends Context.Service<
 
       const settings = Effect.fn("QuotingSetupRepo.settings")(function* () {
         const [row] = yield* readSettings();
-        return yield* decodeSettings(quotingSettings(isRecord(row?.value) ? row.value : {})).pipe(
-          Effect.orDie,
-        );
+        return yield* settingsFrom(row?.value);
       });
 
       const get = Effect.fn("QuotingSetupRepo.get")(function* () {

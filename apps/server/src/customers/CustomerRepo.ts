@@ -114,22 +114,20 @@ export class CustomerRepo extends Context.Service<
 
       /** Every code a create or update names must be an active reference code. */
       const checkCodes = Effect.fn("CustomerRepo.checkCodes")(function* (fields: AccountFields) {
-        yield* references.check("repCode", "rep", fields.repCode);
-        yield* references.check(
-          "salesCoordinatorCode",
-          "sales_coordinator",
-          fields.salesCoordinatorCode,
-        );
-        yield* references.check("areaCode", "area", fields.areaCode);
-        yield* references.check("classificationCode", "classification", fields.classificationCode);
-        yield* references.check("marketCode", "market", fields.marketCode);
-        yield* references.check("sectorCode", "sector", fields.sectorCode);
-        yield* references.check("enquirySourceCode", "enquiry_source", fields.enquirySourceCode);
-        yield* references.check("deliveryCode", "delivery_code", fields.deliveryCode);
-        yield* references.check("zoneCode", "zone", fields.zoneCode);
-        yield* references.check("taxCode", "tax_code", fields.taxCode);
-        yield* references.check("currencyCode", "currency", fields.currencyCode);
-        yield* references.check("lapsedReasonCode", "lapsed_reason", fields.lapsedReasonCode);
+        yield* references.checkAll([
+          ["repCode", "rep", fields.repCode],
+          ["salesCoordinatorCode", "sales_coordinator", fields.salesCoordinatorCode],
+          ["areaCode", "area", fields.areaCode],
+          ["classificationCode", "classification", fields.classificationCode],
+          ["marketCode", "market", fields.marketCode],
+          ["sectorCode", "sector", fields.sectorCode],
+          ["enquirySourceCode", "enquiry_source", fields.enquirySourceCode],
+          ["deliveryCode", "delivery_code", fields.deliveryCode],
+          ["zoneCode", "zone", fields.zoneCode],
+          ["taxCode", "tax_code", fields.taxCode],
+          ["currencyCode", "currency", fields.currencyCode],
+          ["lapsedReasonCode", "lapsed_reason", fields.lapsedReasonCode],
+        ]);
       });
 
       /** Account fields (and `name`, `accountType`) as columns. */

@@ -146,7 +146,12 @@ layer(testLayer(StockHandlers))("stock RPCs", (it) => {
         new Date(Date.now() - 2 * 86_400_000).toISOString().slice(0, 10),
       );
       const before = yield* client.stockValuation({ partId, asAt: twoDaysAgo });
+      expect(before).toMatchObject({ asAt: twoDaysAgo, totalValue: 0 });
       expect(before.lines).toHaveLength(0);
+      // Without a date it values to the database's today.
+      const sql = yield* SqlClient.SqlClient;
+      const [today] = yield* sql<{ today: string }>`SELECT current_date::text AS today`;
+      expect(valuation.asAt).toBe(today!.today);
     }),
   );
 

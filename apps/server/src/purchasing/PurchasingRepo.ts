@@ -28,6 +28,7 @@ import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 import { actorId } from "../shared/Actor.ts";
+import { decodeJsonRows } from "../shared/JsonRows.ts";
 import { References } from "../shared/References.ts";
 import { type SequenceName, Sequences } from "../shared/Sequences.ts";
 import { StockLedger } from "../shared/StockLedger.ts";
@@ -206,6 +207,8 @@ const decodeLines = rowsOf(PurchaseOrderLine);
 const decodeBookLines = rowsOf(PurchaseOrderBookLine);
 const decodeSummaries = rowsOf(PurchaseOrderSummary);
 const decodeReceiptSummaries = rowsOf(GoodsReceiptSummary);
+const decodeJsonLines = decodeJsonRows(PurchaseOrderLine);
+const decodeJsonReceiptSummaries = decodeJsonRows(GoodsReceiptSummary);
 const decodeReceiptLines = rowsOf(GoodsReceiptLine);
 
 const sum = (values: ReadonlyArray<number>) => values.reduce((a, b) => a + b, 0);
@@ -336,21 +339,25 @@ export class PurchasingRepo extends Context.Service<
           ),
         );
 
+      /** The order with its lines and goods receipts, in one statement. */
       const getPurchaseOrder = Effect.fn("PurchasingRepo.getPurchaseOrder")(function* (
         poNo: number,
       ) {
-        const [summary] = yield* sql`${summarySelect} WHERE po.po_no = ${poNo}`.pipe(
-          Effect.flatMap(decodeSummaries),
-          Effect.orDie,
-        );
-        if (!summary) return yield* new NotFound({ entity: "PurchaseOrder", key: String(poNo) });
-        const lines = yield* sql`
-          SELECT ${lineColumns} ${lineFrom} WHERE l.po_no = ${poNo} ORDER BY l.line_no
-        `.pipe(Effect.flatMap(decodeLines), Effect.orDie);
-        const receipts = yield* sql`
-          ${receiptSelect} WHERE g.po_no = ${poNo} ORDER BY g.grn_no
-        `.pipe(Effect.flatMap(decodeReceiptSummaries), Effect.orDie);
-        const { lineCount: _lineCount, outstanding: _outstanding, ...header } = summary;
+        const [row] = yield* sql`
+          SELECT h.*,
+                 coalesce((SELECT json_agg(x ORDER BY x."lineNo") FROM (
+                   SELECT ${lineColumns} ${lineFrom} WHERE l.po_no = h."poNo"
+                 ) x), '[]'::json) AS lines,
+                 coalesce((SELECT json_agg(x ORDER BY x."grnNo") FROM (
+                   ${receiptSelect} WHERE g.po_no = h."poNo"
+                 ) x), '[]'::json) AS receipts
+          FROM (${summarySelect} WHERE po.po_no = ${poNo}) h
+        `.pipe(Effect.orDie);
+        if (!row) return yield* new NotFound({ entity: "PurchaseOrder", key: String(poNo) });
+        const [summary] = yield* decodeSummaries([row]).pipe(Effect.orDie);
+        const lines = yield* decodeJsonLines(row.lines);
+        const receipts = yield* decodeJsonReceiptSummaries(row.receipts);
+        const { lineCount: _lineCount, outstanding: _outstanding, ...header } = summary!;
         return new PurchaseOrder({ ...header, lines, receipts });
       });
 
@@ -994,10 +1001,12 @@ export class PurchasingRepo extends Context.Service<
                 message: `The pallets of line ${line.lineNo} must add up to ${request.quantity}`,
               });
             }
-            for (const pallet of request.pallets) {
-              yield* references.check("locationCode", "location", pallet.locationCode);
-              yield* references.check("palletTypeCode", "pallet_type", pallet.palletTypeCode);
-            }
+            yield* references.checkAll(
+              request.pallets.flatMap((pallet) => [
+                ["locationCode", "location", pallet.locationCode] as const,
+                ["palletTypeCode", "pallet_type", pallet.palletTypeCode] as const,
+              ]),
+            );
           }
         }
 

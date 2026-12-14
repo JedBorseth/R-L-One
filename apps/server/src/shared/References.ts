@@ -33,6 +33,13 @@ export type ReferenceKind =
   | "standard_po_note"
   | "charge_type";
 
+/** A field to `checkAll`: its name, the code kind, and the code given (if any). */
+export type ReferenceCheck = readonly [
+  field: string,
+  kind: ReferenceKind,
+  code: string | null | undefined,
+];
+
 /**
  * Validates codes before a write, so a bad code fails with `UnknownReference` naming the
  * field instead of a foreign-key defect. The composite foreign keys stay as the backstop.
@@ -45,6 +52,13 @@ export class References extends Context.Service<
       field: string,
       kind: ReferenceKind,
       code: string | null | undefined,
+    ) => Effect.Effect<void, UnknownReference>;
+    /**
+     * `check` for several fields in one query. Fails with the first field, in the order
+     * given, whose code is not an active code of its kind.
+     */
+    readonly checkAll: (
+      checks: ReadonlyArray<ReferenceCheck>,
     ) => Effect.Effect<void, UnknownReference>;
   }
 >()("rl-one/shared/References") {
@@ -63,7 +77,23 @@ export class References extends Context.Service<
         `.pipe(Effect.orDie);
         if (rows.length === 0) return yield* new UnknownReference({ field, value: code });
       });
-      return References.of({ check });
+      const checkAll = Effect.fn("References.checkAll")(function* (
+        checks: ReadonlyArray<ReferenceCheck>,
+      ) {
+        const given = checks.flatMap(([field, kind, code]) =>
+          code === null || code === undefined ? [] : [{ field, kind, code }],
+        );
+        if (given.length === 0) return;
+        const rows = yield* sql<{ kind: string; code: string }>`
+          SELECT kind, code FROM reference_codes
+          WHERE active AND (${sql.or(given.map((c) => sql`(kind = ${c.kind} AND code = ${c.code})`))})
+        `.pipe(Effect.orDie);
+        const found = new Set(rows.map((r) => `${r.kind}\u0000${r.code}`));
+        const missing = given.find((c) => !found.has(`${c.kind}\u0000${c.code}`));
+        if (missing)
+          return yield* new UnknownReference({ field: missing.field, value: missing.code });
+      });
+      return References.of({ check, checkAll });
     }),
   );
 }

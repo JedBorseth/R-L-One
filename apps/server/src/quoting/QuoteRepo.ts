@@ -30,8 +30,9 @@ import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 import { containsPattern } from "../customers/sqlHelpers.ts";
 import { QuoteCodes, References, Sequences } from "../shared/index.ts";
+import { decodeJsonRows, jsonRows } from "../shared/JsonRows.ts";
 import { QuoteEngines } from "./QuoteEngines.ts";
-import { QuotingSetupRepo } from "./QuotingSetupRepo.ts";
+import { QuotingSetupRepo, settingsFrom } from "./QuotingSetupRepo.ts";
 
 // ---------------------------------------------------------------------------------------
 // Approval rules (docs/quoting.md, "Approval")
@@ -98,6 +99,21 @@ const BreakRow = Schema.Struct({
 });
 type BreakRow = typeof BreakRow.Type;
 const decodeBreaks = Schema.decodeUnknownEffect(Schema.Array(BreakRow));
+const decodeJsonBreaks = decodeJsonRows(BreakRow);
+
+/** A quote `q`'s breaks as a JSON column. */
+const BREAKS_JSON = jsonRows(
+  `SELECT qb.quote_id AS "quoteId", qb.seq, qb.quantity::float8 AS quantity,
+          qb.unit_cost::float8 AS "unitCost", qb.calc_unit_price::float8 AS "calcUnitPrice",
+          qb.unit_price::float8 AS "unitPrice", qb.price_override AS "priceOverride",
+          qb.total::float8 AS total, qb.margin_pct::float8 AS "marginPct",
+          qb.labour_hours::float8 AS "labourHours"
+   FROM quote_breaks qb WHERE qb.quote_id = q.id`,
+  "x.seq",
+);
+
+/** The stored quoting settings (null without a row), for `settingsFrom`. */
+const SETTINGS_VALUE = "(SELECT value FROM quoting_settings WHERE id = 1)";
 
 const QuoteSummaryRowFields = {
   id: Schema.Int,
@@ -123,7 +139,9 @@ const QuoteSummaryRowFields = {
 };
 const QuoteSummaryRowSchema = Schema.Struct(QuoteSummaryRowFields);
 type QuoteSummaryRow = typeof QuoteSummaryRowSchema.Type;
-const decodeSummaryRows = Schema.decodeUnknownEffect(Schema.Array(QuoteSummaryRowSchema));
+const decodeJsonListRows = decodeJsonRows(
+  Schema.Struct({ ...QuoteSummaryRowFields, breaks: Schema.Array(BreakRow) }),
+);
 
 const QuoteRowSchema = Schema.Struct({
   ...QuoteSummaryRowFields,
@@ -153,7 +171,7 @@ const EventRow = Schema.Struct({
   createdBy: Schema.NullOr(Schema.String),
   createdByName: Schema.NullOr(Schema.String),
 });
-const decodeEvents = Schema.decodeUnknownEffect(Schema.Array(EventRow));
+const decodeJsonEvents = decodeJsonRows(EventRow);
 const decodeQuote = Schema.decodeUnknownEffect(Quote);
 const decodeSummary = Schema.decodeUnknownEffect(QuoteSummary);
 const decodeIds = Schema.decodeUnknownEffect(Schema.Array(Schema.Struct({ id: Schema.Int })));
@@ -398,41 +416,51 @@ export class QuoteRepo extends Context.Service<
         return row;
       });
 
+      /** The quote with its breaks, events and today's approval rules, in one statement. */
       const get = Effect.fn("QuoteRepo.get")(function* (quoteNo: number) {
         const user = yield* CurrentUser;
-        const row = yield* findRow(quoteNo);
-        const rules = yield* rulesNow;
-        const breaks = yield* breaksOf([row.id]);
-        const events = yield* sql`
-          SELECT e.id, e.action, e.note, e.created_at AS "createdAt", e.created_by AS "createdBy",
-                 u.name AS "createdByName"
-          FROM quote_events e LEFT JOIN auth_user u ON u.id = e.created_by
-          WHERE e.quote_id = ${row.id}
-          ORDER BY e.id
-        `.pipe(Effect.flatMap(decodeEvents), Effect.orDie);
-        const summary = summaryFields(row, breaks, rules);
+        const [found] = yield* sql`
+          SELECT ${select}, ${sql.literal(SETTINGS_VALUE)} AS "settingsValue",
+                 ${sql.literal(BREAKS_JSON)} AS breaks,
+                 ${sql.literal(
+                   jsonRows(
+                     `SELECT e.id, e.action, e.note, e.created_at AS "createdAt",
+                             e.created_by AS "createdBy", u.name AS "createdByName"
+                      FROM quote_events e LEFT JOIN auth_user u ON u.id = e.created_by
+                      WHERE e.quote_id = q.id`,
+                     "x.id",
+                   ),
+                 )} AS events
+          FROM ${from} WHERE q.quote_no = ${quoteNo}
+        `.pipe(Effect.orDie);
+        if (!found) return yield* new NotFound({ entity: "Quote", key: String(quoteNo) });
+        const [row] = yield* decodeQuoteRows([found]).pipe(Effect.orDie);
+        const rules = approvalRules(yield* settingsFrom(found.settingsValue));
+        const breaks = yield* decodeJsonBreaks(found.breaks);
+        const events = yield* decodeJsonEvents(found.events);
+        const summary = summaryFields(row!, breaks, rules);
         return yield* decodeQuote({
           ...summary,
-          contactId: row.contactId,
-          validDays: row.validDays,
-          lostReasonCode: row.lostReasonCode,
-          lostNote: row.lostNote,
-          sentAt: row.sentAt,
-          inputs: row.inputs,
-          results: row.results,
-          priceOverrides: overridesOf(row.priceOverrides),
-          customerNotes: row.customerNotes,
-          internalNotes: row.internalNotes,
-          notesDoc: Array.isArray(row.notesDoc) ? row.notesDoc : [],
+          contactId: row!.contactId,
+          validDays: row!.validDays,
+          lostReasonCode: row!.lostReasonCode,
+          lostNote: row!.lostNote,
+          sentAt: row!.sentAt,
+          inputs: row!.inputs,
+          results: row!.results,
+          priceOverrides: overridesOf(row!.priceOverrides),
+          customerNotes: row!.customerNotes,
+          internalNotes: row!.internalNotes,
+          notesDoc: Array.isArray(row!.notesDoc) ? row!.notesDoc : [],
           events,
           canApprove: summary.needsApproval && isApprover(rules, user.email),
-          updatedBy: row.updatedBy,
+          updatedBy: row!.updatedBy,
         }).pipe(Effect.orDie);
       });
 
+      /** Quotes with their breaks and today's approval rules, in one statement. */
       const list = Effect.fn("QuoteRepo.list")(function* (filter: QuoteFilter) {
         const user = yield* CurrentUser;
-        const rules = yield* rulesNow;
         const search = filter.search?.trim();
         // A quote number as typed: CPP0001, 0001 or 1 (the letters are optional).
         const number = search ? /^([A-Za-z]{3})?(\d{1,9})$/.exec(search) : null;
@@ -441,8 +469,6 @@ export class QuoteRepo extends Context.Service<
               number[1] ? sql` AND q.quote_code = ${number[1].toUpperCase()}` : sql``
             })`
           : sql`false`;
-        const approver = isApprover(rules, user.email);
-        if (filter.awaitingMyApproval && !approver) return [];
         const where = sql.and([
           sql`true`,
           filter.status === undefined ? sql`true` : sql`q.status = ${filter.status}`,
@@ -468,15 +494,22 @@ export class QuoteRepo extends Context.Service<
                    OR q.customer_code ILIKE ${containsPattern(search)}
                    OR c.name ILIKE ${containsPattern(search)})`,
         ]);
-        const rows = yield* sql`
-          SELECT ${summarySelect} FROM ${from} WHERE ${where}
-          ORDER BY ${number ? sql`${exact} DESC,` : sql``} q.id DESC LIMIT ${LIST_LIMIT}
-        `.pipe(Effect.flatMap(decodeSummaryRows), Effect.orDie);
-        const breaks = yield* breaksOf(rows.map((r) => r.id));
-        const byQuote = Arr.groupBy(breaks, (b) => String(b.quoteId));
+        const order = sql`${number ? sql`${exact} DESC,` : sql``} q.id DESC`;
+        const [found] = yield* sql`
+          SELECT ${sql.literal(SETTINGS_VALUE)} AS "settingsValue",
+                 coalesce((SELECT json_agg(x ORDER BY x.ord) FROM (
+                   SELECT ${summarySelect}, ${sql.literal(BREAKS_JSON)} AS breaks,
+                          row_number() OVER (ORDER BY ${order}) AS ord
+                   FROM ${from} WHERE ${where}
+                   ORDER BY ${order} LIMIT ${LIST_LIMIT}
+                 ) x), '[]'::json) AS rows
+        `.pipe(Effect.orDie);
+        const rules = approvalRules(yield* settingsFrom(found!.settingsValue));
+        if (filter.awaitingMyApproval && !isApprover(rules, user.email)) return [];
+        const rows = yield* decodeJsonListRows(found!.rows);
         const out: Array<QuoteSummary> = [];
         for (const row of rows) {
-          const fields = summaryFields(row, byQuote[String(row.id)] ?? [], rules);
+          const fields = summaryFields(row, row.breaks, rules);
           // Still waiting on an approver: approval must apply under today's rules.
           if (filter.awaitingMyApproval && !fields.needsApproval) continue;
           out.push(yield* decodeSummary(fields).pipe(Effect.orDie));
