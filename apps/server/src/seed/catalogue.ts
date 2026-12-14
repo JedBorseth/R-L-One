@@ -337,6 +337,9 @@ export interface SeedMachine {
   readonly fixedRate: number;
   readonly boardWastePct: number;
   readonly capabilities: ReadonlyArray<Capability>;
+  /** Every seed machine is a row on the planning board, in shop-floor order. */
+  readonly isPlanningResource: boolean;
+  readonly planningSeq: number;
 }
 
 const machine = (
@@ -349,7 +352,7 @@ const machine = (
   setupMinutes: number,
   hoursPerDay: number,
   capabilities: ReadonlyArray<Capability>,
-): SeedMachine => ({
+): Omit<SeedMachine, "isPlanningResource" | "planningSeq"> => ({
   code,
   description,
   operationCode,
@@ -365,8 +368,12 @@ const machine = (
   capabilities,
 });
 
-/** A sheet plant: no corrugator, board bought in as sheets. */
+/**
+ * A sheet plant: no corrugator, board bought in as sheets. Listed in the order the board shows
+ * them, which follows the floor: slitting, printing and converting, die cutting, finishing.
+ */
 export const machines: ReadonlyArray<SeedMachine> = [
+  machine("SLIT1", "Slitter-scorer", "SLIT", "CONV", 1, 3000, 20, 8, ["slitter"]),
   machine("FFG66", "66in 2-colour flexo folder-gluer", "PRINT", "CONV", 3, 6000, 45, 16, [
     "printer",
     "slotter",
@@ -377,27 +384,47 @@ export const machines: ReadonlyArray<SeedMachine> = [
     "slotter",
     "gluer",
   ]),
+  machine("SLOT1", "Printer-slotter", "SLOT", "CONV", 2, 3500, 30, 8, ["printer", "slotter"]),
   machine("RDC66", "66in rotary die cutter", "DIECUT", "DIE", 2, 4500, 60, 16, [
     "die_cutter",
     "printer",
   ]),
   machine("FDC1", "Flatbed die cutter", "DIECUT", "DIE", 2, 1800, 75, 8, ["die_cutter"]),
-  machine("SLOT1", "Printer-slotter", "SLOT", "CONV", 2, 3500, 30, 8, ["printer", "slotter"]),
-  machine("SLIT1", "Slitter-scorer", "SLIT", "CONV", 1, 3000, 20, 8, ["slitter"]),
   machine("GLUE1", "Specialty folder-gluer", "GLUE", "FIN", 2, 8000, 50, 8, ["gluer"]),
   machine("STCH1", "Semi-automatic stitcher", "STITCH", "FIN", 2, 900, 15, 8, ["stitcher"]),
   machine("ASSY1", "Hand assembly bench", "ASSY", "FIN", 2, 400, 10, 8, ["assembler"]),
+].map((m, i) => ({ ...m, isPlanningResource: true, planningSeq: (i + 1) * 10 }));
+
+/**
+ * Who runs what on day shift, set for this week and next. Eight operators cannot crew every
+ * machine at once, so the flatbed, slitter and stitcher are left for the planner to staff.
+ */
+export const machineCrews: ReadonlyArray<readonly [string, ReadonlyArray<string>]> = [
+  ["FFG66", ["OP01", "OP02"]],
+  ["FFG50", ["OP03", "OP04"]],
+  ["SLOT1", ["OP06"]],
+  ["RDC66", ["OP05"]],
+  ["GLUE1", ["OP07"]],
+  ["ASSY1", ["OP08"]],
 ];
 
 export type StyleKey =
   | "RSC_B"
   | "RSC_C"
+  | "RSC_E"
   | "RSC_BC"
+  | "HSC_C"
+  | "CSSC_B"
   | "FOL_C"
   | "MAIL_E"
   | "TRAY_B"
+  | "SRP_E"
+  | "WRAP_B"
+  | "FPF_B"
+  | "CRASH_B"
   | "PAD_C"
-  | "CRASH_B";
+  | "PART_C"
+  | "BIN_BC";
 
 export interface SeedStyle {
   readonly key: StyleKey;
@@ -408,8 +435,19 @@ export interface SeedStyle {
   readonly dieCut: boolean;
   readonly twoDimensional?: boolean;
   readonly flapRequired?: boolean;
+  readonly closure: "none" | "glue" | "stitch";
+  /** Blank length and width in inches from inside length, width and depth. */
+  readonly blank: (l: number, w: number, d: number) => readonly [number, number];
+  /** Share of this style's specs that are printed, and the most colours its printer runs. */
+  readonly printChance: number;
+  readonly maxColours: number;
+  /** Slotted styles get score lines worked out from the box size. */
+  readonly slotted?: boolean;
   readonly minJobValue: number;
 }
+
+/** 0201-type blank: four panels and a glue flap, flaps of half the width top and bottom. */
+const rscBlank = (l: number, w: number, d: number) => [2 * l + 2 * w + 1.25, w + d + 0.25] as const;
 
 export const styles: ReadonlyArray<SeedStyle> = [
   {
@@ -420,6 +458,11 @@ export const styles: ReadonlyArray<SeedStyle> = [
     route: ["FFG50"],
     dieCut: false,
     flapRequired: true,
+    closure: "glue",
+    blank: rscBlank,
+    printChance: 0.6,
+    maxColours: 3,
+    slotted: true,
     minJobValue: 250,
   },
   {
@@ -430,7 +473,27 @@ export const styles: ReadonlyArray<SeedStyle> = [
     route: ["FFG66"],
     dieCut: false,
     flapRequired: true,
+    closure: "glue",
+    blank: rscBlank,
+    printChance: 0.6,
+    maxColours: 2,
+    slotted: true,
     minJobValue: 250,
+  },
+  {
+    key: "RSC_E",
+    styleNo: "0201",
+    fluteCode: "E",
+    description: "Regular slotted container, retail E flute",
+    route: ["FFG50"],
+    dieCut: false,
+    flapRequired: true,
+    closure: "glue",
+    blank: rscBlank,
+    printChance: 0.9,
+    maxColours: 3,
+    slotted: true,
+    minJobValue: 300,
   },
   {
     key: "RSC_BC",
@@ -440,7 +503,40 @@ export const styles: ReadonlyArray<SeedStyle> = [
     route: ["SLOT1", "STCH1"],
     dieCut: false,
     flapRequired: true,
+    closure: "stitch",
+    blank: rscBlank,
+    printChance: 0.4,
+    maxColours: 1,
+    slotted: true,
     minJobValue: 350,
+  },
+  {
+    key: "HSC_C",
+    styleNo: "0200",
+    fluteCode: "C",
+    description: "Half slotted container (open top)",
+    route: ["FFG66"],
+    dieCut: false,
+    flapRequired: true,
+    closure: "glue",
+    blank: (l, w, d) => [2 * l + 2 * w + 1.25, d + w / 2 + 0.25],
+    printChance: 0.4,
+    maxColours: 2,
+    minJobValue: 250,
+  },
+  {
+    key: "CSSC_B",
+    styleNo: "0204",
+    fluteCode: "B",
+    description: "Centre special slotted container",
+    route: ["FFG50"],
+    dieCut: false,
+    flapRequired: true,
+    closure: "glue",
+    blank: (l, w, d) => [2 * l + 2 * w + 1.25, d + l + 0.25],
+    printChance: 0.6,
+    maxColours: 3,
+    minJobValue: 300,
   },
   {
     key: "FOL_C",
@@ -450,6 +546,10 @@ export const styles: ReadonlyArray<SeedStyle> = [
     route: ["FFG66"],
     dieCut: false,
     flapRequired: true,
+    closure: "glue",
+    blank: (l, w, d) => [2 * l + 2 * w + 1.25, d + 2 * w],
+    printChance: 0.6,
+    maxColours: 2,
     minJobValue: 300,
   },
   {
@@ -459,6 +559,10 @@ export const styles: ReadonlyArray<SeedStyle> = [
     description: "Die-cut roll-end mailer",
     route: ["FDC1"],
     dieCut: true,
+    closure: "none",
+    blank: (l, w, d) => [l + 4 * d + 1, 2 * w + 3 * d],
+    printChance: 0.7,
+    maxColours: 2,
     minJobValue: 300,
   },
   {
@@ -468,7 +572,63 @@ export const styles: ReadonlyArray<SeedStyle> = [
     description: "Die-cut produce tray",
     route: ["RDC66"],
     dieCut: true,
+    closure: "none",
+    blank: (l, w, d) => [l + 2 * d + 1, w + 2 * d + 1],
+    printChance: 0.6,
+    maxColours: 2,
     minJobValue: 300,
+  },
+  {
+    key: "SRP_E",
+    styleNo: "SRP",
+    fluteCode: "E",
+    description: "Shelf-ready display tray with tear-off front",
+    route: ["RDC66", "GLUE1"],
+    dieCut: true,
+    closure: "glue",
+    blank: (l, w, d) => [l + 2 * d + 1.5, w + 2 * d + 1],
+    printChance: 1,
+    maxColours: 2,
+    minJobValue: 400,
+  },
+  {
+    key: "WRAP_B",
+    styleNo: "WRAP",
+    fluteCode: "B",
+    description: "Wrap-around case blank for bottles and cans",
+    route: ["RDC66"],
+    dieCut: true,
+    closure: "none",
+    blank: (l, w, d) => [2 * l + 2 * d + 1.5, 2 * w + 0.5],
+    printChance: 1,
+    maxColours: 2,
+    minJobValue: 350,
+  },
+  {
+    key: "FPF_B",
+    styleNo: "FPF",
+    fluteCode: "B",
+    description: "Five-panel folder for long, flat goods",
+    route: ["RDC66"],
+    dieCut: true,
+    closure: "none",
+    blank: (l, w, d) => [2 * w + 2 * d + 1.5, l + 2 * d],
+    printChance: 0.3,
+    maxColours: 1,
+    minJobValue: 300,
+  },
+  {
+    key: "CRASH_B",
+    styleNo: "0711",
+    fluteCode: "B",
+    description: "Crash-lock bottom carton",
+    route: ["RDC66", "GLUE1"],
+    dieCut: true,
+    closure: "glue",
+    blank: (l, w, d) => [2 * l + 2 * w + 1.25, d + 1.5 * w],
+    printChance: 0.9,
+    maxColours: 2,
+    minJobValue: 400,
   },
   {
     key: "PAD_C",
@@ -478,16 +638,39 @@ export const styles: ReadonlyArray<SeedStyle> = [
     route: ["SLIT1"],
     dieCut: false,
     twoDimensional: true,
+    closure: "none",
+    blank: (l, w) => [l, w],
+    printChance: 0,
+    maxColours: 0,
     minJobValue: 150,
   },
   {
-    key: "CRASH_B",
-    styleNo: "0711",
-    fluteCode: "B",
-    description: "Crash-lock bottom carton",
-    route: ["RDC66", "GLUE1"],
+    key: "PART_C",
+    styleNo: "PART",
+    fluteCode: "C",
+    description: "Slotted partition set (cell dividers)",
+    route: ["SLIT1", "ASSY1"],
+    dieCut: false,
+    twoDimensional: true,
+    closure: "none",
+    blank: (l, _w, d) => [l, d],
+    printChance: 0,
+    maxColours: 0,
+    minJobValue: 250,
+  },
+  {
+    key: "BIN_BC",
+    styleNo: "BIN",
+    fluteCode: "BC",
+    description: "Heavy-duty bulk bin, double wall",
+    route: ["FDC1", "STCH1"],
     dieCut: true,
-    minJobValue: 400,
+    flapRequired: true,
+    closure: "stitch",
+    blank: (l, w, d) => [2 * l + 2 * w + 1.75, d + w],
+    printChance: 0.3,
+    maxColours: 1,
+    minJobValue: 600,
   },
 ];
 
@@ -829,6 +1012,7 @@ export const customers: ReadonlyArray<SeedCustomer> = [
       { name: "Pepper carton 11 lb", style: "RSC_C", size: [19, 12, 6.5] },
       { name: "Cucumber case 12 ct", style: "FOL_C", size: [17, 11, 5] },
       { name: "Mini cucumber tray", style: "TRAY_B", size: [15.5, 11.5, 4], introDay: 140 },
+      { name: "Tomato shelf-ready tray", style: "SRP_E", size: [15.5, 11.5, 3.5], introDay: 180 },
     ],
   },
   {
@@ -850,6 +1034,7 @@ export const customers: ReadonlyArray<SeedCustomer> = [
     products: [
       { name: "24 x 355 mL can tray", style: "TRAY_B", size: [16, 10.75, 2.5] },
       { name: "12 x 473 mL shipper", style: "RSC_B", size: [10.5, 8, 6.5] },
+      { name: "6 x 355 mL can wrap", style: "WRAP_B", size: [8, 5.5, 4.75] },
       {
         name: "Mixed pack display carton",
         style: "CRASH_B",
@@ -879,6 +1064,7 @@ export const customers: ReadonlyArray<SeedCustomer> = [
       { name: "Apple bushel carton", style: "FOL_C", size: [19.5, 12.5, 11] },
       { name: "Peach 2-layer tray", style: "TRAY_B", size: [19.5, 12, 4.5] },
       { name: "Bin divider pad", style: "PAD_C", size: [46, 38, 0] },
+      { name: "Apple cell partition 80 ct", style: "PART_C", size: [18.5, 11.75, 10.5] },
     ],
   },
   {
@@ -902,6 +1088,7 @@ export const customers: ReadonlyArray<SeedCustomer> = [
       { name: "Fastener master case", style: "RSC_BC", size: [16, 12, 10] },
       { name: "Tool kit shipper", style: "RSC_C", size: [22, 14, 8] },
       { name: "Hinge retail carton", style: "CRASH_B", size: [7, 5, 3] },
+      { name: "Bulk hardware bin", style: "BIN_BC", size: [24, 20, 24], introDay: 90 },
     ],
   },
   {
@@ -924,6 +1111,7 @@ export const customers: ReadonlyArray<SeedCustomer> = [
       { name: "Bolt bulk carton 50 lb", style: "RSC_BC", size: [14, 10, 8] },
       { name: "Small parts box", style: "RSC_C", size: [12, 9, 6] },
       { name: "Heavy-duty layer pad", style: "PAD_C", size: [40, 32, 0] },
+      { name: "Bolt tote, open top", style: "HSC_C", size: [16, 11, 8] },
     ],
   },
   {
@@ -946,6 +1134,7 @@ export const customers: ReadonlyArray<SeedCustomer> = [
       { name: "Side table carton", style: "RSC_BC", size: [30, 24, 8] },
       { name: "Chair kit shipper", style: "FOL_C", size: [36, 22, 10] },
       { name: "Corner protector pad", style: "PAD_C", size: [24, 18, 0] },
+      { name: "Tabletop folder", style: "FPF_B", size: [36, 24, 2] },
     ],
   },
   {
@@ -967,6 +1156,7 @@ export const customers: ReadonlyArray<SeedCustomer> = [
     products: [
       { name: "Frozen fillet master case", style: "RSC_C", size: [18, 12, 8] },
       { name: "Smoked fish gift box", style: "MAIL_E", size: [11, 7, 2.5] },
+      { name: "Whole fish tote", style: "BIN_BC", size: [24, 16, 18] },
     ],
   },
   {
@@ -989,6 +1179,7 @@ export const customers: ReadonlyArray<SeedCustomer> = [
       { name: "Bread tray shipper", style: "TRAY_B", size: [24, 16, 5] },
       { name: "Cookie retail carton", style: "CRASH_B", size: [8, 3, 9] },
       { name: "Bulk flour case", style: "RSC_C", size: [16, 11, 10] },
+      { name: "Pastry box", style: "RSC_E", size: [10, 10, 4], introDay: 60 },
     ],
   },
   {
@@ -1010,6 +1201,7 @@ export const customers: ReadonlyArray<SeedCustomer> = [
     products: [
       { name: "Notebook mailer", style: "MAIL_E", size: [10, 7.5, 2] },
       { name: "Planner gift box", style: "MAIL_E", size: [12, 9.5, 3], introDay: 230 },
+      { name: "Art print folder", style: "FPF_B", size: [24, 18, 1] },
     ],
   },
   {
@@ -1031,6 +1223,7 @@ export const customers: ReadonlyArray<SeedCustomer> = [
     products: [
       { name: "Soap bar shipper", style: "RSC_B", size: [12, 8, 6] },
       { name: "Gift set mailer", style: "MAIL_E", size: [9, 9, 3.5] },
+      { name: "Soap shelf-ready tray", style: "SRP_E", size: [12, 8, 3] },
       { name: "Candle 6-pack carton", style: "RSC_B", size: [11, 7.5, 4.5], quote: "unapproved" },
     ],
   },
@@ -1052,7 +1245,8 @@ export const customers: ReadonlyArray<SeedCustomer> = [
     volume: 2,
     products: [
       { name: "12 x 500 g jar shipper", style: "RSC_C", size: [13, 10, 6] },
-      { name: "Comb honey display tray", style: "TRAY_B", size: [14, 10, 3] },
+      { name: "Comb honey display tray", style: "SRP_E", size: [14, 10, 3] },
+      { name: "Honey bear retail carton", style: "RSC_E", size: [9, 6, 7] },
     ],
   },
   {
@@ -1074,6 +1268,7 @@ export const customers: ReadonlyArray<SeedCustomer> = [
     products: [
       { name: "6 x 750 mL bottle shipper", style: "RSC_C", size: [10, 7, 12.5] },
       { name: "Cider 4-pack carrier", style: "CRASH_B", size: [5.5, 5.5, 6] },
+      { name: "Bottle cell partition 6 ct", style: "PART_C", size: [9.5, 6.5, 12] },
     ],
   },
   {
@@ -1096,6 +1291,7 @@ export const customers: ReadonlyArray<SeedCustomer> = [
     products: [
       { name: "24 x 500 mL water tray", style: "TRAY_B", size: [16, 10.5, 3] },
       { name: "Bulk cap carton", style: "RSC_C", size: [18, 12, 12] },
+      { name: "12 x 500 mL bottle wrap", style: "WRAP_B", size: [11, 8, 8] },
     ],
   },
   {
@@ -1118,6 +1314,7 @@ export const customers: ReadonlyArray<SeedCustomer> = [
     products: [
       { name: "Router retail box", style: "MAIL_E", size: [11, 8, 3] },
       { name: "Power supply master case", style: "RSC_C", size: [20, 14, 10] },
+      { name: "Cable kit carton", style: "RSC_E", size: [8, 6, 3] },
     ],
   },
   {
@@ -1141,6 +1338,7 @@ export const customers: ReadonlyArray<SeedCustomer> = [
     products: [
       { name: "Pet food bag shipper", style: "RSC_C", size: [20, 14, 6] },
       { name: "Treat box mailer", style: "MAIL_E", size: [8, 6, 3] },
+      { name: "Kibble bag carton", style: "CSSC_B", size: [18, 12, 10] },
     ],
   },
   {
@@ -1165,6 +1363,7 @@ export const customers: ReadonlyArray<SeedCustomer> = [
       { name: "Tent shipper", style: "RSC_C", size: [26, 10, 10] },
       { name: "Sleeping bag box", style: "RSC_B", size: [16, 12, 12] },
       { name: "Accessory mailer", style: "MAIL_E", size: [10, 8, 2.5] },
+      { name: "Cooler shipper", style: "CSSC_B", size: [22, 15, 14], introDay: 150 },
     ],
   },
   {
@@ -1187,6 +1386,7 @@ export const customers: ReadonlyArray<SeedCustomer> = [
     products: [
       { name: "Mug 4-pack carton", style: "RSC_BC", size: [9, 9, 5] },
       { name: "Vase shipper", style: "RSC_BC", size: [10, 10, 16] },
+      { name: "Mug cell partition", style: "PART_C", size: [9, 9, 5] },
     ],
   },
   {
@@ -1209,6 +1409,7 @@ export const customers: ReadonlyArray<SeedCustomer> = [
       { name: "Yogurt tray 12 x 650 g", style: "TRAY_B", size: [15.5, 11.5, 4] },
       { name: "Cheese block master case", style: "RSC_C", size: [16, 12, 7] },
       { name: "Butter case 36 x 454 g", style: "RSC_B", size: [15, 10, 6] },
+      { name: "Crate liner, open top", style: "HSC_C", size: [13, 13, 11] },
     ],
   },
   {
@@ -1232,6 +1433,7 @@ export const customers: ReadonlyArray<SeedCustomer> = [
     products: [
       { name: "Brake rotor box", style: "RSC_BC", size: [14, 14, 4] },
       { name: "Filter carton", style: "RSC_B", size: [6, 6, 8] },
+      { name: "Exhaust pipe folder", style: "FPF_B", size: [48, 6, 4] },
     ],
   },
   {
@@ -1300,6 +1502,7 @@ export const customers: ReadonlyArray<SeedCustomer> = [
     products: [
       { name: "Gift box assortment", style: "MAIL_E", size: [10, 10, 4] },
       { name: "Ornament shipper", style: "RSC_B", size: [16, 12, 10] },
+      { name: "Ornament cell partition", style: "PART_C", size: [16, 12, 3] },
     ],
   },
   {

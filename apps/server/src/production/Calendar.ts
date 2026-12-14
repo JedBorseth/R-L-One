@@ -30,8 +30,38 @@ const CalendarRow = Schema.Struct({
 });
 const decodeCalendarRows = Schema.decodeUnknownEffect(Schema.Array(CalendarRow));
 const decodeHoursPerDay = Schema.decodeUnknownEffect(
-  Schema.Array(Schema.Struct({ hoursPerDay: Schema.Number })),
+  Schema.Array(Schema.Struct({ code: Schema.String, hoursPerDay: Schema.Number })),
 );
+
+interface CalendarDay {
+  readonly day: IsoDate;
+  readonly hours: number;
+  readonly working: boolean;
+}
+
+/** Each day from `from` to `to`: its own row, else the plant's, else Monday to Friday. */
+const calendarDays = (
+  from: IsoDate,
+  to: IsoDate,
+  defaultHours: number,
+  machineDays: ReadonlyMap<string, number>,
+  plantDays: ReadonlyMap<string, number>,
+): Array<CalendarDay> => {
+  const result: Array<CalendarDay> = [];
+  const count = daysBetween(from, to);
+  for (let i = 0; i <= count; i++) {
+    const day = addDays(from, i);
+    const set = machineDays.get(day) ?? plantDays.get(day);
+    if (set !== undefined) {
+      result.push({ day, hours: set, working: set > 0 });
+    } else {
+      const dow = weekday(day);
+      const weekend = dow === 0 || dow === 6;
+      result.push({ day, hours: weekend ? 0 : defaultHours, working: !weekend });
+    }
+  }
+  return result;
+};
 
 /** How far ahead `nextWorkingDay` looks before giving up and keeping the date. */
 const SEARCH_DAYS = 366;
@@ -52,6 +82,15 @@ export class ProductionCalendar extends Context.Service<
       to: IsoDate,
     ) => Effect.Effect<ReadonlyMap<string, number>>;
     /**
+     * `hours` for several machines at once, in two queries whatever their number: the
+     * planning board asks for every machine on every load.
+     */
+    readonly hoursByMachine: (
+      machineCodes: ReadonlyArray<string>,
+      from: IsoDate,
+      to: IsoDate,
+    ) => Effect.Effect<ReadonlyMap<string, ReadonlyMap<string, number>>>;
+    /**
      * The first working day of the machine on or after `day` (strictly after with
      * `after: true`). If none is found within a year, `day` itself.
      */
@@ -67,41 +106,61 @@ export class ProductionCalendar extends Context.Service<
     Effect.gen(function* () {
       const sql = yield* SqlClient.SqlClient;
 
-      const days = Effect.fn("ProductionCalendar.days")(function* (
-        machineCode: string,
+      /** Each machine's calendar from `from` to `to`, in two queries. */
+      const daysByMachine = Effect.fn("ProductionCalendar.daysByMachine")(function* (
+        machineCodes: ReadonlyArray<string>,
         from: IsoDate,
         to: IsoDate,
       ) {
-        const machine = yield* sql`
-          SELECT hours_per_day::float8 AS "hoursPerDay" FROM machines WHERE code = ${machineCode}
-        `.pipe(Effect.flatMap(decodeHoursPerDay), Effect.orDie);
-        const defaultHours = machine[0]?.hoursPerDay ?? 0;
-        const rows = yield* sql`
-          SELECT machine_code AS "machineCode", day::text AS day, hours::float8 AS hours
-          FROM calendar_days
-          WHERE (machine_code = ${machineCode} OR machine_code IS NULL)
-            AND day BETWEEN ${from}::date AND ${to}::date
-        `.pipe(Effect.flatMap(decodeCalendarRows), Effect.orDie);
-        const machineDays = new Map<string, number>();
+        const result = new Map<string, Array<CalendarDay>>();
+        if (machineCodes.length === 0) return result;
+        const codes = sql.in(machineCodes);
+        const [machines, rows] = yield* Effect.all(
+          [
+            sql`
+              SELECT code, hours_per_day::float8 AS "hoursPerDay" FROM machines
+              WHERE code IN ${codes}
+            `.pipe(Effect.flatMap(decodeHoursPerDay), Effect.orDie),
+            sql`
+              SELECT machine_code AS "machineCode", day::text AS day, hours::float8 AS hours
+              FROM calendar_days
+              WHERE (machine_code IN ${codes} OR machine_code IS NULL)
+                AND day BETWEEN ${from}::date AND ${to}::date
+            `.pipe(Effect.flatMap(decodeCalendarRows), Effect.orDie),
+          ],
+          { concurrency: "unbounded" },
+        );
+        const hoursPerDay = new Map(machines.map((m) => [m.code, m.hoursPerDay]));
         const plantDays = new Map<string, number>();
+        const machineDays = new Map<string, Map<string, number>>();
         for (const row of rows) {
-          (row.machineCode === null ? plantDays : machineDays).set(row.day, row.hours);
-        }
-        const result: Array<{ day: IsoDate; hours: number; working: boolean }> = [];
-        const count = daysBetween(from, to);
-        for (let i = 0; i <= count; i++) {
-          const day = addDays(from, i);
-          const set = machineDays.get(day) ?? plantDays.get(day);
-          if (set !== undefined) {
-            result.push({ day, hours: set, working: set > 0 });
-          } else {
-            const dow = weekday(day);
-            const weekend = dow === 0 || dow === 6;
-            result.push({ day, hours: weekend ? 0 : defaultHours, working: !weekend });
+          if (row.machineCode === null) {
+            plantDays.set(row.day, row.hours);
+            continue;
           }
+          const own = machineDays.get(row.machineCode) ?? new Map<string, number>();
+          own.set(row.day, row.hours);
+          machineDays.set(row.machineCode, own);
+        }
+        for (const code of machineCodes) {
+          result.set(
+            code,
+            calendarDays(
+              from,
+              to,
+              hoursPerDay.get(code) ?? 0,
+              machineDays.get(code) ?? new Map(),
+              plantDays,
+            ),
+          );
         }
         return result;
       });
+
+      const days = (machineCode: string, from: IsoDate, to: IsoDate) =>
+        daysByMachine([machineCode], from, to).pipe(
+          Effect.map((byMachine) => byMachine.get(machineCode) ?? []),
+        );
 
       const hours = Effect.fn("ProductionCalendar.hours")(function* (
         machineCode: string,
@@ -110,6 +169,20 @@ export class ProductionCalendar extends Context.Service<
       ) {
         const list = yield* days(machineCode, from, to);
         return new Map(list.map((d) => [d.day as string, d.hours])) as ReadonlyMap<string, number>;
+      });
+
+      const hoursByMachine = Effect.fn("ProductionCalendar.hoursByMachine")(function* (
+        machineCodes: ReadonlyArray<string>,
+        from: IsoDate,
+        to: IsoDate,
+      ) {
+        const byMachine = yield* daysByMachine(machineCodes, from, to);
+        return new Map(
+          [...byMachine].map(([code, list]) => [
+            code,
+            new Map(list.map((d) => [d.day as string, d.hours])) as ReadonlyMap<string, number>,
+          ]),
+        ) as ReadonlyMap<string, ReadonlyMap<string, number>>;
       });
 
       const nextWorkingDay = Effect.fn("ProductionCalendar.nextWorkingDay")(function* (
@@ -122,7 +195,7 @@ export class ProductionCalendar extends Context.Service<
         return list.find((d) => d.working)?.day ?? start;
       });
 
-      return ProductionCalendar.of({ hours, nextWorkingDay });
+      return ProductionCalendar.of({ hours, hoursByMachine, nextWorkingDay });
     }),
   );
 }

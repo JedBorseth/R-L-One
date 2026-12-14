@@ -656,7 +656,7 @@ export class WorksOrderRepo extends Context.Service<
           where.push(sql`o.completed_at IS NULL AND w.status <> 'complete'`);
         }
         if (input.machineCode !== undefined) where.push(sql`o.machine_code = ${input.machineCode}`);
-        const operations = yield* sql`
+        const operationsQuery = sql`
           SELECT o.id AS "operationId", o.wo_no AS "woNo", o.seq, o.machine_code AS "machineCode",
                  o.operation_code AS "operationCode", o.planned_on::text AS "plannedOn",
                  o.sequence_on_day AS "sequenceOnDay", o.date_locked AS "dateLocked",
@@ -672,14 +672,10 @@ export class WorksOrderRepo extends Context.Service<
           WHERE ${sql.and(where)}
           ORDER BY o.machine_code, o.planned_on, o.sequence_on_day NULLS LAST, o.wo_no, o.seq
         `.pipe(Effect.orDie);
-        const loads = yield* Schema.decodeUnknownEffect(Schema.Array(ScheduleOpRow))(
-          operations,
-        ).pipe(Effect.orDie);
-
-        const machines =
+        const machinesQuery =
           input.machineCode !== undefined
-            ? [input.machineCode]
-            : yield* sql`
+            ? Effect.succeed([input.machineCode])
+            : sql`
                 SELECT code FROM machines
                 WHERE active
                    OR code IN (SELECT machine_code FROM job_operations
@@ -690,10 +686,18 @@ export class WorksOrderRepo extends Context.Service<
                 Effect.map((rows) => rows.map((r) => r.code)),
                 Effect.orDie,
               );
+        // Independent reads: run them side by side rather than one round trip after another.
+        const [operations, machines] = yield* Effect.all([operationsQuery, machinesQuery], {
+          concurrency: "unbounded",
+        });
+        const loads = yield* Schema.decodeUnknownEffect(Schema.Array(ScheduleOpRow))(
+          operations,
+        ).pipe(Effect.orDie);
+
+        const capacities = yield* calendar.hoursByMachine(machines, input.from, input.to);
         const days = [];
         for (const machineCode of machines) {
-          const capacity = yield* calendar.hours(machineCode, input.from, input.to);
-          for (const [day, capacityHours] of capacity) {
+          for (const [day, capacityHours] of capacities.get(machineCode) ?? []) {
             const onDay = loads.filter((o) => o.machineCode === machineCode && o.plannedOn === day);
             days.push({
               machineCode,

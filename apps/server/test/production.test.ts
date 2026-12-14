@@ -120,7 +120,7 @@ layer(testLayer(ProductionHandlers))("production RPCs", (it) => {
   it.effect("shows a machine schedule with hours and capacity", () =>
     Effect.gen(function* () {
       const sql = yield* SqlClient.SqlClient;
-      const { client, m1, job } = yield* stockJob;
+      const { client, m1, m2, job } = yield* stockJob;
       yield* sql`INSERT INTO calendar_days (machine_code, day, hours) VALUES (${m1}, '2033-03-04', 4)`;
       const schedule = yield* client.machineSchedule({
         machineCode: m1,
@@ -143,6 +143,18 @@ layer(testLayer(ProductionHandlers))("production RPCs", (it) => {
         ["2033-03-05", 0, 0, 0],
         ["2033-03-06", 0, 0, 0],
       ]);
+
+      // Every machine at once: each keeps its own calendar, the plant's rows apply to all.
+      yield* sql`INSERT INTO calendar_days (machine_code, day, hours) VALUES (${m2}, '2033-03-03', 6)`;
+      const plant = yield* client.machineSchedule({
+        from: day("2033-03-03"),
+        to: day("2033-03-04"),
+      });
+      const capacity = (machineCode: string) =>
+        plant.days.filter((d) => d.machineCode === machineCode).map((d) => d.capacityHours);
+      expect(capacity(m1)).toEqual([8, 4]);
+      expect(capacity(m2)).toEqual([6, 8]);
+
       const tooLong = yield* client
         .machineSchedule({ machineCode: m1, from: day("2033-01-01"), to: day("2033-12-31") })
         .pipe(Effect.flip);
