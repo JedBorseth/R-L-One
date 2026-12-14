@@ -1,0 +1,41 @@
+import { expect, test } from "@playwright/test";
+import { STAFF_STATE } from "./auth.ts";
+import { rpc, testCode } from "./quotes-helpers.ts";
+
+test.use({ storageState: STAFF_STATE });
+
+test("sets, changes and removes a machine's day", async ({ page, request }) => {
+  // A ZZ machine and a day far ahead, so the plant's real calendar is never touched.
+  const code = testCode(6);
+  await rpc(request, "createMachine", { code, description: "ZZ calendar machine" });
+  const year = 2090 + Math.floor(Math.random() * 9);
+  const day = `${year}-03-${String(10 + Math.floor(Math.random() * 18)).padStart(2, "0")}`;
+
+  await page.goto(`/setup/calendar?machine=${code}&from=${year}-01-01&to=${year}-12-31`);
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Production calendar");
+  await expect(page.locator('[aria-busy="true"]')).toHaveCount(0);
+
+  await page.getByRole("button", { name: "Set a day" }).click();
+  const dialog = page.getByRole("dialog");
+  await expect(dialog.getByLabel("For")).toContainText(code);
+  await dialog.getByLabel("Day").fill(day);
+  await dialog.getByLabel("Hours").fill("0");
+  await dialog.getByLabel("Note").fill("ZZ shutdown");
+  await dialog.getByRole("button", { name: "Save day" }).click();
+  await expect(dialog).toBeHidden();
+
+  const row = page.getByRole("row").filter({ hasText: "ZZ shutdown" });
+  await expect(row).toContainText(code);
+  await expect(row).toContainText("Closed");
+
+  await row.getByRole("button", { name: "Change" }).click();
+  await dialog.getByLabel("Hours").fill("4.5");
+  await dialog.getByLabel("Note").fill("ZZ short day");
+  await dialog.getByRole("button", { name: "Save day" }).click();
+  await expect(dialog).toBeHidden();
+  const changed = page.getByRole("row").filter({ hasText: "ZZ short day" });
+  await expect(changed).toContainText("4.5");
+
+  await changed.getByRole("button", { name: "Remove" }).click();
+  await expect(changed).toHaveCount(0);
+});

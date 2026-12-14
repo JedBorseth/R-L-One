@@ -1,4 +1,5 @@
 import type { IsoDate } from "@rl-one/domain";
+import { calendarKey, machinesKey } from "@/rpc/setup";
 import { RlOneClient } from "@/rpc-client";
 
 /**
@@ -23,10 +24,18 @@ export const worksOrderQuery = (woNo: number) =>
 
 /** Planned operations and machine-day loads between two dates (at most 92 days). */
 export const machineScheduleQuery = (from: IsoDate, to: IsoDate) =>
-  RlOneClient.query("machineSchedule", { from, to }, { reactivityKeys: [productionKey] });
+  RlOneClient.query(
+    "machineSchedule",
+    { from, to },
+    { reactivityKeys: [productionKey, calendarKey, machinesKey] },
+  );
 
 /** Active machines, for names and board order on the schedule and for a job's route. */
-export const machinesAtom = RlOneClient.query("listMachines", {}, {});
+export const machinesAtom = RlOneClient.query(
+  "listMachines",
+  {},
+  { reactivityKeys: [machinesKey] },
+);
 
 export const bookProductionAtom = RlOneClient.mutation("bookProduction");
 export const bookToStockAtom = RlOneClient.mutation("bookToStock");
