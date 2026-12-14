@@ -11,6 +11,7 @@ import {
   NotFound,
   Paging,
   Positive,
+  PrintedAddress,
   RowId,
   UnknownReference,
   ValidationFailed,
@@ -81,8 +82,45 @@ export const InvoiceSummary = Schema.Struct({
 });
 export type InvoiceSummary = typeof InvoiceSummary.Type;
 
+/**
+ * One line of the tax summary a printed invoice shows. A combined tax code (GST + PST) gives
+ * one line per component; any other code one line of its own.
+ */
+export const InvoiceTax = Schema.Struct({
+  taxCode: Schema.NullOr(Schema.String),
+  /** "GST", "PST", or the tax code's description ("HST 13%"); "No tax" without a code. */
+  name: Schema.String,
+  ratePct: Schema.Number,
+  /** The goods the tax was charged on. */
+  goodsValue: Schema.Number,
+  taxValue: Schema.Number,
+  /** Registration number to print with it; empty when none is set. */
+  registrationNo: Schema.String,
+});
+export type InvoiceTax = typeof InvoiceTax.Type;
+
+/** A price unit as printed: "per 1,000" for THO, "lot" for a lot price. */
+export const InvoicePriceUnit = Schema.Struct({
+  code: Schema.String,
+  description: Schema.String,
+  /** Quantity one price covers; 0 = a lot price for the whole line. */
+  perValue: Schema.Number,
+});
+export type InvoicePriceUnit = typeof InvoicePriceUnit.Type;
+
 export const InvoiceDetail = Schema.Struct({
   ...InvoiceSummary.fields,
+  /** The customer's account address: the invoice is addressed here. */
+  invoiceAddress: PrintedAddress,
+  /** Where the goods went; null means the account address. */
+  deliveryAddress: Schema.NullOr(PrintedAddress),
+  paymentTerms: Schema.String,
+  /** The customer's own tax (exemption) number. */
+  customerTaxNumber: Schema.String,
+  /** Tax by tax code, split into components, for the printed summary. */
+  taxes: Schema.Array(InvoiceTax),
+  /** The price units the lines use. */
+  priceUnits: Schema.Array(InvoicePriceUnit),
   deliveryAddressId: Schema.NullOr(RowId),
   narrative: Schema.String,
   /** Credit notes: whether the goods come back (recorded only in Phase 1). */

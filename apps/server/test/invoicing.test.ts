@@ -49,6 +49,60 @@ const despatchInvoice = (customerCode: string) =>
   }).pipe(Effect.orDie);
 
 layer(testLayer(Layer.mergeAll(DespatchHandlers, InvoiceHandlers)))("invoice RPCs", (it) => {
+  it.effect("returns what the printed invoice shows: addresses, terms and GST and PST apart", () =>
+    Effect.gen(function* () {
+      const sql = yield* SqlClient.SqlClient;
+      const client = yield* RpcTest.makeClient(InvoiceRpcs);
+      const gstPst = yield* fixtures.referenceCode("tax_code", zz("TX"), {
+        ratePct: 12,
+        components: [
+          { name: "GST", ratePct: 5, registrationNo: "ZZ GST 1" },
+          { name: "PST", ratePct: 7, registrationNo: "ZZ PST 1" },
+        ],
+      });
+      const customerCode = yield* fixtures.customer(zz("C"), { taxCode: gstPst });
+      yield* sql`
+        UPDATE customers SET address_lines = ${["1 ZZ Street"]}, city = 'Testville',
+                             region = 'BC', postcode = 'V0V 0V0', payment_terms = 'Net 30',
+                             tax_number = 'ZZ-PST-9'
+        WHERE code = ${customerCode}
+      `;
+      const [site] = yield* sql`
+        INSERT INTO delivery_addresses (customer_code, number, name, address_lines, city, region)
+        VALUES (${customerCode}, 1, 'ZZ Yard', ${["9 ZZ Yard"]}, 'Othertown', 'BC')
+        RETURNING id
+      `.pipe(Effect.flatMap(decodeIds));
+      const created = yield* client.createManualInvoice({
+        customerCode,
+        deliveryAddressId: site!.id,
+        lines: [
+          { description: "Boxes", quantity: 2500, price: 400.01, priceUnitCode: "THO" },
+          { description: "Plates", quantity: 1, price: 99.99 },
+        ],
+      });
+      const invoice = yield* client.getInvoice({ invoiceNo: created.invoiceNo });
+      expect(invoice.invoiceAddress).toMatchObject({
+        lines: ["1 ZZ Street"],
+        city: "Testville",
+        region: "BC",
+      });
+      expect(invoice.deliveryAddress).toMatchObject({ name: "ZZ Yard", city: "Othertown" });
+      expect(invoice).toMatchObject({ paymentTerms: "Net 30", customerTaxNumber: "ZZ-PST-9" });
+      // 1000.03 + 99.99 = 1100.02 of goods; the 12% split 5:7 and adds up to the tax charged.
+      const [gst, pst] = invoice.taxes;
+      expect(invoice.taxes).toHaveLength(2);
+      expect(gst).toMatchObject({ name: "GST", ratePct: 5, goodsValue: 1100.02 });
+      expect(pst).toMatchObject({ name: "PST", ratePct: 7, registrationNo: "ZZ PST 1" });
+      expect(Math.round((gst!.taxValue + pst!.taxValue) * 100)).toBe(
+        Math.round(invoice.taxTotal * 100),
+      );
+      expect(gst!.taxValue).toBeCloseTo(55, 1);
+      expect(invoice.priceUnits.find((u) => u.code === "THO")?.perValue).toBe(1000);
+      // Reading it for printing leaves it pending.
+      expect(invoice.status).toBe("pending");
+    }),
+  );
+
   it.effect("creates a manual invoice with the customer's tax code by default", () =>
     Effect.gen(function* () {
       const client = yield* RpcTest.makeClient(InvoiceRpcs);

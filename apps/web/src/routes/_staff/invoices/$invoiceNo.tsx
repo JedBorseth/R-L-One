@@ -1,11 +1,13 @@
 import type { InvoiceLine, InvoiceSummary } from "@rl-one/domain";
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, Link } from "@tanstack/react-router";
+import { PrinterIcon } from "lucide-react";
 import { type Column, DataTable } from "@/components/data-table";
 import { DetailList } from "@/components/detail-list";
 import { CustomerLink, DespatchLink, InvoiceLink, OrderLink, PartLink } from "@/components/links";
 import { Page, ReadOnlyNote, Section } from "@/components/page";
 import { DetailPageSkeleton, ErrorMessage, QueryView } from "@/components/query-view";
 import { StatusBadge } from "@/components/status-badge";
+import { Button } from "@/components/ui/button";
 import { date, dateTime, label, money, price, qty, text } from "@/lib/format";
 import { RlOneClient } from "@/rpc-client";
 
@@ -84,6 +86,14 @@ function InvoiceDetailView({ invoiceNo }: { invoiceNo: number }) {
             </span>
           }
           description={inv.customerName}
+          actions={
+            <Button asChild>
+              <Link to="/invoices/$invoiceNo/print" params={{ invoiceNo: String(inv.invoiceNo) }}>
+                <PrinterIcon />
+                Print {label(inv.type).toLowerCase()}
+              </Link>
+            </Button>
+          }
         >
           <Section title="Totals">
             <DetailList

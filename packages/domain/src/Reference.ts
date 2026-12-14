@@ -47,8 +47,35 @@ export const UnitAttributes = Schema.Struct({
   perValue: NonNegative,
 });
 
-/** A sales or purchase tax rate. */
-export const TaxCodeAttributes = Schema.Struct({ ratePct: NonNegative });
+/** One tax inside a combined tax code, printed on its own line (GST and PST in BC). */
+export const TaxComponent = Schema.Struct({
+  /** Printed name: "GST", "PST". */
+  name: Schema.NonEmptyString,
+  ratePct: NonNegative,
+  /** The registration number printed with it, e.g. the GST/HST business number. */
+  registrationNo: Schema.optionalKey(Schema.String),
+});
+export type TaxComponent = typeof TaxComponent.Type;
+
+/**
+ * A sales or purchase tax rate. A combined code (GST + PST) lists its `components`, whose
+ * rates add up to `ratePct`; invoices print each component's tax on its own line.
+ */
+export const TaxCodeAttributes = Schema.Struct({
+  ratePct: NonNegative,
+  /** Printed under the tax on invoices, when the code is not split into components. */
+  registrationNo: Schema.optionalKey(Schema.String),
+  components: Schema.optionalKey(Schema.Array(TaxComponent).check(Schema.isMaxLength(3))),
+}).check(
+  Schema.makeFilter((a) =>
+    a.components === undefined ||
+    a.components.length === 0 ||
+    Math.abs(a.components.reduce((sum, c) => sum + c.ratePct, 0) - a.ratePct) < 1e-9
+      ? undefined
+      : { path: ["components"], issue: "the components' rates must add up to ratePct" },
+  ),
+);
+export type TaxCodeAttributes = typeof TaxCodeAttributes.Type;
 
 /** A customer classification with its target margin range. */
 export const ClassificationAttributes = Schema.Struct({

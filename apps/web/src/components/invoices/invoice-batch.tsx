@@ -1,9 +1,10 @@
 import { useAtomSet } from "@effect/atom-react";
 import type { InvoiceSummary } from "@rl-one/domain";
+import { Link } from "@tanstack/react-router";
 import * as Cause from "effect/Cause";
 import * as Exit from "effect/Exit";
 import * as Option from "effect/Option";
-import { BookCheckIcon, Loader2Icon, SendIcon, XIcon } from "lucide-react";
+import { BookCheckIcon, Loader2Icon, PrinterIcon, SendIcon, XIcon } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { Code } from "@/components/app/page";
@@ -96,6 +97,12 @@ export function InvoiceBatchBar({
           {toPost.length > 0 && toPost.length !== selected.length && (
             <span className="text-muted-foreground tabular">({toPost.length})</span>
           )}
+        </Button>
+        <Button size="sm" variant="ghost" asChild>
+          <Link to="/invoices/print" search={{ nos: selected.map((r) => r.invoiceNo).join(",") }}>
+            <PrinterIcon />
+            Print
+          </Link>
         </Button>
         <Separator orientation="vertical" className="mx-1 h-5" />
         <Button

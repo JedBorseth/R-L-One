@@ -12,12 +12,12 @@ staff screen), `e2e` (a browser test), `done` (browser-tested with no gaps left)
 | | Programs | Share of in scope |
 | --- | ---: | ---: |
 | In scope (not `wont-build`) | 192 of 192 | |
-| Has an API | 88 | 46% |
-| Has a screen | 81 | 42% |
-| Browser-tested | 68 | 35% |
+| Has an API | 90 | 47% |
+| Has a screen | 83 | 43% |
+| Browser-tested | 70 | 36% |
 | Done | 13 | 7% |
 
-Plans: `phase-1` 87, `later` 100, `open` 5, `wont-build` 0.
+Plans: `phase-1` 89, `later` 98, `open` 5, `wont-build` 0.
 
 ## sales
 
@@ -181,15 +181,15 @@ Plans: `phase-1` 87, `later` 100, `open` 5, `wont-build` 0.
 | `SOPe002` | Invoice/Credit Notes | `phase-1` | `e2e` | 2 | Invoice detail lacks haulier, gross and net weight, volume, stillages and despatch date ('Despatched On').; Invoice lines have no plussage or discount fields, though the screen and the proposed data model have both.; `listInvoices` cannot filter by sales order, part or invoice number range as the SERdeinvc lookup does.; The customer PO of an issued invoice cannot be edited (`CustOrder`) (left for later). |
 | `PCKe013` | Invoices Not Updated | `phase-1` | `e2e` | 2 | `listInvoices` returns no total of all issued, unposted invoices (`totinvval`).; Invoices carry no accounting period, so posting cannot be limited to the current period ('Only Update Where Period Matches') (left for later).; Posting produces no export file for the accounting system (`OPT=sage`); `markInvoicesPosted` only records a reference (left for later). |
 | `PCKt021` | Approve Proformas | `later` | `none` | 0 | Pro-forma orders and their approval are left for later; the pro-forma module is off at RL (docs/api-phase-1.md, Sales). |
-| `SOPp016` | Print Invoice Batch / Print Invoices | `later` | `none` | 0 | Documents are left for later: Phase 1 stores the data each document prints; rendering PDFs and labels and sending email come later (docs/api-phase-1.md). issueInvoices records the step (PCKm012). |
-| `PCKm012` | Print Invoices | `phase-1` | `e2e` | 3 | `issueInvoices` cannot set the invoice date when invoices are issued ('Leave blank to use Despatch Date').; Invoice summaries lack the customer email the invoice goes to, the item count and a separate charge value (goods vs charges).; Pending invoices cannot be sorted by customer or by despatch number (`invseq`); the list order is fixed.; Issuing invoices neither renders the invoice PDF nor emails it to customers with `emailInvoices` set (left for later). |
+| `SOPp016` | Print Invoice Batch / Print Invoices | `phase-1` | `e2e` | 3 | Invoices to print are picked on the invoices list; there is no batch by invoice number range and date.; Printing does not email invoices to customers with `emailInvoices` set (left for later).; Invoices show RL Packaging's name but no company address: RL One keeps no company settings. Tax registration numbers come from the tax codes. |
+| `PCKm012` | Print Invoices | `phase-1` | `e2e` | 3 | `issueInvoices` cannot set the invoice date when invoices are issued ('Leave blank to use Despatch Date').; Invoice summaries lack the customer email the invoice goes to, the item count and a separate charge value (goods vs charges).; Pending invoices cannot be sorted by customer or by despatch number (`invseq`); the list order is fixed.; Issuing invoices does not email them to customers with `emailInvoices` set (left for later); the invoice prints from the browser on its own. |
 | `PCKt007` | Create Manual Invoice | `phase-1` | `api` | 2 | A manual invoice cannot also despatch, i.e. issue stock from pallets with 'Invoice Only?' unticked.; A manual invoice cannot be linked to one of our sales orders ('our order no', ValidateOrder); `salesOrderNo` is always null.; Haulier and note number are not captured on a manual invoice.; A line's price is not defaulted from the spec's quantity break or the customer price when a part is given; it must always be keyed.; Cost price is neither defaulted from the part nor required when the part has none ('ENTER COST PRICE'); it silently defaults to 0. |
 | `SAGESOPs001` | Update Invoices | `later` | `none` | 0 | Accounting integration is left for later: which accounting system and file format is still an open question for the owner (docs/api-phase-1.md). markInvoicesPosted records the hand-off (PCKe013). |
-| `PCKt013` | Create Manual Credit | `phase-1` | `api` | 2 | Only quantity credits at the invoiced price are possible: a credit cannot carry its own price (`PCKt013a` price), e.g. for an overcharge.; 'Return Goods' is only recorded: no stock goes back to a bin or pallet (`PCKt013a.bin`).; A credit note cannot take its own credit reference (`creditref`) or customer PO; it copies the invoice's PO.; The credit note document (PDF) cannot be printed (left for later). |
+| `PCKt013` | Create Manual Credit | `phase-1` | `api` | 2 | Only quantity credits at the invoiced price are possible: a credit cannot carry its own price (`PCKt013a` price), e.g. for an overcharge.; 'Return Goods' is only recorded: no stock goes back to a bin or pallet (`PCKt013a.bin`).; A credit note cannot take its own credit reference (`creditref`) or customer PO; it copies the invoice's PO. |
 | `SAGESOPs008` | Update Credit Notes | `later` | `none` | 0 | Accounting integration is left for later: which accounting system and file format is still an open question for the owner (docs/api-phase-1.md). |
 | `PCKt017` | Allocate PO Invoice | `later` | `none` | 0 | Supplier invoice matching and posting are left for later (docs/api-phase-1.md, Purchasing and stock). |
 | `SAGEpops001` | Update PO Invoice to Sage | `later` | `none` | 0 | Supplier invoice matching and posting are left for later. Accounting integration is left for later: which accounting system and file format is still an open question for the owner (docs/api-phase-1.md). |
-| `SOPp043` | Reprint Invoices | `later` | `none` | 0 | Documents are left for later: Phase 1 stores the data each document prints; rendering PDFs and labels and sending email come later (docs/api-phase-1.md). |
+| `SOPp043` | Reprint Invoices | `phase-1` | `e2e` | 2 | Reprints are picked on the invoices list, not by an invoice number range; they are rendered again from the stored invoice and are not marked 'Copy'. |
 | `PCKp066` | Unallocated Purchase Receipts | `later` | `none` | 0 | Supplier invoice matching is left for later (docs/api-phase-1.md, Purchasing and stock). |
 | `PCKs013` | Export Invoice Details | `later` | `none` | 0 | Accounting integration is left for later: which accounting system and file format is still an open question for the owner (docs/api-phase-1.md). |
 | `PCKs017` | Override Credit Check | `later` | `none` | 0 | The accounting calendar, period end and credit-check override are left for later (docs/api-phase-1.md). |
