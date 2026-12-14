@@ -707,8 +707,12 @@
         "apps/web/src/routes/_staff/samples.tsx"
       ],
       "gaps": [
-        "Samples are listed but cannot be requested or answered on screen (API only).",
-        "A sample request cannot be changed after it is created (due date, quantity, notes): there are only create and reply RPCs."
+        "A sample request cannot be changed after it is created (due date, quantity, notes): there are only create and reply RPCs.",
+        "The samples list does not show each spec's customer reference, style, grade and size, as the OrderlineBOX list does."
+      ],
+      "notes": "Staff request a sample and record the customer's reply from the samples list and from the Samples panel on a spec's page (the spec's samples sub-screen, PCKt001x).",
+      "e2e": [
+        "apps/e2e/tests/samples.spec.ts"
       ]
     },
     "PCKe002": {

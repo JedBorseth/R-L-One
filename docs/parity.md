@@ -14,7 +14,7 @@ staff screen), `e2e` (a browser test), `done` (browser-tested with no gaps left)
 | In scope (not `wont-build`) | 192 of 192 | |
 | Has an API | 90 | 47% |
 | Has a screen | 83 | 43% |
-| Browser-tested | 70 | 36% |
+| Browser-tested | 71 | 37% |
 | Done | 13 | 7% |
 
 Plans: `phase-1` 89, `later` 98, `open` 5, `wont-build` 0.
@@ -58,7 +58,7 @@ Plans: `phase-1` 89, `later` 98, `open` 5, `wont-build` 0.
 | `PCKe027` | Search Specifications By Size | `phase-1` | `ui` | 1 |  |
 | `PCKe021` | Forme List | `later` | `none` | 0 | The origination / tooling register (formes, stereos) is left for later (docs/api-phase-1.md, Estimating). |
 | `PCKe022` | Stereo List | `later` | `none` | 0 | The origination / tooling register (formes, stereos) is left for later (docs/api-phase-1.md, Estimating). |
-| `PCKe023` | Samples List | `phase-1` | `ui` | 3 | Samples are listed but cannot be requested or answered on screen (API only).; A sample request cannot be changed after it is created (due date, quantity, notes): there are only create and reply RPCs. |
+| `PCKe023` | Samples List | `phase-1` | `e2e` | 3 | A sample request cannot be changed after it is created (due date, quantity, notes): there are only create and reply RPCs.; The samples list does not show each spec's customer reference, style, grade and size, as the OrderlineBOX list does. |
 | `PCKt015` | Approve Prices | `phase-1` | `ui` | 3 | The unapproved specs queue is listed but prices cannot be approved on screen (setSpecQtyBreaks and setSpecStatus are API only).; Anyone signed in can approve prices; approval is not limited to permitted users (PCKs026) (left for later).; Approval queue rows (SpecSummary) have no blank size, which PCKt015 shows. |
 | `PCKp004` | Quotations | `phase-1` | `e2e` | 16 | A quotation is printed from the browser; no PDF is stored and it cannot be emailed from RL One with a log (PCKz002).; Printing does not record a printed quotation; staff mark the quote sent.; Quote approvers are set by staff email in quoting settings; approval is not tied to permitted users (PCKs026). |
 | `PCKp031` | Approved Quotations (Batch) | `phase-1` | `ui` | 2 | Batch-printed quotations cannot be emailed from RL One. |

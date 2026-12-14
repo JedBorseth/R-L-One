@@ -1,0 +1,609 @@
+import { useAtomSet, useAtomValue } from "@effect/atom-react";
+import {
+  IsoDate,
+  type SpecSample,
+  type SpecSummary,
+  type SpecVersionSummary,
+} from "@rl-one/domain";
+import * as Exit from "effect/Exit";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
+import * as Schema from "effect/Schema";
+import {
+  AlertCircleIcon,
+  CheckIcon,
+  ChevronsUpDownIcon,
+  PackageCheckIcon,
+  PackageXIcon,
+} from "lucide-react";
+import { type ReactNode, useEffect, useState } from "react";
+import { toast } from "sonner";
+import { useAppForm } from "@/components/form";
+import { Button } from "@/components/ui/button";
+import {
+  Command,
+  CommandEmpty,
+  CommandGroup,
+  CommandInput,
+  CommandItem,
+  CommandList,
+} from "@/components/ui/command";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import { Field, FieldError, FieldLabel } from "@/components/ui/field";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
+import { describeExit } from "@/lib/errors";
+import { date, formatInteger, todayIso } from "@/lib/format";
+import { cn } from "@/lib/utils";
+import {
+  createSpecSampleMutation,
+  replySpecSampleMutation,
+  specQuery,
+  specSamplesKey,
+  specSearchQuery,
+} from "@/rpc/specs";
+import { formatDimensions } from "./spec-format";
+
+const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
+const toIsoDate = Schema.decodeUnknownSync(IsoDate);
+
+function ServerError({ message }: { readonly message: string | null }) {
+  if (!message) return null;
+  return (
+    <div
+      role="alert"
+      className="bg-critical-soft text-critical-ink flex items-start gap-2 rounded-lg px-3 py-2.5 text-sm"
+    >
+      <AlertCircleIcon className="mt-0.5 size-4 shrink-0" />
+      {message}
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------------------------------
+// New sample request
+
+const SampleRequestForm = Schema.Struct({
+  specNo: Schema.Number.check(Schema.isGreaterThan(0, { message: "Choose a spec" })),
+  versionNo: Schema.String,
+  quantity: Schema.UndefinedOr(
+    Schema.Number.check(
+      Schema.isInt({ message: "Whole samples only" }),
+      Schema.isGreaterThanOrEqualTo(0, { message: "Can't be negative" }),
+    ),
+  ),
+  requestedBy: Schema.String,
+  requestedOn: Schema.String.check(
+    Schema.isPattern(ISO_DATE, { message: "Pick the date it was asked for" }),
+  ),
+  dueOn: Schema.String.check(Schema.isPattern(/^$|^\d{4}-\d{2}-\d{2}$/)),
+  notes: Schema.String,
+});
+
+interface SampleRequestValues {
+  specNo: number;
+  versionNo: string;
+  quantity: number | undefined;
+  requestedBy: string;
+  requestedOn: string;
+  dueOn: string;
+  notes: string;
+}
+
+/** The spec a request is for when the dialog opens from the spec's own page. */
+export interface SampleSpec {
+  readonly specNo: number;
+  readonly versionNo: number;
+  readonly versions: ReadonlyArray<SpecVersionSummary>;
+}
+
+/**
+ * Log that a customer asked for a sample of a spec version. With `spec` the spec is fixed;
+ * without, staff search for it.
+ */
+export function NewSampleDialog({
+  open,
+  onOpenChange,
+  spec,
+}: {
+  readonly open: boolean;
+  readonly onOpenChange: (open: boolean) => void;
+  readonly spec?: SampleSpec | undefined;
+}) {
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className="sm:max-w-lg">
+        {open && <NewSampleForm spec={spec} onDone={() => onOpenChange(false)} />}
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+function NewSampleForm({
+  spec,
+  onDone,
+}: {
+  readonly spec: SampleSpec | undefined;
+  readonly onDone: () => void;
+}) {
+  const create = useAtomSet(createSpecSampleMutation, { mode: "promiseExit" });
+  const [serverError, setServerError] = useState<string | null>(null);
+  const [picked, setPicked] = useState<SpecSummary | null>(null);
+
+  const defaultValues: SampleRequestValues = {
+    specNo: spec?.specNo ?? 0,
+    versionNo: spec ? String(spec.versionNo) : "",
+    quantity: undefined,
+    requestedBy: "",
+    requestedOn: todayIso(),
+    dueOn: "",
+    notes: "",
+  };
+
+  const form = useSampleRequestForm(defaultValues, async (value) => {
+    setServerError(null);
+    if (value.dueOn && value.dueOn < value.requestedOn) {
+      setServerError("The due date is before the date the sample was asked for.");
+      return;
+    }
+    const requestedBy = value.requestedBy.trim();
+    const notes = value.notes.trim();
+    const exit = await create({
+      payload: {
+        specNo: value.specNo,
+        ...(value.versionNo ? { versionNo: Number(value.versionNo) } : {}),
+        requestedOn: toIsoDate(value.requestedOn),
+        ...(value.dueOn ? { dueOn: toIsoDate(value.dueOn) } : {}),
+        ...(value.quantity !== undefined ? { quantity: value.quantity } : {}),
+        ...(requestedBy ? { requestedBy } : {}),
+        ...(notes ? { notes } : {}),
+      },
+      reactivityKeys: [specSamplesKey],
+    });
+    if (Exit.isSuccess(exit)) {
+      toast.success(`Sample ${exit.value.sampleNo} requested`, {
+        description: `Spec ${exit.value.specNo} version ${exit.value.versionNo}`,
+      });
+      onDone();
+      return;
+    }
+    setServerError(describeExit(exit));
+  });
+
+  return (
+    <form
+      noValidate
+      onSubmit={(e) => {
+        e.preventDefault();
+        void form.handleSubmit();
+      }}
+      className="grid gap-5"
+    >
+      <DialogHeader>
+        <DialogTitle>New sample request</DialogTitle>
+        <DialogDescription>
+          {spec
+            ? `A sample of spec ${spec.specNo} for the customer to approve or reject.`
+            : "A sample of a spec for the customer to approve or reject."}
+        </DialogDescription>
+      </DialogHeader>
+
+      <div className="grid gap-4 sm:grid-cols-2">
+        {spec ? (
+          <VersionSelect form={form} versions={spec.versions} className="sm:col-span-2" />
+        ) : (
+          <>
+            <form.Field name="specNo">
+              {(field) => {
+                const invalid = field.state.meta.isTouched && field.state.meta.errors.length > 0;
+                return (
+                  <Field data-invalid={invalid || undefined} className="sm:col-span-2">
+                    <FieldLabel htmlFor="sample-spec">Spec</FieldLabel>
+                    <SpecPicker
+                      id="sample-spec"
+                      value={picked}
+                      onChange={(s) => {
+                        setPicked(s);
+                        field.handleChange(s.specNo);
+                        field.handleBlur();
+                        form.setFieldValue("versionNo", String(s.versionNo));
+                      }}
+                    />
+                    {invalid && <FieldError>Choose a spec</FieldError>}
+                  </Field>
+                );
+              }}
+            </form.Field>
+            {picked && <PickedVersionSelect form={form} specNo={picked.specNo} />}
+          </>
+        )}
+        <form.AppField name="quantity">
+          {(f) => <f.NumberField label="Quantity" min={0} step={1} placeholder="0" />}
+        </form.AppField>
+        <form.AppField name="requestedBy">
+          {(f) => (
+            <f.TextField label="Requested by" placeholder="Who asked for it" autoComplete="off" />
+          )}
+        </form.AppField>
+        <form.AppField name="requestedOn">
+          {(f) => <f.TextField label="Requested on" type="date" />}
+        </form.AppField>
+        <form.AppField name="dueOn">{(f) => <f.TextField label="Due" type="date" />}</form.AppField>
+        <form.AppField name="notes">
+          {(f) => (
+            <f.TextareaField
+              label="Notes"
+              rows={2}
+              className="sm:col-span-2"
+              placeholder="e.g. Two plain, one printed, for a trial pack"
+            />
+          )}
+        </form.AppField>
+      </div>
+
+      <ServerError message={serverError} />
+
+      <DialogFooter>
+        <Button type="button" variant="ghost" onClick={onDone}>
+          Cancel
+        </Button>
+        <form.AppForm>
+          <form.SubmitButton>Request sample</form.SubmitButton>
+        </form.AppForm>
+      </DialogFooter>
+    </form>
+  );
+}
+
+function useSampleRequestForm(
+  defaultValues: SampleRequestValues,
+  onSubmit: (value: SampleRequestValues) => Promise<void>,
+) {
+  return useAppForm({
+    defaultValues,
+    validators: { onChange: Schema.toStandardSchemaV1(SampleRequestForm) },
+    onSubmit: ({ value }) => onSubmit(value),
+  });
+}
+
+type SampleForm = ReturnType<typeof useSampleRequestForm>;
+
+function VersionSelect({
+  form,
+  versions,
+  className,
+}: {
+  readonly form: SampleForm;
+  readonly versions: ReadonlyArray<SpecVersionSummary>;
+  readonly className?: string;
+}) {
+  const options = [...versions]
+    .sort((a, b) => b.versionNo - a.versionNo)
+    .map((v) => ({
+      value: String(v.versionNo),
+      label: `Version ${v.versionNo}${v.versionReason ? ` · ${v.versionReason}` : ""}`,
+    }));
+  return (
+    <form.AppField name="versionNo">
+      {(f) => (
+        <f.SelectField
+          label="Version"
+          placeholder="Latest"
+          options={options}
+          className={className}
+        />
+      )}
+    </form.AppField>
+  );
+}
+
+function PickedVersionSelect({
+  form,
+  specNo,
+}: {
+  readonly form: SampleForm;
+  readonly specNo: number;
+}) {
+  const result = useAtomValue(specQuery(specNo));
+  const versions = AsyncResult.isSuccess(result) ? result.value.versions : [];
+  if (versions.length <= 1) return null;
+  return <VersionSelect form={form} versions={versions} className="sm:col-span-2" />;
+}
+
+/** Search the spec catalogue by number, customer reference or description. */
+function SpecPicker({
+  id,
+  value,
+  onChange,
+}: {
+  readonly id?: string;
+  readonly value: SpecSummary | null;
+  readonly onChange: (spec: SpecSummary) => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const [draft, setDraft] = useState("");
+  const [search, setSearch] = useState("");
+  useEffect(() => {
+    const timer = setTimeout(() => setSearch(draft.trim()), 250);
+    return () => clearTimeout(timer);
+  }, [draft]);
+  const result = useAtomValue(specSearchQuery(search));
+  const rows = AsyncResult.isSuccess(result) ? result.value : [];
+  return (
+    <Popover open={open} onOpenChange={setOpen}>
+      <PopoverTrigger asChild>
+        <Button
+          id={id}
+          type="button"
+          variant="outline"
+          role="combobox"
+          aria-expanded={open}
+          className="h-auto min-h-9 w-full justify-between px-3 py-1.5 font-normal"
+        >
+          {value ? (
+            <span className="flex min-w-0 items-baseline gap-2">
+              <span className="font-mono text-[12.5px] font-medium">{value.specNo}</span>
+              <span className="text-muted-foreground truncate text-sm">
+                {value.customerName} · {value.description || value.customerRef}
+              </span>
+            </span>
+          ) : (
+            <span className="text-muted-foreground">Choose a spec…</span>
+          )}
+          <ChevronsUpDownIcon className="text-muted-foreground size-4 shrink-0" />
+        </Button>
+      </PopoverTrigger>
+      <PopoverContent className="w-(--radix-popover-trigger-width) min-w-80 p-0" align="start">
+        <Command shouldFilter={false}>
+          <CommandInput
+            placeholder="Spec no., customer ref or description…"
+            value={draft}
+            onValueChange={setDraft}
+          />
+          <CommandList>
+            <CommandEmpty>
+              {AsyncResult.isSuccess(result) ? "No specs match." : "Searching…"}
+            </CommandEmpty>
+            <CommandGroup>
+              {rows.map((s) => (
+                <CommandItem
+                  key={s.specNo}
+                  value={String(s.specNo)}
+                  onSelect={() => {
+                    onChange(s);
+                    setOpen(false);
+                  }}
+                >
+                  <CheckIcon
+                    className={cn(
+                      "size-4",
+                      s.specNo === value?.specNo ? "opacity-100" : "opacity-0",
+                    )}
+                  />
+                  <span className="font-mono text-[12.5px] font-medium">{s.specNo}</span>
+                  <span className="min-w-0 flex-1 truncate">
+                    {s.description || s.customerRef || "—"}
+                    <span className="text-muted-foreground ml-2 text-xs">
+                      {formatDimensions(s.length16ths, s.width16ths, s.depth16ths)}
+                    </span>
+                  </span>
+                  <span className="text-muted-foreground font-mono text-[11.5px]">
+                    {s.customerCode}
+                  </span>
+                </CommandItem>
+              ))}
+            </CommandGroup>
+          </CommandList>
+        </Command>
+      </PopoverContent>
+    </Popover>
+  );
+}
+
+// ---------------------------------------------------------------------------------------
+// Reply
+
+const SampleReplyForm = Schema.Struct({
+  status: Schema.String.check(
+    Schema.isPattern(/^(approved|rejected)$/, { message: "Choose approved or rejected" }),
+  ),
+  repliedBy: Schema.String,
+  repliedOn: Schema.String.check(
+    Schema.isPattern(ISO_DATE, { message: "Pick the date the customer replied" }),
+  ),
+  replyNotes: Schema.String,
+});
+
+/** Record whether the customer approved or rejected a pending sample. */
+export function SampleReplyDialog({
+  sample,
+  onOpenChange,
+}: {
+  readonly sample: SpecSample | null;
+  readonly onOpenChange: (open: boolean) => void;
+}) {
+  return (
+    <Dialog open={sample !== null} onOpenChange={onOpenChange}>
+      <DialogContent className="sm:max-w-lg">
+        {sample && <SampleReplyFields sample={sample} onDone={() => onOpenChange(false)} />}
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+function SampleReplyFields({
+  sample,
+  onDone,
+}: {
+  readonly sample: SpecSample;
+  readonly onDone: () => void;
+}) {
+  const reply = useAtomSet(replySpecSampleMutation, { mode: "promiseExit" });
+  const [serverError, setServerError] = useState<string | null>(null);
+  const form = useAppForm({
+    defaultValues: {
+      status: "",
+      repliedBy: "",
+      repliedOn: todayIso(),
+      replyNotes: "",
+    },
+    validators: { onChange: Schema.toStandardSchemaV1(SampleReplyForm) },
+    onSubmit: async ({ value }) => {
+      setServerError(null);
+      if (value.status !== "approved" && value.status !== "rejected") return;
+      if (value.repliedOn < sample.requestedOn) {
+        setServerError("The reply date is before the sample was asked for.");
+        return;
+      }
+      const repliedBy = value.repliedBy.trim();
+      const replyNotes = value.replyNotes.trim();
+      const exit = await reply({
+        payload: {
+          id: sample.id,
+          status: value.status,
+          repliedOn: toIsoDate(value.repliedOn),
+          ...(repliedBy ? { repliedBy } : {}),
+          ...(replyNotes ? { replyNotes } : {}),
+        },
+        reactivityKeys: [specSamplesKey],
+      });
+      if (Exit.isSuccess(exit)) {
+        toast.success(`Sample ${exit.value.sampleNo} ${exit.value.status}`, {
+          description: `Spec ${exit.value.specNo} version ${exit.value.versionNo}`,
+        });
+        onDone();
+        return;
+      }
+      setServerError(describeExit(exit));
+    },
+  });
+
+  return (
+    <form
+      noValidate
+      onSubmit={(e) => {
+        e.preventDefault();
+        void form.handleSubmit();
+      }}
+      className="grid gap-5"
+    >
+      <DialogHeader>
+        <DialogTitle>Record reply</DialogTitle>
+        <DialogDescription>
+          Sample {sample.sampleNo} of spec {sample.specNo} version {sample.versionNo}
+          {sample.quantity > 0 ? ` (${formatInteger(sample.quantity)} off)` : ""}, requested{" "}
+          {date(sample.requestedOn)}.
+        </DialogDescription>
+      </DialogHeader>
+
+      <div className="grid gap-4 sm:grid-cols-2">
+        <form.Field name="status">
+          {(field) => {
+            const invalid = field.state.meta.isTouched && field.state.meta.errors.length > 0;
+            return (
+              <Field data-invalid={invalid || undefined} className="sm:col-span-2">
+                <FieldLabel>Customer's answer</FieldLabel>
+                <ToggleGroup
+                  type="single"
+                  variant="outline"
+                  className="w-full"
+                  value={field.state.value}
+                  onValueChange={(v) => {
+                    if (v) field.handleChange(v);
+                    field.handleBlur();
+                  }}
+                >
+                  <ReplyOption value="approved" icon={<PackageCheckIcon />}>
+                    Approved
+                  </ReplyOption>
+                  <ReplyOption value="rejected" icon={<PackageXIcon />}>
+                    Rejected
+                  </ReplyOption>
+                </ToggleGroup>
+                {invalid && <FieldError>Choose approved or rejected</FieldError>}
+              </Field>
+            );
+          }}
+        </form.Field>
+        <form.AppField name="repliedBy">
+          {(f) => (
+            <f.TextField
+              label="Approved or rejected by"
+              placeholder="Who replied"
+              autoComplete="off"
+            />
+          )}
+        </form.AppField>
+        <form.AppField name="repliedOn">
+          {(f) => <f.TextField label="Replied on" type="date" />}
+        </form.AppField>
+        <form.AppField name="replyNotes">
+          {(f) => (
+            <f.TextareaField
+              label="Notes"
+              rows={2}
+              className="sm:col-span-2"
+              placeholder="e.g. Flaps too short, needs 1/4 in. more"
+            />
+          )}
+        </form.AppField>
+      </div>
+
+      <ServerError message={serverError} />
+
+      <DialogFooter>
+        <Button type="button" variant="ghost" onClick={onDone}>
+          Cancel
+        </Button>
+        <form.AppForm>
+          <form.SubmitButton>Save reply</form.SubmitButton>
+        </form.AppForm>
+      </DialogFooter>
+    </form>
+  );
+}
+
+function ReplyOption({
+  value,
+  icon,
+  children,
+}: {
+  readonly value: string;
+  readonly icon: ReactNode;
+  readonly children: ReactNode;
+}) {
+  return (
+    <ToggleGroupItem value={value} className="flex-1">
+      {icon}
+      {children}
+    </ToggleGroupItem>
+  );
+}
+
+/** The "Record reply" button in a samples table; only pending samples can be answered. */
+export function RecordReplyButton({
+  sample,
+  onClick,
+}: {
+  readonly sample: SpecSample;
+  readonly onClick: (sample: SpecSample) => void;
+}) {
+  return (
+    <Button
+      type="button"
+      variant="outline"
+      size="sm"
+      className="h-7"
+      onClick={() => onClick(sample)}
+      aria-label={`Record reply to sample ${sample.sampleNo} of spec ${sample.specNo}`}
+    >
+      Record reply
+    </Button>
+  );
+}

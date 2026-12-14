@@ -1,14 +1,22 @@
 import { type SpecSample, SpecSampleStatus } from "@rl-one/domain";
 import { createFileRoute } from "@tanstack/react-router";
 import * as Schema from "effect/Schema";
+import { PlusIcon } from "lucide-react";
+import { useState } from "react";
 import { type Column, DataTable } from "@/components/data-table";
 import { FilterBar, SearchFilter, SelectFilter } from "@/components/filters";
 import { CustomerLink, SpecLink } from "@/components/links";
 import { Page, Section } from "@/components/page";
 import { QueryView } from "@/components/query-view";
+import {
+  NewSampleDialog,
+  RecordReplyButton,
+  SampleReplyDialog,
+} from "@/components/specs/sample-dialogs";
 import { StatusBadge } from "@/components/status-badge";
+import { Button } from "@/components/ui/button";
 import { date, qty, text } from "@/lib/format";
-import { RlOneClient } from "@/rpc-client";
+import { specSamplesQuery } from "@/rpc/specs";
 
 const LIMIT = 200;
 
@@ -22,7 +30,9 @@ export const Route = createFileRoute("/_staff/samples")({
   component: SamplesPage,
 });
 
-const columns: ReadonlyArray<Column<SpecSample>> = [
+const sampleColumns = (
+  onReply: (sample: SpecSample) => void,
+): ReadonlyArray<Column<SpecSample>> => [
   { header: "Spec", cell: (s) => <SpecLink specNo={s.specNo} versionNo={s.versionNo} /> },
   { header: "Sample", cell: (s) => s.sampleNo, numeric: true },
   { header: "Customer", cell: (s) => <CustomerLink code={s.customerCode} /> },
@@ -33,7 +43,13 @@ const columns: ReadonlyArray<Column<SpecSample>> = [
   {
     header: "Reply",
     cell: (s) =>
-      s.repliedOn ? `${date(s.repliedOn)} · ${text(s.repliedBy)}: ${text(s.replyNotes)}` : "—",
+      s.status === "pending" ? (
+        <RecordReplyButton sample={s} onClick={onReply} />
+      ) : s.repliedOn ? (
+        `${date(s.repliedOn)} · ${text(s.repliedBy)}: ${text(s.replyNotes)}`
+      ) : (
+        "—"
+      ),
     className: "max-w-sm whitespace-normal",
   },
 ];
@@ -44,14 +60,29 @@ function SamplesPage() {
   const setSearch = (patch: Partial<typeof search>) =>
     navigate({ search: (prev) => ({ ...prev, ...patch }), replace: true });
 
-  const atom = RlOneClient.query("listSpecSamples", {
+  const [creating, setCreating] = useState(false);
+  const [replying, setReplying] = useState<SpecSample | null>(null);
+  const columns = sampleColumns(setReplying);
+
+  const atom = specSamplesQuery({
     ...(search.status ? { status: search.status } : {}),
     ...(search.customer ? { customerCode: search.customer.toUpperCase() } : {}),
     limit: LIMIT,
   });
 
   return (
-    <Page title="Samples" description="Sample requests and the customer's reply to each.">
+    <Page
+      title="Samples"
+      description="Sample requests and the customer's reply to each."
+      actions={
+        <Button onClick={() => setCreating(true)}>
+          <PlusIcon />
+          New sample request
+        </Button>
+      }
+    >
+      <NewSampleDialog open={creating} onOpenChange={setCreating} />
+      <SampleReplyDialog sample={replying} onOpenChange={(open) => !open && setReplying(null)} />
       <Section title="Sample requests">
         <div className="space-y-4">
           <FilterBar>
