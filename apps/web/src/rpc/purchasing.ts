@@ -49,3 +49,12 @@ export const rollNeedsAtom = (
   );
 
 export const raiseRollPurchaseOrderAtom = RlOneClient.mutation("raiseRollPurchaseOrder");
+
+/** Jobs that need board sheets, each with the board PO line RL One proposes. */
+export const jobBoardProposalsAtom = RlOneClient.query(
+  "listJobBoardProposals",
+  {},
+  { reactivityKeys: [purchasingKey] },
+);
+
+export const raiseJobBoardPurchaseOrdersAtom = RlOneClient.mutation("raiseJobBoardPurchaseOrders");

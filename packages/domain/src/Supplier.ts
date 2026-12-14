@@ -10,6 +10,7 @@ import {
   AlreadyExists,
   Code,
   InvalidState,
+  NonNegative,
   NotFound,
   Paging,
   RowId,
@@ -36,6 +37,12 @@ export class Supplier extends Schema.Class<Supplier>("Supplier")({
   taxCode: Schema.NullOr(Code),
   /** An outwork contractor (outside processes). */
   isOutworker: Schema.Boolean,
+  /** Board orders: the supplier's order minimum in MSF (default 5). */
+  boardMinMsf: Schema.Number,
+  /** Board orders: the charge for an order under the minimum, $ per order; null = not known. */
+  boardSmallOrderPremium: Schema.NullOr(Schema.Number),
+  /** Board orders: how far the supplier may ship over or under the quantity, % (default 10). */
+  boardTolerancePct: Schema.Number,
   notes: Schema.String,
   inactive: Schema.Boolean,
   createdAt: Schema.Date,
@@ -53,6 +60,11 @@ const SupplierFields = {
   currencyCode: Schema.optionalKey(Code),
   taxCode: Schema.optionalKey(Schema.NullOr(Code)),
   isOutworker: Schema.optionalKey(Schema.Boolean),
+  boardMinMsf: Schema.optionalKey(NonNegative),
+  boardSmallOrderPremium: Schema.optionalKey(Schema.NullOr(NonNegative)),
+  boardTolerancePct: Schema.optionalKey(
+    NonNegative.pipe(Schema.check(Schema.isLessThanOrEqualTo(100))),
+  ),
   notes: Schema.optionalKey(Schema.String),
   inactive: Schema.optionalKey(Schema.Boolean),
 };

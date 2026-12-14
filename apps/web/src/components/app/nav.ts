@@ -156,6 +156,12 @@ export const navSections: ReadonlyArray<NavSection> = [
         icon: PackageCheckIcon,
         keywords: ["po", "board"],
       },
+      {
+        title: "Board to order",
+        to: "/board-to-order",
+        icon: LayersIcon,
+        keywords: ["job board", "board orders", "proposals", "shortages", "msf"],
+      },
       { title: "PO order book", to: "/po-lines", icon: ClipboardListIcon, keywords: ["po lines"] },
       {
         title: "Goods received",

@@ -32,7 +32,15 @@ import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { formatDate, formatInteger, formatMoneyCompact, formatPlace, initials } from "@/lib/format";
+import {
+  formatDate,
+  formatInteger,
+  formatMoney,
+  formatMoneyCompact,
+  formatNumber,
+  formatPlace,
+  initials,
+} from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { outstandingLinesAtom, supplierPurchaseOrdersAtom } from "@/rpc/purchasing";
 import { supplierAddressesAtom, supplierAtom, supplierContactsAtom } from "@/rpc/suppliers";
@@ -496,6 +504,13 @@ function DetailsPanel({ supplier }: { readonly supplier: Supplier }) {
         </Detail>
         <Detail label="Tax code">
           {supplier.taxCode ? <Code>{supplier.taxCode}</Code> : null}
+        </Detail>
+        <Detail label="Board orders">
+          {`${formatNumber(supplier.boardMinMsf)} MSF minimum${
+            supplier.boardSmallOrderPremium === null
+              ? ""
+              : ` (${formatMoney(supplier.boardSmallOrderPremium)} under it)`
+          }, ships ±${formatNumber(supplier.boardTolerancePct)}%`}
         </Detail>
         <Detail label="Added">{formatDate(supplier.createdAt)}</Detail>
       </dl>

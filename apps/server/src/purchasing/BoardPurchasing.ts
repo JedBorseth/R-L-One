@@ -1,0 +1,498 @@
+import {
+  AlreadyExists,
+  BoardPriceBandRow,
+  BoardProposal,
+  BoardProposalHint,
+  BoardStockOption,
+  BoardSupplierOption,
+  boardMsf,
+  boardOrderHints,
+  boardQuote,
+  type ConfirmedBoardLine,
+  type CurrentUser,
+  InvalidState,
+  type IsoDate,
+  type NewPurchaseOrderLine,
+  type NotFound,
+  type PurchaseOrder,
+  sheetFt2Of,
+  type UnknownReference,
+  ValidationFailed,
+} from "@rl-one/domain";
+import { parseStockGrade } from "@rl-one/domain/quoting";
+import * as Context from "effect/Context";
+import * as Effect from "effect/Effect";
+import * as Layer from "effect/Layer";
+import * as Schema from "effect/Schema";
+import * as SqlClient from "effect/sql/SqlClient";
+import { StockRepo } from "../stock/StockRepo.ts";
+import { PurchasingRepo } from "./PurchasingRepo.ts";
+
+export interface RaiseJobBoardInput {
+  readonly lines: ReadonlyArray<ConfirmedBoardLine>;
+  readonly notes?: string;
+}
+
+const JobRow = Schema.Struct({
+  worksOrderNo: Schema.Int,
+  salesOrderNo: Schema.NullOr(Schema.Int),
+  lineNo: Schema.NullOr(Schema.Int),
+  customerCode: Schema.NullOr(Schema.String),
+  customerName: Schema.NullOr(Schema.String),
+  specNo: Schema.Int,
+  versionNo: Schema.Int,
+  partNo: Schema.String,
+  description: Schema.String,
+  jobQuantity: Schema.Number,
+  jobDueOn: Schema.String,
+  requiredBy: Schema.String,
+  materialId: Schema.Int,
+  grade: Schema.String,
+  fluteCode: Schema.NullOr(Schema.String),
+  preferredSupplierCode: Schema.String,
+  blankWidth16ths: Schema.Int,
+  blankLength16ths: Schema.Int,
+  numberOutDeckle: Schema.Int,
+  numberOutChop: Schema.Int,
+  trimDeckle16ths: Schema.Int,
+  trimChop16ths: Schema.Int,
+  dieCut: Schema.Boolean,
+});
+const SupplierRow = Schema.Struct({
+  materialId: Schema.Int,
+  supplierCode: Schema.String,
+  supplierName: Schema.String,
+  supplierRef: Schema.String,
+  currencyCode: Schema.String,
+  minMsf: Schema.Number,
+  smallOrderPremium: Schema.NullOr(Schema.Number),
+  tolerancePct: Schema.Number,
+  bands: Schema.Array(BoardPriceBandRow),
+});
+const BoardPartRow = Schema.Struct({
+  id: Schema.Int,
+  partNo: Schema.String,
+  materialId: Schema.Int,
+  deckle16ths: Schema.Int,
+  chop16ths: Schema.Int,
+});
+const StockRow = Schema.Struct({
+  partId: Schema.Int,
+  partNo: Schema.String,
+  materialId: Schema.Int,
+  grade: Schema.String,
+  fluteCode: Schema.NullOr(Schema.String),
+  deckle16ths: Schema.Int,
+  chop16ths: Schema.Int,
+  onHand: Schema.Number,
+  unitCost: Schema.Number,
+});
+const decodeJobs = Schema.decodeUnknownEffect(Schema.Array(JobRow));
+const decodeSuppliers = Schema.decodeUnknownEffect(Schema.Array(SupplierRow));
+const decodeBoardParts = Schema.decodeUnknownEffect(Schema.Array(BoardPartRow));
+const decodeStock = Schema.decodeUnknownEffect(Schema.Array(StockRow));
+
+const r3 = (v: number) => Math.round(v * 1000) / 1000;
+const r4 = (v: number) => Math.round(v * 10000) / 10000;
+
+/** Two grades are the same board: one material, or texts that read as the same grade. */
+const sameBoard = (
+  a: { readonly materialId: number; readonly grade: string; readonly fluteCode: string | null },
+  b: { readonly materialId: number; readonly grade: string; readonly fluteCode: string | null },
+) => {
+  if (a.materialId === b.materialId) return true;
+  const ga = parseStockGrade(a.grade, a.fluteCode);
+  const gb = parseStockGrade(b.grade, b.fluteCode);
+  return (
+    ga !== null &&
+    gb !== null &&
+    ga.grade === gb.grade &&
+    ga.flute === gb.flute &&
+    ga.liner === gb.liner
+  );
+};
+
+/**
+ * Job board purchasing (go-live questionnaire U1 and U2, 2026-12-14): RL One proposes a board
+ * PO line for every job that needs corrugated sheets and has none ordered, issued or allocated,
+ * and a buyer confirms the lines to raise. A proposal orders exactly the sheets the job needs at
+ * the spec's sheet size from the spec's board supplier (else the cheapest that sells the grade),
+ * priced from that supplier's area bands; `boardOrderHints` tells the buyer when the supplier's
+ * minimum, a price break, another supplier or a stock sheet would change that. Nothing is
+ * ordered until the buyer confirms.
+ */
+export class BoardPurchasing extends Context.Service<
+  BoardPurchasing,
+  {
+    readonly proposals: () => Effect.Effect<ReadonlyArray<BoardProposal>>;
+    readonly raise: (
+      input: RaiseJobBoardInput,
+    ) => Effect.Effect<
+      ReadonlyArray<PurchaseOrder>,
+      NotFound | UnknownReference | InvalidState | ValidationFailed,
+      CurrentUser
+    >;
+  }
+>()("rl-one/purchasing/BoardPurchasing") {
+  static readonly layer = Layer.effect(
+    BoardPurchasing,
+    Effect.gen(function* () {
+      const sql = yield* SqlClient.SqlClient;
+      const stock = yield* StockRepo;
+      const purchasing = yield* PurchasingRepo;
+
+      /** Proposals for open jobs needing board, or for the given jobs only. */
+      const build = Effect.fn("BoardPurchasing.build")(function* (woNos?: ReadonlyArray<number>) {
+        const jobs = yield* sql`
+          SELECT w.wo_no AS "worksOrderNo", l.order_no AS "salesOrderNo", l.line_no AS "lineNo",
+                 c.code AS "customerCode", c.name AS "customerName",
+                 s.spec_no AS "specNo", v.version_no AS "versionNo", p.part_no AS "partNo",
+                 coalesce(nullif(l.description, ''), nullif(p.description, ''), v.description)
+                   AS description,
+                 w.quantity::float8 AS "jobQuantity", w.due_on::text AS "jobDueOn",
+                 coalesce((SELECT min(o.planned_on) FROM job_operations o
+                            WHERE o.wo_no = w.wo_no AND o.completed_at IS NULL), w.due_on)::text
+                   AS "requiredBy",
+                 m.id AS "materialId", m.grade, m.flute_code AS "fluteCode",
+                 sm.supplier_code AS "preferredSupplierCode",
+                 v.blank_width_16ths AS "blankWidth16ths",
+                 v.blank_length_16ths AS "blankLength16ths",
+                 v.number_out_deckle AS "numberOutDeckle", v.number_out_chop AS "numberOutChop",
+                 v.trim_deckle_16ths AS "trimDeckle16ths", v.trim_chop_16ths AS "trimChop16ths",
+                 v.die_cut AS "dieCut"
+          FROM works_orders w
+          JOIN parts p ON p.id = w.part_id
+          JOIN spec_versions v ON v.id = p.spec_version_id
+          JOIN specs s ON s.id = v.spec_id
+          JOIN supplier_materials sm ON sm.id = v.supplier_material_id
+          JOIN materials m ON m.id = sm.material_id
+          LEFT JOIN sales_order_lines l ON l.id = w.sales_order_line_id
+          LEFT JOIN sales_orders so ON so.order_no = l.order_no
+          LEFT JOIN customers c ON c.code = coalesce(so.customer_code, p.customer_code)
+          WHERE w.status IN ('open', 'in_progress')
+            AND NOT v.bought_in
+            AND v.stock_board_part_id IS NULL
+            ${woNos === undefined ? sql`` : sql`AND w.wo_no IN ${sql.in(woNos)}`}
+            AND NOT EXISTS (
+              SELECT 1 FROM purchase_order_lines pol
+              WHERE pol.status <> 'cancelled'
+                AND (pol.works_order_no = w.wo_no
+                     OR (w.sales_order_line_id IS NOT NULL
+                         AND pol.sales_order_line_id = w.sales_order_line_id)))
+            AND (SELECT coalesce(sum(i.quantity), 0) FROM material_issues i
+                  WHERE i.wo_no = w.wo_no) <= 0
+            AND NOT EXISTS (
+              SELECT 1 FROM pallets pl JOIN parts bp ON bp.id = pl.part_id
+              WHERE pl.works_order_no = w.wo_no AND pl.quantity > 0 AND bp.kind = 'board')
+          ORDER BY "requiredBy", w.wo_no
+        `.pipe(Effect.flatMap(decodeJobs), Effect.orDie);
+        if (jobs.length === 0) return [];
+        const materialIds = [...new Set(jobs.map((j) => j.materialId))];
+
+        const suppliers = yield* sql`
+          SELECT sm.material_id AS "materialId", su.code AS "supplierCode",
+                 su.name AS "supplierName", sm.supplier_ref AS "supplierRef",
+                 sm.currency_code AS "currencyCode", su.board_min_msf::float8 AS "minMsf",
+                 su.board_small_order_premium::float8 AS "smallOrderPremium",
+                 su.board_tolerance_pct::float8 AS "tolerancePct",
+                 coalesce((SELECT json_agg(json_build_object(
+                             'fromFt2', b.from_ft2::float8, 'toFt2', b.to_ft2::float8,
+                             'pricePerMsf', b.price_per_msf::float8) ORDER BY b.from_ft2)
+                           FROM supplier_material_price_bands b
+                           WHERE b.supplier_material_id = sm.id), '[]'::json) AS bands
+          FROM supplier_materials sm JOIN suppliers su ON su.code = sm.supplier_code
+          WHERE sm.material_id IN ${sql.in(materialIds)} AND sm.active AND NOT su.inactive
+          ORDER BY su.name
+        `.pipe(Effect.flatMap(decodeSuppliers), Effect.orDie);
+
+        const boardParts = yield* sql`
+          SELECT id, part_no AS "partNo", material_id AS "materialId",
+                 deckle_16ths AS "deckle16ths", chop_16ths AS "chop16ths"
+          FROM parts
+          WHERE kind = 'board' AND material_id IN ${sql.in(materialIds)}
+          ORDER BY active DESC, is_stock_board, id
+        `.pipe(Effect.flatMap(decodeBoardParts), Effect.orDie);
+
+        // Stock sheets with free stock; matched to each job's grade below.
+        const stockRows = yield* sql`
+          SELECT p.id AS "partId", p.part_no AS "partNo", m.id AS "materialId", m.grade,
+                 m.flute_code AS "fluteCode", p.deckle_16ths AS "deckle16ths",
+                 p.chop_16ths AS "chop16ths", f.free::float8 AS "onHand",
+                 (CASE WHEN f.free > 0 AND f.cost > 0 THEN f.cost / f.free
+                       ELSE p.sheet_cost END)::float8 AS "unitCost"
+          FROM parts p
+          JOIN materials m ON m.id = p.material_id
+          CROSS JOIN LATERAL (
+            SELECT coalesce(sum(pl.quantity), 0) AS free,
+                   coalesce(sum(pl.quantity * pl.unit_cost), 0) AS cost
+            FROM pallets pl
+            WHERE pl.part_id = p.id AND pl.quantity > 0 AND pl.works_order_no IS NULL
+          ) f
+          WHERE p.kind = 'board' AND p.is_stock_board AND p.active AND f.free > 0
+          ORDER BY p.part_no
+        `.pipe(Effect.flatMap(decodeStock), Effect.orDie);
+
+        return jobs.map((job) => {
+          const numberUp = Math.max(1, job.numberOutDeckle * job.numberOutChop);
+          const sheets = Math.ceil(job.jobQuantity / numberUp);
+          const hasBlank = job.blankWidth16ths > 0 && job.blankLength16ths > 0;
+          const deckle = hasBlank
+            ? job.blankWidth16ths * job.numberOutDeckle + job.trimDeckle16ths
+            : 0;
+          const chop = hasBlank ? job.blankLength16ths * job.numberOutChop + job.trimChop16ths : 0;
+          const sheetFt2 = sheetFt2Of(deckle, chop);
+          const part = boardParts.find(
+            (p) =>
+              p.materialId === job.materialId && p.deckle16ths === deckle && p.chop16ths === chop,
+          );
+          const terms = suppliers.filter((s) => s.materialId === job.materialId);
+          const priced = terms.map((t) => ({ terms: t, ...boardQuote(t, sheets, sheetFt2) }));
+          const preferred = priced.find((p) => p.terms.supplierCode === job.preferredSupplierCode);
+          const cheapest = priced
+            .filter((p) => p.value !== null)
+            .sort((a, b) => a.value! - b.value!)[0];
+          const chosen = preferred ?? cheapest ?? priced[0];
+          const stockSheets = stockRows
+            .filter((r) => sameBoard(r, job))
+            .map(
+              (r) =>
+                new BoardStockOption({
+                  partId: r.partId,
+                  partNo: r.partNo,
+                  sheetW: r.deckle16ths / 16,
+                  sheetL: r.chop16ths / 16,
+                  onHand: r.onHand,
+                  unitCost: r4(r.unitCost),
+                }),
+            );
+          const problem = !hasBlank
+            ? `Spec ${job.specNo} has no blank size: set it on the spec to work out the sheet.`
+            : terms.length === 0
+              ? `No active supplier sells ${job.grade}: add a supplier price on Materials.`
+              : null;
+          const hints =
+            problem === null
+              ? boardOrderHints({
+                  sheets,
+                  sheetFt2,
+                  jobQuantity: job.jobQuantity,
+                  blankW: job.blankWidth16ths / 16,
+                  blankL: job.blankLength16ths / 16,
+                  rotate: job.dieCut,
+                  supplier: chosen?.terms,
+                  suppliers: terms,
+                  stockSheets,
+                })
+              : [];
+          return new BoardProposal({
+            worksOrderNo: job.worksOrderNo,
+            salesOrderNo: job.salesOrderNo,
+            lineNo: job.lineNo,
+            customerCode: job.customerCode,
+            customerName: job.customerName,
+            specNo: job.specNo,
+            versionNo: job.versionNo,
+            partNo: job.partNo,
+            description: job.description,
+            jobQuantity: job.jobQuantity,
+            jobDueOn: job.jobDueOn as IsoDate,
+            requiredBy: job.requiredBy as IsoDate,
+            materialId: job.materialId,
+            grade: job.grade,
+            fluteCode: job.fluteCode,
+            blankW: job.blankWidth16ths / 16,
+            blankL: job.blankLength16ths / 16,
+            rotate: job.dieCut,
+            numberUp,
+            sheetDeckle16ths: deckle,
+            sheetChop16ths: chop,
+            sheetFt2: r4(sheetFt2),
+            boardPartId: part?.id ?? null,
+            boardPartNo: part?.partNo ?? null,
+            sheets,
+            msf: r3(boardMsf(sheets, sheetFt2)),
+            supplierCode: chosen?.terms.supplierCode ?? null,
+            pricePerMsf: chosen?.pricePerMsf ?? null,
+            value: chosen?.value ?? null,
+            suppliers: priced.map(
+              (p) =>
+                new BoardSupplierOption({
+                  supplierCode: p.terms.supplierCode,
+                  supplierName: p.terms.supplierName,
+                  preferred: p.terms.supplierCode === job.preferredSupplierCode,
+                  supplierRef: p.terms.supplierRef,
+                  currencyCode: p.terms.currencyCode,
+                  bands: p.terms.bands,
+                  minMsf: p.terms.minMsf,
+                  smallOrderPremium: p.terms.smallOrderPremium,
+                  tolerancePct: p.terms.tolerancePct,
+                  pricePerMsf: p.pricePerMsf,
+                  value: p.value,
+                }),
+            ),
+            stockSheets,
+            hints: hints.map((h) => new BoardProposalHint(h)),
+            problem,
+          });
+        });
+      });
+
+      const proposals = Effect.fn("BoardPurchasing.proposals")(function* () {
+        return yield* build();
+      });
+
+      const PartNoRow = Schema.Struct({
+        id: Schema.Int,
+        materialId: Schema.NullOr(Schema.Int),
+        deckle16ths: Schema.NullOr(Schema.Int),
+        chop16ths: Schema.NullOr(Schema.Int),
+      });
+      const decodePartNos = Schema.decodeUnknownEffect(Schema.Array(PartNoRow));
+      const pad4 = (v: number) => String(v).padStart(4, "0");
+
+      /**
+       * The board part of the proposal's grade and size, added when there is none. Its part
+       * number keeps the grade's first 10 characters, as the Stock screen names board; when
+       * another board already has that number, the part is named with the whole grade.
+       */
+      const boardPartOf = Effect.fn("BoardPurchasing.boardPartOf")(function* (
+        proposal: BoardProposal,
+      ) {
+        if (proposal.boardPartId !== null) return proposal.boardPartId;
+        const deckle16ths = proposal.sheetDeckle16ths;
+        const chop16ths = proposal.sheetChop16ths;
+        const size = `${pad4(deckle16ths)}x${pad4(chop16ths)}`;
+        for (const partNo of [
+          `${proposal.grade.slice(0, 10)}-${size}`,
+          `${proposal.grade}-${size}`,
+        ]) {
+          const [taken] = yield* sql`
+            SELECT id, material_id AS "materialId", deckle_16ths AS "deckle16ths",
+                   chop_16ths AS "chop16ths"
+            FROM parts WHERE part_no = ${partNo}
+          `.pipe(Effect.flatMap(decodePartNos), Effect.orDie);
+          if (taken) {
+            if (
+              taken.materialId === proposal.materialId &&
+              taken.deckle16ths === deckle16ths &&
+              taken.chop16ths === chop16ths
+            ) {
+              return taken.id;
+            }
+            continue;
+          }
+          const part = yield* stock
+            .createPart({
+              kind: "board",
+              materialId: proposal.materialId,
+              deckle16ths,
+              chop16ths,
+              isStockBoard: false,
+              partNo,
+            })
+            .pipe(
+              Effect.catchIf(
+                (e): e is AlreadyExists => e instanceof AlreadyExists,
+                (e) => Effect.die(`Board part ${e.key} was added while ordering`),
+              ),
+            );
+          return part.id;
+        }
+        return yield* new ValidationFailed({
+          message: `Board part ${proposal.grade}-${size} already exists as another board: add the sheet size on the Stock screen`,
+        });
+      });
+
+      const raise = Effect.fn("BoardPurchasing.raise")(
+        function* (input: RaiseJobBoardInput) {
+          const woNos = input.lines.map((l) => l.worksOrderNo);
+          if (new Set(woNos).size !== woNos.length) {
+            return yield* new ValidationFailed({ message: "A job appears on two lines" });
+          }
+          // Lock the jobs so two buyers confirming at once cannot order the same board twice.
+          yield* sql`
+            SELECT wo_no FROM works_orders WHERE wo_no IN ${sql.in(woNos)} FOR UPDATE
+          `.pipe(Effect.orDie);
+          const current = new Map((yield* build(woNos)).map((p) => [p.worksOrderNo, p]));
+
+          const groups = new Map<
+            string,
+            { lines: Array<NewPurchaseOrderLine>; jobs: Array<number>; orders: Set<number | null> }
+          >();
+          const tolerance = new Map<string, number>();
+          for (const line of input.lines) {
+            const proposal = current.get(line.worksOrderNo);
+            if (!proposal) {
+              return yield* new InvalidState({
+                entity: "WorksOrder",
+                key: String(line.worksOrderNo),
+                message:
+                  "The job no longer needs board: it is closed, has board ordered, issued or allocated, or takes stock board",
+              });
+            }
+            if (proposal.problem !== null) {
+              return yield* new InvalidState({
+                entity: "WorksOrder",
+                key: String(line.worksOrderNo),
+                message: proposal.problem,
+              });
+            }
+            const option = proposal.suppliers.find((s) => s.supplierCode === line.supplierCode);
+            if (!option) {
+              return yield* new ValidationFailed({
+                message: `${line.supplierCode} does not sell ${proposal.grade}: choose a supplier with a price for it`,
+              });
+            }
+            tolerance.set(option.supplierCode, option.tolerancePct);
+            const pricePerMsf =
+              line.pricePerMsf ?? boardQuote(option, line.quantity, proposal.sheetFt2).pricePerMsf;
+            const partId = yield* boardPartOf(proposal);
+            const group = groups.get(line.supplierCode) ?? {
+              lines: [],
+              jobs: [],
+              orders: new Set<number | null>(),
+            };
+            group.lines.push({
+              partId,
+              quantity: line.quantity,
+              price: pricePerMsf ?? 0,
+              priceBasis: "per_msf",
+              worksOrderNo: line.worksOrderNo,
+              dueOn: line.dueOn ?? proposal.requiredBy,
+            });
+            group.jobs.push(line.worksOrderNo);
+            group.orders.add(proposal.salesOrderNo);
+            groups.set(line.supplierCode, group);
+          }
+
+          const orders: Array<PurchaseOrder> = [];
+          for (const [supplierCode, group] of groups) {
+            const [salesOrderNo] = group.orders;
+            const pct = tolerance.get(supplierCode) ?? 0;
+            const notes = [
+              `Board for ${group.jobs.length === 1 ? "job" : "jobs"} ${group.jobs.join(", ")}.`,
+              ...(pct > 0 ? [`Quantities are sheets needed; the supplier may ship ±${pct}%.`] : []),
+              ...(input.notes?.trim() ? [input.notes.trim()] : []),
+            ].join("\n");
+            orders.push(
+              yield* purchasing.createPurchaseOrder({
+                type: "board",
+                supplierCode,
+                notes,
+                ...(group.orders.size === 1 && typeof salesOrderNo === "number"
+                  ? { salesOrderNo }
+                  : {}),
+                lines: group.lines,
+              }),
+            );
+          }
+          return orders;
+        },
+        sql.withTransaction,
+        Effect.catchTag("SqlError", Effect.die),
+      );
+
+      return BoardPurchasing.of({ proposals, raise });
+    }),
+  );
+}

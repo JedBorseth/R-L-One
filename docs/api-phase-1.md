@@ -85,7 +85,7 @@ Old programs: `POPm004`, `POPm008`, `PCKt016x`.
 
 | RPC | What |
 | --- | --- |
-| `listSuppliers`, `getSupplier`, `createSupplier`, `updateSupplier` | Supplier accounts. |
+| `listSuppliers`, `getSupplier`, `createSupplier`, `updateSupplier` | Supplier accounts, with board-order terms: minimum MSF, small-order premium, shipping tolerance. |
 | `renameSupplier` | Change a supplier code; every record that names it follows. |
 | `listSupplierContacts`, `createSupplierContact`, `updateSupplierContact`, `deleteSupplierContact` | Contacts. |
 | `listSupplierAddresses`, `createSupplierAddress`, `updateSupplierAddress` | Order / collection addresses. |
@@ -189,6 +189,8 @@ Old programs: `POPt001`, `PCKt005`, `PCKt016`, `PCKt018`, `PCKt006`, `PCKt008`, 
 | `listGoodsReceipts`, `getGoodsReceipt` | Receipt history. |
 | `rollNeeds` | The chipboard rolls a won partition quote (or the spec made from it) needs, by grade and roll width, in MSF, linear feet, pounds and tons, with the roll part's free stock and stock on order. |
 | `raiseRollPurchaseOrder` | A board PO for those rolls in one action: MSF converted to pounds at each roll part's basis weight (adding missing roll parts), priced per ton, for general stock. |
+| `listJobBoardProposals` | Jobs on mill board with no board ordered, issued or allocated, each with a proposed board PO line (the spec's sheet size, exactly the sheets needed, the spec's supplier at its band price) and hints: the supplier's minimum, a price break, a cheaper supplier, a cheaper stock sheet, the shipping tolerance (go-live questionnaire U1, U2). |
+| `raiseJobBoardPurchaseOrders` | The lines a buyer confirmed, as one board PO per supplier with each line for its job (adding the board part of the grade and size when missing). |
 
 ### Stock: `StockRpcs`
 

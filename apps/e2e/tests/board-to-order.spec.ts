@@ -1,0 +1,148 @@
+import { type APIRequestContext, expect, type Page, test } from "@playwright/test";
+import { STAFF_STATE } from "./auth.ts";
+import { businessDaysFromToday } from "./dates.ts";
+import { rpc, testCode } from "./quotes-helpers.ts";
+
+test.use({ storageState: STAFF_STATE });
+
+/**
+ * Job board proposals (go-live questionnaire U1, U2): RL One proposes the board for each job
+ * that needs sheets, the buyer reviews the hints, changes what they need, ticks and confirms.
+ * ZZ data only.
+ */
+
+async function newSupplier(request: APIRequestContext, label: string) {
+  const code = testCode(10);
+  const name = `ZZ Mill ${label} ${code}`;
+  await rpc(request, "createSupplier", { code, name });
+  return { code, name };
+}
+
+/**
+ * A ZZ grade sold by two mills (A: $100/MSF under 5,000 ft², $80 from there; B: $95), and a
+ * job for 700 off a spec on mill A's grade: an 18 5/16" x 46" blank two out across the deckle
+ * with 1" trim, so 350 sheets of 37 5/8" x 46" (4,206.7 ft²).
+ */
+async function jobNeedingBoard(request: APIRequestContext) {
+  const millA = await newSupplier(request, "A");
+  const millB = await newSupplier(request, "B");
+  const grade = await rpc<{ id: number }>(request, "createMaterial", {
+    grade: `ZZ ${testCode(8)} C`,
+    description: "ZZ e2e board",
+  });
+  const priceA = await rpc<{ id: number }>(request, "upsertSupplierMaterial", {
+    materialId: grade.id,
+    supplierCode: millA.code,
+    bands: [
+      { fromFt2: 0, toFt2: 4999, pricePerMsf: 100 },
+      { fromFt2: 5000, toFt2: 99999, pricePerMsf: 80 },
+    ],
+  });
+  await rpc(request, "upsertSupplierMaterial", {
+    materialId: grade.id,
+    supplierCode: millB.code,
+    bands: [{ fromFt2: 0, toFt2: 99999, pricePerMsf: 95 }],
+  });
+  const customer = testCode();
+  await rpc(request, "createCustomer", { code: customer, name: `ZZ Board ${customer}` });
+  const spec = await rpc<{ specNo: number }>(request, "createSpec", {
+    customerCode: customer,
+    description: "ZZ board carton",
+    length16ths: 293,
+    width16ths: 200,
+    depth16ths: 168,
+    blankWidth16ths: 293,
+    blankLength16ths: 736,
+    numberOutDeckle: 2,
+    trimDeckle16ths: 16,
+    supplierMaterialId: priceA.id,
+  });
+  await rpc(request, "setSpecQtyBreaks", {
+    specNo: spec.specNo,
+    breaks: [{ quantity: 100, priceEach: 1.5 }],
+  });
+  await rpc(request, "setSpecStatus", { specNo: spec.specNo, status: "approved" });
+  const created = await rpc<{ line: { worksOrderNo: number | null } }>(
+    request,
+    "createOrderFromSpec",
+    { specNo: spec.specNo, quantity: 700, price: 1.5, dueOn: businessDaysFromToday(10) },
+  );
+  const woNo = created.line.worksOrderNo;
+  if (woNo === null) throw new Error("the order line raised no works order");
+  return { woNo, millA, millB };
+}
+
+const card = (page: Page, woNo: number) =>
+  page
+    .getByRole("list", { name: "Board to order" })
+    .getByRole("listitem")
+    .filter({ has: page.getByRole("checkbox", { name: `Order board for job ${woNo}` }) });
+
+test("proposes a job's board with hints and raises the PO the buyer confirms", async ({
+  page,
+  request,
+}) => {
+  test.setTimeout(90_000);
+  const { woNo, millA, millB } = await jobNeedingBoard(request);
+
+  await page.goto("/board-to-order");
+  await expect(page.getByRole("heading", { name: "Board to order", level: 1 })).toBeVisible();
+  const line = card(page, woNo);
+  await expect(line).toBeVisible({ timeout: 30_000 });
+
+  // Exactly the sheets the job needs, from the spec's mill, at its price for that area.
+  await expect(line).toContainText("Needs 350 sheets");
+  await expect(line).toContainText(/37 5\/8" × 46"/);
+  await expect(line.getByLabel(`Sheets for job ${woNo}`)).toHaveValue("350");
+  await expect(line.getByRole("combobox", { name: `Supplier for job ${woNo}` })).toContainText(
+    millA.name,
+  );
+  await expect(line.getByTestId(`value-${woNo}`)).toHaveText("$420.67");
+
+  // The hints: the mill's 5 MSF minimum, a price break, a cheaper mill, the ±10% tolerance.
+  const hints = line.getByRole("list", { name: `Hints for job ${woNo}` });
+  await expect(hints).toContainText(`under ${millA.name}'s 5 MSF minimum`);
+  await expect(hints).toContainText("+67 sheets (417) reaches the next price break");
+  await expect(hints).toContainText(`${millB.name} is $21.03 cheaper`);
+  await expect(hints).toContainText("may ship ±10%: 315 to 385 sheets");
+
+  // Nothing is ordered until the buyer confirms: take the price break, tick, raise.
+  await hints
+    .getByRole("listitem")
+    .filter({ hasText: "price break" })
+    .getByRole("button", { name: "Order 417" })
+    .click();
+  await expect(line.getByLabel(`Sheets for job ${woNo}`)).toHaveValue("417");
+  await expect(line.getByTestId(`value-${woNo}`)).toHaveText("$400.96");
+  await expect(hints).not.toContainText("minimum");
+
+  const raise = page.getByRole("button", { name: "Raise board PO" });
+  await expect(raise).toBeDisabled();
+  await line.getByRole("checkbox", { name: `Order board for job ${woNo}` }).click();
+  await expect(page.getByText(`${millA.name}: 1 line`)).toBeVisible();
+  await raise.click();
+
+  const raised = page.getByRole("status").filter({ hasText: "Raised:" });
+  await expect(raised).toBeVisible({ timeout: 30_000 });
+  await expect(card(page, woNo)).toHaveCount(0);
+  await raised.getByRole("link", { name: /^PO \d+$/ }).click();
+  await expect(page).toHaveURL(/\/purchasing\/\d+$/);
+  await expect(page.getByText(`Board for job ${woNo}.`)).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByText(/the supplier may ship ±10%/)).toBeVisible();
+});
+
+test("keeps a supplier's board minimum and shipping tolerance", async ({ page, request }) => {
+  const mill = await newSupplier(request, "C");
+  await page.goto(`/suppliers/${mill.code}`);
+  await expect(page.getByText("5 MSF minimum, ships ±10%")).toBeVisible({ timeout: 30_000 });
+  await rpc(request, "updateSupplier", {
+    code: mill.code,
+    boardMinMsf: 3,
+    boardSmallOrderPremium: 45,
+    boardTolerancePct: 8,
+  });
+  await page.reload();
+  await expect(page.getByText("3 MSF minimum ($45.00 under it), ships ±8%")).toBeVisible({
+    timeout: 30_000,
+  });
+});

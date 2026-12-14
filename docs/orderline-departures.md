@@ -471,6 +471,37 @@ original day keeps a past week's figures right after it is put straight. `Produc
 `apps/web/src/routes/_staff/reports/`; migration
 `20261219210000_production_report_indexes.sql`.
 
+## Job board is proposed, then confirmed
+
+**OrderlineBOX** raises job board with the sales order: the Create Order screen's board section
+suggests the spec's supplier, the sheets for the order quantity (plus a company-wide uplift %,
+0 at RL) and the supplier's price, and saving the order raises one 70xxx board PO for that
+order. Board Shortages (`PCKe009`) only lists what is short.
+
+**RL One** raises no board with the order. Board to order lists every open job on mill board
+with no board ordered, issued or allocated, by when the board is wanted, each with a proposed
+board PO line: the spec's sheet size, exactly the sheets the job needs (quantity ÷ number up,
+no waste allowance), the spec's board supplier (else the cheapest that sells the grade) and
+that supplier's price for the area from its price bands. Hints sit beside each line and are
+never applied by themselves: under the supplier's board minimum (a supplier setting, default
+5 MSF, counted over every ticked line to that supplier) it shows the sheets that reach it and
+the small-order premium if known; when a few more sheets reach a cheaper price break it says
+how many and what that saves; it names a cheaper supplier; it names a stock sheet on hand that
+works out cheaper once its number up and waste are counted (free stock at its pallet cost);
+and it shows the supplier's shipping tolerance (default ±10%), which also goes in the PO notes.
+The buyer changes sheets, supplier, price or date, ticks lines and confirms; RL One then raises
+one board PO per supplier, each line for its job, adding the board part of that grade and size
+when there is none. Board POs raised by hand also take the supplier's band price by default.
+
+Why: the owner asked that RL One propose POs and a buyer confirm (go-live questionnaire U1,
+2026-12-14), and orders "the amount that is needed only", sometimes adding sheets near a price
+break or up to the 5 MSF minimum, with stock sheets often working out better (U2). Choices made
+where the answers left it open: the minimum is per order to a supplier and the premium a sum per
+order; the stock-sheet hint looks at free stock only; jobs on a stock board part are left out,
+since stock board re-ordering and reserving board for its job are still open (U3, U4).
+Migration `20261219211000_board_po_proposals.sql`; `BoardPurchasing`,
+`packages/domain/src/BoardOrder.ts`; `apps/web/src/routes/_staff/board-to-order.tsx`.
+
 ## Looked at and kept
 
 - **Despatch note number = invoice number.** One number for both is unusual, but accounting

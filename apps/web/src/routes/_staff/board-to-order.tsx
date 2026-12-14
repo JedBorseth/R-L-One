@@ -1,0 +1,564 @@
+import { useAtomSet, useAtomValue } from "@effect/atom-react";
+import {
+  type BoardHint,
+  type BoardProposal,
+  bandPrice,
+  boardLineValue,
+  boardMsf,
+  boardOrderHints,
+  IsoDate,
+  type PurchaseOrder,
+} from "@rl-one/domain";
+import { ClientOnly, createFileRoute } from "@tanstack/react-router";
+import * as Cause from "effect/Cause";
+import * as Exit from "effect/Exit";
+import * as Option from "effect/Option";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
+import * as Schema from "effect/Schema";
+import {
+  CircleAlertIcon,
+  InfoIcon,
+  LayersIcon,
+  LightbulbIcon,
+  Loader2Icon,
+  PackageCheckIcon,
+} from "lucide-react";
+import { useId, useMemo, useState } from "react";
+import { toast } from "sonner";
+import { Code, EmptyMessage, Page, PageHeader, Panel } from "@/components/app/page";
+import { CustomerLink, JobLink, PurchaseOrderLink, SpecLink } from "@/components/links";
+import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
+import { Field, FieldLabel } from "@/components/ui/field";
+import { Input } from "@/components/ui/input";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import { Skeleton } from "@/components/ui/skeleton";
+import { date, formatMoney, formatNumber, inches, qty } from "@/lib/format";
+import { cn } from "@/lib/utils";
+import {
+  jobBoardProposalsAtom,
+  purchasingKey,
+  raiseJobBoardPurchaseOrdersAtom,
+} from "@/rpc/purchasing";
+
+export const Route = createFileRoute("/_staff/board-to-order")({ component: BoardToOrderPage });
+
+const toIsoDate = Schema.decodeUnknownSync(IsoDate);
+
+/** What the buyer has made of one proposal. */
+interface Draft {
+  readonly ticked: boolean;
+  readonly supplierCode: string;
+  readonly sheets: number | undefined;
+  /** A price per MSF typed over the supplier's; undefined = the supplier's for the area. */
+  readonly price: number | undefined;
+  readonly dueOn: string;
+}
+
+const draftOf = (p: BoardProposal): Draft => ({
+  ticked: false,
+  supplierCode: p.supplierCode ?? "",
+  sheets: p.sheets,
+  price: undefined,
+  dueOn: p.requiredBy,
+});
+
+function BoardToOrderPage() {
+  return (
+    <Page>
+      <PageHeader
+        title="Board to order"
+        description="Jobs that need corrugated sheets and have none ordered. Each line is the board RL One proposes: exactly the sheets the job needs. Check the hints, change what you need, tick the lines and raise the POs."
+      />
+      <ClientOnly fallback={<LoadingState />}>
+        <BoardToOrderContent />
+      </ClientOnly>
+    </Page>
+  );
+}
+
+function LoadingState() {
+  return (
+    <div className="grid gap-4">
+      {[0, 1, 2].map((i) => (
+        <Skeleton key={i} className="h-40 rounded-xl" />
+      ))}
+    </div>
+  );
+}
+
+function BoardToOrderContent() {
+  const result = useAtomValue(jobBoardProposalsAtom);
+  return AsyncResult.builder(result)
+    .onInitial(() => <LoadingState />)
+    .onFailure(() => (
+      <Panel>
+        <EmptyMessage
+          icon={CircleAlertIcon}
+          title="Couldn't load the board to order"
+          description="Check your connection and reload the page."
+        />
+      </Panel>
+    ))
+    .onSuccess((proposals) => <BoardToOrderLoaded proposals={proposals} />)
+    .render();
+}
+
+function BoardToOrderLoaded({ proposals }: { readonly proposals: ReadonlyArray<BoardProposal> }) {
+  const raise = useAtomSet(raiseJobBoardPurchaseOrdersAtom, { mode: "promiseExit" });
+  const [drafts, setDrafts] = useState<ReadonlyMap<number, Draft>>(new Map());
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [raised, setRaised] = useState<ReadonlyArray<PurchaseOrder>>([]);
+
+  const draft = (p: BoardProposal) => drafts.get(p.worksOrderNo) ?? draftOf(p);
+  const setDraft = (p: BoardProposal, patch: Partial<Draft>) =>
+    setDrafts((m) => new Map(m).set(p.worksOrderNo, { ...draft(p), ...patch }));
+
+  const orderable = proposals.filter((p) => p.problem === null);
+  const ticked = orderable.filter((p) => draft(p).ticked);
+
+  /** Each ticked line's MSF and value, by supplier: what each PO will be. */
+  const lines = useMemo(
+    () =>
+      proposals.map((p) => {
+        const d = drafts.get(p.worksOrderNo) ?? draftOf(p);
+        const sheets = d.sheets ?? 0;
+        const option = p.suppliers.find((s) => s.supplierCode === d.supplierCode);
+        const listPrice = option ? bandPrice(option.bands, sheets * p.sheetFt2) : null;
+        const price = d.price ?? listPrice;
+        return {
+          proposal: p,
+          draft: d,
+          option,
+          msf: boardMsf(sheets, p.sheetFt2),
+          price,
+          value: price === null ? null : boardLineValue(sheets, p.sheetFt2, price),
+        };
+      }),
+    [proposals, drafts],
+  );
+  const pos = useMemo(() => {
+    const bySupplier = new Map<
+      string,
+      { name: string; lines: number; msf: number; value: number }
+    >();
+    for (const l of lines) {
+      if (!l.draft.ticked || l.proposal.problem !== null || !l.option) continue;
+      const po = bySupplier.get(l.option.supplierCode) ?? {
+        name: l.option.supplierName,
+        lines: 0,
+        msf: 0,
+        value: 0,
+      };
+      po.lines += 1;
+      po.msf += l.msf;
+      po.value += l.value ?? 0;
+      bySupplier.set(l.option.supplierCode, po);
+    }
+    return [...bySupplier.entries()];
+  }, [lines]);
+
+  const submit = async () => {
+    setError(null);
+    const payload = [];
+    for (const l of lines) {
+      const p = l.proposal;
+      if (!l.draft.ticked || p.problem !== null) continue;
+      if (!l.option) return setError(`Choose a supplier for job ${p.worksOrderNo}.`);
+      const sheets = l.draft.sheets;
+      if (!sheets || !Number.isInteger(sheets) || sheets <= 0) {
+        return setError(`Enter a whole number of sheets for job ${p.worksOrderNo}.`);
+      }
+      payload.push({
+        worksOrderNo: p.worksOrderNo,
+        supplierCode: l.option.supplierCode,
+        quantity: sheets,
+        ...(l.draft.price === undefined ? {} : { pricePerMsf: l.draft.price }),
+        ...(l.draft.dueOn ? { dueOn: toIsoDate(l.draft.dueOn) } : {}),
+      });
+    }
+    if (payload.length === 0) return setError("Tick the lines to order.");
+    setBusy(true);
+    const exit = await raise({ payload: { lines: payload }, reactivityKeys: [purchasingKey] });
+    setBusy(false);
+    if (Exit.isSuccess(exit)) {
+      const nos = exit.value.map((po) => po.poNo).join(", ");
+      toast.success(`${exit.value.length === 1 ? "Board PO" : "Board POs"} ${nos} raised`);
+      setRaised(exit.value);
+      setDrafts(new Map());
+    } else {
+      const e = Option.getOrUndefined(Cause.findErrorOption(exit.cause)) as
+        | { readonly message?: string }
+        | undefined;
+      setError(e?.message ?? "Couldn't raise the board POs. Try again.");
+    }
+  };
+
+  return (
+    <>
+      {raised.length > 0 && (
+        <div
+          role="status"
+          className="bg-success-soft text-success-ink flex flex-wrap items-center gap-x-2 gap-y-1 rounded-lg px-4 py-3 text-sm"
+        >
+          <PackageCheckIcon className="size-4 shrink-0" />
+          <span>Raised:</span>
+          {raised.map((po) => (
+            <span key={po.poNo}>
+              <PurchaseOrderLink poNo={po.poNo}>PO {po.poNo}</PurchaseOrderLink> ({po.supplierName},{" "}
+              {formatMoney(po.totalValue)})
+            </span>
+          ))}
+        </div>
+      )}
+
+      {proposals.length === 0 ? (
+        <Panel>
+          <EmptyMessage
+            icon={LayersIcon}
+            title="No board to order"
+            description="Every open job on mill board has its board ordered, issued or allocated."
+          />
+        </Panel>
+      ) : (
+        <>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <p className="text-muted-foreground text-sm">
+              {qty(proposals.length)} {proposals.length === 1 ? "job" : "jobs"} need board, by when
+              it is wanted. Nothing is ordered until you raise the POs.
+            </p>
+            <div className="flex gap-2">
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() =>
+                  setDrafts(
+                    (m) =>
+                      new Map(
+                        orderable.map((p) => [
+                          p.worksOrderNo,
+                          { ...(m.get(p.worksOrderNo) ?? draftOf(p)), ticked: true },
+                        ]),
+                      ),
+                  )
+                }
+              >
+                Tick all
+              </Button>
+              <Button
+                variant="outline"
+                size="sm"
+                disabled={ticked.length === 0}
+                onClick={() =>
+                  setDrafts(
+                    (m) => new Map([...m].map(([k, d]) => [k, { ...d, ticked: false }] as const)),
+                  )
+                }
+              >
+                Clear ticks
+              </Button>
+            </div>
+          </div>
+
+          <ul className="grid gap-4" aria-label="Board to order">
+            {lines.map((l) => {
+              const otherMsf = lines
+                .filter(
+                  (o) =>
+                    o !== l &&
+                    o.draft.ticked &&
+                    o.proposal.problem === null &&
+                    o.option?.supplierCode === l.option?.supplierCode,
+                )
+                .reduce((s, o) => s + o.msf, 0);
+              return (
+                <ProposalCard
+                  key={l.proposal.worksOrderNo}
+                  proposal={l.proposal}
+                  draft={l.draft}
+                  price={l.price}
+                  value={l.value}
+                  msf={l.msf}
+                  otherMsf={l.draft.ticked ? otherMsf : 0}
+                  onChange={(patch) => setDraft(l.proposal, patch)}
+                />
+              );
+            })}
+          </ul>
+
+          <div className="bg-card shadow-card sticky bottom-4 z-10 grid gap-3 rounded-xl p-4">
+            {error && (
+              <div
+                role="alert"
+                className="bg-critical-soft text-critical-ink flex items-start gap-2 rounded-lg px-3 py-2.5 text-sm"
+              >
+                <CircleAlertIcon className="mt-0.5 size-4 shrink-0" />
+                <span>{error}</span>
+              </div>
+            )}
+            <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+              <div className="text-sm">
+                {pos.length === 0 ? (
+                  <span className="text-muted-foreground">Tick the lines to order.</span>
+                ) : (
+                  <ul className="grid gap-0.5 tabular">
+                    {pos.map(([code, po]) => (
+                      <li key={code}>
+                        <span className="font-medium">{po.name}</span>: {po.lines}{" "}
+                        {po.lines === 1 ? "line" : "lines"}, {formatNumber(po.msf)} MSF,{" "}
+                        {formatMoney(po.value)}
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </div>
+              <Button onClick={submit} disabled={busy || ticked.length === 0}>
+                {busy && <Loader2Icon className="animate-spin" />}
+                {pos.length > 1 ? `Raise ${pos.length} board POs` : "Raise board PO"}
+              </Button>
+            </div>
+          </div>
+        </>
+      )}
+    </>
+  );
+}
+
+const hintTone: Record<BoardHint["kind"], string> = {
+  no_price: "text-critical-ink",
+  below_minimum: "text-warning-ink",
+  price_break: "text-success-ink",
+  cheaper_supplier: "text-success-ink",
+  stock_sheet: "text-success-ink",
+  tolerance: "text-muted-foreground",
+};
+
+function ProposalCard({
+  proposal: p,
+  draft: d,
+  price,
+  value,
+  msf,
+  otherMsf,
+  onChange,
+}: {
+  readonly proposal: BoardProposal;
+  readonly draft: Draft;
+  readonly price: number | null;
+  readonly value: number | null;
+  readonly msf: number;
+  readonly otherMsf: number;
+  readonly onChange: (patch: Partial<Draft>) => void;
+}) {
+  const option = p.suppliers.find((s) => s.supplierCode === d.supplierCode);
+  const hints =
+    p.problem === null
+      ? boardOrderHints({
+          sheets: d.sheets ?? 0,
+          sheetFt2: p.sheetFt2,
+          jobQuantity: p.jobQuantity,
+          blankW: p.blankW,
+          blankL: p.blankL,
+          rotate: p.rotate,
+          supplier: option,
+          pricePerMsf: d.price ?? null,
+          suppliers: p.suppliers,
+          stockSheets: p.stockSheets,
+          otherMsf,
+        })
+      : [];
+  const job = p.worksOrderNo;
+  const id = useId();
+  return (
+    <li>
+      <Panel className={cn(d.ticked && "ring-primary/40 ring-2")} contentClassName="grid gap-4">
+        <div className="flex items-start gap-3">
+          <Checkbox
+            className="mt-1"
+            checked={d.ticked}
+            disabled={p.problem !== null}
+            aria-label={`Order board for job ${job}`}
+            onCheckedChange={(v) => onChange({ ticked: v === true })}
+          />
+          <div className="grid min-w-0 flex-1 gap-1">
+            <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+              <span className="font-semibold">
+                Job <JobLink woNo={job}>{job}</JobLink>
+              </span>
+              {p.customerCode && (
+                <CustomerLink code={p.customerCode}>
+                  {p.customerName ?? p.customerCode}
+                </CustomerLink>
+              )}
+              <span className="text-muted-foreground text-sm">
+                Spec <SpecLink specNo={p.specNo}>{p.specNo}</SpecLink> · {p.description}
+              </span>
+            </div>
+            <div className="text-muted-foreground flex flex-wrap gap-x-4 gap-y-1 text-sm tabular">
+              <span>{qty(p.jobQuantity)} off</span>
+              <span>Wanted {date(p.requiredBy)}</span>
+              <span>
+                <Code>{p.grade}</Code>
+              </span>
+              <span>
+                Sheet {inches(p.sheetDeckle16ths)} × {inches(p.sheetChop16ths)} ({p.numberUp} up,{" "}
+                {formatNumber(p.sheetFt2)} ft²)
+              </span>
+              <span>Needs {qty(p.sheets)} sheets</span>
+            </div>
+          </div>
+        </div>
+
+        {p.problem !== null ? (
+          <p className="text-critical-ink flex items-start gap-2 text-sm">
+            <CircleAlertIcon className="mt-0.5 size-4 shrink-0" />
+            {p.problem}
+          </p>
+        ) : (
+          <>
+            <div className="grid gap-3 sm:grid-cols-[minmax(0,1.6fr)_7rem_8rem_10rem_minmax(0,1fr)] sm:items-end">
+              <Field className="gap-1.5">
+                <FieldLabel
+                  htmlFor={`${id}-supplier`}
+                  className="text-muted-foreground text-xs font-normal"
+                >
+                  Supplier
+                </FieldLabel>
+                <Select
+                  value={d.supplierCode}
+                  onValueChange={(supplierCode) => onChange({ supplierCode, price: undefined })}
+                >
+                  <SelectTrigger
+                    id={`${id}-supplier`}
+                    aria-label={`Supplier for job ${job}`}
+                    className="w-full"
+                  >
+                    <SelectValue placeholder="Choose a supplier" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {p.suppliers.map((s) => (
+                      <SelectItem key={s.supplierCode} value={s.supplierCode}>
+                        {s.supplierName}
+                        {s.preferred ? " (spec's supplier)" : ""}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </Field>
+              <Field className="gap-1.5">
+                <FieldLabel
+                  htmlFor={`${id}-sheets`}
+                  className="text-muted-foreground text-xs font-normal"
+                >
+                  Sheets
+                </FieldLabel>
+                <Input
+                  type="number"
+                  inputMode="numeric"
+                  min={1}
+                  step={1}
+                  className="tabular"
+                  id={`${id}-sheets`}
+                  aria-label={`Sheets for job ${job}`}
+                  value={d.sheets ?? ""}
+                  onChange={(e) =>
+                    onChange({ sheets: e.target.value === "" ? undefined : e.target.valueAsNumber })
+                  }
+                />
+              </Field>
+              <Field className="gap-1.5">
+                <FieldLabel
+                  htmlFor={`${id}-price`}
+                  className="text-muted-foreground text-xs font-normal"
+                >
+                  $ / MSF
+                </FieldLabel>
+                <Input
+                  type="number"
+                  inputMode="decimal"
+                  min={0}
+                  step="any"
+                  className="tabular"
+                  id={`${id}-price`}
+                  aria-label={`Price per MSF for job ${job}`}
+                  placeholder={price === null ? "No price" : String(price)}
+                  value={d.price ?? ""}
+                  onChange={(e) =>
+                    onChange({ price: e.target.value === "" ? undefined : e.target.valueAsNumber })
+                  }
+                />
+              </Field>
+              <Field className="gap-1.5">
+                <FieldLabel
+                  htmlFor={`${id}-due`}
+                  className="text-muted-foreground text-xs font-normal"
+                >
+                  Due
+                </FieldLabel>
+                <Input
+                  type="date"
+                  id={`${id}-due`}
+                  aria-label={`Due date for job ${job}`}
+                  value={d.dueOn}
+                  onChange={(e) => onChange({ dueOn: e.target.value })}
+                />
+              </Field>
+              <div className="grid gap-0.5 text-sm tabular sm:text-right">
+                <span className="text-muted-foreground text-xs">
+                  {formatNumber(msf)} MSF{price === null ? "" : ` at ${formatMoney(price)}`}
+                </span>
+                <span className="font-semibold" data-testid={`value-${job}`}>
+                  {value === null ? "No price" : formatMoney(value)}
+                </span>
+              </div>
+            </div>
+
+            {hints.length > 0 && (
+              <ul className="grid gap-1.5 text-sm" aria-label={`Hints for job ${job}`}>
+                {hints.map((h) => (
+                  <li key={h.kind} className={cn("flex items-start gap-2", hintTone[h.kind])}>
+                    {h.kind === "tolerance" ? (
+                      <InfoIcon className="mt-0.5 size-4 shrink-0" />
+                    ) : (
+                      <LightbulbIcon className="mt-0.5 size-4 shrink-0" />
+                    )}
+                    <span className="min-w-0 flex-1">{h.message}</span>
+                    {h.quantity !== null && h.quantity !== d.sheets && (
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        className="h-7 shrink-0"
+                        onClick={() => onChange({ sheets: h.quantity ?? undefined })}
+                      >
+                        Order {qty(h.quantity)}
+                      </Button>
+                    )}
+                    {h.kind === "cheaper_supplier" && h.supplierCode && (
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        className="h-7 shrink-0"
+                        onClick={() =>
+                          onChange({ supplierCode: h.supplierCode ?? "", price: undefined })
+                        }
+                      >
+                        Switch
+                      </Button>
+                    )}
+                  </li>
+                ))}
+              </ul>
+            )}
+          </>
+        )}
+      </Panel>
+    </li>
+  );
+}

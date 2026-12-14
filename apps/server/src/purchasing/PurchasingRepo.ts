@@ -1,4 +1,5 @@
 import {
+  bandPrice,
   type CurrentUser,
   GoodsReceipt,
   GoodsReceiptLine,
@@ -158,7 +159,9 @@ const PartRow = Schema.Struct({
   description: Schema.String,
   unitCode: Schema.String,
   sheetFt2: Schema.NullOr(Schema.Number),
+  materialId: Schema.NullOr(Schema.Int),
 });
+const PriceBandRow = Schema.Struct({ fromFt2: Schema.Number, pricePerMsf: Schema.Number });
 /** Rolls are ordered and stocked in pounds and priced per ton. */
 const ROLL_UNIT = "LB";
 const SalesOrderLineRow = Schema.Struct({
@@ -197,6 +200,7 @@ const rowsOf = <S extends Schema.Top & { readonly DecodingServices: never }>(sch
 
 const decodeSuppliers = rowsOf(SupplierRow);
 const decodeParts = rowsOf(PartRow);
+const decodePriceBands = rowsOf(PriceBandRow);
 const decodeSalesOrderLines = rowsOf(SalesOrderLineRow);
 const decodeHeaderLocks = rowsOf(HeaderLockRow);
 const decodeLineLocks = rowsOf(LineLockRow);
@@ -485,8 +489,32 @@ export class PurchasingRepo extends Context.Service<
        * Check a new line against the PO type and fill its defaults. Returns the row to insert
        * (without po_no and line_no) and the sales order of a back-to-back line.
        */
+      /**
+       * The supplier's price per MSF for `ft2` of a board grade: the area band it falls in, as
+       * `bandPrice` in BoardOrder.ts. 0 when the supplier has no price for the grade.
+       */
+      const supplierBoardPrice = (supplierCode: string, materialId: number, ft2: number) =>
+        sql`
+          SELECT b.from_ft2::float8 AS "fromFt2", b.price_per_msf::float8 AS "pricePerMsf"
+          FROM supplier_materials sm
+          JOIN supplier_material_price_bands b ON b.supplier_material_id = sm.id
+          WHERE sm.supplier_code = ${supplierCode} AND sm.material_id = ${materialId}
+          ORDER BY b.from_ft2
+        `.pipe(
+          Effect.flatMap(decodePriceBands),
+          Effect.orDie,
+          Effect.map(
+            (bands) =>
+              bandPrice(
+                bands.map((b) => ({ ...b, toFt2: b.fromFt2 })),
+                ft2,
+              ) ?? 0,
+          ),
+        );
+
       const resolveLine = Effect.fn("PurchasingRepo.resolveLine")(function* (
         type: PurchaseOrderType,
+        supplierCode: string,
         salesOrderNo: number | null,
         line: NewPurchaseOrderLine,
       ) {
@@ -494,7 +522,8 @@ export class PurchasingRepo extends Context.Service<
         if (line.partId !== undefined) {
           [part] = yield* sql`
             SELECT id, part_no AS "partNo", kind, description, unit_code AS "unitCode",
-                   (deckle_16ths::numeric * chop_16ths / 256 / 144)::float8 AS "sheetFt2"
+                   (deckle_16ths::numeric * chop_16ths / 256 / 144)::float8 AS "sheetFt2",
+                   material_id AS "materialId"
             FROM parts WHERE id = ${line.partId}
           `.pipe(Effect.flatMap(decodeParts), Effect.orDie);
           if (!part) return yield* new NotFound({ entity: "Part", key: String(line.partId) });
@@ -516,6 +545,7 @@ export class PurchasingRepo extends Context.Service<
 
         let priceBasis: PurchasePriceBasis = line.priceBasis ?? "per_unit";
         let sheetFt2: number | null = null;
+        let defaultPrice = 0;
         switch (type) {
           case "board": {
             if (part?.kind === "roll") {
@@ -543,6 +573,13 @@ export class PurchasingRepo extends Context.Service<
               return yield* refuse("Board is priced per MSF");
             }
             sheetFt2 = line.sheetFt2 ?? part.sheetFt2;
+            if (line.price === undefined && part.materialId !== null && sheetFt2 !== null) {
+              defaultPrice = yield* supplierBoardPrice(
+                supplierCode,
+                part.materialId,
+                line.quantity * sheetFt2,
+              );
+            }
             break;
           }
           case "stocked_product": {
@@ -566,7 +603,7 @@ export class PurchasingRepo extends Context.Service<
             if (!part) {
               [part] = yield* sql`
                 SELECT id, part_no AS "partNo", kind, description, unit_code AS "unitCode",
-                       NULL::float8 AS "sheetFt2"
+                       NULL::float8 AS "sheetFt2", material_id AS "materialId"
                 FROM parts WHERE id = ${soLine.partId}
               `.pipe(Effect.flatMap(decodeParts), Effect.orDie);
             }
@@ -599,7 +636,7 @@ export class PurchasingRepo extends Context.Service<
             description: line.description ?? part?.description ?? soLine?.description ?? "",
             quantity: line.quantity,
             unit_code: unitCode,
-            price: line.price ?? 0,
+            price: line.price ?? defaultPrice,
             price_basis: priceBasis,
             sheet_ft2: sheetFt2,
             discount_pct: line.discountPct ?? 0,
@@ -681,7 +718,7 @@ export class PurchasingRepo extends Context.Service<
           let salesOrderNo = input.salesOrderNo ?? null;
           const rows: Array<Record<string, unknown>> = [];
           for (const line of input.lines ?? []) {
-            const resolved = yield* resolveLine(input.type, salesOrderNo, line);
+            const resolved = yield* resolveLine(input.type, supplier.code, salesOrderNo, line);
             if (input.type === "back_to_back") salesOrderNo ??= resolved.salesOrderNo;
             rows.push(resolved.row);
           }
@@ -755,6 +792,7 @@ export class PurchasingRepo extends Context.Service<
           const header = yield* lockHeader(poNo);
           const resolved = yield* resolveLine(
             header.type as PurchaseOrderType,
+            header.supplierCode,
             header.salesOrderNo,
             line,
           );

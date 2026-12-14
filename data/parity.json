@@ -985,8 +985,22 @@
     },
     "PCKe009": {
       "area": "purchasing",
-      "plan": "later",
-      "why": "Board requirements and shortages are left for later: OrderlineBOX's netting rules are unknown (docs/api-phase-1.md, Production)."
+      "plan": "phase-1",
+      "rpcs": [
+        "listJobBoardProposals",
+        "raiseJobBoardPurchaseOrders"
+      ],
+      "screens": [
+        "apps/web/src/routes/_staff/board-to-order.tsx"
+      ],
+      "e2e": [
+        "apps/e2e/tests/board-to-order.spec.ts"
+      ],
+      "gaps": [
+        "The shortage enquiry's due-date range and its material stock list (PCKp015: stock, on order, requirement, available per grade and size) are not offered; Board to order lists every open job on mill board with none ordered, issued or allocated.",
+        "Board stock and board on order are not netted across jobs per grade and size: jobs on a stock board part are not proposed, because stock board re-ordering and reserving board for its job are waiting on the owner (go-live questionnaire U3, U4)."
+      ],
+      "notes": "Moved to phase-1 by the owner's answer \"RL One proposes POs and a buyer confirms\" (go-live questionnaire U1, 2026-12-14). Board to order proposes a board PO line per job (exact sheets, no waste allowance, go-live questionnaire U2, 2026-12-14) with hints for the supplier minimum, price breaks, a cheaper supplier, a cheaper stock sheet and the shipping tolerance; the buyer confirms and RL One raises one board PO per supplier (docs/orderline-departures.md, \"Job board is proposed, then confirmed\")."
     },
     "PCKp046": {
       "area": "stock",
@@ -1534,23 +1548,26 @@
         "completePurchaseOrderLine",
         "cancelPurchaseOrderLine",
         "rollNeeds",
-        "raiseRollPurchaseOrder"
+        "raiseRollPurchaseOrder",
+        "listJobBoardProposals",
+        "raiseJobBoardPurchaseOrders"
       ],
       "screens": [
         "apps/web/src/routes/_staff/purchasing/index.tsx",
         "apps/web/src/routes/_staff/purchasing/$poNo.tsx",
         "apps/web/src/routes/_staff/quotes/$quoteNo.tsx",
-        "apps/web/src/routes/_staff/specs/$specNo.tsx"
+        "apps/web/src/routes/_staff/specs/$specNo.tsx",
+        "apps/web/src/routes/_staff/board-to-order.tsx"
       ],
       "gaps": [
-        "Board sheet purchase orders are shown but cannot be raised or changed on screen (API only); only chipboard roll POs are raised on screen (New roll PO, and from a won partition quote or its spec).",
-        "The board line price does not default from the supplier's material price bands for the quantity (the price lookup by quantity break); it defaults to 0.",
-        "A board line is not checked against the grades the supplier supplies (the \"INVALID MATERIAL ENTERED\" rule).",
+        "Stock board sheet purchase orders are shown but cannot be raised or changed on screen (API only); job board POs are raised from Board to order, and chipboard roll POs on screen (New roll PO, and from a won partition quote or its spec).",
+        "A board line added through createPurchaseOrder or addPurchaseOrderLine is not checked against the grades the supplier supplies (the \"INVALID MATERIAL ENTERED\" rule); only job board raised from Board to order is.",
         "Deliver-to blank (`podeladdress` B) is not supported; `deliverTo` is only company or customer."
       ],
       "e2e": [
         "apps/e2e/tests/purchasing.spec.ts",
-        "apps/e2e/tests/chipboard-rolls.spec.ts"
+        "apps/e2e/tests/chipboard-rolls.spec.ts",
+        "apps/e2e/tests/board-to-order.spec.ts"
       ]
     },
     "PCKt016": {

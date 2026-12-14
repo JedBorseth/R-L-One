@@ -109,7 +109,10 @@ export class SupplierRepo extends Context.Service<
         SELECT code, name, address_lines AS "addressLines", city, region, country, postcode,
                phone, fax, email,
                po_email AS "poEmail", currency_code AS "currencyCode", tax_code AS "taxCode",
-               is_outworker AS "isOutworker", notes, inactive, created_at AS "createdAt",
+               is_outworker AS "isOutworker", board_min_msf::float8 AS "boardMinMsf",
+               board_small_order_premium::float8 AS "boardSmallOrderPremium",
+               board_tolerance_pct::float8 AS "boardTolerancePct",
+               notes, inactive, created_at AS "createdAt",
                updated_at AS "updatedAt"
         FROM suppliers
       `;

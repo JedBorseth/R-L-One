@@ -5,6 +5,7 @@ import { QuoteEngines } from "../quoting/QuoteEngines.ts";
 import { QuoteRepo } from "../quoting/QuoteRepo.ts";
 import { QuotingSetupRepo } from "../quoting/QuotingSetupRepo.ts";
 import { StockRepo } from "../stock/StockRepo.ts";
+import { BoardPurchasing } from "./BoardPurchasing.ts";
 import { PurchasingRepo } from "./PurchasingRepo.ts";
 import { RollPurchasing } from "./RollPurchasing.ts";
 
@@ -12,7 +13,7 @@ import { RollPurchasing } from "./RollPurchasing.ts";
  * Purchasing over an engine registry (`QuoteEngines`), which the caller provides: roll
  * purchasing re-runs a quote's engine for the rolls it needs.
  */
-export const PurchasingServices = RollPurchasing.layer.pipe(
+export const PurchasingServices = Layer.merge(RollPurchasing.layer, BoardPurchasing.layer).pipe(
   Layer.provideMerge(PurchasingRepo.layer),
   Layer.provide(StockRepo.layer),
   Layer.provide(QuoteRepo.layer.pipe(Layer.provide(QuotingSetupRepo.layer))),
@@ -22,6 +23,7 @@ export const PurchasingHandlers = PurchasingRpcs.toLayer(
   Effect.gen(function* () {
     const repo = yield* PurchasingRepo;
     const rolls = yield* RollPurchasing;
+    const board = yield* BoardPurchasing;
     return {
       listPurchaseOrders: (input) => repo.listPurchaseOrders(input),
       listPurchaseOrderLines: (input) => repo.listPurchaseOrderLines(input),
@@ -37,6 +39,8 @@ export const PurchasingHandlers = PurchasingRpcs.toLayer(
       getGoodsReceipt: ({ grnNo }) => repo.getGoodsReceipt(grnNo),
       rollNeeds: (input) => rolls.needs(input),
       raiseRollPurchaseOrder: (input) => rolls.raise(input),
+      listJobBoardProposals: () => board.proposals(),
+      raiseJobBoardPurchaseOrders: (input) => board.raise(input),
     };
   }),
 ).pipe(Layer.provide(PurchasingServices), Layer.provide(QuoteEngines.layer));

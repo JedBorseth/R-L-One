@@ -1,4 +1,5 @@
 export * from "./Auth.ts";
+export * from "./BoardOrder.ts";
 export * from "./Common.ts";
 export * from "./Customer.ts";
 export * from "./Despatch.ts";
