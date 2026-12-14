@@ -52,7 +52,21 @@ test("prints a job sheet in inches and millimetres and records the print", async
   await expect(sheet.getByRole("img", { name: /^Partition strip/ })).toBeVisible();
   await page.getByRole("combobox", { name: "Docket layout" }).click();
   await page.getByRole("option", { name: "Laminated docket" }).click();
-  await expect(sheet.getByRole("img", { name: "Laminated, face sheet up" })).toBeVisible();
+  // A laminated box prints two pages: the outer box, then the inner sleeve glued to its back.
+  await expect(sheet.getByText("Laminated · Outer box")).toBeVisible();
+  await expect(
+    sheet.getByRole("img", {
+      name: "Outer blank, printed side up, inner sleeve glued to the back",
+    }),
+  ).toBeVisible();
+  const sleeve = page.getByRole("article", { name: `Job sheet ${woNo}, inner sleeve` });
+  await expect(sleeve.getByText("Laminated · Inner sleeve")).toBeVisible();
+  await expect(sleeve.getByRole("img", { name: "Inner sleeve, flat" })).toContainText(
+    "INNER SLEEVE",
+  );
+  await expect(sleeve.getByRole("region", { name: "Laminated" })).toContainText(
+    "Back of the outer · page 1",
+  );
 
   await page.getByRole("button", { name: "Print", exact: true }).click();
   await expect(page.getByText(`Job sheet for job ${woNo} marked printed`)).toBeVisible();
