@@ -50,7 +50,13 @@ const legacy = (over: Partial<RlErpLegacy> = {}): RlErpLegacy => ({
     lamination: { setupMin: 10, crew: 1 },
     kitting: null,
   },
-  settings: { defaultMarginPct: 20, defaultWastePct: 2, minOrderCharge: 50, overheadPct: 7 },
+  settings: {
+    defaultMarginPct: 20,
+    defaultWastePct: 2,
+    minOrderCharge: 50,
+    overheadPct: 7,
+    overUnderPct: 15,
+  },
   shared: { benefits: { cpp: 0.01, ei: 0.02 }, fxBuy: 1.5, usdSell: 1.4, oversPct: 2 },
   workcenters: [],
   templates: [],
@@ -274,6 +280,7 @@ describe("import-rl-erp rates", () => {
       usdSell: 1.4,
       oversPct: 2,
       overheadPct: 7,
+      overUnderPct: 15,
       nearBreakPct: 12,
     });
   });

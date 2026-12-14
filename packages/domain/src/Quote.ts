@@ -271,6 +271,8 @@ export const QuotingSettingsValue = Schema.Struct({
   leadTimeDays: PositiveInt,
   /** Terms printed on the customer's quote. */
   terms: Schema.String,
+  /** Quantities may run this % over or under the order (printed on acknowledgements). */
+  overUnderPct: NonNegative,
   approval: ApprovalSettings,
 });
 export type QuotingSettingsValue = typeof QuotingSettingsValue.Type;

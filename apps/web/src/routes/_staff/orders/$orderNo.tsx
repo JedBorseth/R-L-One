@@ -10,8 +10,10 @@ import { ClientOnly, createFileRoute, Link } from "@tanstack/react-router";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import {
   ArrowLeftIcon,
+  FileCheckIcon,
   FileTextIcon,
   MoreHorizontalIcon,
+  PencilIcon,
   ReceiptTextIcon,
   SearchXIcon,
   TruckIcon,
@@ -30,6 +32,7 @@ import {
 import { DataTable, DataTableColumnHeader, useDataTable } from "@/components/data-table/data-table";
 import { createDataTableColumns } from "@/components/data-table/features";
 import { CancelLineDialog } from "@/components/orders/cancel-line-dialog";
+import { EditPoDialog } from "@/components/orders/edit-po-dialog";
 import { OrderStatusBadge, orderTypeLabel, ShippedBar } from "@/components/orders/order-status";
 import { Button } from "@/components/ui/button";
 import {
@@ -41,6 +44,7 @@ import {
 import { Skeleton } from "@/components/ui/skeleton";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import {
+  dateTime,
   daysBetween,
   formatDate,
   formatDayMonth,
@@ -128,11 +132,20 @@ function OrderDetail({ order }: { readonly order: SalesOrder }) {
     .map((l) => l.dueOn)
     .sort()[0];
   const shippedPct = orderValue > 0 ? (orderValue - outstandingValue) / orderValue : 0;
+  const [editingPo, setEditingPo] = useState(false);
 
   return (
     <Page>
       <PageHeader
         eyebrow="Sales order"
+        actions={
+          <Button variant="outline" size="sm" asChild>
+            <Link to="/orders/$orderNo/acknowledgement" params={{ orderNo: String(order.orderNo) }}>
+              <FileCheckIcon />
+              {order.ackSentAt ? "Acknowledgement" : "Order acknowledgement"}
+            </Link>
+          </Button>
+        }
         title={
           <span className="flex items-center gap-3">
             <span className="font-mono tracking-tight">{order.orderNo}</span>
@@ -219,7 +232,31 @@ function OrderDetail({ order }: { readonly order: SalesOrder }) {
                 <Code>{order.customerCode}</Code>
               </Term>
               <Term label="Order date">{formatDate(order.orderDate)}</Term>
-              <Term label="Customer PO">{order.customerPo || <Muted>None</Muted>}</Term>
+              <Term label="Customer PO">
+                <span className="inline-flex items-center justify-end gap-1">
+                  {order.customerPo || <Muted>None</Muted>}
+                  {order.status !== "cancelled" && (
+                    <Button
+                      variant="ghost"
+                      size="icon-sm"
+                      className="text-muted-foreground -my-1 size-6"
+                      aria-label="Edit customer PO"
+                      onClick={() => setEditingPo(true)}
+                    >
+                      <PencilIcon className="size-3.5" />
+                    </Button>
+                  )}
+                </span>
+              </Term>
+              <Term label="Acknowledgement">
+                {order.ackSentAt ? (
+                  <span title={order.ackSentBy ? `By ${order.ackSentBy}` : undefined}>
+                    Sent {dateTime(order.ackSentAt)}
+                  </span>
+                ) : (
+                  <Muted>Not sent</Muted>
+                )}
+              </Term>
               <Term label="Delivery">
                 {order.deliveryAddressId !== null ? "Address on file" : <Muted>Default</Muted>}
               </Term>
@@ -228,6 +265,7 @@ function OrderDetail({ order }: { readonly order: SalesOrder }) {
             </dl>
           </Panel>
           <ChargesPanel order={order} />
+          <EditPoDialog order={order} open={editingPo} onOpenChange={setEditingPo} />
           <Panel title="Special instructions">
             {order.specialInstructions ? (
               <p className="text-sm leading-relaxed whitespace-pre-line">

@@ -12,12 +12,12 @@ staff screen), `e2e` (a browser test), `done` (browser-tested with no gaps left)
 | | Programs | Share of in scope |
 | --- | ---: | ---: |
 | In scope (not `wont-build`) | 192 of 192 | |
-| Has an API | 90 | 47% |
-| Has a screen | 87 | 45% |
-| Browser-tested | 78 | 41% |
+| Has an API | 91 | 47% |
+| Has a screen | 88 | 46% |
+| Browser-tested | 79 | 41% |
 | Done | 14 | 7% |
 
-Plans: `phase-1` 89, `later` 98, `open` 5, `wont-build` 0.
+Plans: `phase-1` 90, `later` 97, `open` 5, `wont-build` 0.
 
 ## sales
 
@@ -40,10 +40,10 @@ Plans: `phase-1` 89, `later` 98, `open` 5, `wont-build` 0.
 | `PCKe010` | Customer Order History By Spec | `phase-1` | `e2e` | 3 | The order history by spec shows the sell value only, with no cost, so sell against cost cannot be compared. |
 | `PCKe008d` | My CRM | `phase-1` | `e2e` | 6 | Spec CRM tasks have no potential value field (the spec's value at a quantity).; Completing a task cannot set its spec Live or Dead (actions E/B) or start an order from it (action C); completeCrmTask can only raise a follow-up task.; 'My Unapproved specs' cannot be listed: specs record who created them, but listSpecs cannot filter by it.; No follow-up task (T1, due in 5 days) is raised when a spec is quoted (left for later).; A task is assigned by typing a staff email: there is no list of staff users to pick the assignee from. |
 | `PCKt030` | Batch Order Entry | `phase-1` | `api` | 2 | Orders have no batch number (`batchorder`) to group a batch.; Several spec lines cannot be entered for one customer in one atomic call: each line needs its own createOrderFromSpec call.; The board required date and the job board PO cannot be set from order entry (left for later). |
-| `PCKt014` | Sales Order | `phase-1` | `e2e` | 8 | The order screen cannot create an order, edit its header, or add or change lines; it only cancels a line.; Changing a line's quantity does not re-price it from the spec break or the customer's price bands; only the cost price is recalculated.; Changing a line's price cannot also update the customer's price bands (OrderlineBOX asks 'Update Customer Special Price?').; Order lines have no Exact Qty?, Disposable Pallets? or V on Flats? flag.; cancelOrderLine does not check for, or deal with, a board PO raised against the line's works order.; The credit limit is not checked when an order is entered (CheckCreditLimit warns with ignorecreditcheck=W); only on-stop accounts are refused (left for later).; No order acknowledgement document is produced ('Prt Ackn', PCKp033) (left for later). |
+| `PCKt014` | Sales Order | `phase-1` | `e2e` | 10 | The order screen cannot create an order, edit its delivery address or special instructions, or add or change lines; it only changes the customer PO and cancels a line.; Changing a line's quantity does not re-price it from the spec break or the customer's price bands; only the cost price is recalculated.; Changing a line's price cannot also update the customer's price bands (OrderlineBOX asks 'Update Customer Special Price?').; Order lines have no Exact Qty?, Disposable Pallets? or V on Flats? flag.; cancelOrderLine does not check for, or deal with, a board PO raised against the line's works order.; The credit limit is not checked when an order is entered (CheckCreditLimit warns with ignorecreditcheck=W); only on-stop accounts are refused (left for later). |
 | `PCKt022` | Customer Quote Requests | `open` | `none` | 0 | The customer portal is switched off at RL; build it only if the owner wants it (docs/api-phase-1.md, Sales). |
 | `PCKt023` | Customer Order Requests | `open` | `none` | 0 | The customer portal is switched off at RL; build it only if the owner wants it (docs/api-phase-1.md, Sales). |
-| `PCKp033` | Order Acknowledgements | `later` | `none` | 0 | Documents are left for later: Phase 1 stores the data each document prints; rendering PDFs and labels and sending email come later (docs/api-phase-1.md). |
+| `PCKp033` | Order Acknowledgements | `phase-1` | `e2e` | 2 | Acknowledgements print one order at a time from the sales order; there is no batch run over a range of orders.; The acknowledgement is not emailed from RL One (PCKz002, never used at RL); staff print it or copy its text into an email and mark it sent. |
 
 ## estimating
 

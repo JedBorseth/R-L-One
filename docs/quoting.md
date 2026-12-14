@@ -187,7 +187,23 @@ quote's inputs or prices as a non-approver puts it back to `none` (event
 spec's quantity breaks (cost per 1000 and price each, price pinned), one-time charges as spec
 charges, the route from `toSpec().route` where a rate row names a machine, and the sheets to
 order, layout and scores as job notes. Optionally it raises a sales order for one break with
-the existing order service. The quote keeps the spec and order numbers.
+the existing order service, with the customer's PO from the dialog (editable later on the
+order). The quote keeps the spec and order numbers.
+
+The hand-off to the order follows rl-erp's CONTRACT-10 round 22:
+
+- **Plates and dies invoiced.** When Convert raises an order, the quote's one-time charges
+  (`results.oneTime`: plates, cutting dies, tooling and freight billed separately) also become
+  that order's charges, not recurring, so the despatch that raises the first invoice bills them
+  and later invoices do not. An order raised later from the spec, or a repeat order, gets none.
+  Converting without an order leaves them on the spec only; add them to the order by hand.
+- **Order acknowledgement.** The sales order's "Order acknowledgement"
+  (`/orders/<no>/acknowledgement`, `getOrderAcknowledgement`) prints bill-to and ship-to, the
+  customer PO (or asks for it), our quote number (the quote that raised the order or priced its
+  spec), the ship date (earliest line due date), the customer's terms F.O.B. our plant, each line
+  with its price and amount, the charges, the total with taxes extra, and the quoting settings'
+  over/under % (`overUnderPct`). Copy text pastes it into an email; Mark sent records when and by
+  whom (`markOrderAcknowledgementSent`).
 
 ### Stock sheets
 

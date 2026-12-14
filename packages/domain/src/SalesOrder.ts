@@ -13,6 +13,7 @@ import {
   Paging,
   Positive,
   PositiveInt,
+  PrintedAddress,
   RowId,
   UnknownReference,
   ValidationFailed,
@@ -117,6 +118,10 @@ export class SalesOrder extends Schema.Class<SalesOrder>("SalesOrder")({
   status: SalesOrderStatus,
   createdAt: Schema.Date,
   updatedAt: Schema.Date,
+  /** When the order acknowledgement was last marked sent; null if never. */
+  ackSentAt: Schema.NullOr(Schema.Date),
+  /** Who marked it sent (their name, else email). */
+  ackSentBy: Schema.NullOr(Schema.String),
   lines: Schema.Array(SalesOrderLine),
   charges: Schema.Array(SalesOrderCharge),
 }) {}
@@ -127,6 +132,63 @@ export class SalesOrderLineCreated extends Schema.Class<SalesOrderLineCreated>(
 )({
   order: SalesOrder,
   line: SalesOrderLine,
+}) {}
+
+/** A line of the acknowledgement: an order line not cancelled. */
+export class AcknowledgementLine extends Schema.Class<AcknowledgementLine>("AcknowledgementLine")({
+  lineNo: Schema.Int,
+  partNo: Schema.String,
+  description: Schema.String,
+  /** The customer's own reference for the part (spec customer ref). */
+  customerRef: Schema.String,
+  /** The line's PO when it differs from the order's. */
+  customerPo: Schema.String,
+  /** The quote's description (the engine's title and board) when the part came from one. */
+  quoteDescription: Schema.String,
+  quantity: Schema.Number,
+  price: Schema.Number,
+  priceUnitCode: Code,
+  /** "each", "per 1,000", "lot": how the price reads. */
+  priceUnitText: Schema.String,
+  lineValue: Schema.Number,
+  dueOn: IsoDate,
+}) {}
+
+/**
+ * Everything the order acknowledgement prints: who it is
+ * for, their PO, our quote, the ship date, the terms, each line and charge with its price, and
+ * the over/under tolerance. Office staff only: it shows prices.
+ */
+export class OrderAcknowledgement extends Schema.Class<OrderAcknowledgement>(
+  "OrderAcknowledgement",
+)({
+  orderNo: Schema.Int,
+  orderDate: IsoDate,
+  status: SalesOrderStatus,
+  customerCode: AccountCode,
+  customerName: Schema.String,
+  /** The account address: bill to. */
+  invoiceAddress: PrintedAddress,
+  /** The order's delivery address; null means the account address. */
+  deliveryAddress: Schema.NullOr(PrintedAddress),
+  /** Empty when the customer has not sent one yet. */
+  customerPo: Schema.String,
+  /** The quotes the order's parts were priced on, as numbered (CPP0001), oldest first. */
+  quoteNos: Schema.Array(Schema.String),
+  /** The earliest due date of the lines; null with no lines. */
+  shipBy: Schema.NullOr(IsoDate),
+  paymentTerms: Schema.String,
+  currencyCode: Code,
+  specialInstructions: Schema.String,
+  lines: Schema.Array(AcknowledgementLine),
+  /** Every charge: one-time charges are billed on the first invoice, recurring with each despatch. */
+  charges: Schema.Array(SalesOrderCharge),
+  /** Lines plus one-time charges; taxes are extra. */
+  total: Schema.Number,
+  /** Quantities may run this % over or under (quoting settings). */
+  overUnderPct: Schema.Number,
+  ackSentAt: Schema.NullOr(Schema.Date),
+  ackSentBy: Schema.NullOr(Schema.String),
 }) {}
 
 // ---------------------------------------------------------------------------------------
@@ -294,6 +356,17 @@ export class SalesOrderRpcs extends RpcGroup.make(
   Rpc.make("setOrderCharges", {
     payload: SetOrderChargesInput,
     success: Schema.Array(SalesOrderCharge),
+    error: Schema.Union([NotFound, InvalidState]),
+  }),
+  Rpc.make("getOrderAcknowledgement", {
+    payload: { orderNo: PositiveInt },
+    success: OrderAcknowledgement,
+    error: NotFound,
+  }),
+  /** Records that the acknowledgement went to the customer (now, by the caller). */
+  Rpc.make("markOrderAcknowledgementSent", {
+    payload: { orderNo: PositiveInt },
+    success: OrderAcknowledgement,
     error: Schema.Union([NotFound, InvalidState]),
   }),
 ).middleware(Authentication) {}

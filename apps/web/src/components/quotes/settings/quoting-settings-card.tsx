@@ -169,6 +169,14 @@ export function QuotingSettingsCard({ value }: { readonly value: QuotingSettings
             suffix="days"
             min={1}
           />
+          <NumberInput
+            label="Over or under"
+            hint="Quantities may run this much over or under an order (on acknowledgements)"
+            value={draft.overUnderPct}
+            onChange={(v) => set("overUnderPct", v ?? 0)}
+            suffix="%"
+            min={0}
+          />
         </FieldGrid>
         <LabelledField label="Terms printed on the quote">
           {(id) => (
