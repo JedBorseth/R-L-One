@@ -2,13 +2,8 @@ import { ClientOnly, createFileRoute, Link, useNavigate } from "@tanstack/react-
 import { PlusIcon } from "lucide-react";
 import { Page, PageHeader, Panel } from "@/components/app/page";
 import { DataTableSkeleton } from "@/components/data-table/data-table";
-import {
-  QuoteList,
-  QuoteStats,
-  QuoteStatsSkeleton,
-  type QuoteTab,
-  quoteTabs,
-} from "@/components/quotes/quote-list";
+import { QuoteList, QuoteStats, QuoteStatsSkeleton } from "@/components/quotes/quote-list";
+import { type QuoteTab, quoteTabs } from "@/components/quotes/quote-tabs";
 import { Button } from "@/components/ui/button";
 
 interface QuotesSearch {

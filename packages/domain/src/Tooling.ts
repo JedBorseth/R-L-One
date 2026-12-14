@@ -3,6 +3,7 @@ import * as RpcGroup from "effect/rpc/RpcGroup";
 import * as Schema from "effect/Schema";
 import { Authentication } from "./Auth.ts";
 import { AlreadyExists, IsoDate, NotFound, RowId, Sixteenths, ValidationFailed } from "./Common.ts";
+import { toolingConditions } from "./literals.ts";
 
 /**
  * The tooling register: every cutting die (OrderlineBOX "forme", PCKe021) and printing plate
@@ -22,7 +23,7 @@ export const DieType = Schema.Literals(["flatbed", "rotary", "jumbo"]);
 export type DieType = typeof DieType.Type;
 
 /** A tool still in use is good, worn or damaged; a retired one is kept for the record only. */
-export const ToolingCondition = Schema.Literals(["good", "worn", "damaged", "retired"]);
+export const ToolingCondition = Schema.Literals(toolingConditions);
 export type ToolingCondition = typeof ToolingCondition.Type;
 
 /** The conditions a tool in use can be put in. Retiring has its own RPC. */

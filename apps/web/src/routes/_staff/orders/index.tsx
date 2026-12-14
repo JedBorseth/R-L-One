@@ -10,7 +10,7 @@ import {
 } from "lucide-react";
 import { useMemo } from "react";
 import { Code, EmptyMessage, Page, PageHeader, Panel, StatCard } from "@/components/app/page";
-import { Sparkline } from "@/components/charts/charts";
+import { Sparkline } from "@/components/charts/sparkline";
 import {
   DataTable,
   DataTableColumnHeader,

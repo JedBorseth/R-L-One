@@ -1,6 +1,6 @@
-import { Link, useNavigate, useRouterState } from "@tanstack/react-router";
-import { MonitorIcon, MoonIcon, SearchIcon, SunIcon } from "lucide-react";
-import { Fragment, useEffect } from "react";
+import { Link, useRouterState } from "@tanstack/react-router";
+import { MoonIcon, SearchIcon, SunIcon } from "lucide-react";
+import { Fragment, lazy, Suspense, useEffect, useState } from "react";
 import {
   Breadcrumb,
   BreadcrumbItem,
@@ -10,16 +10,6 @@ import {
   BreadcrumbSeparator,
 } from "@/components/ui/breadcrumb";
 import { Button } from "@/components/ui/button";
-import {
-  CommandDialog,
-  CommandEmpty,
-  CommandGroup,
-  CommandInput,
-  CommandItem,
-  CommandList,
-  CommandSeparator,
-  CommandShortcut,
-} from "@/components/ui/command";
 import { Kbd } from "@/components/ui/kbd";
 import { Separator } from "@/components/ui/separator";
 import { SidebarTrigger } from "@/components/ui/sidebar";
@@ -97,7 +87,23 @@ function ThemeToggle() {
   );
 }
 
-/** ⌘K / Ctrl+K: jump to any staff screen or switch theme. */
+const CommandMenuDialog = lazy(() => import("./command-menu"));
+
+/** Starts loading the command menu once the browser is idle, so ⌘K opens it at once. */
+const preloadCommandMenu = () => {
+  const load = () => void import("./command-menu");
+  if (typeof window.requestIdleCallback === "function") {
+    const id = window.requestIdleCallback(load, { timeout: 5000 });
+    return () => window.cancelIdleCallback(id);
+  }
+  const id = window.setTimeout(load, 2000);
+  return () => window.clearTimeout(id);
+};
+
+/**
+ * ⌘K / Ctrl+K: jump to any staff screen or switch theme. The dialog (and cmdk) is its own
+ * chunk: it loads when the browser is idle or the menu first opens, whichever is first.
+ */
 export function CommandMenu({
   open,
   onOpenChange,
@@ -105,8 +111,10 @@ export function CommandMenu({
   readonly open: boolean;
   readonly onOpenChange: (open: boolean) => void;
 }) {
-  const navigate = useNavigate();
-  const { setPreference } = useTheme();
+  const [mounted, setMounted] = useState(open);
+  if (open && !mounted) setMounted(true);
+
+  useEffect(preloadCommandMenu, []);
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
@@ -119,49 +127,9 @@ export function CommandMenu({
     return () => document.removeEventListener("keydown", onKeyDown);
   }, [open, onOpenChange]);
 
-  const run = (action: () => void) => {
-    onOpenChange(false);
-    action();
-  };
-
-  return (
-    <CommandDialog
-      open={open}
-      onOpenChange={onOpenChange}
-      title="Jump to"
-      description="Search screens and actions"
-    >
-      <CommandInput placeholder="Search screens and actions…" />
-      <CommandList>
-        <CommandEmpty>Nothing matches.</CommandEmpty>
-        {navSections.map((section) => (
-          <CommandGroup key={section.label} heading={section.label}>
-            {section.items.map((item) => (
-              <CommandItem
-                key={item.to}
-                value={`${item.title} ${(item.keywords ?? []).join(" ")}`}
-                onSelect={() => run(() => navigate({ to: item.to }))}
-              >
-                <item.icon />
-                {item.title}
-              </CommandItem>
-            ))}
-          </CommandGroup>
-        ))}
-        <CommandSeparator />
-        <CommandGroup heading="Theme">
-          <CommandItem onSelect={() => run(() => setPreference("light"))}>
-            <SunIcon /> Light
-          </CommandItem>
-          <CommandItem onSelect={() => run(() => setPreference("dark"))}>
-            <MoonIcon /> Dark
-          </CommandItem>
-          <CommandItem onSelect={() => run(() => setPreference("system"))}>
-            <MonitorIcon /> System
-            <CommandShortcut>auto</CommandShortcut>
-          </CommandItem>
-        </CommandGroup>
-      </CommandList>
-    </CommandDialog>
-  );
+  return mounted ? (
+    <Suspense fallback={null}>
+      <CommandMenuDialog open={open} onOpenChange={onOpenChange} />
+    </Suspense>
+  ) : null;
 }

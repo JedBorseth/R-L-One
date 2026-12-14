@@ -17,7 +17,7 @@ import { DataTableSkeleton } from "@/components/data-table/data-table";
 import { Skeleton } from "@/components/ui/skeleton";
 import { addDays, formatInteger, todayIso } from "@/lib/format";
 import { worksOrdersAtom } from "@/rpc/production";
-import { MAX_JOB_SHEETS } from "./job-sheet-print";
+import { MAX_JOB_SHEETS } from "./job-sheet-search";
 import { JobsTable } from "./jobs-table";
 import { isOutstanding } from "./status";
 

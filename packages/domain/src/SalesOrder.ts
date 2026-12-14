@@ -18,6 +18,7 @@ import {
   UnknownReference,
   ValidationFailed,
 } from "./Common.ts";
+import { salesOrderStatuses } from "./literals.ts";
 
 /**
  * Sales orders: a header per customer order with numbered lines (one part each) and extra
@@ -43,7 +44,7 @@ export type SalesOrderType = typeof SalesOrderType.Type;
 export const SalesOrderEntryType = Schema.Literals(["sales_and_works", "works_only", "sales_only"]);
 export type SalesOrderEntryType = typeof SalesOrderEntryType.Type;
 
-export const SalesOrderStatus = Schema.Literals(["open", "complete", "cancelled"]);
+export const SalesOrderStatus = Schema.Literals(salesOrderStatuses);
 export type SalesOrderStatus = typeof SalesOrderStatus.Type;
 
 // ---------------------------------------------------------------------------------------

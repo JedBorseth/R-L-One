@@ -1,6 +1,5 @@
 import type { Style } from "@rl-one/domain";
 import { createFileRoute } from "@tanstack/react-router";
-import * as Schema from "effect/Schema";
 import { PlusIcon } from "lucide-react";
 import { useState } from "react";
 import { type Column, DataTable } from "@/components/data-table";
@@ -13,15 +12,16 @@ import { StatusBadge } from "@/components/status-badge";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { money, text } from "@/lib/format";
+import { boolean, searchParams, string } from "@/lib/search-params";
 import { flutesAtom, stylesAtom } from "@/rpc/estimating";
 
-const StylesSearch = Schema.Struct({
-  flute: Schema.optional(Schema.String),
-  retired: Schema.optional(Schema.Boolean),
+const stylesSearch = searchParams({
+  flute: string,
+  retired: boolean,
 });
 
 export const Route = createFileRoute("/_staff/setup/styles/")({
-  validateSearch: Schema.toStandardSchemaV1(StylesSearch),
+  validateSearch: stylesSearch,
   component: StylesPage,
 });
 

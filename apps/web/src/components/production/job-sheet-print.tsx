@@ -18,6 +18,7 @@ import {
   docketTypes,
   JobSheetDocument,
 } from "@/components/production/job-sheet-document";
+import { isDocketType } from "@/components/production/job-sheet-search";
 import { describeFailure } from "@/components/production/status";
 import {
   Select,
@@ -33,23 +34,6 @@ import { jobSheetQuery, markJobSheetPrintedAtom, productionKey } from "@/rpc/pro
  * (`/production/print?wos=…`, one page each). Printing records the print on every job not
  * printed before; a reprint keeps the first print's date.
  */
-
-/** At most this many job sheets in one print run. */
-export const MAX_JOB_SHEETS = 50;
-
-/** "30014601,30014602" → [30014601, 30014602]: positive whole numbers, no repeats. */
-export const parseWoNos = (raw: unknown): ReadonlyArray<number> => {
-  const parts = Array.isArray(raw) ? raw.map(String) : String(raw ?? "").split(/[\s,]+/);
-  const out: Array<number> = [];
-  for (const p of parts) {
-    const n = Number(p);
-    if (Number.isInteger(n) && n > 0 && !out.includes(n)) out.push(n);
-  }
-  return out.slice(0, MAX_JOB_SHEETS);
-};
-
-export const isDocketType = (v: unknown): v is DocketType =>
-  typeof v === "string" && (docketTypes as ReadonlyArray<string>).includes(v);
 
 export function BackToJob({ woNo }: { readonly woNo: number | null }) {
   return woNo === null ? (

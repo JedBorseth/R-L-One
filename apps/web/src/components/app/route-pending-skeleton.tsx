@@ -1,5 +1,5 @@
 import { Page, Panel } from "@/components/app/page";
-import { DataTableSkeleton } from "@/components/data-table/data-table";
+import { DataTableSkeleton } from "@/components/data-table/data-table-skeleton";
 import { Skeleton } from "@/components/ui/skeleton";
 
 /**

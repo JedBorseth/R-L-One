@@ -1,11 +1,12 @@
 import { createFileRoute, Link, type LinkProps } from "@tanstack/react-router";
-import * as Schema from "effect/Schema";
 import { type Column, DataTable } from "@/components/data-table";
 import { FilterBar, SearchFilter, SelectFilter } from "@/components/filters";
 import { Page, Section } from "@/components/page";
 import { Badge } from "@/components/ui/badge";
 import { label } from "@/lib/format";
-import { type Area, areas, type Level, levels, type Program, plans, programs } from "@/lib/parity";
+import { type Program, programs } from "@/lib/parity";
+import { type Area, areas, type Level, levels, plans } from "@/lib/parity-levels";
+import { literal, searchParams, string } from "@/lib/search-params";
 import { cn } from "@/lib/utils";
 
 /** Ordered: one hue, darker is further along; nothing built is neutral. */
@@ -43,15 +44,15 @@ const levelStyle: Record<Level, { label: string; hint: string; swatch: string; b
   },
 };
 
-const ProgressSearch = Schema.Struct({
-  q: Schema.optional(Schema.String),
-  level: Schema.optional(Schema.Literals(levels)),
-  area: Schema.optional(Schema.Literals(areas)),
-  plan: Schema.optional(Schema.Literals(plans)),
+const progressSearch = searchParams({
+  q: string,
+  level: literal(levels),
+  area: literal(areas),
+  plan: literal(plans),
 });
 
 export const Route = createFileRoute("/_staff/progress")({
-  validateSearch: Schema.toStandardSchemaV1(ProgressSearch),
+  validateSearch: progressSearch,
   component: ProgressPage,
 });
 

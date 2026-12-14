@@ -4,23 +4,24 @@ import {
   StockPartKind,
   type StockValuationLine,
 } from "@rl-one/domain";
+import { stockPartKinds } from "@rl-one/domain/literals";
 import { createFileRoute } from "@tanstack/react-router";
-import * as Schema from "effect/Schema";
 import { type Column, DataTable } from "@/components/data-table";
 import { DateFilter, FilterBar, SelectFilter } from "@/components/filters";
 import { PartLink } from "@/components/links";
 import { Page, Section } from "@/components/page";
 import { QueryView } from "@/components/query-view";
 import { date, label, money, qty, text, todayIso } from "@/lib/format";
+import { literal, searchParams, string } from "@/lib/search-params";
 import { RlOneClient } from "@/rpc-client";
 
-const ValuationSearch = Schema.Struct({
-  asAt: Schema.optional(Schema.String),
-  kind: Schema.optional(StockPartKind),
+const valuationSearch = searchParams({
+  asAt: string,
+  kind: literal(stockPartKinds),
 });
 
 export const Route = createFileRoute("/_staff/stock/valuation")({
-  validateSearch: Schema.toStandardSchemaV1(ValuationSearch),
+  validateSearch: valuationSearch,
   component: ValuationPage,
 });
 

@@ -1,17 +1,17 @@
 import { createFileRoute, redirect } from "@tanstack/react-router";
-import * as Schema from "effect/Schema";
 import { Loader2Icon, TerminalIcon } from "lucide-react";
 import { useState } from "react";
 import { BrandMark } from "@/components/app/brand";
 import { Button } from "@/components/ui/button";
 import { authClient } from "@/lib/auth-client";
+import { searchParams, string } from "@/lib/search-params";
 import { clearCachedSessionUser, setCachedSessionUser } from "@/lib/session-cache";
 import { getSessionUser, getSignInOptions } from "@/server/session";
 
-const SignInSearch = Schema.Struct({
-  redirect: Schema.optional(Schema.String),
+const signInSearch = searchParams({
+  redirect: string,
   /** Set by Better Auth when Microsoft sign-in fails or is refused. */
-  error: Schema.optional(Schema.String),
+  error: string,
 });
 
 /** Only same-site paths, so a crafted link can't bounce a user to another site. */
@@ -19,7 +19,7 @@ const safeRedirect = (target: string | undefined) =>
   target?.startsWith("/") && !target.startsWith("//") ? target : "/";
 
 export const Route = createFileRoute("/sign-in")({
-  validateSearch: Schema.toStandardSchemaV1(SignInSearch),
+  validateSearch: signInSearch,
   beforeLoad: async ({ search }) => {
     const user = await getSessionUser();
     if (user) {

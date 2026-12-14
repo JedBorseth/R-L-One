@@ -1,16 +1,16 @@
-import { ToolingCondition } from "@rl-one/domain";
+import { toolingConditions } from "@rl-one/domain/literals";
 import { createFileRoute } from "@tanstack/react-router";
-import * as Schema from "effect/Schema";
 import { ToolingPage, type ToolingSearch } from "@/components/tooling/tooling-page";
+import { boolean, literal, searchParams, string } from "@/lib/search-params";
 
-const Search = Schema.Struct({
-  q: Schema.optional(Schema.String),
-  condition: Schema.optional(ToolingCondition),
-  retired: Schema.optional(Schema.Boolean),
+const toolingSearch = searchParams({
+  q: string,
+  condition: literal(toolingConditions),
+  retired: boolean,
 });
 
 export const Route = createFileRoute("/_staff/tooling/dies")({
-  validateSearch: Schema.toStandardSchemaV1(Search),
+  validateSearch: toolingSearch,
   component: DiesPage,
 });
 

@@ -3,6 +3,7 @@ import * as RpcGroup from "effect/rpc/RpcGroup";
 import * as Schema from "effect/Schema";
 import { Authentication } from "./Auth.ts";
 import { Code, NonNegative, NotFound, Paging, PositiveInt, ValidationFailed } from "./Common.ts";
+import { referenceCodeKinds } from "./literals.ts";
 
 /**
  * The small code tables (reps, units, tax codes, delivery codes, ...), kept
@@ -10,34 +11,7 @@ import { Code, NonNegative, NotFound, Paging, PositiveInt, ValidationFailed } fr
  */
 
 /** The `reference_codes.kind` values. Keep in step with the migration's CHECK list. */
-export const ReferenceCodeKind = Schema.Literals([
-  "rep",
-  "sales_coordinator",
-  "area",
-  "classification",
-  "market",
-  "sector",
-  "enquiry_source",
-  "lapsed_reason",
-  "lost_reason",
-  "outcome",
-  "delivery_code",
-  "zone",
-  "crm_task_type",
-  "unit",
-  "pallet_type",
-  "currency",
-  "tax_code",
-  "operation_code",
-  "cost_centre",
-  "outside_process",
-  "reason",
-  "operator",
-  "warehouse",
-  "location",
-  "standard_po_note",
-  "charge_type",
-]);
+export const ReferenceCodeKind = Schema.Literals(referenceCodeKinds);
 export type ReferenceCodeKind = typeof ReferenceCodeKind.Type;
 
 /** A unit of sale or purchase: what it measures and how many it prices per (THO = 1000). */

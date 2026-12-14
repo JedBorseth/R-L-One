@@ -1,6 +1,6 @@
 import { type IsoDate, type PurchaseOrderBookLine, PurchaseOrderType } from "@rl-one/domain";
+import { purchaseOrderTypes } from "@rl-one/domain/literals";
 import { createFileRoute } from "@tanstack/react-router";
-import * as Schema from "effect/Schema";
 import { type Column, DataTable } from "@/components/data-table";
 import {
   CheckboxFilter,
@@ -14,22 +14,23 @@ import { Page, Section } from "@/components/page";
 import { QueryView } from "@/components/query-view";
 import { StatusBadge } from "@/components/status-badge";
 import { date, label, money, qty, text } from "@/lib/format";
+import { boolean, literal, searchParams, string } from "@/lib/search-params";
 import { RlOneClient } from "@/rpc-client";
 
 const LIMIT = 200;
 
-const PoLinesSearch = Schema.Struct({
-  supplier: Schema.optional(Schema.String),
-  type: Schema.optional(PurchaseOrderType),
+const poLinesSearch = searchParams({
+  supplier: string,
+  type: literal(purchaseOrderTypes),
   /** Outstanding only is the default; `all: true` lifts it. */
-  all: Schema.optional(Schema.Boolean),
-  dueFrom: Schema.optional(Schema.String),
-  dueTo: Schema.optional(Schema.String),
-  job: Schema.optional(Schema.String),
+  all: boolean,
+  dueFrom: string,
+  dueTo: string,
+  job: string,
 });
 
 export const Route = createFileRoute("/_staff/po-lines")({
-  validateSearch: Schema.toStandardSchemaV1(PoLinesSearch),
+  validateSearch: poLinesSearch,
   component: PoLinesPage,
 });
 

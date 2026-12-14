@@ -1,9 +1,7 @@
-import { RegistryProvider } from "@effect/atom-react";
+import interLatin from "@fontsource-variable/inter/files/inter-latin-wght-normal.woff2?url";
 import { createRootRoute, HeadContent, Outlet, Scripts } from "@tanstack/react-router";
 import type { ReactNode } from "react";
-import { brandMarkSvg } from "@/components/app/brand";
-import { Toaster } from "@/components/ui/sonner";
-import { TooltipProvider } from "@/components/ui/tooltip";
+import { brandMarkSvg } from "@/components/app/brand-mark";
 import { ThemeProvider, themeInitScript } from "@/lib/theme";
 import styles from "../styles.css?url";
 
@@ -16,6 +14,14 @@ export const Route = createRootRoute({
     ],
     links: [
       { rel: "stylesheet", href: styles },
+      // The body font, so text does not wait for the stylesheet to be parsed to fetch it.
+      {
+        rel: "preload",
+        href: interLatin,
+        as: "font",
+        type: "font/woff2",
+        crossOrigin: "anonymous",
+      },
       {
         rel: "icon",
         type: "image/svg+xml",
@@ -31,13 +37,7 @@ function RootComponent() {
   return (
     <Document>
       <ThemeProvider>
-        {/* One atom registry for the app; every AtomRpc query resolves here. */}
-        <RegistryProvider>
-          <TooltipProvider delayDuration={300}>
-            <Outlet />
-            <Toaster position="bottom-right" />
-          </TooltipProvider>
-        </RegistryProvider>
+        <Outlet />
       </ThemeProvider>
     </Document>
   );

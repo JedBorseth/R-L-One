@@ -37,11 +37,8 @@ import {
   quoteTypeTitle,
 } from "./editor/badges";
 import { formatUnitPrice } from "./price-table";
+import { type QuoteTab, quoteTabs } from "./quote-tabs";
 import { useQuotingSetup } from "./use-quoting";
-
-/** The list's views: a server filter each. */
-export const quoteTabs = ["all", "mine", "approval", "draft", "sent", "won", "lost"] as const;
-export type QuoteTab = (typeof quoteTabs)[number];
 
 const tabLabel: Record<QuoteTab, string> = {
   all: "All",

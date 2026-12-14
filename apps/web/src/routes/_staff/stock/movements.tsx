@@ -1,25 +1,26 @@
 import { type IsoDate, type StockMovement, StockMovementType } from "@rl-one/domain";
+import { stockMovementTypes } from "@rl-one/domain/literals";
 import { createFileRoute } from "@tanstack/react-router";
-import * as Schema from "effect/Schema";
 import { type Column, DataTable } from "@/components/data-table";
 import { DateFilter, FilterBar, SearchFilter, SelectFilter } from "@/components/filters";
 import { PartLink } from "@/components/links";
 import { Page, Section } from "@/components/page";
 import { QueryView } from "@/components/query-view";
 import { dateTime, label, price, qty, text } from "@/lib/format";
+import { literal, number, searchParams, string } from "@/lib/search-params";
 import { RlOneClient } from "@/rpc-client";
 
 const LIMIT = 200;
 
-const MovementsSearch = Schema.Struct({
-  part: Schema.optional(Schema.Number),
-  type: Schema.optional(StockMovementType),
-  from: Schema.optional(Schema.String),
-  to: Schema.optional(Schema.String),
+const movementsSearch = searchParams({
+  part: number,
+  type: literal(stockMovementTypes),
+  from: string,
+  to: string,
 });
 
 export const Route = createFileRoute("/_staff/stock/movements")({
-  validateSearch: Schema.toStandardSchemaV1(MovementsSearch),
+  validateSearch: movementsSearch,
   component: MovementsPage,
 });
 

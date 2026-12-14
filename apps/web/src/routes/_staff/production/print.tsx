@@ -1,12 +1,8 @@
 import type { DocketType } from "@rl-one/domain";
 import { ClientOnly, createFileRoute } from "@tanstack/react-router";
 import { DocumentSkeleton, PrintNotice, PrintShell } from "@/components/print/print-page";
-import {
-  BackToJob,
-  isDocketType,
-  JobSheetsPrint,
-  parseWoNos,
-} from "@/components/production/job-sheet-print";
+import { BackToJob, JobSheetsPrint } from "@/components/production/job-sheet-print";
+import { isDocketType, parseWoNos } from "@/components/production/job-sheet-search";
 
 /**
  * Several job sheets in one print run, one page each (Print all on outstanding job
