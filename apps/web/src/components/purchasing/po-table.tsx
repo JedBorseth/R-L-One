@@ -8,6 +8,7 @@ import { Code } from "@/components/app/page";
 import { DataTableColumnHeader } from "@/components/data-table/data-table";
 import { createDataTableColumns } from "@/components/data-table/features";
 import { formatDate, formatInteger, todayIso } from "@/lib/format";
+import { FollowUpFlag } from "./follow-ups";
 import {
   DueDate,
   displayStatus,
@@ -37,6 +38,8 @@ export interface PoRow {
   readonly totalValue: number;
   readonly outstandingValue: number;
   readonly currencyCode: string;
+  /** Supplier follow-ups not yet cleared. */
+  readonly openFollowUps: number;
 }
 
 export const buildPoRows = (
@@ -66,6 +69,7 @@ export const buildPoRows = (
       totalValue: po.totalValue,
       outstandingValue: f?.outstandingValue ?? 0,
       currencyCode: po.currencyCode,
+      openFollowUps: po.openFollowUps,
     };
   });
 };
@@ -136,7 +140,12 @@ export const poColumns = columnHelper.columns([
   }),
   columnHelper.accessor("status", {
     header: ({ column }) => <DataTableColumnHeader column={column} title="Status" />,
-    cell: (info) => <PoStatusBadge status={info.getValue()} />,
+    cell: (info) => (
+      <span className="flex items-center gap-1.5">
+        <PoStatusBadge status={info.getValue()} />
+        <FollowUpFlag count={info.row.original.openFollowUps} />
+      </span>
+    ),
     filterFn: "oneOf",
     meta: { label: "Status", facet: { options: poStatusOptions } },
   }),

@@ -1,13 +1,14 @@
 import { expect, layer } from "@effect/vitest";
-import { PurchasingRpcs, StockRpcs } from "@rl-one/domain";
+import { ProductionRpcs, PurchasingRpcs, StockRpcs } from "@rl-one/domain";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import { RpcTest } from "effect/rpc";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
+import { ProductionHandlers } from "../src/production/handlers.ts";
 import { PurchasingHandlers } from "../src/purchasing/handlers.ts";
 import { StockHandlers } from "../src/stock/handlers.ts";
-import { fixtures, testLayer, zz } from "./support.ts";
+import { fixtures, testLayer, testUser, zz } from "./support.ts";
 
 const decodeIds = Schema.decodeUnknownEffect(Schema.Array(Schema.Struct({ id: Schema.Int })));
 const firstId = <E, R>(rows: Effect.Effect<ReadonlyArray<unknown>, E, R>) =>
@@ -58,7 +59,7 @@ const otherPart = Effect.gen(function* () {
   `);
 });
 
-const TestLive = testLayer(Layer.mergeAll(PurchasingHandlers, StockHandlers));
+const TestLive = testLayer(Layer.mergeAll(PurchasingHandlers, StockHandlers, ProductionHandlers));
 
 layer(TestLive)("purchasing RPCs", (it) => {
   it.effect("raises a board PO, values it per MSF and receives it onto pallets", () =>
@@ -335,6 +336,171 @@ layer(TestLive)("purchasing RPCs", (it) => {
         .createPurchaseOrder({ type: "sundry", supplierCode: "ZZNOSUCH" })
         .pipe(Effect.flip);
       expect(unknownSupplier._tag).toBe("NotFound");
+    }),
+  );
+
+  it.effect("holds receipts to the tolerance and flags lines to follow up with the supplier", () =>
+    Effect.gen(function* () {
+      const client = yield* RpcTest.makeClient(PurchasingRpcs);
+      const supplierCode = yield* fixtures.supplier();
+      const po = yield* client.createPurchaseOrder({
+        type: "sundry",
+        supplierCode,
+        lines: [
+          { description: "ZZ over", quantity: 100, price: 1 },
+          { description: "ZZ short and damaged", quantity: 100, price: 1 },
+          { description: "ZZ short within tolerance", quantity: 50, price: 1 },
+          { description: "ZZ closed from the order", quantity: 20, price: 1 },
+        ],
+      });
+      const [over, shortDamaged, nearlyAll, closedLater] = po.lines;
+      expect(po.followUps).toEqual([]);
+
+      // Over the outstanding quantity needs confirming; beyond 10% over is refused.
+      const unconfirmed = yield* client
+        .receiveGoods({ poNo: po.poNo, lines: [{ poLineId: over!.id, quantity: 105 }] })
+        .pipe(Effect.flip);
+      expect(unconfirmed._tag).toBe("ValidationFailed");
+      const refused = yield* client
+        .receiveGoods({
+          poNo: po.poNo,
+          lines: [{ poLineId: over!.id, quantity: 111, acceptOverReceipt: true }],
+        })
+        .pipe(Effect.flip);
+      expect(refused._tag).toBe("OverReceiptRefused");
+      if (refused._tag === "OverReceiptRefused") {
+        expect(refused.maxQuantity).toBe(110);
+        expect(refused.tolerancePct).toBe(10);
+        expect(refused.lineNo).toBe(1);
+      }
+      const nothingBooked = yield* client.getPurchaseOrder({ poNo: po.poNo });
+      expect(nothingBooked.receipts).toEqual([]);
+
+      const tooMuchDamage = yield* client
+        .receiveGoods({
+          poNo: po.poNo,
+          lines: [{ poLineId: shortDamaged!.id, quantity: 5, damagedQty: 6 }],
+        })
+        .pipe(Effect.flip);
+      expect(tooMuchDamage._tag).toBe("ValidationFailed");
+
+      const grn = yield* client.receiveGoods({
+        poNo: po.poNo,
+        lines: [
+          { poLineId: over!.id, quantity: 108, acceptOverReceipt: true },
+          {
+            poLineId: shortDamaged!.id,
+            quantity: 50,
+            markComplete: true,
+            damagedQty: 5,
+            damageNote: "Crushed corners",
+          },
+          { poLineId: nearlyAll!.id, quantity: 46, markComplete: true },
+        ],
+      });
+      expect(grn.lines.map((l) => [l.damagedQty, l.damageNote])).toEqual([
+        [0, ""],
+        [5, "Crushed corners"],
+        [0, ""],
+      ]);
+
+      // Up to 10% over is booked; the order can't take any more.
+      const full = yield* client
+        .receiveGoods({
+          poNo: po.poNo,
+          lines: [{ poLineId: closedLater!.id, quantity: 23, acceptOverReceipt: true }],
+        })
+        .pipe(Effect.flip);
+      expect(full._tag).toBe("OverReceiptRefused");
+
+      yield* client.receiveGoods({
+        poNo: po.poNo,
+        lines: [{ poLineId: closedLater!.id, quantity: 10 }],
+      });
+      yield* client.completePurchaseOrderLine({ id: closedLater!.id });
+
+      const order = yield* client.getPurchaseOrder({ poNo: po.poNo });
+      expect(order.lines[0]!.receivedQty).toBe(108);
+      expect(order.lines[0]!.status).toBe("complete");
+      expect(order.openFollowUps).toBe(4);
+      const byLine = order.followUps
+        .map((f) => [f.lineNo, f.reason, f.action, f.quantity, f.grnNo])
+        .sort((a, b) => String(a).localeCompare(String(b)));
+      expect(byLine).toEqual([
+        [1, "over_received", "ask_for_credit", 8, grn.grnNo],
+        [2, "damaged", "ask_for_credit", 5, grn.grnNo],
+        [2, "short", "ask_to_send_rest", 50, grn.grnNo],
+        [4, "short", "ask_to_send_rest", 10, null],
+      ]);
+      const damaged = order.followUps.find((f) => f.reason === "damaged")!;
+      expect(damaged.note).toBe("Crushed corners");
+      expect(damaged.raisedBy).toBe(testUser.name);
+
+      // Clearing records who and when, once.
+      const short = order.followUps.find((f) => f.reason === "short" && f.lineNo === 2)!;
+      const cleared = yield* client.clearPurchaseFollowUp({
+        id: short.id,
+        note: "Supplier is sending the rest",
+      });
+      expect(cleared.clearedAt).not.toBeNull();
+      expect(cleared.clearedBy).toBe(testUser.name);
+      expect(cleared.clearNote).toBe("Supplier is sending the rest");
+      const twice = yield* client.clearPurchaseFollowUp({ id: short.id }).pipe(Effect.flip);
+      expect(twice._tag).toBe("InvalidState");
+      const missing = yield* client.clearPurchaseFollowUp({ id: 2_000_000_000 }).pipe(Effect.flip);
+      expect(missing._tag).toBe("NotFound");
+
+      const open = yield* client.listPurchaseFollowUps({ poNo: po.poNo, openOnly: true });
+      expect(open).toHaveLength(3);
+      const all = yield* client.listPurchaseFollowUps({ supplierCode });
+      expect(all).toHaveLength(4);
+      expect(all.at(-1)!.id).toBe(short.id);
+      const [summary] = yield* client.listPurchaseOrders({ supplierCode });
+      expect(summary!.openFollowUps).toBe(3);
+    }),
+  );
+
+  it.effect("keeps job board received against a job reserved for that job", () =>
+    Effect.gen(function* () {
+      const client = yield* RpcTest.makeClient(PurchasingRpcs);
+      const stock = yield* RpcTest.makeClient(StockRpcs);
+      const production = yield* RpcTest.makeClient(ProductionRpcs);
+      const supplierCode = yield* fixtures.supplier();
+      const { partId: board } = yield* fixtures.boardPart();
+      const jobNo = yield* worksOrder(board);
+      const otherJobNo = yield* worksOrder(board);
+
+      const po = yield* client.createPurchaseOrder({
+        type: "board",
+        supplierCode,
+        lines: [{ partId: board, quantity: 100, price: 100, worksOrderNo: jobNo }],
+      });
+      const grn = yield* client.receiveGoods({
+        poNo: po.poNo,
+        lines: [{ poLineId: po.lines[0]!.id, quantity: 100 }],
+      });
+      const [palletId] = grn.lines[0]!.palletIds;
+
+      const part = yield* stock.getPart({ id: board });
+      expect(part.physical).toBe(100);
+      expect(part.allocated).toBe(100);
+      expect(part.free).toBe(0);
+      const free = yield* stock.listPallets({ partId: board, freeOnly: true });
+      expect(free).toEqual([]);
+      const reserved = yield* stock.listPallets({ worksOrderNo: jobNo });
+      expect(reserved.map((p) => p.id)).toEqual([palletId]);
+
+      // Another job can't take it; its own job can.
+      const borrowed = yield* production
+        .issueMaterial({ woNo: otherJobNo, palletId: palletId!, quantity: 10 })
+        .pipe(Effect.flip);
+      expect(borrowed._tag).toBe("InvalidState");
+      const issued = yield* production.issueMaterial({
+        woNo: jobNo,
+        palletId: palletId!,
+        quantity: 10,
+      });
+      expect(issued.quantity).toBe(10);
     }),
   );
 });

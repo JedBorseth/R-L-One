@@ -18,6 +18,7 @@ import {
 } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { Code, EmptyMessage, Page, PageHeader, Panel } from "@/components/app/page";
+import { FollowUpFlag, FollowUpList } from "@/components/purchasing/follow-ups";
 import {
   DueDate,
   displayStatus,
@@ -131,6 +132,7 @@ function PurchaseOrderView({ order }: { readonly order: PurchaseOrder }) {
     0,
   );
   const anyReceived = order.lines.some((l) => l.receivedQty > 0);
+  const openFollowUps = order.followUps.filter((f) => f.clearedAt === null);
   const progress = order.totalValue > 0 ? receivedValue / order.totalValue : 0;
   const money = (v: number) => formatAmount(v, order.currencyCode);
 
@@ -143,6 +145,7 @@ function PurchaseOrderView({ order }: { readonly order: PurchaseOrder }) {
               PO <span className="font-mono tracking-normal">{order.poNo}</span>
             </span>
             <PoStatusBadge status={displayStatus(order.status, anyReceived)} />
+            <FollowUpFlag count={openFollowUps.length} />
           </span>
         }
         description={
@@ -172,6 +175,19 @@ function PurchaseOrderView({ order }: { readonly order: PurchaseOrder }) {
 
       <div className="grid items-start gap-6 lg:grid-cols-3">
         <div className="flex min-w-0 flex-col gap-6 lg:col-span-2">
+          {order.followUps.length > 0 && (
+            <Panel
+              title="Supplier follow-ups"
+              description={
+                openFollowUps.length > 0
+                  ? `${formatInteger(openFollowUps.length)} to take up with ${order.supplierName}`
+                  : "All resolved"
+              }
+              contentClassName="px-0 pb-1"
+            >
+              <FollowUpList followUps={order.followUps} />
+            </Panel>
+          )}
           <Panel
             title="Lines"
             description={`${formatInteger(order.lines.length)} ${
@@ -179,7 +195,11 @@ function PurchaseOrderView({ order }: { readonly order: PurchaseOrder }) {
             } · ${formatInteger(outstanding.length)} still to come`}
             contentClassName="px-0 pb-1"
           >
-            <LinesTable lines={order.lines} currency={order.currencyCode} />
+            <LinesTable
+              lines={order.lines}
+              currency={order.currencyCode}
+              openFollowUps={openFollowUps.map((f) => f.poLineId)}
+            />
           </Panel>
           <Panel
             title="Goods received"
@@ -282,9 +302,12 @@ function Row({ label, children }: { readonly label: string; readonly children: R
 function LinesTable({
   lines,
   currency,
+  openFollowUps,
 }: {
   readonly lines: ReadonlyArray<PurchaseOrderLine>;
   readonly currency: string;
+  /** The line of each open supplier follow-up. */
+  readonly openFollowUps: ReadonlyArray<number>;
 }) {
   if (lines.length === 0) {
     return (
@@ -385,7 +408,10 @@ function LinesTable({
                   </div>
                 </Td>
                 <Td className="pr-5">
-                  <PoLineStatusBadge status={line.status} />
+                  <div className="flex flex-col items-start gap-1">
+                    <PoLineStatusBadge status={line.status} />
+                    <FollowUpFlag count={openFollowUps.filter((id) => id === line.id).length} />
+                  </div>
                 </Td>
               </tr>
             );
@@ -524,6 +550,11 @@ function ReceiptLines({ grnNo, lines }: { readonly grnNo: number; readonly lines
                 <span className="min-w-0 flex-1 truncate">{l.description || l.partNo || "—"}</span>
                 {l.markComplete && (
                   <span className="text-muted-foreground text-xs">closed short</span>
+                )}
+                {l.damagedQty > 0 && (
+                  <span className="text-warning-ink text-xs">
+                    {receiptQuantity(l.damagedQty, poLines.get(l.poLineId))} damaged
+                  </span>
                 )}
                 {l.palletIds.length > 0 && (
                   <span className="text-muted-foreground text-xs">

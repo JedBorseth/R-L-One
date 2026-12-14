@@ -100,6 +100,72 @@ test("receives goods against a purchase order", async ({ page, request }) => {
   await expect(line1).toContainText("Complete");
 });
 
+test("warns about over-receipts, refuses beyond 10% and flags follow-ups", async ({
+  page,
+  request,
+}) => {
+  const { poNo } = await createOrder(request);
+
+  await page.goto(`/purchasing/${poNo}`);
+  await page.getByRole("button", { name: "Receive goods" }).click({ timeout: 30_000 });
+  const dialog = page.getByRole("dialog", { name: "Receive goods" });
+  await expect(dialog).toBeVisible();
+  const line1 = dialog.getByLabel("Quantity received for line 1");
+  const line2 = dialog.getByLabel("Quantity received for line 2");
+  const book = dialog.getByRole("button", { name: "Book receipt" });
+
+  // 12 against 10 ordered is beyond the 10% tolerance: the server refuses it.
+  await line1.fill("12");
+  await line2.fill("");
+  await expect(dialog.getByText(/More than 10% over .* this will be refused/)).toBeVisible();
+  await book.click();
+  await expect(dialog.getByRole("alert")).toContainText(
+    "Refused: Line 1: 12 in total is more than 10% over the 10 ordered",
+  );
+
+  // 11 is within it: a warning first, then it books once confirmed.
+  await line1.fill("11");
+  await expect(dialog.getByText(/1 EAC over the order\. Allowed up to 10% over/)).toBeVisible();
+  await book.click();
+  const warning = dialog.getByRole("alert").filter({ hasText: "More than ordered" });
+  await expect(warning).toContainText("Line 1: 1 EAC over the order");
+  await warning.getByRole("button", { name: "Receive the extra" }).click();
+  await expect(dialog).toBeHidden();
+  await expect(page.getByText(/Goods received · GRN \d+/)).toBeVisible();
+
+  const followUps = page.getByRole("list", { name: "Supplier follow-ups" });
+  const credit = followUps.getByRole("listitem").filter({ hasText: "Over-received 1 EAC" });
+  await expect(credit).toContainText("Ask supplier for credit");
+
+  // Line 2 closed half short with some damage: two more flags.
+  await page.getByRole("button", { name: "Receive goods" }).click();
+  await expect(dialog).toBeVisible();
+  await dialog.getByLabel("Quantity received for line 2").fill("2");
+  await dialog.getByLabel("Close line 2").click();
+  await dialog.getByLabel("Damaged quantity on line 2").fill("1");
+  await dialog.getByLabel("Damage note for line 2").fill("ZZ torn labels");
+  await expect(dialog.getByText(/Closing 2 EAC short/)).toBeVisible();
+  await dialog.getByRole("button", { name: "Book receipt" }).click();
+  await expect(dialog).toBeHidden();
+
+  const sendRest = followUps.getByRole("listitem").filter({ hasText: "Short 2 EAC" });
+  await expect(sendRest).toContainText("Ask supplier to send the rest");
+  await expect(followUps.getByRole("listitem").filter({ hasText: "ZZ torn labels" })).toContainText(
+    "Damaged 1 EAC",
+  );
+  await expect(page.getByText("3 follow-ups")).toBeVisible();
+
+  // Clearing it records who cleared it.
+  await sendRest.getByRole("button", { name: /^Clear/ }).click();
+  const clear = page.getByRole("dialog", { name: "Clear follow-up" });
+  await clear.getByLabel("How it was resolved").fill("ZZ rest arriving Friday");
+  await clear.getByRole("button", { name: "Clear follow-up" }).click();
+  await expect(clear).toBeHidden();
+  await expect(sendRest).toContainText("Cleared by");
+  await expect(sendRest).toContainText("ZZ rest arriving Friday");
+  await expect(page.getByText("2 follow-ups")).toBeVisible();
+});
+
 test("explains an unknown purchase order", async ({ page }) => {
   await page.goto("/purchasing/9999999");
   await expect(page.getByText("Purchase order 9999999 not found")).toBeVisible({
