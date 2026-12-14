@@ -160,6 +160,11 @@ export interface SpecDraft {
   readonly sheets: ReadonlyArray<OrderSheet>;
   /** Job ticket lines: blank to order and scores, slotter panels, layout, assembly notes. */
   readonly jobNotes: ReadonlyArray<string>;
+  /**
+   * Scores for the spec, inches, each part in order: corrugator scores across the blank
+   * width and slotter panels along its length. Only for blanks laid out from allowances.
+   */
+  readonly scores?: { readonly mill: ReadonlyArray<number>; readonly cross: ReadonlyArray<number> };
 }
 
 /** Everything an engine reads besides its inputs. Built by `makeQuotingContext`. */

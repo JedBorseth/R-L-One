@@ -1,0 +1,290 @@
+import { PrinterIcon } from "lucide-react";
+import type { ReactNode } from "react";
+import { BrandMark } from "@/components/app/app-sidebar";
+import { Button } from "@/components/ui/button";
+import { Skeleton } from "@/components/ui/skeleton";
+import { code128Bars } from "@/lib/barcode";
+import { cn } from "@/lib/utils";
+
+/**
+ * Pieces every printed document shares: print CSS that hides the app chrome, the page
+ * around a document (a screen-only toolbar), the letterhead, addresses and barcodes.
+ * Documents print from the browser (Print, or Save as PDF); nothing is stored.
+ */
+
+/**
+ * Print CSS: hide the sidebar, top bar and toasts, drop the floating panel's margins and
+ * shadow, and print on white with the light tokens even when the screen is in dark mode.
+ */
+const printCss = (page: string) => `
+@media print {
+  @page { ${page} }
+  :root, .dark {
+    color-scheme: light;
+    --background: oklch(1 0 0);
+    --foreground: oklch(0.205 0.008 60);
+    --card: oklch(1 0 0);
+    --card-foreground: oklch(0.205 0.008 60);
+    --muted: oklch(0.965 0.004 75);
+    --muted-foreground: oklch(0.45 0.01 60);
+    --border: oklch(0.85 0.005 75);
+    --brand: oklch(0.66 0.15 55);
+    --brand-foreground: oklch(0.99 0.01 75);
+  }
+  html, body { background: #fff !important; }
+  [data-slot="sidebar"], [data-slot="sidebar-gap"], [data-slot="sidebar-container"],
+  [data-slot="sidebar-inset"] > header, [data-sonner-toaster] { display: none !important; }
+  [data-slot="sidebar-wrapper"] { display: block !important; min-height: 0 !important; background: #fff !important; }
+  [data-slot="sidebar-inset"] { margin: 0 !important; box-shadow: none !important; border-radius: 0 !important; }
+  .print-document, .quote-document { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  .print-page-break { break-after: page; }
+}
+`;
+
+/** Letter portrait with half-inch margins: quotes, job sheets, despatch notes, invoices. */
+export const LETTER_PAGE = "size: letter; margin: 0.5in;";
+/** A 4 x 6 inch thermal label, edge to edge. */
+export const LABEL_PAGE = "size: 4in 6in; margin: 0;";
+
+export function PrintStyles({ page = LETTER_PAGE }: { readonly page?: string | undefined }) {
+  return <style>{printCss(page)}</style>;
+}
+
+/** The page around a printed document: a toolbar (screen only) and the document. */
+export function PrintShell({
+  title,
+  back,
+  actions,
+  page,
+  children,
+}: {
+  readonly title: ReactNode;
+  readonly back: ReactNode;
+  readonly actions?: ReactNode;
+  /** `@page` rules; letter portrait by default. */
+  readonly page?: string | undefined;
+  readonly children: ReactNode;
+}) {
+  return (
+    <div className="mx-auto flex w-full max-w-[60rem] flex-col gap-4 px-4 py-6 sm:px-6 lg:py-8 print:max-w-none print:p-0">
+      <PrintStyles page={page} />
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between print:hidden">
+        <div className="min-w-0 space-y-1">
+          {back}
+          <h1 className="truncate text-2xl font-semibold tracking-[-0.02em]">{title}</h1>
+        </div>
+        {actions && <div className="flex shrink-0 flex-wrap items-center gap-2">{actions}</div>}
+      </div>
+      {children}
+    </div>
+  );
+}
+
+/** Prints the page; `onPrint` runs first (to record the print) and may be async. */
+export function PrintButton({
+  disabled,
+  onPrint,
+  label = "Print",
+}: {
+  readonly disabled?: boolean;
+  readonly onPrint?: () => void | Promise<void>;
+  readonly label?: string;
+}) {
+  return (
+    <Button
+      onClick={async () => {
+        await onPrint?.();
+        window.print();
+      }}
+      disabled={disabled}
+    >
+      <PrinterIcon />
+      {label}
+    </Button>
+  );
+}
+
+/** A screen-only notice in place of a document. */
+export function PrintNotice({
+  title,
+  reasons,
+  children,
+}: {
+  readonly title: string;
+  readonly reasons: ReadonlyArray<string>;
+  readonly children?: ReactNode;
+}) {
+  return (
+    <div className="bg-card shadow-card rounded-xl p-5">
+      <h2 className="text-sm font-semibold">{title}</h2>
+      <ul className="text-warning-ink bg-warning-soft mt-3 space-y-1 rounded-md px-3 py-2 text-sm">
+        {reasons.map((r) => (
+          <li key={r}>{r}</li>
+        ))}
+      </ul>
+      {children && <div className="mt-4 flex flex-wrap gap-2">{children}</div>}
+    </div>
+  );
+}
+
+export function DocumentSkeleton() {
+  return (
+    <div className="bg-card shadow-card mx-auto w-full max-w-[8.5in] space-y-4 rounded-xl p-5 sm:p-10">
+      <div className="flex justify-between">
+        <Skeleton className="h-11 w-48" />
+        <Skeleton className="h-11 w-36" />
+      </div>
+      <Skeleton className="h-16 w-64" />
+      <Skeleton className="h-32 w-full" />
+      <Skeleton className="h-20 w-full opacity-60" />
+    </div>
+  );
+}
+
+/** A letter-size sheet: a card on screen, the bare page in print. */
+export function PrintSheet({
+  label,
+  className,
+  children,
+}: {
+  readonly label: string;
+  readonly className?: string;
+  readonly children: ReactNode;
+}) {
+  return (
+    <article
+      aria-label={label}
+      className={cn(
+        "print-document bg-card text-card-foreground shadow-card mx-auto w-full max-w-[8.5in] rounded-xl p-5 text-sm leading-snug sm:p-8 print:max-w-none print:rounded-none print:p-0 print:shadow-none",
+        className,
+      )}
+    >
+      {children}
+    </article>
+  );
+}
+
+/** RL Packaging's mark and name on the left, the document's title and facts on the right. */
+export function Letterhead({
+  title,
+  subtitle,
+  children,
+}: {
+  readonly title: string;
+  readonly subtitle?: ReactNode;
+  /** Usually a `<FactList>` under the title. */
+  readonly children?: ReactNode;
+}) {
+  return (
+    <header className="flex flex-col gap-4 border-b-2 border-foreground pb-3 sm:flex-row sm:items-start sm:justify-between print:flex-row">
+      <div className="flex items-center gap-3">
+        <BrandMark className="size-10 shrink-0" />
+        <div className="leading-tight">
+          <div className="text-lg font-semibold tracking-[-0.02em]">RL Packaging</div>
+          <div className="text-muted-foreground text-xs">Corrugated packaging</div>
+        </div>
+      </div>
+      <div className="sm:text-right print:text-right">
+        <div className="text-xl font-bold tracking-[0.08em] uppercase">{title}</div>
+        {subtitle && <div className="text-muted-foreground text-xs">{subtitle}</div>}
+        {children}
+      </div>
+    </header>
+  );
+}
+
+/** Label/value pairs in two columns. */
+export function FactList({
+  facts,
+  className,
+}: {
+  readonly facts: ReadonlyArray<readonly [string, ReactNode]>;
+  readonly className?: string;
+}) {
+  return (
+    <dl className={cn("mt-1 grid grid-cols-[auto_1fr] gap-x-3 gap-y-0.5 text-sm", className)}>
+      {facts.map(([label, value]) => (
+        <div key={label} className="contents">
+          <dt className="text-muted-foreground">{label}</dt>
+          <dd className="font-medium">{value}</dd>
+        </div>
+      ))}
+    </dl>
+  );
+}
+
+export function SectionHeading({ children }: { readonly children: ReactNode }) {
+  return (
+    <h2 className="text-muted-foreground mb-1 text-[11px] font-semibold tracking-[0.06em] uppercase">
+      {children}
+    </h2>
+  );
+}
+
+export interface AddressLike {
+  readonly name: string;
+  readonly lines: ReadonlyArray<string>;
+  readonly city: string;
+  readonly region: string;
+  readonly postcode: string;
+  readonly country?: string;
+  readonly phone?: string;
+}
+
+/** An address as printed: name, lines, "City BC  V2T 1A1", country when not Canada. */
+export function AddressBlock({
+  address,
+  empty = "—",
+}: {
+  readonly address: AddressLike | null;
+  readonly empty?: ReactNode;
+}) {
+  if (!address) return <p className="text-muted-foreground">{empty}</p>;
+  const place = [address.city, address.region].filter(Boolean).join(" ");
+  const last = [place, address.postcode].filter(Boolean).join("  ");
+  return (
+    <address className="not-italic">
+      <div className="font-medium">{address.name}</div>
+      {address.lines.filter(Boolean).map((line) => (
+        <div key={line}>{line}</div>
+      ))}
+      {last && <div>{last}</div>}
+      {address.country && address.country !== "CA" && <div>{address.country}</div>}
+      {address.phone && <div className="text-muted-foreground">Tel. {address.phone}</div>}
+    </address>
+  );
+}
+
+/** A Code 128 barcode of `value` with the value printed under it. */
+export function Barcode({
+  value,
+  className,
+  height = 48,
+  showText = true,
+}: {
+  readonly value: string;
+  readonly className?: string;
+  /** Bar height in modules. */
+  readonly height?: number;
+  readonly showText?: boolean;
+}) {
+  const { bars, total } = code128Bars(value);
+  return (
+    <figure className={cn("inline-flex flex-col items-center", className)}>
+      <svg
+        viewBox={`0 0 ${total} ${height}`}
+        preserveAspectRatio="none"
+        className="min-h-0 w-full flex-1"
+        role="img"
+        aria-label={`Barcode ${value}`}
+        shapeRendering="crispEdges"
+      >
+        <rect width={total} height={height} fill="#fff" />
+        {bars.map(([x, w]) => (
+          <rect key={x} x={x} width={w} height={height} fill="#000" />
+        ))}
+      </svg>
+      {showText && <figcaption className="font-mono text-xs tracking-[0.2em]">{value}</figcaption>}
+    </figure>
+  );
+}

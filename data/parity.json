@@ -645,7 +645,7 @@
       "gaps": [
         "Specs can be listed and viewed on screen but not created, edited, versioned, cloned or archived there (API only).",
         "Specs are not costed: no blank size from the style formula, no board cost by area band and exchange rate, no process cost from the route, and no markup to price; staff key in cost snapshots (left for later).",
-        "Spec scores are not stored (first-way and second-way scores, and manual scores per component from PCKt001ds).",
+        "Manual scores per component (`PCKt001ds`, up to three components) are not stored: a spec version has one set of mill and cross scores, set through the API.",
         "Pending specs cannot be ordered: createOrderFromSpec accepts only approved or live specs, while OrderlineBOX refuses only Unapproved ones.",
         "Additional charges carry a single price instead of an amount per quantity break (PCKt001dcp multi-price, which RL uses).",
         "Specs lack hand holes, the second component's blank and number out (`dimwidth2`/`dimlength2`/`nodecal2`), and the packing fields: labels per pallet, straps, max pallet height, overhang, shrink wrap, shroud and Fix Pallet Qty.",
@@ -714,19 +714,22 @@
       "plan": "phase-1",
       "rpcs": [
         "listWorksOrders",
-        "markJobSheetPrinted"
+        "markJobSheetPrinted",
+        "getJobSheet"
       ],
       "screens": [
         "apps/web/src/routes/_staff/production/index.tsx",
-        "apps/web/src/routes/_staff/production/$woNo.tsx"
+        "apps/web/src/routes/_staff/production/$woNo.tsx",
+        "apps/web/src/routes/_staff/production/$woNo_.print.tsx",
+        "apps/web/src/routes/_staff/production/print.tsx"
       ],
       "gaps": [
-        "Job sheets are marked printed one job at a time from the job page, not from the outstanding list.",
         "Outstanding job sheet rows do not carry the order line's customer PO or customer reference (`WorksOrderSummary` has neither).",
-        "Job sheets cannot be printed in bulk from the list (`Print`, `PrintAll`) (left for later)."
+        "Bulk printing takes the oldest 50 outstanding job sheets; the list cannot pick which jobs to print."
       ],
       "e2e": [
-        "apps/e2e/tests/production.spec.ts"
+        "apps/e2e/tests/production.spec.ts",
+        "apps/e2e/tests/job-sheets.spec.ts"
       ]
     },
     "PCKe003": {
@@ -1069,11 +1072,14 @@
         "listBookings",
         "correctBooking",
         "issueMaterial",
-        "bookToStock"
+        "bookToStock",
+        "getJobSheet"
       ],
       "screens": [
         "apps/web/src/routes/_staff/production/index.tsx",
-        "apps/web/src/routes/_staff/production/$woNo.tsx"
+        "apps/web/src/routes/_staff/production/$woNo.tsx",
+        "apps/web/src/routes/_staff/production/$woNo_.print.tsx",
+        "apps/web/src/routes/_staff/production/print.tsx"
       ],
       "gaps": [
         "The job screen cannot edit the job, add, move or delete operations, or complete or cancel the job; it only books production and marks the job sheet printed.",
@@ -1081,10 +1087,11 @@
         "A completed works order cannot be reopened (OrderlineBOX's `Complete` toggles back to open and unticks every operation).",
         "Moving an operation to another machine does not re-snap its planned date to the new machine's working calendar.",
         "Adding or moving an operation has no machine tolerance check or alternate-machine offer (`altmc`), because board limits are not stored.",
-        "Printing the job sheet PDF (`Print`) is not available; only `markJobSheetPrinted` records it (left for later)."
+        "The job sheet prints from the browser; no PDF is stored with the job, and documents attached to the spec (`PCKt001g` \"remind on job sheet\") are not listed on it."
       ],
       "e2e": [
-        "apps/e2e/tests/production.spec.ts"
+        "apps/e2e/tests/production.spec.ts",
+        "apps/e2e/tests/job-sheets.spec.ts"
       ]
     },
     "PCKt037": {

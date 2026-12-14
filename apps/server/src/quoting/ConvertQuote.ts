@@ -40,6 +40,13 @@ const finiteNonNeg = (v: number) => (Number.isFinite(v) && v > 0 ? v : 0);
 const sixteenths = (inches: number) =>
   Number.isFinite(inches) && inches > 0 ? Math.round(inches * 16) : 0;
 
+/** Score parts in inches to sixteenths, dropping any that round to nothing (at most 12). */
+const scoreParts = (inches: ReadonlyArray<number>) =>
+  inches
+    .map(sixteenths)
+    .filter((v) => v > 0)
+    .slice(0, 12);
+
 const isRecord = (v: unknown): v is Record<string, unknown> =>
   typeof v === "object" && v !== null && !Array.isArray(v);
 
@@ -257,6 +264,12 @@ export class ConvertQuote extends Context.Service<
             depth16ths: sixteenths(draft?.depthIn ?? run.description.dims?.depth ?? 0),
             blankWidth16ths: sixteenths(draft?.blankWidthIn ?? 0),
             blankLength16ths: sixteenths(draft?.blankLengthIn ?? 0),
+            ...(draft?.scores
+              ? {
+                  millScores16ths: scoreParts(draft.scores.mill),
+                  crossScores16ths: scoreParts(draft.scores.cross),
+                }
+              : {}),
             numberOutDeckle: numberUp,
             numberOutChop: 1,
             dieCut: draft?.dieCut ?? false,

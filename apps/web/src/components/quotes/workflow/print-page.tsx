@@ -5,11 +5,11 @@ import { Link } from "@tanstack/react-router";
 import * as Exit from "effect/Exit";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Atom from "effect/reactivity/Atom";
-import { ArrowLeftIcon, PrinterIcon, SendIcon } from "lucide-react";
+import { ArrowLeftIcon, SendIcon } from "lucide-react";
 import { type ReactNode, useMemo, useState } from "react";
 import { toast } from "sonner";
+import { DocumentSkeleton } from "@/components/print/print-page";
 import { Button } from "@/components/ui/button";
-import { Skeleton } from "@/components/ui/skeleton";
 import { describeExit } from "@/lib/errors";
 import { todayIso } from "@/lib/format";
 import {
@@ -19,70 +19,18 @@ import {
   setQuoteStatusAtom,
 } from "@/rpc/quote-workflow";
 
+export {
+  DocumentSkeleton,
+  PrintButton,
+  PrintShell,
+  PrintStyles,
+} from "@/components/print/print-page";
+
 /**
  * Pieces shared by the two customer-copy routes (`/quotes/$quoteNo/print` and
  * `/quotes/print?nos=…`): print CSS that hides the app chrome, loading the quotes and the
  * quoting context, the approval gate and the toolbar. OWNER: quote workflow web agent.
  */
-
-/**
- * Print CSS: hide the sidebar, top bar and toasts, drop the floating panel's margins and
- * shadow, and print on white with the light tokens even when the screen is in dark mode.
- */
-const PRINT_CSS = `
-@media print {
-  @page { size: letter; margin: 0.5in; }
-  :root, .dark {
-    color-scheme: light;
-    --background: oklch(1 0 0);
-    --foreground: oklch(0.205 0.008 60);
-    --card: oklch(1 0 0);
-    --card-foreground: oklch(0.205 0.008 60);
-    --muted: oklch(0.965 0.004 75);
-    --muted-foreground: oklch(0.45 0.01 60);
-    --border: oklch(0.85 0.005 75);
-    --brand: oklch(0.66 0.15 55);
-    --brand-foreground: oklch(0.99 0.01 75);
-  }
-  html, body { background: #fff !important; }
-  [data-slot="sidebar"], [data-slot="sidebar-gap"], [data-slot="sidebar-container"],
-  [data-slot="sidebar-inset"] > header, [data-sonner-toaster] { display: none !important; }
-  [data-slot="sidebar-wrapper"] { display: block !important; min-height: 0 !important; background: #fff !important; }
-  [data-slot="sidebar-inset"] { margin: 0 !important; box-shadow: none !important; border-radius: 0 !important; }
-  .quote-document { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
-}
-`;
-
-export function PrintStyles() {
-  return <style>{PRINT_CSS}</style>;
-}
-
-/** The page around a customer copy: a toolbar (screen only) and the document. */
-export function PrintShell({
-  title,
-  back,
-  actions,
-  children,
-}: {
-  readonly title: ReactNode;
-  readonly back: ReactNode;
-  readonly actions?: ReactNode;
-  readonly children: ReactNode;
-}) {
-  return (
-    <div className="mx-auto flex w-full max-w-[60rem] flex-col gap-4 px-4 py-6 sm:px-6 lg:py-8 print:max-w-none print:p-0">
-      <PrintStyles />
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between print:hidden">
-        <div className="min-w-0 space-y-1">
-          {back}
-          <h1 className="truncate text-2xl font-semibold tracking-[-0.02em]">{title}</h1>
-        </div>
-        {actions && <div className="flex shrink-0 flex-wrap items-center gap-2">{actions}</div>}
-      </div>
-      {children}
-    </div>
-  );
-}
 
 export function BackToQuote({ quoteNo }: { readonly quoteNo: number }) {
   return (
@@ -106,15 +54,6 @@ export function BackToQuotes() {
       <ArrowLeftIcon className="size-3.5" />
       Quotes
     </Link>
-  );
-}
-
-export function PrintButton({ disabled }: { readonly disabled?: boolean }) {
-  return (
-    <Button onClick={() => window.print()} disabled={disabled}>
-      <PrinterIcon />
-      Print
-    </Button>
   );
 }
 
@@ -192,20 +131,6 @@ export function Blocked({
         ))}
       </ul>
       {children && <div className="mt-4 flex flex-wrap gap-2">{children}</div>}
-    </div>
-  );
-}
-
-export function DocumentSkeleton() {
-  return (
-    <div className="bg-card shadow-card mx-auto w-full max-w-[8.5in] space-y-4 rounded-xl p-5 sm:p-10">
-      <div className="flex justify-between">
-        <Skeleton className="h-11 w-48" />
-        <Skeleton className="h-11 w-36" />
-      </div>
-      <Skeleton className="h-16 w-64" />
-      <Skeleton className="h-32 w-full" />
-      <Skeleton className="h-20 w-full opacity-60" />
     </div>
   );
 }

@@ -151,6 +151,7 @@ Old programs: `PCKt024`/`PCKt001ej`/`ejx`/`ejn`, `PCKt003`, `PCKt036`, `PCKt011`
 | `createStockWorksOrder` | A job for stock (no order line), numbered from the 7-digit stock job series. |
 | `updateWorksOrder` | Notes, special requirements, quantity, due date. |
 | `markJobSheetPrinted` | Record that the job sheet went to the floor. |
+| `getJobSheet` | What the job sheet prints: the job with its order, customer, spec, scores, board and route. |
 | `addJobOperation`, `updateJobOperation`, `deleteJobOperation` | Edit a job's routing (operations with bookings cannot be deleted). |
 | `planOperation` | Set an operation's planned date and run order; snaps to a working day and can push later operations. |
 | `machineSchedule` | Planned operations per machine and day with hours and capacity (production plan, works order plan, machine view, work-to list). |
@@ -242,9 +243,10 @@ the functional specs, or depends on something Phase 1 lays down.
   any RPC: who may approve prices, issue invoices or adjust stock is not enforced yet.
   Documents say who created them (`created_by`); who changed them later is not recorded, and
   there is no audit log beyond the stock ledger.
-- **Documents and email** (`PCKp004` quotations, acknowledgements, job sheets, bills of lading,
-  invoices, credit notes, POs, pallet labels `PCKp007`, `PCKz002`). Phase 1 stores the data each
-  document prints; rendering PDFs, labels and sending email come later.
+- **Documents and email** (acknowledgements, bills of lading, invoices, credit notes, POs, pallet
+  labels `PCKp007`, `PCKz002`). Phase 1 stores the data each document prints; rendering PDFs,
+  labels and sending email come later. Quotations and job sheets (`getJobSheet`) print from the
+  browser.
 - **Attachments** (`PCKt001g` spec documents, artwork).
 - **Reports** (49 report screens and the CSV exports `PCKs011`, `PCKs013`, `SOPs016`, `PCKs023`,
   `PCKs027`). The list RPCs cover the enquiry screens; sales, valuation and efficiency

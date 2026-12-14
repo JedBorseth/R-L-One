@@ -15,6 +15,7 @@ import {
   Positive,
   PositiveInt,
   RowId,
+  Sixteenths,
   UnknownReference,
   ValidationFailed,
 } from "./Common.ts";
@@ -177,6 +178,154 @@ export class WorksOrder extends Schema.Class<WorksOrder>("WorksOrder")({
   bookings: Schema.Array(ProductionBooking),
   materialIssues: Schema.Array(MaterialIssue),
   receipts: Schema.Array(JobReceipt),
+  pallets: Schema.Array(WorksOrderPallet),
+}) {}
+
+// ---------------------------------------------------------------------------------------
+// Job sheet (the production docket)
+
+/**
+ * The five docket layouts the floor works from: a box (slotted or folded), a laminated job,
+ * a labour (hand work) job, a pad or die-cut sheet, and a partition. `getJobSheet` picks
+ * one from the spec and route; the print page can switch it.
+ */
+export const DocketType = Schema.Literals([
+  "box",
+  "laminated",
+  "labour",
+  "pad_die_cut",
+  "partition",
+]);
+export type DocketType = typeof DocketType.Type;
+
+/** An address as printed: name, lines, city, province or state, post code, country. */
+export class PrintedAddress extends Schema.Class<PrintedAddress>("PrintedAddress")({
+  name: Schema.String,
+  lines: Schema.Array(Schema.String),
+  city: Schema.String,
+  region: Schema.String,
+  postcode: Schema.String,
+  country: Schema.String,
+  phone: Schema.String,
+}) {}
+
+export class JobSheetOperation extends Schema.Class<JobSheetOperation>("JobSheetOperation")({
+  seq: Schema.Int,
+  machineCode: Schema.String,
+  machineDescription: Schema.String,
+  operationCode: Schema.NullOr(Schema.String),
+  operationDescription: Schema.String,
+  plannedOn: Schema.NullOr(IsoDate),
+  plannedQty: Schema.Number,
+  bookedQty: Schema.Number,
+  setupMinutes: NonNegativeInt,
+  /** Blanks per hour. */
+  runSpeed: Schema.Number,
+  operators: NonNegativeInt,
+  estimatedHours: Schema.Number,
+  completedAt: Schema.NullOr(Schema.Date),
+}) {}
+
+/** The board the job runs on and how much of it the quantity needs. */
+export class JobSheetBoard extends Schema.Class<JobSheetBoard>("JobSheetBoard")({
+  /** `stock`: a stocked board sheet; `mill`: a grade bought for the job. */
+  source: Schema.Literals(["stock", "mill"]),
+  grade: Schema.String,
+  fluteCode: Schema.NullOr(Schema.String),
+  /** The stock board part, e.g. "ECT 32 C-0244x1004". */
+  partNo: Schema.NullOr(Schema.String),
+  supplierCode: Schema.NullOr(Schema.String),
+  supplierName: Schema.NullOr(Schema.String),
+  /** Sheet size, sixteenths: the stock sheet, or blank x number out plus trim. 0 = unknown. */
+  sheetDeckle16ths: Sixteenths,
+  sheetChop16ths: Sixteenths,
+  /** Blanks per sheet (number out deckle x chop). */
+  numberUp: PositiveInt,
+  /** ceil(quantity / numberUp), no overs. */
+  sheetsRequired: NonNegativeInt,
+  /** Square feet of one sheet. */
+  sheetFt2: Schema.Number,
+  totalFt2: Schema.Number,
+}) {}
+
+/** A purchase order line raised for the job (its board). */
+export class JobSheetBoardOrder extends Schema.Class<JobSheetBoardOrder>("JobSheetBoardOrder")({
+  poNo: Schema.Int,
+  lineNo: Schema.Int,
+  supplierCode: Schema.String,
+  supplierName: Schema.String,
+  partNo: Schema.NullOr(Schema.String),
+  description: Schema.String,
+  /** The board part's sheet size, when the line is for a board part. */
+  sheetDeckle16ths: Schema.NullOr(Sixteenths),
+  sheetChop16ths: Schema.NullOr(Sixteenths),
+  quantity: Schema.Number,
+  receivedQty: Schema.Number,
+  dueOn: Schema.NullOr(IsoDate),
+  status: Schema.String,
+}) {}
+
+/** Everything the job sheet prints for one works order. */
+export class JobSheet extends Schema.Class<JobSheet>("JobSheet")({
+  woNo: Schema.Int,
+  status: WorksOrderStatus,
+  /** The layout suggested by the spec and route. */
+  docketType: DocketType,
+  quantity: Schema.Number,
+  dueOn: IsoDate,
+  jobSheetPrintedAt: Schema.NullOr(Schema.Date),
+  createdAt: Schema.Date,
+  orderNo: Schema.NullOr(Schema.Int),
+  lineNo: Schema.NullOr(Schema.Int),
+  orderDate: Schema.NullOr(IsoDate),
+  /** The line's customer PO, or the order's. */
+  customerPo: Schema.String,
+  deliveryRef: Schema.String,
+  orderInstructions: Schema.String,
+  customerCode: Schema.NullOr(AccountCode),
+  customerName: Schema.NullOr(Schema.String),
+  invoiceAddress: Schema.NullOr(PrintedAddress),
+  /** The order's delivery address, else the spec's; null means the invoice address. */
+  deliveryAddress: Schema.NullOr(PrintedAddress),
+  partNo: Schema.String,
+  specNo: Schema.NullOr(Schema.Int),
+  versionNo: Schema.NullOr(Schema.Int),
+  description: Schema.String,
+  customerRef: Schema.String,
+  styleNo: Schema.NullOr(Schema.String),
+  styleDescription: Schema.String,
+  fluteCode: Schema.NullOr(Schema.String),
+  length16ths: Sixteenths,
+  width16ths: Sixteenths,
+  depth16ths: Sixteenths,
+  joint: Schema.String,
+  closure: Schema.String,
+  glueFlap16ths: Sixteenths,
+  blankWidth16ths: Sixteenths,
+  blankLength16ths: Sixteenths,
+  numberOutDeckle: Schema.Int,
+  numberOutChop: Schema.Int,
+  millScores16ths: Schema.Array(Sixteenths),
+  crossScores16ths: Schema.Array(Sixteenths),
+  dieCut: Schema.Boolean,
+  dieRef: Schema.String,
+  printed: Schema.Boolean,
+  printMethod: Schema.NullOr(Schema.String),
+  printRef: Schema.String,
+  colours: Schema.Array(Schema.String),
+  palletTypeCode: Schema.NullOr(Schema.String),
+  palletTypeDescription: Schema.String,
+  palletQty: NonNegativeInt,
+  bundled: Schema.Boolean,
+  bundleQty: NonNegativeInt,
+  board: Schema.NullOr(JobSheetBoard),
+  boardOrders: Schema.Array(JobSheetBoardOrder),
+  /** Board and material issued to the job so far, net of returns. */
+  issuedQty: Schema.Number,
+  operations: Schema.Array(JobSheetOperation),
+  jobNotes: Schema.String,
+  specialRequirements: Schema.String,
+  /** Finished pallets the job has made so far (for pallet labels). */
   pallets: Schema.Array(WorksOrderPallet),
 }) {}
 
@@ -413,6 +562,12 @@ export class ProductionRpcs extends RpcGroup.make(
     payload: UpdateWorksOrderInput,
     success: WorksOrder,
     error: Schema.Union([NotFound, InvalidState]),
+  }),
+  /** What the job sheet prints: the job with its order, spec, board and route. */
+  Rpc.make("getJobSheet", {
+    payload: WoNoPayload,
+    success: JobSheet,
+    error: NotFound,
   }),
   Rpc.make("markJobSheetPrinted", {
     payload: WoNoPayload,

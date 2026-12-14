@@ -13,6 +13,7 @@ import type { ReactNode } from "react";
 import { Code } from "@/components/app/page";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { formatDate, formatInteger, formatMoney, formatNumber } from "@/lib/format";
+import { scoresInches, scoresMm } from "@/lib/units";
 import { cn } from "@/lib/utils";
 import {
   formatDimensions,
@@ -27,14 +28,14 @@ import {
  * flute, board grade).
  */
 
-const jointLabel: Record<SpecJoint, string> = {
+export const jointLabel: Record<SpecJoint, string> = {
   internal: "Internal",
   external: "External",
   both: "Both",
   none: "None",
 };
 
-const closureLabel: Record<SpecClosure, string> = {
+export const closureLabel: Record<SpecClosure, string> = {
   none: "None",
   stitch: "Stitched",
   glue: "Glued",
@@ -44,7 +45,7 @@ const closureLabel: Record<SpecClosure, string> = {
   hot_glue: "Hot glue",
 };
 
-const printLabel = {
+export const printLabel = {
   flexo: "Flexo",
   screen: "Screen",
   litho: "Litho",
@@ -66,6 +67,16 @@ export function SpecSize({ spec }: { readonly spec: SpecDetail }) {
           {spec.numberOutDeckle * spec.numberOutChop > 1 && (
             <> · {spec.numberOutDeckle * spec.numberOutChop} out</>
           )}
+        </div>
+      )}
+      {spec.millScores16ths.length > 0 && (
+        <div className="text-muted-foreground mt-1 text-xs tabular">
+          Mill scores {scoresInches(spec.millScores16ths)} ({scoresMm(spec.millScores16ths)})
+        </div>
+      )}
+      {spec.crossScores16ths.length > 0 && (
+        <div className="text-muted-foreground mt-1 text-xs tabular">
+          Cross scores {scoresInches(spec.crossScores16ths)} ({scoresMm(spec.crossScores16ths)})
         </div>
       )}
     </div>

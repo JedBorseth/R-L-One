@@ -1,5 +1,6 @@
 import { useAtomValue } from "@effect/atom-react";
 import type { WorksOrderSummary } from "@rl-one/domain";
+import { Link } from "@tanstack/react-router";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import {
   AlarmClockIcon,
@@ -7,6 +8,7 @@ import {
   CircleDashedIcon,
   CogIcon,
   FileWarningIcon,
+  PrinterIcon,
   TriangleAlertIcon,
 } from "lucide-react";
 import { useMemo } from "react";
@@ -15,6 +17,7 @@ import { DataTableSkeleton } from "@/components/data-table/data-table";
 import { Skeleton } from "@/components/ui/skeleton";
 import { addDays, formatInteger, todayIso } from "@/lib/format";
 import { worksOrdersAtom } from "@/rpc/production";
+import { MAX_JOB_SHEETS } from "./job-sheet-print";
 import { JobsTable } from "./jobs-table";
 import { isOutstanding } from "./status";
 
@@ -51,6 +54,12 @@ function JobStats({ rows }: { readonly rows: ReadonlyArray<WorksOrderSummary> })
       dueThisWeek: outstanding.filter((r) => r.dueOn >= today && r.dueOn <= weekEnd).length,
       late: outstanding.filter((r) => r.dueOn < today).length,
       sheets: outstanding.filter((r) => r.jobSheetPrintedAt === null).length,
+      // Outstanding job sheets, most urgent first, for one print run.
+      toPrint: outstanding
+        .filter((r) => r.jobSheetPrintedAt === null)
+        .sort((a, b) => a.dueOn.localeCompare(b.dueOn) || a.woNo - b.woNo)
+        .slice(0, MAX_JOB_SHEETS)
+        .map((r) => r.woNo),
     };
   }, [rows]);
 
@@ -88,7 +97,21 @@ function JobStats({ rows }: { readonly rows: ReadonlyArray<WorksOrderSummary> })
         label="Job sheets to print"
         icon={FileWarningIcon}
         value={formatInteger(stats.sheets)}
-        footer={<span>outstanding jobs</span>}
+        footer={
+          stats.toPrint.length > 0 ? (
+            <Link
+              to="/production/print"
+              search={{ wos: stats.toPrint.join(",") }}
+              className="text-brand inline-flex items-center gap-1 font-medium hover:underline"
+            >
+              <PrinterIcon className="size-3.5" />
+              Print{" "}
+              {stats.toPrint.length === stats.sheets ? "all" : `first ${stats.toPrint.length}`}
+            </Link>
+          ) : (
+            <span>outstanding jobs</span>
+          )
+        }
         className="col-span-2 md:col-span-1"
       />
     </div>
