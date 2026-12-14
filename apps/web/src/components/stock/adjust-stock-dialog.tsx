@@ -2,19 +2,11 @@ import { useAtomSet, useAtomValue } from "@effect/atom-react";
 import * as Exit from "effect/Exit";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Schema from "effect/Schema";
-import { AlertCircleIcon, CheckIcon, ChevronsUpDownIcon, MinusIcon, PlusIcon } from "lucide-react";
+import { MinusIcon, PlusIcon } from "lucide-react";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { useAppForm } from "@/components/form";
 import { Button } from "@/components/ui/button";
-import {
-  Command,
-  CommandEmpty,
-  CommandGroup,
-  CommandInput,
-  CommandItem,
-  CommandList,
-} from "@/components/ui/command";
 import {
   Dialog,
   DialogContent,
@@ -24,10 +16,8 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Field, FieldLabel } from "@/components/ui/field";
-import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { formatNumber } from "@/lib/format";
-import { cn } from "@/lib/utils";
 import {
   adjustStockAtom,
   locationCodesAtom,
@@ -35,7 +25,9 @@ import {
   reasonCodesAtom,
   stockKey,
 } from "@/rpc/stock";
+import { FormAlert } from "./form-alert";
 import type { StockRow } from "./model";
+import { PartPicker } from "./part-picker";
 import { mutationErrorMessage } from "./rpc-errors";
 
 const NEW_PALLET = "new";
@@ -164,7 +156,8 @@ function AdjustStockFormBody({
             <Field>
               <FieldLabel htmlFor="adjust-part">Part</FieldLabel>
               <PartPicker
-                rows={rows}
+                id="adjust-part"
+                parts={rows}
                 value={field.state.value}
                 onChange={(id) => {
                   field.handleChange(id);
@@ -235,15 +228,7 @@ function AdjustStockFormBody({
           )}
         </form.AppField>
 
-        {serverError && (
-          <div
-            role="alert"
-            className="bg-critical-soft text-critical-ink flex items-start gap-2 rounded-lg px-3 py-2.5 text-sm"
-          >
-            <AlertCircleIcon className="mt-0.5 size-4 shrink-0" />
-            {serverError}
-          </div>
-        )}
+        <FormAlert message={serverError} />
       </div>
 
       <DialogFooter className="bg-muted/30 border-t px-6 py-4">
@@ -346,72 +331,5 @@ function ReasonCodeField({ form }: { readonly form: AdjustForm }) {
         />
       )}
     </form.AppField>
-  );
-}
-
-/** A searchable part chooser. */
-function PartPicker({
-  rows,
-  value,
-  onChange,
-}: {
-  readonly rows: ReadonlyArray<StockRow>;
-  readonly value: number;
-  readonly onChange: (id: number) => void;
-}) {
-  const [open, setOpen] = useState(false);
-  const selected = rows.find((r) => r.id === value);
-  return (
-    <Popover open={open} onOpenChange={setOpen}>
-      <PopoverTrigger asChild>
-        <Button
-          id="adjust-part"
-          type="button"
-          variant="outline"
-          role="combobox"
-          aria-expanded={open}
-          className="h-auto min-h-9 w-full justify-between px-3 py-1.5 font-normal"
-        >
-          {selected ? (
-            <span className="flex min-w-0 items-baseline gap-2">
-              <span className="font-mono text-[12.5px] font-medium">{selected.partNo}</span>
-              <span className="text-muted-foreground truncate text-sm">{selected.description}</span>
-            </span>
-          ) : (
-            <span className="text-muted-foreground">Choose a part…</span>
-          )}
-          <ChevronsUpDownIcon className="text-muted-foreground size-4 shrink-0" />
-        </Button>
-      </PopoverTrigger>
-      <PopoverContent className="w-(--radix-popover-trigger-width) p-0" align="start">
-        <Command>
-          <CommandInput placeholder="Search part no. or description…" />
-          <CommandList>
-            <CommandEmpty>No parts match.</CommandEmpty>
-            <CommandGroup>
-              {rows.map((r) => (
-                <CommandItem
-                  key={r.id}
-                  value={`${r.partNo} ${r.description}`}
-                  onSelect={() => {
-                    onChange(r.id);
-                    setOpen(false);
-                  }}
-                >
-                  <CheckIcon
-                    className={cn("size-4", r.id === value ? "opacity-100" : "opacity-0")}
-                  />
-                  <span className="font-mono text-[12.5px] font-medium">{r.partNo}</span>
-                  <span className="text-muted-foreground truncate">{r.description}</span>
-                  <span className="text-muted-foreground ml-auto text-xs tabular">
-                    {formatNumber(r.physical)}
-                  </span>
-                </CommandItem>
-              ))}
-            </CommandGroup>
-          </CommandList>
-        </Command>
-      </PopoverContent>
-    </Popover>
   );
 }

@@ -1,13 +1,19 @@
-import type { StockMovement, StockPallet } from "@rl-one/domain";
+import type { StockMovement, StockPallet, StockPartDetail } from "@rl-one/domain";
 import { createFileRoute, Link } from "@tanstack/react-router";
+import { ArrowLeftRightIcon, LinkIcon, PencilIcon } from "lucide-react";
+import { useState } from "react";
 import { type Column, DataTable } from "@/components/data-table";
 import { DetailList } from "@/components/detail-list";
 import { CustomerLink, JobLink } from "@/components/links";
 import { Page, Section } from "@/components/page";
 import { DetailPageSkeleton, ErrorMessage, QueryView } from "@/components/query-view";
 import { StatusBadge } from "@/components/status-badge";
+import { AllocatePalletDialog } from "@/components/stock/allocate-pallet-dialog";
+import { PartFormDialog } from "@/components/stock/part-form-dialog";
+import { TransferStockDialog } from "@/components/stock/transfer-stock-dialog";
+import { Button } from "@/components/ui/button";
 import { dateTime, inches, label, money, price, qty, text } from "@/lib/format";
-import { RlOneClient } from "@/rpc-client";
+import { partDetailAtom, partMovementsAtom } from "@/rpc/stock";
 
 export const Route = createFileRoute("/_staff/stock/$partId")({ component: PartPage });
 
@@ -50,8 +56,8 @@ function PartPage() {
 }
 
 function PartDetail({ id }: { id: number }) {
-  const atom = RlOneClient.query("getPart", { id });
-  const movementsAtom = RlOneClient.query("listStockMovements", { partId: id, limit: 50 });
+  const atom = partDetailAtom(id);
+  const movementsAtom = partMovementsAtom(id, 50);
 
   return (
     <QueryView
@@ -78,6 +84,7 @@ function PartDetail({ id }: { id: number }) {
             </span>
           }
           description={part.description || undefined}
+          actions={<PartActions part={part} />}
         >
           <Section title="Stock">
             <DetailList
@@ -156,5 +163,34 @@ function PartDetail({ id }: { id: number }) {
         </Page>
       )}
     </QueryView>
+  );
+}
+
+/** Transfer, allocate and edit, with their dialogs. */
+function PartActions({ part }: { readonly part: StockPartDetail }) {
+  const [open, setOpen] = useState<"transfer" | "allocate" | "edit" | null>(null);
+  const close = (isOpen: boolean) => !isOpen && setOpen(null);
+  return (
+    <>
+      <Button variant="outline" onClick={() => setOpen("transfer")} disabled={part.free <= 0}>
+        <ArrowLeftRightIcon />
+        Transfer
+      </Button>
+      <Button
+        variant="outline"
+        onClick={() => setOpen("allocate")}
+        disabled={part.pallets.length === 0}
+      >
+        <LinkIcon />
+        Allocate
+      </Button>
+      <Button variant="outline" onClick={() => setOpen("edit")}>
+        <PencilIcon />
+        Edit part
+      </Button>
+      <TransferStockDialog part={open === "transfer" ? part : null} onOpenChange={close} />
+      <AllocatePalletDialog part={open === "allocate" ? part : null} onOpenChange={close} />
+      <PartFormDialog mode={open === "edit" ? { kind: "edit", part } : null} onOpenChange={close} />
+    </>
   );
 }

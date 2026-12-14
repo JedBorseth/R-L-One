@@ -94,12 +94,12 @@
         "apps/web/src/routes/_staff/stock/$partId.tsx"
       ],
       "gaps": [
-        "Board sheet costs are shown but cannot be changed on screen (updatePart is API only).",
         "Changing a stock board's sheet price does not recost the material cost of the specs that use that board (`Recost`).",
         "listParts cannot filter to stock-board sizes only (`isStockBoard`), so a board listing mixes in bespoke job board."
       ],
       "e2e": [
-        "apps/e2e/tests/stock.spec.ts"
+        "apps/e2e/tests/stock.spec.ts",
+        "apps/e2e/tests/stock-actions.spec.ts"
       ]
     },
     "PCKm013": {
@@ -2274,18 +2274,21 @@
         "listPallets",
         "listStockMovements",
         "listParts",
-        "getPart"
+        "getPart",
+        "allocatePallet"
       ],
       "gaps": [
         "Adjusting shared stock (board and bought-in parts) needs no explicit confirmation or approval.",
         "Several pallets (number of pallets x quantity) cannot be added, or several pallet rows adjusted, in one atomic call with one reason.",
-        "A pallet added by adjustment cannot be given a reference (`refno`) or a works order (`orderno`)."
+        "A pallet added by adjustment cannot be given a reference (`refno`) or a works order (`orderno`) in the same step; it is allocated to a job afterwards."
       ],
       "screens": [
-        "apps/web/src/routes/_staff/stock/index.tsx"
+        "apps/web/src/routes/_staff/stock/index.tsx",
+        "apps/web/src/routes/_staff/stock/$partId.tsx"
       ],
       "e2e": [
-        "apps/e2e/tests/stock.spec.ts"
+        "apps/e2e/tests/stock.spec.ts",
+        "apps/e2e/tests/stock-actions.spec.ts"
       ]
     },
     "PCKt012": {
@@ -2293,6 +2296,16 @@
       "plan": "phase-1",
       "rpcs": [
         "transferStock"
+      ],
+      "screens": [
+        "apps/web/src/routes/_staff/stock/index.tsx",
+        "apps/web/src/routes/_staff/stock/$partId.tsx"
+      ],
+      "e2e": [
+        "apps/e2e/tests/stock-actions.spec.ts"
+      ],
+      "gaps": [
+        "The new pallet takes the source pallet's location; another location or warehouse cannot be chosen for it (`location`, `warehousecode`)."
       ]
     },
     "PCKs007": {
