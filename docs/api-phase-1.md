@@ -266,9 +266,22 @@ the database so those screens don't list every order or invoice to add them up i
 
 | RPC | What |
 | --- | --- |
+| `dashboardSummary` | The dashboard's daily figures in one call (go-live questionnaire R3, "late job, total orders"): open jobs and order lines past their due date (count, value, the oldest named), orders taken today, this week and this month, the open book, jobs in production and the next 14 days' load. |
 | `orderBookSummary` | Orders and intake value by month, the open book (orders, value to despatch, customers), late orders (the oldest named), orders due within a week, overdue lines. |
 | `invoiceSummary` | Invoiced and credited goods by month, last month to the same day, the issue and posting queues, this month by document type, top customers. |
 | `invoiceRegister` | The register in one unpaged call: documents dated from a day on, plus older ones still to issue or post. |
+
+### Production reports: `ProductionReportRpcs`
+
+The production reports people still use (go-live questionnaire R1), read from production
+bookings over a date range of up to 366 days. A correction counts on the day of the booking
+it corrects. The screens print and export CSV.
+
+| RPC | Report |
+| --- | --- |
+| `productionReport` | Production Report (`PCKp073`): quantities and setup, run and down hours per day, operator, machine and job operation, with board area. |
+| `productionEfficiency` | Production Efficiency (`WIPp028`): the same lines with the route's standard setup and run time, and each machine's working hours from the calendar; by machine or cost centre. |
+| `productionValuation` | Production Valuation (`PCKp063`): standard machine and crew hours per machine and job, valued at the machine's labour and fixed overhead rates; setup with one person or the full crew. |
 
 ## Left for later
 
@@ -289,8 +302,8 @@ the functional specs, or depends on something Phase 1 lays down.
   (`getInvoice`) print from the browser.
 - **Attachments** (`PCKt001g` spec documents, artwork).
 - **Reports** (49 report screens and the CSV exports `PCKs011`, `PCKs013`, `SOPs016`, `PCKs023`,
-  `PCKs027`). The list RPCs cover the enquiry screens; sales, valuation and efficiency
-  reports and a report runner come later.
+  `PCKs027`). The list RPCs cover the enquiry screens. The production reports people use
+  are built (`ProductionReportRpcs`); the other reports come later.
 - **Data migration from OrderlineBOX** (customers, specs with versions and prices, open orders,
   stock). `setNumberSequence` is there so numbering can continue.
 

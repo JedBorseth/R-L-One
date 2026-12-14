@@ -813,17 +813,20 @@
         "listOrderLines",
         "listParts",
         "getPart",
-        "orderBookSummary"
+        "orderBookSummary",
+        "dashboardSummary"
       ],
       "screens": [
         "apps/web/src/routes/_staff/orders/index.tsx",
         "apps/web/src/routes/_staff/orders/$orderNo.tsx",
         "apps/web/src/routes/_staff/customers/index.tsx",
-        "apps/web/src/routes/_staff/customers/$code.tsx"
+        "apps/web/src/routes/_staff/customers/$code.tsx",
+        "apps/web/src/routes/_staff/index.tsx"
       ],
       "e2e": [
         "apps/e2e/tests/orders.spec.ts",
-        "apps/e2e/tests/customers.spec.ts"
+        "apps/e2e/tests/customers.spec.ts",
+        "apps/e2e/tests/dashboard.spec.ts"
       ]
     },
     "PCKe005": {
@@ -1137,7 +1140,8 @@
         "correctBooking",
         "issueMaterial",
         "bookToStock",
-        "getJobSheet"
+        "getJobSheet",
+        "dashboardSummary"
       ],
       "screens": [
         "apps/web/src/routes/_staff/production/index.tsx",
@@ -2176,8 +2180,20 @@
     },
     "WIPp028": {
       "area": "reports",
-      "plan": "later",
-      "why": "Reports are left for later: Phase 1 has list RPCs for the enquiry screens, and a report runner with sales, valuation and efficiency reports comes later (docs/api-phase-1.md)."
+      "plan": "phase-1",
+      "rpcs": [
+        "productionEfficiency"
+      ],
+      "screens": [
+        "apps/web/src/routes/_staff/reports/production-efficiency.tsx"
+      ],
+      "gaps": [
+        "Down time is not split by downtime or waste reason code: bookings carry one reason code, and the reason codes for downtime and waste (go-live questionnaire P4) were not on main when this report was built."
+      ],
+      "e2e": [
+        "apps/e2e/tests/production-reports.spec.ts"
+      ],
+      "notes": "Moved to phase-1 on the owner's answer to go-live questionnaire R1, 2026-12-14 (one of the reports anyone uses)."
     },
     "PCKp019": {
       "area": "reports",
@@ -2186,13 +2202,31 @@
     },
     "PCKp063": {
       "area": "reports",
-      "plan": "later",
-      "why": "Reports are left for later: Phase 1 has list RPCs for the enquiry screens, and a report runner with sales, valuation and efficiency reports comes later (docs/api-phase-1.md)."
+      "plan": "phase-1",
+      "rpcs": [
+        "productionValuation"
+      ],
+      "screens": [
+        "apps/web/src/routes/_staff/reports/production-valuation.tsx"
+      ],
+      "e2e": [
+        "apps/e2e/tests/production-reports.spec.ts"
+      ],
+      "notes": "Moved to phase-1 on the owner's answer to go-live questionnaire R1, 2026-12-14 (one of the reports anyone uses)."
     },
     "PCKp073": {
       "area": "reports",
-      "plan": "later",
-      "why": "Reports are left for later: Phase 1 has list RPCs for the enquiry screens, and a report runner with sales, valuation and efficiency reports comes later (docs/api-phase-1.md)."
+      "plan": "phase-1",
+      "rpcs": [
+        "productionReport"
+      ],
+      "screens": [
+        "apps/web/src/routes/_staff/reports/production.tsx"
+      ],
+      "e2e": [
+        "apps/e2e/tests/production-reports.spec.ts"
+      ],
+      "notes": "Moved to phase-1 on the owner's answer to go-live questionnaire R1, 2026-12-14 (one of the reports anyone uses). Area is in square feet, not square metres (docs/orderline-departures.md, \"Production reports are screens over the bookings\")."
     },
     "PCKp075": {
       "area": "reports",

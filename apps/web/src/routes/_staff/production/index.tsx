@@ -3,8 +3,13 @@ import { CalendarRangeIcon } from "lucide-react";
 import { Page, PageHeader } from "@/components/app/page";
 import { JobsSkeleton, JobsView } from "@/components/production/jobs-view";
 import { Button } from "@/components/ui/button";
+import { boolean, searchParams, string } from "@/lib/search-params";
+
+/** `late` lists only outstanding jobs past their due date (the dashboard links here). */
+const productionSearch = searchParams({ late: boolean, view: string });
 
 export const Route = createFileRoute("/_staff/production/")({
+  validateSearch: productionSearch,
   // The schedule tab moved to the planning board; old links land there.
   beforeLoad: ({ search }) => {
     if ((search as Record<string, unknown>).view === "schedule") {
@@ -15,6 +20,7 @@ export const Route = createFileRoute("/_staff/production/")({
 });
 
 function ProductionPage() {
+  const { late } = Route.useSearch();
   return (
     <Page>
       <PageHeader
@@ -30,7 +36,7 @@ function ProductionPage() {
         }
       />
       <ClientOnly fallback={<JobsSkeleton />}>
-        <JobsView />
+        <JobsView late={late ?? false} />
       </ClientOnly>
     </Page>
   );

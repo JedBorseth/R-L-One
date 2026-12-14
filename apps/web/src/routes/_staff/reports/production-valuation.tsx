@@ -1,0 +1,202 @@
+import { useAtomValue } from "@effect/atom-react";
+import type { ValuationLine } from "@rl-one/domain";
+import { ClientOnly, createFileRoute } from "@tanstack/react-router";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
+import { Page, PageHeader, Panel } from "@/components/app/page";
+import { CheckboxFilter, SelectFilter } from "@/components/filters";
+import { JobLink } from "@/components/links";
+import { QueryView } from "@/components/query-view";
+import {
+  ProductionReportFilters,
+  type ProductionReportSearch,
+  rangeText,
+  reportInput,
+} from "@/components/report/production-filters";
+import {
+  formatHours,
+  ReportActions,
+  type ReportColumn,
+  type ReportGrouping,
+  ReportParameters,
+  ReportTable,
+  roundTo,
+} from "@/components/report/report";
+import { formatInteger, formatMoney, formatNumber } from "@/lib/format";
+import { boolean, literal, searchParams, string } from "@/lib/search-params";
+import { productionValuationQuery } from "@/rpc/production-reports";
+
+const analyses = ["machine", "job"] as const;
+type Analysis = (typeof analyses)[number];
+
+const valuationSearch = searchParams({
+  from: string,
+  to: string,
+  machine: string,
+  by: literal(analyses),
+  fullCrew: boolean,
+});
+
+export const Route = createFileRoute("/_staff/reports/production-valuation")({
+  validateSearch: valuationSearch,
+  component: ProductionValuationPage,
+});
+
+type Line = ValuationLine;
+
+/**
+ * OrderlineBOX's Production Valuation (PCKp063): the standard value of what was made, per
+ * machine and job: standard machine and crew hours at the machine's labour and fixed
+ * overhead rates.
+ */
+const columns: ReadonlyArray<ReportColumn<Line>> = [
+  { header: "Machine", value: (l) => l.machineCode },
+  { header: "Job", value: (l) => l.woNo, cell: (l) => <JobLink woNo={l.woNo} /> },
+  {
+    header: "Order",
+    value: (l) => (l.orderNo === null ? "" : `${l.orderNo}/${l.lineNo}`),
+  },
+  { header: "Part", value: (l) => l.partNo },
+  { header: "Customer ref", value: (l) => l.customerRef, className: "max-w-48 truncate" },
+  { header: "Customer", value: (l) => l.customerName ?? "", className: "max-w-48 truncate" },
+  { header: "Good", value: (l) => l.goodQty, numeric: true, format: formatInteger, total: "sum" },
+  {
+    header: "Sq ft",
+    value: (l) => l.areaSqFt,
+    numeric: true,
+    format: (v) => formatNumber(roundTo(v, 0)),
+    total: "sum",
+  },
+  {
+    header: "Std machine h",
+    value: (l) => l.stdMachineHours,
+    numeric: true,
+    format: formatHours,
+    total: "sum",
+  },
+  {
+    header: "Std labour h",
+    value: (l) => l.stdLabourHours,
+    numeric: true,
+    format: formatHours,
+    total: "sum",
+  },
+  {
+    header: "Labour value",
+    value: (l) => l.labourValue,
+    numeric: true,
+    format: formatMoney,
+    total: "sum",
+  },
+  {
+    header: "Fixed overhead",
+    value: (l) => l.fixedOverheadValue,
+    numeric: true,
+    format: formatMoney,
+    total: "sum",
+  },
+  {
+    header: "Total value",
+    value: (l) => roundTo(l.labourValue + l.fixedOverheadValue),
+    numeric: true,
+    format: formatMoney,
+    total: "sum",
+  },
+];
+
+const groupBy: Record<Analysis, ReportGrouping<Line>> = {
+  machine: {
+    key: (l) => l.machineCode,
+    label: (rows) => `${rows[0]!.machineCode} ${rows[0]!.machineDescription}`,
+  },
+  job: {
+    key: (l) => String(l.woNo),
+    label: (rows) => {
+      const first = rows[0]!;
+      return [`Job ${first.woNo}`, first.partNo, first.customerName].filter(Boolean).join(" · ");
+    },
+  },
+};
+
+const lineKey = (l: Line) => `${l.machineCode}-${l.woNo}`;
+
+function ProductionValuationPage() {
+  const search = Route.useSearch();
+  const navigate = Route.useNavigate();
+  const setSearch = (patch: Partial<typeof search>) =>
+    navigate({ search: (prev) => ({ ...prev, ...patch }), replace: true });
+  const atom = productionValuationQuery({
+    ...reportInput(search),
+    ...(search.fullCrew ? { fullCrewInSetup: true } : {}),
+  });
+  const by = search.by ?? "machine";
+
+  return (
+    <Page>
+      <PageHeader
+        eyebrow="Reports"
+        title="Production valuation"
+        description="The standard labour and overhead value of what was made, by machine or by job."
+        actions={
+          <ClientOnly fallback={<ReportActions filename="" columns={columns} rows={undefined} />}>
+            <Actions atom={atom} search={search} />
+          </ClientOnly>
+        }
+      />
+      <ReportParameters
+        facts={[
+          ["Dates", rangeText(search)],
+          ["Machine", search.machine ?? "All"],
+          ["By", by === "machine" ? "Machine" : "Job"],
+          ["Setup crew", search.fullCrew ? "Full crew" : "One person"],
+        ]}
+      />
+      <Panel contentClassName="space-y-4 print:p-0" className="print:shadow-none">
+        <ProductionReportFilters search={search} setSearch={setSearch}>
+          <SelectFilter
+            label="By"
+            value={search.by}
+            options={[["job", "Job"]]}
+            allLabel="Machine"
+            onChange={(next) => setSearch({ by: next })}
+          />
+          <CheckboxFilter
+            label="Full crew in setup"
+            checked={search.fullCrew ?? false}
+            onChange={(fullCrew) => setSearch({ fullCrew: fullCrew || undefined })}
+          />
+        </ProductionReportFilters>
+        <QueryView atom={atom}>
+          {(rows) => (
+            <ReportTable
+              label="Production valuation"
+              rows={rows}
+              columns={columns}
+              rowKey={lineKey}
+              groupBy={groupBy[by]}
+              empty="Nothing was made on these dates."
+            />
+          )}
+        </QueryView>
+      </Panel>
+    </Page>
+  );
+}
+
+function Actions({
+  atom,
+  search,
+}: {
+  readonly atom: ReturnType<typeof productionValuationQuery>;
+  readonly search: ProductionReportSearch;
+}) {
+  const result = useAtomValue(atom);
+  const rows = AsyncResult.isSuccess(result) ? result.value : undefined;
+  const { from, to } = reportInput(search);
+  return (
+    <ReportActions
+      filename={`production-valuation-${from}-to-${to}`}
+      columns={columns}
+      rows={rows}
+    />
+  );
+}

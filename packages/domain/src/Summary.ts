@@ -4,6 +4,7 @@ import * as Schema from "effect/Schema";
 import { Authentication } from "./Auth.ts";
 import { AccountCode, IsoDate } from "./Common.ts";
 import { InvoiceSummary, InvoiceType } from "./Invoice.ts";
+import { WorksOrderStatus } from "./Production.ts";
 
 /**
  * Figures the overview screens (the dashboard, the order book and the invoice register)
@@ -67,6 +68,89 @@ export const OrderBookSummary = Schema.Struct({
 export type OrderBookSummary = typeof OrderBookSummary.Type;
 
 // ---------------------------------------------------------------------------
+// Dashboard
+
+/** An open job (works order) past its due date. */
+export const LateJob = Schema.Struct({
+  woNo: Schema.Int,
+  customerName: Schema.NullOr(Schema.String),
+  partNo: Schema.String,
+  dueOn: IsoDate,
+  status: WorksOrderStatus,
+});
+export type LateJob = typeof LateJob.Type;
+
+/** An open order line with quantity left to despatch, past its due date. */
+export const LateOrderLine = Schema.Struct({
+  orderNo: Schema.Int,
+  lineNo: Schema.Int,
+  customerCode: AccountCode,
+  customerName: Schema.String,
+  partNo: Schema.String,
+  dueOn: IsoDate,
+  outstandingQty: Schema.Number,
+  outstandingValue: Schema.Number,
+});
+export type LateOrderLine = typeof LateOrderLine.Type;
+
+/** Orders dated in a period, cancelled ones left out, and their value. */
+export const OrdersTaken = Schema.Struct({
+  /** First day of the period. */
+  from: IsoDate,
+  count: Schema.Int,
+  value: Schema.Number,
+});
+export type OrdersTaken = typeof OrdersTaken.Type;
+
+export const DashboardSummaryInput = Schema.Struct({
+  /** "Today" for the figures (the caller's business date). */
+  asOf: IsoDate,
+});
+export type DashboardSummaryInput = typeof DashboardSummaryInput.Type;
+
+/** How many of the most overdue jobs and order lines the dashboard summary names. */
+export const DASHBOARD_LATE_LISTED = 5;
+
+/** How many days of production load, from `asOf`, the dashboard summary counts. */
+export const DASHBOARD_LOAD_DAYS = 14;
+
+/**
+ * The figures people check every day (go-live questionnaire R3, "late job, total orders"):
+ * what is late on the shop floor and in the order book, the orders taken today, this week
+ * and this month, the open order book, and the jobs in production.
+ */
+export const DashboardSummary = Schema.Struct({
+  /** Open and in-progress jobs due before `asOf`, the most overdue first. */
+  lateJobs: Schema.Struct({ count: Schema.Int, oldest: Schema.Array(LateJob) }),
+  /** Open order lines with quantity left to despatch, due before `asOf`, oldest first. */
+  lateLines: Schema.Struct({
+    count: Schema.Int,
+    value: Schema.Number,
+    oldest: Schema.Array(LateOrderLine),
+  }),
+  ordersTaken: Schema.Struct({
+    today: OrdersTaken,
+    /** From the Monday of `asOf`'s week. */
+    week: OrdersTaken,
+    /** From the first of `asOf`'s month. */
+    month: OrdersTaken,
+  }),
+  openBook: Schema.Struct({
+    orders: Schema.Int,
+    lines: Schema.Int,
+    /** Value still to despatch on open lines. */
+    value: Schema.Number,
+  }),
+  jobs: Schema.Struct({
+    inProgress: Schema.Int,
+    open: Schema.Int,
+    /** Outstanding jobs per day from `asOf`, by planned date (else due date). */
+    load: Schema.Array(Schema.Struct({ day: IsoDate, jobs: Schema.Int })),
+  }),
+});
+export type DashboardSummary = typeof DashboardSummary.Type;
+
+// ---------------------------------------------------------------------------
 // Invoices
 
 export const InvoiceMonth = Schema.Struct({
@@ -125,6 +209,11 @@ export const InvoiceRegisterSummary = Schema.Struct({
 export type InvoiceRegisterSummary = typeof InvoiceRegisterSummary.Type;
 
 export class SummaryRpcs extends RpcGroup.make(
+  /** The dashboard's daily figures in one call. */
+  Rpc.make("dashboardSummary", {
+    payload: DashboardSummaryInput,
+    success: DashboardSummary,
+  }),
   /** Order intake by month and the state of the open order book. */
   Rpc.make("orderBookSummary", {
     payload: SummaryInput,

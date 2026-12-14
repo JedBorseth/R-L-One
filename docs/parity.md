@@ -12,12 +12,12 @@ staff screen), `e2e` (a browser test), `done` (browser-tested with no gaps left)
 | | Programs | Share of in scope |
 | --- | ---: | ---: |
 | In scope (not `wont-build`) | 161 of 192 | |
-| Has an API | 95 | 59% |
-| Has a screen | 92 | 57% |
-| Browser-tested | 85 | 53% |
-| Done | 17 | 11% |
+| Has an API | 98 | 61% |
+| Has a screen | 95 | 59% |
+| Browser-tested | 88 | 55% |
+| Done | 19 | 12% |
 
-Plans: `phase-1` 94, `later` 65, `open` 2, `wont-build` 31.
+Plans: `phase-1` 97, `later` 62, `open` 2, `wont-build` 31.
 
 ## sales
 
@@ -35,7 +35,7 @@ Plans: `phase-1` 94, `later` 65, `open` 2, `wont-build` 31.
 | `PCKm015` | Delivery Addresses | `phase-1` | `e2e` | 3 | Delivery addresses show on the customer page but cannot be added or changed there (API only).; Delivery addresses have no Short Name (`shortname`, 12) field. |
 | `PCKm022` | CRM Tasks | `phase-1` | `e2e` | 3 | The task type's Initial Default Task flag (`defaulttask`) is not a typed attribute and drives nothing: no task is raised when a spec is quoted (left for later). |
 | `PCKm029` | Portal Customers | `later` | `none` | 0 | The owner wants a customer portal built for possible future use but not as a priority (go-live questionnaire S5, 2026-12-14). Customers' order status and ETA links under /s/ (X4) come first. |
-| `PCKe004` | Orders by Customer | `phase-1` | `done` | 5 |  |
+| `PCKe004` | Orders by Customer | `phase-1` | `done` | 6 |  |
 | `PCKe005` | Orders by Date | `phase-1` | `e2e` | 1 | Lines entered in a date range cannot be limited to converted quotes only: listOrderLines has no filter for lines created from a spec quote. |
 | `PCKe010` | Customer Order History By Spec | `phase-1` | `e2e` | 3 | The order history by spec shows the sell value only, with no cost, so sell against cost cannot be compared. |
 | `PCKe008d` | My CRM | `phase-1` | `e2e` | 6 | Spec CRM tasks have no potential value field (the spec's value at a quantity).; Completing a task cannot set its spec Live or Dead (actions E/B) or start an order from it (action C); completeCrmTask can only raise a follow-up task.; 'My Unapproved specs' cannot be listed: specs record who created them, but listSpecs cannot filter by it.; No follow-up task (T1, due in 5 days) is raised when a spec is quoted (left for later).; A task is assigned by typing a staff email: there is no list of staff users to pick the assignee from. |
@@ -89,7 +89,7 @@ Plans: `phase-1` 94, `later` 65, `open` 2, `wont-build` 31.
 | `PCKe026` | Production Plan / Production Planning | `phase-1` | `e2e` | 2 | The production plan has no board information per job (grade, supplier, board PO and its due date, board stock) and no material availability view (`Avail`).; Job rows do not carry the route text (the machine sequence, `tableroute`) or the order line's customer PO and reference. |
 | `PCKe012` | Works Order Plan | `phase-1` | `e2e` | 1 | Scheduled operations have no board-in-stock or board-short flag (the board's material icon). |
 | `PCKt020x` | Works Order Plan by MC / Machine View | `phase-1` | `e2e` | 1 | The board shows one week at a time; the Machine View lists ten working days on one screen. |
-| `PCKt024` | Job Status | `phase-1` | `e2e` | 18 | The job screen cannot edit the job's quantity, due date or notes, re-plan or tick an operation complete, or complete or cancel the job (routing can be changed: add a machine, change a step's machine, remove a step).; Operations have no loaded quantity: marking the job sheet printed does not load the first machine operation, and a booking does not load the next operation, so 'bookable' is not modelled.; A completed works order cannot be reopened (OrderlineBOX's `Complete` toggles back to open and unticks every operation).; Moving an operation to another machine does not re-snap its planned date to the new machine's working calendar.; Adding or moving an operation has no machine tolerance check or alternate-machine offer (`altmc`), because board limits are not stored.; The job sheet prints from the browser; no PDF is stored with the job, and documents attached to the spec (`PCKt001g` "remind on job sheet") are not listed on it. |
+| `PCKt024` | Job Status | `phase-1` | `e2e` | 19 | The job screen cannot edit the job's quantity, due date or notes, re-plan or tick an operation complete, or complete or cancel the job (routing can be changed: add a machine, change a step's machine, remove a step).; Operations have no loaded quantity: marking the job sheet printed does not load the first machine operation, and a booking does not load the next operation, so 'bookable' is not modelled.; A completed works order cannot be reopened (OrderlineBOX's `Complete` toggles back to open and unticks every operation).; Moving an operation to another machine does not re-snap its planned date to the new machine's working calendar.; Adding or moving an operation has no machine tolerance check or alternate-machine offer (`altmc`), because board limits are not stored.; The job sheet prints from the browser; no PDF is stored with the job, and documents attached to the spec (`PCKt001g` "remind on job sheet") are not listed on it. |
 | `PCKt037` | Shopfloor Data Collection | `phase-1` | `e2e` | 5 | The work-to list (`machineSchedule`) does not show the job's board, board stock and location, or board due-in (board readiness).; Downtime hours are accepted without a reason code, but OrderlineBOX requires `reasoncode` for downtime.; A booking does not require an operator, but the run screen refuses one without ("OPERATOR AS NOT BEEN SELECTED").; Setup, production and downtime start/stop timers and live machine state are not kept; hours are entered on the booking (left for later).; Quality checkpoints (first off, 25%, 50%, 75%, last off operator initials `check1..5operator`) are not recorded (left for later). |
 | `PCKt011` | Issue Material | `phase-1` | `api` | 3 | A job has no material requirements (board part, required quantity, already issued), so nothing lists what to issue and `issueMaterial` does not check that the pallet holds the job's board.; Issues do not record damaged or short quantities.; The issue date cannot be given (`issuedd/mm/yy`); it is always the current time. |
 | `PCKt003` | Production Bookings | `phase-1` | `e2e` | 4 | A booking cannot be corrected on screen (correctBooking is API only).; Booking is not refused when the job sheet is not printed ("WORKS DOCUMENTS HAVE NOT BEEN PRINTED") or the operation is not loaded ("OPERATION IS NOT LOADED").; bookToStock is not limited to what the last machine operation produced, so finished stock can exceed production.; A stock receipt cannot be corrected; finished stock is put right with adjustStock (OrderlineBOX's amend of a BTS booking moves the booking and the stock together).; The stock location of booked pallets cannot be given (`location`); it always defaults to WHSE.; A booking cannot tick its operation complete in the same call (`opncomplete`); `completeOperation` has to be called separately.; Booking does not print pallet labels (`printlabels`); they are printed afterwards from the job's Pallets panel (PCKp007). |
@@ -239,10 +239,10 @@ Plans: `phase-1` 94, `later` 65, `open` 2, `wont-build` 31.
 | `PCKp049` | Customer Sales Volume | `wont-build` | `none` | 0 | Not used at RL Packaging: the owner listed the reports anyone uses and this is not one (go-live questionnaire R1, 2026-12-14). |
 | `PCKp068` | Sales Comparison | `wont-build` | `none` | 0 | Not used at RL Packaging: the owner listed the reports anyone uses and this is not one (go-live questionnaire R1, 2026-12-14). |
 | `PCKp051` | Valuation By Rep | `wont-build` | `none` | 0 | Not used at RL Packaging: the owner listed the reports anyone uses and this is not one (go-live questionnaire R1, 2026-12-14). |
-| `WIPp028` | Production Efficiency | `later` | `none` | 0 | Reports are left for later: Phase 1 has list RPCs for the enquiry screens, and a report runner with sales, valuation and efficiency reports comes later (docs/api-phase-1.md). |
+| `WIPp028` | Production Efficiency | `phase-1` | `e2e` | 1 | Down time is not split by downtime or waste reason code: bookings carry one reason code, and the reason codes for downtime and waste (go-live questionnaire P4) were not on main when this report was built. |
 | `PCKp019` | Quote Conversion Analysis | `wont-build` | `none` | 0 | Not used at RL Packaging: the owner listed the reports anyone uses and this is not one (go-live questionnaire R1, 2026-12-14). |
-| `PCKp063` | Production Valuation | `later` | `none` | 0 | Reports are left for later: Phase 1 has list RPCs for the enquiry screens, and a report runner with sales, valuation and efficiency reports comes later (docs/api-phase-1.md). |
-| `PCKp073` | Production Report | `later` | `none` | 0 | Reports are left for later: Phase 1 has list RPCs for the enquiry screens, and a report runner with sales, valuation and efficiency reports comes later (docs/api-phase-1.md). |
+| `PCKp063` | Production Valuation | `phase-1` | `done` | 1 |  |
+| `PCKp073` | Production Report | `phase-1` | `done` | 1 |  |
 | `PCKp075` | Downtime Report | `wont-build` | `none` | 0 | Not used at RL Packaging: the owner listed the reports anyone uses and this is not one (go-live questionnaire R1, 2026-12-14). |
 | `PCKp065` | Weight Despatched | `wont-build` | `none` | 0 | Not used at RL Packaging: the owner listed the reports anyone uses and this is not one (go-live questionnaire R1, 2026-12-14). |
 | `PCKp067` | Board Volume Despatched | `wont-build` | `none` | 0 | Not used at RL Packaging: the owner listed the reports anyone uses and this is not one (go-live questionnaire R1, 2026-12-14). |

@@ -448,6 +448,29 @@ carry the three flags (the connector's `get_customer` and `get_prospect` do not 
 so imported accounts start as home, not cash, no delivery charge. Migration
 `20261219130000_customer_flags_onboarding.sql`.
 
+## Production reports are screens over the bookings
+
+**OrderlineBOX** runs the Production Report (`PCKp073`), Production Efficiency (`WIPp028`) and
+Production Valuation (`PCKp063`) through Print into a spool file: a CSV or a PDF with a fixed
+layout, area in square metres. A booking amended later changes the figures of whatever day the
+amendment was keyed.
+
+**RL One** shows each as a staff screen (Reports in the sidebar) that filters by date range
+and machine (efficiency also by cost centre), groups the rows with subtotals (by day,
+machine, operator or job), prints landscape from the browser and downloads the same rows as
+CSV. Area is in square feet. A correction counts on the day, and under the operator, of the
+booking it corrects. Efficiency counts an operation's standard setup once, on its first
+booking, and shows each machine's working hours from the production calendar as hours
+available and the share used. Valuation values setup at one person unless "Full crew in
+setup" is ticked, as quoting costs it.
+
+Why: the owner named these three among the reports anyone uses (go-live questionnaire R1,
+2026-12-14). RL Packaging buys and prices board in square feet. Counting a correction on its
+original day keeps a past week's figures right after it is put straight. `ProductionReportRpcs`
+(`packages/domain/src/ProductionReport.ts`), `ProductionReportRepo`,
+`apps/web/src/routes/_staff/reports/`; migration
+`20261219210000_production_report_indexes.sql`.
+
 ## Looked at and kept
 
 - **Despatch note number = invoice number.** One number for both is unusual, but accounting
