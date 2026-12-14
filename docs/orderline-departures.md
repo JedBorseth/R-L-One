@@ -499,7 +499,7 @@ break or up to the 5 MSF minimum, with stock sheets often working out better (U2
 where the answers left it open: the minimum is per order to a supplier and the premium a sum per
 order; the stock-sheet hint looks at free stock only; jobs on a stock board part are left out,
 since stock board re-ordering and reserving board for its job are still open (U3, U4).
-Migration `20261219150000_board_po_proposals.sql`; `BoardPurchasing`,
+Migration `20261219211000_board_po_proposals.sql`; `BoardPurchasing`,
 `packages/domain/src/BoardOrder.ts`; `apps/web/src/routes/_staff/board-to-order.tsx`.
 
 ## Looked at and kept
