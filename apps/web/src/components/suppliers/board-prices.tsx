@@ -1,12 +1,18 @@
 import type { SupplierMaterial } from "@rl-one/domain";
+import { PlusIcon } from "lucide-react";
+import { useState } from "react";
 import { Panel } from "@/components/app/page";
 import { type Column, DataTable } from "@/components/data-table";
+import { SupplierPriceDialog } from "@/components/estimating/supplier-price-dialog";
 import { QueryView } from "@/components/query-view";
 import { StatusBadge } from "@/components/status-badge";
+import { Button } from "@/components/ui/button";
 import { money, qty, text } from "@/lib/format";
-import { RlOneClient } from "@/rpc-client";
+import { supplierMaterialsAtom } from "@/rpc/estimating";
 
-const priceColumns: ReadonlyArray<Column<SupplierMaterial>> = [
+const priceColumns = (
+  onEdit: (price: SupplierMaterial) => void,
+): ReadonlyArray<Column<SupplierMaterial>> => [
   { header: "Grade", cell: (m) => m.grade },
   { header: "Supplier ref", cell: (m) => text(m.supplierRef) },
   { header: "Currency", cell: (m) => m.currencyCode },
@@ -22,26 +28,51 @@ const priceColumns: ReadonlyArray<Column<SupplierMaterial>> = [
     className: "max-w-lg whitespace-normal text-xs",
   },
   { header: "", cell: (m) => (m.active ? null : <StatusBadge status="inactive" />) },
+  {
+    header: "",
+    cell: (m) => (
+      <Button variant="ghost" size="sm" onClick={() => onEdit(m)}>
+        Edit
+      </Button>
+    ),
+    className: "text-right",
+  },
 ];
 
-/** Board grades this supplier sells, with their area price bands (read-only). */
+/** Board grades this supplier sells, with their area price bands. */
 export function BoardPrices({ code }: { readonly code: string }) {
-  const atom = RlOneClient.query("listSupplierMaterials", {
-    supplierCode: code,
-    includeInactive: true,
-  });
+  const atom = supplierMaterialsAtom({ supplierCode: code, includeInactive: true });
+  // undefined: closed; null: adding a grade; a row: editing it.
+  const [editing, setEditing] = useState<SupplierMaterial | null | undefined>(undefined);
   return (
-    <Panel title="Board prices" description="Grades this supplier sells, with area price bands">
+    <Panel
+      title="Board prices"
+      description="Grades this supplier sells, with area price bands"
+      action={
+        <Button variant="outline" size="sm" onClick={() => setEditing(null)}>
+          <PlusIcon />
+          Add grade price
+        </Button>
+      }
+    >
       <QueryView atom={atom}>
         {(rows) => (
           <DataTable
             rows={rows}
-            columns={priceColumns}
+            columns={priceColumns(setEditing)}
             rowKey={(m) => m.id}
             empty="No board grades from this supplier."
           />
         )}
       </QueryView>
+      <SupplierPriceDialog
+        open={editing !== undefined}
+        price={editing ?? null}
+        supplierCode={code}
+        onOpenChange={(open) => {
+          if (!open) setEditing(undefined);
+        }}
+      />
     </Panel>
   );
 }

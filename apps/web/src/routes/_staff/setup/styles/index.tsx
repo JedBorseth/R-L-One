@@ -1,15 +1,19 @@
 import type { Style } from "@rl-one/domain";
 import { createFileRoute } from "@tanstack/react-router";
 import * as Schema from "effect/Schema";
+import { PlusIcon } from "lucide-react";
+import { useState } from "react";
 import { type Column, DataTable } from "@/components/data-table";
+import { StyleDialog } from "@/components/estimating/style-dialog";
 import { CheckboxFilter, FilterBar, SelectFilter } from "@/components/filters";
 import { StyleLink } from "@/components/links";
 import { Page, Section } from "@/components/page";
 import { QueryView } from "@/components/query-view";
 import { StatusBadge } from "@/components/status-badge";
 import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
 import { money, text } from "@/lib/format";
-import { RlOneClient } from "@/rpc-client";
+import { flutesAtom, stylesAtom } from "@/rpc/estimating";
 
 const StylesSearch = Schema.Struct({
   flute: Schema.optional(Schema.String),
@@ -58,8 +62,8 @@ function StylesPage() {
   const setSearch = (patch: Partial<typeof search>) =>
     navigate({ search: (prev) => ({ ...prev, ...patch }), replace: true });
 
-  const flutesAtom = RlOneClient.query("listFlutes", {});
-  const atom = RlOneClient.query("listStyles", {
+  const [creating, setCreating] = useState(false);
+  const atom = stylesAtom({
     ...(search.flute ? { fluteCode: search.flute } : {}),
     ...(search.retired ? { includeRetired: true } : {}),
   });
@@ -68,6 +72,12 @@ function StylesPage() {
     <Page
       title="Styles"
       description="Box styles per flute, with the standard route new specs copy."
+      actions={
+        <Button onClick={() => setCreating(true)}>
+          <PlusIcon />
+          New style
+        </Button>
+      }
     >
       <Section title="Styles">
         <div className="space-y-4">
@@ -102,6 +112,7 @@ function StylesPage() {
           </QueryView>
         </div>
       </Section>
+      <StyleDialog open={creating} style={null} onOpenChange={setCreating} />
     </Page>
   );
 }
