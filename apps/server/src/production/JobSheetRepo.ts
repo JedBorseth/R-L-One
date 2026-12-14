@@ -29,14 +29,16 @@ export interface DocketFacts {
 
 /**
  * The docket a job prints on, in this order: a partition (the style or description says
- * partition or divider), a laminated job (a laminating step, or laminated in the
+ * partition, or divider without pad or sheet: a "divider pad" is a pad), a laminated job (a laminating step, or laminated in the
  * description), a labour job (every operation is hand work), a pad or die cut (die cut,
  * a two-dimensional style, or no depth), and otherwise a box.
  */
 export const docketTypeOf = (facts: DocketFacts): DocketType => {
   const words = facts.texts.join(" ").toLowerCase();
   const route = facts.operationTexts.join(" ").toLowerCase();
-  if (/partition|divider/.test(words)) return "partition";
+  if (/partition/.test(words) || (/divider/.test(words) && !/\bpad|sheet/.test(words))) {
+    return "partition";
+  }
   if (/lamin/.test(words) || /lamin/.test(route)) return "laminated";
   if (
     facts.operationCapabilities.length > 0 &&

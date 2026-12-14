@@ -20,11 +20,9 @@ test("prints a job sheet in inches and millimetres and records the print", async
   await expect(sheet).toContainText(`ZZ Print ${code}`);
   await expect(sheet).toContainText(`PO-${code}`);
   await expect(sheet.getByRole("img", { name: `Barcode ${woNo}` })).toBeVisible();
-  // 18 5/16" x 12 1/2" x 10 1/2", with millimetres beside each size.
+  // 18 5/16" x 12 1/2" x 10 1/2", with millimetres under the sizes.
   await expect(sheet).toContainText("18 5/16″");
-  await expect(sheet).toContainText("465 mm");
-  await expect(sheet).toContainText("318 mm");
-  await expect(sheet).toContainText("267 mm");
+  await expect(sheet).toContainText("465 × 318 × 267 mm");
   // Blank and scores.
   await expect(sheet).toContainText("23 1/2″ × 62 7/8″");
   await expect(sheet).toContainText("6 1/2 – 10 1/2 – 6 1/2″");
@@ -32,12 +30,26 @@ test("prints a job sheet in inches and millimetres and records the print", async
   await expect(sheet.getByRole("row").filter({ hasText: machineCode })).toContainText(
     "ZZ test press",
   );
+  // A box docket draws the finished box and its slotted blank, to scale.
+  await expect(sheet.getByRole("img", { name: "Finished box" })).toBeVisible();
+  await expect(sheet.getByRole("img", { name: /^Blank, printed side up/ })).toBeVisible();
+  // Planning figures and addresses stay on screen; an empty notes box is left out.
+  await expect(sheet).not.toContainText("Run/h");
+  await expect(sheet).not.toContainText("Deliver to");
+  await expect(sheet.getByRole("columnheader", { name: "Good qty" })).toBeVisible();
 
   // Another docket layout for the same job.
   await page.getByRole("combobox", { name: "Docket layout" }).click();
   await page.getByRole("option", { name: "Pad / die cut docket" }).click();
   await expect(sheet.getByText("Pad / die cut docket")).toBeVisible();
   await expect(page).toHaveURL(/docket=pad_die_cut/);
+  await page.getByRole("combobox", { name: "Docket layout" }).click();
+  await page.getByRole("option", { name: "Partition docket" }).click();
+  await expect(sheet.getByRole("img", { name: /^Partition strip/ })).toBeVisible();
+  await page.getByRole("combobox", { name: "Docket layout" }).click();
+  await page.getByRole("option", { name: "Laminated docket" }).click();
+  await expect(sheet.getByText("Laminated docket")).toBeVisible();
+  await expect(sheet).toContainText("Face sheet");
 
   await page.getByRole("button", { name: "Print", exact: true }).click();
   await expect(page.getByText(`Job sheet for job ${woNo} marked printed`)).toBeVisible();

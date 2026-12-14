@@ -1,22 +1,23 @@
 import type { DocketType, JobSheet, SpecClosure, SpecJoint } from "@rl-one/domain";
 import type { ReactNode } from "react";
-import {
-  AddressBlock,
-  Barcode,
-  Letterhead,
-  PrintSheet,
-  SectionHeading,
-} from "@/components/print/print-page";
+import { Barcode, Letterhead, PrintSheet, SectionHeading } from "@/components/print/print-page";
+import { DocketDrawings, productShape } from "@/components/production/docket-drawings";
 import { closureLabel, jointLabel, printLabel } from "@/components/specs/spec-detail";
-import { formatDate, formatInteger, formatNumber } from "@/lib/format";
-import { describePartNo, scoresInches, scoresMm, sizeInches, sizeMm } from "@/lib/units";
+import { formatDate, formatInteger } from "@/lib/format";
+import { inchText, scoresInches, scoresMm, sizeInches, sizeMm } from "@/lib/units";
 import { cn } from "@/lib/utils";
 
 /**
- * The job sheet (production docket) the floor works from, one letter page per job: what to
- * make (spec, sizes, scores), for whom, how many, on which machines and when, the board it
- * needs, packing, and the notes. Every size shows inches and millimetres. The five docket
- * layouts differ in the spec block; the rest is shared.
+ * The job sheet (production docket) the floor works from, one letter page per job. It
+ * carries what the operators need and nothing else: the job, quantity and due date; a
+ * drawing of the product and the blank it is made from, to scale; the sizes and scores the
+ * machines are set to; the board; the route with write-ins for good quantity and initials;
+ * packing with pallet tallies; and the notes, only when there are any. Addresses, set-up
+ * times and run speeds stay on screen. Every size shows inches and millimetres.
+ *
+ * Each docket shows what its job needs: a box its finished shape and slotted blank, a pad
+ * or die cut its piece and how many come off the sheet, a partition its slotted strip, a
+ * laminated job its face sheet, and a labour (hand work) job its steps rather than the board.
  */
 
 export const docketLabel: Record<DocketType, string> = {
@@ -35,8 +36,8 @@ export const docketTypes: ReadonlyArray<DocketType> = [
   "partition",
 ];
 
-/** Blank write-in boxes for the pallet counts the floor fills in by hand. */
-const PALLET_BOXES = 10;
+/** Write-in boxes for the pallet counts the floor fills in by hand. */
+const PALLET_BOXES = 8;
 
 export function JobSheetDocument({
   sheet,
@@ -47,19 +48,24 @@ export function JobSheetDocument({
 }) {
   const specRef =
     sheet.specNo !== null ? `${sheet.specNo}.${String(sheet.versionNo ?? 1).padStart(3, "0")}` : "";
+  const style = [sheet.styleNo, sheet.styleDescription].filter(Boolean).join(" ");
+  const notes = [
+    sheet.specialRequirements.trim(),
+    sheet.jobNotes.trim(),
+    sheet.orderInstructions.trim() ? `Order: ${sheet.orderInstructions.trim()}` : "",
+  ].filter(Boolean);
   return (
-    <PrintSheet label={`Job sheet ${sheet.woNo}`} className="space-y-2 text-[12px]">
+    <PrintSheet label={`Job sheet ${sheet.woNo}`} className="space-y-2.5 text-[12px]">
       <Letterhead
         title={docketLabel[docket]}
-        subtitle={sheet.jobSheetPrintedAt ? "Reprint" : "Job sheet"}
+        subtitle={sheet.jobSheetPrintedAt ? "Reprint" : undefined}
       >
-        <div className="mt-1 flex items-end justify-end gap-4">
-          <Barcode value={String(sheet.woNo)} className="h-12 w-40" />
+        <div className="mt-1 flex justify-end">
+          <Barcode value={String(sheet.woNo)} className="h-10 w-36" />
         </div>
       </Letterhead>
 
-      {/* Job and order */}
-      <section className="grid grid-cols-4 gap-x-4 gap-y-1.5 rounded-md border px-3 py-2">
+      <section className="grid grid-cols-[auto_auto_auto_1fr] gap-x-6 gap-y-1 rounded-md border px-3 py-2">
         <Fact label="Job no." big mono>
           {sheet.woNo}
         </Fact>
@@ -69,82 +75,59 @@ export function JobSheetDocument({
         <Fact label="Due" big>
           {formatDate(sheet.dueOn)}
         </Fact>
-        <Fact label="Order" mono>
-          {sheet.orderNo !== null ? `${sheet.orderNo}/${sheet.lineNo}` : "Stock job"}
+        <Fact label="Customer">
+          {sheet.customerName ?? "Stock job"}
+          {sheet.customerCode && (
+            <span className="text-muted-foreground ml-1.5 font-mono font-normal">
+              {sheet.customerCode}
+            </span>
+          )}
         </Fact>
         <Fact label="Spec" mono>
           {specRef || sheet.partNo}
         </Fact>
-        <Fact label="Ordered">{formatDate(sheet.orderDate)}</Fact>
+        <Fact label="Order" mono>
+          {sheet.orderNo !== null ? `${sheet.orderNo}/${sheet.lineNo}` : "Stock"}
+        </Fact>
         <Fact label="Customer PO">{sheet.customerPo || "—"}</Fact>
-        <Fact label="Customer ref">{sheet.customerRef || sheet.deliveryRef || "—"}</Fact>
+        <Fact label="Customer ref">{sheet.customerRef || "—"}</Fact>
       </section>
 
-      {/* Customer */}
-      <section className="grid grid-cols-2 gap-4 px-1">
-        <div>
-          <SectionHeading>
-            Customer
-            {sheet.customerCode && <span className="ml-2 font-mono">{sheet.customerCode}</span>}
-          </SectionHeading>
-          <AddressBlock address={sheet.invoiceAddress} empty={sheet.customerName ?? "Stock job"} />
+      <Box>
+        <div className="flex items-baseline justify-between gap-3">
+          <h2 className="text-base font-semibold">{sheet.description || sheet.partNo}</h2>
+          <span className="text-muted-foreground shrink-0">
+            {[style, sheet.fluteCode && `${sheet.fluteCode} flute`].filter(Boolean).join(" · ")}
+          </span>
         </div>
-        <div>
-          <SectionHeading>Deliver to</SectionHeading>
-          <AddressBlock address={sheet.deliveryAddress ?? sheet.invoiceAddress} />
+        <div className="mt-1.5">
+          <DocketDrawings sheet={sheet} docket={docket} />
         </div>
-      </section>
-
-      {/* What to make */}
-      <Box title="Product">
-        <div className="mb-1 text-sm font-semibold">{sheet.description || sheet.partNo}</div>
-        <SpecBlock sheet={sheet} docket={docket} />
+        <SpecFacts sheet={sheet} docket={docket} />
       </Box>
 
-      <div className="grid grid-cols-2 gap-3">
-        <Box title="Board">
-          <BoardBlock sheet={sheet} />
-        </Box>
-        <Box title="Print and packing">
-          <PackingBlock sheet={sheet} />
-        </Box>
-      </div>
-
-      <Box title="Machine route">
-        <RouteTable sheet={sheet} />
-      </Box>
-
-      {(sheet.specialRequirements.trim() || sheet.orderInstructions.trim()) && (
-        <Box title="Special instructions" tone="warning">
-          {sheet.specialRequirements.trim() && (
-            <p className="whitespace-pre-wrap">{sheet.specialRequirements}</p>
-          )}
-          {sheet.orderInstructions.trim() && (
-            <p className="mt-1 whitespace-pre-wrap">Order: {sheet.orderInstructions}</p>
-          )}
+      {notes.length > 0 && (
+        <Box title="Notes" tone="warning">
+          {notes.map((n) => (
+            <p key={n} className="whitespace-pre-line">
+              {n}
+            </p>
+          ))}
         </Box>
       )}
 
-      <div className="grid grid-cols-2 gap-3">
-        <Box title="Notes">
-          {sheet.jobNotes.trim() ? (
-            <p className="whitespace-pre-wrap">{sheet.jobNotes}</p>
-          ) : (
-            <p className="text-muted-foreground">None.</p>
-          )}
-        </Box>
-        <Box title="Pallet counts">
-          <div className="grid grid-cols-5 gap-1">
-            {Array.from({ length: PALLET_BOXES }, (_, i) => (
-              <div key={i} className="border-border h-6 rounded-sm border px-1 text-[10px]">
-                <span className="text-muted-foreground">{i + 1}</span>
-              </div>
-            ))}
-          </div>
-          <div className="mt-2 grid grid-cols-2 gap-2 text-[11px]">
-            <WriteIn label="Final count" />
-            <WriteIn label="Checked by" />
-          </div>
+      <Box title={docket === "labour" ? "Steps" : "Machine route"}>
+        <RouteTable sheet={sheet} />
+      </Box>
+
+      <div className="grid grid-cols-2 gap-2.5">
+        {docket === "labour" && !sheet.board ? null : (
+          <Box title="Board">
+            <BoardBlock sheet={sheet} />
+          </Box>
+        )}
+        <Box title="Packing">
+          <PackingBlock sheet={sheet} />
         </Box>
       </div>
 
@@ -153,7 +136,7 @@ export function JobSheetDocument({
           Job {sheet.woNo} · raised {formatDate(sheet.createdAt)}
           {sheet.jobSheetPrintedAt && ` · first printed ${formatDate(sheet.jobSheetPrintedAt)}`}
         </span>
-        <span>Sizes in inches, millimetres in brackets (1″ = 25.4 mm)</span>
+        <span>Inches, with millimetres beside them (1″ = 25.4 mm)</span>
       </footer>
     </PrintSheet>
   );
@@ -164,7 +147,7 @@ function Box({
   tone,
   children,
 }: {
-  readonly title: string;
+  readonly title?: string;
   readonly tone?: "warning";
   readonly children: ReactNode;
 }) {
@@ -175,7 +158,7 @@ function Box({
         tone === "warning" && "border-warning bg-warning-soft text-warning-ink",
       )}
     >
-      <SectionHeading>{title}</SectionHeading>
+      {title && <SectionHeading>{title}</SectionHeading>}
       {children}
     </section>
   );
@@ -208,6 +191,207 @@ function Fact({
   );
 }
 
+/** A size in inches with its millimetres under it, for the spec facts. */
+function Size({
+  label,
+  inches,
+  mm,
+}: {
+  readonly label: string;
+  readonly inches: string;
+  readonly mm?: string | undefined;
+}) {
+  return (
+    <div className="min-w-0">
+      <dt className="text-muted-foreground text-[10.5px]">{label}</dt>
+      <dd className="font-medium tabular">
+        {inches || "—"}
+        {mm && <div className="text-muted-foreground text-[10.5px] font-normal">{mm}</div>}
+      </dd>
+    </div>
+  );
+}
+
+/** The numbers the machines are set to, under the drawings; which ones depends on the docket. */
+function SpecFacts({ sheet, docket }: { readonly sheet: JobSheet; readonly docket: DocketType }) {
+  const shape = productShape(sheet, docket);
+  const dims =
+    shape === "flat"
+      ? [sheet.length16ths, sheet.width16ths]
+      : [sheet.length16ths, sheet.width16ths, sheet.depth16ths];
+  const blank = [sheet.blankWidth16ths, sheet.blankLength16ths];
+  const numberUp = sheet.numberOutDeckle * sheet.numberOutChop;
+  const facts: Array<ReactNode> = [];
+  facts.push(
+    <Size
+      key="size"
+      label={
+        shape === "partition"
+          ? "Strip (L × H)"
+          : shape === "flat"
+            ? "Size (L × W)"
+            : "Inside size (L × W × D)"
+      }
+      inches={sizeInches(dims)}
+      mm={sizeMm(dims)}
+    />,
+  );
+  if (shape !== "flat" && shape !== "partition" && docket !== "labour") {
+    facts.push(
+      <Size key="blank" label="Blank (W × L)" inches={sizeInches(blank)} mm={sizeMm(blank)} />,
+    );
+  }
+  if (shape === "partition") {
+    facts.push(
+      <Size
+        key="slots"
+        label="Slot spacing"
+        inches={scoresInches(sheet.millScores16ths) || "None"}
+        mm={scoresMm(sheet.millScores16ths)}
+      />,
+    );
+  } else if (docket !== "labour") {
+    if (sheet.millScores16ths.length > 0) {
+      facts.push(
+        <Size
+          key="mill"
+          label={shape === "box" ? "Mill scores (flap–depth–flap)" : "Scores"}
+          inches={scoresInches(sheet.millScores16ths)}
+          mm={scoresMm(sheet.millScores16ths)}
+        />,
+      );
+    }
+    if (sheet.crossScores16ths.length > 0) {
+      facts.push(
+        <Size
+          key="cross"
+          label={shape === "box" ? "Cross scores (glue flap, panels)" : "Cross scores"}
+          inches={scoresInches(sheet.crossScores16ths)}
+          mm={scoresMm(sheet.crossScores16ths)}
+        />,
+      );
+    }
+  }
+  if (shape === "box" && docket !== "labour" && sheet.closure !== "none") {
+    const joint = jointLabel[sheet.joint as SpecJoint] ?? sheet.joint;
+    facts.push(
+      <Size
+        key="closure"
+        label="Closure"
+        inches={closureLabel[sheet.closure as SpecClosure] ?? sheet.closure}
+        mm={[
+          joint && `${joint} joint`,
+          sheet.glueFlap16ths > 0 && `${inchText(sheet.glueFlap16ths)}″ glue flap`,
+        ]
+          .filter(Boolean)
+          .join(" · ")}
+      />,
+    );
+  }
+  if (sheet.dieCut) {
+    facts.push(<Size key="die" label="Die" inches={sheet.dieRef || "Die ref not on the spec"} />);
+  }
+  if (numberUp > 1 && docket !== "labour") {
+    facts.push(
+      <Size
+        key="up"
+        label="Number out"
+        inches={`${sheet.numberOutDeckle} × ${sheet.numberOutChop} = ${numberUp}`}
+      />,
+    );
+  }
+  if (docket === "laminated") {
+    facts.push(<Size key="face" label="Face sheet" inches="See notes" />);
+  }
+  if (sheet.printed) {
+    const method = sheet.printMethod
+      ? (printLabel[sheet.printMethod as keyof typeof printLabel] ?? sheet.printMethod)
+      : "Printed";
+    facts.push(
+      <Size
+        key="print"
+        label={`Print${sheet.printRef ? ` · plate ${sheet.printRef}` : ""}`}
+        inches={method}
+        mm={sheet.colours.join(", ") || undefined}
+      />,
+    );
+  }
+  return <dl className="mt-2 grid grid-cols-4 gap-x-4 gap-y-1.5 border-t pt-1.5">{facts}</dl>;
+}
+
+function BoardBlock({ sheet }: { readonly sheet: JobSheet }) {
+  const board = sheet.board;
+  if (!board) return <p className="text-muted-foreground">No board on the spec.</p>;
+  const size = [board.sheetDeckle16ths, board.sheetChop16ths];
+  return (
+    <div className="space-y-1.5">
+      <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-0.5">
+        <Row label="Grade">
+          {board.grade}
+          {board.fluteCode ? ` · ${board.fluteCode} flute` : ""}
+        </Row>
+        <Row label={board.source === "stock" ? "Stock sheet" : "From"}>
+          {board.source === "stock"
+            ? (board.partNo ?? "—")
+            : (board.supplierName ?? board.supplierCode ?? "—")}
+        </Row>
+        <Row label="Sheet" metric={board.sheetDeckle16ths > 0 ? sizeMm(size) : ""}>
+          {board.sheetDeckle16ths > 0 ? sizeInches(size) : "—"}
+        </Row>
+        <Row label="Sheets needed">
+          {formatInteger(board.sheetsRequired)}
+          {board.numberUp > 1 && (
+            <span className="text-muted-foreground font-normal"> ({board.numberUp} out)</span>
+          )}
+        </Row>
+        {sheet.issuedQty !== 0 && <Row label="Issued">{formatInteger(sheet.issuedQty)}</Row>}
+      </dl>
+      {sheet.boardOrders.map((o) => (
+        <div key={`${o.poNo}-${o.lineNo}`} className="text-muted-foreground text-[11px]">
+          <span className="text-foreground font-mono">PO {o.poNo}</span> ·{" "}
+          {formatInteger(o.quantity)} due {formatDate(o.dueOn)}
+          {o.receivedQty > 0 && ` · ${formatInteger(o.receivedQty)} in`}
+        </div>
+      ))}
+    </div>
+  );
+}
+
+function PackingBlock({ sheet }: { readonly sheet: JobSheet }) {
+  const pallets = sheet.palletQty > 0 ? Math.ceil(sheet.quantity / sheet.palletQty) : null;
+  return (
+    <div className="space-y-1.5">
+      <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-0.5">
+        <Row label="Pallet">
+          {sheet.palletTypeDescription || sheet.palletTypeCode || "—"}
+          {pallets !== null && (
+            <span className="text-muted-foreground font-normal">
+              {" "}
+              · {pallets} of {formatInteger(sheet.palletQty)}
+            </span>
+          )}
+        </Row>
+        {sheet.bundled && (
+          <Row label="Bundles">
+            {sheet.bundleQty > 0 ? `${formatInteger(sheet.bundleQty)} each` : "Bundled"}
+          </Row>
+        )}
+      </dl>
+      <div className="grid grid-cols-4 gap-1">
+        {Array.from({ length: PALLET_BOXES }, (_, i) => (
+          <div key={i} className="border-border h-5 rounded-sm border px-1 text-[9.5px]">
+            <span className="text-muted-foreground">{i + 1}</span>
+          </div>
+        ))}
+      </div>
+      <div className="grid grid-cols-2 gap-2 text-[11px]">
+        <WriteIn label="Total" />
+        <WriteIn label="Checked" />
+      </div>
+    </div>
+  );
+}
+
 function WriteIn({ label }: { readonly label: string }) {
   return (
     <div className="flex items-end gap-1">
@@ -217,7 +401,7 @@ function WriteIn({ label }: { readonly label: string }) {
   );
 }
 
-/** Label and value on one row, with an optional metric line under the value. */
+/** Label and value on one row, with an optional metric size after the value. */
 function Row({
   label,
   children,
@@ -238,199 +422,26 @@ function Row({
   );
 }
 
-const sizeNames: Record<DocketType, readonly [string, string, string]> = {
-  box: ["Length", "Width", "Depth"],
-  laminated: ["Length", "Width", "Depth"],
-  labour: ["Length", "Width", "Depth"],
-  pad_die_cut: ["Length", "Width", "Depth"],
-  partition: ["Length", "Height", "Depth"],
-};
-
-function SpecBlock({ sheet, docket }: { readonly sheet: JobSheet; readonly docket: DocketType }) {
-  const dims = [sheet.length16ths, sheet.width16ths, sheet.depth16ths];
-  const names = sizeNames[docket];
-  const style = [sheet.styleNo, sheet.styleDescription].filter(Boolean).join(" · ");
-  const numberUp = sheet.numberOutDeckle * sheet.numberOutChop;
-  const scoreLabels =
-    docket === "partition"
-      ? (["Slots", "Cross scores"] as const)
-      : docket === "pad_die_cut"
-        ? (["Scores", "Cross scores"] as const)
-        : (["Mill scores", "Cross scores"] as const);
-  return (
-    <div className="grid grid-cols-[1.1fr_1fr] gap-x-6">
-      <dl className="grid grid-cols-[auto_1fr] content-start gap-x-3 gap-y-0.5">
-        <Row label="Style">{style || "—"}</Row>
-        <Row label="Flute">{sheet.fluteCode ?? "—"}</Row>
-        {dims.map((d, i) =>
-          d > 0 || i < 2 ? (
-            <Row key={names[i]} label={names[i] ?? ""} metric={d > 0 ? `${toMmText(d)}` : ""}>
-              {d > 0 ? `${sizeInches([d])}` : "—"}
-            </Row>
-          ) : null,
-        )}
-        {docket !== "pad_die_cut" && docket !== "labour" && (
-          <>
-            <Row label="Joint">{jointLabel[sheet.joint as SpecJoint] ?? sheet.joint}</Row>
-            <Row label="Closure">{closureLabel[sheet.closure as SpecClosure] ?? sheet.closure}</Row>
-            {sheet.glueFlap16ths > 0 && (
-              <Row label="Glue flap" metric={toMmText(sheet.glueFlap16ths)}>
-                {sizeInches([sheet.glueFlap16ths])}
-              </Row>
-            )}
-          </>
-        )}
-        {(sheet.dieCut || docket === "pad_die_cut") && (
-          <Row label="Die">{sheet.dieCut ? sheet.dieRef || "Die cut, no die ref" : "No die"}</Row>
-        )}
-        {docket === "laminated" && <Row label="Laminate">See notes for the face sheet</Row>}
-      </dl>
-      <dl className="grid grid-cols-[auto_1fr] content-start gap-x-3 gap-y-0.5">
-        <Row label="Blank (W × L)" metric={sizeMm([sheet.blankWidth16ths, sheet.blankLength16ths])}>
-          {sheet.blankWidth16ths > 0 || sheet.blankLength16ths > 0
-            ? sizeInches([sheet.blankWidth16ths, sheet.blankLength16ths])
-            : "—"}
-        </Row>
-        <Row label="Number out">
-          {numberUp > 1 ? `${sheet.numberOutDeckle} × ${sheet.numberOutChop} = ${numberUp}` : "1"}
-        </Row>
-        <Row label={scoreLabels[0]} metric={scoresMm(sheet.millScores16ths)}>
-          {scoresInches(sheet.millScores16ths) || "None"}
-        </Row>
-        <Row label={scoreLabels[1]} metric={scoresMm(sheet.crossScores16ths)}>
-          {scoresInches(sheet.crossScores16ths) || "None"}
-        </Row>
-      </dl>
-    </div>
-  );
-}
-
-const toMmText = (sixteenths: number) => sizeMm([sixteenths]);
-
-function BoardBlock({ sheet }: { readonly sheet: JobSheet }) {
-  const board = sheet.board;
-  if (!board) return <p className="text-muted-foreground">No board on the spec.</p>;
-  const size = [board.sheetDeckle16ths, board.sheetChop16ths];
-  return (
-    <div className="space-y-2">
-      <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-0.5">
-        <Row label="Grade">
-          {board.grade}
-          {board.fluteCode ? ` · ${board.fluteCode} flute` : ""}
-        </Row>
-        <Row label={board.source === "stock" ? "Stock sheet" : "Supplier"}>
-          {board.source === "stock"
-            ? (board.partNo ?? "—")
-            : `${board.supplierName ?? board.supplierCode ?? "—"}`}
-        </Row>
-        <Row label="Sheet size" metric={board.sheetDeckle16ths > 0 ? sizeMm(size) : ""}>
-          {board.sheetDeckle16ths > 0 ? sizeInches(size) : "—"}
-        </Row>
-        <Row label="Sheets needed">
-          {formatInteger(board.sheetsRequired)}
-          <span className="text-muted-foreground ml-2 font-normal">
-            {board.numberUp} up · {formatNumber(board.totalFt2)} ft²
-          </span>
-        </Row>
-        {sheet.issuedQty !== 0 && <Row label="Issued so far">{formatInteger(sheet.issuedQty)}</Row>}
-      </dl>
-      {sheet.boardOrders.length > 0 && (
-        <table className="w-full text-[11px]">
-          <thead className="text-muted-foreground text-left">
-            <tr>
-              <th className="font-medium">PO</th>
-              <th className="font-medium">Board ordered</th>
-              <th className="text-right font-medium">Qty</th>
-              <th className="text-right font-medium">Due</th>
-            </tr>
-          </thead>
-          <tbody>
-            {sheet.boardOrders.map((o) => (
-              <tr key={`${o.poNo}-${o.lineNo}`} className="border-t align-top">
-                <td className="font-mono">{o.poNo}</td>
-                <td>
-                  {o.supplierName}
-                  <div className="text-muted-foreground">
-                    {o.partNo ? describePartNo(o.partNo) : o.description}
-                  </div>
-                </td>
-                <td className="text-right tabular">
-                  {formatInteger(o.quantity)}
-                  {o.receivedQty > 0 && (
-                    <div className="text-muted-foreground">in {formatInteger(o.receivedQty)}</div>
-                  )}
-                </td>
-                <td className="text-right">{formatDate(o.dueOn)}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      )}
-    </div>
-  );
-}
-
-function PackingBlock({ sheet }: { readonly sheet: JobSheet }) {
-  const pallets = sheet.palletQty > 0 ? Math.ceil(sheet.quantity / sheet.palletQty) : null;
-  const bundlesPerPallet =
-    sheet.bundled && sheet.bundleQty > 0 && sheet.palletQty > 0
-      ? Math.floor(sheet.palletQty / sheet.bundleQty)
-      : null;
-  return (
-    <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-0.5">
-      <Row label="Printed">
-        {sheet.printed
-          ? [
-              sheet.printMethod
-                ? (printLabel[sheet.printMethod as keyof typeof printLabel] ?? sheet.printMethod)
-                : "Yes",
-              sheet.colours.length > 0
-                ? `${sheet.colours.length} colour${sheet.colours.length === 1 ? "" : "s"}`
-                : null,
-            ]
-              .filter(Boolean)
-              .join(" · ")
-          : "No"}
-      </Row>
-      {sheet.printed && <Row label="Print plate">{sheet.printRef || "—"}</Row>}
-      {sheet.printed && sheet.colours.length > 0 && (
-        <Row label="Colours">{sheet.colours.join(", ")}</Row>
-      )}
-      <Row label="Pallet">{sheet.palletTypeDescription || sheet.palletTypeCode || "—"}</Row>
-      <Row label="Per pallet">{sheet.palletQty > 0 ? formatInteger(sheet.palletQty) : "—"}</Row>
-      {sheet.bundled && (
-        <Row label="Bundles">
-          {sheet.bundleQty > 0 ? `${formatInteger(sheet.bundleQty)} each` : "Bundled"}
-          {bundlesPerPallet !== null && ` · ${bundlesPerPallet} per pallet`}
-        </Row>
-      )}
-      <Row label="Pallets">{pallets !== null ? formatInteger(pallets) : "—"}</Row>
-    </dl>
-  );
-}
-
 function RouteTable({ sheet }: { readonly sheet: JobSheet }) {
   if (sheet.operations.length === 0) {
-    return <p className="text-muted-foreground">No machine operations on this job.</p>;
+    return <p className="text-muted-foreground">No operations on this job.</p>;
   }
   return (
     <table className="w-full text-[11.5px]">
       <thead className="text-muted-foreground text-left">
         <tr>
-          <th className="w-6 font-medium">#</th>
+          <th className="w-5 font-medium">#</th>
           <th className="font-medium">Machine</th>
           <th className="font-medium">Operation</th>
           <th className="text-right font-medium">Planned</th>
           <th className="text-right font-medium">Qty</th>
-          <th className="text-right font-medium">Set-up</th>
-          <th className="text-right font-medium">Run/h</th>
-          <th className="text-right font-medium">Hours</th>
-          <th className="w-28 pl-3 font-medium">Done / initials</th>
+          <th className="w-24 pl-4 font-medium">Good qty</th>
+          <th className="w-24 pl-3 font-medium">Initials</th>
         </tr>
       </thead>
       <tbody>
         {sheet.operations.map((op, i) => (
-          <tr key={op.seq} className="border-t">
+          <tr key={op.seq} className="h-7 border-t">
             <td>{i + 1}</td>
             <td>
               <span className="font-mono font-medium">{op.machineCode}</span>
@@ -441,16 +452,23 @@ function RouteTable({ sheet }: { readonly sheet: JobSheet }) {
             <td>{op.operationDescription || op.operationCode || "—"}</td>
             <td className="text-right whitespace-nowrap">{formatDate(op.plannedOn)}</td>
             <td className="text-right tabular">{formatInteger(op.plannedQty)}</td>
-            <td className="text-right tabular">{op.setupMinutes} min</td>
-            <td className="text-right tabular">{formatInteger(op.runSpeed)}</td>
-            <td className="text-right tabular">{formatNumber(op.estimatedHours)}</td>
-            <td className="pl-3">
-              {op.completedAt ? (
-                `Done ${formatDate(op.completedAt)}`
-              ) : (
-                <span className="border-foreground/60 inline-block h-4 w-full border-b" />
-              )}
-            </td>
+            {op.completedAt ? (
+              <>
+                <td className="pl-4 tabular">{formatInteger(op.bookedQty)}</td>
+                <td className="text-muted-foreground pl-3 whitespace-nowrap">
+                  Done {formatDate(op.completedAt)}
+                </td>
+              </>
+            ) : (
+              <>
+                <td className="pl-4">
+                  <span className="border-foreground/60 inline-block h-4 w-full border-b" />
+                </td>
+                <td className="pl-3">
+                  <span className="border-foreground/60 inline-block h-4 w-full border-b" />
+                </td>
+              </>
+            )}
           </tr>
         ))}
       </tbody>
