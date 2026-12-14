@@ -1,12 +1,17 @@
 import type { StyleRouteOp } from "@rl-one/domain";
 import { createFileRoute } from "@tanstack/react-router";
+import { PencilIcon } from "lucide-react";
+import { useState } from "react";
 import { type Column, DataTable } from "@/components/data-table";
 import { DetailList } from "@/components/detail-list";
+import { StyleDialog } from "@/components/estimating/style-dialog";
+import { StyleRouteEditor } from "@/components/estimating/style-route-editor";
 import { Page, Section } from "@/components/page";
 import { DetailPageSkeleton, ErrorMessage, QueryView } from "@/components/query-view";
 import { StatusBadge } from "@/components/status-badge";
+import { Button } from "@/components/ui/button";
 import { money, qty, text } from "@/lib/format";
-import { RlOneClient } from "@/rpc-client";
+import { styleAtom } from "@/rpc/estimating";
 
 export const Route = createFileRoute("/_staff/setup/styles/$styleId")({ component: StylePage });
 
@@ -35,7 +40,9 @@ function StylePage() {
 }
 
 function StyleDetail({ id }: { id: number }) {
-  const atom = RlOneClient.query("getStyle", { id });
+  const atom = styleAtom(id);
+  const [editingStyle, setEditingStyle] = useState(false);
+  const [editingRoute, setEditingRoute] = useState(false);
   return (
     <QueryView atom={atom} loading={<DetailPageSkeleton title={`Style #${id}`} fields={8} />}>
       {(style) => (
@@ -50,6 +57,12 @@ function StyleDetail({ id }: { id: number }) {
             </span>
           }
           description={text(style.description)}
+          actions={
+            <Button variant="outline" onClick={() => setEditingStyle(true)}>
+              <PencilIcon />
+              Edit style
+            </Button>
+          }
         >
           <Section title="Style">
             <DetailList
@@ -65,14 +78,30 @@ function StyleDetail({ id }: { id: number }) {
               ]}
             />
           </Section>
-          <Section title="Standard route" description="New specs of this style copy this route.">
-            <DataTable
-              rows={style.route}
-              columns={routeColumns}
-              rowKey={(op) => op.seq}
-              empty="No standard route."
-            />
+          <Section
+            title="Standard route"
+            description="New specs of this style copy this route."
+            actions={
+              editingRoute ? null : (
+                <Button variant="outline" size="sm" onClick={() => setEditingRoute(true)}>
+                  <PencilIcon />
+                  Edit route
+                </Button>
+              )
+            }
+          >
+            {editingRoute ? (
+              <StyleRouteEditor style={style} onDone={() => setEditingRoute(false)} />
+            ) : (
+              <DataTable
+                rows={style.route}
+                columns={routeColumns}
+                rowKey={(op) => op.seq}
+                empty="No standard route."
+              />
+            )}
           </Section>
+          <StyleDialog open={editingStyle} style={style} onOpenChange={setEditingStyle} />
         </Page>
       )}
     </QueryView>

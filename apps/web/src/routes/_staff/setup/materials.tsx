@@ -1,7 +1,11 @@
 import type { Material, SupplierMaterial } from "@rl-one/domain";
 import { createFileRoute } from "@tanstack/react-router";
 import * as Schema from "effect/Schema";
+import { PlusIcon } from "lucide-react";
+import { useState } from "react";
 import { type Column, DataTable } from "@/components/data-table";
+import { MaterialDialog } from "@/components/estimating/material-dialog";
+import { SupplierPriceDialog } from "@/components/estimating/supplier-price-dialog";
 import { CheckboxFilter, FilterBar, SearchFilter, SelectFilter } from "@/components/filters";
 import { SupplierLink } from "@/components/links";
 import { Page, Section } from "@/components/page";
@@ -9,7 +13,7 @@ import { QueryView } from "@/components/query-view";
 import { StatusBadge } from "@/components/status-badge";
 import { Button } from "@/components/ui/button";
 import { money, qty, text } from "@/lib/format";
-import { RlOneClient } from "@/rpc-client";
+import { flutesAtom, materialsAtom, supplierMaterialsAtom } from "@/rpc/estimating";
 
 const MaterialsSearch = Schema.Struct({
   q: Schema.optional(Schema.String),
@@ -33,7 +37,9 @@ const bandsText = (bands: SupplierMaterial["bands"]) =>
         .map((b) => `${qty(b.fromFt2)}–${qty(b.toFt2)} ft²: ${money(b.pricePerMsf)}`)
         .join(" · ");
 
-const supplierColumns: ReadonlyArray<Column<SupplierMaterial>> = [
+const supplierColumns = (
+  onEdit: (price: SupplierMaterial) => void,
+): ReadonlyArray<Column<SupplierMaterial>> => [
   { header: "Grade", cell: (m) => m.grade },
   { header: "Supplier", cell: (m) => <SupplierLink code={m.supplierCode} /> },
   { header: "Supplier ref", cell: (m) => text(m.supplierRef) },
@@ -45,7 +51,22 @@ const supplierColumns: ReadonlyArray<Column<SupplierMaterial>> = [
     className: "max-w-md whitespace-normal text-xs",
   },
   { header: "Status", cell: (m) => <StatusBadge status={m.active ? "live" : "inactive"} /> },
+  {
+    header: "",
+    cell: (m) => (
+      <Button variant="ghost" size="sm" onClick={() => onEdit(m)}>
+        Edit
+      </Button>
+    ),
+    className: "text-right",
+  },
 ];
+
+/** Which dialog is open: a grade (new or existing) or a supplier price (new or existing). */
+type Editing =
+  | { readonly kind: "material"; readonly material: Material | null }
+  | { readonly kind: "price"; readonly price: SupplierMaterial | null }
+  | null;
 
 function MaterialsPage() {
   const search = Route.useSearch();
@@ -53,14 +74,18 @@ function MaterialsPage() {
   const setSearch = (patch: Partial<typeof search>) =>
     navigate({ search: (prev) => ({ ...prev, ...patch }), replace: true });
 
-  const flutesAtom = RlOneClient.query("listFlutes", {});
-  const materialsAtom = RlOneClient.query("listMaterials", {
+  const [editing, setEditing] = useState<Editing>(null);
+  const closeDialog = (open: boolean) => {
+    if (!open) setEditing(null);
+  };
+
+  const gradesAtom = materialsAtom({
     ...(search.q ? { search: search.q } : {}),
     ...(search.flute ? { fluteCode: search.flute } : {}),
     ...(search.inactive ? { includeInactive: true } : {}),
   });
   const supplierCode = search.supplier?.trim().toUpperCase();
-  const pricesAtom = RlOneClient.query("listSupplierMaterials", {
+  const pricesAtom = supplierMaterialsAtom({
     ...(search.material ? { materialId: search.material } : {}),
     ...(supplierCode && /^[A-Z0-9]{1,10}$/.test(supplierCode) ? { supplierCode } : {}),
     ...(search.inactive ? { includeInactive: true } : {}),
@@ -75,20 +100,38 @@ function MaterialsPage() {
     {
       header: "",
       cell: (m) => (
-        <Button
-          variant={search.material === m.id ? "secondary" : "ghost"}
-          size="sm"
-          onClick={() => setSearch({ material: search.material === m.id ? undefined : m.id })}
-        >
-          {search.material === m.id ? "Showing prices" : "Prices"}
-        </Button>
+        <div className="flex justify-end gap-2">
+          <Button
+            variant="ghost"
+            size="sm"
+            onClick={() => setEditing({ kind: "material", material: m })}
+          >
+            Edit
+          </Button>
+          <Button
+            variant={search.material === m.id ? "secondary" : "ghost"}
+            size="sm"
+            onClick={() => setSearch({ material: search.material === m.id ? undefined : m.id })}
+          >
+            {search.material === m.id ? "Showing prices" : "Prices"}
+          </Button>
+        </div>
       ),
       className: "text-right",
     },
   ];
 
   return (
-    <Page title="Board grades" description="Board grades and what each supplier charges for them.">
+    <Page
+      title="Board grades"
+      description="Board grades and what each supplier charges for them."
+      actions={
+        <Button onClick={() => setEditing({ kind: "material", material: null })}>
+          <PlusIcon />
+          New board grade
+        </Button>
+      }
+    >
       <Section title="Grades">
         <div className="space-y-4">
           <FilterBar>
@@ -116,7 +159,7 @@ function MaterialsPage() {
               onChange={(inactive) => setSearch({ inactive: inactive || undefined })}
             />
           </FilterBar>
-          <QueryView atom={materialsAtom}>
+          <QueryView atom={gradesAtom}>
             {(rows) => (
               <DataTable
                 rows={rows}
@@ -135,6 +178,12 @@ function MaterialsPage() {
             ? "Prices of the selected grade. Click its Prices button again to show every grade."
             : "Up to 10 area bands per grade and supplier, price per 1000 ft²."
         }
+        actions={
+          <Button variant="outline" onClick={() => setEditing({ kind: "price", price: null })}>
+            <PlusIcon />
+            Add supplier price
+          </Button>
+        }
       >
         <div className="space-y-4">
           <FilterBar>
@@ -149,7 +198,7 @@ function MaterialsPage() {
             {(rows) => (
               <DataTable
                 rows={rows}
-                columns={supplierColumns}
+                columns={supplierColumns((price) => setEditing({ kind: "price", price }))}
                 rowKey={(m) => m.id}
                 empty="No supplier prices."
               />
@@ -157,6 +206,17 @@ function MaterialsPage() {
           </QueryView>
         </div>
       </Section>
+      <MaterialDialog
+        open={editing?.kind === "material"}
+        material={editing?.kind === "material" ? editing.material : null}
+        onOpenChange={closeDialog}
+      />
+      <SupplierPriceDialog
+        open={editing?.kind === "price"}
+        price={editing?.kind === "price" ? editing.price : null}
+        materialId={search.material}
+        onOpenChange={closeDialog}
+      />
     </Page>
   );
 }

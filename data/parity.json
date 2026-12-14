@@ -14,8 +14,10 @@
         "apps/web/src/routes/_staff/setup/styles/index.tsx",
         "apps/web/src/routes/_staff/setup/styles/$styleId.tsx"
       ],
+      "e2e": [
+        "apps/e2e/tests/styles.spec.ts"
+      ],
       "gaps": [
-        "The styles screen is view only: styles and their standard routes are changed through the API.",
         "Style components (up to 5, with description and quantity) and their element formulae are not stored, so blank size cannot be worked out from L x W x D (left for later).",
         "Style route rows have no conditions (join type, print type, hand holes, component, stock board, die cut, case maker), so a new spec copies every row unfiltered.",
         "Style route rows have no outside process code, cost centre or backflush station.",
@@ -54,12 +56,16 @@
         "upsertSupplierMaterial"
       ],
       "screens": [
-        "apps/web/src/routes/_staff/setup/materials.tsx"
+        "apps/web/src/routes/_staff/setup/materials.tsx",
+        "apps/web/src/routes/_staff/suppliers/$code.tsx"
+      ],
+      "e2e": [
+        "apps/e2e/tests/materials.spec.ts"
       ],
       "gaps": [
-        "The board grades screen is view only: grades and supplier price bands are changed through the API.",
         "Board materials have no board type (single/double/triple wall) and no Contract Prices flag.",
-        "Replacing a supplier material's price bands keeps no history of old and new prices (left for later)."
+        "Replacing a supplier material's price bands keeps no history of old and new prices (left for later).",
+        "A supplier's price for a grade cannot be deleted, only made inactive."
       ]
     },
     "PCKm011": {

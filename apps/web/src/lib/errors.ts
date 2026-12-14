@@ -12,6 +12,7 @@ const entityNames: Record<string, string> = {
   ProductionBooking: "booking",
   ReferenceCode: "code",
   NumberSequence: "document number series",
+  Material: "board grade",
 };
 
 /** A record type the server names in an error ("WorksOrder"), as staff call it ("job"). */
