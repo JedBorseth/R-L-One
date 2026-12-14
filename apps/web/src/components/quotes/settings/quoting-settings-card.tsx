@@ -177,6 +177,14 @@ export function QuotingSettingsCard({ value }: { readonly value: QuotingSettings
             suffix="%"
             min={0}
           />
+          <NumberInput
+            label="Minimum order value"
+            hint="Each quantity break is billed at least this (0 = no minimum)"
+            value={draft.minBreakValue}
+            onChange={(v) => set("minBreakValue", v ?? 0)}
+            prefix="$"
+            min={0}
+          />
         </FieldGrid>
         <LabelledField label="Terms printed on the quote">
           {(id) => (

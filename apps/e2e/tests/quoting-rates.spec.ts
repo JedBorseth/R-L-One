@@ -10,7 +10,10 @@ test.use({ storageState: STAFF_STATE });
 test.describe.configure({ mode: "serial" });
 
 interface Setup {
-  readonly settings: { readonly nearBreakPct: number } & Record<string, unknown>;
+  readonly settings: { readonly nearBreakPct: number; readonly minBreakValue: number } & Record<
+    string,
+    unknown
+  >;
   readonly rates: Record<string, unknown>;
 }
 
@@ -30,6 +33,7 @@ const ratesPanel = (page: Page, title: RegExp) =>
 
 let releaseLock: (() => void) | undefined;
 let restoreNearBreak: number | undefined;
+let restoreMinimum: number | undefined;
 let restoreBoxesRates: { readonly value: unknown } | undefined;
 
 test.afterEach(async ({ request }) => {
@@ -38,6 +42,11 @@ test.afterEach(async ({ request }) => {
       const before = restoreNearBreak;
       restoreNearBreak = undefined;
       await rpc(request, "updateQuotingSettings", { settings: { nearBreakPct: before } });
+    }
+    if (restoreMinimum !== undefined) {
+      const before = restoreMinimum;
+      restoreMinimum = undefined;
+      await rpc(request, "updateQuotingSettings", { settings: { minBreakValue: before } });
     }
     if (restoreBoxesRates !== undefined) {
       const before = restoreBoxesRates.value;
@@ -82,6 +91,26 @@ test("saves a quoting setting, keeps it after a reload, and puts it back", async
   await rpc(request, "updateQuotingSettings", { settings: { nearBreakPct: before } });
   restoreNearBreak = undefined;
   expect((await getSetup(request)).settings.nearBreakPct).toBe(before);
+});
+
+test("sets a minimum order value per quantity break", async ({ page, request }) => {
+  releaseLock = await acquireQuotingSettingsLock(test.info().project.use.baseURL);
+  const before = (await getSetup(request)).settings.minBreakValue;
+  restoreMinimum = before;
+  // A dollar: low enough that quotes other specs open in parallel never reach it.
+  const next = before === 1 ? 2 : 1;
+
+  await openRates(page);
+  const minimum = page.getByRole("textbox", { name: "Minimum order value" });
+  await expect(minimum).toHaveValue(String(before));
+  await minimum.fill(String(next));
+  await page.getByRole("button", { name: "Save settings" }).click();
+  await expect(page.getByText("Quoting settings saved")).toBeVisible();
+  await page.reload();
+  await expect(page.getByRole("textbox", { name: "Minimum order value" })).toHaveValue(
+    String(next),
+  );
+  expect((await getSetup(request)).settings.minBreakValue).toBe(next);
 });
 
 test("edits a rate table, saves it, then resets it to the defaults", async ({ page, request }) => {

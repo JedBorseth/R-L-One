@@ -38,6 +38,8 @@ export const quotesHandlers = Effect.gen(function* () {
     | "saveQuote"
     | "duplicateQuote"
     | "deleteQuote"
+    | "sendQuote"
+    | "requoteQuote"
     | "setQuoteStatus"
     | "submitQuote"
     | "withdrawQuote"
@@ -53,6 +55,8 @@ export const quotesHandlers = Effect.gen(function* () {
     saveQuote: (input) => quotes.save(input),
     duplicateQuote: ({ quoteNo, customerCode }) => quotes.duplicate(quoteNo, customerCode),
     deleteQuote: ({ quoteNo }) => quotes.remove(quoteNo),
+    sendQuote: (input) => quotes.send(input),
+    requoteQuote: (input) => quotes.requote(input),
     setQuoteStatus: (input) => quotes.setStatus(input),
     submitQuote: ({ quoteNo, note }) => quotes.submit(quoteNo, note),
     withdrawQuote: ({ quoteNo, note }) => quotes.withdraw(quoteNo, note),

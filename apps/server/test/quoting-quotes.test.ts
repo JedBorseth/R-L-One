@@ -665,9 +665,9 @@ layer(TestLayer)("quote RPCs", (it) => {
       expect(yield* codeOf(won.quoteNo)).toBe(a);
       expect(yield* codeOf(lost.quoteNo)).toBe(a);
       // Saving a sent quote keeps its letters; reopening it as a draft takes the customer's.
-      expect((yield* rpc.saveQuote({ quoteNo: sent.quoteNo, title: "ZZ resent" })).quoteCode).toBe(
-        a,
-      );
+      expect(
+        (yield* rpc.saveQuote({ quoteNo: sent.quoteNo, internalNotes: "ZZ chased" })).quoteCode,
+      ).toBe(a);
       const reopened = yield* rpc.setQuoteStatus({ quoteNo: sent.quoteNo, status: "draft" });
       expect(reopened.reference).toBe(ref(c!, sent.quoteNo));
     }).pipe(withSettings(APPROVAL_OFF)),
@@ -1383,6 +1383,136 @@ layer(TestLayer)("quote RPCs", (it) => {
         (yield* orders.getOrderAcknowledgement({ orderNo: 2_000_000_000 }).pipe(Effect.flip))._tag,
       ).toBe("NotFound");
     }).pipe(withSettings({ ...APPROVAL_OFF, overUnderPct: 12 })),
+  );
+
+  it.effect("logs each send and keeps a sent quote as sent", () =>
+    Effect.gen(function* () {
+      const rpc = yield* quoteClient;
+      const customerCode = yield* fixtures.customer();
+      const quote = yield* rpc.createQuote({ quoteType: "custom", customerCode });
+
+      const bad = yield* rpc
+        .sendQuote({ quoteNo: quote.quoteNo, recipients: ["zz-buyer"] })
+        .pipe(Effect.flip);
+      expect(bad._tag).toBe("ValidationFailed");
+      expect((yield* rpc.getQuote({ quoteNo: quote.quoteNo })).status).toBe("draft");
+
+      const sent = yield* rpc.sendQuote({
+        quoteNo: quote.quoteNo,
+        recipients: [" zz@example.com", "ZZ@example.com", "other.zz@example.com"],
+        note: "ZZ first send",
+      });
+      expect(sent.status).toBe("sent");
+      expect(sent.sends).toHaveLength(1);
+      expect(sent.sends[0]).toMatchObject({
+        recipients: ["zz@example.com", "other.zz@example.com"],
+        note: "ZZ first send",
+        sentByName: expect.any(String),
+      });
+      expect(sent.sends[0]!.prices.map((p) => [p.quantity, p.unitPrice, p.total])).toEqual(
+        prices(sent),
+      );
+      expect(sent.events.at(-1)).toMatchObject({ action: "sent" });
+
+      // The customer's copy stays as it went: only internal notes and requirements change.
+      for (const change of [
+        { title: "ZZ changed" },
+        { customerNotes: "ZZ new terms" },
+        { priceOverrides: { "1000": 9 } },
+        { inputs: { ...(sent.inputs as object), qty: 7 } },
+      ]) {
+        const refused = yield* rpc
+          .saveQuote({ quoteNo: quote.quoteNo, ...change })
+          .pipe(Effect.flip);
+        expect(refused._tag).toBe("InvalidState");
+      }
+      const noted = yield* rpc.saveQuote({
+        quoteNo: quote.quoteNo,
+        internalNotes: "ZZ chased by phone",
+      });
+      expect(noted.internalNotes).toBe("ZZ chased by phone");
+      expect(prices(noted)).toEqual(prices(sent));
+
+      // Sending again adds to the log; a lost quote can't be sent.
+      const again = yield* rpc.sendQuote({
+        quoteNo: quote.quoteNo,
+        recipients: ["zz@example.com"],
+      });
+      expect(again.sends.map((s) => s.recipients)).toEqual([
+        ["zz@example.com", "other.zz@example.com"],
+        ["zz@example.com"],
+      ]);
+      yield* rpc.setQuoteStatus({ quoteNo: quote.quoteNo, status: "lost" });
+      const refused = yield* rpc
+        .sendQuote({ quoteNo: quote.quoteNo, recipients: ["zz@example.com"] })
+        .pipe(Effect.flip);
+      expect(refused._tag).toBe("InvalidState");
+    }).pipe(withSettings(APPROVAL_OFF)),
+  );
+
+  it.effect("requotes a sent quote as a new version, at the prices sent or today's", () =>
+    Effect.gen(function* () {
+      const rpc = yield* quoteClient;
+      const customerCode = yield* fixtures.customer();
+      const draft = yield* rpc.createQuote({ quoteType: "custom", customerCode });
+      const notYet = yield* rpc
+        .requoteQuote({ quoteNo: draft.quoteNo, reason: "pricing", prices: "today" })
+        .pipe(Effect.flip);
+      expect(notYet._tag).toBe("InvalidState");
+
+      yield* rpc.saveQuote({ quoteNo: draft.quoteNo, title: "ZZ trays", internalNotes: "ZZ" });
+      const sent = yield* rpc.sendQuote({ quoteNo: draft.quoteNo, recipients: ["zz@example.com"] });
+
+      const v2 = yield* rpc.requoteQuote({
+        quoteNo: sent.quoteNo,
+        reason: "pricing",
+        detail: "ZZ wants it sharper",
+        prices: "as_sent",
+      });
+      expect(v2.quoteNo).not.toBe(sent.quoteNo);
+      expect(v2).toMatchObject({
+        status: "draft",
+        customerCode,
+        title: "ZZ trays",
+        requoteOf: sent.reference,
+        versionNo: 2,
+        versionCount: 2,
+        replacedBy: null,
+        sends: [],
+      });
+      // The prices sent come across as typed prices, ready to adjust.
+      expect(prices(v2)).toEqual(prices(sent));
+      expect(v2.breaks.every((b) => b.quantity === 0 || b.priceOverride)).toBe(true);
+      expect(v2.versions.map((v) => v.quoteNo)).toEqual([sent.quoteNo, v2.quoteNo]);
+      expect(v2.versions[1]!.reason).toContain("ZZ wants it sharper");
+
+      // The original stays as sent and points at its replacement.
+      const original = yield* rpc.getQuote({ quoteNo: sent.quoteNo });
+      expect(original).toMatchObject({
+        status: "sent",
+        versionNo: 1,
+        versionCount: 2,
+        replacedBy: v2.reference,
+      });
+      expect(prices(original)).toEqual(prices(sent));
+      expect(original.events.at(-1)).toMatchObject({ action: "requoted" });
+      const listed = (yield* rpc.listQuotes({ customerCode })).find(
+        (q) => q.quoteNo === sent.quoteNo,
+      );
+      expect(listed).toMatchObject({ versionCount: 2, replacedBy: v2.reference });
+
+      // Requoting the newer version once sent, at today's costs, extends the same family.
+      yield* rpc.sendQuote({ quoteNo: v2.quoteNo, recipients: ["zz@example.com"] });
+      const v3 = yield* rpc.requoteQuote({
+        quoteNo: v2.quoteNo,
+        reason: "expired",
+        prices: "today",
+      });
+      expect(v3).toMatchObject({ versionNo: 3, versionCount: 3, requoteOf: v2.reference });
+      expect(v3.breaks.some((b) => b.priceOverride)).toBe(false);
+      expect(v3.versions.map((v) => v.quoteNo)).toEqual([sent.quoteNo, v2.quoteNo, v3.quoteNo]);
+      expect(v3.versions[1]!.status).toBe("sent");
+    }).pipe(withSettings(APPROVAL_OFF)),
   );
 
   it.effect("rolls the whole conversion back when the order fails", () =>

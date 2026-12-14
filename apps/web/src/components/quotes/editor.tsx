@@ -1,5 +1,5 @@
 import { useAtomSet } from "@effect/atom-react";
-import type { ConvertQuoteResult, Quote, QuoteStatus } from "@rl-one/domain";
+import type { ConvertQuoteResult, Quote } from "@rl-one/domain";
 import {
   type Alternative,
   type BaseInputs,
@@ -14,12 +14,13 @@ import {
   ArrowLeftIcon,
   CheckIcon,
   CopyIcon,
+  CopyPlusIcon,
   FileOutputIcon,
+  LockIcon,
   MoreHorizontalIcon,
   PanelRightCloseIcon,
   PanelRightOpenIcon,
   PrinterIcon,
-  RotateCcwIcon,
   SaveIcon,
   SendIcon,
   Trash2Icon,
@@ -59,7 +60,6 @@ import {
   quoteKeys,
   quotesKey,
   saveQuoteMutation,
-  setQuoteStatusMutation,
 } from "@/rpc/quotes";
 import { ApprovalBar } from "./approval-bar";
 import { ColumnsEditor } from "./columns-editor";
@@ -77,12 +77,15 @@ import {
   Warnings,
 } from "./editor/result-panels";
 import { useMediaQuery } from "./editor/use-media-query";
+import { QuoteVersions, SentLog } from "./editor/versions";
 import { QField } from "./fields";
 import { LostQuoteDialog } from "./lost-dialog";
 import { NotesEditor } from "./notes-editor";
 import { PriceTable } from "./price-table";
 import { QuoteHeaderFields, type QuoteHeaderValue } from "./quote-header";
 import { QuoteTimeline } from "./quote-timeline";
+import { RequoteDialog } from "./requote-dialog";
+import { SendQuoteDialog } from "./send-dialog";
 import { QUOTE_TYPE_UI } from "./types";
 
 /**
@@ -113,18 +116,20 @@ export function QuoteEditor({
   /** A newer version someone else saved while this one had unsaved changes. */
   const [conflict, setConflict] = useState<Quote | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
-  const [dialog, setDialog] = useState<"lost" | "convert" | "delete" | null>(null);
+  const [dialog, setDialog] = useState<"lost" | "convert" | "delete" | "send" | "requote" | null>(
+    null,
+  );
 
   const changes = useMemo(() => changesOf(draft, baseline), [draft, baseline]);
   const dirty = Object.keys(changes).length > 0;
 
   const engine = quoteEngine(saved.quoteType);
   const Form = QUOTE_TYPE_UI[saved.quoteType].Form;
-  const readOnly =
-    saved.status === "won" ||
-    saved.status === "lost" ||
-    (saved.approvalStatus === "submitted" && !saved.canApprove);
   const lockedForApproval = saved.approvalStatus === "submitted" && !saved.canApprove;
+  // Once sent, a quote stays as the customer got it (a change is a requote); only the internal
+  // notes and the requirements page can still change.
+  const readOnly = saved.status !== "draft" || lockedForApproval;
+  const notesReadOnly = lockedForApproval;
   const viewerIsAuthor = viewer !== undefined && saved.createdBy === viewer.id;
   const viewerIsApprover =
     viewer !== undefined &&
@@ -146,8 +151,8 @@ export function QuoteEditor({
   draftRef.current = draft;
   const dirtyRef = useRef(dirty);
   dirtyRef.current = dirty;
-  const readOnlyRef = useRef(readOnly);
-  readOnlyRef.current = readOnly;
+  const notesReadOnlyRef = useRef(notesReadOnly);
+  notesReadOnlyRef.current = notesReadOnly;
   const busyRef = useRef(busy);
   busyRef.current = busy;
   /** Set while the editor navigates away itself after saving. */
@@ -187,6 +192,10 @@ export function QuoteEditor({
   const edit = (fn: (d: QuoteDraft) => QuoteDraft) => {
     if (!readOnly) setDraft(fn);
   };
+  /** Internal notes and the requirements page, editable after sending. */
+  const editNotes = (fn: (d: QuoteDraft) => QuoteDraft) => {
+    if (!notesReadOnly) setDraft(fn);
+  };
   const setInputs = (inputs: BaseInputs) => edit((d) => ({ ...d, inputs }));
   const setColumns = (next: ColumnsInput) =>
     edit((d) => ({ ...d, inputs: { ...d.inputs, columns: next } }));
@@ -195,7 +204,6 @@ export function QuoteEditor({
   /* Mutations                                                                              */
 
   const saveQuote = useAtomSet(saveQuoteMutation, { mode: "promiseExit" });
-  const setQuoteStatus = useAtomSet(setQuoteStatusMutation, { mode: "promiseExit" });
   const duplicateQuote = useAtomSet(duplicateQuoteMutation, { mode: "promiseExit" });
   const deleteQuote = useAtomSet(deleteQuoteMutation, { mode: "promiseExit" });
 
@@ -246,7 +254,7 @@ export function QuoteEditor({
       if ((e.ctrlKey || e.metaKey) && !e.altKey && e.key.toLowerCase() === "s") {
         e.preventDefault();
         if (
-          !readOnlyRef.current &&
+          !notesReadOnlyRef.current &&
           dirtyRef.current &&
           !inFlightSaveRef.current &&
           busyRef.current === null
@@ -267,23 +275,7 @@ export function QuoteEditor({
   /** Saves first when there are changes; null when the save failed. */
   const ensureSaved = async () => (dirtyRef.current || inFlightSaveRef.current ? save() : saved);
 
-  const changeStatus = async (status: QuoteStatus, done: string) => {
-    if (!(await ensureSaved())) return;
-    setBusy(status);
-    const exit = await setQuoteStatus({
-      payload: { quoteNo, status },
-      reactivityKeys: quoteKeys(quoteNo),
-    });
-    setBusy(null);
-    if (Exit.isSuccess(exit)) {
-      accept(exit.value);
-      toast.success(done);
-    } else {
-      toast.error("Couldn't change the quote's status", { description: describeExit(exit) });
-    }
-  };
-
-  const openDialog = async (which: "lost" | "convert") => {
+  const openDialog = async (which: "lost" | "convert" | "send" | "requote") => {
     if (await ensureSaved()) setDialog(which);
   };
 
@@ -332,6 +324,16 @@ export function QuoteEditor({
   const onConverted = (r: ConvertQuoteResult) => {
     accept(r.quote);
     setDialog(null);
+  };
+
+  const onRequoted = async (q: Quote) => {
+    setDialog(null);
+    leavingRef.current = true;
+    try {
+      await navigate({ to: "/quotes/$quoteNo", params: { quoteNo: String(q.quoteNo) } });
+    } finally {
+      leavingRef.current = false;
+    }
   };
 
   /* -------------------------------------------------------------------------------------- */
@@ -488,11 +490,11 @@ export function QuoteEditor({
             id={noteIds.internal}
             rows={3}
             value={draft.internalNotes}
-            disabled={readOnly}
+            disabled={notesReadOnly}
             placeholder="ArtiosCAD file, assumptions, who asked…"
             onChange={(e) => {
               const internalNotes = e.target.value;
-              edit((d) => ({ ...d, internalNotes }));
+              editNotes((d) => ({ ...d, internalNotes }));
             }}
           />
         </QField>
@@ -503,11 +505,26 @@ export function QuoteEditor({
   const notes = (
     <NotesEditor
       value={draft.notesDoc}
-      onChange={(notesDoc) => edit((d) => ({ ...d, notesDoc }))}
-      readOnly={readOnly}
+      onChange={(notesDoc) => editNotes((d) => ({ ...d, notesDoc }))}
+      readOnly={notesReadOnly}
     />
   );
   const timeline = <QuoteTimeline events={saved.events} />;
+  const replacement = saved.replacedBy
+    ? saved.versions.find((v) => v.reference === saved.replacedBy)
+    : undefined;
+  const records = (
+    <div className="grid min-w-0 items-start gap-4 xl:grid-cols-2">
+      <Panel title="Sent log" description="Who each send went to, with the prices sent">
+        <SentLog quote={saved} />
+      </Panel>
+      {saved.versions.length > 1 && (
+        <Panel title="Versions" description="This quote and its requotes">
+          <QuoteVersions quote={saved} />
+        </Panel>
+      )}
+    </div>
+  );
 
   return (
     <>
@@ -567,12 +584,13 @@ export function QuoteEditor({
             <EditorActions
               quote={saved}
               dirty={dirty}
-              readOnly={readOnly}
+              readOnly={notesReadOnly}
               busy={busy}
               gateTitle={gateTitle}
               onSave={onSaveClick}
               onDiscard={discard}
-              onStatus={changeStatus}
+              onSend={() => openDialog("send")}
+              onRequote={() => openDialog("requote")}
               onLost={() => openDialog("lost")}
               onConvert={() => openDialog("convert")}
               onPrint={print}
@@ -623,13 +641,40 @@ export function QuoteEditor({
           {viewerIsAuthor ? " (withdraw it to make changes)." : "."}
         </Banner>
       )}
-      {(saved.status === "won" || saved.status === "lost") && saved.specNo === null && (
-        <Banner tone="neutral">
-          This quote is {saved.status}
-          {saved.status === "lost" && saved.lostNote ? ` (${saved.lostNote})` : ""}. Reopen it to
-          change it.
+      {replacement && (
+        <Banner tone="info">
+          <span className="flex-1">
+            Replaced by quote{" "}
+            <Link
+              to="/quotes/$quoteNo"
+              params={{ quoteNo: String(replacement.quoteNo) }}
+              className="font-medium underline"
+            >
+              {replacement.reference}
+            </Link>
+            .
+          </span>
         </Banner>
       )}
+      {saved.status === "sent" && !replacement && (
+        <Banner tone="neutral">
+          <LockIcon className="size-4 shrink-0" />
+          <span className="flex-1">
+            Sent{saved.sentAt ? ` ${formatDate(saved.sentAt)}` : ""} and kept as the customer got
+            it. Requote it to change the prices or the job; internal notes and requirements can
+            still change.
+          </span>
+        </Banner>
+      )}
+      {(saved.status === "won" || saved.status === "lost") &&
+        saved.specNo === null &&
+        !replacement && (
+          <Banner tone="neutral">
+            This quote is {saved.status}
+            {saved.status === "lost" && saved.lostNote ? ` (${saved.lostNote})` : ""}. Requote it to
+            quote the customer again.
+          </Banner>
+        )}
       {saved.approvalStatus === "approved" && !viewerIsApprover && changesPricing(changes) && (
         <Banner tone="warning">
           Saving these price or input changes sends the quote back for approval.
@@ -668,6 +713,7 @@ export function QuoteEditor({
           <div className="flex min-w-0 flex-col gap-4">
             {inputsBody}
             {pricingBody}
+            {records}
             <Panel title="History">{timeline}</Panel>
           </div>
           <aside
@@ -718,8 +764,9 @@ export function QuoteEditor({
           <TabsContent value="notes">
             <Panel>{notes}</Panel>
           </TabsContent>
-          <TabsContent value="history">
-            <Panel>{timeline}</Panel>
+          <TabsContent value="history" className="flex flex-col gap-4">
+            {records}
+            <Panel title="History">{timeline}</Panel>
           </TabsContent>
         </Tabs>
       )}
@@ -732,6 +779,21 @@ export function QuoteEditor({
           accept(q);
           setDialog(null);
         }}
+      />
+      <SendQuoteDialog
+        quote={saved}
+        open={dialog === "send"}
+        onOpenChange={(o) => setDialog(o ? "send" : null)}
+        onDone={(q) => {
+          accept(q);
+          setDialog(null);
+        }}
+      />
+      <RequoteDialog
+        quote={saved}
+        open={dialog === "requote"}
+        onOpenChange={(o) => setDialog(o ? "requote" : null)}
+        onDone={(q) => void onRequoted(q)}
       />
       <ConvertQuoteDialog
         quote={saved}
@@ -766,9 +828,10 @@ export function QuoteEditor({
 /* ------------------------------------------------------------------------------------------ */
 
 /**
- * Save (and Discard while there are changes), the status steps the quote can take next, print,
- * and the rarer actions in a menu. As in rl-erp there is no separate "Won": converting the
- * quote to a spec (and order) is what wins it.
+ * Save (and Discard while there are changes), the steps the quote can take next, print, and
+ * the rarer actions in a menu. As in rl-erp there is no separate "Won": converting the quote to
+ * a spec (and order) is what wins it. A sent quote is never edited back: Requote makes the next
+ * version.
  */
 function EditorActions({
   quote,
@@ -778,7 +841,8 @@ function EditorActions({
   gateTitle,
   onSave,
   onDiscard,
-  onStatus,
+  onSend,
+  onRequote,
   onLost,
   onConvert,
   onPrint,
@@ -793,7 +857,8 @@ function EditorActions({
   readonly gateTitle: string | undefined;
   readonly onSave: () => void;
   readonly onDiscard: () => void;
-  readonly onStatus: (status: QuoteStatus, done: string) => void;
+  readonly onSend: () => void;
+  readonly onRequote: () => void;
   readonly onLost: () => void;
   readonly onConvert: () => void;
   readonly onPrint: () => void;
@@ -803,7 +868,7 @@ function EditorActions({
   const s = quote.status;
   const gated = gateTitle !== undefined;
   const locked = quote.approvalStatus === "submitted" && !quote.canApprove;
-  const canConvert = quote.specNo === null && s !== "lost";
+  const canConvert = quote.specNo === null && s !== "lost" && quote.replacedBy === null;
   const canDelete = s === "draft" && quote.sentAt === null && quote.specNo === null;
   const working = busy !== null;
   return (
@@ -836,7 +901,7 @@ function EditorActions({
           icon={<SendIcon />}
           disabled={working || gated || locked}
           title={gateTitle}
-          onClick={() => onStatus("sent", `Quote ${quote.reference} marked sent`)}
+          onClick={onSend}
         >
           Mark sent
         </ActionButton>
@@ -856,13 +921,9 @@ function EditorActions({
           Lost
         </ActionButton>
       )}
-      {(s === "won" || s === "lost") && quote.specNo === null && (
-        <ActionButton
-          icon={<RotateCcwIcon />}
-          disabled={working}
-          onClick={() => onStatus("draft", `Quote ${quote.reference} reopened`)}
-        >
-          Reopen
+      {s !== "draft" && quote.replacedBy === null && (
+        <ActionButton icon={<CopyPlusIcon />} disabled={working} onClick={onRequote}>
+          Requote
         </ActionButton>
       )}
       <ActionButton
@@ -885,12 +946,9 @@ function EditorActions({
             Duplicate
           </DropdownMenuItem>
           {s === "sent" && (
-            <DropdownMenuItem
-              disabled={locked}
-              onSelect={() => onStatus("draft", `Quote ${quote.reference} back to draft`)}
-            >
-              <RotateCcwIcon />
-              Back to draft
+            <DropdownMenuItem onSelect={onSend}>
+              <SendIcon />
+              Log another send
             </DropdownMenuItem>
           )}
           {canDelete && (

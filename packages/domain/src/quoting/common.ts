@@ -111,6 +111,7 @@ export const DEFAULT_SETTINGS: QuotingSettingsValue = {
   terms:
     "Prices are in Canadian dollars, FOB our plant, plus applicable taxes. Quantities may vary ±10%. Valid for the period shown.",
   overUnderPct: 10,
+  minBreakValue: 0,
   approval: { required: "all", approvers: [], autoApproveUnder: 0, minMarginPct: 0 },
 };
 
@@ -340,6 +341,48 @@ export const priceBreaks = (
   });
 
 /** An empty result (an engine that cannot price yet, or a failed calculation). */
+/**
+ * The company's minimum order value per quantity break (`settings.minBreakValue`, 0 = none;
+ * owner decision, go-live questionnaire Q6). A break whose total comes to less is billed at
+ * the minimum: its unit price becomes minimum / quantity and `values.minApplied` marks it, so
+ * `priceBreaks` keeps the exact minimum total (as the custom engine's minimum order charge
+ * does). A higher minimum the engine already applied is left alone.
+ */
+export const applyMinimumPerBreak = (result: CalcResult, minimum: number): CalcResult => {
+  if (!(minimum > 0)) return result;
+  const hit: Array<number> = [];
+  const columns = result.columns.map((col) => {
+    if (col.qty <= 0 || col.total >= minimum) return col;
+    hit.push(col.qty);
+    const cost = col.costPerPc * col.qty;
+    return {
+      ...col,
+      pricePerPc: minimum / col.qty,
+      total: r2(minimum),
+      marginPct: r2(marginOf(minimum, cost)),
+      values: { ...col.values, minApplied: 1, minBreakValue: r2(minimum) },
+    };
+  });
+  if (hit.length === 0) return result;
+  return {
+    ...result,
+    columns,
+    rows: [
+      ...result.rows,
+      {
+        key: "minBreakValue",
+        label: "Minimum order value",
+        fmt: "money",
+        hint: "Each break is billed at least this (quoting settings)",
+      },
+    ],
+    warnings: [
+      ...result.warnings,
+      `Minimum order value ($${minimum.toFixed(2)}) applies at ${hit.map(intText).join(", ")}.`,
+    ],
+  };
+};
+
 export const emptyResult = (warning?: string): CalcResult => ({
   columns: [],
   rows: [],

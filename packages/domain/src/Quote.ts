@@ -273,6 +273,8 @@ export const QuotingSettingsValue = Schema.Struct({
   terms: Schema.String,
   /** Quantities may run this % over or under the order (printed on acknowledgements). */
   overUnderPct: NonNegative,
+  /** Each quantity break is billed at least this, CAD (0 = no minimum). */
+  minBreakValue: NonNegative,
   approval: ApprovalSettings,
 });
 export type QuotingSettingsValue = typeof QuotingSettingsValue.Type;
@@ -330,8 +332,57 @@ export const QuoteEventAction = Schema.Literals([
   "reopened",
   "converted",
   "duplicated",
+  "requoted",
 ]);
 export type QuoteEventAction = typeof QuoteEventAction.Type;
+
+/** Why a quote was requoted (rl-erp round 26). */
+export const RequoteReason = Schema.Literals([
+  "pricing",
+  "price_increase",
+  "spec_changed",
+  "expired",
+  "other",
+]);
+export type RequoteReason = typeof RequoteReason.Type;
+
+/** How the new version is priced: the prices sent (as manual prices) or today's costs. */
+export const RequotePrices = Schema.Literals(["as_sent", "today"]);
+export type RequotePrices = typeof RequotePrices.Type;
+
+/** A price as it went to the customer. */
+export const SentPrice = Schema.Struct({
+  quantity: NonNegative,
+  unitPrice: Schema.Number,
+  total: Schema.Number,
+});
+export type SentPrice = typeof SentPrice.Type;
+
+/**
+ * One version of a quote family: the first quote and every requote of it, in number order.
+ * The quote itself is one of them.
+ */
+export class QuoteVersion extends Schema.Class<QuoteVersion>("QuoteVersion")({
+  quoteNo: PositiveInt,
+  reference: Schema.String,
+  quoteDate: IsoDate,
+  sentAt: Schema.NullOr(Schema.Date),
+  status: Schema.Literals(["draft", "sent", "won", "lost"]),
+  /** Why it was requoted ("" for the first quote). */
+  reason: Schema.String,
+  prices: Schema.Array(SentPrice),
+  specNo: Schema.NullOr(PositiveInt),
+}) {}
+
+/** A send recorded on the quote: who it went to and the prices as sent. */
+export class QuoteSend extends Schema.Class<QuoteSend>("QuoteSend")({
+  id: PositiveInt,
+  recipients: Schema.Array(Schema.String),
+  note: Schema.String,
+  prices: Schema.Array(SentPrice),
+  sentAt: Schema.Date,
+  sentByName: Schema.NullOr(Schema.String),
+}) {}
 
 /**
  * The quote's place in the sequence every customer shares, and its key in URLs. Staff and
@@ -405,6 +456,11 @@ const QuoteSummaryFields = {
   createdBy: Schema.NullOr(Schema.String),
   createdByName: Schema.NullOr(Schema.String),
   updatedAt: Schema.Date,
+  /** Its place in its family of requotes (1 for a quote never requoted) and the family size. */
+  versionNo: PositiveInt,
+  versionCount: PositiveInt,
+  /** The requote that replaced it, if any. */
+  replacedBy: Schema.NullOr(Schema.String),
 };
 
 export class QuoteSummary extends Schema.Class<QuoteSummary>("QuoteSummary")(QuoteSummaryFields) {}
@@ -425,6 +481,11 @@ export class Quote extends Schema.Class<Quote>("Quote")({
   internalNotes: Schema.String,
   notesDoc: Schema.Array(QuoteNoteBlock),
   events: Schema.Array(QuoteEvent),
+  /** The quote this one requotes, and every version of the family (this one included). */
+  requoteOf: Schema.NullOr(Schema.String),
+  versions: Schema.Array(QuoteVersion),
+  /** Each time it was sent, newest last. */
+  sends: Schema.Array(QuoteSend),
   /** Who may decide its approval now (empty when nobody needs to). */
   canApprove: Schema.Boolean,
   updatedBy: Schema.NullOr(Schema.String),
@@ -699,6 +760,33 @@ export class QuoteRpcs extends RpcGroup.make(
       ...QuoteRef,
       decision: Schema.Literals(["approved", "changes", "rejected"]),
       note: Schema.optionalKey(Schema.String),
+    },
+    success: Quote,
+    error: Schema.Union([NotFound, InvalidState]),
+  }),
+  /**
+   * Records that the quote went to the customer: to whom, with a note and the prices as sent.
+   * A draft becomes sent (as setQuoteStatus); a sent quote records another send.
+   */
+  Rpc.make("sendQuote", {
+    payload: {
+      ...QuoteRef,
+      recipients: Schema.Array(Schema.String),
+      note: Schema.optionalKey(Schema.String),
+    },
+    success: Quote,
+    error: Schema.Union([NotFound, InvalidState, ValidationFailed]),
+  }),
+  /**
+   * A new version of a sent, won or lost quote under its own number (rl-erp round 26). The
+   * original stays exactly as sent; the new draft opens priced as `prices` says.
+   */
+  Rpc.make("requoteQuote", {
+    payload: {
+      ...QuoteRef,
+      reason: RequoteReason,
+      detail: Schema.optionalKey(Schema.String),
+      prices: RequotePrices,
     },
     success: Quote,
     error: Schema.Union([NotFound, InvalidState]),

@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  applyMinimumPerBreak,
   type CalcColumn,
   type CalcResult,
   emptyResult,
@@ -108,5 +109,32 @@ describe("priceBreaks", () => {
       priceOverride: false,
       total: 1000,
     });
+  });
+});
+
+describe("applyMinimumPerBreak", () => {
+  const small = col({ key: "q50", label: "50", qty: 50, pricePerPc: 2, total: 100 });
+  const big = col({ key: "q500", label: "500", qty: 500, pricePerPc: 2, total: 1000 });
+
+  it("leaves the result alone with no minimum or when every break clears it", () => {
+    const res = resultOf(small, big);
+    expect(applyMinimumPerBreak(res, 0)).toBe(res);
+    expect(applyMinimumPerBreak(res, 100)).toBe(res);
+  });
+
+  it("bills a break under the minimum at the minimum, with a warning and a row", () => {
+    const res = applyMinimumPerBreak(resultOf(small, big), 150);
+    expect(res.columns[0]).toMatchObject({ total: 150, pricePerPc: 3 });
+    expect(res.columns[0]?.values.minApplied).toBe(1);
+    expect(res.columns[1]).toBe(big);
+    expect(res.warnings).toEqual(["Minimum order value ($150.00) applies at 50."]);
+    expect(res.rows.at(-1)?.key).toBe("minBreakValue");
+    // The quoted break keeps the exact minimum total, and its margin follows it.
+    expect(priceBreaks(res, {})[0]).toMatchObject({ unitPrice: 3, total: 150, marginPct: 50 });
+  });
+
+  it("a typed price still wins over the minimum", () => {
+    const res = applyMinimumPerBreak(resultOf(small), 150);
+    expect(priceBreaks(res, { "50": 1 })[0]).toMatchObject({ unitPrice: 1, total: 50 });
   });
 });

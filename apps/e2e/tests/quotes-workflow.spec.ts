@@ -19,7 +19,10 @@ interface Setup {
   readonly settings: { readonly approval: Approval };
 }
 
-test("marks a quote sent, lost with a reason, and reopens it", async ({ page, request }) => {
+test("sends a quote with a log, keeps it as sent, loses it and requotes it", async ({
+  page,
+  request,
+}) => {
   await rpc(request, "upsertReferenceCode", {
     kind: "lost_reason",
     code: "ZZPRICE",
@@ -33,10 +36,28 @@ test("marks a quote sent, lost with a reason, and reopens it", async ({ page, re
     .locator("..")
     .locator("..");
 
+  // Mark sent records who it went to; the prices as sent are kept with the record.
   await page.getByRole("button", { name: "Mark sent" }).click();
-  await expect(page.getByText(`Quote ${quote.reference} marked sent`)).toBeVisible();
+  const send = page.getByRole("dialog", { name: `Send quote ${quote.reference}` });
+  await send.getByRole("textbox", { name: "Sent to" }).fill("zz.buyer@example.com");
+  await send.getByRole("textbox", { name: "Note (optional)" }).fill("ZZ emailed the PDF");
+  await send.getByRole("button", { name: "Mark sent" }).click();
+  await expect(send).toHaveCount(0);
+  await expect(page.getByText(`Quote ${quote.reference} sent`)).toBeVisible();
   await expect(header.getByText("Sent", { exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: "Mark sent" })).toHaveCount(0);
+  const log = page.getByRole("list", { name: "Sent log" });
+  await expect(log).toContainText("zz.buyer@example.com");
+  await expect(log).toContainText("ZZ emailed the PDF");
+
+  // Kept as the customer got it: the inputs lock, internal notes still save.
+  await expect(page.getByText(/kept as the customer got it/)).toBeVisible();
+  await expect(page.getByRole("textbox", { name: "Partition height" })).toBeDisabled();
+  await page
+    .getByRole("textbox", { name: "Internal notes (not shown to the customer)" })
+    .fill("ZZ follow up Friday");
+  await page.getByRole("button", { name: "Save" }).click();
+  await expect(page.getByText(`Quote ${quote.reference} saved`)).toBeVisible();
 
   await page.getByRole("button", { name: "Lost" }).click();
   const dialog = page.getByRole("dialog", { name: `Mark quote ${quote.reference} lost` });
@@ -46,13 +67,24 @@ test("marks a quote sent, lost with a reason, and reopens it", async ({ page, re
   await dialog.getByRole("button", { name: "Mark lost" }).click();
   await expect(dialog).toHaveCount(0);
   await expect(page.getByText("This quote is lost (ZZ went elsewhere)")).toBeVisible();
-  await expect(page.getByRole("textbox", { name: "Partition height" })).toBeDisabled();
   await expect(page.getByText("ZZ Price: ZZ went elsewhere")).toBeVisible();
 
-  await page.getByRole("button", { name: "Reopen" }).click();
-  await expect(page.getByText(`Quote ${quote.reference} reopened`)).toBeVisible();
-  await expect(header.getByText("Draft", { exact: true })).toBeVisible();
+  // Requoting makes the next version as a new draft; the lost one stays as it was.
+  await page.getByRole("button", { name: "Requote" }).click();
+  const requote = page.getByRole("dialog", { name: `Requote ${quote.reference}` });
+  await requote.getByRole("radio", { name: /The prices sent/ }).check();
+  await requote.getByRole("textbox", { name: "Detail (optional)" }).fill("ZZ came back");
+  await requote.getByRole("button", { name: "Make new version" }).click();
+  await expect(page).not.toHaveURL(new RegExp(`/quotes/${quote.quoteNo}$`));
+  const versions = page.getByRole("list", { name: "Versions" });
+  await expect(versions).toContainText(quote.reference);
+  await expect(versions).toContainText("ZZ came back");
   await expect(page.getByRole("textbox", { name: "Partition height" })).toBeEnabled();
+
+  await versions.getByRole("link", { name: quote.reference }).click();
+  await expect(page).toHaveURL(new RegExp(`/quotes/${quote.quoteNo}$`));
+  await expect(page.getByText(/^Replaced by quote/)).toBeVisible();
+  await expect(page.getByRole("button", { name: "Requote" })).toHaveCount(0);
 });
 
 test("converting a quote wins it and makes a spec and a sales order", async ({ page, request }) => {
@@ -218,7 +250,10 @@ test.describe("approval", () => {
       await expect(bar).toContainText("Approved by");
       await expect(authorPage.getByRole("textbox", { name: "Partition height" })).toHaveValue("20");
       await authorPage.getByRole("button", { name: "Mark sent" }).click();
-      await expect(authorPage.getByText(`Quote ${quote.reference} marked sent`)).toBeVisible();
+      const send = authorPage.getByRole("dialog", { name: `Send quote ${quote.reference}` });
+      await send.getByRole("textbox", { name: "Sent to" }).fill("zz.buyer@example.com");
+      await send.getByRole("button", { name: "Mark sent" }).click();
+      await expect(authorPage.getByText(`Quote ${quote.reference} sent`)).toBeVisible();
     } finally {
       await author.close();
     }

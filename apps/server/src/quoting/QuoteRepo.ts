@@ -11,6 +11,8 @@ import {
   QuoteSummary,
   type QuoteTypeId,
   type QuotingSettingsValue,
+  type RequotePrices,
+  type RequoteReason,
   type SaveQuoteInput,
   UnknownReference,
   ValidationFailed,
@@ -136,6 +138,9 @@ const QuoteSummaryRowFields = {
   createdByName: Schema.NullOr(Schema.String),
   createdByEmail: Schema.NullOr(Schema.String),
   updatedAt: Schema.Date,
+  versionNo: Schema.Int,
+  versionCount: Schema.Int,
+  replacedBy: Schema.NullOr(Schema.String),
 };
 const QuoteSummaryRowSchema = Schema.Struct(QuoteSummaryRowFields);
 type QuoteSummaryRow = typeof QuoteSummaryRowSchema.Type;
@@ -158,6 +163,8 @@ const QuoteRowSchema = Schema.Struct({
   notesDoc: Schema.Unknown,
   specId: Schema.NullOr(Schema.Int),
   updatedBy: Schema.NullOr(Schema.String),
+  familyId: Schema.NullOr(Schema.Int),
+  requoteOf: Schema.NullOr(Schema.String),
 });
 /** A quote as stored, with its customer, spec number and author joined. */
 export type QuoteRow = typeof QuoteRowSchema.Type;
@@ -172,6 +179,41 @@ const EventRow = Schema.Struct({
   createdByName: Schema.NullOr(Schema.String),
 });
 const decodeJsonEvents = decodeJsonRows(EventRow);
+const VersionRow = Schema.Struct({
+  id: Schema.Int,
+  quoteNo: Schema.Int,
+  reference: Schema.String,
+  quoteDate: Schema.String,
+  sentAt: Schema.NullOr(Schema.Date),
+  status: Schema.String,
+  reason: Schema.String,
+  specNo: Schema.NullOr(Schema.Int),
+});
+const decodeVersions = Schema.decodeUnknownEffect(Schema.Array(VersionRow));
+const SendRow = Schema.Struct({
+  id: Schema.Int,
+  recipients: Schema.Array(Schema.String),
+  note: Schema.String,
+  prices: Schema.Unknown,
+  sentAt: Schema.Date,
+  sentByName: Schema.NullOr(Schema.String),
+});
+const decodeSends = Schema.decodeUnknownEffect(Schema.Array(SendRow));
+const decodeReferences = Schema.decodeUnknownEffect(
+  Schema.Array(Schema.Struct({ reference: Schema.String })),
+);
+
+/** What staff see for each requote reason. */
+const REQUOTE_REASON: Record<RequoteReason, string> = {
+  pricing: "Pricing missed the mark",
+  price_increase: "Price increase",
+  spec_changed: "Customer changed the spec or quantities",
+  expired: "Quote expired",
+  other: "Other",
+};
+
+/** A plain check that a recipient looks like an email address. */
+const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const decodeQuote = Schema.decodeUnknownEffect(Quote);
 const decodeSummary = Schema.decodeUnknownEffect(QuoteSummary);
 const decodeIds = Schema.decodeUnknownEffect(Schema.Array(Schema.Struct({ id: Schema.Int })));
@@ -190,7 +232,14 @@ const QUOTE_SUMMARY_SELECT = `
   q.approval_status AS "approvalStatus",
   s.spec_no AS "specNo", q.sales_order_no AS "salesOrderNo", q.created_at AS "createdAt",
   q.created_by AS "createdBy", cu.name AS "createdByName", cu.email AS "createdByEmail",
-  q.updated_at AS "updatedAt"`;
+  q.updated_at AS "updatedAt",
+  (SELECT count(*)::int FROM quotes f
+    WHERE coalesce(f.family_id, f.id) = coalesce(q.family_id, q.id)) AS "versionCount",
+  (SELECT count(*)::int FROM quotes f
+    WHERE coalesce(f.family_id, f.id) = coalesce(q.family_id, q.id)
+      AND f.quote_no <= q.quote_no) AS "versionNo",
+  (SELECT f.reference FROM quotes f WHERE f.requote_of_id = q.id
+    ORDER BY f.quote_no LIMIT 1) AS "replacedBy"`;
 
 const QUOTE_SELECT = `
   ${QUOTE_SUMMARY_SELECT},
@@ -199,7 +248,8 @@ const QUOTE_SELECT = `
   q.sent_at AS "sentAt", q.inputs, q.results,
   q.price_overrides AS "priceOverrides", q.customer_notes AS "customerNotes",
   q.internal_notes AS "internalNotes", q.notes_doc AS "notesDoc", q.spec_id AS "specId",
-  q.updated_by AS "updatedBy"`;
+  q.updated_by AS "updatedBy", q.family_id AS "familyId",
+  (SELECT r.reference FROM quotes r WHERE r.id = q.requote_of_id) AS "requoteOf"`;
 
 const QUOTE_FROM = `
   quotes q
@@ -235,6 +285,17 @@ const overridesOf = (v: unknown): Record<string, number> => {
   }
   return out;
 };
+
+/** A stored break as the customer saw it. */
+const sentPrice = (b: {
+  readonly quantity: number;
+  readonly unitPrice: number;
+  readonly total: number;
+}) => ({
+  quantity: b.quantity,
+  unitPrice: b.unitPrice,
+  total: b.total,
+});
 
 const topTotalOf = (breaks: ReadonlyArray<{ readonly total: number }>) =>
   breaks.reduce((m, b) => Math.max(m, b.total), 0);
@@ -272,7 +333,8 @@ type QuoteEventAction =
   | "lost"
   | "reopened"
   | "converted"
-  | "duplicated";
+  | "duplicated"
+  | "requoted";
 
 /** A quote locked for a write, with its stored breaks and the rules of the day. */
 export interface LockedQuote {
@@ -309,6 +371,19 @@ export class QuoteRepo extends Context.Service<
       customerCode: string | null | undefined,
     ) => Effect.Effect<Quote, NotFound | UnknownReference, CurrentUser>;
     readonly remove: (quoteNo: number) => Effect.Effect<void, NotFound | InvalidState, CurrentUser>;
+    /** Logs a send (and marks a draft sent): recipients, note and the prices as sent. */
+    readonly send: (input: {
+      readonly quoteNo: number;
+      readonly recipients: ReadonlyArray<string>;
+      readonly note?: string;
+    }) => Effect.Effect<Quote, NotFound | InvalidState | ValidationFailed, CurrentUser>;
+    /** A new version of a sent, won or lost quote under its own number. */
+    readonly requote: (input: {
+      readonly quoteNo: number;
+      readonly reason: RequoteReason;
+      readonly detail?: string;
+      readonly prices: RequotePrices;
+    }) => Effect.Effect<Quote, NotFound | InvalidState, CurrentUser>;
     readonly setStatus: (input: {
       readonly quoteNo: number;
       readonly status: QuoteStatus;
@@ -404,6 +479,9 @@ export class QuoteRepo extends Context.Service<
           createdBy: row.createdBy,
           createdByName: row.createdByName,
           updatedAt: row.updatedAt,
+          versionNo: Math.max(1, row.versionNo),
+          versionCount: Math.max(1, row.versionCount),
+          replacedBy: row.replacedBy,
         };
       };
 
@@ -438,6 +516,24 @@ export class QuoteRepo extends Context.Service<
         const rules = approvalRules(yield* settingsFrom(found.settingsValue));
         const breaks = yield* decodeJsonBreaks(found.breaks);
         const events = yield* decodeJsonEvents(found.events);
+        const versionRows = yield* sql`
+          SELECT f.id, f.quote_no AS "quoteNo", f.reference, f.quote_date::text AS "quoteDate",
+                 f.sent_at AS "sentAt", f.status, f.requote_reason AS reason,
+                 s.spec_no AS "specNo"
+          FROM quotes f LEFT JOIN specs s ON s.id = f.spec_id
+          WHERE coalesce(f.family_id, f.id) = ${row!.familyId ?? row!.id}
+          ORDER BY f.quote_no
+        `.pipe(Effect.flatMap(decodeVersions), Effect.orDie);
+        const versionBreaks = Arr.groupBy(yield* breaksOf(versionRows.map((v) => v.id)), (b) =>
+          String(b.quoteId),
+        );
+        const sends = yield* sql`
+          SELECT qs.id, qs.recipients, qs.note, qs.prices, qs.sent_at AS "sentAt",
+                 u.name AS "sentByName"
+          FROM quote_sends qs LEFT JOIN auth_user u ON u.id = qs.sent_by
+          WHERE qs.quote_id = ${row!.id}
+          ORDER BY qs.id
+        `.pipe(Effect.flatMap(decodeSends), Effect.orDie);
         const summary = summaryFields(row!, breaks, rules);
         return yield* decodeQuote({
           ...summary,
@@ -453,6 +549,12 @@ export class QuoteRepo extends Context.Service<
           internalNotes: row!.internalNotes,
           notesDoc: Array.isArray(row!.notesDoc) ? row!.notesDoc : [],
           events,
+          requoteOf: row!.requoteOf,
+          versions: versionRows.map(({ id, ...v }) => ({
+            ...v,
+            prices: (versionBreaks[String(id)] ?? []).map(sentPrice),
+          })),
+          sends,
           canApprove: summary.needsApproval && isApprover(rules, user.email),
           updatedBy: row!.updatedBy,
         }).pipe(Effect.orDie);
@@ -736,12 +838,31 @@ export class QuoteRepo extends Context.Service<
             const user = yield* CurrentUser;
             const locked = yield* lock(input.quoteNo);
             const { row } = locked;
-            if (row.status === "won" || row.status === "lost") {
-              return yield* new InvalidState({
-                entity: "Quote",
-                key: quoteKey(row),
-                message: `The quote is ${row.status}; reopen it to change it`,
-              });
+            // A quote that went out is kept as sent (rl-erp round 26): only the internal notes
+            // and the requirements page change; anything else is a requote.
+            if (row.status !== "draft") {
+              const keptAsSent = [
+                input.customerCode,
+                input.contactId,
+                input.title,
+                input.quoteDate,
+                input.validDays,
+                input.customerNotes,
+                input.inputs,
+                input.priceOverrides,
+              ].some((v) => v !== undefined);
+              if (keptAsSent) {
+                return yield* new InvalidState({
+                  entity: "Quote",
+                  key: quoteKey(row),
+                  message: `The quote is ${row.status} and kept as sent; requote it to change it`,
+                });
+              }
+              const notes: Record<string, unknown> = {};
+              if (input.internalNotes !== undefined) notes.internal_notes = input.internalNotes;
+              if (input.notesDoc !== undefined) notes.notes_doc = JSON.stringify(input.notesDoc);
+              yield* touch(row.id, notes);
+              return;
             }
             yield* refuseWhileSubmitted(locked, user.email, "change");
 
@@ -858,6 +979,135 @@ export class QuoteRepo extends Context.Service<
             yield* sql`DELETE FROM quotes WHERE id = ${row.id}`.pipe(Effect.orDie);
           }),
         );
+      });
+
+      const send = Effect.fn("QuoteRepo.send")(function* (input: {
+        readonly quoteNo: number;
+        readonly recipients: ReadonlyArray<string>;
+        readonly note?: string;
+      }) {
+        const seen = new Set<string>();
+        const recipients: Array<string> = [];
+        for (const raw of input.recipients) {
+          const r = raw.trim();
+          if (r === "" || seen.has(r.toLowerCase())) continue;
+          if (!EMAIL.test(r)) {
+            return yield* new ValidationFailed({ message: `Not an email address: ${r}` });
+          }
+          seen.add(r.toLowerCase());
+          recipients.push(r);
+        }
+        const note = input.note?.trim() ?? "";
+        const said = [recipients.length > 0 ? `To ${recipients.join(", ")}` : "", note]
+          .filter(Boolean)
+          .join(": ");
+        yield* transaction(
+          Effect.gen(function* () {
+            const user = yield* CurrentUser;
+            const locked = yield* lock(input.quoteNo);
+            const { row } = locked;
+            if (row.status === "won" || row.status === "lost") {
+              return yield* new InvalidState({
+                entity: "Quote",
+                key: quoteKey(row),
+                message: `The quote is ${row.status}; requote it to send new prices`,
+              });
+            }
+            if (row.status === "draft") {
+              yield* setStatus({ quoteNo: input.quoteNo, status: "sent", note: said }).pipe(
+                Effect.catchTag("UnknownReference", (e) => Effect.die(e)),
+              );
+            } else {
+              yield* refuseWhileSubmitted(locked, user.email, "send");
+              yield* touch(row.id);
+              yield* event(row.id, "sent", said ? `Sent again. ${said}` : "Sent again");
+            }
+            yield* sql`
+              INSERT INTO quote_sends ${sql.insert({
+                quote_id: row.id,
+                recipients,
+                note,
+                prices: JSON.stringify(locked.breaks.map(sentPrice)),
+                sent_by: user.id,
+              })}
+            `.pipe(Effect.orDie);
+          }),
+        );
+        return yield* get(input.quoteNo);
+      });
+
+      const requote = Effect.fn("QuoteRepo.requote")(function* (input: {
+        readonly quoteNo: number;
+        readonly reason: RequoteReason;
+        readonly detail?: string;
+        readonly prices: RequotePrices;
+      }) {
+        const newNo = yield* transaction(
+          Effect.gen(function* () {
+            const { row: source, breaks } = yield* lock(input.quoteNo);
+            if (source.status === "draft") {
+              return yield* new InvalidState({
+                entity: "Quote",
+                key: quoteKey(source),
+                message: "A draft is changed in place; requote a quote once it has been sent",
+              });
+            }
+            const reason = [REQUOTE_REASON[input.reason], input.detail?.trim()]
+              .filter(Boolean)
+              .join(": ");
+            const { ctx } = yield* setup.context();
+            const created = yield* insertQuote({
+              quoteType: source.quoteType as QuoteTypeId,
+              customerCode: source.customerCode,
+              contactId: source.contactId,
+              title: source.title,
+              validDays: source.validDays,
+              customerNotes: source.customerNotes,
+              internalNotes: source.internalNotes,
+              notesDoc: Array.isArray(source.notesDoc)
+                ? (source.notesDoc as ReadonlyArray<QuoteNoteBlock>)
+                : [],
+            });
+            // "As sent": the sent prices become manual prices, so today's calculated price
+            // shows beneath each one. "Today": priced afresh.
+            const overrides: Record<string, number> =
+              input.prices === "as_sent"
+                ? Object.fromEntries(
+                    breaks.map((b) => [String(Math.round(b.quantity * 100) / 100), b.unitPrice]),
+                  )
+                : {};
+            yield* price(
+              created.id,
+              source.quoteType as QuoteTypeId,
+              source.inputs,
+              overrides,
+              ctx,
+            );
+            yield* sql`
+              UPDATE quotes
+              SET requote_of_id = ${source.id}, family_id = ${source.familyId ?? source.id},
+                  requote_reason = ${reason}
+              WHERE id = ${created.id}
+            `.pipe(Effect.orDie);
+            const [made] = yield* sql`SELECT reference FROM quotes WHERE id = ${created.id}`.pipe(
+              Effect.flatMap(decodeReferences),
+              Effect.orDie,
+            );
+            yield* event(
+              created.id,
+              "created",
+              `New version of quote ${source.reference}${reason ? `: ${reason}` : ""}`,
+            );
+            yield* touch(source.id);
+            yield* event(
+              source.id,
+              "requoted",
+              `Requoted as ${made!.reference}${reason ? `: ${reason}` : ""}`,
+            );
+            return created.quoteNo;
+          }),
+        );
+        return yield* get(newNo).pipe(Effect.orDie);
       });
 
       const setStatus = Effect.fn("QuoteRepo.setStatus")(function* (input: {
@@ -1097,6 +1347,8 @@ export class QuoteRepo extends Context.Service<
         save,
         duplicate,
         remove,
+        send,
+        requote,
         setStatus,
         submit,
         withdraw,

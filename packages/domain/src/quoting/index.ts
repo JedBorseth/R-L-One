@@ -1,5 +1,5 @@
 import type { QuoteTypeId } from "../Quote.ts";
-import { emptyResult } from "./common.ts";
+import { applyMinimumPerBreak, emptyResult } from "./common.ts";
 import {
   diecutEngine,
   padEngine,
@@ -92,7 +92,7 @@ export const runQuote = (id: QuoteTypeId, rawInputs: unknown, ctx: QuotingContex
   }
   let result: CalcResult;
   try {
-    result = engine.calc(inputs, ctx);
+    result = applyMinimumPerBreak(engine.calc(inputs, ctx), ctx.settings.minBreakValue);
   } catch (e) {
     result = emptyResult(`Could not price this quote: ${String(e)}`);
   }
