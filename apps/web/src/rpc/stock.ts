@@ -1,3 +1,4 @@
+import type { StockPartKind } from "@rl-one/domain";
 import { RlOneClient } from "@/rpc-client";
 
 /**
@@ -10,6 +11,10 @@ const keys = { reactivityKeys: [stockKey] };
 
 /** Every active part with its stock figures (one 500-row page covers RL's parts list). */
 export const stockPartsAtom = RlOneClient.query("listParts", { limit: 500 }, keys);
+
+/** Active parts of one kind, for choosing where to transfer stock. */
+export const partsOfKindAtom = (kind: StockPartKind) =>
+  RlOneClient.query("listParts", { kind, limit: 500 }, keys);
 
 /** Today's valuation, for the value of each part and the total. */
 export const stockValuationAtom = RlOneClient.query("stockValuation", {}, keys);
@@ -24,9 +29,12 @@ export const openPalletsAtom = RlOneClient.query("listPallets", { limit: 500 }, 
 export const partPalletsAtom = (partId: number) =>
   RlOneClient.query("listPallets", { partId, limit: 500 }, keys);
 
+/** One part with its open pallets. */
+export const partDetailAtom = (id: number) => RlOneClient.query("getPart", { id }, keys);
+
 /** The latest movements of one part, newest first. */
-export const partMovementsAtom = (partId: number) =>
-  RlOneClient.query("listStockMovements", { partId, limit: 30 }, keys);
+export const partMovementsAtom = (partId: number, limit = 30) =>
+  RlOneClient.query("listStockMovements", { partId, limit }, keys);
 
 /** Customers, to show names next to account codes. */
 export const stockCustomersAtom = RlOneClient.query("listCustomers", { limit: 500 });
@@ -35,4 +43,21 @@ export const stockCustomersAtom = RlOneClient.query("listCustomers", { limit: 50
 export const reasonCodesAtom = RlOneClient.query("listReferenceCodes", { kind: "reason" });
 export const locationCodesAtom = RlOneClient.query("listReferenceCodes", { kind: "location" });
 
+/** Units for the part form. */
+export const unitCodesAtom = RlOneClient.query("listReferenceCodes", { kind: "unit" });
+
+/** Board grades, for a new board part. */
+export const stockMaterialsAtom = RlOneClient.query("listMaterials", {});
+
+/** Open and in-progress jobs a pallet can be allocated to. */
+export const allocatableJobsAtom = RlOneClient.query(
+  "listWorksOrders",
+  { outstandingOnly: true, limit: 500 },
+  keys,
+);
+
 export const adjustStockAtom = RlOneClient.mutation("adjustStock");
+export const transferStockAtom = RlOneClient.mutation("transferStock");
+export const allocatePalletAtom = RlOneClient.mutation("allocatePallet");
+export const createPartAtom = RlOneClient.mutation("createPart");
+export const updatePartAtom = RlOneClient.mutation("updatePart");

@@ -7,6 +7,7 @@ import {
   LayersIcon,
   PackageIcon,
   PackageOpenIcon,
+  PlusIcon,
   SlidersHorizontalIcon,
 } from "lucide-react";
 import { type ReactNode, useMemo, useRef, useState } from "react";
@@ -30,6 +31,7 @@ import {
 } from "@/components/data-table/data-table";
 import { createDataTableColumns } from "@/components/data-table/features";
 import { AdjustStockDialog } from "@/components/stock/adjust-stock-dialog";
+import { AllocatePalletDialog } from "@/components/stock/allocate-pallet-dialog";
 import { BelowMinimumList } from "@/components/stock/below-minimum";
 import {
   buildStockRows,
@@ -38,7 +40,9 @@ import {
   levelTones,
   type StockRow,
 } from "@/components/stock/model";
+import { PartFormDialog, type PartFormMode } from "@/components/stock/part-form-dialog";
 import { PartSheet } from "@/components/stock/part-sheet";
+import { TransferStockDialog } from "@/components/stock/transfer-stock-dialog";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import {
@@ -67,16 +71,28 @@ function StockPage() {
   );
 }
 
-function Header({ onAdjust }: { readonly onAdjust?: (() => void) | undefined }) {
+function Header({
+  onAdjust,
+  onNewPart,
+}: {
+  readonly onAdjust?: (() => void) | undefined;
+  readonly onNewPart?: (() => void) | undefined;
+}) {
   return (
     <PageHeader
       title="Stock"
       description="Finished goods, board and stocked items on every open pallet."
       actions={
-        <Button onClick={onAdjust} disabled={!onAdjust}>
-          <SlidersHorizontalIcon />
-          Adjust stock
-        </Button>
+        <>
+          <Button variant="outline" onClick={onNewPart} disabled={!onNewPart}>
+            <PlusIcon />
+            New part
+          </Button>
+          <Button onClick={onAdjust} disabled={!onAdjust}>
+            <SlidersHorizontalIcon />
+            Adjust stock
+          </Button>
+        </>
       }
     />
   );
@@ -248,6 +264,9 @@ function StockScreen() {
 
   const [openPartId, setOpenPartId] = useState<number | null>(null);
   const [adjusting, setAdjusting] = useState<{ part: StockRow | null } | null>(null);
+  const [transferring, setTransferring] = useState<StockRow | null>(null);
+  const [allocating, setAllocating] = useState<StockRow | null>(null);
+  const [partForm, setPartForm] = useState<PartFormMode | null>(null);
   const tableRef = useRef<HTMLDivElement>(null);
 
   // Look the open part up in the latest rows, so the sheet shows fresh figures after an adjustment.
@@ -260,7 +279,10 @@ function StockScreen() {
 
   return (
     <Page>
-      <Header onAdjust={rows ? () => setAdjusting({ part: null }) : undefined} />
+      <Header
+        onAdjust={rows ? () => setAdjusting({ part: null }) : undefined}
+        onNewPart={() => setPartForm({ kind: "new" })}
+      />
 
       <StockStats
         rows={rows}
@@ -329,13 +351,31 @@ function StockScreen() {
       <PartSheet
         row={openRow}
         onOpenChange={(open) => !open && setOpenPartId(null)}
-        onAdjust={(row) => setAdjusting({ part: row })}
+        actions={{
+          onAdjust: (row) => setAdjusting({ part: row }),
+          onTransfer: setTransferring,
+          onAllocate: setAllocating,
+          onEdit: (row) => setPartForm({ kind: "edit", part: row.part }),
+        }}
       />
       <AdjustStockDialog
         open={adjusting !== null}
         onOpenChange={(open) => !open && setAdjusting(null)}
         rows={rows ?? []}
         part={adjusting?.part ?? null}
+      />
+      <TransferStockDialog
+        part={transferring}
+        onOpenChange={(open) => !open && setTransferring(null)}
+      />
+      <AllocatePalletDialog
+        part={allocating}
+        onOpenChange={(open) => !open && setAllocating(null)}
+      />
+      <PartFormDialog
+        mode={partForm}
+        onOpenChange={(open) => !open && setPartForm(null)}
+        onCreated={(part) => setOpenPartId(part.id)}
       />
     </Page>
   );

@@ -1,0 +1,430 @@
+import { useAtomSet, useAtomValue } from "@effect/atom-react";
+import type { StockPart } from "@rl-one/domain";
+import { parseInches } from "@rl-one/domain/quoting";
+import * as Exit from "effect/Exit";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
+import * as Schema from "effect/Schema";
+import { LayersIcon, PackageIcon } from "lucide-react";
+import { useState } from "react";
+import { toast } from "sonner";
+import { useAppForm } from "@/components/form";
+import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import { Field, FieldLabel } from "@/components/ui/field";
+import { Label } from "@/components/ui/label";
+import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
+import {
+  createPartAtom,
+  stockKey,
+  stockMaterialsAtom,
+  unitCodesAtom,
+  updatePartAtom,
+} from "@/rpc/stock";
+import { FormAlert } from "./form-alert";
+import { mutationErrorMessage } from "./rpc-errors";
+
+/** Opens the form for a new part, or for editing an existing one. */
+export type PartFormMode =
+  | { readonly kind: "new" }
+  | { readonly kind: "edit"; readonly part: StockPart };
+
+const optionalAmount = Schema.UndefinedOr(
+  Schema.Number.check(Schema.isGreaterThanOrEqualTo(0, { message: "Enter 0 or more" })),
+);
+
+const PartFormSchema = Schema.Struct({
+  kind: Schema.Literals(["board", "other"]),
+  partNo: Schema.String.check(Schema.isMaxLength(40, { message: "Keep it under 40 characters" })),
+  description: Schema.String,
+  materialId: Schema.String,
+  deckle: Schema.String,
+  chop: Schema.String,
+  unitCode: Schema.String,
+  isStockBoard: Schema.Boolean,
+  sheetCost: optionalAmount,
+  minStock: optionalAmount,
+  reorderLevel: optionalAmount,
+  active: Schema.Boolean,
+});
+
+interface PartFormValues {
+  kind: "board" | "other";
+  partNo: string;
+  description: string;
+  materialId: string;
+  deckle: string;
+  chop: string;
+  unitCode: string;
+  isStockBoard: boolean;
+  sheetCost: number | undefined;
+  minStock: number | undefined;
+  reorderLevel: number | undefined;
+  active: boolean;
+}
+
+/** A sheet size typed in inches ("48 1/2", "48.5") as sixteenths; null when unreadable. */
+const toSixteenths = (text: string): number | null => {
+  const inches = parseInches(text);
+  return Number.isFinite(inches) && inches > 0 ? Math.round(inches * 16) : null;
+};
+
+/**
+ * Adds a board size or a stocked item, or edits a part's description, unit, cost and stock
+ * levels. Finished parts come from sales orders, so they are edited here but not added.
+ */
+export function PartFormDialog({
+  mode,
+  onOpenChange,
+  onCreated,
+}: {
+  /** `null` closes the dialog. */
+  readonly mode: PartFormMode | null;
+  readonly onOpenChange: (open: boolean) => void;
+  readonly onCreated?: (part: StockPart) => void;
+}) {
+  return (
+    <Dialog open={mode !== null} onOpenChange={onOpenChange}>
+      <DialogContent className="gap-0 p-0 sm:max-w-[520px]">
+        {mode && (
+          <PartFormBody mode={mode} onDone={() => onOpenChange(false)} onCreated={onCreated} />
+        )}
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+function PartFormBody({
+  mode,
+  onDone,
+  onCreated,
+}: {
+  readonly mode: PartFormMode;
+  readonly onDone: () => void;
+  readonly onCreated?: ((part: StockPart) => void) | undefined;
+}) {
+  const create = useAtomSet(createPartAtom, { mode: "promiseExit" });
+  const update = useAtomSet(updatePartAtom, { mode: "promiseExit" });
+  const [serverError, setServerError] = useState<string | null>(null);
+  const editing = mode.kind === "edit" ? mode.part : null;
+
+  const defaultValues: PartFormValues = {
+    kind: editing?.kind === "board" ? "board" : "other",
+    partNo: editing?.partNo ?? "",
+    description: editing?.description ?? "",
+    materialId: "",
+    deckle: "",
+    chop: "",
+    unitCode: editing?.unitCode ?? "",
+    isStockBoard: editing?.isStockBoard ?? false,
+    sheetCost: editing?.sheetCost,
+    minStock: editing?.minStock,
+    reorderLevel: editing?.reorderLevel,
+    active: editing?.active ?? true,
+  };
+
+  const form = usePartForm(defaultValues, async (value) => {
+    setServerError(null);
+    const amounts = {
+      ...(value.sheetCost !== undefined ? { sheetCost: value.sheetCost } : {}),
+      ...(value.minStock !== undefined ? { minStock: value.minStock } : {}),
+      ...(value.reorderLevel !== undefined ? { reorderLevel: value.reorderLevel } : {}),
+      ...(value.unitCode && value.unitCode !== editing?.unitCode
+        ? { unitCode: value.unitCode }
+        : {}),
+    };
+    if (editing) {
+      const exit = await update({
+        payload: {
+          id: editing.id,
+          description: value.description.trim(),
+          isStockBoard: value.isStockBoard,
+          active: value.active,
+          ...amounts,
+        },
+        reactivityKeys: [stockKey],
+      });
+      if (Exit.isSuccess(exit)) {
+        toast.success(`Saved ${exit.value.partNo}`);
+        onDone();
+      } else {
+        setServerError(mutationErrorMessage(exit.cause));
+      }
+      return;
+    }
+
+    const partNo = value.partNo.trim();
+    const description = value.description.trim();
+    let board = {};
+    if (value.kind === "board") {
+      const deckle16ths = toSixteenths(value.deckle);
+      const chop16ths = toSixteenths(value.chop);
+      if (!value.materialId) return setServerError("Choose the board grade.");
+      if (deckle16ths === null) return setServerError("Enter the deckle in inches, e.g. 48 1/2.");
+      if (chop16ths === null) return setServerError("Enter the chop in inches, e.g. 62 3/4.");
+      board = { materialId: Number(value.materialId), deckle16ths, chop16ths };
+    } else if (partNo === "") {
+      return setServerError("Enter a part number.");
+    }
+    const exit = await create({
+      payload: {
+        kind: value.kind,
+        isStockBoard: value.kind === "board" && value.isStockBoard,
+        ...(partNo ? { partNo } : {}),
+        ...(description ? { description } : {}),
+        ...board,
+        ...amounts,
+      },
+      reactivityKeys: [stockKey],
+    });
+    if (Exit.isSuccess(exit)) {
+      toast.success(`Added ${exit.value.partNo}`);
+      onDone();
+      onCreated?.(exit.value);
+    } else {
+      setServerError(mutationErrorMessage(exit.cause));
+    }
+  });
+
+  return (
+    <form
+      onSubmit={(e) => {
+        e.preventDefault();
+        void form.handleSubmit();
+      }}
+    >
+      <DialogHeader className="border-b px-6 pt-6 pb-4">
+        <DialogTitle>{editing ? "Edit part" : "New part"}</DialogTitle>
+        <DialogDescription>
+          {editing ? (
+            <>
+              <span className="font-mono">{editing.partNo}</span>: description, unit, cost and the
+              stock levels that drive re-ordering.
+            </>
+          ) : (
+            "A board size or a stocked item. Finished parts are added when their spec is ordered."
+          )}
+        </DialogDescription>
+      </DialogHeader>
+
+      <div className="grid gap-5 px-6 py-5">
+        {!editing && (
+          <form.Field name="kind">
+            {(field) => (
+              <Field>
+                <FieldLabel>Type</FieldLabel>
+                <ToggleGroup
+                  type="single"
+                  variant="outline"
+                  className="w-full"
+                  value={field.state.value}
+                  onValueChange={(v) => {
+                    if (v !== "board" && v !== "other") return;
+                    field.handleChange(v);
+                    form.setFieldValue("isStockBoard", v === "board");
+                  }}
+                >
+                  <ToggleGroupItem value="board" className="flex-1" aria-label="Board">
+                    <LayersIcon />
+                    Board
+                  </ToggleGroupItem>
+                  <ToggleGroupItem value="other" className="flex-1" aria-label="Other item">
+                    <PackageIcon />
+                    Other item
+                  </ToggleGroupItem>
+                </ToggleGroup>
+              </Field>
+            )}
+          </form.Field>
+        )}
+
+        <form.Subscribe selector={(s) => s.values.kind}>
+          {(kind) =>
+            !editing && kind === "board" ? (
+              <>
+                <MaterialField form={form} />
+                <div className="grid gap-5 sm:grid-cols-2">
+                  <form.AppField name="deckle">
+                    {(f) => (
+                      <f.TextField label="Deckle (in)" placeholder="48 1/2" inputMode="decimal" />
+                    )}
+                  </form.AppField>
+                  <form.AppField name="chop">
+                    {(f) => (
+                      <f.TextField label="Chop (in)" placeholder="62 3/4" inputMode="decimal" />
+                    )}
+                  </form.AppField>
+                </div>
+                <form.AppField name="partNo">
+                  {(f) => (
+                    <f.TextField
+                      label="Part no."
+                      description="Leave blank to number it from the grade and size."
+                    />
+                  )}
+                </form.AppField>
+              </>
+            ) : !editing ? (
+              <form.AppField name="partNo">
+                {(f) => <f.TextField label="Part no." placeholder="e.g. TAPE-48" />}
+              </form.AppField>
+            ) : null
+          }
+        </form.Subscribe>
+
+        <form.AppField name="description">
+          {(f) => <f.TextField label="Description" />}
+        </form.AppField>
+
+        <div className="grid gap-5 sm:grid-cols-2">
+          <UnitField form={form} />
+          <form.Subscribe selector={(s) => s.values.kind}>
+            {(kind) => (
+              <form.AppField name="sheetCost">
+                {(f) => (
+                  <f.NumberField
+                    label={kind === "board" ? "Cost per sheet" : "Unit cost"}
+                    min={0}
+                    step="any"
+                    placeholder="0.00"
+                  />
+                )}
+              </form.AppField>
+            )}
+          </form.Subscribe>
+          <form.AppField name="minStock">
+            {(f) => <f.NumberField label="Minimum stock" min={0} step="any" placeholder="0" />}
+          </form.AppField>
+          <form.AppField name="reorderLevel">
+            {(f) => <f.NumberField label="Re-order level" min={0} step="any" placeholder="0" />}
+          </form.AppField>
+        </div>
+
+        <div className="grid gap-3">
+          <form.Subscribe selector={(s) => s.values.kind}>
+            {(kind) =>
+              kind === "board" ? (
+                <form.Field name="isStockBoard">
+                  {(field) => (
+                    <CheckRow
+                      id="part-stock-board"
+                      label="Stock board size"
+                      hint="Kept in stock for any job, not bought for one."
+                      checked={field.state.value}
+                      onChange={field.handleChange}
+                    />
+                  )}
+                </form.Field>
+              ) : null
+            }
+          </form.Subscribe>
+          {editing && (
+            <form.Field name="active">
+              {(field) => (
+                <CheckRow
+                  id="part-active"
+                  label="Active"
+                  hint="Inactive parts drop out of the stock list and pickers."
+                  checked={field.state.value}
+                  onChange={field.handleChange}
+                />
+              )}
+            </form.Field>
+          )}
+        </div>
+
+        <FormAlert message={serverError} />
+      </div>
+
+      <DialogFooter className="bg-muted/30 border-t px-6 py-4">
+        <Button type="button" variant="ghost" onClick={onDone}>
+          Cancel
+        </Button>
+        <form.AppForm>
+          <form.SubmitButton>{editing ? "Save part" : "Add part"}</form.SubmitButton>
+        </form.AppForm>
+      </DialogFooter>
+    </form>
+  );
+}
+
+function usePartForm(
+  defaultValues: PartFormValues,
+  onSubmit: (value: PartFormValues) => Promise<void>,
+) {
+  return useAppForm({
+    defaultValues,
+    validators: { onChange: Schema.toStandardSchemaV1(PartFormSchema) },
+    onSubmit: ({ value }) => onSubmit(value),
+  });
+}
+
+type PartForm = ReturnType<typeof usePartForm>;
+
+function MaterialField({ form }: { readonly form: PartForm }) {
+  const materials = AsyncResult.getOrElse(useAtomValue(stockMaterialsAtom), () => []);
+  return (
+    <form.AppField name="materialId">
+      {(f) => (
+        <f.SelectField
+          label="Grade"
+          placeholder={materials.length === 0 ? "No board grades set up" : "Choose a grade"}
+          options={materials.map((m) => ({
+            value: String(m.id),
+            label: m.description ? `${m.grade} · ${m.description}` : m.grade,
+          }))}
+        />
+      )}
+    </form.AppField>
+  );
+}
+
+function UnitField({ form }: { readonly form: PartForm }) {
+  const units = AsyncResult.getOrElse(useAtomValue(unitCodesAtom), () => []);
+  if (units.length === 0) return null;
+  return (
+    <form.AppField name="unitCode">
+      {(f) => (
+        <f.SelectField
+          label="Unit"
+          placeholder="Each"
+          options={units.map((u) => ({
+            value: u.code,
+            label: u.description ? `${u.code} · ${u.description}` : u.code,
+          }))}
+        />
+      )}
+    </form.AppField>
+  );
+}
+
+function CheckRow({
+  id,
+  label,
+  hint,
+  checked,
+  onChange,
+}: {
+  readonly id: string;
+  readonly label: string;
+  readonly hint: string;
+  readonly checked: boolean;
+  readonly onChange: (checked: boolean) => void;
+}) {
+  return (
+    <div className="flex items-start gap-3">
+      <Checkbox id={id} checked={checked} onCheckedChange={(v) => onChange(v === true)} />
+      <div className="grid gap-0.5">
+        <Label htmlFor={id}>{label}</Label>
+        <p className="text-muted-foreground text-xs">{hint}</p>
+      </div>
+    </div>
+  );
+}

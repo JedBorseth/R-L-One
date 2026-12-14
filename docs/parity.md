@@ -13,8 +13,8 @@ staff screen), `e2e` (a browser test), `done` (browser-tested with no gaps left)
 | --- | ---: | ---: |
 | In scope (not `wont-build`) | 192 of 192 | |
 | Has an API | 90 | 47% |
-| Has a screen | 83 | 43% |
-| Browser-tested | 71 | 37% |
+| Has a screen | 84 | 44% |
+| Browser-tested | 72 | 38% |
 | Done | 13 | 7% |
 
 Plans: `phase-1` 89, `later` 98, `open` 5, `wont-build` 0.
@@ -128,7 +128,7 @@ Plans: `phase-1` 89, `later` 98, `open` 5, `wont-build` 0.
 
 | Program | Menu label | Plan | Level | RPCs | Gaps / why |
 | --- | --- | --- | --- | ---: | --- |
-| `PCKm007` | Stock Board Prices | `phase-1` | `e2e` | 4 | Board sheet costs are shown but cannot be changed on screen (updatePart is API only).; Changing a stock board's sheet price does not recost the material cost of the specs that use that board (`Recost`).; listParts cannot filter to stock-board sizes only (`isStockBoard`), so a board listing mixes in bespoke job board. |
+| `PCKm007` | Stock Board Prices | `phase-1` | `e2e` | 4 | Changing a stock board's sheet price does not recost the material cost of the specs that use that board (`Recost`).; listParts cannot filter to stock-board sizes only (`isStockBoard`), so a board listing mixes in bespoke job board. |
 | `STKm003` | Units | `phase-1` | `e2e` | 3 | A unit's type cannot be Volume or Pcent: `unitType` only allows quantity, measure, weight and pallet. |
 | `PCKm041` | Warehouses | `phase-1` | `e2e` | 3 | The default-warehouse flag (`defaultwarehouse`) is not a typed attribute, and nothing keeps exactly one warehouse as the default (left for later). |
 | `PCKm021` | Stock Locations | `phase-1` | `done` | 3 |  |
@@ -140,8 +140,8 @@ Plans: `phase-1` 89, `later` 98, `open` 5, `wont-build` 0.
 | `PCKp029` | Finished Parts Stocktake Valuation | `later` | `none` | 0 | Stocktakes (count sheets, entry, import, valuations) are left for later (docs/api-phase-1.md, Purchasing and stock). |
 | `PCKp030` | Material Stocktake Valuation | `later` | `none` | 0 | Stocktakes (count sheets, entry, import, valuations) are left for later (docs/api-phase-1.md, Purchasing and stock). |
 | `PCKp021` | Material Stocktake | `later` | `none` | 0 | Stocktakes (count sheets, entry, import, valuations) are left for later (docs/api-phase-1.md, Purchasing and stock). |
-| `PCKt010` | Adjust Pallet Stock | `phase-1` | `e2e` | 5 | Adjusting shared stock (board and bought-in parts) needs no explicit confirmation or approval.; Several pallets (number of pallets x quantity) cannot be added, or several pallet rows adjusted, in one atomic call with one reason.; A pallet added by adjustment cannot be given a reference (`refno`) or a works order (`orderno`). |
-| `PCKt012` | Transfer Spec Stock | `phase-1` | `api` | 1 |  |
+| `PCKt010` | Adjust Pallet Stock | `phase-1` | `e2e` | 6 | Adjusting shared stock (board and bought-in parts) needs no explicit confirmation or approval.; Several pallets (number of pallets x quantity) cannot be added, or several pallet rows adjusted, in one atomic call with one reason.; A pallet added by adjustment cannot be given a reference (`refno`) or a works order (`orderno`) in the same step; it is allocated to a job afterwards. |
+| `PCKt012` | Transfer Spec Stock | `phase-1` | `e2e` | 1 | The new pallet takes the source pallet's location; another location or warehouse cannot be chosen for it (`location`, `warehousecode`). |
 | `PCKs007` | Enter Stock Take | `later` | `none` | 0 | Stocktakes (count sheets, entry, import, valuations) are left for later (docs/api-phase-1.md, Purchasing and stock). |
 | `PCKs028` | Import Stock Take | `later` | `none` | 0 | Stocktakes (count sheets, entry, import, valuations) are left for later (docs/api-phase-1.md, Purchasing and stock). |
 | `PCKt019` | Transfer Customer Location Stock | `later` | `none` | 0 | Multi-warehouse and customer location stock are left for later (docs/api-phase-1.md, Purchasing and stock). |

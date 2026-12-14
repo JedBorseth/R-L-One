@@ -1,7 +1,13 @@
 import { useAtomValue } from "@effect/atom-react";
 import type { StockMovement, StockPallet } from "@rl-one/domain";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
-import { ArrowLeftRightIcon, LayersIcon, SlidersHorizontalIcon } from "lucide-react";
+import {
+  ArrowLeftRightIcon,
+  LayersIcon,
+  LinkIcon,
+  PencilIcon,
+  SlidersHorizontalIcon,
+} from "lucide-react";
 import type { ReactNode } from "react";
 import { Code, EmptyMessage, StatusBadge } from "@/components/app/page";
 import { Button } from "@/components/ui/button";
@@ -19,15 +25,23 @@ import { cn } from "@/lib/utils";
 import { partMovementsAtom, partPalletsAtom } from "@/rpc/stock";
 import { kindLabels, levelLabels, levelTones, movementLabels, type StockRow } from "./model";
 
+/** What can be done to the part from its sheet. */
+export interface PartActions {
+  readonly onAdjust: (row: StockRow) => void;
+  readonly onTransfer: (row: StockRow) => void;
+  readonly onAllocate: (row: StockRow) => void;
+  readonly onEdit: (row: StockRow) => void;
+}
+
 /** A part's pallets and latest movements, opened from a row of the stock list. */
 export function PartSheet({
   row,
   onOpenChange,
-  onAdjust,
+  actions,
 }: {
   readonly row: StockRow | null;
   readonly onOpenChange: (open: boolean) => void;
-  readonly onAdjust: (row: StockRow) => void;
+  readonly actions: PartActions;
 }) {
   return (
     <Sheet open={row !== null} onOpenChange={onOpenChange}>
@@ -35,7 +49,7 @@ export function PartSheet({
         className="w-full gap-0 p-0 sm:max-w-xl"
         onOpenAutoFocus={(e) => e.preventDefault()}
       >
-        {row && <PartSheetBody row={row} onAdjust={onAdjust} />}
+        {row && <PartSheetBody row={row} actions={actions} />}
       </SheetContent>
     </Sheet>
   );
@@ -43,10 +57,10 @@ export function PartSheet({
 
 function PartSheetBody({
   row,
-  onAdjust,
+  actions,
 }: {
   readonly row: StockRow;
-  readonly onAdjust: (row: StockRow) => void;
+  readonly actions: PartActions;
 }) {
   return (
     <>
@@ -69,10 +83,32 @@ function PartSheetBody({
             )}
           </SheetDescription>
         </div>
-        <div>
-          <Button size="sm" variant="outline" onClick={() => onAdjust(row)}>
+        <div className="flex flex-wrap gap-2">
+          <Button size="sm" variant="outline" onClick={() => actions.onAdjust(row)}>
             <SlidersHorizontalIcon />
             Adjust stock
+          </Button>
+          <Button
+            size="sm"
+            variant="outline"
+            onClick={() => actions.onTransfer(row)}
+            disabled={row.free <= 0}
+          >
+            <ArrowLeftRightIcon />
+            Transfer
+          </Button>
+          <Button
+            size="sm"
+            variant="outline"
+            onClick={() => actions.onAllocate(row)}
+            disabled={row.physical <= 0}
+          >
+            <LinkIcon />
+            Allocate
+          </Button>
+          <Button size="sm" variant="ghost" onClick={() => actions.onEdit(row)}>
+            <PencilIcon />
+            Edit part
           </Button>
         </div>
       </SheetHeader>
