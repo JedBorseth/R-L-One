@@ -23,6 +23,10 @@ import { jobSheetQuery } from "@/rpc/production";
  * with the pallet id as a Code 128 barcode, the customer, the product and its size, the job
  * and order, the quantity on the pallet and the date it was made. The pallet's quantity is
  * what is on it now (less anything despatched or issued since).
+ *
+ * A blind label is for goods shipped without RL Packaging's name (a customer reselling them,
+ * or shipping them on to its own customer): it leaves off RL Packaging and RL Packaging's own
+ * references (part, job and order numbers) and keeps the customer's.
  */
 
 export function PalletLabel({
@@ -30,12 +34,15 @@ export function PalletLabel({
   pallet,
   index,
   count,
+  blind = false,
 }: {
   readonly sheet: JobSheet;
   readonly pallet: WorksOrderPallet;
   /** 1-based position of this pallet among the job's pallets. */
   readonly index: number;
   readonly count: number;
+  /** Leave off RL Packaging's name and its own references. */
+  readonly blind?: boolean;
 }) {
   const dims = [sheet.length16ths, sheet.width16ths, sheet.depth16ths];
   const hasSize = dims.some((d) => d > 0);
@@ -45,7 +52,9 @@ export function PalletLabel({
       className="print-document bg-card text-card-foreground shadow-card flex h-[6in] w-[4in] shrink-0 flex-col gap-2 overflow-hidden rounded-md p-[0.2in] text-[11px] leading-tight print:rounded-none print:shadow-none"
     >
       <header className="flex items-start justify-between border-b-2 border-foreground pb-1">
-        <div className="text-sm font-bold tracking-[0.06em] uppercase">RL Packaging</div>
+        <div className="text-sm font-bold tracking-[0.06em] uppercase">
+          {blind ? "" : "RL Packaging"}
+        </div>
         <div className="text-right text-[10px]">
           Pallet {index} of {count}
         </div>
@@ -72,18 +81,22 @@ export function PalletLabel({
           </div>
         )}
         <div className="mt-0.5 grid grid-cols-2 gap-x-2">
-          <Field label="Part" value={pallet.partNo} mono />
+          {!blind && <Field label="Part" value={pallet.partNo} mono />}
           <Field label="Customer ref" value={sheet.customerRef || "—"} />
         </div>
       </section>
 
       <section className="grid grid-cols-2 gap-x-2 gap-y-1">
-        <Field label="Job" value={String(sheet.woNo)} mono />
-        <Field
-          label="Order"
-          value={sheet.orderNo !== null ? `${sheet.orderNo}/${sheet.lineNo}` : "Stock"}
-          mono
-        />
+        {!blind && (
+          <>
+            <Field label="Job" value={String(sheet.woNo)} mono />
+            <Field
+              label="Order"
+              value={sheet.orderNo !== null ? `${sheet.orderNo}/${sheet.lineNo}` : "Stock"}
+              mono
+            />
+          </>
+        )}
         <Field label="Customer PO" value={sheet.customerPo || "—"} />
         <Field label="Made" value={formatDate(pallet.createdAt)} />
       </section>
@@ -99,7 +112,7 @@ export function PalletLabel({
 
       <div className="mt-auto flex flex-col items-center">
         <Barcode value={String(pallet.palletId)} className="h-[1.1in] w-full" height={60} />
-        <div className="text-muted-foreground text-[9px]">Pallet id</div>
+        <div className="text-muted-foreground text-[9px]">{blind ? "Pallet" : "Pallet id"}</div>
       </div>
     </article>
   );
@@ -127,10 +140,12 @@ export function PalletLabels({
   sheet,
   pallets,
   copies,
+  blind = false,
 }: {
   readonly sheet: JobSheet;
   readonly pallets: ReadonlyArray<WorksOrderPallet>;
   readonly copies: number;
+  readonly blind?: boolean;
 }) {
   const all = sheet.pallets;
   const labels = pallets.flatMap((p) =>
@@ -145,6 +160,7 @@ export function PalletLabels({
             pallet={pallet}
             index={all.findIndex((p) => p.palletId === pallet.palletId) + 1}
             count={all.length}
+            blind={blind}
           />
           {i < labels.length - 1 && <div className="print-page-break hidden print:block" />}
         </Fragment>
@@ -160,7 +176,15 @@ export const MAX_COPIES = 4;
  * The pallet label page for one job: pick the pallets (those with stock on them, by default
  * all of them) and how many copies of each, then print one 4 x 6 label a page.
  */
-export function PalletLabelsPrint({ woNo }: { readonly woNo: number }) {
+export function PalletLabelsPrint({
+  woNo,
+  blind,
+  onBlindChange,
+}: {
+  readonly woNo: number;
+  readonly blind: boolean;
+  readonly onBlindChange: (blind: boolean) => void;
+}) {
   const result = useAtomValue(jobSheetQuery(woNo));
   const back = <BackToJob woNo={woNo} />;
   const title = `Pallet labels for job ${woNo}`;
@@ -200,6 +224,10 @@ export function PalletLabelsPrint({ woNo }: { readonly woNo: number }) {
       actions={
         onHand.length > 0 && (
           <>
+            <Label className="text-sm font-normal">
+              <Checkbox checked={blind} onCheckedChange={(v) => onBlindChange(v === true)} />
+              Blind (no RL Packaging)
+            </Label>
             <Label className="text-sm font-normal">
               Copies of each
               <Input
@@ -257,7 +285,7 @@ export function PalletLabelsPrint({ woNo }: { readonly woNo: number }) {
               ))}
             </ul>
           </fieldset>
-          <PalletLabels sheet={sheet} pallets={chosen} copies={copies} />
+          <PalletLabels sheet={sheet} pallets={chosen} copies={copies} blind={blind} />
         </>
       )}
     </PrintShell>
