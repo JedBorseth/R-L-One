@@ -64,6 +64,34 @@ export const operatorsAtom = RlOneClient.query(
   { reactivityKeys: [keys.referenceCodes] },
 );
 
+/** Why a machine stood: optional on a booking. */
+export const downtimeReasonsAtom = RlOneClient.query(
+  "listReferenceCodes",
+  { kind: "downtime_reason", limit: 500 },
+  { reactivityKeys: [keys.referenceCodes] },
+);
+
+/** Why sheets were scrapped: optional on a booking. */
+export const wasteReasonsAtom = RlOneClient.query(
+  "listReferenceCodes",
+  { kind: "waste_reason", limit: 500 },
+  { reactivityKeys: [keys.referenceCodes] },
+);
+
+/** Open pallets of a part, for picking board to issue. */
+export const partPalletsQuery = (partId: number) =>
+  RlOneClient.query("listPallets", { partId, limit: 100 }, { reactivityKeys: [productionKey] });
+
+/** Open pallets allocated to a job (board bought for it, and its finished stock). */
+export const jobPalletsQuery = (woNo: number) =>
+  RlOneClient.query(
+    "listPallets",
+    { worksOrderNo: woNo, limit: 100 },
+    { reactivityKeys: [productionKey] },
+  );
+
+export const issueMaterialAtom = RlOneClient.mutation("issueMaterial");
+export const completeWorksOrderAtom = RlOneClient.mutation("completeWorksOrder");
 export const bookProductionAtom = RlOneClient.mutation("bookProduction");
 export const bookToStockAtom = RlOneClient.mutation("bookToStock");
 export const markJobSheetPrintedAtom = RlOneClient.mutation("markJobSheetPrinted");

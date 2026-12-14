@@ -34,7 +34,8 @@ const stockJob = Effect.gen(function* () {
   yield* client.planOperation({ operationId: second!.id, plannedOn: day("2033-03-04") });
   const job = yield* client.getWorksOrder({ woNo: created.woNo });
   const op = (code: string) => job.operations.find((o) => o.machineCode === code)!;
-  return { client, customerCode, m1, m2, partId, job, op };
+  const operatorCode = yield* fixtures.referenceCode("operator", "ZZOP1");
+  return { client, customerCode, m1, m2, partId, spec, job, op, operatorCode };
 });
 
 layer(testLayer(ProductionHandlers))("production RPCs", (it) => {
@@ -165,7 +166,7 @@ layer(testLayer(ProductionHandlers))("production RPCs", (it) => {
   it.effect("books production, receives finished stock and corrects bookings", () =>
     Effect.gen(function* () {
       const sql = yield* SqlClient.SqlClient;
-      const { client, m1, job, op, partId } = yield* stockJob;
+      const { client, m1, job, op, partId, operatorCode } = yield* stockJob;
       const key = `zz-${zz()}`;
 
       const booking = yield* client.bookProduction({
@@ -174,12 +175,15 @@ layer(testLayer(ProductionHandlers))("production RPCs", (it) => {
         scrapQty: 10,
         setupHours: 0.5,
         runHours: 1.25,
+        operatorCode,
         idempotencyKey: key,
       });
       expect(booking.goodQty).toBe(600);
+      expect(booking.operatorCode).toBe(operatorCode);
       const retry = yield* client.bookProduction({
         operationId: op(m1).id,
         goodQty: 600,
+        operatorCode,
         idempotencyKey: key,
       });
       expect(retry.id).toBe(booking.id);
@@ -191,7 +195,7 @@ layer(testLayer(ProductionHandlers))("production RPCs", (it) => {
       ]);
 
       const nothing = yield* client
-        .bookProduction({ operationId: op(m1).id, goodQty: 0 })
+        .bookProduction({ operationId: op(m1).id, goodQty: 0, operatorCode })
         .pipe(Effect.flip);
       expect(nothing._tag).toBe("ValidationFailed");
       const badPallets = yield* client
@@ -266,13 +270,14 @@ layer(testLayer(ProductionHandlers))("production RPCs", (it) => {
       expect(completed.completedAt).not.toBeNull();
       expect(completed.operations.every((o) => o.completedAt !== null)).toBe(true);
       const late = yield* client
-        .bookProduction({ operationId: op(m1).id, goodQty: 1 })
+        .bookProduction({ operationId: op(m1).id, goodQty: 1, operatorCode })
         .pipe(Effect.flip);
       expect(late._tag).toBe("InvalidState");
-      const lateReceipt = yield* client
-        .bookToStock({ woNo: job.woNo, quantity: 1 })
-        .pipe(Effect.flip);
-      expect(lateReceipt._tag).toBe("InvalidState");
+      // Finished stock still comes off a complete job; a stock job keeps it on completion.
+      yield* client.bookToStock({ woNo: job.woNo, quantity: 1 });
+      const again2 = yield* client.completeWorksOrder({ woNo: job.woNo });
+      expect(again2.onHandQty).toBe(501);
+      expect(again2.leftovers).toEqual([]);
     }),
   );
 
@@ -339,7 +344,7 @@ layer(testLayer(ProductionHandlers))("production RPCs", (it) => {
 
   it.effect("edits a job's routing and cancels an untouched job", () =>
     Effect.gen(function* () {
-      const { client, m1, job, op } = yield* stockJob;
+      const { client, m1, job, op, operatorCode } = yield* stockJob;
       const m3 = yield* fixtures.machine();
 
       const added = yield* client.addJobOperation({
@@ -369,7 +374,7 @@ layer(testLayer(ProductionHandlers))("production RPCs", (it) => {
       });
       expect([moved.machineCode, moved.setupMinutes]).toEqual([m1, 15]);
 
-      yield* client.bookProduction({ operationId: op(m1).id, goodQty: 5 });
+      yield* client.bookProduction({ operationId: op(m1).id, goodQty: 5, operatorCode });
       const bookedMove = yield* client
         .updateJobOperation({ operationId: op(m1).id, machineCode: m3 })
         .pipe(Effect.flip);
@@ -395,7 +400,11 @@ layer(testLayer(ProductionHandlers))("production RPCs", (it) => {
       const cancelled = yield* fresh.client.cancelWorksOrder({ woNo: fresh.job.woNo });
       expect(cancelled.status).toBe("cancelled");
       const refused = yield* fresh.client
-        .bookProduction({ operationId: fresh.op(fresh.m1).id, goodQty: 1 })
+        .bookProduction({
+          operationId: fresh.op(fresh.m1).id,
+          goodQty: 1,
+          operatorCode: fresh.operatorCode,
+        })
         .pipe(Effect.flip);
       expect(refused._tag).toBe("InvalidState");
     }),

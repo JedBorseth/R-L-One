@@ -84,7 +84,13 @@ export class ProductionBooking extends Schema.Class<ProductionBooking>("Producti
   setupHours: Schema.Number,
   runHours: Schema.Number,
   downHours: Schema.Number,
+  /** A stock-adjustment reason; only on bookings made before the downtime and waste lists. */
   reasonCode: Schema.NullOr(Schema.String),
+  /** Why the machine stood (`downtime_reason` code). */
+  downtimeReasonCode: Schema.NullOr(Schema.String),
+  /** Why sheets were scrapped (`waste_reason` code). */
+  wasteReasonCode: Schema.NullOr(Schema.String),
+  /** Null only on corrections and on bookings made before every booking named one. */
   operatorCode: Schema.NullOr(Schema.String),
   bookedAt: Schema.Date,
   notes: Schema.String,
@@ -122,6 +128,30 @@ export class MaterialIssue extends Schema.Class<MaterialIssue>("MaterialIssue")(
   reversalOf: Schema.NullOr(RowId),
   /** On an issue: quantity still returnable (issued less returns). */
   returnableQty: Schema.Number,
+  /** Sheets of the issue found damaged. On record only: stock moves by `quantity`. */
+  damagedQty: Schema.Number,
+  /** Sheets the pallet was short. On record only. */
+  shortQty: Schema.Number,
+  notes: Schema.String,
+  /** The board issued stands in for the board the job's spec names. */
+  substitute: Schema.Boolean,
+}) {}
+
+export const LeftoverDisposition = Schema.Literals(["waste", "stock"]);
+export type LeftoverDisposition = typeof LeftoverDisposition.Type;
+
+/**
+ * Finished stock still on a job when it was completed with its order line closed: written
+ * off to waste (its cost charged to the order) or released to free stock.
+ */
+export class JobLeftover extends Schema.Class<JobLeftover>("JobLeftover")({
+  id: RowId,
+  palletId: RowId,
+  partNo: Schema.String,
+  quantity: Schema.Number,
+  unitCost: Schema.Number,
+  disposition: LeftoverDisposition,
+  createdAt: Schema.Date,
 }) {}
 
 /** A pallet of finished stock the job produced. */
@@ -180,6 +210,23 @@ export class WorksOrder extends Schema.Class<WorksOrder>("WorksOrder")({
   materialIssues: Schema.Array(MaterialIssue),
   receipts: Schema.Array(JobReceipt),
   pallets: Schema.Array(WorksOrderPallet),
+  leftovers: Schema.Array(JobLeftover),
+  /**
+   * The job's spec names a board (mill or stock sheet), so production cannot be booked
+   * until board is issued. False for bought-in and labour-only jobs, and for jobs brought
+   * over from OrderlineBOX (their board was issued there).
+   */
+  needsBoard: Schema.Boolean,
+  /** The stock sheet the spec names, if any. */
+  boardPartId: Schema.NullOr(RowId),
+  /** Board (and roll) issued to the job, net of returns. */
+  boardIssuedQty: Schema.Number,
+  /** Finished stock of the job's part on pallets allocated to the job. */
+  onHandQty: Schema.Number,
+  /** The order line's status; null for a stock job. */
+  orderLineStatus: Schema.NullOr(Schema.String),
+  /** The order line's quantity still to despatch (0 once closed). */
+  orderLineOutstandingQty: Schema.Number,
 }) {}
 
 // ---------------------------------------------------------------------------------------
@@ -541,8 +588,18 @@ export const BookProductionInput = Schema.Struct({
   setupHours: Schema.optionalKey(NonNegative),
   runHours: Schema.optionalKey(NonNegative),
   downHours: Schema.optionalKey(NonNegative),
-  reasonCode: Schema.optionalKey(Code),
-  operatorCode: Schema.optionalKey(Code),
+  /** Why the machine stood (`downtime_reason`); only with down hours. Optional. */
+  downtimeReasonCode: Schema.optionalKey(Code),
+  /** Why sheets were scrapped (`waste_reason`); only with a scrap quantity. Optional. */
+  wasteReasonCode: Schema.optionalKey(Code),
+  /** Who ran it: every booking names an `operator` code. */
+  operatorCode: Code,
+  /**
+   * Tick the operation complete with this booking. Omitted, the job's last operation
+   * completes itself once its good quantity reaches the planned quantity; `false` keeps it
+   * open. Completing the last operation completes the job.
+   */
+  completeOperation: Schema.optionalKey(Schema.Boolean),
   bookedAt: Schema.optionalKey(Schema.Date),
   notes: Schema.optionalKey(Schema.String),
   /** A retried request with the same key returns the first booking. */
@@ -588,7 +645,18 @@ export type ListBookingsInput = typeof ListBookingsInput.Type;
 export const IssueMaterialInput = Schema.Struct({
   woNo: PositiveInt,
   palletId: RowId,
+  /** Sheets taken off the pallet to the job. */
   quantity: Positive,
+  /** Of those, sheets found damaged (at most `quantity`). */
+  damagedQty: Schema.optionalKey(NonNegative),
+  /** Sheets the pallet was short of what it should hold. */
+  shortQty: Schema.optionalKey(NonNegative),
+  notes: Schema.optionalKey(Schema.String),
+  /**
+   * Issue board other than the board the job's spec names; it is what the job is then
+   * costed with. Required for a board pallet that does not hold the spec's board.
+   */
+  substitute: Schema.optionalKey(Schema.Boolean),
   idempotencyKey: Schema.optionalKey(Schema.NonEmptyString),
 });
 export type IssueMaterialInput = typeof IssueMaterialInput.Type;
@@ -606,6 +674,17 @@ export const CompleteOperationInput = Schema.Struct({
   complete: Schema.optionalKey(Schema.Boolean),
 });
 export type CompleteOperationInput = typeof CompleteOperationInput.Type;
+
+export const CompleteWorksOrderInput = Schema.Struct({
+  woNo: PositiveInt,
+  /**
+   * Where finished stock still on the job goes when its order line closes: `waste` writes
+   * it off with its cost charged to the order (the default the screen offers), `stock`
+   * releases it to free stock. Required when an order's job has stock on hand.
+   */
+  leftover: Schema.optionalKey(LeftoverDisposition),
+});
+export type CompleteWorksOrderInput = typeof CompleteWorksOrderInput.Type;
 
 // ---------------------------------------------------------------------------------------
 // The group
@@ -706,6 +785,10 @@ export class ProductionRpcs extends RpcGroup.make(
     success: WeekCrew,
     error: ValidationFailed,
   }),
+  /**
+   * Book good, scrap and time against an operation. Refused until board is issued to a job
+   * whose spec names one; booking the last operation complete completes the job.
+   */
   Rpc.make("bookProduction", {
     payload: BookProductionInput,
     success: ProductionBooking,
@@ -720,7 +803,10 @@ export class ProductionRpcs extends RpcGroup.make(
     payload: ListBookingsInput,
     success: Schema.Array(ProductionBooking),
   }),
-  /** Put finished goods from a job into stock, on pallets allocated to the job. */
+  /**
+   * Put finished goods from a job into stock, on pallets allocated to the job. Allowed on a
+   * complete job: booking its last operation completes it before the stock comes off.
+   */
   Rpc.make("bookToStock", {
     payload: BookToStockInput,
     success: JobReceipt,
@@ -729,7 +815,7 @@ export class ProductionRpcs extends RpcGroup.make(
   Rpc.make("issueMaterial", {
     payload: IssueMaterialInput,
     success: MaterialIssue,
-    error: Schema.Union([NotFound, InvalidState, InsufficientStock]),
+    error: Schema.Union([NotFound, InvalidState, InsufficientStock, ValidationFailed]),
   }),
   Rpc.make("reverseMaterialIssue", {
     payload: ReverseMaterialIssueInput,
@@ -741,10 +827,15 @@ export class ProductionRpcs extends RpcGroup.make(
     success: JobOperation,
     error: Schema.Union([NotFound, InvalidState]),
   }),
+  /**
+   * Complete the job and tick every operation. An order's job with finished stock on hand
+   * also closes its order line and clears the stock (`leftover`); on a job already complete
+   * (its last operation was booked) that is all it does.
+   */
   Rpc.make("completeWorksOrder", {
-    payload: WoNoPayload,
+    payload: CompleteWorksOrderInput,
     success: WorksOrder,
-    error: Schema.Union([NotFound, InvalidState]),
+    error: Schema.Union([NotFound, InvalidState, ValidationFailed]),
   }),
   Rpc.make("cancelWorksOrder", {
     payload: WoNoPayload,

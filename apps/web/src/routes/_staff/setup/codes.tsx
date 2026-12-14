@@ -60,6 +60,8 @@ const kindLabels: Record<Kind, string> = {
   location: "Stock locations",
   standard_po_note: "Standard PO notes",
   charge_type: "Charge types",
+  downtime_reason: "Downtime reasons",
+  waste_reason: "Waste reasons",
 };
 
 const kindOptions = ReferenceCodeKind.literals

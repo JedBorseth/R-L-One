@@ -104,6 +104,7 @@ const TABLES = [
   "pallets",
   "stock_movements",
   "material_issues",
+  "job_leftovers",
   "despatch_notes",
   "invoices",
   "invoice_lines",

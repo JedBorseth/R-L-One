@@ -31,7 +31,9 @@ export type ReferenceKind =
   | "warehouse"
   | "location"
   | "standard_po_note"
-  | "charge_type";
+  | "charge_type"
+  | "downtime_reason"
+  | "waste_reason";
 
 /** A field to `checkAll`: its name, the code kind, and the code given (if any). */
 export type ReferenceCheck = readonly [

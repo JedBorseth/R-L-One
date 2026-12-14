@@ -53,6 +53,8 @@ export const referenceCodeKinds = [
   "location",
   "standard_po_note",
   "charge_type",
+  "downtime_reason",
+  "waste_reason",
 ] as const;
 
 export const salesOrderStatuses = ["open", "complete", "cancelled"] as const;

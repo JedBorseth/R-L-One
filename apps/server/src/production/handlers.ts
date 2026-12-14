@@ -47,7 +47,7 @@ export const ProductionHandlers = ProductionRpcs.toLayer(
       reverseMaterialIssue: (input) => bookings.reverseIssue(input),
       bookToStock: (input) => bookings.bookToStock(input),
       completeOperation: (input) => jobs.completeOperation(input),
-      completeWorksOrder: ({ woNo }) => jobs.complete(woNo),
+      completeWorksOrder: (input) => jobs.complete(input),
       cancelWorksOrder: ({ woNo }) => jobs.cancel(woNo),
     };
   }),

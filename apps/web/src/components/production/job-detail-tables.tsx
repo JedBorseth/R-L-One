@@ -1,11 +1,12 @@
 import type {
+  JobLeftover,
   JobReceipt,
   MaterialIssue,
   ProductionBooking,
   WorksOrderPallet,
 } from "@rl-one/domain";
 import { CornerDownRightIcon } from "lucide-react";
-import { Code } from "@/components/app/page";
+import { Code, StatusBadge } from "@/components/app/page";
 import { DataTable, DataTableColumnHeader, useDataTable } from "@/components/data-table/data-table";
 import { createDataTableColumns } from "@/components/data-table/features";
 import { formatInteger, formatMoney, formatNumber } from "@/lib/format";
@@ -80,6 +81,28 @@ const bookingColumns = bookingHelper.columns([
     cell: (info) => hours(info.getValue()),
     meta: { label: "Down", align: "right" },
   }),
+  bookingHelper.accessor(
+    (r) =>
+      [r.downtimeReasonCode, r.wasteReasonCode, r.reasonCode].filter((c) => c !== null).join(" · "),
+    {
+      id: "reasons",
+      header: "Reasons",
+      cell: ({ row }) => {
+        const b = row.original;
+        const parts = [
+          b.downtimeReasonCode && `Down: ${b.downtimeReasonCode}`,
+          b.wasteReasonCode && `Waste: ${b.wasteReasonCode}`,
+          b.reasonCode,
+        ].filter(Boolean);
+        return parts.length > 0 ? (
+          <span className="text-xs whitespace-nowrap">{parts.join(" · ")}</span>
+        ) : (
+          "—"
+        );
+      },
+      meta: { label: "Reasons" },
+    },
+  ),
   bookingHelper.accessor((r) => r.operatorCode ?? "", {
     id: "operator",
     header: ({ column }) => <DataTableColumnHeader column={column} title="Operator" />,
@@ -120,7 +143,12 @@ const issueColumns = issueHelper.columns([
   }),
   issueHelper.accessor("partNo", {
     header: ({ column }) => <DataTableColumnHeader column={column} title="Material" />,
-    cell: (info) => <Code>{info.getValue()}</Code>,
+    cell: ({ row }) => (
+      <span className="inline-flex items-center gap-1.5">
+        <Code>{row.original.partNo}</Code>
+        {row.original.substitute && <StatusBadge tone="warning">Substitute</StatusBadge>}
+      </span>
+    ),
     meta: { label: "Material" },
   }),
   issueHelper.accessor("palletId", {
@@ -141,6 +169,25 @@ const issueColumns = issueHelper.columns([
     ),
     meta: { label: "Quantity", align: "right" },
   }),
+  issueHelper.accessor("damagedQty", {
+    header: "Damaged",
+    cell: (info) => qty(info.getValue()),
+    meta: { label: "Damaged", align: "right" },
+  }),
+  issueHelper.accessor("shortQty", {
+    header: "Short",
+    cell: (info) => qty(info.getValue()),
+    meta: { label: "Short", align: "right" },
+  }),
+  issueHelper.accessor("notes", {
+    header: "Notes",
+    cell: (info) => (
+      <span className="text-muted-foreground block max-w-48 truncate">
+        {info.getValue() || "—"}
+      </span>
+    ),
+    meta: { label: "Notes" },
+  }),
 ]);
 
 export function MaterialIssuesTable({ rows }: { readonly rows: ReadonlyArray<MaterialIssue> }) {
@@ -156,7 +203,16 @@ export function MaterialIssuesTable({ rows }: { readonly rows: ReadonlyArray<Mat
 
 /* Pallets ------------------------------------------------------------------------------------ */
 
-const palletHelper = createDataTableColumns<WorksOrderPallet>();
+interface PalletRow {
+  readonly palletId: number;
+  readonly locationCode: string;
+  readonly producedQty: number;
+  readonly quantity: number;
+  readonly writtenOff: boolean;
+  readonly toStock: boolean;
+}
+
+const palletHelper = createDataTableColumns<PalletRow>();
 const palletColumns = palletHelper.columns([
   palletHelper.accessor("palletId", {
     header: ({ column }) => <DataTableColumnHeader column={column} title="Pallet" />,
@@ -177,16 +233,35 @@ const palletColumns = palletHelper.columns([
     header: ({ column }) => <DataTableColumnHeader column={column} title="On pallet" />,
     cell: ({ row }) => (
       <span className={cn(row.original.quantity === 0 && "text-muted-foreground")}>
-        {row.original.quantity === 0 ? "Shipped" : formatInteger(row.original.quantity)}
+        {row.original.writtenOff && row.original.quantity === 0
+          ? "Written off"
+          : row.original.quantity === 0
+            ? "Shipped"
+            : row.original.toStock
+              ? `${formatInteger(row.original.quantity)} (to stock)`
+              : formatInteger(row.original.quantity)}
       </span>
     ),
     meta: { label: "On pallet", align: "right" },
   }),
 ]);
 
-export function PalletsTable({ rows }: { readonly rows: ReadonlyArray<WorksOrderPallet> }) {
+export function PalletsTable({
+  rows,
+  leftovers = [],
+}: {
+  readonly rows: ReadonlyArray<WorksOrderPallet>;
+  /** Marks pallets cleared when the job closed. */
+  readonly leftovers?: ReadonlyArray<JobLeftover>;
+}) {
+  const disposition = new Map(leftovers.map((l) => [l.palletId, l.disposition]));
+  const data: ReadonlyArray<PalletRow> = rows.map((r) => ({
+    ...r,
+    writtenOff: disposition.get(r.palletId) === "waste",
+    toStock: disposition.get(r.palletId) === "stock",
+  }));
   const table = useDataTable({
-    data: rows,
+    data,
     columns: palletColumns,
     pageSize: 100,
     getRowId: (r) => String(r.palletId),
@@ -238,6 +313,51 @@ export function ReceiptsTable({ rows }: { readonly rows: ReadonlyArray<JobReceip
     pageSize: 100,
     getRowId: (r) => String(r.id),
     initialState: { sorting: [{ id: "receivedAt", desc: true }] },
+  });
+  return <DataTable table={table} dense />;
+}
+
+/* Leftover stock ----------------------------------------------------------------------------- */
+
+const leftoverHelper = createDataTableColumns<JobLeftover>();
+const leftoverColumns = leftoverHelper.columns([
+  leftoverHelper.accessor("palletId", {
+    header: "Pallet",
+    cell: (info) => <Code>#{info.getValue()}</Code>,
+    meta: { label: "Pallet" },
+  }),
+  leftoverHelper.accessor("disposition", {
+    header: "Went to",
+    cell: (info) =>
+      info.getValue() === "waste" ? (
+        <StatusBadge tone="serious">Waste</StatusBadge>
+      ) : (
+        <StatusBadge tone="info">Stock</StatusBadge>
+      ),
+    meta: { label: "Went to" },
+  }),
+  leftoverHelper.accessor("quantity", {
+    header: "Qty",
+    cell: (info) => formatInteger(info.getValue()),
+    meta: { label: "Quantity", align: "right" },
+  }),
+  leftoverHelper.accessor((r) => r.quantity * r.unitCost, {
+    id: "cost",
+    header: "Cost",
+    cell: ({ row }) =>
+      row.original.disposition === "waste"
+        ? formatMoney(row.original.quantity * row.original.unitCost)
+        : "—",
+    meta: { label: "Cost", align: "right" },
+  }),
+]);
+
+export function LeftoversTable({ rows }: { readonly rows: ReadonlyArray<JobLeftover> }) {
+  const table = useDataTable({
+    data: rows,
+    columns: leftoverColumns,
+    pageSize: 100,
+    getRowId: (r) => String(r.id),
   });
   return <DataTable table={table} dense />;
 }

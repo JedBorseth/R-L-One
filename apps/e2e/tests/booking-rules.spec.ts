@@ -1,0 +1,183 @@
+import { type APIRequestContext, expect, type Page, test } from "@playwright/test";
+import { STAFF_STATE } from "./auth.ts";
+import { businessDaysFromToday } from "./dates.ts";
+
+test.use({ storageState: STAFF_STATE });
+
+/**
+ * The booking rules from the owner's go-live questionnaire (2026-12-14): issue board before
+ * booking, name the operator, optional waste and downtime reasons, the last operation
+ * completing the job, and closing out an order's job with stock left on it.
+ */
+
+/** A made-up code (tests only use codes starting with ZZ). */
+const testCode = () =>
+  `ZZ${(Date.now().toString(36) + Math.random().toString(36).slice(2, 4)).toUpperCase().slice(-6)}`;
+
+/** Calls a staff RPC with the signed-in cookies and returns its success value. */
+async function rpc<A = unknown>(
+  request: APIRequestContext,
+  tag: string,
+  payload: unknown,
+): Promise<A> {
+  const response = await request.post("/rpc", {
+    headers: { "content-type": "application/json" },
+    data: { _tag: "Request", id: "1", tag, payload, headers: [] },
+  });
+  const body = await response.text();
+  const messages = JSON.parse(body) as Array<{
+    _tag: string;
+    exit?: { _tag: string; value?: unknown };
+  }>;
+  const exit = messages.find((m) => m._tag === "Exit")?.exit;
+  if (exit?._tag !== "Success") throw new Error(`${tag} failed: ${body}`);
+  return exit.value as A;
+}
+
+/**
+ * An order for 100 of a ZZ spec cut from a stock sheet, its job routed over one made-up
+ * machine, a pallet of that sheet in stock, and an operator to book with.
+ */
+async function boardJob(request: APIRequestContext) {
+  const code = testCode();
+  const material = await rpc<{ id: number }>(request, "createMaterial", {
+    grade: `${code}B`,
+    description: "ZZ e2e booking board",
+  });
+  const sheet = await rpc<{ id: number; partNo: string }>(request, "createPart", {
+    kind: "board",
+    materialId: material.id,
+    deckle16ths: 480,
+    chop16ths: 960,
+    sheetCost: 1.25,
+  });
+  const pallet = await rpc<{ id: number }>(request, "adjustStock", {
+    partId: sheet.id,
+    quantityDelta: 300,
+    reasonText: "ZZ e2e board",
+  });
+  await rpc(request, "createCustomer", { code, name: `ZZ Bookings ${code}` });
+  const spec = await rpc<{ specNo: number }>(request, "createSpec", {
+    customerCode: code,
+    description: "ZZ booking carton",
+    length16ths: 293,
+    width16ths: 200,
+    depth16ths: 168,
+    stockBoardPartId: sheet.id,
+  });
+  await rpc(request, "setSpecQtyBreaks", {
+    specNo: spec.specNo,
+    breaks: [{ quantity: 100, priceEach: 1.5 }],
+  });
+  await rpc(request, "setSpecStatus", { specNo: spec.specNo, status: "approved" });
+  const created = await rpc<{ line: { worksOrderNo: number | null } }>(
+    request,
+    "createOrderFromSpec",
+    { specNo: spec.specNo, quantity: 100, price: 1.5, dueOn: businessDaysFromToday(10) },
+  );
+  const woNo = created.line.worksOrderNo;
+  if (woNo === null) throw new Error("the order line raised no works order");
+  const machineCode = `ZZ${code.slice(-4)}`;
+  await rpc(request, "createMachine", { code: machineCode, description: "ZZ test press" });
+  await rpc(request, "addJobOperation", { woNo, seq: 10, machineCode });
+  const operator = `ZZOP${code.slice(-4)}`;
+  await rpc(request, "upsertReferenceCode", {
+    kind: "operator",
+    code: operator,
+    description: `ZZ Operator ${code}`,
+  });
+  return { code, woNo, machineCode, palletId: pallet.id, sheetNo: sheet.partNo, operator };
+}
+
+async function openJob(page: Page, woNo: number) {
+  await page.goto(`/production/${woNo}`);
+  await expect(page.getByRole("heading", { name: `Job ${woNo}` })).toBeVisible({
+    timeout: 30_000,
+  });
+}
+
+test("issues board before booking, books with an operator and reason, and closes out", async ({
+  page,
+  request,
+}) => {
+  const { code, woNo, machineCode, palletId, sheetNo, operator } = await boardJob(request);
+  await openJob(page, woNo);
+
+  // No booking until the board is issued.
+  const notice = page.getByRole("status").filter({ hasText: "Board has not been issued" });
+  await expect(notice).toBeVisible();
+  await notice.getByRole("button", { name: "Issue material" }).click();
+  const issue = page.getByRole("dialog");
+  await expect(issue.getByRole("heading", { name: "Issue material" })).toBeVisible();
+  // The spec's stock sheet is offered; picking it fills the pallet and its quantity.
+  await issue.getByRole("button", { name: `#${palletId} · ${sheetNo} · 300` }).click();
+  await expect(issue.getByRole("spinbutton", { name: "Pallet" })).toHaveValue(String(palletId));
+  await issue.getByRole("spinbutton", { name: "Sheets issued" }).fill("120");
+  await issue.getByRole("spinbutton", { name: "Damaged" }).fill("3");
+  await issue.getByRole("spinbutton", { name: "Short" }).fill("2");
+  await issue.getByRole("textbox", { name: "Notes" }).fill("ZZ crushed corner");
+  await issue.getByRole("button", { name: "Issue", exact: true }).click();
+  await expect(issue).toBeHidden();
+  await expect(notice).toBeHidden();
+  const issues = page.getByRole("table").filter({ hasText: sheetNo });
+  await expect(issues).toContainText("120");
+  await expect(issues).toContainText("ZZ crushed corner");
+
+  // Every booking names the operator; a waste reason is offered once there is scrap.
+  await page.getByRole("button", { name: "Book production" }).first().click();
+  const book = page.getByRole("dialog");
+  await expect(book.getByRole("heading", { name: "Book production" })).toBeVisible();
+  await book.getByRole("spinbutton", { name: "Good" }).fill("100");
+  await book.getByRole("spinbutton", { name: "Scrap" }).fill("4");
+  await book.getByRole("combobox", { name: "Waste reason" }).click();
+  await page.getByRole("option", { name: "Damaged by R&L" }).click();
+  await expect(book.getByRole("button", { name: "Book" })).toBeDisabled();
+  await book.getByRole("combobox", { name: "Operator" }).click();
+  await page.getByRole("option", { name: `ZZ Operator ${code}` }).click();
+  await book.getByRole("button", { name: "Book" }).click();
+  await expect(book).toBeHidden();
+
+  // The good quantity reached the plan on the last operation, so the job is complete.
+  await expect(page.getByRole("heading", { name: `Job ${woNo}` })).toContainText("Complete");
+  const booking = page.getByRole("row").filter({ hasText: machineCode }).first();
+  await expect(booking).toContainText("Waste: RL");
+  await expect(booking).toContainText(operator);
+
+  // Finished stock still comes off the complete job.
+  await page.getByRole("button", { name: "Book to stock" }).first().click();
+  const stock = page.getByRole("dialog");
+  await expect(stock.getByRole("spinbutton", { name: "Quantity" })).toHaveValue("100");
+  await stock.getByRole("button", { name: "Book to stock" }).click();
+  await expect(stock).toBeHidden();
+
+  // Closing it out closes the order line; the stock on hand goes to waste by default.
+  const leftover = page.getByRole("status").filter({ hasText: "still on its pallets" });
+  await expect(leftover).toBeVisible();
+  await leftover.getByRole("button", { name: "Close out" }).click();
+  const close = page.getByRole("dialog");
+  await expect(close.getByRole("heading", { name: "Close out job" })).toBeVisible();
+  await expect(close).toContainText("100 still to despatch is cleared");
+  await expect(close.getByRole("radio", { name: "Write off to waste" })).toHaveAttribute(
+    "aria-checked",
+    "true",
+  );
+  await close.getByRole("button", { name: "Close out" }).click();
+  await expect(close).toBeHidden();
+  await expect(leftover).toBeHidden();
+  await expect(page.getByRole("heading", { name: "Leftover stock" })).toBeVisible();
+  await expect(page.getByText(/\$\d.*written off to waste, charged to the order/)).toBeVisible();
+  await expect(page.getByRole("cell", { name: "Written off" }).first()).toBeVisible();
+});
+
+test("lists the owner's downtime and waste reasons on the codes screen", async ({ page }) => {
+  await page.goto("/setup/codes?kind=downtime_reason");
+  await expect(page.getByRole("cell", { name: "Waiting for forklift" })).toBeVisible({
+    timeout: 30_000,
+  });
+  await expect(page.getByRole("cell", { name: "Machine issues" })).toBeVisible();
+  await page.goto("/setup/codes?kind=waste_reason");
+  await expect(page.getByRole("cell", { name: "Damaged by supplier" })).toBeVisible({
+    timeout: 30_000,
+  });
+  await expect(page.getByRole("cell", { name: "Set-up" })).toBeVisible();
+});

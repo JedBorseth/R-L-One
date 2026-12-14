@@ -314,9 +314,11 @@ layer(testLayer(SalesOrderHandlers))("sales order RPCs", (it) => {
       expect(job[0]).toEqual({ quantity: 1200, dueOn: "2033-03-11", planned: 1200 });
 
       // Once a booking exists the job keeps its quantity.
+      const operator = yield* fixtures.referenceCode("operator", "ZZOP1");
       yield* sql`
-        INSERT INTO production_bookings (job_operation_id, good_qty)
-        SELECT id, 10 FROM job_operations WHERE wo_no = ${order.orderNo * 100 + 1} AND seq = 20
+        INSERT INTO production_bookings (job_operation_id, good_qty, operator_code)
+        SELECT id, 10, ${operator} FROM job_operations
+        WHERE wo_no = ${order.orderNo * 100 + 1} AND seq = 20
       `;
       yield* client.updateOrderLine({ lineId: line.id, quantity: 1300 });
       const after = yield* rows(sql<{ quantity: number }>`
