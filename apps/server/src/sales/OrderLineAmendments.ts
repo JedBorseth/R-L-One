@@ -1,0 +1,400 @@
+import {
+  type AmendOrderLineInput,
+  type AmendPriceOption,
+  type CurrentUser,
+  InvalidState,
+  type IsoDate,
+  NotFound,
+  OrderLineAmendmentPreview,
+  type PreviewOrderLineAmendmentInput,
+  type RepriceSource,
+  ValidationFailed,
+} from "@rl-one/domain";
+import * as Context from "effect/Context";
+import * as Effect from "effect/Effect";
+import * as Layer from "effect/Layer";
+import * as Option from "effect/Option";
+import * as Schema from "effect/Schema";
+import * as SqlClient from "effect/sql/SqlClient";
+import { JobFactory, type JobProgress } from "../production/JobFactory.ts";
+import { actorId } from "../shared/Actor.ts";
+
+const LineRow = Schema.Struct({
+  id: Schema.Int,
+  orderNo: Schema.Int,
+  customerCode: Schema.String,
+  status: Schema.String,
+  partId: Schema.Int,
+  specVersionId: Schema.NullOr(Schema.Int),
+  quantity: Schema.Number,
+  despatchedQty: Schema.Number,
+  price: Schema.Number,
+  priceUnitCode: Schema.String,
+  /** The price unit's per value: 1 each, 1000 per thousand, 0 a lot. */
+  unitPer: Schema.Number,
+  costPrice: Schema.Number,
+  dueOn: Schema.String,
+  /** Breaks and bands are read as they stood on the order date, as when the line was priced. */
+  orderDate: Schema.String,
+});
+type LineRow = typeof LineRow.Type;
+const decodeLines = Schema.decodeUnknownEffect(Schema.Array(LineRow));
+const decodeNumbers = Schema.decodeUnknownEffect(
+  Schema.Array(Schema.Struct({ value: Schema.NullOr(Schema.Number) })),
+);
+
+/** How an amendment is applied. */
+interface Options {
+  readonly quantity?: number | undefined;
+  readonly dueOn?: IsoDate | undefined;
+  readonly adjustJobQuantity?: boolean | undefined;
+  readonly moveJobDue?: boolean | undefined;
+  readonly priceOption?: AmendPriceOption | undefined;
+  readonly price?: number | undefined;
+  readonly note?: string | undefined;
+  /**
+   * The plain line edit (`updateOrderLine`): the job follows only when it can, instead of
+   * refusing the change.
+   */
+  readonly lenient?: boolean | undefined;
+}
+
+const PricedRow = Schema.Struct({
+  price: Schema.Number,
+  increaseId: Schema.NullOr(Schema.Int),
+  beforePrice: Schema.NullOr(Schema.Number),
+  qty: Schema.Number,
+});
+const decodePriced = Schema.decodeUnknownEffect(Schema.Array(PricedRow));
+
+interface Reprice {
+  readonly price: number | null;
+  readonly source: RepriceSource | null;
+  readonly note: string;
+  /** The customer price increase the price includes, and the price before it. */
+  readonly increaseId?: number | null;
+  readonly beforePrice?: number | null;
+}
+
+const sameDay = (a: string, b: string) => a === b;
+
+/**
+ * Amending an order line's quantity, due date or price (go-live questionnaire S2): staff
+ * choose whether the job's quantity and due date follow and whether the price is kept,
+ * re-priced at the new quantity or typed in; the cost price always follows the quantity.
+ * Each amendment is recorded with the values before and after. The customer's price list
+ * is never changed (questionnaire Q3).
+ */
+export class OrderLineAmendments extends Context.Service<
+  OrderLineAmendments,
+  {
+    readonly preview: (
+      input: PreviewOrderLineAmendmentInput,
+    ) => Effect.Effect<OrderLineAmendmentPreview, NotFound | InvalidState>;
+    /** Amends the line in its own transaction; returns the line's order number. */
+    readonly amend: (
+      input: AmendOrderLineInput,
+    ) => Effect.Effect<number, NotFound | InvalidState | ValidationFailed, CurrentUser>;
+    /** Amends the line inside the caller's transaction. */
+    readonly apply: (
+      lineId: number,
+      options: Options,
+    ) => Effect.Effect<void, NotFound | InvalidState | ValidationFailed, CurrentUser>;
+  }
+>()("rl-one/sales/OrderLineAmendments") {
+  static readonly layer = Layer.effect(
+    OrderLineAmendments,
+    Effect.gen(function* () {
+      const sql = yield* SqlClient.SqlClient;
+      const jobs = yield* JobFactory;
+
+      const readLine = (lineId: number, lock: boolean) =>
+        sql`
+          SELECT l.id, l.order_no AS "orderNo", so.customer_code AS "customerCode", l.status,
+                 l.part_id AS "partId", p.spec_version_id AS "specVersionId",
+                 l.quantity::float8 AS quantity, l.despatched_qty::float8 AS "despatchedQty",
+                 l.price::float8 AS price, l.price_unit_code AS "priceUnitCode",
+                 coalesce((SELECT (u.attributes->>'perValue')::float8 FROM reference_codes u
+                           WHERE u.kind = 'unit' AND u.code = l.price_unit_code), 1) AS "unitPer",
+                 l.cost_price::float8 AS "costPrice", l.due_on::text AS "dueOn",
+                 so.order_date::text AS "orderDate"
+          FROM sales_order_lines l
+          JOIN sales_orders so ON so.order_no = l.order_no
+          JOIN parts p ON p.id = l.part_id
+          WHERE l.id = ${lineId}
+          ${lock ? sql`FOR UPDATE OF l` : sql``}
+        `.pipe(
+          Effect.flatMap(decodeLines),
+          Effect.orDie,
+          Effect.flatMap((rows) =>
+            rows[0]
+              ? Effect.succeed(rows[0])
+              : Effect.fail(new NotFound({ entity: "SalesOrderLine", key: String(lineId) })),
+          ),
+        );
+
+      const requireOpen = (line: LineRow) =>
+        line.status === "open"
+          ? Effect.void
+          : Effect.fail(
+              new InvalidState({
+                entity: "SalesOrderLine",
+                key: String(line.id),
+                message: `line is ${line.status}`,
+              }),
+            );
+
+      const firstValue = (rows: ReadonlyArray<{ value: number | null }>) =>
+        Option.fromNullishOr(rows[0]?.value);
+
+      /**
+       * Cost per each at a quantity: the spec's quantity break at or below it, else the
+       * smallest break above it. None when the spec has no costed break (the line keeps its
+       * cost price rather than dropping to nothing).
+       */
+      const costAt = (specVersionId: number | null, quantity: number) =>
+        specVersionId === null
+          ? Effect.succeed(Option.none<number>())
+          : sql`
+              SELECT (total_cost_per_1000 / 1000)::float8 AS value FROM spec_qty_breaks
+              WHERE spec_version_id = ${specVersionId} AND total_cost_per_1000 IS NOT NULL
+              ORDER BY (quantity <= ${quantity}) DESC,
+                       CASE WHEN quantity <= ${quantity} THEN -quantity ELSE quantity END
+              LIMIT 1
+            `.pipe(Effect.flatMap(decodeNumbers), Effect.map(firstValue), Effect.orDie);
+
+      /**
+       * The price at a new quantity: the spec's quoted break at or below it, else the
+       * customer's price bands. Prices are per the line's price unit, as when it was ordered.
+       */
+      const repriceAt = Effect.fn("OrderLineAmendments.repriceAt")(function* (
+        line: LineRow,
+        quantity: number,
+      ) {
+        if (line.unitPer === 0) {
+          return {
+            price: null,
+            source: null,
+            note: "A lot price is a fixed sum, so the quantity does not change it.",
+          } satisfies Reprice;
+        }
+        if (line.specVersionId !== null) {
+          const [fromBreak] = yield* sql`
+            SELECT p.price::float8 AS price, p.increase_id AS "increaseId",
+                   p.before_price::float8 AS "beforePrice", b.quantity::float8 AS qty
+            FROM spec_qty_breaks b
+            CROSS JOIN LATERAL price_on('spec_break', b.spec_version_id, b.seq, b.price_each,
+                                        ${line.orderDate}::date) p
+            WHERE b.spec_version_id = ${line.specVersionId} AND b.quantity <= ${quantity}
+              AND b.price_each IS NOT NULL
+            ORDER BY b.quantity DESC, b.seq LIMIT 1
+          `.pipe(Effect.flatMap(decodePriced), Effect.orDie);
+          if (fromBreak) {
+            return {
+              price: fromBreak.price,
+              source: "spec_break",
+              note: `The spec's quoted break for ${fromBreak.qty.toLocaleString("en-CA")}.`,
+              increaseId: fromBreak.increaseId,
+              beforePrice: fromBreak.increaseId === null ? null : fromBreak.beforePrice,
+            } satisfies Reprice;
+          }
+        }
+        const [fromBand] = yield* sql`
+          SELECT p.price::float8 AS price, p.increase_id AS "increaseId",
+                 p.before_price::float8 AS "beforePrice", b.from_qty::float8 AS qty
+          FROM customer_prices cp
+          JOIN customer_price_bands b ON b.customer_price_id = cp.id
+          CROSS JOIN LATERAL price_on('customer_band', cp.id, b.from_qty, b.price_each,
+                                      ${line.orderDate}::date) p
+          WHERE cp.customer_code = ${line.customerCode} AND cp.part_id = ${line.partId} AND cp.live
+            AND b.from_qty <= ${quantity}
+          ORDER BY b.from_qty DESC, cp.id LIMIT 1
+        `.pipe(Effect.flatMap(decodePriced), Effect.orDie);
+        if (fromBand) {
+          return {
+            price: fromBand.price,
+            source: "customer_price",
+            note: "The customer's price list.",
+            increaseId: fromBand.increaseId,
+            beforePrice: fromBand.increaseId === null ? null : fromBand.beforePrice,
+          } satisfies Reprice;
+        }
+        return {
+          price: null,
+          source: null,
+          note: "Neither the spec's quantity breaks nor the customer's price list price this quantity.",
+        } satisfies Reprice;
+      });
+
+      const preview = Effect.fn("OrderLineAmendments.preview")(function* (
+        input: PreviewOrderLineAmendmentInput,
+      ) {
+        const line = yield* readLine(input.lineId, false);
+        yield* requireOpen(line);
+        const quantity = input.quantity ?? line.quantity;
+        const reprice = yield* repriceAt(line, quantity);
+        const cost =
+          quantity === line.quantity
+            ? Option.some(line.costPrice)
+            : yield* costAt(line.specVersionId, quantity);
+        const job = yield* jobs.progressOfLine(line.id);
+        return new OrderLineAmendmentPreview({
+          lineId: line.id,
+          quantity,
+          dueOn: input.dueOn ?? (line.dueOn as IsoDate),
+          price: line.price,
+          priceUnitCode: line.priceUnitCode,
+          repricedPrice: reprice.price,
+          repriceSource: reprice.source,
+          repriceNote: reprice.note,
+          costPrice: line.costPrice,
+          newCostPrice: Option.getOrElse(cost, () => line.costPrice),
+          worksOrderNo: job?.woNo ?? null,
+          jobStatus: job?.status ?? null,
+          jobQuantity: job?.quantity ?? null,
+          jobDueOn: job?.dueOn ?? null,
+          jobQuantityCanFollow: job?.quantityCanChange ?? false,
+          jobDueCanFollow: job?.dueCanMove ?? false,
+          jobNotes: job?.notes ?? [],
+        });
+      });
+
+      const apply = Effect.fn("OrderLineAmendments.apply")(function* (
+        lineId: number,
+        options: Options,
+      ) {
+        const line = yield* readLine(lineId, true);
+        yield* requireOpen(line);
+        const quantity = options.quantity ?? line.quantity;
+        const dueOn = options.dueOn ?? (line.dueOn as IsoDate);
+        if (quantity < line.despatchedQty) {
+          return yield* new ValidationFailed({
+            message: `quantity cannot go below the ${line.despatchedQty} despatched`,
+          });
+        }
+        if (quantity < line.quantity) {
+          // A call-off schedule calls off the line's quantity; it cannot drop below it.
+          const [scheduled] = yield* sql`
+            SELECT sum(quantity)::float8 AS value FROM sales_order_call_offs
+            WHERE sales_order_line_id = ${line.id}
+          `.pipe(Effect.flatMap(decodeNumbers), Effect.orDie);
+          if (scheduled?.value != null && quantity < scheduled.value) {
+            return yield* new ValidationFailed({
+              message: `quantity cannot go below the ${scheduled.value} in its call-off schedule`,
+            });
+          }
+        }
+
+        const priceOption = options.priceOption ?? "keep";
+        let price = line.price;
+        // Where the new price came from (pricing columns of `20261220100000_effective_prices`).
+        let priceColumns: Record<string, unknown> = {};
+        if (priceOption === "set") {
+          if (options.price === undefined) {
+            return yield* new ValidationFailed({ message: "enter the new price" });
+          }
+          price = options.price;
+          // A typed price is the line's alone (go-live questionnaire Q3).
+          priceColumns = {
+            price_source: "manual",
+            price_increase_id: null,
+            pre_increase_price: null,
+          };
+        } else if (priceOption === "reprice") {
+          const reprice = yield* repriceAt(line, quantity);
+          if (reprice.price === null) {
+            return yield* new ValidationFailed({ message: `cannot re-price: ${reprice.note}` });
+          }
+          price = reprice.price;
+          priceColumns = {
+            price_source: reprice.source === "spec_break" ? "break" : "band",
+            price_increase_id: reprice.increaseId ?? null,
+            pre_increase_price: reprice.beforePrice ?? null,
+          };
+        }
+
+        const quantityChanged = quantity !== line.quantity;
+        const dueChanged = !sameDay(dueOn, line.dueOn);
+        const costPrice = quantityChanged
+          ? Option.getOrElse(yield* costAt(line.specVersionId, quantity), () => line.costPrice)
+          : line.costPrice;
+
+        // The works order follows when asked and when it can.
+        const job: JobProgress | undefined = yield* jobs.progressOfLine(line.id);
+        let jobQuantity: { from: number; to: number } | null = null;
+        let jobDue: { from: IsoDate; to: IsoDate } | null = null;
+        if (job && quantityChanged && (options.adjustJobQuantity ?? true)) {
+          if (job.quantityCanChange) {
+            if (job.quantity !== quantity) jobQuantity = { from: job.quantity, to: quantity };
+          } else if (!options.lenient && job.dueCanMove) {
+            return yield* new InvalidState({
+              entity: "WorksOrder",
+              key: String(job.woNo),
+              message: `${job.notes[0] ?? "the job has started"} Leave the job quantity unchanged to amend the line alone.`,
+            });
+          }
+        }
+        if (job && dueChanged && (options.moveJobDue ?? true) && job.dueCanMove) {
+          if (!sameDay(job.dueOn, dueOn)) jobDue = { from: job.dueOn, to: dueOn };
+        }
+
+        if (!quantityChanged && !dueChanged && price === line.price) return;
+
+        const closes = quantity <= line.despatchedQty;
+        yield* sql`
+          UPDATE sales_order_lines
+          SET quantity = ${quantity}, due_on = ${dueOn}, price = ${price},
+              cost_price = ${costPrice},
+              status = CASE WHEN ${closes} THEN 'complete' ELSE status END
+              ${Object.keys(priceColumns).length > 0 ? sql`, ${sql.update(priceColumns)}` : sql``}
+          WHERE id = ${line.id}
+        `.pipe(Effect.orDie);
+        if (job && (jobQuantity || jobDue)) {
+          yield* jobs.follow({ woNo: job.woNo, quantity: jobQuantity?.to, dueOn: jobDue?.to });
+        }
+        yield* sql`
+          INSERT INTO sales_order_line_amendments ${sql.insert({
+            sales_order_line_id: line.id,
+            amended_by: yield* actorId,
+            old_quantity: line.quantity,
+            new_quantity: quantity,
+            old_due_on: line.dueOn,
+            new_due_on: dueOn,
+            old_price: line.price,
+            new_price: price,
+            price_option: priceOption,
+            old_cost_price: line.costPrice,
+            new_cost_price: costPrice,
+            wo_no: job?.woNo ?? null,
+            job_quantity_from: jobQuantity?.from ?? null,
+            job_quantity_to: jobQuantity?.to ?? null,
+            job_due_from: jobDue?.from ?? null,
+            job_due_to: jobDue?.to ?? null,
+            note: options.note ?? "",
+          })}
+        `.pipe(Effect.orDie);
+        // Down to the despatched quantity closes the line, and the order with its last line.
+        yield* sql`
+          UPDATE sales_orders so
+          SET updated_at = now(),
+              status = CASE WHEN so.status = 'open'
+                              AND NOT EXISTS (SELECT 1 FROM sales_order_lines l
+                                              WHERE l.order_no = so.order_no AND l.status = 'open')
+                            THEN 'complete' ELSE so.status END
+          WHERE so.order_no = ${line.orderNo}
+        `.pipe(Effect.orDie);
+      });
+
+      const amend = Effect.fn("OrderLineAmendments.amend")(function* (input: AmendOrderLineInput) {
+        return yield* Effect.gen(function* () {
+          const { lineId, ...options } = input;
+          yield* apply(lineId, options);
+          const line = yield* readLine(lineId, false);
+          return line.orderNo;
+        }).pipe(sql.withTransaction, Effect.catchTag("SqlError", Effect.die));
+      });
+
+      return OrderLineAmendments.of({ preview, amend, apply });
+    }),
+  );
+}

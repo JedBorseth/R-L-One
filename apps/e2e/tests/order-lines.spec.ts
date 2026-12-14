@@ -1,0 +1,202 @@
+import { type APIRequestContext, expect, type Page, test } from "@playwright/test";
+import { STAFF_STATE } from "./auth.ts";
+import { businessDaysFromToday } from "./dates.ts";
+
+test.use({ storageState: STAFF_STATE });
+// Several RPCs and two despatches; a busy dev server can take a while.
+test.describe.configure({ timeout: 180_000 });
+
+/** A made-up account code (tests only use codes starting with ZZ). */
+const testCode = () =>
+  `ZZ${(Date.now().toString(36) + Math.random().toString(36).slice(2, 4)).toUpperCase().slice(-6)}`;
+
+/** Calls a staff RPC with the signed-in cookies and returns its success value. */
+async function rpc<A = unknown>(
+  request: APIRequestContext,
+  tag: string,
+  payload: unknown,
+): Promise<A> {
+  const response = await request.post("/rpc", {
+    headers: { "content-type": "application/json" },
+    data: { _tag: "Request", id: "1", tag, payload, headers: [] },
+  });
+  const body = await response.text();
+  const messages = JSON.parse(body) as Array<{
+    _tag: string;
+    exit?: { _tag: string; value?: unknown };
+  }>;
+  const exit = messages.find((m) => m._tag === "Exit")?.exit;
+  if (exit?._tag !== "Success") throw new Error(`${tag} failed: ${body}`);
+  return exit.value as A;
+}
+
+/** An approved spec of the customer quoted at 2.00 for 500 and 1.50 for 1,000. */
+async function approvedSpec(request: APIRequestContext, customerCode: string, name: string) {
+  const spec = await rpc<{ specNo: number }>(request, "createSpec", {
+    customerCode,
+    description: name,
+    length16ths: 293,
+    width16ths: 200,
+    depth16ths: 168,
+  });
+  await rpc(request, "setSpecQtyBreaks", {
+    specNo: spec.specNo,
+    breaks: [
+      { quantity: 500, priceEach: 2 },
+      { quantity: 1000, priceEach: 1.5 },
+    ],
+  });
+  await rpc(request, "setSpecStatus", { specNo: spec.specNo, status: "approved" });
+  return spec.specNo;
+}
+
+interface OrderLine {
+  readonly lineNo: number;
+  readonly worksOrderNo: number | null;
+}
+
+async function openDespatch(page: Page, orderNo: number) {
+  await page.goto("/despatch");
+  await expect(page.getByRole("heading", { name: "Despatch", level: 1 })).toBeVisible();
+  const search = page.getByPlaceholder("Search lines…");
+  await expect(search).toBeVisible({ timeout: 30_000 });
+  await search.fill(String(orderNo));
+}
+
+/** Ships the given quantities of the order's lines on one despatch note dated `date`. */
+async function despatch(
+  page: Page,
+  orderNo: number,
+  date: string,
+  lines: ReadonlyArray<{ lineNo: number; quantity: number }>,
+) {
+  await openDespatch(page, orderNo);
+  for (const line of lines) {
+    await page.getByRole("checkbox", { name: `Select line ${orderNo}/${line.lineNo}` }).check();
+  }
+  await page.getByRole("button", { name: "Create despatch…" }).click();
+  const dialog = page.getByRole("dialog", { name: "Create despatch note" });
+  for (const line of lines) {
+    await dialog
+      .getByRole("spinbutton", { name: `Quantity to ship for line ${orderNo}/${line.lineNo}` })
+      .fill(String(line.quantity));
+  }
+  await dialog.getByLabel("Despatch date").fill(date);
+  await dialog.getByRole("button", { name: "Despatch and invoice" }).click();
+  await expect(page.getByText(/^Despatch \d+ created$/)).toBeVisible();
+}
+
+test("one order's lines are made, shipped and invoiced separately, on different days", async ({
+  page,
+  request,
+}) => {
+  const code = testCode();
+  await rpc(request, "createCustomer", { code, name: `ZZ Lines ${code}` });
+  const firstSpec = await approvedSpec(request, code, "ZZ outer carton");
+  const secondSpec = await approvedSpec(request, code, "ZZ inner tray");
+  const firstDue = businessDaysFromToday(-3);
+  const secondDue = businessDaysFromToday(4);
+  const created = await rpc<{ order: { orderNo: number } }>(request, "createOrderFromSpec", {
+    specNo: firstSpec,
+    quantity: 1000,
+    dueOn: firstDue,
+  });
+  const orderNo = created.order.orderNo;
+  const added = await rpc<{ order: { lines: ReadonlyArray<OrderLine> } }>(
+    request,
+    "createOrderFromSpec",
+    { specNo: secondSpec, orderNo, quantity: 500, dueOn: secondDue },
+  );
+  // Each line has its own job: book both to stock so they can ship.
+  const [line1, line2] = added.order.lines;
+  expect(line1?.worksOrderNo).toBe(orderNo * 100 + 1);
+  expect(line2?.worksOrderNo).toBe(orderNo * 100 + 2);
+  await rpc(request, "bookToStock", { woNo: line1!.worksOrderNo, quantity: 1000 });
+  await rpc(request, "bookToStock", { woNo: line2!.worksOrderNo, quantity: 500 });
+
+  const dayOne = businessDaysFromToday(-2);
+  const dayTwo = businessDaysFromToday(0);
+  await despatch(page, orderNo, dayOne, [{ lineNo: 1, quantity: 400 }]);
+  await despatch(page, orderNo, dayTwo, [
+    { lineNo: 1, quantity: 600 },
+    { lineNo: 2, quantity: 500 },
+  ]);
+
+  await page.goto(`/orders/${orderNo}`);
+  await expect(page.getByRole("heading", { level: 1 })).toContainText("Complete");
+  const outer = page.getByRole("row").filter({ hasText: "ZZ outer carton" });
+  const inner = page.getByRole("row").filter({ hasText: "ZZ inner tray" });
+  await expect(outer).toContainText("1,000");
+  await expect(inner).toContainText("500");
+
+  // Two despatch notes on two days, each with its own invoice.
+  const despatches = page.locator("section").filter({ hasText: "Despatch notes that shipped" });
+  const shipped = despatches.getByRole("listitem");
+  await expect(shipped).toHaveCount(2);
+  const dayLabel = (iso: string) =>
+    new Date(`${iso}T00:00:00Z`).toLocaleDateString("en-CA", {
+      month: "short",
+      day: "numeric",
+      year: "numeric",
+      timeZone: "UTC",
+    });
+  await expect(shipped.filter({ hasText: dayLabel(dayTwo) })).toContainText("1,100 pcs on 2 lines");
+  await expect(shipped.filter({ hasText: dayLabel(dayOne) })).toContainText("400 pcs on 1 line");
+  const invoices = page.locator("section").filter({ hasText: "Invoices and credit notes" });
+  await expect(invoices.getByRole("listitem")).toHaveCount(2);
+  await expect(invoices.getByRole("listitem").filter({ hasText: dayLabel(dayOne) })).toBeVisible();
+  await expect(invoices.getByRole("listitem").filter({ hasText: dayLabel(dayTwo) })).toBeVisible();
+});
+
+test("amends a line's quantity and date, moving its job and re-pricing it", async ({
+  page,
+  request,
+}) => {
+  const code = testCode();
+  await rpc(request, "createCustomer", { code, name: `ZZ Amend ${code}` });
+  const specNo = await approvedSpec(request, code, "ZZ amended carton");
+  const due = businessDaysFromToday(10);
+  const newDue = businessDaysFromToday(17);
+  const created = await rpc<{ order: { orderNo: number } }>(request, "createOrderFromSpec", {
+    specNo,
+    quantity: 1000,
+    dueOn: due,
+  });
+  const orderNo = created.order.orderNo;
+  const woNo = orderNo * 100 + 1;
+
+  await page.goto(`/orders/${orderNo}`);
+  await expect(page.getByRole("heading", { level: 1 })).toContainText(String(orderNo));
+  await page.getByRole("button", { name: "Actions for line 1" }).click();
+  await page.getByRole("menuitem", { name: "Amend quantity, date or price…" }).click();
+  const dialog = page.getByRole("dialog", { name: "Amend line 1" });
+  await expect(dialog).toBeVisible();
+
+  await dialog.getByLabel("Quantity", { exact: true }).fill("600");
+  await dialog.getByLabel("Due date", { exact: true }).fill(newDue);
+  await expect(dialog.getByText(`Works order ${woNo}`)).toBeVisible();
+  await expect(
+    dialog.getByRole("checkbox", { name: "Change the job quantity to 600" }),
+  ).toBeChecked();
+  await expect(dialog.getByRole("checkbox", { name: /Move the job's due date to/ })).toBeChecked();
+  const reprice = dialog.getByRole("radio", { name: /Re-price to \$2\.00 ea/ });
+  await expect(reprice).toBeEnabled();
+  await reprice.check();
+  await expect(dialog.getByText("The customer's price list is not changed.")).toBeVisible();
+  await dialog.getByLabel("Reason").fill("ZZ customer cut the run");
+  await dialog.getByRole("button", { name: "Save amendment" }).click();
+
+  await expect(page.getByText("Line 1 amended")).toBeVisible();
+  const line = page.getByRole("row").filter({ hasText: "ZZ amended carton" });
+  await expect(line).toContainText("600");
+  await expect(line).toContainText("$2.00");
+  const history = page.getByRole("list", { name: "Line changes" });
+  await expect(history).toContainText("Qty 1,000 → 600");
+  await expect(history).toContainText("(re-priced)");
+  await expect(history).toContainText(`Works order ${woNo} qty 1,000 → 600`);
+  await expect(history).toContainText("ZZ customer cut the run");
+
+  const job = await rpc<{ quantity: number; dueOn: string }>(request, "getWorksOrder", { woNo });
+  expect(job.quantity).toBe(600);
+  expect(job.dueOn).toBe(newDue);
+});

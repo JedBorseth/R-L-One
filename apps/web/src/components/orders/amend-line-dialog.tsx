@@ -1,0 +1,369 @@
+import { useAtomSet, useAtomValue } from "@effect/atom-react";
+import type {
+  AmendPriceOption,
+  IsoDate,
+  OrderLineAmendmentPreview,
+  SalesOrderLine,
+} from "@rl-one/domain";
+import * as Cause from "effect/Cause";
+import * as Exit from "effect/Exit";
+import * as Option from "effect/Option";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
+import { InfoIcon } from "lucide-react";
+import { type ReactNode, useEffect, useId, useState } from "react";
+import { toast } from "sonner";
+import { Code } from "@/components/app/page";
+import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
+import { Skeleton } from "@/components/ui/skeleton";
+import { formatDate, formatInteger, price as formatPrice } from "@/lib/format";
+import { despatchKey } from "@/rpc/despatch";
+import { amendOrderLineAtom, orderLineAmendmentPreviewQuery, salesOrdersKey } from "@/rpc/orders";
+import { productionKey } from "@/rpc/production";
+
+const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
+
+export const unitPrice = (value: number, unitCode: string) =>
+  `$${formatPrice(value)}${unitCode === "THO" ? " / 1,000" : unitCode === "LOT" ? " lot" : " ea"}`;
+
+/** Holds a value back until it has stopped changing for `ms`, so typing does not refetch. */
+function useSettled<A>(value: A, ms = 300): A {
+  const [settled, setSettled] = useState(value);
+  useEffect(() => {
+    const timer = setTimeout(() => setSettled(value), ms);
+    return () => clearTimeout(timer);
+  }, [value, ms]);
+  return settled;
+}
+
+/**
+ * Amend an open line's quantity or due date (go-live questionnaire S2). Staff choose whether
+ * the works order's quantity and due date follow and whether the price stays, re-prices at
+ * the new quantity or takes a typed price; the cost price follows the quantity. The server
+ * records the change on the order's line history.
+ */
+export function AmendLineDialog({
+  line,
+  open,
+  onOpenChange,
+}: {
+  readonly line: SalesOrderLine;
+  readonly open: boolean;
+  readonly onOpenChange: (open: boolean) => void;
+}) {
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className="sm:max-w-lg">
+        <DialogHeader>
+          <DialogTitle>Amend line {line.lineNo}</DialogTitle>
+          <DialogDescription>
+            <Code>{line.partNo}</Code> {line.description}
+            {line.despatchedQty > 0 && <> · {formatInteger(line.despatchedQty)} despatched</>}
+          </DialogDescription>
+        </DialogHeader>
+        {open && <AmendForm line={line} onDone={() => onOpenChange(false)} />}
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+function AmendForm({
+  line,
+  onDone,
+}: {
+  readonly line: SalesOrderLine;
+  readonly onDone: () => void;
+}) {
+  const id = useId();
+  const amend = useAtomSet(amendOrderLineAtom, { mode: "promiseExit" });
+  const [quantityText, setQuantityText] = useState(String(line.quantity));
+  const [dueOn, setDueOn] = useState<string>(line.dueOn);
+  const [adjustJob, setAdjustJob] = useState(true);
+  const [moveJobDue, setMoveJobDue] = useState(true);
+  const [priceOption, setPriceOption] = useState<AmendPriceOption>("keep");
+  const [priceText, setPriceText] = useState(String(line.price));
+  const [note, setNote] = useState("");
+  const [pending, setPending] = useState(false);
+
+  const quantity = Number(quantityText);
+  const quantityValid = quantityText.trim() !== "" && Number.isFinite(quantity) && quantity > 0;
+  const dueValid = ISO_DATE.test(dueOn);
+  const settled = useSettled({
+    quantity: quantityValid ? quantity : line.quantity,
+    dueOn: (dueValid ? dueOn : line.dueOn) as IsoDate,
+  });
+  const preview = useAtomValue(
+    orderLineAmendmentPreviewQuery(line.id, settled.quantity, settled.dueOn),
+  );
+  const current = AsyncResult.isSuccess(preview) ? preview.value : undefined;
+
+  const quantityChanged = quantityValid && quantity !== line.quantity;
+  const dueChanged = dueValid && dueOn !== line.dueOn;
+  const typedPrice = Number(priceText);
+  const priceValid =
+    priceOption !== "set" ||
+    (priceText.trim() !== "" && Number.isFinite(typedPrice) && typedPrice >= 0);
+  const belowShipped = quantityValid && quantity < line.despatchedQty;
+  const canSave = quantityValid && dueValid && priceValid && !belowShipped && !pending;
+
+  const save = async () => {
+    setPending(true);
+    const exit = await amend({
+      payload: {
+        lineId: line.id,
+        ...(quantityChanged ? { quantity } : {}),
+        ...(dueChanged ? { dueOn: dueOn as IsoDate } : {}),
+        adjustJobQuantity: adjustJob && (current?.jobQuantityCanFollow ?? false),
+        moveJobDue,
+        priceOption,
+        ...(priceOption === "set" ? { price: typedPrice } : {}),
+        ...(note.trim() ? { note: note.trim() } : {}),
+      },
+      reactivityKeys: [salesOrdersKey, productionKey, despatchKey],
+    });
+    setPending(false);
+    if (Exit.isSuccess(exit)) {
+      toast.success(`Line ${line.lineNo} amended`);
+      onDone();
+      return;
+    }
+    const error = Option.getOrUndefined(Cause.findErrorOption(exit.cause));
+    toast.error(`Couldn't amend line ${line.lineNo}`, {
+      description:
+        error?._tag === "InvalidState" || error?._tag === "ValidationFailed"
+          ? `${error.message.charAt(0).toUpperCase()}${error.message.slice(1)}`
+          : error?._tag === "NotFound"
+            ? "The line no longer exists. Reload the order."
+            : "The server did not answer.",
+    });
+  };
+
+  return (
+    <form
+      noValidate
+      className="grid gap-5"
+      onSubmit={(e) => {
+        e.preventDefault();
+        if (canSave) void save();
+      }}
+    >
+      <div className="grid grid-cols-2 gap-4">
+        <div className="grid gap-2">
+          <Label htmlFor={`${id}-qty`}>Quantity</Label>
+          <Input
+            id={`${id}-qty`}
+            inputMode="numeric"
+            value={quantityText}
+            onChange={(e) => setQuantityText(e.target.value)}
+            aria-invalid={!quantityValid || belowShipped}
+            autoFocus
+          />
+          {belowShipped && (
+            <p className="text-destructive text-xs">
+              Not below the {formatInteger(line.despatchedQty)} despatched.
+            </p>
+          )}
+        </div>
+        <div className="grid gap-2">
+          <Label htmlFor={`${id}-due`}>Due date</Label>
+          <Input
+            id={`${id}-due`}
+            type="date"
+            value={dueOn}
+            onChange={(e) => setDueOn(e.target.value)}
+            aria-invalid={!dueValid}
+          />
+        </div>
+      </div>
+
+      {line.worksOrderNo !== null && (
+        <JobOptions
+          preview={current}
+          loading={!current}
+          quantity={quantityChanged ? quantity : null}
+          dueOn={dueChanged ? dueOn : null}
+          adjustJob={adjustJob}
+          onAdjustJob={setAdjustJob}
+          moveJobDue={moveJobDue}
+          onMoveJobDue={setMoveJobDue}
+        />
+      )}
+
+      <fieldset className="grid gap-3">
+        <legend className="mb-2 text-sm font-medium">Price</legend>
+        <RadioGroup
+          value={priceOption}
+          onValueChange={(value) => setPriceOption(value as AmendPriceOption)}
+          className="gap-2.5"
+        >
+          <PriceChoice id={`${id}-keep`} value="keep">
+            Keep {unitPrice(line.price, line.priceUnitCode)}
+          </PriceChoice>
+          <PriceChoice
+            id={`${id}-reprice`}
+            value="reprice"
+            disabled={current?.repricedPrice == null}
+            hint={current?.repriceNote}
+          >
+            {current?.repricedPrice != null
+              ? `Re-price to ${unitPrice(current.repricedPrice, line.priceUnitCode)}`
+              : "Re-price at the new quantity"}
+          </PriceChoice>
+          <PriceChoice id={`${id}-set`} value="set">
+            Another price
+          </PriceChoice>
+        </RadioGroup>
+        {priceOption === "set" && (
+          <div className="grid gap-2 pl-6">
+            <Label htmlFor={`${id}-price`} className="sr-only">
+              New price
+            </Label>
+            <Input
+              id={`${id}-price`}
+              inputMode="decimal"
+              value={priceText}
+              onChange={(e) => setPriceText(e.target.value)}
+              aria-invalid={!priceValid}
+              className="w-40"
+            />
+          </div>
+        )}
+        <p className="text-muted-foreground text-xs">
+          The customer's price list is not changed.
+          {current && current.newCostPrice !== current.costPrice && (
+            <>
+              {" "}
+              Cost price ${formatPrice(current.costPrice)} → ${formatPrice(current.newCostPrice)}{" "}
+              each.
+            </>
+          )}
+        </p>
+      </fieldset>
+
+      <div className="grid gap-2">
+        <Label htmlFor={`${id}-note`}>Reason</Label>
+        <Input
+          id={`${id}-note`}
+          value={note}
+          onChange={(e) => setNote(e.target.value)}
+          placeholder="Optional: kept on the line's history"
+          maxLength={200}
+        />
+      </div>
+
+      <DialogFooter>
+        <Button type="button" variant="outline" onClick={onDone} disabled={pending}>
+          Cancel
+        </Button>
+        <Button type="submit" disabled={!canSave}>
+          {pending ? "Saving…" : "Save amendment"}
+        </Button>
+      </DialogFooter>
+    </form>
+  );
+}
+
+function PriceChoice({
+  id,
+  value,
+  disabled,
+  hint,
+  children,
+}: {
+  readonly id: string;
+  readonly value: AmendPriceOption;
+  readonly disabled?: boolean;
+  readonly hint?: string | undefined;
+  readonly children: ReactNode;
+}) {
+  return (
+    <div className="flex items-start gap-2.5">
+      <RadioGroupItem id={id} value={value} disabled={disabled} className="mt-0.5" />
+      <Label htmlFor={id} className="grid gap-0.5 font-normal">
+        <span className={disabled ? "text-muted-foreground" : undefined}>{children}</span>
+        {hint && <span className="text-muted-foreground text-xs">{hint}</span>}
+      </Label>
+    </div>
+  );
+}
+
+function JobOptions({
+  preview,
+  loading,
+  quantity,
+  dueOn,
+  adjustJob,
+  onAdjustJob,
+  moveJobDue,
+  onMoveJobDue,
+}: {
+  readonly preview: OrderLineAmendmentPreview | undefined;
+  readonly loading: boolean;
+  readonly quantity: number | null;
+  readonly dueOn: string | null;
+  readonly adjustJob: boolean;
+  readonly onAdjustJob: (value: boolean) => void;
+  readonly moveJobDue: boolean;
+  readonly onMoveJobDue: (value: boolean) => void;
+}) {
+  const id = useId();
+  if (loading || !preview) return <Skeleton className="h-16 w-full" />;
+  const woNo = preview.worksOrderNo;
+  if (woNo === null) return null;
+  return (
+    <fieldset className="bg-muted/40 grid gap-2.5 rounded-lg border px-4 py-3">
+      <legend className="sr-only">Works order</legend>
+      <div className="text-sm font-medium">
+        Works order {woNo}
+        <span className="text-muted-foreground font-normal">
+          {" "}
+          · {formatInteger(preview.jobQuantity ?? 0)} due{" "}
+          {preview.jobDueOn ? formatDate(preview.jobDueOn) : "—"}
+        </span>
+      </div>
+      {quantity !== null && (
+        <div className="flex items-center gap-2.5">
+          <Checkbox
+            id={`${id}-job-qty`}
+            checked={adjustJob && preview.jobQuantityCanFollow}
+            disabled={!preview.jobQuantityCanFollow}
+            onCheckedChange={(checked) => onAdjustJob(checked === true)}
+          />
+          <Label htmlFor={`${id}-job-qty`} className="font-normal">
+            Change the job quantity to {formatInteger(quantity)}
+          </Label>
+        </div>
+      )}
+      {dueOn !== null && (
+        <div className="flex items-center gap-2.5">
+          <Checkbox
+            id={`${id}-job-due`}
+            checked={moveJobDue && preview.jobDueCanFollow}
+            disabled={!preview.jobDueCanFollow}
+            onCheckedChange={(checked) => onMoveJobDue(checked === true)}
+          />
+          <Label htmlFor={`${id}-job-due`} className="font-normal">
+            Move the job's due date to {formatDate(dueOn)}
+          </Label>
+        </div>
+      )}
+      {preview.jobNotes.map((text) => (
+        <p key={text} className="text-muted-foreground flex gap-1.5 text-xs">
+          <InfoIcon className="mt-px size-3.5 shrink-0" />
+          {text}
+        </p>
+      ))}
+    </fieldset>
+  );
+}

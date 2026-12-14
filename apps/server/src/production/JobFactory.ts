@@ -19,6 +19,39 @@ const decodeNotes = Schema.decodeUnknownEffect(
   Schema.Array(Schema.Struct({ jobNotes: Schema.String, specialRequirements: Schema.String })),
 );
 
+const JobProgressRow = Schema.Struct({
+  woNo: Schema.Int,
+  status: Schema.String,
+  quantity: Schema.Number,
+  dueOn: Schema.String,
+  bookings: Schema.Int,
+  receipts: Schema.Int,
+  issues: Schema.Int,
+  boardPoNos: Schema.Array(Schema.Int),
+});
+const decodeProgress = Schema.decodeUnknownEffect(Schema.Array(JobProgressRow));
+
+/** How far a sales order line's job has got, for deciding whether it can follow the line. */
+export interface JobProgress {
+  readonly woNo: number;
+  readonly status: string;
+  readonly quantity: number;
+  readonly dueOn: IsoDate;
+  readonly bookings: number;
+  readonly receipts: number;
+  readonly issues: number;
+  /** Open purchase orders raised against the job (its board). */
+  readonly boardPoNos: ReadonlyArray<number>;
+  /** Open or in progress with nothing booked, received or issued: its quantity can change. */
+  readonly quantityCanChange: boolean;
+  /** Open or in progress: its due date can move. */
+  readonly dueCanMove: boolean;
+  /** Why the quantity cannot change, or what to check when it does. */
+  readonly notes: ReadonlyArray<string>;
+}
+
+const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
+
 export interface NewWorksOrder {
   readonly woNo: number;
   /** Null for a stock job. */
@@ -43,7 +76,20 @@ export interface NewWorksOrder {
  */
 export class JobFactory extends Context.Service<
   JobFactory,
-  { readonly create: (input: NewWorksOrder) => Effect.Effect<void, never, CurrentUser> }
+  {
+    readonly create: (input: NewWorksOrder) => Effect.Effect<void, never, CurrentUser>;
+    /** The job of a sales order line, locked for the caller's transaction; none if it has none. */
+    readonly progressOfLine: (lineId: number) => Effect.Effect<JobProgress | undefined>;
+    /**
+     * Moves a job with its sales order line: a new quantity (each operation's planned quantity
+     * scales with it) and a new due date. The caller checks `JobProgress` first.
+     */
+    readonly follow: (input: {
+      readonly woNo: number;
+      readonly quantity?: number | undefined;
+      readonly dueOn?: IsoDate | undefined;
+    }) => Effect.Effect<void>;
+  }
 >()("rl-one/production/JobFactory") {
   static readonly layer = Layer.effect(
     JobFactory,
@@ -98,7 +144,77 @@ export class JobFactory extends Context.Service<
         }
       }, Effect.orDie);
 
-      return JobFactory.of({ create });
+      const progressOfLine = Effect.fn("JobFactory.progressOfLine")(function* (lineId: number) {
+        const rows = yield* sql`
+            SELECT w.wo_no AS "woNo", w.status, w.quantity::float8 AS quantity,
+                   w.due_on::text AS "dueOn",
+                   (SELECT count(*) FROM production_bookings b
+                    JOIN job_operations o ON o.id = b.job_operation_id
+                    WHERE o.wo_no = w.wo_no)::int AS bookings,
+                   (SELECT count(*) FROM job_receipts r WHERE r.wo_no = w.wo_no)::int AS receipts,
+                   (SELECT count(*) FROM material_issues i WHERE i.wo_no = w.wo_no)::int AS issues,
+                   coalesce((SELECT array_agg(DISTINCT pl.po_no ORDER BY pl.po_no)
+                             FROM purchase_order_lines pl
+                             WHERE pl.works_order_no = w.wo_no
+                               AND pl.status IN ('open', 'part_received')), '{}') AS "boardPoNos"
+            FROM works_orders w
+            WHERE w.sales_order_line_id = ${lineId}
+            FOR UPDATE OF w
+          `.pipe(Effect.flatMap(decodeProgress));
+        const [row] = rows;
+        if (!row) return undefined;
+        const live = row.status === "open" || row.status === "in_progress";
+        const started = row.bookings + row.receipts + row.issues > 0;
+        const notes: Array<string> = [];
+        if (!live) {
+          notes.push(`Works order ${row.woNo} is ${row.status.replace("_", " ")}.`);
+        } else if (started) {
+          const done = [
+            row.bookings > 0 ? plural(row.bookings, "booking") : "",
+            row.receipts > 0 ? `${plural(row.receipts, "receipt")} to stock` : "",
+            row.issues > 0 ? plural(row.issues, "material issue") : "",
+          ].filter(Boolean);
+          notes.push(
+            `Works order ${row.woNo} has started (${done.join(", ")}): change its quantity on the job if it must.`,
+          );
+        }
+        if (live && row.boardPoNos.length > 0) {
+          notes.push(
+            `Board was ordered for works order ${row.woNo} on PO ${row.boardPoNos.join(", ")}: check the PO quantity.`,
+          );
+        }
+        return {
+          ...row,
+          dueOn: row.dueOn as IsoDate,
+          quantityCanChange: live && !started,
+          dueCanMove: live,
+          notes,
+        } satisfies JobProgress;
+      }, Effect.orDie);
+
+      const follow = Effect.fn("JobFactory.follow")(function* (input: {
+        readonly woNo: number;
+        readonly quantity?: number | undefined;
+        readonly dueOn?: IsoDate | undefined;
+      }) {
+        if (input.quantity !== undefined) {
+          // Operations keep their share of the job: a manually changed planned quantity scales.
+          yield* sql`
+              UPDATE job_operations o
+              SET planned_qty = CASE WHEN w.quantity > 0
+                                     THEN round(o.planned_qty * ${input.quantity} / w.quantity)
+                                     ELSE ${input.quantity} END
+              FROM works_orders w
+              WHERE w.wo_no = o.wo_no AND o.wo_no = ${input.woNo}
+            `;
+          yield* sql`UPDATE works_orders SET quantity = ${input.quantity} WHERE wo_no = ${input.woNo}`;
+        }
+        if (input.dueOn !== undefined) {
+          yield* sql`UPDATE works_orders SET due_on = ${input.dueOn} WHERE wo_no = ${input.woNo}`;
+        }
+      }, Effect.orDie);
+
+      return JobFactory.of({ create, progressOfLine, follow });
     }),
   );
 }

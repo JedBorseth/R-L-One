@@ -57,3 +57,14 @@ export const markAcknowledgementSentAtom = RlOneClient.mutation("markOrderAcknow
 
 /** Puts lines back to their price before the customer increase they carry (an exception). */
 export const rollBackOrderLinePricesAtom = RlOneClient.mutation("rollBackOrderLinePrices");
+
+/** Amends a line's quantity, due date or price with the options staff chose. */
+export const amendOrderLineAtom = RlOneClient.mutation("amendOrderLine");
+
+/** What amending a line would do: the re-priced price, new cost price and the job's state. */
+export const orderLineAmendmentPreviewQuery = (lineId: number, quantity: number, dueOn: IsoDate) =>
+  RlOneClient.query(
+    "previewOrderLineAmendment",
+    { lineId, quantity, dueOn },
+    { reactivityKeys: [salesOrdersKey], staleTime: "5 seconds" },
+  );

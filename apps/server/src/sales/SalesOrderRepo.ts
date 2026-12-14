@@ -14,6 +14,7 @@ import {
   SalesOrder,
   SalesOrderCharge,
   SalesOrderLine,
+  SalesOrderLineAmendment,
   SalesOrderLineCreated,
   SalesOrderSummary,
   type SalesOrderType,
@@ -33,6 +34,7 @@ import { actorId } from "../shared/Actor.ts";
 import { decodeJsonRows, jsonRows } from "../shared/JsonRows.ts";
 import { References } from "../shared/References.ts";
 import { Sequences } from "../shared/Sequences.ts";
+import { OrderLineAmendments } from "./OrderLineAmendments.ts";
 
 /**
  * Value of a sales order line `l`: the same `priced_value` rule the invoice uses, so a lot
@@ -81,6 +83,27 @@ const decodeCharges = Schema.decodeUnknownEffect(Schema.Array(SalesOrderCharge))
 const decodeOrder = Schema.decodeUnknownEffect(SalesOrder);
 const decodeJsonLines = decodeJsonRows(SalesOrderLine);
 const decodeJsonCharges = decodeJsonRows(SalesOrderCharge);
+const decodeJsonAmendments = decodeJsonRows(SalesOrderLineAmendment);
+
+/** An order's line amendments, for `sales_orders h`, newest first. */
+const AMENDMENTS = jsonRows(
+  `SELECT a.id, a.sales_order_line_id AS "lineId", l.line_no AS "lineNo",
+          a.amended_at AS "amendedAt", coalesce(nullif(u.name, ''), u.email) AS "amendedBy",
+          a.old_quantity::float8 AS "oldQuantity", a.new_quantity::float8 AS "newQuantity",
+          a.old_due_on::text AS "oldDueOn", a.new_due_on::text AS "newDueOn",
+          a.old_price::float8 AS "oldPrice", a.new_price::float8 AS "newPrice",
+          l.price_unit_code AS "priceUnitCode", a.price_option AS "priceOption",
+          a.old_cost_price::float8 AS "oldCostPrice", a.new_cost_price::float8 AS "newCostPrice",
+          a.wo_no AS "worksOrderNo",
+          a.job_quantity_from::float8 AS "jobQuantityFrom",
+          a.job_quantity_to::float8 AS "jobQuantityTo",
+          a.job_due_from::text AS "jobDueFrom", a.job_due_to::text AS "jobDueTo", a.note
+   FROM sales_order_line_amendments a
+   JOIN sales_order_lines l ON l.id = a.sales_order_line_id
+   LEFT JOIN auth_user u ON u.id = a.amended_by
+   WHERE l.order_no = h.order_no`,
+  `x."amendedAt" DESC, x.id DESC`,
+);
 const decodeCreated = Schema.decodeUnknownEffect(SalesOrderLineCreated);
 const decodeIds = Schema.decodeUnknownEffect(Schema.Array(Schema.Struct({ id: Schema.Int })));
 const decodeNumbers = Schema.decodeUnknownEffect(
@@ -267,7 +290,7 @@ export class SalesOrderRepo extends Context.Service<
     ) => Effect.Effect<SalesOrder, NotFound | InvalidState | ValidationFailed>;
     readonly updateLine: (
       input: UpdateOrderLineInput,
-    ) => Effect.Effect<SalesOrderLine, NotFound | InvalidState | ValidationFailed>;
+    ) => Effect.Effect<SalesOrderLine, NotFound | InvalidState | ValidationFailed, CurrentUser>;
     readonly cancelLine: (lineId: number) => Effect.Effect<SalesOrderLine, NotFound | InvalidState>;
     readonly setCharges: (
       input: SetOrderChargesInput,
@@ -288,6 +311,7 @@ export class SalesOrderRepo extends Context.Service<
       const sequences = yield* Sequences;
       const references = yield* References;
       const jobs = yield* JobFactory;
+      const amendments = yield* OrderLineAmendments;
 
       // ---- reads ---------------------------------------------------------------------
 
@@ -321,7 +345,8 @@ export class SalesOrderRepo extends Context.Service<
                  )} AS lines,
                  ${sql.literal(
                    jsonRows(`${CHARGE_SELECT} WHERE ch.order_no = h.order_no`, "x.id"),
-                 )} AS charges
+                 )} AS charges,
+                 ${sql.literal(AMENDMENTS)} AS amendments
           FROM sales_orders h JOIN customers c ON c.code = h.customer_code
           LEFT JOIN auth_user u ON u.id = h.ack_sent_by
           WHERE h.order_no = ${orderNo}
@@ -329,7 +354,10 @@ export class SalesOrderRepo extends Context.Service<
         if (!row) return yield* new NotFound({ entity: "SalesOrder", key: String(orderNo) });
         const lines = yield* decodeJsonLines(row.lines);
         const charges = yield* decodeJsonCharges(row.charges);
-        return yield* decodeOrder({ ...row, lines, charges }).pipe(Effect.orDie);
+        const lineAmendments = yield* decodeJsonAmendments(row.amendments);
+        return yield* decodeOrder({ ...row, lines, charges, amendments: lineAmendments }).pipe(
+          Effect.orDie,
+        );
       });
 
       /**
@@ -1068,46 +1096,27 @@ export class SalesOrderRepo extends Context.Service<
             }
           }
           const patch: Record<string, unknown> = {};
-          if (input.quantity !== undefined) {
-            patch.quantity = input.quantity;
-            if (current.specVersionId !== null) {
-              patch.cost_price = yield* costFromBreaks(current.specVersionId, input.quantity);
-            }
-          }
-          // A price keyed on the line is the line's alone: the customer's price bands and the
-          // spec's breaks never follow it (go-live questionnaire Q3).
-          if (input.price !== undefined) {
-            patch.price = input.price;
-            patch.price_source = "manual";
-            patch.price_increase_id = null;
-            patch.pre_increase_price = null;
-          }
-          if (input.dueOn !== undefined) patch.due_on = input.dueOn;
           if (input.planOn !== undefined) patch.plan_on = input.planOn;
           if (input.customerPo !== undefined) patch.customer_po = input.customerPo;
           if (input.deliveryRef !== undefined) patch.delivery_ref = input.deliveryRef;
           if (input.description !== undefined) patch.description = input.description;
-          if (Object.keys(patch).length === 0) return;
-          yield* sql`UPDATE sales_order_lines SET ${sql.update(patch)} WHERE id = ${current.id}`;
-
-          // Quantity and due date flow to a works order nobody has booked against yet.
-          const flows = input.quantity !== undefined || input.dueOn !== undefined;
+          if (Object.keys(patch).length > 0) {
+            yield* sql`UPDATE sales_order_lines SET ${sql.update(patch)} WHERE id = ${current.id}`;
+          }
+          // Quantity, due date and price are amendments: recorded, with the cost price
+          // following the quantity and the job following when nobody has started it.
           if (
-            flows &&
-            current.woNo !== null &&
-            (current.woStatus === "open" || current.woStatus === "in_progress") &&
-            current.bookings === 0
+            input.quantity !== undefined ||
+            input.dueOn !== undefined ||
+            input.price !== undefined
           ) {
-            const woPatch: Record<string, unknown> = {};
-            if (input.quantity !== undefined) woPatch.quantity = input.quantity;
-            if (input.dueOn !== undefined) woPatch.due_on = input.dueOn;
-            yield* sql`UPDATE works_orders SET ${sql.update(woPatch)} WHERE wo_no = ${current.woNo}`;
-            if (input.quantity !== undefined) {
-              yield* sql`
-                UPDATE job_operations SET planned_qty = ${input.quantity}
-                WHERE wo_no = ${current.woNo}
-              `;
-            }
+            yield* amendments.apply(current.id, {
+              quantity: input.quantity,
+              dueOn: input.dueOn,
+              priceOption: input.price === undefined ? "keep" : "set",
+              price: input.price,
+              lenient: true,
+            });
           }
           yield* sql`UPDATE sales_orders SET updated_at = now() WHERE order_no = ${current.orderNo}`;
         }).pipe(sql.withTransaction, Effect.catchTag("SqlError", Effect.die));
