@@ -569,6 +569,45 @@ since stock board re-ordering and reserving board for its job are still open (U3
 Migration `20261219211000_board_po_proposals.sql`; `BoardPurchasing`,
 `packages/domain/src/BoardOrder.ts`; `apps/web/src/routes/_staff/board-to-order.tsx`.
 
+## Booking rules
+
+**OrderlineBOX** takes a booking with the operator as optional free text (the run screen alone
+insists on one), asks for a downtime reason only on the run screen's downtime timer, and lets
+any booking through once the job sheet is printed and the operation loaded. Ticking the last
+operation complete there also books to stock and completes the job, closing its order line
+with whatever stock is on hand. An issue records damaged and short sheets; substitute board is
+a separate, unused screen.
+
+**RL One**:
+
+- Every booking names an operator from the operator codes; the database refuses a new booking
+  without one (bookings made before the rule keep theirs empty).
+- A booking can give a downtime reason (with down hours) and a waste reason (with scrap), each
+  from its own code table seeded with the owner's lists. Both are optional.
+- No booking (good, scrap or time) until board is issued to a job whose spec names a board: a
+  mill board or a stock sheet, net of returns. Bought-in and labour-only specs name none, so
+  their jobs book freely; jobs brought over from OrderlineBOX are exempt, as their board was
+  issued there.
+- Booking the job's last operation complete completes the job: ticked on the booking, or by
+  itself once its good quantity reaches the planned quantity. It does not touch the order line
+  or the stock, and finished stock can still be booked to stock on the complete job.
+- Completing an order's job (or closing out a complete one) with finished stock on its pallets
+  closes the order line and clears the stock: written off to waste with its cost charged to the
+  order (the screen's default), or released to free stock. The call must say which. A stock
+  job keeps its stock.
+- An issue records damaged and short sheets with a note (on record only: stock moves by the
+  quantity issued) and can be a substitute board, which the job is then costed with. A board
+  pallet that does not hold the spec's board is refused unless issued as a substitute.
+
+Why: the owner's answers to the go-live questionnaire (2026-12-14): reasons to pick from, "not
+always needed" (P4); every booking names the operator (P5); record damaged or short sheets and
+a substitute "as an option" (P7); no booking before board is issued, and booking the last
+operation completes it (P8); a job completed with stock on hand closes its line, the product
+going to waste by default with its cost set towards the order, or to stock (P11). Completing
+the job on the last booking cannot also close the line, or the stock about to ship would be
+written off, so closing the line waits for staff. Migration `20261220110000_booking_rules.sql`;
+`BookingService`, `WorksOrderRepo.complete`.
+
 ## Looked at and kept
 
 - **Despatch note number = invoice number.** One number for both is unusual, but accounting

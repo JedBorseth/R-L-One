@@ -1,6 +1,7 @@
-import { useAtomSet } from "@effect/atom-react";
-import type { JobOperation, WorksOrder } from "@rl-one/domain";
+import { useAtomSet, useAtomValue } from "@effect/atom-react";
+import type { JobOperation, ReferenceCode, WorksOrder } from "@rl-one/domain";
 import * as Exit from "effect/Exit";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Schema from "effect/Schema";
 import { AlertCircleIcon } from "lucide-react";
 import { useMemo, useState } from "react";
@@ -16,7 +17,13 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { formatInteger } from "@/lib/format";
-import { bookProductionAtom, productionKey } from "@/rpc/production";
+import {
+  bookProductionAtom,
+  downtimeReasonsAtom,
+  operatorsAtom,
+  productionKey,
+  wasteReasonsAtom,
+} from "@/rpc/production";
 import { describeFailure } from "./status";
 
 /** Machine operations that are still open can take bookings. */
@@ -26,8 +33,18 @@ const nonNegative = (message: string) =>
   Schema.Number.annotate({ message }).check(Schema.isGreaterThanOrEqualTo(0, { message }));
 const optionalHours = Schema.UndefinedOr(nonNegative("Hours can't be negative"));
 
+/** The select's value for "no reason" (a select item cannot have an empty value). */
+const NONE = "none";
+
+const codeOptions = (codes: ReadonlyArray<ReferenceCode>) =>
+  codes.map((c) => ({ value: c.code, label: c.description || c.code }));
+
 const BookFormSchema = Schema.Struct({
   operationId: Schema.String.check(Schema.isMinLength(1, { message: "Choose the operation" })),
+  operatorCode: Schema.String.check(Schema.isMinLength(1, { message: "Choose the operator" })),
+  downtimeReasonCode: Schema.String,
+  wasteReasonCode: Schema.String,
+  completeOperation: Schema.Boolean,
   goodQty: nonNegative("Enter the good quantity (0 for time only)"),
   scrapQty: Schema.UndefinedOr(nonNegative("Scrap can't be negative")),
   setupHours: optionalHours,
@@ -38,6 +55,10 @@ const BookFormSchema = Schema.Struct({
 
 interface BookValues {
   operationId: string;
+  operatorCode: string;
+  downtimeReasonCode: string;
+  wasteReasonCode: string;
+  completeOperation: boolean;
   goodQty: number | undefined;
   scrapQty: number | undefined;
   setupHours: number | undefined;
@@ -87,6 +108,10 @@ function BookProductionForm({
   // One key per dialog: a double submit or a retry after a timeout books once.
   const [idempotencyKey] = useState(() => crypto.randomUUID());
   const bookable = useMemo(() => job.operations.filter(isBookable), [job.operations]);
+  const lastSeq = Math.max(...job.operations.map((o) => o.seq));
+  const operators = AsyncResult.getOrElse(useAtomValue(operatorsAtom), () => []);
+  const downtimeReasons = AsyncResult.getOrElse(useAtomValue(downtimeReasonsAtom), () => []);
+  const wasteReasons = AsyncResult.getOrElse(useAtomValue(wasteReasonsAtom), () => []);
   const firstBookable = bookable[0];
   const initial =
     operationId !== null && bookable.some((op) => op.id === operationId)
@@ -95,6 +120,10 @@ function BookProductionForm({
 
   const defaultValues: BookValues = {
     operationId: initial !== undefined ? String(initial) : "",
+    operatorCode: "",
+    downtimeReasonCode: NONE,
+    wasteReasonCode: NONE,
+    completeOperation: false,
     goodQty: undefined,
     scrapQty: undefined,
     setupHours: undefined,
@@ -113,7 +142,15 @@ function BookProductionForm({
         payload: {
           operationId: Number(value.operationId),
           goodQty: value.goodQty ?? 0,
+          operatorCode: value.operatorCode,
           idempotencyKey,
+          ...(value.completeOperation ? { completeOperation: true } : {}),
+          ...(value.downHours && value.downtimeReasonCode !== NONE
+            ? { downtimeReasonCode: value.downtimeReasonCode }
+            : {}),
+          ...(value.scrapQty && value.wasteReasonCode !== NONE
+            ? { wasteReasonCode: value.wasteReasonCode }
+            : {}),
           ...(value.scrapQty ? { scrapQty: value.scrapQty } : {}),
           ...(value.setupHours ? { setupHours: value.setupHours } : {}),
           ...(value.runHours ? { runHours: value.runHours } : {}),
@@ -191,6 +228,15 @@ function BookProductionForm({
               );
             }}
           </form.Subscribe>
+          <form.AppField name="operatorCode">
+            {(f) => (
+              <f.SelectField
+                label="Operator"
+                placeholder="Who ran it"
+                options={codeOptions(operators)}
+              />
+            )}
+          </form.AppField>
           <div className="grid grid-cols-2 gap-4">
             <form.AppField name="goodQty">
               {(f) => <f.NumberField label="Good" min={0} step="any" placeholder="0" autoFocus />}
@@ -199,6 +245,23 @@ function BookProductionForm({
               {(f) => <f.NumberField label="Scrap" min={0} step="any" placeholder="0" />}
             </form.AppField>
           </div>
+          <form.Subscribe selector={(s) => (s.values.scrapQty ?? 0) > 0}>
+            {(scrapped) =>
+              scrapped && (
+                <form.AppField name="wasteReasonCode">
+                  {(f) => (
+                    <f.SelectField
+                      label="Waste reason"
+                      options={[
+                        { value: NONE, label: "No reason given" },
+                        ...codeOptions(wasteReasons),
+                      ]}
+                    />
+                  )}
+                </form.AppField>
+              )
+            }
+          </form.Subscribe>
           <div className="grid grid-cols-3 gap-4">
             <form.AppField name="setupHours">
               {(f) => <f.NumberField label="Setup hours" min={0} step="0.25" placeholder="0" />}
@@ -210,6 +273,42 @@ function BookProductionForm({
               {(f) => <f.NumberField label="Down hours" min={0} step="0.25" placeholder="0" />}
             </form.AppField>
           </div>
+          <form.Subscribe selector={(s) => (s.values.downHours ?? 0) > 0}>
+            {(down) =>
+              down && (
+                <form.AppField name="downtimeReasonCode">
+                  {(f) => (
+                    <f.SelectField
+                      label="Downtime reason"
+                      options={[
+                        { value: NONE, label: "No reason given" },
+                        ...codeOptions(downtimeReasons),
+                      ]}
+                    />
+                  )}
+                </form.AppField>
+              )
+            }
+          </form.Subscribe>
+          <form.Subscribe selector={(s) => s.values.operationId}>
+            {(id) => {
+              const last = bookable.find((o) => String(o.id) === id)?.seq === lastSeq;
+              return (
+                <form.AppField name="completeOperation">
+                  {(f) => (
+                    <f.CheckboxField
+                      label="Operation complete"
+                      description={
+                        last
+                          ? "This is the last operation: completing it completes the job. It also completes once its good quantity reaches the planned quantity."
+                          : "Tick when the machine has finished its run."
+                      }
+                    />
+                  )}
+                </form.AppField>
+              );
+            }}
+          </form.Subscribe>
           <form.AppField name="notes">
             {(f) => <f.TextareaField label="Notes" rows={2} placeholder="Optional" />}
           </form.AppField>

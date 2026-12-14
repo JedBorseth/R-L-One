@@ -1003,6 +1003,22 @@ export const loadSeed = Effect.gen(function* () {
       const sheets = Math.ceil((quantity / spec.stockBoard.numberOut) * 1.04);
       yield* consume(board.partId, sheets, at(day, 6.5), woNo);
       yield* reorderBoard(board, day);
+    } else if (job.needsBoard && job.boardIssuedQty <= 0) {
+      // Mill board delivered for the job: on a pallet, then issued (no booking before).
+      const partId = yield* jobBoardPart(spec);
+      const sheets = roundUp(quantity * 1.05, 10);
+      const pallet = yield* stamped(
+        at(day, 6),
+        client.adjustStock({
+          partId,
+          quantityDelta: sheets,
+          reasonText: `Board for job ${woNo}`,
+        }),
+      );
+      yield* stamped(
+        at(day, 6.5),
+        client.issueMaterial({ woNo, palletId: pallet.id, quantity: sheets }),
+      );
     }
     const ops = options.only === "first" ? machineOps.slice(0, 1) : machineOps;
     for (const [i, op] of ops.entries()) {
@@ -1015,7 +1031,9 @@ export const loadSeed = Effect.gen(function* () {
         scrapQty: Math.round(good * random.between(0.005, 0.03)),
         setupHours: round2((op.setupMinutes / 60) * random.between(0.8, 1.3)),
         runHours: round2((good / Math.max(1, op.runSpeed)) * random.between(0.95, 1.3)),
-        ...(jam ? { downHours: round2(random.between(0.25, 1.5)), reasonCode: "JAM" } : {}),
+        ...(jam
+          ? { downHours: round2(random.between(0.25, 1.5)), downtimeReasonCode: "MACHINE" }
+          : {}),
         operatorCode: random.pick(OPERATORS),
         bookedAt: ts(day, 7 + random.between(0, 8)),
       });
@@ -1036,11 +1054,13 @@ export const loadSeed = Effect.gen(function* () {
       pallets.push({ quantity: Math.min(palletSize, left), palletTypeCode: "STD" });
     }
     const bookedAt = ts(day, 15 + random.between(0, 1.5));
+    // Usually booking the last operation completed it already; before the stock is booked,
+    // completing leaves the order line open for despatch.
+    if (options.complete) yield* client.completeWorksOrder({ woNo });
     yield* stamped(
       bookedAt,
       client.bookToStock({ woNo, quantity: total, pallets, receivedAt: bookedAt }),
     );
-    if (options.complete) yield* client.completeWorksOrder({ woNo });
   });
 
   /** Plan a job's machine operations on consecutive working days from `from`. */

@@ -2,10 +2,12 @@ import {
   type AddJobOperationInput,
   AlreadyExists,
   type CompleteOperationInput,
+  type CompleteWorksOrderInput,
   type CreateStockWorksOrderInput,
   type CurrentUser,
   InvalidState,
   type IsoDate,
+  JobLeftover,
   JobOperation,
   JobReceipt,
   type ListWorksOrdersInput,
@@ -30,18 +32,23 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
+import { IMPORT_USER } from "../orderline-import/Run.ts";
+import { actorId } from "../shared/Actor.ts";
 import { decodeJsonRows, jsonRows } from "../shared/JsonRows.ts";
 import { References } from "../shared/References.ts";
 import { Sequences } from "../shared/Sequences.ts";
+import { StockLedger } from "../shared/StockLedger.ts";
 import { daysBetween, ProductionCalendar } from "./Calendar.ts";
 import { JobFactory } from "./JobFactory.ts";
 import {
   BOARD_JOB_COLUMNS,
+  BOARD_KINDS,
   BOOKING_COLUMNS,
   decodeOperations,
   decodeSummaries,
   ESTIMATED_HOURS,
   ISSUE_COLUMNS,
+  LEFTOVER_COLUMNS,
   OPERATION_COLUMNS,
   PALLET_COLUMNS,
   PREVIOUS_OPERATION_JOIN,
@@ -58,6 +65,10 @@ const decodeJsonBookings = decodeJsonRows(ProductionBooking);
 const decodeJsonIssues = decodeJsonRows(MaterialIssue);
 const decodeJsonReceipts = decodeJsonRows(JobReceipt);
 const decodeJsonPallets = decodeJsonRows(WorksOrderPallet);
+const decodeJsonLeftovers = decodeJsonRows(JobLeftover);
+
+/** Finished stock of job `w`'s part on pallets allocated to it: what a close-out clears. */
+const ON_HAND_WHERE = `pl.works_order_no = w.wo_no AND pl.part_id = w.part_id AND pl.quantity > 0`;
 
 /** A job's lists as JSON columns, for `works_orders w`. */
 const DETAIL_LISTS = `
@@ -85,7 +96,25 @@ const DETAIL_LISTS = `
      JOIN job_receipts r ON r.id = pl.source_job_receipt_id
      WHERE r.wo_no = w.wo_no`,
     `x."palletId"`,
-  )} AS pallets`;
+  )} AS pallets,
+  ${jsonRows(
+    `SELECT ${LEFTOVER_COLUMNS}
+     FROM job_leftovers jl JOIN parts lp ON lp.id = jl.part_id
+     WHERE jl.wo_no = w.wo_no`,
+    `x.id`,
+  )} AS leftovers,
+  (v.id IS NOT NULL AND NOT v.bought_in
+   AND (v.stock_board_part_id IS NOT NULL OR v.supplier_material_id IS NOT NULL)
+   AND w.created_by IS DISTINCT FROM '${IMPORT_USER.id}') AS "needsBoard",
+  v.stock_board_part_id AS "boardPartId",
+  coalesce((SELECT sum(i.quantity) FROM material_issues i JOIN parts ip ON ip.id = i.part_id
+            WHERE i.wo_no = w.wo_no AND ip.kind IN ${BOARD_KINDS}), 0)::float8
+    AS "boardIssuedQty",
+  coalesce((SELECT sum(pl.quantity) FROM pallets pl WHERE ${ON_HAND_WHERE}), 0)::float8
+    AS "onHandQty",
+  l.status AS "orderLineStatus",
+  (CASE WHEN l.status = 'open' THEN greatest(l.quantity - l.despatched_qty, 0) ELSE 0 END)::float8
+    AS "orderLineOutstandingQty"`;
 const decodeSchedule = Schema.decodeUnknownEffect(MachineSchedule);
 const decodeUnplanned = Schema.decodeUnknownEffect(Schema.Array(UnplannedOperation));
 
@@ -94,6 +123,7 @@ const JobRow = Schema.Struct({
   status: Schema.String,
   quantity: Schema.Number,
   partId: Schema.Int,
+  salesOrderLineId: Schema.NullOr(Schema.Int),
 });
 const decodeJobRows = Schema.decodeUnknownEffect(Schema.Array(JobRow));
 
@@ -152,6 +182,14 @@ const decodeCodes = Schema.decodeUnknownEffect(
 );
 const decodeCount = Schema.decodeUnknownEffect(Schema.Array(Schema.Struct({ n: Schema.Number })));
 
+const OnHandPallet = Schema.Struct({
+  id: Schema.Int,
+  partId: Schema.Int,
+  quantity: Schema.Number,
+  unitCost: Schema.Number,
+});
+const decodeOnHand = Schema.decodeUnknownEffect(Schema.Array(OnHandPallet));
+
 const closed = (status: string) => status === "complete" || status === "cancelled";
 
 /** At most this many days on one machine schedule. */
@@ -204,7 +242,9 @@ export class WorksOrderRepo extends Context.Service<
     readonly completeOperation: (
       input: CompleteOperationInput,
     ) => Effect.Effect<JobOperation, NotFound | InvalidState>;
-    readonly complete: (woNo: number) => Effect.Effect<WorksOrder, NotFound | InvalidState>;
+    readonly complete: (
+      input: CompleteWorksOrderInput,
+    ) => Effect.Effect<WorksOrder, NotFound | InvalidState | ValidationFailed, CurrentUser>;
     readonly cancel: (woNo: number) => Effect.Effect<WorksOrder, NotFound | InvalidState>;
   }
 >()("rl-one/production/WorksOrderRepo") {
@@ -216,6 +256,7 @@ export class WorksOrderRepo extends Context.Service<
       const references = yield* References;
       const calendar = yield* ProductionCalendar;
       const jobs = yield* JobFactory;
+      const ledger = yield* StockLedger;
 
       const operationsOf = (woNo: number) =>
         sql`
@@ -241,13 +282,15 @@ export class WorksOrderRepo extends Context.Service<
           WHERE w.wo_no = ${woNo}
         `.pipe(Effect.orDie);
         if (!row) return yield* new NotFound({ entity: "WorksOrder", key: String(woNo) });
-        const [operations, bookings, materialIssues, receipts, pallets] = yield* Effect.all([
-          decodeJsonOperations(row.operations),
-          decodeJsonBookings(row.bookings),
-          decodeJsonIssues(row.materialIssues),
-          decodeJsonReceipts(row.receipts),
-          decodeJsonPallets(row.pallets),
-        ]);
+        const [operations, bookings, materialIssues, receipts, pallets, leftovers] =
+          yield* Effect.all([
+            decodeJsonOperations(row.operations),
+            decodeJsonBookings(row.bookings),
+            decodeJsonIssues(row.materialIssues),
+            decodeJsonReceipts(row.receipts),
+            decodeJsonPallets(row.pallets),
+            decodeJsonLeftovers(row.leftovers),
+          ]);
         return yield* decodeWorksOrder({
           ...row,
           operations,
@@ -255,6 +298,7 @@ export class WorksOrderRepo extends Context.Service<
           materialIssues,
           receipts,
           pallets,
+          leftovers,
         }).pipe(Effect.orDie);
       });
 
@@ -282,7 +326,8 @@ export class WorksOrderRepo extends Context.Service<
       /** Lock a job for a write; fails if it does not exist. */
       const lockJob = Effect.fn("WorksOrderRepo.lockJob")(function* (woNo: number) {
         const rows = yield* sql`
-          SELECT wo_no AS "woNo", status, quantity::float8 AS quantity, part_id AS "partId"
+          SELECT wo_no AS "woNo", status, quantity::float8 AS quantity, part_id AS "partId",
+                 sales_order_line_id AS "salesOrderLineId"
           FROM works_orders WHERE wo_no = ${woNo} FOR UPDATE
         `.pipe(Effect.flatMap(decodeJobRows), Effect.orDie);
         const [row] = rows;
@@ -761,11 +806,76 @@ export class WorksOrderRepo extends Context.Service<
         return yield* Effect.orDie(operation(input.operationId));
       });
 
-      const complete = Effect.fn("WorksOrderRepo.complete")(function* (woNo: number) {
+      /**
+       * Completes the job. An order's job with finished stock on hand also closes its order
+       * line and clears the stock to waste or to free stock (go-live questionnaire P11).
+       */
+      const complete = Effect.fn("WorksOrderRepo.complete")(function* (
+        input: CompleteWorksOrderInput,
+      ) {
+        const woNo = input.woNo;
         yield* Effect.gen(function* () {
           const job = yield* lockJob(woNo);
+          if (job.status === "cancelled") yield* requireOpen(job);
+          // A stock job's stock is what it was for: it stays.
+          const onHand =
+            job.salesOrderLineId === null
+              ? []
+              : yield* sql`
+                  SELECT pl.id, pl.part_id AS "partId", pl.quantity::float8 AS quantity,
+                         pl.unit_cost::float8 AS "unitCost"
+                  FROM pallets pl JOIN works_orders w ON w.wo_no = ${woNo}
+                  WHERE ${sql.literal(ON_HAND_WHERE)}
+                  ORDER BY pl.id
+                  FOR UPDATE OF pl
+                `.pipe(Effect.flatMap(decodeOnHand));
+          if (onHand.length > 0) {
+            if (input.leftover === undefined) {
+              const total = onHand.reduce((sum, p) => sum + p.quantity, 0);
+              return yield* new ValidationFailed({
+                message: `job ${woNo} has ${total} on hand: say whether it goes to waste or to stock`,
+              });
+            }
+            const createdBy = yield* actorId;
+            for (const pallet of onHand) {
+              if (input.leftover === "waste") {
+                yield* ledger.take({
+                  type: "adjustment",
+                  palletId: pallet.id,
+                  quantity: pallet.quantity,
+                  reference: `WO ${woNo} leftover`,
+                  reasonText: "Leftover written off to waste, cost charged to the order",
+                });
+              } else {
+                yield* ledger.allocate(pallet.id, null, `WO ${woNo} leftover to stock`);
+              }
+              yield* sql`
+                INSERT INTO job_leftovers ${sql.insert({
+                  wo_no: woNo,
+                  pallet_id: pallet.id,
+                  part_id: pallet.partId,
+                  quantity: pallet.quantity,
+                  unit_cost: pallet.unitCost,
+                  disposition: input.leftover,
+                  created_by: createdBy,
+                })}
+              `;
+            }
+            // Close the order line (clearing what was still to despatch), then the order.
+            yield* sql`
+              UPDATE sales_order_lines SET status = 'complete'
+              WHERE id = ${job.salesOrderLineId} AND status = 'open'
+            `;
+            yield* sql`
+              UPDATE sales_orders so SET status = 'complete', updated_at = now()
+              WHERE so.order_no = (SELECT order_no FROM sales_order_lines
+                                   WHERE id = ${job.salesOrderLineId})
+                AND so.status = 'open'
+                AND NOT EXISTS (SELECT 1 FROM sales_order_lines l
+                                WHERE l.order_no = so.order_no AND l.status = 'open')
+            `;
+          }
           if (job.status === "complete") return;
-          yield* requireOpen(job);
           yield* sql`
             UPDATE works_orders SET status = 'complete', completed_at = now() WHERE wo_no = ${woNo}
           `;
@@ -773,7 +883,12 @@ export class WorksOrderRepo extends Context.Service<
             UPDATE job_operations SET completed_at = coalesce(completed_at, now())
             WHERE wo_no = ${woNo}
           `;
-        }).pipe(sql.withTransaction, Effect.catchTag("SqlError", Effect.die));
+        }).pipe(
+          sql.withTransaction,
+          Effect.catchTag("SqlError", Effect.die),
+          Effect.catchTag("SchemaError", Effect.die),
+          Effect.catchTag("InsufficientStock", Effect.die),
+        );
         return yield* Effect.orDie(get(woNo));
       });
 

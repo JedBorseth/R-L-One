@@ -55,6 +55,12 @@ async function newJob(request: APIRequestContext) {
   const machineCode = `ZZ${code.slice(-4)}`;
   await rpc(request, "createMachine", { code: machineCode, description: "ZZ test press" });
   await rpc(request, "addJobOperation", { woNo, seq: 10, machineCode });
+  // Every booking names an operator.
+  await rpc(request, "upsertReferenceCode", {
+    kind: "operator",
+    code: `ZZOP${code.slice(-4)}`,
+    description: `ZZ Operator ${code}`,
+  });
   return { code, woNo, machineCode };
 }
 
@@ -85,7 +91,7 @@ test("books production, then to stock, and marks the job sheet printed", async (
   page,
   request,
 }) => {
-  const { woNo, machineCode } = await newJob(request);
+  const { code, woNo, machineCode } = await newJob(request);
   await page.goto(`/production/${woNo}`);
   await expect(page.getByRole("heading", { name: `Job ${woNo}` })).toBeVisible();
   await expect(page.getByText("Nothing booked yet")).toBeVisible();
@@ -98,6 +104,8 @@ test("books production, then to stock, and marks the job sheet printed", async (
   const dialog = page.getByRole("dialog");
   await expect(dialog.getByRole("heading", { name: "Book production" })).toBeVisible();
   await expect(dialog.getByRole("combobox", { name: "Operation" })).toContainText(machineCode);
+  await dialog.getByRole("combobox", { name: "Operator" }).click();
+  await page.getByRole("option", { name: `ZZ Operator ${code}` }).click();
   await dialog.getByRole("spinbutton", { name: "Good" }).fill("250");
   await dialog.getByRole("spinbutton", { name: "Run hours" }).fill("0.5");
   await dialog.getByRole("button", { name: "Book" }).click();
@@ -166,10 +174,12 @@ test("routes a job to another machine: add, change and remove a step", async ({
 });
 
 test("explains a booking the server refuses", async ({ page, request }) => {
-  const { woNo } = await newJob(request);
+  const { code, woNo } = await newJob(request);
   await page.goto(`/production/${woNo}`);
   await page.getByRole("button", { name: "Book production" }).first().click();
   const dialog = page.getByRole("dialog");
+  await dialog.getByRole("combobox", { name: "Operator" }).click();
+  await page.getByRole("option", { name: `ZZ Operator ${code}` }).click();
   // Nothing good, scrapped or timed: the server rejects an empty booking.
   await dialog.getByRole("spinbutton", { name: "Good" }).fill("0");
   await dialog.getByRole("button", { name: "Book" }).click();

@@ -20,10 +20,12 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
+import { IMPORT_USER } from "../orderline-import/Run.ts";
 import { actorId } from "../shared/Actor.ts";
 import { References } from "../shared/References.ts";
 import { StockLedger } from "../shared/StockLedger.ts";
 import {
+  BOARD_KINDS,
   BOOKING_COLUMNS,
   decodeBookings,
   decodeIssues,
@@ -41,8 +43,11 @@ const BookingTarget = Schema.Struct({
   woNo: Schema.Int,
   operationCode: Schema.NullOr(Schema.String),
   complete: Schema.Boolean,
+  /** No operation of the job comes after this one. */
+  last: Schema.Boolean,
   jobStatus: Schema.String,
   partId: Schema.Int,
+  plannedQty: Schema.Number,
   bookedQty: Schema.Number,
   scrappedQty: Schema.Number,
   setupHours: Schema.Number,
@@ -73,6 +78,23 @@ const IssueRow = Schema.Struct({
 });
 const decodeIssueRows = Schema.decodeUnknownEffect(Schema.Array(IssueRow));
 
+/** What a job needs in board, and what it has been given. */
+const JobBoard = Schema.Struct({
+  needsBoard: Schema.Boolean,
+  boardPartId: Schema.NullOr(Schema.Int),
+  millMaterialId: Schema.NullOr(Schema.Int),
+  boardIssued: Schema.Number,
+  imported: Schema.Boolean,
+});
+const decodeJobBoards = Schema.decodeUnknownEffect(Schema.Array(JobBoard));
+
+const PalletPart = Schema.Struct({
+  kind: Schema.String,
+  materialId: Schema.NullOr(Schema.Int),
+  partNo: Schema.String,
+});
+const decodePalletParts = Schema.decodeUnknownEffect(Schema.Array(PalletPart));
+
 /** Float tolerance for quantities stored with 2 decimals. */
 const EPSILON = 0.000_001;
 
@@ -100,7 +122,11 @@ export class BookingService extends Context.Service<
     readonly list: (input: ListBookingsInput) => Effect.Effect<ReadonlyArray<ProductionBooking>>;
     readonly issue: (
       input: IssueMaterialInput,
-    ) => Effect.Effect<MaterialIssue, NotFound | InvalidState | InsufficientStock, CurrentUser>;
+    ) => Effect.Effect<
+      MaterialIssue,
+      NotFound | InvalidState | InsufficientStock | ValidationFailed,
+      CurrentUser
+    >;
     readonly reverseIssue: (
       input: ReverseMaterialIssueInput,
     ) => Effect.Effect<MaterialIssue, NotFound | InvalidState | ValidationFailed, CurrentUser>;
@@ -146,8 +172,11 @@ export class BookingService extends Context.Service<
       const lockTarget = Effect.fn("BookingService.lockTarget")(function* (operationId: number) {
         const rows = yield* sql`
           SELECT o.id, o.wo_no AS "woNo", o.operation_code AS "operationCode",
-                 o.completed_at IS NOT NULL AS complete, w.status AS "jobStatus",
-                 w.part_id AS "partId", o.booked_qty::float8 AS "bookedQty",
+                 o.completed_at IS NOT NULL AS complete,
+                 NOT EXISTS (SELECT 1 FROM job_operations n
+                             WHERE n.wo_no = o.wo_no AND n.seq > o.seq) AS last,
+                 w.status AS "jobStatus", w.part_id AS "partId",
+                 o.planned_qty::float8 AS "plannedQty", o.booked_qty::float8 AS "bookedQty",
                  o.scrapped_qty::float8 AS "scrappedQty", o.setup_hours::float8 AS "setupHours",
                  o.run_hours::float8 AS "runHours", o.down_hours::float8 AS "downHours",
                  coalesce((SELECT l.cost_price FROM sales_order_lines l
@@ -169,6 +198,44 @@ export class BookingService extends Context.Service<
       const markStarted = (woNo: number) =>
         sql`UPDATE works_orders SET status = 'in_progress' WHERE wo_no = ${woNo} AND status = 'open'`;
 
+      /**
+       * The board the job's spec names and the board issued to it. A bought-in or
+       * labour-only spec (no mill board, no stock sheet) needs none.
+       */
+      const jobBoard = (woNo: number) =>
+        sql`
+          SELECT (v.id IS NOT NULL AND NOT v.bought_in
+                  AND (v.stock_board_part_id IS NOT NULL OR v.supplier_material_id IS NOT NULL))
+                   AS "needsBoard",
+                 v.stock_board_part_id AS "boardPartId", sm.material_id AS "millMaterialId",
+                 coalesce((SELECT sum(i.quantity) FROM material_issues i
+                           JOIN parts ip ON ip.id = i.part_id
+                           WHERE i.wo_no = w.wo_no AND ip.kind IN ${sql.literal(BOARD_KINDS)}),
+                          0)::float8 AS "boardIssued",
+                 coalesce(w.created_by = ${IMPORT_USER.id}, false) AS imported
+          FROM works_orders w
+          JOIN parts p ON p.id = w.part_id
+          LEFT JOIN spec_versions v ON v.id = p.spec_version_id
+          LEFT JOIN supplier_materials sm ON sm.id = v.supplier_material_id
+          WHERE w.wo_no = ${woNo}
+        `.pipe(
+          Effect.flatMap(decodeJobBoards),
+          Effect.map((rows) => rows[0]!),
+        );
+
+      /** Complete a job and tick every operation (its order line is left to staff). */
+      const markComplete = (woNo: number) =>
+        Effect.all([
+          sql`
+            UPDATE works_orders SET status = 'complete', completed_at = now()
+            WHERE wo_no = ${woNo} AND status IN ('open', 'in_progress')
+          `,
+          sql`
+            UPDATE job_operations SET completed_at = coalesce(completed_at, now())
+            WHERE wo_no = ${woNo}
+          `,
+        ]);
+
       const book = Effect.fn("BookingService.book")(function* (input: BookProductionInput) {
         const id = yield* Effect.gen(function* () {
           if (input.idempotencyKey !== undefined) {
@@ -182,8 +249,11 @@ export class BookingService extends Context.Service<
             return yield* jobState(op.woNo, `works order is ${op.jobStatus}`);
           }
           if (op.complete) return yield* opState(op.id, "operation is complete");
-          yield* references.check("reasonCode", "reason", input.reasonCode);
-          yield* references.check("operatorCode", "operator", input.operatorCode);
+          yield* references.checkAll([
+            ["operatorCode", "operator", input.operatorCode],
+            ["downtimeReasonCode", "downtime_reason", input.downtimeReasonCode],
+            ["wasteReasonCode", "waste_reason", input.wasteReasonCode],
+          ]);
 
           const scrapQty = input.scrapQty ?? 0;
           const setupHours = input.setupHours ?? 0;
@@ -191,6 +261,24 @@ export class BookingService extends Context.Service<
           const downHours = input.downHours ?? 0;
           if (input.goodQty + scrapQty + setupHours + runHours + downHours <= 0) {
             return yield* new ValidationFailed({ message: "a booking needs a quantity or hours" });
+          }
+          if (input.downtimeReasonCode !== undefined && downHours <= 0) {
+            return yield* new ValidationFailed({
+              message: "a downtime reason needs down hours",
+            });
+          }
+          if (input.wasteReasonCode !== undefined && scrapQty <= 0) {
+            return yield* new ValidationFailed({
+              message: "a waste reason needs a scrap quantity",
+            });
+          }
+          // No booking before board is issued (go-live questionnaire P8).
+          const board = yield* jobBoard(op.woNo);
+          if (board.needsBoard && !board.imported && board.boardIssued <= EPSILON) {
+            return yield* jobState(
+              op.woNo,
+              "board has not been issued to the job; issue it before booking production",
+            );
           }
           const inserted = yield* sql`
             INSERT INTO production_bookings ${sql.insert({
@@ -200,8 +288,9 @@ export class BookingService extends Context.Service<
               setup_hours: setupHours,
               run_hours: runHours,
               down_hours: downHours,
-              reason_code: input.reasonCode ?? null,
-              operator_code: input.operatorCode ?? null,
+              downtime_reason_code: input.downtimeReasonCode ?? null,
+              waste_reason_code: input.wasteReasonCode ?? null,
+              operator_code: input.operatorCode,
               booked_at: input.bookedAt ?? new Date(),
               notes: input.notes ?? "",
               idempotency_key: input.idempotencyKey ?? null,
@@ -220,6 +309,17 @@ export class BookingService extends Context.Service<
             WHERE id = ${op.id}
           `;
           yield* markStarted(op.woNo);
+          // Booking the last operation complete completes the job (questionnaire P8).
+          const completes =
+            input.completeOperation ??
+            (op.last &&
+              input.goodQty > 0 &&
+              op.plannedQty > 0 &&
+              op.bookedQty + input.goodQty >= op.plannedQty - EPSILON);
+          if (completes) {
+            yield* sql`UPDATE job_operations SET completed_at = now() WHERE id = ${op.id}`;
+            if (op.last) yield* markComplete(op.woNo);
+          }
           return bookingId;
         }).pipe(
           sql.withTransaction,
@@ -343,6 +443,29 @@ export class BookingService extends Context.Service<
               message: `pallet is allocated to works order ${pallet.worksOrderNo}`,
             });
           }
+          if ((input.damagedQty ?? 0) > input.quantity + EPSILON) {
+            return yield* new ValidationFailed({
+              message: "damaged sheets cannot be more than the quantity issued",
+            });
+          }
+          // A board pallet must hold the spec's board, or be issued as a substitute.
+          const [part] = yield* sql`
+            SELECT kind, material_id AS "materialId", part_no AS "partNo"
+            FROM parts WHERE id = ${pallet.partId}
+          `.pipe(Effect.flatMap(decodePalletParts));
+          const board = yield* jobBoard(job.woNo);
+          const substitute =
+            part!.kind === "board" &&
+            board.needsBoard &&
+            pallet.partId !== board.boardPartId &&
+            (board.millMaterialId === null || part!.materialId !== board.millMaterialId);
+          if (substitute && input.substitute !== true) {
+            return yield* new InvalidState({
+              entity: "Pallet",
+              key: String(pallet.id),
+              message: `pallet holds ${part!.partNo}, not the job's board; issue it as a substitute`,
+            });
+          }
           yield* ledger.take({
             type: "material_issue",
             palletId: pallet.id,
@@ -356,6 +479,10 @@ export class BookingService extends Context.Service<
               part_id: pallet.partId,
               quantity: input.quantity,
               unit_cost: pallet.unitCost,
+              damaged_qty: input.damagedQty ?? 0,
+              short_qty: input.shortQty ?? 0,
+              notes: input.notes?.trim() ?? "",
+              substitute,
               idempotency_key: input.idempotencyKey ?? null,
               created_by: yield* actorId,
             })}
@@ -459,8 +586,9 @@ export class BookingService extends Context.Service<
           `.pipe(Effect.flatMap(decodeReceivingJobs));
           const [job] = jobs;
           if (!job) return yield* new NotFound({ entity: "WorksOrder", key: String(input.woNo) });
-          if (job.status === "complete" || job.status === "cancelled") {
-            return yield* jobState(job.woNo, `works order is ${job.status}`);
+          // A complete job still takes stock: booking its last operation completed it.
+          if (job.status === "cancelled") {
+            return yield* jobState(job.woNo, "works order is cancelled");
           }
           const pallets = input.pallets ?? [{ quantity: input.quantity }];
           for (const [index, pallet] of pallets.entries()) {

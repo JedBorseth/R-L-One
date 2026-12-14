@@ -47,6 +47,7 @@ export const BOOKING_COLUMNS = `
   b.good_qty::float8 AS "goodQty", b.scrap_qty::float8 AS "scrapQty",
   b.setup_hours::float8 AS "setupHours", b.run_hours::float8 AS "runHours",
   b.down_hours::float8 AS "downHours", b.reason_code AS "reasonCode",
+  b.downtime_reason_code AS "downtimeReasonCode", b.waste_reason_code AS "wasteReasonCode",
   b.operator_code AS "operatorCode", b.booked_at AS "bookedAt", b.notes,
   b.corrects_id AS "correctsId", b.idempotency_key AS "idempotencyKey",
   b.created_at AS "createdAt"`;
@@ -65,7 +66,17 @@ export const ISSUE_COLUMNS = `
   (CASE WHEN i.reversal_of IS NULL
         THEN i.quantity + coalesce((SELECT sum(r.quantity) FROM material_issues r
                                     WHERE r.reversal_of = i.id), 0)
-        ELSE 0 END)::float8 AS "returnableQty"`;
+        ELSE 0 END)::float8 AS "returnableQty",
+  i.damaged_qty::float8 AS "damagedQty", i.short_qty::float8 AS "shortQty", i.notes,
+  i.substitute`;
+
+/** Select list for `job_leftovers jl JOIN parts lp ON lp.id = jl.part_id`. */
+export const LEFTOVER_COLUMNS = `
+  jl.id, jl.pallet_id AS "palletId", lp.part_no AS "partNo", jl.quantity::float8 AS quantity,
+  jl.unit_cost::float8 AS "unitCost", jl.disposition, jl.created_at AS "createdAt"`;
+
+/** Parts issued to a job that count as its board. */
+export const BOARD_KINDS = "('board', 'roll')";
 
 /** Select list for `works_orders w` with `WORKS_ORDER_JOINS`. */
 export const WORKS_ORDER_COLUMNS = `

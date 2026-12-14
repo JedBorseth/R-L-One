@@ -602,7 +602,8 @@
         "apps/web/src/routes/_staff/setup/codes.tsx"
       ],
       "e2e": [
-        "apps/e2e/tests/codes.spec.ts"
+        "apps/e2e/tests/codes.spec.ts",
+        "apps/e2e/tests/booking-rules.spec.ts"
       ],
       "notes": "Reference code kind operator."
     },
@@ -618,9 +619,10 @@
         "apps/web/src/routes/_staff/setup/codes.tsx"
       ],
       "e2e": [
-        "apps/e2e/tests/codes.spec.ts"
+        "apps/e2e/tests/codes.spec.ts",
+        "apps/e2e/tests/booking-rules.spec.ts"
       ],
-      "notes": "Reference code kind reason."
+      "notes": "Reference code kinds reason (stock adjustments), downtime_reason and waste_reason (production bookings; seeded with the owner's lists, go-live questionnaire P4, 2026-12-14)."
     },
     "PCKt001": {
       "area": "estimating",
@@ -1165,7 +1167,7 @@
         "apps/web/src/routes/_staff/production/print.tsx"
       ],
       "gaps": [
-        "The job screen cannot edit the job's quantity, due date or notes, re-plan or tick an operation complete, or complete or cancel the job (routing can be changed: add a machine, change a step's machine, remove a step).",
+        "The job screen cannot edit the job's quantity, due date or notes, re-plan, tick an operation complete on its own (only with a booking), or cancel the job (it can complete or close out the job and change the routing).",
         "Operations have no loaded quantity: marking the job sheet printed does not load the first machine operation, and a booking does not load the next operation, so 'bookable' is not modelled.",
         "A completed works order cannot be reopened (OrderlineBOX's `Complete` toggles back to open and unticks every operation).",
         "Moving an operation to another machine does not re-snap its planned date to the new machine's working calendar.",
@@ -1174,8 +1176,10 @@
       ],
       "e2e": [
         "apps/e2e/tests/production.spec.ts",
-        "apps/e2e/tests/job-sheets.spec.ts"
-      ]
+        "apps/e2e/tests/job-sheets.spec.ts",
+        "apps/e2e/tests/booking-rules.spec.ts"
+      ],
+      "notes": "Owner's go-live answer (questionnaire P11, 2026-12-14): completing an order's job with finished stock on hand closes its order line; the stock goes to waste by default, its cost charged to the order, or to free stock. A job its last booking completed is closed out the same way once the order has shipped. See docs/orderline-departures.md (\"Booking rules\")."
     },
     "PCKt037": {
       "area": "production",
@@ -1189,18 +1193,17 @@
       ],
       "gaps": [
         "The work-to list (`machineSchedule`) does not show the job's board, board stock and location, or board due-in (board readiness).",
-        "Downtime hours are accepted without a reason code, but OrderlineBOX requires `reasoncode` for downtime.",
-        "A booking does not require an operator, but the run screen refuses one without (\"OPERATOR AS NOT BEEN SELECTED\").",
-        "Setup, production and downtime start/stop timers and live machine state are not kept; hours are entered on the booking (left for later).",
-        "Quality checkpoints (first off, 25%, 50%, 75%, last off operator initials `check1..5operator`) are not recorded (left for later)."
+        "Setup, production and downtime start/stop timers and live machine state are not kept; hours are entered on the booking (left for later)."
       ],
       "screens": [
         "apps/web/src/routes/_staff/production/index.tsx",
         "apps/web/src/routes/_staff/production/$woNo.tsx"
       ],
       "e2e": [
-        "apps/e2e/tests/production.spec.ts"
-      ]
+        "apps/e2e/tests/production.spec.ts",
+        "apps/e2e/tests/booking-rules.spec.ts"
+      ],
+      "notes": "Owner's go-live answers (questionnaire P4 to P6, 2026-12-14): operators pick a downtime reason (waiting for forklift, machine issues, other) and a waste reason (damaged by supplier, damaged by R&L, set-up, other), both optional (\"not always needed\"), where OrderlineBOX requires a downtime reason; every booking names the operator; no formal quality checks, so the run screen's checkpoints are not built."
     },
     "PCKt011": {
       "area": "production",
@@ -1211,10 +1214,16 @@
         "allocatePallet"
       ],
       "gaps": [
-        "A job has no material requirements (board part, required quantity, already issued), so nothing lists what to issue and `issueMaterial` does not check that the pallet holds the job's board.",
-        "Issues do not record damaged or short quantities.",
+        "A job has no material requirements (required sheets against already issued), so nothing lists how much board is still to issue.",
         "The issue date cannot be given (`issuedd/mm/yy`); it is always the current time."
-      ]
+      ],
+      "screens": [
+        "apps/web/src/routes/_staff/production/$woNo.tsx"
+      ],
+      "e2e": [
+        "apps/e2e/tests/booking-rules.spec.ts"
+      ],
+      "notes": "Owner's go-live answer (questionnaire P7, 2026-12-14): an issue records damaged and short sheets (on record only; stock moves by the quantity issued) and, as an option, a substitute board, which is what the job is costed with. A board pallet that does not hold the spec's board is refused unless issued as a substitute."
     },
     "PCKt003": {
       "area": "production",
@@ -1236,12 +1245,13 @@
         "bookToStock is not limited to what the last machine operation produced, so finished stock can exceed production.",
         "A stock receipt cannot be corrected; finished stock is put right with adjustStock (OrderlineBOX's amend of a BTS booking moves the booking and the stock together).",
         "The stock location of booked pallets cannot be given (`location`); it always defaults to WHSE.",
-        "A booking cannot tick its operation complete in the same call (`opncomplete`); `completeOperation` has to be called separately.",
         "Booking does not print pallet labels (`printlabels`); they are printed afterwards from the job's Pallets panel (PCKp007)."
       ],
       "e2e": [
-        "apps/e2e/tests/production.spec.ts"
-      ]
+        "apps/e2e/tests/production.spec.ts",
+        "apps/e2e/tests/booking-rules.spec.ts"
+      ],
+      "notes": "Owner's go-live answers (questionnaire P5 and P8, 2026-12-14): every booking names an operator; no booking before board is issued to a job whose spec names a board; booking the last operation complete (or to its planned quantity) completes the job. See docs/orderline-departures.md (\"Booking rules\")."
     },
     "PCKt036": {
       "area": "production",

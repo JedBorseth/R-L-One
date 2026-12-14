@@ -53,12 +53,14 @@ const stateLabel: Record<OpState, { label: string; tone: Tone }> = {
 export function OperationRoute({
   job,
   onBook,
+  onIssue,
   onBookToStock,
   onChangeMachine,
   onRemove,
 }: {
   readonly job: WorksOrder;
   readonly onBook: (op: JobOperation) => void;
+  readonly onIssue: () => void;
   readonly onBookToStock: () => void;
   readonly onChangeMachine: (op: JobOperation) => void;
   readonly onRemove: (op: JobOperation) => void;
@@ -79,7 +81,7 @@ export function OperationRoute({
   );
   return (
     <ol className="relative">
-      <MaterialStep job={job} />
+      <MaterialStep job={job} canIssue={canBook} onIssue={onIssue} />
       {ops.map((op) => {
         const state = opState(op);
         const progress = op.plannedQty > 0 ? op.bookedQty / op.plannedQty : 0;
@@ -173,7 +175,7 @@ export function OperationRoute({
           </li>
         );
       })}
-      <StockStep job={job} canBook={canBook} onBookToStock={onBookToStock} />
+      <StockStep job={job} canBook={job.status !== "cancelled"} onBookToStock={onBookToStock} />
     </ol>
   );
 }
@@ -191,8 +193,17 @@ function Connector({ done }: { readonly done: boolean }) {
 }
 
 /** Board and other material issued to the job (`issueMaterial`). */
-function MaterialStep({ job }: { readonly job: WorksOrder }) {
+function MaterialStep({
+  job,
+  canIssue,
+  onIssue,
+}: {
+  readonly job: WorksOrder;
+  readonly canIssue: boolean;
+  readonly onIssue: () => void;
+}) {
   const issued = job.issuedQty > 0;
+  const waiting = job.needsBoard && job.boardIssuedQty <= 0;
   return (
     <li className="relative flex gap-4 pb-6">
       <Connector done={issued} />
@@ -200,14 +211,21 @@ function MaterialStep({ job }: { readonly job: WorksOrder }) {
       <div className="min-w-0 flex-1 pt-1.5">
         <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
           <span className="text-sm font-medium">Material issued</span>
-          <StatusBadge tone={issued ? "success" : "neutral"}>
+          <StatusBadge tone={issued ? "success" : waiting && canIssue ? "warning" : "neutral"}>
             {issued ? `${formatInteger(job.issuedQty)} issued` : "Nothing yet"}
           </StatusBadge>
+          {canIssue && (
+            <Button variant="ghost" size="sm" className="ml-auto h-7" onClick={onIssue}>
+              Issue
+            </Button>
+          )}
         </div>
         <p className="text-muted-foreground mt-1 text-xs">
           {job.materialIssues.length > 0
             ? `${job.materialIssues.length} material movement${job.materialIssues.length === 1 ? "" : "s"} on this job`
-            : "Board is issued to the job before the first machine runs."}
+            : waiting
+              ? "Issue the board before the first machine books production."
+              : "Board is issued to the job before the first machine runs."}
         </p>
       </div>
     </li>

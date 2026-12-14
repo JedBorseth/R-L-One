@@ -80,6 +80,10 @@ export const resetSeeded = Effect.gen(function* () {
       WHERE wo_no IN (SELECT wo_no FROM seed_jobs) OR pallet_id IN (SELECT id FROM seed_pallets)
     `;
     yield* sql`
+      DELETE FROM job_leftovers
+      WHERE wo_no IN (SELECT wo_no FROM seed_jobs) OR pallet_id IN (SELECT id FROM seed_pallets)
+    `;
+    yield* sql`
       DELETE FROM stock_movements
       WHERE pallet_id IN (SELECT id FROM seed_pallets) OR part_id IN (SELECT id FROM seed_parts)
     `;

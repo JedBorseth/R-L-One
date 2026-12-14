@@ -7,11 +7,13 @@ import * as AsyncResult from "effect/reactivity/AsyncResult";
 import {
   ArrowLeftIcon,
   CheckIcon,
+  CircleCheckIcon,
   ClipboardListIcon,
   FileCheckIcon,
   FileTextIcon,
   PackageCheckIcon,
   PackageIcon,
+  PackageOpenIcon,
   PlusIcon,
   PrinterIcon,
   SearchXIcon,
@@ -23,9 +25,12 @@ import { toast } from "sonner";
 import { Code, EmptyMessage, Page, PageHeader, Panel, StatusBadge } from "@/components/app/page";
 import { BookProductionDialog, isBookable } from "@/components/production/book-production-dialog";
 import { BookToStockDialog } from "@/components/production/book-to-stock-dialog";
+import { CompleteJobDialog, hasLeftover } from "@/components/production/complete-job-dialog";
+import { IssueMaterialDialog } from "@/components/production/issue-material-dialog";
 import {
   BookingsTable,
   formatDateTime,
+  LeftoversTable,
   MaterialIssuesTable,
   PalletsTable,
   ReceiptsTable,
@@ -46,7 +51,7 @@ import {
 } from "@/components/production/status";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
-import { formatDate, formatInteger } from "@/lib/format";
+import { formatDate, formatInteger, formatMoney } from "@/lib/format";
 import { markJobSheetPrintedAtom, productionKey, worksOrderQuery } from "@/rpc/production";
 
 export const Route = createFileRoute("/_staff/production/$woNo")({
@@ -110,6 +115,8 @@ function JobDetail({ job }: { readonly job: WorksOrder }) {
   const [bookingOp, setBookingOp] = useState<number | null>(null);
   const [bookOpen, setBookOpen] = useState(false);
   const [stockOpen, setStockOpen] = useState(false);
+  const [issueOpen, setIssueOpen] = useState(false);
+  const [completeOpen, setCompleteOpen] = useState(false);
   const [addOpen, setAddOpen] = useState(false);
   const [moving, setMoving] = useState<JobOperation | null>(null);
   const [removing, setRemoving] = useState<JobOperation | null>(null);
@@ -117,6 +124,11 @@ function JobDetail({ job }: { readonly job: WorksOrder }) {
   const [printing, setPrinting] = useState(false);
   const outstanding = isOutstanding(job.status);
   const canBook = outstanding && job.operations.some(isBookable);
+  const boardMissing = outstanding && job.needsBoard && job.boardIssuedQty <= 0;
+  const canComplete = outstanding || (job.status === "complete" && hasLeftover(job));
+  const wasteCost = job.leftovers
+    .filter((l) => l.disposition === "waste")
+    .reduce((sum, l) => sum + l.quantity * l.unitCost, 0);
 
   const openBook = (op: JobOperation | null) => {
     setBookingOp(op?.id ?? null);
@@ -177,6 +189,12 @@ function JobDetail({ job }: { readonly job: WorksOrder }) {
               </Button>
             )}
             {outstanding && (
+              <Button variant="outline" onClick={() => setIssueOpen(true)}>
+                <PackageOpenIcon />
+                Issue material
+              </Button>
+            )}
+            {job.status !== "cancelled" && (
               <Button variant="outline" onClick={() => setStockOpen(true)}>
                 <PackageCheckIcon />
                 Book to stock
@@ -188,11 +206,47 @@ function JobDetail({ job }: { readonly job: WorksOrder }) {
                 Book production
               </Button>
             )}
+            {canComplete && (
+              <Button variant="outline" onClick={() => setCompleteOpen(true)}>
+                <CircleCheckIcon />
+                {outstanding ? "Complete job" : "Close out"}
+              </Button>
+            )}
           </>
         }
       />
 
       <JobFacts job={job} />
+
+      {boardMissing && (
+        <div
+          role="status"
+          className="bg-warning-soft text-warning-ink flex flex-wrap items-center gap-3 rounded-xl px-4 py-3 text-sm"
+        >
+          <TriangleAlertIcon className="size-4 shrink-0" />
+          <span className="flex-1">
+            Board has not been issued to this job, so production can't be booked yet.
+          </span>
+          <Button size="sm" variant="outline" onClick={() => setIssueOpen(true)}>
+            Issue material
+          </Button>
+        </div>
+      )}
+      {job.status === "complete" && hasLeftover(job) && (
+        <div
+          role="status"
+          className="bg-info-soft text-info-ink flex flex-wrap items-center gap-3 rounded-xl px-4 py-3 text-sm"
+        >
+          <PackageIcon className="size-4 shrink-0" />
+          <span className="flex-1">
+            The job is complete with {formatInteger(job.onHandQty)} still on its pallets. Close it
+            out once the order has shipped: the line closes and the rest goes to waste or stock.
+          </span>
+          <Button size="sm" variant="outline" onClick={() => setCompleteOpen(true)}>
+            Close out
+          </Button>
+        </div>
+      )}
 
       <div className="grid items-start gap-6 lg:grid-cols-3">
         <Panel
@@ -212,6 +266,7 @@ function JobDetail({ job }: { readonly job: WorksOrder }) {
           <OperationRoute
             job={job}
             onBook={openBook}
+            onIssue={() => setIssueOpen(true)}
             onBookToStock={() => setStockOpen(true)}
             onChangeMachine={setMoving}
             onRemove={setRemoving}
@@ -295,11 +350,24 @@ function JobDetail({ job }: { readonly job: WorksOrder }) {
         }
       >
         {job.pallets.length > 0 ? (
-          <PalletsTable rows={job.pallets} />
+          <PalletsTable rows={job.pallets} leftovers={job.leftovers} />
         ) : (
           <EmptyMessage icon={PackageIcon} title="No pallets yet" />
         )}
       </Panel>
+
+      {job.leftovers.length > 0 && (
+        <Panel
+          title="Leftover stock"
+          description={
+            job.leftovers.some((l) => l.disposition === "waste")
+              ? `Cleared when the job closed. ${formatMoney(wasteCost)} written off to waste, charged to the order.`
+              : "Cleared when the job closed."
+          }
+        >
+          <LeftoversTable rows={job.leftovers} />
+        </Panel>
+      )}
 
       <BookProductionDialog
         job={job}
@@ -308,6 +376,8 @@ function JobDetail({ job }: { readonly job: WorksOrder }) {
         onOpenChange={setBookOpen}
       />
       <BookToStockDialog job={job} open={stockOpen} onOpenChange={setStockOpen} />
+      <IssueMaterialDialog job={job} open={issueOpen} onOpenChange={setIssueOpen} />
+      <CompleteJobDialog job={job} open={completeOpen} onOpenChange={setCompleteOpen} />
       <AddOperationDialog job={job} open={addOpen} onOpenChange={setAddOpen} />
       <ChangeMachineDialog
         job={job}
