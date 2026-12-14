@@ -20,12 +20,12 @@ test("prints a job sheet in inches and millimetres and records the print", async
   await expect(sheet).toContainText(`ZZ Print ${code}`);
   await expect(sheet).toContainText(`PO-${code}`);
   await expect(sheet.getByRole("img", { name: `Barcode ${woNo}` })).toBeVisible();
-  // 18 5/16" x 12 1/2" x 10 1/2", with millimetres under the sizes.
-  await expect(sheet).toContainText("18 5/16″");
+  // 18.3125" x 12.5" x 10.5" in decimal inches, with millimetres under the sizes.
+  await expect(sheet).toContainText("18.3125″");
   await expect(sheet).toContainText("465 × 318 × 267 mm");
   // Blank and scores.
-  await expect(sheet).toContainText("23 1/2″ × 62 7/8″");
-  await expect(sheet).toContainText("6 1/2 – 10 1/2 – 6 1/2″");
+  await expect(sheet).toContainText("23.5″ × 62.875″");
+  await expect(sheet).toContainText("6.5 – 10.5 – 6.5″");
   await expect(sheet).toContainText("165 – 267 – 165 mm");
   await expect(sheet.getByRole("row").filter({ hasText: machineCode })).toContainText(
     "ZZ test press",
@@ -114,11 +114,52 @@ test("a die-cut, printed job says so in its title and names its die, plate and w
   await expect(printed).toContainText("See the CAD for the print");
   // The finished box is stamped PRINTED.
   await expect(sheet.getByRole("img", { name: "Finished box · printed" })).toContainText("PRINTED");
+  // So is its blank, under the scores.
+  await expect(sheet.getByRole("img", { name: "Die-cut blank" })).toContainText("PRINTED");
+
+  // Before printing, the box drawing can give way to SEE CAD.
+  await page.getByLabel("SEE CAD instead of the box drawing").check();
+  await expect(sheet.getByRole("img", { name: "Finished box: see the CAD" })).toContainText(
+    "SEE CAD",
+  );
+  await expect(sheet.getByRole("img", { name: "Finished box · printed" })).toHaveCount(0);
+  await page.getByLabel("SEE CAD instead of the box drawing").uncheck();
 
   // On a box docket the title still says die cut.
   await page.getByRole("combobox", { name: "Docket layout" }).click();
   await page.getByRole("option", { name: "Box docket" }).click();
   await expect(sheet.getByText("Die cut · Box docket")).toBeVisible();
+});
+
+test("a long job sheet still prints on one page", async ({ page, request }) => {
+  const { woNo, machineCode } = await newJob(request, {
+    dieCut: true,
+    dieRef: `D-${code6()}`,
+    printed: true,
+    printMethod: "flexo",
+    printRef: `P-${code6()}`,
+    colours: ["Black", "PMS 286", "PMS 021"],
+  });
+  // Far more than fits: long notes and a long route.
+  const paragraph =
+    "Check every pallet against the sample before strapping, keep the print face up and away from the forks, and call the office before running if the board is warped. ";
+  await rpc(request, "updateWorksOrder", {
+    woNo,
+    jobNotes: paragraph.repeat(6),
+    specialRequirements: paragraph.repeat(6),
+  });
+  for (let seq = 20; seq <= 120; seq += 10) {
+    await rpc(request, "addJobOperation", { woNo, seq, machineCode });
+  }
+
+  await page.goto(`/production/${woNo}/print`);
+  const sheet = page.getByRole("article", { name: `Job sheet ${woNo}` });
+  await expect(sheet.getByText("Die cut docket")).toBeVisible();
+  await expect(sheet.getByRole("row").filter({ hasText: machineCode })).toHaveCount(12);
+  await page.emulateMedia({ media: "print" });
+  const pdf = await page.pdf({ format: "Letter", preferCSSPageSize: true, printBackground: true });
+  // Each page of the PDF is one `/Type /Page` object.
+  expect(pdf.toString("latin1").match(/\/Type\s*\/Page\b/g)).toHaveLength(1);
 });
 
 const code6 = () => Math.random().toString(36).slice(2, 8).toUpperCase();

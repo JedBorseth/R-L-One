@@ -31,7 +31,7 @@ export async function rpc<A = unknown>(
 }
 
 /**
- * A ZZ customer with an approved 18 5/16 x 12 1/2 x 10 1/2 inch spec (with scores) and an
+ * A ZZ customer with an approved 18.3125 x 12.5 x 10.5 inch spec (with scores) and an
  * order line for 1,000, which raises a works order with one operation on a made-up machine.
  * `design` adds spec fields, e.g. a die or a print plate.
  */

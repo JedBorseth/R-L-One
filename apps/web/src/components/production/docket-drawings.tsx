@@ -88,7 +88,7 @@ function Figure({
         viewBox={`0 0 ${width} ${height}`}
         role="img"
         aria-label={caption}
-        className="h-auto max-h-[200px] w-full"
+        className="h-auto max-h-[170px] w-full"
         preserveAspectRatio="xMidYMid meet"
       >
         {children}
@@ -388,6 +388,82 @@ export function ProductSketch({
   );
 }
 
+/**
+ * In place of the finished box when the print page's "SEE CAD" option is on: the CAD is the
+ * drawing to work from, so the docket says so instead of drawing the box.
+ */
+export function SeeCad({ open }: { readonly open: boolean }) {
+  const width = 240;
+  const height = 150;
+  return (
+    <Figure
+      caption={open ? "Finished tray: see the CAD" : "Finished box: see the CAD"}
+      width={width}
+      height={height}
+    >
+      <rect
+        x={6}
+        y={6}
+        width={width - 12}
+        height={height - 12}
+        rx={8}
+        fill="none"
+        stroke={INK}
+        strokeWidth={3}
+      />
+      <text
+        x={width / 2}
+        y={height / 2}
+        textAnchor="middle"
+        dominantBaseline="central"
+        fontSize={44}
+        fontWeight={800}
+        letterSpacing={2}
+        fill={INK}
+      >
+        SEE CAD
+      </text>
+    </Figure>
+  );
+}
+
+/**
+ * PRINTED across a printed job's flat drawing, drawn over the board but under the scores and
+ * labels so they stay readable: as big as fits the rectangle at (x, y), w × h.
+ */
+function PrintedMark({
+  sheet,
+  x,
+  y,
+  w,
+  h,
+}: {
+  readonly sheet: JobSheet;
+  readonly x: number;
+  readonly y: number;
+  readonly w: number;
+  readonly h: number;
+}) {
+  if (!sheet.printed) return null;
+  const size = Math.min(h * 0.62, w / 4.8);
+  return (
+    <text
+      x={x + w / 2}
+      y={y + h / 2}
+      textAnchor="middle"
+      dominantBaseline="central"
+      fontSize={size}
+      fontWeight={800}
+      letterSpacing={size * 0.12}
+      fill={INK}
+      fillOpacity={0.5}
+      data-watermark=""
+    >
+      PRINTED
+    </text>
+  );
+}
+
 // ---------------------------------------------------------------------------------------
 // Flat drawings
 
@@ -530,6 +606,7 @@ export function SlottedBlank({ sheet }: { readonly sheet: JobSheet }) {
         fill={flute.fill}
         {...cutStyle}
       />
+      <PrintedMark sheet={sheet} x={X(g)} y={Y(m1)} w={(bl - g) * p.k} h={(m2 - m1) * p.k} />
       {/* Mill scores across the panels; cross scores down the body. */}
       {[m1, m2].map((y) => (
         <line key={`m${y}`} x1={X(g)} x2={X(bl)} y1={Y(y)} y2={Y(y)} {...scoreStyle} />
@@ -593,6 +670,7 @@ export function TrayBlank({ sheet }: { readonly sheet: JobSheet }) {
     >
       {flute.defs}
       <rect x={X(0)} y={Y(0)} width={bl * p.k} height={bw * p.k} fill={flute.fill} {...cutStyle} />
+      <PrintedMark sheet={sheet} x={X(0)} y={Y(0)} w={bl * p.k} h={bw * p.k} />
       {[dx, bl - dx].map((x) => (
         <line key={`x${x}`} x1={X(x)} x2={X(x)} y1={Y(0)} y2={Y(bw)} {...scoreStyle} />
       ))}
@@ -640,6 +718,7 @@ export function DieCutBlank({ sheet }: { readonly sheet: JobSheet }) {
     <Figure caption="Die-cut blank" width={p.width} height={p.height} flute={flute.direction}>
       {flute.defs}
       <rect x={p.x0} y={p.y0} width={bl * p.k} height={bw * p.k} fill={flute.fill} {...cutStyle} />
+      <PrintedMark sheet={sheet} x={p.x0} y={p.y0} w={bl * p.k} h={bw * p.k} />
       <rect
         x={p.x0 + inset}
         y={p.y0 + inset}
@@ -686,6 +765,7 @@ export function PlainBlank({ sheet }: { readonly sheet: JobSheet }) {
     >
       {flute.defs}
       <rect x={p.x0} y={p.y0} width={bl * p.k} height={bw * p.k} fill={flute.fill} {...cutStyle} />
+      <PrintedMark sheet={sheet} x={p.x0} y={p.y0} w={bl * p.k} h={bw * p.k} />
       <OverallDims p={p} w={bl} h={bw} />
     </Figure>
   );
@@ -712,6 +792,7 @@ export function PadDrawing({ sheet }: { readonly sheet: JobSheet }) {
     <Figure caption="One pad" width={p.width} height={p.height} flute={flute.direction}>
       {flute.defs}
       <rect x={X(0)} y={Y(0)} width={l * p.k} height={w * p.k} fill={flute.fill} {...cutStyle} />
+      <PrintedMark sheet={sheet} x={X(0)} y={Y(0)} w={l * p.k} h={w * p.k} />
       {scoreLines(cross, l).map((x) => (
         <line key={`x${x}`} x1={X(x)} x2={X(x)} y1={Y(0)} y2={Y(w)} {...scoreStyle} />
       ))}
@@ -828,7 +909,7 @@ export function LaminateLayers({ sheet }: { readonly sheet: JobSheet }) {
   const board = [sheet.board?.grade, sheet.fluteCode ? `${sheet.fluteCode} flute` : null]
     .filter(Boolean)
     .join(" · ");
-  const width = 300;
+  const width = 200;
   const height = 110;
   const layers = [
     { label: "Printed face sheet", h: 12, fill: FACE_RIGHT, flute: false },
@@ -846,7 +927,7 @@ export function LaminateLayers({ sheet }: { readonly sheet: JobSheet }) {
             <rect
               x={8}
               y={top}
-              width={84}
+              width={52}
               height={layer.h}
               fill={layer.fill}
               stroke={INK}
@@ -854,16 +935,16 @@ export function LaminateLayers({ sheet }: { readonly sheet: JobSheet }) {
             />
             {layer.flute && (
               <path
-                d={Array.from({ length: 8 }, (_, i) => {
-                  const x = 8 + i * 10.25;
-                  return `${i === 0 ? "M" : "L"}${x},${top + layer.h - 3} Q${x + 2.5},${top + 3} ${x + 5},${top + 3} T${x + 10},${top + layer.h - 3}`;
+                d={Array.from({ length: 5 }, (_, i) => {
+                  const x = 8 + i * 8.8;
+                  return `${i === 0 ? "M" : "L"}${x},${top + layer.h - 3} Q${x + 2.2},${top + 3} ${x + 4.4},${top + 3} T${x + 8.8},${top + layer.h - 3}`;
                 }).join(" ")}
                 fill="none"
                 stroke={INK}
                 strokeWidth={0.9}
               />
             )}
-            <text x={100} y={top + layer.h / 2} dominantBaseline="middle" fontSize={9.5} fill={INK}>
+            <text x={66} y={top + layer.h / 2} dominantBaseline="middle" fontSize={9.5} fill={INK}>
               {layer.label}
             </text>
           </g>
@@ -880,9 +961,12 @@ export function LaminateLayers({ sheet }: { readonly sheet: JobSheet }) {
 export function DocketDrawings({
   sheet,
   docket,
+  seeCad = false,
 }: {
   readonly sheet: JobSheet;
   readonly docket: DocketType;
+  /** SEE CAD in place of the finished box or tray. */
+  readonly seeCad?: boolean;
 }) {
   const shape = productShape(sheet, docket);
   const manyUp = sheet.numberOutDeckle * sheet.numberOutChop > 1;
@@ -895,7 +979,13 @@ export function DocketDrawings({
     if (docket === "laminated") figures.push(<LaminateLayers key="layers" sheet={sheet} />);
     figures.push(<SheetLayout key="sheet" sheet={sheet} />);
   } else {
-    figures.push(<ProductSketch key="product" sheet={sheet} open={shape === "tray"} />);
+    figures.push(
+      seeCad ? (
+        <SeeCad key="product" open={shape === "tray"} />
+      ) : (
+        <ProductSketch key="product" sheet={sheet} open={shape === "tray"} />
+      ),
+    );
     if (docket === "laminated") figures.push(<LaminateLayers key="layers" sheet={sheet} />);
     if (docket !== "labour") {
       figures.push(

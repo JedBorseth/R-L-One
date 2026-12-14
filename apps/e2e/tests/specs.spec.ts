@@ -27,7 +27,7 @@ async function rpc<A = unknown>(
   return exit.value as A;
 }
 
-/** A customer with one spec: 18 5/16" × 12 1/2" × 10 1/2", two price breaks. */
+/** A customer with one spec: 18.3125" × 12.5" × 10.5", two price breaks. */
 async function newSpec(request: APIRequestContext) {
   const code = testCode();
   await rpc(request, "createCustomer", { code, name: `ZZ Specs ${code}` });
@@ -58,7 +58,7 @@ test("lists a spec with its size in inches and opens the quick look", async ({ p
   await page.getByRole("textbox", { name: "Search" }).fill(code);
   const row = page.getByRole("row").filter({ hasText: String(specNo) });
   await expect(row).toBeVisible();
-  await expect(row).toContainText("18 5/16″ × 12 1/2″ × 10 1/2″");
+  await expect(row).toContainText("18.3125″ × 12.5″ × 10.5″");
   await expect(row).toContainText(`REF-${code}`);
   await expect(row).toContainText("Pending");
 

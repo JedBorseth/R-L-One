@@ -8,7 +8,8 @@ import { inchText, scoresInches, scoresMm, sizeInches, sizeMm } from "@/lib/unit
 import { cn } from "@/lib/utils";
 
 /**
- * The job sheet (production docket) the floor works from, one letter page per job. It
+ * The job sheet (production docket) the floor works from, one letter page per job and never
+ * more (a long one prints scaled down to fit). It
  * carries what the operators need and nothing else: the job, quantity and due date; a
  * drawing of the product and the blank it is made from, to scale; the sizes and scores the
  * machines are set to; the board; the route with write-ins for good quantity and initials;
@@ -46,15 +47,32 @@ export const docketTitle = (docket: DocketType, sheet: Pick<JobSheet, "dieCut">)
   return docket === "pad_die_cut" ? "Die cut docket" : `Die cut · ${docketLabel[docket]}`;
 };
 
+/**
+ * On paper, everything prints in solid black: a laser printer dithers grey text and brown
+ * line work into dots, which reads as blurry. The board tints of the drawings stay.
+ */
+const JOB_SHEET_PRINT_CSS = `
+@media print {
+  .job-sheet { --muted-foreground: #000; --foreground: #000; --card-foreground: #000; }
+  .job-sheet :not(.docket-band-label) { color: #000 !important; }
+  .job-sheet svg text, .job-sheet svg tspan { fill: #000 !important; }
+  .job-sheet svg [stroke="#2b2621"] { stroke: #000; }
+  .job-sheet .border-warning { border-color: #000; }
+}
+`;
+
 /** Write-in boxes for the pallet counts the floor fills in by hand. */
 const PALLET_BOXES = 8;
 
 export function JobSheetDocument({
   sheet,
   docket = sheet.docketType,
+  seeCad = false,
 }: {
   readonly sheet: JobSheet;
   readonly docket?: DocketType;
+  /** SEE CAD in place of the drawing of the finished box or tray. */
+  readonly seeCad?: boolean;
 }) {
   const specRef =
     sheet.specNo !== null ? `${sheet.specNo}.${String(sheet.versionNo ?? 1).padStart(3, "0")}` : "";
@@ -65,7 +83,12 @@ export function JobSheetDocument({
     sheet.orderInstructions.trim() ? `Order: ${sheet.orderInstructions.trim()}` : "",
   ].filter(Boolean);
   return (
-    <PrintSheet label={`Job sheet ${sheet.woNo}`} className="space-y-2.5 text-[12px]">
+    <PrintSheet
+      label={`Job sheet ${sheet.woNo}`}
+      className="job-sheet space-y-2 text-[12px]"
+      onePage
+    >
+      <style>{JOB_SHEET_PRINT_CSS}</style>
       <Letterhead
         title={docketTitle(docket, sheet)}
         subtitle={sheet.jobSheetPrintedAt ? "Reprint" : undefined}
@@ -113,7 +136,7 @@ export function JobSheetDocument({
           </span>
         </div>
         <div className="mt-1.5">
-          <DocketDrawings sheet={sheet} docket={docket} />
+          <DocketDrawings sheet={sheet} docket={docket} seeCad={seeCad} />
         </div>
         <SpecFacts sheet={sheet} docket={docket} />
       </Box>
@@ -208,13 +231,16 @@ function Size({
   label,
   inches,
   mm,
+  wide,
 }: {
   readonly label: string;
   readonly inches: string;
   readonly mm?: string | undefined;
+  /** Two columns wide, for a long run of scores. */
+  readonly wide?: boolean;
 }) {
   return (
-    <div className="min-w-0">
+    <div className={cn("min-w-0", wide && "col-span-2")}>
       <dt className="text-muted-foreground text-[10.5px]">{label}</dt>
       <dd className="font-medium tabular">
         {inches || "—"}
@@ -278,6 +304,7 @@ function SpecFacts({ sheet, docket }: { readonly sheet: JobSheet; readonly docke
       facts.push(
         <Size
           key="cross"
+          wide={sheet.crossScores16ths.length > 3}
           label={shape === "box" ? "Cross scores (glue flap, panels)" : "Cross scores"}
           inches={scoresInches(sheet.crossScores16ths)}
           mm={scoresMm(sheet.crossScores16ths)}
@@ -351,7 +378,7 @@ function ToolingBands({ sheet }: { readonly sheet: JobSheet }) {
             sheet.crossScores16ths.length > 0 || sheet.millScores16ths.length > 0
               ? "scores"
               : "blank size"
-          } on this docket match the CAD before running: if they differ, the print will not line up.`}
+          } match the CAD before running or the print won't line up.`}
         >
           <BandFact label="Plate">
             {sheet.printRef || <Missing>Plate ref not on the spec</Missing>}
@@ -380,14 +407,14 @@ function Band({
   return (
     <section
       aria-label={label}
-      className="flex break-inside-avoid overflow-hidden rounded-md border-2 border-[#2b2621]"
+      className="flex break-inside-avoid overflow-hidden rounded-md border-2 border-black"
     >
-      <div className="flex w-36 shrink-0 items-center justify-center bg-[#2b2621] px-2 text-center text-lg leading-tight font-extrabold tracking-[0.08em] text-white uppercase print:[-webkit-print-color-adjust:exact] print:[print-color-adjust:exact]">
+      <div className="docket-band-label flex w-32 shrink-0 items-center justify-center bg-black px-2 text-center text-lg leading-tight font-extrabold tracking-[0.08em] text-white uppercase">
         {label}
       </div>
-      <div className="min-w-0 flex-1 px-3 py-1.5">
+      <div className="min-w-0 flex-1 px-3 py-1">
         <dl className="flex flex-wrap gap-x-8 gap-y-1">{children}</dl>
-        {note && <p className="mt-1 text-[11.5px] font-semibold">{note}</p>}
+        {note && <p className="mt-0.5 text-[11px] leading-snug font-semibold">{note}</p>}
       </div>
     </section>
   );

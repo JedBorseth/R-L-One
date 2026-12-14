@@ -5,7 +5,7 @@ import * as Exit from "effect/Exit";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Atom from "effect/reactivity/Atom";
 import { ArrowLeftIcon } from "lucide-react";
-import { Fragment, useMemo } from "react";
+import { Fragment, useMemo, useState } from "react";
 import { toast } from "sonner";
 import {
   DocumentSkeleton,
@@ -13,12 +13,15 @@ import {
   PrintNotice,
   PrintShell,
 } from "@/components/print/print-page";
+import { productShape } from "@/components/production/docket-drawings";
 import {
   docketLabel,
   docketTypes,
   JobSheetDocument,
 } from "@/components/production/job-sheet-document";
 import { describeFailure } from "@/components/production/status";
+import { Checkbox } from "@/components/ui/checkbox";
+import { Label } from "@/components/ui/label";
 import {
   Select,
   SelectContent,
@@ -31,7 +34,9 @@ import { jobSheetQuery, markJobSheetPrintedAtom, productionKey } from "@/rpc/pro
 /**
  * The job sheet print page for one job (`/production/$woNo/print`) or several
  * (`/production/print?wos=…`, one page each). Printing records the print on every job not
- * printed before; a reprint keeps the first print's date.
+ * printed before; a reprint keeps the first print's date. Before printing, the docket layout
+ * can be changed and the drawing of the finished box swapped for SEE CAD, when the CAD is
+ * the drawing to work from.
  */
 
 /** At most this many job sheets in one print run. */
@@ -92,6 +97,7 @@ export function JobSheetsPrint({
   }, [key]);
   const results = useAtomValue(atom);
   const markPrinted = useAtomSet(markJobSheetPrintedAtom, { mode: "promiseExit" });
+  const [seeCad, setSeeCad] = useState(false);
 
   const failed = results.find((r) => AsyncResult.isFailure(r.result));
   if (failed) {
@@ -114,6 +120,10 @@ export function JobSheetsPrint({
   const sheets = results.map((r) => (r.result as AsyncResult.Success<JobSheet, unknown>).value);
   const cancelled = sheets.filter((s) => s.status === "cancelled");
   const printable = sheets.filter((s) => s.status !== "cancelled");
+  const drawsProduct = printable.some((s) => {
+    const shape = productShape(s, docket ?? s.docketType);
+    return shape === "box" || shape === "tray";
+  });
 
   const recordPrint = async () => {
     const toMark = printable.filter((s) => s.jobSheetPrintedAt === null);
@@ -165,6 +175,12 @@ export function JobSheetsPrint({
                 ))}
               </SelectContent>
             </Select>
+            {drawsProduct && (
+              <Label className="h-9 rounded-md border px-3 font-normal">
+                <Checkbox checked={seeCad} onCheckedChange={(v) => setSeeCad(v === true)} />
+                SEE CAD instead of the box drawing
+              </Label>
+            )}
             <PrintButton onPrint={recordPrint} />
           </>
         )
@@ -178,7 +194,7 @@ export function JobSheetsPrint({
       )}
       {printable.map((s, i) => (
         <Fragment key={s.woNo}>
-          <JobSheetDocument sheet={s} docket={docket ?? s.docketType} />
+          <JobSheetDocument sheet={s} docket={docket ?? s.docketType} seeCad={seeCad} />
           {i < printable.length - 1 && <div className="print-page-break" />}
         </Fragment>
       ))}

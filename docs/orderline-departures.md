@@ -250,7 +250,8 @@ workbooks for jobs the OrderlineBOX sheet does not fit.
 **RL One** prints one of five dockets: box, laminated, labour, pad / die cut and partition.
 `getJobSheet` suggests one from the spec and route (partition or laminating in the
 descriptions, hand work only, die cut or no depth, else box) and the print page can switch it.
-Every size prints in inches with millimetres beside it (1 in = 25.4 mm, to 1 mm). Scores are
+Every size prints in decimal inches, to four places (18.3125″, not 18 5/16″), with
+millimetres beside it (1 in = 25.4 mm, to 1 mm); the spec screens show decimal inches too. Scores are
 stored as parts in sixteenths (`mill_scores_16ths`, `cross_scores_16ths`) so they can print in
 both units; a quote converted to a spec carries its corrugator scores and slotter panels.
 Printing records the print on jobs not printed before; a reprint keeps the first date.
@@ -259,7 +260,15 @@ A die-cut job says so in the docket's title ("Die cut docket", or "Die cut · Bo
 another layout), and a die-cut or printed job carries a bold band under the heading: DIE CUT
 with the die and where it is kept, PRINTED with the plate, where it is kept and the inks, and
 the instruction to take the print from the CAD and check the docket's scores against it. The
-drawing of a printed box or tray has PRINTED stamped across its long side.
+drawing of a printed box or tray has PRINTED stamped across its long side, and its flat
+blank has PRINTED across it under the scores. Before printing, the print page can replace the
+drawing of the finished box or tray with SEE CAD, for jobs where the CAD is the drawing to
+work from.
+
+A job sheet is always one letter page. It is laid out at the printed width, and one too long
+for the page (long notes, a long route) prints scaled down just enough to fit. It prints in
+solid black with static (not variable) fonts, so a laser printer draws crisp text rather than
+dithered grey and rasterised glyphs.
 
 Each docket carries a to-scale drawing made from the spec: a box its finished shape and its
 slotted blank (glue flap, panels, flaps, slots and scores), a die-cut tray its shape and its
