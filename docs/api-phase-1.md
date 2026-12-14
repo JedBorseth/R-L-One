@@ -281,9 +281,11 @@ Old programs: `PCKt004`, `PCKt009`, `SOPe017`, `SOPe018`, `PCKm012`, `PCKe013`, 
 | RPC | What |
 | --- | --- |
 | `listDespatchableLines` | Open order lines with their job's stock and the part's free stock (delivery requirements); a line with a call-off schedule shows one row per instalment still to deliver, on its date. |
-| `createDespatch` | Ship lines of one customer on one note; takes stock from pallets, closes lines, invoices goods and order charges with tax (the delivery address's tax code, else the account's), all in one transaction. On-stop customers are refused. A line with a call-off schedule records the instalment delivered (the one named, else its earliest outstanding). |
+| `createDespatch` | Ship lines of one customer on one note; takes stock from pallets, closes lines, invoices goods and order charges with tax (the delivery address's tax code, else the account's), all in one transaction. On-stop customers are refused. A line with a call-off schedule records the instalment delivered (the one named, else its earliest outstanding). A line may ship over its order quantity by up to the over/under % (quoting settings), no more (`OverShipment`); `listDespatchableLines` gives each line's `maxQuantity`. |
 | `cancelDespatch` | Undo a despatch whose invoice is still pending: stock back, invoice void. |
-| `listDespatches`, `getDespatch` | Despatch history and one note: what the bill of lading prints (sold-to and ship-to addresses, delivery instructions, lines with ordered and shipped quantities and pallets). |
+| `listDespatches`, `getDespatch` | Despatch history and one note: what the bill of lading prints (sold-to and ship-to addresses, delivery instructions, lines with ordered and shipped quantities and pallets). `missingProof` lists confirmed notes still without a proof of delivery. |
+| `setDespatchBlind` | Print the note blind (no RL Packaging name, logo or address) or not; also settable on `createDespatch`. |
+| `uploadProofOfDelivery`, `getProofOfDelivery` | Store the signed proof of delivery (PDF or photo, up to 5 MB, replacing any earlier one) and fetch it to view or download. |
 | `listInvoices`, `getInvoice` | Invoices and credit notes by customer, type, status, date; one with what it prints (addresses, terms, price units, and tax by component). |
 | `createManualInvoice` | An invoice with no despatch. |
 | `createCreditNote` | Credit lines of an invoice (never more than was invoiced). |

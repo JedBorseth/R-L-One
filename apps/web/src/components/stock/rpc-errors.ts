@@ -10,7 +10,15 @@ type MutationError =
   | { readonly _tag: "InvalidState"; entity: string; key: string; message: string }
   | { readonly _tag: "NotFound"; entity: string; key: string }
   | { readonly _tag: "UnknownReference"; field: string; value: string }
-  | { readonly _tag: "AlreadyExists"; entity: string; key: string };
+  | { readonly _tag: "AlreadyExists"; entity: string; key: string }
+  | {
+      readonly _tag: "OverShipment";
+      orderNo: number;
+      lineNo: number;
+      requested: number;
+      allowed: number;
+      overUnderPct: number;
+    };
 
 const fieldNames: Record<string, string> = {
   reasonCode: "reason code",
@@ -46,6 +54,8 @@ export function mutationErrorMessage(cause: Cause.Cause<unknown>): string {
       return fieldPhrase(error.field, error.value);
     case "AlreadyExists":
       return `${EntityName(error.entity)} ${error.key} already exists.`;
+    case "OverShipment":
+      return `Line ${error.orderNo}/${error.lineNo} can ship at most ${formatNumber(error.allowed)} more: the order quantity plus the ${formatNumber(error.overUnderPct)}% over/under allowance. ${formatNumber(error.requested)} is too many.`;
     default:
       return "Something went wrong on the server. Try again in a moment.";
   }

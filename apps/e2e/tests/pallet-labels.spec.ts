@@ -37,6 +37,11 @@ test("prints a label for each pallet a job made", async ({ page, request }) => {
   await expect(page.getByRole("article", { name: `Pallet label ${first}` })).toHaveCount(2);
   await page.getByRole("button", { name: "Print 2 labels" }).click();
   expect(await printCount(page)).toBe(1);
+
+  // Office printers: each label prints on its own US Letter page (612 x 792 points).
+  const pdf = (await page.pdf({ preferCSSPageSize: true })).toString("latin1");
+  expect(pdf.match(/\/Type\s*\/Page\b/g)).toHaveLength(2);
+  expect(pdf).toMatch(/\/MediaBox\s*\[\s*0 0 612 792\s*\]/);
 });
 
 test("prints blind labels without RL Packaging's logo or its own references", async ({

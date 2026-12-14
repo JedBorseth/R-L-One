@@ -85,6 +85,13 @@ function DespatchDetailView({ despatch: d }: { readonly despatch: DespatchDetail
               Invoice {invoiceStatusLabels[d.invoiceStatus].toLowerCase()}
             </StatusBadge>
           )}
+          {d.status === "confirmed" &&
+            (d.proofOfDelivery ? (
+              <StatusBadge tone="success">Proof of delivery</StatusBadge>
+            ) : (
+              <StatusBadge tone="warning">No proof of delivery</StatusBadge>
+            ))}
+          {d.blind && <StatusBadge tone="neutral">Blind note</StatusBadge>}
         </div>
         <div className="space-y-1">
           <SheetTitle className="font-mono text-lg tracking-tight">

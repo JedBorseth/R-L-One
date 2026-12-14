@@ -7,7 +7,7 @@ import { CustomerLink, DespatchLink, InvoiceLink } from "@/components/links";
 import { Page, Section } from "@/components/page";
 import { QueryView } from "@/components/query-view";
 import { StatusBadge } from "@/components/status-badge";
-import { date, money, qty, text } from "@/lib/format";
+import { date, dateTime, money, qty, text } from "@/lib/format";
 import { literal, number, searchParams, string } from "@/lib/search-params";
 import { RlOneClient } from "@/rpc-client";
 
@@ -19,6 +19,8 @@ const despatchesSearch = searchParams({
   order: number,
   from: string,
   to: string,
+  /** "missing": only confirmed despatches still waiting for their signed proof of delivery. */
+  proof: literal(["missing"] as const),
 });
 
 export const Route = createFileRoute("/_staff/despatches/")({
@@ -55,6 +57,17 @@ const columns: ReadonlyArray<Column<DespatchSummary>> = [
   },
   { header: "Invoice total", cell: (d) => money(d.invoiceTotal), numeric: true },
   { header: "Status", cell: (d) => <StatusBadge status={d.status} /> },
+  {
+    header: "Proof of delivery",
+    cell: (d) =>
+      d.status !== "confirmed" ? (
+        "—"
+      ) : d.proofUploadedAt ? (
+        dateTime(d.proofUploadedAt)
+      ) : (
+        <span className="text-warning-ink font-medium">Missing</span>
+      ),
+  },
 ];
 
 function DespatchesPage() {
@@ -69,6 +82,7 @@ function DespatchesPage() {
     ...(search.order ? { orderNo: search.order } : {}),
     ...(search.from ? { from: search.from as IsoDate } : {}),
     ...(search.to ? { to: search.to as IsoDate } : {}),
+    ...(search.proof === "missing" ? { missingProof: true } : {}),
     limit: LIMIT,
   });
 
@@ -102,6 +116,12 @@ function DespatchesPage() {
             />
             <DateFilter label="From" value={search.from} onChange={(from) => setSearch({ from })} />
             <DateFilter label="To" value={search.to} onChange={(to) => setSearch({ to })} />
+            <SelectFilter
+              label="Proof of delivery"
+              value={search.proof}
+              options={[["missing", "Missing"]]}
+              onChange={(proof) => setSearch({ proof })}
+            />
           </FilterBar>
           <QueryView atom={atom}>
             {(rows) => (

@@ -1,11 +1,12 @@
 import { useAtomValue } from "@effect/atom-react";
 import type { JobSheet, WorksOrderPallet } from "@rl-one/domain";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
-import { Fragment, useState } from "react";
+import { type CSSProperties, Fragment, useState } from "react";
 import { BrandLogo } from "@/components/app/brand";
 import {
   DocumentSkeleton,
   LABEL_PAGE,
+  LABEL_PRINT_SCALE,
   PrintButton,
   PrintNotice,
   PrintShell,
@@ -19,10 +20,14 @@ import { sizeInches, sizeMm } from "@/lib/units";
 import { jobSheetQuery } from "@/rpc/production";
 
 /**
- * Pallet labels (load tags): one 4 x 6 inch label per pallet of finished stock a job made,
+ * Pallet labels (load tags): one label per pallet of finished stock a job made,
  * with RL Packaging's logo, the customer, the product and its size, the job and order, the
  * quantity on the pallet and the date it was made. The pallet's quantity is what is on it now
  * (less anything despatched or issued since).
+ *
+ * Labels print on regular office printers (go-live questionnaire E6), one to a US Letter page:
+ * the label is laid out at 4 x 6 inches, as on screen, and printed `LABEL_PRINT_SCALE` times
+ * larger, so it fills the page.
  *
  * The top of the label is left blank: the floor folds it over and tucks it into the stack of
  * material, so the printed part hangs down the side of the pallet. No barcode: nothing on the
@@ -33,7 +38,7 @@ import { jobSheetQuery } from "@/rpc/production";
  * references (part, job and order numbers) and keeps the customer's.
  */
 
-/** The blank flap at the top of a label that folds into the pallet. */
+/** The blank flap at the top of a label that folds into the pallet (about 2.5 in on paper). */
 const FOLD_FLAP = "h-[1.5in]";
 
 export function PalletLabel({
@@ -56,7 +61,8 @@ export function PalletLabel({
   return (
     <article
       aria-label={`Pallet label ${pallet.palletId}`}
-      className="print-document bg-card text-card-foreground shadow-card flex h-[6in] w-[4in] shrink-0 flex-col overflow-hidden rounded-md text-[11px] leading-tight print:rounded-none print:shadow-none"
+      className="print-document bg-card text-card-foreground shadow-card flex h-[6in] w-[4in] shrink-0 flex-col overflow-hidden rounded-md text-[11px] leading-tight print:mx-auto print:rounded-none print:shadow-none print:[zoom:var(--label-scale)]"
+      style={{ "--label-scale": LABEL_PRINT_SCALE } as CSSProperties}
     >
       <div
         aria-hidden
@@ -182,7 +188,7 @@ export const MAX_COPIES = 4;
 
 /**
  * The pallet label page for one job: pick the pallets (those with stock on them, by default
- * all of them) and how many copies of each, then print one 4 x 6 label a page.
+ * all of them) and how many copies of each, then print one label a letter page.
  */
 export function PalletLabelsPrint({
   woNo,

@@ -2,6 +2,7 @@ import type { DespatchLine } from "@rl-one/domain";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { PrinterIcon } from "lucide-react";
 import { type Column, DataTable } from "@/components/data-table";
+import { ProofOfDeliveryPanel } from "@/components/despatch/proof-of-delivery";
 import { DetailList } from "@/components/detail-list";
 import { CustomerLink, InvoiceLink, OrderLink, PartLink } from "@/components/links";
 import { Page, Section } from "@/components/page";
@@ -9,7 +10,7 @@ import { DetailPageSkeleton, ErrorMessage, QueryView } from "@/components/query-
 import { StatusBadge } from "@/components/status-badge";
 import { Button } from "@/components/ui/button";
 import { date, dateTime, money, qty, text } from "@/lib/format";
-import { RlOneClient } from "@/rpc-client";
+import { despatchAtom } from "@/rpc/despatch";
 
 export const Route = createFileRoute("/_staff/despatches/$despatchNo")({
   component: DespatchNotePage,
@@ -47,7 +48,7 @@ function DespatchNotePage() {
 }
 
 function DespatchDetailView({ despatchNo }: { despatchNo: number }) {
-  const atom = RlOneClient.query("getDespatch", { despatchNo });
+  const atom = despatchAtom(despatchNo);
   return (
     <QueryView
       atom={atom}
@@ -124,9 +125,13 @@ function DespatchDetailView({ despatchNo }: { despatchNo: number }) {
                   ["Lines", d.lineCount],
                   ["Total quantity", qty(d.totalQuantity)],
                   ["Narrative", text(d.narrative)],
+                  ["Despatch note", d.blind ? "Blind (no RL Packaging details)" : "Standard"],
                   ["Created", dateTime(d.createdAt)],
                 ]}
               />
+            </Section>
+            <Section title="Proof of delivery">
+              <ProofOfDeliveryPanel despatch={d} />
             </Section>
             <Section title="Lines">
               <DataTable

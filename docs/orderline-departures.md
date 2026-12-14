@@ -481,16 +481,72 @@ before). Jobs imported from OrderlineBOX keep their planned dates. Migration
 ## Pallet labels fold into the pallet and carry no barcode
 
 **OrderlineBOX** prints a pallet label (`PCKp007`) with a barcode for scanning the pallet,
-filling the label from top to bottom.
+filling the label from top to bottom, on a 4 x 6 inch label.
 
-**RL One** leaves the top 1.5 inches of the 4 x 6 inch label blank, with a dashed fold line,
-and prints no barcode. A regular label carries R&L Packaging's logo; a blind label carries
-none.
+**RL One** prints each label on a US Letter page from a regular office printer, one to a page:
+the label is laid out at 4 x 6 inches (as the screen shows it) and printed 1.7 times larger,
+6.8 x 10.2 inches. Its top quarter (about 2.5 inches on paper) is left blank, with a dashed
+fold line, and it prints no barcode. A regular label carries R&L Packaging's logo; a blind
+label carries none.
 
 Why: the floor folds the top of the label over and tucks it into the stack of material, so
 printing there is wasted, and nothing at RL Packaging scans pallets today (owner decision,
-2026-12-14). If scanning starts, the barcode goes back. `PalletLabel` in
-`apps/web/src/components/production/pallet-labels.tsx`.
+2026-12-14). If scanning starts, the barcode goes back. RL Packaging prints labels on regular
+office printers, not a label printer (go-live questionnaire E6, 2026-12-14), so a label fills
+a letter page instead of needing cutting down, and nothing sends ZPL. `PalletLabel` in
+`apps/web/src/components/production/pallet-labels.tsx`, `LABEL_PAGE` in
+`apps/web/src/components/print/print-page.tsx`.
+
+## Over-despatch is held to the over/under %
+
+**OrderlineBOX** refuses a despatch above the line's free finished stock unless staff confirm
+"Despatch Excess Stock to Customer" (`excessstock=Y`), and then takes any quantity.
+
+**RL One** lets a despatch line ship more than is outstanding, without a confirmation, as long
+as the line's total despatched stays within its order quantity plus the over/under % (the
+quoting setting `overUnderPct`, 10%, the same figure the order acknowledgement quotes to the
+customer). More is refused with `OverShipment`, and the despatch screen says how much the line
+can still take. Stock must still be on the pallets. There is no per-customer or per-order
+percentage.
+
+Why: the owner said a line can ship more than ordered "up to the over/under %", 10% (go-live
+questionnaire D4, 2026-12-14). One number set once keeps it simple; a per-customer override can
+come later if a customer agrees different terms. `DespatchService.create`.
+
+## Blind despatch notes are saved on the despatch
+
+**OrderlineBOX** has a "No Company Details?" tick (`nocompanyadd`) on Despatch By Customer that
+prints the bill of lading without the company's details.
+
+**RL One** keeps a `blind` flag on the despatch, ticked when the despatch is created or later
+with "Blind (no RL Packaging)" on its print page, the same words as on the pallet label page.
+A blind note is titled "Packing slip" and leaves off R&L Packaging's logo and name, the
+customer's account address, our invoice, account, order and part numbers, pallet ids and the
+barcode; it keeps the note number and date, the ship-to address, the customer's PO and
+references, quantities, carrier and the signature boxes.
+
+Why: RL Packaging ships goods on customers' behalf (go-live questionnaire D7, 2026-12-14). A
+blind pallet label is chosen at print time because a job's labels are printed before anyone
+knows how it ships; a despatch note is reprinted later by other people, so the choice is saved
+with the despatch so that a reprint never puts RL Packaging's name on a blind shipment. The
+customer's own name is left off too, since the end customer receiving the goods may not know
+who the customer buys from; the customer's PO identifies the order to them. Migration
+`20261220920000_despatch_blind_and_proofs.sql`; `despatch-note-document.tsx`.
+
+## Proof of delivery is kept with the despatch
+
+**OrderlineBOX** keeps no proof of delivery: the signed bill of lading stays on paper.
+
+**RL One** stores one signed proof of delivery per despatch note: a PDF scan or a photo (JPEG,
+PNG or WebP, up to 5 MB; large photos are shrunk in the browser first), with who uploaded it
+and when. A later upload replaces it. The despatch notes list filters to confirmed despatches
+still missing one.
+
+Why: the owner wants signed proof of delivery stored in RL One (go-live questionnaire D6,
+2026-12-14). The files live in Postgres for now: no object storage is set up, and the deploy
+token cannot create an R2 bucket. If general attachments or a PDF archive (questions E8, E9)
+bring in object storage, `ProofOfDeliveryStore` moves there. Migration
+`20261220920000_despatch_blind_and_proofs.sql`.
 
 ## Dies and plates are a register of their own
 

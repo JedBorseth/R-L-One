@@ -43,8 +43,16 @@ const printCss = (page: string) => `
 
 /** Letter portrait with half-inch margins: quotes, job sheets, despatch notes, invoices. */
 export const LETTER_PAGE = "size: letter; margin: 0.5in;";
-/** A 4 x 6 inch thermal label, edge to edge. */
-export const LABEL_PAGE = "size: 4in 6in; margin: 0;";
+/**
+ * Labels print on US Letter from an office printer, one to a page (go-live questionnaire E6:
+ * "Regular office printers"); there is no label printer.
+ */
+export const LABEL_PAGE = "size: letter portrait; margin: 0.25in;";
+/**
+ * How much a label drawn at 4 x 6 inches is enlarged on paper: 6.8 x 10.2 inches, inside the
+ * 8 x 10.5 inches a letter page leaves within its margins.
+ */
+export const LABEL_PRINT_SCALE = 1.7;
 
 export function PrintStyles({ page = LETTER_PAGE }: { readonly page?: string | undefined }) {
   return <style>{printCss(page)}</style>;

@@ -14,6 +14,12 @@ import { formatDate, formatInteger } from "@/lib/format";
  * The despatch note, which is also the bill of lading and packing slip: who shipped what to
  * where, on which pallets, with room for the carrier's and the consignee's signatures. It
  * carries no prices (the invoice with the same number does).
+ *
+ * A blind note (`despatch.blind`) is for goods shipped on a customer's behalf: like a blind
+ * pallet label it leaves off RL Packaging's logo and name and its own references (invoice and
+ * account numbers, our order and part numbers, pallet ids, the barcode) and the customer's
+ * account address, and keeps the customer's PO and references, the ship-to address, the
+ * quantities and the signatures (docs/orderline-departures.md, "Blind despatch notes").
  */
 
 /** Where the goods went: the despatch's delivery address, else the customer's own. */
@@ -35,6 +41,10 @@ export const palletCount = (d: DespatchDetail) =>
   new Set(d.lines.flatMap((l) => l.pallets.map((p) => p.palletId))).size;
 
 export function DespatchNoteDocument({ despatch: d }: { readonly despatch: DespatchDetail }) {
+  return d.blind ? <BlindDespatchNote despatch={d} /> : <StandardDespatchNote despatch={d} />;
+}
+
+function StandardDespatchNote({ despatch: d }: { readonly despatch: DespatchDetail }) {
   const pallets = palletCount(d);
   return (
     <PrintSheet label={`Despatch note ${d.despatchNo}`} className="space-y-4 text-[12px]">
@@ -68,36 +78,7 @@ export function DespatchNoteDocument({ despatch: d }: { readonly despatch: Despa
         </div>
       </div>
 
-      <div className="grid grid-cols-3 gap-4 rounded-sm border border-foreground/30 px-3 py-2">
-        <FactList
-          className="text-[12px]"
-          facts={[
-            ["Carrier", d.haulier || "—"],
-            ["Pallets", formatInteger(pallets)],
-          ]}
-        />
-        <FactList
-          className="text-[12px]"
-          facts={[
-            ["Lines", formatInteger(d.lineCount)],
-            ["Total quantity", formatInteger(d.totalQuantity)],
-          ]}
-        />
-        <div className="space-y-1">
-          {d.deliveryInstructions && (
-            <p>
-              <span className="text-muted-foreground">Delivery: </span>
-              {d.deliveryInstructions}
-            </p>
-          )}
-          {d.narrative && (
-            <p>
-              <span className="text-muted-foreground">Note: </span>
-              {d.narrative}
-            </p>
-          )}
-        </div>
-      </div>
+      <ShippingFacts despatch={d} pallets={pallets} />
 
       <table className="w-full border-collapse text-left">
         <thead>
@@ -159,20 +140,137 @@ export function DespatchNoteDocument({ despatch: d }: { readonly despatch: Despa
         </tfoot>
       </table>
 
-      <section className="break-inside-avoid space-y-3 pt-2">
-        <p className="text-muted-foreground text-[11px]">
-          Received the goods above in good order and condition unless noted below.
-        </p>
-        <div className="border-foreground/40 h-12 rounded-sm border px-2 py-1 text-[11px]">
-          <span className="text-muted-foreground">Exceptions (shortages, damage)</span>
-        </div>
-        <div className="grid grid-cols-3 gap-4">
-          <SignatureBox title="Shipped by" lines={["Name", "Signature", "Date"]} />
-          <SignatureBox title="Carrier" lines={["Driver", "Signature", "Trailer no."]} />
-          <SignatureBox title="Received by" lines={["Name", "Signature", "Date and time"]} />
-        </div>
-      </section>
+      <ReceiptSection />
     </PrintSheet>
+  );
+}
+
+/** The blind note: no RL Packaging name, logo, address or internal references. */
+function BlindDespatchNote({ despatch: d }: { readonly despatch: DespatchDetail }) {
+  const pallets = palletCount(d);
+  return (
+    <PrintSheet label={`Despatch note ${d.despatchNo}`} className="space-y-4 text-[12px]">
+      <header className="flex flex-row items-start justify-between gap-4 border-b-2 border-foreground pb-3">
+        <div>
+          <div className="text-xl font-bold tracking-[0.08em] uppercase">Packing slip</div>
+          <div className="text-muted-foreground text-xs">Bill of lading</div>
+        </div>
+        <FactList
+          className="text-[12px]"
+          facts={[
+            ["Note no.", <span className="font-mono">{d.despatchNo}</span>],
+            ["Date", formatDate(d.despatchDate)],
+          ]}
+        />
+      </header>
+
+      <div>
+        <SectionHeading>Ship to</SectionHeading>
+        <AddressBlock address={shipTo(d)} />
+      </div>
+
+      <ShippingFacts despatch={d} pallets={pallets} />
+
+      <table className="w-full border-collapse text-left">
+        <thead>
+          <tr className="border-foreground border-b-2 text-[11px] tracking-[0.04em] uppercase">
+            <th className="py-1 pr-2 font-semibold">PO</th>
+            <th className="py-1 pr-2 font-semibold">Item</th>
+            <th className="py-1 pr-2 text-right font-semibold">Ordered</th>
+            <th className="py-1 pr-2 text-right font-semibold">Shipped</th>
+            <th className="py-1 text-right font-semibold">Pallets</th>
+          </tr>
+        </thead>
+        <tbody>
+          {d.lines.map((l) => (
+            <tr key={l.id} className="border-foreground/20 border-b align-top break-inside-avoid">
+              <td className="py-1.5 pr-2">{l.customerPo || "—"}</td>
+              <td className="py-1.5 pr-2">
+                <div className="font-medium">{l.description}</div>
+                {l.customerRef && (
+                  <div className="text-muted-foreground text-[11px]">Ref. {l.customerRef}</div>
+                )}
+              </td>
+              <td className="py-1.5 pr-2 text-right tabular">{formatInteger(l.orderedQty)}</td>
+              <td className="py-1.5 pr-2 text-right font-semibold tabular">
+                {formatInteger(l.quantity)}
+              </td>
+              <td className="py-1.5 text-right tabular">{formatInteger(l.pallets.length)}</td>
+            </tr>
+          ))}
+        </tbody>
+        <tfoot>
+          <tr className="border-foreground border-t-2 font-semibold">
+            <td colSpan={3} className="py-1.5 pr-2 text-right">
+              Total
+            </td>
+            <td className="py-1.5 pr-2 text-right tabular">{formatInteger(d.totalQuantity)}</td>
+            <td className="py-1.5 text-right tabular">{formatInteger(pallets)}</td>
+          </tr>
+        </tfoot>
+      </table>
+
+      <ReceiptSection />
+    </PrintSheet>
+  );
+}
+
+function ShippingFacts({
+  despatch: d,
+  pallets,
+}: {
+  readonly despatch: DespatchDetail;
+  readonly pallets: number;
+}) {
+  return (
+    <div className="grid grid-cols-3 gap-4 rounded-sm border border-foreground/30 px-3 py-2">
+      <FactList
+        className="text-[12px]"
+        facts={[
+          ["Carrier", d.haulier || "—"],
+          ["Pallets", formatInteger(pallets)],
+        ]}
+      />
+      <FactList
+        className="text-[12px]"
+        facts={[
+          ["Lines", formatInteger(d.lineCount)],
+          ["Total quantity", formatInteger(d.totalQuantity)],
+        ]}
+      />
+      <div className="space-y-1">
+        {d.deliveryInstructions && (
+          <p>
+            <span className="text-muted-foreground">Delivery: </span>
+            {d.deliveryInstructions}
+          </p>
+        )}
+        {d.narrative && (
+          <p>
+            <span className="text-muted-foreground">Note: </span>
+            {d.narrative}
+          </p>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function ReceiptSection() {
+  return (
+    <section className="break-inside-avoid space-y-3 pt-2">
+      <p className="text-muted-foreground text-[11px]">
+        Received the goods above in good order and condition unless noted below.
+      </p>
+      <div className="border-foreground/40 h-12 rounded-sm border px-2 py-1 text-[11px]">
+        <span className="text-muted-foreground">Exceptions (shortages, damage)</span>
+      </div>
+      <div className="grid grid-cols-3 gap-4">
+        <SignatureBox title="Shipped by" lines={["Name", "Signature", "Date"]} />
+        <SignatureBox title="Carrier" lines={["Driver", "Signature", "Trailer no."]} />
+        <SignatureBox title="Received by" lines={["Name", "Signature", "Date and time"]} />
+      </div>
+    </section>
   );
 }
 
