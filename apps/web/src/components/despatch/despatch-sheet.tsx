@@ -1,9 +1,11 @@
 import { useAtomValue } from "@effect/atom-react";
 import type { DespatchDetail } from "@rl-one/domain";
+import { Link } from "@tanstack/react-router";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
-import { MapPinIcon, ReceiptTextIcon, TruckIcon } from "lucide-react";
+import { MapPinIcon, PrinterIcon, ReceiptTextIcon, TruckIcon } from "lucide-react";
 import type { ReactNode } from "react";
 import { Code, StatusBadge } from "@/components/app/page";
+import { Button } from "@/components/ui/button";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import {
   Sheet,
@@ -96,6 +98,14 @@ function DespatchDetailView({ despatch: d }: { readonly despatch: DespatchDetail
             {formatDate(d.despatchDate)}
           </SheetDescription>
         </div>
+        {d.status === "confirmed" && (
+          <Button size="sm" variant="outline" className="self-start" asChild>
+            <Link to="/despatches/$despatchNo/print" params={{ despatchNo: String(d.despatchNo) }}>
+              <PrinterIcon />
+              Print despatch note
+            </Link>
+          </Button>
+        )}
       </SheetHeader>
       <ScrollArea className="min-h-0 flex-1">
         <div className="space-y-7 px-6 py-5">
@@ -116,7 +126,17 @@ function DespatchDetailView({ despatch: d }: { readonly despatch: DespatchDetail
                   {d.deliveryAddress.addressLines.map((line) => (
                     <p key={line}>{line}</p>
                   ))}
-                  {d.deliveryAddress.postcode && <p>{d.deliveryAddress.postcode}</p>}
+                  {(d.deliveryAddress.city || d.deliveryAddress.postcode) && (
+                    <p>
+                      {[
+                        d.deliveryAddress.city,
+                        d.deliveryAddress.region,
+                        d.deliveryAddress.postcode,
+                      ]
+                        .filter(Boolean)
+                        .join(" ")}
+                    </p>
+                  )}
                 </>
               ) : (
                 <p>Customer's main address</p>

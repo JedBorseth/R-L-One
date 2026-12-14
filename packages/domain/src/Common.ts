@@ -128,3 +128,14 @@ export class InsufficientStock extends Schema.TaggedError<InsufficientStock>()(
     available: Schema.Number,
   },
 ) {}
+
+/** An address as printed: name, lines, city, province or state, post code, country. */
+export class PrintedAddress extends Schema.Class<PrintedAddress>("PrintedAddress")({
+  name: Schema.String,
+  lines: Schema.Array(Schema.String),
+  city: Schema.String,
+  region: Schema.String,
+  postcode: Schema.String,
+  country: Schema.String,
+  phone: Schema.String,
+}) {}

@@ -1,0 +1,102 @@
+import { useAtomValue } from "@effect/atom-react";
+import { ClientOnly, createFileRoute, Link } from "@tanstack/react-router";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
+import { ArrowLeftIcon } from "lucide-react";
+import { DespatchNoteDocument } from "@/components/despatch/despatch-note-document";
+import {
+  DocumentSkeleton,
+  PrintButton,
+  PrintNotice,
+  PrintShell,
+} from "@/components/print/print-page";
+import { despatchAtom } from "@/rpc/despatch";
+
+/**
+ * A despatch note (bill of lading) ready to print, outside the despatch page's layout.
+ * Printing records nothing: it can be printed and reprinted as often as needed.
+ */
+export const Route = createFileRoute("/_staff/despatches/$despatchNo_/print")({
+  component: DespatchNotePrintPage,
+});
+
+function BackToDespatch({ despatchNo }: { readonly despatchNo: number | null }) {
+  const className =
+    "text-muted-foreground hover:text-foreground inline-flex items-center gap-1 text-sm";
+  return despatchNo === null ? (
+    <Link to="/despatches" className={className}>
+      <ArrowLeftIcon className="size-3.5" />
+      Despatch notes
+    </Link>
+  ) : (
+    <Link
+      to="/despatches/$despatchNo"
+      params={{ despatchNo: String(despatchNo) }}
+      className={className}
+    >
+      <ArrowLeftIcon className="size-3.5" />
+      Despatch note {despatchNo}
+    </Link>
+  );
+}
+
+function DespatchNotePrintPage() {
+  const { despatchNo } = Route.useParams();
+  const no = Number(despatchNo);
+  if (!Number.isInteger(no) || no <= 0) {
+    return (
+      <PrintShell title="Despatch note" back={<BackToDespatch despatchNo={null} />}>
+        <PrintNotice
+          title="Can't print"
+          reasons={[`"${despatchNo}" is not a despatch note number.`]}
+        />
+      </PrintShell>
+    );
+  }
+  return (
+    <ClientOnly
+      fallback={
+        <PrintShell title={`Despatch note ${no}`} back={<BackToDespatch despatchNo={no} />}>
+          <DocumentSkeleton />
+        </PrintShell>
+      }
+    >
+      <DespatchNotePrint despatchNo={no} />
+    </ClientOnly>
+  );
+}
+
+function DespatchNotePrint({ despatchNo }: { readonly despatchNo: number }) {
+  const result = useAtomValue(despatchAtom(despatchNo));
+  const title = `Despatch note ${despatchNo}`;
+  const back = <BackToDespatch despatchNo={despatchNo} />;
+  if (AsyncResult.isFailure(result)) {
+    return (
+      <PrintShell title={title} back={back}>
+        <PrintNotice title="Can't print" reasons={[`Despatch note ${despatchNo} was not found.`]} />
+      </PrintShell>
+    );
+  }
+  if (!AsyncResult.isSuccess(result)) {
+    return (
+      <PrintShell title={title} back={back}>
+        <DocumentSkeleton />
+      </PrintShell>
+    );
+  }
+  const despatch = result.value;
+  if (despatch.status === "cancelled") {
+    return (
+      <PrintShell title={title} back={back}>
+        <PrintNotice
+          title="Can't print"
+          reasons={[`Despatch note ${despatchNo} is cancelled: nothing was shipped on it.`]}
+        />
+      </PrintShell>
+    );
+  }
+  return (
+    <PrintShell title={title} back={back} actions={<PrintButton />}>
+      <DespatchNoteDocument despatch={despatch} />
+    </PrintShell>
+  );
+}

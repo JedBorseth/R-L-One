@@ -249,6 +249,15 @@ layer(testLayer(Layer.mergeAll(DespatchHandlers, InvoiceHandlers)))("despatch RP
       expect(history.map((d) => d.despatchNo)).toEqual([second.despatchNo, despatch.despatchNo]);
       const fetched = yield* client.getDespatch({ despatchNo: despatch.despatchNo });
       expect(fetched.lines).toHaveLength(2);
+      // What the despatch note prints: the order line's quantity beside what shipped, and the
+      // account address the goods went to (no delivery address was named).
+      expect(fetched.lines.map((l) => [l.orderedQty, l.quantity])).toEqual([
+        [1000, 1000],
+        [500, 200],
+      ]);
+      expect(fetched.deliveryAddress).toBeNull();
+      expect(fetched.invoiceAddress.name).toBe(fetched.customerName);
+      expect(typeof fetched.deliveryInstructions).toBe("string");
     }),
   );
 
@@ -261,8 +270,9 @@ layer(testLayer(Layer.mergeAll(DespatchHandlers, InvoiceHandlers)))("despatch RP
       const a = yield* pallet(partId, 50);
       const b = yield* pallet(partId, 50);
       const [address] = yield* sql`
-        INSERT INTO delivery_addresses (customer_code, number, name, address_lines, postcode)
-        VALUES (${customerCode}, 1, 'Site', ${["1 Test Road"]}, 'ZZ1 1ZZ')
+        INSERT INTO delivery_addresses
+          (customer_code, number, name, address_lines, city, region, postcode)
+        VALUES (${customerCode}, 1, 'Site', ${["1 Test Road"]}, 'Testville', 'BC', 'ZZ1 1ZZ')
         RETURNING id
       `.pipe(Effect.flatMap(decodeIds));
       const key = zz("K");
@@ -284,7 +294,13 @@ layer(testLayer(Layer.mergeAll(DespatchHandlers, InvoiceHandlers)))("despatch RP
       expect(again.despatchNo).toBe(first.despatchNo);
       expect(yield* palletQty(a)).toBe(50);
       expect(yield* palletQty(b)).toBe(20);
-      expect(first.deliveryAddress).toMatchObject({ number: 1, addressLines: ["1 Test Road"] });
+      expect(first.deliveryAddress).toMatchObject({
+        number: 1,
+        addressLines: ["1 Test Road"],
+        city: "Testville",
+        region: "BC",
+        country: "CA",
+      });
       // completeLine closes a short line.
       expect(yield* lineState(order.lines[0]!.lineId)).toEqual({ qty: 30, status: "complete" });
       expect(yield* orderStatus(order.orderNo)).toBe("complete");

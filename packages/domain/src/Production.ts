@@ -14,6 +14,7 @@ import {
   Paging,
   Positive,
   PositiveInt,
+  PrintedAddress,
   RowId,
   Sixteenths,
   UnknownReference,
@@ -197,17 +198,6 @@ export const DocketType = Schema.Literals([
   "partition",
 ]);
 export type DocketType = typeof DocketType.Type;
-
-/** An address as printed: name, lines, city, province or state, post code, country. */
-export class PrintedAddress extends Schema.Class<PrintedAddress>("PrintedAddress")({
-  name: Schema.String,
-  lines: Schema.Array(Schema.String),
-  city: Schema.String,
-  region: Schema.String,
-  postcode: Schema.String,
-  country: Schema.String,
-  phone: Schema.String,
-}) {}
 
 export class JobSheetOperation extends Schema.Class<JobSheetOperation>("JobSheetOperation")({
   seq: Schema.Int,

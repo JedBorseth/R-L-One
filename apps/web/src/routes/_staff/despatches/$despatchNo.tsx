@@ -1,11 +1,13 @@
 import type { DespatchLine } from "@rl-one/domain";
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, Link } from "@tanstack/react-router";
+import { PrinterIcon } from "lucide-react";
 import { type Column, DataTable } from "@/components/data-table";
 import { DetailList } from "@/components/detail-list";
 import { CustomerLink, InvoiceLink, OrderLink, PartLink } from "@/components/links";
 import { Page, Section } from "@/components/page";
 import { DetailPageSkeleton, ErrorMessage, QueryView } from "@/components/query-view";
 import { StatusBadge } from "@/components/status-badge";
+import { Button } from "@/components/ui/button";
 import { date, dateTime, money, qty, text } from "@/lib/format";
 import { RlOneClient } from "@/rpc-client";
 
@@ -71,6 +73,19 @@ function DespatchDetailView({ despatchNo }: { despatchNo: number }) {
               </span>
             }
             description="Despatch note and bill of lading data."
+            actions={
+              d.status === "confirmed" && (
+                <Button asChild>
+                  <Link
+                    to="/despatches/$despatchNo/print"
+                    params={{ despatchNo: String(d.despatchNo) }}
+                  >
+                    <PrinterIcon />
+                    Print despatch note
+                  </Link>
+                </Button>
+              )
+            }
           >
             <Section title="Despatch">
               <DetailList

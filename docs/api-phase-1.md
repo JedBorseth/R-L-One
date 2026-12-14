@@ -204,7 +204,7 @@ Old programs: `PCKt004`, `PCKt009`, `SOPe017`, `SOPe018`, `PCKm012`, `PCKe013`, 
 | `listDespatchableLines` | Open order lines with their job's stock and the part's free stock (delivery requirements). |
 | `createDespatch` | Ship lines of one customer on one note; takes stock from pallets, closes lines, invoices goods and order charges with tax (the delivery address's tax code, else the account's), all in one transaction. On-stop customers are refused. |
 | `cancelDespatch` | Undo a despatch whose invoice is still pending: stock back, invoice void. |
-| `listDespatches`, `getDespatch` | Despatch history and one note (bill of lading data). |
+| `listDespatches`, `getDespatch` | Despatch history and one note: what the bill of lading prints (sold-to and ship-to addresses, delivery instructions, lines with ordered and shipped quantities and pallets). |
 | `listInvoices`, `getInvoice` | Invoices and credit notes by customer, type, status, date. |
 | `createManualInvoice` | An invoice with no despatch. |
 | `createCreditNote` | Credit lines of an invoice (never more than was invoiced). |
@@ -243,10 +243,10 @@ the functional specs, or depends on something Phase 1 lays down.
   any RPC: who may approve prices, issue invoices or adjust stock is not enforced yet.
   Documents say who created them (`created_by`); who changed them later is not recorded, and
   there is no audit log beyond the stock ledger.
-- **Documents and email** (acknowledgements, bills of lading, invoices, credit notes, POs,
-  `PCKz002`). Phase 1 stores the data each document prints; rendering PDFs and sending email
-  come later. Quotations, job sheets and pallet labels (`PCKp007`, both from `getJobSheet`)
-  print from the browser.
+- **Documents and email** (acknowledgements, invoices, credit notes, POs, `PCKz002`). Phase 1
+  stores the data each document prints; rendering PDFs and sending email come later.
+  Quotations, job sheets and pallet labels (`PCKp007`, both from `getJobSheet`) and despatch
+  notes (the bill of lading, from `getDespatch`) print from the browser.
 - **Attachments** (`PCKt001g` spec documents, artwork).
 - **Reports** (49 report screens and the CSV exports `PCKs011`, `PCKs013`, `SOPs016`, `PCKs023`,
   `PCKs027`). The list RPCs cover the enquiry screens; sales, valuation and efficiency
