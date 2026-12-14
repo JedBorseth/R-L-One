@@ -21,8 +21,7 @@ import {
  * Sales invoices and credit notes. A despatch raises an invoice with its own number
  * (500000+); manual invoices (700000+) and credit notes (900000+) have their own series.
  * Lifecycle: pending (raised, not yet sent) -> issued (final: corrections only by credit note)
- * -> posted (handed to accounting); void cancels a pending one. OrderlineBOX calls these
- * awaiting printing / printed / updated (docs/orderline-departures.md).
+ * -> posted (handed to accounting); void cancels a pending one (docs/orderline-departures.md).
  */
 
 /** Invoice, manual invoice or credit note number. Unique across the three series. */

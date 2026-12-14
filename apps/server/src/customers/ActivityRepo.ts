@@ -26,8 +26,8 @@ const decodeOwners = Schema.decodeUnknownEffect(
 );
 
 /**
- * The contact log of an account: one row per call, visit, email or meeting. Replaces
- * OrderlineBOX's one-row sales diary (docs/orderline-departures.md, "Contact log").
+ * The contact log of an account: one row per call, visit, email or meeting
+ * (docs/orderline-departures.md, "Contact log").
  */
 export class ActivityRepo extends Context.Service<
   ActivityRepo,

@@ -64,8 +64,8 @@ const statusLabel: Record<InvoiceStatus, string> = {
 /**
  * Manual invoices, credit notes and the issue / post / void lifecycle. An invoice is
  * `pending` until accounting issues it (sends or prints it, however they do that), then
- * `posted` once it is in the ledger. OrderlineBOX tracks "printed" instead; see
- * docs/orderline-departures.md ("Invoices are issued, not printed").
+ * `posted` once it is in the ledger (docs/orderline-departures.md, "Invoices are issued,
+ * not printed").
  */
 export class InvoiceService extends Context.Service<
   InvoiceService,

@@ -37,8 +37,8 @@ import {
 import { invoiceRegisterAtom } from "@/rpc/invoices";
 
 /**
- * The invoice register (OrderlineBOX's invoice enquiry, "Invoices awaiting printing" and
- * "Invoices not updated"): headline figures, invoiced value by month, and the list with
+ * The invoice register (invoice enquiry, invoices awaiting issue and invoices not yet
+ * posted): headline figures, invoiced value by month, and the list with
  * the issue → Sage posting hand-off. `?invoice=` opens one document in a side sheet.
  */
 

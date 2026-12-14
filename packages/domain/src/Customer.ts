@@ -31,7 +31,7 @@ export type CustomerCode = typeof CustomerCode.Type;
 export const CustomerAccountType = Schema.Literals(["customer", "prospect"]);
 export type CustomerAccountType = typeof CustomerAccountType.Type;
 
-/** OrderlineBOX credit statuses 0, 1, 2, 5, 8, 9. `on_stop` refuses orders and despatch. */
+/** Credit statuses (imported codes 0, 1, 2, 5, 8, 9). `on_stop` refuses orders and despatch. */
 export const CreditStatus = Schema.Literals([
   "clear",
   "refer",
@@ -56,8 +56,8 @@ const DeliveryRestrictions = Schema.Array(DeliveryRestriction);
 
 /**
  * Where the account stands with sales. The dates are worked out from the contact log,
- * specs and orders (OrderlineBOX stores them on the account; see
- * docs/orderline-departures.md, "Contact log"). Follow-ups are CRM tasks.
+ * specs and orders rather than stored on the account (docs/orderline-departures.md,
+ * "Contact log"). Follow-ups are CRM tasks.
  */
 export const CustomerSalesStatus = Schema.Struct({
   /** Latest logged contact (`logCustomerActivity`). */

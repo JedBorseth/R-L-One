@@ -39,7 +39,7 @@ const MachineDefaults = Schema.Struct({
 
 /**
  * Checks a process route (style standard route or spec route) and fills each operation's
- * blanks from its machine, as OrderlineBOX does when a machine is picked on a route row.
+ * blanks from its machine when a machine is picked on a route row.
  */
 export class RouteOps extends Context.Service<
   RouteOps,

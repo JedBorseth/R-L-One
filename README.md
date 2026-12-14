@@ -1,7 +1,7 @@
 # RL One
 
-RL One is RL Packaging's own ERP, a full rebuild of OrderlineBOX. The existing system's
-screens and behaviour are documented in [`docs/`](docs/function-inventory.md).
+RL One is RL Packaging's own ERP. Business and functional documentation lives in
+[`docs/`](docs/).
 
 ## Stack
 

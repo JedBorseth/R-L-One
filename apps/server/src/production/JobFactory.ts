@@ -37,9 +37,8 @@ export interface NewWorksOrder {
  * first is planned on the due date (snapped to a working day), each later one on its
  * machine's next working day. Every operation's planned quantity is the job quantity.
  *
- * OrderlineBOX also puts two pseudo operations on every job, ISM (issue material) and BTS
- * (book to stock), on pseudo machines. RL One records those as material issues and job
- * receipts instead (docs/orderline-departures.md, "Routing holds machine steps only").
+ * Issuing material and booking to stock are not route steps: they are recorded as material
+ * issues and job receipts (docs/orderline-departures.md, "Routing holds machine steps only").
  *
  * Joins the caller's transaction. Used by sales order entry and stock jobs.
  */

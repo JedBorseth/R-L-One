@@ -9,8 +9,8 @@ import {
 } from "@/components/production/job-sheet-print";
 
 /**
- * Several job sheets in one print run, one page each (OrderlineBOX's Print All on
- * Outstanding Job Sheets): `/production/print?wos=30014601,30014602`.
+ * Several job sheets in one print run, one page each (Print all on outstanding job
+ * sheets): `/production/print?wos=30014601,30014602`.
  */
 
 interface JobSheetsSearch {

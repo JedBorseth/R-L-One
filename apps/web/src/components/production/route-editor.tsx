@@ -43,7 +43,7 @@ const sorted = (ops: ReadonlyArray<JobOperation>) => [...ops].sort((a, b) => a.s
 
 /**
  * The sequence for a step inserted after `prev` (null: at the start) and before `next`.
- * Like OrderlineBOX: ten after the previous step when that is free, otherwise the midpoint.
+ * Ten after the previous step when that is free, otherwise the midpoint.
  */
 export const insertSeq = (prev: number | null, next: number | null): number | null => {
   const from = prev ?? 0;

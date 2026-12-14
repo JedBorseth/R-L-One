@@ -51,7 +51,7 @@ export interface NavSection {
 }
 
 /**
- * Every staff screen, grouped like OrderlineBOX's menu. The sidebar, the breadcrumbs and the
+ * Every staff screen, grouped by area. The sidebar, the breadcrumbs and the
  * command palette all read this, and apps/e2e/tests/navigation.spec.ts opens every entry:
  * a new screen gets an entry here and a line there.
  */

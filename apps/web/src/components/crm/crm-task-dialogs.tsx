@@ -66,7 +66,7 @@ export const DEFAULT_TASK_DAYS = 5;
 const NO_SPEC = "__none";
 const NO_RATING = "__none";
 
-/** Chance of winning a spec task, as OrderlineBOX offers it. */
+/** Chance of winning a spec task, in percent. */
 const RATINGS = [0, 10, 20, 25, 33, 50, 66, 75, 80, 90, 100];
 
 const ratingOptions = [

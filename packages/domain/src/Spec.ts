@@ -25,8 +25,8 @@ import { MachineCode } from "./Estimating.ts";
  * A spec is named on the wire by `specNo` plus an optional `versionNo` (default: the latest
  * version). Design, price, route and charge edits apply only to the latest version while it
  * is pending or unapproved and has never been ordered. An approved or ordered version is
- * frozen: raise a new version to change it (OrderlineBOX lets staff save over a version
- * that orders use; see docs/orderline-departures.md, "Spec versions are frozen"). An
+ * frozen: raise a new version to change it (docs/orderline-departures.md, "Spec versions
+ * are frozen"). An
  * approved version with no orders can go back to unapproved to be reworked.
  */
 
