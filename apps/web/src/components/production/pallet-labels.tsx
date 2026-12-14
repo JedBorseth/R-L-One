@@ -2,8 +2,8 @@ import { useAtomValue } from "@effect/atom-react";
 import type { JobSheet, WorksOrderPallet } from "@rl-one/domain";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { Fragment, useState } from "react";
+import { BrandLogo } from "@/components/app/brand";
 import {
-  Barcode,
   DocumentSkeleton,
   LABEL_PAGE,
   PrintButton,
@@ -20,14 +20,21 @@ import { jobSheetQuery } from "@/rpc/production";
 
 /**
  * Pallet labels (load tags): one 4 x 6 inch label per pallet of finished stock a job made,
- * with the pallet id as a Code 128 barcode, the customer, the product and its size, the job
- * and order, the quantity on the pallet and the date it was made. The pallet's quantity is
- * what is on it now (less anything despatched or issued since).
+ * with RL Packaging's logo, the customer, the product and its size, the job and order, the
+ * quantity on the pallet and the date it was made. The pallet's quantity is what is on it now
+ * (less anything despatched or issued since).
+ *
+ * The top of the label is left blank: the floor folds it over and tucks it into the stack of
+ * material, so the printed part hangs down the side of the pallet. No barcode: nothing on the
+ * floor scans pallets yet (docs/orderline-departures.md).
  *
  * A blind label is for goods shipped without RL Packaging's name (a customer reselling them,
- * or shipping them on to its own customer): it leaves off RL Packaging and RL Packaging's own
+ * or shipping them on to its own customer): it leaves off RL Packaging's logo and its own
  * references (part, job and order numbers) and keeps the customer's.
  */
+
+/** The blank flap at the top of a label that folds into the pallet. */
+const FOLD_FLAP = "h-[1.5in]";
 
 export function PalletLabel({
   sheet,
@@ -49,70 +56,71 @@ export function PalletLabel({
   return (
     <article
       aria-label={`Pallet label ${pallet.palletId}`}
-      className="print-document bg-card text-card-foreground shadow-card flex h-[6in] w-[4in] shrink-0 flex-col gap-2 overflow-hidden rounded-md p-[0.2in] text-[11px] leading-tight print:rounded-none print:shadow-none"
+      className="print-document bg-card text-card-foreground shadow-card flex h-[6in] w-[4in] shrink-0 flex-col overflow-hidden rounded-md text-[11px] leading-tight print:rounded-none print:shadow-none"
     >
-      <header className="flex items-start justify-between border-b-2 border-foreground pb-1">
-        <div className="text-sm font-bold tracking-[0.06em] uppercase">
-          {blind ? "" : "RL Packaging"}
-        </div>
-        <div className="text-right text-[10px]">
-          Pallet {index} of {count}
-        </div>
-      </header>
-
-      <section>
-        <div className="text-muted-foreground text-[9px] font-semibold tracking-[0.06em] uppercase">
-          Customer
-        </div>
-        <div className="text-lg leading-tight font-bold">{sheet.customerName ?? "Stock"}</div>
-        {sheet.deliveryAddress && sheet.deliveryAddress.name !== sheet.customerName && (
-          <div>Deliver to {sheet.deliveryAddress.name}</div>
-        )}
-      </section>
-
-      <section>
-        <div className="text-muted-foreground text-[9px] font-semibold tracking-[0.06em] uppercase">
-          Product
-        </div>
-        <div className="text-sm font-semibold">{sheet.description || sheet.partNo}</div>
-        {hasSize && (
-          <div className="tabular">
-            {sizeInches(dims)} <span className="text-muted-foreground">({sizeMm(dims)})</span>
+      <div
+        aria-hidden
+        className={`${FOLD_FLAP} text-muted-foreground flex shrink-0 items-end justify-center border-b border-dashed border-current pb-0.5 text-[8px] tracking-[0.12em] uppercase`}
+      >
+        Fold
+      </div>
+      <div className="flex min-h-0 flex-1 flex-col gap-2 p-[0.2in]">
+        <header className="flex min-h-[0.45in] items-end justify-between border-b-2 border-foreground pb-1">
+          {blind ? <span /> : <BrandLogo className="h-[0.45in]" />}
+          <div className="text-right text-[10px]">
+            Pallet {index} of {count}
           </div>
-        )}
-        <div className="mt-0.5 grid grid-cols-2 gap-x-2">
-          {!blind && <Field label="Part" value={pallet.partNo} mono />}
-          <Field label="Customer ref" value={sheet.customerRef || "—"} />
-        </div>
-      </section>
+        </header>
 
-      <section className="grid grid-cols-2 gap-x-2 gap-y-1">
-        {!blind && (
-          <>
-            <Field label="Job" value={String(sheet.woNo)} mono />
-            <Field
-              label="Order"
-              value={sheet.orderNo !== null ? `${sheet.orderNo}/${sheet.lineNo}` : "Stock"}
-              mono
-            />
-          </>
-        )}
-        <Field label="Customer PO" value={sheet.customerPo || "—"} />
-        <Field label="Made" value={formatDate(pallet.createdAt)} />
-      </section>
+        <section>
+          <div className="text-muted-foreground text-[9px] font-semibold tracking-[0.06em] uppercase">
+            Customer
+          </div>
+          <div className="text-lg leading-tight font-bold">{sheet.customerName ?? "Stock"}</div>
+          {sheet.deliveryAddress && sheet.deliveryAddress.name !== sheet.customerName && (
+            <div>Deliver to {sheet.deliveryAddress.name}</div>
+          )}
+        </section>
 
-      <section className="border-foreground rounded-sm border-2 px-2 py-1 text-center">
-        <div className="text-[9px] font-semibold tracking-[0.06em] uppercase">
-          Quantity on pallet
-        </div>
-        <div className="text-4xl leading-none font-bold tabular">
-          {formatInteger(pallet.quantity)}
-        </div>
-      </section>
+        <section>
+          <div className="text-muted-foreground text-[9px] font-semibold tracking-[0.06em] uppercase">
+            Product
+          </div>
+          <div className="text-sm font-semibold">{sheet.description || sheet.partNo}</div>
+          {hasSize && (
+            <div className="tabular">
+              {sizeInches(dims)} <span className="text-muted-foreground">({sizeMm(dims)})</span>
+            </div>
+          )}
+          <div className="mt-0.5 grid grid-cols-2 gap-x-2">
+            {!blind && <Field label="Part" value={pallet.partNo} mono />}
+            <Field label="Customer ref" value={sheet.customerRef || "—"} />
+          </div>
+        </section>
 
-      <div className="mt-auto flex flex-col items-center">
-        <Barcode value={String(pallet.palletId)} className="h-[1.1in] w-full" height={60} />
-        <div className="text-muted-foreground text-[9px]">{blind ? "Pallet" : "Pallet id"}</div>
+        <section className="grid grid-cols-2 gap-x-2 gap-y-1">
+          {!blind && (
+            <>
+              <Field label="Job" value={String(sheet.woNo)} mono />
+              <Field
+                label="Order"
+                value={sheet.orderNo !== null ? `${sheet.orderNo}/${sheet.lineNo}` : "Stock"}
+                mono
+              />
+            </>
+          )}
+          <Field label="Customer PO" value={sheet.customerPo || "—"} />
+          <Field label="Made" value={formatDate(pallet.createdAt)} />
+        </section>
+
+        <section className="border-foreground mt-auto rounded-sm border-2 px-2 py-1 text-center">
+          <div className="text-[9px] font-semibold tracking-[0.06em] uppercase">
+            Quantity on pallet
+          </div>
+          <div className="text-5xl leading-none font-bold tabular">
+            {formatInteger(pallet.quantity)}
+          </div>
+        </section>
       </div>
     </article>
   );

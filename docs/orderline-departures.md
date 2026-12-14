@@ -339,6 +339,20 @@ crew roster is what the floor plans the week around (it was kept in a separate p
 before). Jobs imported from OrderlineBOX keep their planned dates. Migration
 `20261217000200_planning_crew.sql`; `JobFactory`, `WorksOrderRepo.move`, `CrewRepo`.
 
+## Pallet labels fold into the pallet and carry no barcode
+
+**OrderlineBOX** prints a pallet label (`PCKp007`) with a barcode for scanning the pallet,
+filling the label from top to bottom.
+
+**RL One** leaves the top 1.5 inches of the 4 x 6 inch label blank, with a dashed fold line,
+and prints no barcode. A regular label carries R&L Packaging's logo; a blind label carries
+none.
+
+Why: the floor folds the top of the label over and tucks it into the stack of material, so
+printing there is wasted, and nothing at RL Packaging scans pallets today (owner decision,
+2026-12-14). If scanning starts, the barcode goes back. `PalletLabel` in
+`apps/web/src/components/production/pallet-labels.tsx`.
+
 ## Looked at and kept
 
 - **Despatch note number = invoice number.** One number for both is unusual, but accounting

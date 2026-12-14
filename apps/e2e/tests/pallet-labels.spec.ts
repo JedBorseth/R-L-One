@@ -4,7 +4,7 @@ import { newJob, printCount, rpc, stubPrint } from "./print-helpers.ts";
 
 test.use({ storageState: STAFF_STATE });
 
-test("prints a barcoded label for each pallet a job made", async ({ page, request }) => {
+test("prints a label for each pallet a job made", async ({ page, request }) => {
   const { code, woNo } = await newJob(request);
   const receipt = await rpc<{ palletIds: ReadonlyArray<number> }>(request, "bookToStock", {
     woNo,
@@ -25,7 +25,9 @@ test("prints a barcoded label for each pallet a job made", async ({ page, reques
   await expect(label).toContainText("250");
   await expect(label).toContainText("Pallet 1 of 2");
   await expect(label).toContainText("465 × 318 × 267 mm");
-  await expect(label.getByRole("img", { name: `Barcode ${first}` })).toBeVisible();
+  await expect(label.getByRole("img", { name: "R&L Packaging" })).toBeVisible();
+  // No barcode: nothing on the floor scans pallets yet.
+  await expect(label.getByRole("img", { name: /^Barcode/ })).toHaveCount(0);
   await expect(page.getByRole("article", { name: `Pallet label ${second}` })).toContainText("150");
 
   // Leave the second pallet out and print two copies of the first.
@@ -37,7 +39,7 @@ test("prints a barcoded label for each pallet a job made", async ({ page, reques
   expect(await printCount(page)).toBe(1);
 });
 
-test("prints blind labels without RL Packaging or its own references", async ({
+test("prints blind labels without RL Packaging's logo or its own references", async ({
   page,
   request,
 }) => {
@@ -50,25 +52,26 @@ test("prints blind labels without RL Packaging or its own references", async ({
   await stubPrint(page);
   await page.goto(`/production/${woNo}/labels`);
   const label = page.getByRole("article", { name: `Pallet label ${palletId}` });
-  await expect(label).toContainText("RL Packaging");
+  const logo = label.getByRole("img", { name: "R&L Packaging" });
+  await expect(logo).toBeVisible();
   await expect(label.getByText("Job", { exact: true })).toBeVisible();
 
   await page.getByRole("checkbox", { name: "Blind (no RL Packaging)" }).click();
   await expect(page).toHaveURL(/blind=true/);
-  await expect(label).not.toContainText("RL Packaging");
+  await expect(logo).toHaveCount(0);
   await expect(label).not.toContainText(String(woNo));
   for (const field of ["Job", "Order", "Part"]) {
     await expect(label.getByText(field, { exact: true })).toHaveCount(0);
   }
-  // The customer's own details, the quantity and the barcode stay.
+  // The customer's own details and the quantity stay.
   await expect(label).toContainText(`ZZ Print ${code}`);
   await expect(label).toContainText(`PO-${code}`);
   await expect(label).toContainText("250");
-  await expect(label.getByRole("img", { name: `Barcode ${palletId}` })).toBeVisible();
 
   // The choice survives a reload, so a blind run can be reprinted from its link.
   await page.reload();
-  await expect(label).not.toContainText("RL Packaging");
+  await expect(label).toContainText(`ZZ Print ${code}`);
+  await expect(logo).toHaveCount(0);
   await page.getByRole("button", { name: "Print 1 label" }).click();
   expect(await printCount(page)).toBe(1);
 });
