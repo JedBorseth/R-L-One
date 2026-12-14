@@ -303,8 +303,8 @@ layer(testLayer(Layer.mergeAll(InvoiceHandlers, SummaryHandlers)))("summary RPCs
         [1, 0, 0],
       ]);
       expect(blind.topCustomers).toEqual([]);
-      // Other tests add documents meanwhile: the count is at least the earlier one.
-      expect(blind.toIssue.count).toBeGreaterThanOrEqual(summary.toIssue.count);
+      // Other tests issue and add documents meanwhile, so only this test's own three count.
+      expect(blind.toIssue.count).toBeGreaterThanOrEqual(3);
       expect(blind.toIssue.total).toBe(0);
       const blindRegister = yield* client
         .invoiceRegister({ from: day(`${y}-01-01`) })
