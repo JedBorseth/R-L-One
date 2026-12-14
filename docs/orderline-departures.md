@@ -605,7 +605,7 @@ a substitute "as an option" (P7); no booking before board is issued, and booking
 operation completes it (P8); a job completed with stock on hand closes its line, the product
 going to waste by default with its cost set towards the order, or to stock (P11). Completing
 the job on the last booking cannot also close the line, or the stock about to ship would be
-written off, so closing the line waits for staff. Migration `20261219212000_booking_rules.sql`;
+written off, so closing the line waits for staff. Migration `20261220110000_booking_rules.sql`;
 `BookingService`, `WorksOrderRepo.complete`.
 
 ## Looked at and kept
