@@ -2,6 +2,7 @@ import { SalesOrderRpcs } from "@rl-one/domain";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import { JobFactory } from "../production/JobFactory.ts";
+import { KitJobs } from "../production/KitJobs.ts";
 import { AcknowledgementRepo } from "./AcknowledgementRepo.ts";
 import { OrderLineAmendments } from "./OrderLineAmendments.ts";
 import { SalesOrderRepo } from "./SalesOrderRepo.ts";
@@ -9,6 +10,7 @@ import { SalesOrderRepo } from "./SalesOrderRepo.ts";
 /** Sales order services; require a `SqlClient` and the shared services. */
 export const SalesOrderLive = SalesOrderRepo.layer.pipe(
   Layer.provideMerge(OrderLineAmendments.layer),
+  Layer.provide(KitJobs.layer),
   Layer.provide(JobFactory.layer),
 );
 

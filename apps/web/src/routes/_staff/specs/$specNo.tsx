@@ -13,6 +13,7 @@ import {
   useDataTable,
 } from "@/components/data-table/data-table";
 import { createDataTableColumns } from "@/components/data-table/features";
+import { SpecKitPanel } from "@/components/kits/spec-kit-panel";
 import { OrderStatusBadge, ShippedBar } from "@/components/orders/order-status";
 import { RollNeedsPanel } from "@/components/purchasing/roll-needs-panel";
 import { MinOrderDialog } from "@/components/specs/min-order-dialog";
@@ -180,6 +181,7 @@ function SpecDetailPage({ spec }: { readonly spec: SpecDetail }) {
             <QtyBreaks breaks={spec.qtyBreaks} priceUnitCode={spec.priceUnitCode} />
             <MinOrderDialog spec={spec} open={minimums} onOpenChange={setMinimums} />
           </Panel>
+          <SpecKitPanel spec={spec} />
           {spec.altRef.startsWith("Quote ") && <RollNeedsPanel source={{ specNo: spec.specNo }} />}
           <OrderHistory specNo={spec.specNo} />
         </div>

@@ -99,7 +99,12 @@ export const resetSeeded = Effect.gen(function* () {
     yield* sql`DELETE FROM purchase_order_lines WHERE po_no IN (SELECT po_no FROM seed_pos)`;
     yield* sql`DELETE FROM purchase_orders WHERE po_no IN (SELECT po_no FROM seed_pos)`;
 
-    // Production.
+    // Production (kit jobs list their components; component jobs point at their kit job).
+    yield* sql`
+      DELETE FROM kit_job_components
+      WHERE kit_wo_no IN (SELECT wo_no FROM seed_jobs) OR part_id IN (SELECT id FROM seed_parts)
+    `;
+    yield* sql`UPDATE works_orders SET kit_wo_no = NULL WHERE kit_wo_no IN (SELECT wo_no FROM seed_jobs)`;
     yield* sql`
       DELETE FROM production_bookings WHERE job_operation_id IN (
         SELECT id FROM job_operations WHERE wo_no IN (SELECT wo_no FROM seed_jobs))
@@ -137,6 +142,10 @@ export const resetSeeded = Effect.gen(function* () {
       WHERE v.spec_id = s.id AND s.customer_code IN ${c}
         AND ((t.kind = 'die' AND v.die_ref <> '' AND upper(t.number) = upper(btrim(v.die_ref)))
           OR (t.kind = 'plate' AND v.print_ref <> '' AND upper(t.number) = upper(btrim(v.print_ref))))
+    `;
+    yield* sql`
+      DELETE FROM spec_components
+      WHERE component_spec_id IN (SELECT id FROM specs WHERE customer_code IN ${c})
     `;
     yield* sql`
       DELETE FROM spec_versions

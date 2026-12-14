@@ -35,6 +35,7 @@ import {
 import { CashAccountBadge } from "@/components/customers/customer-meta";
 import { DataTable, DataTableColumnHeader, useDataTable } from "@/components/data-table/data-table";
 import { createDataTableColumns } from "@/components/data-table/features";
+import { KitProgressPanel } from "@/components/kits/kit-progress";
 import { AmendLineDialog, unitPrice } from "@/components/orders/amend-line-dialog";
 import { CallOffsPanel } from "@/components/orders/call-offs-panel";
 import { CancelLineDialog } from "@/components/orders/cancel-line-dialog";
@@ -64,6 +65,7 @@ import {
   todayIso,
 } from "@/lib/format";
 import { cn } from "@/lib/utils";
+import { orderKitsQuery } from "@/rpc/kits";
 import { orderDespatchesQuery, orderInvoicesQuery, salesOrderQuery } from "@/rpc/orders";
 
 export const Route = createFileRoute("/_staff/orders/$orderNo")({
@@ -223,6 +225,7 @@ function OrderDetail({ order }: { readonly order: SalesOrder }) {
 
       <LinesPanel lines={order.lines} />
       {order.amendments.length > 0 && <AmendmentsPanel amendments={order.amendments} />}
+      <OrderKits orderNo={order.orderNo} />
 
       <CallOffsPanel order={order} />
 
@@ -464,6 +467,19 @@ const lineColumns = lineHelper.columns([
     meta: { label: "Actions", align: "right", cellClassName: "w-10" },
   }),
 ]);
+
+/** Each kit line's components and their progress (nothing when the order has no kits). */
+function OrderKits({ orderNo }: { readonly orderNo: number }) {
+  const result = useAtomValue(orderKitsQuery(orderNo));
+  if (!AsyncResult.isSuccess(result)) return null;
+  return (
+    <>
+      {result.value.map((kit) => (
+        <KitProgressPanel key={kit.woNo} kit={kit} title={`Kit on line ${kit.lineNo}`} />
+      ))}
+    </>
+  );
+}
 
 function LinesPanel({ lines }: { readonly lines: ReadonlyArray<SalesOrderLine> }) {
   const table = useDataTable({

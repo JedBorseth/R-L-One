@@ -27,6 +27,7 @@ import { CustomerHandlers } from "./customers/handlers.ts";
 import { DespatchHandlers } from "./despatch/handlers.ts";
 import { EstimatingHandlers } from "./estimating/handlers.ts";
 import { InvoiceHandlers } from "./invoicing/handlers.ts";
+import { KitHandlers } from "./kits/handlers.ts";
 import { ProductionHandlers } from "./production/handlers.ts";
 import { ProductionReportHandlers } from "./production/reportHandlers.ts";
 import { PurchasingHandlers } from "./purchasing/handlers.ts";
@@ -77,6 +78,7 @@ const SeedHandlers = Layer.mergeAll(
   SummaryHandlers,
   StatusLinkHandlers,
   OrderStatusHandlers,
+  KitHandlers,
 ).pipe(
   Layer.provide(SharedLive),
   Layer.merge(

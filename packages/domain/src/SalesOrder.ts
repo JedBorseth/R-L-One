@@ -374,6 +374,11 @@ export const CreateOrderFromSpecInput = Schema.Struct({
   specialInstructions: Schema.optionalKey(Schema.String),
   /** Defaults to the spec version's description. */
   description: Schema.optionalKey(Schema.String),
+  /**
+   * A kit: allocate free stock of each component to the kit job before raising component
+   * jobs for the rest (default true). False makes every component new.
+   */
+  useComponentStock: Schema.optionalKey(Schema.Boolean),
 });
 export type CreateOrderFromSpecInput = typeof CreateOrderFromSpecInput.Type;
 
@@ -393,6 +398,11 @@ export const AddOrderLineInput = Schema.Struct({
   description: Schema.optionalKey(Schema.String),
   /** Raise a works order with the spec version's route (default false: sell from stock). */
   createWorksOrder: Schema.optionalKey(Schema.Boolean),
+  /**
+   * A kit: allocate free stock of each component to the kit job before raising component
+   * jobs for the rest (default true). False makes every component new.
+   */
+  useComponentStock: Schema.optionalKey(Schema.Boolean),
 });
 export type AddOrderLineInput = typeof AddOrderLineInput.Type;
 

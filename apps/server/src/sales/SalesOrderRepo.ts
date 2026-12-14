@@ -30,6 +30,7 @@ import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 import { JobFactory } from "../production/JobFactory.ts";
+import { KitJobs } from "../production/KitJobs.ts";
 import { actorId } from "../shared/Actor.ts";
 import { decodeJsonRows, jsonRows } from "../shared/JsonRows.ts";
 import { References } from "../shared/References.ts";
@@ -235,6 +236,8 @@ interface NewLine {
   readonly planOn: IsoDate | null;
   readonly customerPo: string;
   readonly deliveryRef: string;
+  /** A kit: hold free component stock for it before raising component jobs. */
+  readonly useComponentStock?: boolean | undefined;
 }
 
 /**
@@ -291,7 +294,9 @@ export class SalesOrderRepo extends Context.Service<
     readonly updateLine: (
       input: UpdateOrderLineInput,
     ) => Effect.Effect<SalesOrderLine, NotFound | InvalidState | ValidationFailed, CurrentUser>;
-    readonly cancelLine: (lineId: number) => Effect.Effect<SalesOrderLine, NotFound | InvalidState>;
+    readonly cancelLine: (
+      lineId: number,
+    ) => Effect.Effect<SalesOrderLine, NotFound | InvalidState, CurrentUser>;
     readonly setCharges: (
       input: SetOrderChargesInput,
     ) => Effect.Effect<ReadonlyArray<SalesOrderCharge>, NotFound | InvalidState>;
@@ -312,6 +317,7 @@ export class SalesOrderRepo extends Context.Service<
       const references = yield* References;
       const jobs = yield* JobFactory;
       const amendments = yield* OrderLineAmendments;
+      const kits = yield* KitJobs;
 
       // ---- reads ---------------------------------------------------------------------
 
@@ -687,6 +693,14 @@ export class SalesOrderRepo extends Context.Service<
             quantity: input.quantity,
             dueOn: input.dueOn,
           });
+          // A kit's components: held from stock or raised as jobs of their own.
+          yield* kits.raise({
+            kitWoNo: input.orderNo * 100 + lineNo,
+            specVersionId: input.specVersionId,
+            quantity: input.quantity,
+            dueOn: input.dueOn,
+            useComponentStock: input.useComponentStock,
+          });
         }
         yield* sql`UPDATE sales_orders SET updated_at = now() WHERE order_no = ${input.orderNo}`.pipe(
           Effect.orDie,
@@ -909,6 +923,7 @@ export class SalesOrderRepo extends Context.Service<
             planOn: input.planOn ?? (orderType === "sales_only" ? null : input.dueOn),
             customerPo: input.customerPo ?? "",
             deliveryRef: input.deliveryRef ?? "",
+            useComponentStock: input.useComponentStock,
           });
           return { orderNo, lineId };
         }).pipe(sql.withTransaction, Effect.catchTag("SqlError", Effect.die));
@@ -1010,6 +1025,7 @@ export class SalesOrderRepo extends Context.Service<
             planOn: input.planOn ?? (orderType === "sales_only" ? null : input.dueOn),
             customerPo: input.customerPo ?? "",
             deliveryRef: input.deliveryRef ?? "",
+            useComponentStock: input.useComponentStock,
           });
         }).pipe(sql.withTransaction, Effect.catchTag("SqlError", Effect.die));
         return yield* created(input.orderNo, lineId);
@@ -1141,6 +1157,7 @@ export class SalesOrderRepo extends Context.Service<
           yield* sql`UPDATE sales_order_lines SET status = 'cancelled' WHERE id = ${current.id}`;
           if (current.woNo !== null && current.woStatus !== "complete") {
             yield* sql`UPDATE works_orders SET status = 'cancelled' WHERE wo_no = ${current.woNo}`;
+            yield* kits.release(current.woNo);
           }
           // The order closes once no line is open.
           yield* sql`

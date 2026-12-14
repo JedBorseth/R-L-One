@@ -333,6 +333,20 @@ current version names it in `dieRef` or `printRef`.
 | `createTooling`, `updateTooling` | Add a die or plate; change its details, location or condition (puts a retired tool back in use). |
 | `retireTooling` | Retire a tool, with the reason. Its number can then be used again. |
 
+### Kits: `KitRpcs`
+
+A product sold as one item and made of several components: a box with its partitions and
+pads, or several boxes packed together (go-live questionnaire S6). A kit spec lists component
+specs with a quantity per kit. Ordering it (`createOrderFromSpec`, `addOrderLine`) raises the
+line's kit job and a job per component still to make, after holding free component stock
+for it (`useComponentStock`, default true). docs/orderline-departures.md, "Kits".
+
+| RPC | Purpose |
+| --- | --- |
+| `getSpecKit`, `setSpecComponents` | A spec's components, its kit cost (components plus assembly labour) and the kits it goes into; replace the components of an editable version. |
+| `getKitProgress`, `listOrderKits` | A kit job's components: needed, used, on hand, to make, short, and their jobs; for one job or every kit on an order. |
+| `assembleKits` | Kits done by the assembly crew: issues the components, books the assembly steps as a crew, puts the kits into stock for the line. |
+
 ### Overview figures: `SummaryRpcs`
 
 Counts and totals the dashboard, the order book and the invoice register show, worked out by
@@ -402,7 +416,8 @@ the functional specs, or depends on something Phase 1 lays down.
 **Sales**
 
 - **Customer portal** (`PCKt022`, `PCKt023`, `PCKm029`): off at RL; build only if wanted.
-- **Pro-forma orders and approval** (`PCKt021`), **multi-component orders**.
+- **Pro-forma orders and approval** (`PCKt021`). Multi-component orders are kits (`KitRpcs`
+  above).
 - **Raising the job's board PO from Create Order** in the same call: Phase 1 raises it with
   `createPurchaseOrder` linked to the works order.
 

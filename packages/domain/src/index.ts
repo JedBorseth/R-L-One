@@ -7,6 +7,7 @@ export * from "./Customer.ts";
 export * from "./Despatch.ts";
 export * from "./Estimating.ts";
 export * from "./Invoice.ts";
+export * from "./Kit.ts";
 export * from "./Production.ts";
 export * from "./ProductionReport.ts";
 export * from "./Purchasing.ts";
