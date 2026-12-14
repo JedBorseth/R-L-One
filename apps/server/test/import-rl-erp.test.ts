@@ -1,4 +1,5 @@
 import { describe, expect, it } from "@effect/vitest";
+import { partitionEngine } from "@rl-one/domain/quoting";
 import type { RlErpLegacy } from "../src/import-rl-erp/legacy.ts";
 import {
   canonical,
@@ -249,6 +250,21 @@ describe("import-rl-erp rates", () => {
     expect(canonical(mergeOverStored(merged, { machines: [{ key: "gluing", wages: 10 }] }))).toBe(
       canonical(merged),
     );
+  });
+
+  it("carries rl-erp's chipboard roll rates into the partition table (round 22)", () => {
+    const tables = rlErpRateTables(
+      legacy({
+        tables: {
+          ...legacy().tables,
+          partition: { chipRoll: { lbPerMSF: 9, perTon: 99, tonLbs: 2000, vendorId: "ven_zz" } },
+        },
+      }),
+      [partitionEngine],
+    );
+    const partition = tables.find((t) => t.ratesKey === "partition")!;
+    expect(partition.value.chipRoll).toEqual({ lbPerMSF: 9, perTon: 99, tonLbs: 2000 });
+    expect(partition.dropped).toEqual(["chipRoll.vendorId"]);
   });
 
   it("maps the shared settings", () => {

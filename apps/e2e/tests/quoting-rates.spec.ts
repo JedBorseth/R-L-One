@@ -131,3 +131,24 @@ test("the rate cards fit a phone screen", async ({ page }) => {
   );
   expect(overflow).toBeLessThanOrEqual(0);
 });
+
+test("the partition rates show the chipboard roll weight and price per ton", async ({
+  page,
+  request,
+}) => {
+  const saved = (await getSetup(request)).rates.partition as
+    | { readonly chipRoll?: { readonly lbPerMSF?: number; readonly perTon?: number } }
+    | undefined;
+  await openRates(page);
+  const partitions = ratesPanel(page, /^Partitions/);
+  // The made-up placeholders (100 lb/MSF, $800/ton) unless real rates were saved or imported.
+  await expect(partitions.getByRole("textbox", { name: "Chipboard weight" })).toHaveValue(
+    String(saved?.chipRoll?.lbPerMSF ?? 100),
+  );
+  await expect(partitions.getByRole("textbox", { name: "Chipboard price" })).toHaveValue(
+    String(saved?.chipRoll?.perTon ?? 800),
+  );
+  await expect(
+    partitions.getByText(/bought off the roll by weight \(2,000 lb a ton\)/),
+  ).toBeVisible();
+});

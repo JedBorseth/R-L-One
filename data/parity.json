@@ -1688,7 +1688,7 @@
         "Printing does not record a printed quotation; staff mark the quote sent.",
         "Quote approvers are set by staff email in quoting settings; approval is not tied to permitted users (PCKs026)."
       ],
-      "notes": "Moved to phase-1 on the owner's request (2026-12-12): build the quoting of the owner's earlier app rl-erp into RL One (docs/quoting.md). Quote numbers are the customer's three letters + one shared sequence (CPP0001), as rl-erp numbers them (docs/orderline-departures.md, \"Quote numbers\")."
+      "notes": "Moved to phase-1 on the owner's request (2026-12-12): build the quoting of the owner's earlier app rl-erp into RL One (docs/quoting.md). Quote numbers are the customer's three letters + one shared sequence (CPP0001), as rl-erp numbers them (docs/orderline-departures.md, \"Quote numbers\"). Ported through rl-erp CONTRACT-10 round 24, except rl-erp's chipboard roll purchase orders by the ton (docs/quoting.md, Rounds ported)."
     },
     "PCKp031": {
       "area": "estimating",

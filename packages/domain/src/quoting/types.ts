@@ -50,6 +50,24 @@ export interface OrderSheet {
   readonly scores?: string;
 }
 
+/** A roll of board to order by weight for a won quote (chipboard partitions). */
+export interface RollOrder {
+  readonly key: string;
+  readonly label: string;
+  readonly grade: string;
+  /** Inches. */
+  readonly rollW: number;
+  readonly sheetL: number;
+  /** Sheets cut off the roll, with overs. */
+  readonly sheets: number;
+  readonly linFt: number;
+  readonly msf: number;
+  readonly lbs: number;
+  readonly tons: number;
+  /** $ per ton, CAD. */
+  readonly perTon: number;
+}
+
 /** One price column (a quantity break, or a total-sq-ft bracket). */
 export interface CalcColumn {
   readonly key: string;
@@ -158,6 +176,11 @@ export interface SpecDraft {
   readonly boardLabel: string | null;
   readonly route: ReadonlyArray<SpecRouteDraft>;
   readonly sheets: ReadonlyArray<OrderSheet>;
+  /**
+   * Chipboard partitions: the rolls the sheets come off, bought by weight (rl-erp round 22).
+   * RL One's purchasing cannot raise a roll PO yet; the job notes carry them.
+   */
+  readonly rolls?: ReadonlyArray<RollOrder>;
   /** Job ticket lines: blank to order and scores, slotter panels, layout, assembly notes. */
   readonly jobNotes: ReadonlyArray<string>;
   /**

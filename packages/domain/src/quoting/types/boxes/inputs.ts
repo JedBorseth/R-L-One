@@ -167,6 +167,8 @@ export const boxDefaults = (style: BoxStyleId, _ctx?: QuotingContext): BoxesInpu
       };
     case "specialty":
       // rl-erp's Specialty starts from the jumbo.xlsm example: total sq ft brackets with a small-run column.
+      // Round 24: no actual small-run sheet (the example's priced every new quote's small runs,
+      // whatever the box); small runs use the blank until one is typed.
       return {
         ...base,
         boxType: "two-piece",
@@ -174,8 +176,8 @@ export const boxDefaults = (style: BoxStyleId, _ctx?: QuotingContext): BoxesInpu
         W: 9,
         D: 13.125,
         glueTab: 2,
-        actualW: 54,
-        actualL: 51,
+        actualW: null,
+        actualL: null,
         perSheet: 1,
         columns: {
           mode: "sqft",

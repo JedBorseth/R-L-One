@@ -24,6 +24,7 @@ import type {
   QuoteDescription,
   QuoteEngine,
   QuotingContext,
+  RollOrder,
   SpecDraft,
   SpecRouteDraft,
 } from "../types.ts";
@@ -1171,6 +1172,46 @@ const partitionDescribe = (I: PartitionInputs, ctx: QuotingContext): QuoteDescri
 };
 const d3n = (v: number) => Math.round(v * 1000) / 1000;
 
+/** Chipboard off the roll: the rolls behind the sheets to order (none for corrugated). */
+export const partitionRollOrders = (
+  I: PartitionInputs,
+  g: PartitionGeometry,
+  R: PartitionRates,
+  sheets: ReadonlyArray<OrderSheet>,
+): ReadonlyArray<RollOrder> => {
+  if (g.mode !== "roll" || I.material === "board") return [];
+  const d = defaultPartitionRates().chipRoll;
+  const lbPerMSF = numOr(R.chipRoll?.lbPerMSF, d.lbPerMSF);
+  const tonLbs = numOr(R.chipRoll?.tonLbs, d.tonLbs) || d.tonLbs;
+  const perTon = numOr(R.chipRoll?.perTon, d.perTon);
+  const grade = I.chipLabel || R.chip.label || "40pt chipboard";
+  return sheets
+    .filter((s) => s.sheetW > 0 && s.sheetL > 0 && s.sheets > 0)
+    .map((s) => {
+      const lay = g.parts.find((p) => p.key === s.key)?.lay;
+      const rollW = lay?.roll && num(lay.rollW) > 0 ? num(lay.rollW) : s.sheetW;
+      const linFt = (s.sheets * s.sheetL) / 12;
+      const msf = (s.sheets * s.sheetW * s.sheetL) / 144 / 1000;
+      const lbs = msf * lbPerMSF;
+      return {
+        key: s.key,
+        label: s.label,
+        grade,
+        rollW,
+        sheetL: s.sheetL,
+        sheets: s.sheets,
+        linFt: Math.round(linFt),
+        msf: d3n(msf),
+        lbs: Math.round(lbs),
+        tons: d3n(lbs / tonLbs),
+        perTon,
+      };
+    });
+};
+
+const rollOrderText = (r: RollOrder) =>
+  `Sheet ${r.label.toLowerCase()} off a ${r.grade} roll ${d3(r.rollW)}" wide: ${intText(r.sheets)} sheets × ${d3(r.sheetL)} in (${intText(r.linFt)} lin ft, ${r.msf} MSF, about ${intText(r.lbs)} lb). Order by weight: ${r.tons} tons at ${money(r.perTon)}/ton`;
+
 /** Hand stripping speed on the route, sheets per hour (rl-erp's fixed 1,000). */
 const STRIP_SHEETS_PER_HOUR = 1000;
 
@@ -1272,12 +1313,17 @@ const partitionToSpec = (
   if ((on.rotary || on.flatbed) && num(I.dieCost) > 0) {
     layTxt.push(`Die: new die needed (quoted ${money(num(I.dieCost))})`);
   }
-  const orderTxt = sheets
-    .filter((s) => s.sheetW > 0)
-    .map(
-      (s) =>
-        `Order ${s.label}: Sheet ${sizeText(s.sheetW, s.sheetL)} · ${s.boardLabel} · ${upText(s.up)}: ${intText(s.sheets)} sheets (${intText(s.sheetsNet)} + ${s.oversPct}% overs)`,
-    );
+  // Round 22: chipboard sheets come off rolls, ordered by width and weight.
+  const rolls = partitionRollOrders(I, g, R, sheets);
+  const orderTxt = [
+    ...rolls.map(rollOrderText),
+    ...sheets
+      .filter((s) => s.sheetW > 0 && !rolls.some((r) => r.key === s.key))
+      .map(
+        (s) =>
+          `Order ${s.label}: Sheet ${sizeText(s.sheetW, s.sheetL)} · ${s.boardLabel} · ${upText(s.up)}: ${intText(s.sheets)} sheets (${intText(s.sheetsNet)} + ${s.oversPct}% overs)`,
+      ),
+  ];
   const jobNotes = [
     `Partition: ${g.cell.name}`,
     `Size ${g.L.toFixed(3)} × ${g.W.toFixed(3)} × ${g.H.toFixed(3)} in (L × W × H)`,
@@ -1308,6 +1354,7 @@ const partitionToSpec = (
     boardLabel: material,
     route,
     sheets,
+    ...(rolls.length > 0 ? { rolls } : {}),
     jobNotes,
   };
 };
