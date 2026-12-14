@@ -55,7 +55,7 @@ test("marks a quote sent, lost with a reason, and reopens it", async ({ page, re
   await expect(page.getByRole("textbox", { name: "Partition height" })).toBeEnabled();
 });
 
-test("converts a won quote into a spec and a sales order", async ({ page, request }) => {
+test("converting a quote wins it and makes a spec and a sales order", async ({ page, request }) => {
   const customer = await newCustomer(request);
   const quote = await newQuote(request, {
     quoteType: "partition",
@@ -63,10 +63,8 @@ test("converts a won quote into a spec and a sales order", async ({ page, reques
     title: "ZZ convert",
   });
   await openQuote(page, quote);
-  await page.getByRole("button", { name: "Won" }).click();
-  await expect(page.getByText(`Quote ${quote.reference} won`)).toBeVisible();
-
-  await page.getByRole("button", { name: "Convert" }).click();
+  // Converting is what wins the quote (there is no separate Won step).
+  await page.getByRole("button", { name: "Convert to order" }).click();
   const dialog = page.getByRole("dialog", { name: `Convert quote ${quote.reference} to a spec` });
   await expect(dialog.getByRole("checkbox", { name: /^1,000 @/ })).toBeChecked();
   await dialog.getByRole("checkbox", { name: "Also raise a sales order" }).click();
@@ -80,7 +78,13 @@ test("converts a won quote into a spec and a sales order", async ({ page, reques
   const specNo = match?.[1] ?? "";
   const orderNo = match?.[2] ?? "";
   expect(specNo).not.toBe("");
-  await expect(page.getByRole("button", { name: "Convert" })).toHaveCount(0);
+  await expect(
+    page
+      .getByRole("heading", { level: 1, name: `Quote ${quote.reference}` })
+      .locator("..")
+      .locator(".."),
+  ).toContainText("Won");
+  await expect(page.getByRole("button", { name: "Convert to order" })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Reopen" })).toHaveCount(0);
 
   await banner.getByRole("link", { name: specNo }).click();
@@ -172,7 +176,7 @@ test.describe("approval", () => {
       const bar = authorPage.getByRole("region", { name: "Approval" });
       await expect(bar).toContainText("Needs approval before it goes to the customer");
       await expect(authorPage.getByRole("button", { name: "Mark sent" })).toBeDisabled();
-      await expect(authorPage.getByRole("button", { name: "Won" })).toBeDisabled();
+      await expect(authorPage.getByRole("button", { name: "Convert to order" })).toBeDisabled();
       await expect(authorPage.getByRole("button", { name: "Print" })).toBeDisabled();
 
       // An unsaved change is saved before the quote goes for approval.

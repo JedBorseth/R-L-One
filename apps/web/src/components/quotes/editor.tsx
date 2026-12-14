@@ -23,12 +23,12 @@ import {
   SaveIcon,
   SendIcon,
   Trash2Icon,
-  TrophyIcon,
+  UndoIcon,
   XIcon,
 } from "lucide-react";
 import { type ReactNode, useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
-import { Code, PageHeader, Panel } from "@/components/app/page";
+import { Code, Panel } from "@/components/app/page";
 import { OrderLink, SpecLink } from "@/components/links";
 import { Button } from "@/components/ui/button";
 import {
@@ -66,13 +66,13 @@ import { ConvertQuoteDialog } from "./convert-dialog";
 import { ApprovalBadge, isExpired, QuoteStatusBadge } from "./editor/badges";
 import { changesOf, changesPricing, draftOf, type QuoteDraft } from "./editor/draft";
 import { LeaveGuard } from "./editor/leave-guard";
+import { PriceStrip } from "./editor/price-strip";
 import {
   Alternatives,
   NearBreaks,
   OneTimeCharges,
   ResultBlock,
   SheetsToOrder,
-  SummaryFacts,
   Warnings,
 } from "./editor/result-panels";
 import { useMediaQuery } from "./editor/use-media-query";
@@ -337,19 +337,27 @@ export function QuoteEditor({
   /* Layout                                                                                 */
 
   const wide = useMediaQuery("(min-width: 1280px)");
-  const [asideOpen, setAsideOpen] = useState(true);
+  const [railOpen, setRailOpen] = useRailOpen();
   const minMarginPct = ctx.settings.approval.minMarginPct;
   const expired = isExpired(saved);
   const gated = saved.needsApproval;
   const gateTitle = gated ? "Needs approval first" : undefined;
+  const unitWord = engine.unit === "boxes" ? "box" : "piece";
+  const hasOrderSheets = run.result.columns.some((c) => c.orderSheets.length > 0);
 
   const header: QuoteHeaderValue = draft.header;
   const noteIds = { customer: useId(), internal: useId() };
 
-  // The inputs sit beside the requirements panel on a wide screen; the price table and what
-  // follows it take the full width below, so every quantity column shows.
+  const discard = () => {
+    setDraft(baseline);
+    toast.success("Changes discarded");
+  };
+
+  // rl-erp's layout: the quote details, then the quote type's cards two by two across the
+  // page, then the price columns and the price table at full width. The header and a strip
+  // of prices stay pinned while the inputs scroll.
   const inputsBody = (
-    <div className="flex min-w-0 flex-col gap-6">
+    <div className="flex min-w-0 flex-col gap-4">
       <Panel title="Quote details">
         <QuoteHeaderFields
           value={header}
@@ -358,25 +366,22 @@ export function QuoteEditor({
           onChange={(patch) => edit((d) => ({ ...d, header: { ...d.header, ...patch } }))}
         />
       </Panel>
-
-      <div className="flex min-w-0 flex-col gap-4">
-        <Form
-          inputs={draft.inputs}
-          onChange={setInputs}
-          ctx={ctx}
-          result={run.result}
-          readOnly={readOnly}
-        />
-      </div>
+      <Form
+        inputs={draft.inputs}
+        onChange={setInputs}
+        ctx={ctx}
+        result={run.result}
+        readOnly={readOnly}
+      />
     </div>
   );
 
   const pricingBody = (
-    <div className="flex min-w-0 flex-col gap-6">
+    <div className="flex min-w-0 flex-col gap-4">
       <Panel
-        title="Price by volume"
-        description={`CAD per ${engine.unit === "boxes" ? "box" : "piece"}; the quoted price is at the bottom`}
-        contentClassName="space-y-5"
+        title="Price columns"
+        description={`The ${engine.unit} the customer asked for`}
+        contentClassName="space-y-4"
       >
         <ColumnsEditor
           value={columns}
@@ -385,7 +390,24 @@ export function QuoteEditor({
           unit={engine.unit}
           readOnly={readOnly}
         />
-        <SummaryFacts summary={run.result.summary} />
+        {run.result.nearBreaks.length > 0 && (
+          <NearBreaks
+            nearBreaks={run.result.nearBreaks}
+            columns={columns}
+            result={run.result}
+            readOnly={readOnly}
+            onAdd={(v) =>
+              setColumns({ ...columns, values: [...columns.values, v].sort((a, b) => a - b) })
+            }
+          />
+        )}
+      </Panel>
+
+      <Panel
+        title="Price by volume"
+        description={`CAD per ${unitWord}; the quoted price is at the bottom`}
+        contentClassName="space-y-4"
+      >
         <Warnings warnings={run.result.warnings} />
         <PriceTable
           result={run.result}
@@ -396,24 +418,10 @@ export function QuoteEditor({
           readOnly={readOnly}
         />
         <p className="text-muted-foreground text-xs">
-          Type your own price per piece in "Your price / pc" to override a column: the quote, spec
-          and order use it and the real margin shows under it. Clear it to go back to the calculated
-          price.
+          Type a price in "Your price / pc" to override a column; clear it to go back to the
+          calculated price.
           {minMarginPct > 0 && ` Margins under ${minMarginPct}% need a second look.`}
         </p>
-        {run.result.nearBreaks.length > 0 && (
-          <ResultBlock title="Near a price break">
-            <NearBreaks
-              nearBreaks={run.result.nearBreaks}
-              columns={columns}
-              result={run.result}
-              readOnly={readOnly}
-              onAdd={(v) =>
-                setColumns({ ...columns, values: [...columns.values, v].sort((a, b) => a - b) })
-              }
-            />
-          </ResultBlock>
-        )}
         {run.result.alternatives.length > 0 && (
           <ResultBlock title="Alternatives">
             <Alternatives
@@ -431,19 +439,29 @@ export function QuoteEditor({
         )}
       </Panel>
 
-      {run.result.oneTime.length > 0 && (
-        <Panel title="One-time charges" description="Billed once, as their own lines">
-          <OneTimeCharges charges={run.result.oneTime} />
-        </Panel>
-      )}
-
-      {run.result.columns.some((c) => c.orderSheets.length > 0) && (
-        <Panel
-          title="Sheets to order"
-          description="From the board supplier, with overs; for the order, never on the quote"
+      {(run.result.oneTime.length > 0 || hasOrderSheets) && (
+        <div
+          className={cn(
+            "grid min-w-0 items-start gap-4",
+            run.result.oneTime.length > 0 &&
+              hasOrderSheets &&
+              "xl:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]",
+          )}
         >
-          <SheetsToOrder columns={run.result.columns} />
-        </Panel>
+          {hasOrderSheets && (
+            <Panel
+              title="Sheets to order"
+              description="From the board supplier, with overs; for the order, never on the quote"
+            >
+              <SheetsToOrder columns={run.result.columns} />
+            </Panel>
+          )}
+          {run.result.oneTime.length > 0 && (
+            <Panel title="One-time charges" description="Billed once, as their own lines">
+              <OneTimeCharges charges={run.result.oneTime} />
+            </Panel>
+          )}
+        </div>
       )}
 
       <Panel title="Notes" contentClassName="grid gap-4 md:grid-cols-2">
@@ -493,66 +511,78 @@ export function QuoteEditor({
         onSave={async () => (await saveRef.current()) !== null}
       />
 
-      <PageHeader
-        eyebrow={
-          <Link
-            to="/quotes"
-            className="hover:text-foreground inline-flex items-center gap-1 transition-colors"
-          >
-            <ArrowLeftIcon className="size-3.5" />
-            All quotes
-          </Link>
-        }
-        title={
-          <span className="inline-flex items-baseline gap-2">
-            Quote <Code className="text-2xl">{saved.reference}</Code>
-          </span>
-        }
-        description={
-          <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
-            <QuoteStatusBadge status={saved.status} />
-            {(saved.needsApproval || saved.approvalStatus !== "none") && (
-              <ApprovalBadge
-                approvalStatus={saved.approvalStatus}
-                needsApproval={saved.needsApproval}
-              />
-            )}
-            {expired && (
-              <span className="text-warning-ink text-xs font-medium">
-                Expired {formatDate(saved.validUntil)}
-              </span>
-            )}
-            <span>
+      <header className="bg-background/95 supports-[backdrop-filter]:bg-background/80 sticky top-14 z-20 -mx-4 flex flex-col gap-2 border-b px-4 pt-2 pb-2.5 backdrop-blur-md sm:-mx-6 sm:px-6 lg:-mx-8 lg:px-8">
+        <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+          <div className="min-w-0 space-y-0.5">
+            <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+              <Link
+                to="/quotes"
+                className="text-muted-foreground hover:text-foreground inline-flex items-center gap-1 text-xs font-medium transition-colors"
+              >
+                <ArrowLeftIcon className="size-3.5" />
+                All quotes
+              </Link>
+            </div>
+            <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
+              <h1 className="text-foreground text-xl font-semibold tracking-[-0.02em]">
+                <span className="inline-flex items-baseline gap-2">
+                  Quote <Code className="text-xl">{saved.reference}</Code>
+                </span>
+              </h1>
+              <QuoteStatusBadge status={saved.status} />
+              {(saved.needsApproval || saved.approvalStatus !== "none") && (
+                <ApprovalBadge
+                  approvalStatus={saved.approvalStatus}
+                  needsApproval={saved.needsApproval}
+                />
+              )}
+              {expired && (
+                <span className="text-warning-ink text-xs font-medium">
+                  Expired {formatDate(saved.validUntil)}
+                </span>
+              )}
+              {dirty && (
+                <span
+                  className="bg-warning-soft text-warning-ink rounded-full px-2 py-0.5 text-xs font-medium"
+                  role="status"
+                >
+                  Unsaved changes
+                </span>
+              )}
+            </div>
+            <p className="text-muted-foreground truncate text-xs">
               {engine.title}
               {run.description.title && run.description.title !== engine.title
                 ? ` · ${run.description.title}`
                 : ""}
               {saved.customerName ? ` · ${saved.customerName}` : ""}
-            </span>
-            {dirty && (
-              <span className="text-warning-ink text-xs font-medium" role="status">
-                Unsaved changes
-              </span>
-            )}
-          </span>
-        }
-        actions={
-          <EditorActions
-            quote={saved}
-            dirty={dirty}
-            readOnly={readOnly}
-            busy={busy}
-            gateTitle={gateTitle}
-            onSave={onSaveClick}
-            onStatus={changeStatus}
-            onLost={() => openDialog("lost")}
-            onConvert={() => openDialog("convert")}
-            onPrint={print}
-            onDuplicate={duplicate}
-            onDelete={() => setDialog("delete")}
-          />
-        }
-      />
+            </p>
+          </div>
+          <div className="flex shrink-0 flex-wrap items-center gap-1.5">
+            <EditorActions
+              quote={saved}
+              dirty={dirty}
+              readOnly={readOnly}
+              busy={busy}
+              gateTitle={gateTitle}
+              onSave={onSaveClick}
+              onDiscard={discard}
+              onStatus={changeStatus}
+              onLost={() => openDialog("lost")}
+              onConvert={() => openDialog("convert")}
+              onPrint={print}
+              onDuplicate={duplicate}
+              onDelete={() => setDialog("delete")}
+            />
+          </div>
+        </div>
+        <PriceStrip
+          result={run.result}
+          overrides={draft.priceOverrides}
+          minMarginPct={minMarginPct}
+          unit={engine.unit}
+        />
+      </header>
 
       <ApprovalBar
         quote={saved}
@@ -588,7 +618,7 @@ export function QuoteEditor({
           {viewerIsAuthor ? " (withdraw it to make changes)." : "."}
         </Banner>
       )}
-      {(saved.status === "won" || saved.status === "lost") && (
+      {(saved.status === "won" || saved.status === "lost") && saved.specNo === null && (
         <Banner tone="neutral">
           This quote is {saved.status}
           {saved.status === "lost" && saved.lostNote ? ` (${saved.lostNote})` : ""}. Reopen it to
@@ -624,13 +654,22 @@ export function QuoteEditor({
       {wide ? (
         <div
           className={cn(
-            "grid items-start gap-6",
-            asideOpen ? "grid-cols-[minmax(0,1fr)_minmax(320px,380px)]" : "grid-cols-1",
+            "grid items-start gap-4",
+            railOpen
+              ? "grid-cols-[minmax(0,1fr)_minmax(320px,360px)]"
+              : "grid-cols-[minmax(0,1fr)_2.75rem]",
           )}
         >
-          <div className="min-w-0">{inputsBody}</div>
-          {asideOpen ? (
-            <aside className="sticky top-20 flex max-h-[calc(100vh-6rem)] min-w-0 flex-col gap-6 overflow-y-auto pb-2">
+          <div className="flex min-w-0 flex-col gap-4">
+            {inputsBody}
+            {pricingBody}
+            <Panel title="History">{timeline}</Panel>
+          </div>
+          <aside
+            aria-label="Customer requirements"
+            className="sticky top-48 flex max-h-[calc(100vh-13rem)] min-w-0 flex-col overflow-y-auto pb-2"
+          >
+            {railOpen ? (
               <Panel
                 title="Customer requirements"
                 description="What the customer needs, for whoever approves and makes it"
@@ -638,8 +677,8 @@ export function QuoteEditor({
                   <Button
                     variant="ghost"
                     size="icon-sm"
-                    aria-label="Hide the requirements panel"
-                    onClick={() => setAsideOpen(false)}
+                    aria-label="Hide customer requirements"
+                    onClick={() => setRailOpen(false)}
                   >
                     <PanelRightCloseIcon />
                   </Button>
@@ -647,27 +686,27 @@ export function QuoteEditor({
               >
                 {notes}
               </Panel>
-              <Panel title="History">{timeline}</Panel>
-            </aside>
-          ) : (
-            <div className="fixed right-6 bottom-6 z-20">
-              <Button variant="outline" className="shadow-card" onClick={() => setAsideOpen(true)}>
-                <PanelRightOpenIcon />
-                Requirements and history
-              </Button>
-            </div>
-          )}
+            ) : (
+              <button
+                type="button"
+                onClick={() => setRailOpen(true)}
+                aria-label="Show customer requirements"
+                className="bg-card shadow-card text-muted-foreground hover:text-foreground flex flex-col items-center gap-2 rounded-xl px-2 py-3 text-xs font-medium transition-colors"
+              >
+                <PanelRightOpenIcon className="size-4" />
+                <span className="[writing-mode:vertical-rl]">Customer requirements</span>
+              </button>
+            )}
+          </aside>
         </div>
-      ) : null}
-      {wide && pricingBody}
-      {!wide && (
+      ) : (
         <Tabs defaultValue="quote" className="gap-4">
           <TabsList className="w-full">
             <TabsTrigger value="quote">Quote</TabsTrigger>
             <TabsTrigger value="notes">Requirements</TabsTrigger>
             <TabsTrigger value="history">History</TabsTrigger>
           </TabsList>
-          <TabsContent value="quote" className="flex flex-col gap-6">
+          <TabsContent value="quote" className="flex flex-col gap-4">
             {inputsBody}
             {pricingBody}
           </TabsContent>
@@ -721,7 +760,11 @@ export function QuoteEditor({
 /* Actions                                                                                    */
 /* ------------------------------------------------------------------------------------------ */
 
-/** Save, the status steps the quote can take next, print, and the rarer actions in a menu. */
+/**
+ * Save (and Discard while there are changes), the status steps the quote can take next, print,
+ * and the rarer actions in a menu. As in rl-erp there is no separate "Won": converting the
+ * quote to a spec (and order) is what wins it.
+ */
 function EditorActions({
   quote,
   dirty,
@@ -729,6 +772,7 @@ function EditorActions({
   busy,
   gateTitle,
   onSave,
+  onDiscard,
   onStatus,
   onLost,
   onConvert,
@@ -740,9 +784,10 @@ function EditorActions({
   readonly dirty: boolean;
   readonly readOnly: boolean;
   readonly busy: string | null;
-  /** Why sending, winning, printing and converting are blocked (approval), if they are. */
+  /** Why sending, printing and converting are blocked (approval), if they are. */
   readonly gateTitle: string | undefined;
   readonly onSave: () => void;
+  readonly onDiscard: () => void;
   readonly onStatus: (status: QuoteStatus, done: string) => void;
   readonly onLost: () => void;
   readonly onConvert: () => void;
@@ -753,14 +798,14 @@ function EditorActions({
   const s = quote.status;
   const gated = gateTitle !== undefined;
   const locked = quote.approvalStatus === "submitted" && !quote.canApprove;
-  const canConvert =
-    quote.specNo === null && s !== "lost" && (s === "won" || quote.approvalStatus === "approved");
+  const canConvert = quote.specNo === null && s !== "lost";
   const canDelete = s === "draft" && quote.sentAt === null && quote.specNo === null;
   const working = busy !== null;
   return (
     <>
       {!readOnly && (
         <Button
+          size="sm"
           onClick={onSave}
           disabled={!dirty || working}
           variant={dirty ? "default" : "outline"}
@@ -775,6 +820,12 @@ function EditorActions({
           )}
         </Button>
       )}
+      {!readOnly && dirty && (
+        <Button size="sm" variant="ghost" disabled={working} onClick={onDiscard}>
+          <UndoIcon />
+          Discard
+        </Button>
+      )}
       {s === "draft" && (
         <ActionButton
           icon={<SendIcon />}
@@ -785,29 +836,19 @@ function EditorActions({
           Mark sent
         </ActionButton>
       )}
-      {(s === "draft" || s === "sent") && (
-        <>
-          <ActionButton
-            icon={<TrophyIcon />}
-            disabled={working || gated || locked}
-            title={gateTitle}
-            onClick={() => onStatus("won", `Quote ${quote.reference} won`)}
-          >
-            Won
-          </ActionButton>
-          <ActionButton icon={<XIcon />} disabled={working || locked} onClick={onLost}>
-            Lost
-          </ActionButton>
-        </>
-      )}
       {canConvert && (
         <ActionButton
           icon={<FileOutputIcon />}
-          disabled={working || gated}
+          disabled={working || gated || locked}
           title={gateTitle}
           onClick={onConvert}
         >
-          Convert
+          Convert to order
+        </ActionButton>
+      )}
+      {(s === "draft" || s === "sent") && (
+        <ActionButton icon={<XIcon />} disabled={working || locked} onClick={onLost}>
+          Lost
         </ActionButton>
       )}
       {(s === "won" || s === "lost") && quote.specNo === null && (
@@ -829,7 +870,7 @@ function EditorActions({
       </ActionButton>
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
-          <Button variant="outline" size="icon" aria-label="More actions" disabled={working}>
+          <Button variant="outline" size="icon-sm" aria-label="More actions" disabled={working}>
             <MoreHorizontalIcon />
           </Button>
         </DropdownMenuTrigger>
@@ -878,12 +919,34 @@ function ActionButton({
   return (
     // A wrapper keeps the tooltip title on a disabled button.
     <span title={title} className="inline-flex">
-      <Button variant="outline" disabled={disabled} onClick={onClick}>
+      <Button size="sm" variant="outline" disabled={disabled} onClick={onClick}>
         {icon}
         {children}
       </Button>
     </span>
   );
+}
+
+const RAIL_KEY = "rl-one.quote-requirements-open";
+
+/** Whether the requirements rail is open, remembered on this device (closed at first). */
+function useRailOpen(): [boolean, (open: boolean) => void] {
+  const [open, setOpen] = useState(() => {
+    try {
+      return window.localStorage.getItem(RAIL_KEY) === "1";
+    } catch {
+      return false;
+    }
+  });
+  const set = useCallback((next: boolean) => {
+    setOpen(next);
+    try {
+      window.localStorage.setItem(RAIL_KEY, next ? "1" : "0");
+    } catch {
+      // Private mode: the choice lasts for this page only.
+    }
+  }, []);
+  return [open, set];
 }
 
 const bannerTone = {

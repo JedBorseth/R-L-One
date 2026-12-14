@@ -79,10 +79,19 @@ export function CustomForm({
   const top = topColumn(result.columns);
   const set = (patch: Partial<CustomInputs>) => onChange({ ...inputs, ...patch });
   return (
-    <fieldset disabled={readOnly} className="m-0 min-w-0 space-y-4 border-0 p-0">
-      <JobSection inputs={inputs} set={set} R={R} ctx={ctx} />
-      <BoardSection inputs={inputs} set={set} ctx={ctx} top={top} readOnly={readOnly} />
-      <OpsSection inputs={inputs} set={set} R={R} top={top} />
+    <fieldset
+      disabled={readOnly}
+      className="m-0 grid min-w-0 items-start gap-4 border-0 p-0 xl:grid-cols-2"
+    >
+      <div className="min-w-0 xl:col-span-2">
+        <JobSection inputs={inputs} set={set} R={R} ctx={ctx} />
+      </div>
+      <div className="min-w-0 xl:col-span-2">
+        <BoardSection inputs={inputs} set={set} ctx={ctx} top={top} readOnly={readOnly} />
+      </div>
+      <div className="min-w-0 xl:col-span-2">
+        <OpsSection inputs={inputs} set={set} R={R} top={top} />
+      </div>
       <ExtrasSection inputs={inputs} set={set} top={top} />
       <ToolingSection inputs={inputs} set={set} />
     </fieldset>

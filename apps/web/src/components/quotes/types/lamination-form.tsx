@@ -209,7 +209,10 @@ export function LaminationForm(props: Props) {
   const glueSqft = first?.values.glueSqft;
   const made = first?.values.made;
   return (
-    <fieldset disabled={readOnly} className="m-0 min-w-0 space-y-4 border-0 p-0">
+    <fieldset
+      disabled={readOnly}
+      className="m-0 grid min-w-0 items-start gap-4 border-0 p-0 xl:grid-cols-2"
+    >
       <QuoteSection title="Box" hint="corrugated to corrugated">
         <FieldGrid cols={3}>
           <InchInput label="Inside length" value={inputs.L} onChange={(v) => set({ L: v })} />

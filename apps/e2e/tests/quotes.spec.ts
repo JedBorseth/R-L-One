@@ -114,6 +114,12 @@ test("prices a slotted box live as it is edited, and saves it", async ({ page, r
   await expect(price).toHaveValue("");
   await expect(page.getByRole("row", { name: /^Total \$\d/ })).not.toContainText("$3,500.00");
   await price.fill("3.25");
+  // The pinned price strip follows the quoted price without scrolling back to the table.
+  await page.getByRole("textbox", { name: "Length" }).scrollIntoViewIfNeeded();
+  const strip = page.getByRole("region", { name: "Price summary" });
+  await expect(strip).toBeInViewport();
+  await expect(strip).toContainText("1,000 boxes");
+  await expect(strip).toContainText("$3.250");
 
   await page.getByRole("textbox", { name: "Title: what is it?" }).fill("ZZ shipper");
   await page.keyboard.press("ControlOrMeta+s");
@@ -132,6 +138,12 @@ test("prices a slotted box live as it is edited, and saves it", async ({ page, r
   expect(await columnValues(page)).toEqual(["1,000", nearQty, "2,500", "5,000", "10,000"]);
   await expect(page.getByText("Unsaved changes")).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Saved" })).toBeDisabled();
+
+  // Discard puts every unsaved change back.
+  await page.getByRole("textbox", { name: "Length" }).fill("24");
+  await page.getByRole("button", { name: "Discard" }).click();
+  await expect(page.getByRole("textbox", { name: "Length" })).toHaveValue("20");
+  await expect(page.getByText("Unsaved changes")).toHaveCount(0);
 });
 
 test("a pad quote switches to its no-trim sheet alternative", async ({ page, request }) => {
@@ -217,7 +229,9 @@ test("the requirements page starts from the template and keeps what is typed", a
 }) => {
   const quote = await newQuote(request, { quoteType: "partition" });
   await openQuote(page, quote);
-  const requirements = page.getByRole("complementary");
+  // The requirements rail starts folded; opening it is remembered on this device.
+  await page.getByRole("button", { name: "Show customer requirements" }).click();
+  const requirements = page.getByRole("complementary", { name: "Customer requirements" });
   await requirements.getByRole("button", { name: "Customer requirements template" }).click();
   await expect(requirements.getByRole("textbox", { name: "Heading 3" }).nth(1)).toHaveValue(
     "Product use",
