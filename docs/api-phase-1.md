@@ -238,6 +238,19 @@ against the board price books and quoting rates. [quoting.md](quoting.md) has th
 | `listPriceIncreases`, `savePriceIncrease`, `deletePriceIncrease` | Supplier and customer price increases, drafted. |
 | `priceIncreaseImpact`, `applyPriceIncrease`, `undoPriceIncrease` | Check, apply and undo an increase. |
 
+### Tooling register: `ToolingRpcs`
+
+Every cutting die (OrderlineBOX forme, `PCKe021`) and printing plate (stereo, `PCKe022`):
+number, location and condition, as the owner asked (go-live questionnaire Q8). Ownership,
+charging for tooling and tooling purchase orders are not built. A tool lists the specs whose
+current version names it in `dieRef` or `printRef`.
+
+| RPC | Purpose |
+| --- | --- |
+| `listTooling`, `getTooling` | Dies and plates by kind, search, condition; retired ones on request. |
+| `createTooling`, `updateTooling` | Add a die or plate; change its details, location or condition (puts a retired tool back in use). |
+| `retireTooling` | Retire a tool, with the reason. Its number can then be used again. |
+
 ## Left for later
 
 What Phase 1 does not build, and why. Each needs the owner's answers in the open questions of
@@ -271,7 +284,7 @@ the functional specs, or depends on something Phase 1 lays down.
 - **System parameters** (`PCKs001`): the costing settings belong with the engine.
 - **Global price changes** (`PCKs005`, `PCKs021`, `PCKs010`, `PCKm004`, `PCKs008`, `PCKm011`)
   and import costs (`PCKm009`, `PCKm010`).
-- **Origination / tooling register** (`PCKt001o`, `PCKe021`, `PCKe022`), spec cost history and
+- **Origination** (`PCKt001o`: tooling cost and charge per spec), spec cost history and
   price audit (`PCKt001c`), deliver-to prices, board special prices, partition calculator,
   supplier quote requests (`PCKt001dq`, `PCKp023`, `PCKp026`), bought-in components on specs
   (`PCKt001db`).

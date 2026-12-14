@@ -1,0 +1,215 @@
+import {
+  AlreadyExists,
+  type CreateToolingInput,
+  type ListToolingQuery,
+  NotFound,
+  Tooling,
+  type ToolingKind,
+  type UpdateToolingInput,
+  ValidationFailed,
+} from "@rl-one/domain";
+import * as Context from "effect/Context";
+import * as Effect from "effect/Effect";
+import * as Layer from "effect/Layer";
+import * as Schema from "effect/Schema";
+import * as SqlClient from "effect/sql/SqlClient";
+import { decodeRows, toColumns } from "../estimating/sqlSupport.ts";
+
+const toolingColumns = {
+  number: "number",
+  description: "description",
+  dieType: "die_type",
+  colours: "colours",
+  length16ths: "length_16ths",
+  width16ths: "width_16ths",
+  numberUp: "number_up",
+  maker: "maker",
+  location: "location",
+  condition: "condition",
+  conditionNote: "condition_note",
+};
+
+/** How staff call a kind of tool, in errors. */
+const entityOf = (kind: ToolingKind) => (kind === "die" ? "Die" : "Printing plate");
+
+/**
+ * The tooling register: cutting dies and printing plates, where they are and their condition.
+ */
+export class ToolingRepo extends Context.Service<
+  ToolingRepo,
+  {
+    readonly list: (query: ListToolingQuery) => Effect.Effect<ReadonlyArray<Tooling>>;
+    readonly get: (id: number) => Effect.Effect<Tooling, NotFound>;
+    readonly create: (
+      input: CreateToolingInput,
+    ) => Effect.Effect<Tooling, AlreadyExists | ValidationFailed>;
+    readonly update: (
+      input: UpdateToolingInput,
+    ) => Effect.Effect<Tooling, NotFound | AlreadyExists | ValidationFailed>;
+    readonly retire: (input: {
+      readonly id: number;
+      readonly note?: string;
+    }) => Effect.Effect<Tooling, NotFound>;
+  }
+>()("rl-one/tooling/ToolingRepo") {
+  static readonly layer = Layer.effect(
+    ToolingRepo,
+    Effect.gen(function* () {
+      const sql = yield* SqlClient.SqlClient;
+      const decodeTooling = decodeRows(Tooling);
+      const decodeIds = decodeRows(Schema.Struct({ id: Schema.Int }));
+
+      const transaction = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
+        sql.withTransaction(effect).pipe(Effect.catchTag("SqlError", Effect.die));
+
+      // The specs whose current version names the tool, matched case-insensitively.
+      const toolingSelect = sql`
+        SELECT t.id, t.kind, t.number, t.description, t.die_type AS "dieType", t.colours,
+               t.length_16ths AS "length16ths", t.width_16ths AS "width16ths",
+               t.number_up AS "numberUp", t.maker, t.location, t.condition,
+               t.condition_note AS "conditionNote", to_char(t.retired_on, 'YYYY-MM-DD') AS "retiredOn",
+               COALESCE(
+                 (SELECT array_agg(s.spec_no ORDER BY s.spec_no DESC)
+                  FROM specs s
+                  JOIN spec_versions v ON v.spec_id = s.id AND v.version_no = s.latest_version
+                  WHERE NOT s.archived
+                    AND upper(t.number) = CASE t.kind
+                      WHEN 'die' THEN CASE WHEN v.die_ref <> '' THEN upper(btrim(v.die_ref)) END
+                      ELSE CASE WHEN v.print_ref <> '' THEN upper(btrim(v.print_ref)) END
+                    END),
+                 '{}'
+               ) AS "specNos"
+        FROM tooling t
+      `;
+
+      const list = Effect.fn("ToolingRepo.list")(function* (query: ListToolingQuery) {
+        const search = query.search?.trim();
+        const like = `%${search ?? ""}%`;
+        const where = sql.and([
+          query.kind === undefined ? sql`true` : sql`t.kind = ${query.kind}`,
+          query.condition === undefined ? sql`true` : sql`t.condition = ${query.condition}`,
+          query.includeRetired || query.condition === "retired"
+            ? sql`true`
+            : sql`t.condition <> 'retired'`,
+          !search
+            ? sql`true`
+            : sql`(t.number ILIKE ${like} OR t.description ILIKE ${like}
+                   OR t.location ILIKE ${like} OR t.maker ILIKE ${like}
+                   OR t.condition_note ILIKE ${like})`,
+        ]);
+        return yield* decodeTooling(
+          sql`${toolingSelect} WHERE ${where} ORDER BY t.kind, upper(t.number), t.id DESC`,
+        );
+      });
+
+      const get = Effect.fn("ToolingRepo.get")(function* (id: number) {
+        const [tool] = yield* decodeTooling(sql`${toolingSelect} WHERE t.id = ${id}`);
+        if (!tool) return yield* new NotFound({ entity: "Tooling", key: String(id) });
+        return tool;
+      });
+
+      /** Dies have a type and no colours; plates the other way round. */
+      const checkKindFields = (
+        kind: ToolingKind,
+        fields: { readonly dieType?: string | null; readonly colours?: ReadonlyArray<string> },
+      ) => {
+        if (kind === "plate" && fields.dieType) {
+          return Effect.fail(
+            new ValidationFailed({ message: "A printing plate has no die type." }),
+          );
+        }
+        if (kind === "die" && fields.colours && fields.colours.length > 0) {
+          return Effect.fail(new ValidationFailed({ message: "A die has no colours." }));
+        }
+        return Effect.void;
+      };
+
+      const numberInUse = (kind: ToolingKind, number: string, exceptId: number) =>
+        sql`
+          SELECT 1 FROM tooling
+          WHERE kind = ${kind} AND upper(number) = upper(${number})
+            AND condition <> 'retired' AND id <> ${exceptId}
+        `.pipe(
+          Effect.map((rows) => rows.length > 0),
+          Effect.orDie,
+        );
+
+      const row = (input: Partial<Record<keyof typeof toolingColumns, unknown>>) => {
+        const out = toColumns(input, toolingColumns);
+        if (Array.isArray(input.colours)) {
+          out.colours = input.colours.map((c: string) => c.trim()).filter((c) => c !== "");
+        }
+        for (const key of ["description", "maker", "location", "condition_note"]) {
+          if (typeof out[key] === "string") out[key] = (out[key] as string).trim();
+        }
+        return out;
+      };
+
+      const create = Effect.fn("ToolingRepo.create")(function* (input: CreateToolingInput) {
+        yield* checkKindFields(input.kind, input);
+        return yield* transaction(
+          Effect.gen(function* () {
+            yield* sql`LOCK TABLE tooling IN SHARE ROW EXCLUSIVE MODE`.pipe(Effect.orDie);
+            if (yield* numberInUse(input.kind, input.number, 0)) {
+              return yield* new AlreadyExists({ entity: entityOf(input.kind), key: input.number });
+            }
+            const [created] = yield* decodeIds(sql`
+              INSERT INTO tooling ${sql.insert({ kind: input.kind, ...row(input) })} RETURNING id
+            `);
+            return created!.id;
+          }),
+        ).pipe(Effect.flatMap((id) => get(id).pipe(Effect.orDie)));
+      });
+
+      const update = Effect.fn("ToolingRepo.update")(function* (input: UpdateToolingInput) {
+        const current = yield* get(input.id);
+        yield* checkKindFields(current.kind, input);
+        yield* transaction(
+          Effect.gen(function* () {
+            const reinstating = current.condition === "retired" && input.condition !== undefined;
+            const renaming = input.number !== undefined && input.number !== current.number;
+            const inUse = current.condition !== "retired" || reinstating;
+            if (inUse && (renaming || reinstating)) {
+              yield* sql`LOCK TABLE tooling IN SHARE ROW EXCLUSIVE MODE`.pipe(Effect.orDie);
+              const number = input.number ?? current.number;
+              if (yield* numberInUse(current.kind, number, current.id)) {
+                return yield* new AlreadyExists({ entity: entityOf(current.kind), key: number });
+              }
+            }
+            const patch: Record<string, unknown> = row(input);
+            if (reinstating) patch.retired_on = null;
+            if (Object.keys(patch).length === 0) return;
+            yield* sql`
+              UPDATE tooling SET ${sql.update({ ...patch, updated_at: new Date() })}
+              WHERE id = ${input.id}
+            `.pipe(Effect.orDie);
+          }),
+        );
+        return yield* get(input.id);
+      });
+
+      const retire = Effect.fn("ToolingRepo.retire")(function* (input: {
+        readonly id: number;
+        readonly note?: string;
+      }) {
+        const current = yield* get(input.id);
+        if (current.condition !== "retired") {
+          yield* sql`
+            UPDATE tooling
+            SET condition = 'retired', retired_on = current_date, updated_at = now(),
+                condition_note = ${input.note === undefined ? current.conditionNote : input.note.trim()}
+            WHERE id = ${input.id}
+          `.pipe(Effect.orDie);
+        } else if (input.note !== undefined) {
+          yield* sql`
+            UPDATE tooling SET condition_note = ${input.note.trim()}, updated_at = now()
+            WHERE id = ${input.id}
+          `.pipe(Effect.orDie);
+        }
+        return yield* get(input.id);
+      });
+
+      return ToolingRepo.of({ list, get, create, update, retire });
+    }),
+  );
+}

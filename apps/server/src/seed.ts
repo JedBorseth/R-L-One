@@ -39,6 +39,7 @@ import { SharedLive } from "./shared/index.ts";
 import { SpecHandlers } from "./specs/handlers.ts";
 import { StockHandlers } from "./stock/handlers.ts";
 import { SupplierHandlers } from "./suppliers/handlers.ts";
+import { ToolingHandlers } from "./tooling/handlers.ts";
 
 const repoRoot = NodePath.resolve(import.meta.dirname, "../../..");
 
@@ -62,6 +63,7 @@ const SeedHandlers = Layer.mergeAll(
   DespatchHandlers,
   InvoiceHandlers,
   QuoteHandlers,
+  ToolingHandlers,
 ).pipe(
   Layer.provide(SharedLive),
   Layer.merge(
@@ -81,6 +83,7 @@ const TABLES = [
   "materials",
   "supplier_materials",
   "specs",
+  "tooling",
   "spec_versions",
   "spec_samples",
   "parts",

@@ -10,6 +10,7 @@ import { SalesOrderRpcs } from "./SalesOrder.ts";
 import { SpecRpcs } from "./Spec.ts";
 import { StockRpcs } from "./Stock.ts";
 import { SupplierRpcs } from "./Supplier.ts";
+import { ToolingRpcs } from "./Tooling.ts";
 
 /**
  * The RPC contract between the web app and the backend worker: every group merged into
@@ -29,4 +30,5 @@ export const RlOneRpcs = ReferenceRpcs.merge(
   DespatchRpcs,
   InvoiceRpcs,
   QuoteRpcs,
+  ToolingRpcs,
 );

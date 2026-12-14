@@ -353,6 +353,25 @@ printing there is wasted, and nothing at RL Packaging scans pallets today (owner
 2026-12-14). If scanning starts, the barcode goes back. `PalletLabel` in
 `apps/web/src/components/production/pallet-labels.tsx`.
 
+## Dies and plates are a register of their own
+
+**OrderlineBOX** keeps a forme (cutting die) and a stereo (printing plate) as part of a spec's
+origination record (`PCKt001o`): a reference typed on the spec, with its supplier, cost, sell
+price, the invoice it was charged on and when it was last used. The Forme List and Stereo List
+(`PCKe021`, `PCKe022`) list those records, one row per spec, so one die used on three specs is
+three rows, and "TBD", "On File" or "Shelf 3" often stand in the reference.
+
+**RL One** keeps one record per physical die or plate set: its number, description, type (dies:
+flatbed, rotary, Jumbo) or colours (plates), size, number up, maker, location and condition
+(good, worn, damaged, retired, with a note). A spec still names its die and plate by number in
+`dieRef` and `printRef`, and the register lists the specs whose current version matches. A
+retired tool stays on record and frees its number for a remade one.
+
+Why: the owner asked to track each die and plate by number, location and condition, and did
+not ask for ownership, linking tooling to specs, charging for it or tooling purchase orders
+(go-live questionnaire Q8). The questions a register answers (where is this die, is it fit to
+run) are about the tool, not the spec. Migration `20261218000000_tooling.sql`.
+
 ## Looked at and kept
 
 - **Despatch note number = invoice number.** One number for both is unusual, but accounting

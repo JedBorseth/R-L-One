@@ -12,12 +12,12 @@ staff screen), `e2e` (a browser test), `done` (browser-tested with no gaps left)
 | | Programs | Share of in scope |
 | --- | ---: | ---: |
 | In scope (not `wont-build`) | 192 of 192 | |
-| Has an API | 91 | 47% |
-| Has a screen | 88 | 46% |
-| Browser-tested | 81 | 42% |
+| Has an API | 93 | 48% |
+| Has a screen | 90 | 47% |
+| Browser-tested | 83 | 43% |
 | Done | 14 | 7% |
 
-Plans: `phase-1` 90, `later` 97, `open` 5, `wont-build` 0.
+Plans: `phase-1` 92, `later` 95, `open` 5, `wont-build` 0.
 
 ## sales
 
@@ -56,8 +56,8 @@ Plans: `phase-1` 90, `later` 97, `open` 5, `wont-build` 0.
 | `PCKt001` | Specifications / Archived Specifications | `phase-1` | `e2e` | 22 | Specs can be listed and viewed on screen but not created, edited, versioned, cloned or archived there (API only).; Specs are not costed: no blank size from the style formula, no board cost by area band and exchange rate, no process cost from the route, and no markup to price; staff key in cost snapshots (left for later).; Manual scores per component (`PCKt001ds`, up to three components) are not stored: a spec version has one set of mill and cross scores, set through the API.; Pending specs cannot be ordered: createOrderFromSpec accepts only approved or live specs, while OrderlineBOX refuses only Unapproved ones.; Additional charges carry a single price instead of an amount per quantity break (PCKt001dcp multi-price, which RL uses).; Specs lack hand holes, the second component's blank and number out (`dimwidth2`/`dimlength2`/`nodecal2`), and the packing fields: labels per pallet, straps, max pallet height, overhang, shrink wrap, shroud and Fix Pallet Qty.; Ordering a bought-in spec does not raise its supplier PO (40xxx) in the same transaction, as PCKt001ebp does. |
 | `PCKe006` | Specifications By Customer | `phase-1` | `e2e` | 1 | Specs cannot be filtered to stocked only, and the catalogue rows carry no stock quantity. |
 | `PCKe027` | Search Specifications By Size | `phase-1` | `ui` | 1 |  |
-| `PCKe021` | Forme List | `later` | `none` | 0 | The origination / tooling register (formes, stereos) is left for later (docs/api-phase-1.md, Estimating). |
-| `PCKe022` | Stereo List | `later` | `none` | 0 | The origination / tooling register (formes, stereos) is left for later (docs/api-phase-1.md, Estimating). |
+| `PCKe021` | Forme List | `phase-1` | `e2e` | 5 | The list does not show when each die or plate was last used on a job, as the OrderlineBOX list does.; The list does not show the customer, style and board grade of the specs that use each tool, as the OrderlineBOX list does; it links the spec numbers instead. |
+| `PCKe022` | Stereo List | `phase-1` | `e2e` | 5 | The list does not show when each die or plate was last used on a job, as the OrderlineBOX list does.; The list does not show the customer, style and board grade of the specs that use each tool, as the OrderlineBOX list does; it links the spec numbers instead. |
 | `PCKe023` | Samples List | `phase-1` | `e2e` | 3 | A sample request cannot be changed after it is created (due date, quantity, notes): there are only create and reply RPCs.; The samples list does not show each spec's customer reference, style, grade and size, as the OrderlineBOX list does. |
 | `PCKt015` | Approve Prices | `phase-1` | `ui` | 3 | The unapproved specs queue is listed but prices cannot be approved on screen (setSpecQtyBreaks and setSpecStatus are API only).; Anyone signed in can approve prices; approval is not limited to permitted users (PCKs026) (left for later).; Approval queue rows (SpecSummary) have no blank size, which PCKt015 shows. |
 | `PCKp004` | Quotations | `phase-1` | `e2e` | 16 | A quotation is printed from the browser; no PDF is stored and it cannot be emailed from RL One with a log (PCKz002).; Printing does not record a printed quotation; staff mark the quote sent.; Quote approvers are set by staff email in quoting settings; approval is not tied to permitted users (PCKs026). |

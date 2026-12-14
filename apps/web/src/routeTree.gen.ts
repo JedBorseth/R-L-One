@@ -67,6 +67,8 @@ import { Route as StaffStockPalletsRouteImport } from './routes/_staff/stock/pal
 import { Route as StaffStockValuationRouteImport } from './routes/_staff/stock/valuation'
 import { Route as StaffSuppliersIndexRouteImport } from './routes/_staff/suppliers/index'
 import { Route as StaffSuppliersCodeRouteImport } from './routes/_staff/suppliers/$code'
+import { Route as StaffToolingDiesRouteImport } from './routes/_staff/tooling/dies'
+import { Route as StaffToolingPlatesRouteImport } from './routes/_staff/tooling/plates'
 import { Route as ApiAuthSplatRouteImport } from './routes/api/auth/$'
 import { Route as ApiTestSignInRouteImport } from './routes/api/test/sign-in'
 import { Route as StaffDespatchesDespatchNoPrintRouteImport } from './routes/_staff/despatches/$despatchNo_.print'
@@ -370,6 +372,16 @@ const StaffSuppliersCodeRoute = StaffSuppliersCodeRouteImport.update({
   path: '/suppliers/$code',
   getParentRoute: () => StaffRoute,
 } as any)
+const StaffToolingDiesRoute = StaffToolingDiesRouteImport.update({
+  id: '/tooling/dies',
+  path: '/tooling/dies',
+  getParentRoute: () => StaffRoute,
+} as any)
+const StaffToolingPlatesRoute = StaffToolingPlatesRouteImport.update({
+  id: '/tooling/plates',
+  path: '/tooling/plates',
+  getParentRoute: () => StaffRoute,
+} as any)
 const ApiAuthSplatRoute = ApiAuthSplatRouteImport.update({
   id: '/api/auth/$',
   path: '/api/auth/$',
@@ -469,6 +481,8 @@ export interface FileRoutesByFullPath {
   '/stock/pallets': typeof StaffStockPalletsRoute
   '/stock/valuation': typeof StaffStockValuationRoute
   '/suppliers/$code': typeof StaffSuppliersCodeRoute
+  '/tooling/dies': typeof StaffToolingDiesRoute
+  '/tooling/plates': typeof StaffToolingPlatesRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/api/test/sign-in': typeof ApiTestSignInRoute
   '/customers/': typeof StaffCustomersIndexRoute
@@ -538,6 +552,8 @@ export interface FileRoutesByTo {
   '/stock/pallets': typeof StaffStockPalletsRoute
   '/stock/valuation': typeof StaffStockValuationRoute
   '/suppliers/$code': typeof StaffSuppliersCodeRoute
+  '/tooling/dies': typeof StaffToolingDiesRoute
+  '/tooling/plates': typeof StaffToolingPlatesRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/api/test/sign-in': typeof ApiTestSignInRoute
   '/customers': typeof StaffCustomersIndexRoute
@@ -609,6 +625,8 @@ export interface FileRoutesById {
   '/_staff/stock/pallets': typeof StaffStockPalletsRoute
   '/_staff/stock/valuation': typeof StaffStockValuationRoute
   '/_staff/suppliers/$code': typeof StaffSuppliersCodeRoute
+  '/_staff/tooling/dies': typeof StaffToolingDiesRoute
+  '/_staff/tooling/plates': typeof StaffToolingPlatesRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/api/test/sign-in': typeof ApiTestSignInRoute
   '/_staff/customers/': typeof StaffCustomersIndexRoute
@@ -680,6 +698,8 @@ export interface FileRouteTypes {
     | '/stock/pallets'
     | '/stock/valuation'
     | '/suppliers/$code'
+    | '/tooling/dies'
+    | '/tooling/plates'
     | '/api/auth/$'
     | '/api/test/sign-in'
     | '/customers/'
@@ -749,6 +769,8 @@ export interface FileRouteTypes {
     | '/stock/pallets'
     | '/stock/valuation'
     | '/suppliers/$code'
+    | '/tooling/dies'
+    | '/tooling/plates'
     | '/api/auth/$'
     | '/api/test/sign-in'
     | '/customers'
@@ -819,6 +841,8 @@ export interface FileRouteTypes {
     | '/_staff/stock/pallets'
     | '/_staff/stock/valuation'
     | '/_staff/suppliers/$code'
+    | '/_staff/tooling/dies'
+    | '/_staff/tooling/plates'
     | '/api/auth/$'
     | '/api/test/sign-in'
     | '/_staff/customers/'
@@ -1262,6 +1286,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof StaffSuppliersCodeRouteImport
       parentRoute: typeof StaffRoute
     }
+    '/_staff/tooling/dies': {
+      id: '/_staff/tooling/dies'
+      path: '/tooling/dies'
+      fullPath: '/tooling/dies'
+      preLoaderRoute: typeof StaffToolingDiesRouteImport
+      parentRoute: typeof StaffRoute
+    }
+    '/_staff/tooling/plates': {
+      id: '/_staff/tooling/plates'
+      path: '/tooling/plates'
+      fullPath: '/tooling/plates'
+      preLoaderRoute: typeof StaffToolingPlatesRouteImport
+      parentRoute: typeof StaffRoute
+    }
     '/api/auth/$': {
       id: '/api/auth/$'
       path: '/api/auth/$'
@@ -1376,6 +1414,8 @@ interface StaffRouteChildren {
   StaffStockPalletsRoute: typeof StaffStockPalletsRoute
   StaffStockValuationRoute: typeof StaffStockValuationRoute
   StaffSuppliersCodeRoute: typeof StaffSuppliersCodeRoute
+  StaffToolingDiesRoute: typeof StaffToolingDiesRoute
+  StaffToolingPlatesRoute: typeof StaffToolingPlatesRoute
   StaffCustomersIndexRoute: typeof StaffCustomersIndexRoute
   StaffDespatchIndexRoute: typeof StaffDespatchIndexRoute
   StaffDespatchesIndexRoute: typeof StaffDespatchesIndexRoute
@@ -1442,6 +1482,8 @@ const StaffRouteChildren: StaffRouteChildren = {
   StaffStockPalletsRoute: StaffStockPalletsRoute,
   StaffStockValuationRoute: StaffStockValuationRoute,
   StaffSuppliersCodeRoute: StaffSuppliersCodeRoute,
+  StaffToolingDiesRoute: StaffToolingDiesRoute,
+  StaffToolingPlatesRoute: StaffToolingPlatesRoute,
   StaffCustomersIndexRoute: StaffCustomersIndexRoute,
   StaffDespatchIndexRoute: StaffDespatchIndexRoute,
   StaffDespatchesIndexRoute: StaffDespatchesIndexRoute,

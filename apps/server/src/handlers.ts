@@ -13,6 +13,7 @@ import { SharedLive } from "./shared/index.ts";
 import { SpecHandlers } from "./specs/handlers.ts";
 import { StockHandlers } from "./stock/handlers.ts";
 import { SupplierHandlers } from "./suppliers/handlers.ts";
+import { ToolingHandlers } from "./tooling/handlers.ts";
 
 /**
  * Every RPC handler the backend serves, one layer per group of `RlOneRpcs`, plus the
@@ -31,4 +32,5 @@ export const RpcHandlers = Layer.mergeAll(
   DespatchHandlers,
   InvoiceHandlers,
   QuoteHandlers,
+  ToolingHandlers,
 ).pipe(Layer.provide(SharedLive), Layer.merge(AuthenticationLive));
