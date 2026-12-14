@@ -255,9 +255,23 @@ stored as parts in sixteenths (`mill_scores_16ths`, `cross_scores_16ths`) so the
 both units; a quote converted to a spec carries its corrugator scores and slotter panels.
 Printing records the print on jobs not printed before; a reprint keeps the first date.
 
+Each docket carries a to-scale drawing made from the spec: a box its finished shape and its
+slotted blank (glue flap, panels, flaps, slots and scores), a die-cut tray its shape and its
+floor-and-walls blank, a pad its piece, a partition its strip with the slots cut halfway down,
+a laminated job its layers (face sheet, adhesive, board) beside its box or pad, and a labour
+job the finished product; jobs several out show how the blanks sit on the board sheet. The
+flat drawings are hatched along the flutes, marked "Flute direction": flutes run along the
+deckle, and the blank's width (flap, depth, flap) lies along the deckle, so a box's flutes
+run up its sides. The sheet prints only what the floor works from: no
+addresses, set-up times, run speeds or estimated hours (those stay on the job screen), the
+route has write-ins for good quantity and initials, and the notes box appears only when the
+job has notes. A description that says divider pad is a pad, not a partition.
+
 Why: the Jumbo works in metric, and one layout forced the laminated, labour and partition jobs
-back onto the workbooks. Free-text scores cannot be converted. Migration
-`20261216002000_spec_scores.sql`; `JobSheetRepo`, `job-sheet-document.tsx`.
+back onto the workbooks. Free-text scores cannot be converted. Operators read a drawing faster
+than a list of sizes, and a sheet crowded with planning figures and empty boxes hid what they
+need. Migration `20261216002000_spec_scores.sql`; `JobSheetRepo`, `job-sheet-document.tsx`,
+`docket-drawings.tsx`.
 
 ## Invoices print each tax on its own line
 

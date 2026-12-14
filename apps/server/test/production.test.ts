@@ -440,6 +440,11 @@ layer(testLayer(ProductionHandlers))("production RPCs", (it) => {
     };
     expect(docketTypeOf(base)).toBe("box");
     expect(docketTypeOf({ ...base, texts: ["Partition set 4 x 6"] })).toBe("partition");
+    expect(docketTypeOf({ ...base, texts: ["Bottle divider"] })).toBe("partition");
+    expect(docketTypeOf({ ...base, texts: ["Padded bottle divider"] })).toBe("partition");
+    expect(docketTypeOf({ ...base, texts: ["Bin divider pad"], depth16ths: 0 })).toBe(
+      "pad_die_cut",
+    );
     expect(docketTypeOf({ ...base, operationTexts: ["Litho laminator"] })).toBe("laminated");
     expect(docketTypeOf({ ...base, operationCapabilities: [["assembler"]] })).toBe("labour");
     expect(docketTypeOf({ ...base, dieCut: true })).toBe("pad_die_cut");
