@@ -28,7 +28,7 @@ In those cases, say in the final reply what you left unpublished.
 - CI is one workflow, `CI` (`.github/workflows/ci.yml`): Biome lint and format, typecheck,
   migrations and tests against Postgres, and Playwright browser tests against the stack
   running under `alchemy dev`. `CI passed` passes only when every check job did. After a
-  merge, the push to `main` deploys staging and runs the browser tests there.
+  merge, the push to `main` deploys staging.
   [docs/ci.md](../../../docs/ci.md) describes the pipeline.
 - The repository holds RL Packaging's business documentation. Never put secrets, customer
   names, prices, or other live business data in commits, PR titles, or PR bodies.
@@ -152,7 +152,7 @@ Run `gh pr view <number> --json state,mergeCommit` and confirm the state is `MER
 The merge starts a `CI` run on `main` that ends with **Deploy staging**. Find it with
 `gh run list --branch main --workflow CI --limit 1`. If you changed anything that deploys
 (app code, infra, migrations), watch it finish (`gh run watch <run-id> --exit-status`). If the
-deploy or its browser tests fail, fix it in a new pull request. In T3
+deploy fails, fix it in a new pull request. In T3
 Code, call `unwatch_pull_request` on the PR.
 
 In the final reply, give the PR URL, the merge commit, and one line on what CI ran. If you

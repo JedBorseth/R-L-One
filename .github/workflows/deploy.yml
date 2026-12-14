@@ -1,7 +1,9 @@
 name: Deploy
 
 # Manual deploys. Staging deploys itself after every push to main (ci.yml);
-# use this to deploy production, or to redeploy a stage by hand.
+# use this to deploy production, or to redeploy a stage by hand. Ticking
+# "browser_tests" with stage staging runs the Playwright suite against it after
+# the deploy (they create records, so never against prod).
 
 on:
   workflow_dispatch:
@@ -11,6 +13,10 @@ on:
         type: choice
         options: [prod, staging]
         default: prod
+      browser_tests:
+        description: Run the browser tests after deploying (staging only)
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -48,3 +54,16 @@ jobs:
       - name: Deploy
         id: deploy
         run: .github/scripts/deploy.sh "${{ inputs.stage }}"
+      - uses: ./.github/actions/setup-playwright
+        if: ${{ inputs.stage == 'staging' && inputs.browser_tests }}
+      - name: Browser tests against staging
+        if: ${{ inputs.stage == 'staging' && inputs.browser_tests }}
+        env:
+          BASE_URL: ${{ steps.deploy.outputs.url }}
+        run: pnpm --filter @rl-one/e2e exec playwright test
+      - uses: actions/upload-artifact@v7
+        if: ${{ failure() && inputs.stage == 'staging' && inputs.browser_tests }}
+        with:
+          name: playwright-report-staging
+          path: apps/e2e/playwright-report
+          retention-days: 14

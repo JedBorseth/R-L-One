@@ -1,8 +1,9 @@
 name: CI
 
 # One workflow checks and tests every pull request, merge queue entry, and push
-# to main. A push to main that passes is then deployed to the staging stage and
-# tested in a browser there (docs/ci.md).
+# to main. A push to main that passes is then deployed to the staging stage
+# (docs/ci.md). The browser tests run against the local stack in the e2e job;
+# to run them against staging too, use the Deploy workflow by hand.
 #
 # The "CI passed" job is the one check branch protection requires: it passes
 # only when every other check job passed or was skipped, so jobs can be added,
@@ -133,7 +134,7 @@ jobs:
       MICROSOFT_CLIENT_ID: ${{ vars.MICROSOFT_CLIENT_ID }}
       MICROSOFT_TENANT_ID: ${{ vars.MICROSOFT_TENANT_ID }}
       MICROSOFT_CLIENT_SECRET: ${{ secrets.MICROSOFT_CLIENT_SECRET }}
-      # Staging only: lets the deployed browser tests sign in.
+      # Staging only: lets browser tests sign in (run by hand from deploy.yml).
       TEST_SIGN_IN_SECRET: ${{ secrets.TEST_SIGN_IN_SECRET }}
     steps:
       - uses: actions/checkout@v7
@@ -146,14 +147,3 @@ jobs:
       - name: Deploy
         id: deploy
         run: .github/scripts/deploy.sh staging
-      - uses: ./.github/actions/setup-playwright
-      - name: Browser tests against staging
-        env:
-          BASE_URL: ${{ steps.deploy.outputs.url }}
-        run: pnpm --filter @rl-one/e2e exec playwright test
-      - uses: actions/upload-artifact@v7
-        if: failure()
-        with:
-          name: playwright-report-staging
-          path: apps/e2e/playwright-report
-          retention-days: 14
