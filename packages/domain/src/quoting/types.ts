@@ -62,6 +62,8 @@ export interface RollOrder {
   readonly sheets: number;
   readonly linFt: number;
   readonly msf: number;
+  /** Basis weight the pounds are worked out at (the partition rates' `chipRoll.lbPerMSF`). */
+  readonly lbPerMsf: number;
   readonly lbs: number;
   readonly tons: number;
   /** $ per ton, CAD. */
@@ -178,7 +180,7 @@ export interface SpecDraft {
   readonly sheets: ReadonlyArray<OrderSheet>;
   /**
    * Chipboard partitions: the rolls the sheets come off, bought by weight (rl-erp round 22).
-   * RL One's purchasing cannot raise a roll PO yet; the job notes carry them.
+   * Purchasing's `rollNeeds` and `raiseRollPurchaseOrder` turn them into a roll PO.
    */
   readonly rolls?: ReadonlyArray<RollOrder>;
   /** Job ticket lines: blank to order and scores, slotter panels, layout, assembly notes. */

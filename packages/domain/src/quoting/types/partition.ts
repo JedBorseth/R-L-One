@@ -1202,6 +1202,7 @@ export const partitionRollOrders = (
         sheets: s.sheets,
         linFt: Math.round(linFt),
         msf: d3n(msf),
+        lbPerMsf: lbPerMSF,
         lbs: Math.round(lbs),
         tons: d3n(lbs / tonLbs),
         perTon,

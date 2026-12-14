@@ -42,6 +42,7 @@ import {
 } from "@/components/stock/model";
 import { PartFormDialog, type PartFormMode } from "@/components/stock/part-form-dialog";
 import { PartSheet } from "@/components/stock/part-sheet";
+import { isRoll, RollQuantity } from "@/components/stock/roll-figures";
 import { TransferStockDialog } from "@/components/stock/transfer-stock-dialog";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -134,6 +135,14 @@ const quantityCell = (value: number, muteZero = true) =>
     formatNumber(value)
   );
 
+/** A stock figure of a row: rolls in tons, pounds, MSF and linear feet. */
+const stockCell = (row: StockRow, value: number) =>
+  isRoll(row.part) ? (
+    <RollQuantity lbs={value} spec={row.part} muteZero className="items-end" />
+  ) : (
+    quantityCell(value)
+  );
+
 const columns = columnHelper.columns([
   columnHelper.accessor((r) => `${r.partNo} ${r.description}`, {
     id: "part",
@@ -201,26 +210,32 @@ const columns = columnHelper.columns([
   }),
   columnHelper.accessor("physical", {
     header: ({ column }) => <DataTableColumnHeader column={column} title="On hand" />,
-    cell: (info) => <span className="font-medium">{quantityCell(info.getValue())}</span>,
+    cell: (info) => (
+      <span className="font-medium">{stockCell(info.row.original, info.getValue())}</span>
+    ),
     meta: { label: "On hand", align: "right" },
   }),
   columnHelper.accessor("allocated", {
     header: ({ column }) => <DataTableColumnHeader column={column} title="Allocated" />,
-    cell: (info) => <span className="text-muted-foreground">{quantityCell(info.getValue())}</span>,
+    cell: (info) => (
+      <span className="text-muted-foreground">{stockCell(info.row.original, info.getValue())}</span>
+    ),
     meta: { label: "Allocated", align: "right" },
   }),
   columnHelper.accessor("free", {
     header: ({ column }) => <DataTableColumnHeader column={column} title="Free" />,
     cell: (info) => (
       <span className={cn(info.row.original.level === "below" && "text-warning-ink font-medium")}>
-        {quantityCell(info.getValue())}
+        {stockCell(info.row.original, info.getValue())}
       </span>
     ),
     meta: { label: "Free", align: "right" },
   }),
   columnHelper.accessor("minStock", {
     header: ({ column }) => <DataTableColumnHeader column={column} title="Min" />,
-    cell: (info) => <span className="text-muted-foreground">{quantityCell(info.getValue())}</span>,
+    cell: (info) => (
+      <span className="text-muted-foreground">{stockCell(info.row.original, info.getValue())}</span>
+    ),
     meta: { label: "Minimum", align: "right" },
   }),
   columnHelper.accessor("unitValue", {

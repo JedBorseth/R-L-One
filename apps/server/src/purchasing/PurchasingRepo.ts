@@ -5,6 +5,7 @@ import {
   GoodsReceiptSummary,
   InvalidState,
   type IsoDate,
+  LB_PER_TON,
   type NewPurchaseOrderLine,
   NotFound,
   type PurchaseDeliverTo,
@@ -157,6 +158,8 @@ const PartRow = Schema.Struct({
   unitCode: Schema.String,
   sheetFt2: Schema.NullOr(Schema.Number),
 });
+/** Rolls are ordered and stocked in pounds and priced per ton. */
+const ROLL_UNIT = "LB";
 const SalesOrderLineRow = Schema.Struct({
   id: Schema.Int,
   orderNo: Schema.Int,
@@ -209,8 +212,9 @@ const sum = (values: ReadonlyArray<number>) => values.reduce((a, b) => a + b, 0)
 
 /**
  * Purchase orders, their lines and goods receipts. Line values are computed in SQL from
- * the price basis: per MSF of sheet area for board, per unit per-value otherwise (a unit
- * with per-value 0, e.g. LOT, prices the whole line).
+ * the price basis: per MSF of sheet area for board, per ton of 2,000 lb for chipboard rolls
+ * (whose quantity is pounds), per unit per-value otherwise (a unit with per-value 0, e.g.
+ * LOT, prices the whole line).
  */
 export class PurchasingRepo extends Context.Service<
   PurchasingRepo,
@@ -262,10 +266,12 @@ export class PurchasingRepo extends Context.Service<
       const perValue = sql`coalesce((u.attributes->>'perValue')::numeric, 1)`;
       const lineValue = sql`round(
         (CASE WHEN l.price_basis = 'per_msf' THEN l.quantity * l.sheet_ft2 / 1000 * l.price
+              WHEN l.price_basis = 'per_ton' THEN l.quantity / ${LB_PER_TON}::numeric * l.price
               ELSE priced_value(l.quantity, l.price, l.unit_code) END)
         * (1 - l.discount_pct / 100), 2)`;
       const unitCost = sql`round(
         (CASE WHEN l.price_basis = 'per_msf' THEN l.sheet_ft2 / 1000 * l.price
+              WHEN l.price_basis = 'per_ton' THEN l.price / ${LB_PER_TON}::numeric
               WHEN ${perValue} = 0 THEN l.price / l.quantity
               ELSE l.price / ${perValue} END) * (1 - l.discount_pct / 100), 4)`;
       const unitJoin = sql`LEFT JOIN reference_codes u ON u.kind = 'unit' AND u.code = l.unit_code`;
@@ -274,7 +280,8 @@ export class PurchasingRepo extends Context.Service<
         l.id, l.po_no AS "poNo", l.line_no AS "lineNo", l.part_id AS "partId",
         pt.part_no AS "partNo", l.description, l.quantity::float8 AS quantity,
         l.unit_code AS "unitCode", l.price::float8 AS price, l.price_basis AS "priceBasis",
-        l.sheet_ft2::float8 AS "sheetFt2", l.discount_pct::float8 AS "discountPct",
+        l.sheet_ft2::float8 AS "sheetFt2", pt.roll_width_in::float8 AS "rollWidthIn",
+        pt.lb_per_msf::float8 AS "lbPerMsf", l.discount_pct::float8 AS "discountPct",
         l.due_on::text AS "dueOn", l.works_order_no AS "worksOrderNo",
         l.sales_order_line_id AS "salesOrderLineId", l.received_qty::float8 AS "receivedQty",
         (CASE WHEN l.status IN ('open', 'part_received')
@@ -504,8 +511,25 @@ export class PurchasingRepo extends Context.Service<
         let sheetFt2: number | null = null;
         switch (type) {
           case "board": {
+            if (part?.kind === "roll") {
+              // Chipboard rolls: bought by weight for general stock (docs/quoting.md).
+              priceBasis = line.priceBasis ?? "per_ton";
+              if (priceBasis !== "per_ton") {
+                return yield* refuse("Rolls are priced per ton");
+              }
+              if ((line.unitCode ?? ROLL_UNIT) !== ROLL_UNIT) {
+                return yield* refuse("Rolls are ordered by weight, in pounds (LB)");
+              }
+              if (line.worksOrderNo !== undefined) {
+                return yield* refuse("Rolls go to general stock, not to one job");
+              }
+              if (line.sheetFt2 !== undefined) {
+                return yield* refuse("A roll has no sheet area");
+              }
+              break;
+            }
             if (part?.kind !== "board") {
-              return yield* refuse("A board PO line needs a board part");
+              return yield* refuse("A board PO line needs a board or roll part");
             }
             priceBasis = line.priceBasis ?? "per_msf";
             if (priceBasis !== "per_msf") {
@@ -552,12 +576,13 @@ export class PurchasingRepo extends Context.Service<
           }
         }
         if (type !== "board" && priceBasis !== "per_unit") {
-          return yield* refuse("Only board lines are priced per MSF");
+          return yield* refuse("Only board and roll lines are priced per MSF or per ton");
         }
         if (line.discountPct !== undefined && line.discountPct > 100) {
           return yield* refuse("A discount cannot exceed 100%");
         }
-        const unitCode = line.unitCode ?? part?.unitCode ?? "EAC";
+        const unitCode =
+          priceBasis === "per_ton" ? ROLL_UNIT : (line.unitCode ?? part?.unitCode ?? "EAC");
         yield* references.check("unitCode", "unit", unitCode);
         yield* checkWorksOrder(line.worksOrderNo);
         return {
@@ -788,6 +813,18 @@ export class PurchasingRepo extends Context.Service<
               });
             }
             patch.sheet_ft2 = input.sheetFt2;
+          }
+          if (line.priceBasis === "per_ton") {
+            if (input.unitCode !== undefined && input.unitCode !== ROLL_UNIT) {
+              return yield* new ValidationFailed({
+                message: "Rolls are ordered by weight, in pounds (LB)",
+              });
+            }
+            if (input.worksOrderNo !== undefined && input.worksOrderNo !== null) {
+              return yield* new ValidationFailed({
+                message: "Rolls go to general stock, not to one job",
+              });
+            }
           }
           if (input.discountPct !== undefined) {
             if (input.discountPct > 100) {

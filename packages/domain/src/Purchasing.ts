@@ -51,8 +51,11 @@ export const PurchaseOrderLineStatus = Schema.Literals([
 ]);
 export type PurchaseOrderLineStatus = typeof PurchaseOrderLineStatus.Type;
 
-/** `per_unit`: quantity / unit per-value x price. `per_msf` (board): per 1000 ft² of sheet. */
-export const PurchasePriceBasis = Schema.Literals(["per_unit", "per_msf"]);
+/**
+ * `per_unit`: quantity / unit per-value x price. `per_msf` (board): per 1000 ft² of sheet.
+ * `per_ton` (chipboard rolls): the quantity is pounds, priced per ton of 2,000 lb.
+ */
+export const PurchasePriceBasis = Schema.Literals(["per_unit", "per_msf", "per_ton"]);
 export type PurchasePriceBasis = typeof PurchasePriceBasis.Type;
 
 export const PurchaseDeliverTo = Schema.Literals(["company", "customer"]);
@@ -71,6 +74,9 @@ const purchaseOrderLineFields = {
   price: Schema.Number,
   priceBasis: PurchasePriceBasis,
   sheetFt2: Schema.NullOr(Schema.Number),
+  /** Roll lines: the roll part's width (inches) and basis weight (lb per MSF). */
+  rollWidthIn: Schema.NullOr(Schema.Number),
+  lbPerMsf: Schema.NullOr(Schema.Number),
   discountPct: Schema.Number,
   dueOn: Schema.NullOr(IsoDate),
   worksOrderNo: Schema.NullOr(Schema.Int),
@@ -171,19 +177,27 @@ export class PurchaseOrder extends Schema.Class<PurchaseOrder>("PurchaseOrder")(
 
 /** A new PO line. Defaults come from the part (description, unit, sheet area). */
 export const NewPurchaseOrderLine = Schema.Struct({
-  /** Board PO: a board part. Stocked product: a finished part. Sundry: none or an `other` part. */
+  /**
+   * Board PO: a board part or a roll part. Stocked product: a finished part. Sundry: none or
+   * an `other` part.
+   */
   partId: Schema.optionalKey(RowId),
   description: Schema.optionalKey(Schema.String),
+  /** Roll lines: pounds. */
   quantity: Positive,
   unitCode: Schema.optionalKey(Code),
+  /** Roll lines: per ton. */
   price: Schema.optionalKey(NonNegative),
-  /** Board lines are `per_msf`, every other line `per_unit`. */
+  /** Board sheets are `per_msf`, rolls `per_ton`, every other line `per_unit`. */
   priceBasis: Schema.optionalKey(PurchasePriceBasis),
   /** Board lines: area of one sheet; defaults to the part's deckle x chop. */
   sheetFt2: Schema.optionalKey(Positive),
   discountPct: Schema.optionalKey(NonNegative),
   dueOn: Schema.optionalKey(IsoDate),
-  /** Job board: the job the board is for; received pallets are allocated to it. */
+  /**
+   * Job board: the job the board is for; received pallets are allocated to it. Rolls go to
+   * general stock and take none.
+   */
   worksOrderNo: Schema.optionalKey(Schema.Int),
   /** Back-to-back lines: the sales order line being bought for. */
   salesOrderLineId: Schema.optionalKey(RowId),
@@ -204,6 +218,60 @@ export const GoodsReceiptLineInput = Schema.Struct({
   /** How the quantity is split over pallets (must add up to it); default one pallet. */
   pallets: Schema.optionalKey(Schema.Array(GoodsReceiptPalletInput)),
 });
+
+/**
+ * One roll a won chipboard partition needs (rl-erp CONTRACT-10 round 22): the engine's roll
+ * lines for one quantity break, grouped by grade and roll width. The partition engine picks
+ * the roll width that wastes least across each piece's layout; quantities are converted to
+ * pounds and tons at the matching roll part's basis weight, else the quote's.
+ */
+export class RollNeed extends Schema.Class<RollNeed>("RollNeed")({
+  grade: Schema.String,
+  rollWidthIn: Schema.Number,
+  /** Which pieces come off this roll, e.g. ["Long pieces"]. */
+  pieces: Schema.Array(Schema.String),
+  sheets: Schema.Number,
+  linFt: Schema.Number,
+  msf: Schema.Number,
+  /** Basis weight the weight is worked out at: the roll part's, else the quote's rates. */
+  lbPerMsf: Schema.Number,
+  lbs: Schema.Number,
+  tons: Schema.Number,
+  /** $ per ton from the partition rates. */
+  quotedPerTon: Schema.Number,
+  /** The active roll part of this grade and width; `null` = raising the PO adds one. */
+  partId: Schema.NullOr(RowId),
+  partNo: Schema.NullOr(Schema.String),
+  /** The part's free stock and stock on order, lb (0 without a part). */
+  freeLbs: Schema.Number,
+  onOrderLbs: Schema.Number,
+}) {}
+
+export class RollNeedsBreak extends Schema.Class<RollNeedsBreak>("RollNeedsBreak")({
+  seq: PositiveInt,
+  quantity: Schema.Number,
+}) {}
+
+/** The rolls to order for a quote (or the spec made from it). */
+export class RollNeeds extends Schema.Class<RollNeeds>("RollNeeds")({
+  quoteNo: PositiveInt,
+  quoteReference: Schema.String,
+  specNo: Schema.NullOr(PositiveInt),
+  salesOrderNo: Schema.NullOr(PositiveInt),
+  /** The break the rolls are for, and every break that could be chosen instead. */
+  breakSeq: PositiveInt,
+  quantity: Schema.Number,
+  breaks: Schema.Array(RollNeedsBreak),
+  rolls: Schema.Array(RollNeed),
+}) {}
+
+/** Which quote's rolls: give the quote, or the spec it was converted to. */
+const RollSource = {
+  quoteNo: Schema.optionalKey(PositiveInt),
+  specNo: Schema.optionalKey(PositiveInt),
+  /** Defaults to the break that was ordered, else the first. */
+  breakSeq: Schema.optionalKey(PositiveInt),
+};
 
 /** Purchase orders and goods-in. */
 export class PurchasingRpcs extends RpcGroup.make(
@@ -339,5 +407,28 @@ export class PurchasingRpcs extends RpcGroup.make(
     payload: { grnNo: PositiveInt },
     success: GoodsReceipt,
     error: NotFound,
+  }),
+  /** The chipboard rolls a won partition quote, or its spec, needs. */
+  Rpc.make("rollNeeds", {
+    payload: RollSource,
+    success: RollNeeds,
+    error: Schema.Union([NotFound, InvalidState, ValidationFailed]),
+  }),
+  /**
+   * Raises a board PO for the rolls a quote or spec needs, in one action: each roll's MSF is
+   * converted to pounds at its roll part's basis weight (adding the roll part when there is
+   * none), priced per ton, for general stock.
+   */
+  Rpc.make("raiseRollPurchaseOrder", {
+    payload: {
+      ...RollSource,
+      supplierCode: AccountCode,
+      /** Defaults to the partition rates' $/ton. */
+      pricePerTon: Schema.optionalKey(NonNegative),
+      dueOn: Schema.optionalKey(IsoDate),
+      notes: Schema.optionalKey(Schema.String),
+    },
+    success: PurchaseOrder,
+    error: Schema.Union([NotFound, UnknownReference, InvalidState, ValidationFailed]),
   }),
 ).middleware(Authentication) {}

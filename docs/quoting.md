@@ -33,18 +33,12 @@ behaviour rl-erp keeps for quotes saved before a change: RL One has no such quot
 ### Rounds ported
 
 The engines follow rl-erp up to CONTRACT-10 **round 24**: round 22's box route order (cut and
-print first, glue last) and chipboard roll lines on a won partition, and round 24's specialty
-small-run fix with its randomized test (`test/quoting/fuzz.test.ts`). Round 21 (stock sheets
-on quotes) is the stock sheets card ("Stock sheets" below); round 22's quote numbers are
-under "Quotes" below, and its quote-to-order hand-off is separate work outside the engines; round 23 (rl-erp saving to a
-server) has no RL One counterpart. Not ported yet:
-
-- **Chipboard roll purchase orders** (round 22's buying list and "Create roll PO"). A won
-  chipboard partition's job notes list the rolls to order (width, sheets, linear feet, MSF,
-  pounds, tons and $/ton, from the partition rates' `chipRoll`), but RL One's purchasing buys
-  board as sheets priced per MSF (`per_msf` board lines on board parts), so nothing raises a
-  roll PO in tons. Buying rolls by the ton needs roll stock parts and a per-ton price basis
-  in purchasing first. `SpecDraft.rolls` carries the lines for that work.
+print first, glue last), chipboard roll lines on a won partition and "Create roll PO" ("Chipboard
+rolls" below), and round 24's specialty small-run fix with its randomized test
+(`test/quoting/fuzz.test.ts`). Round 21 (stock sheets on quotes) is the stock sheets card
+("Stock sheets" below); round 22's quote numbers are under "Quotes" below, and its
+quote-to-order hand-off is separate work outside the engines; round 23 (rl-erp saving to a
+server) has no RL One counterpart.
 
 rl-erp's `ref/` and `legacy/data/` hold real supplier price lists and spreadsheets: read them,
 never copy their numbers into this repo.
@@ -243,6 +237,35 @@ orders its own blank there. Chipboard partitions have none: chipboard comes off 
   (`padSheet` = stock, that size). Other box styles order that sheet at its number up
   (`orderSheets[0]` = not auto, that size, that number up). Partitions lay the pieces out on
   it (`sheet` = stock, that size).
+
+### Chipboard rolls
+
+Owner (go-live questionnaire Q11): "we order rolls for stock and can use that stock - we order
+in tons but would like to be able to convert to the roll size but whatever is most efficient size
+to die cut." Chipboard is bought, invoiced and received by weight and stocked for any job; RL One
+converts the weight to the area and length it holds.
+
+- **Roll parts.** A stock part of kind `roll` carries its grade, width (inches) and basis
+  weight (lb per MSF, `lb_per_msf`); its stock is held in pounds (unit `LB`), one pallet per
+  roll as weighed at goods in. The shared helpers in `packages/domain/src/Roll.ts` turn a
+  weight into the other units, and every screen that shows a roll quantity shows them all:
+  tons = lb ÷ 2,000; MSF = lb ÷ basis weight (what costing uses); linear feet = MSF × 12,000 ÷
+  width in inches (what the floor uses).
+- **Roll POs.** Rolls go on a board PO (70xxx) as `per_ton` lines: the quantity is pounds and
+  the price is per ton of 2,000 lb, so the value is lb ÷ 2,000 × $/ton and a received roll is
+  costed at $/ton ÷ 2,000 per lb. Roll lines take no job: received rolls go to free stock.
+  Purchasing's **New roll PO** orders rolls for stock in tons, MSF or linear feet.
+- **From a won partition.** The partition engine lays chipboard across the roll width that
+  trims least (`rollWidths`, 36, 42 and 48 in by default) and `SpecDraft.rolls` lists the rolls
+  for a column (width, sheets, linear feet, MSF and the rates' lb/MSF and $/ton).
+  `rollNeeds` (PurchasingRpcs, `RollPurchasing`) re-runs a won quote's engine for one break
+  (the ordered break by default) and groups the lines by grade and width, matching each to the
+  roll part of that grade and width with its free stock and stock on order.
+  `raiseRollPurchaseOrder` turns them into one roll PO: each roll's MSF is converted to pounds
+  at its part's basis weight (the rates' when RL One adds the part), at the rates' $/ton unless
+  a price is given. The won quote's page and the spec made from it show the rolls with
+  **Raise roll PO**. rl-erp's buying list across every job ("less open roll POs") is not
+  built: each quote or spec shows its rolls with what is in stock and on order.
 
 ### Price increases
 

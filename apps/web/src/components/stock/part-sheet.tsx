@@ -24,6 +24,7 @@ import { formatDate, formatInteger, formatMoney, formatNumber } from "@/lib/form
 import { cn } from "@/lib/utils";
 import { partMovementsAtom, partPalletsAtom } from "@/rpc/stock";
 import { kindLabels, levelLabels, levelTones, movementLabels, type StockRow } from "./model";
+import { isRoll, RollQuantity, type RollSpec } from "./roll-figures";
 
 /** What can be done to the part from its sheet. */
 export interface PartActions {
@@ -62,6 +63,9 @@ function PartSheetBody({
   readonly row: StockRow;
   readonly actions: PartActions;
 }) {
+  const roll = isRoll(row.part) ? row.part : null;
+  const amount = (value: number) =>
+    roll ? <RollQuantity lbs={value} spec={roll} /> : formatNumber(value);
   return (
     <>
       <SheetHeader className="gap-3 border-b px-6 pt-6 pb-5">
@@ -115,18 +119,18 @@ function PartSheetBody({
       <ScrollArea className="min-h-0 flex-1">
         <div className="space-y-7 px-6 py-5">
           <dl className="grid grid-cols-3 gap-px overflow-hidden rounded-lg border bg-border">
-            <Figure label="On hand" value={formatNumber(row.physical)} />
-            <Figure label="Allocated" value={formatNumber(row.allocated)} />
-            <Figure label="Free" value={formatNumber(row.free)} />
-            <Figure label="On order" value={formatNumber(row.onOrder)} />
+            <Figure label="On hand" value={amount(row.physical)} />
+            <Figure label="Allocated" value={amount(row.allocated)} />
+            <Figure label="Free" value={amount(row.free)} />
+            <Figure label="On order" value={amount(row.onOrder)} />
             <Figure
               label="Minimum"
-              value={row.minStock > 0 ? formatNumber(row.minStock) : "—"}
+              value={row.minStock > 0 ? amount(row.minStock) : "—"}
               tone={row.level === "below" ? "text-warning-ink" : undefined}
             />
             <Figure label="Value" value={formatMoney(row.value)} />
           </dl>
-          <Pallets partId={row.id} />
+          <Pallets partId={row.id} roll={roll} />
           <Movements partId={row.id} />
         </div>
       </ScrollArea>
@@ -172,7 +176,9 @@ function ListSkeleton() {
   );
 }
 
-function Pallets({ partId }: { readonly partId: number }) {
+type RollSpecOrNull = RollSpec | null;
+
+function Pallets({ partId, roll }: { readonly partId: number; readonly roll: RollSpecOrNull }) {
   const result = useAtomValue(partPalletsAtom(partId));
   return (
     <section>
@@ -201,7 +207,7 @@ function Pallets({ partId }: { readonly partId: number }) {
                 />
               </div>
             ) : (
-              <PalletTable pallets={pallets} />
+              <PalletTable pallets={pallets} roll={roll} />
             )}
           </>
         ))
@@ -210,7 +216,13 @@ function Pallets({ partId }: { readonly partId: number }) {
   );
 }
 
-function PalletTable({ pallets }: { readonly pallets: ReadonlyArray<StockPallet> }) {
+function PalletTable({
+  pallets,
+  roll,
+}: {
+  readonly pallets: ReadonlyArray<StockPallet>;
+  readonly roll: RollSpecOrNull;
+}) {
   return (
     <div className="overflow-hidden rounded-lg border">
       <table className="w-full text-sm">
@@ -244,7 +256,13 @@ function PalletTable({ pallets }: { readonly pallets: ReadonlyArray<StockPallet>
                   <span className="text-muted-foreground text-xs">Free</span>
                 )}
               </td>
-              <td className="text-right font-medium tabular">{formatNumber(p.quantity)}</td>
+              <td className="text-right font-medium tabular">
+                {roll ? (
+                  <RollQuantity lbs={p.quantity} spec={roll} className="items-end" />
+                ) : (
+                  formatNumber(p.quantity)
+                )}
+              </td>
               <td className="text-muted-foreground text-right tabular">
                 {formatMoney(p.unitCost)}
               </td>

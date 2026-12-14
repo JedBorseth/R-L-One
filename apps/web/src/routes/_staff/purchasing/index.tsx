@@ -7,10 +7,11 @@ import {
   CalendarClockIcon,
   CircleAlertIcon,
   ClipboardListIcon,
+  CylinderIcon,
   PackageOpenIcon,
   WalletIcon,
 } from "lucide-react";
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 import { EmptyMessage, Page, PageHeader, Panel, StatCard } from "@/components/app/page";
 import { ColumnChart, RankChart } from "@/components/charts/charts";
 import {
@@ -20,8 +21,10 @@ import {
   DataTableToolbar,
   useDataTable,
 } from "@/components/data-table/data-table";
+import { NewRollPoDialog } from "@/components/purchasing/new-roll-po-dialog";
 import { outstandingValue } from "@/components/purchasing/po-meta";
 import { buildPoRows, poColumns } from "@/components/purchasing/po-table";
+import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import {
   addDays,
@@ -41,11 +44,27 @@ function PurchasingPage() {
       <PageHeader
         title="Purchase orders"
         description="Board, sundries, stocked product and back-to-back orders placed with suppliers."
+        actions={<NewRollPoButton />}
       />
       <ClientOnly fallback={<LoadingState />}>
         <PurchasingContent />
       </ClientOnly>
     </Page>
+  );
+}
+
+function NewRollPoButton() {
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      <Button onClick={() => setOpen(true)}>
+        <CylinderIcon />
+        New roll PO
+      </Button>
+      <ClientOnly>
+        <NewRollPoDialog open={open} onOpenChange={setOpen} />
+      </ClientOnly>
+    </>
   );
 }
 

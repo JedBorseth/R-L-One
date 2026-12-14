@@ -44,6 +44,9 @@ export interface CreatePartInput {
   readonly materialId?: number;
   readonly deckle16ths?: number;
   readonly chop16ths?: number;
+  readonly grade?: string;
+  readonly rollWidthIn?: number;
+  readonly lbPerMsf?: number;
   readonly unitCode?: string;
   readonly isStockBoard?: boolean;
   readonly sheetCost?: number;
@@ -60,6 +63,7 @@ export interface UpdatePartInput {
   readonly minStock?: number;
   readonly reorderLevel?: number;
   readonly active?: boolean;
+  readonly lbPerMsf?: number;
 }
 
 export interface ListPalletsInput {
@@ -127,6 +131,12 @@ const decodeAsAt = Schema.decodeUnknownEffect(Schema.Array(Schema.Struct({ asAt:
 
 const pad4 = (n: number) => String(n).padStart(4, "0");
 const inches = (sixteenths: number) => (sixteenths / 16).toFixed(4);
+/** A roll width for a part number: 42 → "42", 42.5 → "42.5". */
+const widthText = (inches: number) => String(Math.round(inches * 1000) / 1000);
+
+/** The part number a roll gets when none is given: `ROLL <GRADE> <width>"`. */
+export const rollPartNo = (grade: string, widthIn: number) =>
+  `ROLL ${grade.trim().toUpperCase()} ${widthText(widthIn)}"`.replace(/\s+/g, " ");
 
 /**
  * Parts, pallets and the stock ledger queries. Every quantity change goes through
@@ -142,7 +152,7 @@ export class StockRepo extends Context.Service<
     ) => Effect.Effect<StockPart, NotFound | UnknownReference | ValidationFailed | AlreadyExists>;
     readonly updatePart: (
       input: UpdatePartInput,
-    ) => Effect.Effect<StockPart, NotFound | UnknownReference>;
+    ) => Effect.Effect<StockPart, NotFound | UnknownReference | ValidationFailed>;
     readonly listPallets: (input: ListPalletsInput) => Effect.Effect<ReadonlyArray<StockPallet>>;
     readonly adjustStock: (
       input: AdjustStockInput,
@@ -196,9 +206,10 @@ export class StockRepo extends Context.Service<
       const partSelect = sql`
         SELECT p.id, p.part_no AS "partNo", p.kind, p.description,
                p.spec_version_id AS "specVersionId", p.customer_code AS "customerCode",
-               p.material_id AS "materialId", m.grade,
+               p.material_id AS "materialId", coalesce(m.grade, p.roll_grade) AS grade,
                p.deckle_16ths AS "deckle16ths", p.chop_16ths AS "chop16ths",
                round(p.deckle_16ths::numeric * p.chop_16ths / 256 / 144, 4)::float8 AS "sheetFt2",
+               p.roll_width_in::float8 AS "rollWidthIn", p.lb_per_msf::float8 AS "lbPerMsf",
                p.unit_code AS "unitCode", p.is_stock_board AS "isStockBoard",
                p.sheet_cost::float8 AS "sheetCost", p.min_stock::float8 AS "minStock",
                p.reorder_level::float8 AS "reorderLevel", p.active, p.created_at AS "createdAt",
@@ -290,7 +301,34 @@ export class StockRepo extends Context.Service<
             partNo = `${material.grade.slice(0, 10)}-${pad4(input.deckle16ths)}x${pad4(input.chop16ths)}`;
           }
           description ??= `${material.grade}-${inches(input.deckle16ths)} x${inches(input.chop16ths)}`;
+        } else if (input.kind === "roll") {
+          const grade = input.grade?.trim() ?? "";
+          if (grade === "" || input.rollWidthIn === undefined || input.lbPerMsf === undefined) {
+            return yield* new ValidationFailed({
+              message: "A roll needs a grade, a width and a basis weight (lb per MSF)",
+            });
+          }
+          if (
+            input.materialId !== undefined ||
+            input.deckle16ths !== undefined ||
+            input.chop16ths !== undefined
+          ) {
+            return yield* new ValidationFailed({
+              message: "A roll has a width, not a material and a sheet size",
+            });
+          }
+          if (partNo === "") partNo = rollPartNo(grade, input.rollWidthIn);
+          description ??= `${grade} roll ${widthText(input.rollWidthIn)}" wide, ${input.lbPerMsf} lb/MSF`;
         } else {
+          if (
+            input.grade !== undefined ||
+            input.rollWidthIn !== undefined ||
+            input.lbPerMsf !== undefined
+          ) {
+            return yield* new ValidationFailed({
+              message: "Only rolls have a roll width and a basis weight",
+            });
+          }
           if (
             input.materialId !== undefined ||
             input.deckle16ths !== undefined ||
@@ -312,8 +350,11 @@ export class StockRepo extends Context.Service<
             material_id: input.materialId ?? null,
             deckle_16ths: input.deckle16ths ?? null,
             chop_16ths: input.chop16ths ?? null,
-            unit_code: input.unitCode ?? "EAC",
-            is_stock_board: input.isStockBoard ?? input.kind === "board",
+            roll_grade: input.kind === "roll" ? (input.grade?.trim() ?? null) : null,
+            roll_width_in: input.kind === "roll" ? (input.rollWidthIn ?? null) : null,
+            lb_per_msf: input.kind === "roll" ? (input.lbPerMsf ?? null) : null,
+            unit_code: input.unitCode ?? (input.kind === "roll" ? "LB" : "EAC"),
+            is_stock_board: input.isStockBoard ?? (input.kind === "board" || input.kind === "roll"),
             sheet_cost: input.sheetCost ?? 0,
             min_stock: input.minStock ?? 0,
             reorder_level: input.reorderLevel ?? 0,
@@ -332,7 +373,14 @@ export class StockRepo extends Context.Service<
 
       const updatePart = Effect.fn("StockRepo.updatePart")(function* (input: UpdatePartInput) {
         yield* references.check("unitCode", "unit", input.unitCode);
+        const part = yield* findPart(input.id);
         const patch: Record<string, unknown> = {};
+        if (input.lbPerMsf !== undefined) {
+          if (part.kind !== "roll") {
+            return yield* new ValidationFailed({ message: "Only rolls have a basis weight" });
+          }
+          patch.lb_per_msf = input.lbPerMsf;
+        }
         if (input.description !== undefined) patch.description = input.description;
         if (input.unitCode !== undefined) patch.unit_code = input.unitCode;
         if (input.isStockBoard !== undefined) patch.is_stock_board = input.isStockBoard;

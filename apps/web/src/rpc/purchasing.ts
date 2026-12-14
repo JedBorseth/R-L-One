@@ -34,3 +34,18 @@ export const goodsReceiptAtom = (grnNo: number) =>
   RlOneClient.query("getGoodsReceipt", { grnNo }, { reactivityKeys: [purchasingKey] });
 
 export const receiveGoodsAtom = RlOneClient.mutation("receiveGoods");
+
+export const createPurchaseOrderAtom = RlOneClient.mutation("createPurchaseOrder");
+
+/** The chipboard rolls a won partition quote, or the spec made from it, needs. */
+export const rollNeedsAtom = (
+  source: { readonly quoteNo: number } | { readonly specNo: number },
+  breakSeq?: number,
+) =>
+  RlOneClient.query(
+    "rollNeeds",
+    { ...source, ...(breakSeq === undefined ? {} : { breakSeq }) },
+    { reactivityKeys: [purchasingKey] },
+  );
+
+export const raiseRollPurchaseOrderAtom = RlOneClient.mutation("raiseRollPurchaseOrder");

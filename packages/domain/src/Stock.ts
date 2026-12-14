@@ -24,8 +24,11 @@ import {
  * "as at" valuation.
  */
 
-/** `finished` = a spec version's part (created by sales orders); `board` = a sheet size. */
-export const StockPartKind = Schema.Literals(["finished", "board", "other"]);
+/**
+ * `finished` = a spec version's part (created by sales orders); `board` = a sheet size;
+ * `roll` = a roll of chipboard, stocked in pounds (unit LB) and bought by the ton.
+ */
+export const StockPartKind = Schema.Literals(["finished", "board", "other", "roll"]);
 export type StockPartKind = typeof StockPartKind.Type;
 
 export const StockMovementType = Schema.Literals([
@@ -50,12 +53,16 @@ const stockPartFields = {
   specVersionId: Schema.NullOr(RowId),
   customerCode: Schema.NullOr(Schema.String),
   materialId: Schema.NullOr(RowId),
-  /** The board grade of a board part. */
+  /** The board grade of a board part, or the grade of a roll ("40pt chipboard"). */
   grade: Schema.NullOr(Schema.String),
   deckle16ths: Schema.NullOr(Sixteenths),
   chop16ths: Schema.NullOr(Sixteenths),
   /** Area of one sheet in ft² (board parts). */
   sheetFt2: Schema.NullOr(Schema.Number),
+  /** Roll parts: the roll's width, inches. Weight ÷ basis weight ÷ width = linear feet. */
+  rollWidthIn: Schema.NullOr(Schema.Number),
+  /** Roll parts: basis weight, lb per MSF. Weight ÷ basis weight = MSF. */
+  lbPerMsf: Schema.NullOr(Schema.Number),
   unitCode: Schema.String,
   isStockBoard: Schema.Boolean,
   sheetCost: Schema.Number,
@@ -183,8 +190,16 @@ export class StockRpcs extends RpcGroup.make(
       materialId: Schema.optionalKey(RowId),
       deckle16ths: Schema.optionalKey(Sixteenths),
       chop16ths: Schema.optionalKey(Sixteenths),
+      /** Roll parts: the grade, e.g. "40pt chipboard". */
+      grade: Schema.optionalKey(Schema.String),
+      /** Roll parts (required): width, inches. */
+      rollWidthIn: Schema.optionalKey(Positive),
+      /** Roll parts (required): basis weight, lb per MSF. */
+      lbPerMsf: Schema.optionalKey(Positive),
+      /** Defaults to EAC, LB for a roll (its stock is weighed). */
       unitCode: Schema.optionalKey(Code),
       isStockBoard: Schema.optionalKey(Schema.Boolean),
+      /** Cost per unit: per sheet for board, per lb for a roll. */
       sheetCost: Schema.optionalKey(NonNegative),
       minStock: Schema.optionalKey(NonNegative),
       reorderLevel: Schema.optionalKey(NonNegative),
@@ -202,9 +217,11 @@ export class StockRpcs extends RpcGroup.make(
       minStock: Schema.optionalKey(NonNegative),
       reorderLevel: Schema.optionalKey(NonNegative),
       active: Schema.optionalKey(Schema.Boolean),
+      /** Roll parts only: a corrected basis weight, lb per MSF. */
+      lbPerMsf: Schema.optionalKey(Positive),
     },
     success: StockPart,
-    error: Schema.Union([NotFound, UnknownReference]),
+    error: Schema.Union([NotFound, UnknownReference, ValidationFailed]),
   }),
   Rpc.make("listPallets", {
     payload: {
