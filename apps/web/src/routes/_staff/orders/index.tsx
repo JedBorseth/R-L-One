@@ -2,7 +2,6 @@ import { useAtomValue } from "@effect/atom-react";
 import type { IsoDate, ListSalesOrdersInput, SalesOrderSummary } from "@rl-one/domain";
 import { ClientOnly, createFileRoute, useNavigate } from "@tanstack/react-router";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
-import * as Atom from "effect/reactivity/Atom";
 import {
   AlarmClockIcon,
   CalendarPlusIcon,
@@ -46,7 +45,7 @@ import {
   todayIso,
 } from "@/lib/format";
 import { cn } from "@/lib/utils";
-import { ORDER_PAGE_LIMIT, overdueLinesQuery, salesOrdersQuery } from "@/rpc/orders";
+import { ORDER_PAGE_LIMIT, orderBookSummaryQuery, salesOrdersQuery } from "@/rpc/orders";
 
 const views = ["open", "all"] as const;
 type View = (typeof views)[number];
@@ -109,43 +108,18 @@ function OrdersPage() {
 
 const iso = (value: string) => value as IsoDate;
 
-/** Six monthly order lists (oldest first), each capped by the server's page size. */
-const monthlyOrdersAtom = Atom.family((today: string) => {
-  const months = Array.from({ length: 6 }, (_, i) => monthKey(today, i - 5));
-  const atoms = months.map((month, i) =>
-    salesOrdersQuery({
-      fromDate: iso(`${month}-01`),
-      ...(i === months.length - 1 ? { toDate: iso(today) } : { toDate: iso(lastDay(month)) }),
-    }),
-  );
-  return Atom.make((get) =>
-    AsyncResult.map(AsyncResult.all(atoms.map((a) => get(a))), (lists) =>
-      lists.map((rows, i) => ({ month: months[i] ?? "", count: rows.length })),
-    ),
-  );
-});
-
-const lastDay = (month: string) => addDays(`${monthKey(`${month}-01`, 1)}-01`, -1);
-
 function OrderStats() {
   const today = todayIso();
-  const open = useAtomValue(salesOrdersQuery({ status: "open" }));
-  const monthly = useAtomValue(monthlyOrdersAtom(today));
-  const overdue = useAtomValue(overdueLinesQuery(iso(addDays(today, -1))));
+  // One small summary instead of the open orders, six months of orders and every overdue
+  // line. It covers twelve months, like the dashboard's, so the two share one result.
+  const result = useAtomValue(orderBookSummaryQuery(today, 12));
+  const summary = AsyncResult.isSuccess(result) ? result.value : undefined;
 
-  const openRows = AsyncResult.isSuccess(open) ? open.value : undefined;
-  const months = AsyncResult.isSuccess(monthly) ? monthly.value : undefined;
-  const overdueRows = AsyncResult.isSuccess(overdue) ? overdue.value : undefined;
-
-  const outstanding = openRows?.reduce((sum, o) => sum + o.outstandingValue, 0);
-  const customers = openRows ? new Set(openRows.map((o) => o.customerCode)).size : 0;
-  const thisMonth = months?.at(-1)?.count;
-  const lastMonth = months?.at(-2)?.count;
-  const overdueValue = overdueRows?.reduce(
-    (sum, l) => sum + (l.quantity > 0 ? (l.lineValue * l.outstandingQty) / l.quantity : 0),
-    0,
-  );
-  const capped = (n: number) => (n >= ORDER_PAGE_LIMIT ? `${formatInteger(n)}+` : formatInteger(n));
+  const open = summary?.open;
+  const months = summary?.months.slice(-6);
+  const overdue = summary?.overdueLines;
+  const thisMonth = months?.at(-1)?.orders;
+  const lastMonth = months?.at(-2)?.orders;
 
   const monthDelta =
     thisMonth !== undefined && lastMonth !== undefined && lastMonth > 0
@@ -164,11 +138,11 @@ function OrderStats() {
       <StatCard
         label="Open orders"
         icon={ShoppingCartIcon}
-        value={openRows ? capped(openRows.length) : <ValueSkeleton />}
+        value={open ? formatInteger(open.count) : <ValueSkeleton />}
         footer={
-          openRows && (
+          open && (
             <span>
-              for {formatInteger(customers)} customer{customers === 1 ? "" : "s"}
+              for {formatInteger(open.customers)} customer{open.customers === 1 ? "" : "s"}
             </span>
           )
         }
@@ -176,13 +150,13 @@ function OrderStats() {
       <StatCard
         label="Outstanding value"
         icon={CircleDollarSignIcon}
-        value={outstanding !== undefined ? formatMoneyCompact(outstanding) : <ValueSkeleton />}
-        footer={openRows && <span>still to despatch on open lines</span>}
+        value={open ? formatMoneyCompact(open.outstandingValue) : <ValueSkeleton />}
+        footer={open && <span>still to despatch on open lines</span>}
       />
       <StatCard
         label="Orders this month"
         icon={CalendarPlusIcon}
-        value={thisMonth !== undefined ? capped(thisMonth) : <ValueSkeleton />}
+        value={thisMonth !== undefined ? formatInteger(thisMonth) : <ValueSkeleton />}
         delta={monthDelta}
         {...(monthDelta && lastMonth !== undefined
           ? { deltaLabel: `vs ${formatInteger(lastMonth)} in ${formatMonth(monthKey(today, -1))}` }
@@ -191,7 +165,7 @@ function OrderStats() {
         chart={
           months && (
             <Sparkline
-              values={months.map((m) => m.count)}
+              values={months.map((m) => m.orders)}
               ariaLabel="Orders per month, last six months"
             />
           )
@@ -201,19 +175,19 @@ function OrderStats() {
         label="Overdue lines"
         icon={AlarmClockIcon}
         value={
-          overdueRows ? (
-            <span className={cn(overdueRows.length > 0 && "text-warning-ink")}>
-              {capped(overdueRows.length)}
+          overdue ? (
+            <span className={cn(overdue.count > 0 && "text-warning-ink")}>
+              {formatInteger(overdue.count)}
             </span>
           ) : (
             <ValueSkeleton />
           )
         }
         footer={
-          overdueValue !== undefined && (
+          overdue && (
             <span>
-              {overdueRows?.length
-                ? `${formatMoneyCompact(overdueValue)} past due`
+              {overdue.count > 0
+                ? `${formatMoneyCompact(overdue.value)} past due`
                 : "nothing past due"}
             </span>
           )

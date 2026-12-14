@@ -1,7 +1,7 @@
 import { env } from "cloudflare:workers";
 import { STAFF_USER_HEADER } from "@rl-one/domain";
 import { createFileRoute } from "@tanstack/react-router";
-import { getAuth } from "@/server/auth";
+import { sessionUserFor } from "@/server/auth";
 
 /**
  * Same-origin proxy for the browser's AtomRpc client. Browsers can't use a
@@ -12,7 +12,8 @@ import { getAuth } from "@/server/auth";
  * `x-rl-one-user`. It always drops the browser's own copy of that header, so
  * only this code can set it. Requests without a session are still forwarded:
  * the backend's `Authentication` middleware refuses staff RPCs, and customer
- * RPCs (order-status links) don't need a user.
+ * RPCs (order-status links) don't need a user. A request without a session
+ * cookie is forwarded straight away, without building Better Auth.
  */
 export const Route = createFileRoute("/rpc")({
   server: {
@@ -22,11 +23,8 @@ export const Route = createFileRoute("/rpc")({
         headers.delete(STAFF_USER_HEADER);
         headers.delete("cookie");
 
-        const session = await getAuth().api.getSession({ headers: request.headers });
-        if (session) {
-          const { id, email, name } = session.user;
-          headers.set(STAFF_USER_HEADER, JSON.stringify({ id, email, name }));
-        }
+        const user = await sessionUserFor(request.headers);
+        if (user) headers.set(STAFF_USER_HEADER, JSON.stringify(user));
         return env.BACKEND.fetch(new Request(request, { headers }));
       },
     },

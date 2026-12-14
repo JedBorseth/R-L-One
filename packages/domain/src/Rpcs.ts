@@ -9,6 +9,7 @@ import { ReferenceRpcs } from "./Reference.ts";
 import { SalesOrderRpcs } from "./SalesOrder.ts";
 import { SpecRpcs } from "./Spec.ts";
 import { StockRpcs } from "./Stock.ts";
+import { SummaryRpcs } from "./Summary.ts";
 import { SupplierRpcs } from "./Supplier.ts";
 import { ToolingRpcs } from "./Tooling.ts";
 
@@ -31,4 +32,5 @@ export const RlOneRpcs = ReferenceRpcs.merge(
   InvoiceRpcs,
   QuoteRpcs,
   ToolingRpcs,
+  SummaryRpcs,
 );

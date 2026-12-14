@@ -815,7 +815,8 @@
         "listSalesOrders",
         "listOrderLines",
         "listParts",
-        "getPart"
+        "getPart",
+        "orderBookSummary"
       ],
       "screens": [
         "apps/web/src/routes/_staff/orders/index.tsx",
@@ -924,7 +925,9 @@
       "plan": "phase-1",
       "rpcs": [
         "listInvoices",
-        "getInvoice"
+        "getInvoice",
+        "invoiceSummary",
+        "invoiceRegister"
       ],
       "screens": [
         "apps/web/src/routes/_staff/invoices/index.tsx",
@@ -945,7 +948,9 @@
       "plan": "phase-1",
       "rpcs": [
         "listInvoices",
-        "markInvoicesPosted"
+        "markInvoicesPosted",
+        "invoiceSummary",
+        "invoiceRegister"
       ],
       "screens": [
         "apps/web/src/routes/_staff/invoices/index.tsx",
@@ -1280,7 +1285,8 @@
         "setOrderCharges",
         "createOrderFromSpec",
         "getOrderAcknowledgement",
-        "markOrderAcknowledgementSent"
+        "markOrderAcknowledgementSent",
+        "orderBookSummary"
       ],
       "screens": [
         "apps/web/src/routes/_staff/orders/index.tsx",
@@ -1417,7 +1423,8 @@
       "rpcs": [
         "listInvoices",
         "getInvoice",
-        "issueInvoices"
+        "issueInvoices",
+        "invoiceRegister"
       ],
       "screens": [
         "apps/web/src/routes/_staff/invoices/index.tsx",
@@ -1440,7 +1447,9 @@
       "rpcs": [
         "listInvoices",
         "getInvoice",
-        "issueInvoices"
+        "issueInvoices",
+        "invoiceSummary",
+        "invoiceRegister"
       ],
       "gaps": [
         "`issueInvoices` cannot set the invoice date when invoices are issued ('Leave blank to use Despatch Date').",

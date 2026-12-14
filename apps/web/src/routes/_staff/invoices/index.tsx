@@ -1,5 +1,5 @@
 import { useAtomValue } from "@effect/atom-react";
-import type { InvoiceSummary } from "@rl-one/domain";
+import type { InvoiceRegisterSummary, InvoiceSummary } from "@rl-one/domain";
 import { ClientOnly, createFileRoute } from "@tanstack/react-router";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import {
@@ -37,7 +37,7 @@ import {
   monthKey,
   todayIso,
 } from "@/lib/format";
-import { invoiceRegisterAtom } from "@/rpc/invoices";
+import { invoiceRegisterAtom, invoiceSummaryAtom } from "@/rpc/invoices";
 
 /**
  * The invoice register (invoice enquiry, invoices awaiting issue and invoices not yet
@@ -116,10 +116,66 @@ function InvoicesPage() {
   );
 }
 
+/**
+ * The figures and the list load side by side: the tiles and charts come from a small
+ * summary, so they show without waiting for every row of the register.
+ */
 function Register({ onOpenInvoice }: { readonly onOpenInvoice: (no: number) => void }) {
-  const result = useAtomValue(invoiceRegisterAtom);
+  const today = todayIso();
+  return (
+    <>
+      <RegisterFigures today={today} />
+      <RegisterRows today={today} onOpenInvoice={onOpenInvoice} />
+    </>
+  );
+}
+
+function RegisterFigures({ today }: { readonly today: string }) {
+  const result = useAtomValue(invoiceSummaryAtom(today));
   return AsyncResult.builder(result)
-    .onInitial(() => <RegisterLoading />)
+    .onInitial(() => <FiguresLoading />)
+    .onFailure(() => (
+      <Panel>
+        <EmptyMessage
+          icon={CircleAlertIcon}
+          title="Couldn't load the invoice figures"
+          description="The server didn't answer. Check your connection and reload the page."
+        />
+      </Panel>
+    ))
+    .onSuccess((summary) => <FiguresView summary={summary} today={today} />)
+    .render();
+}
+
+function FiguresView({
+  summary,
+  today,
+}: {
+  readonly summary: InvoiceRegisterSummary;
+  readonly today: string;
+}) {
+  const stats = useMemo(() => computeInvoiceStats(summary), [summary]);
+  return (
+    <>
+      <StatTiles stats={stats} today={today} />
+      <div className="grid gap-6 lg:grid-cols-3">
+        <MonthlyChart stats={stats} className="lg:col-span-2" />
+        <MonthBreakdown byType={summary.thisMonthByType} today={today} />
+      </div>
+    </>
+  );
+}
+
+function RegisterRows({
+  today,
+  onOpenInvoice,
+}: {
+  readonly today: string;
+  readonly onOpenInvoice: (no: number) => void;
+}) {
+  const result = useAtomValue(invoiceRegisterAtom(today));
+  return AsyncResult.builder(result)
+    .onInitial(() => <TableLoading />)
     .onFailure(() => (
       <Panel>
         <EmptyMessage
@@ -130,32 +186,9 @@ function Register({ onOpenInvoice }: { readonly onOpenInvoice: (no: number) => v
       </Panel>
     ))
     .onSuccess((rows, r) => (
-      <RegisterView rows={rows} refreshing={r.waiting} onOpenInvoice={onOpenInvoice} />
+      <RegisterTable rows={rows} refreshing={r.waiting} onOpenInvoice={onOpenInvoice} />
     ))
     .render();
-}
-
-function RegisterView({
-  rows,
-  refreshing,
-  onOpenInvoice,
-}: {
-  readonly rows: ReadonlyArray<InvoiceSummary>;
-  readonly refreshing: boolean;
-  readonly onOpenInvoice: (no: number) => void;
-}) {
-  const today = todayIso();
-  const stats = useMemo(() => computeInvoiceStats(rows, today), [rows, today]);
-  return (
-    <>
-      <StatTiles stats={stats} today={today} />
-      <div className="grid gap-6 lg:grid-cols-3">
-        <MonthlyChart stats={stats} className="lg:col-span-2" />
-        <MonthBreakdown rows={rows} today={today} />
-      </div>
-      <RegisterTable rows={rows} refreshing={refreshing} onOpenInvoice={onOpenInvoice} />
-    </>
-  );
 }
 
 /* -------------------------------------------------------------------------------------------- */
@@ -289,28 +322,28 @@ function Legend() {
 
 /** This month by document type: what the net figure is made of. */
 function MonthBreakdown({
-  rows,
+  byType,
   today,
 }: {
-  readonly rows: ReadonlyArray<InvoiceSummary>;
+  readonly byType: InvoiceRegisterSummary["thisMonthByType"];
   readonly today: string;
 }) {
   const current = monthKey(today);
   const parts = useMemo(() => {
-    const acc = {
-      invoice: { count: 0, goods: 0 },
-      manual_invoice: { count: 0, goods: 0 },
-      credit_note: { count: 0, goods: 0 },
-      tax: 0,
+    const of = (type: InvoiceSummary["type"]) => {
+      const row = byType.find((t) => t.type === type);
+      return { count: row?.count ?? 0, goods: row?.goods ?? 0, tax: row?.tax ?? 0 };
     };
-    for (const r of rows) {
-      if (r.status === "void" || r.invoiceDate.slice(0, 7) !== current) continue;
-      acc[r.type].count += 1;
-      acc[r.type].goods += r.goodsTotal;
-      acc.tax += r.type === "credit_note" ? -r.taxTotal : r.taxTotal;
-    }
-    return acc;
-  }, [rows, current]);
+    const invoice = of("invoice");
+    const manual = of("manual_invoice");
+    const credit = of("credit_note");
+    return {
+      invoice: { count: invoice.count, goods: invoice.goods },
+      manual_invoice: { count: manual.count, goods: manual.goods },
+      credit_note: { count: credit.count, goods: credit.goods },
+      tax: invoice.tax + manual.tax - credit.tax,
+    };
+  }, [byType]);
   const net = parts.invoice.goods + parts.manual_invoice.goods - parts.credit_note.goods;
   const max = Math.max(parts.invoice.goods, parts.manual_invoice.goods, parts.credit_note.goods, 1);
   const items = [
@@ -507,6 +540,15 @@ function RegisterTable({
 function RegisterLoading() {
   return (
     <>
+      <FiguresLoading />
+      <TableLoading />
+    </>
+  );
+}
+
+function FiguresLoading() {
+  return (
+    <>
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
         {[0, 1, 2, 3].map((i) => (
           <div key={i} className="bg-card shadow-card space-y-3 rounded-xl p-5">
@@ -520,9 +562,14 @@ function RegisterLoading() {
         <Skeleton className="h-[330px] rounded-xl lg:col-span-2" />
         <Skeleton className="h-[330px] rounded-xl" />
       </div>
-      <Panel>
-        <DataTableSkeleton columns={8} />
-      </Panel>
     </>
+  );
+}
+
+function TableLoading() {
+  return (
+    <Panel>
+      <DataTableSkeleton columns={8} />
+    </Panel>
   );
 }

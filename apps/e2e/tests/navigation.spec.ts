@@ -121,12 +121,13 @@ test("navigates immediately to skeletons without waiting on auth or RPCs", async
     await route.continue();
   });
 
+  // Suppliers: nothing on the dashboard loads its list, so it has to wait for /rpc.
   const nav = page.getByRole("navigation", { name: "Main" });
-  await nav.getByRole("link", { name: "Customers" }).click();
+  await nav.getByRole("link", { name: "Suppliers" }).click();
 
   // Route, heading and skeleton appear while /rpc is still blocked, with no auth server roundtrip.
-  await expect(page).toHaveURL(/\/customers$/);
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Customers");
+  await expect(page).toHaveURL(/\/suppliers$/);
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Suppliers");
   await expect(page.locator('[aria-busy="true"]').first()).toBeVisible();
   expect(serverFnRequests).toEqual([]);
   // The gate really held the page's query (else the skeleton above was a race).
@@ -135,14 +136,15 @@ test("navigates immediately to skeletons without waiting on auth or RPCs", async
   // Release /rpc and confirm the data resolves cleanly.
   releaseRpc?.();
   await expect(page.locator('[aria-busy="true"]')).toHaveCount(0);
-  await expect(page.getByRole("table").or(page.getByText("No customers yet"))).toBeVisible();
+  await expect(page.getByRole("table").or(page.getByText("No suppliers yet"))).toBeVisible();
   await page.unrouteAll({ behavior: "wait" });
 
-  // Navigating away and back reuses the cached query immediately while refreshing in the background.
-  await nav.getByRole("link", { name: "Suppliers" }).click();
-  await expect(page).toHaveURL(/\/suppliers$/);
+  // Customers shows at once: the dashboard already loaded the same customer list.
+  await nav.getByRole("link", { name: "Customers" }).click();
+  await expect(page).toHaveURL(/\/customers$/);
   await expect(page.locator('[aria-busy="true"]')).toHaveCount(0);
 
+  // Navigating back reuses the cached query immediately, whatever /rpc is doing.
   let releaseRevisitRpc: (() => void) | undefined;
   const revisitGate = new Promise<void>((resolve) => {
     releaseRevisitRpc = resolve;
@@ -152,9 +154,9 @@ test("navigates immediately to skeletons without waiting on auth or RPCs", async
     await route.continue();
   });
 
-  await nav.getByRole("link", { name: "Customers" }).click();
-  await expect(page).toHaveURL(/\/customers$/);
-  await expect(page.getByRole("table").or(page.getByText("No customers yet"))).toBeVisible();
+  await nav.getByRole("link", { name: "Suppliers" }).click();
+  await expect(page).toHaveURL(/\/suppliers$/);
+  await expect(page.getByRole("table").or(page.getByText("No suppliers yet"))).toBeVisible();
   await expect(page.locator('[aria-busy="true"]')).toHaveCount(0);
   expect(serverFnRequests).toEqual([]);
 

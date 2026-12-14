@@ -256,6 +256,17 @@ current version names it in `dieRef` or `printRef`.
 | `createTooling`, `updateTooling` | Add a die or plate; change its details, location or condition (puts a retired tool back in use). |
 | `retireTooling` | Retire a tool, with the reason. Its number can then be used again. |
 
+### Overview figures: `SummaryRpcs`
+
+Counts and totals the dashboard, the order book and the invoice register show, worked out by
+the database so those screens don't list every order or invoice to add them up in the browser.
+
+| RPC | What |
+| --- | --- |
+| `orderBookSummary` | Orders and intake value by month, the open book (orders, value to despatch, customers), late orders (the oldest named), orders due within a week, overdue lines. |
+| `invoiceSummary` | Invoiced and credited goods by month, last month to the same day, the issue and posting queues, this month by document type, top customers. |
+| `invoiceRegister` | The register in one unpaged call: documents dated from a day on, plus older ones still to issue or post. |
+
 ## Left for later
 
 What Phase 1 does not build, and why. Each needs the owner's answers in the open questions of

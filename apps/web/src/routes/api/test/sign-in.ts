@@ -1,4 +1,4 @@
-import { env } from "cloudflare:workers";
+import { env, waitUntil } from "cloudflare:workers";
 import { isStaffEmail } from "@rl-one/domain";
 import { createFileRoute } from "@tanstack/react-router";
 import { betterAuth } from "better-auth";
@@ -48,36 +48,44 @@ export const Route = createFileRoute("/api/test/sign-in")({
         if (!isStaffEmail(email)) return new Response("Staff emails only", { status: 403 });
 
         const pool = new Pool({ connectionString: env.HYPERDRIVE.connectionString, max: 2 });
-        const auth = betterAuth({
-          ...authOptions({
-            pool,
-            secret: env.BETTER_AUTH_SECRET,
-            baseURL: env.BETTER_AUTH_URL || undefined,
-            microsoft: undefined,
-          }),
-          plugins: [testUtils()],
-        });
-        const ctx = await auth.$context;
-        const existing = await ctx.internalAdapter.findUserByEmail(email);
-        const user =
-          existing?.user ??
-          (await ctx.test.saveUser(
-            ctx.test.createUser({ email, name: email.split("@")[0] ?? email, emailVerified: true }),
-          ));
-        const { cookies } = await ctx.test.login({ userId: user.id });
+        try {
+          const auth = betterAuth({
+            ...authOptions({
+              pool,
+              secret: env.BETTER_AUTH_SECRET,
+              baseURL: env.BETTER_AUTH_URL || undefined,
+              microsoft: undefined,
+            }),
+            plugins: [testUtils()],
+          });
+          const ctx = await auth.$context;
+          const existing = await ctx.internalAdapter.findUserByEmail(email);
+          const user =
+            existing?.user ??
+            (await ctx.test.saveUser(
+              ctx.test.createUser({
+                email,
+                name: email.split("@")[0] ?? email,
+                emailVerified: true,
+              }),
+            ));
+          const { cookies } = await ctx.test.login({ userId: user.id });
 
-        const headers = new Headers({ "content-type": "application/json" });
-        for (const c of cookies) {
-          const parts = [
-            `${c.name}=${c.value}`,
-            `Path=${c.path || "/"}`,
-            "HttpOnly",
-            "SameSite=Lax",
-          ];
-          if (new URL(request.url).protocol === "https:") parts.push("Secure");
-          headers.append("set-cookie", parts.join("; "));
+          const headers = new Headers({ "content-type": "application/json" });
+          for (const c of cookies) {
+            const parts = [
+              `${c.name}=${c.value}`,
+              `Path=${c.path || "/"}`,
+              "HttpOnly",
+              "SameSite=Lax",
+            ];
+            if (new URL(request.url).protocol === "https:") parts.push("Secure");
+            headers.append("set-cookie", parts.join("; "));
+          }
+          return new Response(JSON.stringify({ id: user.id, email: user.email }), { headers });
+        } finally {
+          waitUntil(pool.end().catch(() => undefined));
         }
-        return new Response(JSON.stringify({ id: user.id, email: user.email }), { headers });
       },
     },
   },

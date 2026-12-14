@@ -1,7 +1,11 @@
 import { RlOneRpcs } from "@rl-one/domain";
+import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as FetchHttpClient from "effect/http/FetchHttpClient";
 import * as Layer from "effect/Layer";
+import * as Option from "effect/Option";
+import type * as AsyncResult from "effect/reactivity/AsyncResult";
+import * as Atom from "effect/reactivity/Atom";
 import * as AtomRpc from "effect/reactivity/AtomRpc";
 import { RpcClient, RpcSerialization } from "effect/rpc";
 import { handleUnauthorizedSession } from "@/lib/session-cache";
@@ -12,6 +16,34 @@ import { handleUnauthorizedSession } from "@/lib/session-cache";
  * background (stale-while-revalidate).
  */
 const DEFAULT_QUERY_TTL = "5 minutes" as const;
+
+/**
+ * How long a result counts as fresh: mounting a screen again within this time shows the
+ * cached result without asking the server. Other people's changes show up after this.
+ */
+const DEFAULT_STALE_MS = 30_000;
+
+/** Setup tables and code lists change rarely, so screens reuse them for longer. */
+const REFERENCE_STALE_MS = 5 * 60_000;
+const referenceTags: ReadonlySet<string> = new Set([
+  "listReferenceCodes",
+  "listNumberSequences",
+  "listFlutes",
+  "listStyles",
+  "listMachines",
+  "listMaterials",
+  "listCalendarDays",
+  "getQuotingSetup",
+]);
+
+/**
+ * When the last write from this browser finished. A result fetched before it is stale
+ * whatever its age: mutations refresh the queries they name with `reactivityKeys`, but a
+ * write often changes other screens too (a despatch raises an invoice and moves stock), so
+ * those refetch the next time they mount. Users always see their own changes.
+ */
+let lastWriteAt = 0;
+const mutationTags = new Set<string>();
 
 const isUnauthorizedError = (error: unknown): boolean =>
   typeof error === "object" &&
@@ -24,12 +56,80 @@ const makeRlOneRpcClient = RpcClient.make(RlOneRpcs, { flatten: true }).pipe(
     (client) =>
       ((tag, payload, options) => {
         const result = client(tag, payload, options) as Effect.Effect<unknown, unknown>;
-        return Effect.tapError(result, (error) =>
+        const call = Effect.tapError(result, (error) =>
           isUnauthorizedError(error) ? Effect.sync(handleUnauthorizedSession) : Effect.void,
         );
+        return mutationTags.has(tag)
+          ? Effect.ensuring(
+              call,
+              Effect.sync(() => {
+                lastWriteAt = Date.now();
+              }),
+            )
+          : call;
       }) as typeof client,
   ),
 );
+
+/** When `result` was fetched; undefined before its first success. */
+const fetchedAt = (result: AsyncResult.AsyncResult<unknown, unknown>): number | undefined => {
+  if (result._tag === "Success") return result.timestamp;
+  if (result._tag === "Failure") return Option.getOrUndefined(result.previousSuccess)?.timestamp;
+  return undefined;
+};
+
+const isStale = (result: AsyncResult.AsyncResult<unknown, unknown>, staleMs: number) => {
+  if (result.waiting) return false;
+  const at = fetchedAt(result);
+  if (at === undefined) return result._tag !== "Initial";
+  return at < lastWriteAt || Date.now() - at >= staleMs;
+};
+
+/**
+ * Stale-while-revalidate over a retained query atom, like `Atom.swr`, but also stale after
+ * any write (see `lastWriteAt`). Mounting shows the cached result at once and refetches in
+ * the background when it is stale.
+ */
+const revalidating = <A extends Atom.Atom<AsyncResult.AsyncResult<unknown, unknown>>>(
+  source: A,
+  staleMs: number,
+): A =>
+  Atom.transform(
+    source,
+    (get) => {
+      get.subscribe(source, (value) => get.setSelf(value));
+      const current = get.once(source);
+      if (isStale(current, staleMs)) {
+        let active = true;
+        get.addFinalizer(() => {
+          active = false;
+        });
+        setTimeout(() => {
+          if (active && isStale(get.once(source), staleMs)) get.refresh(source);
+        }, 0);
+      }
+      return current;
+    },
+    { initialValueTarget: source },
+  ) as unknown as A;
+
+/** One wrapper per retained query atom and stale time, so equal queries share an atom. */
+const wrappers = new WeakMap<object, Map<number, unknown>>();
+const revalidatingOnce = <A extends Atom.Atom<AsyncResult.AsyncResult<unknown, unknown>>>(
+  source: A,
+  staleMs: number,
+): A => {
+  let byStaleTime = wrappers.get(source);
+  if (!byStaleTime) {
+    byStaleTime = new Map();
+    wrappers.set(source, byStaleTime);
+  }
+  const existing = byStaleTime.get(staleMs) as A | undefined;
+  if (existing) return existing;
+  const wrapper = revalidating(source, staleMs);
+  byStaleTime.set(staleMs, wrapper);
+  return wrapper;
+};
 
 const RlOneClientBase = AtomRpc.Service<RlOneClient>()("RlOneClient", {
   group: RlOneRpcs,
@@ -47,16 +147,30 @@ const RlOneClientBase = AtomRpc.Service<RlOneClient>()("RlOneClient", {
  * `RlOneClient.query(tag, payload, options)` can be called during render: atoms
  * are cached by a structurally equal key, so the same filters give the same
  * atom. By default, queries retain their last value for 5 minutes across route
- * transitions and silently revalidate in the background (`staleTime: 0`) when
- * mounted again.
+ * transitions. Mounted again, they show it at once and refetch in the background when
+ * it is older than 30 seconds (5 minutes for setup tables) or older than the last write
+ * made in this browser. Pass `staleTime` to choose another freshness.
  */
 export class RlOneClient extends RlOneClientBase {
-  static override readonly query: typeof RlOneClientBase.query = (tag, payload, options) =>
-    RlOneClientBase.query(tag, payload, {
+  static override readonly query: typeof RlOneClientBase.query = (tag, payload, options) => {
+    const source = RlOneClientBase.query(tag, payload, {
       ...options,
       timeToLive: options?.timeToLive ?? DEFAULT_QUERY_TTL,
-      staleTime: options?.staleTime ?? (options?.timeToLive === undefined ? 0 : undefined),
+      staleTime: undefined,
     });
+    const staleMs =
+      options?.staleTime !== undefined
+        ? Duration.toMillis(Duration.fromInputUnsafe(options.staleTime))
+        : referenceTags.has(tag)
+          ? REFERENCE_STALE_MS
+          : DEFAULT_STALE_MS;
+    return revalidatingOnce(source, staleMs) as typeof source;
+  };
+
+  static override readonly mutation: typeof RlOneClientBase.mutation = (tag) => {
+    mutationTags.add(tag);
+    return RlOneClientBase.mutation(tag);
+  };
 }
 
 /**
