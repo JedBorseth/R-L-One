@@ -43,7 +43,7 @@ import { invoiceRegisterAtom, invoiceSummaryAtom } from "@/rpc/invoices";
 /**
  * The invoice register (invoice enquiry, invoices awaiting issue and invoices not yet
  * posted): headline figures, invoiced value by month, and the list with
- * the issue → Sage posting hand-off. `?invoice=` opens one document in a side sheet.
+ * the issue → QuickBooks posting hand-off. `?invoice=` opens one document in a side sheet.
  */
 
 const views = ["all", "issue", "post", "posted"] as const;
@@ -89,7 +89,7 @@ function InvoicesPage() {
     <Page>
       <PageHeader
         title="Invoices"
-        description="Invoices and credit notes, and what accounting still has to issue or post to Sage."
+        description="Invoices and credit notes, and what accounting still has to issue or post to QuickBooks."
         actions={
           <Button onClick={() => setCreating(true)}>
             <FilePlusIcon />
@@ -236,7 +236,7 @@ function StatTiles({ stats, today }: { readonly stats: InvoiceStats; readonly to
         }
       />
       <StatCard
-        label="Awaiting Sage posting"
+        label="Awaiting QuickBooks posting"
         icon={BookCheckIcon}
         value={formatInteger(stats.awaitingPosting.count)}
         footer={
@@ -517,7 +517,7 @@ function RegisterTable({
                   : view === "issue"
                     ? "Nothing waiting to issue"
                     : view === "post"
-                      ? "Nothing waiting for Sage"
+                      ? "Nothing waiting for QuickBooks"
                       : "No invoices match"
             }
             description={

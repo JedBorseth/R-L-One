@@ -201,7 +201,7 @@ function InvoiceView({
 
         <p className="text-muted-foreground mt-auto flex items-start gap-2 border-t pt-4 text-xs">
           <LockIcon className="mt-px size-3.5 shrink-0" />
-          Accounting prints and sends invoices, then posts them to Sage.
+          Accounting prints and sends invoices, then posts them to QuickBooks.
         </p>
       </div>
 
@@ -436,7 +436,7 @@ function Timeline({ invoice }: { readonly invoice: InvoiceDetail }) {
       : [
           {
             key: "posted",
-            label: "Posted to Sage",
+            label: "Posted to QuickBooks",
             icon: BookCheckIcon,
             at: invoice.postedAt,
             detail: invoice.postingRef ? `Ref ${invoice.postingRef}` : undefined,

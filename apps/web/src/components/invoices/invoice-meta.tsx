@@ -14,8 +14,8 @@ export const statusMeta: Record<InvoiceStatus, { label: string; tone: Tone; hint
     tone: "warning",
     hint: "Raised, not yet issued by accounting",
   },
-  issued: { label: "Issued", tone: "info", hint: "Issued, waiting to be posted to Sage" },
-  posted: { label: "Posted", tone: "success", hint: "Posted to Sage" },
+  issued: { label: "Issued", tone: "info", hint: "Issued, waiting to be posted to QuickBooks" },
+  posted: { label: "Posted", tone: "success", hint: "Posted to QuickBooks" },
   void: { label: "Void", tone: "neutral", hint: "Cancelled before it was issued" },
 };
 

@@ -140,7 +140,7 @@ moved into the task's notes. Migrations `20261213000400_customer_activities.sql`
 
 ## Invoices are issued, not printed
 
-**OrderlineBOX** moves an invoice from "awaiting print" to "printed" to "posted" (to Sage).
+**OrderlineBOX** moves an invoice from "awaiting print" to "printed" to "posted" (to Sage; RL Packaging keys invoices into QuickBooks Online by hand instead).
 
 **RL One** calls the states pending, issued and posted, and the RPC `issueInvoices` (was
 `markInvoicesPrinted`); `issuedAt` replaces `printedAt`. A pending invoice can be voided (manual

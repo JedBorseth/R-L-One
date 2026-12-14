@@ -46,7 +46,7 @@ const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? o
 
 /**
  * A floating bar for the selected rows (Linear-style), with the two hand-off steps
- * accounting takes: issue, then mark posted to Sage. Each asks first.
+ * accounting takes: issue, then mark posted to QuickBooks. Each asks first.
  */
 export function InvoiceBatchBar({
   selected,
@@ -164,7 +164,7 @@ export function ConfirmBatchDialog({
     if (Exit.isSuccess(exit)) {
       toast.success(
         action === "post"
-          ? `${plural(rows.length, "document")} marked posted to Sage`
+          ? `${plural(rows.length, "document")} marked posted to QuickBooks`
           : `${plural(rows.length, "document")} issued`,
       );
       setPostingRef("");
@@ -183,13 +183,13 @@ export function ConfirmBatchDialog({
         <DialogHeader>
           <DialogTitle>
             {post
-              ? `Mark ${plural(rows.length, "document")} posted to Sage?`
+              ? `Mark ${plural(rows.length, "document")} posted to QuickBooks?`
               : `Issue ${plural(rows.length, "document")}?`}
           </DialogTitle>
           <DialogDescription>
             {post
-              ? "Record that accounting has posted these to Sage. They leave the posting queue; this cannot be undone here."
-              : "Record that accounting has issued these. They become final (only a credit note changes them) and move to the Sage posting queue."}
+              ? "Record that accounting has posted these to QuickBooks. They leave the posting queue; this cannot be undone here."
+              : "Record that accounting has issued these. They become final (only a credit note changes them) and move to the QuickBooks posting queue."}
           </DialogDescription>
         </DialogHeader>
 
@@ -216,12 +216,12 @@ export function ConfirmBatchDialog({
 
         {post && (
           <div className="grid gap-2">
-            <Label htmlFor="posting-ref">Sage batch reference</Label>
+            <Label htmlFor="posting-ref">QuickBooks reference</Label>
             <Input
               id="posting-ref"
               value={postingRef}
               onChange={(e) => setPostingRef(e.target.value)}
-              placeholder="Optional, e.g. the Sage batch number"
+              placeholder="Optional, e.g. the QuickBooks batch or journal number"
               autoComplete="off"
             />
           </div>

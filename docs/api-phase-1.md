@@ -342,8 +342,10 @@ the functional specs, or depends on something Phase 1 lays down.
   vehicles, zones, delivery and collection trips. The owner wants it; it is off today.
 - **Draft despatch** (`PCKt027`/`PCKt028`), **balance list** (`PCKt031`), despatch charges by
   delivery code or zone.
-- **Accounting integration** (`SAGESOPs001`, `SAGESOPs008`, `PCKm008`, `PCKs013`): which
-  accounting system and file format is still open; `markInvoicesPosted` records the hand-off.
+- **Accounting integration** (`SAGESOPs001`, `SAGESOPs008`, `PCKm008`, `PCKs013`): accounting
+  runs on QuickBooks Online and invoices are keyed into it by hand today (go-live questionnaire
+  A1, A2); what RL One sends to QuickBooks and reads back is still open (A3, A4).
+  `markInvoicesPosted` records the hand-off.
   Customer balances from accounting, automatic credit control.
 - **Accounting calendar and period end** (`UTLm009`, `SOPe010`), **credit-check override**
   (`PCKs017`), amending issued invoices (`PCKs025`).
