@@ -17,6 +17,7 @@ import {
   JOB_TITLES,
   LAST_NAMES,
   laterDay,
+  machineCrews,
   machines,
   makeRandom,
   marketSeason,
@@ -180,9 +181,11 @@ export const loadSeed = Effect.gen(function* () {
       Effect.orDie,
     )).map((row) => row.id),
   );
+  // Upsert, so a database that already has the machines gets their current settings.
   for (const m of machines) {
-    if (existingMachines.has(m.code)) continue;
-    yield* client.createMachine({ ...m, capabilities: [...m.capabilities] });
+    const input = { ...m, capabilities: [...m.capabilities] };
+    if (existingMachines.has(m.code)) yield* client.updateMachine(input);
+    else yield* client.createMachine(input);
   }
 
   const styleIds = new Map<StyleKey, number>();
@@ -451,18 +454,7 @@ export const loadSeed = Effect.gen(function* () {
       const supplierCode = random.pick(material.suppliers);
       const supplierMaterial = supplierMaterials.get(`${material.grade}|${supplierCode}`)!;
       const [l, w, d] = product.size;
-      const [blankLength, blankWidth] =
-        product.style === "PAD_C"
-          ? [l, w]
-          : product.style === "MAIL_E"
-            ? [l + 4 * d + 1, 2 * w + 3 * d]
-            : product.style === "TRAY_B"
-              ? [l + 2 * d + 1, w + 2 * d + 1]
-              : product.style === "FOL_C"
-                ? [2 * l + 2 * w + 1.25, d + 2 * w]
-                : product.style === "CRASH_B"
-                  ? [2 * l + 2 * w + 1.25, d + 1.5 * w]
-                  : [2 * l + 2 * w + 1.25, w + d + 0.25];
+      const [blankLength, blankWidth] = style.blank(l, w, d);
       const boardIndex = stockBoards.findIndex(
         (b) => b.grade === material.grade && blankWidth <= b.deckle && blankLength <= b.chop,
       );
@@ -476,8 +468,8 @@ export const loadSeed = Effect.gen(function* () {
           1000 /
           (outDeckle * outChop)
         : (blankArea * supplierMaterial.price) / 1000;
-      const printed = product.style !== "PAD_C" && random.chance(0.65);
-      const colours = printed ? random.int(1, 3) : 0;
+      const printed = style.maxColours > 0 && random.chance(style.printChance);
+      const colours = printed ? random.int(1, style.maxColours) : 0;
       const convertEach =
         0.05 + 0.035 * style.route.length + colours * 0.015 + (style.dieCut ? 0.04 : 0);
       const breaks =
@@ -504,7 +496,7 @@ export const loadSeed = Effect.gen(function* () {
         width16ths: sixteenths(w),
         depth16ths: sixteenths(d),
         joint: style.twoDimensional ? "none" : "internal",
-        closure: product.style === "RSC_BC" ? "stitch" : style.flapRequired ? "glue" : "none",
+        closure: style.closure,
         glueFlap16ths: style.flapRequired ? flute.glueFlap16ths : 0,
         numberOutDeckle: outDeckle,
         numberOutChop: outChop,
@@ -515,7 +507,7 @@ export const loadSeed = Effect.gen(function* () {
           : { supplierMaterialId: supplierMaterial.id }),
         blankWidth16ths: sixteenths(blankWidth),
         blankLength16ths: sixteenths(blankLength),
-        ...(product.style.startsWith("RSC") ? rscScores(l, w, d, blankWidth, blankLength) : {}),
+        ...(style.slotted ? rscScores(l, w, d, blankWidth, blankLength) : {}),
         printed,
         ...(printed
           ? {
@@ -527,7 +519,7 @@ export const loadSeed = Effect.gen(function* () {
         palletTypeCode: "STD",
         palletQty,
         bundled: true,
-        bundleQty: product.style === "PAD_C" ? 50 : 25,
+        bundleQty: style.twoDimensional ? 50 : 25,
         jobNotes: random.pick([
           "Band in 25s, max pallet height 60in.",
           "Corner boards on every pallet.",
@@ -1408,6 +1400,16 @@ export const loadSeed = Effect.gen(function* () {
           }
         : {}),
     });
+  }
+
+  // ---- crew -------------------------------------------------------------------------
+
+  yield* Effect.log("Machine crews for this week and next");
+  const thisMonday = addDays(today, -((new Date(`${today}T00:00:00Z`).getUTCDay() + 6) % 7));
+  for (const weekOf of [thisMonday, addDays(thisMonday, 7)]) {
+    for (const [machineCode, operatorCodes] of machineCrews) {
+      yield* client.setMachineCrew({ weekOf: iso(weekOf), machineCode, operatorCodes });
+    }
   }
 
   // ---- quoting ------------------------------------------------------------------------
