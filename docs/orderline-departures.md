@@ -724,7 +724,7 @@ progress, shipments and ETA, and no prices; staff can revoke it or give it a las
 
 Why: the owner wants only RL Packaging staff to sign in, and customers to see order status and
 ETAs (go-live questionnaire X4); a full portal is for later (S5). Migration
-`20261219220000_status_links.sql`; `packages/domain/src/StatusLink.ts`.
+`20261220180000_status_links.sql`; `packages/domain/src/StatusLink.ts`.
 
 ## Looked at and kept
 
