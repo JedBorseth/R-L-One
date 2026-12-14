@@ -149,7 +149,14 @@ function useFluteFill(direction: FluteDirection) {
   return { fill: `url(#${id})`, defs, direction };
 }
 
-/** "19 1/8″" with " 486" (mm) after it, centred on (x, y). */
+/**
+ * Size labels on the drawings, in drawing units: large enough to read on a poor printer once
+ * the drawing is scaled into the docket.
+ */
+const DIM_TEXT = 14;
+const DIM_SMALL = 12;
+
+/** "19.125″" with " 486" (mm) after it, centred on (x, y). */
 function Dim({
   x,
   y,
@@ -171,13 +178,13 @@ function Dim({
       y={y}
       textAnchor={anchor}
       dominantBaseline="middle"
-      fontSize={small ? 8.5 : 10}
+      fontSize={small ? DIM_SMALL : DIM_TEXT}
       transform={rotate ? `rotate(-90 ${x} ${y})` : undefined}
       fill={INK}
       {...halo}
     >
       <tspan fontWeight={600}>{inchText(size)}″</tspan>
-      <tspan fill={MUTED} fontSize={small ? 7.5 : 8.5}>
+      <tspan fill={MUTED} fontSize={(small ? DIM_SMALL : DIM_TEXT) * 0.85}>
         {" "}
         {toMm(size)}
       </tspan>
@@ -226,7 +233,7 @@ export function ProductSketch({
   const spanY = Math.max(...ys) - minY;
   const drawW = 150;
   const scale = drawW / spanX;
-  const pad = { left: 72, right: 44, top: 8, bottom: 24 };
+  const pad = { left: 96, right: 64, top: 8, bottom: 30 };
   const width = drawW + pad.left + pad.right;
   const height = spanY * scale + pad.top + pad.bottom;
   const pt = (x: number, y: number, z: number) => {
@@ -369,13 +376,13 @@ export function ProductSketch({
       )}
       {/* Length along the front-left bottom edge, width along the front-right, depth up the left. */}
       <Dim
-        x={(frontLeft[0] + front[0]) / 2 - 10}
-        y={(frontLeft[1] + front[1]) / 2 + 14}
+        x={(frontLeft[0] + front[0]) / 2 - 14}
+        y={(frontLeft[1] + front[1]) / 2 + 18}
         size={sheet.length16ths}
       />
       <Dim
-        x={(front[0] + frontRight[0]) / 2 + 10}
-        y={(front[1] + frontRight[1]) / 2 + 14}
+        x={(front[0] + frontRight[0]) / 2 + 14}
+        y={(front[1] + frontRight[1]) / 2 + 18}
         size={sheet.width16ths}
       />
       <Dim
@@ -506,8 +513,8 @@ const cutStyle = { stroke: INK, strokeWidth: 1.4 } as const;
 function OverallDims({ p, w, h }: { readonly p: Plan; readonly w: number; readonly h: number }) {
   return (
     <>
-      <Dim x={p.x0 + (w * p.k) / 2} y={p.y0 + h * p.k + 13} size={w} />
-      <Dim x={p.x0 - 12} y={p.y0 + (h * p.k) / 2} size={h} rotate />
+      <Dim x={p.x0 + (w * p.k) / 2} y={p.y0 + h * p.k + 16} size={w} />
+      <Dim x={p.x0 - 15} y={p.y0 + (h * p.k) / 2} size={h} rotate />
     </>
   );
 }
@@ -533,10 +540,10 @@ function PartLabels({
         at += part;
         const room = part * p.k;
         if (side === "top") {
-          if (room < 34) return null;
-          return <Dim key={i} x={p.x0 + mid * p.k} y={p.y0 - 9} size={part} small={room < 56} />;
+          if (room < 48) return null;
+          return <Dim key={i} x={p.x0 + mid * p.k} y={p.y0 - 11} size={part} small={room < 84} />;
         }
-        if (room < 11) return null;
+        if (room < 14) return null;
         return (
           <Dim
             key={i}
@@ -555,7 +562,8 @@ function PartLabels({
 /**
  * A slotted box's blank as it leaves the flexo folder-gluer: the glue flap and four panels
  * along its length (cross scores), flap, depth and flap across its width (mill scores),
- * with a slot down each flap between panels.
+ * with a slot down each flap between panels. It is drawn turned half a turn, printed side
+ * still up, so the glue flap is on the right and the panels and flaps read in reverse.
  */
 export function SlottedBlank({ sheet }: { readonly sheet: JobSheet }) {
   const flute = useFluteFill("vertical");
@@ -564,9 +572,10 @@ export function SlottedBlank({ sheet }: { readonly sheet: JobSheet }) {
   const cross = usableParts(sheet.crossScores16ths, bl);
   const mill = usableParts(sheet.millScores16ths, bw);
   if (cross.length < 2 || mill.length !== 3) return <PlainBlank sheet={sheet} />;
-  const p = plan(bl, bw, { left: 24, right: 66, top: 18, bottom: 22 });
-  const X = (v: number) => p.x0 + v * p.k;
-  const Y = (v: number) => p.y0 + v * p.k;
+  const p = plan(bl, bw, { left: 32, right: 92, top: 24, bottom: 28 });
+  // Drawn turned half a turn, printed side still up, so the glue flap is on the right.
+  const X = (v: number) => p.x0 + (bl - v) * p.k;
+  const Y = (v: number) => p.y0 + (bw - v) * p.k;
   // Glue flap, then four panels: the first part is the glue flap when it is narrower than
   // every panel.
   const glue = cross.length === 5 && (cross[0] ?? 0) < Math.min(...cross.slice(1));
@@ -606,7 +615,7 @@ export function SlottedBlank({ sheet }: { readonly sheet: JobSheet }) {
         fill={flute.fill}
         {...cutStyle}
       />
-      <PrintedMark sheet={sheet} x={X(g)} y={Y(m1)} w={(bl - g) * p.k} h={(m2 - m1) * p.k} />
+      <PrintedMark sheet={sheet} x={X(bl)} y={Y(m2)} w={(bl - g) * p.k} h={(m2 - m1) * p.k} />
       {/* Mill scores across the panels; cross scores down the body. */}
       {[m1, m2].map((y) => (
         <line key={`m${y}`} x1={X(g)} x2={X(bl)} y1={Y(y)} y2={Y(y)} {...scoreStyle} />
@@ -617,7 +626,7 @@ export function SlottedBlank({ sheet }: { readonly sheet: JobSheet }) {
           <line x1={X(x)} x2={X(x)} y1={Y(m1)} y2={Y(m2)} {...scoreStyle} />
           <rect
             x={X(x) - slot / 2}
-            y={Y(0)}
+            y={Y(m1)}
             width={slot}
             height={m1 * p.k}
             fill={PAPER}
@@ -626,7 +635,7 @@ export function SlottedBlank({ sheet }: { readonly sheet: JobSheet }) {
           />
           <rect
             x={X(x) - slot / 2}
-            y={Y(m2)}
+            y={Y(bw)}
             width={slot}
             height={(bw - m2) * p.k}
             fill={PAPER}
@@ -635,8 +644,9 @@ export function SlottedBlank({ sheet }: { readonly sheet: JobSheet }) {
           />
         </g>
       ))}
-      <PartLabels p={p} parts={cross} side="top" along={bl} />
-      <PartLabels p={p} parts={mill} side="right" along={bl} />
+      {/* Labelled as drawn: left to right, top to bottom. */}
+      <PartLabels p={p} parts={[...cross].reverse()} side="top" along={bl} />
+      <PartLabels p={p} parts={[...mill].reverse()} side="right" along={bl} />
       <OverallDims p={p} w={bl} h={bw} />
     </Figure>
   );
@@ -652,7 +662,7 @@ export function TrayBlank({ sheet }: { readonly sheet: JobSheet }) {
   if (sheet.length16ths <= 0 || sheet.width16ths <= 0 || dx <= 0 || dy <= 0) {
     return <DieCutBlank sheet={sheet} />;
   }
-  const p = plan(bl, bw, { left: 24, right: 12, top: 10, bottom: 22 }, 360, 170);
+  const p = plan(bl, bw, { left: 32, right: 12, top: 10, bottom: 28 }, 360, 170);
   const X = (v: number) => p.x0 + v * p.k;
   const Y = (v: number) => p.y0 + v * p.k;
   const corners = [
@@ -670,7 +680,8 @@ export function TrayBlank({ sheet }: { readonly sheet: JobSheet }) {
     >
       {flute.defs}
       <rect x={X(0)} y={Y(0)} width={bl * p.k} height={bw * p.k} fill={flute.fill} {...cutStyle} />
-      <PrintedMark sheet={sheet} x={X(0)} y={Y(0)} w={bl * p.k} h={bw * p.k} />
+      {/* PRINTED along the near wall, clear of the floor's labels. */}
+      <PrintedMark sheet={sheet} x={X(dx)} y={Y(bw - dy)} w={(bl - 2 * dx) * p.k} h={dy * p.k} />
       {[dx, bl - dx].map((x) => (
         <line key={`x${x}`} x1={X(x)} x2={X(x)} y1={Y(0)} y2={Y(bw)} {...scoreStyle} />
       ))}
@@ -692,10 +703,24 @@ export function TrayBlank({ sheet }: { readonly sheet: JobSheet }) {
           />
         );
       })}
-      <text x={X(bl / 2)} y={Y(bw / 2) - 7} textAnchor="middle" fontSize={9} fill={MUTED} {...halo}>
+      <text
+        x={X(bl / 2)}
+        y={Y(bw / 2) - 9}
+        textAnchor="middle"
+        fontSize={DIM_SMALL}
+        fill={MUTED}
+        {...halo}
+      >
         Floor
       </text>
-      <text x={X(bl / 2)} y={Y(bw / 2) + 7} textAnchor="middle" fontSize={10} fill={INK} {...halo}>
+      <text
+        x={X(bl / 2)}
+        y={Y(bw / 2) + 9}
+        textAnchor="middle"
+        fontSize={DIM_TEXT}
+        fill={INK}
+        {...halo}
+      >
         <tspan fontWeight={600}>
           {inchText(sheet.length16ths)}″ × {inchText(sheet.width16ths)}″
         </tspan>
@@ -712,7 +737,7 @@ export function DieCutBlank({ sheet }: { readonly sheet: JobSheet }) {
   const bl = sheet.blankLength16ths;
   const bw = sheet.blankWidth16ths;
   if (bl <= 0 || bw <= 0) return null;
-  const p = plan(bl, bw, { left: 24, right: 12, top: 10, bottom: 22 }, 360, 170);
+  const p = plan(bl, bw, { left: 32, right: 12, top: 10, bottom: 28 }, 360, 170);
   const inset = Math.min(bl, bw) * 0.12 * p.k;
   return (
     <Figure caption="Die-cut blank" width={p.width} height={p.height} flute={flute.direction}>
@@ -751,7 +776,7 @@ export function PlainBlank({ sheet }: { readonly sheet: JobSheet }) {
   const bl = sheet.blankLength16ths;
   const bw = sheet.blankWidth16ths;
   if (bl <= 0 || bw <= 0) return null;
-  const p = plan(bl, bw, { left: 24, right: 12, top: 10, bottom: 22 }, 360, 170);
+  const p = plan(bl, bw, { left: 32, right: 12, top: 10, bottom: 28 }, 360, 170);
   return (
     <Figure
       caption={
@@ -782,7 +807,7 @@ export function PadDrawing({ sheet }: { readonly sheet: JobSheet }) {
   const p = plan(
     l,
     w,
-    { left: 24, right: mill.length ? 60 : 12, top: cross.length ? 18 : 10, bottom: 22 },
+    { left: 32, right: mill.length ? 84 : 12, top: cross.length ? 24 : 10, bottom: 28 },
     300,
     160,
   );
@@ -816,7 +841,7 @@ export function PartitionStrip({ sheet }: { readonly sheet: JobSheet }) {
   const h = sheet.width16ths || sheet.blankWidth16ths;
   if (l <= 0 || h <= 0) return null;
   const slots = usableParts(sheet.millScores16ths, l);
-  const p = plan(l, h, { left: 24, right: 12, top: slots.length ? 18 : 10, bottom: 22 }, 460, 110);
+  const p = plan(l, h, { left: 32, right: 12, top: slots.length ? 24 : 10, bottom: 28 }, 460, 110);
   const X = (v: number) => p.x0 + v * p.k;
   const Y = (v: number) => p.y0 + v * p.k;
   const slotW = Math.max(2.5, 3 * p.k);
@@ -863,7 +888,7 @@ export function SheetLayout({ sheet }: { readonly sheet: JobSheet }) {
   const bw = sheet.blankWidth16ths > 0 ? sheet.blankWidth16ths : deckle / across;
   const bl = sheet.blankLength16ths > 0 ? sheet.blankLength16ths : chop / down;
   if (bw * across > deckle + 2 || bl * down > chop + 2) return null;
-  const p = plan(deckle, chop, { left: 24, right: 12, top: 10, bottom: 22 }, 260, 170);
+  const p = plan(deckle, chop, { left: 32, right: 12, top: 10, bottom: 28 }, 260, 170);
   const ox = (deckle - bw * across) / 2;
   const oy = (chop - bl * down) / 2;
   return (

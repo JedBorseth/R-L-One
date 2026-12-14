@@ -61,9 +61,6 @@ const JOB_SHEET_PRINT_CSS = `
 }
 `;
 
-/** Write-in boxes for the pallet counts the floor fills in by hand. */
-const PALLET_BOXES = 8;
-
 export function JobSheetDocument({
   sheet,
   docket = sheet.docketType,
@@ -290,13 +287,18 @@ function SpecFacts({ sheet, docket }: { readonly sheet: JobSheet; readonly docke
       />,
     );
   } else if (docket !== "labour") {
+    // A slotted blank is drawn turned half a turn (glue flap on the right): list its scores
+    // in the order they are drawn, left to right and top to bottom.
+    const asDrawn = shape === "box" && !sheet.dieCut;
+    const mill = asDrawn ? [...sheet.millScores16ths].reverse() : sheet.millScores16ths;
+    const cross = asDrawn ? [...sheet.crossScores16ths].reverse() : sheet.crossScores16ths;
     if (sheet.millScores16ths.length > 0) {
       facts.push(
         <Size
           key="mill"
           label={shape === "box" ? "Mill scores (flap–depth–flap)" : "Scores"}
-          inches={scoresInches(sheet.millScores16ths)}
-          mm={scoresMm(sheet.millScores16ths)}
+          inches={scoresInches(mill)}
+          mm={scoresMm(mill)}
         />,
       );
     }
@@ -305,9 +307,15 @@ function SpecFacts({ sheet, docket }: { readonly sheet: JobSheet; readonly docke
         <Size
           key="cross"
           wide={sheet.crossScores16ths.length > 3}
-          label={shape === "box" ? "Cross scores (glue flap, panels)" : "Cross scores"}
-          inches={scoresInches(sheet.crossScores16ths)}
-          mm={scoresMm(sheet.crossScores16ths)}
+          label={
+            asDrawn
+              ? "Cross scores (panels, glue flap)"
+              : shape === "box"
+                ? "Cross scores (glue flap, panels)"
+                : "Cross scores"
+          }
+          inches={scoresInches(cross)}
+          mm={scoresMm(cross)}
         />,
       );
     }
@@ -491,13 +499,8 @@ function PackingBlock({ sheet }: { readonly sheet: JobSheet }) {
           </Row>
         )}
       </dl>
-      <div className="grid grid-cols-4 gap-1">
-        {Array.from({ length: PALLET_BOXES }, (_, i) => (
-          <div key={i} className="border-border h-5 rounded-sm border px-1 text-[9.5px]">
-            <span className="text-muted-foreground">{i + 1}</span>
-          </div>
-        ))}
-      </div>
+      {/* Room for the floor to write pallet counts in by hand. */}
+      <div className="border-border h-11 rounded-sm border" />
       <div className="grid grid-cols-2 gap-2 text-[11px]">
         <WriteIn label="Total" />
         <WriteIn label="Checked" />

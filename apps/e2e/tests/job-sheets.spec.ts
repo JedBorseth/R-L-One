@@ -25,7 +25,9 @@ test("prints a job sheet in inches and millimetres and records the print", async
   await expect(sheet).toContainText("465 × 318 × 267 mm");
   // Blank and scores.
   await expect(sheet).toContainText("23.5″ × 62.875″");
+  // Mill scores read top to bottom as drawn: the blank is turned, glue flap on the right.
   await expect(sheet).toContainText("6.5 – 10.5 – 6.5″");
+  await expect(sheet).toContainText("Cross scores (panels, glue flap)");
   await expect(sheet).toContainText("165 – 267 – 165 mm");
   await expect(sheet.getByRole("row").filter({ hasText: machineCode })).toContainText(
     "ZZ test press",
