@@ -3,10 +3,14 @@ import {
   InvalidState,
   type IsoDate,
   NotFound,
+  SpecArchiveCandidate,
+  SpecArchivePreview,
   SpecCharge,
   type SpecChargeInput,
   type SpecDesignPatch,
   SpecDetail,
+  SpecEvent,
+  type SpecEventKind,
   SpecQtyBreak,
   type SpecQtyBreakInput,
   SpecRouteOp,
@@ -55,6 +59,18 @@ export interface SpecSizeQuery {
   readonly includeArchived?: boolean;
   readonly limit?: number;
   readonly offset?: number;
+}
+
+/** A bulk-archive cut-off: specs created before it and not ordered since. */
+export interface ArchiveCutOff {
+  readonly notOrderedSince: IsoDate;
+  readonly customerCode?: string;
+}
+
+export interface SpecMove {
+  readonly specNo: number;
+  readonly customerCode: string;
+  readonly reason?: string;
 }
 
 export interface SampleListQuery {
@@ -152,6 +168,27 @@ const VersionRow = Schema.Struct(
   (({ qtyBreaks, route, charges, versions, ...fields }) => fields)(SpecDetail.fields),
 );
 
+const ArchiveRow = Schema.Struct({
+  ...SpecArchiveCandidate.fields,
+  held: Schema.Boolean,
+});
+
+const Holds = Schema.Struct({
+  openLines: Schema.Int,
+  openJobs: Schema.Int,
+  openPurchases: Schema.Int,
+  stock: Schema.Number,
+});
+
+const plural = (n: number, one: string, many = `${one}s`) =>
+  `${n.toLocaleString("en-CA")} ${n === 1 ? one : many}`;
+
+/** "a, b and c". */
+const listing = (items: ReadonlyArray<string>) =>
+  items.length <= 1
+    ? (items[0] ?? "")
+    : `${items.slice(0, -1).join(", ")} and ${items[items.length - 1]}`;
+
 const SizeMatchRow = Schema.Struct({
   ...SpecSummary.fields,
   difference16ths: Schema.Int,
@@ -199,7 +236,18 @@ export class SpecRepo extends Context.Service<
     readonly setStatus: (
       ref: SpecRef & { readonly status: SpecStatus; readonly lostReasonCode?: string },
     ) => Effect.Effect<SpecDetail, NotFound | InvalidState | UnknownReference | ValidationFailed>;
-    readonly archive: (specNo: number, archived: boolean) => Effect.Effect<SpecDetail, NotFound>;
+    readonly move: (
+      input: SpecMove,
+    ) => Effect.Effect<SpecDetail, NotFound | InvalidState | ValidationFailed, CurrentUser>;
+    readonly archive: (
+      specNo: number,
+      archived: boolean,
+    ) => Effect.Effect<SpecDetail, NotFound | InvalidState, CurrentUser>;
+    readonly previewArchive: (cutOff: ArchiveCutOff) => Effect.Effect<SpecArchivePreview>;
+    readonly archiveOld: (
+      cutOff: ArchiveCutOff & { readonly specNos: ReadonlyArray<number> },
+    ) => Effect.Effect<ReadonlyArray<number>, never, CurrentUser>;
+    readonly listEvents: (specNo: number) => Effect.Effect<ReadonlyArray<SpecEvent>, NotFound>;
     readonly listSamples: (query: SampleListQuery) => Effect.Effect<ReadonlyArray<SpecSample>>;
     readonly createSample: (input: SampleRequest) => Effect.Effect<SpecSample, NotFound>;
     readonly replySample: (
@@ -229,6 +277,10 @@ export class SpecRepo extends Context.Service<
       const decodeSamples = decodeRows(SpecSample);
       const decodeIds = decodeRows(Schema.Struct({ id: Schema.Int }));
       const decodeCustomers = decodeRows(Schema.Struct({ customerCode: Schema.String }));
+      const decodeArchiveRows = decodeRows(ArchiveRow);
+      const decodeHolds = decodeRows(Holds);
+      const decodeEvents = decodeRows(SpecEvent);
+      const decodeSpecNos = decodeRows(Schema.Struct({ id: Schema.Int, specNo: Schema.Int }));
 
       const designSelect = sql.literal(selectList("v", designColumns));
       const designColumnList = sql.literal(Object.values(designColumns).join(", "));
@@ -686,6 +738,14 @@ export class SpecRepo extends Context.Service<
               `.pipe(Effect.orDie);
             }
             yield* copyChildren(source.versionId, versionId);
+            yield* recordEvent(spec!.id, "copied_from", {
+              otherSpecId: source.specId,
+              note: `From version ${source.versionNo}`,
+            });
+            yield* recordEvent(source.specId, "copied_to", {
+              otherSpecId: spec!.id,
+              note: `Version ${source.versionNo}`,
+            });
             return versionId;
           }),
         );
@@ -856,12 +916,244 @@ export class SpecRepo extends Context.Service<
         return yield* detail(versionId);
       });
 
-      const archive = Effect.fn("SpecRepo.archive")(function* (specNo: number, archived: boolean) {
-        const found = yield* findVersion({ specNo });
-        yield* sql`UPDATE specs SET archived = ${archived} WHERE id = ${found.specId}`.pipe(
-          Effect.orDie,
+      // -- Clean-up: move, archive, history ---------------------------------------------
+
+      /**
+       * True when spec `s` is in use: an open order line, works order or purchase order
+       * line, or stock, on any version's finished part. Moving or archiving it would strand
+       * them.
+       */
+      const specHeld = sql`
+        EXISTS (
+          SELECT 1 FROM parts hp JOIN spec_versions hv ON hv.id = hp.spec_version_id
+          WHERE hv.spec_id = s.id AND (
+            EXISTS (SELECT 1 FROM sales_order_lines l WHERE l.part_id = hp.id AND l.status = 'open')
+            OR EXISTS (SELECT 1 FROM works_orders w
+                       WHERE w.part_id = hp.id AND w.status IN ('open', 'in_progress'))
+            OR EXISTS (SELECT 1 FROM purchase_order_lines pl
+                       WHERE pl.part_id = hp.id AND pl.status IN ('open', 'part_received'))
+            OR EXISTS (SELECT 1 FROM pallets pa WHERE pa.part_id = hp.id AND pa.quantity > 0)
+          )
+        )
+      `;
+
+      /** What holds a spec in use, in words ("1 open order line and 500 in stock"). */
+      const holdsOf = Effect.fn("SpecRepo.holdsOf")(function* (specId: number) {
+        const [holds] = yield* decodeHolds(sql`
+          WITH p AS (
+            SELECT p.id FROM parts p JOIN spec_versions v ON v.id = p.spec_version_id
+            WHERE v.spec_id = ${specId}
+          )
+          SELECT
+            (SELECT count(*)::int FROM sales_order_lines
+             WHERE part_id IN (SELECT id FROM p) AND status = 'open') AS "openLines",
+            (SELECT count(*)::int FROM works_orders
+             WHERE part_id IN (SELECT id FROM p) AND status IN ('open', 'in_progress')) AS "openJobs",
+            (SELECT count(*)::int FROM purchase_order_lines
+             WHERE part_id IN (SELECT id FROM p) AND status IN ('open', 'part_received'))
+              AS "openPurchases",
+            (SELECT coalesce(sum(quantity), 0)::float8 FROM pallets
+             WHERE part_id IN (SELECT id FROM p) AND quantity > 0) AS stock
+        `);
+        const h = holds!;
+        const reasons: Array<string> = [];
+        if (h.openLines > 0) reasons.push(plural(h.openLines, "open order line"));
+        if (h.openJobs > 0) reasons.push(plural(h.openJobs, "open works order"));
+        if (h.openPurchases > 0) reasons.push(plural(h.openPurchases, "open purchase order line"));
+        if (h.stock > 0) reasons.push(`${h.stock.toLocaleString("en-CA")} in stock`);
+        return listing(reasons);
+      });
+
+      const recordEvent = Effect.fn("SpecRepo.recordEvent")(function* (
+        specId: number,
+        kind: SpecEventKind,
+        fields: {
+          readonly otherSpecId?: number;
+          readonly fromCustomerCode?: string;
+          readonly toCustomerCode?: string;
+          readonly note?: string;
+        } = {},
+      ) {
+        yield* sql`
+          INSERT INTO spec_events ${sql.insert({
+            spec_id: specId,
+            kind,
+            other_spec_id: fields.otherSpecId ?? null,
+            from_customer_code: fields.fromCustomerCode ?? null,
+            to_customer_code: fields.toCustomerCode ?? null,
+            note: fields.note ?? "",
+            created_by: yield* actorId,
+          })}
+        `.pipe(Effect.orDie);
+      });
+
+      const move = Effect.fn("SpecRepo.move")(function* (input: SpecMove) {
+        const versionId = yield* transaction(
+          Effect.gen(function* () {
+            const found = yield* findVersion({ specNo: input.specNo }, true);
+            const key = String(found.specNo);
+            if (found.archived) {
+              return yield* new InvalidState({
+                entity: "Spec",
+                key,
+                message: "The spec is archived; restore it before moving it",
+              });
+            }
+            if (input.customerCode === found.customerCode) {
+              return yield* new ValidationFailed({
+                message: `Spec ${key} already belongs to ${found.customerCode}`,
+              });
+            }
+            yield* requireCustomer(input.customerCode);
+            const holds = yield* holdsOf(found.specId);
+            if (holds) {
+              return yield* new InvalidState({
+                entity: "Spec",
+                key,
+                message: `Spec ${key} has ${holds}; finish, cancel or transfer them before moving it`,
+              });
+            }
+            const parts = sql`
+              SELECT p.id FROM parts p JOIN spec_versions v ON v.id = p.spec_version_id
+              WHERE v.spec_id = ${found.specId}
+            `;
+            yield* sql`
+              UPDATE specs SET customer_code = ${input.customerCode} WHERE id = ${found.specId}
+            `.pipe(Effect.orDie);
+            // The address and contact were the old customer's.
+            yield* sql`
+              UPDATE spec_versions SET delivery_address_id = NULL, contact_id = NULL
+              WHERE spec_id = ${found.specId}
+            `.pipe(Effect.orDie);
+            // The old customer's price lists stay on file but no longer price an order.
+            yield* sql`
+              UPDATE customer_prices SET live = false
+              WHERE customer_code = ${found.customerCode} AND live AND part_id IN (${parts})
+            `.pipe(Effect.orDie);
+            yield* sql`
+              UPDATE parts SET customer_code = ${input.customerCode} WHERE id IN (${parts})
+            `.pipe(Effect.orDie);
+            yield* recordEvent(found.specId, "moved", {
+              fromCustomerCode: found.customerCode,
+              toCustomerCode: input.customerCode,
+              note: input.reason?.trim() ?? "",
+            });
+            return found.versionId;
+          }),
         );
-        return yield* detail(found.versionId);
+        return yield* detail(versionId);
+      });
+
+      const archive = Effect.fn("SpecRepo.archive")(function* (specNo: number, archived: boolean) {
+        const versionId = yield* transaction(
+          Effect.gen(function* () {
+            const found = yield* findVersion({ specNo }, true);
+            if (found.archived === archived) return found.versionId;
+            if (archived) {
+              const holds = yield* holdsOf(found.specId);
+              if (holds) {
+                return yield* new InvalidState({
+                  entity: "Spec",
+                  key: String(specNo),
+                  message: `Spec ${specNo} has ${holds}; it stays current until they are done`,
+                });
+              }
+            }
+            yield* sql`UPDATE specs SET archived = ${archived} WHERE id = ${found.specId}`.pipe(
+              Effect.orDie,
+            );
+            yield* recordEvent(found.specId, archived ? "archived" : "restored");
+            return found.versionId;
+          }),
+        );
+        return yield* detail(versionId);
+      });
+
+      /** Current specs created before the cut-off and not ordered since, with `held`. */
+      const archiveRows = (cutOff: ArchiveCutOff, specNos?: ReadonlyArray<number>) =>
+        decodeArchiveRows(sql`
+          SELECT s.spec_no AS "specNo", v.version_no AS "versionNo",
+                 s.customer_code AS "customerCode", c.name AS "customerName",
+                 v.customer_ref AS "customerRef", v.description, v.status,
+                 s.created_at::date::text AS "createdOn",
+                 o.last_ordered::text AS "lastOrderedOn", ${specHeld} AS held
+          FROM specs s
+          JOIN spec_versions v ON v.spec_id = s.id AND v.version_no = s.latest_version
+          JOIN customers c ON c.code = s.customer_code
+          CROSS JOIN LATERAL (
+            SELECT max(so.order_date) AS last_ordered
+            FROM spec_versions ov
+            JOIN parts op ON op.spec_version_id = ov.id
+            JOIN sales_order_lines ol ON ol.part_id = op.id
+            JOIN sales_orders so ON so.order_no = ol.order_no
+            WHERE ov.spec_id = s.id
+          ) o
+          WHERE ${sql.and([
+            sql`NOT s.archived`,
+            sql`s.created_at::date < ${cutOff.notOrderedSince}::date`,
+            sql`(o.last_ordered IS NULL OR o.last_ordered < ${cutOff.notOrderedSince}::date)`,
+            cutOff.customerCode === undefined
+              ? sql`true`
+              : sql`s.customer_code = ${cutOff.customerCode}`,
+            specNos === undefined ? sql`true` : sql`s.spec_no IN ${sql.in(specNos)}`,
+          ])}
+          ORDER BY s.customer_code, s.spec_no
+        `);
+
+      const previewArchive = Effect.fn("SpecRepo.previewArchive")(function* (
+        cutOff: ArchiveCutOff,
+      ) {
+        const rows = yield* archiveRows(cutOff);
+        return new SpecArchivePreview({
+          candidates: rows
+            .filter((r) => !r.held)
+            .map(({ held: _, ...candidate }) => new SpecArchiveCandidate(candidate)),
+          held: rows.filter((r) => r.held).length,
+        });
+      });
+
+      const archiveOld = Effect.fn("SpecRepo.archiveOld")(function* (
+        cutOff: ArchiveCutOff & { readonly specNos: ReadonlyArray<number> },
+      ) {
+        if (cutOff.specNos.length === 0) return [];
+        return yield* transaction(
+          Effect.gen(function* () {
+            const eligible = (yield* archiveRows(cutOff, cutOff.specNos))
+              .filter((r) => !r.held)
+              .map((r) => r.specNo);
+            if (eligible.length === 0) return [];
+            const archived = yield* decodeSpecNos(sql`
+              UPDATE specs SET archived = true
+              WHERE spec_no IN ${sql.in(eligible)} AND NOT archived
+              RETURNING id, spec_no AS "specNo"
+            `);
+            const createdBy = yield* actorId;
+            const events: Array<Record<string, unknown>> = archived.map((row) => ({
+              spec_id: row.id,
+              kind: "archived",
+              note: `Not ordered since ${cutOff.notOrderedSince}`,
+              created_by: createdBy,
+            }));
+            if (Arr.isReadonlyArrayNonEmpty(events)) {
+              yield* sql`INSERT INTO spec_events ${sql.insert(events)}`.pipe(Effect.orDie);
+            }
+            return archived.map((row) => row.specNo).sort((a, b) => a - b);
+          }),
+        );
+      });
+
+      const listEvents = Effect.fn("SpecRepo.listEvents")(function* (specNo: number) {
+        const found = yield* findVersion({ specNo });
+        return yield* decodeEvents(sql`
+          SELECT e.id, e.kind, e.occurred_at AS "occurredAt", o.spec_no AS "otherSpecNo",
+                 e.from_customer_code AS "fromCustomerCode",
+                 e.to_customer_code AS "toCustomerCode", e.note, u.name AS "byName"
+          FROM spec_events e
+          LEFT JOIN specs o ON o.id = e.other_spec_id
+          LEFT JOIN auth_user u ON u.id = e.created_by
+          WHERE e.spec_id = ${found.specId}
+          ORDER BY e.occurred_at DESC, e.id DESC
+        `);
       });
 
       // -- Samples ----------------------------------------------------------------------
@@ -949,7 +1241,11 @@ export class SpecRepo extends Context.Service<
         setRoute,
         setCharges,
         setStatus,
+        move,
         archive,
+        previewArchive,
+        archiveOld,
+        listEvents,
         listSamples,
         createSample,
         replySample,

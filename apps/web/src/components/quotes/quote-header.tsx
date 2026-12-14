@@ -165,6 +165,7 @@ export function CustomerPicker({
   placeholder = "No customer yet",
   invalid,
   customersOnly = false,
+  noneLabel = "No customer yet",
 }: {
   readonly value: string | null;
   readonly onChange: (code: string | null) => void;
@@ -176,6 +177,8 @@ export function CustomerPicker({
   readonly placeholder?: string | undefined;
   readonly invalid?: boolean | undefined;
   readonly customersOnly?: boolean | undefined;
+  /** The label of the empty choice, when `allowNone`. */
+  readonly noneLabel?: string | undefined;
 }) {
   const [open, setOpen] = useState(false);
   const result = useAtomValue(customerListAtom);
@@ -217,7 +220,7 @@ export function CustomerPicker({
             <CommandGroup>
               {allowNone && (
                 <CommandItem
-                  value="__none no customer"
+                  value={`__none ${noneLabel}`}
                   onSelect={() => {
                     onChange(null);
                     setOpen(false);
@@ -226,7 +229,7 @@ export function CustomerPicker({
                   <CheckIcon
                     className={cn("size-4", value === null ? "opacity-100" : "opacity-0")}
                   />
-                  <span className="text-muted-foreground">No customer yet</span>
+                  <span className="text-muted-foreground">{noneLabel}</span>
                 </CommandItem>
               )}
               {rows.map((c) => (

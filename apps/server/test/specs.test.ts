@@ -40,6 +40,43 @@ const deliveryAddress = (customerCode: string) =>
     return one(rows).id;
   }).pipe(Effect.orDie);
 
+/** An order for a spec version's part, dated `orderDate`, with one line of `status`. */
+const orderFor = (
+  customerCode: string,
+  partId: number,
+  orderDate: string,
+  status: "open" | "complete" = "complete",
+) =>
+  Effect.gen(function* () {
+    const sql = yield* SqlClient.SqlClient;
+    const [order] = yield* sql<{ orderNo: number }>`
+      INSERT INTO sales_orders (order_no, customer_code, order_date, status)
+      VALUES (next_number('sales_order'), ${customerCode}, ${orderDate}::date, ${status})
+      RETURNING order_no AS "orderNo"
+    `;
+    yield* sql`
+      INSERT INTO sales_order_lines (order_no, line_no, part_id, order_type, quantity, price,
+                                     due_on, status)
+      VALUES (${order!.orderNo}, 1, ${partId}, 'sales_only', 500, 2, ${orderDate}::date,
+              ${status})
+    `;
+    return order!.orderNo;
+  }).pipe(Effect.orDie);
+
+/** A free pallet of `quantity` of a part. */
+const stockOf = (partId: number, quantity: number) =>
+  Effect.gen(function* () {
+    const sql = yield* SqlClient.SqlClient;
+    yield* sql`INSERT INTO pallets (part_id, quantity) VALUES (${partId}, ${quantity})`;
+  }).pipe(Effect.orDie);
+
+/** Backdates a spec's creation. */
+const createdOn = (specId: number, date: string) =>
+  Effect.gen(function* () {
+    const sql = yield* SqlClient.SqlClient;
+    yield* sql`UPDATE specs SET created_at = ${date}::date WHERE id = ${specId}`;
+  }).pipe(Effect.orDie);
+
 layer(testLayer(SpecHandlers))("spec RPCs", (it) => {
   it.effect("creates a pending spec with the style's route", () =>
     Effect.gen(function* () {
@@ -371,6 +408,167 @@ layer(testLayer(SpecHandlers))("spec RPCs", (it) => {
         description: "Test RSC",
       });
       expect(cloned.qtyBreaks).toHaveLength(2);
+    }),
+  );
+
+  it.effect("records a copy in both specs' history", () =>
+    Effect.gen(function* () {
+      const rpc = yield* client;
+      const customerCode = yield* fixtures.customer();
+      const otherCustomer = yield* fixtures.customer();
+      const spec = yield* fixtures.spec(customerCode, { status: "live" });
+      const partId = yield* fixtures.finishedPart(spec.specVersionId, customerCode);
+      yield* stockOf(partId, 100);
+
+      const copy = yield* rpc.cloneSpec({ specNo: spec.specNo, customerCode: otherCustomer });
+      expect(copy).toMatchObject({ customerCode: otherCustomer, status: "pending" });
+      const [from] = yield* rpc.listSpecEvents({ specNo: copy.specNo });
+      expect(from).toMatchObject({
+        kind: "copied_from",
+        otherSpecNo: spec.specNo,
+        note: "From version 1",
+        byName: testUser.name,
+      });
+      const [to] = yield* rpc.listSpecEvents({ specNo: spec.specNo });
+      expect(to).toMatchObject({ kind: "copied_to", otherSpecNo: copy.specNo });
+      // Stock and prices stay with the original: the copy has never been ordered.
+      const holds = yield* rpc.archiveSpec({ specNo: copy.specNo, archived: true });
+      expect(holds.archived).toBe(true);
+    }),
+  );
+
+  it.effect("moves a spec to another customer with its parts", () =>
+    Effect.gen(function* () {
+      const rpc = yield* client;
+      const sql = yield* SqlClient.SqlClient;
+      const customerCode = yield* fixtures.customer();
+      const otherCustomer = yield* fixtures.customer();
+      const addressId = yield* deliveryAddress(customerCode);
+      const spec = yield* fixtures.spec(customerCode);
+      yield* sql`UPDATE spec_versions SET delivery_address_id = ${addressId}
+                 WHERE id = ${spec.specVersionId}`;
+      const partId = yield* fixtures.finishedPart(spec.specVersionId, customerCode);
+      yield* orderFor(customerCode, partId, "2026-01-10");
+      const [price] = yield* sql<{ id: number }>`
+        INSERT INTO customer_prices (customer_code, part_id) VALUES (${customerCode}, ${partId})
+        RETURNING id
+      `;
+
+      const same = yield* rpc.moveSpec({ specNo: spec.specNo, customerCode }).pipe(Effect.flip);
+      expect(same._tag).toBe("ValidationFailed");
+      const unknown = yield* rpc
+        .moveSpec({ specNo: spec.specNo, customerCode: zz("X") })
+        .pipe(Effect.flip);
+      expect(unknown._tag).toBe("NotFound");
+
+      const moved = yield* rpc.moveSpec({
+        specNo: spec.specNo,
+        customerCode: otherCustomer,
+        reason: "Account merged",
+      });
+      expect(moved).toMatchObject({ customerCode: otherCustomer, deliveryAddressId: null });
+      const [part] = yield* sql<{ customerCode: string }>`
+        SELECT customer_code AS "customerCode" FROM parts WHERE id = ${partId}
+      `;
+      expect(part!.customerCode).toBe(otherCustomer);
+      const [list] = yield* sql<{ live: boolean }>`
+        SELECT live FROM customer_prices WHERE id = ${price!.id}
+      `;
+      expect(list!.live).toBe(false);
+      const [event] = yield* rpc.listSpecEvents({ specNo: spec.specNo });
+      expect(event).toMatchObject({
+        kind: "moved",
+        fromCustomerCode: customerCode,
+        toCustomerCode: otherCustomer,
+        note: "Account merged",
+      });
+      expect(yield* rpc.listSpecs({ customerCode: otherCustomer })).toHaveLength(1);
+      expect(yield* rpc.listSpecs({ customerCode })).toHaveLength(0);
+    }),
+  );
+
+  it.effect("keeps a spec with open orders or stock where it is", () =>
+    Effect.gen(function* () {
+      const rpc = yield* client;
+      const sql = yield* SqlClient.SqlClient;
+      const customerCode = yield* fixtures.customer();
+      const otherCustomer = yield* fixtures.customer();
+      const spec = yield* fixtures.spec(customerCode);
+      const partId = yield* fixtures.finishedPart(spec.specVersionId, customerCode);
+      const orderNo = yield* orderFor(customerCode, partId, "2026-01-10", "open");
+
+      const move = yield* rpc
+        .moveSpec({ specNo: spec.specNo, customerCode: otherCustomer })
+        .pipe(Effect.flip);
+      expect(move).toMatchObject({ _tag: "InvalidState" });
+      expect(move.message).toContain("1 open order line");
+      const archive = yield* rpc
+        .archiveSpec({ specNo: spec.specNo, archived: true })
+        .pipe(Effect.flip);
+      expect(archive._tag).toBe("InvalidState");
+
+      yield* sql`UPDATE sales_order_lines SET status = 'complete' WHERE order_no = ${orderNo}`;
+      yield* stockOf(partId, 250);
+      const stocked = yield* rpc
+        .moveSpec({ specNo: spec.specNo, customerCode: otherCustomer })
+        .pipe(Effect.flip);
+      expect(stocked.message).toContain("250 in stock");
+      expect((yield* rpc.getSpec({ specNo: spec.specNo })).customerCode).toBe(customerCode);
+      expect(yield* rpc.listSpecEvents({ specNo: spec.specNo })).toHaveLength(0);
+    }),
+  );
+
+  it.effect("archives specs not ordered since a date, after a preview", () =>
+    Effect.gen(function* () {
+      const rpc = yield* client;
+      const customerCode = yield* fixtures.customer();
+      const neverOrdered = yield* fixtures.spec(customerCode, { status: "pending" });
+      const orderedLongAgo = yield* fixtures.spec(customerCode);
+      const orderedLately = yield* fixtures.spec(customerCode);
+      const inStock = yield* fixtures.spec(customerCode);
+      const brandNew = yield* fixtures.spec(customerCode, { status: "pending" });
+      for (const spec of [neverOrdered, orderedLongAgo, orderedLately, inStock]) {
+        yield* createdOn(spec.specId, "2020-03-01");
+      }
+      const oldPart = yield* fixtures.finishedPart(orderedLongAgo.specVersionId, customerCode);
+      yield* orderFor(customerCode, oldPart, "2021-06-15");
+      const recentPart = yield* fixtures.finishedPart(orderedLately.specVersionId, customerCode);
+      yield* orderFor(customerCode, recentPart, "2024-03-01");
+      const stockPart = yield* fixtures.finishedPart(inStock.specVersionId, customerCode);
+      yield* stockOf(stockPart, 40);
+
+      const cutOff = { notOrderedSince: "2023-01-01" as IsoDate, customerCode };
+      const preview = yield* rpc.previewSpecArchive(cutOff);
+      expect(preview.candidates.map((c) => [c.specNo, c.lastOrderedOn])).toEqual([
+        [neverOrdered.specNo, null],
+        [orderedLongAgo.specNo, "2021-06-15"],
+      ]);
+      expect(preview.candidates[0]).toMatchObject({ createdOn: "2020-03-01", status: "pending" });
+      expect(preview.held).toBe(1);
+
+      // Only previewed specs that still qualify are archived.
+      const archived = yield* rpc.archiveOldSpecs({
+        ...cutOff,
+        specNos: [
+          neverOrdered.specNo,
+          orderedLongAgo.specNo,
+          orderedLately.specNo,
+          brandNew.specNo,
+        ],
+      });
+      expect(archived).toEqual([neverOrdered.specNo, orderedLongAgo.specNo]);
+      const current = yield* rpc.listSpecs({ customerCode });
+      expect(current.map((s) => s.specNo).sort()).toEqual(
+        [orderedLately.specNo, inStock.specNo, brandNew.specNo].sort(),
+      );
+      expect(yield* rpc.listSpecs({ customerCode, archived: true })).toHaveLength(2);
+      const [event] = yield* rpc.listSpecEvents({ specNo: neverOrdered.specNo });
+      expect(event).toMatchObject({ kind: "archived", note: "Not ordered since 2023-01-01" });
+      expect((yield* rpc.previewSpecArchive(cutOff)).candidates).toHaveLength(0);
+
+      yield* rpc.archiveSpec({ specNo: neverOrdered.specNo, archived: false });
+      const history = yield* rpc.listSpecEvents({ specNo: neverOrdered.specNo });
+      expect(history.map((e) => e.kind)).toEqual(["restored", "archived"]);
     }),
   );
 

@@ -115,11 +115,14 @@ Old programs: `PCKt001` and its sub-screens (`a`, `d`, `dr`, `dcp`, `f`, `x`, `d
 | `createSpec` | New spec number, version 1, status pending; route copied from the style unless given. |
 | `updateSpecVersion` | Patch design fields of a version. Design, prices, route and charges change only on the latest version while it is pending or unapproved and has no orders; an approved or ordered version is frozen. |
 | `raiseSpecVersion` | Copy the latest version to a new one with a reason (existing orders keep theirs). |
-| `cloneSpec` | New spec from an existing one, optionally for another customer. |
+| `cloneSpec` | New pending spec from a version, for the same or another customer: design, route, breaks and charges, not prices or stock. |
+| `moveSpec` | Move a spec to another customer (`PCKs022`); refused while it has open orders, jobs, purchases or stock. |
 | `setSpecQtyBreaks` | Up to 10 breaks: cost snapshot, markup and approved price (either drives the other). |
 | `setSpecRoute`, `setSpecCharges` | Replace the process route / additional charges of a version. |
 | `setSpecStatus` | Pending, unapproved, approved, live, dead (+ lost reason) with allowed transitions; an ordered version cannot go back to pending or unapproved. |
-| `archiveSpec` | Archive or restore. |
+| `archiveSpec` | Archive or restore; archiving is refused while the spec has open orders, jobs, purchases or stock. |
+| `previewSpecArchive`, `archiveOldSpecs` | Archive specs not ordered since a date, optionally one customer's (`PCKs020`): preview, then archive the previewed list. |
+| `listSpecEvents` | A spec's history of copies, moves, archiving and restoring. |
 | `listSpecSamples`, `createSpecSample`, `replySpecSample` | Sample requests and replies. |
 | `listCustomerPrices`, `setCustomerPriceBands`, `listCustomerPriceHistory` | Per-customer price bands for a part, with a reasoned history. |
 
@@ -288,8 +291,9 @@ the functional specs, or depends on something Phase 1 lays down.
   price audit (`PCKt001c`), deliver-to prices, board special prices, partition calculator,
   supplier quote requests (`PCKt001dq`, `PCKp023`, `PCKp026`), bought-in components on specs
   (`PCKt001db`).
-- **Spec drafts** (suspend/resume of an unsaved working copy) and bulk housekeeping (`PCKs004`
-  delete, `PCKs020` archive by date, `PCKs022` move a spec to another customer).
+- **Spec drafts** (suspend/resume of an unsaved working copy) and `PCKs004` bulk delete
+  (`PCKs020` archive by date and `PCKs022` move a spec to another customer were brought into
+  phase 1 by the owner's go-live answers).
 - **Automatic CRM task on quote** (T1 after 5 days): needs the parameters above.
 
 **Sales**

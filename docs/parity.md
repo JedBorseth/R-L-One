@@ -12,12 +12,12 @@ staff screen), `e2e` (a browser test), `done` (browser-tested with no gaps left)
 | | Programs | Share of in scope |
 | --- | ---: | ---: |
 | In scope (not `wont-build`) | 192 of 192 | |
-| Has an API | 93 | 48% |
-| Has a screen | 90 | 47% |
-| Browser-tested | 83 | 43% |
-| Done | 14 | 7% |
+| Has an API | 95 | 49% |
+| Has a screen | 92 | 48% |
+| Browser-tested | 85 | 44% |
+| Done | 16 | 8% |
 
-Plans: `phase-1` 92, `later` 95, `open` 5, `wont-build` 0.
+Plans: `phase-1` 94, `later` 93, `open` 5, `wont-build` 0.
 
 ## sales
 
@@ -53,7 +53,7 @@ Plans: `phase-1` 92, `later` 95, `open` 5, `wont-build` 0.
 | `PCKm014` | Flutes | `phase-1` | `e2e` | 2 | Flutes have no board flutes 1-3 (`boardflute1..3`).; Flutes have no take-up (`takeup`) or end cell difference from/to (`celldifffrom`/`celldiffto`) for partitions.; A new spec's glue flap is not defaulted from its flute's glue flap. |
 | `PCKm001` | Material Prices | `phase-1` | `e2e` | 5 | Board materials have no board type (single/double/triple wall) and no Contract Prices flag.; Replacing a supplier material's price bands keeps no history of old and new prices (left for later).; A supplier's price for a grade cannot be deleted, only made inactive. |
 | `PCKm011` | Adjust Material Prices | `phase-1` | `e2e` | 4 | Price books hold no minimum deckle or chop, maximum number of scores or minimum gap between scores per grade. |
-| `PCKt001` | Specifications / Archived Specifications | `phase-1` | `e2e` | 22 | Specs can be listed and viewed on screen but not created, edited, versioned, cloned or archived there (API only).; Specs are not costed: no blank size from the style formula, no board cost by area band and exchange rate, no process cost from the route, and no markup to price; staff key in cost snapshots (left for later).; Manual scores per component (`PCKt001ds`, up to three components) are not stored: a spec version has one set of mill and cross scores, set through the API.; Pending specs cannot be ordered: createOrderFromSpec accepts only approved or live specs, while OrderlineBOX refuses only Unapproved ones.; Additional charges carry a single price instead of an amount per quantity break (PCKt001dcp multi-price, which RL uses).; Specs lack hand holes, the second component's blank and number out (`dimwidth2`/`dimlength2`/`nodecal2`), and the packing fields: labels per pallet, straps, max pallet height, overhang, shrink wrap, shroud and Fix Pallet Qty.; Ordering a bought-in spec does not raise its supplier PO (40xxx) in the same transaction, as PCKt001ebp does. |
+| `PCKt001` | Specifications / Archived Specifications | `phase-1` | `e2e` | 26 | Specs can be listed and viewed on screen but not created, edited or versioned there (API only).; Specs are not costed: no blank size from the style formula, no board cost by area band and exchange rate, no process cost from the route, and no markup to price; staff key in cost snapshots (left for later).; Manual scores per component (`PCKt001ds`, up to three components) are not stored: a spec version has one set of mill and cross scores, set through the API.; Pending specs cannot be ordered: createOrderFromSpec accepts only approved or live specs, while OrderlineBOX refuses only Unapproved ones.; Additional charges carry a single price instead of an amount per quantity break (PCKt001dcp multi-price, which RL uses).; Specs lack hand holes, the second component's blank and number out (`dimwidth2`/`dimlength2`/`nodecal2`), and the packing fields: labels per pallet, straps, max pallet height, overhang, shrink wrap, shroud and Fix Pallet Qty.; Ordering a bought-in spec does not raise its supplier PO (40xxx) in the same transaction, as PCKt001ebp does. |
 | `PCKe006` | Specifications By Customer | `phase-1` | `e2e` | 1 | Specs cannot be filtered to stocked only, and the catalogue rows carry no stock quantity. |
 | `PCKe027` | Search Specifications By Size | `phase-1` | `ui` | 1 |  |
 | `PCKe021` | Forme List | `phase-1` | `e2e` | 5 | The list does not show when each die or plate was last used on a job, as the OrderlineBOX list does.; The list does not show the customer, style and board grade of the specs that use each tool, as the OrderlineBOX list does; it links the spec numbers instead. |
@@ -70,8 +70,8 @@ Plans: `phase-1` 92, `later` 95, `open` 5, `wont-build` 0.
 | `PCKs008` | Spec Rate Change | `later` | `none` | 0 | Global price changes and import costs are left for later (docs/api-phase-1.md, Estimating). |
 | `PCKm004` | Selling Prices - Global Change | `phase-1` | `e2e` | 6 | A customer increase cannot be limited by style, product type, stocked or pending specs, or specs raised before a date; customers are picked by hand.; Prospects cannot be included.; Prices change on the customer's approved and live spec versions in place; no new spec version is raised (docs/orderline-departures.md). |
 | `PCKs004` | Delete Specifications | `later` | `none` | 0 | Bulk spec housekeeping is left for later (docs/api-phase-1.md, Estimating). |
-| `PCKs020` | Archive Specifications | `later` | `none` | 0 | Bulk spec housekeeping is left for later (docs/api-phase-1.md, Estimating). |
-| `PCKs022` | Amend Specification Customer | `later` | `none` | 0 | Bulk spec housekeeping is left for later (docs/api-phase-1.md, Estimating). |
+| `PCKs020` | Archive Specifications | `phase-1` | `done` | 4 |  |
+| `PCKs022` | Amend Specification Customer | `phase-1` | `done` | 2 |  |
 
 ## production
 

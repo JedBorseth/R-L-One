@@ -634,11 +634,15 @@
         "updateSpecVersion",
         "raiseSpecVersion",
         "cloneSpec",
+        "moveSpec",
         "setSpecQtyBreaks",
         "setSpecRoute",
         "setSpecCharges",
         "setSpecStatus",
         "archiveSpec",
+        "listSpecEvents",
+        "archiveOldSpecs",
+        "previewSpecArchive",
         "listCustomerPrices",
         "setCustomerPriceBands",
         "listCustomerPriceHistory",
@@ -659,7 +663,7 @@
         "apps/web/src/routes/_staff/customers/$code.tsx"
       ],
       "gaps": [
-        "Specs can be listed and viewed on screen but not created, edited, versioned, cloned or archived there (API only).",
+        "Specs can be listed and viewed on screen but not created, edited or versioned there (API only).",
         "Specs are not costed: no blank size from the style formula, no board cost by area band and exchange rate, no process cost from the route, and no markup to price; staff key in cost snapshots (left for later).",
         "Manual scores per component (`PCKt001ds`, up to three components) are not stored: a spec version has one set of mill and cross scores, set through the API.",
         "Pending specs cannot be ordered: createOrderFromSpec accepts only approved or live specs, while OrderlineBOX refuses only Unapproved ones.",
@@ -667,10 +671,11 @@
         "Specs lack hand holes, the second component's blank and number out (`dimwidth2`/`dimlength2`/`nodecal2`), and the packing fields: labels per pallet, straps, max pallet height, overhang, shrink wrap, shroud and Fix Pallet Qty.",
         "Ordering a bought-in spec does not raise its supplier PO (40xxx) in the same transaction, as PCKt001ebp does."
       ],
-      "notes": "Menu entries Specifications and Archived Specifications. Customer special prices (PCKt001dx/dxa: price bands per customer part, edited on Customer prices and the customer's Prices tab) and Create Order (PCKt001eb) are sub-screens of this program.",
+      "notes": "Menu entries Specifications and Archived Specifications. Customer special prices (PCKt001dx/dxa: price bands per customer part, edited on Customer prices and the customer's Prices tab) and Create Order (PCKt001eb) are sub-screens of this program. Copy to the same or another customer, move to another customer (PCKs022), archive and restore one spec, and bulk archive by date (PCKs020) are on the spec page and the catalogue; each is kept in the spec's history.",
       "e2e": [
         "apps/e2e/tests/specs.spec.ts",
-        "apps/e2e/tests/customer-prices.spec.ts"
+        "apps/e2e/tests/customer-prices.spec.ts",
+        "apps/e2e/tests/spec-cleanup.spec.ts"
       ]
     },
     "PCKe006": {
@@ -2476,13 +2481,35 @@
     },
     "PCKs020": {
       "area": "estimating",
-      "plan": "later",
-      "why": "Bulk spec housekeeping is left for later (docs/api-phase-1.md, Estimating)."
+      "plan": "phase-1",
+      "rpcs": [
+        "previewSpecArchive",
+        "archiveOldSpecs",
+        "archiveSpec",
+        "listSpecs"
+      ],
+      "screens": [
+        "apps/web/src/routes/_staff/specs/index.tsx"
+      ],
+      "e2e": [
+        "apps/e2e/tests/spec-cleanup.spec.ts"
+      ],
+      "notes": "Owner's go-live answer (questionnaire Q12, spec clean-up tools): archive old specs by date. RL One archives any status not ordered since the date (OrderlineBOX: pending only), previews first, keeps specs with open orders or stock current, and restores one by one; see docs/orderline-departures.md (Spec clean-up)."
     },
     "PCKs022": {
       "area": "estimating",
-      "plan": "later",
-      "why": "Bulk spec housekeeping is left for later (docs/api-phase-1.md, Estimating)."
+      "plan": "phase-1",
+      "rpcs": [
+        "moveSpec",
+        "listSpecEvents"
+      ],
+      "screens": [
+        "apps/web/src/routes/_staff/specs/$specNo.tsx"
+      ],
+      "e2e": [
+        "apps/e2e/tests/spec-cleanup.spec.ts"
+      ],
+      "notes": "Owner's go-live answer (questionnaire Q12, spec clean-up tools): move a spec to another customer, and copy one to the same or another customer (cloneSpec, under PCKt001). Refused while the spec has open orders, open jobs, open purchases or stock; see docs/orderline-departures.md (Spec clean-up)."
     },
     "PCKs025": {
       "area": "finance",
