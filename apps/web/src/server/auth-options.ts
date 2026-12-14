@@ -104,7 +104,15 @@ export const authOptions = ({
       },
     },
   },
-  advanced: { database: { generateId: () => crypto.randomUUID() } },
+  advanced: {
+    database: {
+      generateId: () => crypto.randomUUID(),
+      // Better Auth otherwise introspects the database the first time each instance is
+      // used, and the website builds one per request, so every request paid for it.
+      // `apps/web/test/auth-schema.test.ts` checks the schema in CI instead.
+      validateSchema: false,
+    },
+  },
   // Last, so it can set the cookies of every other endpoint.
   plugins: [tanstackStartCookies()],
 });

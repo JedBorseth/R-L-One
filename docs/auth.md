@@ -16,7 +16,13 @@ sessions in our own Postgres (`auth_*` tables).
    redirects to `/sign-in`.
 2. **RPCs.** The website's `/rpc` proxy reads the session cookie and passes the user to the
    private backend in the `x-rl-one-user` header. It always drops the browser's own copy of
-   that header first. The backend has no public URL, so only the proxy can set it.
+   that header first. The backend has no public URL, so only the proxy can set it. A
+   request with no session cookie is passed on without building Better Auth at all, and
+   with one, the signed cookie cache answers without a database read for 5 minutes at a
+   time. Each request that does build Better Auth gets its own small pool, closed once the
+   response is sent (`apps/web/src/server/auth.ts`). Better Auth's own check of the
+   database schema is off, because it would run on every request;
+   `apps/web/test/auth-schema.test.ts` checks the schema in CI instead.
 3. **Backend.** Staff `RpcGroup`s apply `.middleware(Authentication)`
    (`packages/domain/src/Auth.ts`). The middleware (`apps/server/src/Authentication.ts`)
    decodes the header into `CurrentUser`, or fails the call with `Unauthorized`.

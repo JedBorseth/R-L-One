@@ -1,22 +1,13 @@
 import { env } from "cloudflare:workers";
 import { createServerFn } from "@tanstack/react-start";
 import { getRequestHeaders } from "@tanstack/react-start/server";
-import { getAuth, microsoftConfig } from "./auth.ts";
+import { microsoftConfig, type SessionUser, sessionUserFor } from "./auth.ts";
 
-export interface SessionUser {
-  readonly id: string;
-  readonly email: string;
-  readonly name: string;
-}
+export type { SessionUser } from "./auth.ts";
 
 /** The signed-in user, or `null`. Route guards call this on every navigation. */
 export const getSessionUser = createServerFn({ method: "GET" }).handler(
-  async (): Promise<SessionUser | null> => {
-    const session = await getAuth().api.getSession({ headers: getRequestHeaders() });
-    if (!session) return null;
-    const { id, email, name } = session.user;
-    return { id, email, name };
-  },
+  async (): Promise<SessionUser | null> => sessionUserFor(getRequestHeaders()),
 );
 
 /** Which sign-in buttons the sign-in page shows. */

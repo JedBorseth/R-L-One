@@ -1,10 +1,10 @@
 import { useAtomValue } from "@effect/atom-react";
 import type {
   CustomerSummary,
-  InvoiceSummary,
+  InvoiceRegisterSummary,
   MinimumStockLine,
+  OrderBookSummary,
   SalesOrderSummary,
-  WorksOrderSummary,
 } from "@rl-one/domain";
 import { BUSINESS_TIME_ZONE } from "@rl-one/domain";
 import { ClientOnly, createFileRoute, Link, useNavigate } from "@tanstack/react-router";
@@ -53,17 +53,13 @@ import {
   formatMoneyCompact,
   formatMonth,
   formatPercent,
-  monthKey,
   todayIso,
 } from "@/lib/format";
 import { cn } from "@/lib/utils";
-import {
-  dashboardCustomersAtom,
-  dashboardInvoicesAtom,
-  dashboardJobsAtom,
-  dashboardMinimumStockAtom,
-  dashboardOrdersAtom,
-} from "@/rpc/dashboard";
+import { customerListAtom } from "@/rpc/customers";
+import { dashboardJobsAtom, dashboardMinimumStockAtom, recentOrdersAtom } from "@/rpc/dashboard";
+import { invoiceSummaryAtom } from "@/rpc/invoices";
+import { orderBookSummaryQuery } from "@/rpc/orders";
 
 export const Route = createFileRoute("/_staff/")({ component: DashboardPage });
 
@@ -110,186 +106,160 @@ function DashboardPage() {
 /* Data                                                                                       */
 /* ------------------------------------------------------------------------------------------ */
 
-const isCredit = (invoice: InvoiceSummary) => invoice.type === "credit_note";
-/** Net goods value: credit notes count against sales; void documents don't count. */
-const netGoods = (invoice: InvoiceSummary) =>
-  invoice.status === "void" ? 0 : isCredit(invoice) ? -invoice.goodsTotal : invoice.goodsTotal;
+/** The value of a loaded result (kept while it refreshes), or undefined. */
+const loaded = <A, E>(result: AsyncResult.AsyncResult<A, E>): A | undefined =>
+  AsyncResult.isSuccess(result) ? result.value : undefined;
 
-interface DashboardData {
-  readonly today: string;
-  readonly orders: ReadonlyArray<SalesOrderSummary>;
-  readonly invoices: ReadonlyArray<InvoiceSummary>;
-  readonly jobs: ReadonlyArray<WorksOrderSummary>;
-  readonly lowStock: ReadonlyArray<MinimumStockLine>;
-  readonly customers: ReadonlyArray<CustomerSummary>;
-}
-
+/**
+ * Each panel renders as soon as the queries it needs have answered, instead of the whole
+ * page waiting for the slowest one. The figures come from small server-side summaries
+ * (`orderBookSummary`, `invoiceSummary`) rather than a year of orders and invoices.
+ */
 function DashboardBody() {
   const today = todayIso();
-  const yearAgo = `${monthKey(today, -11)}-01`;
-  const orders = useAtomValue(dashboardOrdersAtom(yearAgo));
-  const invoices = useAtomValue(dashboardInvoicesAtom(yearAgo));
-  const jobs = useAtomValue(dashboardJobsAtom);
-  const lowStock = useAtomValue(dashboardMinimumStockAtom);
-  const customers = useAtomValue(dashboardCustomersAtom);
+  const ordersResult = useAtomValue(orderBookSummaryQuery(today, 12));
+  const invoicesResult = useAtomValue(invoiceSummaryAtom(today));
+  const jobsResult = useAtomValue(dashboardJobsAtom);
+  const lowStockResult = useAtomValue(dashboardMinimumStockAtom);
+  const customersResult = useAtomValue(customerListAtom);
+  const recentResult = useAtomValue(recentOrdersAtom(today));
 
-  const all = AsyncResult.all({ orders, invoices, jobs, lowStock, customers });
-  return AsyncResult.builder(all)
-    .onInitial(() => <DashboardSkeleton />)
-    .onFailure(() => (
-      <Panel>
-        <p className="text-critical-ink text-sm">Couldn't load the dashboard. Try reloading.</p>
-      </Panel>
-    ))
-    .onSuccess((data) => <Dashboard data={{ today, ...data }} />)
-    .render();
-}
+  const results: ReadonlyArray<AsyncResult.AsyncResult<unknown, unknown>> = [
+    ordersResult,
+    invoicesResult,
+    jobsResult,
+    lowStockResult,
+    customersResult,
+    recentResult,
+  ];
+  const failed = results.some(AsyncResult.isFailure);
 
-function Dashboard({ data }: { readonly data: DashboardData }) {
-  const { today } = data;
-  const months = useMemo(
-    () => Array.from({ length: 12 }, (_, i) => monthKey(today, i - 11)),
-    [today],
-  );
+  const orders = loaded(ordersResult);
+  const invoices = loaded(invoicesResult);
+  const jobs = loaded(jobsResult);
+  const lowStock = loaded(lowStockResult);
+  const customers = loaded(customersResult);
+  const recent = loaded(recentResult);
 
   const sales = useMemo(() => {
-    const byMonth = new Map(months.map((m) => [m, 0]));
-    for (const inv of data.invoices) {
-      const key = inv.invoiceDate.slice(0, 7);
-      if (byMonth.has(key)) byMonth.set(key, (byMonth.get(key) ?? 0) + netGoods(inv));
-    }
-    const series = months.map((m) => ({ label: formatMonth(m), value: byMonth.get(m) ?? 0 }));
-    // Month to date vs the same days of last month.
-    const dayOfMonth = Number(today.slice(8, 10));
-    const thisMonth = monthKey(today);
-    const lastMonth = monthKey(today, -1);
-    let mtd = 0;
-    let lastMtd = 0;
-    for (const inv of data.invoices) {
-      const day = Number(inv.invoiceDate.slice(8, 10));
-      if (inv.invoiceDate.startsWith(thisMonth)) mtd += netGoods(inv);
-      else if (inv.invoiceDate.startsWith(lastMonth) && day <= dayOfMonth) lastMtd += netGoods(inv);
-    }
+    if (!invoices) return undefined;
+    const series = invoices.months.map((m) => ({
+      label: formatMonth(m.month),
+      value: m.invoiced - m.credited,
+    }));
+    const mtd = series.at(-1)?.value ?? 0;
     const yearTotal = series.reduce((sum, p) => sum + p.value, 0);
-    return { series, mtd, lastMtd, yearTotal };
-  }, [data.invoices, months, today]);
+    return { series, mtd, lastMtd: invoices.lastMonthToDate, yearTotal };
+  }, [invoices]);
 
-  const intake = useMemo(() => {
-    const byMonth = new Map(months.map((m) => [m, 0]));
-    for (const order of data.orders) {
-      const key = order.orderDate.slice(0, 7);
-      if (byMonth.has(key) && order.status !== "cancelled") {
-        byMonth.set(key, (byMonth.get(key) ?? 0) + order.orderValue);
-      }
-    }
-    return months.map((m) => ({ label: formatMonth(m), value: byMonth.get(m) ?? 0 }));
-  }, [data.orders, months]);
-
-  const book = useMemo(() => {
-    const open = data.orders.filter((o) => o.status === "open");
-    const late = open
-      .filter((o) => o.nextDueOn !== null && o.nextDueOn < today)
-      .sort((a, b) => (a.nextDueOn ?? "").localeCompare(b.nextDueOn ?? ""));
-    const dueThisWeek = open.filter(
-      (o) => o.nextDueOn !== null && o.nextDueOn >= today && o.nextDueOn <= addDays(today, 7),
-    );
-    return {
-      openCount: open.length,
-      outstanding: open.reduce((sum, o) => sum + o.outstandingValue, 0),
-      late,
-      dueThisWeek,
-    };
-  }, [data.orders, today]);
+  const intake = useMemo(
+    () => orders?.months.map((m) => ({ label: formatMonth(m.month), value: m.intakeValue })),
+    [orders],
+  );
 
   const production = useMemo(() => {
-    const inProgress = data.jobs.filter((j) => j.status === "in_progress");
-    const open = data.jobs.filter((j) => j.status === "open");
-    const late = data.jobs.filter((j) => j.dueOn < today);
-    const unprinted = data.jobs.filter((j) => j.jobSheetPrintedAt === null);
+    if (!jobs) return undefined;
+    const inProgress = jobs.filter((j) => j.status === "in_progress");
+    const open = jobs.filter((j) => j.status === "open");
+    const late = jobs.filter((j) => j.dueOn < today);
     // Upcoming load: jobs due per day over the next two weeks.
     const days = Array.from({ length: 14 }, (_, i) => addDays(today, i));
     const load = days.map((day) => ({
       label: shortWeekday(day),
-      value: data.jobs.filter((j) => (j.plannedOn ?? j.dueOn) === day).length,
+      value: jobs.filter((j) => (j.plannedOn ?? j.dueOn) === day).length,
     }));
-    return { inProgress, open, late, unprinted, load };
-  }, [data.jobs, today]);
+    return { inProgress, open, late, load };
+  }, [jobs, today]);
 
-  const topCustomers = useMemo(() => {
-    const totals = new Map<string, number>();
-    for (const inv of data.invoices) {
-      totals.set(inv.customerName, (totals.get(inv.customerName) ?? 0) + netGoods(inv));
-    }
-    return Array.from(totals, ([label, value]) => ({ label, value }))
-      .filter((p) => p.value > 0)
-      .sort((a, b) => b.value - a.value)
-      .slice(0, 7);
-  }, [data.invoices]);
+  const topCustomers = useMemo(
+    () => invoices?.topCustomers.map((c) => ({ label: c.customerName, value: c.netGoods })),
+    [invoices],
+  );
 
-  const finance = useMemo(() => {
-    const toIssue = data.invoices.filter((i) => i.status === "pending");
-    const awaitingPost = data.invoices.filter((i) => i.status === "issued");
-    return {
-      toIssue,
-      toIssueValue: toIssue.reduce((s, i) => s + i.total, 0),
-      awaitingPost,
-    };
-  }, [data.invoices]);
+  const onStop = useMemo(
+    () => customers?.filter((c) => c.creditStatus === "on_stop" && !c.inactive),
+    [customers],
+  );
 
-  const onStop = data.customers.filter((c) => c.creditStatus === "on_stop" && !c.inactive);
-  const salesDelta = delta(sales.mtd, sales.lastMtd);
-  const sparkValues = sales.series.map((p) => p.value);
+  const attention =
+    orders && production && lowStock && onStop && invoices
+      ? attentionItems({
+          orders,
+          lateJobs: production.late.length,
+          lowStock,
+          onStop,
+          invoices,
+          today,
+        })
+      : undefined;
 
   return (
     <div className="flex flex-col gap-6">
+      {failed && (
+        <Panel>
+          <p className="text-critical-ink text-sm">
+            Some of the dashboard couldn't load. Try reloading.
+          </p>
+        </Panel>
+      )}
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <StatCard
           label="Sales this month"
           icon={BanknoteIcon}
-          value={formatMoneyCompact(sales.mtd)}
-          delta={salesDelta}
-          deltaLabel="vs same days last month"
+          value={sales ? formatMoneyCompact(sales.mtd) : <ValueSkeleton />}
+          {...(sales
+            ? { delta: delta(sales.mtd, sales.lastMtd), deltaLabel: "vs same days last month" }
+            : {})}
           chart={
-            isFlat(sales.series) ? undefined : (
-              <Sparkline values={sparkValues} ariaLabel="Net sales, last 12 months" />
+            !sales || isFlat(sales.series) ? undefined : (
+              <Sparkline
+                values={sales.series.map((p) => p.value)}
+                ariaLabel="Net sales, last 12 months"
+              />
             )
           }
         />
         <StatCard
           label="Open order book"
           icon={ShoppingCartIcon}
-          value={formatMoneyCompact(book.outstanding)}
+          value={orders ? formatMoneyCompact(orders.open.outstandingValue) : <ValueSkeleton />}
           footer={
-            <span>
-              {formatInteger(book.openCount)} open orders ·{" "}
-              <span className={cn(book.late.length > 0 && "text-critical-ink font-medium")}>
-                {book.late.length} late
+            orders && (
+              <span>
+                {formatInteger(orders.open.count)} open orders ·{" "}
+                <span className={cn(orders.late.count > 0 && "text-critical-ink font-medium")}>
+                  {orders.late.count} late
+                </span>
               </span>
-            </span>
+            )
           }
         />
         <StatCard
           label="Jobs in production"
           icon={FactoryIcon}
-          value={formatInteger(production.inProgress.length)}
+          value={production ? formatInteger(production.inProgress.length) : <ValueSkeleton />}
           footer={
-            <span>
-              {production.open.length} queued ·{" "}
-              <span className={cn(production.late.length > 0 && "text-critical-ink font-medium")}>
-                {production.late.length} past due
+            production && (
+              <span>
+                {production.open.length} queued ·{" "}
+                <span className={cn(production.late.length > 0 && "text-critical-ink font-medium")}>
+                  {production.late.length} past due
+                </span>
               </span>
-            </span>
+            )
           }
         />
         <StatCard
           label="To issue"
           icon={SendIcon}
-          value={formatInteger(finance.toIssue.length)}
+          value={invoices ? formatInteger(invoices.toIssue.count) : <ValueSkeleton />}
           footer={
-            <span>
-              {formatMoneyCompact(finance.toIssueValue)} to invoice · {finance.awaitingPost.length}{" "}
-              to post
-            </span>
+            invoices && (
+              <span>
+                {formatMoneyCompact(invoices.toIssue.total)} to invoice ·{" "}
+                {invoices.awaitingPosting.count} to post
+              </span>
+            )
           }
         />
       </div>
@@ -300,15 +270,19 @@ function Dashboard({ data }: { readonly data: DashboardData }) {
           title="Net sales"
           description="Invoiced goods less credit notes, last 12 months"
           action={
-            <div className="text-right">
-              <div className="text-lg font-semibold tracking-tight tabular">
-                {formatMoneyCompact(sales.yearTotal)}
+            sales && (
+              <div className="text-right">
+                <div className="text-lg font-semibold tracking-tight tabular">
+                  {formatMoneyCompact(sales.yearTotal)}
+                </div>
+                <div className="text-muted-foreground text-xs">12-month total</div>
               </div>
-              <div className="text-muted-foreground text-xs">12-month total</div>
-            </div>
+            )
           }
         >
-          {isFlat(sales.series) ? (
+          {!sales ? (
+            <ChartSkeleton className="h-68" />
+          ) : isFlat(sales.series) ? (
             <EmptyChart className="h-68">No invoices in the last 12 months.</EmptyChart>
           ) : (
             <TrendChart
@@ -325,7 +299,9 @@ function Dashboard({ data }: { readonly data: DashboardData }) {
           description="Net sales, last 12 months"
           action={<ViewAll to="/customers" />}
         >
-          {topCustomers.length === 0 ? (
+          {!topCustomers ? (
+            <ChartSkeleton />
+          ) : topCustomers.length === 0 ? (
             <EmptyChart>No invoices in the last year.</EmptyChart>
           ) : (
             <RankChart
@@ -341,7 +317,9 @@ function Dashboard({ data }: { readonly data: DashboardData }) {
 
       <div className="grid gap-6 lg:grid-cols-2 xl:grid-cols-3">
         <Panel title="Order intake" description="Value of orders received by month">
-          {isFlat(intake) ? (
+          {!intake ? (
+            <ChartSkeleton className="h-75" />
+          ) : isFlat(intake) ? (
             <EmptyChart className="h-75">No orders received in the last 12 months.</EmptyChart>
           ) : (
             <ColumnChart
@@ -358,7 +336,9 @@ function Dashboard({ data }: { readonly data: DashboardData }) {
           description="Jobs planned or due, next 14 days"
           action={<ViewAll to="/production" />}
         >
-          {isFlat(production.load) ? (
+          {!production ? (
+            <ChartSkeleton className="h-75" />
+          ) : isFlat(production.load) ? (
             <EmptyChart className="h-75">Nothing planned or due in the next 14 days.</EmptyChart>
           ) : (
             <ColumnChart
@@ -376,95 +356,115 @@ function Dashboard({ data }: { readonly data: DashboardData }) {
           title="Needs attention"
           description="Things to chase today"
         >
-          <AttentionList
-            items={[
-              ...book.late.slice(0, 3).map((o) => ({
-                key: `late-${o.orderNo}`,
-                icon: CalendarClockIcon,
-                tone: "critical" as Tone,
-                title: (
-                  <>
-                    Order <Code>{o.orderNo}</Code> is late
-                  </>
-                ),
-                detail: `${o.customerName} · ${formatDue(o.nextDueOn ?? today, today)}`,
-                value: formatMoneyCompact(o.outstandingValue),
-                to: "/orders" as const,
-                orderNo: o.orderNo,
-              })),
-              ...(production.late.length > 0
-                ? [
-                    {
-                      key: "late-jobs",
-                      icon: FactoryIcon,
-                      tone: "serious" as Tone,
-                      title: <>{production.late.length} jobs past their due date</>,
-                      detail: "Check the machine schedule",
-                      value: null,
-                      to: "/production" as const,
-                    },
-                  ]
-                : []),
-              ...(data.lowStock.length > 0
-                ? [
-                    {
-                      key: "low-stock",
-                      icon: PackageXIcon,
-                      tone: "warning" as Tone,
-                      title: <>{data.lowStock.length} parts below minimum stock</>,
-                      detail: data.lowStock
-                        .slice(0, 3)
-                        .map((p) => p.partNo)
-                        .join(", "),
-                      value: null,
-                      to: "/stock" as const,
-                    },
-                  ]
-                : []),
-              ...(onStop.length > 0
-                ? [
-                    {
-                      key: "on-stop",
-                      icon: ShieldAlertIcon,
-                      tone: "critical" as Tone,
-                      title: <>{onStop.length} customers on stop</>,
-                      detail: onStop
-                        .slice(0, 3)
-                        .map((c) => c.name)
-                        .join(", "),
-                      value: null,
-                      to: "/customers" as const,
-                    },
-                  ]
-                : []),
-              ...(finance.awaitingPost.length > 0
-                ? [
-                    {
-                      key: "posting",
-                      icon: ReceiptTextIcon,
-                      tone: "info" as Tone,
-                      title: <>{finance.awaitingPost.length} invoices to post to Sage</>,
-                      detail: "Issued, not yet posted",
-                      value: null,
-                      to: "/invoices" as const,
-                    },
-                  ]
-                : []),
-            ]}
-          />
+          {attention ? <AttentionList items={attention} /> : <ChartSkeleton />}
         </Panel>
       </div>
 
       <Panel
         title="Recent orders"
-        description={`${book.dueThisWeek.length} open ${book.dueThisWeek.length === 1 ? "order" : "orders"} due in the next 7 days`}
+        description={
+          orders
+            ? `${orders.dueThisWeek} open ${orders.dueThisWeek === 1 ? "order" : "orders"} due in the next 7 days`
+            : " "
+        }
         action={<ViewAll to="/orders" />}
         contentClassName="px-2 pb-2"
       >
-        <RecentOrders orders={data.orders} today={today} />
+        {recent ? <RecentOrders orders={recent} /> : <DataTableSkeleton rows={5} columns={6} />}
       </Panel>
     </div>
   );
+}
+
+function attentionItems({
+  orders,
+  lateJobs,
+  lowStock,
+  onStop,
+  invoices,
+  today,
+}: {
+  readonly orders: OrderBookSummary;
+  readonly lateJobs: number;
+  readonly lowStock: ReadonlyArray<MinimumStockLine>;
+  readonly onStop: ReadonlyArray<CustomerSummary>;
+  readonly invoices: InvoiceRegisterSummary;
+  readonly today: string;
+}): ReadonlyArray<AttentionItem> {
+  return [
+    ...orders.late.oldest.slice(0, 3).map((o) => ({
+      key: `late-${o.orderNo}`,
+      icon: CalendarClockIcon,
+      tone: "critical" as Tone,
+      title: (
+        <>
+          Order <Code>{o.orderNo}</Code> is late
+        </>
+      ),
+      detail: `${o.customerName} · ${formatDue(o.nextDueOn, today)}`,
+      value: formatMoneyCompact(o.outstandingValue),
+      to: "/orders" as const,
+      orderNo: o.orderNo,
+    })),
+    ...(lateJobs > 0
+      ? [
+          {
+            key: "late-jobs",
+            icon: FactoryIcon,
+            tone: "serious" as Tone,
+            title: <>{lateJobs} jobs past their due date</>,
+            detail: "Check the machine schedule",
+            value: null,
+            to: "/production" as const,
+          },
+        ]
+      : []),
+    ...(lowStock.length > 0
+      ? [
+          {
+            key: "low-stock",
+            icon: PackageXIcon,
+            tone: "warning" as Tone,
+            title: <>{lowStock.length} parts below minimum stock</>,
+            detail: lowStock
+              .slice(0, 3)
+              .map((p) => p.partNo)
+              .join(", "),
+            value: null,
+            to: "/stock" as const,
+          },
+        ]
+      : []),
+    ...(onStop.length > 0
+      ? [
+          {
+            key: "on-stop",
+            icon: ShieldAlertIcon,
+            tone: "critical" as Tone,
+            title: <>{onStop.length} customers on stop</>,
+            detail: onStop
+              .slice(0, 3)
+              .map((c) => c.name)
+              .join(", "),
+            value: null,
+            to: "/customers" as const,
+          },
+        ]
+      : []),
+    ...(invoices.awaitingPosting.count > 0
+      ? [
+          {
+            key: "posting",
+            icon: ReceiptTextIcon,
+            tone: "info" as Tone,
+            title: <>{invoices.awaitingPosting.count} invoices to post to Sage</>,
+            detail: "Issued, not yet posted",
+            value: null,
+            to: "/invoices" as const,
+          },
+        ]
+      : []),
+  ];
 }
 
 /* ------------------------------------------------------------------------------------------ */
@@ -671,25 +671,10 @@ function DueCell({
   );
 }
 
-function RecentOrders({
-  orders,
-  today,
-}: {
-  readonly orders: ReadonlyArray<SalesOrderSummary>;
-  readonly today: string;
-}) {
+function RecentOrders({ orders }: { readonly orders: ReadonlyArray<SalesOrderSummary> }) {
   const navigate = useNavigate();
-  const recent = useMemo(
-    () =>
-      // Orders dated in the future (keyed ahead by mistake) are not "recent".
-      orders
-        .filter((o) => o.orderDate <= today)
-        .sort((a, b) => b.orderDate.localeCompare(a.orderDate) || b.orderNo - a.orderNo)
-        .slice(0, 8),
-    [orders, today],
-  );
   const table = useDataTable({
-    data: recent,
+    data: orders,
     columns: recentOrderColumns,
     pageSize: 8,
     getRowId: (row) => String(row.orderNo),
@@ -701,6 +686,21 @@ function RecentOrders({
         navigate({ to: "/orders/$orderNo", params: { orderNo: String(row.original.orderNo) } })
       }
       emptyState={<span className="text-muted-foreground text-sm">No orders yet.</span>}
+    />
+  );
+}
+
+function ValueSkeleton() {
+  return <Skeleton role="status" aria-busy="true" aria-label="Loading" className="h-7 w-24" />;
+}
+
+function ChartSkeleton({ className }: { readonly className?: string | undefined }) {
+  return (
+    <Skeleton
+      role="status"
+      aria-busy="true"
+      aria-label="Loading"
+      className={cn("h-56 w-full", className)}
     />
   );
 }

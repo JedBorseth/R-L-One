@@ -1,4 +1,5 @@
 import type { IsoDate, ListSalesOrdersInput } from "@rl-one/domain";
+import { despatchKey } from "@/rpc/despatch";
 import { RlOneClient } from "@/rpc-client";
 
 /** Mutations that change sales orders pass this key so every order query refetches. */
@@ -14,12 +15,16 @@ export const salesOrdersQuery = (payload: ListSalesOrdersInput) =>
     { reactivityKeys: [salesOrdersKey] },
   );
 
-/** Open lines with quantity still to ship and due on or before `dueTo`. */
-export const overdueLinesQuery = (dueTo: IsoDate) =>
+/**
+ * Order intake by month and the open book (counts, values, late and overdue), worked out
+ * by the server: the order book's tiles and the dashboard. A despatch changes what is
+ * outstanding, so it refetches on `despatchKey` too.
+ */
+export const orderBookSummaryQuery = (asOf: string, months: number) =>
   RlOneClient.query(
-    "listOrderLines",
-    { outstandingOnly: true, status: "open", dueTo, limit: ORDER_PAGE_LIMIT },
-    { reactivityKeys: [salesOrdersKey] },
+    "orderBookSummary",
+    { asOf: asOf as IsoDate, months },
+    { reactivityKeys: [salesOrdersKey, despatchKey] },
   );
 
 export const salesOrderQuery = (orderNo: number) =>

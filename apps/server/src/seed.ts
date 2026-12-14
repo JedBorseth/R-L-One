@@ -38,6 +38,7 @@ import { countSeeded, resetSeeded } from "./seed/reset.ts";
 import { SharedLive } from "./shared/index.ts";
 import { SpecHandlers } from "./specs/handlers.ts";
 import { StockHandlers } from "./stock/handlers.ts";
+import { SummaryHandlers } from "./summaries/handlers.ts";
 import { SupplierHandlers } from "./suppliers/handlers.ts";
 import { ToolingHandlers } from "./tooling/handlers.ts";
 
@@ -64,6 +65,7 @@ const SeedHandlers = Layer.mergeAll(
   InvoiceHandlers,
   QuoteHandlers,
   ToolingHandlers,
+  SummaryHandlers,
 ).pipe(
   Layer.provide(SharedLive),
   Layer.merge(

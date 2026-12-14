@@ -36,8 +36,8 @@ export const partDetailAtom = (id: number) => RlOneClient.query("getPart", { id 
 export const partMovementsAtom = (partId: number, limit = 30) =>
   RlOneClient.query("listStockMovements", { partId, limit }, keys);
 
-/** Customers, to show names next to account codes. */
-export const stockCustomersAtom = RlOneClient.query("listCustomers", { limit: 500 });
+/** Customers, to show names next to account codes: the customer list's own atom, shared. */
+export { customerListAtom as stockCustomersAtom } from "@/rpc/customers";
 
 /** Reason codes and locations for the adjustment form. */
 export const reasonCodesAtom = RlOneClient.query("listReferenceCodes", { kind: "reason" });
