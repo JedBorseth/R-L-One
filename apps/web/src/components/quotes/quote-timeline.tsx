@@ -36,12 +36,13 @@ export const QUOTE_EVENT_LABELS: Record<QuoteEventAction, ActionLook> = {
   changes: { label: "Sent back with comments", icon: Undo2Icon, tone: "warning" },
   rejected: { label: "Rejected", icon: XCircleIcon, tone: "critical" },
   edited_after_approval: { label: "Changed after approval", icon: PencilIcon, tone: "warning" },
-  sent: { label: "Marked sent", icon: SendIcon, tone: "info" },
+  sent: { label: "Sent", icon: SendIcon, tone: "info" },
   won: { label: "Won", icon: TrophyIcon, tone: "success" },
   lost: { label: "Lost", icon: ThumbsDownIcon, tone: "critical" },
   reopened: { label: "Back to draft", icon: RotateCcwIcon, tone: "neutral" },
   converted: { label: "Converted to a spec", icon: FileCheck2Icon, tone: "success" },
   duplicated: { label: "Copied", icon: CopyIcon, tone: "neutral" },
+  requoted: { label: "Requoted", icon: CopyIcon, tone: "info" },
 };
 
 const toneDot: Record<Tone, string> = {

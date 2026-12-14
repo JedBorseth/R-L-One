@@ -38,7 +38,8 @@ rolls" below), and round 24's specialty small-run fix with its randomized test
 (`test/quoting/fuzz.test.ts`). Round 21 (stock sheets on quotes) is the stock sheets card
 ("Stock sheets" below); round 22's quote numbers are under "Quotes" below, and its
 quote-to-order hand-off is separate work outside the engines; round 23 (rl-erp saving to a
-server) has no RL One counterpart.
+server) has no RL One counterpart. Round 26's requotes are ported ("Sending and requoting"
+below).
 
 rl-erp's `ref/` and `legacy/data/` hold real supplier price lists and spreadsheets: read them,
 never copy their numbers into this repo.
@@ -155,7 +156,7 @@ AWP0002, then CPP0003 (CPP12345 past 9999). With no customer yet the letters are
   note, spec reference and customer copy shows `reference`; `listQuotes` search matches it
   (CPP0001, CPP, 0001 or 1, the exact quote first).
 - The letters follow the customer while the quote is a draft (create, save, duplicate,
-  reopen, and a change to the customer's code) and stay once it is sent, won or lost.
+  a requote, and a change to the customer's code) and stay once it is sent, won or lost.
 - A customer's letters are its **quote code** (`customers.quote_code`, "Quote code (3
   letters)" in the customer editor): three letters A-Z, not XXX, used by no other customer as
   its code or on its quotes (`ValidationFailed`, `QuoteCodeTaken`). A customer with none gets
@@ -175,6 +176,28 @@ with comments, or rejects it. While submitted, only an approver can edit it. Edi
 quote's inputs or prices as a non-approver puts it back to `none` (event
 `edited_after_approval`). Approvers see each break's margin and a warning under
 `minMarginPct`. With no approvers named, nothing needs approval.
+
+**Sending and requoting** (rl-erp round 26). Staff email the quote from their own mailbox
+(printed to PDF, or "Copy quote text" in the send dialog) and record the send: Mark sent asks
+who it went to and a note, and `sendQuote` stores the recipients, the note, who sent it and the
+prices as they went (`quote_sends`), then marks a draft sent. "Log another send" records a
+resend of a sent quote. RL One sends no email itself.
+
+Once sent, a quote stays as the customer got it: `saveQuote` refuses a change to its customer,
+contact, title, dates, customer notes, inputs or prices (`InvalidState`), and only the internal
+notes and the requirements page still change. To change the offer, **Requote** it
+(`requoteQuote`, with a reason and optional detail): a new draft under the next number, linked to
+the original (`quotes.requote_of_id`, one `family_id` for every version), priced either at the
+prices sent (as manual prices, to adjust from) or at today's costs (which picks up price
+increases). The original records "Requoted as …" and shows "Replaced by …"; every version lists
+the family with each version's reason and prices, and the quotes list shows "Version n of m".
+A won or lost quote is requoted the same way instead of being reopened (`setQuoteStatus` still
+accepts `draft` for the API).
+
+**Minimum order value.** `minBreakValue` in the quoting settings ("Minimum order value", 0 for
+none) is the least any quantity break is billed: a break whose total is under it is priced at
+the minimum (`applyMinimumPerBreak`, applied after every engine), with a "Minimum order value"
+row and a warning naming the breaks it raised. A typed price still wins.
 
 **Convert.** A quote that is not lost (and needs no approval) becomes a spec, and converting it
 marks it won: as in rl-erp, the editor has no separate "Won" button (`setQuoteStatus` still

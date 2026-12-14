@@ -85,7 +85,21 @@ const muted = <span className="text-muted-foreground/50">—</span>;
 const columns = columnHelper.columns([
   columnHelper.accessor("reference", {
     header: ({ column }) => <DataTableColumnHeader column={column} title="Quote" />,
-    cell: (info) => <Code>{info.getValue()}</Code>,
+    cell: (info) => {
+      const q = info.row.original;
+      return (
+        <div className="grid gap-0.5">
+          <Code>{info.getValue()}</Code>
+          {q.replacedBy !== null ? (
+            <span className="text-muted-foreground text-[11px]">Replaced by {q.replacedBy}</span>
+          ) : q.versionCount > 1 ? (
+            <span className="text-muted-foreground text-[11px]">
+              Version {q.versionNo} of {q.versionCount}
+            </span>
+          ) : null}
+        </div>
+      );
+    },
     // The shared sequence, not the letters: CPP0003 comes after AWP0002.
     sortFn: (a: QuoteRow, b: QuoteRow) => a.original.quoteNo - b.original.quoteNo,
     meta: { label: "Quote" },

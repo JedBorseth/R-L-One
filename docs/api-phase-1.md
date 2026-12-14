@@ -237,6 +237,8 @@ against the board price books and quoting rates. [quoting.md](quoting.md) has th
 | `createQuote`, `saveQuote` | Start a quote of a type; save inputs, header and manual prices (the server recalculates). |
 | `duplicateQuote`, `deleteQuote` | Copy a quote (optionally to another customer); delete a draft. |
 | `setQuoteStatus` | Mark sent, won, lost (with a reason) or back to draft. |
+| `sendQuote` | Record a send (recipients, note, the prices as sent) and mark a draft sent. |
+| `requoteQuote` | A new draft version of a sent, won or lost quote, at the prices sent or today's. |
 | `submitQuote`, `withdrawQuote`, `decideQuote` | Approval: submit with a note; the author or an approver withdraws a submitted quote; approve, send back or reject. |
 | `convertQuote` | A won quote becomes a spec with its price breaks, and optionally a sales order. |
 | `listStockSheets` | Full stock sheets with free stock whose grade matches a quote's board, for the editor's Stock sheets card. |

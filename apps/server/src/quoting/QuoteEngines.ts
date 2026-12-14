@@ -1,5 +1,6 @@
 import type { QuoteTypeId } from "@rl-one/domain";
 import {
+  applyMinimumPerBreak,
   type BaseInputs,
   type CalcColumn,
   type CalcResult,
@@ -68,7 +69,7 @@ export class QuoteEngines extends Context.Service<
       }
       let result: CalcResult;
       try {
-        result = e.calc(inputs, ctx);
+        result = applyMinimumPerBreak(e.calc(inputs, ctx), ctx.settings.minBreakValue);
       } catch (error) {
         result = emptyResult(`Could not price this quote: ${String(error)}`);
       }

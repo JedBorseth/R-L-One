@@ -1,0 +1,203 @@
+import { useAtomSet } from "@effect/atom-react";
+import type { Quote, RequotePrices, RequoteReason } from "@rl-one/domain";
+import * as Exit from "effect/Exit";
+import { useId, useState } from "react";
+import { toast } from "sonner";
+import { Button } from "@/components/ui/button";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import { Label } from "@/components/ui/label";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import { Textarea } from "@/components/ui/textarea";
+import { describeExit } from "@/lib/errors";
+import { cn } from "@/lib/utils";
+import { quoteKeys, requoteQuoteMutation } from "@/rpc/quotes";
+
+export const REQUOTE_REASONS: ReadonlyArray<{ value: RequoteReason; label: string }> = [
+  { value: "pricing", label: "Pricing missed the mark" },
+  { value: "price_increase", label: "Price increase" },
+  { value: "spec_changed", label: "Customer changed the spec or quantities" },
+  { value: "expired", label: "Quote expired" },
+  { value: "other", label: "Other" },
+];
+
+/**
+ * Requote: a sent quote stays as it was sent, so a change makes a new version (a new draft
+ * with the next number, linked to this one). Priced from the prices sent, or from today's
+ * costs.
+ */
+export function RequoteDialog({
+  quote,
+  open,
+  onOpenChange,
+  onDone,
+}: {
+  readonly quote: Quote;
+  readonly open: boolean;
+  readonly onOpenChange: (open: boolean) => void;
+  readonly onDone: (quote: Quote) => void;
+}) {
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className="sm:max-w-md">
+        <DialogHeader>
+          <DialogTitle>Requote {quote.reference}</DialogTitle>
+          <DialogDescription>
+            Makes a new draft version to change and send. Quote {quote.reference} stays as the
+            customer got it.
+          </DialogDescription>
+        </DialogHeader>
+        {open && <RequoteForm quote={quote} onCancel={() => onOpenChange(false)} onDone={onDone} />}
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+function RequoteForm({
+  quote,
+  onCancel,
+  onDone,
+}: {
+  readonly quote: Quote;
+  readonly onCancel: () => void;
+  readonly onDone: (quote: Quote) => void;
+}) {
+  const requote = useAtomSet(requoteQuoteMutation, { mode: "promiseExit" });
+  const [reason, setReason] = useState<RequoteReason>(
+    quote.status === "sent" && quote.validUntil < new Date().toISOString().slice(0, 10)
+      ? "expired"
+      : "pricing",
+  );
+  const [prices, setPrices] = useState<RequotePrices>("today");
+  const [detail, setDetail] = useState("");
+  const [pending, setPending] = useState(false);
+  const reasonId = useId();
+  const detailId = useId();
+
+  const submit = async () => {
+    setPending(true);
+    const exit = await requote({
+      payload: {
+        quoteNo: quote.quoteNo,
+        reason,
+        prices,
+        ...(detail.trim() === "" ? {} : { detail: detail.trim() }),
+      },
+      reactivityKeys: quoteKeys(quote.quoteNo),
+    });
+    setPending(false);
+    if (Exit.isSuccess(exit)) {
+      toast.success(`Requoted as ${exit.value.reference}`);
+      onCancel();
+      onDone(exit.value);
+      return;
+    }
+    toast.error("Couldn't requote", { description: describeExit(exit) ?? undefined });
+  };
+
+  return (
+    <form
+      className="grid gap-4"
+      onSubmit={(e) => {
+        e.preventDefault();
+        void submit();
+      }}
+    >
+      <div className="grid gap-2">
+        <Label htmlFor={reasonId}>Why requote?</Label>
+        <Select value={reason} onValueChange={(v) => setReason(v as RequoteReason)}>
+          <SelectTrigger id={reasonId} className="w-full">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            {REQUOTE_REASONS.map((r) => (
+              <SelectItem key={r.value} value={r.value}>
+                {r.label}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+      </div>
+      <fieldset className="m-0 grid gap-2 border-0 p-0">
+        <legend className="mb-2 text-sm font-medium">Start from</legend>
+        <PriceChoice
+          checked={prices === "today"}
+          onSelect={() => setPrices("today")}
+          title="Today's costs"
+          hint="Reprices with today's board and labour costs (picks up price increases)."
+        />
+        <PriceChoice
+          checked={prices === "as_sent"}
+          onSelect={() => setPrices("as_sent")}
+          title="The prices sent"
+          hint="Keeps the prices the customer has, as typed prices, to adjust from."
+        />
+      </fieldset>
+      <div className="grid gap-2">
+        <Label htmlFor={detailId}>
+          Detail <span className="text-muted-foreground font-normal">(optional)</span>
+        </Label>
+        <Textarea
+          id={detailId}
+          rows={2}
+          value={detail}
+          onChange={(e) => setDetail(e.target.value)}
+          placeholder="What they asked for, the competitor's price…"
+        />
+      </div>
+      <DialogFooter>
+        <Button type="button" variant="outline" onClick={onCancel} disabled={pending}>
+          Cancel
+        </Button>
+        <Button type="submit" disabled={pending}>
+          {pending ? "Requoting…" : "Make new version"}
+        </Button>
+      </DialogFooter>
+    </form>
+  );
+}
+
+function PriceChoice({
+  checked,
+  onSelect,
+  title,
+  hint,
+}: {
+  readonly checked: boolean;
+  readonly onSelect: () => void;
+  readonly title: string;
+  readonly hint: string;
+}) {
+  return (
+    <label
+      className={cn(
+        "flex cursor-pointer items-start gap-3 rounded-lg border px-3 py-2.5 text-sm transition-colors",
+        checked ? "border-primary bg-primary/5" : "hover:bg-muted/50",
+      )}
+    >
+      <input
+        type="radio"
+        name="requote-prices"
+        className="accent-primary mt-0.5"
+        checked={checked}
+        onChange={onSelect}
+      />
+      <span className="grid gap-0.5">
+        <span className="font-medium">{title}</span>
+        <span className="text-muted-foreground text-xs">{hint}</span>
+      </span>
+    </label>
+  );
+}
