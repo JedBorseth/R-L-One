@@ -59,3 +59,8 @@ export const replySpecSampleMutation = RlOneClient.mutation("replySpecSample");
 
 /** Record where a die or plate is kept; pass `[specsKey, productionKey]` so job sheets refetch. */
 export const setToolLocationMutation = RlOneClient.mutation("setToolLocation");
+
+/** Change a pending or unapproved version's design; pass `[specsKey, productionKey]`. */
+export const updateSpecVersionMutation = RlOneClient.mutation("updateSpecVersion");
+/** Replace a pending or unapproved version's route; pass `[specsKey, productionKey]`. */
+export const setSpecRouteMutation = RlOneClient.mutation("setSpecRoute");

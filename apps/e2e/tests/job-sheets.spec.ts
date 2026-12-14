@@ -52,20 +52,13 @@ test("prints a job sheet in inches and millimetres and records the print", async
   await expect(sheet.getByRole("img", { name: /^Partition strip/ })).toBeVisible();
   await page.getByRole("combobox", { name: "Docket layout" }).click();
   await page.getByRole("option", { name: "Laminated docket" }).click();
-  // A laminated box prints two pages: the outer box, then the inner sleeve glued to its back.
-  await expect(sheet.getByText("Laminated · Outer box")).toBeVisible();
-  await expect(
-    sheet.getByRole("img", {
-      name: "Outer blank, printed side up, inner sleeve glued to the back",
-    }),
-  ).toBeVisible();
-  const sleeve = page.getByRole("article", { name: `Job sheet ${woNo}, inner sleeve` });
-  await expect(sleeve.getByText("Laminated · Inner sleeve")).toBeVisible();
-  await expect(sleeve.getByRole("img", { name: "Inner sleeve, flat" })).toContainText(
-    "INNER SLEEVE",
+  // Laminated without an inner sleeve on the spec: one page, and it says so.
+  await expect(sheet.getByText("Laminated docket")).toBeVisible();
+  await expect(sheet.getByRole("img", { name: "Laminate, side on" })).toContainText(
+    "Inner (not on the spec)",
   );
-  await expect(sleeve.getByRole("region", { name: "Laminated" })).toContainText(
-    "Back of the outer · page 1",
+  await expect(page.getByRole("article", { name: `Job sheet ${woNo}, inner sleeve` })).toHaveCount(
+    0,
   );
 
   await page.getByRole("button", { name: "Print", exact: true }).click();
@@ -75,6 +68,50 @@ test("prints a job sheet in inches and millimetres and records the print", async
   await page.goto(`/production/${woNo}`);
   await expect(page.getByText(/Printed .*\d/)).toBeVisible();
   await expect(page.getByRole("link", { name: "Reprint job sheet" })).toBeVisible();
+});
+
+test("prints a laminated box on two pages, the sleeve cut to the outer's scores", async ({
+  page,
+  request,
+}) => {
+  const { code, woNo, machineCode } = await newJob(request, { innerSleeve: true });
+  const sleeveMachine = `ZY${code.slice(-4)}`;
+  await rpc(request, "createMachine", { code: sleeveMachine, description: "ZZ sleeve cutter" });
+  await rpc(request, "addJobOperation", {
+    woNo,
+    seq: 5,
+    machineCode: sleeveMachine,
+    piece: "inner",
+  });
+  await page.goto(`/production/${woNo}/print`);
+
+  // The spec's inner sleeve makes it a laminated docket: the outer, then the sleeve.
+  const outer = page.getByRole("article", { name: `Job sheet ${woNo}`, exact: true });
+  const sleeve = page.getByRole("article", { name: `Job sheet ${woNo}, inner sleeve` });
+  await expect(outer.getByText("Laminated · Outer box")).toBeVisible();
+  await expect(sleeve.getByText("Laminated · Inner sleeve")).toBeVisible();
+  await expect(
+    outer.getByRole("img", {
+      name: "Outer blank, printed side up, inner sleeve glued to the back",
+    }),
+  ).toBeVisible();
+  await expect(sleeve.getByRole("img", { name: "Inner sleeve, flat" })).toContainText(
+    "INNER SLEEVE",
+  );
+
+  // Exactly the outer's cross scores, read the same way on both pages, and the outer's
+  // blank length; as tall as the outer's depth score (10.5").
+  const scores = "11.5 – 18.4375 – 12.625 – 18.4375 – 1.875″";
+  await expect(outer).toContainText(scores);
+  await expect(sleeve).toContainText(scores);
+  await expect(sleeve).toContainText("10.5″ × 62.875″");
+  await expect(sleeve).toContainText("Blank length and every cross score, part for part");
+
+  // Each page lists the steps for its own piece.
+  await expect(sleeve.getByRole("row").filter({ hasText: sleeveMachine })).toBeVisible();
+  await expect(sleeve.getByRole("row").filter({ hasText: machineCode })).toHaveCount(0);
+  await expect(outer.getByRole("row").filter({ hasText: machineCode })).toBeVisible();
+  await expect(outer.getByRole("row").filter({ hasText: sleeveMachine })).toHaveCount(0);
 });
 
 test("prints several job sheets in one run", async ({ page, request }) => {

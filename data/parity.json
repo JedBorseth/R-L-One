@@ -660,7 +660,7 @@
         "apps/web/src/routes/_staff/customers/$code.tsx"
       ],
       "gaps": [
-        "Specs can be listed and viewed on screen but not created, edited, versioned, cloned or archived there (API only).",
+        "Specs can be listed and viewed on screen but not created, edited (apart from a laminated box's inner sleeve), versioned, cloned or archived there (API only).",
         "Specs are not costed: no blank size from the style formula, no board cost by area band and exchange rate, no process cost from the route, and no markup to price; staff key in cost snapshots (left for later).",
         "Manual scores per component (`PCKt001ds`, up to three components) are not stored: a spec version has one set of mill and cross scores, set through the API.",
         "Pending specs cannot be ordered: createOrderFromSpec accepts only approved or live specs, while OrderlineBOX refuses only Unapproved ones.",

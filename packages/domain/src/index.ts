@@ -4,6 +4,7 @@ export * from "./Customer.ts";
 export * from "./Despatch.ts";
 export * from "./Estimating.ts";
 export * from "./Invoice.ts";
+export * from "./Lamination.ts";
 export * from "./Production.ts";
 export * from "./Purchasing.ts";
 export * from "./Quote.ts";

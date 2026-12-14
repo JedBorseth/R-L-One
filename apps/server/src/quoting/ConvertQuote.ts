@@ -40,12 +40,23 @@ const finiteNonNeg = (v: number) => (Number.isFinite(v) && v > 0 ? v : 0);
 const sixteenths = (inches: number) =>
   Number.isFinite(inches) && inches > 0 ? Math.round(inches * 16) : 0;
 
-/** Score parts in inches to sixteenths, dropping any that round to nothing (at most 12). */
-const scoreParts = (inches: ReadonlyArray<number>) =>
-  inches
-    .map(sixteenths)
-    .filter((v) => v > 0)
-    .slice(0, 12);
+/**
+ * Score parts in inches to sixteenths, dropping any that round to nothing (at most 12).
+ * Each score's position along the blank is rounded, not each part, so the parts still add
+ * up to the blank (and a laminated box's sleeve, cut to the same scores, lines up).
+ */
+const scoreParts = (inches: ReadonlyArray<number>) => {
+  const out: Array<number> = [];
+  let at = 0;
+  let placed = 0;
+  for (const part of inches) {
+    at += Number.isFinite(part) && part > 0 ? part : 0;
+    const next = Math.round(at * 16);
+    if (next - placed > 0) out.push(next - placed);
+    placed = next;
+  }
+  return out.slice(0, 12);
+};
 
 const isRecord = (v: unknown): v is Record<string, unknown> =>
   typeof v === "object" && v !== null && !Array.isArray(v);
@@ -211,6 +222,7 @@ export class ConvertQuote extends Context.Service<
               route.push({
                 seq: (route.length + 1) * 10,
                 machineCode: r.machineCode,
+                ...(r.piece ? { piece: r.piece } : {}),
                 setupMinutes: Math.round(finiteNonNeg(r.setupMinutes)),
                 runSpeed: r2(finiteNonNeg(perHour)),
                 operators: Math.round(finiteNonNeg(r.operators)),
@@ -256,6 +268,11 @@ export class ConvertQuote extends Context.Service<
             row.description ||
             row.title;
 
+          // A blank with scores is as long and wide as they add up to, so a cut to its
+          // scores (a laminated box's sleeve) is the blank to the 1/16".
+          const mill = draft?.scores ? scoreParts(draft.scores.mill) : [];
+          const cross = draft?.scores ? scoreParts(draft.scores.cross) : [];
+          const sum = (parts: ReadonlyArray<number>) => parts.reduce((a, b) => a + b, 0);
           const spec = yield* specs.create({
             customerCode: row.customerCode,
             description,
@@ -264,18 +281,14 @@ export class ConvertQuote extends Context.Service<
             length16ths: sixteenths(draft?.lengthIn ?? run.description.dims?.length ?? 0),
             width16ths: sixteenths(draft?.widthIn ?? run.description.dims?.width ?? 0),
             depth16ths: sixteenths(draft?.depthIn ?? run.description.dims?.depth ?? 0),
-            blankWidth16ths: sixteenths(draft?.blankWidthIn ?? 0),
-            blankLength16ths: sixteenths(draft?.blankLengthIn ?? 0),
-            ...(draft?.scores
-              ? {
-                  millScores16ths: scoreParts(draft.scores.mill),
-                  crossScores16ths: scoreParts(draft.scores.cross),
-                }
-              : {}),
+            blankWidth16ths: mill.length ? sum(mill) : sixteenths(draft?.blankWidthIn ?? 0),
+            blankLength16ths: cross.length ? sum(cross) : sixteenths(draft?.blankLengthIn ?? 0),
+            ...(draft?.scores ? { millScores16ths: mill, crossScores16ths: cross } : {}),
             numberOutDeckle: numberUp,
             numberOutChop: 1,
             dieCut: draft?.dieCut ?? false,
             printed: draft?.printed ?? false,
+            ...(draft?.innerSleeve ? { innerSleeve: true } : {}),
             jobNotes: notes.join("\n"),
             externalNotes: row.customerNotes,
             route,

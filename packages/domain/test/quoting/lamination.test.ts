@@ -145,45 +145,36 @@ describe("defaults and rates", () => {
 });
 
 describe("sizes", () => {
-  it("makes the inner to the box inside and fits the outer over it", () => {
-    // B flute caliper 1/8: L and W + 2 × 1/8; a sleeve has no flap layers under the depth.
-    const d = laminationPieceDims(quote(), ctx);
-    expect(d.inner).toEqual({ L: 12, W: 10, D: 8 });
-    expect(d.outer).toEqual({ L: 12.25, W: 10.25, D: 8 });
-    // An RSC inner puts 4 layers of board under the outer's depth: 8 + 4 × 1/8.
-    const rsc = laminationPieceDims(quote({ inner: piece("inner", { flaps: "RSC" }) }), ctx);
-    expect(rsc.outer.D).toBe(8.5);
-    // A double-wall inner (BC, caliper 1/4): 12 + 2 × 1/4.
+  it("makes both pieces the same size: the box inside", () => {
+    const d = laminationPieceDims(quote());
+    expect(d.outer).toEqual({ L: 12, W: 10, D: 8 });
+    expect(d.inner).toEqual(d.outer);
+    // Whatever board the inner is on, it never grows or shrinks against the outer.
     const dw = laminationPieceDims(
-      quote({
-        inner: piece("inner", { board: { wall: "DW", flute: "BC", grade: "ECT48" } }),
-      }),
-      ctx,
+      quote({ inner: piece("inner", { board: { wall: "DW", flute: "BC", grade: "ECT48" } }) }),
     );
-    expect(dw.outer.L).toBe(12.5);
+    expect(dw.inner).toEqual({ L: 12, W: 10, D: 8 });
   });
 
-  it("uses a typed size only when the piece is not automatic and the size is complete", () => {
-    const typedInner = quote({ inner: piece("inner", { auto: false, L: 11, W: 9, D: 7 }) });
-    const d = laminationPieceDims(typedInner, ctx);
-    expect(d.inner).toEqual({ L: 11, W: 9, D: 7 });
-    expect(d.outer).toEqual({ L: 11.25, W: 9.25, D: 7 });
+  it("uses a typed outer size only when it is not automatic and complete; the inner follows", () => {
+    const typed = laminationPieceDims(
+      quote({ outer: piece("outer", { auto: false, L: 11, W: 9, D: 7 }) }),
+    );
+    expect(typed.outer).toEqual({ L: 11, W: 9, D: 7 });
+    expect(typed.inner).toEqual({ L: 11, W: 9, D: 7 });
     // Typed but still automatic: ignored.
     expect(
-      laminationPieceDims(quote({ inner: piece("inner", { auto: true, L: 11, W: 9, D: 7 }) }), ctx)
-        .inner,
+      laminationPieceDims(quote({ outer: piece("outer", { auto: true, L: 11, W: 9, D: 7 }) }))
+        .outer,
     ).toEqual({ L: 12, W: 10, D: 8 });
     // Not automatic but blank: falls back to the box.
     expect(
-      laminationPieceDims(quote({ outer: piece("outer", { auto: false, L: 14 }) }), ctx).outer,
-    ).toEqual({ L: 12.25, W: 10.25, D: 8 });
-    // A typed sleeve needs no depth.
-    expect(
-      laminationPieceDims(
-        quote({ outer: piece("outer", { auto: false, flaps: "SLEEVE", L: 14, W: 12, D: null }) }),
-        ctx,
-      ).outer,
-    ).toEqual({ L: 14, W: 12, D: 0 });
+      laminationPieceDims(quote({ outer: piece("outer", { auto: false, L: 14 }) })).outer,
+    ).toEqual({ L: 12, W: 10, D: 8 });
+    // A typed size on the inner (an older quote) is ignored.
+    const old = quote({ inner: piece("inner", { auto: false, flaps: "RSC", L: 11, W: 9, D: 7 }) });
+    expect(old.inner.flaps).toBe("SLEEVE");
+    expect(laminationPieceDims(old).inner).toEqual({ L: 12, W: 10, D: 8 });
   });
 });
 
@@ -192,7 +183,7 @@ describe("calc", () => {
   // 1,000 good laminated pieces at 2% spoilage: 1,020 of each piece made, f = 1.02.
   const made = 1020;
   const f = made / 1000;
-  const dims = laminationPieceDims(I, ctx);
+  const dims = laminationPieceDims(I);
   const outerSqft = priceSlottedPiece({ ...I.outer, ...dims.outer, machine: "jumbo" }, [made], ctx)
     .geometry.sqftBox;
   const innerSqft = priceSlottedPiece({ ...I.inner, ...dims.inner, machine: "aopack" }, [made], ctx)
@@ -334,10 +325,10 @@ describe("describe and toSpec", () => {
   it("routes both pieces, then the laminator, and orders both blanks", () => {
     const c = col(P, 1000);
     const s = laminationEngine.toSpec(P, c, ctx);
-    expect(s.route.map((r) => [r.machineKey, r.label])).toEqual([
-      ["jumboprint", "Outer piece: Jumbo printing: 2 colours"],
-      ["aopack", "Inner piece: AOpack"],
-      ["laminator", "Laminate outer and inner (2 people, glue at lamination)"],
+    expect(s.route.map((r) => [r.machineKey, r.label, r.piece])).toEqual([
+      ["jumboprint", "Outer piece: Jumbo printing: 2 colours", "outer"],
+      ["aopack", "Inner piece: AOpack", "inner"],
+      ["laminator", "Laminate outer and inner (2 people, glue at lamination)", undefined],
     ]);
     const lam = s.route[2];
     expect([lam?.setupMinutes, lam?.runPerHour, lam?.operators, lam?.machineCode]).toEqual([
@@ -348,8 +339,9 @@ describe("describe and toSpec", () => {
     ]);
     expect(s.sheets.map((x) => [x.key, x.sheets])).toEqual([
       ["outer-blank", 1051],
-      ["inner-blank", 1051],
+      ["inner-sleeve", 1051],
     ]);
+    expect(s.innerSleeve).toBe(true);
     expect(s.printed).toBe(true);
     expect(s.colours).toBe(2);
     expect(s.jobNotes[0]).toBe(
@@ -358,5 +350,33 @@ describe("describe and toSpec", () => {
     expect(s.jobNotes).toContain("Outer piece —");
     expect(s.jobNotes).toContain("Inner piece —");
     expect(s.jobNotes.at(-1)).toBe("Laminate: glue at the laminator, 2 people, set-up 60 min");
+  });
+
+  it("keeps only the outer's scores and cuts the sleeve to them, with no size of its own", () => {
+    const s = laminationEngine.toSpec(P, col(P, 1000), ctx);
+    const scores = s.scores;
+    if (!scores) throw new Error("no scores");
+    // An HSC outer: depth then flap across, glue tab and four panels around.
+    expect(scores.mill).toHaveLength(2);
+    expect(scores.cross).toHaveLength(5);
+    // The panels add up to the blank to the nearest 1/16", so the docket can cut the sleeve
+    // to them (a won quote's spec takes its blank length from them).
+    const length = scores.cross.reduce((a, b) => a + b, 0);
+    expect(length).toBe(Math.round(s.blankLengthIn * 16) / 16);
+    const sleeve = s.sheets.find((x) => x.key === "inner-sleeve");
+    expect(sleeve?.sheetW).toBe(scores.mill[0]);
+    expect(sleeve?.sheetL).toBe(length);
+    expect(sleeve?.up).toBe(1);
+    // No note carries a size for the inner but the outer's.
+    const inner = s.jobNotes.slice(s.jobNotes.indexOf("Inner piece —") + 1, -1);
+    expect(inner[0]).toContain("Sleeve, the same size as the outer");
+    expect(inner.join("\n")).not.toMatch(/Blank to order|Slotter panels|corrugator/);
+  });
+
+  it("makes an RSC outer's sleeve as tall as the middle (depth) score", () => {
+    const rsc = quote({ outer: piece("outer", { flaps: "RSC" }) });
+    const s = laminationEngine.toSpec(rsc, col(rsc, 1000), ctx);
+    expect(s.scores?.mill).toHaveLength(3);
+    expect(s.sheets.find((x) => x.key === "inner-sleeve")?.sheetW).toBe(s.scores?.mill[1]);
   });
 });

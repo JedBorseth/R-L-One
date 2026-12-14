@@ -274,7 +274,7 @@ Each docket carries a to-scale drawing made from the spec: a box its finished sh
 slotted blank (glue flap, panels, flaps, slots and scores; drawn turned half a turn so the glue
 flap is on the right, with the docket's scores listed in the order they are drawn), a die-cut tray its shape and its
 floor-and-walls blank, a pad its piece, a partition its strip with the slots cut halfway down,
-a laminated job its layers (face sheet, adhesive, board) beside its box or pad, and a labour
+a laminated box two pages (below), and a labour
 job the finished product; jobs several out show how the blanks sit on the board sheet. The
 flat drawings are hatched along the flutes, marked "Flute direction": flutes run along the
 deckle, and the blank's width (flap, depth, flap) lies along the deckle, so a box's flutes
@@ -288,6 +288,32 @@ back onto the workbooks. Free-text scores cannot be converted. Operators read a 
 than a list of sizes, and a sheet crowded with planning figures and empty boxes hid what they
 need. Migration `20261216002000_spec_scores.sql`; `JobSheetRepo`, `job-sheet-document.tsx`,
 `docket-drawings.tsx`.
+
+## Laminated boxes: an inner sleeve cut to the outer's scores
+
+**OrderlineBOX** has no laminated product: a spec has one board and one set of scores, and the
+floor keeps laminated jobs on an Excel docket workbook. rl-erp's laminated quote priced an
+inner box made to the box inside size with the outer fitted over it, a caliper bigger.
+
+**RL One** makes a laminated box from an outer box and an inner sleeve glued flat to the back
+of the outer's body and folded with it. The spec says only that it has a sleeve
+(`inner_sleeve`), which board the sleeve is cut from (a supplier material ordered for the job,
+or a stock sheet), and which route steps make it (`piece` on the route and the job's
+operations). The sleeve has no size of its own: it is always the outer's blank length with
+the outer's cross scores, part for part, and as tall as the outer's depth score
+(`innerSleeveOf`). The docket prints two pages, each one page: the outer with the sleeve
+hatched on the back of its body, then the sleeve flat with its board and the steps that make
+it. A spec whose scores do not add up to its blank length gets no sleeve drawing and a warning
+instead. The laminated quote prices both pieces at the same size, the inner always a sleeve
+with the outer's glue tab, and a won quote's spec keeps only the outer's scores (placed on the
+running total, so they add up to the blank) and orders the sleeve's sheets at the outer's
+depth score by blank length. The spec page has a Lamination panel to turn the sleeve on, pick
+its board and mark its steps.
+
+Why: the sleeve is scored where the box is so the laminated blank still folds as a box; any
+size kept apart from the outer's, or worked out with an allowance, can drift from it, and a
+sleeve 1/8" off does not line up. Migration `20261217000400_laminated_inner_sleeve.sql`;
+`Lamination.ts`, `lamination.ts` (quote), `laminate-inner.ts`, `spec-lamination.tsx`.
 
 ## Invoices print each tax on its own line
 

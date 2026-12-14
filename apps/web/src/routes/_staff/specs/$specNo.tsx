@@ -23,6 +23,7 @@ import {
   VersionList,
 } from "@/components/specs/spec-detail";
 import { SpecStatusBadge } from "@/components/specs/spec-format";
+import { SpecLamination } from "@/components/specs/spec-lamination";
 import { SpecSamples } from "@/components/specs/spec-samples";
 import { SpecTooling } from "@/components/specs/spec-tooling";
 import { Button } from "@/components/ui/button";
@@ -173,6 +174,7 @@ function SpecDetailPage({ spec }: { readonly spec: SpecDetail }) {
           <Panel title="Route" description="How the job runs through the factory">
             <RouteSteps route={spec.route} />
           </Panel>
+          <SpecLamination spec={spec} />
           <SpecTooling spec={spec} />
           <SpecSamples specNo={spec.specNo} versionNo={spec.versionNo} versions={spec.versions} />
           <Panel title="Versions" description={`${spec.versions.length} on file`}>

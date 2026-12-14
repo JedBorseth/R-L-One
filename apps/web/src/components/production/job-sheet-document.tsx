@@ -7,9 +7,9 @@ import {
   productShape,
 } from "@/components/production/docket-drawings";
 import {
-  type InnerBoard,
-  type InnerSleeve,
-  standInSleeve,
+  type LaminatedInner,
+  laminatedInner,
+  outerOperations,
 } from "@/components/production/laminate-inner";
 import { type PartitionPiece, partitionPieces } from "@/components/production/partition-pieces";
 import { closureLabel, jointLabel, printLabel } from "@/components/specs/spec-detail";
@@ -84,7 +84,7 @@ export function JobSheetDocument({
   readonly seeCad?: boolean;
 }) {
   // A laminated box prints two pages: the outer box, and the inner sleeve glued to it.
-  const inner = docket === "laminated" ? standInSleeve(sheet) : null;
+  const inner = docket === "laminated" ? laminatedInner(sheet) : null;
   if (!inner) return <DocketPage sheet={sheet} docket={docket} seeCad={seeCad} />;
   return (
     <>
@@ -115,7 +115,7 @@ function DocketPage({
   readonly sheet: JobSheet;
   readonly docket: DocketType;
   readonly seeCad: boolean;
-  readonly inner?: InnerSleeve;
+  readonly inner?: LaminatedInner;
 }) {
   const style = [sheet.styleNo, sheet.styleDescription].filter(Boolean).join(" ");
   return (
@@ -150,7 +150,7 @@ function DocketPage({
       <Notes sheet={sheet} />
 
       <Box title={docket === "labour" ? "Steps" : inner ? "Outer route" : "Machine route"}>
-        <RouteTable operations={sheet.operations} />
+        <RouteTable operations={outerOperations(sheet)} />
       </Box>
 
       <div className="grid grid-cols-2 gap-2.5">
@@ -183,11 +183,13 @@ function InnerSleevePage({
   inner,
 }: {
   readonly sheet: JobSheet;
-  readonly inner: InnerSleeve;
+  readonly inner: LaminatedInner;
 }) {
-  const size = [inner.length16ths, inner.width16ths, inner.depth16ths];
-  const blank = [inner.blankWidth16ths, inner.blankLength16ths];
-  const cross = [...inner.crossScores16ths].reverse();
+  const sleeve = inner.sleeve;
+  const blank = sleeve ? [sleeve.blankWidth16ths, sleeve.blankLength16ths] : [];
+  // Drawn turned like the outer, so the scores read the same way as page 1's.
+  const cross = sleeve ? [...sleeve.crossScores16ths].reverse() : [];
+  const glueTab = sleeve?.crossScores16ths[0] ?? 0;
   return (
     <PrintSheet
       label={`Job sheet ${sheet.woNo}, inner sleeve`}
@@ -209,7 +211,7 @@ function InnerSleevePage({
             Inner sleeve for {sheet.description || sheet.partNo}
           </h2>
           <span className="text-muted-foreground shrink-0">
-            {["Sleeve", inner.board.fluteCode && `${inner.board.fluteCode} flute`]
+            {["Sleeve", inner.board?.fluteCode && `${inner.board.fluteCode} flute`]
               .filter(Boolean)
               .join(" · ")}
           </span>
@@ -217,21 +219,24 @@ function InnerSleevePage({
         <div className="mt-1.5">
           <InnerSleeveDrawings sheet={sheet} inner={inner} />
         </div>
-        <dl className="mt-2 grid grid-cols-4 gap-x-4 gap-y-1.5 border-t pt-1.5">
-          <Size label="Sleeve inside (L × W × D)" inches={sizeInches(size)} mm={sizeMm(size)} />
-          <Size label="Blank (H × L)" inches={sizeInches(blank)} mm={sizeMm(blank)} />
-          <Size
-            label="Cross scores (panels, glue tab)"
-            wide
-            inches={scoresInches(cross)}
-            mm={scoresMm(cross)}
-          />
-          <Size
-            label="Glue tab"
-            inches={inner.glueFlap16ths > 0 ? `${inchText(inner.glueFlap16ths)}″` : "None"}
-          />
-          <Size label="No flaps" inches="Body only, as tall as the outer's depth" wide />
-        </dl>
+        {sleeve ? (
+          <dl className="mt-2 grid grid-cols-4 gap-x-4 gap-y-1.5 border-t pt-1.5">
+            <Size label="Blank (H × L)" inches={sizeInches(blank)} mm={sizeMm(blank)} />
+            <Size
+              label="Cross scores (panels, glue tab)"
+              wide
+              inches={scoresInches(cross)}
+              mm={scoresMm(cross)}
+            />
+            <Size label="Glue tab" inches={glueTab > 0 ? `${inchText(glueTab)}″` : "None"} />
+            <Size
+              label="Same as the outer"
+              inches="Blank length and every cross score, part for part"
+              wide
+            />
+            <Size label="No flaps" inches="Body only, as tall as the outer's depth" wide />
+          </dl>
+        ) : null}
       </Box>
 
       <Notes sheet={sheet} />
@@ -350,12 +355,13 @@ function LaminatedBand({
   inner,
 }: {
   readonly side: "outer" | "inner";
-  readonly inner: InnerSleeve;
+  readonly inner: LaminatedInner;
 }) {
   const note =
     "Line the sleeve's scores up with the outer's cross scores, so the laminated blank still folds as a box.";
-  const board =
-    inner.board.source === "stock"
+  const board = !inner.board
+    ? "Not on the spec"
+    : inner.board.source === "stock"
       ? `Stock sheet ${inner.board.partNo ?? ""}`.trim()
       : "Sheets ordered for the job";
   return side === "outer" ? (
@@ -453,7 +459,7 @@ function SpecFacts({
 }: {
   readonly sheet: JobSheet;
   readonly docket: DocketType;
-  readonly inner?: InnerSleeve | undefined;
+  readonly inner?: LaminatedInner | undefined;
 }) {
   const shape = productShape(sheet, docket);
   // A pad or strip with no product size on the spec is its blank, as its drawing shows.
@@ -698,7 +704,7 @@ function BoardBlock({
   issuedQty = 0,
   orders = [],
 }: {
-  readonly board: InnerBoard | null;
+  readonly board: JobSheet["board"];
   readonly issuedQty?: number;
   readonly orders?: JobSheet["boardOrders"];
 }) {

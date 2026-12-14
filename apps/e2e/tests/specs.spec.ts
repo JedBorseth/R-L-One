@@ -94,3 +94,55 @@ test("an unknown spec number says so", async ({ page }) => {
   await page.goto("/specs/999999999");
   await expect(page.getByText("Spec 999999999 doesn't exist")).toBeVisible();
 });
+
+test("adds an inner sleeve to a spec, cut to its own blank and scores", async ({
+  page,
+  request,
+}) => {
+  const { code, specNo } = await newSpec(request);
+  // A 62.875" blank: glue tab and four panels around, flap, depth and flap across.
+  await rpc(request, "updateSpecVersion", {
+    specNo,
+    blankWidth16ths: 376,
+    blankLength16ths: 1006,
+    millScores16ths: [104, 168, 104],
+    crossScores16ths: [30, 295, 202, 295, 184],
+  });
+  const cutter = `ZY${code.slice(-4)}`;
+  const press = `ZZ${code.slice(-4)}`;
+  await rpc(request, "createMachine", { code: cutter, description: "ZZ sleeve cutter" });
+  await rpc(request, "createMachine", { code: press, description: "ZZ press" });
+  await rpc(request, "setSpecRoute", {
+    specNo,
+    route: [
+      { seq: 10, machineCode: cutter },
+      { seq: 20, machineCode: press },
+    ],
+  });
+
+  await page.goto(`/specs/${specNo}`);
+  const section = (title: string) =>
+    page
+      .locator("section")
+      .filter({ has: page.getByRole("heading", { name: title, exact: true }) });
+  const panel = section("Lamination");
+  await expect(panel).toContainText("Not laminated");
+  await panel.getByRole("button", { name: "Add an inner sleeve" }).click();
+  const dialog = page.getByRole("dialog", { name: "Lamination" });
+  await expect(dialog.getByRole("checkbox", { name: /Laminated/ })).toBeChecked();
+  await dialog.getByRole("checkbox", { name: cutter }).check();
+  await dialog.getByRole("button", { name: "Save" }).click();
+  await expect(page.getByText(`Spec ${specNo} has an inner sleeve`)).toBeVisible();
+
+  // No size of its own: the spec's blank length and cross scores, as tall as its depth score.
+  await expect(panel).toContainText("10.5″ × 62.875″");
+  await expect(panel).toContainText("Scored at 1.875 – 18.4375 – 12.625 – 18.4375 – 11.5″");
+  await expect(panel).toContainText(cutter);
+  const route = section("Route");
+  await expect(route.getByRole("listitem").filter({ hasText: cutter })).toContainText(
+    "makes the inner sleeve",
+  );
+  await expect(route.getByRole("listitem").filter({ hasText: press })).not.toContainText(
+    "inner sleeve",
+  );
+});

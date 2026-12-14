@@ -247,6 +247,9 @@ export function RouteSteps({ route }: { readonly route: ReadonlyArray<SpecRouteO
                   · outside: {op.outsideProcessCode}
                 </span>
               )}
+              {op.piece === "inner" && (
+                <span className="text-muted-foreground text-xs">· makes the inner sleeve</span>
+              )}
             </div>
             <div className="text-muted-foreground mt-0.5 text-xs tabular">
               {op.setupMinutes} min setup · {formatInteger(op.runSpeed)}/h · {op.operators} crew

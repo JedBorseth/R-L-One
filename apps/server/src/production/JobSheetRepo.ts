@@ -1,4 +1,4 @@
-import { type DocketType, JobSheet, NotFound } from "@rl-one/domain";
+import { type DocketType, innerSleeveOf, JobSheet, NotFound } from "@rl-one/domain";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -19,6 +19,8 @@ export interface DocketFacts {
   /** Style, spec and part descriptions. */
   readonly texts: ReadonlyArray<string>;
   readonly dieCut: boolean;
+  /** The spec laminates an inner sleeve to the outer. */
+  readonly innerSleeve?: boolean;
   readonly twoDimensional: boolean;
   readonly depth16ths: number;
   /** One entry per route operation: its machine's capabilities. */
@@ -28,7 +30,7 @@ export interface DocketFacts {
 }
 
 /**
- * The docket a job prints on, in this order: a partition (the style or description says
+ * The docket a job prints on, in this order: a laminated box (the spec has an inner sleeve), a partition (the style or description says
  * partition, or divider without pad or sheet: a "divider pad" is a pad), a laminated job (a laminating step, or laminated in the
  * description), a labour job (every operation is hand work), a pad or die cut (die cut,
  * a two-dimensional style, or no depth), and otherwise a box.
@@ -36,6 +38,7 @@ export interface DocketFacts {
 export const docketTypeOf = (facts: DocketFacts): DocketType => {
   const words = facts.texts.join(" ").toLowerCase();
   const route = facts.operationTexts.join(" ").toLowerCase();
+  if (facts.innerSleeve) return "laminated";
   if (/partition/.test(words) || (/divider/.test(words) && !/\b(pads?|sheets?)\b/.test(words))) {
     return "partition";
   }
@@ -64,6 +67,9 @@ const Facts = Schema.Struct({
   numberOutDeckle: Schema.Int,
   numberOutChop: Schema.Int,
   quantity: Schema.Number,
+  innerSleeve: Schema.Boolean,
+  millScores16ths: Schema.Array(Schema.Int),
+  crossScores16ths: Schema.Array(Schema.Int),
 });
 const decodeFacts = Schema.decodeUnknownEffect(Facts);
 
@@ -181,7 +187,10 @@ export class JobSheetRepo extends Context.Service<
                  coalesce(v.trim_chop_16ths, 0) AS "trimChop16ths",
                  coalesce(v.number_out_deckle, 1) AS "numberOutDeckle",
                  coalesce(v.number_out_chop, 1) AS "numberOutChop",
-                 w.quantity::float8 AS quantity
+                 w.quantity::float8 AS quantity,
+                 coalesce(v.inner_sleeve, false) AS "innerSleeve",
+                 coalesce(v.mill_scores_16ths, '{}') AS "millScores16ths",
+                 coalesce(v.cross_scores_16ths, '{}') AS "crossScores16ths"
           FROM works_orders w JOIN parts p ON p.id = w.part_id
           LEFT JOIN spec_versions v ON v.id = p.spec_version_id
           LEFT JOIN styles st ON st.id = v.style_id
@@ -200,7 +209,7 @@ export class JobSheetRepo extends Context.Service<
                  o.booked_qty::float8 AS "bookedQty", o.setup_minutes AS "setupMinutes",
                  o.run_speed::float8 AS "runSpeed", o.operators,
                  ${sql.literal(ESTIMATED_HOURS)} AS "estimatedHours",
-                 o.completed_at AS "completedAt",
+                 o.completed_at AS "completedAt", o.piece,
                  coalesce(mc.capabilities, '{}') AS capabilities
           FROM job_operations o
           LEFT JOIN machines mc ON mc.code = o.machine_code
@@ -210,25 +219,33 @@ export class JobSheetRepo extends Context.Service<
         `.pipe(Effect.orDie);
         const operationFacts = yield* decodeOperationFacts(operations).pipe(Effect.orDie);
 
-        const boards =
-          versionId === null
-            ? []
-            : yield* sql`
+        /** The outer's board, or the inner sleeve's (`inner_` columns). */
+        const boardsOf = (inner: boolean) => {
+          const part = sql.literal(inner ? "inner_stock_board_part_id" : "stock_board_part_id");
+          const material = sql.literal(
+            inner ? "inner_supplier_material_id" : "supplier_material_id",
+          );
+          return versionId === null
+            ? Effect.succeed([])
+            : sql`
                 SELECT 'stock' AS source, bm.grade, bm.flute_code AS "fluteCode",
                        bp.part_no AS "partNo", NULL AS "supplierCode", NULL AS "supplierName",
                        bp.deckle_16ths AS "deckle16ths", bp.chop_16ths AS "chop16ths"
                 FROM spec_versions v
-                JOIN parts bp ON bp.id = v.stock_board_part_id
+                JOIN parts bp ON bp.id = v.${part}
                 JOIN materials bm ON bm.id = bp.material_id
                 WHERE v.id = ${versionId}
                 UNION ALL
                 SELECT 'mill', m.grade, m.flute_code, NULL, su.code, su.name, NULL, NULL
                 FROM spec_versions v
-                JOIN supplier_materials sm ON sm.id = v.supplier_material_id
+                JOIN supplier_materials sm ON sm.id = v.${material}
                 JOIN materials m ON m.id = sm.material_id
                 JOIN suppliers su ON su.code = sm.supplier_code
                 WHERE v.id = ${versionId}
               `.pipe(Effect.flatMap(decodeBoard), Effect.orDie);
+        };
+        const boards = yield* boardsOf(false);
+        const innerBoards = facts.innerSleeve ? yield* boardsOf(true) : [];
 
         const boardOrders = yield* sql`
           SELECT pol.po_no AS "poNo", pol.line_no AS "lineNo", po.supplier_code AS "supplierCode",
@@ -274,12 +291,22 @@ export class JobSheetRepo extends Context.Service<
           dieCut: facts.dieCut,
           twoDimensional: facts.twoDimensional,
           depth16ths: facts.depth16ths,
+          innerSleeve: facts.innerSleeve,
           operationCapabilities: operationFacts.map((o) => o.capabilities),
           operationTexts: operationFacts.flatMap((o) => [
             o.machineDescription,
             o.operationDescription,
           ]),
         });
+
+        // The sleeve is the outer's blank length and as tall as its depth: one per sheet
+        // when the sheets are bought for the job.
+        const sleeve = innerSleeveOf(facts);
+        const innerBoard = innerBoards[0];
+        const innerDeckle = innerBoard?.deckle16ths ?? sleeve?.blankWidth16ths ?? 0;
+        const innerChop = innerBoard?.chop16ths ?? sleeve?.blankLength16ths ?? 0;
+        const innerFt2 = (innerDeckle * innerChop) / 256 / 144;
+        const innerSheets = Math.ceil(facts.quantity);
 
         const { versionId: _v, salesOrderLineId: _l, ...fields } = header;
         return yield* decodeJobSheet({
@@ -302,6 +329,26 @@ export class JobSheetRepo extends Context.Service<
               }
             : null,
           boardOrders,
+          innerSleeve: facts.innerSleeve
+            ? {
+                board: innerBoard
+                  ? {
+                      source: innerBoard.source,
+                      grade: innerBoard.grade,
+                      fluteCode: innerBoard.fluteCode,
+                      partNo: innerBoard.partNo,
+                      supplierCode: innerBoard.supplierCode,
+                      supplierName: innerBoard.supplierName,
+                      sheetDeckle16ths: innerDeckle,
+                      sheetChop16ths: innerChop,
+                      numberUp: 1,
+                      sheetsRequired: innerSheets,
+                      sheetFt2: Math.round(innerFt2 * 1000) / 1000,
+                      totalFt2: Math.round(innerFt2 * innerSheets * 10) / 10,
+                    }
+                  : null,
+              }
+            : null,
           operations: operations.map(({ capabilities: _c, ...op }) => op),
           pallets,
         }).pipe(Effect.orDie);

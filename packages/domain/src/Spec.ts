@@ -57,6 +57,10 @@ export const SpecPrintMethod = Schema.Literals(["flexo", "screen", "litho", "dig
 export type SpecPrintMethod = typeof SpecPrintMethod.Type;
 
 export const SpecBoughtInType = Schema.Literals(["receive_to_stock", "supplier_despatch"]);
+
+/** Which piece a route step makes: the outer box, or a laminated box's inner sleeve. */
+export const SpecRoutePiece = Schema.Literals(["outer", "inner"]);
+export type SpecRoutePiece = typeof SpecRoutePiece.Type;
 export type SpecBoughtInType = typeof SpecBoughtInType.Type;
 
 const Colours = Schema.Array(Schema.String).pipe(Schema.check(Schema.isMaxLength(5)));
@@ -91,6 +95,16 @@ const SpecDesignFields = {
   supplierMaterialId: Schema.NullOr(RowId),
   /** Or board from stock: a `parts` row of kind board. */
   stockBoardPartId: Schema.NullOr(RowId),
+  /**
+   * A laminated box: an inner sleeve glued to the back of the body. The sleeve has no sizes
+   * of its own; it is always the outer's blank length and cross scores, as tall as the
+   * outer's depth (`innerSleeveOf`), so the two line up.
+   */
+  innerSleeve: Schema.Boolean,
+  /** The sleeve's board, bought for the job (a grade from one supplier)... */
+  innerSupplierMaterialId: Schema.NullOr(RowId),
+  /** ...or cut from a stock sheet. */
+  innerStockBoardPartId: Schema.NullOr(RowId),
   blankWidth16ths: Sixteenths,
   blankLength16ths: Sixteenths,
   /**
@@ -160,6 +174,7 @@ export class SpecRouteOp extends Schema.Class<SpecRouteOp>("SpecRouteOp")({
   runSpeed: NonNegative,
   operators: NonNegativeInt,
   outsideProcessCode: Schema.NullOr(Code),
+  piece: SpecRoutePiece,
 }) {}
 
 export const SpecRouteOpInput = Schema.Struct({
@@ -174,6 +189,8 @@ export const SpecRouteOpInput = Schema.Struct({
   /** Defaults to the machine's crew. */
   operators: Schema.optionalKey(NonNegativeInt),
   outsideProcessCode: Schema.optionalKey(Schema.NullOr(Code)),
+  /** Defaults to the outer. */
+  piece: Schema.optionalKey(SpecRoutePiece),
 });
 export type SpecRouteOpInput = typeof SpecRouteOpInput.Type;
 

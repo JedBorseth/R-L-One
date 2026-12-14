@@ -417,6 +417,7 @@ export class WorksOrderRepo extends Context.Service<
               setup_minutes: input.setupMinutes ?? machine.setupMinutes,
               run_speed: input.runSpeed ?? machine.runSpeed,
               operators: input.operators ?? machine.operators,
+              piece: input.piece ?? "outer",
               planned_qty: job.quantity,
               planned_on: plannedOn,
             })}

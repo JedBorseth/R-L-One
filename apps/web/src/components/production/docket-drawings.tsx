@@ -1,6 +1,6 @@
-import type { DocketType, JobSheet } from "@rl-one/domain";
+import type { DocketType, InnerSleeveGeometry, JobSheet } from "@rl-one/domain";
 import { type ReactNode, useId } from "react";
-import type { InnerSleeve } from "@/components/production/laminate-inner";
+import type { LaminatedInner } from "@/components/production/laminate-inner";
 import { type PartitionPiece, partitionPieces } from "@/components/production/partition-pieces";
 import { inchText, toMm } from "@/lib/units";
 
@@ -728,16 +728,16 @@ function SleeveKey() {
 }
 
 /**
- * A laminated box's inner sleeve, flat: its glue tab and four panels, scored where the
- * outer's panels are so the laminated blank folds as a box, as tall as the outer's depth and
- * with no flaps. Drawn turned like the outer's blank, glue tab on the right.
+ * A laminated box's inner sleeve, flat: the outer's glue tab and panels, scored exactly where
+ * the outer's cross scores are so the laminated blank folds as a box, as tall as the outer's
+ * depth and with no flaps. Drawn turned like the outer's blank, glue tab on the right.
  */
-export function SleeveBlank({ inner }: { readonly inner: InnerSleeve }) {
+export function SleeveBlank({ sleeve }: { readonly sleeve: InnerSleeveGeometry }) {
   const flute = useFluteFill("vertical");
-  const bl = inner.blankLength16ths;
-  const bw = inner.blankWidth16ths;
+  const bl = sleeve.blankLength16ths;
+  const bw = sleeve.blankWidth16ths;
   if (bl <= 0 || bw <= 0) return null;
-  const cross = usableParts(inner.crossScores16ths, bl);
+  const cross = usableParts(sleeve.crossScores16ths, bl);
   const p = plan(bl, bw, { left: 32, right: 12, top: 24, bottom: 28 }, 460, 120);
   const X = (v: number) => p.x0 + (bl - v) * p.k;
   const Y = (v: number) => p.y0 + v * p.k;
@@ -1159,7 +1159,7 @@ export function LaminateLayers({
   inner,
 }: {
   readonly sheet: JobSheet;
-  readonly inner: InnerSleeve | null | undefined;
+  readonly inner: LaminatedInner | null | undefined;
 }) {
   const width = 250;
   const height = 150;
@@ -1177,7 +1177,7 @@ export function LaminateLayers({
     { label: "Glue", sub: "", h: 5, fill: "#cfc6b8", corrugated: false },
     {
       label: inner
-        ? ["Inner sleeve", flute(inner.board.fluteCode)].filter(Boolean).join(" · ")
+        ? ["Inner sleeve", flute(inner.board?.fluteCode)].filter(Boolean).join(" · ")
         : "Inner (not on the spec)",
       sub: "",
       h: 20,
@@ -1249,12 +1249,19 @@ export function InnerSleeveDrawings({
   inner,
 }: {
   readonly sheet: JobSheet;
-  readonly inner: InnerSleeve;
+  readonly inner: LaminatedInner;
 }) {
   return (
     <div className="flex items-end gap-5 rounded-md bg-white p-1">
       <LaminateLayers sheet={sheet} inner={inner} />
-      <SleeveBlank inner={inner} />
+      {inner.sleeve ? (
+        <SleeveBlank sleeve={inner.sleeve} />
+      ) : (
+        <div className="flex h-[150px] max-w-[420px] items-center rounded-md border-2 border-dashed border-black p-3 text-[13px] font-semibold">
+          No sleeve drawing: the outer box has no flap, depth and flap mill scores, or its cross
+          scores do not add up to its blank length. Fix the spec's scores before making the sleeve.
+        </div>
+      )}
     </div>
   );
 }
@@ -1274,7 +1281,7 @@ export function DocketDrawings({
   /** SEE CAD in place of the finished box or tray. */
   readonly seeCad?: boolean;
   /** A laminated box's inner sleeve, drawn on the back of the outer's blank. */
-  readonly inner?: InnerSleeve | null;
+  readonly inner?: LaminatedInner | null;
 }) {
   const shape = productShape(sheet, docket);
   const manyUp = sheet.numberOutDeckle * sheet.numberOutChop > 1;
@@ -1317,7 +1324,11 @@ export function DocketDrawings({
         ) : sheet.dieCut ? (
           <DieCutBlank key="blank" sheet={sheet} />
         ) : (
-          <SlottedBlank key="blank" sheet={sheet} sleeve={docket === "laminated" && !!inner} />
+          <SlottedBlank
+            key="blank"
+            sheet={sheet}
+            sleeve={docket === "laminated" && !!inner?.sleeve}
+          />
         ),
       );
       if (manyUp) figures.push(<SheetLayout key="sheet" sheet={sheet} />);

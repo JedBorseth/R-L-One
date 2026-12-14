@@ -1,4 +1,4 @@
-import type { CurrentUser, IsoDate } from "@rl-one/domain";
+import { type CurrentUser, type IsoDate, SpecRoutePiece } from "@rl-one/domain";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -13,6 +13,7 @@ const RouteOp = Schema.Struct({
   setupMinutes: Schema.Int,
   runSpeed: Schema.Number,
   operators: Schema.Int,
+  piece: SpecRoutePiece,
 });
 const decodeRoute = Schema.decodeUnknownEffect(Schema.Array(RouteOp));
 const decodeNotes = Schema.decodeUnknownEffect(
@@ -55,7 +56,7 @@ export class JobFactory extends Context.Service<
             SELECT r.seq, r.machine_code AS "machineCode",
                    coalesce(r.operation_code, m.operation_code) AS "operationCode",
                    r.setup_minutes AS "setupMinutes", r.run_speed::float8 AS "runSpeed",
-                   r.operators
+                   r.operators, r.piece
             FROM parts p
             JOIN spec_route_ops r ON r.spec_version_id = p.spec_version_id
             JOIN machines m ON m.code = r.machine_code
@@ -91,6 +92,7 @@ export class JobFactory extends Context.Service<
           setup_minutes: op.setupMinutes,
           run_speed: op.runSpeed,
           operators: op.operators,
+          piece: op.piece,
           planned_qty: input.quantity,
         }));
         if (rows.length > 0) {

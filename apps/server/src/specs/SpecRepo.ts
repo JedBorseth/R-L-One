@@ -106,6 +106,9 @@ const designColumns = {
   trimChop16ths: "trim_chop_16ths",
   supplierMaterialId: "supplier_material_id",
   stockBoardPartId: "stock_board_part_id",
+  innerSleeve: "inner_sleeve",
+  innerSupplierMaterialId: "inner_supplier_material_id",
+  innerStockBoardPartId: "inner_stock_board_part_id",
   blankWidth16ths: "blank_width_16ths",
   blankLength16ths: "blank_length_16ths",
   millScores16ths: "mill_scores_16ths",
@@ -324,7 +327,7 @@ export class SpecRepo extends Context.Service<
         const route = yield* decodeRoute(sql`
           SELECT seq, machine_code AS "machineCode", operation_code AS "operationCode",
                  setup_minutes AS "setupMinutes", run_speed::float8 AS "runSpeed", operators,
-                 outside_process_code AS "outsideProcessCode"
+                 outside_process_code AS "outsideProcessCode", piece
           FROM spec_route_ops WHERE spec_version_id = ${versionId} ORDER BY seq
         `);
         const charges = yield* decodeCharges(sql`
@@ -437,6 +440,31 @@ export class SpecRepo extends Context.Service<
         return row.customerCode;
       });
 
+      const checkSupplierMaterial = Effect.fn("SpecRepo.checkSupplierMaterial")(function* (
+        id: number | null | undefined,
+      ) {
+        if (id == null) return;
+        const rows = yield* sql`SELECT 1 FROM supplier_materials WHERE id = ${id}`.pipe(
+          Effect.orDie,
+        );
+        if (rows.length === 0) {
+          return yield* new NotFound({ entity: "SupplierMaterial", key: String(id) });
+        }
+      });
+
+      const checkBoardPart = Effect.fn("SpecRepo.checkBoardPart")(function* (
+        id: number | null | undefined,
+      ) {
+        if (id == null) return;
+        const rows = yield* sql<{ kind: string }>`SELECT kind FROM parts WHERE id = ${id}`.pipe(
+          Effect.orDie,
+        );
+        if (rows.length === 0) return yield* new NotFound({ entity: "Part", key: String(id) });
+        if (rows[0]!.kind !== "board") {
+          return yield* new ValidationFailed({ message: `Part ${id} is not a board part` });
+        }
+      });
+
       const checkDesign = Effect.fn("SpecRepo.checkDesign")(function* (
         customerCode: string,
         input: SpecDesignPatch,
@@ -452,30 +480,10 @@ export class SpecRepo extends Context.Service<
             return yield* new NotFound({ entity: "Style", key: String(input.styleId) });
           }
         }
-        if (input.supplierMaterialId != null) {
-          const rows = yield* sql`
-            SELECT 1 FROM supplier_materials WHERE id = ${input.supplierMaterialId}
-          `.pipe(Effect.orDie);
-          if (rows.length === 0) {
-            return yield* new NotFound({
-              entity: "SupplierMaterial",
-              key: String(input.supplierMaterialId),
-            });
-          }
-        }
-        if (input.stockBoardPartId != null) {
-          const rows = yield* sql<{ kind: string }>`
-            SELECT kind FROM parts WHERE id = ${input.stockBoardPartId}
-          `.pipe(Effect.orDie);
-          if (rows.length === 0) {
-            return yield* new NotFound({ entity: "Part", key: String(input.stockBoardPartId) });
-          }
-          if (rows[0]!.kind !== "board") {
-            return yield* new ValidationFailed({
-              message: `Part ${input.stockBoardPartId} is not a board part`,
-            });
-          }
-        }
+        yield* checkSupplierMaterial(input.supplierMaterialId);
+        yield* checkBoardPart(input.stockBoardPartId);
+        yield* checkSupplierMaterial(input.innerSupplierMaterialId);
+        yield* checkBoardPart(input.innerStockBoardPartId);
         if (input.deliveryAddressId != null) {
           const owner = yield* ownerOf("DeliveryAddress", input.deliveryAddressId);
           if (owner !== customerCode) {
@@ -508,6 +516,26 @@ export class SpecRepo extends Context.Service<
             message: "Board is either a supplier material or a stock board, not both",
           });
         }
+        const [inner] = yield* sql<{
+          innerSleeve: boolean;
+          material: number | null;
+          part: number | null;
+        }>`
+          SELECT inner_sleeve AS "innerSleeve", inner_supplier_material_id AS material,
+                 inner_stock_board_part_id AS part
+          FROM spec_versions WHERE id = ${versionId}
+        `.pipe(Effect.orDie);
+        if (inner && inner.material !== null && inner.part !== null) {
+          return yield* new ValidationFailed({
+            message:
+              "The inner sleeve's board is either a supplier material or a stock board, not both",
+          });
+        }
+        if (inner && !inner.innerSleeve && (inner.material !== null || inner.part !== null)) {
+          return yield* new ValidationFailed({
+            message: "Only a laminated spec with an inner sleeve has an inner board",
+          });
+        }
       });
 
       const designRow = (input: SpecDesignPatch) => {
@@ -534,9 +562,11 @@ export class SpecRepo extends Context.Service<
         yield* sql`DELETE FROM spec_route_ops WHERE spec_version_id = ${versionId}`.pipe(
           Effect.orDie,
         );
+        const pieces = new Map(route.map((op) => [op.seq, op.piece ?? "outer"]));
         const rows: Array<Record<string, unknown>> = ops.map((op) => ({
           spec_version_id: versionId,
           ...op,
+          piece: pieces.get(op.seq) ?? "outer",
         }));
         if (Arr.isReadonlyArrayNonEmpty(rows)) {
           yield* sql`INSERT INTO spec_route_ops ${sql.insert(rows)}`.pipe(Effect.orDie);
@@ -555,9 +585,10 @@ export class SpecRepo extends Context.Service<
           `,
           sql`
             INSERT INTO spec_route_ops (spec_version_id, seq, machine_code, operation_code,
-                                        setup_minutes, run_speed, operators, outside_process_code)
+                                        setup_minutes, run_speed, operators, outside_process_code,
+                                        piece)
             SELECT ${toVersionId}, seq, machine_code, operation_code, setup_minutes, run_speed,
-                   operators, outside_process_code
+                   operators, outside_process_code, piece
             FROM spec_route_ops WHERE spec_version_id = ${fromVersionId}
           `,
           sql`

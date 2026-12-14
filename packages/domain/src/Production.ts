@@ -20,6 +20,7 @@ import {
   UnknownReference,
   ValidationFailed,
 } from "./Common.ts";
+import { SpecRoutePiece } from "./Spec.ts";
 
 /**
  * Production: works orders (jobs) with their routing of operations, manual planning per
@@ -213,6 +214,8 @@ export class JobSheetOperation extends Schema.Class<JobSheetOperation>("JobSheet
   operators: NonNegativeInt,
   estimatedHours: Schema.Number,
   completedAt: Schema.NullOr(Schema.Date),
+  /** The outer box, or a laminated box's inner sleeve. */
+  piece: SpecRoutePiece,
 }) {}
 
 /** The board the job runs on and how much of it the quantity needs. */
@@ -313,6 +316,15 @@ export class JobSheet extends Schema.Class<JobSheet>("JobSheet")({
   bundleQty: NonNegativeInt,
   board: Schema.NullOr(JobSheetBoard),
   boardOrders: Schema.Array(JobSheetBoardOrder),
+  /**
+   * A laminated box's inner sleeve: its board. The sleeve's size and scores are the outer's
+   * (`innerSleeveOf`). Null when the spec has no inner sleeve.
+   */
+  innerSleeve: Schema.NullOr(
+    Schema.Struct({
+      board: Schema.NullOr(JobSheetBoard),
+    }),
+  ),
   /** Board and material issued to the job so far, net of returns. */
   issuedQty: Schema.Number,
   operations: Schema.Array(JobSheetOperation),
@@ -464,6 +476,8 @@ export const AddJobOperationInput = Schema.Struct({
   runSpeed: Schema.optionalKey(NonNegative),
   operators: Schema.optionalKey(NonNegativeInt),
   plannedOn: Schema.optionalKey(IsoDate),
+  /** Defaults to the outer. */
+  piece: Schema.optionalKey(SpecRoutePiece),
 });
 export type AddJobOperationInput = typeof AddJobOperationInput.Type;
 
