@@ -1,15 +1,16 @@
 import type { InvoiceLine, InvoiceSummary } from "@rl-one/domain";
-import { createFileRoute, Link } from "@tanstack/react-router";
+import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { PrinterIcon } from "lucide-react";
 import { type Column, DataTable } from "@/components/data-table";
 import { DetailList } from "@/components/detail-list";
+import { InvoiceActions } from "@/components/invoices/invoice-actions";
 import { CustomerLink, DespatchLink, InvoiceLink, OrderLink, PartLink } from "@/components/links";
 import { Page, Section } from "@/components/page";
 import { DetailPageSkeleton, ErrorMessage, QueryView } from "@/components/query-view";
 import { StatusBadge } from "@/components/status-badge";
 import { Button } from "@/components/ui/button";
 import { date, dateTime, label, money, price, qty, text } from "@/lib/format";
-import { RlOneClient } from "@/rpc-client";
+import { invoiceAtom } from "@/rpc/invoices";
 
 export const Route = createFileRoute("/_staff/invoices/$invoiceNo")({ component: InvoicePage });
 
@@ -62,7 +63,8 @@ function InvoicePage() {
 }
 
 function InvoiceDetailView({ invoiceNo }: { invoiceNo: number }) {
-  const atom = RlOneClient.query("getInvoice", { invoiceNo });
+  const atom = invoiceAtom(invoiceNo);
+  const navigate = useNavigate();
   return (
     <QueryView
       atom={atom}
@@ -87,12 +89,20 @@ function InvoiceDetailView({ invoiceNo }: { invoiceNo: number }) {
           }
           description={inv.customerName}
           actions={
-            <Button asChild>
-              <Link to="/invoices/$invoiceNo/print" params={{ invoiceNo: String(inv.invoiceNo) }}>
-                <PrinterIcon />
-                Print {label(inv.type).toLowerCase()}
-              </Link>
-            </Button>
+            <div className="flex flex-wrap gap-2">
+              <InvoiceActions
+                invoice={inv}
+                onCredited={(no) =>
+                  navigate({ to: "/invoices/$invoiceNo", params: { invoiceNo: String(no) } })
+                }
+              />
+              <Button asChild>
+                <Link to="/invoices/$invoiceNo/print" params={{ invoiceNo: String(inv.invoiceNo) }}>
+                  <PrinterIcon />
+                  Print {label(inv.type).toLowerCase()}
+                </Link>
+              </Button>
+            </div>
           }
         >
           <Section title="Totals">

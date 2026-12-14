@@ -1418,7 +1418,15 @@
         "A manual invoice cannot be linked to one of our sales orders ('our order no', ValidateOrder); `salesOrderNo` is always null.",
         "Haulier and note number are not captured on a manual invoice.",
         "A line's price is not defaulted from the spec's quantity break or the customer price when a part is given; it must always be keyed.",
-        "Cost price is neither defaulted from the part nor required when the part has none ('ENTER COST PRICE'); it silently defaults to 0."
+        "Cost price is neither defaulted from the part nor required when the part has none ('ENTER COST PRICE'); it silently defaults to 0.",
+        "The manual invoice screen takes free-text lines only: a line cannot be picked from the customer's parts or specs (`PCKt007a` part/spec ref)."
+      ],
+      "screens": [
+        "apps/web/src/routes/_staff/invoices/index.tsx",
+        "apps/web/src/routes/_staff/invoices/$invoiceNo.tsx"
+      ],
+      "e2e": [
+        "apps/e2e/tests/invoices.spec.ts"
       ]
     },
     "SAGESOPs001": {
@@ -1437,6 +1445,13 @@
         "Only quantity credits at the invoiced price are possible: a credit cannot carry its own price (`PCKt013a` price), e.g. for an overcharge.",
         "'Return Goods' is only recorded: no stock goes back to a bin or pallet (`PCKt013a.bin`).",
         "A credit note cannot take its own credit reference (`creditref`) or customer PO; it copies the invoice's PO."
+      ],
+      "screens": [
+        "apps/web/src/routes/_staff/invoices/index.tsx",
+        "apps/web/src/routes/_staff/invoices/$invoiceNo.tsx"
+      ],
+      "e2e": [
+        "apps/e2e/tests/invoices.spec.ts"
       ]
     },
     "SAGESOPs008": {

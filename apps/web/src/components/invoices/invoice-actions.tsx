@@ -1,0 +1,70 @@
+import type { InvoiceDetail, InvoiceSummary } from "@rl-one/domain";
+import { CircleSlashIcon, FileMinusIcon } from "lucide-react";
+import { useState } from "react";
+import { Button } from "@/components/ui/button";
+import { CreditNoteDialog } from "./credit-note-dialog";
+import { VoidInvoiceDialog } from "./void-invoice-dialog";
+
+/** An issued or posted invoice (despatch or manual) can be credited. */
+export const canCredit = (invoice: InvoiceSummary) =>
+  invoice.type !== "credit_note" && (invoice.status === "issued" || invoice.status === "posted");
+
+/**
+ * A pending manual invoice or credit note can be voided. A despatch invoice is cancelled
+ * with its despatch, and an issued document is corrected by a credit note.
+ */
+export const canVoid = (invoice: InvoiceSummary) =>
+  invoice.type !== "invoice" && invoice.status === "pending";
+
+/**
+ * "Raise credit note" and "Void" for one document, shown only where they apply.
+ * `onCredited` gets the new credit note's number.
+ */
+export function InvoiceActions({
+  invoice,
+  size = "default",
+  onCredited,
+}: {
+  readonly invoice: InvoiceDetail;
+  readonly size?: "default" | "sm";
+  readonly onCredited: (creditNoteNo: number) => void;
+}) {
+  const [dialog, setDialog] = useState<"credit" | "void" | null>(null);
+  const credit = canCredit(invoice);
+  const voidable = canVoid(invoice);
+  if (!credit && !voidable) return null;
+  return (
+    <>
+      {credit && (
+        <Button size={size} variant="outline" onClick={() => setDialog("credit")}>
+          <FileMinusIcon />
+          Raise credit note
+        </Button>
+      )}
+      {voidable && (
+        <Button size={size} variant="outline" onClick={() => setDialog("void")}>
+          <CircleSlashIcon />
+          Void
+        </Button>
+      )}
+      {credit && (
+        <CreditNoteDialog
+          invoice={invoice}
+          open={dialog === "credit"}
+          onOpenChange={(open) => setDialog(open ? "credit" : null)}
+          onCreated={(no) => {
+            setDialog(null);
+            onCredited(no);
+          }}
+        />
+      )}
+      {voidable && (
+        <VoidInvoiceDialog
+          invoice={invoice}
+          open={dialog === "void"}
+          onOpenChange={(open) => setDialog(open ? "void" : null)}
+        />
+      )}
+    </>
+  );
+}

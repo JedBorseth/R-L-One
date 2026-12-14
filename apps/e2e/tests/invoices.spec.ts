@@ -58,8 +58,11 @@ async function openRegister(page: Page, search: string, path = "/invoices") {
   await page.getByLabel("Search").fill(search);
 }
 
+/** The register row of one document (a credit note's row also shows the invoice it credits). */
 const rowOf = (page: Page, invoiceNo: number) =>
-  page.getByRole("row").filter({ hasText: String(invoiceNo) });
+  page
+    .getByRole("row")
+    .filter({ has: page.getByLabel(`Select invoice ${invoiceNo}`, { exact: true }) });
 
 test("shows headline figures, the monthly chart and the register", async ({ page }) => {
   await page.goto("/invoices");
@@ -134,4 +137,132 @@ test("the status tabs filter the register", async ({ page }) => {
   await page.getByRole("tab", { name: /To issue/ }).click();
   await expect(page).toHaveURL(/view=issue/);
   for (const no of invoiceNos) await expect(rowOf(page, no)).toBeVisible();
+});
+
+test("raises a manual invoice from the register", async ({ page }) => {
+  const code = testCode();
+  await rpc(page.request, "createCustomer", {
+    code,
+    name: `ZZ Manual Invoice ${code}`,
+    addressLines: ["1 Test Lane"],
+    postcode: "Z0Z 0Z0",
+  });
+  await page.goto("/invoices");
+  await expect(page.getByRole("table")).toBeVisible({ timeout: 20_000 });
+
+  await page.getByRole("button", { name: "New manual invoice" }).click();
+  const dialog = page.getByRole("dialog", { name: "New manual invoice" });
+  await dialog.getByRole("combobox", { name: "Customer" }).click();
+  await page.getByPlaceholder("Search customer name or code…").fill(code);
+  await page.getByRole("option", { name: new RegExp(code) }).click();
+
+  await dialog.getByLabel("Description, line 1").fill("ZZ cutting die");
+  await dialog.getByLabel("Quantity, line 1").fill("1");
+  await dialog.getByLabel("Price, line 1").fill("125");
+  await dialog.getByRole("button", { name: "Add line" }).click();
+  await dialog.getByLabel("Description, line 2").fill("ZZ printing plates");
+  await dialog.getByLabel("Quantity, line 2").fill("2000");
+  await dialog.getByLabel("Price, line 2").fill("40");
+  await dialog.getByRole("combobox", { name: "Price per, line 2" }).click();
+  await page.getByRole("option", { name: "Per thousand" }).click();
+  await dialog.getByLabel("Customer PO").fill(`ZZPO-${code}`);
+  // 125 + 2000 / 1000 x 40; the made-up account has no tax code.
+  await expect(dialog.getByTestId("manual-invoice-total")).toContainText("205.00");
+
+  await dialog.getByRole("button", { name: "Raise invoice" }).click();
+  await expect(dialog).toBeHidden({ timeout: 15_000 });
+  const sheet = page.getByRole("dialog");
+  await expect(sheet.getByRole("heading", { name: /^Manual invoice \d+/ })).toBeVisible({
+    timeout: 15_000,
+  });
+  await expect(sheet.getByText("ZZ cutting die")).toBeVisible();
+  await expect(sheet.getByText("ZZ printing plates")).toBeVisible();
+  await expect(sheet.getByText(`ZZPO-${code}`)).toBeVisible();
+  await expect(page).toHaveURL(/invoice=7\d{5}/);
+});
+
+test("voids a pending manual invoice after asking for a reason", async ({ page }) => {
+  const { code, invoiceNos } = await makeInvoices(page.request);
+  const [first] = invoiceNos as [number, number];
+  await openRegister(page, code);
+  await rowOf(page, first).click();
+  const sheet = page.getByRole("dialog", { name: `Manual invoice ${first}` });
+  await expect(sheet.getByRole("heading", { name: `Manual invoice ${first}` })).toBeVisible({
+    timeout: 15_000,
+  });
+  // A pending invoice is voided, not credited.
+  await expect(sheet.getByRole("button", { name: "Raise credit note" })).toHaveCount(0);
+  await sheet.getByRole("button", { name: "Void" }).click();
+
+  const confirm = page.getByRole("dialog", { name: /^Void/ });
+  await expect(
+    confirm.getByRole("heading", { name: `Void manual invoice ${first}?` }),
+  ).toBeVisible();
+  await confirm.getByRole("button", { name: "Void manual invoice" }).click();
+  await expect(confirm.getByRole("alert")).toContainText("Say why");
+  await confirm.getByLabel("Reason").fill("ZZ raised against the wrong account");
+  await confirm.getByRole("button", { name: "Void manual invoice" }).click();
+  await expect(confirm).toBeHidden({ timeout: 15_000 });
+
+  await expect(sheet.getByText("Void: ZZ raised against the wrong account")).toBeVisible();
+  await expect(sheet.getByRole("button", { name: "Void" })).toHaveCount(0);
+  await page.keyboard.press("Escape");
+  await expect(sheet).toBeHidden();
+  await expect(rowOf(page, first)).toContainText("Void");
+});
+
+test("raises credit notes against an issued invoice, never more than was invoiced", async ({
+  page,
+}) => {
+  const { code, invoiceNos } = await makeInvoices(page.request);
+  const [first] = invoiceNos as [number, number];
+  await rpc(page.request, "issueInvoices", { invoiceNos: [first] });
+
+  // From the invoice page: credit part of the first line.
+  await page.goto(`/invoices/${first}`);
+  await page.getByRole("button", { name: "Raise credit note" }).click();
+  const dialog = page.getByRole("dialog", { name: "Raise credit note" });
+  await expect(dialog.getByText("ZZ test carton")).toBeVisible();
+  await dialog.getByLabel("Quantity to credit on line 1").fill("400");
+  // 400 of 1,000 cartons at 0.55 each.
+  await expect(dialog.getByTestId("credit-total")).toContainText("220.00");
+  await dialog.getByRole("button", { name: "Raise credit note" }).click();
+  await expect(dialog.getByRole("alert")).toContainText("Say why");
+  await dialog.getByLabel("Reason").fill("ZZ 400 cartons damaged");
+  await dialog.getByRole("button", { name: "Raise credit note" }).click();
+
+  await expect(page).toHaveURL(/\/invoices\/9\d{5}$/, { timeout: 15_000 });
+  await expect(page.getByRole("heading", { name: /Credit note 9\d{5}/ })).toBeVisible();
+  await expect(page.getByText("ZZ 400 cartons damaged")).toBeVisible();
+  await expect(page.getByRole("link", { name: String(first), exact: true }).first()).toBeVisible();
+  // A pending credit note can be voided but not credited.
+  await expect(page.getByRole("button", { name: "Raise credit note" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Void" })).toBeVisible();
+
+  // From the side sheet: credit what is left, which is 600 cartons and the tooling.
+  await openRegister(page, code);
+  await rowOf(page, first).click();
+  const sheet = page.getByRole("dialog", { name: `Manual invoice ${first}` });
+  await expect(sheet.getByText("Credit notes against this invoice")).toBeVisible({
+    timeout: 15_000,
+  });
+  await sheet.getByRole("button", { name: "Raise credit note" }).click();
+  const second = page.getByRole("dialog", { name: "Raise credit note" });
+  await second.getByLabel("Quantity to credit on line 1").fill("601");
+  await second.getByLabel("Reason").fill("ZZ rest of the order returned");
+  await second.getByRole("button", { name: "Raise credit note" }).click();
+  await expect(second.getByRole("alert")).toContainText("only 600 left to credit");
+
+  await second.getByRole("button", { name: "Credit everything left" }).click();
+  await expect(second.getByLabel("Quantity to credit on line 1")).toHaveValue("600");
+  await expect(second.getByLabel("Quantity to credit on line 2")).toHaveValue("1");
+  // 600 x 0.55 + 50 tooling.
+  await expect(second.getByTestId("credit-total")).toContainText("380.00");
+  await second.getByLabel("Goods are coming back").check();
+  await second.getByRole("button", { name: "Raise credit note" }).click();
+  await expect(second).toBeHidden({ timeout: 15_000 });
+  await expect(page.getByRole("heading", { name: /^Credit note 9\d{5}/ })).toBeVisible({
+    timeout: 15_000,
+  });
+  await expect(page.getByRole("dialog").getByText("Returned", { exact: true })).toBeVisible();
 });

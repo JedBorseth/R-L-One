@@ -19,12 +19,13 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { formatDate, formatMoney, formatNumber } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { invoiceAtom, invoiceCustomerAtom } from "@/rpc/invoices";
+import { InvoiceActions } from "./invoice-actions";
 import { ConfirmBatchDialog } from "./invoice-batch";
 import { InvoiceStatusBadge, InvoiceTypeBadge, SignedMoney, typeMeta } from "./invoice-meta";
 
 /**
  * One invoice or credit note in a side sheet: header, bill-to, lines, tax summary,
- * totals and the issue → post hand-off. Deliberately no "send" or "email" action:
+ * totals, the issue → post hand-off, credit notes and voiding. Deliberately no "send" or "email" action:
  * invoices never go to customers from RL One (company policy).
  */
 export function InvoiceSheet({
@@ -118,7 +119,7 @@ function InvoiceView({
               </span>
             </div>
           </div>
-          <div className="flex gap-2">
+          <div className="flex flex-wrap justify-end gap-2">
             <Button size="sm" variant="outline" asChild>
               <Link
                 to="/invoices/$invoiceNo/print"
@@ -140,6 +141,7 @@ function InvoiceView({
                 Mark posted
               </Button>
             )}
+            <InvoiceActions invoice={invoice} size="sm" onCredited={onOpenInvoice} />
           </div>
         </div>
       </div>

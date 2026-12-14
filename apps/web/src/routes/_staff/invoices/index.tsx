@@ -6,11 +6,12 @@ import {
   BookCheckIcon,
   CircleAlertIcon,
   FileMinusIcon,
+  FilePlusIcon,
   ReceiptTextIcon,
   SendIcon,
   TrendingUpIcon,
 } from "lucide-react";
-import { useEffect, useMemo } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { EmptyMessage, Page, PageHeader, Panel, StatCard } from "@/components/app/page";
 import { Sparkline, StackedColumnChart } from "@/components/charts/charts";
 import {
@@ -23,6 +24,8 @@ import { InvoiceBatchBar } from "@/components/invoices/invoice-batch";
 import { InvoiceSheet } from "@/components/invoices/invoice-sheet";
 import { computeInvoiceStats, type InvoiceStats } from "@/components/invoices/invoice-stats";
 import { asDataTable, useInvoiceTable } from "@/components/invoices/invoice-table";
+import { ManualInvoiceDialog } from "@/components/invoices/manual-invoice-dialog";
+import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import {
@@ -79,14 +82,29 @@ function InvoicesPage() {
         invoiceNo === undefined ? rest : { ...rest, invoice: invoiceNo },
       replace: true,
     });
+  const [creating, setCreating] = useState(false);
 
   return (
     <Page>
       <PageHeader
         title="Invoices"
         description="Invoices and credit notes, and what accounting still has to issue or post to Sage."
+        actions={
+          <Button onClick={() => setCreating(true)}>
+            <FilePlusIcon />
+            New manual invoice
+          </Button>
+        }
       />
       <ClientOnly fallback={<RegisterLoading />}>
+        <ManualInvoiceDialog
+          open={creating}
+          onOpenChange={setCreating}
+          onCreated={(no) => {
+            setCreating(false);
+            openInvoice(no);
+          }}
+        />
         <Register onOpenInvoice={openInvoice} />
         <InvoiceSheet
           invoiceNo={invoice}
