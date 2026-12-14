@@ -35,8 +35,9 @@ behaviour rl-erp keeps for quotes saved before a change: RL One has no such quot
 The engines follow rl-erp up to CONTRACT-10 **round 24**: round 22's box route order (cut and
 print first, glue last) and chipboard roll lines on a won partition, and round 24's specialty
 small-run fix with its randomized test (`test/quoting/fuzz.test.ts`). Round 21 (stock sheets
-on quotes) has its own card, above; round 22's quote numbers and quote-to-order hand-off are
-separate work outside the engines; round 23 (rl-erp saving to a server) has no RL One counterpart. Not ported yet:
+on quotes) is the stock sheets card ("Stock sheets" below); round 22's quote numbers and
+quote-to-order hand-off are separate work outside the engines; round 23 (rl-erp saving to a
+server) has no RL One counterpart. Not ported yet:
 
 - **Chipboard roll purchase orders** (round 22's buying list and "Create roll PO"). A won
   chipboard partition's job notes list the rolls to order (width, sheets, linear feet, MSF,
