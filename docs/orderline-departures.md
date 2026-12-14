@@ -672,7 +672,7 @@ for catch-up and overtime, 8 hours for most and 10 for a few (go-live questionna
 import leaves a catch-up weekday to the working week (OrderlineBOX shows Mondays closed) and
 gives a machine its own week when its usual hours differ from the company's. Which machines
 run 10-hour Mondays is set per machine on the calendar screen. Migration
-`20261219140000_working_week.sql`; `ProductionCalendar`.
+`20261219213000_working_week.sql`; `ProductionCalendar`.
 
 ## Suggested plan dates
 
@@ -708,7 +708,7 @@ allowed, with a warning. The sheet is not turned.
 Why: the owner wants a warning when a job's board does not fit a machine, with another machine
 suggested (go-live questionnaire P13, 2026-12-14); a derived list stays right as machines
 change. Panel and chop limits wait until a machine needs them. Migration
-`20261219140000_working_week.sql`.
+`20261219213000_working_week.sql`.
 
 ## Looked at and kept
 
