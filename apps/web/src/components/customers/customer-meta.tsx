@@ -70,6 +70,9 @@ const fieldLabels: Record<string, string> = {
   zoneCode: "zone",
   taxCode: "tax code",
   currencyCode: "currency",
+  taskTypeCode: "task type",
+  "followUp.taskTypeCode": "task type",
+  outcomeCode: "outcome",
 };
 
 /** A sentence for the tagged errors the customer RPCs return. */

@@ -169,11 +169,11 @@
       ],
       "e2e": [
         "apps/e2e/tests/customers.spec.ts",
-        "apps/e2e/tests/quote-numbers.spec.ts"
+        "apps/e2e/tests/quote-numbers.spec.ts",
+        "apps/e2e/tests/crm.spec.ts"
       ],
       "gaps": [
         "Contacts cannot be edited or deleted on the customer record; only adding one is on screen.",
-        "Contacts cannot be logged on screen; the customer record lists the contact log, but logCustomerActivity is API only.",
         "Contacts have no Position or Fax No field (SLPm011a), so they hold less than the spec's contact field list.",
         "Customer accounts have no Home/Export, Cash Account or Apply Delivery Charge? field.",
         "The customer's balance is not read from accounting, and the credit limit is never checked against it (left for later)."
@@ -962,14 +962,15 @@
         "apps/web/src/routes/_staff/customers/$code.tsx"
       ],
       "gaps": [
-        "CRM tasks are listed but cannot be created, changed or completed on screen (API only).",
         "Spec CRM tasks have no potential value field (the spec's value at a quantity).",
         "Completing a task cannot set its spec Live or Dead (actions E/B) or start an order from it (action C); completeCrmTask can only raise a follow-up task.",
         "'My Unapproved specs' cannot be listed: specs record who created them, but listSpecs cannot filter by it.",
-        "No follow-up task (T1, due in 5 days) is raised when a spec is quoted (left for later)."
+        "No follow-up task (T1, due in 5 days) is raised when a spec is quoted (left for later).",
+        "A task is assigned by typing a staff email: there is no list of staff users to pick the assignee from."
       ],
       "e2e": [
-        "apps/e2e/tests/customers.spec.ts"
+        "apps/e2e/tests/customers.spec.ts",
+        "apps/e2e/tests/crm.spec.ts"
       ]
     },
     "PCKe011": {

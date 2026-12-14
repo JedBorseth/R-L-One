@@ -10,6 +10,9 @@ import { RlOneClient } from "@/rpc-client";
 /** The account list refetches on this key (shared with the original `customersKey`). */
 export const customersListKey = "customers";
 
+/** Every CRM task list (the CRM screen) refetches on this key. */
+export const crmTasksKey = "crm-tasks";
+
 /** Keys of one account's record page. */
 export const customerKeys = (code: string) => ({
   record: `customer:${code}`,
@@ -59,7 +62,7 @@ export const customerTasksAtom = (code: CustomerCode) =>
   RlOneClient.query(
     "listCrmTasks",
     { customerCode: code, status: "all", limit: 500 },
-    { reactivityKeys: [customerKeys(code).tasks] },
+    { reactivityKeys: [customerKeys(code).tasks, crmTasksKey] },
   );
 
 /** The account's contact log, newest first. */
@@ -74,6 +77,26 @@ export const customerActivitiesAtom = (code: CustomerCode) =>
 export const quoteCodeSuggestionAtom = (code: CustomerCode) =>
   RlOneClient.query("suggestQuoteCode", { code }, { reactivityKeys: [customerKeys(code).record] });
 
+export const crmTaskTypesAtom = RlOneClient.query(
+  "listReferenceCodes",
+  { kind: "crm_task_type", limit: 500 },
+  { timeToLive: "5 minutes" },
+);
+
+export const outcomeCodesAtom = RlOneClient.query(
+  "listReferenceCodes",
+  { kind: "outcome", limit: 500 },
+  { timeToLive: "5 minutes" },
+);
+
+/** The account's specs, for raising a task against one. */
+export const customerSpecsAtom = (code: CustomerCode) =>
+  RlOneClient.query("listSpecs", { customerCode: code, limit: 500 });
+
 export const createCustomerMutation = RlOneClient.mutation("createCustomer");
 export const updateCustomerMutation = RlOneClient.mutation("updateCustomer");
 export const createContactMutation = RlOneClient.mutation("createContact");
+export const createCrmTaskMutation = RlOneClient.mutation("createCrmTask");
+export const updateCrmTaskMutation = RlOneClient.mutation("updateCrmTask");
+export const completeCrmTaskMutation = RlOneClient.mutation("completeCrmTask");
+export const logCustomerActivityMutation = RlOneClient.mutation("logCustomerActivity");
