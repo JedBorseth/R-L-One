@@ -2040,23 +2040,36 @@
         "minimumStockList"
       ],
       "screens": [
+        "apps/web/src/routes/_staff/reports/minimum-stock.tsx",
         "apps/web/src/routes/_staff/stock/valuation.tsx",
         "apps/web/src/routes/_staff/stock/index.tsx"
       ],
-      "gaps": [
-        "Only one mode exists (free stock plus on order below the minimum); the list cannot show all parts with a minimum, physical stock below it, or available stock less open orders below it.",
-        "The list cannot be filtered by customer, part range or style.",
-        "The re-order level is returned but not used to flag parts to re-order.",
-        "CSV/PDF report output is not built (left for later)."
-      ],
       "e2e": [
+        "apps/e2e/tests/stock-reports.spec.ts",
         "apps/e2e/tests/stock.spec.ts"
-      ]
+      ],
+      "gaps": [
+        "The list cannot be filtered by part range or style.",
+        "The re-order level is returned but not used to flag parts to re-order."
+      ],
+      "notes": "Moved to phase-1 on the owner's word (go-live questionnaire R1, 2026-12-14: one of the reports people use). Four modes as in OrderlineBOX: every part with a minimum, physical below it, free + on order below it, and free + on order less open requirements below it."
     },
     "PCKp043": {
       "area": "reports",
-      "plan": "later",
-      "why": "Reports are left for later: Phase 1 has list RPCs for the enquiry screens, and a report runner with sales, valuation and efficiency reports comes later (docs/api-phase-1.md)."
+      "plan": "phase-1",
+      "rpcs": [
+        "customerStockRetention"
+      ],
+      "screens": [
+        "apps/web/src/routes/_staff/reports/customer-stock-retention.tsx"
+      ],
+      "e2e": [
+        "apps/e2e/tests/stock-reports.spec.ts"
+      ],
+      "gaps": [
+        "The list cannot be filtered by part range or style."
+      ],
+      "notes": "Moved to phase-1 on the owner's word (go-live questionnaire R1, 2026-12-14: one of the reports people use). Customer pallets still held that were booked on or before a date (90 days ago by default), oldest first, with age and value at pallet cost."
     },
     "PCKp048": {
       "area": "stock",
@@ -2075,8 +2088,18 @@
     },
     "PCKp052": {
       "area": "reports",
-      "plan": "later",
-      "why": "Reports are left for later: Phase 1 has list RPCs for the enquiry screens, and a report runner with sales, valuation and efficiency reports comes later (docs/api-phase-1.md)."
+      "plan": "phase-1",
+      "rpcs": [
+        "customerStockStatus"
+      ],
+      "screens": [
+        "apps/web/src/routes/_staff/reports/customer-stock-status.tsx"
+      ],
+      "e2e": [
+        "apps/e2e/tests/stock-reports.spec.ts"
+      ],
+      "gaps": [],
+      "notes": "Moved to phase-1 on the owner's word (go-live questionnaire R1, 2026-12-14: one of the reports people use). Each customer part with stock or open orders: stock, allocated, free, in production, ordered and balance, with each open order line when asked."
     },
     "PCKp044": {
       "area": "reports",
@@ -2085,48 +2108,63 @@
     },
     "PCKp015": {
       "area": "reports",
-      "plan": "later",
-      "why": "Reports are left for later: Phase 1 has list RPCs for the enquiry screens, and a report runner with sales, valuation and efficiency reports comes later (docs/api-phase-1.md)."
+      "plan": "phase-1",
+      "rpcs": [
+        "materialStockList"
+      ],
+      "screens": [
+        "apps/web/src/routes/_staff/reports/material-stock.tsx"
+      ],
+      "e2e": [
+        "apps/e2e/tests/stock-reports.spec.ts"
+      ],
+      "gaps": [
+        "The list cannot be limited to a part range (from and to part number); a part number or description search stands in."
+      ],
+      "notes": "Moved to phase-1 on the owner's word (go-live questionnaire R1, 2026-12-14: one of the reports people use). Requirements are the sheets open jobs still need (sheets for the job quantity at the spec's number out, less sheets issued)."
     },
     "PCKp016": {
       "area": "reports",
       "plan": "phase-1",
       "rpcs": [
-        "stockValuation"
+        "stockValuation",
+        "finishedStockValuation"
       ],
       "screens": [
+        "apps/web/src/routes/_staff/reports/finished-stock-valuation.tsx",
         "apps/web/src/routes/_staff/stock/valuation.tsx",
         "apps/web/src/routes/_staff/stock/index.tsx"
       ],
-      "gaps": [
-        "Finished stock can only be valued at pallet cost, not at selling price, board cost or total spec cost (`value_using`).",
-        "The valuation cannot be filtered by customer, style, part range or location.",
-        "Valuation lines do not show the last movement date.",
-        "CSV/PDF report output is not built (left for later)."
-      ],
       "e2e": [
+        "apps/e2e/tests/stock-reports.spec.ts",
         "apps/e2e/tests/stock.spec.ts"
-      ]
+      ],
+      "gaps": [
+        "Finished stock can only be valued at pallet cost, not at selling price, board cost or total spec cost (`value_using`); which to offer waits on the month-end valuation method (go-live questionnaire A17).",
+        "The valuation cannot be filtered by style or part range."
+      ],
+      "notes": "Moved to phase-1 on the owner's word (go-live questionnaire R1, 2026-12-14: one of the reports people use). Values at the cost the system already holds, each pallet's own unit cost, and the report says so: the month-end valuation method is still open (go-live questionnaire A17)."
     },
     "PCKp017": {
       "area": "reports",
       "plan": "phase-1",
       "rpcs": [
-        "stockValuation"
+        "stockValuation",
+        "materialStockValuation"
       ],
       "screens": [
+        "apps/web/src/routes/_staff/reports/material-stock-valuation.tsx",
         "apps/web/src/routes/_staff/stock/valuation.tsx",
         "apps/web/src/routes/_staff/stock/index.tsx"
       ],
-      "gaps": [
-        "There is no detailed (per-pallet) material valuation.",
-        "The valuation cannot be limited to stock board or to bespoke job board (the all / stock / bespoke option).",
-        "The valuation cannot be filtered by a part range; only one `partId` is accepted.",
-        "CSV/PDF report output is not built (left for later)."
-      ],
       "e2e": [
+        "apps/e2e/tests/stock-reports.spec.ts",
         "apps/e2e/tests/stock.spec.ts"
-      ]
+      ],
+      "gaps": [
+        "The valuation cannot be filtered by a part range."
+      ],
+      "notes": "Moved to phase-1 on the owner's word (go-live questionnaire R1, 2026-12-14: one of the reports people use). Values at the cost the system already holds, each pallet's own unit cost, and the report says so: the month-end valuation method is still open (go-live questionnaire A17)."
     },
     "PCKp022": {
       "area": "reports",
@@ -2135,23 +2173,77 @@
     },
     "PCKp020": {
       "area": "stock",
-      "plan": "later",
-      "why": "Stocktakes (count sheets, entry, import, valuations) are left for later (docs/api-phase-1.md, Purchasing and stock)."
+      "plan": "phase-1",
+      "rpcs": [
+        "createStocktake",
+        "listStocktakes",
+        "getStocktake"
+      ],
+      "screens": [
+        "apps/web/src/routes/_staff/stock/stocktakes/index.tsx",
+        "apps/web/src/routes/_staff/stock/stocktakes/$stocktakeId.tsx"
+      ],
+      "e2e": [
+        "apps/e2e/tests/stocktake.spec.ts"
+      ],
+      "gaps": [
+        "A count list is not split into numbered count sheets (`sheetno`); it prints whole, or filtered to the lines not yet counted."
+      ],
+      "notes": "Moved to phase-1 on the owner's word (go-live questionnaire K1, 2026-12-14: stocktakes are counted on a scanner or tablet). A stocktake freezes the book stock per part and location as its count list and prints from the stocktake screen; counts come in on the count screen, not written on sheets (docs/orderline-departures.md, \"Stocktakes are counted live and posted in one step\")."
     },
     "PCKp029": {
       "area": "stock",
-      "plan": "later",
-      "why": "Stocktakes (count sheets, entry, import, valuations) are left for later (docs/api-phase-1.md, Purchasing and stock)."
+      "plan": "phase-1",
+      "rpcs": [
+        "getStocktake",
+        "listStocktakes"
+      ],
+      "screens": [
+        "apps/web/src/routes/_staff/stock/stocktakes/$stocktakeId.tsx",
+        "apps/web/src/routes/_staff/stock/stocktakes/index.tsx"
+      ],
+      "e2e": [
+        "apps/e2e/tests/stocktake.spec.ts"
+      ],
+      "gaps": [],
+      "notes": "Moved to phase-1 on the owner's word (go-live questionnaire K1, 2026-12-14: stocktakes are counted on a scanner or tablet). The stocktake screen values the frozen book stock and each variance at the book unit cost (the average cost of the frozen pallets); the month-end valuation method is still open (A17)."
     },
     "PCKp030": {
       "area": "stock",
-      "plan": "later",
-      "why": "Stocktakes (count sheets, entry, import, valuations) are left for later (docs/api-phase-1.md, Purchasing and stock)."
+      "plan": "phase-1",
+      "rpcs": [
+        "getStocktake",
+        "listStocktakes"
+      ],
+      "screens": [
+        "apps/web/src/routes/_staff/stock/stocktakes/$stocktakeId.tsx",
+        "apps/web/src/routes/_staff/stock/stocktakes/index.tsx"
+      ],
+      "e2e": [
+        "apps/e2e/tests/stocktake.spec.ts"
+      ],
+      "gaps": [],
+      "notes": "Moved to phase-1 on the owner's word (go-live questionnaire K1, 2026-12-14: stocktakes are counted on a scanner or tablet). The stocktake screen values the frozen book stock and each variance at the book unit cost (the average cost of the frozen pallets); the month-end valuation method is still open (A17)."
     },
     "PCKp021": {
       "area": "stock",
-      "plan": "later",
-      "why": "Stocktakes (count sheets, entry, import, valuations) are left for later (docs/api-phase-1.md, Purchasing and stock)."
+      "plan": "phase-1",
+      "rpcs": [
+        "createStocktake",
+        "listStocktakes",
+        "getStocktake"
+      ],
+      "screens": [
+        "apps/web/src/routes/_staff/stock/stocktakes/index.tsx",
+        "apps/web/src/routes/_staff/stock/stocktakes/$stocktakeId.tsx"
+      ],
+      "e2e": [
+        "apps/e2e/tests/stocktake.spec.ts"
+      ],
+      "gaps": [
+        "A count list is not split into numbered count sheets (`sheetno`); it prints whole, or filtered to the lines not yet counted."
+      ],
+      "notes": "Moved to phase-1 on the owner's word (go-live questionnaire K1, 2026-12-14: stocktakes are counted on a scanner or tablet). A stocktake freezes the book stock per part and location as its count list and prints from the stocktake screen; counts come in on the count screen, not written on sheets (docs/orderline-departures.md, \"Stocktakes are counted live and posted in one step\")."
     },
     "PCKp024": {
       "area": "reports",
@@ -2485,13 +2577,36 @@
     },
     "PCKs007": {
       "area": "stock",
-      "plan": "later",
-      "why": "Stocktakes (count sheets, entry, import, valuations) are left for later (docs/api-phase-1.md, Purchasing and stock)."
+      "plan": "phase-1",
+      "rpcs": [
+        "recordStocktakeCount",
+        "listStocktakeCounts",
+        "deleteStocktakeCount",
+        "getStocktake",
+        "postStocktake",
+        "cancelStocktake"
+      ],
+      "screens": [
+        "apps/web/src/routes/_staff/stock/stocktakes/$stocktakeId_.count.tsx",
+        "apps/web/src/routes/_staff/stock/stocktakes/$stocktakeId.tsx"
+      ],
+      "e2e": [
+        "apps/e2e/tests/stocktake.spec.ts"
+      ],
+      "gaps": [],
+      "notes": "Moved to phase-1 on the owner's word (go-live questionnaire K1, 2026-12-14: stocktakes are counted on a scanner or tablet). Counts are entered by scanning or typing a part or pallet number on a phone or tablet, several counters at once; a supervisor posts every variance in one step (OrderlineBOX updates per row). Approval of shared-stock adjustments (K6) and adjustment reasons (K4) are still open, so posting needs no approval and records the stocktake as the reason."
     },
     "PCKs028": {
       "area": "stock",
-      "plan": "later",
-      "why": "Stocktakes (count sheets, entry, import, valuations) are left for later (docs/api-phase-1.md, Purchasing and stock)."
+      "plan": "phase-1",
+      "rpcs": [
+        "importStocktakeCounts"
+      ],
+      "screens": [
+        "apps/web/src/routes/_staff/stock/stocktakes/$stocktakeId.tsx"
+      ],
+      "gaps": [],
+      "notes": "Moved to phase-1 on the owner's word (go-live questionnaire K1, 2026-12-14: stocktakes are counted on a scanner or tablet). Counts from a scanner that stores them, or a spreadsheet, are pasted or loaded from a CSV file as part or pallet number, quantity and optional location; each refused row says why."
     },
     "PCKt019": {
       "area": "stock",

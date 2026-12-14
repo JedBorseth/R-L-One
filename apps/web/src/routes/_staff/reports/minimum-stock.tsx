@@ -1,0 +1,125 @@
+import type { MinimumStockLine, MinimumStockMode } from "@rl-one/domain";
+import { minimumStockModes, stockPartKinds } from "@rl-one/domain/literals";
+import { createFileRoute } from "@tanstack/react-router";
+import { FilterBar, SelectFilter } from "@/components/filters";
+import { CustomerLink, PartLink } from "@/components/links";
+import { QueryView } from "@/components/query-view";
+import { accountCode, CustomerCodeFilter } from "@/components/report/stock-filters";
+import {
+  type StockReportColumn,
+  StockReportPage,
+  StockReportResult,
+} from "@/components/report/stock-report";
+import { label } from "@/lib/format";
+import { literal, searchParams, string } from "@/lib/search-params";
+import { stockKey } from "@/rpc/stock";
+import { RlOneClient } from "@/rpc-client";
+
+const reportSearch = searchParams({
+  mode: literal(minimumStockModes),
+  kind: literal(stockPartKinds),
+  customer: string,
+});
+
+export const Route = createFileRoute("/_staff/reports/minimum-stock")({
+  validateSearch: reportSearch,
+  component: MinimumStockPage,
+});
+
+const modeLabels: Record<MinimumStockMode, string> = {
+  available: "Free + on order below minimum",
+  physical: "Physical stock below minimum",
+  availableLessOrders: "Free + on order − required below minimum",
+  all: "Every part with a minimum",
+};
+
+const columns: ReadonlyArray<StockReportColumn<MinimumStockLine>> = [
+  {
+    header: "Part",
+    value: (l) => l.partNo,
+    cell: (l) => <PartLink partId={l.partId}>{l.partNo}</PartLink>,
+  },
+  { header: "Kind", value: (l) => label(l.kind) },
+  { header: "Description", value: (l) => l.description, className: "max-w-xs truncate" },
+  {
+    header: "Customer",
+    value: (l) => l.customerCode,
+    cell: (l) => (l.customerCode ? <CustomerLink code={l.customerCode} /> : "—"),
+  },
+  { header: "Unit", value: (l) => l.unitCode },
+  { header: "Minimum", value: (l) => l.minStock, format: "qty" },
+  { header: "Re-order", value: (l) => l.reorderLevel, format: "qty" },
+  { header: "Physical", value: (l) => l.physical, format: "qty" },
+  { header: "Free", value: (l) => l.free, format: "qty" },
+  { header: "On order", value: (l) => l.onOrder, format: "qty" },
+  { header: "Required", value: (l) => l.required, format: "qty" },
+  { header: "Shortfall", value: (l) => l.shortfall, format: "qty" },
+];
+
+function MinimumStockPage() {
+  const search = Route.useSearch();
+  const navigate = Route.useNavigate();
+  const setSearch = (patch: Partial<typeof search>) =>
+    navigate({ search: (prev) => ({ ...prev, ...patch }), replace: true });
+
+  const mode = search.mode ?? "available";
+  const customerCode = accountCode(search.customer);
+  const atom = RlOneClient.query(
+    "minimumStockList",
+    {
+      mode,
+      ...(search.kind ? { kind: search.kind } : {}),
+      ...(customerCode ? { customerCode } : {}),
+    },
+    { reactivityKeys: [stockKey] },
+  );
+
+  return (
+    <StockReportPage
+      title="Minimum stock list"
+      description="Stocked parts against their minimum level: the re-order list. Required is open order lines for finished parts and open jobs' sheets for board."
+      filters={
+        <FilterBar>
+          <SelectFilter
+            label="Show"
+            value={search.mode === "available" ? undefined : search.mode}
+            options={[
+              ["physical", modeLabels.physical],
+              ["availableLessOrders", modeLabels.availableLessOrders],
+              ["all", modeLabels.all],
+            ]}
+            allLabel={modeLabels.available}
+            onChange={(value) => setSearch({ mode: value })}
+          />
+          <SelectFilter
+            label="Kind"
+            value={search.kind}
+            options={stockPartKinds}
+            onChange={(value) => setSearch({ kind: value })}
+          />
+          <CustomerCodeFilter
+            value={search.customer}
+            onChange={(value) => setSearch({ customer: value })}
+          />
+        </FilterBar>
+      }
+    >
+      <QueryView atom={atom}>
+        {(rows) => (
+          <StockReportResult
+            name="minimum-stock"
+            rows={rows}
+            columns={columns}
+            rowKey={(l) => l.partId}
+            criteria={[
+              modeLabels[mode],
+              ...(search.kind ? [label(search.kind)] : []),
+              ...(customerCode ? [`Customer ${customerCode}`] : []),
+            ]}
+            empty="No parts are below their minimum."
+          />
+        )}
+      </QueryView>
+    </StockReportPage>
+  );
+}

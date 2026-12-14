@@ -72,6 +72,7 @@ export const stockMovementTypes = [
   "transfer_in",
   "supplier_return",
   "allocation",
+  "stocktake",
 ] as const;
 
 /**
@@ -82,3 +83,15 @@ export const stockPartKinds = ["finished", "board", "other", "roll"] as const;
 
 /** A tool still in use is good, worn or damaged; a retired one is kept for the record only. */
 export const toolingConditions = ["good", "worn", "damaged", "retired"] as const;
+
+/** Minimum stock list modes (`PCKp042`). */
+export const minimumStockModes = ["all", "physical", "available", "availableLessOrders"] as const;
+
+/** Stocktakes: their status and what they count. */
+export const stocktakeStatuses = ["counting", "posted", "cancelled"] as const;
+export const stocktakeScopes = ["all", "finished", "material"] as const;
+
+/** Stock reports: material part kinds, and the material list and valuation options. */
+export const materialKinds = ["board", "roll", "other"] as const;
+export const materialStockShows = ["held", "required", "all"] as const;
+export const materialValuationIncludes = ["all", "stock", "bespoke"] as const;

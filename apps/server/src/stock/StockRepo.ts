@@ -5,6 +5,7 @@ import {
   InvalidState,
   type IsoDate,
   MinimumStockLine,
+  type MinimumStockMode,
   NotFound,
   StockMovement,
   type StockMovementType,
@@ -26,6 +27,7 @@ import * as SqlClient from "effect/sql/SqlClient";
 import { decodeJsonRows } from "../shared/JsonRows.ts";
 import { References } from "../shared/References.ts";
 import { StockLedger } from "../shared/StockLedger.ts";
+import { partFigures } from "./figures.ts";
 
 export interface ListPartsInput {
   readonly kind?: StockPartKind;
@@ -105,6 +107,12 @@ export interface ListMovementsInput {
   readonly offset?: number;
 }
 
+export interface MinimumStockInput {
+  readonly kind?: StockPartKind;
+  readonly mode?: MinimumStockMode;
+  readonly customerCode?: string;
+}
+
 export interface ValuationInput {
   readonly asAt?: IsoDate;
   readonly kind?: StockPartKind;
@@ -178,7 +186,7 @@ export class StockRepo extends Context.Service<
     ) => Effect.Effect<ReadonlyArray<StockMovement>>;
     readonly valuation: (input: ValuationInput) => Effect.Effect<StockValuation>;
     readonly minimumStockList: (
-      kind: StockPartKind | undefined,
+      input: MinimumStockInput,
     ) => Effect.Effect<ReadonlyArray<MinimumStockLine>>;
   }
 >()("rl-one/stock/StockRepo") {
@@ -621,18 +629,28 @@ export class StockRepo extends Context.Service<
       });
 
       const minimumStockList = Effect.fn("StockRepo.minimumStockList")(function* (
-        kind: StockPartKind | undefined,
+        input: MinimumStockInput,
       ) {
+        // The figure each mode compares with the minimum.
+        const measure = {
+          all: sql`(s.physical - s.allocated) + o.on_order`,
+          physical: sql`s.physical`,
+          available: sql`(s.physical - s.allocated) + o.on_order`,
+          availableLessOrders: sql`(s.physical - s.allocated) + o.on_order - r.required`,
+        }[input.mode ?? "available"];
         return yield* sql`
           SELECT p.id AS "partId", p.part_no AS "partNo", p.kind, p.description,
+                 p.customer_code AS "customerCode", p.unit_code AS "unitCode",
                  p.min_stock::float8 AS "minStock", p.reorder_level::float8 AS "reorderLevel",
                  s.physical::float8 AS physical, (s.physical - s.allocated)::float8 AS free,
-                 o.on_order::float8 AS "onOrder",
-                 (p.min_stock - (s.physical - s.allocated) - o.on_order)::float8 AS shortfall
-          ${partFrom}
+                 o.on_order::float8 AS "onOrder", r.required::float8 AS required,
+                 (p.min_stock - (${measure}))::float8 AS shortfall
+          FROM parts p
+          ${partFigures(sql)}
           WHERE p.active AND p.min_stock > 0
-            AND (s.physical - s.allocated) + o.on_order < p.min_stock
-            ${kind ? sql`AND p.kind = ${kind}` : sql``}
+            ${input.mode === "all" ? sql`` : sql`AND (${measure}) < p.min_stock`}
+            ${input.kind ? sql`AND p.kind = ${input.kind}` : sql``}
+            ${input.customerCode ? sql`AND p.customer_code = ${input.customerCode}` : sql``}
           ORDER BY p.part_no
         `.pipe(Effect.flatMap(decodeMinimumLines), Effect.orDie);
       });

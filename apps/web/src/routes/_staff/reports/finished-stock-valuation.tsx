@@ -1,0 +1,116 @@
+import type { FinishedValuationLine, IsoDate } from "@rl-one/domain";
+import { createFileRoute } from "@tanstack/react-router";
+import { DateFilter, FilterBar } from "@/components/filters";
+import { CustomerLink, PartLink, SpecLink } from "@/components/links";
+import { QueryView } from "@/components/query-view";
+import { accountCode, CustomerCodeFilter, LocationFilter } from "@/components/report/stock-filters";
+import {
+  ReportFigure,
+  type StockReportColumn,
+  StockReportPage,
+  StockReportResult,
+} from "@/components/report/stock-report";
+import { date, money, qty, todayIso } from "@/lib/format";
+import { searchParams, string } from "@/lib/search-params";
+import { stockKey } from "@/rpc/stock";
+import { RlOneClient } from "@/rpc-client";
+
+const reportSearch = searchParams({
+  asAt: string,
+  customer: string,
+  location: string,
+});
+
+export const Route = createFileRoute("/_staff/reports/finished-stock-valuation")({
+  validateSearch: reportSearch,
+  component: FinishedValuationPage,
+});
+
+const columns: ReadonlyArray<StockReportColumn<FinishedValuationLine>> = [
+  {
+    header: "Customer",
+    value: (l) => l.customerCode,
+    cell: (l) => (l.customerCode ? <CustomerLink code={l.customerCode} /> : "—"),
+  },
+  { header: "Customer name", value: (l) => l.customerName, className: "max-w-[12rem] truncate" },
+  {
+    header: "Part",
+    value: (l) => l.partNo,
+    cell: (l) => <PartLink partId={l.partId}>{l.partNo}</PartLink>,
+  },
+  {
+    header: "Spec",
+    value: (l) => l.specNo,
+    cell: (l) => (l.specNo ? <SpecLink specNo={l.specNo} /> : "—"),
+  },
+  { header: "Description", value: (l) => l.description, className: "max-w-xs truncate" },
+  { header: "Quantity", value: (l) => l.quantity, format: "qty" },
+  { header: "Average cost", value: (l) => l.averageCost, format: "price" },
+  { header: "Value", value: (l) => l.value, format: "money" },
+  { header: "Last movement", value: (l) => l.lastMovementOn, format: "date" },
+];
+
+function FinishedValuationPage() {
+  const search = Route.useSearch();
+  const navigate = Route.useNavigate();
+  const setSearch = (patch: Partial<typeof search>) =>
+    navigate({ search: (prev) => ({ ...prev, ...patch }), replace: true });
+
+  const asAt = (search.asAt ?? todayIso()) as IsoDate;
+  const customerCode = accountCode(search.customer);
+  const atom = RlOneClient.query(
+    "finishedStockValuation",
+    {
+      asAt,
+      ...(customerCode ? { customerCode } : {}),
+      ...(search.location ? { locationCode: search.location } : {}),
+    },
+    { reactivityKeys: [stockKey] },
+  );
+
+  return (
+    <StockReportPage
+      title="Finished parts stock valuation"
+      description="Customer stock on hand at the end of a day, rebuilt from the stock audit, with each part's last movement."
+      filters={
+        <FilterBar>
+          <DateFilter label="As at" value={asAt} onChange={(value) => setSearch({ asAt: value })} />
+          <CustomerCodeFilter
+            value={search.customer}
+            onChange={(value) => setSearch({ customer: value })}
+          />
+          <LocationFilter
+            value={search.location}
+            onChange={(value) => setSearch({ location: value })}
+          />
+        </FilterBar>
+      }
+    >
+      <QueryView atom={atom}>
+        {(valuation) => (
+          <StockReportResult
+            name="finished-stock-valuation"
+            rows={valuation.lines}
+            columns={columns}
+            rowKey={(l) => l.partId}
+            criteria={[
+              `As at ${date(valuation.asAt)}`,
+              ...(customerCode ? [`Customer ${customerCode}`] : []),
+              ...(search.location ? [`Location ${search.location}`] : []),
+            ]}
+            summary={
+              <div className="space-y-2">
+                <div className="flex flex-wrap gap-8">
+                  <ReportFigure label="Total value" value={money(valuation.totalValue)} />
+                  <ReportFigure label="Parts" value={qty(valuation.lines.length)} />
+                </div>
+                <p className="text-muted-foreground text-xs">{valuation.basis}</p>
+              </div>
+            }
+            empty="No finished stock held at that date."
+          />
+        )}
+      </QueryView>
+    </StockReportPage>
+  );
+}

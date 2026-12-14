@@ -608,6 +608,46 @@ the job on the last booking cannot also close the line, or the stock about to sh
 written off, so closing the line waits for staff. Migration `20261220110000_booking_rules.sql`;
 `BookingService`, `WorksOrderRepo.complete`.
 
+## Stocktakes are counted live and posted in one step
+
+**OrderlineBOX** prints numbered stocktake sheets (`PCKp020` finished parts, `PCKp021`
+material), takes the counts back by sheet (`PCKs007`, one row per product with an "Updated"
+flag) or from an imported file (`PCKs028`), and values each sheet (`PCKp029`, `PCKp030`).
+
+**RL One** freezes a count list of the book stock per part and location (finished parts,
+material or both; one location; one customer), then takes counts on phones and tablets: a
+counter scans or types a part number or pallet number and the quantity, and each entry adds
+to its line, so several people count at once without overwriting each other and a part spread
+over several pallets is counted pallet by pallet. Stock found off the list gets a line with a
+book of 0. The supervisor sees every line's variance against the frozen book as counts come in
+and posts all the adjustments in one step, as `stocktake` movements in the stock audit with the
+stocktake as their reference; until then nothing changes stock. A part and location is on one
+open stocktake at a time. Posting moves stock by counted − book, so stock moved during the count
+is flagged on its line ("Now" differs from "Book") for a recount. Counts from a scanner that
+stores them, or a spreadsheet, are imported as rows of code, quantity and location.
+
+Why: the owner wants stocktakes counted on a scanner or tablet (go-live questionnaire K1,
+2026-12-14). A scanner acting as a keyboard types into the count screen's code field, so no
+barcode on the pallet label is needed (pallets still carry none; see "Pallet labels fold into
+the pallet and carry no barcode"). Count sheet numbers, per-row posting and stocktake reason
+codes are left out: adjustment reasons (K4) and approval of shared-stock adjustments (K6) are
+still open, so posting needs no approval and anyone signed in can post. Migration
+`20261220160000_stocktakes.sql`; `StocktakeRepo` in `apps/server/src/stock`.
+
+## Stock reports value stock at pallet cost
+
+**OrderlineBOX** values finished stock at selling price, board cost or total spec cost
+(`PCKp016` `value_using`) and material at pallet cost (`PCKp017`).
+
+**RL One** values both at each pallet's own unit cost (what it was received, booked or
+adjusted at), rebuilt as at any date from the stock audit, and every valuation screen says
+so.
+
+Why: the month-end valuation method is still open (go-live questionnaire A17); until it is
+decided the reports use the cost the system already holds. The six stock reports people use
+(R1) are screens under `/reports`, next to the production reports, that print and export
+CSV, not a report runner.
+
 ## Looked at and kept
 
 - **Despatch note number = invoice number.** One number for both is unusual, but accounting

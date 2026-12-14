@@ -1,0 +1,221 @@
+import * as Rpc from "effect/rpc/Rpc";
+import * as RpcGroup from "effect/rpc/RpcGroup";
+import * as Schema from "effect/Schema";
+import { Authentication } from "./Auth.ts";
+import {
+  AccountCode,
+  Code,
+  InvalidState,
+  NonNegative,
+  NotFound,
+  Paging,
+  RowId,
+  UnknownReference,
+  ValidationFailed,
+} from "./Common.ts";
+import { stocktakeScopes, stocktakeStatuses } from "./literals.ts";
+import { StockPartKind } from "./Stock.ts";
+
+/**
+ * Stocktakes: freeze a count list of what the books say is on hand (per part and location),
+ * count it on phones and tablets (several counters at once, scanning or typing part codes
+ * and pallet numbers), see the variances, then post every adjustment in one step.
+ */
+
+/** `counting` until a supervisor posts the adjustments or cancels the count. */
+export const StocktakeStatus = Schema.Literals(stocktakeStatuses);
+export type StocktakeStatus = typeof StocktakeStatus.Type;
+
+/**
+ * What a stocktake counts: `finished` = finished spec parts (customer stock), `material` =
+ * board, rolls and other bought-in parts, `all` = both.
+ */
+export const StocktakeScope = Schema.Literals(stocktakeScopes);
+export type StocktakeScope = typeof StocktakeScope.Type;
+
+const stocktakeFields = {
+  /** The stocktake number. */
+  id: RowId,
+  description: Schema.String,
+  scope: StocktakeScope,
+  /** Only this location is counted; `null` = every location. */
+  locationCode: Schema.NullOr(Schema.String),
+  /** Only this customer's finished parts are counted; `null` = every customer. */
+  customerCode: Schema.NullOr(Schema.String),
+  status: StocktakeStatus,
+  /** When the count list (book quantities) was frozen. */
+  frozenAt: Schema.Date,
+  createdBy: Schema.NullOr(Schema.String),
+  postedAt: Schema.NullOr(Schema.Date),
+  postedBy: Schema.NullOr(Schema.String),
+  lineCount: Schema.Int,
+  /** Lines with at least one count. */
+  countedLines: Schema.Int,
+  /** Counted lines whose count differs from the book. */
+  varianceLines: Schema.Int,
+  /** Sum of counted lines' variance value at their book unit cost. */
+  varianceValue: Schema.Number,
+  /** Value of the frozen book quantities. */
+  bookValue: Schema.Number,
+  /** People who have entered counts. */
+  counters: Schema.Int,
+};
+
+/** A stocktake with its progress. */
+export class Stocktake extends Schema.Class<Stocktake>("Stocktake")(stocktakeFields) {}
+
+/** One line of the count list: a part at a location. */
+export class StocktakeLine extends Schema.Class<StocktakeLine>("StocktakeLine")({
+  id: RowId,
+  partId: RowId,
+  partNo: Schema.String,
+  kind: StockPartKind,
+  description: Schema.String,
+  unitCode: Schema.String,
+  customerCode: Schema.NullOr(Schema.String),
+  locationCode: Schema.String,
+  /** Frozen book quantity: the stock on the part's open pallets at this location. */
+  bookQty: Schema.Number,
+  /** Stock there now; differs from the book when stock moved during the count. */
+  currentQty: Schema.Number,
+  /** Sum of the counts entered; `null` = not counted yet. */
+  countedQty: Schema.NullOr(Schema.Number),
+  /** Number of counts entered (one per scan or entry). */
+  counts: Schema.Int,
+  /** `countedQty - bookQty`; `null` = not counted yet. */
+  variance: Schema.NullOr(Schema.Number),
+  /** Book unit cost: the average cost of the frozen pallets, or the part's cost. */
+  unitCost: Schema.Number,
+  varianceValue: Schema.NullOr(Schema.Number),
+  lastCountedAt: Schema.NullOr(Schema.Date),
+  lastCountedBy: Schema.NullOr(Schema.String),
+  /** Added by a counter who found stock that was not on the frozen list. */
+  addedDuringCount: Schema.Boolean,
+  /** The stock change posting made; `null` until posted. */
+  postedDelta: Schema.NullOr(Schema.Number),
+}) {}
+
+/** A stocktake with its count list. */
+export class StocktakeDetail extends Schema.Class<StocktakeDetail>("StocktakeDetail")({
+  ...stocktakeFields,
+  lines: Schema.Array(StocktakeLine),
+}) {}
+
+/** One count entered against a line. */
+export class StocktakeCount extends Schema.Class<StocktakeCount>("StocktakeCount")({
+  id: RowId,
+  stocktakeId: RowId,
+  lineId: RowId,
+  partNo: Schema.String,
+  locationCode: Schema.String,
+  quantity: Schema.Number,
+  /** What was scanned or typed (a part code or pallet number), or "" when picked from the list. */
+  scannedCode: Schema.String,
+  countedBy: Schema.NullOr(Schema.String),
+  /** True when the signed-in user entered it. */
+  mine: Schema.Boolean,
+  countedAt: Schema.Date,
+}) {}
+
+/** A recorded count and its line's new totals. */
+export class StocktakeCountResult extends Schema.Class<StocktakeCountResult>(
+  "StocktakeCountResult",
+)({
+  line: StocktakeLine,
+  count: StocktakeCount,
+}) {}
+
+/** One row of an imported count file. */
+export const StocktakeImportRow = Schema.Struct({
+  code: Schema.String,
+  quantity: NonNegative,
+  locationCode: Schema.optionalKey(Code),
+});
+export type StocktakeImportRow = typeof StocktakeImportRow.Type;
+
+/** What an import did: rows recorded, and each refused row with its reason. */
+export class StocktakeImportResult extends Schema.Class<StocktakeImportResult>(
+  "StocktakeImportResult",
+)({
+  recorded: Schema.Int,
+  rejected: Schema.Array(
+    Schema.Struct({ row: Schema.Int, code: Schema.String, message: Schema.String }),
+  ),
+}) {}
+
+/** Stocktakes. */
+export class StocktakeRpcs extends RpcGroup.make(
+  Rpc.make("listStocktakes", {
+    payload: { status: Schema.optionalKey(StocktakeStatus), ...Paging },
+    success: Schema.Array(Stocktake),
+  }),
+  Rpc.make("getStocktake", {
+    payload: { id: RowId },
+    success: StocktakeDetail,
+    error: NotFound,
+  }),
+  Rpc.make("createStocktake", {
+    payload: {
+      description: Schema.optionalKey(Schema.String),
+      scope: StocktakeScope,
+      locationCode: Schema.optionalKey(Code),
+      /** Finished or all scopes only. */
+      customerCode: Schema.optionalKey(AccountCode),
+    },
+    success: StocktakeDetail,
+    /** InvalidState: a part and location is already on another open stocktake. */
+    error: Schema.Union([UnknownReference, ValidationFailed, InvalidState, NotFound]),
+  }),
+  Rpc.make("recordStocktakeCount", {
+    payload: {
+      stocktakeId: RowId,
+      /** A scanned or typed part number or pallet number. Give this or `lineId`. */
+      code: Schema.optionalKey(Schema.String),
+      /** A line picked from the count list. */
+      lineId: Schema.optionalKey(RowId),
+      /**
+       * Where the counter is. Picks the line when a part is listed at several locations, and
+       * is where found stock is put. Ignored for a pallet number (the pallet has one).
+       */
+      locationCode: Schema.optionalKey(Code),
+      /** Added to the line's count: count each pallet or stack as you go. */
+      quantity: NonNegative,
+    },
+    success: StocktakeCountResult,
+    error: Schema.Union([NotFound, InvalidState, ValidationFailed, UnknownReference]),
+  }),
+  Rpc.make("importStocktakeCounts", {
+    payload: { stocktakeId: RowId, rows: Schema.Array(StocktakeImportRow) },
+    success: StocktakeImportResult,
+    error: Schema.Union([NotFound, InvalidState]),
+  }),
+  Rpc.make("listStocktakeCounts", {
+    payload: {
+      stocktakeId: RowId,
+      lineId: Schema.optionalKey(RowId),
+      /** Only the signed-in user's counts. */
+      mine: Schema.optionalKey(Schema.Boolean),
+      ...Paging,
+    },
+    success: Schema.Array(StocktakeCount),
+  }),
+  Rpc.make("deleteStocktakeCount", {
+    payload: { id: RowId },
+    success: Schema.Void,
+    error: Schema.Union([NotFound, InvalidState]),
+  }),
+  Rpc.make("postStocktake", {
+    payload: {
+      id: RowId,
+      /** Treat lines nobody counted as counted at 0. Otherwise they are left as they are. */
+      zeroUncounted: Schema.optionalKey(Schema.Boolean),
+    },
+    success: StocktakeDetail,
+    error: Schema.Union([NotFound, InvalidState, ValidationFailed]),
+  }),
+  Rpc.make("cancelStocktake", {
+    payload: { id: RowId },
+    success: StocktakeDetail,
+    error: Schema.Union([NotFound, InvalidState]),
+  }),
+).middleware(Authentication) {}

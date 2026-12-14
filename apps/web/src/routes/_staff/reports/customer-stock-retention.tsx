@@ -1,0 +1,118 @@
+import type { IsoDate, RetainedPallet } from "@rl-one/domain";
+import { createFileRoute } from "@tanstack/react-router";
+import { DateFilter, FilterBar } from "@/components/filters";
+import { CustomerLink, JobLink, PartLink } from "@/components/links";
+import { QueryView } from "@/components/query-view";
+import { accountCode, CustomerCodeFilter } from "@/components/report/stock-filters";
+import {
+  ReportFigure,
+  type StockReportColumn,
+  StockReportPage,
+  StockReportResult,
+} from "@/components/report/stock-report";
+import { addDays, date, money, qty, todayIso } from "@/lib/format";
+import { searchParams, string } from "@/lib/search-params";
+import { stockKey } from "@/rpc/stock";
+import { RlOneClient } from "@/rpc-client";
+
+const reportSearch = searchParams({
+  before: string,
+  customer: string,
+});
+
+export const Route = createFileRoute("/_staff/reports/customer-stock-retention")({
+  validateSearch: reportSearch,
+  component: CustomerStockRetentionPage,
+});
+
+const columns: ReadonlyArray<StockReportColumn<RetainedPallet>> = [
+  {
+    header: "Customer",
+    value: (p) => p.customerCode,
+    cell: (p) => <CustomerLink code={p.customerCode} />,
+  },
+  { header: "Customer name", value: (p) => p.customerName, className: "max-w-[12rem] truncate" },
+  {
+    header: "Part",
+    value: (p) => p.partNo,
+    cell: (p) => <PartLink partId={p.partId}>{p.partNo}</PartLink>,
+  },
+  { header: "Description", value: (p) => p.description, className: "max-w-xs truncate" },
+  {
+    header: "Pallet",
+    value: (p) => p.palletId,
+    cell: (p) => <span className="font-mono">{p.palletId}</span>,
+  },
+  { header: "Location", value: (p) => p.locationCode },
+  { header: "Reference", value: (p) => p.reference },
+  {
+    header: "Job",
+    value: (p) => p.worksOrderNo,
+    cell: (p) => (p.worksOrderNo ? <JobLink woNo={p.worksOrderNo} /> : "Free"),
+  },
+  { header: "Booked", value: (p) => p.bookedOn, format: "date" },
+  { header: "Age (days)", value: (p) => p.ageDays, format: "qty" },
+  { header: "Quantity", value: (p) => p.quantity, format: "qty" },
+  { header: "Unit cost", value: (p) => p.unitCost, format: "price" },
+  { header: "Value", value: (p) => p.value, format: "money" },
+];
+
+function CustomerStockRetentionPage() {
+  const search = Route.useSearch();
+  const navigate = Route.useNavigate();
+  const setSearch = (patch: Partial<typeof search>) =>
+    navigate({ search: (prev) => ({ ...prev, ...patch }), replace: true });
+
+  const before = (search.before ?? addDays(todayIso(), -90)) as IsoDate;
+  const customerCode = accountCode(search.customer);
+  const atom = RlOneClient.query(
+    "customerStockRetention",
+    { bookedBefore: before, ...(customerCode ? { customerCode } : {}) },
+    { reactivityKeys: [stockKey] },
+  );
+
+  return (
+    <StockReportPage
+      title="Customer stock retention"
+      description="Customer pallets still held that were booked into stock on or before a date, oldest first."
+      filters={
+        <FilterBar>
+          <DateFilter
+            label="Booked on or before"
+            value={before}
+            onChange={(value) => setSearch({ before: value })}
+          />
+          <CustomerCodeFilter
+            value={search.customer}
+            onChange={(value) => setSearch({ customer: value })}
+          />
+        </FilterBar>
+      }
+    >
+      <QueryView atom={atom}>
+        {(pallets) => (
+          <StockReportResult
+            name="customer-stock-retention"
+            rows={pallets}
+            columns={columns}
+            rowKey={(p) => p.palletId}
+            criteria={[
+              `Booked on or before ${date(before)}`,
+              ...(customerCode ? [`Customer ${customerCode}`] : []),
+            ]}
+            summary={
+              <div className="flex flex-wrap gap-8">
+                <ReportFigure
+                  label="Value held"
+                  value={money(pallets.reduce((sum, p) => sum + p.value, 0))}
+                />
+                <ReportFigure label="Pallets" value={qty(pallets.length)} />
+              </div>
+            }
+            empty="No customer stock held from before that date."
+          />
+        )}
+      </QueryView>
+    </StockReportPage>
+  );
+}

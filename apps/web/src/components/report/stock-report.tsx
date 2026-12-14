@@ -1,0 +1,135 @@
+import type { ReactNode } from "react";
+import { Page } from "@/components/page";
+import { Card, CardContent } from "@/components/ui/card";
+import type { CsvValue } from "@/lib/csv";
+import { date, money, price, qty, text, todayIso } from "@/lib/format";
+import { ReportActions, type ReportColumn, ReportTable } from "./report";
+
+/**
+ * The stock reports (go-live questionnaire R1) on the shared report pieces: a column names
+ * its value and a format, the page prints landscape without the filters, and a line saying
+ * what the report was run for prints above the table.
+ */
+
+export type StockReportFormat = "text" | "qty" | "money" | "price" | "date";
+
+export interface StockReportColumn<T> {
+  readonly header: string;
+  /** The plain value: what the CSV holds. */
+  readonly value: (row: T) => CsvValue;
+  /** What the screen shows; by default `value` in `format`. */
+  readonly cell?: (row: T) => ReactNode;
+  readonly format?: StockReportFormat;
+  /** Add the column up in a total row. */
+  readonly total?: boolean;
+  readonly className?: string;
+}
+
+const numberFormats = {
+  qty: (value: number) => qty(value),
+  money: (value: number) => money(value),
+  price: (value: number) => price(value),
+} as const;
+
+const asReportColumn = <T,>(column: StockReportColumn<T>): ReportColumn<T> => {
+  const format = column.format ?? "text";
+  const cell =
+    column.cell ??
+    (format === "date"
+      ? (row: T) => date(column.value(row) as string | null)
+      : format === "text"
+        ? (row: T) => text(column.value(row) as string | null)
+        : undefined);
+  return {
+    header: column.header,
+    value: column.value,
+    ...(cell ? { cell } : {}),
+    ...(format === "qty" || format === "money" || format === "price"
+      ? { numeric: true, format: numberFormats[format] }
+      : {}),
+    ...(column.total ? { total: "sum" as const } : {}),
+    ...(column.className ? { className: column.className } : {}),
+  };
+};
+
+/** The page around a stock report: title, what it shows, its filters (screen only), body. */
+export function StockReportPage({
+  title,
+  description,
+  filters,
+  children,
+}: {
+  readonly title: string;
+  readonly description: ReactNode;
+  readonly filters: ReactNode;
+  readonly children: ReactNode;
+}) {
+  return (
+    <Page title={title} description={description}>
+      <div className="print:hidden">{filters}</div>
+      {children}
+    </Page>
+  );
+}
+
+/**
+ * A stock report's result: what it was run for (this line prints), Download CSV and Print,
+ * an optional summary, and the table.
+ */
+export function StockReportResult<T>({
+  name,
+  title,
+  rows,
+  columns,
+  rowKey,
+  criteria,
+  summary,
+  empty,
+}: {
+  /** File name stem for the CSV, e.g. "material-stock". */
+  readonly name: string;
+  /** The table's accessible name; by default `name`. */
+  readonly title?: string;
+  readonly rows: ReadonlyArray<T>;
+  readonly columns: ReadonlyArray<StockReportColumn<T>>;
+  readonly rowKey: (row: T) => string | number;
+  /** What the report was run for, e.g. ["As at Dec 14, 2026", "Stock board only"]. */
+  readonly criteria: ReadonlyArray<string>;
+  readonly summary?: ReactNode;
+  readonly empty: string;
+}) {
+  const reportColumns = columns.map(asReportColumn);
+  return (
+    <Card className="gap-4 print:border-0 print:shadow-none">
+      <CardContent className="space-y-4 print:p-0">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <p className="text-muted-foreground text-sm">
+            {[...criteria, `${rows.length} ${rows.length === 1 ? "row" : "rows"}`].join(" · ")}
+            <span className="hidden print:inline"> · Printed {date(todayIso())}</span>
+          </p>
+          <div className="flex gap-2 print:hidden">
+            <ReportActions filename={`${name}-${todayIso()}`} columns={reportColumns} rows={rows} />
+          </div>
+        </div>
+        {summary}
+        <ReportTable
+          rows={rows}
+          columns={reportColumns}
+          rowKey={(row) => String(rowKey(row))}
+          label={title ?? name}
+          empty={empty}
+        />
+      </CardContent>
+    </Card>
+  );
+}
+
+/** A big figure and its label, for report summaries. */
+export function ReportFigure({ label, value }: { readonly label: string; readonly value: string }) {
+  return (
+    <div>
+      <p className="text-muted-foreground text-xs">{label}</p>
+      <p className="text-xl font-semibold tabular-nums">{value}</p>
+    </div>
+  );
+}

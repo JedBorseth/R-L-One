@@ -15,6 +15,7 @@ const tones: Record<string, string> = {
   // in hand
   open: "bg-sky-100 text-sky-900 dark:bg-sky-900/40 dark:text-sky-100",
   in_progress: "bg-sky-100 text-sky-900 dark:bg-sky-900/40 dark:text-sky-100",
+  counting: "bg-sky-100 text-sky-900 dark:bg-sky-900/40 dark:text-sky-100",
   part_received: "bg-sky-100 text-sky-900 dark:bg-sky-900/40 dark:text-sky-100",
   printed: "bg-sky-100 text-sky-900 dark:bg-sky-900/40 dark:text-sky-100",
   issued: "bg-sky-100 text-sky-900 dark:bg-sky-900/40 dark:text-sky-100",

@@ -208,7 +208,36 @@ Old programs: `PCKp046`, `PCKt001s`, `STKw002`, `PCKt010`, `PCKt012`, `PCKm007`.
 | `allocatePallet` | Reserve a pallet for a job, or free it. |
 | `listStockMovements` | The stock audit. |
 | `stockValuation` | Quantity and value per part as at a date. |
-| `minimumStockList` | Parts below their minimum (free + on order). |
+| `minimumStockList` | Parts against their minimum: all with one, or physical, free + on order, or free + on order − open requirements below it (`PCKp042`). |
+
+### Stocktakes: `StocktakeRpcs`
+
+Old programs: `PCKp020`, `PCKp021`, `PCKs007`, `PCKs028`, `PCKp029`, `PCKp030`. Counts are
+taken on a scanner or tablet (go-live questionnaire K1, 2026-12-14).
+
+| RPC | What |
+| --- | --- |
+| `createStocktake` | Freeze a count list: the book stock of every part in scope (finished, material or all; a location; a customer) per part and location. A part and location is on one open stocktake at a time. |
+| `listStocktakes`, `getStocktake` | Stocktakes with progress, and the count list with book, current, counted, variance and variance value per line. |
+| `recordStocktakeCount` | Add a count to a line by a scanned or typed part or pallet number (or a line picked from the list); stock found off the list gets a line with a book of 0. Several counters count at once. |
+| `importStocktakeCounts` | Counts from a scanner file or spreadsheet, row by row, with each refused row's reason. |
+| `listStocktakeCounts`, `deleteStocktakeCount` | The counts entered, and removing a mistaken one while counting. |
+| `postStocktake` | Post every counted line's variance (counted − book) to stock in one step as `stocktake` movements; optionally count uncounted lines as zero. |
+| `cancelStocktake` | Drop a stocktake without posting. |
+
+### Stock reports: `StockReportRpcs`
+
+Old programs: `PCKp015`, `PCKp017`, `PCKp016`, `PCKp052`, `PCKp043` (and `minimumStockList`
+for `PCKp042`): the stock reports people use (go-live questionnaire R1, 2026-12-14). Each
+screen prints and exports CSV.
+
+| RPC | What |
+| --- | --- |
+| `materialStockList` | Material parts: stock, allocated, free, on order, sheets open jobs still need, available. |
+| `materialStockValuation` | Material quantity and value as at a date at pallet cost; stock board or bespoke; per pallet when detailed. |
+| `finishedStockValuation` | Finished stock quantity and value as at a date at pallet cost, by customer and location, with the last movement date. |
+| `customerStockStatus` | Customer finished stock against open order lines and work in production. |
+| `customerStockRetention` | Customer pallets held since on or before a date, with their age and value. |
 
 ### Despatch and invoicing: `DespatchRpcs`, `InvoiceRpcs`
 
@@ -352,8 +381,8 @@ the functional specs, or depends on something Phase 1 lays down.
 - **Supplier invoice matching and posting** (`PCKt017`, `SAGEpops001`, `PCKp066`).
 - **Supplier returns and GRN reversal** (`PCKt001err`, `PCKt006` delete), **PO approval and
   locking** (`PCKs016`), **PO progress chasing**, **collection trips**.
-- **Stocktakes** (`PCKs007`, `PCKs028`, count sheets and valuations), **multi-warehouse and
-  customer location stock** (`PCKt019`, `PCKp048`, `PCKp078`), barcode label ids.
+- **Multi-warehouse and customer location stock** (`PCKt019`, `PCKp048`, `PCKp078`), barcode
+  label ids.
 
 **Despatch, transport and finance**
 
