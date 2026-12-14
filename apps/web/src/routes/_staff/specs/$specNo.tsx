@@ -172,7 +172,7 @@ function SpecDetailPage({ spec }: { readonly spec: SpecDetail }) {
           <Panel title="Route" description="How the job runs through the factory">
             <RouteSteps route={spec.route} />
           </Panel>
-          <SpecSamples specNo={spec.specNo} />
+          <SpecSamples specNo={spec.specNo} versionNo={spec.versionNo} versions={spec.versions} />
           <Panel title="Versions" description={`${spec.versions.length} on file`}>
             <VersionList
               versions={spec.versions}

@@ -1,0 +1,123 @@
+import { type APIRequestContext, expect, test } from "@playwright/test";
+import { STAFF_STATE } from "./auth.ts";
+import { businessDaysFromToday } from "./dates.ts";
+
+test.use({ storageState: STAFF_STATE });
+
+/** A made-up account code (tests only use codes starting with ZZ). */
+const testCode = () =>
+  `ZZ${(Date.now().toString(36) + Math.random().toString(36).slice(2, 4)).toUpperCase().slice(-6)}`;
+
+/** Calls a staff RPC with the signed-in cookies and returns its success value. */
+async function rpc<A = unknown>(
+  request: APIRequestContext,
+  tag: string,
+  payload: unknown,
+): Promise<A> {
+  const response = await request.post("/rpc", {
+    headers: { "content-type": "application/json" },
+    data: { _tag: "Request", id: "1", tag, payload, headers: [] },
+  });
+  const body = await response.text();
+  const messages = JSON.parse(body) as Array<{
+    _tag: string;
+    exit?: { _tag: string; value?: unknown };
+  }>;
+  const exit = messages.find((m) => m._tag === "Exit")?.exit;
+  if (exit?._tag !== "Success") throw new Error(`${tag} failed: ${body}`);
+  return exit.value as A;
+}
+
+/** A made-up customer with one spec. */
+async function newSpec(request: APIRequestContext) {
+  const code = testCode();
+  await rpc(request, "createCustomer", { code, name: `ZZ Samples ${code}` });
+  const spec = await rpc<{ specNo: number }>(request, "createSpec", {
+    customerCode: code,
+    description: `ZZ sample spec ${code}`,
+    customerRef: `REF-${code}`,
+    length16ths: 293,
+    width16ths: 200,
+    depth16ths: 168,
+  });
+  return { code, specNo: spec.specNo };
+}
+
+test("requests a sample from the samples list and records the customer's approval", async ({
+  page,
+  request,
+}) => {
+  const { code, specNo } = await newSpec(request);
+  const due = businessDaysFromToday(7);
+
+  await page.goto(`/samples?customer=${code}`);
+  await expect(page.getByRole("heading", { name: "Samples", level: 1 })).toBeVisible();
+  await expect(page.getByText("No samples match.")).toBeVisible();
+
+  await page.getByRole("button", { name: "New sample request" }).click();
+  const dialog = page.getByRole("dialog", { name: "New sample request" });
+  await dialog.getByRole("combobox", { name: "Spec" }).click();
+  await page.getByPlaceholder("Spec no., customer ref or description…").fill(`REF-${code}`);
+  await page
+    .getByRole("option")
+    .filter({ hasText: String(specNo) })
+    .click();
+  await dialog.getByRole("spinbutton", { name: "Quantity" }).fill("3");
+  await dialog.getByRole("textbox", { name: "Requested by" }).fill("ZZ Rep");
+  await dialog.getByLabel("Due").fill(due);
+  await dialog.getByRole("textbox", { name: "Notes" }).fill("Two plain, one printed");
+  await dialog.getByRole("button", { name: "Request sample" }).click();
+  await expect(dialog).toBeHidden();
+
+  const row = page.getByRole("row").filter({ hasText: code });
+  await expect(row).toHaveCount(1);
+  await expect(row).toContainText("ZZ Rep");
+  await expect(row).toContainText("Pending");
+
+  await row.getByRole("button", { name: /Record reply/ }).click();
+  const reply = page.getByRole("dialog", { name: "Record reply" });
+  await expect(reply).toContainText(`Sample 1 of spec ${specNo} version 1 (3 off)`);
+  await reply.getByRole("button", { name: "Save reply" }).click();
+  await expect(reply.getByText("Choose approved or rejected")).toBeVisible();
+  await reply.getByRole("radio", { name: "Approved" }).click();
+  await reply.getByRole("textbox", { name: "Approved or rejected by" }).fill("ZZ Buyer");
+  await reply.getByRole("textbox", { name: "Notes" }).fill("Good to go");
+  await reply.getByRole("button", { name: "Save reply" }).click();
+  await expect(reply).toBeHidden();
+
+  await expect(row).toContainText("Approved");
+  await expect(row).toContainText("ZZ Buyer: Good to go");
+  await expect(row.getByRole("button", { name: /Record reply/ })).toHaveCount(0);
+});
+
+test("requests a sample on the spec page and records a rejection", async ({ page, request }) => {
+  const { specNo } = await newSpec(request);
+
+  await page.goto(`/specs/${specNo}`);
+  const panel = page.locator("section").filter({
+    has: page.getByRole("heading", { name: "Samples", exact: true }),
+  });
+  await expect(panel.getByText("No samples.")).toBeVisible();
+
+  await panel.getByRole("button", { name: "New sample" }).click();
+  const dialog = page.getByRole("dialog", { name: "New sample request" });
+  await expect(dialog).toContainText(`A sample of spec ${specNo}`);
+  await dialog.getByRole("spinbutton", { name: "Quantity" }).fill("2");
+  await dialog.getByRole("textbox", { name: "Requested by" }).fill("ZZ Rep");
+  await dialog.getByRole("button", { name: "Request sample" }).click();
+  await expect(dialog).toBeHidden();
+
+  const row = panel.getByRole("row").filter({ hasText: "ZZ Rep" });
+  await expect(row).toContainText("Pending");
+
+  await row.getByRole("button", { name: /Record reply/ }).click();
+  const reply = page.getByRole("dialog", { name: "Record reply" });
+  await reply.getByRole("radio", { name: "Rejected" }).click();
+  await reply.getByRole("textbox", { name: "Approved or rejected by" }).fill("ZZ Buyer");
+  await reply.getByRole("textbox", { name: "Notes" }).fill("Flaps too short");
+  await reply.getByRole("button", { name: "Save reply" }).click();
+  await expect(reply).toBeHidden();
+
+  await expect(row).toContainText("Rejected");
+  await expect(row).toContainText("ZZ Buyer: Flaps too short");
+});
