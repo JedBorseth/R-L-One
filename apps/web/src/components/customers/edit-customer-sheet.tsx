@@ -1,5 +1,10 @@
 import { useAtomSet, useAtomValue } from "@effect/atom-react";
-import { type CreditStatus, type Customer, UpdateCustomerInput } from "@rl-one/domain";
+import {
+  type CreditStatus,
+  type Customer,
+  type HomeOrExport,
+  UpdateCustomerInput,
+} from "@rl-one/domain";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Schema from "effect/Schema";
 import { PencilIcon } from "lucide-react";
@@ -60,6 +65,9 @@ const EditCustomerForm = Schema.Struct({
   ),
   paymentTerms: Schema.String,
   taxNumber: Schema.String,
+  homeOrExport: Schema.Literals(["home", "export"]),
+  cashAccount: Schema.Boolean,
+  applyDeliveryCharge: Schema.Boolean,
   quoteCode: Schema.String.pipe(
     Schema.check(Schema.isPattern(/^([A-Za-z]{3})?$/, { message: "Three letters, like CPP" })),
     Schema.check(
@@ -140,6 +148,9 @@ function EditCustomerFields({
       creditLimit: customer.creditLimit as number | undefined,
       paymentTerms: customer.paymentTerms,
       taxNumber: customer.taxNumber,
+      homeOrExport: customer.homeOrExport as HomeOrExport,
+      cashAccount: customer.cashAccount,
+      applyDeliveryCharge: customer.applyDeliveryCharge,
       quoteCode: customer.quoteCode ?? "",
       deliveryInstructions: customer.deliveryInstructions,
       notes: customer.notes,
@@ -166,6 +177,9 @@ function EditCustomerFields({
         creditLimit: value.creditLimit ?? 0,
         paymentTerms: value.paymentTerms.trim(),
         taxNumber: value.taxNumber.trim(),
+        homeOrExport: value.homeOrExport,
+        cashAccount: value.cashAccount,
+        applyDeliveryCharge: value.applyDeliveryCharge,
         quoteCode: value.quoteCode.trim() === "" ? null : value.quoteCode.trim().toUpperCase(),
         deliveryInstructions: value.deliveryInstructions.trim(),
         notes: value.notes.trim(),
@@ -284,6 +298,32 @@ function EditCustomerFields({
               {(f) => <f.TextField label="Tax number" />}
             </form.AppField>
           </div>
+        </Section>
+
+        <Section title="Trading">
+          <form.AppField name="homeOrExport">
+            {(f) => (
+              <f.SelectField
+                label="Home or export"
+                className="sm:max-w-56"
+                options={[
+                  { value: "home", label: "Home" },
+                  { value: "export", label: "Export" },
+                ]}
+              />
+            )}
+          </form.AppField>
+          <form.AppField name="cashAccount">
+            {(f) => (
+              <f.CheckboxField
+                label="Cash account"
+                description="Flagged on the account and its orders."
+              />
+            )}
+          </form.AppField>
+          <form.AppField name="applyDeliveryCharge">
+            {(f) => <f.CheckboxField label="Apply delivery charge" />}
+          </form.AppField>
         </Section>
 
         <Section title="Quotes">

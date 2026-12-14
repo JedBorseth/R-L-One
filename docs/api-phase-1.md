@@ -68,11 +68,12 @@ Old programs: `SLPm010`, `PCKm006`, `PCKm008`, `SLPm011`, `PCKm015`, `PCKt001na`
 | RPC | What |
 | --- | --- |
 | `listCustomers` | Search by code/name/postcode; filter by account type (customer/prospect), rep, inactive. |
-| `getCustomer` | Full account: address (with city, region, country), codes, credit, tax, delivery restrictions, notes, and the last contact, quote and order dates (derived, never typed). |
+| `getCustomer` | Full account: address (with city, region, country), codes, credit, tax, delivery restrictions, home or export, cash account and apply delivery charge, notes, the account-opening checks, and the last contact, quote and order dates (derived, never typed). |
 | `createCustomer`, `updateCustomer` | Create (code must be free) and patch an account, including its quote code (the three letters on its quote numbers: unique, not XXX). |
 | `suggestQuoteCode` | The letters the customer's next quote takes: its quote code, else the letters on its latest quote, else a free code suggested from its name. |
 | `renameCustomer` | Change an account code; every record that names it follows. |
-| `convertProspect` | Turn a prospect into a customer account. |
+| `convertProspect` | Turn a prospect into a customer account, optionally under a new code. Refuses while the new customer form or credit application is not recorded unless staff override it, and records who converted it and whether they overrode. |
+| `recordOnboardingCheck` | Record (or clear) when the new customer form or credit application came in; who recorded it is stamped. |
 | `listContacts`, `createContact`, `updateContact`, `deleteContact` | Contacts (surrogate ids, so renames are edits). |
 | `listDeliveryAddresses`, `createDeliveryAddress`, `updateDeliveryAddress` | Numbered delivery addresses with restrictions, delivery code, zone and an optional tax code (overrides the account's for goods sent there). |
 | `listCustomerActivities`, `logCustomerActivity` | The contact log: one row per call or visit (contact, outcome, notes, who logged it); logging can raise a follow-up task. |

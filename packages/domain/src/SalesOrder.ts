@@ -112,6 +112,8 @@ export class SalesOrder extends Schema.Class<SalesOrder>("SalesOrder")({
   orderNo: Schema.Int,
   customerCode: AccountCode,
   customerName: Schema.String,
+  /** The customer is a cash account (go-live questionnaire S7); shown, not acted on. */
+  customerCashAccount: Schema.Boolean,
   orderDate: IsoDate,
   customerPo: Schema.String,
   deliveryAddressId: Schema.NullOr(RowId),

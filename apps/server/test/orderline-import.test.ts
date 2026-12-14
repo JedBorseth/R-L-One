@@ -175,7 +175,16 @@ const writeSnapshot = (ids: Ids, options: { complete?: boolean; customerName?: s
     tax_code: ids.tax,
     credit_status: "",
     credit_limit: 5000,
-    contacts: [{ surname: "Tester", forename: "Zed", email: "zed@example.test" }],
+    contacts: [
+      {
+        surname: "Tester",
+        forename: "Zed",
+        job_title: "Buyer",
+        position: "Head of purchasing",
+        fax: "555-0199",
+        email: "zed@example.test",
+      },
+    ],
     delivery_addresses: [
       { number: 1, name: "ZZ Main plant", address: ["2 Test Road", "Red Deer AB"], default: true },
     ],
@@ -502,6 +511,12 @@ layer(testLayer(Handlers), { timeout: 60_000 })("OrderlineBOX import", (it) => {
       expect(customer.taxCode).toBe(ids.tax);
       expect(customer.creditLimit).toBe(5000);
       expect(customer.addressLines).toEqual(["1 Test Road"]);
+      const [contact] = yield* customers.listContacts({ customerCode: ids.customer as never });
+      expect([contact?.jobTitle, contact?.position, contact?.fax]).toEqual([
+        "Buyer",
+        "Head of purchasing",
+        "555-0199",
+      ]);
       const prospect = yield* customers.getCustomer({ code: ids.prospect as never });
       expect(prospect.accountType).toBe("prospect");
       const suppliers = yield* RpcTest.makeClient(SupplierRpcs);

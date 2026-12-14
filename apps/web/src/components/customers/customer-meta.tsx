@@ -1,4 +1,4 @@
-import type { CreditStatus, CustomerAccountType } from "@rl-one/domain";
+import type { CreditStatus, CustomerAccountType, OnboardingCheck } from "@rl-one/domain";
 import * as Cause from "effect/Cause";
 import * as Exit from "effect/Exit";
 import * as Option from "effect/Option";
@@ -53,6 +53,19 @@ export function AccountTypeBadge({ type }: { readonly type: CustomerAccountType 
   return <StatusBadge tone={meta.tone}>{meta.label}</StatusBadge>;
 }
 
+/**
+ * Marks a cash account wherever staff take or handle its orders. What a cash account
+ * changes (pay before despatch?) is still open (go-live questionnaire A14).
+ */
+export function CashAccountBadge() {
+  return <StatusBadge tone="warning">Cash account</StatusBadge>;
+}
+
+export const onboardingCheckLabels: Record<OnboardingCheck, string> = {
+  new_customer_form: "New customer form",
+  credit_application: "Credit application",
+};
+
 /** The tagged error a failed mutation carries, if it failed with one. */
 export const failureOf = <A, E>(exit: Exit.Exit<A, E>): E | undefined =>
   Exit.isFailure(exit) ? Option.getOrUndefined(Cause.findErrorOption(exit.cause)) : undefined;
@@ -88,6 +101,10 @@ export const describeCustomerError = (error: unknown): string => {
       return `${String(e.quoteCode)} is already on ${String(e.customerCode)}'s quotes: pick other letters`;
     case "CustomerNotFound":
       return "This account no longer exists";
+    case "ProspectChecksMissing":
+      return `Not recorded yet: ${(e.missing as ReadonlyArray<OnboardingCheck>)
+        .map((check) => onboardingCheckLabels[check].toLowerCase())
+        .join(" and ")}`;
     case "UnknownReference":
       return `“${String(e.value)}” isn't a ${fieldLabels[String(e.field)] ?? String(e.field)} code that's set up`;
     case "InvalidState":

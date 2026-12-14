@@ -158,17 +158,149 @@ layer(testLayer(CustomerHandlers))("customer RPCs", (it) => {
         accountType: "prospect",
       });
       expect(prospect.accountType).toBe("prospect");
+      expect(prospect.onboarding).toEqual({
+        newCustomerForm: null,
+        creditApplication: null,
+        convertedAt: null,
+        convertedBy: null,
+        convertedWithoutChecks: false,
+      });
 
       const prospects = yield* client.listCustomers({ search: code, accountType: "prospect" });
       expect(prospects.map((c) => c.code)).toEqual([code]);
 
+      yield* client.recordOnboardingCheck({
+        code,
+        check: "new_customer_form",
+        receivedOn: date("2026-12-10"),
+      });
+      yield* client.recordOnboardingCheck({
+        code,
+        check: "credit_application",
+        receivedOn: date("2026-12-11"),
+      });
+
       const converted = yield* client.convertProspect({ code });
       expect(converted.accountType).toBe("customer");
+      expect(converted.onboarding.convertedAt).toBeInstanceOf(Date);
+      expect(converted.onboarding.convertedBy).toBe(testUser.name);
+      expect(converted.onboarding.convertedWithoutChecks).toBe(false);
 
       const again = yield* client.convertProspect({ code }).pipe(Effect.flip);
       expect(again._tag).toBe("InvalidState");
       const missing = yield* client.convertProspect({ code: newCode("NOPE") }).pipe(Effect.flip);
       expect(missing._tag).toBe("CustomerNotFound");
+    }),
+  );
+
+  it.effect("records the checks before conversion and warns while one is missing", () =>
+    Effect.gen(function* () {
+      const client = yield* RpcTest.makeClient(CustomerRpcs);
+      const code = newCode("P");
+      yield* client.createCustomer({ code, name: "Checks Co", accountType: "prospect" });
+
+      const form = yield* client.recordOnboardingCheck({
+        code,
+        check: "new_customer_form",
+        receivedOn: date("2026-12-12"),
+      });
+      expect(form.onboarding.newCustomerForm).toEqual({
+        receivedOn: "2026-12-12",
+        recordedBy: testUser.name,
+      });
+      expect(form.onboarding.creditApplication).toBeNull();
+
+      const refused = yield* client.convertProspect({ code }).pipe(Effect.flip);
+      expect(refused._tag).toBe("ProspectChecksMissing");
+      if (refused._tag === "ProspectChecksMissing") {
+        expect(refused.missing).toEqual(["credit_application"]);
+      }
+      expect((yield* client.getCustomer({ code })).accountType).toBe("prospect");
+
+      const cleared = yield* client.recordOnboardingCheck({
+        code,
+        check: "new_customer_form",
+        receivedOn: null,
+      });
+      expect(cleared.onboarding.newCustomerForm).toBeNull();
+      const both = yield* client.convertProspect({ code }).pipe(Effect.flip);
+      if (both._tag === "ProspectChecksMissing") {
+        expect(both.missing).toEqual(["new_customer_form", "credit_application"]);
+      } else {
+        expect.fail(`expected ProspectChecksMissing, got ${both._tag}`);
+      }
+
+      const overridden = yield* client.convertProspect({ code, overrideMissingChecks: true });
+      expect(overridden.accountType).toBe("customer");
+      expect(overridden.onboarding.convertedWithoutChecks).toBe(true);
+
+      const nobody = yield* client
+        .recordOnboardingCheck({
+          code: newCode("NOPE"),
+          check: "credit_application",
+          receivedOn: null,
+        })
+        .pipe(Effect.flip);
+      expect(nobody._tag).toBe("CustomerNotFound");
+    }),
+  );
+
+  it.effect("converts a prospect under a new code, carrying its flags and contacts", () =>
+    Effect.gen(function* () {
+      const client = yield* RpcTest.makeClient(CustomerRpcs);
+      const code = newCode("P");
+      const target = newCode("C");
+      const prospect = yield* client.createCustomer({
+        code,
+        name: "Export Prospect",
+        accountType: "prospect",
+        homeOrExport: "export",
+        cashAccount: true,
+        applyDeliveryCharge: true,
+      });
+      expect([prospect.homeOrExport, prospect.cashAccount, prospect.applyDeliveryCharge]).toEqual([
+        "export",
+        true,
+        true,
+      ]);
+      yield* client.createContact({ customerCode: code, surname: "Buyer" });
+
+      const taken = (yield* fixtures.customer()) as CustomerCode;
+      const clash = yield* client
+        .convertProspect({ code, newCode: taken, overrideMissingChecks: true })
+        .pipe(Effect.flip);
+      expect(clash._tag).toBe("CustomerCodeTaken");
+      expect((yield* client.getCustomer({ code })).accountType).toBe("prospect");
+
+      const converted = yield* client.convertProspect({
+        code,
+        newCode: target,
+        overrideMissingChecks: true,
+      });
+      expect(converted.code).toBe(target);
+      expect(converted.accountType).toBe("customer");
+      expect([
+        converted.homeOrExport,
+        converted.cashAccount,
+        converted.applyDeliveryCharge,
+      ]).toEqual(["export", true, true]);
+      const contacts = yield* client.listContacts({ customerCode: target });
+      expect(contacts.map((c) => c.surname)).toEqual(["Buyer"]);
+      const old = yield* client.getCustomer({ code }).pipe(Effect.flip);
+      expect(old._tag).toBe("CustomerNotFound");
+
+      const [summary] = yield* client.listCustomers({ search: target });
+      expect(summary?.cashAccount).toBe(true);
+      const home = yield* client.updateCustomer({
+        code: target,
+        homeOrExport: "home",
+        cashAccount: false,
+      });
+      expect([home.homeOrExport, home.cashAccount, home.applyDeliveryCharge]).toEqual([
+        "home",
+        false,
+        true,
+      ]);
     }),
   );
 
@@ -186,6 +318,13 @@ layer(testLayer(CustomerHandlers))("customer RPCs", (it) => {
       });
       const jones = yield* client.createContact({ customerCode: code, surname: "Jones" });
       expect(smith.excludeFromMailshots).toBe(false);
+      expect([smith.position, smith.fax]).toEqual(["", ""]);
+      const placed = yield* client.updateContact({
+        id: jones.id,
+        position: "Goods in",
+        fax: "555-0177",
+      });
+      expect([placed.position, placed.fax]).toEqual(["Goods in", "555-0177"]);
 
       const renamed = yield* client.updateContact({ id: smith.id, surname: "Smyth" });
       expect(renamed.surname).toBe("Smyth");
@@ -496,7 +635,7 @@ layer(testLayer(CustomerHandlers))("customer RPCs", (it) => {
 });
 
 describe("schema", () => {
-  it("has every customer RPC", () => expect(CustomerRpcs.requests.size).toBe(20));
+  it("has every customer RPC", () => expect(CustomerRpcs.requests.size).toBe(21));
   it("assigns CRM tasks to staff emails only", () => {
     expect(Schema.is(StaffEmail)("zz-rep@rlpackaging.ca")).toBe(true);
     expect(Schema.is(StaffEmail)("someone@example.com")).toBe(false);

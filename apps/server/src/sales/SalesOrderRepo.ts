@@ -213,7 +213,8 @@ export class SalesOrderRepo extends Context.Service<
       const get = Effect.fn("SalesOrderRepo.get")(function* (orderNo: number) {
         const [row] = yield* sql`
           SELECT h.order_no AS "orderNo", h.customer_code AS "customerCode",
-                 c.name AS "customerName", h.order_date::text AS "orderDate",
+                 c.name AS "customerName", c.cash_account AS "customerCashAccount",
+                 h.order_date::text AS "orderDate",
                  h.customer_po AS "customerPo", h.delivery_address_id AS "deliveryAddressId",
                  h.special_instructions AS "specialInstructions", h.status,
                  h.created_at AS "createdAt", h.updated_at AS "updatedAt",

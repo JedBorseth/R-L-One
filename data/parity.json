@@ -139,18 +139,16 @@
         "listContacts",
         "createContact",
         "updateContact",
-        "renameCustomer"
+        "renameCustomer",
+        "recordOnboardingCheck",
+        "deleteContact"
       ],
       "screens": [
         "apps/web/src/routes/_staff/customers/index.tsx",
         "apps/web/src/routes/_staff/customers/$code.tsx"
       ],
-      "gaps": [
-        "Prospects can be created on screen but not converted to customers there (convertProspect is API only).",
-        "Converting a prospect cannot give it a new customer code in the same call (OrderlineBOX's Convert takes a `newcode`); renameCustomer has to follow convertProspect.",
-        "Prospects have no Home/Export (`homeexp`) or Cash Account (`cashaccount`) field."
-      ],
-      "notes": "Prospects are customers with account type prospect.",
+      "gaps": [],
+      "notes": "Prospects are customers with account type prospect. Staff record the new customer form and credit application, then convert on the prospect's record when its first purchase order arrives, optionally under a new code; conversion warns while a check is missing and needs an explicit override (go-live questionnaire S3, 2026-12-14; docs/orderline-departures.md, \"Prospects become customers at their first purchase order\"). Home/Export, Cash Account and Apply Delivery Charge are stored and shown only (S7); the import does not carry them because the connector does not return them.",
       "e2e": [
         "apps/e2e/tests/customers.spec.ts"
       ]
@@ -170,7 +168,8 @@
         "renameCustomer",
         "listCustomerActivities",
         "logCustomerActivity",
-        "suggestQuoteCode"
+        "suggestQuoteCode",
+        "recordOnboardingCheck"
       ],
       "screens": [
         "apps/web/src/routes/_staff/customers/index.tsx",
@@ -182,11 +181,9 @@
         "apps/e2e/tests/crm.spec.ts"
       ],
       "gaps": [
-        "Contacts cannot be edited or deleted on the customer record; only adding one is on screen.",
-        "Contacts have no Position or Fax No field (SLPm011a), so they hold less than the spec's contact field list.",
-        "Customer accounts have no Home/Export, Cash Account or Apply Delivery Charge? field.",
         "The customer's balance is not read from accounting, and the credit limit is never checked against it (left for later)."
-      ]
+      ],
+      "notes": "Of OrderlineBOX's account flags only Home/Export, Cash Account and Apply Delivery Charge are kept (go-live questionnaire S7, 2026-12-14); they are stored and shown (a Cash account badge on the account and its orders), and what they change is open (A14, D3). The OrderlineBOX import does not carry them: the connector's get_customer does not return them, so they need setting by hand after go-live."
     },
     "PCKm008": {
       "area": "finance",

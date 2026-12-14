@@ -142,6 +142,7 @@ const Contact = Schema.Struct({
   position: Str,
   phone: Str,
   mobile: Str,
+  fax: Str,
   email: Str,
   notes: Str,
   exclude_from_mailshots: Bool,
