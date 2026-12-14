@@ -255,6 +255,11 @@ stored as parts in sixteenths (`mill_scores_16ths`, `cross_scores_16ths`) so the
 both units; a quote converted to a spec carries its corrugator scores and slotter panels.
 Printing records the print on jobs not printed before; a reprint keeps the first date.
 
+A die-cut job says so in the docket's title ("Die cut docket", or "Die cut · Box docket" on
+another layout), and a die-cut or printed job carries a bold band under the heading: DIE CUT
+with the die and where it is kept, PRINTED with the plate, where it is kept and the inks, and
+the instruction to take the print from the CAD and check the docket's scores against it.
+
 Each docket carries a to-scale drawing made from the spec: a box its finished shape and its
 slotted blank (glue flap, panels, flaps, slots and scores), a die-cut tray its shape and its
 floor-and-walls blank, a pad its piece, a partition its strip with the slots cut halfway down,
@@ -338,6 +343,40 @@ automatically only hides which jobs nobody has planned yet. Saving one job at a 
 crew roster is what the floor plans the week around (it was kept in a separate planner app
 before). Jobs imported from OrderlineBOX keep their planned dates. Migration
 `20261217000200_planning_crew.sql`; `JobFactory`, `WorksOrderRepo.move`, `CrewRepo`.
+
+## Slotted blanks: glue tab on the width panel, closing panel short
+
+**OrderlineBOX** lays a regular slotted box out from its style formula (`PCKm003b`), its
+panels in the order width, length, width, length, glue flap, with the end width panel carrying
+1/8" less allowance than the others ([01-sales-estimating.md](functional/01-sales-estimating.md)
+3.3).
+
+**RL One** lays out RSC, HSC, FOL and sleeve blanks from the glue tab as glue tab | W | L | W
+| L: the tab joins a width panel, and the closing length panel, which glues over the tab, is
+one board caliper (the flute's allowance table) shorter than the other length panel. The blank
+length is short by the same amount, and the job sheet draws the blank in that order from the
+spec's stored scores.
+
+Why: the general manager asked for the glue tab on the smaller width panel and for the last
+panel to be reduced by about the board's thickness (December 2026 docket review). Specs
+already on file keep the scores they were made with; the drawing follows the spec, so the
+CAD always matches what the slotter is set to. `blankOf`, `scoreLayout` (quoting geometry).
+
+## Die and plate locations are kept by reference
+
+**OrderlineBOX** keeps a location (10 characters) on each spec's origination record
+(`PCKt001o`), one per tool type, beside its status, suppliers and charge.
+
+**RL One** keeps where each cutting die and print plate is kept in `tool_locations`, keyed by
+the die or plate reference on the spec. Every spec and version using a die shows its place,
+it can be set or moved on any spec status from the spec's Tooling panel (`setToolLocation`),
+and the job sheet prints it in the DIE CUT and PRINTED bands. The rest of the origination
+record is left for later with the forme and stereo lists (`PCKe021`, `PCKe022`).
+
+Why: the floor asked for the die and plate location on the docket so tooling can be found
+before a run, and a die shared by several specs is in one place. Moving a die is not a design
+change, so it must not need a new spec version. Migration `20261217000300_tool_locations.sql`;
+`SpecRepo.setToolLocation`, `spec-tooling.tsx`, `job-sheet-document.tsx`.
 
 ## Looked at and kept
 

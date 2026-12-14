@@ -17,6 +17,8 @@ import {
   type SpecStatus,
   SpecSummary,
   SpecVersionSummary,
+  type ToolKind,
+  ToolLocation,
   type UnknownReference,
   ValidationFailed,
 } from "@rl-one/domain";
@@ -200,6 +202,11 @@ export class SpecRepo extends Context.Service<
       ref: SpecRef & { readonly status: SpecStatus; readonly lostReasonCode?: string },
     ) => Effect.Effect<SpecDetail, NotFound | InvalidState | UnknownReference | ValidationFailed>;
     readonly archive: (specNo: number, archived: boolean) => Effect.Effect<SpecDetail, NotFound>;
+    readonly setToolLocation: (input: {
+      readonly kind: ToolKind;
+      readonly ref: string;
+      readonly location: string;
+    }) => Effect.Effect<ToolLocation>;
     readonly listSamples: (query: SampleListQuery) => Effect.Effect<ReadonlyArray<SpecSample>>;
     readonly createSample: (input: SampleRequest) => Effect.Effect<SpecSample, NotFound>;
     readonly replySample: (
@@ -298,7 +305,11 @@ export class SpecRepo extends Context.Service<
                  c.name AS "customerName", s.archived, v.status,
                  v.lost_reason_code AS "lostReasonCode", ${designSelect},
                  v.version_reason AS "versionReason", v.created_at AS "createdAt",
-                 v.updated_at AS "updatedAt"
+                 v.updated_at AS "updatedAt",
+                 (SELECT t.location FROM tool_locations t
+                  WHERE t.kind = 'die' AND t.ref = v.die_ref) AS "dieLocation",
+                 (SELECT t.location FROM tool_locations t
+                  WHERE t.kind = 'plate' AND t.ref = v.print_ref) AS "plateLocation"
           FROM spec_versions v
           JOIN specs s ON s.id = v.spec_id
           JOIN customers c ON c.code = s.customer_code
@@ -937,6 +948,28 @@ export class SpecRepo extends Context.Service<
         return yield* getSample(input.id);
       });
 
+      /** Where a die or plate is kept, by its reference; an empty location forgets it. */
+      const setToolLocation = Effect.fn("SpecRepo.setToolLocation")(function* (input: {
+        readonly kind: ToolKind;
+        readonly ref: string;
+        readonly location: string;
+      }) {
+        const ref = input.ref.trim();
+        const location = input.location.trim();
+        if (location === "") {
+          yield* sql`
+            DELETE FROM tool_locations WHERE kind = ${input.kind} AND ref = ${ref}
+          `.pipe(Effect.orDie);
+        } else {
+          yield* sql`
+            INSERT INTO tool_locations (kind, ref, location)
+            VALUES (${input.kind}, ${ref}, ${location})
+            ON CONFLICT (kind, ref) DO UPDATE SET location = EXCLUDED.location, updated_at = now()
+          `.pipe(Effect.orDie);
+        }
+        return new ToolLocation({ kind: input.kind, ref, location: location || null });
+      });
+
       return SpecRepo.of({
         list,
         searchBySize,
@@ -950,6 +983,7 @@ export class SpecRepo extends Context.Service<
         setCharges,
         setStatus,
         archive,
+        setToolLocation,
         listSamples,
         createSample,
         replySample,

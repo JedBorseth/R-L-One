@@ -133,8 +133,12 @@ export class JobSheetRepo extends Context.Service<
                  coalesce(v.mill_scores_16ths, '{}') AS "millScores16ths",
                  coalesce(v.cross_scores_16ths, '{}') AS "crossScores16ths",
                  coalesce(v.die_cut, false) AS "dieCut", coalesce(v.die_ref, '') AS "dieRef",
+                 (SELECT t.location FROM tool_locations t
+                  WHERE t.kind = 'die' AND t.ref = v.die_ref) AS "dieLocation",
                  coalesce(v.printed, false) AS printed, v.print_method AS "printMethod",
                  coalesce(v.print_ref, '') AS "printRef", coalesce(v.colours, '{}') AS colours,
+                 (SELECT t.location FROM tool_locations t
+                  WHERE t.kind = 'plate' AND t.ref = v.print_ref) AS "plateLocation",
                  v.pallet_type_code AS "palletTypeCode",
                  coalesce(pt.description, '') AS "palletTypeDescription",
                  coalesce(v.pallet_qty, 0) AS "palletQty", coalesce(v.bundled, false) AS bundled,

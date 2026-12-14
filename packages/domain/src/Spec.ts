@@ -215,9 +215,29 @@ const SpecVersionFields = {
   updatedAt: Schema.Date,
 };
 
+/** A cutting die or a print plate, named by the reference on the spec. */
+export const ToolKind = Schema.Literals(["die", "plate"]);
+export type ToolKind = typeof ToolKind.Type;
+
+const ToolRef = Schema.String.pipe(
+  Schema.check(Schema.isMinLength(1)),
+  Schema.check(Schema.isMaxLength(30)),
+);
+
+/** Where a die or plate is kept (rack, shelf, bin); null when nobody has recorded it. */
+export class ToolLocation extends Schema.Class<ToolLocation>("ToolLocation")({
+  kind: ToolKind,
+  ref: Schema.String,
+  location: Schema.NullOr(Schema.String),
+}) {}
+
 /** One spec version with its breaks, route, charges and the list of all versions. */
 export class SpecDetail extends Schema.Class<SpecDetail>("SpecDetail")({
   ...SpecVersionFields,
+  /** Where the die named by `dieRef` is kept, from the tool locations; null if not recorded. */
+  dieLocation: Schema.NullOr(Schema.String),
+  /** Where the plate named by `printRef` is kept; null if not recorded. */
+  plateLocation: Schema.NullOr(Schema.String),
   qtyBreaks: Schema.Array(SpecQtyBreak),
   route: Schema.Array(SpecRouteOp),
   charges: Schema.Array(SpecCharge),
@@ -407,6 +427,19 @@ export class SpecRpcs extends RpcGroup.make(
     },
     success: SpecDetail,
     error: SpecWriteError,
+  }),
+  /**
+   * Record where a die or print plate is kept, by its reference; every spec using it shows
+   * the place. An empty location forgets it. Allowed on any spec status: moving tooling is
+   * not a design change.
+   */
+  Rpc.make("setToolLocation", {
+    payload: {
+      kind: ToolKind,
+      ref: ToolRef,
+      location: Schema.String.pipe(Schema.check(Schema.isMaxLength(30))),
+    },
+    success: ToolLocation,
   }),
   Rpc.make("archiveSpec", {
     payload: { specNo: SpecNo, archived: Schema.Boolean },

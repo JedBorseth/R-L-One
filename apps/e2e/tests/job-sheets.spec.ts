@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { STAFF_STATE } from "./auth.ts";
-import { newJob, printCount, stubPrint } from "./print-helpers.ts";
+import { newJob, printCount, rpc, stubPrint } from "./print-helpers.ts";
 
 test.use({ storageState: STAFF_STATE });
 
@@ -42,7 +42,8 @@ test("prints a job sheet in inches and millimetres and records the print", async
   // Another docket layout for the same job.
   await page.getByRole("combobox", { name: "Docket layout" }).click();
   await page.getByRole("option", { name: "Pad / die cut docket" }).click();
-  await expect(sheet.getByText("Pad / die cut docket")).toBeVisible();
+  // A job that is not die cut prints it as a pad docket.
+  await expect(sheet.getByText("Pad docket")).toBeVisible();
   await expect(page).toHaveURL(/docket=pad_die_cut/);
   await page.getByRole("combobox", { name: "Docket layout" }).click();
   await page.getByRole("option", { name: "Partition docket" }).click();
@@ -71,3 +72,51 @@ test("prints several job sheets in one run", async ({ page, request }) => {
   await page.getByRole("button", { name: "Print", exact: true }).click();
   await expect(page.getByText("2 job sheets marked printed")).toBeVisible();
 });
+
+test("a die-cut, printed job says so in its title and names its die, plate and where they are kept", async ({
+  page,
+  request,
+}) => {
+  const { code, specNo, woNo } = await newJob(request, {
+    dieCut: true,
+    dieRef: `D-${code6()}`,
+    printed: true,
+    printMethod: "flexo",
+    printRef: `P-${code6()}`,
+    colours: ["Black", "PMS 286"],
+  });
+  const spec = await rpc<{ dieRef: string; printRef: string }>(request, "getSpec", { specNo });
+
+  // Record where the die is kept from the spec's Tooling panel; the plate is left unrecorded.
+  await page.goto(`/specs/${specNo}`);
+  const tooling = page
+    .locator("section")
+    .filter({ has: page.getByRole("heading", { name: "Tooling", exact: true }) });
+  await expect(tooling).toContainText(spec.dieRef);
+  await tooling.getByRole("button", { name: `Set where die ${spec.dieRef} is kept` }).click();
+  await page.getByLabel("Location").fill(`Die rack ${code.slice(-2)}`);
+  await page.getByRole("button", { name: "Save location" }).click();
+  await expect(
+    page.getByText(`${spec.dieRef} is kept at Die rack ${code.slice(-2)}`),
+  ).toBeVisible();
+  await expect(tooling).toContainText(`Die rack ${code.slice(-2)}`);
+
+  await page.goto(`/production/${woNo}/print`);
+  const sheet = page.getByRole("article", { name: `Job sheet ${woNo}` });
+  await expect(sheet.getByText("Die cut docket")).toBeVisible();
+  const die = sheet.getByRole("region", { name: "Die cut" });
+  await expect(die).toContainText(spec.dieRef);
+  await expect(die).toContainText(`Die rack ${code.slice(-2)}`);
+  const printed = sheet.getByRole("region", { name: "Printed" });
+  await expect(printed).toContainText(spec.printRef);
+  await expect(printed).toContainText("Location not recorded");
+  await expect(printed).toContainText("Black, PMS 286");
+  await expect(printed).toContainText("See the CAD for the print");
+
+  // On a box docket the title still says die cut.
+  await page.getByRole("combobox", { name: "Docket layout" }).click();
+  await page.getByRole("option", { name: "Box docket" }).click();
+  await expect(sheet.getByText("Die cut · Box docket")).toBeVisible();
+});
+
+const code6 = () => Math.random().toString(36).slice(2, 8).toUpperCase();

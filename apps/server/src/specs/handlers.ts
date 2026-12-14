@@ -27,6 +27,7 @@ export const SpecHandlers = SpecRpcs.toLayer(
       setSpecCharges: ({ charges, ...ref }) => specs.setCharges(ref, charges),
       setSpecStatus: (input) => specs.setStatus(input),
       archiveSpec: ({ specNo, archived }) => specs.archive(specNo, archived),
+      setToolLocation: (input) => specs.setToolLocation(input),
       listSpecSamples: (query) => specs.listSamples(query),
       createSpecSample: (input) => specs.createSample(input),
       replySpecSample: (input) => specs.replySample(input),

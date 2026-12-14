@@ -424,6 +424,53 @@ layer(testLayer(SpecHandlers))("spec RPCs", (it) => {
     }),
   );
 
+  it.effect("keeps where each die and plate is, for every spec using it, on any status", () =>
+    Effect.gen(function* () {
+      const rpc = yield* client;
+      const sql = yield* SqlClient.SqlClient;
+      const customerCode = yield* fixtures.customer();
+      const die = zz("D");
+      const plate = zz("P");
+      // Two approved specs sharing one die; the first is printed.
+      const first = yield* fixtures.spec(customerCode);
+      const second = yield* fixtures.spec(customerCode);
+      yield* sql`
+        UPDATE spec_versions SET die_cut = true, die_ref = ${die}
+        WHERE id IN (${first.specVersionId}, ${second.specVersionId})
+      `;
+      yield* sql`
+        UPDATE spec_versions SET printed = true, print_ref = ${plate}
+        WHERE id = ${first.specVersionId}
+      `;
+      const before = yield* rpc.getSpec({ specNo: first.specNo });
+      expect([before.dieLocation, before.plateLocation]).toEqual([null, null]);
+
+      const saved = yield* rpc.setToolLocation({
+        kind: "die",
+        ref: ` ${die} `,
+        location: " B-12 ",
+      });
+      expect(saved).toMatchObject({ kind: "die", ref: die, location: "B-12" });
+      yield* rpc.setToolLocation({ kind: "plate", ref: plate, location: "Cabinet 3" });
+      const both = yield* rpc.getSpec({ specNo: first.specNo });
+      expect([both.status, both.dieLocation, both.plateLocation]).toEqual([
+        "approved",
+        "B-12",
+        "Cabinet 3",
+      ]);
+      expect((yield* rpc.getSpec({ specNo: second.specNo })).dieLocation).toBe("B-12");
+
+      // Moving the die is one change; an empty location forgets it.
+      yield* rpc.setToolLocation({ kind: "die", ref: die, location: "C-1" });
+      expect((yield* rpc.getSpec({ specNo: second.specNo })).dieLocation).toBe("C-1");
+      const cleared = yield* rpc.setToolLocation({ kind: "die", ref: die, location: "" });
+      expect(cleared.location).toBeNull();
+      expect((yield* rpc.getSpec({ specNo: second.specNo })).dieLocation).toBeNull();
+      // A die and a plate with the same reference are different tools.
+      expect((yield* rpc.getSpec({ specNo: first.specNo })).plateLocation).toBe("Cabinet 3");
+    }),
+  );
+
   it.effect("tracks sample requests and replies", () =>
     Effect.gen(function* () {
       const rpc = yield* client;

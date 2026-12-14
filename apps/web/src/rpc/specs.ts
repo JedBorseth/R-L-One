@@ -56,3 +56,6 @@ export const specSearchQuery = (search: string) =>
 
 export const createSpecSampleMutation = RlOneClient.mutation("createSpecSample");
 export const replySpecSampleMutation = RlOneClient.mutation("replySpecSample");
+
+/** Record where a die or plate is kept; pass `[specsKey, productionKey]` so job sheets refetch. */
+export const setToolLocationMutation = RlOneClient.mutation("setToolLocation");

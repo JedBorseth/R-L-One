@@ -199,11 +199,11 @@ describe("calc", () => {
     .geometry.sqftBox;
 
   it("prices each piece on the Slotted boxes engine at the quantity made", () => {
-    // Inner: a 12 × 10 × 8 sleeve, blank 8 × 46 1/8 = 2.5625 sq ft.
-    expect(innerSqft).toBeCloseTo(2.5625, 9);
+    // Inner: a 12 × 10 × 8 sleeve, blank 8 × 46 (the closing panel a B caliper short) = 2.5556 sq ft.
+    expect(innerSqft).toBeCloseTo((8 * 46) / 144, 9);
     const c = col(I, 1000);
     expect(c.values.made).toBe(1020);
-    // Inner: board $500/MSF × 2.5625 ÷ 1000 × 1.05 waste; AOpack $100/hr ÷ 500 + 0.5 h × $100 ÷ 1,020.
+    // Inner: board $500/MSF × 2.5556 ÷ 1000 × 1.05 waste; AOpack $100/hr ÷ 500 + 0.5 h × $100 ÷ 1,020.
     const innerBoard = ((500 * innerSqft) / 1000) * 1.05;
     expect(c.values.innerBoard).toBeCloseTo(innerBoard * f, 9);
     expect(c.values.innerMach).toBeCloseTo((0.2 + 50 / made) * f, 9);
@@ -219,12 +219,13 @@ describe("calc", () => {
     expect(c.values.lamSetup).toBeCloseTo(0.04, 12);
     // Running: $40/hr ÷ 100 pcs/hr × 1.02.
     expect(c.values.lamRun).toBeCloseTo(0.408, 12);
-    // Glue on the smaller blank (the inner): 2.5625 sq ft ÷ 1000 × $10/MSF × 1.02.
-    expect(c.values.glue).toBeCloseTo(0.0261375, 12);
+    // Glue on the smaller blank (the inner): 2.5556 sq ft ÷ 1000 × $10/MSF × 1.02.
+    const glue = (((8 * 46) / 144) * 10 * 1.02) / 1000;
+    expect(c.values.glue).toBeCloseTo(glue, 12);
     const pieces =
       (((500 * outerSqft) / 1000) * 1.05 + 0.2 + 60 / made) * f +
       (((500 * innerSqft) / 1000) * 1.05 + 0.2 + 50 / made) * f;
-    const cost = pieces + 0.04 + 0.408 + 0.0261375;
+    const cost = pieces + 0.04 + 0.408 + glue;
     expect(c.costPerPc).toBeCloseTo(cost, 9);
     // 20% margin: cost ÷ 0.8; no printing, no add-on.
     expect(c.pricePerPc).toBeCloseTo(cost / 0.8, 9);

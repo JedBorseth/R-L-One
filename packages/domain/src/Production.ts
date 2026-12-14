@@ -298,9 +298,13 @@ export class JobSheet extends Schema.Class<JobSheet>("JobSheet")({
   crossScores16ths: Schema.Array(Sixteenths),
   dieCut: Schema.Boolean,
   dieRef: Schema.String,
+  /** Where the die is kept, from the tool locations; null if not recorded. */
+  dieLocation: Schema.NullOr(Schema.String),
   printed: Schema.Boolean,
   printMethod: Schema.NullOr(Schema.String),
   printRef: Schema.String,
+  /** Where the print plate is kept; null if not recorded. */
+  plateLocation: Schema.NullOr(Schema.String),
   colours: Schema.Array(Schema.String),
   palletTypeCode: Schema.NullOr(Schema.String),
   palletTypeDescription: Schema.String,

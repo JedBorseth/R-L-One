@@ -399,8 +399,16 @@ layer(testLayer(ProductionHandlers))("production RPCs", (it) => {
       yield* sql`
         UPDATE spec_versions v SET stock_board_part_id = ${board.partId}, number_out_deckle = 2,
                mill_scores_16ths = '{34,225,34}', cross_scores_16ths = '{20,194,162,194,166}',
-               job_notes = 'Spec note'
+               job_notes = 'Spec note', die_ref = ${zz("D")}, printed = true,
+               print_ref = ${zz("P")}
         FROM parts p WHERE p.id = ${job.partId} AND v.id = p.spec_version_id
+      `;
+      const [tools] = yield* sql<{ dieRef: string; printRef: string }>`
+        SELECT v.die_ref AS "dieRef", v.print_ref AS "printRef"
+        FROM parts p JOIN spec_versions v ON v.id = p.spec_version_id WHERE p.id = ${job.partId}
+      `;
+      yield* sql`
+        INSERT INTO tool_locations (kind, ref, location) VALUES ('die', ${tools!.dieRef}, 'B-12')
       `;
 
       const sheet = yield* client.getJobSheet({ woNo: job.woNo });
@@ -413,6 +421,13 @@ layer(testLayer(ProductionHandlers))("production RPCs", (it) => {
       expect([sheet.blankWidth16ths, sheet.blankLength16ths]).toEqual([293, 736]);
       expect(sheet.millScores16ths).toEqual([34, 225, 34]);
       expect(sheet.crossScores16ths).toEqual([20, 194, 162, 194, 166]);
+      // Where the die is kept, from the tool locations; the plate's place is not recorded.
+      expect([sheet.dieRef, sheet.dieLocation]).toEqual([tools!.dieRef, "B-12"]);
+      expect([sheet.printed, sheet.printRef, sheet.plateLocation]).toEqual([
+        true,
+        tools!.printRef,
+        null,
+      ]);
       expect(sheet.jobNotes).toBe("Test job");
       expect(sheet.board).toMatchObject({
         source: "stock",

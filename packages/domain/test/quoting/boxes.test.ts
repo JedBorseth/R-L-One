@@ -143,8 +143,9 @@ describe("blank sizes from inside sizes and the flute allowances", () => {
   // C flute: length and width +3/16, depth +3/8, caliper 5/32.
   it("RSC 12 × 9 × 13 ID, glue tab 1 5/8", () => {
     const g = geometry(slotted({ L: 12, W: 9, D: 13, glueTab: 1.625 }));
-    // l = 1.625 + 2(12 3/16) + 2(9 3/16) = 44 3/8; w = (13 + 3/8) + 2 × (9 3/16)/2 = 22 9/16
-    expect(g.blank.l).toBeCloseTo(44.375, 9);
+    // l = 1.625 + 2(12 3/16) + 2(9 3/16) − 5/32 (the closing panel a caliper short) = 44 7/32;
+    // w = (13 + 3/8) + 2 × (9 3/16)/2 = 22 9/16
+    expect(g.blank.l).toBeCloseTo(44.21875, 9);
     expect(g.blank.w).toBeCloseTo(22.5625, 9);
   });
   it("HSC has one flap and one depth score; FOL full-width flaps; a sleeve neither", () => {
@@ -164,8 +165,8 @@ describe("blank sizes from inside sizes and the flute allowances", () => {
   it("double wall picks the DW type and the BC allowances", () => {
     const inp = slotted({ board: { ...C_SW, wall: "DW", flute: "BC" } });
     expect(inp.boxType).toBe("dw-rsc");
-    // BC: +1/4 on L and W, +1/2 on D
-    expect(geometry(inp).blank.l).toBeCloseTo(1.625 + 2 * 12.25 + 2 * 9.25, 9);
+    // BC: +1/4 on L and W, +1/2 on D; the closing panel a 1/4 caliper short
+    expect(geometry(inp).blank.l).toBeCloseTo(1.625 + 2 * 12.25 + 2 * 9.25 - 0.25, 9);
   });
   it("tray: base plus a side of depth all round, half the depth allowance on each side", () => {
     const g = geometry(trayEngine.normalize({ ...trayEngine.defaults(ctx), board: C_SW }, ctx));
@@ -191,11 +192,18 @@ describe("blank sizes from inside sizes and the flute allowances", () => {
 });
 
 describe("corrugator scores and slotter panels (order only)", () => {
-  it("RSC: flap – depth – flap rounded on the running total; glue tab | L | W | L | W", () => {
+  it("RSC: flap – depth – flap rounded on the running total; glue tab | W | L | W | L", () => {
     const g = geometry(slotted());
     // flaps 4 19/32 round to 4 5/8 at the first score; the parts still add to 22 9/16
     expect(g.scores?.corrugator).toEqual([4.625, 13.375, 4.5625]);
-    expect(g.scores?.panels).toEqual([1.625, 12.1875, 9.1875, 12.1875, 9.1875]);
+    // The tab joins a width panel; the closing length panel is 5/32 short, 44 7/32 rounding
+    // to 44 1/4 at the end, so it is 12 1/16.
+    expect(g.scores?.panels).toEqual([1.625, 9.1875, 12.1875, 9.1875, 12.0625]);
+    expect(g.scores?.length).toBe(44.25);
+  });
+  it("the closing panel is short only when there is a glue tab", () => {
+    const g = geometry(slotted({ glueTab: 0 }));
+    expect(g.blank.l).toBeCloseTo(2 * 12.1875 + 2 * 9.1875, 9);
   });
   it("die cuts have none: the die makes the scores", () => {
     expect(geometry(diecutEngine.defaults(ctx)).scores).toBeNull();
@@ -207,10 +215,10 @@ describe("corrugator scores and slotter panels (order only)", () => {
     if (!col) throw new Error("no column");
     const spec = slottedEngine.toSpec(inp, col, ctx);
     expect(spec.jobNotes).toContain(
-      "Blank to order 22 9/16 × 44 3/8 in · corrugator scores 4 5/8 – 13 3/8 – 4 9/16",
+      "Blank to order 22 9/16 × 44 1/4 in · corrugator scores 4 5/8 – 13 3/8 – 4 9/16",
     );
     expect(spec.jobNotes).toContain(
-      "Slotter panels: 1 5/8 | 12 3/16 | 9 3/16 | 12 3/16 | 9 3/16 in (glue tab | L | W | L | W)",
+      "Slotter panels: 1 5/8 | 9 3/16 | 12 3/16 | 9 3/16 | 12 1/16 in (glue tab | W | L | W | L)",
     );
     expect(spec.sheets[0]?.scores).toBe("4 5/8 – 13 3/8 – 4 9/16");
     expect(spec.route).toEqual([

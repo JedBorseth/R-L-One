@@ -123,6 +123,13 @@ export const resetSeeded = Effect.gen(function* () {
       WHERE spec_id IN (SELECT id FROM specs WHERE customer_code IN ${c})
     `;
     yield* sql`DELETE FROM parts WHERE id IN (SELECT id FROM seed_parts) AND kind = 'finished'`;
+    // Where the seed's dies and plates are kept (keyed by the references on its specs).
+    yield* sql`
+      DELETE FROM tool_locations t
+      USING spec_versions v JOIN specs s ON s.id = v.spec_id
+      WHERE s.customer_code IN ${c}
+        AND ((t.kind = 'die' AND t.ref = v.die_ref) OR (t.kind = 'plate' AND t.ref = v.print_ref))
+    `;
     yield* sql`
       DELETE FROM spec_versions
       WHERE spec_id IN (SELECT id FROM specs WHERE customer_code IN ${c})

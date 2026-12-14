@@ -639,6 +639,7 @@
         "setSpecCharges",
         "setSpecStatus",
         "archiveSpec",
+        "setToolLocation",
         "listCustomerPrices",
         "setCustomerPriceBands",
         "listCustomerPriceHistory",
@@ -665,12 +666,14 @@
         "Pending specs cannot be ordered: createOrderFromSpec accepts only approved or live specs, while OrderlineBOX refuses only Unapproved ones.",
         "Additional charges carry a single price instead of an amount per quantity break (PCKt001dcp multi-price, which RL uses).",
         "Specs lack hand holes, the second component's blank and number out (`dimwidth2`/`dimlength2`/`nodecal2`), and the packing fields: labels per pallet, straps, max pallet height, overhang, shrink wrap, shroud and Fix Pallet Qty.",
-        "Ordering a bought-in spec does not raise its supplier PO (40xxx) in the same transaction, as PCKt001ebp does."
+        "Ordering a bought-in spec does not raise its supplier PO (40xxx) in the same transaction, as PCKt001ebp does.",
+        "Origination (`PCKt001o`) keeps only where each die and plate is kept (by its reference); the record's status, prime suppliers, charge and last PO or invoice are not kept."
       ],
       "notes": "Menu entries Specifications and Archived Specifications. Customer special prices (PCKt001dx/dxa: price bands per customer part, edited on Customer prices and the customer's Prices tab) and Create Order (PCKt001eb) are sub-screens of this program.",
       "e2e": [
         "apps/e2e/tests/specs.spec.ts",
-        "apps/e2e/tests/customer-prices.spec.ts"
+        "apps/e2e/tests/customer-prices.spec.ts",
+        "apps/e2e/tests/job-sheets.spec.ts"
       ]
     },
     "PCKe006": {

@@ -18,6 +18,10 @@ import { cn } from "@/lib/utils";
  * Each docket shows what its job needs: a box its finished shape and slotted blank, a pad
  * or die cut its piece and how many come off the sheet, a partition its slotted strip, a
  * laminated job its layers, and a labour (hand work) job its steps rather than the board.
+ *
+ * A die-cut or printed job cannot be missed: the title says die cut, and a bold band under
+ * the heading names the die or plate and where it is kept. A printed job is told to take the
+ * print from the CAD and to check the scores against it, or the print will not line up.
  */
 
 export const docketLabel: Record<DocketType, string> = {
@@ -35,6 +39,12 @@ export const docketTypes: ReadonlyArray<DocketType> = [
   "pad_die_cut",
   "partition",
 ];
+
+/** The docket's title: a die-cut job says so whichever docket it prints on. */
+export const docketTitle = (docket: DocketType, sheet: Pick<JobSheet, "dieCut">) => {
+  if (!sheet.dieCut) return docket === "pad_die_cut" ? "Pad docket" : docketLabel[docket];
+  return docket === "pad_die_cut" ? "Die cut docket" : `Die cut · ${docketLabel[docket]}`;
+};
 
 /** Write-in boxes for the pallet counts the floor fills in by hand. */
 const PALLET_BOXES = 8;
@@ -57,7 +67,7 @@ export function JobSheetDocument({
   return (
     <PrintSheet label={`Job sheet ${sheet.woNo}`} className="space-y-2.5 text-[12px]">
       <Letterhead
-        title={docketLabel[docket]}
+        title={docketTitle(docket, sheet)}
         subtitle={sheet.jobSheetPrintedAt ? "Reprint" : undefined}
       >
         <div className="mt-1 flex justify-end">
@@ -92,6 +102,8 @@ export function JobSheetDocument({
         <Fact label="Customer PO">{sheet.customerPo || "—"}</Fact>
         <Fact label="Customer ref">{sheet.customerRef || "—"}</Fact>
       </section>
+
+      {docket !== "labour" && <ToolingBands sheet={sheet} />}
 
       <Box>
         <div className="flex items-baseline justify-between gap-3">
@@ -290,9 +302,6 @@ function SpecFacts({ sheet, docket }: { readonly sheet: JobSheet; readonly docke
       />,
     );
   }
-  if (sheet.dieCut) {
-    facts.push(<Size key="die" label="Die" inches={sheet.dieRef || "Die ref not on the spec"} />);
-  }
   if (numberUp > 1 && docket !== "labour") {
     facts.push(
       <Size
@@ -305,20 +314,96 @@ function SpecFacts({ sheet, docket }: { readonly sheet: JobSheet; readonly docke
   if (docket === "laminated") {
     facts.push(<Size key="face" label="Face sheet" inches="See notes" />);
   }
-  if (sheet.printed) {
-    const method = sheet.printMethod
-      ? (printLabel[sheet.printMethod as keyof typeof printLabel] ?? sheet.printMethod)
-      : "Printed";
-    facts.push(
-      <Size
-        key="print"
-        label={`Print${sheet.printRef ? ` · plate ${sheet.printRef}` : ""}`}
-        inches={method}
-        mm={sheet.colours.join(", ") || undefined}
-      />,
-    );
+  if (docket === "labour" && sheet.printed) {
+    facts.push(<Size key="print" label="Print" inches={printMethodText(sheet)} />);
   }
   return <dl className="mt-2 grid grid-cols-4 gap-x-4 gap-y-1.5 border-t pt-1.5">{facts}</dl>;
+}
+
+const printMethodText = (sheet: JobSheet) =>
+  sheet.printMethod
+    ? (printLabel[sheet.printMethod as keyof typeof printLabel] ?? sheet.printMethod)
+    : "Printed";
+
+/**
+ * A bold band per tool the job needs, under the heading so nobody misses it: DIE CUT with the
+ * die and where it is kept, PRINTED with the plate, where it is kept, the inks, and the
+ * instruction to take the print from the CAD.
+ */
+function ToolingBands({ sheet }: { readonly sheet: JobSheet }) {
+  if (!sheet.dieCut && !sheet.printed) return null;
+  return (
+    <div className="space-y-1.5">
+      {sheet.dieCut && (
+        <Band label="Die cut">
+          <BandFact label="Die">
+            {sheet.dieRef || <Missing>Die ref not on the spec</Missing>}
+          </BandFact>
+          <BandFact label="Kept at">
+            {sheet.dieLocation ?? <Missing>Location not recorded</Missing>}
+          </BandFact>
+        </Band>
+      )}
+      {sheet.printed && (
+        <Band
+          label="Printed"
+          note={`See the CAD for the print. Check the ${
+            sheet.crossScores16ths.length > 0 || sheet.millScores16ths.length > 0
+              ? "scores"
+              : "blank size"
+          } on this docket match the CAD before running: if they differ, the print will not line up.`}
+        >
+          <BandFact label="Plate">
+            {sheet.printRef || <Missing>Plate ref not on the spec</Missing>}
+          </BandFact>
+          <BandFact label="Kept at">
+            {sheet.plateLocation ?? <Missing>Location not recorded</Missing>}
+          </BandFact>
+          <BandFact label={printMethodText(sheet)}>
+            {sheet.colours.join(", ") || "Colours not on the spec"}
+          </BandFact>
+        </Band>
+      )}
+    </div>
+  );
+}
+
+function Band({
+  label,
+  note,
+  children,
+}: {
+  readonly label: string;
+  readonly note?: string;
+  readonly children: ReactNode;
+}) {
+  return (
+    <section
+      aria-label={label}
+      className="flex break-inside-avoid overflow-hidden rounded-md border-2 border-[#2b2621]"
+    >
+      <div className="flex w-36 shrink-0 items-center justify-center bg-[#2b2621] px-2 text-center text-lg leading-tight font-extrabold tracking-[0.08em] text-white uppercase print:[-webkit-print-color-adjust:exact] print:[print-color-adjust:exact]">
+        {label}
+      </div>
+      <div className="min-w-0 flex-1 px-3 py-1.5">
+        <dl className="flex flex-wrap gap-x-8 gap-y-1">{children}</dl>
+        {note && <p className="mt-1 text-[11.5px] font-semibold">{note}</p>}
+      </div>
+    </section>
+  );
+}
+
+function BandFact({ label, children }: { readonly label: string; readonly children: ReactNode }) {
+  return (
+    <div className="min-w-0">
+      <dt className="text-muted-foreground text-[10.5px]">{label}</dt>
+      <dd className="text-[15px] font-bold">{children}</dd>
+    </div>
+  );
+}
+
+function Missing({ children }: { readonly children: ReactNode }) {
+  return <span className="font-semibold italic">{children}</span>;
 }
 
 function BoardBlock({ sheet }: { readonly sheet: JobSheet }) {
