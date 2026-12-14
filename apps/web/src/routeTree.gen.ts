@@ -49,6 +49,9 @@ import { Route as StaffQuotesIndexRouteImport } from './routes/_staff/quotes/ind
 import { Route as StaffQuotesQuoteNoRouteImport } from './routes/_staff/quotes/$quoteNo'
 import { Route as StaffQuotesNewRouteImport } from './routes/_staff/quotes/new'
 import { Route as StaffQuotesPrintRouteImport } from './routes/_staff/quotes/print'
+import { Route as StaffReportsProductionRouteImport } from './routes/_staff/reports/production'
+import { Route as StaffReportsProductionEfficiencyRouteImport } from './routes/_staff/reports/production-efficiency'
+import { Route as StaffReportsProductionValuationRouteImport } from './routes/_staff/reports/production-valuation'
 import { Route as StaffSetupBoardPricesRouteImport } from './routes/_staff/setup/board-prices'
 import { Route as StaffSetupCalendarRouteImport } from './routes/_staff/setup/calendar'
 import { Route as StaffSetupCodesRouteImport } from './routes/_staff/setup/codes'
@@ -282,6 +285,23 @@ const StaffQuotesPrintRoute = StaffQuotesPrintRouteImport.update({
   path: '/quotes/print',
   getParentRoute: () => StaffRoute,
 } as any)
+const StaffReportsProductionRoute = StaffReportsProductionRouteImport.update({
+  id: '/reports/production',
+  path: '/reports/production',
+  getParentRoute: () => StaffRoute,
+} as any)
+const StaffReportsProductionEfficiencyRoute =
+  StaffReportsProductionEfficiencyRouteImport.update({
+    id: '/reports/production-efficiency',
+    path: '/reports/production-efficiency',
+    getParentRoute: () => StaffRoute,
+  } as any)
+const StaffReportsProductionValuationRoute =
+  StaffReportsProductionValuationRouteImport.update({
+    id: '/reports/production-valuation',
+    path: '/reports/production-valuation',
+    getParentRoute: () => StaffRoute,
+  } as any)
 const StaffSetupBoardPricesRoute = StaffSetupBoardPricesRouteImport.update({
   id: '/setup/board-prices',
   path: '/setup/board-prices',
@@ -466,6 +486,9 @@ export interface FileRoutesByFullPath {
   '/quotes/$quoteNo': typeof StaffQuotesQuoteNoRoute
   '/quotes/new': typeof StaffQuotesNewRoute
   '/quotes/print': typeof StaffQuotesPrintRoute
+  '/reports/production': typeof StaffReportsProductionRoute
+  '/reports/production-efficiency': typeof StaffReportsProductionEfficiencyRoute
+  '/reports/production-valuation': typeof StaffReportsProductionValuationRoute
   '/setup/board-prices': typeof StaffSetupBoardPricesRoute
   '/setup/calendar': typeof StaffSetupCalendarRoute
   '/setup/codes': typeof StaffSetupCodesRoute
@@ -537,6 +560,9 @@ export interface FileRoutesByTo {
   '/quotes/$quoteNo': typeof StaffQuotesQuoteNoRoute
   '/quotes/new': typeof StaffQuotesNewRoute
   '/quotes/print': typeof StaffQuotesPrintRoute
+  '/reports/production': typeof StaffReportsProductionRoute
+  '/reports/production-efficiency': typeof StaffReportsProductionEfficiencyRoute
+  '/reports/production-valuation': typeof StaffReportsProductionValuationRoute
   '/setup/board-prices': typeof StaffSetupBoardPricesRoute
   '/setup/calendar': typeof StaffSetupCalendarRoute
   '/setup/codes': typeof StaffSetupCodesRoute
@@ -610,6 +636,9 @@ export interface FileRoutesById {
   '/_staff/quotes/$quoteNo': typeof StaffQuotesQuoteNoRoute
   '/_staff/quotes/new': typeof StaffQuotesNewRoute
   '/_staff/quotes/print': typeof StaffQuotesPrintRoute
+  '/_staff/reports/production': typeof StaffReportsProductionRoute
+  '/_staff/reports/production-efficiency': typeof StaffReportsProductionEfficiencyRoute
+  '/_staff/reports/production-valuation': typeof StaffReportsProductionValuationRoute
   '/_staff/setup/board-prices': typeof StaffSetupBoardPricesRoute
   '/_staff/setup/calendar': typeof StaffSetupCalendarRoute
   '/_staff/setup/codes': typeof StaffSetupCodesRoute
@@ -683,6 +712,9 @@ export interface FileRouteTypes {
     | '/quotes/$quoteNo'
     | '/quotes/new'
     | '/quotes/print'
+    | '/reports/production'
+    | '/reports/production-efficiency'
+    | '/reports/production-valuation'
     | '/setup/board-prices'
     | '/setup/calendar'
     | '/setup/codes'
@@ -754,6 +786,9 @@ export interface FileRouteTypes {
     | '/quotes/$quoteNo'
     | '/quotes/new'
     | '/quotes/print'
+    | '/reports/production'
+    | '/reports/production-efficiency'
+    | '/reports/production-valuation'
     | '/setup/board-prices'
     | '/setup/calendar'
     | '/setup/codes'
@@ -826,6 +861,9 @@ export interface FileRouteTypes {
     | '/_staff/quotes/$quoteNo'
     | '/_staff/quotes/new'
     | '/_staff/quotes/print'
+    | '/_staff/reports/production'
+    | '/_staff/reports/production-efficiency'
+    | '/_staff/reports/production-valuation'
     | '/_staff/setup/board-prices'
     | '/_staff/setup/calendar'
     | '/_staff/setup/codes'
@@ -1160,6 +1198,27 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof StaffQuotesPrintRouteImport
       parentRoute: typeof StaffRoute
     }
+    '/_staff/reports/production': {
+      id: '/_staff/reports/production'
+      path: '/reports/production'
+      fullPath: '/reports/production'
+      preLoaderRoute: typeof StaffReportsProductionRouteImport
+      parentRoute: typeof StaffRoute
+    }
+    '/_staff/reports/production-efficiency': {
+      id: '/_staff/reports/production-efficiency'
+      path: '/reports/production-efficiency'
+      fullPath: '/reports/production-efficiency'
+      preLoaderRoute: typeof StaffReportsProductionEfficiencyRouteImport
+      parentRoute: typeof StaffRoute
+    }
+    '/_staff/reports/production-valuation': {
+      id: '/_staff/reports/production-valuation'
+      path: '/reports/production-valuation'
+      fullPath: '/reports/production-valuation'
+      preLoaderRoute: typeof StaffReportsProductionValuationRouteImport
+      parentRoute: typeof StaffRoute
+    }
     '/_staff/setup/board-prices': {
       id: '/_staff/setup/board-prices'
       path: '/setup/board-prices'
@@ -1399,6 +1458,9 @@ interface StaffRouteChildren {
   StaffQuotesQuoteNoRoute: typeof StaffQuotesQuoteNoRoute
   StaffQuotesNewRoute: typeof StaffQuotesNewRoute
   StaffQuotesPrintRoute: typeof StaffQuotesPrintRoute
+  StaffReportsProductionRoute: typeof StaffReportsProductionRoute
+  StaffReportsProductionEfficiencyRoute: typeof StaffReportsProductionEfficiencyRoute
+  StaffReportsProductionValuationRoute: typeof StaffReportsProductionValuationRoute
   StaffSetupBoardPricesRoute: typeof StaffSetupBoardPricesRoute
   StaffSetupCalendarRoute: typeof StaffSetupCalendarRoute
   StaffSetupCodesRoute: typeof StaffSetupCodesRoute
@@ -1467,6 +1529,9 @@ const StaffRouteChildren: StaffRouteChildren = {
   StaffQuotesQuoteNoRoute: StaffQuotesQuoteNoRoute,
   StaffQuotesNewRoute: StaffQuotesNewRoute,
   StaffQuotesPrintRoute: StaffQuotesPrintRoute,
+  StaffReportsProductionRoute: StaffReportsProductionRoute,
+  StaffReportsProductionEfficiencyRoute: StaffReportsProductionEfficiencyRoute,
+  StaffReportsProductionValuationRoute: StaffReportsProductionValuationRoute,
   StaffSetupBoardPricesRoute: StaffSetupBoardPricesRoute,
   StaffSetupCalendarRoute: StaffSetupCalendarRoute,
   StaffSetupCodesRoute: StaffSetupCodesRoute,

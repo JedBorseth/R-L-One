@@ -21,7 +21,8 @@ import { MAX_JOB_SHEETS } from "./job-sheet-search";
 import { JobsTable } from "./jobs-table";
 import { isOutstanding } from "./status";
 
-export function JobsView() {
+/** The jobs list with its figures; `late` lists only outstanding jobs past their due date. */
+export function JobsView({ late = false }: { readonly late?: boolean }) {
   const result = useAtomValue(worksOrdersAtom);
   return AsyncResult.builder(result)
     .onInitial(() => <JobsSkeleton />)
@@ -37,11 +38,28 @@ export function JobsView() {
     .onSuccess((rows) => (
       <div className="flex flex-col gap-6">
         <JobStats rows={rows} />
-        <JobsTable rows={rows} />
+        {late ? (
+          <>
+            <p className="text-sm">
+              Showing jobs past their due date only.{" "}
+              <Link to="/production" className="text-brand font-medium hover:underline">
+                Show every job
+              </Link>
+            </p>
+            <JobsTable rows={lateJobs(rows)} />
+          </>
+        ) : (
+          <JobsTable rows={rows} />
+        )}
       </div>
     ))
     .render();
 }
+
+const lateJobs = (rows: ReadonlyArray<WorksOrderSummary>) => {
+  const today = todayIso();
+  return rows.filter((r) => isOutstanding(r.status) && r.dueOn < today);
+};
 
 function JobStats({ rows }: { readonly rows: ReadonlyArray<WorksOrderSummary> }) {
   const stats = useMemo(() => {
@@ -91,7 +109,19 @@ function JobStats({ rows }: { readonly rows: ReadonlyArray<WorksOrderSummary> })
             {formatInteger(stats.late)}
           </span>
         }
-        footer={<span>{stats.late > 0 ? "past their due date" : "nothing overdue"}</span>}
+        footer={
+          stats.late > 0 ? (
+            <Link
+              to="/production"
+              search={{ late: true }}
+              className="text-brand font-medium hover:underline"
+            >
+              past their due date
+            </Link>
+          ) : (
+            <span>nothing overdue</span>
+          )
+        }
       />
       <StatCard
         label="Job sheets to print"

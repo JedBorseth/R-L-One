@@ -1,5 +1,9 @@
 import {
   CustomerSales,
+  DASHBOARD_LATE_LISTED,
+  DASHBOARD_LOAD_DAYS,
+  type DashboardSummary,
+  type DashboardSummaryInput,
   InvoiceMonth,
   InvoiceQueue,
   type InvoiceRegisterSummary,
@@ -7,9 +11,12 @@ import {
   type InvoiceSummaryInput,
   InvoiceTypeMonth,
   type IsoDate,
+  LateJob,
   LateOrder,
+  LateOrderLine,
   OrderBookSummary,
   OrderMonth,
+  OrdersTaken,
   type SummaryInput,
 } from "@rl-one/domain";
 import * as Context from "effect/Context";
@@ -17,6 +24,7 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
+import { addDays, weekday } from "../production/Calendar.ts";
 
 /**
  * Value of a sales order line `l`, as `SalesOrderRepo` works it out (the `priced_value`
@@ -66,6 +74,27 @@ const decodeInvoiceSummary = Schema.decodeUnknownEffect(
 
 const decodeInvoices = Schema.decodeUnknownEffect(Schema.Array(InvoiceSummary));
 
+const Taken = Schema.Struct({ count: Schema.Int, value: Schema.Number });
+const decodeDashboard = Schema.decodeUnknownEffect(
+  Schema.Struct({
+    lateJobCount: Schema.Int,
+    lateJobs: Schema.Array(LateJob),
+    lateLineCount: Schema.Int,
+    lateLineValue: Schema.Number,
+    lateLines: Schema.Array(LateOrderLine),
+    today: Taken,
+    week: Taken,
+    month: Taken,
+    openBook: Schema.Struct({ orders: Schema.Int, lines: Schema.Int, value: Schema.Number }),
+    inProgress: Schema.Int,
+    open: Schema.Int,
+    load: Schema.Array(Schema.Struct({ day: Schema.String, jobs: Schema.Int })),
+  }),
+);
+
+/** The Monday of the week `date` falls in. */
+export const weekStart = (date: IsoDate): IsoDate => addDays(date, -((weekday(date) + 6) % 7));
+
 /** Fills the months with no rows with zeros, oldest first. */
 const everyMonth = <A extends { readonly month: string }>(
   keys: ReadonlyArray<string>,
@@ -83,6 +112,7 @@ const everyMonth = <A extends { readonly month: string }>(
 export class SummaryRepo extends Context.Service<
   SummaryRepo,
   {
+    readonly dashboard: (input: DashboardSummaryInput) => Effect.Effect<DashboardSummary>;
     readonly orderBook: (input: SummaryInput) => Effect.Effect<OrderBookSummary>;
     readonly invoices: (input: InvoiceSummaryInput) => Effect.Effect<InvoiceRegisterSummary>;
     readonly invoiceRegister: (from: IsoDate) => Effect.Effect<ReadonlyArray<InvoiceSummary>>;
@@ -93,6 +123,119 @@ export class SummaryRepo extends Context.Service<
     Effect.gen(function* () {
       const sql = yield* SqlClient.SqlClient;
       const lineValue = sql.literal(LINE_VALUE);
+
+      const dashboard = Effect.fn("SummaryRepo.dashboard")(function* (
+        input: DashboardSummaryInput,
+      ) {
+        const asOf = input.asOf;
+        const week = weekStart(asOf);
+        const month = firstDay(monthOf(asOf));
+        // Orders from the earlier of the two (a week can start in the previous month).
+        const since = [week, month].sort()[0] ?? month;
+        const loadEnd = addDays(asOf, DASHBOARD_LOAD_DAYS - 1);
+        const rows = yield* sql`
+          WITH outstanding_jobs AS (
+            SELECT w.wo_no, w.status, w.due_on, w.part_id, w.sales_order_line_id,
+                   coalesce((SELECT min(o.planned_on) FROM job_operations o
+                             WHERE o.wo_no = w.wo_no AND o.completed_at IS NULL),
+                            w.due_on) AS load_on
+            FROM works_orders w
+            WHERE w.status IN ('open', 'in_progress')
+          ),
+          late_jobs AS (
+            SELECT j.wo_no, j.status, j.due_on, p.part_no, c.name AS customer_name
+            FROM outstanding_jobs j
+            JOIN parts p ON p.id = j.part_id
+            LEFT JOIN sales_order_lines sol ON sol.id = j.sales_order_line_id
+            LEFT JOIN sales_orders so ON so.order_no = sol.order_no
+            LEFT JOIN customers c ON c.code = coalesce(so.customer_code, p.customer_code)
+            WHERE j.due_on < ${asOf}::date
+          ),
+          open_lines AS (
+            SELECT l.order_no, l.line_no, so.customer_code, c.name AS customer_name,
+                   p.part_no, l.due_on, (l.quantity - l.despatched_qty) AS outstanding_qty,
+                   (${lineValue} * (l.quantity - l.despatched_qty) / l.quantity)
+                     AS outstanding_value
+            FROM sales_order_lines l
+            JOIN sales_orders so ON so.order_no = l.order_no
+            JOIN customers c ON c.code = so.customer_code
+            JOIN parts p ON p.id = l.part_id
+            WHERE l.status = 'open' AND so.status = 'open' AND l.quantity > l.despatched_qty
+          ),
+          taken AS (
+            SELECT so.order_date,
+                   coalesce(sum(${lineValue}) FILTER (WHERE l.status <> 'cancelled'), 0)
+                     AS value
+            FROM sales_orders so
+            LEFT JOIN sales_order_lines l ON l.order_no = so.order_no
+            WHERE so.status <> 'cancelled'
+              AND so.order_date >= ${since}::date AND so.order_date <= ${asOf}::date
+            GROUP BY so.order_no
+          )
+          SELECT
+            (SELECT count(*)::int FROM late_jobs) AS "lateJobCount",
+            (SELECT coalesce(json_agg(x), '[]'::json) FROM (
+               SELECT wo_no AS "woNo", customer_name AS "customerName", part_no AS "partNo",
+                      due_on::text AS "dueOn", status
+               FROM late_jobs ORDER BY due_on, wo_no LIMIT ${DASHBOARD_LATE_LISTED}
+             ) x) AS "lateJobs",
+            (SELECT count(*)::int FROM open_lines WHERE due_on < ${asOf}::date)
+              AS "lateLineCount",
+            (SELECT coalesce(sum(outstanding_value), 0)::float8 FROM open_lines
+             WHERE due_on < ${asOf}::date) AS "lateLineValue",
+            (SELECT coalesce(json_agg(x), '[]'::json) FROM (
+               SELECT order_no AS "orderNo", line_no AS "lineNo",
+                      customer_code AS "customerCode", customer_name AS "customerName",
+                      part_no AS "partNo", due_on::text AS "dueOn",
+                      outstanding_qty::float8 AS "outstandingQty",
+                      round(outstanding_value, 2)::float8 AS "outstandingValue"
+               FROM open_lines WHERE due_on < ${asOf}::date
+               ORDER BY due_on, order_no, line_no LIMIT ${DASHBOARD_LATE_LISTED}
+             ) x) AS "lateLines",
+            (SELECT json_build_object('count', count(*)::int,
+                                      'value', coalesce(sum(value), 0)::float8)
+             FROM taken WHERE order_date = ${asOf}::date) AS today,
+            (SELECT json_build_object('count', count(*)::int,
+                                      'value', coalesce(sum(value), 0)::float8)
+             FROM taken WHERE order_date >= ${week}::date) AS week,
+            (SELECT json_build_object('count', count(*)::int,
+                                      'value', coalesce(sum(value), 0)::float8)
+             FROM taken WHERE order_date >= ${month}::date) AS month,
+            (SELECT json_build_object('orders', count(DISTINCT order_no)::int,
+                                      'lines', count(*)::int,
+                                      'value', coalesce(sum(outstanding_value), 0)::float8)
+             FROM open_lines) AS "openBook",
+            (SELECT count(*)::int FROM outstanding_jobs WHERE status = 'in_progress')
+              AS "inProgress",
+            (SELECT count(*)::int FROM outstanding_jobs WHERE status = 'open') AS open,
+            (SELECT coalesce(json_agg(x ORDER BY x.day), '[]'::json) FROM (
+               SELECT load_on::text AS day, count(*)::int AS jobs
+               FROM outstanding_jobs
+               WHERE load_on >= ${asOf}::date AND load_on <= ${loadEnd}::date
+               GROUP BY load_on
+             ) x) AS load
+        `.pipe(Effect.orDie);
+        const row = yield* decodeDashboard(rows[0]).pipe(Effect.orDie);
+        const loadByDay = new Map(row.load.map((d) => [d.day, d.jobs]));
+        return {
+          lateJobs: { count: row.lateJobCount, oldest: row.lateJobs },
+          lateLines: { count: row.lateLineCount, value: row.lateLineValue, oldest: row.lateLines },
+          ordersTaken: {
+            today: OrdersTaken.make({ from: asOf, ...row.today }),
+            week: OrdersTaken.make({ from: week, ...row.week }),
+            month: OrdersTaken.make({ from: month, ...row.month }),
+          },
+          openBook: row.openBook,
+          jobs: {
+            inProgress: row.inProgress,
+            open: row.open,
+            load: Array.from({ length: DASHBOARD_LOAD_DAYS }, (_, i) => {
+              const day = addDays(asOf, i);
+              return { day, jobs: loadByDay.get(day) ?? 0 };
+            }),
+          },
+        } satisfies DashboardSummary;
+      });
 
       const orderBook = Effect.fn("SummaryRepo.orderBook")(function* (input: SummaryInput) {
         const keys = monthsTo(input.asOf, input.months);
@@ -261,7 +404,7 @@ export class SummaryRepo extends Context.Service<
           Effect.withSpan("SummaryRepo.invoiceRegister"),
         );
 
-      return SummaryRepo.of({ orderBook, invoices, invoiceRegister });
+      return SummaryRepo.of({ dashboard, orderBook, invoices, invoiceRegister });
     }),
   );
 }

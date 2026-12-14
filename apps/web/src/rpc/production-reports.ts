@@ -1,0 +1,27 @@
+import type {
+  ProductionEfficiencyInput,
+  ProductionReportInput,
+  ProductionValuationInput,
+} from "@rl-one/domain";
+import { productionKey } from "@/rpc/production";
+import { RlOneClient } from "@/rpc-client";
+
+/**
+ * The production reports (Production Report, Production Efficiency, Production Valuation).
+ * Bookings refresh them: every production mutation passes `productionKey`.
+ */
+export const productionReportQuery = (input: ProductionReportInput) =>
+  RlOneClient.query("productionReport", input, { reactivityKeys: [productionKey] });
+
+export const productionEfficiencyQuery = (input: ProductionEfficiencyInput) =>
+  RlOneClient.query("productionEfficiency", input, { reactivityKeys: [productionKey] });
+
+export const productionValuationQuery = (input: ProductionValuationInput) =>
+  RlOneClient.query("productionValuation", input, { reactivityKeys: [productionKey] });
+
+/** Cost centres, for the efficiency report's filter. */
+export const costCentresAtom = RlOneClient.query(
+  "listReferenceCodes",
+  { kind: "cost_centre", limit: 500 },
+  { timeToLive: "5 minutes" },
+);

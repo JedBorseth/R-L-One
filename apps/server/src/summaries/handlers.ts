@@ -7,6 +7,7 @@ export const SummaryHandlers = SummaryRpcs.toLayer(
   Effect.gen(function* () {
     const repo = yield* SummaryRepo;
     return {
+      dashboardSummary: (input) => repo.dashboard(input),
       orderBookSummary: (input) => repo.orderBook(input),
       invoiceSummary: (input) => repo.invoices(input),
       invoiceRegister: ({ from }) => repo.invoiceRegister(from),

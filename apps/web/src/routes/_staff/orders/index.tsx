@@ -49,17 +49,52 @@ import { ORDER_PAGE_LIMIT, orderBookSummaryQuery, salesOrdersQuery } from "@/rpc
 
 const views = ["open", "all"] as const;
 type View = (typeof views)[number];
-// Not bare numbers: the router would parse `?range=90` into a number.
-const ranges = ["30d", "90d", "12m", "all"] as const;
+// Not bare numbers: the router would parse `?range=90` into a number. Today, this week
+// and this month are what the dashboard's "Orders taken" figures link to.
+const ranges = ["today", "week", "month", "30d", "90d", "12m", "all"] as const;
 type Range = (typeof ranges)[number];
 
-const rangeDays: Record<Exclude<Range, "all">, number> = { "30d": 30, "90d": 90, "12m": 365 };
-
 const rangeLabel: Record<Range, string> = {
+  today: "Today",
+  week: "This week",
+  month: "This month",
   "30d": "Last 30 days",
   "90d": "Last 90 days",
   "12m": "Last 12 months",
   all: "Any time",
+};
+
+/** How an empty list names the range: "placed today", "placed in the last 30 days". */
+const rangePhrase: Record<Exclude<Range, "all">, string> = {
+  today: "today",
+  week: "this week",
+  month: "this month",
+  "30d": "in the last 30 days",
+  "90d": "in the last 90 days",
+  "12m": "in the last 12 months",
+};
+
+/** The orders dates a range covers. Weeks start on Monday; the calendar ones end today. */
+const rangeDates = (
+  range: Exclude<Range, "all">,
+  today: string,
+): { readonly fromDate: IsoDate; readonly toDate?: IsoDate } => {
+  switch (range) {
+    case "today":
+      return { fromDate: iso(today), toDate: iso(today) };
+    case "week": {
+      const weekday = new Date(`${today}T00:00:00Z`).getUTCDay();
+      return { fromDate: iso(addDays(today, -((weekday + 6) % 7))), toDate: iso(today) };
+    }
+    case "month":
+      return { fromDate: iso(`${today.slice(0, 8)}01`), toDate: iso(today) };
+    case "30d":
+      return { fromDate: iso(addDays(today, -30)) };
+    case "90d":
+      return { fromDate: iso(addDays(today, -90)) };
+    case "12m":
+      return { fromDate: iso(addDays(today, -365)) };
+  }
 };
 
 interface OrdersSearch {
@@ -326,7 +361,7 @@ function OrderBook() {
     const today = todayIso();
     return {
       ...(view === "open" ? { status: "open" as const } : {}),
-      ...(range === "all" ? {} : { fromDate: iso(addDays(today, -rangeDays[range])) }),
+      ...(range === "all" ? {} : rangeDates(range, today)),
     };
   }, [view, range]);
 
@@ -403,8 +438,8 @@ function OrderBook() {
                     rows?.length
                       ? "Try another search or clear the filters."
                       : view === "open"
-                        ? `No open orders ${range === "all" ? "" : `placed in the ${rangeLabel[range].toLowerCase()}`}.`
-                        : `No orders placed in the ${rangeLabel[range].toLowerCase()}.`
+                        ? `No open orders${range === "all" ? "" : ` placed ${rangePhrase[range]}`}.`
+                        : `No orders placed ${range === "all" ? "yet" : rangePhrase[range]}.`
                   }
                 />
               }

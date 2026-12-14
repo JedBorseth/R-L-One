@@ -1,13 +1,20 @@
 import { useAtomValue } from "@effect/atom-react";
 import type {
   CustomerSummary,
+  DashboardSummary,
   InvoiceRegisterSummary,
   MinimumStockLine,
   OrderBookSummary,
   SalesOrderSummary,
 } from "@rl-one/domain";
 import { BUSINESS_TIME_ZONE } from "@rl-one/domain";
-import { ClientOnly, createFileRoute, Link, useNavigate } from "@tanstack/react-router";
+import {
+  ClientOnly,
+  createFileRoute,
+  Link,
+  type LinkProps,
+  useNavigate,
+} from "@tanstack/react-router";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import {
   type AlertTriangleIcon,
@@ -57,7 +64,11 @@ import {
 } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { customerListAtom } from "@/rpc/customers";
-import { dashboardJobsAtom, dashboardMinimumStockAtom, recentOrdersAtom } from "@/rpc/dashboard";
+import {
+  dashboardMinimumStockAtom,
+  dashboardSummaryQuery,
+  recentOrdersAtom,
+} from "@/rpc/dashboard";
 import { invoiceSummaryAtom } from "@/rpc/invoices";
 import { orderBookSummaryQuery } from "@/rpc/orders";
 
@@ -113,30 +124,32 @@ const loaded = <A, E>(result: AsyncResult.AsyncResult<A, E>): A | undefined =>
 /**
  * Each panel renders as soon as the queries it needs have answered, instead of the whole
  * page waiting for the slowest one. The figures come from small server-side summaries
- * (`orderBookSummary`, `invoiceSummary`) rather than a year of orders and invoices.
+ * (`dashboardSummary`, `orderBookSummary`, `invoiceSummary`) rather than lists of orders,
+ * jobs and invoices. The daily figures people check first (go-live questionnaire R3: "late
+ * job, total orders") come in the one `dashboardSummary` call.
  */
 function DashboardBody() {
   const today = todayIso();
+  const dailyResult = useAtomValue(dashboardSummaryQuery(today));
   const ordersResult = useAtomValue(orderBookSummaryQuery(today, 12));
   const invoicesResult = useAtomValue(invoiceSummaryAtom(today));
-  const jobsResult = useAtomValue(dashboardJobsAtom);
   const lowStockResult = useAtomValue(dashboardMinimumStockAtom);
   const customersResult = useAtomValue(customerListAtom);
   const recentResult = useAtomValue(recentOrdersAtom(today));
 
   const results: ReadonlyArray<AsyncResult.AsyncResult<unknown, unknown>> = [
+    dailyResult,
     ordersResult,
     invoicesResult,
-    jobsResult,
     lowStockResult,
     customersResult,
     recentResult,
   ];
   const failed = results.some(AsyncResult.isFailure);
 
+  const daily = loaded(dailyResult);
   const orders = loaded(ordersResult);
   const invoices = loaded(invoicesResult);
-  const jobs = loaded(jobsResult);
   const lowStock = loaded(lowStockResult);
   const customers = loaded(customersResult);
   const recent = loaded(recentResult);
@@ -158,18 +171,11 @@ function DashboardBody() {
   );
 
   const production = useMemo(() => {
-    if (!jobs) return undefined;
-    const inProgress = jobs.filter((j) => j.status === "in_progress");
-    const open = jobs.filter((j) => j.status === "open");
-    const late = jobs.filter((j) => j.dueOn < today);
-    // Upcoming load: jobs due per day over the next two weeks.
-    const days = Array.from({ length: 14 }, (_, i) => addDays(today, i));
-    const load = days.map((day) => ({
-      label: shortWeekday(day),
-      value: jobs.filter((j) => (j.plannedOn ?? j.dueOn) === day).length,
-    }));
-    return { inProgress, open, late, load };
-  }, [jobs, today]);
+    if (!daily) return undefined;
+    // Upcoming load: jobs planned (else due) per day over the next two weeks.
+    const load = daily.jobs.load.map((d) => ({ label: shortWeekday(d.day), value: d.jobs }));
+    return { ...daily.jobs, late: daily.lateJobs.count, load };
+  }, [daily]);
 
   const topCustomers = useMemo(
     () => invoices?.topCustomers.map((c) => ({ label: c.customerName, value: c.netGoods })),
@@ -185,7 +191,7 @@ function DashboardBody() {
     orders && production && lowStock && onStop && invoices
       ? attentionItems({
           orders,
-          lateJobs: production.late.length,
+          lateJobs: production.late,
           lowStock,
           onStop,
           invoices,
@@ -202,7 +208,23 @@ function DashboardBody() {
           </p>
         </Panel>
       )}
-      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+      <div className="grid gap-6 lg:grid-cols-2">
+        <Panel title="Late" description="Open jobs and order lines past their due date">
+          {daily ? (
+            <LateFigures summary={daily} today={today} />
+          ) : (
+            <ChartSkeleton className="h-48" />
+          )}
+        </Panel>
+        <Panel
+          title="Orders taken"
+          description="Orders received, cancelled ones left out, and the open order book"
+        >
+          {daily ? <OrdersTakenFigures summary={daily} /> : <ChartSkeleton className="h-48" />}
+        </Panel>
+      </div>
+
+      <div className="grid gap-4 sm:grid-cols-3">
         <StatCard
           label="Sales this month"
           icon={BanknoteIcon}
@@ -220,30 +242,15 @@ function DashboardBody() {
           }
         />
         <StatCard
-          label="Open order book"
-          icon={ShoppingCartIcon}
-          value={orders ? formatMoneyCompact(orders.open.outstandingValue) : <ValueSkeleton />}
-          footer={
-            orders && (
-              <span>
-                {formatInteger(orders.open.count)} open orders ·{" "}
-                <span className={cn(orders.late.count > 0 && "text-critical-ink font-medium")}>
-                  {orders.late.count} late
-                </span>
-              </span>
-            )
-          }
-        />
-        <StatCard
           label="Jobs in production"
           icon={FactoryIcon}
-          value={production ? formatInteger(production.inProgress.length) : <ValueSkeleton />}
+          value={production ? formatInteger(production.inProgress) : <ValueSkeleton />}
           footer={
             production && (
               <span>
-                {production.open.length} queued ·{" "}
-                <span className={cn(production.late.length > 0 && "text-critical-ink font-medium")}>
-                  {production.late.length} past due
+                {formatInteger(production.open)} queued ·{" "}
+                <span className={cn(production.late > 0 && "text-critical-ink font-medium")}>
+                  {formatInteger(production.late)} past due
                 </span>
               </span>
             )
@@ -416,6 +423,7 @@ function attentionItems({
             detail: "Check the machine schedule",
             value: null,
             to: "/production" as const,
+            search: { late: true as const },
           },
         ]
       : []),
@@ -471,6 +479,151 @@ function attentionItems({
 /* Pieces                                                                                     */
 /* ------------------------------------------------------------------------------------------ */
 
+/** A headline figure that opens the list behind it. */
+function FigureLink({
+  link,
+  label,
+  value,
+  detail,
+  alert = false,
+}: {
+  readonly link: LinkProps;
+  readonly label: string;
+  readonly value: string;
+  readonly detail: ReactNode;
+  /** Show the value in the critical colour. */
+  readonly alert?: boolean;
+}) {
+  return (
+    <Link
+      {...link}
+      aria-label={`${label}: ${value}`}
+      className="hover:bg-muted/60 group -m-2 block rounded-lg p-2 transition-colors"
+    >
+      <div className="text-muted-foreground flex items-center justify-between text-xs font-medium">
+        {label}
+        <ArrowRightIcon className="size-3.5 opacity-0 transition-opacity group-hover:opacity-100" />
+      </div>
+      <div
+        className={cn(
+          "mt-1 text-2xl font-semibold tracking-tight tabular",
+          alert && "text-critical-ink",
+        )}
+      >
+        {value}
+      </div>
+      <div className="text-muted-foreground mt-0.5 text-xs">{detail}</div>
+    </Link>
+  );
+}
+
+const oldestRow = "hover:bg-muted/60 flex items-baseline gap-2 rounded-md px-2 py-1.5 text-sm";
+
+/** Late jobs and late order lines, each linking to the list behind it, and the oldest few. */
+function LateFigures({
+  summary,
+  today,
+}: {
+  readonly summary: DashboardSummary;
+  readonly today: string;
+}) {
+  const { lateJobs, lateLines } = summary;
+  return (
+    <div className="grid gap-6 sm:grid-cols-2">
+      <div className="space-y-3">
+        <FigureLink
+          link={{ to: "/production", search: { late: true } }}
+          label="Late jobs"
+          value={formatInteger(lateJobs.count)}
+          detail="open jobs past their due date"
+          alert={lateJobs.count > 0}
+        />
+        <ul className="-mx-2" aria-label="Most overdue jobs">
+          {lateJobs.oldest.slice(0, 3).map((job) => (
+            <li key={job.woNo}>
+              <Link
+                to="/production/$woNo"
+                params={{ woNo: String(job.woNo) }}
+                className={oldestRow}
+              >
+                <Code>{job.woNo}</Code>
+                <span className="min-w-0 flex-1 truncate">{job.customerName ?? job.partNo}</span>
+                <span className="text-critical-ink text-xs tabular">
+                  {formatDue(job.dueOn, today)}
+                </span>
+              </Link>
+            </li>
+          ))}
+        </ul>
+      </div>
+      <div className="space-y-3">
+        <FigureLink
+          link={{ to: "/order-lines", search: { dueTo: addDays(today, -1) } }}
+          label="Late order lines"
+          value={formatInteger(lateLines.count)}
+          detail={`${formatMoneyCompact(lateLines.value)} still to ship`}
+          alert={lateLines.count > 0}
+        />
+        <ul className="-mx-2" aria-label="Most overdue order lines">
+          {lateLines.oldest.slice(0, 3).map((line) => (
+            <li key={`${line.orderNo}/${line.lineNo}`}>
+              <Link
+                to="/orders/$orderNo"
+                params={{ orderNo: String(line.orderNo) }}
+                className={oldestRow}
+              >
+                <Code>
+                  {line.orderNo}/{line.lineNo}
+                </Code>
+                <span className="min-w-0 flex-1 truncate">{line.customerName}</span>
+                <span className="text-critical-ink text-xs tabular">
+                  {formatDue(line.dueOn, today)}
+                </span>
+              </Link>
+            </li>
+          ))}
+        </ul>
+      </div>
+    </div>
+  );
+}
+
+const plural = (count: number, one: string, many: string) =>
+  `${formatInteger(count)} ${count === 1 ? one : many}`;
+
+/** Orders taken today, this week and this month, and the open order book. */
+function OrdersTakenFigures({ summary }: { readonly summary: DashboardSummary }) {
+  const { ordersTaken, openBook } = summary;
+  const periods = [
+    ["Today", "today", ordersTaken.today],
+    ["This week", "week", ordersTaken.week],
+    ["This month", "month", ordersTaken.month],
+  ] as const;
+  return (
+    <div className="space-y-5">
+      <div className="grid gap-6 sm:grid-cols-3">
+        {periods.map(([label, range, taken]) => (
+          <FigureLink
+            key={range}
+            link={{ to: "/orders", search: { view: "all", range } }}
+            label={label}
+            value={formatMoneyCompact(taken.value)}
+            detail={plural(taken.count, "order", "orders")}
+          />
+        ))}
+      </div>
+      <div className="border-t pt-4">
+        <FigureLink
+          link={{ to: "/orders" }}
+          label="Open order book"
+          value={formatMoneyCompact(openBook.value)}
+          detail={`${plural(openBook.orders, "open order", "open orders")} · ${plural(openBook.lines, "line", "lines")} to ship`}
+        />
+      </div>
+    </div>
+  );
+}
+
 function ViewAll({ to }: { readonly to: "/customers" | "/orders" | "/production" }) {
   return (
     <Button
@@ -520,6 +673,7 @@ interface AttentionItem {
   readonly detail: string;
   readonly value: string | null;
   readonly to: "/orders" | "/production" | "/stock" | "/customers" | "/invoices";
+  readonly search?: { readonly late: true } | undefined;
   /** Link to this order's page instead of `to`. */
   readonly orderNo?: number | undefined;
 }
@@ -551,7 +705,7 @@ function AttentionList({ items }: { readonly items: ReadonlyArray<AttentionItem>
       {items.slice(0, 6).map((item) => (
         <li key={item.key}>
           {item.orderNo === undefined ? (
-            <Link to={item.to} className={attentionRow}>
+            <Link to={item.to} search={item.search ?? {}} className={attentionRow}>
               <AttentionBody item={item} />
             </Link>
           ) : (
@@ -708,8 +862,16 @@ function ChartSkeleton({ className }: { readonly className?: string | undefined 
 function DashboardSkeleton() {
   return (
     <div className="flex flex-col gap-6" role="status" aria-busy="true" aria-label="Loading">
-      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        {[0, 1, 2, 3].map((i) => (
+      <div className="grid gap-6 lg:grid-cols-2">
+        {[0, 1].map((i) => (
+          <div key={i} className="bg-card shadow-card rounded-xl p-5">
+            <Skeleton className="mb-6 h-4 w-32" />
+            <Skeleton className="h-48 w-full" />
+          </div>
+        ))}
+      </div>
+      <div className="grid gap-4 sm:grid-cols-3">
+        {[0, 1, 2].map((i) => (
           <div key={i} className="bg-card shadow-card space-y-4 rounded-xl p-5">
             <Skeleton className="h-4 w-28" />
             <Skeleton className="h-7 w-24" />

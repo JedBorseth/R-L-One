@@ -1,14 +1,24 @@
 import type { IsoDate } from "@rl-one/domain";
+import { despatchKey } from "@/rpc/despatch";
 import { salesOrdersKey } from "@/rpc/orders";
 import { productionKey } from "@/rpc/production";
 import { stockKey } from "@/rpc/stock";
 import { RlOneClient } from "@/rpc-client";
 
 /**
- * Queries behind the dashboard that only it uses. Its figures come from the summaries the
- * order book and the invoice register share (`orderBookSummaryQuery`,
- * `invoiceSummaryAtom`), and the on-stop customers from the customer list.
+ * Queries behind the dashboard that only it uses. The daily figures (late jobs and order
+ * lines, orders taken, the open book, jobs in production) come in one `dashboardSummary`
+ * call; the charts from the summaries the order book and the invoice register share
+ * (`orderBookSummaryQuery`, `invoiceSummaryAtom`), and the on-stop customers from the
+ * customer list.
  */
+
+export const dashboardSummaryQuery = (today: string) =>
+  RlOneClient.query(
+    "dashboardSummary",
+    { asOf: today as IsoDate },
+    { reactivityKeys: [salesOrdersKey, productionKey, despatchKey] },
+  );
 
 /** The newest orders dated up to today (orders keyed ahead by mistake are not "recent"). */
 export const recentOrdersAtom = (today: string) =>
@@ -17,12 +27,6 @@ export const recentOrdersAtom = (today: string) =>
     { toDate: today as IsoDate, limit: 8 },
     { reactivityKeys: [salesOrdersKey] },
   );
-
-export const dashboardJobsAtom = RlOneClient.query(
-  "listWorksOrders",
-  { outstandingOnly: true, limit: 500 },
-  { reactivityKeys: [productionKey] },
-);
 
 export const dashboardMinimumStockAtom = RlOneClient.query(
   "minimumStockList",

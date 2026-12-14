@@ -1,5 +1,6 @@
 import type { LinkProps } from "@tanstack/react-router";
 import {
+  BanknoteIcon,
   BookMarkedIcon,
   BoxesIcon,
   CalculatorIcon,
@@ -193,6 +194,29 @@ export const navSections: ReadonlyArray<NavSection> = [
         to: "/invoices",
         icon: ReceiptTextIcon,
         keywords: ["billing", "credit notes", "sage"],
+      },
+    ],
+  },
+  {
+    label: "Reports",
+    items: [
+      {
+        title: "Production report",
+        to: "/reports/production",
+        icon: ClipboardListIcon,
+        keywords: ["bookings", "operators", "hours", "csv", "pckp073"],
+      },
+      {
+        title: "Production efficiency",
+        to: "/reports/production-efficiency",
+        icon: GaugeIcon,
+        keywords: ["utilisation", "standard time", "machines", "wipp028"],
+      },
+      {
+        title: "Production valuation",
+        to: "/reports/production-valuation",
+        icon: BanknoteIcon,
+        keywords: ["labour value", "overhead", "pckp063"],
       },
     ],
   },

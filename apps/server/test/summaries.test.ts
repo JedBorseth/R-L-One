@@ -6,9 +6,10 @@ import * as Layer from "effect/Layer";
 import { RpcTest } from "effect/rpc";
 import * as SqlClient from "effect/sql/SqlClient";
 import { InvoiceHandlers } from "../src/invoicing/handlers.ts";
+import { addDays } from "../src/production/Calendar.ts";
 import { Sequences } from "../src/shared/index.ts";
 import { SummaryHandlers } from "../src/summaries/handlers.ts";
-import { monthOf } from "../src/summaries/SummaryRepo.ts";
+import { monthOf, weekStart } from "../src/summaries/SummaryRepo.ts";
 import { fixtures, testLayer, zz } from "./support.ts";
 
 /**
@@ -115,6 +116,94 @@ layer(testLayer(Layer.mergeAll(InvoiceHandlers, SummaryHandlers)))("summary RPCs
         });
       }
     }),
+  );
+
+  it("starts weeks on Monday", () => {
+    expect(weekStart(day("2026-12-14"))).toBe("2026-12-14"); // a Monday
+    expect(weekStart(day("2026-12-20"))).toBe("2026-12-14"); // Sunday
+    expect(weekStart(day("2027-01-01"))).toBe("2026-12-28"); // Friday, across the year end
+  });
+
+  it.effect("counts the dashboard's late work and the orders taken by period", () =>
+    Effect.gen(function* () {
+      const y = randomYear();
+      const sql = yield* SqlClient.SqlClient;
+      const client = yield* RpcTest.makeClient(SummaryRpcs);
+      const customerCode = yield* fixtures.customer(zz("C"));
+      const { specVersionId } = yield* fixtures.spec(customerCode);
+      const partId = yield* fixtures.finishedPart(specVersionId, customerCode);
+      // "Today" is the 18th of March, or the 19th when the 18th is a Monday, so the week
+      // starts after the 2nd and before today.
+      const asOf =
+        weekStart(day(`${y}-03-18`)) === `${y}-03-18` ? day(`${y}-03-19`) : day(`${y}-03-18`);
+      const monday = weekStart(asOf);
+
+      // Today: 20, one line late. Cancelled orders never count.
+      const today = yield* order(customerCode, partId, asOf, "open", [
+        { quantity: 10, price: 2, dueOn: `${y}-03-10` },
+      ]);
+      yield* order(customerCode, partId, asOf, "cancelled", [
+        { quantity: 10, price: 9, dueOn: `${y}-04-10`, status: "cancelled" },
+      ]);
+      yield* order(customerCode, partId, monday, "complete", [
+        { quantity: 5, price: 4, dueOn: `${y}-03-30`, despatched: 5, status: "complete" },
+      ]);
+      yield* order(customerCode, partId, `${y}-03-02`, "open", [
+        { quantity: 1, price: 50, dueOn: `${y}-04-30` },
+      ]);
+      // Outside this month, and after today.
+      yield* order(customerCode, partId, `${y}-02-27`, "open", [
+        { quantity: 1, price: 7, dueOn: `${y}-04-30` },
+      ]);
+      yield* order(customerCode, partId, `${y}-03-28`, "open", [
+        { quantity: 1, price: 7, dueOn: `${y}-04-30` },
+      ]);
+
+      // A job past its due date and one due the day after tomorrow, neither planned.
+      const sequences = yield* Sequences;
+      for (const dueOn of [`${y}-03-01`, String(addDays(asOf, 2))]) {
+        const woNo = yield* sequences.next("stock_job");
+        yield* sql`
+          INSERT INTO works_orders (wo_no, part_id, quantity, due_on)
+          VALUES (${woNo}, ${partId}, 100, ${dueOn}::date)
+        `;
+      }
+
+      const summary = yield* client.dashboardSummary({ asOf });
+      expect(summary.ordersTaken).toEqual({
+        today: { from: asOf, count: 1, value: 20 },
+        week: { from: monday, count: 2, value: 40 },
+        month: { from: `${y}-03-01`, count: 3, value: 90 },
+      });
+      // Everything open in the database due before a far-off "today" is late.
+      expect(summary.lateLines.count).toBeGreaterThanOrEqual(1);
+      expect(summary.lateLines.value).toBeGreaterThanOrEqual(20);
+      expect(summary.lateLines.oldest.length).toBeLessThanOrEqual(5);
+      expect(summary.lateJobs.count).toBeGreaterThanOrEqual(1);
+      expect(summary.lateJobs.oldest.length).toBeLessThanOrEqual(5);
+      expect(summary.openBook.orders).toBeGreaterThanOrEqual(4);
+      expect(summary.openBook.value).toBeGreaterThanOrEqual(20 + 50 + 7 + 7);
+      expect(summary.jobs.open).toBeGreaterThanOrEqual(2);
+      expect(summary.jobs.load.map((d) => d.day)).toEqual(
+        Array.from({ length: 14 }, (_, i) => addDays(asOf, i)),
+      );
+      expect(summary.jobs.load[2]!.jobs).toBeGreaterThanOrEqual(1);
+
+      // With nothing else open and late in the database, our line is the oldest.
+      const [earlier] = yield* sql<{ n: number }>`
+        SELECT count(*)::int AS n FROM sales_order_lines
+        WHERE status = 'open' AND due_on < ${`${y}-03-10`}::date AND quantity > despatched_qty
+      `;
+      if (earlier!.n === 0) {
+        expect(summary.lateLines.oldest[0]).toMatchObject({
+          orderNo: today,
+          lineNo: 1,
+          dueOn: `${y}-03-10`,
+          outstandingQty: 10,
+          outstandingValue: 20,
+        });
+      }
+    }).pipe(Effect.orDie),
   );
 
   it.effect("sums invoiced and credited goods by month, the queues and the top customers", () =>
