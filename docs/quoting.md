@@ -21,14 +21,30 @@ behaviour rl-erp keeps for quotes saved before a change: RL One has no such quot
 | Board price books, picker | `legacy/js/board.js`, `legacy/js/modules/pricebook.js`, `legacy/data/pricebooks.json` | CONTRACT-2 (ERP.board), CONTRACT-9/10 (upgrades dropdown) |
 | Template host, columns, sheets to order | `legacy/js/quotetpl.js` | CONTRACT-2, CONTRACT-3 |
 | Stock sheets card | `legacy/js/quotetpl.js` (`stockSheets`, `stockSheetsHtml`), boxpad.js, partition.js | CONTRACT-10 round 21 |
-| Slotted boxes, pads, trays, wraps, specialty, die cut | `legacy/js/templates/boxpad.js` | CONTRACT-2, -9, -10 rounds 9-16 |
-| Partitions, sheeter | `legacy/js/templates/partition.js`, `sheeter.js` | CONTRACT-2, -10 rounds 17, 18, 20 |
+| Slotted boxes, pads, trays, wraps, specialty, die cut | `legacy/js/templates/boxpad.js` | CONTRACT-2, -9, -10 rounds 9-16, 22 (route order), 24 (specialty small runs) |
+| Partitions, sheeter | `legacy/js/templates/partition.js`, `sheeter.js` | CONTRACT-2, -10 rounds 17, 18, 20, 22 (chipboard rolls) |
 | Laminated, kitted | `legacy/js/templates/laminate.js` | CONTRACT-10 round 19 |
 | Custom (free-form) | `legacy/js/calc.js`, the custom editor in `legacy/js/modules/quotes.js` | CONTRACT.md |
 | Quotes list and editor, approvals, notes | `legacy/js/modules/quotes.js`, `roles.js`, `sales.js` | CONTRACT-5, -8 |
 | Customer's copy (PDF) | `legacy/js/quotepdf.js` | CONTRACT.md, -5 |
 | Quoting rates | `legacy/js/modules/quoterates.js` | CONTRACT-2 |
 | Price increases | `legacy/js/modules/increases.js` | CONTRACT-8 |
+
+### Rounds ported
+
+The engines follow rl-erp up to CONTRACT-10 **round 24**: round 22's box route order (cut and
+print first, glue last) and chipboard roll lines on a won partition, and round 24's specialty
+small-run fix with its randomized test (`test/quoting/fuzz.test.ts`). Round 21 (stock sheets
+on quotes) is the stock sheets card ("Stock sheets" below); round 22's quote numbers are
+under "Quotes" below, and its quote-to-order hand-off is separate work outside the engines; round 23 (rl-erp saving to a
+server) has no RL One counterpart. Not ported yet:
+
+- **Chipboard roll purchase orders** (round 22's buying list and "Create roll PO"). A won
+  chipboard partition's job notes list the rolls to order (width, sheets, linear feet, MSF,
+  pounds, tons and $/ton, from the partition rates' `chipRoll`), but RL One's purchasing buys
+  board as sheets priced per MSF (`per_msf` board lines on board parts), so nothing raises a
+  roll PO in tons. Buying rolls by the ton needs roll stock parts and a per-ton price basis
+  in purchasing first. `SpecDraft.rolls` carries the lines for that work.
 
 rl-erp's `ref/` and `legacy/data/` hold real supplier price lists and spreadsheets: read them,
 never copy their numbers into this repo.
@@ -223,7 +239,10 @@ be printed for each customer.
 
 ## Working on quoting
 
-- Engine tests: `cd packages/domain && npx vitest run test/quoting/`. Server tests:
+- Engine tests: `cd packages/domain && npx vitest run test/quoting/`. `fuzz.test.ts` prices
+  60 seeded random quotes of every type and checks each holds up (no engine errors, no NaN,
+  price ≥ cost, total = unit × qty, unit price never rising with quantity, a valid spec);
+  `QUOTE_FUZZ_N=1000` runs a large batch. A failure prints the inputs that broke it. Server tests:
   `apps/server/test/quoting-*.test.ts` (need the database). Browser tests:
   `apps/e2e/tests/{quotes,quotes-workflow,quote-numbers,quote-stock-sheets,board-prices,quoting-rates,price-increases}.spec.ts`;
   the approval and rates specs change the shared quoting settings and put them back afterwards.
@@ -259,7 +278,9 @@ numbers); with an rl-erp backup export (Settings → Back up) its saved tables, 
 work centres win, as in rl-erp. Custom work centres come only from a backup. The mapping is in
 `apps/server/src/import-rl-erp/rates.ts`: rl-erp fields RL One has no place for (work-centre
 ids, partition bobst/assembler rows, rl-erp-only keys) are dropped and listed in the output;
-fields only RL One has (machine codes, partition calipers) keep their stored value. rl-erp's
+fields only RL One has (machine codes, partition calipers) keep their stored value. The
+partition table's `chipRoll` (round 22: lb per MSF, $ per ton, lb per ton) carries across
+as is. rl-erp's
 role-based approval is not imported. Re-running changes nothing that is already the same;
 `--dry-run` reports and rolls back.
 

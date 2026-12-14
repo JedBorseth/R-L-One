@@ -70,6 +70,15 @@ export interface PartitionRates {
   readonly metricFactor: number;
   /** 40pt chipboard $/MSF by total sq ft bracket (<5,000 · 5,000 · 10,000 · 25,000 · 50,000). */
   readonly chip: { readonly label: string; readonly prices: ReadonlyArray<number> };
+  /**
+   * Chipboard is bought off the roll by weight, per ton (rl-erp round 22): pounds per MSF, $ per
+   * ton and pounds in a ton. Only for ordering the rolls; quotes price by `chip`'s $/MSF.
+   */
+  readonly chipRoll: {
+    readonly lbPerMSF: number;
+    readonly perTon: number;
+    readonly tonLbs: number;
+  };
   readonly cells: ReadonlyArray<PartitionCell>;
   /** Default sq ft brackets and quantities. */
   readonly columns: ReadonlyArray<number>;
@@ -200,6 +209,8 @@ export const defaultPartitionRates = (): PartitionRates => ({
   gpPct: 40,
   metricFactor: 0.03937,
   chip: { label: "40pt chipboard", prices: [100, 90, 80, 75, 70] },
+  // A ton is 2,000 lb (a unit, not a rate); the weight and price are placeholders.
+  chipRoll: { lbPerMSF: 100, perTon: 800, tonLbs: 2000 },
   cells: CELLS,
   columns: [5000, 10000, 25000, 50000],
   qtyColumns: [1000, 2500, 5000, 10000],

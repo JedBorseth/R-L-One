@@ -384,6 +384,93 @@ describe("columns by total sq ft", () => {
   });
 });
 
+describe("route order (round 22): cut and print first, glue last", () => {
+  const routeOf = (engine: typeof slottedEngine, inp: BoxesInputs) => {
+    const col = engine.calc(inp, ctx).columns[0];
+    if (!col) throw new Error("no column");
+    return engine.toSpec(inp, col, ctx).route.map((r) => r.machineKey);
+  };
+  it("prints on the Jumbo before gluing, though the rate table lists gluing first", () => {
+    expect(
+      routeOf(slottedEngine, slotted({ machines: { gluing: true, jumboprint: true } })),
+    ).toEqual(["jumboprint", "gluing"]);
+  });
+  it("keeps stripping right after the flatbed, and glues last", () => {
+    const inp = diecutEngine.normalize(
+      {
+        ...diecutEngine.defaults(ctx),
+        board: C_SW,
+        dcMachine: "flatbed",
+        stripDiff: 2,
+        machines: { gluing: true },
+      },
+      ctx,
+    );
+    expect(routeOf(diecutEngine, inp)).toEqual(["flatbed", "stripping", "gluing"]);
+  });
+  it("puts a machine the floor order does not list after the others", () => {
+    const rates = {
+      ...RATES,
+      machines: [
+        { key: "zzfold", label: "ZZ folder", wages: 10, setupHrs: 0, pcsPerHr: 100 },
+        ...RATES.machines,
+      ],
+    };
+    const c2 = makeCtx({ rates });
+    const inp = slottedEngine.normalize(
+      { ...slottedEngine.defaults(c2), board: C_SW, machines: { zzfold: true, aopack: true } },
+      c2,
+    );
+    const col = slottedEngine.calc(inp, c2).columns[0];
+    if (!col) throw new Error("no column");
+    expect(slottedEngine.toSpec(inp, col, c2).route.map((r) => r.machineKey)).toEqual([
+      "aopack",
+      "zzfold",
+    ]);
+  });
+});
+
+describe("specialty small runs (round 24)", () => {
+  it("new quotes start with no small-run sheet, so small runs use the blank", () => {
+    const d = specialtyEngine.defaults(ctx);
+    expect([d.actualW, d.actualL, d.perSheet]).toEqual([null, null, 1]);
+    const res = specialtyEngine.calc({ ...d, board: C_SW }, ctx);
+    expect(res.warnings).toContain(
+      "No actual sheet size for small runs: using the calculated blank.",
+    );
+  });
+  it("warns when the typed small-run sheet is smaller than the blank", () => {
+    // Two piece 12 1/4 × 9 × 13 1/8: blank (12 1/4 + 9) × 2 + 4 3/8 = 46 7/8 by 9 + 13 1/8 + 1/2
+    // = 22 5/8, 7.3649 sq ft. A 24 × 24 sheet, 1 per sheet, is 4 sq ft a box.
+    const inp = specialtyEngine.normalize(
+      { ...specialtyEngine.defaults(ctx), board: C_SW, actualW: 24, actualL: 24, perSheet: 1 },
+      ctx,
+    );
+    expect(specialtyEngine.calc(inp, ctx).warnings).toContain(
+      "The small-run sheet (24 × 24, 1 per sheet = 4 sq ft a box) is smaller than the blank (7.36 sq ft): check the actual sheet size.",
+    );
+    // A sheet within 2% of the blank, or bigger, is fine.
+    const ok = specialtyEngine.calc({ ...inp, actualW: 22.625, actualL: 46 }, ctx);
+    expect(ok.warnings.some((w) => w.startsWith("The small-run sheet"))).toBe(false);
+  });
+  it("prices a big box's small run above its larger run again", () => {
+    const inp = specialtyEngine.normalize(
+      {
+        ...specialtyEngine.defaults(ctx),
+        boxType: "dw-fol-rsc",
+        L: 36.625,
+        W: 20.125,
+        D: 28.9375,
+        board: C_SW,
+        columns: { mode: "qty", values: [100, 500] },
+      },
+      ctx,
+    );
+    const p = specialtyEngine.calc(inp, ctx).columns.map((c) => c.pricePerPc);
+    expect(p[0]).toBeGreaterThan(p[1] ?? Number.POSITIVE_INFINITY);
+  });
+});
+
 describe("pads and die cut", () => {
   it("prices the custom no-trim sheet as an alternative when it is cheaper", () => {
     // 10 × 10 on 48 × 80: 32 up with 16.7% trim; a 40 × 80 sheet has none.

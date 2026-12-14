@@ -82,6 +82,30 @@ export const describeBoxes = (
   return { title, dims, dimsAre, lines, boardLabel };
 };
 
+/**
+ * The order a box job runs on the floor (rl-erp round 22 `ROUTE` in boxpad `toJob`): cut and
+ * print first, glue last. A machine not listed goes after them, in rate-table order.
+ */
+export const BOX_ROUTE_ORDER: ReadonlyArray<string> = [
+  "sheeter",
+  "guillotine",
+  "slitter",
+  "aopack",
+  "jumbo",
+  "jumboprint",
+  "rotary",
+  "flatbed",
+  "laminator",
+  "stapling",
+  "gluing",
+  "tbd",
+];
+
+const routeIndex = (key: string) => {
+  const i = BOX_ROUTE_ORDER.indexOf(key);
+  return i < 0 ? BOX_ROUTE_ORDER.length : i;
+};
+
 /** The spec and job a won quote becomes, for one priced column (rl-erp `toJob`). */
 export const boxesToSpec = (
   inputs: BoxesInputs,
@@ -103,9 +127,10 @@ export const boxesToSpec = (
   const dcPrinted = st.dieCut && inp.dcPrinted && inp.dcMachine !== "flatbed";
   const M = quoteMachines(inp, R, ctx.settings);
 
-  // Route: each ticked machine in rate-table order.
+  // Route: each ticked machine in floor order (rl-erp round 22: cut / print first, glue last),
+  // the stripping step right after its die cutter.
   const route: Array<SpecRouteDraft> = [];
-  for (const m of M) {
+  for (const m of [...M].sort((a, b) => routeIndex(a.key) - routeIndex(b.key))) {
     if (!inp.machines[m.key]) continue;
     const cutter = st.dieCut && m.key === inp.dcMachine;
     const setupX = small ? num(m.smallSetupX) || 1 : 1;

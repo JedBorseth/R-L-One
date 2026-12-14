@@ -412,6 +412,19 @@ export const calcBoxes = (
   if (plan.some((c) => c.small) && !g.hasActual && !padMode && !dc) {
     warnings.push("No actual sheet size for small runs: using the calculated blank.");
   }
+  // Round 24: a typed small-run sheet smaller than the blank under-prices the small runs.
+  if (
+    plan.some((c) => c.small) &&
+    g.hasActual &&
+    !padMode &&
+    !dc &&
+    g.sqftBlank > 0 &&
+    actualSqft + 1e-9 < g.sqftBlank * 0.98
+  ) {
+    warnings.push(
+      `The small-run sheet (${frac(num(inp.actualW))} × ${frac(num(inp.actualL))}, ${num(inp.perSheet)} per sheet = ${fixed(actualSqft, 2)} sq ft a ${one}) is smaller than the blank (${fixed(g.sqftBlank, 2)} sq ft): check the actual sheet size.`,
+    );
+  }
   const smallLine = g.smallLine;
   const upN = Math.max(1, num(oline.up) || 1);
   const boardWarn = new Set<string>();

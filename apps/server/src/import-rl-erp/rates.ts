@@ -9,7 +9,8 @@
  * - Machine rows lose rl-erp's `workcenterId`; RL One rows name an RL One machine
  *   (`machineCode`) instead, which the import leaves as it is (set on the Quoting rates screen).
  * - `partition` drops the bobst and assembler rows, `nearBreakPct`, `manualWorkcenterId` and
- *   the chipboard's `vendorId`: RL One's partition engine has none of them.
+ *   the chipboard's `vendorId`: RL One's partition engine has none of them. Its `chipRoll`
+ *   (round 22: chipboard rolls bought by weight) carries across as is.
  * - `custom` comes from rl-erp's app settings (default margin, waste, minimum order) and its
  *   work centres, which only an rl-erp backup carries.
  *

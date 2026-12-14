@@ -966,7 +966,32 @@ export function PartitionRates({ value, onChange, ctx }: RatesEditorProps) {
               }
             />
           ))}
+          <NumberInput
+            label="Chipboard weight"
+            hint={ph(R.chipRoll.lbPerMSF, D.chipRoll.lbPerMSF)}
+            value={R.chipRoll.lbPerMSF}
+            suffix="lb/MSF"
+            min={0}
+            onChange={(v) => set({ chipRoll: { ...R.chipRoll, lbPerMSF: v ?? 0 } })}
+          />
+          <NumberInput
+            label="Chipboard price"
+            hint={ph(
+              R.chipRoll.perTon,
+              D.chipRoll.perTon,
+              "for ordering rolls; quotes use the $/MSF above",
+            )}
+            value={R.chipRoll.perTon}
+            prefix="$"
+            suffix="/ton"
+            min={0}
+            onChange={(v) => set({ chipRoll: { ...R.chipRoll, perTon: v ?? 0 } })}
+          />
         </FieldGrid>
+        <QuoteHint>
+          Chipboard is bought off the roll by weight ({R.chipRoll.tonLbs.toLocaleString("en-CA")} lb
+          a ton). A won partition's job lists the rolls to order.
+        </QuoteHint>
       </QuoteSection>
 
       <QuoteSection title="Thickness for the cell size" hint="inches">

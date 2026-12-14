@@ -87,6 +87,7 @@ const RATES = {
   stripPerPc: 0.05,
   gpPct: 40,
   chip: { label: "ZZ 40pt chip", prices: [100, 90, 80, 75, 70] },
+  chipRoll: { lbPerMSF: 120, perTon: 900 },
 };
 const ctxWith = (rates: unknown = RATES, boxes?: unknown): QuotingContext => ({
   settings: {
@@ -361,6 +362,61 @@ describe("partition engine", () => {
     expect(chip.jobNotes).toContain(
       'Cut long pieces 13.125 × 12.125: 18 up (3 × 6) from 42 × 72.75 sheeted from a 42" roll, trim 6.3%',
     );
+  });
+
+  it("orders a won chipboard partition's sheets as rolls by weight (round 22)", () => {
+    const I = inputs();
+    const spec = partitionEngine.toSpec(I, col(I), ctx);
+    // 1,000 partitions. Long: 2,000 ÷ 18 up = 112 sheets + 3% = 116, 42 × 72.75 off a 42" roll:
+    // 703.25 lin ft, 2.461375 MSF, × 120 lb = 295.365 lb, ÷ 2,000 = 0.148 tons.
+    // Short: 3,000 ÷ 24 up = 125 + 3% = 129, 36 × 78.75: 846.56 lin ft, 2.53969 MSF,
+    // 304.76 lb, 0.152 tons. $/ton from the rates (tonLbs keeps its 2,000 default).
+    expect(spec.rolls).toEqual([
+      {
+        key: "long",
+        label: "Long pieces",
+        grade: "ZZ 40pt chip",
+        rollW: 42,
+        sheetL: 72.75,
+        sheets: 116,
+        linFt: 703,
+        msf: 2.461,
+        lbs: 295,
+        tons: 0.148,
+        perTon: 900,
+      },
+      {
+        key: "short",
+        label: "Short pieces",
+        grade: "ZZ 40pt chip",
+        rollW: 36,
+        sheetL: 78.75,
+        sheets: 129,
+        linFt: 847,
+        msf: 2.54,
+        lbs: 305,
+        tons: 0.152,
+        perTon: 900,
+      },
+    ]);
+    expect(spec.jobNotes).toContain(
+      'Sheet long pieces off a ZZ 40pt chip roll 42" wide: 116 sheets × 72.75 in (703 lin ft, 2.461 MSF, about 295 lb). Order by weight: 0.148 tons at $900.00/ton',
+    );
+    // the roll lines replace the sheet orders; corrugated keeps its sheets and has no rolls
+    expect(spec.jobNotes.some((n) => n.startsWith("Order "))).toBe(false);
+    const board = corrugated();
+    const boardSpec = partitionEngine.toSpec(board, col(board), ctx);
+    expect(boardSpec.rolls).toBeUndefined();
+    expect(boardSpec.jobNotes.some((n) => n.startsWith("Order Long pieces: Sheet 48 × 80"))).toBe(
+      true,
+    );
+  });
+
+  it("starts the chipboard roll rates from placeholders, 2,000 lb a ton", () => {
+    const R = partitionEngine.defaultRates() as { chipRoll: unknown };
+    expect(R.chipRoll).toEqual({ lbPerMSF: 100, perTon: 800, tonLbs: 2000 });
+    const merged = partitionEngine.rates(ctx) as { chipRoll: unknown };
+    expect(merged.chipRoll).toEqual({ lbPerMSF: 120, perTon: 900, tonLbs: 2000 });
   });
 
   it("reads anything as inputs", () => {
