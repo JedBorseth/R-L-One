@@ -550,6 +550,36 @@ export class PriceIncreaseImpact extends Schema.Class<PriceIncreaseImpact>("Pric
 }) {}
 
 // ---------------------------------------------------------------------------------------
+// Stock sheets (rl-erp round 21): full stock sheets on hand for a quote's board
+
+/** What a quote's board is matched to stock on (quoting/stock-sheets.ts `stockBoardQuery`). */
+export const StockSheetQuery = Schema.Struct({
+  wall: Wall,
+  flute: Schema.NullOr(Schema.String),
+  grade: Schema.String,
+  liner: Schema.Literals(["kraft", "white", "coated"]),
+});
+export type StockSheetQuery = typeof StockSheetQuery.Type;
+
+/** An active stock board size with free stock, whose grade matches the board asked for. */
+export class StockSheet extends Schema.Class<StockSheet>("StockSheet")({
+  partId: RowId,
+  partNo: Schema.String,
+  description: Schema.String,
+  /** The board grade as RL One names it, e.g. "ECT 32 C". */
+  materialGrade: Schema.String,
+  /** Deckle and chop, inches. */
+  sheetW: Schema.Number,
+  sheetL: Schema.Number,
+  /** Free stock: on open pallets not allocated to a job. */
+  onHand: Schema.Number,
+  /** All stock on open pallets, allocated included. */
+  physical: Schema.Number,
+  /** Locations of the free pallets, most stock first. */
+  locations: Schema.Array(Schema.String),
+}) {}
+
+// ---------------------------------------------------------------------------------------
 // RPCs
 
 const QuoteRef = { quoteNo: QuoteNo };
@@ -659,6 +689,11 @@ export class QuoteRpcs extends RpcGroup.make(
     payload: ConvertQuoteInput,
     success: ConvertQuoteResult,
     error: Schema.Union([NotFound, InvalidState, UnknownReference, ValidationFailed]),
+  }),
+  /** Full stock sheets on hand for a quote's board, for the editor's Stock sheets card. */
+  Rpc.make("listStockSheets", {
+    payload: StockSheetQuery,
+    success: Schema.Array(StockSheet),
   }),
 
   // Price increases

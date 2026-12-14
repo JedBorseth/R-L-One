@@ -1,0 +1,182 @@
+import { type APIRequestContext, expect, type Page, test } from "@playwright/test";
+import { STAFF_STATE } from "./auth.ts";
+import { newQuote, openQuote, rpc, testCode } from "./quotes-helpers.ts";
+
+/**
+ * The Stock sheets card on quotes (docs/quoting.md, "Stock sheets"; rl-erp round 21). Each test
+ * stocks made-up sheets of its own made-up grade (an edge-crush number no real board has), so
+ * the card lists only them, and deactivates them afterwards.
+ */
+
+test.use({ storageState: STAFF_STATE });
+test.describe.configure({ timeout: 90_000 });
+
+const partsToRetire: Array<number> = [];
+
+test.afterEach(async ({ request }) => {
+  while (partsToRetire.length > 0) {
+    const id = partsToRetire.pop();
+    if (id !== undefined) await rpc(request, "updatePart", { id, active: false });
+  }
+});
+
+/** The board material for a made-up grade, created on first use. */
+async function material(request: APIRequestContext, grade: string) {
+  const list = await rpc<Array<{ id: number; grade: string }>>(request, "listMaterials", {
+    includeInactive: true,
+  });
+  const found = list.find((m) => m.grade === grade);
+  if (found) return found.id;
+  const created = await rpc<{ id: number }>(request, "createMaterial", {
+    grade,
+    description: "ZZ e2e stock sheets board",
+  });
+  return created.id;
+}
+
+/** A stock sheet W × L (inches) of `grade` with `onHand` free on a pallet; returns its part number. */
+async function stockSheet(
+  request: APIRequestContext,
+  grade: string,
+  w: number,
+  l: number,
+  onHand: number,
+) {
+  const materialId = await material(request, grade);
+  const partNo = `ZZE2E-${testCode(8)}`;
+  const part = await rpc<{ id: number }>(request, "createPart", {
+    kind: "board",
+    partNo,
+    description: "ZZ e2e stock sheet",
+    materialId,
+    deckle16ths: w * 16,
+    chop16ths: l * 16,
+    isStockBoard: true,
+  });
+  partsToRetire.push(part.id);
+  await rpc(request, "adjustStock", {
+    partId: part.id,
+    quantityDelta: onHand,
+    reasonText: "ZZ e2e stock sheets",
+  });
+  return partNo;
+}
+
+const board = (ect: number) => ({
+  wall: "SW",
+  flute: "C",
+  grade: `ECT${ect}`,
+  liner: "kraft",
+  upgrades: {},
+  supplier: "auto",
+});
+
+const card = (page: Page) => page.getByRole("region", { name: "Stock sheets" });
+const row = (page: Page, partNo: string) =>
+  card(page).getByRole("listitem").filter({ hasText: partNo });
+
+test("pads: lists matching stock sheets least trim first, and Use cuts from one", async ({
+  page,
+  request,
+}) => {
+  const grade = "ECT 87 C";
+  const big = await stockSheet(request, grade, 48, 96, 300);
+  const exact = await stockSheet(request, grade, 40, 60, 120);
+  // White and B flute sheets of the same grade number are other board.
+  const white = await stockSheet(request, "ECT 87 C White", 40, 60, 50);
+  const quote = await newQuote(request, {
+    quoteType: "pad",
+    title: `ZZ stock pads ${testCode()}`,
+  });
+  // 10 × 30 pads: 8 up with no trim on 40 × 60; 12 up (21.9% trim) on 48 × 96.
+  await rpc(request, "saveQuote", {
+    quoteNo: quote.quoteNo,
+    inputs: { ...(await quoteInputs(request, quote.quoteNo)), board: board(87), W: 10, L: 30 },
+  });
+  await openQuote(page, quote.quoteNo);
+
+  await expect(card(page)).toContainText("87 ECT C flute kraft");
+  await expect(row(page, exact)).toContainText("40 × 60");
+  await expect(row(page, exact)).toContainText("120 on hand");
+  await expect(row(page, exact)).toContainText("8 up");
+  await expect(row(page, exact)).toContainText("trim 0.0%");
+  await expect(row(page, big)).toContainText("12 up");
+  await expect(row(page, big)).toContainText("trim 21.9%");
+  await expect(row(page, white)).toHaveCount(0);
+  // Least trim first.
+  const items = card(page).getByRole("listitem");
+  await expect(items.first()).toContainText(exact);
+
+  await row(page, exact).getByRole("button", { name: "Use 40 × 60" }).click();
+  await expect(page.getByLabel("Stock sheet W")).toHaveValue("40");
+  await expect(page.getByLabel("Stock sheet L")).toHaveValue("60");
+  await expect(page.getByText("Unsaved changes")).toBeVisible();
+});
+
+test("slotted boxes: Use orders the stock sheet at its number up; upgrades get a note", async ({
+  page,
+  request,
+}) => {
+  const sheet = await stockSheet(request, "ECT 88 C", 48, 96, 200);
+  const quote = await newQuote(request, {
+    quoteType: "slotted",
+    title: `ZZ stock slotted ${testCode()}`,
+  });
+  await rpc(request, "saveQuote", {
+    quoteNo: quote.quoteNo,
+    inputs: {
+      ...(await quoteInputs(request, quote.quoteNo)),
+      board: { ...board(88), upgrades: { medium33: true } },
+    },
+  });
+  await openQuote(page, quote.quoteNo);
+
+  await expect(card(page)).toContainText("Stock sheets are plain board: this quote has upgrades.");
+  await expect(row(page, sheet)).toContainText("48 × 96");
+  await row(page, sheet).getByRole("button", { name: "Use 48 × 96" }).click();
+  const order = page.getByRole("group", { name: "Sheet size" });
+  await expect(order.getByRole("button", { name: "Another size / number up" })).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+  await expect(page.getByLabel("Sheet width")).toHaveValue("48");
+  await expect(page.getByLabel("Sheet length")).toHaveValue("96");
+});
+
+test("corrugated partitions: long and short pieces, and Use sets the stock sheet", async ({
+  page,
+  request,
+}) => {
+  const sheet = await stockSheet(request, "ECT 89 C", 40, 60, 75);
+  const quote = await newQuote(request, {
+    quoteType: "partition",
+    title: `ZZ stock partitions ${testCode()}`,
+  });
+  await rpc(request, "saveQuote", {
+    quoteNo: quote.quoteNo,
+    inputs: {
+      ...(await quoteInputs(request, quote.quoteNo)),
+      material: "board",
+      board: board(89),
+    },
+  });
+  await openQuote(page, quote.quoteNo);
+
+  await expect(row(page, sheet)).toContainText(/Long \d+ up · Short \d+ up · trim/);
+  await row(page, sheet).getByRole("button", { name: "Use 40 × 60" }).click();
+  await expect(page.getByLabel("Stock sheet width")).toHaveValue("40");
+  await expect(page.getByLabel("Stock sheet length")).toHaveValue("60");
+
+  // Chipboard comes off the roll: no card.
+  await page
+    .getByRole("group", { name: "Material" })
+    .getByRole("button", { name: "40pt chipboard" })
+    .click();
+  await expect(card(page)).toHaveCount(0);
+});
+
+/** A quote's stored inputs (the engine's defaults for a new quote). */
+async function quoteInputs(request: APIRequestContext, quoteNo: number) {
+  const q = await rpc<{ inputs: Record<string, unknown> }>(request, "getQuote", { quoteNo });
+  return q.inputs;
+}
