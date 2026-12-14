@@ -9,7 +9,7 @@ import {
 } from "@rl-one/domain/quoting";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { useId, useMemo, useState } from "react";
-import { BrandMark } from "@/components/app/app-sidebar";
+import { BrandLogo } from "@/components/app/brand";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Label } from "@/components/ui/label";
 import { date, formatInteger } from "@/lib/format";
@@ -152,13 +152,7 @@ function DocumentBody({
       >
         {/* Letterhead */}
         <header className="flex flex-col gap-4 border-b-2 border-foreground pb-4 sm:flex-row sm:items-start sm:justify-between">
-          <div className="flex items-center gap-3">
-            <BrandMark className="size-11 shrink-0" />
-            <div className="leading-tight">
-              <div className="text-xl font-semibold tracking-[-0.02em]">RL Packaging</div>
-              <div className="text-muted-foreground text-xs">Corrugated packaging</div>
-            </div>
-          </div>
+          <BrandLogo className="h-16 shrink-0" />
           <div className="sm:text-right">
             <div className="text-2xl font-bold tracking-[0.08em] uppercase">Quotation</div>
             <dl className="mt-1 grid grid-cols-[auto_1fr] gap-x-3 text-sm sm:justify-end sm:[&>dd]:text-right">

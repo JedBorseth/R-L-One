@@ -1,6 +1,6 @@
 import { PrinterIcon } from "lucide-react";
 import type { ReactNode } from "react";
-import { BrandMark } from "@/components/app/app-sidebar";
+import { BrandLogo } from "@/components/app/brand";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { code128Bars } from "@/lib/barcode";
@@ -164,7 +164,7 @@ export function PrintSheet({
   );
 }
 
-/** RL Packaging's mark and name on the left, the document's title and facts on the right. */
+/** RL Packaging's logo on the left, the document's title and facts on the right. */
 export function Letterhead({
   title,
   subtitle,
@@ -177,13 +177,7 @@ export function Letterhead({
 }) {
   return (
     <header className="flex flex-col gap-4 border-b-2 border-foreground pb-3 sm:flex-row sm:items-start sm:justify-between print:flex-row">
-      <div className="flex items-center gap-3">
-        <BrandMark className="size-10 shrink-0" />
-        <div className="leading-tight">
-          <div className="text-lg font-semibold tracking-[-0.02em]">RL Packaging</div>
-          <div className="text-muted-foreground text-xs">Corrugated packaging</div>
-        </div>
-      </div>
+      <BrandLogo className="h-14 shrink-0" />
       <div className="sm:text-right print:text-right">
         <div className="text-xl font-bold tracking-[0.08em] uppercase">{title}</div>
         {subtitle && <div className="text-muted-foreground text-xs">{subtitle}</div>}

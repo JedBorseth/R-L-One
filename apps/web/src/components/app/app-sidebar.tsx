@@ -36,30 +36,8 @@ import {
 import { initials } from "@/lib/format";
 import { type ThemePreference, useTheme } from "@/lib/theme";
 import { cn } from "@/lib/utils";
+import { BrandMark } from "./brand";
 import { type NavSection, navItemFor, navSections } from "./nav";
-
-/** The RL One mark: a folded box flap in kraft amber. */
-export function BrandMark({ className }: { readonly className?: string }) {
-  return (
-    <svg viewBox="0 0 32 32" className={className} aria-hidden>
-      <rect width="32" height="32" rx="8" fill="var(--brand)" />
-      <path
-        d="M8 12.5 16 8l8 4.5v9L16 26l-8-4.5v-9Z"
-        fill="none"
-        stroke="var(--brand-foreground)"
-        strokeWidth="1.8"
-        strokeLinejoin="round"
-      />
-      <path
-        d="M8 12.5 16 17l8-4.5M16 17v9"
-        fill="none"
-        stroke="var(--brand-foreground)"
-        strokeWidth="1.8"
-        strokeLinejoin="round"
-      />
-    </svg>
-  );
-}
 
 export function AppSidebar({
   email,
@@ -84,7 +62,10 @@ export function AppSidebar({
           <SidebarMenuItem>
             <SidebarMenuButton size="lg" asChild className="hover:bg-transparent">
               <Link to="/">
-                <BrandMark className="size-8 shrink-0" />
+                {/* Wrapped: the menu button shrinks a direct child svg to an icon. */}
+                <span className="text-sidebar-accent-foreground flex size-8 shrink-0 items-center justify-center">
+                  <BrandMark className="size-7" />
+                </span>
                 <div className="grid flex-1 text-left leading-tight">
                   <span className="text-sidebar-accent-foreground text-[15px] font-semibold tracking-[-0.01em]">
                     RL One

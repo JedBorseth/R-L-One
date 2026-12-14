@@ -59,6 +59,8 @@ test("prints an invoice with GST and PST apart, and leaves it pending", async ({
   await expect(page).toHaveURL(new RegExp(`/invoices/${no}/print$`));
 
   const doc = page.getByRole("article", { name: `Invoice ${no}` });
+  // The letterhead carries R&L Packaging's logo.
+  await expect(doc.getByRole("img", { name: "R&L Packaging" })).toBeVisible();
   await expect(doc).toContainText(`ZZ Invoice ${code}`);
   await expect(doc).toContainText("1 ZZ Mill Road");
   await expect(doc).toContainText("Testville BC");
