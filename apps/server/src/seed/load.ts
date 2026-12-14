@@ -606,6 +606,33 @@ export const loadSeed = Effect.gen(function* () {
       });
     }
   }
+  // The tooling register: a die or plate set for every die and print reference the specs
+  // name, spread over the shelves, a few worn or damaged.
+  const toolRefs = yield* sql<{ kind: "die" | "plate"; number: string; colours: Array<string> }>`
+    SELECT DISTINCT 'die' AS kind, v.die_ref AS number, '{}'::text[] AS colours
+    FROM specs s JOIN spec_versions v ON v.spec_id = s.id AND v.version_no = s.latest_version
+    WHERE s.customer_code IN ${sql.in(specs.map((x) => x.customer.code))} AND v.die_ref <> ''
+    UNION ALL
+    SELECT DISTINCT 'plate', v.print_ref, v.colours
+    FROM specs s JOIN spec_versions v ON v.spec_id = s.id AND v.version_no = s.latest_version
+    WHERE s.customer_code IN ${sql.in(specs.map((x) => x.customer.code))} AND v.print_ref <> ''
+    ORDER BY 1, 2
+  `.pipe(Effect.orDie);
+  for (const [i, tool] of toolRefs.entries()) {
+    const die = tool.kind === "die";
+    yield* client.createTooling({
+      kind: tool.kind,
+      number: tool.number,
+      description: die ? "Steel rule cutting die" : "Flexo plate set",
+      ...(die ? { dieType: i % 4 === 0 ? "rotary" : "flatbed", numberUp: 1 + (i % 3) } : {}),
+      ...(die ? {} : { colours: tool.colours }),
+      location: die ? `Shelf ${1 + (i % 24)} ${"ABCD"[i % 4]}` : `Plate rack ${1 + (i % 6)}`,
+      maker: die ? "ZZ Die Works" : "ZZ Plate Co",
+      condition: i % 11 === 5 ? "damaged" : i % 5 === 2 ? "worn" : "good",
+      ...(i % 11 === 5 ? { conditionNote: "Rule lifting on one corner" } : {}),
+    });
+  }
+
   const taskNotes = {
     CALL: "Check in on upcoming volumes",
     VISIT: "Plant visit: review packaging line",

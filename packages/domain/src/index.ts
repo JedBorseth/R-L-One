@@ -14,3 +14,4 @@ export * from "./SalesOrder.ts";
 export * from "./Spec.ts";
 export * from "./Stock.ts";
 export * from "./Supplier.ts";
+export * from "./Tooling.ts";

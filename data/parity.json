@@ -702,13 +702,47 @@
     },
     "PCKe021": {
       "area": "estimating",
-      "plan": "later",
-      "why": "The origination / tooling register (formes, stereos) is left for later (docs/api-phase-1.md, Estimating)."
+      "plan": "phase-1",
+      "rpcs": [
+        "listTooling",
+        "getTooling",
+        "createTooling",
+        "updateTooling",
+        "retireTooling"
+      ],
+      "screens": [
+        "apps/web/src/routes/_staff/tooling/dies.tsx"
+      ],
+      "e2e": [
+        "apps/e2e/tests/tooling.spec.ts"
+      ],
+      "gaps": [
+        "The list does not show when each die or plate was last used on a job, as the OrderlineBOX list does.",
+        "The list does not show the customer, style and board grade of the specs that use each tool, as the OrderlineBOX list does; it links the spec numbers instead."
+      ],
+      "notes": "Moved to phase-1 on the owner's word (go-live questionnaire Q8, 2026-12-14): track each die and plate by number, location and condition. Ownership, linking tooling to specs, charging for it and tooling purchase orders were not asked for (docs/orderline-departures.md, \"Dies and plates are a register of their own\")."
     },
     "PCKe022": {
       "area": "estimating",
-      "plan": "later",
-      "why": "The origination / tooling register (formes, stereos) is left for later (docs/api-phase-1.md, Estimating)."
+      "plan": "phase-1",
+      "rpcs": [
+        "listTooling",
+        "getTooling",
+        "createTooling",
+        "updateTooling",
+        "retireTooling"
+      ],
+      "screens": [
+        "apps/web/src/routes/_staff/tooling/plates.tsx"
+      ],
+      "e2e": [
+        "apps/e2e/tests/tooling.spec.ts"
+      ],
+      "gaps": [
+        "The list does not show when each die or plate was last used on a job, as the OrderlineBOX list does.",
+        "The list does not show the customer, style and board grade of the specs that use each tool, as the OrderlineBOX list does; it links the spec numbers instead."
+      ],
+      "notes": "Moved to phase-1 on the owner's word (go-live questionnaire Q8, 2026-12-14): track each die and plate by number, location and condition. Ownership, linking tooling to specs, charging for it and tooling purchase orders were not asked for (docs/orderline-departures.md, \"Dies and plates are a register of their own\")."
     },
     "PCKe023": {
       "area": "estimating",
