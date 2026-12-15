@@ -1123,6 +1123,28 @@ Why: the owner wants only RL Packaging staff to sign in, and customers to see or
 ETAs (go-live questionnaire X4); a full portal is for later (S5). Migration
 `20261220180000_status_links.sql`; `packages/domain/src/StatusLink.ts`.
 
+**Quote and order requests** (`PCKt022`, `PCKt023`) come through the same links. Staff tick
+"Let them send requests" when they create a customer's link (never an order's), and that page
+then lets the customer ask for a quote or for a repeat of an item they have ordered before.
+OrderlineBOX's request forms differ in three ways, on purpose:
+
+- **No prices.** OrderlineBOX's order request shows a price and its unit; the status page never
+  shows prices, so a request says only what and how many, and staff confirm the price when they
+  enter the order.
+- **Free text for style, board and closure.** OrderlineBOX offered pickers of styles and
+  materials flagged "Portal selectable"; customers don't know RL's style and grade codes, and
+  staff turn the words into a spec on the quote.
+- **Accepting starts a quote, not a spec.** OrderlineBOX's "Action" opened a new spec from the
+  request (`ValidateRequest`); RL One starts a quote of the type staff pick, with the request in
+  its internal notes, because quotes are where RL prices new work (docs/quoting.md). An order
+  request goes through order entry, so on-stop accounts, prospects, unapproved items and
+  minimum order values are refused as for any order.
+
+A request never becomes a quote or an order by itself, and RL One sends no email: staff see new
+requests on Customer requests and the dashboard, and the customer sees each request's outcome
+and the reply on their page. At most 25 requests wait per customer, and every field is capped.
+Migration `20270101120000_portal_requests.sql`; `packages/domain/src/PortalRequest.ts`.
+
 ## Deliver-to prices are customer price lists
 
 **OrderlineBOX** keeps deliver-to prices on the spec (`PCKt001dd`/`dda`): a price per quantity

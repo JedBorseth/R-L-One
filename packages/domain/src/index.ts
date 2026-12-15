@@ -21,6 +21,7 @@ export * from "./OrderEntry.ts";
 export * from "./OrderReport.ts";
 export * from "./Outwork.ts";
 export * from "./Permissions.ts";
+export * from "./PortalRequest.ts";
 export * from "./Production.ts";
 export * from "./ProductionPlan.ts";
 export * from "./ProductionReport.ts";

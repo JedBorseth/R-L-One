@@ -61,6 +61,8 @@ export const WorkQueues = Schema.Struct({
   linesReadyToShip: Schema.NullOr(Schema.Int),
   /** Confirmed despatches without their signed proof of delivery (`despatch.edit`). */
   despatchesMissingProof: Schema.NullOr(Schema.Int),
+  /** Customers' quote and order requests waiting for an answer (`estimating.edit`). */
+  customerRequests: Schema.NullOr(Schema.Int),
 });
 export type WorkQueues = typeof WorkQueues.Type;
 
@@ -80,6 +82,7 @@ export const QUEUE_PERMISSIONS = {
   jobsToBookToStock: "production.book",
   linesReadyToShip: "despatch.edit",
   despatchesMissingProof: "despatch.edit",
+  customerRequests: "estimating.edit",
 } as const satisfies { readonly [K in keyof WorkQueues]: Permission };
 
 // ---------------------------------------------------------------------------

@@ -1,0 +1,284 @@
+import { expect, layer } from "@effect/vitest";
+import {
+  businessDate,
+  CustomerRequestRpcs,
+  type IsoDate,
+  MAX_OPEN_PORTAL_REQUESTS,
+  OrderStatusRpcs,
+  PortalRequestRpcs,
+  QueueRpcs,
+  SalesOrderRpcs,
+  StatusLinkRpcs,
+} from "@rl-one/domain";
+import * as Effect from "effect/Effect";
+import * as Exit from "effect/Exit";
+import * as Layer from "effect/Layer";
+import { RpcTest } from "effect/rpc";
+import * as SqlClient from "effect/sql/SqlClient";
+import { CustomerRequestHandlers, PortalRequestHandlers } from "../src/portal-requests/handlers.ts";
+import { QueueHandlers } from "../src/queues/handlers.ts";
+import { SalesOrderHandlers } from "../src/sales/handlers.ts";
+import { OrderStatusHandlers, StatusLinkHandlers } from "../src/status-links/handlers.ts";
+import { asRoles, fixtures, testLayer } from "./support.ts";
+
+const day = (s: string) => s as IsoDate;
+const WANTED = day("2034-05-02");
+
+const clients = Effect.all({
+  links: RpcTest.makeClient(StatusLinkRpcs),
+  status: RpcTest.makeClient(OrderStatusRpcs),
+  portal: RpcTest.makeClient(PortalRequestRpcs),
+  staff: RpcTest.makeClient(CustomerRequestRpcs),
+  orders: RpcTest.makeClient(SalesOrderRpcs),
+  queues: RpcTest.makeClient(QueueRpcs),
+});
+
+/**
+ * A customer with an approved item ordered once before, and a customer-wide link that takes
+ * requests.
+ */
+const customerWithLink = Effect.gen(function* () {
+  const { links, orders } = yield* clients;
+  const customerCode = yield* fixtures.customer();
+  const machine = yield* fixtures.machine();
+  const { specNo } = yield* fixtures.spec(customerCode, { machines: [machine] });
+  yield* orders.createOrderFromSpec({ specNo, quantity: 1000, dueOn: day("2034-01-10") });
+  const { token, link } = yield* links.createStatusLink({ customerCode, allowRequests: true });
+  return { customerCode, specNo, token, linkId: link.id };
+});
+
+const quoteRequest = (token: string) => ({
+  token,
+  contactName: "ZZ Buyer",
+  contactEmail: "buyer@example.com",
+  contactPhone: "604-555-0100",
+  description: "ZZ shipper for six bottles",
+  dimensions: "12 x 8 x 10 in",
+  quantities: [500, 1000],
+});
+
+const orderRequest = (token: string, specNo: string) => ({
+  token,
+  contactName: "ZZ Buyer",
+  specNo,
+  quantity: 1000,
+  customerPo: "ZZ-PO-REQ",
+  wantedOn: WANTED,
+});
+
+layer(
+  testLayer(
+    Layer.mergeAll(
+      StatusLinkHandlers,
+      OrderStatusHandlers,
+      PortalRequestHandlers,
+      CustomerRequestHandlers,
+      SalesOrderHandlers,
+      QueueHandlers,
+    ),
+  ),
+)("customer portal requests", (it) => {
+  it.effect("only a customer-wide link with requests allowed opens the requests", () =>
+    Effect.gen(function* () {
+      const { links, status, portal, orders } = yield* clients;
+      const { customerCode, specNo, token } = yield* customerWithLink;
+
+      const view = yield* status.getOrderStatus({ token });
+      expect(view.requests).toBe(true);
+      const page = yield* portal.getPortalRequests({ token });
+      expect(page.items.map((i) => i.specNo)).toEqual([specNo]);
+      expect(JSON.stringify(page.items).toLowerCase()).not.toContain("price");
+
+      // A plain customer link, and an order link, offer no requests.
+      const plain = yield* links.createStatusLink({ customerCode });
+      expect((yield* status.getOrderStatus({ token: plain.token })).requests).toBe(false);
+      const refused = yield* portal.getPortalRequests({ token: plain.token }).pipe(Effect.flip);
+      expect(refused._tag).toBe("StatusLinkInvalid");
+      const { order } = yield* orders.createOrderFromSpec({
+        specNo,
+        quantity: 500,
+        dueOn: day("2034-02-01"),
+      });
+      const forOrder = yield* links
+        .createStatusLink({ orderNo: order.orderNo, allowRequests: true })
+        .pipe(Effect.flip);
+      expect(forOrder._tag).toBe("ValidationFailed");
+
+      // Revoked: refused like an unknown token.
+      const { token: other, link } = yield* links.createStatusLink({
+        customerCode,
+        allowRequests: true,
+      });
+      yield* links.revokeStatusLink({ id: link.id });
+      const revoked = yield* portal.requestQuote(quoteRequest(other)).pipe(Effect.flip);
+      expect(revoked._tag).toBe("StatusLinkInvalid");
+      const unknown = yield* portal.getPortalRequests({ token: "A".repeat(43) }).pipe(Effect.flip);
+      expect(unknown._tag).toBe("StatusLinkInvalid");
+    }),
+  );
+
+  it.effect("one customer can't read or create anything for another", () =>
+    Effect.gen(function* () {
+      const { portal, staff } = yield* clients;
+      const a = yield* customerWithLink;
+      const b = yield* customerWithLink;
+
+      yield* portal.requestQuote(quoteRequest(a.token));
+      // B's item through A's link is refused, and nothing is written.
+      const foreign = yield* portal.requestOrder(orderRequest(a.token, b.specNo)).pipe(Effect.flip);
+      expect(foreign._tag).toBe("ValidationFailed");
+
+      const pageA = yield* portal.getPortalRequests({ token: a.token });
+      const pageB = yield* portal.getPortalRequests({ token: b.token });
+      expect(pageA.requests).toHaveLength(1);
+      expect(pageB.requests).toHaveLength(0);
+      expect(pageA.items.map((i) => i.specNo)).toEqual([a.specNo]);
+      expect(pageB.items.map((i) => i.specNo)).toEqual([b.specNo]);
+
+      // A customer code slipped into the payload is not in the contract: the link decides.
+      const sneaky = yield* portal.requestQuote({
+        ...quoteRequest(a.token),
+        customerCode: b.customerCode,
+      } as never);
+      expect((yield* staff.getCustomerRequest({ id: sneaky.id })).customerCode).toBe(
+        a.customerCode,
+      );
+      expect(yield* staff.listCustomerRequests({ customerCode: b.customerCode })).toHaveLength(0);
+    }),
+  );
+
+  it.effect("caps what a customer sends", () =>
+    Effect.gen(function* () {
+      const sql = yield* SqlClient.SqlClient;
+      const { portal } = yield* clients;
+      const { token, specNo, customerCode } = yield* customerWithLink;
+
+      const tooLong = yield* Effect.exit(
+        portal.requestQuote({ ...quoteRequest(token), description: "x".repeat(201) }),
+      );
+      expect(Exit.isFailure(tooLong)).toBe(true);
+      const tooMany = yield* Effect.exit(
+        portal.requestQuote({ ...quoteRequest(token), quantities: [1, 2, 3, 4, 5, 6, 7] }),
+      );
+      expect(Exit.isFailure(tooMany)).toBe(true);
+      const huge = yield* Effect.exit(
+        portal.requestOrder({ ...orderRequest(token, specNo), quantity: 100_000_000 }),
+      );
+      expect(Exit.isFailure(huge)).toBe(true);
+      const past = yield* portal
+        .requestOrder({ ...orderRequest(token, specNo), wantedOn: day("2020-01-01") })
+        .pipe(Effect.flip);
+      expect(past._tag).toBe("ValidationFailed");
+      const blank = yield* portal
+        .requestQuote({ ...quoteRequest(token), contactName: "   " })
+        .pipe(Effect.flip);
+      expect(blank._tag).toBe("ValidationFailed");
+
+      // At most so many waiting at once.
+      yield* sql`
+        INSERT INTO portal_requests (kind, customer_code, status_link_id, contact_name,
+                                     description, quantities)
+        SELECT 'quote', ${customerCode}, sl.id, 'ZZ', 'ZZ filler', '{100}'
+        FROM status_links sl, generate_series(1, ${MAX_OPEN_PORTAL_REQUESTS})
+        WHERE sl.customer_code = ${customerCode} AND sl.allow_requests LIMIT ${MAX_OPEN_PORTAL_REQUESTS}
+      `;
+      const full = yield* portal.requestQuote(quoteRequest(token)).pipe(Effect.flip);
+      expect(full._tag).toBe("ValidationFailed");
+    }),
+  );
+
+  it.effect("staff turn a quote request into a quote, and the customer sees it", () =>
+    Effect.gen(function* () {
+      const { portal, staff, queues } = yield* clients;
+      const { token, customerCode } = yield* customerWithLink;
+      const sent = yield* portal.requestQuote(quoteRequest(token));
+      expect(sent.status).toBe("new");
+
+      const waiting = yield* queues.workQueues({ asOf: businessDate() });
+      expect(waiting.customerRequests).toBeGreaterThan(0);
+
+      const [listed] = yield* staff.listCustomerRequests({ customerCode, status: "new" });
+      expect(listed!.id).toBe(sent.id);
+      expect(listed!.contactEmail).toBe("buyer@example.com");
+      // The shop floor can't read requests at all.
+      const floor = yield* staff
+        .getCustomerRequest({ id: sent.id })
+        .pipe(asRoles(["shopfloor"]), Effect.flip);
+      expect(floor._tag).toBe("Forbidden");
+
+      const accepted = yield* staff.acceptQuoteRequest({
+        id: sent.id,
+        quoteType: "slotted",
+        reply: "We'll send the quote this week.",
+      });
+      expect(accepted.status).toBe("accepted");
+      expect(accepted.quoteNo).not.toBeNull();
+
+      const again = yield* staff
+        .declineCustomerRequest({ id: sent.id, reply: "No" })
+        .pipe(Effect.flip);
+      expect(again._tag).toBe("InvalidState");
+
+      const page = yield* portal.getPortalRequests({ token });
+      expect(page.requests[0]).toMatchObject({
+        id: sent.id,
+        status: "accepted",
+        reply: "We'll send the quote this week.",
+        quoteNo: accepted.quoteNo,
+      });
+    }),
+  );
+
+  it.effect("staff turn an order request into an order under the normal rules", () =>
+    Effect.gen(function* () {
+      const sql = yield* SqlClient.SqlClient;
+      const { portal, staff, orders } = yield* clients;
+      const { token, specNo, customerCode } = yield* customerWithLink;
+      const sent = yield* portal.requestOrder(orderRequest(token, specNo));
+      expect(sent.quantities).toEqual([1000]);
+
+      // An account on stop can't take the order, and the request stays new.
+      yield* sql`UPDATE customers SET credit_status = 'on_stop' WHERE code = ${customerCode}`;
+      const stopped = yield* staff.acceptOrderRequest({ id: sent.id }).pipe(Effect.flip);
+      expect(stopped._tag).toBe("InvalidState");
+      expect((yield* staff.getCustomerRequest({ id: sent.id })).status).toBe("new");
+      yield* sql`UPDATE customers SET credit_status = 'clear' WHERE code = ${customerCode}`;
+
+      // Someone who can't enter orders can't accept or decline it.
+      const forbidden = yield* staff
+        .declineCustomerRequest({ id: sent.id, reply: "No" })
+        .pipe(asRoles(["estimating"]), Effect.flip);
+      expect(forbidden._tag).toBe("Forbidden");
+
+      const accepted = yield* staff.acceptOrderRequest({ id: sent.id, quantity: 1200 });
+      expect(accepted.orderNo).not.toBeNull();
+      const order = yield* orders.getSalesOrder({ orderNo: accepted.orderNo! });
+      expect(order.customerCode).toBe(customerCode);
+      expect(order.customerPo).toBe("ZZ-PO-REQ");
+      expect(order.lines[0]!.quantity).toBe(1200);
+      expect(order.lines[0]!.dueOn).toBe(WANTED);
+
+      const page = yield* portal.getPortalRequests({ token });
+      expect(page.requests[0]).toMatchObject({ status: "accepted", orderNo: accepted.orderNo });
+    }),
+  );
+
+  it.effect("staff decline a request with a reply the customer reads", () =>
+    Effect.gen(function* () {
+      const { portal, staff } = yield* clients;
+      const { token } = yield* customerWithLink;
+      const sent = yield* portal.requestQuote(quoteRequest(token));
+      const declined = yield* staff.declineCustomerRequest({
+        id: sent.id,
+        reply: "We don't make this size.",
+      });
+      expect(declined.status).toBe("declined");
+      expect(declined.decidedBy).not.toBeNull();
+      const page = yield* portal.getPortalRequests({ token });
+      expect(page.requests[0]).toMatchObject({
+        status: "declined",
+        reply: "We don't make this size.",
+      });
+    }),
+  );
+});

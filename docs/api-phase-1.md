@@ -172,15 +172,35 @@ Old programs: `PCKt001eb`, `PCKt014`/`PCKt014a`/`PCKt014x`, `PCKp033`, `PCKt030`
 A read-only page under `/s/<token>` that tells a customer how their order is getting on, with
 no sign-in (go-live questionnaire X4). Staff make the link from the sales order (or one per
 customer for all their open orders) and send it themselves. The closest old program is the
-customer portal (`PCKm029`); the portal itself is left for later. [auth.md](auth.md) has the
+customer portal (`PCKm029`); customer sign-in logons are not built. [auth.md](auth.md) has the
 token rules.
 
 | RPC | What |
 | --- | --- |
 | `listStatusLinks` | An order's links, or a customer's links for all their open orders: who made each, when it expires, when it was last opened, whether it was revoked. |
-| `createStatusLink` | A new link for an order (not cancelled) or a customer, with an optional last day; returns the token once. |
+| `createStatusLink` | A new link for an order (not cancelled) or a customer, with an optional last day, and for a customer's link whether it takes quote and order requests; returns the token once. |
 | `revokeStatusLink` | Turn a link off for good. |
-| `getOrderStatus` | Customers, no sign-in: the token's order (or the customer's open orders) with each line's description, quantity ordered and shipped, progress, ETA, call-offs and shipment dates. No prices, costs, notes or names. |
+| `getOrderStatus` | Customers, no sign-in: the token's order (or the customer's open orders) with each line's description, quantity ordered and shipped, progress, ETA, call-offs and shipment dates, and whether the page takes requests. No prices, costs, notes or names. |
+
+### Customer quote and order requests: `PortalRequestRpcs`, `CustomerRequestRpcs`
+
+Old programs: `PCKt022` Customer Quote Requests, `PCKt023` Customer Order Requests. A customer
+opens a customer-wide status link that staff created with requests allowed and asks for a quote
+or for a repeat of an item they already buy. Nothing becomes a quote or an order by itself:
+staff accept a request (raising the quote, or the order through order entry with its rules) or
+decline it with a reply, and the customer reads the outcome on their page. RL One sends no
+email; new requests show on Customer requests and the dashboard. [auth.md](auth.md),
+"Customer pages", has the rules.
+
+| RPC | What |
+| --- | --- |
+| `getPortalRequests` | Customers, no sign-in: the link's customer's items they can ask to repeat (ordered before, approved; no prices) and their requests with status and reply. |
+| `requestQuote` | Customers: a quote request (who, what it is, style, board, size, colours, closure, their reference, one to six quantities, notes), every field capped. |
+| `requestOrder` | Customers: a repeat-order request for one of their items, with quantity, PO and wanted date (today or later). At most 25 requests wait at once. |
+| `listCustomerRequests`, `getCustomerRequest` | Staff: requests by kind, status and customer, with who asked and the account's credit status. |
+| `acceptQuoteRequest` | Start a quote of the chosen type for the customer, with the request in its internal notes, and mark the request accepted with an optional reply. |
+| `acceptOrderRequest` | Enter the order through order entry (on-stop accounts, prospects, unapproved items and minimum values refused as usual), with quantity, due date, PO and price changeable, and mark the request accepted. |
+| `declineCustomerRequest` | Decline with a reply the customer reads (needs what accepting would). |
 
 ### Call-off schedules: `CallOffRpcs`
 
@@ -599,7 +619,8 @@ the functional specs, or depends on something Phase 1 lays down.
 
 **Sales**
 
-- **Customer portal** (`PCKt022`, `PCKt023`, `PCKm029`): off at RL; build only if wanted.
+- **Customer portal logons** (`PCKm029`): customers signing in to see past orders, quotes and
+  invoices. Quote and order requests (`PCKt022`, `PCKt023`) are built on status links above.
 - **Pro-forma orders and approval** (`PCKt021`). Multi-component orders are kits (`KitRpcs`
   above).
 - **Raising the job's board PO from Create Order** in the same call: Phase 1 raises it with

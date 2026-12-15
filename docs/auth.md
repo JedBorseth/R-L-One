@@ -82,6 +82,16 @@ X4): `/s/<token>` (`apps/web/src/routes/s/$token.tsx`), read through `OrderStatu
   as its order.
 - **Not leaked on.** The page sets `noindex` and `no-referrer`, so search engines skip it and
   the token is not sent to sites it links to.
+- **Requests** (OrderlineBOX `PCKt022`, `PCKt023`). A customer's link (never an order's) can be
+  created to take requests. Its page then lets the customer ask for a quote, or for a repeat of
+  one of their items that has been ordered before, and lists their requests with status and
+  staff's reply (`PortalRequestRpcs`, no middleware, `apps/server/src/portal-requests/`). The
+  token is the only key: every read and write is filtered by the link's customer, a customer
+  code in the payload is ignored, and an item that isn't theirs is refused. Every field has a
+  length cap in the contract and the table, quantities are whole numbers up to ten million, a
+  quote asks for one to six, and at most 25 requests wait per customer. Nothing is raised by
+  itself: staff accept a request on Customer requests (`CustomerRequestRpcs`, behind the
+  middleware), which starts a quote or enters the order under the usual rules, or decline it.
 
 ## Roles and permissions
 
