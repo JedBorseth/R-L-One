@@ -582,6 +582,27 @@ layer(testLayer(ProductionHandlers))("production RPCs", (it) => {
 
       const missing = yield* client.getJobSheet({ woNo: 999_999_998 }).pipe(Effect.flip);
       expect(missing._tag).toBe("NotFound");
+
+      // The shop floor gets the customer's name, not its address or phone (docs/auth.md).
+      yield* sql`
+        UPDATE customers SET address_lines = ${["9 ZZ Account St"]}, city = 'Zedton',
+               phone = '604-555-0100'
+        WHERE code = ${customerCode}
+      `;
+      const floor = yield* client.getJobSheet({ woNo: job.woNo }).pipe(asRoles(["shopfloor"]));
+      expect(floor.customerCode).toBe(customerCode);
+      expect(floor.invoiceAddress).toMatchObject({
+        name: floor.customerName,
+        lines: [],
+        city: "",
+        phone: "",
+      });
+      const office = yield* client.getJobSheet({ woNo: job.woNo }).pipe(asRoles(["production"]));
+      expect(office.invoiceAddress).toMatchObject({
+        lines: ["9 ZZ Account St"],
+        city: "Zedton",
+        phone: "604-555-0100",
+      });
     }),
   );
 

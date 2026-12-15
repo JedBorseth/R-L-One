@@ -863,6 +863,16 @@ layer(testLayer(SpecHandlers))("spec RPCs", (it) => {
       expect(pending.map((s) => s.id)).toEqual([second.id]);
       const all = yield* rpc.listSpecSamples({ customerCode });
       expect(all).toHaveLength(2);
+
+      // Who asked and who replied are the customer's people: not for the shop floor.
+      const floor = yield* rpc
+        .listSpecSamples({ specNo: spec.specNo, status: "approved" })
+        .pipe(asRoles(["shopfloor"]));
+      expect(floor[0]).toMatchObject({ id: first.id, requestedBy: "", repliedBy: "" });
+      const office = yield* rpc
+        .listSpecSamples({ specNo: spec.specNo, status: "approved" })
+        .pipe(asRoles(["readonly"]));
+      expect(office[0]).toMatchObject({ requestedBy: "Sales", repliedBy: "Customer" });
     }),
   );
 

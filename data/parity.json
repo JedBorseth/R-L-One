@@ -151,7 +151,8 @@
       "gaps": [],
       "notes": "Prospects are customers with account type prospect. Staff record the new customer form and credit application, then convert on the prospect's record when its first purchase order arrives, optionally under a new code; conversion warns while a check is missing and needs an explicit override (go-live questionnaire S3, 2026-12-14; docs/orderline-departures.md, \"Prospects become customers at their first purchase order\"). The convert box asks for the tax code when the prospect has none, and can change its currency. Home/Export, Cash Account and Apply Delivery Charge are stored and shown only (S7); the import does not carry them because the connector does not return them.",
       "e2e": [
-        "apps/e2e/tests/customers.spec.ts"
+        "apps/e2e/tests/customers.spec.ts",
+        "apps/e2e/tests/data-table.spec.ts"
       ]
     },
     "SLPm010": {
@@ -2881,7 +2882,8 @@
         "apps/e2e/tests/users.spec.ts",
         "apps/e2e/tests/production-access.spec.ts",
         "apps/e2e/tests/orders-access.spec.ts",
-        "apps/e2e/tests/purchasing-access.spec.ts"
+        "apps/e2e/tests/purchasing-access.spec.ts",
+        "apps/e2e/tests/contact-details-access.spec.ts"
       ],
       "gaps": [
         "Programs have no attached help document."

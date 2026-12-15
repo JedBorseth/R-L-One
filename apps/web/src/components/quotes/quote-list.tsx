@@ -285,7 +285,6 @@ export function QuoteList({
   onTabChange,
   lostReason,
   onLostReasonChange,
-  onOpen,
   newQuoteAction,
 }: {
   readonly tab: QuoteTab;
@@ -293,7 +292,6 @@ export function QuoteList({
   /** On the Lost tab: only quotes lost for this reason code. */
   readonly lostReason?: string | undefined;
   readonly onLostReasonChange?: (code: string | undefined) => void;
-  readonly onOpen: (quoteNo: number) => void;
   /** Offered in the empty state. */
   readonly newQuoteAction?: ReactNode;
 }) {
@@ -309,6 +307,7 @@ export function QuoteList({
   const seePrices = access.can("prices.view");
   const seeMargins = seePrices && access.can("costs.view");
   const table = useDataTable({
+    urlState: true,
     data: rows,
     columns,
     getRowId: (r) => String(r.quoteNo),
@@ -365,7 +364,10 @@ export function QuoteList({
           <>
             <DataTable
               table={table}
-              onRowClick={(row) => onOpen(row.original.quoteNo)}
+              getRowLink={(row) => ({
+                to: "/quotes/$quoteNo",
+                params: { quoteNo: String(row.quoteNo) },
+              })}
               emptyState={
                 <EmptyMessage
                   icon={CalculatorIcon}
