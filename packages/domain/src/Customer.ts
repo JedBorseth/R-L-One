@@ -18,6 +18,7 @@ import {
   UnknownReference,
   ValidationFailed,
 } from "./Common.ts";
+import { DeliveryTerms, DeliveryTermsInput } from "./Delivery.ts";
 import { ItemNo, ItemPrefix, ItemPrefixTaken } from "./ItemNumber.ts";
 import { crmTaskStatuses } from "./literals.ts";
 
@@ -144,6 +145,8 @@ export class Customer extends Schema.Class<Customer>("Customer")({
   currencyCode: Code,
   deliveryInstructions: Schema.String,
   deliveryRestrictions: DeliveryRestrictions,
+  /** How its goods usually go, copied onto each despatch (docs/transport.md). */
+  ...DeliveryTerms.fields,
   creditLimit: Schema.Number,
   creditStatus: CreditStatus,
   taxNumber: Schema.String,
@@ -211,6 +214,7 @@ const CustomerFields = {
   currencyCode: Schema.optionalKey(Code),
   deliveryInstructions: Schema.optionalKey(Schema.String),
   deliveryRestrictions: Schema.optionalKey(DeliveryRestrictions),
+  ...DeliveryTermsInput,
   creditLimit: Schema.optionalKey(NonNegative),
   creditStatus: Schema.optionalKey(CreditStatus),
   taxNumber: Schema.optionalKey(Schema.String),

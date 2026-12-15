@@ -1,11 +1,15 @@
-import { PERMISSIONS, type SearchHit } from "@rl-one/domain";
+import { PERMISSIONS, ROLE_DEFINITIONS, type ROLES, type SearchHit } from "@rl-one/domain";
 import { describe, expect, it } from "vitest";
+import { appActionsFor } from "../src/components/app/app-actions.ts";
 import {
   groupByKind,
   isSearchable,
+  matchAppActions,
+  matchCreates,
   matchScreens,
   parseSearch,
 } from "../src/components/app/command-search.ts";
+import { allowedCreateCommands } from "../src/components/app/create-commands.ts";
 import { visibleNavSections } from "../src/components/app/nav.ts";
 
 const screens = visibleNavSections(PERMISSIONS).flatMap((section) => section.items);
@@ -80,6 +84,76 @@ describe("matching the menu's screens", () => {
   it("still finds a screen whose name starts like a prefix", () => {
     expect(titles("order lines")[0]).toBe("Order lines");
     expect(titles("po order")[0]).toBe("PO order book");
+  });
+});
+
+describe("matching the menu's “New …” actions", () => {
+  const creates = allowedCreateCommands(PERMISSIONS);
+  const named = (typed: string) => matchCreates(typed, creates).map((c) => c.title);
+
+  it.each([
+    ["new quote", "New quote"],
+    ["new order", "New sales order"],
+    ["new po", "New purchase order"],
+    ["new spec", "New spec"],
+    ["new sample", "New sample request"],
+    ["new job", "New stock job"],
+    ["new invoice", "New manual invoice"],
+    ["new part", "New stock part"],
+    ["po", "New purchase order"],
+  ])("“%s” means %s", (typed, title) => {
+    expect(named(typed)[0]).toBe(title);
+  });
+
+  it("takes “add”, “create” and “raise” for “new”, once more text follows", () => {
+    expect(named("add customer")[0]).toBe("New customer");
+    expect(named("Create supplier")[0]).toBe("New supplier");
+    expect(named("raise po")[0]).toBe("New purchase order");
+    expect(named("add")).toEqual([]);
+  });
+
+  it("stays out of the way of a record search", () => {
+    for (const typed of ["acme", "1042", "po 88", "customer acme", "inv 1042", "newton"]) {
+      expect(named(typed)).toEqual([]);
+    }
+  });
+
+  it("offers only what the user may do", () => {
+    const titlesFor = (role: (typeof ROLES)[number]) =>
+      allowedCreateCommands(ROLE_DEFINITIONS[role].permissions).map((c) => c.title);
+    expect(titlesFor("readonly")).toEqual([]);
+    expect(titlesFor("sales")).toContain("New customer");
+    expect(titlesFor("sales")).not.toContain("New manual invoice");
+  });
+});
+
+describe("matching the app's own actions", () => {
+  const actions = appActionsFor({ roles: ["admin"], previewRole: undefined });
+  const match = (typed: string) => {
+    const { named, others } = matchAppActions(typed, actions);
+    return { named: named.map((a) => a.title), others: others.map((a) => a.title) };
+  };
+
+  it("puts one above the records only when it is typed in full", () => {
+    for (const typed of ["sign out", "logout", "Log out"]) {
+      expect(match(typed)).toEqual({ named: ["Sign out"], others: [] });
+    }
+    // "sign" may be the start of a customer's name.
+    expect(match("sign")).toEqual({ named: [], others: ["Sign out"] });
+    expect(match("dark")).toEqual({ named: [], others: ["Dark theme"] });
+  });
+
+  it("offers role previews to admins only, and a way out of one", () => {
+    const titlesFor = (user: Parameters<typeof appActionsFor>[0]) =>
+      appActionsFor(user).map((a) => a.title);
+    expect(titlesFor({ roles: ["admin"], previewRole: undefined })).toContain(
+      "Preview as Sales / CSR",
+    );
+    expect(titlesFor({ roles: ["admin"], previewRole: undefined })).not.toContain("Stop preview");
+    const previewing = titlesFor({ roles: ["admin"], previewRole: "sales" });
+    expect(previewing[0]).toBe("Stop preview");
+    expect(previewing).not.toContain("Preview as Sales / CSR");
+    expect(titlesFor({ roles: ["sales"], previewRole: undefined }).join()).not.toContain("review");
   });
 });
 

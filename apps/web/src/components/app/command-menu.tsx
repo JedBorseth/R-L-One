@@ -1,11 +1,12 @@
 import { useAtomValue } from "@effect/atom-react";
 import type { GlobalSearchInput, GlobalSearchResult, SearchHit } from "@rl-one/domain";
-import { useNavigate } from "@tanstack/react-router";
+import { useMatch, useNavigate } from "@tanstack/react-router";
 import * as Option from "effect/Option";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Atom from "effect/reactivity/Atom";
-import { LoaderCircleIcon, type LucideIcon, MonitorIcon, MoonIcon, SunIcon } from "lucide-react";
+import { LoaderCircleIcon } from "lucide-react";
 import { useState } from "react";
+import { toast } from "sonner";
 import { StatusBadge } from "@/components/status-badge";
 import {
   CommandDialog,
@@ -13,33 +14,30 @@ import {
   CommandInput,
   CommandItem,
   CommandList,
+  CommandShortcut,
 } from "@/components/ui/command";
+import { useSidebar } from "@/components/ui/sidebar";
 import { useSettled } from "@/hooks/use-settled";
+import { setPreviewRole } from "@/lib/access";
 import { formatDate } from "@/lib/format";
 import { useTheme } from "@/lib/theme";
 import { globalSearchAtom } from "@/rpc/search";
 import type { SessionUser } from "@/server/session";
-import { groupByKind, isSearchable, matchScreens, parseSearch } from "./command-search";
+import { type AppAction, appActionsFor } from "./app-actions";
+import {
+  groupByKind,
+  isSearchable,
+  matchAppActions,
+  matchCreates,
+  matchScreens,
+  parseSearch,
+} from "./command-search";
+import { allowedCreateCommands, type CreateCommand, type CreateDialogId } from "./create-commands";
+import { CreateDialog } from "./create-dialogs";
 import { type NavItem, visibleNavSections } from "./nav";
 import { Code } from "./page";
 import { openableRecents, type RecentRecord, readRecents, rememberRecord } from "./recent-records";
 import { recordKinds } from "./record-kinds";
-
-const themes = [
-  { title: "Light", keywords: ["theme", "mode"], preference: "light", icon: SunIcon },
-  { title: "Dark", keywords: ["theme", "mode"], preference: "dark", icon: MoonIcon },
-  {
-    title: "System",
-    keywords: ["theme", "mode", "auto"],
-    preference: "system",
-    icon: MonitorIcon,
-  },
-] as const satisfies ReadonlyArray<{
-  readonly title: string;
-  readonly keywords: ReadonlyArray<string>;
-  readonly preference: string;
-  readonly icon: LucideIcon;
-}>;
 
 const noSearch = Atom.make(AsyncResult.initial<GlobalSearchResult, never>());
 
@@ -110,29 +108,76 @@ function RecordRow({
   );
 }
 
+/** Puts the address of the page behind the menu on the clipboard. */
+const copyLink = async () => {
+  try {
+    await navigator.clipboard.writeText(window.location.href);
+    toast.success("Link copied");
+  } catch {
+    toast.error("Couldn't copy: your browser blocked the clipboard");
+  }
+};
+
+/** Carries out one of the app's own actions. */
+function useAppAction(onSignOut: () => void) {
+  const { setPreference } = useTheme();
+  const { toggleSidebar } = useSidebar();
+  return ({ run }: AppAction) => {
+    switch (run.do) {
+      case "theme":
+        return setPreference(run.preference);
+      case "toggle-sidebar":
+        return toggleSidebar();
+      case "copy-link":
+        return void copyLink();
+      case "preview":
+        return setPreviewRole(run.role);
+      case "sign-out":
+        return onSignOut();
+    }
+  };
+}
+
+/** A create form to open, and the customer to start it for. */
+interface CreateRequest {
+  readonly id: CreateDialogId;
+  readonly customerCode: string | undefined;
+}
+
 /**
  * The menu inside the open dialog, so closing it forgets what was typed.
  *
- * Screens always come first: every one that matches is listed above every record, whenever
- * the records arrive. The highlight is cmdk's own, and these rules keep Enter predictable:
+ * Screens always come first, then the "New …" actions: every one that matches is listed above
+ * every record, whenever the records arrive. The highlight is cmdk's own, and these rules keep Enter predictable:
  *
  * - Typing highlights the first row. Results coming in later never move a highlight; they
  *   take it only when nothing has it, which is when no screen matches.
  * - Results for other text than what is typed are disabled, so Enter does nothing until the
  *   right ones arrive. Each search's rows have their own keys: cmdk gives the highlight to
  *   rows that mount, not to ones that stop being disabled.
- * - Theme actions come after records, so they wait for a search to finish. Otherwise one
- *   could take the highlight from the first record.
+ * - The app's own actions (theme, sign out) come after records, so they wait for a search to
+ *   finish. Otherwise one could take the highlight from the first record. One typed in full
+ *   ("logout") is certain, so it goes with the "New …" actions.
  */
 function CommandMenuBody({
   user,
   onClose,
+  onCreate,
+  onSignOut,
 }: {
   readonly user: SessionUser;
   readonly onClose: () => void;
+  readonly onCreate: (request: CreateRequest) => void;
+  readonly onSignOut: () => void;
 }) {
   const navigate = useNavigate();
-  const { setPreference } = useTheme();
+  const runAppAction = useAppAction(onSignOut);
+  /** The customer whose page is behind the menu. */
+  const customerCode = useMatch({
+    from: "/_staff/customers/$code",
+    shouldThrow: false,
+    select: (match) => match.params.code,
+  });
   const [search, setSearch] = useState("");
   const [recents] = useState(() => openableRecents(readRecents(user.id), user.permissions));
 
@@ -145,7 +190,12 @@ function CommandMenuBody({
     typed,
     sections.flatMap((section) => section.items),
   );
-  const themeRows = typed === "" ? themes : pending ? [] : matchScreens(typed, themes);
+  const creates = allowedCreateCommands(user.permissions);
+  const matchedCreates = matchCreates(typed, creates);
+  const appActions = appActionsFor(user);
+  const matchedApp = matchAppActions(typed, appActions);
+  const appRows =
+    typed === "" ? appActions.filter((a) => !a.searchOnly) : pending ? [] : matchedApp.others;
   const groups = approximate
     ? [["Similar names", hits] as const]
     : groupByKind(hits).map(([kind, found]) => [recordKinds[kind].heading, found] as const);
@@ -170,10 +220,47 @@ function CommandMenuBody({
     </CommandItem>
   );
 
+  const createRow = (command: CreateCommand) => {
+    const customer = command.takesCustomer ? customerCode : undefined;
+    const { opens } = command;
+    return (
+      <CommandItem
+        key={command.title}
+        value={`create ${command.title}`}
+        onSelect={() =>
+          run(() => {
+            if ("dialog" in opens) onCreate({ id: opens.dialog, customerCode: customer });
+            else void navigate({ to: opens.page, search: customer ? { customer } : {} });
+          })
+        }
+      >
+        <command.icon />
+        {command.title}
+        {customer && <span className="text-muted-foreground">for {customer}</span>}
+      </CommandItem>
+    );
+  };
+  const appRow = (action: AppAction) => (
+    <CommandItem
+      key={action.title}
+      value={`app ${action.title}`}
+      onSelect={() => run(() => runAppAction(action))}
+    >
+      <action.icon />
+      {action.title}
+      {action.shortcut && <CommandShortcut aria-hidden>{action.shortcut}</CommandShortcut>}
+    </CommandItem>
+  );
+
   const nothingListed =
-    typed !== "" && screens.length === 0 && hits.length === 0 && themeRows.length === 0;
+    typed !== "" &&
+    screens.length === 0 &&
+    matchedCreates.length === 0 &&
+    matchedApp.named.length === 0 &&
+    hits.length === 0 &&
+    appRows.length === 0;
   const message = failed
-    ? "Couldn't search records. Screens still work."
+    ? "Couldn't search records. Screens and actions still work."
     : !nothingListed
       ? null
       : pending
@@ -185,7 +272,7 @@ function CommandMenuBody({
   return (
     <>
       <CommandInput
-        placeholder="Search screens, orders, jobs, customers…"
+        placeholder="Search screens, actions, orders, customers…"
         // The longest query the server takes.
         maxLength={100}
         value={search}
@@ -206,6 +293,9 @@ function CommandMenuBody({
                 ))}
               </CommandGroup>
             )}
+            {creates.length > 0 && (
+              <CommandGroup heading="Actions">{creates.map(createRow)}</CommandGroup>
+            )}
             {sections.map((section) => (
               <CommandGroup key={section.label} heading={section.label}>
                 {section.items.map(screenRow)}
@@ -216,6 +306,12 @@ function CommandMenuBody({
           <>
             {screens.length > 0 && (
               <CommandGroup heading="Screens">{screens.map(screenRow)}</CommandGroup>
+            )}
+            {matchedCreates.length + matchedApp.named.length > 0 && (
+              <CommandGroup heading="Actions">
+                {matchedCreates.map(createRow)}
+                {matchedApp.named.map(appRow)}
+              </CommandGroup>
             )}
             {groups.map(([heading, found]) => (
               <CommandGroup key={heading} heading={heading}>
@@ -232,20 +328,7 @@ function CommandMenuBody({
             ))}
           </>
         )}
-        {themeRows.length > 0 && (
-          <CommandGroup heading="Theme">
-            {themeRows.map((theme) => (
-              <CommandItem
-                key={theme.title}
-                value={`theme ${theme.preference}`}
-                onSelect={() => run(() => setPreference(theme.preference))}
-              >
-                <theme.icon />
-                {theme.title}
-              </CommandItem>
-            ))}
-          </CommandGroup>
-        )}
+        {appRows.length > 0 && <CommandGroup heading="RL One">{appRows.map(appRow)}</CommandGroup>}
       </CommandList>
       <div
         role="status"
@@ -273,31 +356,54 @@ function CommandMenuBody({
 }
 
 /**
- * The ⌘K dialog: go to any staff screen, find a record by number, name or reference, or
- * switch theme. Loaded lazily by `CommandMenu`.
+ * The ⌘K dialog: go to any staff screen, find a record by number, name or reference, start a
+ * new one, or run one of the app's own actions. Loaded lazily by `CommandMenu`.
  */
 export default function CommandMenuDialog({
   open,
   onOpenChange,
   user,
+  onSignOut,
 }: {
   readonly open: boolean;
   readonly onOpenChange: (open: boolean) => void;
   /** Only what this user's permissions open is listed. */
   readonly user: SessionUser;
+  readonly onSignOut: () => void;
 }) {
+  // The last form asked for stays mounted while it closes, so it can animate out.
+  const [creating, setCreating] = useState<CreateRequest | null>(null);
+  const [createOpen, setCreateOpen] = useState(false);
   return (
-    <CommandDialog
-      open={open}
-      onOpenChange={onOpenChange}
-      title="Jump to"
-      description="Search screens, and records by number, name or reference"
-      // Filtered and ordered in `command-search.ts`: cmdk's scorer matches scattered letters.
-      shouldFilter={false}
-      // Held from the top, so the input stays put as results change the height.
-      className="top-[10dvh] translate-y-0"
-    >
-      <CommandMenuBody user={user} onClose={() => onOpenChange(false)} />
-    </CommandDialog>
+    <>
+      <CommandDialog
+        open={open}
+        onOpenChange={onOpenChange}
+        title="Jump to"
+        description="Search screens, actions, and records by number, name or reference"
+        // Filtered and ordered in `command-search.ts`: cmdk's scorer matches scattered letters.
+        shouldFilter={false}
+        // Held from the top, so the input stays put as results change the height.
+        className="top-[10dvh] translate-y-0"
+      >
+        <CommandMenuBody
+          user={user}
+          onClose={() => onOpenChange(false)}
+          onCreate={(request) => {
+            setCreating(request);
+            setCreateOpen(true);
+          }}
+          onSignOut={onSignOut}
+        />
+      </CommandDialog>
+      {creating && (
+        <CreateDialog
+          id={creating.id}
+          customerCode={creating.customerCode}
+          open={createOpen}
+          onOpenChange={setCreateOpen}
+        />
+      )}
+    </>
   );
 }
