@@ -9,6 +9,18 @@ under `apps/web/src/routes/_staff/`.
   the page content on a floating white panel. The top bar (`app-header.tsx`) shows breadcrumbs
   derived from the URL, a ⌘K command menu and a theme toggle. New top-level screens go in
   `components/app/nav.ts`; the sidebar, command menu and breadcrumbs read it.
+- **Breadcrumbs and tab titles** come from one hook, `useBreadcrumbs` in
+  `components/app/breadcrumbs.tsx`: section › screen › record › sub-page, and the tab title is
+  the same trail most specific first ("Add lines · Order 12 · Sales orders · RL One"). Name a
+  new sub-page (`/orders/$orderNo/add-lines`) in its `subPageNames` table and a new record
+  param in `recordNouns`. A page that knows a better name than its URL once loaded (a part
+  number for `/stock/42`) renders `<CrumbLabel label={part.partNo} />`.
+- **Not found and errors**: an unknown address or a route that throws gets the router's
+  default `NotFoundPage` or `ErrorPage` (`components/app/route-fallbacks.tsx`), inside the
+  shell when signed in and standalone elsewhere; neither shows error text in production.
+  A record page whose id is malformed or names no record shows `RecordNotFound` (kind, id,
+  the list to go back to), and one whose query failed otherwise shows `LoadFailed` with a
+  retry; both are in `components/app/page.tsx`.
 - **Type**: Inter (UI) and JetBrains Mono (codes, order numbers). Page titles are 24px semibold
   with tight tracking; panel titles 14px semibold; table text 14px; secondary text muted.
 - **Colour**: neutral warm greys, ink-black primary buttons, and one brand colour, kraft amber

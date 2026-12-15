@@ -8,6 +8,7 @@ import {
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { ArrowLeftRightIcon, LinkIcon, PencilIcon } from "lucide-react";
 import { useState } from "react";
+import { CrumbLabel } from "@/components/app/breadcrumbs";
 import { type Column, DataTable } from "@/components/data-table";
 import { DetailList } from "@/components/detail-list";
 import { CustomerLink, JobLink } from "@/components/links";
@@ -114,6 +115,7 @@ function PartDetail({ id }: { id: number }) {
             description={part.description || undefined}
             actions={<PartActions part={part} />}
           >
+            <CrumbLabel label={part.partNo} />
             <Section title="Stock">
               <DetailList
                 items={[
