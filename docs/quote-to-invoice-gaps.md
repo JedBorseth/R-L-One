@@ -6,6 +6,44 @@ One's screens, and what has to be built. Checked on 2026-12-15 against `main` at
 `data/parity.json` tracks OrderlineBOX program by program. This page follows one job through
 the app instead, so it shows where the steps do not join up.
 
+## Status, 2026-12-15
+
+**The whole chain now runs on screen.** `apps/e2e/tests/quote-to-invoice.spec.ts` takes one new
+job from a new customer and quote through conversion, board PO, goods in, issue, bookings,
+stock, despatch and an issued invoice, with clicks and typing only. Setup a company does once
+(machines, quoting rates, board grades, a tax code) is made behind the scenes.
+
+Fixed by these pull requests:
+
+| PR | Gaps |
+| --- | --- |
+| #85 job lifecycle | 4.2, 4.4, 4.5, 4.6, 4.7 (by Reopen), 3.9, 5.7 (on the job page), `completeOperation` |
+| #86 spec editor | 2.1, and with it 1.3 |
+| #87 purchasing | 3.1, 3.2, 3.3, 3.5, 3.6, 3.7 (board lines), stock board on a manual PO (3.4 in part) |
+| #88 customer setup | 2.2, 2.3, 2.7 |
+| #90 production list, stock, tablet | 4.3, 4.9, 4.10, 5.3, 5.4 (a reason is asked for), 5.5, 5.6 |
+| #91 despatch and invoice | 5.1, 5.2, 2.4, 6.2, 6.4, 6.6, 6.8, and the on-stop warning before despatch |
+| #94 queues | the dashboard queues, 4.1, 4.8, 2.6, 3.8, credit status on the ready-to-ship list (6.7 in part) |
+| #95 quote conversion | 1.1, 1.2, 1.6, 1.8, 2.5 |
+| the whole-chain test | sales order lines link to their job; the invoice sheet shows the full Bill to address |
+
+Still open:
+
+- **Waiting on the owner:** QuickBooks (6.1, decision 1), freight (1.7, 6.5), US dollars (6.3),
+  trucks and loads (5.8), stock board reorder rules and reserving board (3.4), tax by
+  province, and the behaviour chosen for make-only lines (6.6, to check against OrderlineBOX).
+- **Not built yet:** kit components at conversion (1.4), several pieces on one spec (1.5),
+  drop-ship (5.9), returns (5.10), balances and statements (6.7), files on records, a record of
+  changes. Cancelling a job still leaves board allocated to it. Quantity changes on
+  back-to-back order lines do not reach the PO. Kit assembly still splits pallets evenly.
+- **Spec fields with no screen:** delivery address, contact, classification, trims, scores and
+  price unit (the spec editor covers the rest).
+- **Lists still capped at 500:** outstanding PO lines, lines ready to ship, and the stock
+  screen's part list.
+
+The tables below are the findings as they were checked on the day; the status above says which
+are closed.
+
 ## The short version
 
 **A job that starts as a quote cannot be run properly today.** The screens let you get to an
@@ -153,7 +191,8 @@ batches, manual invoices, credit notes and marking as posted are built.
 - **No record of changes.** Documents show who created them, not who changed them. This matters
   more once specs, bookings and invoices can be edited.
 - **No test of the whole chain.** The browser tests set up approved specs and routes behind the
-  scenes, which is why they pass while the steps do not join up.
+  scenes, which is why they pass while the steps do not join up. (Now covered by
+  `quote-to-invoice.spec.ts`; see Status.)
 
 ## What to build, in order
 
