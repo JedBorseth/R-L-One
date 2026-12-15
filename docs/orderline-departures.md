@@ -1502,6 +1502,40 @@ already on file keep the scores they were made with; the drawing follows the spe
 CAD always matches what the slotter is set to, and a docket whose glue tab joins a length panel
 says to check the spec. `blankOf`, `scoreLayout` (quoting geometry).
 
+## Styles follow FEFCO
+
+**OrderlineBOX** works a spec's blank out from its style's components and their element
+formulae (`PCKm003b`/`PCKm003c`: up to twelve elements per component, each a sum of factors of
+L, B, H, F and other elements plus an allowance), a formula set per style and flute.
+
+**RL One** gives a style the FEFCO family the quote engine lays out (`blank_layout`: 0201 RSC,
+0200 HSC, 0203 FOL, sleeve, tray, 5-panel wrap, pad, die cut) and works the blank and scores out
+from that and RL One's per-flute allowance chart (the quoting rates' `allow` table), the same
+geometry quotes use. A style keeps its components (up to five, with a quantity a box) and
+OrderlineBOX's three dimensions modes; no formula language is stored. A style with no layout,
+or with manual dimensions, has its blank keyed. FEFCO styles the engine does not draw (0204
+CSSC and others) have no layout until it does.
+
+Why: the owner decided (2026-12-15) that box styles follow FEFCO with RL One's allowance chart,
+with the glue tab on the smaller width panel ("Slotted blanks" above); one geometry for quotes
+and specs keeps a spec's blank equal to the quote's. Migration
+`20261230040000_styles_flutes_spec_costing.sql`; `seedSpecCosting`, `SpecCostingRepo.fillNew`.
+
+## Specs are costed on the quote engine
+
+**OrderlineBOX** costs a spec from its board's price per 1000 ft² band (in the supplier's
+currency at the spec's exchange rate), the route's machine labour and overhead rates
+(`WIPm002`), cost centre percentages, and a standard markup on cost (`stdmargin`).
+
+**RL One** costs a spec made without a quote on the quote engine (docs/quoting.md, "Costing a
+spec"): the board from the supplier price books (tiers, adders and upgrades, US$ books at the
+quoting FX), process cost from the quoting rates' machine rows that the route's machines map to,
+and the price from the engine's gross-profit margin, rounded as a quote's unit price. The machine
+rates on Setup › Machines and the cost centre on a route row are not used for costing.
+
+Why: rl-erp is the source of truth for prices, rates and formulas (owner, 2026-12-15), and a
+spec costed differently from the quote that won it would disagree with it.
+
 ## Die and plate locations come from the tooling register
 
 **OrderlineBOX** keeps a location (10 characters) on each spec's origination record

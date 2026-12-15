@@ -389,6 +389,34 @@ The hand-off to the order follows rl-erp's CONTRACT-10 round 22:
   over/under % (`overUnderPct`). Copy text pastes it into an email; Mark sent records when and by
   whom (`markOrderAcknowledgementSent`).
 
+### Costing a spec
+
+OrderlineBOX costs every spec from its style formula, board price bands and route
+(PCKt001). RL One costs a spec made without a quote the way it costs a quote
+(`SpecCostingRpcs`, `SpecCostingRepo`, `quoting/spec-costing.ts`, the spec page's Costing panel):
+
+- **Starting inputs** (`seedSpecCosting`). The style's FEFCO layout picks the box quote type
+  (`rsc`/`hsc`/`fol`/`sleeve` slotted with those flaps, `tray`, `wrap`, `pad`, `die_cut`); a
+  style with no layout or manual dimensions is costed as Specialty › Manual blank from the keyed
+  blank. Inside L × W × D, the glue flap, the number out and ordered sheet, the print colours and
+  the die come from the spec; the board from its grade text (`parseStockGrade`: grade, liner,
+  flute and wall), priced from its supplier's price book when it has one, else the cheapest; the
+  machines from the route steps whose machine a boxes rate row names; the columns from the
+  spec's quantity breaks. What it cannot read comes back as notes for staff to set.
+- **The form.** The dialog shows the quote type's own form (`QUOTE_TYPE_UI`): the board picker
+  with every grade, liner, upgrade and extra the active books offer, print, gluing difficulty,
+  extras, die and margin, with the live price table, all running the engine in the browser.
+- **Applying** (`costSpec`, an editable version only). The server runs the engine again and
+  writes the first column's blank, scores and glue flap (a style with manual dimensions keeps
+  its blank and scores; manual scores keeps its scores), and turns each column into a quantity
+  break: cost per 1000 = the engine's unit cost × 1000, price each = the engine's rounded unit
+  price, except a pinned price, which stays (its markup follows the new cost); a break's minimum
+  order value stays. The inputs are kept (`spec_costings`), reopen next time, and travel with a
+  new version or a copy.
+- **New specs.** `createSpec` with a style and no blank gets the blank and scores from the same
+  engine (`fillNew`), its glue flap from the flute when the style has a glue tab, and the style's
+  route rows whose conditions its design meets.
+
 ### Stock sheets
 
 Owner (rl-erp round 21): "Is there an option at quoting to see what our stock material list
