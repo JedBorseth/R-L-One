@@ -16,6 +16,12 @@ import {
   draftOf,
   termsOf,
 } from "@/components/delivery/delivery-terms";
+import {
+  LocationField,
+  LocationText,
+  locationOf,
+  locationText,
+} from "@/components/delivery/location-field";
 import { useAppForm } from "@/components/form";
 import { Button } from "@/components/ui/button";
 import {
@@ -91,6 +97,7 @@ const EditCustomerForm = Schema.Struct({
     ),
   ),
   delivery: DeliveryTermsDraftSchema,
+  location: LocationText,
   deliveryInstructions: Schema.String,
   notes: Schema.String,
 });
@@ -176,6 +183,7 @@ function EditCustomerFields({
       applyDeliveryCharge: customer.applyDeliveryCharge,
       itemPrefix: customer.itemPrefix ?? "",
       delivery: draftOf(customer),
+      location: locationText(customer.location),
       deliveryInstructions: customer.deliveryInstructions,
       notes: customer.notes,
     },
@@ -210,6 +218,7 @@ function EditCustomerFields({
         applyDeliveryCharge: value.applyDeliveryCharge,
         itemPrefix: value.itemPrefix.trim() === "" ? null : value.itemPrefix.trim().toUpperCase(),
         ...termsOf(value.delivery),
+        location: locationOf(value.location),
         deliveryInstructions: value.deliveryInstructions.trim(),
         notes: value.notes.trim(),
       });
@@ -409,6 +418,9 @@ function EditCustomerFields({
 
         <Section title="Delivery">
           <form.AppField name="delivery">{() => <DeliveryTermsField />}</form.AppField>
+          <form.AppField name="location">
+            {() => <LocationField label="Account address on the map" />}
+          </form.AppField>
           <form.AppField name="deliveryInstructions">
             {(f) => (
               <f.TextareaField

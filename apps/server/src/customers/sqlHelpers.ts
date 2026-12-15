@@ -14,7 +14,9 @@ const snake = (key: string) => key.replace(/[A-Z]/g, (c) => `_${c.toLowerCase()}
 
 /**
  * The given fields of a patch as `snake_case` columns, leaving out keys that are absent or
- * `undefined`, for `sql.insert` / `sql.update`. Domain field names map 1:1 to column names.
+ * `undefined`, for `sql.insert` / `sql.update`. Domain field names map 1:1 to column names,
+ * except a map `location` (`{ lat, lng }` or null), which is stored as `latitude` and
+ * `longitude`.
  */
 export const columnsOf = (
   patch: { readonly [key: string]: unknown },
@@ -22,7 +24,14 @@ export const columnsOf = (
 ): Record<string, unknown> => {
   const columns: Record<string, unknown> = {};
   for (const [key, value] of Object.entries(patch)) {
-    if (value !== undefined && !omit.includes(key)) columns[snake(key)] = value;
+    if (value === undefined || omit.includes(key)) continue;
+    if (key === "location") {
+      const point = value as { readonly lat: number; readonly lng: number } | null;
+      columns.latitude = point?.lat ?? null;
+      columns.longitude = point?.lng ?? null;
+    } else {
+      columns[snake(key)] = value;
+    }
   }
   return columns;
 };

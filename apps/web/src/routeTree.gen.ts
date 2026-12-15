@@ -76,6 +76,7 @@ import { Route as StaffSetupMachinesRouteImport } from './routes/_staff/setup/ma
 import { Route as StaffSetupMaterialsRouteImport } from './routes/_staff/setup/materials'
 import { Route as StaffSetupQuotingRatesRouteImport } from './routes/_staff/setup/quoting-rates'
 import { Route as StaffSetupSequencesRouteImport } from './routes/_staff/setup/sequences'
+import { Route as StaffSetupTransportRouteImport } from './routes/_staff/setup/transport'
 import { Route as StaffSetupUsersRouteImport } from './routes/_staff/setup/users'
 import { Route as StaffSpecsIndexRouteImport } from './routes/_staff/specs/index'
 import { Route as StaffSpecsSpecNoRouteImport } from './routes/_staff/specs/$specNo'
@@ -455,6 +456,11 @@ const StaffSetupSequencesRoute = StaffSetupSequencesRouteImport.update({
   path: '/setup/sequences',
   getParentRoute: () => StaffRoute,
 } as any)
+const StaffSetupTransportRoute = StaffSetupTransportRouteImport.update({
+  id: '/setup/transport',
+  path: '/setup/transport',
+  getParentRoute: () => StaffRoute,
+} as any)
 const StaffSetupUsersRoute = StaffSetupUsersRouteImport.update({
   id: '/setup/users',
   path: '/setup/users',
@@ -667,6 +673,7 @@ export interface FileRoutesByFullPath {
   '/setup/materials': typeof StaffSetupMaterialsRoute
   '/setup/quoting-rates': typeof StaffSetupQuotingRatesRoute
   '/setup/sequences': typeof StaffSetupSequencesRoute
+  '/setup/transport': typeof StaffSetupTransportRoute
   '/setup/users': typeof StaffSetupUsersRoute
   '/specs/$specNo': typeof StaffSpecsSpecNoRoute
   '/specs/by-size': typeof StaffSpecsBySizeRoute
@@ -764,6 +771,7 @@ export interface FileRoutesByTo {
   '/setup/materials': typeof StaffSetupMaterialsRoute
   '/setup/quoting-rates': typeof StaffSetupQuotingRatesRoute
   '/setup/sequences': typeof StaffSetupSequencesRoute
+  '/setup/transport': typeof StaffSetupTransportRoute
   '/setup/users': typeof StaffSetupUsersRoute
   '/specs/$specNo': typeof StaffSpecsSpecNoRoute
   '/specs/by-size': typeof StaffSpecsBySizeRoute
@@ -863,6 +871,7 @@ export interface FileRoutesById {
   '/_staff/setup/materials': typeof StaffSetupMaterialsRoute
   '/_staff/setup/quoting-rates': typeof StaffSetupQuotingRatesRoute
   '/_staff/setup/sequences': typeof StaffSetupSequencesRoute
+  '/_staff/setup/transport': typeof StaffSetupTransportRoute
   '/_staff/setup/users': typeof StaffSetupUsersRoute
   '/_staff/specs/$specNo': typeof StaffSpecsSpecNoRoute
   '/_staff/specs/by-size': typeof StaffSpecsBySizeRoute
@@ -962,6 +971,7 @@ export interface FileRouteTypes {
     | '/setup/materials'
     | '/setup/quoting-rates'
     | '/setup/sequences'
+    | '/setup/transport'
     | '/setup/users'
     | '/specs/$specNo'
     | '/specs/by-size'
@@ -1059,6 +1069,7 @@ export interface FileRouteTypes {
     | '/setup/materials'
     | '/setup/quoting-rates'
     | '/setup/sequences'
+    | '/setup/transport'
     | '/setup/users'
     | '/specs/$specNo'
     | '/specs/by-size'
@@ -1157,6 +1168,7 @@ export interface FileRouteTypes {
     | '/_staff/setup/materials'
     | '/_staff/setup/quoting-rates'
     | '/_staff/setup/sequences'
+    | '/_staff/setup/transport'
     | '/_staff/setup/users'
     | '/_staff/specs/$specNo'
     | '/_staff/specs/by-size'
@@ -1680,6 +1692,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof StaffSetupSequencesRouteImport
       parentRoute: typeof StaffRoute
     }
+    '/_staff/setup/transport': {
+      id: '/_staff/setup/transport'
+      path: '/setup/transport'
+      fullPath: '/setup/transport'
+      preLoaderRoute: typeof StaffSetupTransportRouteImport
+      parentRoute: typeof StaffRoute
+    }
     '/_staff/setup/users': {
       id: '/_staff/setup/users'
       path: '/setup/users'
@@ -1938,6 +1957,7 @@ interface StaffRouteChildren {
   StaffSetupMaterialsRoute: typeof StaffSetupMaterialsRoute
   StaffSetupQuotingRatesRoute: typeof StaffSetupQuotingRatesRoute
   StaffSetupSequencesRoute: typeof StaffSetupSequencesRoute
+  StaffSetupTransportRoute: typeof StaffSetupTransportRoute
   StaffSetupUsersRoute: typeof StaffSetupUsersRoute
   StaffSpecsSpecNoRoute: typeof StaffSpecsSpecNoRoute
   StaffSpecsBySizeRoute: typeof StaffSpecsBySizeRoute
@@ -2037,6 +2057,7 @@ const StaffRouteChildren: StaffRouteChildren = {
   StaffSetupMaterialsRoute: StaffSetupMaterialsRoute,
   StaffSetupQuotingRatesRoute: StaffSetupQuotingRatesRoute,
   StaffSetupSequencesRoute: StaffSetupSequencesRoute,
+  StaffSetupTransportRoute: StaffSetupTransportRoute,
   StaffSetupUsersRoute: StaffSetupUsersRoute,
   StaffSpecsSpecNoRoute: StaffSpecsSpecNoRoute,
   StaffSpecsBySizeRoute: StaffSpecsBySizeRoute,

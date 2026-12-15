@@ -1,0 +1,216 @@
+import {
+  Driver,
+  InvalidState,
+  NotFound,
+  type SaveDriverPayload,
+  type SaveTruckPayload,
+  TransportSettings,
+  Truck,
+  ValidationFailed,
+} from "@rl-one/domain";
+import * as Context from "effect/Context";
+import * as Effect from "effect/Effect";
+import * as Layer from "effect/Layer";
+import * as Schema from "effect/Schema";
+import * as SqlClient from "effect/sql/SqlClient";
+
+const decodeDrivers = Schema.decodeUnknownEffect(Schema.Array(Driver));
+const decodeTrucks = Schema.decodeUnknownEffect(Schema.Array(Truck));
+const decodeSettings = Schema.decodeUnknownEffect(Schema.Array(TransportSettings));
+
+const DRIVER_SELECT = `SELECT code, name, mobile, email, active FROM drivers`;
+const TRUCK_SELECT = `
+  SELECT t.code, t.name, t.floor_spots AS "floorSpots", t.max_weight_lb::float8 AS "maxWeightLb",
+         t.usual_driver_code AS "usualDriverCode", d.name AS "usualDriverName", t.notes, t.active
+  FROM trucks t LEFT JOIN drivers d ON d.code = t.usual_driver_code`;
+
+/** Drivers, trucks and trip timings (docs/transport.md). */
+export class TransportSetupRepo extends Context.Service<
+  TransportSetupRepo,
+  {
+    readonly listDrivers: (includeInactive: boolean) => Effect.Effect<ReadonlyArray<Driver>>;
+    readonly saveDriver: (input: SaveDriverPayload) => Effect.Effect<Driver, ValidationFailed>;
+    readonly setDriverActive: (
+      code: string,
+      active: boolean,
+    ) => Effect.Effect<Driver, NotFound | InvalidState>;
+    readonly listTrucks: (includeInactive: boolean) => Effect.Effect<ReadonlyArray<Truck>>;
+    readonly saveTruck: (input: SaveTruckPayload) => Effect.Effect<Truck, ValidationFailed>;
+    readonly setTruckActive: (code: string, active: boolean) => Effect.Effect<Truck, NotFound>;
+    readonly settings: Effect.Effect<TransportSettings>;
+    readonly updateSettings: (input: TransportSettings) => Effect.Effect<TransportSettings>;
+  }
+>()("rl-one/transport/TransportSetupRepo") {
+  static readonly layer = Layer.effect(
+    TransportSetupRepo,
+    Effect.gen(function* () {
+      const sql = yield* SqlClient.SqlClient;
+
+      const driver = (code: string) =>
+        sql`${sql.literal(DRIVER_SELECT)} WHERE code = ${code}`.pipe(
+          Effect.flatMap(decodeDrivers),
+          Effect.map((rows) => rows[0]),
+          Effect.orDie,
+        );
+      const truck = (code: string) =>
+        sql`${sql.literal(TRUCK_SELECT)} WHERE t.code = ${code}`.pipe(
+          Effect.flatMap(decodeTrucks),
+          Effect.map((rows) => rows[0]),
+          Effect.orDie,
+        );
+
+      const listDrivers = (includeInactive: boolean) =>
+        sql`
+          ${sql.literal(DRIVER_SELECT)}
+          WHERE ${includeInactive ? sql`true` : sql`active`}
+          ORDER BY active DESC, name, code
+        `.pipe(Effect.flatMap(decodeDrivers), Effect.orDie, Effect.withSpan("listDrivers"));
+
+      const saveDriver = Effect.fn("TransportSetupRepo.saveDriver")(function* (
+        input: SaveDriverPayload,
+      ) {
+        const name = input.name.trim();
+        if (name === "") return yield* new ValidationFailed({ message: "The driver needs a name" });
+        const email = input.email === undefined ? undefined : (input.email?.toLowerCase() ?? null);
+        if (email) {
+          const [other] = yield* sql`
+            SELECT code, name, mobile, email, active FROM drivers
+            WHERE email = ${email} AND code <> ${input.code}
+          `.pipe(Effect.flatMap(decodeDrivers), Effect.orDie);
+          if (other) {
+            return yield* new ValidationFailed({
+              message: `${email} already signs in as driver ${other.code} (${other.name})`,
+            });
+          }
+        }
+        yield* sql`
+          INSERT INTO drivers (code, name, mobile, email)
+          VALUES (${input.code}, ${name}, ${input.mobile?.trim() ?? ""}, ${email ?? null})
+          ON CONFLICT (code) DO UPDATE SET
+            name = excluded.name,
+            mobile = CASE WHEN ${input.mobile === undefined} THEN drivers.mobile
+                          ELSE excluded.mobile END,
+            email = CASE WHEN ${email === undefined} THEN drivers.email ELSE excluded.email END,
+            updated_at = now()
+        `.pipe(Effect.orDie);
+        return (yield* driver(input.code))!;
+      });
+
+      const setDriverActive = Effect.fn("TransportSetupRepo.setDriverActive")(function* (
+        code: string,
+        active: boolean,
+      ) {
+        const found = yield* driver(code);
+        if (!found) return yield* new NotFound({ entity: "Driver", key: code });
+        if (!active) {
+          const usual = yield* sql`
+            SELECT code, name, floor_spots AS "floorSpots", max_weight_lb::float8 AS "maxWeightLb",
+                   usual_driver_code AS "usualDriverCode", NULL AS "usualDriverName", notes, active
+            FROM trucks WHERE usual_driver_code = ${code} AND active
+            ORDER BY code
+          `.pipe(Effect.flatMap(decodeTrucks), Effect.orDie);
+          if (usual.length > 0) {
+            return yield* new InvalidState({
+              entity: "Driver",
+              key: code,
+              message: `${found.name} is the usual driver of ${usual.map((t) => t.name).join(", ")}: choose another driver for it first`,
+            });
+          }
+        }
+        yield* sql`UPDATE drivers SET active = ${active}, updated_at = now() WHERE code = ${code}`.pipe(
+          Effect.orDie,
+        );
+        return (yield* driver(code))!;
+      });
+
+      const listTrucks = (includeInactive: boolean) =>
+        sql`
+          ${sql.literal(TRUCK_SELECT)}
+          WHERE ${includeInactive ? sql`true` : sql`t.active`}
+          ORDER BY t.active DESC, t.name, t.code
+        `.pipe(Effect.flatMap(decodeTrucks), Effect.orDie, Effect.withSpan("listTrucks"));
+
+      const saveTruck = Effect.fn("TransportSetupRepo.saveTruck")(function* (
+        input: SaveTruckPayload,
+      ) {
+        const name = input.name.trim();
+        if (name === "") return yield* new ValidationFailed({ message: "The truck needs a name" });
+        if (input.usualDriverCode) {
+          const usual = yield* driver(input.usualDriverCode);
+          if (!usual?.active) {
+            return yield* new ValidationFailed({
+              message: `${input.usualDriverCode} is not an active driver`,
+            });
+          }
+        }
+        yield* sql`
+          INSERT INTO trucks (code, name, floor_spots, max_weight_lb, usual_driver_code, notes)
+          VALUES (${input.code}, ${name}, ${input.floorSpots}, ${input.maxWeightLb},
+                  ${input.usualDriverCode ?? null}, ${input.notes?.trim() ?? ""})
+          ON CONFLICT (code) DO UPDATE SET
+            name = excluded.name, floor_spots = excluded.floor_spots,
+            max_weight_lb = excluded.max_weight_lb,
+            usual_driver_code = CASE WHEN ${input.usualDriverCode === undefined}
+                                     THEN trucks.usual_driver_code
+                                     ELSE excluded.usual_driver_code END,
+            notes = CASE WHEN ${input.notes === undefined} THEN trucks.notes
+                         ELSE excluded.notes END,
+            updated_at = now()
+        `.pipe(Effect.orDie);
+        return (yield* truck(input.code))!;
+      });
+
+      const setTruckActive = Effect.fn("TransportSetupRepo.setTruckActive")(function* (
+        code: string,
+        active: boolean,
+      ) {
+        const rows = yield* sql`
+          UPDATE trucks SET active = ${active}, updated_at = now() WHERE code = ${code}
+          RETURNING code
+        `.pipe(Effect.orDie);
+        if (rows.length === 0) return yield* new NotFound({ entity: "Truck", key: code });
+        return (yield* truck(code))!;
+      });
+
+      const settings = sql`
+        SELECT CASE WHEN plant_lat IS NULL THEN NULL
+                    ELSE json_build_object('lat', plant_lat::float8, 'lng', plant_lng::float8)
+               END AS "plantLocation",
+               depart_at AS "departAt", average_kmh::float8 AS "averageKmh",
+               road_factor::float8 AS "roadFactor", stop_minutes AS "stopMinutes",
+               reload_minutes AS "reloadMinutes"
+        FROM transport_settings
+      `.pipe(
+        Effect.flatMap(decodeSettings),
+        Effect.map((rows) => rows[0]!),
+        Effect.orDie,
+        Effect.withSpan("TransportSetupRepo.settings"),
+      );
+
+      const updateSettings = Effect.fn("TransportSetupRepo.updateSettings")(function* (
+        input: TransportSettings,
+      ) {
+        yield* sql`
+          UPDATE transport_settings
+          SET plant_lat = ${input.plantLocation?.lat ?? null},
+              plant_lng = ${input.plantLocation?.lng ?? null},
+              depart_at = ${input.departAt}, average_kmh = ${input.averageKmh},
+              road_factor = ${input.roadFactor}, stop_minutes = ${input.stopMinutes},
+              reload_minutes = ${input.reloadMinutes}, updated_at = now()
+        `.pipe(Effect.orDie);
+        return yield* settings;
+      });
+
+      return TransportSetupRepo.of({
+        listDrivers,
+        saveDriver,
+        setDriverActive,
+        listTrucks,
+        saveTruck,
+        setTruckActive,
+        settings,
+        updateSettings,
+      });
+    }),
+  );
+}

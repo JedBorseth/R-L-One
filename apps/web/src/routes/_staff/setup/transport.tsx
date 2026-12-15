@@ -1,0 +1,204 @@
+import { useAtomSet } from "@effect/atom-react";
+import type { Driver, Truck } from "@rl-one/domain";
+import { createFileRoute } from "@tanstack/react-router";
+import * as Exit from "effect/Exit";
+import { PlusIcon } from "lucide-react";
+import { useState } from "react";
+import { toast } from "sonner";
+import { type Column, DataTable } from "@/components/data-table";
+import { CheckboxFilter, FilterBar } from "@/components/filters";
+import { Page, Section } from "@/components/page";
+import { QueryView } from "@/components/query-view";
+import {
+  DriverDialog,
+  type SetupTarget,
+  TransportSettingsForm,
+  TruckDialog,
+} from "@/components/setup/transport-dialogs";
+import { StatusBadge } from "@/components/status-badge";
+import { Button } from "@/components/ui/button";
+import { useAccess } from "@/lib/access";
+import { describeExit } from "@/lib/errors";
+import { qty, text } from "@/lib/format";
+import { boolean, searchParams } from "@/lib/search-params";
+import {
+  driversAtom,
+  setDriverActiveMutation,
+  setTruckActiveMutation,
+  transportKey,
+  transportSettingsAtom,
+  trucksAtom,
+} from "@/rpc/transport";
+
+const transportSearch = searchParams({ inactive: boolean });
+
+export const Route = createFileRoute("/_staff/setup/transport")({
+  validateSearch: transportSearch,
+  component: TransportSetupPage,
+});
+
+const truckColumns: ReadonlyArray<Column<Truck>> = [
+  { header: "Code", cell: (t) => <span className="font-mono">{t.code}</span> },
+  { header: "Name", cell: (t) => t.name },
+  { header: "Floor spots", cell: (t) => qty(t.floorSpots), numeric: true },
+  { header: "Max weight (lb)", cell: (t) => qty(t.maxWeightLb), numeric: true },
+  { header: "Usual driver", cell: (t) => text(t.usualDriverName) },
+  { header: "Status", cell: (t) => <StatusBadge status={t.active ? "live" : "inactive"} /> },
+];
+
+const driverColumns: ReadonlyArray<Column<Driver>> = [
+  { header: "Code", cell: (d) => <span className="font-mono">{d.code}</span> },
+  { header: "Name", cell: (d) => d.name },
+  {
+    header: "Mobile",
+    cell: (d) =>
+      d.mobile ? (
+        <a href={`tel:${d.mobile}`} className="tabular hover:underline">
+          {d.mobile}
+        </a>
+      ) : (
+        "—"
+      ),
+  },
+  { header: "Signs in as", cell: (d) => text(d.email) },
+  { header: "Status", cell: (d) => <StatusBadge status={d.active ? "live" : "inactive"} /> },
+];
+
+function TransportSetupPage() {
+  const search = Route.useSearch();
+  const navigate = Route.useNavigate();
+  const inactive = search.inactive ?? false;
+  const { canCall } = useAccess();
+  const canEdit = canCall("saveTruck");
+  const [truck, setTruck] = useState<SetupTarget<Truck> | null>(null);
+  const [driver, setDriver] = useState<SetupTarget<Driver> | null>(null);
+  const setTruckActive = useAtomSet(setTruckActiveMutation, { mode: "promiseExit" });
+  const setDriverActive = useAtomSet(setDriverActiveMutation, { mode: "promiseExit" });
+
+  const toggle = async (
+    kind: "truck" | "driver",
+    row: { readonly code: string; readonly name: string; readonly active: boolean },
+  ) => {
+    const payload = {
+      payload: { code: row.code, active: !row.active },
+      reactivityKeys: [transportKey],
+    };
+    const exit: Exit.Exit<unknown, unknown> =
+      kind === "truck" ? await setTruckActive(payload) : await setDriverActive(payload);
+    if (Exit.isSuccess(exit))
+      toast.success(`${row.name} ${row.active ? "retired" : "back in use"}`);
+    else toast.error(describeExit(exit) ?? "Could not change it");
+  };
+
+  const actions = <T extends { code: string; name: string; active: boolean }>(
+    kind: "truck" | "driver",
+    edit: (row: T) => void,
+  ): Column<T> => ({
+    header: "",
+    cell: (row) => (
+      <div className="flex justify-end gap-2">
+        <Button
+          variant="outline"
+          size="sm"
+          aria-label={`Edit ${row.code}`}
+          onClick={() => edit(row)}
+        >
+          Edit
+        </Button>
+        <Button
+          variant="ghost"
+          size="sm"
+          aria-label={`${row.active ? "Retire" : "Reinstate"} ${row.code}`}
+          onClick={() => void toggle(kind, row)}
+        >
+          {row.active ? "Retire" : "Reinstate"}
+        </Button>
+      </div>
+    ),
+  });
+
+  return (
+    <Page
+      title="Transport"
+      description="Trucks, drivers and how trips are timed. Trips are planned from despatches going on our own truck."
+    >
+      <TruckDialog target={truck} onOpenChange={(open) => !open && setTruck(null)} />
+      <DriverDialog target={driver} onOpenChange={(open) => !open && setDriver(null)} />
+      <FilterBar>
+        <CheckboxFilter
+          label="Include retired"
+          checked={inactive}
+          onChange={(value) =>
+            navigate({
+              search: (prev) => ({ ...prev, inactive: value || undefined }),
+              replace: true,
+            })
+          }
+        />
+      </FilterBar>
+      <Section
+        title="Trucks"
+        actions={
+          canEdit && (
+            <Button size="sm" className="h-8" onClick={() => setTruck({ kind: "new" })}>
+              <PlusIcon />
+              New truck
+            </Button>
+          )
+        }
+      >
+        <QueryView atom={trucksAtom(inactive)}>
+          {(rows) => (
+            <DataTable
+              rows={rows}
+              columns={
+                canEdit
+                  ? [
+                      ...truckColumns,
+                      actions<Truck>("truck", (row) => setTruck({ kind: "edit", row })),
+                    ]
+                  : truckColumns
+              }
+              rowKey={(t) => t.code}
+              empty="No trucks yet."
+            />
+          )}
+        </QueryView>
+      </Section>
+      <Section
+        title="Drivers"
+        actions={
+          canEdit && (
+            <Button size="sm" className="h-8" onClick={() => setDriver({ kind: "new" })}>
+              <PlusIcon />
+              New driver
+            </Button>
+          )
+        }
+      >
+        <QueryView atom={driversAtom(inactive)}>
+          {(rows) => (
+            <DataTable
+              rows={rows}
+              columns={
+                canEdit
+                  ? [
+                      ...driverColumns,
+                      actions<Driver>("driver", (row) => setDriver({ kind: "edit", row })),
+                    ]
+                  : driverColumns
+              }
+              rowKey={(d) => d.code}
+              empty="No drivers yet."
+            />
+          )}
+        </QueryView>
+      </Section>
+      <Section title="Trip settings">
+        <QueryView atom={transportSettingsAtom}>
+          {(settings) => <TransportSettingsForm settings={settings} canEdit={canEdit} />}
+        </QueryView>
+      </Section>
+    </Page>
+  );
+}

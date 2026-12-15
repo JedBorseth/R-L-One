@@ -12,10 +12,10 @@ staff screen), `e2e` (a browser test), `done` (browser-tested with no gaps left)
 | | Programs | Share of in scope |
 | --- | ---: | ---: |
 | In scope (not `wont-build`) | 161 of 192 | |
-| Has an API | 112 | 70% |
-| Has a screen | 111 | 69% |
-| Browser-tested | 108 | 67% |
-| Done | 31 | 19% |
+| Has an API | 114 | 71% |
+| Has a screen | 113 | 70% |
+| Browser-tested | 110 | 68% |
+| Done | 32 | 20% |
 
 Plans: `phase-1` 115, `later` 44, `open` 2, `wont-build` 31.
 
@@ -165,8 +165,8 @@ Plans: `phase-1` 115, `later` 44, `open` 2, `wont-build` 31.
 | Program | Menu label | Plan | Level | RPCs | Gaps / why |
 | --- | --- | --- | --- | ---: | --- |
 | `PCKm020` | Delivery Post Codes | `later` | `none` | 0 | Left for later: delivery post codes feed zone pricing, which waits on the freight decision (docs/quote-to-invoice-gaps.md, decision 2). The rest of transport is phase 1 (docs/transport.md). |
-| `PCKm025` | Maintain Drivers | `phase-1` | `none` | 0 |  |
-| `PCKm026` | Maintain Vehicles | `phase-1` | `none` | 0 |  |
+| `PCKm025` | Maintain Drivers | `phase-1` | `done` | 3 |  |
+| `PCKm026` | Maintain Vehicles | `phase-1` | `e2e` | 5 | Registration, vehicle type, height, gross weight, tail lift and rear loading are not kept, so a trip is not checked against a delivery address's restrictions (tail lift, short vehicle).; The pallet configuration (length x width x depth) is one number of floor spots; stacking is not counted. |
 | `PCKm027` | Maintain Zones | `phase-1` | `e2e` | 3 | The zone price unit (`priceUnit` attribute) is not checked against the unit codes (ValidateUnit/SERdsunits).; Zone prices are never charged on a despatch or invoice (left for later). |
 | `PCKe014` | Delivery Schedule | `phase-1` | `none` | 0 |  |
 | `PCKe016` | Delivery Schedule By Day | `phase-1` | `none` | 0 |  |

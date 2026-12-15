@@ -18,6 +18,12 @@ import {
 } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { toast } from "sonner";
+import {
+  LocationField,
+  LocationText,
+  locationOf,
+  locationText,
+} from "@/components/delivery/location-field";
 import { useAppForm } from "@/components/form";
 import { Button } from "@/components/ui/button";
 import {
@@ -72,6 +78,7 @@ const AddressForm = Schema.Struct({
   postcode: Schema.String,
   phone: Schema.String,
   taxCode: Schema.String,
+  location: LocationText,
   isDefault: Schema.Boolean,
   tradeDelivery: Schema.Boolean,
   trailer_40ft: Schema.Boolean,
@@ -93,6 +100,7 @@ const valuesOf = (a: DeliveryAddress | undefined): AddressForm => ({
   postcode: a?.postcode ?? "",
   phone: a?.phone ?? "",
   taxCode: a?.taxCode ?? CUSTOMERS_CODE,
+  location: locationText(a?.location ?? null),
   isDefault: a?.isDefault ?? false,
   tradeDelivery: a?.tradeDelivery ?? false,
   trailer_40ft: a?.deliveryRestrictions.includes("trailer_40ft") ?? false,
@@ -114,6 +122,7 @@ const fieldsOf = (value: AddressForm) => ({
   postcode: value.postcode.trim().toUpperCase(),
   phone: value.phone.trim(),
   taxCode: value.taxCode === CUSTOMERS_CODE ? null : value.taxCode,
+  location: locationOf(value.location),
   isDefault: value.isDefault,
   tradeDelivery: value.tradeDelivery,
   deliveryRestrictions: restrictions.filter((r) => value[r]),
@@ -294,6 +303,7 @@ function AddressFields({
           )}
         </form.AppField>
       </div>
+      <form.AppField name="location">{() => <LocationField />}</form.AppField>
       <fieldset className="grid gap-3">
         <legend className="mb-2 text-sm font-medium">Delivery restrictions</legend>
         <div className="grid gap-3 sm:grid-cols-2">

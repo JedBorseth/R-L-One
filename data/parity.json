@@ -2561,12 +2561,41 @@
     "PCKm025": {
       "area": "transport",
       "plan": "phase-1",
-      "notes": "The owner decided on 2026-12-15 to build transport in RL One, following the reference app rl-erp: trucks, trips with ordered stops and driver mode (docs/transport.md). Drivers come with transport stage 2 (docs/transport.md)."
+      "notes": "The owner decided on 2026-12-15 to build transport in RL One, following the reference app rl-erp: trucks, trips with ordered stops and driver mode (docs/transport.md). Drivers (code, name, mobile) are kept on Setup > Transport, with the work email they sign in to driver mode with; a driver is retired rather than deleted, and not while they are the usual driver of an active truck (docs/transport.md).",
+      "rpcs": [
+        "listDrivers",
+        "saveDriver",
+        "setDriverActive"
+      ],
+      "screens": [
+        "apps/web/src/routes/_staff/setup/transport.tsx"
+      ],
+      "e2e": [
+        "apps/e2e/tests/transport-setup.spec.ts"
+      ],
+      "gaps": []
     },
     "PCKm026": {
       "area": "transport",
       "plan": "phase-1",
-      "notes": "The owner decided on 2026-12-15 to build transport in RL One, following the reference app rl-erp: trucks, trips with ordered stops and driver mode (docs/transport.md). Trucks (floor spots, maximum weight, usual driver) come with transport stage 2 (docs/transport.md)."
+      "notes": "The owner decided on 2026-12-15 to build transport in RL One, following the reference app rl-erp: trucks, trips with ordered stops and driver mode (docs/transport.md). Trucks are kept on Setup > Transport with floor spots, maximum load weight (lb), the usual (default) driver and notes; \"unavailable\" is retiring the truck. The same page holds the trip settings: the plant on the map, when the first trip leaves, average speed, road factor, minutes per stop and to reload (docs/transport.md).",
+      "rpcs": [
+        "listTrucks",
+        "saveTruck",
+        "setTruckActive",
+        "getTransportSettings",
+        "updateTransportSettings"
+      ],
+      "screens": [
+        "apps/web/src/routes/_staff/setup/transport.tsx"
+      ],
+      "e2e": [
+        "apps/e2e/tests/transport-setup.spec.ts"
+      ],
+      "gaps": [
+        "Registration, vehicle type, height, gross weight, tail lift and rear loading are not kept, so a trip is not checked against a delivery address's restrictions (tail lift, short vehicle).",
+        "The pallet configuration (length x width x depth) is one number of floor spots; stacking is not counted."
+      ]
     },
     "PCKm027": {
       "area": "transport",

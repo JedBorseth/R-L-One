@@ -344,6 +344,19 @@ Old programs: `PCKt004`, `PCKt009`, `SOPe017`, `SOPe018`, `PCKm012`, `PCKe013`, 
 | `voidInvoice` | Void a pending manual invoice or credit note. |
 | `updatePendingInvoice` | Correct a pending invoice or manual invoice before it is issued: customer PO and notes, each line's price, tax code and PO; goods, tax and totals worked out again. |
 
+**Transport setup** (`TransportSetupRpcs`, [transport.md](transport.md))
+
+| RPC | What it does |
+| --- | --- |
+| `listDrivers` | Drivers, active ones unless asked for all. |
+| `saveDriver` | Add a driver or change one: name, mobile, the work email they sign in with. |
+| `setDriverActive` | Retire or reinstate a driver; not the usual driver of an active truck. |
+| `listTrucks` | Trucks with floor spots, maximum weight and usual driver. |
+| `saveTruck` | Add a truck or change one. |
+| `setTruckActive` | Retire or reinstate a truck. |
+| `getTransportSettings` | The plant's location and how trips are timed. |
+| `updateTransportSettings` | Change them. |
+
 ### Quoting: `QuoteRpcs`
 
 Costing worksheets per quote type, priced by the engine in `packages/domain/src/quoting`

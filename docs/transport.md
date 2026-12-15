@@ -10,7 +10,7 @@ RL One takes rl-erp's behaviour and decisions, not its data.
 It is built in four stages, each its own pull request:
 
 1. **Delivery terms** on the customer and the despatch. Done.
-2. **Trucks and drivers** as setup records.
+2. **Trucks and drivers** as setup records. Done.
 3. **Trips** with ordered stops built from despatches, a load check, Google Maps links, then
    the load planner.
 4. **Driver mode** on a phone: stops, signature, receiver, exception and photo, offline.
@@ -42,6 +42,33 @@ haulier (or one naming RL Packaging) is our truck.
 
 Code: `packages/domain/src/Delivery.ts` (schemas, labels, `deliveryWindowRange`, which the trip
 planner uses), `apps/web/src/components/delivery/delivery-terms.tsx` (the editor).
+
+## Trucks, drivers and trip settings
+
+Setup > Transport (`/setup/transport`, `setup.view` to see, `setup.edit` to change) keeps:
+
+- **Trucks**: a code, a name, **floor spots** (pallets on the floor; a 48×96 sheet pallet
+  takes two), the **maximum weight** in lb, the **usual driver** and notes. New trips on a
+  truck start with its usual driver (the owner asked for this after walking a delivery end
+  to end in rl-erp). OrderlineBOX's vehicle also has a registration, height, gross weight,
+  tail lift and rear loading; RL One leaves them out until trips are checked against
+  delivery restrictions.
+- **Drivers**: a code, a name, a mobile and the **work email** they sign in with, so driver
+  mode can show them their own trips. An email belongs to one driver.
+- **Trip settings**: where the plant is, when the first trip leaves (07:30), average speed
+  (50 km/h), road factor (1.3: road km per straight-line km), minutes at each stop (20) and
+  minutes to reload between trips (20). The defaults are rl-erp's.
+
+Trucks and drivers are retired, not deleted. A driver who is the usual driver of an active
+truck can't be retired until the truck has another. Anyone signed in can read the lists,
+because trips need them.
+
+**Locations.** The account's own address and each delivery address can be put on the map by
+pasting a Google Maps link (the pin in a place link wins over the map's centre) or typing
+"lat, lng". RL One calls no map service: there is no API key, and distances are straight
+lines times the road factor, labelled "estimated". `packages/domain/src/Geo.ts` parses
+locations and builds Google Maps directions links: one stop, or a whole trip split into legs
+of at most nine waypoints.
 
 ## Decisions still open
 
