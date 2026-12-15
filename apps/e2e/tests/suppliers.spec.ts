@@ -235,5 +235,5 @@ test("maintains a supplier's contacts, addresses, buyer and terms on screen", as
 
 test("explains an unknown supplier code", async ({ page }) => {
   await page.goto("/suppliers/ZZNOSUCH1");
-  await expect(page.getByText("Supplier ZZNOSUCH1 not found")).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByText("Supplier ZZNOSUCH1 doesn't exist")).toBeVisible({ timeout: 30_000 });
 });
