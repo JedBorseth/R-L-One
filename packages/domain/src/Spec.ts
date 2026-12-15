@@ -460,6 +460,46 @@ const ArchiveCutOff = {
 // ---------------------------------------------------------------------------------------
 // Samples
 
+/**
+ * A document attached to a spec (OrderlineBOX PCKt001g): artwork, a drawing, the customer's
+ * spec sheet. RL One keeps where it is (a link) rather than the file. The job sheet lists the
+ * ones marked to remind staff of them there.
+ */
+export class SpecDocument extends Schema.Class<SpecDocument>("SpecDocument")({
+  id: RowId,
+  specNo: ItemNo,
+  reference: Schema.String,
+  /** Where the document is: a web or file-share link; empty when not recorded. */
+  url: Schema.String,
+  notes: Schema.String,
+  /** The job sheet lists it. */
+  remindOnJobSheet: Schema.Boolean,
+  /** The order acknowledgement should remind staff of it (kept; not printed yet). */
+  remindOnAcknowledgement: Schema.Boolean,
+  createdAt: Schema.Date,
+}) {}
+
+const SpecDocumentFields = {
+  reference: Schema.String.pipe(
+    Schema.check(Schema.isNonEmpty()),
+    Schema.check(Schema.isMaxLength(60)),
+  ),
+  url: Schema.optionalKey(Schema.String.pipe(Schema.check(Schema.isMaxLength(500)))),
+  notes: Schema.optionalKey(Schema.String),
+  remindOnJobSheet: Schema.optionalKey(Schema.Boolean),
+  remindOnAcknowledgement: Schema.optionalKey(Schema.Boolean),
+};
+
+export const AddSpecDocumentInput = Schema.Struct({ specNo: ItemNo, ...SpecDocumentFields });
+export type AddSpecDocumentInput = typeof AddSpecDocumentInput.Type;
+
+export const UpdateSpecDocumentInput = Schema.Struct({
+  id: RowId,
+  ...SpecDocumentFields,
+  reference: Schema.optionalKey(SpecDocumentFields.reference),
+});
+export type UpdateSpecDocumentInput = typeof UpdateSpecDocumentInput.Type;
+
 export const SpecSampleStatus = Schema.Literals(specSampleStatuses);
 export type SpecSampleStatus = typeof SpecSampleStatus.Type;
 
@@ -725,6 +765,27 @@ export class SpecRpcs extends RpcGroup.make(
   Rpc.make("listSpecEvents", {
     payload: { specNo: ItemNo },
     success: Schema.Array(SpecEvent),
+    error: NotFound,
+  }),
+
+  /** Documents attached to the spec (PCKt001g), oldest first. */
+  Rpc.make("listSpecDocuments", {
+    payload: { specNo: ItemNo },
+    success: Schema.Array(SpecDocument),
+    error: NotFound,
+  }),
+  Rpc.make("addSpecDocument", {
+    payload: AddSpecDocumentInput,
+    success: SpecDocument,
+    error: Schema.Union([NotFound, ValidationFailed]),
+  }),
+  Rpc.make("updateSpecDocument", {
+    payload: UpdateSpecDocumentInput,
+    success: SpecDocument,
+    error: Schema.Union([NotFound, ValidationFailed]),
+  }),
+  Rpc.make("removeSpecDocument", {
+    payload: { id: RowId },
     error: NotFound,
   }),
 

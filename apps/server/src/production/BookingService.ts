@@ -1,4 +1,6 @@
 import {
+  BatchBookingResult,
+  type BookProductionBatchInput,
   type BookProductionInput,
   type BookToStockInput,
   type CorrectBookingInput,
@@ -141,6 +143,13 @@ export class BookingService extends Context.Service<
       NotFound | InvalidState | ValidationFailed | UnknownReference,
       CurrentUser
     >;
+    /**
+     * Batch bookings (PCKt033): each line booked on its own, as `book` books one, so a refused
+     * line says why and the others still book.
+     */
+    readonly bookBatch: (
+      input: BookProductionBatchInput,
+    ) => Effect.Effect<ReadonlyArray<BatchBookingResult>, never, CurrentUser>;
     /**
      * Locks the operation and its job, and fails when production could not be booked on it:
      * the job or operation is closed, or its board has not been issued. For the shop-floor
@@ -410,6 +419,37 @@ export class BookingService extends Context.Service<
           Effect.catchTag("SchemaError", Effect.die),
         );
         return yield* readBooking(id);
+      });
+
+      const bookBatch = Effect.fn("BookingService.bookBatch")(function* (
+        input: BookProductionBatchInput,
+      ) {
+        const results: Array<BatchBookingResult> = [];
+        for (const [index, line] of input.bookings.entries()) {
+          const result = yield* book(line).pipe(
+            Effect.map(
+              (booking) =>
+                new BatchBookingResult({
+                  index,
+                  operationId: line.operationId,
+                  booking,
+                  error: null,
+                }),
+            ),
+            Effect.catch((error) =>
+              Effect.succeed(
+                new BatchBookingResult({
+                  index,
+                  operationId: line.operationId,
+                  booking: null,
+                  error: refusalText(error),
+                }),
+              ),
+            ),
+          );
+          results.push(result);
+        }
+        return results;
       });
 
       const correct = Effect.fn("BookingService.correct")(function* (input: CorrectBookingInput) {
@@ -775,6 +815,7 @@ export class BookingService extends Context.Service<
 
       return BookingService.of({
         book,
+        bookBatch,
         requireBookable,
         correct,
         list,
@@ -785,3 +826,28 @@ export class BookingService extends Context.Service<
     }),
   );
 }
+
+const entityWords: Record<string, string> = {
+  WorksOrder: "job",
+  JobOperation: "operation",
+  ProductionBooking: "booking",
+};
+
+/** A refused booking in words, for a batch line. */
+export const refusalText = (
+  error: NotFound | InvalidState | ValidationFailed | UnknownReference,
+): string => {
+  switch (error._tag) {
+    case "NotFound":
+      return `${entityWords[error.entity] ?? error.entity} ${error.key} was not found`;
+    case "InvalidState":
+      return `${entityWords[error.entity] ?? error.entity} ${error.key}: ${error.message}`;
+    case "ValidationFailed":
+      return error.message;
+    case "UnknownReference":
+      return `"${error.value}" is not a known ${error.field
+        .replace(/Code$/, "")
+        .replace(/([a-z])([A-Z])/g, "$1 $2")
+        .toLowerCase()}`;
+  }
+};

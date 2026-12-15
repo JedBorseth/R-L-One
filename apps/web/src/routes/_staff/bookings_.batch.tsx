@@ -1,0 +1,435 @@
+import { useAtomSet, useAtomValue } from "@effect/atom-react";
+import type { BookProductionInput, IsoDate, ReferenceCode } from "@rl-one/domain";
+import { MAX_BATCH_BOOKINGS } from "@rl-one/domain";
+import { createFileRoute, Link } from "@tanstack/react-router";
+import * as Exit from "effect/Exit";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
+import { ArrowLeftIcon, ListPlusIcon, PlusIcon, XIcon } from "lucide-react";
+import { useState } from "react";
+import { toast } from "sonner";
+import { Page, PageHeader, Panel } from "@/components/app/page";
+import { JobLink } from "@/components/links";
+import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
+import { useAccess } from "@/lib/access";
+import { describeExit } from "@/lib/errors";
+import { qty, todayIso } from "@/lib/format";
+import {
+  bookProductionBatchAtom,
+  fetchMachineJobsAtom,
+  fetchWorksOrderAtom,
+  operatorsAtom,
+  productionKey,
+} from "@/rpc/production";
+
+/**
+ * Batch production bookings (OrderlineBOX PCKt033): many bookings on one screen, any job and
+ * machine. Lines are added from a machine's outstanding jobs or by job number; each line that
+ * has a quantity or hours is booked on its own with every rule a single booking has, so a
+ * refused line stays on the screen with the reason and the rest are booked.
+ */
+export const Route = createFileRoute("/_staff/bookings_/batch")({
+  component: BatchBookingsPage,
+});
+
+/** One line of the batch: an operation and what to book on it. Numbers are as typed. */
+interface Line {
+  readonly operationId: number;
+  readonly woNo: number;
+  readonly seq: number;
+  readonly machineCode: string;
+  readonly item: string;
+  readonly remainingQty: number;
+  readonly good: string;
+  readonly scrap: string;
+  readonly setup: string;
+  readonly run: string;
+  readonly down: string;
+  /** Empty: the batch's operator. */
+  readonly operatorCode: string;
+  readonly complete: boolean;
+  /** Why the server refused it last time. */
+  readonly error: string | null;
+}
+
+const blankLine = {
+  good: "",
+  scrap: "",
+  setup: "",
+  run: "",
+  down: "",
+  operatorCode: "",
+  complete: false,
+  error: null,
+} as const;
+
+/** A typed number, or undefined when blank; NaN when it is not a number. */
+const numberOf = (text: string) => (text.trim() === "" ? undefined : Number(text));
+const isFilled = (l: Line) => [l.good, l.scrap, l.setup, l.run, l.down].some((t) => t.trim());
+const badNumber = (l: Line) =>
+  [l.good, l.scrap, l.setup, l.run, l.down].some((t) => {
+    const n = numberOf(t);
+    return n !== undefined && (!Number.isFinite(n) || n < 0);
+  });
+
+const DEFAULT = "__batch";
+
+function BatchBookingsPage() {
+  const { canCall } = useAccess();
+  const operators = AsyncResult.getOrElse(
+    useAtomValue(operatorsAtom),
+    (): ReadonlyArray<ReferenceCode> => [],
+  );
+  const fetchMachine = useAtomSet(fetchMachineJobsAtom, { mode: "promiseExit" });
+  const fetchJob = useAtomSet(fetchWorksOrderAtom, { mode: "promiseExit" });
+  const book = useAtomSet(bookProductionBatchAtom, { mode: "promiseExit" });
+  const [lines, setLines] = useState<ReadonlyArray<Line>>([]);
+  const [machine, setMachine] = useState("");
+  const [through, setThrough] = useState(todayIso());
+  const [jobNo, setJobNo] = useState("");
+  const [operator, setOperator] = useState("");
+  const [busy, setBusy] = useState(false);
+  const canBook = canCall("bookProductionBatch");
+
+  /** Adds lines for operations not already in the batch. */
+  const addLines = (next: ReadonlyArray<Omit<Line, keyof typeof blankLine>>) => {
+    const have = new Set(lines.map((l) => l.operationId));
+    const fresh = next.filter((l) => !have.has(l.operationId));
+    setLines([...lines, ...fresh.map((l) => ({ ...l, ...blankLine }))]);
+    return fresh.length;
+  };
+
+  const addMachine = async () => {
+    const code = machine.trim().toUpperCase();
+    if (!/^[A-Z0-9]{1,6}$/.test(code)) {
+      toast.error("Enter a machine code");
+      return;
+    }
+    const exit = await fetchMachine({
+      payload: { machineCode: code, through: through as IsoDate },
+    });
+    if (Exit.isFailure(exit)) {
+      toast.error(`Couldn't read ${code}'s jobs`, { description: describeExit(exit) ?? undefined });
+      return;
+    }
+    const added = addLines(
+      exit.value
+        .filter((j) => j.bookable)
+        .map((j) => ({
+          operationId: j.operationId,
+          woNo: j.woNo,
+          seq: j.seq,
+          machineCode: j.machineCode,
+          item: [j.partNo, j.customerName].filter(Boolean).join(" · "),
+          remainingQty: j.remainingQty,
+        })),
+    );
+    toast.success(
+      added === 0
+        ? `Nothing more to add from ${code}`
+        : `Added ${added} line${added === 1 ? "" : "s"} from ${code}`,
+    );
+  };
+
+  const addJob = async () => {
+    const woNo = Number(jobNo.trim());
+    if (!Number.isInteger(woNo) || woNo <= 0) {
+      toast.error("Enter a job number");
+      return;
+    }
+    const exit = await fetchJob({ payload: { woNo } });
+    if (Exit.isFailure(exit)) {
+      toast.error(`Couldn't open job ${woNo}`, { description: describeExit(exit) ?? undefined });
+      return;
+    }
+    const job = exit.value;
+    const added = addLines(
+      job.operations
+        .filter((o) => o.completedAt === null && o.outsideProcessCode === null)
+        .map((o) => ({
+          operationId: o.id,
+          woNo: job.woNo,
+          seq: o.seq,
+          machineCode: o.machineCode,
+          item: [job.partNo, job.customerName].filter(Boolean).join(" · "),
+          remainingQty: Math.max(0, o.plannedQty - o.bookedQty),
+        })),
+    );
+    if (added === 0) toast.info(`Job ${woNo} has no open steps to add`);
+    else setJobNo("");
+  };
+
+  const change = (operationId: number, patch: Partial<Line>) =>
+    setLines((rows) =>
+      rows.map((l) => (l.operationId === operationId ? { ...l, ...patch, error: null } : l)),
+    );
+
+  const filled = lines.filter(isFilled);
+  const missingOperator = filled.some((l) => !l.operatorCode && !operator);
+  const invalid = filled.some(badNumber);
+
+  const submit = async () => {
+    const bookings: Array<BookProductionInput> = filled.map((l) => ({
+      operationId: l.operationId,
+      goodQty: numberOf(l.good) ?? 0,
+      operatorCode: l.operatorCode || operator,
+      ...(numberOf(l.scrap) !== undefined ? { scrapQty: numberOf(l.scrap)! } : {}),
+      ...(numberOf(l.setup) !== undefined ? { setupHours: numberOf(l.setup)! } : {}),
+      ...(numberOf(l.run) !== undefined ? { runHours: numberOf(l.run)! } : {}),
+      ...(numberOf(l.down) !== undefined ? { downHours: numberOf(l.down)! } : {}),
+      ...(l.complete ? { completeOperation: true } : {}),
+    }));
+    const [first, ...rest] = bookings;
+    if (first === undefined) return;
+    setBusy(true);
+    const exit = await book({
+      payload: { bookings: [first, ...rest] },
+      reactivityKeys: [productionKey],
+    });
+    setBusy(false);
+    if (Exit.isFailure(exit)) {
+      toast.error("Couldn't book the batch", { description: describeExit(exit) ?? undefined });
+      return;
+    }
+    const byOperation = new Map(exit.value.map((r) => [filled[r.index]!.operationId, r] as const));
+    // Booked lines leave the batch; refused ones stay with the reason.
+    setLines((rows) =>
+      rows.flatMap((l) => {
+        const result = byOperation.get(l.operationId);
+        if (!result) return [l];
+        return result.booking ? [] : [{ ...l, error: result.error }];
+      }),
+    );
+    const booked = exit.value.filter((r) => r.booking).length;
+    const refused = exit.value.length - booked;
+    if (refused === 0) toast.success(`Booked ${booked} line${booked === 1 ? "" : "s"}`);
+    else {
+      toast.warning(`Booked ${booked}, ${refused} refused`, {
+        description: "The refused lines are still on the screen with the reason.",
+      });
+    }
+  };
+
+  const operatorItems = operators.map((o) => (
+    <SelectItem key={o.code} value={o.code}>
+      {o.description || o.code}
+    </SelectItem>
+  ));
+
+  return (
+    <Page width="full">
+      <PageHeader
+        title="Batch bookings"
+        description="Book good, scrap and time on many jobs at once. Each line is booked on its own with the same rules as a single booking."
+        actions={
+          <Button variant="outline" size="sm" asChild>
+            <Link to="/bookings">
+              <ArrowLeftIcon />
+              Bookings
+            </Link>
+          </Button>
+        }
+      />
+      <Panel title="Add lines">
+        <div className="flex flex-wrap items-end gap-4">
+          <div className="grid gap-1.5">
+            <Label htmlFor="batch-machine">Machine</Label>
+            <Input
+              id="batch-machine"
+              className="w-28"
+              autoComplete="off"
+              value={machine}
+              onChange={(e) => setMachine(e.target.value.toUpperCase())}
+              onKeyDown={(e) => e.key === "Enter" && void addMachine()}
+            />
+          </div>
+          <div className="grid gap-1.5">
+            <Label htmlFor="batch-through">Planned through</Label>
+            <Input
+              id="batch-through"
+              type="date"
+              className="w-40"
+              value={through}
+              onChange={(e) => setThrough(e.target.value || todayIso())}
+            />
+          </div>
+          <Button variant="outline" onClick={() => void addMachine()}>
+            <ListPlusIcon />
+            Add its jobs
+          </Button>
+          <div className="grid gap-1.5">
+            <Label htmlFor="batch-job">Job no.</Label>
+            <Input
+              id="batch-job"
+              className="w-32"
+              inputMode="numeric"
+              autoComplete="off"
+              value={jobNo}
+              onChange={(e) => setJobNo(e.target.value)}
+              onKeyDown={(e) => e.key === "Enter" && void addJob()}
+            />
+          </div>
+          <Button variant="outline" onClick={() => void addJob()}>
+            <PlusIcon />
+            Add job
+          </Button>
+          <div className="ml-auto grid gap-1.5">
+            <Label htmlFor="batch-operator">Operator</Label>
+            <Select value={operator} onValueChange={setOperator}>
+              <SelectTrigger id="batch-operator" className="w-48">
+                <SelectValue placeholder="Who ran it" />
+              </SelectTrigger>
+              <SelectContent>{operatorItems}</SelectContent>
+            </Select>
+          </div>
+        </div>
+      </Panel>
+      <Panel
+        title="Lines"
+        description={
+          lines.length === 0
+            ? "Add a machine's jobs or a job by number."
+            : `${filled.length} of ${lines.length} line${lines.length === 1 ? "" : "s"} to book; lines left blank are skipped.`
+        }
+        action={
+          <Button
+            disabled={
+              !canBook ||
+              busy ||
+              filled.length === 0 ||
+              filled.length > MAX_BATCH_BOOKINGS ||
+              missingOperator ||
+              invalid
+            }
+            onClick={() => void submit()}
+          >
+            {busy
+              ? "Booking…"
+              : `Book ${filled.length || ""} line${filled.length === 1 ? "" : "s"}`}
+          </Button>
+        }
+      >
+        {(missingOperator || invalid) && (
+          <p role="alert" className="text-critical-ink mb-3 text-sm">
+            {missingOperator
+              ? "Choose the operator for the batch, or on each line."
+              : "Quantities and hours must be numbers, 0 or more."}
+          </p>
+        )}
+        {lines.length > 0 && (
+          <Table aria-label="Batch lines">
+            <TableHeader>
+              <TableRow>
+                <TableHead>Job</TableHead>
+                <TableHead className="text-right">Seq</TableHead>
+                <TableHead>Machine</TableHead>
+                <TableHead>Item</TableHead>
+                <TableHead className="text-right">Left</TableHead>
+                <TableHead>Good</TableHead>
+                <TableHead>Scrap</TableHead>
+                <TableHead>Setup h</TableHead>
+                <TableHead>Run h</TableHead>
+                <TableHead>Down h</TableHead>
+                <TableHead>Operator</TableHead>
+                <TableHead>Complete</TableHead>
+                <TableHead />
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {lines.map((l) => {
+                const name = `job ${l.woNo} step ${l.seq}`;
+                const cell = (field: "good" | "scrap" | "setup" | "run" | "down", what: string) => (
+                  <TableCell>
+                    <Input
+                      aria-label={`${what}, ${name}`}
+                      className="h-8 w-20"
+                      inputMode="decimal"
+                      autoComplete="off"
+                      value={l[field]}
+                      onChange={(e) => change(l.operationId, { [field]: e.target.value })}
+                    />
+                  </TableCell>
+                );
+                return (
+                  <TableRow key={l.operationId} data-line={l.operationId}>
+                    <TableCell>
+                      <JobLink woNo={l.woNo} />
+                    </TableCell>
+                    <TableCell className="text-right tabular-nums">{l.seq}</TableCell>
+                    <TableCell>{l.machineCode}</TableCell>
+                    <TableCell className="max-w-56">
+                      <span className="block truncate">{l.item}</span>
+                      {l.error && (
+                        <span role="alert" className="text-critical-ink block text-xs">
+                          {l.error}
+                        </span>
+                      )}
+                    </TableCell>
+                    <TableCell className="text-right tabular-nums">{qty(l.remainingQty)}</TableCell>
+                    {cell("good", "Good")}
+                    {cell("scrap", "Scrap")}
+                    {cell("setup", "Setup hours")}
+                    {cell("run", "Run hours")}
+                    {cell("down", "Down hours")}
+                    <TableCell>
+                      <Select
+                        value={l.operatorCode || DEFAULT}
+                        onValueChange={(v) =>
+                          change(l.operationId, { operatorCode: v === DEFAULT ? "" : v })
+                        }
+                      >
+                        <SelectTrigger aria-label={`Operator, ${name}`} className="h-8 w-36">
+                          <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value={DEFAULT}>Batch's operator</SelectItem>
+                          {operatorItems}
+                        </SelectContent>
+                      </Select>
+                    </TableCell>
+                    <TableCell>
+                      <Checkbox
+                        aria-label={`Complete, ${name}`}
+                        checked={l.complete}
+                        onCheckedChange={(v) => change(l.operationId, { complete: v === true })}
+                      />
+                    </TableCell>
+                    <TableCell>
+                      <Button
+                        variant="ghost"
+                        size="icon"
+                        aria-label={`Remove ${name}`}
+                        onClick={() =>
+                          setLines((rows) => rows.filter((r) => r.operationId !== l.operationId))
+                        }
+                      >
+                        <XIcon />
+                      </Button>
+                    </TableCell>
+                  </TableRow>
+                );
+              })}
+            </TableBody>
+          </Table>
+        )}
+      </Panel>
+    </Page>
+  );
+}

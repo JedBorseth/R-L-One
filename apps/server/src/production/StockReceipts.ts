@@ -1,9 +1,11 @@
 import {
+  type AmendJobReceiptInput,
   type CurrentUser,
   InvalidState,
   type JobReceipt,
   NotFound,
   type ReverseJobReceiptInput,
+  ValidationFailed,
 } from "@rl-one/domain";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
@@ -22,6 +24,15 @@ const ReceiptLock = Schema.Struct({
   reversalOf: Schema.NullOr(Schema.Int),
   reversed: Schema.Boolean,
   isKit: Schema.Boolean,
+  amendsId: Schema.NullOr(Schema.Int),
+  /** Amendments made to it. */
+  amendments: Schema.Int,
+  /** The receipt with its amendments. */
+  netQuantity: Schema.Number,
+  jobStatus: Schema.String,
+  partId: Schema.Int,
+  /** The job's stock is held for its order line or kit, not free. */
+  allocates: Schema.Boolean,
 });
 const decodeReceiptLocks = Schema.decodeUnknownEffect(Schema.Array(ReceiptLock));
 
@@ -37,6 +48,16 @@ const ReceiptPallet = Schema.Struct({
 const decodeReceiptPallets = Schema.decodeUnknownEffect(Schema.Array(ReceiptPallet));
 const decodeIds = Schema.decodeUnknownEffect(Schema.Array(Schema.Struct({ id: Schema.Int })));
 
+/** A pallet a receipt made, as an amendment reads it. */
+const AmendPallet = Schema.Struct({
+  id: Schema.Int,
+  quantity: Schema.Number,
+  locationCode: Schema.String,
+  palletTypeCode: Schema.NullOr(Schema.String),
+  despatched: Schema.Boolean,
+});
+const decodeAmendPallets = Schema.decodeUnknownEffect(Schema.Array(AmendPallet));
+
 /** Float tolerance for quantities stored with 2 decimals. */
 const EPSILON = 0.000_001;
 
@@ -51,6 +72,9 @@ export class StockReceipts extends Context.Service<
     readonly reverse: (
       input: ReverseJobReceiptInput,
     ) => Effect.Effect<JobReceipt, NotFound | InvalidState, CurrentUser>;
+    readonly amend: (
+      input: AmendJobReceiptInput,
+    ) => Effect.Effect<JobReceipt, NotFound | InvalidState | ValidationFailed, CurrentUser>;
   }
 >()("rl-one/production/StockReceipts") {
   static readonly layer = Layer.effect(
@@ -66,25 +90,48 @@ export class StockReceipts extends Context.Service<
           Effect.orDie,
         );
 
+      /** Locks a receipt and its job. */
+      const lockReceipt = Effect.fn("StockReceipts.lockReceipt")(function* (receiptId: number) {
+        const [receipt] = yield* sql`
+          SELECT r.id, r.wo_no AS "woNo", r.quantity::float8 AS quantity,
+                 r.unit_cost::float8 AS "unitCost", r.reversal_of AS "reversalOf",
+                 EXISTS (SELECT 1 FROM job_receipts rr WHERE rr.reversal_of = r.id) AS reversed,
+                 EXISTS (SELECT 1 FROM kit_job_components k WHERE k.kit_wo_no = r.wo_no)
+                   AS "isKit",
+                 r.amends_id AS "amendsId",
+                 (SELECT count(*) FROM job_receipts ra WHERE ra.amends_id = r.id)::int
+                   AS amendments,
+                 (r.quantity + coalesce((SELECT sum(ra.quantity) FROM job_receipts ra
+                                         WHERE ra.amends_id = r.id), 0))::float8
+                   AS "netQuantity",
+                 w.status AS "jobStatus", w.part_id AS "partId",
+                 (w.sales_order_line_id IS NOT NULL
+                  OR EXISTS (SELECT 1 FROM works_orders kw
+                             WHERE kw.wo_no = w.kit_wo_no
+                               AND kw.status IN ('open', 'in_progress'))) AS allocates
+          FROM job_receipts r JOIN works_orders w ON w.wo_no = r.wo_no
+          WHERE r.id = ${receiptId}
+          FOR UPDATE OF r, w
+        `.pipe(Effect.flatMap(decodeReceiptLocks));
+        if (!receipt) {
+          return yield* new NotFound({ entity: "JobReceipt", key: String(receiptId) });
+        }
+        return receipt;
+      });
+
       const reverse = Effect.fn("StockReceipts.reverse")(function* (input: ReverseJobReceiptInput) {
         const id = yield* Effect.gen(function* () {
-          const [receipt] = yield* sql`
-            SELECT r.id, r.wo_no AS "woNo", r.quantity::float8 AS quantity,
-                   r.unit_cost::float8 AS "unitCost", r.reversal_of AS "reversalOf",
-                   EXISTS (SELECT 1 FROM job_receipts rr WHERE rr.reversal_of = r.id) AS reversed,
-                   EXISTS (SELECT 1 FROM kit_job_components k WHERE k.kit_wo_no = r.wo_no)
-                     AS "isKit"
-            FROM job_receipts r JOIN works_orders w ON w.wo_no = r.wo_no
-            WHERE r.id = ${input.receiptId}
-            FOR UPDATE OF r, w
-          `.pipe(Effect.flatMap(decodeReceiptLocks));
-          if (!receipt) {
-            return yield* new NotFound({ entity: "JobReceipt", key: String(input.receiptId) });
-          }
+          const receipt = yield* lockReceipt(input.receiptId);
           const refuse = (message: string) =>
             new InvalidState({ entity: "JobReceipt", key: String(receipt.id), message });
           if (receipt.reversalOf !== null) {
             return yield* refuse(`it reverses receipt ${receipt.reversalOf}; it can't be reversed`);
+          }
+          if (receipt.amendsId !== null) {
+            return yield* refuse(`it amends receipt ${receipt.amendsId}; amend that receipt`);
+          }
+          if (receipt.amendments > 0) {
+            return yield* refuse("the receipt has been amended; amend it to 0 to take it all back");
           }
           if (receipt.reversed) return yield* refuse("the receipt is already reversed");
           if (receipt.isKit) {
@@ -154,7 +201,116 @@ export class StockReceipts extends Context.Service<
         return yield* read(id);
       });
 
-      return StockReceipts.of({ reverse });
+      /**
+       * Changes what a receipt put into stock, its stock with it (OrderlineBOX's amend of a BTS
+       * booking): less is taken back off its pallets from the first on, more goes on its last
+       * pallet still in stock. Despatched pallets are left alone.
+       */
+      const amend = Effect.fn("StockReceipts.amend")(function* (input: AmendJobReceiptInput) {
+        const id = yield* Effect.gen(function* () {
+          const receipt = yield* lockReceipt(input.receiptId);
+          const refuse = (message: string) =>
+            new InvalidState({ entity: "JobReceipt", key: String(receipt.id), message });
+          if (receipt.reversalOf !== null) {
+            return yield* refuse(`it reverses receipt ${receipt.reversalOf}; it can't be amended`);
+          }
+          if (receipt.amendsId !== null) {
+            return yield* refuse(`it amends receipt ${receipt.amendsId}; amend that receipt`);
+          }
+          if (receipt.reversed) return yield* refuse("the receipt is reversed");
+          if (receipt.isKit) {
+            return yield* refuse("a kit's receipt also used its components; adjust the stock");
+          }
+          if (receipt.jobStatus === "cancelled") return yield* refuse("the job is cancelled");
+          const change = Math.round((input.quantity - receipt.netQuantity) * 100) / 100;
+          if (Math.abs(change) <= EPSILON) {
+            return yield* new ValidationFailed({
+              message: `the receipt already put ${receipt.netQuantity} into stock`,
+            });
+          }
+
+          const pallets = yield* sql`
+            SELECT pl.id, pl.quantity::float8 AS quantity, pl.location_code AS "locationCode",
+                   pl.pallet_type_code AS "palletTypeCode",
+                   EXISTS (SELECT 1 FROM despatch_pallets dp WHERE dp.pallet_id = pl.id)
+                     AS despatched
+            FROM pallets pl WHERE pl.source_job_receipt_id = ${receipt.id}
+            ORDER BY pl.id
+            FOR UPDATE OF pl
+          `.pipe(Effect.flatMap(decodeAmendPallets));
+          const inStock = pallets.filter((p) => !p.despatched && p.quantity > EPSILON);
+          const [amendment] = yield* sql`
+            INSERT INTO job_receipts ${sql.insert({
+              wo_no: receipt.woNo,
+              quantity: change,
+              unit_cost: receipt.unitCost,
+              received_at: new Date(),
+              reason: input.reason.trim(),
+              amends_id: receipt.id,
+              created_by: yield* actorId,
+            })}
+            RETURNING id
+          `.pipe(Effect.flatMap(decodeIds));
+          const reference = `${receiptReference(receipt.woNo, receipt.id)} amended`;
+          const reasonText = input.reason.trim();
+          if (change < 0) {
+            const available = inStock.reduce((sum, p) => sum + p.quantity, 0);
+            if (available + EPSILON < -change) {
+              return yield* refuse(
+                `its pallets hold ${available} still in stock, less than the ${-change} to take back; put the stock right on the stock screens`,
+              );
+            }
+            let left = -change;
+            for (const pallet of inStock) {
+              if (left <= EPSILON) break;
+              const quantity = Math.min(left, pallet.quantity);
+              yield* ledger.take({
+                type: "production_receipt",
+                palletId: pallet.id,
+                quantity,
+                reference,
+                reasonText,
+              });
+              left = Math.round((left - quantity) * 100) / 100;
+            }
+          } else {
+            const last = inStock.at(-1);
+            if (last) {
+              yield* ledger.addToPallet({
+                type: "production_receipt",
+                palletId: last.id,
+                quantity: change,
+                reference,
+                reasonText,
+              });
+            } else {
+              const first = pallets[0];
+              yield* ledger.receive({
+                type: "production_receipt",
+                partId: receipt.partId,
+                quantity: change,
+                unitCost: receipt.unitCost,
+                worksOrderNo: receipt.allocates ? receipt.woNo : null,
+                palletTypeCode: first?.palletTypeCode ?? null,
+                locationCode: first?.locationCode,
+                sourceJobReceiptId: receipt.id,
+                reference,
+                reasonText,
+              });
+            }
+          }
+          return amendment!.id;
+        }).pipe(
+          sql.withTransaction,
+          Effect.catchTag("SqlError", Effect.die),
+          Effect.catchTag("SchemaError", Effect.die),
+          // The pallets are locked and were checked to hold what is taken.
+          Effect.catchTag("InsufficientStock", Effect.die),
+        );
+        return yield* read(id);
+      });
+
+      return StockReceipts.of({ reverse, amend });
     }),
   );
 }

@@ -307,6 +307,15 @@ export class JobSheetRepo extends Context.Service<
           ORDER BY pl.id
         `.pipe(Effect.orDie);
 
+        // Documents on the job's spec marked to remind staff on the job sheet (PCKt001g).
+        const documents = yield* sql`
+          SELECT d.reference, d.url, d.notes
+          FROM spec_documents d
+          JOIN spec_versions v ON v.spec_id = d.spec_id
+          WHERE v.id = ${versionId} AND d.remind_on_job_sheet
+          ORDER BY d.id
+        `.pipe(Effect.orDie);
+
         const numberUp = Math.max(1, facts.numberOutDeckle * facts.numberOutChop);
         // Blanks a box takes: its style's first component quantity (2 for a two-piece box).
         const piecesPerBox = Math.max(1, facts.piecesPerBox);
@@ -396,6 +405,7 @@ export class JobSheetRepo extends Context.Service<
             : null,
           operations: operations.map(({ capabilities: _c, ...op }) => op),
           pallets,
+          documents,
         }).pipe(Effect.orDie);
       });
 

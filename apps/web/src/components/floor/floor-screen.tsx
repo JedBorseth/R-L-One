@@ -234,6 +234,8 @@ function MachineBody({
   const [pane, setPane] = useState<"queue" | "running" | FloorJob | NothingToRun>(() =>
     machine.timer ? "running" : "queue",
   );
+  // Which running timer the controls show when multi-op steps are timed together.
+  const [focusId, setFocusId] = useState<number | null>(null);
   const [starting, setStarting] = useState<TimerKind | null>(null);
   const [downtime, setDowntime] = useState<FloorJob | null>(null);
   const [busy, setBusy] = useState(false);
@@ -241,20 +243,35 @@ function MachineBody({
   // After an action the screen still shows the old state until it has been fetched again.
   const [changedAt, setChangedAt] = useState(0);
   const locked = fetchedAt < changedAt;
-  const { timer } = machine;
+  const timers = machine.timers;
+  const timer = timers.find((t) => t.id === focusId) ?? timers[0] ?? null;
+  const timedJob =
+    timer === null
+      ? null
+      : (machine.timedJobs.find((j) => j.operationId === timer.operationId) ?? null);
   // The list is fresher than the job as it was opened; a job nobody planned is not in it.
   const done = typeof pane === "object" && "nothingToRun" in pane ? pane : null;
   const job =
     pane === "queue" || (typeof pane === "object" && "nothingToRun" in pane)
       ? null
       : pane === "running"
-        ? machine.timedJob
-        : ([machine.timedJob, ...machine.jobs, ...machine.upcoming].find(
-            (j) => j?.operationId === pane.operationId,
+        ? timedJob
+        : ([...machine.timedJobs, ...machine.jobs, ...machine.upcoming].find(
+            (j) => j.operationId === pane.operationId,
           ) ?? pane);
+  // A multi-op step can be timed beside the multi-op steps already running (WIPm003).
+  const startsBeside =
+    job !== null &&
+    timers.length > 0 &&
+    job.multiOp &&
+    timers.every((t) => t.multiOp && t.operationId !== job.operationId);
   const openJob = (next: FloorJob) => {
     setError(null);
-    setPane(next.operationId === timer?.operationId ? "running" : next);
+    const running = timers.find((t) => t.operationId === next.operationId);
+    if (running) {
+      setFocusId(running.id);
+      setPane("running");
+    } else setPane(next);
   };
   // Another job starts from its top.
   const scroller = useRef<HTMLDivElement>(null);
@@ -265,7 +282,9 @@ function MachineBody({
 
   /** Opens a job by its number, running or not. The reason when it can't. */
   const openNumber = async (woNo: number): Promise<string | null> => {
-    if (timer?.woNo === woNo) {
+    const running = timers.find((t) => t.woNo === woNo);
+    if (running) {
+      setFocusId(running.id);
       setPane("running");
       return null;
     }
@@ -324,6 +343,7 @@ function MachineBody({
       return;
     }
     setDowntime(null);
+    setFocusId(exit.value.id);
     setPane("running");
     setChangedAt(Date.now());
   };
@@ -347,12 +367,24 @@ function MachineBody({
               {error}
             </Alert>
           )}
+          {(timers.length > 1 || startsBeside) && (
+            <TimedTogether
+              timers={timers}
+              focusedId={timer?.id ?? null}
+              onShow={(id) => {
+                setFocusId(id);
+                setPane("running");
+              }}
+            />
+          )}
           {job ? (
             <JobView
               key={job.operationId}
               job={job}
               today={machine.today}
-              runningWoNo={timer && timer.operationId !== job.operationId ? timer.woNo : null}
+              runningWoNo={
+                timer && timer.operationId !== job.operationId && !startsBeside ? timer.woNo : null
+              }
               onBack={() => setPane("queue")}
               onShowRunning={() => setPane("running")}
             />
@@ -367,20 +399,21 @@ function MachineBody({
             <JobQueue machine={machine} onOpen={openJob} onFind={openNumber} />
           )}
         </div>
-        {timer ? (
+        {timer && !startsBeside ? (
           <RunningRail
             key={timer.id}
             timer={timer}
-            job={machine.timedJob}
+            job={timedJob}
             fetchedAt={fetchedAt}
             locked={locked}
             onChanged={(left) => {
               setChangedAt(Date.now());
               setStarting(null);
               setError(null);
+              setFocusId(null);
               // Stay on the job while there is more of it to do here.
               if (left) void afterFinishing(timer.woNo);
-              else setPane(machine.timedJob ?? "queue");
+              else setPane(timedJob ?? "queue");
             }}
           />
         ) : (
@@ -407,5 +440,40 @@ function MachineBody({
         )}
       </div>
     </BoardStatusProvider>
+  );
+}
+
+/**
+ * The multi-op steps timed together on the machine (WIPm003): one button each, to show its
+ * clock and controls.
+ */
+function TimedTogether({
+  timers,
+  focusedId,
+  onShow,
+}: {
+  readonly timers: ReadonlyArray<FloorMachine["timers"][number]>;
+  readonly focusedId: number | null;
+  readonly onShow: (id: number) => void;
+}) {
+  return (
+    <section
+      aria-label="Timed together"
+      className="bg-info-soft text-info-ink flex flex-wrap items-center gap-3 rounded-2xl px-4 py-2 text-lg font-medium"
+    >
+      <span>Timed on this machine (multi-op):</span>
+      {timers.map((t) => (
+        <Button
+          key={t.id}
+          variant={t.id === focusedId ? "default" : "outline"}
+          className={cn(bigButton, "h-14 px-5")}
+          aria-pressed={t.id === focusedId}
+          onClick={() => onShow(t.id)}
+        >
+          Job <span className="font-mono">{t.woNo}</span>
+          <span className="text-base font-normal opacity-80">{t.kind}</span>
+        </Button>
+      ))}
+    </section>
   );
 }

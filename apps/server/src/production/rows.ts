@@ -130,6 +130,9 @@ export const RECEIPT_COLUMNS = `
     AS "palletIds",
   r.reversal_of AS "reversalOf",
   EXISTS (SELECT 1 FROM job_receipts rr WHERE rr.reversal_of = r.id) AS reversed,
+  r.amends_id AS "amendsId",
+  (r.quantity + coalesce((SELECT sum(ra.quantity) FROM job_receipts ra
+                          WHERE ra.amends_id = r.id), 0))::float8 AS "netQuantity",
   r.idempotency_key AS "idempotencyKey", r.created_at AS "createdAt"`;
 
 export const ISSUE_COLUMNS = `

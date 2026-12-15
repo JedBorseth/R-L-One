@@ -2,7 +2,10 @@ import {
   type JobFit,
   type JobMisfit,
   jobMisfits,
+  keptAlternates,
   type Machine,
+  type SheetSize,
+  sheetOnMachine,
   type WorksOrder,
 } from "@rl-one/domain";
 import { resourceOf } from "@/components/planning/model";
@@ -26,6 +29,11 @@ export const jobFitOf = (job: WorksOrder): JobFit => ({
       : { length16ths: job.panelLength16ths, width16ths: job.panelWidth16ths },
   quantity: job.quantity,
   numberUp: job.numberUp,
+  blanks:
+    job.blanksWidth16ths === null || job.blanksLength16ths === null
+      ? null
+      : { width16ths: job.blanksWidth16ths, length16ths: job.blanksLength16ths },
+  tooling: { crossScoreLines: job.crossScoreLines, numberOutDeckle: job.numberOutDeckle },
 });
 
 /**
@@ -36,6 +44,8 @@ export const misfitSentence = (
   machineCode: string,
   fit: JobFit,
   misfits: ReadonlyArray<JobMisfit>,
+  /** With it, a sheet the machine trims is described with its trim. */
+  machine?: Machine,
 ): string => {
   const sheetWords: Array<string> = [];
   const others: Array<string> = [];
@@ -65,11 +75,24 @@ export const misfitSentence = (
           `It runs less board than ${machineCode}'s ${formatInteger(m.limitFt2)} ft² minimum.`,
         );
         break;
+      case "tools":
+        others.push(`It needs ${m.needed} scoring tools; ${machineCode} takes ${m.limitCount}.`);
+        break;
+      case "knives":
+        others.push(`It needs ${m.needed} knives; ${machineCode} takes ${m.limitCount}.`);
+        break;
     }
   }
+  const size = (s: SheetSize) => `${inches(s.width16ths)} × ${inches(s.length16ths)}`;
+  const fed = machine ? sheetOnMachine(machine, fit) : fit.sheet;
+  const trimmed =
+    fed !== null &&
+    (fit.sheet === null ||
+      fed.width16ths !== fit.sheet.width16ths ||
+      fed.length16ths !== fit.sheet.length16ths);
   const sheet =
     sheetWords.length > 0
-      ? `The ${fit.sheet ? `${inches(fit.sheet.width16ths)} × ${inches(fit.sheet.length16ths)} ` : ""}sheet is ${sheetWords.join(", ")} for ${machineCode}.`
+      ? `The ${fit.sheet ? `${size(fit.sheet)} ` : ""}sheet${trimmed ? ` (${size(fed)} with ${machineCode}'s trim)` : ""} is ${sheetWords.join(", ")} for ${machineCode}.`
       : null;
   return [sheet, ...others].filter((t) => t !== null).join(" ");
 };
@@ -86,17 +109,26 @@ export function fittingMachines(
 ): ReadonlyArray<Machine> {
   const byCode = new Map(machines.map((m) => [m.code, m]));
   const resource = resourceOf(machineCode, byCode);
-  const opCode = operationCode ?? byCode.get(machineCode)?.operationCode ?? null;
-  return machines
+  const current = byCode.get(machineCode);
+  const opCode = operationCode ?? current?.operationCode ?? null;
+  const fits = (m: Machine | undefined): m is Machine =>
+    m?.active === true && m.code !== machineCode && jobMisfits(m, fit).length === 0;
+  // Its kept alternates first (WIPm002a), in their order, then the ones worked out.
+  const kept = current
+    ? keptAlternates(current, fit.sheet?.width16ths ?? null)
+        .map((code) => byCode.get(code))
+        .filter(fits)
+    : [];
+  const worked = machines
     .filter(
       (m) =>
-        m.active &&
-        m.code !== machineCode &&
+        fits(m) &&
+        !kept.includes(m) &&
         (resourceOf(m.code, byCode) === resource ||
-          (opCode !== null && m.operationCode === opCode)) &&
-        jobMisfits(m, fit).length === 0,
+          (opCode !== null && m.operationCode === opCode)),
     )
     .sort((a, b) => a.code.localeCompare(b.code));
+  return [...kept, ...worked];
 }
 
 /** How a job sits on a machine: what is outside its limits, and where else it fits. */

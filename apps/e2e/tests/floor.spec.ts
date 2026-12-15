@@ -423,3 +423,47 @@ test("leaves a step whose time is entered by hand to the office", async ({ page,
   ).toBeVisible();
   await expect(page.getByRole("button", { name: /Start run/ })).toHaveCount(0);
 });
+
+test("times multi-op steps beside each other on one machine", async ({ page, request }) => {
+  const first = await floorJob(request);
+  const second = await floorJob(request);
+  // Both jobs' steps carry a multi-op operation code (WIPm003) on the first job's machine.
+  const operationCode = `ZZMO${first.code.slice(-4)}`;
+  await rpc(request, "upsertReferenceCode", {
+    kind: "operation_code",
+    code: operationCode,
+    description: `ZZ Multi ${first.code}`,
+    attributes: { multiOp: true },
+  });
+  await rpc(request, "updateJobOperation", {
+    operationId: first.operationId,
+    operationCode,
+  });
+  await rpc(request, "updateJobOperation", {
+    operationId: second.operationId,
+    machineCode: first.machineCode,
+    operationCode,
+  });
+  const machineCode = first.machineCode;
+  for (const job of [first, second]) {
+    await rpc(request, "startTimer", {
+      machineCode,
+      operationId: job.operationId,
+      kind: "run",
+      operatorCode: first.operatorCode,
+    });
+  }
+
+  await page.goto(`/floor?machine=${machineCode}`);
+  const together = page.getByRole("region", { name: "Timed together" });
+  await expect(together).toContainText("Timed on this machine (multi-op):");
+  await expect(
+    together.getByRole("button", { name: new RegExp(`Job ${first.woNo}`) }),
+  ).toHaveAttribute("aria-pressed", "true");
+  await together.getByRole("button", { name: new RegExp(`Job ${second.woNo}`) }).click();
+  await expect(
+    together.getByRole("button", { name: new RegExp(`Job ${second.woNo}`) }),
+  ).toHaveAttribute("aria-pressed", "true");
+  const timers = await rpc<ReadonlyArray<Timer>>(request, "runningTimers", null);
+  expect(timers.filter((t) => t.machineCode === machineCode)).toHaveLength(2);
+});

@@ -14,7 +14,7 @@ import { Button } from "@/components/ui/button";
 import { useAccess } from "@/lib/access";
 import { formatInteger, formatMoney, formatNumber } from "@/lib/format";
 import { cn } from "@/lib/utils";
-import { ReverseReceiptDialog } from "./reverse-receipt-dialog";
+import { AmendReceiptDialog, ReverseReceiptDialog } from "./reverse-receipt-dialog";
 
 const dateTime = new Intl.DateTimeFormat("en-CA", {
   month: "short",
@@ -388,7 +388,11 @@ export function PalletsTable({
 
 const receiptHelper = createDataTableColumns<JobReceipt>();
 /** With or without the unit cost column (null for users without `costs.view`). */
-const receiptColumnsFor = (showCost: boolean, onReverse: ((r: JobReceipt) => void) | null) =>
+const receiptColumnsFor = (
+  showCost: boolean,
+  onReverse: ((r: JobReceipt) => void) | null,
+  onAmend: ((r: JobReceipt) => void) | null,
+) =>
   receiptHelper.columns([
     receiptHelper.accessor((r) => r.receivedAt.getTime(), {
       id: "receivedAt",
@@ -406,6 +410,14 @@ const receiptColumnsFor = (showCost: boolean, onReverse: ((r: JobReceipt) => voi
           )}
         >
           {formatInteger(getValue())}
+          {row.original.amendsId === null &&
+            row.original.reversalOf === null &&
+            row.original.netQuantity !== getValue() && (
+              <span className="text-muted-foreground font-normal">
+                {" "}
+                → {formatInteger(row.original.netQuantity)}
+              </span>
+            )}
         </span>
       ),
       meta: { label: "Quantity", align: "right" },
@@ -442,19 +454,20 @@ const receiptColumnsFor = (showCost: boolean, onReverse: ((r: JobReceipt) => voi
         return (
           <span className="flex max-w-72 items-center gap-1.5">
             {r.reversalOf !== null && <StatusBadge tone="serious">Reversal</StatusBadge>}
+            {r.amendsId !== null && <StatusBadge tone="info">Amends #{r.amendsId}</StatusBadge>}
             {r.reversed && <StatusBadge tone="neutral">Reversed</StatusBadge>}
             {r.reversalOf === null && r.reason.trim() !== "" && (
               <StatusBadge tone="warning">Reason given</StatusBadge>
             )}
             <span className="text-muted-foreground truncate" title={text || undefined}>
-              {text || (r.reversalOf === null && !r.reversed ? "—" : "")}
+              {text || (r.reversalOf === null && r.amendsId === null && !r.reversed ? "—" : "")}
             </span>
           </span>
         );
       },
       meta: { label: "Notes" },
     }),
-    ...(onReverse
+    ...(onReverse || onAmend
       ? [
           receiptHelper.display({
             id: "actions",
@@ -462,18 +475,43 @@ const receiptColumnsFor = (showCost: boolean, onReverse: ((r: JobReceipt) => voi
             cell: ({ row }) => {
               const r = row.original;
               // A kit's receipt (it names a crew) also used up its components.
-              if (r.reversalOf !== null || r.reversed || r.operatorCode !== null) return null;
+              if (
+                r.reversalOf !== null ||
+                r.amendsId !== null ||
+                r.reversed ||
+                r.operatorCode !== null
+              ) {
+                return null;
+              }
+              // An amended receipt is put right by amending it again (to 0 for all of it).
+              const amended = r.netQuantity !== r.quantity;
               return (
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  className="h-7"
-                  onClick={() => onReverse(r)}
-                  aria-label={`Reverse receipt of ${formatInteger(r.quantity)}`}
-                >
-                  <Undo2Icon />
-                  Reverse
-                </Button>
+                <span className="flex justify-end gap-1">
+                  {onAmend && (
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      className="h-7"
+                      onClick={() => onAmend(r)}
+                      aria-label={`Amend receipt of ${formatInteger(r.quantity)}`}
+                    >
+                      <PencilIcon />
+                      Amend
+                    </Button>
+                  )}
+                  {onReverse && !amended && (
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      className="h-7"
+                      onClick={() => onReverse(r)}
+                      aria-label={`Reverse receipt of ${formatInteger(r.quantity)}`}
+                    >
+                      <Undo2Icon />
+                      Reverse
+                    </Button>
+                  )}
+                </span>
               );
             },
             meta: { label: "Actions", align: "right" },
@@ -492,11 +530,14 @@ export function ReceiptsTable({
 }) {
   const { can, canCall } = useAccess();
   const [reversing, setReversing] = useState<JobReceipt | null>(null);
+  const [amending, setAmending] = useState<JobReceipt | null>(null);
   const canReverse = canCall("reverseJobReceipt");
+  const canAmend = canCall("amendJobReceipt");
   const showCost = can("costs.view");
   const columns = useMemo(
-    () => receiptColumnsFor(showCost, canReverse ? setReversing : null),
-    [showCost, canReverse],
+    () =>
+      receiptColumnsFor(showCost, canReverse ? setReversing : null, canAmend ? setAmending : null),
+    [showCost, canReverse, canAmend],
   );
   const table = useDataTable({
     data: rows,
@@ -512,6 +553,11 @@ export function ReceiptsTable({
         receipt={reversing}
         woNo={woNo ?? reversing?.woNo ?? 0}
         onOpenChange={(open) => !open && setReversing(null)}
+      />
+      <AmendReceiptDialog
+        receipt={amending}
+        woNo={woNo ?? amending?.woNo ?? 0}
+        onOpenChange={(open) => !open && setAmending(null)}
       />
     </>
   );

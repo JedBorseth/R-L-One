@@ -12,6 +12,7 @@ import {
   InvalidState,
   type IsoDate,
   Machine,
+  type MachineAlternate,
   type MachineCapability,
   Material,
   NotFound,
@@ -805,7 +806,13 @@ export class EstimatingRepo extends Context.Service<
                extra_operators_length_16ths AS "extraOperatorsLength16ths",
                day_start AS "dayStart", max_tools AS "maxTools", max_knives AS "maxKnives",
                max_reverse_tools AS "maxReverseTools", min_board_ft2::float8 AS "minBoardFt2",
-               max_order_qty AS "maxOrderQty"
+               max_order_qty AS "maxOrderQty",
+               coalesce((SELECT json_agg(json_build_object(
+                                  'machineCode', a.alternate_code,
+                                  'minSheetWidth16ths', a.min_width_16ths,
+                                  'maxSheetWidth16ths', a.max_width_16ths) ORDER BY a.position)
+                         FROM machine_alternates a WHERE a.machine_code = machines.code),
+                        '[]'::json) AS alternates
         FROM machines
       `;
 
@@ -860,20 +867,60 @@ export class EstimatingRepo extends Context.Service<
             });
           }
         }
+        const alternates = input.alternates;
+        if (alternates !== undefined) {
+          const seen = new Set<string>();
+          for (const alt of alternates) {
+            if (alt.machineCode === code) {
+              return yield* new ValidationFailed({
+                message: "A machine cannot be its own alternate",
+              });
+            }
+            if (seen.has(alt.machineCode)) {
+              return yield* new ValidationFailed({
+                message: `${alt.machineCode} is listed twice as an alternate`,
+              });
+            }
+            seen.add(alt.machineCode);
+            const { minSheetWidth16ths: min, maxSheetWidth16ths: max } = alt;
+            if (min != null && max != null && min > max) {
+              return yield* new ValidationFailed({
+                message: `The smallest board width for ${alt.machineCode} is larger than the largest`,
+              });
+            }
+            yield* getMachine(alt.machineCode);
+          }
+        }
         const patch = toColumns(input, machineColumns);
         if (input.capabilities) patch.capabilities = [...new Set(input.capabilities)];
-        return patch;
+        return { patch, alternates };
       });
+
+      /** Replaces a machine's kept alternates. */
+      const saveAlternates = (code: string, alternates: ReadonlyArray<MachineAlternate>) =>
+        Effect.gen(function* () {
+          yield* sql`DELETE FROM machine_alternates WHERE machine_code = ${code}`;
+          for (const [i, alt] of alternates.entries()) {
+            yield* sql`INSERT INTO machine_alternates ${sql.insert({
+              machine_code: code,
+              position: i + 1,
+              alternate_code: alt.machineCode,
+              min_width_16ths: alt.minSheetWidth16ths,
+              max_width_16ths: alt.maxSheetWidth16ths,
+            })}`;
+          }
+        }).pipe(Effect.orDie);
 
       const createMachine = Effect.fn("EstimatingRepo.createMachine")(function* (
         input: CreateMachineInput,
       ) {
         const taken = yield* exists(sql`SELECT 1 FROM machines WHERE code = ${input.code}`);
         if (taken) return yield* new AlreadyExists({ entity: "Machine", key: input.code });
-        const patch = yield* machinePatch(input.code, input);
-        yield* sql`INSERT INTO machines ${sql.insert({ code: input.code, ...patch })}`.pipe(
-          Effect.orDie,
-        );
+        const { patch, alternates } = yield* machinePatch(input.code, input);
+        yield* Effect.gen(function* () {
+          yield* sql`INSERT INTO machines ${sql.insert({ code: input.code, ...patch })}`;
+          if (alternates !== undefined) yield* saveAlternates(input.code, alternates);
+        }).pipe(sql.withTransaction, Effect.orDie);
         return yield* getMachine(input.code);
       });
 
@@ -881,12 +928,13 @@ export class EstimatingRepo extends Context.Service<
         input: UpdateMachineInput,
       ) {
         yield* getMachine(input.code);
-        const patch = yield* machinePatch(input.code, input);
-        if (Object.keys(patch).length > 0) {
-          yield* sql`UPDATE machines SET ${sql.update(patch)} WHERE code = ${input.code}`.pipe(
-            Effect.orDie,
-          );
-        }
+        const { patch, alternates } = yield* machinePatch(input.code, input);
+        yield* Effect.gen(function* () {
+          if (Object.keys(patch).length > 0) {
+            yield* sql`UPDATE machines SET ${sql.update(patch)} WHERE code = ${input.code}`;
+          }
+          if (alternates !== undefined) yield* saveAlternates(input.code, alternates);
+        }).pipe(sql.withTransaction, Effect.orDie);
         return yield* getMachine(input.code);
       });
 

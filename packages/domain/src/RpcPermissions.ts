@@ -144,6 +144,11 @@ export const RPC_PERMISSIONS: { readonly [Name in RpcName]: RpcPermission } = {
   archiveOldSpecs: "estimating.edit",
   listSpecEvents: "estimating.view",
   listSpecSamples: "estimating.view",
+  // Documents attached to a spec: kept with it, like its samples.
+  listSpecDocuments: "estimating.view",
+  addSpecDocument: "estimating.edit",
+  updateSpecDocument: "estimating.edit",
+  removeSpecDocument: "estimating.edit",
   createSpecSample: "estimating.edit",
   updateSpecSample: "estimating.edit",
   replySpecSample: "estimating.edit",
@@ -225,6 +230,11 @@ export const RPC_PERMISSIONS: { readonly [Name in RpcName]: RpcPermission } = {
   moveOperation: "production.edit",
   unplanOperation: "production.edit",
   unplannedOperations: "production.view",
+  // What-if moves are thrown away; saving them is planning.
+  planWhatIf: "production.view",
+  applyPlanMoves: "production.edit",
+  planArrears: "production.view",
+  rescheduleArrears: "production.edit",
   // Suggested days and the working week: planning is production work.
   planSuggestions: "production.view",
   acceptPlanSuggestions: "production.edit",
@@ -237,11 +247,13 @@ export const RPC_PERMISSIONS: { readonly [Name in RpcName]: RpcPermission } = {
   setMachineCrew: "production.edit",
   copyWeekCrew: "production.edit",
   bookProduction: "production.book",
+  bookProductionBatch: "production.book",
   correctBooking: "production.book",
   listBookings: "production.view",
   bookToStock: "production.book",
   // Taking a receipt back out is booking to stock undone.
   reverseJobReceipt: "production.book",
+  amendJobReceipt: "production.book",
   // Kits: assembling books components out and kits into stock, like booking to stock.
   getKitProgress: "production.view",
   listOrderKits: "orders.view",

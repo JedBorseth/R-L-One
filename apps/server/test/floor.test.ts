@@ -356,6 +356,54 @@ layer(
     }).pipe(Effect.orDie),
   );
 
+  it.effect("times multi-op steps together on one machine, and nothing beside the rest", () =>
+    Effect.gen(function* () {
+      const a = yield* newJob();
+      const machines = [a.m1, a.m2] as const;
+      const b = yield* newJob({ machines });
+      const c = yield* newJob({ machines });
+      const multi = yield* fixtures.referenceCode("operation_code", zz("MO").slice(0, 8), {
+        multiOp: true,
+      });
+      for (const job of [a, b]) {
+        yield* a.sql`UPDATE job_operations SET operation_code = ${multi} WHERE id = ${job.op(a.m1)}`;
+      }
+      const start = (job: typeof a) =>
+        a.floor.startTimer({
+          machineCode: a.m1,
+          operationId: job.op(a.m1),
+          kind: "run",
+          operatorCode: a.operatorCode,
+        });
+      expect((yield* a.floor.floorJob({ machineCode: a.m1, woNo: a.woNo })).multiOp).toBe(true);
+      const first = yield* start(a);
+      expect(first.multiOp).toBe(true);
+      const second = yield* start(b);
+      // A step that is not multi-op waits for them, and one step is never timed twice.
+      const single = yield* start(c).pipe(Effect.flip);
+      expect(single).toHaveProperty("message", expect.stringContaining("already running"));
+      const twice = yield* start(a).pipe(Effect.flip);
+      expect(twice._tag).toBe("InvalidState");
+
+      const machine = yield* a.floor.floorMachine({ machineCode: a.m1 });
+      expect(machine.timers.map((t) => t.id)).toEqual([first.id, second.id]);
+      expect(machine.timedJobs.map((j) => j.woNo)).toEqual([a.woNo, b.woNo]);
+      expect(machine.timer?.id).toBe(first.id);
+
+      // Each stops into its own booking.
+      yield* a.floor.stopTimer({ timerId: first.id, goodQty: 10 });
+      yield* a.floor.stopTimer({ timerId: second.id, goodQty: 20 });
+      expect((yield* a.reload()).operations[0]!.bookedQty).toBe(10);
+      expect((yield* b.reload()).operations[0]!.bookedQty).toBe(20);
+
+      // Once a single-op timer runs, a multi-op one waits too.
+      const solo = yield* start(c);
+      const blocked = yield* start(a).pipe(Effect.flip);
+      expect(blocked).toHaveProperty("message", expect.stringContaining("already running"));
+      yield* a.floor.discardTimer({ timerId: solo.id });
+    }).pipe(Effect.orDie),
+  );
+
   it.effect("keeps a supplier's steps off the tablet, and timers out of a supplier's way", () =>
     Effect.gen(function* () {
       const { floor, production, woNo, m1, m2, op, operatorCode, reload } = yield* newJob();

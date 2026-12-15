@@ -101,6 +101,13 @@ const jobNotes = (sheet: JobSheet) =>
     sheet.specialRequirements.trim(),
     sheet.jobNotes.trim(),
     sheet.orderInstructions.trim() ? `Order: ${sheet.orderInstructions.trim()}` : "",
+    // The spec's documents marked "remind on job sheet" (PCKt001g), on one line so the sheet
+    // still fits its page.
+    sheet.documents.length > 0
+      ? `See documents: ${sheet.documents
+          .map((d) => (d.notes.trim() ? `${d.reference} (${d.notes.trim()})` : d.reference))
+          .join("; ")}`
+      : "",
   ].filter(Boolean);
 
 const pageSubtitle = (sheet: JobSheet, page?: string) =>

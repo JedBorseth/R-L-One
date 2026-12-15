@@ -1,5 +1,6 @@
 import {
   type JobBoard,
+  keptAlternates,
   type Machine,
   type MachineSchedule,
   type ScheduledOperation,
@@ -77,17 +78,27 @@ export function fittingAlternatives(
 ): ReadonlyArray<string> {
   const byCode = new Map(machines.map((m) => [m.code, m]));
   const resource = resourceOf(machineCode, byCode);
-  return machines
+  const fits = (m: Machine | undefined): m is Machine =>
+    m?.active === true && m.code !== machineCode && sheetMisfits(m, sheet).length === 0;
+  // Its kept alternates first (WIPm002a), in their order, then the ones worked out.
+  const current = byCode.get(machineCode);
+  const kept = current
+    ? keptAlternates(current, sheet?.width16ths ?? null)
+        .map((code) => byCode.get(code))
+        .filter(fits)
+        .map((m) => m.code)
+    : [];
+  const worked = machines
     .filter(
       (m) =>
-        m.active &&
-        m.code !== machineCode &&
+        fits(m) &&
+        !kept.includes(m.code) &&
         (resourceOf(m.code, byCode) === resource ||
-          (operationCode !== null && m.operationCode === operationCode)) &&
-        sheetMisfits(m, sheet).length === 0,
+          (operationCode !== null && m.operationCode === operationCode)),
     )
     .map((m) => m.code)
     .sort();
+  return [...kept, ...worked];
 }
 
 /** An item's fit on its (possibly new) machine. */
@@ -414,10 +425,13 @@ export function checkDrop(
   if (resourceOf(item.machineCode, byCode) === row.code) {
     return { ok: true, machineCode: item.machineCode };
   }
+  // A machine kept as its alternate (WIPm002a) first, then one for the same operation.
+  const kept = byCode.get(item.machineCode)?.alternates ?? [];
   const same =
-    item.operationCode === null
+    row.machines.find((m) => m.active && kept.some((a) => a.machineCode === m.code)) ??
+    (item.operationCode === null
       ? undefined
-      : row.machines.find((m) => m.active && m.operationCode === item.operationCode);
+      : row.machines.find((m) => m.active && m.operationCode === item.operationCode));
   if (!same) {
     return {
       ok: false,
