@@ -38,6 +38,7 @@ const salesOrder = (
     priceUnitCode?: string;
     dueOn?: string;
     withJob?: boolean;
+    orderType?: string;
   }>,
   charges: ReadonlyArray<{ description: string; value: number; recurring: boolean }> = [],
   deliveryAddressId: number | null = null,
@@ -55,7 +56,8 @@ const salesOrder = (
       const [row] = yield* sql`
         INSERT INTO sales_order_lines (order_no, line_no, part_id, order_type, quantity, price,
                                        price_unit_code, cost_price, due_on)
-        VALUES (${orderNo}, ${lineNo}, ${line.partId}, 'sales_and_works', ${line.quantity},
+        VALUES (${orderNo}, ${lineNo}, ${line.partId}, ${line.orderType ?? "sales_and_works"},
+                ${line.quantity},
                 ${line.price}, ${line.priceUnitCode ?? "EAC"}, 0.5,
                 ${line.dueOn ?? "2026-12-01"}::date)
         RETURNING id
@@ -443,6 +445,159 @@ layer(testLayer(Layer.mergeAll(DespatchHandlers, InvoiceHandlers)))("despatch RP
 
       const missing = yield* client.getDespatch({ despatchNo: 1 }).pipe(Effect.flip);
       expect(missing._tag).toBe("NotFound");
+    }),
+  );
+
+  it.effect("reopens a line closed by a later despatch when an earlier one is cancelled", () =>
+    Effect.gen(function* () {
+      const client = yield* RpcTest.makeClient(DespatchRpcs);
+      const { customerCode, partId } = yield* customerWithPart();
+      const order = yield* salesOrder(customerCode, [{ partId, quantity: 1000, price: 1 }]);
+      const lineId = order.lines[0]!.lineId;
+      const stock = yield* pallet(partId, 1000);
+      const first = yield* client.createDespatch({
+        customerCode,
+        lines: [{ salesOrderLineId: lineId, quantity: 600 }],
+      });
+      expect(yield* lineState(lineId)).toEqual({ qty: 600, status: "open" });
+      yield* client.createDespatch({
+        customerCode,
+        lines: [{ salesOrderLineId: lineId, quantity: 400 }],
+      });
+      expect(yield* lineState(lineId)).toEqual({ qty: 1000, status: "complete" });
+      expect(yield* orderStatus(order.orderNo)).toBe("complete");
+      expect(yield* palletQty(stock)).toBe(0);
+
+      // Cancel the first: 600 come back to the pallet and are left to ship again.
+      yield* client.cancelDespatch({ despatchNo: first.despatchNo, reason: "ZZ wrong truck" });
+      expect(yield* lineState(lineId)).toEqual({ qty: 400, status: "open" });
+      expect(yield* orderStatus(order.orderNo)).toBe("open");
+      expect(yield* palletQty(stock)).toBe(600);
+      const [due] = yield* client.listDespatchableLines({ customerCode });
+      expect(due).toMatchObject({ salesOrderLineId: lineId, outstanding: 600 });
+
+      // And the 600 can ship, closing the line again.
+      yield* client.createDespatch({
+        customerCode,
+        lines: [{ salesOrderLineId: lineId, quantity: 600 }],
+      });
+      expect(yield* lineState(lineId)).toEqual({ qty: 1000, status: "complete" });
+      expect(yield* orderStatus(order.orderNo)).toBe("complete");
+    }),
+  );
+
+  it.effect("invoices each line of a despatch of several orders with its own order and PO", () =>
+    Effect.gen(function* () {
+      const sql = yield* SqlClient.SqlClient;
+      const client = yield* RpcTest.makeClient(DespatchRpcs);
+      const invoices = yield* RpcTest.makeClient(InvoiceRpcs);
+      const { customerCode, partId } = yield* customerWithPart();
+      const one = yield* salesOrder(
+        customerCode,
+        [{ partId, quantity: 100, price: 1 }],
+        [{ description: "ZZ plates", value: 50, recurring: false }],
+      );
+      const two = yield* salesOrder(customerCode, [{ partId, quantity: 100, price: 1 }]);
+      yield* sql`UPDATE sales_orders SET customer_po = 'PO-ZZ2' WHERE order_no = ${two.orderNo}`;
+      // A line's own PO wins over its order's.
+      yield* sql`UPDATE sales_order_lines SET customer_po = 'PO-ZZ2-L1' WHERE id = ${two.lines[0]!.lineId}`;
+      yield* pallet(partId, 200);
+      const despatch = yield* client.createDespatch({
+        customerCode,
+        lines: [
+          { salesOrderLineId: one.lines[0]!.lineId, quantity: 100 },
+          { salesOrderLineId: two.lines[0]!.lineId, quantity: 100 },
+        ],
+      });
+      const invoice = yield* invoices.getInvoice({ invoiceNo: despatch.despatchNo });
+      expect(invoice).toMatchObject({ salesOrderNo: null, customerPo: "" });
+      expect(
+        invoice.lines.map((l) => ({ orderNo: l.orderNo, customerPo: l.customerPo, c: l.isCharge })),
+      ).toEqual([
+        { orderNo: one.orderNo, customerPo: "PO-ZZ1", c: false },
+        { orderNo: two.orderNo, customerPo: "PO-ZZ2-L1", c: false },
+        { orderNo: one.orderNo, customerPo: "PO-ZZ1", c: true },
+      ]);
+
+      // One order: the header names it and its PO.
+      const three = yield* salesOrder(customerCode, [{ partId, quantity: 10, price: 1 }]);
+      yield* pallet(partId, 10);
+      const single = yield* client.createDespatch({
+        customerCode,
+        lines: [{ salesOrderLineId: three.lines[0]!.lineId, quantity: 10 }],
+      });
+      const header = yield* invoices.getInvoice({ invoiceNo: single.despatchNo });
+      expect(header).toMatchObject({ salesOrderNo: three.orderNo, customerPo: "PO-ZZ1" });
+      expect(header.lines[0]).toMatchObject({ orderNo: three.orderNo, customerPo: "PO-ZZ1" });
+    }),
+  );
+
+  it.effect("ships make-only lines without invoicing them", () =>
+    Effect.gen(function* () {
+      const client = yield* RpcTest.makeClient(DespatchRpcs);
+      const invoices = yield* RpcTest.makeClient(InvoiceRpcs);
+      const { customerCode, partId } = yield* customerWithPart();
+      const order = yield* salesOrder(customerCode, [
+        { partId, quantity: 100, price: 1, orderType: "works_only" },
+        { partId, quantity: 100, price: 2 },
+      ]);
+      const makeOnly = yield* salesOrder(
+        customerCode,
+        [{ partId, quantity: 50, price: 1, orderType: "works_only" }],
+        [{ description: "ZZ tooling", value: 80, recurring: false }],
+      );
+      yield* pallet(partId, 250);
+
+      // A despatch of both: only the sales line is invoiced.
+      const mixed = yield* client.createDespatch({
+        customerCode,
+        lines: [
+          { salesOrderLineId: order.lines[0]!.lineId, quantity: 100 },
+          { salesOrderLineId: order.lines[1]!.lineId, quantity: 100 },
+        ],
+      });
+      expect(mixed.lines).toHaveLength(2);
+      const invoice = yield* invoices.getInvoice({ invoiceNo: mixed.despatchNo });
+      expect(invoice.lines.map((l) => l.salesOrderLineId)).toEqual([order.lines[1]!.lineId]);
+      expect(invoice.goodsTotal).toBe(200);
+      expect(yield* lineState(order.lines[0]!.lineId)).toEqual({ qty: 100, status: "complete" });
+
+      // Nothing to bill: the despatch raises no invoice, and its order's charges wait.
+      const none = yield* client.createDespatch({
+        customerCode,
+        lines: [{ salesOrderLineId: makeOnly.lines[0]!.lineId, quantity: 50 }],
+      });
+      expect(none).toMatchObject({ status: "confirmed", invoiceNo: null, invoiceStatus: null });
+      const cancelled = yield* client.cancelDespatch({
+        despatchNo: none.despatchNo,
+        reason: "ZZ test",
+      });
+      expect(cancelled.status).toBe("cancelled");
+      expect(yield* lineState(makeOnly.lines[0]!.lineId)).toEqual({ qty: 0, status: "open" });
+    }),
+  );
+
+  it.effect("leaves a cancelled order line cancelled when its despatch is cancelled", () =>
+    Effect.gen(function* () {
+      const sql = yield* SqlClient.SqlClient;
+      const client = yield* RpcTest.makeClient(DespatchRpcs);
+      const { customerCode, partId } = yield* customerWithPart();
+      const order = yield* salesOrder(customerCode, [
+        { partId, quantity: 100, price: 1 },
+        { partId, quantity: 100, price: 1 },
+      ]);
+      yield* pallet(partId, 200);
+      const despatch = yield* client.createDespatch({
+        customerCode,
+        lines: [
+          { salesOrderLineId: order.lines[0]!.lineId, quantity: 40 },
+          { salesOrderLineId: order.lines[1]!.lineId, quantity: 100 },
+        ],
+      });
+      yield* sql`UPDATE sales_order_lines SET status = 'cancelled' WHERE id = ${order.lines[0]!.lineId}`;
+      yield* client.cancelDespatch({ despatchNo: despatch.despatchNo, reason: "ZZ test" });
+      expect(yield* lineState(order.lines[0]!.lineId)).toEqual({ qty: 0, status: "cancelled" });
+      expect(yield* lineState(order.lines[1]!.lineId)).toEqual({ qty: 0, status: "open" });
     }),
   );
 

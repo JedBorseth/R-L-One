@@ -168,3 +168,60 @@ test("posts against stock now, once the lines that moved during the count are co
   const after = await rpc<{ physical: number }>(request, "getPart", { id: part.id });
   expect(after.physical).toBe(60);
 });
+
+test("asks before deleting a count or cancelling the stocktake", async ({ page, request }) => {
+  const location = testCode("D");
+  await rpc(request, "upsertReferenceCode", {
+    kind: "location",
+    code: location,
+    description: "ZZ e2e delete bay",
+  });
+  const partNo = `ZZDL-${Date.now().toString(36).toUpperCase()}`;
+  const part = await rpc<{ id: number }>(request, "createPart", {
+    kind: "other",
+    partNo,
+    description: "ZZ e2e miscounted widget",
+  });
+  await rpc(request, "adjustStock", {
+    partId: part.id,
+    quantityDelta: 30,
+    reasonText: "ZZ e2e opening stock",
+    locationCode: location,
+  });
+  const take = await rpc<{ id: number; lines: ReadonlyArray<{ id: number }> }>(
+    request,
+    "createStocktake",
+    { scope: "material", locationCode: location },
+  );
+  await rpc(request, "recordStocktakeCount", {
+    stocktakeId: take.id,
+    lineId: take.lines[0]?.id,
+    quantity: 300,
+  });
+
+  // On the handheld count page the delete button is a full-size touch target, and asks first.
+  await page.goto(`/stock/stocktakes/${take.id}/count`);
+  const remove = page.getByRole("button", { name: `Delete count of 300 × ${partNo}` });
+  await expect(remove).toBeVisible({ timeout: 30_000 });
+  const box = await remove.boundingBox();
+  expect(box?.width).toBeGreaterThanOrEqual(44);
+  expect(box?.height).toBeGreaterThanOrEqual(44);
+  await remove.click();
+  const confirm = page.getByRole("alertdialog", { name: /Delete this count of 300/ });
+  await confirm.getByRole("button", { name: "Keep it" }).click();
+  await expect(confirm).toBeHidden();
+  await expect(remove).toBeVisible();
+  await remove.click();
+  await confirm.getByRole("button", { name: "Delete count" }).click();
+  await expect(confirm).toBeHidden();
+  await expect(page.getByText(`Count of 300 × ${partNo} deleted`)).toBeVisible();
+  await expect(remove).toHaveCount(0);
+
+  // Cancelling the stocktake asks too, and goes back to the list once it is done.
+  await page.goto(`/stock/stocktakes/${take.id}`);
+  await page.getByRole("button", { name: "Cancel stocktake" }).click({ timeout: 30_000 });
+  const cancel = page.getByRole("alertdialog", { name: `Cancel stocktake ${take.id}?` });
+  await cancel.getByRole("button", { name: "Cancel stocktake" }).click();
+  await expect(page.getByText(`Stocktake ${take.id} cancelled`)).toBeVisible();
+  await expect(page).toHaveURL(/\/stock\/stocktakes$/);
+});

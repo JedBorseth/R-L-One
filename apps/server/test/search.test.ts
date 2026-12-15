@@ -251,6 +251,33 @@ layer(testLayer(SearchHandlers))("global search", (it) => {
     }),
   );
 
+  it.effect("finds an invoice for several orders by each one's number and PO", () =>
+    Effect.gen(function* () {
+      const sql = yield* SqlClient.SqlClient;
+      const customer = yield* fixtures.customer();
+      const [goodsPo, chargePo] = [word(), word()];
+      const goods = yield* order(customer, { customerPo: goodsPo });
+      const charge = yield* order(customer, { customerPo: chargePo });
+      const invoiceNo = yield* number("despatch");
+      // One line bills goods, the other only a charge, which no order line stands behind.
+      yield* sql`
+        WITH i AS (
+          INSERT INTO invoices (invoice_no, type, customer_code, currency_code)
+          VALUES (${invoiceNo}, 'invoice', ${customer}, 'CAD') RETURNING id
+        )
+        INSERT INTO invoice_lines (invoice_id, line_no, description, quantity, price,
+                                   price_unit_code, goods_value, sales_order_no, customer_po)
+        SELECT i.id, l.* FROM i, (VALUES
+          (1, 'Carton', 5, 1, 'EAC', 5, ${goods}::int, ${goodsPo}),
+          (2, 'Plates', 1, 9, 'EAC', 9, ${charge}::int, ${chargePo})) l
+      `.pipe(Effect.orDie);
+      const invoices = (query: string) => keys({ query, kinds: ["invoice"] });
+      for (const query of [goodsPo, chargePo, `${customer} ${goods}`, `${customer} ${charge}`]) {
+        expect(yield* invoices(query), query).toEqual([`invoice ${invoiceNo}`]);
+      }
+    }),
+  );
+
   it.effect("leaves out kinds the caller may not open", () =>
     Effect.gen(function* () {
       const rpc = yield* client;
@@ -476,6 +503,8 @@ layer(testLayer(SearchHandlers))("global search", (it) => {
         sql`UPDATE parts SET part_no = part_no || '-Z', description = 'Part again' WHERE id = ${partId}`,
         sql`UPDATE works_orders SET status = 'complete', due_on = due_on + 3 WHERE wo_no = ${woNo}`,
         sql`UPDATE quotes SET status = 'won', quote_code = 'ZZU' WHERE customer_code = ${customer}`,
+        sql`UPDATE invoice_lines SET sales_order_no = ${orderNo}, customer_po = 'ZZ-4'
+            WHERE sales_order_line_id = ${lineId}`,
         sql`UPDATE invoices SET status = 'posted' WHERE invoice_no = ${despatchNo}`,
         sql`UPDATE despatch_notes SET haulier = 'ZZ Freight' WHERE despatch_no = ${despatchNo}`,
         sql`UPDATE goods_receipts SET cancelled_at = now() WHERE grn_no = ${grnNo}`,

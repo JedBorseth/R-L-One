@@ -31,6 +31,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { Skeleton } from "@/components/ui/skeleton";
 import {
   Table,
   TableBody,
@@ -64,7 +65,10 @@ const statusLabel: Record<CallOffStatus, string> = {
 export function CallOffsPanel({ order }: { readonly order: SalesOrder }) {
   const result = useAtomValue(callOffsQuery(order.orderNo));
   const canEdit = useAccess().canCall("setCallOffs");
-  const schedules = AsyncResult.isSuccess(result) ? result.value : [];
+  // Only offer "Schedule call-offs" once the schedules have loaded: before that, every line
+  // would look unscheduled.
+  const loaded = AsyncResult.isSuccess(result);
+  const schedules = loaded ? result.value : [];
   const [editing, setEditing] = useState<SalesOrderLine | "pick" | null>(null);
   const openLines = order.lines.filter((l) => l.status === "open");
   const unscheduled = openLines.filter((l) => !schedules.some((s) => s.salesOrderLineId === l.id));
@@ -75,6 +79,7 @@ export function CallOffsPanel({ order }: { readonly order: SalesOrder }) {
       description="Lines delivered in planned instalments. The job makes the whole quantity; each instalment ships and invoices on its own."
       action={
         canEdit &&
+        loaded &&
         unscheduled.length > 0 && (
           <Button variant="outline" size="sm" onClick={() => setEditing("pick")}>
             <CalendarRangeIcon />
@@ -83,24 +88,37 @@ export function CallOffsPanel({ order }: { readonly order: SalesOrder }) {
         )
       }
     >
-      {schedules.length === 0 ? (
-        <p className="text-muted-foreground text-sm">No line is called off in instalments.</p>
-      ) : (
-        <div className="space-y-6">
-          {schedules.map((schedule) => {
-            const line = order.lines.find((l) => l.id === schedule.salesOrderLineId);
-            return (
-              <ScheduleView
-                key={schedule.salesOrderLineId}
-                schedule={schedule}
-                onEdit={
-                  canEdit && line && line.status === "open" ? () => setEditing(line) : undefined
-                }
-              />
-            );
-          })}
-        </div>
-      )}
+      {AsyncResult.builder(result)
+        .onInitial(() => (
+          <div className="space-y-2" role="status" aria-busy="true" aria-label="Loading">
+            <Skeleton className="h-5 w-1/2" />
+            <Skeleton className="h-9 w-full" />
+          </div>
+        ))
+        .onFailure(() => (
+          <p className="text-muted-foreground text-sm">Couldn't load the call-off schedules.</p>
+        ))
+        .onSuccess((loadedSchedules) =>
+          loadedSchedules.length === 0 ? (
+            <p className="text-muted-foreground text-sm">No line is called off in instalments.</p>
+          ) : (
+            <div className="space-y-6">
+              {loadedSchedules.map((schedule) => {
+                const line = order.lines.find((l) => l.id === schedule.salesOrderLineId);
+                return (
+                  <ScheduleView
+                    key={schedule.salesOrderLineId}
+                    schedule={schedule}
+                    onEdit={
+                      canEdit && line && line.status === "open" ? () => setEditing(line) : undefined
+                    }
+                  />
+                );
+              })}
+            </div>
+          ),
+        )
+        .render()}
       <Dialog open={editing !== null} onOpenChange={(open) => !open && setEditing(null)}>
         <DialogContent className="gap-0 p-0 sm:max-w-[640px]">
           {editing !== null && (

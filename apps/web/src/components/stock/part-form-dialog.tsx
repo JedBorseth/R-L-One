@@ -7,7 +7,8 @@ import * as Schema from "effect/Schema";
 import { CylinderIcon, LayersIcon, PackageIcon } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
-import { useAppForm } from "@/components/form";
+import { useDirtyDialog } from "@/components/confirm";
+import { useAppForm, useFormDirty } from "@/components/form";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
@@ -217,6 +218,7 @@ function PartFormBody({
     }
   });
 
+  useDirtyDialog(useFormDirty(form));
   return (
     <form
       onSubmit={(e) => {

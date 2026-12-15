@@ -406,12 +406,27 @@ layer(testLayer(Layer.mergeAll(DespatchHandlers, InvoiceHandlers, CompanyHandler
           phone: "555-0100",
           email: "ar@zz.example",
           taxRegistrations: [{ name: "GST", number: "ZZ123 RT0001" }],
+          paymentInstructions: " Cheques payable to ZZ Packaging ",
         });
         expect(saved).toMatchObject({
           name: "ZZ Packaging",
           addressLines: ["1 ZZ Way"],
           taxRegistrations: [{ name: "GST", number: "ZZ123 RT0001" }],
+          paymentInstructions: "Cheques payable to ZZ Packaging",
         });
+        // Leaving the payment instructions out keeps them.
+        const kept = yield* client.updateCompanySettings({
+          name: saved.name,
+          addressLines: saved.addressLines,
+          city: saved.city,
+          region: saved.region,
+          postcode: saved.postcode,
+          country: saved.country,
+          phone: saved.phone,
+          email: saved.email,
+          taxRegistrations: saved.taxRegistrations,
+        });
+        expect(kept.paymentInstructions).toBe("Cheques payable to ZZ Packaging");
         const twice = yield* client
           .updateCompanySettings({
             name: saved.name,
@@ -440,6 +455,7 @@ layer(testLayer(Layer.mergeAll(DespatchHandlers, InvoiceHandlers, CompanyHandler
           phone: before.phone,
           email: before.email,
           taxRegistrations: before.taxRegistrations,
+          paymentInstructions: before.paymentInstructions,
         });
       }),
     );

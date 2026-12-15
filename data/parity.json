@@ -979,6 +979,7 @@
         "getInvoice",
         "invoiceSummary",
         "invoiceRegister",
+        "updatePendingInvoice",
         "globalSearch"
       ],
       "screens": [
@@ -990,7 +991,8 @@
       ],
       "e2e": [
         "apps/e2e/tests/invoices.spec.ts",
-        "apps/e2e/tests/invoicing-parity.spec.ts"
+        "apps/e2e/tests/invoicing-parity.spec.ts",
+        "apps/e2e/tests/despatch-corrections.spec.ts"
       ]
     },
     "PCKe013": {
@@ -1438,6 +1440,7 @@
         "apps/e2e/tests/order-lines.spec.ts",
         "apps/e2e/tests/kits.spec.ts",
         "apps/e2e/tests/order-entry.spec.ts",
+        "apps/e2e/tests/despatch-corrections.spec.ts",
         "apps/e2e/tests/queues.spec.ts"
       ],
       "notes": "Changing a line's price never changes the customer's price bands or the spec's breaks, where OrderlineBOX asks 'Update Customer Special Price?' (go-live questionnaire Q3, 2026-12-14). A line priced at a customer increase can be rolled back to the pre-increase price, with who, when and why shown on the line (go-live questionnaire Q7, 2026-12-14). Call-off delivery schedules (PCKt001es: dated instalments per line) were brought into phase 1 by the go-live questionnaire (S6, 2026-12-14): the order page's Call-off schedules panel; docs/sales.md has the rules. One order holds many lines, each with its own job, due date, despatches and invoices (go-live questionnaire S1, 2026-12-14). Amending a line's quantity or due date lets staff choose whether the job's quantity and due date follow and whether the price is kept, re-priced or typed; the cost price follows the quantity and each change is kept on the line's history (go-live questionnaire S2, 2026-12-14; docs/orderline-departures.md, \"Order line amendments\"). Orders are entered on screen with all their lines, call-offs and charges at once, and lines are added to open orders; every line is priced by one rule (docs/sales.md, \"How a line is priced\"), amendments included (go-live questionnaire S1, Q2, Q6 and S6, 2026-12-14). Amending a kit line carries to its component jobs and the stock held for it (docs/orderline-departures.md, \"Kits\")."
@@ -1499,12 +1502,10 @@
         "apps/web/src/routes/_staff/despatches/$despatchNo_.print.tsx"
       ],
       "gaps": [
-        "A despatch cannot be cancelled on screen (cancelDespatch is API only).",
         "A despatch dated other than today needs no confirmation (`datechangedok`, 'Changing Date May Affect Invoicing Reports'); any past or future `despatchDate` is taken silently.",
         "The pallet count (`labelqty`) and the pallet groups (pallets x qty, `PCKt001eca`) are not recorded on the despatch; gross and net weight and volume are.",
         "Cash accounts (`callinvoice=Y`) get no immediate invoice issue on despatch: the customer's Cash account flag is stored and shown only (what it changes is go-live question A14).",
-        "The option to move the order to the despatch's delivery address is not supported, and the narrative is not pre-filled from the customer.",
-        "The despatch note prints RL Packaging's name but not the company address and contact details kept on Setup > Company."
+        "The option to move the order to the despatch's delivery address is not supported, and the narrative is not pre-filled from the customer."
       ],
       "e2e": [
         "apps/e2e/tests/despatch.spec.ts",
@@ -1512,6 +1513,7 @@
         "apps/e2e/tests/call-offs.spec.ts",
         "apps/e2e/tests/order-lines.spec.ts",
         "apps/e2e/tests/despatch-delivery.spec.ts",
+        "apps/e2e/tests/despatch-corrections.spec.ts",
         "apps/e2e/tests/queues.spec.ts"
       ],
       "notes": "A line may ship over its order quantity up to the over/under % (quoting settings, 10%); more is refused with OverShipment, with no confirmation step (go-live questionnaire D4, 2026-12-14; docs/orderline-departures.md). A signed proof of delivery (PDF or photo, up to 5 MB) is stored against each despatch note, which OrderlineBOX does not do (go-live questionnaire D6, 2026-12-14)."
@@ -1542,7 +1544,8 @@
       "e2e": [
         "apps/e2e/tests/despatch.spec.ts",
         "apps/e2e/tests/despatch-note.spec.ts",
-        "apps/e2e/tests/despatch-delivery.spec.ts"
+        "apps/e2e/tests/despatch-delivery.spec.ts",
+        "apps/e2e/tests/despatch-corrections.spec.ts"
       ],
       "notes": "'No Company Details?' (`nocompanyadd`) is the blind despatch note: ticked when creating the despatch or on its print page, and saved on the despatch (go-live questionnaire D7, 2026-12-14; docs/orderline-departures.md). It needs a delivery address with a name, since a blind note never shows the customer's name or account address. One despatch goes to one delivery address: the screen only lets staff pick lines for one address at a time, and `createDespatch` refuses lines whose orders deliver to different addresses and defaults to theirs."
     },
@@ -1588,7 +1591,8 @@
       ],
       "e2e": [
         "apps/e2e/tests/invoice-print.spec.ts",
-        "apps/e2e/tests/invoicing-parity.spec.ts"
+        "apps/e2e/tests/invoicing-parity.spec.ts",
+        "apps/e2e/tests/despatch-corrections.spec.ts"
       ],
       "notes": "Moved to phase-1 on the owner's request (2026-12-14): print the floor's and office's documents from RL One instead of OrderlineBOX and the Excel dockets. Printing does not issue: accounting issues invoices as their own step (docs/orderline-departures.md)."
     },

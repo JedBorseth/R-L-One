@@ -5,7 +5,8 @@ import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { AlertCircleIcon, PlusIcon, Trash2Icon } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
-import { useAppForm } from "@/components/form";
+import { useDirtyDialog } from "@/components/confirm";
+import { useAppForm, useFormDirty } from "@/components/form";
 import { CustomerPicker } from "@/components/quotes/quote-header";
 import { PartPicker } from "@/components/stock/part-picker";
 import { mutationErrorMessage } from "@/components/stock/rpc-errors";
@@ -229,6 +230,7 @@ function ManualInvoiceBody({
     }
   });
 
+  useDirtyDialog(useFormDirty(form));
   return (
     <form
       onSubmit={(e) => {

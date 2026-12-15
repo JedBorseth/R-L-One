@@ -13,10 +13,18 @@ import { lineAdjustments, shipmentFacts } from "./invoice-meta";
 /**
  * An invoice or credit note as the customer gets it: the account and delivery addresses, the
  * lines with their prices, goods, each tax on its own line (GST and PST apart) and the
- * total, under RL Packaging's own address and tax registrations (Setup > Company). Printing
- * it changes nothing: an invoice is issued, not printed (docs/orderline-departures.md). A
- * reprint is marked "Copy".
+ * total, the due date (from the customer's terms) and where to pay, under RL Packaging's own
+ * address and tax registrations (Setup > Company). Printing it changes nothing: an invoice is
+ * issued, not printed (docs/orderline-departures.md). A reprint is marked "Copy".
  */
+
+/** RL Packaging's postal address from Setup > Company, one line each. */
+export const companyAddressLines = (company: CompanySettings) =>
+  [
+    ...company.addressLines,
+    [company.city, company.region, company.postcode].filter(Boolean).join(" "),
+    company.country,
+  ].filter(Boolean);
 
 export const documentTitle = (type: InvoiceDetail["type"]) =>
   type === "credit_note" ? "Credit note" : "Invoice";
@@ -59,12 +67,19 @@ export function InvoiceDocument({
     if (!byName.has(r.name)) byName.set(r.name, r.number);
   }
   const registrations = [...byName.entries()];
+  // A line names its own order and PO when the invoice covers several, or its PO differs.
+  const lineRef = (l: InvoiceDetail["lines"][number]) =>
+    [
+      inv.salesOrderNo === null && l.orderNo !== null && `Our order ${l.orderNo}`,
+      l.customerPo && l.customerPo !== inv.customerPo && `Your PO ${l.customerPo}`,
+    ]
+      .filter(Boolean)
+      .join(" · ");
   const companyName = company?.name || "RL Packaging";
+  const companyAddress = company ? companyAddressLines(company) : [];
   const companyLines = company
     ? [
-        ...company.addressLines,
-        [company.city, company.region, company.postcode].filter(Boolean).join(" "),
-        company.country,
+        ...companyAddress,
         [company.phone && `Tel. ${company.phone}`, company.email].filter(Boolean).join(" · "),
       ].filter(Boolean)
     : [];
@@ -110,6 +125,7 @@ export function InvoiceDocument({
               ? [["Despatch note", String(inv.despatchNo)] as const]
               : []),
             ...(inv.paymentTerms ? [["Terms", inv.paymentTerms] as const] : []),
+            ...(inv.dueOn !== null ? [["Due", formatDate(inv.dueOn)] as const] : []),
             ...shipmentFacts(inv),
           ]}
         />
@@ -157,6 +173,11 @@ export function InvoiceDocument({
                       .join(" · ")}
                   </div>
                 )}
+                {lineRef(l) && (
+                  <div className="text-muted-foreground text-[11px]" data-testid="line-ref">
+                    {lineRef(l)}
+                  </div>
+                )}
               </td>
               <td className="py-1.5 pr-2 text-right tabular">{formatNumber(l.quantity)}</td>
               <td className="py-1.5 pr-2 text-right whitespace-nowrap tabular">
@@ -185,6 +206,25 @@ export function InvoiceDocument({
             </div>
           )}
           {credit && inv.returnGoods && <p>Goods returned.</p>}
+          {!credit && company && (
+            <div data-testid="remit-to">
+              <SectionHeading>Remit to</SectionHeading>
+              <address className="not-italic">
+                <div className="font-medium">{companyName}</div>
+                {companyAddress.map((line) => (
+                  <div key={line}>{line}</div>
+                ))}
+              </address>
+              {company.paymentInstructions && (
+                <p className="mt-1 whitespace-pre-line">{company.paymentInstructions}</p>
+              )}
+              {inv.dueOn !== null && (
+                <p className="mt-1 font-medium">
+                  Payment due by {formatDate(inv.dueOn)}, quoting invoice {inv.invoiceNo}.
+                </p>
+              )}
+            </div>
+          )}
         </div>
         <dl className="ml-auto w-72 space-y-1">
           <TotalRow label="Goods" value={amount(inv.goodsTotal)} />

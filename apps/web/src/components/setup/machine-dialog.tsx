@@ -8,7 +8,8 @@ import * as Schema from "effect/Schema";
 import { AlertCircleIcon } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
-import { useAppForm } from "@/components/form";
+import { useDirtyDialog } from "@/components/confirm";
+import { useAppForm, useFormDirty } from "@/components/form";
 import { LoadingRows, QueryView } from "@/components/query-view";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -293,6 +294,7 @@ function MachineFormBody({
       .map((m) => ({ value: m.code, label: `On ${m.code}'s line · ${m.description}` })),
   ];
 
+  useDirtyDialog(useFormDirty(form));
   return (
     <form
       noValidate

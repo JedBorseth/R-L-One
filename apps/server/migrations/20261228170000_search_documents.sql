@@ -227,23 +227,25 @@ CROSS JOIN LATERAL (
   WHERE dl.despatch_no = d.despatch_no
 ) o;
 
--- An invoice for goods of several orders names them only on its lines.
+-- An invoice for goods of several orders names them, and their POs, only on its lines. A line
+-- without its own order number (an imported one) takes it from the order line it bills.
 CREATE VIEW search_invoice_docs AS
 SELECT i.invoice_no AS id, 'invoice' AS kind, i.invoice_no::text AS key,
        i.invoice_no::text AS number, c.name AS title,
        concat_ws(' · ', CASE WHEN i.type = 'credit_note' THEN 'Credit note' END,
                  'Order ' || coalesce(i.sales_order_no::text, o.order_nos),
-                 search_po_label(i.customer_po)) AS subtitle,
+                 search_po_label(coalesce(nullif(i.customer_po, ''), o.pos))) AS subtitle,
        i.customer_code AS account_code, i.status, i.status IN ('pending', 'issued') AS is_open,
        i.invoice_date AS doc_date, i.invoice_no::bigint AS seq, NULL::text AS number_alt,
        search_text(concat_ws(' ', i.invoice_no, c.code, c.name, i.customer_po, i.sales_order_no,
-                             o.order_nos, i.despatch_no, i.note_no)) AS haystack
+                             o.order_nos, o.pos, i.despatch_no, i.note_no)) AS haystack
 FROM invoices i
 JOIN customers c ON c.code = i.customer_code
 CROSS JOIN LATERAL (
-  SELECT string_agg(DISTINCT sol.order_no::text, ', ') AS order_nos
+  SELECT string_agg(DISTINCT coalesce(il.sales_order_no, sol.order_no)::text, ', ') AS order_nos,
+         string_agg(DISTINCT nullif(il.customer_po, ''), ', ') AS pos
   FROM invoice_lines il
-  JOIN sales_order_lines sol ON sol.id = il.sales_order_line_id
+  LEFT JOIN sales_order_lines sol ON sol.id = il.sales_order_line_id
   WHERE il.invoice_id = i.id
 ) o;
 
@@ -731,7 +733,8 @@ BEGIN
     ('despatch_lines', ARRAY['despatch_no', 'sales_order_line_id']),
     ('invoices', ARRAY['invoice_no', 'type', 'customer_code', 'customer_po', 'sales_order_no',
                        'despatch_no', 'note_no', 'status', 'invoice_date']),
-    ('invoice_lines', ARRAY['invoice_id', 'sales_order_line_id']),
+    ('invoice_lines', ARRAY['invoice_id', 'sales_order_line_id', 'sales_order_no',
+                            'customer_po']),
     ('contacts', ARRAY['customer_code', 'surname', 'forename', 'email', 'phone', 'mobile',
                        'job_title', 'position']),
     ('supplier_contacts', ARRAY['supplier_code', 'surname', 'forename', 'email', 'phone',

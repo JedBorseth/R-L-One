@@ -7,7 +7,8 @@ import * as Schema from "effect/Schema";
 import { CircleAlertIcon } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
-import { useAppForm, withForm } from "@/components/form";
+import { useDirtyDialog } from "@/components/confirm";
+import { useAppForm, useFormDirty, withForm } from "@/components/form";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -228,6 +229,7 @@ function useSupplierForm({
       }
     },
   });
+  useDirtyDialog(useFormDirty(form));
   return { form, serverError, setServerError };
 }
 

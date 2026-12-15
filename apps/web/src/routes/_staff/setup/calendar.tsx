@@ -5,6 +5,7 @@ import * as Exit from "effect/Exit";
 import { PlusIcon } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
+import { ConfirmButton } from "@/components/confirm";
 import { type Column, DataTable } from "@/components/data-table";
 import { DateFilter, FilterBar, SearchFilter } from "@/components/filters";
 import { Page, Section } from "@/components/page";
@@ -13,7 +14,6 @@ import { CalendarDayDialog } from "@/components/setup/calendar-day-dialog";
 import { PlanningBufferSection, WorkingWeekSection } from "@/components/setup/working-week";
 import { Button } from "@/components/ui/button";
 import { useAccess } from "@/lib/access";
-import { describeExit } from "@/lib/errors";
 import { addDays, date, qty, text, todayIso } from "@/lib/format";
 import { searchParams, string } from "@/lib/search-params";
 import { calendarKey, deleteCalendarDayMutation } from "@/rpc/setup";
@@ -146,21 +146,23 @@ function CalendarPage() {
 /** Removes an exception, so the day follows the working week again. */
 function RemoveButton({ day }: { readonly day: CalendarDay }) {
   const remove = useAtomSet(deleteCalendarDayMutation, { mode: "promiseExit" });
-  const [pending, setPending] = useState(false);
-  const onClick = async () => {
-    setPending(true);
-    const exit = await remove({ payload: { id: day.id }, reactivityKeys: [calendarKey] });
-    setPending(false);
-    const who = day.machineCode ?? "the plant";
-    if (Exit.isSuccess(exit)) {
-      toast.success(`${date(day.day)} follows the working week again for ${who}`);
-    } else {
-      toast.error(describeExit(exit) ?? "Could not remove the day.");
-    }
-  };
+  const who = day.machineCode ?? "the plant";
   return (
-    <Button variant="ghost" size="sm" onClick={onClick} disabled={pending}>
+    <ConfirmButton
+      variant="ghost"
+      size="sm"
+      title={`Remove the exception on ${date(day.day)}?`}
+      description={`The day follows the working week again for ${who}.`}
+      confirmLabel="Remove"
+      onConfirm={async () => {
+        const exit = await remove({ payload: { id: day.id }, reactivityKeys: [calendarKey] });
+        if (Exit.isSuccess(exit)) {
+          toast.success(`${date(day.day)} follows the working week again for ${who}`);
+        }
+        return exit;
+      }}
+    >
       Remove
-    </Button>
+    </ConfirmButton>
   );
 }

@@ -17,7 +17,8 @@ import { CircleAlertIcon, TriangleAlertIcon } from "lucide-react";
 import { useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import { Code } from "@/components/app/page";
-import { useAppForm } from "@/components/form";
+import { useDirtyDialog } from "@/components/confirm";
+import { useAppForm, useFormDirty } from "@/components/form";
 import {
   formatTons,
   isRoll,
@@ -297,6 +298,7 @@ function ReceiveGoodsBody({
     },
   });
 
+  useDirtyDialog(useFormDirty(form));
   return (
     <form
       noValidate

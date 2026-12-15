@@ -101,7 +101,7 @@ test("read-only staff see purchase orders and stock without edit buttons or cost
     await expect(page.getByText("ZZ access widget").first()).toBeVisible({ timeout: 30_000 });
     await expect(page.getByText("Sheet cost")).toHaveCount(0);
     await expect(page.getByText("7.89")).toHaveCount(0);
-    for (const name of ["Transfer", "Allocate", "Edit part"]) {
+    for (const name of ["Adjust stock", "Transfer", "Allocate", "Edit part"]) {
       await expect(page.getByRole("button", { name })).toHaveCount(0);
     }
   } finally {
