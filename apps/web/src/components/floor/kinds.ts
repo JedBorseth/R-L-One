@@ -13,11 +13,18 @@ export const kindTone: Record<TimerKind, Tone> = {
   down: "critical",
 };
 
-/** The running screen's colours, readable from across the machine. */
+/** Quiet panels for a timer among other things: the office's lists, the machine picker. */
 export const kindPanel: Record<TimerKind, string> = {
   setup: "bg-info-soft text-info-ink border-info",
   run: "bg-success-soft text-success-ink border-success",
   down: "bg-critical-soft text-critical-ink border-critical",
+};
+
+/** Solid fills for the tablet's clock and its start buttons, so a colour always means a kind. */
+export const kindSolid: Record<TimerKind, string> = {
+  setup: "bg-floor-setup text-white",
+  run: "bg-floor-run text-white",
+  down: "bg-floor-down text-white",
 };
 
 /** "Downtime: Forklift" */

@@ -1,3 +1,4 @@
+import { Link, type LinkProps, useNavigate, useSearch } from "@tanstack/react-router";
 import {
   type Column,
   type ColumnDef,
@@ -10,7 +11,6 @@ import {
 import {
   ArrowDownIcon,
   ArrowUpIcon,
-  CheckIcon,
   ChevronLeftIcon,
   ChevronRightIcon,
   ChevronsLeftIcon,
@@ -21,21 +21,21 @@ import {
   Settings2Icon,
   XIcon,
 } from "lucide-react";
-import { type ReactNode, useMemo } from "react";
+import {
+  type KeyboardEvent,
+  lazy,
+  type MouseEvent,
+  type ReactNode,
+  Suspense,
+  useEffect,
+  useMemo,
+  useRef,
+} from "react";
 
 export { DataTableSkeleton } from "@/components/data-table/data-table-skeleton";
 
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import {
-  Command,
-  CommandEmpty,
-  CommandGroup,
-  CommandInput,
-  CommandItem,
-  CommandList,
-  CommandSeparator,
-} from "@/components/ui/command";
 import {
   DropdownMenu,
   DropdownMenuCheckboxItem,
@@ -54,8 +54,20 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Separator } from "@/components/ui/separator";
+import { Skeleton } from "@/components/ui/skeleton";
+import { formatInteger } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { type DataTableFeatures, dataTableFeatures, type FacetOption } from "./features";
+import {
+  decodeFilters,
+  decodeSorting,
+  encodeFilters,
+  encodeSorting,
+  type TableSearch,
+} from "./url-state";
+
+// cmdk loads the first time a faceted filter opens, not with every table.
+const FacetedFilterMenu = lazy(() => import("./faceted-filter-menu"));
 
 export type DataTableInstance<TData extends RowData> = ReactTable<DataTableFeatures, TData>;
 
@@ -69,6 +81,10 @@ const emptyRows: never[] = [];
 /**
  * A client-side table over already-loaded rows. Pass module-scope `columns` and a stable
  * `data` array (the AtomRpc result is stable between renders).
+ *
+ * With `urlState`, the search box, faceted filters, sort and page live in the route's
+ * search params (see `url-state.ts`; the route declares them with `tableSearch`), so they
+ * survive opening a record and pressing Back. Keep it to one such table per page.
  */
 export function useDataTable<TData extends RowData>({
   data,
@@ -76,28 +92,168 @@ export function useDataTable<TData extends RowData>({
   pageSize = 25,
   initialState,
   getRowId,
+  urlState = false,
 }: {
   readonly data: ReadonlyArray<TData> | undefined;
   readonly columns: DataTableColumns<TData>;
   readonly pageSize?: number;
   readonly initialState?: Partial<TableState<DataTableFeatures>>;
   readonly getRowId?: (row: TData) => string;
+  readonly urlState?: boolean;
 }): DataTableInstance<TData> {
   const rows = (data ?? emptyRows) as Array<TData>;
-  const initial = useMemo(
-    () => ({ pagination: { pageIndex: 0, pageSize }, ...initialState }),
+  const search = useSearch({ strict: false }) as TableSearch;
+  // The list's own starting filters and sort: what the URL leaves out.
+  const defaults = useMemo(
+    () => ({
+      f: encodeFilters(initialState?.columnFilters ?? []),
+      sort: encodeSorting(initialState?.sorting ?? []),
+    }),
     // Initial state is read once by the table; later changes are deliberately ignored.
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [],
   );
-  return useTable({
+  const initial = useMemo(
+    () => ({
+      pagination: { pageIndex: 0, pageSize },
+      ...initialState,
+      ...(urlState ? fromSearch(search, initialState, pageSize) : {}),
+    }),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [],
+  );
+  const table = useTable({
     features: dataTableFeatures,
     columns: columns as Array<ColumnDef<DataTableFeatures, TData, unknown>>,
     data: rows,
     initialState: initial,
     globalFilterFn: "includesString",
+    // Rows arriving after the page was restored from the URL must not send it back to page 1;
+    // the sync below goes to page 1 when the search, a filter or the sort changes instead.
+    ...(urlState ? { autoResetPageIndex: false } : {}),
     ...(getRowId ? { getRowId: (row: TData) => getRowId(row) } : {}),
   });
+  useUrlSync(table, urlState, search, defaults, data !== undefined);
+  return table;
+}
+
+/** The table state a URL asks for, over the list's own initial state. */
+const fromSearch = (
+  search: TableSearch,
+  initialState: Partial<TableState<DataTableFeatures>> | undefined,
+  pageSize: number,
+): Partial<TableState<DataTableFeatures>> => ({
+  globalFilter: search.q ?? "",
+  columnFilters:
+    search.f !== undefined ? decodeFilters(search.f) : (initialState?.columnFilters ?? []),
+  sorting: search.sort !== undefined ? decodeSorting(search.sort) : (initialState?.sorting ?? []),
+  pagination: {
+    pageIndex: Math.max(0, (search.page ?? 1) - 1),
+    pageSize: initialState?.pagination?.pageSize ?? pageSize,
+  },
+});
+
+/**
+ * A URL write still waiting for the user to stop typing. Leaving the search box writes it at
+ * once, so clicking a row straight after typing keeps the search for Back.
+ */
+const pendingWrites = new WeakMap<object, () => void>();
+
+/** One string per state, so two can be compared, and the part that is not the page. */
+const stateKey = (s: TableSearch) => JSON.stringify([s.q, s.f, s.sort, s.page]);
+const filterKey = (s: TableSearch) => JSON.stringify([s.q, s.f, s.sort]);
+
+function useUrlSync<TData extends RowData>(
+  table: DataTableInstance<TData>,
+  enabled: boolean,
+  search: TableSearch,
+  defaults: { readonly f: string; readonly sort: string },
+  loaded: boolean,
+) {
+  const navigate = useNavigate();
+  const globalFilter = (table.state.globalFilter as string | undefined) ?? "";
+  const f = encodeFilters(table.state.columnFilters);
+  const sort = encodeSorting(table.state.sorting);
+  const { pageIndex } = table.state.pagination;
+  const current: TableSearch = {
+    ...(globalFilter ? { q: globalFilter } : {}),
+    ...(f !== defaults.f ? { f } : {}),
+    ...(sort !== defaults.sort ? { sort } : {}),
+    ...(pageIndex > 0 ? { page: pageIndex + 1 } : {}),
+  };
+  const fromUrl: TableSearch = {
+    ...(search.q ? { q: search.q } : {}),
+    ...(search.f !== undefined && search.f !== defaults.f ? { f: search.f } : {}),
+    ...(search.sort !== undefined && search.sort !== defaults.sort ? { sort: search.sort } : {}),
+    ...(search.page !== undefined && search.page > 1 ? { page: search.page } : {}),
+  };
+  const tableKey = stateKey(current);
+  const urlKey = stateKey(fromUrl);
+  // What the URL and the table last agreed on, and the filters that page belongs to.
+  const synced = useRef(urlKey);
+  const filtersAt = useRef(filterKey(fromUrl));
+
+  // The URL changed under the table (a link to the bare list, Back within the page): follow it.
+  useEffect(() => {
+    if (!enabled || urlKey === synced.current) return;
+    synced.current = urlKey;
+    filtersAt.current = filterKey(fromUrl);
+    if (urlKey === tableKey) return;
+    table.setGlobalFilter(fromUrl.q ?? "");
+    table.setColumnFilters(decodeFilters(fromUrl.f ?? defaults.f));
+    table.setSorting(decodeSorting(fromUrl.sort ?? defaults.sort));
+    table.setPageIndex((fromUrl.page ?? 1) - 1);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [enabled, urlKey]);
+
+  // The user changed the table: go back to page 1 if they changed what is listed, then write
+  // the URL (replacing the entry, so Back still leaves the list). Typing waits for a pause.
+  useEffect(() => {
+    if (!enabled || tableKey === synced.current) return;
+    if (filterKey(current) !== filtersAt.current) {
+      filtersAt.current = filterKey(current);
+      if (pageIndex > 0) {
+        table.setPageIndex(0);
+        return;
+      }
+    }
+    // Only the search text changed since the URL was last written: the user is typing.
+    const [wasQ, ...was] = JSON.parse(synced.current) as Array<unknown>;
+    const [isQ, ...is] = JSON.parse(tableKey) as Array<unknown>;
+    const typing = wasQ !== isQ && JSON.stringify(was) === JSON.stringify(is);
+    // The page this state belongs to: once the user has left it, the write is dropped.
+    const page = window.location.pathname;
+    const write = () => {
+      clearTimeout(timer);
+      pendingWrites.delete(table);
+      if (window.location.pathname !== page) return;
+      synced.current = tableKey;
+      void navigate({
+        search: ((prev: Record<string, unknown>) => {
+          const { q: _q, f: _f, sort: _sort, page: _page, ...rest } = prev;
+          return { ...rest, ...current };
+        }) as never,
+        replace: true,
+        resetScroll: false,
+      });
+    };
+    const timer = setTimeout(write, typing ? 300 : 0);
+    pendingWrites.set(table, write);
+    return () => {
+      clearTimeout(timer);
+      if (pendingWrites.get(table) === write) pendingWrites.delete(table);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [enabled, tableKey]);
+
+  // A page restored from the URL may be past the end once the rows arrive.
+  const pageCount = table.getPageCount();
+  useEffect(() => {
+    if (enabled && loaded && pageIndex > 0 && pageIndex >= pageCount) {
+      table.setPageIndex(Math.max(0, pageCount - 1));
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [enabled, loaded, pageIndex, pageCount]);
 }
 
 /* -------------------------------------------------------------------------------------------- */
@@ -107,21 +263,76 @@ export function useDataTable<TData extends RowData>({
 const alignClass = (align: "left" | "right" | "center" | undefined) =>
   align === "right" ? "text-right" : align === "center" ? "text-center" : "text-left";
 
+/** Clicks on these inside a row do their own thing rather than open the row. */
+const interactive = "a, button, input, select, textarea, label, [role=checkbox], [role=menuitem]";
+
+/** The user dragged across text to select it: that click should not open the row. */
+const selectingText = () => (window.getSelection()?.toString() ?? "") !== "";
+
+const sortState = (sorted: false | "asc" | "desc") =>
+  sorted === "asc" ? "ascending" : sorted === "desc" ? "descending" : "none";
+
 export function DataTable<TData extends RowData>({
   table,
+  getRowLink,
+  linkColumn,
   onRowClick,
   emptyState,
   className,
   dense,
 }: {
   readonly table: DataTableInstance<TData>;
+  /**
+   * Where a row goes. Its first data column renders as a real link (keyboard, Ctrl-click,
+   * middle-click and "open in new tab" all work) and a click anywhere else on the row
+   * follows it. Prefer this whenever the row opens a page or a sheet kept in the URL.
+   */
+  readonly getRowLink?: (row: TData) => LinkProps;
+  /** The column that carries the link, when the first one does not name the row. */
+  readonly linkColumn?: string;
+  /** For rows that open something not in the URL (a side sheet): Enter and Space open it too. */
   readonly onRowClick?: (row: Row<DataTableFeatures, TData>) => void;
   readonly emptyState?: ReactNode;
   readonly className?: string;
   readonly dense?: boolean;
 }) {
   const rows = table.getRowModel().rows;
-  const columnCount = table.getVisibleLeafColumns().length;
+  const visibleColumns = table.getVisibleLeafColumns();
+  const columnCount = visibleColumns.length;
+  // Display columns (a checkbox, row actions) hold no value to link from.
+  const linkColumnId = getRowLink
+    ? (
+        visibleColumns.find((c) => (linkColumn ? c.id === linkColumn : c.accessorFn)) ??
+        visibleColumns[0]
+      )?.id
+    : undefined;
+
+  const followRowLink = (e: MouseEvent<HTMLTableRowElement>) => {
+    // Right-click is the context menu's; only the middle button opens a tab.
+    if (e.type === "auxclick" && e.button !== 1) return;
+    const target = e.target as Element;
+    // Clicks that bubble from a portal (a menu opened from the row) are not on the row.
+    if (!e.currentTarget.contains(target) || target.closest(interactive) || selectingText()) {
+      return;
+    }
+    const link = e.currentTarget.querySelector<HTMLAnchorElement>("a[data-row-link]");
+    if (!link) return;
+    if (e.button === 1 || e.ctrlKey || e.metaKey || e.shiftKey) {
+      window.open(link.href, "_blank", "noopener");
+    } else {
+      link.click();
+    }
+  };
+
+  const clickRow = (row: Row<DataTableFeatures, TData>) => () => {
+    if (!selectingText()) onRowClick?.(row);
+  };
+  const keyRow = (row: Row<DataTableFeatures, TData>) => (e: KeyboardEvent) => {
+    // Only the row itself: Enter on a button inside the row is that button's.
+    if (e.target !== e.currentTarget || (e.key !== "Enter" && e.key !== " ")) return;
+    e.preventDefault();
+    onRowClick?.(row);
+  };
 
   return (
     <div className={cn("relative w-full overflow-x-auto", className)}>
@@ -133,6 +344,11 @@ export function DataTable<TData extends RowData>({
                 <th
                   key={header.id}
                   colSpan={header.colSpan}
+                  aria-sort={
+                    !header.isPlaceholder && header.column.getCanSort()
+                      ? sortState(header.column.getIsSorted())
+                      : undefined
+                  }
                   className={cn(
                     "text-muted-foreground bg-muted/40 h-9 border-y px-3 text-xs font-medium whitespace-nowrap first:rounded-l-md first:border-l first:pl-4 last:rounded-r-md last:border-r last:pr-4",
                     alignClass(header.column.columnDef.meta?.align),
@@ -152,31 +368,52 @@ export function DataTable<TData extends RowData>({
               </td>
             </tr>
           ) : (
-            rows.map((row) => (
-              <tr
-                key={row.id}
-                onClick={onRowClick ? () => onRowClick(row) : undefined}
-                className={cn(
-                  "group/row transition-colors hover:bg-muted/50",
-                  onRowClick && "cursor-pointer",
-                )}
-              >
-                {row.getVisibleCells().map((cell) => (
-                  <td
-                    key={cell.id}
-                    className={cn(
-                      "border-b border-border/70 px-3 whitespace-nowrap first:pl-4 last:pr-4",
-                      dense ? "h-9" : "h-11",
-                      alignClass(cell.column.columnDef.meta?.align),
-                      cell.column.columnDef.meta?.align === "right" && "tabular",
-                      cell.column.columnDef.meta?.cellClassName,
-                    )}
-                  >
-                    <table.FlexRender cell={cell} />
-                  </td>
-                ))}
-              </tr>
-            ))
+            rows.map((row) => {
+              const link = getRowLink?.(row.original);
+              const clickable = link !== undefined || onRowClick !== undefined;
+              return (
+                <tr
+                  key={row.id}
+                  {...(link
+                    ? { onClick: followRowLink, onAuxClick: followRowLink }
+                    : onRowClick
+                      ? { onClick: clickRow(row), onKeyDown: keyRow(row), tabIndex: 0 }
+                      : {})}
+                  className={cn(
+                    "group/row transition-colors hover:bg-muted/50",
+                    clickable && "cursor-pointer",
+                    onRowClick &&
+                      !link &&
+                      "focus-visible:bg-muted/50 focus-visible:outline-ring/60 focus-visible:outline-2 focus-visible:-outline-offset-2",
+                  )}
+                >
+                  {row.getVisibleCells().map((cell) => (
+                    <td
+                      key={cell.id}
+                      className={cn(
+                        "border-b border-border/70 px-3 whitespace-nowrap first:pl-4 last:pr-4",
+                        dense ? "h-9" : "h-11",
+                        alignClass(cell.column.columnDef.meta?.align),
+                        cell.column.columnDef.meta?.align === "right" && "tabular",
+                        cell.column.columnDef.meta?.cellClassName,
+                      )}
+                    >
+                      {link && cell.column.id === linkColumnId ? (
+                        <Link
+                          {...link}
+                          data-row-link=""
+                          className="focus-visible:ring-ring/50 inline-flex max-w-full items-center rounded-sm outline-none focus-visible:ring-[3px]"
+                        >
+                          <table.FlexRender cell={cell} />
+                        </Link>
+                      ) : (
+                        <table.FlexRender cell={cell} />
+                      )}
+                    </td>
+                  ))}
+                </tr>
+              );
+            })
           )}
         </tbody>
       </table>
@@ -250,6 +487,7 @@ export function DataTableToolbar<TData extends RowData>({
         <Input
           value={globalFilter}
           onChange={(e) => table.setGlobalFilter(e.target.value)}
+          onBlur={() => pendingWrites.get(table)?.()}
           placeholder={searchPlaceholder}
           aria-label="Search"
           className="h-8 pl-8"
@@ -350,50 +588,24 @@ function DataTableFacetedFilter<TData extends RowData, TValue>({
         </Button>
       </PopoverTrigger>
       <PopoverContent className="w-56 p-0" align="start">
-        <Command>
-          <CommandInput placeholder={title} />
-          <CommandList>
-            <CommandEmpty>No results.</CommandEmpty>
-            <CommandGroup>
-              {choices.map((option) => {
-                const isSelected = selected.has(option.value);
-                const Icon = option.icon;
-                return (
-                  <CommandItem key={option.value} onSelect={() => toggle(option.value)}>
-                    <div
-                      className={cn(
-                        "flex size-4 items-center justify-center rounded-[4px] border",
-                        isSelected
-                          ? "bg-primary border-primary text-primary-foreground"
-                          : "border-input [&_svg]:invisible",
-                      )}
-                    >
-                      <CheckIcon className="text-primary-foreground size-3" />
-                    </div>
-                    {Icon && <Icon className="text-muted-foreground size-4" />}
-                    <span>{option.label}</span>
-                    <span className="text-muted-foreground ml-auto font-mono text-xs tabular">
-                      {facets.get(option.value) ?? 0}
-                    </span>
-                  </CommandItem>
-                );
-              })}
-            </CommandGroup>
-            {selected.size > 0 && (
-              <>
-                <CommandSeparator />
-                <CommandGroup>
-                  <CommandItem
-                    onSelect={() => column.setFilterValue(undefined)}
-                    className="justify-center text-center"
-                  >
-                    Clear filters
-                  </CommandItem>
-                </CommandGroup>
-              </>
-            )}
-          </CommandList>
-        </Command>
+        <Suspense
+          fallback={
+            <div className="space-y-2 p-2">
+              <Skeleton className="h-8 w-full" />
+              <Skeleton className="h-6 w-full" />
+              <Skeleton className="h-6 w-full" />
+            </div>
+          }
+        >
+          <FacetedFilterMenu
+            title={title}
+            choices={choices}
+            selected={selected}
+            counts={facets}
+            onToggle={toggle}
+            onClear={() => column.setFilterValue(undefined)}
+          />
+        </Suspense>
       </PopoverContent>
     </Popover>
   );
@@ -435,17 +647,32 @@ function DataTableViewOptions<TData extends RowData>({
 /* Pagination                                                                                   */
 /* -------------------------------------------------------------------------------------------- */
 
+/**
+ * A list the server capped: the RPC returned `at` rows, so there may be more it did not
+ * send, and search and filters see only these. `noun` names the rows ("orders"); `order`
+ * says which ones came ("newest" by default); `hint` says how to see the rest.
+ */
+export interface DataTableTruncation {
+  readonly at: number;
+  readonly noun: string;
+  readonly order?: "newest" | "first";
+  readonly hint?: string;
+}
+
 export function DataTablePagination<TData extends RowData>({
   table,
+  truncated,
 }: {
   readonly table: DataTableInstance<TData>;
+  /** Say so under the pager when the list holds as many rows as the server sends. */
+  readonly truncated?: DataTableTruncation;
 }) {
   const { pageIndex, pageSize } = table.state.pagination;
   const total = table.getFilteredRowModel().rows.length;
   const from = total === 0 ? 0 : pageIndex * pageSize + 1;
   const to = Math.min(total, (pageIndex + 1) * pageSize);
-
-  return (
+  const capped = truncated !== undefined && table.getCoreRowModel().rows.length >= truncated.at;
+  const pager = (
     <div className="text-muted-foreground flex flex-wrap items-center justify-between gap-3 text-sm">
       <span className="tabular">
         {from}–{to} of {total.toLocaleString()}
@@ -512,6 +739,18 @@ export function DataTablePagination<TData extends RowData>({
           </Button>
         </div>
       </div>
+    </div>
+  );
+  if (!capped) return pager;
+  const order = truncated.order ?? "newest";
+  return (
+    <div className="space-y-2">
+      {pager}
+      <p className="text-muted-foreground text-xs">
+        Showing the {order} {formatInteger(truncated.at)} {truncated.noun}.{" "}
+        {truncated.hint ??
+          `${order === "newest" ? "Older" : "Later"} ones are not listed or searched.`}
+      </p>
     </div>
   );
 }

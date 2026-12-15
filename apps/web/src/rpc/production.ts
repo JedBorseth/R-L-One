@@ -104,6 +104,14 @@ export const jobPalletsQuery = (woNo: number) =>
     { reactivityKeys: [productionKey] },
   );
 
+/** What has been booked on one operation of a job. */
+export const operationBookingsQuery = (operationId: number) =>
+  RlOneClient.query(
+    "listBookings",
+    { operationId, limit: 100 },
+    { reactivityKeys: [productionKey] },
+  );
+
 export const issueMaterialAtom = RlOneClient.mutation("issueMaterial");
 export const completeWorksOrderAtom = RlOneClient.mutation("completeWorksOrder");
 /** Putting a job's mistakes right on its page. */

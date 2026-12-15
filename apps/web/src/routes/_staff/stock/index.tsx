@@ -30,6 +30,7 @@ import {
   useDataTable,
 } from "@/components/data-table/data-table";
 import { createDataTableColumns } from "@/components/data-table/features";
+import { tableSearch } from "@/components/data-table/url-state";
 import { AdjustStockDialog } from "@/components/stock/adjust-stock-dialog";
 import { AllocatePalletDialog } from "@/components/stock/allocate-pallet-dialog";
 import { BelowMinimumList } from "@/components/stock/below-minimum";
@@ -59,12 +60,16 @@ import { queryIf } from "@/rpc/allowed";
 import {
   minimumStockAtom,
   openPalletsAtom,
+  PART_PAGE_LIMIT,
   stockCustomersAtom,
   stockPartsAtom,
   stockValuationAtom,
 } from "@/rpc/stock";
 
-export const Route = createFileRoute("/_staff/stock/")({ component: StockPage });
+export const Route = createFileRoute("/_staff/stock/")({
+  validateSearch: tableSearch,
+  component: StockPage,
+});
 
 function StockPage() {
   return (
@@ -296,6 +301,7 @@ function StockScreen() {
   );
 
   const table = useDataTable({
+    urlState: true,
     data: rows,
     columns: showCosts ? columnsWithCosts : columns,
     getRowId: (r) => String(r.id),
@@ -386,7 +392,10 @@ function StockScreen() {
                     />
                   }
                 />
-                <DataTablePagination table={table} />
+                <DataTablePagination
+                  table={table}
+                  truncated={{ at: PART_PAGE_LIMIT, noun: "parts by part number", order: "first" }}
+                />
               </>
             ))
             .render()}

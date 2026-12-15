@@ -3,10 +3,13 @@ import { RlOneClient } from "@/rpc-client";
 /** Mutations that pass this key refetch every purchasing query. */
 export const purchasingKey = "purchasing";
 
-/** The most recent purchase orders (the server caps a page at 500). */
+/** The server caps a page at 500 rows. */
+export const PURCHASE_ORDER_PAGE_LIMIT = 500;
+
+/** The most recent purchase orders, up to `PURCHASE_ORDER_PAGE_LIMIT`. */
 export const purchaseOrdersAtom = RlOneClient.query(
   "listPurchaseOrders",
-  { limit: 500 },
+  { limit: PURCHASE_ORDER_PAGE_LIMIT },
   { reactivityKeys: [purchasingKey] },
 );
 

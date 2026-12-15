@@ -34,6 +34,7 @@ import {
   useDataTable,
 } from "@/components/data-table/data-table";
 import { createDataTableColumns } from "@/components/data-table/features";
+import { type TableSearch, tableSearch } from "@/components/data-table/url-state";
 import { OrderStatusBadge, orderStatusOptions } from "@/components/orders/order-status";
 import { Button } from "@/components/ui/button";
 import {
@@ -114,13 +115,14 @@ const rangeDates = (
   }
 };
 
-interface OrdersSearch {
+interface OrdersSearch extends TableSearch {
   readonly view?: View;
   readonly range?: Range;
 }
 
 export const Route = createFileRoute("/_staff/orders/")({
   validateSearch: (search: Record<string, unknown>): OrdersSearch => ({
+    ...tableSearch(search),
     ...(views.includes(search.view as View) && search.view !== "open"
       ? { view: search.view as View }
       : {}),
@@ -431,6 +433,7 @@ function OrderBook() {
   const result = useAtomValue(salesOrdersQuery(payload));
   const rows = AsyncResult.isSuccess(result) ? result.value : undefined;
   const table = useDataTable({
+    urlState: true,
     data: rows,
     columns,
     getRowId: (r) => String(r.orderNo),
@@ -439,13 +442,14 @@ function OrderBook() {
 
   const setView = (next: string) =>
     navigate({
-      search: ({ view: _, ...s }) =>
+      search: ({ view: _, page: _page, ...s }) =>
         next === "all" || next === "acknowledge" ? { ...s, view: next as View } : s,
       replace: true,
     });
   const setRange = (next: string) =>
     navigate({
-      search: ({ range: _, ...s }) => (next === "all" ? s : { ...s, range: next as Range }),
+      search: ({ range: _, page: _page, ...s }) =>
+        next === "all" ? s : { ...s, range: next as Range },
       replace: true,
     });
 
@@ -492,12 +496,10 @@ function OrderBook() {
           <>
             <DataTable
               table={table}
-              onRowClick={(row) =>
-                navigate({
-                  to: "/orders/$orderNo",
-                  params: { orderNo: String(row.original.orderNo) },
-                })
-              }
+              getRowLink={(row) => ({
+                to: "/orders/$orderNo",
+                params: { orderNo: String(row.orderNo) },
+              })}
               emptyState={
                 <EmptyMessage
                   icon={ShoppingCartIcon}
@@ -514,15 +516,14 @@ function OrderBook() {
                 />
               }
             />
-            <div className="space-y-2">
-              <DataTablePagination table={table} />
-              {rows && rows.length >= ORDER_PAGE_LIMIT && (
-                <p className="text-muted-foreground text-xs">
-                  Showing the newest {formatInteger(ORDER_PAGE_LIMIT)} orders. Narrow the date range
-                  to see older ones.
-                </p>
-              )}
-            </div>
+            <DataTablePagination
+              table={table}
+              truncated={{
+                at: ORDER_PAGE_LIMIT,
+                noun: "orders",
+                hint: "Narrow the date range to see older ones.",
+              }}
+            />
           </>
         ))
         .render()}

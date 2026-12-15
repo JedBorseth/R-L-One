@@ -98,18 +98,37 @@ const columns = columnHelper.columns([
 ]);
 
 function Orders({ rows }: { rows: ReadonlyArray<SalesOrderSummary> }) {
-  const table = useDataTable({ data: rows, columns, getRowId: (r) => String(r.orderNo) });
+  const table = useDataTable({
+    data: rows,
+    columns,
+    getRowId: (r) => String(r.orderNo),
+    urlState: true, // the route declares `validateSearch: tableSearch` (url-state.ts)
+  });
   return (
     <Panel contentClassName="space-y-4">
       <DataTableToolbar table={table} searchPlaceholder="Search orders…" />
-      <DataTable table={table} onRowClick={(row) => navigate(...)} />
-      <DataTablePagination table={table} />
+      <DataTable
+        table={table}
+        getRowLink={(o) => ({ to: "/orders/$orderNo", params: { orderNo: String(o.orderNo) } })}
+      />
+      <DataTablePagination table={table} truncated={{ at: ORDER_PAGE_LIMIT, noun: "orders" }} />
     </Panel>
   );
 }
 ```
 
 Keep `columns` at module scope. Show `DataTableSkeleton` while loading.
+
+- **Rows that open something** take `getRowLink` (TanStack Router link props): the first data
+  column (or `linkColumn`) renders a real link, so Tab and Enter, Ctrl-click, middle-click and
+  "open in new tab" work, and a click anywhere else on the row follows it. A sheet whose state
+  is in the URL (`?invoice=`, `?spec=`) is a link too. Use `onRowClick` only for a sheet held in
+  component state; those rows are focusable and open with Enter or Space.
+- **Main lists keep their state in the URL** with `urlState: true`: search (`q`), faceted
+  filters (`f`), sort (`sort`) and page (`page`) replace the history entry, so opening a record
+  and pressing Back returns to the same view. Keep it to one such table per page.
+- **Capped lists say so**: pass `truncated` to `DataTablePagination` when the RPC asks for a
+  fixed number of rows, so users know an older record is missing rather than nonexistent.
 
 Some record and setup screens (CRM tasks, setup code tables, progress) still use the simpler
 view-only blocks in `components/`: `page.tsx`, `data-table.tsx` (a plain column list),
@@ -176,6 +195,20 @@ failure. Give touch screens 44px targets (`size-11`).
   pass the list's `reactivityKeys` so it refetches. Every mutation call marks every cached
   screen stale, so a read that runs on demand (a scan, a lookup from a handler) uses
   `RlOneClient.lookup("floorJob")` instead: called the same way, but it counts as a read.
+
+## The shop-floor screen
+
+`/floor` (`apps/web/src/components/floor`) is used at arm's length, often in gloves, so it does
+not follow the office screens' density:
+
+- It fills the screen and the page never scrolls: the job scrolls in its own pane and the
+  controls (`Rail`) are always whole on the screen. `floor.spec.ts` checks this at three sizes.
+- Text and buttons scale with the display (`html:has([data-floor])` in `styles.css`), so size
+  things in rem. Lay out with the `wide:` (controls at the right), `upright:` (controls along
+  the bottom) and `short:` variants, not `lg:` and the like.
+- Use the parts in `touch.tsx` (`ControlButton`, `FloorDialog`, `NumberField`, `Keypad`), and
+  keep anything that is pressed at least 48 px high.
+- Setup, run and downtime have one colour each (`kinds.ts`), always beside their word.
 
 ## Local data
 

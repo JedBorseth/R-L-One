@@ -23,10 +23,13 @@ export const customerKeys = (code: string) => ({
   activities: `customer:${code}:activities`,
 });
 
-/** Every account, newest first. The server caps a page at 500 rows. */
+/** The server caps a page at 500 rows. */
+export const CUSTOMER_PAGE_LIMIT = 500;
+
+/** Every account, newest first, up to `CUSTOMER_PAGE_LIMIT`. */
 export const customerListAtom = RlOneClient.query(
   "listCustomers",
-  { limit: 500 },
+  { limit: CUSTOMER_PAGE_LIMIT },
   { reactivityKeys: [customersListKey] },
 );
 

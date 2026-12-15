@@ -8,6 +8,7 @@ describe("barcode scans", () => {
   it("reads a burst of keys ended by Enter", () => {
     const buffer = scanBuffer();
     expect(press(buffer, "30014601\n", 1000, 5)).toBe("30014601");
+    expect(press(buffer, "10001\n", 1500, 5)).toBe("10001");
     // The next scan starts clean.
     expect(press(buffer, "1000042\n", 2000, 5)).toBe("1000042");
   });
@@ -23,6 +24,8 @@ describe("barcode scans", () => {
   });
 
   it("takes a job number however it is written, and nothing else", () => {
+    expect(parseJobNumber("10001")).toBe(10001);
+    // A job brought over from OrderlineBOX.
     expect(parseJobNumber("30014601")).toBe(30014601);
     expect(parseJobNumber(" job 30014601 ")).toBe(30014601);
     expect(parseJobNumber("P1234X")).toBeNull();

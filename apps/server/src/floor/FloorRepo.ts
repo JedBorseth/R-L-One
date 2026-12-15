@@ -41,6 +41,9 @@ const decodeSteps = Schema.decodeUnknownEffect(
   ),
 );
 
+/** How far ahead of today a machine's tablet shows planned work. */
+const UPCOMING_DAYS = 14;
+
 /** Select list for an operation `o` of job `w` as a `FloorJob`. */
 const FLOOR_JOB_COLUMNS = `
   o.id AS "operationId", o.wo_no AS "woNo", o.seq, o.machine_code AS "machineCode",
@@ -58,7 +61,7 @@ const FLOOR_JOB_COLUMNS = `
   EXISTS (SELECT 1 FROM kit_job_components k WHERE k.kit_wo_no = w.wo_no) AS "kitJob",
   ${HAND_WORK} AS "handWork"`;
 
-/** What the shop floor reads: a machine's jobs for the day, a scanned job, and the timers. */
+/** What the shop floor reads: a machine's jobs for the day and the days after, a scanned job, and the timers. */
 export class FloorRepo extends Context.Service<
   FloorRepo,
   {
@@ -150,7 +153,7 @@ export class FloorRepo extends Context.Service<
             jobs(
               sql.and([
                 sql`o.machine_code = ${code}`,
-                sql`o.planned_on <= ${today}::date`,
+                sql`o.planned_on <= ${today}::date + ${UPCOMING_DAYS}::int`,
                 sql`o.completed_at IS NULL`,
                 sql`w.status IN ('open', 'in_progress')`,
                 sql.literal(IN_HOUSE),
@@ -165,7 +168,8 @@ export class FloorRepo extends Context.Service<
           today,
           timer,
           timedJob: timer === null ? null : (timed[0] ?? null),
-          jobs: planned,
+          jobs: planned.filter((j) => j.plannedOn! <= today),
+          upcoming: planned.filter((j) => j.plannedOn! > today),
         });
       });
 
