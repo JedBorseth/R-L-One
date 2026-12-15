@@ -8,7 +8,7 @@ Every pull request, merge queue entry, and push to `main` runs one GitHub Action
 | Job | Runs on | What it does |
 | --- | --- | --- |
 | Lint, typecheck, test | every run | On pull requests, first checks migration file names (`.github/scripts/check-migrations.sh`, below). Then Biome (`pnpm lint`), `tsc` in every package (`pnpm typecheck`), applies the migrations to a Postgres 18 service container, and runs every package's Vitest suite |
-| Browser tests (alchemy dev, shard 1/3 to 3/3) | every run | Three parallel jobs, each running a third of the suite (`--shard`; every shard runs the `setup` project first). Each applies the migrations, boots both workers with `alchemy dev` (workerd, Hyperdrive emulated against the service container, local state), then runs its Playwright tests in `apps/e2e` against it (`.github/scripts/e2e.sh`). Playwright stops itself after 10 minutes (`E2E_GLOBAL_TIMEOUT_MINUTES`) so it reports what it finished before the 15-minute job limit. The job summary lists failed, flaky (passed only on the retry) and slowest tests (`.github/scripts/e2e-summary.mjs`). The HTML report and `results.json` are uploaded, as `playwright-report-dev-<shard>`, whenever the job does not succeed |
+| Browser tests (alchemy dev, shard 1/4 to 4/4) | every run | Four parallel jobs, each running a quarter of the suite (`--shard`; every shard runs the `setup` project first). Each applies the migrations, boots both workers with `alchemy dev` (workerd, Hyperdrive emulated against the service container, local state), then runs its Playwright tests in `apps/e2e` against it (`.github/scripts/e2e.sh`). Playwright stops itself after 10 minutes (`E2E_GLOBAL_TIMEOUT_MINUTES`) so it reports what it finished before the 15-minute job limit. The job summary lists failed, flaky (passed only on the retry) and slowest tests (`.github/scripts/e2e-summary.mjs`). The HTML report and `results.json` are uploaded, as `playwright-report-dev-<shard>`, whenever the job does not succeed |
 | Demo-data seed | every run | Applies the migrations to its own Postgres service and runs `pnpm db:seed`, so a change that breaks the seed fails here rather than on staging (about 2–3 minutes) |
 | CI passed | every run | Passes only when every job above passed or was skipped, and fails if any failed or was cancelled |
 | Deploy staging | pushes to `main`, after CI passed | First checks that no newer commit is already on staging (`.github/scripts/deploy-guard.sh`, below). Then `.github/scripts/deploy.sh staging` (Neon branch and migrations, Hyperdrive, both workers), and waits for the site to answer. The browser tests are not run again here: the jobs above already ran them on the same commit, and running all of them against staging after every merge took 6–11 minutes and went over the Workers CPU limits |
@@ -142,7 +142,7 @@ passes. GitHub auto-merge turns on with branch protection. Agents follow the
 pnpm db:up && pnpm db:migrate
 pnpm lint && pnpm typecheck && pnpm test
 pnpm e2e quotes.spec.ts       # Playwright against alchemy dev; args go to playwright
-pnpm e2e --shard=2/3          # one third of the suite, as one CI job runs it
+pnpm e2e --shard=2/4          # one quarter of the suite, as one CI job runs it
 pnpm e2e --only-changed=origin/main   # only spec files changed since main (and files they import)
 .github/scripts/check-migrations.sh   # migration names, after `git fetch origin`
 ```
