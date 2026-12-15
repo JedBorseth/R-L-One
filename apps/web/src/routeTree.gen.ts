@@ -129,7 +129,10 @@ import { Route as StaffSetupStylesStyleIdRouteImport } from './routes/_staff/set
 import { Route as StaffStockStocktakesIndexRouteImport } from './routes/_staff/stock/stocktakes/index'
 import { Route as StaffStockStocktakesStocktakeIdRouteImport } from './routes/_staff/stock/stocktakes/$stocktakeId'
 import { Route as StaffTripsTripNoPrintRouteImport } from './routes/_staff/trips/$tripNo.print'
+import { Route as StaffTripsCollectionsIndexRouteImport } from './routes/_staff/trips/collections/index'
+import { Route as StaffTripsCollectionsTripNoRouteImport } from './routes/_staff/trips/collections/$tripNo'
 import { Route as StaffStockStocktakesStocktakeIdCountRouteImport } from './routes/_staff/stock/stocktakes/$stocktakeId_.count'
+import { Route as StaffTripsCollectionsTripNoPrintRouteImport } from './routes/_staff/trips/collections/$tripNo_.print'
 
 const StaffRoute = StaffRouteImport.update({
   id: '/_staff',
@@ -759,10 +762,28 @@ const StaffTripsTripNoPrintRoute = StaffTripsTripNoPrintRouteImport.update({
   path: '/trips/$tripNo/print',
   getParentRoute: () => StaffRoute,
 } as any)
+const StaffTripsCollectionsIndexRoute =
+  StaffTripsCollectionsIndexRouteImport.update({
+    id: '/trips/collections/',
+    path: '/trips/collections/',
+    getParentRoute: () => StaffRoute,
+  } as any)
+const StaffTripsCollectionsTripNoRoute =
+  StaffTripsCollectionsTripNoRouteImport.update({
+    id: '/trips/collections/$tripNo',
+    path: '/trips/collections/$tripNo',
+    getParentRoute: () => StaffRoute,
+  } as any)
 const StaffStockStocktakesStocktakeIdCountRoute =
   StaffStockStocktakesStocktakeIdCountRouteImport.update({
     id: '/stock/stocktakes/$stocktakeId_/count',
     path: '/stock/stocktakes/$stocktakeId/count',
+    getParentRoute: () => StaffRoute,
+  } as any)
+const StaffTripsCollectionsTripNoPrintRoute =
+  StaffTripsCollectionsTripNoPrintRouteImport.update({
+    id: '/trips/collections/$tripNo_/print',
+    path: '/trips/collections/$tripNo/print',
     getParentRoute: () => StaffRoute,
   } as any)
 
@@ -884,9 +905,12 @@ export interface FileRoutesByFullPath {
   '/setup/styles/$styleId': typeof StaffSetupStylesStyleIdRoute
   '/stock/stocktakes/$stocktakeId': typeof StaffStockStocktakesStocktakeIdRoute
   '/trips/$tripNo/print': typeof StaffTripsTripNoPrintRoute
+  '/trips/collections/$tripNo': typeof StaffTripsCollectionsTripNoRoute
   '/setup/styles/': typeof StaffSetupStylesIndexRoute
   '/stock/stocktakes/': typeof StaffStockStocktakesIndexRoute
+  '/trips/collections/': typeof StaffTripsCollectionsIndexRoute
   '/stock/stocktakes/$stocktakeId/count': typeof StaffStockStocktakesStocktakeIdCountRoute
+  '/trips/collections/$tripNo/print': typeof StaffTripsCollectionsTripNoPrintRoute
 }
 export interface FileRoutesByTo {
   '/rpc': typeof RpcRoute
@@ -1006,9 +1030,12 @@ export interface FileRoutesByTo {
   '/setup/styles/$styleId': typeof StaffSetupStylesStyleIdRoute
   '/stock/stocktakes/$stocktakeId': typeof StaffStockStocktakesStocktakeIdRoute
   '/trips/$tripNo/print': typeof StaffTripsTripNoPrintRoute
+  '/trips/collections/$tripNo': typeof StaffTripsCollectionsTripNoRoute
   '/setup/styles': typeof StaffSetupStylesIndexRoute
   '/stock/stocktakes': typeof StaffStockStocktakesIndexRoute
+  '/trips/collections': typeof StaffTripsCollectionsIndexRoute
   '/stock/stocktakes/$stocktakeId/count': typeof StaffStockStocktakesStocktakeIdCountRoute
+  '/trips/collections/$tripNo/print': typeof StaffTripsCollectionsTripNoPrintRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -1130,9 +1157,12 @@ export interface FileRoutesById {
   '/_staff/setup/styles/$styleId': typeof StaffSetupStylesStyleIdRoute
   '/_staff/stock/stocktakes/$stocktakeId': typeof StaffStockStocktakesStocktakeIdRoute
   '/_staff/trips/$tripNo/print': typeof StaffTripsTripNoPrintRoute
+  '/_staff/trips/collections/$tripNo': typeof StaffTripsCollectionsTripNoRoute
   '/_staff/setup/styles/': typeof StaffSetupStylesIndexRoute
   '/_staff/stock/stocktakes/': typeof StaffStockStocktakesIndexRoute
+  '/_staff/trips/collections/': typeof StaffTripsCollectionsIndexRoute
   '/_staff/stock/stocktakes/$stocktakeId_/count': typeof StaffStockStocktakesStocktakeIdCountRoute
+  '/_staff/trips/collections/$tripNo_/print': typeof StaffTripsCollectionsTripNoPrintRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -1254,9 +1284,12 @@ export interface FileRouteTypes {
     | '/setup/styles/$styleId'
     | '/stock/stocktakes/$stocktakeId'
     | '/trips/$tripNo/print'
+    | '/trips/collections/$tripNo'
     | '/setup/styles/'
     | '/stock/stocktakes/'
+    | '/trips/collections/'
     | '/stock/stocktakes/$stocktakeId/count'
+    | '/trips/collections/$tripNo/print'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/rpc'
@@ -1376,9 +1409,12 @@ export interface FileRouteTypes {
     | '/setup/styles/$styleId'
     | '/stock/stocktakes/$stocktakeId'
     | '/trips/$tripNo/print'
+    | '/trips/collections/$tripNo'
     | '/setup/styles'
     | '/stock/stocktakes'
+    | '/trips/collections'
     | '/stock/stocktakes/$stocktakeId/count'
+    | '/trips/collections/$tripNo/print'
   id:
     | '__root__'
     | '/_staff'
@@ -1499,9 +1535,12 @@ export interface FileRouteTypes {
     | '/_staff/setup/styles/$styleId'
     | '/_staff/stock/stocktakes/$stocktakeId'
     | '/_staff/trips/$tripNo/print'
+    | '/_staff/trips/collections/$tripNo'
     | '/_staff/setup/styles/'
     | '/_staff/stock/stocktakes/'
+    | '/_staff/trips/collections/'
     | '/_staff/stock/stocktakes/$stocktakeId_/count'
+    | '/_staff/trips/collections/$tripNo_/print'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -2356,11 +2395,32 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof StaffTripsTripNoPrintRouteImport
       parentRoute: typeof StaffRoute
     }
+    '/_staff/trips/collections/': {
+      id: '/_staff/trips/collections/'
+      path: '/trips/collections'
+      fullPath: '/trips/collections/'
+      preLoaderRoute: typeof StaffTripsCollectionsIndexRouteImport
+      parentRoute: typeof StaffRoute
+    }
+    '/_staff/trips/collections/$tripNo': {
+      id: '/_staff/trips/collections/$tripNo'
+      path: '/trips/collections/$tripNo'
+      fullPath: '/trips/collections/$tripNo'
+      preLoaderRoute: typeof StaffTripsCollectionsTripNoRouteImport
+      parentRoute: typeof StaffRoute
+    }
     '/_staff/stock/stocktakes/$stocktakeId_/count': {
       id: '/_staff/stock/stocktakes/$stocktakeId_/count'
       path: '/stock/stocktakes/$stocktakeId/count'
       fullPath: '/stock/stocktakes/$stocktakeId/count'
       preLoaderRoute: typeof StaffStockStocktakesStocktakeIdCountRouteImport
+      parentRoute: typeof StaffRoute
+    }
+    '/_staff/trips/collections/$tripNo_/print': {
+      id: '/_staff/trips/collections/$tripNo_/print'
+      path: '/trips/collections/$tripNo/print'
+      fullPath: '/trips/collections/$tripNo/print'
+      preLoaderRoute: typeof StaffTripsCollectionsTripNoPrintRouteImport
       parentRoute: typeof StaffRoute
     }
   }
@@ -2478,9 +2538,12 @@ interface StaffRouteChildren {
   StaffSetupStylesStyleIdRoute: typeof StaffSetupStylesStyleIdRoute
   StaffStockStocktakesStocktakeIdRoute: typeof StaffStockStocktakesStocktakeIdRoute
   StaffTripsTripNoPrintRoute: typeof StaffTripsTripNoPrintRoute
+  StaffTripsCollectionsTripNoRoute: typeof StaffTripsCollectionsTripNoRoute
   StaffSetupStylesIndexRoute: typeof StaffSetupStylesIndexRoute
   StaffStockStocktakesIndexRoute: typeof StaffStockStocktakesIndexRoute
+  StaffTripsCollectionsIndexRoute: typeof StaffTripsCollectionsIndexRoute
   StaffStockStocktakesStocktakeIdCountRoute: typeof StaffStockStocktakesStocktakeIdCountRoute
+  StaffTripsCollectionsTripNoPrintRoute: typeof StaffTripsCollectionsTripNoPrintRoute
 }
 
 const StaffRouteChildren: StaffRouteChildren = {
@@ -2602,10 +2665,13 @@ const StaffRouteChildren: StaffRouteChildren = {
   StaffSetupStylesStyleIdRoute: StaffSetupStylesStyleIdRoute,
   StaffStockStocktakesStocktakeIdRoute: StaffStockStocktakesStocktakeIdRoute,
   StaffTripsTripNoPrintRoute: StaffTripsTripNoPrintRoute,
+  StaffTripsCollectionsTripNoRoute: StaffTripsCollectionsTripNoRoute,
   StaffSetupStylesIndexRoute: StaffSetupStylesIndexRoute,
   StaffStockStocktakesIndexRoute: StaffStockStocktakesIndexRoute,
+  StaffTripsCollectionsIndexRoute: StaffTripsCollectionsIndexRoute,
   StaffStockStocktakesStocktakeIdCountRoute:
     StaffStockStocktakesStocktakeIdCountRoute,
+  StaffTripsCollectionsTripNoPrintRoute: StaffTripsCollectionsTripNoPrintRoute,
 }
 
 const StaffRouteWithChildren = StaffRoute._addFileChildren(StaffRouteChildren)

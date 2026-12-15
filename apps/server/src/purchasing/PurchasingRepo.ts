@@ -1,5 +1,6 @@
 import {
   bandPrice,
+  type CollectionStatus,
   type CurrentUser,
   GoodsReceipt,
   GoodsReceiptLine,
@@ -84,6 +85,7 @@ export interface ListPurchaseOrderLinesInput extends Page {
   readonly orderedFrom?: IsoDate;
   readonly orderedTo?: IsoDate;
   readonly unacknowledgedOnly?: boolean;
+  readonly collectionStatuses?: ReadonlyArray<CollectionStatus>;
   /** Default `due`. */
   readonly sortBy?: PurchaseOrderLineSort;
   /** One line (the order book's write RPCs return the line they changed). */
@@ -672,6 +674,9 @@ export class PurchasingRepo extends Context.Service<
           ...(input.unacknowledgedOnly
             ? [sql`l.acknowledged_at IS NULL AND l.status IN ('open', 'part_received')`]
             : []),
+          ...(input.collectionStatuses && input.collectionStatuses.length > 0
+            ? [sql`l.collection_status IN ${sql.in(input.collectionStatuses)}`]
+            : []),
         ];
         const order =
           input.sortBy === "ordered"
@@ -704,11 +709,16 @@ export class PurchasingRepo extends Context.Service<
                          WHEN pv.blank_width_16ths > 0 AND pv.blank_length_16ths > 0
                            THEN round(${outstanding} * pv.blank_width_16ths
                                       * pv.blank_length_16ths / 256.0 / 144, 2) END)::float8
-                     AS "areaFt2"
+                     AS "areaFt2",
+                   l.collection_status AS "collectionStatus",
+                   ctr.trip_no AS "collectionTripNo",
+                   ctr.trip_date::text AS "collectionTripDate"
             ${lineFrom}
             JOIN purchase_orders po ON po.po_no = l.po_no
             JOIN suppliers s ON s.code = po.supplier_code
             LEFT JOIN auth_user au ON au.id = l.acknowledged_by
+            LEFT JOIN trip_collections tc ON tc.purchase_order_line_id = l.id
+            LEFT JOIN trips ctr ON ctr.trip_no = tc.trip_no
             LEFT JOIN sales_order_lines sol ON sol.id = l.sales_order_line_id
             LEFT JOIN works_orders lw ON lw.wo_no = l.works_order_no
             LEFT JOIN sales_order_lines wsol ON wsol.id = lw.sales_order_line_id

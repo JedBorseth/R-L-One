@@ -12,12 +12,12 @@ staff screen), `e2e` (a browser test), `done` (browser-tested with no gaps left)
 | | Programs | Share of in scope |
 | --- | ---: | ---: |
 | In scope (not `wont-build`) | 161 of 192 | |
-| Has an API | 128 | 80% |
-| Has a screen | 128 | 80% |
-| Browser-tested | 128 | 80% |
+| Has an API | 129 | 80% |
+| Has a screen | 129 | 80% |
+| Browser-tested | 129 | 80% |
 | Done | 83 | 52% |
 
-Plans: `phase-1` 126, `later` 33, `open` 2, `wont-build` 31.
+Plans: `phase-1` 127, `later` 32, `open` 2, `wont-build` 31.
 
 ## sales
 
@@ -120,7 +120,7 @@ Plans: `phase-1` 126, `later` 33, `open` 2, `wont-build` 31.
 | `PCKp045` | Board Orders (Select) | `later` | `none` | 0 | Documents are left for later: Phase 1 stores the data each document prints; rendering PDFs and labels and sending email come later (docs/api-phase-1.md). |
 | `PCKp023` | Supplier Requests | `later` | `none` | 0 | Supplier quote requests are left for later (docs/api-phase-1.md, Estimating). |
 | `PCKp062` | Supplier Returns | `later` | `none` | 0 | Supplier returns and GRN reversal are left for later (docs/api-phase-1.md, Purchasing and stock). |
-| `PCKe019` | Collection Schedule | `phase-1` | `e2e` | 1 | PO lines have no collection status (On Order / Ready / Collected / Late), so the schedule cannot filter on it and `UpdateStatus` cannot be recorded (left for later).; The collection trip and trip date per line are not supported (left for later). |
+| `PCKe019` | Collection Schedule | `phase-1` | `e2e` | 4 | The schedule does not sort by zone: zones and post codes are not built (PCKm020). |
 | `PCKs003` | Delete Board Orders | `later` | `none` | 0 | Bulk deletion of board orders; single lines can be cancelled with cancelPurchaseOrderLine. |
 | `PCKs016` | Unlock Printed PO | `later` | `none` | 0 | PO approval and locking are left for later (docs/api-phase-1.md, Purchasing and stock). |
 
@@ -171,7 +171,7 @@ Plans: `phase-1` 126, `later` 33, `open` 2, `wont-build` 31.
 | `PCKe014` | Delivery Schedule | `phase-1` | `done` | 4 |  |
 | `PCKe016` | Delivery Schedule By Day | `phase-1` | `done` | 2 |  |
 | `PCKm028` | Delivery Trips | `phase-1` | `e2e` | 15 | A trip does not raise its own despatches and invoices (despatch by trip): RL One makes the despatch when goods are loaded, and whether trips should be built before that is an open owner decision (docs/transport.md, "When trips are built"). |
-| `PCKm031` | Collection Trips | `later` | `none` | 0 | Left for later: collection trips fetch goods from suppliers, which was not part of the transport the owner asked for on 2026-12-15 (docs/transport.md). |
+| `PCKm031` | Collection Trips | `phase-1` | `e2e` | 8 | Driver mode shows only delivery trips, so a driver can't see or confirm their collections on the phone.; Plan the day does not know a truck is out on a collection trip that day.; A PO line is on one collection trip at most, so the rest of a line collected in part can't go on a second trip.; The trip's pallet breakdown per line (PCKm031p) is a count only, with no pallet types. |
 
 ## finance
 

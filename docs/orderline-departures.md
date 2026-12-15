@@ -1784,8 +1784,9 @@ method, window, freight terms or call-ahead.
 a carrier, or customer pickup), a delivery window (any time, morning, afternoon or set times),
 freight terms (prepaid, collect, third party) and whether to call ahead, with a note. A new
 despatch copies them, and they can be changed on the despatch; the despatch note prints them.
-The haulier stays as the carrier's name. Collection trips are not built; zones and post codes
-price freight ("Freight is off until the owner picks how", below).
+The haulier stays as the carrier's name. Collection trips are trips of kind collection
+("Collection trips are trips, planned, out or done", below); zones and post codes price
+freight ("Freight is off until the owner picks how", below).
 
 Trips are also rl-erp's. A trip's stops are despatches going on our own truck, made when the
 goods are loaded; order lines can be planned onto a trip before they ship (from the delivery
@@ -1833,6 +1834,26 @@ D3; [quote-to-invoice-gaps.md](quote-to-invoice-gaps.md), decision 2). Building 
 off by default lets the owner switch it on without another release, and showing the line
 before it is invoiced keeps a wrong price off a customer's invoice. Migration
 `20270101090000_freight.sql`.
+
+## Collection trips are trips, planned, out or done
+
+**OrderlineBOX** runs collection trips (PCKm031) beside delivery trips, with their own
+statuses: planning, en route, collections made, booking in and complete. The quantity on a
+trip's line opens goods-in, and the collection schedule (PCKe019) keeps each PO line's
+collection status.
+
+**RL One** makes a collection trip a trip of kind collection in the same table as delivery
+trips: the same trucks, drivers, RT- numbers and three statuses, planned, out and done
+([transport.md](transport.md), "Collection trips"). Done marks the trip's lines Collected.
+Booking in is not a trip status: the goods are received on goods-in as before, and the trip's
+page links to Receive by supplier for each of its suppliers. A PO line is on one collection
+trip at most and stays on it once the trip is done. A collection trip has no estimated times
+or Google Maps route: suppliers are not on the map. The collection statuses are OrderlineBOX's
+four, set by staff; Late is not worked out from the due date.
+
+Why: the owner asked on 2026-12-15 for the programs left for later to be built, and transport
+already follows rl-erp's three trip statuses. Keeping booking in on goods-in means one way to
+receive goods. Migration `20270101080000_collection_trips.sql`.
 
 ## Delivery notes over several POs, and back-to-back orders
 

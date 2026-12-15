@@ -2749,24 +2749,51 @@
       "area": "purchasing",
       "plan": "phase-1",
       "rpcs": [
-        "listPurchaseOrderLines"
+        "listPurchaseOrderLines",
+        "setCollectionStatuses",
+        "planCollections",
+        "listCollectionTrips"
       ],
       "gaps": [
-        "PO lines have no collection status (On Order / Ready / Collected / Late), so the schedule cannot filter on it and `UpdateStatus` cannot be recorded (left for later).",
-        "The collection trip and trip date per line are not supported (left for later)."
+        "The schedule does not sort by zone: zones and post codes are not built (PCKm020)."
       ],
-      "notes": "The collection schedule is a filter of PO lines; collection trips (PCKm031) are later.",
+      "notes": "The collection schedule is a filter of PO lines. Each line has a collection status (On order, Ready, Collected, Late) the schedule filters on and records with Update statuses (UpdateStatus), and the collection trip and trip date it is on; a line goes on a planned collection trip (PCKm031) from its row.",
       "screens": [
         "apps/web/src/routes/_staff/collection-schedule.tsx"
       ],
       "e2e": [
-        "apps/e2e/tests/purchasing-parity.spec.ts"
+        "apps/e2e/tests/purchasing-parity.spec.ts",
+        "apps/e2e/tests/collection-trips.spec.ts"
       ]
     },
     "PCKm031": {
       "area": "transport",
-      "plan": "later",
-      "why": "Left for later: collection trips fetch goods from suppliers, which was not part of the transport the owner asked for on 2026-12-15 (docs/transport.md)."
+      "plan": "phase-1",
+      "notes": "Built on 2026-12-15, when the owner asked for the programs left for later to be built (docs/transport.md, \"Collection trips\"). A collection trip is a trip of kind collection in the same table as delivery trips: the same trucks, drivers, RT- numbers and statuses (planned, out, done). It carries PO lines in collection order from each PO's supplier address, with pallets (set by hand or estimated from the item's pallet quantity) against the truck's, suppliers called at and area. Lines go on a planned trip from the collection schedule's rows (PCKm031s) and are reordered, given pallets or taken off on the trip's page (/trips/collections/<trip>). Done marks its lines Collected; booking in stays on goods-in, linked per supplier from the trip (docs/orderline-departures.md, \"Collection trips are trips, planned, out or done\"). The collection sheet (SupplierSheet) prints the trip or one supplier's part on one page. The delivery screens show only delivery trips.",
+      "rpcs": [
+        "listCollectionTrips",
+        "getCollectionTrip",
+        "createCollectionTrip",
+        "updateCollectionTrip",
+        "setTripCollections",
+        "setCollectionTripStatus",
+        "deleteCollectionTrip",
+        "planCollections"
+      ],
+      "screens": [
+        "apps/web/src/routes/_staff/trips/collections/index.tsx",
+        "apps/web/src/routes/_staff/trips/collections/$tripNo.tsx",
+        "apps/web/src/routes/_staff/trips/collections/$tripNo_.print.tsx"
+      ],
+      "e2e": [
+        "apps/e2e/tests/collection-trips.spec.ts"
+      ],
+      "gaps": [
+        "Driver mode shows only delivery trips, so a driver can't see or confirm their collections on the phone.",
+        "Plan the day does not know a truck is out on a collection trip that day.",
+        "A PO line is on one collection trip at most, so the rest of a line collected in part can't go on a second trip.",
+        "The trip's pallet breakdown per line (PCKm031p) is a count only, with no pallet types."
+      ]
     },
     "PCKs001": {
       "area": "admin",

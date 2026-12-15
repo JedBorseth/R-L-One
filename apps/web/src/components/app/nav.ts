@@ -384,6 +384,13 @@ export const navSections: ReadonlyArray<NavSection> = [
         keywords: ["due", "deliveries", "zone", "by day", "trip planning", "pick list"],
       },
       {
+        title: "Collection trips",
+        to: "/trips/collections",
+        requires: "despatch.view",
+        icon: TruckIcon,
+        keywords: ["collections", "supplier pick up", "collect", "purchase", "pckm031"],
+      },
+      {
         title: "Driver mode",
         to: "/driver",
         requires: "deliveries.drive",
