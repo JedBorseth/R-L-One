@@ -1,4 +1,4 @@
-import { useAtomValue } from "@effect/atom-react";
+import { useAtomMount, useAtomValue } from "@effect/atom-react";
 import {
   type Customer,
   CustomerCode,
@@ -110,6 +110,14 @@ function NotFound({ code }: { readonly code: string }) {
 
 function CustomerRecord({ code }: { readonly code: CustomerCode }) {
   const result = useAtomValue(customerAtom(code));
+  // The side panels need only the code: start their queries with the customer's.
+  const { canCall } = useAccess();
+  useAtomMount(queryIf(canCall("listSalesOrders"), () => customerOrdersAtom(code)));
+  useAtomMount(queryIf(canCall("listInvoices"), () => customerInvoicesAtom(code)));
+  useAtomMount(contactsAtom(code));
+  useAtomMount(deliveryAddressesAtom(code));
+  useAtomMount(customerTasksAtom(code));
+  useAtomMount(customerActivitiesAtom(code));
   return AsyncResult.builder(result)
     .onInitial(() => <RecordSkeleton />)
     .onErrorTag("CustomerNotFound", () => <NotFound code={code} />)
