@@ -7,7 +7,7 @@ two. Nothing has to be added to a screen for this: a mounted `RlOneClient.query`
 
 1. **The feed.** A trigger on every table staff can see adds the transaction's number to
    `live_changes`, once per transaction (`apps/server/migrations/20261231090000_live_changes.sql`).
-   Rows older than five minutes are cleared as new ones arrive.
+   Rows older than five minutes are cleared now and then by later writes.
 2. **Hearing about it.** `GET /api/live` checks the session and returns a query over
    `live_changes`, sealed for a minute. The browser follows it over
    [Neon Realtime](https://neon.com/docs/realtime/overview)'s WebSocket and asks for a new one

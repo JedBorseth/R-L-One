@@ -57,20 +57,24 @@ layer(SqlLive)("the live change feed", (it) => {
     }),
   );
 
-  it.effect("clears rows older than five minutes as new ones arrive", () =>
+  it.effect("clears rows older than five minutes, and keeps newer ones", () =>
     Effect.gen(function* () {
       const sql = yield* SqlClient.SqlClient;
-      // Far below any real transaction id, so it can't be mistaken for one.
-      const old = -Math.floor(Math.random() * 1e12) - 1;
+      // Far below any real transaction id, so they can't be mistaken for one.
+      const old = -2 * Math.floor(Math.random() * 1e12) - 2;
+      const recent = old - 1;
       // In one transaction, so no other test's write clears it first.
       const left = yield* sql.withTransaction(
         Effect.gen(function* () {
-          yield* sql`INSERT INTO live_changes (txid, at) VALUES (${old}, now() - interval '1 year')`;
-          yield* sql`INSERT INTO customers (code, name) VALUES (${zz("L")}, 'ZZ Live')`;
-          return yield* sql`SELECT txid FROM live_changes WHERE txid = ${old}`;
+          yield* sql`INSERT INTO live_changes (txid, at) VALUES (${old}, now() - interval '6 minutes'), (${recent}, now() - interval '4 minutes')`;
+          yield* sql`SELECT prune_live_changes()`;
+          const rows = yield* sql<{ txid: string }>`
+            SELECT txid::text AS txid FROM live_changes WHERE txid IN (${old}, ${recent})`;
+          yield* sql`DELETE FROM live_changes WHERE txid = ${recent}`;
+          return rows.map((r) => r.txid);
         }),
       );
-      expect(left).toEqual([]);
+      expect(left).toEqual([String(recent)]);
     }),
   );
 });

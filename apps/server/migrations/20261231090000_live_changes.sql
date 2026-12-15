@@ -9,20 +9,25 @@ CREATE TABLE live_changes (
   txid bigint PRIMARY KEY,
   at timestamptz NOT NULL DEFAULT clock_timestamp()
 );
-CREATE INDEX live_changes_at ON live_changes (at);
 
+-- Clears what every browser has long since seen. Rows another transaction is clearing are
+-- skipped, so this never waits.
+CREATE FUNCTION prune_live_changes() RETURNS void LANGUAGE sql AS $$
+  DELETE FROM live_changes WHERE txid IN (
+    SELECT txid FROM live_changes WHERE at < now() - interval '5 minutes'
+    FOR UPDATE SKIP LOCKED
+  )
+$$;
+
+-- This runs in every write, so it does as little as it can: one insert per transaction, and
+-- the clearing in about one transaction of 64 (it reads the whole table).
 CREATE FUNCTION note_live_change() RETURNS trigger LANGUAGE plpgsql AS $$
+DECLARE
+  this_txid bigint := pg_current_xact_id()::text::bigint;
 BEGIN
-  INSERT INTO live_changes (txid) VALUES (pg_current_xact_id()::text::bigint)
-  ON CONFLICT (txid) DO NOTHING;
-  -- Once per transaction, clear a few old rows. Rows another transaction is already clearing
-  -- are skipped, so this never waits.
-  IF FOUND THEN
-    DELETE FROM live_changes WHERE txid IN (
-      SELECT txid FROM live_changes
-      WHERE at < clock_timestamp() - interval '5 minutes'
-      ORDER BY at LIMIT 100 FOR UPDATE SKIP LOCKED
-    );
+  INSERT INTO live_changes (txid) VALUES (this_txid) ON CONFLICT (txid) DO NOTHING;
+  IF FOUND AND this_txid % 64 = 0 THEN
+    PERFORM prune_live_changes();
   END IF;
   RETURN NULL;
 END $$;
