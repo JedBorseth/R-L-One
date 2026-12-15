@@ -1,7 +1,12 @@
 import type { DocketType, JobSheet, SpecClosure, SpecJoint } from "@rl-one/domain";
 import { productShape } from "@/components/production/docket-drawings";
 import { type PartitionPiece, partitionPieces } from "@/components/production/partition-pieces";
-import { closureLabel, jointLabel, printLabel } from "@/components/specs/spec-detail";
+import {
+  closureLabel,
+  handHolesLabel,
+  jointLabel,
+  printLabel,
+} from "@/components/specs/spec-detail";
 import { inchText, scoresInches, scoresMm, sizeInches, sizeMm, toMm } from "@/lib/units";
 
 export interface SpecFact {
@@ -133,6 +138,9 @@ export const specFacts = (
         .filter(Boolean)
         .join(" · "),
     });
+  }
+  if (sheet.handHoles !== "none" && !labour) {
+    facts.push({ key: "handholes", label: "Hand holes", value: handHolesLabel[sheet.handHoles] });
   }
   if (tooling && sheet.dieCut) {
     facts.push({ key: "die", label: "Die", value: sheet.dieRef || "Die ref not on the item" });

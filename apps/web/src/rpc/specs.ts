@@ -86,3 +86,9 @@ export const setSpecChargesMutation = RlOneClient.mutation("setSpecCharges");
 
 /** Pallet types, for a spec's packing. */
 export const palletTypesAtom = RlOneClient.query("listReferenceCodes", { kind: "pallet_type" });
+
+/** Classifications (Setup > Codes), for a spec's classification. */
+export const classificationsAtom = RlOneClient.query("listReferenceCodes", {
+  kind: "classification",
+  limit: 500,
+});

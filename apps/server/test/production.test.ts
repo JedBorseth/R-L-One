@@ -524,6 +524,45 @@ layer(testLayer(ProductionHandlers))("production RPCs", (it) => {
     }),
   );
 
+  it.effect("prints the item's hand holes and packing on the job sheet", () =>
+    Effect.gen(function* () {
+      const { client, job } = yield* stockJob;
+      const sql = yield* SqlClient.SqlClient;
+      const plain = yield* client.getJobSheet({ woNo: job.woNo });
+      expect([plain.handHoles, plain.packing]).toEqual([
+        "none",
+        {
+          palletQtyFixed: false,
+          labelsPerPallet: 0,
+          straps: 0,
+          maxPalletHeight16ths: 0,
+          overhang: false,
+          shrinkWrap: false,
+          shroud: "none",
+        },
+      ]);
+      yield* sql`
+        UPDATE spec_versions v SET hand_holes = 'slits', pallet_qty_fixed = true,
+               labels_per_pallet = 2, straps = 4, max_pallet_height_16ths = 768,
+               overhang = true, shrink_wrap = true, shroud = 'base'
+        FROM parts p WHERE p.id = ${job.partId} AND v.id = p.spec_version_id
+      `;
+      const sheet = yield* client.getJobSheet({ woNo: job.woNo });
+      expect([sheet.handHoles, sheet.packing]).toEqual([
+        "slits",
+        {
+          palletQtyFixed: true,
+          labelsPerPallet: 2,
+          straps: 4,
+          maxPalletHeight16ths: 768,
+          overhang: true,
+          shrinkWrap: true,
+          shroud: "base",
+        },
+      ]);
+    }),
+  );
+
   it.effect("prints a job sheet with the item, board, scores and route", () =>
     Effect.gen(function* () {
       const { client, customerCode, m1, m2, job } = yield* stockJob;

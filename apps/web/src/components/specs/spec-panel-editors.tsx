@@ -358,6 +358,8 @@ interface ChargeRow {
   readonly description: string;
   readonly unitCode: string;
   readonly price: string;
+  /** The charge at each of the version's quantity breaks; blank takes the price. */
+  readonly amounts: Readonly<Record<number, string>>;
 }
 
 const chargeUnits = [
@@ -377,7 +379,7 @@ export function SpecChargesDialog({
 }) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-xl">
+      <DialogContent className={spec.qtyBreaks.length > 0 ? "sm:max-w-4xl" : "sm:max-w-xl"}>
         {open && <ChargesForm spec={spec} onDone={() => onOpenChange(false)} />}
       </DialogContent>
     </Dialog>
@@ -392,8 +394,10 @@ function ChargesForm({ spec, onDone }: { readonly spec: SpecDetail; readonly onD
       description: c.description,
       unitCode: c.unitCode,
       price: c.price === null ? "" : String(c.price),
+      amounts: Object.fromEntries(c.amounts.map((a) => [a.quantity, String(a.amount)])),
     })),
   );
+  const breakQtys = [...new Set(spec.qtyBreaks.map((b) => b.quantity))].sort((a, b) => a - b);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const change = (key: number, patch: Partial<ChargeRow>) =>
@@ -408,7 +412,18 @@ function ChargesForm({ spec, onDone }: { readonly spec: SpecDetail; readonly onD
       if (price === undefined || Number.isNaN(price) || price < 0) {
         return setError(`${label}: the price is a number, 0 or more.`);
       }
-      charges.push({ description: row.description.trim(), unitCode: row.unitCode, price });
+      const amounts: Array<{ quantity: number; amount: number }> = [];
+      for (const quantity of breakQtys) {
+        const amount = numberOrUndefined(row.amounts[quantity] ?? "");
+        if (amount === undefined) continue;
+        if (Number.isNaN(amount) || amount < 0) {
+          return setError(
+            `${label}: the amount at ${quantity.toLocaleString("en-CA")} is a number, 0 or more.`,
+          );
+        }
+        amounts.push({ quantity, amount });
+      }
+      charges.push({ description: row.description.trim(), unitCode: row.unitCode, price, amounts });
     }
     setPending(true);
     setError(null);
@@ -440,6 +455,8 @@ function ChargesForm({ spec, onDone }: { readonly spec: SpecDetail; readonly onD
         <DialogTitle>Additional charges</DialogTitle>
         <DialogDescription>
           Plates, dies and other one-off costs the customer pays. Orders for this item carry them.
+          {breakQtys.length > 0 &&
+            " Give an amount at a quantity break when the charge changes with the quantity; left blank, the break takes the price."}
         </DialogDescription>
       </DialogHeader>
       <div className="overflow-hidden rounded-md border">
@@ -449,13 +466,21 @@ function ChargesForm({ spec, onDone }: { readonly spec: SpecDetail; readonly onD
               <TableHead>Description</TableHead>
               <TableHead className="w-32">Charged</TableHead>
               <TableHead className="w-28">Price</TableHead>
+              {breakQtys.map((q) => (
+                <TableHead key={q} className="w-24 text-right tabular">
+                  {q.toLocaleString("en-CA")}+
+                </TableHead>
+              ))}
               <TableHead className="w-12" />
             </TableRow>
           </TableHeader>
           <TableBody>
             {rows.length === 0 && (
               <TableRow>
-                <TableCell colSpan={4} className="text-muted-foreground py-6 text-center">
+                <TableCell
+                  colSpan={4 + breakQtys.length}
+                  className="text-muted-foreground py-6 text-center"
+                >
                   No charges.
                 </TableCell>
               </TableRow>
@@ -496,6 +521,20 @@ function ChargesForm({ spec, onDone }: { readonly spec: SpecDetail; readonly onD
                     onChange={(e) => change(row.key, { price: e.target.value })}
                   />
                 </TableCell>
+                {breakQtys.map((q) => (
+                  <TableCell key={q}>
+                    <Input
+                      inputMode="decimal"
+                      className="tabular"
+                      aria-label={`Charge ${i + 1} at ${q.toLocaleString("en-CA")}`}
+                      placeholder={row.price}
+                      value={row.amounts[q] ?? ""}
+                      onChange={(e) =>
+                        change(row.key, { amounts: { ...row.amounts, [q]: e.target.value } })
+                      }
+                    />
+                  </TableCell>
+                ))}
                 <TableCell>
                   <Button
                     type="button"
@@ -521,7 +560,7 @@ function ChargesForm({ spec, onDone }: { readonly spec: SpecDetail; readonly onD
           onClick={() =>
             setRows((current) => [
               ...current,
-              { key: nextKey++, description: "", unitCode: "LOT", price: "" },
+              { key: nextKey++, description: "", unitCode: "LOT", price: "", amounts: {} },
             ])
           }
         >

@@ -444,6 +444,22 @@ export class JobSheet extends Schema.Class<JobSheet>("JobSheet")({
   palletQty: NonNegativeInt,
   bundled: Schema.Boolean,
   bundleQty: NonNegativeInt,
+  /**
+   * How the spec says the pallets are packed (OrderlineBOX's packing fields): the quantity per
+   * pallet is the customer's and fixed, labels and straps per pallet (0 when not said), the
+   * tallest a pallet may be (0 for no limit), overhang allowed, shrink wrap, shroud.
+   */
+  packing: Schema.Struct({
+    palletQtyFixed: Schema.Boolean,
+    labelsPerPallet: NonNegativeInt,
+    straps: NonNegativeInt,
+    maxPalletHeight16ths: Sixteenths,
+    overhang: Schema.Boolean,
+    shrinkWrap: Schema.Boolean,
+    shroud: Schema.Literals(["none", "base", "top", "both"]),
+  }),
+  /** Hand holes in the blank: none, full cut, cut and creased, or slits. */
+  handHoles: Schema.Literals(["none", "full_cut", "cut_and_creased", "slits"]),
   board: Schema.NullOr(JobSheetBoard),
   boardOrders: Schema.Array(JobSheetBoardOrder),
   /**
