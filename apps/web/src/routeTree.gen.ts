@@ -95,6 +95,8 @@ import { Route as StaffSpecsSpecNoRouteImport } from './routes/_staff/specs/$spe
 import { Route as StaffSpecsBySizeRouteImport } from './routes/_staff/specs/by-size'
 import { Route as StaffStockIndexRouteImport } from './routes/_staff/stock/index'
 import { Route as StaffStockPartIdRouteImport } from './routes/_staff/stock/$partId'
+import { Route as StaffStockCustomerLocationsRouteImport } from './routes/_staff/stock/customer-locations'
+import { Route as StaffStockLocatedRouteImport } from './routes/_staff/stock/located'
 import { Route as StaffStockLocationsRouteImport } from './routes/_staff/stock/locations'
 import { Route as StaffStockMovementsRouteImport } from './routes/_staff/stock/movements'
 import { Route as StaffStockPalletsRouteImport } from './routes/_staff/stock/pallets'
@@ -571,6 +573,17 @@ const StaffStockPartIdRoute = StaffStockPartIdRouteImport.update({
   path: '/stock/$partId',
   getParentRoute: () => StaffRoute,
 } as any)
+const StaffStockCustomerLocationsRoute =
+  StaffStockCustomerLocationsRouteImport.update({
+    id: '/stock/customer-locations',
+    path: '/stock/customer-locations',
+    getParentRoute: () => StaffRoute,
+  } as any)
+const StaffStockLocatedRoute = StaffStockLocatedRouteImport.update({
+  id: '/stock/located',
+  path: '/stock/located',
+  getParentRoute: () => StaffRoute,
+} as any)
 const StaffStockLocationsRoute = StaffStockLocationsRouteImport.update({
   id: '/stock/locations',
   path: '/stock/locations',
@@ -800,6 +813,8 @@ export interface FileRoutesByFullPath {
   '/specs/$specNo': typeof StaffSpecsSpecNoRoute
   '/specs/by-size': typeof StaffSpecsBySizeRoute
   '/stock/$partId': typeof StaffStockPartIdRoute
+  '/stock/customer-locations': typeof StaffStockCustomerLocationsRoute
+  '/stock/located': typeof StaffStockLocatedRoute
   '/stock/locations': typeof StaffStockLocationsRoute
   '/stock/movements': typeof StaffStockMovementsRoute
   '/stock/pallets': typeof StaffStockPalletsRoute
@@ -916,6 +931,8 @@ export interface FileRoutesByTo {
   '/specs/$specNo': typeof StaffSpecsSpecNoRoute
   '/specs/by-size': typeof StaffSpecsBySizeRoute
   '/stock/$partId': typeof StaffStockPartIdRoute
+  '/stock/customer-locations': typeof StaffStockCustomerLocationsRoute
+  '/stock/located': typeof StaffStockLocatedRoute
   '/stock/locations': typeof StaffStockLocationsRoute
   '/stock/movements': typeof StaffStockMovementsRoute
   '/stock/pallets': typeof StaffStockPalletsRoute
@@ -1034,6 +1051,8 @@ export interface FileRoutesById {
   '/_staff/specs/$specNo': typeof StaffSpecsSpecNoRoute
   '/_staff/specs/by-size': typeof StaffSpecsBySizeRoute
   '/_staff/stock/$partId': typeof StaffStockPartIdRoute
+  '/_staff/stock/customer-locations': typeof StaffStockCustomerLocationsRoute
+  '/_staff/stock/located': typeof StaffStockLocatedRoute
   '/_staff/stock/locations': typeof StaffStockLocationsRoute
   '/_staff/stock/movements': typeof StaffStockMovementsRoute
   '/_staff/stock/pallets': typeof StaffStockPalletsRoute
@@ -1152,6 +1171,8 @@ export interface FileRouteTypes {
     | '/specs/$specNo'
     | '/specs/by-size'
     | '/stock/$partId'
+    | '/stock/customer-locations'
+    | '/stock/located'
     | '/stock/locations'
     | '/stock/movements'
     | '/stock/pallets'
@@ -1268,6 +1289,8 @@ export interface FileRouteTypes {
     | '/specs/$specNo'
     | '/specs/by-size'
     | '/stock/$partId'
+    | '/stock/customer-locations'
+    | '/stock/located'
     | '/stock/locations'
     | '/stock/movements'
     | '/stock/pallets'
@@ -1385,6 +1408,8 @@ export interface FileRouteTypes {
     | '/_staff/specs/$specNo'
     | '/_staff/specs/by-size'
     | '/_staff/stock/$partId'
+    | '/_staff/stock/customer-locations'
+    | '/_staff/stock/located'
     | '/_staff/stock/locations'
     | '/_staff/stock/movements'
     | '/_staff/stock/pallets'
@@ -2044,6 +2069,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof StaffStockPartIdRouteImport
       parentRoute: typeof StaffRoute
     }
+    '/_staff/stock/customer-locations': {
+      id: '/_staff/stock/customer-locations'
+      path: '/stock/customer-locations'
+      fullPath: '/stock/customer-locations'
+      preLoaderRoute: typeof StaffStockCustomerLocationsRouteImport
+      parentRoute: typeof StaffRoute
+    }
+    '/_staff/stock/located': {
+      id: '/_staff/stock/located'
+      path: '/stock/located'
+      fullPath: '/stock/located'
+      preLoaderRoute: typeof StaffStockLocatedRouteImport
+      parentRoute: typeof StaffRoute
+    }
     '/_staff/stock/locations': {
       id: '/_staff/stock/locations'
       path: '/stock/locations'
@@ -2318,6 +2357,8 @@ interface StaffRouteChildren {
   StaffSpecsSpecNoRoute: typeof StaffSpecsSpecNoRoute
   StaffSpecsBySizeRoute: typeof StaffSpecsBySizeRoute
   StaffStockPartIdRoute: typeof StaffStockPartIdRoute
+  StaffStockCustomerLocationsRoute: typeof StaffStockCustomerLocationsRoute
+  StaffStockLocatedRoute: typeof StaffStockLocatedRoute
   StaffStockLocationsRoute: typeof StaffStockLocationsRoute
   StaffStockMovementsRoute: typeof StaffStockMovementsRoute
   StaffStockPalletsRoute: typeof StaffStockPalletsRoute
@@ -2435,6 +2476,8 @@ const StaffRouteChildren: StaffRouteChildren = {
   StaffSpecsSpecNoRoute: StaffSpecsSpecNoRoute,
   StaffSpecsBySizeRoute: StaffSpecsBySizeRoute,
   StaffStockPartIdRoute: StaffStockPartIdRoute,
+  StaffStockCustomerLocationsRoute: StaffStockCustomerLocationsRoute,
+  StaffStockLocatedRoute: StaffStockLocatedRoute,
   StaffStockLocationsRoute: StaffStockLocationsRoute,
   StaffStockMovementsRoute: StaffStockMovementsRoute,
   StaffStockPalletsRoute: StaffStockPalletsRoute,

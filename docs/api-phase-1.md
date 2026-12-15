@@ -298,7 +298,8 @@ ordinary booking through `bookProduction`'s service, so the booking rules apply.
 
 ### Stock: `StockRpcs`
 
-Old programs: `PCKp046`, `PCKt001s`, `STKw002`, `PCKt010`, `PCKt012`, `PCKm007`.
+Old programs: `PCKp046`, `PCKt001s`, `STKw002`, `PCKt010`, `PCKt012`, `PCKm007`, `PCKp048`,
+`PCKp078`, `PCKt019`.
 
 | RPC | What |
 | --- | --- |
@@ -313,6 +314,14 @@ Old programs: `PCKp046`, `PCKt001s`, `STKw002`, `PCKt010`, `PCKt012`, `PCKm007`.
 | `stockValuation` | Quantity and value per part as at a date. |
 | `minimumStockList` | Parts against their minimum and re-order level: all with one, or physical, free + on order, or free + on order − open requirements below the minimum or at or below the re-order level, flagged to re-order; by part range and style (`PCKp042`). |
 | `locationStock` | Location Stock (`PCKp046`): each part's physical, allocated and free stock per location, finished or material. |
+| `customerLocationStock` | Customer Location Stock (`PCKp048`): customers' finished stock per part and location, with the customer's sales area; by customer, area range, location range, or only at customer locations. |
+| `locatedStock` | Located Stock (`PCKp078`): stock per warehouse and location bin, finished or material, customer locations marked. |
+| `transferCustomerLocationStock` | Transfer Customer Location Stock (`PCKt019`): move a customer's finished stock between locations, to and from its customer locations, all lines or none. |
+
+A customer location is a stock location (`location` code) whose attributes name a customer: a
+site of the customer's own where RL keeps that customer's finished stock. How it counts for
+despatch, invoicing and the valuation is in [orderline-departures.md](orderline-departures.md),
+"Customer locations are RL's stock at the customer".
 
 ### Stocktakes: `StocktakeRpcs`
 
@@ -617,8 +626,9 @@ the functional specs, or depends on something Phase 1 lays down.
 - **Supplier invoice matching and posting** (`PCKt017`, `SAGEpops001`, `PCKp066`).
 - **Supplier returns and GRN reversal** (`PCKt001err`, `PCKt006` delete), **PO approval and
   locking** (`PCKs016`), **PO progress chasing**, **collection trips**.
-- **Multi-warehouse and customer location stock** (`PCKt019`, `PCKp048`, `PCKp078`), barcode
-  label ids.
+- Barcode label ids. Customer location stock (`PCKt019`, `PCKp048`, `PCKp078`) is built on
+  the stock locations (`StockRpcs`); invoicing stock held at a customer location waits on the
+  owner (see orderline-departures.md, "Customer locations are RL's stock at the customer").
 
 **Despatch, transport and finance**
 
