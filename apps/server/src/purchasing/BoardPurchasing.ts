@@ -160,6 +160,8 @@ export class BoardPurchasing extends Context.Service<
   BoardPurchasing,
   {
     readonly proposals: (range?: DueRange) => Effect.Effect<ReadonlyArray<BoardProposal>>;
+    /** The proposals for the given jobs: none for a job that is not short of mill board. */
+    readonly forJobs: (woNos: ReadonlyArray<number>) => Effect.Effect<ReadonlyArray<BoardProposal>>;
     /** Open jobs on mill board whose spec names no board, so none can be proposed. */
     readonly withoutBoard: (range?: DueRange) => Effect.Effect<ReadonlyArray<JobWithoutBoard>>;
     readonly raise: (
@@ -221,9 +223,10 @@ export class BoardPurchasing extends Context.Service<
                  coalesce(nullif(l.description, ''), nullif(p.description, ''), v.description)
                    AS description,
                  w.quantity::float8 AS "jobQuantity", w.due_on::text AS "jobDueOn",
-                 coalesce((SELECT min(o.planned_on) FROM job_operations o
-                            WHERE o.wo_no = w.wo_no AND o.completed_at IS NULL), w.due_on)::text
-                   AS "requiredBy",
+                 coalesce(w.board_required_on,
+                          (SELECT min(o.planned_on) FROM job_operations o
+                           WHERE o.wo_no = w.wo_no AND o.completed_at IS NULL),
+                          w.due_on)::text AS "requiredBy",
                  m.id AS "materialId", m.grade, m.flute_code AS "fluteCode",
                  sm.supplier_code AS "preferredSupplierCode",
                  v.blank_width_16ths AS "blankWidth16ths",
@@ -621,7 +624,13 @@ export class BoardPurchasing extends Context.Service<
         Effect.catchTag("SqlError", Effect.die),
       );
 
-      return BoardPurchasing.of({ proposals, withoutBoard, raise });
+      const forJobs = Effect.fn("BoardPurchasing.forJobs")(function* (
+        woNos: ReadonlyArray<number>,
+      ) {
+        return woNos.length === 0 ? [] : yield* build(woNos);
+      });
+
+      return BoardPurchasing.of({ proposals, forJobs, withoutBoard, raise });
     }),
   );
 }

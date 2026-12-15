@@ -1,7 +1,12 @@
 import {
+  type IsoDate,
   ORDER_REPORT_LIMIT,
+  type OrdersDueAnalysis,
+  type OrdersDueInput,
   OutstandingOrderLine,
   type OutstandingOrdersInput,
+  ordersDueBucketOf,
+  ordersDueBuckets,
   PURCHASE_ORDER_REPORT_MAX_DAYS,
   type PurchaseOrderBookLine,
   type PurchaseOrderReportInput,
@@ -14,9 +19,31 @@ import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 import { daysBetween } from "../production/Calendar.ts";
 import { PurchasingRepo } from "../purchasing/PurchasingRepo.ts";
-import { OUTSTANDING_VALUE } from "../shared/LineValue.ts";
+import { outstandingDeliveries } from "../sales/deliveries.ts";
+import { OUTSTANDING_VALUE, VALUE_TO_SHIP } from "../shared/LineValue.ts";
 
 const decodeOutstanding = Schema.decodeUnknownEffect(Schema.Array(OutstandingOrderLine));
+
+const DueRow = Schema.Struct({
+  lineId: Schema.Int,
+  orderNo: Schema.Int,
+  lineNo: Schema.Int,
+  customerCode: Schema.String,
+  customerName: Schema.String,
+  customerPo: Schema.String,
+  partId: Schema.Int,
+  partNo: Schema.String,
+  description: Schema.String,
+  callOffSeq: Schema.NullOr(Schema.Int),
+  callOffReference: Schema.NullOr(Schema.String),
+  dueOn: Schema.String,
+  quantity: Schema.Number,
+  value: Schema.Number,
+  worksOrderNo: Schema.NullOr(Schema.Int),
+  machineCode: Schema.NullOr(Schema.String),
+  machineName: Schema.NullOr(Schema.String),
+});
+const decodeDue = Schema.decodeUnknownEffect(Schema.Array(DueRow));
 
 const fail = (message: string) => Effect.fail(new ValidationFailed({ message }));
 
@@ -37,6 +64,7 @@ export class OrderReportRepo extends Context.Service<
     readonly purchaseOrders: (
       input: PurchaseOrderReportInput,
     ) => Effect.Effect<ReadonlyArray<PurchaseOrderBookLine>, ValidationFailed>;
+    readonly ordersDue: (input: OrdersDueInput) => Effect.Effect<OrdersDueAnalysis>;
   }
 >()("rl-one/reports/OrderReportRepo") {
   static readonly layer = Layer.effect(
@@ -149,7 +177,49 @@ export class OrderReportRepo extends Context.Service<
         });
       });
 
-      return OrderReportRepo.of({ outstandingOrders, purchaseOrders });
+      const ordersDue = Effect.fn("OrderReportRepo.ordersDue")(function* (input: OrdersDueInput) {
+        const buckets = ordersDueBuckets(input.asOf);
+        // Each delivery a line still owes (deliveries.ts), so a line called off in instalments
+        // counts each instalment in its own week, as the despatch due list does.
+        const rows = yield* sql`
+          SELECT l.id AS "lineId", l.order_no AS "orderNo", l.line_no AS "lineNo",
+                 so.customer_code AS "customerCode", c.name AS "customerName",
+                 coalesce(nullif(l.customer_po, ''), so.customer_po, '') AS "customerPo",
+                 l.part_id AS "partId", p.part_no AS "partNo", l.description,
+                 d.seq AS "callOffSeq", d.reference AS "callOffReference",
+                 d.due_on::text AS "dueOn", d.quantity::float8 AS quantity,
+                 round(${sql.literal(VALUE_TO_SHIP("d.quantity"))}, 2)::float8 AS value,
+                 w.wo_no AS "worksOrderNo", m.code AS "machineCode", m.description AS "machineName"
+          FROM sales_order_lines l
+          JOIN sales_orders so ON so.order_no = l.order_no
+          JOIN customers c ON c.code = so.customer_code
+          JOIN parts p ON p.id = l.part_id
+          CROSS JOIN LATERAL (${sql.literal(outstandingDeliveries("l"))}) d
+          LEFT JOIN works_orders w
+            ON w.sales_order_line_id = l.id AND w.status IN ('open', 'in_progress')
+          LEFT JOIN LATERAL (
+            SELECT o.machine_code FROM job_operations o
+            WHERE o.wo_no = w.wo_no AND o.completed_at IS NULL
+            ORDER BY o.seq LIMIT 1
+          ) nxt ON true
+          LEFT JOIN machines m ON m.code = nxt.machine_code
+          WHERE l.status = 'open' AND so.status = 'open' AND l.quantity > l.despatched_qty
+            ${input.customerCode ? sql`AND so.customer_code = ${input.customerCode}` : sql``}
+          ORDER BY d.due_on, so.customer_code, l.order_no, l.line_no, d.seq NULLS LAST
+          LIMIT ${ORDER_REPORT_LIMIT}
+        `.pipe(Effect.flatMap(decodeDue), Effect.orDie);
+        return {
+          asOf: input.asOf,
+          buckets,
+          rows: rows.map((r) => ({
+            ...r,
+            dueOn: r.dueOn as IsoDate,
+            bucket: ordersDueBucketOf(buckets, r.dueOn),
+          })),
+        } satisfies OrdersDueAnalysis;
+      });
+
+      return OrderReportRepo.of({ outstandingOrders, purchaseOrders, ordersDue });
     }),
   );
 }

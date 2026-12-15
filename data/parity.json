@@ -526,10 +526,7 @@
       "e2e": [
         "apps/e2e/tests/codes.spec.ts"
       ],
-      "gaps": [
-        "The task type's Initial Default Task flag (`defaulttask`) is not a typed attribute and drives nothing: no task is raised when a spec is quoted (left for later)."
-      ],
-      "notes": "Reference code kind crm_task_type."
+      "notes": "Reference code kind crm_task_type. One type can be marked Initial default task (`defaultTask`); quoting a spec follows it up with a task of that type, else of the quoting settings' follow-up task type."
     },
     "PCKs014": {
       "area": "admin",
@@ -741,7 +738,9 @@
         "listSpecDocuments",
         "addSpecDocument",
         "updateSpecDocument",
-        "removeSpecDocument"
+        "removeSpecDocument",
+        "getDeliverToPricing",
+        "approveDeliverToPrices"
       ],
       "screens": [
         "apps/web/src/routes/_staff/specs/index.tsx",
@@ -751,11 +750,9 @@
         "apps/web/src/routes/_staff/customers/$code.tsx"
       ],
       "gaps": [
-        "Ordering a bought-in spec does not raise its supplier PO (40xxx) in the same transaction, as PCKt001ebp does.",
-        "Deliver-to prices have no margin, allowance, recost and approve step (`PCKt015a` from `PCKt001dd`); they are set like customer price bands, with a reason in the history.",
         "A document marked \"remind on acknowledgement\" (`PCKt001g`) is kept but not printed on the order acknowledgement."
       ],
-      "notes": "Menu entries Specifications and Archived Specifications. Customer special prices (PCKt001dx/dxa: price bands per customer part, edited on Customer prices and the customer's Prices tab), deliver-to prices (PCKt001dd/dda: price bands per delivery address, brought into phase 1 by the go-live questionnaire S6, 2026-12-14; edited on the same screens and from the delivery address) and Create Order (PCKt001eb) are sub-screens of this program. Copy to the same or another customer, move to another customer (PCKs022), archive and restore one spec, and bulk archive by date (PCKs020) are on the spec page and the catalogue; each is kept in the spec's history. Only approved and live specs can be ordered, on the owner's word (go-live questionnaire Q5, 2026-12-14). Each quantity break can carry a minimum order value; order entry refuses a line below the minimum of the break it falls in unless someone accepts it, which is recorded on the line (go-live questionnaire Q6, 2026-12-14). A first order is priced from the spec's break for its quantity and repeats from the customer's price bands, both raised by customer increases (go-live questionnaire Q2, 2026-12-14). Kits (go-live questionnaire S6): a spec's kit components (other specs, or bought-in parts with their supplier and cost, with a quantity per kit) and its kit cost (components plus assembly labour) are on the spec page; ordering a kit raises its component jobs (Create Component Orders) and proposes a PO for bought-in components on Board to order. Costing (docs/quoting.md, \"Costing a spec\"): a spec made without a quote is costed on the box quote engine like a quote, its board from the price books with rl-erp's grade, liner and upgrade dropdowns; a new spec of a style with a FEFCO layout gets its blank and scores from the engine and its glue flap from the flute. Documents (PCKt001g) are kept on the spec page as a reference, a link to where the document is (a web address or a file share) and notes, with remind on job sheet and remind on acknowledgement; the job sheet lists those marked for it (docs/orderline-departures.md, \"Spec documents are links\").",
+      "notes": "Menu entries Specifications and Archived Specifications. Customer special prices (PCKt001dx/dxa: price bands per customer part, edited on Customer prices and the customer's Prices tab), deliver-to prices (PCKt001dd/dda: price bands per delivery address, brought into phase 1 by the go-live questionnaire S6, 2026-12-14; edited on the same screens and from the delivery address) and Create Order (PCKt001eb) are sub-screens of this program. Copy to the same or another customer, move to another customer (PCKs022), archive and restore one spec, and bulk archive by date (PCKs020) are on the spec page and the catalogue; each is kept in the spec's history. Only approved and live specs can be ordered, on the owner's word (go-live questionnaire Q5, 2026-12-14). Each quantity break can carry a minimum order value; order entry refuses a line below the minimum of the break it falls in unless someone accepts it, which is recorded on the line (go-live questionnaire Q6, 2026-12-14). A first order is priced from the spec's break for its quantity and repeats from the customer's price bands, both raised by customer increases (go-live questionnaire Q2, 2026-12-14). Kits (go-live questionnaire S6): a spec's kit components (other specs, or bought-in parts with their supplier and cost, with a quantity per kit) and its kit cost (components plus assembly labour) are on the spec page; ordering a kit raises its component jobs (Create Component Orders) and proposes a PO for bought-in components on Board to order. Costing (docs/quoting.md, \"Costing a spec\"): a spec made without a quote is costed on the box quote engine like a quote, its board from the price books with rl-erp's grade, liner and upgrade dropdowns; a new spec of a style with a FEFCO layout gets its blank and scores from the engine and its glue flap from the flute. Documents (PCKt001g) are kept on the spec page as a reference, a link to where the document is (a web address or a file share) and notes, with remind on job sheet and remind on acknowledgement; the job sheet lists those marked for it (docs/orderline-departures.md, \"Spec documents are links\"). Ordering a bought-in item can raise its supplier PO in the same transaction (PCKt001ebp), from the cheapest supplier with a price on file or one picked. Deliver-to prices have a Margins step (PCKt015a): each band shows the spec's cost at its quantity, the markup and margin, an allowance, Recost (price moved by the change in cost since approval) and Approve, which records the costs and who approved them.",
       "e2e": [
         "apps/e2e/tests/specs.spec.ts",
         "apps/e2e/tests/customer-prices.spec.ts",
@@ -963,8 +960,17 @@
     },
     "SOPe016": {
       "area": "reports",
-      "plan": "later",
-      "why": "Kept for later: the owner checks late jobs and total orders every day (go-live questionnaire R3, 2026-12-14), which this analysis answers; the dashboard covers the daily numbers first."
+      "plan": "phase-1",
+      "rpcs": [
+        "ordersDueAnalysis"
+      ],
+      "screens": [
+        "apps/web/src/routes/_staff/reports/orders-due.tsx"
+      ],
+      "e2e": [
+        "apps/e2e/tests/order-reports.spec.ts"
+      ],
+      "notes": "Brought into phase 1 because the owner checks late jobs and total orders every day (go-live questionnaire R3, 2026-12-14); the dashboard shows the daily numbers and Reports › Orders due is the full list behind them. Every delivery still owed (call-off instalments included) falls in a column: late, this week, each of the next four weeks, or later. Rows are customers, parts or the machine the job is next on, totalled by quantity or by value (value only with prices.view); clicking a total lists its deliveries, exported as CSV."
     },
     "SOPe017": {
       "area": "despatch",
@@ -1453,15 +1459,12 @@
       "screens": [
         "apps/web/src/routes/_staff/orders/new.tsx"
       ],
-      "gaps": [
-        "The board required date and the job board PO cannot be set from order entry (left for later)."
-      ],
       "e2e": [
         "apps/e2e/tests/order-entry.spec.ts",
         "apps/e2e/tests/customer-setup.spec.ts",
         "apps/e2e/tests/quote-to-invoice.spec.ts"
       ],
-      "notes": "Several specs of one customer are entered as lines of one order, saved together. A new delivery address can be added from the Deliver to picker without leaving the order; a customer flagged \"PO number required\" is asked for it once before an order is entered without one. OrderlineBOX's batch number (`batchorder`) is not needed: \"one order with many lines is enough\" (go-live questionnaire S1, 2026-12-14)."
+      "notes": "Several specs of one customer are entered as lines of one order, saved together. A new delivery address can be added from the Deliver to picker without leaving the order; a customer flagged \"PO number required\" is asked for it once before an order is entered without one. OrderlineBOX's batch number (`batchorder`) is not needed: \"one order with many lines is enough\" (go-live questionnaire S1, 2026-12-14). Each job line can carry a board required date (it becomes the board PO's due date) and, with purchasing.edit, order its board there and then from the item's board supplier, for the sheets the job needs (qty ÷ number up) at the supplier's price, in the same transaction as the order."
     },
     "PCKt014": {
       "area": "sales",
@@ -3398,10 +3401,10 @@
         "apps/e2e/tests/user-defaults.spec.ts"
       ],
       "gaps": [
-        "Language, default printer and maximum search results are not kept (left for later): RL One is in English only, and the browser's print dialog picks the printer.",
+        "Language and default printer are not kept: RL One is in English only, and the browser's print dialog picks the printer.",
         "The Authorise POs and Authorise Invoices flags have no RL One equivalent (both approval modules are off in OrderlineBOX)."
       ],
-      "notes": "Admins set each user's preferences (default stock location, sales coordinator, print immediately) and restricted access hours on Setup › Users and roles. Outside their hours a user gets no permissions: the /rpc proxy checks on every call. A document's Print button presses itself for a user who prints immediately. Book to stock, Adjust stock (a new pallet) and Adjust pallets (pallets added) start their location at the user's default location, else the default cost centre's, else the main warehouse; a new customer starts with the user's sales coordinator. A part-to-part transfer keeps the pallet's location unless one is picked, and goods in has no location field."
+      "notes": "Admins set each user's preferences (default stock location, sales coordinator, print immediately) and restricted access hours on Setup › Users and roles. Outside their hours a user gets no permissions: the /rpc proxy checks on every call. A document's Print button presses itself for a user who prints immediately. Book to stock, Adjust stock (a new pallet) and Adjust pallets (pallets added) start their location at the user's default location, else the default cost centre's, else the main warehouse; a new customer starts with the user's sales coordinator. A part-to-part transfer keeps the pallet's location unless one is picked, and goods in has no location field. Maximum search results is each user's Rows per page: every list starts at that page size (10, 25, 50 or 100) unless the list was set otherwise."
     },
     "UTLm002": {
       "area": "admin",
@@ -3421,7 +3424,7 @@
         "apps/e2e/tests/contact-details-access.spec.ts"
       ],
       "gaps": [
-        "Programs have no attached help document."
+        "Programs have no attached help document: RL One has no program registry to hang one on (access is by fixed roles and screens are routes), so per-screen help needs a decision on where it lives."
       ]
     },
     "PCKs020": {

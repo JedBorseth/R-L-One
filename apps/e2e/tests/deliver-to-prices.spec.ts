@@ -28,7 +28,7 @@ async function customerWithDepot(request: Parameters<typeof rpc>[0]) {
     bands: [{ fromQty: 0, priceEach: 2 }],
     reason: "ZZ first prices",
   });
-  return { code, partNo, depot };
+  return { code, partNo, partId: part.id, depot };
 }
 
 const listRow = (page: Page, partNo: string, deliverTo: string) =>
@@ -82,4 +82,37 @@ test("sets a deliver-to price from the price list and edits it from the address"
   await edit.getByRole("button", { name: "Save prices" }).click();
   await expect(edit).toBeHidden();
   await expect(row).toContainText("from 0: 2.35");
+});
+
+test("sets and approves a deliver-to price from its margins (PCKt015a)", async ({
+  page,
+  request,
+}) => {
+  const { code, partNo, partId, depot } = await customerWithDepot(request);
+  await rpc(request, "setCustomerPriceBands", {
+    customerCode: code,
+    partId,
+    deliveryAddressId: depot.id,
+    description: "ZZ e2e tray",
+    bands: [{ fromQty: 0, priceEach: 2.5 }],
+    reason: "ZZ depot prices",
+  });
+  const depotLabel = `#${depot.number} ZZ Depot`;
+
+  await page.goto(`/prices?customer=${code}`);
+  const depotRow = listRow(page, partNo, depotLabel);
+  await expect(depotRow).toContainText("from 0: 2.50", { timeout: 30_000 });
+  await depotRow.getByRole("button", { name: `Margins for ${partNo} ${depotLabel}` }).click();
+
+  const dialog = page.getByRole("dialog", { name: new RegExp(`^Margins for ${partNo}`) });
+  const margins = dialog.getByRole("table", { name: "Deliver-to margins" });
+  await expect(margins.getByLabel("Price each from 0", { exact: true })).toHaveValue("2.5");
+  await margins.getByLabel("Price each from 0", { exact: true }).fill("2.6");
+  await dialog.getByRole("button", { name: "Approve prices" }).click();
+  await expect(dialog).toBeHidden();
+  await expect(depotRow).toContainText("from 0: 2.60");
+
+  // The approval is kept with the list.
+  await depotRow.getByRole("button", { name: `Margins for ${partNo} ${depotLabel}` }).click();
+  await expect(dialog).toContainText(/Approved .+ by /);
 });

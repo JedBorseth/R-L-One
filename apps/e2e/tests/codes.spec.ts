@@ -267,3 +267,38 @@ test("keeps an outside process's expense codes and the suppliers who do it", asy
   await contract.getByRole("button", { name: `Remove ${supplier} from ${process}` }).click();
   await expect(contract).toHaveCount(0);
 });
+
+test("marks a CRM task type as the initial default task", async ({ page, request }) => {
+  // The flag moves between task types; put back whichever had it when the test ends.
+  const before = await rpc<ReadonlyArray<{ code: string; attributes: Record<string, unknown> }>>(
+    request,
+    "listReferenceCodes",
+    { kind: "crm_task_type", limit: 500 },
+  );
+  const original = before.find((c) => c.attributes.defaultTask === true)?.code;
+  const code = testCode();
+  try {
+    await page.goto("/setup/codes?kind=crm_task_type");
+    await expect(page.locator('[aria-busy="true"]')).toHaveCount(0);
+    await page.getByLabel("Code", { exact: true }).fill(code);
+    await page.getByLabel("Description").fill("ZZ visit after quote");
+    await page.getByLabel("Initial default task").check();
+    await page.getByRole("button", { name: "Save" }).click();
+    const row = page.getByRole("row").filter({ hasText: code });
+    await expect(row).toContainText("Initial default task");
+    if (original) {
+      await expect(page.getByRole("row").filter({ hasText: original })).not.toContainText(
+        "Initial default task",
+      );
+    }
+    await row.getByRole("button", { name: "Retire" }).click();
+  } finally {
+    if (original) {
+      await rpc(request, "upsertReferenceCode", {
+        kind: "crm_task_type",
+        code: original,
+        attributes: { defaultTask: true },
+      });
+    }
+  }
+});

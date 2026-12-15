@@ -141,6 +141,7 @@ Old programs: `PCKt001` and its sub-screens (`a`, `d`, `dr`, `dcp`, `f`, `x`, `d
 | `listSpecSamples`, `createSpecSample`, `updateSpecSample`, `replySpecSample` | Sample requests (changed until the customer replies) and replies. |
 | `listSpecDocuments`, `addSpecDocument`, `updateSpecDocument`, `removeSpecDocument` | The spec's documents (`PCKt001g`): a reference, a link to where it is kept and notes; those marked "remind on job sheet" are listed on the job sheet. |
 | `listCustomerPrices`, `setCustomerPriceBands`, `listCustomerPriceHistory` | Per-customer price bands for a part, with a reasoned history. A list can name one of the customer's delivery addresses: a deliver-to price (`PCKt001dd`), which orders delivered there use before the default list. |
+| `getDeliverToPricing`, `approveDeliverToPrices` | Margins on a deliver-to price list (`PCKt015a`): each band's price with the item's cost at that quantity (needs `costs.view`) and the cost it was last approved at; approving saves the prices, the costs and who approved them. |
 
 ### Sales orders: `SalesOrderRpcs`
 
@@ -660,6 +661,7 @@ Every row a report covers, unpaged (up to 5,000). The screens print and export C
 | RPC | Report |
 | --- | --- |
 | `outstandingOrdersReport` | Outstanding Orders (`PCKp050`) and Outstanding Orders by Customer (`SOPp022`): open lines with quantity left to despatch, by due and order date range, customer code range and part despatched only, sorted by due or order date, with the customer's name, the part's free finished stock and optionally each job's routing. Values need `prices.view`. |
+| `ordersDueAnalysis` | Orders Due Analysis (`SOPe016`): every delivery still owed on open lines (call-off instalments included) as of a date, with its week column (late, this week, the next four weeks, later), customer, part, value to ship and the machine its job is next on, optionally for one customer. The screen totals them by customer, part or machine. Values need `prices.view`. |
 | `purchaseOrderReport` | Outstanding P/Orders (`PCKp025`) and P/Orders by Supplier (`PCKp040`): PO lines over an order or due date range (up to 366 days unless outstanding only), by supplier, type and category, sorted by that date. Values need `costs.view`. |
 
 ### Special Routines exports: `SpecialExportRpcs`

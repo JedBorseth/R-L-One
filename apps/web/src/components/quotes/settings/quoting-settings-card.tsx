@@ -241,7 +241,8 @@ export function QuotingSettingsCard({
           </FieldGrid>
           <QuoteHint>
             Sending a quote raises a CRM task for its author to chase it. A resend or a requote
-            keeps the one task; winning or losing the quote completes it.
+            keeps the one task; winning or losing the quote completes it. A task type marked Initial
+            default task in Setup › Codes is used instead of the one chosen here.
           </QuoteHint>
         </QuoteSection>
 

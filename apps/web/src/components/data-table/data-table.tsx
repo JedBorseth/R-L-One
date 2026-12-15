@@ -1,3 +1,4 @@
+import { useAtomValue } from "@effect/atom-react";
 import { Link, type LinkProps, useNavigate, useSearch } from "@tanstack/react-router";
 import {
   type Column,
@@ -8,6 +9,7 @@ import {
   type TableState,
   useTable,
 } from "@tanstack/react-table";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
 import {
   ArrowDownIcon,
   ArrowUpIcon,
@@ -31,6 +33,7 @@ import {
   useMemo,
   useRef,
 } from "react";
+import { myPreferencesAtom } from "@/rpc/access";
 
 export { DataTableSkeleton } from "@/components/data-table/data-table-skeleton";
 
@@ -86,10 +89,13 @@ const emptyRows: never[] = [];
  * search params (see `url-state.ts`; the route declares them with `tableSearch`), so they
  * survive opening a record and pressing Back. Keep it to one such table per page.
  */
+/** A list's page size when it names none and the user has no "Rows per page" preference. */
+const DEFAULT_PAGE_SIZE = 25;
+
 export function useDataTable<TData extends RowData>({
   data,
   columns,
-  pageSize = 25,
+  pageSize: ownPageSize,
   initialState,
   getRowId,
   urlState = false,
@@ -102,6 +108,12 @@ export function useDataTable<TData extends RowData>({
   readonly urlState?: boolean;
 }): DataTableInstance<TData> {
   const rows = (data ?? emptyRows) as Array<TData>;
+  // A list with its own page size keeps it; the others start at the user's "Rows per page"
+  // (Setup › Users and roles, OrderlineBOX "Max Search Results").
+  const preferred =
+    AsyncResult.getOrElse(useAtomValue(myPreferencesAtom), () => undefined)?.listPageSize ??
+    undefined;
+  const pageSize = ownPageSize ?? preferred ?? DEFAULT_PAGE_SIZE;
   const search = useSearch({ strict: false }) as TableSearch;
   // The list's own starting filters and sort: what the URL leaves out.
   const defaults = useMemo(
@@ -134,6 +146,16 @@ export function useDataTable<TData extends RowData>({
     ...(getRowId ? { getRowId: (row: TData) => getRowId(row) } : {}),
   });
   useUrlSync(table, urlState, search, defaults, data !== undefined);
+  // The preference can arrive after the table first renders: move to it once, unless the
+  // list has a size of its own or the user has picked one.
+  const adopted = useRef(false);
+  useEffect(() => {
+    if (adopted.current || preferred === undefined || ownPageSize !== undefined) return;
+    adopted.current = true;
+    if (table.state.pagination.pageSize === DEFAULT_PAGE_SIZE && preferred !== DEFAULT_PAGE_SIZE) {
+      table.setPageSize(preferred);
+    }
+  }, [preferred, ownPageSize, table]);
   return table;
 }
 
@@ -681,7 +703,7 @@ export function DataTablePagination<TData extends RowData>({
         <div className="hidden items-center gap-2 sm:flex">
           <span>Rows</span>
           <Select value={String(pageSize)} onValueChange={(v) => table.setPageSize(Number(v))}>
-            <SelectTrigger size="sm" className="h-8 w-[4.5rem]">
+            <SelectTrigger size="sm" className="h-8 w-[4.5rem]" aria-label="Rows per page">
               <SelectValue />
             </SelectTrigger>
             <SelectContent align="end">

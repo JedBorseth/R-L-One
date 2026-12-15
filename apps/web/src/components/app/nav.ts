@@ -10,6 +10,7 @@ import {
   Building2Icon,
   CalculatorIcon,
   CalendarCheckIcon,
+  CalendarClockIcon,
   CalendarDaysIcon,
   CalendarRangeIcon,
   ClipboardCheckIcon,
@@ -527,6 +528,13 @@ export const navSections: ReadonlyArray<NavSection> = [
         requires: "orders.view",
         icon: BookUserIcon,
         keywords: ["open orders", "customer totals", "sopp022"],
+      },
+      {
+        title: "Orders due",
+        to: "/reports/orders-due",
+        requires: "orders.view",
+        icon: CalendarClockIcon,
+        keywords: ["late jobs", "due this week", "orders due analysis", "by machine", "sope016"],
       },
       {
         title: "Outstanding purchase orders",

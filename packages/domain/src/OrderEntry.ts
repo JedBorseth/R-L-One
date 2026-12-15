@@ -192,6 +192,30 @@ export const NewOrderLineInput = Schema.Struct({
   description: Schema.optionalKey(Schema.String),
   /** A kit: hold free component stock for it before raising component jobs (default true). */
   useComponentStock: Schema.optionalKey(Schema.Boolean),
+  /**
+   * When the job's board is wanted (OrderlineBOX "Board Required Date"): Board to order's
+   * required-by date and the due date of a board PO raised for it. Defaults to the order's;
+   * with neither, the job's first planned step, else its due date.
+   */
+  boardRequiredOn: Schema.optionalKey(IsoDate),
+  /**
+   * Raise the job's board PO with the order (OrderlineBOX's Create Order board section), as
+   * Board to order proposes it: the spec's board supplier (else the cheapest), the sheets the
+   * job needs and that supplier's price. Needs `purchasing.edit`. A job that needs no mill
+   * board (bought in, stock board, a kit, sales only) raises none.
+   */
+  orderBoard: Schema.optionalKey(Schema.Boolean),
+  /**
+   * A bought-in line: raise its back-to-back supplier PO with the order (OrderlineBOX
+   * PCKt001ebp), from `supplierCode` (default: the cheapest supplier with a price on file) at
+   * `price` (default: that supplier's price). Needs `purchasing.edit`.
+   */
+  buy: Schema.optionalKey(
+    Schema.Struct({
+      supplierCode: Schema.optionalKey(AccountCode),
+      price: Schema.optionalKey(NonNegative),
+    }),
+  ),
   ...OrderLineFlagsInput,
   /** Planned instalments; together no more than the line's quantity. */
   callOffs: Schema.optionalKey(Schema.Array(NewCallOffInput).check(Schema.isMaxLength(200))),
@@ -211,6 +235,8 @@ export const EnterSalesOrderInput = Schema.Struct({
   /** Null or omitted: the account's own address. */
   deliveryAddressId: Schema.optionalKey(Schema.NullOr(RowId)),
   specialInstructions: Schema.optionalKey(Schema.String),
+  /** The board required date of every line that names none (OrderlineBOX's header field). */
+  boardRequiredOn: Schema.optionalKey(IsoDate),
   lines: NewOrderLines,
   charges: Schema.optionalKey(Schema.Array(SalesOrderChargeInput)),
 });
