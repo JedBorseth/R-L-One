@@ -848,7 +848,7 @@ No longer needed and Other) plus an optional note.
 Why: the owner asked for a follow-up when a quote is sent, a win rating on quotes, potential
 value on specs and lost reasons. A spec version is frozen once approved, so a sales estimate
 that changes with the account belongs on the spec. Lost quotes recorded without a code were
-given the reason their note names, else Other. Migration `20261220230000_quote_crm.sql`.
+given the reason their note names, else Other. Migration `20261220910000_quote_crm.sql`.
 
 ## Looked at and kept
 
