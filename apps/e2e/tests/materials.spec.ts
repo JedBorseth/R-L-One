@@ -98,8 +98,8 @@ test("adds a supplier's price bands for a grade and changes them", async ({ page
 
   const row = page.getByRole("row").filter({ hasText: supplier });
   await expect(row).toContainText("ZZ-REF-1");
-  await expect(row).toContainText("0–4,999 ft²: 650.00");
-  await expect(row).toContainText("5,000–9,999,999 ft²: 600.00");
+  await expect(row).toContainText("0–4,999 ft²: $650.00");
+  await expect(row).toContainText("5,000–9,999,999 ft²: $600.00");
 
   await row.getByRole("button", { name: "Edit" }).click();
   const edit = page.getByRole("dialog", { name: `${grade} from ${supplier}` });
@@ -112,7 +112,7 @@ test("adds a supplier's price bands for a grade and changes them", async ({ page
   await edit.getByLabel("Band 2 price per 1000 ft²").fill("590");
   await edit.getByRole("button", { name: "Save prices" }).click();
   await expect(edit).toBeHidden();
-  await expect(row).toContainText("5,000–9,999,999 ft²: 590.00");
+  await expect(row).toContainText("5,000–9,999,999 ft²: $590.00");
 });
 
 test("adds and edits a grade price from the supplier record", async ({ page, request }) => {
@@ -136,7 +136,7 @@ test("adds and edits a grade price from the supplier record", async ({ page, req
   await expect(add).toBeHidden();
 
   const row = page.getByRole("row").filter({ hasText: grade });
-  await expect(row).toContainText("0–9,999,999: 700.00");
+  await expect(row).toContainText("0–9,999,999: $700.00");
 
   await row.getByRole("button", { name: "Edit" }).click();
   const edit = page.getByRole("dialog", { name: `${grade} from ${supplier}` });

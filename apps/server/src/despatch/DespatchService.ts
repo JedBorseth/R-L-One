@@ -261,6 +261,7 @@ export class DespatchService extends Context.Service<
           SELECT * FROM (
             SELECT sol.id AS "salesOrderLineId", so.order_no AS "orderNo", sol.line_no AS "lineNo",
                    so.customer_code AS "customerCode", c.name AS "customerName",
+                   c.credit_status AS "creditStatus",
                    coalesce(nullif(sol.customer_po, ''), so.customer_po) AS "customerPo",
                    so.delivery_address_id AS "deliveryAddressId", sol.part_id AS "partId",
                    p.part_no AS "partNo",

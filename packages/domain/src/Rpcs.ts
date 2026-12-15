@@ -13,6 +13,7 @@ import { OutworkRpcs } from "./Outwork.ts";
 import { ProductionRpcs } from "./Production.ts";
 import { ProductionReportRpcs } from "./ProductionReport.ts";
 import { PurchasingRpcs } from "./Purchasing.ts";
+import { QueueRpcs } from "./Queues.ts";
 import { QuoteRpcs } from "./Quote.ts";
 import { ReferenceRpcs } from "./Reference.ts";
 import { SalesOrderRpcs } from "./SalesOrder.ts";
@@ -60,4 +61,5 @@ export const RlOneRpcs = ReferenceRpcs.merge(
   OutworkRpcs,
   OrderReportRpcs,
   FloorRpcs,
+  QueueRpcs,
 );

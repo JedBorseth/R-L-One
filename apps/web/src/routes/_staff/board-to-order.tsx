@@ -29,6 +29,7 @@ import { useId, useMemo, useState } from "react";
 import { toast } from "sonner";
 import { Code, EmptyMessage, Page, PageHeader, Panel } from "@/components/app/page";
 import { CustomerLink, JobLink, PurchaseOrderLink, SpecLink } from "@/components/links";
+import { BoughtInLinesToOrder } from "@/components/purchasing/bought-in-to-order";
 import { KitPartsToOrder } from "@/components/purchasing/kit-parts-to-order";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -85,6 +86,7 @@ function BoardToOrderPage() {
         <JobsWithoutBoardPanel />
         <BoardToOrderContent />
         <KitPartsToOrder />
+        <BoughtInLinesToOrder />
       </ClientOnly>
     </Page>
   );
