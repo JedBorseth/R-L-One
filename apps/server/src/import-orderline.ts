@@ -95,7 +95,7 @@ const printReport = (report: ImportReport, host: string) =>
     }
     if (snapshot.archiveOnly.length > 0)
       yield* Console.log(
-        `\nStages read but not imported (no RL One table): ${snapshot.archiveOnly
+        `\nStages read but not imported: ${snapshot.archiveOnly
           .map((s) => `${s.stage} (${s.records} records)`)
           .join(", ")}`,
       );

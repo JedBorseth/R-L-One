@@ -1,7 +1,9 @@
 import { describe, expect, it } from "@effect/vitest";
 import {
   accountCode,
+  blankLayout,
   boardPartNo,
+  handHoles,
   handWorkOf,
   int,
   invoiceStatus,
@@ -11,6 +13,8 @@ import {
   parseFinishedPartNo,
   priceBandColumns,
   routingMachines,
+  scores,
+  shroud,
   sixteenths,
   unitForPer,
   unitPerValue,
@@ -141,6 +145,102 @@ describe("OrderlineBOX value mapping", () => {
     expect(invoiceStatus("", { ...queues, awaitingPrint: true })).toBe("pending");
     expect(invoiceStatus("PRINTED", { ...queues, notPosted: true })).toBe("issued");
     expect(invoiceStatus("UPDATED", queues)).toBe("posted");
+  });
+
+  it("reads a blank's scores, hand holes and shroud", () => {
+    expect(scores([2, 22.625, 2])).toEqual([32, 362, 32]);
+    // OrderlineBOX's lone 0 means none.
+    expect(scores([0])).toEqual([]);
+    expect(scores(null)).toEqual([]);
+    expect([handHoles(""), handHoles("cut_and_creased"), handHoles("ZZ")]).toEqual([
+      "none",
+      "cut_and_creased",
+      null,
+    ]);
+    expect([shroud(null), shroud("base"), shroud("base_and_top"), shroud("ZZ")]).toEqual([
+      "none",
+      "base",
+      "both",
+      null,
+    ]);
+  });
+
+  describe("blankLayout", () => {
+    const blank = {
+      width: 324,
+      length: 848,
+      trimDeckle: 0,
+      trimChop: 0,
+      outDeckle: 1,
+      outChop: 1,
+      blanksPerSheet: 1,
+      millScores: [],
+      crossScores: [],
+      stockBoard: null,
+    };
+    /** The sheet RL One orders for a spec, and the boxes it counts on cutting from it. */
+    const sheet = (b: ReturnType<typeof blankLayout>, trim = { deckle: 0, chop: 0 }) => [
+      b.sheetDeckle16ths || b.blankWidth16ths * b.numberOutDeckle + trim.deckle,
+      b.sheetChop16ths || b.blankLength16ths * b.numberOutChop + trim.chop,
+      b.numberOutDeckle * b.numberOutChop,
+    ];
+
+    it("keeps a blank of one box as it is", () => {
+      const b = blankLayout(blank);
+      expect([b.blankWidth16ths, b.blankLength16ths]).toEqual([324, 848]);
+      expect(sheet(b)).toEqual([324, 848, 1]);
+    });
+
+    it("orders OrderlineBOX's blank, not a multiple of it, for several boxes out", () => {
+      // 39" x 90", 15 boxes of 13" x 18": one sheet is 39" x 90", not 117" x 450".
+      const scored = blankLayout({
+        ...blank,
+        width: 624,
+        length: 1440,
+        outDeckle: 3,
+        outChop: 5,
+        millScores: [208],
+        crossScores: [288],
+      });
+      expect([scored.blankWidth16ths, scored.blankLength16ths]).toEqual([208, 288]);
+      expect(sheet(scored)).toEqual([624, 1440, 15]);
+      // Die cut, so no scores: one box is the blank less trim, shared out.
+      const trim = { deckle: 16, chop: 16 };
+      const dieCut = blankLayout({
+        ...blank,
+        width: 563,
+        length: 1838,
+        outDeckle: 2,
+        trimDeckle: trim.deckle,
+        trimChop: trim.chop,
+      });
+      expect([dieCut.blankWidth16ths, dieCut.blankLength16ths]).toEqual([274, 1822]);
+      expect(sheet(dieCut, trim)).toEqual([563, 1838, 2]);
+    });
+
+    it("counts every box from a stock sheet", () => {
+      // 12 blanks of 2 boxes from a 48" x 96" sheet.
+      const b = blankLayout({
+        ...blank,
+        width: 198,
+        length: 380,
+        outChop: 2,
+        blanksPerSheet: 12,
+        stockBoard: { deckle16: 768, chop16: 1536 },
+      });
+      expect(b).toMatchObject({ numberOutDeckle: 3, numberOutChop: 8, laidOut: true });
+      expect([b.sheetDeckle16ths, b.sheetChop16ths]).toEqual([0, 0]);
+      // Blanks that only fit turned still give the right number from a sheet.
+      const turned = blankLayout({
+        ...blank,
+        width: 700,
+        length: 400,
+        blanksPerSheet: 4,
+        stockBoard: { deckle16: 800, chop16: 1400 },
+      });
+      expect(turned.laidOut).toBe(false);
+      expect(turned.numberOutDeckle * turned.numberOutChop).toBe(4);
+    });
   });
 
   it("splits free address lines into street, city and province", () => {

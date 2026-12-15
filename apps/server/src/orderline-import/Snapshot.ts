@@ -252,6 +252,26 @@ export const Spec = Schema.Struct({
   bundled: Bool,
   bundle_qty: Num,
   bought_in: Bool,
+  blank_width: Num,
+  blank_length: Num,
+  glue_flap: Num,
+  trim_deckle: Num,
+  trim_chop: Num,
+  number_out_deckle: Num,
+  number_out_chop: Num,
+  /** Blanks cut from each stock board sheet. */
+  blanks_per_sheet: Num,
+  /** Parts across the blank's width, and along its length, in inches. [0] when none. */
+  scores_first_way: List(Schema.Number),
+  scores_second_way: List(Schema.Number),
+  stock_board: Str,
+  hand_holes: Str,
+  labels_per_pallet: Num,
+  straps: Num,
+  max_height_in: Num,
+  overhang: Bool,
+  shrinkwrap: Bool,
+  base_shroud: Str,
 });
 export type Spec = typeof Spec.Type;
 
@@ -288,6 +308,7 @@ export const SalesOrder = Schema.Struct({
   customer_order: Str,
   delivery_address_no: Num,
   special_instructions: Str,
+  charges: List(Schema.Struct({ description: Str, recurring: Bool, value: Num })),
   lines: List(
     Schema.Struct({
       line: Schema.Number,
@@ -316,6 +337,8 @@ export const Job = Schema.Struct({
   status: Str,
   job_sheet_printed: Bool,
   completed: Bool,
+  job_notes: Str,
+  special_requirements: Str,
   operations: List(
     Schema.Struct({
       sequence: Schema.Number,
