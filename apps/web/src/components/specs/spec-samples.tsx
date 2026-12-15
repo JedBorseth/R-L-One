@@ -17,7 +17,11 @@ const sampleColumns = (
 ): ReadonlyArray<Column<SpecSample>> => [
   { header: "Sample", cell: (s) => s.sampleNo, numeric: true },
   { header: "Version", cell: (s) => s.versionNo, numeric: true },
-  { header: "Requested", cell: (s) => `${date(s.requestedOn)} · ${text(s.requestedBy)}` },
+  // Who asked and who replied are blank for staff without contacts.view.
+  {
+    header: "Requested",
+    cell: (s) => [date(s.requestedOn), s.requestedBy].filter(Boolean).join(" · "),
+  },
   { header: "Due", cell: (s) => date(s.dueOn) },
   { header: "Qty", cell: (s) => qty(s.quantity), numeric: true },
   { header: "Notes", cell: (s) => text(s.notes), className: "max-w-xs whitespace-normal" },
@@ -32,7 +36,7 @@ const sampleColumns = (
           "Awaiting reply"
         )
       ) : s.repliedOn ? (
-        `${date(s.repliedOn)} · ${text(s.repliedBy)}: ${text(s.replyNotes)}`
+        `${[date(s.repliedOn), s.repliedBy].filter(Boolean).join(" · ")}: ${text(s.replyNotes)}`
       ) : (
         "—"
       ),

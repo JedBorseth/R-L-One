@@ -1,0 +1,34 @@
+import { PrintedAddress, type StaffUser } from "@rl-one/domain";
+
+/**
+ * Customer contact details as `user` may see them. Staff without `contacts.view` (the shop
+ * floor) see a customer's name and code but not its street addresses, phone numbers, emails,
+ * contact people, payment terms or credit standing (docs/auth.md). Each area's handlers use
+ * these to blank them, as they blank prices.
+ */
+export const seesContacts = (user: StaffUser): boolean => user.can("contacts.view");
+
+/** The address with only its name left: the name is what a pallet label prints. */
+export const nameOnly = (address: PrintedAddress): PrintedAddress =>
+  new PrintedAddress({
+    name: address.name,
+    lines: [],
+    city: "",
+    region: "",
+    postcode: "",
+    country: "",
+    phone: "",
+  });
+
+export const CONTACT_HIDDEN = "[contact hidden]";
+
+const EMAIL = /[\w.+-]+@[\w-]+(?:\.[\w-]+)+/g;
+/** North American numbers however they are punctuated, with or without the leading 1. */
+const PHONE = /(?:\+?1[\s.-]?)?\(?\b\d{3}\)?[\s.-]?\d{3}[\s.-]\d{4}\b/g;
+
+/**
+ * Free text (instructions, notes) with any email address or phone number in it replaced.
+ * The rest stays: "no deliveries after 3pm" is the floor's business too.
+ */
+export const withoutContacts = (text: string): string =>
+  text.replace(EMAIL, CONTACT_HIDDEN).replace(PHONE, CONTACT_HIDDEN);

@@ -2878,7 +2878,8 @@
         "apps/e2e/tests/users.spec.ts",
         "apps/e2e/tests/production-access.spec.ts",
         "apps/e2e/tests/orders-access.spec.ts",
-        "apps/e2e/tests/purchasing-access.spec.ts"
+        "apps/e2e/tests/purchasing-access.spec.ts",
+        "apps/e2e/tests/contact-details-access.spec.ts"
       ],
       "gaps": [
         "Programs have no attached help document."

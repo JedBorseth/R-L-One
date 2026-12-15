@@ -7,7 +7,7 @@ import { CrewRepo } from "./CrewRepo.ts";
 import { JobFactory } from "./JobFactory.ts";
 import { JobSheetRepo } from "./JobSheetRepo.ts";
 import { PlanSuggestions } from "./PlanSuggestions.ts";
-import { redactIssue, redactReceipt, redactWorksOrder } from "./redact.ts";
+import { redactIssue, redactJobSheet, redactReceipt, redactWorksOrder } from "./redact.ts";
 import { StockReceipts } from "./StockReceipts.ts";
 import { WorksOrderRepo } from "./WorksOrderRepo.ts";
 
@@ -47,7 +47,7 @@ export const ProductionHandlers = ProductionRpcs.toLayer(
       getWorksOrder: ({ woNo }) => job(jobs.get(woNo)),
       createStockWorksOrder: (input) => job(jobs.createStock(input)),
       updateWorksOrder: (input) => job(jobs.update(input)),
-      getJobSheet: ({ woNo }) => sheets.get(woNo),
+      getJobSheet: ({ woNo }) => sheets.get(woNo).pipe(visible(redactJobSheet)),
       markJobSheetPrinted: ({ woNo }) => job(jobs.markPrinted(woNo)),
       addJobOperation: (input) => jobs.addOperation(input),
       updateJobOperation: (input) => jobs.updateOperation(input),
