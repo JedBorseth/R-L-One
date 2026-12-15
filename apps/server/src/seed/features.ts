@@ -635,7 +635,7 @@ export const seedOrderFeatures = Effect.fn("seed.orderFeatures")(function* (ctx:
     SELECT l.order_no AS "orderNo", o.customer_code AS "customerCode"
     FROM sales_order_lines l JOIN sales_orders o ON o.order_no = l.order_no
     WHERE l.price_increase_id = ${ctx.increaseId} AND l.status = 'open' AND o.status = 'open'
-    ORDER BY l.order_no DESC LIMIT 1
+    ORDER BY o.order_date DESC, o.customer_po DESC, l.order_no DESC LIMIT 1
   `.pipe(Effect.flatMap(decodeOrders), Effect.orDie);
   if (increased[0]) {
     const lines = yield* sql`
@@ -656,7 +656,7 @@ export const seedOrderFeatures = Effect.fn("seed.orderFeatures")(function* (ctx:
   const open = yield* sql`
     SELECT DISTINCT ON (customer_code) order_no AS "orderNo", customer_code AS "customerCode"
     FROM sales_orders WHERE customer_code IN ${seeded} AND status = 'open'
-    ORDER BY customer_code, order_no DESC
+    ORDER BY customer_code, order_date DESC, customer_po DESC, order_no DESC
   `.pipe(Effect.flatMap(decodeOrders), Effect.orDie);
   const links: Array<{ id: number; daysAgo: number }> = [];
   for (const [i, order] of open.slice(0, 4).entries()) {
@@ -698,7 +698,13 @@ export const seedOrderFeatures = Effect.fn("seed.orderFeatures")(function* (ctx:
     FROM despatch_notes
     WHERE customer_code IN ${seeded} AND status <> 'cancelled'
       AND despatch_date BETWEEN ${addDays(today, -21)} AND ${addDays(today, -2)}
-    ORDER BY despatch_no DESC LIMIT 8
+    ORDER BY despatch_date DESC, customer_code,
+             (SELECT min(o.customer_po) FROM despatch_lines dl
+              JOIN sales_order_lines l ON l.id = dl.sales_order_line_id
+              JOIN sales_orders o ON o.order_no = l.order_no
+              WHERE dl.despatch_no = despatch_notes.despatch_no),
+             despatch_no DESC
+    LIMIT 8
   `.pipe(Effect.flatMap(decodeDespatches), Effect.orDie);
   for (const note of delivered) {
     yield* client.uploadProofOfDelivery({
