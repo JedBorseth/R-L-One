@@ -22,7 +22,7 @@ import { describeExit } from "@/lib/errors";
 import { formatDate, formatInteger, formatMoney } from "@/lib/format";
 import { contactsAtom } from "@/rpc/customers";
 import { quoteKeys, sendQuoteMutation } from "@/rpc/quotes";
-import { formatUnitPrice } from "./price-table";
+import { formatQuotedUnitPrice } from "./price-table";
 
 /**
  * Record a send: who the quote went to, a note, and (kept by the server) the prices as they
@@ -71,7 +71,7 @@ export function quoteText(quote: Quote): string {
       .filter((b) => b.quantity > 0)
       .map(
         (b) =>
-          `${formatInteger(b.quantity)} ${unit}: ${b.unitPrice === null ? "—" : formatUnitPrice(b.unitPrice)} each (${formatMoney(b.total)})`,
+          `${formatInteger(b.quantity)} ${unit}: ${b.unitPrice === null ? "—" : formatQuotedUnitPrice(b.unitPrice)} each (${formatMoney(b.total)})`,
       ),
     "",
     `Prices in CAD, valid until ${formatDate(quote.validUntil)}.`,
