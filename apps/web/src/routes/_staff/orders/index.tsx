@@ -496,6 +496,7 @@ function OrderBook() {
           <>
             <DataTable
               table={table}
+              linkColumn="orderNo"
               getRowLink={(row) => ({
                 to: "/orders/$orderNo",
                 params: { orderNo: String(row.orderNo) },
