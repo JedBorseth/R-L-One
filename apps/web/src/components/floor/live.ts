@@ -59,6 +59,36 @@ export const formatClock = (seconds: number) => {
   return h > 0 ? `${h}:${rest}` : rest;
 };
 
+/**
+ * Keeps the tablet's screen on while this is open, so the clock can be read without touching
+ * it. The browser drops the lock whenever the page is hidden, so it is taken again on return.
+ * Where wake locks are missing or refused (low battery) the device's own timeout applies.
+ */
+export function useScreenAwake() {
+  useEffect(() => {
+    if (!("wakeLock" in navigator)) return;
+    let lock: WakeLockSentinel | null = null;
+    let closed = false;
+    const take = () => {
+      if (document.visibilityState !== "visible") return;
+      navigator.wakeLock.request("screen").then(
+        (taken) => {
+          if (closed) void taken.release();
+          else lock = taken;
+        },
+        () => {},
+      );
+    };
+    take();
+    document.addEventListener("visibilitychange", take);
+    return () => {
+      closed = true;
+      document.removeEventListener("visibilitychange", take);
+      void lock?.release();
+    };
+  }, []);
+}
+
 const isTextField = (target: EventTarget | null) =>
   target instanceof HTMLElement &&
   (target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName));

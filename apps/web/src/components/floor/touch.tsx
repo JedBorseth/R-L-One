@@ -1,15 +1,124 @@
 import type { ReferenceCode } from "@rl-one/domain";
-import { AlertCircleIcon, XIcon } from "lucide-react";
-import { type ReactNode, useId } from "react";
+import { AlertCircleIcon, DeleteIcon, LoaderCircleIcon, XIcon } from "lucide-react";
+import type { ComponentProps, ComponentType, PointerEvent, ReactNode } from "react";
+import { StatusBadge } from "@/components/app/page";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
+import {
+  Dialog,
+  DialogClose,
+  DialogContent,
+  DialogDescription,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import { cn } from "@/lib/utils";
 
-/** Pieces sized for a thumb in a glove: nothing here is under 48 px tall. */
+/**
+ * Pieces sized for a thumb in a glove: nothing here is under 48 px tall, and a press shows at
+ * once (`active:`), since a finger hides the hover a mouse would see.
+ */
 
-export const bigButton =
-  "h-16 rounded-xl px-6 text-lg font-semibold [&_svg:not([class*='size-'])]:size-6";
+const press = "transition-[scale,background-color,opacity] active:scale-[0.98]";
+
+export const bigButton = cn(
+  press,
+  "h-16 rounded-xl px-6 text-lg font-semibold [&_svg:not([class*='size-'])]:size-6",
+);
+
+/** A card on the tablet. */
+export const card = "bg-card text-card-foreground shadow-card rounded-2xl";
+
+/** A card that is pressed. */
+export const pressCard = cn(
+  press,
+  card,
+  "focus-visible:ring-ring/50 text-left outline-none focus-visible:ring-[3px] active:bg-accent",
+);
+
+/** One of the controls beside the clock: what it does, and a line on what to expect. */
+export function ControlButton({
+  icon: Icon,
+  label,
+  detail,
+  busy = false,
+  className,
+  ...props
+}: Omit<ComponentProps<typeof Button>, "children"> & {
+  readonly icon: ComponentType<{ className?: string }>;
+  readonly label: string;
+  readonly detail?: string | undefined;
+  /** This one was pressed and the server has not answered yet. */
+  readonly busy?: boolean;
+}) {
+  return (
+    <Button
+      {...props}
+      className={cn(
+        press,
+        "h-auto min-h-18 justify-start gap-3 rounded-2xl px-4 py-3 text-left whitespace-normal",
+        className,
+      )}
+    >
+      {busy ? (
+        <LoaderCircleIcon className="size-8 animate-spin" />
+      ) : (
+        <Icon className="size-8 stroke-[2.25] short:size-7" />
+      )}
+      <span className="min-w-0">
+        <span className="block text-xl leading-tight font-semibold">{label}</span>
+        {detail && <span className="block text-base font-normal opacity-80">{detail}</span>}
+      </span>
+    </Button>
+  );
+}
+
+/** A status pill big enough to read standing up. */
+export const Flag = ({ className, ...props }: ComponentProps<typeof StatusBadge>) => (
+  <StatusBadge {...props} className={cn("h-8 px-3 text-[0.95rem]", className)} />
+);
+
+/** A dialog with a close button a glove can hit. */
+export function FloorDialog({
+  title,
+  description,
+  onClose,
+  className,
+  children,
+}: {
+  readonly title: string;
+  readonly description?: ReactNode;
+  readonly onClose: () => void;
+  readonly className?: string | undefined;
+  readonly children: ReactNode;
+}) {
+  return (
+    <Dialog open onOpenChange={(open) => !open && onClose()}>
+      <DialogContent
+        showCloseButton={false}
+        className={cn(
+          "touch-manipulation content-start gap-5 rounded-2xl p-5 select-none sm:max-w-2xl sm:p-6",
+          className,
+        )}
+      >
+        <div className="flex items-start justify-between gap-4">
+          <div className="min-w-0 space-y-1.5">
+            <DialogTitle className="text-2xl leading-tight font-semibold tracking-[-0.02em]">
+              {title}
+            </DialogTitle>
+            {description && (
+              <DialogDescription className="text-base">{description}</DialogDescription>
+            )}
+          </div>
+          <DialogClose asChild>
+            <Button variant="outline" className="size-14 rounded-xl" aria-label="Close">
+              <XIcon className="size-6" />
+            </Button>
+          </DialogClose>
+        </div>
+        {children}
+      </DialogContent>
+    </Dialog>
+  );
+}
 
 /** One choice out of a short list, as buttons; pressing the chosen one clears it. */
 export function ChoiceButtons({
@@ -24,7 +133,7 @@ export function ChoiceButtons({
   readonly onChange: (code: string | null) => void;
 }) {
   return (
-    <fieldset className="grid gap-2">
+    <fieldset>
       <legend className="mb-2 text-base font-medium">{label}</legend>
       <div className="grid grid-cols-2 gap-3">
         {codes.map((c) => (
@@ -33,7 +142,7 @@ export function ChoiceButtons({
             type="button"
             variant={value === c.code ? "default" : "outline"}
             aria-pressed={value === c.code}
-            className="h-14 rounded-xl text-base whitespace-normal"
+            className={cn(press, "h-14 rounded-xl text-base whitespace-normal")}
             onClick={() => onChange(value === c.code ? null : c.code)}
           >
             {c.description || c.code}
@@ -44,35 +153,128 @@ export function ChoiceButtons({
   );
 }
 
-export function QuantityInput({
+/** At most this many digits in a number typed on the keypad: enough for a job number. */
+const MAX_DIGITS = 9;
+
+/** Digits only, without leading zeros. */
+export const digits = (text: string) =>
+  text
+    .replace(/\D/g, "")
+    .replace(/^0+(?=\d)/, "")
+    .slice(0, MAX_DIGITS);
+
+/**
+ * A number typed on the screen's own `Keypad`. `inputMode="none"` keeps the tablet's keyboard,
+ * which covers half the screen, from opening; a real keyboard or a scanner still types into it.
+ */
+export function NumberField({
+  id,
   label,
-  hint,
   value,
+  active,
   onChange,
+  onFocus,
   autoFocus = false,
+  className,
 }: {
+  readonly id: string;
   readonly label: string;
-  readonly hint?: ReactNode;
   readonly value: string;
+  /** The keypad types into this one. */
+  readonly active: boolean;
   readonly onChange: (value: string) => void;
+  readonly onFocus?: () => void;
   readonly autoFocus?: boolean;
+  readonly className?: string;
 }) {
-  const id = useId();
   return (
-    <div className="grid content-start gap-2">
-      <Label htmlFor={id} className="text-base">
-        {label}
-      </Label>
-      <Input
+    <label
+      htmlFor={id}
+      className={cn(
+        "bg-muted/60 block cursor-text rounded-xl border-2 px-4 pt-2.5 pb-2",
+        active && "border-ring bg-background",
+        className,
+      )}
+    >
+      <span className="text-muted-foreground block text-base font-medium">{label}</span>
+      <input
         id={id}
+        // biome-ignore lint/a11y/noAutofocus: the dialog is opened to type this number.
         autoFocus={autoFocus}
         autoComplete="off"
-        inputMode="numeric"
+        inputMode="none"
+        placeholder="0"
         value={value}
-        onChange={(e) => onChange(e.target.value.replace(/\D/g, "").slice(0, 9))}
-        className="h-16 text-3xl font-semibold tabular md:text-3xl"
+        onChange={(e) => onChange(digits(e.target.value))}
+        onFocus={onFocus}
+        className="placeholder:text-muted-foreground/50 w-full bg-transparent text-4xl font-semibold outline-none tabular"
       />
-      {hint && <p className="text-muted-foreground text-sm">{hint}</p>}
+    </label>
+  );
+}
+
+/** Keeps the field focused while its keypad is pressed, so a scanner still types into it. */
+const keepFocus = (event: PointerEvent) => event.preventDefault();
+
+/** A phone-style keypad for the active `NumberField`. */
+export function Keypad({
+  value,
+  onChange,
+  className,
+}: {
+  readonly value: string;
+  readonly onChange: (value: string) => void;
+  readonly className?: string;
+}) {
+  const key = cn(
+    press,
+    "h-16 rounded-xl text-3xl font-semibold tabular active:bg-primary active:text-primary-foreground",
+  );
+  return (
+    // biome-ignore lint/a11y/useSemanticElements: a fieldset would announce as a form section.
+    <div
+      role="group"
+      aria-label="Keypad"
+      className={cn("grid grid-cols-3 gap-3", className)}
+      onPointerDown={keepFocus}
+      onMouseDown={(e) => e.preventDefault()}
+    >
+      {["1", "2", "3", "4", "5", "6", "7", "8", "9"].map((d) => (
+        <Button
+          key={d}
+          type="button"
+          variant="outline"
+          className={key}
+          onClick={() => onChange(digits(value + d))}
+        >
+          {d}
+        </Button>
+      ))}
+      <Button
+        type="button"
+        variant="ghost"
+        className={cn(key, "text-lg")}
+        onClick={() => onChange("")}
+      >
+        Clear
+      </Button>
+      <Button
+        type="button"
+        variant="outline"
+        className={key}
+        onClick={() => onChange(digits(`${value}0`))}
+      >
+        0
+      </Button>
+      <Button
+        type="button"
+        variant="ghost"
+        className={key}
+        aria-label="Delete last digit"
+        onClick={() => onChange(value.slice(0, -1))}
+      >
+        <DeleteIcon className="size-8" />
+      </Button>
     </div>
   );
 }
@@ -90,15 +292,15 @@ export function Alert({
     <div
       role="alert"
       className={cn(
-        "bg-critical-soft text-critical-ink flex items-center gap-3 rounded-xl px-4 py-3 text-base font-medium",
+        "bg-critical-soft text-critical-ink flex items-center gap-3 rounded-xl px-4 py-3 text-lg font-medium",
         className,
       )}
     >
-      <AlertCircleIcon className="size-5 shrink-0" />
+      <AlertCircleIcon className="size-6 shrink-0" />
       <span className="flex-1">{children}</span>
       {onDismiss && (
         <Button variant="ghost" className="size-12" aria-label="Dismiss" onClick={onDismiss}>
-          <XIcon />
+          <XIcon className="size-6" />
         </Button>
       )}
     </div>

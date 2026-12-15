@@ -789,8 +789,15 @@ Stop books the hours, the operator is picked each time and downtime must have a 
 **RL One** has a full-screen page for a tablet at the machine (`/floor`):
 
 - The tablet remembers its machine and shows the machine's jobs planned for today, with
-  earlier days' unfinished ones first, in the planning board's run order. A job is picked by
-  touch, by number, or by scanning the bar code on its job sheet with a scanner that types.
+  earlier days' unfinished ones first, in the planning board's run order, then the next two
+  weeks' under their days. A job is picked by touch, by number, or by scanning the bar code on
+  its job sheet with a scanner that types.
+- An open job shows what its job sheet does: sizes and the drawing, board (sheets needed,
+  issued, held and where, still to come on which PO), inks and tooling, packing, notes, the
+  route with the machine's step marked, and what was booked here. The clock and its buttons stay
+  on the screen beside it, or under it on an upright tablet, whatever is open or scrolled.
+- The clock is set against the plan: minutes left of the setup, or how many should be made by
+  now at the route's run speed. It is a guide only and nothing is booked from it.
 - A timer is a server record, so a reloaded or swapped tablet shows the one running. One timer
   runs on a machine at a time, and the database enforces it.
 - Each timer becomes one ordinary booking when it stops: its time is the booking's setup, run
@@ -798,8 +805,10 @@ Stop books the hours, the operator is picked each time and downtime must have a 
   refused the timer keeps running. A timer under about 18 seconds with no quantity books nothing.
 - Setup, run and downtime follow each other with one press, with no gap in the clock. Stopping
   a run asks for good and scrap (and a waste reason, optional); going from a run to downtime
-  can take the count so far. The clock stops when the button is pressed, not when the
-  quantities have been typed.
+  can take the count so far. Add count books what is made so far and keeps the run going, so a
+  long run need not wait for its end to show in the office. The clock stops when the button is
+  pressed, not when the quantities have been typed. Counts are typed on a keypad on the screen,
+  with a button for all that is left, and a run ends as "Finished here" or "More to run".
 - The downtime reason is optional, as on a booking. Downtime is always on a job, since it is
   booked to one.
 - A timer cannot start on a job that could not be booked: board not issued, job or operation

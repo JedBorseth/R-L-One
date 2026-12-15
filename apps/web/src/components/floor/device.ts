@@ -13,10 +13,7 @@ const attempt = <A>(f: () => A): A | null => {
 
 /** The machine this device is mounted at. */
 export const rememberedMachine = () => attempt(() => localStorage.getItem(MACHINE));
-export const rememberMachine = (code: string | null) =>
-  attempt(() =>
-    code === null ? localStorage.removeItem(MACHINE) : localStorage.setItem(MACHINE, code),
-  );
+export const rememberMachine = (code: string) => attempt(() => localStorage.setItem(MACHINE, code));
 
 /**
  * Who is running the machine, for a signed-in account linked to no operator: kept for the
