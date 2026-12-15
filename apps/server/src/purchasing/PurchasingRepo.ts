@@ -58,6 +58,8 @@ export interface ListPurchaseOrdersInput extends Page {
 
 export interface ListPurchaseOrderLinesInput extends Page {
   readonly supplierCode?: string;
+  /** Only lines of suppliers this buyer looks after. */
+  readonly buyerCode?: string;
   readonly poNo?: number;
   readonly type?: PurchaseOrderType;
   readonly category?: PurchaseOrderCategory;
@@ -488,6 +490,7 @@ export class PurchasingRepo extends Context.Service<
         const { limit, offset } = pageOf(input);
         const where = [
           ...(input.supplierCode ? [sql`po.supplier_code = ${input.supplierCode}`] : []),
+          ...(input.buyerCode ? [sql`s.buyer_code = ${input.buyerCode}`] : []),
           ...(input.poNo ? [sql`l.po_no = ${input.poNo}`] : []),
           ...(input.type ? [sql`po.type = ${input.type}`] : []),
           ...(input.category ? [sql`po.category = ${input.category}`] : []),
@@ -505,7 +508,7 @@ export class PurchasingRepo extends Context.Service<
         return yield* sql`
             SELECT ${lineColumns}, po.type AS "poType", po.category,
                    po.supplier_code AS "supplierCode", s.name AS "supplierName",
-                   po.order_date::text AS "orderDate"
+                   s.buyer_code AS "buyerCode", po.order_date::text AS "orderDate"
             ${lineFrom}
             JOIN purchase_orders po ON po.po_no = l.po_no
             JOIN suppliers s ON s.code = po.supplier_code

@@ -63,6 +63,7 @@ const kindLabels: Record<Kind, string> = {
   charge_type: "Charge types",
   downtime_reason: "Downtime reasons",
   waste_reason: "Waste reasons",
+  buyer: "Buyers",
 };
 
 const kindOptions = ReferenceCodeKind.literals

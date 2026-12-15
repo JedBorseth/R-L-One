@@ -20,6 +20,13 @@ import {
 /** Supplier account code: upper-case letters and digits, 1-10 chars. */
 export const SupplierCode = AccountCode;
 
+/** OrderlineBOX `homeimp`: a home supplier, or an import one (foreign currency and country). */
+export const SupplierHomeImport = Schema.Literals(["home", "import"]);
+export type SupplierHomeImport = typeof SupplierHomeImport.Type;
+
+/** A supplier contact's code: up to 6 characters, blank for none. */
+export const SupplierContactCode = Schema.String.pipe(Schema.check(Schema.isMaxLength(6)));
+
 /** A supplier account. */
 export class Supplier extends Schema.Class<Supplier>("Supplier")({
   code: SupplierCode,
@@ -43,6 +50,13 @@ export class Supplier extends Schema.Class<Supplier>("Supplier")({
   boardSmallOrderPremium: Schema.NullOr(Schema.Number),
   /** Board orders: how far the supplier may ship over or under the quantity, % (default 10). */
   boardTolerancePct: Schema.Number,
+  /** The buyer who looks after the account: a `buyer` reference code. */
+  buyerCode: Schema.NullOr(Code),
+  homeImport: SupplierHomeImport,
+  /** Default nominal (ledger) code for its purchases; free text, blank for none. */
+  defaultNominal: Schema.String,
+  /** Name of the contact marked main, if any. */
+  mainContactName: Schema.NullOr(Schema.String),
   notes: Schema.String,
   inactive: Schema.Boolean,
   createdAt: Schema.Date,
@@ -65,6 +79,10 @@ const SupplierFields = {
   boardTolerancePct: Schema.optionalKey(
     NonNegative.pipe(Schema.check(Schema.isLessThanOrEqualTo(100))),
   ),
+  /** Must be an active `buyer` code; null clears it. */
+  buyerCode: Schema.optionalKey(Schema.NullOr(Code)),
+  homeImport: Schema.optionalKey(SupplierHomeImport),
+  defaultNominal: Schema.optionalKey(Schema.String),
   notes: Schema.optionalKey(Schema.String),
   inactive: Schema.optionalKey(Schema.Boolean),
 };
@@ -96,6 +114,7 @@ export const ListSuppliersInput = Schema.Struct({
   isOutworker: Schema.optionalKey(Schema.Boolean),
   /** Only inactive (`true`) or only active (`false`) accounts; omit for both. */
   inactive: Schema.optionalKey(Schema.Boolean),
+  buyerCode: Schema.optionalKey(Code),
   ...Paging,
 });
 export type ListSuppliersInput = typeof ListSuppliersInput.Type;
@@ -111,7 +130,12 @@ export class SupplierContact extends Schema.Class<SupplierContact>("SupplierCont
   jobTitle: Schema.String,
   phone: Schema.String,
   mobile: Schema.String,
+  fax: Schema.String,
   email: Schema.String,
+  /** Up to 6 characters; blank for none. */
+  contactCode: Schema.String,
+  /** The supplier's main contact; at most one per supplier. */
+  isMain: Schema.Boolean,
   notes: Schema.String,
   createdAt: Schema.Date,
 }) {}
@@ -122,7 +146,11 @@ const SupplierContactFields = {
   jobTitle: Schema.optionalKey(Schema.String),
   phone: Schema.optionalKey(Schema.String),
   mobile: Schema.optionalKey(Schema.String),
+  fax: Schema.optionalKey(Schema.String),
   email: Schema.optionalKey(Schema.String),
+  contactCode: Schema.optionalKey(SupplierContactCode),
+  /** Marking a contact main clears the mark from the supplier's other contacts. */
+  isMain: Schema.optionalKey(Schema.Boolean),
   notes: Schema.optionalKey(Schema.String),
 };
 
@@ -209,6 +237,7 @@ export class SupplierRpcs extends RpcGroup.make(
     error: Schema.Union([NotFound, AlreadyExists]),
   }),
 
+  /** Main contact first, then by name. */
   Rpc.make("listSupplierContacts", {
     payload: { supplierCode: SupplierCode, ...Paging },
     success: Schema.Array(SupplierContact),
@@ -248,5 +277,10 @@ export class SupplierRpcs extends RpcGroup.make(
     payload: UpdateSupplierAddressInput,
     success: SupplierAddress,
     error: NotFound,
+  }),
+  /** Refused (`InvalidState`) once a purchase order uses it: make it inactive instead. */
+  Rpc.make("deleteSupplierAddress", {
+    payload: { id: RowId },
+    error: Schema.Union([NotFound, InvalidState]),
   }),
 ).middleware(Authentication) {}

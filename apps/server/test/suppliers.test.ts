@@ -150,6 +150,118 @@ layer(testLayer(SupplierHandlers))("supplier RPCs", (it) => {
     }),
   );
 
+  it.effect("keeps a supplier's buyer, home/import flag and default nominal", () =>
+    Effect.gen(function* () {
+      const client = yield* RpcTest.makeClient(SupplierRpcs);
+      const buyer = yield* fixtures.referenceCode("buyer", zz("B").slice(0, 4));
+      const code = zz("S");
+
+      const created = yield* client.createSupplier({ code, name: "ZZ Import Mill" });
+      expect(created).toMatchObject({
+        buyerCode: null,
+        homeImport: "home",
+        defaultNominal: "",
+        mainContactName: null,
+      });
+
+      const updated = yield* client.updateSupplier({
+        code,
+        buyerCode: buyer,
+        homeImport: "import",
+        defaultNominal: "5000-ZZ",
+      });
+      expect(updated).toMatchObject({
+        buyerCode: buyer,
+        homeImport: "import",
+        defaultNominal: "5000-ZZ",
+      });
+      const byBuyer = yield* client.listSuppliers({ buyerCode: buyer });
+      expect(byBuyer.map((s) => s.code)).toEqual([code]);
+
+      const badBuyer = yield* client
+        .updateSupplier({ code, buyerCode: "ZZNOBUYER" })
+        .pipe(Effect.flip);
+      expect(badBuyer).toMatchObject({ _tag: "UnknownReference", field: "buyerCode" });
+
+      const cleared = yield* client.updateSupplier({ code, buyerCode: null });
+      expect(cleared.buyerCode).toBeNull();
+    }),
+  );
+
+  it.effect("keeps one main contact, with fax and contact code", () =>
+    Effect.gen(function* () {
+      const client = yield* RpcTest.makeClient(SupplierRpcs);
+      const supplierCode = yield* fixtures.supplier();
+
+      const first = yield* client.createSupplierContact({
+        supplierCode,
+        surname: "Able",
+        forename: "Ann",
+        fax: "555-0101",
+        contactCode: "ZZA1",
+        isMain: true,
+      });
+      expect(first).toMatchObject({ fax: "555-0101", contactCode: "ZZA1", isMain: true });
+      expect((yield* client.getSupplier({ code: supplierCode })).mainContactName).toBe("Ann Able");
+
+      // A second main contact takes the mark from the first.
+      const second = yield* client.createSupplierContact({
+        supplierCode,
+        surname: "Baker",
+        isMain: true,
+      });
+      let listed = yield* client.listSupplierContacts({ supplierCode });
+      expect(listed.map((c) => [c.id, c.isMain])).toEqual([
+        [second.id, true],
+        [first.id, false],
+      ]);
+
+      // Marking an existing contact main moves it back.
+      yield* client.updateSupplierContact({ id: first.id, isMain: true });
+      listed = yield* client.listSupplierContacts({ supplierCode });
+      expect(listed.map((c) => [c.id, c.isMain])).toEqual([
+        [first.id, true],
+        [second.id, false],
+      ]);
+
+      // Unmarking leaves the supplier with no main contact.
+      yield* client.updateSupplierContact({ id: first.id, isMain: false });
+      expect((yield* client.getSupplier({ code: supplierCode })).mainContactName).toBeNull();
+
+      const longCode = yield* Effect.exit(
+        client.createSupplierContact({ supplierCode, surname: "Long", contactCode: "ZZ12345" }),
+      );
+      expect(longCode._tag).toBe("Failure");
+      const missing = yield* client
+        .updateSupplierContact({ id: 2_000_000_000, isMain: true })
+        .pipe(Effect.flip);
+      expect(missing._tag).toBe("NotFound");
+    }),
+  );
+
+  it.effect("deletes an order address unless a purchase order uses it", () =>
+    Effect.gen(function* () {
+      const client = yield* RpcTest.makeClient(SupplierRpcs);
+      const sql = yield* SqlClient.SqlClient;
+      const supplierCode = yield* fixtures.supplier();
+      const spare = yield* client.createSupplierAddress({ supplierCode, name: "Spare yard" });
+      const used = yield* client.createSupplierAddress({ supplierCode, name: "Used yard" });
+      const poNo = 900_000_000 + Math.floor(Math.random() * 99_999_999);
+      yield* sql`
+        INSERT INTO purchase_orders (po_no, type, category, supplier_code, supplier_address_id)
+        VALUES (${poNo}, 'sundry', 'sundries', ${supplierCode}, ${used.id})
+      `;
+
+      yield* client.deleteSupplierAddress({ id: spare.id });
+      const refused = yield* client.deleteSupplierAddress({ id: used.id }).pipe(Effect.flip);
+      expect(refused._tag).toBe("InvalidState");
+      const left = yield* client.listSupplierAddresses({ supplierCode, includeInactive: true });
+      expect(left.map((a) => a.id)).toEqual([used.id]);
+      const gone = yield* client.deleteSupplierAddress({ id: spare.id }).pipe(Effect.flip);
+      expect(gone._tag).toBe("NotFound");
+    }),
+  );
+
   it.effect("renames a supplier and keeps its records", () =>
     Effect.gen(function* () {
       const client = yield* RpcTest.makeClient(SupplierRpcs);
@@ -176,5 +288,5 @@ layer(testLayer(SupplierHandlers))("supplier RPCs", (it) => {
 });
 
 describe("schema", () => {
-  it("has every supplier RPC", () => expect(SupplierRpcs.requests.size).toBe(12));
+  it("has every supplier RPC", () => expect(SupplierRpcs.requests.size).toBe(13));
 });

@@ -200,7 +200,7 @@ const writeSnapshot = (ids: Ids, options: { complete?: boolean; customerName?: s
     name: "ZZ Board Mill",
     address: ["4 Test Road", "Toronto ON"],
     currency: "CAD",
-    contacts: [{ surname: "Seller" }],
+    contacts: [{ surname: "Seller", fax: "555-0198" }],
   });
   put("specs", String(ids.specNo), {
     spec: {
@@ -523,6 +523,10 @@ layer(testLayer(Handlers), { timeout: 60_000 })("OrderlineBOX import", (it) => {
       expect((yield* suppliers.getSupplier({ code: ids.supplier as never })).name).toBe(
         "ZZ Board Mill",
       );
+      const [seller] = yield* suppliers.listSupplierContacts({
+        supplierCode: ids.supplier as never,
+      });
+      expect([seller?.surname, seller?.fax]).toEqual(["Seller", "555-0198"]);
 
       // The spec, its prices and route (the ISM pseudo-machine is dropped).
       const specs = yield* RpcTest.makeClient(SpecRpcs);

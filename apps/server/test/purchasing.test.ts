@@ -305,6 +305,26 @@ layer(TestLive)("purchasing RPCs", (it) => {
     }),
   );
 
+  it.effect("filters the order book by the supplier's buyer", () =>
+    Effect.gen(function* () {
+      const client = yield* RpcTest.makeClient(PurchasingRpcs);
+      const sql = yield* SqlClient.SqlClient;
+      const buyer = yield* fixtures.referenceCode("buyer", zz("B").slice(0, 4));
+      const mine = yield* fixtures.supplier();
+      const other = yield* fixtures.supplier();
+      yield* sql`UPDATE suppliers SET buyer_code = ${buyer} WHERE code = ${mine}`;
+      for (const supplierCode of [mine, other]) {
+        yield* client.createPurchaseOrder({
+          type: "sundry",
+          supplierCode,
+          lines: [{ description: "ZZ tape", quantity: 2, price: 3 }],
+        });
+      }
+      const lines = yield* client.listPurchaseOrderLines({ buyerCode: buyer });
+      expect(lines.map((l) => [l.supplierCode, l.buyerCode])).toEqual([[mine, buyer]]);
+    }),
+  );
+
   it.effect("raises stocked-product and back-to-back POs in the bought-in series", () =>
     Effect.gen(function* () {
       const client = yield* RpcTest.makeClient(PurchasingRpcs);

@@ -373,20 +373,14 @@
         "listSupplierAddresses",
         "createSupplierAddress",
         "updateSupplierAddress",
-        "renameSupplier"
+        "renameSupplier",
+        "deleteSupplierAddress"
       ],
       "screens": [
         "apps/web/src/routes/_staff/suppliers/index.tsx",
         "apps/web/src/routes/_staff/suppliers/$code.tsx"
       ],
-      "gaps": [
-        "Supplier contacts and addresses are shown but cannot be added or changed on screen (API only).",
-        "Suppliers have no buyer code (`buyercode`), so it cannot be validated against a buyer table or used to filter the PO order book.",
-        "The home/import flag (`homeimp`) is not stored.",
-        "The supplier's default nominal code (`defnom`) is not stored.",
-        "Supplier contacts have no fax or 6-character contact code field.",
-        "A supplier's main contact cannot be marked."
-      ],
+      "gaps": [],
       "e2e": [
         "apps/e2e/tests/suppliers.spec.ts"
       ]
@@ -1783,6 +1777,9 @@
         "The expected value per line (`Value`, `poexpvalue`) is not stored.",
         "The supplier invoice number (`InvNo`), invoiced value and \"Inv Comp\" flag per line are not supported (left for later).",
         "Order-book lines do not return the received value or the linked customer and spec."
+      ],
+      "e2e": [
+        "apps/e2e/tests/suppliers.spec.ts"
       ]
     },
     "PCKt017": {

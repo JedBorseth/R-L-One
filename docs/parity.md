@@ -14,8 +14,8 @@ staff screen), `e2e` (a browser test), `done` (browser-tested with no gaps left)
 | In scope (not `wont-build`) | 161 of 192 | |
 | Has an API | 112 | 70% |
 | Has a screen | 110 | 68% |
-| Browser-tested | 102 | 63% |
-| Done | 25 | 16% |
+| Browser-tested | 103 | 64% |
+| Done | 26 | 16% |
 
 Plans: `phase-1` 110, `later` 49, `open` 2, `wont-build` 31.
 
@@ -104,7 +104,7 @@ Plans: `phase-1` 110, `later` 49, `open` 2, `wont-build` 31.
 | Program | Menu label | Plan | Level | RPCs | Gaps / why |
 | --- | --- | --- | --- | ---: | --- |
 | `PCKm013` | Std Order Notes | `phase-1` | `done` | 3 |  |
-| `POPm004` | Supplier Details | `phase-1` | `e2e` | 12 | Supplier contacts and addresses are shown but cannot be added or changed on screen (API only).; Suppliers have no buyer code (`buyercode`), so it cannot be validated against a buyer table or used to filter the PO order book.; The home/import flag (`homeimp`) is not stored.; The supplier's default nominal code (`defnom`) is not stored.; Supplier contacts have no fax or 6-character contact code field.; A supplier's main contact cannot be marked. |
+| `POPm004` | Supplier Details | `phase-1` | `done` | 13 |  |
 | `PCKe007` | P/Orders by Supplier | `phase-1` | `done` | 2 |  |
 | `PCKe009` | Board Shortages | `phase-1` | `e2e` | 2 | The shortage enquiry's due-date range and its material stock list (PCKp015: stock, on order, requirement, available per grade and size) are not offered; Board to order lists every open job on mill board with none ordered, issued or allocated.; Board stock and board on order are not netted across jobs per grade and size: jobs on a stock board part are not proposed, because stock board re-ordering and reserving board for its job are waiting on the owner (go-live questionnaire U3, U4). |
 | `PCKe011` | PO Progress Chase List | `open` | `none` | 0 | OrderlineBOX answers "PO progress tracking not in use" at RL. Overdue PO lines are available from listPurchaseOrderLines; decide whether a chase list is wanted. |
@@ -115,7 +115,7 @@ Plans: `phase-1` 110, `later` 49, `open` 2, `wont-build` 31.
 | `PCKt029` | Receive Orders By Supplier | `phase-1` | `e2e` | 7 | One supplier delivery note that covers lines from several POs cannot be booked as one receipt; receiveGoods takes a single PO per GRN.; Lines due in the range do not return their linked jobs' customer or order reference (Linked Jobs, Order Ref). |
 | `PCKt006` | Receive Orders | `phase-1` | `e2e` | 7 | Cancelling a GRN (`PCKt006` Delete, "CANCEL Receipt"), which reverses its pallets and the line's received quantity, is not supported (left for later).; Receiving against a complete line is refused outright instead of allowed after confirmation ("ITEM ALREADY COMPLETE - RECEIVE ARE YOU SURE?"); the line must be reopened first.; Pallets received on a foreign-currency PO are costed at the PO price with no conversion to local currency. |
 | `PCKt025` | Receive Orders By Supplier | `phase-1` | `e2e` | 7 | Supplier PO lines do not return the linked customer, sales order or customer reference shown per line (Customer, Customer Ref). |
-| `PCKt008` | PO Order Book | `phase-1` | `ui` | 1 | The supplier acknowledgement flag (`OrderAckn`) and the unacknowledged-only filter are not supported.; The expected value per line (`Value`, `poexpvalue`) is not stored.; The supplier invoice number (`InvNo`), invoiced value and "Inv Comp" flag per line are not supported (left for later).; Order-book lines do not return the received value or the linked customer and spec. |
+| `PCKt008` | PO Order Book | `phase-1` | `e2e` | 1 | The supplier acknowledgement flag (`OrderAckn`) and the unacknowledged-only filter are not supported.; The expected value per line (`Value`, `poexpvalue`) is not stored.; The supplier invoice number (`InvNo`), invoiced value and "Inv Comp" flag per line are not supported (left for later).; Order-book lines do not return the received value or the linked customer and spec. |
 | `PCKp005` | Board Orders (Batch) | `later` | `none` | 0 | Documents are left for later: Phase 1 stores the data each document prints; rendering PDFs and labels and sending email come later (docs/api-phase-1.md). |
 | `PCKp045` | Board Orders (Select) | `later` | `none` | 0 | Documents are left for later: Phase 1 stores the data each document prints; rendering PDFs and labels and sending email come later (docs/api-phase-1.md). |
 | `PCKp023` | Supplier Requests | `later` | `none` | 0 | Supplier quote requests are left for later (docs/api-phase-1.md, Estimating). |

@@ -76,6 +76,7 @@ export const RPC_PERMISSIONS: { readonly [Name in RpcName]: RpcPermission } = {
   listSupplierAddresses: "purchasing.view",
   createSupplierAddress: "purchasing.edit",
   updateSupplierAddress: "purchasing.edit",
+  deleteSupplierAddress: "purchasing.edit",
 
   // Estimating setup: flutes, styles, board grades, machines, calendar
   listFlutes: "signedIn",
