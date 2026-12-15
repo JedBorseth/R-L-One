@@ -50,14 +50,14 @@ const columns: ReadonlyArray<Column<DespatchSummary>> = [
       d.invoiceNo ? (
         <span className="flex items-center gap-1">
           <InvoiceLink invoiceNo={d.invoiceNo} />
-          {d.invoiceStatus && <StatusBadge status={d.invoiceStatus} />}
+          {d.invoiceStatus && <StatusBadge kind="invoice" status={d.invoiceStatus} />}
         </span>
       ) : (
         "—"
       ),
   },
   { header: "Invoice total", cell: (d) => money(d.invoiceTotal), numeric: true },
-  { header: "Status", cell: (d) => <StatusBadge status={d.status} /> },
+  { header: "Status", cell: (d) => <StatusBadge kind="despatch" status={d.status} /> },
   {
     header: "Proof of delivery",
     cell: (d) =>

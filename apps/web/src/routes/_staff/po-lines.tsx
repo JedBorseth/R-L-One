@@ -103,7 +103,7 @@ const baseColumns: ReadonlyArray<Column<PurchaseOrderBookLine>> = [
 
 const statusColumn: Column<PurchaseOrderBookLine> = {
   header: "Status",
-  cell: (l) => <StatusBadge status={l.status} />,
+  cell: (l) => <StatusBadge kind="purchaseOrderLine" status={l.status} />,
 };
 
 const costColumns = (canEdit: boolean): ReadonlyArray<Column<PurchaseOrderBookLine>> => [
