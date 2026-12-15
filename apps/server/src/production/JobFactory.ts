@@ -3,9 +3,9 @@ import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
-import { DEFAULT_OUTSIDE_PROCESS } from "./operationFlags.ts";
 import * as SqlClient from "effect/sql/SqlClient";
 import { actorId } from "../shared/Actor.ts";
+import { DEFAULT_OUTSIDE_PROCESS } from "./operationFlags.ts";
 import { isMaterialLine, OUTWORK_PO_NOS } from "./outworkSql.ts";
 
 const RouteOp = Schema.Struct({

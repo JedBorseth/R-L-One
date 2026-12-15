@@ -1,6 +1,14 @@
 import { expect, test } from "@playwright/test";
 import { STAFF_STATE } from "./auth.ts";
-import { newJob, printCount, rpc, stubPrint } from "./print-helpers.ts";
+import { businessDaysFromToday } from "./dates.ts";
+import {
+  createTestMachine,
+  newJob,
+  printCount,
+  rpc,
+  stubPrint,
+  testCode,
+} from "./print-helpers.ts";
 
 test.use({ storageState: STAFF_STATE });
 
@@ -77,6 +85,69 @@ test("prints blind labels without RL Packaging's logo or its own references", as
   await page.reload();
   await expect(label).toContainText(`ZZ Print ${code}`);
   await expect(logo).toHaveCount(0);
+  await page.getByRole("button", { name: "Print 1 label" }).click();
+  expect(await printCount(page)).toBe(1);
+});
+
+test("prints supplier labels, and labels with a blank address to write in", async ({
+  page,
+  request,
+}) => {
+  const { code, woNo } = await newJob(request);
+  const receipt = await rpc<{ palletIds: ReadonlyArray<number> }>(request, "bookToStock", {
+    woNo,
+    quantity: 250,
+  });
+  const [palletId] = receipt.palletIds;
+  // A supplier prints the job's sheets on an outwork PO.
+  const supplier = testCode();
+  await rpc(request, "createSupplier", { code: supplier, name: `ZZ Supplier ${supplier}` });
+  const machineCode = await createTestMachine(request, { description: "ZZ test printer" });
+  const step = await rpc<{ id: number }>(request, "addJobOperation", {
+    woNo,
+    seq: 20,
+    machineCode,
+  });
+  const po = await rpc<{ poNo: number }>(request, "raiseOutworkOrder", {
+    operationId: step.id,
+    outsideProcessCode: "PRINT",
+    supplierCode: supplier,
+    quantity: 1000,
+    price: 0.1,
+    dueOn: businessDaysFromToday(5),
+  });
+  await stubPrint(page);
+  await page.goto(`/production/${woNo}/labels`);
+  const label = page.getByRole("article", { name: `Pallet label ${palletId}` });
+  await expect(label).toContainText(`ZZ Print ${code}`);
+  await expect(label.getByText("Supplier", { exact: true })).toHaveCount(0);
+
+  await page.getByRole("combobox", { name: "Supplier label" }).click();
+  await page.getByRole("option", { name: `PO ${po.poNo} · ZZ Supplier ${supplier}` }).click();
+  await expect(page).toHaveURL(new RegExp(`supplier=${po.poNo}`));
+  await expect(label.getByText("Supplier", { exact: true })).toBeVisible();
+  await expect(label.getByText("R&L PO", { exact: true })).toBeVisible();
+  await expect(label).toContainText(`ZZ Supplier ${supplier}`);
+  await expect(label).toContainText(String(po.poNo));
+
+  const lines = label.locator('[aria-label="Delivery address to write in"]');
+  await expect(lines).toHaveCount(0);
+  await page.getByRole("checkbox", { name: "Blank address", exact: true }).click();
+  await expect(page).toHaveURL(/blankAddress=true/);
+  await expect(lines).toBeVisible();
+  // The customer PO and the quantity stay; nothing is pushed off the bottom of the label.
+  await expect(label).toContainText(`PO-${code}`);
+  await expect(label).toContainText("250");
+  const fits = await label.evaluate((el) => {
+    const bottom = el.getBoundingClientRect().bottom + 0.5;
+    return [...el.querySelectorAll("*")].every((c) => c.getBoundingClientRect().bottom <= bottom);
+  });
+  expect(fits).toBe(true);
+
+  // Both options survive a reload, so the run can be reprinted from its link.
+  await page.reload();
+  await expect(lines).toBeVisible();
+  await expect(label).toContainText(`ZZ Supplier ${supplier}`);
   await page.getByRole("button", { name: "Print 1 label" }).click();
   expect(await printCount(page)).toBe(1);
 });

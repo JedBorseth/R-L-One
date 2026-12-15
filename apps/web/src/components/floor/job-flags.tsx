@@ -25,9 +25,7 @@ export function JobFlags({ job, today }: { readonly job: FloorJob; readonly toda
       )}
       {job.kitJob && <Flag tone="neutral">Kit</Flag>}
       {job.handWork && !job.kitJob && <Flag tone="neutral">Hand work</Flag>}
-      {job.manualTime && !job.handWork && !job.kitJob && (
-        <Flag tone="neutral">Time by hand</Flag>
-      )}
+      {job.manualTime && !job.handWork && !job.kitJob && <Flag tone="neutral">Time by hand</Flag>}
     </span>
   );
 }

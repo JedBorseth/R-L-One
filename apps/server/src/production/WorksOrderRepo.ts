@@ -49,6 +49,7 @@ import { JobFactory } from "./JobFactory.ts";
 import { JOB_BOARD_JSON, ROUTE_TEXT } from "./jobBoardSql.ts";
 import { completeJob, reopenJob } from "./jobCompletion.ts";
 import { freeHeldComponents } from "./kitLeftovers.ts";
+import { operationFlags, outsideProcessOf } from "./operationFlags.ts";
 import { IN_HOUSE, OUTWORK_COST, OUTWORK_PO_NOS, WHOLE_ITEM_PO } from "./outworkSql.ts";
 import {
   BOARD_ISSUED,
@@ -76,7 +77,6 @@ import {
   WORKS_ORDER_FROM,
   WORKS_ORDER_JOINS,
 } from "./rows.ts";
-import { operationFlags, outsideProcessOf } from "./operationFlags.ts";
 import { requireNoTimer } from "./runningTimers.ts";
 
 const decodeWorksOrder = Schema.decodeUnknownEffect(WorksOrder);

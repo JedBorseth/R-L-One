@@ -1,5 +1,5 @@
 import { useAtomValue } from "@effect/atom-react";
-import type { JobSheet } from "@rl-one/domain";
+import type { JobSheet, JobSheetSupplierOrder } from "@rl-one/domain";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { type CSSProperties, Fragment, useState } from "react";
 import { BrandLogo } from "@/components/app/brand";
@@ -50,6 +50,12 @@ import { jobSheetQuery } from "@/rpc/production";
  * the logo (not on a blind label), or the customer's delivery address under its name. Labels
  * can be printed ahead of production too, from a number of labels and a pallet quantity, with
  * the last label carrying what is left of the job (OrderlineBOX's `nolabels`, `palletqty`).
+ *
+ * Two more of OrderlineBOX's options: a blank address (`blankadd`) leaves ruled lines under the
+ * customer's name to write the delivery address in by hand, and a supplier label
+ * (`supplierlabel`) is for a supplier making or shipping the job's goods (a step done outside,
+ * or the whole item bought in) to put on its pallets: it names the supplier and RL Packaging's
+ * purchase order, so goods in can match it. Both only add to the layout.
  */
 
 /** The address a label prints, besides the logo: RL Packaging's or the customer's. */
@@ -87,6 +93,8 @@ export function PalletLabel({
   blind = false,
   address = null,
   companyAddress = null,
+  blankAddress = false,
+  supplier = null,
 }: {
   readonly sheet: JobSheet;
   readonly pallet: LabelPallet;
@@ -99,6 +107,10 @@ export function PalletLabel({
   readonly address?: LabelAddress | null;
   /** RL Packaging's address, for `address` "company". */
   readonly companyAddress?: AddressLike | null;
+  /** Leave ruled lines to write the delivery address in, instead of printing one. */
+  readonly blankAddress?: boolean;
+  /** A supplier label: the supplier's purchase order the goods are made or bought on. */
+  readonly supplier?: JobSheetSupplierOrder | null;
 }) {
   const customerAddress = sheet.deliveryAddress ?? sheet.invoiceAddress;
   const dims = [sheet.length16ths, sheet.width16ths, sheet.depth16ths];
@@ -150,7 +162,13 @@ export function PalletLabel({
           >
             {sheet.customerName ?? "Stock"}
           </div>
-          {address === "customer" && customerAddress ? (
+          {blankAddress ? (
+            <div aria-label="Delivery address to write in" className="mt-0.5">
+              <div className="text-[10px] font-semibold uppercase">Deliver to</div>
+              <div className="border-foreground h-[0.26in] border-b" />
+              <div className="border-foreground h-[0.26in] border-b" />
+            </div>
+          ) : address === "customer" && customerAddress ? (
             <div className="line-clamp-2 text-sm font-semibold">
               {customerAddress.name !== sheet.customerName && <>{customerAddress.name}, </>}
               {oneLine(customerAddress)}
@@ -181,6 +199,12 @@ export function PalletLabel({
               value={sheet.orderNo !== null ? `${sheet.orderNo}/${sheet.lineNo}` : "Stock"}
               mono
             />
+          )}
+          {supplier && <Field label={blind ? "PO" : "R&L PO"} value={String(supplier.poNo)} mono />}
+          {supplier && (
+            <div className="col-span-2 min-w-0">
+              <Field label="Supplier" value={supplier.supplierName} />
+            </div>
           )}
           <Field label="Customer ref" value={sheet.customerRef || "—"} />
           {/* Ahead of production the floor writes the date in. */}
@@ -264,6 +288,8 @@ export function PalletLabels({
   blind = false,
   address = null,
   companyAddress = null,
+  blankAddress = false,
+  supplier = null,
 }: {
   readonly sheet: JobSheet;
   readonly pallets: ReadonlyArray<LabelPallet>;
@@ -272,6 +298,8 @@ export function PalletLabels({
   readonly blind?: boolean;
   readonly address?: LabelAddress | null;
   readonly companyAddress?: AddressLike | null;
+  readonly blankAddress?: boolean;
+  readonly supplier?: JobSheetSupplierOrder | null;
 }) {
   const labels = pallets.flatMap((p) =>
     Array.from({ length: copies }, (_, copy) => ({ pallet: p, copy })),
@@ -288,6 +316,8 @@ export function PalletLabels({
             blind={blind}
             address={address}
             companyAddress={companyAddress}
+            blankAddress={blankAddress}
+            supplier={supplier}
           />
           {i < labels.length - 1 && <div className="print-page-break hidden print:block" />}
         </Fragment>
@@ -308,6 +338,10 @@ export interface LabelOptions {
   /** Print ahead of production, from a number of labels and a pallet quantity. */
   readonly ahead: boolean;
   readonly address: LabelAddress | null;
+  /** Ruled lines for the delivery address, written in by hand (OrderlineBOX's `blankadd`). */
+  readonly blankAddress: boolean;
+  /** A supplier label for this purchase order (OrderlineBOX's `supplierlabel`); null for none. */
+  readonly supplierPo: number | null;
 }
 
 /**
@@ -422,6 +456,7 @@ export function PalletLabelsPrint({
   const chosen = options.ahead ? aheadRun : onHand.filter((p) => !skipped.has(p.palletId));
   const printable = options.ahead || onHand.length > 0;
   const set = (patch: Partial<LabelOptions>) => onOptionsChange({ ...options, ...patch });
+  const supplier = sheet.supplierOrders.find((o) => o.poNo === options.supplierPo) ?? null;
 
   return (
     <PrintShell
@@ -458,10 +493,46 @@ export function PalletLabelsPrint({
                 <SelectContent>
                   <SelectItem value="none">No address</SelectItem>
                   {!options.blind && <SelectItem value="company">Company address</SelectItem>}
-                  <SelectItem value="customer">Customer address</SelectItem>
+                  {!options.blankAddress && (
+                    <SelectItem value="customer">Customer address</SelectItem>
+                  )}
                 </SelectContent>
               </Select>
             </Label>
+            <Label className="text-sm font-normal">
+              <Checkbox
+                checked={options.blankAddress}
+                onCheckedChange={(v) =>
+                  set({
+                    blankAddress: v === true,
+                    // The lines take the place of the customer's printed address.
+                    ...(v === true && options.address === "customer" ? { address: null } : {}),
+                  })
+                }
+              />
+              Blank address
+            </Label>
+            {sheet.supplierOrders.length > 0 && (
+              <Label className="text-sm font-normal">
+                Supplier label
+                <Select
+                  value={supplier ? String(supplier.poNo) : "none"}
+                  onValueChange={(v) => set({ supplierPo: v === "none" ? null : Number(v) })}
+                >
+                  <SelectTrigger aria-label="Supplier label" className="h-8 w-56">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="none">Not a supplier label</SelectItem>
+                    {sheet.supplierOrders.map((o) => (
+                      <SelectItem key={o.poNo} value={String(o.poNo)}>
+                        PO {o.poNo} · {o.supplierName}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </Label>
+            )}
             <Label className="text-sm font-normal">
               Copies of each
               <Input
@@ -581,6 +652,8 @@ export function PalletLabelsPrint({
           blind={options.blind}
           address={options.address}
           companyAddress={companyAddress}
+          blankAddress={options.blankAddress}
+          supplier={supplier}
         />
       )}
     </PrintShell>

@@ -233,6 +233,15 @@ layer(
         sentQty: 0,
       });
       expect(poLine.description).toMatch(/^Print/i);
+      // Supplier pallet labels name the PO.
+      const sheet = yield* t.production.getJobSheet({ woNo: t.woNo });
+      expect(sheet.supplierOrders).toEqual([
+        expect.objectContaining({
+          poNo: po.poNo,
+          kind: "outwork",
+          supplierCode: t.supplierCode,
+        }),
+      ]);
 
       // The step is off the plan and says where it is; the next step waits for it.
       const out = yield* t.job;
