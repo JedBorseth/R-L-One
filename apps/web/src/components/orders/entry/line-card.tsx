@@ -1,0 +1,505 @@
+import { useAtomValue } from "@effect/atom-react";
+import type {
+  IsoDate,
+  LinePriceOption,
+  OrderLinePreview,
+  PreviewOrderLineInput,
+  SalesOrderEntryType,
+} from "@rl-one/domain";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
+import * as Atom from "effect/reactivity/Atom";
+import { ChevronDownIcon, Trash2Icon, Undo2Icon } from "lucide-react";
+import { type ReactNode, useEffect, useId, useState } from "react";
+import { Code, StatusBadge } from "@/components/app/page";
+import { unitPrice } from "@/components/orders/amend-line-dialog";
+import { CallOffRows, callOffTotal } from "@/components/orders/call-off-rows";
+import { MinimumWarning } from "@/components/orders/minimum-warning";
+import { orderTypeLabel } from "@/components/orders/order-status";
+import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import { useSettled } from "@/hooks/use-settled";
+import { useAccess } from "@/lib/access";
+import { formatDue, formatInteger, formatMoney } from "@/lib/format";
+import { cn } from "@/lib/utils";
+import { orderLinePreviewQuery } from "@/rpc/order-entry";
+import { itemSize } from "./item-picker";
+import {
+  isDate,
+  type LineDraft,
+  optionAt,
+  optionLabel,
+  parsePrice,
+  parseQuantity,
+  rollBackOf,
+} from "./line-draft";
+import { lineElementId } from "./use-entry-lines";
+
+const notAsked = Atom.make(AsyncResult.initial<OrderLinePreview>());
+
+const priceUnit = (code: string) =>
+  code === "THO" ? "per 1,000" : code === "LOT" ? "for the lot" : "each";
+
+/** One order line being entered: what, how many, when, and the price with its source. */
+export function LineCard({
+  line,
+  number,
+  deliveryAddressId,
+  orderDate,
+  problem,
+  onChange,
+  onRemove,
+  onPriced,
+}: {
+  readonly line: LineDraft;
+  readonly number: number;
+  readonly deliveryAddressId: number | null;
+  readonly orderDate: string;
+  readonly problem: string | null;
+  readonly onChange: (key: number, patch: Partial<LineDraft>) => void;
+  readonly onRemove: (key: number) => void;
+  /** The price for exactly what is typed, or null while it is being worked out. */
+  readonly onPriced: (key: number, preview: OrderLinePreview | null, failed: boolean) => void;
+}) {
+  const id = useId();
+  /** Rolling an increase back changes a selling price on file, so it needs `prices.edit`. */
+  const canRollBack = useAccess().can("prices.edit");
+  const { item, key } = line;
+  const change = (patch: Partial<LineDraft>) => onChange(key, patch);
+  const [more, setMore] = useState(false);
+  /** The latest answer, kept on show while the next one loads. */
+  const [last, setLast] = useState<OrderLinePreview | null>(null);
+
+  const rolledBack = rollBackOf(line, last);
+  const typed = line.priceText === null ? undefined : parsePrice(line.priceText);
+  const asked = rolledBack ? rolledBack.priceBefore : typed;
+  const quantity = parseQuantity(line.quantity);
+  const ask: PreviewOrderLineInput | null =
+    quantity === null || asked === null
+      ? null
+      : {
+          specNo: item.specNo,
+          versionNo: item.versionNo,
+          quantity,
+          ...(asked === undefined ? {} : { price: asked }),
+          deliveryAddressId,
+          ...(isDate(orderDate) ? { orderDate: orderDate as IsoDate } : {}),
+        };
+  const settled = useSettled(ask);
+  const result = useAtomValue(settled === null ? notAsked : orderLinePreviewQuery(settled));
+  const answer = AsyncResult.isSuccess(result) ? result.value : null;
+  const current = JSON.stringify(ask) === JSON.stringify(settled) ? answer : null;
+  const failed = AsyncResult.isFailure(result);
+
+  useEffect(() => {
+    if (answer) setLast(answer);
+  }, [answer]);
+  useEffect(() => onPriced(key, current, failed), [key, current, failed, onPriced]);
+
+  const shown = quantity === null ? null : (current ?? last);
+  const option = shown && !rolledBack ? optionAt(shown, shown.price) : null;
+  const others = shown && !rolledBack ? shown.options.filter((o) => o !== option) : [];
+  const showMore = more || line.callOffs.length > 0;
+
+  return (
+    <section
+      id={lineElementId(key)}
+      aria-label={`Line ${number}`}
+      className={cn(
+        "bg-card shadow-card grid gap-4 rounded-xl px-5 py-4",
+        problem && "ring-destructive/40 ring-1",
+      )}
+    >
+      <div className="flex items-start gap-3">
+        <span className="bg-muted text-muted-foreground mt-0.5 flex size-6 shrink-0 items-center justify-center rounded-md text-xs font-medium tabular">
+          {number}
+        </span>
+        <div className="min-w-0 flex-1 space-y-0.5">
+          <div className="flex flex-wrap items-center gap-2 text-sm">
+            <Code>{item.partNo}</Code>
+            {item.kit && <StatusBadge tone="info">Kit</StatusBadge>}
+            {item.boughtIn && <StatusBadge tone="neutral">Bought in</StatusBadge>}
+            <span className="text-muted-foreground text-xs">
+              {item.lastOrderedOn ? "Repeat" : "First order"}
+              {item.customerRef && <> · {item.customerRef}</>}
+              {item.freeStockQty > 0 && <> · {formatInteger(item.freeStockQty)} in free stock</>}
+            </span>
+          </div>
+          <p className="truncate text-sm">
+            {item.description || "No description"}
+            <span className="text-muted-foreground"> {itemSize(item)}</span>
+          </p>
+          {item.latestVersion > item.versionNo && (
+            <p className="text-muted-foreground text-xs">
+              Version {item.latestVersion} is not approved yet; this orders version {item.versionNo}
+              .
+            </p>
+          )}
+        </div>
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon"
+          className="text-muted-foreground -mr-2 size-8"
+          aria-label={`Remove line ${number}`}
+          onClick={() => onRemove(key)}
+        >
+          <Trash2Icon />
+        </Button>
+      </div>
+
+      <div className="grid grid-cols-2 items-start gap-4 lg:grid-cols-4">
+        <Labelled
+          label="Quantity"
+          id={`${id}-qty`}
+          hint={
+            item.breaks.length > 0
+              ? `Quoted at ${item.breaks.map((b) => formatInteger(b.quantity)).join(", ")}`
+              : undefined
+          }
+        >
+          <Input
+            id={`${id}-qty`}
+            inputMode="numeric"
+            autoComplete="off"
+            className="tabular"
+            value={line.quantity}
+            onChange={(e) => change({ quantity: e.target.value, acceptBelowMinimum: false })}
+          />
+        </Labelled>
+        <Labelled
+          label="Due date"
+          id={`${id}-due`}
+          hint={isDate(line.dueOn) ? formatDue(line.dueOn) : undefined}
+        >
+          <Input
+            id={`${id}-due`}
+            type="date"
+            value={line.dueOn}
+            onChange={(e) => change({ dueOn: e.target.value })}
+          />
+        </Labelled>
+        <Labelled label={`Price ${priceUnit(item.priceUnitCode)}`} id={`${id}-price`}>
+          <Input
+            id={`${id}-price`}
+            inputMode="decimal"
+            autoComplete="off"
+            className="tabular"
+            readOnly={rolledBack !== null}
+            placeholder={shown && shown.price === null ? "Type a price" : undefined}
+            value={
+              rolledBack
+                ? String(rolledBack.priceBefore)
+                : (line.priceText ?? (shown?.proposed ? String(shown.proposed.price) : ""))
+            }
+            onChange={(e) => change({ priceText: e.target.value, acceptBelowMinimum: false })}
+          />
+        </Labelled>
+        <div className="grid gap-1.5">
+          <span className="text-sm font-medium">Value</span>
+          <output
+            className={cn(
+              "flex h-9 items-center text-sm font-medium tabular",
+              !current && "opacity-50",
+            )}
+          >
+            {shown?.lineValue == null ? "—" : formatMoney(shown.lineValue)}
+          </output>
+        </div>
+      </div>
+
+      {shown && (
+        <div className="text-muted-foreground flex flex-wrap items-center gap-x-3 gap-y-1.5 text-xs">
+          <PriceSourceNote
+            preview={shown}
+            option={option}
+            rolledBackFrom={rolledBack?.name ?? null}
+          />
+          {line.priceText !== null && !rolledBack && shown.proposed && (
+            <LinkButton onClick={() => change({ priceText: null, acceptBelowMinimum: false })}>
+              Back to {unitPrice(shown.proposed.price, item.priceUnitCode)}
+            </LinkButton>
+          )}
+          {others
+            .filter((o) => o !== shown.proposed)
+            .map((o) => (
+              <LinkButton
+                key={o.source}
+                onClick={() => change({ priceText: String(o.price), acceptBelowMinimum: false })}
+              >
+                Use {optionLabel(o).toLowerCase()}: {unitPrice(o.price, item.priceUnitCode)}
+              </LinkButton>
+            ))}
+          {option?.increase && canRollBack && (
+            <LinkButton
+              onClick={() =>
+                change({
+                  rollBack: { source: option.source, reason: "" },
+                  acceptBelowMinimum: false,
+                })
+              }
+            >
+              <Undo2Icon className="size-3" />
+              Roll back to {unitPrice(option.increase.priceBefore, item.priceUnitCode)}
+            </LinkButton>
+          )}
+        </div>
+      )}
+      {failed && (
+        <p role="alert" className="text-destructive text-sm">
+          Couldn't check the price. Check your connection and change the quantity to try again.
+        </p>
+      )}
+
+      {rolledBack && line.rollBack && (
+        <div className="flex flex-wrap items-end gap-3">
+          <div className="grid min-w-60 flex-1 gap-1.5">
+            <Label htmlFor={`${id}-reason`}>Why {rolledBack.name} is rolled back</Label>
+            <Input
+              id={`${id}-reason`}
+              value={line.rollBack.reason}
+              maxLength={200}
+              placeholder="Kept on the line"
+              onChange={(e) =>
+                change({ rollBack: { source: line.rollBack!.source, reason: e.target.value } })
+              }
+            />
+          </div>
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            onClick={() => change({ rollBack: null })}
+          >
+            Keep the increase
+          </Button>
+        </div>
+      )}
+
+      {shown?.belowMinimum && shown.minimum && (
+        <MinimumWarning
+          lineValue={shown.lineValue ?? 0}
+          minimum={shown.minimum}
+          accepted={line.acceptBelowMinimum}
+          onAccept={(acceptBelowMinimum) => change({ acceptBelowMinimum })}
+        />
+      )}
+
+      <div>
+        <Button
+          type="button"
+          variant="ghost"
+          size="sm"
+          className="text-muted-foreground -ml-2.5"
+          aria-expanded={showMore}
+          onClick={() => setMore(!showMore)}
+        >
+          <ChevronDownIcon className={cn("transition-transform", showMore && "rotate-180")} />
+          Call-offs, line PO and job options
+        </Button>
+        {showMore && <LineOptions line={line} quantity={quantity} onChange={change} />}
+      </div>
+
+      {problem && (
+        <p role="alert" className="text-destructive text-sm">
+          {problem}
+        </p>
+      )}
+    </section>
+  );
+}
+
+function PriceSourceNote({
+  preview,
+  option,
+  rolledBackFrom,
+}: {
+  readonly preview: OrderLinePreview;
+  readonly option: LinePriceOption | null;
+  readonly rolledBackFrom: string | null;
+}) {
+  if (rolledBackFrom !== null) {
+    return <span className="text-foreground">Rolled back: before {rolledBackFrom}</span>;
+  }
+  if (option) {
+    return (
+      <span className="text-foreground">
+        {optionLabel(option)}
+        {option.increase && (
+          <span className="text-muted-foreground">
+            {" "}
+            · includes {option.increase.name}, was{" "}
+            {unitPrice(option.increase.priceBefore, preview.priceUnitCode)}
+          </span>
+        )}
+      </span>
+    );
+  }
+  if (preview.price !== null) {
+    return <span className="text-foreground">Typed price: the price list is not changed</span>;
+  }
+  return (
+    <span>
+      {preview.firstOrder
+        ? "Not a quoted quantity, so there is no price to propose."
+        : "The customer has no price for this quantity."}
+    </span>
+  );
+}
+
+/** Order type, plan date, the line's own PO and references, kit stock and call-offs. */
+function LineOptions({
+  line,
+  quantity,
+  onChange,
+}: {
+  readonly line: LineDraft;
+  readonly quantity: number | null;
+  readonly onChange: (patch: Partial<LineDraft>) => void;
+}) {
+  const id = useId();
+  const { item } = line;
+  const makes = !item.boughtIn && line.orderType !== "sales_only";
+  const types: ReadonlyArray<SalesOrderEntryType> = ["sales_and_works", "works_only", "sales_only"];
+  return (
+    <div className="mt-3 grid gap-5 border-t pt-4">
+      <div className="grid grid-cols-2 items-start gap-4 lg:grid-cols-4">
+        {item.boughtIn ? (
+          <div className="grid gap-1.5 text-sm">
+            <span className="font-medium">Order type</span>
+            <span className="text-muted-foreground flex h-9 items-center">
+              {orderTypeLabel.bought_in}: no job
+            </span>
+          </div>
+        ) : (
+          <Labelled label="Order type" id={`${id}-type`}>
+            <Select
+              value={line.orderType}
+              onValueChange={(value) => onChange({ orderType: value as SalesOrderEntryType })}
+            >
+              <SelectTrigger id={`${id}-type`} className="w-full">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {types.map((type) => (
+                  <SelectItem key={type} value={type}>
+                    {orderTypeLabel[type]}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </Labelled>
+        )}
+        {makes && (
+          <Labelled label="Plan date" id={`${id}-plan`} hint="Empty: the due date">
+            <Input
+              id={`${id}-plan`}
+              type="date"
+              value={line.planOn}
+              onChange={(e) => onChange({ planOn: e.target.value })}
+            />
+          </Labelled>
+        )}
+        <Labelled label="Line PO" id={`${id}-po`} hint="Empty: the order's PO">
+          <Input
+            id={`${id}-po`}
+            value={line.customerPo}
+            maxLength={60}
+            autoComplete="off"
+            onChange={(e) => onChange({ customerPo: e.target.value })}
+          />
+        </Labelled>
+        <Labelled label="Delivery reference" id={`${id}-ref`}>
+          <Input
+            id={`${id}-ref`}
+            value={line.deliveryRef}
+            maxLength={60}
+            autoComplete="off"
+            onChange={(e) => onChange({ deliveryRef: e.target.value })}
+          />
+        </Labelled>
+      </div>
+      <Labelled label="Description on documents" id={`${id}-description`}>
+        <Input
+          id={`${id}-description`}
+          value={line.description}
+          maxLength={200}
+          onChange={(e) => onChange({ description: e.target.value })}
+        />
+      </Labelled>
+      {item.kit && makes && (
+        <div className="flex items-center gap-2">
+          <Checkbox
+            id={`${id}-kit`}
+            checked={line.useComponentStock}
+            onCheckedChange={(checked) => onChange({ useComponentStock: checked === true })}
+          />
+          <Label htmlFor={`${id}-kit`} className="font-normal">
+            Use component stock on hand before making more
+          </Label>
+        </div>
+      )}
+      <fieldset className="grid max-w-2xl gap-2">
+        <legend className="mb-1 text-sm font-medium">Call-offs</legend>
+        <p className="text-muted-foreground text-xs">
+          For a line delivered in instalments. The job makes the whole quantity; each instalment
+          ships and invoices on its own.
+        </p>
+        <CallOffRows rows={line.callOffs} onChange={(callOffs) => onChange({ callOffs })} />
+        {line.callOffs.length > 0 && quantity !== null && (
+          <p className="text-muted-foreground text-xs tabular">
+            {formatInteger(callOffTotal(line.callOffs))} of {formatInteger(quantity)} scheduled
+          </p>
+        )}
+      </fieldset>
+    </div>
+  );
+}
+
+export function Labelled({
+  label,
+  id,
+  hint,
+  className,
+  children,
+}: {
+  readonly label: ReactNode;
+  readonly id: string;
+  readonly hint?: ReactNode | undefined;
+  readonly className?: string | undefined;
+  readonly children: ReactNode;
+}) {
+  return (
+    <div className={cn("grid min-w-0 gap-1.5", className)}>
+      <Label htmlFor={id}>{label}</Label>
+      {children}
+      {hint && <p className="text-muted-foreground text-xs">{hint}</p>}
+    </div>
+  );
+}
+
+function LinkButton({
+  onClick,
+  children,
+}: {
+  readonly onClick: () => void;
+  readonly children: ReactNode;
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      className="text-brand inline-flex items-center gap-1 underline-offset-4 hover:underline"
+    >
+      {children}
+    </button>
+  );
+}

@@ -1,4 +1,5 @@
 import type { CustomerCode } from "@rl-one/domain";
+import { salesOrdersKey } from "@/rpc/orders";
 import { RlOneClient } from "@/rpc-client";
 
 /**
@@ -29,6 +30,14 @@ export const customerListAtom = RlOneClient.query(
   { reactivityKeys: [customersListKey] },
 );
 
+/** Accounts whose name or code contains `search`, for lists longer than one page. */
+export const customerSearchAtom = (search: string) =>
+  RlOneClient.query(
+    "listCustomers",
+    { search, limit: 50 },
+    { reactivityKeys: [customersListKey], timeToLive: "1 minute" },
+  );
+
 export const repCodesAtom = RlOneClient.query(
   "listReferenceCodes",
   { kind: "rep", limit: 500 },
@@ -53,7 +62,11 @@ export const deliveryAddressesAtom = (code: CustomerCode) =>
   );
 
 export const customerOrdersAtom = (code: CustomerCode) =>
-  RlOneClient.query("listSalesOrders", { customerCode: code, limit: 500 });
+  RlOneClient.query(
+    "listSalesOrders",
+    { customerCode: code, limit: 500 },
+    { reactivityKeys: [salesOrdersKey] },
+  );
 
 export const customerInvoicesAtom = (code: CustomerCode) =>
   RlOneClient.query("listInvoices", { customerCode: code, limit: 500 });

@@ -1,10 +1,19 @@
 import { useAtomSet, useAtomValue } from "@effect/atom-react";
-import type { ConvertQuoteInput, ConvertQuoteResult, IsoDate, Quote } from "@rl-one/domain";
+import type {
+  ConvertQuoteInput,
+  ConvertQuoteResult,
+  Customer,
+  CustomerCode,
+  IsoDate,
+  Quote,
+} from "@rl-one/domain";
 import { Link } from "@tanstack/react-router";
 import * as Exit from "effect/Exit";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
+import * as Atom from "effect/reactivity/Atom";
 import { useId, useState } from "react";
 import { toast } from "sonner";
+import { ConvertProspectDialog } from "@/components/customers/onboarding";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
@@ -27,6 +36,7 @@ import {
 import { useAccess } from "@/lib/access";
 import { describeExit } from "@/lib/errors";
 import { addDays, formatInteger, formatMoney, todayIso } from "@/lib/format";
+import { customerAtom } from "@/rpc/customers";
 import { convertQuoteAtom, convertQuoteKeys, quotingSetupAtom } from "@/rpc/quote-workflow";
 
 /** Turn a quote into a spec (and optionally an order). OWNER: quote workflow web agent. */
@@ -36,6 +46,11 @@ export interface ConvertQuoteDialogProps {
   readonly onOpenChange: (open: boolean) => void;
   readonly onConverted: (result: ConvertQuoteResult) => void;
 }
+
+/** Read only when an order is raised too. */
+const noAccountAtom: Atom.Atom<AsyncResult.AsyncResult<Customer | null, unknown>> = Atom.make(
+  AsyncResult.success(null),
+);
 
 /** A spec holds at most this many quantity breaks. */
 const MAX_SPEC_BREAKS = 10;
@@ -99,7 +114,9 @@ function ConvertForm({
 }) {
   const convert = useAtomSet(convertQuoteAtom, { mode: "promiseExit" });
   // Raising the order too is order entry (`orders.edit`).
-  const canOrder = useAccess().can("orders.edit");
+  const access = useAccess();
+  const canOrder = access.can("orders.edit");
+  const canConvert = access.canCall("convertProspect");
   const setup = useAtomValue(quotingSetupAtom);
   const leadDays = AsyncResult.isSuccess(setup) ? setup.value.settings.leadTimeDays : 15;
   const breaks = quote.breaks.filter((b) => b.quantity > 0);
@@ -113,6 +130,19 @@ function ConvertForm({
   const [requiredDate, setRequiredDate] = useState(() => addDays(todayIso(), leadDays));
   const [poRef, setPoRef] = useState("");
   const [pending, setPending] = useState(false);
+  // A prospect becomes a customer at its first PO (go-live questionnaire S3): before the order.
+  const account = useAtomValue(
+    withOrder && quote.customerCode !== null
+      ? (customerAtom(quote.customerCode as CustomerCode) as Atom.Atom<
+          AsyncResult.AsyncResult<Customer | null, unknown>
+        >)
+      : noAccountAtom,
+  );
+  const [converted, setConverted] = useState(false);
+  const prospect =
+    !converted && AsyncResult.isSuccess(account) && account.value?.accountType === "prospect"
+      ? account.value
+      : null;
   const ids = { qty: useId(), date: useId(), po: useId(), brk: useId(), order: useId() };
 
   const blocked = quote.needsApproval
@@ -283,6 +313,17 @@ function ConvertForm({
               Also raise a sales order
             </Label>
           </div>
+          {withOrder && prospect && (
+            <div className="bg-warning-soft text-warning-ink flex flex-wrap items-center justify-between gap-3 rounded-md px-3 py-2 text-sm">
+              <span className="min-w-48 flex-1">
+                {prospect.name} is a prospect. Convert it to a customer before raising its first
+                order.
+              </span>
+              {canConvert && (
+                <ConvertProspectDialog customer={prospect} onConverted={() => setConverted(true)} />
+              )}
+            </div>
+          )}
           {withOrder && (
             <div className="grid gap-3 sm:grid-cols-2">
               <div className="grid gap-1.5">
@@ -346,7 +387,10 @@ function ConvertForm({
         <Button type="button" variant="outline" onClick={onClose} disabled={pending}>
           Cancel
         </Button>
-        <Button type="submit" disabled={pending || chosen.size === 0}>
+        <Button
+          type="submit"
+          disabled={pending || chosen.size === 0 || (withOrder && prospect !== null)}
+        >
           {pending ? "Converting…" : withOrder ? "Create spec and order" : "Create spec"}
         </Button>
       </DialogFooter>

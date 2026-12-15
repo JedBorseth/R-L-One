@@ -8,7 +8,7 @@ import {
 import { ClientOnly, createFileRoute, Link } from "@tanstack/react-router";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Schema from "effect/Schema";
-import { ArrowLeftIcon, CircleAlertIcon, SearchXIcon } from "lucide-react";
+import { ArrowLeftIcon, CircleAlertIcon, SearchXIcon, ShoppingCartIcon } from "lucide-react";
 import type { ReactNode } from "react";
 import { Code, EmptyMessage, Page, Panel, StatusBadge } from "@/components/app/page";
 import { NewCrmTaskDialog } from "@/components/crm/crm-task-dialogs";
@@ -314,6 +314,14 @@ function RecordHeader({
         </div>
       </div>
       <div className="flex shrink-0 items-center gap-2">
+        {canCall("enterSalesOrder") && (
+          <Button size="sm" variant="outline" className="h-8" asChild>
+            <Link to="/orders/new" search={{ customer: customer.code }}>
+              <ShoppingCartIcon />
+              New order
+            </Link>
+          </Button>
+        )}
         {actions}
         {canCall("updateCustomer") && <EditCustomerSheet customer={customer} />}
         {customer.accountType === "prospect" && canCall("convertProspect") && (

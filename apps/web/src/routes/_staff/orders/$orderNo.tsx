@@ -16,6 +16,7 @@ import {
   HistoryIcon,
   MoreHorizontalIcon,
   PencilIcon,
+  PlusIcon,
   ReceiptTextIcon,
   SearchXIcon,
   TruckIcon,
@@ -39,7 +40,10 @@ import { KitProgressPanel } from "@/components/kits/kit-progress";
 import { AmendLineDialog, unitPrice } from "@/components/orders/amend-line-dialog";
 import { CallOffsPanel } from "@/components/orders/call-offs-panel";
 import { CancelLineDialog } from "@/components/orders/cancel-line-dialog";
+import { addressLabel, useDeliveryAddresses } from "@/components/orders/delivery-address-select";
+import { EditOrderDialog } from "@/components/orders/edit-order-dialog";
 import { EditPoDialog } from "@/components/orders/edit-po-dialog";
+import { LineDetailsDialog } from "@/components/orders/line-details-dialog";
 import { OrderStatusBadge, orderTypeLabel, ShippedBar } from "@/components/orders/order-status";
 import { LinePriceNotes } from "@/components/orders/price-notes";
 import { RollBackDialog } from "@/components/orders/roll-back-dialog";
@@ -164,19 +168,36 @@ function OrderDetail({ order }: { readonly order: SalesOrder }) {
     .map((l) => l.dueOn)
     .sort()[0];
   const [editingPo, setEditingPo] = useState(false);
-  const canEditPo = canCall("updateSalesOrder") && order.status !== "cancelled";
+  const canEdit = canCall("updateSalesOrder") && order.status !== "cancelled";
+  const [editingDelivery, setEditingDelivery] = useState(false);
+  const address = useDeliveryAddresses(order.customerCode)?.find(
+    (a) => a.id === order.deliveryAddressId,
+  );
 
   return (
     <Page>
       <PageHeader
         eyebrow="Sales order"
         actions={
-          <Button variant="outline" size="sm" asChild>
-            <Link to="/orders/$orderNo/acknowledgement" params={{ orderNo: String(order.orderNo) }}>
-              <FileCheckIcon />
-              {order.ackSentAt ? "Acknowledgement" : "Order acknowledgement"}
-            </Link>
-          </Button>
+          <>
+            {order.status === "open" && canCall("addSalesOrderLines") && (
+              <Button variant="outline" size="sm" asChild>
+                <Link to="/orders/$orderNo/add-lines" params={{ orderNo: String(order.orderNo) }}>
+                  <PlusIcon />
+                  Add lines
+                </Link>
+              </Button>
+            )}
+            <Button variant="outline" size="sm" asChild>
+              <Link
+                to="/orders/$orderNo/acknowledgement"
+                params={{ orderNo: String(order.orderNo) }}
+              >
+                <FileCheckIcon />
+                {order.ackSentAt ? "Acknowledgement" : "Order acknowledgement"}
+              </Link>
+            </Button>
+          </>
         }
         title={
           <span className="flex items-center gap-3">
@@ -287,7 +308,7 @@ function OrderDetail({ order }: { readonly order: SalesOrder }) {
               <Term label="Customer PO">
                 <span className="inline-flex items-center justify-end gap-1">
                   {order.customerPo || <Muted>None</Muted>}
-                  {canEditPo && (
+                  {canEdit && (
                     <Button
                       variant="ghost"
                       size="icon-sm"
@@ -310,7 +331,26 @@ function OrderDetail({ order }: { readonly order: SalesOrder }) {
                 )}
               </Term>
               <Term label="Delivery">
-                {order.deliveryAddressId !== null ? "Address on file" : <Muted>Default</Muted>}
+                <span className="inline-flex items-center justify-end gap-1">
+                  {order.deliveryAddressId === null ? (
+                    <Muted>Account address</Muted>
+                  ) : address ? (
+                    addressLabel(address)
+                  ) : (
+                    "Address on file"
+                  )}
+                  {canEdit && (
+                    <Button
+                      variant="ghost"
+                      size="icon-sm"
+                      className="text-muted-foreground -my-1 size-6"
+                      aria-label="Edit delivery and instructions"
+                      onClick={() => setEditingDelivery(true)}
+                    >
+                      <PencilIcon className="size-3.5" />
+                    </Button>
+                  )}
+                </span>
               </Term>
               <Term label="Entered">{formatDate(order.createdAt)}</Term>
               <Term label="Last change">{formatDate(order.updatedAt)}</Term>
@@ -318,7 +358,16 @@ function OrderDetail({ order }: { readonly order: SalesOrder }) {
           </Panel>
           {order.status !== "cancelled" && <StatusLinksPanel scope={{ orderNo: order.orderNo }} />}
           <ChargesPanel order={order} />
-          {canEditPo && <EditPoDialog order={order} open={editingPo} onOpenChange={setEditingPo} />}
+          {canEdit && (
+            <>
+              <EditPoDialog order={order} open={editingPo} onOpenChange={setEditingPo} />
+              <EditOrderDialog
+                order={order}
+                open={editingDelivery}
+                onOpenChange={setEditingDelivery}
+              />
+            </>
+          )}
           <Panel title="Special instructions">
             {order.specialInstructions ? (
               <p className="text-sm leading-relaxed whitespace-pre-line">
@@ -563,6 +612,8 @@ function LineActions({ line }: { readonly line: SalesOrderLine }) {
     line.preIncreasePrice !== null;
   const [amending, setAmending] = useState(false);
   const canAmend = line.status === "open" && canCall("amendOrderLine");
+  const [describing, setDescribing] = useState(false);
+  const mayDescribe = canCall("updateOrderLine");
   return (
     <>
       <DropdownMenu>
@@ -576,7 +627,7 @@ function LineActions({ line }: { readonly line: SalesOrderLine }) {
             <MoreHorizontalIcon />
           </Button>
         </DropdownMenuTrigger>
-        <DropdownMenuContent align="end" className="w-52">
+        <DropdownMenuContent align="end" className="w-64">
           {line.specNo !== null && (
             <DropdownMenuItem asChild>
               <Link to="/specs/$specNo" params={{ specNo: String(line.specNo) }}>
@@ -589,6 +640,15 @@ function LineActions({ line }: { readonly line: SalesOrderLine }) {
             <DropdownMenuItem disabled={!canAmend} onSelect={() => setAmending(true)}>
               <PencilIcon />
               Amend quantity, date or price…
+            </DropdownMenuItem>
+          )}
+          {mayDescribe && (
+            <DropdownMenuItem
+              disabled={line.status !== "open"}
+              onSelect={() => setDescribing(true)}
+            >
+              <FileTextIcon />
+              Edit PO, reference or description…
             </DropdownMenuItem>
           )}
           {canRollBack && (
@@ -617,6 +677,9 @@ function LineActions({ line }: { readonly line: SalesOrderLine }) {
         <CancelLineDialog line={line} open={confirming} onOpenChange={setConfirming} />
       )}
       {canAmend && <AmendLineDialog line={line} open={amending} onOpenChange={setAmending} />}
+      {mayDescribe && line.status === "open" && (
+        <LineDetailsDialog line={line} open={describing} onOpenChange={setDescribing} />
+      )}
       {canRollBack && (
         <RollBackDialog lines={[line]} open={rollingBack} onOpenChange={setRollingBack} />
       )}

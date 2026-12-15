@@ -1,0 +1,129 @@
+import { useAtomSet } from "@effect/atom-react";
+import type { SalesOrderLine } from "@rl-one/domain";
+import * as Exit from "effect/Exit";
+import { useId, useState } from "react";
+import { toast } from "sonner";
+import { Code } from "@/components/app/page";
+import { Button } from "@/components/ui/button";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { describeExit } from "@/lib/errors";
+import { despatchKey } from "@/rpc/despatch";
+import { salesOrdersKey, updateOrderLineAtom } from "@/rpc/orders";
+
+/** Change what an open line says on documents: its PO, delivery reference and description. */
+export function LineDetailsDialog({
+  line,
+  open,
+  onOpenChange,
+}: {
+  readonly line: SalesOrderLine;
+  readonly open: boolean;
+  readonly onOpenChange: (open: boolean) => void;
+}) {
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className="sm:max-w-md">
+        <DialogHeader>
+          <DialogTitle>Details of line {line.lineNo}</DialogTitle>
+          <DialogDescription>
+            <Code>{line.partNo}</Code> Printed on the documents raised from now on.
+          </DialogDescription>
+        </DialogHeader>
+        {open && <DetailsForm line={line} onDone={() => onOpenChange(false)} />}
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+function DetailsForm({
+  line,
+  onDone,
+}: {
+  readonly line: SalesOrderLine;
+  readonly onDone: () => void;
+}) {
+  const id = useId();
+  const update = useAtomSet(updateOrderLineAtom, { mode: "promiseExit" });
+  const [customerPo, setCustomerPo] = useState(line.customerPo);
+  const [deliveryRef, setDeliveryRef] = useState(line.deliveryRef);
+  const [description, setDescription] = useState(line.description);
+  const [pending, setPending] = useState(false);
+
+  const save = async () => {
+    setPending(true);
+    const exit = await update({
+      payload: {
+        lineId: line.id,
+        customerPo: customerPo.trim(),
+        deliveryRef: deliveryRef.trim(),
+        description: description.trim(),
+      },
+      reactivityKeys: [salesOrdersKey, despatchKey],
+    });
+    setPending(false);
+    if (Exit.isSuccess(exit)) {
+      toast.success(`Line ${line.lineNo} saved`);
+      onDone();
+    } else {
+      toast.error(`Couldn't save line ${line.lineNo}`, { description: describeExit(exit) });
+    }
+  };
+
+  return (
+    <form
+      noValidate
+      className="grid gap-5"
+      onSubmit={(e) => {
+        e.preventDefault();
+        void save();
+      }}
+    >
+      <div className="grid gap-2">
+        <Label htmlFor={`${id}-po`}>Line PO</Label>
+        <Input
+          id={`${id}-po`}
+          value={customerPo}
+          maxLength={60}
+          autoComplete="off"
+          onChange={(e) => setCustomerPo(e.target.value)}
+        />
+      </div>
+      <div className="grid gap-2">
+        <Label htmlFor={`${id}-ref`}>Delivery reference</Label>
+        <Input
+          id={`${id}-ref`}
+          value={deliveryRef}
+          maxLength={60}
+          autoComplete="off"
+          onChange={(e) => setDeliveryRef(e.target.value)}
+        />
+      </div>
+      <div className="grid gap-2">
+        <Label htmlFor={`${id}-description`}>Description on documents</Label>
+        <Input
+          id={`${id}-description`}
+          value={description}
+          maxLength={200}
+          onChange={(e) => setDescription(e.target.value)}
+        />
+      </div>
+      <DialogFooter>
+        <Button type="button" variant="outline" onClick={onDone} disabled={pending}>
+          Cancel
+        </Button>
+        <Button type="submit" disabled={pending}>
+          {pending ? "Saving…" : "Save"}
+        </Button>
+      </DialogFooter>
+    </form>
+  );
+}

@@ -2,7 +2,7 @@ import { useAtomValue } from "@effect/atom-react";
 import type { SalesOrderLine, SpecDetail } from "@rl-one/domain";
 import { ClientOnly, createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
-import { ArrowLeftIcon, HistoryIcon, SearchXIcon } from "lucide-react";
+import { ArrowLeftIcon, HistoryIcon, SearchXIcon, ShoppingCartIcon } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { Code, EmptyMessage, Page, PageHeader, Panel } from "@/components/app/page";
 import {
@@ -107,6 +107,11 @@ function SpecDetailPage({ spec }: { readonly spec: SpecDetail }) {
   const [minimums, setMinimums] = useState(false);
   const { can, canCall } = useAccess();
   const canSetMinimums = can("prices.view") && canCall("setSpecMinOrderValues");
+  // Only an approved or live spec can be ordered (go-live questionnaire Q5).
+  const orderable =
+    canCall("enterSalesOrder") &&
+    !spec.archived &&
+    (spec.status === "approved" || spec.status === "live");
   const summaryResult = useAtomValue(specSummaryQuery(spec.specNo, spec.archived));
   const summary = AsyncResult.isSuccess(summaryResult)
     ? summaryResult.value.find((s) => s.specNo === spec.specNo)
@@ -123,7 +128,19 @@ function SpecDetailPage({ spec }: { readonly spec: SpecDetail }) {
     <Page>
       <PageHeader
         eyebrow={spec.archived ? "Specification · archived" : "Specification"}
-        actions={<SpecHousekeepingActions spec={spec} />}
+        actions={
+          <>
+            {orderable && (
+              <Button size="sm" asChild>
+                <Link to="/orders/new" search={{ customer: spec.customerCode, spec: spec.specNo }}>
+                  <ShoppingCartIcon />
+                  New order
+                </Link>
+              </Button>
+            )}
+            <SpecHousekeepingActions spec={spec} />
+          </>
+        }
         title={
           <span className="flex items-center gap-3">
             <span className="font-mono tracking-tight">{spec.specNo}</span>

@@ -1,11 +1,12 @@
 import { useAtomValue } from "@effect/atom-react";
 import type { IsoDate, ListSalesOrdersInput, SalesOrderSummary } from "@rl-one/domain";
-import { ClientOnly, createFileRoute, useNavigate } from "@tanstack/react-router";
+import { ClientOnly, createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import {
   AlarmClockIcon,
   CalendarPlusIcon,
   CircleDollarSignIcon,
+  PlusIcon,
   ShoppingCartIcon,
 } from "lucide-react";
 import { useMemo } from "react";
@@ -21,6 +22,7 @@ import {
 } from "@/components/data-table/data-table";
 import { createDataTableColumns } from "@/components/data-table/features";
 import { OrderStatusBadge, orderStatusOptions } from "@/components/orders/order-status";
+import { Button } from "@/components/ui/button";
 import {
   Select,
   SelectContent,
@@ -116,11 +118,22 @@ export const Route = createFileRoute("/_staff/orders/")({
 });
 
 function OrdersPage() {
+  const { canCall } = useAccess();
   return (
     <Page>
       <PageHeader
         title="Sales orders"
         description="The order book: every customer order, what it is worth and what is left to ship."
+        actions={
+          canCall("enterSalesOrder") && (
+            <Button size="sm" asChild>
+              <Link to="/orders/new">
+                <PlusIcon />
+                New order
+              </Link>
+            </Button>
+          )
+        }
       />
       <ClientOnly fallback={<StatsSkeleton />}>
         <OrderStats />

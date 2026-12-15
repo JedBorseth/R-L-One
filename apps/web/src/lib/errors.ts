@@ -56,6 +56,10 @@ export function describeError(error: unknown): string {
     case "InvalidState":
     case "ValidationFailed":
       return String(e.message);
+    case "OrderLineRefused":
+      return `Line ${e.line}: ${e.message}`;
+    case "BelowMinimumOrderValue":
+      return "The line is below the minimum order value. Accept that to enter it anyway.";
     case "InsufficientStock":
       return `Not enough stock of ${e.partNo}: ${e.requested} requested, ${e.available} available.`;
     case "Unauthorized":

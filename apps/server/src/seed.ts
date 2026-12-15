@@ -35,7 +35,7 @@ import { PurchasingHandlers } from "./purchasing/handlers.ts";
 import { QuoteHandlers } from "./quoting/handlers.ts";
 import { ReferenceHandlers } from "./reference/handlers.ts";
 import { CallOffHandlers } from "./sales/call-off-handlers.ts";
-import { SalesOrderHandlers } from "./sales/handlers.ts";
+import { OrderEntryHandlers, SalesOrderHandlers } from "./sales/handlers.ts";
 import { backdateSeeded } from "./seed/backdate.ts";
 import { customerCodes, supplierCodes } from "./seed/catalogue.ts";
 import { loadSeed } from "./seed/load.ts";
@@ -67,6 +67,7 @@ const SeedHandlers = Layer.mergeAll(
   EstimatingHandlers,
   SpecHandlers,
   SalesOrderHandlers,
+  OrderEntryHandlers,
   CallOffHandlers,
   ProductionHandlers,
   ProductionReportHandlers,

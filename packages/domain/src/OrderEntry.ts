@@ -1,0 +1,266 @@
+import * as Rpc from "effect/rpc/Rpc";
+import * as RpcGroup from "effect/rpc/RpcGroup";
+import * as Schema from "effect/Schema";
+import { Authentication, Forbidden } from "./Auth.ts";
+import {
+  AccountCode,
+  Code,
+  InvalidState,
+  IsoDate,
+  NonNegative,
+  NotFound,
+  Paging,
+  Positive,
+  PositiveInt,
+  RowId,
+  Sixteenths,
+  ValidationFailed,
+} from "./Common.ts";
+import {
+  PriceSource,
+  SalesOrder,
+  SalesOrderChargeInput,
+  SalesOrderEntryType,
+} from "./SalesOrder.ts";
+import { SpecNo } from "./Spec.ts";
+
+/**
+ * Order entry: one customer order with its lines, call-off schedules and charges, saved as a
+ * whole or not at all (docs/sales.md, "Order entry"). Each line is a spec of the customer with
+ * its own quantity, price and due date, and raises its own job (go-live questionnaire S1,
+ * 2026-12-14). `SalesOrder.ts` holds the order itself and the single-line RPCs.
+ */
+
+// ---------------------------------------------------------------------------------------
+// What can be ordered
+
+/** A quantity break of an orderable spec, at today's price. */
+export class OrderItemBreak extends Schema.Class<OrderItemBreak>("OrderItemBreak")({
+  quantity: PositiveInt,
+  price: Schema.NullOr(NonNegative),
+  minOrderValue: Schema.NullOr(NonNegative),
+}) {}
+
+/** A one-time charge from the won quote the spec came from, not yet billed on any order. */
+export class OrderItemCharge extends Schema.Class<OrderItemCharge>("OrderItemCharge")({
+  description: Schema.String,
+  value: NonNegative,
+}) {}
+
+/**
+ * Something a customer can order: the newest approved or live version of one of their specs
+ * (only those can be ordered, go-live questionnaire Q5). Its part exists from the first order.
+ */
+export class OrderItem extends Schema.Class<OrderItem>("OrderItem")({
+  specNo: SpecNo,
+  versionNo: PositiveInt,
+  /** The spec's newest version; higher than `versionNo` while a newer one is not approved. */
+  latestVersion: PositiveInt,
+  /** Null until the version is first ordered. */
+  partId: Schema.NullOr(RowId),
+  partNo: Schema.String,
+  status: Schema.Literals(["approved", "live"]),
+  description: Schema.String,
+  customerRef: Schema.String,
+  length16ths: Sixteenths,
+  width16ths: Sixteenths,
+  depth16ths: Sixteenths,
+  priceUnitCode: Code,
+  /** Bought from a supplier: its line raises no job. */
+  boughtIn: Schema.Boolean,
+  /** A kit: its line raises a job for the kit and one for each component to make. */
+  kit: Schema.Boolean,
+  /** Where the spec is usually delivered. */
+  deliveryAddressId: Schema.NullOr(RowId),
+  lastOrderedOn: Schema.NullOr(IsoDate),
+  /** Finished stock not held for a job. */
+  freeStockQty: Schema.Number,
+  breaks: Schema.Array(OrderItemBreak),
+  quoteCharges: Schema.Array(OrderItemCharge),
+}) {}
+
+export const ListOrderItemsInput = Schema.Struct({
+  customerCode: AccountCode,
+  /** Spec or part number, customer reference, customer part number or description. */
+  search: Schema.optionalKey(Schema.String),
+  /** Only this spec. */
+  specNo: Schema.optionalKey(SpecNo),
+  ...Paging,
+});
+export type ListOrderItemsInput = typeof ListOrderItemsInput.Type;
+
+// ---------------------------------------------------------------------------------------
+// Pricing a line before it is saved
+
+/** One price on file for a line: a quoted break of the spec, or a band of a price list. */
+export class LinePriceOption extends Schema.Class<LinePriceOption>("LinePriceOption")({
+  source: PriceSource,
+  price: NonNegative,
+  /** The break's quantity, or where the band starts. */
+  fromQuantity: NonNegative,
+  /** Set when the band is from a deliver-to price list: that delivery address. */
+  deliverTo: Schema.NullOr(Schema.Struct({ id: RowId, number: Schema.Int, name: Schema.String })),
+  /** The customer price increase the price includes, and the price before it. */
+  increase: Schema.NullOr(
+    Schema.Struct({ id: RowId, name: Schema.String, priceBefore: Schema.Number }),
+  ),
+}) {}
+
+/**
+ * What a line would cost the customer. The spec's quoted break for exactly the quantity comes
+ * first, then the customer's price bands, the delivery address's own before the default ones
+ * (go-live questionnaire Q2 and S6). Both as they stand on the order date.
+ */
+export class OrderLinePreview extends Schema.Class<OrderLinePreview>("OrderLinePreview")({
+  specNo: SpecNo,
+  versionNo: PositiveInt,
+  quantity: Schema.Number,
+  priceUnitCode: Code,
+  /** The part has no price list yet, so only the spec's breaks price it. */
+  firstOrder: Schema.Boolean,
+  /** The price the line takes unless another is given; null when one must be typed. */
+  proposed: Schema.NullOr(LinePriceOption),
+  /** Every price on file that covers the quantity, the proposed one first. */
+  options: Schema.Array(LinePriceOption),
+  /** The price asked about, else the proposed one. */
+  price: Schema.NullOr(Schema.Number),
+  lineValue: Schema.NullOr(Schema.Number),
+  /** The minimum order value of the break the quantity falls in, when it has one. */
+  minimum: Schema.NullOr(
+    Schema.Struct({ breakQuantity: Schema.Number, minOrderValue: Schema.Number }),
+  ),
+  belowMinimum: Schema.Boolean,
+}) {}
+
+export const PreviewOrderLineInput = Schema.Struct({
+  specNo: SpecNo,
+  versionNo: PositiveInt,
+  quantity: Positive,
+  /** Value the line at this price instead of the proposed one. */
+  price: Schema.optionalKey(NonNegative),
+  /** The order's delivery address; null or omitted for the account's own address. */
+  deliveryAddressId: Schema.optionalKey(Schema.NullOr(RowId)),
+  /** Defaults to today. */
+  orderDate: Schema.optionalKey(IsoDate),
+});
+export type PreviewOrderLineInput = typeof PreviewOrderLineInput.Type;
+
+// ---------------------------------------------------------------------------------------
+// Entering the order
+
+export const NewCallOffInput = Schema.Struct({
+  dueOn: IsoDate,
+  quantity: Positive,
+  reference: Schema.optionalKey(Schema.String),
+});
+export type NewCallOffInput = typeof NewCallOffInput.Type;
+
+export const NewOrderLineInput = Schema.Struct({
+  specNo: SpecNo,
+  /** Defaults to the latest version. */
+  versionNo: Schema.optionalKey(PositiveInt),
+  quantity: Positive,
+  /**
+   * The price staff saw and accepted. One that is on file for the line keeps its source and
+   * any price increase it carries; any other is the line's own. Omit to take the proposed
+   * price. Never changes the customer's price list (go-live questionnaire Q3).
+   */
+  price: Schema.optionalKey(NonNegative),
+  /**
+   * Take the price before the customer price increase it carries, as an exception, with the
+   * reason kept on the line (as `rollBackOrderLinePrices` does afterwards).
+   */
+  rollBackReason: Schema.optionalKey(Schema.NonEmptyString),
+  /** Take the line although its value is below the break's minimum order value. */
+  acceptBelowMinimum: Schema.optionalKey(Schema.Boolean),
+  /** Defaults to sales_and_works; a bought-in spec always becomes `bought_in`. */
+  orderType: Schema.optionalKey(SalesOrderEntryType),
+  dueOn: IsoDate,
+  /** Defaults to the due date unless sales only. */
+  planOn: Schema.optionalKey(IsoDate),
+  /** Defaults to the order's. */
+  customerPo: Schema.optionalKey(Schema.String),
+  deliveryRef: Schema.optionalKey(Schema.String),
+  /** Defaults to the spec's description. */
+  description: Schema.optionalKey(Schema.String),
+  /** A kit: hold free component stock for it before raising component jobs (default true). */
+  useComponentStock: Schema.optionalKey(Schema.Boolean),
+  /** Planned instalments; together no more than the line's quantity. */
+  callOffs: Schema.optionalKey(Schema.Array(NewCallOffInput).check(Schema.isMaxLength(200))),
+});
+export type NewOrderLineInput = typeof NewOrderLineInput.Type;
+
+/** An order holds at most 99 lines: a job is numbered order x 100 + line. */
+const NewOrderLines = Schema.NonEmptyArray(NewOrderLineInput).pipe(
+  Schema.check(Schema.isMaxLength(99)),
+);
+
+export const EnterSalesOrderInput = Schema.Struct({
+  customerCode: AccountCode,
+  customerPo: Schema.optionalKey(Schema.String),
+  /** Defaults to today. */
+  orderDate: Schema.optionalKey(IsoDate),
+  /** Null or omitted: the account's own address. */
+  deliveryAddressId: Schema.optionalKey(Schema.NullOr(RowId)),
+  specialInstructions: Schema.optionalKey(Schema.String),
+  lines: NewOrderLines,
+  charges: Schema.optionalKey(Schema.Array(SalesOrderChargeInput)),
+});
+export type EnterSalesOrderInput = typeof EnterSalesOrderInput.Type;
+
+export const AddSalesOrderLinesInput = Schema.Struct({
+  orderNo: PositiveInt,
+  lines: NewOrderLines,
+  /** Added to the charges already on the order. */
+  charges: Schema.optionalKey(Schema.Array(SalesOrderChargeInput)),
+});
+export type AddSalesOrderLinesInput = typeof AddSalesOrderLinesInput.Type;
+
+/** One line stopped the order; nothing was saved. `reason` is the error the line met. */
+export class OrderLineRefused extends Schema.TaggedError<OrderLineRefused>()("OrderLineRefused", {
+  /** Its place in `lines`, from 1. */
+  line: PositiveInt,
+  reason: Schema.Literals([
+    "NotFound",
+    "InvalidState",
+    "ValidationFailed",
+    "UnknownReference",
+    "AlreadyExists",
+    "BelowMinimumOrderValue",
+  ]),
+  message: Schema.String,
+}) {}
+
+/** `Forbidden` when a line rolls a price increase back without `prices.edit`. */
+const OrderEntryError = Schema.Union([
+  Forbidden,
+  NotFound,
+  InvalidState,
+  ValidationFailed,
+  OrderLineRefused,
+]);
+
+export class OrderEntryRpcs extends RpcGroup.make(
+  /** The customer's orderable specs, most recently ordered first. */
+  Rpc.make("listOrderItems", {
+    payload: ListOrderItemsInput,
+    success: Schema.Array(OrderItem),
+  }),
+  Rpc.make("previewOrderLine", {
+    payload: PreviewOrderLineInput,
+    success: OrderLinePreview,
+    error: NotFound,
+  }),
+  /** A new order with all its lines, their jobs, call-off schedules and charges. */
+  Rpc.make("enterSalesOrder", {
+    payload: EnterSalesOrderInput,
+    success: SalesOrder,
+    error: OrderEntryError,
+  }),
+  /** More lines on an open order, priced and raised as for a new one. */
+  Rpc.make("addSalesOrderLines", {
+    payload: AddSalesOrderLinesInput,
+    success: SalesOrder,
+    error: OrderEntryError,
+  }),
+).middleware(Authentication) {}

@@ -1,7 +1,10 @@
 import {
   AcknowledgementLine,
   OrderAcknowledgement,
+  OrderItem,
+  OrderItemBreak,
   OrderLineAmendmentPreview,
+  OrderLinePreview,
   SalesOrder,
   SalesOrderCharge,
   SalesOrderLine,
@@ -65,10 +68,37 @@ export const redactAmendmentPreview = (
   if (prices && costs) return preview;
   return new OrderLineAmendmentPreview({
     ...preview,
-    ...(prices ? {} : { price: null, repricedPrice: null, repriceSource: null, repriceNote: "" }),
+    ...(prices
+      ? {}
+      : { price: null, repricedPrice: null, repriceSource: null, repriceNote: "", minimum: null }),
     ...(costs ? {} : { costPrice: null, newCostPrice: null }),
   });
 };
+
+/** What a customer can order, without break prices and quoted charges (`prices.view`). */
+export const redactOrderItem = (user: StaffUser, item: OrderItem): OrderItem =>
+  user.can("prices.view")
+    ? item
+    : new OrderItem({
+        ...item,
+        breaks: item.breaks.map(
+          (b) => new OrderItemBreak({ ...b, price: null, minOrderValue: null }),
+        ),
+        quoteCharges: [],
+      });
+
+/** A line's price preview says nothing without `prices.view`. */
+export const redactLinePreview = (user: StaffUser, preview: OrderLinePreview): OrderLinePreview =>
+  user.can("prices.view")
+    ? preview
+    : new OrderLinePreview({
+        ...preview,
+        proposed: null,
+        options: [],
+        price: null,
+        lineValue: null,
+        minimum: null,
+      });
 
 export const redactOrder = (user: StaffUser, order: SalesOrder): SalesOrder =>
   new SalesOrder({

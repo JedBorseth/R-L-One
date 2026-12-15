@@ -10,9 +10,10 @@ import * as Exit from "effect/Exit";
 import * as Option from "effect/Option";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { InfoIcon } from "lucide-react";
-import { type ReactNode, useEffect, useId, useState } from "react";
+import { type ReactNode, useId, useState } from "react";
 import { toast } from "sonner";
 import { Code } from "@/components/app/page";
+import { MinimumWarning } from "@/components/orders/minimum-warning";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
@@ -27,6 +28,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { Skeleton } from "@/components/ui/skeleton";
+import { useSettled } from "@/hooks/use-settled";
 import { useAccess } from "@/lib/access";
 import { formatDate, formatInteger, price as formatPrice } from "@/lib/format";
 import { despatchKey } from "@/rpc/despatch";
@@ -37,16 +39,6 @@ const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
 
 export const unitPrice = (value: number, unitCode: string) =>
   `$${formatPrice(value)}${unitCode === "THO" ? " / 1,000" : unitCode === "LOT" ? " lot" : " ea"}`;
-
-/** Holds a value back until it has stopped changing for `ms`, so typing does not refetch. */
-function useSettled<A>(value: A, ms = 300): A {
-  const [settled, setSettled] = useState(value);
-  useEffect(() => {
-    const timer = setTimeout(() => setSettled(value), ms);
-    return () => clearTimeout(timer);
-  }, [value, ms]);
-  return settled;
-}
 
 /**
  * Amend an open line's quantity or due date (go-live questionnaire S2). Staff choose whether
@@ -97,6 +89,7 @@ function AmendForm({
   /** Re-pricing or typing a price needs `prices.edit`; without it the price is kept. */
   const canPrice = useAccess().can("prices.edit");
   const [note, setNote] = useState("");
+  const [acceptMinimum, setAcceptMinimum] = useState(false);
   const [pending, setPending] = useState(false);
 
   const quantity = Number(quantityText);
@@ -118,7 +111,33 @@ function AmendForm({
     priceOption !== "set" ||
     (priceText.trim() !== "" && Number.isFinite(typedPrice) && typedPrice >= 0);
   const belowShipped = quantityValid && quantity < line.despatchedQty;
-  const canSave = quantityValid && dueValid && priceValid && !belowShipped && !pending;
+  const newPrice =
+    priceOption === "keep"
+      ? line.price
+      : priceOption === "set"
+        ? typedPrice
+        : (current?.repricedPrice ?? null);
+  const newValue =
+    current && quantityValid && priceValid && newPrice !== null
+      ? current.priceUnitPer === 0
+        ? newPrice
+        : Math.round((quantity / current.priceUnitPer) * newPrice * 100) / 100
+      : null;
+  // The server checks the same when the quantity or price changes.
+  const belowMinimum =
+    current?.minimum &&
+    newValue !== null &&
+    newValue < current.minimum.minOrderValue &&
+    (quantityChanged || newPrice !== line.price)
+      ? current.minimum
+      : null;
+  const canSave =
+    quantityValid &&
+    dueValid &&
+    priceValid &&
+    !belowShipped &&
+    !pending &&
+    (belowMinimum === null || acceptMinimum);
 
   const save = async () => {
     setPending(true);
@@ -131,6 +150,7 @@ function AmendForm({
         moveJobDue,
         priceOption,
         ...(priceOption === "set" ? { price: typedPrice } : {}),
+        ...(belowMinimum ? { acceptBelowMinimum: true } : {}),
         ...(note.trim() ? { note: note.trim() } : {}),
       },
       reactivityKeys: [salesOrdersKey, productionKey, despatchKey],
@@ -148,7 +168,9 @@ function AmendForm({
           ? `${error.message.charAt(0).toUpperCase()}${error.message.slice(1)}`
           : error?._tag === "NotFound"
             ? "The line no longer exists. Reload the order."
-            : "The server did not answer.",
+            : error?._tag === "BelowMinimumOrderValue"
+              ? "The line would be below its minimum order value."
+              : "The server did not answer.",
     });
   };
 
@@ -264,6 +286,15 @@ function AmendForm({
             )}
         </p>
       </fieldset>
+
+      {belowMinimum && newValue !== null && (
+        <MinimumWarning
+          lineValue={newValue}
+          minimum={belowMinimum}
+          accepted={acceptMinimum}
+          onAccept={setAcceptMinimum}
+        />
+      )}
 
       <div className="grid gap-2">
         <Label htmlFor={`${id}-note`}>Reason</Label>

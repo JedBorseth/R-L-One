@@ -2,6 +2,9 @@ import {
   BelowMinimumOrderValue,
   CurrentUser,
   Forbidden,
+  type NewOrderLineInput,
+  OrderEntryRpcs,
+  OrderLineRefused,
   SalesOrderRpcs,
   type StaffUser,
 } from "@rl-one/domain";
@@ -10,13 +13,18 @@ import * as Layer from "effect/Layer";
 import { JobFactory } from "../production/JobFactory.ts";
 import { KitJobs } from "../production/KitJobs.ts";
 import { AcknowledgementRepo } from "./AcknowledgementRepo.ts";
+import { CallOffRepo } from "./CallOffRepo.ts";
+import { OrderEntry } from "./OrderEntry.ts";
 import { OrderLineAmendments } from "./OrderLineAmendments.ts";
+import { OrderPricing } from "./OrderPricing.ts";
 import {
   redactAcknowledgement,
   redactAmendmentPreview,
   redactCharge,
   redactLineCreated,
+  redactLinePreview,
   redactOrder,
+  redactOrderItem,
   redactOrderLine,
   redactOrderSummary,
 } from "./redact.ts";
@@ -25,6 +33,7 @@ import { SalesOrderRepo } from "./SalesOrderRepo.ts";
 /** Sales order services; require a `SqlClient` and the shared services. */
 export const SalesOrderLive = SalesOrderRepo.layer.pipe(
   Layer.provideMerge(OrderLineAmendments.layer),
+  Layer.provideMerge(OrderPricing.layer),
   Layer.provide(KitJobs.layer),
   Layer.provide(JobFactory.layer),
 );
@@ -34,14 +43,22 @@ export const SalesOrderLive = SalesOrderRepo.layer.pipe(
  * the line is too small without the minimum or the line's worth.
  */
 const hideMinimum = <E>(user: StaffUser, error: E): E =>
-  error instanceof BelowMinimumOrderValue && !user.can("prices.view")
-    ? (new BelowMinimumOrderValue({
-        breakQuantity: error.breakQuantity,
-        minOrderValue: 0,
-        lineValue: 0,
-        message: `the line is below the minimum order value of the ${error.breakQuantity} break`,
+  error instanceof OrderLineRefused &&
+  error.reason === "BelowMinimumOrderValue" &&
+  !user.can("prices.view")
+    ? (new OrderLineRefused({
+        line: error.line,
+        reason: error.reason,
+        message: "the line is below its minimum order value",
       }) as E)
-    : error;
+    : error instanceof BelowMinimumOrderValue && !user.can("prices.view")
+      ? (new BelowMinimumOrderValue({
+          breakQuantity: error.breakQuantity,
+          minOrderValue: 0,
+          lineValue: 0,
+          message: `the line is below the minimum order value of the ${error.breakQuantity} break`,
+        }) as E)
+      : error;
 
 /** Runs `effect` and blanks what the caller may not see with `redact`. */
 const visible =
@@ -94,3 +111,31 @@ export const SalesOrderHandlers = SalesOrderRpcs.toLayer(
     };
   }),
 ).pipe(Layer.provide(Layer.merge(SalesOrderLive, AcknowledgementRepo.layer)));
+
+/** Rolling a price increase back while entering a line needs `prices.edit`, as later does. */
+const mayRollBack = Effect.fn("OrderEntry.mayRollBack")(function* (
+  lines: ReadonlyArray<NewOrderLineInput>,
+) {
+  const user = yield* CurrentUser;
+  if (lines.some((l) => l.rollBackReason !== undefined) && !user.can("prices.edit")) {
+    return yield* new Forbidden({ permission: "prices.edit" });
+  }
+});
+
+/** Entering a whole order; requires what `SalesOrderLive` does. */
+export const OrderEntryHandlers = OrderEntryRpcs.toLayer(
+  Effect.gen(function* () {
+    const entry = yield* OrderEntry;
+    return {
+      listOrderItems: (input) => entry.items(input).pipe(visible(each(redactOrderItem))),
+      previewOrderLine: (input) => entry.preview(input).pipe(visible(redactLinePreview)),
+      enterSalesOrder: (input) =>
+        mayRollBack(input.lines).pipe(Effect.andThen(entry.enter(input)), visible(redactOrder)),
+      addSalesOrderLines: (input) =>
+        mayRollBack(input.lines).pipe(Effect.andThen(entry.addLines(input)), visible(redactOrder)),
+    };
+  }),
+).pipe(
+  Layer.provide(OrderEntry.layer),
+  Layer.provide(Layer.merge(SalesOrderLive, CallOffRepo.layer)),
+);

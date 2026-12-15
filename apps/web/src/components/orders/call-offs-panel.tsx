@@ -1,18 +1,20 @@
 import { useAtomSet, useAtomValue } from "@effect/atom-react";
-import type {
-  CallOff,
-  CallOffSchedule,
-  CallOffStatus,
-  IsoDate,
-  SalesOrder,
-  SalesOrderLine,
-} from "@rl-one/domain";
+import type { CallOffSchedule, CallOffStatus, SalesOrder, SalesOrderLine } from "@rl-one/domain";
 import * as Exit from "effect/Exit";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
-import { AlertCircleIcon, CalendarRangeIcon, PencilIcon, PlusIcon, Trash2Icon } from "lucide-react";
+import { AlertCircleIcon, CalendarRangeIcon, PencilIcon } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { Code, EmptyMessage, Panel, StatusBadge, type Tone } from "@/components/app/page";
+import {
+  type CallOffRow,
+  CallOffRows,
+  callOffInput,
+  callOffProblem,
+  callOffRows,
+  callOffTotal,
+  emptyCallOff,
+} from "@/components/orders/call-off-rows";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -22,7 +24,6 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { Input } from "@/components/ui/input";
 import {
   Select,
   SelectContent,
@@ -40,7 +41,7 @@ import {
 } from "@/components/ui/table";
 import { useAccess } from "@/lib/access";
 import { describeExit } from "@/lib/errors";
-import { formatDate, formatInteger, formatNumber } from "@/lib/format";
+import { formatDate, formatInteger } from "@/lib/format";
 import { callOffsQuery, setCallOffsAtom } from "@/rpc/call-offs";
 import { despatchKey } from "@/rpc/despatch";
 import { salesOrdersKey } from "@/rpc/orders";
@@ -203,55 +204,6 @@ function Balance({
 /* Editor                                                                                     */
 /* ------------------------------------------------------------------------------------------ */
 
-interface Row {
-  readonly key: number;
-  readonly id: number | undefined;
-  readonly dueOn: string;
-  readonly quantity: string;
-  readonly reference: string;
-  /** Despatched against an existing instalment: its quantity cannot go below this. */
-  readonly despatchedQty: number;
-}
-
-const rowsOf = (callOffs: ReadonlyArray<CallOff>): Array<Row> =>
-  callOffs.map((c, i) => ({
-    key: i,
-    id: c.id,
-    dueOn: c.dueOn,
-    quantity: String(c.quantity),
-    reference: c.reference,
-    despatchedQty: c.despatchedQty,
-  }));
-
-const emptyRow = (key: number): Row => ({
-  key,
-  id: undefined,
-  dueOn: "",
-  quantity: "",
-  reference: "",
-  despatchedQty: 0,
-});
-
-/** The first problem with the rows, or null when they can be saved. */
-function problemWith(rows: ReadonlyArray<Row>, lineQuantity: number): string | null {
-  for (const [i, row] of rows.entries()) {
-    const n = i + 1;
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(row.dueOn)) return `Pick a due date for call-off ${n}`;
-    const qty = Number(row.quantity);
-    if (row.quantity === "" || !Number.isFinite(qty) || qty <= 0) {
-      return `Enter a quantity for call-off ${n}`;
-    }
-    if (qty < row.despatchedQty) {
-      return `Call-off ${n} has ${formatNumber(row.despatchedQty)} despatched; it can't be less`;
-    }
-  }
-  const total = rows.reduce((sum, r) => sum + (Number(r.quantity) || 0), 0);
-  if (total > lineQuantity) {
-    return `The call-offs add up to ${formatNumber(total)}, more than the ${formatNumber(lineQuantity)} ordered`;
-  }
-  return null;
-}
-
 function ScheduleEditor({
   lines,
   schedules,
@@ -267,23 +219,15 @@ function ScheduleEditor({
   );
   const line = lines.find((l) => l.id === lineId);
   const existing = schedules.find((s) => s.salesOrderLineId === lineId);
-  const [rows, setRows] = useState<Array<Row>>(() =>
-    existing ? rowsOf(existing.callOffs) : [emptyRow(0)],
+  const [rows, setRows] = useState<ReadonlyArray<CallOffRow>>(() =>
+    existing ? callOffRows(existing.callOffs) : [emptyCallOff(0)],
   );
-  const [nextKey, setNextKey] = useState(rows.length);
   const [touched, setTouched] = useState(false);
   const [pending, setPending] = useState(false);
   const [serverError, setServerError] = useState<string | null>(null);
 
-  const total = rows.reduce((sum, r) => sum + (Number(r.quantity) || 0), 0);
-  const problem = line ? problemWith(rows, line.quantity) : "Choose the line to call off";
-  const update = (key: number, patch: Partial<Row>) =>
-    setRows((prev) => prev.map((r) => (r.key === key ? { ...r, ...patch } : r)));
-  const addRow = () => {
-    setRows((prev) => [...prev, emptyRow(nextKey)]);
-    setNextKey((k) => k + 1);
-  };
-
+  const total = callOffTotal(rows);
+  const problem = line ? callOffProblem(rows, line.quantity) : "Choose the line to call off";
   const submit = async () => {
     setTouched(true);
     if (problem !== null || !line) return;
@@ -294,9 +238,7 @@ function ScheduleEditor({
         lineId: line.id,
         callOffs: rows.map((r) => ({
           ...(r.id === undefined ? {} : { id: r.id }),
-          dueOn: r.dueOn as IsoDate,
-          quantity: Number(r.quantity),
-          reference: r.reference.trim(),
+          ...callOffInput(r),
         })),
       },
       reactivityKeys: [salesOrdersKey, despatchKey],
@@ -358,59 +300,7 @@ function ScheduleEditor({
 
         <fieldset className="grid gap-2">
           <legend className="mb-1 text-sm font-medium">Instalments</legend>
-          <div className="text-muted-foreground grid grid-cols-[9.5rem_1fr_1fr_2.25rem] gap-2 text-xs">
-            <span>Due</span>
-            <span>Quantity</span>
-            <span>Customer reference</span>
-            <span />
-          </div>
-          {rows.map((row, i) => (
-            <div
-              key={row.key}
-              className="grid grid-cols-[9.5rem_1fr_1fr_2.25rem] items-start gap-2"
-            >
-              <Input
-                type="date"
-                aria-label={`Due date, call-off ${i + 1}`}
-                value={row.dueOn}
-                onChange={(e) => update(row.key, { dueOn: e.target.value })}
-              />
-              <Input
-                type="number"
-                inputMode="decimal"
-                min={0}
-                step="any"
-                aria-label={`Quantity, call-off ${i + 1}`}
-                value={row.quantity}
-                onChange={(e) => update(row.key, { quantity: e.target.value })}
-                className="tabular text-right"
-              />
-              <Input
-                aria-label={`Reference, call-off ${i + 1}`}
-                value={row.reference}
-                maxLength={40}
-                onChange={(e) => update(row.key, { reference: e.target.value })}
-              />
-              <Button
-                type="button"
-                variant="ghost"
-                size="icon"
-                className="text-muted-foreground size-9"
-                aria-label={`Remove call-off ${i + 1}`}
-                disabled={row.despatchedQty > 0}
-                title={row.despatchedQty > 0 ? "Despatched against: can't be removed" : undefined}
-                onClick={() => setRows((prev) => prev.filter((r) => r.key !== row.key))}
-              >
-                <Trash2Icon />
-              </Button>
-            </div>
-          ))}
-          <div>
-            <Button type="button" variant="outline" size="sm" onClick={addRow}>
-              <PlusIcon />
-              Add instalment
-            </Button>
-          </div>
+          <CallOffRows rows={rows} onChange={setRows} />
           {line && (
             <p className="text-muted-foreground text-xs tabular">
               {formatInteger(total)} of {formatInteger(line.quantity)} scheduled ·{" "}
