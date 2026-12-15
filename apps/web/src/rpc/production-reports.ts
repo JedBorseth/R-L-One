@@ -19,6 +19,15 @@ export const productionEfficiencyQuery = (input: ProductionEfficiencyInput) =>
 export const productionValuationQuery = (input: ProductionValuationInput) =>
   RlOneClient.query("productionValuation", input, { reactivityKeys: [productionKey] });
 
+export const productionDowntimeQuery = (input: ProductionReportInput) =>
+  RlOneClient.query("productionDowntime", input, { reactivityKeys: [productionKey] });
+
+export const productionWasteQuery = (input: ProductionReportInput) =>
+  RlOneClient.query("productionWaste", input, { reactivityKeys: [productionKey] });
+
+export const productionOeeQuery = (input: ProductionReportInput) =>
+  RlOneClient.query("productionOee", input, { reactivityKeys: [productionKey] });
+
 /** Cost centres, for the efficiency report's filter. */
 export const costCentresAtom = RlOneClient.query(
   "listReferenceCodes",

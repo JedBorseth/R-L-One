@@ -1,4 +1,11 @@
-import { JobLeftover, JobReceipt, MaterialIssue, type StaffUser, WorksOrder } from "@rl-one/domain";
+import {
+  type DowntimeLine,
+  JobLeftover,
+  JobReceipt,
+  MaterialIssue,
+  type StaffUser,
+  WorksOrder,
+} from "@rl-one/domain";
 
 /**
  * Production as `user` may see it. Jobs carry no selling prices; the unit costs of material
@@ -21,3 +28,7 @@ export const redactWorksOrder = (user: StaffUser, job: WorksOrder): WorksOrder =
         // A leftover's unit cost is not nullable: zero stands for "not shown".
         leftovers: job.leftovers.map((l) => new JobLeftover({ ...l, unitCost: 0 })),
       });
+
+/** Downtime at standard rates is a cost: null without `costs.view`. */
+export const redactDowntimeLine = (user: StaffUser, line: DowntimeLine): DowntimeLine =>
+  user.can("costs.view") ? line : { ...line, downCost: null };

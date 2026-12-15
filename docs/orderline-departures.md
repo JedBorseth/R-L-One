@@ -579,6 +579,39 @@ original day keeps a past week's figures right after it is put straight. `Produc
 `apps/web/src/routes/_staff/reports/`; migration
 `20261219210000_production_report_indexes.sql`.
 
+## Downtime, waste and OEE
+
+**OrderlineBOX** records down hours and scrap on each booking but reports them only as
+columns of the production reports, with one reason code per booking and no OEE.
+
+**RL One** has three more report screens over the bookings, in the same style (date range,
+machine, grouping, print, CSV), following the reference app rl-erp:
+
+- **Downtime**: down hours by reason and by machine, biggest first, with the bookings behind
+  them. Staff with `costs.view` also see their cost: the hours at the operation's crew times the
+  machine's labour rate, plus its fixed rate.
+- **Waste**: scrap by machine and by waste reason, with each machine's scrap rate (scrap over
+  good plus scrap).
+- **OEE by machine**: availability x performance x quality, weighted by planned hours for the
+  plant, as rl-erp defines each factor, worked out on RL One's data:
+  - Planned hours are the working calendar's hours (not rl-erp's 10-hour shift) on each day
+    the machine had setup, run or down hours booked, so a catch-up Monday counts only when it
+    ran; on a day the calendar has closed, the hours booked; never less than all hours booked.
+  - Availability is (planned - down) / planned.
+  - Performance is good plus scrap at each operation's run speed over the run hours booked.
+    rl-erp has one clocked time per entry and takes an estimated setup off it, and uses the
+    work centre's standard rate; RL One books setup and run apart and keeps a speed on each
+    operation. Operations without a speed are left out. Over 100% counts as 100% in OEE.
+  - Quality is good / (good + scrap). Work booked by crew has no hours and is left out.
+
+A correction counts on the day, and for the reason, of the booking it corrects.
+
+Why: the owner's morning numbers in rl-erp include downtime by reason and efficiency, and
+rl-erp's Efficiency screen has OEE and a downtime pareto; RL One follows rl-erp's decisions.
+As in rl-erp, setup and idle time on a staffed day are not counted against availability or
+performance. `productionDowntime`, `productionWaste`, `productionOee` in
+`packages/domain/src/ProductionReport.ts`; `machineOee` in `ProductionReportRepo`.
+
 ## Job board is proposed, then confirmed
 
 **OrderlineBOX** raises job board with the sales order: the Create Order screen's board section

@@ -178,6 +178,10 @@ export const RPC_PERMISSIONS: { readonly [Name in RpcName]: RpcPermission } = {
   productionReport: "production.view",
   productionEfficiency: "production.view",
   productionValuation: "costs.view",
+  // The downtime cost is null for staff without `costs.view`.
+  productionDowntime: "production.view",
+  productionWaste: "production.view",
+  productionOee: "production.view",
   // Dies and plates.
   listTooling: "production.view",
   getTooling: "production.view",

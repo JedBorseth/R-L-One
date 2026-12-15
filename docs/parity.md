@@ -15,7 +15,7 @@ staff screen), `e2e` (a browser test), `done` (browser-tested with no gaps left)
 | Has an API | 112 | 70% |
 | Has a screen | 111 | 69% |
 | Browser-tested | 108 | 67% |
-| Done | 31 | 19% |
+| Done | 32 | 20% |
 
 Plans: `phase-1` 110, `later` 49, `open` 2, `wont-build` 31.
 
@@ -239,7 +239,7 @@ Plans: `phase-1` 110, `later` 49, `open` 2, `wont-build` 31.
 | `PCKp049` | Customer Sales Volume | `wont-build` | `none` | 0 | Not used at RL Packaging: the owner listed the reports anyone uses and this is not one (go-live questionnaire R1, 2026-12-14). |
 | `PCKp068` | Sales Comparison | `wont-build` | `none` | 0 | Not used at RL Packaging: the owner listed the reports anyone uses and this is not one (go-live questionnaire R1, 2026-12-14). |
 | `PCKp051` | Valuation By Rep | `wont-build` | `none` | 0 | Not used at RL Packaging: the owner listed the reports anyone uses and this is not one (go-live questionnaire R1, 2026-12-14). |
-| `WIPp028` | Production Efficiency | `phase-1` | `e2e` | 1 | Down time is not split by downtime or waste reason code: bookings carry one reason code, and the reason codes for downtime and waste (go-live questionnaire P4) were not on main when this report was built. |
+| `WIPp028` | Production Efficiency | `phase-1` | `done` | 4 |  |
 | `PCKp019` | Quote Conversion Analysis | `wont-build` | `none` | 0 | Not used at RL Packaging: the owner listed the reports anyone uses and this is not one (go-live questionnaire R1, 2026-12-14). |
 | `PCKp063` | Production Valuation | `phase-1` | `done` | 1 |  |
 | `PCKp073` | Production Report | `phase-1` | `done` | 1 |  |
