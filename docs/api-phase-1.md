@@ -414,6 +414,18 @@ the counts stay.
 | `invoiceSummary` | Invoiced and credited goods by month, last month to the same day, the issue and posting queues, this month by document type, top customers. |
 | `invoiceRegister` | The register in one unpaged call: documents dated from a day on, plus older ones still to issue or post. |
 
+### Global search: `SearchRpcs`
+
+One box that finds any record, where OrderlineBOX has a lookup popup per screen. It reads
+`search_documents`, one row per record, which database triggers write in the same transaction
+as the record, whatever changed it (a screen, the importers, the seed). The view
+`search_<kind>_docs` in `20261228170000_search_documents.sql` says what each kind is found by:
+its numbers, names, references, customer POs and descriptions, never prices or notes.
+
+| RPC | What |
+| --- | --- |
+| `globalSearch` | Customers, orders, jobs, quotes, specs, purchase orders, despatch notes, invoices, suppliers, stock parts, contacts, goods received, dies and plates that match every word typed, up to five of each, exact numbers first. Leaves out kinds the caller may not open (`SEARCH_KIND_PERMISSIONS`). When nothing matches, customers and suppliers with a similar name. |
+
 ### Queues: `QueueRpcs`
 
 Whose turn it is (docs/quote-to-invoice-gaps.md, "Across every step"): how many things wait at
