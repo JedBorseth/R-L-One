@@ -284,13 +284,15 @@ Old programs: `PCKp046`, `PCKt001s`, `STKw002`, `PCKt010`, `PCKt012`, `PCKm007`.
 | --- | --- |
 | `listParts`, `getPart` | Parts (finished, board, other) with physical, free, allocated and on-order quantities, and pallets. |
 | `createPart`, `updatePart` | Board sizes, chipboard rolls (width and basis weight, stocked in pounds) and other stocked items; minimum and re-order levels, sheet cost. |
-| `listPallets` | Pallets by part, job, location; free only; board held for an outstanding job with none issued yet. |
-| `adjustStock` | Add or remove stock with a reason. |
-| `transferStock` | Move stock from one part to another (e.g. to a new spec version). |
+| `listPallets` | Pallets by part, job, location, finished or material stock; free only; board held for an outstanding job with none issued yet. Each pallet carries its part's description and kind. |
+| `adjustStock` | Add or remove stock with a reason; a new pallet can take a reference and a job. Shared stock (board, rolls, bought-in parts) needs `confirmSharedStock`. |
+| `adjustPalletStock` | Adjust Pallet Stock (`PCKt010`): new quantities for several of a part's pallets and new pallets (number × quantity, location, reference, job, cost), with one reason, all or nothing. |
+| `transferStock` | Move stock from one part to another (e.g. to a new spec version), onto a new pallet at a chosen location and warehouse. |
 | `allocatePallet` | Reserve a pallet for a job, or free it. |
 | `listStockMovements` | The stock audit. |
 | `stockValuation` | Quantity and value per part as at a date. |
-| `minimumStockList` | Parts against their minimum: all with one, or physical, free + on order, or free + on order − open requirements below it (`PCKp042`). |
+| `minimumStockList` | Parts against their minimum and re-order level: all with one, or physical, free + on order, or free + on order − open requirements below the minimum or at or below the re-order level, flagged to re-order; by part range and style (`PCKp042`). |
+| `locationStock` | Location Stock (`PCKp046`): each part's physical, allocated and free stock per location, finished or material. |
 
 ### Stocktakes: `StocktakeRpcs`
 
@@ -299,7 +301,7 @@ taken on a scanner or tablet (go-live questionnaire K1, 2026-12-14).
 
 | RPC | What |
 | --- | --- |
-| `createStocktake` | Freeze a count list: the book stock of every part in scope (finished, material or all; a location; a customer) per part and location. A part and location is on one open stocktake at a time. |
+| `createStocktake` | Freeze a count list: the book stock of every part in scope (finished, material or all; a location; a customer) per part and location, split into numbered count sheets (each location starts one; optionally at most so many lines each). A part and location is on one open stocktake at a time. |
 | `listStocktakes`, `getStocktake` | Stocktakes with progress, and the count list with book, current, counted, variance and variance value per line. |
 | `recordStocktakeCount` | Add a count to a line by a scanned or typed part or pallet number (or a line picked from the list); stock found off the list gets a line with a book of 0. Several counters count at once. |
 | `importStocktakeCounts` | Counts from a scanner file or spreadsheet, row by row, with each refused row's reason. |
@@ -315,11 +317,11 @@ screen prints and exports CSV.
 
 | RPC | What |
 | --- | --- |
-| `materialStockList` | Material parts: stock, allocated, free, on order, sheets open jobs still need, available. |
-| `materialStockValuation` | Material quantity and value as at a date at pallet cost; stock board or bespoke; per pallet when detailed. |
-| `finishedStockValuation` | Finished stock quantity and value as at a date at pallet cost, by customer and location, with the last movement date. |
+| `materialStockList` | Material parts: stock, allocated, free, on order, sheets open jobs still need, available; by part range. |
+| `materialStockValuation` | Material quantity and value as at a date at pallet cost; stock board or bespoke; by part range; per pallet when detailed. |
+| `finishedStockValuation` | Finished stock quantity and value as at a date at pallet cost, by customer, location, part range and style, with the last movement date. |
 | `customerStockStatus` | Customer finished stock against open order lines and work in production. |
-| `customerStockRetention` | Customer pallets held since on or before a date, with their age and value. |
+| `customerStockRetention` | Customer pallets held since on or before a date, with their age and value; by part range and style. |
 
 ### Despatch and invoicing: `DespatchRpcs`, `InvoiceRpcs`
 

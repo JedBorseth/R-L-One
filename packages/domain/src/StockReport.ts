@@ -5,6 +5,7 @@ import { Authentication } from "./Auth.ts";
 import { AccountCode, Code, IsoDate, RowId } from "./Common.ts";
 import { ItemNo } from "./ItemNumber.ts";
 import { materialKinds, materialStockShows, materialValuationIncludes } from "./literals.ts";
+import { PartRangeFields, StyleField } from "./Stock.ts";
 
 /**
  * The stock reports people use (go-live questionnaire R1): material stock list, material and
@@ -179,6 +180,7 @@ export class StockReportRpcs extends RpcGroup.make(
       stockBoardOnly: Schema.optionalKey(Schema.Boolean),
       /** Part number or description contains. */
       search: Schema.optionalKey(Schema.String),
+      ...PartRangeFields,
     },
     success: Schema.Array(MaterialStockLine),
   }),
@@ -190,6 +192,7 @@ export class StockReportRpcs extends RpcGroup.make(
       include: Schema.optionalKey(MaterialValuationInclude),
       /** List each part's pallets. */
       detailed: Schema.optionalKey(Schema.Boolean),
+      ...PartRangeFields,
     },
     success: MaterialStockValuation,
   }),
@@ -198,6 +201,8 @@ export class StockReportRpcs extends RpcGroup.make(
       asAt: Schema.optionalKey(IsoDate),
       customerCode: Schema.optionalKey(AccountCode),
       locationCode: Schema.optionalKey(Code),
+      ...PartRangeFields,
+      ...StyleField,
     },
     success: FinishedStockValuation,
   }),
@@ -214,6 +219,8 @@ export class StockReportRpcs extends RpcGroup.make(
       /** Pallets booked on or before this day; defaults to 90 days ago. */
       bookedBefore: Schema.optionalKey(IsoDate),
       customerCode: Schema.optionalKey(AccountCode),
+      ...PartRangeFields,
+      ...StyleField,
     },
     success: Schema.Array(RetainedPallet),
   }),

@@ -41,3 +41,31 @@ export const partFigures = (sql: SqlClient.SqlClient) => sql`
     END AS required
   ) r
 `;
+
+export interface PartRangeInput {
+  readonly partFrom?: string | undefined;
+  readonly partTo?: string | undefined;
+  readonly styleNo?: string | undefined;
+}
+
+/**
+ * Conditions on part `p` for a report's part number range and style, as OrderlineBOX's reports
+ * take them: from and to are inclusive and ignore case, and `partTo` also takes every part
+ * number that starts with it ("ZZ1" takes "ZZ1-004"). Compared byte by byte, so punctuation
+ * sorts the same as on screen. A style keeps finished parts whose spec is in that style.
+ */
+export const partRangeWhere = (sql: SqlClient.SqlClient, input: PartRangeInput) => {
+  const from = input.partFrom?.trim().toUpperCase() ?? "";
+  const to = input.partTo?.trim().toUpperCase() ?? "";
+  const style = input.styleNo?.trim().toUpperCase() ?? "";
+  return [
+    ...(from ? [sql`upper(p.part_no) COLLATE "C" >= ${from} COLLATE "C"`] : []),
+    ...(to ? [sql`left(upper(p.part_no), ${to.length}) COLLATE "C" <= ${to} COLLATE "C"`] : []),
+    ...(style
+      ? [
+          sql`EXISTS (SELECT 1 FROM spec_versions sv JOIN styles st ON st.id = sv.style_id
+                      WHERE sv.id = p.spec_version_id AND upper(st.style_no) = ${style})`,
+        ]
+      : []),
+  ];
+};

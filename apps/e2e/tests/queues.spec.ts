@@ -318,6 +318,7 @@ test("the despatch list shows a customer on stop before anyone ships", async ({
 }) => {
   const { code, line } = await newOrder(request, {}, "Stop");
   await rpc(request, "adjustStock", {
+    confirmSharedStock: true,
     partId: line.partId,
     quantityDelta: 1000,
     reasonText: "ZZ e2e stock",

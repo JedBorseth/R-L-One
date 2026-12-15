@@ -28,6 +28,7 @@ export interface CreateStocktakeInput {
   readonly scope: StocktakeScope;
   readonly locationCode?: string;
   readonly customerCode?: string;
+  readonly linesPerSheet?: number;
 }
 
 export interface RecordCountInput {
@@ -196,7 +197,8 @@ export class StocktakeRepo extends Context.Service<
                coalesce(a.book_value, 0)::float8 AS "bookValue",
                (SELECT count(DISTINCT sc.counted_by) FROM stocktake_counts sc
                 JOIN stocktake_lines l2 ON l2.id = sc.line_id
-                WHERE l2.stocktake_id = s.id)::int AS counters
+                WHERE l2.stocktake_id = s.id)::int AS counters,
+               a.sheets::int AS sheets, s.lines_per_sheet AS "linesPerSheet"
         FROM stocktakes s
         LEFT JOIN auth_user cu ON cu.id = s.created_by
         LEFT JOIN auth_user pu ON pu.id = s.posted_by
@@ -205,7 +207,8 @@ export class StocktakeRepo extends Context.Service<
                  count(*) FILTER (WHERE c.counted IS NOT NULL) AS counted_lines,
                  count(*) FILTER (WHERE v.variance <> 0) AS variance_lines,
                  round(sum(coalesce(v.variance, 0) * l.unit_cost), 2) AS variance_value,
-                 round(sum(l.book_qty * l.unit_cost), 2) AS book_value
+                 round(sum(l.book_qty * l.unit_cost), 2) AS book_value,
+                 coalesce(max(l.sheet_no), 0) AS sheets
           FROM stocktake_lines l
           LEFT JOIN LATERAL (
             SELECT sum(quantity) AS counted FROM stocktake_counts
@@ -219,7 +222,8 @@ export class StocktakeRepo extends Context.Service<
       const lineSelect = sql`
         SELECT l.id, l.part_id AS "partId", p.part_no AS "partNo", p.kind, p.description,
                p.unit_code AS "unitCode", p.customer_code AS "customerCode",
-               l.location_code AS "locationCode", l.book_qty::float8 AS "bookQty",
+               l.location_code AS "locationCode", l.sheet_no AS "sheetNo",
+               l.book_qty::float8 AS "bookQty",
                ${stockNow}::float8 AS "currentQty",
                c.counted::float8 AS "countedQty", coalesce(c.n, 0)::int AS counts,
                v.variance::float8 AS variance, l.unit_cost::float8 AS "unitCost",
@@ -266,7 +270,8 @@ export class StocktakeRepo extends Context.Service<
         );
         if (!header) return yield* new NotFound({ entity: "Stocktake", key: String(id) });
         const lines = yield* sql`
-          ${lineSelect} WHERE l.stocktake_id = ${id} ORDER BY l.location_code, p.part_no
+          ${lineSelect} WHERE l.stocktake_id = ${id}
+          ORDER BY l.sheet_no NULLS LAST, l.location_code, p.part_no
         `.pipe(Effect.flatMap(decodeLines), Effect.orDie);
         return new StocktakeDetail({ ...header, lines });
       });
@@ -358,6 +363,7 @@ export class StocktakeRepo extends Context.Service<
               scope: input.scope,
               location_code: input.locationCode ?? null,
               customer_code: input.customerCode ?? null,
+              lines_per_sheet: input.linesPerSheet ?? null,
               created_by: createdBy,
             })}
             RETURNING id
@@ -377,6 +383,27 @@ export class StocktakeRepo extends Context.Service<
             FROM pallets pl JOIN parts p ON p.id = pl.part_id
             WHERE ${sql.and(where)}
             GROUP BY pl.part_id, pl.location_code
+          `.pipe(Effect.orDie);
+          // Number the count sheets: each location starts a sheet, and a sheet takes at most
+          // `linesPerSheet` lines in part number order.
+          yield* sql`
+            UPDATE stocktake_lines t SET sheet_no = o.sheet_no
+            FROM (
+              SELECT c.id, dense_rank() OVER (ORDER BY c.location_code, c.chunk) AS sheet_no
+              FROM (
+                SELECT l.id, l.location_code,
+                       ${
+                         input.linesPerSheet
+                           ? sql`(row_number() OVER (PARTITION BY l.location_code
+                                                    ORDER BY p.part_no, l.id) - 1)
+                                 / ${input.linesPerSheet}`
+                           : sql`0`
+                       } AS chunk
+                FROM stocktake_lines l JOIN parts p ON p.id = l.part_id
+                WHERE l.stocktake_id = ${id}
+              ) c
+            ) o
+            WHERE t.id = o.id
           `.pipe(Effect.orDie);
           yield* checkOverlap(id);
           return yield* get(id).pipe(Effect.orDie);

@@ -3,7 +3,15 @@ import { createFileRoute } from "@tanstack/react-router";
 import { DateFilter, FilterBar } from "@/components/filters";
 import { CustomerLink, PartLink, SpecLink } from "@/components/links";
 import { QueryView } from "@/components/query-view";
-import { accountCode, CustomerCodeFilter, LocationFilter } from "@/components/report/stock-filters";
+import {
+  accountCode,
+  CustomerCodeFilter,
+  LocationFilter,
+  PartRangeFilter,
+  partRangeCriteria,
+  partRangePayload,
+  StyleFilter,
+} from "@/components/report/stock-filters";
 import {
   ReportFigure,
   type StockReportColumn,
@@ -19,6 +27,9 @@ const reportSearch = searchParams({
   asAt: string,
   customer: string,
   location: string,
+  from: string,
+  to: string,
+  style: string,
 });
 
 export const Route = createFileRoute("/_staff/reports/finished-stock-valuation")({
@@ -64,6 +75,7 @@ function FinishedValuationPage() {
       asAt,
       ...(customerCode ? { customerCode } : {}),
       ...(search.location ? { locationCode: search.location } : {}),
+      ...partRangePayload(search),
     },
     { reactivityKeys: [stockKey] },
   );
@@ -83,6 +95,8 @@ function FinishedValuationPage() {
             value={search.location}
             onChange={(value) => setSearch({ location: value })}
           />
+          <PartRangeFilter value={search} onChange={setSearch} />
+          <StyleFilter value={search.style} onChange={(style) => setSearch({ style })} />
         </FilterBar>
       }
     >
@@ -97,6 +111,7 @@ function FinishedValuationPage() {
               `As at ${date(valuation.asAt)}`,
               ...(customerCode ? [`Customer ${customerCode}`] : []),
               ...(search.location ? [`Location ${search.location}`] : []),
+              ...partRangeCriteria(search),
             ]}
             summary={
               <div className="space-y-2">

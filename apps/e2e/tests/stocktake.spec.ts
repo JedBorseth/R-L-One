@@ -36,6 +36,7 @@ test("freezes a count list, counts by scan on the count screen and posts the var
     description: "ZZ e2e counted widget",
   });
   const pallet = await rpc<{ id: number }>(request, "adjustStock", {
+    confirmSharedStock: true,
     partId: part.id,
     quantityDelta: 20,
     reasonText: "ZZ e2e opening stock",
@@ -121,6 +122,7 @@ test("posts against stock now, once the lines that moved during the count are co
     description: "ZZ e2e moved widget",
   });
   const pallet = await rpc<{ id: number }>(request, "adjustStock", {
+    confirmSharedStock: true,
     partId: part.id,
     quantityDelta: 100,
     reasonText: "ZZ e2e opening stock",
@@ -133,6 +135,7 @@ test("posts against stock now, once the lines that moved during the count are co
   );
   // 40 go out during the count; the recount finds the 60 left.
   await rpc(request, "adjustStock", {
+    confirmSharedStock: true,
     partId: part.id,
     palletId: pallet.id,
     quantityDelta: -40,
@@ -183,6 +186,7 @@ test("asks before deleting a count or cancelling the stocktake", async ({ page, 
     description: "ZZ e2e miscounted widget",
   });
   await rpc(request, "adjustStock", {
+    confirmSharedStock: true,
     partId: part.id,
     quantityDelta: 30,
     reasonText: "ZZ e2e opening stock",

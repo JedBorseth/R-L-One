@@ -103,8 +103,7 @@
         "apps/web/src/routes/_staff/stock/$partId.tsx"
       ],
       "gaps": [
-        "Changing a stock board's sheet price does not recost the material cost of the specs that use that board (`Recost`).",
-        "listParts cannot filter to stock-board sizes only (`isStockBoard`), so a board listing mixes in bespoke job board."
+        "Changing a stock board's sheet price does not recost the material cost of the specs that use that board (`Recost`)."
       ],
       "e2e": [
         "apps/e2e/tests/stock.spec.ts",
@@ -1086,18 +1085,18 @@
         "listParts",
         "getPart",
         "listPallets",
-        "listStockMovements"
+        "listStockMovements",
+        "locationStock"
       ],
       "screens": [
         "apps/web/src/routes/_staff/stock/pallets.tsx",
-        "apps/web/src/routes/_staff/stock/index.tsx"
+        "apps/web/src/routes/_staff/stock/index.tsx",
+        "apps/web/src/routes/_staff/stock/locations.tsx"
       ],
-      "gaps": [
-        "Stock is not summed per part per location (physical and allocated by location); only part-wide totals or single pallets are returned.",
-        "Pallet rows carry no part description or kind, and listPallets cannot filter finished stock from material stock."
-      ],
+      "gaps": [],
       "e2e": [
-        "apps/e2e/tests/stock.spec.ts"
+        "apps/e2e/tests/stock.spec.ts",
+        "apps/e2e/tests/stock-parity.spec.ts"
       ]
     },
     "PCKe008d": {
@@ -2241,12 +2240,10 @@
       ],
       "e2e": [
         "apps/e2e/tests/stock-reports.spec.ts",
-        "apps/e2e/tests/stock.spec.ts"
+        "apps/e2e/tests/stock.spec.ts",
+        "apps/e2e/tests/stock-parity.spec.ts"
       ],
-      "gaps": [
-        "The list cannot be filtered by part range or style.",
-        "The re-order level is returned but not used to flag parts to re-order."
-      ],
+      "gaps": [],
       "notes": "Moved to phase-1 on the owner's word (go-live questionnaire R1, 2026-12-14: one of the reports people use). Four modes as in OrderlineBOX: every part with a minimum, physical below it, free + on order below it, and free + on order less open requirements below it."
     },
     "PCKp043": {
@@ -2259,11 +2256,10 @@
         "apps/web/src/routes/_staff/reports/customer-stock-retention.tsx"
       ],
       "e2e": [
-        "apps/e2e/tests/stock-reports.spec.ts"
+        "apps/e2e/tests/stock-reports.spec.ts",
+        "apps/e2e/tests/stock-parity.spec.ts"
       ],
-      "gaps": [
-        "The list cannot be filtered by part range or style."
-      ],
+      "gaps": [],
       "notes": "Moved to phase-1 on the owner's word (go-live questionnaire R1, 2026-12-14: one of the reports people use). Customer pallets still held that were booked on or before a date (90 days ago by default), oldest first, with age and value at pallet cost."
     },
     "PCKp048": {
@@ -2311,11 +2307,10 @@
         "apps/web/src/routes/_staff/reports/material-stock.tsx"
       ],
       "e2e": [
-        "apps/e2e/tests/stock-reports.spec.ts"
+        "apps/e2e/tests/stock-reports.spec.ts",
+        "apps/e2e/tests/stock-parity.spec.ts"
       ],
-      "gaps": [
-        "The list cannot be limited to a part range (from and to part number); a part number or description search stands in."
-      ],
+      "gaps": [],
       "notes": "Moved to phase-1 on the owner's word (go-live questionnaire R1, 2026-12-14: one of the reports people use). Requirements are the sheets open jobs still need (sheets for the job quantity at the spec's number out, less sheets issued)."
     },
     "PCKp016": {
@@ -2335,8 +2330,7 @@
         "apps/e2e/tests/stock.spec.ts"
       ],
       "gaps": [
-        "Finished stock can only be valued at pallet cost, not at selling price, board cost or total spec cost (`value_using`); which to offer waits on the month-end valuation method (go-live questionnaire A17).",
-        "The valuation cannot be filtered by style or part range."
+        "Finished stock can only be valued at pallet cost, not at selling price, board cost or total spec cost (`value_using`); which to offer waits on the month-end valuation method (go-live questionnaire A17)."
       ],
       "notes": "Moved to phase-1 on the owner's word (go-live questionnaire R1, 2026-12-14: one of the reports people use). Values at the cost the system already holds, each pallet's own unit cost, and the report says so: the month-end valuation method is still open (go-live questionnaire A17)."
     },
@@ -2356,9 +2350,7 @@
         "apps/e2e/tests/stock-reports.spec.ts",
         "apps/e2e/tests/stock.spec.ts"
       ],
-      "gaps": [
-        "The valuation cannot be filtered by a part range."
-      ],
+      "gaps": [],
       "notes": "Moved to phase-1 on the owner's word (go-live questionnaire R1, 2026-12-14: one of the reports people use). Values at the cost the system already holds, each pallet's own unit cost, and the report says so: the month-end valuation method is still open (go-live questionnaire A17)."
     },
     "PCKp022": {
@@ -2379,11 +2371,10 @@
         "apps/web/src/routes/_staff/stock/stocktakes/$stocktakeId.tsx"
       ],
       "e2e": [
-        "apps/e2e/tests/stocktake.spec.ts"
+        "apps/e2e/tests/stocktake.spec.ts",
+        "apps/e2e/tests/stock-parity.spec.ts"
       ],
-      "gaps": [
-        "A count list is not split into numbered count sheets (`sheetno`); it prints whole, or filtered to the lines not yet counted."
-      ],
+      "gaps": [],
       "notes": "Moved to phase-1 on the owner's word (go-live questionnaire K1, 2026-12-14: stocktakes are counted on a scanner or tablet). A stocktake freezes the book stock per part and location as its count list and prints from the stocktake screen; counts come in on the count screen, not written on sheets (docs/orderline-departures.md, \"Stocktakes are counted live and posted in one step\")."
     },
     "PCKp029": {
@@ -2433,11 +2424,10 @@
         "apps/web/src/routes/_staff/stock/stocktakes/$stocktakeId.tsx"
       ],
       "e2e": [
-        "apps/e2e/tests/stocktake.spec.ts"
+        "apps/e2e/tests/stocktake.spec.ts",
+        "apps/e2e/tests/stock-parity.spec.ts"
       ],
-      "gaps": [
-        "A count list is not split into numbered count sheets (`sheetno`); it prints whole, or filtered to the lines not yet counted."
-      ],
+      "gaps": [],
       "notes": "Moved to phase-1 on the owner's word (go-live questionnaire K1, 2026-12-14: stocktakes are counted on a scanner or tablet). A stocktake freezes the book stock per part and location as its count list and prints from the stocktake screen; counts come in on the count screen, not written on sheets (docs/orderline-departures.md, \"Stocktakes are counted live and posted in one step\")."
     },
     "PCKp024": {
@@ -2823,12 +2813,11 @@
         "listStockMovements",
         "listParts",
         "getPart",
-        "allocatePallet"
+        "allocatePallet",
+        "adjustPalletStock"
       ],
       "gaps": [
-        "Adjusting shared stock (board and bought-in parts) needs no explicit confirmation or approval.",
-        "Several pallets (number of pallets x quantity) cannot be added, or several pallet rows adjusted, in one atomic call with one reason.",
-        "A pallet added by adjustment cannot be given a reference (`refno`) or a works order (`orderno`) in the same step; it is allocated to a job afterwards."
+        "Adjusting shared stock (board and bought-in parts) needs an explicit confirmation but no one's approval; whether it should waits on go-live questionnaire K6."
       ],
       "screens": [
         "apps/web/src/routes/_staff/stock/index.tsx",
@@ -2836,7 +2825,8 @@
       ],
       "e2e": [
         "apps/e2e/tests/stock.spec.ts",
-        "apps/e2e/tests/stock-actions.spec.ts"
+        "apps/e2e/tests/stock-actions.spec.ts",
+        "apps/e2e/tests/stock-parity.spec.ts"
       ]
     },
     "PCKt012": {
@@ -2850,11 +2840,10 @@
         "apps/web/src/routes/_staff/stock/$partId.tsx"
       ],
       "e2e": [
-        "apps/e2e/tests/stock-actions.spec.ts"
+        "apps/e2e/tests/stock-actions.spec.ts",
+        "apps/e2e/tests/stock-parity.spec.ts"
       ],
-      "gaps": [
-        "The new pallet takes the source pallet's location; another location or warehouse cannot be chosen for it (`location`, `warehousecode`)."
-      ]
+      "gaps": []
     },
     "PCKs007": {
       "area": "stock",
@@ -2887,7 +2876,10 @@
         "apps/web/src/routes/_staff/stock/stocktakes/$stocktakeId.tsx"
       ],
       "gaps": [],
-      "notes": "Moved to phase-1 on the owner's word (go-live questionnaire K1, 2026-12-14: stocktakes are counted on a scanner or tablet). Counts from a scanner that stores them, or a spreadsheet, are pasted or loaded from a CSV file as part or pallet number, quantity and optional location; each refused row says why."
+      "notes": "Moved to phase-1 on the owner's word (go-live questionnaire K1, 2026-12-14: stocktakes are counted on a scanner or tablet). Counts from a scanner that stores them, or a spreadsheet, are pasted or loaded from a CSV file as part or pallet number, quantity and optional location; each refused row says why.",
+      "e2e": [
+        "apps/e2e/tests/stock-parity.spec.ts"
+      ]
     },
     "PCKt019": {
       "area": "stock",

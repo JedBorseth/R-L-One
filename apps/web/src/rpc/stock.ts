@@ -45,6 +45,7 @@ export { customerListAtom as stockCustomersAtom } from "@/rpc/customers";
 /** Reason codes and locations for the adjustment form. */
 export const reasonCodesAtom = RlOneClient.query("listReferenceCodes", { kind: "reason" });
 export const locationCodesAtom = RlOneClient.query("listReferenceCodes", { kind: "location" });
+export const warehouseCodesAtom = RlOneClient.query("listReferenceCodes", { kind: "warehouse" });
 
 /** Units for the part form. */
 export const unitCodesAtom = RlOneClient.query("listReferenceCodes", { kind: "unit" });
@@ -60,6 +61,7 @@ export const allocatableJobsAtom = RlOneClient.query(
 );
 
 export const adjustStockAtom = RlOneClient.mutation("adjustStock");
+export const adjustPalletStockAtom = RlOneClient.mutation("adjustPalletStock");
 export const transferStockAtom = RlOneClient.mutation("transferStock");
 export const allocatePalletAtom = RlOneClient.mutation("allocatePallet");
 export const createPartAtom = RlOneClient.mutation("createPart");

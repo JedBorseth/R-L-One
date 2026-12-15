@@ -41,6 +41,13 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Label } from "@/components/ui/label";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { useAccess } from "@/lib/access";
@@ -68,6 +75,19 @@ const lineFilters: Record<LineFilter, (line: StocktakeLine) => boolean> = {
   uncounted: (l) => l.countedQty === null,
   variances: (l) => l.variance !== null && l.variance !== 0,
   moved: (l) => l.currentQty !== l.bookQty,
+};
+
+/** Lines grouped by count sheet, in sheet order; stock found during the count comes last. */
+const countSheets = (lines: ReadonlyArray<StocktakeLine>) => {
+  const groups = new Map<number | null, Array<StocktakeLine>>();
+  for (const line of lines) {
+    const group = groups.get(line.sheetNo);
+    if (group) group.push(line);
+    else groups.set(line.sheetNo, [line]);
+  }
+  return [...groups.entries()]
+    .sort(([a], [b]) => (a ?? Number.MAX_SAFE_INTEGER) - (b ?? Number.MAX_SAFE_INTEGER))
+    .map(([sheetNo, sheetLines]) => ({ sheetNo, lines: sheetLines }));
 };
 
 const signed = (value: number | null) =>
@@ -181,6 +201,7 @@ function StocktakeView({
   const canCancel = counting && canCall("cancelStocktake");
   const canPost = counting && canCall("postStocktake");
   const [filter, setFilter] = useState<LineFilter>("all");
+  const [sheet, setSheet] = useState<number | undefined>(undefined);
   const [dialog, setDialog] = useState<"post" | "cancel" | "import" | null>(null);
 
   // Counters on other devices add counts; keep the supervisor's view current.
@@ -190,7 +211,10 @@ function StocktakeView({
     return () => clearInterval(timer);
   }, [counting, refresh]);
 
-  const lines = stocktake.lines.filter(lineFilters[filter]);
+  const lines = stocktake.lines.filter(
+    (l) => lineFilters[filter](l) && (sheet === undefined || l.sheetNo === sheet),
+  );
+  const sheets = countSheets(lines);
   const progress =
     stocktake.lineCount === 0 ? 0 : (stocktake.countedLines / stocktake.lineCount) * 100;
   const moved = stocktake.lines.filter(lineFilters.moved).length;
@@ -200,6 +224,7 @@ function StocktakeView({
       `stocktake-${stocktake.id}-${todayIso()}.csv`,
       toCsv(
         [
+          "Sheet",
           "Location",
           "Part",
           "Description",
@@ -213,6 +238,7 @@ function StocktakeView({
           "Posted",
         ],
         stocktake.lines.map((l) => [
+          l.sheetNo,
           l.locationCode,
           l.partNo,
           l.description,
@@ -336,31 +362,78 @@ function StocktakeView({
       <Section
         title="Count list"
         actions={
-          <ToggleGroup
-            type="single"
-            variant="outline"
-            size="sm"
-            className="print:hidden"
-            value={filter}
-            onValueChange={(value) => value && setFilter(value as LineFilter)}
-          >
-            <ToggleGroupItem value="all">All</ToggleGroupItem>
-            <ToggleGroupItem value="uncounted">Not counted</ToggleGroupItem>
-            <ToggleGroupItem value="variances">Variances</ToggleGroupItem>
-            <ToggleGroupItem value="moved">Moved</ToggleGroupItem>
-          </ToggleGroup>
+          <div className="flex flex-wrap items-center gap-2 print:hidden">
+            {stocktake.sheets > 1 && (
+              <Select
+                value={sheet === undefined ? "all" : String(sheet)}
+                onValueChange={(value) => setSheet(value === "all" ? undefined : Number(value))}
+              >
+                <SelectTrigger size="sm" className="w-40" aria-label="Count sheet">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all">Every sheet</SelectItem>
+                  {Array.from({ length: stocktake.sheets }, (_, i) => i + 1).map((n) => (
+                    <SelectItem key={n} value={String(n)}>
+                      Sheet {n}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            )}
+            <ToggleGroup
+              type="single"
+              variant="outline"
+              size="sm"
+              value={filter}
+              onValueChange={(value) => value && setFilter(value as LineFilter)}
+            >
+              <ToggleGroupItem value="all">All</ToggleGroupItem>
+              <ToggleGroupItem value="uncounted">Not counted</ToggleGroupItem>
+              <ToggleGroupItem value="variances">Variances</ToggleGroupItem>
+              <ToggleGroupItem value="moved">Moved</ToggleGroupItem>
+            </ToggleGroup>
+          </div>
         }
       >
-        <DataTable
-          rows={lines}
-          columns={lineColumns(stocktake.status === "posted", showCosts)}
-          rowKey={(l) => l.id}
-          empty={
-            filter === "all"
-              ? "Nothing on the count list."
-              : `No lines are ${label(filter).toLowerCase()}.`
-          }
-        />
+        {stocktake.sheets === 0 || lines.length === 0 ? (
+          <DataTable
+            rows={lines}
+            columns={lineColumns(stocktake.status === "posted", showCosts)}
+            rowKey={(l) => l.id}
+            empty={
+              filter === "all" && sheet === undefined
+                ? "Nothing on the count list."
+                : `No lines are ${label(filter === "all" ? "on this sheet" : filter).toLowerCase()}.`
+            }
+          />
+        ) : (
+          <div className="space-y-6">
+            {sheets.map(({ sheetNo, lines: sheetLines }, i) => (
+              <section
+                key={sheetNo ?? "found"}
+                aria-label={sheetNo === null ? "Found during the count" : `Count sheet ${sheetNo}`}
+                className={cn("space-y-2", i > 0 && "print:break-before-page")}
+              >
+                <h3 className="text-sm font-semibold">
+                  {sheetNo === null
+                    ? "Found during the count"
+                    : `Count sheet ${sheetNo} of ${stocktake.sheets}`}
+                  <span className="text-muted-foreground font-normal">
+                    {" "}
+                    · Stocktake {stocktake.id} · {sheetLines[0]?.locationCode}
+                  </span>
+                </h3>
+                <DataTable
+                  rows={sheetLines}
+                  columns={lineColumns(stocktake.status === "posted", showCosts)}
+                  rowKey={(l) => l.id}
+                  empty="Nothing on this sheet."
+                />
+              </section>
+            ))}
+          </div>
+        )}
       </Section>
       <Section title="Latest counts" className="print:hidden">
         <QueryView atom={stocktakeCountsAtom(stocktake.id)}>

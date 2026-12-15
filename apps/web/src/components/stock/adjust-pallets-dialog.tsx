@@ -1,0 +1,371 @@
+import { useAtomSet, useAtomValue } from "@effect/atom-react";
+import { isSharedStock, type StockPartDetail } from "@rl-one/domain";
+import * as Exit from "effect/Exit";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
+import { useState } from "react";
+import { toast } from "sonner";
+import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import { Field, FieldContent, FieldDescription, FieldLabel } from "@/components/ui/field";
+import { Input } from "@/components/ui/input";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
+import { Textarea } from "@/components/ui/textarea";
+import { useAccess } from "@/lib/access";
+import { formatNumber, text } from "@/lib/format";
+import { adjustPalletStockAtom, locationCodesAtom, reasonCodesAtom, stockKey } from "@/rpc/stock";
+import { FormAlert } from "./form-alert";
+import { mutationErrorMessage } from "./rpc-errors";
+
+/** A number typed in a field, or `undefined` when it is blank or not a number. */
+const numberOf = (value: string) => {
+  const trimmed = value.trim();
+  if (trimmed === "") return undefined;
+  const n = Number(trimmed);
+  return Number.isFinite(n) ? n : undefined;
+};
+
+/**
+ * Adjust Pallet Stock (`PCKt010`): a new quantity for each of the part's pallets (0 empties
+ * one) and new pallets to add (number of pallets × quantity, with location, reference, job and
+ * cost), saved with one reason, all or nothing.
+ */
+export function AdjustPalletsDialog({
+  part,
+  onOpenChange,
+}: {
+  /** The part to adjust; `null` closes the dialog. */
+  readonly part: StockPartDetail | null;
+  readonly onOpenChange: (open: boolean) => void;
+}) {
+  return (
+    <Dialog open={part !== null} onOpenChange={onOpenChange}>
+      <DialogContent className="gap-0 p-0 sm:max-w-[720px]">
+        {part && <AdjustPalletsBody part={part} onDone={() => onOpenChange(false)} />}
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+function AdjustPalletsBody({
+  part,
+  onDone,
+}: {
+  readonly part: StockPartDetail;
+  readonly onDone: () => void;
+}) {
+  const showCosts = useAccess().can("costs.view");
+  const adjust = useAtomSet(adjustPalletStockAtom, { mode: "promiseExit" });
+  const locations = AsyncResult.getOrElse(useAtomValue(locationCodesAtom), () => []);
+  const reasons = AsyncResult.getOrElse(useAtomValue(reasonCodesAtom), () => []);
+  const shared = isSharedStock(part.kind);
+
+  const [quantities, setQuantities] = useState<Record<number, string>>(() =>
+    Object.fromEntries(part.pallets.map((p) => [p.id, String(p.quantity)])),
+  );
+  const [addCount, setAddCount] = useState("");
+  const [addQty, setAddQty] = useState("");
+  const [addLocation, setAddLocation] = useState("");
+  const [addReference, setAddReference] = useState("");
+  const [addJob, setAddJob] = useState("");
+  const [addCost, setAddCost] = useState("");
+  const [reasonCode, setReasonCode] = useState("");
+  const [reasonText, setReasonText] = useState("");
+  const [confirmed, setConfirmed] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
+
+  const save = async () => {
+    setError(null);
+    const changes = [];
+    for (const pallet of part.pallets) {
+      const quantity = numberOf(quantities[pallet.id] ?? "");
+      if (quantity === undefined || quantity < 0) {
+        setError(`Enter a quantity of 0 or more for pallet #${pallet.id}.`);
+        return;
+      }
+      if (quantity !== pallet.quantity) changes.push({ palletId: pallet.id, quantity });
+    }
+    const count = numberOf(addCount);
+    const each = numberOf(addQty);
+    const adding = count !== undefined || each !== undefined;
+    if (adding && (!count || !Number.isInteger(count) || count < 1 || count > 100)) {
+      setError("Enter how many pallets to add, from 1 to 100.");
+      return;
+    }
+    if (adding && (each === undefined || each <= 0)) {
+      setError("Enter the quantity on each new pallet.");
+      return;
+    }
+    const job = addJob.trim();
+    if (job !== "" && !/^\d+$/.test(job)) {
+      setError("Enter a job number to allocate the new pallets to.");
+      return;
+    }
+    const cost = numberOf(addCost);
+    if (addCost.trim() !== "" && (cost === undefined || cost < 0)) {
+      setError("Enter a cost of 0 or more.");
+      return;
+    }
+    if (changes.length === 0 && !adding) {
+      setError("Change a pallet's quantity or add pallets first.");
+      return;
+    }
+    if (reasonText.trim() === "") {
+      setError("Say why the stock is changing.");
+      return;
+    }
+    if (shared && !confirmed) {
+      setError("Tick the box to confirm adjusting shared stock.");
+      return;
+    }
+    const reference = addReference.trim();
+    setSaving(true);
+    const exit = await adjust({
+      payload: {
+        partId: part.id,
+        pallets: changes,
+        reasonText: reasonText.trim(),
+        ...(reasonCode ? { reasonCode } : {}),
+        ...(shared ? { confirmSharedStock: true } : {}),
+        ...(adding && count && each
+          ? {
+              add: {
+                pallets: count,
+                quantity: each,
+                ...(addLocation ? { locationCode: addLocation } : {}),
+                ...(reference ? { reference } : {}),
+                ...(job ? { worksOrderNo: Number(job) } : {}),
+                ...(cost !== undefined ? { unitCost: cost } : {}),
+              },
+            }
+          : {}),
+      },
+      reactivityKeys: [stockKey],
+    });
+    setSaving(false);
+    if (Exit.isSuccess(exit)) {
+      toast.success(`Adjusted ${part.partNo}`, {
+        description: `Physical stock is now ${formatNumber(exit.value.physical)}.`,
+      });
+      onDone();
+    } else {
+      setError(mutationErrorMessage(exit.cause));
+    }
+  };
+
+  return (
+    <form
+      onSubmit={(e) => {
+        e.preventDefault();
+        void save();
+      }}
+    >
+      <DialogHeader className="border-b px-6 pt-6 pb-4">
+        <DialogTitle>Adjust pallet stock</DialogTitle>
+        <DialogDescription>
+          Set each pallet of <span className="font-mono">{part.partNo}</span> to what is on it (0
+          empties it), and add new pallets. Every change goes into the stock audit with one reason,
+          all together or not at all.
+        </DialogDescription>
+      </DialogHeader>
+
+      <div className="grid max-h-[70vh] gap-5 overflow-y-auto px-6 py-5">
+        {part.pallets.length > 0 ? (
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead>Pallet</TableHead>
+                <TableHead>Location</TableHead>
+                <TableHead>Reference</TableHead>
+                <TableHead>Job</TableHead>
+                <TableHead className="text-right">Now</TableHead>
+                <TableHead className="w-32 text-right">New quantity</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {part.pallets.map((p) => (
+                <TableRow key={p.id}>
+                  <TableCell className="font-mono">{p.id}</TableCell>
+                  <TableCell>{p.locationCode}</TableCell>
+                  <TableCell>{text(p.reference)}</TableCell>
+                  <TableCell>{p.worksOrderNo ?? "Free"}</TableCell>
+                  <TableCell className="text-right tabular-nums">
+                    {formatNumber(p.quantity)}
+                  </TableCell>
+                  <TableCell>
+                    <Input
+                      aria-label={`New quantity for pallet ${p.id}`}
+                      inputMode="decimal"
+                      className="text-right"
+                      value={quantities[p.id] ?? ""}
+                      onChange={(e) => setQuantities((q) => ({ ...q, [p.id]: e.target.value }))}
+                    />
+                  </TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+        ) : (
+          <p className="text-muted-foreground text-sm">No stock on pallets: add some below.</p>
+        )}
+
+        <fieldset className="grid gap-4 rounded-lg border p-4">
+          <legend className="px-1 text-sm font-medium">Add pallets</legend>
+          <div className="grid gap-4 sm:grid-cols-3">
+            <Field>
+              <FieldLabel htmlFor="add-count">Pallets</FieldLabel>
+              <Input
+                id="add-count"
+                inputMode="numeric"
+                placeholder="0"
+                value={addCount}
+                onChange={(e) => setAddCount(e.target.value)}
+              />
+            </Field>
+            <Field>
+              <FieldLabel htmlFor="add-qty">Quantity on each</FieldLabel>
+              <Input
+                id="add-qty"
+                inputMode="decimal"
+                placeholder="0"
+                value={addQty}
+                onChange={(e) => setAddQty(e.target.value)}
+              />
+            </Field>
+            {locations.length > 1 ? (
+              <Field>
+                <FieldLabel htmlFor="add-location">Location</FieldLabel>
+                <Select value={addLocation} onValueChange={setAddLocation}>
+                  <SelectTrigger id="add-location" className="w-full">
+                    <SelectValue placeholder="Main warehouse" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {locations.map((l) => (
+                      <SelectItem key={l.code} value={l.code}>
+                        {l.description || l.code}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </Field>
+            ) : (
+              <div />
+            )}
+            <Field>
+              <FieldLabel htmlFor="add-reference">Reference</FieldLabel>
+              <Input
+                id="add-reference"
+                placeholder="Adjustment"
+                value={addReference}
+                onChange={(e) => setAddReference(e.target.value)}
+              />
+            </Field>
+            <Field>
+              <FieldLabel htmlFor="add-job">Allocate to job</FieldLabel>
+              <Input
+                id="add-job"
+                inputMode="numeric"
+                placeholder="Free stock"
+                value={addJob}
+                onChange={(e) => setAddJob(e.target.value)}
+              />
+            </Field>
+            {showCosts && (
+              <Field>
+                <FieldLabel htmlFor="add-cost">Cost per unit</FieldLabel>
+                <Input
+                  id="add-cost"
+                  inputMode="decimal"
+                  placeholder={part.sheetCost === null ? "0" : String(part.sheetCost)}
+                  value={addCost}
+                  onChange={(e) => setAddCost(e.target.value)}
+                />
+              </Field>
+            )}
+          </div>
+        </fieldset>
+
+        <div className="grid gap-4 sm:grid-cols-[12rem_1fr]">
+          {reasons.length > 0 ? (
+            <Field>
+              <FieldLabel htmlFor="pallets-reason-code">Reason code</FieldLabel>
+              <Select value={reasonCode} onValueChange={setReasonCode}>
+                <SelectTrigger id="pallets-reason-code" className="w-full">
+                  <SelectValue placeholder="None" />
+                </SelectTrigger>
+                <SelectContent>
+                  {reasons.map((r) => (
+                    <SelectItem key={r.code} value={r.code}>
+                      {r.description ? `${r.code} · ${r.description}` : r.code}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </Field>
+          ) : null}
+          <Field className={reasons.length > 0 ? undefined : "sm:col-span-2"}>
+            <FieldLabel htmlFor="pallets-reason">Reason</FieldLabel>
+            <Textarea
+              id="pallets-reason"
+              rows={2}
+              placeholder="e.g. Recounted the bay"
+              value={reasonText}
+              onChange={(e) => setReasonText(e.target.value)}
+            />
+          </Field>
+        </div>
+
+        {shared && (
+          <Field orientation="horizontal">
+            <Checkbox
+              id="pallets-confirm-shared"
+              checked={confirmed}
+              onCheckedChange={(checked) => setConfirmed(checked === true)}
+            />
+            <FieldContent>
+              <FieldLabel htmlFor="pallets-confirm-shared" className="font-normal">
+                Confirm shared stock adjustment
+              </FieldLabel>
+              <FieldDescription>
+                Board and bought-in parts are shared stock: any job may be counting on it.
+              </FieldDescription>
+            </FieldContent>
+          </Field>
+        )}
+
+        <FormAlert message={error} />
+      </div>
+
+      <DialogFooter className="bg-muted/30 border-t px-6 py-4">
+        <Button type="button" variant="ghost" onClick={onDone}>
+          Cancel
+        </Button>
+        <Button type="submit" disabled={saving}>
+          Save adjustment
+        </Button>
+      </DialogFooter>
+    </form>
+  );
+}

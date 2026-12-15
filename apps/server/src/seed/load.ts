@@ -900,7 +900,11 @@ export const loadSeed = Effect.gen(function* () {
   /** Stock board pallet ids, by the names the replenishment plan below gives them. */
   const boardPallets = new Map<string, number>();
   const opening = (input: Parameters<typeof client.adjustStock>[0]) =>
-    stamped(at(openingDay, 16), client.adjustStock(input), (pallet) => byPallet(pallet.id));
+    stamped(
+      at(openingDay, 16),
+      client.adjustStock({ ...input, confirmSharedStock: true }),
+      (pallet) => byPallet(pallet.id),
+    );
   yield* Effect.forEach(
     boardParts.entries(),
     ([index, board]) =>
@@ -1069,6 +1073,7 @@ export const loadSeed = Effect.gen(function* () {
         yield* stamped(
           when,
           client.adjustStock({
+            confirmSharedStock: true,
             partId,
             palletId: pallet.id,
             quantityDelta: -take,
@@ -1179,6 +1184,7 @@ export const loadSeed = Effect.gen(function* () {
       const pallet = yield* stamped(
         at(day, 6),
         client.adjustStock({
+          confirmSharedStock: true,
           partId,
           quantityDelta: sheets,
           reasonText: `Board for job ${woNo}`,

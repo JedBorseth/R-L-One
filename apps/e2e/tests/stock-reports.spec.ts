@@ -29,6 +29,7 @@ test("runs the stock reports, prints and exports CSV", async ({ page, request })
     sheetCost: 2,
   });
   await rpc(request, "adjustStock", {
+    confirmSharedStock: true,
     partId: part.id,
     quantityDelta: 10,
     reasonText: "ZZ e2e opening stock",

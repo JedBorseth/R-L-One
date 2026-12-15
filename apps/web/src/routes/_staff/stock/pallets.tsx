@@ -1,14 +1,15 @@
 import type { Code, StockPallet } from "@rl-one/domain";
-import { createFileRoute } from "@tanstack/react-router";
+import { stockClasses } from "@rl-one/domain/literals";
+import { createFileRoute, Link } from "@tanstack/react-router";
 import { type Column, DataTable } from "@/components/data-table";
-import { CheckboxFilter, FilterBar, SearchFilter } from "@/components/filters";
+import { CheckboxFilter, FilterBar, SearchFilter, SelectFilter } from "@/components/filters";
 import { JobLink, PartLink } from "@/components/links";
 import { Page, Section } from "@/components/page";
 import { QueryView } from "@/components/query-view";
 import { PartFilter } from "@/components/stock/part-filter";
 import { useAccess } from "@/lib/access";
-import { dateTime, money, price, qty, text } from "@/lib/format";
-import { boolean, number, searchParams, string } from "@/lib/search-params";
+import { dateTime, label, money, price, qty, text } from "@/lib/format";
+import { boolean, literal, number, searchParams, string } from "@/lib/search-params";
 import { RlOneClient } from "@/rpc-client";
 
 const LIMIT = 200;
@@ -16,6 +17,8 @@ const LIMIT = 200;
 const palletsSearch = searchParams({
   part: number,
   location: string,
+  /** Finished stock or material. */
+  stock: literal(stockClasses),
   job: number,
   free: boolean,
   /** Board held for an outstanding job that has had none issued (the dashboard's queue). */
@@ -31,7 +34,19 @@ export const Route = createFileRoute("/_staff/stock/pallets")({
 const columns: ReadonlyArray<Column<StockPallet>> = [
   { header: "Pallet", cell: (p) => <span className="font-mono">{p.id}</span> },
   { header: "Part", cell: (p) => <PartLink partId={p.partId}>{p.partNo}</PartLink> },
-  { header: "Location", cell: (p) => text(p.locationCode) },
+  {
+    header: "Description",
+    cell: (p) => (
+      <span className="block max-w-xs truncate" title={p.partDescription}>
+        {text(p.partDescription)}
+      </span>
+    ),
+  },
+  { header: "Kind", cell: (p) => label(p.partKind) },
+  {
+    header: "Location",
+    cell: (p) => text(p.warehouseCode ? `${p.locationCode} · ${p.warehouseCode}` : p.locationCode),
+  },
   { header: "Type", cell: (p) => text(p.palletTypeCode) },
   { header: "Reference", cell: (p) => text(p.reference) },
   { header: "Quantity", cell: (p) => qty(p.quantity), numeric: true },
@@ -65,6 +80,7 @@ function PalletsPage() {
     ...(search.part ? { partId: search.part } : {}),
     ...(search.job ? { worksOrderNo: search.job } : {}),
     ...(search.location ? { locationCode: search.location as typeof Code.Type } : {}),
+    ...(search.stock ? { stockClass: search.stock } : {}),
     ...(search.free ? { freeOnly: true } : {}),
     ...(search.boardToIssue ? { boardToIssue: true } : {}),
     ...(search.closed ? { includeClosed: true } : {}),
@@ -72,7 +88,18 @@ function PalletsPage() {
   });
 
   return (
-    <Page title="Pallets" description="Every pallet by part, job and location.">
+    <Page
+      title="Pallets"
+      description="Every pallet by part, job and location."
+      actions={
+        <Link
+          to="/stock/locations"
+          className="text-primary text-sm underline-offset-4 hover:underline"
+        >
+          Stock by location
+        </Link>
+      }
+    >
       <Section title="Pallets">
         <div className="space-y-4">
           <FilterBar>
@@ -91,6 +118,12 @@ function PalletsPage() {
               onChange={(job) => setSearch({ job: positiveInt(job) })}
             />
             <PartFilter value={search.part} onChange={(part) => setSearch({ part })} />
+            <SelectFilter
+              label="Stock"
+              value={search.stock}
+              options={stockClasses}
+              onChange={(stock) => setSearch({ stock })}
+            />
             <CheckboxFilter
               label="Free only"
               checked={search.free ?? false}

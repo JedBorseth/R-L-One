@@ -298,6 +298,7 @@ export const RPC_PERMISSIONS: { readonly [Name in RpcName]: RpcPermission } = {
   updatePart: "stock.edit",
   listPallets: "stock.view",
   adjustStock: "stock.adjust",
+  adjustPalletStock: "stock.adjust",
   transferStock: "stock.edit",
   allocatePallet: "stock.edit",
   listStockMovements: "stock.view",
@@ -319,6 +320,7 @@ export const RPC_PERMISSIONS: { readonly [Name in RpcName]: RpcPermission } = {
   customerStockStatus: "stock.view",
   customerStockRetention: "stock.view",
   minimumStockList: "stock.view",
+  locationStock: "stock.view",
 
   // Despatch
   listDespatchableLines: "despatch.view",

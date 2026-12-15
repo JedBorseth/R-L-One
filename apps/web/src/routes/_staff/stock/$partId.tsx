@@ -7,7 +7,7 @@ import {
 } from "@rl-one/domain";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { ArrowLeftRightIcon, LinkIcon, PencilIcon, SlidersHorizontalIcon } from "lucide-react";
-import { useMemo, useState } from "react";
+import { useState } from "react";
 import { CrumbLabel } from "@/components/app/breadcrumbs";
 import { type Column, DataTable } from "@/components/data-table";
 import { DetailList } from "@/components/detail-list";
@@ -15,9 +15,8 @@ import { CustomerLink, JobLink } from "@/components/links";
 import { Page, Section } from "@/components/page";
 import { DetailPageSkeleton, ErrorMessage, QueryView } from "@/components/query-view";
 import { StatusBadge } from "@/components/status-badge";
-import { AdjustStockDialog } from "@/components/stock/adjust-stock-dialog";
+import { AdjustPalletsDialog } from "@/components/stock/adjust-pallets-dialog";
 import { AllocatePalletDialog } from "@/components/stock/allocate-pallet-dialog";
-import { buildStockRows } from "@/components/stock/model";
 import { PartFormDialog } from "@/components/stock/part-form-dialog";
 import {
   formatRollWidth,
@@ -38,7 +37,10 @@ export const Route = createFileRoute("/_staff/stock/$partId")({ component: PartP
 /** Each roll is a pallet; its weight shows in tons, pounds, MSF and linear feet. */
 const palletColumns = (roll: RollSpec | null): ReadonlyArray<Column<StockPallet>> => [
   { header: roll ? "Roll" : "Pallet", cell: (p) => <span className="font-mono">{p.id}</span> },
-  { header: "Location", cell: (p) => text(p.locationCode) },
+  {
+    header: "Location",
+    cell: (p) => text(p.warehouseCode ? `${p.locationCode} · ${p.warehouseCode}` : p.locationCode),
+  },
   { header: "Type", cell: (p) => text(p.palletTypeCode) },
   { header: "Reference", cell: (p) => text(p.reference) },
   {
@@ -228,10 +230,9 @@ function PartActions({ part }: { readonly part: StockPartDetail }) {
   const { canCall } = useAccess();
   const [open, setOpen] = useState<"adjust" | "transfer" | "allocate" | "edit" | null>(null);
   const close = (isOpen: boolean) => !isOpen && setOpen(null);
-  const row = useMemo(() => buildStockRows([part], undefined, undefined), [part]);
   return (
     <>
-      {canCall("adjustStock") && (
+      {canCall("adjustPalletStock") && (
         <Button variant="outline" onClick={() => setOpen("adjust")}>
           <SlidersHorizontalIcon />
           Adjust stock
@@ -259,12 +260,7 @@ function PartActions({ part }: { readonly part: StockPartDetail }) {
           Edit part
         </Button>
       )}
-      <AdjustStockDialog
-        open={open === "adjust"}
-        onOpenChange={close}
-        rows={row}
-        part={row[0] ?? null}
-      />
+      <AdjustPalletsDialog part={open === "adjust" ? part : null} onOpenChange={close} />
       <TransferStockDialog part={open === "transfer" ? part : null} onOpenChange={close} />
       <AllocatePalletDialog part={open === "allocate" ? part : null} onOpenChange={close} />
       <PartFormDialog mode={open === "edit" ? { kind: "edit", part } : null} onOpenChange={close} />
