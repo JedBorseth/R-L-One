@@ -76,6 +76,7 @@ import {
   WORKS_ORDER_FROM,
   WORKS_ORDER_JOINS,
 } from "./rows.ts";
+import { operationFlags, outsideProcessOf } from "./operationFlags.ts";
 import { requireNoTimer } from "./runningTimers.ts";
 
 const decodeWorksOrder = Schema.decodeUnknownEffect(WorksOrder);
@@ -688,7 +689,14 @@ export class WorksOrderRepo extends Context.Service<
           yield* requireOpen(job);
           const machine = yield* machineDefaults(input.machineCode);
           yield* references.check("operationCode", "operation_code", input.operationCode);
-          const outside = input.outsideProcessCode ?? null;
+          const operationCode =
+            input.operationCode === undefined ? machine.operationCode : input.operationCode;
+          // A supplier's operation (WIPm003 outside process) is always outwork.
+          const outside = yield* outsideProcessOf(sql, {
+            operationCode,
+            machineCode: input.machineCode,
+            outsideProcessCode: input.outsideProcessCode,
+          });
           yield* references.check("outsideProcessCode", "outside_process", outside);
           if (outside !== null && input.plannedOn !== undefined) {
             return yield* new ValidationFailed({
@@ -718,8 +726,7 @@ export class WorksOrderRepo extends Context.Service<
               wo_no: job.woNo,
               seq: input.seq,
               machine_code: input.machineCode,
-              operation_code:
-                input.operationCode === undefined ? machine.operationCode : input.operationCode,
+              operation_code: operationCode,
               setup_minutes: input.setupMinutes ?? machine.setupMinutes,
               run_speed: input.runSpeed ?? machine.runSpeed,
               operators: input.operators ?? standardCrew(machine, yield* sheetOf(job.woNo)),
@@ -787,6 +794,42 @@ export class WorksOrderRepo extends Context.Service<
               Object.assign(patch, { planned_on: null, sequence_on_day: null, date_locked: false });
             }
             patch.outside_process_code = input.outsideProcessCode;
+          }
+          // A step that ends up on a supplier's operation (WIPm003 outside process) goes out.
+          if (
+            !op.outside &&
+            patch.outside_process_code === undefined &&
+            (patch.operation_code !== undefined || patch.machine_code !== undefined)
+          ) {
+            const outside = yield* outsideProcessOf(sql, {
+              operationCode: (patch.operation_code ?? op.operationCode) as string | null,
+              machineCode: (patch.machine_code ?? op.machineCode) as string,
+              outsideProcessCode: undefined,
+            });
+            if (outside !== null) {
+              if (op.bookingCount > 0) {
+                return yield* opState(op.id, "an operation with bookings cannot be sent outside");
+              }
+              yield* requireNoTimer(sql, { woNo: op.woNo, operationId: op.id });
+              Object.assign(patch, {
+                outside_process_code: outside,
+                planned_on: null,
+                sequence_on_day: null,
+                date_locked: false,
+              });
+            }
+          } else if (op.outside && patch.outside_process_code === null) {
+            const operationCode = (patch.operation_code ?? op.operationCode) as string | null;
+            const flags = yield* operationFlags(
+              sql,
+              operationCode,
+              (patch.machine_code ?? op.machineCode) as string,
+            );
+            if (flags.outsideProcess) {
+              return yield* new ValidationFailed({
+                message: `${operationCode} operations are done by a supplier; change the step's operation to bring it in-house`,
+              });
+            }
           }
           if (Object.keys(patch).length > 0) {
             yield* sql`UPDATE job_operations SET ${sql.update(patch)} WHERE id = ${op.id}`;
@@ -953,6 +996,12 @@ export class WorksOrderRepo extends Context.Service<
                   op.operationCode === null
                     ? `${target.code} is not planned with ${op.machineCode}`
                     : `${target.code} does not run ${op.operationCode} operations`,
+              });
+            }
+            const flags = yield* operationFlags(sql, target.operationCode, target.code);
+            if (flags.outsideProcess) {
+              return yield* new ValidationFailed({
+                message: `${target.code} runs ${target.operationCode} operations, which a supplier does; send the step out from the job`,
               });
             }
             machine = target;

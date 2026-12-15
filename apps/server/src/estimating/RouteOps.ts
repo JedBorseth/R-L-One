@@ -4,6 +4,7 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
+import { outsideProcessOf } from "../production/operationFlags.ts";
 import { References } from "../shared/index.ts";
 import { decodeRows } from "./sqlSupport.ts";
 
@@ -78,7 +79,12 @@ export class RouteOps extends Context.Service<
           const operationCode =
             op.operationCode === undefined ? machine.operationCode : op.operationCode;
           yield* references.check("route.operationCode", "operation_code", operationCode);
-          const outsideProcessCode = op.outsideProcessCode ?? null;
+          // A supplier's operation (WIPm003 outside process) is always outwork.
+          const outsideProcessCode = yield* outsideProcessOf(sql, {
+            operationCode,
+            machineCode: machine.code,
+            outsideProcessCode: op.outsideProcessCode,
+          });
           yield* references.check(
             "route.outsideProcessCode",
             "outside_process",
