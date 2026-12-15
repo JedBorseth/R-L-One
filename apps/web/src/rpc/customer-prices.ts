@@ -9,9 +9,14 @@ export const customerPricesKey = "customerPrices";
 
 const keys = { reactivityKeys: [customerPricesKey] };
 
-/** Price lists, optionally for one customer and including those that are no longer live. */
+/**
+ * Price lists, optionally for one customer (or one delivery address's deliver-to prices) and
+ * including those that are no longer live.
+ */
 export const customerPricesAtom = (input: {
   readonly customerCode?: string;
+  /** Only the deliver-to prices of this delivery address. */
+  readonly deliveryAddressId?: number;
   readonly includeInactive?: boolean;
   readonly limit: number;
 }) =>
@@ -19,6 +24,9 @@ export const customerPricesAtom = (input: {
     "listCustomerPrices",
     {
       ...(input.customerCode ? { customerCode: input.customerCode } : {}),
+      ...(input.deliveryAddressId === undefined
+        ? {}
+        : { deliveryAddressId: input.deliveryAddressId }),
       ...(input.includeInactive ? { includeInactive: true } : {}),
       limit: input.limit,
     },

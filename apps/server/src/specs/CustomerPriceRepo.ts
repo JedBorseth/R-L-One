@@ -19,6 +19,7 @@ import { References } from "../shared/index.ts";
 export interface CustomerPriceQuery {
   readonly customerCode?: string;
   readonly partId?: number;
+  readonly deliveryAddressId?: number;
   readonly includeInactive?: boolean;
   readonly limit?: number;
   readonly offset?: number;
@@ -36,6 +37,7 @@ export interface SetCustomerPriceBands {
   readonly customerCode: string;
   readonly partId: number;
   readonly customerPartNo?: string;
+  readonly deliveryAddressId?: number | null;
   readonly description?: string;
   readonly currencyCode?: string;
   readonly live?: boolean;
@@ -47,7 +49,8 @@ const Band = Schema.Struct({ fromQty: Schema.Int, priceEach: Schema.Number });
 
 /**
  * Per-customer price lists for a part (repeat orders take their price from here), with a
- * history row for every band that is added, changed or removed.
+ * history row for every band that is added, changed or removed. A list with a delivery
+ * address is that address's deliver-to price (go-live questionnaire S6, 2026-12-14).
  */
 export class CustomerPriceRepo extends Context.Service<
   CustomerPriceRepo,
@@ -74,7 +77,10 @@ export class CustomerPriceRepo extends Context.Service<
 
       const priceSelect = sql`
         SELECT cp.id, cp.customer_code AS "customerCode", cp.part_id AS "partId",
-               p.part_no AS "partNo", cp.customer_part_no AS "customerPartNo", cp.description,
+               p.part_no AS "partNo", cp.customer_part_no AS "customerPartNo",
+               cp.delivery_address_id AS "deliveryAddressId",
+               da.number AS "deliveryAddressNumber", da.name AS "deliveryAddressName",
+               cp.description,
                cp.currency_code AS "currencyCode", cp.live,
                coalesce((
                  SELECT json_agg(json_build_object('fromQty', b.from_qty,
@@ -83,6 +89,7 @@ export class CustomerPriceRepo extends Context.Service<
                  FROM customer_price_bands b WHERE b.customer_price_id = cp.id
                ), '[]'::json) AS bands
         FROM customer_prices cp JOIN parts p ON p.id = cp.part_id
+        LEFT JOIN delivery_addresses da ON da.id = cp.delivery_address_id
       `;
 
       const list = Effect.fn("CustomerPriceRepo.list")(function* (query: CustomerPriceQuery) {
@@ -92,11 +99,15 @@ export class CustomerPriceRepo extends Context.Service<
             ? sql`true`
             : sql`cp.customer_code = ${query.customerCode}`,
           query.partId === undefined ? sql`true` : sql`cp.part_id = ${query.partId}`,
+          query.deliveryAddressId === undefined
+            ? sql`true`
+            : sql`cp.delivery_address_id = ${query.deliveryAddressId}`,
           query.includeInactive ? sql`true` : sql`cp.live`,
         ]);
         return yield* decodePrices(sql`
           ${priceSelect} WHERE ${where}
-          ORDER BY cp.customer_code, p.part_no, cp.customer_part_no
+          ORDER BY cp.customer_code, p.part_no, cp.customer_part_no,
+                   da.number NULLS FIRST
           LIMIT ${page.limit} OFFSET ${page.offset}
         `);
       });
@@ -125,6 +136,24 @@ export class CustomerPriceRepo extends Context.Service<
                 return yield* new NotFound({ entity: "Part", key: String(input.partId) });
               }
               yield* references.check("currencyCode", "currency", input.currencyCode);
+              const deliveryAddressId = input.deliveryAddressId ?? null;
+              if (deliveryAddressId !== null) {
+                const address = yield* sql<{ customerCode: string }>`
+                  SELECT customer_code AS "customerCode" FROM delivery_addresses
+                  WHERE id = ${deliveryAddressId}
+                `.pipe(Effect.orDie);
+                if (address.length === 0) {
+                  return yield* new NotFound({
+                    entity: "DeliveryAddress",
+                    key: String(deliveryAddressId),
+                  });
+                }
+                if (address[0]!.customerCode !== input.customerCode) {
+                  return yield* new ValidationFailed({
+                    message: `Delivery address ${deliveryAddressId} is not an address of ${input.customerCode}`,
+                  });
+                }
+              }
 
               const customerPartNo = input.customerPartNo ?? "";
               const patch = toColumns(input, {
@@ -136,6 +165,7 @@ export class CustomerPriceRepo extends Context.Service<
                 SELECT id FROM customer_prices
                 WHERE customer_code = ${input.customerCode} AND part_id = ${input.partId}
                   AND customer_part_no = ${customerPartNo}
+                  AND delivery_address_id IS NOT DISTINCT FROM ${deliveryAddressId}::int
                 FOR UPDATE
               `);
               let id: number;
@@ -152,6 +182,7 @@ export class CustomerPriceRepo extends Context.Service<
                     customer_code: input.customerCode,
                     part_id: input.partId,
                     customer_part_no: customerPartNo,
+                    delivery_address_id: deliveryAddressId,
                     ...patch,
                   })}
                   RETURNING id
@@ -224,11 +255,12 @@ export class CustomerPriceRepo extends Context.Service<
         return yield* decodeChanges(sql`
           SELECT h.id, h.customer_price_id AS "customerPriceId", cp.customer_code AS "customerCode",
                  p.part_no AS "partNo", cp.customer_part_no AS "customerPartNo",
-                 h.changed_at AS "changedAt", h.from_qty AS "fromQty",
+                 da.number AS "deliveryAddressNumber", h.changed_at AS "changedAt", h.from_qty AS "fromQty",
                  h.old_price::float8 AS "oldPrice", h.new_price::float8 AS "newPrice", h.reason
           FROM customer_price_history h
           JOIN customer_prices cp ON cp.id = h.customer_price_id
           JOIN parts p ON p.id = cp.part_id
+          LEFT JOIN delivery_addresses da ON da.id = cp.delivery_address_id
           WHERE ${where}
           ORDER BY h.changed_at DESC, h.id DESC
           LIMIT ${page.limit} OFFSET ${page.offset}

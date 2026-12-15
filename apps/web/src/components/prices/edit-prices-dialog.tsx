@@ -1,9 +1,9 @@
 import { useAtomSet, useAtomValue } from "@effect/atom-react";
-import type { CustomerPrice } from "@rl-one/domain";
+import type { CustomerCode, CustomerPrice } from "@rl-one/domain";
 import * as Exit from "effect/Exit";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Schema from "effect/Schema";
-import { AlertCircleIcon, PencilIcon, PlusIcon, Trash2Icon } from "lucide-react";
+import { AlertCircleIcon, MapPinIcon, PencilIcon, PlusIcon, Trash2Icon } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { useAppForm } from "@/components/form";
@@ -20,12 +20,20 @@ import {
 } from "@/components/ui/dialog";
 import { Field, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { describeExit } from "@/lib/errors";
 import {
   customerPricesKey,
   priceCurrenciesAtom,
   setCustomerPriceBandsAtom,
 } from "@/rpc/customer-prices";
+import { deliveryAddressesAtom } from "@/rpc/customers";
 
 /** The most bands one price list holds. */
 const MAX_BANDS = 10;
@@ -71,6 +79,39 @@ interface EditPricesValues {
   reason: string;
 }
 
+/** "Label" for a deliver-to list's address: "#2 Main depot". */
+export const deliverToLabel = (price: CustomerPrice) =>
+  price.deliveryAddressId === null
+    ? "Default"
+    : `#${price.deliveryAddressNumber ?? "?"}${price.deliveryAddressName ? ` ${price.deliveryAddressName}` : ""}`;
+
+/**
+ * "Deliver-to price…" on a customer's default list: a new list for one of the customer's
+ * delivery addresses, starting from the default bands. Orders delivered there take their
+ * price from it.
+ */
+export function DeliverToPriceButton({ price }: { readonly price: CustomerPrice }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <Dialog open={open} onOpenChange={setOpen}>
+      <DialogTrigger asChild>
+        <Button
+          variant="ghost"
+          size="sm"
+          className="h-8"
+          aria-label={`Deliver-to price for ${price.partNo}`}
+        >
+          <MapPinIcon />
+          Deliver-to price
+        </Button>
+      </DialogTrigger>
+      <DialogContent className="gap-0 p-0 sm:max-w-[520px]">
+        {open && <EditPricesFormBody price={price} deliverTo={{}} onDone={() => setOpen(false)} />}
+      </DialogContent>
+    </Dialog>
+  );
+}
+
 /** "Edit prices" on a customer price list: its bands, description, currency and live flag. */
 export function EditPricesButton({ price }: { readonly price: CustomerPrice }) {
   const [open, setOpen] = useState(false);
@@ -94,21 +135,33 @@ export function EditPricesButton({ price }: { readonly price: CustomerPrice }) {
   );
 }
 
-function EditPricesFormBody({
+/**
+ * The price list form. With `deliverTo`, `price` is the default list to start from and the
+ * form saves a deliver-to list for an address: the one given, or one picked here.
+ */
+export function EditPricesFormBody({
   price,
+  deliverTo,
   onDone,
 }: {
   readonly price: CustomerPrice;
+  readonly deliverTo?: { readonly addressId?: number; readonly addressLabel?: string };
   readonly onDone: () => void;
 }) {
   const save = useAtomSet(setCustomerPriceBandsAtom, { mode: "promiseExit" });
   const currencies = AsyncResult.getOrElse(useAtomValue(priceCurrenciesAtom), () => []);
+  const addresses = AsyncResult.getOrElse(
+    useAtomValue(deliveryAddressesAtom(price.customerCode as CustomerCode)),
+    () => [],
+  ).filter((a) => a.active);
+  const [addressId, setAddressId] = useState<number | undefined>(deliverTo?.addressId);
   const [serverError, setServerError] = useState<string | null>(null);
+  const deliveryAddressId = deliverTo ? (addressId ?? null) : price.deliveryAddressId;
 
   const defaultValues: EditPricesValues = {
     description: price.description,
     currencyCode: price.currencyCode,
-    live: price.live,
+    live: deliverTo ? true : price.live,
     bands:
       price.bands.length > 0
         ? price.bands.map((b) => ({ fromQty: b.fromQty, priceEach: b.priceEach }))
@@ -121,12 +174,17 @@ function EditPricesFormBody({
     validators: { onChange: Schema.toStandardSchemaV1(EditPricesForm) },
     onSubmit: async ({ value }) => {
       setServerError(null);
+      if (deliverTo && deliveryAddressId === null) {
+        setServerError("Choose the delivery address this price is for.");
+        return;
+      }
       const exit = await save({
         payload: {
           customerCode: price.customerCode,
           partId: price.partId,
           // Part of the list's key: send it unchanged so the same list is updated.
           customerPartNo: price.customerPartNo,
+          deliveryAddressId,
           description: value.description.trim(),
           ...(value.currencyCode ? { currencyCode: value.currencyCode } : {}),
           live: value.live,
@@ -168,16 +226,53 @@ function EditPricesFormBody({
       }}
     >
       <DialogHeader className="border-b px-6 pt-6 pb-4">
-        <DialogTitle>Edit prices for {price.partNo}</DialogTitle>
+        <DialogTitle>
+          {deliverTo ? "Deliver-to price" : "Edit prices"} for {price.partNo}
+        </DialogTitle>
         <DialogDescription>
           {price.customerCode}
-          {price.customerPartNo ? ` · Customer part ${price.customerPartNo}` : ""}. Repeat orders
-          take their price from these bands while the list is live, and every change is kept in the
-          price history.
+          {price.customerPartNo ? ` · Customer part ${price.customerPartNo}` : ""}
+          {!deliverTo && price.deliveryAddressId !== null
+            ? ` · Deliver to ${deliverToLabel(price)}`
+            : ""}
+          .{" "}
+          {deliverTo || price.deliveryAddressId !== null
+            ? "Orders delivered to this address take their price from these bands, before the customer's default prices."
+            : "Repeat orders take their price from these bands while the list is live, and every change is kept in the price history."}
         </DialogDescription>
       </DialogHeader>
 
       <div className="grid max-h-[70vh] gap-5 overflow-y-auto px-6 py-5">
+        {deliverTo &&
+          (deliverTo.addressId !== undefined ? (
+            <p className="text-sm">
+              Deliver to <span className="font-medium">{deliverTo.addressLabel}</span>
+            </p>
+          ) : (
+            <div className="grid gap-1.5">
+              <span className="text-sm font-medium" id="deliver-to-label">
+                Deliver to
+              </span>
+              <Select
+                value={addressId === undefined ? "" : String(addressId)}
+                onValueChange={(value) => setAddressId(Number(value))}
+              >
+                <SelectTrigger aria-labelledby="deliver-to-label" className="w-full">
+                  <SelectValue
+                    placeholder={addresses.length ? "Choose a delivery address" : "No addresses"}
+                  />
+                </SelectTrigger>
+                <SelectContent>
+                  {addresses.map((a) => (
+                    <SelectItem key={a.id} value={String(a.id)}>
+                      #{a.number} {a.name || "Unnamed address"}
+                      {a.postcode ? ` · ${a.postcode}` : ""}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+          ))}
         <form.Field name="bands" mode="array">
           {(bandsField) => (
             <fieldset className="grid gap-2">

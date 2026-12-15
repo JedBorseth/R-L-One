@@ -726,6 +726,24 @@ Why: the owner wants only RL Packaging staff to sign in, and customers to see or
 ETAs (go-live questionnaire X4); a full portal is for later (S5). Migration
 `20261220180000_status_links.sql`; `packages/domain/src/StatusLink.ts`.
 
+## Deliver-to prices are customer price lists
+
+**OrderlineBOX** keeps deliver-to prices on the spec (`PCKt001dd`/`dda`): a price per quantity
+break per delivery address, with its own margin, allowance and recost-and-approve screen
+(`PCKt015a`). RL Packaging never used it.
+
+**RL One** keeps a deliver-to price as a customer price list for one delivery address
+(`customer_prices.delivery_address_id`): the same bands, history, live flag and price increases
+as the customer's default list. A repeat order delivered there takes the address's band before
+the default one; a spec's quoted break still prices the first order (go-live questionnaire Q2
+and S6, 2026-12-14).
+
+Why: repeat prices already live on the customer price list, so one place answers "what does
+this customer pay here", price increases and history cover both without a second copy, and a
+deliver-to price does not need the spec re-costed. Migration
+`20261220190000_call_offs_and_deliver_to_prices.sql`; `CustomerPriceRepo`,
+`SalesOrderRepo.priceFromBands`; [sales.md](sales.md).
+
 ## Looked at and kept
 
 - **Despatch note number = invoice number.** One number for both is unusual, but accounting

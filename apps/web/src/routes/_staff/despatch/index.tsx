@@ -162,7 +162,15 @@ const readyColumns = readyHelper.columns([
   }),
   readyHelper.accessor("orderRef", {
     header: ({ column }) => <DataTableColumnHeader column={column} title="Order / line" />,
-    cell: (info) => <Code>{info.getValue()}</Code>,
+    cell: (info) => {
+      const callOff = info.row.original.callOffLabel;
+      return (
+        <div className="flex flex-col">
+          <Code>{info.getValue()}</Code>
+          {callOff && <span className="text-muted-foreground text-xs">{callOff}</span>}
+        </div>
+      );
+    },
     sortFn: "alphanumeric",
     meta: { label: "Order / line" },
   }),
@@ -381,11 +389,17 @@ function DespatchScreen() {
         setSelected((prev) => {
           const next = new Set(prev);
           if (next.has(row.id)) next.delete(row.id);
-          else next.add(row.id);
+          else {
+            // One instalment of a line per despatch note: picking another replaces it.
+            for (const other of readyRows ?? []) {
+              if (other.line.salesOrderLineId === row.line.salesOrderLineId) next.delete(other.id);
+            }
+            next.add(row.id);
+          }
           return next;
         }),
     }),
-    [selected, selectedCustomer],
+    [selected, selectedCustomer, readyRows],
   );
 
   const showBar = selectedRows.length > 0 && tab === "ready";

@@ -353,13 +353,21 @@ export class CustomerPriceBand extends Schema.Class<CustomerPriceBand>("Customer
   priceEach: NonNegative,
 }) {}
 
-/** A customer's price list for a part: quantity bands with a price each. */
+/**
+ * A customer's price list for a part: quantity bands with a price each. A list with a
+ * delivery address is a deliver-to price: orders delivered to that address take their price
+ * from it before the customer's default list (the one with no address).
+ */
 export class CustomerPrice extends Schema.Class<CustomerPrice>("CustomerPrice")({
   id: RowId,
   customerCode: AccountCode,
   partId: RowId,
   partNo: Schema.String,
   customerPartNo: Schema.String,
+  deliveryAddressId: Schema.NullOr(RowId),
+  /** The delivery address's number and name, for a deliver-to price. */
+  deliveryAddressNumber: Schema.NullOr(Schema.Int),
+  deliveryAddressName: Schema.NullOr(Schema.String),
   description: Schema.String,
   currencyCode: Code,
   live: Schema.Boolean,
@@ -373,6 +381,8 @@ export class CustomerPriceChange extends Schema.Class<CustomerPriceChange>("Cust
   customerCode: AccountCode,
   partNo: Schema.String,
   customerPartNo: Schema.String,
+  /** The delivery address number of a deliver-to price. */
+  deliveryAddressNumber: Schema.NullOr(Schema.Int),
   changedAt: Schema.Date,
   fromQty: NonNegativeInt,
   oldPrice: Schema.NullOr(Schema.Number),
@@ -586,6 +596,8 @@ export class SpecRpcs extends RpcGroup.make(
     payload: {
       customerCode: Schema.optionalKey(AccountCode),
       partId: Schema.optionalKey(RowId),
+      /** Only the deliver-to prices of this delivery address. */
+      deliveryAddressId: Schema.optionalKey(RowId),
       /** Include price lists that are no longer live. */
       includeInactive: Schema.optionalKey(Schema.Boolean),
       ...Paging,
@@ -597,6 +609,11 @@ export class SpecRpcs extends RpcGroup.make(
       customerCode: AccountCode,
       partId: RowId,
       customerPartNo: Schema.optionalKey(Schema.String),
+      /**
+       * Part of the list's key with the customer, part and customer part: a delivery address
+       * of the customer sets that address's deliver-to price; omit (or null) for the default.
+       */
+      deliveryAddressId: Schema.optionalKey(Schema.NullOr(RowId)),
       description: Schema.optionalKey(Schema.String),
       currencyCode: Schema.optionalKey(Code),
       live: Schema.optionalKey(Schema.Boolean),

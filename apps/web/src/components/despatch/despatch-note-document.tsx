@@ -120,7 +120,12 @@ export function DespatchNoteDocument({ despatch: d }: { readonly despatch: Despa
               <td className="py-1.5 pr-2">
                 <div className="font-medium">{l.description}</div>
                 <div className="text-muted-foreground text-[11px]">
-                  {[l.partNo, l.customerRef && `Your ref. ${l.customerRef}`]
+                  {[
+                    l.partNo,
+                    l.customerRef && `Your ref. ${l.customerRef}`,
+                    l.callOff &&
+                      `Call-off ${l.callOff.seq}${l.callOff.reference ? ` (${l.callOff.reference})` : ""}`,
+                  ]
                     .filter(Boolean)
                     .join(" · ")}
                 </div>

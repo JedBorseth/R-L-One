@@ -33,6 +33,7 @@ import {
 import { CashAccountBadge } from "@/components/customers/customer-meta";
 import { DataTable, DataTableColumnHeader, useDataTable } from "@/components/data-table/data-table";
 import { createDataTableColumns } from "@/components/data-table/features";
+import { CallOffsPanel } from "@/components/orders/call-offs-panel";
 import { CancelLineDialog } from "@/components/orders/cancel-line-dialog";
 import { EditPoDialog } from "@/components/orders/edit-po-dialog";
 import { OrderStatusBadge, orderTypeLabel, ShippedBar } from "@/components/orders/order-status";
@@ -217,6 +218,8 @@ function OrderDetail({ order }: { readonly order: SalesOrder }) {
       </div>
 
       <LinesPanel lines={order.lines} />
+
+      <CallOffsPanel order={order} />
 
       <div className="grid gap-6 lg:grid-cols-3">
         <div className="space-y-6 lg:col-span-2">

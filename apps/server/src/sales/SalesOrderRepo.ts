@@ -160,6 +160,7 @@ const OrderHeaderRow = Schema.Struct({
   orderNo: Schema.Int,
   customerCode: Schema.String,
   status: Schema.String,
+  deliveryAddressId: Schema.NullOr(Schema.Int),
 });
 const decodeHeaders = Schema.decodeUnknownEffect(Schema.Array(OrderHeaderRow));
 
@@ -446,7 +447,8 @@ export class SalesOrderRepo extends Context.Service<
       /** Lock an order header for a write. */
       const lockOrder = Effect.fn("SalesOrderRepo.lockOrder")(function* (orderNo: number) {
         const rows = yield* sql`
-          SELECT order_no AS "orderNo", customer_code AS "customerCode", status
+          SELECT order_no AS "orderNo", customer_code AS "customerCode", status,
+                 delivery_address_id AS "deliveryAddressId"
           FROM sales_orders WHERE order_no = ${orderNo} FOR UPDATE
         `.pipe(Effect.flatMap(decodeHeaders), Effect.orDie);
         const [row] = rows;
@@ -512,10 +514,18 @@ export class SalesOrderRepo extends Context.Service<
         );
 
       /**
-       * The customer's band price for a part, as it stood on `asOf`: the highest band
-       * starting at or below qty.
+       * The customer's band price for a part, as it stood on `asOf`: the highest band starting
+       * at or below qty, from the deliver-to price of the order's delivery address if it has one
+       * that applies, else from the customer's default list (go-live questionnaire S6,
+       * 2026-12-14).
        */
-      const bandPrice = (customerCode: string, partId: number, quantity: number, asOf: string) =>
+      const bandPrice = (
+        customerCode: string,
+        partId: number,
+        quantity: number,
+        asOf: string,
+        deliveryAddressId: number | null,
+      ) =>
         sql`
           SELECT p.price::float8 AS price, p.increase_id AS "increaseId",
                  p.before_price::float8 AS "beforePrice", b.price_each::float8 AS current,
@@ -525,8 +535,10 @@ export class SalesOrderRepo extends Context.Service<
           CROSS JOIN LATERAL price_on('customer_band', cp.id, b.from_qty, b.price_each,
                                       ${asOf}::date) p
           WHERE cp.customer_code = ${customerCode} AND cp.part_id = ${partId} AND cp.live
+            AND (cp.delivery_address_id IS NULL
+                 OR cp.delivery_address_id = ${deliveryAddressId}::int)
             AND b.from_qty <= ${quantity}
-          ORDER BY b.from_qty DESC, cp.id LIMIT 1
+          ORDER BY cp.delivery_address_id IS NULL, b.from_qty DESC, cp.id LIMIT 1
         `.pipe(
           Effect.flatMap(decodePriced),
           Effect.map((rows) => rows[0] ?? null),
@@ -698,6 +710,7 @@ export class SalesOrderRepo extends Context.Service<
 
           // The order: an existing open one of this customer, or a new one.
           let orderNo: number;
+          let orderDeliveryAddressId: number | null;
           if (input.orderNo !== undefined) {
             const order = yield* lockOrder(input.orderNo);
             yield* requireOpenOrder(order);
@@ -707,8 +720,10 @@ export class SalesOrderRepo extends Context.Service<
               });
             }
             orderNo = order.orderNo;
+            orderDeliveryAddressId = order.deliveryAddressId;
           } else {
             const deliveryAddressId = input.deliveryAddressId ?? spec.deliveryAddressId;
+            orderDeliveryAddressId = deliveryAddressId;
             if (input.deliveryAddressId !== undefined) {
               yield* checkDeliveryAddress(input.deliveryAddressId, customer.code);
             }
@@ -756,7 +771,13 @@ export class SalesOrderRepo extends Context.Service<
               : null;
           const fromBands =
             input.price === undefined && fromBreak === null
-              ? yield* bandPrice(customer.code, partId, input.quantity, asOf)
+              ? yield* bandPrice(
+                  customer.code,
+                  partId,
+                  input.quantity,
+                  asOf,
+                  orderDeliveryAddressId,
+                )
               : null;
           const priced: Pricing | null =
             input.price !== undefined
@@ -786,6 +807,7 @@ export class SalesOrderRepo extends Context.Service<
           const prices = yield* sql`
             SELECT id FROM customer_prices
             WHERE customer_code = ${customer.code} AND part_id = ${partId}
+              AND delivery_address_id IS NULL
           `.pipe(Effect.flatMap(decodeIds), Effect.orDie);
           if (prices.length === 0) {
             // Priced from the break before an approved increase takes effect: the price list
@@ -907,7 +929,13 @@ export class SalesOrderRepo extends Context.Service<
           const asOf = yield* orderDateOf(order.orderNo);
           const fromBands =
             input.price === undefined
-              ? yield* bandPrice(order.customerCode, part.id, input.quantity, asOf)
+              ? yield* bandPrice(
+                  order.customerCode,
+                  part.id,
+                  input.quantity,
+                  asOf,
+                  order.deliveryAddressId,
+                )
               : null;
           const priced: Pricing | null =
             input.price !== undefined
@@ -1026,6 +1054,18 @@ export class SalesOrderRepo extends Context.Service<
             return yield* new ValidationFailed({
               message: `quantity cannot go below the ${current.despatchedQty} despatched`,
             });
+          }
+          if (input.quantity !== undefined) {
+            // A call-off schedule calls off the line's quantity; it cannot drop below it.
+            const [scheduled] = yield* sql`
+              SELECT sum(quantity)::float8 AS value FROM sales_order_call_offs
+              WHERE sales_order_line_id = ${current.id}
+            `.pipe(Effect.flatMap(decodeNumbers), Effect.orDie);
+            if (scheduled?.value != null && input.quantity < scheduled.value) {
+              return yield* new ValidationFailed({
+                message: `quantity cannot go below the ${scheduled.value} in its call-off schedule`,
+              });
+            }
           }
           const patch: Record<string, unknown> = {};
           if (input.quantity !== undefined) {
