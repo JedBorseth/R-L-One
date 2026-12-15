@@ -1,18 +1,12 @@
 import { useAtomSet } from "@effect/atom-react";
-import {
-  type Code,
-  RowId,
-  type StocktakeCount,
-  type StocktakeImportRow,
-  type StocktakeScope,
-} from "@rl-one/domain";
+import { RowId, type StocktakeCount, type StocktakeScope } from "@rl-one/domain";
 import * as Exit from "effect/Exit";
 import * as Schema from "effect/Schema";
 import { Trash2Icon } from "lucide-react";
 import { toast } from "sonner";
 import { RecordNotFound } from "@/components/app/page";
+import { ConfirmButton } from "@/components/confirm";
 import { type Column, DataTable } from "@/components/data-table";
-import { Button } from "@/components/ui/button";
 import { dateTime, qty } from "@/lib/format";
 import { deleteCountAtom, stocktakeKey } from "@/rpc/stocktakes";
 import { mutationErrorMessage } from "./rpc-errors";
@@ -48,10 +42,13 @@ export function CountsTable({
   counts,
   canDelete,
   empty = "No counts yet.",
+  touch = false,
 }: {
   readonly counts: ReadonlyArray<StocktakeCount>;
   readonly canDelete: boolean;
   readonly empty?: string;
+  /** Larger delete targets, for the handheld count page. */
+  readonly touch?: boolean;
 }) {
   const remove = useAtomSet(deleteCountAtom, { mode: "promiseExit" });
   const columns: ReadonlyArray<Column<StocktakeCount>> = [
@@ -66,22 +63,30 @@ export function CountsTable({
           {
             header: "",
             cell: (c: StocktakeCount) => (
-              <Button
+              <ConfirmButton
                 variant="ghost"
                 size="icon"
+                className={touch ? "size-11" : undefined}
                 aria-label={`Delete count of ${qty(c.quantity)} × ${c.partNo}`}
-                onClick={async () => {
+                title={`Delete this count of ${qty(c.quantity)} × ${c.partNo}?`}
+                description={`Counted at ${c.locationCode} on ${dateTime(c.countedAt)}. The line goes back to its other counts, or to not counted.`}
+                confirmLabel="Delete count"
+                cancelLabel="Keep it"
+                failureMessage={(exit) =>
+                  Exit.isFailure(exit) ? mutationErrorMessage(exit.cause) : null
+                }
+                onConfirm={async () => {
                   const exit = await remove({
                     payload: { id: c.id },
                     reactivityKeys: [stocktakeKey],
                   });
                   if (Exit.isSuccess(exit))
                     toast.success(`Count of ${qty(c.quantity)} × ${c.partNo} deleted`);
-                  else toast.error(mutationErrorMessage(exit.cause));
+                  return exit;
                 }}
               >
                 <Trash2Icon />
-              </Button>
+              </ConfirmButton>
             ),
           },
         ]
@@ -90,26 +95,4 @@ export function CountsTable({
   return <DataTable rows={counts} columns={columns} rowKey={(c) => c.id} empty={empty} />;
 }
 
-/**
- * Rows of "code,quantity[,location]" (comma, tab or semicolon separated), e.g. from a
- * scanner that stores counts and exports them. A header row is skipped.
- */
-export const parseCountRows = (input: string): ReadonlyArray<StocktakeImportRow> =>
-  input
-    .split(/\r?\n/)
-    .map((line) => line.trim())
-    .filter((line) => line !== "")
-    .flatMap((line) => {
-      const [code = "", quantity = "", location = ""] = line
-        .split(/[,\t;]/)
-        .map((cell) => cell.trim().replace(/^"|"$/g, ""));
-      const value = Number(quantity);
-      if (code === "" || quantity === "" || !Number.isFinite(value) || value < 0) return [];
-      return [
-        {
-          code,
-          quantity: value,
-          ...(location ? { locationCode: location as typeof Code.Type } : {}),
-        },
-      ];
-    });
+export { parseCountRows } from "./count-rows";

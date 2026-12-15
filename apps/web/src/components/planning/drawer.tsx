@@ -10,6 +10,7 @@ import {
   UsersIcon,
 } from "lucide-react";
 import { useMemo, useState } from "react";
+import { ConfirmButton } from "@/components/confirm";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
@@ -20,7 +21,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { formatDayMonth, initials } from "@/lib/format";
+import { addDays, formatDayMonth, initials } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { operatorName } from "./crew";
 import type { DragData, DropData } from "./dnd";
@@ -59,11 +60,11 @@ export function PlanningDrawer({
   /** The user can drag operators onto machines (`setMachineCrew`). */
   readonly canCrew: boolean;
   /** Null when the user can't copy a week's crew (`copyWeekCrew`). */
-  readonly onCopyCrew: (() => void) | null;
+  readonly onCopyCrew: (() => Promise<void>) | null;
   readonly crewBusy: boolean;
   readonly suggestions: ReadonlyArray<PlanSuggestion>;
   /** Null when the user can't plan on suggestions (`acceptPlanSuggestions`). */
-  readonly onAcceptSuggestions: ((operationIds: ReadonlyArray<number>) => void) | null;
+  readonly onAcceptSuggestions: ((operationIds: ReadonlyArray<number>) => Promise<void>) | null;
   readonly accepting: boolean;
 }) {
   const [tab, setTab] = useState<"unscheduled" | "crew">("unscheduled");
@@ -139,7 +140,7 @@ function Unscheduled({
   readonly byCode: ReadonlyMap<string, Machine>;
   readonly canMove: boolean;
   readonly suggestions: ReadonlyArray<PlanSuggestion>;
-  readonly onAccept: ((operationIds: ReadonlyArray<number>) => void) | null;
+  readonly onAccept: ((operationIds: ReadonlyArray<number>) => Promise<void>) | null;
   readonly accepting: boolean;
 }) {
   const suggested = useMemo(
@@ -227,25 +228,19 @@ function Unscheduled({
             )}
           </span>
           {onAccept && (
-            <Button
+            <ConfirmButton
               size="sm"
               variant="outline"
               className="h-7 text-xs"
               disabled={accepting}
-              onClick={() => {
-                const n = visibleSuggestions.length;
-                if (
-                  window.confirm(
-                    `Plan ${n} operation${n === 1 ? "" : "s"} on their suggested days?`,
-                  )
-                ) {
-                  onAccept(visibleSuggestions.map((s) => s.operationId));
-                }
-              }}
+              destructive={false}
+              title={`Plan ${visibleSuggestions.length} operation${visibleSuggestions.length === 1 ? "" : "s"} on their suggested days?`}
+              confirmLabel="Plan all"
+              onConfirm={() => onAccept(visibleSuggestions.map((s) => s.operationId))}
             >
               <CalendarCheckIcon />
               Plan all suggested
-            </Button>
+            </ConfirmButton>
           )}
         </div>
       )}
@@ -408,7 +403,7 @@ function CrewList({
   readonly operators: ReadonlyArray<ReferenceCode>;
   readonly weekOf: string;
   readonly canCrew: boolean;
-  readonly onCopyCrew: (() => void) | null;
+  readonly onCopyCrew: (() => Promise<void>) | null;
   readonly busy: boolean;
 }) {
   const machinesOf = new Map<string, Array<string>>();
@@ -428,16 +423,19 @@ function CrewList({
           {canCrew ? " · drag a name onto a machine" : ""}
         </span>
         {onCopyCrew && (
-          <Button
+          <ConfirmButton
             variant="outline"
             size="sm"
             className="h-7 text-xs"
             disabled={busy}
-            onClick={onCopyCrew}
+            skip={crew.length === 0}
+            title={`Replace this week's crew with the week of ${formatDayMonth(addDays(weekOf, -7))}?`}
+            confirmLabel="Replace crew"
+            onConfirm={onCopyCrew}
           >
             <CopyIcon />
             Copy last week
-          </Button>
+          </ConfirmButton>
         )}
       </div>
       <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-4 pb-4">

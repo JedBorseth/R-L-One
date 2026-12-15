@@ -219,14 +219,7 @@ export function PlanningWorkspace({
   };
 
   const copyLastWeek = async () => {
-    if (
-      crew.length > 0 &&
-      !window.confirm(
-        `Replace this week's crew with the week of ${formatDayMonth(addDays(weekOf, -7))}?`,
-      )
-    ) {
-      return;
-    }
+    // The drawer's button asks first when there is a crew to replace.
     setCrewBusy(true);
     const exit = await copyCrew({
       payload: { fromWeek: addDays(weekOf, -7) as IsoDate, toWeek: weekOf as IsoDate },
@@ -454,12 +447,10 @@ export function PlanningWorkspace({
                 weekOf={weekOf}
                 canMove={canMove}
                 canCrew={canCrew}
-                onCopyCrew={canCall("copyWeekCrew") ? () => void copyLastWeek() : null}
+                onCopyCrew={canCall("copyWeekCrew") ? copyLastWeek : null}
                 crewBusy={crewBusy}
                 suggestions={suggestions}
-                onAcceptSuggestions={
-                  canCall("acceptPlanSuggestions") ? (ids) => void acceptSuggested(ids) : null
-                }
+                onAcceptSuggestions={canCall("acceptPlanSuggestions") ? acceptSuggested : null}
                 accepting={accepting}
               />
             )}

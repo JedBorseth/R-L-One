@@ -1,0 +1,253 @@
+import { type APIRequestContext, expect, test } from "@playwright/test";
+import { STAFF_STATE } from "./auth.ts";
+import { newJob, rpc, stubPrint } from "./print-helpers.ts";
+import { newTaxCode } from "./quotes-helpers.ts";
+
+test.use({ storageState: STAFF_STATE });
+test.describe.configure({ timeout: 120_000 });
+
+/**
+ * Putting a shipment and its invoice right: cancelling a despatch, the order's charges,
+ * correcting a pending invoice, each invoice line's order and PO, and RL Packaging's own
+ * details on the printed documents. Every record is a made-up ZZ one.
+ */
+
+interface Despatchable {
+  readonly salesOrderLineId: number;
+  readonly orderNo: number;
+  readonly outstanding: number;
+}
+
+const despatchable = (request: APIRequestContext, customerCode: string) =>
+  rpc<ReadonlyArray<Despatchable>>(request, "listDespatchableLines", {
+    customerCode,
+    includeWithoutStock: true,
+  });
+
+/** A job's stock booked and part of it shipped; returns the despatch and the order line. */
+async function shipped(request: APIRequestContext, quantity: number) {
+  const job = await newJob(request);
+  // Zero-rated: an invoice is not issued without a tax code, and these totals carry no tax.
+  const tax = await newTaxCode(request, 0);
+  await rpc(request, "updateCustomer", { code: job.code, taxCode: tax.code });
+  await rpc(request, "bookToStock", { woNo: job.woNo, quantity: 1000 });
+  const [line] = await despatchable(request, job.code);
+  if (!line) throw new Error("the job's order line is not ready to ship");
+  const despatch = await rpc<{ despatchNo: number }>(request, "createDespatch", {
+    customerCode: job.code,
+    lines: [{ salesOrderLineId: line.salesOrderLineId, quantity }],
+  });
+  return { ...job, line, despatchNo: despatch.despatchNo };
+}
+
+test("cancels a despatch: stock back, line reopened, its pending invoice void", async ({
+  page,
+  request,
+}) => {
+  const { code, despatchNo } = await shipped(request, 600);
+  expect((await despatchable(request, code))[0]?.outstanding).toBe(400);
+
+  await page.goto(`/despatches/${despatchNo}`);
+  await page.getByRole("button", { name: "Cancel despatch" }).click();
+  const dialog = page.getByRole("dialog", { name: `Cancel despatch ${despatchNo}?` });
+  await expect(dialog).toContainText(`Invoice ${despatchNo}, not issued yet, is voided with it`);
+  await expect(dialog).toContainText("The order lines reopen");
+  // A reason is required.
+  await dialog.getByRole("button", { name: "Cancel despatch" }).click();
+  await expect(dialog.getByRole("alert")).toContainText("Say why");
+  await dialog.getByLabel("Reason").fill("ZZ truck did not come");
+  await dialog.getByRole("button", { name: "Cancel despatch" }).click();
+  await expect(dialog).toBeHidden();
+
+  await expect(page.getByRole("heading", { level: 1 })).toContainText(/Cancelled/i);
+  await expect(page.getByText("Cancelled: ZZ truck did not come")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Cancel despatch" })).toHaveCount(0);
+  await expect(page.getByRole("link", { name: "Print despatch note" })).toHaveCount(0);
+  // The 600 can ship again, and the invoice is void.
+  expect((await despatchable(request, code))[0]?.outstanding).toBe(1000);
+  const invoice = await rpc<{ status: string }>(request, "getInvoice", { invoiceNo: despatchNo });
+  expect(invoice.status).toBe("void");
+});
+
+test("explains that a despatch whose invoice is issued stands, and points to a credit note", async ({
+  page,
+  request,
+}) => {
+  const { despatchNo } = await shipped(request, 200);
+  await rpc(request, "issueInvoices", { invoiceNos: [despatchNo] });
+
+  await page.goto(`/despatches/${despatchNo}`);
+  await page.getByRole("button", { name: "Cancel despatch" }).click();
+  const dialog = page.getByRole("dialog", { name: `Cancel despatch ${despatchNo}?` });
+  await expect(dialog).toContainText("has been issued, so the despatch stands");
+  await expect(dialog).toContainText("Raise a credit note on the invoice");
+  await expect(dialog.getByRole("link", { name: String(despatchNo) })).toBeVisible();
+  await expect(dialog.getByRole("button", { name: "Cancel despatch" })).toHaveCount(0);
+  await dialog.getByRole("button", { name: "Back", exact: true }).click();
+  await expect(dialog).toBeHidden();
+});
+
+test("adds and corrects an order's charges without adding a line", async ({ page, request }) => {
+  const { woNo } = await newJob(request);
+  const orderNo = Math.floor(woNo / 100);
+  await page.goto(`/orders/${orderNo}`);
+  // A cold dev server compiles the order page on first load.
+  await expect(page.getByRole("heading", { name: "Charges", exact: true })).toBeVisible({
+    timeout: 30_000,
+  });
+  const panel = page.locator("section").filter({
+    has: page.getByRole("heading", { name: "Charges", exact: true }),
+  });
+  await expect(panel).toContainText("No extra charges.");
+
+  await panel.getByRole("button", { name: "Edit charges" }).click();
+  let dialog = page.getByRole("dialog", { name: `Charges on order ${orderNo}` });
+  await dialog.getByRole("button", { name: "Add charge" }).click();
+  await dialog.getByLabel("Charge 1 description").fill("ZZ print plates");
+  await dialog.getByRole("button", { name: "Save charges" }).click();
+  await expect(dialog.getByRole("alert")).toContainText('Enter the value of "ZZ print plates"');
+  await dialog.getByLabel("Charge 1 value").fill("120");
+  await dialog.getByRole("button", { name: "Add charge" }).click();
+  await dialog.getByLabel("Charge 2 description").fill("ZZ pallets");
+  await dialog.getByLabel("Charge 2 value").fill("15");
+  await dialog.getByLabel("Charge 2 every despatch").check();
+  await dialog.getByRole("button", { name: "Save charges" }).click();
+  await expect(dialog).toBeHidden();
+  await expect(panel).toContainText("ZZ print plates");
+  await expect(panel).toContainText("$120.00");
+  await expect(panel.getByRole("listitem").filter({ hasText: "ZZ pallets" })).toContainText(
+    "Every despatch",
+  );
+
+  // Correct the plates and drop the pallets.
+  await panel.getByRole("button", { name: "Edit charges" }).click();
+  dialog = page.getByRole("dialog", { name: `Charges on order ${orderNo}` });
+  await dialog.getByLabel("Charge 1 value").fill("135.5");
+  await dialog.getByRole("button", { name: "Remove charge 2" }).click();
+  await dialog.getByRole("button", { name: "Save charges" }).click();
+  await expect(dialog).toBeHidden();
+  await expect(panel).toContainText("$135.50");
+  await expect(panel).not.toContainText("ZZ pallets");
+});
+
+test("corrects a pending invoice's price, tax code, PO and notes, until it is issued", async ({
+  page,
+  request,
+}) => {
+  const { despatchNo } = await shipped(request, 200);
+  const before = await rpc<{ total: number; lines: ReadonlyArray<{ taxCode: string | null }> }>(
+    request,
+    "getInvoice",
+    { invoiceNo: despatchNo },
+  );
+  expect(before.total).toBe(300);
+
+  await page.goto(`/invoices/${despatchNo}`);
+  await page.getByRole("button", { name: "Edit", exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: `Edit invoice ${despatchNo}` });
+  await dialog.getByLabel("Price, line 1").fill("1.25");
+  await expect(dialog.getByTestId("edit-invoice-total")).toContainText("$250.00");
+  await dialog.getByLabel("PO, line 1").fill("ZZ-PO-LINE");
+  await dialog.getByLabel("Customer PO").fill("ZZ-PO-HEAD");
+  await dialog.getByLabel("Notes").fill("ZZ price agreed by phone");
+  await dialog.getByRole("button", { name: "Save invoice" }).click();
+  await expect(dialog).toBeHidden();
+
+  await expect(page.getByText("ZZ price agreed by phone")).toBeVisible();
+  const row = page.getByRole("row").filter({ hasText: "ZZ-PO-LINE" });
+  await expect(row).toContainText("250.00");
+  await expect(page.getByText("ZZ-PO-HEAD")).toBeVisible();
+
+  // Issued, it is corrected with a credit note instead.
+  await rpc(request, "issueInvoices", { invoiceNos: [despatchNo] });
+  await page.reload();
+  await expect(page.getByRole("button", { name: "Raise credit note" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Edit", exact: true })).toHaveCount(0);
+});
+
+test("prints each line's order and PO on a despatch of two orders, the due date and where to pay", async ({
+  page,
+  request,
+}) => {
+  const job = await newJob(request);
+  await rpc(request, "updateCustomer", { code: job.code, paymentTerms: "Net 30" });
+  const second = await rpc<{ order: { orderNo: number }; line: { worksOrderNo: number } }>(
+    request,
+    "createOrderFromSpec",
+    { specNo: job.specNo, quantity: 500, price: 1.5, dueOn: "2027-01-08", customerPo: "ZZ-PO-TWO" },
+  );
+  await rpc(request, "bookToStock", { woNo: job.woNo, quantity: 300 });
+  await rpc(request, "bookToStock", { woNo: second.line.worksOrderNo, quantity: 200 });
+  const lines = await despatchable(request, job.code);
+  expect(lines).toHaveLength(2);
+  const { despatchNo } = await rpc<{ despatchNo: number }>(request, "createDespatch", {
+    customerCode: job.code,
+    lines: lines.map((l) => ({
+      salesOrderLineId: l.salesOrderLineId,
+      quantity: l.orderNo === second.order.orderNo ? 200 : 300,
+    })),
+  });
+
+  // How to pay, from Setup > Company.
+  const instructions = `ZZ cheques payable to RL Packaging, ref ${job.code}`;
+  await page.goto("/setup/company");
+  await page.getByLabel("How to pay").fill(instructions);
+  await page.getByRole("button", { name: "Save company details" }).click();
+  await expect(page.getByText("Company details saved")).toBeVisible();
+  const company = { name: await page.getByLabel("Company name").inputValue() };
+
+  // On screen: each line with its order and PO.
+  await page.goto(`/invoices/${despatchNo}`);
+  await expect(page.getByText("Several: see the lines")).toBeVisible();
+  await expect(page.getByRole("row").filter({ hasText: `PO-${job.code}` })).toContainText(
+    String(Math.floor(job.woNo / 100)),
+  );
+  await expect(page.getByRole("row").filter({ hasText: "ZZ-PO-TWO" })).toContainText(
+    String(second.order.orderNo),
+  );
+
+  await stubPrint(page);
+  await page.goto(`/invoices/${despatchNo}/print`);
+  const doc = page.getByRole("article", { name: `Invoice ${despatchNo}` });
+  const refs = doc.getByTestId("line-ref");
+  await expect(refs.filter({ hasText: `Our order ${Math.floor(job.woNo / 100)}` })).toContainText(
+    `Your PO PO-${job.code}`,
+  );
+  await expect(refs.filter({ hasText: `Our order ${second.order.orderNo}` })).toContainText(
+    "Your PO ZZ-PO-TWO",
+  );
+  await expect(doc).not.toContainText("Your PO ZZ-PO-TWO · Our order");
+  await expect(doc).toContainText("Due");
+  const remit = doc.getByTestId("remit-to");
+  await expect(remit).toContainText(company.name);
+  await expect(remit).toContainText(instructions);
+  await expect(remit).toContainText(/Payment due by .+, quoting invoice/);
+
+  // The despatch note says where the goods came from.
+  await page.goto(`/despatches/${despatchNo}/print`);
+  const note = page.getByRole("article", { name: `Despatch note ${despatchNo}` });
+  await expect(note.getByTestId("shipped-from")).toContainText(company.name);
+});
+
+test("warns before despatching to an account put on stop after the list loaded", async ({
+  page,
+  request,
+}) => {
+  const job = await newJob(request);
+  await rpc(request, "bookToStock", { woNo: job.woNo, quantity: 100 });
+
+  await page.goto("/despatch");
+  const search = page.getByPlaceholder("Search lines…");
+  await expect(search).toBeVisible({ timeout: 30_000 });
+  await search.fill(job.code);
+  const box = page.getByRole("checkbox", { name: /Select line/ }).first();
+  await box.check();
+  // The list does not let an on-stop line be ticked (queues.spec.ts); the dialog reads the
+  // account again when it opens, for one put on stop since the list loaded.
+  await rpc(request, "updateCustomer", { code: job.code, creditStatus: "on_stop" });
+  await page.getByRole("button", { name: "Create despatch…" }).click();
+  const dialog = page.getByRole("dialog", { name: "Create despatch note" });
+  await expect(dialog.getByRole("alert").first()).toContainText("is on stop");
+  await expect(dialog.getByRole("button", { name: "Despatch and invoice" })).toBeDisabled();
+  await dialog.getByRole("button", { name: "Cancel" }).click();
+});
