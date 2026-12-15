@@ -1,7 +1,7 @@
 import { useAtomValue } from "@effect/atom-react";
 import { type IsoDate, type PurchaseOrderBookLine, PurchaseOrderType } from "@rl-one/domain";
 import { purchaseOrderCategories, purchaseOrderTypes } from "@rl-one/domain/literals";
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, Link } from "@tanstack/react-router";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { DownloadIcon } from "lucide-react";
 import { type Column, DataTable } from "@/components/data-table";
@@ -133,6 +133,39 @@ const costColumns = (canEdit: boolean): ReadonlyArray<Column<PurchaseOrderBookLi
     numeric: true,
   },
   { header: "Received value", cell: (l) => money(l.receivedValue), numeric: true },
+  { header: "Invoiced value", cell: (l) => money(l.invoicedValue), numeric: true },
+];
+
+/**
+ * The supplier invoices matched to the line (OrderlineBOX `InvNo`, `PCKt008a`), linked for
+ * staff who may open them, and "Inv Comp".
+ */
+const invoiceColumns = (showCosts: boolean): ReadonlyArray<Column<PurchaseOrderBookLine>> => [
+  {
+    header: "Supplier invoice",
+    cell: (l) =>
+      l.invoices.length === 0 ? (
+        "—"
+      ) : (
+        <span className="space-x-1">
+          {l.invoices.map((invoice) =>
+            showCosts ? (
+              <Link
+                key={invoice.id}
+                to="/supplier-invoices/$id"
+                params={{ id: String(invoice.id) }}
+                className="hover:underline"
+              >
+                {invoice.invoiceNo}
+              </Link>
+            ) : (
+              <span key={invoice.id}>{invoice.invoiceNo}</span>
+            ),
+          )}
+        </span>
+      ),
+  },
+  { header: "Inv comp", cell: (l) => (l.invoiceComplete ? "Yes" : "") },
 ];
 
 /** The order book's columns: values only for staff who see costs; entries for editors. */
@@ -142,6 +175,7 @@ const columnsFor = (
 ): ReadonlyArray<Column<PurchaseOrderBookLine>> => [
   ...baseColumns,
   ...(showCosts ? costColumns(canEdit) : []),
+  ...invoiceColumns(showCosts),
   { header: "Ack", cell: (l) => <AcknowledgedToggle line={l} canEdit={canEdit} /> },
   statusColumn,
 ];
@@ -171,7 +205,10 @@ const orderBookCsv = (rows: ReadonlyArray<PurchaseOrderBookLine>, showCosts: boo
       "Unit",
       "Received",
       "Outstanding",
-      ...(showCosts ? ["Value", "Expected value", "Received value"] : []),
+      ...(showCosts ? ["Value", "Expected value", "Received value", "Invoiced value"] : []),
+      "Supplier invoices",
+      "Invoiced quantity",
+      "Invoice complete",
       "Acknowledged",
       "Status",
     ],
@@ -197,7 +234,10 @@ const orderBookCsv = (rows: ReadonlyArray<PurchaseOrderBookLine>, showCosts: boo
       l.unitCode,
       l.receivedQty,
       l.outstandingQty,
-      ...(showCosts ? [l.value, l.expectedValue, l.receivedValue] : []),
+      ...(showCosts ? [l.value, l.expectedValue, l.receivedValue, l.invoicedValue] : []),
+      l.invoices.map((invoice) => invoice.invoiceNo).join(" "),
+      l.invoicedQty,
+      l.invoiceComplete ? "Yes" : "No",
       l.acknowledgedAt ? "Yes" : "No",
       l.status,
     ]),

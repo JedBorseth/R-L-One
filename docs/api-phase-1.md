@@ -265,6 +265,30 @@ Old programs: `POPt001`, `PCKt005`, `PCKt016`, `PCKt018`, `PCKt006`, `PCKt008`, 
 | `listKitPartProposals` | Bought-in components open kit jobs are short of, less what is used, held or on order for the kit, each with a proposed PO line (the kit spec's supplier, at that supplier's price on file, else the kit spec's cost). |
 | `raiseKitPartPurchaseOrders` | The kit part lines a buyer confirmed, as one bought-in PO per supplier (bought-in specs apart from other parts) with each line for its kit job, so goods-in holds the parts for the kit. |
 
+### Supplier returns and invoices: `SupplierReturnRpcs`, `PurchaseInvoiceRpcs`
+
+Old programs: `PCKt001err` (Return), `PCKp062`, `PCKt017` (with `PCKt017d`, `PCKt017s`),
+`PCKt008a`, `PCKp066`.
+
+Supplier invoices are matched in RL One as OrderlineBOX does; nothing is sent to an accounting
+system. Whether matching finally happens here or in QuickBooks Online is open (go-live
+questionnaire A5); `markPurchaseInvoicesPosted` records the hand-off, as `markInvoicesPosted`
+does for sales invoices. Every invoice RPC needs `costs.view` too.
+
+| RPC | What |
+| --- | --- |
+| `returnToSupplier` | Send goods back from a receipt line, with a reason, in one transaction: the quantity comes off the receipt's pallets (free ones first) and off the PO line's received quantity, unless the goods are kept in stock for a credit ("Retain Stock"). The line reopens when the supplier is to send them again; otherwise it keeps its state and a follow-up asks for credit. Refused on a cancelled receipt, beyond what is left of the line or what is not on a supplier invoice, when the stock is no longer on its pallets, and on lines that pay for outwork or a back-to-back job (cancel the receipt). A receipt with returns can no longer be cancelled. |
+| `listSupplierReturns` | Returns by supplier, receipt, PO and date (`PCKp062`), with their value at the PO price (blanked without `costs.view`). |
+| `listUnallocatedReceipts` | Receipt lines with a quantity no supplier invoice covers (received less returned out of stock, less matched), with its value at the PO price in the PO's and the home currency, optionally as at a day (`PCKp066`, the goods-received-not-invoiced accrual). |
+| `allocatePurchaseInvoice` | Match a supplier's invoice (number, internal ref, dates) to receipt lines of that supplier and currency: all that is unmatched or part of it (a split), at the PO price or the invoiced value, which needs `acceptVariance` when it differs; charges with no receipt (delivery). The same invoice number again adds to the entered invoice. |
+| `removePurchaseInvoiceLine` | Clear a receipt or charge from an entered invoice; the last line takes the invoice with it. |
+| `listPurchaseInvoices`, `getPurchaseInvoice` | Invoices by supplier, status, date, number and the PO or PO line they bill (`PCKt008a`); one with its lines and each line's variance from the PO price. |
+| `markPurchaseInvoicesPosted` | Accounting has keyed the invoices, with its reference: they no longer change. |
+
+`listPurchaseOrderLines` carries each line's supplier invoices, invoiced quantity and value,
+and "Inv Comp" (complete, and everything received is invoiced). A receipt on a supplier invoice
+cannot be cancelled until it is cleared from the invoice.
+
 ### Outwork: `OutworkRpcs`
 
 Work a supplier does for us: one step of a job's route, or an order line's whole item
@@ -614,9 +638,10 @@ the functional specs, or depends on something Phase 1 lays down.
 
 **Purchasing and stock**
 
-- **Supplier invoice matching and posting** (`PCKt017`, `SAGEpops001`, `PCKp066`).
-- **Supplier returns and GRN reversal** (`PCKt001err`, `PCKt006` delete), **PO approval and
-  locking** (`PCKs016`), **PO progress chasing**, **collection trips**.
+- **Posting supplier invoices to accounting** (`SAGEpops001`). Matching them to receipts
+  (`PCKt017`, `PCKp066`) and supplier returns (`PCKt001err`, `PCKp062`) are built
+  (`PurchaseInvoiceRpcs`, `SupplierReturnRpcs`); GRN reversal is `cancelGoodsReceipt`.
+- **PO approval and locking** (`PCKs016`), **PO progress chasing**, **collection trips**.
 - **Multi-warehouse and customer location stock** (`PCKt019`, `PCKp048`, `PCKp078`), barcode
   label ids.
 

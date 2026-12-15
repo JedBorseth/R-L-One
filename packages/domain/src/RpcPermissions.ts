@@ -302,6 +302,18 @@ export const RPC_PERMISSIONS: { readonly [Name in RpcName]: RpcPermission } = {
   listGoodsReceipts: "purchasing.view",
   getGoodsReceipt: "purchasing.view",
   cancelGoodsReceipt: "purchasing.edit",
+  // Supplier returns (PCKt001err, report PCKp062): values are blanked without `costs.view`.
+  returnToSupplier: "purchasing.edit",
+  listSupplierReturns: "purchasing.view",
+  // Supplier invoice matching (PCKt017, report PCKp066): every value is a cost, so the
+  // handlers also need `costs.view`. Accounting marks an invoice posted once it is keyed, as
+  // for sales invoices.
+  listUnallocatedReceipts: "purchasing.view",
+  allocatePurchaseInvoice: "purchasing.edit",
+  removePurchaseInvoiceLine: "purchasing.edit",
+  listPurchaseInvoices: "purchasing.view",
+  getPurchaseInvoice: "purchasing.view",
+  markPurchaseInvoicesPosted: "invoices.issue",
   // Roll needs carry the quoted $ per ton, a cost.
   rollNeeds: "costs.view",
   raiseRollPurchaseOrder: "purchasing.edit",

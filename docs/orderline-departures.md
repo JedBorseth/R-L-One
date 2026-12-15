@@ -1807,6 +1807,26 @@ changes to the sales line's quantity carried to the PO line.
   costed at the PO price times the exchange rate held on the PO; a PO with no rate is costed
   unconverted. Whether RL Packaging buys in US dollars at all is still an open question.
 
+## Supplier invoice numbers come from matching
+
+**OrderlineBOX** has staff type a supplier invoice number (`InvNo`) on a PO order book row
+(`PCKt008`), apart from matching the supplier's invoice to receipts on Allocate PO Invoice
+(`PCKt017`).
+
+**RL One** records the number once, when the invoice is matched to receipts on Supplier
+invoices. The order book shows each line's invoices (linked), what they billed and "Inv comp",
+worked out from the matching. A receipt on an invoice cannot be cancelled, and goods on an
+invoice cannot be returned out of stock, until they are cleared from the invoice; goods kept in
+stock can still be returned for a credit. A return reopens the PO line only when the supplier is
+to send the goods again; otherwise the line keeps its state and a follow-up asks for credit.
+Returns on lines that pay for outwork or a back-to-back job are refused: cancel the receipt.
+
+Why: a number typed in two places drifts apart, and a receipt that is billed or partly sent
+back can no longer be undone as if it never happened. OrderlineBOX's effect of a return on the
+outstanding PO quantity is unknown (docs/functional/03-purchasing-inventory.md section 2.11), so
+the buyer says which applies. Migration `20270101030000_supplier_returns_and_invoices.sql`,
+`apps/server/src/purchasing/PurchaseInvoices.ts` and `SupplierReturns.ts`.
+
 ## Looked at and kept
 
 - **Despatch note number = invoice number.** One number for both is unusual, but accounting
@@ -1847,5 +1867,9 @@ the one the estimator enters. Migration `20261230050000_spec_packing_and_charge_
   accounting (left for later in [api-phase-1.md](api-phase-1.md)).
 - **Planning timestamps.** Operations are planned by day, as in OrderlineBOX. Planning by
   time of day belongs with the scheduler (left for later).
+- **Where supplier invoices are matched** (go-live questionnaire A5). RL One matches them to
+  receipts as OrderlineBOX does and records when accounting has keyed one
+  (`markPurchaseInvoicesPosted`); it sends nothing to QuickBooks Online, and records no tax or
+  supplier credit notes on them, until the owner decides where matching belongs.
 - **Province to tax code.** A delivery address can name its tax code; choosing it from the
   region automatically needs the owner's tax table.
