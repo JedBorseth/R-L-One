@@ -184,7 +184,7 @@ pressing it again enters the order without it.
 
 Why: an order entered without the customer's PO leaves the invoice without one, and some
 customers reject those (quote-to-invoice gap 2.7). Migration
-`20261224030000_customer_po_required.sql`.
+`20261228030000_customer_po_required.sql`.
 
 ## Contact log
 
