@@ -139,6 +139,7 @@ Old programs: `PCKt001` and its sub-screens (`a`, `d`, `dr`, `dcp`, `f`, `x`, `d
 | `setToolLocation` | Where a cutting die or print plate is kept, by its reference on the spec, in the tooling register; shown on every spec using it and printed on the job sheet. Any spec status. |
 | `listSpecSamples`, `createSpecSample`, `updateSpecSample`, `replySpecSample` | Sample requests (changed until the customer replies) and replies. |
 | `listCustomerPrices`, `setCustomerPriceBands`, `listCustomerPriceHistory` | Per-customer price bands for a part, with a reasoned history. A list can name one of the customer's delivery addresses: a deliver-to price (`PCKt001dd`), which orders delivered there use before the default list. |
+| `getDeliverToPricing`, `approveDeliverToPrices` | Margins on a deliver-to price list (`PCKt015a`): each band's price with the item's cost at that quantity (needs `costs.view`) and the cost it was last approved at; approving saves the prices, the costs and who approved them. |
 
 ### Sales orders: `SalesOrderRpcs`
 
@@ -298,7 +299,8 @@ ordinary booking through `bookProduction`'s service, so the booking rules apply.
 
 ### Stock: `StockRpcs`
 
-Old programs: `PCKp046`, `PCKt001s`, `STKw002`, `PCKt010`, `PCKt012`, `PCKm007`.
+Old programs: `PCKp046`, `PCKt001s`, `STKw002`, `PCKt010`, `PCKt012`, `PCKm007`, `PCKp048`,
+`PCKp078`, `PCKt019`.
 
 | RPC | What |
 | --- | --- |
@@ -313,6 +315,14 @@ Old programs: `PCKp046`, `PCKt001s`, `STKw002`, `PCKt010`, `PCKt012`, `PCKm007`.
 | `stockValuation` | Quantity and value per part as at a date. |
 | `minimumStockList` | Parts against their minimum and re-order level: all with one, or physical, free + on order, or free + on order − open requirements below the minimum or at or below the re-order level, flagged to re-order; by part range and style (`PCKp042`). |
 | `locationStock` | Location Stock (`PCKp046`): each part's physical, allocated and free stock per location, finished or material. |
+| `customerLocationStock` | Customer Location Stock (`PCKp048`): customers' finished stock per part and location, with the customer's sales area; by customer, area range, location range, or only at customer locations. |
+| `locatedStock` | Located Stock (`PCKp078`): stock per warehouse and location bin, finished or material, customer locations marked. |
+| `transferCustomerLocationStock` | Transfer Customer Location Stock (`PCKt019`): move a customer's finished stock between locations, to and from its customer locations, all lines or none. |
+
+A customer location is a stock location (`location` code) whose attributes name a customer: a
+site of the customer's own where RL keeps that customer's finished stock. How it counts for
+despatch, invoicing and the valuation is in [orderline-departures.md](orderline-departures.md),
+"Customer locations are RL's stock at the customer".
 
 ### Stocktakes: `StocktakeRpcs`
 
@@ -538,6 +548,7 @@ Every row a report covers, unpaged (up to 5,000). The screens print and export C
 | RPC | Report |
 | --- | --- |
 | `outstandingOrdersReport` | Outstanding Orders (`PCKp050`) and Outstanding Orders by Customer (`SOPp022`): open lines with quantity left to despatch, by due and order date range, customer code range and part despatched only, sorted by due or order date, with the customer's name, the part's free finished stock and optionally each job's routing. Values need `prices.view`. |
+| `ordersDueAnalysis` | Orders Due Analysis (`SOPe016`): every delivery still owed on open lines (call-off instalments included) as of a date, with its week column (late, this week, the next four weeks, later), customer, part, value to ship and the machine its job is next on, optionally for one customer. The screen totals them by customer, part or machine. Values need `prices.view`. |
 | `purchaseOrderReport` | Outstanding P/Orders (`PCKp025`) and P/Orders by Supplier (`PCKp040`): PO lines over an order or due date range (up to 366 days unless outstanding only), by supplier, type and category, sorted by that date. Values need `costs.view`. |
 
 ### Users and roles: `AccessRpcs`
@@ -617,8 +628,9 @@ the functional specs, or depends on something Phase 1 lays down.
 - **Supplier invoice matching and posting** (`PCKt017`, `SAGEpops001`, `PCKp066`).
 - **Supplier returns and GRN reversal** (`PCKt001err`, `PCKt006` delete), **PO approval and
   locking** (`PCKs016`), **PO progress chasing**, **collection trips**.
-- **Multi-warehouse and customer location stock** (`PCKt019`, `PCKp048`, `PCKp078`), barcode
-  label ids.
+- Barcode label ids. Customer location stock (`PCKt019`, `PCKp048`, `PCKp078`) is built on
+  the stock locations (`StockRpcs`); invoicing stock held at a customer location waits on the
+  owner (see orderline-departures.md, "Customer locations are RL's stock at the customer").
 
 **Despatch, transport and finance**
 

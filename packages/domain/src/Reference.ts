@@ -90,6 +90,17 @@ export const WarehouseAttributes = Schema.Struct({
 });
 
 /**
+ * A stock location. `customerCode` makes it a customer location: a site of that customer's
+ * own where RL keeps the customer's finished stock (OrderlineBOX `PCKt019`, `PCKp048`). It
+ * holds only that customer's finished parts; automatic despatch and invoice picking never take
+ * stock from it, and it stays in RL's stock valuation (docs/orderline-departures.md, "Customer
+ * locations are RL's stock at the customer").
+ */
+export const LocationAttributes = Schema.Struct({
+  customerCode: Schema.optionalKey(AccountCode),
+});
+
+/**
  * A cost centre: its default stock location, the costing percentages OrderlineBOX keeps on it
  * (material, overhead and subcontract uplifts), its daily order-intake and despatch budgets
  * (CAD), and whether it is the default cost centre (one at most, as for warehouses).
@@ -164,6 +175,8 @@ export const referenceAttributesSchema = (kind: ReferenceCodeKind) => {
       return PalletTypeAttributes;
     case "warehouse":
       return WarehouseAttributes;
+    case "location":
+      return LocationAttributes;
     case "cost_centre":
       return CostCentreAttributes;
     case "operation_code":

@@ -169,6 +169,17 @@ export class ReferenceRepo extends Context.Service<
               });
             }
           }
+          // A customer location names a customer that exists.
+          if (input.kind === "location" && typeof values.customerCode === "string") {
+            const found = yield* sql`
+              SELECT 1 AS ok FROM customers WHERE code = ${values.customerCode}
+            `.pipe(Effect.orDie);
+            if (found.length === 0) {
+              return yield* new ValidationFailed({
+                message: `${values.customerCode} is not a customer account.`,
+              });
+            }
+          }
           const singleDefault = singleDefaultKinds.includes(input.kind);
           const wasDefault =
             singleDefault &&

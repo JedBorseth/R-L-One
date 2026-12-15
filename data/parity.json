@@ -2215,13 +2215,33 @@
     },
     "PCKp048": {
       "area": "stock",
-      "plan": "later",
-      "why": "Multi-warehouse and customer location stock are left for later (docs/api-phase-1.md, Purchasing and stock)."
+      "plan": "phase-1",
+      "rpcs": [
+        "customerLocationStock"
+      ],
+      "screens": [
+        "apps/web/src/routes/_staff/stock/customer-locations.tsx"
+      ],
+      "e2e": [
+        "apps/e2e/tests/customer-location-stock.spec.ts"
+      ],
+      "gaps": [],
+      "notes": "Moved to phase-1 on the owner's word (2026-12-15: the programs left for later are built now). A customer location is a stock location whose code names a customer (Setup, Code tables, Locations, \"Customer site of\"); its stock stays RL's stock and in the valuation, and despatch leaves it out (docs/orderline-departures.md, \"Customer locations are RL's stock at the customer\"). Customers' finished stock per part and location with the customer's sales area, by customer, area range, location range or only at customer locations."
     },
     "PCKp078": {
       "area": "stock",
-      "plan": "later",
-      "why": "Multi-warehouse and customer location stock are left for later (docs/api-phase-1.md, Purchasing and stock)."
+      "plan": "phase-1",
+      "rpcs": [
+        "locatedStock"
+      ],
+      "screens": [
+        "apps/web/src/routes/_staff/stock/located.tsx"
+      ],
+      "e2e": [
+        "apps/e2e/tests/customer-location-stock.spec.ts"
+      ],
+      "gaps": [],
+      "notes": "Moved to phase-1 on the owner's word (2026-12-15: the programs left for later are built now). A customer location is a stock location whose code names a customer (Setup, Code tables, Locations, \"Customer site of\"); its stock stays RL's stock and in the valuation, and despatch leaves it out (docs/orderline-departures.md, \"Customer locations are RL's stock at the customer\"). Stock per warehouse and location bin (a pallet with no warehouse is in the default one), finished or material, with customer locations marked."
     },
     "PCKp047": {
       "area": "reports",
@@ -2836,8 +2856,22 @@
     },
     "PCKt019": {
       "area": "stock",
-      "plan": "later",
-      "why": "Multi-warehouse and customer location stock are left for later (docs/api-phase-1.md, Purchasing and stock)."
+      "plan": "phase-1",
+      "rpcs": [
+        "transferCustomerLocationStock",
+        "customerLocationStock"
+      ],
+      "screens": [
+        "apps/web/src/routes/_staff/stock/customer-locations.tsx",
+        "apps/web/src/routes/_staff/setup/codes.tsx"
+      ],
+      "e2e": [
+        "apps/e2e/tests/customer-location-stock.spec.ts"
+      ],
+      "gaps": [
+        "Stock moved to a customer location is not invoiced on transfer or on use: which of the two RL does is waiting on the owner, so it is invoiced only when a despatch picks its pallets by hand."
+      ],
+      "notes": "Moved to phase-1 on the owner's word (2026-12-15: the programs left for later are built now). A customer location is a stock location whose code names a customer (Setup, Code tables, Locations, \"Customer site of\"); its stock stays RL's stock and in the valuation, and despatch leaves it out (docs/orderline-departures.md, \"Customer locations are RL's stock at the customer\"). With one customer chosen, each row of the customer's stock takes a location to move to and a quantity (blank moves it all), and Transfer asks before moving every line, all or nothing. Free pallets move first, oldest first; a whole pallet keeps its history and job, part of one splits onto a new pallet."
     },
     "PCKs013": {
       "area": "finance",
