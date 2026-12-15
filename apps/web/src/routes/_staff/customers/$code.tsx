@@ -115,7 +115,7 @@ function CustomerRecord({ code }: { readonly code: CustomerCode }) {
   useAtomMount(queryIf(canCall("listSalesOrders"), () => customerOrdersAtom(code)));
   useAtomMount(queryIf(canCall("listInvoices"), () => customerInvoicesAtom(code)));
   useAtomMount(contactsAtom(code));
-  useAtomMount(deliveryAddressesAtom(code));
+  useAtomMount(allDeliveryAddressesAtom(code));
   useAtomMount(customerTasksAtom(code));
   useAtomMount(customerActivitiesAtom(code));
   return AsyncResult.builder(result)
