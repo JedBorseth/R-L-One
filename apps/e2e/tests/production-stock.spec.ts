@@ -89,7 +89,8 @@ test("pages, searches and filters the job list on the server", async ({ page, re
   await expect(page.getByRole("row").filter({ hasText: String(last) })).toBeVisible();
 
   // Finished jobs are not outstanding; the Complete view shows them.
-  await rpc(request, "completeWorksOrder", { woNo: last });
+  // Nothing was booked on it, so completing asks for a reason.
+  await rpc(request, "completeWorksOrder", { woNo: last, reason: "ZZ test" });
   await page.reload();
   await expect(pages).toContainText("No jobs");
   await page.getByRole("combobox", { name: "Show" }).click();
