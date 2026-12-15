@@ -219,7 +219,7 @@ Why: the owner's word (2026-12-15). These are the numbers staff, customers and t
 say, and one number follows a job of work from quote to repeat order. `specs.item_no`,
 `customers.item_prefix` and `next_item_no`, `quotes.item_no` and `item_version`, the SQL function
 `item_number`; `ItemNumbers` (`apps/server/src/shared/`), `packages/domain/src/ItemNumber.ts`;
-migration `20261228190000_item_numbers.sql`. Code, RPCs and URLs still call the number `specNo`.
+migration `20261229010000_item_numbers.sql`. Code, RPCs and URLs still call the number `specNo`.
 
 ## Board prices are supplier price books
 
