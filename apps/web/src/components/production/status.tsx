@@ -15,7 +15,7 @@ export const worksOrderStatusLabel: Record<WorksOrderStatus, string> = {
   cancelled: "Cancelled",
 };
 
-const worksOrderStatusTone: Record<WorksOrderStatus, Tone> = {
+export const worksOrderStatusTone: Record<WorksOrderStatus, Tone> = {
   open: "neutral",
   in_progress: "info",
   complete: "success",

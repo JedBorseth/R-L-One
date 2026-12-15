@@ -15,6 +15,25 @@ under `apps/web/src/routes/_staff/`.
   new sub-page (`/orders/$orderNo/add-lines`) in its `subPageNames` table and a new record
   param in `recordNouns`. A page that knows a better name than its URL once loaded (a part
   number for `/stock/42`) renders `<CrumbLabel label={part.partNo} />`.
+- **⌘K menu** (`command-menu.tsx`, loaded on demand) goes to screens and finds records:
+  - Screens always come first: every one that matches is listed above every record, so "produ"
+    and Enter opens Production whatever the customers are called. `command-search.ts` matches
+    them itself (cmdk's scorer is off, because it matches scattered letters): each typed word
+    must start a word of the title or `keywords`. Whole titles and `aliases` ("po")
+    come first, then titles starting with the text, then words in the title, then keywords, then `nav.ts` order.
+  - Records come from the `globalSearch` RPC in the server's order, then the theme actions.
+    Typing highlights the first row, and results arriving later never move the highlight.
+    Results for text that has since changed stay on screen dimmed and can't be opened.
+  - A prefix narrows it to one kind ("inv 1042", "customer acme"); one-letter prefixes need a
+    number after them. The table is `kindPrefixes` in `command-search.ts`.
+  - Opened empty, it starts with the last six records opened from it (`recent-records.ts`,
+    kept in the browser for the signed-in user). Pages visited another way aren't added: the
+    URL has no name to show.
+  - To add a kind of record: add it to `SEARCH_KINDS` and `SEARCH_KIND_PERMISSIONS` in
+    `packages/domain/src/Search.ts`, then give it a heading, icon and page in
+    `record-kinds.ts` (it doesn't compile without one) and, if it has a short name people
+    type, a prefix. If its status word is ambiguous, also give the `StatusBadge` in
+    `components/status-badge.tsx` a `kind` for it.
 - **Not found and errors**: an unknown address or a route that throws gets the router's
   default `NotFoundPage` or `ErrorPage` (`components/app/route-fallbacks.tsx`), inside the
   shell when signed in and standalone elsewhere; neither shows error text in production.
@@ -95,8 +114,9 @@ view-only blocks in `components/`: `page.tsx`, `data-table.tsx` (a plain column 
 They render the current pieces (`Page`/`PageHeader`, `Panel`, the dot-plus-label
 `StatusBadge`, `EmptyMessage` with Try again when a query fails), so they look like the rest.
 Give the old `StatusBadge` a `kind` (`invoice`, `despatch`, `order`, `purchaseOrderLine`,
-`spec`) when the status word alone is ambiguous, so it takes that area's label and tone. Move
-a list to the TanStack table above when it needs search or filters. Every screen in `nav.ts` must also be listed in
+`spec`, `job`, `quote`, `customer`) when the status word alone is ambiguous, so it takes that
+area's label and tone. Move a list to the TanStack table above when it needs search or
+filters. Every screen in `nav.ts` must also be listed in
 `apps/e2e/tests/navigation.spec.ts`.
 
 ### Charts (TanStack Charts)
