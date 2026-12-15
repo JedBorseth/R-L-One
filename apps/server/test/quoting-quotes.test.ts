@@ -7,6 +7,7 @@ import {
   DespatchRpcs,
   InvoiceRpcs,
   type IsoDate,
+  innerSleeveOf,
   type Quote,
   QuoteRpcs,
   type Role,
@@ -37,7 +38,7 @@ import { InvoiceHandlers } from "../src/invoicing/handlers.ts";
 import { todo } from "../src/quoting/handler-types.ts";
 import { QuoteEngines } from "../src/quoting/QuoteEngines.ts";
 import { QuotesServices, quotesHandlers } from "../src/quoting/quotes-handlers.ts";
-import { redactQuoteListSummary } from "../src/quoting/redact.ts";
+import { redactQuote, redactQuoteListSummary } from "../src/quoting/redact.ts";
 import { SalesOrderHandlers } from "../src/sales/handlers.ts";
 import { SharedLive, StockLedger } from "../src/shared/index.ts";
 import { SpecHandlers } from "../src/specs/handlers.ts";
@@ -54,6 +55,8 @@ interface FakeInputs extends BaseInputs {
   /** A one-time die charge when > 0. */
   readonly die: number;
   readonly machineCode: string | null;
+  /** A laminated box: scores off the 1/16" grid, an inner sleeve, its step marked inner. */
+  readonly laminated?: boolean;
 }
 
 const FAKE_DEFAULTS: FakeInputs = {
@@ -88,6 +91,7 @@ const fakeEngine: QuoteEngine<FakeInputs> = {
       gpPct: numberOr(r.gpPct, FAKE_DEFAULTS.gpPct),
       die: numberOr(r.die, 0),
       machineCode: typeof r.machineCode === "string" ? r.machineCode : null,
+      ...(r.laminated === true ? { laminated: true } : {}),
     };
   },
   calc: (inputs): CalcResult => ({
@@ -159,6 +163,7 @@ const fakeEngine: QuoteEngine<FakeInputs> = {
         basis: "sheets",
         operators: 2,
         machineCode: inputs.machineCode,
+        ...(inputs.laminated ? { piece: "inner" as const } : {}),
       },
       {
         machineKey: "glue",
@@ -172,6 +177,13 @@ const fakeEngine: QuoteEngine<FakeInputs> = {
     ],
     sheets: column.orderSheets,
     jobNotes: ["Slotter: 3 – 8 – 3"],
+    // Parts that each round off the grid: rounded one by one they would miss 47 1/4 by 1/16.
+    ...(inputs.laminated
+      ? {
+          scores: { mill: [7.75, 8, 7.75], cross: [1.625, 10.2, 12.2, 10.2, 13.025] },
+          innerSleeve: true,
+        }
+      : {}),
   }),
   defaultRates: () => ({}),
   rates: () => ({}),
@@ -1284,6 +1296,33 @@ layer(TestLayer)("quote RPCs", (it) => {
     }).pipe(withSettings(APPROVAL_OFF)),
   );
 
+  it.effect("converts a laminated quote: the sleeve is cut to the outer's scores", () =>
+    Effect.gen(function* () {
+      const rpc = yield* quoteClient;
+      const specs = yield* RpcTest.makeClient(SpecRpcs);
+      const customerCode = yield* fixtures.customer();
+      const machine = yield* fixtures.machine();
+      const quote = yield* rpc.createQuote({
+        quoteType: "custom",
+        customerCode,
+        inputs: { ...FAKE_DEFAULTS, machineCode: machine, laminated: true },
+      });
+      const { specNo } = yield* rpc.convertQuote({ quoteNo: quote.quoteNo });
+      const spec = yield* specs.getSpec({ specNo });
+      expect(spec.innerSleeve).toBe(true);
+      expect(spec.route.map((op) => [op.machineCode, op.piece])).toEqual([[machine, "inner"]]);
+      // Scores placed on the running total, so they add up to the blank to the sixteenth.
+      expect(spec.millScores16ths).toEqual([124, 128, 124]);
+      expect(spec.crossScores16ths).toEqual([26, 163, 195, 164, 208]);
+      expect([spec.blankWidth16ths, spec.blankLength16ths]).toEqual([376, 756]);
+      expect(innerSleeveOf(spec)).toEqual({
+        blankWidth16ths: 128,
+        blankLength16ths: 756,
+        crossScores16ths: [26, 163, 195, 164, 208],
+      });
+    }).pipe(withSettings(APPROVAL_OFF)),
+  );
+
   it.effect("bills the quote's one-time charges once, on the order's first invoice", () =>
     Effect.gen(function* () {
       const rpc = yield* quoteClient;
@@ -1466,6 +1505,21 @@ layer(TestLayer)("quote RPCs", (it) => {
         prices(sent),
       );
       expect(sent.events.at(-1)).toMatchObject({ action: "sent" });
+
+      // Who it went to are customer emails, and the prices it went out at are selling prices.
+      const as = (role: "shopfloor" | "readonly" | "sales") =>
+        redactQuote(
+          staffUserWithRoles({ id: testUser.id, email: testUser.email, name: testUser.name }, [
+            role,
+          ]),
+          sent,
+        );
+      expect(as("shopfloor").sends[0]).toMatchObject({ recipients: [], prices: [] });
+      expect(as("readonly").sends[0]).toMatchObject({
+        recipients: ["zz@example.com", "other.zz@example.com"],
+        prices: [],
+      });
+      expect(as("sales").sends[0]!.prices).toEqual(sent.sends[0]!.prices);
 
       // The customer's copy stays as it went: only internal notes and requirements change.
       for (const change of [

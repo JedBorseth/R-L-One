@@ -997,4 +997,91 @@ layer(testLayer(Layer.mergeAll(DespatchHandlers, InvoiceHandlers)))("despatch RP
       expect(office.invoiceTotal).toBe(226);
     }),
   );
+
+  it.effect("shows the shop floor where goods go by name only, without contact details", () =>
+    Effect.gen(function* () {
+      const sql = yield* SqlClient.SqlClient;
+      const client = yield* RpcTest.makeClient(DespatchRpcs);
+      const { customerCode, partId } = yield* customerWithPart({ creditStatus: "refer" });
+      yield* sql`
+        UPDATE customers
+        SET address_lines = ${["9 ZZ Account St"]}, city = 'Zedton', postcode = 'Z9Z 9Z9',
+            phone = '604-555-0100',
+            delivery_instructions = 'Dock 2 only. Call 604-555-0199 or zz@example.com first.'
+        WHERE code = ${customerCode}
+      `;
+      const site = yield* deliveryAddress(customerCode, 1, "ZZ Site");
+      yield* sql`UPDATE delivery_addresses SET phone = '604-555-0111' WHERE id = ${site}`;
+      const order = yield* salesOrder(customerCode, [{ partId, quantity: 50, price: 1 }], [], site);
+      yield* pallet(partId, 50);
+
+      // The despatch screen's lines: the address's name, no city, no credit standing.
+      const floorLines = yield* client
+        .listDespatchableLines({ customerCode })
+        .pipe(asRoles(["shopfloor"]));
+      expect(floorLines[0]).toMatchObject({
+        customerName: "Test Customer",
+        deliveryAddressName: "ZZ Site",
+        deliveryAddressCity: "",
+        creditStatus: null,
+      });
+      const officeLines = yield* client
+        .listDespatchableLines({ customerCode })
+        .pipe(asRoles(["purchasing"]));
+      expect(officeLines[0]).toMatchObject({
+        deliveryAddressCity: "Testville",
+        creditStatus: "refer",
+      });
+
+      const { despatchNo } = yield* client.createDespatch({
+        customerCode,
+        lines: [{ salesOrderLineId: order.lines[0]!.lineId, quantity: 50 }],
+      });
+      yield* client.uploadProofOfDelivery({
+        despatchNo,
+        fileName: "pod.pdf",
+        contentType: "application/pdf",
+        data: new TextEncoder().encode("%PDF-1.4 ZZ"),
+      });
+
+      const floor = yield* client.getDespatch({ despatchNo }).pipe(asRoles(["shopfloor"]));
+      expect(floor.deliveryAddress).toMatchObject({
+        name: "ZZ Site",
+        addressLines: [],
+        city: "",
+        region: "",
+        postcode: "",
+        phone: "",
+      });
+      expect(floor.invoiceAddress).toMatchObject({
+        name: "Test Customer",
+        lines: [],
+        city: "",
+        postcode: "",
+        phone: "",
+      });
+      expect(floor.deliveryInstructions).toBe(
+        "Dock 2 only. Call [contact hidden] or [contact hidden] first.",
+      );
+      // The signed scan can't be blanked, so it isn't sent at all.
+      const proof = yield* client
+        .getProofOfDelivery({ despatchNo })
+        .pipe(asRoles(["shopfloor"]), Effect.flip);
+      expect(proof).toMatchObject({ _tag: "Forbidden", permission: "contacts.view" });
+
+      // Everyone else, read-only included, still sees them.
+      for (const role of ["purchasing", "readonly"] as const) {
+        const office = yield* client.getDespatch({ despatchNo }).pipe(asRoles([role]));
+        expect(office.deliveryAddress).toMatchObject({
+          addressLines: ["1 ZZ Road"],
+          city: "Testville",
+          phone: "604-555-0111",
+        });
+        expect(office.invoiceAddress).toMatchObject({ city: "Zedton", phone: "604-555-0100" });
+        expect(office.deliveryInstructions).toContain("604-555-0199");
+        const file = yield* client.getProofOfDelivery({ despatchNo }).pipe(asRoles([role]));
+        expect(file.fileName).toBe("pod.pdf");
+      }
+    }),
+  );
 });

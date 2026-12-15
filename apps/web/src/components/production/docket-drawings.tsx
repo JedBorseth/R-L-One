@@ -1,5 +1,7 @@
-import type { DocketType, JobSheet } from "@rl-one/domain";
+import type { DocketType, InnerSleeveGeometry, JobSheet } from "@rl-one/domain";
 import { type ReactNode, useId } from "react";
+import type { LaminatedInner } from "@/components/production/laminate-inner";
+import { type PartitionPiece, partitionPieces } from "@/components/production/partition-pieces";
 import { inchText, toMm } from "@/lib/units";
 
 /**
@@ -70,12 +72,18 @@ function Figure({
   width,
   height,
   flute,
+  legend,
   children,
 }: {
   readonly caption: string;
+  /** A key to something drawn, beside the flute direction. */
+  readonly legend?: ReactNode;
   readonly width: number;
   readonly height: number;
-  /** Which way the flutes run in the drawing, shown after the caption. */
+  /**
+   * Which way the flutes run in the drawing. A flat drawing shows only this under it; its
+   * caption stays as the drawing's accessible name.
+   */
   readonly flute?: FluteDirection;
   readonly children: ReactNode;
 }) {
@@ -88,13 +96,14 @@ function Figure({
         viewBox={`0 0 ${width} ${height}`}
         role="img"
         aria-label={caption}
-        className="h-auto max-h-[200px] w-full"
+        className="h-auto max-h-[170px] w-full"
         preserveAspectRatio="xMidYMid meet"
       >
         {children}
       </svg>
       <figcaption className="mt-0.5 flex text-[#6f665c] flex-wrap items-center justify-center gap-x-1.5 text-[10px]">
-        {caption}
+        {!flute && caption}
+        {legend}
         {flute && (
           <span className="inline-flex items-center gap-0.5 rounded-sm border border-[#d6cfc4] px-1 whitespace-nowrap text-[#2b2621]">
             <svg
@@ -149,7 +158,17 @@ function useFluteFill(direction: FluteDirection) {
   return { fill: `url(#${id})`, defs, direction };
 }
 
-/** "19 1/8″" with " 486" (mm) after it, centred on (x, y). */
+/**
+ * Size labels on the drawings, in drawing units: large enough to read on a poor printer once
+ * the drawing is scaled into the docket.
+ */
+const DIM_TEXT = 14;
+const DIM_SMALL = 12;
+
+/**
+ * "19.125" with " 486" (mm) after it, centred on (x, y). The drawings leave off the inch
+ * mark to keep the labels short; the docket's sizes below keep it.
+ */
 function Dim({
   x,
   y,
@@ -171,13 +190,13 @@ function Dim({
       y={y}
       textAnchor={anchor}
       dominantBaseline="middle"
-      fontSize={small ? 8.5 : 10}
+      fontSize={small ? DIM_SMALL : DIM_TEXT}
       transform={rotate ? `rotate(-90 ${x} ${y})` : undefined}
       fill={INK}
       {...halo}
     >
-      <tspan fontWeight={600}>{inchText(size)}″</tspan>
-      <tspan fill={MUTED} fontSize={small ? 7.5 : 8.5}>
+      <tspan fontWeight={600}>{inchText(size)}</tspan>
+      <tspan fill={MUTED} fontSize={(small ? DIM_SMALL : DIM_TEXT) * 0.85}>
         {" "}
         {toMm(size)}
       </tspan>
@@ -192,7 +211,8 @@ const COS30 = Math.cos(Math.PI / 6);
 
 /**
  * The finished box or tray in isometric view, L × W × D to scale (a very shallow or narrow
- * side is drawn at least a fifth of the longest so it stays readable).
+ * side is drawn at least a fifth of the longest so it stays readable). A printed job says so
+ * in the caption only: PRINTED is stamped across the flat blank beside it.
  */
 export function ProductSketch({
   sheet,
@@ -225,7 +245,7 @@ export function ProductSketch({
   const spanY = Math.max(...ys) - minY;
   const drawW = 150;
   const scale = drawW / spanX;
-  const pad = { left: 72, right: 44, top: 8, bottom: 24 };
+  const pad = { left: 96, right: 64, top: 8, bottom: 30 };
   const width = drawW + pad.left + pad.right;
   const height = spanY * scale + pad.top + pad.bottom;
   const pt = (x: number, y: number, z: number) => {
@@ -252,8 +272,13 @@ export function ProductSketch({
   const front = pt(L, W, 0);
   const frontRight = pt(L, 0, 0);
   const topLeft = pt(0, W, D);
+  const product = open ? "Finished tray" : "Finished box";
   return (
-    <Figure caption={open ? "Finished tray" : "Finished box"} width={width} height={height}>
+    <Figure
+      caption={sheet.printed ? `${product} · printed` : product}
+      width={width}
+      height={height}
+    >
       {open ? (
         <>
           {face(
@@ -332,13 +357,13 @@ export function ProductSketch({
       )}
       {/* Length along the front-left bottom edge, width along the front-right, depth up the left. */}
       <Dim
-        x={(frontLeft[0] + front[0]) / 2 - 10}
-        y={(frontLeft[1] + front[1]) / 2 + 14}
+        x={(frontLeft[0] + front[0]) / 2 - 14}
+        y={(frontLeft[1] + front[1]) / 2 + 18}
         size={sheet.length16ths}
       />
       <Dim
-        x={(front[0] + frontRight[0]) / 2 + 10}
-        y={(front[1] + frontRight[1]) / 2 + 14}
+        x={(front[0] + frontRight[0]) / 2 + 14}
+        y={(front[1] + frontRight[1]) / 2 + 18}
         size={sheet.width16ths}
       />
       <Dim
@@ -348,6 +373,82 @@ export function ProductSketch({
         anchor="end"
       />
     </Figure>
+  );
+}
+
+/**
+ * In place of the finished box when the print page's "SEE CAD" option is on: the CAD is the
+ * drawing to work from, so the docket says so instead of drawing the box.
+ */
+export function SeeCad({ open }: { readonly open: boolean }) {
+  const width = 240;
+  const height = 150;
+  return (
+    <Figure
+      caption={open ? "Finished tray: see the CAD" : "Finished box: see the CAD"}
+      width={width}
+      height={height}
+    >
+      <rect
+        x={6}
+        y={6}
+        width={width - 12}
+        height={height - 12}
+        rx={8}
+        fill="none"
+        stroke={INK}
+        strokeWidth={3}
+      />
+      <text
+        x={width / 2}
+        y={height / 2}
+        textAnchor="middle"
+        dominantBaseline="central"
+        fontSize={44}
+        fontWeight={800}
+        letterSpacing={2}
+        fill={INK}
+      >
+        SEE CAD
+      </text>
+    </Figure>
+  );
+}
+
+/**
+ * PRINTED across a printed job's flat drawing, drawn over the board but under the scores and
+ * labels so they stay readable: as big as fits the rectangle at (x, y), w × h.
+ */
+function PrintedMark({
+  sheet,
+  x,
+  y,
+  w,
+  h,
+}: {
+  readonly sheet: JobSheet;
+  readonly x: number;
+  readonly y: number;
+  readonly w: number;
+  readonly h: number;
+}) {
+  if (!sheet.printed) return null;
+  const size = Math.min(h * 0.62, w / 4.8);
+  return (
+    <text
+      x={x + w / 2}
+      y={y + h / 2}
+      textAnchor="middle"
+      dominantBaseline="central"
+      fontSize={size}
+      fontWeight={800}
+      letterSpacing={size * 0.12}
+      fill={INK}
+      fillOpacity={0.5}
+      data-watermark=""
+    >
+      PRINTED
+    </text>
   );
 }
 
@@ -393,8 +494,8 @@ const cutStyle = { stroke: INK, strokeWidth: 1.4 } as const;
 function OverallDims({ p, w, h }: { readonly p: Plan; readonly w: number; readonly h: number }) {
   return (
     <>
-      <Dim x={p.x0 + (w * p.k) / 2} y={p.y0 + h * p.k + 13} size={w} />
-      <Dim x={p.x0 - 12} y={p.y0 + (h * p.k) / 2} size={h} rotate />
+      <Dim x={p.x0 + (w * p.k) / 2} y={p.y0 + h * p.k + 16} size={w} />
+      <Dim x={p.x0 - 15} y={p.y0 + (h * p.k) / 2} size={h} rotate />
     </>
   );
 }
@@ -420,10 +521,10 @@ function PartLabels({
         at += part;
         const room = part * p.k;
         if (side === "top") {
-          if (room < 34) return null;
-          return <Dim key={i} x={p.x0 + mid * p.k} y={p.y0 - 9} size={part} small={room < 56} />;
+          if (room < 48) return null;
+          return <Dim key={i} x={p.x0 + mid * p.k} y={p.y0 - 11} size={part} small={room < 84} />;
         }
-        if (room < 11) return null;
+        if (room < 14) return null;
         return (
           <Dim
             key={i}
@@ -442,21 +543,32 @@ function PartLabels({
 /**
  * A slotted box's blank as it leaves the flexo folder-gluer: the glue flap and four panels
  * along its length (cross scores), flap, depth and flap across its width (mill scores),
- * with a slot down each flap between panels.
+ * with a slot down each flap between panels. It is drawn turned half a turn, printed side
+ * still up, so the glue flap is on the right and the panels and flaps read in reverse.
  */
-export function SlottedBlank({ sheet }: { readonly sheet: JobSheet }) {
+export function SlottedBlank({
+  sheet,
+  sleeve = false,
+}: {
+  readonly sheet: JobSheet;
+  /** A laminated outer: hatch where the inner sleeve is glued to the back of the body. */
+  readonly sleeve?: boolean;
+}) {
   const flute = useFluteFill("vertical");
+  const hatchId = `sleeve-${useId().replace(/[^a-zA-Z0-9_-]/g, "")}`;
   const bl = sheet.blankLength16ths;
   const bw = sheet.blankWidth16ths;
   const cross = usableParts(sheet.crossScores16ths, bl);
   const mill = usableParts(sheet.millScores16ths, bw);
   if (cross.length < 2 || mill.length !== 3) return <PlainBlank sheet={sheet} />;
-  const p = plan(bl, bw, { left: 24, right: 66, top: 18, bottom: 22 });
-  const X = (v: number) => p.x0 + v * p.k;
-  const Y = (v: number) => p.y0 + v * p.k;
-  // Glue flap, then four panels: the first part is the glue flap when it is narrower than
-  // every panel.
-  const glue = cross.length === 5 && (cross[0] ?? 0) < Math.min(...cross.slice(1));
+  const p = plan(bl, bw, { left: 32, right: 92, top: 24, bottom: 28 });
+  // Drawn turned half a turn, printed side still up, so the glue flap is on the right.
+  const X = (v: number) => p.x0 + (bl - v) * p.k;
+  const Y = (v: number) => p.y0 + (bw - v) * p.k;
+  // Glue flap, then four panels (two on one piece of a two-piece box): the first part is the
+  // glue flap when it is narrower than every panel.
+  const twoPiece = sheet.piecesPerBox === 2;
+  const glue = cross.length === (twoPiece ? 3 : 5) && (cross[0] ?? 0) < Math.min(...cross.slice(1));
   const g = glue ? (cross[0] ?? 0) : 0;
   const [m1 = 0, m2 = 0] = scoreLines(mill, bw);
   const xLines = scoreLines(cross, bl);
@@ -482,17 +594,35 @@ export function SlottedBlank({ sheet }: { readonly sheet: JobSheet }) {
   const slot = Math.max(3, 4 / p.k) * p.k;
   return (
     <Figure
-      caption="Blank, printed side up: scores dashed, slots cut"
+      caption={
+        sleeve
+          ? "Outer blank, printed side up, inner sleeve glued to the back"
+          : twoPiece
+            ? `One piece, printed side up: make ${sheet.piecesPerBox} for each box`
+            : "Blank, printed side up: scores dashed, slots cut"
+      }
       width={p.width}
       height={p.height}
       flute={flute.direction}
+      legend={sleeve && <SleeveKey />}
     >
       {flute.defs}
+      {sleeve && <SleeveHatch id={hatchId} />}
       <polygon
         points={outline.map(([x = 0, y = 0]) => `${X(x)},${Y(y)}`).join(" ")}
         fill={flute.fill}
         {...cutStyle}
       />
+      {sleeve && (
+        <rect
+          x={X(bl)}
+          y={Y(m2)}
+          width={(bl - g) * p.k}
+          height={(m2 - m1) * p.k}
+          fill={`url(#${hatchId})`}
+        />
+      )}
+      <PrintedMark sheet={sheet} x={X(bl)} y={Y(m2)} w={(bl - g) * p.k} h={(m2 - m1) * p.k} />
       {/* Mill scores across the panels; cross scores down the body. */}
       {[m1, m2].map((y) => (
         <line key={`m${y}`} x1={X(g)} x2={X(bl)} y1={Y(y)} y2={Y(y)} {...scoreStyle} />
@@ -503,7 +633,7 @@ export function SlottedBlank({ sheet }: { readonly sheet: JobSheet }) {
           <line x1={X(x)} x2={X(x)} y1={Y(m1)} y2={Y(m2)} {...scoreStyle} />
           <rect
             x={X(x) - slot / 2}
-            y={Y(0)}
+            y={Y(m1)}
             width={slot}
             height={m1 * p.k}
             fill={PAPER}
@@ -512,7 +642,7 @@ export function SlottedBlank({ sheet }: { readonly sheet: JobSheet }) {
           />
           <rect
             x={X(x) - slot / 2}
-            y={Y(m2)}
+            y={Y(bw)}
             width={slot}
             height={(bw - m2) * p.k}
             fill={PAPER}
@@ -521,8 +651,119 @@ export function SlottedBlank({ sheet }: { readonly sheet: JobSheet }) {
           />
         </g>
       ))}
-      <PartLabels p={p} parts={cross} side="top" along={bl} />
-      <PartLabels p={p} parts={mill} side="right" along={bl} />
+      {/* Labelled as drawn: left to right, top to bottom. */}
+      <PartLabels p={p} parts={[...cross].reverse()} side="top" along={bl} />
+      <PartLabels p={p} parts={[...mill].reverse()} side="right" along={bl} />
+      <OverallDims p={p} w={bl} h={bw} />
+    </Figure>
+  );
+}
+
+/** Diagonal hatching for where the inner sleeve sits on the back of the outer. */
+function SleeveHatch({ id }: { readonly id: string }) {
+  return (
+    <defs>
+      <pattern
+        id={id}
+        patternUnits="userSpaceOnUse"
+        width={7}
+        height={7}
+        patternTransform="rotate(45)"
+      >
+        <line x1={0} x2={0} y1={0} y2={7} stroke={INK} strokeWidth={1.4} strokeOpacity={0.75} />
+      </pattern>
+    </defs>
+  );
+}
+
+/** The legend for the sleeve hatching, in a drawing's caption. */
+function SleeveKey() {
+  return (
+    <span className="inline-flex items-center gap-1 whitespace-nowrap text-[#2b2621]">
+      <svg viewBox="0 0 14 10" aria-hidden="true" className="h-2.5 w-3.5">
+        <rect
+          x={0.5}
+          y={0.5}
+          width={13}
+          height={9}
+          fill={BLANK_FILL}
+          stroke={INK}
+          strokeWidth={0.8}
+        />
+        {[-4, 1, 6, 11].map((x) => (
+          <line key={x} x1={x} y1={9.5} x2={x + 9} y2={0.5} stroke={INK} strokeWidth={1} />
+        ))}
+      </svg>
+      Inner sleeve on the back
+    </span>
+  );
+}
+
+/**
+ * A laminated box's inner sleeve, flat: the outer's glue tab and panels, scored exactly where
+ * the outer's cross scores are so the laminated blank folds as a box, as tall as the outer's
+ * depth and with no flaps. Drawn mirrored, as it lies on the back of the outer (the outer
+ * printed side down): its glue tab on the left, under the outer's.
+ */
+export function SleeveBlank({ sleeve }: { readonly sleeve: InnerSleeveGeometry }) {
+  const flute = useFluteFill("vertical");
+  const bl = sleeve.blankLength16ths;
+  const bw = sleeve.blankWidth16ths;
+  if (bl <= 0 || bw <= 0) return null;
+  const cross = usableParts(sleeve.crossScores16ths, bl);
+  const p = plan(bl, bw, { left: 32, right: 12, top: 24, bottom: 28 }, 460, 120);
+  // Mirrored from the outer's drawing: the glue tab on the left.
+  const X = (v: number) => p.x0 + v * p.k;
+  const Y = (v: number) => p.y0 + v * p.k;
+  const glue = cross.length === 5 && (cross[0] ?? 0) < Math.min(...cross.slice(1));
+  const g = glue ? (cross[0] ?? 0) : 0;
+  const taper = Math.min(g * 0.7, bw * 0.15);
+  const outline = glue
+    ? [
+        [g, 0],
+        [bl, 0],
+        [bl, bw],
+        [g, bw],
+        [0, bw - taper],
+        [0, taper],
+      ]
+    : [
+        [0, 0],
+        [bl, 0],
+        [bl, bw],
+        [0, bw],
+      ];
+  return (
+    <Figure
+      caption="Inner sleeve, flat, mirrored: as it lies on the outer's back"
+      width={p.width}
+      height={p.height}
+      flute={flute.direction}
+      legend={<span className="font-semibold whitespace-nowrap text-[#2b2621]">Mirrored</span>}
+    >
+      {flute.defs}
+      <polygon
+        points={outline.map(([x = 0, y = 0]) => `${X(x)},${Y(y)}`).join(" ")}
+        fill={flute.fill}
+        {...cutStyle}
+      />
+      {scoreLines(cross, bl).map((x) => (
+        <line key={x} x1={X(x)} x2={X(x)} y1={Y(0)} y2={Y(bw)} {...scoreStyle} />
+      ))}
+      <text
+        x={X((bl + g) / 2)}
+        y={Y(bw / 2)}
+        textAnchor="middle"
+        dominantBaseline="central"
+        fontSize={DIM_TEXT}
+        fontWeight={700}
+        letterSpacing={1}
+        fill={INK}
+        {...halo}
+      >
+        INNER SLEEVE · MIRRORED
+      </text>
+      {cross.length > 0 && <PartLabels p={p} parts={cross} side="top" along={bl} />}
       <OverallDims p={p} w={bl} h={bw} />
     </Figure>
   );
@@ -538,7 +779,7 @@ export function TrayBlank({ sheet }: { readonly sheet: JobSheet }) {
   if (sheet.length16ths <= 0 || sheet.width16ths <= 0 || dx <= 0 || dy <= 0) {
     return <DieCutBlank sheet={sheet} />;
   }
-  const p = plan(bl, bw, { left: 24, right: 12, top: 10, bottom: 22 }, 360, 170);
+  const p = plan(bl, bw, { left: 32, right: 12, top: 10, bottom: 28 }, 360, 170);
   const X = (v: number) => p.x0 + v * p.k;
   const Y = (v: number) => p.y0 + v * p.k;
   const corners = [
@@ -556,6 +797,8 @@ export function TrayBlank({ sheet }: { readonly sheet: JobSheet }) {
     >
       {flute.defs}
       <rect x={X(0)} y={Y(0)} width={bl * p.k} height={bw * p.k} fill={flute.fill} {...cutStyle} />
+      {/* PRINTED along the near wall, clear of the floor's labels. */}
+      <PrintedMark sheet={sheet} x={X(dx)} y={Y(bw - dy)} w={(bl - 2 * dx) * p.k} h={dy * p.k} />
       {[dx, bl - dx].map((x) => (
         <line key={`x${x}`} x1={X(x)} x2={X(x)} y1={Y(0)} y2={Y(bw)} {...scoreStyle} />
       ))}
@@ -577,12 +820,26 @@ export function TrayBlank({ sheet }: { readonly sheet: JobSheet }) {
           />
         );
       })}
-      <text x={X(bl / 2)} y={Y(bw / 2) - 7} textAnchor="middle" fontSize={9} fill={MUTED} {...halo}>
+      <text
+        x={X(bl / 2)}
+        y={Y(bw / 2) - 9}
+        textAnchor="middle"
+        fontSize={DIM_SMALL}
+        fill={MUTED}
+        {...halo}
+      >
         Floor
       </text>
-      <text x={X(bl / 2)} y={Y(bw / 2) + 7} textAnchor="middle" fontSize={10} fill={INK} {...halo}>
+      <text
+        x={X(bl / 2)}
+        y={Y(bw / 2) + 9}
+        textAnchor="middle"
+        fontSize={DIM_TEXT}
+        fill={INK}
+        {...halo}
+      >
         <tspan fontWeight={600}>
-          {inchText(sheet.length16ths)}″ × {inchText(sheet.width16ths)}″
+          {inchText(sheet.length16ths)} × {inchText(sheet.width16ths)}
         </tspan>
       </text>
       <Dim x={X(bl / 2)} y={Y(dy / 2)} size={Math.round(dy)} small />
@@ -597,12 +854,13 @@ export function DieCutBlank({ sheet }: { readonly sheet: JobSheet }) {
   const bl = sheet.blankLength16ths;
   const bw = sheet.blankWidth16ths;
   if (bl <= 0 || bw <= 0) return null;
-  const p = plan(bl, bw, { left: 24, right: 12, top: 10, bottom: 22 }, 360, 170);
+  const p = plan(bl, bw, { left: 32, right: 12, top: 10, bottom: 28 }, 360, 170);
   const inset = Math.min(bl, bw) * 0.12 * p.k;
   return (
     <Figure caption="Die-cut blank" width={p.width} height={p.height} flute={flute.direction}>
       {flute.defs}
       <rect x={p.x0} y={p.y0} width={bl * p.k} height={bw * p.k} fill={flute.fill} {...cutStyle} />
+      <PrintedMark sheet={sheet} x={p.x0} y={p.y0} w={bl * p.k} h={bw * p.k} />
       <rect
         x={p.x0 + inset}
         y={p.y0 + inset}
@@ -635,7 +893,7 @@ export function PlainBlank({ sheet }: { readonly sheet: JobSheet }) {
   const bl = sheet.blankLength16ths;
   const bw = sheet.blankWidth16ths;
   if (bl <= 0 || bw <= 0) return null;
-  const p = plan(bl, bw, { left: 24, right: 12, top: 10, bottom: 22 }, 360, 170);
+  const p = plan(bl, bw, { left: 32, right: 12, top: 10, bottom: 28 }, 360, 170);
   return (
     <Figure
       caption={
@@ -649,6 +907,7 @@ export function PlainBlank({ sheet }: { readonly sheet: JobSheet }) {
     >
       {flute.defs}
       <rect x={p.x0} y={p.y0} width={bl * p.k} height={bw * p.k} fill={flute.fill} {...cutStyle} />
+      <PrintedMark sheet={sheet} x={p.x0} y={p.y0} w={bl * p.k} h={bw * p.k} />
       <OverallDims p={p} w={bl} h={bw} />
     </Figure>
   );
@@ -665,7 +924,7 @@ export function PadDrawing({ sheet }: { readonly sheet: JobSheet }) {
   const p = plan(
     l,
     w,
-    { left: 24, right: mill.length ? 60 : 12, top: cross.length ? 18 : 10, bottom: 22 },
+    { left: 32, right: mill.length ? 84 : 12, top: cross.length ? 24 : 10, bottom: 28 },
     300,
     160,
   );
@@ -675,6 +934,7 @@ export function PadDrawing({ sheet }: { readonly sheet: JobSheet }) {
     <Figure caption="One pad" width={p.width} height={p.height} flute={flute.direction}>
       {flute.defs}
       <rect x={X(0)} y={Y(0)} width={l * p.k} height={w * p.k} fill={flute.fill} {...cutStyle} />
+      <PrintedMark sheet={sheet} x={X(0)} y={Y(0)} w={l * p.k} h={w * p.k} />
       {scoreLines(cross, l).map((x) => (
         <line key={`x${x}`} x1={X(x)} x2={X(x)} y1={Y(0)} y2={Y(w)} {...scoreStyle} />
       ))}
@@ -689,6 +949,90 @@ export function PadDrawing({ sheet }: { readonly sheet: JobSheet }) {
 }
 
 /**
+ * One kind of partition piece, flat: its length and height, with a slot cut halfway at each
+ * crossing, from the top on a long piece and from the bottom on a short one. `k` (drawing
+ * units per sixteenth) is shared by the long and short pieces so they draw to one scale.
+ */
+export function PartitionPieceDrawing({
+  piece,
+  k,
+}: {
+  readonly piece: PartitionPiece;
+  readonly k: number;
+}) {
+  const flute = useFluteFill("vertical");
+  const l = piece.length16ths;
+  const h = piece.height16ths;
+  // Room under the piece for its size, then its name and slots, however narrow it is.
+  const pad = { left: 32, right: 12, top: 24, bottom: 64 };
+  const width = Math.max(l * k + pad.left + pad.right, 230);
+  const p: Plan = {
+    width,
+    height: h * k + pad.top + pad.bottom,
+    k,
+    x0: pad.left + (width - (l * k + pad.left + pad.right)) / 2,
+    y0: pad.top,
+  };
+  const X = (v: number) => p.x0 + v * k;
+  const Y = (v: number) => p.y0 + v * k;
+  const slotW = Math.max(2.5, 3 * k);
+  const slots = scoreLines(piece.spaces16ths, l);
+  const fromTop = piece.slotFrom === "top";
+  const name = piece.kind === "long" ? "Long piece" : "Short piece";
+  const slotText = `${slots.length} slot${slots.length === 1 ? "" : "s"} from the ${piece.slotFrom}`;
+  const labelY = Y(h) + 36;
+  return (
+    <Figure
+      caption={`${name} × ${piece.count}: ${slotText}, cut halfway`}
+      width={p.width}
+      height={p.height}
+      flute={flute.direction}
+    >
+      {flute.defs}
+      <rect x={X(0)} y={Y(0)} width={l * k} height={h * k} fill={flute.fill} {...cutStyle} />
+      {slots.map((x) => (
+        <rect
+          key={x}
+          x={X(x) - slotW / 2}
+          y={fromTop ? Y(0) - 0.7 : Y(h / 2)}
+          width={slotW}
+          height={(h / 2) * k + 0.7}
+          fill={PAPER}
+          stroke={INK}
+          strokeWidth={1}
+        />
+      ))}
+      <text
+        x={X(l / 2)}
+        y={labelY}
+        textAnchor="middle"
+        dominantBaseline="central"
+        fontSize={DIM_TEXT + 2}
+        fontWeight={800}
+        letterSpacing={1}
+        fill={INK}
+        {...halo}
+      >
+        {name.toUpperCase()} × {piece.count}
+      </text>
+      <text
+        x={X(l / 2)}
+        y={labelY + 17}
+        textAnchor="middle"
+        dominantBaseline="central"
+        fontSize={DIM_SMALL}
+        fill={INK}
+        {...halo}
+      >
+        {slotText}
+      </text>
+      <PartLabels p={p} parts={piece.spaces16ths} side="top" along={l} />
+      <OverallDims p={p} w={l} h={h} />
+    </Figure>
+  );
+}
+
+/**
  * A partition strip: its length and height, with a slot cut halfway down at each slot
  * position so the crossing strips slide together.
  */
@@ -698,7 +1042,7 @@ export function PartitionStrip({ sheet }: { readonly sheet: JobSheet }) {
   const h = sheet.width16ths || sheet.blankWidth16ths;
   if (l <= 0 || h <= 0) return null;
   const slots = usableParts(sheet.millScores16ths, l);
-  const p = plan(l, h, { left: 24, right: 12, top: slots.length ? 18 : 10, bottom: 22 }, 460, 110);
+  const p = plan(l, h, { left: 32, right: 12, top: slots.length ? 24 : 10, bottom: 28 }, 460, 110);
   const X = (v: number) => p.x0 + v * p.k;
   const Y = (v: number) => p.y0 + v * p.k;
   const slotW = Math.max(2.5, 3 * p.k);
@@ -745,7 +1089,7 @@ export function SheetLayout({ sheet }: { readonly sheet: JobSheet }) {
   const bw = sheet.blankWidth16ths > 0 ? sheet.blankWidth16ths : deckle / across;
   const bl = sheet.blankLength16ths > 0 ? sheet.blankLength16ths : chop / down;
   if (bw * across > deckle + 2 || bl * down > chop + 2) return null;
-  const p = plan(deckle, chop, { left: 24, right: 12, top: 10, bottom: 22 }, 260, 170);
+  const p = plan(deckle, chop, { left: 32, right: 12, top: 10, bottom: 28 }, 260, 170);
   const ox = (deckle - bw * across) / 2;
   const oy = (chop - bl * down) / 2;
   return (
@@ -786,53 +1130,119 @@ export function SheetLayout({ sheet }: { readonly sheet: JobSheet }) {
   );
 }
 
-/** The layers of a laminated job, side on: face sheet, adhesive, then the corrugated board. */
-export function LaminateLayers({ sheet }: { readonly sheet: JobSheet }) {
-  const board = [sheet.board?.grade, sheet.fluteCode ? `${sheet.fluteCode} flute` : null]
-    .filter(Boolean)
-    .join(" · ");
-  const width = 300;
-  const height = 110;
+/**
+ * A laminated box side on: the outer board (printed side out), the glue, then the inner
+ * sleeve's board, each named by its flute.
+ */
+export function LaminateLayers({
+  sheet,
+  inner,
+}: {
+  readonly sheet: JobSheet;
+  readonly inner: LaminatedInner | null | undefined;
+}) {
+  const width = 250;
+  const height = 150;
+  const flute = (code: string | null | undefined) => (code ? `${code} flute` : "");
   const layers = [
-    { label: "Printed face sheet", h: 12, fill: FACE_RIGHT, flute: false },
-    { label: "Adhesive", h: 5, fill: "#ebe6df", flute: false },
-    { label: board ? `Board: ${board}` : "Corrugated board", h: 30, fill: BLANK_FILL, flute: true },
+    {
+      label: ["Outer", flute(sheet.board?.fluteCode ?? sheet.fluteCode)]
+        .filter(Boolean)
+        .join(" · "),
+      sub: sheet.printed ? "printed side out" : "",
+      h: 26,
+      fill: BLANK_FILL,
+      corrugated: true,
+    },
+    { label: "Glue", sub: "", h: 5, fill: "#cfc6b8", corrugated: false },
+    {
+      label: inner
+        ? ["Inner sleeve", flute(inner.board?.fluteCode)].filter(Boolean).join(" · ")
+        : "Inner (not on the item)",
+      sub: "",
+      h: 20,
+      fill: FACE_TOP,
+      corrugated: true,
+    },
   ];
-  let y = 14;
+  let y = 12;
   return (
-    <Figure caption="Laminated, face sheet up" width={width} height={height}>
+    <Figure caption="Laminate, side on" width={width} height={height}>
       {layers.map((layer) => {
         const top = y;
-        y += layer.h + 6;
+        y += layer.h + 14;
+        const waves = 6;
+        const step = 52 / waves;
         return (
           <g key={layer.label}>
             <rect
-              x={8}
+              x={6}
               y={top}
-              width={84}
+              width={52}
               height={layer.h}
               fill={layer.fill}
               stroke={INK}
-              strokeWidth={1}
+              strokeWidth={1.2}
             />
-            {layer.flute && (
+            {layer.corrugated && (
               <path
-                d={Array.from({ length: 8 }, (_, i) => {
-                  const x = 8 + i * 10.25;
-                  return `${i === 0 ? "M" : "L"}${x},${top + layer.h - 3} Q${x + 2.5},${top + 3} ${x + 5},${top + 3} T${x + 10},${top + layer.h - 3}`;
+                d={Array.from({ length: waves }, (_, i) => {
+                  const x = 6 + i * step;
+                  return `${i === 0 ? "M" : "L"}${x},${top + layer.h - 2.5} Q${x + step / 4},${top + 2.5} ${x + step / 2},${top + 2.5} T${x + step},${top + layer.h - 2.5}`;
                 }).join(" ")}
                 fill="none"
                 stroke={INK}
-                strokeWidth={0.9}
+                strokeWidth={1}
               />
             )}
-            <text x={100} y={top + layer.h / 2} dominantBaseline="middle" fontSize={9.5} fill={INK}>
+            <text
+              x={66}
+              y={top + layer.h / 2 - (layer.sub ? 6 : 0)}
+              dominantBaseline="middle"
+              fontSize={DIM_TEXT + 1}
+              fontWeight={600}
+              fill={INK}
+            >
               {layer.label}
             </text>
+            {layer.sub && (
+              <text
+                x={66}
+                y={top + layer.h / 2 + 9}
+                dominantBaseline="middle"
+                fontSize={DIM_SMALL}
+                fill={MUTED}
+              >
+                {layer.sub}
+              </text>
+            )}
           </g>
         );
       })}
     </Figure>
+  );
+}
+
+/** The inner sleeve's page: the laminate side on, and the sleeve flat. */
+export function InnerSleeveDrawings({
+  sheet,
+  inner,
+}: {
+  readonly sheet: JobSheet;
+  readonly inner: LaminatedInner;
+}) {
+  return (
+    <div className="flex items-end gap-5 rounded-md bg-white p-1">
+      <LaminateLayers sheet={sheet} inner={inner} />
+      {inner.sleeve ? (
+        <SleeveBlank sleeve={inner.sleeve} />
+      ) : (
+        <div className="flex h-[150px] max-w-[420px] items-center rounded-md border-2 border-dashed border-black p-3 text-[13px] font-semibold">
+          No sleeve drawing: the outer box has no flap, depth and flap mill scores, or its cross
+          scores do not add up to its blank length. Fix the item's scores before making the sleeve.
+        </div>
+      )}
+    </div>
   );
 }
 
@@ -843,23 +1253,50 @@ export function LaminateLayers({ sheet }: { readonly sheet: JobSheet }) {
 export function DocketDrawings({
   sheet,
   docket,
+  seeCad = false,
+  inner,
 }: {
   readonly sheet: JobSheet;
   readonly docket: DocketType;
+  /** SEE CAD in place of the finished box or tray. */
+  readonly seeCad?: boolean;
+  /** A laminated box's inner sleeve, drawn on the back of the outer's blank. */
+  readonly inner?: LaminatedInner | null;
 }) {
   const shape = productShape(sheet, docket);
   const manyUp = sheet.numberOutDeckle * sheet.numberOutChop > 1;
   const figures: Array<ReactNode> = [];
   if (shape === "partition") {
-    figures.push(<PartitionStrip key="strip" sheet={sheet} />);
+    const pieces = partitionPieces(sheet);
+    if (pieces) {
+      // One scale for both pieces, as large as the row and the figure height allow.
+      const k = Math.min(
+        600 / (pieces.long.length16ths + pieces.short.length16ths),
+        130 / pieces.long.height16ths,
+      );
+      figures.push(<PartitionPieceDrawing key="long" piece={pieces.long} k={k} />);
+      figures.push(<PartitionPieceDrawing key="short" piece={pieces.short} k={k} />);
+    } else {
+      figures.push(<PartitionStrip key="strip" sheet={sheet} />);
+    }
     if (manyUp) figures.push(<SheetLayout key="sheet" sheet={sheet} />);
   } else if (shape === "flat") {
     figures.push(<PadDrawing key="pad" sheet={sheet} />);
-    if (docket === "laminated") figures.push(<LaminateLayers key="layers" sheet={sheet} />);
+    if (docket === "laminated")
+      figures.push(<LaminateLayers key="layers" sheet={sheet} inner={inner} />);
     figures.push(<SheetLayout key="sheet" sheet={sheet} />);
   } else {
-    figures.push(<ProductSketch key="product" sheet={sheet} open={shape === "tray"} />);
-    if (docket === "laminated") figures.push(<LaminateLayers key="layers" sheet={sheet} />);
+    figures.push(
+      seeCad ? (
+        <SeeCad key="product" open={shape === "tray"} />
+      ) : (
+        <ProductSketch key="product" sheet={sheet} open={shape === "tray"} />
+      ),
+    );
+    // A laminated box with its sleeve known shows the layers on the sleeve's page.
+    if (docket === "laminated" && !inner) {
+      figures.push(<LaminateLayers key="layers" sheet={sheet} inner={inner} />);
+    }
     if (docket !== "labour") {
       figures.push(
         shape === "tray" ? (
@@ -867,7 +1304,11 @@ export function DocketDrawings({
         ) : sheet.dieCut ? (
           <DieCutBlank key="blank" sheet={sheet} />
         ) : (
-          <SlottedBlank key="blank" sheet={sheet} />
+          <SlottedBlank
+            key="blank"
+            sheet={sheet}
+            sleeve={docket === "laminated" && !!inner?.sleeve}
+          />
         ),
       );
       if (manyUp) figures.push(<SheetLayout key="sheet" sheet={sheet} />);

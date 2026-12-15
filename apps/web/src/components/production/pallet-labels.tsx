@@ -21,8 +21,8 @@ import { jobSheetQuery } from "@/rpc/production";
 
 /**
  * Pallet labels (load tags): one label per pallet of finished stock a job made,
- * with RL Packaging's logo, the customer, the product and its size, the job and order, the
- * quantity on the pallet and the date it was made. The pallet's quantity is what is on it now
+ * with RL Packaging's logo, the customer and its PO, the job and order, the product and its
+ * size, the quantity on the pallet and the date it was made. The pallet's quantity is what is on it now
  * (less anything despatched or issued since).
  *
  * Labels print on regular office printers (go-live questionnaire E6), one to a US Letter page:
@@ -58,6 +58,11 @@ export function PalletLabel({
 }) {
   const dims = [sheet.length16ths, sheet.width16ths, sheet.depth16ths];
   const hasSize = dims.some((d) => d > 0);
+  // Whole bundles only: a part bundle would print a count nobody can check.
+  const bundles =
+    sheet.bundled && sheet.bundleQty > 0 && pallet.quantity % sheet.bundleQty === 0
+      ? pallet.quantity / sheet.bundleQty
+      : null;
   return (
     <article
       aria-label={`Pallet label ${pallet.palletId}`}
@@ -70,66 +75,101 @@ export function PalletLabel({
       >
         Fold
       </div>
-      <div className="flex min-h-0 flex-1 flex-col gap-2 p-[0.2in]">
-        <header className="flex min-h-[0.45in] items-end justify-between border-b-2 border-foreground pb-1">
-          {blind ? <span /> : <BrandLogo className="h-[0.45in]" />}
-          <div className="text-right text-[10px]">
-            Pallet {index} of {count}
+      {/* Big, bold type throughout: the label is read from across the floor, often through
+          shrink wrap. */}
+      <div className="flex min-h-0 flex-1 flex-col gap-1 px-[0.18in] pt-[0.12in] pb-[0.1in]">
+        <header className="flex items-end justify-between border-b-2 border-foreground pb-1">
+          {blind ? <span /> : <BrandLogo className="h-[0.4in]" />}
+          <div className="text-right leading-none">
+            <div className="text-[11px] font-bold tracking-[0.06em] uppercase">Pallet</div>
+            <div className="text-4xl font-extrabold whitespace-nowrap tabular">
+              {index} <span className="text-xl font-bold">of</span> {count}
+            </div>
           </div>
         </header>
 
         <section>
-          <div className="text-muted-foreground text-[9px] font-semibold tracking-[0.06em] uppercase">
-            Customer
+          {/* A blind label goes on to the customer's own customer: the name speaks for itself. */}
+          {!blind && <Caption>Customer</Caption>}
+          <div
+            className={`${customerText(sheet.customerName ?? "Stock")} leading-[1.1] font-extrabold`}
+          >
+            {sheet.customerName ?? "Stock"}
           </div>
-          <div className="text-lg leading-tight font-bold">{sheet.customerName ?? "Stock"}</div>
           {sheet.deliveryAddress && sheet.deliveryAddress.name !== sheet.customerName && (
-            <div>Deliver to {sheet.deliveryAddress.name}</div>
+            <div className="truncate text-sm font-semibold">
+              Deliver to {sheet.deliveryAddress.name}
+            </div>
           )}
         </section>
 
         <section>
-          <div className="text-muted-foreground text-[9px] font-semibold tracking-[0.06em] uppercase">
-            Product
-          </div>
-          <div className="text-sm font-semibold">{sheet.description || sheet.partNo}</div>
-          {hasSize && (
-            <div className="tabular">
-              {sizeInches(dims)} <span className="text-muted-foreground">({sizeMm(dims)})</span>
-            </div>
-          )}
-          <div className="mt-0.5 grid grid-cols-2 gap-x-2">
-            {!blind && <Field label="Item" value={pallet.partNo} mono />}
-            <Field label="Customer ref" value={sheet.customerRef || "—"} />
+          <Caption>Customer PO</Caption>
+          <div className="truncate text-[26px] leading-[1.1] font-extrabold">
+            {sheet.customerPo || "—"}
           </div>
         </section>
 
-        <section className="grid grid-cols-2 gap-x-2 gap-y-1">
-          <Field label="Customer PO" value={sheet.customerPo || "—"} />
+        <section className="grid grid-cols-3 gap-x-2">
+          {!blind && <Field label="Job" value={String(sheet.woNo)} mono />}
+          {!blind && <Field label="Item" value={pallet.partNo} mono />}
           {!blind && (
-            <>
-              <Field label="Job" value={String(sheet.woNo)} mono />
-              <Field
-                label="Order"
-                value={sheet.orderNo !== null ? `${sheet.orderNo}/${sheet.lineNo}` : "Stock"}
-                mono
-              />
-            </>
+            <Field
+              label="Order"
+              value={sheet.orderNo !== null ? `${sheet.orderNo}/${sheet.lineNo}` : "Stock"}
+              mono
+            />
           )}
+          <Field label="Customer ref" value={sheet.customerRef || "—"} />
           <Field label="Made" value={formatDate(pallet.createdAt)} />
         </section>
 
-        <section className="border-foreground mt-auto rounded-sm border-2 px-2 py-1 text-center">
-          <div className="text-[9px] font-semibold tracking-[0.06em] uppercase">
-            Quantity on pallet
+        {/* What is on the pallet and how many, centred: what receiving checks first. */}
+        <section className="border-foreground mt-auto divide-foreground divide-y-2 rounded-sm border-[3px] text-center">
+          <div className="px-1 pt-0.5 pb-1">
+            <div
+              className={`${productText(sheet.description || sheet.partNo)} leading-[1.1] font-extrabold`}
+            >
+              {sheet.description || sheet.partNo}
+            </div>
+            {/* Millimetres beside the inches, or under them when a long size fills the line. */}
+            {hasSize && (
+              <div className="flex flex-wrap items-baseline justify-center gap-x-2 leading-tight tabular">
+                <span className="text-2xl font-extrabold">{sizeInches(dims)}</span>
+                <span className="text-sm font-semibold">{sizeMm(dims)}</span>
+              </div>
+            )}
           </div>
-          <div className="text-5xl leading-none font-bold tabular">
-            {formatInteger(pallet.quantity)}
+          <div className="px-1 pt-0.5 pb-1">
+            <div className="text-[11px] font-bold tracking-[0.06em] uppercase">
+              Quantity on pallet
+            </div>
+            <div className="text-6xl leading-none font-extrabold tabular">
+              {formatInteger(pallet.quantity)}
+            </div>
+            {bundles !== null && (
+              <div className="text-[15px] leading-tight font-bold tabular">
+                {formatInteger(bundles)} {bundles === 1 ? "bundle" : "bundles"} of{" "}
+                {formatInteger(sheet.bundleQty)}
+              </div>
+            )}
           </div>
         </section>
       </div>
     </article>
   );
+}
+
+/** The customer on one line where it fits; a long name drops a size and may take two. */
+const customerText = (name: string) =>
+  name.length <= 22 ? "text-[26px]" : name.length <= 30 ? "text-[21px]" : "line-clamp-2 text-lg";
+
+/** The product on one line where it fits; a long name drops a size and may take two. */
+const productText = (name: string) =>
+  name.length <= 20 ? "text-[26px]" : name.length <= 28 ? "text-xl" : "line-clamp-2 text-base";
+
+function Caption({ children }: { readonly children: string }) {
+  return <div className="text-[11px] font-bold tracking-[0.06em] uppercase">{children}</div>;
 }
 
 function Field({
@@ -143,8 +183,8 @@ function Field({
 }) {
   return (
     <div className="min-w-0">
-      <div className="text-muted-foreground text-[9px]">{label}</div>
-      <div className={`truncate font-medium ${mono ? "font-mono" : ""}`}>{value}</div>
+      <div className="text-[10px] font-semibold uppercase">{label}</div>
+      <div className={`truncate text-sm font-bold ${mono ? "font-mono" : ""}`}>{value}</div>
     </div>
   );
 }

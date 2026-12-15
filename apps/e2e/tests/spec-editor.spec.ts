@@ -202,7 +202,7 @@ test("raises a new version of an approved item and changes it", async ({ page, r
   await sheet.getByLabel("Depth (in)").fill("11");
   await sheet.getByRole("button", { name: "Save" }).click();
   await expect(sheet).toBeHidden();
-  await expect(page.getByText("18 5/16″ × 12 1/2″ × 11″")).toBeVisible();
+  await expect(page.getByText("18.3125″ × 12.5″ × 11″")).toBeVisible();
   await setBreaks(page, [["1000", "1.65"]]);
 
   await page.getByRole("button", { name: "Approve", exact: true }).click();

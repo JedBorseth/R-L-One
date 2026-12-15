@@ -1,4 +1,12 @@
-import { SpecCharge, SpecDetail, SpecQtyBreak, SpecSummary, type StaffUser } from "@rl-one/domain";
+import {
+  SpecCharge,
+  SpecDetail,
+  SpecQtyBreak,
+  SpecSample,
+  SpecSummary,
+  type StaffUser,
+} from "@rl-one/domain";
+import { seesContacts, withoutContacts } from "../shared/Contacts.ts";
 
 /**
  * A spec as `user` may see it: break prices and charge prices blanked without
@@ -29,3 +37,19 @@ export const redactSpec = (user: StaffUser, spec: SpecDetail): SpecDetail => {
 /** A spec list row: its potential value a year needs `prices.view`. */
 export const redactSpecSummary = (user: StaffUser, spec: SpecSummary): SpecSummary =>
   user.can("prices.view") ? spec : new SpecSummary({ ...spec, potentialValue: null });
+
+/**
+ * A sample request as `user` may see it: who asked for it and who replied are usually the
+ * customer's people, so staff without `contacts.view` get neither, nor any phone number or
+ * email in the notes.
+ */
+export const redactSample = (user: StaffUser, sample: SpecSample): SpecSample =>
+  seesContacts(user)
+    ? sample
+    : new SpecSample({
+        ...sample,
+        requestedBy: "",
+        repliedBy: "",
+        notes: withoutContacts(sample.notes),
+        replyNotes: withoutContacts(sample.replyNotes),
+      });

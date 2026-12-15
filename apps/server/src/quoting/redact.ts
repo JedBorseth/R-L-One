@@ -4,12 +4,15 @@ import {
   Quote,
   QuoteBreak,
   QuoteListSummary,
+  QuoteSend,
   QuoteSummary,
+  QuoteVersion,
   QuotingSetup,
   type StaffUser,
   seesQuoteWorkings,
 } from "@rl-one/domain";
 import { DEFAULT_SETTINGS } from "@rl-one/domain/quoting";
+import { seesContacts, withoutContacts } from "../shared/Contacts.ts";
 
 /**
  * What a member of staff may see of quotes and the quoting setup. Repos return everything;
@@ -79,14 +82,19 @@ export const redactQuoteListSummary = (user: StaffUser, s: QuoteListSummary): Qu
 /**
  * A quote as `user` may see it: the break fields as in a summary, the inputs and results
  * only to staff who see the workings (`seesQuoteWorkings`), the results trimmed to their
- * one-time charges without `costs.view`, and manual prices only with `prices.view`.
- * `canApprove` also needs `quotes.approve`.
+ * one-time charges without `costs.view`, and manual prices and the prices each send and
+ * version went out at only with `prices.view`. Who each send went to (customer emails)
+ * needs `contacts.view`, as do phone numbers and emails in its notes. `canApprove` also
+ * needs `quotes.approve`.
  */
 export const redactQuote = (user: StaffUser, q: Quote): Quote => {
   const sight = sightOf(user);
+  const contacts = seesContacts(user);
   const workings = seesQuoteWorkings((p) => user.can(p));
   const canApprove = q.canApprove && user.can("quotes.approve");
-  if (sight.prices && sight.costs && workings && canApprove === q.canApprove) return q;
+  if (sight.prices && sight.costs && contacts && workings && canApprove === q.canApprove) {
+    return q;
+  }
   return new Quote({
     ...q,
     breaks: q.breaks.map((b) => redactBreak(b, sight)),
@@ -95,6 +103,23 @@ export const redactQuote = (user: StaffUser, q: Quote): Quote => {
     inputs: workings ? q.inputs : null,
     results: workings ? redactResults(q.results, sight) : null,
     priceOverrides: sight.prices ? q.priceOverrides : {},
+    sends: q.sends.map(
+      (send) =>
+        new QuoteSend({
+          ...send,
+          recipients: contacts ? send.recipients : [],
+          note: contacts ? send.note : withoutContacts(send.note),
+          prices: sight.prices ? send.prices : [],
+        }),
+    ),
+    versions: sight.prices
+      ? q.versions
+      : q.versions.map((v) => new QuoteVersion({ ...v, prices: [] })),
+    customerNotes: contacts ? q.customerNotes : withoutContacts(q.customerNotes),
+    internalNotes: contacts ? q.internalNotes : withoutContacts(q.internalNotes),
+    notesDoc: contacts
+      ? q.notesDoc
+      : q.notesDoc.map((b) => ({ ...b, text: withoutContacts(b.text) })),
     canApprove,
   });
 };

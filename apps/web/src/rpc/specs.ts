@@ -72,6 +72,9 @@ export const setSpecMinOrderValuesMutation = RlOneClient.mutation("setSpecMinOrd
 
 export const setSpecPotentialValueMutation = RlOneClient.mutation("setSpecPotentialValue");
 
+/** Record where a die or plate is kept; pass `[specsKey, productionKey]` so job sheets refetch. */
+export const setToolLocationMutation = RlOneClient.mutation("setToolLocation");
+
 /* The spec editor: design, status, versions, route, price breaks and charges. */
 export const createSpecMutation = RlOneClient.mutation("createSpec");
 export const updateSpecVersionMutation = RlOneClient.mutation("updateSpecVersion");
