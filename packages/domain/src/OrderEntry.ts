@@ -34,7 +34,7 @@ import { SpecNo } from "./Spec.ts";
 // ---------------------------------------------------------------------------------------
 // What can be ordered
 
-/** A quantity break of an orderable spec, at today's price. */
+/** A quantity break of an orderable spec, at today's price per piece (not per price unit). */
 export class OrderItemBreak extends Schema.Class<OrderItemBreak>("OrderItemBreak")({
   quantity: PositiveInt,
   price: Schema.NullOr(NonNegative),
@@ -190,7 +190,7 @@ export const NewOrderLineInput = Schema.Struct({
 });
 export type NewOrderLineInput = typeof NewOrderLineInput.Type;
 
-/** An order holds at most 99 lines: a job is numbered order x 100 + line. */
+/** An order holds at most 99 lines. */
 const NewOrderLines = Schema.NonEmptyArray(NewOrderLineInput).pipe(
   Schema.check(Schema.isMaxLength(99)),
 );
@@ -225,7 +225,6 @@ export class OrderLineRefused extends Schema.TaggedError<OrderLineRefused>()("Or
     "InvalidState",
     "ValidationFailed",
     "UnknownReference",
-    "AlreadyExists",
     "BelowMinimumOrderValue",
   ]),
   message: Schema.String,

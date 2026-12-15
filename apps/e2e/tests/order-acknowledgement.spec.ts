@@ -76,7 +76,10 @@ test("acknowledges an order: asks for the PO, then prints it and marks it sent",
   await expect(doc).toContainText(/Quantities may run [\d.]+% over or under/);
 
   // Their PO arrives: edit it on the order.
-  await page.getByRole("link", { name: `Order ${orderNo}` }).click();
+  await page
+    .getByRole("link", { name: `Order ${orderNo}` })
+    .first()
+    .click();
   await page.getByRole("button", { name: "Edit customer PO" }).click();
   const dialog = page.getByRole("dialog", { name: `Customer PO for order ${orderNo}` });
   await dialog.getByRole("textbox", { name: "Customer PO" }).fill(`PO-${code}`);
@@ -95,7 +98,10 @@ test("acknowledges an order: asks for the PO, then prints it and marks it sent",
   await expect(page.getByText(/^Sent .+ by /)).toBeVisible();
   await expect(page.getByRole("button", { name: "Mark sent again" })).toBeVisible();
 
-  await page.getByRole("link", { name: `Order ${orderNo}` }).click();
+  await page
+    .getByRole("link", { name: `Order ${orderNo}` })
+    .first()
+    .click();
   await expect(page.getByText(/^Sent /)).toBeVisible();
   await expect(page.getByRole("link", { name: "Acknowledgement" })).toBeVisible();
 });

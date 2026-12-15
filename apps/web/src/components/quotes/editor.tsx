@@ -32,6 +32,7 @@ import { toast } from "sonner";
 import { Code, Panel } from "@/components/app/page";
 import { OrderLink, SpecLink } from "@/components/links";
 import { RollNeedsPanel } from "@/components/purchasing/roll-needs-panel";
+import { ConvertedSpecWaiting } from "@/components/quotes/converted-spec";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -719,6 +720,9 @@ export function QuoteEditor({
               </>
             )}
             .
+            {saved.specNo !== null && saved.salesOrderNo === null && (
+              <ConvertedSpecWaiting specNo={saved.specNo} />
+            )}
           </span>
         </Banner>
       )}

@@ -1,12 +1,9 @@
 import { type APIRequestContext, expect, test } from "@playwright/test";
 import { STAFF_STATE } from "./auth.ts";
+import { testCode } from "./test-codes.ts";
 
 test.use({ storageState: STAFF_STATE });
 test.describe.configure({ timeout: 120_000 });
-
-/** A made-up code (tests only use codes starting with ZZ). */
-const testCode = (prefix: string) =>
-  `ZZ${prefix}${Date.now().toString(36).toUpperCase()}`.slice(0, 10);
 
 /** Calls one RPC the way the web app does (JSON over POST /rpc) and returns its value. */
 async function rpc<A>(request: APIRequestContext, tag: string, payload: unknown): Promise<A> {
@@ -26,13 +23,13 @@ test("freezes a count list, counts by scan on the count screen and posts the var
   request,
 }) => {
   // A location of its own, so no other run's stocktake overlaps this one.
-  const location = testCode("L");
+  const location = testCode("L", 10);
   await rpc(request, "upsertReferenceCode", {
     kind: "location",
     code: location,
     description: "ZZ e2e bay",
   });
-  const partNo = `ZZE2E-${Date.now().toString(36).toUpperCase()}`;
+  const partNo = testCode("E2E-", 14);
   const part = await rpc<{ id: number }>(request, "createPart", {
     kind: "other",
     partNo,
@@ -89,7 +86,10 @@ test("freezes a count list, counts by scan on the count screen and posts the var
   await expect(page.getByRole("row").filter({ hasText: `P${pallet.id}` })).toBeVisible();
 
   // Back on the stocktake: the variance, then post it.
-  await page.getByRole("link", { name: /^Stocktake \d+$/ }).click();
+  await page
+    .getByRole("link", { name: /^Stocktake \d+$/ })
+    .first()
+    .click();
   await page.getByRole("radio", { name: "Variances" }).click();
   await expect(
     page.getByRole("row").filter({ hasText: partNo }).filter({ hasText: "-2" }),
@@ -108,13 +108,13 @@ test("posts against stock now, once the lines that moved during the count are co
   page,
   request,
 }) => {
-  const location = testCode("M");
+  const location = testCode("M", 10);
   await rpc(request, "upsertReferenceCode", {
     kind: "location",
     code: location,
     description: "ZZ e2e moved bay",
   });
-  const partNo = `ZZMV-${Date.now().toString(36).toUpperCase()}`;
+  const partNo = testCode("MV-", 14);
   const part = await rpc<{ id: number }>(request, "createPart", {
     kind: "other",
     partNo,
@@ -167,4 +167,61 @@ test("posts against stock now, once the lines that moved during the count are co
 
   const after = await rpc<{ physical: number }>(request, "getPart", { id: part.id });
   expect(after.physical).toBe(60);
+});
+
+test("asks before deleting a count or cancelling the stocktake", async ({ page, request }) => {
+  const location = testCode("D");
+  await rpc(request, "upsertReferenceCode", {
+    kind: "location",
+    code: location,
+    description: "ZZ e2e delete bay",
+  });
+  const partNo = `ZZDL-${Date.now().toString(36).toUpperCase()}`;
+  const part = await rpc<{ id: number }>(request, "createPart", {
+    kind: "other",
+    partNo,
+    description: "ZZ e2e miscounted widget",
+  });
+  await rpc(request, "adjustStock", {
+    partId: part.id,
+    quantityDelta: 30,
+    reasonText: "ZZ e2e opening stock",
+    locationCode: location,
+  });
+  const take = await rpc<{ id: number; lines: ReadonlyArray<{ id: number }> }>(
+    request,
+    "createStocktake",
+    { scope: "material", locationCode: location },
+  );
+  await rpc(request, "recordStocktakeCount", {
+    stocktakeId: take.id,
+    lineId: take.lines[0]?.id,
+    quantity: 300,
+  });
+
+  // On the handheld count page the delete button is a full-size touch target, and asks first.
+  await page.goto(`/stock/stocktakes/${take.id}/count`);
+  const remove = page.getByRole("button", { name: `Delete count of 300 × ${partNo}` });
+  await expect(remove).toBeVisible({ timeout: 30_000 });
+  const box = await remove.boundingBox();
+  expect(box?.width).toBeGreaterThanOrEqual(44);
+  expect(box?.height).toBeGreaterThanOrEqual(44);
+  await remove.click();
+  const confirm = page.getByRole("alertdialog", { name: /Delete this count of 300/ });
+  await confirm.getByRole("button", { name: "Keep it" }).click();
+  await expect(confirm).toBeHidden();
+  await expect(remove).toBeVisible();
+  await remove.click();
+  await confirm.getByRole("button", { name: "Delete count" }).click();
+  await expect(confirm).toBeHidden();
+  await expect(page.getByText(`Count of 300 × ${partNo} deleted`)).toBeVisible();
+  await expect(remove).toHaveCount(0);
+
+  // Cancelling the stocktake asks too, and goes back to the list once it is done.
+  await page.goto(`/stock/stocktakes/${take.id}`);
+  await page.getByRole("button", { name: "Cancel stocktake" }).click({ timeout: 30_000 });
+  const cancel = page.getByRole("alertdialog", { name: `Cancel stocktake ${take.id}?` });
+  await cancel.getByRole("button", { name: "Cancel stocktake" }).click();
+  await expect(page.getByText(`Stocktake ${take.id} cancelled`)).toBeVisible();
+  await expect(page).toHaveURL(/\/stock\/stocktakes$/);
 });

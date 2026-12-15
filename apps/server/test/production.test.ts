@@ -48,8 +48,8 @@ layer(testLayer(ProductionHandlers))("production RPCs", (it) => {
       expect(job.jobNotes).toBe("Test job");
       expect(job.nextMachineCode).toBe(m1);
       // Stock jobs have their own 7-digit series.
-      expect(job.woNo).toBeGreaterThanOrEqual(1_000_000);
-      expect(job.woNo).toBeLessThan(10_000_000);
+      expect(job.woNo).toBeGreaterThanOrEqual(10_001);
+      expect(job.woNo).toBeLessThan(300_000);
       // The route holds machine steps only: no ISM / BTS pseudo operations.
       expect(job.operations.map((o) => [o.seq, o.machineCode, o.plannedOn, o.plannedQty])).toEqual([
         [20, m1, "2033-03-03", 1000],
@@ -450,8 +450,8 @@ layer(testLayer(ProductionHandlers))("production RPCs", (it) => {
       }
       const costed = yield* client.getWorksOrder({ woNo: job.woNo }).pipe(asRoles(["purchasing"]));
       expect(costed.materialIssues.map((i) => i.unitCost)).toEqual([3.22, 3.22]);
-      // A stock job has no order line, so its stock goes in at no cost.
-      expect(costed.receipts.map((r) => r.unitCost)).toEqual([0]);
+      // A stock job has no order line, so its stock goes in at the spec's cost for 1000.
+      expect(costed.receipts.map((r) => r.unitCost)).toEqual([1]);
     }),
   );
 

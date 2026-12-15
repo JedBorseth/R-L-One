@@ -18,6 +18,7 @@ import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 import { actorId } from "../shared/Actor.ts";
 import { decodeJsonRows, jsonRows } from "../shared/JsonRows.ts";
+import { dueDate } from "./dueDate.ts";
 import { type TaxCodeInfo, taxBreakdown } from "./taxBreakdown.ts";
 
 export interface InvoiceHeaderInput {
@@ -46,6 +47,10 @@ export interface InvoiceLineInput {
   readonly despatchLineId?: number | null;
   readonly creditedLineId?: number | null;
   readonly salesOrderChargeId?: number | null;
+  /** The sales order the line bills; omitted = none (manual lines). */
+  readonly salesOrderNo?: number | null;
+  /** The customer's PO for the line; omitted = "". */
+  readonly customerPo?: string;
   readonly partId?: number | null;
   readonly description: string;
   readonly quantity: number;
@@ -166,7 +171,8 @@ const DETAIL_LISTS = `
   ${jsonRows(
     `SELECT l.id, l.line_no AS "lineNo", l.sales_order_line_id AS "salesOrderLineId",
             l.despatch_line_id AS "despatchLineId", l.credited_line_id AS "creditedLineId",
-            l.sales_order_charge_id AS "salesOrderChargeId", l.part_id AS "partId",
+            l.sales_order_charge_id AS "salesOrderChargeId",
+            l.sales_order_no AS "orderNo", l.customer_po AS "customerPo", l.part_id AS "partId",
             p.part_no AS "partNo", l.description, l.quantity::float8 AS quantity,
             l.price::float8 AS price, l.price_unit_code AS "priceUnitCode",
             l.goods_value::float8 AS "goodsValue", l.tax_code AS "taxCode",
@@ -286,7 +292,8 @@ export class InvoiceStore extends Context.Service<
                                      credited_line_id, sales_order_charge_id, part_id,
                                      description, quantity, price, price_unit_code, goods_value,
                                      tax_code, tax_rate_pct, tax_value, cost_price, is_charge,
-                                     plussage_pct, discount_pct, price_credit)
+                                     plussage_pct, discount_pct, price_credit, sales_order_no,
+                                     customer_po)
           SELECT ${input.invoiceId}, ${input.lineNo}, ${input.salesOrderLineId ?? null},
                  ${input.despatchLineId ?? null}, ${input.creditedLineId ?? null},
                  ${input.salesOrderChargeId ?? null}, ${input.partId ?? null},
@@ -295,7 +302,8 @@ export class InvoiceStore extends Context.Service<
                  coalesce(${input.taxValue ?? null}::numeric,
                           round(g.goods * ${input.taxRatePct}::numeric / 100, 2)),
                  ${input.costPrice}, ${input.isCharge}, ${plussage}, ${discount},
-                 ${input.priceCredit ?? false}
+                 ${input.priceCredit ?? false}, ${input.salesOrderNo ?? null},
+                 ${input.customerPo ?? ""}
           FROM (
             SELECT coalesce(
                      ${input.goodsValue ?? null}::numeric,
@@ -440,6 +448,10 @@ export class InvoiceStore extends Context.Service<
           invoiceAddress: printed!.invoiceAddress,
           deliveryAddress: printed!.deliveryAddress,
           paymentTerms: printed!.paymentTerms,
+          dueOn:
+            summary!.type === "credit_note"
+              ? null
+              : (dueDate(printed!.paymentTerms, summary!.invoiceDate) as InvoiceDetail["dueOn"]),
           customerTaxNumber: printed!.customerTaxNumber,
           taxes: taxBreakdown(lines, taxInfo),
           priceUnits,

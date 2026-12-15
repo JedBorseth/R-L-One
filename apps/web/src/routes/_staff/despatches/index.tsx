@@ -1,12 +1,15 @@
 import { DespatchStatus, type DespatchSummary, type IsoDate } from "@rl-one/domain";
 import { despatchStatuses } from "@rl-one/domain/literals";
 import { createFileRoute } from "@tanstack/react-router";
+import { useId } from "react";
 import { type Column, DataTable } from "@/components/data-table";
 import { DateFilter, FilterBar, SearchFilter, SelectFilter } from "@/components/filters";
 import { CustomerLink, DespatchLink, InvoiceLink } from "@/components/links";
 import { Page, Section } from "@/components/page";
 import { QueryView } from "@/components/query-view";
+import { CustomerPicker } from "@/components/quotes/quote-header";
 import { StatusBadge } from "@/components/status-badge";
+import { Label } from "@/components/ui/label";
 import { useAccess } from "@/lib/access";
 import { date, dateTime, money, qty, text } from "@/lib/format";
 import { literal, number, searchParams, string } from "@/lib/search-params";
@@ -78,6 +81,7 @@ function DespatchesPage() {
   const search = Route.useSearch();
   const navigate = Route.useNavigate();
   const prices = useAccess().can("prices.view");
+  const customerId = useId();
   const setSearch = (patch: Partial<typeof search>) =>
     navigate({ search: (prev) => ({ ...prev, ...patch }), replace: true });
 
@@ -96,13 +100,16 @@ function DespatchesPage() {
       <Section title="Despatches">
         <div className="space-y-4">
           <FilterBar>
-            <SearchFilter
-              label="Customer"
-              placeholder="Account code"
-              className="grid w-full gap-1.5 sm:w-36"
-              value={search.customer ?? ""}
-              onChange={(customer) => setSearch({ customer: customer || undefined })}
-            />
+            <div className="grid w-full gap-1.5 sm:w-64">
+              <Label htmlFor={customerId}>Customer</Label>
+              <CustomerPicker
+                id={customerId}
+                value={search.customer?.toUpperCase() ?? null}
+                onChange={(customer) => setSearch({ customer: customer ?? undefined })}
+                placeholder="All customers"
+                noneLabel="All customers"
+              />
+            </div>
             <SelectFilter
               label="Status"
               value={search.status}

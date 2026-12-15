@@ -13,6 +13,7 @@ import {
 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
+import { ConfirmDialog } from "@/components/confirm";
 import { type Column, DataTable } from "@/components/data-table";
 import { PartLink } from "@/components/links";
 import { Page, Section } from "@/components/page";
@@ -22,7 +23,13 @@ import { ReportFigure } from "@/components/report/stock-report";
 import { StatusBadge } from "@/components/status-badge";
 import { FormAlert } from "@/components/stock/form-alert";
 import { mutationErrorMessage } from "@/components/stock/rpc-errors";
-import { CountsTable, parseCountRows, scopeLabels } from "@/components/stock/stocktake";
+import {
+  CountsTable,
+  parseCountRows,
+  parseStocktakeId,
+  StocktakeNotFound,
+  scopeLabels,
+} from "@/components/stock/stocktake";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
@@ -144,7 +151,12 @@ const lineColumns = (posted: boolean, showCosts: boolean): ReadonlyArray<Column<
 
 function StocktakePage() {
   const { stocktakeId } = Route.useParams();
-  const id = Number(stocktakeId);
+  const id = parseStocktakeId(stocktakeId);
+  if (id === null) return <StocktakeNotFound id={stocktakeId} />;
+  return <StocktakeLoader id={id} />;
+}
+
+function StocktakeLoader({ id }: { readonly id: number }) {
   const atom = stocktakeAtom(id);
   const refresh = useAtomRefresh(atom);
   return (
@@ -502,41 +514,27 @@ function CancelDialog({
 }) {
   const cancel = useAtomSet(cancelStocktakeAtom, { mode: "promiseExit" });
   const navigate = useNavigate();
-  const [error, setError] = useState<string | null>(null);
   return (
-    <Dialog open={open} onOpenChange={(next) => !next && onClose()}>
-      <DialogContent className="sm:max-w-[440px]">
-        <DialogHeader>
-          <DialogTitle>Cancel stocktake {stocktake.id}?</DialogTitle>
-          <DialogDescription>
-            Its counts are kept for reference but nothing is posted, and its parts can go on a new
-            stocktake.
-          </DialogDescription>
-        </DialogHeader>
-        <FormAlert message={error} />
-        <DialogFooter>
-          <Button variant="outline" onClick={onClose}>
-            Keep it
-          </Button>
-          <Button
-            variant="destructive"
-            onClick={async () => {
-              const exit = await cancel({
-                payload: { id: stocktake.id },
-                reactivityKeys: [stocktakeKey],
-              });
-              if (Exit.isSuccess(exit)) {
-                toast.success(`Stocktake ${stocktake.id} cancelled`);
-                onClose();
-                void navigate({ to: "/stock/stocktakes" });
-              } else setError(mutationErrorMessage(exit.cause));
-            }}
-          >
-            Cancel stocktake
-          </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
+    <ConfirmDialog
+      open={open}
+      onOpenChange={(next) => !next && onClose()}
+      title={`Cancel stocktake ${stocktake.id}?`}
+      description="Its counts are kept for reference but nothing is posted, and its parts can go on a new stocktake."
+      cancelLabel="Keep it"
+      confirmLabel="Cancel stocktake"
+      failureMessage={(exit) => (Exit.isFailure(exit) ? mutationErrorMessage(exit.cause) : null)}
+      onConfirm={async () => {
+        const exit = await cancel({
+          payload: { id: stocktake.id },
+          reactivityKeys: [stocktakeKey],
+        });
+        if (Exit.isSuccess(exit)) {
+          toast.success(`Stocktake ${stocktake.id} cancelled`);
+          void navigate({ to: "/stock/stocktakes" });
+        }
+        return exit;
+      }}
+    />
   );
 }
 

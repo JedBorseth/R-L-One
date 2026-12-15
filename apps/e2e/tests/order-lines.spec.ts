@@ -109,8 +109,8 @@ test("one order's lines are made, shipped and invoiced separately, on different 
   );
   // Each line has its own job: book both to stock so they can ship.
   const [line1, line2] = added.order.lines;
-  expect(line1?.worksOrderNo).toBe(orderNo * 100 + 1);
-  expect(line2?.worksOrderNo).toBe(orderNo * 100 + 2);
+  expect(line1?.worksOrderNo).toBeGreaterThanOrEqual(10_001);
+  expect(line2?.worksOrderNo).toBeGreaterThan(line1?.worksOrderNo as number);
   await rpc(request, "bookToStock", { woNo: line1!.worksOrderNo, quantity: 1000 });
   await rpc(request, "bookToStock", { woNo: line2!.worksOrderNo, quantity: 500 });
 
@@ -157,13 +157,13 @@ test("amends a line's quantity and date, moving its job and re-pricing it", asyn
   const specNo = await approvedSpec(request, code, "ZZ amended carton");
   const due = businessDaysFromToday(10);
   const newDue = businessDaysFromToday(17);
-  const created = await rpc<{ order: { orderNo: number } }>(request, "createOrderFromSpec", {
-    specNo,
-    quantity: 1000,
-    dueOn: due,
-  });
+  const created = await rpc<{ order: { orderNo: number }; line: OrderLine }>(
+    request,
+    "createOrderFromSpec",
+    { specNo, quantity: 1000, dueOn: due },
+  );
   const orderNo = created.order.orderNo;
-  const woNo = orderNo * 100 + 1;
+  const woNo = created.line.worksOrderNo;
 
   await page.goto(`/orders/${orderNo}`);
   await expect(page.getByRole("heading", { level: 1 })).toContainText(String(orderNo));

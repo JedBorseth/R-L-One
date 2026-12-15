@@ -24,6 +24,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { describeExit } from "@/lib/errors";
 import { cn } from "@/lib/utils";
 import { quoteKeys, requoteQuoteMutation } from "@/rpc/quotes";
+import { defaultRequoteReason } from "./requote-reason";
 
 export const REQUOTE_REASONS: ReadonlyArray<{ value: RequoteReason; label: string }> = [
   { value: "pricing", label: "Pricing missed the mark" },
@@ -75,11 +76,7 @@ function RequoteForm({
   readonly onDone: (quote: Quote) => void;
 }) {
   const requote = useAtomSet(requoteQuoteMutation, { mode: "promiseExit" });
-  const [reason, setReason] = useState<RequoteReason>(
-    quote.status === "sent" && quote.validUntil < new Date().toISOString().slice(0, 10)
-      ? "expired"
-      : "pricing",
-  );
+  const [reason, setReason] = useState<RequoteReason>(() => defaultRequoteReason(quote));
   const [prices, setPrices] = useState<RequotePrices>("today");
   const [detail, setDetail] = useState("");
   const [pending, setPending] = useState(false);

@@ -1,27 +1,19 @@
 import { useAtomSet, useAtomValue } from "@effect/atom-react";
 import type { FloorJob, FloorMachine, TimerKind } from "@rl-one/domain";
-import { Link } from "@tanstack/react-router";
 import * as Cause from "effect/Cause";
 import * as Exit from "effect/Exit";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
-import {
-  ArrowLeftIcon,
-  ListChecksIcon,
-  LogOutIcon,
-  MousePointerClickIcon,
-  UserIcon,
-  WifiOffIcon,
-} from "lucide-react";
-import { useEffect, useMemo, useState } from "react";
+import { UserIcon, WifiOffIcon } from "lucide-react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { EmptyMessage } from "@/components/app/page";
+import { BoardStatusProvider } from "@/components/production/board-status";
 import { describeFailure } from "@/components/production/status";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useAccess } from "@/lib/access";
 import { describeError } from "@/lib/errors";
-import { formatInteger } from "@/lib/format";
 import { parseJobNumber } from "@/lib/scan";
-import { useSignOut } from "@/lib/use-sign-out";
+import { cn } from "@/lib/utils";
 import {
   findFloorJobAtom,
   floorMachineQuery,
@@ -31,18 +23,25 @@ import {
 } from "@/rpc/floor";
 import { operatorsAtom } from "@/rpc/production";
 import { rememberedMachine, rememberedOperator, rememberMachine, rememberOperator } from "./device";
-import { JobDetail, JobList, JobNumberField } from "./idle-view";
-import { lastKnown, usePolling, useScanner } from "./live";
+import { FinishedJob } from "./finished-job";
+import { FloorMenu } from "./floor-menu";
+import { IdleRail } from "./idle-rail";
+import { JobQueue } from "./job-queue";
+import { JobView } from "./job-view";
+import { lastKnown, usePolling, useScanner, useScreenAwake } from "./live";
 import { MachinePicker } from "./machine-picker";
 import { OperatorDialog } from "./operator-dialog";
-import { RunningView } from "./running-view";
+import { RunningRail } from "./running-rail";
 import { DowntimeDialog } from "./timer-dialogs";
-import { Alert } from "./touch";
+import { Alert, bigButton } from "./touch";
 
 /** How often a tablet asks for its plan and timer: the office changes both. */
 const POLL_MS = 15_000;
 
-/** The whole shop-floor screen of one device. */
+/**
+ * The whole shop-floor screen of one device. It fills the tablet and never scrolls as a page:
+ * the jobs, or the open job, scroll in their own pane, and the clock and its buttons stay put.
+ */
 export function FloorScreen({
   account,
   machineParam,
@@ -54,24 +53,29 @@ export function FloorScreen({
   readonly onMachineTaken: () => void;
 }) {
   const [machine, setMachine] = useState(() => machineParam?.toUpperCase() ?? rememberedMachine());
+  const [picking, setPicking] = useState(machine === null);
   // Takes the link's machine once, when the screen opens.
   useEffect(() => {
     if (machineParam === undefined) return;
     rememberMachine(machineParam.toUpperCase());
     onMachineTaken();
   }, []);
-  const choose = (code: string | null) => {
-    rememberMachine(code);
-    setMachine(code);
-  };
-  return machine === null ? (
-    <MachinePicker onPick={choose} />
+  useScreenAwake();
+  return picking || machine === null ? (
+    <MachinePicker
+      current={machine}
+      onPick={(code) => {
+        rememberMachine(code);
+        setMachine(code);
+        setPicking(false);
+      }}
+    />
   ) : (
     <MachineScreen
       key={machine}
       machineCode={machine}
       account={account}
-      onChangeMachine={() => choose(null)}
+      onChangeMachine={() => setPicking(true)}
     />
   );
 }
@@ -89,28 +93,32 @@ function MachineScreen({
   usePolling(atom, POLL_MS);
   const result = useAtomValue(atom);
   const known = lastKnown(result);
-  const signOut = useSignOut("/floor");
   const operator = useOperator(account);
   const { canCall } = useAccess();
 
   return (
-    <main className="flex min-h-dvh flex-col gap-4 p-4">
-      <header className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex items-baseline gap-3">
+    <main
+      data-floor
+      className="flex h-dvh touch-manipulation flex-col overflow-hidden overscroll-none select-none"
+    >
+      <header className="flex shrink-0 items-center justify-between gap-3 px-4 py-3">
+        <div className="flex min-w-0 items-baseline gap-3">
           <h1 className="font-mono text-3xl font-semibold">{machineCode}</h1>
-          <span className="text-muted-foreground text-lg">{known?.value.machineDescription}</span>
+          <span className="text-muted-foreground truncate text-lg">
+            {known?.value.machineDescription}
+          </span>
         </div>
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex shrink-0 items-center gap-2">
           {/* A running timer says whose it is, and picking somebody else would not change it. */}
           {operator.linked ? (
-            <span className="flex h-12 items-center gap-2 px-3 text-lg font-medium">
-              <UserIcon className="size-5" />
+            <span className="flex h-14 items-center gap-2 px-3 text-lg font-medium">
+              <UserIcon className="size-6" />
               {operator.name}
             </span>
           ) : known?.value.timer || !canCall("startTimer") ? null : (
             <Button
               variant="outline"
-              className="h-12 rounded-xl text-base"
+              className={cn(bigButton, "bg-card h-14 px-5")}
               disabled={!operator.ready}
               onClick={() => operator.ask(null)}
             >
@@ -118,32 +126,16 @@ function MachineScreen({
               {operator.name ?? "Who is running it?"}
             </Button>
           )}
-          <Button variant="outline" className="h-12 rounded-xl text-base" onClick={onChangeMachine}>
-            Change machine
-          </Button>
-          <Button variant="outline" className="h-12 rounded-xl text-base" asChild>
-            <Link to="/production">
-              <ArrowLeftIcon />
-              Office
-            </Link>
-          </Button>
-          <Button
-            variant="outline"
-            className="size-12 rounded-xl"
-            aria-label="Sign out"
-            onClick={signOut}
-          >
-            <LogOutIcon />
-          </Button>
+          <FloorMenu onChangeMachine={onChangeMachine} />
         </div>
       </header>
 
       {AsyncResult.isFailure(result) && known !== null && (
         <p
           role="status"
-          className="bg-warning-soft text-warning-ink flex items-center gap-3 rounded-xl px-4 py-3 text-base font-medium"
+          className="bg-warning-soft text-warning-ink mx-4 mb-3 flex shrink-0 items-center gap-3 rounded-xl px-4 py-3 text-lg font-medium"
         >
-          <WifiOffIcon className="size-5" />
+          <WifiOffIcon className="size-6 shrink-0" />
           Can't reach the server. The timer is safe and keeps counting; this screen catches up by
           itself.
         </p>
@@ -155,13 +147,16 @@ function MachineScreen({
           title="Couldn't open this machine"
           description={describeError(Cause.squash(result.cause))}
           action={
-            <Button className="h-12 rounded-xl text-base" onClick={onChangeMachine}>
+            <Button className={bigButton} onClick={onChangeMachine}>
               Choose a machine
             </Button>
           }
         />
       ) : (
-        <Skeleton className="h-[70dvh] rounded-2xl" />
+        <div className={bodyGrid}>
+          <Skeleton className="m-4 mt-0 rounded-2xl" />
+          <Skeleton className="m-4 mt-0 rounded-2xl" />
+        </div>
       )}
 
       <OperatorDialog
@@ -173,6 +168,10 @@ function MachineScreen({
     </main>
   );
 }
+
+/** The work at the left and the controls at the right; upright, the controls go underneath. */
+const bodyGrid =
+  "grid min-h-0 flex-1 grid-rows-[minmax(0,1fr)_auto] wide:grid-cols-[minmax(0,1fr)_clamp(22rem,32vw,34rem)] wide:grid-rows-[minmax(0,1fr)] wide:pr-3";
 
 /**
  * Who the timers are booked to: the operator the account is linked to, or the one picked on
@@ -210,6 +209,16 @@ const useOperator = (account: string) => {
   };
 };
 
+/** A job opened for its board and stock: just finished here, or scanned and refused. */
+interface NothingToRun {
+  readonly nothingToRun: number;
+  /** The server's reason it can't run here; null when it was just finished. */
+  readonly reason: string | null;
+}
+
+const isTagged = (failure: unknown, tag: string) =>
+  typeof failure === "object" && failure !== null && "_tag" in failure && failure._tag === tag;
+
 function MachineBody({
   machine,
   fetchedAt,
@@ -221,7 +230,11 @@ function MachineBody({
 }) {
   const find = useAtomSet(findFloorJobAtom, { mode: "promiseExit" });
   const start = useAtomSet(startTimerAtom, { mode: "promiseExit" });
-  const [selected, setSelected] = useState<FloorJob | null>(null);
+  // What the left pane shows: the jobs, whichever job is on the clock, or one that was opened.
+  const [pane, setPane] = useState<"queue" | "running" | FloorJob | NothingToRun>(() =>
+    machine.timer ? "running" : "queue",
+  );
+  const [starting, setStarting] = useState<TimerKind | null>(null);
   const [downtime, setDowntime] = useState<FloorJob | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -229,42 +242,62 @@ function MachineBody({
   const [changedAt, setChangedAt] = useState(0);
   const locked = fetchedAt < changedAt;
   const { timer } = machine;
-  // The list is fresher than the job as it was picked; a job nobody planned is not in it.
-  const job = selected
-    ? (machine.jobs.find((j) => j.operationId === selected.operationId) ?? selected)
-    : null;
+  // The list is fresher than the job as it was opened; a job nobody planned is not in it.
+  const done = typeof pane === "object" && "nothingToRun" in pane ? pane : null;
+  const job =
+    pane === "queue" || (typeof pane === "object" && "nothingToRun" in pane)
+      ? null
+      : pane === "running"
+        ? machine.timedJob
+        : ([machine.timedJob, ...machine.jobs, ...machine.upcoming].find(
+            (j) => j?.operationId === pane.operationId,
+          ) ?? pane);
+  const openJob = (next: FloorJob) => {
+    setError(null);
+    setPane(next.operationId === timer?.operationId ? "running" : next);
+  };
+  // Another job starts from its top.
+  const scroller = useRef<HTMLDivElement>(null);
+  const shown = job?.operationId ?? done?.nothingToRun ?? null;
+  useEffect(() => {
+    if (shown !== null || scroller.current) scroller.current?.scrollTo({ top: 0 });
+  }, [shown]);
 
-  const findJob = async (woNo: number) => {
+  /** Opens a job by its number, running or not. The reason when it can't. */
+  const openNumber = async (woNo: number): Promise<string | null> => {
+    if (timer?.woNo === woNo) {
+      setPane("running");
+      return null;
+    }
     const exit = await find({ payload: { machineCode: machine.machineCode, woNo } });
-    if (Exit.isSuccess(exit)) setSelected(exit.value);
-    return exit;
+    if (Exit.isSuccess(exit)) {
+      openJob(exit.value);
+      return null;
+    }
+    const failure = Cause.squash(exit.cause);
+    if (isTagged(failure, "InvalidState")) {
+      setPane({ nothingToRun: woNo, reason: describeFailure(exit) });
+      return null;
+    }
+    return isTagged(failure, "NotFound") ? `Job ${woNo} was not found.` : describeFailure(exit);
+  };
+
+  /** After the last of a job was booked here: its next step on this machine, or its stock. */
+  const afterFinishing = async (woNo: number) => {
+    setPane("queue");
+    const exit = await find({ payload: { machineCode: machine.machineCode, woNo } });
+    if (Exit.isSuccess(exit)) setPane(exit.value);
+    else if (isTagged(Cause.squash(exit.cause), "InvalidState")) {
+      setPane({ nothingToRun: woNo, reason: null });
+    }
   };
 
   const onScan = async (text: string) => {
     setError(null);
     const woNo = parseJobNumber(text);
-    if (woNo === null) {
-      setError(`"${text.trim().slice(0, 30)}" is not a job number.`);
-      return;
-    }
-    if (timer) {
-      setError(
-        timer.woNo === woNo
-          ? `Job ${woNo} is already running.`
-          : `Stop job ${timer.woNo} before you start job ${woNo}.`,
-      );
-      return;
-    }
-    const exit = await findJob(woNo);
-    if (Exit.isFailure(exit)) {
-      const failure = Cause.squash(exit.cause);
-      const missing =
-        typeof failure === "object" &&
-        failure !== null &&
-        "_tag" in failure &&
-        failure._tag === "NotFound";
-      setError(missing ? `Job ${woNo} was not found.` : describeFailure(exit));
-    }
+    setError(
+      woNo === null ? `"${text.trim().slice(0, 30)}" is not a job number.` : await openNumber(woNo),
+    );
   };
   // With a dialog open the scan is not for picking a job.
   useScanner((text) => {
@@ -273,6 +306,7 @@ function MachineBody({
 
   const begin = async (target: FloorJob, kind: TimerKind, reason: string | null, code: string) => {
     setBusy(true);
+    setStarting(kind);
     setError(null);
     const exit = await start({
       payload: {
@@ -290,6 +324,7 @@ function MachineBody({
       return;
     }
     setDowntime(null);
+    setPane("running");
     setChangedAt(Date.now());
   };
 
@@ -300,94 +335,77 @@ function MachineBody({
     else void begin(target, kind, null, code);
   };
 
-  if (timer) {
-    const upNext = machine.jobs.filter((j) => j.operationId !== timer.operationId).slice(0, 3);
-    return (
-      <>
-        {error && <Alert onDismiss={() => setError(null)}>{error}</Alert>}
-        <RunningView
-          key={timer.id}
-          timer={timer}
-          job={machine.timedJob}
-          fetchedAt={fetchedAt}
-          locked={locked}
-          onChanged={() => {
-            setChangedAt(Date.now());
-            setError(null);
-            // Keep the job picked while there is more of it to do here.
-            setSelected(null);
-            void findJob(timer.woNo);
-          }}
-        >
-          {upNext.length > 0 && (
-            <section aria-label="Up next" className="flex flex-wrap items-center gap-3">
-              <h2 className="text-muted-foreground flex items-center gap-2 text-base font-medium">
-                <ListChecksIcon className="size-5" />
-                Up next
-              </h2>
-              {upNext.map((j) => (
-                <span key={j.operationId} className="bg-card shadow-card rounded-lg px-3 py-2">
-                  <span className="font-mono font-semibold">{j.woNo}</span>{" "}
-                  <span className="text-muted-foreground tabular">
-                    {formatInteger(j.remainingQty)}
-                  </span>
-                </span>
-              ))}
-            </section>
-          )}
-        </RunningView>
-      </>
-    );
-  }
-
   return (
-    <>
-      {error && <Alert onDismiss={() => setError(null)}>{error}</Alert>}
-      <div className="grid flex-1 content-start items-start gap-4 lg:content-stretch lg:grid-cols-[minmax(20rem,2fr)_3fr] lg:items-stretch">
-        <div className="flex flex-col gap-4">
-          <JobNumberField onFind={onScan} />
-          <JobList
-            jobs={machine.jobs}
-            today={machine.today}
-            selectedId={job?.operationId ?? null}
-            onSelect={(picked) => {
-              setError(null);
-              setSelected(picked);
-              // Upright, the job and its buttons are above the list.
-              if (window.innerWidth < 1024) window.scrollTo({ top: 0 });
-            }}
-          />
-        </div>
-        {job ? (
-          <div className="order-first flex lg:sticky lg:order-none lg:top-4 lg:max-h-[calc(100dvh-2rem)] lg:self-start lg:overflow-y-auto">
-            <JobDetail
+    <BoardStatusProvider>
+      <div className={bodyGrid}>
+        <div
+          ref={scroller}
+          className="min-h-0 space-y-4 overflow-y-auto overscroll-contain px-4 pt-1 pb-6 wide:pr-3"
+        >
+          {error && downtime === null && (
+            <Alert className="sticky top-0 z-10 shadow-lg" onDismiss={() => setError(null)}>
+              {error}
+            </Alert>
+          )}
+          {job ? (
+            <JobView
+              key={job.operationId}
               job={job}
               today={machine.today}
-              disabled={busy || locked || !operator.ready}
-              onStart={(kind) => onStart(job, kind)}
+              runningWoNo={timer && timer.operationId !== job.operationId ? timer.woNo : null}
+              onBack={() => setPane("queue")}
+              onShowRunning={() => setPane("running")}
             />
-          </div>
+          ) : done ? (
+            <FinishedJob
+              key={done.nothingToRun}
+              woNo={done.nothingToRun}
+              reason={done.reason}
+              onBack={() => setPane("queue")}
+            />
+          ) : (
+            <JobQueue machine={machine} onOpen={openJob} onFind={openNumber} />
+          )}
+        </div>
+        {timer ? (
+          <RunningRail
+            key={timer.id}
+            timer={timer}
+            job={machine.timedJob}
+            fetchedAt={fetchedAt}
+            locked={locked}
+            onChanged={(left) => {
+              setChangedAt(Date.now());
+              setStarting(null);
+              setError(null);
+              // Stay on the job while there is more of it to do here.
+              if (left) void afterFinishing(timer.woNo);
+              else setPane(machine.timedJob ?? "queue");
+            }}
+          />
         ) : (
-          <section className="bg-card shadow-card flex min-h-72 items-center justify-center rounded-2xl">
-            <EmptyMessage
-              icon={MousePointerClickIcon}
-              title="No timer is running"
-              description="Pick a job from the list or scan its job sheet to start."
-            />
-          </section>
+          <IdleRail
+            job={job}
+            nextJob={machine.jobs[0] ?? machine.upcoming[0] ?? null}
+            disabled={busy || locked || !operator.ready}
+            starting={busy || locked ? starting : null}
+            onOpen={openJob}
+            onStart={(target, kind) => onStart(target, kind)}
+          />
+        )}
+        {downtime && (
+          <DowntimeDialog
+            timer={null}
+            job={downtime}
+            busy={busy}
+            error={error}
+            onClose={() => setDowntime(null)}
+            onStart={(reason) =>
+              operator.code !== null && begin(downtime, "down", reason, operator.code)
+            }
+          />
         )}
       </div>
-      {downtime && (
-        <DowntimeDialog
-          timer={null}
-          busy={busy}
-          error={error}
-          onClose={() => setDowntime(null)}
-          onStart={(reason) =>
-            operator.code !== null && begin(downtime, "down", reason, operator.code)
-          }
-        />
-      )}
-    </>
+    </BoardStatusProvider>
   );
 }

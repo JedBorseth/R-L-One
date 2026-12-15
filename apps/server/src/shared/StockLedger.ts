@@ -15,14 +15,20 @@ export type InboundType =
   | "transfer_in"
   | "stocktake";
 
-/** Movement types that remove stock (`take`). */
+/**
+ * Movement types that remove stock (`take`). `goods_receipt` here takes back a receipt that
+ * was cancelled, so receipts net out in the ledger.
+ */
 export type OutboundType =
+  | "goods_receipt"
   | "despatch_issue"
   | "material_issue"
   | "adjustment"
   | "transfer_out"
   | "supplier_return"
-  | "stocktake";
+  | "stocktake"
+  /** A job receipt reversed: its stock taken back off the pallets it made. */
+  | "production_receipt";
 
 export interface MovementNote {
   /** Free text shown in the stock audit, e.g. "GRN 12 / PO 70001" or "Despatch 500004". */

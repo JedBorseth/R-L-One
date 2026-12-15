@@ -25,6 +25,8 @@ import {
   PurchaseOrderLine,
   type PurchaseOrderLineSort,
   type PurchaseOrderLineStatus,
+  PurchaseOrderSend,
+  type PurchaseOrderSendMethod,
   type PurchaseOrderStatus,
   PurchaseOrderSummary,
   type PurchaseOrderType,
@@ -39,11 +41,16 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
-import { returnWholeItem, returnWork } from "../outwork/returns.ts";
+import {
+  closedWholeItemJob,
+  returnWholeItem,
+  returnWork,
+  takeBackWork,
+} from "../outwork/returns.ts";
 import { actorId } from "../shared/Actor.ts";
 import { decodeJsonRows } from "../shared/JsonRows.ts";
 import { References } from "../shared/References.ts";
-import { type SequenceName, Sequences } from "../shared/Sequences.ts";
+import { Sequences } from "../shared/Sequences.ts";
 import { StockLedger } from "../shared/StockLedger.ts";
 
 type Page = { readonly limit?: number; readonly offset?: number };
@@ -185,13 +192,6 @@ const pageOf = (input: Page) => ({
   offset: input.offset ?? 0,
 });
 
-const sequenceFor: Record<PurchaseOrderType, SequenceName> = {
-  board: "po_board",
-  sundry: "po_sundry",
-  stocked_product: "po_bought_in",
-  back_to_back: "po_bought_in",
-};
-
 const defaultCategory: Record<PurchaseOrderType, PurchaseOrderCategory> = {
   board: "raw_material",
   sundry: "sundries",
@@ -268,6 +268,30 @@ const LineLockRow = Schema.Struct({
 const IdRow = Schema.Struct({ id: Schema.Int });
 const NumberRow = Schema.Struct({ value: Schema.Int });
 const GrnKeyRow = Schema.Struct({ grnNo: Schema.Int, poNo: Schema.Int });
+const GrnLockRow = Schema.Struct({
+  grnNo: Schema.Int,
+  poNo: Schema.Int,
+  cancelled: Schema.Boolean,
+});
+const GrnLineRow = Schema.Struct({
+  id: Schema.Int,
+  poLineId: Schema.Int,
+  quantity: Schema.Number,
+  damagedQty: Schema.Number,
+});
+/** A pallet a receipt made: untouched while its receipt is its only movement. */
+const GrnPalletRow = Schema.Struct({
+  id: Schema.Int,
+  quantity: Schema.Number,
+  touched: Schema.Boolean,
+  issuedTo: Schema.NullOr(Schema.Int),
+  despatched: Schema.Boolean,
+});
+const PoLineStateRow = Schema.Struct({
+  lineNo: Schema.Int,
+  status: Schema.String,
+  receivedQty: Schema.Number,
+});
 
 const rowsOf = <S extends Schema.Top & { readonly DecodingServices: never }>(schema: S) =>
   Schema.decodeUnknownEffect(Schema.Array(schema));
@@ -284,6 +308,10 @@ const decodeLineLocks = rowsOf(LineLockRow);
 const decodeIds = rowsOf(IdRow);
 const decodeNumbers = rowsOf(NumberRow);
 const decodeGrnKeys = rowsOf(GrnKeyRow);
+const decodeGrnLocks = rowsOf(GrnLockRow);
+const decodeGrnLines = rowsOf(GrnLineRow);
+const decodeGrnPallets = rowsOf(GrnPalletRow);
+const decodePoLineStates = rowsOf(PoLineStateRow);
 const decodeLines = rowsOf(PurchaseOrderLine);
 const decodeBookLines = rowsOf(PurchaseOrderBookLine);
 const decodeSummaries = rowsOf(PurchaseOrderSummary);
@@ -293,6 +321,7 @@ const decodeJsonReceiptSummaries = decodeJsonRows(GoodsReceiptSummary);
 const decodeReceiptLines = rowsOf(GoodsReceiptLine);
 const decodeFollowUps = rowsOf(PurchaseFollowUp);
 const decodeJsonFollowUps = decodeJsonRows(PurchaseFollowUp);
+const decodeJsonSends = decodeJsonRows(PurchaseOrderSend);
 
 const sum = (values: ReadonlyArray<number>) => values.reduce((a, b) => a + b, 0);
 /** A quantity to 2 decimals, as stored. */
@@ -343,6 +372,22 @@ export class PurchasingRepo extends Context.Service<
     readonly cancelPurchaseOrderLine: (
       id: number,
     ) => Effect.Effect<PurchaseOrderLine, NotFound | InvalidState>;
+    /** Cancels every line of a PO nothing has been received on. */
+    readonly cancelPurchaseOrder: (
+      poNo: number,
+    ) => Effect.Effect<PurchaseOrder, NotFound | InvalidState>;
+    /** Logs that the PO went to the supplier. */
+    readonly recordSent: (input: {
+      readonly poNo: number;
+      readonly method: PurchaseOrderSendMethod;
+      readonly sentTo?: string;
+      readonly note?: string;
+    }) => Effect.Effect<PurchaseOrder, NotFound | InvalidState, CurrentUser>;
+    /** Cancels a goods receipt whose stock is untouched, undoing what it did. */
+    readonly cancelGoodsReceipt: (input: {
+      readonly grnNo: number;
+      readonly reason?: string;
+    }) => Effect.Effect<GoodsReceipt, NotFound | InvalidState, CurrentUser>;
     readonly receiveGoods: (
       input: ReceiveGoodsInput,
     ) => Effect.Effect<GoodsReceipt, Errors | OverReceiptRefused, CurrentUser>;
@@ -419,7 +464,9 @@ export class PurchasingRepo extends Context.Service<
                po.sales_order_no AS "salesOrderNo", po.order_date::text AS "orderDate",
                po.currency_code AS "currencyCode",
                po.exchange_rate::float8 AS "exchangeRate", po.notes, po.status,
-               po.created_at AS "createdAt", po.updated_at AS "updatedAt",
+               po.created_at AS "createdAt",
+               (SELECT u.name FROM auth_user u WHERE u.id = po.created_by) AS "createdByName",
+               po.updated_at AS "updatedAt",
                t.total_value::float8 AS "totalValue", t.line_count AS "lineCount", t.outstanding,
                (SELECT count(*)::int FROM purchase_follow_ups f
                 JOIN purchase_order_lines fl ON fl.id = f.po_line_id
@@ -443,7 +490,10 @@ export class PurchasingRepo extends Context.Service<
                (SELECT count(*)::int FROM goods_receipt_lines gl WHERE gl.grn_no = g.grn_no)
                  AS "lineCount",
                (SELECT coalesce(sum(gl.quantity), 0)::float8 FROM goods_receipt_lines gl
-                 WHERE gl.grn_no = g.grn_no) AS "totalQuantity"
+                 WHERE gl.grn_no = g.grn_no) AS "totalQuantity",
+               g.cancelled_at AS "cancelledAt",
+               (SELECT u.name FROM auth_user u WHERE u.id = g.cancelled_by) AS "cancelledByName",
+               g.cancel_reason AS "cancelReason"
         FROM goods_receipts g JOIN purchase_orders po ON po.po_no = g.po_no
       `;
 
@@ -532,7 +582,13 @@ export class PurchasingRepo extends Context.Service<
                  ) x), '[]'::json) AS receipts,
                  coalesce((SELECT json_agg(x) FROM (
                    ${followUpSelect} WHERE l.po_no = h."poNo" ${followUpOrder}
-                 ) x), '[]'::json) AS "followUps"
+                 ) x), '[]'::json) AS "followUps",
+                 coalesce((SELECT json_agg(x ORDER BY x.id) FROM (
+                   SELECT ps.id, ps.method, ps.sent_to AS "sentTo", ps.note,
+                          ps.sent_at AS "sentAt",
+                          (SELECT u.name FROM auth_user u WHERE u.id = ps.sent_by) AS "sentByName"
+                   FROM purchase_order_sends ps WHERE ps.po_no = h."poNo"
+                 ) x), '[]'::json) AS sends
           FROM (${summarySelect} WHERE po.po_no = ${poNo}) h
         `.pipe(Effect.orDie);
         if (!row) return yield* new NotFound({ entity: "PurchaseOrder", key: String(poNo) });
@@ -540,8 +596,9 @@ export class PurchasingRepo extends Context.Service<
         const lines = yield* decodeJsonLines(row.lines);
         const receipts = yield* decodeJsonReceiptSummaries(row.receipts);
         const followUps = yield* decodeJsonFollowUps(row.followUps);
+        const sends = yield* decodeJsonSends(row.sends);
         const { lineCount: _lineCount, outstanding: _outstanding, ...header } = summary!;
-        return new PurchaseOrder({ ...header, lines, receipts, followUps });
+        return new PurchaseOrder({ ...header, lines, receipts, followUps, sends });
       });
 
       const listPurchaseOrders = Effect.fn("PurchasingRepo.listPurchaseOrders")(function* (
@@ -1087,7 +1144,7 @@ export class PurchasingRepo extends Context.Service<
             rows.push(resolved.row);
           }
 
-          const poNo = yield* sequences.next(sequenceFor[input.type]);
+          const poNo = yield* sequences.next("purchase");
           yield* sql`
             INSERT INTO purchase_orders ${sql.insert({
               po_no: poNo,
@@ -1398,6 +1455,9 @@ export class PurchasingRepo extends Context.Service<
           supplierAdviceNo: summary.supplierAdviceNo,
           receivedOn: summary.receivedOn,
           createdAt: summary.createdAt,
+          cancelledAt: summary.cancelledAt,
+          cancelledByName: summary.cancelledByName,
+          cancelReason: summary.cancelReason,
           lines,
         });
       });
@@ -1685,6 +1745,211 @@ export class PurchasingRepo extends Context.Service<
         },
       );
 
+      const cancelPurchaseOrder = Effect.fn("PurchasingRepo.cancelPurchaseOrder")(
+        function* (poNo: number) {
+          yield* lockHeader(poNo);
+          const lines = yield* sql`
+            SELECT line_no AS "lineNo", status, received_qty::float8 AS "receivedQty"
+            FROM purchase_order_lines WHERE po_no = ${poNo} ORDER BY line_no FOR UPDATE
+          `.pipe(Effect.flatMap(decodePoLineStates), Effect.orDie);
+          const key = String(poNo);
+          if (lines.length > 0 && lines.every((l) => l.status === "cancelled")) {
+            return yield* new InvalidState({
+              entity: "PurchaseOrder",
+              key,
+              message: `PO ${poNo} is already cancelled`,
+            });
+          }
+          const received = lines.filter((l) => l.receivedQty > 0).map((l) => l.lineNo);
+          if (received.length > 0) {
+            return yield* new InvalidState({
+              entity: "PurchaseOrder",
+              key,
+              message:
+                `Goods have been received on ${received.length === 1 ? "line" : "lines"} ` +
+                `${received.join(", ")} of PO ${poNo}: cancel the lines still to come one by ` +
+                "one, or cancel the receipt first",
+            });
+          }
+          yield* sql`
+            UPDATE purchase_order_lines SET status = 'cancelled', completed_at = now()
+            WHERE po_no = ${poNo} AND status <> 'cancelled'
+          `.pipe(Effect.orDie);
+          yield* sql`
+            UPDATE purchase_orders SET status = 'cancelled', updated_at = now()
+            WHERE po_no = ${poNo}
+          `.pipe(Effect.orDie);
+          return yield* getPurchaseOrder(poNo).pipe(Effect.orDie);
+        },
+        sql.withTransaction,
+        Effect.catchTag("SqlError", Effect.die),
+      );
+
+      const recordSent = Effect.fn("PurchasingRepo.recordSent")(
+        function* (input: {
+          readonly poNo: number;
+          readonly method: PurchaseOrderSendMethod;
+          readonly sentTo?: string;
+          readonly note?: string;
+        }) {
+          yield* lockHeader(input.poNo);
+          const [status] = yield* sql`
+            SELECT status AS id FROM purchase_orders WHERE po_no = ${input.poNo}
+          `.pipe(Effect.flatMap(rowsOf(Schema.Struct({ id: Schema.String }))), Effect.orDie);
+          if (status?.id === "cancelled") {
+            return yield* new InvalidState({
+              entity: "PurchaseOrder",
+              key: String(input.poNo),
+              message: `PO ${input.poNo} is cancelled: there is nothing to send`,
+            });
+          }
+          yield* sql`
+            INSERT INTO purchase_order_sends (po_no, method, sent_to, note, sent_by)
+            VALUES (${input.poNo}, ${input.method}, ${input.sentTo?.trim() ?? ""},
+                    ${input.note?.trim() ?? ""}, ${yield* actorId})
+          `.pipe(Effect.orDie);
+          return yield* getPurchaseOrder(input.poNo).pipe(Effect.orDie);
+        },
+        sql.withTransaction,
+        Effect.catchTag("SqlError", Effect.die),
+      );
+
+      /**
+       * Undoes a goods receipt booked by mistake. Everything it did is taken back in one
+       * transaction: the pallets it made are emptied (a `goods_receipt` movement the other
+       * way), its quantities come off the PO lines, which reopen unless another receipt closed
+       * them, its supplier follow-ups are cleared, and outwork it booked comes off the job
+       * step, which reopens. Refused while any of its stock has been used or moved, or when
+       * the job it booked work onto is no longer open.
+       */
+      const cancelGoodsReceipt = Effect.fn("PurchasingRepo.cancelGoodsReceipt")(
+        function* (input: { readonly grnNo: number; readonly reason?: string }) {
+          const { grnNo } = input;
+          const key = String(grnNo);
+          const refuse = (message: string) =>
+            Effect.fail(new InvalidState({ entity: "GoodsReceipt", key, message }));
+          const [grn] = yield* sql`
+            SELECT grn_no AS "grnNo", po_no AS "poNo", cancelled_at IS NOT NULL AS cancelled
+            FROM goods_receipts WHERE grn_no = ${grnNo} FOR UPDATE
+          `.pipe(Effect.flatMap(decodeGrnLocks), Effect.orDie);
+          if (!grn) return yield* new NotFound({ entity: "GoodsReceipt", key });
+          if (grn.cancelled) return yield* refuse(`GRN ${grnNo} is already cancelled`);
+          yield* lockHeader(grn.poNo);
+          const grnLines = yield* sql`
+            SELECT id, po_line_id AS "poLineId", quantity::float8 AS quantity,
+                   damaged_qty::float8 AS "damagedQty"
+            FROM goods_receipt_lines WHERE grn_no = ${grnNo} ORDER BY id
+          `.pipe(Effect.flatMap(decodeGrnLines), Effect.orDie);
+          const locked = new Map(
+            (yield* lockLines(grnLines.map((l) => l.poLineId))).map((l) => [l.id, l]),
+          );
+
+          // Its stock must be exactly as it was received.
+          const pallets = yield* sql`
+            SELECT pa.id, pa.quantity::float8 AS quantity,
+                   (SELECT count(*) FROM stock_movements m WHERE m.pallet_id = pa.id) <> 1
+                     AS touched,
+                   (SELECT min(i.wo_no) FROM material_issues i WHERE i.pallet_id = pa.id)
+                     AS "issuedTo",
+                   EXISTS (SELECT 1 FROM stock_movements m
+                           WHERE m.pallet_id = pa.id AND m.type = 'despatch_issue') AS despatched
+            FROM pallets pa JOIN goods_receipt_lines gl ON gl.id = pa.source_grn_line_id
+            WHERE gl.grn_no = ${grnNo}
+            ORDER BY pa.id
+            FOR UPDATE OF pa
+          `.pipe(Effect.flatMap(decodeGrnPallets), Effect.orDie);
+          for (const pallet of pallets) {
+            if (pallet.issuedTo !== null) {
+              return yield* refuse(
+                `Pallet ${pallet.id} from GRN ${grnNo} has been issued to job ${pallet.issuedTo}: ` +
+                  "return it to stock before cancelling the receipt",
+              );
+            }
+            if (pallet.despatched) {
+              return yield* refuse(
+                `Pallet ${pallet.id} from GRN ${grnNo} has been despatched: the receipt can no longer be cancelled`,
+              );
+            }
+            if (pallet.touched) {
+              return yield* refuse(
+                `Pallet ${pallet.id} from GRN ${grnNo} has been moved, allocated or adjusted since it was received: put it back as received before cancelling the receipt`,
+              );
+            }
+          }
+
+          const reference = `GRN ${grnNo} cancelled / PO ${grn.poNo}`;
+          for (const pallet of pallets) {
+            if (pallet.quantity <= 0) continue;
+            yield* ledger
+              .take({
+                type: "goods_receipt",
+                palletId: pallet.id,
+                quantity: pallet.quantity,
+                reference,
+              })
+              .pipe(Effect.orDie);
+          }
+
+          for (const grnLine of grnLines) {
+            const line = locked.get(grnLine.poLineId)!;
+            const good = grnLine.quantity - grnLine.damagedQty;
+            // Work the receipt booked onto a job comes back off it.
+            if (line.jobOperationId !== null) {
+              const closed = yield* takeBackWork(sql, {
+                operationId: line.jobOperationId,
+                goodQty: qty(good * line.stepQtyEach),
+                scrapQty: qty(grnLine.damagedQty * line.stepQtyEach),
+              });
+              if (closed) {
+                return yield* refuse(
+                  `Job ${closed.woNo} is ${closed.status}: reopen the job before cancelling the receipt`,
+                );
+              }
+            } else if (line.poType === "back_to_back" && line.worksOrderNo !== null) {
+              const closed = yield* closedWholeItemJob(sql, line.worksOrderNo);
+              if (closed) {
+                return yield* refuse(
+                  `Job ${closed.woNo} is ${closed.status}: reopen the job before cancelling the receipt`,
+                );
+              }
+            }
+            const received = qty(line.receivedQty - grnLine.quantity);
+            const [closedByOther] = yield* sql`
+              SELECT gl.id FROM goods_receipt_lines gl
+              JOIN goods_receipts g ON g.grn_no = gl.grn_no
+              WHERE gl.po_line_id = ${line.id} AND gl.mark_complete
+                AND g.cancelled_at IS NULL AND g.grn_no <> ${grnNo}
+              LIMIT 1
+            `.pipe(Effect.flatMap(decodeIds), Effect.orDie);
+            const complete = received >= line.quantity || closedByOther !== undefined;
+            yield* sql`
+              UPDATE purchase_order_lines
+              SET received_qty = ${Math.max(received, 0)},
+                  status = ${complete ? "complete" : received > 0 ? "part_received" : "open"},
+                  completed_at = ${complete ? sql`coalesce(completed_at, now())` : null}
+              WHERE id = ${line.id}
+            `.pipe(Effect.orDie);
+            yield* sql`
+              UPDATE purchase_follow_ups
+              SET cleared_at = now(), cleared_by = ${yield* actorId},
+                  clear_note = ${`GRN ${grnNo} cancelled`}
+              WHERE grn_line_id = ${grnLine.id} AND cleared_at IS NULL
+            `.pipe(Effect.orDie);
+          }
+
+          yield* sql`
+            UPDATE goods_receipts
+            SET cancelled_at = now(), cancelled_by = ${yield* actorId},
+                cancel_reason = ${input.reason?.trim() ?? ""}
+            WHERE grn_no = ${grnNo}
+          `.pipe(Effect.orDie);
+          yield* refreshStatus(grn.poNo);
+          return yield* getGoodsReceipt(grnNo).pipe(Effect.orDie);
+        },
+        sql.withTransaction,
+        Effect.catchTag("SqlError", Effect.die),
+      );
+
       return PurchasingRepo.of({
         listPurchaseOrders,
         listPurchaseOrderLines,
@@ -1698,6 +1963,9 @@ export class PurchasingRepo extends Context.Service<
         updatePurchaseOrderLine,
         completePurchaseOrderLine,
         cancelPurchaseOrderLine,
+        cancelPurchaseOrder,
+        recordSent,
+        cancelGoodsReceipt,
         receiveGoods,
         listGoodsReceipts,
         getGoodsReceipt,

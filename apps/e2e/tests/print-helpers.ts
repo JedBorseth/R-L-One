@@ -1,14 +1,13 @@
 import type { APIRequestContext, Page } from "@playwright/test";
 import { businessDaysFromToday } from "./dates.ts";
+import { testCode } from "./test-codes.ts";
 
 /**
  * Shared set-up for the printed-document tests: a staff RPC caller, made-up ZZ records, and
  * a stub for the browser's print dialog.
  */
 
-/** A made-up account code (tests only use codes starting with ZZ). */
-export const testCode = () =>
-  `ZZ${(Date.now().toString(36) + Math.random().toString(36).slice(2, 4)).toUpperCase().slice(-6)}`;
+export { testCode };
 
 /** Calls a staff RPC with the signed-in cookies and returns its success value. */
 export async function rpc<A = unknown>(
@@ -28,6 +27,27 @@ export async function rpc<A = unknown>(
   const exit = messages.find((m) => m._tag === "Exit")?.exit;
   if (exit?._tag !== "Success") throw new Error(`${tag} failed: ${body}`);
   return exit.value as A;
+}
+
+/**
+ * Creates a made-up machine and returns its code. Machine codes are at most 6 characters, so
+ * a fresh random one ("ZZ" + 4) can still clash with a machine an earlier run left behind:
+ * on `AlreadyExists` it draws another code and tries again.
+ */
+export async function createTestMachine(
+  request: APIRequestContext,
+  machine: { readonly description: string; readonly [field: string]: unknown },
+): Promise<string> {
+  for (let attempt = 1; ; attempt++) {
+    const code = testCode("", 6);
+    try {
+      await rpc(request, "createMachine", { ...machine, code });
+      return code;
+    } catch (error) {
+      const clash = error instanceof Error && error.message.includes('"AlreadyExists"');
+      if (!clash || attempt >= 5) throw error;
+    }
+  }
 }
 
 /**
@@ -54,23 +74,21 @@ export async function newJob(request: APIRequestContext) {
     breaks: [{ quantity: 100, priceEach: 1.5 }],
   });
   await rpc(request, "setSpecStatus", { specNo: spec.specNo, status: "approved" });
-  const created = await rpc<{ line: { worksOrderNo: number | null } }>(
-    request,
-    "createOrderFromSpec",
-    {
-      specNo: spec.specNo,
-      quantity: 1000,
-      price: 1.5,
-      dueOn: businessDaysFromToday(10),
-      customerPo: `PO-${code}`,
-    },
-  );
+  const created = await rpc<{
+    order: { orderNo: number };
+    line: { worksOrderNo: number | null };
+  }>(request, "createOrderFromSpec", {
+    specNo: spec.specNo,
+    quantity: 1000,
+    price: 1.5,
+    dueOn: businessDaysFromToday(10),
+    customerPo: `PO-${code}`,
+  });
   const woNo = created.line.worksOrderNo;
   if (woNo === null) throw new Error("the order line raised no works order");
-  const machineCode = `ZZ${code.slice(-4)}`;
-  await rpc(request, "createMachine", { code: machineCode, description: "ZZ test press" });
+  const machineCode = await createTestMachine(request, { description: "ZZ test press" });
   await rpc(request, "addJobOperation", { woNo, seq: 10, machineCode });
-  return { code, specNo: spec.specNo, woNo, machineCode };
+  return { code, specNo: spec.specNo, orderNo: created.order.orderNo, woNo, machineCode };
 }
 
 /** Replaces `window.print` so a test can press Print; `printCount` reads how often it ran. */

@@ -31,8 +31,8 @@ import { docketTypes } from "./literals.ts";
  * `issueMaterial`; finished goods come off it with `bookToStock`, which puts them on pallets
  * allocated to the job (docs/orderline-departures.md, "Routing holds machine steps only").
  *
- * Job numbers: an order line's job is order number x 100 + line (300146 line 1 = 30014601);
- * a stock job has its own 7-digit series.
+ * Job numbers: every job, for an order line or for stock, takes the next number of one series
+ * (10001, 10002, ...). Jobs brought over from OrderlineBOX keep theirs (300052, 30005202).
  */
 
 const NonNegativeInt = Schema.Int.pipe(Schema.check(Schema.isGreaterThanOrEqualTo(0)));
@@ -133,7 +133,16 @@ export class JobReceipt extends Schema.Class<JobReceipt>("JobReceipt")({
   operatorCode: Schema.NullOr(Schema.String),
   crewSize: Schema.NullOr(PositiveInt),
   notes: Schema.String,
+  /**
+   * Why stock went in beyond what the job made, or with nothing made or issued; why a reversal
+   * was made. Empty when nobody had to say.
+   */
+  reason: Schema.String,
   palletIds: Schema.Array(RowId),
+  /** Set on a reversal (negative quantity): the receipt it takes back out of stock. */
+  reversalOf: Schema.NullOr(RowId),
+  /** A receipt someone has since reversed. */
+  reversed: Schema.Boolean,
   idempotencyKey: Schema.NullOr(Schema.String),
   createdAt: Schema.Date,
 }) {}
@@ -215,8 +224,10 @@ const WorksOrderSummaryFields = {
   nextMachineCode: Schema.NullOr(Schema.String),
   /** Earliest planned date of an incomplete operation. */
   plannedOn: Schema.NullOr(IsoDate),
-  /** Quantity booked to stock (`bookToStock`). */
+  /** Quantity booked to stock (`bookToStock`), net of reversals. */
   bookedToStockQty: Schema.Number,
+  /** Good quantity booked on the job's last operation: what it has made. 0 with no route. */
+  madeQty: Schema.Number,
   /** Material issued to the job, net of returns (all parts). */
   issuedQty: Schema.Number,
   /** A kit component's job: the kit job it makes the component for. */
@@ -262,6 +273,10 @@ export class WorksOrder extends Schema.Class<WorksOrder>("WorksOrder")({
   needsBoard: Schema.Boolean,
   /** The stock sheet the spec names, if any. */
   boardPartId: Schema.NullOr(RowId),
+  /** How many go on a full pallet, from the spec; 0 when it does not say. */
+  palletQty: NonNegativeInt,
+  /** The spec's pallet type, if any. */
+  palletTypeCode: Schema.NullOr(Schema.String),
   /** Board (and roll) issued to the job, net of returns. */
   boardIssuedQty: Schema.Number,
   /** Finished stock of the job's part on pallets allocated to the job. */
@@ -621,9 +636,33 @@ export const ListWorksOrdersInput = Schema.Struct({
   dueTo: Schema.optionalKey(IsoDate),
   /** Outstanding job sheets: `false`. */
   jobSheetPrinted: Schema.optionalKey(Schema.Boolean),
+  /**
+   * Jobs with finished goods waiting to go to stock (`madeQty` above `bookedToStockQty`), or
+   * a completed job with nothing in stock; not once the job's order line is closed, nor a
+   * kit's assembly job or a job whose whole item is bought.
+   */
+  toBookToStock: Schema.optionalKey(Schema.Boolean),
+  /** Job number, order number, customer code or name, part number or description contains. */
+  search: Schema.optionalKey(Schema.String),
+  /** Latest due date first; default is earliest due first. */
+  newestFirst: Schema.optionalKey(Schema.Boolean),
   ...Paging,
 });
 export type ListWorksOrdersInput = typeof ListWorksOrdersInput.Type;
+
+/** The Production list's figures over every job, worked out by the server. */
+export class WorksOrderCounts extends Schema.Class<WorksOrderCounts>("WorksOrderCounts")({
+  open: Schema.Int,
+  inProgress: Schema.Int,
+  /** Outstanding jobs due from `asOf` to seven days on. */
+  dueThisWeek: Schema.Int,
+  /** Outstanding jobs due before `asOf`. */
+  late: Schema.Int,
+  /** Outstanding jobs whose job sheet is not printed. */
+  sheetsToPrint: Schema.Int,
+  /** Jobs `toBookToStock` lists. */
+  toBookToStock: Schema.Int,
+}) {}
 
 export const CreateStockWorksOrderInput = Schema.Struct({
   /** A finished part; the job copies its spec version's route. */
@@ -781,10 +820,23 @@ export const BookToStockInput = Schema.Struct({
   pallets: Schema.optionalKey(Schema.Array(BookingPalletInput)),
   receivedAt: Schema.optionalKey(Schema.Date),
   notes: Schema.optionalKey(Schema.String),
+  /**
+   * Why, when the stock is more than the job has made (its last operation's good quantity, less
+   * what is already in stock), or the job has nothing booked and nothing issued. The screens
+   * ask for it; the receipt keeps it.
+   */
+  reason: Schema.optionalKey(Schema.String),
   /** A retried request with the same key returns the first receipt. */
   idempotencyKey: Schema.optionalKey(Schema.NonEmptyString),
 });
 export type BookToStockInput = typeof BookToStockInput.Type;
+
+export const ReverseJobReceiptInput = Schema.Struct({
+  receiptId: RowId,
+  /** Why it is reversed. */
+  reason: Schema.NonEmptyString,
+});
+export type ReverseJobReceiptInput = typeof ReverseJobReceiptInput.Type;
 
 export const CorrectBookingInput = Schema.Struct({
   bookingId: RowId,
@@ -886,6 +938,11 @@ export class ProductionRpcs extends RpcGroup.make(
   Rpc.make("listWorksOrders", {
     payload: ListWorksOrdersInput,
     success: Schema.Array(WorksOrderSummary),
+  }),
+  /** The Production list's figures, with `asOf` as today. */
+  Rpc.make("worksOrderCounts", {
+    payload: { asOf: IsoDate },
+    success: WorksOrderCounts,
   }),
   Rpc.make("getWorksOrder", {
     payload: WoNoPayload,
@@ -1038,6 +1095,15 @@ export class ProductionRpcs extends RpcGroup.make(
     payload: BookToStockInput,
     success: JobReceipt,
     error: Schema.Union([NotFound, InvalidState, ValidationFailed, UnknownReference]),
+  }),
+  /**
+   * Take a receipt's stock back off its pallets: refused once any of them has been despatched,
+   * moved, split, allocated, adjusted or counted, and on a kit's receipt. Returns the reversal.
+   */
+  Rpc.make("reverseJobReceipt", {
+    payload: ReverseJobReceiptInput,
+    success: JobReceipt,
+    error: Schema.Union([NotFound, InvalidState]),
   }),
   Rpc.make("issueMaterial", {
     payload: IssueMaterialInput,

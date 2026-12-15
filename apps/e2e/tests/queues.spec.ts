@@ -234,9 +234,11 @@ test("a job's board shows on the job, the planning board and the tablet", async 
   // On the tablet once planned for today.
   await planToday(request, job.operationId);
   await page.goto(`/floor?machine=${job.machineCode}`);
-  await expect(page.getByRole("button", { name: String(job.woNo) })).toContainText("Board late", {
-    timeout: 30_000,
-  });
+  await expect(
+    page
+      .getByRole("region", { name: "To run now" })
+      .getByRole("button", { name: String(job.woNo) }),
+  ).toContainText("Board late", { timeout: 30_000 });
 
   // In and held for the job: the dashboard's "board in, not issued" lists its pallet.
   await rpc(request, "receiveGoods", {
@@ -251,7 +253,7 @@ test("a job's board shows on the job, the planning board and the tablet", async 
   await page.getByRole("link", { name: /^Board in, not issued: [1-9]/ }).click();
   await expect(page).toHaveURL(/\/stock\/pallets\?boardToIssue=true$/);
   await expect(page.getByRole("checkbox", { name: "Board to issue" })).toBeChecked();
-  await page.getByRole("textbox", { name: "Works order" }).fill(String(job.woNo));
+  await page.getByRole("textbox", { name: "Job", exact: true }).fill(String(job.woNo));
   await expect(page.getByRole("row").filter({ hasText: String(job.woNo) })).toHaveCount(1);
 });
 

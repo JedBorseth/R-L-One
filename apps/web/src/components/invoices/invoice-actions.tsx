@@ -1,9 +1,10 @@
 import type { InvoiceDetail, InvoiceSummary } from "@rl-one/domain";
-import { CircleSlashIcon, FileMinusIcon } from "lucide-react";
+import { CircleSlashIcon, FileMinusIcon, PencilIcon } from "lucide-react";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { useAccess } from "@/lib/access";
 import { CreditNoteDialog } from "./credit-note-dialog";
+import { canEditInvoice, EditInvoiceDialog } from "./edit-invoice-dialog";
 import { VoidInvoiceDialog } from "./void-invoice-dialog";
 
 /** An issued or posted invoice (despatch or manual) can be credited. */
@@ -18,7 +19,7 @@ export const canVoid = (invoice: InvoiceSummary) =>
   invoice.type !== "invoice" && invoice.status === "pending";
 
 /**
- * "Raise credit note" and "Void" for one document, shown only where they apply.
+ * "Edit", "Raise credit note" and "Void" for one document, shown only where they apply.
  * `onCredited` gets the new credit note's number.
  */
 export function InvoiceActions({
@@ -30,13 +31,21 @@ export function InvoiceActions({
   readonly size?: "default" | "sm";
   readonly onCredited: (creditNoteNo: number) => void;
 }) {
-  const [dialog, setDialog] = useState<"credit" | "void" | null>(null);
-  const { canCall } = useAccess();
+  const [dialog, setDialog] = useState<"edit" | "credit" | "void" | null>(null);
+  const { can, canCall } = useAccess();
+  // Editing changes prices, so it needs `prices.view` as well.
+  const editable = canEditInvoice(invoice) && canCall("updatePendingInvoice") && can("prices.view");
   const credit = canCredit(invoice) && canCall("createCreditNote");
   const voidable = canVoid(invoice) && canCall("voidInvoice");
-  if (!credit && !voidable) return null;
+  if (!editable && !credit && !voidable) return null;
   return (
     <>
+      {editable && (
+        <Button size={size} variant="outline" onClick={() => setDialog("edit")}>
+          <PencilIcon />
+          Edit
+        </Button>
+      )}
       {credit && (
         <Button size={size} variant="outline" onClick={() => setDialog("credit")}>
           <FileMinusIcon />
@@ -48,6 +57,13 @@ export function InvoiceActions({
           <CircleSlashIcon />
           Void
         </Button>
+      )}
+      {editable && (
+        <EditInvoiceDialog
+          invoice={invoice}
+          open={dialog === "edit"}
+          onOpenChange={(open) => setDialog(open ? "edit" : null)}
+        />
       )}
       {credit && (
         <CreditNoteDialog

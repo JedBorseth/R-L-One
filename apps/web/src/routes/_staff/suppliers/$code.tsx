@@ -1,15 +1,16 @@
-import { useAtomMount, useAtomValue } from "@effect/atom-react";
-import type {
-  PurchaseOrderBookLine,
-  PurchaseOrderSummary,
-  Supplier,
-  SupplierAddress,
-  SupplierContact,
-} from "@rl-one/domain";
-import { ClientOnly, createFileRoute, Link, useNavigate } from "@tanstack/react-router";
-import * as AsyncResult from "effect/reactivity/AsyncResult";
+import { useAtomMount, useAtomRefresh, useAtomValue } from "@effect/atom-react";
 import {
-  ArrowLeftIcon,
+  type PurchaseOrderBookLine,
+  type PurchaseOrderSummary,
+  type Supplier,
+  type SupplierAddress,
+  SupplierCode,
+  type SupplierContact,
+} from "@rl-one/domain";
+import { ClientOnly, createFileRoute, useNavigate } from "@tanstack/react-router";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
+import * as Schema from "effect/Schema";
+import {
   CircleAlertIcon,
   ClipboardListIcon,
   MailIcon,
@@ -18,11 +19,19 @@ import {
   PhoneIcon,
   PrinterIcon,
   SmartphoneIcon,
-  UserRoundSearchIcon,
   UsersIcon,
 } from "lucide-react";
 import { type ReactNode, useMemo, useState } from "react";
-import { Code, EmptyMessage, Page, PageHeader, Panel, StatusBadge } from "@/components/app/page";
+import {
+  Code,
+  EmptyMessage,
+  LoadFailed,
+  Page,
+  PageHeader,
+  Panel,
+  RecordNotFound,
+  StatusBadge,
+} from "@/components/app/page";
 import { DataTable, DataTablePagination, useDataTable } from "@/components/data-table/data-table";
 import { errorTag } from "@/components/purchasing/po-meta";
 import { buildPoRows, poColumns } from "@/components/purchasing/po-table";
@@ -59,12 +68,22 @@ import { supplierAddressesAtom, supplierAtom, supplierContactsAtom } from "@/rpc
 
 export const Route = createFileRoute("/_staff/suppliers/$code")({ component: SupplierPage });
 
+const isSupplierCode = Schema.is(SupplierCode);
+
 function SupplierPage() {
   const { code } = Route.useParams();
+  const normalized = code.toUpperCase();
+  if (!isSupplierCode(normalized)) return <SupplierNotFound code={code} />;
   return (
     <ClientOnly fallback={<LoadingState />}>
-      <SupplierContent code={code.toUpperCase()} />
+      <SupplierContent code={normalized} />
     </ClientOnly>
+  );
+}
+
+function SupplierNotFound({ code }: { readonly code: string }) {
+  return (
+    <RecordNotFound kind="Supplier" id={code} back={{ to: "/suppliers", label: "All suppliers" }} />
   );
 }
 
@@ -89,7 +108,9 @@ function LoadingState() {
 }
 
 function SupplierContent({ code }: { readonly code: string }) {
-  const result = useAtomValue(supplierAtom(code));
+  const atom = supplierAtom(code);
+  const result = useAtomValue(atom);
+  const refresh = useAtomRefresh(atom);
   // The side panels need only the code: start their queries with the supplier's.
   useAtomMount(supplierPurchaseOrdersAtom(code));
   useAtomMount(outstandingLinesAtom);
@@ -97,33 +118,13 @@ function SupplierContent({ code }: { readonly code: string }) {
   useAtomMount(supplierAddressesAtom(code));
   return AsyncResult.builder(result)
     .onInitial(() => <LoadingState />)
-    .onFailure((cause) => (
-      <Page>
-        <Panel>
-          {errorTag(cause) === "NotFound" ? (
-            <EmptyMessage
-              icon={UserRoundSearchIcon}
-              title={`Supplier ${code} not found`}
-              description="Check the code, or find the supplier in the list."
-              action={
-                <Button asChild variant="outline" size="sm">
-                  <Link to="/suppliers">
-                    <ArrowLeftIcon />
-                    All suppliers
-                  </Link>
-                </Button>
-              }
-            />
-          ) : (
-            <EmptyMessage
-              icon={CircleAlertIcon}
-              title="Couldn't load this supplier"
-              description="Check your connection and reload the page."
-            />
-          )}
-        </Panel>
-      </Page>
-    ))
+    .onFailure((cause) =>
+      errorTag(cause) === "NotFound" ? (
+        <SupplierNotFound code={code} />
+      ) : (
+        <LoadFailed what="this supplier" onRetry={refresh} />
+      ),
+    )
     .onSuccess((supplier) => <SupplierView supplier={supplier} />)
     .render();
 }

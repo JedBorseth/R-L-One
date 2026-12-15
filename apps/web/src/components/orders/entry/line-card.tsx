@@ -11,7 +11,6 @@ import * as Atom from "effect/reactivity/Atom";
 import { ChevronDownIcon, Trash2Icon, Undo2Icon } from "lucide-react";
 import { type ReactNode, useEffect, useId, useState } from "react";
 import { Code, StatusBadge } from "@/components/app/page";
-import { unitPrice } from "@/components/orders/amend-line-dialog";
 import { CallOffRows, callOffTotal } from "@/components/orders/call-off-rows";
 import { MinimumWarning } from "@/components/orders/minimum-warning";
 import { orderTypeLabel } from "@/components/orders/order-status";
@@ -26,6 +25,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { type PriceUnits, usePriceUnits } from "@/hooks/use-price-units";
 import { useSettled } from "@/hooks/use-settled";
 import { useAccess } from "@/lib/access";
 import { formatDue, formatInteger, formatMoney } from "@/lib/format";
@@ -45,8 +45,11 @@ import { lineElementId } from "./use-entry-lines";
 
 const notAsked = Atom.make(AsyncResult.initial<OrderLinePreview>());
 
-const priceUnit = (code: string) =>
-  code === "THO" ? "per 1,000" : code === "LOT" ? "for the lot" : "each";
+/** "each", "per 1,000", "for the lot": what the typed price is for. */
+const priceUnit = (units: PriceUnits, code: string) => {
+  const per = units.perValue(code);
+  return per === 0 ? "for the lot" : per === 1 ? "each" : `per ${formatInteger(per)}`;
+};
 
 /** One order line being entered: what, how many, when, and the price with its source. */
 export function LineCard({
@@ -70,6 +73,8 @@ export function LineCard({
   readonly onPriced: (key: number, preview: OrderLinePreview | null, failed: boolean) => void;
 }) {
   const id = useId();
+  const units = usePriceUnits();
+  const { unitPrice } = units;
   /** Rolling an increase back changes a selling price on file, so it needs `prices.edit`. */
   const canRollBack = useAccess().can("prices.edit");
   const { item, key } = line;
@@ -187,7 +192,7 @@ export function LineCard({
             onChange={(e) => change({ dueOn: e.target.value })}
           />
         </Labelled>
-        <Labelled label={`Price ${priceUnit(item.priceUnitCode)}`} id={`${id}-price`}>
+        <Labelled label={`Price ${priceUnit(units, item.priceUnitCode)}`} id={`${id}-price`}>
           <Input
             id={`${id}-price`}
             inputMode="decimal"
@@ -326,6 +331,7 @@ function PriceSourceNote({
   readonly option: LinePriceOption | null;
   readonly rolledBackFrom: string | null;
 }) {
+  const { unitPrice } = usePriceUnits();
   if (rolledBackFrom !== null) {
     return <span className="text-foreground">Rolled back: before {rolledBackFrom}</span>;
   }

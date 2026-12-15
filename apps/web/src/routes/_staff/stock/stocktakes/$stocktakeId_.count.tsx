@@ -7,7 +7,7 @@ import { useEffect, useRef, useState } from "react";
 import { DetailPageSkeleton, QueryView } from "@/components/query-view";
 import { FormAlert } from "@/components/stock/form-alert";
 import { mutationErrorMessage } from "@/components/stock/rpc-errors";
-import { CountsTable } from "@/components/stock/stocktake";
+import { CountsTable, parseStocktakeId, StocktakeNotFound } from "@/components/stock/stocktake";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -27,7 +27,8 @@ export const Route = createFileRoute("/_staff/stock/stocktakes/$stocktakeId_/cou
  */
 function CountPage() {
   const { stocktakeId } = Route.useParams();
-  const id = Number(stocktakeId);
+  const id = parseStocktakeId(stocktakeId);
+  if (id === null) return <StocktakeNotFound id={stocktakeId} />;
   return (
     <QueryView
       atom={stocktakeAtom(id)}
@@ -330,7 +331,12 @@ function CountView({ stocktake }: { readonly stocktake: StocktakeDetail }) {
         <h2 className="text-base font-semibold">My latest counts</h2>
         <QueryView atom={myCountsAtom(stocktake.id)}>
           {(counts) => (
-            <CountsTable counts={counts} canDelete empty="You have not counted anything yet." />
+            <CountsTable
+              counts={counts}
+              canDelete
+              touch
+              empty="You have not counted anything yet."
+            />
           )}
         </QueryView>
       </section>

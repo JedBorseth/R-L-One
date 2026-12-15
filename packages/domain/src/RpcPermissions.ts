@@ -40,6 +40,10 @@ export const RPC_PERMISSIONS: { readonly [Name in RpcName]: RpcPermission } = {
   updateCompanySettings: "users.manage",
   setNumberSequence: "setup.edit",
 
+  // The ⌘K menu: the handler leaves out kinds of record the user can't open
+  // (SEARCH_KIND_PERMISSIONS).
+  globalSearch: "signedIn",
+
   // Customers and CRM
   listCustomers: "sales.view",
   getCustomer: "sales.view",
@@ -169,6 +173,7 @@ export const RPC_PERMISSIONS: { readonly [Name in RpcName]: RpcPermission } = {
 
   // Production: works orders, planning, crew, shop-floor bookings
   listWorksOrders: "production.view",
+  worksOrderCounts: "production.view",
   // Production reports; the valuation prices hours at machine labour and overhead rates.
   productionReport: "production.view",
   productionEfficiency: "production.view",
@@ -207,6 +212,8 @@ export const RPC_PERMISSIONS: { readonly [Name in RpcName]: RpcPermission } = {
   correctBooking: "production.book",
   listBookings: "production.view",
   bookToStock: "production.book",
+  // Taking a receipt back out is booking to stock undone.
+  reverseJobReceipt: "production.book",
   // Kits: assembling books components out and kits into stock, like booking to stock.
   getKitProgress: "production.view",
   listOrderKits: "orders.view",
@@ -250,6 +257,8 @@ export const RPC_PERMISSIONS: { readonly [Name in RpcName]: RpcPermission } = {
   updatePurchaseOrderLine: "purchasing.edit",
   completePurchaseOrderLine: "purchasing.edit",
   cancelPurchaseOrderLine: "purchasing.edit",
+  cancelPurchaseOrder: "purchasing.edit",
+  recordPurchaseOrderSent: "purchasing.edit",
   // Supplier prices for bought-in products are costs: handlers blank them without `costs.view`.
   listPurchasableParts: "purchasing.view",
   listSupplierPartPrices: "purchasing.view",
@@ -261,11 +270,14 @@ export const RPC_PERMISSIONS: { readonly [Name in RpcName]: RpcPermission } = {
   clearPurchaseFollowUp: "purchasing.edit",
   listGoodsReceipts: "purchasing.view",
   getGoodsReceipt: "purchasing.view",
+  cancelGoodsReceipt: "purchasing.edit",
   // Roll needs carry the quoted $ per ton, a cost.
   rollNeeds: "costs.view",
   raiseRollPurchaseOrder: "purchasing.edit",
   // Job board proposals price each line from the supplier's board price bands, a cost.
   listJobBoardProposals: "costs.view",
+  // Names jobs and specs only, no prices: anyone who sees Board to order's page may read it.
+  listJobsWithoutBoard: "purchasing.view",
   raiseJobBoardPurchaseOrders: "purchasing.edit",
   // Kit part proposals carry what each part costs.
   listKitPartProposals: "costs.view",
@@ -319,6 +331,7 @@ export const RPC_PERMISSIONS: { readonly [Name in RpcName]: RpcPermission } = {
   getInvoice: "invoicing.view",
   manualInvoiceLineDefaults: "invoicing.edit",
   createManualInvoice: "invoicing.edit",
+  updatePendingInvoice: "invoicing.edit",
   createCreditNote: "invoices.credit",
   issueInvoices: "invoices.issue",
   markInvoicesPosted: "invoices.issue",
@@ -354,6 +367,7 @@ export const RPC_PERMISSIONS: { readonly [Name in RpcName]: RpcPermission } = {
   submitQuote: "estimating.edit",
   withdrawQuote: "estimating.edit",
   decideQuote: "quotes.approve",
+  previewQuoteConversion: "estimating.edit",
   convertQuote: "estimating.edit",
   listStockSheets: "estimating.view",
   listPriceIncreases: "prices.view",

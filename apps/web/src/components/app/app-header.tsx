@@ -1,5 +1,4 @@
-import type { Permission } from "@rl-one/domain";
-import { Link, useRouterState } from "@tanstack/react-router";
+import { Link } from "@tanstack/react-router";
 import { MoonIcon, SearchIcon, SunIcon } from "lucide-react";
 import { Fragment, lazy, Suspense, useEffect, useState } from "react";
 import {
@@ -15,22 +14,13 @@ import { Kbd } from "@/components/ui/kbd";
 import { Separator } from "@/components/ui/separator";
 import { SidebarTrigger } from "@/components/ui/sidebar";
 import { useTheme } from "@/lib/theme";
-import { navItemFor, navSections } from "./nav";
+import type { SessionUser } from "@/server/session";
+import { useBreadcrumbs, useDocumentTitle } from "./breadcrumbs";
 
 /** Sticky top bar of the content panel: sidebar toggle, breadcrumbs, search. */
 export function AppHeader({ onSearch }: { readonly onSearch: () => void }) {
-  const pathname = useRouterState({ select: (s) => s.location.pathname });
-  const item = navItemFor(pathname);
-  const section = navSections.find((s) => s.items.some((i) => i.to === item?.to));
-  const detail =
-    item && item.to !== "/" && pathname !== item.to
-      ? decodeURIComponent(pathname.slice(item.to.length + 1).split("/")[0] ?? "")
-      : null;
-
-  const crumbs: Array<{ label: string; to?: string }> = [];
-  if (section && section.label !== "Overview") crumbs.push({ label: section.label });
-  if (item) crumbs.push({ label: item.title, ...(detail ? { to: item.to } : {}) });
-  if (detail) crumbs.push({ label: detail });
+  const { crumbs, title } = useBreadcrumbs();
+  useDocumentTitle(title);
 
   return (
     <header className="bg-background/80 sticky top-0 z-20 flex h-14 shrink-0 items-center gap-2 border-b px-4 backdrop-blur-md md:rounded-t-xl lg:px-6">
@@ -102,18 +92,18 @@ const preloadCommandMenu = () => {
 };
 
 /**
- * ⌘K / Ctrl+K: jump to any staff screen or switch theme. The dialog (and cmdk) is its own
- * chunk: it loads when the browser is idle or the menu first opens, whichever is first.
+ * ⌘K / Ctrl+K: go to any staff screen, find a record or switch theme. The dialog (and cmdk)
+ * is its own chunk: it loads when the browser is idle or the menu first opens, whichever is first.
  */
 export function CommandMenu({
   open,
   onOpenChange,
-  permissions,
+  user,
 }: {
   readonly open: boolean;
   readonly onOpenChange: (open: boolean) => void;
-  /** Only screens these permissions open are listed. */
-  readonly permissions: ReadonlyArray<Permission>;
+  /** Only what this user's permissions open is listed. */
+  readonly user: SessionUser;
 }) {
   const [mounted, setMounted] = useState(open);
   if (open && !mounted) setMounted(true);
@@ -133,7 +123,7 @@ export function CommandMenu({
 
   return mounted ? (
     <Suspense fallback={null}>
-      <CommandMenuDialog open={open} onOpenChange={onOpenChange} permissions={permissions} />
+      <CommandMenuDialog open={open} onOpenChange={onOpenChange} user={user} />
     </Suspense>
   ) : null;
 }

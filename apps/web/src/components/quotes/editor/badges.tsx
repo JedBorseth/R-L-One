@@ -2,23 +2,10 @@ import type { ApprovalStatus, QuoteStatus, QuoteTypeId } from "@rl-one/domain";
 import { QUOTE_ENGINES, quoteEngines } from "@rl-one/domain/quoting";
 import { StatusBadge, type Tone } from "@/components/app/page";
 import type { FacetOption } from "@/components/data-table/features";
+import { quoteStatusLabel, quoteStatusTone } from "@/components/quotes/quote-status";
 import { daysBetween, todayIso } from "@/lib/format";
 
 /** Labels and badges for a quote's status, approval and type, shared by the list and editor. */
-
-export const quoteStatusLabel: Record<QuoteStatus, string> = {
-  draft: "Draft",
-  sent: "Sent",
-  won: "Won",
-  lost: "Lost",
-};
-
-const quoteStatusTone: Record<QuoteStatus, Tone> = {
-  draft: "neutral",
-  sent: "info",
-  won: "success",
-  lost: "serious",
-};
 
 export const quoteStatusOptions: ReadonlyArray<FacetOption> = (
   ["draft", "sent", "won", "lost"] as const

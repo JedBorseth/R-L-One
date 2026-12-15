@@ -262,3 +262,28 @@ test("allocates a pallet to a job and frees it", async ({ page, request }) => {
   await expect(page.getByText(`Pallet #${part.palletId} is free stock again`)).toBeVisible();
   await expect(sheet.getByText(`Job ${woNo}`, { exact: true })).toHaveCount(0);
 });
+
+test("adjusts stock on the part's own page, reached from its sheet", async ({ page, request }) => {
+  const part = await newPart(request, 5);
+
+  await openStock(page);
+  await page.getByPlaceholder("Search parts…").fill(part.partNo);
+  await page.getByRole("row").filter({ hasText: part.partNo }).click();
+  const sheet = page.getByRole("dialog", { name: part.partNo });
+  await sheet.getByRole("link", { name: "Open full page" }).click({ timeout: 30_000 });
+  await expect(page).toHaveURL(new RegExp(`/stock/${part.id}$`));
+  await expect(page.getByRole("heading", { name: part.partNo, level: 1 })).toBeVisible({
+    timeout: 30_000,
+  });
+
+  await page.getByRole("button", { name: "Adjust stock" }).click();
+  const form = page.getByRole("dialog", { name: "Adjust stock" });
+  await expect(form.getByRole("combobox", { name: "Part" })).toContainText(part.partNo);
+  await form.getByLabel("Quantity").fill("7");
+  await form.getByLabel("Reason", { exact: true }).fill("ZZ e2e found more");
+  await form.getByRole("button", { name: "Save adjustment" }).click();
+  await expect(form).toBeHidden();
+  await expect(page.getByText(`Added 7 × ${part.partNo}`)).toBeVisible();
+  const after = await rpc<{ physical: number }>(request, "getPart", { id: part.id });
+  expect(after.physical).toBe(12);
+});

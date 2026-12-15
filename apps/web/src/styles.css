@@ -3,6 +3,12 @@
 
 @custom-variant dark (&:is(.dark *));
 
+/* The shop-floor tablet on its side: the controls stand beside the job instead of under it. */
+@custom-variant wide (@media (min-width: 56rem) and (min-aspect-ratio: 11 / 10));
+@custom-variant upright (@media not all and (min-width: 56rem) and (min-aspect-ratio: 11 / 10));
+/* A short tablet: the buttons stay on the screen, and the figures that can be spared go. */
+@custom-variant short (@media (max-height: 44rem));
+
 /*
  * Inter and JetBrains Mono, Latin and Latin Extended only (the fontsource packages' default
  * imports declare every script, Cyrillic, Greek and Vietnamese included, which RL One does
@@ -111,6 +117,10 @@
   --color-info-soft: var(--info-soft);
   --color-info-ink: var(--info-ink);
 
+  --color-floor-setup: var(--floor-setup);
+  --color-floor-run: var(--floor-run);
+  --color-floor-down: var(--floor-down);
+
   --color-chart-1: var(--chart-1);
   --color-chart-2: var(--chart-2);
   --color-chart-3: var(--chart-3);
@@ -180,6 +190,12 @@
   --info: #257de0;
   --info-soft: oklch(0.96 0.025 250);
   --info-ink: oklch(0.48 0.16 255);
+
+  /* What a machine is doing, as solid fills under white text: read from across the floor,
+     so they are the same in both themes. */
+  --floor-setup: oklch(0.46 0.15 256);
+  --floor-run: oklch(0.45 0.125 148);
+  --floor-down: oklch(0.49 0.19 27);
 
   --chart-1: #257de0;
   --chart-2: #f47230;
@@ -275,6 +291,10 @@
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
     text-rendering: optimizeLegibility;
+  }
+  /* The shop-floor screen grows with the display, so a 15-inch tablet reads from further away. */
+  html:has([data-floor]) {
+    font-size: clamp(1rem, min(1.25vw, 1.9vh), 1.5rem);
   }
   body {
     @apply bg-sidebar text-foreground font-sans;

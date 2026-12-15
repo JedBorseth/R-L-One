@@ -239,7 +239,7 @@ layer(testLayer(Layer.mergeAll(DespatchHandlers, InvoiceHandlers, CompanyHandler
           });
           expect(despatch).toMatchObject({ grossWeight: 820.5, netWeight: 760, volume: 96.25 });
 
-          const invoice = yield* client.getInvoice({ invoiceNo: despatch.despatchNo });
+          const invoice = yield* client.getInvoice({ invoiceNo: despatch.invoiceNo! });
           expect(invoice).toMatchObject({
             haulier: "ZZ Haulage",
             despatchedOn: "2026-12-03",
@@ -257,9 +257,9 @@ layer(testLayer(Layer.mergeAll(DespatchHandlers, InvoiceHandlers, CompanyHandler
           expect(manual).toMatchObject({ despatchedOn: null, stillages: null, grossWeight: null });
 
           const byOrder = yield* client.listInvoices({ salesOrderNo: orderNo });
-          expect(byOrder.map((i) => i.invoiceNo)).toEqual([despatch.despatchNo]);
+          expect(byOrder.map((i) => i.invoiceNo)).toEqual([despatch.invoiceNo]);
           const byPart = yield* client.listInvoices({ partId });
-          expect(byPart.map((i) => i.invoiceNo)).toEqual([despatch.despatchNo]);
+          expect(byPart.map((i) => i.invoiceNo)).toEqual([despatch.invoiceNo]);
           const range = yield* client.listInvoices({
             customerCode,
             fromInvoiceNo: manual.invoiceNo,
@@ -267,7 +267,7 @@ layer(testLayer(Layer.mergeAll(DespatchHandlers, InvoiceHandlers, CompanyHandler
           });
           expect(range.map((i) => i.invoiceNo)).toEqual([manual.invoiceNo]);
           const byNumber = yield* client.listInvoices({ customerCode, order: "invoiceNo" });
-          expect(byNumber.map((i) => i.invoiceNo)).toEqual([despatch.despatchNo, manual.invoiceNo]);
+          expect(byNumber.map((i) => i.invoiceNo)).toEqual([despatch.invoiceNo, manual.invoiceNo]);
         }),
     );
 
@@ -298,7 +298,7 @@ layer(testLayer(Layer.mergeAll(DespatchHandlers, InvoiceHandlers, CompanyHandler
             { salesOrderLineId: second.lineId, quantity: 400 },
           ],
         });
-        const both = yield* client.getInvoice({ invoiceNo: despatch.despatchNo });
+        const both = yield* client.getInvoice({ invoiceNo: despatch.invoiceNo! });
         expect(both.salesOrderNo).toBeNull();
         // Linked to the first order on its header only, with no order lines.
         const manual = yield* client.createManualInvoice({
@@ -309,11 +309,11 @@ layer(testLayer(Layer.mergeAll(DespatchHandlers, InvoiceHandlers, CompanyHandler
 
         const byFirst = yield* client.listInvoices({ salesOrderNo: first.orderNo });
         expect(byFirst.map((i) => i.invoiceNo).sort((a, b) => a - b)).toEqual([
-          despatch.despatchNo,
+          despatch.invoiceNo,
           manual.invoiceNo,
         ]);
         const bySecond = yield* client.listInvoices({ salesOrderNo: second.orderNo });
-        expect(bySecond.map((i) => i.invoiceNo)).toEqual([despatch.despatchNo]);
+        expect(bySecond.map((i) => i.invoiceNo)).toEqual([despatch.invoiceNo]);
         expect(yield* client.listInvoices({ salesOrderNo: untouched.orderNo })).toEqual([]);
       }),
     );
@@ -406,12 +406,27 @@ layer(testLayer(Layer.mergeAll(DespatchHandlers, InvoiceHandlers, CompanyHandler
           phone: "555-0100",
           email: "ar@zz.example",
           taxRegistrations: [{ name: "GST", number: "ZZ123 RT0001" }],
+          paymentInstructions: " Cheques payable to ZZ Packaging ",
         });
         expect(saved).toMatchObject({
           name: "ZZ Packaging",
           addressLines: ["1 ZZ Way"],
           taxRegistrations: [{ name: "GST", number: "ZZ123 RT0001" }],
+          paymentInstructions: "Cheques payable to ZZ Packaging",
         });
+        // Leaving the payment instructions out keeps them.
+        const kept = yield* client.updateCompanySettings({
+          name: saved.name,
+          addressLines: saved.addressLines,
+          city: saved.city,
+          region: saved.region,
+          postcode: saved.postcode,
+          country: saved.country,
+          phone: saved.phone,
+          email: saved.email,
+          taxRegistrations: saved.taxRegistrations,
+        });
+        expect(kept.paymentInstructions).toBe("Cheques payable to ZZ Packaging");
         const twice = yield* client
           .updateCompanySettings({
             name: saved.name,
@@ -440,6 +455,7 @@ layer(testLayer(Layer.mergeAll(DespatchHandlers, InvoiceHandlers, CompanyHandler
           phone: before.phone,
           email: before.email,
           taxRegistrations: before.taxRegistrations,
+          paymentInstructions: before.paymentInstructions,
         });
       }),
     );

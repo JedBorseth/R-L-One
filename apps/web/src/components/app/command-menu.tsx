@@ -1,76 +1,303 @@
-import type { Permission } from "@rl-one/domain";
+import { useAtomValue } from "@effect/atom-react";
+import type { GlobalSearchInput, GlobalSearchResult, SearchHit } from "@rl-one/domain";
 import { useNavigate } from "@tanstack/react-router";
-import { MonitorIcon, MoonIcon, SunIcon } from "lucide-react";
+import * as Option from "effect/Option";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
+import * as Atom from "effect/reactivity/Atom";
+import { LoaderCircleIcon, type LucideIcon, MonitorIcon, MoonIcon, SunIcon } from "lucide-react";
+import { useState } from "react";
+import { StatusBadge } from "@/components/status-badge";
 import {
   CommandDialog,
-  CommandEmpty,
   CommandGroup,
   CommandInput,
   CommandItem,
   CommandList,
-  CommandSeparator,
-  CommandShortcut,
 } from "@/components/ui/command";
+import { useSettled } from "@/hooks/use-settled";
+import { formatDate } from "@/lib/format";
 import { useTheme } from "@/lib/theme";
-import { visibleNavSections } from "./nav";
+import { globalSearchAtom } from "@/rpc/search";
+import type { SessionUser } from "@/server/session";
+import { groupByKind, isSearchable, matchScreens, parseSearch } from "./command-search";
+import { type NavItem, visibleNavSections } from "./nav";
+import { Code } from "./page";
+import { openableRecents, type RecentRecord, readRecents, rememberRecord } from "./recent-records";
+import { recordKinds } from "./record-kinds";
 
-/** The ⌘K dialog: jump to any staff screen or switch theme. Loaded lazily by `CommandMenu`. */
-export default function CommandMenuDialog({
-  open,
-  onOpenChange,
-  permissions,
+const themes = [
+  { title: "Light", keywords: ["theme", "mode"], preference: "light", icon: SunIcon },
+  { title: "Dark", keywords: ["theme", "mode"], preference: "dark", icon: MoonIcon },
+  {
+    title: "System",
+    keywords: ["theme", "mode", "auto"],
+    preference: "system",
+    icon: MonitorIcon,
+  },
+] as const satisfies ReadonlyArray<{
+  readonly title: string;
+  readonly keywords: ReadonlyArray<string>;
+  readonly preference: string;
+  readonly icon: LucideIcon;
+}>;
+
+const noSearch = Atom.make(AsyncResult.initial<GlobalSearchResult, never>());
+
+/**
+ * The records matching the typed text, looked up once typing pauses. While a newer search is
+ * on its way the last results stay on screen, marked `pending`: they answer other text, so
+ * the menu dims them and won't open them.
+ */
+function useRecordSearch(wanted: GlobalSearchInput | null) {
+  const settled = useSettled(wanted, 120);
+  const result = useAtomValue(settled ? globalSearchAtom(settled) : noSearch);
+  const [shown, setShown] = useState<{
+    readonly key: string;
+    readonly value: GlobalSearchResult;
+  } | null>(null);
+
+  const key = wanted && JSON.stringify(wanted);
+  const settledKey = settled && JSON.stringify(settled);
+  const found = Option.getOrUndefined(AsyncResult.value(result));
+  const answered = key !== null && key === settledKey;
+  const failed = answered && !found && AsyncResult.isFailure(result) && !result.waiting;
+  if (key === null || failed) {
+    if (shown !== null) setShown(null);
+  } else if (answered && found && (shown?.key !== key || shown.value !== found)) {
+    setShown({ key, value: found });
+  }
+
+  return {
+    hits: shown?.value.hits ?? [],
+    approximate: shown?.value.approximate ?? false,
+    /** Tells one search's rows from the next's. */
+    searchKey: shown?.key ?? "",
+    pending: key !== null && shown?.key !== key && !failed,
+    failed,
+  };
+}
+
+/** A record on two lines: number, name and status over what else tells it apart. */
+function RecordRow({
+  record,
+  value,
+  disabled = false,
+  onSelect,
 }: {
-  readonly open: boolean;
-  readonly onOpenChange: (open: boolean) => void;
-  /** Only screens these permissions open are listed. */
-  readonly permissions: ReadonlyArray<Permission>;
+  readonly record: RecentRecord & Partial<Pick<SearchHit, "date" | "status">>;
+  readonly value: string;
+  readonly disabled?: boolean;
+  readonly onSelect: () => void;
+}) {
+  const { icon: Icon, statusKind } = recordKinds[record.kind];
+  return (
+    <CommandItem value={value} disabled={disabled} onSelect={onSelect} className="py-2!">
+      <Icon />
+      <div className="min-w-0 flex-1">
+        <div className="flex items-baseline gap-2">
+          {record.number && <Code className="max-w-1/2 shrink-0 truncate">{record.number}</Code>}
+          <span className="truncate">{record.title}</span>
+        </div>
+        {(record.subtitle || record.date) && (
+          <div className="text-muted-foreground flex gap-2 text-xs">
+            {record.subtitle && <span className="truncate">{record.subtitle}</span>}
+            {record.date && <span className="shrink-0">{formatDate(record.date)}</span>}
+          </div>
+        )}
+      </div>
+      {record.status && <StatusBadge status={record.status} kind={statusKind} />}
+    </CommandItem>
+  );
+}
+
+/**
+ * The menu inside the open dialog, so closing it forgets what was typed.
+ *
+ * Screens always come first: every one that matches is listed above every record, whenever
+ * the records arrive. The highlight is cmdk's own, and these rules keep Enter predictable:
+ *
+ * - Typing highlights the first row. Results coming in later never move a highlight; they
+ *   take it only when nothing has it, which is when no screen matches.
+ * - Results for other text than what is typed are disabled, so Enter does nothing until the
+ *   right ones arrive. Each search's rows have their own keys: cmdk gives the highlight to
+ *   rows that mount, not to ones that stop being disabled.
+ * - Theme actions come after records, so they wait for a search to finish. Otherwise one
+ *   could take the highlight from the first record.
+ */
+function CommandMenuBody({
+  user,
+  onClose,
+}: {
+  readonly user: SessionUser;
+  readonly onClose: () => void;
 }) {
   const navigate = useNavigate();
   const { setPreference } = useTheme();
+  const [search, setSearch] = useState("");
+  const [recents] = useState(() => openableRecents(readRecents(user.id), user.permissions));
+
+  const { typed, query, kinds } = parseSearch(search);
+  const { hits, approximate, searchKey, pending, failed } = useRecordSearch(
+    isSearchable(query) ? { query, ...(kinds ? { kinds } : {}) } : null,
+  );
+  const sections = visibleNavSections(user.permissions);
+  const screens = matchScreens(
+    typed,
+    sections.flatMap((section) => section.items),
+  );
+  const themeRows = typed === "" ? themes : pending ? [] : matchScreens(typed, themes);
+  const groups = approximate
+    ? [["Similar names", hits] as const]
+    : groupByKind(hits).map(([kind, found]) => [recordKinds[kind].heading, found] as const);
 
   const run = (action: () => void) => {
-    onOpenChange(false);
+    onClose();
     action();
   };
+  const openRecord = (record: RecentRecord) =>
+    run(() => {
+      rememberRecord(user.id, record);
+      void recordKinds[record.kind].open(navigate, record);
+    });
+  const screenRow = (item: NavItem) => (
+    <CommandItem
+      key={item.to}
+      value={`screen ${item.to}`}
+      onSelect={() => run(() => void navigate({ to: item.to }))}
+    >
+      <item.icon />
+      {item.title}
+    </CommandItem>
+  );
 
+  const nothingListed =
+    typed !== "" && screens.length === 0 && hits.length === 0 && themeRows.length === 0;
+  const message = failed
+    ? "Couldn't search records. Screens still work."
+    : !nothingListed
+      ? null
+      : pending
+        ? "Searching records…"
+        : isSearchable(query)
+          ? "Nothing matches."
+          : "Keep typing to search records.";
+
+  return (
+    <>
+      <CommandInput
+        placeholder="Search screens, orders, jobs, customers…"
+        // The longest query the server takes.
+        maxLength={100}
+        value={search}
+        onValueChange={setSearch}
+      />
+      <CommandList className="max-h-[min(60dvh,28rem)]">
+        {typed === "" ? (
+          <>
+            {recents.length > 0 && (
+              <CommandGroup heading="Recent">
+                {recents.map((record) => (
+                  <RecordRow
+                    key={`${record.kind} ${record.key}`}
+                    value={`recent ${record.kind} ${record.key}`}
+                    record={record}
+                    onSelect={() => openRecord(record)}
+                  />
+                ))}
+              </CommandGroup>
+            )}
+            {sections.map((section) => (
+              <CommandGroup key={section.label} heading={section.label}>
+                {section.items.map(screenRow)}
+              </CommandGroup>
+            ))}
+          </>
+        ) : (
+          <>
+            {screens.length > 0 && (
+              <CommandGroup heading="Screens">{screens.map(screenRow)}</CommandGroup>
+            )}
+            {groups.map(([heading, found]) => (
+              <CommandGroup key={heading} heading={heading}>
+                {found.map((hit) => (
+                  <RecordRow
+                    key={`${searchKey} ${hit.kind} ${hit.key}`}
+                    value={`${hit.kind} ${hit.key}`}
+                    record={hit}
+                    disabled={pending}
+                    onSelect={() => openRecord(hit)}
+                  />
+                ))}
+              </CommandGroup>
+            ))}
+          </>
+        )}
+        {themeRows.length > 0 && (
+          <CommandGroup heading="Theme">
+            {themeRows.map((theme) => (
+              <CommandItem
+                key={theme.title}
+                value={`theme ${theme.preference}`}
+                onSelect={() => run(() => setPreference(theme.preference))}
+              >
+                <theme.icon />
+                {theme.title}
+              </CommandItem>
+            ))}
+          </CommandGroup>
+        )}
+      </CommandList>
+      <div
+        role="status"
+        className="text-muted-foreground text-center text-sm not-empty:px-3 not-empty:py-6"
+      >
+        {message}
+      </div>
+      <div className="text-muted-foreground flex h-8 shrink-0 items-center gap-2 border-t px-3 text-xs">
+        <span className="truncate">
+          {kinds ? (
+            <>
+              Only{" "}
+              <span className="text-foreground font-medium">
+                {kinds.map((kind) => recordKinds[kind].heading.toLowerCase()).join(" and ")}
+              </span>
+            </>
+          ) : (
+            "Find one kind: “inv 1042”, “po 88”, “customer acme”"
+          )}
+        </span>
+        {pending && <LoaderCircleIcon aria-hidden className="ml-auto size-3.5 animate-spin" />}
+      </div>
+    </>
+  );
+}
+
+/**
+ * The ⌘K dialog: go to any staff screen, find a record by number, name or reference, or
+ * switch theme. Loaded lazily by `CommandMenu`.
+ */
+export default function CommandMenuDialog({
+  open,
+  onOpenChange,
+  user,
+}: {
+  readonly open: boolean;
+  readonly onOpenChange: (open: boolean) => void;
+  /** Only what this user's permissions open is listed. */
+  readonly user: SessionUser;
+}) {
   return (
     <CommandDialog
       open={open}
       onOpenChange={onOpenChange}
       title="Jump to"
-      description="Search screens and actions"
+      description="Search screens, and records by number, name or reference"
+      // Filtered and ordered in `command-search.ts`: cmdk's scorer matches scattered letters.
+      shouldFilter={false}
+      // Held from the top, so the input stays put as results change the height.
+      className="top-[10dvh] translate-y-0"
     >
-      <CommandInput placeholder="Search screens and actions…" />
-      <CommandList>
-        <CommandEmpty>Nothing matches.</CommandEmpty>
-        {visibleNavSections(permissions).map((section) => (
-          <CommandGroup key={section.label} heading={section.label}>
-            {section.items.map((item) => (
-              <CommandItem
-                key={item.to}
-                value={`${item.title} ${(item.keywords ?? []).join(" ")}`}
-                onSelect={() => run(() => navigate({ to: item.to }))}
-              >
-                <item.icon />
-                {item.title}
-              </CommandItem>
-            ))}
-          </CommandGroup>
-        ))}
-        <CommandSeparator />
-        <CommandGroup heading="Theme">
-          <CommandItem onSelect={() => run(() => setPreference("light"))}>
-            <SunIcon /> Light
-          </CommandItem>
-          <CommandItem onSelect={() => run(() => setPreference("dark"))}>
-            <MoonIcon /> Dark
-          </CommandItem>
-          <CommandItem onSelect={() => run(() => setPreference("system"))}>
-            <MonitorIcon /> System
-            <CommandShortcut>auto</CommandShortcut>
-          </CommandItem>
-        </CommandGroup>
-      </CommandList>
+      <CommandMenuBody user={user} onClose={() => onOpenChange(false)} />
     </CommandDialog>
   );
 }

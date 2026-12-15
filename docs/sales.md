@@ -13,8 +13,8 @@ OrderlineBOX keeps the same thing as delivery slots on a line (`PCKt001es`: date
 identifier), switched off at RL Packaging (`calloffsused = N`). Its works order is for the
 line's whole quantity, whatever the slots say.
 
-**Production makes the whole quantity up front.** The line keeps one works order (numbered
-order x 100 + line, as every job) for its full quantity, due on the line's due date. Finished
+**Production makes the whole quantity up front.** The line keeps one works order for
+its full quantity, due on the line's due date. Finished
 stock is booked to the job's pallets, which are held for that line, and each instalment takes
 its quantity from them when it is despatched. This is what OrderlineBOX does, it keeps one job
 per line (job sheets, planning, costs and pallet labels all assume that), and it matches how
@@ -79,6 +79,15 @@ Breaks and bands are read as they stood on the order date (`price_on`), so a pri
 applies from its effective date. The line keeps where its price came from (`price_source`:
 break, band or manual) and the increase it carries. Changing a line's price never changes the
 price list or the spec (Q3).
+
+Breaks and bands hold a price **per piece**, whatever the spec's price unit (a break's price is
+its cost per 1,000 / 1,000 x the markup); an order or invoice line holds its price **per its
+price unit**. So the price taken from a break or band is multiplied by the unit's `perValue`
+(100 for HUN, 1,000 for THO), and for a lot unit (`perValue` 0) by the line's quantity, since a
+lot price is one sum for the whole line. A break of 1,000 at 1.50 each orders as 1,500.00 per
+1,000, or a 1,500.00 lot. A first order's price list starts at the break's own per-piece
+figure; a typed price is divided back (by the quantity for a lot). The migration comment on
+`spec_qty_breaks.price_each` ("per price unit") predates this and is wrong.
 
 A line must be worth at least the minimum order value of the break its quantity falls in: the
 highest at or below it, else the smallest (Q6). It is checked when the line is entered and again

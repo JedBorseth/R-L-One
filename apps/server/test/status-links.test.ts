@@ -263,14 +263,12 @@ layer(
             AND seq = (SELECT max(seq) FROM job_operations WHERE wo_no = ${line.worksOrderNo!})
         `;
       const planned = yield* status.getOrderStatus({ token });
-      // (Another test file sets the buffer to 2 days for a moment.)
-      const ready = ["2033-03-08", "2033-03-09"];
-      expect(ready).toContain(planned.orders[0]!.lines[0]!.eta);
+      expect(planned.orders[0]!.lines[0]!.eta).toBe("2033-03-08");
 
       // Ship 400 of 1000.
       const [note] = yield* rows(sql<{ despatchNo: number }>`
           INSERT INTO despatch_notes (despatch_no, customer_code, despatch_date)
-          VALUES (next_number('despatch'), ${customerCode}, '2033-02-20')
+          VALUES (next_number('bol'), ${customerCode}, '2033-02-20')
           RETURNING despatch_no AS "despatchNo"
         `);
       yield* sql`
@@ -284,7 +282,7 @@ layer(
       expect(part.shipments.map((s) => ({ date: s.date, quantity: s.quantity }))).toEqual([
         { date: "2033-02-20", quantity: 400 },
       ]);
-      expect(ready).toContain(part.eta);
+      expect(part.eta).toBe("2033-03-08");
 
       // The rest ships: no ETA any more.
       yield* sql`

@@ -40,9 +40,10 @@ import { ReferenceHandlers } from "./reference/handlers.ts";
 import { OrderReportHandlers } from "./reports/handlers.ts";
 import { CallOffHandlers } from "./sales/call-off-handlers.ts";
 import { OrderEntryHandlers, SalesOrderHandlers } from "./sales/handlers.ts";
+import { SearchHandlers } from "./search/handlers.ts";
 import { backdateSeeded } from "./seed/backdate.ts";
 import { customerCodes, seedUserId, supplierCodes } from "./seed/catalogue.ts";
-import { loadSeed } from "./seed/load.ts";
+import { loadSeed, ORDER_CONCURRENCY } from "./seed/load.ts";
 import { countSeeded, resetSeeded } from "./seed/reset.ts";
 import { SharedLive } from "./shared/index.ts";
 import { SpecHandlers } from "./specs/handlers.ts";
@@ -93,6 +94,7 @@ const SeedHandlers = Layer.mergeAll(
   OrderReportHandlers,
   FloorHandlers,
   QueueHandlers,
+  SearchHandlers,
 ).pipe(
   Layer.provide(SharedLive),
   Layer.merge(
@@ -238,7 +240,8 @@ const SqlLive = Layer.unwrap(
     const url = Option.isSome(configured)
       ? configured.value
       : Redacted.make(devDatabaseUrl(repoRoot));
-    return PgClient.layer({ url });
+    // A connection for each sales order loading at once, the sundries beside them, and spare.
+    return PgClient.layer({ url, maxConnections: ORDER_CONCURRENCY + 4 });
   }),
 );
 

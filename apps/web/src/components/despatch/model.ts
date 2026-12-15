@@ -57,6 +57,8 @@ export function buildReadyRows(
   lines: ReadonlyArray<DespatchableLine>,
   orderLines: ReadonlyArray<SalesOrderLine> | undefined,
   today: string,
+  /** Whether a price unit is a lot (`perValue` 0): one sum for the line. */
+  isLot: (priceUnitCode: string) => boolean,
 ): ReadonlyArray<ReadyRow> {
   const prices = new Map(
     orderLines?.flatMap((l) =>
@@ -67,7 +69,7 @@ export function buildReadyRows(
               l.id,
               {
                 unit: l.quantity > 0 ? l.lineValue / l.quantity : 0,
-                lot: l.priceUnitCode === "LOT" ? (l.despatchedQty > 0 ? 0 : l.lineValue) : null,
+                lot: isLot(l.priceUnitCode) ? (l.despatchedQty > 0 ? 0 : l.lineValue) : null,
               },
             ] as const,
           ],

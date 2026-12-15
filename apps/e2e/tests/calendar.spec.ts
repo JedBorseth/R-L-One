@@ -37,6 +37,9 @@ test("sets, changes and removes a machine's day", async ({ page, request }) => {
   await expect(changed).toContainText("4.5");
 
   await changed.getByRole("button", { name: "Remove" }).click();
+  const confirm = page.getByRole("alertdialog", { name: /Remove the exception/ });
+  await confirm.getByRole("button", { name: "Remove" }).click();
+  await expect(confirm).toBeHidden();
   await expect(changed).toHaveCount(0);
 });
 

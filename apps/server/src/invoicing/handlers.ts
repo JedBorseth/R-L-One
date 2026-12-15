@@ -39,6 +39,7 @@ export const InvoiceHandlers = InvoiceRpcs.toLayer(
       markInvoicesPosted: ({ invoiceNos, postingRef }) =>
         visibleAll(invoices.markPosted(invoiceNos, postingRef)),
       voidInvoice: ({ invoiceNo, reason }) => visible(invoices.voidInvoice(invoiceNo, reason)),
+      updatePendingInvoice: (input) => visible(invoices.updatePending(input)),
     };
   }),
 ).pipe(
