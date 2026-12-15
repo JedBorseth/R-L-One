@@ -14,6 +14,7 @@ import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 import { daysBetween } from "../production/Calendar.ts";
 import { PurchasingRepo } from "../purchasing/PurchasingRepo.ts";
+import { OUTSTANDING_VALUE } from "../shared/LineValue.ts";
 
 const decodeOutstanding = Schema.decodeUnknownEffect(Schema.Array(OutstandingOrderLine));
 
@@ -91,9 +92,7 @@ export class OrderReportRepo extends Context.Service<
                  l.quantity::float8 AS quantity, l.despatched_qty::float8 AS "despatchedQty",
                  (l.quantity - l.despatched_qty)::float8 AS "outstandingQty",
                  l.price::float8 AS price, l.price_unit_code AS "priceUnitCode",
-                 round(priced_value(l.quantity, l.price, l.price_unit_code)
-                       * (l.quantity - l.despatched_qty) / l.quantity, 2)::float8
-                   AS "outstandingValue",
+                 round(${sql.literal(OUTSTANDING_VALUE())}, 2)::float8 AS "outstandingValue",
                  coalesce(fs.free, 0)::float8 AS "freeStock",
                  w.wo_no AS "worksOrderNo", w.status AS "worksOrderStatus",
                  ${routing} AS routing

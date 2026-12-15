@@ -466,6 +466,8 @@ const sheeterToSpec = (I: SheeterInputs, column: CalcColumn, ctx: QuotingContext
     colours: 0,
     board: null,
     boardLabel: I.material || null,
+    joint: "none",
+    closure: "none",
     route,
     sheets: [],
     jobNotes: [

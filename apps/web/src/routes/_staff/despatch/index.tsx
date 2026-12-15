@@ -47,6 +47,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
+import { usePriceUnits } from "@/hooks/use-price-units";
 import { useAccess } from "@/lib/access";
 import {
   formatDate,
@@ -405,9 +406,10 @@ function DespatchScreen() {
   const orderLines = AsyncResult.isSuccess(orderLinesResult) ? orderLinesResult.value : undefined;
   const history = AsyncResult.isSuccess(historyResult) ? historyResult.value : undefined;
 
+  const { isLot } = usePriceUnits();
   const readyRows = useMemo(
-    () => (lines ? buildReadyRows(lines, orderLines, today) : undefined),
-    [lines, orderLines, today],
+    () => (lines ? buildReadyRows(lines, orderLines, today, isLot) : undefined),
+    [lines, orderLines, today, isLot],
   );
 
   const readyTable = useDataTable({

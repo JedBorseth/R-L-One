@@ -641,6 +641,9 @@ export class QuoteRepo extends Context.Service<
           filter.lostReasonCode === undefined
             ? sql`true`
             : sql`q.status = 'lost' AND q.lost_reason_code = ${filter.lostReasonCode}`,
+          filter.specNo === undefined
+            ? sql`true`
+            : sql`q.spec_id = (SELECT id FROM specs WHERE spec_no = ${filter.specNo})`,
           !search
             ? sql`true`
             : sql`(${exact}

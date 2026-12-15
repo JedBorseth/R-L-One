@@ -367,6 +367,7 @@ export const RPC_PERMISSIONS: { readonly [Name in RpcName]: RpcPermission } = {
   submitQuote: "estimating.edit",
   withdrawQuote: "estimating.edit",
   decideQuote: "quotes.approve",
+  previewQuoteConversion: "estimating.edit",
   convertQuote: "estimating.edit",
   listStockSheets: "estimating.view",
   listPriceIncreases: "prices.view",

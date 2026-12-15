@@ -30,6 +30,7 @@ import {
 } from "../invoicing/InvoiceStore.ts";
 import { addDays, weekday } from "../production/Calendar.ts";
 import { hasSchedule, nextDueOn, outstandingDeliveries } from "../sales/deliveries.ts";
+import { OUTSTANDING_VALUE, VALUE_TO_SHIP } from "../shared/LineValue.ts";
 
 /**
  * Value of a sales order line `l`, as `SalesOrderRepo` works it out (the `priced_value`
@@ -167,9 +168,8 @@ export class SummaryRepo extends Context.Service<
           open_lines AS (
             SELECT l.order_no, l.line_no, so.customer_code, c.name AS customer_name,
                    p.part_no, d.due_on, d.late_qty,
-                   (${lineValue} * d.late_qty / l.quantity) AS late_value,
-                   (${lineValue} * (l.quantity - l.despatched_qty) / l.quantity)
-                     AS outstanding_value
+                   ${sql.literal(VALUE_TO_SHIP("d.late_qty"))} AS late_value,
+                   ${sql.literal(OUTSTANDING_VALUE())} AS outstanding_value
             FROM sales_order_lines l
             JOIN sales_orders so ON so.order_no = l.order_no
             JOIN customers c ON c.code = so.customer_code
@@ -266,10 +266,8 @@ export class SummaryRepo extends Context.Service<
                    so.status,
                    coalesce(sum(${lineValue}) FILTER (WHERE l.status <> 'cancelled'), 0)::float8
                      AS order_value,
-                   coalesce(sum(CASE WHEN l.quantity > 0
-                                     THEN ${lineValue}
-                                          * greatest(l.quantity - l.despatched_qty, 0) / l.quantity
-                                     ELSE 0 END) FILTER (WHERE l.status = 'open'), 0)::float8
+                   coalesce(sum(${sql.literal(OUTSTANDING_VALUE())})
+                              FILTER (WHERE l.status = 'open'), 0)::float8
                      AS outstanding,
                    min(CASE WHEN l.status = 'open' THEN ${sql.literal(NEXT_DUE)} END) AS next_due
             FROM sales_orders so
@@ -309,7 +307,7 @@ export class SummaryRepo extends Context.Service<
                AND next_due <= ${asOf}::date + 7) AS "dueThisWeek",
             (SELECT json_build_object(
                       'count', count(*)::int,
-                      'value', coalesce(sum(${lineValue} * d.late_qty / l.quantity), 0)::float8)
+                      'value', coalesce(sum(${sql.literal(VALUE_TO_SHIP("d.late_qty"))}), 0)::float8)
              FROM sales_order_lines l
              CROSS JOIN LATERAL (
                SELECT sum(quantity) AS late_qty FROM (${sql.literal(DELIVERIES)}) owed
