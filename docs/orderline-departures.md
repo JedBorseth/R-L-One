@@ -158,6 +158,34 @@ Why: Canadian sales tax follows the province the goods are delivered to, which f
 tell, and reports by region need a field to group on. Migration
 `20261213000300_structured_addresses.sql`.
 
+## Invoices need a tax code
+
+**OrderlineBOX** always has a tax code on a customer: its `vat` field is a list (1-5) with no
+blank, and invoice lines default to it.
+
+**RL One** keeps tax codes in Setup > Codes, and an account imported or added without one has
+none. So that an invoice never goes out at 0% by accident, issuing an invoice first gives each
+line with no tax code the delivery address's code, else the customer's, at that code's rate,
+and refuses while neither has one, naming the customer to fix. A customer that pays no tax is
+given a zero-rated code instead of none. The New customer box asks for the tax code of a
+customer account (a prospect can wait), and so does converting a prospect that has none.
+
+Why: a missing code silently billed new customers no tax (quote-to-invoice gap 2.3). Refusing
+at issue rather than at despatch lets the goods ship while accounts sets the code.
+`InvoiceStore.fillMissingTax`.
+
+## PO number required
+
+**OrderlineBOX** has no per-customer rule: the customer order number on an order is optional.
+
+**RL One** adds a "PO number required" flag on the customer. Order entry shows that the
+customer needs one, and pressing Enter order with the PO empty stops once to ask for it;
+pressing it again enters the order without it.
+
+Why: an order entered without the customer's PO leaves the invoice without one, and some
+customers reject those (quote-to-invoice gap 2.7). Migration
+`20261224030000_customer_po_required.sql`.
+
 ## Contact log
 
 **OrderlineBOX** has a "sales diary" on the customer: last contact date, contacted by (free

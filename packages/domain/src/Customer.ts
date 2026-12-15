@@ -136,6 +136,10 @@ export class Customer extends Schema.Class<Customer>("Customer")({
   enquirySourceCode: Schema.NullOr(Code),
   deliveryCode: Schema.NullOr(Code),
   zoneCode: Schema.NullOr(Code),
+  /**
+   * Tax code for its invoices (a delivery address can override it). An invoice line with no
+   * tax code cannot be issued: an exempt customer is given a zero-rated code instead.
+   */
   taxCode: Schema.NullOr(Code),
   currencyCode: Code,
   deliveryInstructions: Schema.String,
@@ -152,6 +156,8 @@ export class Customer extends Schema.Class<Customer>("Customer")({
   cashAccount: Schema.Boolean,
   /** A delivery charge applies to its orders (stored only; how it is charged is open, D3). */
   applyDeliveryCharge: Schema.Boolean,
+  /** Every order needs the customer's PO number: order entry warns when it is left empty. */
+  poRequired: Schema.Boolean,
   /**
    * The three letters on this customer's quote numbers (CPP0001). Null until staff set one
    * or the customer's first quote picks one from the name (docs/quoting.md, "Quote numbers").
@@ -213,6 +219,7 @@ const CustomerFields = {
   homeOrExport: Schema.optionalKey(HomeOrExport),
   cashAccount: Schema.optionalKey(Schema.Boolean),
   applyDeliveryCharge: Schema.optionalKey(Schema.Boolean),
+  poRequired: Schema.optionalKey(Schema.Boolean),
   /**
    * Three letters A-Z, not XXX, that no other customer uses (`ValidationFailed`,
    * `QuoteCodeTaken`); lower case is accepted. `null` or "" clears it. The customer's draft
@@ -258,6 +265,10 @@ export const ConvertProspectInput = Schema.Struct({
   newCode: Schema.optionalKey(CustomerCode),
   /** Convert even though the new customer form or credit application is not recorded. */
   overrideMissingChecks: Schema.optionalKey(Schema.Boolean),
+  /** Set the account's tax code in the same step (an active `tax_code`). */
+  taxCode: Schema.optionalKey(Code),
+  /** Set the account's currency in the same step (an active `currency`). */
+  currencyCode: Schema.optionalKey(Code),
 });
 export type ConvertProspectInput = typeof ConvertProspectInput.Type;
 
@@ -554,7 +565,13 @@ export class CustomerRpcs extends RpcGroup.make(
   Rpc.make("convertProspect", {
     payload: ConvertProspectInput,
     success: Customer,
-    error: Schema.Union([CustomerNotFound, InvalidState, CustomerCodeTaken, ProspectChecksMissing]),
+    error: Schema.Union([
+      CustomerNotFound,
+      InvalidState,
+      CustomerCodeTaken,
+      ProspectChecksMissing,
+      UnknownReference,
+    ]),
   }),
   /** Record when the new customer form or credit application came in, and who recorded it. */
   Rpc.make("recordOnboardingCheck", {
