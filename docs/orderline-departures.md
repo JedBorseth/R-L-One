@@ -1384,7 +1384,7 @@ price on file for the item, and the buyer raises one back-to-back PO per supplie
 Why: each person should see when it is their turn without checking every list
 (docs/quote-to-invoice-gaps.md, "Across every step"). Bought-in POs follow job board, which the
 owner asked to be proposed and confirmed by a buyer (go-live questionnaire U1). Migration
-`20261224100000_order_ack_digest.sql`; `packages/domain/src/Queues.ts`, `apps/server/src/queues/`.
+`20261228100000_order_ack_digest.sql`; `packages/domain/src/Queues.ts`, `apps/server/src/queues/`.
 
 ## Looked at and kept
 
