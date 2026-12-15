@@ -1,5 +1,6 @@
 import { type APIRequestContext, expect, type Page, test } from "@playwright/test";
 import { STAFF_STATE } from "./auth.ts";
+import { testCode as zzCode } from "./test-codes.ts";
 
 test.use({ storageState: STAFF_STATE });
 
@@ -125,7 +126,7 @@ test("maintains a supplier's contacts, addresses, buyer and terms on screen", as
   request,
 }) => {
   const code = testCode();
-  const buyer = `ZZ${Math.random().toString(36).slice(2, 4).toUpperCase()}`;
+  const buyer = zzCode("", 6);
   await rpc(request, "upsertReferenceCode", {
     kind: "buyer",
     code: buyer,

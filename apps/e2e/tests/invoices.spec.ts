@@ -1,16 +1,11 @@
 import { type APIRequestContext, expect, type Page, test } from "@playwright/test";
 import { STAFF_STATE } from "./auth.ts";
 import { newTaxCode } from "./quotes-helpers.ts";
+import { testCode } from "./test-codes.ts";
 
 test.use({ storageState: STAFF_STATE });
 // Each test loads a year of invoices on a shared dev stack; allow for a busy server.
 test.setTimeout(60_000);
-
-/** A made-up account code (tests only use codes starting with ZZ). */
-const testCode = () =>
-  `ZZ${Date.now().toString(36).toUpperCase().slice(-5)}${Math.floor(Math.random() * 36)
-    .toString(36)
-    .toUpperCase()}`;
 
 /** Calls one staff RPC with the signed-in cookies and returns its success value. */
 async function rpc<A>(request: APIRequestContext, tag: string, payload: unknown): Promise<A> {

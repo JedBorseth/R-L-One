@@ -1,12 +1,10 @@
 import { type APIRequestContext, expect, test } from "@playwright/test";
 import { STAFF_STATE } from "./auth.ts";
 import { businessDaysFromToday } from "./dates.ts";
+import { createTestMachine } from "./print-helpers.ts";
+import { testCode } from "./test-codes.ts";
 
 test.use({ storageState: STAFF_STATE });
-
-/** A made-up account code (tests only use codes starting with ZZ). */
-const testCode = () =>
-  `ZZ${(Date.now().toString(36) + Math.random().toString(36).slice(2, 4)).toUpperCase().slice(-6)}`;
 
 /** Calls a staff RPC with the signed-in cookies and returns its success value. */
 async function rpc<A = unknown>(
@@ -51,9 +49,8 @@ async function newJob(request: APIRequestContext) {
   );
   const woNo = created.line.worksOrderNo;
   if (woNo === null) throw new Error("the order line raised no works order");
-  // A made-up machine for the job's one operation (machine codes are at most 6 characters).
-  const machineCode = `ZZ${code.slice(-4)}`;
-  await rpc(request, "createMachine", { code: machineCode, description: "ZZ test press" });
+  // A made-up machine for the job's one operation.
+  const machineCode = await createTestMachine(request, { description: "ZZ test press" });
   await rpc(request, "addJobOperation", { woNo, seq: 10, machineCode });
   // Every booking names an operator.
   await rpc(request, "upsertReferenceCode", {
@@ -133,9 +130,8 @@ test("routes a job to another machine: add, change and remove a step", async ({
   page,
   request,
 }) => {
-  const { code, woNo, machineCode } = await newJob(request);
-  const rotary = `ZZR${code.slice(-3)}`;
-  await rpc(request, "createMachine", { code: rotary, description: "ZZ test rotary" });
+  const { woNo, machineCode } = await newJob(request);
+  const rotary = await createTestMachine(request, { description: "ZZ test rotary" });
   await page.goto(`/production/${woNo}`);
   const route = page.getByRole("list").filter({ hasText: "Material issued" });
   await expect(route).toContainText(machineCode);

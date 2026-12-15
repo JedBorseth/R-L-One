@@ -40,7 +40,7 @@ import { redactQuoteListSummary } from "../src/quoting/redact.ts";
 import { SalesOrderHandlers } from "../src/sales/handlers.ts";
 import { SharedLive, StockLedger } from "../src/shared/index.ts";
 import { SpecHandlers } from "../src/specs/handlers.ts";
-import { fixtures, SqlLive, testUser, zz } from "./support.ts";
+import { fixtures, rolledBack, SqlLive, testUser, zz } from "./support.ts";
 
 // ---------------------------------------------------------------------------------------
 // A tiny engine with known prices: every column costs `unitCost` a piece and sells at
@@ -417,7 +417,8 @@ layer(TestLayer)("quote RPCs", (it) => {
         expect(error._tag).toBe("ValidationFailed");
       }
       expect((yield* rpc.getQuotingSetup()).settings.fxUSDCAD).toBe(1.5);
-    }).pipe(withSettings({})),
+      // Rolled back: the roll-purchasing tests price partitions with the shared overs %.
+    }).pipe(rolledBack),
   );
 
   it.effect("saves rate tables only for keys an engine uses", () =>
