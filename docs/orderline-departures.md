@@ -918,8 +918,9 @@ Stop books the hours, the operator is picked each time and downtime must have a 
 - The downtime reason is optional, as on a booking. Downtime is always on a job, since it is
   booked to one.
 - A timer cannot start on a job that could not be booked: board not issued, job or operation
-  closed, a step or whole item a supplier does, or a kit or hand work (booked by crew on the
-  job's page, not timed). While one runs, its operation cannot be moved, removed, sent to a
+  closed, a step or whole item a supplier does, a kit or hand work (booked by crew on the
+  job's page, not timed), or an operation whose code says its time is entered by hand (WIPm003;
+  the office books it on the job's page). While one runs, its operation cannot be moved, removed, sent to a
   supplier or completed, nor its job bought whole, completed or cancelled; receiving the
   supplier's work that would complete the job waits for the timer too.
 - The office sees running timers on the planning page and on the job, and can stop one (at an
@@ -1352,7 +1353,10 @@ product has its own back-to-back PO (40xxx), raised with its sales order line.
 
 **RL One** ties the purchase order to the work:
 
-- **One step.** A route step (on a style, a spec or a job) can name an outside process. It keeps
+- **One step.** A route step (on a style, a spec or a job) can name an outside process. A step
+  whose operation code is flagged outside process (WIPm003, RL's `OP1`) always does: the
+  outside process of the operation's code, else the machine's, unless another is given; with
+  neither, the step is refused, and it cannot be brought in-house or dragged onto such a machine. It keeps
   the machine it would run on in-house, so it can come back with its standards. A step done
   outside is never planned, suggested, timed or booked here. Its PO is raised from the job:
   supplier, quantity, price and due date, numbered from the sundry series with the category
