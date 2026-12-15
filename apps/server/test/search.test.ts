@@ -62,7 +62,7 @@ const orderLine = (
 const job = (lineId: number, partId: number) =>
   Effect.gen(function* () {
     const sql = yield* SqlClient.SqlClient;
-    const woNo = yield* number("stock_job");
+    const woNo = yield* number("job");
     yield* sql`
       INSERT INTO works_orders (wo_no, sales_order_line_id, part_id, quantity, due_on)
       VALUES (${woNo}, ${lineId}, ${partId}, 100, current_date)
@@ -258,7 +258,7 @@ layer(testLayer(SearchHandlers))("global search", (it) => {
       const [goodsPo, chargePo] = [word(), word()];
       const goods = yield* order(customer, { customerPo: goodsPo });
       const charge = yield* order(customer, { customerPo: chargePo });
-      const invoiceNo = yield* number("despatch");
+      const invoiceNo = yield* number("invoice");
       // One line bills goods, the other only a charge, which no order line stands behind.
       yield* sql`
         WITH i AS (
@@ -465,8 +465,8 @@ layer(testLayer(SearchHandlers))("global search", (it) => {
       const lineId = yield* orderLine(orderNo, partId, "Carton");
       const woNo = yield* job(lineId, partId);
       yield* quote(customer, "Tray");
-      const despatchNo = yield* number("despatch");
-      const poNo = yield* number("po_sundry");
+      const bolNo = yield* number("despatch");
+      const poNo = yield* number("purchase");
       const grnNo = yield* number("grn");
       const die = zz("D");
       const newCode = zz("N");
