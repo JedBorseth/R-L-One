@@ -426,6 +426,17 @@ export const blankOf = (inp: BoxesInputs, R: BoxesRates): Blank => {
   };
 };
 
+/**
+ * The box is joined on a glue tab (a manufacturer's joint): a slotted box or sleeve, or a
+ * specialty type whose blank formula takes the tab. Pads, trays, wraps and die cuts have none.
+ */
+export const hasJoint = (inp: Pick<BoxesInputs, "boxType">, blank: Blank): boolean => {
+  if (blank.kind === "slotted") return true;
+  if (blank.kind !== "formula") return false;
+  const bt = boxType(inp.boxType);
+  return bt.f(1, 1, 1, 1).l !== bt.f(1, 1, 1, 0).l;
+};
+
 export interface ScoreLayout {
   /** Corrugator scores across the blank width, inches (each part, summing to the width). */
   readonly corrugator: ReadonlyArray<number>;

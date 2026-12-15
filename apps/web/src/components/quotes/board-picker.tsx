@@ -19,12 +19,13 @@ import {
   type UpgradeMenuOption,
 } from "@rl-one/domain/quoting";
 import { TriangleAlertIcon, XIcon } from "lucide-react";
-import { type ReactNode, useId, useMemo, useState } from "react";
+import { createContext, type ReactNode, useContext, useId, useMemo, useState } from "react";
 import { cn } from "@/lib/utils";
 
 /**
  * Picks a board: wall, flute, grade, liner, upgrades and supplier, with the live price
- * line ("ZZBOARD 20–50 MSF: $100.00 + 10.00 white = $110.00/MSF") and a supplier compare.
+ * line ("ZZBOARD 20–50 MSF: $100.00 + 10.00 white = $110.00/MSF") and a supplier compare
+ * (left out inside `BoardCompareOff`).
  * OWNER: board agent. Quote type forms use it as below; the props are the contract.
  *
  * A port of rl-erp's board picker (legacy/js/board.js): every upgrade any book lists is in
@@ -46,6 +47,23 @@ export interface BoardPickerProps {
 
 type Spec = ReturnType<typeof normalizeBoardSpec>;
 
+/**
+ * Whether pickers below offer their own "Compare suppliers" table. The quote editor turns it
+ * off where its Board prices panel (editor/board-prices.tsx) shows every supplier's prices for
+ * the same board, so one screen never has two versions of that table.
+ */
+const BoardCompareContext = createContext(true);
+
+export function BoardCompareOff({
+  off,
+  children,
+}: {
+  readonly off: boolean;
+  readonly children: ReactNode;
+}) {
+  return <BoardCompareContext value={!off}>{children}</BoardCompareContext>;
+}
+
 /** The spec as stored: no empty `extras`. */
 const clean = (s: Spec): BoardSpec => {
   const { extras, ...rest } = s;
@@ -64,6 +82,7 @@ export function BoardPicker({
   const board = ctx.board;
   const books = useMemo(() => board.books.filter((b) => b.active), [board]);
   const [showCompare, setShowCompare] = useState(false);
+  const compareOn = useContext(BoardCompareContext);
   /** A supplier-only extra that switched Supplier from Auto; removing it switches back. */
   const [autoSwitch, setAutoSwitch] = useState<{ book: string; id: string } | null>(null);
   const [nsv, setNsv] = useState<NonskidVariant>("full");
@@ -344,25 +363,27 @@ export function BoardPicker({
         </ul>
       )}
       <PriceLine r={r} />
-      <div>
-        <button
-          type="button"
-          aria-expanded={showCompare}
-          onClick={() => setShowCompare((v) => !v)}
-          className="text-info-ink min-h-8 text-sm font-medium hover:underline"
-        >
-          {showCompare ? "Hide supplier comparison" : "Compare suppliers"}
-        </button>
-        {showCompare && (
-          <CompareTable
-            rows={board.compare(s, msf ?? 0)}
-            onUse={(code) => {
-              setAutoSwitch(null);
-              commit({ ...s, supplier: code });
-            }}
-          />
-        )}
-      </div>
+      {compareOn && (
+        <div>
+          <button
+            type="button"
+            aria-expanded={showCompare}
+            onClick={() => setShowCompare((v) => !v)}
+            className="text-info-ink min-h-8 text-sm font-medium hover:underline"
+          >
+            {showCompare ? "Hide supplier comparison" : "Compare suppliers"}
+          </button>
+          {showCompare && (
+            <CompareTable
+              rows={board.compare(s, msf ?? 0)}
+              onUse={(code) => {
+                setAutoSwitch(null);
+                commit({ ...s, supplier: code });
+              }}
+            />
+          )}
+        </div>
+      )}
     </div>
   );
 }

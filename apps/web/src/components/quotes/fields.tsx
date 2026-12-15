@@ -116,6 +116,7 @@ export function NumberInput({
   allowBlank = false,
   disabled,
   className,
+  placeholder,
   "aria-label": ariaLabel,
 }: {
   readonly label?: ReactNode | undefined;
@@ -128,6 +129,8 @@ export function NumberInput({
   readonly allowBlank?: boolean | undefined;
   readonly disabled?: boolean | undefined;
   readonly className?: string | undefined;
+  /** Shown while blank, e.g. the value a blank stands for. */
+  readonly placeholder?: string | undefined;
   readonly "aria-label"?: string | undefined;
 }) {
   const id = useId();
@@ -146,6 +149,7 @@ export function NumberInput({
         disabled={disabled}
         aria-label={ariaLabel ?? (typeof label === "string" ? label : undefined)}
         className={cn("h-9 text-right tabular-nums", prefix && "pl-6", suffix && "pr-10")}
+        placeholder={placeholder}
         value={text}
         onChange={(e) => {
           const t = e.target.value;

@@ -1,5 +1,6 @@
 import type { BoardSpec, QuoteTypeId, QuotingSettingsValue } from "../Quote.ts";
 import type { BoardPricer } from "./board.ts";
+import type { PalletFacts } from "./pallet.ts";
 
 /**
  * The quoting engine's interfaces (docs/quoting.md). Every quote type is a pure
@@ -131,6 +132,8 @@ export interface CalcResult {
   readonly nearBreaks: ReadonlyArray<NearBreak>;
   readonly oneTime: ReadonlyArray<OneTimeCharge>;
   readonly alternatives: ReadonlyArray<Alternative>;
+  /** How the job ships: pallet pattern, quantity per pallet, truck (box quotes). */
+  readonly pallet?: PalletFacts;
 }
 
 /** What the quote is, in words: the list, the customer's copy and the spec use it. */

@@ -8,9 +8,10 @@ import type {
   SpecRouteDraft,
 } from "../../types.ts";
 import { boxGeometry, money, orderLineText, quoteMachines, scoreText } from "./calc.ts";
-import { BOX_STYLES, boxType, FLAP_STYLES, isDw } from "./geometry.ts";
+import { BOX_STYLES, boxType, FLAP_STYLES, hasJoint, isDw } from "./geometry.ts";
 import { applyStyle, type BoxesInputs, difficultyOf } from "./inputs.ts";
 import type { BoxesRates } from "./rates.ts";
+import { boxPallet, loadText, perPalletText, shipsText } from "./shipping.ts";
 
 /** What the quote is, in words (rl-erp `describe`). */
 export const describeBoxes = (
@@ -106,12 +107,16 @@ const routeIndex = (key: string) => {
   return i < 0 ? BOX_ROUTE_ORDER.length : i;
 };
 
-/** The spec and job a won quote becomes, for one priced column (rl-erp `toJob`). */
+/**
+ * The spec and job a won quote becomes, for one priced column (rl-erp `toJob`). Without
+ * `autoPallet` (a laminated box's pieces) the pallet quantity is only what was typed.
+ */
 export const boxesToSpec = (
   inputs: BoxesInputs,
   column: CalcColumn,
   R: BoxesRates,
   ctx: QuotingContext,
+  opts: { readonly autoPallet?: boolean } = {},
 ): SpecDraft => {
   const inp = applyStyle(inputs, R);
   const st = BOX_STYLES[inp.style];
@@ -230,10 +235,17 @@ export const boxesToSpec = (
     );
   }
   if (inp.style === "pad" && inp.band) notes.push("Count and band");
-  if (num(inp.freight.truck) > 0) {
-    const ppt = g.blank.w > 0 ? Math.floor(num(R.truckLengthIn) / g.blank.w + 1e-9) * 2 : 0;
+  // The quantity per pallet in use: typed, else worked out from the pallet pattern.
+  const pallet = boxPallet(inp, g.blank, R, { auto: opts.autoPallet !== false });
+  const perPallet = Math.round(pallet.perPallet);
+  if (perPallet > 0 && opts.autoPallet !== false) {
     notes.push(
-      `Freight: truck ${money(num(inp.freight.truck))} · ${num(inp.freight.perPallet)} per pallet · ${ppt} pallets/truck`,
+      `Pallet: ${perPalletText(pallet)} · ${shipsText(pallet)} · load ${loadText(pallet)}`,
+    );
+  }
+  if (num(inp.freight.truck) > 0) {
+    notes.push(
+      `Freight: truck ${money(num(inp.freight.truck))} · ${intText(perPallet)} per pallet · ${pallet.truck.pallets} pallets/truck`,
     );
   }
 
@@ -260,10 +272,7 @@ export const boxesToSpec = (
         }
       : undefined;
   // A slotted box or sleeve is joined on its glue tab; pads, trays, wraps and die cuts have none.
-  const bt = boxType(inp.boxType);
-  const tabbed =
-    g.blank.kind === "slotted" ||
-    (g.blank.kind === "formula" && bt.f(1, 1, 1, 1).l !== bt.f(1, 1, 1, 0).l);
+  const tabbed = hasJoint(inp, g.blank);
   const glueFlapIn = tabbed ? Math.max(0, num(inp.glueTab)) : 0;
   return {
     style: styleName,
@@ -288,7 +297,7 @@ export const boxesToSpec = (
     sheets: [os],
     jobNotes: notes,
     ...(sl ? { scores: { mill: sl.corrugator, cross: sl.panels.filter((p) => p > 0) } } : {}),
-    ...boxPacking(inp),
+    ...boxPacking(inp, perPallet),
     ...(printed ? { printMethod: "flexo" as const } : {}),
     ...(st.padSheet && inp.padSheet.mode === "stock" && g.layout
       ? { stockSheet: { w: inp.padSheet.stockW, l: inp.padSheet.stockL } }
@@ -300,12 +309,11 @@ export const boxesToSpec = (
  * The joint, closure, pallet quantity and die the box quote holds. Pads and flat die-cut
  * blanks have no joint; a box glued or stapled on the quote is closed that way.
  */
-const boxPacking = (inp: BoxesInputs): Partial<SpecDraft> => {
+const boxPacking = (inp: BoxesInputs, perPallet: number): Partial<SpecDraft> => {
   const st = BOX_STYLES[inp.style];
   const flat = st.padSheet || (st.dieCut && inp.dcShape === "flat");
   const glued = !!inp.machines.gluing;
   const stitched = !!inp.machines.stapling;
-  const perPallet = Math.round(num(inp.freight.perPallet));
   return {
     ...(flat ? { joint: "none" as const, closure: "none" as const } : {}),
     ...(!flat && glued ? { closure: "glue" as const } : {}),

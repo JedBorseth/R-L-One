@@ -68,9 +68,15 @@ export interface BoxesInputs {
   readonly freight: {
     /** Truck rate, $. 0 = no freight rows. */
     readonly truck: number;
+    /** Pieces per pallet as typed; 0 = worked out from the pallet pattern (RL One). */
     readonly perPallet: number;
     /** Order qty the truck is spread over; null = each column's quantity. */
     readonly orderQty: number | null;
+    /** This job's pallet, inches; null = the rate table's (RL One only). */
+    readonly palletW: number | null;
+    readonly palletL: number | null;
+    /** This job's highest stack, inches; null = the rate table's (RL One only). */
+    readonly loadHeight: number | null;
   };
   readonly orderSheets: ReadonlyArray<BoxOrderLine>;
   /** Used when the style prints (Jumbo printing, or die cut printed on the cutter). */
@@ -118,7 +124,14 @@ export const boxDefaults = (style: BoxStyleId, _ctx?: QuotingContext): BoxesInpu
     machines: { gluing: true, jumboprint: true },
     difficulty: 1,
     gpPct: 30,
-    freight: { truck: 0, perPallet: 0, orderQty: null },
+    freight: {
+      truck: 0,
+      perPallet: 0,
+      orderQty: null,
+      palletW: null,
+      palletL: null,
+      loadHeight: null,
+    },
     orderSheets: [{ auto: true, sheetW: 0, sheetL: 0, up: 1, oversPct: null }],
     print: { colours: 1, coverage: 25, plateCost: 0 },
     extras: {},
@@ -207,6 +220,12 @@ const nullableNum = (v: unknown, fallback: number | null): number | null => {
   if (v === undefined) return fallback;
   const x = numOr(v, Number.NaN);
   return Number.isFinite(x) ? x : fallback;
+};
+
+/** A size typed for this quote, or null for the rate table's. */
+const positiveOrNull = (v: unknown): number | null => {
+  const x = nullableNum(v, null);
+  return x !== null && x > 0 ? x : null;
 };
 
 const flags = (v: unknown, fallback: Readonly<Record<string, boolean>>) => {
@@ -331,6 +350,9 @@ export const normalizeBoxes = (
       truck: Math.max(0, n(fr.truck, d.freight.truck)),
       perPallet: Math.max(0, n(fr.perPallet, d.freight.perPallet)),
       orderQty: nullableNum(fr.orderQty, d.freight.orderQty),
+      palletW: positiveOrNull(fr.palletW),
+      palletL: positiveOrNull(fr.palletL),
+      loadHeight: positiveOrNull(fr.loadHeight),
     },
     orderSheets: [
       {

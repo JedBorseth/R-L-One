@@ -623,3 +623,180 @@ describe("normalize", () => {
     expect(d.dimsAre).toBe("ID");
   });
 });
+
+describe("pallets and trucks", () => {
+  // Made-up pallet rates: 40 × 48 pallet, 2 in overhang, 30 in stack, 98 × 636 trailer.
+  const pctx = makeCtx({ rates: { ...RATES, palletLoadHeightIn: 30 } });
+  // RSC on C flute (allowances 3/16, 3/16, 3/8; caliper 5/32): panels L 12 3/16, W 8 13/16,
+  // depth 13 3/16 and flaps 4 13/32, so the blank is 22 × 43 15/32. Glued, it ships knocked
+  // down: 22 × (12 3/16 + 8 13/16) = 22 × 21, two calipers (5/16 in) thick.
+  const luke = (patch: Partial<BoxesInputs> = {}) =>
+    slottedEngine.normalize(
+      {
+        ...slottedEngine.defaults(pctx),
+        board: C_SW,
+        L: 12,
+        W: 8.625,
+        D: 12.8125,
+        columns: { mode: "qty", values: [1000, 5000, 20000] },
+        ...patch,
+      },
+      pctx,
+    );
+  const freight = (patch: Partial<BoxesInputs["freight"]>) => ({
+    freight: { ...slottedEngine.defaults(pctx).freight, ...patch },
+  });
+
+  it("works out the quantity per pallet for a glued box, knocked down", () => {
+    const r = slottedEngine.calc(luke(), pctx);
+    const p = r.pallet;
+    expect(
+      boxGeometry(luke(), boxesRates(pctx.savedRates("boxes")), pctx.settings, "").blank,
+    ).toEqual(expect.objectContaining({ w: 22, l: 43.46875 }));
+    expect(p?.piece).toEqual({ w: 22, l: 21 });
+    expect(p?.folded).toBe(true);
+    // 44 × 52 of room: 2 × 2 either way; turned is 42 × 44, 1 in over each side (vs 2).
+    // ⌊30 ÷ 5/16⌋ = 96 layers × 4 = 384.
+    expect([p?.load.perLayer, p?.load.text, p?.load.layers, p?.perPallet]).toEqual([
+      4,
+      "2 × 2 turned",
+      96,
+      384,
+    ]);
+    expect(p?.typed).toBe(false);
+    // Footprint 42 × 48: straight 2 × ⌊636 ÷ 48⌋ = 26, turned 2 × ⌊636 ÷ 42⌋ = 30.
+    expect([p?.truck.pallets, p?.perTruck]).toEqual([30, 11520]);
+    expect(r.summary.find((s) => s.label === "Per pallet")?.value).toContain(
+      "384 (4 a layer, 2 × 2 turned, × 96 layers)",
+    );
+    expect(r.summary.find((s) => s.label === "Truck")?.value).toBe(
+      "30 pallets (2 across × 15) · 11,520 boxes a truck",
+    );
+  });
+
+  it("pallets and truck loads per column, with no truck rate", () => {
+    const r = slottedEngine.calc(luke(), pctx);
+    // ⌈1,000 ÷ 384⌉ = 3, ⌈5,000 ÷ 384⌉ = 14, ⌈20,000 ÷ 384⌉ = 53; loads ÷ 11,520.
+    expect(r.columns.map((c) => c.values.pallets)).toEqual([3, 14, 53]);
+    expect(r.columns.map((c) => Number(c.values.truckLoads).toFixed(4))).toEqual([
+      (1000 / 11520).toFixed(4),
+      (5000 / 11520).toFixed(4),
+      (20000 / 11520).toFixed(4),
+    ]);
+    const shipping = r.rows.filter((x) => x.key === "pallets" || x.key === "truckLoads");
+    expect(shipping.map((x) => [x.label, x.section])).toEqual([
+      ["Pallets (384 per pallet)", "Shipping"],
+      ["Truck loads (11,520 a truck)", undefined],
+    ]);
+    expect(r.columns.every((c) => c.values.freightPc === 0)).toBe(true);
+  });
+
+  it("a typed quantity per pallet wins", () => {
+    const r = slottedEngine.calc(luke(freight({ perPallet: 300 })), pctx);
+    expect([r.pallet?.typed, r.pallet?.perPallet, r.pallet?.perTruck]).toEqual([true, 300, 9000]);
+    expect(r.columns.map((c) => c.values.pallets)).toEqual([4, 17, 67]);
+    expect(r.summary.find((s) => s.label === "Per pallet")?.value).toContain(
+      "300 (typed; worked out 384",
+    );
+  });
+
+  it("truck freight per piece from the pallets per truck, or spread over the order qty", () => {
+    // $900 a truck. 1,000 and 5,000 fit one truck (11,520): 900 ÷ qty; 20,000 needs two.
+    const auto = slottedEngine.calc(luke(freight({ truck: 900 })), pctx);
+    expect(auto.columns.map((c) => c.values.freightPc)).toEqual([0.9, 0.18, 0.09]);
+    // Typed 300 a pallet: 9,000 a truck, so 20,000 needs three: 2,700 ÷ 20,000.
+    const typed = slottedEngine.calc(luke(freight({ truck: 900, perPallet: 300 })), pctx);
+    expect(typed.columns.map((c) => c.values.freightPc)).toEqual([0.9, 0.18, 0.135]);
+    // An order qty spreads one truck over it, whatever the column.
+    const spread = slottedEngine.calc(luke(freight({ truck: 900, orderQty: 750 })), pctx);
+    expect(spread.columns.map((c) => c.values.freightPc)).toEqual([1.2, 1.2, 1.2]);
+  });
+
+  it("the spec takes the quantity per pallet in use, and the job notes say how it ships", () => {
+    const specOf = (inp: BoxesInputs) => {
+      const col = slottedEngine.calc(inp, pctx).columns[0];
+      if (!col) throw new Error("no column");
+      return slottedEngine.toSpec(inp, col, pctx);
+    };
+    const auto = specOf(luke(freight({ truck: 900 })));
+    expect(auto.palletQty).toBe(384);
+    expect(auto.jobNotes).toContain("Freight: truck $900.00 · 384 per pallet · 30 pallets/truck");
+    expect(auto.jobNotes.some((n) => n.startsWith("Pallet: 384 (4 a layer"))).toBe(true);
+    expect(specOf(luke(freight({ perPallet: 300 }))).palletQty).toBe(300);
+  });
+
+  it("this job's pallet and stack height override the rates", () => {
+    // 48 × 40: room 52 × 44, 2 × 2 straight (44 × 42, no overhang); 15 in: 48 layers.
+    const r = slottedEngine.calc(luke(freight({ palletW: 48, palletL: 40, loadHeight: 15 })), pctx);
+    expect([r.pallet?.load.text, r.pallet?.load.layers, r.pallet?.perPallet]).toEqual([
+      "2 × 2",
+      48,
+      192,
+    ]);
+  });
+
+  it("flat work ships at the blank size, one caliper thick", () => {
+    const pad = padEngine.calc(
+      padEngine.normalize({ ...padEngine.defaults(pctx), board: C_SW }, pctx),
+      pctx,
+    );
+    // 11 × 11: 4 × 4 in 44 × 52; ⌊30 ÷ 5/32⌋ = 192 layers.
+    expect(pad.pallet).toMatchObject({ piece: { w: 11, l: 11 }, folded: false, perPallet: 3072 });
+    const tray = trayEngine.calc(
+      trayEngine.normalize({ ...trayEngine.defaults(pctx), board: C_SW }, pctx),
+      pctx,
+    );
+    expect(tray.pallet).toMatchObject({ piece: { w: 18.5625, l: 22.5625 }, folded: false });
+    const wrap = wrapEngine.calc(
+      wrapEngine.normalize({ ...wrapEngine.defaults(pctx), board: C_SW }, pctx),
+      pctx,
+    );
+    expect(wrap.pallet?.folded).toBe(false);
+    const dc = diecutEngine.calc(
+      diecutEngine.normalize({ ...diecutEngine.defaults(pctx), board: C_SW }, pctx),
+      pctx,
+    );
+    expect(dc.pallet).toMatchObject({ piece: { w: 12, l: 20 }, folded: false });
+  });
+
+  it("specialty: FOL top RSC bottom folds at (blank length − tab) ÷ 2; two-piece ships flat", () => {
+    const sp = (boxType: string) =>
+      specialtyEngine.calc(
+        specialtyEngine.normalize(
+          { ...specialtyEngine.defaults(pctx), boxType, L: 12, W: 9, D: 13, glueTab: 2 },
+          pctx,
+        ),
+        pctx,
+      ).pallet;
+    // l = (12 + 9) × 2 + 1.25 + 2 = 45.25, w = 13.5 + 13 + 0.5 = 27: folded 27 × 21 5/8.
+    expect(sp("dw-fol-rsc")).toMatchObject({ piece: { w: 27, l: 21.625 }, folded: true });
+    expect(sp("two-piece")?.folded).toBe(false);
+  });
+
+  it("an oversize blank warns and ships one a layer", () => {
+    const pad = padEngine.normalize(
+      {
+        ...padEngine.defaults(pctx),
+        board: C_SW,
+        L: 60,
+        W: 50,
+        padSheet: { mode: "custom", stockW: 48, stockL: 80 },
+      },
+      pctx,
+    );
+    const r = padEngine.calc(pad, pctx);
+    expect([r.pallet?.load.oversize, r.pallet?.load.perLayer]).toEqual([true, 1]);
+    expect(r.warnings.some((w) => w.includes("bigger than the 40 × 48 pallet"))).toBe(true);
+  });
+
+  it("a laminated box's pieces work out no pallet", () => {
+    const p = priceSlottedPiece(
+      { flaps: "SLEEVE", board: C_SW, L: 12, W: 9, D: 13, machine: "aopack" },
+      [1020],
+      pctx,
+    );
+    expect(p.result.pallet).toBeUndefined();
+    expect(p.result.rows.some((x) => x.key === "pallets")).toBe(false);
+    expect(p.toSpec(p.columns[0] as never).palletQty).toBeUndefined();
+  });
+});

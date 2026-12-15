@@ -35,6 +35,7 @@ import {
 } from "./geometry.ts";
 import { applyStyle, type BoxesInputs, difficultyOf } from "./inputs.ts";
 import { type BoxesRates, type MachineCost, machineCalc } from "./rates.ts";
+import { boxPallet, loadText, perPalletText, shipsText } from "./shipping.ts";
 
 /**
  * The box engine's calculation, a port of rl-erp legacy/js/templates/boxpad.js `calc()`
@@ -346,6 +347,11 @@ export interface BoxCalcOptions {
   readonly near?: boolean;
   /** Price the other sheet choice for pads and die cut. */
   readonly alt?: boolean;
+  /**
+   * Work out the quantity per pallet when none is typed, with the pallet rows, summary and
+   * warnings (default on). A laminated box's pieces turn it off: the piece is not what ships.
+   */
+  readonly pallet?: boolean;
 }
 
 export const calcBoxes = (
@@ -402,8 +408,13 @@ export const calcBoxes = (
   const light = isLight(inp.board, R);
   const print = !!inp.machines.jumboprint || dcPrinted;
   const fr = inp.freight;
-  const palletsPerTruck = blank.w > 0 ? Math.floor(num(R.truckLengthIn) / blank.w + 1e-9) * 2 : 0;
-  const boxesPerTruck = palletsPerTruck * num(fr.perPallet);
+  // Pallets per truck lay the loaded pallets on the trailer floor (shipping.ts), not rl-erp's
+  // ⌊truck length ÷ blank width⌋ × 2: a deliberate departure (docs/quoting.md, "Pallets and
+  // trucks"). The freight per piece formula is rl-erp's.
+  const showPallet = opts.pallet !== false;
+  const pallet = boxPallet(inp, blank, R, { auto: showPallet });
+  const perPallet = pallet.perPallet;
+  const boxesPerTruck = pallet.perTruck;
   const truck = num(fr.truck);
   const usdSell = num(S.usdSell) > 0 ? num(S.usdSell) : 1;
 
@@ -539,6 +550,9 @@ export const calcBoxes = (
       total: price * qty,
       labourHrs: hrs,
       boardSetup,
+      // Not prices: how many pallets and truck loads the column's quantity takes.
+      pallets: perPallet > 0 && qty > 0 ? ceilInt(qty / perPallet) : null,
+      truckLoads: boxesPerTruck > 0 && qty > 0 ? qty / boxesPerTruck : null,
     });
     const col: CalcColumn = {
       key: c.key,
@@ -643,6 +657,21 @@ export const calcBoxes = (
     { key: "total", label: "Total $", fmt: "money", strong: true },
     { key: "labourHrs", label: "Labour hrs", fmt: "num" },
   );
+  if (showPallet && perPallet > 0) {
+    rows.push(
+      {
+        key: "pallets",
+        label: `Pallets (${intText(perPallet)} per pallet)`,
+        fmt: "int",
+        section: "Shipping",
+      },
+      {
+        key: "truckLoads",
+        label: `Truck loads (${intText(boxesPerTruck)} a truck)`,
+        fmt: "num",
+      },
+    );
+  }
 
   // Summary beside the table.
   const firstCol = cols.find((c) => !c.small) ?? cols[0];
@@ -687,6 +716,27 @@ export const calcBoxes = (
           : "no price",
     });
   }
+  if (showPallet && g.sqftBlank > 0) {
+    summary.push({
+      label: "Per pallet",
+      value:
+        perPallet > 0
+          ? `${perPalletText(pallet)} · ${shipsText(pallet)} · load ${loadText(pallet)}`
+          : "—",
+    });
+    if (perPallet > 0) {
+      const t = pallet.truck;
+      summary.push({
+        label: "Truck",
+        value: `${intText(t.pallets)} pallets (${t.across} across × ${t.along}${t.high > 1 ? ` × ${t.high} high` : ""}) · ${intText(boxesPerTruck)} ${unitWord} a truck`,
+      });
+    }
+    if (pallet.load.oversize && !pallet.typed) {
+      warnings.push(
+        `The ${one} ships ${frac(pallet.piece.w)} × ${frac(pallet.piece.l)}, bigger than the ${frac(pallet.load.pallet.w)} × ${frac(pallet.load.pallet.l)} pallet with ${frac(pallet.load.allowed)} overhang: worked out at one a layer. Check the pallet or type the quantity per pallet.`,
+      );
+    }
+  }
   const oneTime: Array<OneTimeCharge> = [];
   const plates = pr && print ? num(pr.plateCost) : 0;
   if (plates > 0) {
@@ -726,6 +776,7 @@ export const calcBoxes = (
       nearBreaks,
       oneTime,
       alternatives,
+      ...(showPallet ? { pallet } : {}),
     },
   };
 };
