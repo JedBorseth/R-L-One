@@ -1134,7 +1134,7 @@ carry their own design, route and stock, so making and stocking them works like 
 job; issuing them on assembly keeps the stock ledger and the kit's cost true. Bought-in
 components follow the owner's "RL One proposes POs and a buyer confirms" (U1), and amendments
 follow "options to adjust the job quantity" (S2). Migrations `20261221010000_kits.sql` and
-`20261221110000_kit_gaps.sql`; `KitJobs`, `KitRepo`, `KitPartPurchasing`, `kitCosting.ts`.
+`20261222010000_kit_gaps.sql`; `KitJobs`, `KitRepo`, `KitPartPurchasing`, `kitCosting.ts`.
 
 ## Outwork
 
