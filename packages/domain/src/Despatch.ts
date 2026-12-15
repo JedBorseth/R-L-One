@@ -99,6 +99,8 @@ export const DespatchableLine = Schema.Struct({
   orderNoteCount: Schema.Int,
   /** The customer takes exactly the quantity ordered (the order line's Exact Qty?). */
   exactQty: Schema.Boolean,
+  /** The item's pallet type (a `pallet_type` code); null when its spec gives none. */
+  palletTypeCode: Schema.NullOr(Schema.String),
 });
 export type DespatchableLine = typeof DespatchableLine.Type;
 

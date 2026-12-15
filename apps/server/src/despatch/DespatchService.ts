@@ -328,6 +328,7 @@ export class DespatchService extends Context.Service<
                    CASE WHEN coalesce(v.pallet_qty, 0) > 0
                         THEN ceil(coalesce(d.quantity, 0) / v.pallet_qty)::int
                    END AS "palletsRequired",
+                   v.pallet_type_code AS "palletTypeCode",
                    ${sql.literal(VALUE_TO_SHIP("coalesce(d.quantity, 0)", "sol"))}::float8
                      AS "outstandingValue",
                    (SELECT count(*) FROM sales_order_notes n
