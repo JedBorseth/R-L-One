@@ -472,7 +472,17 @@ work from.
 A job sheet is always one letter page. It is laid out at the printed width, and one too long
 for the page (long notes, a long route) prints scaled down just enough to fit. It prints in
 solid black with static (not variable) fonts, so a laser printer draws crisp text rather than
-dithered grey and rasterised glyphs.
+dithered grey and rasterised glyphs. It carries no logo (the docket stays in the plant): the
+docket's title and the job's barcode share the top line, and the customer and customer PO
+print largest under it. The board box has a blank "Sheets received" area for writing in the
+board as it arrives.
+
+A two-piece box (OrderlineBOX style 2201, "RSC 2-piece, 2 x component") is two half-blanks,
+each a glue flap and two panels, glued at the corners. RL One has no style components yet, so
+a job is two-piece when its style or description says two-piece (2-piece, 2pc). Its spec
+describes one piece; the docket prints a TWO PIECE band with the pieces per box and the pieces
+to make, draws one piece, and its sheets needed count two pieces for every box. Board ordering
+and the stock screen's board demand still count one blank per box.
 
 Each docket carries a to-scale drawing made from the spec: a box its finished shape and its
 slotted blank (glue flap, panels, flaps, slots and scores; drawn turned half a turn so the glue
@@ -597,9 +607,11 @@ filling the label from top to bottom, on a 4 x 6 inch label.
 the label is laid out at 4 x 6 inches (as the screen shows it) and printed 1.7 times larger,
 6.8 x 10.2 inches. Its top quarter (about 2.5 inches on paper) is left blank, with a dashed
 fold line, and it prints no barcode. A regular label carries R&L Packaging's logo; a blind
-label carries none. The pallet count ("1 of 4"), the customer and the quantity print large
-enough to read from a forklift, and a bundled product shows its whole bundles under the
-quantity ("32 bundles of 25"); a pallet that is not whole bundles shows no count.
+label carries none. Everything prints large and bold, to read from a forklift and through
+shrink wrap: the pallet count ("1 of 4"), the customer, and in a box at the bottom the
+customer PO and the quantity, the same size, centred. A bundled product shows its whole
+bundles under the quantity ("32 bundles of 25"); a pallet that is not whole bundles shows no
+count.
 
 Why: the floor folds the top of the label over and tucks it into the stack of material, so
 printing there is wasted, and nothing at RL Packaging scans pallets today (owner decision,

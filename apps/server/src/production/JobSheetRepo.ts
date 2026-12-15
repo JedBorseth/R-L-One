@@ -51,6 +51,14 @@ export const docketTypeOf = (facts: DocketFacts): DocketType => {
   return "box";
 };
 
+/**
+ * Pieces per box: 2 for a two-piece box (style 2201 in OrderlineBOX, "RSC 2-piece, 2 x
+ * component"), which is two half-blanks glued at the corners, else 1. Read from the style and
+ * descriptions until styles carry their components.
+ */
+export const piecesPerBoxOf = (texts: ReadonlyArray<string>): number =>
+  /\b(two|2)[- ]?(piece|pce|pc)s?\b/i.test(texts.join(" ")) ? 2 : 1;
+
 const Facts = Schema.Struct({
   styleDescription: Schema.String,
   description: Schema.String,
@@ -273,7 +281,12 @@ export class JobSheetRepo extends Context.Service<
         `.pipe(Effect.orDie);
 
         const numberUp = Math.max(1, facts.numberOutDeckle * facts.numberOutChop);
-        const sheetsRequired = Math.ceil(facts.quantity / numberUp);
+        const piecesPerBox = piecesPerBoxOf([
+          facts.styleDescription,
+          facts.description,
+          facts.partDescription,
+        ]);
+        const sheetsRequired = Math.ceil((facts.quantity * piecesPerBox) / numberUp);
         const board = boards[0];
         const deckle =
           board?.deckle16ths ??
@@ -313,6 +326,7 @@ export class JobSheetRepo extends Context.Service<
         return yield* decodeJobSheet({
           ...fields,
           docketType,
+          piecesPerBox,
           board: board
             ? {
                 source: board.source,

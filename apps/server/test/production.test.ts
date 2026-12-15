@@ -4,7 +4,7 @@ import * as Effect from "effect/Effect";
 import { RpcTest } from "effect/rpc";
 import * as SqlClient from "effect/sql/SqlClient";
 import { ProductionHandlers } from "../src/production/handlers.ts";
-import { docketTypeOf } from "../src/production/JobSheetRepo.ts";
+import { docketTypeOf, piecesPerBoxOf } from "../src/production/JobSheetRepo.ts";
 import { StockLedger } from "../src/shared/index.ts";
 import { asRoles, fixtures, testLayer, testUser, zz } from "./support.ts";
 
@@ -663,5 +663,13 @@ layer(testLayer(ProductionHandlers))("production RPCs", (it) => {
     expect(docketTypeOf({ ...base, operationCapabilities: [["assembler"]] })).toBe("labour");
     expect(docketTypeOf({ ...base, dieCut: true })).toBe("pad_die_cut");
     expect(docketTypeOf({ ...base, depth16ths: 0 })).toBe("pad_die_cut");
+  });
+
+  it("makes two pieces for each two-piece box", () => {
+    expect(piecesPerBoxOf(["RSC 2-piece", ""])).toBe(2);
+    expect(piecesPerBoxOf(["Regular slotted container", "ZZ two piece shipper"])).toBe(2);
+    expect(piecesPerBoxOf(["ZZ 2pc bulk box"])).toBe(2);
+    expect(piecesPerBoxOf(["Regular slotted container", "ZZ 12 piece divider"])).toBe(1);
+    expect(piecesPerBoxOf(["Regular slotted container", "ZZ carton"])).toBe(1);
   });
 });

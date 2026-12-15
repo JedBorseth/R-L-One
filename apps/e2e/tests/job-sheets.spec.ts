@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { STAFF_STATE } from "./auth.ts";
-import { newJob, printCount, rpc, stubPrint } from "./print-helpers.ts";
+import { millBoard, newJob, printCount, rpc, stubPrint } from "./print-helpers.ts";
 
 test.use({ storageState: STAFF_STATE });
 
@@ -20,6 +20,8 @@ test("prints a job sheet in inches and millimetres and records the print", async
   await expect(sheet).toContainText(`ZZ Print ${code}`);
   await expect(sheet).toContainText(`PO-${code}`);
   await expect(sheet.getByRole("img", { name: `Barcode ${woNo}` })).toBeVisible();
+  // The docket stays in the plant: no logo.
+  await expect(sheet.getByRole("img", { name: "R&L Packaging" })).toHaveCount(0);
   // 18.3125" x 12.5" x 10.5" in decimal inches, with millimetres under the sizes.
   await expect(sheet).toContainText("18.3125″");
   await expect(sheet).toContainText("465 × 318 × 267 mm");
@@ -112,6 +114,29 @@ test("prints a laminated box on two pages, the sleeve cut to the outer's scores"
   await expect(sleeve.getByRole("row").filter({ hasText: machineCode })).toHaveCount(0);
   await expect(outer.getByRole("row").filter({ hasText: machineCode })).toBeVisible();
   await expect(outer.getByRole("row").filter({ hasText: sleeveMachine })).toHaveCount(0);
+});
+
+test("a two-piece box draws one piece and makes two for each box", async ({ page, request }) => {
+  const { woNo } = await newJob(request, {
+    description: "ZZ two-piece shipper",
+    blankWidth16ths: 360,
+    blankLength16ths: 475,
+    millScores16ths: [98, 164, 98],
+    crossScores16ths: [23, 258, 194],
+    supplierMaterialId: await millBoard(request),
+  });
+  await page.goto(`/production/${woNo}/print`);
+  const sheet = page.getByRole("article", { name: `Job sheet ${woNo}` });
+  const band = sheet.getByRole("region", { name: "Two piece" });
+  await expect(band).toContainText("Pieces per box2");
+  await expect(band).toContainText("Pieces to make2,000");
+  await expect(
+    sheet.getByRole("img", { name: "One piece, printed side up: make 2 for each box" }),
+  ).toBeVisible();
+  // Two pieces a box, one up: 1,000 boxes take 2,000 sheets.
+  await expect(sheet).toContainText("Sheets needed2,000");
+  // Room on the board box to write in the sheets as they come in.
+  await expect(sheet.getByText("Sheets received")).toBeVisible();
 });
 
 test("prints several job sheets in one run", async ({ page, request }) => {

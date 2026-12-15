@@ -358,7 +358,7 @@ export class JobSheetBoard extends Schema.Class<JobSheetBoard>("JobSheetBoard")(
   sheetChop16ths: Sixteenths,
   /** Blanks per sheet (number out deckle x chop). */
   numberUp: PositiveInt,
-  /** ceil(quantity / numberUp), no overs. */
+  /** ceil(quantity x pieces per box / numberUp), no overs. */
   sheetsRequired: NonNegativeInt,
   /** Square feet of one sheet. */
   sheetFt2: Schema.Number,
@@ -388,6 +388,8 @@ export class JobSheet extends Schema.Class<JobSheet>("JobSheet")({
   status: WorksOrderStatus,
   /** The layout suggested by the spec and route. */
   docketType: DocketType,
+  /** 2 for a two-piece box (two half-blanks make one box), else 1. */
+  piecesPerBox: PositiveInt,
   quantity: Schema.Number,
   dueOn: IsoDate,
   jobSheetPrintedAt: Schema.NullOr(Schema.Date),

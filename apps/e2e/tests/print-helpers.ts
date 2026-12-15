@@ -30,6 +30,22 @@ export async function rpc<A = unknown>(
   return exit.value as A;
 }
 
+/** A made-up ZZ board grade from a ZZ mill: its supplier material id, for a spec's board. */
+export async function millBoard(request: APIRequestContext) {
+  const mill = testCode();
+  await rpc(request, "createSupplier", { code: mill, name: `ZZ Mill ${mill}` });
+  const grade = await rpc<{ id: number }>(request, "createMaterial", {
+    grade: `ZZ ${testCode()} C`,
+    description: "ZZ e2e board",
+  });
+  const price = await rpc<{ id: number }>(request, "upsertSupplierMaterial", {
+    materialId: grade.id,
+    supplierCode: mill,
+    bands: [{ fromFt2: 0, toFt2: 99999, pricePerMsf: 100 }],
+  });
+  return price.id;
+}
+
 /**
  * A ZZ customer with an approved 18.3125 x 12.5 x 10.5 inch spec (with scores) and an
  * order line for 1,000, which raises a works order with one operation on a made-up machine.

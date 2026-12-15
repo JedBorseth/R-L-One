@@ -596,9 +596,10 @@ export function SlottedBlank({
   // Drawn turned half a turn, printed side still up, so the glue flap is on the right.
   const X = (v: number) => p.x0 + (bl - v) * p.k;
   const Y = (v: number) => p.y0 + (bw - v) * p.k;
-  // Glue flap, then four panels: the first part is the glue flap when it is narrower than
-  // every panel.
-  const glue = cross.length === 5 && (cross[0] ?? 0) < Math.min(...cross.slice(1));
+  // Glue flap, then four panels (two on one piece of a two-piece box): the first part is the
+  // glue flap when it is narrower than every panel.
+  const twoPiece = sheet.piecesPerBox === 2;
+  const glue = cross.length === (twoPiece ? 3 : 5) && (cross[0] ?? 0) < Math.min(...cross.slice(1));
   const g = glue ? (cross[0] ?? 0) : 0;
   const [m1 = 0, m2 = 0] = scoreLines(mill, bw);
   const xLines = scoreLines(cross, bl);
@@ -627,7 +628,9 @@ export function SlottedBlank({
       caption={
         sleeve
           ? "Outer blank, printed side up, inner sleeve glued to the back"
-          : "Blank, printed side up: scores dashed, slots cut"
+          : twoPiece
+            ? `One piece, printed side up: make ${sheet.piecesPerBox} for each box`
+            : "Blank, printed side up: scores dashed, slots cut"
       }
       width={p.width}
       height={p.height}

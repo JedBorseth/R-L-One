@@ -1,6 +1,6 @@
 import type { DocketType, JobSheet, SpecClosure, SpecJoint } from "@rl-one/domain";
 import type { ReactNode } from "react";
-import { Barcode, Letterhead, PrintSheet, SectionHeading } from "@/components/print/print-page";
+import { Barcode, PrintSheet, SectionHeading } from "@/components/print/print-page";
 import {
   DocketDrawings,
   InnerSleeveDrawings,
@@ -126,6 +126,7 @@ function DocketPage({
       />
 
       {docket !== "labour" && <ToolingBands sheet={sheet} />}
+      {sheet.piecesPerBox > 1 && <TwoPieceBand sheet={sheet} />}
       {inner && <LaminatedBand side="outer" inner={inner} />}
 
       <Box>
@@ -276,38 +277,49 @@ function DocketHeader({
     sheet.specNo !== null ? `${sheet.specNo}.${String(sheet.versionNo ?? 1).padStart(3, "0")}` : "";
   return (
     <>
-      <Letterhead title={title} subtitle={subtitle}>
-        <div className="mt-1 flex justify-end">
-          <Barcode value={String(sheet.woNo)} className="h-10 w-36" />
+      {/* No logo: the docket stays in the plant. Title and barcode share one row. */}
+      <header className="flex items-center justify-between gap-4 border-b-2 border-foreground pb-1.5">
+        <div className="min-w-0">
+          <div className="text-2xl leading-tight font-bold tracking-[0.06em] uppercase">
+            {title}
+          </div>
+          {subtitle && <div className="text-muted-foreground text-xs">{subtitle}</div>}
         </div>
-      </Letterhead>
+        <Barcode value={String(sheet.woNo)} showText={false} className="h-11 w-72 shrink-0" />
+      </header>
 
-      <section className="grid grid-cols-[auto_auto_auto_1fr] gap-x-6 gap-y-1 rounded-md border px-3 py-2">
-        <Fact label="Job no." big mono>
-          {sheet.woNo}
-        </Fact>
-        <Fact label="Quantity" big>
-          {formatInteger(sheet.quantity)}
-        </Fact>
-        <Fact label="Due" big>
-          {formatDate(sheet.dueOn)}
-        </Fact>
-        <Fact label="Customer">
-          {sheet.customerName ?? "Stock job"}
-          {sheet.customerCode && (
-            <span className="text-muted-foreground ml-1.5 font-mono font-normal">
-              {sheet.customerCode}
-            </span>
-          )}
-        </Fact>
-        <Fact label="Spec" mono>
-          {specRef || sheet.partNo}
-        </Fact>
-        <Fact label="Order" mono>
-          {sheet.orderNo !== null ? `${sheet.orderNo}/${sheet.lineNo}` : "Stock"}
-        </Fact>
-        <Fact label="Customer PO">{sheet.customerPo || "—"}</Fact>
-        <Fact label="Customer ref">{sheet.customerRef || "—"}</Fact>
+      <section className="rounded-md border px-3 py-1.5">
+        <div className="grid grid-cols-[1fr_auto] gap-x-6">
+          <Fact label="Customer" size="xl">
+            {sheet.customerName ?? "Stock job"}
+            {sheet.customerCode && (
+              <span className="text-muted-foreground ml-2 font-mono text-base font-normal">
+                {sheet.customerCode}
+              </span>
+            )}
+          </Fact>
+          <Fact label="Customer PO" size="xl">
+            {sheet.customerPo || "—"}
+          </Fact>
+        </div>
+        <div className="mt-1 grid grid-cols-[auto_auto_auto_auto_auto_1fr] gap-x-6 border-t pt-1">
+          <Fact label="Job no." size="lg" mono>
+            {sheet.woNo}
+          </Fact>
+          <Fact label="Quantity" size="lg">
+            {formatInteger(sheet.quantity)}
+          </Fact>
+          <Fact label="Due" size="lg">
+            {formatDate(sheet.dueOn)}
+          </Fact>
+          <Fact label="Order" mono>
+            {sheet.orderNo !== null ? `${sheet.orderNo}/${sheet.lineNo}` : "Stock"}
+          </Fact>
+          <Fact label="Spec" mono>
+            {specRef || sheet.partNo}
+          </Fact>
+          <Fact label="Customer ref">{sheet.customerRef || "—"}</Fact>
+        </div>
       </section>
     </>
   );
@@ -394,12 +406,12 @@ function Box({
 
 function Fact({
   label,
-  big,
+  size,
   mono,
   children,
 }: {
   readonly label: string;
-  readonly big?: boolean;
+  readonly size?: "lg" | "xl";
   readonly mono?: boolean;
   readonly children: ReactNode;
 }) {
@@ -409,7 +421,8 @@ function Fact({
       <div
         className={cn(
           "truncate font-medium",
-          big && "text-base font-semibold",
+          size === "lg" && "text-base font-semibold",
+          size === "xl" && "text-xl leading-tight font-bold",
           mono && "font-mono",
         )}
       >
@@ -648,6 +661,25 @@ function ToolingBands({ sheet }: { readonly sheet: JobSheet }) {
   );
 }
 
+/**
+ * TWO PIECE under the heading of a two-piece box: each box is two of the piece drawn, glued at
+ * the corners, so the floor makes twice the quantity in pieces.
+ */
+function TwoPieceBand({ sheet }: { readonly sheet: JobSheet }) {
+  return (
+    <Band
+      label="Two piece"
+      note={`Each box is ${sheet.piecesPerBox} of the piece drawn below, glued at the corners.`}
+    >
+      <BandFact label="Pieces per box">{sheet.piecesPerBox}</BandFact>
+      <BandFact label="Pieces to make">
+        {formatInteger(sheet.quantity * sheet.piecesPerBox)}
+      </BandFact>
+      <BandFact label="Boxes">{formatInteger(sheet.quantity)}</BandFact>
+    </Band>
+  );
+}
+
 function Band({
   label,
   note,
@@ -725,6 +757,10 @@ function BoardBlock({
         </Row>
         {issuedQty !== 0 && <Row label="Issued">{formatInteger(issuedQty)}</Row>}
       </dl>
+      {/* Room to write in the sheets that came in, delivery by delivery. */}
+      <div className="border-border text-muted-foreground h-12 rounded-sm border px-1.5 pt-0.5 text-[10.5px]">
+        Sheets received
+      </div>
       {orders.map((o) => (
         <div key={`${o.poNo}-${o.lineNo}`} className="text-muted-foreground text-[11px]">
           <span className="text-foreground font-mono">PO {o.poNo}</span> ·{" "}
