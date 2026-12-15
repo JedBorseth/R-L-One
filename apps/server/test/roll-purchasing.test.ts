@@ -137,6 +137,79 @@ layer(TestLive)("chipboard rolls", (it) => {
     }),
   );
 
+  it.effect("takes whole rolls in beyond the 10% tolerance once confirmed, but not sheets", () =>
+    Effect.gen(function* () {
+      const client = yield* RpcTest.makeClient(PurchasingRpcs);
+      const stock = yield* RpcTest.makeClient(StockRpcs);
+      const supplierCode = yield* fixtures.supplier();
+      const roll = yield* stock.createPart({
+        kind: "roll",
+        grade: `ZZ chip ${zz()}`,
+        rollWidthIn: 42,
+        lbPerMsf: 100,
+      });
+      const { partId: sheet } = yield* fixtures.boardPart();
+      const po = yield* client.createPurchaseOrder({
+        type: "board",
+        supplierCode,
+        lines: [
+          // A part roll's weight, as a PO raised from a quote orders it.
+          { partId: roll.id, quantity: 2000, price: 800 },
+          { partId: sheet, quantity: 100, price: 100 },
+        ],
+      });
+      const [rollLine, sheetLine] = po.lines;
+      expect(rollLine!.priceBasis).toBe("per_ton");
+      expect(sheetLine!.priceBasis).toBe("per_msf");
+
+      // Two whole rolls: 2,950 lb, 47.5% over. Unconfirmed, it is not booked.
+      const rollReceipt = {
+        poLineId: rollLine!.id,
+        quantity: 2950,
+        pallets: [{ quantity: 1480 }, { quantity: 1470 }],
+      };
+      const unconfirmed = yield* client
+        .receiveGoods({ poNo: po.poNo, lines: [rollReceipt] })
+        .pipe(Effect.flip);
+      expect(unconfirmed._tag).toBe("ValidationFailed");
+      expect((yield* client.getPurchaseOrder({ poNo: po.poNo })).receipts).toEqual([]);
+
+      // Sheet board 20% over is still refused, confirmed or not.
+      const sheets = yield* client
+        .receiveGoods({
+          poNo: po.poNo,
+          lines: [{ poLineId: sheetLine!.id, quantity: 120, acceptOverReceipt: true }],
+        })
+        .pipe(Effect.flip);
+      expect(sheets._tag).toBe("OverReceiptRefused");
+
+      // Confirmed, the rolls are received and the extra is flagged on the line and receipt.
+      const grn = yield* client.receiveGoods({
+        poNo: po.poNo,
+        lines: [{ ...rollReceipt, acceptOverReceipt: true }],
+      });
+      expect(grn.lines[0]!.quantity).toBe(2950);
+      expect(grn.lines[0]!.palletIds).toHaveLength(2);
+
+      const order = yield* client.getPurchaseOrder({ poNo: po.poNo });
+      expect(order.lines[0]!.receivedQty).toBe(2950);
+      expect(order.lines[0]!.outstandingQty).toBe(0);
+      expect(order.lines[1]!.receivedQty).toBe(0);
+      expect(order.followUps).toHaveLength(1);
+      const [over] = order.followUps;
+      expect([over!.lineNo, over!.reason, over!.action, over!.quantity, over!.grnNo]).toEqual([
+        1,
+        "over_received",
+        "ask_for_credit",
+        950,
+        grn.grnNo,
+      ]);
+      expect(over!.note).toBe(
+        "2950 received against 2000 ordered, more than the 10% tolerance (whole rolls)",
+      );
+    }),
+  );
+
   it.effect("lists a won partition's rolls and raises their PO in one action", () =>
     Effect.gen(function* () {
       const client = yield* RpcTest.makeClient(PurchasingRpcs);

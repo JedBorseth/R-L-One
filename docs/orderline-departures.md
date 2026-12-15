@@ -804,6 +804,27 @@ questionnaire U14 and U9, 2026-12-14). Damaged quantity stays in the received qu
 stock; writing it off is a stock adjustment. Migration
 `20261220200000_receipt_follow_ups.sql`; `PurchasingRepo.receiveGoods`.
 
+## Whole rolls can be received over the PO tolerance
+
+**OrderlineBOX** books any receive quantity against an open PO line, so a roll delivery
+heavier than the order is simply booked.
+
+**RL One** holds most goods to the 10% tolerance above ("Goods in holds to a tolerance and
+flags supplier follow-ups"), but not chipboard rolls, which are bought by weight (`per_ton`)
+and arrive whole. A roll PO raised from a quote orders the exact pounds the job needs, so a
+whole roll often lands more than 10% over. Beyond 10%, a roll line gets the same warning and
+confirmation as any receipt above the outstanding quantity (`acceptOverReceipt`) and is never
+refused with `OverReceiptRefused`. The over-receipt raises the usual "ask supplier for credit"
+follow-up, whose quantity is the weight over the order and whose note says it was beyond the
+tolerance, so the extra shows on the PO line, the PO and the GRN. Sheet board and every other
+line keep the hard 10% refusal.
+
+Why: refusing a roll that is already on the dock blocks goods in, and the buyer cannot order a
+fraction of a roll. The owner has not been asked yet; until they answer, rolls have no upper
+limit beyond the confirmation, and nothing rounds a roll PO up to whole rolls.
+`refusesBeyondOverReceiptTolerance` in `packages/domain/src/Purchasing.ts`;
+`PurchasingRepo.receiveGoods`.
+
 ## Looked at and kept
 
 - **Despatch note number = invoice number.** One number for both is unusual, but accounting

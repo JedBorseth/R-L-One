@@ -56,25 +56,37 @@ test("orders a won partition's rolls in one action and receives them by weight",
   await expect(firstLine).toContainText(/lin ft/);
   await expect(firstLine).toContainText("/ t");
 
-  // The quote needs part of a roll; the buyer orders two whole rolls (3,000 lb), since a
-  // receipt more than 10% over the order is refused.
-  const raised = await rpc<{ lines: ReadonlyArray<{ id: number }> }>(request, "getPurchaseOrder", {
-    poNo,
-  });
-  await rpc(request, "updatePurchaseOrderLine", { id: raised.lines[0]!.id, quantity: 3000 });
-  await page.reload();
-  await expect(page.getByRole("heading", { name: `PO ${poNo}` })).toBeVisible({
-    timeout: 30_000,
-  });
+  // The quote needs part of a roll and the PO orders just that weight, but rolls arrive
+  // whole: two rolls (2,950 lb) land more than 10% over, which rolls may once confirmed.
+  const raised = await rpc<{ lines: ReadonlyArray<{ quantity: number }> }>(
+    request,
+    "getPurchaseOrder",
+    { poNo },
+  );
+  const ordered = raised.lines[0]!.quantity;
+  expect(ordered * 1.1).toBeLessThan(2950);
 
-  // Two rolls of line 1 arrive and are weighed.
   await page.getByRole("button", { name: "Receive goods" }).click();
   const dialog = page.getByRole("dialog", { name: "Receive goods" });
   await dialog.getByLabel("Roll weights for line 1").fill("1,480 1470");
   await expect(dialog.getByText(/2 rolls: 1\.475 t · 2,950 lb/)).toBeVisible();
+  // Beyond the tolerance is a warning to confirm, never a refusal.
+  await expect(
+    dialog.getByText(/t over the order, more than 10%\. Whole rolls are taken in/),
+  ).toBeVisible();
+  await expect(dialog.getByText(/will be refused/)).toBeHidden();
   await dialog.getByRole("button", { name: "Book receipt" }).click();
+  const warning = dialog.getByRole("alert").filter({ hasText: "More than ordered" });
+  await expect(warning).toContainText(/Line 1: [\d.]+ t over the order, more than 10%/);
+  await warning.getByRole("button", { name: "Receive the extra" }).click();
   await expect(dialog).toBeHidden();
   await expect(page.getByText(/Goods received · GRN \d+/)).toBeVisible();
+
+  // The extra stays on the PO line as a follow-up, in tons.
+  const followUps = page.getByRole("list", { name: "Supplier follow-ups" });
+  await expect(
+    followUps.getByRole("listitem").filter({ hasText: /Over-received [\d.]+ t/ }),
+  ).toContainText("more than the 10% tolerance (whole rolls)");
 
   // The rolls are in general stock, shown in tons, MSF and linear feet.
   const order = await rpc<{ lines: ReadonlyArray<{ partId: number }> }>(

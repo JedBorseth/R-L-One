@@ -9,6 +9,7 @@ import {
   type PurchaseOrder,
   type PurchaseOrderLine,
   RECEIPT_TOLERANCE_PCT,
+  refusesBeyondOverReceiptTolerance,
 } from "@rl-one/domain";
 import * as Cause from "effect/Cause";
 import * as Exit from "effect/Exit";
@@ -113,7 +114,12 @@ const lineQuantityText = (line: PurchaseOrderLine, quantity: number) =>
 /** How a line's receipt compares with what was ordered, before it is booked. */
 type LineCheck =
   | { readonly kind: "ok" }
-  | { readonly kind: "over"; readonly extra: number }
+  | {
+      readonly kind: "over";
+      readonly extra: number;
+      /** A roll line beyond the tolerance: received once confirmed, never refused. */
+      readonly beyondTolerance: boolean;
+    }
   | { readonly kind: "refused"; readonly mostMore: number }
   | { readonly kind: "short"; readonly missing: number };
 
@@ -123,14 +129,19 @@ const checkLine = (
   markComplete: boolean,
 ): LineCheck => {
   const total = line.receivedQty + receiving;
-  if (isBeyondOverReceiptTolerance(line.quantity, total)) {
+  const beyondTolerance = isBeyondOverReceiptTolerance(line.quantity, total);
+  if (beyondTolerance && refusesBeyondOverReceiptTolerance(line.priceBasis)) {
     return {
       kind: "refused",
       mostMore: Math.max(maxReceivableQty(line.quantity) - line.receivedQty, 0),
     };
   }
   if (isOverReceived(line.quantity, total)) {
-    return { kind: "over", extra: total - Math.max(line.quantity, line.receivedQty) };
+    return {
+      kind: "over",
+      extra: total - Math.max(line.quantity, line.receivedQty),
+      beyondTolerance,
+    };
   }
   if (markComplete && isShortBeyondTolerance(line.quantity, total)) {
     return { kind: "short", missing: line.quantity - total };
@@ -245,7 +256,8 @@ function ReceiveGoodsBody({
           if (check.kind === "refused") refused = true;
           if (check.kind === "over") {
             overs.push(
-              `Line ${poLine.lineNo}: ${lineQuantityText(poLine, check.extra)} over the order`,
+              `Line ${poLine.lineNo}: ${lineQuantityText(poLine, check.extra)} over the order` +
+                (check.beyondTolerance ? `, more than ${RECEIPT_TOLERANCE_PCT}%` : ""),
             );
           }
           lines.push({
@@ -311,7 +323,7 @@ function ReceiveGoodsBody({
         <DialogDescription>
           PO <span className="font-mono">{order.poNo}</span> from {order.supplierName}. Enter what
           arrived; tick “Close” to finish a line that came in short. Up to {RECEIPT_TOLERANCE_PCT}%
-          over the ordered quantity can be received.
+          over the ordered quantity can be received; whole rolls can go over once you confirm.
         </DialogDescription>
       </DialogHeader>
 
@@ -482,8 +494,8 @@ function ReceiveGoodsBody({
             <TriangleAlertIcon className="mt-0.5 size-4 shrink-0" />
             <div className="grid gap-1">
               <span className="font-medium">
-                More than ordered. Up to {RECEIPT_TOLERANCE_PCT}% over is allowed, and the line is
-                flagged to ask the supplier for credit.
+                More than ordered. Up to {RECEIPT_TOLERANCE_PCT}% over is allowed (whole rolls can
+                go over), and the line is flagged to ask the supplier for credit.
               </span>
               <ul className="list-disc pl-4">
                 {overWarning.map((w) => (
@@ -603,7 +615,9 @@ function LineWarning({
   } else if (check.kind === "over") {
     messages.push({
       tone: "warning",
-      text: `${lineQuantityText(line, check.extra)} over the order. Allowed up to ${RECEIPT_TOLERANCE_PCT}% over; the line is flagged to ask the supplier for credit.`,
+      text: check.beyondTolerance
+        ? `${lineQuantityText(line, check.extra)} over the order, more than ${RECEIPT_TOLERANCE_PCT}%. Whole rolls are taken in over the tolerance once you confirm; the line is flagged to ask the supplier for credit.`
+        : `${lineQuantityText(line, check.extra)} over the order. Allowed up to ${RECEIPT_TOLERANCE_PCT}% over; the line is flagged to ask the supplier for credit.`,
     });
   } else if (check.kind === "short") {
     messages.push({
