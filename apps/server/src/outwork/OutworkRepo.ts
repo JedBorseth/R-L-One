@@ -20,6 +20,7 @@ import * as SqlClient from "effect/sql/SqlClient";
 import { startJob } from "../production/jobCompletion.ts";
 import { isMaterialLine, WHOLE_ITEM_PO } from "../production/outworkSql.ts";
 import { OUTSIDE_PROCESS, REMAINING_QTY } from "../production/rows.ts";
+import { requireNoTimer } from "../production/runningTimers.ts";
 import { PurchasingRepo } from "../purchasing/PurchasingRepo.ts";
 import { actorId } from "../shared/Actor.ts";
 import { jsonRows } from "../shared/JsonRows.ts";
@@ -272,6 +273,7 @@ export class OutworkRepo extends Context.Service<
             );
           }
           if (processCode !== step.processCode) {
+            yield* requireNoTimer(sql, { woNo: step.woNo, operationId: step.id });
             // The step leaves the plan: a supplier's due date takes its place.
             yield* sql`
               UPDATE job_operations
@@ -376,6 +378,7 @@ export class OutworkRepo extends Context.Service<
               `works order ${line.woNo} has started: send its remaining steps out instead`,
             );
           }
+          if (hasJob && line.woNo !== null) yield* requireNoTimer(sql, { woNo: line.woNo });
           if (hasJob && line.jobPoNos.length > 0) {
             return yield* lineState(
               `works order ${line.woNo} has material or a step on PO ${line.jobPoNos.join(", ")}: cancel that first`,

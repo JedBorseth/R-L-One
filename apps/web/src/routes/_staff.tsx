@@ -1,12 +1,6 @@
-import { RegistryContext, RegistryProvider } from "@effect/atom-react";
-import {
-  createFileRoute,
-  Outlet,
-  redirect,
-  useRouter,
-  useRouterState,
-} from "@tanstack/react-router";
-import { useContext, useState } from "react";
+import { RegistryProvider } from "@effect/atom-react";
+import { createFileRoute, Outlet, redirect, useRouterState } from "@tanstack/react-router";
+import { useState } from "react";
 import { NoAccess, NoAccessYet, PreviewBanner } from "@/components/app/access-gate";
 import { AppHeader, CommandMenu } from "@/components/app/app-header";
 import { AppSidebar } from "@/components/app/app-sidebar";
@@ -14,12 +8,8 @@ import { navItemFor } from "@/components/app/nav";
 import { SidebarInset, SidebarProvider } from "@/components/ui/sidebar";
 import { Toaster } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
-import { authClient } from "@/lib/auth-client";
-import {
-  clearCachedSessionUser,
-  getCachedSessionUser,
-  setCachedSessionUser,
-} from "@/lib/session-cache";
+import { getCachedSessionUser, setCachedSessionUser } from "@/lib/session-cache";
+import { useSignOut } from "@/lib/use-sign-out";
 import { getSessionUser } from "@/server/session";
 
 /**
@@ -72,21 +62,23 @@ function StaffShell() {
   const { user } = Route.useRouteContext();
   // Seed the browser cache during hydration so the very first click navigates synchronously.
   setCachedSessionUser(user);
-  const router = useRouter();
-  const registry = useContext(RegistryContext);
+  const signOut = useSignOut();
   const [searchOpen, setSearchOpen] = useState(false);
   const pathname = useRouterState({ select: (s) => s.location.pathname });
   const required = navItemFor(pathname)?.requires;
   const allowed = required === undefined || user.permissions.includes(required);
 
-  const signOut = async () => {
-    clearCachedSessionUser();
-    registry.reset();
-    await authClient.signOut();
-    await router.navigate({ to: "/sign-in", search: { redirect: undefined, error: undefined } });
-  };
-
   if (user.status !== "active") return <NoAccessYet user={user} onSignOut={signOut} />;
+
+  // A machine's tablet shows its jobs and clock on the whole screen.
+  if (pathname === "/floor" && allowed) {
+    return (
+      <>
+        {user.previewRole && <PreviewBanner role={user.previewRole} />}
+        <Outlet />
+      </>
+    );
+  }
 
   return (
     <SidebarProvider>

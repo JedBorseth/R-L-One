@@ -40,6 +40,7 @@ import {
   ShieldCheckIcon,
   ShoppingCartIcon,
   StoreIcon,
+  TabletIcon,
   TagsIcon,
   TimerIcon,
   TrendingUpIcon,
@@ -175,6 +176,13 @@ export const navSections: ReadonlyArray<NavSection> = [
         requires: "production.view",
         icon: CalendarDaysIcon,
         keywords: ["schedule", "works order plan", "machine plan", "crew", "operators", "board"],
+      },
+      {
+        title: "Shop floor",
+        to: "/floor",
+        requires: "production.view",
+        icon: TabletIcon,
+        keywords: ["tablet", "timer", "setup", "run", "downtime", "start", "stop", "scanner"],
       },
       {
         title: "Bookings",

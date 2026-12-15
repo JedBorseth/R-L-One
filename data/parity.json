@@ -619,16 +619,21 @@
       "rpcs": [
         "listReferenceCodes",
         "upsertReferenceCode",
-        "setReferenceCodeActive"
+        "setReferenceCodeActive",
+        "floorOperator",
+        "linkMyOperator",
+        "listOperatorAccounts",
+        "setOperatorAccount"
       ],
       "screens": [
         "apps/web/src/routes/_staff/setup/codes.tsx"
       ],
       "e2e": [
         "apps/e2e/tests/codes.spec.ts",
-        "apps/e2e/tests/booking-rules.spec.ts"
+        "apps/e2e/tests/booking-rules.spec.ts",
+        "apps/e2e/tests/floor.spec.ts"
       ],
-      "notes": "Reference code kind operator."
+      "notes": "Reference code kind operator. Each operator can be linked to the Microsoft 365 account they sign in with on the shop-floor tablets (docs/auth.md)."
     },
     "WIPm004": {
       "area": "production",
@@ -1228,21 +1233,29 @@
         "bookProduction",
         "issueMaterial",
         "correctBooking",
-        "listReferenceCodes"
+        "listReferenceCodes",
+        "floorMachine",
+        "floorJob",
+        "startTimer",
+        "stopTimer",
+        "updateTimer",
+        "discardTimer",
+        "runningTimers"
       ],
       "gaps": [
-        "The work-to list (`machineSchedule`) does not show the job's board, board stock and location, or board due-in (board readiness).",
-        "Setup, production and downtime start/stop timers and live machine state are not kept; hours are entered on the booking (left for later)."
+        "The work-to list (`machineSchedule`, and the tablet's `floorMachine`) does not show the job's board, board stock and location, or board due-in (board readiness). The tablet only says when board has not been issued."
       ],
       "screens": [
+        "apps/web/src/routes/_staff/floor.tsx",
         "apps/web/src/routes/_staff/production/index.tsx",
         "apps/web/src/routes/_staff/production/$woNo.tsx"
       ],
       "e2e": [
+        "apps/e2e/tests/floor.spec.ts",
         "apps/e2e/tests/production.spec.ts",
         "apps/e2e/tests/booking-rules.spec.ts"
       ],
-      "notes": "Owner's go-live answers (questionnaire P4 to P6, 2026-12-14): operators pick a downtime reason (waiting for forklift, machine issues, other) and a waste reason (damaged by supplier, damaged by R&L, set-up, other), both optional (\"not always needed\"), where OrderlineBOX requires a downtime reason; every booking names the operator; no formal quality checks, so the run screen's checkpoints are not built."
+      "notes": "Owner's go-live answers (questionnaire P4 to P6, 2026-12-14): operators pick a downtime reason (waiting for forklift, machine issues, other) and a waste reason (damaged by supplier, damaged by R&L, set-up, other), both optional (\"not always needed\"), where OrderlineBOX requires a downtime reason; every booking names the operator; no formal quality checks, so the run screen's checkpoints are not built. Shop-floor tablets (P2, P3): /floor shows one machine's jobs for today in run order and keeps setup, run and downtime timers on the server, one per machine; a stopped timer is an ordinary booking. The office sees, corrects, stops and discards running timers on the planning and job screens. See docs/orderline-departures.md (\"Shop-floor timers\")."
     },
     "PCKt011": {
       "area": "production",
@@ -1318,7 +1331,7 @@
     "PCKt033": {
       "area": "production",
       "plan": "later",
-      "why": "Batch entry of production bookings; Phase 1 books one operation at a time with bookProduction."
+      "why": "Batch entry of production bookings; Phase 1 books one operation at a time with bookProduction, and the shop-floor tablets (PCKt037) book each timer as it stops, which leaves less to enter in a batch."
     },
     "PCKt035": {
       "area": "production",
@@ -1834,7 +1847,8 @@
         "copyWeekCrew",
         "planSuggestions",
         "acceptPlanSuggestions",
-        "listOutwork"
+        "listOutwork",
+        "runningTimers"
       ],
       "screens": [
         "apps/web/src/routes/_staff/planning.tsx",
@@ -1848,9 +1862,10 @@
       "e2e": [
         "apps/e2e/tests/planning.spec.ts",
         "apps/e2e/tests/planning-suggestions.spec.ts",
-        "apps/e2e/tests/outwork.spec.ts"
+        "apps/e2e/tests/outwork.spec.ts",
+        "apps/e2e/tests/floor.spec.ts"
       ],
-      "notes": "The planning board (/planning): drag jobs from the drawer of unplanned operations onto a machine and day, onto another job to run before it, or back to the drawer; one row per planning resource. The weekly crew per machine (weekCrew, setMachineCrew, copyWeekCrew) is RL One's own; see docs/orderline-departures.md (Planning board). Suggested dates (go-live questionnaire P12, 2026-12-14): planSuggestions works back from each job's due date less the planning buffer through its operations' working days; the drawer and the job screen offer them and acceptPlanSuggestions plans one job or every suggested job in the drawer. Nothing is planned automatically. A job whose sheet does not fit its machine is flagged with the machines it fits (P13); planning onto it is allowed. Work with suppliers is listed under the board with the day it is due back; it takes no machine time, and suggested dates wait for it."
+      "notes": "The planning board (/planning): drag jobs from the drawer of unplanned operations onto a machine and day, onto another job to run before it, or back to the drawer; one row per planning resource. The weekly crew per machine (weekCrew, setMachineCrew, copyWeekCrew) is RL One's own; see docs/orderline-departures.md (Planning board). Suggested dates (go-live questionnaire P12, 2026-12-14): planSuggestions works back from each job's due date less the planning buffer through its operations' working days; the drawer and the job screen offer them and acceptPlanSuggestions plans one job or every suggested job in the drawer. Nothing is planned automatically. A job whose sheet does not fit its machine is flagged with the machines it fits (P13); planning onto it is allowed. Work with suppliers is listed under the board with the day it is due back; it takes no machine time, and suggested dates wait for it. Timers running on the shop-floor tablets show above the board."
     },
     "PCKt022": {
       "area": "sales",

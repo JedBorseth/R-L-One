@@ -46,6 +46,7 @@ import {
   isRouteEditable,
   RemoveOperationDialog,
 } from "@/components/production/route-editor";
+import { RunningTimers } from "@/components/production/running-timers";
 import {
   DueLabel,
   describeFailure,
@@ -259,6 +260,8 @@ function JobDetail({ job }: { readonly job: WorksOrder }) {
       />
 
       <JobFacts job={job} />
+
+      <RunningTimers woNo={job.woNo} />
 
       {outstanding && bought && (
         <div

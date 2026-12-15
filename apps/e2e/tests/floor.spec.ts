@@ -1,0 +1,291 @@
+import { type APIRequestContext, expect, type Page, test } from "@playwright/test";
+import { pageAs, STAFF_STATE, signIn } from "./auth.ts";
+import { businessToday } from "./dates.ts";
+import { newJob, rpc } from "./print-helpers.ts";
+
+/**
+ * The shop-floor tablet (owner's go-live questionnaire P2 and P3), at the size of a 10-inch
+ * tablet on its side: pick the machine and a job, run the setup, run and downtime timers,
+ * and the office's view of the same timers.
+ */
+test.use({ storageState: STAFF_STATE, viewport: { width: 1280, height: 800 }, hasTouch: true });
+
+/**
+ * Plans an operation for today, or for the last day the machine worked: on a weekend or a
+ * holiday the server moves it on to the next working day, which the tablet does not show yet.
+ */
+async function planToday(request: APIRequestContext, operationId: number) {
+  const today = businessToday();
+  for (let back = 0; back < 10; back++) {
+    const day = new Date(`${today}T00:00:00Z`);
+    day.setUTCDate(day.getUTCDate() - back);
+    const operations = await rpc<ReadonlyArray<{ id: number; plannedOn: string | null }>>(
+      request,
+      "planOperation",
+      { operationId, plannedOn: day.toISOString().slice(0, 10) },
+    );
+    const plannedOn = operations.find((o) => o.id === operationId)?.plannedOn;
+    if (plannedOn && plannedOn <= today) return;
+  }
+  throw new Error("the machine has no working day to plan on");
+}
+
+/** A job for 1,000 on a made-up machine, planned for today, and an operator. */
+async function floorJob(request: APIRequestContext) {
+  const job = await newJob(request);
+  const details = await rpc<{ operations: ReadonlyArray<{ id: number }> }>(
+    request,
+    "getWorksOrder",
+    { woNo: job.woNo },
+  );
+  const operationId = details.operations[0]!.id;
+  await planToday(request, operationId);
+  const operatorCode = `ZZOP${job.code.slice(-4)}`;
+  const operator = `ZZ Operator ${job.code}`;
+  await rpc(request, "upsertReferenceCode", {
+    kind: "operator",
+    code: operatorCode,
+    description: operator,
+  });
+  return { ...job, operationId, operator, operatorCode };
+}
+
+interface Timer {
+  readonly id: number;
+  readonly machineCode: string;
+  readonly kind: string;
+}
+
+/** Pretends the timer on a machine started `minutes` ago. */
+async function backdate(request: APIRequestContext, machineCode: string, minutes: number) {
+  const timers = await rpc<ReadonlyArray<Timer>>(request, "runningTimers", null);
+  const timer = timers.find((t) => t.machineCode === machineCode);
+  if (!timer) throw new Error(`no timer is running on ${machineCode}`);
+  await rpc(request, "updateTimer", {
+    timerId: timer.id,
+    startedAt: new Date(Date.now() - minutes * 60_000).toISOString(),
+  });
+}
+
+/** Types like a barcode scanner: a burst of keys and Enter, wherever the focus is. */
+const scan = (page: Page, text: string) =>
+  page.evaluate((keys) => {
+    for (const key of [...keys, "Enter"]) {
+      (document.activeElement ?? document.body).dispatchEvent(
+        new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true }),
+      );
+    }
+  }, text);
+
+const bookingsOf = (request: APIRequestContext, woNo: number) =>
+  rpc<{
+    status: string;
+    bookings: ReadonlyArray<{
+      goodQty: number;
+      scrapQty: number;
+      setupHours: number;
+      runHours: number;
+      downHours: number;
+      operatorCode: string;
+      downtimeReasonCode: string | null;
+      wasteReasonCode: string | null;
+    }>;
+  }>(request, "getWorksOrder", { woNo });
+
+test("times setup, run and downtime on a tablet and books them", async ({ page, request }) => {
+  test.slow();
+  const { woNo, machineCode, operator, operatorCode } = await floorJob(request);
+
+  // First use: pick the machine. It is remembered on the device.
+  await page.goto("/floor");
+  await page.getByRole("button", { name: machineCode }).click();
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText(machineCode);
+  await page.reload();
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText(machineCode);
+  const list = page.getByRole("list", { name: "Jobs for today" });
+  await expect(list.getByRole("button")).toHaveCount(1);
+  await expect(list).toContainText(String(woNo));
+
+  // Scanning the job sheet picks the job.
+  await scan(page, "999999999");
+  await expect(page.getByRole("alert")).toContainText("999999999 was not found");
+  await scan(page, String(woNo));
+  const job = page.getByRole("region", { name: `Job ${woNo}` });
+  await expect(job).toContainText("1,000 to run");
+  await expect(page.getByRole("alert")).toHaveCount(0);
+
+  // The account is linked to no operator, so starting asks who is running the machine.
+  await job.getByRole("button", { name: "Start setup" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: operator }).click();
+  const panel = page.getByRole("region", { name: "Running timer" });
+  await expect(panel.getByRole("heading")).toHaveText("Setup");
+  await expect(panel).toContainText(operator);
+  await expect(page.getByRole("timer")).toHaveText(/^00:\d\d$/);
+
+  // A reloaded tablet picks the running clock up again.
+  await backdate(request, machineCode, 30);
+  await page.reload();
+  await expect(page.getByRole("timer")).toHaveText(/^30:\d\d$/);
+
+  // Setup straight into the run; the run into downtime, with a count so far; and back.
+  await page.getByRole("button", { name: "Start run" }).click();
+  await expect(panel.getByRole("heading")).toHaveText("Run");
+  await backdate(request, machineCode, 60);
+  await page.reload();
+  await expect(page.getByRole("timer")).toHaveText(/^1:00:\d\d$/);
+  await page.getByRole("button", { name: "Start downtime" }).click();
+  const down = page.getByRole("dialog");
+  await down.getByRole("textbox", { name: "Good" }).fill("400");
+  await down.getByRole("button", { name: "Waiting for forklift" }).click();
+  await expect(panel.getByRole("heading")).toHaveText("Downtime: Waiting for forklift");
+  await expect(panel).toContainText("400 of 1,000 booked");
+  await backdate(request, machineCode, 15);
+  await page.reload();
+  await page.getByRole("button", { name: "Back to run" }).click();
+  await expect(panel.getByRole("heading")).toHaveText("Run");
+
+  // Stopping asks what it made. A job number scanned into the quantity is questioned.
+  await page.getByRole("button", { name: "Stop" }).click();
+  const stop = page.getByRole("dialog");
+  const good = stop.getByRole("textbox", { name: "Good" });
+  await expect(good).toBeFocused();
+  await good.fill(String(woNo));
+  await stop.getByRole("button", { name: "Stop and book" }).click();
+  await expect(stop.getByRole("alert")).toContainText("more than the 1,000 planned");
+  await good.fill("600");
+  await expect(stop.getByRole("checkbox", { name: "Finished on this machine" })).toBeChecked();
+  await stop.getByRole("textbox", { name: "Scrap" }).fill("12");
+  await stop.getByRole("button", { name: "Set-up" }).click();
+  await stop.getByRole("button", { name: "Stop and book" }).click();
+  await expect(stop).toBeHidden();
+  await expect(page.getByText("No timer is running")).toBeVisible();
+  await expect(page.getByText("Nothing is planned on this machine for today")).toBeVisible();
+
+  // Each timer became an ordinary booking by the operator, and the last one finished the job.
+  const done = await bookingsOf(request, woNo);
+  expect(done.status).toBe("complete");
+  const total = (key: "goodQty" | "scrapQty" | "setupHours" | "runHours" | "downHours") =>
+    done.bookings.reduce((sum, b) => sum + b[key], 0);
+  expect(total("goodQty")).toBe(1000);
+  expect(total("scrapQty")).toBe(12);
+  expect(total("setupHours")).toBeCloseTo(0.5, 1);
+  expect(total("runHours")).toBeCloseTo(1, 1);
+  expect(total("downHours")).toBeCloseTo(0.25, 1);
+  expect(new Set(done.bookings.map((b) => b.operatorCode))).toEqual(new Set([operatorCode]));
+  expect(done.bookings.map((b) => b.downtimeReasonCode)).toContain("FORKLIFT");
+});
+
+test("the office sees a running timer, corrects it and stops it", async ({ page, request }) => {
+  test.slow();
+  const { code, woNo, machineCode, operationId, operator, operatorCode } = await floorJob(request);
+  const colleague = `ZZ Colleague ${code}`;
+  await rpc(request, "upsertReferenceCode", {
+    kind: "operator",
+    code: `ZZCO${code.slice(-4)}`,
+    description: colleague,
+  });
+  await rpc(request, "startTimer", { machineCode, operationId, kind: "run", operatorCode });
+  await backdate(request, machineCode, 90);
+
+  await page.goto("/planning");
+  const planned = page.getByRole("listitem", { name: `${machineCode}, job ${woNo}` });
+  await expect(planned).toContainText(operator, { timeout: 30_000 });
+  await expect(planned.getByRole("timer")).toHaveText(/^1:30:\d\d$/);
+  await planned.getByRole("link", { name: String(woNo) }).click();
+
+  // On the job: the wrong person, and it was downtime.
+  await expect(page.getByRole("heading", { name: `Job ${woNo}` })).toBeVisible();
+  const row = page.getByRole("listitem", { name: `${machineCode}, job ${woNo}` });
+  await row.getByRole("button", { name: "Correct" }).click();
+  const correct = page.getByRole("dialog");
+  await correct.getByRole("combobox", { name: "Operator" }).click();
+  await page.getByRole("option", { name: colleague }).click();
+  await correct.getByRole("button", { name: "Save" }).click();
+  await expect(correct).toBeHidden();
+  await expect(row).toContainText(colleague);
+
+  await row.getByRole("button", { name: "Stop" }).click();
+  const stop = page.getByRole("dialog");
+  await stop.getByRole("spinbutton", { name: "Good" }).fill("250");
+  await stop.getByRole("button", { name: "Stop and book" }).click();
+  await expect(stop).toBeHidden();
+  await expect(row).toHaveCount(0);
+  const { bookings, status } = await bookingsOf(request, woNo);
+  expect(status).toBe("in_progress");
+  expect(bookings).toHaveLength(1);
+  expect(bookings[0]).toMatchObject({ goodQty: 250, operatorCode: `ZZCO${code.slice(-4)}` });
+  expect(bookings[0]!.runHours).toBeCloseTo(1.5, 1);
+
+  // A timer started by mistake is thrown away without booking.
+  await rpc(request, "startTimer", { machineCode, operationId, kind: "setup", operatorCode });
+  await page.reload();
+  await row.getByRole("button", { name: "Discard" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Discard" }).click();
+  await expect(row).toHaveCount(0);
+  expect((await bookingsOf(request, woNo)).bookings).toHaveLength(1);
+});
+
+test("the shop floor role runs timers but does not correct them", async ({ browser, request }) => {
+  const { woNo, machineCode, operationId, operatorCode } = await floorJob(request);
+  await rpc(request, "startTimer", { machineCode, operationId, kind: "setup", operatorCode });
+  const page = await pageAs(browser, ["shopfloor"]);
+  await page.goto(`/production/${woNo}`);
+  const row = page.getByRole("listitem", { name: `${machineCode}, job ${woNo}` });
+  await expect(row.getByRole("button", { name: "Stop" })).toBeVisible({ timeout: 30_000 });
+  await expect(row.getByRole("button", { name: "Correct" })).toHaveCount(0);
+  await page.goto(`/floor?machine=${machineCode}`);
+  await expect(page.getByRole("button", { name: "Start run" })).toBeEnabled();
+  await page.getByRole("button", { name: "Started by mistake?" }).click();
+  await page.getByRole("button", { name: "Throw away" }).click();
+  await expect(page.getByRole("timer")).toHaveCount(0);
+  await page.context().close();
+
+  // Read-only staff can look, and start nothing.
+  const viewer = await pageAs(browser, ["readonly"]);
+  await viewer.goto(`/floor?machine=${machineCode}`);
+  await viewer.getByRole("button", { name: String(woNo) }).click();
+  await expect(viewer.getByText("your account can't book production")).toBeVisible();
+  await expect(viewer.getByRole("button", { name: "Start run" })).toHaveCount(0);
+  await viewer.context().close();
+});
+
+test.describe("an operator's own account", () => {
+  // Signs in by itself: linking the shared test account would change the other tests.
+  test.use({ storageState: { cookies: [], origins: [] } });
+
+  test("links once, and the office can unlink it", async ({ page }) => {
+    const email = `zz-floor-${Date.now().toString(36)}@rlpackaging.ca`;
+    await signIn(page.request, email);
+    const { woNo, machineCode, operator } = await floorJob(page.request);
+
+    await page.goto(`/floor?machine=${machineCode}`);
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText(machineCode);
+    await page.getByRole("button", { name: "Who is running it?" }).click();
+    const dialog = page.getByRole("dialog");
+    await dialog.getByRole("checkbox", { name: /my own account/ }).click();
+    await dialog.getByRole("button", { name: operator }).click();
+    await expect(dialog).toBeHidden();
+
+    // From now on the timers are theirs without asking.
+    await page.reload();
+    await expect(page.locator("header")).toContainText(operator);
+    await expect(page.getByRole("button", { name: "Who is running it?" })).toHaveCount(0);
+    await page.getByRole("button", { name: String(woNo) }).click();
+    await page.getByRole("button", { name: "Start run" }).click();
+    await expect(page.getByRole("region", { name: "Running timer" })).toContainText(operator);
+    await page.getByRole("button", { name: "Started by mistake?" }).click();
+    await page.getByRole("button", { name: "Throw away" }).click();
+    await expect(page.getByRole("button", { name: "Start run" })).toBeVisible();
+    await expect(page.getByRole("timer")).toHaveCount(0);
+
+    await page.goto("/setup/codes?kind=operator");
+    const account = page.getByRole("textbox", { name: `Account of ${operator}` });
+    await expect(account).toHaveValue(email, { timeout: 30_000 });
+    await page
+      .getByRole("row")
+      .filter({ has: account })
+      .getByRole("button", { name: "Unlink" })
+      .click();
+    await expect(account).toHaveValue("");
+  });
+});

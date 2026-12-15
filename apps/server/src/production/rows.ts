@@ -8,6 +8,7 @@ import {
 } from "@rl-one/domain";
 import { handWorkCapabilities } from "@rl-one/domain/literals";
 import * as Schema from "effect/Schema";
+import { IMPORT_USER } from "../orderline-import/Run.ts";
 import { dueBack, placeOf } from "./outworkSql.ts";
 
 /**
@@ -117,6 +118,20 @@ export const LEFTOVER_COLUMNS = `
 
 /** Parts issued to a job that count as its board. */
 export const BOARD_KINDS = "('board', 'roll')";
+
+/**
+ * The job's spec `v` names a board, so nothing is booked on job `w` until board is issued. Not
+ * a kit job (made from its components) nor a job brought over from OrderlineBOX.
+ */
+export const NEEDS_BOARD = `(v.id IS NOT NULL AND NOT v.bought_in
+   AND (v.stock_board_part_id IS NOT NULL OR v.supplier_material_id IS NOT NULL)
+   AND NOT EXISTS (SELECT 1 FROM kit_job_components k WHERE k.kit_wo_no = w.wo_no)
+   AND w.created_by IS DISTINCT FROM '${IMPORT_USER.id}')`;
+
+/** Board and roll issued to job `w`, net of returns. */
+export const BOARD_ISSUED = `coalesce((
+    SELECT sum(i.quantity) FROM material_issues i JOIN parts ip ON ip.id = i.part_id
+    WHERE i.wo_no = w.wo_no AND ip.kind IN ${BOARD_KINDS}), 0)::float8`;
 
 /** Select list for `works_orders w` with `WORKS_ORDER_JOINS`. */
 export const WORKS_ORDER_COLUMNS = `

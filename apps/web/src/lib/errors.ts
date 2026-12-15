@@ -10,6 +10,7 @@ const entityNames: Record<string, string> = {
   CrmTask: "CRM task",
   SpecSample: "sample",
   ProductionBooking: "booking",
+  ProductionTimer: "timer",
   ReferenceCode: "code",
   NumberSequence: "document number series",
   Material: "board grade",

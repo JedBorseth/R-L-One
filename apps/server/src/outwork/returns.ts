@@ -2,6 +2,7 @@ import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import type * as SqlClient from "effect/sql/SqlClient";
 import { completeJob, startJob } from "../production/jobCompletion.ts";
+import { requireNoTimer } from "../production/runningTimers.ts";
 
 const StepRow = Schema.Struct({
   woNo: Schema.Int,
@@ -24,17 +25,20 @@ const decodeJobs = Schema.decodeUnknownEffect(
  *
  * A supplier's return is not an operator's booking, so it adds to the step's totals without a
  * `production_bookings` row: the goods receipt is its record. Joins the caller's transaction.
+ *
+ * Refused if it would complete the job while a shop-floor timer still runs on one of its steps.
  */
-export const returnWork = Effect.fn("Outwork.returnWork")(function* (
-  sql: SqlClient.SqlClient,
-  input: {
-    readonly operationId: number;
-    readonly goodQty: number;
-    readonly scrapQty: number;
-    readonly complete: boolean;
-  },
-) {
-  const [step] = yield* sql`
+export const returnWork = Effect.fn("Outwork.returnWork")(
+  function* (
+    sql: SqlClient.SqlClient,
+    input: {
+      readonly operationId: number;
+      readonly goodQty: number;
+      readonly scrapQty: number;
+      readonly complete: boolean;
+    },
+  ) {
+    const [step] = yield* sql`
     SELECT o.wo_no AS "woNo", w.status IN ('open', 'in_progress') AS "jobOpen",
            o.booked_qty::float8 AS "bookedQty",
            NOT EXISTS (SELECT 1 FROM job_operations n
@@ -46,22 +50,26 @@ export const returnWork = Effect.fn("Outwork.returnWork")(function* (
     WHERE o.id = ${input.operationId}
     FOR UPDATE OF o, w
   `.pipe(Effect.flatMap(decodeSteps));
-  if (!step) return;
-  yield* sql`
+    if (!step) return;
+    yield* sql`
     UPDATE job_operations
     SET booked_qty = booked_qty + ${input.goodQty}, scrapped_qty = scrapped_qty + ${input.scrapQty}
     WHERE id = ${input.operationId}
   `;
-  // Work that comes back after its job was closed is still counted, and changes nothing else.
-  if (!step.jobOpen) return;
-  yield* startJob(sql, step.woNo);
-  if (!input.complete || step.moreToCome || step.bookedQty + input.goodQty <= 0) return;
-  yield* sql`
+    // Work that comes back after its job was closed is still counted, and changes nothing else.
+    if (!step.jobOpen) return;
+    yield* startJob(sql, step.woNo);
+    if (!input.complete || step.moreToCome || step.bookedQty + input.goodQty <= 0) return;
+    yield* sql`
     UPDATE job_operations SET completed_at = coalesce(completed_at, now())
     WHERE id = ${input.operationId}
   `;
-  if (step.last) yield* completeJob(sql, step.woNo);
-}, Effect.orDie);
+    if (!step.last) return;
+    yield* requireNoTimer(sql, { woNo: step.woNo });
+    yield* completeJob(sql, step.woNo);
+  },
+  Effect.catchTag(["SqlError", "SchemaError"], Effect.die),
+);
 
 /**
  * A job whose whole item was bought starts when the first of it arrives and is complete once

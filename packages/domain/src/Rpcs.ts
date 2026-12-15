@@ -4,6 +4,7 @@ import { CompanyRpcs } from "./Company.ts";
 import { CustomerRpcs } from "./Customer.ts";
 import { DespatchRpcs } from "./Despatch.ts";
 import { EstimatingRpcs } from "./Estimating.ts";
+import { FloorRpcs } from "./Floor.ts";
 import { InvoiceRpcs } from "./Invoice.ts";
 import { KitRpcs } from "./Kit.ts";
 import { OrderEntryRpcs } from "./OrderEntry.ts";
@@ -58,4 +59,5 @@ export const RlOneRpcs = ReferenceRpcs.merge(
   KitRpcs,
   OutworkRpcs,
   OrderReportRpcs,
+  FloorRpcs,
 );

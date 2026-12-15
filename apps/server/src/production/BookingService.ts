@@ -37,6 +37,7 @@ import {
   RECEIPT_COLUMNS,
   receiptReference,
 } from "./rows.ts";
+import { requireNoTimer } from "./runningTimers.ts";
 import { listLimit } from "./WorksOrderRepo.ts";
 
 const decodeIds = Schema.decodeUnknownEffect(Schema.Array(Schema.Struct({ id: Schema.Int })));
@@ -132,6 +133,12 @@ export class BookingService extends Context.Service<
       NotFound | InvalidState | ValidationFailed | UnknownReference,
       CurrentUser
     >;
+    /**
+     * Locks the operation and its job, and fails when production could not be booked on it:
+     * the job or operation is closed, or its board has not been issued. For the shop-floor
+     * timers, which must not start on work they could not book. Call inside a transaction.
+     */
+    readonly requireBookable: (operationId: number) => Effect.Effect<void, NotFound | InvalidState>;
     readonly correct: (
       input: CorrectBookingInput,
     ) => Effect.Effect<ProductionBooking, NotFound | InvalidState | ValidationFailed, CurrentUser>;
@@ -243,6 +250,48 @@ export class BookingService extends Context.Service<
           Effect.map((rows) => rows[0]!),
         );
 
+      /** Locks an operation that can be booked here: open, and not a supplier's to do. */
+      const requireOpenTarget = Effect.fn("BookingService.requireOpenTarget")(function* (
+        operationId: number,
+      ) {
+        const op = yield* lockTarget(operationId);
+        if (op.jobStatus === "complete" || op.jobStatus === "cancelled") {
+          return yield* jobState(op.woNo, `works order is ${op.jobStatus}`);
+        }
+        if (op.complete) return yield* opState(op.id, "operation is complete");
+        if (op.outside) {
+          return yield* opState(
+            op.id,
+            "a supplier does this step: receive the work on its purchase order",
+          );
+        }
+        if (op.wholeItemPoNo !== null) {
+          return yield* jobState(
+            op.woNo,
+            `the whole item is being bought on PO ${op.wholeItemPoNo}`,
+          );
+        }
+        return op;
+      });
+
+      /** No booking before board is issued (go-live questionnaire P8). */
+      const requireBoard = Effect.fn("BookingService.requireBoard")(function* (woNo: number) {
+        const board = yield* jobBoard(woNo).pipe(Effect.orDie);
+        if (board.needsBoard && !board.imported && board.boardIssued <= EPSILON) {
+          return yield* jobState(
+            woNo,
+            "board has not been issued to the job; issue it before booking production",
+          );
+        }
+      });
+
+      const requireBookable = Effect.fn("BookingService.requireBookable")(function* (
+        operationId: number,
+      ) {
+        const op = yield* requireOpenTarget(operationId);
+        yield* requireBoard(op.woNo);
+      });
+
       const book = Effect.fn("BookingService.book")(function* (input: BookProductionInput) {
         const id = yield* Effect.gen(function* () {
           if (input.idempotencyKey !== undefined) {
@@ -251,23 +300,7 @@ export class BookingService extends Context.Service<
             `.pipe(Effect.flatMap(decodeIds));
             if (existing[0]) return existing[0].id;
           }
-          const op = yield* lockTarget(input.operationId);
-          if (op.jobStatus === "complete" || op.jobStatus === "cancelled") {
-            return yield* jobState(op.woNo, `works order is ${op.jobStatus}`);
-          }
-          if (op.complete) return yield* opState(op.id, "operation is complete");
-          if (op.outside) {
-            return yield* opState(
-              op.id,
-              "a supplier does this step: receive the work on its purchase order",
-            );
-          }
-          if (op.wholeItemPoNo !== null) {
-            return yield* jobState(
-              op.woNo,
-              `the whole item is being bought on PO ${op.wholeItemPoNo}`,
-            );
-          }
+          const op = yield* requireOpenTarget(input.operationId);
           yield* references.checkAll([
             ["operatorCode", "operator", input.operatorCode],
             ["downtimeReasonCode", "downtime_reason", input.downtimeReasonCode],
@@ -302,14 +335,7 @@ export class BookingService extends Context.Service<
               message: "a waste reason needs a scrap quantity",
             });
           }
-          // No booking before board is issued (go-live questionnaire P8).
-          const board = yield* jobBoard(op.woNo);
-          if (board.needsBoard && !board.imported && board.boardIssued <= EPSILON) {
-            return yield* jobState(
-              op.woNo,
-              "board has not been issued to the job; issue it before booking production",
-            );
-          }
+          yield* requireBoard(op.woNo);
           const inserted = yield* sql`
             INSERT INTO production_bookings ${sql.insert({
               job_operation_id: op.id,
@@ -348,6 +374,11 @@ export class BookingService extends Context.Service<
               op.plannedQty > 0 &&
               op.bookedQty + input.goodQty >= op.plannedQty - EPSILON);
           if (completes) {
+            // The last operation closes the whole job, so no machine may still be timing it.
+            yield* requireNoTimer(
+              sql,
+              op.last ? { woNo: op.woNo } : { woNo: op.woNo, operationId: op.id },
+            );
             yield* sql`UPDATE job_operations SET completed_at = now() WHERE id = ${op.id}`;
             if (op.last) yield* completeJob(sql, op.woNo);
           }
@@ -688,7 +719,15 @@ export class BookingService extends Context.Service<
         return yield* readReceipt(id);
       });
 
-      return BookingService.of({ book, correct, list, issue, reverseIssue, bookToStock });
+      return BookingService.of({
+        book,
+        requireBookable,
+        correct,
+        list,
+        issue,
+        reverseIssue,
+        bookToStock,
+      });
     }),
   );
 }
