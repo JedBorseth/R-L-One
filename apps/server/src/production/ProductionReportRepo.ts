@@ -83,6 +83,7 @@ const DowntimeRow = Schema.Struct({
   woNo: Schema.Int,
   seq: Schema.Int,
   operationCode: Schema.NullOr(Schema.String),
+  customerPo: Schema.String,
   partNo: Schema.String,
   downHours: Schema.Number,
   stops: Schema.Int,
@@ -470,6 +471,7 @@ export class ProductionReportRepo extends Context.Service<
                  l.reason AS "reasonCode", r.description AS "reasonDescription",
                  l.operator_code AS "operatorCode", op.description AS "operatorName",
                  o.wo_no AS "woNo", o.seq, o.operation_code AS "operationCode",
+                 coalesce(nullif(sol.customer_po, ''), so.customer_po, '') AS "customerPo",
                  p.part_no AS "partNo",
                  l.down_hours::float8 AS "downHours", l.stops::int AS stops,
                  round(l.down_hours * (m.labour_rate * greatest(o.operators, 1) + m.fixed_rate),
@@ -479,6 +481,8 @@ export class ProductionReportRepo extends Context.Service<
           JOIN machines m ON m.code = o.machine_code
           JOIN works_orders w ON w.wo_no = o.wo_no
           JOIN parts p ON p.id = w.part_id
+          LEFT JOIN sales_order_lines sol ON sol.id = w.sales_order_line_id
+          LEFT JOIN sales_orders so ON so.order_no = sol.order_no
           LEFT JOIN reference_codes op ON op.kind = 'operator' AND op.code = l.operator_code
           LEFT JOIN reference_codes r ON r.kind = 'downtime_reason' AND r.code = l.reason
           WHERE ${machineFilter(input)} AND l.down_hours <> 0
@@ -504,6 +508,7 @@ export class ProductionReportRepo extends Context.Service<
                    l.reason AS "reasonCode", r.description AS "reasonDescription",
                    l.operator_code AS "operatorCode", op.description AS "operatorName",
                    o.wo_no AS "woNo", o.seq, o.operation_code AS "operationCode",
+                   coalesce(nullif(sol.customer_po, ''), so.customer_po, '') AS "customerPo",
                    p.part_no AS "partNo", l.scrap_qty::float8 AS "scrapQty",
                    -- Square sixteenths of an inch to square feet: / (16 x 16 x 144).
                    round(l.scrap_qty * coalesce(v.blank_width_16ths, 0)
@@ -514,6 +519,8 @@ export class ProductionReportRepo extends Context.Service<
             JOIN machines m ON m.code = o.machine_code
             JOIN works_orders w ON w.wo_no = o.wo_no
             JOIN parts p ON p.id = w.part_id
+            LEFT JOIN sales_order_lines sol ON sol.id = w.sales_order_line_id
+            LEFT JOIN sales_orders so ON so.order_no = sol.order_no
             LEFT JOIN spec_versions v ON v.id = p.spec_version_id
             LEFT JOIN reference_codes op ON op.kind = 'operator' AND op.code = l.operator_code
             LEFT JOIN reference_codes r ON r.kind = 'waste_reason' AND r.code = l.reason

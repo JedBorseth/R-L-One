@@ -104,6 +104,7 @@ test("downtime lists down hours by reason, with their cost only for those who se
   await expect(page.getByRole("heading", { level: 1, name: "Downtime" })).toBeVisible();
   await expect(jobRow(page, woNo)).toContainText("Machine issues");
   const row = jobRow(page, woNo);
+  await expect(page.getByRole("columnheader", { name: "Customer PO" })).toBeVisible();
   await expect(row).toContainText("0.50");
   // Half an hour of a crew of 2 at 80 an hour.
   await expect(row).toContainText("$80.00");

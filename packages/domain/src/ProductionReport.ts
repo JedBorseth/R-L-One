@@ -159,6 +159,8 @@ export const DowntimeLine = Schema.Struct({
   woNo: Schema.Int,
   seq: Schema.Int,
   operationCode: Schema.NullOr(Schema.String),
+  /** The customer's purchase order; empty for a stock job or an order without one. */
+  customerPo: Schema.String,
   partNo: Schema.String,
   downHours: Schema.Number,
   /** Bookings with down time (a booking and its corrections count once). */
@@ -184,6 +186,8 @@ export const WasteLine = Schema.Struct({
   woNo: Schema.Int,
   seq: Schema.Int,
   operationCode: Schema.NullOr(Schema.String),
+  /** The customer's purchase order; empty for a stock job or an order without one. */
+  customerPo: Schema.String,
   partNo: Schema.String,
   scrapQty: Schema.Number,
   /** Board area of the scrap: blank size x scrap quantity, square feet. */

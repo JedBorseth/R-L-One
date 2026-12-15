@@ -24,7 +24,7 @@ under `apps/web/src/routes/_staff/`.
     come first, then titles starting with the text, then words in the title, then keywords, then `nav.ts` order.
   - Then the "New …" actions (`create-commands.ts`), left out for users who can't call their
     RPC. They open the same form as the screen's own button, over whatever page is showing;
-    on a customer's page, a new quote, order or spec starts for that customer. "Add",
+    on a customer's page, a new quote, order or item starts for that customer. "Add",
     "create" and "raise" mean "new". A new create form gets an entry there and, if it is a
     dialog, one in `create-dialogs.tsx` (it doesn't compile without one), so write it as a
     component taking `open` and `onOpenChange`, outside the route file.

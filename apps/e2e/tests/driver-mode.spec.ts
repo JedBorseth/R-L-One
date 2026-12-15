@@ -73,6 +73,7 @@ test("a driver sees their stops on a phone and signs for deliveries, even offlin
     const tripSection = page.getByRole("region", { name: `RT-${trip.tripNo}` });
     const stop1 = tripSection.getByRole("listitem", { name: `Stop 1: ${first.name}` });
     await expect(stop1).toContainText("1 ZZ Road");
+    await expect(stop1).toContainText(`PO PO-${first.code}BOL ${first.despatchNo}`);
     await expect(stop1.getByRole("link", { name: "Call" })).toHaveAttribute(
       "href",
       "tel:6045550142",
@@ -147,7 +148,7 @@ test("a driver sees their stops on a phone and signs for deliveries, even offlin
     const done = await rpc<{ status: string }>(request, "getTrip", { tripNo: trip.tripNo });
     expect(done.status).toBe("done");
 
-    // The office sees what the driver recorded on the despatch note.
+    // The office sees what the driver recorded on the BOL.
     await office.goto(`/despatches/${first.despatchNo}`);
     const record = office.getByRole("region", { name: "Delivery" });
     await expect(record).toContainText("Short");

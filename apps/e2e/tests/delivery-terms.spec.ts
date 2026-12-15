@@ -48,7 +48,7 @@ test("a customer's delivery terms go onto its despatch, which can go another way
   await page.getByPlaceholder("Search lines…").fill(code);
   await page.getByRole("checkbox", { name: `Select line ${ref}` }).check();
   await page.getByRole("button", { name: "Create despatch…" }).click();
-  const dialog = page.getByRole("dialog", { name: "Create despatch note" });
+  const dialog = page.getByRole("dialog", { name: "Create BOL" });
   await expect(dialog).toContainText("Our truck · 07:00–11:30 · Freight collect");
   await expect(dialog).toContainText("Call ahead: Ring the ZZ dock 30 min out");
   await dialog.getByRole("button", { name: "Change" }).click();
@@ -74,10 +74,10 @@ test("a customer's delivery terms go onto its despatch, which can go another way
   await expect(change).toBeHidden();
   await expect(page.getByText("Customer pickup")).toBeVisible();
 
-  // The despatch note prints how it goes, the freight terms and the call-ahead.
+  // The BOL prints how it goes, the freight terms and the call-ahead.
   await stubPrint(page);
   await page.goto(`/despatches/${despatch!.despatchNo}/print`);
-  const note = page.getByRole("article", { name: `Despatch note ${despatch!.despatchNo}` });
+  const note = page.getByRole("article", { name: `BOL ${despatch!.despatchNo}` });
   await expect(note).toContainText("Customer pickup");
   await expect(note).toContainText("Collect");
   await expect(note).toContainText("Ring the ZZ dock 30 min out");

@@ -56,7 +56,8 @@ const columns: ReadonlyArray<ReportColumn<Line>> = [
   { header: "Operator", value: operatorText },
   { header: "Job", value: (l) => l.woNo, cell: (l) => <JobLink woNo={l.woNo} /> },
   { header: "Op", value: (l) => [l.seq, l.operationCode].filter(Boolean).join(" ") },
-  { header: "Part", value: (l) => l.partNo, className: "max-w-48 truncate" },
+  { header: "Customer PO", value: (l) => l.customerPo, className: "max-w-32 truncate" },
+  { header: "Item", value: (l) => l.partNo, className: "max-w-48 truncate" },
   { header: "Scrap", value: (l) => l.scrapQty, numeric: true, format: formatInteger, total: "sum" },
   {
     header: "Scrap sq ft",

@@ -74,12 +74,13 @@ export const createCommands: ReadonlyArray<CreateCommand> = [
     aliases: ["new order", "new so"],
   },
   {
-    title: "New spec",
+    title: "New item",
     icon: RulerIcon,
     rpc: "createSpec",
     opens: { dialog: "spec" },
     takesCustomer: true,
-    keywords: ["specification", "design", "item"],
+    keywords: ["specification", "design"],
+    aliases: ["new spec"],
   },
   {
     title: "New sample request",

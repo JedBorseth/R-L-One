@@ -47,6 +47,8 @@ export const TripStop = Schema.Struct({
   despatchDate: IsoDate,
   customerCode: Schema.String,
   customerName: Schema.String,
+  /** The customer's purchase orders on the BOL, as the dock asks for them. */
+  customerPos: Schema.Array(Schema.String),
   /** Where the goods go: the delivery address, or the account's own. */
   deliverTo: PrintedAddress,
   location: Schema.NullOr(GeoPoint),

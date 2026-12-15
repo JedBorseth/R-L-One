@@ -425,7 +425,7 @@ function EditCustomerFields({
             {(f) => (
               <f.TextareaField
                 label="Delivery instructions"
-                description="Printed on every despatch note."
+                description="Printed on every BOL."
                 rows={2}
               />
             )}
