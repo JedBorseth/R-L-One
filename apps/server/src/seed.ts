@@ -53,6 +53,7 @@ import { SummaryHandlers } from "./summaries/handlers.ts";
 import { SupplierHandlers } from "./suppliers/handlers.ts";
 import { ToolingHandlers } from "./tooling/handlers.ts";
 import { TransportSetupHandlers } from "./transport/setupHandlers.ts";
+import { TripHandlers } from "./transport/tripHandlers.ts";
 
 const repoRoot = NodePath.resolve(import.meta.dirname, "../../..");
 
@@ -97,6 +98,7 @@ const SeedHandlers = Layer.mergeAll(
   QueueHandlers,
   SearchHandlers,
   TransportSetupHandlers,
+  TripHandlers,
 ).pipe(
   Layer.provide(SharedLive),
   Layer.merge(

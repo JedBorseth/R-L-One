@@ -27,6 +27,7 @@ import { SummaryHandlers } from "./summaries/handlers.ts";
 import { SupplierHandlers } from "./suppliers/handlers.ts";
 import { ToolingHandlers } from "./tooling/handlers.ts";
 import { TransportSetupHandlers } from "./transport/setupHandlers.ts";
+import { TripHandlers } from "./transport/tripHandlers.ts";
 
 /**
  * Every RPC handler the backend serves, one layer per group of `RlOneRpcs`, plus the
@@ -63,4 +64,5 @@ export const RpcHandlers = Layer.mergeAll(
   QueueHandlers,
   SearchHandlers,
   TransportSetupHandlers,
+  TripHandlers,
 ).pipe(Layer.provide(SharedLive), Layer.merge(AuthenticationLive));

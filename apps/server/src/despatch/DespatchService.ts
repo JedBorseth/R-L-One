@@ -1034,6 +1034,10 @@ export class DespatchService extends Context.Service<
                 `.pipe(Effect.orDie);
                 yield* moveLotPrices(locked.id);
               }
+              // A cancelled despatch goes nowhere: it comes off its trip.
+              yield* sql`DELETE FROM trip_stops WHERE despatch_no = ${despatchNo}`.pipe(
+                Effect.orDie,
+              );
               yield* sql`
                 UPDATE despatch_notes
                 SET status = 'cancelled',
@@ -1128,6 +1132,15 @@ export class DespatchService extends Context.Service<
         if (Object.keys(columns).length > 0) {
           yield* sql`
             UPDATE despatch_notes SET ${sql.update(columns)} WHERE despatch_no = ${despatchNo}
+          `.pipe(Effect.orDie);
+        }
+        // Only our own trucks run trips: a despatch moved to a carrier or a pickup comes off a
+        // trip that has not left yet.
+        if (fields.deliveryMethod !== undefined && fields.deliveryMethod !== "own_truck") {
+          yield* sql`
+            DELETE FROM trip_stops ts USING trips t
+            WHERE ts.despatch_no = ${despatchNo} AND t.trip_no = ts.trip_no
+              AND t.status = 'planned'
           `.pipe(Effect.orDie);
         }
         return yield* get(despatchNo).pipe(Effect.orDie);

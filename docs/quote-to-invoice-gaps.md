@@ -32,7 +32,7 @@ Still open:
 - **Waiting on the owner:** QuickBooks (6.1, decision 1), freight (1.7, 6.5), US dollars (6.3),
   stock board reorder rules and reserving board (3.4), tax by
   province, and the behaviour chosen for make-only lines (6.6, to check against OrderlineBOX).
-- **Being built:** trucks, trips and driver mode (5.8, [transport.md](transport.md)).
+- **Being built:** driver mode, after delivery terms, trucks and trips (5.8, [transport.md](transport.md)).
 - **Not built yet:** kit components at conversion (1.4), several pieces on one spec (1.5),
   drop-ship (5.9), returns (5.10), balances and statements (6.7), files on records, a record of
   changes. Cancelling a job still leaves board allocated to it. Quantity changes on
@@ -161,7 +161,7 @@ and proof of delivery.
 | 5.5 | Hurts | A stock receipt cannot be reversed. | Reverse a receipt. New server work. |
 | 5.6 | Hurts | Pallets can only split evenly: 1,000 at 300 a pallet becomes 4 of 250, so labels are wrong. | Enter each pallet's quantity. The server accepts it. |
 | 5.7 | Hurts | After shipping in full, the job can still show as in progress on Production and Planning (seen). | Offer to complete the job when its order ships in full. |
-| 5.8 | Hurts | No delivery planning: no trucks, drivers, loads or pick list. Haulier is free text. | Being built, following rl-erp ([transport.md](transport.md)). Delivery terms on the customer and despatch are done; trucks, trips and driver mode follow. Decision 4 answered. |
+| 5.8 | Hurts | No delivery planning: no trucks, drivers, loads or pick list. Haulier is free text. | Being built, following rl-erp ([transport.md](transport.md)). Delivery terms, trucks and drivers, and trips with the load planner are done; driver mode follows. No pick list yet. Decision 4 answered. |
 | 5.9 | Hurts | Drop-ship from a supplier has to be received into stock we never had, then despatched. | Deliver-to-customer on the PO, and a supplier-shipped despatch. |
 | 5.10 | Hurts | Returned goods are only a tick on the credit note. Stock and the order do not change. | A return that restocks or scraps, and can reopen the line. |
 

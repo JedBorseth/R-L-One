@@ -331,6 +331,16 @@ export const RPC_PERMISSIONS: { readonly [Name in RpcName]: RpcPermission } = {
   setTruckActive: "setup.edit",
   getTransportSettings: "signedIn",
   updateTransportSettings: "setup.edit",
+  // Trips are despatch work: whoever sees despatches sees the trips, whoever edits them plans.
+  getTripBoard: "despatch.view",
+  getTrip: "despatch.view",
+  createTrip: "despatch.edit",
+  updateTrip: "despatch.edit",
+  setTripStops: "despatch.edit",
+  setTripStatus: "despatch.edit",
+  setStopCalled: "despatch.edit",
+  deleteTrip: "despatch.edit",
+  planTrips: "despatch.edit",
   // A signed proof of delivery: the drivers' paperwork, filed by despatch staff.
   uploadProofOfDelivery: "despatch.edit",
   getProofOfDelivery: "despatch.view",

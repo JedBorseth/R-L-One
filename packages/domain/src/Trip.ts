@@ -1,0 +1,254 @@
+import * as Rpc from "effect/rpc/Rpc";
+import * as RpcGroup from "effect/rpc/RpcGroup";
+import * as Schema from "effect/Schema";
+import { Authentication } from "./Auth.ts";
+import {
+  InvalidState,
+  IsoDate,
+  NotFound,
+  PrintedAddress,
+  RowId,
+  ValidationFailed,
+} from "./Common.ts";
+import { DeliveryWindow } from "./Delivery.ts";
+import { GeoPoint } from "./Geo.ts";
+import { TimeOfDay, TransportCode } from "./Transport.ts";
+
+/**
+ * Trips: one truck's run from the plant through ordered stops and back (docs/transport.md,
+ * "Trips"). A stop is a despatch going on our own truck. OrderlineBOX's loads (PCKm028) and
+ * the reference app's routes both do this; RL One numbers trips RT-101 on, as rl-erp does.
+ */
+
+export const TripNo = RowId;
+
+/** "RT-101". */
+export const tripLabel = (tripNo: number): string => `RT-${tripNo}`;
+
+/**
+ * planned: being built; its stops can change. dispatched: the truck has left (locked).
+ * done: back at the plant.
+ */
+export const TripStatus = Schema.Literals(["planned", "dispatched", "done"]);
+export type TripStatus = typeof TripStatus.Type;
+
+export const TRIP_STATUS_LABELS: Record<TripStatus, string> = {
+  planned: "Planned",
+  dispatched: "Out",
+  done: "Done",
+};
+
+/**
+ * A despatch as a stop, on a trip or waiting for one. Staff without `contacts.view` get the
+ * address with its name only, no location, and the notes without phone numbers or emails.
+ */
+export const TripStop = Schema.Struct({
+  despatchNo: RowId,
+  despatchDate: IsoDate,
+  customerCode: Schema.String,
+  customerName: Schema.String,
+  /** Where the goods go: the delivery address, or the account's own. */
+  deliverTo: PrintedAddress,
+  location: Schema.NullOr(GeoPoint),
+  deliveryWindow: DeliveryWindow,
+  callAhead: Schema.Boolean,
+  callAheadNote: Schema.String,
+  deliveryInstructions: Schema.String,
+  /** Pallets on the despatch. */
+  pallets: Schema.Int,
+  /** Floor spots it takes: set by hand on the trip, or its pallet count. */
+  spots: Schema.Int,
+  /** The spots were set by hand. */
+  spotsSet: Schema.Boolean,
+  /** Gross weight in lb; null when the despatch has none recorded. */
+  weightLb: Schema.NullOr(Schema.Number),
+  /** When the customer was called ahead; null until then. */
+  calledAt: Schema.NullOr(Schema.Date),
+});
+export type TripStop = typeof TripStop.Type;
+
+/** A stop on a trip with its estimated times. */
+export const TripStopOnTrip = Schema.Struct({
+  ...TripStop.fields,
+  seq: Schema.Int,
+  /** Estimated arrival, HH:MM; null without a location or the plant's. */
+  arriveAt: Schema.NullOr(Schema.String),
+  /** Estimated road km from the previous stop. */
+  legKm: Schema.NullOr(Schema.Number),
+  /** Minutes the estimate is after the delivery window closes. */
+  lateMinutes: Schema.Int,
+});
+export type TripStopOnTrip = typeof TripStopOnTrip.Type;
+
+export const Trip = Schema.Struct({
+  tripNo: TripNo,
+  tripDate: IsoDate,
+  status: TripStatus,
+  truckCode: Schema.String,
+  truckName: Schema.String,
+  floorSpots: Schema.Int,
+  maxWeightLb: Schema.Number,
+  driverCode: Schema.NullOr(Schema.String),
+  driverName: Schema.NullOr(Schema.String),
+  /** When it leaves the plant, HH:MM; null for the trip settings' first departure. */
+  departAt: Schema.NullOr(TimeOfDay),
+  notes: Schema.String,
+  stops: Schema.Array(TripStopOnTrip),
+  spotsUsed: Schema.Int,
+  weightLb: Schema.Number,
+  /** Stops with no weight recorded, so `weightLb` may be short. */
+  stopsWithoutWeight: Schema.Int,
+  /** Estimates from the trip settings; null until the plant is on the map. */
+  estimate: Schema.NullOr(
+    Schema.Struct({
+      leavesAt: Schema.String,
+      backAt: Schema.String,
+      totalKm: Schema.Number,
+      /** Stops that will miss their window. */
+      lateStops: Schema.Int,
+    }),
+  ),
+  dispatchedAt: Schema.NullOr(Schema.Date),
+  doneAt: Schema.NullOr(Schema.Date),
+});
+export type Trip = typeof Trip.Type;
+
+/** One day: its trips and the own-truck despatches of that date on none. */
+export const TripBoard = Schema.Struct({
+  date: IsoDate,
+  trips: Schema.Array(Trip),
+  waiting: Schema.Array(TripStop),
+});
+export type TripBoard = typeof TripBoard.Type;
+
+export const CreateTripPayload = Schema.Struct({
+  tripDate: IsoDate,
+  truckCode: TransportCode,
+  /** Defaults to the truck's usual driver; null for none yet. */
+  driverCode: Schema.optionalKey(Schema.NullOr(TransportCode)),
+  departAt: Schema.optionalKey(Schema.NullOr(TimeOfDay)),
+  notes: Schema.optionalKey(Schema.String.check(Schema.isMaxLength(500))),
+  /** Despatches to put on it, in order. */
+  despatchNos: Schema.optionalKey(Schema.Array(RowId)),
+});
+export type CreateTripPayload = typeof CreateTripPayload.Type;
+
+/** Fields left out stay as they are. Only a planned trip changes. */
+export const UpdateTripPayload = Schema.Struct({
+  tripNo: TripNo,
+  truckCode: Schema.optionalKey(TransportCode),
+  driverCode: Schema.optionalKey(Schema.NullOr(TransportCode)),
+  departAt: Schema.optionalKey(Schema.NullOr(TimeOfDay)),
+  notes: Schema.optionalKey(Schema.String.check(Schema.isMaxLength(500))),
+});
+export type UpdateTripPayload = typeof UpdateTripPayload.Type;
+
+export const TripStopInput = Schema.Struct({
+  despatchNo: RowId,
+  /** Floor spots, when not the pallet count. Null or left out uses the pallet count. */
+  spots: Schema.optionalKey(
+    Schema.NullOr(Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 60 }))),
+  ),
+});
+
+/**
+ * The trip's stops in driving order, replacing those it had. Each must be a confirmed
+ * despatch going on our own truck and on no other trip.
+ */
+export const SetTripStopsPayload = Schema.Struct({
+  tripNo: TripNo,
+  stops: Schema.Array(TripStopInput),
+});
+export type SetTripStopsPayload = typeof SetTripStopsPayload.Type;
+
+export const PlanTripsPayload = Schema.Struct({
+  date: IsoDate,
+  /** The trucks to plan with; default every active truck. */
+  truckCodes: Schema.optionalKey(Schema.Array(TransportCode).check(Schema.isMinLength(1))),
+  /**
+   * Replace the day's planned trips with the plan. Trips already out or done stay, and their
+   * trucks start again when they are back. Default false: only show the plan.
+   */
+  apply: Schema.optionalKey(Schema.Boolean),
+});
+export type PlanTripsPayload = typeof PlanTripsPayload.Type;
+
+export const NotPlannedReason = Schema.Literals(["no_location", "too_big"]);
+export type NotPlannedReason = typeof NotPlannedReason.Type;
+
+export const NOT_PLANNED_LABELS: Record<NotPlannedReason, string> = {
+  no_location: "Not on the map",
+  too_big: "Too big for any truck",
+};
+
+export const TripPlanResult = Schema.Struct({
+  trips: Schema.Array(
+    Schema.Struct({
+      truckCode: Schema.String,
+      truckName: Schema.String,
+      departAt: TimeOfDay,
+      backAt: Schema.String,
+      totalKm: Schema.Number,
+      spots: Schema.Int,
+      weightLb: Schema.Number,
+      despatchNos: Schema.Array(RowId),
+      /** The trip made from it when the plan was applied. */
+      tripNo: Schema.NullOr(TripNo),
+    }),
+  ),
+  notPlanned: Schema.Array(Schema.Struct({ despatchNo: RowId, reason: NotPlannedReason })),
+});
+export type TripPlanResult = typeof TripPlanResult.Type;
+
+export class TripRpcs extends RpcGroup.make(
+  Rpc.make("getTripBoard", {
+    payload: { date: IsoDate },
+    success: TripBoard,
+  }),
+  Rpc.make("getTrip", {
+    payload: { tripNo: TripNo },
+    success: Trip,
+    error: NotFound,
+  }),
+  Rpc.make("createTrip", {
+    payload: CreateTripPayload,
+    success: Trip,
+    error: Schema.Union([NotFound, InvalidState, ValidationFailed]),
+  }),
+  Rpc.make("updateTrip", {
+    payload: UpdateTripPayload,
+    success: Trip,
+    error: Schema.Union([NotFound, InvalidState, ValidationFailed]),
+  }),
+  Rpc.make("setTripStops", {
+    payload: SetTripStopsPayload,
+    success: Trip,
+    error: Schema.Union([NotFound, InvalidState, ValidationFailed]),
+  }),
+  /** planned → dispatched → done; dispatched back to planned to change it. */
+  Rpc.make("setTripStatus", {
+    payload: { tripNo: TripNo, status: TripStatus },
+    success: Trip,
+    error: Schema.Union([NotFound, InvalidState]),
+  }),
+  /** The call-ahead tick: the customer was rung (or not, to undo). */
+  Rpc.make("setStopCalled", {
+    payload: { tripNo: TripNo, despatchNo: RowId, called: Schema.Boolean },
+    success: Trip,
+    error: NotFound,
+  }),
+  /** Only a planned trip; its despatches wait for another. */
+  Rpc.make("deleteTrip", {
+    payload: { tripNo: TripNo },
+    error: Schema.Union([NotFound, InvalidState]),
+  }),
+  /**
+   * Plan the day: the waiting despatches and those on planned trips, packed into the fewest
+   * trips by floor spots and weight, morning stops first, each trip in driving order.
+   */
+  Rpc.make("planTrips", {
+    payload: PlanTripsPayload,
+    success: TripPlanResult,
+    error: ValidationFailed,
+  }),
+).middleware(Authentication) {}

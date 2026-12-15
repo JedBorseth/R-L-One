@@ -90,6 +90,7 @@ import { Route as StaffSuppliersIndexRouteImport } from './routes/_staff/supplie
 import { Route as StaffSuppliersCodeRouteImport } from './routes/_staff/suppliers/$code'
 import { Route as StaffToolingDiesRouteImport } from './routes/_staff/tooling/dies'
 import { Route as StaffToolingPlatesRouteImport } from './routes/_staff/tooling/plates'
+import { Route as StaffTripsIndexRouteImport } from './routes/_staff/trips/index'
 import { Route as ApiAuthSplatRouteImport } from './routes/api/auth/$'
 import { Route as ApiTestSignInRouteImport } from './routes/api/test/sign-in'
 import { Route as StaffDespatchesDespatchNoPrintRouteImport } from './routes/_staff/despatches/$despatchNo_.print'
@@ -526,6 +527,11 @@ const StaffToolingPlatesRoute = StaffToolingPlatesRouteImport.update({
   path: '/tooling/plates',
   getParentRoute: () => StaffRoute,
 } as any)
+const StaffTripsIndexRoute = StaffTripsIndexRouteImport.update({
+  id: '/trips/',
+  path: '/trips/',
+  getParentRoute: () => StaffRoute,
+} as any)
 const ApiAuthSplatRoute = ApiAuthSplatRouteImport.update({
   id: '/api/auth/$',
   path: '/api/auth/$',
@@ -701,6 +707,7 @@ export interface FileRoutesByFullPath {
   '/specs/': typeof StaffSpecsIndexRoute
   '/stock/': typeof StaffStockIndexRoute
   '/suppliers/': typeof StaffSuppliersIndexRoute
+  '/trips/': typeof StaffTripsIndexRoute
   '/despatches/$despatchNo/print': typeof StaffDespatchesDespatchNoPrintRoute
   '/invoices/$invoiceNo/print': typeof StaffInvoicesInvoiceNoPrintRoute
   '/orders/$orderNo/acknowledgement': typeof StaffOrdersOrderNoAcknowledgementRoute
@@ -799,6 +806,7 @@ export interface FileRoutesByTo {
   '/specs': typeof StaffSpecsIndexRoute
   '/stock': typeof StaffStockIndexRoute
   '/suppliers': typeof StaffSuppliersIndexRoute
+  '/trips': typeof StaffTripsIndexRoute
   '/despatches/$despatchNo/print': typeof StaffDespatchesDespatchNoPrintRoute
   '/invoices/$invoiceNo/print': typeof StaffInvoicesInvoiceNoPrintRoute
   '/orders/$orderNo/acknowledgement': typeof StaffOrdersOrderNoAcknowledgementRoute
@@ -899,6 +907,7 @@ export interface FileRoutesById {
   '/_staff/specs/': typeof StaffSpecsIndexRoute
   '/_staff/stock/': typeof StaffStockIndexRoute
   '/_staff/suppliers/': typeof StaffSuppliersIndexRoute
+  '/_staff/trips/': typeof StaffTripsIndexRoute
   '/_staff/despatches/$despatchNo_/print': typeof StaffDespatchesDespatchNoPrintRoute
   '/_staff/invoices/$invoiceNo_/print': typeof StaffInvoicesInvoiceNoPrintRoute
   '/_staff/orders/$orderNo_/acknowledgement': typeof StaffOrdersOrderNoAcknowledgementRoute
@@ -999,6 +1008,7 @@ export interface FileRouteTypes {
     | '/specs/'
     | '/stock/'
     | '/suppliers/'
+    | '/trips/'
     | '/despatches/$despatchNo/print'
     | '/invoices/$invoiceNo/print'
     | '/orders/$orderNo/acknowledgement'
@@ -1097,6 +1107,7 @@ export interface FileRouteTypes {
     | '/specs'
     | '/stock'
     | '/suppliers'
+    | '/trips'
     | '/despatches/$despatchNo/print'
     | '/invoices/$invoiceNo/print'
     | '/orders/$orderNo/acknowledgement'
@@ -1196,6 +1207,7 @@ export interface FileRouteTypes {
     | '/_staff/specs/'
     | '/_staff/stock/'
     | '/_staff/suppliers/'
+    | '/_staff/trips/'
     | '/_staff/despatches/$despatchNo_/print'
     | '/_staff/invoices/$invoiceNo_/print'
     | '/_staff/orders/$orderNo_/acknowledgement'
@@ -1790,6 +1802,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof StaffToolingPlatesRouteImport
       parentRoute: typeof StaffRoute
     }
+    '/_staff/trips/': {
+      id: '/_staff/trips/'
+      path: '/trips'
+      fullPath: '/trips/'
+      preLoaderRoute: typeof StaffTripsIndexRouteImport
+      parentRoute: typeof StaffRoute
+    }
     '/api/auth/$': {
       id: '/api/auth/$'
       path: '/api/auth/$'
@@ -1983,6 +2002,7 @@ interface StaffRouteChildren {
   StaffSpecsIndexRoute: typeof StaffSpecsIndexRoute
   StaffStockIndexRoute: typeof StaffStockIndexRoute
   StaffSuppliersIndexRoute: typeof StaffSuppliersIndexRoute
+  StaffTripsIndexRoute: typeof StaffTripsIndexRoute
   StaffDespatchesDespatchNoPrintRoute: typeof StaffDespatchesDespatchNoPrintRoute
   StaffInvoicesInvoiceNoPrintRoute: typeof StaffInvoicesInvoiceNoPrintRoute
   StaffOrdersOrderNoAcknowledgementRoute: typeof StaffOrdersOrderNoAcknowledgementRoute
@@ -2083,6 +2103,7 @@ const StaffRouteChildren: StaffRouteChildren = {
   StaffSpecsIndexRoute: StaffSpecsIndexRoute,
   StaffStockIndexRoute: StaffStockIndexRoute,
   StaffSuppliersIndexRoute: StaffSuppliersIndexRoute,
+  StaffTripsIndexRoute: StaffTripsIndexRoute,
   StaffDespatchesDespatchNoPrintRoute: StaffDespatchesDespatchNoPrintRoute,
   StaffInvoicesInvoiceNoPrintRoute: StaffInvoicesInvoiceNoPrintRoute,
   StaffOrdersOrderNoAcknowledgementRoute:

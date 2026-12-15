@@ -357,6 +357,21 @@ Old programs: `PCKt004`, `PCKt009`, `SOPe017`, `SOPe018`, `PCKm012`, `PCKe013`, 
 | `getTransportSettings` | The plant's location and how trips are timed. |
 | `updateTransportSettings` | Change them. |
 
+**Trips** (`TripRpcs`, [transport.md](transport.md)). Reading needs `despatch.view`, changing
+`despatch.edit`; without `contacts.view` a stop shows its address by name only and no location.
+
+| RPC | What it does |
+| --- | --- |
+| `getTripBoard` | One day: its trips, with load and estimated times, and the own-truck despatches waiting for one. |
+| `getTrip` | One trip with its stops in order. |
+| `createTrip` | A trip on a truck, with the truck's usual driver unless another is given, and stops if given. |
+| `updateTrip` | Change a planned trip's truck, driver, departure time or notes. |
+| `setTripStops` | A planned trip's stops in driving order, with floor spots set by hand; replaces the stops it had. |
+| `setTripStatus` | Planned, out (dispatched) or done; out goes back to planned to change it. |
+| `setStopCalled` | The call-ahead tick on a stop. |
+| `deleteTrip` | Delete a planned trip; its despatches wait for another. |
+| `planTrips` | The day packed into the fewest trips by floor spots and weight, morning stops first; applied, it replaces the day's planned trips. |
+
 ### Quoting: `QuoteRpcs`
 
 Costing worksheets per quote type, priced by the engine in `packages/domain/src/quoting`

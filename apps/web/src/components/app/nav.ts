@@ -33,6 +33,7 @@ import {
   PackageSearchIcon,
   ReceiptIcon,
   ReceiptTextIcon,
+  RouteIcon,
   RulerIcon,
   ScissorsIcon,
   SendIcon,
@@ -304,6 +305,13 @@ export const navSections: ReadonlyArray<NavSection> = [
         requires: "despatch.view",
         icon: SendIcon,
         keywords: ["bill of lading"],
+      },
+      {
+        title: "Trips",
+        to: "/trips",
+        requires: "despatch.view",
+        icon: RouteIcon,
+        keywords: ["delivery", "routes", "loads", "trucks", "drivers", "load planner"],
       },
       {
         title: "Invoices",

@@ -12,7 +12,7 @@ It is built in four stages, each its own pull request:
 1. **Delivery terms** on the customer and the despatch. Done.
 2. **Trucks and drivers** as setup records. Done.
 3. **Trips** with ordered stops built from despatches, a load check, Google Maps links, then
-   the load planner.
+   the load planner. Done.
 4. **Driver mode** on a phone: stops, signature, receiver, exception and photo, offline.
 
 ## Delivery terms
@@ -69,6 +69,56 @@ pasting a Google Maps link (the pin in a place link wins over the map's centre) 
 lines times the road factor, labelled "estimated". `packages/domain/src/Geo.ts` parses
 locations and builds Google Maps directions links: one stop, or a whole trip split into legs
 of at most nine waypoints.
+
+## Trips
+
+Despatch and invoicing > Trips (`/trips`) shows one day at a time: the day's trips, and the
+despatches of that date going on our own truck that are on none ("Waiting for a trip").
+Anyone with `despatch.view` sees it; `despatch.edit` builds trips.
+
+- **A trip** is numbered RT-101 on and has a truck, a driver (the truck's usual one unless
+  changed), when it leaves (the trip settings' first departure unless set) and notes. Its
+  stops are despatches, in driving order. A despatch is on one trip at most; a cancelled
+  despatch, or one moved to a carrier or pickup while its trip is planned, comes off it.
+- **The load check** adds up the stops' floor spots and gross weight against the truck's,
+  and shows the trip red when it is over. A stop takes one floor spot per pallet on the
+  despatch (at least one); the count can be set by hand on the trip, for a 48×96 sheet pallet
+  that takes two. A despatch with no gross weight counts as none, and the trip says how many
+  stops have no weight.
+- **Estimates.** With the plant on the map, each stop gets an estimated arrival from the trip
+  settings, the trip its return time and kilometres, and a stop that will miss its delivery
+  window shows how late. A stop whose ship-to is not on the map is off the clock.
+- **Google Maps.** The trip opens in Google Maps from the plant through its stops and back,
+  in legs of at most nine waypoints. A stop not on the map goes by its address.
+- **Status.** Planned: its truck, driver and stops can change. Out (`dispatched`): the truck
+  has left and the trip is locked; it goes back to planned to change it. Done: back at the
+  plant. A trip with no stops can't leave, and only a planned trip can be deleted.
+- **Call ahead.** A stop whose despatch says to call ahead has a tick for when the customer
+  was rung.
+
+**Plan the day** packs the day's waiting despatches and those on planned trips into the
+fewest trips, the way rl-erp's planner does (`packages/domain/src/TripPlanner.ts`):
+
+1. Stops not on the map, or bigger than every truck, are left out and listed.
+2. Many packings are tried: biggest first, and every rotation of the stops by their bearing
+   from the plant, packed one trip after another and first-fit. Trip *k* goes on truck *k*
+   modulo the trucks running, within its floor spots and weight.
+3. Of the packings with the fewest trips, the one with the fewest morning stops (a window
+   ending by noon) beyond the first round of trips wins, then the least time on the road
+   (lateness counting 40 times over) for a day of up to 18 stops, or the least distance for
+   a bigger one. Morning stops left on later trips are swapped into the first ones where
+   they fit.
+4. Each trip's stops are ordered by nearest neighbour from the plant, morning stops first,
+   then improved by reversing runs of stops (2-opt) and moving single stops, against the
+   clock.
+5. A truck's next trip leaves when its last one is back plus the reload time; a truck already
+   out that day starts when that trip is back.
+
+The dialog shows the plan first, and which trucks run (all active ones unless some are left
+out). Using it replaces the day's planned trips; trips already out or done stay.
+
+Code: `packages/domain/src/Trip.ts` (contract), `TripPlanner.ts` (clock and planner),
+`apps/server/src/transport/TripService.ts`, `apps/web/src/routes/_staff/trips/index.tsx`.
 
 ## Decisions still open
 

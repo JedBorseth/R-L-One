@@ -1,0 +1,384 @@
+import { useAtomSet } from "@effect/atom-react";
+import {
+  deliveryWindowLabel,
+  type GeoPoint,
+  type MapStop,
+  mapsRouteUrls,
+  type Trip,
+  type TripStatus,
+  type TripStop,
+  tripLabel,
+} from "@rl-one/domain";
+import * as Exit from "effect/Exit";
+import {
+  ArrowDownIcon,
+  ArrowUpIcon,
+  MapIcon,
+  PencilIcon,
+  PhoneIcon,
+  Trash2Icon,
+  TriangleAlertIcon,
+  XIcon,
+} from "lucide-react";
+import type { ReactNode } from "react";
+import { toast } from "sonner";
+import { DespatchLink } from "@/components/links";
+import { StatusBadge } from "@/components/status-badge";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
+import { Input } from "@/components/ui/input";
+import { describeExit } from "@/lib/errors";
+import { formatPlace, qty } from "@/lib/format";
+import { cn } from "@/lib/utils";
+import {
+  deleteTripMutation,
+  setStopCalledMutation,
+  setTripStatusMutation,
+  setTripStopsMutation,
+  tripsKey,
+} from "@/rpc/trips";
+
+/** Where Google Maps should go for a stop: its pin, else its address. */
+export const mapStop = (stop: TripStop): MapStop | null =>
+  stop.location ??
+  ([...stop.deliverTo.lines, ...formatPlace(stop.deliverTo)].join(", ").trim() || null);
+
+/** The town a stop is in, for a one-line summary. */
+export const stopPlace = (stop: TripStop) => formatPlace(stop.deliverTo)[0] ?? "";
+
+/** What a stop is: who, where, when, how big. */
+export function StopSummary({
+  stop,
+  extra,
+}: {
+  readonly stop: TripStop;
+  readonly extra?: ReactNode;
+}) {
+  const shipTo = stop.deliverTo.name !== stop.customerName ? stop.deliverTo.name : "";
+  return (
+    <div className="min-w-0 flex-1">
+      <p className="truncate font-medium">
+        {stop.customerName}
+        {shipTo && <span className="text-muted-foreground font-normal"> · {shipTo}</span>}
+      </p>
+      <p className="text-muted-foreground flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs">
+        <DespatchLink despatchNo={stop.despatchNo} />
+        {stopPlace(stop) && <span>{stopPlace(stop)}</span>}
+        {stop.deliveryWindow !== "any" && <span>{deliveryWindowLabel(stop.deliveryWindow)}</span>}
+        <span className="tabular">
+          {stop.spots} spot{stop.spots === 1 ? "" : "s"}
+        </span>
+        <span className="tabular">
+          {stop.weightLb === null ? "no weight" : `${qty(stop.weightLb)} lb`}
+        </span>
+        {!stop.location && (
+          <span className="text-warning-foreground inline-flex items-center gap-1">
+            <TriangleAlertIcon className="size-3" />
+            Not on the map
+          </span>
+        )}
+        {extra}
+      </p>
+    </div>
+  );
+}
+
+/** Used against what the truck takes; red when over. */
+function LoadMeter({
+  label,
+  used,
+  of,
+  unit,
+}: {
+  readonly label: string;
+  readonly used: number;
+  readonly of: number;
+  readonly unit: string;
+}) {
+  const over = used > of;
+  const pct = Math.min(100, of > 0 ? (used / of) * 100 : 0);
+  return (
+    <div className="min-w-0 flex-1">
+      <div className="flex justify-between gap-2 text-xs">
+        <span className="text-muted-foreground">{label}</span>
+        <span className={cn("tabular", over && "text-destructive font-medium")}>
+          {qty(used)} / {qty(of)} {unit}
+          {over && " · over"}
+        </span>
+      </div>
+      <div className="bg-muted mt-1 h-1.5 overflow-hidden rounded-full" aria-hidden>
+        <div
+          className={cn("h-full rounded-full", over ? "bg-destructive" : "bg-primary")}
+          style={{ width: `${pct}%` }}
+        />
+      </div>
+    </div>
+  );
+}
+
+const NEXT: Record<TripStatus, ReadonlyArray<{ status: TripStatus; label: string }>> = {
+  planned: [{ status: "dispatched", label: "Send out" }],
+  dispatched: [
+    { status: "done", label: "Mark done" },
+    { status: "planned", label: "Back to planned" },
+  ],
+  done: [{ status: "dispatched", label: "Reopen" }],
+};
+
+export function TripCard({
+  trip,
+  plant,
+  canEdit,
+  onEdit,
+}: {
+  readonly trip: Trip;
+  readonly plant: GeoPoint | null;
+  readonly canEdit: boolean;
+  readonly onEdit: () => void;
+}) {
+  const setStops = useAtomSet(setTripStopsMutation, { mode: "promiseExit" });
+  const setStatus = useAtomSet(setTripStatusMutation, { mode: "promiseExit" });
+  const setCalled = useAtomSet(setStopCalledMutation, { mode: "promiseExit" });
+  const remove = useAtomSet(deleteTripMutation, { mode: "promiseExit" });
+  const label = tripLabel(trip.tripNo);
+  const editable = canEdit && trip.status === "planned";
+
+  const report = (exit: Exit.Exit<unknown, unknown>, done?: string) => {
+    if (Exit.isSuccess(exit)) {
+      if (done) toast.success(done);
+    } else toast.error(describeExit(exit) ?? "Could not change the trip");
+  };
+
+  const saveStops = async (stops: ReadonlyArray<{ despatchNo: number; spots?: number | null }>) =>
+    report(
+      await setStops({
+        payload: { tripNo: trip.tripNo, stops },
+        reactivityKeys: [tripsKey],
+      }),
+    );
+
+  const keep = (s: TripStop) => ({ despatchNo: s.despatchNo });
+  const move = (from: number, to: number) => {
+    const next = trip.stops.slice();
+    const [moved] = next.splice(from, 1);
+    next.splice(to, 0, moved!);
+    void saveStops(next.map(keep));
+  };
+
+  const route = plant
+    ? mapsRouteUrls([
+        plant,
+        ...trip.stops.map(mapStop).filter((s): s is MapStop => s !== null),
+        plant,
+      ])
+    : [];
+
+  return (
+    <article
+      aria-label={label}
+      className="bg-card text-card-foreground shadow-card flex min-w-0 flex-col gap-3 rounded-xl p-4"
+    >
+      <header className="flex flex-wrap items-start justify-between gap-2">
+        <div className="min-w-0">
+          <h2 className="flex flex-wrap items-center gap-2 font-semibold">
+            <span className="font-mono">{label}</span>
+            <span className="truncate">{trip.truckName}</span>
+            <StatusBadge status={trip.status} kind="trip" />
+          </h2>
+          <p className="text-muted-foreground text-sm">
+            {trip.driverName ?? "No driver yet"}
+            {trip.estimate && (
+              <span className="tabular">
+                {" "}
+                · {trip.estimate.leavesAt}–{trip.estimate.backAt} · about{" "}
+                {qty(trip.estimate.totalKm)} km
+              </span>
+            )}
+          </p>
+          {trip.notes && <p className="text-muted-foreground text-xs">{trip.notes}</p>}
+        </div>
+        {editable && (
+          <Button variant="ghost" size="sm" aria-label={`Edit ${label}`} onClick={onEdit}>
+            <PencilIcon />
+            Edit
+          </Button>
+        )}
+      </header>
+
+      <div className="flex flex-wrap gap-4">
+        <LoadMeter label="Floor spots" used={trip.spotsUsed} of={trip.floorSpots} unit="" />
+        <LoadMeter label="Weight" used={trip.weightLb} of={trip.maxWeightLb} unit="lb" />
+      </div>
+      {trip.stopsWithoutWeight > 0 && (
+        <p className="text-muted-foreground text-xs">
+          {trip.stopsWithoutWeight} stop{trip.stopsWithoutWeight === 1 ? " has" : "s have"} no
+          weight recorded.
+        </p>
+      )}
+      {trip.estimate && trip.estimate.lateStops > 0 && (
+        <p className="text-destructive text-xs">
+          {trip.estimate.lateStops} stop{trip.estimate.lateStops === 1 ? "" : "s"} may miss
+          {trip.estimate.lateStops === 1 ? " its" : " their"} delivery window.
+        </p>
+      )}
+
+      {trip.stops.length === 0 ? (
+        <p className="text-muted-foreground text-sm">No stops yet.</p>
+      ) : (
+        <ol className="divide-y">
+          {trip.stops.map((stop, i) => (
+            <li key={stop.despatchNo} className="flex flex-wrap items-start gap-3 py-2">
+              <span className="bg-muted flex size-6 shrink-0 items-center justify-center rounded-full text-xs font-medium">
+                {stop.seq}
+              </span>
+              <StopSummary
+                stop={stop}
+                extra={
+                  <>
+                    {stop.arriveAt && <span className="tabular">ETA {stop.arriveAt}</span>}
+                    {stop.lateMinutes > 0 && (
+                      <Badge variant="destructive">{stop.lateMinutes} min late</Badge>
+                    )}
+                  </>
+                }
+              />
+              <div className="flex flex-wrap items-center gap-1">
+                {stop.callAhead && (
+                  // biome-ignore lint/a11y/noLabelWithoutControl: the checkbox is inside
+                  <label
+                    className="flex items-center gap-1.5 text-xs"
+                    title={stop.callAheadNote || "Phone before arriving"}
+                  >
+                    <Checkbox
+                      checked={stop.calledAt !== null}
+                      disabled={!canEdit}
+                      aria-label={`Called ahead for despatch ${stop.despatchNo}`}
+                      onCheckedChange={async (checked) =>
+                        report(
+                          await setCalled({
+                            payload: {
+                              tripNo: trip.tripNo,
+                              despatchNo: stop.despatchNo,
+                              called: checked === true,
+                            },
+                            reactivityKeys: [tripsKey],
+                          }),
+                        )
+                      }
+                    />
+                    <PhoneIcon className="size-3" />
+                    Call ahead
+                  </label>
+                )}
+                {editable && (
+                  <>
+                    <Input
+                      type="number"
+                      min={1}
+                      max={60}
+                      className="h-8 w-16"
+                      aria-label={`Spots for despatch ${stop.despatchNo}`}
+                      defaultValue={stop.spots}
+                      key={`${stop.despatchNo}-${stop.spots}`}
+                      onBlur={(e) => {
+                        const spots = Number(e.currentTarget.value);
+                        if (!Number.isInteger(spots) || spots < 1 || spots > 60) return;
+                        if (spots === stop.spots) return;
+                        void saveStops(
+                          trip.stops.map((s) =>
+                            s.despatchNo === stop.despatchNo
+                              ? {
+                                  despatchNo: s.despatchNo,
+                                  spots: spots === stop.pallets ? null : spots,
+                                }
+                              : keep(s),
+                          ),
+                        );
+                      }}
+                    />
+                    <Button
+                      variant="ghost"
+                      size="icon"
+                      className="size-8"
+                      aria-label={`Move despatch ${stop.despatchNo} up`}
+                      disabled={i === 0}
+                      onClick={() => move(i, i - 1)}
+                    >
+                      <ArrowUpIcon />
+                    </Button>
+                    <Button
+                      variant="ghost"
+                      size="icon"
+                      className="size-8"
+                      aria-label={`Move despatch ${stop.despatchNo} down`}
+                      disabled={i === trip.stops.length - 1}
+                      onClick={() => move(i, i + 1)}
+                    >
+                      <ArrowDownIcon />
+                    </Button>
+                    <Button
+                      variant="ghost"
+                      size="icon"
+                      className="size-8"
+                      aria-label={`Take despatch ${stop.despatchNo} off ${label}`}
+                      onClick={() => void saveStops(trip.stops.filter((_, j) => j !== i).map(keep))}
+                    >
+                      <XIcon />
+                    </Button>
+                  </>
+                )}
+              </div>
+            </li>
+          ))}
+        </ol>
+      )}
+
+      <footer className="flex flex-wrap items-center gap-2">
+        {route.map((url, i) => (
+          <Button key={url} variant="outline" size="sm" asChild>
+            <a href={url} target="_blank" rel="noreferrer">
+              <MapIcon />
+              {route.length === 1 ? "Open in Google Maps" : `Google Maps, leg ${i + 1}`}
+            </a>
+          </Button>
+        ))}
+        {canEdit &&
+          NEXT[trip.status].map((n) => (
+            <Button
+              key={n.status}
+              size="sm"
+              variant={n.status === "planned" ? "ghost" : "default"}
+              onClick={async () =>
+                report(
+                  await setStatus({
+                    payload: { tripNo: trip.tripNo, status: n.status },
+                    reactivityKeys: [tripsKey],
+                  }),
+                  `${label}: ${n.label.toLowerCase()}`,
+                )
+              }
+            >
+              {n.label}
+            </Button>
+          ))}
+        {editable && (
+          <Button
+            size="sm"
+            variant="ghost"
+            aria-label={`Delete ${label}`}
+            onClick={async () =>
+              report(
+                await remove({ payload: { tripNo: trip.tripNo }, reactivityKeys: [tripsKey] }),
+                `${label} deleted`,
+              )
+            }
+          >
+            <Trash2Icon />
+            Delete
+          </Button>
+        )}
+      </footer>
+    </article>
+  );
+}
