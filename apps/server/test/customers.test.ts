@@ -443,6 +443,7 @@ layer(testLayer(CustomerHandlers))("customer RPCs", (it) => {
       const first = yield* client.createDeliveryAddress({
         customerCode: code,
         name: "Warehouse",
+        shortName: "Dock",
         addressLines: ["2 Dock Road"],
         isDefault: true,
         deliveryCode,
@@ -455,6 +456,10 @@ layer(testLayer(CustomerHandlers))("customer RPCs", (it) => {
       });
       expect([first.number, second.number]).toEqual([1, 2]);
       expect(first.deliveryCode).toBe(deliveryCode);
+      // OrderlineBOX's short name; an address without one has "".
+      expect([first.shortName, second.shortName]).toEqual(["Dock", ""]);
+      const renamed = yield* client.updateDeliveryAddress({ id: second.id, shortName: "Plant 2" });
+      expect(renamed.shortName).toBe("Plant 2");
 
       const listed = yield* client.listDeliveryAddresses({ customerCode: code });
       expect(listed.map((a) => [a.number, a.isDefault])).toEqual([

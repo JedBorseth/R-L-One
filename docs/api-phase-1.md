@@ -54,14 +54,17 @@ The small code tables (reps, areas, classifications, sectors, enquiry sources, l
 reasons, outcomes, delivery codes, zones, CRM task types, units, pallet types, currencies, tax
 codes, operation codes, cost centres, outside processes, reasons, operators, warehouses,
 locations, standard PO notes, charge types) in one table keyed by `(kind, code)`, with typed
-attributes per kind (unit `perValue`, tax `ratePct`, classification margin range, delivery
-code price).
+attributes per kind (unit type and `perValue`, tax `ratePct`, classification margin range and
+nominal, delivery code and zone price with a checked unit, pallet weight, default warehouse and
+cost centre, cost centre costing and budgets, operation code flags, outside process expense
+codes).
 
 | RPC | What |
 | --- | --- |
 | `listReferenceCodes` | Codes of one kind (active only unless asked). |
 | `upsertReferenceCode` | Add or change a code and its attributes. |
 | `setReferenceCodeActive` | Retire or restore a code (codes are never deleted). |
+| `listOutsideProcessContracts`, `upsertOutsideProcessContract`, `deleteOutsideProcessContract` | Which suppliers do an outside process, at what cost per unit, which is preferred, and any blanket PO (OrderlineBOX `WIPm007l`). |
 | `listNumberSequences`, `setNumberSequence` | See and raise the next document numbers (to continue OrderlineBOX's series at cut-over; never lowered). |
 
 ### Customers, prospects and CRM: `CustomerRpcs`
@@ -517,6 +520,8 @@ Who may use RL One and what they may do. Every RPC needs `users.manage`, except
 | `setStaffRoles` | Replace a user's roles. Refuses removing your own admin role or the last active admin. |
 | `setStaffDisabled` | Disable a user (ending their sessions) or re-enable them. Refuses disabling yourself or the last active admin. |
 | `listAccessAudit` | Every grant, revoke, disable and enable, newest first, optionally for one user. |
+| `getStaffPreferences`, `setStaffPreferences` | A user's preferences (default stock location, sales coordinator, print immediately) and restricted access hours. Refuses restricting your own hours. |
+| `getMyPreferences` | The signed-in user's own preferences, for the screens that use them. |
 
 ## Left for later
 

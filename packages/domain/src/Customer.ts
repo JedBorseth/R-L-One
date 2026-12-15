@@ -354,6 +354,8 @@ export class DeliveryAddress extends Schema.Class<DeliveryAddress>("DeliveryAddr
   customerCode: CustomerCode,
   number: Schema.Int,
   name: Schema.String,
+  /** What pickers show to tell the customer's addresses apart (OrderlineBOX `shortname`); "" for none. */
+  shortName: Schema.String,
   addressLines: AddressLines(4),
   ...AddressPlace,
   postcode: Schema.String,
@@ -372,6 +374,7 @@ export class DeliveryAddress extends Schema.Class<DeliveryAddress>("DeliveryAddr
 
 const DeliveryAddressFields = {
   name: Schema.optionalKey(Schema.String),
+  shortName: Schema.optionalKey(Schema.String),
   addressLines: Schema.optionalKey(AddressLines(4)),
   ...AddressPlaceInput,
   postcode: Schema.optionalKey(Schema.String),

@@ -185,6 +185,22 @@ export const importReferenceCodes = Effect.fn("OrderlineImport.referenceCodes")(
       );
     }
   }
+  // OrderlineBOX's default-warehouse and default-cost-centre flags are not in the snapshot:
+  // where a kind has active codes but no default, the first one becomes it, as Setup › Codes
+  // keeps it (migration 20261230010000_setup_codes_and_users.sql).
+  yield* run.sql`
+    UPDATE reference_codes r
+    SET attributes = r.attributes || '{"isDefault": true}', updated_at = now()
+    FROM (
+      SELECT DISTINCT ON (kind) kind, code FROM reference_codes
+      WHERE kind IN ('warehouse', 'cost_centre') AND active
+      ORDER BY kind, sort_order, code
+    ) first
+    WHERE r.kind = first.kind AND r.code = first.code
+      AND NOT EXISTS (SELECT 1 FROM reference_codes d
+                      WHERE d.kind = first.kind AND d.active
+                        AND d.attributes @> '{"isDefault": true}')
+  `.pipe(Effect.orDie);
   // CRM task types are an enquiry of their own.
   for (const row of listRows(
     run.snapshot,

@@ -4,6 +4,7 @@ import {
   ReferenceCode,
   type ReferenceCodeKind,
   referenceAttributesSchema,
+  singleDefaultKinds,
   ValidationFailed,
 } from "@rl-one/domain";
 import * as Context from "effect/Context";
@@ -14,6 +15,24 @@ import * as SqlClient from "effect/sql/SqlClient";
 
 const decodeCodes = Schema.decodeUnknownEffect(Schema.Array(ReferenceCode));
 const decodeSequences = Schema.decodeUnknownEffect(Schema.Array(NumberSequence));
+
+/** The words a single-default kind's messages use. */
+const kindNoun: Partial<Record<ReferenceCodeKind, string>> = {
+  warehouse: "warehouse",
+  cost_centre: "cost centre",
+};
+
+/** Code-valued attributes checked against the active codes of another kind. */
+const codeAttributes: Partial<
+  Record<
+    ReferenceCodeKind,
+    ReadonlyArray<readonly [key: string, kind: ReferenceCodeKind, noun: string]>
+  >
+> = {
+  delivery_code: [["priceUnit", "unit", "unit"]],
+  zone: [["priceUnit", "unit", "unit"]],
+  cost_centre: [["locationCode", "location", "stock location"]],
+};
 
 /** List paging: `limit` defaults to 100 and is capped at 500. */
 const pageOf = (input: { readonly limit?: number; readonly offset?: number }) => ({
@@ -76,6 +95,21 @@ export class ReferenceRepo extends Context.Service<
           Effect.orDie,
         );
 
+      /**
+       * A single-default kind with active codes but no default gets one: the first active code
+       * by sort order. Run after any change that could leave it without.
+       */
+      const keepADefault = (kind: ReferenceCodeKind) =>
+        sql`
+          UPDATE reference_codes
+          SET attributes = attributes || '{"isDefault": true}', updated_at = now()
+          WHERE kind = ${kind}
+            AND code = (SELECT code FROM reference_codes
+                        WHERE kind = ${kind} AND active ORDER BY sort_order, code LIMIT 1)
+            AND NOT EXISTS (SELECT 1 FROM reference_codes
+                            WHERE kind = ${kind} AND active AND attributes @> '{"isDefault": true}')
+        `.pipe(Effect.orDie);
+
       const list = Effect.fn("ReferenceRepo.list")(function* (input: ListReferenceCodesInput) {
         const { limit, offset } = pageOf(input);
         return yield* sql`
@@ -108,7 +142,39 @@ export class ReferenceRepo extends Context.Service<
                 }),
             ),
           );
-          const json = JSON.stringify(checked);
+          const values: Record<string, unknown> = { ...(checked as object) };
+          for (const [key, kind, noun] of codeAttributes[input.kind] ?? []) {
+            const value = values[key];
+            if (typeof value !== "string") continue;
+            const found = yield* sql`
+              SELECT 1 AS ok FROM reference_codes WHERE kind = ${kind} AND code = ${value} AND active
+            `.pipe(Effect.orDie);
+            if (found.length === 0) {
+              return yield* new ValidationFailed({
+                message: `${value} is not an active ${noun} code.`,
+              });
+            }
+          }
+          const singleDefault = singleDefaultKinds.includes(input.kind);
+          const wasDefault =
+            singleDefault &&
+            (existing[0]?.attributes as { isDefault?: unknown } | undefined)?.isDefault === true;
+          // Only `isDefault: true` is stored, so the unique index can see it.
+          if (singleDefault && values.isDefault !== true) delete values.isDefault;
+          if (wasDefault && values.isDefault !== true) {
+            const noun = kindNoun[input.kind];
+            return yield* new ValidationFailed({
+              message: `${input.code} is the default ${noun}: make another ${noun} the default instead.`,
+            });
+          }
+          if (values.isDefault === true) {
+            yield* sql`
+              UPDATE reference_codes
+              SET attributes = attributes - 'isDefault', updated_at = now()
+              WHERE kind = ${input.kind} AND code <> ${input.code} AND attributes ? 'isDefault'
+            `.pipe(Effect.orDie);
+          }
+          const json = JSON.stringify(values);
           if (existing.length === 0) {
             yield* sql`
               INSERT INTO reference_codes (kind, code, description, attributes, sort_order)
@@ -125,25 +191,33 @@ export class ReferenceRepo extends Context.Service<
               WHERE kind = ${input.kind} AND code = ${input.code}
             `.pipe(Effect.orDie);
           }
+          if (singleDefault) yield* keepADefault(input.kind);
           return (yield* find(input.kind, input.code))!;
         },
         sql.withTransaction,
         Effect.catchTag("SqlError", Effect.die),
       );
 
-      const setActive = Effect.fn("ReferenceRepo.setActive")(function* (
-        kind: ReferenceCodeKind,
-        code: string,
-        active: boolean,
-      ) {
-        yield* sql`
-          UPDATE reference_codes SET active = ${active}, updated_at = now()
-          WHERE kind = ${kind} AND code = ${code}
-        `.pipe(Effect.orDie);
-        const row = yield* find(kind, code);
-        if (!row) return yield* new NotFound({ entity: "ReferenceCode", key: `${kind}/${code}` });
-        return row;
-      });
+      const setActive = Effect.fn("ReferenceRepo.setActive")(
+        function* (kind: ReferenceCodeKind, code: string, active: boolean) {
+          // A retired code can't stay the default: the flag moves to the next active code.
+          yield* sql`
+            UPDATE reference_codes
+            SET active = ${active},
+                attributes = CASE WHEN ${active} THEN attributes ELSE attributes - 'isDefault' END,
+                updated_at = now()
+            WHERE kind = ${kind} AND code = ${code}
+          `.pipe(Effect.orDie);
+          if (singleDefaultKinds.includes(kind)) yield* keepADefault(kind);
+          const row = yield* find(kind, code);
+          if (!row) {
+            return yield* new NotFound({ entity: "ReferenceCode", key: `${kind}/${code}` });
+          }
+          return row;
+        },
+        sql.withTransaction,
+        Effect.catchTag("SqlError", Effect.die),
+      );
 
       const listSequences = sql`
         SELECT name, next_value AS "nextValue", max_value AS "maxValue"

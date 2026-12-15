@@ -54,7 +54,7 @@ export class DeliveryAddressRepo extends Context.Service<
       const customers = yield* CustomerRepo;
 
       const select = sql`
-        SELECT id, customer_code AS "customerCode", number, name, address_lines AS "addressLines",
+        SELECT id, customer_code AS "customerCode", number, name, short_name AS "shortName", address_lines AS "addressLines",
                city, region, country, postcode, phone, is_default AS "isDefault", trade_delivery AS "tradeDelivery",
                delivery_restrictions AS "deliveryRestrictions", delivery_code AS "deliveryCode",
                zone_code AS "zoneCode", tax_code AS "taxCode", active,

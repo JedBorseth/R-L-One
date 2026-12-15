@@ -4,7 +4,7 @@ import * as Effect from "effect/Effect";
 import { RpcTest } from "effect/rpc";
 import * as SqlClient from "effect/sql/SqlClient";
 import { ReferenceHandlers } from "../src/reference/handlers.ts";
-import { as, asRoles, testLayer, testUser, zz } from "./support.ts";
+import { as, asRoles, fixtures, rolledBack, testLayer, testUser, zz } from "./support.ts";
 
 /** Every message along an error's `cause` chain, for checking a database exception. */
 const causeMessages = (error: unknown): string => {
@@ -120,6 +120,263 @@ layer(testLayer(ReferenceHandlers))("reference RPCs", (it) => {
     }),
   );
 
+  it.effect("types the set-up codes' attributes", () =>
+    Effect.gen(function* () {
+      const client = yield* RpcTest.makeClient(ReferenceRpcs);
+      const location = yield* fixtures.referenceCode("location", zz("L"));
+
+      const classification = yield* client.upsertReferenceCode({
+        kind: "classification",
+        code: zz("K"),
+        attributes: { marginFromPct: 20, marginToPct: 40, nominal: "4000" },
+      });
+      expect(classification.attributes).toEqual({
+        marginFromPct: 20,
+        marginToPct: 40,
+        nominal: "4000",
+      });
+      const volume = yield* client.upsertReferenceCode({
+        kind: "unit",
+        code: zz("V"),
+        attributes: { unitType: "volume", perValue: 1 },
+      });
+      expect(volume.attributes.unitType).toBe("volume");
+      const pcent = yield* client.upsertReferenceCode({
+        kind: "unit",
+        code: zz("P"),
+        attributes: { unitType: "pcent", perValue: 100 },
+      });
+      expect(pcent.attributes.unitType).toBe("pcent");
+      const pallet = yield* client.upsertReferenceCode({
+        kind: "pallet_type",
+        code: zz("PT"),
+        attributes: { weightKg: 18.5 },
+      });
+      expect(pallet.attributes).toEqual({ weightKg: 18.5 });
+      const operation = yield* client.upsertReferenceCode({
+        kind: "operation_code",
+        code: zz("OP"),
+        attributes: { manualTime: true, multiOp: false, outsideProcess: true },
+      });
+      expect(operation.attributes).toEqual({
+        manualTime: true,
+        multiOp: false,
+        outsideProcess: true,
+      });
+      const process = yield* client.upsertReferenceCode({
+        kind: "outside_process",
+        code: zz("X"),
+        attributes: { expenseCodes: ["5100", "5110"] },
+      });
+      expect(process.attributes).toEqual({ expenseCodes: ["5100", "5110"] });
+      const costCentre = yield* rolledBack(
+        Effect.gen(function* () {
+          const inner = yield* RpcTest.makeClient(ReferenceRpcs);
+          return yield* inner.upsertReferenceCode({
+            kind: "cost_centre",
+            code: zz("CC"),
+            attributes: {
+              locationCode: location,
+              materialPct: 10,
+              overheadPct: 15,
+              subcontractPct: 5,
+              dailyOrderBudget: 25000,
+              dailyDespatchBudget: 20000,
+            },
+          });
+        }),
+      );
+      expect(costCentre.attributes).toMatchObject({ locationCode: location, materialPct: 10 });
+
+      const failures = yield* Effect.all(
+        [
+          client.upsertReferenceCode({
+            kind: "pallet_type",
+            code: zz("PT"),
+            attributes: { weightKg: -1 },
+          }),
+          client.upsertReferenceCode({
+            kind: "pallet_type",
+            code: zz("PT"),
+            attributes: { weight: 10 },
+          }),
+          client.upsertReferenceCode({
+            kind: "operation_code",
+            code: zz("OP"),
+            attributes: { passwordRequired: true },
+          }),
+          client.upsertReferenceCode({
+            kind: "outside_process",
+            code: zz("X"),
+            attributes: { expenseCodes: ["1", "2", "3", "4"] },
+          }),
+          client.upsertReferenceCode({
+            kind: "classification",
+            code: zz("K"),
+            attributes: { marginFromPct: 20, marginToPct: 40, nominal: "  " },
+          }),
+          client.upsertReferenceCode({
+            kind: "cost_centre",
+            code: zz("CC"),
+            attributes: { locationCode: "ZZNOWHERE" },
+          }),
+          // The price unit must be a unit code (OrderlineBOX's ValidateUnit).
+          client.upsertReferenceCode({
+            kind: "delivery_code",
+            code: zz("D"),
+            attributes: { price: 10, priceUnit: "ZZNOUNIT" },
+          }),
+          client.upsertReferenceCode({
+            kind: "zone",
+            code: zz("Z"),
+            attributes: { price: 10, priceUnit: "ZZNOUNIT" },
+          }),
+        ].map(Effect.flip),
+      );
+      expect(failures.map((e) => e._tag)).toEqual(Array(8).fill("ValidationFailed"));
+      expect(failures[6]?.message).toContain("not an active unit");
+    }),
+  );
+
+  it.effect("keeps exactly one default warehouse", () =>
+    rolledBack(
+      Effect.gen(function* () {
+        const client = yield* RpcTest.makeClient(ReferenceRpcs);
+        const sql = yield* SqlClient.SqlClient;
+        // Start from no warehouses, as a new database would.
+        yield* sql`UPDATE reference_codes SET active = false, attributes = '{}'
+                   WHERE kind = 'warehouse'`;
+        const defaults = () =>
+          client
+            .listReferenceCodes({ kind: "warehouse", limit: 500 })
+            .pipe(
+              Effect.map((codes) =>
+                codes.filter((c) => c.attributes.isDefault === true).map((c) => c.code),
+              ),
+            );
+        const [first, second] = [zz("W"), zz("W")];
+
+        // The first warehouse becomes the default by itself.
+        yield* client.upsertReferenceCode({ kind: "warehouse", code: first });
+        expect(yield* defaults()).toEqual([first]);
+        yield* client.upsertReferenceCode({ kind: "warehouse", code: second, attributes: {} });
+        expect(yield* defaults()).toEqual([first]);
+
+        // Marking another moves the flag.
+        yield* client.upsertReferenceCode({
+          kind: "warehouse",
+          code: second,
+          attributes: { isDefault: true },
+        });
+        expect(yield* defaults()).toEqual([second]);
+
+        // The default can't just be unmarked: another must be marked instead.
+        const unmarked = yield* client
+          .upsertReferenceCode({ kind: "warehouse", code: second, attributes: {} })
+          .pipe(Effect.flip);
+        expect(unmarked.message).toContain("make another warehouse the default");
+
+        // Retiring the default moves it to the next active warehouse.
+        yield* client.setReferenceCodeActive({ kind: "warehouse", code: second, active: false });
+        expect(yield* defaults()).toEqual([first]);
+        yield* client.setReferenceCodeActive({ kind: "warehouse", code: second, active: true });
+        expect(yield* defaults()).toEqual([first]);
+
+        // The database refuses a second default however it is written.
+        const twice = yield* sql`
+          UPDATE reference_codes SET attributes = '{"isDefault": true}'
+          WHERE kind = 'warehouse' AND code = ${second}
+        `.pipe(Effect.flip);
+        expect(causeMessages(twice)).toContain("reference_codes_one_default_idx");
+      }),
+    ),
+  );
+
+  it.effect("keeps supplier contracts per outside process", () =>
+    Effect.gen(function* () {
+      const client = yield* RpcTest.makeClient(ReferenceRpcs);
+      const process = yield* fixtures.referenceCode("outside_process", zz("X"));
+      const [one, two] = [yield* fixtures.supplier(), yield* fixtures.supplier()];
+
+      const first = yield* client.upsertOutsideProcessContract({
+        processCode: process,
+        supplierCode: one,
+        cost: 0.12,
+        preferred: true,
+        blanketPo: " ZZ-BL1 ",
+      });
+      expect(first).toMatchObject({
+        processCode: process,
+        supplierCode: one,
+        cost: 0.12,
+        unitCode: "EAC",
+        preferred: true,
+        blanketPo: "ZZ-BL1",
+        currencyCode: "CAD",
+      });
+      yield* client.upsertOutsideProcessContract({
+        processCode: process,
+        supplierCode: two,
+        cost: 95,
+        unitCode: "THO",
+        preferred: true,
+      });
+      const listed = yield* client.listOutsideProcessContracts({ processCode: process });
+      // Marking the second preferred cleared the first; preferred comes first.
+      expect(listed.map((c) => [c.supplierCode, c.preferred])).toEqual([
+        [two, true],
+        [one, false],
+      ]);
+
+      // A change that leaves out `preferred` and `blanketPo` keeps them.
+      const repriced = yield* client.upsertOutsideProcessContract({
+        processCode: process,
+        supplierCode: one,
+        cost: 0.15,
+      });
+      expect(repriced).toMatchObject({ cost: 0.15, preferred: false, blanketPo: "ZZ-BL1" });
+
+      const costs = yield* client
+        .listOutsideProcessContracts({ processCode: process })
+        .pipe(asRoles(["sales"]));
+      expect(costs.map((c) => c.cost)).toEqual([null, null]);
+
+      const refused = yield* Effect.all(
+        [
+          client.upsertOutsideProcessContract({
+            processCode: zz("NOPE"),
+            supplierCode: one,
+            cost: 1,
+          }),
+          client.upsertOutsideProcessContract({
+            processCode: process,
+            supplierCode: "ZZNOSUPP",
+            cost: 1,
+          }),
+          client.upsertOutsideProcessContract({
+            processCode: process,
+            supplierCode: one,
+            cost: 1,
+            unitCode: "ZZNOUNIT",
+          }),
+        ].map(Effect.flip),
+      );
+      expect(refused.map((e) => [e._tag, "field" in e ? e.field : ""])).toEqual([
+        ["UnknownReference", "processCode"],
+        ["UnknownReference", "supplierCode"],
+        ["UnknownReference", "unitCode"],
+      ]);
+
+      yield* client.deleteOutsideProcessContract({ processCode: process, supplierCode: one });
+      const left = yield* client.listOutsideProcessContracts({ processCode: process });
+      expect(left.map((c) => c.supplierCode)).toEqual([two]);
+      const missing = yield* client
+        .deleteOutsideProcessContract({ processCode: process, supplierCode: one })
+        .pipe(Effect.flip);
+      expect(missing._tag).toBe("NotFound");
+    }),
+  );
+
   it.effect("lists the number sequences and only raises them", () =>
     Effect.gen(function* () {
       const sql = yield* SqlClient.SqlClient;
@@ -224,6 +481,23 @@ layer(testLayer(ReferenceHandlers))("reference RPCs", (it) => {
       const all = yield* client.listReferenceCodes({ kind: "delivery_code", limit: 500 });
       expect(find(all, delivery)).toEqual({ price: 45, priceUnit: "EAC" });
 
+      // A cost centre's costing percentages are costs.
+      const costCentre = yield* rolledBack(
+        Effect.gen(function* () {
+          const inner = yield* RpcTest.makeClient(ReferenceRpcs);
+          yield* inner.upsertReferenceCode({
+            kind: "cost_centre",
+            code: zz("CC"),
+            attributes: { materialPct: 10, dailyOrderBudget: 5000 },
+          });
+          return yield* inner
+            .listReferenceCodes({ kind: "cost_centre", limit: 500 })
+            .pipe(asRoles(["sales"]));
+        }),
+      );
+      expect(costCentre.every((c) => !("materialPct" in c.attributes))).toBe(true);
+      expect(costCentre.some((c) => c.attributes.dailyOrderBudget === 5000)).toBe(true);
+
       const refused = yield* client
         .upsertReferenceCode({ kind: "rep", code: zz("R") })
         .pipe(asRoles(["readonly"]), Effect.flip);
@@ -233,5 +507,5 @@ layer(testLayer(ReferenceHandlers))("reference RPCs", (it) => {
 });
 
 describe("schema", () => {
-  it("has every reference RPC", () => expect(ReferenceRpcs.requests.size).toBe(5));
+  it("has every reference RPC", () => expect(ReferenceRpcs.requests.size).toBe(8));
 });

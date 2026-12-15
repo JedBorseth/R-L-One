@@ -225,7 +225,7 @@ export function ReportActions<T>({
         <DownloadIcon />
         Download CSV
       </Button>
-      <PrintButton disabled={!rows} />
+      <PrintButton disabled={!rows} printOnOpen={false} />
     </>
   );
 }

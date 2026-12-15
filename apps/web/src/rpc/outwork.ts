@@ -20,6 +20,16 @@ export const outsideProcessesAtom = RlOneClient.query(
   { reactivityKeys: [keys.referenceCodes] },
 );
 
+/** Who does each outside process, at what cost (Setup › Code tables › Outside processes). */
+export const contractsKey = "outsideProcessContracts";
+export const outsideProcessContractsAtom = RlOneClient.query(
+  "listOutsideProcessContracts",
+  {},
+  { reactivityKeys: [contractsKey] },
+);
+export const upsertContractAtom = RlOneClient.mutation("upsertOutsideProcessContract");
+export const deleteContractAtom = RlOneClient.mutation("deleteOutsideProcessContract");
+
 export const raiseOutworkOrderAtom = RlOneClient.mutation("raiseOutworkOrder");
 export const raiseLineOrderAtom = RlOneClient.mutation("raiseLineOrder");
 export const recordOutworkSendAtom = RlOneClient.mutation("recordOutworkSend");

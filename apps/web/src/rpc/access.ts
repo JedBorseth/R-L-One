@@ -19,5 +19,15 @@ export const accessAuditAtom = RlOneClient.query(
   { reactivityKeys: [staffKey] },
 );
 
+/** The signed-in user's own preferences (print at once, default location, ...). */
+export const myPreferencesAtom = RlOneClient.query("getMyPreferences", undefined, {
+  reactivityKeys: [staffKey],
+  timeToLive: "5 minutes",
+});
+
+export const staffPreferencesAtom = (userId: string) =>
+  RlOneClient.query("getStaffPreferences", { userId }, { reactivityKeys: [staffKey] });
+
+export const setStaffPreferencesMutation = RlOneClient.mutation("setStaffPreferences");
 export const setStaffRolesMutation = RlOneClient.mutation("setStaffRoles");
 export const setStaffDisabledMutation = RlOneClient.mutation("setStaffDisabled");

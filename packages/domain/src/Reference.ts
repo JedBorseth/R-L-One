@@ -2,7 +2,16 @@ import * as Rpc from "effect/rpc/Rpc";
 import * as RpcGroup from "effect/rpc/RpcGroup";
 import * as Schema from "effect/Schema";
 import { Authentication } from "./Auth.ts";
-import { Code, NonNegative, NotFound, Paging, PositiveInt, ValidationFailed } from "./Common.ts";
+import {
+  AccountCode,
+  Code,
+  NonNegative,
+  NotFound,
+  Paging,
+  PositiveInt,
+  UnknownReference,
+  ValidationFailed,
+} from "./Common.ts";
 import { referenceCodeKinds } from "./literals.ts";
 
 /**
@@ -16,7 +25,8 @@ export type ReferenceCodeKind = typeof ReferenceCodeKind.Type;
 
 /** A unit of sale or purchase: what it measures and how many it prices per (THO = 1000). */
 export const UnitAttributes = Schema.Struct({
-  unitType: Schema.Literals(["quantity", "measure", "weight", "pallet"]),
+  /** What it measures. `pcent` is a percentage (of a price or quantity), as OrderlineBOX has it. */
+  unitType: Schema.Literals(["quantity", "measure", "weight", "volume", "pallet", "pcent"]),
   /** Quantity one price covers: 1 each, 100, 1000. 0 = a lot price for the whole line. */
   perValue: NonNegative,
 });
@@ -51,16 +61,77 @@ export const TaxCodeAttributes = Schema.Struct({
 );
 export type TaxCodeAttributes = typeof TaxCodeAttributes.Type;
 
-/** A customer classification with its target margin range. */
+/** Free text, trimmed and not blank: a ledger account or other code typed by hand. */
+const TrimmedText = Schema.Trimmed.check(Schema.isNonEmpty());
+
+/**
+ * A customer classification with its target margin range and the nominal (ledger) code its
+ * sales post to. The nominal is free text: the ledger lives in QuickBooks, so RL One has no
+ * chart of accounts to pick it from (docs/orderline-departures.md, "Supplier buyers, nominal
+ * codes and order addresses").
+ */
 export const ClassificationAttributes = Schema.Struct({
   marginFromPct: Schema.Number,
   marginToPct: Schema.Number,
+  nominal: Schema.optionalKey(TrimmedText),
 });
+
+/** A pallet type and what an empty one weighs, in kilograms. */
+export const PalletTypeAttributes = Schema.Struct({
+  weightKg: Schema.optionalKey(NonNegative),
+});
+
+/**
+ * A warehouse. Exactly one active warehouse is the default (`isDefault`); marking another
+ * moves the flag, and the server never leaves the warehouses without one.
+ */
+export const WarehouseAttributes = Schema.Struct({
+  isDefault: Schema.optionalKey(Schema.Boolean),
+});
+
+/**
+ * A cost centre: its default stock location, the costing percentages OrderlineBOX keeps on it
+ * (material, overhead and subcontract uplifts), its daily order-intake and despatch budgets
+ * (CAD), and whether it is the default cost centre (one at most, as for warehouses).
+ */
+export const CostCentreAttributes = Schema.Struct({
+  isDefault: Schema.optionalKey(Schema.Boolean),
+  /** A `location` code; checked against the active stock locations. */
+  locationCode: Schema.optionalKey(Code),
+  materialPct: Schema.optionalKey(NonNegative),
+  overheadPct: Schema.optionalKey(NonNegative),
+  subcontractPct: Schema.optionalKey(NonNegative),
+  dailyOrderBudget: Schema.optionalKey(NonNegative),
+  dailyDespatchBudget: Schema.optionalKey(NonNegative),
+});
+
+/**
+ * An operation code's flags: its time is entered by hand rather than timed (`manualTime`),
+ * several can be booked at once (`multiOp`), it is done by a supplier (`outsideProcess`).
+ * OrderlineBOX's "password required" flag is not kept: RL One has no screen passwords
+ * (docs/orderline-departures.md, "Fixed roles, not security groups").
+ */
+export const OperationCodeAttributes = Schema.Struct({
+  manualTime: Schema.optionalKey(Schema.Boolean),
+  multiOp: Schema.optionalKey(Schema.Boolean),
+  outsideProcess: Schema.optionalKey(Schema.Boolean),
+});
+
+/**
+ * An outside process: up to three expense (nominal) codes its purchases post to. Which
+ * suppliers do it, at what cost, are its contracts (`listOutsideProcessContracts`).
+ */
+export const OutsideProcessAttributes = Schema.Struct({
+  expenseCodes: Schema.optionalKey(Schema.Array(TrimmedText).check(Schema.isMaxLength(3))),
+});
+
+/** The kinds where exactly one active code is the default (`isDefault`). */
+export const singleDefaultKinds: ReadonlyArray<ReferenceCodeKind> = ["warehouse", "cost_centre"];
 
 /** A delivery code or transport zone with its delivery price per unit. */
 export const DeliveryPriceAttributes = Schema.Struct({
   price: Schema.optionalKey(NonNegative),
-  /** Unit code the price is per (e.g. "PAL"). */
+  /** Unit code the price is per (e.g. "PAL"); must be an active unit code. */
   priceUnit: Schema.optionalKey(Code),
 });
 
@@ -79,6 +150,16 @@ export const referenceAttributesSchema = (kind: ReferenceCodeKind) => {
     case "delivery_code":
     case "zone":
       return DeliveryPriceAttributes;
+    case "pallet_type":
+      return PalletTypeAttributes;
+    case "warehouse":
+      return WarehouseAttributes;
+    case "cost_centre":
+      return CostCentreAttributes;
+    case "operation_code":
+      return OperationCodeAttributes;
+    case "outside_process":
+      return OutsideProcessAttributes;
     default:
       return LooseAttributes;
   }
@@ -90,7 +171,8 @@ export class ReferenceCode extends Schema.Class<ReferenceCode>("ReferenceCode")(
   description: Schema.String,
   /**
    * Kind-specific values; see `referenceAttributesSchema`. A delivery price is left out for
-   * staff without `prices.view`, and a classification's margins without `costs.view`.
+   * staff without `prices.view`, and a classification's margins and a cost centre's costing
+   * percentages without `costs.view`.
    */
   attributes: LooseAttributes,
   sortOrder: Schema.Int,
@@ -106,6 +188,39 @@ export class NumberSequence extends Schema.Class<NumberSequence>("NumberSequence
   /** The last number the series may hand out, so it never runs into another; null = none. */
   maxValue: Schema.NullOr(PositiveInt),
 }) {}
+
+/**
+ * A supplier who does an outside process, at a cost per unit (OrderlineBOX `WIPm007l`). At
+ * most one supplier per process is preferred. `cost` is null for staff without `costs.view`.
+ */
+export class OutsideProcessContract extends Schema.Class<OutsideProcessContract>(
+  "OutsideProcessContract",
+)({
+  processCode: Code,
+  supplierCode: AccountCode,
+  supplierName: Schema.String,
+  /** Per `unitCode`, in the supplier's currency. */
+  cost: Schema.NullOr(NonNegative),
+  /** The supplier's currency. */
+  currencyCode: Schema.String,
+  unitCode: Code,
+  preferred: Schema.Boolean,
+  /** The supplier's blanket order this work is called off against; "" for none. */
+  blanketPo: Schema.String,
+  updatedAt: Schema.Date,
+}) {}
+
+export const UpsertOutsideProcessContractInput = Schema.Struct({
+  processCode: Code,
+  supplierCode: AccountCode,
+  cost: NonNegative,
+  /** Default each (EAC). */
+  unitCode: Schema.optionalKey(Code),
+  /** Marking a supplier preferred clears the process's other preferred supplier. */
+  preferred: Schema.optionalKey(Schema.Boolean),
+  blanketPo: Schema.optionalKey(Schema.String),
+});
+export type UpsertOutsideProcessContractInput = typeof UpsertOutsideProcessContractInput.Type;
 
 export class ReferenceRpcs extends RpcGroup.make(
   /** Codes of one kind by sort order, active only unless `includeInactive`. */
@@ -137,6 +252,25 @@ export class ReferenceRpcs extends RpcGroup.make(
   Rpc.make("setReferenceCodeActive", {
     payload: { kind: ReferenceCodeKind, code: Code, active: Schema.Boolean },
     success: ReferenceCode,
+    error: NotFound,
+  }),
+  /** The supplier contracts of one outside process, or of all; preferred first. */
+  Rpc.make("listOutsideProcessContracts", {
+    payload: { processCode: Schema.optionalKey(Code) },
+    success: Schema.Array(OutsideProcessContract),
+  }),
+  /**
+   * Add or change a supplier's contract for an outside process. The process, the supplier
+   * and the unit must be active.
+   */
+  Rpc.make("upsertOutsideProcessContract", {
+    payload: UpsertOutsideProcessContractInput,
+    success: OutsideProcessContract,
+    error: Schema.Union([UnknownReference, ValidationFailed]),
+  }),
+  Rpc.make("deleteOutsideProcessContract", {
+    payload: { processCode: Code, supplierCode: AccountCode },
+    success: Schema.Void,
     error: NotFound,
   }),
   Rpc.make("listNumberSequences", {

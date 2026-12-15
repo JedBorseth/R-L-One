@@ -1,5 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { STAFF_STATE } from "./auth.ts";
+import { rpc } from "./print-helpers.ts";
 import { testCode } from "./test-codes.ts";
 
 test.use({ storageState: STAFF_STATE });
@@ -118,4 +119,151 @@ test("sets a classification's margin range and a zone's delivery price", async (
   const zoneRow = page.getByRole("row").filter({ hasText: zone });
   await expect(zoneRow).toContainText("45.00");
   await zoneRow.getByRole("button", { name: "Retire" }).click();
+});
+
+test("sets a pallet's weight, an operation's flags and a classification's nominal", async ({
+  page,
+}) => {
+  const pallet = testCode();
+  await page.goto("/setup/codes?kind=pallet_type");
+  await expect(page.locator('[aria-busy="true"]')).toHaveCount(0);
+  await page.getByLabel("Code", { exact: true }).fill(pallet);
+  await page.getByLabel("Description").fill("ZZ test pallet");
+  await page.getByLabel("Weight (kg)").fill("-2");
+  await page.getByRole("button", { name: "Save" }).click();
+  await expect(page.getByText("Enter the pallet's weight in kg")).toBeVisible();
+  await page.getByLabel("Weight (kg)").fill("22.5");
+  await page.getByRole("button", { name: "Save" }).click();
+  const palletRow = page.getByRole("row").filter({ hasText: pallet });
+  await expect(palletRow).toContainText("22.5 kg");
+  await palletRow.getByRole("button", { name: "Retire" }).click();
+
+  const operation = testCode();
+  await page.goto("/setup/codes?kind=operation_code");
+  await expect(page.locator('[aria-busy="true"]')).toHaveCount(0);
+  await page.getByLabel("Code", { exact: true }).fill(operation);
+  await page.getByLabel("Manual time").check();
+  await page.getByLabel("Outside process").check();
+  await page.getByRole("button", { name: "Save" }).click();
+  const operationRow = page.getByRole("row").filter({ hasText: operation });
+  await expect(operationRow).toContainText("Manual time · Outside process");
+  await operationRow.getByRole("button", { name: "Edit" }).click();
+  await expect(page.getByLabel("Manual time")).toBeChecked();
+  await page.getByLabel("Manual time").uncheck();
+  await page.getByLabel("Multi-op").check();
+  await page.getByRole("button", { name: "Save" }).click();
+  await expect(operationRow).toContainText("Multi-op · Outside process");
+  await operationRow.getByRole("button", { name: "Retire" }).click();
+
+  const classification = testCode();
+  await page.goto("/setup/codes?kind=classification");
+  await expect(page.locator('[aria-busy="true"]')).toHaveCount(0);
+  await page.getByLabel("Code", { exact: true }).fill(classification);
+  await page.getByLabel("Margin from (%)").fill("20");
+  await page.getByLabel("Margin to (%)").fill("40");
+  await page.getByLabel("Nominal code").fill("4010");
+  await page.getByRole("button", { name: "Save" }).click();
+  const classRow = page.getByRole("row").filter({ hasText: classification });
+  await expect(classRow).toContainText("Margin 20% to 40% · Nominal 4010");
+  await classRow.getByRole("button", { name: "Retire" }).click();
+
+  // A unit can measure volume or be a percentage, as in OrderlineBOX.
+  const unit = testCode();
+  await page.goto("/setup/codes?kind=unit");
+  await expect(page.locator('[aria-busy="true"]')).toHaveCount(0);
+  await page.getByLabel("Code", { exact: true }).fill(unit);
+  await page.getByLabel("Measures").click();
+  await page.getByRole("option", { name: "Volume" }).click();
+  await page.getByRole("button", { name: "Save" }).click();
+  const unitRow = page.getByRole("row").filter({ hasText: unit });
+  await expect(unitRow).toContainText("Volume, priced per 1");
+  await unitRow.getByRole("button", { name: "Retire" }).click();
+});
+
+test("keeps one default warehouse and a cost centre's details", async ({ page, request }) => {
+  const [first, second] = [testCode("W"), testCode("W")];
+  await page.goto("/setup/codes?kind=warehouse");
+  await expect(page.locator('[aria-busy="true"]')).toHaveCount(0);
+  for (const code of [first, second]) {
+    await page.getByLabel("Code", { exact: true }).fill(code);
+    await page.getByLabel("Description").fill(`ZZ warehouse ${code}`);
+    await page.getByRole("button", { name: "Save" }).click();
+    await expect(page.getByRole("row").filter({ hasText: code })).toBeVisible();
+  }
+  const firstRow = page.getByRole("row").filter({ hasText: first });
+  const secondRow = page.getByRole("row").filter({ hasText: second });
+  await secondRow.getByRole("button", { name: "Edit" }).click();
+  await page.getByLabel("Default warehouse").check();
+  await page.getByRole("button", { name: "Save" }).click();
+  await expect(secondRow).toContainText("Default");
+  await expect(firstRow).not.toContainText("Default");
+
+  // The default can't be unticked: another warehouse must be made the default.
+  await secondRow.getByRole("button", { name: "Edit" }).click();
+  await page.getByLabel("Default warehouse").uncheck();
+  await page.getByRole("button", { name: "Save" }).click();
+  await expect(page.getByText("make another warehouse the default instead")).toBeVisible();
+  await page.getByRole("button", { name: "Clear" }).click();
+  await firstRow.getByRole("button", { name: "Retire" }).click();
+  await secondRow.getByRole("button", { name: "Retire" }).click();
+
+  const location = testCode("L");
+  await rpc(request, "upsertReferenceCode", {
+    kind: "location",
+    code: location,
+    description: "ZZ test bay",
+  });
+  const centre = testCode("C");
+  await page.goto("/setup/codes?kind=cost_centre");
+  await expect(page.locator('[aria-busy="true"]')).toHaveCount(0);
+  await page.getByLabel("Code", { exact: true }).fill(centre);
+  await page.getByLabel("Description").fill("ZZ test centre");
+  await page.getByLabel("Default stock location").click();
+  await page.getByRole("option", { name: `${location} · ZZ test bay` }).click();
+  await page.getByLabel("Material (%)").fill("12");
+  await page.getByLabel("Daily despatches budget").fill("15000");
+  await page.getByRole("button", { name: "Save" }).click();
+  const centreRow = page.getByRole("row").filter({ hasText: centre });
+  await expect(centreRow).toContainText(`Location ${location}`);
+  await expect(centreRow).toContainText("12% material");
+  await expect(centreRow).toContainText("15,000.00/day");
+  await centreRow.getByRole("button", { name: "Retire" }).click();
+});
+
+test("keeps an outside process's expense codes and the suppliers who do it", async ({
+  page,
+  request,
+}) => {
+  const process = testCode("X");
+  await rpc(request, "upsertReferenceCode", {
+    kind: "outside_process",
+    code: process,
+    description: `ZZ varnish ${process}`,
+  });
+  const supplier = testCode("S");
+  await rpc(request, "createSupplier", { code: supplier, name: `ZZ Varnishers ${supplier}` });
+
+  await page.goto("/setup/codes?kind=outside_process");
+  await expect(page.locator('[aria-busy="true"]')).toHaveCount(0);
+  const processRow = page.getByRole("row").filter({ hasText: process });
+  await processRow.getByRole("button", { name: "Edit" }).click();
+  await page.getByLabel("Expense code 1").fill("5200");
+  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(processRow).toContainText("Expense 5200");
+
+  await page.getByLabel("Process", { exact: true }).click();
+  await page.getByRole("option", { name: `${process} · ZZ varnish ${process}` }).click();
+  await page.getByLabel("Supplier", { exact: true }).click();
+  await page.getByRole("option", { name: `ZZ Varnishers ${supplier} (${supplier})` }).click();
+  await page.getByLabel("Cost", { exact: true }).fill("0.08");
+  await page.getByLabel("Blanket PO").fill("ZZ-B7");
+  await page.getByLabel("Preferred").check();
+  await page.getByRole("button", { name: "Save contract" }).click();
+  const contract = page.getByRole("row").filter({ hasText: `ZZ Varnishers ${supplier}` });
+  await expect(contract).toContainText("0.08 per EAC");
+  await expect(contract).toContainText("ZZ-B7");
+  await expect(contract).toContainText("Preferred");
+
+  await contract.getByRole("button", { name: `Remove ${supplier} from ${process}` }).click();
+  await expect(contract).toHaveCount(0);
 });

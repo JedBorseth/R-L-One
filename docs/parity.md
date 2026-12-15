@@ -15,7 +15,7 @@ staff screen), `e2e` (a browser test), `done` (browser-tested with no gaps left)
 | Has an API | 117 | 73% |
 | Has a screen | 116 | 72% |
 | Browser-tested | 113 | 70% |
-| Done | 33 | 20% |
+| Done | 39 | 24% |
 
 Plans: `phase-1` 115, `later` 44, `open` 2, `wont-build` 31.
 
@@ -27,12 +27,12 @@ Plans: `phase-1` 115, `later` 44, `open` 2, `wont-build` 31.
 | `SLPm010` | Customer Details | `phase-1` | `e2e` | 14 | The customer's balance is not read from accounting, and the credit limit is never checked against it (left for later). |
 | `SLPm001` | Reps / Sales Coordinators | `phase-1` | `done` | 3 |  |
 | `SLPm002` | Areas | `phase-1` | `done` | 3 |  |
-| `PCKm018` | Classification Types | `phase-1` | `e2e` | 3 | The classification nominal code (`nominal`) cannot be stored: ClassificationAttributes holds only marginFromPct/marginToPct, and upsertReferenceCode rejects any other key. |
+| `PCKm018` | Classification Types | `phase-1` | `done` | 3 |  |
 | `SLPm003` | Market Codes | `phase-1` | `done` | 3 |  |
 | `PCKm034` | Sectors | `phase-1` | `done` | 3 |  |
 | `PCKm035` | Enquiry Source | `phase-1` | `done` | 3 |  |
 | `PCKm036` | Lapsed Reason | `phase-1` | `done` | 3 |  |
-| `PCKm015` | Delivery Addresses | `phase-1` | `e2e` | 5 | Delivery addresses have no Short Name (`shortname`, 12) field. |
+| `PCKm015` | Delivery Addresses | `phase-1` | `done` | 5 |  |
 | `PCKm022` | CRM Tasks | `phase-1` | `e2e` | 3 | The task type's Initial Default Task flag (`defaulttask`) is not a typed attribute and drives nothing: no task is raised when a spec is quoted (left for later). |
 | `PCKm029` | Portal Customers | `later` | `e2e` | 4 | Customers have no portal logons: they cannot sign in, see past orders, quotes or invoices, or send order and quote requests (the portal stays later, go-live questionnaire S5). |
 | `PCKe004` | Orders by Customer | `phase-1` | `done` | 9 |  |
@@ -77,10 +77,10 @@ Plans: `phase-1` 115, `later` 44, `open` 2, `wont-build` 31.
 
 | Program | Menu label | Plan | Level | RPCs | Gaps / why |
 | --- | --- | --- | --- | ---: | --- |
-| `WIPm001` | Cost Centres | `phase-1` | `e2e` | 3 | Cost centre fields `location`, `material`, `overhead` and `subcont` codes, `orderbudget`, `despatchesbudget` and the `defaultcc` flag are not modelled: kind cost_centre takes only untyped attributes, which nothing checks or uses. |
+| `WIPm001` | Cost Centres | `phase-1` | `done` | 3 |  |
 | `WIPm002` | Machines / Maintain Machines | `phase-1` | `e2e` | 4 | Panel and chop limits (`min/maxpanel`, `min/maxchop`) and the non-die-cut trims `deckletrim`/`choptrim` are not stored; only the sheet width and length limits are checked.; Alternate machines are worked out (active machines on the same planning resource or with the same operation code that the sheet fits), not kept as a list of up to 5 per machine with board widths (WIPm002a).; Extra crew above a board size (`extraoperators` with `extraoperatorslength/width`) and the start of day (`startdayhrs/mins`) are not stored.; Tooling and order limits `maxtools`, `maxknives`, `maxrevtools`, `minsqm` and `maxordqty` are not stored, and capabilities lack slit-scorer (`slitscorer`) and feed in either flute direction (`flutefeed`).; Saving a machine cannot carry its new standards to spec routes and open works orders, or recost specs (`updatefiles`, `recostspecs`). |
-| `WIPm003` | Operation Codes | `phase-1` | `e2e` | 3 | Operation code flags `manutime` (manual time), `multiop`, `outprocess` (outside process) and `passwordreq` are not modelled: kind operation_code takes only untyped attributes. |
-| `WIPm007` | Outside Process Spec's | `phase-1` | `e2e` | 4 | Supplier contracts per outside process (`suppcode`, `cost`, `stockunit`, `preferred`, `blanket` PO) and the expense codes `expcode1..3` are not stored. |
+| `WIPm003` | Operation Codes | `phase-1` | `e2e` | 3 | The manual-time, multi-op and outside-process flags are kept on the operation code, but shop-floor booking and routing do not act on them yet.; The password-required flag (`passwordreq`) is not kept: RL One has no screen passwords (docs/orderline-departures.md, "Fixed roles, not security groups"). |
+| `WIPm007` | Outside Process Spec's | `phase-1` | `e2e` | 7 | A contract's blanket PO is kept as a reference only: outwork is not called off against it. |
 | `WIPm016` | Production Calendar / Maintain Prod Calendar | `phase-1` | `e2e` | 8 | Calendar days can only be set one at a time: no setting a whole year or date range, and no copying one machine's calendar to every machine (`New`, `UpdateAll`).; A day's class is only closed, normal or catch-up: holidays and short days are told apart by the free-text note alone. |
 | `WIPm019` | Operators / Maintain Operators | `phase-1` | `done` | 7 |  |
 | `WIPm004` | Reasons / Maintain Reasons | `phase-1` | `done` | 3 |  |
@@ -129,10 +129,10 @@ Plans: `phase-1` 115, `later` 44, `open` 2, `wont-build` 31.
 | Program | Menu label | Plan | Level | RPCs | Gaps / why |
 | --- | --- | --- | --- | ---: | --- |
 | `PCKm007` | Stock Board Prices | `phase-1` | `e2e` | 4 | Changing a stock board's sheet price does not recost the material cost of the specs that use that board (`Recost`).; listParts cannot filter to stock-board sizes only (`isStockBoard`), so a board listing mixes in bespoke job board. |
-| `STKm003` | Units | `phase-1` | `e2e` | 3 | A unit's type cannot be Volume or Pcent: `unitType` only allows quantity, measure, weight and pallet. |
-| `PCKm041` | Warehouses | `phase-1` | `e2e` | 3 | The default-warehouse flag (`defaultwarehouse`) is not a typed attribute, and nothing keeps exactly one warehouse as the default (left for later). |
+| `STKm003` | Units | `phase-1` | `done` | 3 |  |
+| `PCKm041` | Warehouses | `phase-1` | `done` | 3 |  |
 | `PCKm021` | Stock Locations | `phase-1` | `done` | 3 |  |
-| `PCKm030` | Pallets | `phase-1` | `e2e` | 3 | A pallet type's weight in kg is not a typed, validated attribute; `pallet_type` codes take free-form attributes. |
+| `PCKm030` | Pallets | `phase-1` | `done` | 3 |  |
 | `PCKp046` | Location Stock | `phase-1` | `e2e` | 4 | Stock is not summed per part per location (physical and allocated by location); only part-wide totals or single pallets are returned.; Pallet rows carry no part description or kind, and listPallets cannot filter finished stock from material stock. |
 | `PCKp048` | Customer Location Stock | `later` | `none` | 0 | Multi-warehouse and customer location stock are left for later (docs/api-phase-1.md, Purchasing and stock). |
 | `PCKp078` | Located Stock | `later` | `none` | 0 | Multi-warehouse and customer location stock are left for later (docs/api-phase-1.md, Purchasing and stock). |
@@ -150,7 +150,7 @@ Plans: `phase-1` 115, `later` 44, `open` 2, `wont-build` 31.
 
 | Program | Menu label | Plan | Level | RPCs | Gaps / why |
 | --- | --- | --- | --- | ---: | --- |
-| `PCKm017` | Delivery Codes | `phase-1` | `e2e` | 3 | The delivery price unit (`priceUnit` attribute) is not checked against the unit codes, though OrderlineBOX's ValidateUnit/SERdsunits does check it, so any well-formed string is accepted.; Delivery-code prices are never charged on a despatch or invoice; they are only stored (left for later). |
+| `PCKm017` | Delivery Codes | `phase-1` | `e2e` | 3 | Delivery-code prices are never charged on a despatch or invoice; they are only stored (left for later). |
 | `PCKm019` | Default Delivery Costs | `later` | `none` | 0 | Despatch charges by delivery code or zone are left for later (docs/api-phase-1.md, Despatch). |
 | `SOPe018` | Despatch History | `phase-1` | `e2e` | 2 | Despatch history can only be listed per note: no line-level list across despatches gives order, customer PO, product, customer reference, due date and despatched quantity per row.; No on-time, early or late (OTIF) result is computed from despatch date against due date, and there is no late-only filter.; History cannot be filtered by box style or to bought-in lines only.; Despatches carry no net or gross weight, so the history cannot be shown by weight instead of value (`valueorweight`). |
 | `SOPe017` | Delivery Requirements | `phase-1` | `e2e` | 2 | Delivery requirements can only be bounded by `dueTo`; `listDespatchableLines` has no due-from date, but the screen filters a from-to range (`fromdue`).; Rows lack the delivery post code, customer reference and pallets required that the screen shows.; There is no order value option (`orderval`): `DespatchableLine` has no price or line value.; Several selected lines cannot be rescheduled to a new due date in one action (`Update` with `RescheduleDate`); `updateOrderLine` changes one line at a time.; No order note can be added from the list, and there is no note flag column (`Note` action).; The 'Despatch Note Not Printed' and 'Despatch Not Confirmed' report types need draft despatch notes (left for later). |
@@ -167,7 +167,7 @@ Plans: `phase-1` 115, `later` 44, `open` 2, `wont-build` 31.
 | `PCKm020` | Delivery Post Codes | `later` | `none` | 0 | Left for later: delivery post codes feed zone pricing, which waits on the freight decision (docs/quote-to-invoice-gaps.md, decision 2). The rest of transport is phase 1 (docs/transport.md). |
 | `PCKm025` | Maintain Drivers | `phase-1` | `done` | 3 |  |
 | `PCKm026` | Maintain Vehicles | `phase-1` | `e2e` | 5 | Registration, vehicle type, height, gross weight, tail lift and rear loading are not kept, so a trip is not checked against a delivery address's restrictions (tail lift, short vehicle).; The pallet configuration (length x width x depth) is one number of floor spots; stacking is not counted. |
-| `PCKm027` | Maintain Zones | `phase-1` | `e2e` | 3 | The zone price unit (`priceUnit` attribute) is not checked against the unit codes (ValidateUnit/SERdsunits).; Zone prices are never charged on a despatch or invoice (left for later). |
+| `PCKm027` | Maintain Zones | `phase-1` | `e2e` | 3 | Zone prices are never charged on a despatch or invoice (left for later). |
 | `PCKe014` | Delivery Schedule | `phase-1` | `e2e` | 1 | No schedule of order lines due between dates with planned/unplanned and stock filters, zone, free stock or where the job is; the board shows despatches already made.; No print or export of the schedule. |
 | `PCKe016` | Delivery Schedule By Day | `phase-1` | `e2e` | 1 | No ten-working-day view with a table per day, late and material flags, or stock cover shown. |
 | `PCKm028` | Delivery Trips | `phase-1` | `e2e` | 12 | No pick list or drop list document prints for a trip.; Trips are listed one day at a time; there is no list of trips across days filtered by status, vehicle or driver.; A trip holds despatches already made at loading: order lines can't be planned onto a trip before they ship, and a trip does not raise its own despatches and invoices (despatch by trip). |
@@ -257,6 +257,6 @@ Plans: `phase-1` 115, `later` 44, `open` 2, `wont-build` 31.
 | --- | --- | --- | --- | ---: | --- |
 | `PCKs014` | Lead Times | `open` | `none` | 0 | Sales and purchase lead times (both 0 at RL) have no home in Phase 1; decide whether RL One needs them, probably as system parameters (PCKs001). |
 | `PCKs001` | Maintain Parameters | `later` | `done` | 2 | System parameters belong with the costing engine, which is left for later (docs/api-phase-1.md, Estimating). Number sequences, which continue OrderlineBOX's document numbers at cut-over, are already in the API. |
-| `UTLm001` | Users | `phase-1` | `e2e` | 5 | Per-user preferences are not kept: default printer and 'view prints immediately', language, default stock location, sales coordinator and maximum search results.; Restricted access hours (a start and end time a user may sign in between) are not supported.; The Authorise POs and Authorise Invoices flags have no RL One equivalent (both approval modules are off in OrderlineBOX). |
+| `UTLm001` | Users | `phase-1` | `e2e` | 8 | The default stock location and sales coordinator preferences are kept, but no screen starts from them yet.; Language, default printer and maximum search results are not kept (left for later): RL One is in English only, and the browser's print dialog picks the printer.; The Authorise POs and Authorise Invoices flags have no RL One equivalent (both approval modules are off in OrderlineBOX). |
 | `UTLm002` | Programs | `phase-1` | `e2e` | 2 | Programs have no attached help document. |
 | `PCKs026` | Spec Pricing Access | `phase-1` | `done` | 5 |  |

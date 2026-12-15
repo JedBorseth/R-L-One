@@ -2,10 +2,12 @@ import { AccessRpcs, CurrentUser } from "@rl-one/domain";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import { AccessRepo } from "./AccessRepo.ts";
+import { PreferencesRepo } from "./PreferencesRepo.ts";
 
 export const AccessHandlers = AccessRpcs.toLayer(
   Effect.gen(function* () {
     const repo = yield* AccessRepo;
+    const preferences = yield* PreferencesRepo;
     return {
       listStaffMembers: () => repo.list,
       listStaffDirectory: () => repo.directory,
@@ -13,6 +15,9 @@ export const AccessHandlers = AccessRpcs.toLayer(
         CurrentUser.use((actor) => repo.setRoles(actor.id, userId, roles)),
       setStaffDisabled: ({ userId, disabled }) =>
         CurrentUser.use((actor) => repo.setDisabled(actor.id, userId, disabled)),
+      getStaffPreferences: ({ userId }) => preferences.get(userId),
+      setStaffPreferences: (input) => CurrentUser.use((actor) => preferences.set(actor.id, input)),
+      getMyPreferences: () => CurrentUser.use((user) => preferences.mine(user.id)),
       listAccessAudit: ({ userId, limit }) =>
         repo.audit({
           ...(userId === undefined ? {} : { userId }),
@@ -20,4 +25,4 @@ export const AccessHandlers = AccessRpcs.toLayer(
         }),
     };
   }),
-).pipe(Layer.provide(AccessRepo.layer));
+).pipe(Layer.provide([AccessRepo.layer, PreferencesRepo.layer]));

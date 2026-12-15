@@ -241,10 +241,8 @@
       "e2e": [
         "apps/e2e/tests/codes.spec.ts"
       ],
-      "gaps": [
-        "The classification nominal code (`nominal`) cannot be stored: ClassificationAttributes holds only marginFromPct/marginToPct, and upsertReferenceCode rejects any other key."
-      ],
-      "notes": "Reference code kind classification (margin range attributes)."
+      "gaps": [],
+      "notes": "Reference code kind classification: margin range and nominal code attributes. The nominal is free text, as a supplier's default nominal is (docs/orderline-departures.md, \"Supplier buyers, nominal codes and order addresses\")."
     },
     "SLPm003": {
       "area": "sales",
@@ -325,10 +323,9 @@
         "apps/e2e/tests/codes.spec.ts"
       ],
       "gaps": [
-        "The delivery price unit (`priceUnit` attribute) is not checked against the unit codes, though OrderlineBOX's ValidateUnit/SERdsunits does check it, so any well-formed string is accepted.",
         "Delivery-code prices are never charged on a despatch or invoice; they are only stored (left for later)."
       ],
-      "notes": "Reference code kind delivery_code (price attributes)."
+      "notes": "Reference code kind delivery_code (price attributes; the price unit must be an active unit code)."
     },
     "PCKm019": {
       "area": "despatch",
@@ -354,15 +351,13 @@
         "apps/web/src/routes/_staff/customers/index.tsx",
         "apps/web/src/routes/_staff/customers/$code.tsx"
       ],
-      "gaps": [
-        "Delivery addresses have no Short Name (`shortname`, 12) field."
-      ],
+      "gaps": [],
       "e2e": [
         "apps/e2e/tests/customers.spec.ts",
         "apps/e2e/tests/deliver-to-prices.spec.ts",
         "apps/e2e/tests/customer-setup.spec.ts"
       ],
-      "notes": "Addresses are added, edited, made default, deactivated and reactivated on the customer's Delivery addresses tab, and added from order entry's Deliver to picker. Every address has a name, which a blind despatch note prints instead of the customer's. Zone and delivery code are stored but not edited on screen (transport and delivery charges are left for later)."
+      "notes": "Addresses are added, edited, made default, deactivated and reactivated on the customer's Delivery addresses tab, and added from order entry's Deliver to picker. Every address has a name, which a blind despatch note prints instead of the customer's. Zone and delivery code are stored but not edited on screen (transport and delivery charges are left for later). An address can have a short name, which the Deliver to picker shows in place of its name."
     },
     "POPm004": {
       "area": "purchasing",
@@ -405,10 +400,8 @@
       "e2e": [
         "apps/e2e/tests/codes.spec.ts"
       ],
-      "gaps": [
-        "Cost centre fields `location`, `material`, `overhead` and `subcont` codes, `orderbudget`, `despatchesbudget` and the `defaultcc` flag are not modelled: kind cost_centre takes only untyped attributes, which nothing checks or uses."
-      ],
-      "notes": "Reference code kind cost_centre."
+      "gaps": [],
+      "notes": "Reference code kind cost_centre: default stock location (checked against the stock locations), material/overhead/subcontract percentages (costs, hidden without costs.view), daily order-intake and despatch budgets, and the default flag (one default kept, as for warehouses). Nothing reads the budgets or percentages yet; all are 0 at RL."
     },
     "WIPm002": {
       "area": "production",
@@ -449,9 +442,10 @@
         "apps/e2e/tests/codes.spec.ts"
       ],
       "gaps": [
-        "Operation code flags `manutime` (manual time), `multiop`, `outprocess` (outside process) and `passwordreq` are not modelled: kind operation_code takes only untyped attributes."
+        "The manual-time, multi-op and outside-process flags are kept on the operation code, but shop-floor booking and routing do not act on them yet.",
+        "The password-required flag (`passwordreq`) is not kept: RL One has no screen passwords (docs/orderline-departures.md, \"Fixed roles, not security groups\")."
       ],
-      "notes": "Reference code kind operation_code."
+      "notes": "Reference code kind operation_code, with typed flags manualTime, multiOp and outsideProcess."
     },
     "WIPm007": {
       "area": "production",
@@ -460,7 +454,10 @@
         "listReferenceCodes",
         "upsertReferenceCode",
         "setReferenceCodeActive",
-        "listOutwork"
+        "listOutwork",
+        "listOutsideProcessContracts",
+        "upsertOutsideProcessContract",
+        "deleteOutsideProcessContract"
       ],
       "screens": [
         "apps/web/src/routes/_staff/setup/codes.tsx"
@@ -470,9 +467,9 @@
         "apps/e2e/tests/outwork.spec.ts"
       ],
       "gaps": [
-        "Supplier contracts per outside process (`suppcode`, `cost`, `stockunit`, `preferred`, `blanket` PO) and the expense codes `expcode1..3` are not stored."
+        "A contract's blanket PO is kept as a reference only: outwork is not called off against it."
       ],
-      "notes": "Reference code kind outside_process. A route step names one of these codes when a supplier does it; its PO is raised from the job (docs/orderline-departures.md, \"Outwork\")."
+      "notes": "Reference code kind outside_process, with up to three expense codes. Supplier contracts (supplier, cost per unit, preferred, blanket PO) are kept per process on Setup › Code tables › Outside processes; the preferred contract fills in the supplier, unit and price of a new outwork PO. A route step names one of these codes when a supplier does it; its PO is raised from the job (docs/orderline-departures.md, \"Outwork\")."
     },
     "PCKm022": {
       "area": "sales",
@@ -537,10 +534,8 @@
       "e2e": [
         "apps/e2e/tests/codes.spec.ts"
       ],
-      "gaps": [
-        "A unit's type cannot be Volume or Pcent: `unitType` only allows quantity, measure, weight and pallet."
-      ],
-      "notes": "Reference code kind unit."
+      "gaps": [],
+      "notes": "Reference code kind unit; types quantity, measure, weight, volume, pallet and pcent."
     },
     "PCKm029": {
       "area": "sales",
@@ -578,10 +573,8 @@
       "e2e": [
         "apps/e2e/tests/codes.spec.ts"
       ],
-      "gaps": [
-        "The default-warehouse flag (`defaultwarehouse`) is not a typed attribute, and nothing keeps exactly one warehouse as the default (left for later)."
-      ],
-      "notes": "Reference code kind warehouse."
+      "gaps": [],
+      "notes": "Reference code kind warehouse, with an isDefault flag: exactly one active warehouse is the default (marking another moves it, retiring it moves it to the next, a unique index refuses two)."
     },
     "PCKm021": {
       "area": "stock",
@@ -613,10 +606,8 @@
       "e2e": [
         "apps/e2e/tests/codes.spec.ts"
       ],
-      "gaps": [
-        "A pallet type's weight in kg is not a typed, validated attribute; `pallet_type` codes take free-form attributes."
-      ],
-      "notes": "Reference code kind pallet_type."
+      "gaps": [],
+      "notes": "Reference code kind pallet_type, with the empty pallet's weight in kg (weightKg). Despatch weights do not add it yet."
     },
     "WIPm019": {
       "area": "production",
@@ -2624,10 +2615,9 @@
         "apps/e2e/tests/codes.spec.ts"
       ],
       "gaps": [
-        "The zone price unit (`priceUnit` attribute) is not checked against the unit codes (ValidateUnit/SERdsunits).",
         "Zone prices are never charged on a despatch or invoice (left for later)."
       ],
-      "notes": "Reference code kind zone (delivery price attributes). Trips that use zones are later."
+      "notes": "Reference code kind zone (delivery price attributes; the price unit must be an active unit code). Trips that use zones are later."
     },
     "PCKe014": {
       "area": "transport",
@@ -2952,7 +2942,10 @@
         "listStaffDirectory",
         "setStaffRoles",
         "setStaffDisabled",
-        "listAccessAudit"
+        "listAccessAudit",
+        "getStaffPreferences",
+        "setStaffPreferences",
+        "getMyPreferences"
       ],
       "screens": [
         "apps/web/src/routes/_staff/setup/users.tsx"
@@ -2961,10 +2954,11 @@
         "apps/e2e/tests/users.spec.ts"
       ],
       "gaps": [
-        "Per-user preferences are not kept: default printer and 'view prints immediately', language, default stock location, sales coordinator and maximum search results.",
-        "Restricted access hours (a start and end time a user may sign in between) are not supported.",
+        "The default stock location and sales coordinator preferences are kept, but no screen starts from them yet.",
+        "Language, default printer and maximum search results are not kept (left for later): RL One is in English only, and the browser's print dialog picks the printer.",
         "The Authorise POs and Authorise Invoices flags have no RL One equivalent (both approval modules are off in OrderlineBOX)."
-      ]
+      ],
+      "notes": "Admins set each user's preferences (default stock location, sales coordinator, print immediately) and restricted access hours on Setup › Users and roles. Outside their hours a user gets no permissions: the /rpc proxy checks on every call. A document's Print button presses itself for a user who prints immediately."
     },
     "UTLm002": {
       "area": "admin",

@@ -117,6 +117,11 @@ A user can hold several roles; their permissions add up. Admins give and take th
   themselves, and the last active admin can't be removed.
 - **Disabling** someone deletes their sessions and refuses new sign-ins (a Better Auth session
   hook); their roles are kept for when they are enabled again.
+- **Access hours.** An admin can restrict someone to set hours of the day (Setup > Users and
+  roles > Preferences, OrderlineBOX's restricted access), in Vancouver time; an end before the
+  start runs past midnight. Outside them the user gets an "Outside your access hours" page and
+  no permissions, checked on every call like the disabled flag (`staff_preferences`). An admin
+  can't restrict their own hours.
 - **Preview as role.** An admin can see RL One as any role (user menu, or the Roles tab).
   The browser sets the `rl-one-preview-role` cookie; the website honours it only for admins
   and sends the previewed role's permissions to the backend, so the preview is exact.

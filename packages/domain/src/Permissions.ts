@@ -211,7 +211,8 @@ export const permissionsFor = (roles: Iterable<Role>): ReadonlyArray<Permission>
  * when they have signed in but no admin has given them a role yet, `disabled` when an
  * admin has turned their account off.
  */
-export const AccessStatus = Schema.Literals(["active", "pending", "disabled"]);
+/** `restricted`: outside the hours an admin allows them (Setup › Users and roles). */
+export const AccessStatus = Schema.Literals(["active", "pending", "disabled", "restricted"]);
 export type AccessStatus = typeof AccessStatus.Type;
 
 /** Splits a comma- or whitespace-separated list of emails, lowercased. */
@@ -228,24 +229,31 @@ export interface ResolvedAccess {
   readonly permissions: ReadonlyArray<Permission>;
   /** Set while an admin previews RL One as this role. */
   readonly previewRole?: Role;
+  /** The hours a `restricted` user may use RL One, "07:00"–"17:00". */
+  readonly accessHours?: { readonly from: string; readonly until: string };
 }
 
 const isRole = (value: unknown): value is Role =>
   typeof value === "string" && (ROLES as ReadonlyArray<string>).includes(value);
 
 /**
- * A user's access from their stored roles and disabled flag. A disabled or pending user
- * has no permissions. An admin (`users.manage`) asking to preview a role gets that role's
+ * A user's access from their stored roles and disabled flag. A disabled or pending user,
+ * or one outside their access hours (`outsideHours`), has no permissions. An admin (`users.manage`) asking to preview a role gets that role's
  * permissions instead of their own; anyone else's preview request is ignored.
  */
 export const resolveAccess = (input: {
   readonly roles: ReadonlyArray<string>;
   readonly disabled: boolean;
   readonly previewRole?: string | undefined;
+  /** Set when the user's access hours don't include now. */
+  readonly outsideHours?: { readonly from: string; readonly until: string } | undefined;
 }): ResolvedAccess => {
   const roles = ROLES.filter((r) => input.roles.includes(r));
   if (input.disabled) return { status: "disabled", roles, permissions: [] };
   if (roles.length === 0) return { status: "pending", roles, permissions: [] };
+  if (input.outsideHours) {
+    return { status: "restricted", roles, permissions: [], accessHours: input.outsideHours };
+  }
   const permissions = permissionsFor(roles);
   if (isRole(input.previewRole) && permissions.includes("users.manage")) {
     return {

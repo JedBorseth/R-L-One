@@ -2,8 +2,15 @@ import * as Rpc from "effect/rpc/Rpc";
 import * as RpcGroup from "effect/rpc/RpcGroup";
 import * as Schema from "effect/Schema";
 import { Authentication } from "./Auth.ts";
-import { NotFound, ValidationFailed } from "./Common.ts";
+import {
+  BUSINESS_TIME_ZONE,
+  Code,
+  NotFound,
+  UnknownReference,
+  ValidationFailed,
+} from "./Common.ts";
 import { AccessStatus, Role } from "./Permissions.ts";
+import { TimeOfDay } from "./Transport.ts";
 
 /** A member of staff on the Users screen. */
 export class StaffMember extends Schema.Class<StaffMember>("StaffMember")({
@@ -43,6 +50,62 @@ export class AccessAuditEntry extends Schema.Class<AccessAuditEntry>("AccessAudi
 }) {}
 
 /**
+ * The hours a user may use RL One (OrderlineBOX's restricted access), in the plant's time zone.
+ * `from` later than `until` runs past midnight (a night shift, 22:00 to 06:00).
+ */
+export const AccessHours = Schema.Struct({ from: TimeOfDay, until: TimeOfDay }).check(
+  Schema.makeFilter((h) =>
+    h.from === h.until
+      ? { path: ["until"], issue: "the end must differ from the start" }
+      : undefined,
+  ),
+);
+export type AccessHours = typeof AccessHours.Type;
+
+/** The time of day `now` is at the plant, "HH:MM". */
+export const plantTimeOfDay = (now: Date): string =>
+  new Intl.DateTimeFormat("en-GB", {
+    timeZone: BUSINESS_TIME_ZONE,
+    hour: "2-digit",
+    minute: "2-digit",
+    hourCycle: "h23",
+  }).format(now);
+
+/** Whether `now` falls inside `hours` (from inclusive, until exclusive); no hours = always. */
+export const withinAccessHours = (hours: AccessHours | null, now: Date): boolean => {
+  if (hours === null) return true;
+  const time = plantTimeOfDay(now);
+  return hours.from < hours.until
+    ? time >= hours.from && time < hours.until
+    : time >= hours.from || time < hours.until;
+};
+
+/**
+ * A user's preferences and limits (OrderlineBOX `UTLm001`), set by an admin on Setup › Users
+ * and roles: the stock location and sales coordinator screens start from, whether a document
+ * opens the print dialog as soon as it is ready, and the hours they may sign in.
+ */
+export class StaffPreferences extends Schema.Class<StaffPreferences>("StaffPreferences")({
+  /** A `location` code; null for none. */
+  defaultLocationCode: Schema.NullOr(Code),
+  /** A `sales_coordinator` code; null for none. */
+  salesCoordinatorCode: Schema.NullOr(Code),
+  /** Open the print dialog as soon as a document is ready (OrderlineBOX "view prints immediately"). */
+  printImmediately: Schema.Boolean,
+  /** Null: any time. */
+  accessHours: Schema.NullOr(AccessHours),
+}) {}
+
+export const SetStaffPreferencesInput = Schema.Struct({
+  userId: Schema.NonEmptyString,
+  defaultLocationCode: Schema.NullOr(Code),
+  salesCoordinatorCode: Schema.NullOr(Code),
+  printImmediately: Schema.Boolean,
+  accessHours: Schema.NullOr(AccessHours),
+});
+export type SetStaffPreferencesInput = typeof SetStaffPreferencesInput.Type;
+
+/**
  * Users and roles. Every RPC here but `listStaffDirectory` needs `users.manage` (RPC_PERMISSIONS). An admin can't
  * take away their own admin role or disable themselves, and the last active admin can't
  * be removed, so nobody locks everyone out.
@@ -67,6 +130,25 @@ export class AccessRpcs extends RpcGroup.make(
     payload: { userId: Schema.NonEmptyString, disabled: Schema.Boolean },
     success: StaffMember,
     error: Schema.Union([NotFound, ValidationFailed]),
+  }),
+  /** A user's preferences and access hours; the defaults when none are set. */
+  Rpc.make("getStaffPreferences", {
+    payload: { userId: Schema.NonEmptyString },
+    success: StaffPreferences,
+    error: NotFound,
+  }),
+  /**
+   * Replace a user's preferences and access hours. The codes must be active. An admin can't
+   * restrict their own hours, so nobody locks themselves out.
+   */
+  Rpc.make("setStaffPreferences", {
+    payload: SetStaffPreferencesInput,
+    success: StaffPreferences,
+    error: Schema.Union([NotFound, UnknownReference, ValidationFailed]),
+  }),
+  /** The signed-in user's own preferences, for the screens that use them. */
+  Rpc.make("getMyPreferences", {
+    success: StaffPreferences,
   }),
   /** Newest first. */
   Rpc.make("listAccessAudit", {

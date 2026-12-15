@@ -6,16 +6,18 @@ import {
   ROLES,
   type Role,
   RPC_PERMISSIONS,
+  resolveAccess,
   STAFF_USER_HEADER,
   type StaffUser,
   staffUserWithRoles,
+  withinAccessHours,
 } from "@rl-one/domain";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import { RpcClient, RpcTest } from "effect/rpc";
 import * as SqlClient from "effect/sql/SqlClient";
 import { RpcHandlers } from "../src/handlers.ts";
-import { SqlLive, zz } from "./support.ts";
+import { fixtures, SqlLive, zz } from "./support.ts";
 
 /** A fresh made-up member of staff with an `auth_user` row and the given roles. */
 const makeUser = (roles: ReadonlyArray<Role>) =>
@@ -194,6 +196,109 @@ layer(Layer.mergeAll(RpcHandlers, SqlLive).pipe(Layer.provideMerge(SqlLive)))(
           expect(disable._tag).toBe("ValidationFailed");
         }),
       );
+
+      it.effect("keeps each user's preferences and access hours", () =>
+        Effect.gen(function* () {
+          const client = yield* RpcTest.makeClient(RlOneRpcs);
+          const admin = yield* makeUser(["admin"]);
+          const user = yield* makeUser(["sales"]);
+          const location = yield* fixtures.referenceCode("location", zz("L"));
+          const coordinator = yield* fixtures.referenceCode("sales_coordinator", zz("SC"));
+
+          const defaults = yield* client.getStaffPreferences({ userId: user.id }).pipe(as(admin));
+          expect(defaults).toMatchObject({
+            defaultLocationCode: null,
+            salesCoordinatorCode: null,
+            printImmediately: false,
+            accessHours: null,
+          });
+
+          const saved = yield* client
+            .setStaffPreferences({
+              userId: user.id,
+              defaultLocationCode: location,
+              salesCoordinatorCode: coordinator,
+              printImmediately: true,
+              accessHours: { from: "22:00", until: "06:30" },
+            })
+            .pipe(as(admin));
+          expect(saved).toMatchObject({
+            defaultLocationCode: location,
+            salesCoordinatorCode: coordinator,
+            printImmediately: true,
+            accessHours: { from: "22:00", until: "06:30" },
+          });
+          // The user reads their own; only admins read or change anyone's.
+          const mine = yield* client.getMyPreferences().pipe(as(user));
+          expect(mine.printImmediately).toBe(true);
+          const refused = yield* client
+            .getStaffPreferences({ userId: admin.id })
+            .pipe(as(user), Effect.flip);
+          expect(refused).toMatchObject({ _tag: "Forbidden", permission: "users.manage" });
+
+          const failures = yield* Effect.all(
+            [
+              client.setStaffPreferences({
+                userId: user.id,
+                defaultLocationCode: "ZZNOWHERE",
+                salesCoordinatorCode: null,
+                printImmediately: false,
+                accessHours: null,
+              }),
+              // Nobody locks themselves out.
+              client.setStaffPreferences({
+                userId: admin.id,
+                defaultLocationCode: null,
+                salesCoordinatorCode: null,
+                printImmediately: false,
+                accessHours: { from: "08:00", until: "16:00" },
+              }),
+              client.setStaffPreferences({
+                userId: "zz-no-such-user",
+                defaultLocationCode: null,
+                salesCoordinatorCode: null,
+                printImmediately: false,
+                accessHours: null,
+              }),
+            ].map((call) => call.pipe(as(admin), Effect.flip)),
+          );
+          expect(failures.map((e) => e._tag)).toEqual([
+            "UnknownReference",
+            "ValidationFailed",
+            "NotFound",
+          ]);
+
+          // An admin may change their own other preferences.
+          const own = yield* client
+            .setStaffPreferences({
+              userId: admin.id,
+              defaultLocationCode: null,
+              salesCoordinatorCode: null,
+              printImmediately: true,
+              accessHours: null,
+            })
+            .pipe(as(admin));
+          expect(own.printImmediately).toBe(true);
+        }),
+      );
+
+      it("refuses a user outside their access hours", () => {
+        // 15:00 and 23:00 in Vancouver (PST, UTC-8) on a winter day.
+        const afternoon = new Date("2026-12-15T23:00:00Z");
+        const night = new Date("2026-12-16T07:00:00Z");
+        const day = { from: "07:00", until: "17:00" };
+        const nightShift = { from: "22:00", until: "06:00" };
+        expect(withinAccessHours(null, afternoon)).toBe(true);
+        expect(withinAccessHours(day, afternoon)).toBe(true);
+        expect(withinAccessHours(day, night)).toBe(false);
+        expect(withinAccessHours(nightShift, night)).toBe(true);
+        expect(withinAccessHours(nightShift, afternoon)).toBe(false);
+        expect(withinAccessHours({ from: "07:00", until: "15:00" }, afternoon)).toBe(false);
+
+        const outside = resolveAccess({ roles: ["sales"], disabled: false, outsideHours: day });
+        expect(outside).toMatchObject({ status: "restricted", permissions: [], accessHours: day });
+        expect(resolveAccess({ roles: ["sales"], disabled: false }).status).toBe("active");
+      });
 
       it.effect("keeps at least one active admin", () =>
         Effect.gen(function* () {

@@ -32,6 +32,10 @@ export const RPC_PERMISSIONS: { readonly [Name in RpcName]: RpcPermission } = {
   listReferenceCodes: "signedIn",
   upsertReferenceCode: "setup.edit",
   setReferenceCodeActive: "setup.edit",
+  // Outside process contracts: costs are blanked without `costs.view`.
+  listOutsideProcessContracts: "signedIn",
+  upsertOutsideProcessContract: "setup.edit",
+  deleteOutsideProcessContract: "setup.edit",
   listNumberSequences: "setup.view",
   // The company's own details print on every document (invoices, despatch notes, quotes).
   getCompanySettings: "signedIn",
@@ -427,6 +431,9 @@ export const RPC_PERMISSIONS: { readonly [Name in RpcName]: RpcPermission } = {
   listStaffDirectory: "signedIn",
   setStaffRoles: "users.manage",
   setStaffDisabled: "users.manage",
+  getStaffPreferences: "users.manage",
+  setStaffPreferences: "users.manage",
+  getMyPreferences: "signedIn",
   listAccessAudit: "users.manage",
 };
 
