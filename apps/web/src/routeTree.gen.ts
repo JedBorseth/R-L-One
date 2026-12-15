@@ -66,6 +66,7 @@ import { Route as StaffQuotesPrintRouteImport } from './routes/_staff/quotes/pri
 import { Route as StaffReportsCustomerStockRetentionRouteImport } from './routes/_staff/reports/customer-stock-retention'
 import { Route as StaffReportsCustomerStockStatusRouteImport } from './routes/_staff/reports/customer-stock-status'
 import { Route as StaffReportsDowntimeRouteImport } from './routes/_staff/reports/downtime'
+import { Route as StaffReportsExportsRouteImport } from './routes/_staff/reports/exports'
 import { Route as StaffReportsFinishedStockValuationRouteImport } from './routes/_staff/reports/finished-stock-valuation'
 import { Route as StaffReportsMaterialStockRouteImport } from './routes/_staff/reports/material-stock'
 import { Route as StaffReportsMaterialStockValuationRouteImport } from './routes/_staff/reports/material-stock-valuation'
@@ -416,6 +417,11 @@ const StaffReportsCustomerStockStatusRoute =
 const StaffReportsDowntimeRoute = StaffReportsDowntimeRouteImport.update({
   id: '/reports/downtime',
   path: '/reports/downtime',
+  getParentRoute: () => StaffRoute,
+} as any)
+const StaffReportsExportsRoute = StaffReportsExportsRouteImport.update({
+  id: '/reports/exports',
+  path: '/reports/exports',
   getParentRoute: () => StaffRoute,
 } as any)
 const StaffReportsFinishedStockValuationRoute =
@@ -786,6 +792,7 @@ export interface FileRoutesByFullPath {
   '/reports/customer-stock-retention': typeof StaffReportsCustomerStockRetentionRoute
   '/reports/customer-stock-status': typeof StaffReportsCustomerStockStatusRoute
   '/reports/downtime': typeof StaffReportsDowntimeRoute
+  '/reports/exports': typeof StaffReportsExportsRoute
   '/reports/finished-stock-valuation': typeof StaffReportsFinishedStockValuationRoute
   '/reports/material-stock': typeof StaffReportsMaterialStockRoute
   '/reports/material-stock-valuation': typeof StaffReportsMaterialStockValuationRoute
@@ -904,6 +911,7 @@ export interface FileRoutesByTo {
   '/reports/customer-stock-retention': typeof StaffReportsCustomerStockRetentionRoute
   '/reports/customer-stock-status': typeof StaffReportsCustomerStockStatusRoute
   '/reports/downtime': typeof StaffReportsDowntimeRoute
+  '/reports/exports': typeof StaffReportsExportsRoute
   '/reports/finished-stock-valuation': typeof StaffReportsFinishedStockValuationRoute
   '/reports/material-stock': typeof StaffReportsMaterialStockRoute
   '/reports/material-stock-valuation': typeof StaffReportsMaterialStockValuationRoute
@@ -1024,6 +1032,7 @@ export interface FileRoutesById {
   '/_staff/reports/customer-stock-retention': typeof StaffReportsCustomerStockRetentionRoute
   '/_staff/reports/customer-stock-status': typeof StaffReportsCustomerStockStatusRoute
   '/_staff/reports/downtime': typeof StaffReportsDowntimeRoute
+  '/_staff/reports/exports': typeof StaffReportsExportsRoute
   '/_staff/reports/finished-stock-valuation': typeof StaffReportsFinishedStockValuationRoute
   '/_staff/reports/material-stock': typeof StaffReportsMaterialStockRoute
   '/_staff/reports/material-stock-valuation': typeof StaffReportsMaterialStockValuationRoute
@@ -1144,6 +1153,7 @@ export interface FileRouteTypes {
     | '/reports/customer-stock-retention'
     | '/reports/customer-stock-status'
     | '/reports/downtime'
+    | '/reports/exports'
     | '/reports/finished-stock-valuation'
     | '/reports/material-stock'
     | '/reports/material-stock-valuation'
@@ -1262,6 +1272,7 @@ export interface FileRouteTypes {
     | '/reports/customer-stock-retention'
     | '/reports/customer-stock-status'
     | '/reports/downtime'
+    | '/reports/exports'
     | '/reports/finished-stock-valuation'
     | '/reports/material-stock'
     | '/reports/material-stock-valuation'
@@ -1381,6 +1392,7 @@ export interface FileRouteTypes {
     | '/_staff/reports/customer-stock-retention'
     | '/_staff/reports/customer-stock-status'
     | '/_staff/reports/downtime'
+    | '/_staff/reports/exports'
     | '/_staff/reports/finished-stock-valuation'
     | '/_staff/reports/material-stock'
     | '/_staff/reports/material-stock-valuation'
@@ -1866,6 +1878,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof StaffReportsDowntimeRouteImport
       parentRoute: typeof StaffRoute
     }
+    '/_staff/reports/exports': {
+      id: '/_staff/reports/exports'
+      path: '/reports/exports'
+      fullPath: '/reports/exports'
+      preLoaderRoute: typeof StaffReportsExportsRouteImport
+      parentRoute: typeof StaffRoute
+    }
     '/_staff/reports/finished-stock-valuation': {
       id: '/_staff/reports/finished-stock-valuation'
       path: '/reports/finished-stock-valuation'
@@ -2330,6 +2349,7 @@ interface StaffRouteChildren {
   StaffReportsCustomerStockRetentionRoute: typeof StaffReportsCustomerStockRetentionRoute
   StaffReportsCustomerStockStatusRoute: typeof StaffReportsCustomerStockStatusRoute
   StaffReportsDowntimeRoute: typeof StaffReportsDowntimeRoute
+  StaffReportsExportsRoute: typeof StaffReportsExportsRoute
   StaffReportsFinishedStockValuationRoute: typeof StaffReportsFinishedStockValuationRoute
   StaffReportsMaterialStockRoute: typeof StaffReportsMaterialStockRoute
   StaffReportsMaterialStockValuationRoute: typeof StaffReportsMaterialStockValuationRoute
@@ -2444,6 +2464,7 @@ const StaffRouteChildren: StaffRouteChildren = {
     StaffReportsCustomerStockRetentionRoute,
   StaffReportsCustomerStockStatusRoute: StaffReportsCustomerStockStatusRoute,
   StaffReportsDowntimeRoute: StaffReportsDowntimeRoute,
+  StaffReportsExportsRoute: StaffReportsExportsRoute,
   StaffReportsFinishedStockValuationRoute:
     StaffReportsFinishedStockValuationRoute,
   StaffReportsMaterialStockRoute: StaffReportsMaterialStockRoute,

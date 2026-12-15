@@ -22,8 +22,10 @@ import {
   DataTableToolbar,
   useDataTable,
 } from "@/components/data-table/data-table";
+import { ExportCsvButton } from "@/components/data-table/export-csv-button";
 import { createDataTableColumns } from "@/components/data-table/features";
 import { tableSearch } from "@/components/data-table/url-state";
+import { customerCsvColumns } from "@/components/exports/list-columns";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useAccess } from "@/lib/access";
 import { formatDate, formatInteger, initials, monthKey, todayIso } from "@/lib/format";
@@ -308,7 +310,9 @@ function CustomerTable({ customers }: { readonly customers: ReadonlyArray<Custom
 
   return (
     <Panel contentClassName="space-y-4">
-      <DataTableToolbar table={table} searchPlaceholder="Search code, name, postcode…" />
+      <DataTableToolbar table={table} searchPlaceholder="Search code, name, postcode…">
+        <ExportCsvButton table={table} columns={customerCsvColumns} filename="customers" />
+      </DataTableToolbar>
       <DataTable
         table={table}
         getRowLink={(row) => ({ to: "/customers/$code", params: { code: row.code } })}

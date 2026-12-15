@@ -12,12 +12,12 @@ staff screen), `e2e` (a browser test), `done` (browser-tested with no gaps left)
 | | Programs | Share of in scope |
 | --- | ---: | ---: |
 | In scope (not `wont-build`) | 161 of 192 | |
-| Has an API | 120 | 75% |
-| Has a screen | 120 | 75% |
-| Browser-tested | 120 | 75% |
-| Done | 80 | 50% |
+| Has an API | 124 | 77% |
+| Has a screen | 124 | 77% |
+| Browser-tested | 124 | 77% |
+| Done | 83 | 52% |
 
-Plans: `phase-1` 118, `later` 41, `open` 2, `wont-build` 31.
+Plans: `phase-1` 122, `later` 37, `open` 2, `wont-build` 31.
 
 ## sales
 
@@ -246,10 +246,10 @@ Plans: `phase-1` 118, `later` 41, `open` 2, `wont-build` 31.
 | `PCKp075` | Downtime Report | `wont-build` | `none` | 0 | Not used at RL Packaging: the owner listed the reports anyone uses and this is not one (go-live questionnaire R1, 2026-12-14). |
 | `PCKp065` | Weight Despatched | `wont-build` | `none` | 0 | Not used at RL Packaging: the owner listed the reports anyone uses and this is not one (go-live questionnaire R1, 2026-12-14). |
 | `PCKp067` | Board Volume Despatched | `wont-build` | `none` | 0 | Not used at RL Packaging: the owner listed the reports anyone uses and this is not one (go-live questionnaire R1, 2026-12-14). |
-| `PCKs011` | Export Specifications | `later` | `none` | 0 | CSV exports wait on which lists staff export to Excel today (go-live questionnaire R4, 2026-12-14, still open). |
-| `SOPs016` | Export Customer Contacts | `later` | `none` | 0 | CSV exports wait on which lists staff export to Excel today (go-live questionnaire R4, 2026-12-14, still open). |
-| `PCKs023` | Export Supplier Contacts | `later` | `none` | 0 | CSV exports wait on which lists staff export to Excel today (go-live questionnaire R4, 2026-12-14, still open). |
-| `PCKs027` | Export Marketing Campaign Data | `later` | `none` | 0 | CSV exports wait on which lists staff export to Excel today (go-live questionnaire R4, 2026-12-14, still open). |
+| `PCKs011` | Export Specifications | `phase-1` | `e2e` | 1 | The export has no unit weight column: RL One does not work out a box's weight yet. |
+| `SOPs016` | Export Customer Contacts | `phase-1` | `done` | 1 |  |
+| `PCKs023` | Export Supplier Contacts | `phase-1` | `done` | 1 |  |
+| `PCKs027` | Export Marketing Campaign Data | `phase-1` | `done` | 1 |  |
 
 ## admin
 
