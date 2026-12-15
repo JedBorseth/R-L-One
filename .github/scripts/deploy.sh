@@ -7,6 +7,10 @@ set -euo pipefail
 stage="${1:?usage: deploy.sh <stage>}"
 log="$(mktemp)"
 
+# Assigned first: `eval "$(...)"` would hide a failure.
+realtime="$("$(dirname "$0")/realtime-env.sh" "$stage")"
+eval "$realtime"
+
 # ALCHEMY_STAGE as well as --stage: infra/names.ts reads it to name the backend worker.
 ALCHEMY_STAGE="$stage" pnpm exec alchemy deploy --no-input --yes --stage "$stage" 2>&1 | tee "$log"
 
