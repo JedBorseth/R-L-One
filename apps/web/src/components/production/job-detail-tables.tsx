@@ -6,7 +6,7 @@ import type {
   WorksOrderPallet,
 } from "@rl-one/domain";
 import { CornerDownRightIcon, PencilIcon, Undo2Icon } from "lucide-react";
-import { createContext, useContext } from "react";
+import { createContext, useContext, useMemo, useState } from "react";
 import { Code, StatusBadge } from "@/components/app/page";
 import { DataTable, DataTableColumnHeader, useDataTable } from "@/components/data-table/data-table";
 import { createDataTableColumns } from "@/components/data-table/features";
@@ -14,6 +14,7 @@ import { Button } from "@/components/ui/button";
 import { useAccess } from "@/lib/access";
 import { formatInteger, formatMoney, formatNumber } from "@/lib/format";
 import { cn } from "@/lib/utils";
+import { ReverseReceiptDialog } from "./reverse-receipt-dialog";
 
 const dateTime = new Intl.DateTimeFormat("en-CA", {
   month: "short",
@@ -387,7 +388,7 @@ export function PalletsTable({
 
 const receiptHelper = createDataTableColumns<JobReceipt>();
 /** With or without the unit cost column (null for users without `costs.view`). */
-const receiptColumnsFor = (showCost: boolean) =>
+const receiptColumnsFor = (showCost: boolean, onReverse: ((r: JobReceipt) => void) | null) =>
   receiptHelper.columns([
     receiptHelper.accessor((r) => r.receivedAt.getTime(), {
       id: "receivedAt",
@@ -397,7 +398,16 @@ const receiptColumnsFor = (showCost: boolean) =>
     }),
     receiptHelper.accessor("quantity", {
       header: ({ column }) => <DataTableColumnHeader column={column} title="Quantity" />,
-      cell: (info) => <span className="font-medium">{formatInteger(info.getValue())}</span>,
+      cell: ({ row, getValue }) => (
+        <span
+          className={cn(
+            "font-medium",
+            row.original.reversed && "text-muted-foreground line-through decoration-1",
+          )}
+        >
+          {formatInteger(getValue())}
+        </span>
+      ),
       meta: { label: "Quantity", align: "right" },
     }),
     ...(showCost
@@ -415,7 +425,7 @@ const receiptColumnsFor = (showCost: boolean) =>
     receiptHelper.accessor((r) => r.palletIds.length, {
       id: "pallets",
       header: "Pallets",
-      cell: (info) => formatInteger(info.getValue()),
+      cell: (info) => (info.getValue() === 0 ? "—" : formatInteger(info.getValue())),
       meta: { label: "Pallets", align: "right" },
     }),
     receiptHelper.accessor((r) => r.operatorCode ?? "", {
@@ -426,27 +436,85 @@ const receiptColumnsFor = (showCost: boolean) =>
     }),
     receiptHelper.accessor("notes", {
       header: "Notes",
-      cell: (info) => (
-        <span className="text-muted-foreground block max-w-64 truncate">
-          {info.getValue() || "—"}
-        </span>
-      ),
+      cell: ({ row }) => {
+        const r = row.original;
+        const text = [r.notes, r.reason].filter((t) => t.trim()).join(" · ");
+        return (
+          <span className="flex max-w-72 items-center gap-1.5">
+            {r.reversalOf !== null && <StatusBadge tone="serious">Reversal</StatusBadge>}
+            {r.reversed && <StatusBadge tone="neutral">Reversed</StatusBadge>}
+            {r.reversalOf === null && r.reason.trim() !== "" && (
+              <StatusBadge tone="warning">Reason given</StatusBadge>
+            )}
+            <span className="text-muted-foreground truncate" title={text || undefined}>
+              {text || (r.reversalOf === null && !r.reversed ? "—" : "")}
+            </span>
+          </span>
+        );
+      },
       meta: { label: "Notes" },
     }),
+    ...(onReverse
+      ? [
+          receiptHelper.display({
+            id: "actions",
+            header: "",
+            cell: ({ row }) => {
+              const r = row.original;
+              // A kit's receipt (it names a crew) also used up its components.
+              if (r.reversalOf !== null || r.reversed || r.operatorCode !== null) return null;
+              return (
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  className="h-7"
+                  onClick={() => onReverse(r)}
+                  aria-label={`Reverse receipt of ${formatInteger(r.quantity)}`}
+                >
+                  <Undo2Icon />
+                  Reverse
+                </Button>
+              );
+            },
+            meta: { label: "Actions", align: "right" },
+          }),
+        ]
+      : []),
   ]);
-const receiptColumns = receiptColumnsFor(true);
-const receiptColumnsNoCost = receiptColumnsFor(false);
 
-export function ReceiptsTable({ rows }: { readonly rows: ReadonlyArray<JobReceipt> }) {
-  const { can } = useAccess();
+/** The job's stock receipts, newest first, with Reverse for staff who may. */
+export function ReceiptsTable({
+  rows,
+  woNo,
+}: {
+  readonly rows: ReadonlyArray<JobReceipt>;
+  readonly woNo?: number;
+}) {
+  const { can, canCall } = useAccess();
+  const [reversing, setReversing] = useState<JobReceipt | null>(null);
+  const canReverse = canCall("reverseJobReceipt");
+  const showCost = can("costs.view");
+  const columns = useMemo(
+    () => receiptColumnsFor(showCost, canReverse ? setReversing : null),
+    [showCost, canReverse],
+  );
   const table = useDataTable({
     data: rows,
-    columns: can("costs.view") ? receiptColumns : receiptColumnsNoCost,
+    columns,
     pageSize: 100,
     getRowId: (r) => String(r.id),
     initialState: { sorting: [{ id: "receivedAt", desc: true }] },
   });
-  return <DataTable table={table} dense />;
+  return (
+    <>
+      <DataTable table={table} dense />
+      <ReverseReceiptDialog
+        receipt={reversing}
+        woNo={woNo ?? reversing?.woNo ?? 0}
+        onOpenChange={(open) => !open && setReversing(null)}
+      />
+    </>
+  );
 }
 
 /* Leftover stock ----------------------------------------------------------------------------- */

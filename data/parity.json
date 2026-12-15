@@ -149,7 +149,7 @@
         "apps/web/src/routes/_staff/customers/$code.tsx"
       ],
       "gaps": [],
-      "notes": "Prospects are customers with account type prospect. Staff record the new customer form and credit application, then convert on the prospect's record when its first purchase order arrives, optionally under a new code; conversion warns while a check is missing and needs an explicit override (go-live questionnaire S3, 2026-12-14; docs/orderline-departures.md, \"Prospects become customers at their first purchase order\"). Home/Export, Cash Account and Apply Delivery Charge are stored and shown only (S7); the import does not carry them because the connector does not return them.",
+      "notes": "Prospects are customers with account type prospect. Staff record the new customer form and credit application, then convert on the prospect's record when its first purchase order arrives, optionally under a new code; conversion warns while a check is missing and needs an explicit override (go-live questionnaire S3, 2026-12-14; docs/orderline-departures.md, \"Prospects become customers at their first purchase order\"). The convert box asks for the tax code when the prospect has none, and can change its currency. Home/Export, Cash Account and Apply Delivery Charge are stored and shown only (S7); the import does not carry them because the connector does not return them.",
       "e2e": [
         "apps/e2e/tests/customers.spec.ts"
       ]
@@ -179,12 +179,13 @@
       "e2e": [
         "apps/e2e/tests/customers.spec.ts",
         "apps/e2e/tests/quote-numbers.spec.ts",
-        "apps/e2e/tests/crm.spec.ts"
+        "apps/e2e/tests/crm.spec.ts",
+        "apps/e2e/tests/customer-setup.spec.ts"
       ],
       "gaps": [
         "The customer's balance is not read from accounting, and the credit limit is never checked against it (left for later)."
       ],
-      "notes": "Of OrderlineBOX's account flags only Home/Export, Cash Account and Apply Delivery Charge are kept (go-live questionnaire S7, 2026-12-14); they are stored and shown (a Cash account badge on the account and its orders), and what they change is open (A14, D3). The OrderlineBOX import does not carry them: the connector's get_customer does not return them, so they need setting by hand after go-live."
+      "notes": "Tax code (OrderlineBOX `vat`, chosen from Setup > Codes) and currency are set when the account is added and on its Edit sheet; a customer account (not a prospect) cannot be added without a tax code, and an invoice line with no tax code is not issued until the customer has one (docs/orderline-departures.md, \"Invoices need a tax code\"). A per-customer \"PO number required\" flag makes order entry ask for the customer's PO (docs/orderline-departures.md, \"PO number required\"). Of OrderlineBOX's account flags only Home/Export, Cash Account and Apply Delivery Charge are kept (go-live questionnaire S7, 2026-12-14); they are stored and shown (a Cash account badge on the account and its orders), and what they change is open (A14, D3). The OrderlineBOX import does not carry them: the connector's get_customer does not return them, so they need setting by hand after go-live."
     },
     "PCKm008": {
       "area": "finance",
@@ -351,13 +352,14 @@
         "apps/web/src/routes/_staff/customers/$code.tsx"
       ],
       "gaps": [
-        "Delivery addresses show on the customer page but cannot be added or changed there (API only).",
         "Delivery addresses have no Short Name (`shortname`, 12) field."
       ],
       "e2e": [
         "apps/e2e/tests/customers.spec.ts",
-        "apps/e2e/tests/deliver-to-prices.spec.ts"
-      ]
+        "apps/e2e/tests/deliver-to-prices.spec.ts",
+        "apps/e2e/tests/customer-setup.spec.ts"
+      ],
+      "notes": "Addresses are added, edited, made default, deactivated and reactivated on the customer's Delivery addresses tab, and added from order entry's Deliver to picker. Every address has a name, which a blind despatch note prints instead of the customer's. Zone and delivery code are stored but not edited on screen (transport and delivery charges are left for later)."
     },
     "POPm004": {
       "area": "purchasing",
@@ -854,7 +856,8 @@
         "listParts",
         "getPart",
         "orderBookSummary",
-        "dashboardSummary"
+        "dashboardSummary",
+        "workQueues"
       ],
       "screens": [
         "apps/web/src/routes/_staff/orders/index.tsx",
@@ -866,7 +869,8 @@
       "e2e": [
         "apps/e2e/tests/orders.spec.ts",
         "apps/e2e/tests/customers.spec.ts",
-        "apps/e2e/tests/dashboard.spec.ts"
+        "apps/e2e/tests/dashboard.spec.ts",
+        "apps/e2e/tests/queues.spec.ts"
       ]
     },
     "PCKe005": {
@@ -969,7 +973,8 @@
         "listInvoices",
         "getInvoice",
         "invoiceSummary",
-        "invoiceRegister"
+        "invoiceRegister",
+        "updatePendingInvoice"
       ],
       "screens": [
         "apps/web/src/routes/_staff/invoices/index.tsx",
@@ -980,7 +985,8 @@
       ],
       "e2e": [
         "apps/e2e/tests/invoices.spec.ts",
-        "apps/e2e/tests/invoicing-parity.spec.ts"
+        "apps/e2e/tests/invoicing-parity.spec.ts",
+        "apps/e2e/tests/despatch-corrections.spec.ts"
       ]
     },
     "PCKe013": {
@@ -1029,17 +1035,22 @@
         "listJobBoardProposals",
         "raiseJobBoardPurchaseOrders",
         "listKitPartProposals",
-        "raiseKitPartPurchaseOrders"
+        "raiseKitPartPurchaseOrders",
+        "listJobsWithoutBoard",
+        "listBoughtInLinesToOrder",
+        "raiseBoughtInPurchaseOrders"
       ],
       "screens": [
         "apps/web/src/routes/_staff/board-to-order.tsx"
       ],
       "e2e": [
         "apps/e2e/tests/board-to-order.spec.ts",
-        "apps/e2e/tests/kits.spec.ts"
+        "apps/e2e/tests/kits.spec.ts",
+        "apps/e2e/tests/purchasing-gaps.spec.ts",
+        "apps/e2e/tests/queues.spec.ts"
       ],
       "gaps": [
-        "The shortage enquiry's due-date range and its material stock list (PCKp015: stock, on order, requirement, available per grade and size) are not offered; Board to order lists every open job on mill board with none ordered, issued or allocated.",
+        "The shortage enquiry's due-date range and its material stock list (PCKp015: stock, on order, requirement, available per grade and size) are not offered; Board to order lists every open job on mill board short of board, and the jobs whose spec names no board.",
         "Board stock and board on order are not netted across jobs per grade and size: jobs on a stock board part are not proposed, because stock board re-ordering and reserving board for its job are waiting on the owner (go-live questionnaire U3, U4)."
       ],
       "notes": "Moved to phase-1 by the owner's answer \"RL One proposes POs and a buyer confirms\" (go-live questionnaire U1, 2026-12-14). Board to order proposes a board PO line per job (exact sheets, no waste allowance, go-live questionnaire U2, 2026-12-14) with hints for the supplier minimum, price breaks, a cheaper supplier, a cheaper stock sheet and the shipping tolerance; the buyer confirms and RL One raises one board PO per supplier (docs/orderline-departures.md, \"Job board is proposed, then confirmed\")."
@@ -1185,6 +1196,7 @@
       "plan": "phase-1",
       "rpcs": [
         "listWorksOrders",
+        "worksOrderCounts",
         "getWorksOrder",
         "createStockWorksOrder",
         "updateWorksOrder",
@@ -1207,7 +1219,8 @@
         "getKitProgress",
         "assembleKits",
         "listOutwork",
-        "raiseOutworkOrder"
+        "raiseOutworkOrder",
+        "jobBoardStatus"
       ],
       "screens": [
         "apps/web/src/routes/_staff/production/index.tsx",
@@ -1228,7 +1241,9 @@
         "apps/e2e/tests/booking-rules.spec.ts",
         "apps/e2e/tests/kits.spec.ts",
         "apps/e2e/tests/outwork.spec.ts",
-        "apps/e2e/tests/job-lifecycle.spec.ts"
+        "apps/e2e/tests/job-lifecycle.spec.ts",
+        "apps/e2e/tests/production-stock.spec.ts",
+        "apps/e2e/tests/queues.spec.ts"
       ],
       "notes": "Owner's go-live answer (questionnaire P11, 2026-12-14): completing an order's job clears the finished stock its order does not need (on hand less what the line, call-offs included, still has to despatch) to waste by default, its cost charged to the order, or to free stock; a line with nothing left to despatch closes, one still owed stock stays open and keeps it. A job its last booking completed is closed out the same way once the order has shipped. See docs/orderline-departures.md (\"Booking rules\")."
     },
@@ -1243,6 +1258,7 @@
         "listReferenceCodes",
         "floorMachine",
         "floorJob",
+        "bookToStock",
         "startTimer",
         "stopTimer",
         "updateTimer",
@@ -1260,7 +1276,8 @@
       "e2e": [
         "apps/e2e/tests/floor.spec.ts",
         "apps/e2e/tests/production.spec.ts",
-        "apps/e2e/tests/booking-rules.spec.ts"
+        "apps/e2e/tests/booking-rules.spec.ts",
+        "apps/e2e/tests/production-stock.spec.ts"
       ],
       "notes": "Owner's go-live answers (questionnaire P4 to P6, 2026-12-14): operators pick a downtime reason (waiting for forklift, machine issues, other) and a waste reason (damaged by supplier, damaged by R&L, set-up, other), both optional (\"not always needed\"), where OrderlineBOX requires a downtime reason; every booking names the operator; no formal quality checks, so the run screen's checkpoints are not built. Shop-floor tablets (P2, P3): /floor shows one machine's jobs for today in run order and keeps setup, run and downtime timers on the server, one per machine; a stopped timer is an ordinary booking. The office sees, corrects, stops and discards running timers on the planning and job screens. See docs/orderline-departures.md (\"Shop-floor timers\")."
     },
@@ -1293,7 +1310,8 @@
         "bookProduction",
         "correctBooking",
         "listBookings",
-        "bookToStock"
+        "bookToStock",
+        "reverseJobReceipt"
       ],
       "screens": [
         "apps/web/src/routes/_staff/bookings.tsx",
@@ -1302,8 +1320,7 @@
       ],
       "gaps": [
         "Booking is not refused when the job sheet is not printed (\"WORKS DOCUMENTS HAVE NOT BEEN PRINTED\") or the operation is not loaded (\"OPERATION IS NOT LOADED\").",
-        "bookToStock is not limited to what the last machine operation produced, so finished stock can exceed production.",
-        "A stock receipt cannot be corrected; finished stock is put right with adjustStock (OrderlineBOX's amend of a BTS booking moves the booking and the stock together).",
+        "A stock receipt is reversed whole, not amended, and only while its pallets are untouched; otherwise finished stock is put right with adjustStock (OrderlineBOX's amend of a BTS booking moves the booking and the stock together).",
         "The stock location of booked pallets cannot be given (`location`); it always defaults to WHSE.",
         "Booking does not print pallet labels (`printlabels`); they are printed afterwards from the job's Pallets panel (PCKp007)."
       ],
@@ -1311,7 +1328,8 @@
         "apps/e2e/tests/production.spec.ts",
         "apps/e2e/tests/booking-rules.spec.ts",
         "apps/e2e/tests/outwork.spec.ts",
-        "apps/e2e/tests/job-lifecycle.spec.ts"
+        "apps/e2e/tests/job-lifecycle.spec.ts",
+        "apps/e2e/tests/production-stock.spec.ts"
       ],
       "notes": "Owner's go-live answers (questionnaire P5 and P8, 2026-12-14): every booking names an operator; no booking before board is issued to a job whose spec names a board; booking the last operation complete (or to its planned quantity) completes the job. See docs/orderline-departures.md (\"Booking rules\"). Hand work (assembly, stripping, labour only) is booked by crew size, quantity and lead, with no hours, and costed at the standard rate (go-live questionnaire P10, 2026-12-14; docs/orderline-departures.md, \"Hand work is booked by crew\")."
     },
@@ -1364,9 +1382,10 @@
         "The board required date and the job board PO cannot be set from order entry (left for later)."
       ],
       "e2e": [
-        "apps/e2e/tests/order-entry.spec.ts"
+        "apps/e2e/tests/order-entry.spec.ts",
+        "apps/e2e/tests/customer-setup.spec.ts"
       ],
-      "notes": "Several specs of one customer are entered as lines of one order, saved together. OrderlineBOX's batch number (`batchorder`) is not needed: \"one order with many lines is enough\" (go-live questionnaire S1, 2026-12-14)."
+      "notes": "Several specs of one customer are entered as lines of one order, saved together. A new delivery address can be added from the Deliver to picker without leaving the order; a customer flagged \"PO number required\" is asked for it once before an order is entered without one. OrderlineBOX's batch number (`batchorder`) is not needed: \"one order with many lines is enough\" (go-live questionnaire S1, 2026-12-14)."
     },
     "PCKt014": {
       "area": "sales",
@@ -1413,7 +1432,9 @@
         "apps/e2e/tests/call-offs.spec.ts",
         "apps/e2e/tests/order-lines.spec.ts",
         "apps/e2e/tests/kits.spec.ts",
-        "apps/e2e/tests/order-entry.spec.ts"
+        "apps/e2e/tests/order-entry.spec.ts",
+        "apps/e2e/tests/despatch-corrections.spec.ts",
+        "apps/e2e/tests/queues.spec.ts"
       ],
       "notes": "Changing a line's price never changes the customer's price bands or the spec's breaks, where OrderlineBOX asks 'Update Customer Special Price?' (go-live questionnaire Q3, 2026-12-14). A line priced at a customer increase can be rolled back to the pre-increase price, with who, when and why shown on the line (go-live questionnaire Q7, 2026-12-14). Call-off delivery schedules (PCKt001es: dated instalments per line) were brought into phase 1 by the go-live questionnaire (S6, 2026-12-14): the order page's Call-off schedules panel; docs/sales.md has the rules. One order holds many lines, each with its own job, due date, despatches and invoices (go-live questionnaire S1, 2026-12-14). Amending a line's quantity or due date lets staff choose whether the job's quantity and due date follow and whether the price is kept, re-priced or typed; the cost price follows the quantity and each change is kept on the line's history (go-live questionnaire S2, 2026-12-14; docs/orderline-departures.md, \"Order line amendments\"). Orders are entered on screen with all their lines, call-offs and charges at once, and lines are added to open orders; every line is priced by one rule (docs/sales.md, \"How a line is priced\"), amendments included (go-live questionnaire S1, Q2, Q6 and S6, 2026-12-14). Amending a kit line carries to its component jobs and the stock held for it (docs/orderline-departures.md, \"Kits\")."
     },
@@ -1434,14 +1455,14 @@
         "updateOrderLine",
         "raiseLineOrder",
         "recordOutworkSend",
-        "listOutwork"
+        "listOutwork",
+        "cancelPurchaseOrder"
       ],
       "gaps": [
         "The back-to-back sales order lines and the PO are not created in one transaction: the SO line and the back_to_back PO need separate calls, so a failure can leave one without the other.",
         "A later sales-line quantity change does not flow to the PO line.",
         "Back-to-back despatches (`PCKt018b`/`bc`/`bd`), including drop-ship from the supplier with no stock, are not supported: createDespatch always takes stock from pallets.",
-        "Back-to-back lines have no supplier part reference field.",
-        "Back-to-back purchase orders are raised on screen from an order line (Buy from a supplier); they cannot be changed on screen."
+        "Back-to-back lines have no supplier part reference field."
       ],
       "screens": [
         "apps/web/src/routes/_staff/purchasing/index.tsx",
@@ -1474,19 +1495,19 @@
         "apps/web/src/routes/_staff/despatches/$despatchNo_.print.tsx"
       ],
       "gaps": [
-        "A despatch cannot be cancelled on screen (cancelDespatch is API only).",
         "A despatch dated other than today needs no confirmation (`datechangedok`, 'Changing Date May Affect Invoicing Reports'); any past or future `despatchDate` is taken silently.",
         "The pallet count (`labelqty`) and the pallet groups (pallets x qty, `PCKt001eca`) are not recorded on the despatch; gross and net weight and volume are.",
-        "Cash accounts (`callinvoice=Y`) get no immediate invoice issue on despatch; the customer record has no cash account flag.",
-        "The option to move the order to the despatch's delivery address is not supported, and the narrative is not pre-filled from the customer.",
-        "The despatch note prints RL Packaging's name but not the company address and contact details kept on Setup > Company."
+        "Cash accounts (`callinvoice=Y`) get no immediate invoice issue on despatch: the customer's Cash account flag is stored and shown only (what it changes is go-live question A14).",
+        "The option to move the order to the despatch's delivery address is not supported, and the narrative is not pre-filled from the customer."
       ],
       "e2e": [
         "apps/e2e/tests/despatch.spec.ts",
         "apps/e2e/tests/despatch-note.spec.ts",
         "apps/e2e/tests/call-offs.spec.ts",
         "apps/e2e/tests/order-lines.spec.ts",
-        "apps/e2e/tests/despatch-delivery.spec.ts"
+        "apps/e2e/tests/despatch-delivery.spec.ts",
+        "apps/e2e/tests/despatch-corrections.spec.ts",
+        "apps/e2e/tests/queues.spec.ts"
       ],
       "notes": "A line may ship over its order quantity up to the over/under % (quoting settings, 10%); more is refused with OverShipment, with no confirmation step (go-live questionnaire D4, 2026-12-14; docs/orderline-departures.md). A signed proof of delivery (PDF or photo, up to 5 MB) is stored against each despatch note, which OrderlineBOX does not do (go-live questionnaire D6, 2026-12-14)."
     },
@@ -1516,7 +1537,8 @@
       "e2e": [
         "apps/e2e/tests/despatch.spec.ts",
         "apps/e2e/tests/despatch-note.spec.ts",
-        "apps/e2e/tests/despatch-delivery.spec.ts"
+        "apps/e2e/tests/despatch-delivery.spec.ts",
+        "apps/e2e/tests/despatch-corrections.spec.ts"
       ],
       "notes": "'No Company Details?' (`nocompanyadd`) is the blind despatch note: ticked when creating the despatch or on its print page, and saved on the despatch (go-live questionnaire D7, 2026-12-14; docs/orderline-departures.md). It needs a delivery address with a name, since a blind note never shows the customer's name or account address. One despatch goes to one delivery address: the screen only lets staff pick lines for one address at a time, and `createDespatch` refuses lines whose orders deliver to different addresses and defaults to theirs."
     },
@@ -1562,7 +1584,8 @@
       ],
       "e2e": [
         "apps/e2e/tests/invoice-print.spec.ts",
-        "apps/e2e/tests/invoicing-parity.spec.ts"
+        "apps/e2e/tests/invoicing-parity.spec.ts",
+        "apps/e2e/tests/despatch-corrections.spec.ts"
       ],
       "notes": "Moved to phase-1 on the owner's request (2026-12-14): print the floor's and office's documents from RL One instead of OrderlineBOX and the Excel dockets. Printing does not issue: accounting issues invoices as their own step (docs/orderline-departures.md)."
     },
@@ -1586,8 +1609,10 @@
       ],
       "e2e": [
         "apps/e2e/tests/invoices.spec.ts",
-        "apps/e2e/tests/invoice-print.spec.ts"
-      ]
+        "apps/e2e/tests/invoice-print.spec.ts",
+        "apps/e2e/tests/customer-setup.spec.ts"
+      ],
+      "notes": "Issuing gives each line with no tax code the delivery address's or customer's code first, and refuses, naming the customer, while neither has one; an exempt customer has a zero-rated code (docs/orderline-departures.md, \"Invoices need a tax code\")."
     },
     "PCKt007": {
       "area": "finance",
@@ -1654,7 +1679,10 @@
         "listJobBoardProposals",
         "raiseJobBoardPurchaseOrders",
         "listKitPartProposals",
-        "raiseKitPartPurchaseOrders"
+        "raiseKitPartPurchaseOrders",
+        "cancelPurchaseOrder",
+        "listBoughtInLinesToOrder",
+        "raiseBoughtInPurchaseOrders"
       ],
       "screens": [
         "apps/web/src/routes/_staff/purchasing/index.tsx",
@@ -1664,7 +1692,6 @@
         "apps/web/src/routes/_staff/board-to-order.tsx"
       ],
       "gaps": [
-        "Stock board sheet purchase orders are shown but cannot be raised or changed on screen (API only); job board POs are raised from Board to order, and chipboard roll POs on screen (New roll PO, and from a won partition quote or its spec).",
         "A board line added through createPurchaseOrder or addPurchaseOrderLine is not checked against the grades the supplier supplies (the \"INVALID MATERIAL ENTERED\" rule); only job board raised from Board to order is.",
         "Deliver-to blank (`podeladdress` B) is not supported; `deliverTo` is only company or customer."
       ],
@@ -1672,7 +1699,9 @@
         "apps/e2e/tests/purchasing.spec.ts",
         "apps/e2e/tests/chipboard-rolls.spec.ts",
         "apps/e2e/tests/board-to-order.spec.ts",
-        "apps/e2e/tests/kits.spec.ts"
+        "apps/e2e/tests/kits.spec.ts",
+        "apps/e2e/tests/purchasing-gaps.spec.ts",
+        "apps/e2e/tests/queues.spec.ts"
       ]
     },
     "PCKt016": {
@@ -1716,20 +1745,23 @@
         "completePurchaseOrderLine",
         "cancelPurchaseOrderLine",
         "raiseOutworkOrder",
-        "recordOutworkSend"
+        "recordOutworkSend",
+        "cancelPurchaseOrder",
+        "recordPurchaseOrderSent"
       ],
       "screens": [
         "apps/web/src/routes/_staff/purchasing/index.tsx",
-        "apps/web/src/routes/_staff/purchasing/$poNo.tsx"
+        "apps/web/src/routes/_staff/purchasing/$poNo.tsx",
+        "apps/web/src/routes/_staff/purchasing/$poNo_.print.tsx"
       ],
       "gaps": [
-        "The PO document (PDF or email to the supplier, `POPt001e`) and the lock set when it is printed (`orderslocked`) are not built (left for later).",
-        "The PO does not record its originator, the user who raised it (left for later)."
+        "RL One does not email the PO to the supplier, and printing it does not lock it against changes (`orderslocked`): staff print it or save it as PDF and record how it was sent."
       ],
       "e2e": [
         "apps/e2e/tests/purchasing.spec.ts",
         "apps/e2e/tests/po-entry.spec.ts",
-        "apps/e2e/tests/outwork.spec.ts"
+        "apps/e2e/tests/outwork.spec.ts",
+        "apps/e2e/tests/purchasing-gaps.spec.ts"
       ],
       "notes": "Outwork (go-live questionnaire P9, 2026-12-14): a job step done by a supplier gets a sundry PO (50xxx, category Outwork) linked to the job and step; send-outs are recorded against it and receiving it books and completes the step."
     },
@@ -1770,7 +1802,8 @@
         "getGoodsReceipt",
         "getPurchaseOrder",
         "listPurchaseFollowUps",
-        "clearPurchaseFollowUp"
+        "clearPurchaseFollowUp",
+        "cancelGoodsReceipt"
       ],
       "screens": [
         "apps/web/src/routes/_staff/goods-in/index.tsx",
@@ -1779,13 +1812,13 @@
         "apps/web/src/routes/_staff/purchasing/$poNo.tsx"
       ],
       "gaps": [
-        "Cancelling a GRN (`PCKt006` Delete, \"CANCEL Receipt\"), which reverses its pallets and the line's received quantity, is not supported (left for later).",
         "Receiving against a complete line is refused outright instead of allowed after confirmation (\"ITEM ALREADY COMPLETE - RECEIVE ARE YOU SURE?\"); the line must be reopened first.",
         "Pallets received on a foreign-currency PO are costed at the PO price with no conversion to local currency."
       ],
       "e2e": [
         "apps/e2e/tests/purchasing.spec.ts",
-        "apps/e2e/tests/chipboard-rolls.spec.ts"
+        "apps/e2e/tests/chipboard-rolls.spec.ts",
+        "apps/e2e/tests/purchasing-gaps.spec.ts"
       ]
     },
     "PCKt025": {
@@ -1858,14 +1891,15 @@
         "planSuggestions",
         "acceptPlanSuggestions",
         "listOutwork",
-        "runningTimers"
+        "runningTimers",
+        "jobBoardStatus",
+        "listJobsWithoutRoute"
       ],
       "screens": [
         "apps/web/src/routes/_staff/planning.tsx",
         "apps/web/src/routes/_staff/production/$woNo.tsx"
       ],
       "gaps": [
-        "Scheduled operations have no material (board in stock or short) flag.",
         "What-if recalculation without saving and arrears rescheduling (`PCKt020c`) are not supported (left for later).",
         "The per-day work-to print (`WorkTo`) and the CSV export of the board are not available (left for later)."
       ],
@@ -1873,7 +1907,8 @@
         "apps/e2e/tests/planning.spec.ts",
         "apps/e2e/tests/planning-suggestions.spec.ts",
         "apps/e2e/tests/outwork.spec.ts",
-        "apps/e2e/tests/floor.spec.ts"
+        "apps/e2e/tests/floor.spec.ts",
+        "apps/e2e/tests/queues.spec.ts"
       ],
       "notes": "The planning board (/planning): drag jobs from the drawer of unplanned operations onto a machine and day, onto another job to run before it, or back to the drawer; one row per planning resource. The weekly crew per machine (weekCrew, setMachineCrew, copyWeekCrew) is RL One's own; see docs/orderline-departures.md (Planning board). Suggested dates (go-live questionnaire P12, 2026-12-14): planSuggestions works back from each job's due date less the planning buffer through its operations' working days; the drawer and the job screen offer them and acceptPlanSuggestions plans one job or every suggested job in the drawer. Nothing is planned automatically. A job whose sheet does not fit its machine is flagged with the machines it fits (P13); planning onto it is allowed. Work with suppliers is listed under the board with the day it is due back; it takes no machine time, and suggested dates wait for it. Timers running on the shop-floor tablets show above the board."
     },
@@ -1965,7 +2000,8 @@
       ],
       "notes": "Built as rl-erp's order acknowledgement (CONTRACT-10 round 22, the owner's request): bill-to and ship-to, customer PO or a request for it, our quote, ship date, terms F.O.B. our plant, lines and one-time charges with prices, total with taxes extra, the over/under %, and Mark sent.",
       "e2e": [
-        "apps/e2e/tests/order-acknowledgement.spec.ts"
+        "apps/e2e/tests/order-acknowledgement.spec.ts",
+        "apps/e2e/tests/queues.spec.ts"
       ]
     },
     "PCKp005": {

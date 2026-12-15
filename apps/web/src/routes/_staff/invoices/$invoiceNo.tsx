@@ -35,6 +35,11 @@ const lineColumns: ReadonlyArray<Column<InvoiceLine>> = [
     ),
     className: "max-w-sm whitespace-normal",
   },
+  {
+    header: "Order",
+    cell: (l) => (l.orderNo !== null ? <OrderLink orderNo={l.orderNo} /> : "—"),
+  },
+  { header: "Customer PO", cell: (l) => text(l.customerPo) },
   { header: "Quantity", cell: (l) => qty(l.quantity), numeric: true },
   { header: "Price", cell: (l) => `${price(l.price)} ${l.priceUnitCode}`, numeric: true },
   { header: "Goods", cell: (l) => money(l.goodsValue), numeric: true },
@@ -51,7 +56,7 @@ const creditColumns: ReadonlyArray<Column<InvoiceSummary>> = [
   { header: "Goods", cell: (c) => money(c.goodsTotal), numeric: true },
   { header: "Tax", cell: (c) => money(c.taxTotal), numeric: true },
   { header: "Total", cell: (c) => money(c.total), numeric: true },
-  { header: "Status", cell: (c) => <StatusBadge status={c.status} /> },
+  { header: "Status", cell: (c) => <StatusBadge kind="invoice" status={c.status} /> },
 ];
 
 /** The money columns, left out for staff without `prices.view` (the server sends none). */
@@ -95,7 +100,7 @@ function InvoiceDetailView({ invoiceNo }: { invoiceNo: number }) {
           title={
             <span className="flex flex-wrap items-center gap-2">
               {label(inv.type)} <span className="font-mono">{inv.invoiceNo}</span>
-              <StatusBadge status={inv.status} />
+              <StatusBadge kind="invoice" status={inv.status} />
             </span>
           }
           description={inv.customerName}
@@ -143,9 +148,16 @@ function InvoiceDetailView({ invoiceNo }: { invoiceNo: number }) {
                 ],
                 [
                   "Sales order",
-                  inv.salesOrderNo ? <OrderLink key="o" orderNo={inv.salesOrderNo} /> : "—",
+                  inv.salesOrderNo ? (
+                    <OrderLink key="o" orderNo={inv.salesOrderNo} />
+                  ) : inv.lines.some((l) => l.orderNo !== null) ? (
+                    "Several: see the lines"
+                  ) : (
+                    "—"
+                  ),
                 ],
                 ["Customer PO", text(inv.customerPo)],
+                ...(inv.dueOn !== null ? ([["Due", date(inv.dueOn)]] as const) : []),
                 [
                   "Credits invoice",
                   inv.creditedInvoiceNo ? (

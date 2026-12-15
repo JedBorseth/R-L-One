@@ -41,6 +41,7 @@ import { AmendLineDialog, kitChangeText } from "@/components/orders/amend-line-d
 import { CallOffsPanel } from "@/components/orders/call-offs-panel";
 import { CancelLineDialog } from "@/components/orders/cancel-line-dialog";
 import { addressLabel, useDeliveryAddresses } from "@/components/orders/delivery-address-select";
+import { EditChargesDialog } from "@/components/orders/edit-charges-dialog";
 import { EditOrderDialog } from "@/components/orders/edit-order-dialog";
 import { EditPoDialog } from "@/components/orders/edit-po-dialog";
 import { LineDetailsDialog } from "@/components/orders/line-details-dialog";
@@ -350,8 +351,13 @@ function OrderDetail({ order }: { readonly order: SalesOrder }) {
               </Term>
               <Term label="Acknowledgement">
                 {order.ackSentAt ? (
-                  <span title={order.ackSentBy ? `By ${order.ackSentBy}` : undefined}>
-                    Sent {dateTime(order.ackSentAt)}
+                  <span className="inline-flex flex-wrap items-center justify-end gap-x-2 gap-y-1">
+                    <span title={order.ackSentBy ? `By ${order.ackSentBy}` : undefined}>
+                      Sent {dateTime(order.ackSentAt)}
+                    </span>
+                    {order.ackChangedSinceSent && order.status === "open" && (
+                      <StatusBadge tone="warning">Changed since sent</StatusBadge>
+                    )}
                   </span>
                 ) : (
                   <Muted>Not sent</Muted>
@@ -839,8 +845,24 @@ function AmendmentRow({ amendment: a }: { readonly amendment: SalesOrderLineAmen
 /* ------------------------------------------------------------------------------------------ */
 
 function ChargesPanel({ order }: { readonly order: SalesOrder }) {
+  const { can, canCall } = useAccess();
+  // Charge values are selling prices: editing them needs `prices.view` as well.
+  const mayEdit = canCall("setOrderCharges") && can("prices.view") && order.status !== "cancelled";
+  const [editing, setEditing] = useState(false);
   return (
-    <Panel title="Charges" description="Tooling, pallets and other extras billed with the order">
+    <Panel
+      title="Charges"
+      description="Tooling, pallets and other extras billed with the order"
+      action={
+        mayEdit && (
+          <Button size="sm" variant="ghost" onClick={() => setEditing(true)}>
+            <PencilIcon />
+            Edit charges
+          </Button>
+        )
+      }
+    >
+      {mayEdit && <EditChargesDialog order={order} open={editing} onOpenChange={setEditing} />}
       {order.charges.length === 0 ? (
         <p className="text-muted-foreground text-sm">No extra charges.</p>
       ) : (

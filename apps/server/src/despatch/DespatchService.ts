@@ -130,6 +130,9 @@ const OrderLineRow = Schema.Struct({
   lineNo: Schema.Int,
   customerCode: Schema.String,
   orderCustomerPo: Schema.String,
+  /** The line's own PO, else its order's. */
+  customerPo: Schema.String,
+  orderType: Schema.String,
   partId: Schema.Int,
   partNo: Schema.String,
   description: Schema.String,
@@ -153,6 +156,14 @@ const OpenCallOff = Schema.Struct({
   outstanding: Schema.Number,
 });
 const decodeOpenCallOffs = Schema.decodeUnknownEffect(Schema.Array(OpenCallOff));
+
+/** A despatch line just written, with its order line and the call-off it delivers. */
+interface ShippedLine {
+  readonly despatchLineId: number;
+  readonly line: OrderLineRow;
+  readonly quantity: number;
+  readonly callOff: typeof OpenCallOff.Type | null;
+}
 
 const PalletCandidate = Schema.Struct({ id: Schema.Int, quantity: Schema.Number });
 const decodeCandidates = Schema.decodeUnknownEffect(Schema.Array(PalletCandidate));
@@ -178,7 +189,6 @@ const CancelLine = Schema.Struct({
   salesOrderLineId: Schema.Int,
   orderNo: Schema.Int,
   quantity: Schema.Number,
-  completeLine: Schema.Boolean,
 });
 const decodeCancelLines = Schema.decodeUnknownEffect(Schema.Array(CancelLine));
 const decodeCancelPallets = Schema.decodeUnknownEffect(
@@ -261,6 +271,7 @@ export class DespatchService extends Context.Service<
           SELECT * FROM (
             SELECT sol.id AS "salesOrderLineId", so.order_no AS "orderNo", sol.line_no AS "lineNo",
                    so.customer_code AS "customerCode", c.name AS "customerName",
+                   c.credit_status AS "creditStatus",
                    coalesce(nullif(sol.customer_po, ''), so.customer_po) AS "customerPo",
                    so.delivery_address_id AS "deliveryAddressId", sol.part_id AS "partId",
                    p.part_no AS "partNo",
@@ -494,6 +505,111 @@ export class DespatchService extends Context.Service<
         Effect.orDie,
       );
 
+      /**
+       * The despatch's invoice, with the same number: one line per despatch line, each with
+       * its order and PO, then the charges of the orders billed. "Make only" lines
+       * (`works_only`) are made without invoicing: they ship with no invoice line, and a
+       * despatch with nothing to bill raises no invoice.
+       */
+      const raiseInvoice = Effect.fn("DespatchService.raiseInvoice")(function* (input: {
+        readonly despatchNo: number;
+        readonly customerCode: string;
+        readonly currencyCode: string;
+        readonly deliveryAddressId: number | null;
+        readonly taxCode: string | null;
+        readonly invoiceDate: string;
+        readonly narrative: string;
+        readonly shipped: ReadonlyArray<ShippedLine>;
+        readonly lotBilled: ReadonlySet<number>;
+      }) {
+        const billed = input.shipped.filter((s) => s.line.orderType !== "works_only");
+        const orderPo = new Map(billed.map((s) => [s.line.orderNo, s.line.orderCustomerPo]));
+        const orderNos = [...orderPo.keys()].sort((a, b) => a - b);
+        if (orderNos.length === 0) return;
+        const charges = yield* sql`
+          SELECT id, order_no AS "orderNo", description, value::float8 AS value, recurring
+          FROM sales_order_charges
+          WHERE order_no IN ${sql.in(orderNos)} AND (recurring OR NOT invoiced)
+          ORDER BY order_no, id
+          FOR UPDATE
+        `.pipe(Effect.flatMap(decodeCharges), Effect.orDie);
+
+        // The header names the order and its PO when there is only one order, else the PO
+        // every line shares, if any; each line names its own order and PO either way.
+        const pos = new Set(billed.map((s) => s.line.customerPo));
+        const headerPo =
+          orderNos.length === 1
+            ? (orderPo.get(orderNos[0]!) ?? "")
+            : pos.size === 1
+              ? [...pos][0]!
+              : "";
+        const taxRatePct = yield* invoices.taxRate(input.taxCode);
+        const invoiceId = yield* invoices.insertHeader({
+          invoiceNo: input.despatchNo,
+          type: "invoice",
+          customerCode: input.customerCode,
+          deliveryAddressId: input.deliveryAddressId,
+          despatchNo: input.despatchNo,
+          salesOrderNo: orderNos.length === 1 ? orderNos[0]! : null,
+          creditedInvoiceId: null,
+          invoiceDate: input.invoiceDate,
+          customerPo: headerPo,
+          narrative: input.narrative,
+          currencyCode: input.currencyCode,
+          returnGoods: false,
+        });
+        let lineNo = 0;
+        for (const { despatchLineId, line, quantity, callOff } of billed) {
+          const lot = input.lotBilled.has(line.id);
+          yield* invoices.insertLine({
+            invoiceId,
+            lineNo: ++lineNo,
+            salesOrderLineId: line.id,
+            salesOrderNo: line.orderNo,
+            customerPo: line.customerPo,
+            despatchLineId,
+            partId: line.partId,
+            // The customer matches an instalment's invoice to its call-off reference.
+            description: `${line.description}${
+              callOff === null ? "" : ` (call-off ${callOff.reference || callOff.seq})`
+            }${lot ? LOT_BILLED_NOTE : ""}`,
+            quantity,
+            // A lot price is billed once, on the line's first despatch invoice.
+            price: lot ? 0 : line.price,
+            priceUnitCode: line.priceUnitCode,
+            taxCode: input.taxCode,
+            taxRatePct,
+            costPrice: line.costPrice,
+            isCharge: false,
+          });
+        }
+        for (const charge of charges) {
+          yield* invoices.insertLine({
+            invoiceId,
+            lineNo: ++lineNo,
+            salesOrderChargeId: charge.id,
+            salesOrderNo: charge.orderNo,
+            customerPo: orderPo.get(charge.orderNo) ?? "",
+            description: charge.description,
+            quantity: 1,
+            price: charge.value,
+            priceUnitCode: "EAC",
+            goodsValue: charge.value,
+            taxCode: input.taxCode,
+            taxRatePct,
+            costPrice: 0,
+            isCharge: true,
+          });
+        }
+        const oneOff = charges.filter((charge) => !charge.recurring).map((c) => c.id);
+        if (oneOff.length > 0) {
+          yield* sql`
+            UPDATE sales_order_charges SET invoiced = true WHERE id IN ${sql.in(oneOff)}
+          `.pipe(Effect.orDie);
+        }
+        yield* invoices.refreshTotals(invoiceId);
+      });
+
       const create = Effect.fn("DespatchService.create")(
         function* (input: CreateDespatchPayload) {
           const despatchNo = yield* sql.withTransaction(
@@ -534,6 +650,8 @@ export class DespatchService extends Context.Service<
               const orderLines = yield* sql`
                 SELECT sol.id, sol.order_no AS "orderNo", sol.line_no AS "lineNo",
                        so.customer_code AS "customerCode", so.customer_po AS "orderCustomerPo",
+                       coalesce(nullif(sol.customer_po, ''), so.customer_po) AS "customerPo",
+                       sol.order_type AS "orderType",
                        sol.part_id AS "partId", p.part_no AS "partNo",
                        coalesce(nullif(sol.description, ''), p.description) AS description,
                        sol.quantity::float8 AS quantity,
@@ -694,12 +812,7 @@ export class DespatchService extends Context.Service<
                 RETURNING despatch_no AS "despatchNo", status, despatch_date::text AS "despatchDate"
               `.pipe(Effect.flatMap(decodeHeads), Effect.orDie);
 
-              const shipped: Array<{
-                despatchLineId: number;
-                line: OrderLineRow;
-                quantity: number;
-                callOff: (typeof openCallOffs)[number] | null;
-              }> = [];
+              const shipped: Array<ShippedLine> = [];
               for (const request of input.lines) {
                 const line = byId.get(request.salesOrderLineId)!;
                 const closes =
@@ -743,75 +856,17 @@ export class DespatchService extends Context.Service<
                                   WHERE sol.order_no = so.order_no AND sol.status = 'open')
               `.pipe(Effect.orDie);
 
-              // The invoice: same number, one line per despatch line, then order charges.
-              const single = orderNos.length === 1 ? shipped[0]!.line : undefined;
-              const taxRatePct = yield* invoices.taxRate(taxCode);
-              const invoiceId = yield* invoices.insertHeader({
-                invoiceNo: despatchNo,
-                type: "invoice",
-                customerCode: customer.code,
-                deliveryAddressId,
+              yield* raiseInvoice({
                 despatchNo,
-                salesOrderNo: single?.orderNo ?? null,
-                creditedInvoiceId: null,
-                invoiceDate: head!.despatchDate,
-                customerPo: single?.orderCustomerPo ?? "",
-                narrative: input.narrative ?? "",
+                customerCode: customer.code,
                 currencyCode: customer.currencyCode,
-                returnGoods: false,
+                deliveryAddressId,
+                taxCode,
+                invoiceDate: head!.despatchDate,
+                narrative: input.narrative ?? "",
+                shipped,
+                lotBilled,
               });
-              let lineNo = 0;
-              for (const { despatchLineId, line, quantity, callOff } of shipped) {
-                yield* invoices.insertLine({
-                  invoiceId,
-                  lineNo: ++lineNo,
-                  salesOrderLineId: line.id,
-                  despatchLineId,
-                  partId: line.partId,
-                  // The customer matches an instalment's invoice to its call-off reference.
-                  description: `${line.description}${
-                    callOff === null ? "" : ` (call-off ${callOff.reference || callOff.seq})`
-                  }${lotBilled.has(line.id) ? LOT_BILLED_NOTE : ""}`,
-                  quantity,
-                  // A lot price is billed once, on the line's first despatch invoice.
-                  price: lotBilled.has(line.id) ? 0 : line.price,
-                  priceUnitCode: line.priceUnitCode,
-                  taxCode,
-                  taxRatePct,
-                  costPrice: line.costPrice,
-                  isCharge: false,
-                });
-              }
-              const charges = yield* sql`
-                SELECT id, order_no AS "orderNo", description, value::float8 AS value, recurring
-                FROM sales_order_charges
-                WHERE order_no IN ${sql.in(orderNos)} AND (recurring OR NOT invoiced)
-                ORDER BY order_no, id
-                FOR UPDATE
-              `.pipe(Effect.flatMap(decodeCharges), Effect.orDie);
-              for (const charge of charges) {
-                yield* invoices.insertLine({
-                  invoiceId,
-                  lineNo: ++lineNo,
-                  salesOrderChargeId: charge.id,
-                  description: charge.description,
-                  quantity: 1,
-                  price: charge.value,
-                  priceUnitCode: "EAC",
-                  goodsValue: charge.value,
-                  taxCode,
-                  taxRatePct,
-                  costPrice: 0,
-                  isCharge: true,
-                });
-              }
-              const oneOff = charges.filter((charge) => !charge.recurring).map((c) => c.id);
-              if (oneOff.length > 0) {
-                yield* sql`
-                  UPDATE sales_order_charges SET invoiced = true WHERE id IN ${sql.in(oneOff)}
-                `.pipe(Effect.orDie);
-              }
-              yield* invoices.refreshTotals(invoiceId);
               return despatchNo;
             }),
           );
@@ -883,8 +938,7 @@ export class DespatchService extends Context.Service<
               const reference = `Cancel despatch ${despatchNo}`;
               const lines = yield* sql`
                 SELECT dl.id, dl.sales_order_line_id AS "salesOrderLineId",
-                       sol.order_no AS "orderNo", dl.quantity::float8 AS quantity,
-                       dl.complete_line AS "completeLine"
+                       sol.order_no AS "orderNo", dl.quantity::float8 AS quantity
                 FROM despatch_lines dl JOIN sales_order_lines sol ON sol.id = dl.sales_order_line_id
                 WHERE dl.despatch_no = ${despatchNo}
                 ORDER BY sol.id, dl.id
@@ -905,12 +959,30 @@ export class DespatchService extends Context.Service<
                     reasonText: reason,
                   });
                 }
+              }
+              // Each order line's despatched quantity is what its other live despatches
+              // shipped; it reopens whenever anything is left to ship, whichever despatch
+              // closed it. A cancelled order line stays cancelled.
+              const lineIds = [...new Set(lines.map((line) => line.salesOrderLineId))];
+              if (lineIds.length > 0) {
                 yield* sql`
-                  UPDATE sales_order_lines
-                  SET despatched_qty = despatched_qty - ${line.quantity},
-                      status = CASE WHEN ${line.completeLine} AND status = 'complete'
-                                    THEN 'open' ELSE status END
-                  WHERE id = ${line.salesOrderLineId}
+                  UPDATE sales_order_lines sol
+                  SET despatched_qty = live.qty,
+                      status = CASE WHEN sol.status = 'cancelled' THEN sol.status
+                                    WHEN live.qty >= sol.quantity THEN 'complete'
+                                    ELSE 'open' END
+                  FROM (
+                    SELECT l.id, coalesce(sum(dl.quantity), 0) AS qty
+                    FROM sales_order_lines l
+                    LEFT JOIN despatch_lines dl ON dl.sales_order_line_id = l.id
+                      AND dl.despatch_no <> ${despatchNo}
+                      AND EXISTS (SELECT 1 FROM despatch_notes dn
+                                  WHERE dn.despatch_no = dl.despatch_no
+                                    AND dn.status <> 'cancelled')
+                    WHERE l.id IN ${sql.in(lineIds)}
+                    GROUP BY l.id
+                  ) live
+                  WHERE sol.id = live.id
                 `.pipe(Effect.orDie);
               }
               const orderNos = [...new Set(lines.map((line) => line.orderNo))];

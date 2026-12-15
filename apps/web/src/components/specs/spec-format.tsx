@@ -38,7 +38,7 @@ export const InchesField = Schema.String.check(
 export const formatDimensions = (length: number, width: number, depth: number) =>
   [length, width, ...(depth > 0 ? [depth] : [])].map(formatSixteenths).join(" × ");
 
-const specStatusTone: Record<SpecStatus, Tone> = {
+export const specStatusTone: Record<SpecStatus, Tone> = {
   pending: "neutral",
   unapproved: "warning",
   approved: "info",

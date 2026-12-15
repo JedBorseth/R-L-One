@@ -9,6 +9,18 @@ under `apps/web/src/routes/_staff/`.
   the page content on a floating white panel. The top bar (`app-header.tsx`) shows breadcrumbs
   derived from the URL, a ⌘K command menu and a theme toggle. New top-level screens go in
   `components/app/nav.ts`; the sidebar, command menu and breadcrumbs read it.
+- **Breadcrumbs and tab titles** come from one hook, `useBreadcrumbs` in
+  `components/app/breadcrumbs.tsx`: section › screen › record › sub-page, and the tab title is
+  the same trail most specific first ("Add lines · Order 12 · Sales orders · RL One"). Name a
+  new sub-page (`/orders/$orderNo/add-lines`) in its `subPageNames` table and a new record
+  param in `recordNouns`. A page that knows a better name than its URL once loaded (a part
+  number for `/stock/42`) renders `<CrumbLabel label={part.partNo} />`.
+- **Not found and errors**: an unknown address or a route that throws gets the router's
+  default `NotFoundPage` or `ErrorPage` (`components/app/route-fallbacks.tsx`), inside the
+  shell when signed in and standalone elsewhere; neither shows error text in production.
+  A record page whose id is malformed or names no record shows `RecordNotFound` (kind, id,
+  the list to go back to), and one whose query failed otherwise shows `LoadFailed` with a
+  retry; both are in `components/app/page.tsx`.
 - **Type**: Inter (UI) and JetBrains Mono (codes, order numbers). Page titles are 24px semibold
   with tight tracking; panel titles 14px semibold; table text 14px; secondary text muted.
 - **Colour**: neutral warm greys, ink-black primary buttons, and one brand colour, kraft amber
@@ -32,7 +44,9 @@ under `apps/web/src/routes/_staff/`.
 | Lists | TanStack Table via `components/data-table/` (below) |
 | Charts | TanStack Charts via `components/charts/charts.tsx` (below) |
 | Forms | TanStack Form via `components/form.tsx` (below) |
-| Formatting | `lib/format.ts`: `formatMoney`, `formatMoneyCompact`, `formatDate`, `formatDue`, … |
+| Destructive or hard-to-undo action | `ConfirmButton` / `ConfirmDialog` from `components/confirm.tsx` (below) |
+| Formatting | `lib/format.ts`: `formatMoney` ("$1,234.50"; `money` is the same), `formatMoneyCompact`, `formatDate`, `formatDue`, …; printed documents use the bare `amount` with the currency code on the total |
+| Server errors in words | `describeError` / `describeExit` in `lib/errors.ts` (every tagged error in the contract; pass overrides for screen-specific wording) |
 | Primitives | shadcn in `components/ui/` (Dialog, Sheet, Tabs, DropdownMenu, Select, Tooltip, …). Add more with `pnpm --filter @rl-one/web exec shadcn add <name>`; then replace any `from "cn"` import it writes with `from "@/lib/utils"` and run `pnpm format`. |
 
 ### Tables (TanStack Table v9)
@@ -78,8 +92,11 @@ Keep `columns` at module scope. Show `DataTableSkeleton` while loading.
 Some record and setup screens (CRM tasks, setup code tables, progress) still use the simpler
 view-only blocks in `components/`: `page.tsx`, `data-table.tsx` (a plain column list),
 `query-view.tsx`, `detail-list.tsx`, `status-badge.tsx` and the cross-links in `links.tsx`.
-Wrap them in a `Panel` when you put them on a restyled page, and move a list to the TanStack
-table above when it needs search or filters. Every screen in `nav.ts` must also be listed in
+They render the current pieces (`Page`/`PageHeader`, `Panel`, the dot-plus-label
+`StatusBadge`, `EmptyMessage` with Try again when a query fails), so they look like the rest.
+Give the old `StatusBadge` a `kind` (`invoice`, `despatch`, `order`, `purchaseOrderLine`,
+`spec`) when the status word alone is ambiguous, so it takes that area's label and tone. Move
+a list to the TanStack table above when it needs search or filters. Every screen in `nav.ts` must also be listed in
 `apps/e2e/tests/navigation.spec.ts`.
 
 ### Charts (TanStack Charts)
@@ -110,6 +127,19 @@ an Effect Schema converted by `Schema.toStandardSchemaV1`; show server failures 
 from the RPC) with `toast.error` from `sonner` or inline under the form. Put create/edit forms
 in a `Dialog` or `Sheet` opened from the page header.
 
+**Unsaved changes.** A create/edit form in a `Dialog` or `Sheet` guards what was typed: call
+`useDirtyDialog(useFormDirty(form))` inside the dialog (or pass `dirty` to `DialogContent` /
+`SheetContent`). While the form differs from its defaults, Escape, a click outside and the
+corner × ask "Discard changes?" instead of closing; the form's own Cancel button is a
+deliberate choice and closes without asking.
+
+**Confirming destructive actions.** Deleting, cancelling, removing or replacing something
+goes through `ConfirmButton` (a button that opens the confirmation) or `ConfirmDialog` (when
+a menu opens it), never `window.confirm` or a bare click. Return the mutation's exit from
+`onConfirm`: both buttons are disabled while it runs, so a double tap sends one request; it
+closes on success (show a `toast.success` there) and shows the error in the dialog on
+failure. Give touch screens 44px targets (`size-11`).
+
 ## Data
 
 - Read through AtomRpc only. Put a screen's atoms in `apps/web/src/rpc/<area>.ts`, importing
@@ -120,7 +150,9 @@ in a `Dialog` or `Sheet` opened from the page header.
   (the server has no `/rpc` origin to call).
 - Render `AsyncResult` with `AsyncResult.builder(result).onInitial(…).onFailure(…).onSuccess(…)`.
 - Mutations: `useAtomSet(RlOneClient.mutation("createCustomer"), { mode: "promiseExit" })`, and
-  pass the list's `reactivityKeys` so it refetches.
+  pass the list's `reactivityKeys` so it refetches. Every mutation call marks every cached
+  screen stale, so a read that runs on demand (a scan, a lookup from a handler) uses
+  `RlOneClient.lookup("floorJob")` instead: called the same way, but it counts as a read.
 
 ## Local data
 

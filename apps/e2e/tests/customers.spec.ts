@@ -1,6 +1,7 @@
 import { type APIRequestContext, expect, type Page, test } from "@playwright/test";
 import { STAFF_STATE } from "./auth.ts";
 import { businessToday } from "./dates.ts";
+import { newTaxCode } from "./quotes-helpers.ts";
 
 test.use({ storageState: STAFF_STATE });
 
@@ -31,13 +32,17 @@ async function rpc(request: APIRequestContext, tag: string, payload: unknown) {
   if (!body.includes('"Success"')) throw new Error(`${tag} failed: ${body}`);
 }
 
+/** Adds a customer through the dialog, on a made-up tax code (an account needs one). */
 async function addCustomer(page: Page, code: string, name: string) {
+  const tax = await newTaxCode(page.request);
   await page.getByRole("button", { name: "New customer" }).click();
   const dialog = page.getByRole("dialog", { name: "New customer" });
   // Typed lower-case: the field upper-cases account codes as you type.
   await dialog.getByLabel("Code", { exact: true }).fill(code.toLowerCase());
   await expect(dialog.getByLabel("Code", { exact: true })).toHaveValue(code);
   await dialog.getByLabel("Name", { exact: true }).fill(name);
+  await dialog.getByRole("combobox", { name: "Tax code" }).click();
+  await page.getByRole("option", { name: tax.label, exact: true }).click();
   await dialog.getByRole("button", { name: "Add customer" }).click();
   return dialog;
 }
@@ -169,6 +174,7 @@ test("flags an account as a cash account for export", async ({ page }) => {
 test("records the checks and converts a prospect under a new code", async ({ page }) => {
   const code = testCode();
   const newCode = testCode();
+  const tax = await newTaxCode(page.request);
   await rpc(page.request, "createCustomer", {
     code,
     name: "ZZ Prospect Ltd",
@@ -198,6 +204,13 @@ test("records the checks and converts a prospect under a new code", async ({ pag
   await expect(convert.getByRole("button", { name: "Convert" })).toBeDisabled();
   await convert.getByLabel("Convert without them").check();
   await convert.getByLabel("New account code (optional)").fill(newCode.toLowerCase());
+  // The prospect has no tax code yet: the customer account must have one.
+  await convert.getByRole("button", { name: "Convert" }).click();
+  await expect(convert.getByText("Pick the customer's tax code")).toBeVisible();
+  await convert.getByRole("combobox", { name: "Tax code" }).click();
+  await page.getByRole("option", { name: tax.label, exact: true }).click();
+  await convert.getByRole("combobox", { name: "Currency" }).click();
+  await page.getByRole("option", { name: "USD · US dollar", exact: true }).click();
   await convert.getByRole("button", { name: "Convert" }).click();
 
   await expect(page).toHaveURL(new RegExp(`/customers/${newCode}$`));
@@ -206,6 +219,8 @@ test("records the checks and converts a prospect under a new code", async ({ pag
   await expect(header.getByText("Cash account")).toBeVisible();
   await expect(page.getByRole("button", { name: "Convert to customer" })).toHaveCount(0);
   await expect(opening).toContainText("Converted without all checks");
+  await expect(page.getByRole("complementary")).toContainText(tax.code);
+  await expect(page.getByRole("complementary")).toContainText("USD");
 });
 
 test("lists the account's contact log", async ({ page }) => {

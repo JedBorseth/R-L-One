@@ -1,8 +1,10 @@
 import { useAtomValue } from "@effect/atom-react";
 import type { StockMovement, StockPallet } from "@rl-one/domain";
+import { Link } from "@tanstack/react-router";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import {
   ArrowLeftRightIcon,
+  ExternalLinkIcon,
   LayersIcon,
   LinkIcon,
   PencilIcon,
@@ -90,44 +92,48 @@ function PartSheetBody({
             )}
           </SheetDescription>
         </div>
-        {(onAdjust || onTransfer || onAllocate || onEdit) && (
-          <div className="flex flex-wrap gap-2">
-            {onAdjust && (
-              <Button size="sm" variant="outline" onClick={() => onAdjust(row)}>
-                <SlidersHorizontalIcon />
-                Adjust stock
-              </Button>
-            )}
-            {onTransfer && (
-              <Button
-                size="sm"
-                variant="outline"
-                onClick={() => onTransfer(row)}
-                disabled={row.free <= 0}
-              >
-                <ArrowLeftRightIcon />
-                Transfer
-              </Button>
-            )}
-            {onAllocate && (
-              <Button
-                size="sm"
-                variant="outline"
-                onClick={() => onAllocate(row)}
-                disabled={row.physical <= 0}
-              >
-                <LinkIcon />
-                Allocate
-              </Button>
-            )}
-            {onEdit && (
-              <Button size="sm" variant="ghost" onClick={() => onEdit(row)}>
-                <PencilIcon />
-                Edit part
-              </Button>
-            )}
-          </div>
-        )}
+        <div className="flex flex-wrap gap-2">
+          <Button size="sm" variant="outline" asChild>
+            <Link to="/stock/$partId" params={{ partId: String(row.id) }}>
+              <ExternalLinkIcon />
+              Open full page
+            </Link>
+          </Button>
+          {onAdjust && (
+            <Button size="sm" variant="outline" onClick={() => onAdjust(row)}>
+              <SlidersHorizontalIcon />
+              Adjust stock
+            </Button>
+          )}
+          {onTransfer && (
+            <Button
+              size="sm"
+              variant="outline"
+              onClick={() => onTransfer(row)}
+              disabled={row.free <= 0}
+            >
+              <ArrowLeftRightIcon />
+              Transfer
+            </Button>
+          )}
+          {onAllocate && (
+            <Button
+              size="sm"
+              variant="outline"
+              onClick={() => onAllocate(row)}
+              disabled={row.physical <= 0}
+            >
+              <LinkIcon />
+              Allocate
+            </Button>
+          )}
+          {onEdit && (
+            <Button size="sm" variant="ghost" onClick={() => onEdit(row)}>
+              <PencilIcon />
+              Edit part
+            </Button>
+          )}
+        </div>
       </SheetHeader>
       <ScrollArea className="min-h-0 flex-1">
         <div className="space-y-7 px-6 py-5">

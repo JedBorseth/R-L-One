@@ -12,6 +12,16 @@ runs:
       with:
         path: ~/.cache/ms-playwright
         key: playwright-${{ runner.os }}-${{ steps.version.outputs.version }}
+    # Both installs below run `apt-get update`, which fails the job when any package source
+    # on the runner does not answer. Chromium's libraries all come from Ubuntu's own archive,
+    # so drop the other sources the runner image ships with (Microsoft's has returned 403).
+    - name: Keep only Ubuntu's own package sources
+      shell: bash
+      run: |
+        for source in /etc/apt/sources.list.d/*; do
+          grep -qE 'ubuntu\.com|apt-mirrors' "$source" || sudo rm -f "$source"
+        done
+        ls /etc/apt/sources.list.d/
     - name: Install Chromium
       if: steps.cache.outputs.cache-hit != 'true'
       shell: bash

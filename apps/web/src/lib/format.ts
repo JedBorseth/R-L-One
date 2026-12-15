@@ -158,8 +158,17 @@ const dateTimeFormat = new Intl.DateTimeFormat("en-CA", {
   minute: "2-digit",
 });
 
-/** A money total, two decimals ("1,234.50"). */
-export const money = (value: number | null | undefined) =>
+/**
+ * A money amount on screen, the same as `formatMoney` ("$1,234.50"): every screen shows money
+ * one way. A total in another currency adds its code after it ("$1,234.50 USD").
+ */
+export const money = (value: number | null | undefined) => formatMoney(value);
+
+/**
+ * A bare amount for printed documents ("1,234.50"): columns of figures under a heading that
+ * names the currency, with the code on the total.
+ */
+export const amount = (value: number | null | undefined) =>
   value == null ? dash : moneyFormat.format(value);
 
 /** A unit price, up to four decimals ("0.4125"). */

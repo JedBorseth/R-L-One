@@ -87,12 +87,15 @@ export function BookProductionDialog({
   operationId,
   open,
   onOpenChange,
+  onLastStepFinished,
 }: {
   readonly job: WorksOrder;
   /** Preselect this operation. */
   readonly operationId: number | null;
   readonly open: boolean;
   readonly onOpenChange: (open: boolean) => void;
+  /** After a booking that finishes the job's last operation: time to book it to stock. */
+  readonly onLastStepFinished?: (() => void) | undefined;
 }) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -101,7 +104,10 @@ export function BookProductionDialog({
           <BookProductionForm
             job={job}
             operationId={operationId}
-            onDone={() => onOpenChange(false)}
+            onDone={(finishedLast) => {
+              onOpenChange(false);
+              if (finishedLast) onLastStepFinished?.();
+            }}
           />
         )}
       </DialogContent>
@@ -116,7 +122,8 @@ function BookProductionForm({
 }: {
   readonly job: WorksOrder;
   readonly operationId: number | null;
-  readonly onDone: () => void;
+  /** `finishedLast`: the booking finished the job's last operation with goods made. */
+  readonly onDone: (finishedLast?: boolean) => void;
 }) {
   const book = useAtomSet(bookProductionAtom, { mode: "promiseExit" });
   const [serverError, setServerError] = useState<string | null>(null);
@@ -186,7 +193,14 @@ function BookProductionForm({
           `Booked ${formatInteger(value.goodQty ?? 0)} good on ${op?.machineCode ?? "the operation"}`,
           { description: `Job ${job.woNo}` },
         );
-        onDone();
+        const good = value.goodQty ?? 0;
+        // The last step completes when ticked, or once its good quantity reaches the plan.
+        const finishedLast =
+          op !== undefined &&
+          op.seq === lastSeq &&
+          op.bookedQty + good > 0 &&
+          (value.completeOperation || op.bookedQty + good >= op.plannedQty);
+        onDone(finishedLast);
       } else {
         setServerError(describeFailure(exit));
       }
@@ -379,7 +393,7 @@ function BookProductionForm({
       )}
 
       <DialogFooter>
-        <Button type="button" variant="outline" onClick={onDone}>
+        <Button type="button" variant="outline" onClick={() => onDone()}>
           Cancel
         </Button>
         {bookable.length > 0 && (

@@ -1,15 +1,11 @@
 import { type APIRequestContext, expect, type Page, test } from "@playwright/test";
 import { STAFF_STATE } from "./auth.ts";
+import { newTaxCode } from "./quotes-helpers.ts";
+import { testCode } from "./test-codes.ts";
 
 test.use({ storageState: STAFF_STATE });
 // Each test loads a year of invoices on a shared dev stack; allow for a busy server.
 test.setTimeout(60_000);
-
-/** A made-up account code (tests only use codes starting with ZZ). */
-const testCode = () =>
-  `ZZ${Date.now().toString(36).toUpperCase().slice(-5)}${Math.floor(Math.random() * 36)
-    .toString(36)
-    .toUpperCase()}`;
 
 /** Calls one staff RPC with the signed-in cookies and returns its success value. */
 async function rpc<A>(request: APIRequestContext, tag: string, payload: unknown): Promise<A> {
@@ -28,9 +24,12 @@ async function rpc<A>(request: APIRequestContext, tag: string, payload: unknown)
 /** A fresh ZZ customer with two manual invoices to issue. */
 async function makeInvoices(request: APIRequestContext) {
   const code = testCode();
+  // Zero-rated: an invoice cannot be issued without a tax code, and these totals carry no tax.
+  const tax = await newTaxCode(request, 0);
   await rpc(request, "createCustomer", {
     code,
     name: `ZZ Invoice Test ${code}`,
+    taxCode: tax.code,
     addressLines: ["1 Test Lane", "Testville"],
     postcode: "Z0Z 0Z0",
   });
@@ -96,6 +95,15 @@ test("opens an invoice in a side sheet, with no way to send it to the customer",
   await page.keyboard.press("Escape");
   await expect(sheet).toBeHidden();
   await expect(page).not.toHaveURL(/invoice=/);
+});
+
+test("links from the invoice sheet to the invoice's own page", async ({ page }) => {
+  const { code, invoiceNos } = await makeInvoices(page.request);
+  const [first] = invoiceNos as [number, number];
+  await openRegister(page, code);
+  await rowOf(page, first).click();
+  await page.getByRole("dialog").getByRole("link", { name: "Open full page" }).click();
+  await expect(page).toHaveURL(new RegExp(`/invoices/${first}$`));
 });
 
 test("issues a batch, then marks it posted to QuickBooks", async ({ page }) => {

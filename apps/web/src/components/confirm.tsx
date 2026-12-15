@@ -1,0 +1,272 @@
+import * as Exit from "effect/Exit";
+import { Loader2Icon } from "lucide-react";
+import {
+  type ComponentProps,
+  createContext,
+  type MouseEvent,
+  type ReactNode,
+  useContext,
+  useEffect,
+  useRef,
+  useState,
+} from "react";
+import { FormAlert } from "@/components/stock/form-alert";
+import {
+  AlertDialog,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
+import { Button } from "@/components/ui/button";
+import { describeExit } from "@/lib/errors";
+
+/** What a confirmation says and does. */
+interface ConfirmOptions {
+  readonly title: ReactNode;
+  readonly description?: ReactNode | undefined;
+  /** The button that goes ahead, e.g. "Delete count". */
+  readonly confirmLabel: string;
+  /** The button that backs out. Defaults to "Cancel". */
+  readonly cancelLabel?: string | undefined;
+  /** Styles the go-ahead button as destructive (the default). */
+  readonly destructive?: boolean | undefined;
+  /**
+   * Runs the action. Return the mutation's exit (`mode: "promiseExit"`): a failure keeps the
+   * dialog open and shows why; anything else closes it.
+   */
+  readonly onConfirm: () => unknown;
+  /** The sentence for a failed exit. Defaults to `describeExit`. */
+  readonly failureMessage?: ((exit: Exit.Exit<unknown, unknown>) => string | null) | undefined;
+}
+
+/**
+ * A controlled confirmation for a destructive or hard-to-undo action. While the action runs
+ * both buttons are disabled (so a double tap sends one request) and the dialog cannot be
+ * dismissed; it closes on success and shows the error on failure.
+ */
+export function ConfirmDialog({
+  open,
+  onOpenChange,
+  title,
+  description,
+  confirmLabel,
+  cancelLabel = "Cancel",
+  destructive = true,
+  onConfirm,
+  failureMessage = describeExit,
+}: ConfirmOptions & {
+  readonly open: boolean;
+  readonly onOpenChange: (open: boolean) => void;
+}) {
+  const [pending, setPending] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const change = (next: boolean) => {
+    if (pending) return;
+    if (!next) setError(null);
+    onOpenChange(next);
+  };
+  const confirm = async () => {
+    setPending(true);
+    setError(null);
+    try {
+      const result = await onConfirm();
+      if (Exit.isExit(result) && Exit.isFailure(result)) {
+        setError(failureMessage(result) ?? "Something went wrong.");
+        return;
+      }
+    } finally {
+      setPending(false);
+    }
+    onOpenChange(false);
+  };
+  return (
+    <AlertDialog open={open} onOpenChange={change}>
+      <AlertDialogContent className="sm:max-w-[440px]">
+        <AlertDialogHeader>
+          <AlertDialogTitle>{title}</AlertDialogTitle>
+          {description ? <AlertDialogDescription>{description}</AlertDialogDescription> : null}
+        </AlertDialogHeader>
+        <FormAlert message={error} />
+        <AlertDialogFooter>
+          <AlertDialogCancel disabled={pending}>{cancelLabel}</AlertDialogCancel>
+          <Button
+            variant={destructive ? "destructive" : "default"}
+            disabled={pending}
+            onClick={() => void confirm()}
+          >
+            {pending && <Loader2Icon className="animate-spin" />}
+            {confirmLabel}
+          </Button>
+        </AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>
+  );
+}
+
+/**
+ * A button that asks before it acts (see `ConfirmDialog`). Its children are the button's
+ * content; other props go to the `Button`. `skip` runs the action without asking, for when
+ * there is nothing to lose.
+ */
+export function ConfirmButton({
+  title,
+  description,
+  confirmLabel,
+  cancelLabel,
+  destructive,
+  onConfirm,
+  failureMessage,
+  skip = false,
+  children,
+  disabled,
+  ...button
+}: ConfirmOptions &
+  Omit<ComponentProps<typeof Button>, "onClick" | "title"> & { readonly skip?: boolean }) {
+  const [open, setOpen] = useState(false);
+  const [running, setRunning] = useState(false);
+  return (
+    <>
+      <Button
+        {...button}
+        disabled={disabled || running}
+        onClick={async () => {
+          if (!skip) return setOpen(true);
+          setRunning(true);
+          try {
+            await onConfirm();
+          } finally {
+            setRunning(false);
+          }
+        }}
+      >
+        {children}
+      </Button>
+      <ConfirmDialog
+        open={open}
+        onOpenChange={setOpen}
+        title={title}
+        description={description}
+        confirmLabel={confirmLabel}
+        cancelLabel={cancelLabel}
+        destructive={destructive}
+        onConfirm={onConfirm}
+        failureMessage={failureMessage}
+      />
+    </>
+  );
+}
+
+/** The question a dirty dialog or sheet asks before Escape or a click outside closes it. */
+export function DiscardChangesDialog({
+  open,
+  onOpenChange,
+  onDiscard,
+}: {
+  readonly open: boolean;
+  readonly onOpenChange: (open: boolean) => void;
+  readonly onDiscard: () => void;
+}) {
+  return (
+    <AlertDialog open={open} onOpenChange={onOpenChange}>
+      <AlertDialogContent className="sm:max-w-[400px]">
+        <AlertDialogHeader>
+          <AlertDialogTitle>Discard changes?</AlertDialogTitle>
+          <AlertDialogDescription>What you have typed here will be lost.</AlertDialogDescription>
+        </AlertDialogHeader>
+        <AlertDialogFooter>
+          <AlertDialogCancel>Keep editing</AlertDialogCancel>
+          <Button
+            variant="destructive"
+            onClick={() => {
+              onOpenChange(false);
+              onDiscard();
+            }}
+          >
+            Discard
+          </Button>
+        </AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>
+  );
+}
+
+/**
+ * The guard behind `DialogContent`/`SheetContent`'s `dirty` prop. While `dirty`, Escape, a
+ * click outside and the corner × ask "Discard changes?" instead of closing; the form's own
+ * Cancel button still closes without asking. `close` is a hidden Radix Close the guard clicks
+ * once the user chooses to discard, so the dialog's `onOpenChange` runs as usual.
+ */
+export function useDirtyGuard<OutsideEvent extends Event>(
+  dirtyProp: boolean,
+  handlers: {
+    readonly onEscapeKeyDown?: ((event: KeyboardEvent) => void) | undefined;
+    readonly onInteractOutside?: ((event: OutsideEvent) => void) | undefined;
+  },
+) {
+  const [asking, setAsking] = useState(false);
+  const [reported, setReported] = useState(false);
+  const dirty = dirtyProp || reported;
+  const closeRef = useRef<HTMLButtonElement>(null);
+  const guard = (event: Event) => {
+    if (event.defaultPrevented || !dirty) return;
+    event.preventDefault();
+    setAsking(true);
+  };
+  return {
+    closeRef,
+    /** Spread on the Radix Content. */
+    contentProps: {
+      onEscapeKeyDown: (event: KeyboardEvent) => {
+        handlers.onEscapeKeyDown?.(event);
+        guard(event);
+      },
+      onInteractOutside: (event: OutsideEvent) => {
+        handlers.onInteractOutside?.(event);
+        guard(event);
+      },
+    },
+    /** onClick for the corner ×: asks first while dirty. */
+    onCloseClick: (event: MouseEvent<HTMLButtonElement>) => {
+      if (!dirty) return;
+      event.preventDefault();
+      setAsking(true);
+    },
+    discardDialog: (
+      <DiscardChangesDialog
+        open={asking}
+        onOpenChange={setAsking}
+        onDiscard={() => closeRef.current?.click()}
+      />
+    ),
+    /** Pass to `DirtyDialogProvider` around the content so `useDirtyDialog` can mark it dirty. */
+    report: setReported,
+  };
+}
+
+const DirtyContext = createContext<((dirty: boolean) => void) | null>(null);
+
+/** Lets a form inside a dialog or sheet report unsaved changes (`useDirtyDialog`). */
+export function DirtyDialogProvider({
+  report,
+  children,
+}: {
+  readonly report: (dirty: boolean) => void;
+  readonly children: ReactNode;
+}) {
+  return <DirtyContext.Provider value={report}>{children}</DirtyContext.Provider>;
+}
+
+/**
+ * Marks the enclosing `DialogContent` or `SheetContent` dirty while `dirty` is true, for a
+ * form that lives in a child component: `useDirtyDialog(useFormDirty(form))`.
+ */
+export function useDirtyDialog(dirty: boolean) {
+  const report = useContext(DirtyContext);
+  useEffect(() => {
+    report?.(dirty);
+  }, [report, dirty]);
+  useEffect(() => () => report?.(false), [report]);
+}

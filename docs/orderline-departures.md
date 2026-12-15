@@ -161,6 +161,34 @@ Why: Canadian sales tax follows the province the goods are delivered to, which f
 tell, and reports by region need a field to group on. Migration
 `20261213000300_structured_addresses.sql`.
 
+## Invoices need a tax code
+
+**OrderlineBOX** always has a tax code on a customer: its `vat` field is a list (1-5) with no
+blank, and invoice lines default to it.
+
+**RL One** keeps tax codes in Setup > Codes, and an account imported or added without one has
+none. So that an invoice never goes out at 0% by accident, issuing an invoice first gives each
+line with no tax code the delivery address's code, else the customer's, at that code's rate,
+and refuses while neither has one, naming the customer to fix. A customer that pays no tax is
+given a zero-rated code instead of none. The New customer box asks for the tax code of a
+customer account (a prospect can wait), and so does converting a prospect that has none.
+
+Why: a missing code silently billed new customers no tax (quote-to-invoice gap 2.3). Refusing
+at issue rather than at despatch lets the goods ship while accounts sets the code.
+`InvoiceStore.fillMissingTax`.
+
+## PO number required
+
+**OrderlineBOX** has no per-customer rule: the customer order number on an order is optional.
+
+**RL One** adds a "PO number required" flag on the customer. Order entry shows that the
+customer needs one, and pressing Enter order with the PO empty stops once to ask for it;
+pressing it again enters the order without it.
+
+Why: an order entered without the customer's PO leaves the invoice without one, and some
+customers reject those (quote-to-invoice gap 2.7). Migration
+`20261228030000_customer_po_required.sql`.
+
 ## Contact log
 
 **OrderlineBOX** has a "sales diary" on the customer: last contact date, contacted by (free
@@ -829,6 +857,44 @@ rather than by name keeps operator codes as they are in OrderlineBOX's history. 
 `20261223200000_production_timers.sql`; `TimerService`, `FloorRepo`, `OperatorAccounts` in
 `apps/server/src/floor`; `apps/web/src/components/floor`.
 
+## Booking finished goods to stock
+
+**OrderlineBOX** books finished stock with the BTS pseudo-operation: booking the last machine
+operation books BTS too, set to that operation's total, and a separate BTS booking adds more
+on top (doubling the stock), with nothing to stop or question it. Pallets are filled from the
+standard pallet quantity and can be adjusted one by one. A wrong BTS booking is put right by
+amending its quantity, which moves the stock from the first pallet on. Stock jobs carry the
+customer `STOCK`.
+
+**RL One** books to stock as its own step (see "Routing holds machine steps only"), and:
+
+- Each pallet's quantity is entered, starting from full pallets of the spec's pallet quantity
+  and a part pallet for the rest (1,000 at 300 a pallet is 300, 300, 300 and 100).
+- Booking more than the job has made (its last operation's good quantity, less what is
+  already in stock), or anything on a job with no route that has nothing booked or issued,
+  needs a reason on the screen, which the receipt keeps. The server records it but does not
+  refuse the stock, as OrderlineBOX does not.
+- A receipt is reversed, not amended: a reversal takes all of its stock back off the pallets
+  it made, and is refused once any of them has been despatched, moved, split, allocated,
+  adjusted or counted. The reversal is a receipt of the negative quantity, so the job's history
+  keeps both. A kit's receipt is not reversed (it used up its components); stock is put right
+  on the stock screens. Reversing takes the permission to book production.
+- Jobs with goods made but not in stock, and finished jobs with nothing in stock, are listed
+  on Production ("To book to stock") until their order line closes. The job screen says how
+  many are waiting, and a booking that finishes the last step opens Book to stock.
+- A job for stock (New stock job on Production) values its stock at the spec's cost for the
+  job's quantity: its quantity break at or below it, else the smallest break.
+- The shop-floor tablet issues board, books to stock and prints pallet labels, with the
+  office's dialogs, and shows a job with nothing left to run on the machine for that.
+
+Why: the walk from quote to invoice (2026-12-15) found finished jobs dropping out of sight
+with their stock unbooked, 500 boxes booked to stock with nothing made, labels wrong on evenly
+split pallets, and no way to undo a receipt. Reversing whole receipts while their pallets are
+untouched keeps the stock and its ledger in step without moving stock that has since gone
+elsewhere. Migration `20261228134650_stock_receipt_reversal.sql`; `StockReceipts`,
+`WorksOrderRepo.list` and `counts`; `apps/web/src/components/production`,
+`apps/web/src/components/floor/job-actions.tsx`.
+
 ## Stocktakes are counted live and posted in one step
 
 **OrderlineBOX** prints numbered stocktake sheets (`PCKp020` finished parts, `PCKp021`
@@ -1362,6 +1428,129 @@ buyer who spoke to the supplier. Supplier invoice matching (`InvNo`, invoiced va
 "Inv Comp") is left for later. `OrderReportRpcs` (`packages/domain/src/OrderReport.ts`),
 `OrderReportRepo`, `apps/web/src/routes/_staff/reports/`, `po-lines.tsx`; migration
 `20261223000000_po_order_book.sql`.
+
+## Board top-ups, cancelled receipts and PO sends
+
+**OrderlineBOX** shows a job's board shortage on Board Shortages (`PCKe009`) until it is
+covered, deletes a goods receipt with "CANCEL Receipt" on `PCKt006`, and locks a PO once it is
+printed (`orderslocked`).
+
+**RL One**:
+
+- **Top-ups.** Board to order counts what already covers a job, in sheets: still to come on its
+  board PO lines, on pallets held for it, and issued to it net of returns. A job with none is
+  proposed in full; a job with some is proposed for the rest only once it is short by more
+  than its board supplier's shipping tolerance (default 10%). Sheets are counted whatever their
+  size, so board ordered at another sheet size is taken at face value.
+- **Jobs with no board.** A job whose spec names no grade or stock sheet cannot be proposed;
+  Board to order lists it apart, linking to the spec, so the page never reads as if every job
+  had its board.
+- **Cancelling a receipt** keeps the GRN, marked cancelled with who, when and why, and undoes
+  what it did: its pallets are emptied with a `goods_receipt` movement the other way, its
+  quantities come off the PO lines (which reopen), its supplier follow-ups are cleared, and
+  outwork it booked comes off the job step, which reopens. It is refused once any of its stock
+  has been issued, moved, allocated, adjusted or despatched, or when the job it booked onto is
+  no longer open (reopen the job first).
+- **A whole PO** can be cancelled while nothing has been received on it.
+- **Sending.** A PO prints (or saves as PDF) from its own page and is never locked. "Mark as
+  sent" records how it went (email, phone, post, other), to whom, a note, who and when; a PO
+  can be sent again after a change, and each send is kept, as quotes do.
+
+Why: a job that got part of its board (a short delivery, a quantity raised later) has to be
+ordered again, but a few sheets short within the supplier's tolerance is normal and would keep
+the job on the list for good. Deleting a receipt loses the record of what happened; refusing
+when stock has moved keeps the ledger true. RL One keeps no change history yet, so a lock on
+print would stop corrections without saying why; the send log tells the buyer whether the
+supplier has the latest version. Migration `20261228150000_purchasing_gaps.sql`;
+`BoardPurchasing`, `PurchasingRepo.cancelGoodsReceipt`, `cancelPurchaseOrder`, `recordSent`;
+`apps/web/src/routes/_staff/purchasing/$poNo_.print.tsx`.
+
+## Whose turn it is
+
+**OrderlineBOX** has no queue of work per person: each step has its own enquiry (unapproved
+specs, board shortages, overdue POs, the despatch list) that someone has to think to open. An
+order line's "Prt Ackn" flag says an acknowledgement printed, not whether the order changed
+after. Saving a sales order for a bought-in spec raises its 40xxx supplier PO with the order.
+
+**RL One** puts a "Waiting on you" panel on the dashboard (`workQueues`): quotes to approve,
+specs to approve, orders to acknowledge, jobs needing board, bought-in lines to order, overdue
+PO lines, board in but not issued, jobs to book to stock, lines ready to ship and despatches
+missing proof of delivery. Each count links to the list behind it, and each shows only to the
+roles whose permission acts on it. An order is "to acknowledge" until it is marked sent, and
+again when its PO, delivery address, instructions, lines (part, quantity, price, due date,
+line PO) or charges change after that: the sent version is kept as a digest
+(`sales_orders.ack_sent_digest`) and compared on read. Each job shows where its board is (to
+order, ordered and due, late, in, issued, from stock) on its page, the planning board and the
+tablet, worked out from its POs, receipts and issues (`jobBoardStatus`). Bought-in order lines
+are not ordered with the sales order: they wait on Board to order with the cheapest supplier
+price on file for the item, and the buyer raises one back-to-back PO per supplier and order
+(`raiseBoughtInPurchaseOrders`).
+
+Why: each person should see when it is their turn without checking every list
+(docs/quote-to-invoice-gaps.md, "Across every step"). Bought-in POs follow job board, which the
+owner asked to be proposed and confirmed by a buyer (go-live questionnaire U1). Migration
+`20261228100000_order_ack_digest.sql`; `packages/domain/src/Queues.ts`, `apps/server/src/queues/`.
+
+## A despatch can be cancelled until its invoice is issued
+
+**OrderlineBOX** has no screen that undoes a confirmed despatch: a wrong one is invoiced, then
+credited, and the stock and order are put right by hand.
+
+**RL One** cancels a despatch with a reason ("Cancel despatch" on the despatch note, the
+`despatch.edit` permission that creates one) while its invoice is still pending. The stock
+goes back on the pallets it came from, each order line's despatched quantity is worked out
+again from its other live despatches and the line (and its order) reopens whenever anything
+is left to ship, whichever despatch closed it; one-off order charges go back on the order and
+the pending invoice is voided. Once the invoice is issued the despatch stands: the screen says
+so and points to a credit note, and the server refuses.
+
+Why: a despatch typed against the wrong line or a truck that never came is common, and
+crediting it leaves the stock and order wrong (docs/quote-to-invoice-gaps.md 5.1, 5.2). An
+issued invoice has gone to the customer, so it is corrected the way any issued invoice is.
+`DespatchService.cancel`; `cancel-despatch-dialog.tsx`.
+
+## Invoices are corrected before they are issued
+
+**OrderlineBOX** amends a printed invoice on Maintain Printed/Updated Invoices (`PCKs025`):
+customer PO, price, per, VAT code, cost price, date and narrative, each behind a confirm.
+
+**RL One** corrects a pending invoice or manual invoice ("Edit" on the invoice,
+`updatePendingInvoice`, the `invoicing.edit` permission that raises manual invoices): the
+customer PO and notes, and each line's price, tax code and PO. Goods, tax and the totals are
+worked out again as when the line was raised. The invoice date is set when it is issued
+(`issueInvoices`). An issued invoice is final and is corrected by a credit note, and a credit
+note is voided and raised again.
+
+Why: in RL One the pending state is the one OrderlineBOX's "printed, not updated" stands for,
+and an issued invoice has reached the customer ("Invoices are issued, not printed"). Changing it
+in place would leave the customer's copy and ours different. Amending issued invoices
+(`PCKs025`) stays left for later.
+
+## Each invoice line carries its own order and PO
+
+**OrderlineBOX** prints one customer order and PO per invoice, from the despatch's order.
+
+**RL One** lets one despatch ship several orders of a customer to one address, so each
+invoice line keeps its sales order and the customer's PO for it (the order line's, else the
+order's). The header names the order when there is only one, and the PO when every line shares
+it; the printed invoice then shows each line's order and PO under it. Migration
+`20261228160000_invoice_corrections.sql` fills both for existing lines.
+
+Why: an invoice for two orders had no PO and no order number on it at all, which the customer
+needs to match it (docs/quote-to-invoice-gaps.md 6.4).
+
+## Make-only lines ship without an invoice line
+
+**OrderlineBOX** has the order type W "Works Only" (made without invoicing); the functional
+docs do not record what its despatch does.
+
+**RL One** despatches a make-only (`works_only`) line like any other (stock off its pallets,
+the line closed) but gives it no invoice line, and a despatch with nothing to bill raises no
+invoice. Order charges are billed with an order's lines that are invoiced.
+
+Why: the order type exists to make goods that are not billed through the order
+(docs/quote-to-invoice-gaps.md 6.6). Check this against OrderlineBOX's live behaviour when a
+works-only order is next despatched there. `DespatchService.raiseInvoice`.
 
 ## Looked at and kept
 

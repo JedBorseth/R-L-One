@@ -1,14 +1,14 @@
 import { useAtomSet, useAtomValue } from "@effect/atom-react";
 import type { ReferenceCode, Supplier } from "@rl-one/domain";
-import * as Cause from "effect/Cause";
+import type * as Cause from "effect/Cause";
 import * as Exit from "effect/Exit";
-import * as Option from "effect/Option";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Schema from "effect/Schema";
 import { CircleAlertIcon } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
-import { useAppForm, withForm } from "@/components/form";
+import { useDirtyDialog } from "@/components/confirm";
+import { useAppForm, useFormDirty, withForm } from "@/components/form";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -29,6 +29,7 @@ import {
   SheetHeader,
   SheetTitle,
 } from "@/components/ui/sheet";
+import { describeCause } from "@/lib/errors";
 import {
   buyersAtom,
   createSupplierAtom,
@@ -174,23 +175,16 @@ const fieldsOf = (v: SupplierFormValues) => ({
 });
 
 /** A friendly sentence for a tagged failure from the supplier RPCs. */
-const failureMessage = (cause: Cause.Cause<unknown>, code: string) => {
-  const error = Option.getOrUndefined(Cause.findErrorOption(cause)) as
-    | { readonly _tag: string; readonly field?: string; readonly value?: string }
-    | undefined;
-  switch (error?._tag) {
-    case "AlreadyExists":
-      return `A supplier with code ${code} already exists. Pick another code.`;
-    case "UnknownReference":
-      return `${error.value ?? "That code"} isn't a valid ${
-        error.field === "taxCode" ? "tax code" : error.field === "buyerCode" ? "buyer" : "currency"
-      }.`;
-    case "NotFound":
-      return `Supplier ${code} no longer exists.`;
-    default:
-      return "Something went wrong saving the supplier. Try again.";
-  }
-};
+const failureMessage = (cause: Cause.Cause<unknown>, code: string) =>
+  describeCause(cause, {
+    AlreadyExists: () => `A supplier with code ${code} already exists. Pick another code.`,
+    UnknownReference: (e) =>
+      `${e.value} isn't a valid ${
+        e.field === "taxCode" ? "tax code" : e.field === "buyerCode" ? "buyer" : "currency"
+      }.`,
+    NotFound: () => `Supplier ${code} no longer exists.`,
+    unknown: () => "Something went wrong saving the supplier. Try again.",
+  });
 
 const codeOptions = (result: AsyncResult.AsyncResult<ReadonlyArray<ReferenceCode>, unknown>) =>
   AsyncResult.isSuccess(result)
@@ -235,6 +229,7 @@ function useSupplierForm({
       }
     },
   });
+  useDirtyDialog(useFormDirty(form));
   return { form, serverError, setServerError };
 }
 

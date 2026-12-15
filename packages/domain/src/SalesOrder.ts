@@ -48,6 +48,14 @@ export const SalesOrderStatus = Schema.Literals(salesOrderStatuses);
 export type SalesOrderStatus = typeof SalesOrderStatus.Type;
 
 /**
+ * Where an order's acknowledgement stands: never marked sent, sent and still what the order
+ * says, or sent and the order changed since (its PO, delivery address, special instructions,
+ * lines or charges), so it should go again (docs/quote-to-invoice-gaps.md 2.6).
+ */
+export const AcknowledgementState = Schema.Literals(["not_sent", "sent", "changed"]);
+export type AcknowledgementState = typeof AcknowledgementState.Type;
+
+/**
  * Where a line's price came from: the spec's quantity break (a first order), the customer's
  * price bands (a repeat) or keyed by hand. Null on lines entered before this was recorded.
  */
@@ -154,6 +162,7 @@ export class SalesOrderSummary extends Schema.Class<SalesOrderSummary>("SalesOrd
   /** Earliest `nextDueOn` of an open line. */
   nextDueOn: Schema.NullOr(IsoDate),
   createdAt: Schema.Date,
+  acknowledgement: AcknowledgementState,
 }) {}
 
 /**
@@ -294,6 +303,8 @@ export class SalesOrder extends Schema.Class<SalesOrder>("SalesOrder")({
   ackSentAt: Schema.NullOr(Schema.Date),
   /** Who marked it sent (their name, else email). */
   ackSentBy: Schema.NullOr(Schema.String),
+  /** The order changed since the acknowledgement was marked sent; false when never sent. */
+  ackChangedSinceSent: Schema.Boolean,
   lines: Schema.Array(SalesOrderLine),
   charges: Schema.Array(SalesOrderCharge),
   /** Quantity, due date and price changes to the lines, newest first. */
@@ -364,6 +375,8 @@ export class OrderAcknowledgement extends Schema.Class<OrderAcknowledgement>(
   overUnderPct: Schema.Number,
   ackSentAt: Schema.NullOr(Schema.Date),
   ackSentBy: Schema.NullOr(Schema.String),
+  /** The order changed since it was marked sent; false when never sent. */
+  changedSinceSent: Schema.Boolean,
 }) {}
 
 // ---------------------------------------------------------------------------------------
@@ -375,6 +388,8 @@ export const ListSalesOrdersInput = Schema.Struct({
   /** Order date range, inclusive. */
   fromDate: Schema.optionalKey(IsoDate),
   toDate: Schema.optionalKey(IsoDate),
+  /** Only open orders whose acknowledgement was never sent, or changed since it was. */
+  awaitingAcknowledgement: Schema.optionalKey(Schema.Boolean),
   ...Paging,
 });
 export type ListSalesOrdersInput = typeof ListSalesOrdersInput.Type;

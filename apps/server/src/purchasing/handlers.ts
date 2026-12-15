@@ -67,6 +67,8 @@ export const PurchasingHandlers = PurchasingRpcs.toLayer(
         repo.completePurchaseOrderLine(id).pipe(withCosts(blankLine)),
       cancelPurchaseOrderLine: ({ id }) =>
         repo.cancelPurchaseOrderLine(id).pipe(withCosts(blankLine)),
+      cancelPurchaseOrder: ({ poNo }) => repo.cancelPurchaseOrder(poNo).pipe(withCosts(blankOrder)),
+      recordPurchaseOrderSent: (input) => repo.recordSent(input).pipe(withCosts(blankOrder)),
       listPurchasableParts: (input) =>
         partPrices.purchasable(input).pipe(withCosts(eachOf(blankPurchasablePart))),
       listSupplierPartPrices: (input) =>
@@ -78,11 +80,13 @@ export const PurchasingHandlers = PurchasingRpcs.toLayer(
       receiveGoods: (input) => repo.receiveGoods(input),
       listGoodsReceipts: (input) => repo.listGoodsReceipts(input),
       getGoodsReceipt: ({ grnNo }) => repo.getGoodsReceipt(grnNo),
+      cancelGoodsReceipt: (input) => repo.cancelGoodsReceipt(input),
       listPurchaseFollowUps: (input) => repo.listPurchaseFollowUps(input),
       clearPurchaseFollowUp: (input) => repo.clearPurchaseFollowUp(input),
       rollNeeds: (input) => rolls.needs(input),
       raiseRollPurchaseOrder: (input) => rolls.raise(input),
       listJobBoardProposals: () => board.proposals(),
+      listJobsWithoutBoard: () => board.withoutBoard(),
       raiseJobBoardPurchaseOrders: (input) =>
         board.raise(input).pipe(withCosts(eachOf(blankOrder))),
       listKitPartProposals: () => kitParts.proposals(),

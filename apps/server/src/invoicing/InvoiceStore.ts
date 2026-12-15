@@ -1,5 +1,6 @@
 import type { CurrentUser } from "@rl-one/domain";
 import {
+  InvalidState,
   type InvoiceDetail,
   InvoiceLine,
   InvoiceStatus,
@@ -17,6 +18,7 @@ import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 import { actorId } from "../shared/Actor.ts";
 import { decodeJsonRows, jsonRows } from "../shared/JsonRows.ts";
+import { dueDate } from "./dueDate.ts";
 import { type TaxCodeInfo, taxBreakdown } from "./taxBreakdown.ts";
 
 export interface InvoiceHeaderInput {
@@ -45,6 +47,10 @@ export interface InvoiceLineInput {
   readonly despatchLineId?: number | null;
   readonly creditedLineId?: number | null;
   readonly salesOrderChargeId?: number | null;
+  /** The sales order the line bills; omitted = none (manual lines). */
+  readonly salesOrderNo?: number | null;
+  /** The customer's PO for the line; omitted = "". */
+  readonly customerPo?: string;
   readonly partId?: number | null;
   readonly description: string;
   readonly quantity: number;
@@ -100,6 +106,10 @@ const StoredLine = Schema.Struct({
 });
 const decodeSummaries = Schema.decodeUnknownEffect(Schema.Array(StoredSummary));
 const decodeLocked = Schema.decodeUnknownEffect(Schema.Array(LockedInvoice));
+const decodeCounts = Schema.decodeUnknownEffect(Schema.Array(Schema.Struct({ count: Schema.Int })));
+const decodeTaxCodes = Schema.decodeUnknownEffect(
+  Schema.Array(Schema.Struct({ taxCode: Schema.NullOr(Schema.String) })),
+);
 const decodePrinted = Schema.decodeUnknownEffect(
   Schema.Array(
     Schema.Struct({
@@ -161,7 +171,8 @@ const DETAIL_LISTS = `
   ${jsonRows(
     `SELECT l.id, l.line_no AS "lineNo", l.sales_order_line_id AS "salesOrderLineId",
             l.despatch_line_id AS "despatchLineId", l.credited_line_id AS "creditedLineId",
-            l.sales_order_charge_id AS "salesOrderChargeId", l.part_id AS "partId",
+            l.sales_order_charge_id AS "salesOrderChargeId",
+            l.sales_order_no AS "orderNo", l.customer_po AS "customerPo", l.part_id AS "partId",
             p.part_no AS "partNo", l.description, l.quantity::float8 AS quantity,
             l.price::float8 AS price, l.price_unit_code AS "priceUnitCode",
             l.goods_value::float8 AS "goodsValue", l.tax_code AS "taxCode",
@@ -217,6 +228,14 @@ export class InvoiceStore extends Context.Service<
     readonly insertLine: (input: InvoiceLineInput) => Effect.Effect<number>;
     /** Recompute goods, tax and total from the lines. */
     readonly refreshTotals: (invoiceId: number) => Effect.Effect<void>;
+    /**
+     * Before an invoice is issued: give each line with no tax code the tax code it should
+     * have had (the delivery address's, else the customer's) at that code's rate, and redo
+     * the totals. Fails with `InvalidState` naming the customer when neither has one, so an
+     * invoice never goes out at 0% by accident; an exempt customer has a zero-rated code.
+     * Credit note lines that credit an invoice line keep that line's tax.
+     */
+    readonly fillMissingTax: (invoice: LockedInvoice) => Effect.Effect<void, InvalidState>;
     /** Read and lock invoices by number; missing numbers are absent from the result. */
     readonly lockMany: (
       invoiceNos: ReadonlyArray<number>,
@@ -273,7 +292,8 @@ export class InvoiceStore extends Context.Service<
                                      credited_line_id, sales_order_charge_id, part_id,
                                      description, quantity, price, price_unit_code, goods_value,
                                      tax_code, tax_rate_pct, tax_value, cost_price, is_charge,
-                                     plussage_pct, discount_pct, price_credit)
+                                     plussage_pct, discount_pct, price_credit, sales_order_no,
+                                     customer_po)
           SELECT ${input.invoiceId}, ${input.lineNo}, ${input.salesOrderLineId ?? null},
                  ${input.despatchLineId ?? null}, ${input.creditedLineId ?? null},
                  ${input.salesOrderChargeId ?? null}, ${input.partId ?? null},
@@ -282,7 +302,8 @@ export class InvoiceStore extends Context.Service<
                  coalesce(${input.taxValue ?? null}::numeric,
                           round(g.goods * ${input.taxRatePct}::numeric / 100, 2)),
                  ${input.costPrice}, ${input.isCharge}, ${plussage}, ${discount},
-                 ${input.priceCredit ?? false}
+                 ${input.priceCredit ?? false}, ${input.salesOrderNo ?? null},
+                 ${input.customerPo ?? ""}
           FROM (
             SELECT coalesce(
                      ${input.goodsValue ?? null}::numeric,
@@ -304,6 +325,38 @@ export class InvoiceStore extends Context.Service<
                 FROM invoice_lines WHERE invoice_id = ${invoiceId}) s
           WHERE id = ${invoiceId}
         `.pipe(Effect.asVoid, Effect.orDie, Effect.withSpan("InvoiceStore.refreshTotals"));
+
+      const fillMissingTax = Effect.fn("InvoiceStore.fillMissingTax")(function* (
+        invoice: LockedInvoice,
+      ) {
+        const [missing] = yield* sql`
+          SELECT count(*)::int AS count FROM invoice_lines
+          WHERE invoice_id = ${invoice.id} AND tax_code IS NULL AND credited_line_id IS NULL
+        `.pipe(Effect.flatMap(decodeCounts), Effect.orDie);
+        if (!missing || missing.count === 0) return;
+        const [account] = yield* sql`
+          SELECT coalesce(a.tax_code, c.tax_code) AS "taxCode"
+          FROM customers c
+          LEFT JOIN delivery_addresses a ON a.id = ${invoice.deliveryAddressId}
+          WHERE c.code = ${invoice.customerCode}
+        `.pipe(Effect.flatMap(decodeTaxCodes), Effect.orDie);
+        const taxCode = account?.taxCode ?? null;
+        if (taxCode === null) {
+          return yield* new InvalidState({
+            entity: "Invoice",
+            key: String(invoice.invoiceNo),
+            message: `Invoice ${invoice.invoiceNo} has no tax code, and customer ${invoice.customerCode} has none set. Set the customer's tax code (a zero-rated one if they are exempt), then issue it again`,
+          });
+        }
+        const rate = yield* taxRate(taxCode);
+        yield* sql`
+          UPDATE invoice_lines
+          SET tax_code = ${taxCode}, tax_rate_pct = ${rate},
+              tax_value = round(goods_value * ${rate}::numeric / 100, 2)
+          WHERE invoice_id = ${invoice.id} AND tax_code IS NULL AND credited_line_id IS NULL
+        `.pipe(Effect.orDie);
+        yield* refreshTotals(invoice.id);
+      });
 
       const lockMany = (invoiceNos: ReadonlyArray<number>) =>
         invoiceNos.length === 0
@@ -395,6 +448,10 @@ export class InvoiceStore extends Context.Service<
           invoiceAddress: printed!.invoiceAddress,
           deliveryAddress: printed!.deliveryAddress,
           paymentTerms: printed!.paymentTerms,
+          dueOn:
+            summary!.type === "credit_note"
+              ? null
+              : (dueDate(printed!.paymentTerms, summary!.invoiceDate) as InvoiceDetail["dueOn"]),
           customerTaxNumber: printed!.customerTaxNumber,
           taxes: taxBreakdown(lines, taxInfo),
           priceUnits,
@@ -428,12 +485,12 @@ export class InvoiceStore extends Context.Service<
             ? []
             : [
                 // A despatch of several orders has no single order on its header: match
-                // its lines too.
-                sql`(i.sales_order_no = ${input.salesOrderNo}
-                     OR EXISTS (SELECT 1 FROM invoice_lines ol
-                                JOIN sales_order_lines sol ON sol.id = ol.sales_order_line_id
-                                WHERE ol.invoice_id = i.id
-                                  AND sol.order_no = ${input.salesOrderNo}))`,
+                // its lines too. A UNION, not an OR, so each arm can use its index.
+                sql`i.id IN (SELECT id FROM invoices WHERE sales_order_no = ${input.salesOrderNo}
+                             UNION
+                             SELECT ol.invoice_id FROM sales_order_lines sol
+                             JOIN invoice_lines ol ON ol.sales_order_line_id = sol.id
+                             WHERE sol.order_no = ${input.salesOrderNo})`,
               ]),
           ...(input.partId === undefined
             ? []
@@ -463,6 +520,7 @@ export class InvoiceStore extends Context.Service<
         insertHeader,
         insertLine,
         refreshTotals,
+        fillMissingTax,
         lockMany,
         lock,
         summaries,

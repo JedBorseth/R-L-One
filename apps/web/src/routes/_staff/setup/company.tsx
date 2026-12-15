@@ -17,7 +17,8 @@ import { companyKey, companySettingsAtom, updateCompanySettingsMutation } from "
 
 /**
  * RL Packaging's own details: the name, address and contact details printed under the logo
- * of every invoice and credit note, and the tax registration numbers in their footer.
+ * of every invoice and credit note (and as "Shipped from" on despatch notes), the tax
+ * registration numbers in their footer, and how customers pay, under "Remit to".
  */
 export const Route = createFileRoute("/_staff/setup/company")({ component: CompanyPage });
 
@@ -25,7 +26,7 @@ function CompanyPage() {
   return (
     <Page
       title="Company"
-      description="RL Packaging's name, address, contact details and tax registrations, as printed on invoices and credit notes."
+      description="RL Packaging's name, address, contact details, tax registrations and payment details, as printed on invoices, credit notes and despatch notes."
     >
       <QueryView atom={companySettingsAtom}>
         {(settings) => <CompanyForm key={settings.updatedAt.toISOString()} settings={settings} />}
@@ -44,6 +45,7 @@ interface CompanyValues {
   phone: string;
   email: string;
   taxRegistrations: Array<{ name: string; number: string }>;
+  paymentInstructions: string;
 }
 
 const ADDRESS_LINES = 4;
@@ -63,6 +65,7 @@ function CompanyForm({ settings }: { readonly settings: CompanySettings }) {
       phone: settings.phone,
       email: settings.email,
       taxRegistrations: settings.taxRegistrations.map((r) => ({ ...r })),
+      paymentInstructions: settings.paymentInstructions,
     } as CompanyValues,
     onSubmit: async ({ value }) => {
       setError(null);
@@ -88,6 +91,7 @@ function CompanyForm({ settings }: { readonly settings: CompanySettings }) {
           phone: value.phone,
           email: value.email,
           taxRegistrations: registrations as CompanySettings["taxRegistrations"],
+          paymentInstructions: value.paymentInstructions.trim(),
         },
         reactivityKeys: [companyKey],
       });
@@ -188,6 +192,23 @@ function CompanyForm({ settings }: { readonly settings: CompanySettings }) {
               </div>
             )}
           </form.Field>
+        </Section>
+
+        <Section
+          title="Payment details"
+          description="Printed on invoices under Remit to, after the address above, with the due date from the customer's terms."
+        >
+          <div className="max-w-2xl">
+            <form.AppField name="paymentInstructions">
+              {(f) => (
+                <f.TextareaField
+                  label="How to pay"
+                  placeholder="e.g. Cheques payable to RL Packaging, or EFT to account …"
+                  rows={3}
+                />
+              )}
+            </form.AppField>
+          </div>
         </Section>
 
         {error && (

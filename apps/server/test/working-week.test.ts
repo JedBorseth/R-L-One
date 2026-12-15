@@ -7,7 +7,7 @@ import { describe, it as vit } from "vitest";
 import { addDays, type CalendarView, isoWeekday } from "../src/production/Calendar.ts";
 import { ProductionHandlers } from "../src/production/handlers.ts";
 import { suggestJob } from "../src/production/PlanSuggestions.ts";
-import { fixtures, testLayer } from "./support.ts";
+import { fixtures, rolledBack, testLayer } from "./support.ts";
 
 const day = (s: string) => s as IsoDate;
 
@@ -236,49 +236,94 @@ layer(testLayer(ProductionHandlers))("working week and suggestions", (it) => {
 
   it.effect("suggests plan dates back from the due date and plans them when accepted", () =>
     Effect.gen(function* () {
-      const client = yield* RpcTest.makeClient(ProductionRpcs);
-      const before = yield* client.planningSettings();
-      const settings = yield* client.updatePlanningSettings({ bufferDays: 1 });
-      expect(settings.bufferDays).toBe(1);
-
       const m1 = yield* fixtures.machine();
       const m2 = yield* fixtures.machine();
       // Due Wednesday 2040-03-07 (see the suggestJob tests).
       const { job, ops } = yield* stockJob([m1, m2], "2040-03-07");
-      expect(job.sheetWidth16ths).toBe(293);
-      expect(job.sheetLength16ths).toBe(736);
-      const unplanned = (yield* client.unplannedOperations()).filter((o) => o.woNo === job.woNo);
-      expect(unplanned.map((o) => [o.sheetWidth16ths, o.sheetLength16ths])).toEqual([
-        [293, 736],
-        [293, 736],
-      ]);
 
-      const suggested = yield* client.planSuggestions({ woNo: job.woNo });
-      expect(suggested.map((s) => [s.operationId, s.machineCode, s.suggestedOn, s.late])).toEqual([
-        [ops[0]!.id, m1, "2040-03-02", false],
-        [ops[1]!.id, m2, "2040-03-06", false],
-      ]);
-      expect(suggested[0]).toMatchObject({ machineHours: 1.5, days: 1, finishesAfterDue: false });
-      const all = yield* client.planSuggestions({});
-      expect(all.filter((s) => s.woNo === job.woNo)).toHaveLength(2);
+      // The planning buffer is company-wide, and other test files read it (order-status ETAs)
+      // while this one runs: the rest runs in a transaction that is always rolled back.
+      yield* rolledBack(
+        Effect.gen(function* () {
+          const client = yield* RpcTest.makeClient(ProductionRpcs);
+          const settings = yield* client.updatePlanningSettings({ bufferDays: 1 });
+          expect(settings.bufferDays).toBe(1);
 
-      // A bigger buffer moves the suggestion earlier.
-      yield* client.updatePlanningSettings({ bufferDays: 2 });
-      const buffered = yield* client.planSuggestions({ woNo: job.woNo });
-      expect(buffered.map((s) => s.suggestedOn)).toEqual(["2040-03-01", "2040-03-02"]);
+          expect(job.sheetWidth16ths).toBe(293);
+          expect(job.sheetLength16ths).toBe(736);
+          const unplanned = (yield* client.unplannedOperations()).filter(
+            (o) => o.woNo === job.woNo,
+          );
+          expect(unplanned.map((o) => [o.sheetWidth16ths, o.sheetLength16ths])).toEqual([
+            [293, 736],
+            [293, 736],
+          ]);
+
+          const suggested = yield* client.planSuggestions({ woNo: job.woNo });
+          expect(
+            suggested.map((s) => [s.operationId, s.machineCode, s.suggestedOn, s.late]),
+          ).toEqual([
+            [ops[0]!.id, m1, "2040-03-02", false],
+            [ops[1]!.id, m2, "2040-03-06", false],
+          ]);
+          expect(suggested[0]).toMatchObject({
+            machineHours: 1.5,
+            days: 1,
+            finishesAfterDue: false,
+          });
+          const all = yield* client.planSuggestions({});
+          expect(all.filter((s) => s.woNo === job.woNo)).toHaveLength(2);
+
+          // A bigger buffer moves the suggestion earlier.
+          yield* client.updatePlanningSettings({ bufferDays: 2 });
+          const buffered = yield* client.planSuggestions({ woNo: job.woNo });
+          expect(buffered.map((s) => s.suggestedOn)).toEqual(["2040-03-01", "2040-03-02"]);
+          yield* client.updatePlanningSettings({ bufferDays: 1 });
+
+          // Accept the first only, then the rest.
+          const first = yield* client.acceptPlanSuggestions({ operationIds: [ops[0]!.id] });
+          expect(first.map((s) => s.operationId)).toEqual([ops[0]!.id]);
+          const rest = yield* client.planSuggestions({ woNo: job.woNo });
+          expect(rest.map((s) => [s.operationId, s.suggestedOn])).toEqual([
+            [ops[1]!.id, "2040-03-06"],
+          ]);
+          yield* client.acceptPlanSuggestions({ operationIds: [ops[1]!.id] });
+          const after = yield* client.getWorksOrder({ woNo: job.woNo });
+          expect(after.operations.map((o) => o.plannedOn)).toEqual(["2040-03-02", "2040-03-06"]);
+          expect(yield* client.planSuggestions({ woNo: job.woNo })).toEqual([]);
+          // Accepting again changes nothing.
+          expect(yield* client.acceptPlanSuggestions({ operationIds: [ops[0]!.id] })).toEqual([]);
+        }),
+      );
+      // Rolled back: the job is unplanned again.
+      const client = yield* RpcTest.makeClient(ProductionRpcs);
+      const undone = yield* client.getWorksOrder({ woNo: job.woNo });
+      expect(undone.operations.map((o) => o.plannedOn)).toEqual([null, null]);
+    }),
+  );
+
+  it.effect("plans several accepted suggestions in one call", () =>
+    Effect.gen(function* () {
+      const client = yield* RpcTest.makeClient(ProductionRpcs);
+      const before = yield* client.planningSettings();
       yield* client.updatePlanningSettings({ bufferDays: 1 });
+      const m1 = yield* fixtures.machine();
+      const m2 = yield* fixtures.machine();
+      const { job, ops } = yield* stockJob([m1, m2], "2040-03-07");
+      const other = yield* stockJob([m1], "2040-03-07");
 
-      // Accept the first only, then the rest.
-      const first = yield* client.acceptPlanSuggestions({ operationIds: [ops[0]!.id] });
-      expect(first.map((s) => s.operationId)).toEqual([ops[0]!.id]);
-      const rest = yield* client.planSuggestions({ woNo: job.woNo });
-      expect(rest.map((s) => [s.operationId, s.suggestedOn])).toEqual([[ops[1]!.id, "2040-03-06"]]);
-      yield* client.acceptPlanSuggestions({ operationIds: [ops[1]!.id] });
+      const accepted = yield* client.acceptPlanSuggestions({
+        operationIds: [ops[0]!.id, ops[1]!.id],
+      });
+      expect(accepted.map((s) => [s.operationId, s.suggestedOn])).toEqual([
+        [ops[0]!.id, "2040-03-02"],
+        [ops[1]!.id, "2040-03-06"],
+      ]);
       const after = yield* client.getWorksOrder({ woNo: job.woNo });
       expect(after.operations.map((o) => o.plannedOn)).toEqual(["2040-03-02", "2040-03-06"]);
-      expect(yield* client.planSuggestions({ woNo: job.woNo })).toEqual([]);
-      // Accepting again changes nothing.
-      expect(yield* client.acceptPlanSuggestions({ operationIds: [ops[0]!.id] })).toEqual([]);
+      // An operation not asked for stays unplanned.
+      const untouched = yield* client.getWorksOrder({ woNo: other.job.woNo });
+      expect(untouched.operations.map((o) => o.plannedOn)).toEqual([null]);
 
       yield* client.updatePlanningSettings({ bufferDays: before.bufferDays });
     }),

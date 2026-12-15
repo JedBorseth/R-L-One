@@ -20,6 +20,7 @@ import {
   StatCard,
   StatusBadge,
 } from "@/components/app/page";
+import { CreditStatusBadge, creditStatusMeta } from "@/components/customers/customer-meta";
 import {
   DataTable,
   DataTableColumnHeader,
@@ -113,6 +114,8 @@ interface Selection {
 
 /** Why `row` cannot join the selection anchored on `anchor`, if it cannot. */
 const blockedReason = (anchor: ReadyRow | null, row: ReadyRow): string | null => {
+  // The server refuses to despatch to an account on stop; say so before anyone tries.
+  if (row.line.creditStatus === "on_stop") return "The customer is on stop: despatch is refused";
   if (!anchor) return null;
   if (anchor.customerCode !== row.customerCode) return "One customer per despatch note";
   if (anchor.line.deliveryAddressId !== row.line.deliveryAddressId) {
@@ -170,12 +173,22 @@ const readyColumns = readyHelper.columns([
   }),
   readyHelper.accessor("customerName", {
     header: ({ column }) => <DataTableColumnHeader column={column} title="Customer" />,
-    cell: (info) => (
-      <span className="flex max-w-[15rem] items-baseline gap-2" title={info.getValue()}>
-        <span className="truncate font-medium">{info.getValue()}</span>
-        <Code className="text-muted-foreground">{info.row.original.customerCode}</Code>
-      </span>
-    ),
+    cell: (info) => {
+      const credit = info.row.original.line.creditStatus;
+      return (
+        <div className="flex max-w-[15rem] flex-col items-start gap-1">
+          <span className="flex max-w-full items-baseline gap-2" title={info.getValue()}>
+            <span className="truncate font-medium">{info.getValue()}</span>
+            <Code className="text-muted-foreground">{info.row.original.customerCode}</Code>
+          </span>
+          {credit !== "clear" && (
+            <span title={creditStatusMeta[credit].hint}>
+              <CreditStatusBadge status={credit} />
+            </span>
+          )}
+        </div>
+      );
+    },
     filterFn: "oneOf",
     meta: { label: "Customer", facet: {} },
   }),

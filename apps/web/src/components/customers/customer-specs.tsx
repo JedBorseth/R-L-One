@@ -17,7 +17,7 @@ const specColumns: ReadonlyArray<Column<SpecSummary>> = [
   { header: "Style", cell: (s) => text(s.styleNo) },
   { header: "Size (L × W × D)", cell: (s) => size(s.length16ths, s.width16ths, s.depth16ths) },
   { header: "Grade", cell: (s) => text(s.grade) },
-  { header: "Status", cell: (s) => <StatusBadge status={s.status} /> },
+  { header: "Status", cell: (s) => <StatusBadge kind="spec" status={s.status} /> },
   { header: "Potential / yr", cell: (s) => money(s.potentialValue), numeric: true },
 ];
 

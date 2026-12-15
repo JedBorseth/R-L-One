@@ -18,6 +18,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Label } from "@/components/ui/label";
 import { useAccess } from "@/lib/access";
 import { despatchAtom, despatchKey, setDespatchBlindAtom } from "@/rpc/despatch";
+import { companySettingsAtom } from "@/rpc/invoices";
 
 /**
  * A despatch note (bill of lading) ready to print, outside the despatch page's layout.
@@ -78,6 +79,7 @@ function DespatchNotePrintPage() {
 
 function DespatchNotePrint({ despatchNo }: { readonly despatchNo: number }) {
   const result = useAtomValue(despatchAtom(despatchNo));
+  const company = AsyncResult.getOrElse(useAtomValue(companySettingsAtom), () => null);
   const canSetBlind = useAccess().canCall("setDespatchBlind");
   const title = `Despatch note ${despatchNo}`;
   const back = <BackToDespatch despatchNo={despatchNo} />;
@@ -117,7 +119,7 @@ function DespatchNotePrint({ despatchNo }: { readonly despatchNo: number }) {
         </>
       }
     >
-      <DespatchNoteDocument despatch={despatch} />
+      <DespatchNoteDocument despatch={despatch} company={company} />
     </PrintShell>
   );
 }
