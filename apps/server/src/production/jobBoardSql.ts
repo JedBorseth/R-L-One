@@ -1,5 +1,6 @@
 import { BOARD_FIGURES, boardState, OPEN_BOARD_LINES } from "../queues/boardSql.ts";
 import { placeOf } from "./outworkSql.ts";
+import { PIECES_PER_BOX } from "./pieces.ts";
 import { BOARD_KINDS, NEEDS_BOARD } from "./rows.ts";
 
 /**
@@ -9,10 +10,6 @@ import { BOARD_KINDS, NEEDS_BOARD } from "./rows.ts";
  * agree with each other and with the board status (`boardSql.ts`).
  */
 
-/** Pieces per box, as the job sheet reads it (`piecesPerBoxOf`): 2 for a two-piece box. */
-const PIECES_PER_BOX = `(CASE WHEN concat_ws(' ',
-    (SELECT jst.description FROM styles jst WHERE jst.id = v.style_id), v.description,
-    p.description) ~* '\\m(two|2)[- ]?(piece|pce|pc)s?\\M' THEN 2 ELSE 1 END)`;
 
 /** Sheets job `w` needs: quantity x pieces per box / number up, rounded up, no overs. */
 export const SHEETS_REQUIRED = `ceil(w.quantity * ${PIECES_PER_BOX}

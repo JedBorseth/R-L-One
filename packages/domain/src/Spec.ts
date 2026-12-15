@@ -131,6 +131,23 @@ const SpecDesignFields = {
   millScores16ths: Scores,
   /** Cross (second-way, slotter) scores along the blank length, as `millScores16ths`. */
   crossScores16ths: Scores,
+  /**
+   * The second component's blank and number out, for a style of two or more components
+   * (OrderlineBOX `dimwidth2`, `dimlength2`, `nodecal2`): 0 and 1 when none is recorded. The
+   * fields above are component 1's.
+   */
+  blank2Width16ths: Sixteenths,
+  blank2Length16ths: Sixteenths,
+  numberOutDeckle2: PositiveInt,
+  numberOutChop2: PositiveInt,
+  /**
+   * Manual scores of components 2 and 3 (OrderlineBOX `PCKt001ds`, up to three components),
+   * as `millScores16ths` and `crossScores16ths` are component 1's; empty when none.
+   */
+  component2MillScores16ths: Scores,
+  component2CrossScores16ths: Scores,
+  component3MillScores16ths: Scores,
+  component3CrossScores16ths: Scores,
   printed: Schema.Boolean,
   printMethod: Schema.NullOr(SpecPrintMethod),
   printRef: Schema.String,

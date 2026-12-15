@@ -8,13 +8,14 @@ import type {
   SpecJoint,
   SpecPrintMethod,
   SpecShroud,
+  StyleComponent,
 } from "@rl-one/domain";
 import { itemNumber } from "@rl-one/domain/literals";
 import * as Exit from "effect/Exit";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Schema from "effect/Schema";
 import { PencilIcon } from "lucide-react";
-import { type ReactNode, useState } from "react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { NONE } from "@/components/estimating/dialog-parts";
 import { useAppForm } from "@/components/form";
@@ -29,7 +30,7 @@ import {
 } from "@/components/ui/sheet";
 import { describeExit } from "@/lib/errors";
 import { contactsAtom, deliveryAddressesAtom } from "@/rpc/customers";
-import { stylesAtom } from "@/rpc/estimating";
+import { styleAtom, stylesAtom } from "@/rpc/estimating";
 import {
   classificationsAtom,
   palletTypesAtom,
@@ -91,6 +92,14 @@ const SpecDesignForm = Schema.Struct({
   trimChop: InchesField,
   millScores: ScoresField,
   crossScores: ScoresField,
+  blank2Width: InchesField,
+  blank2Length: InchesField,
+  numberOutDeckle2: WholeNumber(1, "At least 1"),
+  numberOutChop2: WholeNumber(1, "At least 1"),
+  component2MillScores: ScoresField,
+  component2CrossScores: ScoresField,
+  component3MillScores: ScoresField,
+  component3CrossScores: ScoresField,
   boardSource: Schema.String,
   supplierMaterialId: Schema.NullOr(Schema.Number),
   stockBoardPartId: Schema.NullOr(Schema.Number),
@@ -182,6 +191,8 @@ function SpecDesignFields({
   const classifications = AsyncResult.getOrElse(useAtomValue(classificationsAtom), () => []);
   const units = AsyncResult.getOrElse(useAtomValue(unitCodesAtom), () => []);
   const [formError, setFormError] = useState<string | null>(null);
+  /** Components of the chosen style, as `StyleComponentFields` last loaded them. */
+  const componentCount = useRef<number | null>(null);
 
   const form = useAppForm({
     defaultValues: {
@@ -207,6 +218,14 @@ function SpecDesignFields({
       trimChop: sixteenthsText(spec.trimChop16ths),
       millScores: scoresText(spec.millScores16ths),
       crossScores: scoresText(spec.crossScores16ths),
+      blank2Width: sixteenthsText(spec.blank2Width16ths),
+      blank2Length: sixteenthsText(spec.blank2Length16ths),
+      numberOutDeckle2: spec.numberOutDeckle2 as number | undefined,
+      numberOutChop2: spec.numberOutChop2 as number | undefined,
+      component2MillScores: scoresText(spec.component2MillScores16ths),
+      component2CrossScores: scoresText(spec.component2CrossScores16ths),
+      component3MillScores: scoresText(spec.component3MillScores16ths),
+      component3CrossScores: scoresText(spec.component3CrossScores16ths),
       boardSource: (spec.stockBoardPartId !== null
         ? "stock"
         : spec.supplierMaterialId !== null
@@ -272,6 +291,29 @@ function SpecDesignFields({
         );
         return;
       }
+      // The second and third components' fields count only when the style has them.
+      // Until the style has loaded, they are left as they are.
+      const count = componentCount.current;
+      const second = (count ?? 0) >= 2;
+      const third = (count ?? 0) >= 3;
+      const blank2Width = second ? sixteenths(value.blank2Width) : 0;
+      const blank2Length = second ? sixteenths(value.blank2Length) : 0;
+      const scores2 = {
+        mill: second ? (parseScores(value.component2MillScores) ?? []) : [],
+        cross: second ? (parseScores(value.component2CrossScores) ?? []) : [],
+      };
+      if (blank2Width > 0 && scores2.mill.length > 0 && sum(scores2.mill) !== blank2Width) {
+        setFormError(
+          `Component 2's mill scores add up to ${sixteenthsText(sum(scores2.mill)) || 0}", not its blank width of ${sixteenthsText(blank2Width)}".`,
+        );
+        return;
+      }
+      if (blank2Length > 0 && scores2.cross.length > 0 && sum(scores2.cross) !== blank2Length) {
+        setFormError(
+          `Component 2's cross scores add up to ${sixteenthsText(sum(scores2.cross)) || 0}", not its blank length of ${sixteenthsText(blank2Length)}".`,
+        );
+        return;
+      }
       const exit = await update({
         payload: {
           specNo: spec.specNo,
@@ -299,6 +341,22 @@ function SpecDesignFields({
           trimChop16ths: sixteenths(value.trimChop),
           millScores16ths: millScores,
           crossScores16ths: crossScores,
+          ...(count === null
+            ? {}
+            : {
+                blank2Width16ths: blank2Width,
+                blank2Length16ths: blank2Length,
+                numberOutDeckle2: second ? (value.numberOutDeckle2 ?? 1) : 1,
+                numberOutChop2: second ? (value.numberOutChop2 ?? 1) : 1,
+                component2MillScores16ths: scores2.mill,
+                component2CrossScores16ths: scores2.cross,
+                component3MillScores16ths: third
+                  ? (parseScores(value.component3MillScores) ?? [])
+                  : [],
+                component3CrossScores16ths: third
+                  ? (parseScores(value.component3CrossScores) ?? [])
+                  : [],
+              }),
           ...board,
           printed: value.printed,
           printMethod: value.printMethod === NONE ? null : (value.printMethod as SpecPrintMethod),
@@ -536,6 +594,81 @@ function SpecDesignFields({
           </form.AppField>
         </Section>
 
+        <form.Subscribe selector={(s) => s.values.styleId}>
+          {(styleId) => (
+            <StyleComponentFields
+              styleId={styleId === NONE ? null : Number(styleId)}
+              onCount={(n) => {
+                componentCount.current = n;
+              }}
+            >
+              {(components) =>
+                components.slice(1, 3).map((component) => {
+                  const n = component.componentNo;
+                  const title = `Component ${n}${component.description ? ` · ${component.description}` : ""}`;
+                  return n === 2 ? (
+                    <Section key={n} title={title}>
+                      <div className="grid gap-4 sm:grid-cols-2">
+                        <form.AppField name="blank2Width">
+                          {(f) => <f.TextField label="Component 2 blank width (in)" />}
+                        </form.AppField>
+                        <form.AppField name="blank2Length">
+                          {(f) => <f.TextField label="Component 2 blank length (in)" />}
+                        </form.AppField>
+                        <form.AppField name="numberOutDeckle2">
+                          {(f) => (
+                            <f.NumberField label="Component 2 number out across" min={1} step={1} />
+                          )}
+                        </form.AppField>
+                        <form.AppField name="numberOutChop2">
+                          {(f) => (
+                            <f.NumberField label="Component 2 number out along" min={1} step={1} />
+                          )}
+                        </form.AppField>
+                      </div>
+                      <form.AppField name="component2MillScores">
+                        {(f) => (
+                          <f.TextField
+                            label="Component 2 mill scores (in)"
+                            description="Across its blank width, separated by commas."
+                          />
+                        )}
+                      </form.AppField>
+                      <form.AppField name="component2CrossScores">
+                        {(f) => (
+                          <f.TextField
+                            label="Component 2 cross scores (in)"
+                            description="Along its blank length, separated by commas."
+                          />
+                        )}
+                      </form.AppField>
+                    </Section>
+                  ) : (
+                    <Section key={n} title={title}>
+                      <form.AppField name="component3MillScores">
+                        {(f) => (
+                          <f.TextField
+                            label="Component 3 mill scores (in)"
+                            description="Separated by commas."
+                          />
+                        )}
+                      </form.AppField>
+                      <form.AppField name="component3CrossScores">
+                        {(f) => (
+                          <f.TextField
+                            label="Component 3 cross scores (in)"
+                            description="Separated by commas."
+                          />
+                        )}
+                      </form.AppField>
+                    </Section>
+                  );
+                })
+              }
+            </StyleComponentFields>
+          )}
+        </form.Subscribe>
+
         <Section title="Board">
           <form.Subscribe
             selector={(s) =>
@@ -729,4 +862,42 @@ function SpecDesignFields({
       </SheetFooter>
     </form>
   );
+}
+
+/**
+ * The chosen style's components (OrderlineBOX PCKm003a), for the fields of components 2 and
+ * 3: the version's own blank and scores are component 1's.
+ */
+function StyleComponentFields({
+  styleId,
+  onCount,
+  children,
+}: {
+  readonly styleId: number | null;
+  readonly onCount: (count: number | null) => void;
+  readonly children: (components: ReadonlyArray<StyleComponent>) => ReactNode;
+}) {
+  if (styleId === null) return <NoComponents onCount={onCount} />;
+  return <LoadedComponents styleId={styleId} onCount={onCount} render={children} />;
+}
+
+function NoComponents({ onCount }: { readonly onCount: (count: number) => void }) {
+  useEffect(() => onCount(0), [onCount]);
+  return null;
+}
+
+function LoadedComponents({
+  styleId,
+  onCount,
+  render,
+}: {
+  readonly styleId: number;
+  readonly onCount: (count: number | null) => void;
+  readonly render: (components: ReadonlyArray<StyleComponent>) => ReactNode;
+}) {
+  const result = useAtomValue(styleAtom(styleId));
+  const loaded = AsyncResult.isSuccess(result);
+  const components = loaded ? result.value.components : [];
+  useEffect(() => onCount(loaded ? components.length : null), [onCount, loaded, components.length]);
+  return <>{render(components)}</>;
 }

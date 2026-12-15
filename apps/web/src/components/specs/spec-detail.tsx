@@ -121,6 +121,32 @@ export function SpecSize({ spec }: { readonly spec: SpecDetail }) {
           Cross scores {scoresInches(spec.crossScores16ths)} ({scoresMm(spec.crossScores16ths)})
         </div>
       )}
+      {(spec.blank2Length16ths > 0 || spec.blank2Width16ths > 0) && (
+        <div className="text-muted-foreground mt-1 text-xs tabular">
+          Component 2 blank {formatSixteenths(spec.blank2Length16ths)} ×{" "}
+          {formatSixteenths(spec.blank2Width16ths)}
+          {spec.numberOutDeckle2 * spec.numberOutChop2 > 1 && (
+            <> · {spec.numberOutDeckle2 * spec.numberOutChop2} out</>
+          )}
+        </div>
+      )}
+      {(
+        [
+          [2, spec.component2MillScores16ths, spec.component2CrossScores16ths],
+          [3, spec.component3MillScores16ths, spec.component3CrossScores16ths],
+        ] as const
+      ).flatMap(([n, mill, cross]) => [
+        mill.length > 0 && (
+          <div key={`${n}-mill`} className="text-muted-foreground mt-1 text-xs tabular">
+            Component {n} mill scores {scoresInches(mill)} ({scoresMm(mill)})
+          </div>
+        ),
+        cross.length > 0 && (
+          <div key={`${n}-cross`} className="text-muted-foreground mt-1 text-xs tabular">
+            Component {n} cross scores {scoresInches(cross)} ({scoresMm(cross)})
+          </div>
+        ),
+      ])}
     </div>
   );
 }
