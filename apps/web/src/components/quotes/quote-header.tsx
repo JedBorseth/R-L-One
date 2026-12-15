@@ -1,6 +1,7 @@
 import { useAtomValue } from "@effect/atom-react";
-import type { CustomerCode } from "@rl-one/domain";
+import type { CustomerCode, CustomerSummary } from "@rl-one/domain";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
+import * as Atom from "effect/reactivity/Atom";
 import { CheckIcon, ChevronsUpDownIcon } from "lucide-react";
 import { useEffect, useId, useState } from "react";
 import { Button } from "@/components/ui/button";
@@ -21,9 +22,10 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { useSettled } from "@/hooks/use-settled";
 import { addDays, formatDate } from "@/lib/format";
 import { cn } from "@/lib/utils";
-import { contactsAtom, customerListAtom } from "@/rpc/customers";
+import { contactsAtom, customerListAtom, customerSearchAtom } from "@/rpc/customers";
 import { QField } from "./fields";
 
 /** The quote's header as the editor drafts it. */
@@ -149,6 +151,8 @@ function DaysInput({
   );
 }
 
+const noCustomersAtom = Atom.make(AsyncResult.success<ReadonlyArray<CustomerSummary>>([]));
+
 /**
  * A searchable customer chooser over the account list. With `allowNone` (the default) it
  * offers "No customer yet"; without it a customer must be picked. `customersOnly` leaves
@@ -181,8 +185,17 @@ export function CustomerPicker({
   readonly noneLabel?: string | undefined;
 }) {
   const [open, setOpen] = useState(false);
+  const [search, setSearch] = useState("");
   const result = useAtomValue(customerListAtom);
-  const all = AsyncResult.isSuccess(result) ? result.value : [];
+  const listed = AsyncResult.isSuccess(result) ? result.value : [];
+  // The list is one page long: past it, what is typed is also looked up on the server.
+  const settled = useSettled(search.trim());
+  const found = useAtomValue(
+    open && listed.length >= 500 && settled ? customerSearchAtom(settled) : noCustomersAtom,
+  );
+  const all = AsyncResult.isSuccess(found)
+    ? [...listed, ...found.value.filter((c) => !listed.some((l) => l.code === c.code))]
+    : listed;
   const rows = customersOnly ? all.filter((c) => c.accountType === "customer" && !c.inactive) : all;
   const selected = rows.find((c) => c.code === value);
   const name = selected?.name ?? fallbackName ?? null;
@@ -212,7 +225,11 @@ export function CustomerPicker({
       </PopoverTrigger>
       <PopoverContent className="w-(--radix-popover-trigger-width) min-w-72 p-0" align="start">
         <Command>
-          <CommandInput placeholder="Search customer name or code…" />
+          <CommandInput
+            placeholder="Search customer name or code…"
+            value={search}
+            onValueChange={setSearch}
+          />
           <CommandList>
             <CommandEmpty>
               {AsyncResult.isInitial(result) ? "Loading customers…" : "No customers match."}

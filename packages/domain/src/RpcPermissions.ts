@@ -151,6 +151,11 @@ export const RPC_PERMISSIONS: { readonly [Name in RpcName]: RpcPermission } = {
   createStatusLink: "orders.edit",
   revokeStatusLink: "orders.edit",
   createOrderFromSpec: "orders.edit",
+  listOrderItems: "orders.edit",
+  previewOrderLine: "orders.edit",
+  /** Rolling a price increase back on a line (`rollBackReason`) also needs `prices.edit`. */
+  enterSalesOrder: "orders.edit",
+  addSalesOrderLines: "orders.edit",
   addOrderLine: "orders.edit",
   updateSalesOrder: "orders.edit",
   updateOrderLine: "orders.edit",

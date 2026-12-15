@@ -50,14 +50,54 @@ address card ("Prices").
 OrderlineBOX has the same screen (`PCKt001dd`, deliver-to prices per address and break),
 unused at RL Packaging.
 
-Pricing an order line keeps the quantity-breaks-first rule (go-live Q2):
-
-1. A price typed on the line wins.
-2. Converting a quote or ordering from a spec (`createOrderFromSpec`) takes the spec's
-   quoted break for that exact quantity.
-3. Otherwise (and for every repeat line, `addOrderLine`) the customer's bands: the live
-   deliver-to list of the order's delivery address if it has a band at or below the quantity,
-   else the default list.
+Deliver-to prices come second to a quoted break, as every band does ("How a line is priced").
 
 A customer price increase raises every live list of the customers it covers, deliver-to lists
 included, and undo puts them back.
+
+## How a line is priced
+
+One rule (`OrderPricing.price`) prices a line everywhere: order entry and its preview,
+`createOrderFromSpec`, `addOrderLine`, re-pricing an amended line, and manual invoice lines
+(go-live questionnaire Q2 and S6, 2026-12-14). A price typed on the line wins. Otherwise:
+
+1. The spec's quantity break quoted for **exactly** the line's quantity.
+2. Else the customer's price list: the live deliver-to list of the order's delivery address if it
+   has a band at or below the quantity, else the default list's band.
+3. Else nothing: the line needs a typed price.
+
+Breaks and bands are read as they stood on the order date (`price_on`), so a price increase
+applies from its effective date. The line keeps where its price came from (`price_source`:
+break, band or manual) and the increase it carries. Changing a line's price never changes the
+price list or the spec (Q3).
+
+A line must be worth at least the minimum order value of the break its quantity falls in: the
+highest at or below it, else the smallest (Q6). It is checked when the line is entered and again
+when its quantity or price is amended; `acceptBelowMinimum` takes it anyway and the line keeps
+the minimum and who accepted it. When a rolled-back line's price changes, it is no longer shown
+as rolled back.
+
+## Order entry
+
+Staff enter an order at `/orders/new`, from the order book, the customer's record or a spec page
+(which fills in the customer and the first line). "Add lines" on an open order uses the same
+editor.
+
+- **Customer.** The account's credit status, credit limit and cash account flag are shown and do
+  not block. An account on stop is refused, as before. A prospect is converted first, with the
+  checks and override of its record ("Convert to customer"); converting a quote with an order
+  offers the same step (S3).
+- **Delivery address.** The account's own or one of its delivery addresses. It decides which
+  deliver-to prices apply. Changing the address of a saved order does not re-price its lines.
+- **Lines.** Search covers the customer's approved and live specs that are not archived (Q5). A
+  spec goes on an order once; several dates for one item are a call-off schedule on the line.
+  Each line has its own due date, customer PO and works order (S1). A kit is ordered like any
+  spec and raises its component jobs.
+- **Price.** `previewOrderLine` proposes the price and says where it came from. Between breaks
+  the break below is offered but never proposed. What is on screen is what is saved: a price that
+  matches one on file keeps its source, any other is "manual". Staff who may change prices
+  (`prices.edit`) can roll an increase back on the line, with a reason.
+- **Charges.** One-time charges, filled in from the quote's plates, dies and tooling on the
+  spec's first order, and editable.
+- **Saving.** `enterSalesOrder` and `addSalesOrderLines` save everything or nothing;
+  `OrderLineRefused` names the line at fault. The saved page links to the acknowledgement.

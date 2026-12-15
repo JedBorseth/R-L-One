@@ -1,13 +1,13 @@
 import {
   type AmendOrderLineInput,
   type AmendPriceOption,
+  type BelowMinimumOrderValue,
   type CurrentUser,
   InvalidState,
   type IsoDate,
   NotFound,
   OrderLineAmendmentPreview,
   type PreviewOrderLineAmendmentInput,
-  type RepriceSource,
   ValidationFailed,
 } from "@rl-one/domain";
 import * as Context from "effect/Context";
@@ -18,6 +18,7 @@ import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 import { JobFactory, type JobProgress } from "../production/JobFactory.ts";
 import { actorId } from "../shared/Actor.ts";
+import { OrderPricing, type PriceOnFile } from "./OrderPricing.ts";
 
 const LineRow = Schema.Struct({
   id: Schema.Int,
@@ -36,6 +37,9 @@ const LineRow = Schema.Struct({
   dueOn: Schema.String,
   /** Breaks and bands are read as they stood on the order date, as when the line was priced. */
   orderDate: Schema.String,
+  deliveryAddressId: Schema.NullOr(Schema.Int),
+  /** Put back to its price before an increase (`rollBackOrderLinePrices`). */
+  rolledBack: Schema.Boolean,
 });
 type LineRow = typeof LineRow.Type;
 const decodeLines = Schema.decodeUnknownEffect(Schema.Array(LineRow));
@@ -51,6 +55,7 @@ interface Options {
   readonly moveJobDue?: boolean | undefined;
   readonly priceOption?: AmendPriceOption | undefined;
   readonly price?: number | undefined;
+  readonly acceptBelowMinimum?: boolean | undefined;
   readonly note?: string | undefined;
   /**
    * The plain line edit (`updateOrderLine`): the job follows only when it can, instead of
@@ -59,22 +64,18 @@ interface Options {
   readonly lenient?: boolean | undefined;
 }
 
-const PricedRow = Schema.Struct({
-  price: Schema.Number,
-  increaseId: Schema.NullOr(Schema.Int),
-  beforePrice: Schema.NullOr(Schema.Number),
-  qty: Schema.Number,
-});
-const decodePriced = Schema.decodeUnknownEffect(Schema.Array(PricedRow));
-
+/** What re-pricing the line gives, or why nothing prices it. */
 interface Reprice {
-  readonly price: number | null;
-  readonly source: RepriceSource | null;
+  readonly pricing: PriceOnFile | null;
   readonly note: string;
-  /** The customer price increase the price includes, and the price before it. */
-  readonly increaseId?: number | null;
-  readonly beforePrice?: number | null;
 }
+
+const repriceNote = ({ row, source }: PriceOnFile) =>
+  source === "break"
+    ? `The spec's quoted break for ${row.fromQuantity.toLocaleString("en-CA")}.`
+    : row.addressName
+      ? `${row.addressName}'s price list.`
+      : "The customer's price list.";
 
 const sameDay = (a: string, b: string) => a === b;
 
@@ -94,12 +95,20 @@ export class OrderLineAmendments extends Context.Service<
     /** Amends the line in its own transaction; returns the line's order number. */
     readonly amend: (
       input: AmendOrderLineInput,
-    ) => Effect.Effect<number, NotFound | InvalidState | ValidationFailed, CurrentUser>;
+    ) => Effect.Effect<
+      number,
+      NotFound | InvalidState | ValidationFailed | BelowMinimumOrderValue,
+      CurrentUser
+    >;
     /** Amends the line inside the caller's transaction. */
     readonly apply: (
       lineId: number,
       options: Options,
-    ) => Effect.Effect<void, NotFound | InvalidState | ValidationFailed, CurrentUser>;
+    ) => Effect.Effect<
+      void,
+      NotFound | InvalidState | ValidationFailed | BelowMinimumOrderValue,
+      CurrentUser
+    >;
   }
 >()("rl-one/sales/OrderLineAmendments") {
   static readonly layer = Layer.effect(
@@ -107,6 +116,7 @@ export class OrderLineAmendments extends Context.Service<
     Effect.gen(function* () {
       const sql = yield* SqlClient.SqlClient;
       const jobs = yield* JobFactory;
+      const prices = yield* OrderPricing;
 
       const readLine = (lineId: number, lock: boolean) =>
         sql`
@@ -117,7 +127,8 @@ export class OrderLineAmendments extends Context.Service<
                  coalesce((SELECT (u.attributes->>'perValue')::float8 FROM reference_codes u
                            WHERE u.kind = 'unit' AND u.code = l.price_unit_code), 1) AS "unitPer",
                  l.cost_price::float8 AS "costPrice", l.due_on::text AS "dueOn",
-                 so.order_date::text AS "orderDate"
+                 so.order_date::text AS "orderDate", so.delivery_address_id AS "deliveryAddressId",
+                 l.rolled_back_at IS NOT NULL AS "rolledBack"
           FROM sales_order_lines l
           JOIN sales_orders so ON so.order_no = l.order_no
           JOIN parts p ON p.id = l.part_id
@@ -164,8 +175,8 @@ export class OrderLineAmendments extends Context.Service<
             `.pipe(Effect.flatMap(decodeNumbers), Effect.map(firstValue), Effect.orDie);
 
       /**
-       * The price at a new quantity: the spec's quoted break at or below it, else the
-       * customer's price bands. Prices are per the line's price unit, as when it was ordered.
+       * The price at a new quantity, as order entry prices it (`OrderPricing.price`): as of
+       * the order date and for the order's delivery address, per the line's price unit.
        */
       const repriceAt = Effect.fn("OrderLineAmendments.repriceAt")(function* (
         line: LineRow,
@@ -173,56 +184,23 @@ export class OrderLineAmendments extends Context.Service<
       ) {
         if (line.unitPer === 0) {
           return {
-            price: null,
-            source: null,
+            pricing: null,
             note: "A lot price is a fixed sum, so the quantity does not change it.",
           } satisfies Reprice;
         }
-        if (line.specVersionId !== null) {
-          const [fromBreak] = yield* sql`
-            SELECT p.price::float8 AS price, p.increase_id AS "increaseId",
-                   p.before_price::float8 AS "beforePrice", b.quantity::float8 AS qty
-            FROM spec_qty_breaks b
-            CROSS JOIN LATERAL price_on('spec_break', b.spec_version_id, b.seq, b.price_each,
-                                        ${line.orderDate}::date) p
-            WHERE b.spec_version_id = ${line.specVersionId} AND b.quantity <= ${quantity}
-              AND b.price_each IS NOT NULL
-            ORDER BY b.quantity DESC, b.seq LIMIT 1
-          `.pipe(Effect.flatMap(decodePriced), Effect.orDie);
-          if (fromBreak) {
-            return {
-              price: fromBreak.price,
-              source: "spec_break",
-              note: `The spec's quoted break for ${fromBreak.qty.toLocaleString("en-CA")}.`,
-              increaseId: fromBreak.increaseId,
-              beforePrice: fromBreak.increaseId === null ? null : fromBreak.beforePrice,
-            } satisfies Reprice;
-          }
-        }
-        const [fromBand] = yield* sql`
-          SELECT p.price::float8 AS price, p.increase_id AS "increaseId",
-                 p.before_price::float8 AS "beforePrice", b.from_qty::float8 AS qty
-          FROM customer_prices cp
-          JOIN customer_price_bands b ON b.customer_price_id = cp.id
-          CROSS JOIN LATERAL price_on('customer_band', cp.id, b.from_qty, b.price_each,
-                                      ${line.orderDate}::date) p
-          WHERE cp.customer_code = ${line.customerCode} AND cp.part_id = ${line.partId} AND cp.live
-            AND b.from_qty <= ${quantity}
-          ORDER BY b.from_qty DESC, cp.id LIMIT 1
-        `.pipe(Effect.flatMap(decodePriced), Effect.orDie);
-        if (fromBand) {
-          return {
-            price: fromBand.price,
-            source: "customer_price",
-            note: "The customer's price list.",
-            increaseId: fromBand.increaseId,
-            beforePrice: fromBand.increaseId === null ? null : fromBand.beforePrice,
-          } satisfies Reprice;
-        }
+        const pricing = yield* prices.price({
+          specVersionId: line.specVersionId,
+          customerCode: line.customerCode,
+          partId: line.partId,
+          quantity,
+          asOf: line.orderDate,
+          deliveryAddressId: line.deliveryAddressId,
+        });
         return {
-          price: null,
-          source: null,
-          note: "Neither the spec's quantity breaks nor the customer's price list price this quantity.",
+          pricing,
+          note: pricing
+            ? repriceNote(pricing)
+            : "Neither a quoted break for this quantity nor the customer's price list prices it.",
         } satisfies Reprice;
       });
 
@@ -244,9 +222,19 @@ export class OrderLineAmendments extends Context.Service<
           dueOn: input.dueOn ?? (line.dueOn as IsoDate),
           price: line.price,
           priceUnitCode: line.priceUnitCode,
-          repricedPrice: reprice.price,
-          repriceSource: reprice.source,
+          repricedPrice: reprice.pricing?.price ?? null,
+          repriceSource:
+            reprice.pricing === null
+              ? null
+              : reprice.pricing.source === "break"
+                ? "spec_break"
+                : "customer_price",
           repriceNote: reprice.note,
+          minimum:
+            line.specVersionId === null
+              ? null
+              : yield* prices.minimum(line.specVersionId, quantity),
+          priceUnitPer: line.unitPer,
           costPrice: line.costPrice,
           newCostPrice: Option.getOrElse(cost, () => line.costPrice),
           worksOrderNo: job?.woNo ?? null,
@@ -302,19 +290,46 @@ export class OrderLineAmendments extends Context.Service<
           };
         } else if (priceOption === "reprice") {
           const reprice = yield* repriceAt(line, quantity);
-          if (reprice.price === null) {
+          if (reprice.pricing === null) {
             return yield* new ValidationFailed({ message: `cannot re-price: ${reprice.note}` });
           }
-          price = reprice.price;
+          price = reprice.pricing.price;
           priceColumns = {
-            price_source: reprice.source === "spec_break" ? "break" : "band",
-            price_increase_id: reprice.increaseId ?? null,
-            pre_increase_price: reprice.beforePrice ?? null,
+            price_source: reprice.pricing.source,
+            price_increase_id: reprice.pricing.increaseId,
+            pre_increase_price: reprice.pricing.beforePrice,
+          };
+        }
+        // A line at a new price is no longer rolled back.
+        if (line.rolledBack && price !== line.price) {
+          priceColumns = {
+            ...priceColumns,
+            rolled_back_increase_id: null,
+            rolled_back_from: null,
+            rolled_back_at: null,
+            rolled_back_by: null,
+            rollback_reason: "",
           };
         }
 
         const quantityChanged = quantity !== line.quantity;
         const dueChanged = !sameDay(dueOn, line.dueOn);
+        // The new line meets the minimum order value of its break, or someone accepts that it
+        // does not, as when it was entered (go-live questionnaire Q6).
+        if (line.specVersionId !== null && (quantityChanged || price !== line.price)) {
+          const below = yield* prices.checkMinimum({
+            specVersionId: line.specVersionId,
+            quantity,
+            price,
+            priceUnitCode: line.priceUnitCode,
+            accept: options.acceptBelowMinimum ?? false,
+          });
+          priceColumns = {
+            ...priceColumns,
+            below_min_order_value: below?.minOrderValue ?? null,
+            below_min_accepted_by: below?.acceptedBy ?? null,
+          };
+        }
         const costPrice = quantityChanged
           ? Option.getOrElse(yield* costAt(line.specVersionId, quantity), () => line.costPrice)
           : line.costPrice;

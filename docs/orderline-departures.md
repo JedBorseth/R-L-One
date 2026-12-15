@@ -87,12 +87,15 @@ line was before.
   material issued) keeps its quantity: the amendment is refused until staff leave the job
   quantity alone, and production changes the job if it must. A started job's due date still
   moves. A board PO raised for the job is flagged, not changed.
-- The price is kept, re-priced at the new quantity (the spec's quoted break at or below it,
-  else the customer's price list; never for a lot price), or typed in. The customer's price
+- The price is kept, re-priced at the new quantity by the rule that prices a new line (the spec's
+  break quoted for exactly that quantity, else the customer's price list for the delivery
+  address; never for a lot price), or typed in. The customer's price
   list never changes (go-live questionnaire Q3). A re-priced line takes the break or band as
   it stood on the order date and keeps the price increase it carries, so it can still be
   rolled back ("Price increases can be undone, and take effect on their date"); a typed price
-  is the line's own.
+  is the line's own. A rolled-back line whose price changes is no longer rolled back.
+- A line whose quantity or price changes is checked against the minimum order value again and
+  refused below it unless staff accept that ("Minimum order value per quantity break").
 - The cost price follows the new quantity, from the spec's break at or below it (the smallest
   break when the quantity is below them all); with no costed break it stays as it was.
 - The quantity cannot go below what has shipped or what its call-off schedule calls off;
@@ -335,8 +338,8 @@ repeats follow the same rule and undo still puts it back.
   or copies as text for an email. RL One sends nothing itself yet.
 - **Exceptions.** `rollBackOrderLinePrices` puts open order lines, of one order or several,
   back to the price before the increase they carry, with a reason; who, when, why and the
-  price it replaced show on the line. The price list and other orders keep the new price. Any
-  member of staff can do it today (RL One has no roles yet); who may is the owner's call.
+  price it replaced show on the line. The price list and other orders keep the new price. It
+  needs `prices.edit`, as does rolling an increase back while entering an order.
 
 Why effective-dated prices rather than a job that applies the increase on the day: nothing has
 to run on time (a missed or doubled cron run would leave prices wrong or raised twice), the
@@ -369,20 +372,39 @@ one order must not become the customer's price. `SalesOrderRepo.updateLine`.
 entry (`createOrderFromSpec`, `addOrderLine`) works out the break a line falls in (the highest at
 or below its quantity, else the smallest) and refuses a line worth less than that break's
 minimum with `BelowMinimumOrderValue`, unless it is entered again with `acceptBelowMinimum`;
-the minimum and who accepted it are kept on the line and shown on the order. Quotes carry no
+amending a line's quantity or price checks it again. The minimum and who accepted it are kept on the line and shown on the order. Quotes carry no
 minimum per break (the custom engine's minimum order charge is already in its price), so a
 converted spec starts with none.
 
 Why: the owner said there is a minimum order value, per quantity break (go-live questionnaire
 Q6, 2026-12-14). Refusing with an override rather than only warning means nobody misses it,
 while a deliberate small order still goes through and says who let it. Migration
-`20261220100000_effective_prices.sql`; `SalesOrderRepo.checkMinimum`.
+`20261220100000_effective_prices.sql`; `OrderPricing.checkMinimum`.
+
+## A whole order is entered at once, one line per spec
+
+**OrderlineBOX** saves an order's header, then each line on its own screen (`PCKt014a`), or
+several specs of one customer on Batch Order Entry (`PCKt030`), which stamps the orders with a
+batch number. A line takes a price with no sign of where it came from.
+
+**RL One** enters the header, all the lines and the charges on one screen and saves them
+together or not at all. Each line shows where its price came from and any price increase it
+carries. There is no batch number: one order holds the lines a batch was grouping, each with its
+own job and due date. The same spec cannot be on an order twice; several dates for one item are a
+call-off schedule on its line. Credit status, credit limit and the cash account flag are shown
+while entering and do not block; an account on stop is still refused.
+
+Why: "One order with many lines is enough", each produced, shipped and invoiced on its own dates
+(go-live questionnaire S1, 2026-12-14). Whether a credit limit or a cash account should hold an
+order is still the owner's to decide (A15, A14). `OrderEntry.ts`; [sales.md](sales.md), "Order
+entry".
 
 ## Only approved and live specs are ordered
 
 **OrderlineBOX** refuses an order only for an Unapproved spec, so a Pending one can be ordered.
 
-**RL One** orders only approved and live specs (`createOrderFromSpec`, `addOrderLine`).
+**RL One** orders only approved and live specs that are not archived, however the line is
+entered; order entry does not offer the others.
 
 Why: "only live and approved specs should be ordered" (go-live questionnaire Q5, 2026-12-14).
 
@@ -453,12 +475,15 @@ Why: as with invoices, what matters is that the customer has it, however it went
 
 **RL One** does both when a quote is converted with an order: the quote's one-time charges
 (plates, dies, tooling, freight billed separately) become the spec's LOT charges and the
-order's non-recurring charges, so the order's first invoice bills them once. Orders raised later
-from the spec, and repeat orders, get none. Converting without an order puts them on the spec
+order's non-recurring charges, so the order's first invoice bills them once. Repeat orders get
+none. Converting without an order puts them on the spec
 only.
 
 Why: the owner asked for plates and dies to be invoiced from the quote (rl-erp CONTRACT-10
 round 22), and keying them in again was how they got missed. `ConvertQuote.ts`.
+
+When a quote was converted without an order, order entry fills in those charges on the spec's
+first order, where staff can change or remove them; after that order they are not offered again.
 
 ## Planning board
 
@@ -611,8 +636,8 @@ charge is worked out, are still open (questionnaire A14, D3).
 Why: the owner said a prospect becomes a customer at its first purchase order, which "usually
 happens with new customer form and credit app" (go-live questionnaire S3, 2026-12-14), and
 named the three flags actually used (S7). "Usually" reads as a warning with an explicit
-override rather than a hard stop. Order entry is not on screen yet, so conversion is a button
-on the prospect rather than a step in entering the order. The OrderlineBOX import does not
+override rather than a hard stop. Conversion is a button on the prospect, and a step in entering
+its first order and in converting its quote with an order: those wait until it is done. The OrderlineBOX import does not
 carry the three flags (the connector's `get_customer` and `get_prospect` do not return them),
 so imported accounts start as home, not cash, no delivery charge. Migration
 `20261219130000_customer_flags_onboarding.sql`.
@@ -843,15 +868,15 @@ break per delivery address, with its own margin, allowance and recost-and-approv
 
 **RL One** keeps a deliver-to price as a customer price list for one delivery address
 (`customer_prices.delivery_address_id`): the same bands, history, live flag and price increases
-as the customer's default list. A repeat order delivered there takes the address's band before
-the default one; a spec's quoted break still prices the first order (go-live questionnaire Q2
-and S6, 2026-12-14).
+as the customer's default list. An order delivered there takes the address's band before the
+default one; a quantity the spec is quoted for still takes the quoted break (go-live
+questionnaire Q2 and S6, 2026-12-14).
 
 Why: repeat prices already live on the customer price list, so one place answers "what does
 this customer pay here", price increases and history cover both without a second copy, and a
 deliver-to price does not need the spec re-costed. Migration
 `20261220190000_call_offs_and_deliver_to_prices.sql`; `CustomerPriceRepo`,
-`SalesOrderRepo.priceFromBands`; [sales.md](sales.md).
+`OrderPricing.price`; [sales.md](sales.md).
 
 ## Goods in holds to a tolerance and flags supplier follow-ups
 
@@ -1102,8 +1127,8 @@ ordered. Migration `20261222020000_sundry_and_stocked_pos.sql`.
 - **Despatch note number = invoice number.** One number for both is unusual, but accounting
   and customers know it and it makes a despatch and its invoice easy to match. Changing it is
   an accounting decision, not a design fix.
-- **Two price sources.** A line is priced from the spec's quantity break for its quantity on a
-  part's first order and from the customer's price bands on repeats, both raised by customer
+- **Two price sources.** A line is priced from the spec's break quoted for exactly its quantity,
+  else from the customer's price bands, which the first order starts; both are raised by customer
   price increases, as in OrderlineBOX: "quantity breaks first and then adjusted with future
   price increases" (go-live questionnaire Q2, 2026-12-14).
 - **Field lengths.** OrderlineBOX caps many fields (names, references, address lines) because

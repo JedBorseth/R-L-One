@@ -6,6 +6,7 @@ import {
   newQuote,
   openQuote,
   rpc,
+  testCode,
 } from "./quotes-helpers.ts";
 
 test.use({ storageState: STAFF_STATE });
@@ -127,6 +128,34 @@ test("converting a quote wins it and makes a spec and a sales order", async ({ p
   await expect(page).toHaveURL(new RegExp(`/orders/${orderNo}$`));
   await expect(page.getByRole("heading", { level: 1, name: new RegExp(orderNo) })).toBeVisible();
   await expect(page.getByText(customer.name).first()).toBeVisible();
+});
+
+test("converting a prospect's quote converts the prospect before its first order", async ({
+  page,
+  request,
+}) => {
+  const code = testCode();
+  const name = `ZZ Prospect ${code}`;
+  await rpc(request, "createCustomer", { code, name, accountType: "prospect" });
+  const quote = await newQuote(request, {
+    quoteType: "partition",
+    customerCode: code,
+    title: "ZZ first order",
+  });
+  await openQuote(page, quote);
+  await page.getByRole("button", { name: "Convert to order" }).click();
+  const dialog = page.getByRole("dialog", { name: `Convert quote ${quote.reference} to a spec` });
+  await dialog.getByRole("checkbox", { name: "Also raise a sales order" }).click();
+  await expect(dialog).toContainText(`${name} is a prospect.`);
+  await expect(dialog.getByRole("button", { name: "Create spec and order" })).toBeDisabled();
+
+  await dialog.getByRole("button", { name: "Convert to customer" }).click();
+  const account = page.getByRole("dialog", { name: "Convert to customer" });
+  await account.getByLabel("Convert without them").check();
+  await account.getByRole("button", { name: "Convert", exact: true }).click();
+  await expect(account).toHaveCount(0);
+  await dialog.getByRole("button", { name: "Create spec and order" }).click();
+  await expect(page.getByText(/^Converted to spec \d+ with order \d+\.$/)).toBeVisible();
 });
 
 test("the customer's copy shows prices, never costs or margins", async ({ page, request }) => {

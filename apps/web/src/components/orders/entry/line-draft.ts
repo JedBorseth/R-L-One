@@ -1,0 +1,152 @@
+import type {
+  IsoDate,
+  LinePriceOption,
+  NewOrderLineInput,
+  OrderItem,
+  OrderLinePreview,
+  PriceSource,
+  SalesOrderChargeInput,
+  SalesOrderEntryType,
+} from "@rl-one/domain";
+import { type CallOffRow, callOffInput, callOffProblem } from "@/components/orders/call-off-rows";
+import { formatInteger } from "@/lib/format";
+
+/** An order line as it is being typed. */
+export interface LineDraft {
+  readonly key: number;
+  readonly item: OrderItem;
+  readonly quantity: string;
+  readonly dueOn: string;
+  /** What staff typed or picked; null follows the price the server proposes. */
+  readonly priceText: string | null;
+  /** Take the price before the increase the break or band carries, with the reason. */
+  readonly rollBack: { readonly source: PriceSource; readonly reason: string } | null;
+  readonly acceptBelowMinimum: boolean;
+  readonly orderType: SalesOrderEntryType;
+  readonly planOn: string;
+  readonly customerPo: string;
+  readonly deliveryRef: string;
+  readonly description: string;
+  readonly useComponentStock: boolean;
+  readonly callOffs: ReadonlyArray<CallOffRow>;
+}
+
+export const newLine = (key: number, item: OrderItem): LineDraft => ({
+  key,
+  item,
+  quantity: "",
+  dueOn: "",
+  priceText: null,
+  rollBack: null,
+  acceptBelowMinimum: false,
+  orderType: "sales_and_works",
+  planOn: "",
+  customerPo: "",
+  deliveryRef: "",
+  description: item.description,
+  useComponentStock: true,
+  callOffs: [],
+});
+
+/** A one-time or recurring charge as it is being typed. */
+export interface ChargeDraft {
+  readonly key: number;
+  /** The line whose quote it came from: it goes when the line does. */
+  readonly lineKey: number | null;
+  readonly description: string;
+  readonly value: string;
+  readonly recurring: boolean;
+}
+
+const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
+export const isDate = (value: string) => ISO_DATE.test(value);
+
+/** The number typed, or null when there is none. */
+export const parseNumber = (text: string): number | null => {
+  const value = Number(text.replace(/,/g, ""));
+  return text.trim() === "" || !Number.isFinite(value) ? null : value;
+};
+export const parseQuantity = (text: string) => {
+  const value = parseNumber(text);
+  return value !== null && value > 0 ? value : null;
+};
+export const parsePrice = (text: string) => {
+  const value = parseNumber(text);
+  return value !== null && value >= 0 ? value : null;
+};
+
+/** The price on file that a line's price is, if it is one (the proposed one first). */
+export const optionAt = (preview: OrderLinePreview, price: number | null) =>
+  preview.options.find((o) => o.price === price) ?? null;
+
+/** The increase a line is rolled back from, while its break or band still carries one. */
+export const rollBackOf = (line: LineDraft, preview: OrderLinePreview | null) =>
+  line.rollBack === null
+    ? null
+    : (preview?.options.find((o) => o.source === line.rollBack?.source)?.increase ?? null);
+
+/** Where a price comes from: "Quoted break of 1,000", "ZZ depot price list, from 500". */
+export const optionLabel = (option: LinePriceOption) => {
+  if (option.source === "break") return `Quoted break of ${formatInteger(option.fromQuantity)}`;
+  const list = option.deliverTo ? `${option.deliverTo.name} price list` : "Customer price list";
+  return option.fromQuantity > 0 ? `${list}, from ${formatInteger(option.fromQuantity)}` : list;
+};
+
+/** Whether a line is filled in far enough to be priced but has no price yet. */
+export const awaitsPrice = (line: LineDraft, preview: OrderLinePreview | null) =>
+  preview === null &&
+  parseQuantity(line.quantity) !== null &&
+  (line.priceText === null || parsePrice(line.priceText) !== null);
+
+/** The first thing to fix on a line before it can be saved, or null. */
+export function lineProblem(line: LineDraft, preview: OrderLinePreview | null): string | null {
+  const quantity = parseQuantity(line.quantity);
+  if (quantity === null) return "Enter a quantity";
+  if (!isDate(line.dueOn)) return "Pick a due date";
+  if (line.priceText !== null && parsePrice(line.priceText) === null) return "Enter a price";
+  if (preview === null) return "The price could not be checked";
+  if (preview.price === null) return "Enter a price: none is on file for this quantity";
+  if (rollBackOf(line, preview) && line.rollBack?.reason.trim() === "") {
+    return "Say why the price increase is rolled back";
+  }
+  if (preview.belowMinimum && !line.acceptBelowMinimum) {
+    return "The line is below its minimum order value: accept that, or change the line";
+  }
+  if (line.planOn !== "" && !isDate(line.planOn)) return "Pick a plan date, or clear it";
+  return callOffProblem(line.callOffs, quantity);
+}
+
+export const chargeProblem = (charge: ChargeDraft): string | null =>
+  charge.description.trim() === ""
+    ? "Describe the charge"
+    : parseNumber(charge.value) === null
+      ? "Enter the charge's value"
+      : null;
+
+/** The line to save: the price is the one on screen, so nobody is surprised by another. */
+export const lineInput = (line: LineDraft, preview: OrderLinePreview): NewOrderLineInput => ({
+  specNo: line.item.specNo,
+  versionNo: line.item.versionNo,
+  quantity: parseQuantity(line.quantity)!,
+  price: preview.price!,
+  ...(line.rollBack && rollBackOf(line, preview)
+    ? { rollBackReason: line.rollBack.reason.trim() }
+    : {}),
+  ...(preview.belowMinimum ? { acceptBelowMinimum: true } : {}),
+  ...(line.item.boughtIn ? {} : { orderType: line.orderType }),
+  dueOn: line.dueOn as IsoDate,
+  ...(line.planOn && line.orderType !== "sales_only" && !line.item.boughtIn
+    ? { planOn: line.planOn as IsoDate }
+    : {}),
+  ...(line.customerPo.trim() ? { customerPo: line.customerPo.trim() } : {}),
+  ...(line.deliveryRef.trim() ? { deliveryRef: line.deliveryRef.trim() } : {}),
+  description: line.description.trim() || line.item.description,
+  ...(line.item.kit ? { useComponentStock: line.useComponentStock } : {}),
+  ...(line.callOffs.length > 0 ? { callOffs: line.callOffs.map(callOffInput) } : {}),
+});
+
+export const chargeInput = (charge: ChargeDraft): SalesOrderChargeInput => ({
+  description: charge.description.trim(),
+  value: parseNumber(charge.value)!,
+  recurring: charge.recurring,
+});

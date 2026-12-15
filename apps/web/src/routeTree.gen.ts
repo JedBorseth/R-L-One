@@ -38,6 +38,7 @@ import { Route as StaffJobsIndexRouteImport } from './routes/_staff/jobs/index'
 import { Route as StaffJobsWoNoRouteImport } from './routes/_staff/jobs/$woNo'
 import { Route as StaffOrdersIndexRouteImport } from './routes/_staff/orders/index'
 import { Route as StaffOrdersOrderNoRouteImport } from './routes/_staff/orders/$orderNo'
+import { Route as StaffOrdersNewRouteImport } from './routes/_staff/orders/new'
 import { Route as StaffPriceIncreasesIndexRouteImport } from './routes/_staff/price-increases/index'
 import { Route as StaffPriceIncreasesIdRouteImport } from './routes/_staff/price-increases/$id'
 import { Route as StaffProductionIndexRouteImport } from './routes/_staff/production/index'
@@ -87,6 +88,7 @@ import { Route as ApiTestSignInRouteImport } from './routes/api/test/sign-in'
 import { Route as StaffDespatchesDespatchNoPrintRouteImport } from './routes/_staff/despatches/$despatchNo_.print'
 import { Route as StaffInvoicesInvoiceNoPrintRouteImport } from './routes/_staff/invoices/$invoiceNo_.print'
 import { Route as StaffOrdersOrderNoAcknowledgementRouteImport } from './routes/_staff/orders/$orderNo_.acknowledgement'
+import { Route as StaffOrdersOrderNoAddLinesRouteImport } from './routes/_staff/orders/$orderNo_.add-lines'
 import { Route as StaffPriceIncreasesIdLettersRouteImport } from './routes/_staff/price-increases/$id_.letters'
 import { Route as StaffProductionWoNoLabelsRouteImport } from './routes/_staff/production/$woNo_.labels'
 import { Route as StaffProductionWoNoPrintRouteImport } from './routes/_staff/production/$woNo_.print'
@@ -240,6 +242,11 @@ const StaffOrdersIndexRoute = StaffOrdersIndexRouteImport.update({
 const StaffOrdersOrderNoRoute = StaffOrdersOrderNoRouteImport.update({
   id: '/orders/$orderNo',
   path: '/orders/$orderNo',
+  getParentRoute: () => StaffRoute,
+} as any)
+const StaffOrdersNewRoute = StaffOrdersNewRouteImport.update({
+  id: '/orders/new',
+  path: '/orders/new',
   getParentRoute: () => StaffRoute,
 } as any)
 const StaffPriceIncreasesIndexRoute =
@@ -500,6 +507,12 @@ const StaffOrdersOrderNoAcknowledgementRoute =
     path: '/orders/$orderNo/acknowledgement',
     getParentRoute: () => StaffRoute,
   } as any)
+const StaffOrdersOrderNoAddLinesRoute =
+  StaffOrdersOrderNoAddLinesRouteImport.update({
+    id: '/orders/$orderNo_/add-lines',
+    path: '/orders/$orderNo/add-lines',
+    getParentRoute: () => StaffRoute,
+  } as any)
 const StaffPriceIncreasesIdLettersRoute =
   StaffPriceIncreasesIdLettersRouteImport.update({
     id: '/price-increases/$id_/letters',
@@ -574,6 +587,7 @@ export interface FileRoutesByFullPath {
   '/invoices/print': typeof StaffInvoicesPrintRoute
   '/jobs/$woNo': typeof StaffJobsWoNoRoute
   '/orders/$orderNo': typeof StaffOrdersOrderNoRoute
+  '/orders/new': typeof StaffOrdersNewRoute
   '/price-increases/$id': typeof StaffPriceIncreasesIdRoute
   '/production/$woNo': typeof StaffProductionWoNoRoute
   '/production/print': typeof StaffProductionPrintRoute
@@ -630,6 +644,7 @@ export interface FileRoutesByFullPath {
   '/despatches/$despatchNo/print': typeof StaffDespatchesDespatchNoPrintRoute
   '/invoices/$invoiceNo/print': typeof StaffInvoicesInvoiceNoPrintRoute
   '/orders/$orderNo/acknowledgement': typeof StaffOrdersOrderNoAcknowledgementRoute
+  '/orders/$orderNo/add-lines': typeof StaffOrdersOrderNoAddLinesRoute
   '/price-increases/$id/letters': typeof StaffPriceIncreasesIdLettersRoute
   '/production/$woNo/labels': typeof StaffProductionWoNoLabelsRoute
   '/production/$woNo/print': typeof StaffProductionWoNoPrintRoute
@@ -662,6 +677,7 @@ export interface FileRoutesByTo {
   '/invoices/print': typeof StaffInvoicesPrintRoute
   '/jobs/$woNo': typeof StaffJobsWoNoRoute
   '/orders/$orderNo': typeof StaffOrdersOrderNoRoute
+  '/orders/new': typeof StaffOrdersNewRoute
   '/price-increases/$id': typeof StaffPriceIncreasesIdRoute
   '/production/$woNo': typeof StaffProductionWoNoRoute
   '/production/print': typeof StaffProductionPrintRoute
@@ -718,6 +734,7 @@ export interface FileRoutesByTo {
   '/despatches/$despatchNo/print': typeof StaffDespatchesDespatchNoPrintRoute
   '/invoices/$invoiceNo/print': typeof StaffInvoicesInvoiceNoPrintRoute
   '/orders/$orderNo/acknowledgement': typeof StaffOrdersOrderNoAcknowledgementRoute
+  '/orders/$orderNo/add-lines': typeof StaffOrdersOrderNoAddLinesRoute
   '/price-increases/$id/letters': typeof StaffPriceIncreasesIdLettersRoute
   '/production/$woNo/labels': typeof StaffProductionWoNoLabelsRoute
   '/production/$woNo/print': typeof StaffProductionWoNoPrintRoute
@@ -752,6 +769,7 @@ export interface FileRoutesById {
   '/_staff/invoices/print': typeof StaffInvoicesPrintRoute
   '/_staff/jobs/$woNo': typeof StaffJobsWoNoRoute
   '/_staff/orders/$orderNo': typeof StaffOrdersOrderNoRoute
+  '/_staff/orders/new': typeof StaffOrdersNewRoute
   '/_staff/price-increases/$id': typeof StaffPriceIncreasesIdRoute
   '/_staff/production/$woNo': typeof StaffProductionWoNoRoute
   '/_staff/production/print': typeof StaffProductionPrintRoute
@@ -808,6 +826,7 @@ export interface FileRoutesById {
   '/_staff/despatches/$despatchNo_/print': typeof StaffDespatchesDespatchNoPrintRoute
   '/_staff/invoices/$invoiceNo_/print': typeof StaffInvoicesInvoiceNoPrintRoute
   '/_staff/orders/$orderNo_/acknowledgement': typeof StaffOrdersOrderNoAcknowledgementRoute
+  '/_staff/orders/$orderNo_/add-lines': typeof StaffOrdersOrderNoAddLinesRoute
   '/_staff/price-increases/$id_/letters': typeof StaffPriceIncreasesIdLettersRoute
   '/_staff/production/$woNo_/labels': typeof StaffProductionWoNoLabelsRoute
   '/_staff/production/$woNo_/print': typeof StaffProductionWoNoPrintRoute
@@ -842,6 +861,7 @@ export interface FileRouteTypes {
     | '/invoices/print'
     | '/jobs/$woNo'
     | '/orders/$orderNo'
+    | '/orders/new'
     | '/price-increases/$id'
     | '/production/$woNo'
     | '/production/print'
@@ -898,6 +918,7 @@ export interface FileRouteTypes {
     | '/despatches/$despatchNo/print'
     | '/invoices/$invoiceNo/print'
     | '/orders/$orderNo/acknowledgement'
+    | '/orders/$orderNo/add-lines'
     | '/price-increases/$id/letters'
     | '/production/$woNo/labels'
     | '/production/$woNo/print'
@@ -930,6 +951,7 @@ export interface FileRouteTypes {
     | '/invoices/print'
     | '/jobs/$woNo'
     | '/orders/$orderNo'
+    | '/orders/new'
     | '/price-increases/$id'
     | '/production/$woNo'
     | '/production/print'
@@ -986,6 +1008,7 @@ export interface FileRouteTypes {
     | '/despatches/$despatchNo/print'
     | '/invoices/$invoiceNo/print'
     | '/orders/$orderNo/acknowledgement'
+    | '/orders/$orderNo/add-lines'
     | '/price-increases/$id/letters'
     | '/production/$woNo/labels'
     | '/production/$woNo/print'
@@ -1019,6 +1042,7 @@ export interface FileRouteTypes {
     | '/_staff/invoices/print'
     | '/_staff/jobs/$woNo'
     | '/_staff/orders/$orderNo'
+    | '/_staff/orders/new'
     | '/_staff/price-increases/$id'
     | '/_staff/production/$woNo'
     | '/_staff/production/print'
@@ -1075,6 +1099,7 @@ export interface FileRouteTypes {
     | '/_staff/despatches/$despatchNo_/print'
     | '/_staff/invoices/$invoiceNo_/print'
     | '/_staff/orders/$orderNo_/acknowledgement'
+    | '/_staff/orders/$orderNo_/add-lines'
     | '/_staff/price-increases/$id_/letters'
     | '/_staff/production/$woNo_/labels'
     | '/_staff/production/$woNo_/print'
@@ -1298,6 +1323,13 @@ declare module '@tanstack/react-router' {
       path: '/orders/$orderNo'
       fullPath: '/orders/$orderNo'
       preLoaderRoute: typeof StaffOrdersOrderNoRouteImport
+      parentRoute: typeof StaffRoute
+    }
+    '/_staff/orders/new': {
+      id: '/_staff/orders/new'
+      path: '/orders/new'
+      fullPath: '/orders/new'
+      preLoaderRoute: typeof StaffOrdersNewRouteImport
       parentRoute: typeof StaffRoute
     }
     '/_staff/price-increases/': {
@@ -1643,6 +1675,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof StaffOrdersOrderNoAcknowledgementRouteImport
       parentRoute: typeof StaffRoute
     }
+    '/_staff/orders/$orderNo_/add-lines': {
+      id: '/_staff/orders/$orderNo_/add-lines'
+      path: '/orders/$orderNo/add-lines'
+      fullPath: '/orders/$orderNo/add-lines'
+      preLoaderRoute: typeof StaffOrdersOrderNoAddLinesRouteImport
+      parentRoute: typeof StaffRoute
+    }
     '/_staff/price-increases/$id_/letters': {
       id: '/_staff/price-increases/$id_/letters'
       path: '/price-increases/$id/letters'
@@ -1728,6 +1767,7 @@ interface StaffRouteChildren {
   StaffInvoicesPrintRoute: typeof StaffInvoicesPrintRoute
   StaffJobsWoNoRoute: typeof StaffJobsWoNoRoute
   StaffOrdersOrderNoRoute: typeof StaffOrdersOrderNoRoute
+  StaffOrdersNewRoute: typeof StaffOrdersNewRoute
   StaffPriceIncreasesIdRoute: typeof StaffPriceIncreasesIdRoute
   StaffProductionWoNoRoute: typeof StaffProductionWoNoRoute
   StaffProductionPrintRoute: typeof StaffProductionPrintRoute
@@ -1782,6 +1822,7 @@ interface StaffRouteChildren {
   StaffDespatchesDespatchNoPrintRoute: typeof StaffDespatchesDespatchNoPrintRoute
   StaffInvoicesInvoiceNoPrintRoute: typeof StaffInvoicesInvoiceNoPrintRoute
   StaffOrdersOrderNoAcknowledgementRoute: typeof StaffOrdersOrderNoAcknowledgementRoute
+  StaffOrdersOrderNoAddLinesRoute: typeof StaffOrdersOrderNoAddLinesRoute
   StaffPriceIncreasesIdLettersRoute: typeof StaffPriceIncreasesIdLettersRoute
   StaffProductionWoNoLabelsRoute: typeof StaffProductionWoNoLabelsRoute
   StaffProductionWoNoPrintRoute: typeof StaffProductionWoNoPrintRoute
@@ -1812,6 +1853,7 @@ const StaffRouteChildren: StaffRouteChildren = {
   StaffInvoicesPrintRoute: StaffInvoicesPrintRoute,
   StaffJobsWoNoRoute: StaffJobsWoNoRoute,
   StaffOrdersOrderNoRoute: StaffOrdersOrderNoRoute,
+  StaffOrdersNewRoute: StaffOrdersNewRoute,
   StaffPriceIncreasesIdRoute: StaffPriceIncreasesIdRoute,
   StaffProductionWoNoRoute: StaffProductionWoNoRoute,
   StaffProductionPrintRoute: StaffProductionPrintRoute,
@@ -1870,6 +1912,7 @@ const StaffRouteChildren: StaffRouteChildren = {
   StaffInvoicesInvoiceNoPrintRoute: StaffInvoicesInvoiceNoPrintRoute,
   StaffOrdersOrderNoAcknowledgementRoute:
     StaffOrdersOrderNoAcknowledgementRoute,
+  StaffOrdersOrderNoAddLinesRoute: StaffOrdersOrderNoAddLinesRoute,
   StaffPriceIncreasesIdLettersRoute: StaffPriceIncreasesIdLettersRoute,
   StaffProductionWoNoLabelsRoute: StaffProductionWoNoLabelsRoute,
   StaffProductionWoNoPrintRoute: StaffProductionWoNoPrintRoute,

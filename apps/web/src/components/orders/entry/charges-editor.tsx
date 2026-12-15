@@ -1,0 +1,95 @@
+import { PlusIcon, Trash2Icon } from "lucide-react";
+import { useId } from "react";
+import { Panel } from "@/components/app/page";
+import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { chargeProblem } from "./line-draft";
+import type { EntryLines } from "./use-entry-lines";
+
+/**
+ * Charges beside the goods: the one-time charges of a won quote (dies, plates), put on by the
+ * first order of its spec, and any staff add. A recurring one is invoiced with every despatch.
+ */
+export function ChargesEditor({ entry }: { readonly entry: EntryLines }) {
+  const id = useId();
+  return (
+    <Panel
+      title="Charges"
+      description="Tooling, freight and other amounts beside the goods"
+      action={
+        <Button type="button" variant="outline" size="sm" onClick={entry.addCharge}>
+          <PlusIcon />
+          Add charge
+        </Button>
+      }
+    >
+      {entry.charges.length === 0 ? (
+        <p className="text-muted-foreground text-sm">No charges.</p>
+      ) : (
+        <ul className="grid gap-3">
+          {entry.charges.map((charge, i) => {
+            const n = i + 1;
+            const line = entry.lines.findIndex((l) => l.key === charge.lineKey);
+            const problem = entry.checked ? chargeProblem(charge) : null;
+            return (
+              <li key={charge.key} className="grid gap-1">
+                <div className="flex flex-wrap items-center gap-3">
+                  <Input
+                    aria-label={`Charge ${n} description`}
+                    className="min-w-48 flex-1"
+                    value={charge.description}
+                    maxLength={120}
+                    onChange={(e) =>
+                      entry.updateCharge(charge.key, { description: e.target.value })
+                    }
+                  />
+                  <Input
+                    aria-label={`Charge ${n} value`}
+                    inputMode="decimal"
+                    className="w-32 text-right tabular"
+                    value={charge.value}
+                    onChange={(e) => entry.updateCharge(charge.key, { value: e.target.value })}
+                  />
+                  <span className="flex items-center gap-2">
+                    <Checkbox
+                      id={`${id}-${charge.key}`}
+                      checked={charge.recurring}
+                      onCheckedChange={(checked) =>
+                        entry.updateCharge(charge.key, { recurring: checked === true })
+                      }
+                    />
+                    <Label htmlFor={`${id}-${charge.key}`} className="font-normal">
+                      Every despatch
+                    </Label>
+                  </span>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon"
+                    className="text-muted-foreground size-9"
+                    aria-label={`Remove charge ${n}`}
+                    onClick={() => entry.removeCharge(charge.key)}
+                  >
+                    <Trash2Icon />
+                  </Button>
+                </div>
+                {line >= 0 && (
+                  <p className="text-muted-foreground text-xs">
+                    One-time charge from the quote for line {line + 1}
+                  </p>
+                )}
+                {problem && (
+                  <p role="alert" className="text-destructive text-sm">
+                    {problem}
+                  </p>
+                )}
+              </li>
+            );
+          })}
+        </ul>
+      )}
+    </Panel>
+  );
+}

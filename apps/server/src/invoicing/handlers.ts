@@ -1,6 +1,7 @@
 import { CurrentUser, type InvoiceDetail, InvoiceRpcs, type InvoiceSummary } from "@rl-one/domain";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
+import { OrderPricing } from "../sales/OrderPricing.ts";
 import { InvoiceService } from "./InvoiceService.ts";
 import { InvoiceStore } from "./InvoiceStore.ts";
 import { redactInvoice, redactInvoiceSummary, redactLineDefaults } from "./redact.ts";
@@ -40,4 +41,11 @@ export const InvoiceHandlers = InvoiceRpcs.toLayer(
       voidInvoice: ({ invoiceNo, reason }) => visible(invoices.voidInvoice(invoiceNo, reason)),
     };
   }),
-).pipe(Layer.provide(InvoiceService.layer.pipe(Layer.provideMerge(InvoiceStore.layer))));
+).pipe(
+  Layer.provide(
+    InvoiceService.layer.pipe(
+      Layer.provideMerge(InvoiceStore.layer),
+      Layer.provide(OrderPricing.layer),
+    ),
+  ),
+);

@@ -1,0 +1,153 @@
+import type { OrderItem, OrderLinePreview } from "@rl-one/domain";
+import * as Cause from "effect/Cause";
+import * as Exit from "effect/Exit";
+import { useCallback, useRef, useState } from "react";
+import { describeError } from "@/lib/errors";
+import {
+  awaitsPrice,
+  type ChargeDraft,
+  chargeInput,
+  chargeProblem,
+  type LineDraft,
+  lineInput,
+  lineProblem,
+  newLine,
+} from "./line-draft";
+
+const sentence = (text: string) => `${text.charAt(0).toUpperCase()}${text.slice(1)}`;
+
+/**
+ * The lines and charges being entered, for a new order and for adding to one: their drafts,
+ * the price the server gave each line, and what still stops them being saved.
+ */
+export function useEntryLines() {
+  const nextKey = useRef(1);
+  const [lines, setLines] = useState<ReadonlyArray<LineDraft>>([]);
+  const [charges, setCharges] = useState<ReadonlyArray<ChargeDraft>>([]);
+  const [prices, setPrices] = useState<Readonly<Record<number, OrderLinePreview | null>>>({});
+  /** Lines whose price could not be fetched. */
+  const [failed, setFailed] = useState<ReadonlySet<number>>(new Set());
+  /** Problems show once someone has tried to save. */
+  const [checked, setChecked] = useState(false);
+  const [refused, setRefused] = useState<{
+    readonly key: number;
+    readonly message: string;
+  } | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  const add = (item: OrderItem) => {
+    const key = nextKey.current++;
+    setLines((prev) => [...prev, newLine(key, item)]);
+    const quoted = item.quoteCharges.map((charge) => ({
+      key: nextKey.current++,
+      lineKey: key,
+      description: charge.description,
+      value: String(charge.value),
+      recurring: false,
+    }));
+    setCharges((prev) => [...prev, ...quoted]);
+    return key;
+  };
+  const update = (key: number, patch: Partial<LineDraft>) => {
+    setLines((prev) => prev.map((l) => (l.key === key ? { ...l, ...patch } : l)));
+    setRefused((prev) => (prev?.key === key ? null : prev));
+  };
+  const remove = (key: number) => {
+    setLines((prev) => prev.filter((l) => l.key !== key));
+    setCharges((prev) => prev.filter((c) => c.lineKey !== key));
+    setRefused((prev) => (prev?.key === key ? null : prev));
+  };
+  const priced = useCallback((key: number, preview: OrderLinePreview | null, lost: boolean) => {
+    setPrices((prev) => (prev[key] === preview ? prev : { ...prev, [key]: preview }));
+    setFailed((prev) => {
+      if (prev.has(key) === lost) return prev;
+      const next = new Set(prev);
+      if (lost) next.add(key);
+      else next.delete(key);
+      return next;
+    });
+  }, []);
+
+  const addCharge = () =>
+    setCharges((prev) => [
+      ...prev,
+      { key: nextKey.current++, lineKey: null, description: "", value: "", recurring: false },
+    ]);
+  const updateCharge = (key: number, patch: Partial<ChargeDraft>) =>
+    setCharges((prev) => prev.map((c) => (c.key === key ? { ...c, ...patch } : c)));
+  const removeCharge = (key: number) => setCharges((prev) => prev.filter((c) => c.key !== key));
+
+  const priceOf = (key: number) => prices[key] ?? null;
+  const problemOf = (line: LineDraft) =>
+    refused?.key === line.key
+      ? refused.message
+      : checked
+        ? lineProblem(line, priceOf(line.key))
+        : null;
+
+  /** The lines and charges to save, or null with the problems now on show. */
+  const collect = () => {
+    setChecked(true);
+    setError(null);
+    const bad = lines.find((l) => lineProblem(l, priceOf(l.key)) !== null);
+    if (bad) showLine(bad.key);
+    const [first, ...rest] = lines.map((l) => {
+      const price = priceOf(l.key);
+      return price === null || lineProblem(l, price) !== null ? null : lineInput(l, price);
+    });
+    if (!first || rest.includes(null) || charges.some((c) => chargeProblem(c) !== null)) {
+      return null;
+    }
+    return {
+      lines: [first, ...rest.filter((l) => l !== null)] as const,
+      charges: charges.map(chargeInput),
+    };
+  };
+
+  /** Puts a failed save's reason on the line that caused it, else on the form. */
+  const fail = (exit: Exit.Exit<unknown, unknown>) => {
+    if (Exit.isSuccess(exit)) return;
+    const reason = Cause.squash(exit.cause);
+    const line = reason as { readonly _tag?: string; readonly line: number; message: string };
+    const draft = line._tag === "OrderLineRefused" ? lines[line.line - 1] : undefined;
+    if (draft) {
+      setRefused({ key: draft.key, message: sentence(line.message) });
+      setError(`Line ${line.line} was refused. Nothing has been saved.`);
+      showLine(draft.key);
+    } else {
+      setError(sentence(describeError(reason)));
+    }
+  };
+
+  /** A price is being worked out for what was just typed: saving waits for it. */
+  const pricing = lines.some((l) => !failed.has(l.key) && awaitsPrice(l, priceOf(l.key)));
+  const goods = lines.reduce((sum, l) => sum + (priceOf(l.key)?.lineValue ?? 0), 0);
+  const chargesValue = charges.reduce((sum, c) => sum + (Number(c.value) || 0), 0);
+
+  return {
+    lines,
+    charges,
+    checked,
+    error,
+    pricing,
+    goods,
+    chargesValue,
+    add,
+    update,
+    remove,
+    priced,
+    addCharge,
+    updateCharge,
+    removeCharge,
+    priceOf,
+    problemOf,
+    collect,
+    fail,
+  };
+}
+export type EntryLines = ReturnType<typeof useEntryLines>;
+
+export const lineElementId = (key: number) => `order-entry-line-${key}`;
+
+const showLine = (key: number) =>
+  document.getElementById(lineElementId(key))?.scrollIntoView({ block: "center" });

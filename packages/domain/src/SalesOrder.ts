@@ -153,7 +153,7 @@ export class SalesOrderSummary extends Schema.Class<SalesOrderSummary>("SalesOrd
 
 /**
  * What an amendment did to the line's price: `keep` left it, `reprice` took it from the
- * spec's quantity breaks (else the customer's price bands) at the new quantity, `set` is a
+ * spec's break for exactly the new quantity, else the customer's price bands, `set` is a
  * price staff typed. The customer's price list never changes (go-live questionnaire Q3).
  */
 export const AmendPriceOption = Schema.Literals(["keep", "reprice", "set"]);
@@ -215,6 +215,15 @@ export class OrderLineAmendmentPreview extends Schema.Class<OrderLineAmendmentPr
   repricedPrice: Schema.NullOr(Schema.Number),
   repriceSource: Schema.NullOr(RepriceSource),
   repriceNote: Schema.String,
+  /**
+   * The minimum order value of the break the new quantity falls in, when it has one. An
+   * amendment below it needs `acceptBelowMinimum`. Null without `prices.view`.
+   */
+  minimum: Schema.NullOr(
+    Schema.Struct({ breakQuantity: Schema.Number, minOrderValue: Schema.Number }),
+  ),
+  /** How many the price is for: 1 each, 1000 per thousand, 0 a lot. */
+  priceUnitPer: Schema.Number,
   /** Null without `costs.view`. */
   costPrice: Schema.NullOr(Schema.Number),
   /** The cost per each at the new quantity, from the spec's quantity breaks. */
@@ -395,7 +404,7 @@ export const AddOrderLineInput = Schema.Struct({
   /** A finished part of the order's customer. */
   partId: RowId,
   quantity: Positive,
-  /** Defaults to the customer's price bands for the part as they stood on the order date. */
+  /** Defaults to the spec's break for exactly this quantity, then the customer's price bands. */
   price: Schema.optionalKey(NonNegative),
   /** Take the line although its value is below the break's minimum order value. */
   acceptBelowMinimum: Schema.optionalKey(Schema.Boolean),
@@ -435,6 +444,8 @@ export const UpdateOrderLineInput = Schema.Struct({
   customerPo: Schema.optionalKey(Schema.String),
   deliveryRef: Schema.optionalKey(Schema.String),
   description: Schema.optionalKey(Schema.String),
+  /** Take the new quantity or price although the line is below its minimum order value. */
+  acceptBelowMinimum: Schema.optionalKey(Schema.Boolean),
 });
 export type UpdateOrderLineInput = typeof UpdateOrderLineInput.Type;
 
@@ -478,6 +489,8 @@ export const AmendOrderLineInput = Schema.Struct({
   /** Default `keep`. `set` needs `price`. */
   priceOption: Schema.optionalKey(AmendPriceOption),
   price: Schema.optionalKey(NonNegative),
+  /** Take the new quantity or price although the line is below its minimum order value. */
+  acceptBelowMinimum: Schema.optionalKey(Schema.Boolean),
   note: Schema.optionalKey(Schema.String),
 });
 export type AmendOrderLineInput = typeof AmendOrderLineInput.Type;
@@ -540,7 +553,7 @@ export class SalesOrderRpcs extends RpcGroup.make(
   Rpc.make("updateOrderLine", {
     payload: UpdateOrderLineInput,
     success: SalesOrderLine,
-    error: Schema.Union([NotFound, InvalidState, ValidationFailed]),
+    error: Schema.Union([NotFound, InvalidState, ValidationFailed, BelowMinimumOrderValue]),
   }),
   Rpc.make("previewOrderLineAmendment", {
     payload: PreviewOrderLineAmendmentInput,
@@ -551,7 +564,13 @@ export class SalesOrderRpcs extends RpcGroup.make(
     payload: AmendOrderLineInput,
     success: SalesOrder,
     /** `Forbidden` when re-pricing or setting the price without `prices.edit`. */
-    error: Schema.Union([Forbidden, NotFound, InvalidState, ValidationFailed]),
+    error: Schema.Union([
+      Forbidden,
+      NotFound,
+      InvalidState,
+      ValidationFailed,
+      BelowMinimumOrderValue,
+    ]),
   }),
   Rpc.make("cancelOrderLine", {
     payload: { lineId: RowId },

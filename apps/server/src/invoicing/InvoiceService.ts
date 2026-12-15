@@ -14,6 +14,7 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
+import { OrderPricing } from "../sales/OrderPricing.ts";
 import { References } from "../shared/References.ts";
 import { Sequences } from "../shared/Sequences.ts";
 import { type InvoiceLineInput, InvoiceStore, type LockedInvoice } from "./InvoiceStore.ts";
@@ -35,9 +36,6 @@ const PartRow = Schema.Struct({
   priceUnitCode: Schema.String,
 });
 const decodePartRows = Schema.decodeUnknownEffect(Schema.Array(PartRow));
-const decodePrices = Schema.decodeUnknownEffect(
-  Schema.Array(Schema.Struct({ price: Schema.Number })),
-);
 const decodeCosts = Schema.decodeUnknownEffect(
   Schema.Array(Schema.Struct({ cost: Schema.NullOr(Schema.Number) })),
 );
@@ -125,6 +123,7 @@ export class InvoiceService extends Context.Service<
       const store = yield* InvoiceStore;
       const references = yield* References;
       const sequences = yield* Sequences;
+      const pricing = yield* OrderPricing;
 
       const findPart = Effect.fn("InvoiceService.findPart")(function* (
         partId: number,
@@ -146,46 +145,6 @@ export class InvoiceService extends Context.Service<
           });
         }
         return part;
-      });
-
-      /**
-       * The price of a part for a customer, as a sales order line prices it: the spec's
-       * break quoted for exactly that quantity, else the customer's band price (a deliver-to
-       * price for the address first), each as it stood on `asOf`.
-       */
-      const partPrice = Effect.fn("InvoiceService.partPrice")(function* (
-        part: typeof PartRow.Type,
-        customerCode: string,
-        quantity: number,
-        asOf: string | null,
-        deliveryAddressId: number | null,
-      ) {
-        if (part.specVersionId !== null) {
-          const [fromBreak] = yield* sql`
-            SELECT p.price::float8 AS price
-            FROM spec_qty_breaks b
-            CROSS JOIN LATERAL price_on('spec_break', b.spec_version_id, b.seq, b.price_each,
-                                        coalesce(${asOf}::date, current_date)) p
-            WHERE b.spec_version_id = ${part.specVersionId} AND b.quantity = ${quantity}
-              AND b.price_each IS NOT NULL
-            ORDER BY b.seq LIMIT 1
-          `.pipe(Effect.flatMap(decodePrices), Effect.orDie);
-          if (fromBreak) return { price: fromBreak.price, source: "break" as const };
-        }
-        const [fromBand] = yield* sql`
-          SELECT p.price::float8 AS price
-          FROM customer_prices cp
-          JOIN customer_price_bands b ON b.customer_price_id = cp.id
-          CROSS JOIN LATERAL price_on('customer_band', cp.id, b.from_qty, b.price_each,
-                                      coalesce(${asOf}::date, current_date)) p
-          WHERE cp.customer_code = ${customerCode} AND cp.part_id = ${part.id} AND cp.live
-            AND (cp.delivery_address_id IS NULL
-                 OR cp.delivery_address_id = ${deliveryAddressId}::int)
-            AND b.from_qty <= ${quantity}
-          ORDER BY cp.delivery_address_id IS NULL, b.from_qty DESC, cp.id LIMIT 1
-        `.pipe(Effect.flatMap(decodePrices), Effect.orDie);
-        if (fromBand) return { price: fromBand.price, source: "band" as const };
-        return null;
       });
 
       /**
@@ -214,13 +173,15 @@ export class InvoiceService extends Context.Service<
         asOf: string | undefined,
         deliveryAddressId: number | null,
       ) {
-        const priced = yield* partPrice(
-          part,
+        // As a sales order line for the same quantity, date and address would be priced.
+        const priced = yield* pricing.price({
+          specVersionId: part.specVersionId,
           customerCode,
+          partId: part.id,
           quantity,
-          asOf ?? null,
+          asOf: asOf ?? null,
           deliveryAddressId,
-        );
+        });
         const defaults: ManualInvoiceLineDefaults = {
           partId: part.id,
           partNo: part.partNo,

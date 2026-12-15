@@ -172,11 +172,11 @@ test("amends a line's quantity and date, moving its job and re-pricing it", asyn
   const dialog = page.getByRole("dialog", { name: "Amend line 1" });
   await expect(dialog).toBeVisible();
 
-  await dialog.getByLabel("Quantity", { exact: true }).fill("600");
+  await dialog.getByLabel("Quantity", { exact: true }).fill("500");
   await dialog.getByLabel("Due date", { exact: true }).fill(newDue);
   await expect(dialog.getByText(`Works order ${woNo}`)).toBeVisible();
   await expect(
-    dialog.getByRole("checkbox", { name: "Change the job quantity to 600" }),
+    dialog.getByRole("checkbox", { name: "Change the job quantity to 500" }),
   ).toBeChecked();
   await expect(dialog.getByRole("checkbox", { name: /Move the job's due date to/ })).toBeChecked();
   const reprice = dialog.getByRole("radio", { name: /Re-price to \$2\.00 ea/ });
@@ -188,15 +188,15 @@ test("amends a line's quantity and date, moving its job and re-pricing it", asyn
 
   await expect(page.getByText("Line 1 amended")).toBeVisible();
   const line = page.getByRole("row").filter({ hasText: "ZZ amended carton" });
-  await expect(line).toContainText("600");
+  await expect(line).toContainText("500");
   await expect(line).toContainText("$2.00");
   const history = page.getByRole("list", { name: "Line changes" });
-  await expect(history).toContainText("Qty 1,000 → 600");
+  await expect(history).toContainText("Qty 1,000 → 500");
   await expect(history).toContainText("(re-priced)");
-  await expect(history).toContainText(`Works order ${woNo} qty 1,000 → 600`);
+  await expect(history).toContainText(`Works order ${woNo} qty 1,000 → 500`);
   await expect(history).toContainText("ZZ customer cut the run");
 
   const job = await rpc<{ quantity: number; dueOn: string }>(request, "getWorksOrder", { woNo });
-  expect(job.quantity).toBe(600);
+  expect(job.quantity).toBe(500);
   expect(job.dueOn).toBe(newDue);
 });

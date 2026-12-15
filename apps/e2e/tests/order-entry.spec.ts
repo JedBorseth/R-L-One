@@ -1,0 +1,361 @@
+import { type APIRequestContext, expect, type Page, test } from "@playwright/test";
+import { STAFF_STATE } from "./auth.ts";
+import { businessDaysFromToday } from "./dates.ts";
+import { rpc, testCode } from "./quotes-helpers.ts";
+
+/**
+ * Order entry on screen (go-live questionnaire S1, Q2, Q6 and S6, 2026-12-14): one order with
+ * many lines, priced from breaks then bands, minimum order values and deliver-to prices.
+ */
+test.use({ storageState: STAFF_STATE });
+
+interface SavedOrder {
+  readonly deliveryAddressId: number | null;
+  readonly customerPo: string;
+  readonly charges: ReadonlyArray<{ readonly description: string; readonly value: number }>;
+  readonly lines: ReadonlyArray<{
+    readonly lineNo: number;
+    readonly partId: number;
+    readonly quantity: number;
+    readonly price: number;
+    readonly priceSource: string;
+    readonly dueOn: string;
+    readonly worksOrderNo: number | null;
+    readonly belowMinOrderValue: number | null;
+  }>;
+}
+
+async function newAccount(request: APIRequestContext, accountType = "customer") {
+  const code = testCode();
+  const name = `ZZ Entry ${code}`;
+  await rpc(request, "createCustomer", { code, name, accountType });
+  return { code, name };
+}
+
+/** An approved spec quoted at 500 for 2.00 and 1,000 for 1.50 each. */
+async function approvedSpec(
+  request: APIRequestContext,
+  customerCode: string,
+  description: string,
+  minOrderValue: number | null = null,
+) {
+  const { specNo } = await rpc<{ specNo: number }>(request, "createSpec", {
+    customerCode,
+    description,
+    length16ths: 293,
+    width16ths: 200,
+    depth16ths: 168,
+  });
+  await rpc(request, "setSpecQtyBreaks", {
+    specNo,
+    breaks: [
+      { quantity: 500, totalCostPer1000: 1300, priceEach: 2, minOrderValue },
+      { quantity: 1000, totalCostPer1000: 1000, priceEach: 1.5 },
+    ],
+  });
+  await rpc(request, "setSpecStatus", { specNo, status: "approved" });
+  return specNo;
+}
+
+const line = (page: Page, n: number) =>
+  page.getByRole("region", { name: `Line ${n}`, exact: true });
+
+/** Picks a spec in "Add line". */
+async function addLine(page: Page, search: string) {
+  await page.getByRole("button", { name: "Add line" }).click();
+  await page.getByPlaceholder("Spec, part number, their reference or description…").fill(search);
+  await page.getByRole("option").filter({ hasText: search }).first().click();
+}
+
+async function fillLine(page: Page, n: number, quantity: number, dueOn: string) {
+  await line(page, n).getByLabel("Quantity", { exact: true }).fill(String(quantity));
+  await line(page, n).getByLabel("Due date", { exact: true }).fill(dueOn);
+}
+
+/** Saves and returns the order as the server has it. */
+async function enterOrder(page: Page, request: APIRequestContext) {
+  await page.getByRole("button", { name: "Enter order" }).click();
+  const heading = page.getByRole("heading", { level: 1, name: /Order \d+ entered/ });
+  await expect(heading).toBeVisible();
+  const orderNo = Number(/\d+/.exec((await heading.textContent()) ?? "")?.[0]);
+  return { orderNo, order: await rpc<SavedOrder>(request, "getSalesOrder", { orderNo }) };
+}
+
+test("enters a two-line order with different due dates from the order book", async ({
+  page,
+  request,
+}) => {
+  const { code, name } = await newAccount(request);
+  await approvedSpec(request, code, "ZZ outer carton");
+  await approvedSpec(request, code, "ZZ inner carton");
+  const [first, second] = [businessDaysFromToday(10), businessDaysFromToday(25)];
+
+  await page.goto("/orders");
+  await page.getByRole("link", { name: "New order" }).click();
+  await page.getByRole("combobox", { name: "Customer" }).click();
+  await page.getByPlaceholder("Search customer name or code…").fill(code);
+  await page.getByRole("option", { name }).click();
+  await expect(page.getByTestId("account-facts")).toContainText("Clear");
+  await expect(page.getByTestId("account-facts")).toContainText("No credit limit set");
+
+  await page.getByLabel("Customer PO").fill("ZZPO-100");
+  await addLine(page, "ZZ outer carton");
+  await fillLine(page, 1, 1000, first);
+  // A first order takes the quoted break.
+  await expect(line(page, 1)).toContainText("Quoted break of 1,000");
+  await expect(line(page, 1).getByLabel("Price each")).toHaveValue("1.5");
+  await expect(line(page, 1)).toContainText("$1,500.00");
+
+  await addLine(page, "ZZ inner carton");
+  // Not a quoted quantity: staff pick the break below, or type a price.
+  await fillLine(page, 2, 600, second);
+  await expect(line(page, 2)).toContainText("Not a quoted quantity");
+  await page.getByRole("button", { name: "Enter order" }).click();
+  await expect(line(page, 2).getByRole("alert")).toContainText("Enter a price");
+  await line(page, 2)
+    .getByRole("button", { name: /Use quoted break of 500/ })
+    .click();
+  await expect(line(page, 2)).toContainText("$1,200.00");
+  await expect(page.getByText("$2,700.00").first()).toBeVisible();
+
+  const { orderNo, order } = await enterOrder(page, request);
+  expect(order.customerPo).toBe("ZZPO-100");
+  expect(order.lines.map((l) => [l.quantity, l.price, l.priceSource, l.dueOn])).toEqual([
+    [1000, 1.5, "break", first],
+    [600, 2, "break", second],
+  ]);
+  // A job for each line.
+  expect(order.lines.map((l) => l.worksOrderNo)).toEqual([orderNo * 100 + 1, orderNo * 100 + 2]);
+
+  await page.getByRole("link", { name: "Order acknowledgement" }).click();
+  await expect(page).toHaveURL(new RegExp(`/orders/${orderNo}/acknowledgement$`));
+  await expect(page.getByText("ZZPO-100").first()).toBeVisible();
+});
+
+test("prices a repeat order from the customer's bands", async ({ page, request }) => {
+  const { code } = await newAccount(request);
+  const specNo = await approvedSpec(request, code, "ZZ repeat carton");
+  const first = await rpc<{ line: { partId: number } }>(request, "createOrderFromSpec", {
+    specNo,
+    quantity: 1000,
+    dueOn: businessDaysFromToday(5),
+  });
+  await rpc(request, "setCustomerPriceBands", {
+    customerCode: code,
+    partId: first.line.partId,
+    bands: [
+      { fromQty: 0, priceEach: 1.6 },
+      { fromQty: 2000, priceEach: 1.35 },
+    ],
+    reason: "ZZ agreed bands",
+  });
+
+  // From the spec: the customer and the first line are filled in.
+  await page.goto(`/specs/${specNo}`);
+  await page.getByRole("link", { name: "New order" }).click();
+  await expect(line(page, 1)).toContainText("Repeat");
+  const price = line(page, 1).getByLabel("Price each");
+  await fillLine(page, 1, 750, businessDaysFromToday(12));
+  await expect(line(page, 1)).toContainText("Customer price list");
+  await expect(price).toHaveValue("1.6");
+  // The price follows the quantity into the next band.
+  await line(page, 1).getByLabel("Quantity", { exact: true }).fill("2500");
+  await expect(line(page, 1)).toContainText("Customer price list, from 2,000");
+  await expect(price).toHaveValue("1.35");
+  await expect(line(page, 1)).toContainText("$3,375.00");
+  // A typed price is the line's own, and can be put back.
+  await price.fill("1.3");
+  await expect(line(page, 1)).toContainText("Typed price");
+  await line(page, 1)
+    .getByRole("button", { name: /Back to \$1\.35/ })
+    .click();
+  await expect(price).toHaveValue("1.35");
+
+  const { order } = await enterOrder(page, request);
+  expect(order.lines.map((l) => [l.quantity, l.price, l.priceSource])).toEqual([
+    [2500, 1.35, "band"],
+  ]);
+});
+
+test("takes a line below the minimum order value only once it is accepted", async ({
+  page,
+  request,
+}) => {
+  const { code } = await newAccount(request);
+  await approvedSpec(request, code, "ZZ small carton", 1200);
+
+  // From the customer's record.
+  await page.goto(`/customers/${code}`);
+  await page.getByRole("link", { name: "New order" }).click();
+  await addLine(page, "ZZ small carton");
+  await fillLine(page, 1, 500, businessDaysFromToday(10));
+  await expect(line(page, 1)).toContainText(
+    "$1,000.00 is below the $1,200.00 minimum order value at 500.",
+  );
+  await page.getByRole("button", { name: "Enter order" }).click();
+  await expect(line(page, 1).getByRole("alert")).toContainText("below its minimum order value");
+  await expect(page).toHaveURL(/\/orders\/new/);
+
+  await line(page, 1).getByLabel("Take the line below the minimum").check();
+  const { order } = await enterOrder(page, request);
+  expect(order.lines[0]?.belowMinOrderValue).toBe(1200);
+});
+
+test("prices an order for a delivery address from that address's list", async ({
+  page,
+  request,
+}) => {
+  const { code } = await newAccount(request);
+  const specNo = await approvedSpec(request, code, "ZZ depot carton");
+  const depot = await rpc<{ id: number }>(request, "createDeliveryAddress", {
+    customerCode: code,
+    name: "ZZ north depot",
+  });
+  const first = await rpc<{ line: { partId: number } }>(request, "createOrderFromSpec", {
+    specNo,
+    quantity: 1000,
+    dueOn: businessDaysFromToday(5),
+  });
+  await rpc(request, "setCustomerPriceBands", {
+    customerCode: code,
+    partId: first.line.partId,
+    deliveryAddressId: depot.id,
+    bands: [{ fromQty: 0, priceEach: 1.85 }],
+    reason: "ZZ depot freight",
+  });
+
+  await page.goto(`/orders/new?customer=${code}&spec=${specNo}`);
+  await fillLine(page, 1, 800, businessDaysFromToday(10));
+  const price = line(page, 1).getByLabel("Price each");
+  await page.getByRole("combobox", { name: "Deliver to" }).click();
+  await page.getByRole("option", { name: "Account address" }).click();
+  await expect(price).toHaveValue("1.5");
+  await page.getByRole("combobox", { name: "Deliver to" }).click();
+  await page.getByRole("option", { name: /ZZ north depot/ }).click();
+  await expect(line(page, 1)).toContainText("ZZ north depot price list");
+  await expect(price).toHaveValue("1.85");
+
+  const { orderNo, order } = await enterOrder(page, request);
+  expect(order.deliveryAddressId).toBe(depot.id);
+  expect(order.lines[0]).toMatchObject({ price: 1.85, priceSource: "band" });
+  await page.getByRole("link", { name: "Open order" }).click();
+  await expect(page).toHaveURL(new RegExp(`/orders/${orderNo}$`));
+  await expect(page.getByText(/ZZ north depot/)).toBeVisible();
+});
+
+test("converts a prospect on its first order and calls a line off", async ({ page, request }) => {
+  const { code, name } = await newAccount(request, "prospect");
+  await approvedSpec(request, code, "ZZ first carton");
+  await page.goto(`/orders/new?customer=${code}`);
+  await expect(page.getByText(/Convert the prospect to a customer/)).toBeVisible();
+  await page.getByRole("button", { name: "Convert to customer" }).click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByLabel("Convert without them").check();
+  await dialog.getByRole("button", { name: "Convert", exact: true }).click();
+  await expect(page.getByText(`${name} is now a customer`)).toBeVisible();
+  await expect(page.getByText(/Convert the prospect to a customer/)).toHaveCount(0);
+
+  await addLine(page, "ZZ first carton");
+  await fillLine(page, 1, 1000, businessDaysFromToday(30));
+  await line(page, 1)
+    .getByRole("button", { name: /Call-offs, line PO/ })
+    .click();
+  const instalment = async (n: number, dueOn: string, quantity: number) => {
+    await line(page, 1).getByRole("button", { name: "Add instalment" }).click();
+    await line(page, 1).getByLabel(`Due date, call-off ${n}`).fill(dueOn);
+    await line(page, 1).getByLabel(`Quantity, call-off ${n}`).fill(String(quantity));
+  };
+  await instalment(1, businessDaysFromToday(10), 400);
+  await instalment(2, businessDaysFromToday(30), 600);
+  const { orderNo } = await enterOrder(page, request);
+  const [schedule] = await rpc<Array<{ callOffs: Array<{ quantity: number }> }>>(
+    request,
+    "listCallOffs",
+    { orderNo },
+  );
+  expect(schedule?.callOffs.map((c) => c.quantity)).toEqual([400, 600]);
+});
+
+test("adds a line and a charge to an open order, and edits its details", async ({
+  page,
+  request,
+}) => {
+  const { code } = await newAccount(request);
+  const specNo = await approvedSpec(request, code, "ZZ first box");
+  await approvedSpec(request, code, "ZZ second box");
+  await rpc(request, "createDeliveryAddress", { customerCode: code, name: "ZZ south depot" });
+  const { order } = await rpc<{ order: { orderNo: number } }>(request, "createOrderFromSpec", {
+    specNo,
+    quantity: 1000,
+    dueOn: businessDaysFromToday(5),
+    customerPo: "ZZPO-7",
+  });
+
+  await page.goto(`/orders/${order.orderNo}`);
+  await page.getByRole("link", { name: "Add lines" }).click();
+  // The part already on the order cannot be picked again.
+  await page.getByRole("button", { name: "Add line" }).click();
+  await expect(page.getByRole("option").filter({ hasText: "ZZ first box" })).toContainText(
+    "On this order",
+  );
+  await page.keyboard.press("Escape");
+  await addLine(page, "ZZ second box");
+  await fillLine(page, 2, 500, businessDaysFromToday(15));
+  await page.getByRole("button", { name: "Add charge" }).click();
+  await page.getByLabel("Charge 1 description").fill("ZZ printing plate");
+  await page.getByLabel("Charge 1 value").fill("120");
+  await expect(page.getByText("$1,120.00")).toBeVisible();
+  await page.getByRole("button", { name: "Add to order" }).click();
+
+  await expect(page).toHaveURL(new RegExp(`/orders/${order.orderNo}$`));
+  await expect(page.getByRole("row").filter({ hasText: "ZZ second box" })).toContainText("500");
+  await expect(page.getByText("ZZ printing plate")).toBeVisible();
+
+  await page.getByRole("button", { name: "Edit delivery and instructions" }).click();
+  await page.getByRole("combobox", { name: "Deliver to" }).click();
+  await page.getByRole("option", { name: /ZZ south depot/ }).click();
+  await page.getByLabel("Special instructions").fill("ZZ use dock 3");
+  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(page.getByText("ZZ use dock 3")).toBeVisible();
+  await expect(page.getByText(/ZZ south depot/)).toBeVisible();
+
+  await page.getByRole("button", { name: "Actions for line 2" }).click();
+  await page.getByRole("menuitem", { name: /Edit PO, reference or description/ }).click();
+  await page.getByLabel("Description on documents").fill("ZZ second box, printed");
+  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(page.getByRole("row").filter({ hasText: "ZZ second box, printed" })).toBeVisible();
+  const saved = await rpc<SavedOrder>(request, "getSalesOrder", { orderNo: order.orderNo });
+  expect(saved.lines.map((l) => [l.lineNo, l.quantity, l.price])).toEqual([
+    [1, 1000, 1.5],
+    [2, 500, 2],
+  ]);
+  expect(saved.charges.map((c) => [c.description, c.value])).toEqual([["ZZ printing plate", 120]]);
+});
+
+test("asks before an amendment takes a line below the minimum order value", async ({
+  page,
+  request,
+}) => {
+  const { code } = await newAccount(request);
+  const specNo = await approvedSpec(request, code, "ZZ amended box", 1000);
+  const { order } = await rpc<{ order: { orderNo: number } }>(request, "createOrderFromSpec", {
+    specNo,
+    quantity: 1000,
+    dueOn: businessDaysFromToday(5),
+  });
+
+  await page.goto(`/orders/${order.orderNo}`);
+  await page.getByRole("button", { name: "Actions for line 1" }).click();
+  await page.getByRole("menuitem", { name: "Amend quantity, date or price…" }).click();
+  const dialog = page.getByRole("dialog", { name: "Amend line 1" });
+  await dialog.getByLabel("Quantity", { exact: true }).fill("600");
+  await expect(dialog).toContainText("$900.00 is below the $1,000.00 minimum order value at 500.");
+  const save = dialog.getByRole("button", { name: "Save amendment" });
+  await expect(save).toBeDisabled();
+  await dialog.getByLabel("Take the line below the minimum").check();
+  await save.click();
+  await expect(page.getByText("Line 1 amended")).toBeVisible();
+  const saved = await rpc<SavedOrder>(request, "getSalesOrder", { orderNo: order.orderNo });
+  expect(saved.lines[0]).toMatchObject({ quantity: 600, price: 1.5, belowMinOrderValue: 1000 });
+});

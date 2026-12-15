@@ -241,7 +241,14 @@ const ConvertForm = Schema.Struct({
 const decodeConvert = Schema.decodeUnknownSync(ConvertProspectInput);
 
 /** "Convert to customer" on a prospect's record, for when its first purchase order arrives. */
-export function ConvertProspectDialog({ customer }: { readonly customer: Customer }) {
+export function ConvertProspectDialog({
+  customer,
+  onConverted,
+}: {
+  readonly customer: Customer;
+  /** Called with the customer instead of opening its record when its code changed. */
+  readonly onConverted?: ((customer: Customer) => void) | undefined;
+}) {
   const [open, setOpen] = useState(false);
   return (
     <Dialog open={open} onOpenChange={setOpen}>
@@ -259,7 +266,13 @@ export function ConvertProspectDialog({ customer }: { readonly customer: Custome
             settings stay with the account.
           </DialogDescription>
         </DialogHeader>
-        {open && <ConvertFields customer={customer} onDone={() => setOpen(false)} />}
+        {open && (
+          <ConvertFields
+            customer={customer}
+            onDone={() => setOpen(false)}
+            onConverted={onConverted}
+          />
+        )}
       </DialogContent>
     </Dialog>
   );
@@ -268,9 +281,11 @@ export function ConvertProspectDialog({ customer }: { readonly customer: Custome
 function ConvertFields({
   customer,
   onDone,
+  onConverted,
 }: {
   readonly customer: Customer;
   readonly onDone: () => void;
+  readonly onConverted: ((customer: Customer) => void) | undefined;
 }) {
   const convert = useAtomSet(convertProspectMutation, { mode: "promiseExit" });
   const navigate = useNavigate();
@@ -294,7 +309,8 @@ function ConvertFields({
       if (exit._tag === "Success") {
         toast.success(`${exit.value.name} is now a customer`);
         onDone();
-        if (exit.value.code !== customer.code) {
+        if (onConverted) onConverted(exit.value);
+        else if (exit.value.code !== customer.code) {
           await navigate({ to: "/customers/$code", params: { code: exit.value.code } });
         }
         return;
@@ -308,6 +324,8 @@ function ConvertFields({
       noValidate
       onSubmit={(e) => {
         e.preventDefault();
+        // The dialog can sit inside another form (converting a quote, entering an order).
+        e.stopPropagation();
         form.handleSubmit();
       }}
       className="grid gap-5"

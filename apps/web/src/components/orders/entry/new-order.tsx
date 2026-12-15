@@ -1,0 +1,441 @@
+import { useAtomSet, useAtomValue } from "@effect/atom-react";
+import type { Customer, CustomerCode, IsoDate, OrderItem, SalesOrder } from "@rl-one/domain";
+import { Link, useNavigate } from "@tanstack/react-router";
+import * as Exit from "effect/Exit";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
+import {
+  CircleCheckIcon,
+  FileCheckIcon,
+  OctagonXIcon,
+  PlusIcon,
+  TriangleAlertIcon,
+} from "lucide-react";
+import { type ReactNode, useEffect, useId, useRef, useState } from "react";
+import { Code, Page, PageHeader, Panel } from "@/components/app/page";
+import {
+  AccountTypeBadge,
+  CashAccountBadge,
+  CreditStatusBadge,
+  creditStatusMeta,
+} from "@/components/customers/customer-meta";
+import { ConvertProspectDialog } from "@/components/customers/onboarding";
+import { unitPrice } from "@/components/orders/amend-line-dialog";
+import {
+  DeliveryAddressSelect,
+  useDeliveryAddresses,
+} from "@/components/orders/delivery-address-select";
+import { LeaveGuard } from "@/components/quotes/editor/leave-guard";
+import { CustomerPicker } from "@/components/quotes/quote-header";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Skeleton } from "@/components/ui/skeleton";
+import { Textarea } from "@/components/ui/textarea";
+import { useAccess } from "@/lib/access";
+import { formatDate, formatInteger, formatMoney, todayIso } from "@/lib/format";
+import { customerAtom } from "@/rpc/customers";
+import { enterSalesOrderAtom, orderEntryKeys, orderItemsQuery } from "@/rpc/order-entry";
+import { Labelled } from "./line-card";
+import { isDate } from "./line-draft";
+import { LinesEditor } from "./lines-editor";
+import { useEntryLines } from "./use-entry-lines";
+
+/**
+ * Enter a customer's order (docs/sales.md, "Order entry"): the customer and their PO, then a
+ * line per spec. `customer` and `specNo` start it from the customer's record or a spec.
+ */
+export function NewOrder({
+  customer: initialCustomer,
+  specNo,
+}: {
+  readonly customer: string | undefined;
+  readonly specNo: number | undefined;
+}) {
+  const [code, setCode] = useState<string | null>(initialCustomer ?? null);
+  const [entered, setEntered] = useState<SalesOrder | null>(null);
+  /** A new form for each order, so "Enter another" starts clean. */
+  const [round, setRound] = useState(0);
+  if (entered) {
+    const again = (customerCode: string | null) => {
+      setCode(customerCode);
+      setEntered(null);
+      setRound((n) => n + 1);
+    };
+    return <OrderEntered order={entered} onAgain={again} />;
+  }
+  return (
+    <OrderForm
+      key={round}
+      code={code}
+      onCode={setCode}
+      specNo={round === 0 ? specNo : undefined}
+      onEntered={setEntered}
+    />
+  );
+}
+
+function OrderForm({
+  code,
+  onCode,
+  specNo,
+  onEntered,
+}: {
+  readonly code: string | null;
+  readonly onCode: (code: string | null) => void;
+  readonly specNo: number | undefined;
+  readonly onEntered: (order: SalesOrder) => void;
+}) {
+  const id = useId();
+  const entry = useEntryLines();
+  const [orderDate, setOrderDate] = useState(todayIso());
+  return (
+    <Page>
+      <PageHeader eyebrow="Sales orders" title="New order" />
+      <Panel title="Customer">
+        <div className="grid items-start gap-4 sm:grid-cols-2">
+          <Labelled
+            label="Customer"
+            id={`${id}-customer`}
+            hint={entry.lines.length > 0 ? "Remove the lines to pick another customer." : undefined}
+          >
+            <CustomerPicker
+              id={`${id}-customer`}
+              value={code}
+              onChange={onCode}
+              allowNone={false}
+              placeholder="Pick a customer"
+              disabled={entry.lines.length > 0}
+            />
+          </Labelled>
+          {code && <AccountFacts code={code} onConverted={(c) => onCode(c.code)} />}
+        </div>
+      </Panel>
+      {code && (
+        <OrderDetails
+          code={code}
+          specNo={specNo}
+          entry={entry}
+          orderDate={orderDate}
+          onOrderDate={setOrderDate}
+          onEntered={onEntered}
+        />
+      )}
+    </Page>
+  );
+}
+
+/** Why the account cannot order now, or null. The server refuses the same two. */
+const blockedReason = (customer: Customer | undefined) =>
+  customer === undefined
+    ? null
+    : customer.accountType === "prospect"
+      ? "Convert the prospect to a customer before saving its first order."
+      : customer.creditStatus === "on_stop"
+        ? "The account is on stop, so it can't take orders. Accounts can lift the stop on the customer's record."
+        : null;
+
+const useCustomer = (code: string) => {
+  const result = useAtomValue(customerAtom(code as CustomerCode));
+  return {
+    customer: AsyncResult.isSuccess(result) ? result.value : undefined,
+    failed: AsyncResult.isFailure(result),
+  };
+};
+
+/** Credit status, limit and cash account, with what each means. Shown; only on stop blocks. */
+function AccountFacts({
+  code,
+  onConverted,
+}: {
+  readonly code: string;
+  readonly onConverted: (customer: Customer) => void;
+}) {
+  const { customer, failed } = useCustomer(code);
+  const canConvert = useAccess().canCall("convertProspect");
+  if (failed) {
+    return (
+      <p role="alert" className="text-destructive text-sm">
+        Customer {code} couldn't be loaded.
+      </p>
+    );
+  }
+  if (!customer) return <Skeleton className="h-14 w-full" />;
+  const prospect = customer.accountType === "prospect";
+  const stopped = customer.creditStatus === "on_stop";
+  return (
+    <div className="grid gap-2 text-sm" data-testid="account-facts">
+      <div className="flex flex-wrap items-center gap-2">
+        {prospect && <AccountTypeBadge type="prospect" />}
+        <CreditStatusBadge status={customer.creditStatus} />
+        {customer.cashAccount && <CashAccountBadge />}
+        <span className="text-muted-foreground">
+          {customer.creditLimit > 0
+            ? `Credit limit ${formatMoney(customer.creditLimit)}`
+            : "No credit limit set"}
+        </span>
+      </div>
+      {customer.creditStatus !== "clear" && (
+        <p className="text-muted-foreground flex gap-1.5">
+          {stopped ? (
+            <OctagonXIcon className="text-critical-ink mt-0.5 size-4 shrink-0" aria-hidden />
+          ) : (
+            <TriangleAlertIcon className="text-warning-ink mt-0.5 size-4 shrink-0" aria-hidden />
+          )}
+          {creditStatusMeta[customer.creditStatus].hint}
+        </p>
+      )}
+      {prospect && (
+        <div className="flex flex-wrap items-center gap-3">
+          <span className="text-muted-foreground">
+            A prospect becomes a customer with its first order.
+          </span>
+          {canConvert && <ConvertProspectDialog customer={customer} onConverted={onConverted} />}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function OrderDetails({
+  code,
+  specNo,
+  entry,
+  orderDate,
+  onOrderDate,
+  onEntered,
+}: {
+  readonly code: string;
+  readonly specNo: number | undefined;
+  readonly entry: ReturnType<typeof useEntryLines>;
+  readonly orderDate: string;
+  readonly onOrderDate: (date: string) => void;
+  readonly onEntered: (order: SalesOrder) => void;
+}) {
+  const id = useId();
+  const navigate = useNavigate();
+  const enter = useAtomSet(enterSalesOrderAtom, { mode: "promiseExit" });
+  const { customer } = useCustomer(code);
+  const addresses = useDeliveryAddresses(code);
+  const [customerPo, setCustomerPo] = useState("");
+  const [instructions, setInstructions] = useState("");
+  /** Undefined until someone picks one: the default address, else the first spec's usual one. */
+  const [picked, setPicked] = useState<number | null | undefined>(undefined);
+  const [pending, setPending] = useState(false);
+  const leaving = useRef(false);
+
+  // Another customer has other addresses.
+  const [pickedFor, setPickedFor] = useState(code);
+  if (pickedFor !== code) {
+    setPickedFor(code);
+    setPicked(undefined);
+  }
+  const usual =
+    addresses?.find((a) => a.isDefault && a.active)?.id ??
+    entry.lines[0]?.item.deliveryAddressId ??
+    null;
+  const deliveryAddressId = picked === undefined ? usual : picked;
+
+  const save = async () => {
+    const collected = entry.collect();
+    if (!collected || !isDate(orderDate) || blockedReason(customer) !== null) return;
+    setPending(true);
+    const exit = await enter({
+      payload: {
+        customerCode: code,
+        orderDate: orderDate as IsoDate,
+        deliveryAddressId,
+        ...(customerPo.trim() ? { customerPo: customerPo.trim() } : {}),
+        ...(instructions.trim() ? { specialInstructions: instructions.trim() } : {}),
+        ...collected,
+      },
+      reactivityKeys: orderEntryKeys,
+    });
+    setPending(false);
+    if (Exit.isSuccess(exit)) {
+      leaving.current = true;
+      onEntered(exit.value);
+    } else {
+      entry.fail(exit);
+    }
+  };
+
+  return (
+    <form
+      noValidate
+      className="grid gap-6"
+      onSubmit={(e) => {
+        e.preventDefault();
+        if (!pending) void save();
+      }}
+    >
+      <Panel title="Order">
+        <div className="grid items-start gap-4 sm:grid-cols-2 lg:grid-cols-4">
+          <Labelled label="Customer PO" id={`${id}-po`}>
+            <Input
+              id={`${id}-po`}
+              value={customerPo}
+              onChange={(e) => setCustomerPo(e.target.value)}
+              autoComplete="off"
+              maxLength={60}
+              placeholder="From their order"
+            />
+          </Labelled>
+          <Labelled
+            label="Order date"
+            id={`${id}-date`}
+            hint={isDate(orderDate) ? "Prices are as of this date" : "Pick the order date"}
+          >
+            <Input
+              id={`${id}-date`}
+              type="date"
+              value={orderDate}
+              aria-invalid={!isDate(orderDate)}
+              onChange={(e) => onOrderDate(e.target.value)}
+            />
+          </Labelled>
+          <Labelled
+            label="Deliver to"
+            id={`${id}-address`}
+            className="sm:col-span-2"
+            hint="An address with its own price list is priced from that list."
+          >
+            <DeliveryAddressSelect
+              id={`${id}-address`}
+              customerCode={code}
+              value={deliveryAddressId}
+              onChange={setPicked}
+            />
+          </Labelled>
+          <Labelled
+            label="Special instructions"
+            id={`${id}-instructions`}
+            className="sm:col-span-2 lg:col-span-4"
+          >
+            <Textarea
+              id={`${id}-instructions`}
+              rows={2}
+              value={instructions}
+              onChange={(e) => setInstructions(e.target.value)}
+            />
+          </Labelled>
+        </div>
+      </Panel>
+      {specNo !== undefined && <FirstSpec code={code} specNo={specNo} onItem={entry.add} />}
+      <LinesEditor
+        entry={entry}
+        customerCode={code}
+        deliveryAddressId={deliveryAddressId}
+        orderDate={orderDate}
+        blocked={blockedReason(customer)}
+        pending={pending}
+        saveLabel="Enter order"
+        onCancel={() => void navigate({ to: "/orders" })}
+      />
+      <LeaveGuard
+        shouldBlock={() => !leaving.current && entry.lines.length > 0}
+        description="This order has not been entered. Leaving now throws it away."
+      />
+    </form>
+  );
+}
+
+/** Puts the spec the order was started from on its first line, once. */
+function FirstSpec({
+  code,
+  specNo,
+  onItem,
+}: {
+  readonly code: string;
+  readonly specNo: number;
+  readonly onItem: (item: OrderItem) => void;
+}) {
+  const result = useAtomValue(orderItemsQuery({ customerCode: code, specNo }));
+  const done = useRef(false);
+  const item = AsyncResult.isSuccess(result) ? result.value[0] : undefined;
+  useEffect(() => {
+    if (!item || done.current) return;
+    done.current = true;
+    onItem(item);
+  }, [item, onItem]);
+  if (!AsyncResult.isSuccess(result) || item || done.current) return null;
+  return (
+    <p role="note" className="text-warning-ink text-sm">
+      Spec {specNo} has no approved or live version for this customer, so it can't be ordered yet.
+    </p>
+  );
+}
+
+/** What was raised, and where to go next: the acknowledgement first. */
+function OrderEntered({
+  order,
+  onAgain,
+}: {
+  readonly order: SalesOrder;
+  readonly onAgain: (customerCode: string | null) => void;
+}) {
+  const params = { orderNo: String(order.orderNo) };
+  return (
+    <Page>
+      <PageHeader
+        eyebrow="Sales orders"
+        title={
+          <span className="flex items-center gap-2.5">
+            <CircleCheckIcon className="text-success-ink size-6" aria-hidden />
+            Order {order.orderNo} entered
+          </span>
+        }
+        description={`${order.customerName}${order.customerPo ? ` · PO ${order.customerPo}` : ""}`}
+        actions={
+          <>
+            <Button variant="outline" size="sm" asChild>
+              <Link to="/orders/$orderNo" params={params}>
+                Open order
+              </Link>
+            </Button>
+            <Button size="sm" asChild>
+              <Link to="/orders/$orderNo/acknowledgement" params={params}>
+                <FileCheckIcon />
+                Order acknowledgement
+              </Link>
+            </Button>
+          </>
+        }
+      />
+      <Panel title="Lines">
+        <ul className="divide-border/70 -my-2 divide-y text-sm">
+          {order.lines.map((line) => (
+            <li key={line.id} className="flex flex-wrap items-baseline gap-x-4 gap-y-1 py-2.5">
+              <Code>{line.partNo}</Code>
+              <span className="min-w-40 flex-1 truncate">{line.description}</span>
+              <span className="tabular">
+                {formatInteger(line.quantity)} at{" "}
+                {line.price === null ? "no price" : unitPrice(line.price, line.priceUnitCode)}
+              </span>
+              <span className="tabular">due {formatDate(line.dueOn)}</span>
+              <JobLink woNo={line.worksOrderNo} />
+            </li>
+          ))}
+        </ul>
+      </Panel>
+      <div className="flex flex-wrap gap-2">
+        <Button variant="outline" size="sm" onClick={() => onAgain(order.customerCode)}>
+          <PlusIcon />
+          Another for {order.customerName}
+        </Button>
+        <Button variant="outline" size="sm" onClick={() => onAgain(null)}>
+          <PlusIcon />
+          Order for another customer
+        </Button>
+      </div>
+    </Page>
+  );
+}
+
+function JobLink({ woNo }: { readonly woNo: number | null }): ReactNode {
+  return woNo === null ? (
+    <span className="text-muted-foreground">No job</span>
+  ) : (
+    <span className="text-muted-foreground">
+      Job <Code>{woNo}</Code>
+    </span>
+  );
+}

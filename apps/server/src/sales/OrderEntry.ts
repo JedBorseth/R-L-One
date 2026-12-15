@@ -1,0 +1,396 @@
+import {
+  type AddSalesOrderLinesInput,
+  type CurrentUser,
+  type EnterSalesOrderInput,
+  InvalidState,
+  LinePriceOption,
+  type ListOrderItemsInput,
+  type NewOrderLineInput,
+  NotFound,
+  OrderItem,
+  OrderLinePreview,
+  OrderLineRefused,
+  type PreviewOrderLineInput,
+  type SalesOrder,
+  type SalesOrderChargeInput,
+  ValidationFailed,
+} from "@rl-one/domain";
+import * as Context from "effect/Context";
+import * as Effect from "effect/Effect";
+import * as Layer from "effect/Layer";
+import * as Schema from "effect/Schema";
+import * as SqlClient from "effect/sql/SqlClient";
+import { decodeJsonRows, jsonRows } from "../shared/JsonRows.ts";
+import { CallOffRepo } from "./CallOffRepo.ts";
+import { type LinePricing, manualPrice, OrderPricing } from "./OrderPricing.ts";
+import { type ChosenPrice, SalesOrderRepo } from "./SalesOrderRepo.ts";
+
+const ItemRow = Schema.Struct({ items: Schema.Unknown });
+const decodeItemRows = Schema.decodeUnknownEffect(Schema.Array(ItemRow));
+const decodeItems = decodeJsonRows(OrderItem);
+
+const SpecRow = Schema.Struct({
+  specVersionId: Schema.Int,
+  customerCode: Schema.String,
+  priceUnitCode: Schema.String,
+  partId: Schema.NullOr(Schema.Int),
+  hasPriceList: Schema.Boolean,
+  asOf: Schema.String,
+});
+const decodeSpecs = Schema.decodeUnknownEffect(Schema.Array(SpecRow));
+
+const HeaderRow = Schema.Struct({
+  status: Schema.String,
+  customerPo: Schema.String,
+  deliveryAddressId: Schema.NullOr(Schema.Int),
+  orderDate: Schema.String,
+});
+const decodeHeaders = Schema.decodeUnknownEffect(Schema.Array(HeaderRow));
+
+/** Prices are kept to 4 decimals. */
+const samePrice = (a: number, b: number) => Math.round(a * 10_000) === Math.round(b * 10_000);
+
+const asOption = (pricing: LinePricing): LinePriceOption =>
+  new LinePriceOption({
+    source: pricing.source,
+    price: pricing.price,
+    fromQuantity: pricing.row?.fromQuantity ?? 0,
+    deliverTo:
+      pricing.row?.addressId == null
+        ? null
+        : {
+            id: pricing.row.addressId,
+            number: pricing.row.addressNumber ?? 0,
+            name: pricing.row.addressName ?? "",
+          },
+    increase:
+      pricing.increaseId === null || pricing.beforePrice === null
+        ? null
+        : {
+            id: pricing.increaseId,
+            name: pricing.row?.increaseName ?? "",
+            priceBefore: pricing.beforePrice,
+          },
+  });
+
+/**
+ * Entering an order as a whole (docs/sales.md, "Order entry"): what the customer can order,
+ * what a line would cost before it is saved, and the save itself, where the order, every line
+ * with its job, the call-off schedules and the charges go in together or not at all.
+ */
+export class OrderEntry extends Context.Service<
+  OrderEntry,
+  {
+    readonly items: (input: ListOrderItemsInput) => Effect.Effect<ReadonlyArray<OrderItem>>;
+    readonly preview: (input: PreviewOrderLineInput) => Effect.Effect<OrderLinePreview, NotFound>;
+    readonly enter: (
+      input: EnterSalesOrderInput,
+    ) => Effect.Effect<
+      SalesOrder,
+      NotFound | InvalidState | ValidationFailed | OrderLineRefused,
+      CurrentUser
+    >;
+    readonly addLines: (
+      input: AddSalesOrderLinesInput,
+    ) => Effect.Effect<
+      SalesOrder,
+      NotFound | InvalidState | ValidationFailed | OrderLineRefused,
+      CurrentUser
+    >;
+  }
+>()("rl-one/sales/OrderEntry") {
+  static readonly layer = Layer.effect(
+    OrderEntry,
+    Effect.gen(function* () {
+      const sql = yield* SqlClient.SqlClient;
+      const orders = yield* SalesOrderRepo;
+      const callOffs = yield* CallOffRepo;
+      const prices = yield* OrderPricing;
+
+      const items = Effect.fn("OrderEntry.items")(function* (input: ListOrderItemsInput) {
+        const search = input.search?.trim();
+        const like = `%${search}%`;
+        const where = [
+          sql`s.customer_code = ${input.customerCode}`,
+          sql`NOT s.archived`,
+          ...(input.specNo === undefined ? [] : [sql`s.spec_no = ${input.specNo}`]),
+          ...(search
+            ? [
+                sql`(s.spec_no::text LIKE ${`${search}%`} OR p.part_no LIKE ${`${search}%`}
+                     OR v.customer_ref ILIKE ${like} OR v.alt_ref ILIKE ${like}
+                     OR v.description ILIKE ${like}
+                     OR EXISTS (SELECT 1 FROM customer_prices cp
+                                WHERE cp.part_id = p.id AND cp.customer_part_no ILIKE ${like}))`,
+              ]
+            : []),
+        ];
+        // The newest version that can be ordered, so a version being reworked does not stop
+        // the approved one before it.
+        const rows = yield* sql`
+          WITH item AS (
+            SELECT v.id AS version_id, s.id AS spec_id, s.spec_no AS "specNo",
+                   v.version_no AS "versionNo", s.latest_version AS "latestVersion",
+                   p.id AS "partId",
+                   s.spec_no::text || '.' || lpad(v.version_no::text, 3, '0') AS "partNo",
+                   v.status, v.description, v.customer_ref AS "customerRef",
+                   v.length_16ths AS "length16ths", v.width_16ths AS "width16ths",
+                   v.depth_16ths AS "depth16ths", v.price_unit_code AS "priceUnitCode",
+                   v.bought_in AS "boughtIn", v.delivery_address_id AS "deliveryAddressId",
+                   (SELECT max(so.order_date) FROM sales_order_lines l
+                    JOIN sales_orders so ON so.order_no = l.order_no
+                    WHERE l.part_id = p.id AND l.status <> 'cancelled') AS ordered_on
+            FROM specs s
+            CROSS JOIN LATERAL (
+              SELECT * FROM spec_versions o
+              WHERE o.spec_id = s.id AND o.status IN ('approved', 'live')
+              ORDER BY o.version_no DESC LIMIT 1
+            ) v
+            LEFT JOIN parts p ON p.spec_version_id = v.id
+            WHERE ${sql.and(where)}
+            ORDER BY ordered_on DESC NULLS LAST, s.spec_no DESC
+            LIMIT ${Math.min(input.limit ?? 50, 500)} OFFSET ${input.offset ?? 0}
+          )
+          SELECT ${sql.literal(
+            jsonRows(
+              `SELECT i."specNo", i."versionNo", i."latestVersion", i."partId", i."partNo",
+                      i.status, i.description, i."customerRef", i."length16ths", i."width16ths",
+                      i."depth16ths", i."priceUnitCode", i."boughtIn", i."deliveryAddressId",
+                      i.ordered_on AS "lastOrderedOn",
+                      EXISTS (SELECT 1 FROM spec_components c
+                              WHERE c.spec_version_id = i.version_id) AS kit,
+                      coalesce((SELECT sum(pl.quantity) FROM pallets pl
+                                WHERE pl.part_id = i."partId" AND pl.works_order_no IS NULL
+                                  AND pl.quantity > 0), 0)::float8 AS "freeStockQty",
+                      ${jsonRows(
+                        `SELECT b.quantity, t.price::float8 AS price,
+                                b.min_order_value::float8 AS "minOrderValue"
+                         FROM spec_qty_breaks b
+                         LEFT JOIN LATERAL price_on('spec_break', b.spec_version_id, b.seq,
+                                                    b.price_each, current_date) t ON true
+                         WHERE b.spec_version_id = i.version_id`,
+                        "x.quantity",
+                      )} AS breaks,
+                      ${jsonRows(
+                        // A won quote's one-time charges, until an order has been raised.
+                        `SELECT ch.id, ch.description, ch.price::float8 AS value
+                         FROM spec_charges ch
+                         WHERE ch.spec_version_id = i.version_id AND ch.unit_code = 'LOT'
+                           AND ch.price > 0
+                           AND EXISTS (SELECT 1 FROM quotes q WHERE q.spec_id = i.spec_id)
+                           AND NOT EXISTS (
+                             SELECT 1 FROM sales_order_lines l
+                             JOIN parts op ON op.id = l.part_id
+                             JOIN spec_versions ov ON ov.id = op.spec_version_id
+                             WHERE ov.spec_id = i.spec_id AND l.status <> 'cancelled')`,
+                        "x.id",
+                      )} AS "quoteCharges"
+               FROM item i`,
+              `x."lastOrderedOn" DESC NULLS LAST, x."specNo" DESC`,
+            ),
+          )} AS items
+        `.pipe(Effect.flatMap(decodeItemRows), Effect.orDie);
+        return yield* decodeItems(rows[0]?.items ?? []);
+      });
+
+      /** The spec version a line names, with its customer, part and the date it is priced on. */
+      const specOf = Effect.fn("OrderEntry.specOf")(function* (
+        specNo: number,
+        versionNo: number | undefined,
+        orderDate: string | undefined,
+      ) {
+        const [spec] = yield* sql`
+          SELECT v.id AS "specVersionId", s.customer_code AS "customerCode",
+                 v.price_unit_code AS "priceUnitCode", p.id AS "partId",
+                 EXISTS (SELECT 1 FROM customer_prices cp
+                         WHERE cp.part_id = p.id AND cp.customer_code = s.customer_code)
+                   AS "hasPriceList",
+                 coalesce(${orderDate ?? null}::date, current_date)::text AS "asOf"
+          FROM specs s
+          JOIN spec_versions v ON v.spec_id = s.id
+            AND v.version_no = coalesce(${versionNo ?? null}::int, s.latest_version)
+          LEFT JOIN parts p ON p.spec_version_id = v.id
+          WHERE s.spec_no = ${specNo}
+        `.pipe(Effect.flatMap(decodeSpecs), Effect.orDie);
+        if (!spec) {
+          return yield* new NotFound({
+            entity: "Spec",
+            key: versionNo === undefined ? String(specNo) : `${specNo} v${versionNo}`,
+          });
+        }
+        return spec;
+      });
+
+      const optionsFor = (
+        spec: typeof SpecRow.Type,
+        quantity: number,
+        deliveryAddressId: number | null,
+      ) => prices.options({ ...spec, quantity, deliveryAddressId });
+
+      const preview = Effect.fn("OrderEntry.preview")(function* (input: PreviewOrderLineInput) {
+        const spec = yield* specOf(input.specNo, input.versionNo, input.orderDate);
+        const { proposed, options } = yield* optionsFor(
+          spec,
+          input.quantity,
+          input.deliveryAddressId ?? null,
+        );
+        const price = input.price ?? proposed?.price ?? null;
+        const lineValue =
+          price === null ? null : yield* prices.value(input.quantity, price, spec.priceUnitCode);
+        const minimum = yield* prices.minimum(spec.specVersionId, input.quantity);
+        return new OrderLinePreview({
+          specNo: input.specNo,
+          versionNo: input.versionNo,
+          quantity: input.quantity,
+          priceUnitCode: spec.priceUnitCode,
+          firstOrder: !spec.hasPriceList,
+          proposed: proposed && asOption(proposed),
+          options: [
+            ...options.filter((o) => o === proposed),
+            ...options.filter((o) => o !== proposed),
+          ].map(asOption),
+          price,
+          lineValue,
+          minimum,
+          belowMinimum: minimum !== null && lineValue !== null && lineValue < minimum.minOrderValue,
+        });
+      });
+
+      /**
+       * The price a line is saved at. The price staff saw is kept whatever has changed since;
+       * when it is one on file the line takes that source and the increase it carries.
+       */
+      const choosePrice = Effect.fn("OrderEntry.choosePrice")(function* (
+        line: NewOrderLineInput,
+        orderDate: string,
+        deliveryAddressId: number | null,
+      ) {
+        const spec = yield* specOf(line.specNo, line.versionNo, orderDate);
+        const { proposed, options } = yield* optionsFor(spec, line.quantity, deliveryAddressId);
+        if (line.rollBackReason !== undefined) {
+          const { price } = line;
+          const carrying = options.filter((o) => o.beforePrice !== null);
+          const from =
+            price === undefined
+              ? carrying.find((o) => o === proposed)
+              : carrying.find((o) => samePrice(o.beforePrice!, price));
+          if (!from) {
+            return yield* new ValidationFailed({
+              message: "there is no price increase to roll this price back from",
+            });
+          }
+          return { pricing: from, finalPrice: from.beforePrice! } satisfies ChosenPrice;
+        }
+        if (line.price === undefined) {
+          if (!proposed) {
+            return yield* new ValidationFailed({
+              message: `price required: no quoted break or customer price for ${line.quantity}`,
+            });
+          }
+          return { pricing: proposed } satisfies ChosenPrice;
+        }
+        const { price } = line;
+        const onFile =
+          proposed && samePrice(proposed.price, price)
+            ? proposed
+            : options.find((o) => samePrice(o.price, price));
+        return { pricing: onFile ?? manualPrice(price) } satisfies ChosenPrice;
+      });
+
+      /** Place every line, its schedule and the charges on an open order, in order. */
+      const place = Effect.fn("OrderEntry.place")(function* (
+        order: {
+          readonly orderNo: number;
+          readonly customerPo: string;
+          readonly orderDate: string;
+          readonly deliveryAddressId: number | null;
+        },
+        lines: ReadonlyArray<NewOrderLineInput>,
+        charges: ReadonlyArray<SalesOrderChargeInput>,
+      ) {
+        for (const [index, line] of lines.entries()) {
+          const { callOffs: schedule, rollBackReason, price: _, ...rest } = line;
+          yield* Effect.gen(function* () {
+            const chosen = yield* choosePrice(line, order.orderDate, order.deliveryAddressId);
+            const { lineId } = yield* orders.placeLine(
+              { ...rest, orderNo: order.orderNo, customerPo: line.customerPo ?? order.customerPo },
+              chosen,
+            );
+            if (rollBackReason !== undefined) {
+              yield* orders.rollBackPrices({ lineIds: [lineId], reason: rollBackReason });
+            }
+            if (schedule !== undefined && schedule.length > 0) {
+              yield* callOffs.set({ lineId, callOffs: schedule });
+            }
+          }).pipe(
+            Effect.mapError(
+              (error) =>
+                new OrderLineRefused({
+                  line: index + 1,
+                  reason: error._tag,
+                  message:
+                    error._tag === "NotFound"
+                      ? `${error.entity} ${error.key} was not found`
+                      : error._tag === "UnknownReference"
+                        ? `"${error.value}" is not a known ${error.field}`
+                        : error._tag === "AlreadyExists"
+                          ? `spec ${line.specNo} is already on the order; change that line, or call it off in instalments`
+                          : error.message,
+                }),
+            ),
+          );
+        }
+        for (const charge of charges) {
+          yield* sql`
+            INSERT INTO sales_order_charges ${sql.insert({
+              order_no: order.orderNo,
+              description: charge.description,
+              value: charge.value,
+              recurring: charge.recurring ?? false,
+            })}
+          `.pipe(Effect.orDie);
+        }
+      });
+
+      const header = (orderNo: number) =>
+        sql`
+          SELECT status, customer_po AS "customerPo", delivery_address_id AS "deliveryAddressId",
+                 order_date::text AS "orderDate"
+          FROM sales_orders WHERE order_no = ${orderNo} FOR UPDATE
+        `.pipe(
+          Effect.flatMap(decodeHeaders),
+          Effect.map((rows) => rows[0]),
+          Effect.orDie,
+        );
+
+      const enter = Effect.fn("OrderEntry.enter")(function* (input: EnterSalesOrderInput) {
+        const orderNo = yield* Effect.gen(function* () {
+          const { lines, charges, ...head } = input;
+          const orderNo = yield* orders.openOrder(head);
+          const order = (yield* header(orderNo))!;
+          yield* place({ ...order, orderNo }, lines, charges ?? []);
+          return orderNo;
+        }).pipe(sql.withTransaction, Effect.catchTag("SqlError", Effect.die));
+        return yield* orders.get(orderNo).pipe(Effect.orDie);
+      });
+
+      const addLines = Effect.fn("OrderEntry.addLines")(function* (input: AddSalesOrderLinesInput) {
+        yield* Effect.gen(function* () {
+          const order = yield* header(input.orderNo);
+          const key = String(input.orderNo);
+          if (!order) return yield* new NotFound({ entity: "SalesOrder", key });
+          if (order.status !== "open") {
+            return yield* new InvalidState({
+              entity: "SalesOrder",
+              key,
+              message: `order is ${order.status}`,
+            });
+          }
+          yield* place({ ...order, orderNo: input.orderNo }, input.lines, input.charges ?? []);
+        }).pipe(sql.withTransaction, Effect.catchTag("SqlError", Effect.die));
+        return yield* orders.get(input.orderNo).pipe(Effect.orDie);
+      });
+
+      return OrderEntry.of({ items, preview, enter, addLines });
+    }),
+  );
+}
