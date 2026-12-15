@@ -72,6 +72,43 @@ never be mistaken for an order number. Jobs created before the change keep their
 Migration `20261213000100_number_ranges.sql`; `SalesOrderRepo.insertLine`,
 `WorksOrderRepo.createStock`.
 
+## Order line amendments
+
+**OrderlineBOX** lets staff change an order line's quantity, price and due date on the sales
+order (`PCKt014a`). A new quantity takes the spec's break price unless one is typed, but the
+works order keeps its quantity and the line keeps its cost price, and nothing records what the
+line was before.
+
+**RL One** treats a change to a line's quantity or due date as an amendment with options
+(`amendOrderLine`, the order screen's "Amend quantity, date or price…"):
+
+- The works order's quantity changes to the new line quantity, and its due date moves with the
+  line's, each unless staff untick it. A job that has started (any booking, receipt to stock or
+  material issued) keeps its quantity: the amendment is refused until staff leave the job
+  quantity alone, and production changes the job if it must. A started job's due date still
+  moves. A board PO raised for the job is flagged, not changed.
+- The price is kept, re-priced at the new quantity (the spec's quoted break at or below it,
+  else the customer's price list; never for a lot price), or typed in. The customer's price
+  list never changes (go-live questionnaire Q3). A re-priced line takes the break or band as
+  it stood on the order date and keeps the price increase it carries, so it can still be
+  rolled back ("Price increases can be undone, and take effect on their date"); a typed price
+  is the line's own.
+- The cost price follows the new quantity, from the spec's break at or below it (the smallest
+  break when the quantity is below them all); with no costed break it stays as it was.
+- The quantity cannot go below what has shipped or what its call-off schedule calls off;
+  coming down to the despatched quantity closes the line.
+- Each amendment is kept on the order (who, when, quantity, due date, price and cost before and
+  after, the price choice, what the job did, and a reason). The plain line edit
+  (`updateOrderLine`) records its quantity, date and price changes the same way and moves the
+  job only when it has not started.
+
+Why: the owner asked that a quantity or due date change carries to the job quantity and the
+cost price, with "options to adjust the job quantity and decide if price changes or not"
+(go-live questionnaire S2). Refusing to resize a started job keeps issued board and booked
+output matching the job they were made for. Migration
+`20261220900000_order_line_amendments.sql`; `OrderLineAmendments`,
+`JobFactory.progressOfLine` and `JobFactory.follow`.
+
 ## Routing holds machine steps only
 
 **OrderlineBOX** brackets every job's routing with two pseudo machines: ISM (issue material)

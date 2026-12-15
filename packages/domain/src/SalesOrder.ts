@@ -147,6 +147,83 @@ export class SalesOrderSummary extends Schema.Class<SalesOrderSummary>("SalesOrd
   createdAt: Schema.Date,
 }) {}
 
+/**
+ * What an amendment did to the line's price: `keep` left it, `reprice` took it from the
+ * spec's quantity breaks (else the customer's price bands) at the new quantity, `set` is a
+ * price staff typed. The customer's price list never changes (go-live questionnaire Q3).
+ */
+export const AmendPriceOption = Schema.Literals(["keep", "reprice", "set"]);
+export type AmendPriceOption = typeof AmendPriceOption.Type;
+
+/** Where a re-priced line's price came from. */
+export const RepriceSource = Schema.Literals(["spec_break", "customer_price"]);
+export type RepriceSource = typeof RepriceSource.Type;
+
+/**
+ * One change to an order line's quantity, due date or price: who made it, the values before
+ * and after, the options chosen and what happened to the line's works order.
+ */
+export class SalesOrderLineAmendment extends Schema.Class<SalesOrderLineAmendment>(
+  "SalesOrderLineAmendment",
+)({
+  id: RowId,
+  lineId: RowId,
+  lineNo: Schema.Int,
+  amendedAt: Schema.Date,
+  /** Their name, else email; null for changes made by an import. */
+  amendedBy: Schema.NullOr(Schema.String),
+  oldQuantity: Schema.Number,
+  newQuantity: Schema.Number,
+  oldDueOn: IsoDate,
+  newDueOn: IsoDate,
+  oldPrice: Schema.Number,
+  newPrice: Schema.Number,
+  priceUnitCode: Code,
+  priceOption: AmendPriceOption,
+  oldCostPrice: Schema.Number,
+  newCostPrice: Schema.Number,
+  /** The line's works order at the time, if it had one. */
+  worksOrderNo: Schema.NullOr(Schema.Int),
+  /** The job's quantity before and after; both null when the job quantity did not change. */
+  jobQuantityFrom: Schema.NullOr(Schema.Number),
+  jobQuantityTo: Schema.NullOr(Schema.Number),
+  /** The job's due date before and after; both null when it did not move. */
+  jobDueFrom: Schema.NullOr(IsoDate),
+  jobDueTo: Schema.NullOr(IsoDate),
+  note: Schema.String,
+}) {}
+
+/**
+ * What amending a line to a new quantity or due date would do, before staff choose: the
+ * price it would re-price to, the cost price it takes, and whether its job can follow.
+ */
+export class OrderLineAmendmentPreview extends Schema.Class<OrderLineAmendmentPreview>(
+  "OrderLineAmendmentPreview",
+)({
+  lineId: RowId,
+  quantity: Schema.Number,
+  dueOn: IsoDate,
+  price: Schema.Number,
+  priceUnitCode: Code,
+  /** The price at the new quantity; null when nothing prices it (see `repriceNote`). */
+  repricedPrice: Schema.NullOr(Schema.Number),
+  repriceSource: Schema.NullOr(RepriceSource),
+  repriceNote: Schema.String,
+  costPrice: Schema.Number,
+  /** The cost per each at the new quantity, from the spec's quantity breaks. */
+  newCostPrice: Schema.Number,
+  worksOrderNo: Schema.NullOr(Schema.Int),
+  jobStatus: Schema.NullOr(Schema.String),
+  jobQuantity: Schema.NullOr(Schema.Number),
+  jobDueOn: Schema.NullOr(IsoDate),
+  /** The job's quantity can change: it is open with no bookings, receipts or material issued. */
+  jobQuantityCanFollow: Schema.Boolean,
+  /** The job's due date can move: it is open or in progress. */
+  jobDueCanFollow: Schema.Boolean,
+  /** Why the job cannot follow, or what to check if it does (a board PO raised for it). */
+  jobNotes: Schema.Array(Schema.String),
+}) {}
+
 export class SalesOrder extends Schema.Class<SalesOrder>("SalesOrder")({
   orderNo: Schema.Int,
   customerCode: AccountCode,
@@ -166,6 +243,8 @@ export class SalesOrder extends Schema.Class<SalesOrder>("SalesOrder")({
   ackSentBy: Schema.NullOr(Schema.String),
   lines: Schema.Array(SalesOrderLine),
   charges: Schema.Array(SalesOrderCharge),
+  /** Quantity, due date and price changes to the lines, newest first. */
+  amendments: Schema.Array(SalesOrderLineAmendment),
 }) {}
 
 /** The result of adding a line: the whole order and the new line. */
@@ -352,6 +431,39 @@ export const RollBackOrderLinePricesInput = Schema.Struct({
 });
 export type RollBackOrderLinePricesInput = typeof RollBackOrderLinePricesInput.Type;
 
+export const PreviewOrderLineAmendmentInput = Schema.Struct({
+  lineId: RowId,
+  /** Defaults to the line's quantity. */
+  quantity: Schema.optionalKey(Positive),
+  /** Defaults to the line's due date. */
+  dueOn: Schema.optionalKey(IsoDate),
+});
+export type PreviewOrderLineAmendmentInput = typeof PreviewOrderLineAmendmentInput.Type;
+
+/**
+ * Amends an open line's quantity, due date or price, with the options staff chose (go-live
+ * questionnaire S2). The cost price always follows the new quantity. Recorded on the line's
+ * history.
+ */
+export const AmendOrderLineInput = Schema.Struct({
+  lineId: RowId,
+  /** Not below the despatched quantity; down to it closes the line. */
+  quantity: Schema.optionalKey(Positive),
+  dueOn: Schema.optionalKey(IsoDate),
+  /**
+   * Change the works order's quantity to the new line quantity (default true). Refused when
+   * the job has bookings, receipts or material issued: untick it to leave the job as it is.
+   */
+  adjustJobQuantity: Schema.optionalKey(Schema.Boolean),
+  /** Move the works order's due date with the line's (default true). */
+  moveJobDue: Schema.optionalKey(Schema.Boolean),
+  /** Default `keep`. `set` needs `price`. */
+  priceOption: Schema.optionalKey(AmendPriceOption),
+  price: Schema.optionalKey(NonNegative),
+  note: Schema.optionalKey(Schema.String),
+});
+export type AmendOrderLineInput = typeof AmendOrderLineInput.Type;
+
 export const SalesOrderChargeInput = Schema.Struct({
   description: Schema.NonEmptyString,
   value: Schema.Number,
@@ -410,6 +522,16 @@ export class SalesOrderRpcs extends RpcGroup.make(
   Rpc.make("updateOrderLine", {
     payload: UpdateOrderLineInput,
     success: SalesOrderLine,
+    error: Schema.Union([NotFound, InvalidState, ValidationFailed]),
+  }),
+  Rpc.make("previewOrderLineAmendment", {
+    payload: PreviewOrderLineAmendmentInput,
+    success: OrderLineAmendmentPreview,
+    error: Schema.Union([NotFound, InvalidState]),
+  }),
+  Rpc.make("amendOrderLine", {
+    payload: AmendOrderLineInput,
+    success: SalesOrder,
     error: Schema.Union([NotFound, InvalidState, ValidationFailed]),
   }),
   Rpc.make("cancelOrderLine", {

@@ -143,7 +143,9 @@ Old programs: `PCKt001eb`, `PCKt014`/`PCKt014a`/`PCKt014x`, `PCKp033`, `PCKt030`
 | `createOrderFromSpec` | Turn a quote into an order line in one transaction: new or existing order, line priced from the spec break or customer price as they stood on the order date, refused below the break's minimum order value unless accepted, part and customer price created on the first order, works order number order x 100 + line with the spec route (sales + works / works only), spec set live, credit check (on stop refuses). |
 | `addOrderLine` | Repeat order of an existing part, priced from the customer's price bands; works order optional. |
 | `updateSalesOrder` | Customer PO, delivery address, special instructions. |
-| `updateOrderLine` | Quantity, price, dates, customer PO; quantity and due date flow to an unstarted works order. |
+| `updateOrderLine` | Quantity, price, dates, customer PO; quantity and due date flow to an unstarted works order. Quantity, due date and price changes are recorded as amendments. |
+| `previewOrderLineAmendment` | What amending a line to a new quantity or due date would do: the re-priced price, the new cost price, and whether its works order can follow. |
+| `amendOrderLine` | Amend a line's quantity, due date or price with options: whether the job's quantity and due date follow, and whether the price is kept, re-priced or typed. The cost price follows; the change is kept on the line's history. |
 | `cancelOrderLine` | Cancel a line with nothing despatched; cancels its unstarted works order. |
 | `setOrderCharges` | Extra charges (tooling, pallets, carriage), one-off or recurring. |
 | `rollBackOrderLinePrices` | Put open lines back to their price before the customer increase they carry, with a reason (an exception after the increase took effect). |

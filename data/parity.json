@@ -1344,7 +1344,9 @@
         "orderBookSummary",
         "rollBackOrderLinePrices",
         "listCallOffs",
-        "setCallOffs"
+        "setCallOffs",
+        "previewOrderLineAmendment",
+        "amendOrderLine"
       ],
       "screens": [
         "apps/web/src/routes/_staff/orders/index.tsx",
@@ -1352,8 +1354,7 @@
         "apps/web/src/routes/_staff/orders/$orderNo_.acknowledgement.tsx"
       ],
       "gaps": [
-        "The order screen cannot create an order, edit its delivery address or special instructions, or add or change lines; it only changes the customer PO and cancels a line.",
-        "Changing a line's quantity does not re-price it from the spec break or the customer's price bands; only the cost price is recalculated.",
+        "The order screen cannot create an order, edit its delivery address or special instructions, add a line, or change a line's PO, description or delivery reference; it changes the customer PO, amends a line's quantity, due date and price, and cancels a line.",
         "Order lines have no Exact Qty?, Disposable Pallets? or V on Flats? flag.",
         "cancelOrderLine does not check for, or deal with, a board PO raised against the line's works order.",
         "The credit limit is not checked when an order is entered (CheckCreditLimit warns with ignorecreditcheck=W); only on-stop accounts are refused (left for later)."
@@ -1362,9 +1363,10 @@
         "apps/e2e/tests/orders.spec.ts",
         "apps/e2e/tests/order-acknowledgement.spec.ts",
         "apps/e2e/tests/price-increases.spec.ts",
-        "apps/e2e/tests/call-offs.spec.ts"
+        "apps/e2e/tests/call-offs.spec.ts",
+        "apps/e2e/tests/order-lines.spec.ts"
       ],
-      "notes": "Changing a line's price never changes the customer's price bands or the spec's breaks, where OrderlineBOX asks 'Update Customer Special Price?' (go-live questionnaire Q3, 2026-12-14). A line priced at a customer increase can be rolled back to the pre-increase price, with who, when and why shown on the line (go-live questionnaire Q7, 2026-12-14). Call-off delivery schedules (PCKt001es: dated instalments per line) were brought into phase 1 by the go-live questionnaire (S6, 2026-12-14): the order page's Call-off schedules panel; docs/sales.md has the rules."
+      "notes": "Changing a line's price never changes the customer's price bands or the spec's breaks, where OrderlineBOX asks 'Update Customer Special Price?' (go-live questionnaire Q3, 2026-12-14). A line priced at a customer increase can be rolled back to the pre-increase price, with who, when and why shown on the line (go-live questionnaire Q7, 2026-12-14). Call-off delivery schedules (PCKt001es: dated instalments per line) were brought into phase 1 by the go-live questionnaire (S6, 2026-12-14): the order page's Call-off schedules panel; docs/sales.md has the rules. One order holds many lines, each with its own job, due date, despatches and invoices (go-live questionnaire S1, 2026-12-14). Amending a line's quantity or due date lets staff choose whether the job's quantity and due date follow and whether the price is kept, re-priced or typed; the cost price follows the quantity and each change is kept on the line's history (go-live questionnaire S2, 2026-12-14; docs/orderline-departures.md, \"Order line amendments\")."
     },
     "PCKt018": {
       "area": "purchasing",
@@ -1427,7 +1429,8 @@
       "e2e": [
         "apps/e2e/tests/despatch.spec.ts",
         "apps/e2e/tests/despatch-note.spec.ts",
-        "apps/e2e/tests/call-offs.spec.ts"
+        "apps/e2e/tests/call-offs.spec.ts",
+        "apps/e2e/tests/order-lines.spec.ts"
       ]
     },
     "PCKt009": {

@@ -5,6 +5,7 @@ import type {
   InvoiceSummary,
   SalesOrder,
   SalesOrderLine,
+  SalesOrderLineAmendment,
 } from "@rl-one/domain";
 import { ClientOnly, createFileRoute, Link } from "@tanstack/react-router";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
@@ -12,6 +13,7 @@ import {
   ArrowLeftIcon,
   FileCheckIcon,
   FileTextIcon,
+  HistoryIcon,
   MoreHorizontalIcon,
   PencilIcon,
   ReceiptTextIcon,
@@ -33,6 +35,7 @@ import {
 import { CashAccountBadge } from "@/components/customers/customer-meta";
 import { DataTable, DataTableColumnHeader, useDataTable } from "@/components/data-table/data-table";
 import { createDataTableColumns } from "@/components/data-table/features";
+import { AmendLineDialog, unitPrice } from "@/components/orders/amend-line-dialog";
 import { CallOffsPanel } from "@/components/orders/call-offs-panel";
 import { CancelLineDialog } from "@/components/orders/cancel-line-dialog";
 import { EditPoDialog } from "@/components/orders/edit-po-dialog";
@@ -57,6 +60,7 @@ import {
   formatDue,
   formatInteger,
   formatMoney,
+  price as formatPriceText,
   todayIso,
 } from "@/lib/format";
 import { cn } from "@/lib/utils";
@@ -218,6 +222,7 @@ function OrderDetail({ order }: { readonly order: SalesOrder }) {
       </div>
 
       <LinesPanel lines={order.lines} />
+      {order.amendments.length > 0 && <AmendmentsPanel amendments={order.amendments} />}
 
       <CallOffsPanel order={order} />
 
@@ -486,6 +491,8 @@ function LineActions({ line }: { readonly line: SalesOrderLine }) {
   const canCancel = line.status === "open" && line.despatchedQty === 0;
   const canRollBack =
     line.status === "open" && line.priceIncreaseId !== null && line.preIncreasePrice !== null;
+  const [amending, setAmending] = useState(false);
+  const canAmend = line.status === "open";
   return (
     <>
       <DropdownMenu>
@@ -508,6 +515,10 @@ function LineActions({ line }: { readonly line: SalesOrderLine }) {
               </Link>
             </DropdownMenuItem>
           )}
+          <DropdownMenuItem disabled={!canAmend} onSelect={() => setAmending(true)}>
+            <PencilIcon />
+            Amend quantity, date or price…
+          </DropdownMenuItem>
           {canRollBack && (
             <DropdownMenuItem onSelect={() => setRollingBack(true)}>
               <Undo2Icon />
@@ -529,10 +540,84 @@ function LineActions({ line }: { readonly line: SalesOrderLine }) {
         </DropdownMenuContent>
       </DropdownMenu>
       {canCancel && <CancelLineDialog line={line} open={confirming} onOpenChange={setConfirming} />}
+      {canAmend && <AmendLineDialog line={line} open={amending} onOpenChange={setAmending} />}
       {canRollBack && (
         <RollBackDialog lines={[line]} open={rollingBack} onOpenChange={setRollingBack} />
       )}
     </>
+  );
+}
+
+/* ------------------------------------------------------------------------------------------ */
+/* Line history                                                                               */
+/* ------------------------------------------------------------------------------------------ */
+
+const priceOptionLabel = { keep: "price kept", reprice: "re-priced", set: "new price" } as const;
+
+/** Every quantity, due date and price change to the lines, newest first. */
+function AmendmentsPanel({
+  amendments,
+}: {
+  readonly amendments: ReadonlyArray<SalesOrderLineAmendment>;
+}) {
+  return (
+    <Panel title="Line changes" description="Quantity, due date and price amendments, newest first">
+      <ul className="divide-border/70 -my-2 divide-y" aria-label="Line changes">
+        {amendments.map((a) => (
+          <AmendmentRow key={a.id} amendment={a} />
+        ))}
+      </ul>
+    </Panel>
+  );
+}
+
+function AmendmentRow({ amendment: a }: { readonly amendment: SalesOrderLineAmendment }) {
+  const changes: Array<string> = [];
+  if (a.oldQuantity !== a.newQuantity) {
+    changes.push(`Qty ${formatInteger(a.oldQuantity)} → ${formatInteger(a.newQuantity)}`);
+  }
+  if (a.oldDueOn !== a.newDueOn) {
+    changes.push(`Due ${formatDate(a.oldDueOn)} → ${formatDate(a.newDueOn)}`);
+  }
+  changes.push(
+    a.oldPrice !== a.newPrice
+      ? `Price ${unitPrice(a.oldPrice, a.priceUnitCode)} → ${unitPrice(a.newPrice, a.priceUnitCode)} (${priceOptionLabel[a.priceOption]})`
+      : `Price kept at ${unitPrice(a.newPrice, a.priceUnitCode)}`,
+  );
+  const job: Array<string> = [];
+  if (a.jobQuantityFrom !== null && a.jobQuantityTo !== null) {
+    job.push(`qty ${formatInteger(a.jobQuantityFrom)} → ${formatInteger(a.jobQuantityTo)}`);
+  }
+  if (a.jobDueFrom !== null && a.jobDueTo !== null) {
+    job.push(`due ${formatDate(a.jobDueFrom)} → ${formatDate(a.jobDueTo)}`);
+  }
+  const details: Array<string> = [];
+  if (a.worksOrderNo !== null) {
+    details.push(
+      job.length > 0
+        ? `Works order ${a.worksOrderNo} ${job.join(", ")}`
+        : `Works order ${a.worksOrderNo} left as it was`,
+    );
+  }
+  if (a.oldCostPrice !== a.newCostPrice) {
+    details.push(`Cost $${formatPriceText(a.oldCostPrice)} → $${formatPriceText(a.newCostPrice)}`);
+  }
+  details.push(`${dateTime(a.amendedAt)}${a.amendedBy ? ` by ${a.amendedBy}` : ""}`);
+  return (
+    <li className="flex gap-4 py-2.5 text-sm">
+      <div className="bg-muted text-muted-foreground flex size-8 shrink-0 items-center justify-center rounded-md">
+        <HistoryIcon className="size-4" />
+      </div>
+      <div className="min-w-0 flex-1">
+        <div>
+          <span className="font-medium">Line {a.lineNo}</span>
+          <span className="text-muted-foreground"> · </span>
+          {changes.join(" · ")}
+        </div>
+        <div className="text-muted-foreground mt-0.5 text-xs">{details.join(" · ")}</div>
+        {a.note && <div className="text-muted-foreground mt-0.5 text-xs italic">{a.note}</div>}
+      </div>
+    </li>
   );
 }
 
