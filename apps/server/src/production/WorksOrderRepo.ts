@@ -32,6 +32,7 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
+import { IMPORT_USER } from "../orderline-import/Run.ts";
 import { actorId } from "../shared/Actor.ts";
 import { decodeJsonRows, jsonRows } from "../shared/JsonRows.ts";
 import { References } from "../shared/References.ts";
@@ -39,12 +40,13 @@ import { Sequences } from "../shared/Sequences.ts";
 import { StockLedger } from "../shared/StockLedger.ts";
 import { daysBetween, ProductionCalendar } from "./Calendar.ts";
 import { JobFactory } from "./JobFactory.ts";
-import { completeJob } from "./jobCompletion.ts";
+import { completeJob, reopenJob } from "./jobCompletion.ts";
 import { freeHeldComponents } from "./kitLeftovers.ts";
 import { IN_HOUSE, OUTWORK_COST, OUTWORK_PO_NOS } from "./outworkSql.ts";
 import {
   BOARD_ISSUED,
   BOARD_JOB_COLUMNS,
+  BOARD_KINDS,
   BOOKING_COLUMNS,
   decodeOperations,
   decodeSummaries,
@@ -84,9 +86,29 @@ const ON_HAND_WHERE = `pl.part_id = w.part_id AND pl.quantity > 0
            AND EXISTS (SELECT 1 FROM job_receipts r
                        WHERE r.id = pl.source_job_receipt_id AND r.wo_no = w.wo_no)))`;
 
+/**
+ * Pallets of board or roll still held for job `w` (bought or received for it, or returned to
+ * its pallet): what completing it by hand frees.
+ */
+const HELD_BOARD = `(SELECT pl.* FROM pallets pl JOIN parts bp ON bp.id = pl.part_id
+  WHERE pl.works_order_no = w.wo_no AND pl.quantity > 0 AND bp.kind IN ${BOARD_KINDS})`;
+
 /** Finished stock on job `w`'s pallets. */
 const ON_HAND_QTY = `
   coalesce((SELECT sum(pl.quantity) FROM pallets pl WHERE ${ON_HAND_WHERE}), 0)`;
+
+/**
+ * Nothing was booked on job `w`: no production or time, no outwork back, no finished stock
+ * booked or held for it. Not said of a job brought over from OrderlineBOX, whose work was
+ * done there.
+ */
+const NOTHING_BOOKED = `(w.created_by IS DISTINCT FROM '${IMPORT_USER.id}'
+  AND NOT EXISTS (SELECT 1 FROM job_operations o
+                  WHERE o.wo_no = w.wo_no
+                    AND (o.booked_qty <> 0 OR o.scrapped_qty <> 0
+                         OR o.setup_hours + o.run_hours + o.down_hours <> 0))
+  AND NOT EXISTS (SELECT 1 FROM job_receipts r WHERE r.wo_no = w.wo_no)
+  AND ${ON_HAND_QTY} <= 0)`;
 
 /**
  * What order line `l` still has to despatch, its unshipped call-offs included (a schedule is
@@ -137,12 +159,16 @@ const DETAIL_LISTS = `
   ${LINE_OUTSTANDING}::float8 AS "orderLineOutstandingQty",
   (CASE WHEN l.id IS NULL THEN 0
         ELSE greatest(${ON_HAND_QTY} - ${LINE_OUTSTANDING}, 0) END)::float8 AS "leftoverQty",
+  w.completion_reason AS "completionReason",
+  ${NOTHING_BOOKED} AS "nothingBooked",
+  coalesce((SELECT sum(pl.quantity) FROM ${HELD_BOARD} pl), 0)::float8 AS "heldBoardQty",
   json_build_object(
     'material', round(coalesce((SELECT sum(i.quantity * i.unit_cost) FROM material_issues i
                                 WHERE i.wo_no = w.wo_no), 0), 2)::float8,
     'labour', round(${LABOUR_COST}, 2)::float8,
     'outwork', round(${OUTWORK_COST}, 2)::float8) AS costs`;
 const decodeSchedule = Schema.decodeUnknownEffect(MachineSchedule);
+const decodeIds = Schema.decodeUnknownEffect(Schema.Array(Schema.Struct({ id: Schema.Int })));
 const decodeUnplanned = Schema.decodeUnknownEffect(Schema.Array(UnplannedOperation));
 
 const JobRow = Schema.Struct({
@@ -227,6 +253,13 @@ const OnHandPallet = Schema.Struct({
 });
 const decodeOnHand = Schema.decodeUnknownEffect(Schema.Array(OnHandPallet));
 
+/** What completing a job by hand checks: its board, and whether anything was booked. */
+const CompletionCheckRow = Schema.Struct({
+  boardMissing: Schema.Boolean,
+  nothingBooked: Schema.Boolean,
+});
+const decodeCompletionChecks = Schema.decodeUnknownEffect(Schema.Array(CompletionCheckRow));
+
 const OrderLineLockRow = Schema.Struct({ status: Schema.String, outstanding: Schema.Number });
 const decodeOrderLineLocks = Schema.decodeUnknownEffect(Schema.Array(OrderLineLockRow));
 
@@ -288,6 +321,7 @@ export class WorksOrderRepo extends Context.Service<
     readonly complete: (
       input: CompleteWorksOrderInput,
     ) => Effect.Effect<WorksOrder, NotFound | InvalidState | ValidationFailed, CurrentUser>;
+    readonly reopen: (woNo: number) => Effect.Effect<WorksOrder, NotFound | InvalidState>;
     readonly cancel: (woNo: number) => Effect.Effect<WorksOrder, NotFound | InvalidState>;
   }
 >()("rl-one/production/WorksOrderRepo") {
@@ -883,6 +917,27 @@ export class WorksOrderRepo extends Context.Service<
         }).pipe(Effect.orDie);
       });
 
+      /**
+       * Why completing job `woNo` by hand needs a reason: its spec names a board that was never
+       * issued, or nothing was booked on it (no production, no outwork back, no finished
+       * stock booked or held for it). A job brought over from OrderlineBOX had its work done
+       * there.
+       */
+      const completionProblems = Effect.fn("WorksOrderRepo.completionProblems")(function* (
+        woNo: number,
+      ) {
+        const [row] = yield* sql`
+          SELECT (${sql.literal(NEEDS_BOARD)} AND ${sql.literal(BOARD_ISSUED)} <= 0)
+                   AS "boardMissing",
+                 ${sql.literal(NOTHING_BOOKED)} AS "nothingBooked"
+          FROM works_orders w
+          JOIN parts p ON p.id = w.part_id
+          LEFT JOIN spec_versions v ON v.id = p.spec_version_id
+          WHERE w.wo_no = ${woNo}
+        `.pipe(Effect.flatMap(decodeCompletionChecks), Effect.orDie);
+        return row ?? { boardMissing: false, nothingBooked: false };
+      });
+
       const completeOperation = Effect.fn("WorksOrderRepo.completeOperation")(function* (
         input: CompleteOperationInput,
       ) {
@@ -897,6 +952,18 @@ export class WorksOrderRepo extends Context.Service<
               return yield* opState(op.id, "a kit job's steps are completed with assembleKits");
             }
             yield* requireNoTimer(sql, { woNo: op.woNo, operationId: op.id });
+            const completesJob = op.last && !op.isKit && op.jobStatus !== "complete";
+            if (completesJob) {
+              // Nothing can be made before the board is issued; a job completed without it
+              // cannot take it after, so that takes a reason on the job's Complete.
+              const { boardMissing } = yield* completionProblems(op.woNo);
+              if (boardMissing) {
+                return yield* opState(
+                  op.id,
+                  "the job's board has not been issued: issue it, or complete the job and say why",
+                );
+              }
+            }
             yield* sql`
               UPDATE job_operations SET completed_at = coalesce(completed_at, now())
               WHERE id = ${op.id}
@@ -907,7 +974,7 @@ export class WorksOrderRepo extends Context.Service<
             if (op.last && !op.isKit) yield* completeJob(sql, op.woNo);
           } else {
             if (op.jobStatus === "complete") {
-              return yield* opState(op.id, "the works order is complete");
+              return yield* opState(op.id, "the works order is complete: reopen it first");
             }
             yield* sql`UPDATE job_operations SET completed_at = NULL WHERE id = ${op.id}`;
           }
@@ -936,6 +1003,20 @@ export class WorksOrderRepo extends Context.Service<
           const job = yield* lockJob(woNo);
           if (job.status === "cancelled") yield* requireOpen(job);
           yield* requireNoTimer(sql, { woNo });
+          // A job completed before its board is issued, or with nothing booked, is usually a
+          // slip: ask why. Closing out a complete job asks nothing.
+          const problems: Array<string> = [];
+          if (job.status !== "complete") {
+            const check = yield* completionProblems(woNo);
+            if (check.boardMissing) problems.push("its board has not been issued");
+            if (check.nothingBooked) problems.push("nothing has been booked on it");
+          }
+          const reason = input.reason?.trim() ?? "";
+          if (problems.length > 0 && reason === "") {
+            return yield* new ValidationFailed({
+              message: `job ${woNo} cannot be completed yet: ${problems.join(" and ")}. Give a reason to complete it anyway`,
+            });
+          }
           // A stock job's stock is what it was for: it stays.
           const onHand =
             job.salesOrderLineId === null
@@ -1018,9 +1099,27 @@ export class WorksOrderRepo extends Context.Service<
             `;
           }
           yield* freeHeldComponents(sql, ledger, woNo);
-          if (job.status === "complete") return;
+          // Board left over goes back to free stock, for another job.
+          const heldBoard = yield* sql`
+            SELECT id FROM pallets
+            WHERE id IN (SELECT pl.id FROM works_orders w CROSS JOIN LATERAL ${sql.literal(HELD_BOARD)} pl
+                         WHERE w.wo_no = ${woNo})
+            ORDER BY id
+            FOR UPDATE
+          `.pipe(Effect.flatMap(decodeIds));
+          for (const pallet of heldBoard) {
+            yield* ledger.allocate(pallet.id, null, `WO ${woNo} board not used`).pipe(Effect.orDie);
+          }
+          if (job.status === "complete") {
+            // Closed out by hand: a correction no longer reopens it.
+            yield* sql`UPDATE works_orders SET auto_completed = false WHERE wo_no = ${woNo}`;
+            return;
+          }
           yield* sql`
-            UPDATE works_orders SET status = 'complete', completed_at = now() WHERE wo_no = ${woNo}
+            UPDATE works_orders
+            SET status = 'complete', completed_at = now(), auto_completed = false,
+                completion_reason = ${problems.length > 0 ? reason : ""}
+            WHERE wo_no = ${woNo}
           `;
           yield* sql`
             UPDATE job_operations SET completed_at = coalesce(completed_at, now())
@@ -1032,6 +1131,28 @@ export class WorksOrderRepo extends Context.Service<
           Effect.catchTag("SchemaError", Effect.die),
           Effect.catchTag("InsufficientStock", Effect.die),
         );
+        return yield* Effect.orDie(get(woNo));
+      });
+
+      /**
+       * Puts a complete job back to work (`reopenJob`). What its completion cleared stays:
+       * leftover stock written off or freed, board freed, the order line closed.
+       */
+      const reopen = Effect.fn("WorksOrderRepo.reopen")(function* (woNo: number) {
+        yield* Effect.gen(function* () {
+          const job = yield* lockJob(woNo);
+          if (job.status !== "complete") {
+            return yield* new InvalidState({
+              entity: "WorksOrder",
+              key: String(woNo),
+              message:
+                job.status === "cancelled"
+                  ? "works order is cancelled"
+                  : "works order is not complete",
+            });
+          }
+          yield* reopenJob(sql, woNo);
+        }).pipe(sql.withTransaction, Effect.catchTag("SqlError", Effect.die));
         return yield* Effect.orDie(get(woNo));
       });
 
@@ -1091,6 +1212,7 @@ export class WorksOrderRepo extends Context.Service<
         schedule,
         completeOperation,
         complete,
+        reopen,
         cancel,
       });
     }),

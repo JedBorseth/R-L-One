@@ -1,5 +1,11 @@
 import { useAtomSet, useAtomValue } from "@effect/atom-react";
-import type { JobCosts, JobOperation, WorksOrder } from "@rl-one/domain";
+import type {
+  JobCosts,
+  JobOperation,
+  MaterialIssue,
+  ProductionBooking,
+  WorksOrder,
+} from "@rl-one/domain";
 import { ClientOnly, createFileRoute, Link } from "@tanstack/react-router";
 import * as Cause from "effect/Cause";
 import * as Exit from "effect/Exit";
@@ -14,8 +20,10 @@ import {
   PackageCheckIcon,
   PackageIcon,
   PackageOpenIcon,
+  PencilIcon,
   PlusIcon,
   PrinterIcon,
+  RotateCcwIcon,
   SearchXIcon,
   TagIcon,
   TriangleAlertIcon,
@@ -29,7 +37,11 @@ import { OutworkPanel } from "@/components/outwork/outwork-panel";
 import { RaiseOutworkDialog } from "@/components/outwork/raise-outwork-dialog";
 import { BookProductionDialog, isBookable } from "@/components/production/book-production-dialog";
 import { BookToStockDialog } from "@/components/production/book-to-stock-dialog";
-import { CompleteJobDialog, needsCloseOut } from "@/components/production/complete-job-dialog";
+import {
+  CompleteJobDialog,
+  needsCloseOut,
+  shippedInFull,
+} from "@/components/production/complete-job-dialog";
 import { IssueMaterialDialog } from "@/components/production/issue-material-dialog";
 import {
   BookingsTable,
@@ -39,6 +51,12 @@ import {
   PalletsTable,
   ReceiptsTable,
 } from "@/components/production/job-detail-tables";
+import {
+  EditBookingDialog,
+  EditJobDialog,
+  ReopenJobDialog,
+  ReturnIssueDialog,
+} from "@/components/production/job-lifecycle-dialogs";
 import { OperationRoute } from "@/components/production/operation-route";
 import {
   AddOperationDialog,
@@ -61,6 +79,7 @@ import { formatDate, formatInteger, formatMoney } from "@/lib/format";
 import { kitProgressQuery } from "@/rpc/kits";
 import { outworkQuery } from "@/rpc/outwork";
 import {
+  completeOperationAtom,
   markJobSheetPrintedAtom,
   productionKey,
   updateJobOperationAtom,
@@ -130,6 +149,10 @@ function JobDetail({ job }: { readonly job: WorksOrder }) {
   const [stockOpen, setStockOpen] = useState(false);
   const [issueOpen, setIssueOpen] = useState(false);
   const [completeOpen, setCompleteOpen] = useState(false);
+  const [reopenOpen, setReopenOpen] = useState(false);
+  const [editOpen, setEditOpen] = useState(false);
+  const [editingBooking, setEditingBooking] = useState<ProductionBooking | null>(null);
+  const [returningIssue, setReturningIssue] = useState<MaterialIssue | null>(null);
   const [assembleOpen, setAssembleOpen] = useState(false);
   const kitResult = useAtomValue(kitProgressQuery(job.woNo));
   const kit = AsyncResult.isSuccess(kitResult) ? kitResult.value : null;
@@ -147,6 +170,7 @@ function JobDetail({ job }: { readonly job: WorksOrder }) {
   const bought = outwork.find((i) => i.kind === "whole_item");
   const [sendingOutside, setSendingOutside] = useState<JobOperation | null>(null);
   const updateOperation = useAtomSet(updateJobOperationAtom, { mode: "promiseExit" });
+  const completeOperation = useAtomSet(completeOperationAtom, { mode: "promiseExit" });
   const outstanding = isOutstanding(job.status);
   const boardMissing = outstanding && job.needsBoard && job.boardIssuedQty <= 0;
   // A kit job's steps are booked by assembling it; wait until we know the job is not one.
@@ -167,6 +191,12 @@ function JobDetail({ job }: { readonly job: WorksOrder }) {
         !(job.needsBoard && job.boardIssuedQty <= 0));
   const canAddStep = canCall("addJobOperation") && isRouteEditable(job);
   const canComplete = canCall("completeWorksOrder") && (outstanding || needsCloseOut(job));
+  const canReopen = canCall("reopenWorksOrder") && job.status === "complete";
+  const canEditJob = canCall("updateWorksOrder") && outstanding;
+  // A kit job's steps are done by assembling it.
+  const canTickSteps =
+    canCall("completeOperation") && outstanding && !AsyncResult.isInitial(kitResult) && !isKitJob;
+  const lastSeq = Math.max(...job.operations.map((o) => o.seq));
   // Leftover costs are zero for staff without costs.view; they see no amount.
   const showCosts = can("costs.view");
   const wasteCost = job.leftovers
@@ -185,6 +215,24 @@ function JobDetail({ job }: { readonly job: WorksOrder }) {
     });
     if (Exit.isSuccess(exit)) toast.success(`Step ${op.seq} is back on ${op.machineCode}`);
     else toast.error("Couldn't change the step", { description: describeFailure(exit) });
+  };
+
+  /** Ticks a step done, or back. The last step completes the job, so it goes through Complete. */
+  const onToggleStep = async (op: JobOperation) => {
+    const complete = op.completedAt === null;
+    if (complete && op.seq === lastSeq) {
+      setCompleteOpen(true);
+      return;
+    }
+    const exit = await completeOperation({
+      payload: { operationId: op.id, complete },
+      reactivityKeys: [productionKey],
+    });
+    if (Exit.isSuccess(exit)) {
+      toast.success(complete ? `Step ${op.seq} complete` : `Step ${op.seq} reopened`);
+    } else {
+      toast.error("Couldn't change the step", { description: describeFailure(exit) });
+    }
   };
 
   const onMarkPrinted = async () => {
@@ -258,10 +306,22 @@ function JobDetail({ job }: { readonly job: WorksOrder }) {
                 Book production
               </Button>
             )}
+            {canEditJob && (
+              <Button variant="outline" onClick={() => setEditOpen(true)}>
+                <PencilIcon />
+                Edit job
+              </Button>
+            )}
             {canComplete && (
               <Button variant="outline" onClick={() => setCompleteOpen(true)}>
                 <CircleCheckIcon />
                 {outstanding ? "Complete job" : "Close out"}
+              </Button>
+            )}
+            {canReopen && (
+              <Button variant="outline" onClick={() => setReopenOpen(true)}>
+                <RotateCcwIcon />
+                Reopen job
               </Button>
             )}
           </>
@@ -298,6 +358,34 @@ function JobDetail({ job }: { readonly job: WorksOrder }) {
               Issue material
             </Button>
           )}
+        </div>
+      )}
+      {shippedInFull(job) && (
+        <div
+          role="status"
+          className="bg-info-soft text-info-ink flex flex-wrap items-center gap-3 rounded-xl px-4 py-3 text-sm"
+        >
+          <TruckIcon className="size-4 shrink-0" />
+          <span className="flex-1">
+            Order line {job.orderNo}/{job.lineNo} has shipped in full, but the job is still open.
+            Complete it so it leaves Production and Planning.
+          </span>
+          {canComplete && (
+            <Button size="sm" variant="outline" onClick={() => setCompleteOpen(true)}>
+              Complete job
+            </Button>
+          )}
+        </div>
+      )}
+      {job.status === "complete" && job.completionReason && (
+        <div
+          role="status"
+          className="bg-muted text-muted-foreground flex flex-wrap items-center gap-3 rounded-xl px-4 py-3 text-sm"
+        >
+          <CircleCheckIcon className="size-4 shrink-0" />
+          <span className="flex-1">
+            Completed with its board not issued or nothing booked: “{job.completionReason}”
+          </span>
         </div>
       )}
       {needsCloseOut(job) && (
@@ -352,6 +440,7 @@ function JobDetail({ job }: { readonly job: WorksOrder }) {
             onRemove={setRemoving}
             onSendOutside={setSendingOutside}
             onBringInHouse={onBringInHouse}
+            onToggleComplete={canTickSteps ? onToggleStep : undefined}
             outwork={outwork}
           />
         </Panel>
@@ -387,7 +476,14 @@ function JobDetail({ job }: { readonly job: WorksOrder }) {
         contentClassName={job.bookings.length ? "" : "pt-0"}
       >
         {job.bookings.length > 0 ? (
-          <BookingsTable rows={job.bookings} />
+          <BookingsTable
+            rows={job.bookings}
+            onEdit={
+              canCall("correctBooking") && job.status !== "cancelled"
+                ? setEditingBooking
+                : undefined
+            }
+          />
         ) : (
           <EmptyMessage
             icon={ClipboardListIcon}
@@ -412,7 +508,10 @@ function JobDetail({ job }: { readonly job: WorksOrder }) {
           description="Board and materials taken from stock for the job"
         >
           {job.materialIssues.length > 0 ? (
-            <MaterialIssuesTable rows={job.materialIssues} />
+            <MaterialIssuesTable
+              rows={job.materialIssues}
+              onReturn={canCall("reverseMaterialIssue") ? setReturningIssue : undefined}
+            />
           ) : (
             <EmptyMessage icon={FileTextIcon} title="No material issued" />
           )}
@@ -469,6 +568,18 @@ function JobDetail({ job }: { readonly job: WorksOrder }) {
       <BookToStockDialog job={job} open={stockOpen} onOpenChange={setStockOpen} />
       <IssueMaterialDialog job={job} open={issueOpen} onOpenChange={setIssueOpen} />
       <CompleteJobDialog job={job} open={completeOpen} onOpenChange={setCompleteOpen} />
+      <ReopenJobDialog job={job} open={reopenOpen} onOpenChange={setReopenOpen} />
+      <EditJobDialog job={job} open={editOpen} onOpenChange={setEditOpen} />
+      <EditBookingDialog
+        job={job}
+        booking={editingBooking}
+        onOpenChange={(open) => !open && setEditingBooking(null)}
+      />
+      <ReturnIssueDialog
+        job={job}
+        issue={returningIssue}
+        onOpenChange={(open) => !open && setReturningIssue(null)}
+      />
       {isKitJob && kit !== null && (
         <AssembleKitsDialog kit={kit} open={assembleOpen} onOpenChange={setAssembleOpen} />
       )}
