@@ -987,7 +987,8 @@ export class ProductionRpcs extends RpcGroup.make(
   /**
    * Book good, scrap and time against an operation. Refused until board is issued to a job
    * whose spec names one, and on a step done outside; booking the last operation complete
-   * completes the job. Hand work is booked by crew (`crewSize`), without hours.
+   * completes the job. Hand work is booked by crew (`crewSize`), without hours. A kit job's
+   * steps are booked with `assembleKits` instead.
    */
   Rpc.make("bookProduction", {
     payload: BookProductionInput,
@@ -1005,7 +1006,8 @@ export class ProductionRpcs extends RpcGroup.make(
   }),
   /**
    * Put finished goods from a job into stock, on pallets allocated to the job. Allowed on a
-   * complete job: booking its last operation completes it before the stock comes off.
+   * complete job: booking its last operation completes it before the stock comes off. Refused
+   * until board is issued to a job whose spec names one, and on a kit job (`assembleKits`).
    */
   Rpc.make("bookToStock", {
     payload: BookToStockInput,

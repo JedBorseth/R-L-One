@@ -305,6 +305,27 @@ layer(testLayer(Layer.mergeAll(ProductionHandlers, ReferenceHandlers)))("booking
     }),
   );
 
+  it.effect("books no finished stock until board is issued either", () =>
+    Effect.gen(function* () {
+      const { client, woNo, board } = yield* newJob({ board: true });
+      const early = yield* client.bookToStock({ woNo, quantity: 100 }).pipe(Effect.flip);
+      expect(early._tag).toBe("InvalidState");
+      expect((yield* client.getWorksOrder({ woNo })).receipts).toEqual([]);
+
+      yield* client.issueMaterial({
+        woNo,
+        palletId: yield* boardPallet(board.partId),
+        quantity: 100,
+      });
+      const receipt = yield* client.bookToStock({ woNo, quantity: 100 });
+      expect(receipt.quantity).toBe(100);
+
+      // A spec that names no board has none to wait for.
+      const labour = yield* newJob();
+      yield* labour.client.bookToStock({ woNo: labour.woNo, quantity: 100 });
+    }),
+  );
+
   it.effect("records damaged and short sheets and a substitute board on issue", () =>
     Effect.gen(function* () {
       const { client, woNo, board } = yield* newJob({ board: true });

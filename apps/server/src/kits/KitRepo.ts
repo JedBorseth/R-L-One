@@ -23,6 +23,7 @@ import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 import { COSTED_BREAKS } from "../production/KitJobs.ts";
 import { componentsFor, costEachAt, labourEach, round4 } from "../production/kitCosting.ts";
+import { freeLeftoverComponents } from "../production/kitLeftovers.ts";
 import {
   HELD_QTY,
   ON_ORDER_QTY,
@@ -119,6 +120,8 @@ const LockedKit = Schema.Struct({
   partId: Schema.Int,
   status: Schema.String,
   quantity: Schema.Number,
+  /** Kits assembled before this call. */
+  assembledQty: Schema.Number,
   isKit: Schema.Boolean,
 });
 const decodeLockedKits = Schema.decodeUnknownEffect(Schema.Array(LockedKit));
@@ -547,6 +550,8 @@ export class KitRepo extends Context.Service<
           const [kit] = yield* sql`
             SELECT w.wo_no AS "woNo", w.part_id AS "partId", w.status,
                    w.quantity::float8 AS quantity,
+                   coalesce((SELECT sum(r.quantity) FROM job_receipts r
+                             WHERE r.wo_no = w.wo_no), 0)::float8 AS "assembledQty",
                    EXISTS (SELECT 1 FROM kit_job_components k WHERE k.kit_wo_no = w.wo_no)
                      AS "isKit"
             FROM works_orders w WHERE w.wo_no = ${input.woNo}
@@ -692,10 +697,24 @@ export class KitRepo extends Context.Service<
               reference: receiptReference(kit.woNo, receipt!.id),
             });
           }
+          if (kit.assembledQty + input.quantity < kit.quantity - EPSILON) {
+            yield* sql`
+              UPDATE works_orders SET status = 'in_progress'
+              WHERE wo_no = ${kit.woNo} AND status = 'open'
+            `;
+            return;
+          }
+          // Every kit is assembled: the steps and the job are done (its order line is left to
+          // staff, as when any job's last operation is booked).
           yield* sql`
-            UPDATE works_orders SET status = 'in_progress'
-            WHERE wo_no = ${kit.woNo} AND status = 'open'
+            UPDATE job_operations SET completed_at = coalesce(completed_at, now())
+            WHERE wo_no = ${kit.woNo}
           `;
+          yield* sql`
+            UPDATE works_orders SET status = 'complete', completed_at = now()
+            WHERE wo_no = ${kit.woNo}
+          `;
+          yield* freeLeftoverComponents(sql, ledger, kit.woNo);
         }).pipe(
           sql.withTransaction,
           Effect.catchTag("SqlError", Effect.die),

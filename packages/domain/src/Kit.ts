@@ -279,7 +279,9 @@ export class KitRpcs extends RpcGroup.make(
    * Books kits assembled: issues each component (quantity per kit x kits) to the kit job from
    * the pallets held for it, books the kits against each assembly step on its route as a
    * crew under its lead, and puts the kits into stock on pallets allocated to the kit job, at the
-   * components' cost plus the standard assembly labour. Refused when a component is short.
+   * components' cost plus the standard assembly labour. Refused when a component is short. Once
+   * the kits assembled reach the job's quantity, its steps and the job are complete and
+   * components left over are free stock.
    */
   Rpc.make("assembleKits", {
     payload: AssembleKitsInput,

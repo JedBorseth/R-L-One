@@ -55,6 +55,8 @@ const BookingTarget = Schema.Struct({
   /** No operation of the job comes after this one. */
   last: Schema.Boolean,
   jobStatus: Schema.String,
+  /** The job assembles a kit from its components. */
+  isKit: Schema.Boolean,
   partId: Schema.Int,
   plannedQty: Schema.Number,
   bookedQty: Schema.Number,
@@ -199,6 +201,8 @@ export class BookingService extends Context.Service<
                  NOT EXISTS (SELECT 1 FROM job_operations n
                              WHERE n.wo_no = o.wo_no AND n.seq > o.seq) AS last,
                  w.status AS "jobStatus", w.part_id AS "partId",
+                 EXISTS (SELECT 1 FROM kit_job_components k WHERE k.kit_wo_no = w.wo_no)
+                   AS "isKit",
                  o.planned_qty::float8 AS "plannedQty", o.booked_qty::float8 AS "bookedQty",
                  o.scrapped_qty::float8 AS "scrappedQty", o.setup_hours::float8 AS "setupHours",
                  o.run_hours::float8 AS "runHours", o.down_hours::float8 AS "downHours",
@@ -274,13 +278,16 @@ export class BookingService extends Context.Service<
         return op;
       });
 
-      /** No booking before board is issued (go-live questionnaire P8). */
-      const requireBoard = Effect.fn("BookingService.requireBoard")(function* (woNo: number) {
+      /** No booking, of production or of finished stock, before board is issued (P8). */
+      const requireBoard = Effect.fn("BookingService.requireBoard")(function* (
+        woNo: number,
+        what: string,
+      ) {
         const board = yield* jobBoard(woNo).pipe(Effect.orDie);
         if (board.needsBoard && !board.imported && board.boardIssued <= EPSILON) {
           return yield* jobState(
             woNo,
-            "board has not been issued to the job; issue it before booking production",
+            `board has not been issued to the job; issue it before ${what}`,
           );
         }
       });
@@ -289,7 +296,7 @@ export class BookingService extends Context.Service<
         operationId: number,
       ) {
         const op = yield* requireOpenTarget(operationId);
-        yield* requireBoard(op.woNo);
+        yield* requireBoard(op.woNo, "booking production");
       });
 
       const book = Effect.fn("BookingService.book")(function* (input: BookProductionInput) {
@@ -301,6 +308,11 @@ export class BookingService extends Context.Service<
             if (existing[0]) return existing[0].id;
           }
           const op = yield* requireOpenTarget(input.operationId);
+          if (op.isKit) {
+            // Assembling issues the components and books the steps as a crew; booked here, the
+            // last step would complete the job with no kits in stock.
+            return yield* jobState(op.woNo, "a kit job's steps are booked with assembleKits");
+          }
           yield* references.checkAll([
             ["operatorCode", "operator", input.operatorCode],
             ["downtimeReasonCode", "downtime_reason", input.downtimeReasonCode],
@@ -335,7 +347,7 @@ export class BookingService extends Context.Service<
               message: "a waste reason needs a scrap quantity",
             });
           }
-          yield* requireBoard(op.woNo);
+          yield* requireBoard(op.woNo, "booking production");
           const inserted = yield* sql`
             INSERT INTO production_bookings ${sql.insert({
               job_operation_id: op.id,
@@ -668,6 +680,7 @@ export class BookingService extends Context.Service<
             // Kits reach stock with their components issued (docs/orderline-departures.md, "Kits").
             return yield* jobState(job.woNo, "a kit job's kits go to stock with assembleKits");
           }
+          yield* requireBoard(job.woNo, "booking to stock");
           const pallets = input.pallets ?? [{ quantity: input.quantity }];
           for (const [index, pallet] of pallets.entries()) {
             yield* references.check(

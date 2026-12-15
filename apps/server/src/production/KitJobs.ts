@@ -31,8 +31,10 @@ const ComponentRow = Schema.Struct({
   partId: Schema.NullOr(Schema.Int),
   /** The bought-in part's number, or the spec's (spec.version). */
   partNo: Schema.String,
-  /** Why the component cannot be ordered: "dead", "archived" or "inactive". */
+  /** Why the component cannot be ordered: "archived", "inactive", or its spec's status. */
   unusable: Schema.NullOr(Schema.String),
+  /** The spec is approved and goes live with this order. */
+  goesLive: Schema.Boolean,
   /** The component spec's latest version; null for a bought-in part. */
   specVersionId: Schema.NullOr(Schema.Int),
   description: Schema.String,
@@ -77,7 +79,6 @@ const ComponentJobRow = Schema.Struct({
   /** Open POs raised for the job (its board). */
   boardPoNos: Schema.Array(Schema.Int),
 });
-type ComponentJobRow = typeof ComponentJobRow.Type;
 
 /** What a kit job holds of a component: what it needs, has, and has coming. */
 const NeedRow = Schema.Struct({
@@ -392,7 +393,9 @@ export class KitJobs extends Context.Service<
                  coalesce(bp.part_no, cs.spec_no || '.' || lpad(cv.version_no::text, 3, '0'))
                    AS "partNo",
                  (CASE WHEN NOT bp.active THEN 'inactive' WHEN cs.archived THEN 'archived'
-                       WHEN cv.status = 'dead' THEN 'dead' END) AS unusable,
+                       WHEN cv.status NOT IN ('approved', 'live') THEN cv.status END)
+                   AS unusable,
+                 coalesce(cv.status = 'approved', false) AS "goesLive",
                  cv.id AS "specVersionId",
                  coalesce(bp.description, cv.description, '') AS description,
                  cs.customer_code AS "customerCode", ${sql.literal(COSTED_BREAKS)} AS breaks
@@ -408,12 +411,22 @@ export class KitJobs extends Context.Service<
         if (components.length === 0) return;
 
         for (const component of components) {
+          // Only approved and live specs are ordered (go-live questionnaire Q5), components too.
           if (component.unusable !== null) {
             return yield* new InvalidState({
               entity: component.specVersionId === null ? "Part" : "SpecVersion",
               key: component.partNo,
-              message: `kit component ${component.partNo} is ${component.unusable}`,
+              message:
+                component.specVersionId === null || component.unusable === "archived"
+                  ? `kit component ${component.partNo} is ${component.unusable}`
+                  : `kit component ${component.partNo} is ${component.unusable}; only an approved or live spec can be ordered`,
             });
+          }
+          if (component.goesLive) {
+            yield* sql`
+              UPDATE spec_versions SET status = 'live', updated_at = now()
+              WHERE id = ${component.specVersionId}
+            `.pipe(Effect.orDie);
           }
           // A component spec's part is created with its first order, as any spec's is.
           const partId =

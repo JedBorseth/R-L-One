@@ -213,6 +213,12 @@ layer(TestLive)("kit RPCs", (it) => {
         .bookToStock({ woNo: kitWoNo, quantity: 10 })
         .pipe(Effect.flip);
       expect(direct._tag).toBe("InvalidState");
+      // Nor are its steps booked on their own: the last would complete the job with no kits.
+      const step = (yield* production.getWorksOrder({ woNo: kitWoNo })).operations[0]!;
+      const booked = yield* production
+        .bookProduction({ operationId: step.id, goodQty: 500, operatorCode: crewLead })
+        .pipe(Effect.flip);
+      expect(booked._tag).toBe("InvalidState");
       const early = yield* kits
         .assembleKits({ woNo: kitWoNo, quantity: 10, crewLeadCode: crewLead, crewSize: 2 })
         .pipe(Effect.flip);
@@ -231,21 +237,29 @@ layer(TestLive)("kit RPCs", (it) => {
         .pipe(Effect.flip);
       expect(nobody._tag).toBe("UnknownReference");
 
+      const some = yield* kits.assembleKits({
+        woNo: kitWoNo,
+        quantity: 200,
+        crewLeadCode: crewLead,
+        crewSize: 4,
+      });
+      expect(some.status).toBe("in_progress");
       const assembled = yield* kits.assembleKits({
         woNo: kitWoNo,
-        quantity: 500,
+        quantity: 300,
         crewLeadCode: crewLead,
         crewSize: 3,
         idempotencyKey: `kit-${kitWoNo}`,
       });
       expect(assembled.assembledQty).toBe(500);
+      expect(assembled.status).toBe("complete");
       expect(assembled.components.map((c) => [c.usedQty, c.onHandQty])).toEqual([
         [500, 0],
         [1000, 0],
       ]);
       const again = yield* kits.assembleKits({
         woNo: kitWoNo,
-        quantity: 500,
+        quantity: 300,
         crewLeadCode: crewLead,
         crewSize: 3,
         idempotencyKey: `kit-${kitWoNo}`,
@@ -255,10 +269,16 @@ layer(TestLive)("kit RPCs", (it) => {
       // A kit job is made from its components, so it needs no board issued.
       expect(kitJob.needsBoard).toBe(false);
       expect(kitJob.bookings.map((b) => [b.goodQty, b.crewSize, b.operatorCode])).toEqual([
-        [500, 3, crewLead],
+        [200, 4, crewLead],
+        [300, 3, crewLead],
       ]);
-      // Components (300 x 1.20 + 200 x 1.30 + 1000 x 1.00 = 1620, or 3.24 a kit) + 1.60 labour.
-      expect(kitJob.receipts.map((r) => r.unitCost)).toEqual([4.84]);
+      // Components at what each pallet cost (the 1.20 boxes held for the kit first, then the
+      // 1.30 ones; two partitions at 1.00) + 1.60 labour.
+      expect(kitJob.receipts.map((r) => r.unitCost)).toEqual([4.8, 4.8667]);
+      // The last kits complete the steps and the job; its order line waits for despatch.
+      expect(kitJob.status).toBe("complete");
+      expect(kitJob.operations.every((o) => o.completedAt !== null)).toBe(true);
+      expect(kitJob.orderLineStatus).toBe("open");
 
       // The kit line ships and invoices as one item.
       const despatches = yield* RpcTest.makeClient(DespatchRpcs);
@@ -605,8 +625,8 @@ layer(TestLive)("kit RPCs", (it) => {
         crewSize: 2,
       });
 
-      // Closing the kit job puts the 10 left over into free stock.
-      yield* production.completeWorksOrder({ woNo: kitWoNo, leftover: "stock" });
+      // The kits are all assembled, so the job is complete and the 10 left over are free.
+      expect((yield* production.getWorksOrder({ woNo: kitWoNo })).status).toBe("complete");
       expect(yield* stockOf(foam.partId)).toEqual([{ worksOrderNo: null, quantity: 10 }]);
     }),
   );
@@ -671,6 +691,38 @@ layer(TestLive)("kit RPCs", (it) => {
       const job = yield* production.getWorksOrder({ woNo: secondWoNo });
       expect(job.bookings).toEqual([]);
       expect(job.receipts.map((r) => [r.operatorCode, r.crewSize])).toEqual([[crewLead, 2]]);
+    }),
+  );
+
+  it.effect("orders a kit only of approved and live components, and makes them live", () =>
+    Effect.gen(function* () {
+      const { sql, box, kit, partition } = yield* approvedKit;
+      const orders = yield* RpcTest.makeClient(SalesOrderRpcs);
+      const order = orders.createOrderFromSpec({
+        specNo: kit.specNo,
+        quantity: 100,
+        price: 9,
+        dueOn: day("2033-04-01"),
+      });
+      const statuses = sql<{ status: string }>`
+        SELECT status FROM spec_versions
+        WHERE id IN ${sql.in([box.specVersionId, partition.specVersionId])} ORDER BY id
+      `.pipe(Effect.map((found) => found.map((v) => v.status)));
+      for (const status of ["pending", "unapproved", "dead"]) {
+        yield* sql`
+          UPDATE spec_versions SET status = ${status} WHERE id = ${partition.specVersionId}
+        `;
+        const refused = yield* order.pipe(Effect.flip);
+        expect(refused._tag).toBe("InvalidState");
+      }
+      // A refused order leaves nothing behind: the approved box has not gone live.
+      expect(yield* statuses).toEqual(["approved", "dead"]);
+
+      yield* sql`
+        UPDATE spec_versions SET status = 'approved' WHERE id = ${partition.specVersionId}
+      `;
+      yield* order;
+      expect(yield* statuses).toEqual(["live", "live"]);
     }),
   );
 });

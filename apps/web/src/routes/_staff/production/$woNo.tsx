@@ -148,15 +148,24 @@ function JobDetail({ job }: { readonly job: WorksOrder }) {
   const [sendingOutside, setSendingOutside] = useState<JobOperation | null>(null);
   const updateOperation = useAtomSet(updateJobOperationAtom, { mode: "promiseExit" });
   const outstanding = isOutstanding(job.status);
+  const boardMissing = outstanding && job.needsBoard && job.boardIssuedQty <= 0;
+  // A kit job's steps are booked by assembling it; wait until we know the job is not one.
   const canBook =
     canCall("bookProduction") &&
     outstanding &&
+    !AsyncResult.isInitial(kitResult) &&
+    !isKitJob &&
     bought === undefined &&
     job.operations.some(isBookable);
   const canIssue = canCall("issueMaterial") && outstanding;
-  const canBookToStock = canCall("bookToStock") && job.status !== "cancelled";
+  const canBookToStock =
+    !AsyncResult.isInitial(kitResult) &&
+    (isKitJob
+      ? canCall("assembleKits") && outstanding
+      : canCall("bookToStock") &&
+        job.status !== "cancelled" &&
+        !(job.needsBoard && job.boardIssuedQty <= 0));
   const canAddStep = canCall("addJobOperation") && isRouteEditable(job);
-  const boardMissing = outstanding && job.needsBoard && job.boardIssuedQty <= 0;
   const canComplete = canCall("completeWorksOrder") && (outstanding || needsCloseOut(job));
   // Leftover costs are zero for staff without costs.view; they see no amount.
   const showCosts = can("costs.view");
@@ -282,7 +291,7 @@ function JobDetail({ job }: { readonly job: WorksOrder }) {
         >
           <TriangleAlertIcon className="size-4 shrink-0" />
           <span className="flex-1">
-            Board has not been issued to this job, so production can't be booked yet.
+            Board has not been issued to this job, so production and stock can't be booked yet.
           </span>
           {canIssue && (
             <Button size="sm" variant="outline" onClick={() => setIssueOpen(true)}>
@@ -336,6 +345,9 @@ function JobDetail({ job }: { readonly job: WorksOrder }) {
             onBook={openBook}
             onIssue={() => setIssueOpen(true)}
             onBookToStock={openStock}
+            canBook={canBook}
+            canBookToStock={canBookToStock}
+            stockLabel={isKitJob ? "Assemble kits" : "Book to stock"}
             onChangeMachine={setMoving}
             onRemove={setRemoving}
             onSendOutside={setSendingOutside}

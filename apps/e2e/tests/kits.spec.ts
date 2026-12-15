@@ -28,14 +28,41 @@ async function rpc<A = unknown>(
   return exit.value as A;
 }
 
-/** An approved, costed spec (500 at 1.20 each) for the customer. */
-async function componentSpec(request: APIRequestContext, code: string, description: string) {
+/** A made-up stock sheet with 500 on a pallet. */
+async function stockSheet(request: APIRequestContext, code: string) {
+  const grade = await rpc<{ id: number }>(request, "createMaterial", {
+    grade: `ZZ${code} 32ECT`,
+    description: "ZZ kit board",
+  });
+  const sheet = await rpc<{ id: number }>(request, "createPart", {
+    kind: "board",
+    materialId: grade.id,
+    deckle16ths: 480,
+    chop16ths: 960,
+    sheetCost: 1.25,
+  });
+  const pallet = await rpc<{ id: number }>(request, "adjustStock", {
+    partId: sheet.id,
+    quantityDelta: 500,
+    reasonText: "ZZ e2e board",
+  });
+  return { partId: sheet.id, palletId: pallet.id };
+}
+
+/** An approved, costed spec (500 at 1.20 each) for the customer, made from a stock sheet. */
+async function componentSpec(
+  request: APIRequestContext,
+  code: string,
+  description: string,
+  stockBoardPartId?: number,
+) {
   const spec = await rpc<{ specNo: number }>(request, "createSpec", {
     customerCode: code,
     description,
     length16ths: 293,
     width16ths: 200,
     depth16ths: 168,
+    ...(stockBoardPartId === undefined ? {} : { stockBoardPartId }),
   });
   await rpc(request, "setSpecQtyBreaks", {
     specNo: spec.specNo,
@@ -47,12 +74,14 @@ async function componentSpec(request: APIRequestContext, code: string, descripti
 
 /**
  * A ZZ customer with a box and a pad spec, and a pending kit spec whose route is one
- * hand-assembly step on a made-up work centre (a crew of 4, 200 kits an hour).
+ * hand-assembly step on a made-up work centre (a crew of 4, 200 kits an hour). The box is
+ * made from a stock sheet; the pad needs no board.
  */
 async function newKit(request: APIRequestContext) {
   const code = testCode();
   await rpc(request, "createCustomer", { code, name: `ZZ Kits ${code}` });
-  const box = await componentSpec(request, code, "ZZ kit box");
+  const board = await stockSheet(request, code);
+  const box = await componentSpec(request, code, "ZZ kit box", board.partId);
   const pad = await componentSpec(request, code, "ZZ kit pad");
   const machineCode = `ZZ${code.slice(-4)}`;
   await rpc(request, "createMachine", {
@@ -72,14 +101,21 @@ async function newKit(request: APIRequestContext) {
     specNo: kit.specNo,
     breaks: [{ quantity: 100, priceEach: 9 }],
   });
-  return { code, box, pad, kit: kit.specNo };
+  const crewLead = `ZZ Crew lead ${code}`;
+  await rpc(request, "upsertReferenceCode", {
+    kind: "operator",
+    code: `ZZCL${code.slice(-4)}`,
+    description: crewLead,
+  });
+  return { code, box, pad, kit: kit.specNo, boardPalletId: board.palletId, crewLead };
 }
 
 test("enters a kit's components on its spec, orders it, and assembles it", async ({
   page,
   request,
 }) => {
-  const { box, pad, kit } = await newKit(request);
+  test.setTimeout(90_000);
+  const { box, pad, kit, boardPalletId, crewLead } = await newKit(request);
 
   // Components are entered on the spec screen.
   await page.goto(`/specs/${kit}`);
@@ -119,7 +155,11 @@ test("enters a kit's components on its spec, orders it, and assembles it", async
   }>(request, "getKitProgress", { woNo: kitWoNo });
   const [boxJob, padJob] = progress.components.map((c) => c.jobs[0]!.woNo);
 
-  // The component jobs are made on their own and booked to stock.
+  // The component jobs are made on their own and booked to stock, once board is issued.
+  await page.goto(`/production/${boxJob}`);
+  await expect(page.getByText("Board has not been issued")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Book to stock" })).toHaveCount(0);
+  await rpc(request, "issueMaterial", { woNo: boxJob, palletId: boardPalletId, quantity: 110 });
   await rpc(request, "bookToStock", { woNo: boxJob, quantity: 100 });
   await rpc(request, "bookToStock", { woNo: padJob, quantity: 200 });
 
@@ -129,18 +169,143 @@ test("enters a kit's components on its spec, orders it, and assembles it", async
   await expect(kitPanel).toContainText("100 ready to assemble");
   await expect(kitPanel.getByRole("link", { name: String(padJob) })).toBeVisible();
 
-  // Assembly is booked as a crew: kits done and crew size, no hours per operator.
+  // Assembly is booked as a crew: kits done, the crew lead and crew size, no hours per
+  // operator. The steps are not booked on their own.
+  await expect(page.getByRole("button", { name: "Book production" })).toHaveCount(0);
   await kitPanel.getByRole("button", { name: "Assemble kits" }).click();
   const assemble = page.getByRole("dialog");
   await expect(assemble.getByRole("spinbutton", { name: "Kits" })).toHaveValue("100");
   await assemble.getByRole("spinbutton", { name: "Crew" }).fill("3");
+  await assemble.getByRole("combobox", { name: "Crew lead" }).click();
+  await page.getByRole("option", { name: crewLead }).click();
   await assemble.getByRole("button", { name: "Assemble" }).click();
   await expect(page.getByText("Assembled 100 kits")).toBeVisible();
   await expect(kitPanel).toContainText("100 of 100 kits assembled");
+  await expect(page.getByRole("cell", { name: "crew of 3" }).first()).toBeVisible();
+  // Every kit is assembled, so the job is complete.
+  await expect(page.getByRole("heading", { name: `Job ${kitWoNo}` })).toContainText("Complete");
 
   // A component job links back to its kit, and the order shows the kit's progress.
   await page.goto(`/production/${padJob}`);
   await expect(page.getByRole("link", { name: `Open kit job ${kitWoNo}` })).toBeVisible();
   await page.goto(`/orders/${created.order.orderNo}`);
   await expect(page.getByText("Kit on line 1")).toBeVisible();
+});
+
+/** A made-up part that is bought rather than made. */
+async function foamPart(request: APIRequestContext, code: string) {
+  const partNo = `ZZ-FOAM-${code}`;
+  const part = await rpc<{ id: number }>(request, "createPart", {
+    kind: "other",
+    partNo,
+    description: "ZZ foam insert",
+  });
+  return { partId: part.id, partNo };
+}
+
+test("buys a kit's bought-in part on a purchase order the buyer confirms", async ({
+  page,
+  request,
+}) => {
+  test.setTimeout(90_000);
+  const { code, box, kit } = await newKit(request);
+  const { partNo } = await foamPart(request, code);
+  const supplierName = `ZZ Foam ${code}`;
+  await rpc(request, "createSupplier", { code, name: supplierName });
+
+  // The foam is bought rather than made: it goes on the kit as a part, with who sells it.
+  await page.goto(`/specs/${kit}`);
+  const panel = page.locator("section").filter({ hasText: "Kit components" });
+  await panel.getByRole("button", { name: "Add components" }).click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByRole("textbox", { name: "Component 1 spec" }).fill(String(box));
+  await dialog.getByRole("button", { name: "Add bought-in part" }).click();
+  await dialog.getByRole("combobox").filter({ hasText: "Choose bought-in part 2" }).click();
+  await page
+    .getByPlaceholder(/Search/)
+    .last()
+    .fill(partNo);
+  await page.getByRole("option", { name: partNo }).click();
+  await dialog.getByRole("spinbutton", { name: "Component 2 per kit" }).fill("2");
+  await dialog.getByRole("spinbutton", { name: "Component 2 cost each" }).fill("0.25");
+  await dialog.getByRole("combobox", { name: "Component 2 supplier" }).click();
+  await page.getByRole("option", { name: supplierName }).click();
+  await dialog.getByRole("button", { name: "Save components" }).click();
+  await expect(dialog).toBeHidden();
+  const foam = panel.getByRole("table", { name: "Components" }).getByRole("row");
+  await expect(foam.filter({ hasText: partNo })).toContainText("Bought in");
+  await expect(foam.filter({ hasText: partNo })).toContainText("$0.25 each");
+
+  await rpc(request, "setSpecStatus", { specNo: kit, status: "approved" });
+  const created = await rpc<{ line: { worksOrderNo: number | null } }>(
+    request,
+    "createOrderFromSpec",
+    {
+      specNo: kit,
+      quantity: 100,
+      price: 9,
+      dueOn: businessDaysFromToday(10),
+      useComponentStock: false,
+    },
+  );
+  const kitWoNo = created.line.worksOrderNo!;
+
+  // Its shortfall is proposed to the buyer, who confirms the PO.
+  await page.goto(`/production/${kitWoNo}`);
+  const kitPanel = page.locator("section").filter({ hasText: "Kit components" });
+  await expect(kitPanel).toContainText("every component made new, none from stock");
+  const foamRow = kitPanel.getByRole("row").filter({ hasText: partNo });
+  await expect(foamRow).toContainText("200 to order");
+  await foamRow.getByRole("link", { name: "Order it" }).click();
+  const what = `${partNo} on job ${kitWoNo}`;
+  await expect(page.getByRole("spinbutton", { name: `Quantity of ${what}` })).toHaveValue("200");
+  await page.getByRole("checkbox", { name: `Order ${what}` }).click();
+  await page.getByRole("button", { name: "Order kit parts" }).click();
+  const raised = page.getByRole("status").filter({ hasText: "Raised:" });
+  await expect(raised).toContainText(supplierName);
+  await expect(page.getByRole("checkbox", { name: `Order ${what}` })).toHaveCount(0);
+  await page.goto(`/production/${kitWoNo}`);
+  await expect(foamRow.getByRole("link", { name: /^PO \d+$/ })).toBeVisible();
+  await expect(foamRow).toContainText("0/200 in");
+});
+
+test("amending a kit line changes its components and keeps it on the history", async ({
+  page,
+  request,
+}) => {
+  const { code, box, kit } = await newKit(request);
+  const { partId, partNo } = await foamPart(request, code);
+  await rpc(request, "setSpecComponents", {
+    specNo: kit,
+    components: [
+      { componentSpecNo: box, qtyPerKit: 1 },
+      { componentPartId: partId, qtyPerKit: 2 },
+    ],
+  });
+  await rpc(request, "setSpecStatus", { specNo: kit, status: "approved" });
+  const created = await rpc<{ order: { orderNo: number } }>(request, "createOrderFromSpec", {
+    specNo: kit,
+    quantity: 100,
+    price: 9,
+    dueOn: businessDaysFromToday(10),
+  });
+
+  // The dialog lists what each component will do.
+  await page.goto(`/orders/${created.order.orderNo}`);
+  await page.getByRole("button", { name: "Actions for line 1" }).click();
+  await page.getByRole("menuitem", { name: /^Amend quantity/ }).click();
+  const amend = page.getByRole("dialog");
+  await amend.getByRole("textbox", { name: "Quantity" }).fill("150");
+  const changes = amend.getByRole("list", { name: "Kit components" });
+  await expect(changes).toContainText("qty 100 → 150");
+  await expect(changes).toContainText(`${partNo}: to order 200 → 300`);
+  // Left alone, the job and its components do not change.
+  await amend.getByRole("checkbox", { name: "Change the job quantity to 150" }).click();
+  await expect(changes).toHaveCount(0);
+  await amend.getByRole("checkbox", { name: "Change the job quantity to 150" }).click();
+  await amend.getByRole("button", { name: "Save amendment" }).click();
+  await expect(amend).toBeHidden();
+  const history = page.getByRole("list", { name: "Line changes" });
+  await expect(history).toContainText("Qty 100 → 150");
+  await expect(history).toContainText(`${partNo}: to order 200 → 300`);
 });
