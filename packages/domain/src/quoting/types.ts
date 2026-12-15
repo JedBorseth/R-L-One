@@ -173,6 +173,25 @@ export interface SpecDraft {
   readonly blankWidthIn: number;
   readonly blankLengthIn: number;
   readonly numberUp: number;
+  /**
+   * How the `numberUp` blanks sit on the ordered sheet: `across` its width (the deckle) by
+   * `along` its length (the chop). `turned` when the blank's length runs across the sheet
+   * (pads and die cut may turn; a slotted blank keeps its width across). Left out when the
+   * engine does not lay the sheet out; the convert then works it out from the sizes.
+   */
+  readonly layout?: { readonly across: number; readonly along: number; readonly turned: boolean };
+  /**
+   * The sheet ordered for the job, inches (rl-erp `toJob` materials): a stock size cut with
+   * trim, or a custom size ordered to fit (no trim, or a sheet set by hand). Left out when
+   * the engine orders no sheet for the spec's blank.
+   */
+  readonly orderedSheet?: {
+    readonly widthIn: number;
+    readonly lengthIn: number;
+    readonly custom: boolean;
+  };
+  /** The glue tab the joint is made on, inches (slotted boxes and sleeves). */
+  readonly glueFlapIn?: number;
   readonly dieCut: boolean;
   readonly printed: boolean;
   readonly colours: number;

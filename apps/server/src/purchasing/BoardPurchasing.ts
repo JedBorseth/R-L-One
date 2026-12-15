@@ -60,6 +60,8 @@ const JobRow = Schema.Struct({
   numberOutChop: Schema.Int,
   trimDeckle16ths: Schema.Int,
   trimChop16ths: Schema.Int,
+  sheetDeckle16ths: Schema.Int,
+  sheetChop16ths: Schema.Int,
   dieCut: Schema.Boolean,
   orderedSheets: Schema.Number,
   heldSheets: Schema.Number,
@@ -206,6 +208,7 @@ export class BoardPurchasing extends Context.Service<
                  v.blank_length_16ths AS "blankLength16ths",
                  v.number_out_deckle AS "numberOutDeckle", v.number_out_chop AS "numberOutChop",
                  v.trim_deckle_16ths AS "trimDeckle16ths", v.trim_chop_16ths AS "trimChop16ths",
+                 v.sheet_deckle_16ths AS "sheetDeckle16ths", v.sheet_chop_16ths AS "sheetChop16ths",
                  v.die_cut AS "dieCut", ${coverColumns}
           FROM works_orders w
           JOIN parts p ON p.id = w.part_id
@@ -288,10 +291,19 @@ export class BoardPurchasing extends Context.Service<
           // Hints about stock sheets cover what is still short, not the whole job.
           const shortQuantity = Math.min(job.jobQuantity, sheets * numberUp);
           const hasBlank = job.blankWidth16ths > 0 && job.blankLength16ths > 0;
-          const deckle = hasBlank
-            ? job.blankWidth16ths * job.numberOutDeckle + job.trimDeckle16ths
-            : 0;
-          const chop = hasBlank ? job.blankLength16ths * job.numberOutChop + job.trimChop16ths : 0;
+          // The sheet ordered for the job (carried from the quote), else the blank times the
+          // number out plus trim, as the job sheet works it out.
+          const ordered = job.sheetDeckle16ths > 0 && job.sheetChop16ths > 0;
+          const deckle = ordered
+            ? job.sheetDeckle16ths
+            : hasBlank
+              ? job.blankWidth16ths * job.numberOutDeckle + job.trimDeckle16ths
+              : 0;
+          const chop = ordered
+            ? job.sheetChop16ths
+            : hasBlank
+              ? job.blankLength16ths * job.numberOutChop + job.trimChop16ths
+              : 0;
           const sheetFt2 = sheetFt2Of(deckle, chop);
           const part = boardParts.find(
             (p) =>

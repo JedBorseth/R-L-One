@@ -72,6 +72,8 @@ const Facts = Schema.Struct({
   trimChop16ths: Schema.Int,
   numberOutDeckle: Schema.Int,
   numberOutChop: Schema.Int,
+  sheetDeckle16ths: Schema.Int,
+  sheetChop16ths: Schema.Int,
   quantity: Schema.Number,
   innerSleeve: Schema.Boolean,
   millScores16ths: Schema.Array(Schema.Int),
@@ -195,6 +197,8 @@ export class JobSheetRepo extends Context.Service<
                  coalesce(v.trim_chop_16ths, 0) AS "trimChop16ths",
                  coalesce(v.number_out_deckle, 1) AS "numberOutDeckle",
                  coalesce(v.number_out_chop, 1) AS "numberOutChop",
+                 coalesce(v.sheet_deckle_16ths, 0) AS "sheetDeckle16ths",
+                 coalesce(v.sheet_chop_16ths, 0) AS "sheetChop16ths",
                  w.quantity::float8 AS quantity,
                  coalesce(v.inner_sleeve, false) AS "innerSleeve",
                  coalesce(v.mill_scores_16ths, '{}') AS "millScores16ths",
@@ -288,16 +292,21 @@ export class JobSheetRepo extends Context.Service<
         ]);
         const sheetsRequired = Math.ceil((facts.quantity * piecesPerBox) / numberUp);
         const board = boards[0];
-        const deckle =
-          board?.deckle16ths ??
-          (facts.blankWidth16ths > 0
-            ? facts.blankWidth16ths * facts.numberOutDeckle + facts.trimDeckle16ths
-            : 0);
-        const chop =
-          board?.chop16ths ??
-          (facts.blankLength16ths > 0
-            ? facts.blankLength16ths * facts.numberOutChop + facts.trimChop16ths
-            : 0);
+        // The sheet ordered for the job (carried from the quote), else the stock board's,
+        // else the blank times the number out plus trim.
+        const ordered = facts.sheetDeckle16ths > 0 && facts.sheetChop16ths > 0;
+        const deckle = ordered
+          ? facts.sheetDeckle16ths
+          : (board?.deckle16ths ??
+            (facts.blankWidth16ths > 0
+              ? facts.blankWidth16ths * facts.numberOutDeckle + facts.trimDeckle16ths
+              : 0));
+        const chop = ordered
+          ? facts.sheetChop16ths
+          : (board?.chop16ths ??
+            (facts.blankLength16ths > 0
+              ? facts.blankLength16ths * facts.numberOutChop + facts.trimChop16ths
+              : 0));
         const sheetFt2 = (deckle * chop) / 256 / 144;
 
         const docketType = docketTypeOf({
