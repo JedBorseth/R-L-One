@@ -568,7 +568,9 @@ filling the label from top to bottom, on a 4 x 6 inch label.
 the label is laid out at 4 x 6 inches (as the screen shows it) and printed 1.7 times larger,
 6.8 x 10.2 inches. Its top quarter (about 2.5 inches on paper) is left blank, with a dashed
 fold line, and it prints no barcode. A regular label carries R&L Packaging's logo; a blind
-label carries none.
+label carries none. The pallet count ("1 of 4"), the customer and the quantity print large
+enough to read from a forklift, and a bundled product shows its whole bundles under the
+quantity ("32 bundles of 25"); a pallet that is not whole bundles shows no count.
 
 Why: the floor folds the top of the label over and tucks it into the stack of material, so
 printing there is wasted, and nothing at RL Packaging scans pallets today (owner decision,
