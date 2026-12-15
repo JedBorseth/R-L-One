@@ -17,6 +17,7 @@ import { type CostedBreak, componentsFor, costEachAt } from "./kitCosting.ts";
 import { freeHeldComponents } from "./kitLeftovers.ts";
 import { HELD_PALLETS, ON_ORDER_QTY, PURCHASE_LINES, USED_QTY } from "./kitRows.ts";
 import { isMaterialLine, OUTWORK_PO_NOS, outworkPoNos } from "./outworkSql.ts";
+import { timerRunsOn } from "./runningTimers.ts";
 
 const CostedBreaks = Schema.Array(
   Schema.Struct({ quantity: Schema.Number, costPer1000: Schema.Number }),
@@ -76,7 +77,7 @@ const ComponentJobRow = Schema.Struct({
   dueOn: Schema.String,
   received: Schema.Number,
   /** Booked, received to stock or issued material. */
-  /** Booked, received or issued to, or with a supplier: its quantity is left alone. */
+  /** Booked, timed, received or issued to, or with a supplier: its quantity is left alone. */
   started: Schema.Boolean,
   outworkPoNos: Schema.Array(Schema.Int),
   /** Open POs raised for the job (its board). */
@@ -519,6 +520,7 @@ export class KitJobs extends Context.Service<
                                         WHERE o.wo_no = cw.wo_no)
                              OR EXISTS (SELECT 1 FROM job_receipts r WHERE r.wo_no = cw.wo_no)
                              OR EXISTS (SELECT 1 FROM material_issues i WHERE i.wo_no = cw.wo_no)
+                             OR ${sql.literal(timerRunsOn("cw"))}
                              OR cardinality(${sql.literal(outworkPoNos("cw"))}) > 0,
                      'outworkPoNos', ${sql.literal(outworkPoNos("cw"))},
                      'boardPoNos', ARRAY(SELECT DISTINCT bl.po_no FROM purchase_order_lines bl
@@ -704,7 +706,8 @@ export class KitJobs extends Context.Service<
                    JOIN job_operations o ON o.id = b.job_operation_id WHERE o.wo_no = w.wo_no)
                   + (SELECT count(*) FROM material_issues i WHERE i.wo_no = w.wo_no)
                   + (SELECT count(*) FROM job_receipts r WHERE r.wo_no = w.wo_no)
-                  + cardinality(${sql.literal(OUTWORK_PO_NOS)}))::float8
+                  + cardinality(${sql.literal(OUTWORK_PO_NOS)})
+                  + ${sql.literal(timerRunsOn("w"))}::int)::float8
                    AS activity
           FROM works_orders w
           WHERE w.kit_wo_no = ${kitWoNo} AND w.status IN ('open', 'in_progress')

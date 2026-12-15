@@ -1101,7 +1101,7 @@ with the kit job:
 - More kits: free stock is held first, then a component job nobody has started is enlarged,
   else another component job is raised. Fewer kits: unstarted component jobs are cut, newest
   first (down to nothing is cancelled), then stock held for the kit goes back to free stock.
-- A started component job, or one with a step out with a supplier ([Outwork](#outwork)), is
+- A started component job (one being timed on the shop floor counts), or one with a step out with a supplier ([Outwork](#outwork)), is
   never resized. The amendment is refused when one would still make
   more than the kits need, until staff leave the job quantity alone; the plain line edit then
   changes the line only.
@@ -1139,7 +1139,7 @@ carry their own design, route and stock, so making and stocking them works like 
 job; issuing them on assembly keeps the stock ledger and the kit's cost true. Bought-in
 components follow the owner's "RL One proposes POs and a buyer confirms" (U1), and amendments
 follow "options to adjust the job quantity" (S2). Migrations `20261221010000_kits.sql` and
-`20261223100000_kit_gaps.sql`; `KitJobs`, `KitRepo`, `KitPartPurchasing`, `kitCosting.ts`.
+`20261223300000_kit_gaps.sql`; `KitJobs`, `KitRepo`, `KitPartPurchasing`, `kitCosting.ts`.
 
 ## Outwork
 

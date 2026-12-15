@@ -734,6 +734,42 @@ layer(TestLive)("kit RPCs", (it) => {
     }),
   );
 
+  it.effect("leaves a component job alone while the shop floor is timing it", () =>
+    Effect.gen(function* () {
+      const { sql, customerCode, kit, crewLead, kits } = yield* kitSpecs;
+      const orders = yield* RpcTest.makeClient(SalesOrderRpcs);
+      const production = yield* RpcTest.makeClient(ProductionRpcs);
+      const machine = yield* fixtures.machine();
+      const sleeve = yield* fixtures.spec(customerCode, { machines: [machine] });
+      yield* kits.setSpecComponents({
+        specNo: kit.specNo,
+        components: [{ componentSpecNo: sleeve.specNo, qtyPerKit: 1 }],
+      });
+      yield* sql`UPDATE spec_versions SET status = 'approved' WHERE id = ${kit.specVersionId}`;
+      const { line } = yield* orders.createOrderFromSpec({
+        specNo: kit.specNo,
+        quantity: 100,
+        price: 9,
+        dueOn: day("2033-04-01"),
+      });
+      const progress = (yield* kits.getKitProgress({ woNo: line.worksOrderNo! }))!;
+      const sleeveJob = progress.components[0]!.jobs[0]!.woNo;
+      const job = production.getWorksOrder({ woNo: sleeveJob });
+      // Nothing is booked until the timer stops.
+      yield* sql`
+        INSERT INTO production_timers (machine_code, job_operation_id, kind, operator_code)
+        VALUES (${machine}, ${(yield* job).operations[0]!.id}, 'run', ${crewLead})
+      `;
+      const refused = yield* orders
+        .amendOrderLine({ lineId: line.id, quantity: 80 })
+        .pipe(Effect.flip);
+      expect(refused).toMatchObject({ _tag: "InvalidState" });
+      expect(refused.message).toContain(`job ${sleeveJob}, which has started`);
+      yield* orders.cancelOrderLine({ lineId: line.id });
+      expect((yield* job).status).toBe("open");
+    }),
+  );
+
   it.effect("buys a bought-in spec at the version the kit was ordered with", () =>
     Effect.gen(function* () {
       const { sql, customerCode, kit, kits } = yield* kitSpecs;
