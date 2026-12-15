@@ -1,6 +1,4 @@
 import {
-  AlreadyExists,
-  BelowMinimumOrderValue,
   type BoardSpec,
   ConversionBoard,
   ConversionStep,
@@ -642,12 +640,8 @@ export class ConvertQuote extends Context.Service<
                   : { customerPo: input.order.customerOrderRef }),
               })
               .pipe(
-                // A new spec's breaks carry no minimum order value, so neither can happen.
-                Effect.catchIf(
-                  (e): e is AlreadyExists | BelowMinimumOrderValue =>
-                    e instanceof AlreadyExists || e instanceof BelowMinimumOrderValue,
-                  (e) => Effect.die(e),
-                ),
+                // A new spec's breaks carry no minimum order value, so this cannot happen.
+                Effect.catchTag("BelowMinimumOrderValue", (e) => Effect.die(e)),
               );
             orderNo = created.order.orderNo;
             // Plates, dies and tooling are billed once, on the order's first invoice

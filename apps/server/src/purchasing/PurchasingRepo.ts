@@ -50,7 +50,7 @@ import {
 import { actorId } from "../shared/Actor.ts";
 import { decodeJsonRows } from "../shared/JsonRows.ts";
 import { References } from "../shared/References.ts";
-import { type SequenceName, Sequences } from "../shared/Sequences.ts";
+import { Sequences } from "../shared/Sequences.ts";
 import { StockLedger } from "../shared/StockLedger.ts";
 
 type Page = { readonly limit?: number; readonly offset?: number };
@@ -191,13 +191,6 @@ const pageOf = (input: Page) => ({
   limit: Math.min(input.limit ?? 100, 500),
   offset: input.offset ?? 0,
 });
-
-const sequenceFor: Record<PurchaseOrderType, SequenceName> = {
-  board: "po_board",
-  sundry: "po_sundry",
-  stocked_product: "po_bought_in",
-  back_to_back: "po_bought_in",
-};
 
 const defaultCategory: Record<PurchaseOrderType, PurchaseOrderCategory> = {
   board: "raw_material",
@@ -1151,7 +1144,7 @@ export class PurchasingRepo extends Context.Service<
             rows.push(resolved.row);
           }
 
-          const poNo = yield* sequences.next(sequenceFor[input.type]);
+          const poNo = yield* sequences.next("purchase");
           yield* sql`
             INSERT INTO purchase_orders ${sql.insert({
               po_no: poNo,

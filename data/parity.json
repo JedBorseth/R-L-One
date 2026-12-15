@@ -170,7 +170,8 @@
         "listCustomerActivities",
         "logCustomerActivity",
         "suggestQuoteCode",
-        "recordOnboardingCheck"
+        "recordOnboardingCheck",
+        "globalSearch"
       ],
       "screens": [
         "apps/web/src/routes/_staff/customers/index.tsx",
@@ -687,7 +688,8 @@
         "transferStock",
         "setSpecMinOrderValues",
         "getSpecKit",
-        "setSpecComponents"
+        "setSpecComponents",
+        "globalSearch"
       ],
       "screens": [
         "apps/web/src/routes/_staff/specs/index.tsx",
@@ -838,7 +840,8 @@
       "plan": "phase-1",
       "rpcs": [
         "listWorksOrders",
-        "getWorksOrder"
+        "getWorksOrder",
+        "globalSearch"
       ],
       "screens": [
         "apps/web/src/routes/_staff/production/index.tsx",
@@ -859,7 +862,8 @@
         "getPart",
         "orderBookSummary",
         "dashboardSummary",
-        "workQueues"
+        "workQueues",
+        "globalSearch"
       ],
       "screens": [
         "apps/web/src/routes/_staff/orders/index.tsx",
@@ -872,7 +876,8 @@
         "apps/e2e/tests/orders.spec.ts",
         "apps/e2e/tests/customers.spec.ts",
         "apps/e2e/tests/dashboard.spec.ts",
-        "apps/e2e/tests/queues.spec.ts"
+        "apps/e2e/tests/queues.spec.ts",
+        "apps/e2e/tests/global-search.spec.ts"
       ]
     },
     "PCKe005": {
@@ -978,7 +983,8 @@
         "getInvoice",
         "invoiceSummary",
         "invoiceRegister",
-        "updatePendingInvoice"
+        "updatePendingInvoice",
+        "globalSearch"
       ],
       "screens": [
         "apps/web/src/routes/_staff/invoices/index.tsx",
@@ -1021,7 +1027,8 @@
       "plan": "phase-1",
       "rpcs": [
         "listPurchaseOrders",
-        "listPurchaseOrderLines"
+        "listPurchaseOrderLines",
+        "globalSearch"
       ],
       "screens": [
         "apps/web/src/routes/_staff/purchasing/index.tsx",

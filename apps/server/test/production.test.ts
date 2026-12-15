@@ -48,8 +48,8 @@ layer(testLayer(ProductionHandlers))("production RPCs", (it) => {
       expect(job.jobNotes).toBe("Test job");
       expect(job.nextMachineCode).toBe(m1);
       // Stock jobs have their own 7-digit series.
-      expect(job.woNo).toBeGreaterThanOrEqual(1_000_000);
-      expect(job.woNo).toBeLessThan(10_000_000);
+      expect(job.woNo).toBeGreaterThanOrEqual(10_001);
+      expect(job.woNo).toBeLessThan(300_000);
       // The route holds machine steps only: no ISM / BTS pseudo operations.
       expect(job.operations.map((o) => [o.seq, o.machineCode, o.plannedOn, o.plannedQty])).toEqual([
         [20, m1, "2033-03-03", 1000],

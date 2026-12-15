@@ -268,7 +268,7 @@ layer(
       // Ship 400 of 1000.
       const [note] = yield* rows(sql<{ despatchNo: number }>`
           INSERT INTO despatch_notes (despatch_no, customer_code, despatch_date)
-          VALUES (next_number('despatch'), ${customerCode}, '2033-02-20')
+          VALUES (next_number('bol'), ${customerCode}, '2033-02-20')
           RETURNING despatch_no AS "despatchNo"
         `);
       yield* sql`

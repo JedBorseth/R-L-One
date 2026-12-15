@@ -18,6 +18,7 @@ import { ReferenceHandlers } from "./reference/handlers.ts";
 import { OrderReportHandlers } from "./reports/handlers.ts";
 import { CallOffHandlers } from "./sales/call-off-handlers.ts";
 import { OrderEntryHandlers, SalesOrderHandlers } from "./sales/handlers.ts";
+import { SearchHandlers } from "./search/handlers.ts";
 import { SharedLive } from "./shared/index.ts";
 import { SpecHandlers } from "./specs/handlers.ts";
 import { OrderStatusHandlers, StatusLinkHandlers } from "./status-links/handlers.ts";
@@ -59,4 +60,5 @@ export const RpcHandlers = Layer.mergeAll(
   OrderReportHandlers,
   FloorHandlers,
   QueueHandlers,
+  SearchHandlers,
 ).pipe(Layer.provide(SharedLive), Layer.merge(AuthenticationLive));

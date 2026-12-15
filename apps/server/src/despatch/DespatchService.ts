@@ -545,7 +545,7 @@ export class DespatchService extends Context.Service<
               : "";
         const taxRatePct = yield* invoices.taxRate(input.taxCode);
         const invoiceId = yield* invoices.insertHeader({
-          invoiceNo: input.despatchNo,
+          invoiceNo: yield* sequences.next("invoice"),
           type: "invoice",
           customerCode: input.customerCode,
           deliveryAddressId: input.deliveryAddressId,
@@ -797,7 +797,7 @@ export class DespatchService extends Context.Service<
                 }
               }
 
-              const despatchNo = yield* sequences.next("despatch");
+              const despatchNo = yield* sequences.next("bol");
               const createdBy = yield* actorId;
               const [head] = yield* sql`
                 INSERT INTO despatch_notes (despatch_no, customer_code, delivery_address_id,
