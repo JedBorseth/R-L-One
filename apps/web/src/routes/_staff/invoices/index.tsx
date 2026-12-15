@@ -122,7 +122,7 @@ function InvoicesPage() {
             }}
           />
         )}
-        <Register onOpenInvoice={openInvoice} />
+        <Register />
         <InvoiceSheet
           invoiceNo={invoice}
           onOpenInvoice={openInvoice}
@@ -137,12 +137,12 @@ function InvoicesPage() {
  * The figures and the list load side by side: the tiles and charts come from a small
  * summary, so they show without waiting for every row of the register.
  */
-function Register({ onOpenInvoice }: { readonly onOpenInvoice: (no: number) => void }) {
+function Register() {
   const today = todayIso();
   return (
     <>
       <RegisterFigures today={today} />
-      <RegisterRows today={today} onOpenInvoice={onOpenInvoice} />
+      <RegisterRows today={today} />
     </>
   );
 }
@@ -187,13 +187,7 @@ function FiguresView({
   );
 }
 
-function RegisterRows({
-  today,
-  onOpenInvoice,
-}: {
-  readonly today: string;
-  readonly onOpenInvoice: (no: number) => void;
-}) {
+function RegisterRows({ today }: { readonly today: string }) {
   const result = useAtomValue(invoiceRegisterAtom(today));
   return AsyncResult.builder(result)
     .onInitial(() => <TableLoading />)
@@ -206,9 +200,7 @@ function RegisterRows({
         />
       </Panel>
     ))
-    .onSuccess((rows, r) => (
-      <RegisterTable rows={rows} refreshing={r.waiting} onOpenInvoice={onOpenInvoice} />
-    ))
+    .onSuccess((rows, r) => <RegisterTable rows={rows} refreshing={r.waiting} />)
     .render();
 }
 
@@ -479,13 +471,12 @@ const viewLabels: Record<View, string> = {
 function RegisterTable({
   rows,
   refreshing,
-  onOpenInvoice,
 }: {
   readonly rows: ReadonlyArray<InvoiceSummary>;
   readonly refreshing: boolean;
-  readonly onOpenInvoice: (no: number) => void;
 }) {
-  const { view = "all" } = Route.useSearch();
+  const search = Route.useSearch();
+  const { view = "all" } = search;
   const navigate = Route.useNavigate();
   const counts = useMemo(() => {
     const c: Record<View, number> = { all: rows.length, issue: 0, post: 0, posted: 0 };
@@ -584,7 +575,11 @@ function RegisterTable({
       </DataTableToolbar>
       <DataTable
         table={shared}
-        onRowClick={(row) => onOpenInvoice(row.original.invoiceNo)}
+        getRowLink={(row) => ({
+          to: "/invoices",
+          search: { ...search, invoice: row.invoiceNo },
+          replace: true,
+        })}
         emptyState={
           <EmptyMessage
             icon={ReceiptTextIcon}

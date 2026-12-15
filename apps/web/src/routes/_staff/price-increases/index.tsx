@@ -14,6 +14,7 @@ import {
   useDataTable,
 } from "@/components/data-table/data-table";
 import { createDataTableColumns } from "@/components/data-table/features";
+import { tableSearch } from "@/components/data-table/url-state";
 import {
   NewCustomerIncreaseDialog,
   SupplierIncreaseDialog,
@@ -29,6 +30,7 @@ import { formatDate } from "@/lib/format";
 import { priceIncreasesAtom } from "@/rpc/price-increases";
 
 export const Route = createFileRoute("/_staff/price-increases/")({
+  validateSearch: tableSearch,
   component: PriceIncreasesPage,
 });
 
@@ -144,10 +146,7 @@ function PriceIncreasesPage() {
           </Panel>
         }
       >
-        <PriceIncreasesContent
-          onOpen={open}
-          onNew={canCreate ? () => setCustomerOpen(true) : undefined}
-        />
+        <PriceIncreasesContent onNew={canCreate ? () => setCustomerOpen(true) : undefined} />
       </ClientOnly>
       <SupplierIncreaseDialog
         open={supplierOpen}
@@ -164,10 +163,8 @@ function PriceIncreasesPage() {
 }
 
 function PriceIncreasesContent({
-  onOpen,
   onNew,
 }: {
-  readonly onOpen: (id: number) => void;
   /** Omitted for users who can't start an increase. */
   readonly onNew: (() => void) | undefined;
 }) {
@@ -187,27 +184,31 @@ function PriceIncreasesContent({
         />
       </Panel>
     ))
-    .onSuccess((rows) => <PriceIncreasesTable increases={rows} onOpen={onOpen} onNew={onNew} />)
+    .onSuccess((rows) => <PriceIncreasesTable increases={rows} onNew={onNew} />)
     .render();
 }
 
 function PriceIncreasesTable({
   increases,
-  onOpen,
   onNew,
 }: {
   readonly increases: ReadonlyArray<PriceIncrease>;
-  readonly onOpen: (id: number) => void;
   readonly onNew: (() => void) | undefined;
 }) {
   const rows = useMemo(() => increases.map(toRow), [increases]);
-  const table = useDataTable({ data: rows, columns, getRowId: (r) => String(r.id) });
+  const table = useDataTable({
+    data: rows,
+    columns,
+    getRowId: (r) => String(r.id),
+    urlState: true,
+  });
   return (
     <Panel contentClassName="space-y-4">
       <DataTableToolbar table={table} searchPlaceholder="Search increases…" />
       <DataTable
         table={table}
-        onRowClick={(row) => onOpen(row.original.id)}
+        getRowLink={(row) => ({ to: "/price-increases/$id", params: { id: String(row.id) } })}
+        linkColumn="name"
         emptyState={
           rows.length === 0 ? (
             <EmptyMessage
