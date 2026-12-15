@@ -2,7 +2,9 @@ import type * as SqlClient from "effect/sql/SqlClient";
 
 /**
  * SQL for a part `p`'s stock figures, shared by the stock lists and reports:
- * `s.physical` and `s.allocated` from open pallets, `o.on_order` from open PO lines, and
+ * `s.physical` and `s.allocated` from open pallets (allocated: held for a job, i.e. an
+ * order's or a kit's job or board bought for a job; stock made on a stock job is free, as
+ * booking it to stock leaves the pallet unallocated), `o.on_order` from open PO lines, and
  * `r.required`: the open requirement, which for a finished part is the outstanding quantity of
  * its open order lines and for a board part the sheets open jobs still need (sheets for the
  * job quantity at the spec's number out, less sheets already issued to the job).

@@ -335,7 +335,7 @@ const SupplierFields = withForm({
                 label="Shipping tolerance (±%)"
                 inputMode="decimal"
                 autoComplete="off"
-                description="How far a board delivery may be over or under."
+                description="How far a delivery may be over or under before goods-in queries it."
               />
             )}
           </AppField>

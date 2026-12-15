@@ -112,9 +112,16 @@ const CustomerRow = Schema.Struct({
 const decodeCustomers = Schema.decodeUnknownEffect(Schema.Array(CustomerRow));
 const decodeAddressOwners = Schema.decodeUnknownEffect(
   Schema.Array(
-    Schema.Struct({ customerCode: Schema.String, taxCode: Schema.NullOr(Schema.String) }),
+    Schema.Struct({
+      customerCode: Schema.String,
+      taxCode: Schema.NullOr(Schema.String),
+      name: Schema.String,
+    }),
   ),
 );
+
+const BLIND_NEEDS_ADDRESS =
+  "A blind despatch note needs a delivery address with a name: it never shows the customer's own name or address";
 
 const OrderLineRow = Schema.Struct({
   id: Schema.Int,
@@ -132,6 +139,7 @@ const OrderLineRow = Schema.Struct({
   costPrice: Schema.Number,
   status: Schema.String,
   worksOrderNo: Schema.NullOr(Schema.Int),
+  deliveryAddressId: Schema.NullOr(Schema.Int),
 });
 type OrderLineRow = typeof OrderLineRow.Type;
 const decodeOrderLines = Schema.decodeUnknownEffect(Schema.Array(OrderLineRow));
@@ -262,11 +270,14 @@ export class DespatchService extends Context.Service<
                              WHERE pa.part_id = sol.part_id AND pa.works_order_no IS NULL
                                AND pa.quantity > 0), 0)::float8 AS "freeStock",
                    co.id AS "callOffId", co.seq AS "callOffSeq",
-                   co.reference AS "callOffReference"
+                   co.reference AS "callOffReference",
+                   da.name AS "deliveryAddressName", da.number AS "deliveryAddressNumber",
+                   da.city AS "deliveryAddressCity"
             FROM sales_order_lines sol
             JOIN sales_orders so ON so.order_no = sol.order_no
             JOIN customers c ON c.code = so.customer_code
             JOIN parts p ON p.id = sol.part_id
+            LEFT JOIN delivery_addresses da ON da.id = so.delivery_address_id
             LEFT JOIN works_orders wo ON wo.sales_order_line_id = sol.id
             LEFT JOIN LATERAL (
               SELECT co.id, co.seq, co.due_on, co.reference, co.quantity - d.qty AS outstanding
@@ -505,23 +516,6 @@ export class DespatchService extends Context.Service<
                   message: "The account is on stop: nothing can be despatched to it",
                 });
               }
-              // Tax follows where the goods go: the delivery address's code, else the
-              // customer's (docs/orderline-departures.md, "Addresses and tax").
-              let taxCode = customer.taxCode;
-              if (input.deliveryAddressId !== undefined) {
-                const [address] = yield* sql`
-                  SELECT customer_code AS "customerCode", tax_code AS "taxCode"
-                  FROM delivery_addresses
-                  WHERE id = ${input.deliveryAddressId}
-                `.pipe(Effect.flatMap(decodeAddressOwners), Effect.orDie);
-                if (address?.customerCode !== customer.code) {
-                  return yield* new ValidationFailed({
-                    message: `Delivery address ${input.deliveryAddressId} is not an address of ${customer.code}`,
-                  });
-                }
-                taxCode = address.taxCode ?? taxCode;
-              }
-
               const ids = input.lines.map((line) => line.salesOrderLineId);
               if (new Set(ids).size !== ids.length) {
                 return yield* new ValidationFailed({
@@ -537,7 +531,8 @@ export class DespatchService extends Context.Service<
                        sol.despatched_qty::float8 AS "despatchedQty",
                        sol.price::float8 AS price, sol.price_unit_code AS "priceUnitCode",
                        sol.cost_price::float8 AS "costPrice", sol.status,
-                       wo.wo_no AS "worksOrderNo"
+                       wo.wo_no AS "worksOrderNo",
+                       so.delivery_address_id AS "deliveryAddressId"
                 FROM sales_order_lines sol
                 JOIN sales_orders so ON so.order_no = sol.order_no
                 JOIN parts p ON p.id = sol.part_id
@@ -547,6 +542,55 @@ export class DespatchService extends Context.Service<
                 FOR UPDATE OF sol
               `.pipe(Effect.flatMap(decodeOrderLines), Effect.orDie);
               const byId = new Map(orderLines.map((line) => [line.id, line]));
+
+              // One despatch goes to one place: every line's order must deliver to the same
+              // address (or all to the account's own), and the note and its invoice go there.
+              const lineAddresses = [...new Set(orderLines.map((l) => l.deliveryAddressId))];
+              if (lineAddresses.length > 1) {
+                const [a, b] = lineAddresses.map(
+                  (address) => orderLines.find((l) => l.deliveryAddressId === address)!,
+                );
+                return yield* new ValidationFailed({
+                  message: `Order lines ${a!.orderNo}/${a!.lineNo} and ${b!.orderNo}/${b!.lineNo} go to different delivery addresses: despatch them separately`,
+                });
+              }
+              const lineAddress = lineAddresses[0] ?? null;
+              if (
+                input.deliveryAddressId !== undefined &&
+                lineAddress !== null &&
+                input.deliveryAddressId !== lineAddress
+              ) {
+                return yield* new ValidationFailed({
+                  message: `The order lines go to delivery address ${lineAddress}, not ${input.deliveryAddressId}`,
+                });
+              }
+              const deliveryAddressId = input.deliveryAddressId ?? lineAddress;
+
+              // Tax follows where the goods go: the delivery address's code, else the
+              // customer's (docs/orderline-departures.md, "Addresses and tax").
+              let taxCode = customer.taxCode;
+              let addressName = "";
+              if (deliveryAddressId !== null) {
+                const [address] = yield* sql`
+                  SELECT customer_code AS "customerCode", tax_code AS "taxCode", name
+                  FROM delivery_addresses
+                  WHERE id = ${deliveryAddressId}
+                `.pipe(Effect.flatMap(decodeAddressOwners), Effect.orDie);
+                if (address?.customerCode !== customer.code) {
+                  return yield* new ValidationFailed({
+                    message: `Delivery address ${deliveryAddressId} is not an address of ${customer.code}`,
+                  });
+                }
+                taxCode = address.taxCode ?? taxCode;
+                addressName = address.name.trim();
+              }
+              // A blind note names only the consignee: without a named delivery address it
+              // would print the customer's own name and address.
+              if (input.blind === true && addressName === "") {
+                return yield* new ValidationFailed({
+                  message: BLIND_NEEDS_ADDRESS,
+                });
+              }
 
               // Call-off instalments still to deliver, earliest first, for the lines with a
               // schedule (go-live questionnaire S6, 2026-12-14).
@@ -605,7 +649,7 @@ export class DespatchService extends Context.Service<
                 INSERT INTO despatch_notes (despatch_no, customer_code, delivery_address_id,
                                             despatch_date, narrative, haulier, idempotency_key,
                                             created_by, blind, gross_weight, net_weight, volume)
-                VALUES (${despatchNo}, ${customer.code}, ${input.deliveryAddressId ?? null},
+                VALUES (${despatchNo}, ${customer.code}, ${deliveryAddressId},
                         coalesce(${input.despatchDate ?? null}::date, current_date),
                         ${input.narrative ?? ""}, ${input.haulier ?? ""},
                         ${input.idempotencyKey ?? null}, ${createdBy}, ${input.blind ?? false},
@@ -670,7 +714,7 @@ export class DespatchService extends Context.Service<
                 invoiceNo: despatchNo,
                 type: "invoice",
                 customerCode: customer.code,
-                deliveryAddressId: input.deliveryAddressId ?? null,
+                deliveryAddressId,
                 despatchNo,
                 salesOrderNo: single?.orderNo ?? null,
                 creditedInvoiceId: null,
@@ -843,6 +887,27 @@ export class DespatchService extends Context.Service<
         despatchNo: number,
         blind: boolean,
       ) {
+        if (blind) {
+          const [named] = yield* sql`
+            SELECT d.despatch_no AS "despatchNo" FROM despatch_notes d
+            JOIN delivery_addresses a ON a.id = d.delivery_address_id
+            WHERE d.despatch_no = ${despatchNo} AND btrim(a.name) <> ''
+          `.pipe(Effect.flatMap(decodeNos), Effect.orDie);
+          if (!named) {
+            const exists = yield* sql`
+              SELECT despatch_no AS "despatchNo" FROM despatch_notes
+              WHERE despatch_no = ${despatchNo}
+            `.pipe(Effect.flatMap(decodeNos), Effect.orDie);
+            if (exists.length === 0) {
+              return yield* new NotFound({ entity: "Despatch", key: String(despatchNo) });
+            }
+            return yield* new InvalidState({
+              entity: "Despatch",
+              key: String(despatchNo),
+              message: BLIND_NEEDS_ADDRESS,
+            });
+          }
+        }
         const [head] = yield* sql`
           UPDATE despatch_notes SET blind = ${blind}
           WHERE despatch_no = ${despatchNo} AND status = 'confirmed'

@@ -94,7 +94,9 @@ const decodePostLines = Schema.decodeUnknownEffect(
       id: Schema.Int,
       partId: Schema.Int,
       locationCode: Schema.String,
+      partNo: Schema.String,
       bookQty: Schema.Number,
+      currentQty: Schema.Number,
       unitCost: Schema.Number,
       sheetCost: Schema.Number,
       counted: Schema.NullOr(Schema.Number),
@@ -155,7 +157,7 @@ export class StocktakeRepo extends Context.Service<
     readonly deleteCount: (id: number) => Effect.Effect<void, NotFound | InvalidState>;
     readonly post: (
       id: number,
-      zeroUncounted: boolean,
+      options: { readonly zeroUncounted: boolean; readonly confirmMoved: boolean },
     ) => Effect.Effect<StocktakeDetail, NotFound | InvalidState | ValidationFailed, CurrentUser>;
     readonly cancel: (id: number) => Effect.Effect<StocktakeDetail, NotFound | InvalidState>;
   }
@@ -166,6 +168,23 @@ export class StocktakeRepo extends Context.Service<
       const sql = yield* SqlClient.SqlClient;
       const references = yield* References;
       const ledger = yield* StockLedger;
+
+      /** Stock now at line `l`'s part and location. */
+      const stockNow = sql`
+        coalesce((SELECT sum(pl.quantity) FROM pallets pl
+                  WHERE pl.part_id = l.part_id AND pl.location_code = l.location_code
+                    AND pl.quantity > 0), 0)
+      `;
+      /**
+       * Line `l`'s variance on stocktake `s`, with its counted total `c.counted`: what posting
+       * moves stock by while counting (counted − stock now), what it did once posted, and
+       * counted − book on a cancelled stocktake.
+       */
+      const varianceOf = sql`
+        CASE WHEN l.posted_delta IS NOT NULL THEN l.posted_delta
+             WHEN s.status = 'counting' THEN c.counted - ${stockNow}
+             ELSE c.counted - l.book_qty END
+      `;
 
       const headerSelect = sql`
         SELECT s.id, s.description, s.scope, s.location_code AS "locationCode",
@@ -184,15 +203,15 @@ export class StocktakeRepo extends Context.Service<
         CROSS JOIN LATERAL (
           SELECT count(*) AS line_count,
                  count(*) FILTER (WHERE c.counted IS NOT NULL) AS counted_lines,
-                 count(*) FILTER (WHERE c.counted IS NOT NULL AND c.counted <> l.book_qty)
-                   AS variance_lines,
-                 round(sum(coalesce(c.counted - l.book_qty, 0) * l.unit_cost), 2) AS variance_value,
+                 count(*) FILTER (WHERE v.variance <> 0) AS variance_lines,
+                 round(sum(coalesce(v.variance, 0) * l.unit_cost), 2) AS variance_value,
                  round(sum(l.book_qty * l.unit_cost), 2) AS book_value
           FROM stocktake_lines l
           LEFT JOIN LATERAL (
             SELECT sum(quantity) AS counted FROM stocktake_counts
             WHERE line_id = l.id HAVING count(*) > 0
           ) c ON true
+          CROSS JOIN LATERAL (SELECT ${varianceOf} AS variance) v
           WHERE l.stocktake_id = s.id
         ) a
       `;
@@ -201,15 +220,14 @@ export class StocktakeRepo extends Context.Service<
         SELECT l.id, l.part_id AS "partId", p.part_no AS "partNo", p.kind, p.description,
                p.unit_code AS "unitCode", p.customer_code AS "customerCode",
                l.location_code AS "locationCode", l.book_qty::float8 AS "bookQty",
-               coalesce((SELECT sum(pl.quantity) FROM pallets pl
-                         WHERE pl.part_id = l.part_id AND pl.location_code = l.location_code
-                           AND pl.quantity > 0), 0)::float8 AS "currentQty",
+               ${stockNow}::float8 AS "currentQty",
                c.counted::float8 AS "countedQty", coalesce(c.n, 0)::int AS counts,
-               (c.counted - l.book_qty)::float8 AS variance, l.unit_cost::float8 AS "unitCost",
-               round((c.counted - l.book_qty) * l.unit_cost, 2)::float8 AS "varianceValue",
+               v.variance::float8 AS variance, l.unit_cost::float8 AS "unitCost",
+               round(v.variance * l.unit_cost, 2)::float8 AS "varianceValue",
                c.last_at AS "lastCountedAt", c.last_by AS "lastCountedBy",
                l.added_during_count AS "addedDuringCount", l.posted_delta::float8 AS "postedDelta"
         FROM stocktake_lines l
+        JOIN stocktakes s ON s.id = l.stocktake_id
         JOIN parts p ON p.id = l.part_id
         LEFT JOIN LATERAL (
           SELECT sum(sc.quantity) AS counted, count(*) AS n, max(sc.counted_at) AS last_at,
@@ -219,6 +237,7 @@ export class StocktakeRepo extends Context.Service<
                    AS last_by
           FROM stocktake_counts sc WHERE sc.line_id = l.id HAVING count(*) > 0
         ) c ON true
+        CROSS JOIN LATERAL (SELECT ${varianceOf} AS variance) v
       `;
 
       const countSelect = (me: string) => sql`
@@ -556,11 +575,16 @@ export class StocktakeRepo extends Context.Service<
       );
 
       const post = Effect.fn("StocktakeRepo.post")(
-        function* (id: number, zeroUncounted: boolean) {
+        function* (
+          id: number,
+          options: { readonly zeroUncounted: boolean; readonly confirmMoved: boolean },
+        ) {
+          const { zeroUncounted, confirmMoved } = options;
           yield* lockHeader(id, "update");
           const lines = yield* sql`
             SELECT l.id, l.part_id AS "partId", l.location_code AS "locationCode",
-                   l.book_qty::float8 AS "bookQty", l.unit_cost::float8 AS "unitCost",
+                   p.part_no AS "partNo", l.book_qty::float8 AS "bookQty",
+                   ${stockNow}::float8 AS "currentQty", l.unit_cost::float8 AS "unitCost",
                    p.sheet_cost::float8 AS "sheetCost",
                    (SELECT sum(quantity) FROM stocktake_counts WHERE line_id = l.id)::float8
                      AS counted
@@ -571,13 +595,34 @@ export class StocktakeRepo extends Context.Service<
           if (!zeroUncounted && lines.every((line) => line.counted === null)) {
             return yield* new ValidationFailed({ message: "Nothing has been counted yet" });
           }
-          for (const line of lines) {
-            const counted = line.counted ?? (zeroUncounted ? 0 : null);
-            if (counted === null) continue;
-            const delta = round2(counted - line.bookQty);
+          // Counts post against stock as it is now. Where stock moved since the list was
+          // frozen, a count taken before the movement would undo it, so those lines wait
+          // for the supervisor to confirm they were counted (or recounted) after it.
+          const toPost = lines.filter((line) => line.counted !== null || zeroUncounted);
+          const moved = toPost.filter((line) => round2(line.currentQty - line.bookQty) !== 0);
+          if (moved.length > 0 && !confirmMoved) {
+            const named = moved
+              .slice(0, 5)
+              .map((line) => `${line.partNo} at ${line.locationCode}`)
+              .join(", ");
+            return yield* new InvalidState({
+              entity: "Stocktake",
+              key: String(id),
+              message:
+                `Stock moved since the list was frozen on ${moved.length} ` +
+                `${moved.length === 1 ? "line" : "lines"} (${named}${moved.length > 5 ? ", …" : ""}): ` +
+                "recount them, then confirm the moved lines to post",
+            });
+          }
+          for (const line of toPost) {
+            const counted = line.counted ?? 0;
+            const delta = round2(counted - line.currentQty);
             const note = {
               reference: `Stocktake ${id}`,
-              reasonText: `Counted ${counted}, book ${line.bookQty}`,
+              reasonText:
+                line.currentQty === line.bookQty
+                  ? `Counted ${counted}, book ${line.bookQty}`
+                  : `Counted ${counted}, stock ${line.currentQty} (book ${line.bookQty} when frozen)`,
             };
             let applied = 0;
             if (delta > 0) {

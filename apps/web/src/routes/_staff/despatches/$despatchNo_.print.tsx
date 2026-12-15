@@ -6,7 +6,7 @@ import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { ArrowLeftIcon } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
-import { DespatchNoteDocument } from "@/components/despatch/despatch-note-document";
+import { canPrintBlind, DespatchNoteDocument } from "@/components/despatch/despatch-note-document";
 import {
   DocumentSkeleton,
   PrintButton,
@@ -125,11 +125,20 @@ function DespatchNotePrint({ despatchNo }: { readonly despatchNo: number }) {
 function BlindToggle({ despatch }: { readonly despatch: DespatchDetail }) {
   const setBlind = useAtomSet(setDespatchBlindAtom, { mode: "promiseExit" });
   const [saving, setSaving] = useState(false);
+  // A blind note names only the consignee; turning blind off is always allowed.
+  const allowed = despatch.blind || canPrintBlind(despatch);
   return (
-    <Label className="text-sm font-normal">
+    <Label
+      className="text-sm font-normal"
+      title={
+        allowed
+          ? undefined
+          : "Only a despatch to a named delivery address can print blind: a blind note never shows the customer's own name or address."
+      }
+    >
       <Checkbox
         checked={despatch.blind}
-        disabled={saving}
+        disabled={saving || !allowed}
         onCheckedChange={async (value) => {
           setSaving(true);
           const exit = await setBlind({

@@ -281,6 +281,30 @@ layer(testLayer(Layer.mergeAll(ProductionHandlers, ReferenceHandlers)))("booking
     }),
   );
 
+  it.effect("completes the job when its last operation is ticked complete", () =>
+    Effect.gen(function* () {
+      const { client, woNo, op, m1, m2 } = yield* newJob();
+      // Ticking an earlier operation leaves the job open.
+      yield* client.completeOperation({ operationId: op(m1).id });
+      let job = yield* client.getWorksOrder({ woNo });
+      expect(job.status).toBe("open");
+      expect(job.operations.map((o) => o.completedAt !== null)).toEqual([true, false]);
+      yield* client.completeOperation({ operationId: op(m1).id, complete: false });
+
+      // Ticking the last one completes the job and every operation, as booking it would.
+      yield* client.completeOperation({ operationId: op(m2).id });
+      job = yield* client.getWorksOrder({ woNo });
+      expect(job.status).toBe("complete");
+      expect(job.completedAt).not.toBeNull();
+      expect(job.operations.every((o) => o.completedAt !== null)).toBe(true);
+      // A complete job's operations stay ticked.
+      const reopen = yield* client
+        .completeOperation({ operationId: op(m2).id, complete: false })
+        .pipe(Effect.flip);
+      expect(reopen._tag).toBe("InvalidState");
+    }),
+  );
+
   it.effect("records damaged and short sheets and a substitute board on issue", () =>
     Effect.gen(function* () {
       const { client, woNo, board } = yield* newJob({ board: true });

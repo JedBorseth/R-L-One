@@ -8,7 +8,6 @@ import {
   maxReceivableQty,
   type PurchaseOrder,
   type PurchaseOrderLine,
-  RECEIPT_TOLERANCE_PCT,
   refusesBeyondOverReceiptTolerance,
 } from "@rl-one/domain";
 import * as Cause from "effect/Cause";
@@ -127,13 +126,14 @@ const checkLine = (
   line: PurchaseOrderLine,
   receiving: number,
   markComplete: boolean,
+  tolerancePct: number,
 ): LineCheck => {
   const total = line.receivedQty + receiving;
-  const beyondTolerance = isBeyondOverReceiptTolerance(line.quantity, total);
+  const beyondTolerance = isBeyondOverReceiptTolerance(line.quantity, total, tolerancePct);
   if (beyondTolerance && refusesBeyondOverReceiptTolerance(line.priceBasis)) {
     return {
       kind: "refused",
-      mostMore: Math.max(maxReceivableQty(line.quantity) - line.receivedQty, 0),
+      mostMore: Math.max(maxReceivableQty(line.quantity, tolerancePct) - line.receivedQty, 0),
     };
   }
   if (isOverReceived(line.quantity, total)) {
@@ -143,7 +143,7 @@ const checkLine = (
       beyondTolerance,
     };
   }
-  if (markComplete && isShortBeyondTolerance(line.quantity, total)) {
+  if (markComplete && isShortBeyondTolerance(line.quantity, total, tolerancePct)) {
     return { kind: "short", missing: line.quantity - total };
   }
   return { kind: "ok" };
@@ -155,7 +155,7 @@ const failureMessage = (cause: Cause.Cause<unknown>) => {
     | undefined;
   switch (error?._tag) {
     case "OverReceiptRefused":
-      return `Refused: ${error.message ?? `more than ${RECEIPT_TOLERANCE_PCT}% over the order`}.`;
+      return `Refused: ${error.message ?? "more than the supplier's tolerance over the order"}.`;
     case "InvalidState":
     case "ValidationFailed":
       return error.message ?? "The receipt doesn't fit this order any more.";
@@ -196,6 +196,7 @@ function ReceiveGoodsBody({
   readonly onDone: () => void;
 }) {
   const receiveGoods = useAtomSet(receiveGoodsAtom, { mode: "promiseExit" });
+  const tolerancePct = order.receiptTolerancePct;
   const [serverError, setServerError] = useState<string | null>(null);
   // Lines over the outstanding quantity wait for a second click before they are booked.
   const [overWarning, setOverWarning] = useState<ReadonlyArray<string> | null>(null);
@@ -252,12 +253,12 @@ function ReceiveGoodsBody({
             setServerError(`Line ${poLine.lineNo}: enter how much is damaged.`);
             return;
           }
-          const check = checkLine(poLine, receipt.quantity, l.markComplete);
+          const check = checkLine(poLine, receipt.quantity, l.markComplete, tolerancePct);
           if (check.kind === "refused") refused = true;
           if (check.kind === "over") {
             overs.push(
               `Line ${poLine.lineNo}: ${lineQuantityText(poLine, check.extra)} over the order` +
-                (check.beyondTolerance ? `, more than ${RECEIPT_TOLERANCE_PCT}%` : ""),
+                (check.beyondTolerance ? `, more than ${tolerancePct}%` : ""),
             );
           }
           lines.push({
@@ -322,8 +323,8 @@ function ReceiveGoodsBody({
         <DialogTitle>Receive goods</DialogTitle>
         <DialogDescription>
           PO <span className="font-mono">{order.poNo}</span> from {order.supplierName}. Enter what
-          arrived; tick “Close” to finish a line that came in short. Up to {RECEIPT_TOLERANCE_PCT}%
-          over the ordered quantity can be received; whole rolls can go over once you confirm.
+          arrived; tick “Close” to finish a line that came in short. Up to {tolerancePct}% over the
+          ordered quantity can be received; whole rolls can go over once you confirm.
         </DialogDescription>
       </DialogHeader>
 
@@ -474,7 +475,8 @@ function ReceiveGoodsBody({
                   return (
                     <LineWarning
                       line={line}
-                      check={checkLine(line, receipt.quantity, value.markComplete)}
+                      tolerancePct={tolerancePct}
+                      check={checkLine(line, receipt.quantity, value.markComplete, tolerancePct)}
                       damaged={(value.damagedQty ?? 0) > 0}
                     />
                   );
@@ -494,8 +496,8 @@ function ReceiveGoodsBody({
             <TriangleAlertIcon className="mt-0.5 size-4 shrink-0" />
             <div className="grid gap-1">
               <span className="font-medium">
-                More than ordered. Up to {RECEIPT_TOLERANCE_PCT}% over is allowed (whole rolls can
-                go over), and the line is flagged to ask the supplier for credit.
+                More than ordered. Up to {tolerancePct}% over is allowed (whole rolls can go over),
+                and the line is flagged to ask the supplier for credit.
               </span>
               <ul className="list-disc pl-4">
                 {overWarning.map((w) => (
@@ -599,10 +601,12 @@ function RollWeightsInput({
 /** What booking this line will do beyond a plain receipt: warn, refuse or flag it. */
 function LineWarning({
   line,
+  tolerancePct,
   check,
   damaged,
 }: {
   readonly line: PurchaseOrderLine;
+  readonly tolerancePct: number;
   readonly check: LineCheck;
   readonly damaged: boolean;
 }) {
@@ -610,19 +614,19 @@ function LineWarning({
   if (check.kind === "refused") {
     messages.push({
       tone: "critical",
-      text: `More than ${RECEIPT_TOLERANCE_PCT}% over the ${lineQuantityText(line, line.quantity)} ordered: this will be refused. At most ${lineQuantityText(line, check.mostMore)} more can be received.`,
+      text: `More than ${tolerancePct}% over the ${lineQuantityText(line, line.quantity)} ordered: this will be refused. At most ${lineQuantityText(line, check.mostMore)} more can be received.`,
     });
   } else if (check.kind === "over") {
     messages.push({
       tone: "warning",
       text: check.beyondTolerance
-        ? `${lineQuantityText(line, check.extra)} over the order, more than ${RECEIPT_TOLERANCE_PCT}%. Whole rolls are taken in over the tolerance once you confirm; the line is flagged to ask the supplier for credit.`
-        : `${lineQuantityText(line, check.extra)} over the order. Allowed up to ${RECEIPT_TOLERANCE_PCT}% over; the line is flagged to ask the supplier for credit.`,
+        ? `${lineQuantityText(line, check.extra)} over the order, more than ${tolerancePct}%. Whole rolls are taken in over the tolerance once you confirm; the line is flagged to ask the supplier for credit.`
+        : `${lineQuantityText(line, check.extra)} over the order. Allowed up to ${tolerancePct}% over; the line is flagged to ask the supplier for credit.`,
     });
   } else if (check.kind === "short") {
     messages.push({
       tone: "warning",
-      text: `Closing ${lineQuantityText(line, check.missing)} short, more than ${RECEIPT_TOLERANCE_PCT}%: the line is flagged to ask the supplier to send the rest.`,
+      text: `Closing ${lineQuantityText(line, check.missing)} short, more than ${tolerancePct}%: the line is flagged to ask the supplier to send the rest.`,
     });
   }
   if (damaged) {

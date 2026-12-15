@@ -26,7 +26,6 @@ import {
   PurchaseOrderSummary,
   type PurchaseOrderType,
   PurchasePriceBasis,
-  RECEIPT_TOLERANCE_PCT,
   refusesBeyondOverReceiptTolerance,
   type UnknownReference,
   ValidationFailed,
@@ -210,6 +209,7 @@ const LineLockRow = Schema.Struct({
   worksOrderNo: Schema.NullOr(Schema.Int),
   status: Schema.String,
   unitCost: Schema.Number,
+  tolerancePct: Schema.Number,
 });
 const IdRow = Schema.Struct({ id: Schema.Int });
 const NumberRow = Schema.Struct({ value: Schema.Int });
@@ -343,7 +343,8 @@ export class PurchasingRepo extends Context.Service<
                t.total_value::float8 AS "totalValue", t.line_count AS "lineCount", t.outstanding,
                (SELECT count(*)::int FROM purchase_follow_ups f
                 JOIN purchase_order_lines fl ON fl.id = f.po_line_id
-                WHERE fl.po_no = po.po_no AND f.cleared_at IS NULL) AS "openFollowUps"
+                WHERE fl.po_no = po.po_no AND f.cleared_at IS NULL) AS "openFollowUps",
+               s.board_tolerance_pct::float8 AS "receiptTolerancePct"
         FROM purchase_orders po
         JOIN suppliers s ON s.code = po.supplier_code
         CROSS JOIN LATERAL (
@@ -413,9 +414,10 @@ export class PurchasingRepo extends Context.Service<
         readonly id: number;
         readonly quantity: number;
         readonly receivedQty: number;
+        readonly tolerancePct: number;
         readonly grnLineId: number | null;
       }) =>
-        isShortBeyondTolerance(line.quantity, line.receivedQty)
+        isShortBeyondTolerance(line.quantity, line.receivedQty, line.tolerancePct)
           ? raiseFollowUp({
               poLineId: line.id,
               grnLineId: line.grnLineId,
@@ -771,9 +773,11 @@ export class PurchasingRepo extends Context.Service<
           SELECT l.id, l.po_no AS "poNo", l.line_no AS "lineNo", po.type AS "poType",
                  l.part_id AS "partId", l.quantity::float8 AS quantity,
                  l.received_qty::float8 AS "receivedQty", l.price_basis AS "priceBasis",
-                 l.works_order_no AS "worksOrderNo", l.status, ${unitCost}::float8 AS "unitCost"
+                 l.works_order_no AS "worksOrderNo", l.status, ${unitCost}::float8 AS "unitCost",
+                 su.board_tolerance_pct::float8 AS "tolerancePct"
           FROM purchase_order_lines l
           JOIN purchase_orders po ON po.po_no = l.po_no
+          JOIN suppliers su ON su.code = po.supplier_code
           ${unitJoin}
           WHERE l.id IN ${sql.in(ids)}
           FOR UPDATE OF l
@@ -1132,9 +1136,9 @@ export class PurchasingRepo extends Context.Service<
           // Whole rolls are never refused; beyond the tolerance they need the same confirmation.
           if (
             refusesBeyondOverReceiptTolerance(line.priceBasis) &&
-            isBeyondOverReceiptTolerance(line.quantity, total)
+            isBeyondOverReceiptTolerance(line.quantity, total, line.tolerancePct)
           ) {
-            const maxQuantity = maxReceivableQty(line.quantity);
+            const maxQuantity = maxReceivableQty(line.quantity, line.tolerancePct);
             return yield* new OverReceiptRefused({
               poLineId: line.id,
               lineNo: line.lineNo,
@@ -1142,10 +1146,10 @@ export class PurchasingRepo extends Context.Service<
               alreadyReceived: line.receivedQty,
               receiving: request.quantity,
               maxQuantity,
-              tolerancePct: RECEIPT_TOLERANCE_PCT,
+              tolerancePct: line.tolerancePct,
               message:
                 `Line ${line.lineNo}: ${qty(total)} in total is more than ` +
-                `${RECEIPT_TOLERANCE_PCT}% over the ${line.quantity} ordered; at most ` +
+                `${line.tolerancePct}% over the ${line.quantity} ordered; at most ` +
                 `${qty(Math.max(maxQuantity - line.receivedQty, 0))} more can be received`,
             });
           }
@@ -1259,8 +1263,8 @@ export class PurchasingRepo extends Context.Service<
               quantity: received - Math.max(line.quantity, line.receivedQty),
               note:
                 `${qty(received)} received against ${line.quantity} ordered` +
-                (isBeyondOverReceiptTolerance(line.quantity, received)
-                  ? `, more than the ${RECEIPT_TOLERANCE_PCT}% tolerance (whole rolls)`
+                (isBeyondOverReceiptTolerance(line.quantity, received, line.tolerancePct)
+                  ? `, more than the ${line.tolerancePct}% tolerance (whole rolls)`
                   : ""),
             });
           }

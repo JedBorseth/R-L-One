@@ -40,13 +40,14 @@ const salesOrder = (
     withJob?: boolean;
   }>,
   charges: ReadonlyArray<{ description: string; value: number; recurring: boolean }> = [],
+  deliveryAddressId: number | null = null,
 ) =>
   Effect.gen(function* () {
     const sql = yield* SqlClient.SqlClient;
     const orderNo = yield* (yield* Sequences).next("sales_order");
     yield* sql`
-      INSERT INTO sales_orders (order_no, customer_code, customer_po)
-      VALUES (${orderNo}, ${customerCode}, 'PO-ZZ1')
+      INSERT INTO sales_orders (order_no, customer_code, customer_po, delivery_address_id)
+      VALUES (${orderNo}, ${customerCode}, 'PO-ZZ1', ${deliveryAddressId})
     `;
     const result: Array<{ lineId: number; woNo: number | null }> = [];
     for (const [index, line] of lines.entries()) {
@@ -76,6 +77,18 @@ const salesOrder = (
       `;
     }
     return { orderNo, lines: result };
+  }).pipe(Effect.orDie);
+
+/** A delivery address of the customer, named `name` ("" for none). */
+const deliveryAddress = (customerCode: string, number: number, name: string) =>
+  Effect.gen(function* () {
+    const sql = yield* SqlClient.SqlClient;
+    const [row] = yield* sql`
+      INSERT INTO delivery_addresses (customer_code, number, name, address_lines, city, region)
+      VALUES (${customerCode}, ${number}, ${name}, ${["1 ZZ Road"]}, 'Testville', 'BC')
+      RETURNING id
+    `.pipe(Effect.flatMap(decodeIds));
+    return row!.id;
   }).pipe(Effect.orDie);
 
 const pallet = (partId: number, quantity: number, worksOrderNo: number | null = null) =>
@@ -535,10 +548,16 @@ layer(testLayer(Layer.mergeAll(DespatchHandlers, InvoiceHandlers)))("despatch RP
     Effect.gen(function* () {
       const client = yield* RpcTest.makeClient(DespatchRpcs);
       const { customerCode, partId } = yield* customerWithPart();
-      const order = yield* salesOrder(customerCode, [
-        { partId, quantity: 100, price: 1 },
-        { partId, quantity: 100, price: 1 },
-      ]);
+      const site = yield* deliveryAddress(customerCode, 1, "ZZ End Customer");
+      const order = yield* salesOrder(
+        customerCode,
+        [
+          { partId, quantity: 100, price: 1 },
+          { partId, quantity: 100, price: 1 },
+        ],
+        [],
+        site,
+      );
       yield* pallet(partId, 200);
       const blind = yield* client.createDespatch({
         customerCode,
@@ -546,6 +565,8 @@ layer(testLayer(Layer.mergeAll(DespatchHandlers, InvoiceHandlers)))("despatch RP
         lines: [{ salesOrderLineId: order.lines[0]!.lineId, quantity: 100 }],
       });
       expect(blind.blind).toBe(true);
+      // The despatch goes to the order's delivery address without being told.
+      expect(blind.deliveryAddress?.name).toBe("ZZ End Customer");
       const plain = yield* client.createDespatch({
         customerCode,
         lines: [{ salesOrderLineId: order.lines[1]!.lineId, quantity: 100 }],
@@ -566,6 +587,116 @@ layer(testLayer(Layer.mergeAll(DespatchHandlers, InvoiceHandlers)))("despatch RP
         .setDespatchBlind({ despatchNo: 1, blind: true })
         .pipe(Effect.flip);
       expect(missing._tag).toBe("NotFound");
+    }),
+  );
+
+  it.effect("refuses a blind note that would name the customer", () =>
+    Effect.gen(function* () {
+      const client = yield* RpcTest.makeClient(DespatchRpcs);
+      const { customerCode, partId } = yield* customerWithPart();
+      const unnamed = yield* deliveryAddress(customerCode, 1, "");
+      const home = yield* salesOrder(customerCode, [{ partId, quantity: 100, price: 1 }]);
+      const away = yield* salesOrder(
+        customerCode,
+        [{ partId, quantity: 100, price: 1 }],
+        [],
+        unnamed,
+      );
+      yield* pallet(partId, 200);
+
+      // To the account's own address, or a delivery address with no name: refused blind.
+      for (const order of [home, away]) {
+        const refused = yield* client
+          .createDespatch({
+            customerCode,
+            blind: true,
+            lines: [{ salesOrderLineId: order.lines[0]!.lineId, quantity: 50 }],
+          })
+          .pipe(Effect.flip);
+        expect(refused._tag).toBe("ValidationFailed");
+        expect(refused.message).toContain("delivery address with a name");
+      }
+      const plain = yield* client.createDespatch({
+        customerCode,
+        lines: [{ salesOrderLineId: home.lines[0]!.lineId, quantity: 50 }],
+      });
+      const later = yield* client
+        .setDespatchBlind({ despatchNo: plain.despatchNo, blind: true })
+        .pipe(Effect.flip);
+      expect(later._tag).toBe("InvalidState");
+      // Turning blind off is always allowed.
+      const off = yield* client.setDespatchBlind({ despatchNo: plain.despatchNo, blind: false });
+      expect(off.blind).toBe(false);
+    }),
+  );
+
+  it.effect("ships one delivery address per despatch, and taxes at that address", () =>
+    Effect.gen(function* () {
+      const sql = yield* SqlClient.SqlClient;
+      const client = yield* RpcTest.makeClient(DespatchRpcs);
+      const invoices = yield* RpcTest.makeClient(InvoiceRpcs);
+      const { customerCode, partId, taxCode } = yield* customerWithPart();
+      const lowTax = yield* fixtures.referenceCode("tax_code", zz("TX"), { ratePct: 5 });
+      const depot = yield* deliveryAddress(customerCode, 1, "ZZ Depot");
+      yield* sql`UPDATE delivery_addresses SET tax_code = ${lowTax} WHERE id = ${depot}`;
+      const other = yield* deliveryAddress(customerCode, 2, "ZZ Other");
+      const home = yield* salesOrder(customerCode, [{ partId, quantity: 10, price: 1 }]);
+      const toDepot = yield* salesOrder(
+        customerCode,
+        [{ partId, quantity: 10, price: 1 }],
+        [],
+        depot,
+      );
+      const toOther = yield* salesOrder(
+        customerCode,
+        [{ partId, quantity: 10, price: 1 }],
+        [],
+        other,
+      );
+      yield* pallet(partId, 100);
+
+      const listed = yield* client.listDespatchableLines({ customerCode });
+      const depotLine = listed.find((l) => l.salesOrderLineId === toDepot.lines[0]!.lineId);
+      expect(depotLine).toMatchObject({
+        deliveryAddressId: depot,
+        deliveryAddressName: "ZZ Depot",
+      });
+      const homeLine = listed.find((l) => l.salesOrderLineId === home.lines[0]!.lineId);
+      expect(homeLine).toMatchObject({ deliveryAddressId: null, deliveryAddressName: null });
+
+      // Lines for different addresses (or an address and the account's own) are refused.
+      for (const pair of [
+        [home, toDepot],
+        [toDepot, toOther],
+      ] as const) {
+        const mixed = yield* client
+          .createDespatch({
+            customerCode,
+            lines: pair.map((o) => ({ salesOrderLineId: o.lines[0]!.lineId, quantity: 5 })),
+          })
+          .pipe(Effect.flip);
+        expect(mixed._tag).toBe("ValidationFailed");
+        expect(mixed.message).toContain("different delivery addresses");
+      }
+      // Naming another address than the lines go to is refused too.
+      const wrong = yield* client
+        .createDespatch({
+          customerCode,
+          deliveryAddressId: other,
+          lines: [{ salesOrderLineId: toDepot.lines[0]!.lineId, quantity: 5 }],
+        })
+        .pipe(Effect.flip);
+      expect(wrong._tag).toBe("ValidationFailed");
+
+      // Without naming it, the despatch and its invoice go to the lines' address and its tax.
+      const shipped = yield* client.createDespatch({
+        customerCode,
+        lines: [{ salesOrderLineId: toDepot.lines[0]!.lineId, quantity: 10 }],
+      });
+      expect(shipped.deliveryAddressId).toBe(depot);
+      const invoice = yield* invoices.getInvoice({ invoiceNo: shipped.despatchNo });
+      expect(invoice.lines[0]).toMatchObject({ taxCode: lowTax });
+      expect(invoice.lines[0]!.taxCode).not.toBe(taxCode);
     }),
   );
 

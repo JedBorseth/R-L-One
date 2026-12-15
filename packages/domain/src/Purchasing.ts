@@ -63,11 +63,13 @@ export type PurchaseDeliverTo = typeof PurchaseDeliverTo.Type;
  * Over: up to this much over the ordered quantity is received after a warning; more is
  * refused (`OverReceiptRefused`), except on roll lines (`refusesBeyondOverReceiptTolerance`).
  * Short: a line closed more than this short is flagged to ask the supplier to send the rest.
+ * Each supplier sets its own (`Supplier.boardTolerancePct`, the PO's `receiptTolerancePct`);
+ * this is the default, and what the helpers below use when given none.
  */
 export const RECEIPT_TOLERANCE_PCT = 10;
 
 /**
- * Whether a line priced this way is refused beyond `RECEIPT_TOLERANCE_PCT` over. Chipboard
+ * Whether a line priced this way is refused beyond the tolerance over. Chipboard
  * rolls (`per_ton`) are bought by weight and arrive whole, so a full roll often lands well
  * over the order: beyond the tolerance they take the same confirmation as any over-receipt
  * and are flagged, never refused (docs/orderline-departures.md, "Whole rolls can be received
@@ -80,20 +82,26 @@ export const refusesBeyondOverReceiptTolerance = (priceBasis: PurchasePriceBasis
 const QUANTITY_EPSILON = 0.005;
 
 /** The most a line of this ordered quantity may receive in total. */
-export const maxReceivableQty = (ordered: number) =>
-  Math.round(ordered * (100 + RECEIPT_TOLERANCE_PCT)) / 100;
+export const maxReceivableQty = (ordered: number, tolerancePct = RECEIPT_TOLERANCE_PCT) =>
+  Math.round(ordered * (100 + tolerancePct)) / 100;
 
 /** True when `received` in total is above what was ordered. */
 export const isOverReceived = (ordered: number, received: number) =>
   received > ordered + QUANTITY_EPSILON;
 
 /** True when `received` in total is beyond the tolerance over what was ordered. */
-export const isBeyondOverReceiptTolerance = (ordered: number, received: number) =>
-  received > maxReceivableQty(ordered) + QUANTITY_EPSILON;
+export const isBeyondOverReceiptTolerance = (
+  ordered: number,
+  received: number,
+  tolerancePct = RECEIPT_TOLERANCE_PCT,
+) => received > maxReceivableQty(ordered, tolerancePct) + QUANTITY_EPSILON;
 
 /** True when a line closed at `received` is more than the tolerance short. */
-export const isShortBeyondTolerance = (ordered: number, received: number) =>
-  received < Math.round(ordered * (100 - RECEIPT_TOLERANCE_PCT)) / 100 - QUANTITY_EPSILON;
+export const isShortBeyondTolerance = (
+  ordered: number,
+  received: number,
+  tolerancePct = RECEIPT_TOLERANCE_PCT,
+) => received < Math.round(ordered * (100 - tolerancePct)) / 100 - QUANTITY_EPSILON;
 
 /**
  * Why a PO line needs following up with the supplier: goods arrived damaged, more arrived
@@ -138,7 +146,7 @@ export class PurchaseFollowUp extends Schema.Class<PurchaseFollowUp>("PurchaseFo
 }) {}
 
 /**
- * A receipt would take a line beyond `RECEIPT_TOLERANCE_PCT` over its ordered quantity. Never
+ * A receipt would take a line beyond its supplier's tolerance over its ordered quantity. Never
  * raised for roll lines (`refusesBeyondOverReceiptTolerance`).
  */
 export class OverReceiptRefused extends Schema.TaggedError<OverReceiptRefused>()(
@@ -225,6 +233,11 @@ const purchaseOrderHeaderFields = {
   totalValue: Schema.NullOr(Schema.Number),
   /** Supplier follow-ups on its lines not yet cleared. */
   openFollowUps: Schema.Int,
+  /**
+   * How far a delivery may be over or under a line before goods-in treats it as a problem,
+   * %: the supplier's shipping tolerance (`Supplier.boardTolerancePct`, default 10).
+   */
+  receiptTolerancePct: Schema.Number,
 };
 
 export class PurchaseOrderSummary extends Schema.Class<PurchaseOrderSummary>(
@@ -321,12 +334,12 @@ export const GoodsReceiptLineInput = Schema.Struct({
   quantity: Positive,
   /**
    * Close the line even if less than the outstanding quantity arrived. Closing it more than
-   * `RECEIPT_TOLERANCE_PCT` short flags it to ask the supplier to send the rest.
+   * the supplier's tolerance short flags it to ask the supplier to send the rest.
    */
   markComplete: Schema.optionalKey(Schema.Boolean),
   /**
    * Confirms a quantity above what is outstanding. Needed whenever the line would receive
-   * more than ordered; up to `RECEIPT_TOLERANCE_PCT` over is allowed and flagged to ask the
+   * more than ordered; up to the supplier's tolerance over is allowed and flagged to ask the
    * supplier for credit, more is refused. Roll lines are never refused: any amount over is
    * allowed once confirmed, and flagged.
    */

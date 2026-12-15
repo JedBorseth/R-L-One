@@ -65,6 +65,8 @@ const ReceivingJob = Schema.Struct({
   partId: Schema.Int,
   costPrice: Schema.Number,
   isKit: Schema.Boolean,
+  /** Made for an order line or a kit: its stock is held for that, not free. */
+  allocates: Schema.Boolean,
 });
 const decodeReceivingJobs = Schema.decodeUnknownEffect(Schema.Array(ReceivingJob));
 
@@ -583,7 +585,8 @@ export class BookingService extends Context.Service<
             SELECT w.wo_no AS "woNo", w.status, w.part_id AS "partId",
                    coalesce(l.cost_price, w.unit_cost, 0)::float8 AS "costPrice",
                    EXISTS (SELECT 1 FROM kit_job_components k WHERE k.kit_wo_no = w.wo_no)
-                     AS "isKit"
+                     AS "isKit",
+                   (w.sales_order_line_id IS NOT NULL OR w.kit_wo_no IS NOT NULL) AS allocates
             FROM works_orders w
             LEFT JOIN sales_order_lines l ON l.id = w.sales_order_line_id
             WHERE w.wo_no = ${input.woNo}
@@ -633,7 +636,8 @@ export class BookingService extends Context.Service<
               partId: job.partId,
               quantity: pallet.quantity,
               unitCost: job.costPrice,
-              worksOrderNo: job.woNo,
+              // A stock job's stock is free stock; an order's or a kit's is held for it.
+              worksOrderNo: job.allocates ? job.woNo : null,
               palletTypeCode: pallet.palletTypeCode ?? null,
               sourceJobReceiptId: receiptId,
               reference: receiptReference(job.woNo, receiptId),

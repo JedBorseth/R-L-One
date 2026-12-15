@@ -1,5 +1,6 @@
 import { expect, type Page, test } from "@playwright/test";
 import { STAFF_STATE } from "./auth.ts";
+import { businessDaysFromToday } from "./dates.ts";
 import { newJob, rpc } from "./print-helpers.ts";
 
 test.use({ storageState: STAFF_STATE });
@@ -111,4 +112,80 @@ test("stores a signed proof of delivery and lists despatches still without one",
   await expect(page.getByRole("row").filter({ hasText: String(despatchNo) })).not.toContainText(
     "Missing",
   );
+});
+
+test("picks lines for one delivery address per despatch, and blind only to a named one", async ({
+  page,
+}) => {
+  // One made-up customer with an order to its account address and one to a named site.
+  const { code, specNo, woNo } = await newJob(page.request);
+  await rpc(page.request, "bookToStock", { woNo, quantity: 300 });
+  const site = await rpc<{ id: number }>(page.request, "createDeliveryAddress", {
+    customerCode: code,
+    name: "ZZ Site",
+    addressLines: ["9 ZZ Yard"],
+    city: "Othertown",
+  });
+  const second = await rpc<{
+    order: { orderNo: number };
+    line: { worksOrderNo: number | null };
+  }>(page.request, "createOrderFromSpec", {
+    specNo,
+    quantity: 500,
+    price: 1.5,
+    dueOn: businessDaysFromToday(10),
+    customerPo: `PO-${code}-2`,
+  });
+  await rpc(page.request, "updateSalesOrder", {
+    orderNo: second.order.orderNo,
+    deliveryAddressId: site.id,
+  });
+  await rpc(page.request, "bookToStock", { woNo: second.line.worksOrderNo, quantity: 200 });
+  const lines = await rpc<ReadonlyArray<Ready & { deliveryAddressId: number | null }>>(
+    page.request,
+    "listDespatchableLines",
+    { customerCode: code },
+  );
+  const home = lines.find((l) => l.deliveryAddressId === null);
+  const away = lines.find((l) => l.deliveryAddressId === site.id);
+  if (!home || !away) throw new Error("both order lines should be ready to ship");
+  const homeRef = `${home.orderNo}/${home.lineNo}`;
+  const awayRef = `${away.orderNo}/${away.lineNo}`;
+
+  await page.goto("/despatch");
+  await page.getByPlaceholder("Search lines…").fill(code);
+  await expect(page.getByRole("row").filter({ hasText: awayRef })).toContainText(
+    "ZZ Site · Othertown",
+  );
+  await expect(page.getByRole("row").filter({ hasText: homeRef })).toContainText("Account address");
+
+  // Picking the account-address line leaves the site's line out of reach.
+  await page.getByRole("checkbox", { name: `Select line ${homeRef}` }).check();
+  await expect(page.getByRole("checkbox", { name: `Select line ${awayRef}` })).toBeDisabled();
+  await page.getByRole("button", { name: "Create despatch…" }).click();
+  let dialog = page.getByRole("dialog", { name: "Create despatch note" });
+  await expect(dialog).toContainText("Account address");
+  // A blind note never names the customer, so it needs a named delivery address.
+  await expect(dialog.getByRole("checkbox", { name: /Blind despatch note/ })).toBeDisabled();
+  await dialog.getByRole("button", { name: "Cancel" }).click();
+  await page.getByRole("button", { name: "Clear selection" }).click();
+
+  await page.getByRole("checkbox", { name: `Select line ${awayRef}` }).check();
+  await expect(page.getByRole("checkbox", { name: `Select line ${homeRef}` })).toBeDisabled();
+  await page.getByRole("button", { name: "Create despatch…" }).click();
+  dialog = page.getByRole("dialog", { name: "Create despatch note" });
+  await expect(dialog).toContainText("ZZ Site · Othertown");
+  await dialog.getByRole("checkbox", { name: /Blind despatch note/ }).check();
+  await dialog.getByRole("button", { name: "Despatch and invoice" }).click();
+  await expect(dialog).toBeHidden();
+  const [despatch] = await rpc<ReadonlyArray<{ despatchNo: number; blind: boolean }>>(
+    page.request,
+    "listDespatches",
+    { customerCode: code },
+  );
+  expect(despatch?.blind).toBe(true);
+  const detail = await rpc<{ deliveryAddressId: number | null }>(page.request, "getDespatch", {
+    despatchNo: despatch?.despatchNo,
+  });
+  expect(detail.deliveryAddressId).toBe(site.id);
 });

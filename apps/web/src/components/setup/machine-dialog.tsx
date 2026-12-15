@@ -74,9 +74,6 @@ const MachineForm = Schema.Struct({
   operators: whole("the crew"),
   runSpeed: atLeastZero("the run speed"),
   setupMinutes: whole("the setup time"),
-  hoursPerDay: Schema.Number.annotate({ message: "Enter the hours per day" }).check(
-    Schema.isBetween({ minimum: 0, maximum: 24 }, { message: "Use 0 to 24 hours" }),
-  ),
   labourRate: anyNumber("the labour rate"),
   variableRate: anyNumber("the variable overhead rate"),
   fixedRate: anyNumber("the fixed overhead rate"),
@@ -103,7 +100,6 @@ interface MachineValues {
   operators: number | undefined;
   runSpeed: number | undefined;
   setupMinutes: number | undefined;
-  hoursPerDay: number | undefined;
   labourRate: number | undefined;
   variableRate: number | undefined;
   fixedRate: number | undefined;
@@ -131,7 +127,6 @@ const newMachine: MachineValues = {
   operators: 1,
   runSpeed: 0,
   setupMinutes: 0,
-  hoursPerDay: 8,
   labourRate: 0,
   variableRate: 0,
   fixedRate: 0,
@@ -156,7 +151,6 @@ const valuesOf = (m: Machine): MachineValues => ({
   operators: m.operators,
   runSpeed: m.runSpeed,
   setupMinutes: m.setupMinutes,
-  hoursPerDay: m.hoursPerDay,
   // Rates are null for staff without costs.view; their fields are hidden and never sent.
   labourRate: m.labourRate ?? 0,
   variableRate: m.variableRate ?? 0,
@@ -194,7 +188,6 @@ const settingsOf = (v: MachineValues, seeCosts: boolean) => ({
   operators: v.operators ?? 0,
   runSpeed: v.runSpeed ?? 0,
   setupMinutes: v.setupMinutes ?? 0,
-  hoursPerDay: v.hoursPerDay ?? 0,
   minOrderQty: v.minOrderQty ?? 0,
   boardWastePct: v.boardWastePct ?? 0,
   minSheetWidth16ths: toSixteenths(v.minSheetWidth) ?? null,

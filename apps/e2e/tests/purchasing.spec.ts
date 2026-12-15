@@ -166,6 +166,35 @@ test("warns about over-receipts, refuses beyond 10% and flags follow-ups", async
   await expect(page.getByText("2 follow-ups")).toBeVisible();
 });
 
+test("holds goods-in to the supplier's own shipping tolerance", async ({ page, request }) => {
+  const code = testCode();
+  await rpc(request, "createSupplier", {
+    code,
+    name: `ZZ Tight ${code}`,
+    boardTolerancePct: 5,
+  });
+  const order = await rpc<{ poNo: number }>(request, "createPurchaseOrder", {
+    type: "sundry",
+    supplierCode: code,
+    lines: [{ description: "ZZ corner boards", quantity: 100, unitCode: "EAC", price: 1 }],
+  });
+
+  await page.goto(`/purchasing/${order.poNo}`);
+  await page.getByRole("button", { name: "Receive goods" }).click({ timeout: 30_000 });
+  const dialog = page.getByRole("dialog", { name: "Receive goods" });
+  await expect(dialog).toContainText("Up to 5% over");
+  const line = dialog.getByLabel("Quantity received for line 1");
+  // 106 is within the default 10% but beyond this supplier's 5%.
+  await line.fill("106");
+  await expect(dialog.getByText(/More than 5% over .* this will be refused/)).toBeVisible();
+  await dialog.getByRole("button", { name: "Book receipt" }).click();
+  await expect(dialog.getByRole("alert")).toContainText(
+    "Refused: Line 1: 106 in total is more than 5% over the 100 ordered",
+  );
+  await line.fill("105");
+  await expect(dialog.getByText(/Allowed up to 5% over/)).toBeVisible();
+});
+
 test("explains an unknown purchase order", async ({ page }) => {
   await page.goto("/purchasing/9999999");
   await expect(page.getByText("Purchase order 9999999 not found")).toBeVisible({

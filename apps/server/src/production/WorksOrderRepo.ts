@@ -68,8 +68,16 @@ const decodeJsonReceipts = decodeJsonRows(JobReceipt);
 const decodeJsonPallets = decodeJsonRows(WorksOrderPallet);
 const decodeJsonLeftovers = decodeJsonRows(JobLeftover);
 
-/** Finished stock of job `w`'s part on pallets allocated to it: what a close-out clears. */
-const ON_HAND_WHERE = `pl.works_order_no = w.wo_no AND pl.part_id = w.part_id AND pl.quantity > 0`;
+/**
+ * Finished stock of job `w`'s part still on its pallets: allocated to it (an order's or a
+ * kit's job; what a close-out clears), or for a stock job, whose stock is free stock, the
+ * pallets its receipts made.
+ */
+const ON_HAND_WHERE = `pl.part_id = w.part_id AND pl.quantity > 0
+  AND (pl.works_order_no = w.wo_no
+       OR (pl.works_order_no IS NULL AND w.sales_order_line_id IS NULL AND w.kit_wo_no IS NULL
+           AND EXISTS (SELECT 1 FROM job_receipts r
+                       WHERE r.id = pl.source_job_receipt_id AND r.wo_no = w.wo_no)))`;
 
 /** A job's lists as JSON columns, for `works_orders w`. */
 const DETAIL_LISTS = `
@@ -138,6 +146,7 @@ const OperationLockRow = Schema.Struct({
   complete: Schema.Boolean,
   jobStatus: Schema.String,
   bookingCount: Schema.Int,
+  last: Schema.Boolean,
 });
 const decodeOperationLocks = Schema.decodeUnknownEffect(Schema.Array(OperationLockRow));
 
@@ -355,7 +364,9 @@ export class WorksOrderRepo extends Context.Service<
                  o.operation_code AS "operationCode", o.completed_at IS NOT NULL AS complete,
                  w.status AS "jobStatus",
                  (SELECT count(*) FROM production_bookings b WHERE b.job_operation_id = o.id)::int
-                   AS "bookingCount"
+                   AS "bookingCount",
+                 NOT EXISTS (SELECT 1 FROM job_operations n
+                             WHERE n.wo_no = o.wo_no AND n.seq > o.seq) AS last
           FROM job_operations o JOIN works_orders w ON w.wo_no = o.wo_no
           WHERE o.id = ${id}
           FOR UPDATE OF o, w
@@ -799,6 +810,18 @@ export class WorksOrderRepo extends Context.Service<
               UPDATE job_operations SET completed_at = coalesce(completed_at, now())
               WHERE id = ${op.id}
             `;
+            // Ticking the last operation complete completes the job, as booking it complete
+            // does (questionnaire P8): every operation ticked, the order line left to staff.
+            if (op.last) {
+              yield* sql`
+                UPDATE works_orders SET status = 'complete', completed_at = now()
+                WHERE wo_no = ${op.woNo} AND status IN ('open', 'in_progress')
+              `;
+              yield* sql`
+                UPDATE job_operations SET completed_at = coalesce(completed_at, now())
+                WHERE wo_no = ${op.woNo}
+              `;
+            }
           } else {
             if (op.jobStatus === "complete") {
               return yield* opState(op.id, "the works order is complete");

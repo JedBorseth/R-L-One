@@ -51,7 +51,7 @@ const stocktakeFields = {
   lineCount: Schema.Int,
   /** Lines with at least one count. */
   countedLines: Schema.Int,
-  /** Counted lines whose count differs from the book. */
+  /** Lines with a variance (see `StocktakeLine.variance`). */
   varianceLines: Schema.Int,
   /** Sum of counted lines' variance value at their book unit cost. */
   varianceValue: Schema.Number,
@@ -82,7 +82,11 @@ export class StocktakeLine extends Schema.Class<StocktakeLine>("StocktakeLine")(
   countedQty: Schema.NullOr(Schema.Number),
   /** Number of counts entered (one per scan or entry). */
   counts: Schema.Int,
-  /** `countedQty - bookQty`; `null` = not counted yet. */
+  /**
+   * What posting moves stock by: while counting `countedQty - currentQty` (posting goes from
+   * the stock there now, not the frozen book), once posted `postedDelta`, and on a cancelled
+   * stocktake `countedQty - bookQty`. `null` = not counted yet.
+   */
   variance: Schema.NullOr(Schema.Number),
   /** Book unit cost: the average cost of the frozen pallets, or the part's cost. */
   unitCost: Schema.Number,
@@ -209,6 +213,12 @@ export class StocktakeRpcs extends RpcGroup.make(
       id: RowId,
       /** Treat lines nobody counted as counted at 0. Otherwise they are left as they are. */
       zeroUncounted: Schema.optionalKey(Schema.Boolean),
+      /**
+       * Post lines whose stock moved since the list was frozen. Every line posts stock to
+       * its count from the stock there now, so a count taken before a movement would undo
+       * it: without this, posting refuses (`InvalidState`) while a line to post has moved.
+       */
+      confirmMoved: Schema.optionalKey(Schema.Boolean),
     },
     success: StocktakeDetail,
     error: Schema.Union([NotFound, InvalidState, ValidationFailed]),

@@ -51,8 +51,13 @@ export const StocktakeHandlers = StocktakeRpcs.toLayer(
       importStocktakeCounts: ({ stocktakeId, rows }) => repo.importCounts(stocktakeId, rows),
       listStocktakeCounts: (input) => repo.listCounts(input),
       deleteStocktakeCount: ({ id }) => repo.deleteCount(id),
-      postStocktake: ({ id, zeroUncounted }) =>
-        repo.post(id, zeroUncounted ?? false).pipe(withCosts(blankStocktakeDetail)),
+      postStocktake: ({ id, zeroUncounted, confirmMoved }) =>
+        repo
+          .post(id, {
+            zeroUncounted: zeroUncounted ?? false,
+            confirmMoved: confirmMoved ?? false,
+          })
+          .pipe(withCosts(blankStocktakeDetail)),
       cancelStocktake: ({ id }) => repo.cancel(id).pipe(withCosts(blankStocktakeDetail)),
     };
   }),

@@ -918,7 +918,7 @@
       ],
       "gaps": [
         "Delivery requirements can only be bounded by `dueTo`; `listDespatchableLines` has no due-from date, but the screen filters a from-to range (`fromdue`).",
-        "Rows lack the deliver-to name, delivery post code, delivery address number, customer reference and pallets required that the screen shows.",
+        "Rows lack the delivery post code, customer reference and pallets required that the screen shows.",
         "There is no order value option (`orderval`): `DespatchableLine` has no price or line value.",
         "Several selected lines cannot be rescheduled to a new due date in one action (`Update` with `RescheduleDate`); `updateOrderLine` changes one line at a time.",
         "No order note can be added from the list, and there is no note flag column (`Note` action).",
@@ -1248,7 +1248,8 @@
       ],
       "gaps": [
         "A job has no material requirements (required sheets against already issued), so nothing lists how much board is still to issue.",
-        "The issue date cannot be given (`issuedd/mm/yy`); it is always the current time."
+        "The issue date cannot be given (`issuedd/mm/yy`); it is always the current time.",
+        "Issued material does not cost the job: a substitute board is issued at its own pallet cost, but the job's finished stock is still valued at the order line's cost price (or the component job's unit cost)."
       ],
       "screens": [
         "apps/web/src/routes/_staff/production/$woNo.tsx"
@@ -1256,7 +1257,7 @@
       "e2e": [
         "apps/e2e/tests/booking-rules.spec.ts"
       ],
-      "notes": "Owner's go-live answer (questionnaire P7, 2026-12-14): an issue records damaged and short sheets (on record only; stock moves by the quantity issued) and, as an option, a substitute board, which is what the job is costed with. A board pallet that does not hold the spec's board is refused unless issued as a substitute."
+      "notes": "Owner's go-live answer (questionnaire P7, 2026-12-14): an issue records damaged and short sheets (on record only; stock moves by the quantity issued) and, as an option, a substitute board, which the owner wants the job costed with; for now the substitute is recorded on the issue at its pallet cost and the job's stock keeps the order line's cost price (see gaps). A board pallet that does not hold the spec's board is refused unless issued as a substitute."
     },
     "PCKt003": {
       "area": "production",
@@ -1462,7 +1463,7 @@
         "apps/web/src/routes/_staff/despatches/$despatchNo_.print.tsx"
       ],
       "gaps": [
-        "One despatch is not held to one delivery address: `listDespatchableLines` cannot filter by delivery address and `createDespatch` does not check that every line's order goes to `deliveryAddressId`.",
+        "`listDespatchableLines` cannot be filtered by delivery address on the server; the despatch screen filters and groups the rows by it.",
         "The number of pallets per row (`nopallets`) is not recorded on despatch lines.",
         "A manually keyed despatch note number (`mandespnote`) cannot be entered, though the functional spec's rebuild note asks for it.",
         "Despatching all of a trip's drops for one customer (`trip`, ValidateTrip) is not supported (left for later)."
@@ -1472,7 +1473,7 @@
         "apps/e2e/tests/despatch-note.spec.ts",
         "apps/e2e/tests/despatch-delivery.spec.ts"
       ],
-      "notes": "'No Company Details?' (`nocompanyadd`) is the blind despatch note: ticked when creating the despatch or on its print page, and saved on the despatch (go-live questionnaire D7, 2026-12-14; docs/orderline-departures.md)."
+      "notes": "'No Company Details?' (`nocompanyadd`) is the blind despatch note: ticked when creating the despatch or on its print page, and saved on the despatch (go-live questionnaire D7, 2026-12-14; docs/orderline-departures.md). It needs a delivery address with a name, since a blind note never shows the customer's name or account address. One despatch goes to one delivery address: the screen only lets staff pick lines for one address at a time, and `createDespatch` refuses lines whose orders deliver to different addresses and defaults to theirs."
     },
     "PCKt027": {
       "area": "despatch",
@@ -2649,7 +2650,7 @@
         "apps/e2e/tests/stocktake.spec.ts"
       ],
       "gaps": [],
-      "notes": "Moved to phase-1 on the owner's word (go-live questionnaire K1, 2026-12-14: stocktakes are counted on a scanner or tablet). Counts are entered by scanning or typing a part or pallet number on a phone or tablet, several counters at once; a supervisor posts every variance in one step (OrderlineBOX updates per row). Approval of shared-stock adjustments (K6) and adjustment reasons (K4) are still open, so posting needs no approval and records the stocktake as the reason."
+      "notes": "Moved to phase-1 on the owner's word (go-live questionnaire K1, 2026-12-14: stocktakes are counted on a scanner or tablet). Counts are entered by scanning or typing a part or pallet number on a phone or tablet, several counters at once; a supervisor posts every variance in one step (OrderlineBOX updates per row). Posting sets each line's stock to its count from the stock there now, and lines whose stock moved since the list was frozen must be confirmed as counted after the movement first. Approval of shared-stock adjustments (K6) and adjustment reasons (K4) are still open, so posting needs no approval and records the stocktake as the reason."
     },
     "PCKs028": {
       "area": "stock",

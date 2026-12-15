@@ -520,6 +520,51 @@ layer(TestLive)("purchasing RPCs", (it) => {
     }),
   );
 
+  it.effect("holds receipts to the supplier's own shipping tolerance", () =>
+    Effect.gen(function* () {
+      const sql = yield* SqlClient.SqlClient;
+      const client = yield* RpcTest.makeClient(PurchasingRpcs);
+      const supplierCode = yield* fixtures.supplier();
+      yield* sql`UPDATE suppliers SET board_tolerance_pct = 5 WHERE code = ${supplierCode}`;
+      const po = yield* client.createPurchaseOrder({
+        type: "sundry",
+        supplierCode,
+        lines: [
+          { description: "ZZ over", quantity: 100, price: 1 },
+          { description: "ZZ short", quantity: 100, price: 1 },
+        ],
+      });
+      expect(po.receiptTolerancePct).toBe(5);
+      const [over, short] = po.lines;
+
+      // 5% over is the most this supplier may ship: 106 is refused where 10% would allow it.
+      const refused = yield* client
+        .receiveGoods({
+          poNo: po.poNo,
+          lines: [{ poLineId: over!.id, quantity: 106, acceptOverReceipt: true }],
+        })
+        .pipe(Effect.flip);
+      expect(refused._tag).toBe("OverReceiptRefused");
+      if (refused._tag === "OverReceiptRefused") {
+        expect(refused).toMatchObject({ maxQuantity: 105, tolerancePct: 5 });
+        expect(refused.message).toContain("5% over");
+      }
+      yield* client.receiveGoods({
+        poNo: po.poNo,
+        lines: [
+          { poLineId: over!.id, quantity: 105, acceptOverReceipt: true },
+          // 7 short is more than 5%: flagged, where 10% would not.
+          { poLineId: short!.id, quantity: 93, markComplete: true },
+        ],
+      });
+      const order = yield* client.getPurchaseOrder({ poNo: po.poNo });
+      expect(order.followUps.map((f) => [f.lineNo, f.reason, f.quantity]).sort()).toEqual([
+        [1, "over_received", 5],
+        [2, "short", 7],
+      ]);
+    }),
+  );
+
   it.effect("keeps job board received against a job reserved for that job", () =>
     Effect.gen(function* () {
       const client = yield* RpcTest.makeClient(PurchasingRpcs);

@@ -291,7 +291,7 @@ export const navSections: ReadonlyArray<NavSection> = [
         to: "/invoices",
         requires: "invoicing.view",
         icon: ReceiptTextIcon,
-        keywords: ["billing", "credit notes", "sage"],
+        keywords: ["billing", "credit notes", "quickbooks"],
       },
     ],
   },

@@ -279,7 +279,10 @@ export class StockReportRepo extends Context.Service<
                    coalesce(nullif(p.description, ''), v.description, '') AS description,
                    p.customer_code AS "customerCode", c.name AS "customerName",
                    pl.location_code AS "locationCode", pl.reference,
-                   pl.works_order_no AS "worksOrderNo", pl.created_at::date::text AS "bookedOn",
+                   coalesce(pl.works_order_no,
+                            (SELECT jr.wo_no FROM job_receipts jr
+                             WHERE jr.id = pl.source_job_receipt_id)) AS "worksOrderNo",
+                   pl.created_at::date::text AS "bookedOn",
                    (current_date - pl.created_at::date)::int AS "ageDays",
                    pl.quantity::float8 AS quantity, pl.unit_cost::float8 AS "unitCost",
                    round(pl.quantity * pl.unit_cost, 2)::float8 AS value
