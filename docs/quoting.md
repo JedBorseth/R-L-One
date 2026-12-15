@@ -160,7 +160,8 @@ lands on real machines.
 on top. rl-erp's 3% was its own code default (`SO_DEFAULT_OVERS`), not RL's, so RL One's
 default `oversPct` is 0 and migration `20261229010500_quoting_overs_zero` set a stored 3 to 0
 (any other stored value was set by hand and stays). A per-line overs typed on a quote still
-works. With no overs, the notes and sheet-to-order lines print the sheets with no "+ 0% overs".
+works for the quote's own sheet count (Convert never carries overs to the job; see "No overs"
+under Convert). With no overs, the notes and sheet-to-order lines print the sheets with no "+ 0% overs".
 Overs change only the sheets to order, never a quote price, except on a partition with "Cost
 from ordered sheets" ticked: there material is the ordered sheets (overs included) × $/MSF, so
 dropping overs lowers that cost about in proportion, unless the smaller ordered MSF falls into
