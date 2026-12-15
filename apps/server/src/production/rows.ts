@@ -96,9 +96,11 @@ export const BOOKING_COLUMNS = `
 export const RECEIPT_COLUMNS = `
   r.id, r.wo_no AS "woNo", r.quantity::float8 AS quantity, r.unit_cost::float8 AS "unitCost",
   r.received_at AS "receivedAt", r.operator_code AS "operatorCode",
-  r.crew_size AS "crewSize", r.notes,
+  r.crew_size AS "crewSize", r.notes, r.reason,
   ARRAY(SELECT pl.id FROM pallets pl WHERE pl.source_job_receipt_id = r.id ORDER BY pl.id)
     AS "palletIds",
+  r.reversal_of AS "reversalOf",
+  EXISTS (SELECT 1 FROM job_receipts rr WHERE rr.reversal_of = r.id) AS reversed,
   r.idempotency_key AS "idempotencyKey", r.created_at AS "createdAt"`;
 
 export const ISSUE_COLUMNS = `
@@ -134,6 +136,11 @@ export const BOARD_ISSUED = `coalesce((
     SELECT sum(i.quantity) FROM material_issues i JOIN parts ip ON ip.id = i.part_id
     WHERE i.wo_no = w.wo_no AND ip.kind IN ${BOARD_KINDS}), 0)::float8`;
 
+/** Good quantity booked on job `w`'s last operation: what it has made (0 with no route). */
+export const MADE_QTY = `coalesce((
+    SELECT mo.booked_qty FROM job_operations mo WHERE mo.wo_no = w.wo_no
+    ORDER BY mo.seq DESC LIMIT 1), 0)::float8`;
+
 /** Select list for `works_orders w` with `WORKS_ORDER_JOINS`. */
 export const WORKS_ORDER_COLUMNS = `
   w.wo_no AS "woNo", w.sales_order_line_id AS "salesOrderLineId", l.order_no AS "orderNo",
@@ -150,6 +157,7 @@ export const WORKS_ORDER_COLUMNS = `
    WHERE o.wo_no = w.wo_no AND o.completed_at IS NULL) AS "plannedOn",
   coalesce((SELECT sum(r.quantity) FROM job_receipts r WHERE r.wo_no = w.wo_no), 0)::float8
     AS "bookedToStockQty",
+  ${MADE_QTY} AS "madeQty",
   coalesce((SELECT sum(i.quantity) FROM material_issues i WHERE i.wo_no = w.wo_no), 0)::float8
     AS "issuedQty",
   w.kit_wo_no AS "kitWoNo", w.created_at AS "createdAt", w.job_notes AS "jobNotes",

@@ -22,7 +22,13 @@ import { ReportFigure } from "@/components/report/stock-report";
 import { StatusBadge } from "@/components/status-badge";
 import { FormAlert } from "@/components/stock/form-alert";
 import { mutationErrorMessage } from "@/components/stock/rpc-errors";
-import { CountsTable, parseCountRows, scopeLabels } from "@/components/stock/stocktake";
+import {
+  CountsTable,
+  parseCountRows,
+  parseStocktakeId,
+  StocktakeNotFound,
+  scopeLabels,
+} from "@/components/stock/stocktake";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
@@ -144,7 +150,12 @@ const lineColumns = (posted: boolean, showCosts: boolean): ReadonlyArray<Column<
 
 function StocktakePage() {
   const { stocktakeId } = Route.useParams();
-  const id = Number(stocktakeId);
+  const id = parseStocktakeId(stocktakeId);
+  if (id === null) return <StocktakeNotFound id={stocktakeId} />;
+  return <StocktakeLoader id={id} />;
+}
+
+function StocktakeLoader({ id }: { readonly id: number }) {
   const atom = stocktakeAtom(id);
   const refresh = useAtomRefresh(atom);
   return (

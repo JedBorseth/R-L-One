@@ -1,0 +1,159 @@
+import type { LinkProps } from "@tanstack/react-router";
+import { useMatches, useRouterState } from "@tanstack/react-router";
+import { useEffect, useSyncExternalStore } from "react";
+import type { FileRoutesById } from "@/routeTree.gen";
+import { navItemFor, navSections } from "./nav";
+
+export interface Crumb {
+  readonly label: string;
+  /** Where the crumb links to; the last crumb (the current page) has none. */
+  readonly to?: NonNullable<LinkProps["to"]>;
+}
+
+/**
+ * What the page under a record is called, by route id. Kept here rather than in each
+ * route's `staticData` so naming a page never means editing its route file.
+ */
+const subPageNames: Partial<Record<keyof FileRoutesById, string>> = {
+  "/_staff/quotes/new": "New quote",
+  "/_staff/quotes/print": "Print quotes",
+  "/_staff/quotes/$quoteNo_/print": "Print",
+  "/_staff/orders/new": "New order",
+  "/_staff/orders/$orderNo_/acknowledgement": "Acknowledgement",
+  "/_staff/orders/$orderNo_/add-lines": "Add lines",
+  "/_staff/production/print": "Print job sheets",
+  "/_staff/production/$woNo_/print": "Job sheet",
+  "/_staff/production/$woNo_/labels": "Pallet labels",
+  "/_staff/invoices/print": "Print invoices",
+  "/_staff/invoices/$invoiceNo_/print": "Print",
+  "/_staff/despatches/$despatchNo_/print": "Print",
+  "/_staff/price-increases/$id_/letters": "Letters",
+  "/_staff/stock/stocktakes/$stocktakeId_/count": "Count",
+};
+
+/** What a record in the URL is called, by the route param holding it ("Order 12"). */
+const recordNouns: Readonly<Record<string, string>> = {
+  orderNo: "Order",
+  quoteNo: "Quote",
+  woNo: "Job",
+  poNo: "PO",
+  grnNo: "GRN",
+  invoiceNo: "Invoice",
+  despatchNo: "Despatch note",
+  specNo: "Spec",
+  stocktakeId: "Stocktake",
+  partId: "Part",
+  styleId: "Style",
+  id: "Increase",
+};
+
+// What the current page calls itself once it has loaded (a part number rather than the
+// part's internal id). Set from an effect, so it only ever exists in the browser.
+let pageLabel: { readonly pathname: string; readonly label: string } | null = null;
+const listeners = new Set<() => void>();
+const subscribe = (listener: () => void) => {
+  listeners.add(listener);
+  return () => listeners.delete(listener);
+};
+const setPageLabel = (next: typeof pageLabel) => {
+  pageLabel = next;
+  for (const listener of listeners) listener();
+};
+
+/**
+ * Names the current page in the breadcrumbs and tab title once it knows better than the
+ * URL: `useCrumbLabel(part.partNo)` on /stock/42 shows the part number instead of 42.
+ * It replaces the last crumb.
+ */
+export function useCrumbLabel(label: string | undefined) {
+  const pathname = useRouterState({ select: (s) => s.location.pathname });
+  useEffect(() => {
+    if (!label) return;
+    setPageLabel({ pathname, label });
+    return () => {
+      if (pageLabel?.pathname === pathname && pageLabel.label === label) setPageLabel(null);
+    };
+  }, [pathname, label]);
+}
+
+/** `useCrumbLabel` for a page that finds its name inside a render prop. */
+export function CrumbLabel({ label }: { readonly label: string }) {
+  useCrumbLabel(label);
+  return null;
+}
+
+const titleCase = (segment: string) => {
+  const words = segment.replace(/[-_]+/g, " ");
+  return words.charAt(0).toUpperCase() + words.slice(1);
+};
+
+/**
+ * The trail for the current location, from the screen's section in `nav.ts` down to the
+ * page: "Sales › Sales orders › Order 12 › Add lines". Every crumb but the last links, so
+ * a sub-page always leads back to its record. Also gives the tab title, most specific part
+ * first because tabs truncate: "Add lines · Order 12 · Sales orders · RL One".
+ */
+export function useBreadcrumbs(): {
+  readonly crumbs: ReadonlyArray<Crumb>;
+  readonly title: string;
+} {
+  const pathname = useRouterState({ select: (s) => s.location.pathname });
+  const leaf = useMatches({ select: (matches) => matches[matches.length - 1] });
+  const label = useSyncExternalStore(
+    subscribe,
+    () => pageLabel,
+    () => null,
+  );
+
+  const item = navItemFor(pathname);
+  const section = navSections.find((s) => s.items.some((i) => i.to === item?.to));
+  const params = (leaf?.params ?? {}) as Readonly<Record<string, string>>;
+
+  const crumbs: Array<Crumb> = [];
+  // The section only places the screen ("Sales"); it names nothing, so the title skips it.
+  const sectionCrumb = section && section.label !== "Overview" && section.label !== item?.title;
+  if (sectionCrumb) crumbs.push({ label: section.label });
+  if (item) {
+    crumbs.push({ label: item.title, to: item.to });
+    const rest = item.to === "/" ? [] : pathname.slice(item.to.length).split("/").filter(Boolean);
+    let path: string = item.to;
+    rest.forEach((raw, index) => {
+      const segment = decodeURIComponent(raw);
+      path = `${path}/${raw}`;
+      const param = Object.keys(params).find((key) => params[key] === segment);
+      const last = index === rest.length - 1;
+      const named = last && leaf ? subPageNames[leaf.routeId as keyof FileRoutesById] : undefined;
+      const noun = param ? recordNouns[param] : undefined;
+      crumbs.push({
+        label: param ? (noun ? `${noun} ${segment}` : segment) : (named ?? titleCase(segment)),
+        // Typed routes cannot name a path built at runtime; the router resolves it all the same.
+        to: path as NonNullable<LinkProps["to"]>,
+      });
+    });
+  }
+
+  const current = label?.pathname === pathname ? label.label : undefined;
+  if (current) {
+    if (crumbs.length > 1) crumbs[crumbs.length - 1] = { label: current };
+    else crumbs.push({ label: current });
+  }
+  const lastCrumb = crumbs[crumbs.length - 1];
+  if (lastCrumb) crumbs[crumbs.length - 1] = { label: lastCrumb.label };
+
+  const named = sectionCrumb && crumbs.length > 1 ? crumbs.slice(1) : crumbs;
+  const title = [...named.map((crumb) => crumb.label).reverse(), "RL One"].join(" · ");
+  return { crumbs, title };
+}
+
+/** Keeps the tab's title on `title` while mounted. */
+export function useDocumentTitle(title: string) {
+  useEffect(() => {
+    document.title = title;
+  }, [title]);
+  useEffect(
+    () => () => {
+      document.title = "RL One";
+    },
+    [],
+  );
+}

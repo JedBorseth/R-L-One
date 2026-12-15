@@ -47,6 +47,7 @@ const referenceTags: ReadonlySet<string> = new Set([
  * those refetch the next time they mount. Users always see their own changes.
  */
 let lastWriteAt = 0;
+/** The RPCs registered with `RlOneClient.mutation`: only these count as writes. */
 const mutationTags = new Set<string>();
 
 /** Each query atom's RPC and call, so `prefetch` (`lib/atom-registry.tsx`) can check and quiet it. */
@@ -91,6 +92,17 @@ const onUnauthorized = (quietOn: string | undefined) => () =>
     ? clearCachedSessionUser()
     : handleUnauthorizedSession();
 
+/** Notes the end of `call` as the last write when `tag` is a mutation. */
+const trackWrites = <A, E, R>(tag: string, call: Effect.Effect<A, E, R>) =>
+  mutationTags.has(tag)
+    ? Effect.ensuring(
+        call,
+        Effect.sync(() => {
+          lastWriteAt = Date.now();
+        }),
+      )
+    : call;
+
 const hasTag = (error: unknown, tag: string): boolean =>
   typeof error === "object" &&
   error !== null &&
@@ -111,14 +123,7 @@ const makeRlOneRpcClient = RpcClient.make(RlOneRpcs, { flatten: true }).pipe(
               ? Effect.sync(handleForbidden)
               : Effect.void,
         );
-        return mutationTags.has(tag)
-          ? Effect.ensuring(
-              call,
-              Effect.sync(() => {
-                lastWriteAt = Date.now();
-              }),
-            )
-          : call;
+        return trackWrites(tag, call);
       }) as typeof client,
   ),
 );
@@ -221,11 +226,25 @@ export class RlOneClient extends RlOneClientBase {
     return wrapper as typeof source;
   };
 
+  /**
+   * A write, run on demand. Every call marks every cached result stale (see `lastWriteAt`),
+   * so use `lookup` for a read that runs on demand rather than as a live query.
+   */
   static override readonly mutation: typeof RlOneClientBase.mutation = (tag) => {
     mutationTags.add(tag);
     return RlOneClientBase.mutation(tag);
   };
+
+  /**
+   * A read run on demand, such as looking up a scanned job or paging through specs from a
+   * handler. It is used like a `mutation` atom (`useAtomSet(atom, { mode: "promiseExit" })`),
+   * but calling it leaves the cached screens fresh.
+   */
+  static readonly lookup: typeof RlOneClientBase.mutation = (tag) => RlOneClientBase.mutation(tag);
 }
+
+/** The write tracking behind the cache, for unit tests. */
+export const writeTrackingForTests = { trackWrites, isStale } as const;
 
 /**
  * Reactivity keys: a query registered under a key refetches when a mutation passes the same
