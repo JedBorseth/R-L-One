@@ -6,6 +6,7 @@ import {
   DespatchRpcs,
   InvoiceRpcs,
   type IsoDate,
+  innerSleeveOf,
   type Quote,
   QuoteRpcs,
   type Role,
@@ -52,6 +53,8 @@ interface FakeInputs extends BaseInputs {
   /** A one-time die charge when > 0. */
   readonly die: number;
   readonly machineCode: string | null;
+  /** A laminated box: scores off the 1/16" grid, an inner sleeve, its step marked inner. */
+  readonly laminated?: boolean;
 }
 
 const FAKE_DEFAULTS: FakeInputs = {
@@ -86,6 +89,7 @@ const fakeEngine: QuoteEngine<FakeInputs> = {
       gpPct: numberOr(r.gpPct, FAKE_DEFAULTS.gpPct),
       die: numberOr(r.die, 0),
       machineCode: typeof r.machineCode === "string" ? r.machineCode : null,
+      ...(r.laminated === true ? { laminated: true } : {}),
     };
   },
   calc: (inputs): CalcResult => ({
@@ -157,6 +161,7 @@ const fakeEngine: QuoteEngine<FakeInputs> = {
         basis: "sheets",
         operators: 2,
         machineCode: inputs.machineCode,
+        ...(inputs.laminated ? { piece: "inner" as const } : {}),
       },
       {
         machineKey: "glue",
@@ -170,6 +175,13 @@ const fakeEngine: QuoteEngine<FakeInputs> = {
     ],
     sheets: column.orderSheets,
     jobNotes: ["Slotter: 3 – 8 – 3"],
+    // Parts that each round off the grid: rounded one by one they would miss 47 1/4 by 1/16.
+    ...(inputs.laminated
+      ? {
+          scores: { mill: [7.75, 8, 7.75], cross: [1.625, 10.2, 12.2, 10.2, 13.025] },
+          innerSleeve: true,
+        }
+      : {}),
   }),
   defaultRates: () => ({}),
   rates: () => ({}),
@@ -1270,6 +1282,33 @@ layer(TestLayer)("quote RPCs", (it) => {
       expect(
         (yield* specs.getSpec({ specNo: fewer.specNo })).qtyBreaks.map((b) => b.quantity),
       ).toEqual([1, 11]);
+    }).pipe(withSettings(APPROVAL_OFF)),
+  );
+
+  it.effect("converts a laminated quote: the sleeve is cut to the outer's scores", () =>
+    Effect.gen(function* () {
+      const rpc = yield* quoteClient;
+      const specs = yield* RpcTest.makeClient(SpecRpcs);
+      const customerCode = yield* fixtures.customer();
+      const machine = yield* fixtures.machine();
+      const quote = yield* rpc.createQuote({
+        quoteType: "custom",
+        customerCode,
+        inputs: { ...FAKE_DEFAULTS, machineCode: machine, laminated: true },
+      });
+      const { specNo } = yield* rpc.convertQuote({ quoteNo: quote.quoteNo });
+      const spec = yield* specs.getSpec({ specNo });
+      expect(spec.innerSleeve).toBe(true);
+      expect(spec.route.map((op) => [op.machineCode, op.piece])).toEqual([[machine, "inner"]]);
+      // Scores placed on the running total, so they add up to the blank to the sixteenth.
+      expect(spec.millScores16ths).toEqual([124, 128, 124]);
+      expect(spec.crossScores16ths).toEqual([26, 163, 195, 164, 208]);
+      expect([spec.blankWidth16ths, spec.blankLength16ths]).toEqual([376, 756]);
+      expect(innerSleeveOf(spec)).toEqual({
+        blankWidth16ths: 128,
+        blankLength16ths: 756,
+        crossScores16ths: [26, 163, 195, 164, 208],
+      });
     }).pipe(withSettings(APPROVAL_OFF)),
   );
 

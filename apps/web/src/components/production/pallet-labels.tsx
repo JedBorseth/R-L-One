@@ -58,6 +58,11 @@ export function PalletLabel({
 }) {
   const dims = [sheet.length16ths, sheet.width16ths, sheet.depth16ths];
   const hasSize = dims.some((d) => d > 0);
+  // Whole bundles only: a part bundle would print a count nobody can check.
+  const bundles =
+    sheet.bundled && sheet.bundleQty > 0 && pallet.quantity % sheet.bundleQty === 0
+      ? pallet.quantity / sheet.bundleQty
+      : null;
   return (
     <article
       aria-label={`Pallet label ${pallet.palletId}`}
@@ -73,8 +78,12 @@ export function PalletLabel({
       <div className="flex min-h-0 flex-1 flex-col gap-2 p-[0.2in]">
         <header className="flex min-h-[0.45in] items-end justify-between border-b-2 border-foreground pb-1">
           {blind ? <span /> : <BrandLogo className="h-[0.45in]" />}
-          <div className="text-right text-[10px]">
-            Pallet {index} of {count}
+          {/* Big enough to read from a forklift: loaders count pallets off this. */}
+          <div className="text-right leading-none">
+            <div className="text-[9px] font-semibold tracking-[0.06em] uppercase">Pallet</div>
+            <div className="text-3xl font-bold whitespace-nowrap tabular">
+              {index} <span className="text-lg font-semibold">of</span> {count}
+            </div>
           </div>
         </header>
 
@@ -82,7 +91,7 @@ export function PalletLabel({
           <div className="text-muted-foreground text-[9px] font-semibold tracking-[0.06em] uppercase">
             Customer
           </div>
-          <div className="text-lg leading-tight font-bold">{sheet.customerName ?? "Stock"}</div>
+          <div className="text-2xl leading-tight font-bold">{sheet.customerName ?? "Stock"}</div>
           {sheet.deliveryAddress && sheet.deliveryAddress.name !== sheet.customerName && (
             <div>Deliver to {sheet.deliveryAddress.name}</div>
           )}
@@ -92,9 +101,11 @@ export function PalletLabel({
           <div className="text-muted-foreground text-[9px] font-semibold tracking-[0.06em] uppercase">
             Product
           </div>
-          <div className="text-sm font-semibold">{sheet.description || sheet.partNo}</div>
+          <div className="text-base leading-tight font-semibold">
+            {sheet.description || sheet.partNo}
+          </div>
           {hasSize && (
-            <div className="tabular">
+            <div className="text-xs tabular">
               {sizeInches(dims)} <span className="text-muted-foreground">({sizeMm(dims)})</span>
             </div>
           )}
@@ -123,9 +134,15 @@ export function PalletLabel({
           <div className="text-[9px] font-semibold tracking-[0.06em] uppercase">
             Quantity on pallet
           </div>
-          <div className="text-5xl leading-none font-bold tabular">
+          <div className="text-6xl leading-none font-bold tabular">
             {formatInteger(pallet.quantity)}
           </div>
+          {bundles !== null && (
+            <div className="mt-0.5 text-[11px] font-medium tabular">
+              {formatInteger(bundles)} {bundles === 1 ? "bundle" : "bundles"} of{" "}
+              {formatInteger(sheet.bundleQty)}
+            </div>
+          )}
         </section>
       </div>
     </article>

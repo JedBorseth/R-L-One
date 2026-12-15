@@ -156,6 +156,8 @@ export interface SpecRouteDraft {
   readonly operators: number;
   /** RL One machine code, when the rate row links one. */
   readonly machineCode: string | null;
+  /** A laminated box's step that makes the inner sleeve (default: the outer). */
+  readonly piece?: "outer" | "inner";
 }
 
 /** What converting a quote writes to the spec and the job. */
@@ -190,6 +192,11 @@ export interface SpecDraft {
    * width and slotter panels along its length. Only for blanks laid out from allowances.
    */
   readonly scores?: { readonly mill: ReadonlyArray<number>; readonly cross: ReadonlyArray<number> };
+  /**
+   * A laminated box: an inner sleeve glued to the outer, cut to the outer's blank and cross
+   * scores (the spec keeps no separate size for it).
+   */
+  readonly innerSleeve?: boolean;
 }
 
 /** Everything an engine reads besides its inputs. Built by `makeQuotingContext`. */

@@ -672,6 +672,7 @@
         "listSpecEvents",
         "archiveOldSpecs",
         "previewSpecArchive",
+        "setToolLocation",
         "listCustomerPrices",
         "setCustomerPriceBands",
         "listCustomerPriceHistory",
@@ -695,7 +696,7 @@
         "apps/web/src/routes/_staff/customers/$code.tsx"
       ],
       "gaps": [
-        "Specs can be listed and viewed on screen but not created, edited or versioned there (API only).",
+        "Specs can be listed and viewed on screen but not created, edited (apart from a laminated box's inner sleeve) or versioned there (API only).",
         "Specs are not costed: no blank size from the style formula, no board cost by area band and exchange rate, no process cost from the route, and no markup to price; staff key in cost snapshots (left for later).",
         "Manual scores per component (`PCKt001ds`, up to three components) are not stored: a spec version has one set of mill and cross scores, set through the API.",
         "Additional charges carry a single price instead of an amount per quantity break (PCKt001dcp multi-price, which RL uses).",
@@ -712,7 +713,8 @@
         "apps/e2e/tests/price-increases.spec.ts",
         "apps/e2e/tests/deliver-to-prices.spec.ts",
         "apps/e2e/tests/quote-crm.spec.ts",
-        "apps/e2e/tests/kits.spec.ts"
+        "apps/e2e/tests/kits.spec.ts",
+        "apps/e2e/tests/job-sheets.spec.ts"
       ]
     },
     "PCKe006": {

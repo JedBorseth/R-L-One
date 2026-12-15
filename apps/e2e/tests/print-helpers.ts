@@ -31,10 +31,11 @@ export async function rpc<A = unknown>(
 }
 
 /**
- * A ZZ customer with an approved 18 5/16 x 12 1/2 x 10 1/2 inch spec (with scores) and an
+ * A ZZ customer with an approved 18.3125 x 12.5 x 10.5 inch spec (with scores) and an
  * order line for 1,000, which raises a works order with one operation on a made-up machine.
+ * `design` adds spec fields, e.g. a die or a print plate.
  */
-export async function newJob(request: APIRequestContext) {
+export async function newJob(request: APIRequestContext, design: Record<string, unknown> = {}) {
   const code = testCode();
   await rpc(request, "createCustomer", { code, name: `ZZ Print ${code}` });
   const spec = await rpc<{ specNo: number }>(request, "createSpec", {
@@ -48,6 +49,7 @@ export async function newJob(request: APIRequestContext) {
     millScores16ths: [104, 168, 104],
     crossScores16ths: [30, 295, 202, 295, 184],
     palletQty: 250,
+    ...design,
   });
   await rpc(request, "setSpecQtyBreaks", {
     specNo: spec.specNo,

@@ -21,6 +21,8 @@ import {
   type SpecStatus,
   SpecSummary,
   SpecVersionSummary,
+  type ToolKind,
+  ToolLocation,
   type UnknownReference,
   ValidationFailed,
 } from "@rl-one/domain";
@@ -122,6 +124,9 @@ const designColumns = {
   trimChop16ths: "trim_chop_16ths",
   supplierMaterialId: "supplier_material_id",
   stockBoardPartId: "stock_board_part_id",
+  innerSleeve: "inner_sleeve",
+  innerSupplierMaterialId: "inner_supplier_material_id",
+  innerStockBoardPartId: "inner_stock_board_part_id",
   blankWidth16ths: "blank_width_16ths",
   blankLength16ths: "blank_length_16ths",
   millScores16ths: "mill_scores_16ths",
@@ -203,7 +208,7 @@ const DETAIL_LISTS = `
   ${jsonRows(
     `SELECT ro.seq, ro.machine_code AS "machineCode", ro.operation_code AS "operationCode",
             ro.setup_minutes AS "setupMinutes", ro.run_speed::float8 AS "runSpeed",
-            ro.operators, ro.outside_process_code AS "outsideProcessCode"
+            ro.operators, ro.outside_process_code AS "outsideProcessCode", ro.piece
      FROM spec_route_ops ro WHERE ro.spec_version_id = v.id`,
     "x.seq",
   )} AS route,
@@ -302,6 +307,11 @@ export class SpecRepo extends Context.Service<
       cutOff: ArchiveCutOff & { readonly specNos: ReadonlyArray<number> },
     ) => Effect.Effect<ReadonlyArray<number>, never, CurrentUser>;
     readonly listEvents: (specNo: number) => Effect.Effect<ReadonlyArray<SpecEvent>, NotFound>;
+    readonly setToolLocation: (input: {
+      readonly kind: ToolKind;
+      readonly ref: string;
+      readonly location: string;
+    }) => Effect.Effect<ToolLocation>;
     readonly listSamples: (query: SampleListQuery) => Effect.Effect<ReadonlyArray<SpecSample>>;
     readonly createSample: (input: SampleRequest) => Effect.Effect<SpecSample, NotFound>;
     readonly replySample: (
@@ -404,6 +414,12 @@ export class SpecRepo extends Context.Service<
                    s.potential_value::float8 AS "potentialValue", ${designSelect},
                    v.version_reason AS "versionReason", v.created_at AS "createdAt",
                    v.updated_at AS "updatedAt",
+                   (SELECT nullif(t.location, '') FROM tooling t
+                    WHERE t.kind = 'die' AND t.condition <> 'retired'
+                      AND upper(t.number) = upper(btrim(v.die_ref))) AS "dieLocation",
+                   (SELECT nullif(t.location, '') FROM tooling t
+                    WHERE t.kind = 'plate' AND t.condition <> 'retired'
+                      AND upper(t.number) = upper(btrim(v.print_ref))) AS "plateLocation",
                    ${sql.literal(DETAIL_LISTS)}
             FROM spec_versions v
             JOIN specs s ON s.id = v.spec_id
@@ -531,6 +547,31 @@ export class SpecRepo extends Context.Service<
         return row.customerCode;
       });
 
+      const checkSupplierMaterial = Effect.fn("SpecRepo.checkSupplierMaterial")(function* (
+        id: number | null | undefined,
+      ) {
+        if (id == null) return;
+        const rows = yield* sql`SELECT 1 FROM supplier_materials WHERE id = ${id}`.pipe(
+          Effect.orDie,
+        );
+        if (rows.length === 0) {
+          return yield* new NotFound({ entity: "SupplierMaterial", key: String(id) });
+        }
+      });
+
+      const checkBoardPart = Effect.fn("SpecRepo.checkBoardPart")(function* (
+        id: number | null | undefined,
+      ) {
+        if (id == null) return;
+        const rows = yield* sql<{ kind: string }>`SELECT kind FROM parts WHERE id = ${id}`.pipe(
+          Effect.orDie,
+        );
+        if (rows.length === 0) return yield* new NotFound({ entity: "Part", key: String(id) });
+        if (rows[0]!.kind !== "board") {
+          return yield* new ValidationFailed({ message: `Part ${id} is not a board part` });
+        }
+      });
+
       const checkDesign = Effect.fn("SpecRepo.checkDesign")(function* (
         customerCode: string,
         input: SpecDesignPatch,
@@ -548,30 +589,10 @@ export class SpecRepo extends Context.Service<
             return yield* new NotFound({ entity: "Style", key: String(input.styleId) });
           }
         }
-        if (input.supplierMaterialId != null) {
-          const rows = yield* sql`
-            SELECT 1 FROM supplier_materials WHERE id = ${input.supplierMaterialId}
-          `.pipe(Effect.orDie);
-          if (rows.length === 0) {
-            return yield* new NotFound({
-              entity: "SupplierMaterial",
-              key: String(input.supplierMaterialId),
-            });
-          }
-        }
-        if (input.stockBoardPartId != null) {
-          const rows = yield* sql<{ kind: string }>`
-            SELECT kind FROM parts WHERE id = ${input.stockBoardPartId}
-          `.pipe(Effect.orDie);
-          if (rows.length === 0) {
-            return yield* new NotFound({ entity: "Part", key: String(input.stockBoardPartId) });
-          }
-          if (rows[0]!.kind !== "board") {
-            return yield* new ValidationFailed({
-              message: `Part ${input.stockBoardPartId} is not a board part`,
-            });
-          }
-        }
+        yield* checkSupplierMaterial(input.supplierMaterialId);
+        yield* checkBoardPart(input.stockBoardPartId);
+        yield* checkSupplierMaterial(input.innerSupplierMaterialId);
+        yield* checkBoardPart(input.innerStockBoardPartId);
         if (input.deliveryAddressId != null) {
           const owner = yield* ownerOf("DeliveryAddress", input.deliveryAddressId);
           if (owner !== customerCode) {
@@ -604,6 +625,26 @@ export class SpecRepo extends Context.Service<
             message: "Board is either a supplier material or a stock board, not both",
           });
         }
+        const [inner] = yield* sql<{
+          innerSleeve: boolean;
+          material: number | null;
+          part: number | null;
+        }>`
+          SELECT inner_sleeve AS "innerSleeve", inner_supplier_material_id AS material,
+                 inner_stock_board_part_id AS part
+          FROM spec_versions WHERE id = ${versionId}
+        `.pipe(Effect.orDie);
+        if (inner && inner.material !== null && inner.part !== null) {
+          return yield* new ValidationFailed({
+            message:
+              "The inner sleeve's board is either a supplier material or a stock board, not both",
+          });
+        }
+        if (inner && !inner.innerSleeve && (inner.material !== null || inner.part !== null)) {
+          return yield* new ValidationFailed({
+            message: "Only a laminated spec with an inner sleeve has an inner board",
+          });
+        }
       });
 
       const designRow = (input: SpecDesignPatch) => {
@@ -630,9 +671,11 @@ export class SpecRepo extends Context.Service<
         yield* sql`DELETE FROM spec_route_ops WHERE spec_version_id = ${versionId}`.pipe(
           Effect.orDie,
         );
+        const pieces = new Map(route.map((op) => [op.seq, op.piece ?? "outer"]));
         const rows: Array<Record<string, unknown>> = ops.map((op) => ({
           spec_version_id: versionId,
           ...op,
+          piece: pieces.get(op.seq) ?? "outer",
         }));
         if (Arr.isReadonlyArrayNonEmpty(rows)) {
           yield* sql`INSERT INTO spec_route_ops ${sql.insert(rows)}`.pipe(Effect.orDie);
@@ -651,9 +694,10 @@ export class SpecRepo extends Context.Service<
           `,
           sql`
             INSERT INTO spec_route_ops (spec_version_id, seq, machine_code, operation_code,
-                                        setup_minutes, run_speed, operators, outside_process_code)
+                                        setup_minutes, run_speed, operators, outside_process_code,
+                                        piece)
             SELECT ${toVersionId}, seq, machine_code, operation_code, setup_minutes, run_speed,
-                   operators, outside_process_code
+                   operators, outside_process_code, piece
             FROM spec_route_ops WHERE spec_version_id = ${fromVersionId}
           `,
           sql`
@@ -1356,6 +1400,31 @@ export class SpecRepo extends Context.Service<
         return yield* get({ specNo });
       });
 
+      /**
+       * Where a die or plate is kept, kept on its entry in the tooling register (matched by
+       * number as the register matches specs: kind, case and spaces ignored). A reference not
+       * in the register is added to it with just its location; an empty location clears it.
+       */
+      const setToolLocation = Effect.fn("SpecRepo.setToolLocation")(function* (input: {
+        readonly kind: ToolKind;
+        readonly ref: string;
+        readonly location: string;
+      }) {
+        const ref = input.ref.trim();
+        const location = input.location.trim();
+        const updated = yield* sql`
+          UPDATE tooling SET location = ${location}, updated_at = now()
+          WHERE kind = ${input.kind} AND condition <> 'retired' AND upper(number) = upper(${ref})
+          RETURNING id
+        `.pipe(Effect.orDie);
+        if (updated.length === 0 && location !== "") {
+          yield* sql`
+            INSERT INTO tooling (kind, number, location) VALUES (${input.kind}, ${ref}, ${location})
+          `.pipe(Effect.orDie);
+        }
+        return new ToolLocation({ kind: input.kind, ref, location: location || null });
+      });
+
       return SpecRepo.of({
         list,
         setPotentialValue,
@@ -1376,6 +1445,7 @@ export class SpecRepo extends Context.Service<
         previewArchive,
         archiveOld,
         listEvents,
+        setToolLocation,
         listSamples,
         createSample,
         replySample,

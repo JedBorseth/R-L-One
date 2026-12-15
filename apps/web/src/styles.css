@@ -1,5 +1,17 @@
 @import "tailwindcss";
 @import "tw-animate-css";
+/* Static cuts of the same fonts for printed documents: Chrome writes variable fonts into a
+   print or PDF as Type 3 glyphs, which many printer drivers rasterise and blur. */
+@import "@fontsource/inter/latin-400.css";
+@import "@fontsource/inter/latin-500.css";
+@import "@fontsource/inter/latin-600.css";
+@import "@fontsource/inter/latin-700.css";
+@import "@fontsource/inter/latin-800.css";
+@import "@fontsource/inter/latin-900.css";
+@import "@fontsource/jetbrains-mono/latin-400.css";
+@import "@fontsource/jetbrains-mono/latin-500.css";
+@import "@fontsource/jetbrains-mono/latin-600.css";
+@import "@fontsource/jetbrains-mono/latin-700.css";
 
 @custom-variant dark (&:is(.dark *));
 
@@ -301,4 +313,16 @@
 
 @utility tabular {
   font-variant-numeric: tabular-nums;
+}
+
+/*
+ * Printed documents set in the static fonts imported above, so a print or PDF embeds real
+ * TrueType outlines. Unlayered, so these win over the font utilities.
+ */
+.print-document,
+.print-document .font-sans {
+  font-family: "Inter", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+}
+.print-document .font-mono {
+  font-family: "JetBrains Mono", ui-monospace, "SFMono-Regular", monospace;
 }

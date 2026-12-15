@@ -1,4 +1,5 @@
 import { businessDate, type CustomerCode, type IsoDate, RlOneRpcs } from "@rl-one/domain";
+import { defaultBoxesRates } from "@rl-one/domain/quoting";
 import * as Effect from "effect/Effect";
 import { RpcTest } from "effect/rpc";
 import * as Schema from "effect/Schema";
@@ -59,18 +60,43 @@ const slug = (name: string) => name.toLowerCase().replace(/[^a-z0-9]+/g, "");
 const round2 = (n: number) => Math.round(n * 100) / 100;
 const roundUp = (n: number, step: number) => Math.ceil(n / step) * step;
 
+/** Inch parts → sixteenths, rounded on the running total so they add up to the rounded sum. */
+const partsIn16ths = (parts: ReadonlyArray<number>) => {
+  let run = 0;
+  let prev = 0;
+  return parts.map((part) => {
+    run += part;
+    const at = sixteenths(run);
+    const out = at - prev;
+    prev = at;
+    return out;
+  });
+};
+
 /**
- * A regular slotted container's scores, in sixteenths: flap | depth | flap across the blank
- * width, and glue tab | L | W | L | W along its length (each set adds up to the blank).
+ * A slotted box (RSC or FOL) laid out as the quoting engine lays it out: inside sizes plus the
+ * flute's allowances, flap | depth | flap across the blank width, and glue tab | W | L | W | L
+ * along its length with the closing panel a board's caliper short. Blank sizes in inches,
+ * scores in sixteenths.
  */
-const rscScores = (l: number, w: number, d: number, blankWidth: number, blankLength: number) => {
-  const depth = sixteenths(d);
-  const flapTotal = sixteenths(blankWidth) - depth;
-  const flap = Math.floor(flapTotal / 2);
-  const [L, W] = [sixteenths(l) + 2, sixteenths(w) + 2];
+const slottedLayout = (
+  flaps: "RSC" | "FOL",
+  flute: string,
+  [l, w, d]: readonly [number, number, number],
+  glueTab: number,
+) => {
+  const allow = defaultBoxesRates().allow;
+  const a = allow[flute] ?? allow.C!;
+  const [L, W, D] = [l + a.l, w + a.w, d + a.d];
+  const flap = flaps === "FOL" ? W : W / 2;
+  const millScores16ths = partsIn16ths([flap, D, flap]);
+  const crossScores16ths = partsIn16ths([glueTab, W, L, W, L - a.cal]);
+  const total = (parts: ReadonlyArray<number>) => parts.reduce((x, y) => x + y, 0) / 16;
   return {
-    millScores16ths: [flap, depth, flapTotal - flap],
-    crossScores16ths: [sixteenths(blankLength) - 2 * (L + W), L, W, L, W],
+    blankWidth: total(millScores16ths),
+    blankLength: total(crossScores16ths),
+    millScores16ths,
+    crossScores16ths,
   };
 };
 
@@ -473,7 +499,15 @@ export const loadSeed = Effect.gen(function* () {
       const supplierCode = random.pick(material.suppliers);
       const supplierMaterial = supplierMaterials.get(`${material.grade}|${supplierCode}`)!;
       const [l, w, d] = product.size;
-      const [blankLength, blankWidth] = style.blank(l, w, d);
+      const flute = flutes.find((f) => f.code === style.fluteCode)!;
+      // Slotted boxes are laid out as the quoting engine lays them out (glue tab on a width
+      // panel); other styles keep their catalogue blank.
+      const slotted = style.slotted
+        ? slottedLayout("RSC", style.fluteCode, [l, w, d], flute.glueFlap16ths / 16)
+        : null;
+      const [blankLength, blankWidth] = slotted
+        ? [slotted.blankLength, slotted.blankWidth]
+        : style.blank(l, w, d);
       const boardIndex = stockBoards.findIndex(
         (b) => b.grade === material.grade && blankWidth <= b.deckle && blankLength <= b.chop,
       );
@@ -499,7 +533,6 @@ export const loadSeed = Effect.gen(function* () {
             : [500, 1000, 2000];
       const markup =
         { A: 24, B: 30, C: 36 }[customer.classification] + Math.round(random.between(-3, 3));
-      const flute = flutes.find((f) => f.code === style.fluteCode)!;
       const palletQty = Math.max(
         50,
         roundUp(2400 / blankArea / Math.max(1, flute.thickness16ths / 2), 25),
@@ -526,7 +559,9 @@ export const loadSeed = Effect.gen(function* () {
           : { supplierMaterialId: supplierMaterial.id }),
         blankWidth16ths: sixteenths(blankWidth),
         blankLength16ths: sixteenths(blankLength),
-        ...(style.slotted ? rscScores(l, w, d, blankWidth, blankLength) : {}),
+        ...(slotted
+          ? { millScores16ths: slotted.millScores16ths, crossScores16ths: slotted.crossScores16ths }
+          : {}),
         printed,
         ...(printed
           ? {

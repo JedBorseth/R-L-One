@@ -1,14 +1,25 @@
 import type { DocketType, JobSheet, SpecClosure, SpecJoint } from "@rl-one/domain";
 import type { ReactNode } from "react";
 import { Barcode, Letterhead, PrintSheet, SectionHeading } from "@/components/print/print-page";
-import { DocketDrawings, productShape } from "@/components/production/docket-drawings";
+import {
+  DocketDrawings,
+  InnerSleeveDrawings,
+  productShape,
+} from "@/components/production/docket-drawings";
+import {
+  type LaminatedInner,
+  laminatedInner,
+  outerOperations,
+} from "@/components/production/laminate-inner";
+import { type PartitionPiece, partitionPieces } from "@/components/production/partition-pieces";
 import { closureLabel, jointLabel, printLabel } from "@/components/specs/spec-detail";
 import { formatDate, formatInteger } from "@/lib/format";
-import { inchText, scoresInches, scoresMm, sizeInches, sizeMm } from "@/lib/units";
+import { inchText, scoresInches, scoresMm, sizeInches, sizeMm, toMm } from "@/lib/units";
 import { cn } from "@/lib/utils";
 
 /**
- * The job sheet (production docket) the floor works from, one letter page per job. It
+ * The job sheet (production docket) the floor works from, one letter page per job and never
+ * more (a long one prints scaled down to fit). It
  * carries what the operators need and nothing else: the job, quantity and due date; a
  * drawing of the product and the blank it is made from, to scale; the sizes and scores the
  * machines are set to; the board; the route with write-ins for good quantity and initials;
@@ -17,7 +28,13 @@ import { cn } from "@/lib/utils";
  *
  * Each docket shows what its job needs: a box its finished shape and slotted blank, a pad
  * or die cut its piece and how many come off the sheet, a partition its slotted strip, a
- * laminated job its layers, and a labour (hand work) job its steps rather than the board.
+ * laminated box two pages (the outer box with its inner sleeve hatched on the back, then the
+ * sleeve flat with its own board and steps), and a labour (hand work) job its steps rather
+ * than the board.
+ *
+ * A die-cut or printed job cannot be missed: the title says die cut, and a bold band under
+ * the heading names the die or plate and where it is kept. A printed job is told to take the
+ * print from the CAD and to check the scores against it, or the print will not line up.
  */
 
 export const docketLabel: Record<DocketType, string> = {
@@ -30,30 +47,236 @@ export const docketLabel: Record<DocketType, string> = {
 
 export { docketTypes } from "@rl-one/domain/literals";
 
-/** Write-in boxes for the pallet counts the floor fills in by hand. */
-const PALLET_BOXES = 8;
+/** The docket's title: a die-cut job says so whichever docket it prints on. */
+export const docketTitle = (docket: DocketType, sheet: Pick<JobSheet, "dieCut">) => {
+  if (!sheet.dieCut) return docket === "pad_die_cut" ? "Pad docket" : docketLabel[docket];
+  return docket === "pad_die_cut" ? "Die cut docket" : `Die cut · ${docketLabel[docket]}`;
+};
+
+/**
+ * On paper, everything prints in solid black: a laser printer dithers grey text and brown
+ * line work into dots, which reads as blurry. The board tints of the drawings stay.
+ */
+const JOB_SHEET_PRINT_CSS = `
+@media print {
+  .job-sheet { --muted-foreground: #000; --foreground: #000; --card-foreground: #000; }
+  .job-sheet :not(.docket-band-label) { color: #000 !important; }
+  .job-sheet svg text, .job-sheet svg tspan { fill: #000 !important; }
+  .job-sheet svg [stroke="#2b2621"] { stroke: #000; }
+  .job-sheet .border-warning { border-color: #000; }
+}
+`;
 
 export function JobSheetDocument({
   sheet,
   docket = sheet.docketType,
+  seeCad = false,
 }: {
   readonly sheet: JobSheet;
   readonly docket?: DocketType;
+  /** SEE CAD in place of the drawing of the finished box or tray. */
+  readonly seeCad?: boolean;
 }) {
-  const specRef =
-    sheet.specNo !== null ? `${sheet.specNo}.${String(sheet.versionNo ?? 1).padStart(3, "0")}` : "";
-  const style = [sheet.styleNo, sheet.styleDescription].filter(Boolean).join(" ");
-  const notes = [
+  // A laminated box prints two pages: the outer box, and the inner sleeve glued to it.
+  const inner = docket === "laminated" ? laminatedInner(sheet) : null;
+  if (!inner) return <DocketPage sheet={sheet} docket={docket} seeCad={seeCad} />;
+  return (
+    <>
+      <DocketPage sheet={sheet} docket={docket} seeCad={seeCad} inner={inner} />
+      <div className="print-page-break" />
+      <InnerSleevePage sheet={sheet} inner={inner} />
+    </>
+  );
+}
+
+const jobNotes = (sheet: JobSheet) =>
+  [
     sheet.specialRequirements.trim(),
     sheet.jobNotes.trim(),
     sheet.orderInstructions.trim() ? `Order: ${sheet.orderInstructions.trim()}` : "",
   ].filter(Boolean);
+
+const pageSubtitle = (sheet: JobSheet, page?: string) =>
+  [page, sheet.jobSheetPrintedAt ? "Reprint" : ""].filter(Boolean).join(" · ") || undefined;
+
+/** One docket page; a laminated box's outer when `inner` is given. */
+function DocketPage({
+  sheet,
+  docket,
+  seeCad,
+  inner,
+}: {
+  readonly sheet: JobSheet;
+  readonly docket: DocketType;
+  readonly seeCad: boolean;
+  readonly inner?: LaminatedInner;
+}) {
+  const style = [sheet.styleNo, sheet.styleDescription].filter(Boolean).join(" ");
   return (
-    <PrintSheet label={`Job sheet ${sheet.woNo}`} className="space-y-2.5 text-[12px]">
-      <Letterhead
-        title={docketLabel[docket]}
-        subtitle={sheet.jobSheetPrintedAt ? "Reprint" : undefined}
-      >
+    <PrintSheet
+      label={`Job sheet ${sheet.woNo}`}
+      className="job-sheet space-y-2 text-[12px]"
+      onePage
+    >
+      <style>{JOB_SHEET_PRINT_CSS}</style>
+      <DocketHeader
+        sheet={sheet}
+        title={inner ? "Laminated · Outer box" : docketTitle(docket, sheet)}
+        subtitle={pageSubtitle(sheet, inner ? "Page 1 of 2" : undefined)}
+      />
+
+      {docket !== "labour" && <ToolingBands sheet={sheet} />}
+      {inner && <LaminatedBand side="outer" inner={inner} />}
+
+      <Box>
+        <div className="flex items-baseline justify-between gap-3">
+          <h2 className="text-base font-semibold">{sheet.description || sheet.partNo}</h2>
+          <span className="text-muted-foreground shrink-0">
+            {[style, sheet.fluteCode && `${sheet.fluteCode} flute`].filter(Boolean).join(" · ")}
+          </span>
+        </div>
+        <div className="mt-1.5">
+          <DocketDrawings sheet={sheet} docket={docket} seeCad={seeCad} inner={inner ?? null} />
+        </div>
+        <SpecFacts sheet={sheet} docket={docket} inner={inner} />
+      </Box>
+
+      <Notes sheet={sheet} />
+
+      <Box title={docket === "labour" ? "Steps" : inner ? "Outer route" : "Machine route"}>
+        <RouteTable operations={outerOperations(sheet)} />
+      </Box>
+
+      <div className="grid grid-cols-2 gap-2.5">
+        {docket === "labour" && !sheet.board ? null : (
+          <Box title={inner ? "Outer board" : "Board"}>
+            <BoardBlock
+              board={sheet.board}
+              issuedQty={sheet.issuedQty}
+              orders={sheet.boardOrders}
+            />
+          </Box>
+        )}
+        <Box title="Packing">
+          <PackingBlock sheet={sheet} />
+        </Box>
+      </div>
+
+      <DocketFooter sheet={sheet} />
+    </PrintSheet>
+  );
+}
+
+/**
+ * A laminated box's second page, for whoever makes the inner sleeve: the sleeve flat with
+ * its scores, its board (ordered for the job or cut from stock sheets), the steps that make
+ * it, and where it goes next.
+ */
+function InnerSleevePage({
+  sheet,
+  inner,
+}: {
+  readonly sheet: JobSheet;
+  readonly inner: LaminatedInner;
+}) {
+  const sleeve = inner.sleeve;
+  const blank = sleeve ? [sleeve.blankWidth16ths, sleeve.blankLength16ths] : [];
+  // Drawn turned like the outer, so the scores read the same way as page 1's.
+  const cross = sleeve ? [...sleeve.crossScores16ths].reverse() : [];
+  const glueTab = sleeve?.crossScores16ths[0] ?? 0;
+  return (
+    <PrintSheet
+      label={`Job sheet ${sheet.woNo}, inner sleeve`}
+      className="job-sheet space-y-2 text-[12px]"
+      onePage
+    >
+      <style>{JOB_SHEET_PRINT_CSS}</style>
+      <DocketHeader
+        sheet={sheet}
+        title="Laminated · Inner sleeve"
+        subtitle={pageSubtitle(sheet, "Page 2 of 2")}
+      />
+
+      <LaminatedBand side="inner" inner={inner} />
+
+      <Box>
+        <div className="flex items-baseline justify-between gap-3">
+          <h2 className="text-base font-semibold">
+            Inner sleeve for {sheet.description || sheet.partNo}
+          </h2>
+          <span className="text-muted-foreground shrink-0">
+            {["Sleeve", inner.board?.fluteCode && `${inner.board.fluteCode} flute`]
+              .filter(Boolean)
+              .join(" · ")}
+          </span>
+        </div>
+        <div className="mt-1.5">
+          <InnerSleeveDrawings sheet={sheet} inner={inner} />
+        </div>
+        {sleeve ? (
+          <dl className="mt-2 grid grid-cols-4 gap-x-4 gap-y-1.5 border-t pt-1.5">
+            <Size label="Blank (H × L)" inches={sizeInches(blank)} mm={sizeMm(blank)} />
+            <Size
+              label="Cross scores (panels, glue tab)"
+              wide
+              inches={scoresInches(cross)}
+              mm={scoresMm(cross)}
+            />
+            <Size label="Glue tab" inches={glueTab > 0 ? `${inchText(glueTab)}″` : "None"} />
+            <Size
+              label="Same as the outer"
+              inches="Blank length and every cross score, part for part"
+              wide
+            />
+            <Size label="No flaps" inches="Body only, as tall as the outer's depth" wide />
+          </dl>
+        ) : null}
+      </Box>
+
+      <Notes sheet={sheet} />
+
+      <Box title="Inner route">
+        <RouteTable operations={inner.operations} />
+      </Box>
+
+      <div className="grid grid-cols-2 gap-2.5">
+        <Box title="Inner board">
+          <BoardBlock board={inner.board} />
+        </Box>
+        <Box title="Next: the laminator">
+          <div className="space-y-1.5">
+            <p className="font-medium">
+              Laminate onto the back of the outer (page 1), scores lined up with its cross scores.
+            </p>
+            <div className="border-border h-8 rounded-sm border" />
+            <div className="grid grid-cols-2 gap-2 text-[11px]">
+              <WriteIn label="Sleeves made" />
+              <WriteIn label="Checked" />
+            </div>
+          </div>
+        </Box>
+      </div>
+
+      <DocketFooter sheet={sheet} />
+    </PrintSheet>
+  );
+}
+
+/** The letterhead, the docket's title and barcode, and the job's facts. */
+function DocketHeader({
+  sheet,
+  title,
+  subtitle,
+}: {
+  readonly sheet: JobSheet;
+  readonly title: string;
+  readonly subtitle: string | undefined;
+}) {
+  const specRef =
+    sheet.specNo !== null ? `${sheet.specNo}.${String(sheet.versionNo ?? 1).padStart(3, "0")}` : "";
+  return (
+    <>
+      <Letterhead title={title} subtitle={subtitle}>
         <div className="mt-1 flex justify-end">
           <Barcode value={String(sheet.woNo)} className="h-10 w-36" />
         </div>
@@ -86,53 +309,66 @@ export function JobSheetDocument({
         <Fact label="Customer PO">{sheet.customerPo || "—"}</Fact>
         <Fact label="Customer ref">{sheet.customerRef || "—"}</Fact>
       </section>
+    </>
+  );
+}
 
-      <Box>
-        <div className="flex items-baseline justify-between gap-3">
-          <h2 className="text-base font-semibold">{sheet.description || sheet.partNo}</h2>
-          <span className="text-muted-foreground shrink-0">
-            {[style, sheet.fluteCode && `${sheet.fluteCode} flute`].filter(Boolean).join(" · ")}
-          </span>
-        </div>
-        <div className="mt-1.5">
-          <DocketDrawings sheet={sheet} docket={docket} />
-        </div>
-        <SpecFacts sheet={sheet} docket={docket} />
-      </Box>
+function Notes({ sheet }: { readonly sheet: JobSheet }) {
+  const notes = jobNotes(sheet);
+  if (notes.length === 0) return null;
+  return (
+    <Box title="Notes" tone="warning">
+      {notes.map((n, i) => (
+        <p key={i} className="whitespace-pre-line">
+          {n}
+        </p>
+      ))}
+    </Box>
+  );
+}
 
-      {notes.length > 0 && (
-        <Box title="Notes" tone="warning">
-          {notes.map((n, i) => (
-            <p key={i} className="whitespace-pre-line">
-              {n}
-            </p>
-          ))}
-        </Box>
-      )}
+function DocketFooter({ sheet }: { readonly sheet: JobSheet }) {
+  return (
+    <footer className="text-muted-foreground flex justify-between border-t pt-1 text-[10px]">
+      <span>
+        Job {sheet.woNo} · raised {formatDate(sheet.createdAt)}
+        {sheet.jobSheetPrintedAt && ` · first printed ${formatDate(sheet.jobSheetPrintedAt)}`}
+      </span>
+      <span>Inches, with millimetres beside them (1″ = 25.4 mm)</span>
+    </footer>
+  );
+}
 
-      <Box title={docket === "labour" ? "Steps" : "Machine route"}>
-        <RouteTable sheet={sheet} />
-      </Box>
-
-      <div className="grid grid-cols-2 gap-2.5">
-        {docket === "labour" && !sheet.board ? null : (
-          <Box title="Board">
-            <BoardBlock sheet={sheet} />
-          </Box>
-        )}
-        <Box title="Packing">
-          <PackingBlock sheet={sheet} />
-        </Box>
-      </div>
-
-      <footer className="text-muted-foreground flex justify-between border-t pt-1 text-[10px]">
-        <span>
-          Job {sheet.woNo} · raised {formatDate(sheet.createdAt)}
-          {sheet.jobSheetPrintedAt && ` · first printed ${formatDate(sheet.jobSheetPrintedAt)}`}
-        </span>
-        <span>Inches, with millimetres beside them (1″ = 25.4 mm)</span>
-      </footer>
-    </PrintSheet>
+/**
+ * LAMINATED under the heading of both pages of a laminated box: the outer names the sleeve
+ * glued to its back, the sleeve names the outer it goes on, and both say to line the scores
+ * up so the laminated blank folds as a box.
+ */
+function LaminatedBand({
+  side,
+  inner,
+}: {
+  readonly side: "outer" | "inner";
+  readonly inner: LaminatedInner;
+}) {
+  const note =
+    "Line the sleeve's scores up with the outer's cross scores, so the laminated blank still folds as a box.";
+  const board = !inner.board
+    ? "Not on the spec"
+    : inner.board.source === "stock"
+      ? `Stock sheet ${inner.board.partNo ?? ""}`.trim()
+      : "Sheets ordered for the job";
+  return side === "outer" ? (
+    <Band label="Laminated" note={note}>
+      <BandFact label="Inner">Sleeve · page 2</BandFact>
+      <BandFact label="Glued to">Back of the body</BandFact>
+    </Band>
+  ) : (
+    <Band label="Laminated" note={note}>
+      <BandFact label="This page">Inner sleeve</BandFact>
+      <BandFact label="Glued to">Back of the outer · page 1</BandFact>
+      <BandFact label="Board">{board}</BandFact>
+    </Band>
   );
 }
 
@@ -190,13 +426,16 @@ function Size({
   label,
   inches,
   mm,
+  wide,
 }: {
   readonly label: string;
   readonly inches: string;
   readonly mm?: string | undefined;
+  /** Two columns wide, for a long run of scores. */
+  readonly wide?: boolean;
 }) {
   return (
-    <div className="min-w-0">
+    <div className={cn("min-w-0", wide && "col-span-2")}>
       <dt className="text-muted-foreground text-[10.5px]">{label}</dt>
       <dd className="font-medium tabular">
         {inches || "—"}
@@ -207,7 +446,15 @@ function Size({
 }
 
 /** The numbers the machines are set to, under the drawings; which ones depends on the docket. */
-function SpecFacts({ sheet, docket }: { readonly sheet: JobSheet; readonly docket: DocketType }) {
+function SpecFacts({
+  sheet,
+  docket,
+  inner,
+}: {
+  readonly sheet: JobSheet;
+  readonly docket: DocketType;
+  readonly inner?: LaminatedInner | undefined;
+}) {
   const shape = productShape(sheet, docket);
   // A pad or strip with no product size on the spec is its blank, as its drawing shows.
   const dims =
@@ -216,6 +463,19 @@ function SpecFacts({ sheet, docket }: { readonly sheet: JobSheet; readonly docke
       : [sheet.length16ths, sheet.width16ths, sheet.depth16ths];
   const blank = [sheet.blankWidth16ths, sheet.blankLength16ths];
   const numberUp = sheet.numberOutDeckle * sheet.numberOutChop;
+  const pieces = shape === "partition" ? partitionPieces(sheet) : null;
+  if (pieces) {
+    const total = pieces.cellsAlong * pieces.cellsAcross;
+    const inside = [sheet.length16ths, sheet.width16ths, sheet.depth16ths];
+    return (
+      <dl className="mt-2 grid grid-cols-4 gap-x-4 gap-y-1.5 border-t pt-1.5">
+        <Size label="Inside size (L × W × H)" inches={sizeInches(inside)} mm={sizeMm(inside)} />
+        <Size label="Cells" inches={`${pieces.cellsAlong} × ${pieces.cellsAcross} = ${total}`} />
+        <PieceFacts piece={pieces.long} cells={pieces.cellsAlong} />
+        <PieceFacts piece={pieces.short} cells={pieces.cellsAcross} />
+      </dl>
+    );
+  }
   const facts: Array<ReactNode> = [];
   facts.push(
     <Size
@@ -246,13 +506,18 @@ function SpecFacts({ sheet, docket }: { readonly sheet: JobSheet; readonly docke
       />,
     );
   } else if (docket !== "labour") {
+    // A slotted blank is drawn turned half a turn (glue flap on the right): list its scores
+    // in the order they are drawn, left to right and top to bottom.
+    const asDrawn = shape === "box" && !sheet.dieCut;
+    const mill = asDrawn ? [...sheet.millScores16ths].reverse() : sheet.millScores16ths;
+    const cross = asDrawn ? [...sheet.crossScores16ths].reverse() : sheet.crossScores16ths;
     if (sheet.millScores16ths.length > 0) {
       facts.push(
         <Size
           key="mill"
           label={shape === "box" ? "Mill scores (flap–depth–flap)" : "Scores"}
-          inches={scoresInches(sheet.millScores16ths)}
-          mm={scoresMm(sheet.millScores16ths)}
+          inches={scoresInches(mill)}
+          mm={scoresMm(mill)}
         />,
       );
     }
@@ -260,9 +525,16 @@ function SpecFacts({ sheet, docket }: { readonly sheet: JobSheet; readonly docke
       facts.push(
         <Size
           key="cross"
-          label={shape === "box" ? "Cross scores (glue flap, panels)" : "Cross scores"}
-          inches={scoresInches(sheet.crossScores16ths)}
-          mm={scoresMm(sheet.crossScores16ths)}
+          wide={sheet.crossScores16ths.length > 3}
+          label={
+            asDrawn
+              ? "Cross scores (panels, glue flap)"
+              : shape === "box"
+                ? "Cross scores (glue flap, panels)"
+                : "Cross scores"
+          }
+          inches={scoresInches(cross)}
+          mm={scoresMm(cross)}
         />,
       );
     }
@@ -284,9 +556,6 @@ function SpecFacts({ sheet, docket }: { readonly sheet: JobSheet; readonly docke
       />,
     );
   }
-  if (sheet.dieCut) {
-    facts.push(<Size key="die" label="Die" inches={sheet.dieRef || "Die ref not on the spec"} />);
-  }
   if (numberUp > 1 && docket !== "labour") {
     facts.push(
       <Size
@@ -296,27 +565,143 @@ function SpecFacts({ sheet, docket }: { readonly sheet: JobSheet; readonly docke
       />,
     );
   }
-  if (docket === "laminated") {
-    facts.push(<Size key="face" label="Face sheet" inches="See notes" />);
+  if (docket === "laminated" && !inner) {
+    facts.push(<Size key="inner" label="Inner" inches="Not on the spec" />);
   }
-  if (sheet.printed) {
-    const method = sheet.printMethod
-      ? (printLabel[sheet.printMethod as keyof typeof printLabel] ?? sheet.printMethod)
-      : "Printed";
-    facts.push(
-      <Size
-        key="print"
-        label={`Print${sheet.printRef ? ` · plate ${sheet.printRef}` : ""}`}
-        inches={method}
-        mm={sheet.colours.join(", ") || undefined}
-      />,
-    );
+  if (docket === "labour" && sheet.printed) {
+    facts.push(<Size key="print" label="Print" inches={printMethodText(sheet)} />);
   }
   return <dl className="mt-2 grid grid-cols-4 gap-x-4 gap-y-1.5 border-t pt-1.5">{facts}</dl>;
 }
 
-function BoardBlock({ sheet }: { readonly sheet: JobSheet }) {
-  const board = sheet.board;
+/** A partition piece's count and size, and how far apart its slots are. */
+function PieceFacts({
+  piece,
+  cells,
+}: {
+  readonly piece: PartitionPiece;
+  /** Cells along the piece: one more than its slots. */
+  readonly cells: number;
+}) {
+  const size = [piece.length16ths, piece.height16ths];
+  const every = piece.length16ths / cells;
+  const name = piece.kind === "long" ? "Long pieces" : "Short pieces";
+  return (
+    <>
+      <Size
+        label={`${name} (L × H)`}
+        inches={`${piece.count} × ${sizeInches(size)}`}
+        mm={sizeMm(size)}
+      />
+      <Size
+        label={`${name}: slots from the ${piece.slotFrom}`}
+        inches={`${cells - 1} slots, every ${inchText(every)}″`}
+        mm={`${toMm(every)} mm apart, cut halfway`}
+      />
+    </>
+  );
+}
+
+const printMethodText = (sheet: JobSheet) =>
+  sheet.printMethod
+    ? (printLabel[sheet.printMethod as keyof typeof printLabel] ?? sheet.printMethod)
+    : "Printed";
+
+/**
+ * A bold band per tool the job needs, under the heading so nobody misses it: DIE CUT with the
+ * die and where it is kept, PRINTED with the plate, where it is kept, the inks, and the
+ * instruction to take the print from the CAD.
+ */
+function ToolingBands({ sheet }: { readonly sheet: JobSheet }) {
+  if (!sheet.dieCut && !sheet.printed) return null;
+  return (
+    <div className="space-y-1.5">
+      {sheet.dieCut && (
+        <Band label="Die cut">
+          <BandFact label="Die">
+            {sheet.dieRef || <Missing>Die ref not on the spec</Missing>}
+          </BandFact>
+          <BandFact label="Kept at">
+            {sheet.dieLocation ?? <Missing>Location not recorded</Missing>}
+          </BandFact>
+        </Band>
+      )}
+      {sheet.printed && (
+        <Band
+          label="Printed"
+          note={`See the CAD for the print. Check the ${
+            sheet.crossScores16ths.length > 0 || sheet.millScores16ths.length > 0
+              ? "scores"
+              : "blank size"
+          } match the CAD before running or the print won't line up.`}
+        >
+          <BandFact label="Plate">
+            {sheet.printRef || <Missing>Plate ref not on the spec</Missing>}
+          </BandFact>
+          <BandFact label="Kept at">
+            {sheet.plateLocation ?? <Missing>Location not recorded</Missing>}
+          </BandFact>
+          <BandFact label={printMethodText(sheet)}>
+            {sheet.colours.join(", ") || "Colours not on the spec"}
+          </BandFact>
+        </Band>
+      )}
+    </div>
+  );
+}
+
+function Band({
+  label,
+  note,
+  children,
+}: {
+  readonly label: string;
+  readonly note?: string;
+  readonly children: ReactNode;
+}) {
+  return (
+    <section
+      aria-label={label}
+      className="flex break-inside-avoid overflow-hidden rounded-md border-2 border-black"
+    >
+      <div
+        className={cn(
+          "docket-band-label flex w-32 shrink-0 items-center justify-center bg-black px-2 text-center leading-tight font-extrabold tracking-[0.08em] text-white uppercase",
+          label.length > 8 ? "text-[15px]" : "text-lg",
+        )}
+      >
+        {label}
+      </div>
+      <div className="min-w-0 flex-1 px-3 py-1">
+        <dl className="flex flex-wrap gap-x-8 gap-y-1">{children}</dl>
+        {note && <p className="mt-0.5 text-[11px] leading-snug font-semibold">{note}</p>}
+      </div>
+    </section>
+  );
+}
+
+function BandFact({ label, children }: { readonly label: string; readonly children: ReactNode }) {
+  return (
+    <div className="min-w-0">
+      <dt className="text-muted-foreground text-[10.5px]">{label}</dt>
+      <dd className="text-[15px] font-bold">{children}</dd>
+    </div>
+  );
+}
+
+function Missing({ children }: { readonly children: ReactNode }) {
+  return <span className="font-semibold italic">{children}</span>;
+}
+
+function BoardBlock({
+  board,
+  issuedQty = 0,
+  orders = [],
+}: {
+  readonly board: JobSheet["board"];
+  readonly issuedQty?: number;
+  readonly orders?: JobSheet["boardOrders"];
+}) {
   if (!board) return <p className="text-muted-foreground">No board on the spec.</p>;
   const size = [board.sheetDeckle16ths, board.sheetChop16ths];
   return (
@@ -340,9 +725,9 @@ function BoardBlock({ sheet }: { readonly sheet: JobSheet }) {
             <span className="text-muted-foreground font-normal"> ({board.numberUp} out)</span>
           )}
         </Row>
-        {sheet.issuedQty !== 0 && <Row label="Issued">{formatInteger(sheet.issuedQty)}</Row>}
+        {issuedQty !== 0 && <Row label="Issued">{formatInteger(issuedQty)}</Row>}
       </dl>
-      {sheet.boardOrders.map((o) => (
+      {orders.map((o) => (
         <div key={`${o.poNo}-${o.lineNo}`} className="text-muted-foreground text-[11px]">
           <span className="text-foreground font-mono">PO {o.poNo}</span> ·{" "}
           {formatInteger(o.quantity)} due {formatDate(o.dueOn)}
@@ -373,13 +758,8 @@ function PackingBlock({ sheet }: { readonly sheet: JobSheet }) {
           </Row>
         )}
       </dl>
-      <div className="grid grid-cols-4 gap-1">
-        {Array.from({ length: PALLET_BOXES }, (_, i) => (
-          <div key={i} className="border-border h-5 rounded-sm border px-1 text-[9.5px]">
-            <span className="text-muted-foreground">{i + 1}</span>
-          </div>
-        ))}
-      </div>
+      {/* Room for the floor to write pallet counts in by hand. */}
+      <div className="border-border h-11 rounded-sm border" />
       <div className="grid grid-cols-2 gap-2 text-[11px]">
         <WriteIn label="Total" />
         <WriteIn label="Checked" />
@@ -418,8 +798,8 @@ function Row({
   );
 }
 
-function RouteTable({ sheet }: { readonly sheet: JobSheet }) {
-  if (sheet.operations.length === 0) {
+function RouteTable({ operations }: { readonly operations: JobSheet["operations"] }) {
+  if (operations.length === 0) {
     return <p className="text-muted-foreground">No operations on this job.</p>;
   }
   return (
@@ -436,7 +816,7 @@ function RouteTable({ sheet }: { readonly sheet: JobSheet }) {
         </tr>
       </thead>
       <tbody>
-        {sheet.operations.map((op, i) => (
+        {operations.map((op, i) => (
           <tr key={op.seq} className="h-7 border-t">
             <td>{i + 1}</td>
             <td>

@@ -21,6 +21,7 @@ import {
   ValidationFailed,
 } from "./Common.ts";
 import { docketTypes } from "./literals.ts";
+import { SpecRoutePiece } from "./Spec.ts";
 
 /**
  * Production: works orders (jobs) with their routing of operations, manual planning per
@@ -307,6 +308,8 @@ export class JobSheetOperation extends Schema.Class<JobSheetOperation>("JobSheet
   completedAt: Schema.NullOr(Schema.Date),
   /** The outside process in words, when a supplier does the step. */
   outsideProcess: Schema.NullOr(Schema.String),
+  /** The outer box, or a laminated box's inner sleeve. */
+  piece: SpecRoutePiece,
 }) {}
 
 /** The board the job runs on and how much of it the quantity needs. */
@@ -392,9 +395,13 @@ export class JobSheet extends Schema.Class<JobSheet>("JobSheet")({
   crossScores16ths: Schema.Array(Sixteenths),
   dieCut: Schema.Boolean,
   dieRef: Schema.String,
+  /** Where the die is kept, from the tool locations; null if not recorded. */
+  dieLocation: Schema.NullOr(Schema.String),
   printed: Schema.Boolean,
   printMethod: Schema.NullOr(Schema.String),
   printRef: Schema.String,
+  /** Where the print plate is kept; null if not recorded. */
+  plateLocation: Schema.NullOr(Schema.String),
   colours: Schema.Array(Schema.String),
   palletTypeCode: Schema.NullOr(Schema.String),
   palletTypeDescription: Schema.String,
@@ -403,6 +410,15 @@ export class JobSheet extends Schema.Class<JobSheet>("JobSheet")({
   bundleQty: NonNegativeInt,
   board: Schema.NullOr(JobSheetBoard),
   boardOrders: Schema.Array(JobSheetBoardOrder),
+  /**
+   * A laminated box's inner sleeve: its board. The sleeve's size and scores are the outer's
+   * (`innerSleeveOf`). Null when the spec has no inner sleeve.
+   */
+  innerSleeve: Schema.NullOr(
+    Schema.Struct({
+      board: Schema.NullOr(JobSheetBoard),
+    }),
+  ),
   /** Board and material issued to the job so far, net of returns. */
   issuedQty: Schema.Number,
   operations: Schema.Array(JobSheetOperation),
@@ -643,6 +659,8 @@ export const AddJobOperationInput = Schema.Struct({
   plannedOn: Schema.optionalKey(IsoDate),
   /** An `outside_process` code when a supplier does the step. */
   outsideProcessCode: Schema.optionalKey(Schema.NullOr(Code)),
+  /** Defaults to the outer. */
+  piece: Schema.optionalKey(SpecRoutePiece),
 });
 export type AddJobOperationInput = typeof AddJobOperationInput.Type;
 

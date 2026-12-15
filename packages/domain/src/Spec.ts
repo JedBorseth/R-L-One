@@ -58,6 +58,10 @@ export const SpecPrintMethod = Schema.Literals(["flexo", "screen", "litho", "dig
 export type SpecPrintMethod = typeof SpecPrintMethod.Type;
 
 export const SpecBoughtInType = Schema.Literals(["receive_to_stock", "supplier_despatch"]);
+
+/** Which piece a route step makes: the outer box, or a laminated box's inner sleeve. */
+export const SpecRoutePiece = Schema.Literals(["outer", "inner"]);
+export type SpecRoutePiece = typeof SpecRoutePiece.Type;
 export type SpecBoughtInType = typeof SpecBoughtInType.Type;
 
 const Colours = Schema.Array(Schema.String).pipe(Schema.check(Schema.isMaxLength(5)));
@@ -92,6 +96,16 @@ const SpecDesignFields = {
   supplierMaterialId: Schema.NullOr(RowId),
   /** Or board from stock: a `parts` row of kind board. */
   stockBoardPartId: Schema.NullOr(RowId),
+  /**
+   * A laminated box: an inner sleeve glued to the back of the body. The sleeve has no sizes
+   * of its own; it is always the outer's blank length and cross scores, as tall as the
+   * outer's depth (`innerSleeveOf`), so the two line up.
+   */
+  innerSleeve: Schema.Boolean,
+  /** The sleeve's board, bought for the job (a grade from one supplier)... */
+  innerSupplierMaterialId: Schema.NullOr(RowId),
+  /** ...or cut from a stock sheet. */
+  innerStockBoardPartId: Schema.NullOr(RowId),
   blankWidth16ths: Sixteenths,
   blankLength16ths: Sixteenths,
   /**
@@ -170,6 +184,7 @@ export class SpecRouteOp extends Schema.Class<SpecRouteOp>("SpecRouteOp")({
   runSpeed: NonNegative,
   operators: NonNegativeInt,
   outsideProcessCode: Schema.NullOr(Code),
+  piece: SpecRoutePiece,
 }) {}
 
 export const SpecRouteOpInput = Schema.Struct({
@@ -184,6 +199,8 @@ export const SpecRouteOpInput = Schema.Struct({
   /** Defaults to the machine's crew. */
   operators: Schema.optionalKey(NonNegativeInt),
   outsideProcessCode: Schema.optionalKey(Schema.NullOr(Code)),
+  /** Defaults to the outer. */
+  piece: Schema.optionalKey(SpecRoutePiece),
 });
 export type SpecRouteOpInput = typeof SpecRouteOpInput.Type;
 
@@ -230,9 +247,29 @@ const SpecVersionFields = {
   updatedAt: Schema.Date,
 };
 
+/** A cutting die or a print plate, named by the reference on the spec. */
+export const ToolKind = Schema.Literals(["die", "plate"]);
+export type ToolKind = typeof ToolKind.Type;
+
+const ToolRef = Schema.String.pipe(
+  Schema.check(Schema.isMinLength(1)),
+  Schema.check(Schema.isMaxLength(30)),
+);
+
+/** Where a die or plate is kept (rack, shelf, bin); null when nobody has recorded it. */
+export class ToolLocation extends Schema.Class<ToolLocation>("ToolLocation")({
+  kind: ToolKind,
+  ref: Schema.String,
+  location: Schema.NullOr(Schema.String),
+}) {}
+
 /** One spec version with its breaks, route, charges and the list of all versions. */
 export class SpecDetail extends Schema.Class<SpecDetail>("SpecDetail")({
   ...SpecVersionFields,
+  /** Where the die named by `dieRef` is kept, from the tool locations; null if not recorded. */
+  dieLocation: Schema.NullOr(Schema.String),
+  /** Where the plate named by `printRef` is kept; null if not recorded. */
+  plateLocation: Schema.NullOr(Schema.String),
   qtyBreaks: Schema.Array(SpecQtyBreak),
   route: Schema.Array(SpecRouteOp),
   charges: Schema.Array(SpecCharge),
@@ -543,6 +580,20 @@ export class SpecRpcs extends RpcGroup.make(
     },
     success: SpecDetail,
     error: SpecWriteError,
+  }),
+  /**
+   * Record where a die or print plate is kept, by its reference, in the tooling register;
+   * every spec using it shows the place. A reference not in the register yet is added to it;
+   * an empty location clears the place. Allowed on any spec status: moving tooling is not a
+   * design change.
+   */
+  Rpc.make("setToolLocation", {
+    payload: {
+      kind: ToolKind,
+      ref: ToolRef,
+      location: Schema.String.pipe(Schema.check(Schema.isMaxLength(30))),
+    },
+    success: ToolLocation,
   }),
   /**
    * Archive or restore one spec. Archiving is refused while it has open order lines, open

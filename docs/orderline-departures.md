@@ -425,21 +425,37 @@ workbooks for jobs the OrderlineBOX sheet does not fit.
 **RL One** prints one of five dockets: box, laminated, labour, pad / die cut and partition.
 `getJobSheet` suggests one from the spec and route (partition or laminating in the
 descriptions, hand work only, die cut or no depth, else box) and the print page can switch it.
-Every size prints in inches with millimetres beside it (1 in = 25.4 mm, to 1 mm). Scores are
+Every size prints in decimal inches, to four places (18.3125″, not 18 5/16″), with
+millimetres beside it (1 in = 25.4 mm, to 1 mm); the spec screens show decimal inches too. Scores are
 stored as parts in sixteenths (`mill_scores_16ths`, `cross_scores_16ths`) so they can print in
 both units; a quote converted to a spec carries its corrugator scores and slotter panels.
 Printing records the print on jobs not printed before; a reprint keeps the first date.
 
+A die-cut job says so in the docket's title ("Die cut docket", or "Die cut · Box docket" on
+another layout), and a die-cut or printed job carries a bold band under the heading: DIE CUT
+with the die and where it is kept, PRINTED with the plate, where it is kept and the inks, and
+the instruction to take the print from the CAD and check the docket's scores against it. The
+drawing of a printed box or tray has PRINTED stamped across its long side, and its flat
+blank has PRINTED across it under the scores. Before printing, the print page can replace the
+drawing of the finished box or tray with SEE CAD, for jobs where the CAD is the drawing to
+work from.
+
+A job sheet is always one letter page. It is laid out at the printed width, and one too long
+for the page (long notes, a long route) prints scaled down just enough to fit. It prints in
+solid black with static (not variable) fonts, so a laser printer draws crisp text rather than
+dithered grey and rasterised glyphs.
+
 Each docket carries a to-scale drawing made from the spec: a box its finished shape and its
-slotted blank (glue flap, panels, flaps, slots and scores), a die-cut tray its shape and its
+slotted blank (glue flap, panels, flaps, slots and scores; drawn turned half a turn so the glue
+flap is on the right, with the docket's scores listed in the order they are drawn), a die-cut tray its shape and its
 floor-and-walls blank, a pad its piece, a partition its strip with the slots cut halfway down,
-a laminated job its layers (face sheet, adhesive, board) beside its box or pad, and a labour
+a laminated box two pages (below), and a labour
 job the finished product; jobs several out show how the blanks sit on the board sheet. The
 flat drawings are hatched along the flutes, marked "Flute direction": flutes run along the
 deckle, and the blank's width (flap, depth, flap) lies along the deckle, so a box's flutes
 run up its sides. The sheet prints only what the floor works from: no
 addresses, set-up times, run speeds or estimated hours (those stay on the job screen), the
-route has write-ins for good quantity and initials, and the notes box appears only when the
+route has write-ins for good quantity and initials, packing has a blank box for pallet counts, and the notes box appears only when the
 job has notes. A description that says divider pad is a pad, not a partition.
 
 Why: the Jumbo works in metric, and one layout forced the laminated, labour and partition jobs
@@ -447,6 +463,32 @@ back onto the workbooks. Free-text scores cannot be converted. Operators read a 
 than a list of sizes, and a sheet crowded with planning figures and empty boxes hid what they
 need. Migration `20261216002000_spec_scores.sql`; `JobSheetRepo`, `job-sheet-document.tsx`,
 `docket-drawings.tsx`.
+
+## Laminated boxes: an inner sleeve cut to the outer's scores
+
+**OrderlineBOX** has no laminated product: a spec has one board and one set of scores, and the
+floor keeps laminated jobs on an Excel docket workbook. rl-erp's laminated quote priced an
+inner box made to the box inside size with the outer fitted over it, a caliper bigger.
+
+**RL One** makes a laminated box from an outer box and an inner sleeve glued flat to the back
+of the outer's body and folded with it. The spec says only that it has a sleeve
+(`inner_sleeve`), which board the sleeve is cut from (a supplier material ordered for the job,
+or a stock sheet), and which route steps make it (`piece` on the route and the job's
+operations). The sleeve has no size of its own: it is always the outer's blank length with
+the outer's cross scores, part for part, and as tall as the outer's depth score
+(`innerSleeveOf`). The docket prints two pages, each one page: the outer with the sleeve
+hatched on the back of its body, then the sleeve flat with its board and the steps that make
+it. A spec whose scores do not add up to its blank length gets no sleeve drawing and a warning
+instead. The laminated quote prices both pieces at the same size, the inner always a sleeve
+with the outer's glue tab, and a won quote's spec keeps only the outer's scores (placed on the
+running total, so they add up to the blank) and orders the sleeve's sheets at the outer's
+depth score by blank length. The spec page has a Lamination panel to turn the sleeve on, pick
+its board and mark its steps.
+
+Why: the sleeve is scored where the box is so the laminated blank still folds as a box; any
+size kept apart from the outer's, or worked out with an allowance, can drift from it, and a
+sleeve 1/8" off does not line up. Migration `20261224000000_laminated_inner_sleeve.sql`;
+`Lamination.ts`, `lamination.ts` (quote), `laminate-inner.ts`, `spec-lamination.tsx`.
 
 ## Invoices print each tax on its own line
 
@@ -1330,6 +1372,41 @@ buyer who spoke to the supplier. Supplier invoice matching (`InvNo`, invoiced va
 "Inv Comp") is left for later. `OrderReportRpcs` (`packages/domain/src/OrderReport.ts`),
 `OrderReportRepo`, `apps/web/src/routes/_staff/reports/`, `po-lines.tsx`; migration
 `20261223000000_po_order_book.sql`.
+
+## Slotted blanks: glue tab on the width panel, closing panel short
+
+**OrderlineBOX** lays a regular slotted box out from its style formula (`PCKm003b`), its
+panels in the order width, length, width, length, glue flap, with the end width panel carrying
+1/8" less allowance than the others ([01-sales-estimating.md](functional/01-sales-estimating.md)
+3.3).
+
+**RL One** lays out RSC, HSC, FOL and sleeve blanks from the glue tab as glue tab | W | L | W
+| L: the tab joins a width panel, and the closing length panel, which glues over the tab, is
+one board caliper (the flute's allowance table) shorter than the other length panel. The blank
+length is short by the same amount, and the job sheet draws the blank in that order from the
+spec's stored scores.
+
+Why: the general manager asked for the glue tab on the smaller width panel and for the last
+panel to be reduced by about the board's thickness (December 2026 docket review). Specs
+already on file keep the scores they were made with; the drawing follows the spec, so the
+CAD always matches what the slotter is set to. `blankOf`, `scoreLayout` (quoting geometry).
+
+## Die and plate locations come from the tooling register
+
+**OrderlineBOX** keeps a location (10 characters) on each spec's origination record
+(`PCKt001o`), one per tool type, beside its status, suppliers and charge.
+
+**RL One** keeps where each cutting die and print plate is kept on its entry in the tooling
+register (`tooling.location`), matched to the spec by the die or plate reference as the
+register matches specs (kind, case and spaces ignored). Every spec and version using a die
+shows its place; it can be set or moved from the register or, on any spec status, from the
+spec's Tooling panel (`setToolLocation`, which adds a reference the register does not have
+yet), and the job sheet prints it in the DIE CUT and PRINTED bands.
+
+Why: the floor asked for the die and plate location on the docket so tooling can be found
+before a run, and a die shared by several specs is in one place. Moving a die is not a design
+change, so it must not need a new spec version. `SpecRepo.setToolLocation`,
+`spec-tooling.tsx`, `JobSheetRepo`, `job-sheet-document.tsx`.
 
 ## Looked at and kept
 
