@@ -1,8 +1,12 @@
 import type { ReactNode } from "react";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Page as AppPage, PageHeader, Panel } from "@/components/app/page";
 import { cn } from "@/lib/utils";
 
-/** The body of a staff page: a title row and the page's sections. */
+/**
+ * The body of a staff page: a title row and the page's sections. Kept for the older
+ * screens; it renders the current `Page` and `PageHeader` from `components/app/page.tsx`,
+ * which new screens should use directly.
+ */
 export function Page({
   title,
   description,
@@ -15,20 +19,14 @@ export function Page({
   children: ReactNode;
 }) {
   return (
-    <main className="mx-auto w-full max-w-7xl space-y-6 px-4 py-6 md:px-6">
-      <header className="flex flex-wrap items-end justify-between gap-4">
-        <div className="min-w-0">
-          <h1 className="text-2xl font-semibold tracking-tight">{title}</h1>
-          {description && <p className="text-muted-foreground mt-1 text-sm">{description}</p>}
-        </div>
-        {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
-      </header>
+    <AppPage>
+      <PageHeader title={title} description={description} actions={actions} />
       {children}
-    </main>
+    </AppPage>
   );
 }
 
-/** A titled card around one part of a page. */
+/** A titled panel around one part of a page: the current `Panel` with a wrapping action row. */
 export function Section({
   title,
   description,
@@ -43,15 +41,13 @@ export function Section({
   children: ReactNode;
 }) {
   return (
-    <Card className={cn("gap-4", className)}>
-      <CardHeader className="flex flex-row flex-wrap items-start justify-between gap-2">
-        <div>
-          <CardTitle>{title}</CardTitle>
-          {description && <CardDescription className="mt-1">{description}</CardDescription>}
-        </div>
-        {actions}
-      </CardHeader>
-      <CardContent>{children}</CardContent>
-    </Card>
+    <Panel
+      title={title}
+      description={description}
+      action={actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
+      className={cn(className)}
+    >
+      {children}
+    </Panel>
   );
 }
