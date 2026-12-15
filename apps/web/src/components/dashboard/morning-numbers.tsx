@@ -46,7 +46,8 @@ export function MorningNumbersSection({
       <h2 id="morning-numbers" className="text-sm font-semibold">
         Morning numbers
       </h2>
-      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-5">
+      {/* One column on a phone, three on a laptop (revenue spans two), five on a wide screen. */}
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-5">
         {numbers ? <Tiles numbers={numbers} today={today} /> : <TileSkeletons />}
       </div>
     </section>
@@ -173,6 +174,7 @@ function RevenueTile({
       period="month to date"
       icon={WalletIcon}
       link={{ to: "/invoices" }}
+      className="sm:col-span-2 lg:col-span-2 2xl:col-span-1"
       value={value === null ? "—" : formatMoney(value)}
       badge={
         value === null || target === null ? undefined : onTarget ? (
@@ -222,6 +224,7 @@ function Tile({
   unit,
   badge,
   warn = false,
+  className,
   children,
 }: {
   readonly label: string;
@@ -233,20 +236,24 @@ function Tile({
   readonly badge?: ReactNode;
   /** Show the value in the warning colour. */
   readonly warn?: boolean;
+  readonly className?: string;
   readonly children: ReactNode;
 }) {
   return (
     <Link
       {...link}
       aria-label={`${label}, ${period}: ${value}`}
-      className="bg-card text-card-foreground shadow-card hover:bg-muted/40 group flex flex-col rounded-xl p-5 transition-colors"
+      className={cn(
+        "bg-card text-card-foreground shadow-card hover:bg-muted/40 group flex flex-col rounded-xl p-5 transition-colors",
+        className,
+      )}
     >
-      <div className="text-muted-foreground flex items-center gap-2 text-[13px] font-medium">
-        <Icon className="size-4" />
+      <div className="text-muted-foreground flex items-start gap-2 text-[13px] font-medium">
+        <Icon className="mt-0.5 size-4 shrink-0" />
         <span>
           {label} <span className="font-normal">· {period}</span>
         </span>
-        <ArrowRightIcon className="ml-auto size-3.5 opacity-0 transition-opacity group-hover:opacity-100" />
+        <ArrowRightIcon className="mt-0.5 ml-auto size-3.5 shrink-0 opacity-0 transition-opacity group-hover:opacity-100" />
       </div>
       <div className="mt-3 flex flex-wrap items-baseline gap-x-2 gap-y-1">
         <span
