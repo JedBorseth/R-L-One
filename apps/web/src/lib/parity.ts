@@ -47,13 +47,17 @@ export interface Program {
 
 const ROUTES = "apps/web/src/routes/_staff";
 
-/** `apps/web/src/routes/_staff/setup/styles/index.tsx` → `/setup/styles`. */
+/**
+ * `apps/web/src/routes/_staff/setup/styles/index.tsx` → `/setup/styles`, and
+ * `planning_.work-to.tsx` → `/planning/work-to` (a dot in a file name is a slash).
+ */
 const pageOf = (file: string): string | null => {
   if (!file.startsWith(`${ROUTES}/`) || file.includes("$")) return null;
   const path = file
     .slice(ROUTES.length)
     .replace(/\.tsx$/, "")
-    .replace(/\/index$/, "");
+    .replace(/\/index$/, "")
+    .replace(/_?\./g, "/");
   return path || "/";
 };
 
