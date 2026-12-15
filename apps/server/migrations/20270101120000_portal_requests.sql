@@ -49,3 +49,5 @@ CREATE TABLE portal_requests (
 );
 CREATE INDEX portal_requests_customer_idx ON portal_requests (customer_code, created_at DESC);
 CREATE INDEX portal_requests_new_idx ON portal_requests (created_at) WHERE status = 'new';
+
+SELECT track_live_changes();
