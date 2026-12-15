@@ -89,25 +89,21 @@ Neon cannot upgrade a project in place, so a new version means a new, empty proj
 `infra/database.ts` gives it a new name, so Alchemy creates it before it lets go of the old
 one, and marks the project and branch `retain`, so the old database stays in Neon. Nothing
 copies the data on its own: after the deploy the site runs on an empty, migrated database
-until the copy below has run.
+until its data has been copied across.
 
-**From 17 to 18.** The Postgres 17 projects are `rl-one-staging` and `rl-one`; the Postgres 18
-ones are `rl-one-db-staging` and `rl-one-db`. Actions → **Copy database** → Run workflow
-(`.github/workflows/copy-database.yml`, `.github/scripts/copy-database.sh`) copies a stage
-from the first to the second and compares every table's row count. It only reads the old
-database. It stops, changing nothing, if the new one already has customers in it or the two
-have had different migrations. Run it with **dry_run** first.
-
-For production the migrations match only if production is first brought up to date on
-Postgres 17: deploy `prod` from the last commit before the change (Deploy takes a branch or
-tag), then from the commit that made it, then run the copy, and only then deploy newer
-commits.
+**The move from 17 to 18** (both stages, 2026-12-15) used a one-off workflow, since removed:
+`.github/workflows/copy-database.yml` and `.github/scripts/copy-database.sh` in commit
+`25b34ef0` are a starting point for the next one. The script copied a stage in one transaction,
+compared every table's row count, and stopped if the new database already had customers or the
+two had had different migrations. For the migrations to match, production was first deployed
+from the last commit before the change, then from the commit that made it, then copied, and
+only then deployed from newer commits.
 
 Live updates need Neon Realtime, which is off on a new project: turn it on for the stage's
 branch, then deploy again ([live-updates.md](live-updates.md)).
 
-Both stages moved to 18 on 2026-12-15. Delete the old projects in the Neon console once both
-have run on it for a while.
+Delete the old project in Neon once the stage has run on the new one for a while. Neon can
+bring a deleted project back for 7 days.
 
 A machine's shared dev server moves to 18 the next time `pnpm db:up` has to start it. The new
 server is empty, so run `pnpm db:migrate` in each checkout again. Until then 17 keeps working.
