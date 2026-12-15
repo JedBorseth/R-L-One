@@ -159,6 +159,47 @@ layer(testLayer(CustomerHandlers))("customer RPCs", (it) => {
     }),
   );
 
+  it.effect("sets tax code, currency and PO required, on the account and at conversion", () =>
+    Effect.gen(function* () {
+      const client = yield* RpcTest.makeClient(CustomerRpcs);
+      const taxCode = yield* fixtures.referenceCode("tax_code", zz("TX"), { ratePct: 5 });
+      const code = newCode();
+      const created = yield* client.createCustomer({
+        code,
+        name: "Taxed Co",
+        taxCode,
+        currencyCode: "USD",
+        poRequired: true,
+      });
+      expect([created.taxCode, created.currencyCode, created.poRequired]).toEqual([
+        taxCode,
+        "USD",
+        true,
+      ]);
+      const cleared = yield* client.updateCustomer({ code, poRequired: false });
+      expect([cleared.taxCode, cleared.poRequired]).toEqual([taxCode, false]);
+
+      const prospect = newCode("P");
+      yield* client.createCustomer({ code: prospect, name: "Untaxed", accountType: "prospect" });
+      const unknown = yield* client
+        .convertProspect({ code: prospect, overrideMissingChecks: true, taxCode: "ZZNONE" })
+        .pipe(Effect.flip);
+      expect(unknown._tag).toBe("UnknownReference");
+      expect((yield* client.getCustomer({ code: prospect })).accountType).toBe("prospect");
+      const converted = yield* client.convertProspect({
+        code: prospect,
+        overrideMissingChecks: true,
+        taxCode,
+        currencyCode: "USD",
+      });
+      expect([converted.accountType, converted.taxCode, converted.currencyCode]).toEqual([
+        "customer",
+        taxCode,
+        "USD",
+      ]);
+    }),
+  );
+
   it.effect("converts a prospect into a customer once", () =>
     Effect.gen(function* () {
       const client = yield* RpcTest.makeClient(CustomerRpcs);

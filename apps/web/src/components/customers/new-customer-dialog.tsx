@@ -17,6 +17,7 @@ import {
   DialogTrigger,
 } from "@/components/ui/dialog";
 import { createCustomerMutation, customersListKey, repCodesAtom } from "@/rpc/customers";
+import { useCurrencyOptions, useTaxCodeOptions } from "./code-choices";
 import { describeCustomerError, failureOf } from "./customer-meta";
 
 const NO_REP = "__none";
@@ -34,6 +35,8 @@ const NewCustomerForm = Schema.Struct({
     Schema.isPattern(/^$|^[^\s@]+@[^\s@]+\.[^\s@]+$/, { message: "Enter a valid email" }),
   ),
   postcode: Schema.String,
+  taxCode: Schema.String,
+  currencyCode: Schema.String,
 });
 
 const decodeInput = Schema.decodeUnknownSync(CreateCustomerInput);
@@ -83,6 +86,13 @@ function NewCustomerFields({
 }) {
   const createCustomer = useAtomSet(createCustomerMutation, { mode: "promiseExit" });
   const reps = AsyncResult.getOrElse(useAtomValue(repCodesAtom), () => []);
+  const taxCodes = useTaxCodeOptions();
+  const currencies = useCurrencyOptions("CAD");
+  /** A customer account needs its tax code before its first invoice; a prospect can wait. */
+  const taxCodeError = (taxCode: string, accountType: string) =>
+    accountType === "customer" && taxCode === "" && taxCodes.options.length > 0
+      ? "Pick the customer's tax code"
+      : undefined;
   // Codes the server said are taken; read by the code field's own check.
   const takenCodes = useRef(new Set<string>());
   const [formError, setFormError] = useState<string | null>(null);
@@ -96,6 +106,8 @@ function NewCustomerFields({
       phone: "",
       email: "",
       postcode: "",
+      taxCode: "",
+      currencyCode: "CAD",
     },
     validators: { onChange: Schema.toStandardSchemaV1(NewCustomerForm) },
     onSubmit: async ({ value }) => {
@@ -108,6 +120,8 @@ function NewCustomerFields({
         ...(value.phone.trim() ? { phone: value.phone.trim() } : {}),
         ...(value.email.trim() ? { email: value.email.trim() } : {}),
         ...(value.postcode.trim() ? { postcode: value.postcode.trim().toUpperCase() } : {}),
+        ...(value.taxCode ? { taxCode: value.taxCode } : {}),
+        currencyCode: value.currencyCode,
       });
       const exit = await createCustomer({ payload, reactivityKeys: [customersListKey] });
       if (exit._tag === "Success") {
@@ -206,6 +220,32 @@ function NewCustomerFields({
               className="sm:col-span-2"
             />
           )}
+        </form.AppField>
+        <form.AppField
+          name="taxCode"
+          validators={{
+            onChangeListenTo: ["accountType"],
+            onChange: ({ value, fieldApi }) =>
+              taxCodeError(value, fieldApi.form.getFieldValue("accountType")),
+            onSubmit: ({ value, fieldApi }) =>
+              taxCodeError(value, fieldApi.form.getFieldValue("accountType")),
+          }}
+        >
+          {(field) => (
+            <field.SelectField
+              label="Tax code"
+              placeholder="Choose…"
+              options={taxCodes.options}
+              description={
+                taxCodes.loaded && taxCodes.options.length === 0
+                  ? "No tax codes are set up yet (Setup > Codes): invoices can't be issued until it's set."
+                  : "Zero-rated for an exempt customer."
+              }
+            />
+          )}
+        </form.AppField>
+        <form.AppField name="currencyCode">
+          {(field) => <field.SelectField label="Currency" options={currencies} />}
         </form.AppField>
       </div>
       {formError && (

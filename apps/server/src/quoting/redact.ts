@@ -70,6 +70,7 @@ export const redactQuoteListSummary = (user: StaffUser, s: QuoteListSummary): Qu
     ? s
     : new QuoteListSummary({
         ...s,
+        sentValue: 0,
         openValue: 0,
         weightedValue: 0,
         lostByReason: s.lostByReason.map((r) => new LostReasonCount({ ...r, value: 0 })),

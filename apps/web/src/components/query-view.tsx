@@ -1,32 +1,52 @@
-import { useAtomValue } from "@effect/atom-react";
-import { ClientOnly } from "@tanstack/react-router";
+import { useAtomRefresh, useAtomValue } from "@effect/atom-react";
+import { ClientOnly, useCanGoBack, useRouter } from "@tanstack/react-router";
 import * as Cause from "effect/Cause";
 import type * as AsyncResult from "effect/reactivity/AsyncResult";
 import type * as Atom from "effect/reactivity/Atom";
-import type { ReactNode } from "react";
+import { ArrowLeftIcon, CircleAlertIcon, RotateCwIcon } from "lucide-react";
+import { type ComponentProps, isValidElement, type ReactNode } from "react";
+import { EmptyMessage, Panel } from "@/components/app/page";
 import { Page, Section } from "@/components/page";
+import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { describeError } from "@/lib/errors";
 import { cn } from "@/lib/utils";
 
 /**
- * Renders an AtomRpc query: a placeholder while it loads, the error if it fails, otherwise
- * `children` with the data. Queries run in the browser only (the server render has no /rpc
- * origin to call), so the whole view sits in `ClientOnly`.
+ * Renders an AtomRpc query: a placeholder while it loads, the error with a Try again button if
+ * it fails, otherwise `children` with the data. Queries run in the browser only (the server
+ * render has no /rpc origin to call), so the whole view sits in `ClientOnly`.
+ *
+ * When the view is a whole page (its `loading` is a `DetailPageSkeleton`, or `title` is
+ * given), a failure keeps the page title and offers a way back.
  */
 export function QueryView<A, E>({
   atom,
   children,
   loading,
+  title,
+  description,
 }: {
   atom: Atom.Atom<AsyncResult.AsyncResult<A, E>>;
   children: (data: A) => ReactNode;
   loading?: ReactNode;
+  /** The page title to keep when the query fails; taken from a `DetailPageSkeleton` `loading`. */
+  title?: ReactNode;
+  description?: ReactNode;
 }) {
-  const fallback = loading ?? <LoadingRows />;
+  const fallback = loading === undefined ? <LoadingRows /> : loading;
+  const skeleton =
+    isValidElement<ComponentProps<typeof DetailPageSkeleton>>(loading) &&
+    loading.type === DetailPageSkeleton
+      ? loading.props
+      : undefined;
+  const page =
+    title !== undefined
+      ? { title, description }
+      : skeleton && { title: skeleton.title, description: skeleton.description };
   return (
     <ClientOnly fallback={fallback}>
-      <QueryResult atom={atom} fallback={fallback}>
+      <QueryResult atom={atom} fallback={fallback} page={page} compact={loading === null}>
         {children}
       </QueryResult>
     </ClientOnly>
@@ -37,26 +57,87 @@ function QueryResult<A, E>({
   atom,
   children,
   fallback,
+  page,
+  compact,
 }: {
   atom: Atom.Atom<AsyncResult.AsyncResult<A, E>>;
   children: (data: A) => ReactNode;
   fallback: ReactNode;
+  page: { title: ReactNode; description?: ReactNode } | undefined;
+  compact: boolean;
 }) {
   const result = useAtomValue(atom);
+  const refresh = useAtomRefresh(atom);
   switch (result._tag) {
     case "Initial":
       return fallback;
-    case "Failure":
-      return <ErrorMessage message={describeError(Cause.squash(result.cause))} />;
+    case "Failure": {
+      const message = describeError(Cause.squash(result.cause));
+      if (compact) return <ErrorMessage message={message} onRetry={refresh} />;
+      if (page) {
+        return (
+          <Page title={page.title} description={page.description}>
+            <Panel>
+              <LoadFailed message={message} onRetry={refresh} back />
+            </Panel>
+          </Page>
+        );
+      }
+      return <LoadFailed message={message} onRetry={refresh} />;
+    }
     case "Success":
       return children(result.value);
   }
 }
 
-export function ErrorMessage({ message }: { message: string }) {
+/** A failed load: what went wrong, Try again, and (for a whole page) Go back. */
+function LoadFailed({
+  message,
+  onRetry,
+  back = false,
+}: {
+  message: string;
+  onRetry: () => void;
+  back?: boolean;
+}) {
+  const router = useRouter();
+  const canGoBack = useCanGoBack();
   return (
-    <p role="alert" className="text-destructive text-sm">
-      {message}
+    <div role="alert">
+      <EmptyMessage
+        icon={CircleAlertIcon}
+        title="Couldn't load this"
+        description={message}
+        action={
+          <div className="flex flex-wrap justify-center gap-2">
+            <Button size="sm" variant="outline" onClick={onRetry}>
+              <RotateCwIcon />
+              Try again
+            </Button>
+            {back && canGoBack && (
+              <Button size="sm" variant="ghost" onClick={() => router.history.back()}>
+                <ArrowLeftIcon />
+                Go back
+              </Button>
+            )}
+          </div>
+        }
+      />
+    </div>
+  );
+}
+
+/** A one-line failure, for small places such as a filter's options. */
+export function ErrorMessage({ message, onRetry }: { message: string; onRetry?: () => void }) {
+  return (
+    <p role="alert" className="text-muted-foreground flex items-center gap-2 text-sm">
+      <CircleAlertIcon className="text-critical size-4 shrink-0" aria-hidden />
+      <span>{message}</span>
+      {onRetry && (
+        <Button size="sm" variant="link" className="h-auto p-0" onClick={onRetry}>
+          Try again
+        </Button>
+      )}
     </p>
   );
 }

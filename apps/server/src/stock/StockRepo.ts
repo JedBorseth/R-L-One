@@ -24,6 +24,7 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
+import { BOARD_TO_ISSUE } from "../queues/boardSql.ts";
 import { decodeJsonRows } from "../shared/JsonRows.ts";
 import { References } from "../shared/References.ts";
 import { StockLedger } from "../shared/StockLedger.ts";
@@ -74,6 +75,7 @@ export interface ListPalletsInput {
   readonly worksOrderNo?: number;
   readonly locationCode?: string;
   readonly freeOnly?: boolean;
+  readonly boardToIssue?: boolean;
   readonly includeClosed?: boolean;
   readonly limit?: number;
   readonly offset?: number;
@@ -415,6 +417,7 @@ export class StockRepo extends Context.Service<
             : []),
           ...(input.locationCode ? [sql`pl.location_code = ${input.locationCode}`] : []),
           ...(input.freeOnly ? [sql`pl.works_order_no IS NULL`] : []),
+          ...(input.boardToIssue ? [sql.literal(BOARD_TO_ISSUE("pl"))] : []),
         ];
         return yield* sql`
           ${palletSelect} WHERE ${sql.and(where)}

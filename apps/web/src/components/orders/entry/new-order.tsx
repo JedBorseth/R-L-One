@@ -6,6 +6,7 @@ import * as AsyncResult from "effect/reactivity/AsyncResult";
 import {
   CircleCheckIcon,
   FileCheckIcon,
+  MapPinPlusIcon,
   OctagonXIcon,
   PlusIcon,
   TriangleAlertIcon,
@@ -18,6 +19,7 @@ import {
   CreditStatusBadge,
   creditStatusMeta,
 } from "@/components/customers/customer-meta";
+import { DeliveryAddressDialog } from "@/components/customers/delivery-address-dialog";
 import { ConvertProspectDialog } from "@/components/customers/onboarding";
 import { unitPrice } from "@/components/orders/amend-line-dialog";
 import {
@@ -183,6 +185,13 @@ function AccountFacts({
           {creditStatusMeta[customer.creditStatus].hint}
         </p>
       )}
+      {!prospect && customer.taxCode === null && (
+        <p className="text-muted-foreground flex gap-1.5">
+          <TriangleAlertIcon className="text-warning-ink mt-0.5 size-4 shrink-0" aria-hidden />
+          No tax code on the account: its invoices can't be issued until one is set on the
+          customer's record.
+        </p>
+      )}
       {prospect && (
         <div className="flex flex-wrap items-center gap-3">
           <span className="text-muted-foreground">
@@ -220,7 +229,12 @@ function OrderDetails({
   /** Undefined until someone picks one: the default address, else the first spec's usual one. */
   const [picked, setPicked] = useState<number | null | undefined>(undefined);
   const [pending, setPending] = useState(false);
+  /** Saving once with no PO for a customer that requires one warns; saving again goes ahead. */
+  const [poWarned, setPoWarned] = useState(false);
+  const poRef = useRef<HTMLInputElement>(null);
   const leaving = useRef(false);
+  const canAddAddress = useAccess().canCall("createDeliveryAddress");
+  const poMissing = customer?.poRequired === true && customerPo.trim() === "";
 
   // Another customer has other addresses.
   const [pickedFor, setPickedFor] = useState(code);
@@ -237,6 +251,11 @@ function OrderDetails({
   const save = async () => {
     const collected = entry.collect();
     if (!collected || !isDate(orderDate) || blockedReason(customer) !== null) return;
+    if (poMissing && !poWarned) {
+      setPoWarned(true);
+      poRef.current?.focus();
+      return;
+    }
     setPending(true);
     const exit = await enter({
       payload: {
@@ -269,15 +288,32 @@ function OrderDetails({
     >
       <Panel title="Order">
         <div className="grid items-start gap-4 sm:grid-cols-2 lg:grid-cols-4">
-          <Labelled label="Customer PO" id={`${id}-po`}>
+          <Labelled
+            label="Customer PO"
+            id={`${id}-po`}
+            hint={
+              poMissing && !poWarned
+                ? `${customer?.name} needs a PO number on every order.`
+                : undefined
+            }
+          >
             <Input
+              ref={poRef}
               id={`${id}-po`}
               value={customerPo}
               onChange={(e) => setCustomerPo(e.target.value)}
               autoComplete="off"
               maxLength={60}
-              placeholder="From their order"
+              placeholder={customer?.poRequired ? "Required by this customer" : "From their order"}
+              aria-invalid={(poMissing && poWarned) || undefined}
             />
+            {poMissing && poWarned && (
+              <p role="alert" className="text-warning-ink flex gap-1.5 text-xs">
+                <TriangleAlertIcon className="mt-0.5 size-3.5 shrink-0" aria-hidden />
+                No PO number: {customer?.name} asks for one on every order. Enter it, or press Enter
+                order again to save without it.
+              </p>
+            )}
           </Labelled>
           <Labelled
             label="Order date"
@@ -298,12 +334,28 @@ function OrderDetails({
             className="sm:col-span-2"
             hint="An address with its own price list is priced from that list."
           >
-            <DeliveryAddressSelect
-              id={`${id}-address`}
-              customerCode={code}
-              value={deliveryAddressId}
-              onChange={setPicked}
-            />
+            <div className="flex gap-2">
+              <div className="min-w-0 flex-1">
+                <DeliveryAddressSelect
+                  id={`${id}-address`}
+                  customerCode={code}
+                  value={deliveryAddressId}
+                  onChange={setPicked}
+                />
+              </div>
+              {canAddAddress && (
+                <DeliveryAddressDialog
+                  customerCode={code as CustomerCode}
+                  trigger={
+                    <Button type="button" variant="outline" className="shrink-0">
+                      <MapPinPlusIcon />
+                      New address
+                    </Button>
+                  }
+                  onSaved={(address) => setPicked(address.id)}
+                />
+              )}
+            </div>
           </Labelled>
           <Labelled
             label="Special instructions"

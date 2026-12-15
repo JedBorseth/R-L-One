@@ -44,7 +44,8 @@ under `apps/web/src/routes/_staff/`.
 | Lists | TanStack Table via `components/data-table/` (below) |
 | Charts | TanStack Charts via `components/charts/charts.tsx` (below) |
 | Forms | TanStack Form via `components/form.tsx` (below) |
-| Formatting | `lib/format.ts`: `formatMoney`, `formatMoneyCompact`, `formatDate`, `formatDue`, … |
+| Formatting | `lib/format.ts`: `formatMoney` ("$1,234.50"; `money` is the same), `formatMoneyCompact`, `formatDate`, `formatDue`, …; printed documents use the bare `amount` with the currency code on the total |
+| Server errors in words | `describeError` / `describeExit` in `lib/errors.ts` (every tagged error in the contract; pass overrides for screen-specific wording) |
 | Primitives | shadcn in `components/ui/` (Dialog, Sheet, Tabs, DropdownMenu, Select, Tooltip, …). Add more with `pnpm --filter @rl-one/web exec shadcn add <name>`; then replace any `from "cn"` import it writes with `from "@/lib/utils"` and run `pnpm format`. |
 
 ### Tables (TanStack Table v9)
@@ -90,8 +91,11 @@ Keep `columns` at module scope. Show `DataTableSkeleton` while loading.
 Some record and setup screens (CRM tasks, setup code tables, progress) still use the simpler
 view-only blocks in `components/`: `page.tsx`, `data-table.tsx` (a plain column list),
 `query-view.tsx`, `detail-list.tsx`, `status-badge.tsx` and the cross-links in `links.tsx`.
-Wrap them in a `Panel` when you put them on a restyled page, and move a list to the TanStack
-table above when it needs search or filters. Every screen in `nav.ts` must also be listed in
+They render the current pieces (`Page`/`PageHeader`, `Panel`, the dot-plus-label
+`StatusBadge`, `EmptyMessage` with Try again when a query fails), so they look like the rest.
+Give the old `StatusBadge` a `kind` (`invoice`, `despatch`, `order`, `purchaseOrderLine`,
+`spec`) when the status word alone is ambiguous, so it takes that area's label and tone. Move
+a list to the TanStack table above when it needs search or filters. Every screen in `nav.ts` must also be listed in
 `apps/e2e/tests/navigation.spec.ts`.
 
 ### Charts (TanStack Charts)
@@ -132,7 +136,9 @@ in a `Dialog` or `Sheet` opened from the page header.
   (the server has no `/rpc` origin to call).
 - Render `AsyncResult` with `AsyncResult.builder(result).onInitial(…).onFailure(…).onSuccess(…)`.
 - Mutations: `useAtomSet(RlOneClient.mutation("createCustomer"), { mode: "promiseExit" })`, and
-  pass the list's `reactivityKeys` so it refetches.
+  pass the list's `reactivityKeys` so it refetches. Every mutation call marks every cached
+  screen stale, so a read that runs on demand (a scan, a lookup from a handler) uses
+  `RlOneClient.lookup("floorJob")` instead: called the same way, but it counts as a read.
 
 ## Local data
 

@@ -74,4 +74,4 @@ export const undoPriceIncreaseMutation = RlOneClient.mutation("undoPriceIncrease
  * One page of specs, called on demand (not a live query): the "customers with live specs"
  * helper pages through live and approved specs to find their customers.
  */
-export const specPageCall = RlOneClient.mutation("listSpecs");
+export const specPageCall = RlOneClient.lookup("listSpecs");

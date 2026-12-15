@@ -4,7 +4,7 @@ import { StatusBadge, type Tone } from "@/components/app/page";
 import type { FacetOption } from "@/components/data-table/features";
 import { cn } from "@/lib/utils";
 
-const statusTone: Record<SalesOrderStatus, Tone> = {
+export const statusTone: Record<SalesOrderStatus, Tone> = {
   open: "info",
   complete: "success",
   cancelled: "neutral",
