@@ -381,7 +381,7 @@ export class OutworkRepo extends Context.Service<
           if (hasJob && line.woNo !== null) yield* requireNoTimer(sql, { woNo: line.woNo });
           if (hasJob && line.jobPoNos.length > 0) {
             return yield* lineState(
-              `works order ${line.woNo} has material or a step on PO ${line.jobPoNos.join(", ")}: cancel that first`,
+              `works order ${line.woNo} has material or a step on PO ${line.jobPoNos.join(", ")}: cancel those lines on the PO first`,
             );
           }
           return yield* purchasing.createPurchaseOrder({

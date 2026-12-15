@@ -11,19 +11,29 @@ import { ClientOnly, createFileRoute, Link } from "@tanstack/react-router";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import {
   ArrowLeftIcon,
+  BanIcon,
   ChevronRightIcon,
   CircleAlertIcon,
   FileSearchIcon,
+  MailCheckIcon,
   PackageCheckIcon,
   PackageOpenIcon,
   PencilIcon,
   PlusIcon,
+  PrinterIcon,
   SendIcon,
+  Undo2Icon,
 } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { Code, EmptyMessage, Page, PageHeader, Panel } from "@/components/app/page";
 import { SendOutDialog } from "@/components/outwork/send-out-dialog";
 import { FollowUpFlag, FollowUpList } from "@/components/purchasing/follow-ups";
+import {
+  CancelPoDialog,
+  CancelReceiptDialog,
+  MarkSentDialog,
+  sendMethodLabels,
+} from "@/components/purchasing/po-actions";
 import { EditPoHeaderDialog } from "@/components/purchasing/po-header-dialog";
 import {
   AddPoLineDialog,
@@ -51,7 +61,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useAccess } from "@/lib/access";
-import { formatDate, formatInteger, formatNumber, formatPercent } from "@/lib/format";
+import { dateTime, formatDate, formatInteger, formatNumber, formatPercent } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { goodsReceiptAtom, goodsReceiptsAtom, purchaseOrderAtom } from "@/rpc/purchasing";
 
@@ -135,11 +145,15 @@ function PurchaseOrderView({ order }: { readonly order: PurchaseOrder }) {
   const canReceive = canCall("receiveGoods");
   const notCancelled = order.status !== "cancelled";
   const canAddLine = entersLines(order) && notCancelled && canCall("addPurchaseOrderLine");
-  const canEditLines = entersLines(order) && canCall("updatePurchaseOrderLine");
+  const canEditLines = canCall("updatePurchaseOrderLine");
   const canEdit = notCancelled && canCall("updatePurchaseOrder");
+  const canMarkSent = notCancelled && canCall("recordPurchaseOrderSent");
+  const canCancelReceipts = canCall("cancelGoodsReceipt");
   const [receiving, setReceiving] = useState(false);
   const [adding, setAdding] = useState(false);
   const [editing, setEditing] = useState(false);
+  const [markingSent, setMarkingSent] = useState(false);
+  const [cancelling, setCancelling] = useState(false);
   const canRecordSend = canCall("recordOutworkSend");
   const [sending, setSending] = useState<PurchaseOrderLine | null>(null);
   const canSend =
@@ -148,7 +162,9 @@ function PurchaseOrderView({ order }: { readonly order: PurchaseOrder }) {
   const live = order.lines.filter((l) => l.status !== "cancelled");
   const outstanding = live.filter((l) => l.status === "open" || l.status === "part_received");
   const anyReceived = order.lines.some((l) => l.receivedQty > 0);
+  const canCancel = notCancelled && !anyReceived && canCall("cancelPurchaseOrder");
   const openFollowUps = order.followUps.filter((f) => f.clearedAt === null);
+  const lastSend = order.sends.at(-1);
 
   return (
     <Page>
@@ -159,6 +175,18 @@ function PurchaseOrderView({ order }: { readonly order: PurchaseOrder }) {
               PO <span className="font-mono tracking-normal">{order.poNo}</span>
             </span>
             <PoStatusBadge status={displayStatus(order.status, anyReceived)} />
+            {notCancelled && (
+              <span
+                className={cn(
+                  "rounded-md px-2 py-0.5 text-xs font-medium tracking-normal",
+                  lastSend
+                    ? "bg-success-soft text-success-ink"
+                    : "bg-warning-soft text-warning-ink",
+                )}
+              >
+                {lastSend ? `Sent ${formatDate(lastSend.sentAt)}` : "Not sent"}
+              </span>
+            )}
             <FollowUpFlag count={openFollowUps.length} />
           </span>
         }
@@ -179,6 +207,26 @@ function PurchaseOrderView({ order }: { readonly order: PurchaseOrder }) {
         }
         actions={
           <>
+            {notCancelled && (
+              <Button asChild variant="outline">
+                <Link to="/purchasing/$poNo/print" params={{ poNo: String(order.poNo) }}>
+                  <PrinterIcon />
+                  Print
+                </Link>
+              </Button>
+            )}
+            {canMarkSent && (
+              <Button variant="outline" onClick={() => setMarkingSent(true)}>
+                <MailCheckIcon />
+                Mark as sent
+              </Button>
+            )}
+            {canCancel && (
+              <Button variant="outline" onClick={() => setCancelling(true)}>
+                <BanIcon />
+                Cancel PO
+              </Button>
+            )}
             {canEdit && (
               <Button variant="outline" onClick={() => setEditing(true)}>
                 <PencilIcon />
@@ -238,7 +286,7 @@ function PurchaseOrderView({ order }: { readonly order: PurchaseOrder }) {
             description="Receipts (GRNs) booked against this order"
             contentClassName="px-0 pb-2"
           >
-            <ReceiptsList poNo={order.poNo} lines={order.lines} />
+            <ReceiptsList poNo={order.poNo} lines={order.lines} canCancel={canCancelReceipts} />
           </Panel>
         </div>
 
@@ -272,6 +320,10 @@ function PurchaseOrderView({ order }: { readonly order: PurchaseOrder }) {
       )}
       {canAddLine && <AddPoLineDialog order={order} open={adding} onOpenChange={setAdding} />}
       {canEdit && <EditPoHeaderDialog order={order} open={editing} onOpenChange={setEditing} />}
+      {canMarkSent && (
+        <MarkSentDialog order={order} open={markingSent} onOpenChange={setMarkingSent} />
+      )}
+      {canCancel && <CancelPoDialog order={order} open={cancelling} onOpenChange={setCancelling} />}
     </Page>
   );
 }
@@ -390,8 +442,31 @@ function DetailsPanel({ order }: { readonly order: PurchaseOrder }) {
           </Row>
         )}
         <Row label="Ordered">{formatDate(order.orderDate)}</Row>
+        <Row label="Raised by">{order.createdByName ?? "—"}</Row>
         <Row label="Last changed">{formatDate(order.updatedAt)}</Row>
       </dl>
+      <div className="mt-4">
+        <div className="text-muted-foreground mb-1 text-xs font-medium">Sent to the supplier</div>
+        {order.sends.length === 0 ? (
+          <p className="text-muted-foreground text-sm">Not sent yet.</p>
+        ) : (
+          <ul className="space-y-1.5 text-sm" aria-label="Sends">
+            {order.sends.map((send) => (
+              <li key={send.id}>
+                <div>
+                  {sendMethodLabels[send.method]}
+                  {send.sentTo && <> to {send.sentTo}</>}
+                </div>
+                <div className="text-muted-foreground text-xs">
+                  {dateTime(send.sentAt)}
+                  {send.sentByName && <> by {send.sentByName}</>}
+                  {send.note && <> · {send.note}</>}
+                </div>
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
       {order.notes && (
         <div className="bg-muted/50 mt-4 rounded-lg p-3 text-sm whitespace-pre-line">
           {order.notes}
@@ -631,7 +706,15 @@ function Td({
 
 type PoLines = ReadonlyArray<PurchaseOrderLine>;
 
-function ReceiptsList({ poNo, lines }: { readonly poNo: number; readonly lines: PoLines }) {
+function ReceiptsList({
+  poNo,
+  lines,
+  canCancel,
+}: {
+  readonly poNo: number;
+  readonly lines: PoLines;
+  readonly canCancel: boolean;
+}) {
   const result = useAtomValue(goodsReceiptsAtom(poNo));
   return AsyncResult.builder(result)
     .onInitial(() => (
@@ -651,7 +734,7 @@ function ReceiptsList({ poNo, lines }: { readonly poNo: number; readonly lines: 
       ) : (
         <ul className="divide-border/70 divide-y">
           {receipts.map((r) => (
-            <ReceiptItem key={r.grnNo} receipt={r} lines={lines} />
+            <ReceiptItem key={r.grnNo} receipt={r} lines={lines} canCancel={canCancel} />
           ))}
         </ul>
       ),
@@ -662,13 +745,17 @@ function ReceiptsList({ poNo, lines }: { readonly poNo: number; readonly lines: 
 function ReceiptItem({
   receipt,
   lines,
+  canCancel,
 }: {
   readonly receipt: GoodsReceiptSummary;
   readonly lines: PoLines;
+  readonly canCancel: boolean;
 }) {
   const [open, setOpen] = useState(false);
+  const [cancelling, setCancelling] = useState(false);
+  const cancelled = receipt.cancelledAt !== null;
   return (
-    <li>
+    <li className={cn(cancelled && "opacity-70")}>
       <button
         type="button"
         onClick={() => setOpen((o) => !o)}
@@ -682,6 +769,11 @@ function ReceiptItem({
           <div className="flex items-baseline gap-2 text-sm">
             <span className="font-medium">GRN</span>
             <Code>{receipt.grnNo}</Code>
+            {cancelled && (
+              <span className="bg-muted text-muted-foreground rounded px-1.5 text-xs">
+                Cancelled
+              </span>
+            )}
             {receipt.supplierAdviceNo && (
               <span className="text-muted-foreground truncate text-xs">
                 Advice {receipt.supplierAdviceNo}
@@ -691,6 +783,14 @@ function ReceiptItem({
           <div className="text-muted-foreground text-xs">
             {formatDate(receipt.receivedOn)} · {formatInteger(receipt.lineCount)}{" "}
             {receipt.lineCount === 1 ? "line" : "lines"}
+            {receipt.cancelledAt !== null && (
+              <>
+                {" "}
+                · cancelled {formatDate(receipt.cancelledAt)}
+                {receipt.cancelledByName && <> by {receipt.cancelledByName}</>}
+                {receipt.cancelReason && <>: {receipt.cancelReason}</>}
+              </>
+            )}
           </div>
         </div>
         <div className="text-right text-sm font-medium tabular">
@@ -701,7 +801,27 @@ function ReceiptItem({
           className={cn("text-muted-foreground size-4 transition-transform", open && "rotate-90")}
         />
       </button>
-      {open && <ReceiptLines grnNo={receipt.grnNo} lines={lines} />}
+      {open && (
+        <>
+          <ReceiptLines grnNo={receipt.grnNo} lines={lines} />
+          {canCancel && !cancelled && (
+            <div className="bg-muted/30 flex justify-end px-5 pb-3">
+              <Button variant="outline" size="sm" onClick={() => setCancelling(true)}>
+                <Undo2Icon />
+                Cancel receipt
+              </Button>
+            </div>
+          )}
+        </>
+      )}
+      {canCancel && !cancelled && (
+        <CancelReceiptDialog
+          grnNo={receipt.grnNo}
+          poNo={receipt.poNo}
+          open={cancelling}
+          onOpenChange={setCancelling}
+        />
+      )}
     </li>
   );
 }

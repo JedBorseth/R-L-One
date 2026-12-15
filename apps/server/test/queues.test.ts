@@ -346,7 +346,9 @@ layer(TestLive)("queues", (it) => {
       yield* sql`UPDATE works_orders SET status = 'complete' WHERE wo_no = ${job.woNo}`.pipe(
         Effect.orDie,
       );
-      expect(yield* count()).toBe(before + 1);
+      // Other test files add finished jobs to the same database in parallel, so the count can
+      // only be checked to have gone up by at least this one.
+      expect(yield* count()).toBeGreaterThanOrEqual(before + 1);
     }),
   );
 

@@ -1034,6 +1034,7 @@
         "raiseJobBoardPurchaseOrders",
         "listKitPartProposals",
         "raiseKitPartPurchaseOrders",
+        "listJobsWithoutBoard",
         "listBoughtInLinesToOrder",
         "raiseBoughtInPurchaseOrders"
       ],
@@ -1043,10 +1044,11 @@
       "e2e": [
         "apps/e2e/tests/board-to-order.spec.ts",
         "apps/e2e/tests/kits.spec.ts",
+        "apps/e2e/tests/purchasing-gaps.spec.ts",
         "apps/e2e/tests/queues.spec.ts"
       ],
       "gaps": [
-        "The shortage enquiry's due-date range and its material stock list (PCKp015: stock, on order, requirement, available per grade and size) are not offered; Board to order lists every open job on mill board with none ordered, issued or allocated.",
+        "The shortage enquiry's due-date range and its material stock list (PCKp015: stock, on order, requirement, available per grade and size) are not offered; Board to order lists every open job on mill board short of board, and the jobs whose spec names no board.",
         "Board stock and board on order are not netted across jobs per grade and size: jobs on a stock board part are not proposed, because stock board re-ordering and reserving board for its job are waiting on the owner (go-live questionnaire U3, U4)."
       ],
       "notes": "Moved to phase-1 by the owner's answer \"RL One proposes POs and a buyer confirms\" (go-live questionnaire U1, 2026-12-14). Board to order proposes a board PO line per job (exact sheets, no waste allowance, go-live questionnaire U2, 2026-12-14) with hints for the supplier minimum, price breaks, a cheaper supplier, a cheaper stock sheet and the shipping tolerance; the buyer confirms and RL One raises one board PO per supplier (docs/orderline-departures.md, \"Job board is proposed, then confirmed\")."
@@ -1450,14 +1452,14 @@
         "updateOrderLine",
         "raiseLineOrder",
         "recordOutworkSend",
-        "listOutwork"
+        "listOutwork",
+        "cancelPurchaseOrder"
       ],
       "gaps": [
         "The back-to-back sales order lines and the PO are not created in one transaction: the SO line and the back_to_back PO need separate calls, so a failure can leave one without the other.",
         "A later sales-line quantity change does not flow to the PO line.",
         "Back-to-back despatches (`PCKt018b`/`bc`/`bd`), including drop-ship from the supplier with no stock, are not supported: createDespatch always takes stock from pallets.",
-        "Back-to-back lines have no supplier part reference field.",
-        "Back-to-back purchase orders are raised on screen from an order line (Buy from a supplier); they cannot be changed on screen."
+        "Back-to-back lines have no supplier part reference field."
       ],
       "screens": [
         "apps/web/src/routes/_staff/purchasing/index.tsx",
@@ -1674,6 +1676,7 @@
         "raiseJobBoardPurchaseOrders",
         "listKitPartProposals",
         "raiseKitPartPurchaseOrders",
+        "cancelPurchaseOrder",
         "listBoughtInLinesToOrder",
         "raiseBoughtInPurchaseOrders"
       ],
@@ -1685,7 +1688,6 @@
         "apps/web/src/routes/_staff/board-to-order.tsx"
       ],
       "gaps": [
-        "Stock board sheet purchase orders are shown but cannot be raised or changed on screen (API only); job board POs are raised from Board to order, and chipboard roll POs on screen (New roll PO, and from a won partition quote or its spec).",
         "A board line added through createPurchaseOrder or addPurchaseOrderLine is not checked against the grades the supplier supplies (the \"INVALID MATERIAL ENTERED\" rule); only job board raised from Board to order is.",
         "Deliver-to blank (`podeladdress` B) is not supported; `deliverTo` is only company or customer."
       ],
@@ -1694,6 +1696,7 @@
         "apps/e2e/tests/chipboard-rolls.spec.ts",
         "apps/e2e/tests/board-to-order.spec.ts",
         "apps/e2e/tests/kits.spec.ts",
+        "apps/e2e/tests/purchasing-gaps.spec.ts",
         "apps/e2e/tests/queues.spec.ts"
       ]
     },
@@ -1738,20 +1741,23 @@
         "completePurchaseOrderLine",
         "cancelPurchaseOrderLine",
         "raiseOutworkOrder",
-        "recordOutworkSend"
+        "recordOutworkSend",
+        "cancelPurchaseOrder",
+        "recordPurchaseOrderSent"
       ],
       "screens": [
         "apps/web/src/routes/_staff/purchasing/index.tsx",
-        "apps/web/src/routes/_staff/purchasing/$poNo.tsx"
+        "apps/web/src/routes/_staff/purchasing/$poNo.tsx",
+        "apps/web/src/routes/_staff/purchasing/$poNo_.print.tsx"
       ],
       "gaps": [
-        "The PO document (PDF or email to the supplier, `POPt001e`) and the lock set when it is printed (`orderslocked`) are not built (left for later).",
-        "The PO does not record its originator, the user who raised it (left for later)."
+        "RL One does not email the PO to the supplier, and printing it does not lock it against changes (`orderslocked`): staff print it or save it as PDF and record how it was sent."
       ],
       "e2e": [
         "apps/e2e/tests/purchasing.spec.ts",
         "apps/e2e/tests/po-entry.spec.ts",
-        "apps/e2e/tests/outwork.spec.ts"
+        "apps/e2e/tests/outwork.spec.ts",
+        "apps/e2e/tests/purchasing-gaps.spec.ts"
       ],
       "notes": "Outwork (go-live questionnaire P9, 2026-12-14): a job step done by a supplier gets a sundry PO (50xxx, category Outwork) linked to the job and step; send-outs are recorded against it and receiving it books and completes the step."
     },
@@ -1792,7 +1798,8 @@
         "getGoodsReceipt",
         "getPurchaseOrder",
         "listPurchaseFollowUps",
-        "clearPurchaseFollowUp"
+        "clearPurchaseFollowUp",
+        "cancelGoodsReceipt"
       ],
       "screens": [
         "apps/web/src/routes/_staff/goods-in/index.tsx",
@@ -1801,13 +1808,13 @@
         "apps/web/src/routes/_staff/purchasing/$poNo.tsx"
       ],
       "gaps": [
-        "Cancelling a GRN (`PCKt006` Delete, \"CANCEL Receipt\"), which reverses its pallets and the line's received quantity, is not supported (left for later).",
         "Receiving against a complete line is refused outright instead of allowed after confirmation (\"ITEM ALREADY COMPLETE - RECEIVE ARE YOU SURE?\"); the line must be reopened first.",
         "Pallets received on a foreign-currency PO are costed at the PO price with no conversion to local currency."
       ],
       "e2e": [
         "apps/e2e/tests/purchasing.spec.ts",
-        "apps/e2e/tests/chipboard-rolls.spec.ts"
+        "apps/e2e/tests/chipboard-rolls.spec.ts",
+        "apps/e2e/tests/purchasing-gaps.spec.ts"
       ]
     },
     "PCKt025": {

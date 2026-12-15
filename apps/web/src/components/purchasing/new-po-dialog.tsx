@@ -34,25 +34,30 @@ import { createPurchaseOrderAtom, purchasingKey } from "@/rpc/purchasing";
 import { supplierAddressesAtom, suppliersAtom } from "@/rpc/suppliers";
 import { poCategoryLabels } from "./po-meta";
 
-/** The PO types raised from this dialog; board and back-to-back POs have their own flows. */
-export type EnteredPoType = "sundry" | "stocked_product";
+/**
+ * The PO types raised from this dialog. Job board comes from Board to order and back-to-back
+ * POs from the sales order; a board PO raised here is for stock sheets.
+ */
+export type EnteredPoType = "sundry" | "stocked_product" | "board";
 
 const typeLabels: Record<EnteredPoType, string> = {
   sundry: "Sundries (non-stocked items)",
   stocked_product: "Stocked products (bought-in specs)",
+  board: "Board (stock sheets)",
 };
 
 const defaultCategory: Record<EnteredPoType, PurchaseOrderCategory> = {
   sundry: "sundries",
   stocked_product: "bought_in",
+  board: "raw_material",
 };
 
 const OWN_ADDRESS = "__own__";
 const RATE = /^\s*\d+(\.\d+)?\s*$/;
 
 /**
- * Raises a sundry or stocked-product purchase order: the header only. Lines are added on the
- * order's page, which opens once it is raised.
+ * Raises a sundry, stocked-product or stock-board purchase order: the header only. Lines are
+ * added on the order's page, which opens once it is raised.
  */
 export function NewPurchaseOrderDialog({
   open,
@@ -131,8 +136,8 @@ function NewPurchaseOrderBody({ onDone }: { readonly onDone: () => void }) {
       <DialogHeader>
         <DialogTitle>New purchase order</DialogTitle>
         <DialogDescription>
-          Sundries or stocked products. Board is ordered from Board to order, and back-to-back
-          orders from the sales order.
+          Sundries, stocked products or stock board sheets. Board for a job is ordered from Board to
+          order, and back-to-back orders from the sales order.
         </DialogDescription>
       </DialogHeader>
 

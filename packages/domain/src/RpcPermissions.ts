@@ -253,6 +253,8 @@ export const RPC_PERMISSIONS: { readonly [Name in RpcName]: RpcPermission } = {
   updatePurchaseOrderLine: "purchasing.edit",
   completePurchaseOrderLine: "purchasing.edit",
   cancelPurchaseOrderLine: "purchasing.edit",
+  cancelPurchaseOrder: "purchasing.edit",
+  recordPurchaseOrderSent: "purchasing.edit",
   // Supplier prices for bought-in products are costs: handlers blank them without `costs.view`.
   listPurchasableParts: "purchasing.view",
   listSupplierPartPrices: "purchasing.view",
@@ -264,11 +266,14 @@ export const RPC_PERMISSIONS: { readonly [Name in RpcName]: RpcPermission } = {
   clearPurchaseFollowUp: "purchasing.edit",
   listGoodsReceipts: "purchasing.view",
   getGoodsReceipt: "purchasing.view",
+  cancelGoodsReceipt: "purchasing.edit",
   // Roll needs carry the quoted $ per ton, a cost.
   rollNeeds: "costs.view",
   raiseRollPurchaseOrder: "purchasing.edit",
   // Job board proposals price each line from the supplier's board price bands, a cost.
   listJobBoardProposals: "costs.view",
+  // Names jobs and specs only, no prices: anyone who sees Board to order's page may read it.
+  listJobsWithoutBoard: "purchasing.view",
   raiseJobBoardPurchaseOrders: "purchasing.edit",
   // Kit part proposals carry what each part costs.
   listKitPartProposals: "costs.view",
