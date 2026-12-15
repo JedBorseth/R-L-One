@@ -18,7 +18,7 @@ test("sets, changes and removes a machine's day", async ({ page, request }) => {
   await page.getByRole("button", { name: "Set a day" }).click();
   const dialog = page.getByRole("dialog");
   await expect(dialog.getByLabel("For")).toContainText(code);
-  await dialog.getByLabel("Day").fill(day);
+  await dialog.getByLabel("Day", { exact: true }).fill(day);
   await dialog.getByLabel("Hours").fill("0");
   await dialog.getByLabel("Note").fill("ZZ shutdown");
   await dialog.getByRole("button", { name: "Save day" }).click();
@@ -75,7 +75,7 @@ test("gives a machine its own Monday and marks a day as catch-up", async ({ page
 
   // A Saturday overtime shift, marked catch-up.
   await page.getByRole("button", { name: "Set a day" }).click();
-  await dialog.getByLabel("Day").fill(`${year}-06-07`);
+  await dialog.getByLabel("Day", { exact: true }).fill(`${year}-06-07`);
   await dialog.getByLabel("Hours").fill("5");
   await dialog.getByRole("combobox", { name: "Kind of day" }).click();
   await page.getByRole("option", { name: "Catch-up or overtime" }).click();
@@ -117,7 +117,7 @@ test("sets a range of days, clears it, and copies a machine's calendar to every 
 
   // A holiday on one day.
   await page.getByRole("button", { name: "Set a day" }).click();
-  await dialog.getByLabel("Day").fill(`${year}-07-01`);
+  await dialog.getByLabel("Day", { exact: true }).fill(`${year}-07-01`);
   await dialog.getByRole("combobox", { name: "Kind of day" }).click();
   await page.getByRole("option", { name: "Holiday" }).click();
   await dialog.getByLabel("Note").fill("ZZ holiday");
