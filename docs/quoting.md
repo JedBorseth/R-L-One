@@ -465,7 +465,9 @@ OrderlineBOX costs every spec from its style formula, board price bands and rout
   blank. Inside L × W × D, the glue flap, the number out and ordered sheet, the print colours and
   the die come from the spec; the board from its grade text (`parseStockGrade`: grade, liner,
   flute and wall), priced from its supplier's price book when it has one, else the cheapest; the
-  machines from the route steps whose machine a boxes rate row names; the columns from the
+  machines from the route steps whose machine a boxes rate row names (one row per machine,
+  only rows the quote type runs, and the Jumbo's printing row for a printed item, its plain row
+  otherwise; a route-less item gets a note); the columns from the
   spec's quantity breaks. What it cannot read comes back as notes for staff to set.
 - **The form.** The dialog shows the quote type's own form (`QUOTE_TYPE_UI`): the board picker
   with every grade, liner, upgrade and extra the active books offer, print, gluing difficulty,
