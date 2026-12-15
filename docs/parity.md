@@ -12,9 +12,9 @@ staff screen), `e2e` (a browser test), `done` (browser-tested with no gaps left)
 | | Programs | Share of in scope |
 | --- | ---: | ---: |
 | In scope (not `wont-build`) | 161 of 192 | |
-| Has an API | 108 | 67% |
-| Has a screen | 106 | 66% |
-| Browser-tested | 98 | 61% |
+| Has an API | 109 | 68% |
+| Has a screen | 107 | 66% |
+| Browser-tested | 99 | 61% |
 | Done | 23 | 14% |
 
 Plans: `phase-1` 107, `later` 52, `open` 2, `wont-build` 31.
@@ -34,7 +34,7 @@ Plans: `phase-1` 107, `later` 52, `open` 2, `wont-build` 31.
 | `PCKm036` | Lapsed Reason | `phase-1` | `done` | 3 |  |
 | `PCKm015` | Delivery Addresses | `phase-1` | `e2e` | 3 | Delivery addresses show on the customer page but cannot be added or changed there (API only).; Delivery addresses have no Short Name (`shortname`, 12) field. |
 | `PCKm022` | CRM Tasks | `phase-1` | `e2e` | 3 | The task type's Initial Default Task flag (`defaulttask`) is not a typed attribute and drives nothing: no task is raised when a spec is quoted (left for later). |
-| `PCKm029` | Portal Customers | `later` | `none` | 0 | The owner wants a customer portal built for possible future use but not as a priority (go-live questionnaire S5, 2026-12-14). Customers' order status and ETA links under /s/ (X4) come first. |
+| `PCKm029` | Portal Customers | `later` | `e2e` | 4 | Customers have no portal logons: they cannot sign in, see past orders, quotes or invoices, or send order and quote requests (the portal stays later, go-live questionnaire S5). |
 | `PCKe004` | Orders by Customer | `phase-1` | `done` | 6 |  |
 | `PCKe005` | Orders by Date | `phase-1` | `e2e` | 1 | Lines entered in a date range cannot be limited to converted quotes only: listOrderLines has no filter for lines created from a spec quote. |
 | `PCKe010` | Customer Order History By Spec | `phase-1` | `e2e` | 3 | The order history by spec shows the sell value only, with no cost, so sell against cost cannot be compared. |

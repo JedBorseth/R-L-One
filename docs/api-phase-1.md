@@ -34,7 +34,9 @@ each old program did. "Left for later" at the end lists what Phase 1 does not bu
 - **Codes.** Fields that name a reference code (rep, unit, tax code, ...) are checked with
   `References.check` and fail with `UnknownReference { field, value }`.
 - **Sign-in.** Every group is staff-only (`.middleware(Authentication)`) and fails with
-  `Unauthorized` without a signed-in user; handlers can read `CurrentUser`.
+  `Unauthorized` without a signed-in user; handlers can read `CurrentUser`. The one exception
+  is `OrderStatusRpcs`, the customers' order-status page, which a token opens
+  ([auth.md](auth.md)).
 - **Errors.** Shared tagged errors in `Common.ts`: `NotFound`, `UnknownReference`,
   `InvalidState`, `ValidationFailed`, `AlreadyExists`, `InsufficientStock`. Database faults are
   defects.
@@ -147,6 +149,21 @@ Old programs: `PCKt001eb`, `PCKt014`/`PCKt014a`/`PCKt014x`, `PCKp033`, `PCKt030`
 | `rollBackOrderLinePrices` | Put open lines back to their price before the customer increase they carry, with a reason (an exception after the increase took effect). |
 | `getOrderAcknowledgement` | What the order acknowledgement prints (`Prt Ackn`, `PCKp033`): bill-to and ship-to, customer PO, our quote, ship date, terms, lines and charges with prices, total, the over/under %. |
 | `markOrderAcknowledgementSent` | Record when (and by whom) the acknowledgement went to the customer. |
+
+### Order-status links: `StatusLinkRpcs`, `OrderStatusRpcs`
+
+A read-only page under `/s/<token>` that tells a customer how their order is getting on, with
+no sign-in (go-live questionnaire X4). Staff make the link from the sales order (or one per
+customer for all their open orders) and send it themselves. The closest old program is the
+customer portal (`PCKm029`); the portal itself is left for later. [auth.md](auth.md) has the
+token rules.
+
+| RPC | What |
+| --- | --- |
+| `listStatusLinks` | An order's links, or a customer's links for all their open orders: who made each, when it expires, when it was last opened, whether it was revoked. |
+| `createStatusLink` | A new link for an order (not cancelled) or a customer, with an optional last day; returns the token once. |
+| `revokeStatusLink` | Turn a link off for good. |
+| `getOrderStatus` | Customers, no sign-in: the token's order (or the customer's open orders) with each line's description, quantity ordered and shipped, progress, ETA and shipment dates. No prices, costs, notes or names. |
 
 ### Production: `ProductionRpcs`
 

@@ -23,6 +23,7 @@ import { Route as StaffPricesRouteImport } from './routes/_staff/prices'
 import { Route as StaffProgressRouteImport } from './routes/_staff/progress'
 import { Route as StaffSamplesRouteImport } from './routes/_staff/samples'
 import { Route as StaffScheduleRouteImport } from './routes/_staff/schedule'
+import { Route as STokenRouteImport } from './routes/s/$token'
 import { Route as StaffCustomersIndexRouteImport } from './routes/_staff/customers/index'
 import { Route as StaffCustomersCodeRouteImport } from './routes/_staff/customers/$code'
 import { Route as StaffDespatchIndexRouteImport } from './routes/_staff/despatch/index'
@@ -162,6 +163,11 @@ const StaffScheduleRoute = StaffScheduleRouteImport.update({
   id: '/schedule',
   path: '/schedule',
   getParentRoute: () => StaffRoute,
+} as any)
+const STokenRoute = STokenRouteImport.update({
+  id: '/s/$token',
+  path: '/s/$token',
+  getParentRoute: () => rootRouteImport,
 } as any)
 const StaffCustomersIndexRoute = StaffCustomersIndexRouteImport.update({
   id: '/customers/',
@@ -548,6 +554,7 @@ export interface FileRoutesByFullPath {
   '/progress': typeof StaffProgressRoute
   '/samples': typeof StaffSamplesRoute
   '/schedule': typeof StaffScheduleRoute
+  '/s/$token': typeof STokenRoute
   '/customers/$code': typeof StaffCustomersCodeRoute
   '/despatches/$despatchNo': typeof StaffDespatchesDespatchNoRoute
   '/goods-in/$grnNo': typeof StaffGoodsInGrnNoRoute
@@ -632,6 +639,7 @@ export interface FileRoutesByTo {
   '/progress': typeof StaffProgressRoute
   '/samples': typeof StaffSamplesRoute
   '/schedule': typeof StaffScheduleRoute
+  '/s/$token': typeof STokenRoute
   '/': typeof StaffIndexRoute
   '/customers/$code': typeof StaffCustomersCodeRoute
   '/despatches/$despatchNo': typeof StaffDespatchesDespatchNoRoute
@@ -719,6 +727,7 @@ export interface FileRoutesById {
   '/_staff/progress': typeof StaffProgressRoute
   '/_staff/samples': typeof StaffSamplesRoute
   '/_staff/schedule': typeof StaffScheduleRoute
+  '/s/$token': typeof STokenRoute
   '/_staff/': typeof StaffIndexRoute
   '/_staff/customers/$code': typeof StaffCustomersCodeRoute
   '/_staff/despatches/$despatchNo': typeof StaffDespatchesDespatchNoRoute
@@ -807,6 +816,7 @@ export interface FileRouteTypes {
     | '/progress'
     | '/samples'
     | '/schedule'
+    | '/s/$token'
     | '/customers/$code'
     | '/despatches/$despatchNo'
     | '/goods-in/$grnNo'
@@ -891,6 +901,7 @@ export interface FileRouteTypes {
     | '/progress'
     | '/samples'
     | '/schedule'
+    | '/s/$token'
     | '/'
     | '/customers/$code'
     | '/despatches/$despatchNo'
@@ -977,6 +988,7 @@ export interface FileRouteTypes {
     | '/_staff/progress'
     | '/_staff/samples'
     | '/_staff/schedule'
+    | '/s/$token'
     | '/_staff/'
     | '/_staff/customers/$code'
     | '/_staff/despatches/$despatchNo'
@@ -1054,6 +1066,7 @@ export interface RootRouteChildren {
   StaffRoute: typeof StaffRouteWithChildren
   RpcRoute: typeof RpcRoute
   SignInRoute: typeof SignInRoute
+  STokenRoute: typeof STokenRoute
   ApiAuthSplatRoute: typeof ApiAuthSplatRoute
   ApiTestSignInRoute: typeof ApiTestSignInRoute
 }
@@ -1157,6 +1170,13 @@ declare module '@tanstack/react-router' {
       fullPath: '/schedule'
       preLoaderRoute: typeof StaffScheduleRouteImport
       parentRoute: typeof StaffRoute
+    }
+    '/s/$token': {
+      id: '/s/$token'
+      path: '/s/$token'
+      fullPath: '/s/$token'
+      preLoaderRoute: typeof STokenRouteImport
+      parentRoute: typeof rootRouteImport
     }
     '/_staff/customers/': {
       id: '/_staff/customers/'
@@ -1826,6 +1846,7 @@ const rootRouteChildren: RootRouteChildren = {
   StaffRoute: StaffRouteWithChildren,
   RpcRoute: RpcRoute,
   SignInRoute: SignInRoute,
+  STokenRoute: STokenRoute,
   ApiAuthSplatRoute: ApiAuthSplatRoute,
   ApiTestSignInRoute: ApiTestSignInRoute,
 }

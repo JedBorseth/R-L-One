@@ -23,6 +23,9 @@ export const machineCapabilities = [
   "assembler",
 ] as const;
 
+/** How far an order line has got, as the customer status page says it. */
+export const orderProgresses = ["in_production", "ready", "part_shipped", "shipped"] as const;
+
 export const purchaseOrderTypes = ["sundry", "board", "stocked_product", "back_to_back"] as const;
 
 /** The `reference_codes.kind` values. Keep in step with the migration's CHECK list. */
@@ -60,6 +63,8 @@ export const referenceCodeKinds = [
 export const salesOrderStatuses = ["open", "complete", "cancelled"] as const;
 
 export const specSampleStatuses = ["pending", "approved", "rejected"] as const;
+
+export const statusLinkStates = ["active", "revoked", "expired"] as const;
 
 export const stockMovementTypes = [
   "goods_receipt",

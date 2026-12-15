@@ -1,0 +1,115 @@
+import { expect, test } from "@playwright/test";
+import { STAFF_STATE } from "./auth.ts";
+import { businessDaysFromToday } from "./dates.ts";
+import { rpc, testCode } from "./print-helpers.ts";
+
+test.use({ storageState: STAFF_STATE });
+
+/** A ZZ customer and an order for 1,000 at 1.25 with a PO, due in three weeks. */
+async function newOrder(request: Parameters<typeof rpc>[0]) {
+  const code = testCode();
+  await rpc(request, "createCustomer", { code, name: `ZZ Status ${code}` });
+  const spec = await rpc<{ specNo: number }>(request, "createSpec", {
+    customerCode: code,
+    description: "ZZ status carton",
+  });
+  await rpc(request, "setSpecQtyBreaks", {
+    specNo: spec.specNo,
+    breaks: [{ quantity: 1000, priceEach: 1.25 }],
+  });
+  await rpc(request, "setSpecStatus", { specNo: spec.specNo, status: "approved" });
+  const dueOn = businessDaysFromToday(21);
+  const created = await rpc<{ order: { orderNo: number } }>(request, "createOrderFromSpec", {
+    specNo: spec.specNo,
+    quantity: 1000,
+    price: 1.25,
+    dueOn,
+    customerPo: "ZZ-PO-77",
+  });
+  return { code, orderNo: created.order.orderNo, dueOn };
+}
+
+test("staff send a customer a status link, and revoking it closes the page", async ({
+  page,
+  request,
+  browser,
+}) => {
+  const { orderNo } = await newOrder(request);
+  await page.goto(`/orders/${orderNo}`);
+  const panel = page
+    .locator("section")
+    .filter({ has: page.getByRole("heading", { name: "Customer status link" }) });
+  await expect(panel.getByText("No links yet")).toBeVisible();
+
+  await panel.getByRole("button", { name: "New link" }).click();
+  const dialog = page.getByRole("dialog");
+  await expect(dialog).toContainText(`order ${orderNo}`);
+  await dialog.getByRole("button", { name: "Create link" }).click();
+  await expect(dialog.getByRole("heading", { name: "Copy the link now" })).toBeVisible();
+  const url = await dialog.getByRole("textbox", { name: "Status link" }).inputValue();
+  expect(url).toMatch(/\/s\/[A-Za-z0-9_-]{43}$/);
+  await dialog.getByRole("button", { name: "Done" }).click();
+
+  const links = panel.getByRole("list", { name: "Status links" });
+  await expect(links.getByRole("listitem")).toHaveCount(1);
+  await expect(links).toContainText("Active");
+  await expect(links).toContainText("by zz-e2e");
+  await expect(links).toContainText("Expires after");
+
+  // The customer opens it with no session at all.
+  const baseURL = test.info().project.use.baseURL;
+  const customer = await browser.newContext(baseURL ? { baseURL } : {});
+  try {
+    const view = await customer.newPage();
+    await view.goto(url);
+    await expect(view.getByRole("heading", { name: "Order status" })).toBeVisible();
+    const order = view.getByRole("region", { name: `Order ${orderNo}` });
+    await expect(order).toContainText("ZZ-PO-77");
+    await expect(order).toContainText("ZZ status carton");
+    await expect(order).toContainText("In production");
+    await expect(order).toContainText("0 of 1,000 shipped");
+    await expect(order).toContainText("Expected to ship");
+    // No prices, and nothing of the staff side.
+    const text = ((await view.locator("main").textContent()) ?? "").toLowerCase();
+    for (const hidden of ["1.25", "1,250", "$", "zz-e2e", "@rlpackaging.ca"]) {
+      expect(text).not.toContain(hidden);
+    }
+    await expect(view.locator('meta[name="robots"]')).toHaveAttribute("content", /noindex/);
+
+    // A made-up token gets the neutral page.
+    await view.goto(`/s/${"A".repeat(43)}`);
+    await expect(view.getByRole("heading", { name: "This link is no longer valid" })).toBeVisible();
+
+    // Staff revoke it; the customer's link stops working.
+    await panel.getByRole("button", { name: "Revoke" }).click();
+    await page.getByRole("dialog").getByRole("button", { name: "Revoke link" }).click();
+    await expect(links).toContainText("Revoked");
+    await expect(panel.getByRole("button", { name: "Revoke" })).toHaveCount(0);
+
+    await view.goto(url);
+    await expect(view.getByRole("heading", { name: "This link is no longer valid" })).toBeVisible();
+    await expect(view.getByText("ZZ status carton")).toHaveCount(0);
+  } finally {
+    await customer.close();
+  }
+});
+
+test("a customer link lists every open order of the customer", async ({ page, request }) => {
+  const first = await newOrder(request);
+  await page.goto(`/customers/${first.code}`);
+  const panel = page
+    .locator("section")
+    .filter({ has: page.getByRole("heading", { name: "Customer status link" }) });
+  await panel.getByRole("button", { name: "New link" }).click();
+  const dialog = page.getByRole("dialog");
+  await expect(dialog).toContainText("this customer's open orders");
+  await dialog.getByRole("combobox").click();
+  await page.getByRole("option", { name: "Never expires" }).click();
+  await dialog.getByRole("button", { name: "Create link" }).click();
+  const url = await dialog.getByRole("textbox", { name: "Status link" }).inputValue();
+  await dialog.getByRole("button", { name: "Done" }).click();
+  await expect(panel).toContainText("No expiry");
+
+  await page.goto(url);
+  await expect(page.getByRole("region", { name: `Order ${first.orderNo}` })).toBeVisible();
+});
