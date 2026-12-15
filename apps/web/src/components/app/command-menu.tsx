@@ -1,6 +1,6 @@
 import { useAtomValue } from "@effect/atom-react";
 import type { GlobalSearchInput, GlobalSearchResult, SearchHit } from "@rl-one/domain";
-import { useMatch, useNavigate } from "@tanstack/react-router";
+import { useLocation, useMatch, useNavigate } from "@tanstack/react-router";
 import * as Option from "effect/Option";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Atom from "effect/reactivity/Atom";
@@ -34,6 +34,16 @@ import {
 } from "./command-search";
 import { allowedCreateCommands, type CreateCommand, type CreateDialogId } from "./create-commands";
 import { CreateDialog } from "./create-dialogs";
+import {
+  appActionId,
+  createId,
+  habitsFirst,
+  habitsIn,
+  MAX_MOST_USED,
+  readMenuUsage,
+  recordUse,
+  screenId,
+} from "./menu-usage";
 import { type NavItem, visibleNavSections } from "./nav";
 import { Code } from "./page";
 import { openableRecents, type RecentRecord, readRecents, rememberRecord } from "./recent-records";
@@ -147,8 +157,12 @@ interface CreateRequest {
 /**
  * The menu inside the open dialog, so closing it forgets what was typed.
  *
- * Screens always come first, then the "New …" actions: every one that matches is listed above
- * every record, whenever the records arrive. The highlight is cmdk's own, and these rules keep Enter predictable:
+ * Opened empty, it starts with what this user uses most (`menu-usage.ts`). Those rows move up
+ * from their own groups, so nothing is listed twice.
+ *
+ * Once something is typed, screens always come first, then the "New …" actions: every one that
+ * matches is listed above every record, whenever the records arrive. The highlight is cmdk's
+ * own, and these rules keep Enter predictable:
  *
  * - Typing highlights the first row. Results coming in later never move a highlight; they
  *   take it only when nothing has it, which is when no screen matches.
@@ -180,22 +194,23 @@ function CommandMenuBody({
   });
   const [search, setSearch] = useState("");
   const [recents] = useState(() => openableRecents(readRecents(user.id), user.permissions));
+  // Read once, like the recents, so nothing moves while the menu is open.
+  const [habits] = useState(() => habitsIn(readMenuUsage(user.id), Date.now()));
+  const pathname = useLocation({ select: (location) => location.pathname });
+  const [openedOn] = useState(pathname);
 
   const { typed, query, kinds } = parseSearch(search);
   const { hits, approximate, searchKey, pending, failed } = useRecordSearch(
     isSearchable(query) ? { query, ...(kinds ? { kinds } : {}) } : null,
   );
   const sections = visibleNavSections(user.permissions);
-  const screens = matchScreens(
-    typed,
-    sections.flatMap((section) => section.items),
-  );
+  const allScreens = sections.flatMap((section) => section.items);
   const creates = allowedCreateCommands(user.permissions);
-  const matchedCreates = matchCreates(typed, creates);
   const appActions = appActionsFor(user);
-  const matchedApp = matchAppActions(typed, appActions);
-  const appRows =
-    typed === "" ? appActions.filter((a) => !a.searchOnly) : pending ? [] : matchedApp.others;
+  // Of equally good matches, the one used most comes first.
+  const screens = matchScreens(typed, habitsFirst(allScreens, habits, screenId));
+  const matchedCreates = matchCreates(typed, habitsFirst(creates, habits, createId));
+  const matchedApp = matchAppActions(typed, habitsFirst(appActions, habits, appActionId));
   const groups = approximate
     ? [["Similar names", hits] as const]
     : groupByKind(hits).map(([kind, found]) => [recordKinds[kind].heading, found] as const);
@@ -212,7 +227,7 @@ function CommandMenuBody({
   const screenRow = (item: NavItem) => (
     <CommandItem
       key={item.to}
-      value={`screen ${item.to}`}
+      value={screenId(item)}
       onSelect={() => run(() => void navigate({ to: item.to }))}
     >
       <item.icon />
@@ -226,9 +241,10 @@ function CommandMenuBody({
     return (
       <CommandItem
         key={command.title}
-        value={`create ${command.title}`}
+        value={createId(command)}
         onSelect={() =>
           run(() => {
+            recordUse(user.id, createId(command));
             if ("dialog" in opens) onCreate({ id: opens.dialog, customerCode: customer });
             else void navigate({ to: opens.page, search: customer ? { customer } : {} });
           })
@@ -243,14 +259,45 @@ function CommandMenuBody({
   const appRow = (action: AppAction) => (
     <CommandItem
       key={action.title}
-      value={`app ${action.title}`}
-      onSelect={() => run(() => runAppAction(action))}
+      value={appActionId(action)}
+      onSelect={() =>
+        run(() => {
+          // These never become favourites: opening the menu and pressing Enter must not sign
+          // anyone out, or reload the page as another role.
+          if (action.run.do !== "sign-out" && action.run.do !== "preview") {
+            recordUse(user.id, appActionId(action));
+          }
+          runAppAction(action);
+        })
+      }
     >
       <action.icon />
       {action.title}
       {action.shortcut && <CommandShortcut aria-hidden>{action.shortcut}</CommandShortcut>}
     </CommandItem>
   );
+
+  /** This user's favourites, but for the screen they are already on. */
+  const mostUsed = habits
+    .flatMap((id) => {
+      const screen = allScreens.find((item) => screenId(item) === id);
+      if (screen) return screen.to === openedOn ? [] : [{ id, row: screenRow(screen) }];
+      const create = creates.find((command) => createId(command) === id);
+      if (create) return [{ id, row: createRow(create) }];
+      const action = appActions.find((a) => appActionId(a) === id);
+      return action ? [{ id, row: appRow(action) }] : [];
+    })
+    .slice(0, MAX_MOST_USED);
+  /** The entries of one of the groups below "Most used", without those listed there. */
+  const others = <E,>(entries: ReadonlyArray<E>, idOf: (entry: E) => string) =>
+    entries.filter((entry) => !mostUsed.some(({ id }) => id === idOf(entry)));
+  const otherCreates = others(creates, createId);
+  const appRows =
+    typed === ""
+      ? others(appActions, appActionId).filter((action) => !action.searchOnly)
+      : pending
+        ? []
+        : matchedApp.others;
 
   const nothingListed =
     typed !== "" &&
@@ -281,6 +328,9 @@ function CommandMenuBody({
       <CommandList className="max-h-[min(60dvh,28rem)]">
         {typed === "" ? (
           <>
+            {mostUsed.length > 0 && (
+              <CommandGroup heading="Most used">{mostUsed.map(({ row }) => row)}</CommandGroup>
+            )}
             {recents.length > 0 && (
               <CommandGroup heading="Recent">
                 {recents.map((record) => (
@@ -293,14 +343,19 @@ function CommandMenuBody({
                 ))}
               </CommandGroup>
             )}
-            {creates.length > 0 && (
-              <CommandGroup heading="Actions">{creates.map(createRow)}</CommandGroup>
+            {otherCreates.length > 0 && (
+              <CommandGroup heading="Actions">{otherCreates.map(createRow)}</CommandGroup>
             )}
-            {sections.map((section) => (
-              <CommandGroup key={section.label} heading={section.label}>
-                {section.items.map(screenRow)}
-              </CommandGroup>
-            ))}
+            {sections.map(({ label, items }) => {
+              const otherScreens = others(items, screenId);
+              return (
+                otherScreens.length > 0 && (
+                  <CommandGroup key={label} heading={label}>
+                    {otherScreens.map(screenRow)}
+                  </CommandGroup>
+                )
+              );
+            })}
           </>
         ) : (
           <>
