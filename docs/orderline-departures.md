@@ -1567,7 +1567,7 @@ Why: the owner decided on 2026-12-15 to build transport, and wants RL One to fol
 decisions made in rl-erp: most deliveries go on RL's own truck, some customers need a call
 before the truck arrives, and trips are planned by truck spots and weight rather than by zone.
 Despatches made before this read their method from the haulier text ("pickup" means pickup,
-another name a carrier, none our truck). Migration `20261228180100_delivery_terms.sql`.
+another name a carrier, none our truck). Migration `20261229010100_delivery_terms.sql`.
 
 ## Looked at and kept
 
