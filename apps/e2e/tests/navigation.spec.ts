@@ -154,7 +154,9 @@ test("navigates immediately to skeletons without waiting on auth or RPCs", async
   // Release /rpc and confirm the data resolves cleanly.
   releaseRpc?.();
   await expect(page.locator('[aria-busy="true"]')).toHaveCount(0);
-  await expect(page.getByRole("table").or(page.getByText("No suppliers yet"))).toBeVisible();
+  await expect(
+    page.getByRole("table").or(page.getByText("No suppliers yet")).first(),
+  ).toBeVisible();
   await page.unrouteAll({ behavior: "wait" });
 
   // Customers shows at once: the dashboard already loaded the same customer list.
@@ -174,7 +176,9 @@ test("navigates immediately to skeletons without waiting on auth or RPCs", async
 
   await nav.getByRole("link", { name: "Suppliers" }).click();
   await expect(page).toHaveURL(/\/suppliers$/);
-  await expect(page.getByRole("table").or(page.getByText("No suppliers yet"))).toBeVisible();
+  await expect(
+    page.getByRole("table").or(page.getByText("No suppliers yet")).first(),
+  ).toBeVisible();
   await expect(page.locator('[aria-busy="true"]')).toHaveCount(0);
   expect(serverFnRequests).toEqual([]);
 

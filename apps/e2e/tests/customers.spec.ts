@@ -16,7 +16,7 @@ const testCode = () =>
  */
 async function openCustomers(page: Page) {
   await page.goto("/customers");
-  await expect(page.getByRole("table").or(page.getByText("No customers yet"))).toBeVisible({
+  await expect(page.getByRole("table").or(page.getByText("No customers yet")).first()).toBeVisible({
     timeout: 15_000,
   });
 }
