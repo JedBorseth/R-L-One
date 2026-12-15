@@ -799,14 +799,12 @@
         "apps/web/src/routes/_staff/production/$woNo_.print.tsx",
         "apps/web/src/routes/_staff/production/print.tsx"
       ],
-      "gaps": [
-        "Outstanding job sheet rows do not carry the order line's customer PO or customer reference (`WorksOrderSummary` has neither).",
-        "Bulk printing takes the oldest 50 outstanding job sheets; the list cannot pick which jobs to print."
-      ],
+      "gaps": [],
       "e2e": [
         "apps/e2e/tests/production.spec.ts",
         "apps/e2e/tests/job-sheets.spec.ts",
-        "apps/e2e/tests/quote-to-invoice.spec.ts"
+        "apps/e2e/tests/quote-to-invoice.spec.ts",
+        "apps/e2e/tests/production-plan.spec.ts"
       ]
     },
     "PCKe003": {
@@ -1111,19 +1109,19 @@
       "plan": "phase-1",
       "rpcs": [
         "listWorksOrders",
-        "machineSchedule"
+        "machineSchedule",
+        "productionPlan"
       ],
       "screens": [
         "apps/web/src/routes/_staff/production/index.tsx",
-        "apps/web/src/routes/_staff/production/$woNo.tsx"
+        "apps/web/src/routes/_staff/production/$woNo.tsx",
+        "apps/web/src/routes/_staff/production/plan.tsx"
       ],
-      "gaps": [
-        "The production plan has no board information per job (grade, supplier, board PO and its due date, board stock) and no material availability view (`Avail`).",
-        "Job rows do not carry the route text (the machine sequence, `tableroute`) or the order line's customer PO and reference."
-      ],
+      "gaps": [],
       "e2e": [
         "apps/e2e/tests/production.spec.ts",
-        "apps/e2e/tests/quote-to-invoice.spec.ts"
+        "apps/e2e/tests/quote-to-invoice.spec.ts",
+        "apps/e2e/tests/production-plan.spec.ts"
       ]
     },
     "PCKe012": {
@@ -1136,11 +1134,10 @@
         "apps/web/src/routes/_staff/planning.tsx",
         "apps/web/src/routes/_staff/production/$woNo.tsx"
       ],
-      "gaps": [
-        "Scheduled operations have no board-in-stock or board-short flag (the board's material icon)."
-      ],
+      "gaps": [],
       "e2e": [
-        "apps/e2e/tests/planning.spec.ts"
+        "apps/e2e/tests/planning.spec.ts",
+        "apps/e2e/tests/production-plan.spec.ts"
       ]
     },
     "PCKt020x": {
@@ -1153,11 +1150,10 @@
         "apps/web/src/routes/_staff/planning.tsx",
         "apps/web/src/routes/_staff/production/$woNo.tsx"
       ],
-      "gaps": [
-        "The board shows one week at a time; the Machine View lists ten working days on one screen."
-      ],
+      "gaps": [],
       "e2e": [
-        "apps/e2e/tests/planning.spec.ts"
+        "apps/e2e/tests/planning.spec.ts",
+        "apps/e2e/tests/production-plan.spec.ts"
       ],
       "notes": "The planning board shows one row per planning resource with the machines it carries; there is no separate read-only machine view."
     },
@@ -1258,9 +1254,7 @@
         "discardTimer",
         "runningTimers"
       ],
-      "gaps": [
-        "The work-to list (`machineSchedule`, and the tablet's `floorMachine`) does not show each job's board, or its stock and location. The planning cards and the tablet's list say where the board is (to order, due, late, in); the tablet shows the rest once the job is opened, the planning page does not."
-      ],
+      "gaps": [],
       "screens": [
         "apps/web/src/routes/_staff/floor.tsx",
         "apps/web/src/routes/_staff/production/index.tsx",
@@ -1271,7 +1265,8 @@
         "apps/e2e/tests/production.spec.ts",
         "apps/e2e/tests/booking-rules.spec.ts",
         "apps/e2e/tests/production-stock.spec.ts",
-        "apps/e2e/tests/quote-to-invoice.spec.ts"
+        "apps/e2e/tests/quote-to-invoice.spec.ts",
+        "apps/e2e/tests/production-plan.spec.ts"
       ],
       "notes": "Owner's go-live answers (questionnaire P4 to P6, 2026-12-14): operators pick a downtime reason (waiting for forklift, machine issues, other) and a waste reason (damaged by supplier, damaged by R&L, set-up, other), both optional (\"not always needed\"), where OrderlineBOX requires a downtime reason; every booking names the operator; no formal quality checks, so the run screen's checkpoints are not built. Shop-floor tablets (P2, P3): /floor shows one machine's jobs for today in run order and the next two weeks' by day, the open job's drawing, board, packing, route and bookings, and keeps setup, run and downtime timers on the server, one per machine; a stopped timer is an ordinary booking, and a count can be booked while the run goes on. The office sees, corrects, stops and discards running timers on the planning and job screens. See docs/orderline-departures.md (\"Shop-floor timers\")."
     },
@@ -1902,18 +1897,19 @@
       ],
       "screens": [
         "apps/web/src/routes/_staff/planning.tsx",
-        "apps/web/src/routes/_staff/production/$woNo.tsx"
+        "apps/web/src/routes/_staff/production/$woNo.tsx",
+        "apps/web/src/routes/_staff/planning_.work-to.tsx"
       ],
       "gaps": [
-        "What-if recalculation without saving and arrears rescheduling (`PCKt020c`) are not supported (left for later).",
-        "The per-day work-to print (`WorkTo`) and the CSV export of the board are not available (left for later)."
+        "What-if recalculation without saving and arrears rescheduling (`PCKt020c`) are not supported (left for later)."
       ],
       "e2e": [
         "apps/e2e/tests/planning.spec.ts",
         "apps/e2e/tests/planning-suggestions.spec.ts",
         "apps/e2e/tests/outwork.spec.ts",
         "apps/e2e/tests/floor.spec.ts",
-        "apps/e2e/tests/queues.spec.ts"
+        "apps/e2e/tests/queues.spec.ts",
+        "apps/e2e/tests/production-plan.spec.ts"
       ],
       "notes": "The planning board (/planning): drag jobs from the drawer of unplanned operations onto a machine and day, onto another job to run before it, or back to the drawer; one row per planning resource. The weekly crew per machine (weekCrew, setMachineCrew, copyWeekCrew) is RL One's own; see docs/orderline-departures.md (Planning board). Suggested dates (go-live questionnaire P12, 2026-12-14): planSuggestions works back from each job's due date less the planning buffer through its operations' working days; the drawer and the job screen offer them and acceptPlanSuggestions plans one job or every suggested job in the drawer. Nothing is planned automatically. A job whose sheet does not fit its machine is flagged with the machines it fits (P13); planning onto it is allowed. Work with suppliers is listed under the board with the day it is due back; it takes no machine time, and suggested dates wait for it. Timers running on the shop-floor tablets show above the board."
     },

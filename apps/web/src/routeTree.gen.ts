@@ -42,10 +42,12 @@ import { Route as StaffJobsWoNoRouteImport } from './routes/_staff/jobs/$woNo'
 import { Route as StaffOrdersIndexRouteImport } from './routes/_staff/orders/index'
 import { Route as StaffOrdersOrderNoRouteImport } from './routes/_staff/orders/$orderNo'
 import { Route as StaffOrdersNewRouteImport } from './routes/_staff/orders/new'
+import { Route as StaffPlanningWorkToRouteImport } from './routes/_staff/planning_.work-to'
 import { Route as StaffPriceIncreasesIndexRouteImport } from './routes/_staff/price-increases/index'
 import { Route as StaffPriceIncreasesIdRouteImport } from './routes/_staff/price-increases/$id'
 import { Route as StaffProductionIndexRouteImport } from './routes/_staff/production/index'
 import { Route as StaffProductionWoNoRouteImport } from './routes/_staff/production/$woNo'
+import { Route as StaffProductionPlanRouteImport } from './routes/_staff/production/plan'
 import { Route as StaffProductionPrintRouteImport } from './routes/_staff/production/print'
 import { Route as StaffPurchaseOrdersIndexRouteImport } from './routes/_staff/purchase-orders/index'
 import { Route as StaffPurchaseOrdersPoNoRouteImport } from './routes/_staff/purchase-orders/$poNo'
@@ -278,6 +280,11 @@ const StaffOrdersNewRoute = StaffOrdersNewRouteImport.update({
   path: '/orders/new',
   getParentRoute: () => StaffRoute,
 } as any)
+const StaffPlanningWorkToRoute = StaffPlanningWorkToRouteImport.update({
+  id: '/planning_/work-to',
+  path: '/planning/work-to',
+  getParentRoute: () => StaffRoute,
+} as any)
 const StaffPriceIncreasesIndexRoute =
   StaffPriceIncreasesIndexRouteImport.update({
     id: '/price-increases/',
@@ -297,6 +304,11 @@ const StaffProductionIndexRoute = StaffProductionIndexRouteImport.update({
 const StaffProductionWoNoRoute = StaffProductionWoNoRouteImport.update({
   id: '/production/$woNo',
   path: '/production/$woNo',
+  getParentRoute: () => StaffRoute,
+} as any)
+const StaffProductionPlanRoute = StaffProductionPlanRouteImport.update({
+  id: '/production/plan',
+  path: '/production/plan',
   getParentRoute: () => StaffRoute,
 } as any)
 const StaffProductionPrintRoute = StaffProductionPrintRouteImport.update({
@@ -680,8 +692,10 @@ export interface FileRoutesByFullPath {
   '/jobs/$woNo': typeof StaffJobsWoNoRoute
   '/orders/$orderNo': typeof StaffOrdersOrderNoRoute
   '/orders/new': typeof StaffOrdersNewRoute
+  '/planning/work-to': typeof StaffPlanningWorkToRoute
   '/price-increases/$id': typeof StaffPriceIncreasesIdRoute
   '/production/$woNo': typeof StaffProductionWoNoRoute
+  '/production/plan': typeof StaffProductionPlanRoute
   '/production/print': typeof StaffProductionPrintRoute
   '/purchase-orders/$poNo': typeof StaffPurchaseOrdersPoNoRoute
   '/purchasing/$poNo': typeof StaffPurchasingPoNoRoute
@@ -784,8 +798,10 @@ export interface FileRoutesByTo {
   '/jobs/$woNo': typeof StaffJobsWoNoRoute
   '/orders/$orderNo': typeof StaffOrdersOrderNoRoute
   '/orders/new': typeof StaffOrdersNewRoute
+  '/planning/work-to': typeof StaffPlanningWorkToRoute
   '/price-increases/$id': typeof StaffPriceIncreasesIdRoute
   '/production/$woNo': typeof StaffProductionWoNoRoute
+  '/production/plan': typeof StaffProductionPlanRoute
   '/production/print': typeof StaffProductionPrintRoute
   '/purchase-orders/$poNo': typeof StaffPurchaseOrdersPoNoRoute
   '/purchasing/$poNo': typeof StaffPurchasingPoNoRoute
@@ -890,8 +906,10 @@ export interface FileRoutesById {
   '/_staff/jobs/$woNo': typeof StaffJobsWoNoRoute
   '/_staff/orders/$orderNo': typeof StaffOrdersOrderNoRoute
   '/_staff/orders/new': typeof StaffOrdersNewRoute
+  '/_staff/planning_/work-to': typeof StaffPlanningWorkToRoute
   '/_staff/price-increases/$id': typeof StaffPriceIncreasesIdRoute
   '/_staff/production/$woNo': typeof StaffProductionWoNoRoute
+  '/_staff/production/plan': typeof StaffProductionPlanRoute
   '/_staff/production/print': typeof StaffProductionPrintRoute
   '/_staff/purchase-orders/$poNo': typeof StaffPurchaseOrdersPoNoRoute
   '/_staff/purchasing/$poNo': typeof StaffPurchasingPoNoRoute
@@ -996,8 +1014,10 @@ export interface FileRouteTypes {
     | '/jobs/$woNo'
     | '/orders/$orderNo'
     | '/orders/new'
+    | '/planning/work-to'
     | '/price-increases/$id'
     | '/production/$woNo'
+    | '/production/plan'
     | '/production/print'
     | '/purchase-orders/$poNo'
     | '/purchasing/$poNo'
@@ -1100,8 +1120,10 @@ export interface FileRouteTypes {
     | '/jobs/$woNo'
     | '/orders/$orderNo'
     | '/orders/new'
+    | '/planning/work-to'
     | '/price-increases/$id'
     | '/production/$woNo'
+    | '/production/plan'
     | '/production/print'
     | '/purchase-orders/$poNo'
     | '/purchasing/$poNo'
@@ -1205,8 +1227,10 @@ export interface FileRouteTypes {
     | '/_staff/jobs/$woNo'
     | '/_staff/orders/$orderNo'
     | '/_staff/orders/new'
+    | '/_staff/planning_/work-to'
     | '/_staff/price-increases/$id'
     | '/_staff/production/$woNo'
+    | '/_staff/production/plan'
     | '/_staff/production/print'
     | '/_staff/purchase-orders/$poNo'
     | '/_staff/purchasing/$poNo'
@@ -1526,6 +1550,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof StaffOrdersNewRouteImport
       parentRoute: typeof StaffRoute
     }
+    '/_staff/planning_/work-to': {
+      id: '/_staff/planning_/work-to'
+      path: '/planning/work-to'
+      fullPath: '/planning/work-to'
+      preLoaderRoute: typeof StaffPlanningWorkToRouteImport
+      parentRoute: typeof StaffRoute
+    }
     '/_staff/price-increases/': {
       id: '/_staff/price-increases/'
       path: '/price-increases'
@@ -1552,6 +1583,13 @@ declare module '@tanstack/react-router' {
       path: '/production/$woNo'
       fullPath: '/production/$woNo'
       preLoaderRoute: typeof StaffProductionWoNoRouteImport
+      parentRoute: typeof StaffRoute
+    }
+    '/_staff/production/plan': {
+      id: '/_staff/production/plan'
+      path: '/production/plan'
+      fullPath: '/production/plan'
+      preLoaderRoute: typeof StaffProductionPlanRouteImport
       parentRoute: typeof StaffRoute
     }
     '/_staff/production/print': {
@@ -2042,8 +2080,10 @@ interface StaffRouteChildren {
   StaffJobsWoNoRoute: typeof StaffJobsWoNoRoute
   StaffOrdersOrderNoRoute: typeof StaffOrdersOrderNoRoute
   StaffOrdersNewRoute: typeof StaffOrdersNewRoute
+  StaffPlanningWorkToRoute: typeof StaffPlanningWorkToRoute
   StaffPriceIncreasesIdRoute: typeof StaffPriceIncreasesIdRoute
   StaffProductionWoNoRoute: typeof StaffProductionWoNoRoute
+  StaffProductionPlanRoute: typeof StaffProductionPlanRoute
   StaffProductionPrintRoute: typeof StaffProductionPrintRoute
   StaffPurchaseOrdersPoNoRoute: typeof StaffPurchaseOrdersPoNoRoute
   StaffPurchasingPoNoRoute: typeof StaffPurchasingPoNoRoute
@@ -2142,8 +2182,10 @@ const StaffRouteChildren: StaffRouteChildren = {
   StaffJobsWoNoRoute: StaffJobsWoNoRoute,
   StaffOrdersOrderNoRoute: StaffOrdersOrderNoRoute,
   StaffOrdersNewRoute: StaffOrdersNewRoute,
+  StaffPlanningWorkToRoute: StaffPlanningWorkToRoute,
   StaffPriceIncreasesIdRoute: StaffPriceIncreasesIdRoute,
   StaffProductionWoNoRoute: StaffProductionWoNoRoute,
+  StaffProductionPlanRoute: StaffProductionPlanRoute,
   StaffProductionPrintRoute: StaffProductionPrintRoute,
   StaffPurchaseOrdersPoNoRoute: StaffPurchaseOrdersPoNoRoute,
   StaffPurchasingPoNoRoute: StaffPurchasingPoNoRoute,

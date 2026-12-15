@@ -1,0 +1,78 @@
+import * as Rpc from "effect/rpc/Rpc";
+import * as RpcGroup from "effect/rpc/RpcGroup";
+import * as Schema from "effect/Schema";
+import { Authentication } from "./Auth.ts";
+import { AccountCode, IsoDate, Paging, ValidationFailed } from "./Common.ts";
+import { ItemNo } from "./ItemNumber.ts";
+import { JobBoard } from "./JobBoard.ts";
+import { WorksOrderStatus } from "./Production.ts";
+
+/**
+ * The Production Plan (OrderlineBOX PCKe026, Planning > Production Planning): every job due in
+ * a date range with its order line, its route and next machine, and its board: grade,
+ * supplier, board PO and when it is due, and the board in stock. Filtering on the board gives
+ * the material availability view (`Avail`): the jobs whose board is here, or those short of it.
+ */
+
+/** `in_stock`: the board each job still needs is here; `short`: it is not. */
+export const ProductionPlanBoardFilter = Schema.Literals(["all", "in_stock", "short"]);
+export type ProductionPlanBoardFilter = typeof ProductionPlanBoardFilter.Type;
+
+export const ProductionPlanInput = Schema.Struct({
+  /** Jobs due on or after this day; omit for every outstanding job due by `dueTo`. */
+  dueFrom: Schema.optionalKey(IsoDate),
+  /** Jobs due on or before this day. */
+  dueTo: IsoDate,
+  customerCode: Schema.optionalKey(AccountCode),
+  /** Default `all`. Jobs whose spec names no board count as in stock. */
+  board: Schema.optionalKey(ProductionPlanBoardFilter),
+  /** Completed jobs too (default: open and in progress only). */
+  includeComplete: Schema.optionalKey(Schema.Boolean),
+  ...Paging,
+});
+export type ProductionPlanInput = typeof ProductionPlanInput.Type;
+
+/** One job on the Production Plan. */
+export class ProductionPlanRow extends Schema.Class<ProductionPlanRow>("ProductionPlanRow")({
+  woNo: Schema.Int,
+  status: WorksOrderStatus,
+  orderNo: Schema.NullOr(Schema.Int),
+  lineNo: Schema.NullOr(Schema.Int),
+  /** The line's customer PO, or the order's; empty with neither. */
+  customerPo: Schema.String,
+  /** The customer's own reference for the part (the spec's customer ref); empty with none. */
+  customerRef: Schema.String,
+  customerCode: Schema.NullOr(AccountCode),
+  customerName: Schema.NullOr(Schema.String),
+  partNo: Schema.String,
+  specNo: Schema.NullOr(ItemNo),
+  versionNo: Schema.NullOr(Schema.Int),
+  description: Schema.String,
+  /** The spec is printed. */
+  printed: Schema.Boolean,
+  /** The spec's closure (glued, stitched, taped, none). */
+  closure: Schema.String,
+  quantity: Schema.Number,
+  /** The day it is due to go out. */
+  dueOn: IsoDate,
+  /** Earliest planned day of an operation still to do; null when none is planned. */
+  plannedOn: Schema.NullOr(IsoDate),
+  /** The job's machines in route order, e.g. "JLP GL1"; a supplier's step shows as "outwork". */
+  route: Schema.String,
+  /** Machine of the first operation still to do ("outwork" when a supplier does it). */
+  nextMachineCode: Schema.NullOr(Schema.String),
+  /** Pallets the quantity fills at the spec's pallet quantity; null when the spec has none. */
+  pallets: Schema.NullOr(Schema.Int),
+  jobSheetPrinted: Schema.Boolean,
+  /** Null when the spec names no board. */
+  board: Schema.NullOr(JobBoard),
+}) {}
+
+export class ProductionPlanRpcs extends RpcGroup.make(
+  /** Jobs due in a range, due first, with their order line, route and board. */
+  Rpc.make("productionPlan", {
+    payload: ProductionPlanInput,
+    success: Schema.Array(ProductionPlanRow),
+    error: ValidationFailed,
+  }),
+).middleware(Authentication) {}

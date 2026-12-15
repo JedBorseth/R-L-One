@@ -15,7 +15,7 @@ export const BOARD_HELD = `coalesce((
  * Open board PO lines for job `w`: ordered for the job (not one of its outwork steps), or for
  * its order line, as Board to order counts them.
  */
-const OPEN_BOARD_LINES = `
+export const OPEN_BOARD_LINES = `
     FROM purchase_order_lines bol JOIN parts bop ON bop.id = bol.part_id
     WHERE bol.status IN ('open', 'part_received') AND bop.kind IN ${BOARD_KINDS}
       AND ((bol.works_order_no = w.wo_no AND bol.job_operation_id IS NULL)

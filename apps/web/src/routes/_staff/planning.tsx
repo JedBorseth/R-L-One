@@ -1,10 +1,17 @@
 import { useAtomValue } from "@effect/atom-react";
 import type { CrewAssignment, IsoDate, PlanSuggestion, ReferenceCode } from "@rl-one/domain";
-import { ClientOnly, createFileRoute } from "@tanstack/react-router";
+import { ClientOnly, createFileRoute, Link } from "@tanstack/react-router";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
-import { ChevronLeftIcon, ChevronRightIcon, TriangleAlertIcon } from "lucide-react";
+import {
+  ChevronLeftIcon,
+  ChevronRightIcon,
+  DownloadIcon,
+  PrinterIcon,
+  TriangleAlertIcon,
+} from "lucide-react";
 import { EmptyMessage, Page, PageHeader, Panel } from "@/components/app/page";
 import { OutworkPanel } from "@/components/outwork/outwork-panel";
+import { boardCsv } from "@/components/planning/export";
 import { JobsWithoutRoute } from "@/components/planning/jobs-without-route";
 import { isMonday, mondayOf } from "@/components/planning/model";
 import { PlanningWorkspace } from "@/components/planning/workspace";
@@ -13,6 +20,7 @@ import { RunningTimers } from "@/components/production/running-timers";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Skeleton } from "@/components/ui/skeleton";
+import { downloadCsv } from "@/lib/csv";
 import { addDays, formatDayMonth, todayIso } from "@/lib/format";
 import { boolean, searchParams, string } from "@/lib/search-params";
 import {
@@ -29,6 +37,8 @@ const planningSearch = searchParams({
   week: string,
   /** Every active machine gets a row. */
   all: boolean,
+  /** Two weeks from `week`: ten working days on one screen (OrderlineBOX's Machine View). */
+  ten: boolean,
 });
 
 export const Route = createFileRoute("/_staff/planning")({
@@ -74,9 +84,10 @@ function PlanningView() {
   const thisWeek = mondayOf(today);
   const weekOf = search.week && isMonday(search.week) ? search.week : thisWeek;
   const showAll = search.all === true;
+  const weeks = search.ten === true ? 2 : 1;
 
   const from = (weekOf <= today ? addDays(weekOf, -LOOKBACK_DAYS) : weekOf) as IsoDate;
-  const to = addDays(weekOf, 6) as IsoDate;
+  const to = addDays(weekOf, 7 * weeks - 1) as IsoDate;
   const scheduleResult = useAtomValue(machineScheduleQuery(from, to));
   const machinesResult = useAtomValue(machinesAtom);
   const unplannedResult = useAtomValue(unplannedOperationsAtom);
@@ -108,6 +119,46 @@ function PlanningView() {
         />
         All machines
       </label>
+      <label
+        htmlFor="planning-ten-days"
+        className="text-muted-foreground hidden items-center gap-2 text-xs font-medium sm:flex"
+      >
+        <Checkbox
+          id="planning-ten-days"
+          checked={weeks === 2}
+          onCheckedChange={(v) =>
+            navigate({
+              search: (prev) => ({ ...prev, ten: v === true ? true : undefined }),
+              replace: true,
+            })
+          }
+        />
+        Ten days
+      </label>
+      <Button variant="outline" size="sm" className="h-8" asChild>
+        <Link to="/planning/work-to" search={{ day: today }}>
+          <PrinterIcon />
+          Work-to
+        </Link>
+      </Button>
+      <Button
+        variant="outline"
+        size="sm"
+        className="h-8"
+        disabled={!AsyncResult.isSuccess(scheduleResult) || !AsyncResult.isSuccess(machinesResult)}
+        onClick={() => {
+          if (!AsyncResult.isSuccess(scheduleResult) || !AsyncResult.isSuccess(machinesResult)) {
+            return;
+          }
+          downloadCsv(
+            `planning-${weekOf}-to-${to}.csv`,
+            boardCsv(scheduleResult.value, machinesResult.value, weekOf, to),
+          );
+        }}
+      >
+        <DownloadIcon />
+        CSV
+      </Button>
       <div className="flex items-center gap-1">
         <Button
           variant="outline"
@@ -177,11 +228,12 @@ function PlanningView() {
       crew={AsyncResult.isSuccess(crewResult) ? crewResult.value.assignments : noCrew}
       operators={AsyncResult.isSuccess(operatorsResult) ? operatorsResult.value : noOperators}
       showAllMachines={showAll}
+      weeks={weeks}
       refreshing={scheduleResult.waiting || unplannedResult.waiting}
       toolbar={
         <div className="flex items-center gap-3">
           <span className="text-muted-foreground hidden text-xs xl:inline">
-            {formatDayMonth(weekOf)} – {formatDayMonth(addDays(weekOf, 6))}
+            {formatDayMonth(weekOf)} – {formatDayMonth(to)}
           </span>
           {toolbar}
         </div>

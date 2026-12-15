@@ -5,6 +5,7 @@ import { Code, EmptyMessage, StatusBadge } from "@/components/app/page";
 import { DataTable, useDataTable } from "@/components/data-table/data-table";
 import { createDataTableColumns } from "@/components/data-table/features";
 import { OrderRef } from "@/components/links";
+import { Checkbox } from "@/components/ui/checkbox";
 import { formatDate, formatInteger } from "@/lib/format";
 import { DueLabel, isOutstanding, Meter, WorksOrderStatusBadge } from "./status";
 
@@ -45,6 +46,11 @@ const columns = columnHelper.columns([
         <span className="text-muted-foreground truncate text-xs">
           {row.original.description || "—"}
         </span>
+        {row.original.customerRef && (
+          <span className="text-muted-foreground truncate text-[11px]">
+            Ref {row.original.customerRef}
+          </span>
+        )}
       </div>
     ),
     meta: { label: "Item" },
@@ -128,18 +134,82 @@ const columns = columnHelper.columns([
   }),
 ]);
 
+/** Jobs picked on the list, for one print run of their job sheets. */
+export interface JobPicking {
+  readonly picked: ReadonlySet<number>;
+  readonly onChange: (next: ReadonlySet<number>) => void;
+  /** No more can be picked than this. */
+  readonly max: number;
+}
+
+/** A first column of checkboxes to pick jobs. */
+const pickColumn = (picking: JobPicking) =>
+  columnHelper.display({
+    id: "pick",
+    header: ({ table }) => {
+      const ids = table.getRowModel().rows.map((r) => r.original.woNo);
+      const pickedHere = ids.filter((id) => picking.picked.has(id)).length;
+      return (
+        <Checkbox
+          aria-label="Pick every job on this page"
+          checked={
+            pickedHere > 0 && pickedHere === ids.length
+              ? true
+              : pickedHere > 0
+                ? "indeterminate"
+                : false
+          }
+          onCheckedChange={(v) => {
+            const next = new Set(picking.picked);
+            for (const id of ids) {
+              if (v !== true) next.delete(id);
+              else if (next.size < picking.max) next.add(id);
+            }
+            picking.onChange(next);
+          }}
+        />
+      );
+    },
+    cell: ({ row }) => {
+      const id = row.original.woNo;
+      const checked = picking.picked.has(id);
+      return (
+        // The row opens the job; picking it must not.
+        // biome-ignore lint/a11y/noStaticElementInteractions: stops the row's click only
+        // biome-ignore lint/a11y/useKeyWithClickEvents: the checkbox handles the keyboard
+        <span onClick={(e) => e.stopPropagation()}>
+          <Checkbox
+            aria-label={`Pick job ${id}`}
+            checked={checked}
+            disabled={!checked && picking.picked.size >= picking.max}
+            onCheckedChange={(v) => {
+              const next = new Set(picking.picked);
+              if (v === true) next.add(id);
+              else next.delete(id);
+              picking.onChange(next);
+            }}
+          />
+        </span>
+      );
+    },
+    meta: { label: "Pick" },
+  });
+
 /** One page of jobs as the server sent it (it searches, filters, sorts and pages). */
 export function JobsTable({
   rows,
   emptyTitle = "No jobs match",
+  picking,
 }: {
   readonly rows: ReadonlyArray<WorksOrderSummary>;
   readonly emptyTitle?: string;
+  /** Adds a column to pick jobs (outstanding job sheets, to print). */
+  readonly picking?: JobPicking;
 }) {
   const navigate = useNavigate();
   const table = useDataTable({
     data: rows,
-    columns,
+    columns: picking ? [pickColumn(picking), ...columns] : columns,
     pageSize: rows.length || 1,
     getRowId: (r) => String(r.woNo),
   });

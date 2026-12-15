@@ -15,7 +15,7 @@ staff screen), `e2e` (a browser test), `done` (browser-tested with no gaps left)
 | Has an API | 117 | 73% |
 | Has a screen | 116 | 72% |
 | Browser-tested | 116 | 72% |
-| Done | 60 | 37% |
+| Done | 65 | 40% |
 
 Plans: `phase-1` 115, `later` 44, `open` 2, `wont-build` 31.
 
@@ -84,19 +84,19 @@ Plans: `phase-1` 115, `later` 44, `open` 2, `wont-build` 31.
 | `WIPm016` | Production Calendar / Maintain Prod Calendar | `phase-1` | `done` | 11 |  |
 | `WIPm019` | Operators / Maintain Operators | `phase-1` | `done` | 7 |  |
 | `WIPm004` | Reasons / Maintain Reasons | `phase-1` | `done` | 3 |  |
-| `PCKe002` | Outstanding Job Sheets | `phase-1` | `e2e` | 3 | Outstanding job sheet rows do not carry the order line's customer PO or customer reference (`WorksOrderSummary` has neither).; Bulk printing takes the oldest 50 outstanding job sheets; the list cannot pick which jobs to print. |
+| `PCKe002` | Outstanding Job Sheets | `phase-1` | `done` | 3 |  |
 | `PCKe003` | Job Status | `phase-1` | `done` | 3 |  |
-| `PCKe026` | Production Plan / Production Planning | `phase-1` | `e2e` | 2 | The production plan has no board information per job (grade, supplier, board PO and its due date, board stock) and no material availability view (`Avail`).; Job rows do not carry the route text (the machine sequence, `tableroute`) or the order line's customer PO and reference. |
-| `PCKe012` | Works Order Plan | `phase-1` | `e2e` | 1 | Scheduled operations have no board-in-stock or board-short flag (the board's material icon). |
-| `PCKt020x` | Works Order Plan by MC / Machine View | `phase-1` | `e2e` | 1 | The board shows one week at a time; the Machine View lists ten working days on one screen. |
+| `PCKe026` | Production Plan / Production Planning | `phase-1` | `done` | 3 |  |
+| `PCKe012` | Works Order Plan | `phase-1` | `done` | 1 |  |
+| `PCKt020x` | Works Order Plan by MC / Machine View | `phase-1` | `done` | 1 |  |
 | `PCKt024` | Job Status | `phase-1` | `e2e` | 27 | The job sheet prints from the browser; no PDF is stored with the job, and documents attached to the spec (`PCKt001g` "remind on job sheet") are not listed on it.; A two-piece box is found from its style or description words (styles have no components yet); its job sheet counts two pieces a box, but board ordering and the stock screen's board demand still count one blank per box. |
-| `PCKt037` | Shopfloor Data Collection | `phase-1` | `e2e` | 13 | The work-to list (`machineSchedule`, and the tablet's `floorMachine`) does not show each job's board, or its stock and location. The planning cards and the tablet's list say where the board is (to order, due, late, in); the tablet shows the rest once the job is opened, the planning page does not. |
+| `PCKt037` | Shopfloor Data Collection | `phase-1` | `done` | 13 |  |
 | `PCKt011` | Issue Material | `phase-1` | `e2e` | 3 | Issued material does not cost the job: a substitute board is issued at its own pallet cost, but the job's finished stock is still valued at the order line's cost price (or the component job's unit cost). |
 | `PCKt003` | Production Bookings | `phase-1` | `e2e` | 5 | Booking is not refused when the job sheet is not printed ("WORKS DOCUMENTS HAVE NOT BEEN PRINTED") or the operation is not loaded ("OPERATION IS NOT LOADED").; A stock receipt is reversed whole, not amended, and only while its pallets are untouched; otherwise finished stock is put right with adjustStock (OrderlineBOX's amend of a BTS booking moves the booking and the stock together). |
 | `PCKt036` | Bookings By Machine / Jobs By Machine | `phase-1` | `done` | 4 |  |
 | `PCKt033` | Batch Production Bookings | `later` | `none` | 0 | Batch entry of production bookings; Phase 1 books one operation at a time with bookProduction, and the shop-floor tablets (PCKt037) book each timer as it stops, which leaves less to enter in a batch. |
 | `PCKt035` | Quality Reporting | `wont-build` | `none` | 0 | RL Packaging does no formal quality checks (go-live questionnaire P6, 2026-12-14). |
-| `PCKt020` | Works Order Plan | `phase-1` | `e2e` | 14 | What-if recalculation without saving and arrears rescheduling (`PCKt020c`) are not supported (left for later).; The per-day work-to print (`WorkTo`) and the CSV export of the board are not available (left for later). |
+| `PCKt020` | Works Order Plan | `phase-1` | `e2e` | 14 | What-if recalculation without saving and arrears rescheduling (`PCKt020c`) are not supported (left for later). |
 | `PCKp007` | Pallet Labels | `phase-1` | `e2e` | 1 | One label layout (RL Packaging's own); the customer-specific formats (Macfarlane, Lightning, KAB Seating, Decoma) are not built.; There are no supplier labels (`supplierlabel`) or blank-address labels (`blankadd`); a label prints RL Packaging's logo, none when blind, and optionally the company's or the customer's address (`printadd`). |
 
 ## purchasing

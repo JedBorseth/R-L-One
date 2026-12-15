@@ -1,0 +1,76 @@
+import { BOARD_FIGURES, boardState, OPEN_BOARD_LINES } from "../queues/boardSql.ts";
+import { placeOf } from "./outworkSql.ts";
+import { BOARD_KINDS, NEEDS_BOARD } from "./rows.ts";
+
+/**
+ * A job's board and where it is (domain `JobBoard`), as one JSON column, for job `w` joined to
+ * its part `p` and spec version `v` (`WORKS_ORDER_JOINS`). Null when the spec names no board.
+ * Shared by the Production Plan, the machine schedule and the machines' tablets, so all three
+ * agree with each other and with the board status (`boardSql.ts`).
+ */
+
+/** Pieces per box, as the job sheet reads it (`piecesPerBoxOf`): 2 for a two-piece box. */
+const PIECES_PER_BOX = `(CASE WHEN concat_ws(' ',
+    (SELECT jst.description FROM styles jst WHERE jst.id = v.style_id), v.description,
+    p.description) ~* '\\m(two|2)[- ]?(piece|pce|pc)s?\\M' THEN 2 ELSE 1 END)`;
+
+/** Sheets job `w` needs: quantity x pieces per box / number up, rounded up, no overs. */
+export const SHEETS_REQUIRED = `ceil(w.quantity * ${PIECES_PER_BOX}
+    / greatest(coalesce(v.number_out_deckle, 1) * coalesce(v.number_out_chop, 1), 1))::int`;
+
+/** The spec `v` names a board: a stock sheet or a grade bought from a supplier. */
+const NAMES_BOARD = `(v.id IS NOT NULL AND NOT v.bought_in
+  AND (v.stock_board_part_id IS NOT NULL OR v.supplier_material_id IS NOT NULL))`;
+
+export const JOB_BOARD_JSON = `(
+  SELECT json_build_object(
+    'state', ${boardState("CURRENT_DATE")},
+    'source', CASE WHEN v.stock_board_part_id IS NOT NULL THEN 'stock' ELSE 'mill' END,
+    'grade', coalesce(jbm.grade, jmm.grade, ''),
+    'fluteCode', coalesce(jbm.flute_code, jmm.flute_code),
+    'partNo', jbp.part_no,
+    'supplierCode', coalesce(jpo.supplier_code, jsu.code),
+    'supplierName', coalesce(jpo.supplier_name, jsu.name),
+    'poNo', jpo.po_no,
+    'dueOn', CASE WHEN b.on_order > 0 THEN b.due_on::text END,
+    'sheetsRequired', jr.sheets,
+    'onOrderQty', b.on_order, 'heldQty', b.held, 'issuedQty', b.issued,
+    'stockQty', jfs.qty,
+    'locations', coalesce(CASE WHEN b.held > 0 THEN jhl.locs ELSE jfs.locs END, '{}'),
+    'inStock', NOT ${NEEDS_BOARD} OR b.issued > 0 OR b.held + jfs.qty >= greatest(jr.sheets, 1))
+  FROM (SELECT ${SHEETS_REQUIRED} AS sheets) jr
+  LEFT JOIN parts jbp ON jbp.id = v.stock_board_part_id
+  LEFT JOIN materials jbm ON jbm.id = jbp.material_id
+  LEFT JOIN supplier_materials jsm ON jsm.id = v.supplier_material_id
+  LEFT JOIN materials jmm ON jmm.id = jsm.material_id
+  LEFT JOIN suppliers jsu ON jsu.code = jsm.supplier_code
+  ${BOARD_FIGURES}
+  LEFT JOIN LATERAL (
+    SELECT jl.po_no, jpp.supplier_code, jps.name AS supplier_name
+    FROM purchase_order_lines jl
+    JOIN purchase_orders jpp ON jpp.po_no = jl.po_no
+    JOIN suppliers jps ON jps.code = jpp.supplier_code
+    WHERE jl.id IN (SELECT bol.id ${OPEN_BOARD_LINES})
+    ORDER BY jl.due_on NULLS LAST, jl.po_no LIMIT 1
+  ) jpo ON true
+  CROSS JOIN LATERAL (
+    SELECT coalesce(sum(g.q), 0)::float8 AS qty,
+           array_agg(g.loc ORDER BY g.q DESC, g.loc) AS locs
+    FROM (SELECT fp.location_code AS loc, sum(fp.quantity) AS q FROM pallets fp
+          WHERE fp.part_id = v.stock_board_part_id AND fp.works_order_no IS NULL
+            AND fp.quantity > 0
+          GROUP BY fp.location_code) g
+  ) jfs
+  CROSS JOIN LATERAL (
+    SELECT array_agg(g.loc ORDER BY g.q DESC, g.loc) AS locs
+    FROM (SELECT hp.location_code AS loc, sum(hp.quantity) AS q
+          FROM pallets hp JOIN parts hpp ON hpp.id = hp.part_id
+          WHERE hp.works_order_no = w.wo_no AND hp.quantity > 0 AND hpp.kind IN ${BOARD_KINDS}
+          GROUP BY hp.location_code) g
+  ) jhl
+  WHERE ${NAMES_BOARD})`;
+
+/** Job `w`'s machines in route order, e.g. "JLP GL1"; a supplier's step is "outwork". */
+export const ROUTE_TEXT = `coalesce((
+  SELECT string_agg(${placeOf("ro")}, ' ' ORDER BY ro.seq) FROM job_operations ro
+  WHERE ro.wo_no = w.wo_no), '')`;

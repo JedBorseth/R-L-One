@@ -188,6 +188,7 @@ export const MADE_QTY = `coalesce((
 export const WORKS_ORDER_COLUMNS = `
   w.wo_no AS "woNo", w.sales_order_line_id AS "salesOrderLineId", l.order_no AS "orderNo",
   l.line_no AS "lineNo", coalesce(nullif(l.customer_po, ''), so.customer_po, '') AS "customerPo",
+  coalesce(v.customer_ref, '') AS "customerRef",
   c.code AS "customerCode", c.name AS "customerName",
   w.part_id AS "partId", p.part_no AS "partNo", s.item_no AS "specNo",
   v.version_no AS "versionNo",

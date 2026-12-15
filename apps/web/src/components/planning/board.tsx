@@ -9,6 +9,7 @@ import {
   LockIcon,
   LockOpenIcon,
   MoreHorizontalIcon,
+  PrinterIcon,
 } from "lucide-react";
 import { createContext, useContext } from "react";
 import { EmptyMessage } from "@/components/app/page";
@@ -178,8 +179,21 @@ function DayHeader({
         )}
       </div>
       <div className="flex items-baseline justify-between gap-2">
-        <span className="text-foreground text-[13px] font-semibold tracking-[-0.01em]">
-          {formatDayMonth(day)}
+        <span className="flex items-center gap-1">
+          <span className="text-foreground text-[13px] font-semibold tracking-[-0.01em]">
+            {formatDayMonth(day)}
+          </span>
+          {count > 0 && (
+            <Link
+              to="/planning/work-to"
+              search={{ day }}
+              aria-label={`Print the work-to list for ${formatDayMonth(day)}`}
+              title="Print the work-to list"
+              className="text-muted-foreground hover:text-foreground focus-visible:ring-ring/50 inline-flex size-5 items-center justify-center rounded outline-none focus-visible:ring-[3px] print:hidden"
+            >
+              <PrinterIcon className="size-3.5" />
+            </Link>
+          )}
         </span>
         <span className="text-muted-foreground tabular">
           {capacity > 0

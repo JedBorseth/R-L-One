@@ -6,6 +6,7 @@ import {
   boardStatusText,
   useBoardStatus,
 } from "@/components/production/board-status";
+import { BoardStockFlag, boardSummaryText } from "@/components/production/job-board";
 import {
   formatCompact,
   formatDate,
@@ -69,6 +70,9 @@ export function BoardCard({
           )}
           {item.dateLocked && (
             <LockIcon className="text-muted-foreground size-3 shrink-0" aria-label="Date locked" />
+          )}
+          {item.board && item.board.state !== "not_needed" && (
+            <BoardStockFlag board={item.board} className="size-3.5" />
           )}
         </span>
         <span className="text-muted-foreground shrink-0 text-[11px] tabular">
@@ -203,6 +207,7 @@ export function CardDetails({ item, today }: { readonly item: PlanItem; readonly
     <div key="part" className="opacity-80">
       {item.partNo}
       {item.description ? ` — ${item.description}` : ""}
+      {item.customerRef ? ` · ref ${item.customerRef}` : ""}
     </div>,
     <div key="qty" className="tabular opacity-80">
       {formatInteger(item.bookedQty)} / {formatInteger(item.plannedQty)} booked ·{" "}
@@ -226,6 +231,20 @@ export function CardDetails({ item, today }: { readonly item: PlanItem; readonly
     rows.push(
       <div key="board" className="opacity-90">
         {boardStatusText(board)}
+      </div>,
+    );
+  }
+  if (item.board) {
+    rows.push(
+      <div key="board-stock" className="opacity-90">
+        {item.board.inStock ? "Board in stock" : "Board short"}: {boardSummaryText(item.board)}
+      </div>,
+    );
+  }
+  if (item.route) {
+    rows.push(
+      <div key="route" className="opacity-80">
+        Route {item.route}
       </div>,
     );
   }

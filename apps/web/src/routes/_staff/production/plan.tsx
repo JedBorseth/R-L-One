@@ -1,0 +1,200 @@
+import { useAtomValue } from "@effect/atom-react";
+import type { IsoDate, ProductionPlanRow } from "@rl-one/domain";
+import { ClientOnly, createFileRoute } from "@tanstack/react-router";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
+import { Page, PageHeader, Panel } from "@/components/app/page";
+import { DateFilter, FilterBar, SelectFilter } from "@/components/filters";
+import { JobLink, OrderRef, PurchaseOrderLink } from "@/components/links";
+import { BoardStockFlag, boardGradeText, boardWhereText } from "@/components/production/job-board";
+import { QueryView } from "@/components/query-view";
+import {
+  ReportActions,
+  type ReportColumn,
+  ReportParameters,
+  ReportTable,
+} from "@/components/report/report";
+import { addDays, date, formatInteger, todayIso } from "@/lib/format";
+import { literal, searchParams, string } from "@/lib/search-params";
+import { productionPlanQuery } from "@/rpc/production-plan";
+
+/**
+ * The Production Plan (OrderlineBOX PCKe026, Planning > Production Planning): every job due
+ * by a date with its order line, route and board. "Board in stock" and "Board short" are the
+ * material availability view: the jobs that can run now, and those waiting for board.
+ */
+
+const boardFilters = ["in_stock", "short"] as const;
+
+const planSearch = searchParams({
+  /** Due on or after; omitted, everything still outstanding (late jobs too). */
+  from: string,
+  /** Due on or before; omitted, two weeks from today. */
+  to: string,
+  board: literal(boardFilters),
+});
+
+export const Route = createFileRoute("/_staff/production/plan")({
+  validateSearch: planSearch,
+  component: ProductionPlanPage,
+});
+
+type Row = ProductionPlanRow;
+
+const orderText = (r: Row) =>
+  r.orderNo === null
+    ? "Stock"
+    : [r.customerPo && `PO ${r.customerPo}`, `${r.orderNo}/${r.lineNo ?? 1}`]
+        .filter(Boolean)
+        .join(" ");
+
+const columns: ReadonlyArray<ReportColumn<Row>> = [
+  { header: "Planned", value: (r) => r.plannedOn, cell: (r) => date(r.plannedOn) },
+  { header: "Due", value: (r) => r.dueOn, cell: (r) => date(r.dueOn) },
+  { header: "Job", value: (r) => r.woNo, cell: (r) => <JobLink woNo={r.woNo} /> },
+  {
+    header: "Order",
+    value: orderText,
+    cell: (r) =>
+      r.orderNo === null ? (
+        "Stock"
+      ) : (
+        <OrderRef customerPo={r.customerPo} orderNo={r.orderNo} lineNo={r.lineNo} />
+      ),
+    className: "max-w-40 truncate",
+  },
+  { header: "Customer", value: (r) => r.customerName ?? "", className: "max-w-40 truncate" },
+  { header: "Item", value: (r) => r.partNo },
+  { header: "Customer ref", value: (r) => r.customerRef, className: "max-w-32 truncate" },
+  { header: "Description", value: (r) => r.description, className: "max-w-48 truncate" },
+  { header: "Printed", value: (r) => (r.printed ? "Yes" : "No") },
+  { header: "Closure", value: (r) => r.closure.replaceAll("_", " ") },
+  { header: "Qty", value: (r) => r.quantity, numeric: true, format: formatInteger },
+  {
+    header: "Board",
+    value: (r) => (r.board ? boardGradeText(r.board) : ""),
+    cell: (r) =>
+      r.board ? (
+        <span className="inline-flex items-center gap-1.5">
+          <BoardStockFlag board={r.board} />
+          {boardGradeText(r.board)}
+        </span>
+      ) : (
+        "—"
+      ),
+  },
+  { header: "Board in", value: (r) => (r.board ? (r.board.inStock ? "Yes" : "Short") : "") },
+  {
+    header: "Supplier",
+    value: (r) => r.board?.supplierName ?? "",
+    className: "max-w-36 truncate",
+  },
+  {
+    header: "Board PO",
+    value: (r) => r.board?.poNo ?? null,
+    cell: (r) => (r.board?.poNo ? <PurchaseOrderLink poNo={r.board.poNo} /> : "—"),
+  },
+  { header: "Board due", value: (r) => r.board?.dueOn ?? null, cell: (r) => date(r.board?.dueOn) },
+  {
+    header: "Sheets",
+    value: (r) => r.board?.sheetsRequired ?? null,
+    numeric: true,
+    format: formatInteger,
+  },
+  {
+    header: "Board stock",
+    value: (r) => (r.board ? r.board.heldQty + r.board.stockQty : null),
+    numeric: true,
+    format: formatInteger,
+  },
+  {
+    header: "Where",
+    value: (r) => (r.board ? boardWhereText(r.board) : ""),
+    className: "max-w-40 truncate",
+  },
+  { header: "Route", value: (r) => r.route },
+  { header: "Next", value: (r) => r.nextMachineCode ?? "" },
+  { header: "Pallets", value: (r) => r.pallets, numeric: true, format: formatInteger },
+];
+
+const boardLabel: Record<(typeof boardFilters)[number], string> = {
+  in_stock: "Board in stock",
+  short: "Board short",
+};
+
+function ProductionPlanPage() {
+  const search = Route.useSearch();
+  const navigate = Route.useNavigate();
+  const setSearch = (patch: Partial<typeof search>) =>
+    navigate({ search: (prev) => ({ ...prev, ...patch }), replace: true });
+  const to = (search.to ?? addDays(todayIso(), 14)) as IsoDate;
+  const atom = productionPlanQuery({
+    dueTo: to,
+    ...(search.from ? { dueFrom: search.from as IsoDate } : {}),
+    ...(search.board ? { board: search.board } : {}),
+  });
+
+  return (
+    <Page width="full">
+      <PageHeader
+        eyebrow="Planning"
+        title="Production plan"
+        description="Jobs due by a date with their order, route and board: the grade, its supplier and PO, when it is due and the board in stock. Pick Board in stock to see what can run now."
+        actions={
+          <ClientOnly fallback={<ReportActions filename="" columns={columns} rows={undefined} />}>
+            <Actions atom={atom} to={to} />
+          </ClientOnly>
+        }
+      />
+      <ReportParameters
+        facts={[
+          ["Due", search.from ? `${date(search.from)} to ${date(to)}` : `by ${date(to)}`],
+          ["Board", search.board ? boardLabel[search.board] : "All"],
+        ]}
+      />
+      <Panel contentClassName="space-y-4 print:p-0" className="print:shadow-none">
+        <div className="print:hidden">
+          <FilterBar>
+            <DateFilter
+              label="Due from"
+              value={search.from}
+              onChange={(value) => setSearch({ from: value })}
+            />
+            <DateFilter label="Due by" value={to} onChange={(value) => setSearch({ to: value })} />
+            <SelectFilter
+              label="Board"
+              value={search.board}
+              options={boardFilters.map((f) => [f, boardLabel[f]] as const)}
+              allLabel="All jobs"
+              onChange={(board) => setSearch({ board })}
+            />
+          </FilterBar>
+        </div>
+        <QueryView atom={atom}>
+          {(rows) => (
+            <div className="overflow-x-auto">
+              <ReportTable
+                label="Production plan"
+                rows={rows}
+                columns={columns}
+                rowKey={(r) => String(r.woNo)}
+                empty="No jobs due in this range."
+              />
+            </div>
+          )}
+        </QueryView>
+      </Panel>
+    </Page>
+  );
+}
+
+function Actions({
+  atom,
+  to,
+}: {
+  readonly atom: ReturnType<typeof productionPlanQuery>;
+  readonly to: string;
+}) {
+  const result = useAtomValue(atom);
+  const rows = AsyncResult.isSuccess(result) ? result.value : undefined;
+  return <ReportActions filename={`production-plan-to-${to}`} columns={columns} rows={rows} />;
+}
