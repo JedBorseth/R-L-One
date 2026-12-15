@@ -5,10 +5,13 @@ import {
   type BoardLadderBook,
   type BoardOrder,
   type BoardOrderBreaks,
+  type BoardUpgradeCell,
+  type BoardUpgradeTable,
   boardLadder,
   boardMoney,
   boardOrderBreaks,
   boardSpecForOrder,
+  boardUpgradeTable,
   type CalcColumn,
   type CalcResult,
   columnBoardOrder,
@@ -35,8 +38,9 @@ import { cn } from "@/lib/utils";
 /**
  * Board prices by supplier (docs/quoting.md; the owner's request, December 2026): every
  * supplier's whole price list for the quote's board, with the tier each quantity lands in, and
- * per quantity the supplier price breaks a few more sheets would reach. The maths is
- * `boardLadder` / `boardOrderBreaks` in @rl-one/domain/quoting; this only lays it out.
+ * per quantity the supplier price breaks a few more sheets would reach, and what every liner,
+ * upgrade and extra adds at each supplier. The maths is `boardLadder`, `boardOrderBreaks` and
+ * `boardUpgradeTable` in @rl-one/domain/quoting; this only lays it out.
  *
  * For the quote types that price one corrugated board from the price books: the box types and
  * corrugated partitions. Supplier prices are costs: the editor shows it only to staff with
@@ -106,11 +110,12 @@ export function BoardPrices({
         shortSideFirst: shortFirst,
       }),
     );
-    return { spec, cols, orders, ladder, breaks };
+    const upgrades = boardUpgradeTable(ctx.board, spec, orders[0]?.msf ?? 0);
+    return { spec, cols, orders, ladder, breaks, upgrades };
   }, [raw, result, ctx, shortFirst]);
 
   if (!data || !ctx.board.books.some((b) => b.active)) return null;
-  const { spec, cols, orders, ladder, breaks } = data;
+  const { spec, cols, orders, ladder, breaks, upgrades } = data;
   const canMake = ladder.books.filter((b) => b.ok);
   const cannot = ladder.books.filter((b) => !b.ok);
   const typedPrice = Number((inputs as { readonly msfOverride?: unknown }).msfOverride) > 0;
@@ -173,6 +178,15 @@ export function BoardPrices({
               />
             ))}
           </section>
+        )}
+
+        {upgrades.rows.length > 0 && upgrades.books.some((b) => b.ok) && (
+          <UpgradesBySupplier
+            table={upgrades}
+            at={cols[0] ? `${intText(cols[0].qty)} ${unit}` : null}
+            readOnly={readOnly}
+            onAdd={onBoardChange}
+          />
         )}
 
         {cannot.length > 0 && (
@@ -429,6 +443,139 @@ function SupplierLadder({
           })}
         </TableBody>
       </Table>
+    </section>
+  );
+}
+
+// ---------------------------------------------------------------------------------------
+// Upgrades by supplier
+
+/** "+$10.00", with the US$ figure, set-up and the pricer's note under it; "—" when not listed. */
+function UpgradeCell({
+  cell,
+  usd,
+}: {
+  readonly cell: BoardUpgradeCell | null;
+  readonly usd: boolean;
+}) {
+  if (!cell?.ok)
+    return (
+      <span className="text-muted-foreground" title={cell?.reason || undefined}>
+        —<span className="sr-only"> not listed</span>
+      </span>
+    );
+  const flat = Math.abs(cell.perMSFCAD) < 0.005;
+  return (
+    <>
+      {!(flat && cell.note) && (
+        <span className="font-medium">
+          {cell.perMSFCAD < -0.005 ? "−" : "+"}
+          {boardMoney(Math.abs(cell.perMSFCAD), "CAD")}
+        </span>
+      )}
+      {usd && !flat && (
+        <span className="text-muted-foreground block text-xs">
+          {boardMoney(Math.abs(cell.perMSF), "USD")}
+        </span>
+      )}
+      {cell.setupCharge > 0.005 && (
+        <span className="text-muted-foreground block text-xs">
+          + {formatMoney(cell.setupCharge)} set-up
+        </span>
+      )}
+      {cell.note && (
+        <span className="text-muted-foreground block text-xs whitespace-normal">{cell.note}</span>
+      )}
+    </>
+  );
+}
+
+function UpgradesBySupplier({
+  table,
+  at,
+  readOnly,
+  onAdd,
+}: {
+  readonly table: BoardUpgradeTable;
+  /** "1,000 boxes": the quantity the plain board is priced at. */
+  readonly at: string | null;
+  readonly readOnly: boolean;
+  readonly onAdd: (next: BoardSpec) => void;
+}) {
+  // Suppliers that make the plain board; the others are under "Can't make this board".
+  const shown = table.books.map((b, i) => ({ b, i })).filter(({ b }) => b.ok);
+  return (
+    <section aria-label="Upgrades by supplier" className="space-y-2">
+      <h3 className="text-sm font-semibold">Upgrades by supplier</h3>
+      <p className="text-muted-foreground text-xs">
+        What each option adds per MSF to the plain board (kraft liner, nothing else), in CAD
+        {at ? `, at ${at}` : ""}.
+      </p>
+      <div className="rounded-lg border">
+        <Table className="tabular-nums">
+          <TableHeader>
+            <TableRow className="hover:bg-transparent">
+              <TableHead className="text-muted-foreground h-8 px-3 text-xs">Option</TableHead>
+              {shown.map(({ b }) => (
+                <TableHead
+                  key={b.bookCode}
+                  className="text-foreground h-8 px-3 text-right text-xs font-semibold"
+                >
+                  {b.supplier}
+                </TableHead>
+              ))}
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            <TableRow className="hover:bg-transparent">
+              <TableCell className="px-3 py-1.5 whitespace-normal">Plain board</TableCell>
+              {shown.map(({ b }) => (
+                <TableCell key={b.bookCode} className="px-3 py-1.5 text-right align-top">
+                  <span className="font-medium">{boardMoney(b.perMSFCAD, "CAD")}</span>
+                  {b.currency === "USD" && (
+                    <span className="text-muted-foreground block text-xs">
+                      {boardMoney(b.perMSF, "USD")}
+                    </span>
+                  )}
+                  <span className="text-muted-foreground block text-xs">{b.tierLabel}</span>
+                </TableCell>
+              ))}
+            </TableRow>
+            {table.rows.map((row) => (
+              <TableRow
+                key={row.key}
+                className={cn("hover:bg-transparent", row.on && "bg-info-soft")}
+              >
+                <TableCell className="px-3 py-1.5 align-top whitespace-normal">
+                  <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                    <span>{row.label}</span>
+                    {row.on ? (
+                      <Badge variant="outline">On this quote</Badge>
+                    ) : (
+                      !readOnly && (
+                        <Button
+                          type="button"
+                          size="xs"
+                          variant="outline"
+                          aria-label={`Add ${row.label}`}
+                          onClick={() => onAdd(row.add)}
+                        >
+                          Add
+                        </Button>
+                      )
+                    )}
+                  </span>
+                </TableCell>
+                {shown.map(({ b, i }) => (
+                  <TableCell key={b.bookCode} className="px-3 py-1.5 text-right align-top">
+                    <UpgradeCell cell={row.cells[i] ?? null} usd={b.currency === "USD"} />
+                  </TableCell>
+                ))}
+              </TableRow>
+            ))}
+          </TableBody>
+        </Table>
+      </div>
     </section>
   );
 }

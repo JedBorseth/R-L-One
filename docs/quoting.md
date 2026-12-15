@@ -170,6 +170,19 @@ costs: the panel needs `prices.view` and `costs.view`.
   now and at the break. A break is reached at ⌈tier minimum MSF × 1000 ÷ sq ft per sheet⌉
   sheets. With several sheet lines (partitions' long and short pieces) every line is scaled in
   proportion and rounded up, so the pieces still pair up, and the panel gives each line's count.
+- **Upgrades by supplier** (the owner's follow-up: every supplier "with upgrade options for all
+  of them"). A table with a column per supplier that makes the plain board and a row per option
+  any book lists for it: white and coated tops, the upgrades (33# medium, WRA, wax, non-skid by
+  coverage, oil/water coating) and each book's own extras. A cell is what the option adds per MSF
+  at that supplier, in CAD (and US$ for USD books), with any set-up it adds and the pricer's note
+  (an adder it requires, a price per 1000 lineal ft); a dash where the supplier does not list it.
+  Each option is priced on its own over the plain board (the quote's wall, flute and grade, kraft
+  liner, nothing else) at the first column's order, as the pricer's price with it less the price
+  without, so a per-medium adder counts each medium and a book's % surcharge is included, and
+  the figures do not depend on what else the quote has ticked. The first row is the plain board
+  itself. **Add** puts the option on the quote's board (a book's own extra also picks that book
+  when the supplier is Auto, as the picker does); options already on the quote are marked
+  (`boardUpgradeTable`).
 - **The board bill** is what the supplier charges: MSF ordered × $/MSF in CAD + the book's
   set-up charges at that tier. The MSF is the column's ordered sheets, priced at their size. It
   is not the quote's material cost, which adds waste and spreads set-ups over the run.
@@ -185,7 +198,9 @@ costs: the panel needs `prices.view` and `costs.view`.
 rl-erp has only "Compare suppliers", a link in the board picker that opens a table of one
 $/MSF per supplier at the order's size. In the quote editor the panel replaces it for these
 types; the picker keeps it elsewhere (laminated, custom, the price check under Setup › Board
-prices). The maths is `boardLadder` and `boardOrderBreaks` in `quoting/board-breaks.ts`.
+prices). The picker's "Add an upgrade" list names prices only for the chosen supplier or as
+text; the table sets them side by side. The maths is `boardLadder`, `boardOrderBreaks` and
+`boardUpgradeTable` in `quoting/board-breaks.ts`.
 
 ### Rates and settings
 

@@ -1,7 +1,12 @@
 import { describe, expect, it } from "vitest";
 import type { BoardSpec, IsoDate, PriceBook, PriceBookBody } from "../../src/index.ts";
 import { makeBoardPricer } from "../../src/quoting/board.ts";
-import { boardLadder, boardOrderBreaks, columnBoardOrder } from "../../src/quoting/board-breaks.ts";
+import {
+  boardLadder,
+  boardOrderBreaks,
+  boardUpgradeTable,
+  columnBoardOrder,
+} from "../../src/quoting/board-breaks.ts";
 import { DEFAULT_SETTINGS } from "../../src/quoting/common.ts";
 import type { CalcColumn, OrderSheet } from "../../src/quoting/types.ts";
 
@@ -338,5 +343,114 @@ describe("boardLadder", () => {
     const lad = boardLadder(bare, spec(), [12]);
     expect(lad.books[0]!.steps.map((s) => s.perMSFCAD)).toEqual([110, 105, 98, 90]);
     expect(lad.books[0]!.landsIn).toEqual([1]);
+  });
+});
+
+/** CAD $100: white +$10, 33# medium +$3 a medium, WRA +$4, and its own extra +$6. */
+const ZZUPA = book("ZZUPA", "ZZ Upgrade A", "CAD", {
+  ...plain,
+  tiers: [{ key: "a1", label: "All", minMsf: 0 }],
+  grades: [grade32([100])],
+  adders: [
+    { id: "a-white", label: "ZZ white top", on: "white", perMSF: 10 },
+    { id: "a-med", label: "ZZ 33# medium", on: "medium33", perMSF: 3, per: "medium" },
+    { id: "a-wra", label: "ZZ WRA", on: "wra", perMSF: 4 },
+    { id: "a-coat", label: "ZZ special coat", on: "extra", perMSF: 6 },
+    { id: "a-dw", label: "ZZ double wall only", on: "extra", perMSF: 9, wall: "DW" },
+  ],
+});
+
+/** USD US$80 with a 10% surcharge: white +US$8, non-skid on the flaps +US$2 and a $20 set-up. */
+const ZZUPB = book("ZZUPB", "ZZ Upgrade B", "USD", {
+  ...plain,
+  tiers: [{ key: "b1", label: "Any", minMsf: 0 }],
+  grades: [grade32([80])],
+  adders: [
+    { id: "b-white", label: "ZZ white", on: "white", perMSF: 8 },
+    {
+      id: "b-ns",
+      label: "ZZ non-skid flaps",
+      on: "nonskid",
+      perMSF: 2,
+      variant: "flaps",
+      setup: 20,
+    },
+  ],
+  surcharges: [{ id: "b-fuel", label: "ZZ fuel", pct: 10 }],
+});
+
+describe("boardUpgradeTable", () => {
+  const pricer = makeBoardPricer([ZZUPA, ZZUPB, ZZDW], settings);
+
+  it("prices every option over the plain board at every book", () => {
+    const t = boardUpgradeTable(pricer, spec(), 5);
+    // Plain board: A $100; B US$80 × 1.10 = US$88 × 1.25 = $110. The DW book cannot make it.
+    expect(t.books.map((b) => [b.bookCode, b.ok, b.perMSFCAD])).toEqual([
+      ["ZZUPA", true, 100],
+      ["ZZUPB", true, 110],
+      ["ZZDW", false, 0],
+    ]);
+    expect(t.books[1]).toMatchObject({ currency: "USD", perMSF: 88, tierLabel: "Any" });
+    expect(t.rows.map((r) => r.key)).toEqual([
+      "liner:white",
+      "up:medium33",
+      "up:wra",
+      "up:nonskid:flaps",
+      "ex:ZZUPA:a-coat",
+    ]);
+    const row = (key: string) => t.rows.find((r) => r.key === key)!;
+
+    // White: A +$10. B +US$8 × 1.10 = US$8.80, × 1.25 = $11.
+    const white = row("liner:white");
+    expect(white.label).toBe("White top");
+    expect(white.cells[0]).toMatchObject({ ok: true, perMSF: 10, perMSFCAD: 10 });
+    expect(white.cells[1]?.ok).toBe(true);
+    expect(white.cells[1]?.perMSF).toBeCloseTo(8.8, 9);
+    expect(white.cells[1]?.perMSFCAD).toBeCloseTo(11, 9);
+    expect(white.cells[2]).toMatchObject({ ok: false });
+
+    // 33# medium: single wall has one medium, so +$3 at A; B does not list it.
+    expect(row("up:medium33").cells[0]).toMatchObject({ ok: true, perMSFCAD: 3 });
+    expect(row("up:medium33").cells[1]).toMatchObject({ ok: false });
+    expect(row("up:medium33").cells[1]?.reason).toContain("ZZ Upgrade B");
+    expect(row("up:wra").cells[0]).toMatchObject({ ok: true, perMSFCAD: 4 });
+
+    // Non-skid on the flaps: only B. +US$2 × 1.10 = US$2.20, × 1.25 = $2.75; set-up US$20 = $25.
+    const ns = row("up:nonskid:flaps");
+    expect(ns.label).toBe("Non-skid, flaps only");
+    expect(ns.cells[0]).toMatchObject({ ok: false });
+    expect(ns.cells[1]?.perMSFCAD).toBeCloseTo(2.75, 9);
+    expect(ns.cells[1]?.setupCharge).toBeCloseTo(25, 9);
+
+    // A's own extra: priced at A only. Its double-wall extra is not for this board.
+    const coat = row("ex:ZZUPA:a-coat");
+    expect(coat).toMatchObject({ kind: "extra", label: "ZZ special coat" });
+    expect(coat.cells[0]).toMatchObject({ ok: true, perMSFCAD: 6 });
+    expect(coat.cells[1]).toBeNull();
+  });
+
+  it("marks what the quote has, and gives the board with each option added", () => {
+    const quote = spec({ liner: "white", upgrades: { wra: true } });
+    const t = boardUpgradeTable(pricer, quote, 5);
+    const row = (key: string) => t.rows.find((r) => r.key === key)!;
+    expect(t.rows.filter((r) => r.on).map((r) => r.key)).toEqual(["liner:white", "up:wra"]);
+    // The prices are still over the plain board, whatever the quote has ticked.
+    expect(row("up:medium33").cells[0]).toMatchObject({ ok: true, perMSFCAD: 3 });
+    expect(row("up:medium33").add).toEqual({
+      ...quote,
+      upgrades: { wra: true, medium33: true },
+    });
+    expect(row("up:nonskid:flaps").add.upgrades).toEqual({ wra: true, nonskid: "flaps" });
+    // A book's own extra picks that book when the supplier is Auto, and keeps a chosen one.
+    expect(row("ex:ZZUPA:a-coat").add).toMatchObject({ supplier: "ZZUPA", extras: ["a-coat"] });
+    const chosen = boardUpgradeTable(pricer, spec({ supplier: "ZZUPB" }), 5);
+    expect(chosen.rows.find((r) => r.key === "ex:ZZUPA:a-coat")?.add.supplier).toBe("ZZUPB");
+  });
+
+  it("keeps an option the quote has even when no book prices it", () => {
+    const t = boardUpgradeTable(makeBoardPricer([ZZBOARD], settings), spec({ liner: "coated" }), 5);
+    expect(t.rows.map((r) => [r.key, r.on, r.cells[0]?.ok])).toEqual([
+      ["liner:coated", true, false],
+    ]);
   });
 });
