@@ -247,25 +247,45 @@ const decodeCreate = Schema.decodeUnknownSync(CreateCrmTaskInput);
 const decodeUpdate = Schema.decodeUnknownSync(UpdateCrmTaskInput);
 const decodeComplete = Schema.decodeUnknownSync(CompleteCrmTaskInput);
 
-/** "New task": on the CRM screen with a customer to pick, or on an account with it fixed. */
+interface TaskCustomer {
+  readonly code: CustomerCode;
+  readonly name: string;
+}
+
+/** "New task" and the dialog it opens: on the CRM screen, or on an account with it fixed. */
+export function NewCrmTaskButton({ customer }: { readonly customer?: TaskCustomer | undefined }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <NewCrmTaskDialog
+      open={open}
+      onOpenChange={setOpen}
+      customer={customer}
+      trigger={
+        <Button variant="outline" size="sm" className="h-8">
+          <PlusIcon />
+          New task
+        </Button>
+      }
+    />
+  );
+}
+
+/** Raises a follow-up on `customer`, or without one on a customer to pick. */
 export function NewCrmTaskDialog({
+  open,
+  onOpenChange,
   customer,
   trigger,
 }: {
-  readonly customer?: { readonly code: CustomerCode; readonly name: string } | undefined;
+  readonly open: boolean;
+  readonly onOpenChange: (open: boolean) => void;
+  readonly customer?: TaskCustomer | undefined;
+  /** The button that opens it, which takes the focus back when it closes. */
   readonly trigger?: ReactNode;
 }) {
-  const [open, setOpen] = useState(false);
   return (
-    <Dialog open={open} onOpenChange={setOpen}>
-      <DialogTrigger asChild>
-        {trigger ?? (
-          <Button variant="outline" size="sm" className="h-8">
-            <PlusIcon />
-            New task
-          </Button>
-        )}
-      </DialogTrigger>
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      {trigger && <DialogTrigger asChild>{trigger}</DialogTrigger>}
       <DialogContent className="sm:max-w-lg">
         <DialogHeader>
           <DialogTitle>New task</DialogTitle>
@@ -275,7 +295,7 @@ export function NewCrmTaskDialog({
               : "A follow-up on an account, or on one of its specs."}
           </DialogDescription>
         </DialogHeader>
-        {open && <TaskFields customer={customer} onDone={() => setOpen(false)} />}
+        {open && <TaskFields customer={customer} onDone={() => onOpenChange(false)} />}
       </DialogContent>
     </Dialog>
   );
