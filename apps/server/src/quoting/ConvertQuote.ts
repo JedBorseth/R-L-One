@@ -1,5 +1,4 @@
 import {
-  BelowMinimumOrderValue,
   type BoardSpec,
   ConversionBoard,
   ConversionStep,

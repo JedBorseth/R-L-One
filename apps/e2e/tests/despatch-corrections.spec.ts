@@ -88,8 +88,7 @@ test("explains that a despatch whose invoice is issued stands, and points to a c
 });
 
 test("adds and corrects an order's charges without adding a line", async ({ page, request }) => {
-  const { woNo } = await newJob(request);
-  const orderNo = Math.floor(woNo / 100);
+  const { orderNo } = await newJob(request);
   await page.goto(`/orders/${orderNo}`);
   // A cold dev server compiles the order page on first load.
   await expect(page.getByRole("heading", { name: "Charges", exact: true })).toBeVisible({
@@ -203,7 +202,7 @@ test("prints each line's order and PO on a despatch of two orders, the due date 
   await page.goto(`/invoices/${invoiceNo}`);
   await expect(page.getByText("Several: see the lines")).toBeVisible();
   await expect(page.getByRole("row").filter({ hasText: `PO-${job.code}` })).toContainText(
-    String(Math.floor(job.woNo / 100)),
+    String(job.orderNo),
   );
   await expect(page.getByRole("row").filter({ hasText: "ZZ-PO-TWO" })).toContainText(
     String(second.order.orderNo),
@@ -213,7 +212,7 @@ test("prints each line's order and PO on a despatch of two orders, the due date 
   await page.goto(`/invoices/${invoiceNo}/print`);
   const doc = page.getByRole("article", { name: `Invoice ${invoiceNo}` });
   const refs = doc.getByTestId("line-ref");
-  await expect(refs.filter({ hasText: `Our order ${Math.floor(job.woNo / 100)}` })).toContainText(
+  await expect(refs.filter({ hasText: `Our order ${job.orderNo}` })).toContainText(
     `Your PO PO-${job.code}`,
   );
   await expect(refs.filter({ hasText: `Our order ${second.order.orderNo}` })).toContainText(
