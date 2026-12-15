@@ -39,6 +39,7 @@ import {
   showOnboarding,
 } from "@/components/customers/onboarding";
 import { RepLabel } from "@/components/customers/rep-label";
+import { deliveryTermsText } from "@/components/delivery/delivery-terms";
 import { StatusLinksPanel } from "@/components/status-links/status-links-panel";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -529,6 +530,10 @@ function DetailsPanel({ customer: c }: { readonly customer: Customer }) {
         )}
         <Fact label="Home or export">{c.homeOrExport === "export" ? "Export" : "Home"}</Fact>
         <Fact label="Cash account">{c.cashAccount ? "Yes" : "No"}</Fact>
+        <Fact label="Delivery">{deliveryTermsText(c)}</Fact>
+        {c.callAhead && (
+          <Fact label="Call ahead">{c.callAheadNote || "Phone before arriving"}</Fact>
+        )}
         <Fact label="Delivery charge">{c.applyDeliveryCharge ? "Applies" : "No"}</Fact>
         <Fact label="Payment terms">{c.paymentTerms}</Fact>
         <Fact label="Credit limit">
