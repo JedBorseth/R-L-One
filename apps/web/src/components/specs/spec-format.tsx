@@ -1,4 +1,6 @@
 import type { SpecStatus } from "@rl-one/domain";
+import { parseInches } from "@rl-one/domain/quoting";
+import * as Schema from "effect/Schema";
 import { StatusBadge, type Tone } from "@/components/app/page";
 import type { FacetOption } from "@/components/data-table/features";
 
@@ -13,6 +15,24 @@ export const formatSixteenths = (value: number) => {
   const fraction = `${rest / d}/${16 / d}`;
   return whole === 0 ? `${fraction}″` : `${whole} ${fraction}″`;
 };
+
+/** Inches as typed ("18 5/16", "18.3125") to the nearest sixteenth; blank is 0, nonsense undefined. */
+export const parseSixteenths = (text: string): number | undefined => {
+  if (text.trim() === "") return 0;
+  const inches = parseInches(text);
+  return Number.isFinite(inches) && inches >= 0 ? Math.round(inches * 16) : undefined;
+};
+
+/** Sixteenths as inches to type over: 293 → "18 5/16", 0 → "". */
+export const sixteenthsText = (value: number) =>
+  value === 0 ? "" : formatSixteenths(value).replace("″", "");
+
+/** A form field holding inches. */
+export const InchesField = Schema.String.check(
+  Schema.makeFilter((v: string) =>
+    parseSixteenths(v) === undefined ? "Enter inches, e.g. 18 5/16" : undefined,
+  ),
+);
 
 /** L × W × D, dropping a zero depth (sheets and pads have two dimensions). */
 export const formatDimensions = (length: number, width: number, depth: number) =>

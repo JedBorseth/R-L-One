@@ -3,9 +3,11 @@ import { Panel } from "@/components/app/page";
 import { type Column, DataTable } from "@/components/data-table";
 import { SpecLink } from "@/components/links";
 import { QueryView } from "@/components/query-view";
+import { NewSpecButton } from "@/components/specs/new-spec-dialog";
 import { StatusBadge } from "@/components/status-badge";
 import { useAccess } from "@/lib/access";
 import { money, size, text } from "@/lib/format";
+import { specsKey } from "@/rpc/specs";
 import { RlOneClient } from "@/rpc-client";
 
 const specColumns: ReadonlyArray<Column<SpecSummary>> = [
@@ -21,11 +23,19 @@ const specColumns: ReadonlyArray<Column<SpecSummary>> = [
 
 /** The customer's specifications (Specifications By Customer, PCKe006). */
 export function CustomerSpecs({ code }: { readonly code: CustomerCode }) {
-  const atom = RlOneClient.query("listSpecs", { customerCode: code, limit: 200 });
+  const atom = RlOneClient.query(
+    "listSpecs",
+    { customerCode: code, limit: 200 },
+    { reactivityKeys: [specsKey] },
+  );
   // The potential value a year is a selling value: blank from the server without `prices.view`.
   const showPrices = useAccess().can("prices.view");
   return (
-    <Panel title="Specifications" description="Every spec on file for this account">
+    <Panel
+      title="Specifications"
+      description="Every spec on file for this account"
+      action={<NewSpecButton customerCode={code} />}
+    >
       <QueryView atom={atom}>
         {(rows) => (
           <DataTable
