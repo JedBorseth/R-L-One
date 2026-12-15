@@ -110,6 +110,19 @@ export class ReferenceRepo extends Context.Service<
                             WHERE kind = ${kind} AND active AND attributes @> '{"isDefault": true}')
         `.pipe(Effect.orDie);
 
+      /**
+       * Serialises changes to one single-default kind until the transaction ends. Without it,
+       * two codes saved at once (the seed saves codes concurrently) each see no default, each
+       * mark themselves, and the second commit breaks the one-default index.
+       */
+      const lockDefaults = (kind: ReferenceCodeKind) =>
+        singleDefaultKinds.includes(kind)
+          ? sql`SELECT pg_advisory_xact_lock(hashtext(${`reference_codes.default.${kind}`}))`.pipe(
+              Effect.asVoid,
+              Effect.orDie,
+            )
+          : Effect.void;
+
       const list = Effect.fn("ReferenceRepo.list")(function* (input: ListReferenceCodesInput) {
         const { limit, offset } = pageOf(input);
         return yield* sql`
@@ -122,6 +135,7 @@ export class ReferenceRepo extends Context.Service<
 
       const upsert = Effect.fn("ReferenceRepo.upsert")(
         function* (input: UpsertReferenceCodeInput) {
+          yield* lockDefaults(input.kind);
           const existing = yield* sql`
             SELECT attributes FROM reference_codes
             WHERE kind = ${input.kind} AND code = ${input.code}
@@ -200,6 +214,7 @@ export class ReferenceRepo extends Context.Service<
 
       const setActive = Effect.fn("ReferenceRepo.setActive")(
         function* (kind: ReferenceCodeKind, code: string, active: boolean) {
+          yield* lockDefaults(kind);
           // A retired code can't stay the default: the flag moves to the next active code.
           yield* sql`
             UPDATE reference_codes

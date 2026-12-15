@@ -187,7 +187,12 @@ export const importReferenceCodes = Effect.fn("OrderlineImport.referenceCodes")(
   }
   // OrderlineBOX's default-warehouse and default-cost-centre flags are not in the snapshot:
   // where a kind has active codes but no default, the first one becomes it, as Setup › Codes
-  // keeps it (migration 20261230010000_setup_codes_and_users.sql).
+  // keeps it (migration 20261230010000_setup_codes_and_users.sql). The locks are the ones
+  // Setup › Codes takes (ReferenceRepo), so a code saved meanwhile can't mark a second one.
+  yield* run.sql`
+    SELECT pg_advisory_xact_lock(hashtext('reference_codes.default.' || kind))
+    FROM unnest(ARRAY['cost_centre', 'warehouse']) AS kind
+  `.pipe(Effect.orDie);
   yield* run.sql`
     UPDATE reference_codes r
     SET attributes = r.attributes || '{"isDefault": true}', updated_at = now()
