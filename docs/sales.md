@@ -32,12 +32,21 @@ Rules (`CallOffRepo`, `DespatchService`):
   cannot be cut below what it has despatched, or removed once anything has.
 - The despatch due list (`listDespatchableLines`) shows a line with a schedule as one row per
   instalment still to deliver, on the instalment's date, for its outstanding quantity (capped
-  at the line's). The unscheduled balance does not appear until it is scheduled.
+  at what the line has left), then one row for the unscheduled balance ("Not scheduled"), on the
+  last instalment's date or the line's due date if that is later.
 - Each despatch line names the instalment it delivers (`callOffId`; by default the earliest
-  outstanding one), so each instalment is despatched, and invoiced, on its own. The invoice
+  outstanding one; null for the unscheduled balance), so each instalment is despatched, and invoiced, on its own. The invoice
   line reads "… (call-off REF)" so the customer can match it to the call-off.
 - The line's **remaining** balance is its quantity less everything despatched against it.
   The line closes as any line does: when everything is despatched, or a despatch closes it.
+  Completing its job never closes it while anything is left to ship, and leaves the stock it
+  still needs on the job's pallets.
+- The line is **late** when its next unshipped instalment's date has passed, whatever its own due
+  date, and only the instalments missed count as late (`deliveries.ts`: the overview, the order
+  list, order lines and the order screen; `nextDueOn` on a line). Its job counts as late on the
+  overview by the same date. The job's own due date, which planning works back from, stays the
+  line's: set the line's due date to the first instalment's when the stock is needed by then.
+- The customer's status page lists the instalments, each with its progress and ETA.
 
 ## Deliver-to prices
 

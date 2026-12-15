@@ -3,6 +3,8 @@ import { STAFF_STATE } from "./auth.ts";
 import { businessDaysFromToday } from "./dates.ts";
 
 test.use({ storageState: STAFF_STATE });
+// The job screen loads several RPCs; a cold dev server can take a while.
+test.describe.configure({ timeout: 120_000 });
 
 /**
  * The booking rules from the owner's go-live questionnaire (2026-12-14): issue board before
@@ -70,7 +72,7 @@ async function boardJob(request: APIRequestContext) {
     breaks: [{ quantity: 100, priceEach: 1.5 }],
   });
   await rpc(request, "setSpecStatus", { specNo: spec.specNo, status: "approved" });
-  const created = await rpc<{ line: { worksOrderNo: number | null } }>(
+  const created = await rpc<{ line: { id: number; worksOrderNo: number | null } }>(
     request,
     "createOrderFromSpec",
     { specNo: spec.specNo, quantity: 100, price: 1.5, dueOn: businessDaysFromToday(10) },
@@ -86,7 +88,15 @@ async function boardJob(request: APIRequestContext) {
     code: operator,
     description: `ZZ Operator ${code}`,
   });
-  return { code, woNo, machineCode, palletId: pallet.id, sheetNo: sheet.partNo, operator };
+  return {
+    code,
+    woNo,
+    lineId: created.line.id,
+    machineCode,
+    palletId: pallet.id,
+    sheetNo: sheet.partNo,
+    operator,
+  };
 }
 
 async function openJob(page: Page, woNo: number) {
@@ -94,13 +104,15 @@ async function openJob(page: Page, woNo: number) {
   await expect(page.getByRole("heading", { name: `Job ${woNo}` })).toBeVisible({
     timeout: 30_000,
   });
+  // The skeleton has the heading too; a cold dev server can take a while to load the job.
+  await expect(page.getByText("Loading…", { exact: true })).toBeHidden({ timeout: 30_000 });
 }
 
 test("issues board before booking, books with an operator and reason, and closes out", async ({
   page,
   request,
 }) => {
-  const { code, woNo, machineCode, palletId, sheetNo, operator } = await boardJob(request);
+  const { code, woNo, lineId, machineCode, palletId, sheetNo, operator } = await boardJob(request);
   await openJob(page, woNo);
 
   // No booking until the board is issued.
@@ -147,16 +159,27 @@ test("issues board before booking, books with an operator and reason, and closes
   await page.getByRole("button", { name: "Book to stock" }).first().click();
   const stock = page.getByRole("dialog");
   await expect(stock.getByRole("spinbutton", { name: "Quantity" })).toHaveValue("100");
+  await stock.getByRole("spinbutton", { name: "Quantity" }).fill("106");
   await stock.getByRole("button", { name: "Book to stock" }).click();
   await expect(stock).toBeHidden();
+  await expect(page.getByRole("table").filter({ hasText: "106" }).first()).toBeVisible();
 
-  // Closing it out closes the order line; the stock on hand goes to waste by default.
-  const leftover = page.getByRole("status").filter({ hasText: "still on its pallets" });
-  await expect(leftover).toBeVisible();
+  // The order still needs its 100, so there is nothing to close out yet.
+  const leftover = page.getByRole("status").filter({ hasText: "still on the job's pallets" });
+  await expect(leftover).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Close out" })).toHaveCount(0);
+
+  // Once they have shipped, the 6 over go to waste by default.
+  await rpc(request, "createDespatch", {
+    customerCode: code,
+    lines: [{ salesOrderLineId: lineId, quantity: 100 }],
+  });
+  await openJob(page, woNo);
+  await expect(leftover).toContainText("with 6 still on the job's pallets");
   await leftover.getByRole("button", { name: "Close out" }).click();
   const close = page.getByRole("dialog");
   await expect(close.getByRole("heading", { name: "Close out job" })).toBeVisible();
-  await expect(close).toContainText("100 still to despatch is cleared");
+  await expect(close).toContainText("6 finished pieces on the job's pallets are more than");
   await expect(close.getByRole("radio", { name: "Write off to waste" })).toHaveAttribute(
     "aria-checked",
     "true",

@@ -24,6 +24,7 @@ import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 import { InvoiceStore } from "../invoicing/InvoiceStore.ts";
 import { CALL_OFF_DESPATCHED } from "../sales/CallOffRepo.ts";
+import { hasSchedule, outstandingDeliveries } from "../sales/deliveries.ts";
 import { actorId } from "../shared/Actor.ts";
 import { decodeJsonRows, jsonRows } from "../shared/JsonRows.ts";
 import { Sequences } from "../shared/Sequences.ts";
@@ -184,6 +185,17 @@ const decodeCancelPallets = Schema.decodeUnknownEffect(
   Schema.Array(Schema.Struct({ palletId: Schema.Int, quantity: Schema.Number })),
 );
 
+/** Whether price unit `code` is a lot: one sum whatever the quantity (per-value 0). */
+const IS_LOT_UNIT = (code: string) => `
+  EXISTS (SELECT 1 FROM reference_codes u
+          WHERE u.kind = 'unit' AND u.code = ${code}
+            AND (u.attributes->>'perValue')::numeric = 0)`;
+
+/** Ends an invoice line whose lot price an earlier despatch of the order line billed. */
+const LOT_BILLED_NOTE = " (lot price already invoiced)";
+
+const decodeIds = Schema.decodeUnknownEffect(Schema.Array(Schema.Struct({ id: Schema.Int })));
+
 /** Quantities in integer hundredths (the columns are numeric(14, 2)). */
 const cents = (value: number) => Math.round(value * 100);
 
@@ -239,10 +251,7 @@ export class DespatchService extends Context.Service<
             : [sql`so.customer_code = ${input.customerCode}`]),
           ...(input.dueTo === undefined
             ? []
-            : [sql`coalesce(co.due_on, sol.due_on) <= ${input.dueTo}::date`]),
-          // A line with a call-off schedule shows its instalments still to deliver instead.
-          sql`(co.id IS NOT NULL OR NOT EXISTS (SELECT 1 FROM sales_order_call_offs x
-                                                  WHERE x.sales_order_line_id = sol.id))`,
+            : [sql`coalesce(d.due_on, sol.due_on) <= ${input.dueTo}::date`]),
         ];
         const stockFilter =
           input.includeWithoutStock === true
@@ -256,12 +265,10 @@ export class DespatchService extends Context.Service<
                    so.delivery_address_id AS "deliveryAddressId", sol.part_id AS "partId",
                    p.part_no AS "partNo",
                    coalesce(nullif(sol.description, ''), p.description) AS description,
-                   coalesce(co.due_on, sol.due_on)::text AS "dueOn",
+                   coalesce(d.due_on, sol.due_on)::text AS "dueOn",
                    sol.quantity::float8 AS quantity,
                    sol.despatched_qty::float8 AS "despatchedQty",
-                   (CASE WHEN co.id IS NULL THEN sol.quantity - sol.despatched_qty
-                         ELSE greatest(least(co.outstanding, sol.quantity - sol.despatched_qty), 0)
-                    END)::float8 AS outstanding,
+                   coalesce(d.quantity, 0)::float8 AS outstanding,
                    wo.wo_no AS "worksOrderNo",
                    coalesce((SELECT sum(pa.quantity) FROM pallets pa
                              WHERE pa.works_order_no = wo.wo_no AND pa.part_id = sol.part_id
@@ -269,22 +276,18 @@ export class DespatchService extends Context.Service<
                    coalesce((SELECT sum(pa.quantity) FROM pallets pa
                              WHERE pa.part_id = sol.part_id AND pa.works_order_no IS NULL
                                AND pa.quantity > 0), 0)::float8 AS "freeStock",
-                   co.id AS "callOffId", co.seq AS "callOffSeq",
-                   co.reference AS "callOffReference",
                    da.name AS "deliveryAddressName", da.number AS "deliveryAddressNumber",
-                   da.city AS "deliveryAddressCity"
+                   da.city AS "deliveryAddressCity",
+                   d.call_off_id AS "callOffId", d.seq AS "callOffSeq",
+                   d.reference AS "callOffReference",
+                   (d.call_off_id IS NULL AND ${sql.literal(hasSchedule("sol"))}) AS unscheduled
             FROM sales_order_lines sol
             JOIN sales_orders so ON so.order_no = sol.order_no
             JOIN customers c ON c.code = so.customer_code
             JOIN parts p ON p.id = sol.part_id
             LEFT JOIN delivery_addresses da ON da.id = so.delivery_address_id
             LEFT JOIN works_orders wo ON wo.sales_order_line_id = sol.id
-            LEFT JOIN LATERAL (
-              SELECT co.id, co.seq, co.due_on, co.reference, co.quantity - d.qty AS outstanding
-              FROM sales_order_call_offs co
-              CROSS JOIN LATERAL (SELECT ${sql.literal(CALL_OFF_DESPATCHED)} AS qty) d
-              WHERE co.sales_order_line_id = sol.id AND co.quantity > d.qty
-            ) co ON true
+            LEFT JOIN LATERAL (${sql.literal(outstandingDeliveries("sol"))}) d ON true
             WHERE ${sql.and(filters)}
           ) l
           WHERE ${stockFilter}
@@ -597,6 +600,16 @@ export class DespatchService extends Context.Service<
                   message: BLIND_NEEDS_ADDRESS,
                 });
               }
+              // Lines whose lot price (one sum for the line) an invoice not void has billed.
+              // Read once the lines are locked, so two first despatches can't both bill it.
+              const billed = yield* sql`
+                SELECT DISTINCT il.sales_order_line_id AS id
+                FROM invoice_lines il JOIN invoices i ON i.id = il.invoice_id
+                WHERE il.sales_order_line_id IN ${sql.in(ids)} AND i.type = 'invoice'
+                  AND i.status <> 'void' AND il.goods_value > 0
+                  AND ${sql.literal(IS_LOT_UNIT("il.price_unit_code"))}
+              `.pipe(Effect.flatMap(decodeIds), Effect.orDie);
+              const lotBilled = new Set(billed.map((line) => line.id));
 
               // Call-off instalments still to deliver, earliest first, for the lines with a
               // schedule (go-live questionnaire S6, 2026-12-14).
@@ -611,7 +624,24 @@ export class DespatchService extends Context.Service<
               const callOffFor = new Map<number, (typeof openCallOffs)[number] | null>();
               for (const request of input.lines) {
                 const ofLine = openCallOffs.filter((c) => c.lineId === request.salesOrderLineId);
-                if (request.callOffId !== undefined) {
+                if (request.callOffId === null) {
+                  // The quantity no instalment calls off: there must be some.
+                  const line = byId.get(request.salesOrderLineId);
+                  const owed = ofLine.reduce(
+                    (sum, c) => sum + Math.max(cents(c.outstanding), 0),
+                    0,
+                  );
+                  if (
+                    line &&
+                    ofLine.length > 0 &&
+                    cents(line.quantity) - cents(line.despatchedQty) - owed <= 0
+                  ) {
+                    return yield* new ValidationFailed({
+                      message: `Order line ${line.orderNo}/${line.lineNo}: its call-offs cover everything left, so name the one this delivers`,
+                    });
+                  }
+                  callOffFor.set(request.salesOrderLineId, null);
+                } else if (request.callOffId !== undefined) {
                   const chosen = ofLine.find((c) => c.id === request.callOffId);
                   if (!chosen) {
                     return yield* new ValidationFailed({
@@ -739,12 +769,12 @@ export class DespatchService extends Context.Service<
                   despatchLineId,
                   partId: line.partId,
                   // The customer matches an instalment's invoice to its call-off reference.
-                  description:
-                    callOff === null
-                      ? line.description
-                      : `${line.description} (call-off ${callOff.reference || callOff.seq})`,
+                  description: `${line.description}${
+                    callOff === null ? "" : ` (call-off ${callOff.reference || callOff.seq})`
+                  }${lotBilled.has(line.id) ? LOT_BILLED_NOTE : ""}`,
                   quantity,
-                  price: line.price,
+                  // A lot price is billed once, on the line's first despatch invoice.
+                  price: lotBilled.has(line.id) ? 0 : line.price,
                   priceUnitCode: line.priceUnitCode,
                   taxCode,
                   taxRatePct,
@@ -790,6 +820,36 @@ export class DespatchService extends Context.Service<
         Effect.catchTag("SqlError", Effect.die),
       );
 
+      /**
+       * Lot prices billed on invoice `voidedId`, now void, move to the earliest invoice of the
+       * same order line still pending, so cancelling a first delivery does not lose them. With
+       * none pending, the line's next despatch bills them.
+       */
+      const moveLotPrices = Effect.fn("DespatchService.moveLotPrices")(function* (
+        voidedId: number,
+      ) {
+        const moved = yield* sql`
+          UPDATE invoice_lines t
+          SET price = m.price, goods_value = m.goods_value,
+              tax_value = round(m.goods_value * t.tax_rate_pct / 100, 2),
+              description = replace(t.description, ${LOT_BILLED_NOTE}, '')
+          FROM (
+            SELECT DISTINCT ON (v.id) n.id, v.price, v.goods_value
+            FROM invoice_lines v
+            JOIN invoice_lines n ON n.sales_order_line_id = v.sales_order_line_id
+                                AND n.despatch_line_id IS NOT NULL
+            JOIN invoices i ON i.id = n.invoice_id AND i.status = 'pending'
+            WHERE v.invoice_id = ${voidedId} AND v.despatch_line_id IS NOT NULL
+              AND v.goods_value > 0
+              AND ${sql.literal(IS_LOT_UNIT("v.price_unit_code"))}
+            ORDER BY v.id, i.invoice_no
+          ) m
+          WHERE t.id = m.id
+          RETURNING t.invoice_id AS id
+        `.pipe(Effect.flatMap(decodeIds), Effect.orDie);
+        for (const id of new Set(moved.map((m) => m.id))) yield* invoices.refreshTotals(id);
+      });
+
       const cancel = Effect.fn("DespatchService.cancel")(
         function* (despatchNo: number, reason: string) {
           yield* sql.withTransaction(
@@ -827,7 +887,8 @@ export class DespatchService extends Context.Service<
                        dl.complete_line AS "completeLine"
                 FROM despatch_lines dl JOIN sales_order_lines sol ON sol.id = dl.sales_order_line_id
                 WHERE dl.despatch_no = ${despatchNo}
-                ORDER BY dl.id
+                ORDER BY sol.id, dl.id
+                FOR UPDATE OF sol
               `.pipe(Effect.flatMap(decodeCancelLines), Effect.orDie);
               for (const line of lines) {
                 const pallets = yield* sql`
@@ -874,6 +935,7 @@ export class DespatchService extends Context.Service<
                       narrative = concat_ws(E'\n', nullif(narrative, ''), ${`Void: ${reason}`}::text)
                   WHERE id = ${locked.id}
                 `.pipe(Effect.orDie);
+                yield* moveLotPrices(locked.id);
               }
               yield* sql`
                 UPDATE despatch_notes

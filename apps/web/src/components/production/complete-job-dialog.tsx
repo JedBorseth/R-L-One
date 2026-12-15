@@ -19,10 +19,12 @@ import { completeWorksOrderAtom, productionKey } from "@/rpc/production";
 import { describeFailure } from "./status";
 
 /**
- * An order's job with finished stock still on its pallets: completing it closes the order
- * line, and the stock goes to waste (its cost charged to the order) or back to free stock.
+ * A complete job whose order line needs nothing more but whose pallets still hold stock: it
+ * goes to waste (its cost charged to the order) or back to free stock. Stock a line is still
+ * owed, call-offs months away included, is not left over.
  */
-export const hasLeftover = (job: WorksOrder) => job.salesOrderLineId !== null && job.onHandQty > 0;
+export const needsCloseOut = (job: WorksOrder) =>
+  job.status === "complete" && job.orderLineOutstandingQty <= 0 && job.leftoverQty > 0;
 
 /** "Complete job", or on a complete job with stock left, "Close out". */
 export function CompleteJobDialog({
@@ -54,7 +56,8 @@ function CompleteJobForm({
   const [leftover, setLeftover] = useState<LeftoverDisposition>("waste");
   const [busy, setBusy] = useState(false);
   const [serverError, setServerError] = useState<string | null>(null);
-  const closesLine = hasLeftover(job);
+  const hasLeftover = job.leftoverQty > 0;
+  const owed = job.orderLineOutstandingQty;
   const alreadyComplete = job.status === "complete";
   const line = `${job.orderNo}/${job.lineNo}`;
 
@@ -62,14 +65,14 @@ function CompleteJobForm({
     setBusy(true);
     setServerError(null);
     const exit = await complete({
-      payload: { woNo: job.woNo, ...(closesLine ? { leftover } : {}) },
+      payload: { woNo: job.woNo, ...(hasLeftover ? { leftover } : {}) },
       reactivityKeys: [productionKey],
     });
     setBusy(false);
     if (Exit.isSuccess(exit)) {
       toast.success(alreadyComplete ? `Job ${job.woNo} closed out` : `Job ${job.woNo} complete`, {
-        description: closesLine
-          ? `Order line ${line} closed; ${formatInteger(job.onHandQty)} ${leftover === "waste" ? "written off" : "put to stock"}`
+        description: hasLeftover
+          ? `${formatInteger(job.leftoverQty)} ${leftover === "waste" ? "written off" : "put to stock"}`
           : undefined,
       });
       onDone();
@@ -89,19 +92,26 @@ function CompleteJobForm({
 
       <div className="grid gap-4 text-sm">
         {!alreadyComplete && <p>Every operation on the job is ticked complete.</p>}
-        {closesLine ? (
+        {owed > 0 && (
+          <p>
+            Order line <span className="font-mono">{line}</span> still has {formatInteger(owed)} to
+            despatch, so it stays open
+            {job.onHandQty > 0 &&
+              ` and keeps ${formatInteger(job.onHandQty - job.leftoverQty)} on the job's pallets`}
+            .
+            {job.onHandQty < owed &&
+              " If no more is coming, change the line's quantity on the order to what will ship."}
+          </p>
+        )}
+        {hasLeftover ? (
           <>
             <p>
-              Order line <span className="font-mono">{line}</span> closes
-              {job.orderLineOutstandingQty > 0
-                ? `, and the ${formatInteger(job.orderLineOutstandingQty)} still to despatch is cleared`
-                : ""}
-              . {formatInteger(job.onHandQty)} finished{" "}
-              {job.onHandQty === 1 ? "piece is" : "pieces are"} still on the job's pallets.
+              {formatInteger(job.leftoverQty)} finished {job.leftoverQty === 1 ? "piece" : "pieces"}{" "}
+              on the job's pallets {job.leftoverQty === 1 ? "is" : "are"} more than the order needs.
             </p>
             <div className="grid gap-2">
               <span className="text-muted-foreground text-xs font-medium" id="leftover-label">
-                The stock on hand
+                The leftover stock
               </span>
               <ToggleGroup
                 type="single"
@@ -120,8 +130,8 @@ function CompleteJobForm({
               </ToggleGroup>
               <p className="text-muted-foreground text-xs">
                 {leftover === "waste"
-                  ? "The pallets are emptied and their cost is charged to the order."
-                  : "The pallets stay in stock, free for any order of this part."}
+                  ? "It comes off the pallets and its cost is charged to the order."
+                  : "It stays in stock, free for any order of this part."}
               </p>
             </div>
           </>

@@ -53,9 +53,14 @@ X4): `/s/<token>` (`apps/web/src/routes/s/$token.tsx`), read through `OrderStatu
   page never says whether a link ever existed.
 - **What it shows.** Order number, the customer's PO, order date, and for each line not
   cancelled: description, quantity ordered and shipped, progress (in production, ready to
-  ship, part shipped, shipped), the dates and quantities shipped, and an ETA: the planned day
-  of the job's last operation plus two working days, else the line's due date ("to be
-  confirmed" once that day has passed). Never prices, costs, notes, account details, staff
+  ship, part shipped, shipped), the dates and quantities shipped, its call-offs (each with its
+  quantity, the customer's reference, progress and ETA), and an ETA. The **ETA** is the day the
+  next delivery is due: the line's due date, or its next call-off's. While the goods are still to
+  be made it is later if the plan says so: the day the job's last in-house operation finishes,
+  plus the planning buffer, counted in the plant's normal working days (closed days and catch-up
+  Mondays don't count), or the day a supplier's work on it is due back if that is later. Once the job is complete or stock covers the delivery, the plan no longer
+  matters. A day that has passed reads "to be confirmed" ("soon" when the goods are ready). Never
+  prices, costs, notes, account details, staff
   names or another customer's orders: every order is selected by the link's customer as well
   as its order.
 - **Not leaked on.** The page sets `noindex` and `no-referrer`, so search engines skip it and

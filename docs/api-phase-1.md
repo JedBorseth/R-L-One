@@ -172,7 +172,7 @@ token rules.
 | `listStatusLinks` | An order's links, or a customer's links for all their open orders: who made each, when it expires, when it was last opened, whether it was revoked. |
 | `createStatusLink` | A new link for an order (not cancelled) or a customer, with an optional last day; returns the token once. |
 | `revokeStatusLink` | Turn a link off for good. |
-| `getOrderStatus` | Customers, no sign-in: the token's order (or the customer's open orders) with each line's description, quantity ordered and shipped, progress, ETA and shipment dates. No prices, costs, notes or names. |
+| `getOrderStatus` | Customers, no sign-in: the token's order (or the customer's open orders) with each line's description, quantity ordered and shipped, progress, ETA, call-offs and shipment dates. No prices, costs, notes or names. |
 
 ### Call-off schedules: `CallOffRpcs`
 
@@ -302,7 +302,7 @@ Old programs: `PCKt004`, `PCKt009`, `SOPe017`, `SOPe018`, `PCKm012`, `PCKe013`, 
 
 | RPC | What |
 | --- | --- |
-| `listDespatchableLines` | Open order lines with their job's stock and the part's free stock (delivery requirements); a line with a call-off schedule shows one row per instalment still to deliver, on its date. |
+| `listDespatchableLines` | Open order lines with their job's stock and the part's free stock (delivery requirements); a line with a call-off schedule shows one row per instalment still to deliver, on its date, and one for the quantity no instalment calls off. |
 | `createDespatch` | Ship lines of one customer on one note; takes stock from pallets, closes lines, invoices goods and order charges with tax (the delivery address's tax code, else the account's), all in one transaction. On-stop customers are refused. A line with a call-off schedule records the instalment delivered (the one named, else its earliest outstanding). A line may ship over its order quantity by up to the over/under % (quoting settings), no more (`OverShipment`); `listDespatchableLines` gives each line's `maxQuantity`. |
 | `cancelDespatch` | Undo a despatch whose invoice is still pending: stock back, invoice void. |
 | `listDespatches`, `getDespatch` | Despatch history and one note: what the bill of lading prints (sold-to and ship-to addresses, delivery instructions, lines with ordered and shipped quantities and pallets). `missingProof` lists confirmed notes still without a proof of delivery. |

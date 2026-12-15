@@ -84,11 +84,14 @@ layer(
       expect(line.worksOrderNo).not.toBeNull();
       yield* jobStock(line.partId, 3000, line.worksOrderNo);
 
-      // The due list shows one row per instalment, on its date; the unscheduled 1000 waits.
+      // The due list shows one row per instalment, on its date, then the unscheduled 1000.
       const due = yield* despatch.listDespatchableLines({ customerCode });
-      expect(due.map((d) => [d.callOffSeq, d.dueOn, d.outstanding, d.callOffReference])).toEqual([
-        [1, "2033-04-01", 1000, "REL-ZZ1"],
-        [2, "2033-05-01", 1000, "REL-ZZ2"],
+      expect(
+        due.map((d) => [d.callOffSeq, d.dueOn, d.outstanding, d.callOffReference, d.unscheduled]),
+      ).toEqual([
+        [1, "2033-04-01", 1000, "REL-ZZ1", false],
+        [2, "2033-05-01", 1000, "REL-ZZ2", false],
+        [null, "2033-05-01", 1000, null, true],
       ]);
       const dueApril = yield* despatch.listDespatchableLines({
         customerCode,
@@ -128,12 +131,73 @@ layer(
         ["despatched", 1000, 0],
       ]);
       const stillDue = yield* despatch.listDespatchableLines({ customerCode });
-      expect(stillDue.map((d) => [d.callOffSeq, d.outstanding])).toEqual([[1, 600]]);
+      expect(stillDue.map((d) => [d.callOffSeq, d.outstanding])).toEqual([
+        [1, 600],
+        [null, 1000],
+      ]);
 
       // Cancelling a despatch gives its quantity back to the instalment.
       yield* despatch.cancelDespatch({ despatchNo: may.despatchNo, reason: "ZZ test" });
       const restored = (yield* callOffs.listCallOffs({ orderNo: order.orderNo }))[0]!;
       expect(restored.callOffs[1]).toMatchObject({ status: "open", despatchedQty: 0 });
+    }),
+  );
+
+  it.effect("delivers the quantity no instalment calls off and closes the line", () =>
+    Effect.gen(function* () {
+      const callOffs = yield* RpcTest.makeClient(CallOffRpcs);
+      const despatch = yield* RpcTest.makeClient(DespatchRpcs);
+      const orders = yield* RpcTest.makeClient(SalesOrderRpcs);
+      const { customerCode, order, line } = yield* blanketLine;
+      yield* jobStock(line.partId, 3000, line.worksOrderNo);
+      yield* callOffs.setCallOffs({
+        lineId: line.id,
+        callOffs: [
+          { dueOn: day("2033-02-01"), quantity: 1000 },
+          { dueOn: day("2033-03-01"), quantity: 1000 },
+        ],
+      });
+      const nextDue = orders
+        .getSalesOrder({ orderNo: order.orderNo })
+        .pipe(Effect.map((o) => [o.lines[0]!.status, o.lines[0]!.nextDueOn]));
+      expect(yield* nextDue).toEqual(["open", "2033-02-01"]);
+
+      const ship = (callOffId?: number | null) =>
+        despatch.createDespatch({
+          customerCode,
+          lines: [
+            {
+              salesOrderLineId: line.id,
+              quantity: 1000,
+              ...(callOffId === undefined ? {} : { callOffId }),
+            },
+          ],
+        });
+      // The unscheduled quantity can go first, and leaves the instalments as they are.
+      const rest = yield* ship(null);
+      expect(rest.lines[0]).toMatchObject({ callOff: null, completeLine: false });
+      const listed = yield* despatch.listDespatchableLines({ customerCode });
+      expect(listed.map((d) => [d.callOffSeq, d.outstanding])).toEqual([
+        [1, 1000],
+        [2, 1000],
+      ]);
+      // Then the instalments cover all that is left, so a despatch delivers one of them.
+      const none = yield* ship(null).pipe(Effect.flip);
+      expect(none._tag).toBe("ValidationFailed");
+      yield* despatch.cancelDespatch({ despatchNo: rest.despatchNo, reason: "ZZ test" });
+
+      yield* ship();
+      expect(yield* nextDue).toEqual(["open", "2033-03-01"]);
+      yield* ship();
+      // Both instalments shipped: the last 1000 is still listed, on the line's date.
+      const last = yield* despatch.listDespatchableLines({ customerCode });
+      expect(last.map((d) => [d.callOffId, d.unscheduled, d.dueOn, d.outstanding])).toEqual([
+        [null, true, "2033-04-01", 1000],
+      ]);
+      expect(yield* nextDue).toEqual(["open", "2033-04-01"]);
+      const closing = yield* ship(null);
+      expect(closing.lines[0]!.completeLine).toBe(true);
+      expect((yield* nextDue)[0]).toBe("complete");
     }),
   );
 

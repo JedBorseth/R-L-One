@@ -1,10 +1,20 @@
-import { ETA_BUFFER_WORKING_DAYS, type IsoDate, type OrderProgress } from "@rl-one/domain";
-import { addDays, weekday } from "../production/Calendar.ts";
+import type { IsoDate, OrderProgress } from "@rl-one/domain";
+import { type CalendarView, nextNormalDay } from "../production/Calendar.ts";
+import { spanForward } from "../production/PlanSuggestions.ts";
 
 /**
  * How the status page describes an order line: its progress and when the rest should ship.
  * Pure, so the rules are tested without a database.
  */
+
+/** One call-off of a line, in date order. */
+export interface CallOffFacts {
+  readonly seq: number;
+  readonly dueOn: IsoDate;
+  readonly quantity: number;
+  readonly reference: string;
+  readonly despatchedQty: number;
+}
 
 /** What the status query reads for a line. */
 export interface LineFacts {
@@ -15,51 +25,118 @@ export interface LineFacts {
   readonly dueOn: IsoDate;
   /** The line's works order status; null when it has none (sold from stock, bought in). */
   readonly jobStatus: string | null;
-  /** The planned day of the job's last operation (highest sequence); null if not planned. */
-  readonly lastOpPlannedOn: IsoDate | null;
+  /**
+   * The day it should be ready: when the job's plan has it ready (`plannedReadyOn`) or a
+   * supplier's work on it is due back, whichever is later; null with neither.
+   */
+  readonly readyOn: IsoDate | null;
   /** Finished stock that could ship on it: the job's pallets, or free stock without a job. */
   readonly stockOnHand: number;
+  /** The line's call-off schedule; empty when it ships as one. */
+  readonly callOffs: ReadonlyArray<CallOffFacts>;
 }
 
-const isWeekend = (day: string) => {
-  const dow = weekday(day);
-  return dow === 0 || dow === 6;
-};
-
-/** `days` working days (Monday to Friday) after `day`. */
-export const addWorkingDays = (day: string, days: number): IsoDate => {
-  let result = day as IsoDate;
-  for (let left = days; left > 0; ) {
-    result = addDays(result, 1);
-    if (!isWeekend(result)) left -= 1;
-  }
-  return result;
-};
+/** The last operation the job runs here, as planned. */
+export interface PlannedOperation {
+  readonly machineCode: string;
+  readonly plannedOn: IsoDate;
+  /** Set-up and run time for the whole planned quantity. */
+  readonly machineHours: number;
+}
 
 /**
- * `shipped` once the line is complete or all of it has gone; `part_shipped` when some has;
- * `ready` when the job is finished or enough finished stock is on hand for what is left;
- * otherwise `in_production`.
+ * The day a job planned this way can ship: its last operation runs from its planned day over
+ * as many of the machine's normal working days as it needs, then the planning buffer
+ * (`PlanningSettings.bufferDays`) in normal working days. Closed days and catch-up Mondays
+ * don't count. The mirror of the suggested plan dates, so a job planned on its suggestion is
+ * ready by its due date.
  */
-export const lineProgress = (line: LineFacts): OrderProgress => {
-  const outstanding = line.quantity - line.despatchedQty;
-  if (line.status === "complete" || outstanding <= 0) return "shipped";
-  if (line.despatchedQty > 0) return "part_shipped";
-  if (line.jobStatus === "complete" || line.stockOnHand >= outstanding) return "ready";
-  return "in_production";
+export const plannedReadyOn = (
+  view: CalendarView,
+  op: PlannedOperation,
+  bufferDays: number,
+): IsoDate => {
+  let day = spanForward(view, op.machineCode, op.plannedOn, op.machineHours).end;
+  for (let i = 0; i < bufferDays; i++) day = nextNormalDay(view, op.machineCode, day, true);
+  return day;
 };
 
+const later = (a: IsoDate, b: IsoDate): IsoDate => (a > b ? a : b);
+
+/** The later of two days that may not be known. */
+export const latest = (a: IsoDate | null, b: IsoDate | null): IsoDate | null =>
+  a === null ? b : b === null ? a : later(a, b);
+
 /**
- * When the rest of the line should ship: the job's last planned operation plus
- * `ETA_BUFFER_WORKING_DAYS` working days, else the due date. Null once it has all shipped,
- * and when that day is before `today`: the page then says "to be confirmed" rather than
- * show a date that has passed.
+ * When a delivery due on `dueOn` should ship. Goods that are ready wait for that day; goods
+ * still to make ship then too, unless the plan has them ready later. Null when the day is
+ * before `today`: the page then says "to be confirmed" rather than show a date that has passed.
  */
-export const lineEta = (line: LineFacts, today: IsoDate): IsoDate | null => {
-  if (lineProgress(line) === "shipped") return null;
-  const eta =
-    line.lastOpPlannedOn !== null
-      ? addWorkingDays(line.lastOpPlannedOn, ETA_BUFFER_WORKING_DAYS)
-      : line.dueOn;
+const deliveryEta = (
+  dueOn: IsoDate,
+  ready: boolean,
+  readyOn: IsoDate | null,
+  today: IsoDate,
+): IsoDate | null => {
+  const eta = ready || readyOn === null ? dueOn : later(dueOn, readyOn);
   return eta < today ? null : eta;
+};
+
+export interface DeliveryState {
+  readonly progress: OrderProgress;
+  readonly eta: IsoDate | null;
+}
+
+/**
+ * The line's progress and ETA, and each call-off's.
+ *
+ * Progress is `shipped` once it is closed or all of it has gone; `part_shipped` when some has;
+ * `ready` when the job is finished or enough finished stock is on hand for what is left
+ * (stock goes to the earliest call-off first); otherwise `in_production`.
+ *
+ * The line's ETA is its next delivery's: the next call-off not fully shipped, else (with none,
+ * or once they have all gone) the rest of the line, due on the line's date or the last
+ * call-off's if that is later.
+ */
+export const describeLine = (
+  line: LineFacts,
+  today: IsoDate,
+): DeliveryState & { readonly callOffs: ReadonlyArray<CallOffFacts & DeliveryState> } => {
+  const outstanding = line.quantity - line.despatchedQty;
+  const closed = line.status === "complete" || outstanding <= 0;
+  const made = line.jobStatus === "complete";
+
+  /** The state of `owed` more to ship on `dueOn`, once `before` has been shipped ahead of it. */
+  const state = (
+    owed: number,
+    before: number,
+    despatched: number,
+    dueOn: IsoDate,
+  ): DeliveryState => {
+    if (closed || owed <= 0) return { progress: "shipped", eta: null };
+    const ready = made || line.stockOnHand >= before + owed;
+    return {
+      progress: despatched > 0 ? "part_shipped" : ready ? "ready" : "in_production",
+      eta: deliveryEta(dueOn, ready, line.readyOn, today),
+    };
+  };
+
+  let before = 0;
+  // A line closed early never ships its other call-offs: leave them out.
+  const live = closed ? line.callOffs.filter((c) => c.despatchedQty > 0) : line.callOffs;
+  const callOffs = live.map((c) => {
+    const owed = Math.max(c.quantity - c.despatchedQty, 0);
+    const described = { ...c, ...state(owed, before, c.despatchedQty, c.dueOn) };
+    before += owed;
+    return described;
+  });
+  const lastDue = line.callOffs.reduce((day, c) => later(day, c.dueOn), line.dueOn);
+  const next =
+    callOffs.find((c) => c.progress !== "shipped") ??
+    state(outstanding, 0, line.despatchedQty, lastDue);
+  return {
+    progress: state(outstanding, 0, line.despatchedQty, line.dueOn).progress,
+    eta: next.eta,
+    callOffs,
+  };
 };

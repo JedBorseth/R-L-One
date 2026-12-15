@@ -95,6 +95,11 @@ export class SalesOrderLine extends Schema.Class<SalesOrderLine>("SalesOrderLine
   /** quantity / unit per-value x price (LOT: price); null without `prices.view`. */
   lineValue: Schema.NullOr(Schema.Number),
   dueOn: IsoDate,
+  /**
+   * The day the line's next delivery is due: its earliest call-off not fully shipped, else
+   * `dueOn`. An open line is late once this has passed.
+   */
+  nextDueOn: IsoDate,
   planOn: Schema.NullOr(IsoDate),
   orderDate: IsoDate,
   customerPo: Schema.String,
@@ -146,7 +151,7 @@ export class SalesOrderSummary extends Schema.Class<SalesOrderSummary>("SalesOrd
   orderValue: Schema.NullOr(Schema.Number),
   /** Value still to despatch on open lines; null without `prices.view`. */
   outstandingValue: Schema.NullOr(Schema.Number),
-  /** Earliest due date of an open line. */
+  /** Earliest `nextDueOn` of an open line. */
   nextDueOn: Schema.NullOr(IsoDate),
   createdAt: Schema.Date,
 }) {}

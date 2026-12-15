@@ -557,7 +557,7 @@
       "gaps": [
         "Customers have no portal logons: they cannot sign in, see past orders, quotes or invoices, or send order and quote requests (the portal stays later, go-live questionnaire S5)."
       ],
-      "notes": "Holds the customers' order-status links (go-live questionnaire X4), the closest program to customer access: staff create, copy and revoke a tokenized link from a sales order or a customer, and the customer opens a read-only page under /s/<token> (apps/web/src/routes/s/$token.tsx) with progress, shipments and ETA, no prices. See docs/auth.md, Customer pages, and docs/orderline-departures.md."
+      "notes": "Holds the customers' order-status links (go-live questionnaire X4), the closest program to customer access: staff create, copy and revoke a tokenized link from a sales order or a customer, and the customer opens a read-only page under /s/<token> (apps/web/src/routes/s/$token.tsx) with progress, shipments, call-offs and ETA, no prices. See docs/auth.md, Customer pages, and docs/orderline-departures.md."
     },
     "PCKm041": {
       "area": "stock",
@@ -1218,7 +1218,7 @@
         "apps/e2e/tests/kits.spec.ts",
         "apps/e2e/tests/outwork.spec.ts"
       ],
-      "notes": "Owner's go-live answer (questionnaire P11, 2026-12-14): completing an order's job with finished stock on hand closes its order line; the stock goes to waste by default, its cost charged to the order, or to free stock. A job its last booking completed is closed out the same way once the order has shipped. See docs/orderline-departures.md (\"Booking rules\")."
+      "notes": "Owner's go-live answer (questionnaire P11, 2026-12-14): completing an order's job clears the finished stock its order does not need (on hand less what the line, call-offs included, still has to despatch) to waste by default, its cost charged to the order, or to free stock; a line with nothing left to despatch closes, one still owed stock stays open and keeps it. A job its last booking completed is closed out the same way once the order has shipped. See docs/orderline-departures.md (\"Booking rules\")."
     },
     "PCKt037": {
       "area": "production",

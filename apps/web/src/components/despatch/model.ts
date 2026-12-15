@@ -23,7 +23,10 @@ export interface ReadyRow {
   readonly customerCode: string;
   readonly customerName: string;
   readonly orderRef: string;
-  /** "Call-off 2 · REL-1" for an instalment of a call-off schedule, else null. */
+  /**
+   * "Call-off 2 · REL-1" for an instalment of a call-off schedule, "Not scheduled" for the
+   * quantity no instalment calls off, else null.
+   */
   readonly callOffLabel: string | null;
   readonly partNo: string;
   readonly description: string;
@@ -42,6 +45,11 @@ export interface ReadyRow {
    * can't see prices.
    */
   readonly unitPrice: number | null;
+  /**
+   * What this despatch bills when the line has a lot price: the whole sum on the line's first
+   * despatch, then nothing. Null for any other price.
+   */
+  readonly lotValue: number | null;
   readonly valueReady: number | null;
 }
 
@@ -52,17 +60,33 @@ export function buildReadyRows(
 ): ReadonlyArray<ReadyRow> {
   const prices = new Map(
     orderLines?.flatMap((l) =>
-      l.lineValue === null ? [] : [[l.id, l.quantity > 0 ? l.lineValue / l.quantity : 0] as const],
+      l.lineValue === null
+        ? []
+        : [
+            [
+              l.id,
+              {
+                unit: l.quantity > 0 ? l.lineValue / l.quantity : 0,
+                lot: l.priceUnitCode === "LOT" ? (l.despatchedQty > 0 ? 0 : l.lineValue) : null,
+              },
+            ] as const,
+          ],
     ) ?? [],
   );
+  // A lot price counts once, on the line's first row, however many call-offs it has.
+  const lotCounted = new Set<number>();
   return lines.map((line) => {
     const available = Math.max(0, line.allocatedStock) + Math.max(0, line.freeStock);
     const shipQty = Math.max(0, Math.min(line.outstanding, available));
-    const unitPrice = prices.get(line.salesOrderLineId) ?? null;
+    const priced = prices.get(line.salesOrderLineId);
+    const unitPrice = priced?.unit ?? null;
+    const lotValue = priced?.lot ?? null;
+    const repeat = lotCounted.has(line.salesOrderLineId);
+    if (lotValue !== null && shipQty > 0) lotCounted.add(line.salesOrderLineId);
     const days = daysBetween(today, line.dueOn);
     return {
       line,
-      // A line with a call-off schedule has one row per instalment.
+      // A line with a call-off schedule has one row per instalment, and one for the rest.
       id:
         line.callOffId === null
           ? String(line.salesOrderLineId)
@@ -72,7 +96,9 @@ export function buildReadyRows(
       orderRef: `${line.orderNo}/${line.lineNo}`,
       callOffLabel:
         line.callOffSeq === null
-          ? null
+          ? line.unscheduled
+            ? "Not scheduled"
+            : null
           : `Call-off ${line.callOffSeq}${line.callOffReference ? ` · ${line.callOffReference}` : ""}`,
       partNo: line.partNo,
       description: line.description,
@@ -84,7 +110,15 @@ export function buildReadyRows(
       available,
       shipQty,
       unitPrice,
-      valueReady: unitPrice === null ? null : unitPrice * shipQty,
+      lotValue,
+      valueReady:
+        unitPrice === null
+          ? null
+          : lotValue === null
+            ? unitPrice * shipQty
+            : repeat || shipQty <= 0
+              ? 0
+              : lotValue,
     };
   });
 }

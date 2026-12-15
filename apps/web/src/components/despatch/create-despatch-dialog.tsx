@@ -139,7 +139,9 @@ function CreateDespatchBody({
           lines: rows.map((r, i) => ({
             salesOrderLineId: r.line.salesOrderLineId,
             quantity: value.quantities[i] ?? 0,
-            ...(r.line.callOffId === null ? {} : { callOffId: r.line.callOffId }),
+            ...(r.line.callOffId !== null || r.line.unscheduled
+              ? { callOffId: r.line.callOffId }
+              : {}),
           })),
           ...(deliveryAddressId !== null ? { deliveryAddressId } : {}),
           ...(value.haulier.trim() ? { haulier: value.haulier.trim() } : {}),
@@ -289,7 +291,7 @@ function CreateDespatchBody({
         <form.Subscribe selector={(s) => s.values.quantities}>
           {(quantities) => {
             const value = rows.reduce(
-              (sum, r, i) => sum + (r.unitPrice ?? 0) * (quantities[i] ?? 0),
+              (sum, r, i) => sum + (r.lotValue ?? (r.unitPrice ?? 0) * (quantities[i] ?? 0)),
               0,
             );
             const priced = rows.every((r) => r.unitPrice !== null);

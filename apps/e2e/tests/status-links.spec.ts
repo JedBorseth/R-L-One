@@ -94,6 +94,42 @@ test("staff send a customer a status link, and revoking it closes the page", asy
   }
 });
 
+test("the status page lists a line's call-offs with their dates", async ({ page, request }) => {
+  const { orderNo } = await newOrder(request);
+  const order = await rpc<{
+    customerCode: string;
+    lines: ReadonlyArray<{ id: number; worksOrderNo: number }>;
+  }>(request, "getSalesOrder", { orderNo });
+  const line = order.lines[0];
+  if (line === undefined) throw new Error("the order has no line");
+  await rpc(request, "setCallOffs", {
+    lineId: line.id,
+    callOffs: [
+      { dueOn: businessDaysFromToday(5), quantity: 300, reference: "ZZREL-1" },
+      { dueOn: businessDaysFromToday(35), quantity: 300, reference: "ZZREL-2" },
+      { dueOn: businessDaysFromToday(65), quantity: 300, reference: "ZZREL-3" },
+    ],
+  });
+  await rpc(request, "bookToStock", { woNo: line.worksOrderNo, quantity: 600 });
+  await rpc(request, "createDespatch", {
+    customerCode: order.customerCode,
+    lines: [{ salesOrderLineId: line.id, quantity: 300 }],
+  });
+  const { token } = await rpc<{ token: string }>(request, "createStatusLink", { orderNo });
+
+  await page.goto(`/s/${token}`);
+  const deliveries = page.getByRole("list", { name: "Deliveries of item 1" });
+  const rows = deliveries.getByRole("listitem");
+  await expect(rows).toHaveCount(4);
+  await expect(rows.nth(0)).toContainText(/ZZREL-1.*Shipped/);
+  await expect(rows.nth(1)).toContainText(/ZZREL-2.*Ready to ship/);
+  await expect(rows.nth(2)).toContainText(/ZZREL-3.*In production/);
+  await expect(rows.nth(3)).toContainText("100 not yet scheduled");
+  const card = page.getByRole("region", { name: `Order ${orderNo}` });
+  await expect(card).toContainText("Next delivery expected");
+  await expect(card).not.toContainText("To be confirmed");
+});
+
 test("a customer link lists every open order of the customer", async ({ page, request }) => {
   const first = await newOrder(request);
   await page.goto(`/customers/${first.code}`);

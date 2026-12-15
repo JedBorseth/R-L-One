@@ -1,7 +1,10 @@
 import { OrderStatusRpcs, StatusLinkRpcs } from "@rl-one/domain";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
+import { ProductionCalendar } from "../production/Calendar.ts";
 import { StatusLinkRepo } from "./StatusLinkRepo.ts";
+
+const StatusLinkRepoLive = StatusLinkRepo.layer.pipe(Layer.provide(ProductionCalendar.layer));
 
 /** Staff manage order-status links (behind `Authentication`). */
 export const StatusLinkHandlers = StatusLinkRpcs.toLayer(
@@ -13,7 +16,7 @@ export const StatusLinkHandlers = StatusLinkRpcs.toLayer(
       revokeStatusLink: ({ id }) => links.revoke(id),
     };
   }),
-).pipe(Layer.provide(StatusLinkRepo.layer));
+).pipe(Layer.provide(StatusLinkRepoLive));
 
 /** The customer's page: no sign-in, the token is the key. */
 export const OrderStatusHandlers = OrderStatusRpcs.toLayer(
@@ -23,4 +26,4 @@ export const OrderStatusHandlers = OrderStatusRpcs.toLayer(
       getOrderStatus: ({ token }) => links.view(token),
     };
   }),
-).pipe(Layer.provide(StatusLinkRepo.layer));
+).pipe(Layer.provide(StatusLinkRepoLive));

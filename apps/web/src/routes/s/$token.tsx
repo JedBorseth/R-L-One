@@ -1,5 +1,10 @@
 import { useAtomValue } from "@effect/atom-react";
-import type { OrderProgress, OrderStatusLine, OrderStatusOrder } from "@rl-one/domain";
+import type {
+  OrderProgress,
+  OrderStatusCallOff,
+  OrderStatusLine,
+  OrderStatusOrder,
+} from "@rl-one/domain";
 import { ClientOnly, createFileRoute } from "@tanstack/react-router";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { BrandLogo } from "@/components/app/brand";
@@ -140,20 +145,68 @@ function OrderCard({ order }: { readonly order: OrderStatusOrder }) {
   );
 }
 
+/** A delivery's date, or what to say when there is none to give. */
+const etaText = (eta: string | null, ready: boolean) =>
+  eta ? date(eta) : ready ? "Soon" : "To be confirmed";
+
+function ProgressPill({ progress }: { readonly progress: OrderProgress }) {
+  return (
+    <span
+      className={cn(
+        "inline-flex h-[22px] items-center rounded-full px-2 text-xs font-medium",
+        progressClass[progress],
+      )}
+    >
+      {progressLabel[progress]}
+    </span>
+  );
+}
+
+/** The planned deliveries of a line called off in instalments, in date order. */
+function CallOffs({ line }: { readonly line: OrderStatusLine }) {
+  const scheduled = line.callOffs.reduce((sum, c) => sum + c.quantity, 0);
+  const rest = Math.min(line.quantity - scheduled, line.quantity - line.despatchedQty);
+  return (
+    <ul
+      className="divide-y border-t text-sm sm:col-span-2"
+      aria-label={`Deliveries of item ${line.lineNo}`}
+    >
+      {line.callOffs.map((c) => (
+        <CallOffRow key={c.seq} callOff={c} />
+      ))}
+      {line.progress !== "shipped" && rest > 0 && (
+        <li className="text-muted-foreground py-2 tabular">{qty(rest)} not yet scheduled</li>
+      )}
+    </ul>
+  );
+}
+
+function CallOffRow({ callOff: c }: { readonly callOff: OrderStatusCallOff }) {
+  return (
+    <li className="flex flex-wrap items-center gap-x-3 gap-y-1 py-2">
+      <span className="font-medium tabular">{qty(c.quantity)}</span>
+      {c.reference && <span className="text-muted-foreground">{c.reference}</span>}
+      <ProgressPill progress={c.progress} />
+      {c.progress === "part_shipped" && (
+        <span className="text-muted-foreground text-xs tabular">
+          {qty(c.despatchedQty)} shipped
+        </span>
+      )}
+      <span className="ml-auto tabular">
+        {c.progress === "shipped" ? `Due ${date(c.dueOn)}` : etaText(c.eta, c.progress === "ready")}
+      </span>
+    </li>
+  );
+}
+
 function LineRow({ line }: { readonly line: OrderStatusLine }) {
+  const next = line.callOffs.find((c) => c.progress !== "shipped");
   return (
     <li className="grid gap-3 px-5 py-4 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-start">
       <div className="min-w-0 space-y-1">
         <div className="flex flex-wrap items-center gap-2">
           <span className="font-medium">{line.description || `Item ${line.lineNo}`}</span>
-          <span
-            className={cn(
-              "inline-flex h-[22px] items-center rounded-full px-2 text-xs font-medium",
-              progressClass[line.progress],
-            )}
-          >
-            {progressLabel[line.progress]}
-          </span>
+          <ProgressPill progress={line.progress} />
         </div>
         <p className="text-muted-foreground text-sm tabular">
           {qty(line.despatchedQty)} of {qty(line.quantity)} shipped
@@ -171,13 +224,18 @@ function LineRow({ line }: { readonly line: OrderStatusLine }) {
       {line.progress !== "shipped" && (
         <div className="sm:text-right">
           <div className="text-muted-foreground text-xs">
-            {line.progress === "part_shipped" ? "Rest expected" : "Expected to ship"}
+            {next
+              ? "Next delivery expected"
+              : line.progress === "part_shipped"
+                ? "Rest expected"
+                : "Expected to ship"}
           </div>
           <div className="text-sm font-semibold">
-            {line.eta ? date(line.eta) : line.progress === "ready" ? "Soon" : "To be confirmed"}
+            {etaText(line.eta, (next ?? line).progress === "ready")}
           </div>
         </div>
       )}
+      {line.callOffs.length > 0 && <CallOffs line={line} />}
     </li>
   );
 }

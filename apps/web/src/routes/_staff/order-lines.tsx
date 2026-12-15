@@ -56,7 +56,7 @@ const columns: ReadonlyArray<Column<SalesOrderLine>> = [
   { header: "Despatched", cell: (l) => qty(l.despatchedQty), numeric: true },
   { header: "Outstanding", cell: (l) => qty(l.outstandingQty), numeric: true },
   { header: "Value", cell: (l) => money(l.lineValue), numeric: true },
-  { header: "Due", cell: (l) => date(l.dueOn) },
+  { header: "Due", cell: (l) => date(l.nextDueOn) },
   { header: "Job", cell: (l) => (l.worksOrderNo ? <JobLink woNo={l.worksOrderNo} /> : "—") },
   { header: "Status", cell: (l) => <StatusBadge status={l.status} /> },
 ];

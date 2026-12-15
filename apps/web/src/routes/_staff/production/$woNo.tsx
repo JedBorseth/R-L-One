@@ -29,7 +29,7 @@ import { OutworkPanel } from "@/components/outwork/outwork-panel";
 import { RaiseOutworkDialog } from "@/components/outwork/raise-outwork-dialog";
 import { BookProductionDialog, isBookable } from "@/components/production/book-production-dialog";
 import { BookToStockDialog } from "@/components/production/book-to-stock-dialog";
-import { CompleteJobDialog, hasLeftover } from "@/components/production/complete-job-dialog";
+import { CompleteJobDialog, needsCloseOut } from "@/components/production/complete-job-dialog";
 import { IssueMaterialDialog } from "@/components/production/issue-material-dialog";
 import {
   BookingsTable,
@@ -156,9 +156,7 @@ function JobDetail({ job }: { readonly job: WorksOrder }) {
   const canBookToStock = canCall("bookToStock") && job.status !== "cancelled";
   const canAddStep = canCall("addJobOperation") && isRouteEditable(job);
   const boardMissing = outstanding && job.needsBoard && job.boardIssuedQty <= 0;
-  const canComplete =
-    canCall("completeWorksOrder") &&
-    (outstanding || (job.status === "complete" && hasLeftover(job)));
+  const canComplete = canCall("completeWorksOrder") && (outstanding || needsCloseOut(job));
   // Leftover costs are zero for staff without costs.view; they see no amount.
   const showCosts = can("costs.view");
   const wasteCost = job.leftovers
@@ -290,15 +288,15 @@ function JobDetail({ job }: { readonly job: WorksOrder }) {
           )}
         </div>
       )}
-      {job.status === "complete" && hasLeftover(job) && (
+      {needsCloseOut(job) && (
         <div
           role="status"
           className="bg-info-soft text-info-ink flex flex-wrap items-center gap-3 rounded-xl px-4 py-3 text-sm"
         >
           <PackageIcon className="size-4 shrink-0" />
           <span className="flex-1">
-            The job is complete with {formatInteger(job.onHandQty)} still on its pallets. Close it
-            out once the order has shipped: the line closes and the rest goes to waste or stock.
+            The order has everything it needs, with {formatInteger(job.leftoverQty)} still on the
+            job's pallets. Close the job out to send them to waste or stock.
           </span>
           {canComplete && (
             <Button size="sm" variant="outline" onClick={() => setCompleteOpen(true)}>

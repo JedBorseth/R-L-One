@@ -35,6 +35,7 @@ import { actorId } from "../shared/Actor.ts";
 import { decodeJsonRows, jsonRows } from "../shared/JsonRows.ts";
 import { References } from "../shared/References.ts";
 import { Sequences } from "../shared/Sequences.ts";
+import { nextDueOn } from "./deliveries.ts";
 import { OrderLineAmendments } from "./OrderLineAmendments.ts";
 import { type LinePricing, manualPrice, OrderPricing } from "./OrderPricing.ts";
 
@@ -44,6 +45,9 @@ import { type LinePricing, manualPrice, OrderPricing } from "./OrderPricing.ts";
  */
 const LINE_VALUE = `round(priced_value(l.quantity, l.price, l.price_unit_code), 2)`;
 
+/** When a line `l` is next due: an open line's next unshipped call-off, else its due date. */
+const NEXT_DUE = `(CASE WHEN l.status = 'open' THEN ${nextDueOn("l")} ELSE l.due_on END)`;
+
 const LINE_COLUMNS = `
   l.id, l.order_no AS "orderNo", l.line_no AS "lineNo", so.customer_code AS "customerCode",
   l.part_id AS "partId", p.part_no AS "partNo", s.spec_no AS "specNo",
@@ -51,6 +55,7 @@ const LINE_COLUMNS = `
   l.quantity::float8 AS quantity, l.price::float8 AS price,
   l.price_unit_code AS "priceUnitCode", l.cost_price::float8 AS "costPrice",
   ${LINE_VALUE}::float8 AS "lineValue", l.due_on::text AS "dueOn", l.plan_on::text AS "planOn",
+  ${NEXT_DUE}::text AS "nextDueOn",
   so.order_date::text AS "orderDate", l.customer_po AS "customerPo",
   l.delivery_ref AS "deliveryRef", l.despatched_qty::float8 AS "despatchedQty",
   (CASE WHEN l.status = 'open' THEN greatest(l.quantity - l.despatched_qty, 0) ELSE 0 END)::float8
@@ -388,7 +393,8 @@ export class SalesOrderRepo extends Context.Service<
                                           * greatest(l.quantity - l.despatched_qty, 0) / l.quantity
                                      ELSE 0 END)
                               FILTER (WHERE l.status = 'open'), 0)::float8 AS outstanding_value,
-                   (min(l.due_on) FILTER (WHERE l.status = 'open'))::text AS next_due_on
+                   (min(${sql.literal(NEXT_DUE)}) FILTER (WHERE l.status = 'open'))::text
+                     AS next_due_on
             FROM sales_order_lines l WHERE l.order_no = so.order_no
           ) t
           ORDER BY so.order_date DESC, so.order_no DESC
@@ -409,8 +415,12 @@ export class SalesOrderRepo extends Context.Service<
         if (input.outstandingOnly) {
           where.push(sql`l.status = 'open' AND l.quantity > l.despatched_qty`);
         }
-        if (input.dueFrom !== undefined) where.push(sql`l.due_on >= ${input.dueFrom}::date`);
-        if (input.dueTo !== undefined) where.push(sql`l.due_on <= ${input.dueTo}::date`);
+        if (input.dueFrom !== undefined) {
+          where.push(sql`${sql.literal(NEXT_DUE)} >= ${input.dueFrom}::date`);
+        }
+        if (input.dueTo !== undefined) {
+          where.push(sql`${sql.literal(NEXT_DUE)} <= ${input.dueTo}::date`);
+        }
         if (input.orderedFrom !== undefined) {
           where.push(sql`so.order_date >= ${input.orderedFrom}::date`);
         }
@@ -425,7 +435,7 @@ export class SalesOrderRepo extends Context.Service<
         return yield* sql`
           SELECT ${sql.literal(LINE_COLUMNS)} FROM ${sql.literal(LINE_FROM)}
           WHERE ${sql.and(where)}
-          ORDER BY l.due_on, l.order_no, l.line_no
+          ORDER BY "nextDueOn", l.order_no, l.line_no
           LIMIT ${listLimit(input.limit)} OFFSET ${input.offset ?? 0}
         `.pipe(Effect.flatMap(decodeLines), Effect.orDie);
       });
