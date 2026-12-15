@@ -223,13 +223,14 @@ function CheckboxField({
 
 function SubmitButton({
   children,
+  disabled,
   ...props
 }: { readonly children: ReactNode } & Omit<ComponentProps<typeof Button>, "type">) {
   const form = useFormContext();
   return (
     <form.Subscribe selector={(s) => [s.canSubmit, s.isSubmitting] as const}>
       {([canSubmit, isSubmitting]) => (
-        <Button type="submit" disabled={!canSubmit || isSubmitting} {...props}>
+        <Button type="submit" disabled={disabled || !canSubmit || isSubmitting} {...props}>
           {isSubmitting && <Loader2Icon className="animate-spin" />}
           {children}
         </Button>

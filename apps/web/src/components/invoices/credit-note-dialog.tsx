@@ -433,7 +433,10 @@ function CreditNoteBody({
         </Button>
         {!nothingLeft && (
           <form.AppForm>
-            <form.SubmitButton>Raise credit note</form.SubmitButton>
+            {/* Until what was already credited loads, the over-credit check can't run. */}
+            <form.SubmitButton disabled={credited === undefined}>
+              Raise credit note
+            </form.SubmitButton>
           </form.AppForm>
         )}
       </DialogFooter>

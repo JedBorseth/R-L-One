@@ -83,13 +83,25 @@ export const Route = createFileRoute("/api/test/sign-in")({
                 emailVerified: true,
               }),
             ));
-          await pool.query("DELETE FROM staff_disabled WHERE user_id = $1", [user.id]);
-          await pool.query("DELETE FROM staff_roles WHERE user_id = $1", [user.id]);
-          for (const role of roles) {
-            await pool.query("INSERT INTO staff_roles (user_id, role) VALUES ($1, $2)", [
-              user.id,
-              role,
-            ]);
+          // Parallel tests sign the same user in at once: set its roles in one transaction,
+          // one sign-in at a time per user, so they never collide on the same row.
+          const client = await pool.connect();
+          try {
+            await client.query("BEGIN");
+            await client.query("SELECT pg_advisory_xact_lock(hashtext($1))", [user.id]);
+            await client.query("DELETE FROM staff_disabled WHERE user_id = $1", [user.id]);
+            await client.query("DELETE FROM staff_roles WHERE user_id = $1", [user.id]);
+            await client.query(
+              `INSERT INTO staff_roles (user_id, role)
+               SELECT $1, unnest($2::text[]) ON CONFLICT DO NOTHING`,
+              [user.id, roles],
+            );
+            await client.query("COMMIT");
+          } catch (error) {
+            await client.query("ROLLBACK").catch(() => undefined);
+            throw error;
+          } finally {
+            client.release();
           }
           const { cookies } = await ctx.test.login({ userId: user.id });
 
