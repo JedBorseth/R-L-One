@@ -1392,7 +1392,7 @@ ordered again, but a few sheets short within the supplier's tolerance is normal 
 the job on the list for good. Deleting a receipt loses the record of what happened; refusing
 when stock has moved keeps the ledger true. RL One keeps no change history yet, so a lock on
 print would stop corrections without saying why; the send log tells the buyer whether the
-supplier has the latest version. Migration `20261224010000_purchasing_gaps.sql`;
+supplier has the latest version. Migration `20261224150000_purchasing_gaps.sql`;
 `BoardPurchasing`, `PurchasingRepo.cancelGoodsReceipt`, `cancelPurchaseOrder`, `recordSent`;
 `apps/web/src/routes/_staff/purchasing/$poNo_.print.tsx`.
 
