@@ -89,7 +89,7 @@ test("the command menu jumps to an order by its number", async ({ page, request 
     await expect(input).toBeVisible({ timeout: 1000 });
   }).toPass();
   await input.fill(String(orderNo));
-  await page.getByRole("option", { name: `Order ${orderNo}` }).click();
+  await page.getByRole("option", { name: `Order ${orderNo}`, exact: true }).click();
   await expect(page).toHaveURL(new RegExp(`/orders/${orderNo}$`));
   await expect(
     page.getByRole("heading", { level: 1, name: new RegExp(String(orderNo)) }),
