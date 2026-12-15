@@ -234,6 +234,13 @@ export const navSections: ReadonlyArray<NavSection> = [
         keywords: ["shopfloor"],
       },
       {
+        title: "Batch bookings",
+        to: "/bookings/batch",
+        requires: "production.book",
+        icon: ListChecksIcon,
+        keywords: ["book many", "multiple bookings"],
+      },
+      {
         title: "Dies",
         to: "/tooling/dies",
         requires: "production.view",

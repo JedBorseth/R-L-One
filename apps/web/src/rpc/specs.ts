@@ -113,3 +113,13 @@ export const classificationsAtom = RlOneClient.query("listReferenceCodes", {
   kind: "classification",
   limit: 500,
 });
+
+/** A spec's document list refetches on this key after one is added, changed or removed. */
+export const specDocumentsKey = "spec-documents";
+
+export const specDocumentsQuery = (specNo: string) =>
+  RlOneClient.query("listSpecDocuments", { specNo }, { reactivityKeys: [specDocumentsKey] });
+
+export const addSpecDocumentMutation = RlOneClient.mutation("addSpecDocument");
+export const updateSpecDocumentMutation = RlOneClient.mutation("updateSpecDocument");
+export const removeSpecDocumentMutation = RlOneClient.mutation("removeSpecDocument");

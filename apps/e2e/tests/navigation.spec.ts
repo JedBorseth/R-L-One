@@ -115,7 +115,7 @@ test("the sidebar reaches a screen", async ({ page }) => {
   await page.goto("/");
   await page
     .getByRole("navigation", { name: "Main" })
-    .getByRole("link", { name: "Bookings" })
+    .getByRole("link", { name: "Bookings", exact: true })
     .click();
   await expect(page).toHaveURL(/\/bookings$/);
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Production bookings");

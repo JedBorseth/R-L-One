@@ -522,6 +522,14 @@ card dragged back to the drawer is unplanned. Each machine also has a **crew for
 operators (the `operator` codes) chosen per Monday-to-Sunday week, compared with the
 machine's crew size, and copied from the week before.
 
+**What if** (`PCKt020c`) works the other way round from OrderlineBOX, where the board is a
+scratch copy until Update saves it: on RL One's board What if keeps the moves on the screen
+and shows the hours and flags they would give (`planWhatIf` applies them in a transaction and
+rolls it back), then Save moves applies all of them in one call (`applyPlanMoves`) or Discard
+drops them. **Arrears** lists the steps still to do planned before today and moves the ones
+ticked to one working day, at the end of its run order, pushing each job's later steps after,
+rather than re-planning the whole factory.
+
 Why: the due date is not a plan. Planners pull most jobs off the date OrderlineBOX sets
 ([02-production-planning.md](functional/02-production-planning.md) 3.2), so a date set
 automatically only hides which jobs nobody has planned yet. Saving one job at a time means two planners never overwrite each other's board, and the
@@ -947,7 +955,12 @@ Stop books the hours, the operator is picked each time and downtime must have a 
 - The clock is set against the plan: minutes left of the setup, or how many should be made by
   now at the route's run speed. It is a guide only and nothing is booked from it.
 - A timer is a server record, so a reloaded or swapped tablet shows the one running. One timer
-  runs on a machine at a time, and the database enforces it.
+  runs on a machine at a time, and the database enforces it, unless the steps are multi-op
+  (`WIPm003`): a step whose operation code is multi-op starts beside the machine's other
+  multi-op timers, and the tablet lists the jobs timed together and shows the one picked. A
+  step that is not multi-op waits for them, and one step is never timed twice. Each timer
+  still stops into its own job's booking, with its own hours: the time is not shared out
+  between the jobs run together.
 - Each timer becomes one ordinary booking when it stops: its time is the booking's setup, run
   or down hours (to a hundredth of an hour), and every booking rule applies. If the booking is
   refused the timer keeps running. A timer under about 18 seconds with no quantity books nothing.
@@ -1001,9 +1014,15 @@ customer `STOCK`.
   already in stock), or anything on a job with no route that has nothing booked or issued,
   needs a reason on the screen, which the receipt keeps. The server records it but does not
   refuse the stock, as OrderlineBOX does not.
-- A receipt is reversed, not amended: a reversal takes all of its stock back off the pallets
-  it made, and is refused once any of them has been despatched, moved, split, allocated,
-  adjusted or counted. The reversal is a receipt of the negative quantity, so the job's history
+- A receipt is **amended** to the quantity it should have been, with a reason
+  (`amendJobReceipt`), and the stock moves with it as in OrderlineBOX: a decrease comes off the
+  job's undespatched pallets in stock, first pallet on, and is refused when they no longer hold
+  it; an increase goes onto the job's last pallet in stock, or a new one. The amendment is kept
+  as its own row beside the receipt, so the history shows both, and an amended receipt is put
+  right by amending it again (to 0 for all of it).
+- An unamended receipt can also be reversed whole: a reversal takes all of its stock back off
+  the pallets it made, and is refused once any of them has been despatched, moved, split,
+  allocated, adjusted or counted. The reversal is a receipt of the negative quantity, so the job's history
   keeps both. A kit's receipt is not reversed (it used up its components); stock is put right
   on the stock screens. Reversing takes the permission to book production.
 - Jobs with goods made but not in stock, and finished jobs with nothing in stock, are listed
@@ -1018,7 +1037,9 @@ Why: the walk from quote to invoice (2026-12-15) found finished jobs dropping ou
 with their stock unbooked, 500 boxes booked to stock with nothing made, labels wrong on evenly
 split pallets, and no way to undo a receipt. Reversing whole receipts while their pallets are
 untouched keeps the stock and its ledger in step without moving stock that has since gone
-elsewhere. Migration `20261228134650_stock_receipt_reversal.sql`; `StockReceipts`,
+elsewhere; amending, as OrderlineBOX does, covers a miscount without taking the whole receipt
+back. Migrations `20261228134650_stock_receipt_reversal.sql`,
+`20270101060000_job_receipt_amendments.sql`; `StockReceipts`,
 `WorksOrderRepo.list` and `counts`; `apps/web/src/components/production`,
 `apps/web/src/components/floor/job-actions.tsx`.
 
@@ -1125,17 +1146,47 @@ drag-and-drop board (go-live questionnaire P12, 2026-12-14). `PlanSuggestions`.
 
 **RL One** stores each machine's smallest and largest sheet width (along the deckle) and length
 (along the chop), panel (a box's length and width panels) and chop (the sheet length it cuts or
-feeds), with its largest order quantity and least board per order, and works out the
-alternatives: active machines on the same planning resource or with the same operation code
-that the job fits. A job's sheet is its spec's stock sheet, else its blank times the number out
+feeds), with its largest order quantity and least board per order, and keeps up to five
+alternate machines in order, each with the sheet widths it takes, as `WIPm002a` does. Those
+that take the job's sheet width are offered first; after them come the alternatives worked
+out: active machines on the same planning resource or with the same operation code that the
+job fits. A step can be moved onto a kept alternate on the planning board. A job's sheet is its spec's stock sheet, else its blank times the number out
 plus trim. When it does not fit, the job's route warns and names the machines it fits, and
 adding a step or changing a step's machine says so and offers them; going ahead with the
 machine anyway is allowed. The planning board checks the sheet size. The sheet is not turned.
 
+A machine that is not a die cutter trims its deckle and chop trims off the sheet it feeds, so
+the sheet it needs is the job's blanks across times the blank plus the trims, when that is
+larger than the job's sheet; the check uses it. This changes only the check: the sheets
+ordered, their count (no overs) and the job's cost stay the spec's, costed on rl-erp's model.
+A job needs a tool for each cross score line and a knife between each pair of blanks across,
+plus two for the trims on a machine that trims the deckle; the machine's most tools and most
+knives are checked against those. Reverse tools are not checked: specs do not record reverse
+scores.
+
 Why: the owner wants a warning when a job's board does not fit a machine, with another machine
 suggested (go-live questionnaire P13, 2026-12-14); a derived list stays right as machines
-change. Migrations `20261220170000_working_week.sql`,
-`20261230060000_machine_limits_and_day_classes.sql`; `jobMisfits`.
+change, and the kept list says which machine the planners turn to first. Counting tools from
+the spec's scores and blanks across, rather than a count typed on each spec, keeps them in step
+with the spec. Migrations `20261220170000_working_week.sql`,
+`20261230060000_machine_limits_and_day_classes.sql`, `20270101060010_machine_alternates.sql`;
+`jobMisfits`, `sheetOnMachine`, `toolingNeeds`, `keptAlternates`.
+
+## Spec documents are links
+
+**OrderlineBOX** attaches documents to a spec (`PCKt001g`): artwork, drawings and the
+customer's instructions, each with notes and flags to remind staff of it on the job sheet and
+the acknowledgement.
+
+**RL One** keeps each document as a reference, a link to where it is kept (a web address,
+`file:` or a `\\server\share` path) and notes, with the same two reminder flags. It stores
+no file. The job sheet lists the documents marked "remind on job sheet" on one line under the
+notes, so the sheet still fits its page; the acknowledgement reminder is kept but not printed
+yet.
+
+Why: a link points at the copy staff already keep and change, rather than a second copy in
+RL One that goes stale; storing files would need storage, size limits and virus checks. Migration
+`20270101060030_spec_documents.sql`; `SpecDocumentRepo`, `JobSheetRepo`.
 
 ## Customers get status links, not portal logons
 

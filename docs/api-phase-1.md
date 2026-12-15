@@ -139,6 +139,7 @@ Old programs: `PCKt001` and its sub-screens (`a`, `d`, `dr`, `dcp`, `f`, `x`, `d
 | `listSpecEvents` | A spec's history of copies, moves, archiving and restoring. |
 | `setToolLocation` | Where a cutting die or print plate is kept, by its reference on the spec, in the tooling register; shown on every spec using it and printed on the job sheet. Any spec status. |
 | `listSpecSamples`, `createSpecSample`, `updateSpecSample`, `replySpecSample` | Sample requests (changed until the customer replies) and replies. |
+| `listSpecDocuments`, `addSpecDocument`, `updateSpecDocument`, `removeSpecDocument` | The spec's documents (`PCKt001g`): a reference, a link to where it is kept and notes; those marked "remind on job sheet" are listed on the job sheet. |
 | `listCustomerPrices`, `setCustomerPriceBands`, `listCustomerPriceHistory` | Per-customer price bands for a part, with a reasoned history. A list can name one of the customer's delivery addresses: a deliver-to price (`PCKt001dd`), which orders delivered there use before the default list. |
 
 ### Sales orders: `SalesOrderRpcs`
@@ -232,7 +233,9 @@ Old programs: `PCKt024`/`PCKt001ej`/`ejx`/`ejn`, `PCKt003`, `PCKt036`, `PCKt011`
 | `replanWorksOrder` | Re-plan a job's steps still to do from a start day, each on its machine's next working day. |
 | `machineSchedule` | Planned operations per machine and day with hours and capacity, each with its job's route and board (where it is, its stock and location, in stock or short) (works order plan, machine view, work-to list). |
 | `machineJobs` | One machine's outstanding operations planned on or before a day, arrears included, with loaded quantity, bookable flag, customer PO and reference (Bookings By Machine / Jobs By Machine). |
-| `moveOperation` | The planning board's drag and drop: an operation to a machine of the same planning resource or operation, a day and a place in that day's run order. |
+| `moveOperation` | The planning board's drag and drop: an operation to a machine of the same planning resource or operation (or one of its machine's kept alternates), a day and a place in that day's run order. |
+| `planWhatIf`, `applyPlanMoves` | What-if (`PCKt020c`): the board as it would be after a list of moves, worked out and rolled back; then save the same moves in one go. |
+| `planArrears`, `rescheduleArrears` | Arrears: operations still to do that were planned before a day; move them (all or some) to a working day, at the end of its run order. |
 | `unplanOperation`, `unplannedOperations` | Take an operation off the plan; list the operations nobody has planned (new jobs start there). |
 | `weekCrew`, `setMachineCrew`, `copyWeekCrew` | Which operators run which machine in a week; copy a week's crew to another. |
 | `planSuggestions`, `acceptPlanSuggestions` | Suggested days for unplanned operations, worked back from the due date less the planning buffer; plan one job or many on them. |
@@ -241,6 +244,8 @@ Old programs: `PCKt024`/`PCKt001ej`/`ejx`/`ejn`, `PCKt003`, `PCKt036`, `PCKt011`
 | `bookProduction` | Good and scrap quantity, time and operator against a machine operation; or, for hand work, the crew size and who leads it, with no hours. |
 | `bookToStock` | Receive finished stock from a job onto one or more pallets allocated to it, at the order line's cost, with a reason when it is more than the job made. |
 | `reverseJobReceipt` | Take a stock receipt back off its pallets while they are untouched. |
+| `amendJobReceipt` | Amend a stock receipt to the quantity it should have been, with a reason: the receipt and its job's stock move together (a decrease comes off the job's undespatched pallets). |
+| `bookProductionBatch` | Batch production bookings (`PCKt033`): up to 100 bookings in one call, each through `bookProduction`'s rules; each line is booked or refused with the reason. |
 | `correctBooking` | A correcting booking (bookings are never edited). |
 | `listBookings` | Bookings by machine, job or date (bookings by machine). |
 | `issueMaterial`, `reverseMaterialIssue` | Issue board from a pallet to a job, or return it. |
@@ -336,7 +341,7 @@ ordinary booking through `bookProduction`'s service, so the booking rules apply.
 
 | RPC | What |
 | --- | --- |
-| `floorMachine` | One machine's tablet: the timer running on it and its operations planned for today or earlier and still to do, in the planning board's run order. |
+| `floorMachine` | One machine's tablet: the timers running on it (several only for multi-op steps) and its operations planned for today or earlier and still to do, in the planning board's run order. |
 | `floorJob` | A job by its number (scanned from the job sheet) on that machine, planned or not. |
 | `startTimer` | Start setup, run or downtime (with an optional reason) on a job operation. One timer per machine; refused when the job could not be booked (board not issued, closed, with a supplier) and for kits and hand work, which are booked by crew. |
 | `stopTimer` | Stop it and book its hours; a run also takes good, scrap and a waste reason, and can finish the operation. Can start the next timer (setup to run, run to downtime and back) at the same moment. |
@@ -743,8 +748,9 @@ the functional specs, or depends on something Phase 1 lays down.
 
 **Production**
 
-- **Automatic scheduler** (finite capacity, backward scheduling, what-if, arrears). The planning
-  board (`moveOperation`, `machineSchedule`) covers manual planning by drag and drop.
+- **Automatic scheduler** (finite capacity, backward scheduling). The planning board
+  (`moveOperation`, `machineSchedule`) covers manual planning by drag and drop, with what-if
+  (`planWhatIf`, `applyPlanMoves`) and arrears rescheduling (`planArrears`, `rescheduleArrears`).
 - **Quality / NCR reports** (`PCKt035`), quality checkpoints, label printing.
 - **Board requirements and shortages** (`PCKe009`): the netting rules are unknown.
 

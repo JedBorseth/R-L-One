@@ -5,10 +5,15 @@ import { RouteOps } from "../estimating/RouteOps.ts";
 import { CustomerPriceRepo } from "./CustomerPriceRepo.ts";
 import { redactSample, redactSpec, redactSpecSummary } from "./redact.ts";
 import { SpecCostingRepo } from "./SpecCostingRepo.ts";
+import { SpecDocumentRepo } from "./SpecDocumentRepo.ts";
 import { SpecRepo } from "./SpecRepo.ts";
 
 /** Specs and customer prices. Requires `SqlClient`, `References` and `Sequences`. */
-export const SpecsLive = Layer.mergeAll(SpecRepo.layer, CustomerPriceRepo.layer).pipe(
+export const SpecsLive = Layer.mergeAll(
+  SpecRepo.layer,
+  CustomerPriceRepo.layer,
+  SpecDocumentRepo.layer,
+).pipe(
   Layer.provide(RouteOps.layer),
   // What a new spec takes from its style, and costing on the quote engine.
   (specs) => Layer.provideMerge(SpecCostingRepo.live, specs),
@@ -19,6 +24,7 @@ export const SpecHandlers = SpecRpcs.toLayer(
     const specs = yield* SpecRepo;
     const prices = yield* CustomerPriceRepo;
     const costing = yield* SpecCostingRepo;
+    const documents = yield* SpecDocumentRepo;
     /** Blanks the prices and costs the caller may not see. */
     const visible = <E, R>(spec: Effect.Effect<SpecDetail, E, R>) =>
       Effect.gen(function* () {
@@ -103,6 +109,10 @@ export const SpecHandlers = SpecRpcs.toLayer(
           const user = yield* CurrentUser;
           return rows.map((row) => redactSample(user, row));
         }),
+      listSpecDocuments: ({ specNo }) => documents.list(specNo),
+      addSpecDocument: (input) => documents.add(input),
+      updateSpecDocument: (input) => documents.update(input),
+      removeSpecDocument: ({ id }) => documents.remove(id),
       createSpecSample: (input) => specs.createSample(input),
       updateSpecSample: (input) => specs.updateSample(input),
       replySpecSample: (input) => specs.replySample(input),

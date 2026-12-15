@@ -281,7 +281,7 @@ export function OperationRoute({
                 >
                   <TriangleAlertIcon className="size-3.5 shrink-0" />
                   <span>
-                    {misfitSentence(op.machineCode, fit, misfits)}{" "}
+                    {misfitSentence(op.machineCode, fit, misfits, machine)}{" "}
                     {fitsOn.length > 0
                       ? `It fits ${fitsOn.join(", ")}.`
                       : "No other machine for this work takes it."}

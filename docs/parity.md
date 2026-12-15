@@ -12,12 +12,12 @@ staff screen), `e2e` (a browser test), `done` (browser-tested with no gaps left)
 | | Programs | Share of in scope |
 | --- | ---: | ---: |
 | In scope (not `wont-build`) | 158 of 192 | |
-| Has an API | 151 | 96% |
-| Has a screen | 151 | 96% |
-| Browser-tested | 151 | 96% |
-| Done | 105 | 66% |
+| Has an API | 152 | 96% |
+| Has a screen | 152 | 96% |
+| Browser-tested | 152 | 96% |
+| Done | 107 | 68% |
 
-Plans: `phase-1` 149, `later` 9, `open` 0, `wont-build` 34.
+Plans: `phase-1` 150, `later` 8, `open` 0, `wont-build` 34.
 
 ## sales
 
@@ -53,7 +53,7 @@ Plans: `phase-1` 149, `later` 9, `open` 0, `wont-build` 34.
 | `PCKm014` | Flutes | `phase-1` | `done` | 2 |  |
 | `PCKm001` | Material Prices | `phase-1` | `done` | 7 |  |
 | `PCKm011` | Adjust Material Prices | `phase-1` | `done` | 4 |  |
-| `PCKt001` | Specifications / Archived Specifications | `phase-1` | `e2e` | 34 | Ordering a bought-in spec does not raise its supplier PO (40xxx) in the same transaction, as PCKt001ebp does.; Deliver-to prices have no margin, allowance, recost and approve step (`PCKt015a` from `PCKt001dd`); they are set like customer price bands, with a reason in the history. |
+| `PCKt001` | Specifications / Archived Specifications | `phase-1` | `e2e` | 38 | Ordering a bought-in spec does not raise its supplier PO (40xxx) in the same transaction, as PCKt001ebp does.; Deliver-to prices have no margin, allowance, recost and approve step (`PCKt015a` from `PCKt001dd`); they are set like customer price bands, with a reason in the history.; A document marked "remind on acknowledgement" (`PCKt001g`) is kept but not printed on the order acknowledgement. |
 | `PCKe006` | Specifications By Customer | `phase-1` | `done` | 1 |  |
 | `PCKe027` | Search Specifications By Size | `phase-1` | `done` | 1 |  |
 | `PCKe021` | Forme List | `phase-1` | `done` | 5 |  |
@@ -78,8 +78,8 @@ Plans: `phase-1` 149, `later` 9, `open` 0, `wont-build` 34.
 | Program | Menu label | Plan | Level | RPCs | Gaps / why |
 | --- | --- | --- | --- | ---: | --- |
 | `WIPm001` | Cost Centres | `phase-1` | `done` | 3 |  |
-| `WIPm002` | Machines / Maintain Machines | `phase-1` | `e2e` | 7 | Alternate machines are worked out (active machines on the same planning resource or with the same operation code that the job fits), not kept as a list of up to 5 per machine with board widths (WIPm002a).; The non-die-cut trims (`deckletrim`, `choptrim`) are stored but do not change the sheet a job needs on the machine.; Tooling limits `maxtools`, `maxknives` and `maxrevtools` are stored but not checked: specs do not count the tools, knives or reverse tools a job needs. |
-| `WIPm003` | Operation Codes | `phase-1` | `e2e` | 7 | The multi-op flag is kept but not acted on: a machine still runs one shop-floor timer at a time, whatever the operation, so several jobs run together are timed one after another or booked by hand.; The password-required flag (`passwordreq`) is not kept: RL One has no screen passwords (docs/orderline-departures.md, "Fixed roles, not security groups"). |
+| `WIPm002` | Machines / Maintain Machines | `phase-1` | `e2e` | 7 | Reverse tools (`maxrevtools`) are stored but not checked: specs do not record reverse scores, so a job's reverse tools cannot be counted. |
+| `WIPm003` | Operation Codes | `phase-1` | `e2e` | 8 | The password-required flag (`passwordreq`) is not kept: RL One has no screen passwords (docs/orderline-departures.md, "Fixed roles, not security groups"). |
 | `WIPm007` | Outside Process Spec's | `phase-1` | `done` | 8 |  |
 | `WIPm016` | Production Calendar / Maintain Prod Calendar | `phase-1` | `done` | 11 |  |
 | `WIPm019` | Operators / Maintain Operators | `phase-1` | `done` | 7 |  |
@@ -89,14 +89,14 @@ Plans: `phase-1` 149, `later` 9, `open` 0, `wont-build` 34.
 | `PCKe026` | Production Plan / Production Planning | `phase-1` | `done` | 3 |  |
 | `PCKe012` | Works Order Plan | `phase-1` | `done` | 1 |  |
 | `PCKt020x` | Works Order Plan by MC / Machine View | `phase-1` | `done` | 1 |  |
-| `PCKt024` | Job Status | `phase-1` | `e2e` | 27 | The job sheet prints from the browser; no PDF is stored with the job, and documents attached to the spec (`PCKt001g` "remind on job sheet") are not listed on it.; A second component's blank (`dimwidth2`/`nodecal2`, kept on the spec) is not printed on the job sheet nor counted in the job's sheets, Board to order or the stock screen's board demand: only the first component's blanks, times its quantity, are. |
+| `PCKt024` | Job Status | `phase-1` | `e2e` | 27 | The job sheet prints from the browser; no PDF is stored with the job.; A second component's blank (`dimwidth2`/`nodecal2`, kept on the spec) is not printed on the job sheet nor counted in the job's sheets, Board to order or the stock screen's board demand: only the first component's blanks, times its quantity, are. |
 | `PCKt037` | Shopfloor Data Collection | `phase-1` | `done` | 13 |  |
 | `PCKt011` | Issue Material | `phase-1` | `e2e` | 3 | Issued material does not cost the job: a substitute board is issued at its own pallet cost, but the job's finished stock is still valued at the order line's cost price (or the component job's unit cost). |
-| `PCKt003` | Production Bookings | `phase-1` | `e2e` | 5 | Booking is not refused when the job sheet is not printed ("WORKS DOCUMENTS HAVE NOT BEEN PRINTED") or the operation is not loaded ("OPERATION IS NOT LOADED").; A stock receipt is reversed whole, not amended, and only while its pallets are untouched; otherwise finished stock is put right with adjustStock (OrderlineBOX's amend of a BTS booking moves the booking and the stock together). |
+| `PCKt003` | Production Bookings | `phase-1` | `e2e` | 7 | Booking is not refused when the job sheet is not printed ("WORKS DOCUMENTS HAVE NOT BEEN PRINTED") or the operation is not loaded ("OPERATION IS NOT LOADED"). |
 | `PCKt036` | Bookings By Machine / Jobs By Machine | `phase-1` | `done` | 4 |  |
-| `PCKt033` | Batch Production Bookings | `later` | `none` | 0 | Batch entry of production bookings; Phase 1 books one operation at a time with bookProduction, and the shop-floor tablets (PCKt037) book each timer as it stops, which leaves less to enter in a batch. |
+| `PCKt033` | Batch Production Bookings | `phase-1` | `done` | 3 |  |
 | `PCKt035` | Quality Reporting | `wont-build` | `none` | 0 | RL Packaging does no formal quality checks (go-live questionnaire P6, 2026-12-14). |
-| `PCKt020` | Works Order Plan | `phase-1` | `e2e` | 14 | What-if recalculation without saving and arrears rescheduling (`PCKt020c`) are not supported (left for later). |
+| `PCKt020` | Works Order Plan | `phase-1` | `done` | 18 |  |
 | `PCKp007` | Pallet Labels | `phase-1` | `e2e` | 1 | One label layout (RL Packaging's own); the customer-specific formats (Macfarlane, Lightning, KAB Seating, Decoma) are not built. |
 
 ## purchasing

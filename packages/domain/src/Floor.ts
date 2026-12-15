@@ -22,7 +22,8 @@ import { ProductionBooking, WorksOrderStatus } from "./Production.ts";
  * setup, run and downtime timers (go-live questionnaire P2, P3, X3).
  *
  * A timer is a server record, so any tablet opened on the machine shows the one running. One
- * runs on a machine at a time. Stopping it makes an ordinary production booking: its hours
+ * runs on a machine at a time, except that operations whose code is flagged multi-op (WIPm003)
+ * are timed together: several run at once while every one of them is multi-op. Stopping it makes an ordinary production booking: its hours
  * go to setup, run or down hours, and stopping a run also takes the good and scrap
  * quantities. Every booking rule applies (docs/orderline-departures.md, "Booking rules" and
  * "Shop-floor timers").
@@ -65,6 +66,8 @@ export class ProductionTimer extends Schema.Class<ProductionTimer>("ProductionTi
   /** The booking it became when it stopped; null if it was discarded or too short to book. */
   bookingId: Schema.NullOr(RowId),
   discarded: Schema.Boolean,
+  /** Its operation is multi-op (WIPm003): other multi-op timers can run beside it. */
+  multiOp: Schema.Boolean,
 }) {}
 
 /** A job operation as the machine's tablet shows it. */
@@ -108,6 +111,11 @@ export class FloorJob extends Schema.Class<FloorJob>("FloorJob")({
   handWork: Schema.Boolean,
   /** The step's operation code says its time is entered by hand (WIPm003): never timed. */
   manualTime: Schema.Boolean,
+  /**
+   * The step's operation code is multi-op (WIPm003): it can be timed while other multi-op
+   * steps are timed on the machine.
+   */
+  multiOp: Schema.Boolean,
   /** The job's board, its stock and where it is; null when its spec names no board. */
   board: Schema.optionalKey(Schema.NullOr(JobBoard)),
 }) {}
@@ -117,10 +125,14 @@ export class FloorMachine extends Schema.Class<FloorMachine>("FloorMachine")({
   machineCode: Schema.String,
   machineDescription: Schema.String,
   today: IsoDate,
-  /** The timer running on the machine. */
+  /** The timer running on the machine; the one started first when several run. */
   timer: Schema.NullOr(ProductionTimer),
   /** The job it is timing, planned today or not. */
   timedJob: Schema.NullOr(FloorJob),
+  /** Every timer running on the machine, oldest first: more than one only on multi-op steps. */
+  timers: Schema.Array(ProductionTimer),
+  /** The jobs they are timing, in the same order. */
+  timedJobs: Schema.Array(FloorJob),
   /**
    * Operations still to do that are planned for today or an earlier day, in the planning
    * board's order: day, then run order.

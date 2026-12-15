@@ -158,6 +158,10 @@ export class JobReceipt extends Schema.Class<JobReceipt>("JobReceipt")({
   reversalOf: Schema.NullOr(RowId),
   /** A receipt someone has since reversed. */
   reversed: Schema.Boolean,
+  /** Set on an amendment (the change in quantity): the receipt it amends. */
+  amendsId: Schema.NullOr(RowId),
+  /** The receipt's quantity with its amendments; an amendment's own change on an amendment. */
+  netQuantity: Schema.Number,
   idempotencyKey: Schema.NullOr(Schema.String),
   createdAt: Schema.Date,
 }) {}
@@ -284,6 +288,16 @@ export class WorksOrder extends Schema.Class<WorksOrder>("WorksOrder")({
   panelWidth16ths: Schema.NullOr(Schema.Int),
   /** Blanks on a sheet: number out across the deckle times along the chop (1 without a spec). */
   numberUp: PositiveInt,
+  /**
+   * The blanks laid out on the sheet without trim (blank times number out), sixteenths, for a
+   * machine's non-die-cut trim; null when the spec has no blank.
+   */
+  blanksWidth16ths: Schema.NullOr(Schema.Int),
+  blanksLength16ths: Schema.NullOr(Schema.Int),
+  /** Blanks across the deckle (1 without a spec), for the knives a machine sets. */
+  numberOutDeckle: PositiveInt,
+  /** Cross (slotter) score lines on the blank, for the tools a machine sets; 0 when none. */
+  crossScoreLines: NonNegativeInt,
   jobNotes: Schema.String,
   specialRequirements: Schema.String,
   operations: Schema.Array(JobOperation),
@@ -428,6 +442,13 @@ export class JobSheetSupplierOrder extends Schema.Class<JobSheetSupplierOrder>(
   description: Schema.String,
 }) {}
 
+/** A document attached to the job's spec that the job sheet reminds staff of (PCKt001g). */
+export class JobSheetDocument extends Schema.Class<JobSheetDocument>("JobSheetDocument")({
+  reference: Schema.String,
+  url: Schema.String,
+  notes: Schema.String,
+}) {}
+
 /** Everything the job sheet prints for one works order. */
 export class JobSheet extends Schema.Class<JobSheet>("JobSheet")({
   woNo: Schema.Int,
@@ -533,6 +554,8 @@ export class JobSheet extends Schema.Class<JobSheet>("JobSheet")({
   specialRequirements: Schema.String,
   /** Finished pallets the job has made so far (for pallet labels). */
   pallets: Schema.Array(WorksOrderPallet),
+  /** Documents attached to the spec marked "remind on job sheet" (PCKt001g), oldest first. */
+  documents: Schema.Array(JobSheetDocument),
 }) {}
 
 /**
@@ -768,6 +791,13 @@ export class MachineSchedule extends Schema.Class<MachineSchedule>("MachineSched
   days: Schema.Array(MachineDayLoad),
 }) {}
 
+/** The plan as it would be after some moves, none of them saved (OrderlineBOX's What If). */
+export class PlanWhatIf extends Schema.Class<PlanWhatIf>("PlanWhatIf")({
+  schedule: MachineSchedule,
+  /** The drawer as it would be. */
+  unplanned: Schema.Array(UnplannedOperation),
+}) {}
+
 // ---------------------------------------------------------------------------------------
 // Inputs
 
@@ -903,7 +933,8 @@ export const MoveOperationInput = Schema.Struct({
   operationId: RowId,
   /**
    * The machine to run it on; omit to keep its machine. Another machine must share the
-   * operation's planning resource or operation code, and the operation must have no
+   * operation's planning resource or operation code, or be one of the current machine's kept
+   * alternates (WIPm002a), and the operation must have no
    * bookings; it then takes that machine's setup, speed and crew.
    */
   machineCode: Schema.optionalKey(JobMachineCode),
@@ -998,6 +1029,87 @@ export const ReverseJobReceiptInput = Schema.Struct({
   reason: Schema.NonEmptyString,
 });
 export type ReverseJobReceiptInput = typeof ReverseJobReceiptInput.Type;
+
+export const AmendJobReceiptInput = Schema.Struct({
+  receiptId: RowId,
+  /**
+   * The quantity the receipt should have put into stock. Less takes the difference back off
+   * its pallets, from the first pallet on; more adds it to its last pallet still in stock (a
+   * new pallet when none is). 0 takes all its stock back.
+   */
+  quantity: NonNegative,
+  /** Why it is amended. */
+  reason: Schema.NonEmptyString,
+});
+export type AmendJobReceiptInput = typeof AmendJobReceiptInput.Type;
+
+/** At most this many lines in one batch of production bookings. */
+export const MAX_BATCH_BOOKINGS = 100;
+
+export const BookProductionBatchInput = Schema.Struct({
+  /** Booked in order, each with the rules `bookProduction` applies to one. */
+  bookings: Schema.NonEmptyArray(BookProductionInput).pipe(
+    Schema.check(Schema.isMaxLength(MAX_BATCH_BOOKINGS)),
+  ),
+});
+export type BookProductionBatchInput = typeof BookProductionBatchInput.Type;
+
+/** One line of a batch: its booking, or why it was refused (the other lines still book). */
+export class BatchBookingResult extends Schema.Class<BatchBookingResult>("BatchBookingResult")({
+  /** The line's place in the batch, from 0. */
+  index: NonNegativeInt,
+  operationId: RowId,
+  booking: Schema.NullOr(ProductionBooking),
+  /** Null when it booked. */
+  error: Schema.NullOr(Schema.String),
+}) {}
+
+/** One change to the plan, as the planning board's drag and drop makes it. */
+export const PlanMove = Schema.Struct({
+  operationId: RowId,
+  /** As `moveOperation`: another machine on its planning resource or for its operation. */
+  machineCode: Schema.optionalKey(JobMachineCode),
+  /** Null takes it off the plan, back to the drawer. */
+  plannedOn: Schema.NullOr(IsoDate),
+  /** Place in the day's run order, 0 = first; omit for last. */
+  position: Schema.optionalKey(NonNegativeInt),
+});
+export type PlanMove = typeof PlanMove.Type;
+
+/** At most this many moves in one what-if. */
+export const MAX_PLAN_MOVES = 200;
+
+export const PlanWhatIfInput = Schema.Struct({
+  from: IsoDate,
+  /** At most 92 days after `from`. */
+  to: IsoDate,
+  /** Applied in order, each as the board would save it, then all thrown away. */
+  moves: Schema.Array(PlanMove).pipe(Schema.check(Schema.isMaxLength(MAX_PLAN_MOVES))),
+});
+export type PlanWhatIfInput = typeof PlanWhatIfInput.Type;
+
+export const ApplyPlanMovesInput = Schema.Struct({
+  moves: Schema.NonEmptyArray(PlanMove).pipe(Schema.check(Schema.isMaxLength(MAX_PLAN_MOVES))),
+});
+export type ApplyPlanMovesInput = typeof ApplyPlanMovesInput.Type;
+
+export const PlanArrearsInput = Schema.Struct({
+  /** Operations still to do planned before this day (the plan date). */
+  before: IsoDate,
+});
+export type PlanArrearsInput = typeof PlanArrearsInput.Type;
+
+export const RescheduleArrearsInput = Schema.Struct({
+  before: IsoDate,
+  /**
+   * The day to move them to, on or after `before`: kept on each machine that works then, else
+   * its next normal working day. Each job's later steps follow as `planOperation` pushes them.
+   */
+  to: IsoDate,
+  /** Only these of the arrears; omit for every one. */
+  operationIds: Schema.optionalKey(Schema.NonEmptyArray(RowId)),
+});
+export type RescheduleArrearsInput = typeof RescheduleArrearsInput.Type;
 
 export const CorrectBookingInput = Schema.Struct({
   bookingId: RowId,
@@ -1192,6 +1304,35 @@ export class ProductionRpcs extends RpcGroup.make(
     success: Schema.Array(JobOperation),
     error: Schema.Union([NotFound, InvalidState, ValidationFailed]),
   }),
+  /**
+   * What the plan would be after `moves` (drag and drop, or back to the drawer), with hours and
+   * flags worked out as if saved; nothing is saved.
+   */
+  Rpc.make("planWhatIf", {
+    payload: PlanWhatIfInput,
+    success: PlanWhatIf,
+    error: Schema.Union([NotFound, InvalidState, ValidationFailed]),
+  }),
+  /** Save a what-if's moves, all or none. Returns how many were applied. */
+  Rpc.make("applyPlanMoves", {
+    payload: ApplyPlanMovesInput,
+    success: Schema.Int,
+    error: Schema.Union([NotFound, InvalidState, ValidationFailed]),
+  }),
+  /**
+   * Arrears (OrderlineBOX PCKt020c): in-house operations of open jobs still to do that are
+   * planned before `before`, in plan order.
+   */
+  Rpc.make("planArrears", {
+    payload: PlanArrearsInput,
+    success: Schema.Array(ScheduledOperation),
+  }),
+  /** Move the arrears (or some of them) to one day. Returns them as planned now. */
+  Rpc.make("rescheduleArrears", {
+    payload: RescheduleArrearsInput,
+    success: Schema.Array(ScheduledOperation),
+    error: ValidationFailed,
+  }),
   /** Take an operation off the plan, back to the board's drawer. */
   Rpc.make("unplanOperation", {
     payload: { operationId: RowId },
@@ -1261,6 +1402,15 @@ export class ProductionRpcs extends RpcGroup.make(
     success: ProductionBooking,
     error: Schema.Union([NotFound, InvalidState, ValidationFailed, UnknownReference]),
   }),
+  /**
+   * Batch production bookings (OrderlineBOX PCKt033): many bookings at once, any job and
+   * machine, each booked on its own with every rule `bookProduction` applies. A line refused
+   * says why and does not stop the others.
+   */
+  Rpc.make("bookProductionBatch", {
+    payload: BookProductionBatchInput,
+    success: Schema.Array(BatchBookingResult),
+  }),
   Rpc.make("correctBooking", {
     payload: CorrectBookingInput,
     success: ProductionBooking,
@@ -1288,6 +1438,16 @@ export class ProductionRpcs extends RpcGroup.make(
     payload: ReverseJobReceiptInput,
     success: JobReceipt,
     error: Schema.Union([NotFound, InvalidState]),
+  }),
+  /**
+   * Change what a receipt put into stock, moving its stock with it: refused on a reversal, an
+   * amendment, a reversed receipt and a kit's receipt, and when its pallets no longer hold the
+   * stock to take back. Returns the amendment.
+   */
+  Rpc.make("amendJobReceipt", {
+    payload: AmendJobReceiptInput,
+    success: JobReceipt,
+    error: Schema.Union([NotFound, InvalidState, ValidationFailed]),
   }),
   Rpc.make("issueMaterial", {
     payload: IssueMaterialInput,

@@ -1,11 +1,11 @@
 import { useAtomSet, useAtomValue } from "@effect/atom-react";
-import { type Machine, MachineCapability } from "@rl-one/domain";
+import { MAX_MACHINE_ALTERNATES, type Machine, MachineCapability } from "@rl-one/domain";
 import { frac, parseInches } from "@rl-one/domain/quoting";
 import { Link, useNavigate } from "@tanstack/react-router";
 import * as Exit from "effect/Exit";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Schema from "effect/Schema";
-import { AlertCircleIcon } from "lucide-react";
+import { AlertCircleIcon, PlusIcon, XIcon } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { useDirtyDialog } from "@/components/confirm";
@@ -22,7 +22,15 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { FieldLegend, FieldSet } from "@/components/ui/field";
+import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { useAccess } from "@/lib/access";
 import { describeExit } from "@/lib/errors";
 import { label } from "@/lib/format";
@@ -133,6 +141,13 @@ const MachineForm = Schema.Struct({
   maxReverseTools: optionalWhole,
   minBoardFt2: optionalNumber,
   maxOrderQty: optionalWhole,
+  alternates: Schema.Array(
+    Schema.Struct({
+      machineCode: Schema.String.check(Schema.isNonEmpty({ message: "Pick a machine" })),
+      minWidth: sheetLimit,
+      maxWidth: sheetLimit,
+    }),
+  ),
   applyStandards: Schema.Boolean,
   capabilities: Schema.Array(MachineCapability),
   planning: Schema.String,
@@ -178,6 +193,8 @@ interface MachineValues {
   maxReverseTools: string;
   minBoardFt2: string;
   maxOrderQty: string;
+  /** Kept alternates (WIPm002a), in order; widths in inches as typed, blank = no limit. */
+  alternates: ReadonlyArray<AlternateValues>;
   /** After saving, carry the standards to spec routes and open jobs (`applyMachineStandards`). */
   applyStandards: boolean;
   capabilities: ReadonlyArray<MachineCapability>;
@@ -185,6 +202,12 @@ interface MachineValues {
   planning: string;
   planningSeq: number | undefined;
   active: boolean;
+}
+
+interface AlternateValues {
+  machineCode: string;
+  minWidth: string;
+  maxWidth: string;
 }
 
 /** A new machine starts with the same values the database gives one. */
@@ -221,6 +244,7 @@ const newMachine: MachineValues = {
   maxReverseTools: "",
   minBoardFt2: "",
   maxOrderQty: "",
+  alternates: [],
   applyStandards: false,
   capabilities: [],
   planning: NONE,
@@ -262,6 +286,11 @@ const valuesOf = (m: Machine): MachineValues => ({
   maxReverseTools: textOf(m.maxReverseTools),
   minBoardFt2: textOf(m.minBoardFt2),
   maxOrderQty: textOf(m.maxOrderQty),
+  alternates: m.alternates.map((a) => ({
+    machineCode: a.machineCode,
+    minWidth: inchesText(a.minSheetWidth16ths),
+    maxWidth: inchesText(a.maxSheetWidth16ths),
+  })),
   applyStandards: false,
   capabilities: [...m.capabilities],
   planning: m.isPlanningResource ? OWN_LINE : (m.planningResourceCode ?? NONE),
@@ -311,6 +340,11 @@ const settingsOf = (v: MachineValues, seeCosts: boolean) => ({
   minBoardFt2: blankOr(v.minBoardFt2),
   maxOrderQty:
     v.maxOrderQty.trim() === "" || Number(v.maxOrderQty) <= 0 ? null : Number(v.maxOrderQty),
+  alternates: v.alternates.map((a) => ({
+    machineCode: a.machineCode,
+    minSheetWidth16ths: toSixteenths(a.minWidth) ?? null,
+    maxSheetWidth16ths: toSixteenths(a.maxWidth) ?? null,
+  })),
   capabilities: v.capabilities,
   isPlanningResource: v.planning === OWN_LINE,
   planningResourceCode: v.planning === OWN_LINE || v.planning === NONE ? null : v.planning,
@@ -587,7 +621,8 @@ function MachineFormBody({
           </div>
           <p className="text-muted-foreground text-xs">
             Panels are a box's length and width panels; the chop is the sheet length it cuts or
-            feeds. Trims are what a machine that does not die-cut takes off the sheet.
+            feeds. Trims are what a machine that does not die-cut takes off the sheet: a job needs
+            its blanks plus the trim on it, and its limits are checked against that sheet.
           </p>
         </FieldSet>
 
@@ -644,8 +679,109 @@ function MachineFormBody({
               {(f) => <f.TextField label="Most reverse tools" autoComplete="off" />}
             </form.AppField>
           </div>
-          <p className="text-muted-foreground text-xs">Blank is no limit.</p>
+          <p className="text-muted-foreground text-xs">
+            Blank is no limit. A job needs a scoring tool for each cross score line, and a knife for
+            each slit across the deckle (between its blanks, and both edges when the machine trims);
+            its route warns when it needs more. Reverse tools are kept, not checked: items do not
+            record reverse scores.
+          </p>
         </FieldSet>
+
+        <form.Field name="alternates">
+          {(field) => {
+            const rows = field.state.value;
+            const set = (next: ReadonlyArray<AlternateValues>) => field.handleChange(next);
+            const choices = machines.filter((m) => m.code !== initial.code);
+            return (
+              <FieldSet>
+                <FieldLegend>Alternate machines</FieldLegend>
+                <p className="text-muted-foreground -mt-1 text-xs">
+                  Up to {MAX_MACHINE_ALTERNATES}, in order, for jobs whose sheet width is within the
+                  range (inches; blank is no limit). They are offered first when a job does not fit
+                  this machine, then the machines on its planning line or for its operation.
+                </p>
+                {rows.length > 0 && (
+                  <ul className="grid gap-2" aria-label="Alternate machines">
+                    {rows.map((row, i) => (
+                      <li
+                        key={i}
+                        className="grid grid-cols-[1fr_7rem_7rem_auto] items-center gap-2"
+                      >
+                        <Select
+                          value={row.machineCode}
+                          onValueChange={(machineCode) =>
+                            set(rows.map((r, j) => (j === i ? { ...r, machineCode } : r)))
+                          }
+                        >
+                          <SelectTrigger
+                            className="w-full"
+                            aria-label={`Alternate ${i + 1} machine`}
+                          >
+                            <SelectValue placeholder="Machine" />
+                          </SelectTrigger>
+                          <SelectContent>
+                            {choices.map((m) => (
+                              <SelectItem key={m.code} value={m.code}>
+                                {m.description ? `${m.code} · ${m.description}` : m.code}
+                              </SelectItem>
+                            ))}
+                          </SelectContent>
+                        </Select>
+                        <Input
+                          aria-label={`Alternate ${i + 1} width from`}
+                          placeholder="Width from"
+                          autoComplete="off"
+                          value={row.minWidth}
+                          onChange={(e) =>
+                            set(
+                              rows.map((r, j) =>
+                                j === i ? { ...r, minWidth: e.target.value } : r,
+                              ),
+                            )
+                          }
+                        />
+                        <Input
+                          aria-label={`Alternate ${i + 1} width to`}
+                          placeholder="Width to"
+                          autoComplete="off"
+                          value={row.maxWidth}
+                          onChange={(e) =>
+                            set(
+                              rows.map((r, j) =>
+                                j === i ? { ...r, maxWidth: e.target.value } : r,
+                              ),
+                            )
+                          }
+                        />
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="icon"
+                          aria-label={`Remove alternate ${i + 1}`}
+                          onClick={() => set(rows.filter((_, j) => j !== i))}
+                        >
+                          <XIcon />
+                        </Button>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+                <div>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    disabled={rows.length >= MAX_MACHINE_ALTERNATES}
+                    onClick={() => set([...rows, { machineCode: "", minWidth: "", maxWidth: "" }])}
+                  >
+                    <PlusIcon />
+                    Add alternate
+                  </Button>
+                </div>
+              </FieldSet>
+            );
+          }}
+        </form.Field>
 
         <form.Field name="capabilities">
           {(field) => (

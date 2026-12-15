@@ -12,7 +12,7 @@ import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 import { JOB_BOARD_JSON } from "../production/jobBoardSql.ts";
-import { MANUAL_TIME } from "../production/operationFlags.ts";
+import { MANUAL_TIME, MULTI_OP } from "../production/operationFlags.ts";
 import { IN_HOUSE, WHOLE_ITEM_PO } from "../production/outworkSql.ts";
 import {
   BOARD_ISSUED,
@@ -63,6 +63,7 @@ const FLOOR_JOB_COLUMNS = `
   EXISTS (SELECT 1 FROM kit_job_components k WHERE k.kit_wo_no = w.wo_no) AS "kitJob",
   ${HAND_WORK} AS "handWork",
   ${MANUAL_TIME()} AS "manualTime",
+  ${MULTI_OP()} AS "multiOp",
   ${JOB_BOARD_JSON} AS board`;
 
 /** What the shop floor reads: a machine's jobs for the day and the days after, a scanned job, and the timers. */
@@ -78,8 +79,8 @@ export class FloorRepo extends Context.Service<
     readonly timer: (id: number) => Effect.Effect<ProductionTimer, NotFound>;
     /** Every timer running, oldest first. */
     readonly running: Effect.Effect<ReadonlyArray<ProductionTimer>>;
-    /** The timer running on one machine. */
-    readonly runningOn: (machineCode: string) => Effect.Effect<ProductionTimer | null>;
+    /** The timers running on one machine, oldest first. */
+    readonly runningOn: (machineCode: string) => Effect.Effect<ReadonlyArray<ProductionTimer>>;
   }
 >()("rl-one/floor/FloorRepo") {
   static readonly layer = Layer.effect(
@@ -99,7 +100,7 @@ export class FloorRepo extends Context.Service<
                  t.started_at AS "startedAt", t.stopped_at AS "stoppedAt",
                  greatest(extract(epoch FROM coalesce(t.stopped_at, clock_timestamp())
                                              - t.started_at), 0)::float8 AS "elapsedSeconds",
-                 t.booking_id AS "bookingId", t.discarded
+                 t.booking_id AS "bookingId", t.discarded, t.multi_op AS "multiOp"
           FROM production_timers t
           JOIN machines m ON m.code = t.machine_code
           JOIN job_operations o ON o.id = t.job_operation_id
@@ -133,25 +134,21 @@ export class FloorRepo extends Context.Service<
         return machine;
       });
 
-      const runningOn = Effect.fn("FloorRepo.runningOn")(function* (machineCode: string) {
-        const rows = yield* timers(
-          sql.and([sql`t.stopped_at IS NULL`, sql`t.machine_code = ${machineCode}`]),
-        );
-        return rows[0] ?? null;
-      });
+      const runningOn = (machineCode: string) =>
+        timers(sql.and([sql`t.stopped_at IS NULL`, sql`t.machine_code = ${machineCode}`]));
 
       const machine = Effect.fn("FloorRepo.machine")(function* (code: string) {
         const today = businessDate();
-        // One round of queries: the timed job is found by the running timer's operation
-        // (a machine runs at most one timer), not by waiting for the timer first.
-        const [found, timer, timed, planned] = yield* Effect.all(
+        // One round of queries: the timed jobs are found by the running timers' operations,
+        // not by waiting for the timers first.
+        const [found, running, timed, planned] = yield* Effect.all(
           [
             findMachine(code),
             runningOn(code),
             jobs(
               sql.and([
-                sql`o.id = (SELECT job_operation_id FROM production_timers
-                            WHERE machine_code = ${code} AND stopped_at IS NULL)`,
+                sql`o.id IN (SELECT job_operation_id FROM production_timers
+                             WHERE machine_code = ${code} AND stopped_at IS NULL)`,
               ]),
             ),
             jobs(
@@ -166,12 +163,18 @@ export class FloorRepo extends Context.Service<
           ],
           { concurrency: "unbounded" },
         );
+        const timedJobs = running.flatMap((t) =>
+          timed.filter((j) => j.operationId === t.operationId),
+        );
+        const timer = running[0] ?? null;
         return new FloorMachine({
           machineCode: found.code,
           machineDescription: found.description,
           today,
           timer,
-          timedJob: timer === null ? null : (timed[0] ?? null),
+          timedJob: timer === null ? null : (timedJobs[0] ?? null),
+          timers: running,
+          timedJobs,
           jobs: planned.filter((j) => j.plannedOn! <= today),
           upcoming: planned.filter((j) => j.plannedOn! > today),
         });

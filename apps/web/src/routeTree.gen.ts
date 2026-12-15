@@ -29,6 +29,7 @@ import { Route as StaffSamplesRouteImport } from './routes/_staff/samples'
 import { Route as StaffScheduleRouteImport } from './routes/_staff/schedule'
 import { Route as ApiLiveRouteImport } from './routes/api/live'
 import { Route as STokenRouteImport } from './routes/s/$token'
+import { Route as StaffBookingsBatchRouteImport } from './routes/_staff/bookings_.batch'
 import { Route as StaffCustomerRequestsIndexRouteImport } from './routes/_staff/customer-requests/index'
 import { Route as StaffCustomerRequestsIdRouteImport } from './routes/_staff/customer-requests/$id'
 import { Route as StaffCustomersIndexRouteImport } from './routes/_staff/customers/index'
@@ -250,6 +251,11 @@ const STokenRoute = STokenRouteImport.update({
   id: '/s/$token',
   path: '/s/$token',
   getParentRoute: () => rootRouteImport,
+} as any)
+const StaffBookingsBatchRoute = StaffBookingsBatchRouteImport.update({
+  id: '/bookings_/batch',
+  path: '/bookings/batch',
+  getParentRoute: () => StaffRoute,
 } as any)
 const StaffCustomerRequestsIndexRoute =
   StaffCustomerRequestsIndexRouteImport.update({
@@ -927,6 +933,7 @@ export interface FileRoutesByFullPath {
   '/schedule': typeof StaffScheduleRoute
   '/api/live': typeof ApiLiveRoute
   '/s/$token': typeof STokenRoute
+  '/bookings/batch': typeof StaffBookingsBatchRoute
   '/customer-requests/$id': typeof StaffCustomerRequestsIdRoute
   '/customers/$code': typeof StaffCustomersCodeRoute
   '/despatch/balance-list': typeof StaffDespatchBalanceListRoute
@@ -1070,6 +1077,7 @@ export interface FileRoutesByTo {
   '/api/live': typeof ApiLiveRoute
   '/s/$token': typeof STokenRoute
   '/': typeof StaffIndexRoute
+  '/bookings/batch': typeof StaffBookingsBatchRoute
   '/customer-requests/$id': typeof StaffCustomerRequestsIdRoute
   '/customers/$code': typeof StaffCustomersCodeRoute
   '/despatch/balance-list': typeof StaffDespatchBalanceListRoute
@@ -1215,6 +1223,7 @@ export interface FileRoutesById {
   '/api/live': typeof ApiLiveRoute
   '/s/$token': typeof STokenRoute
   '/_staff/': typeof StaffIndexRoute
+  '/_staff/bookings_/batch': typeof StaffBookingsBatchRoute
   '/_staff/customer-requests/$id': typeof StaffCustomerRequestsIdRoute
   '/_staff/customers/$code': typeof StaffCustomersCodeRoute
   '/_staff/despatch/balance-list': typeof StaffDespatchBalanceListRoute
@@ -1360,6 +1369,7 @@ export interface FileRouteTypes {
     | '/schedule'
     | '/api/live'
     | '/s/$token'
+    | '/bookings/batch'
     | '/customer-requests/$id'
     | '/customers/$code'
     | '/despatch/balance-list'
@@ -1503,6 +1513,7 @@ export interface FileRouteTypes {
     | '/api/live'
     | '/s/$token'
     | '/'
+    | '/bookings/batch'
     | '/customer-requests/$id'
     | '/customers/$code'
     | '/despatch/balance-list'
@@ -1647,6 +1658,7 @@ export interface FileRouteTypes {
     | '/api/live'
     | '/s/$token'
     | '/_staff/'
+    | '/_staff/bookings_/batch'
     | '/_staff/customer-requests/$id'
     | '/_staff/customers/$code'
     | '/_staff/despatch/balance-list'
@@ -1922,6 +1934,13 @@ declare module '@tanstack/react-router' {
       fullPath: '/s/$token'
       preLoaderRoute: typeof STokenRouteImport
       parentRoute: typeof rootRouteImport
+    }
+    '/_staff/bookings_/batch': {
+      id: '/_staff/bookings_/batch'
+      path: '/bookings/batch'
+      fullPath: '/bookings/batch'
+      preLoaderRoute: typeof StaffBookingsBatchRouteImport
+      parentRoute: typeof StaffRoute
     }
     '/_staff/customer-requests/': {
       id: '/_staff/customer-requests/'
@@ -2796,6 +2815,7 @@ interface StaffRouteChildren {
   StaffSamplesRoute: typeof StaffSamplesRoute
   StaffScheduleRoute: typeof StaffScheduleRoute
   StaffIndexRoute: typeof StaffIndexRoute
+  StaffBookingsBatchRoute: typeof StaffBookingsBatchRoute
   StaffCustomerRequestsIdRoute: typeof StaffCustomerRequestsIdRoute
   StaffCustomersCodeRoute: typeof StaffCustomersCodeRoute
   StaffDespatchBalanceListRoute: typeof StaffDespatchBalanceListRoute
@@ -2934,6 +2954,7 @@ const StaffRouteChildren: StaffRouteChildren = {
   StaffSamplesRoute: StaffSamplesRoute,
   StaffScheduleRoute: StaffScheduleRoute,
   StaffIndexRoute: StaffIndexRoute,
+  StaffBookingsBatchRoute: StaffBookingsBatchRoute,
   StaffCustomerRequestsIdRoute: StaffCustomerRequestsIdRoute,
   StaffCustomersCodeRoute: StaffCustomersCodeRoute,
   StaffDespatchBalanceListRoute: StaffDespatchBalanceListRoute,

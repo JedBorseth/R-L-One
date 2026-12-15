@@ -453,14 +453,13 @@
       "e2e": [
         "apps/e2e/tests/machines.spec.ts",
         "apps/e2e/tests/machine-limits.spec.ts",
-        "apps/e2e/tests/price-changes.spec.ts"
+        "apps/e2e/tests/price-changes.spec.ts",
+        "apps/e2e/tests/production-batch.spec.ts"
       ],
       "gaps": [
-        "Alternate machines are worked out (active machines on the same planning resource or with the same operation code that the job fits), not kept as a list of up to 5 per machine with board widths (WIPm002a).",
-        "The non-die-cut trims (`deckletrim`, `choptrim`) are stored but do not change the sheet a job needs on the machine.",
-        "Tooling limits `maxtools`, `maxknives` and `maxrevtools` are stored but not checked: specs do not count the tools, knives or reverse tools a job needs."
+        "Reverse tools (`maxrevtools`) are stored but not checked: specs do not record reverse scores, so a job's reverse tools cannot be counted."
       ],
-      "notes": "Sheet width and length limits (go-live questionnaire P13, 2026-12-14), panel and chop limits, the largest order quantity and the least board per order drive the job route's tolerance warning and the add and change-machine check, with the machines the job fits; the planning board still checks the sheet only. Extra crew above a sheet size is added when a step takes the machine's standards (adding or moving a step, applyMachineStandards). Working hours come from the working week and calendar (WIPm016), not the machine's hours per day or start of day. Recost spec process cost: each machine's row and its save offer Recost items for the items whose route runs on it, costed again from the quoting rates' machine rows; the rates on Setup › Machines are not what costing reads (docs/orderline-departures.md, \"Bulk price changes and recosts\")."
+      "notes": "Sheet width and length limits (go-live questionnaire P13, 2026-12-14), panel and chop limits, the largest order quantity and the least board per order drive the job route's tolerance warning and the add and change-machine check, with the machines the job fits; the planning board still checks the sheet only. Extra crew above a sheet size is added when a step takes the machine's standards (adding or moving a step, applyMachineStandards). Working hours come from the working week and calendar (WIPm016), not the machine's hours per day or start of day. Each machine keeps up to 5 alternate machines in order, each with the sheet widths it takes (WIPm002a); the job route and the planning board offer the kept alternates first, then the machines worked out, and moveOperation allows a move onto a kept alternate. A machine that is not a die cutter trims its deckle and chop trims off a larger sheet, so the sheet it needs is the job's blanks plus the trims when that is larger; the check uses it, and the sheets ordered and their cost stay the spec's (docs/orderline-departures.md). A job needs a tool per cross score line and a knife between each pair of blanks across, plus two for the trims; most tools and knives are checked against those. Recost spec process cost: each machine's row and its save offer Recost items for the items whose route runs on it, costed again from the quoting rates' machine rows; the rates on Setup › Machines are not what costing reads (docs/orderline-departures.md, \"Bulk price changes and recosts\")."
     },
     "WIPm003": {
       "area": "production",
@@ -472,7 +471,8 @@
         "addJobOperation",
         "updateJobOperation",
         "startTimer",
-        "floorJob"
+        "floorJob",
+        "floorMachine"
       ],
       "screens": [
         "apps/web/src/routes/_staff/setup/codes.tsx",
@@ -484,10 +484,9 @@
         "apps/e2e/tests/floor.spec.ts"
       ],
       "gaps": [
-        "The multi-op flag is kept but not acted on: a machine still runs one shop-floor timer at a time, whatever the operation, so several jobs run together are timed one after another or booked by hand.",
         "The password-required flag (`passwordreq`) is not kept: RL One has no screen passwords (docs/orderline-departures.md, \"Fixed roles, not security groups\")."
       ],
-      "notes": "Reference code kind operation_code, with typed flags manualTime, multiOp and outsideProcess. A manual-time operation is never timed on the tablet (the office books it on the job's page); a route step (style, spec or job) with an outside-process operation is outwork, naming the outside process of the operation's code (else the machine's) unless another is given, and cannot be brought in-house or moved onto such a machine on the planning board (`operationFlags.ts`)."
+      "notes": "Reference code kind operation_code, with typed flags manualTime, multiOp and outsideProcess. A manual-time operation is never timed on the tablet (the office books it on the job's page); a route step (style, spec or job) with an outside-process operation is outwork, naming the outside process of the operation's code (else the machine's) unless another is given, and cannot be brought in-house or moved onto such a machine on the planning board (`operationFlags.ts`). A machine runs several shop-floor timers at once only for multi-op steps: a step whose operation code is multi-op starts beside other multi-op timers on its machine, and the tablet lists the jobs timed together; a step that is not multi-op waits for them, and one step is never timed twice."
     },
     "WIPm007": {
       "area": "production",
@@ -738,7 +737,11 @@
         "setSpecComponents",
         "globalSearch",
         "getSpecCosting",
-        "costSpec"
+        "costSpec",
+        "listSpecDocuments",
+        "addSpecDocument",
+        "updateSpecDocument",
+        "removeSpecDocument"
       ],
       "screens": [
         "apps/web/src/routes/_staff/specs/index.tsx",
@@ -749,9 +752,10 @@
       ],
       "gaps": [
         "Ordering a bought-in spec does not raise its supplier PO (40xxx) in the same transaction, as PCKt001ebp does.",
-        "Deliver-to prices have no margin, allowance, recost and approve step (`PCKt015a` from `PCKt001dd`); they are set like customer price bands, with a reason in the history."
+        "Deliver-to prices have no margin, allowance, recost and approve step (`PCKt015a` from `PCKt001dd`); they are set like customer price bands, with a reason in the history.",
+        "A document marked \"remind on acknowledgement\" (`PCKt001g`) is kept but not printed on the order acknowledgement."
       ],
-      "notes": "Menu entries Specifications and Archived Specifications. Customer special prices (PCKt001dx/dxa: price bands per customer part, edited on Customer prices and the customer's Prices tab), deliver-to prices (PCKt001dd/dda: price bands per delivery address, brought into phase 1 by the go-live questionnaire S6, 2026-12-14; edited on the same screens and from the delivery address) and Create Order (PCKt001eb) are sub-screens of this program. Copy to the same or another customer, move to another customer (PCKs022), archive and restore one spec, and bulk archive by date (PCKs020) are on the spec page and the catalogue; each is kept in the spec's history. Only approved and live specs can be ordered, on the owner's word (go-live questionnaire Q5, 2026-12-14). Each quantity break can carry a minimum order value; order entry refuses a line below the minimum of the break it falls in unless someone accepts it, which is recorded on the line (go-live questionnaire Q6, 2026-12-14). A first order is priced from the spec's break for its quantity and repeats from the customer's price bands, both raised by customer increases (go-live questionnaire Q2, 2026-12-14). Kits (go-live questionnaire S6): a spec's kit components (other specs, or bought-in parts with their supplier and cost, with a quantity per kit) and its kit cost (components plus assembly labour) are on the spec page; ordering a kit raises its component jobs (Create Component Orders) and proposes a PO for bought-in components on Board to order. Costing (docs/quoting.md, \"Costing a spec\"): a spec made without a quote is costed on the box quote engine like a quote, its board from the price books with rl-erp's grade, liner and upgrade dropdowns; a new spec of a style with a FEFCO layout gets its blank and scores from the engine and its glue flap from the flute.",
+      "notes": "Menu entries Specifications and Archived Specifications. Customer special prices (PCKt001dx/dxa: price bands per customer part, edited on Customer prices and the customer's Prices tab), deliver-to prices (PCKt001dd/dda: price bands per delivery address, brought into phase 1 by the go-live questionnaire S6, 2026-12-14; edited on the same screens and from the delivery address) and Create Order (PCKt001eb) are sub-screens of this program. Copy to the same or another customer, move to another customer (PCKs022), archive and restore one spec, and bulk archive by date (PCKs020) are on the spec page and the catalogue; each is kept in the spec's history. Only approved and live specs can be ordered, on the owner's word (go-live questionnaire Q5, 2026-12-14). Each quantity break can carry a minimum order value; order entry refuses a line below the minimum of the break it falls in unless someone accepts it, which is recorded on the line (go-live questionnaire Q6, 2026-12-14). A first order is priced from the spec's break for its quantity and repeats from the customer's price bands, both raised by customer increases (go-live questionnaire Q2, 2026-12-14). Kits (go-live questionnaire S6): a spec's kit components (other specs, or bought-in parts with their supplier and cost, with a quantity per kit) and its kit cost (components plus assembly labour) are on the spec page; ordering a kit raises its component jobs (Create Component Orders) and proposes a PO for bought-in components on Board to order. Costing (docs/quoting.md, \"Costing a spec\"): a spec made without a quote is costed on the box quote engine like a quote, its board from the price books with rl-erp's grade, liner and upgrade dropdowns; a new spec of a style with a FEFCO layout gets its blank and scores from the engine and its glue flap from the flute. Documents (PCKt001g) are kept on the spec page as a reference, a link to where the document is (a web address or a file share) and notes, with remind on job sheet and remind on acknowledgement; the job sheet lists those marked for it (docs/orderline-departures.md, \"Spec documents are links\").",
       "e2e": [
         "apps/e2e/tests/specs.spec.ts",
         "apps/e2e/tests/customer-prices.spec.ts",
@@ -763,7 +767,8 @@
         "apps/e2e/tests/spec-editor.spec.ts",
         "apps/e2e/tests/spec-editor-parity.spec.ts",
         "apps/e2e/tests/job-sheets.spec.ts",
-        "apps/e2e/tests/styles-costing.spec.ts"
+        "apps/e2e/tests/styles-costing.spec.ts",
+        "apps/e2e/tests/production-batch.spec.ts"
       ]
     },
     "PCKe006": {
@@ -1284,7 +1289,7 @@
         "apps/web/src/routes/_staff/production/print.tsx"
       ],
       "gaps": [
-        "The job sheet prints from the browser; no PDF is stored with the job, and documents attached to the spec (`PCKt001g` \"remind on job sheet\") are not listed on it.",
+        "The job sheet prints from the browser; no PDF is stored with the job.",
         "A second component's blank (`dimwidth2`/`nodecal2`, kept on the spec) is not printed on the job sheet nor counted in the job's sheets, Board to order or the stock screen's board demand: only the first component's blanks, times its quantity, are."
       ],
       "e2e": [
@@ -1298,9 +1303,10 @@
         "apps/e2e/tests/queues.spec.ts",
         "apps/e2e/tests/quote-to-invoice.spec.ts",
         "apps/e2e/tests/machine-limits.spec.ts",
-        "apps/e2e/tests/shop-floor-loading.spec.ts"
+        "apps/e2e/tests/shop-floor-loading.spec.ts",
+        "apps/e2e/tests/production-batch.spec.ts"
       ],
-      "notes": "Owner's go-live answer (questionnaire P11, 2026-12-14): completing an order's job clears the finished stock its order does not need (on hand less what the line, call-offs included, still has to despatch) to waste by default, its cost charged to the order, or to free stock; a line with nothing left to despatch closes, one still owed stock stays open and keeps it. A job its last booking completed is closed out the same way once the order has shipped. See docs/orderline-departures.md (\"Booking rules\")."
+      "notes": "Owner's go-live answer (questionnaire P11, 2026-12-14): completing an order's job clears the finished stock its order does not need (on hand less what the line, call-offs included, still has to despatch) to waste by default, its cost charged to the order, or to free stock; a line with nothing left to despatch closes, one still owed stock stays open and keeps it. A job its last booking completed is closed out the same way once the order has shipped. See docs/orderline-departures.md (\"Booking rules\"). The spec's documents marked \"remind on job sheet\" (PCKt001g) are listed on the job sheet on one line under the notes, so it still fits its page."
     },
     "PCKt037": {
       "area": "production",
@@ -1365,16 +1371,18 @@
         "correctBooking",
         "listBookings",
         "bookToStock",
-        "reverseJobReceipt"
+        "reverseJobReceipt",
+        "amendJobReceipt",
+        "bookProductionBatch"
       ],
       "screens": [
         "apps/web/src/routes/_staff/bookings.tsx",
         "apps/web/src/routes/_staff/production/index.tsx",
-        "apps/web/src/routes/_staff/production/$woNo.tsx"
+        "apps/web/src/routes/_staff/production/$woNo.tsx",
+        "apps/web/src/routes/_staff/bookings_.batch.tsx"
       ],
       "gaps": [
-        "Booking is not refused when the job sheet is not printed (\"WORKS DOCUMENTS HAVE NOT BEEN PRINTED\") or the operation is not loaded (\"OPERATION IS NOT LOADED\").",
-        "A stock receipt is reversed whole, not amended, and only while its pallets are untouched; otherwise finished stock is put right with adjustStock (OrderlineBOX's amend of a BTS booking moves the booking and the stock together)."
+        "Booking is not refused when the job sheet is not printed (\"WORKS DOCUMENTS HAVE NOT BEEN PRINTED\") or the operation is not loaded (\"OPERATION IS NOT LOADED\")."
       ],
       "e2e": [
         "apps/e2e/tests/production.spec.ts",
@@ -1383,9 +1391,10 @@
         "apps/e2e/tests/job-lifecycle.spec.ts",
         "apps/e2e/tests/production-stock.spec.ts",
         "apps/e2e/tests/quote-to-invoice.spec.ts",
-        "apps/e2e/tests/shop-floor-loading.spec.ts"
+        "apps/e2e/tests/shop-floor-loading.spec.ts",
+        "apps/e2e/tests/production-batch.spec.ts"
       ],
-      "notes": "Owner's go-live answers (questionnaire P5 and P8, 2026-12-14): every booking names an operator; no booking before board is issued to a job whose spec names a board; booking the last operation complete (or to its planned quantity) completes the job. See docs/orderline-departures.md (\"Booking rules\"). Hand work (assembly, stripping, labour only) is booked by crew size, quantity and lead, with no hours, and costed at the standard rate (go-live questionnaire P10, 2026-12-14; docs/orderline-departures.md, \"Hand work is booked by crew\")."
+      "notes": "Owner's go-live answers (questionnaire P5 and P8, 2026-12-14): every booking names an operator; no booking before board is issued to a job whose spec names a board; booking the last operation complete (or to its planned quantity) completes the job. See docs/orderline-departures.md (\"Booking rules\"). Hand work (assembly, stripping, labour only) is booked by crew size, quantity and lead, with no hours, and costed at the standard rate (go-live questionnaire P10, 2026-12-14; docs/orderline-departures.md, \"Hand work is booked by crew\"). A stock receipt is amended to the quantity it should have been, with a reason (amendJobReceipt): the amendment is kept beside the receipt and the job's stock moves with it, a decrease coming off the job's undespatched pallets first on and an increase going onto its last pallet in stock or a new one; it is refused when the stock is no longer there. An amended receipt is put right by amending it again (to 0 for all of it), not reversed."
     },
     "PCKt036": {
       "area": "production",
@@ -1410,8 +1419,20 @@
     },
     "PCKt033": {
       "area": "production",
-      "plan": "later",
-      "why": "Batch entry of production bookings; Phase 1 books one operation at a time with bookProduction, and the shop-floor tablets (PCKt037) book each timer as it stops, which leaves less to enter in a batch."
+      "plan": "phase-1",
+      "rpcs": [
+        "bookProductionBatch",
+        "machineJobs",
+        "getWorksOrder"
+      ],
+      "screens": [
+        "apps/web/src/routes/_staff/bookings_.batch.tsx"
+      ],
+      "e2e": [
+        "apps/e2e/tests/production-batch.spec.ts"
+      ],
+      "gaps": [],
+      "notes": "Batch bookings (/bookings/batch, from the Bookings page and the menu): add a machine's bookable jobs planned through a day, or jobs by number, then enter good, scrap, setup, run and down hours per line with the batch's operator or the line's own, and book up to 100 lines in one call. Each line is booked on its own through bookProduction's service, so every booking rule applies; a refused line stays on the screen with the reason and the booked ones leave it. The shop-floor tablets (PCKt037) book each timer as it stops, which leaves less to enter in a batch."
     },
     "PCKt035": {
       "area": "production",
@@ -2010,25 +2031,28 @@
         "listOutwork",
         "runningTimers",
         "jobBoardStatus",
-        "listJobsWithoutRoute"
+        "listJobsWithoutRoute",
+        "planWhatIf",
+        "applyPlanMoves",
+        "planArrears",
+        "rescheduleArrears"
       ],
       "screens": [
         "apps/web/src/routes/_staff/planning.tsx",
         "apps/web/src/routes/_staff/production/$woNo.tsx",
         "apps/web/src/routes/_staff/planning_.work-to.tsx"
       ],
-      "gaps": [
-        "What-if recalculation without saving and arrears rescheduling (`PCKt020c`) are not supported (left for later)."
-      ],
+      "gaps": [],
       "e2e": [
         "apps/e2e/tests/planning.spec.ts",
         "apps/e2e/tests/planning-suggestions.spec.ts",
         "apps/e2e/tests/outwork.spec.ts",
         "apps/e2e/tests/floor.spec.ts",
         "apps/e2e/tests/queues.spec.ts",
-        "apps/e2e/tests/production-plan.spec.ts"
+        "apps/e2e/tests/production-plan.spec.ts",
+        "apps/e2e/tests/production-batch.spec.ts"
       ],
-      "notes": "The planning board (/planning): drag jobs from the drawer of unplanned operations onto a machine and day, onto another job to run before it, or back to the drawer; one row per planning resource. The weekly crew per machine (weekCrew, setMachineCrew, copyWeekCrew) is RL One's own; see docs/orderline-departures.md (Planning board). Suggested dates (go-live questionnaire P12, 2026-12-14): planSuggestions works back from each job's due date less the planning buffer through its operations' working days; the drawer and the job screen offer them and acceptPlanSuggestions plans one job or every suggested job in the drawer. Nothing is planned automatically. A job whose sheet does not fit its machine is flagged with the machines it fits (P13); planning onto it is allowed. Work with suppliers is listed under the board with the day it is due back; it takes no machine time, and suggested dates wait for it. Timers running on the shop-floor tablets show above the board."
+      "notes": "The planning board (/planning): drag jobs from the drawer of unplanned operations onto a machine and day, onto another job to run before it, or back to the drawer; one row per planning resource. The weekly crew per machine (weekCrew, setMachineCrew, copyWeekCrew) is RL One's own; see docs/orderline-departures.md (Planning board). Suggested dates (go-live questionnaire P12, 2026-12-14): planSuggestions works back from each job's due date less the planning buffer through its operations' working days; the drawer and the job screen offer them and acceptPlanSuggestions plans one job or every suggested job in the drawer. Nothing is planned automatically. A job whose sheet does not fit its machine is flagged with the machines it fits (P13); planning onto it is allowed. Work with suppliers is listed under the board with the day it is due back; it takes no machine time, and suggested dates wait for it. Timers running on the shop-floor tablets show above the board. What if (PCKt020c) on the board's toolbar: drags and unplans are kept on the screen and the board shows the hours and flags they would give (planWhatIf works the moves out in a transaction and rolls it back); Save moves applies them in one go (applyPlanMoves), Discard drops them. Arrears lists the steps still to do that were planned before today and moves the ones ticked to a working day, at the end of its run order, each job's later steps after (planArrears, rescheduleArrears)."
     },
     "PCKt022": {
       "area": "sales",

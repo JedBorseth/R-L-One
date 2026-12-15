@@ -18,7 +18,7 @@ import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 import { BookingService } from "../production/BookingService.ts";
-import { MANUAL_TIME } from "../production/operationFlags.ts";
+import { MANUAL_TIME, MULTI_OP } from "../production/operationFlags.ts";
 import { HAND_WORK } from "../production/rows.ts";
 import { actorId } from "../shared/Actor.ts";
 import { References } from "../shared/References.ts";
@@ -36,6 +36,7 @@ const TimerRow = Schema.Struct({
   stoppedAt: Schema.NullOr(Schema.Date),
   bookingId: Schema.NullOr(Schema.Int),
   stopKey: Schema.NullOr(Schema.String),
+  multiOp: Schema.Boolean,
   /** The database's clock, which started the timer. */
   now: Schema.Date,
 });
@@ -49,6 +50,7 @@ const decodeSteps = Schema.decodeUnknownEffect(
       kitJob: Schema.Boolean,
       handWork: Schema.Boolean,
       manualTime: Schema.Boolean,
+      multiOp: Schema.Boolean,
       operationCode: Schema.NullOr(Schema.String),
     }),
   ),
@@ -108,7 +110,7 @@ export class TimerService extends Context.Service<
           SELECT id, machine_code AS "machineCode", job_operation_id AS "operationId", kind,
                  operator_code AS "operatorCode", downtime_reason_code AS "downtimeReasonCode",
                  started_at AS "startedAt", stopped_at AS "stoppedAt", booking_id AS "bookingId",
-                 stop_key AS "stopKey", clock_timestamp() AS now
+                 stop_key AS "stopKey", multi_op AS "multiOp", clock_timestamp() AS now
           FROM production_timers WHERE id = ${id} FOR UPDATE
         `.pipe(Effect.flatMap(decodeTimerRows), Effect.orDie);
         if (!row) return yield* new NotFound({ entity: "ProductionTimer", key: String(id) });
@@ -160,6 +162,8 @@ export class TimerService extends Context.Service<
         readonly downtimeReasonCode: string | undefined;
         /** Now, unless it takes over from a timer that stopped earlier. */
         readonly startedAt?: Date;
+        /** Its operation is multi-op: other multi-op timers may run beside it. */
+        readonly multiOp: boolean;
       }) {
         const rows = yield* sql`
           INSERT INTO production_timers ${sql.insert({
@@ -168,6 +172,7 @@ export class TimerService extends Context.Service<
             kind: timer.kind,
             operator_code: timer.operatorCode,
             downtime_reason_code: timer.downtimeReasonCode ?? null,
+            multi_op: timer.multiOp,
             started_by: yield* actorId,
             ...(timer.startedAt ? { started_at: timer.startedAt } : {}),
           })}
@@ -188,13 +193,6 @@ export class TimerService extends Context.Service<
           if (machines.length === 0) {
             return yield* new NotFound({ entity: "Machine", key: input.machineCode });
           }
-          const running = yield* floor.runningOn(input.machineCode);
-          if (running !== null) {
-            return yield* timerState(
-              running.id,
-              `a timer is already running on ${input.machineCode} for job ${running.woNo} (${running.operatorName})`,
-            );
-          }
           yield* bookings.requireBookable(input.operationId);
           const [step] = yield* sql`
             SELECT o.wo_no AS "woNo", o.machine_code AS "machineCode",
@@ -202,9 +200,30 @@ export class TimerService extends Context.Service<
                      AS "kitJob",
                    ${sql.literal(HAND_WORK)} AS "handWork",
                    ${sql.literal(MANUAL_TIME())} AS "manualTime",
+                   ${sql.literal(MULTI_OP())} AS "multiOp",
                    o.operation_code AS "operationCode"
             FROM job_operations o WHERE o.id = ${input.operationId}
           `.pipe(Effect.flatMap(decodeSteps), Effect.orDie);
+          // Several timers run on a machine only while every one is on a multi-op step.
+          const running = yield* floor.runningOn(input.machineCode);
+          const same = running.find((t) => t.operationId === input.operationId);
+          if (same) {
+            return yield* timerState(
+              same.id,
+              `a timer is already running on job ${same.woNo} (${same.operatorName})`,
+            );
+          }
+          const blocking = running.find((t) => !t.multiOp || !step!.multiOp);
+          if (blocking) {
+            return yield* timerState(
+              blocking.id,
+              `a timer is already running on ${input.machineCode} for job ${blocking.woNo} (${blocking.operatorName})${
+                blocking.multiOp && !step!.multiOp
+                  ? `; only multi-op steps are timed beside it`
+                  : ""
+              }`,
+            );
+          }
           if (step!.machineCode !== input.machineCode) {
             return yield* new InvalidState({
               entity: "JobOperation",
@@ -239,6 +258,7 @@ export class TimerService extends Context.Service<
             kind: input.kind,
             operatorCode,
             downtimeReasonCode: input.downtimeReasonCode,
+            multiOp: step!.multiOp,
           });
         }).pipe(sql.withTransaction, Effect.catchTag("SqlError", Effect.die));
         return yield* Effect.orDie(floor.timer(id));
@@ -266,7 +286,7 @@ export class TimerService extends Context.Service<
             const running = yield* floor.runningOn(timer.machineCode);
             return {
               booking,
-              nextId: running?.operationId === timer.operationId ? running.id : null,
+              nextId: running.find((t) => t.operationId === timer.operationId)?.id ?? null,
             };
           }
 
@@ -355,6 +375,7 @@ export class TimerService extends Context.Service<
             operatorCode: timer.operatorCode,
             downtimeReasonCode: input.next.downtimeReasonCode,
             startedAt: stoppedAt,
+            multiOp: timer.multiOp,
           });
           return { booking, nextId };
         }).pipe(sql.withTransaction, Effect.catchTag("SqlError", Effect.die));

@@ -16,7 +16,7 @@ import {
 import { Field, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { formatInteger } from "@/lib/format";
-import { productionKey, reverseJobReceiptAtom } from "@/rpc/production";
+import { amendJobReceiptAtom, productionKey, reverseJobReceiptAtom } from "@/rpc/production";
 import { stockKey } from "@/rpc/stock";
 import { describeFailure } from "./status";
 
@@ -117,6 +117,128 @@ function ReverseFields({
         </Button>
         <Button type="submit" variant="destructive" disabled={busy}>
           Reverse receipt
+        </Button>
+      </DialogFooter>
+    </form>
+  );
+}
+
+/**
+ * Amend a stock receipt (OrderlineBOX's amend of a BTS booking): the quantity it should have
+ * put into stock. Less comes off its pallets from the first on; more goes on its last pallet
+ * still in stock. The server refuses when its pallets no longer hold what is to come off.
+ */
+export function AmendReceiptDialog({
+  receipt,
+  woNo,
+  onOpenChange,
+}: {
+  readonly receipt: JobReceipt | null;
+  readonly woNo: number;
+  readonly onOpenChange: (open: boolean) => void;
+}) {
+  return (
+    <Dialog open={receipt !== null} onOpenChange={onOpenChange}>
+      <DialogContent className="sm:max-w-[460px]">
+        {receipt !== null && (
+          <AmendFields receipt={receipt} woNo={woNo} onDone={() => onOpenChange(false)} />
+        )}
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+function AmendFields({
+  receipt,
+  woNo,
+  onDone,
+}: {
+  readonly receipt: JobReceipt;
+  readonly woNo: number;
+  readonly onDone: () => void;
+}) {
+  const amend = useAtomSet(amendJobReceiptAtom, { mode: "promiseExit" });
+  const [quantity, setQuantity] = useState(String(receipt.netQuantity));
+  const [reason, setReason] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const submit = async (event: FormEvent) => {
+    event.preventDefault();
+    const value = Number(quantity);
+    if (quantity.trim() === "" || !Number.isFinite(value) || value < 0) {
+      setError("Enter the quantity the receipt should have put into stock, 0 or more.");
+      return;
+    }
+    if (value === receipt.netQuantity) {
+      setError(`The receipt already put ${formatInteger(value)} into stock.`);
+      return;
+    }
+    if (!reason.trim()) {
+      setError("Say why the receipt is amended.");
+      return;
+    }
+    setBusy(true);
+    setError(null);
+    const exit = await amend({
+      payload: { receiptId: receipt.id, quantity: value, reason: reason.trim() },
+      reactivityKeys: [productionKey, stockKey],
+    });
+    setBusy(false);
+    if (Exit.isFailure(exit)) {
+      setError(describeFailure(exit));
+      return;
+    }
+    toast.success(
+      `Receipt amended from ${formatInteger(receipt.netQuantity)} to ${formatInteger(value)}`,
+      { description: `Job ${woNo}` },
+    );
+    onDone();
+  };
+
+  return (
+    <form onSubmit={submit} className="grid gap-5">
+      <DialogHeader>
+        <DialogTitle>Amend this receipt</DialogTitle>
+        <DialogDescription>
+          It put {formatInteger(receipt.netQuantity)} into stock. The stock moves with the change:
+          less comes off its pallets from the first on, more goes on its last pallet still in stock.
+        </DialogDescription>
+      </DialogHeader>
+      <Field>
+        <FieldLabel htmlFor="amend-quantity">Quantity it should be</FieldLabel>
+        <Input
+          id="amend-quantity"
+          autoFocus
+          inputMode="decimal"
+          value={quantity}
+          onChange={(e) => setQuantity(e.target.value)}
+        />
+      </Field>
+      <Field>
+        <FieldLabel htmlFor="amend-reason">Reason</FieldLabel>
+        <Input
+          id="amend-reason"
+          placeholder="Miscounted, a pallet was short…"
+          value={reason}
+          onChange={(e) => setReason(e.target.value)}
+        />
+      </Field>
+      {error && (
+        <div
+          role="alert"
+          className="bg-critical-soft text-critical-ink flex items-start gap-2 rounded-lg px-3 py-2 text-sm"
+        >
+          <AlertCircleIcon className="mt-0.5 size-4 shrink-0" />
+          {error}
+        </div>
+      )}
+      <DialogFooter>
+        <Button type="button" variant="outline" onClick={onDone}>
+          Cancel
+        </Button>
+        <Button type="submit" disabled={busy}>
+          Amend receipt
         </Button>
       </DialogFooter>
     </form>

@@ -12,13 +12,19 @@ import type * as SqlClient from "effect/sql/SqlClient";
  *   operation is outwork and names the outside process (by default the one with the
  *   operation's code, else the machine's, as RL's `OP1` is all three).
  *
- * `multiOp` is kept but not acted on yet (data/parity.json, WIPm003).
+ * - **Multi-op** (`multiOp`): several of its steps can be timed on a machine at once, so jobs
+ *   run together are timed together (`TimerService.start`).
  */
 
 /** Operation `<alias>` (a `job_operations` row) has an operation code flagged manual time. */
 export const MANUAL_TIME = (alias = "o") => `coalesce((
   SELECT (mt.attributes->>'manualTime')::boolean FROM reference_codes mt
   WHERE mt.kind = 'operation_code' AND mt.code = ${alias}.operation_code), false)`;
+
+/** Operation `<alias>` (a `job_operations` row) has an operation code flagged multi-op. */
+export const MULTI_OP = (alias = "o") => `coalesce((
+  SELECT (mo.attributes->>'multiOp')::boolean FROM reference_codes mo
+  WHERE mo.kind = 'operation_code' AND mo.code = ${alias}.operation_code), false)`;
 
 /**
  * The outside process a step with operation code `operationExpr` on machine `machineExpr`
