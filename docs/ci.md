@@ -103,7 +103,11 @@ Postgres 17: deploy `prod` from the last commit before the change (Deploy takes 
 tag), then from the commit that made it, then run the copy, and only then deploy newer
 commits.
 
-Delete the old projects in the Neon console once both stages have run on 18 for a while.
+Live updates need Neon Realtime, which is off on a new project: turn it on for the stage's
+branch, then deploy again ([live-updates.md](live-updates.md)).
+
+Both stages moved to 18 on 2026-12-15. Delete the old projects in the Neon console once both
+have run on it for a while.
 
 A machine's shared dev server moves to 18 the next time `pnpm db:up` has to start it. The new
 server is empty, so run `pnpm db:migrate` in each checkout again. Until then 17 keeps working.
@@ -114,7 +118,7 @@ server is empty, so run `pnpm db:migrate` in each checkout again. Until then 17 
 | --- | --- | --- |
 | `CLOUDFLARE_API_TOKEN` | secret | Workers Scripts, Hyperdrive and Secrets Store (edit), Account Settings (read) |
 | `CLOUDFLARE_ACCOUNT_ID` | variable | the Cloudflare account to deploy to |
-| `NEON_API_KEY` | secret | creating the Neon project, branches and migrations; finding staging's branch for the Seed staging workflow |
+| `NEON_API_KEY` | secret | creating the Neon project, branches and migrations; looking up the stage's Neon Realtime address and secret ([live-updates.md](live-updates.md)); finding staging's branch for the Seed staging workflow |
 | `BETTER_AUTH_SECRET` | environment secret (`staging`, `production`) | signs session cookies; a different random value per environment |
 | `MICROSOFT_CLIENT_ID`, `MICROSOFT_TENANT_ID` | variable | the Entra app for Microsoft sign-in ([auth.md](auth.md)) |
 | `MICROSOFT_CLIENT_SECRET` | secret | the Entra app's client secret; Microsoft sign-in stays off until it is set |
