@@ -63,7 +63,7 @@ test("requests a sample from the samples list and records the customer's approva
     .filter({ hasText: String(specNo) })
     .click();
   await dialog.getByRole("spinbutton", { name: "Quantity" }).fill("3");
-  await dialog.getByRole("textbox", { name: "Requested by" }).fill("ZZ Rep");
+  await dialog.getByRole("combobox", { name: "Requested by" }).fill("ZZ Rep");
   await dialog.getByLabel("Due").fill(due);
   await dialog.getByRole("textbox", { name: "Notes" }).fill("Two plain, one printed");
   await dialog.getByRole("button", { name: "Request sample" }).click();
@@ -80,7 +80,7 @@ test("requests a sample from the samples list and records the customer's approva
   await reply.getByRole("button", { name: "Save reply" }).click();
   await expect(reply.getByText("Choose approved or rejected")).toBeVisible();
   await reply.getByRole("radio", { name: "Approved" }).click();
-  await reply.getByRole("textbox", { name: "Approved or rejected by" }).fill("ZZ Buyer");
+  await reply.getByRole("combobox", { name: "Approved or rejected by" }).fill("ZZ Buyer");
   await reply.getByRole("textbox", { name: "Notes" }).fill("Good to go");
   await reply.getByRole("button", { name: "Save reply" }).click();
   await expect(reply).toBeHidden();
@@ -103,7 +103,7 @@ test("requests a sample on the spec page and records a rejection", async ({ page
   const dialog = page.getByRole("dialog", { name: "New sample request" });
   await expect(dialog).toContainText(`A sample of spec ${specNo}`);
   await dialog.getByRole("spinbutton", { name: "Quantity" }).fill("2");
-  await dialog.getByRole("textbox", { name: "Requested by" }).fill("ZZ Rep");
+  await dialog.getByRole("combobox", { name: "Requested by" }).fill("ZZ Rep");
   await dialog.getByRole("button", { name: "Request sample" }).click();
   await expect(dialog).toBeHidden();
 
@@ -113,7 +113,7 @@ test("requests a sample on the spec page and records a rejection", async ({ page
   await row.getByRole("button", { name: /Record reply/ }).click();
   const reply = page.getByRole("dialog", { name: "Record reply" });
   await reply.getByRole("radio", { name: "Rejected" }).click();
-  await reply.getByRole("textbox", { name: "Approved or rejected by" }).fill("ZZ Buyer");
+  await reply.getByRole("combobox", { name: "Approved or rejected by" }).fill("ZZ Buyer");
   await reply.getByRole("textbox", { name: "Notes" }).fill("Flaps too short");
   await reply.getByRole("button", { name: "Save reply" }).click();
   await expect(reply).toBeHidden();

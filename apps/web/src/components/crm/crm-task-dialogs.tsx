@@ -18,6 +18,7 @@ import { toast } from "sonner";
 import { describeCustomerError, failureOf } from "@/components/customers/customer-meta";
 import { useAppForm } from "@/components/form";
 import { CustomerPicker } from "@/components/quotes/quote-header";
+import { StaffInput } from "@/components/staff-input";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
@@ -86,8 +87,6 @@ const isAssignee = (value: string) => staffEmailPattern.test(value.trim());
 const IsoDateField = Schema.String.check(
   Schema.isPattern(/^\d{4}-\d{2}-\d{2}$/, { message: "Enter a date" }),
 );
-
-const lower = (value: string) => value.toLowerCase();
 
 /** Task type codes as select options, keeping a retired code a task still uses. */
 const typeOptions = (types: ReadonlyArray<ReferenceCode>, current?: string) => [
@@ -204,13 +203,12 @@ export function FollowUpFields({
           </Field>
           <Field className="sm:col-span-2">
             <FieldLabel htmlFor={`${id}-assignee`}>Follow-up assigned to</FieldLabel>
-            <Input
+            <StaffInput
               id={`${id}-assignee`}
-              type="email"
-              autoComplete="off"
+              fill="email"
               placeholder={`name@${STAFF_EMAIL_DOMAIN}`}
               value={value.assignedTo}
-              onChange={(e) => set({ assignedTo: lower(e.target.value) })}
+              onChange={(assignedTo) => set({ assignedTo })}
             />
           </Field>
           <Field className="sm:col-span-2">
@@ -468,13 +466,11 @@ function TaskFields({
         <form.AppField name="dueOn">{(f) => <f.TextField label="Due" type="date" />}</form.AppField>
         <form.AppField name="assignedTo">
           {(f) => (
-            <f.TextField
+            <f.StaffField
               label="Assigned to"
-              type="email"
-              autoComplete="off"
+              fill="email"
               placeholder={`name@${STAFF_EMAIL_DOMAIN}`}
               description="Leave blank to leave the task unassigned."
-              transform={lower}
               className="sm:col-span-2"
             />
           )}

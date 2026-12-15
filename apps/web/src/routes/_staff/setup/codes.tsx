@@ -17,6 +17,7 @@ import {
   emptyAttributes,
 } from "@/components/setup/code-attributes";
 import { OperatorAccounts } from "@/components/setup/operator-accounts";
+import { StaffInput } from "@/components/staff-input";
 import { StatusBadge } from "@/components/status-badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -80,6 +81,9 @@ export const Route = createFileRoute("/_staff/setup/codes")({
   validateSearch: codesSearch,
   component: CodesPage,
 });
+
+/** Code tables whose codes stand for one of our own people, named in the description. */
+const PERSON_KINDS: ReadonlySet<Kind> = new Set(["rep", "sales_coordinator", "operator", "buyer"]);
 
 const CODE_PATTERN = /^[A-Za-z0-9 _./-]{1,20}$/;
 
@@ -306,11 +310,20 @@ function CodeForm({
           </div>
           <div className="grid flex-1 gap-2">
             <Label htmlFor="code-description">Description</Label>
-            <Input
-              id="code-description"
-              value={draft.description}
-              onChange={(e) => setDraft({ ...draft, description: e.target.value })}
-            />
+            {PERSON_KINDS.has(kind) ? (
+              <StaffInput
+                id="code-description"
+                fill="name"
+                value={draft.description}
+                onChange={(description) => setDraft({ ...draft, description })}
+              />
+            ) : (
+              <Input
+                id="code-description"
+                value={draft.description}
+                onChange={(e) => setDraft({ ...draft, description: e.target.value })}
+              />
+            )}
           </div>
           <div className="grid gap-2 sm:w-28">
             <Label htmlFor="code-sort">Sort order</Label>

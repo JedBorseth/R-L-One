@@ -91,6 +91,30 @@ layer(Layer.mergeAll(RpcHandlers, SqlLive).pipe(Layer.provideMerge(SqlLive)))(
     });
 
     describe("managing users", () => {
+      it.effect("lists colleagues' names and emails to any role, without disabled users", () =>
+        Effect.gen(function* () {
+          const client = yield* RpcTest.makeClient(RlOneRpcs);
+          const admin = yield* makeUser(["admin"]);
+          const floor = yield* makeUser(["shopfloor"]);
+          const leaver = yield* makeUser(["sales"]);
+          const entry = (u: StaffUser) => ({ email: u.email, name: u.name });
+
+          const before = yield* client.listStaffDirectory().pipe(as(floor));
+          expect(before.map((m) => ({ ...m }))).toEqual(
+            expect.arrayContaining([entry(admin), entry(floor), entry(leaver)]),
+          );
+
+          yield* client.setStaffDisabled({ userId: leaver.id, disabled: true }).pipe(as(admin));
+          const after = yield* client.listStaffDirectory().pipe(as(floor));
+          expect(after.some((m) => m.email === leaver.email)).toBe(false);
+          expect(after.some((m) => m.email === floor.email)).toBe(true);
+
+          const pending = yield* makeUser([]);
+          const refused = yield* client.listStaffDirectory().pipe(as(pending), Effect.flip);
+          expect(refused._tag).toBe("Forbidden");
+        }),
+      );
+
       it.effect("grants and revokes roles, logging each change", () =>
         Effect.gen(function* () {
           const client = yield* RpcTest.makeClient(RlOneRpcs);

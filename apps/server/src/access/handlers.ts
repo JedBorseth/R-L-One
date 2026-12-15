@@ -8,6 +8,7 @@ export const AccessHandlers = AccessRpcs.toLayer(
     const repo = yield* AccessRepo;
     return {
       listStaffMembers: () => repo.list,
+      listStaffDirectory: () => repo.directory,
       setStaffRoles: ({ userId, roles }) =>
         CurrentUser.use((actor) => repo.setRoles(actor.id, userId, roles)),
       setStaffDisabled: ({ userId, disabled }) =>
