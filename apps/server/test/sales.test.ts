@@ -489,6 +489,64 @@ layer(testLayer(SalesOrderHandlers))("sales order RPCs", (it) => {
     }),
   );
 
+  it.effect("keeps customer contact details, terms and credit from the shop floor", () =>
+    Effect.gen(function* () {
+      const sql = yield* SqlClient.SqlClient;
+      const client = yield* RpcTest.makeClient(SalesOrderRpcs);
+      const { customerCode, specNo } = yield* setup();
+      yield* sql`
+        UPDATE customers
+        SET address_lines = ${["9 ZZ Account St"]}, city = 'Zedton', postcode = 'Z9Z 9Z9',
+            phone = '604-555-0100', payment_terms = 'ZZ net 30', cash_account = true
+        WHERE code = ${customerCode}
+      `;
+      const { order } = yield* client.createOrderFromSpec({
+        specNo,
+        quantity: 1000,
+        dueOn: day("2033-03-04"),
+      });
+      const { orderNo } = order;
+      yield* client.updateSalesOrder({
+        orderNo,
+        specialInstructions: "Tape the top. Questions to (604) 555-0142.",
+      });
+
+      const floorOrder = yield* client.getSalesOrder({ orderNo }).pipe(asRoles(["shopfloor"]));
+      expect(floorOrder).toMatchObject({
+        customerName: "Test Customer",
+        customerCashAccount: false,
+        specialInstructions: "Tape the top. Questions to [contact hidden].",
+      });
+      const ack = yield* client.getOrderAcknowledgement({ orderNo }).pipe(asRoles(["shopfloor"]));
+      expect(ack).toMatchObject({
+        customerName: "Test Customer",
+        paymentTerms: "",
+        specialInstructions: "Tape the top. Questions to [contact hidden].",
+      });
+      expect(ack.invoiceAddress).toMatchObject({
+        name: "Test Customer",
+        lines: [],
+        city: "",
+        postcode: "",
+        phone: "",
+      });
+
+      // Read-only staff and sales still see them.
+      for (const role of ["readonly", "sales"] as const) {
+        const office = yield* client.getOrderAcknowledgement({ orderNo }).pipe(asRoles([role]));
+        expect(office).toMatchObject({ paymentTerms: "ZZ net 30" });
+        expect(office.invoiceAddress).toMatchObject({
+          lines: ["9 ZZ Account St"],
+          city: "Zedton",
+          phone: "604-555-0100",
+        });
+        const officeOrder = yield* client.getSalesOrder({ orderNo }).pipe(asRoles([role]));
+        expect(officeOrder.customerCashAccount).toBe(true);
+        expect(officeOrder.specialInstructions).toContain("555-0142");
+      }
+    }),
+  );
+
   it.effect("refuses order changes to view-only staff", () =>
     Effect.gen(function* () {
       const client = yield* RpcTest.makeClient(SalesOrderRpcs);

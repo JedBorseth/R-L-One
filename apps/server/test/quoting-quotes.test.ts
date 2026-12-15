@@ -37,7 +37,7 @@ import { InvoiceHandlers } from "../src/invoicing/handlers.ts";
 import { todo } from "../src/quoting/handler-types.ts";
 import { QuoteEngines } from "../src/quoting/QuoteEngines.ts";
 import { QuotesServices, quotesHandlers } from "../src/quoting/quotes-handlers.ts";
-import { redactQuoteListSummary } from "../src/quoting/redact.ts";
+import { redactQuote, redactQuoteListSummary } from "../src/quoting/redact.ts";
 import { SalesOrderHandlers } from "../src/sales/handlers.ts";
 import { SharedLive, StockLedger } from "../src/shared/index.ts";
 import { SpecHandlers } from "../src/specs/handlers.ts";
@@ -1458,6 +1458,21 @@ layer(TestLayer)("quote RPCs", (it) => {
         prices(sent),
       );
       expect(sent.events.at(-1)).toMatchObject({ action: "sent" });
+
+      // Who it went to are customer emails, and the prices it went out at are selling prices.
+      const as = (role: "shopfloor" | "readonly" | "sales") =>
+        redactQuote(
+          staffUserWithRoles({ id: testUser.id, email: testUser.email, name: testUser.name }, [
+            role,
+          ]),
+          sent,
+        );
+      expect(as("shopfloor").sends[0]).toMatchObject({ recipients: [], prices: [] });
+      expect(as("readonly").sends[0]).toMatchObject({
+        recipients: ["zz@example.com", "other.zz@example.com"],
+        prices: [],
+      });
+      expect(as("sales").sends[0]!.prices).toEqual(sent.sends[0]!.prices);
 
       // The customer's copy stays as it went: only internal notes and requirements change.
       for (const change of [

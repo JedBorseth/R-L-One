@@ -13,6 +13,7 @@ import {
   SalesOrderSummary,
   type StaffUser,
 } from "@rl-one/domain";
+import { nameOnly, seesContacts, withoutContacts } from "../shared/Contacts.ts";
 
 /** An order line as `user` may see it: price and value need `prices.view`, cost `costs.view`. */
 export const redactOrderLine = (user: StaffUser, line: SalesOrderLine): SalesOrderLine => {
@@ -100,9 +101,19 @@ export const redactLinePreview = (user: StaffUser, preview: OrderLinePreview): O
         minimum: null,
       });
 
+/**
+ * An order as `user` may see it: line and charge money as above, and without `contacts.view`
+ * no phone numbers or emails in its instructions and no cash-account flag (a payment term).
+ */
 export const redactOrder = (user: StaffUser, order: SalesOrder): SalesOrder =>
   new SalesOrder({
     ...order,
+    ...(seesContacts(user)
+      ? {}
+      : {
+          customerCashAccount: false,
+          specialInstructions: withoutContacts(order.specialInstructions),
+        }),
     lines: order.lines.map((l) => redactOrderLine(user, l)),
     charges: order.charges.map((c) => redactCharge(user, c)),
     amendments: order.amendments.map((a) => redactAmendment(user, a)),
@@ -117,18 +128,36 @@ export const redactLineCreated = (
     line: redactOrderLine(user, created.line),
   });
 
-/** The acknowledgement without its prices, values and total for staff without `prices.view`. */
+/**
+ * The acknowledgement without its prices, values and total for staff without `prices.view`,
+ * and without its addresses (names stay), payment terms and any phone number or email in
+ * its instructions for staff without `contacts.view`.
+ */
 export const redactAcknowledgement = (
   user: StaffUser,
   ack: OrderAcknowledgement,
-): OrderAcknowledgement =>
-  user.can("prices.view")
-    ? ack
-    : new OrderAcknowledgement({
-        ...ack,
-        lines: ack.lines.map(
-          (l) => new AcknowledgementLine({ ...l, price: null, lineValue: null }),
-        ),
-        charges: ack.charges.map((c) => redactCharge(user, c)),
-        total: null,
-      });
+): OrderAcknowledgement => {
+  const prices = user.can("prices.view");
+  const contacts = seesContacts(user);
+  if (prices && contacts) return ack;
+  return new OrderAcknowledgement({
+    ...ack,
+    ...(prices
+      ? {}
+      : {
+          lines: ack.lines.map(
+            (l) => new AcknowledgementLine({ ...l, price: null, lineValue: null }),
+          ),
+          charges: ack.charges.map((c) => redactCharge(user, c)),
+          total: null,
+        }),
+    ...(contacts
+      ? {}
+      : {
+          invoiceAddress: nameOnly(ack.invoiceAddress),
+          deliveryAddress: ack.deliveryAddress && nameOnly(ack.deliveryAddress),
+          paymentTerms: "",
+          specialInstructions: withoutContacts(ack.specialInstructions),
+        }),
+  });
+};
