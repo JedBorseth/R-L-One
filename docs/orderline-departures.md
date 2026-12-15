@@ -464,8 +464,8 @@ A die-cut job says so in the docket's title ("Die cut docket", or "Die cut · Bo
 another layout), and a die-cut or printed job carries a bold band under the heading: DIE CUT
 with the die and where it is kept, PRINTED with the plate, where it is kept and the inks, and
 the instruction to take the print from the CAD and check the docket's scores against it. The
-drawing of a printed box or tray has PRINTED stamped across its long side, and its flat
-blank has PRINTED across it under the scores. Before printing, the print page can replace the
+flat blank of a printed box or tray has PRINTED across it under the scores (only the blank:
+the finished box beside it says printed in its caption). Before printing, the print page can replace the
 drawing of the finished box or tray with SEE CAD, for jobs where the CAD is the drawing to
 work from.
 

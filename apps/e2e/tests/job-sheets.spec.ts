@@ -214,9 +214,10 @@ test("a die-cut, printed job says so in its title and names its die, plate and w
   await expect(printed).toContainText("Location not recorded");
   await expect(printed).toContainText("Black, PMS 286");
   await expect(printed).toContainText("See the CAD for the print");
-  // The finished box is stamped PRINTED.
-  await expect(sheet.getByRole("img", { name: "Finished box · printed" })).toContainText("PRINTED");
-  // So is its blank, under the scores.
+  // The finished box says printed in its caption only; the blank is stamped PRINTED.
+  await expect(sheet.getByRole("img", { name: "Finished box · printed" })).not.toContainText(
+    "PRINTED",
+  );
   await expect(sheet.getByRole("img", { name: "Die-cut blank" })).toContainText("PRINTED");
 
   // Before printing, the box drawing can give way to SEE CAD.
