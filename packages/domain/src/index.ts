@@ -10,6 +10,7 @@ export * from "./DeliverySchedule.ts";
 export * from "./Despatch.ts";
 export * from "./DriverMode.ts";
 export * from "./Estimating.ts";
+export * from "./Finance.ts";
 export * from "./Floor.ts";
 export * from "./Geo.ts";
 export * from "./Invoice.ts";

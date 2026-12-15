@@ -21,6 +21,7 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
+import { assignPeriods, periodLabel } from "../finance/periods.ts";
 import { OrderPricing } from "../sales/OrderPricing.ts";
 import { atCustomerLocation } from "../shared/customerLocations.ts";
 import { References } from "../shared/References.ts";
@@ -101,6 +102,19 @@ const decodeEditableLines = Schema.decodeUnknownEffect(
   Schema.Array(Schema.Struct({ id: Schema.Int, lineNo: Schema.Int, isCharge: Schema.Boolean })),
 );
 
+const decodePeriods = Schema.decodeUnknownEffect(
+  Schema.Array(Schema.Struct({ yearNo: Schema.Int, periodNo: Schema.Int })),
+);
+const decodeInvoicePeriods = Schema.decodeUnknownEffect(
+  Schema.Array(
+    Schema.Struct({
+      invoiceNo: Schema.Int,
+      yearNo: Schema.NullOr(Schema.Int),
+      periodNo: Schema.NullOr(Schema.Int),
+    }),
+  ),
+);
+
 /** Money and quantities in integer hundredths, to compare and split without float drift. */
 const cents = (value: number) => Math.round(value * 100);
 
@@ -145,6 +159,7 @@ export class InvoiceService extends Context.Service<
     readonly markPosted: (
       invoiceNos: ReadonlyArray<number>,
       postingRef: string,
+      currentPeriodOnly?: boolean,
     ) => Effect.Effect<ReadonlyArray<InvoiceSummary>, NotFound | InvalidState>;
     readonly voidInvoice: (
       invoiceNo: number,
@@ -777,15 +792,64 @@ export class InvoiceService extends Context.Service<
                   invoice_date = coalesce(${invoiceDate ?? null}::date, invoice_date)
               WHERE id IN ${sql.in(locked.map((row) => row.id))}
             `.pipe(Effect.asVoid, Effect.orDie);
+            yield* assignPeriods(
+              sql,
+              locked.map((row) => row.id),
+            );
           }),
         ).pipe(Effect.withSpan("InvoiceService.issue"));
 
-      const markPosted = (invoiceNos: ReadonlyArray<number>, postingRef: string) =>
+      /**
+       * `currentPeriodOnly`: every invoice must have been issued in the current accounting
+       * period (OrderlineBOX 'Only Update Where Period Matches').
+       */
+      const markPosted = (
+        invoiceNos: ReadonlyArray<number>,
+        postingRef: string,
+        currentPeriodOnly = false,
+      ) =>
         advance(invoiceNos, "issued", (locked) =>
-          sql`
-            UPDATE invoices SET status = 'posted', posted_at = now(), posting_ref = ${postingRef}
-            WHERE id IN ${sql.in(locked.map((row) => row.id))}
-          `.pipe(Effect.asVoid, Effect.orDie),
+          Effect.gen(function* () {
+            const ids = locked.map((row) => row.id);
+            if (currentPeriodOnly) {
+              const [current] = yield* sql`
+                SELECT year_no AS "yearNo", period_no AS "periodNo"
+                FROM accounting_current_period
+              `.pipe(Effect.flatMap(decodePeriods), Effect.orDie);
+              if (!current) {
+                return yield* new InvalidState({
+                  entity: "AccountingPeriod",
+                  key: "current",
+                  message:
+                    "There is no accounting calendar, so no current period to match: set one up or post without matching the period",
+                });
+              }
+              const [other] = yield* sql`
+                SELECT invoice_no AS "invoiceNo", period_year_no AS "yearNo",
+                       period_no AS "periodNo"
+                FROM invoices
+                WHERE id IN ${sql.in(ids)}
+                  AND (period_year_no IS DISTINCT FROM ${current.yearNo}
+                       OR period_no IS DISTINCT FROM ${current.periodNo})
+                ORDER BY invoice_no LIMIT 1
+              `.pipe(Effect.flatMap(decodeInvoicePeriods), Effect.orDie);
+              if (other) {
+                const where =
+                  other.yearNo === null || other.periodNo === null
+                    ? "has no accounting period"
+                    : `is in period ${periodLabel(other.yearNo, other.periodNo)}`;
+                return yield* new InvalidState({
+                  entity: "Invoice",
+                  key: String(other.invoiceNo),
+                  message: `Invoice ${other.invoiceNo} ${where}, not the current period ${periodLabel(current.yearNo, current.periodNo)}`,
+                });
+              }
+            }
+            yield* sql`
+              UPDATE invoices SET status = 'posted', posted_at = now(), posting_ref = ${postingRef}
+              WHERE id IN ${sql.in(ids)}
+            `.pipe(Effect.asVoid, Effect.orDie);
+          }),
         ).pipe(Effect.withSpan("InvoiceService.markPosted"));
 
       const voidInvoice = Effect.fn("InvoiceService.voidInvoice")(

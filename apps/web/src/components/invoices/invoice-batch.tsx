@@ -1,14 +1,17 @@
-import { useAtomSet } from "@effect/atom-react";
+import { useAtomSet, useAtomValue } from "@effect/atom-react";
 import type { InvoiceSummary, IsoDate } from "@rl-one/domain";
 import { Link } from "@tanstack/react-router";
 import * as Cause from "effect/Cause";
 import * as Exit from "effect/Exit";
 import * as Option from "effect/Option";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { BookCheckIcon, Loader2Icon, PrinterIcon, SendIcon, XIcon } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { Code } from "@/components/app/page";
+import { downloadInvoiceExport } from "@/components/finance/invoice-export";
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
 import {
   Dialog,
   DialogContent,
@@ -21,6 +24,12 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Separator } from "@/components/ui/separator";
 import { useAccess } from "@/lib/access";
+import {
+  accountingCalendarAtom,
+  calendarKey,
+  exportInvoiceLinesLookup,
+  periodLabel,
+} from "@/rpc/finance";
 import { invoicesKey, issueInvoicesMutation, markInvoicesPostedMutation } from "@/rpc/invoices";
 import { formatBatchValue } from "./invoice-table";
 
@@ -144,6 +153,20 @@ export function ConfirmBatchDialog({
 }) {
   const issue = useAtomSet(issueInvoicesMutation, { mode: "promiseExit" });
   const markPosted = useAtomSet(markInvoicesPostedMutation, { mode: "promiseExit" });
+  const exportLines = useAtomSet(exportInvoiceLinesLookup, { mode: "promiseExit" });
+  const calendar = AsyncResult.getOrElse(useAtomValue(accountingCalendarAtom), () => null);
+  const current = calendar?.current ?? null;
+  // OrderlineBOX 'Only Update Where Period Matches': ticked to start with when every document
+  // in the batch is in the current period, so it never refuses a batch nobody ticked it for.
+  const allInPeriod =
+    current !== null &&
+    rows.every((r) => r.periodYearNo === current.yearNo && r.periodNo === current.periodNo);
+  const [periodChoice, setPeriodChoice] = useState<boolean | null>(null);
+  const periodOnly = periodChoice ?? allInPeriod;
+  const setPeriodOnly = (next: boolean) => setPeriodChoice(next);
+  const matchPeriod = current !== null && periodOnly;
+  // The export file (PCKs013) for the batch, saved once it is posted.
+  const [withFile, setWithFile] = useState(true);
   const [postingRef, setPostingRef] = useState("");
   const [invoiceDate, setInvoiceDate] = useState("");
   const [busy, setBusy] = useState(false);
@@ -154,6 +177,7 @@ export function ConfirmBatchDialog({
     setError(null);
     setPostingRef("");
     setInvoiceDate("");
+    setPeriodChoice(null);
     onClose();
   };
 
@@ -164,8 +188,12 @@ export function ConfirmBatchDialog({
     const exit =
       action === "post"
         ? await markPosted({
-            payload: { invoiceNos, postingRef: postingRef.trim() },
-            reactivityKeys: [invoicesKey],
+            payload: {
+              invoiceNos,
+              postingRef: postingRef.trim(),
+              ...(matchPeriod ? { currentPeriodOnly: true } : {}),
+            },
+            reactivityKeys: [invoicesKey, calendarKey],
           })
         : await issue({
             payload: {
@@ -177,6 +205,19 @@ export function ConfirmBatchDialog({
             reactivityKeys: [invoicesKey],
           });
     setBusy(false);
+    if (Exit.isSuccess(exit) && action === "post" && withFile) {
+      const file = await exportLines({ payload: { invoiceNos } });
+      if (Exit.isSuccess(file)) {
+        downloadInvoiceExport(
+          `invoices-posted-${postingRef.trim() || invoiceNos[0]}.csv`,
+          file.value,
+        );
+      } else {
+        toast.error(
+          "Posted, but the export file could not be made: download it from Invoice export.",
+        );
+      }
+    }
     if (Exit.isSuccess(exit)) {
       toast.success(
         action === "post"
@@ -185,6 +226,7 @@ export function ConfirmBatchDialog({
       );
       setPostingRef("");
       setInvoiceDate("");
+      setPeriodChoice(null);
       onClose();
       onDone();
     } else {
@@ -206,7 +248,7 @@ export function ConfirmBatchDialog({
           <DialogDescription>
             {post
               ? "Record that accounting has posted these to QuickBooks. They leave the posting queue; this cannot be undone here."
-              : "Record that accounting has issued these. They become final (only a credit note changes them) and move to the QuickBooks posting queue."}
+              : "Record that accounting has issued these. They go to the QuickBooks posting queue; from now on a change needs an amendment with a reason, or a credit note."}
           </DialogDescription>
         </DialogHeader>
 
@@ -247,6 +289,40 @@ export function ConfirmBatchDialog({
           </div>
         )}
 
+        {post && current !== null && (
+          <div className="flex items-start gap-2 text-sm">
+            <Checkbox
+              id="posting-period-only"
+              checked={periodOnly}
+              onCheckedChange={(next) => setPeriodOnly(next === true)}
+            />
+            <Label htmlFor="posting-period-only" className="grid gap-0.5 font-normal">
+              <span>
+                Only where the period matches ({periodLabel(current.yearNo, current.periodNo)})
+              </span>
+              {matchPeriod &&
+                rows.some(
+                  (r) => r.periodYearNo !== current.yearNo || r.periodNo !== current.periodNo,
+                ) && (
+                  <span className="text-warning-ink text-xs">
+                    Some of these were issued in another period: untick to post them as well.
+                  </span>
+                )}
+            </Label>
+          </div>
+        )}
+        {post && (
+          <div className="flex items-center gap-2 text-sm">
+            <Checkbox
+              id="posting-export-file"
+              checked={withFile}
+              onCheckedChange={(next) => setWithFile(next === true)}
+            />
+            <Label htmlFor="posting-export-file" className="font-normal">
+              Download the export file (CSV of the invoice lines)
+            </Label>
+          </div>
+        )}
         {post && (
           <div className="grid gap-2">
             <Label htmlFor="posting-ref">QuickBooks reference</Label>

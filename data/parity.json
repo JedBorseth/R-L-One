@@ -961,21 +961,21 @@
         "invoiceSummary",
         "invoiceRegister",
         "updatePendingInvoice",
-        "globalSearch"
+        "globalSearch",
+        "amendIssuedInvoice"
       ],
       "screens": [
         "apps/web/src/routes/_staff/invoices/index.tsx",
         "apps/web/src/routes/_staff/invoices/$invoiceNo.tsx"
       ],
-      "gaps": [
-        "The customer PO of an issued invoice cannot be edited (`CustOrder`) (left for later)."
-      ],
       "e2e": [
         "apps/e2e/tests/invoices.spec.ts",
         "apps/e2e/tests/invoicing-parity.spec.ts",
         "apps/e2e/tests/despatch-corrections.spec.ts",
-        "apps/e2e/tests/quote-to-invoice.spec.ts"
-      ]
+        "apps/e2e/tests/quote-to-invoice.spec.ts",
+        "apps/e2e/tests/finance.spec.ts"
+      ],
+      "notes": "An issued invoice's customer PO is amended with a reason (amendIssuedInvoice, invoices.amend), recorded in its history; the owner has not said RL wants this."
     },
     "PCKe013": {
       "area": "finance",
@@ -984,19 +984,18 @@
         "listInvoices",
         "markInvoicesPosted",
         "invoiceSummary",
-        "invoiceRegister"
+        "invoiceRegister",
+        "exportInvoiceLines",
+        "getAccountingCalendar"
       ],
       "screens": [
         "apps/web/src/routes/_staff/invoices/index.tsx",
         "apps/web/src/routes/_staff/invoices/$invoiceNo.tsx"
       ],
-      "gaps": [
-        "Invoices carry no accounting period, so posting cannot be limited to the current period ('Only Update Where Period Matches') (left for later).",
-        "Posting produces no export file for the accounting system (`OPT=sage`); `markInvoicesPosted` only records a reference (left for later)."
-      ],
       "e2e": [
         "apps/e2e/tests/invoices.spec.ts",
-        "apps/e2e/tests/quote-to-invoice.spec.ts"
+        "apps/e2e/tests/quote-to-invoice.spec.ts",
+        "apps/e2e/tests/finance.spec.ts"
       ]
     },
     "PCKe007": {
@@ -2874,8 +2873,18 @@
     },
     "PCKs013": {
       "area": "finance",
-      "plan": "later",
-      "why": "RL Packaging's accounting runs on QuickBooks Online, and invoices are keyed into it by hand today (go-live questionnaire A1/A2, 2026-12-14). What RL One should send to QuickBooks and read back is still open (A3, A4), so the integration waits for that answer; markInvoicesPosted records the hand-off."
+      "plan": "phase-1",
+      "rpcs": [
+        "exportInvoiceLines"
+      ],
+      "screens": [
+        "apps/web/src/routes/_staff/finance/export.tsx",
+        "apps/web/src/routes/_staff/invoices/index.tsx"
+      ],
+      "e2e": [
+        "apps/e2e/tests/finance.spec.ts"
+      ],
+      "notes": "A plain CSV, one row per invoice line, by invoice or posting date; posting a batch downloads it for the batch. What QuickBooks should receive is still open (A3, A4), so no QuickBooks link."
     },
     "PCKs011": {
       "area": "reports",
@@ -2904,23 +2913,69 @@
     },
     "PCKs017": {
       "area": "finance",
-      "plan": "later",
-      "why": "The accounting calendar, period end and credit-check override are left for later (docs/api-phase-1.md)."
+      "plan": "phase-1",
+      "rpcs": [
+        "listCreditOverrides",
+        "createCreditOverride",
+        "cancelCreditOverride"
+      ],
+      "screens": [
+        "apps/web/src/routes/_staff/finance/credit-overrides.tsx"
+      ],
+      "e2e": [
+        "apps/e2e/tests/finance.spec.ts"
+      ],
+      "gaps": [
+        "Overrides answer the keyed 'on stop' status only; checking a balance against the credit limit waits on accounting's balances (go-live questionnaire A15)."
+      ],
+      "notes": "One override lets one order (and lines later added to it) or one despatch through, used up by it (docs/orderline-departures.md)."
     },
     "SOPs010": {
       "area": "finance",
-      "plan": "later",
-      "why": "The accounting calendar, period end and credit-check override are left for later (docs/api-phase-1.md)."
+      "plan": "phase-1",
+      "rpcs": [
+        "getAccountingCalendar",
+        "closeAccountingPeriod"
+      ],
+      "screens": [
+        "apps/web/src/routes/_staff/finance/calendar.tsx"
+      ],
+      "e2e": [
+        "apps/e2e/tests/finance.spec.ts"
+      ],
+      "gaps": [
+        "Period end's 'Re-number Retained Items' and 'Clearing Periods' options are not built: what they do is undocumented and RL One has no retained-items ledger."
+      ]
     },
     "UTLm009": {
       "area": "finance",
-      "plan": "later",
-      "why": "The accounting calendar, period end and credit-check override are left for later (docs/api-phase-1.md)."
+      "plan": "phase-1",
+      "rpcs": [
+        "getAccountingCalendar",
+        "createAccountingYear",
+        "updateAccountingYear"
+      ],
+      "screens": [
+        "apps/web/src/routes/_staff/finance/calendar.tsx"
+      ],
+      "e2e": [
+        "apps/e2e/tests/finance.spec.ts"
+      ],
+      "notes": "An account year (2627) has up to 13 periods of whole weeks, as OrderlineBOX, or twelve calendar months; the first year sets the current period (docs/finance.md)."
     },
     "UTLm009a": {
       "area": "finance",
-      "plan": "later",
-      "why": "The accounting calendar, period end and credit-check override are left for later (docs/api-phase-1.md)."
+      "plan": "phase-1",
+      "rpcs": [
+        "getAccountingCalendar",
+        "createNextAccountingYear"
+      ],
+      "screens": [
+        "apps/web/src/routes/_staff/finance/calendar.tsx"
+      ],
+      "e2e": [
+        "apps/e2e/tests/finance.spec.ts"
+      ]
     },
     "UTLm001": {
       "area": "admin",
@@ -3003,8 +3058,19 @@
     },
     "PCKs025": {
       "area": "finance",
-      "plan": "later",
-      "why": "Amending issued invoices is left for later (docs/api-phase-1.md, Despatch, transport and finance)."
+      "plan": "phase-1",
+      "rpcs": [
+        "amendIssuedInvoice",
+        "listInvoiceAmendments",
+        "getInvoice"
+      ],
+      "screens": [
+        "apps/web/src/routes/_staff/invoices/$invoiceNo.tsx"
+      ],
+      "e2e": [
+        "apps/e2e/tests/finance.spec.ts"
+      ],
+      "notes": "Issued, not posted invoices only, with a reason; each changed value is kept (docs/orderline-departures.md). Posted invoices are corrected by credit note."
     },
     "PCKs026": {
       "area": "admin",

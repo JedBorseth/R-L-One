@@ -97,7 +97,7 @@ permissions they grant are fixed in `packages/domain/src/Permissions.ts`:
 | Production / Planning | edit works orders, planning and stock; book production |
 | Shop floor | view jobs, specs, orders, stock and despatch; book production; no prices, costs or customer contact details |
 | Purchasing / Stores | edit suppliers, purchase orders, goods in and stock (with adjustments); despatch; see costs |
-| Accounts | create invoices, issue and post them, credit notes and voids; see prices and costs |
+| Accounts | create invoices, issue and post them, credit notes and voids, amend issued invoices, the accounting calendar and period end, credit overrides for accounts on stop; see prices and costs |
 | Read-only | view every area; change nothing; no prices or costs |
 | Driver | driver mode only: their own trips, with addresses and phones, and recording deliveries; no prices |
 

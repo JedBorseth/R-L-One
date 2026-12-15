@@ -1,0 +1,72 @@
+import { CurrentUser, FinanceRpcs, type InvoiceAmendment } from "@rl-one/domain";
+import * as Effect from "effect/Effect";
+import * as Layer from "effect/Layer";
+import { InvoiceStore } from "../invoicing/InvoiceStore.ts";
+import { redactInvoice } from "../invoicing/redact.ts";
+import { AccountingCalendarRepo } from "./AccountingCalendarRepo.ts";
+import { CreditOverrides } from "./CreditOverrides.ts";
+import { InvoiceAmendments } from "./InvoiceAmendments.ts";
+import { InvoiceExportRepo } from "./InvoiceExportRepo.ts";
+
+const PRICE_FIELDS: ReadonlySet<InvoiceAmendment["field"]> = new Set(["price"]);
+
+export const FinanceHandlers = FinanceRpcs.toLayer(
+  Effect.gen(function* () {
+    const calendar = yield* AccountingCalendarRepo;
+    const exports = yield* InvoiceExportRepo;
+    const amendments = yield* InvoiceAmendments;
+    const overrides = yield* CreditOverrides;
+    return {
+      getAccountingCalendar: () => calendar.get,
+      createAccountingYear: (input) => calendar.create(input),
+      updateAccountingYear: (input) => calendar.update(input),
+      createNextAccountingYear: ({ yearNo }) => calendar.createNext(yearNo),
+      closeAccountingPeriod: ({ yearNo, periodNo }) => calendar.close(yearNo, periodNo),
+      exportInvoiceLines: (input) =>
+        Effect.gen(function* () {
+          const rows = yield* exports.rows(input);
+          const user = yield* CurrentUser;
+          const prices = user.can("prices.view");
+          const costs = user.can("costs.view");
+          return rows.map((row) => ({
+            ...row,
+            price: prices ? row.price : null,
+            goodsValue: prices ? row.goodsValue : null,
+            taxValue: prices ? row.taxValue : null,
+            invoiceGoods: prices ? row.invoiceGoods : null,
+            invoiceTax: prices ? row.invoiceTax : null,
+            invoiceTotal: prices ? row.invoiceTotal : null,
+            costPrice: costs ? row.costPrice : null,
+          }));
+        }),
+      amendIssuedInvoice: (input) =>
+        Effect.gen(function* () {
+          const invoice = yield* amendments.amend(input);
+          return redactInvoice(yield* CurrentUser, invoice);
+        }),
+      listInvoiceAmendments: ({ invoiceNo }) =>
+        Effect.gen(function* () {
+          const rows = yield* amendments.list(invoiceNo);
+          const user = yield* CurrentUser;
+          const hidden = (field: InvoiceAmendment["field"]) =>
+            (PRICE_FIELDS.has(field) && !user.can("prices.view")) ||
+            (field === "costPrice" && !user.can("costs.view"));
+          return rows.map((row) =>
+            hidden(row.field) ? { ...row, oldValue: "", newValue: "" } : row,
+          );
+        }),
+      listCreditOverrides: (input) => overrides.list(input),
+      createCreditOverride: (input) => overrides.create(input),
+      cancelCreditOverride: ({ id }) => overrides.cancel(id),
+    };
+  }),
+).pipe(
+  Layer.provide(
+    Layer.mergeAll(
+      AccountingCalendarRepo.layer,
+      InvoiceExportRepo.layer,
+      CreditOverrides.layer,
+      InvoiceAmendments.layer.pipe(Layer.provide(InvoiceStore.layer)),
+    ),
+  ),
+);

@@ -1,0 +1,95 @@
+# Finance routines
+
+How RL One does OrderlineBOX's finance special routines: the accounting calendar and period
+end, the invoice export file, amending issued invoices and credit-check overrides. The RPCs
+are `FinanceRpcs` ([api-phase-1.md](api-phase-1.md)); the screens are under **Finance** in the
+sidebar.
+
+## Accounting calendar (UTLm009, UTLm009a)
+
+An account year is numbered as OrderlineBOX numbers it: 2627 is the year 2026-27. It has up to
+13 periods, either of whole weeks (4-4-5, or 13 periods of 4, as OrderlineBOX's calendar) or
+twelve calendar months beginning on the 1st of a month. OrderlineBOX's 'Calendar Year/Week
+Number For Week 1' is kept for a weeks year and shown, nothing more.
+
+- **Finance > Accounting periods** lists the years and their periods with each one's state:
+  closed, current or future, who closed it and when, and how many invoices issued in it are
+  not posted yet.
+- **Create the first year** makes the first year. It sets the current period: the one today
+  falls in (the first period if the year has not started, the last if it has ended).
+- **Create next year** (UTLm009a) makes the year after the last one, shaped the same, starting
+  the day after it ends, numbered one on (2627 -> 2728).
+- **Edit** changes a year until one of its periods is closed. Years can't overlap, and their
+  numbers follow their dates.
+
+## Period end (SOPs010)
+
+**Close period** closes the current period after 'Are You Sure You Wish To Close The Current
+Period?', and the next period becomes current. It cannot be undone, and it is recorded with
+who closed it and how many invoices in it were still not posted. The last period of a year
+closes only once the next year's calendar exists. Closing does not wait for every invoice to
+be posted: an unposted invoice keeps its period and is posted later.
+
+Not built: OrderlineBOX's 'Re-number Retained Items' and 'Clearing Periods' options. What they
+did is not documented, and RL One has no retained-items ledger for them to act on.
+
+## Periods on invoices (PCKe013)
+
+An invoice or credit note gets its accounting period when it is issued: the open period its
+date falls in, or the current period when its date is in a closed period (or after the last
+year made). Before there is a calendar, invoices get none. Amending an issued invoice's date
+works its period out again the same way. The invoice page shows it.
+
+Marking invoices posted can be limited to the current period (OrderlineBOX's 'Only Update Where
+Period Matches'): the posting dialog has the tick, ticked to start with when every invoice in
+the batch is in the current period. With it ticked the server refuses a batch holding any
+invoice from another period, naming it, and posts nothing.
+
+## Invoice export (PCKs013)
+
+**Finance > Invoice export** downloads a CSV file of issued and posted invoices and credit
+notes, one row per invoice line with the invoice's values, by invoice date or posting date
+(posting date: only posted ones). Pending and void invoices are never in it. Posting a batch
+also downloads the file for that batch (the tick in the posting dialog), which is the export
+OrderlineBOX's posting made (`OPT=sage`).
+
+Columns: invoice no, type, status, invoice date, posting date, posting reference, period,
+customer code and name, currency, BOL, the invoice a credit note credits, narrative, line,
+order no, customer PO (the line's, else the invoice's), product, description, whether it is a
+charge, quantity, price, per, goods value, tax code, tax rate, tax value, cost price, and the
+invoice's goods, tax and total. Credit notes count negative (quantity and money), so the file
+adds up. Prices and money are blank for staff without `prices.view`, costs without
+`costs.view`.
+
+It is a plain file, not a QuickBooks link: what RL One should send to QuickBooks Online is still
+open (go-live questionnaire A3, A4).
+
+## Amending issued invoices (PCKs025, SOPe002)
+
+A pending invoice is edited freely ("Edit", `updatePendingInvoice`). Once issued and until it
+is posted, **Amend** on the invoice changes, as OrderlineBOX's Maintain Printed/Updated
+Invoices does: the customer PO, notes and invoice date, and each line's price, per, tax code,
+cost and PO. A reason is required. Goods, tax and totals are worked out again, and every value
+that changed is kept with the old and new value, the reason, who and when; the invoice page
+lists them under **Amendments**. It needs the `invoices.amend` permission (Accounts, Manager,
+Admin).
+
+- A posted invoice is corrected by a credit note, and a credit note is voided and raised again.
+- A line a credit note has credited keeps its price, per and tax code.
+- The customer already has the issued copy: amend, then send them the new one.
+
+This also lets accounting correct an issued invoice's customer PO (SOPe002 `CustOrder`), which
+the owner had not decided on; it is permission-gated and recorded like any other amendment.
+
+## Credit-check overrides (PCKs017)
+
+Order entry and despatch refuse an account on stop. **Finance > Credit overrides** lets a user
+with `credit.override` (Accounts, Manager, Admin) add an override for a customer, for one order
+or one despatch, with a reason. The next order (and the lines later added to that order) or
+the next despatch for that customer uses it up; the list keeps who gave it, why, when, and the
+order or BOL it let through. An unused override can be cancelled and stays listed as
+cancelled. One unused override of each kind per customer at a time. Order entry and the
+despatch dialog say when an override lets the account through.
+
+Checking a balance against the credit limit waits on accounting's balances (go-live
+questionnaire A15); only the keyed 'on stop' status is checked.

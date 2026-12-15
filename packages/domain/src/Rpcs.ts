@@ -6,6 +6,7 @@ import { DeliveryScheduleRpcs } from "./DeliverySchedule.ts";
 import { DespatchRpcs } from "./Despatch.ts";
 import { DriverRpcs } from "./DriverMode.ts";
 import { EstimatingRpcs } from "./Estimating.ts";
+import { FinanceRpcs } from "./Finance.ts";
 import { FloorRpcs } from "./Floor.ts";
 import { InvoiceRpcs } from "./Invoice.ts";
 import { KitRpcs } from "./Kit.ts";
@@ -76,4 +77,5 @@ export const RlOneRpcs = ReferenceRpcs.merge(
   DeliveryScheduleRpcs,
   DriverRpcs,
   SpecCostingRpcs,
+  FinanceRpcs,
 );
