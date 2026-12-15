@@ -1,4 +1,3 @@
-import { RegistryProvider } from "@effect/atom-react";
 import { createFileRoute, Outlet, redirect, useRouterState } from "@tanstack/react-router";
 import { useState } from "react";
 import { NoAccess, NoAccessYet, PreviewBanner } from "@/components/app/access-gate";
@@ -8,6 +7,7 @@ import { navItemFor } from "@/components/app/nav";
 import { SidebarInset, SidebarProvider } from "@/components/ui/sidebar";
 import { Toaster } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
+import { AppRegistryProvider } from "@/lib/atom-registry";
 import { getCachedSessionUser, setCachedSessionUser } from "@/lib/session-cache";
 import { useSignOut } from "@/lib/use-sign-out";
 import { getSessionUser } from "@/server/session";
@@ -49,12 +49,12 @@ export const Route = createFileRoute("/_staff")({
  */
 function StaffLayout() {
   return (
-    <RegistryProvider>
+    <AppRegistryProvider>
       <TooltipProvider delayDuration={300}>
         <StaffShell />
         <Toaster position="bottom-right" />
       </TooltipProvider>
-    </RegistryProvider>
+    </AppRegistryProvider>
   );
 }
 
