@@ -113,6 +113,8 @@ function AcknowledgementPrint({ orderNo }: { readonly orderNo: number }) {
         {ack.ackSentAt
           ? `Sent ${dateTime(ack.ackSentAt)}${ack.ackSentBy ? ` by ${ack.ackSentBy}` : ""}.`
           : "Not sent yet. Print it or copy the text into an email, then mark it sent."}
+        {ack.changedSinceSent &&
+          " The order has changed since: send the customer this one and mark it sent again."}
         {!ack.customerPo && " The customer's PO is missing: it asks them for it."}
       </p>
       <AcknowledgementDocument ack={ack} />

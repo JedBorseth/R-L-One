@@ -1,5 +1,15 @@
-import { ArrowDownRightIcon, ArrowUpRightIcon, MinusIcon } from "lucide-react";
+import { Link, type LinkProps } from "@tanstack/react-router";
+import {
+  ArrowDownRightIcon,
+  ArrowLeftIcon,
+  ArrowUpRightIcon,
+  CircleAlertIcon,
+  MinusIcon,
+  RotateCwIcon,
+  SearchXIcon,
+} from "lucide-react";
 import type { ComponentType, ReactNode } from "react";
+import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 
 /**
@@ -241,5 +251,71 @@ export function EmptyMessage({
       {description && <p className="text-muted-foreground max-w-sm text-sm">{description}</p>}
       {action && <div className="mt-2">{action}</div>}
     </div>
+  );
+}
+
+/**
+ * A record page whose record does not exist, including a malformed id in the URL:
+ * `<RecordNotFound kind="Supplier" id={code} back={{ to: "/suppliers", label: "All suppliers" }} />`.
+ */
+export function RecordNotFound({
+  kind,
+  id,
+  back,
+}: {
+  /** What the record is, capitalised: "Supplier", "Stocktake". */
+  readonly kind: string;
+  /** The id as it appears in the URL. */
+  readonly id: string;
+  /** The list to go back to. */
+  readonly back: { readonly to: NonNullable<LinkProps["to"]>; readonly label: string };
+}) {
+  return (
+    <Page>
+      <Panel>
+        <EmptyMessage
+          icon={SearchXIcon}
+          title={`${kind} ${id} doesn't exist`}
+          description="Check the number or code, or find it in the list."
+          action={
+            <Button asChild variant="outline" size="sm">
+              <Link to={back.to}>
+                <ArrowLeftIcon />
+                {back.label}
+              </Link>
+            </Button>
+          }
+        />
+      </Panel>
+    </Page>
+  );
+}
+
+/** A page whose data failed to load for a reason other than not existing, with a retry. */
+export function LoadFailed({
+  what,
+  onRetry,
+}: {
+  /** What failed to load: "this supplier". */
+  readonly what: string;
+  /** Runs the query again (`useAtomRefresh(atom)`). */
+  readonly onRetry: () => void;
+}) {
+  return (
+    <Page>
+      <Panel>
+        <EmptyMessage
+          icon={CircleAlertIcon}
+          title={`Couldn't load ${what}`}
+          description="Check your connection, then try again."
+          action={
+            <Button variant="outline" size="sm" onClick={onRetry}>
+              <RotateCwIcon />
+              Try again
+            </Button>
+          }
+        />
+      </Panel>
+    </Page>
   );
 }

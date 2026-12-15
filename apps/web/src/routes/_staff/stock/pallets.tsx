@@ -17,6 +17,8 @@ const palletsSearch = searchParams({
   location: string,
   job: number,
   free: boolean,
+  /** Board held for an outstanding job that has had none issued (the dashboard's queue). */
+  boardToIssue: boolean,
   closed: boolean,
 });
 
@@ -63,6 +65,7 @@ function PalletsPage() {
     ...(search.job ? { worksOrderNo: search.job } : {}),
     ...(search.location ? { locationCode: search.location as typeof Code.Type } : {}),
     ...(search.free ? { freeOnly: true } : {}),
+    ...(search.boardToIssue ? { boardToIssue: true } : {}),
     ...(search.closed ? { includeClosed: true } : {}),
     limit: LIMIT,
   });
@@ -97,6 +100,11 @@ function PalletsPage() {
               label="Free only"
               checked={search.free ?? false}
               onChange={(free) => setSearch({ free: free || undefined })}
+            />
+            <CheckboxFilter
+              label="Board to issue"
+              checked={search.boardToIssue ?? false}
+              onChange={(boardToIssue) => setSearch({ boardToIssue: boardToIssue || undefined })}
             />
             <CheckboxFilter
               label="Include closed"

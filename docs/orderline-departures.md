@@ -854,6 +854,44 @@ rather than by name keeps operator codes as they are in OrderlineBOX's history. 
 `20261223200000_production_timers.sql`; `TimerService`, `FloorRepo`, `OperatorAccounts` in
 `apps/server/src/floor`; `apps/web/src/components/floor`.
 
+## Booking finished goods to stock
+
+**OrderlineBOX** books finished stock with the BTS pseudo-operation: booking the last machine
+operation books BTS too, set to that operation's total, and a separate BTS booking adds more
+on top (doubling the stock), with nothing to stop or question it. Pallets are filled from the
+standard pallet quantity and can be adjusted one by one. A wrong BTS booking is put right by
+amending its quantity, which moves the stock from the first pallet on. Stock jobs carry the
+customer `STOCK`.
+
+**RL One** books to stock as its own step (see "Routing holds machine steps only"), and:
+
+- Each pallet's quantity is entered, starting from full pallets of the spec's pallet quantity
+  and a part pallet for the rest (1,000 at 300 a pallet is 300, 300, 300 and 100).
+- Booking more than the job has made (its last operation's good quantity, less what is
+  already in stock), or anything on a job with no route that has nothing booked or issued,
+  needs a reason on the screen, which the receipt keeps. The server records it but does not
+  refuse the stock, as OrderlineBOX does not.
+- A receipt is reversed, not amended: a reversal takes all of its stock back off the pallets
+  it made, and is refused once any of them has been despatched, moved, split, allocated,
+  adjusted or counted. The reversal is a receipt of the negative quantity, so the job's history
+  keeps both. A kit's receipt is not reversed (it used up its components); stock is put right
+  on the stock screens. Reversing takes the permission to book production.
+- Jobs with goods made but not in stock, and finished jobs with nothing in stock, are listed
+  on Production ("To book to stock") until their order line closes. The job screen says how
+  many are waiting, and a booking that finishes the last step opens Book to stock.
+- A job for stock (New stock job on Production) values its stock at the spec's cost for the
+  job's quantity: its quantity break at or below it, else the smallest break.
+- The shop-floor tablet issues board, books to stock and prints pallet labels, with the
+  office's dialogs, and shows a job with nothing left to run on the machine for that.
+
+Why: the walk from quote to invoice (2026-12-15) found finished jobs dropping out of sight
+with their stock unbooked, 500 boxes booked to stock with nothing made, labels wrong on evenly
+split pallets, and no way to undo a receipt. Reversing whole receipts while their pallets are
+untouched keeps the stock and its ledger in step without moving stock that has since gone
+elsewhere. Migration `20261228134650_stock_receipt_reversal.sql`; `StockReceipts`,
+`WorksOrderRepo.list` and `counts`; `apps/web/src/components/production`,
+`apps/web/src/components/floor/job-actions.tsx`.
+
 ## Stocktakes are counted live and posted in one step
 
 **OrderlineBOX** prints numbered stocktake sheets (`PCKp020` finished parts, `PCKp021`
@@ -1387,6 +1425,68 @@ buyer who spoke to the supplier. Supplier invoice matching (`InvNo`, invoiced va
 "Inv Comp") is left for later. `OrderReportRpcs` (`packages/domain/src/OrderReport.ts`),
 `OrderReportRepo`, `apps/web/src/routes/_staff/reports/`, `po-lines.tsx`; migration
 `20261223000000_po_order_book.sql`.
+
+## Board top-ups, cancelled receipts and PO sends
+
+**OrderlineBOX** shows a job's board shortage on Board Shortages (`PCKe009`) until it is
+covered, deletes a goods receipt with "CANCEL Receipt" on `PCKt006`, and locks a PO once it is
+printed (`orderslocked`).
+
+**RL One**:
+
+- **Top-ups.** Board to order counts what already covers a job, in sheets: still to come on its
+  board PO lines, on pallets held for it, and issued to it net of returns. A job with none is
+  proposed in full; a job with some is proposed for the rest only once it is short by more
+  than its board supplier's shipping tolerance (default 10%). Sheets are counted whatever their
+  size, so board ordered at another sheet size is taken at face value.
+- **Jobs with no board.** A job whose spec names no grade or stock sheet cannot be proposed;
+  Board to order lists it apart, linking to the spec, so the page never reads as if every job
+  had its board.
+- **Cancelling a receipt** keeps the GRN, marked cancelled with who, when and why, and undoes
+  what it did: its pallets are emptied with a `goods_receipt` movement the other way, its
+  quantities come off the PO lines (which reopen), its supplier follow-ups are cleared, and
+  outwork it booked comes off the job step, which reopens. It is refused once any of its stock
+  has been issued, moved, allocated, adjusted or despatched, or when the job it booked onto is
+  no longer open (reopen the job first).
+- **A whole PO** can be cancelled while nothing has been received on it.
+- **Sending.** A PO prints (or saves as PDF) from its own page and is never locked. "Mark as
+  sent" records how it went (email, phone, post, other), to whom, a note, who and when; a PO
+  can be sent again after a change, and each send is kept, as quotes do.
+
+Why: a job that got part of its board (a short delivery, a quantity raised later) has to be
+ordered again, but a few sheets short within the supplier's tolerance is normal and would keep
+the job on the list for good. Deleting a receipt loses the record of what happened; refusing
+when stock has moved keeps the ledger true. RL One keeps no change history yet, so a lock on
+print would stop corrections without saying why; the send log tells the buyer whether the
+supplier has the latest version. Migration `20261228150000_purchasing_gaps.sql`;
+`BoardPurchasing`, `PurchasingRepo.cancelGoodsReceipt`, `cancelPurchaseOrder`, `recordSent`;
+`apps/web/src/routes/_staff/purchasing/$poNo_.print.tsx`.
+
+## Whose turn it is
+
+**OrderlineBOX** has no queue of work per person: each step has its own enquiry (unapproved
+specs, board shortages, overdue POs, the despatch list) that someone has to think to open. An
+order line's "Prt Ackn" flag says an acknowledgement printed, not whether the order changed
+after. Saving a sales order for a bought-in spec raises its 40xxx supplier PO with the order.
+
+**RL One** puts a "Waiting on you" panel on the dashboard (`workQueues`): quotes to approve,
+specs to approve, orders to acknowledge, jobs needing board, bought-in lines to order, overdue
+PO lines, board in but not issued, jobs to book to stock, lines ready to ship and despatches
+missing proof of delivery. Each count links to the list behind it, and each shows only to the
+roles whose permission acts on it. An order is "to acknowledge" until it is marked sent, and
+again when its PO, delivery address, instructions, lines (part, quantity, price, due date,
+line PO) or charges change after that: the sent version is kept as a digest
+(`sales_orders.ack_sent_digest`) and compared on read. Each job shows where its board is (to
+order, ordered and due, late, in, issued, from stock) on its page, the planning board and the
+tablet, worked out from its POs, receipts and issues (`jobBoardStatus`). Bought-in order lines
+are not ordered with the sales order: they wait on Board to order with the cheapest supplier
+price on file for the item, and the buyer raises one back-to-back PO per supplier and order
+(`raiseBoughtInPurchaseOrders`).
+
+Why: each person should see when it is their turn without checking every list
+(docs/quote-to-invoice-gaps.md, "Across every step"). Bought-in POs follow job board, which the
+owner asked to be proposed and confirmed by a buyer (go-live questionnaire U1). Migration
+`20261228100000_order_ack_digest.sql`; `packages/domain/src/Queues.ts`, `apps/server/src/queues/`.
 
 ## A despatch can be cancelled until its invoice is issued
 

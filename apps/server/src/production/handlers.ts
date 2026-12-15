@@ -8,6 +8,7 @@ import { JobFactory } from "./JobFactory.ts";
 import { JobSheetRepo } from "./JobSheetRepo.ts";
 import { PlanSuggestions } from "./PlanSuggestions.ts";
 import { redactIssue, redactReceipt, redactWorksOrder } from "./redact.ts";
+import { StockReceipts } from "./StockReceipts.ts";
 import { WorksOrderRepo } from "./WorksOrderRepo.ts";
 
 /** Production services; require a `SqlClient` and the shared services. */
@@ -17,6 +18,7 @@ export const ProductionLive = Layer.mergeAll(
   JobSheetRepo.layer,
   CrewRepo.layer,
   PlanSuggestions.layer,
+  StockReceipts.layer,
 ).pipe(Layer.provideMerge(JobFactory.layer), Layer.provideMerge(ProductionCalendar.layer));
 
 export const ProductionHandlers = ProductionRpcs.toLayer(
@@ -27,6 +29,7 @@ export const ProductionHandlers = ProductionRpcs.toLayer(
     const crew = yield* CrewRepo;
     const calendar = yield* ProductionCalendar;
     const suggestions = yield* PlanSuggestions;
+    const stockReceipts = yield* StockReceipts;
     /** Blanks the costs the caller may not see (`redact.ts`). */
     const visible =
       <A>(redact: (user: StaffUser, value: A) => A) =>
@@ -40,6 +43,7 @@ export const ProductionHandlers = ProductionRpcs.toLayer(
     const receipt = visible(redactReceipt);
     return {
       listWorksOrders: (input) => jobs.list(input),
+      worksOrderCounts: ({ asOf }) => jobs.counts(asOf),
       getWorksOrder: ({ woNo }) => job(jobs.get(woNo)),
       createStockWorksOrder: (input) => job(jobs.createStock(input)),
       updateWorksOrder: (input) => job(jobs.update(input)),
@@ -70,6 +74,7 @@ export const ProductionHandlers = ProductionRpcs.toLayer(
       issueMaterial: (input) => issue(bookings.issue(input)),
       reverseMaterialIssue: (input) => issue(bookings.reverseIssue(input)),
       bookToStock: (input) => receipt(bookings.bookToStock(input)),
+      reverseJobReceipt: (input) => receipt(stockReceipts.reverse(input)),
       completeOperation: (input) => jobs.completeOperation(input),
       completeWorksOrder: (input) => job(jobs.complete(input)),
       reopenWorksOrder: ({ woNo }) => job(jobs.reopen(woNo)),

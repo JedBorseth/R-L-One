@@ -140,7 +140,7 @@ Old programs: `PCKt001eb`, `PCKt014`/`PCKt014a`/`PCKt014x`, `PCKp033`, `PCKt030`
 
 | RPC | What |
 | --- | --- |
-| `listSalesOrders` | Orders by customer, status, date. |
+| `listSalesOrders` | Orders by customer, status, date, or open orders whose acknowledgement was never sent or changed since; each with where its acknowledgement stands. |
 | `listOrderLines` | Lines across orders: by customer, part/spec, outstanding only, due or entry dates. Covers orders by customer / by date, order history by spec, outstanding orders. |
 | `getSalesOrder` | Header, lines (with despatched quantity and works order), charges. |
 | `createOrderFromSpec` | Turn a quote into an order line in one transaction: new or existing order, line priced from the spec break or customer price as they stood on the order date, refused below the break's minimum order value unless accepted, part and customer price created on the first order, works order number order x 100 + line with the spec route (sales + works / works only), spec set live, credit check (on stop refuses). |
@@ -191,9 +191,10 @@ Old programs: `PCKt024`/`PCKt001ej`/`ejx`/`ejn`, `PCKt003`, `PCKt036`, `PCKt011`
 
 | RPC | What |
 | --- | --- |
-| `listWorksOrders` | Jobs by status, customer, machine, due dates (outstanding job sheets, job status). |
+| `listWorksOrders` | Jobs by status, customer, machine, due dates (outstanding job sheets, job status), jobs to book to stock, and a search; paged. |
+| `worksOrderCounts` | The Production list's figures: open, in progress, due this week, late, job sheets to print, jobs to book to stock. |
 | `getWorksOrder` | Job with operations (machine steps, and steps a supplier does), bookings, what it has cost, material issued, stock receipts and the pallets they made. |
-| `createStockWorksOrder` | A job for stock (no order line), numbered from the 7-digit stock job series. |
+| `createStockWorksOrder` | A job for stock (no order line), numbered from the 7-digit stock job series; its stock goes in at the spec's cost. |
 | `updateWorksOrder` | Notes, special requirements, quantity, due date. |
 | `markJobSheetPrinted` | Record that the job sheet went to the floor. |
 | `getJobSheet` | What the job sheet prints: the job with its order, customer, spec, scores, board and route. |
@@ -207,7 +208,8 @@ Old programs: `PCKt024`/`PCKt001ej`/`ejx`/`ejn`, `PCKt003`, `PCKt036`, `PCKt011`
 | `workingWeek`, `setWorkingWeekDay`, `clearWorkingWeekDay` | The company's hours per weekday (catch-up days included) and each machine's own weekdays. |
 | `planningSettings`, `updatePlanningSettings` | The planning buffer: working days between a suggested plan's finish and the due date. |
 | `bookProduction` | Good and scrap quantity, time and operator against a machine operation; or, for hand work, the crew size and who leads it, with no hours. |
-| `bookToStock` | Receive finished stock from a job onto one or more pallets allocated to it, at the order line's cost. |
+| `bookToStock` | Receive finished stock from a job onto one or more pallets allocated to it, at the order line's cost, with a reason when it is more than the job made. |
+| `reverseJobReceipt` | Take a stock receipt back off its pallets while they are untouched. |
 | `correctBooking` | A correcting booking (bookings are never edited). |
 | `listBookings` | Bookings by machine, job or date (bookings by machine). |
 | `issueMaterial`, `reverseMaterialIssue` | Issue board from a pallet to a job, or return it. |
@@ -223,18 +225,22 @@ Old programs: `POPt001`, `PCKt005`, `PCKt016`, `PCKt018`, `PCKt006`, `PCKt008`, 
 | `listPurchaseOrders` | POs by supplier, type, outstanding, date. |
 | `listPurchaseOrderLines` | Lines across POs: by supplier, part, job, category, order or due date, outstanding, unacknowledged; sorted by due or order date (PO order book, chase list, collection schedule). Each line carries its acknowledgement, expected and received values, and the customer and spec it is for. |
 | `setPurchaseOrderLineAcknowledged`, `setPurchaseOrderLineExpectedValue` | PO order book entries (`PCKt008`): the supplier's acknowledgement of a line (who and when), and the value the buyer expects to be invoiced (needs `costs.view` too). |
-| `getPurchaseOrder` | Header, lines with values and received quantities, receipts. |
+| `getPurchaseOrder` | Header (with who raised it), lines with values and received quantities, receipts, and each time it was sent. |
 | `createPurchaseOrder` | Sundry, board (job or stock; sheets per MSF, chipboard rolls in pounds per ton), stocked-product and back-to-back POs, numbered by type. |
 | `updatePurchaseOrder` | Notes, delivery, supplier address, exchange rate (foreign POs). |
 | `addPurchaseOrderLine`, `updatePurchaseOrderLine`, `completePurchaseOrderLine`, `cancelPurchaseOrderLine` | Line maintenance with the open / part received / complete states; expense coding on sundry lines, pack size and supplier ref on bought-in lines, local price on foreign POs. |
+| `cancelPurchaseOrder` | Cancels every line of a PO; refused once anything has been received on it. |
+| `recordPurchaseOrderSent` | Records that a PO went to the supplier: how (email, phone, post, other), to whom, a note, who and when. Each send is kept. |
 | `listPurchasableParts` | Bought-in, receive-to-stock parts a supplier can be sent a stocked-product PO for, with the price on file. |
 | `listSupplierPartPrices`, `upsertSupplierPartPrice`, `deleteSupplierPartPrice` | A supplier's price, unit, pack size and reference per bought-in product. |
 | `receiveGoods` | A GRN against PO lines; stocked lines become pallets at the PO price, job board is allocated to its job. Up to 10% over the ordered quantity is booked once confirmed (`acceptOverReceipt`); more is refused with `OverReceiptRefused`, except on roll (`per_ton`) lines, which are booked over 10% once confirmed and flagged. Records damaged quantities with a note. |
 | `listGoodsReceipts`, `getGoodsReceipt` | Receipt history. |
+| `cancelGoodsReceipt` | Cancels a GRN booked by mistake: its pallets are emptied, its quantities come off the PO lines (which reopen), its follow-ups are cleared, and outwork it booked comes off the job step, which reopens. Refused once its stock has been issued, moved, allocated, adjusted or despatched, or when its job is no longer open. The GRN is kept, marked cancelled. |
 | `listPurchaseFollowUps`, `clearPurchaseFollowUp` | What to take up with suppliers: damaged or over-received goods (ask for credit) and lines closed more than 10% short (ask them to send the rest); cleared by staff, recording who and when. |
 | `rollNeeds` | The chipboard rolls a won partition quote (or the spec made from it) needs, by grade and roll width, in MSF, linear feet, pounds and tons, with the roll part's free stock and stock on order. |
 | `raiseRollPurchaseOrder` | A board PO for those rolls in one action: MSF converted to pounds at each roll part's basis weight (adding missing roll parts), priced per ton, for general stock. |
-| `listJobBoardProposals` | Jobs on mill board with no board ordered, issued or allocated, each with a proposed board PO line (the spec's sheet size, exactly the sheets needed, the spec's supplier at its band price) and hints: the supplier's minimum, a price break, a cheaper supplier, a cheaper stock sheet, the shipping tolerance (go-live questionnaire U1, U2). |
+| `listJobBoardProposals` | Jobs on mill board short of board, each with a proposed board PO line (the spec's sheet size, the sheets needed less those still on order, held or issued, the spec's supplier at its band price; a job with some board is proposed as a top-up once short by more than the supplier's tolerance) and hints: the supplier's minimum, a price break, a cheaper supplier, a cheaper stock sheet, the shipping tolerance (go-live questionnaire U1, U2). |
+| `listJobsWithoutBoard` | Open jobs on mill board whose spec names no board, and nothing ordered, held or issued for them: Board to order cannot propose them. |
 | `raiseJobBoardPurchaseOrders` | The lines a buyer confirmed, as one board PO per supplier with each line for its job (adding the board part of the grade and size when missing). |
 | `listKitPartProposals` | Bought-in components open kit jobs are short of, less what is used, held or on order for the kit, each with a proposed PO line (the kit spec's supplier, at that supplier's price on file, else the kit spec's cost). |
 | `raiseKitPartPurchaseOrders` | The kit part lines a buyer confirmed, as one bought-in PO per supplier (bought-in specs apart from other parts) with each line for its kit job, so goods-in holds the parts for the kit. |
@@ -278,7 +284,7 @@ Old programs: `PCKp046`, `PCKt001s`, `STKw002`, `PCKt010`, `PCKt012`, `PCKm007`.
 | --- | --- |
 | `listParts`, `getPart` | Parts (finished, board, other) with physical, free, allocated and on-order quantities, and pallets. |
 | `createPart`, `updatePart` | Board sizes, chipboard rolls (width and basis weight, stocked in pounds) and other stocked items; minimum and re-order levels, sheet cost. |
-| `listPallets` | Pallets by part, job, location; free only. |
+| `listPallets` | Pallets by part, job, location; free only; board held for an outstanding job with none issued yet. |
 | `adjustStock` | Add or remove stock with a reason. |
 | `transferStock` | Move stock from one part to another (e.g. to a new spec version). |
 | `allocatePallet` | Reserve a pallet for a job, or free it. |
@@ -322,7 +328,7 @@ Old programs: `PCKt004`, `PCKt009`, `SOPe017`, `SOPe018`, `PCKm012`, `PCKe013`, 
 
 | RPC | What |
 | --- | --- |
-| `listDespatchableLines` | Open order lines with their job's stock and the part's free stock (delivery requirements); a line with a call-off schedule shows one row per instalment still to deliver, on its date, and one for the quantity no instalment calls off. |
+| `listDespatchableLines` | Open order lines with their job's stock, the part's free stock and the customer's credit status (delivery requirements); a line with a call-off schedule shows one row per instalment still to deliver, on its date, and one for the quantity no instalment calls off. |
 | `createDespatch` | Ship lines of one customer on one note; takes stock from pallets, closes lines, invoices goods and order charges with tax (the delivery address's tax code, else the account's), each invoice line with its order and customer PO, all in one transaction; make-only (`works_only`) lines get no invoice line, and a despatch with nothing to bill raises none. On-stop customers are refused. A line with a call-off schedule records the instalment delivered (the one named, else its earliest outstanding). A line may ship over its order quantity by up to the over/under % (quoting settings), no more (`OverShipment`); `listDespatchableLines` gives each line's `maxQuantity`. |
 | `cancelDespatch` | Undo a despatch whose invoice is still pending, with a reason: stock back on its pallets, each order line's despatched quantity worked out again from its other live despatches (reopened while anything is left to ship), one-off charges back on the order, invoice void. Refused once the invoice is issued (credit it instead). |
 | `listDespatches`, `getDespatch` | Despatch history and one note: what the bill of lading prints (sold-to and ship-to addresses, delivery instructions, lines with ordered and shipped quantities and pallets). `missingProof` lists confirmed notes still without a proof of delivery. |
@@ -406,6 +412,20 @@ the counts stay.
 | `orderBookSummary` | Orders and intake value by month, the open book (orders, value to despatch, customers), late orders (the oldest named), orders due within a week, overdue lines. |
 | `invoiceSummary` | Invoiced and credited goods by month, last month to the same day, the issue and posting queues, this month by document type, top customers. |
 | `invoiceRegister` | The register in one unpaged call: documents dated from a day on, plus older ones still to issue or post. |
+
+### Queues: `QueueRpcs`
+
+Whose turn it is (docs/quote-to-invoice-gaps.md, "Across every step"): how many things wait at
+each hand-off from quote to invoice, where a job's board is, the jobs Planning cannot see and
+the bought-in order lines still to order.
+
+| RPC | What |
+| --- | --- |
+| `workQueues` | The dashboard's queues as counts: quotes to approve, specs to approve, orders to acknowledge, jobs needing board, bought-in lines to order, overdue PO lines, board in but not issued, finished jobs not booked to stock, lines ready to ship, despatches without their proof of delivery. Each is null for staff without the permission of the action that clears it (`QUEUE_PERMISSIONS`). |
+| `jobBoardStatus` | Where the board is for one job, or every outstanding job: not needed, to order, from stock, ordered (and when due), late, in but not issued, issued; from the job's POs, pallets and issues. |
+| `listJobsWithoutRoute` | Outstanding jobs with no operations, so on no machine's plan. |
+| `listBoughtInLinesToOrder` | Open bought-in order lines less what is on order or shipped, each with the suppliers that have a price on file for the item, cheapest first. |
+| `raiseBoughtInPurchaseOrders` | Back-to-back POs for the bought-in lines a buyer confirmed, one per supplier and order, priced from the supplier's price on file unless given. |
 
 ### Production reports: `ProductionReportRpcs`
 

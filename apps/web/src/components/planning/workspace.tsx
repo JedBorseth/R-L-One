@@ -83,6 +83,7 @@ export function PlanningWorkspace({
   crew,
   operators,
   showAllMachines,
+  refreshing,
   toolbar,
 }: {
   readonly weekOf: string;
@@ -95,6 +96,8 @@ export function PlanningWorkspace({
   readonly crew: ReadonlyArray<CrewAssignment>;
   readonly operators: ReadonlyArray<ReferenceCode>;
   readonly showAllMachines: boolean;
+  /** The schedule or the drawer is being fetched again. */
+  readonly refreshing: boolean;
   /** Week navigation and view switches, shown on the board panel. */
   readonly toolbar: React.ReactNode;
 }) {
@@ -405,6 +408,8 @@ export function PlanningWorkspace({
           <div className="flex flex-col gap-6 lg:flex-row lg:items-start">
             <section
               aria-label="Planning board"
+              // Busy from a drop until the server's fresh plan has replaced it.
+              aria-busy={refreshing || pending.size > 0}
               className="bg-card text-card-foreground shadow-card min-w-0 flex-1 rounded-xl"
             >
               <div className="flex flex-wrap items-center justify-between gap-3 px-5 pt-4">

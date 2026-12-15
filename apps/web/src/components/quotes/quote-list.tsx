@@ -30,7 +30,6 @@ import {
   formatMoney,
   formatMoneyCompact,
   formatPercent,
-  todayIso,
 } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { quoteSummaryQuery, quotesQuery } from "@/rpc/quotes";
@@ -443,41 +442,36 @@ function LostReasons({
 
 /** Drafts, quotes waiting on customers, win rate and approvals waiting on me. */
 export function QuoteStats() {
-  const all = useAtomValue(quotesQuery(ALL));
   const awaiting = useAtomValue(quotesQuery(AWAITING_ME));
   const summaryResult = useAtomValue(quoteSummaryQuery(ALL));
   const summary = AsyncResult.isSuccess(summaryResult) ? summaryResult.value : undefined;
-  const rows = AsyncResult.isSuccess(all) ? all.value : undefined;
   const awaitingRows = AsyncResult.isSuccess(awaiting) ? awaiting.value : undefined;
 
   // A failed query shows a dash rather than a skeleton that never resolves.
-  const failed = AsyncResult.isFailure(all);
+  const failed = AsyncResult.isFailure(summaryResult);
   const awaitingFailed = AsyncResult.isFailure(awaiting);
   const pending = (isFailed: boolean) => (isFailed ? "—" : <ValueSkeleton />);
 
-  const today = todayIso();
-  const count = (s: QuoteSummary["status"]) => rows?.filter((q) => q.status === s).length ?? 0;
-  const sent = rows?.filter((q) => q.status === "sent") ?? [];
   const seePrices = useAccess().can("prices.view");
-  const sentValue = sent.reduce((a, q) => a + (q.topTotal ?? 0), 0);
-  const expired = sent.filter((q) => isExpired(q, today)).length;
-  const won = count("won");
-  const lost = count("lost");
+  const sentValue = summary?.sentValue ?? 0;
+  const expired = summary?.expiredCount ?? 0;
+  const won = summary?.wonCount ?? 0;
+  const lost = summary?.lostCount ?? 0;
 
   return (
     <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
       <StatCard
         label="Drafts in progress"
         icon={FilePenLineIcon}
-        value={rows ? formatInteger(count("draft")) : pending(failed)}
-        footer={rows && <span>not sent yet</span>}
+        value={summary ? formatInteger(summary.draftCount) : pending(failed)}
+        footer={summary && <span>not sent yet</span>}
       />
       <StatCard
         label="Waiting on customer"
         icon={SendIcon}
-        value={rows ? formatInteger(sent.length) : pending(failed)}
+        value={summary ? formatInteger(summary.sentCount) : pending(failed)}
         footer={
-          rows && (
+          summary && (
             <span>
               {seePrices ? `${formatMoneyCompact(sentValue)} at top quantity` : "sent"}
               {expired > 0 && <span className="text-warning-ink"> · {expired} expired</span>}
@@ -514,9 +508,11 @@ export function QuoteStats() {
       <StatCard
         label="Win rate"
         icon={TrophyIcon}
-        value={rows ? (won + lost > 0 ? formatPercent(won / (won + lost)) : "—") : pending(failed)}
+        value={
+          summary ? (won + lost > 0 ? formatPercent(won / (won + lost)) : "—") : pending(failed)
+        }
         footer={
-          rows && (
+          summary && (
             <span>
               {won} won · {lost} lost
             </span>
