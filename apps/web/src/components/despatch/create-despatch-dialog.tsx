@@ -643,7 +643,7 @@ function CreateDespatchBody({
         {/* Why the button is disabled, beside it: the first thing still to fix. */}
         <form.Subscribe selector={(s) => s.errors}>
           {(errors) => {
-            const reason = errors.find((e): e is string => typeof e === "string");
+            const reason = errors.find((e) => typeof e === "string");
             return reason ? (
               <p
                 role="status"
