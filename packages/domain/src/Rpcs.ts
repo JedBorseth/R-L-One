@@ -17,6 +17,7 @@ import { QueueRpcs } from "./Queues.ts";
 import { QuoteRpcs } from "./Quote.ts";
 import { ReferenceRpcs } from "./Reference.ts";
 import { SalesOrderRpcs } from "./SalesOrder.ts";
+import { SearchRpcs } from "./Search.ts";
 import { SpecRpcs } from "./Spec.ts";
 import { OrderStatusRpcs, StatusLinkRpcs } from "./StatusLink.ts";
 import { StockRpcs } from "./Stock.ts";
@@ -62,4 +63,5 @@ export const RlOneRpcs = ReferenceRpcs.merge(
   OrderReportRpcs,
   FloorRpcs,
   QueueRpcs,
+  SearchRpcs,
 );

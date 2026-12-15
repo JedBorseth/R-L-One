@@ -170,7 +170,8 @@
         "listCustomerActivities",
         "logCustomerActivity",
         "suggestQuoteCode",
-        "recordOnboardingCheck"
+        "recordOnboardingCheck",
+        "globalSearch"
       ],
       "screens": [
         "apps/web/src/routes/_staff/customers/index.tsx",
@@ -687,7 +688,8 @@
         "transferStock",
         "setSpecMinOrderValues",
         "getSpecKit",
-        "setSpecComponents"
+        "setSpecComponents",
+        "globalSearch"
       ],
       "screens": [
         "apps/web/src/routes/_staff/specs/index.tsx",
@@ -837,7 +839,8 @@
       "plan": "phase-1",
       "rpcs": [
         "listWorksOrders",
-        "getWorksOrder"
+        "getWorksOrder",
+        "globalSearch"
       ],
       "screens": [
         "apps/web/src/routes/_staff/production/index.tsx",
@@ -857,7 +860,8 @@
         "getPart",
         "orderBookSummary",
         "dashboardSummary",
-        "workQueues"
+        "workQueues",
+        "globalSearch"
       ],
       "screens": [
         "apps/web/src/routes/_staff/orders/index.tsx",
@@ -974,7 +978,8 @@
         "getInvoice",
         "invoiceSummary",
         "invoiceRegister",
-        "updatePendingInvoice"
+        "updatePendingInvoice",
+        "globalSearch"
       ],
       "screens": [
         "apps/web/src/routes/_staff/invoices/index.tsx",
@@ -1015,7 +1020,8 @@
       "plan": "phase-1",
       "rpcs": [
         "listPurchaseOrders",
-        "listPurchaseOrderLines"
+        "listPurchaseOrderLines",
+        "globalSearch"
       ],
       "screens": [
         "apps/web/src/routes/_staff/purchasing/index.tsx",
