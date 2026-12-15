@@ -1,0 +1,243 @@
+import { expect, type Page, test } from "@playwright/test";
+import { STAFF_STATE } from "./auth.ts";
+import { businessDaysFromToday, businessToday } from "./dates.ts";
+import { newJob, rpc, testCode } from "./print-helpers.ts";
+
+test.use({ storageState: STAFF_STATE });
+test.describe.configure({ timeout: 180_000 });
+
+/**
+ * Draft despatch notes (PCKt027 / PCKt028) and the delivery requirements' report types that
+ * follow them (SOPe017), the balance list (PCKt031), and despatching a trip's drops for one
+ * customer (PCKt009). Every record is a made-up ZZ one.
+ */
+
+type Ready = { salesOrderLineId: number; orderNo: number; lineNo: number };
+
+/** A made-up customer's order line for 1,000, due in 10 days, with `stock` booked to stock. */
+async function readyLine(page: Page, stock: number) {
+  const job = await newJob(page.request);
+  await rpc(page.request, "bookToStock", { woNo: job.woNo, quantity: stock });
+  const [line] = await rpc<ReadonlyArray<Ready>>(page.request, "listDespatchableLines", {
+    customerCode: job.code,
+    includeWithoutStock: true,
+  });
+  if (!line) throw new Error("the job's order line is not ready to ship");
+  return { ...job, line, ref: `${line.orderNo}/${line.lineNo}` };
+}
+
+async function openDialog(page: Page, code: string, ref: string) {
+  await page.goto("/despatch");
+  await page.getByPlaceholder("Search lines…").fill(code);
+  await page.getByRole("checkbox", { name: `Select line ${ref}` }).check({ timeout: 30_000 });
+  await page.getByRole("button", { name: "Create despatch…" }).click();
+  return page.getByRole("dialog", { name: "Create BOL" });
+}
+
+test("saves a draft note, lists it as not confirmed, prints it and confirms it", async ({
+  page,
+}) => {
+  const { code, ref } = await readyLine(page, 1000);
+  const dialog = await openDialog(page, code, ref);
+  await dialog.getByRole("spinbutton", { name: `Quantity to ship for line ${ref}` }).fill("400");
+  await dialog.getByRole("spinbutton", { name: `Pallets for line ${ref}` }).fill("2");
+  await dialog.getByRole("button", { name: "Save as draft" }).click();
+
+  await expect(page).toHaveURL(/\/despatches\/drafts\/\d+$/, { timeout: 30_000 });
+  const draftNo = Number(page.url().split("/").pop());
+  await expect(page.getByRole("heading", { level: 1 })).toContainText(`D${draftNo}`);
+  await expect(page.getByText("To confirm").first()).toBeVisible();
+  // Nothing has shipped: the order line still owes all 1,000.
+  const lineRow = page.getByRole("row").filter({ hasText: ref });
+  await expect(lineRow).toContainText("400");
+  await expect(lineRow).toContainText("1,000");
+
+  // The delivery requirements: on a draft not yet confirmed, not among "note not printed".
+  await page.goto(`/despatch/requirements?customer=${code}&report=not_confirmed`);
+  const requirement = page.getByRole("row").filter({ hasText: ref });
+  await expect(requirement).toContainText(`D${draftNo}`, { timeout: 30_000 });
+  await page.goto(`/despatch/requirements?customer=${code}&report=not_printed`);
+  await expect(page.getByText("No open order lines are due in these dates.")).toBeVisible({
+    timeout: 30_000,
+  });
+
+  // The draft note prints for picking.
+  await page.goto(`/despatches/drafts/${draftNo}/print`);
+  const note = page.getByRole("article", { name: "Draft despatch note" });
+  await expect(note).toContainText("Not a BOL");
+  await expect(note).toContainText(ref);
+
+  // Confirm with what was loaded: 380 of the 400.
+  await page.goto(`/despatches/drafts/${draftNo}`);
+  await page.getByRole("button", { name: "Confirm despatch…" }).click();
+  const confirm = page.getByRole("dialog", { name: `Confirm D${draftNo}` });
+  await confirm.getByRole("spinbutton", { name: `Quantity loaded for line ${ref}` }).fill("380");
+  await confirm.getByRole("button", { name: "Despatch and invoice" }).click();
+  await expect(page).toHaveURL(/\/despatches\/\d+$/, { timeout: 30_000 });
+  await expect(page.getByRole("heading", { level: 1 })).toContainText("BOL");
+  await expect(page.getByRole("row").filter({ hasText: ref })).toContainText("380");
+
+  const draft = await rpc<{ status: string; despatchNo: number | null }>(
+    page.request,
+    "getDraftDespatch",
+    { draftNo },
+  );
+  expect(draft.status).toBe("confirmed");
+  expect(page.url()).toContain(`/despatches/${draft.despatchNo}`);
+});
+
+test("cancels a draft note", async ({ page }) => {
+  const { code, line } = await readyLine(page, 200);
+  const draft = await rpc<{ draftNo: number }>(page.request, "createDraftDespatch", {
+    customerCode: code,
+    lines: [{ salesOrderLineId: line.salesOrderLineId, quantity: 200 }],
+  });
+  await page.goto("/despatch");
+  await page.getByRole("tab", { name: /Draft notes/ }).click();
+  await page.getByPlaceholder("Search drafts…").fill(code);
+  await page.getByRole("link", { name: `D${draft.draftNo}`, exact: true }).click();
+  await expect(page.getByRole("heading", { level: 1 })).toContainText(`D${draft.draftNo}`);
+  await page.getByRole("button", { name: "Cancel draft" }).click();
+  const dialog = page.getByRole("dialog", { name: `Cancel D${draft.draftNo}` });
+  await dialog.getByLabel("Reason").fill("ZZ customer asked to wait");
+  await dialog.getByRole("button", { name: "Cancel draft" }).click();
+  await expect(dialog).toBeHidden();
+  await expect(page.getByText("ZZ customer asked to wait")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Confirm despatch…" })).toBeHidden();
+});
+
+test("prints a balance list of what goes and what is still owed", async ({ page }) => {
+  const { code, ref } = await readyLine(page, 100);
+  await page.goto(`/despatch/balance-list?customer=${code}&dueBy=${businessDaysFromToday(30)}`);
+  await page.getByRole("checkbox", { name: `Select line ${ref}` }).check({ timeout: 30_000 });
+  await page.getByRole("spinbutton", { name: `Despatch quantity for line ${ref}` }).fill("600");
+  const list = page.getByRole("article", { name: "Balance list" });
+  const row = list.getByRole("row").filter({ hasText: ref });
+  // Required 1,000, despatching 600, leaves 400 owed.
+  await expect(row).toContainText("1,000");
+  await expect(row).toContainText("600");
+  await expect(row).toContainText("400");
+  await expect(page.getByRole("button", { name: "Print balance list" })).toBeEnabled();
+});
+
+test("despatches a trip's planned lines for one customer onto the trip", async ({ page }) => {
+  const { code, line, ref } = await readyLine(page, 1000);
+  const driverCode = testCode().slice(0, 8);
+  const truckCode = testCode().slice(0, 8);
+  await rpc(page.request, "saveDriver", { code: driverCode, name: `ZZ Driver ${driverCode}` });
+  await rpc(page.request, "saveTruck", {
+    code: truckCode,
+    name: `ZZ Truck ${truckCode}`,
+    floorSpots: 20,
+    maxWeightLb: 40_000,
+    usualDriverCode: driverCode,
+  });
+  try {
+    const trip = await rpc<{ tripNo: number }>(page.request, "createTrip", {
+      tripDate: businessToday(),
+      truckCode,
+    });
+    await rpc(page.request, "planOrderLines", {
+      tripNo: trip.tripNo,
+      salesOrderLineIds: [line.salesOrderLineId],
+    });
+
+    await page.goto(`/despatch?trip=${trip.tripNo}&customer=${code}`);
+    await expect(page.getByText(`Despatching RT-${trip.tripNo} for ${code}`)).toBeVisible({
+      timeout: 30_000,
+    });
+    // The trip's lines for the customer start selected.
+    await expect(page.getByRole("checkbox", { name: `Select line ${ref}` })).toBeChecked();
+    await page.getByRole("button", { name: "Create despatch…" }).click();
+    const dialog = page.getByRole("dialog", { name: "Create BOL" });
+    await dialog.getByRole("button", { name: "Despatch and invoice" }).click();
+    await expect(dialog).toBeHidden({ timeout: 30_000 });
+
+    const after = await rpc<{ stops: ReadonlyArray<{ despatchNo: number }> }>(
+      page.request,
+      "getTrip",
+      { tripNo: trip.tripNo },
+    );
+    expect(after.stops).toHaveLength(1);
+  } finally {
+    await rpc(page.request, "setTruckActive", { code: truckCode, active: false });
+  }
+});
+
+test("ships a back-to-back line straight from the supplier with no stock", async ({ page }) => {
+  const request = page.request;
+  const customer = testCode("", 10);
+  await rpc(request, "createCustomer", { code: customer, name: `ZZ Drop Ship ${customer}` });
+  const spec = await rpc<{ specNo: string }>(request, "createSpec", {
+    customerCode: customer,
+    description: "ZZ bought-in tray",
+    length16ths: 192,
+    width16ths: 160,
+    depth16ths: 64,
+    blankWidth16ths: 293,
+    blankLength16ths: 736,
+    palletQty: 100,
+    boughtIn: true,
+    boughtInType: "receive_to_stock",
+  });
+  await rpc(request, "setSpecQtyBreaks", {
+    specNo: spec.specNo,
+    breaks: [{ quantity: 100, priceEach: 2 }],
+  });
+  await rpc(request, "setSpecStatus", { specNo: spec.specNo, status: "approved" });
+  // The finished part is made with the spec's first order.
+  await rpc(request, "createOrderFromSpec", {
+    specNo: spec.specNo,
+    quantity: 100,
+    price: 2,
+    dueOn: businessDaysFromToday(15),
+  });
+  const supplier = testCode("", 10);
+  await rpc(request, "createSupplier", { code: supplier, name: `ZZ Supplier ${supplier}` });
+  const site = await rpc<{ id: number }>(request, "createDeliveryAddress", {
+    customerCode: customer,
+    name: "ZZ Site",
+    addressLines: ["9 ZZ Yard"],
+    city: "Othertown",
+  });
+  const order = await rpc<{ salesOrderNo: number; purchaseOrder: { poNo: number } }>(
+    request,
+    "enterBackToBackOrder",
+    {
+      customerCode: customer,
+      supplierCode: supplier,
+      deliveryAddressId: site.id,
+      deliverTo: "customer",
+      lines: [
+        { specNo: spec.specNo, quantity: 250, sellPrice: 2, dueOn: businessDaysFromToday(20) },
+      ],
+    },
+  );
+  const ref = `${order.salesOrderNo}/1`;
+  const poNo = order.purchaseOrder.poNo;
+
+  // Listed although nothing is in stock, with the PO that delivers it.
+  await page.goto("/despatch");
+  await page.getByPlaceholder("Search lines…").fill(customer);
+  await expect(page.getByText(`Back-to-back PO ${poNo}`)).toBeVisible({ timeout: 30_000 });
+  await page.getByRole("checkbox", { name: `Select line ${ref}` }).check();
+  await page.getByRole("button", { name: "Create despatch…" }).click();
+  const dialog = page.getByRole("dialog", { name: "Create BOL" });
+  await expect(
+    dialog.getByRole("checkbox", { name: `Supplier ships line ${ref} direct` }),
+  ).toBeChecked();
+  await expect(
+    dialog.getByRole("spinbutton", { name: `Quantity to ship for line ${ref}` }),
+  ).toHaveValue("250");
+  await dialog.getByRole("button", { name: "Despatch and invoice" }).click();
+  await expect(dialog).toBeHidden({ timeout: 30_000 });
+
+  const [despatch] = await rpc<ReadonlyArray<{ despatchNo: number }>>(request, "listDespatches", {
+    orderNo: order.salesOrderNo,
+  });
+  if (!despatch) throw new Error("no despatch was made");
+  const detail = await rpc<{
+    lines: ReadonlyArray<{ dropShip: boolean; pallets: ReadonlyArray<unknown> }>;
+  }>(request, "getDespatch", { despatchNo: despatch.despatchNo });
+  expect(detail.lines[0]).toMatchObject({ dropShip: true, pallets: [] });
+});

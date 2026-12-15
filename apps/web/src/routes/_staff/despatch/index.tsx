@@ -1,6 +1,6 @@
 import { useAtomValue } from "@effect/atom-react";
-import type { DespatchSummary } from "@rl-one/domain";
-import { ClientOnly, createFileRoute } from "@tanstack/react-router";
+import { type DespatchSummary, type DraftDespatchSummary, tripLabel } from "@rl-one/domain";
+import { ClientOnly, createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import {
   AlertTriangleIcon,
@@ -10,7 +10,7 @@ import {
   TruckIcon,
   XIcon,
 } from "lucide-react";
-import { createContext, useContext, useMemo, useState } from "react";
+import { createContext, useContext, useEffect, useMemo, useState } from "react";
 import {
   Code,
   EmptyMessage,
@@ -36,6 +36,7 @@ import {
   buildReadyRows,
   despatchStatusLabels,
   despatchStatusTones,
+  draftLabel,
   dueBucketLabels,
   invoiceStatusLabels,
   invoiceStatusTones,
@@ -58,15 +59,27 @@ import {
   formatNumber,
   todayIso,
 } from "@/lib/format";
+import { number, searchParams, string } from "@/lib/search-params";
 import { cn } from "@/lib/utils";
 import {
   despatchableLinesAtom,
   despatchesAtom,
   noOrderLinesAtom,
+  openDraftsAtom,
   outstandingOrderLinesAtom,
+  tripDespatchableLinesAtom,
 } from "@/rpc/despatch";
 
-export const Route = createFileRoute("/_staff/despatch/")({ component: DespatchPage });
+const despatchSearch = searchParams({
+  /** Despatch this trip's planned lines for `customer` (OrderlineBOX's trip despatch). */
+  trip: number,
+  customer: string,
+});
+
+export const Route = createFileRoute("/_staff/despatch/")({
+  validateSearch: despatchSearch,
+  component: DespatchPage,
+});
 
 function DespatchPage() {
   return (
@@ -207,10 +220,17 @@ const readyColumns = readyHelper.columns([
     header: ({ column }) => <DataTableColumnHeader column={column} title="Order / line" />,
     cell: (info) => {
       const callOff = info.row.original.callOffLabel;
+      const { draftNo, dropShipPoNo } = info.row.original.line;
       return (
         <div className="flex flex-col">
           <Code>{info.getValue()}</Code>
           {callOff && <span className="text-muted-foreground text-xs">{callOff}</span>}
+          {draftNo !== null && (
+            <span className="text-info-ink text-xs">On draft {draftLabel(draftNo)}</span>
+          )}
+          {dropShipPoNo !== null && (
+            <span className="text-muted-foreground text-xs">Back-to-back PO {dropShipPoNo}</span>
+          )}
         </div>
       );
     },
@@ -391,6 +411,68 @@ const historyColumns = historyHelper.columns([
   }),
 ]);
 
+const draftHelper = createDataTableColumns<DraftDespatchSummary>();
+
+const draftColumns = draftHelper.columns([
+  draftHelper.accessor("draftNo", {
+    header: ({ column }) => <DataTableColumnHeader column={column} title="Draft" />,
+    cell: (info) => (
+      <Link
+        to="/despatches/drafts/$draftNo"
+        params={{ draftNo: String(info.getValue()) }}
+        className="font-mono text-xs font-medium underline-offset-2 hover:underline"
+      >
+        {draftLabel(info.getValue())}
+      </Link>
+    ),
+    meta: { label: "Draft" },
+  }),
+  draftHelper.accessor("despatchDate", {
+    header: ({ column }) => <DataTableColumnHeader column={column} title="To go" />,
+    cell: (info) => formatDate(info.getValue()),
+    meta: { label: "To go" },
+  }),
+  draftHelper.accessor("customerName", {
+    header: ({ column }) => <DataTableColumnHeader column={column} title="Customer" />,
+    cell: (info) => (
+      <span className="flex max-w-[16rem] items-baseline gap-2" title={info.getValue()}>
+        <span className="truncate font-medium">{info.getValue()}</span>
+        <Code className="text-muted-foreground">{info.row.original.customerCode}</Code>
+      </span>
+    ),
+    filterFn: "oneOf",
+    meta: { label: "Customer", facet: {} },
+  }),
+  draftHelper.accessor("deliverTo", {
+    header: ({ column }) => <DataTableColumnHeader column={column} title="Deliver to" />,
+    cell: (info) =>
+      info.getValue() || <span className="text-muted-foreground">Account address</span>,
+    meta: { label: "Deliver to" },
+  }),
+  draftHelper.accessor("lineCount", {
+    header: ({ column }) => <DataTableColumnHeader column={column} title="Lines" />,
+    cell: (info) => formatInteger(info.getValue()),
+    meta: { label: "Lines", align: "right" },
+  }),
+  draftHelper.accessor("totalQuantity", {
+    header: ({ column }) => <DataTableColumnHeader column={column} title="Quantity" />,
+    cell: (info) => <span className="text-muted-foreground">{formatNumber(info.getValue())}</span>,
+    meta: { label: "Quantity", align: "right" },
+  }),
+  draftHelper.accessor("tripNo", {
+    header: ({ column }) => <DataTableColumnHeader column={column} title="Trip" />,
+    cell: (info) => {
+      const tripNo = info.getValue();
+      return tripNo === null ? (
+        <span className="text-muted-foreground/60">—</span>
+      ) : (
+        <Code>{tripLabel(tripNo)}</Code>
+      );
+    },
+    meta: { label: "Trip" },
+  }),
+]);
+
 /* -------------------------------------------------------------------------------------------- */
 
 function DespatchScreen() {
@@ -399,7 +481,18 @@ function DespatchScreen() {
   // Order lines only give the value ready, so staff who can't see prices skip the query.
   const prices = can("prices.view") && canCall("listOrderLines");
   const canDespatch = canCall("createDespatch");
-  const linesResult = useAtomValue(despatchableLinesAtom);
+  const search = Route.useSearch();
+  const navigate = useNavigate();
+  // Despatching one trip's drops for one customer: only its planned lines are listed.
+  const trip =
+    search.trip !== undefined && search.customer
+      ? { tripNo: search.trip, customerCode: search.customer.toUpperCase() }
+      : null;
+  const linesResult = useAtomValue(
+    trip ? tripDespatchableLinesAtom(trip.tripNo, trip.customerCode) : despatchableLinesAtom,
+  );
+  const draftsResult = useAtomValue(openDraftsAtom);
+  const drafts = AsyncResult.isSuccess(draftsResult) ? draftsResult.value : undefined;
   const orderLinesResult = useAtomValue(prices ? outstandingOrderLinesAtom : noOrderLinesAtom);
   const historyResult = useAtomValue(despatchesAtom);
 
@@ -421,6 +514,12 @@ function DespatchScreen() {
       sorting: [{ id: "due", desc: false }],
       columnVisibility: { select: canDespatch, valueReady: prices },
     },
+  });
+  const draftTable = useDataTable({
+    data: drafts,
+    columns: draftColumns,
+    getRowId: (d) => String(d.draftNo),
+    initialState: { sorting: [{ id: "despatchDate", desc: false }] },
   });
   const historyTable = useDataTable({
     data: history,
@@ -462,18 +561,52 @@ function DespatchScreen() {
     [selected, anchor, readyRows],
   );
 
+  // A trip's drops start selected: the lines of its first delivery address, to ship together.
+  const [tripPicked, setTripPicked] = useState<number | null>(null);
+  useEffect(() => {
+    if (!trip || !readyRows || tripPicked === trip.tripNo) return;
+    const first = readyRows.find((r) => r.shipQty > 0 && blockedReason(null, r) === null);
+    if (!first) return;
+    const picked = new Map<number, string>();
+    for (const row of readyRows) {
+      if (row.shipQty <= 0 || blockedReason(first, row) !== null) continue;
+      if (!picked.has(row.line.salesOrderLineId)) picked.set(row.line.salesOrderLineId, row.id);
+    }
+    setSelected(new Set(picked.values()));
+    setTripPicked(trip.tripNo);
+  }, [trip, readyRows, tripPicked]);
+
   const showBar = canDespatch && selectedRows.length > 0 && tab === "ready";
 
   return (
     <Page className={cn(showBar && "pb-24 lg:pb-24")}>
       <Header />
       <DespatchStats readyRows={readyRows} history={history} today={today} prices={prices} />
+      {trip && (
+        <div className="bg-info-soft text-info-ink flex flex-wrap items-center justify-between gap-3 rounded-lg px-4 py-3 text-sm">
+          <p>
+            <span className="font-medium">
+              Despatching {tripLabel(trip.tripNo)} for {trip.customerCode}:
+            </span>{" "}
+            the order lines planned on the trip. Each BOL goes on the trip.
+          </p>
+          <Button variant="outline" size="sm" asChild>
+            <Link to="/despatch" search={{}}>
+              Show all lines
+            </Link>
+          </Button>
+        </div>
+      )}
 
       <Tabs value={tab} onValueChange={setTab} className="gap-4">
         <TabsList>
           <TabsTrigger value="ready">
             Ready to despatch
             {readyRows && <TabCount>{readyRows.length}</TabCount>}
+          </TabsTrigger>
+          <TabsTrigger value="drafts">
+            Draft notes
+            {drafts && <TabCount>{drafts.length}</TabCount>}
           </TabsTrigger>
           <TabsTrigger value="history">
             History
@@ -506,6 +639,37 @@ function DespatchScreen() {
                   />
                   <DataTablePagination table={readyTable} />
                 </SelectionContext.Provider>
+              ))
+              .render()}
+          </Panel>
+        </TabsContent>
+
+        <TabsContent value="drafts">
+          <Panel contentClassName="space-y-4">
+            {AsyncResult.builder(draftsResult)
+              .onInitial(() => <DataTableSkeleton columns={6} />)
+              .onFailure(() => <FailedMessage what="the draft notes" />)
+              .onSuccess(() => (
+                <>
+                  <DataTableToolbar table={draftTable} searchPlaceholder="Search drafts…" />
+                  <DataTable
+                    table={draftTable}
+                    onRowClick={(row) =>
+                      void navigate({
+                        to: "/despatches/drafts/$draftNo",
+                        params: { draftNo: String(row.original.draftNo) },
+                      })
+                    }
+                    emptyState={
+                      <EmptyMessage
+                        icon={PackageCheckIcon}
+                        title="No draft notes to confirm"
+                        description="Pick lines and choose “Save as draft” to print a note for picking before anything ships."
+                      />
+                    }
+                  />
+                  <DataTablePagination table={draftTable} />
+                </>
               ))
               .render()}
           </Panel>
@@ -557,6 +721,15 @@ function DespatchScreen() {
             setSelected(new Set());
             setOpenDespatch(despatchNo);
           }}
+          onDrafted={(draftNo) => {
+            setConfirming(false);
+            setSelected(new Set());
+            void navigate({
+              to: "/despatches/drafts/$draftNo",
+              params: { draftNo: String(draftNo) },
+            });
+          }}
+          {...(trip ? { tripNo: trip.tripNo } : {})}
         />
       )}
       <DespatchSheet

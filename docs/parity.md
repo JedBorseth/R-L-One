@@ -12,12 +12,12 @@ staff screen), `e2e` (a browser test), `done` (browser-tested with no gaps left)
 | | Programs | Share of in scope |
 | --- | ---: | ---: |
 | In scope (not `wont-build`) | 161 of 192 | |
-| Has an API | 132 | 82% |
-| Has a screen | 132 | 82% |
-| Browser-tested | 132 | 82% |
-| Done | 85 | 53% |
+| Has an API | 135 | 84% |
+| Has a screen | 135 | 84% |
+| Browser-tested | 135 | 84% |
+| Done | 91 | 57% |
 
-Plans: `phase-1` 130, `later` 29, `open` 2, `wont-build` 31.
+Plans: `phase-1` 133, `later` 26, `open` 2, `wont-build` 31.
 
 ## sales
 
@@ -108,7 +108,7 @@ Plans: `phase-1` 130, `later` 29, `open` 2, `wont-build` 31.
 | `PCKe007` | P/Orders by Supplier | `phase-1` | `done` | 3 |  |
 | `PCKe009` | Board Shortages | `phase-1` | `e2e` | 8 | Board stock and board on order are not netted across jobs per grade and size: jobs on a stock board part are not proposed, because stock board re-ordering and reserving board for its job are waiting on the owner (go-live questionnaire U3, U4). |
 | `PCKe011` | PO Progress Chase List | `open` | `none` | 0 | OrderlineBOX answers "PO progress tracking not in use" at RL. Overdue PO lines are available from listPurchaseOrderLines; decide whether a chase list is wanted. |
-| `PCKt018` | Back to Back Order | `phase-1` | `e2e` | 16 | Back-to-back despatches (`PCKt018b`/`bc`/`bd`), including drop-ship from the supplier with no stock, are not supported: createDespatch always takes stock from pallets. |
+| `PCKt018` | Back to Back Order | `phase-1` | `done` | 18 |  |
 | `PCKt005` | Board Stock Orders | `phase-1` | `done` | 17 |  |
 | `PCKt016` | Stocked Products Purchase Orders | `phase-1` | `done` | 12 |  |
 | `POPt001` | Sundry Purchase Orders | `phase-1` | `e2e` | 12 | RL One does not email the PO to the supplier, and printing it does not lock it against changes (`orderslocked`): staff print it or save it as PDF and record how it was sent. |
@@ -153,12 +153,12 @@ Plans: `phase-1` 130, `later` 29, `open` 2, `wont-build` 31.
 | `PCKm017` | Delivery Codes | `phase-1` | `e2e` | 7 | Freight is added automatically only once the owner picks how it is worked out on Setup > Freight (go-live questionnaire A14, D3); until then the method is No automatic freight and staff type freight on a despatch by hand. |
 | `PCKm019` | Default Delivery Costs | `phase-1` | `e2e` | 4 | The default delivery costs do not feed spec costing (transport per pallet), as OrderlineBOX's do.; Freight is added automatically only once the owner picks how it is worked out on Setup > Freight (go-live questionnaire A14, D3); until then the method is No automatic freight and staff type freight on a despatch by hand. |
 | `SOPe018` | Despatch History | `phase-1` | `done` | 3 |  |
-| `SOPe017` | Delivery Requirements | `phase-1` | `e2e` | 5 | The 'Despatch Note Not Printed' and 'Despatch Not Confirmed' report types need draft despatch notes (left for later). |
+| `SOPe017` | Delivery Requirements | `phase-1` | `done` | 5 |  |
 | `PCKt004` | Despatch Order | `phase-1` | `e2e` | 11 | Cash accounts (`callinvoice=Y`) get no immediate invoice issue on despatch: the customer's Cash account flag is stored and shown only (what it changes is go-live question A14). |
-| `PCKt009` | Despatch By Customer | `phase-1` | `e2e` | 7 | Despatching all of a trip's drops for one customer (`trip`, ValidateTrip) is not supported (left for later). |
-| `PCKt027` | Draft Despatch | `later` | `none` | 0 | Draft despatch and its confirmation are left for later (docs/api-phase-1.md, Despatch). |
-| `PCKt028` | Confirm Draft Despatch | `later` | `none` | 0 | Draft despatch and its confirmation are left for later (docs/api-phase-1.md, Despatch). |
-| `PCKt031` | Balance List | `later` | `none` | 0 | The balance list is left for later (docs/api-phase-1.md, Despatch). |
+| `PCKt009` | Despatch By Customer | `phase-1` | `done` | 7 |  |
+| `PCKt027` | Draft Despatch | `phase-1` | `done` | 5 |  |
+| `PCKt028` | Confirm Draft Despatch | `phase-1` | `done` | 3 |  |
+| `PCKt031` | Balance List | `phase-1` | `done` | 2 |  |
 
 ## transport
 

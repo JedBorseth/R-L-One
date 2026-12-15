@@ -1,6 +1,7 @@
 import type {
   DespatchableLine,
   DespatchStatus,
+  DraftDespatchStatus,
   InvoiceStatus,
   SalesOrderLine,
 } from "@rl-one/domain";
@@ -38,8 +39,16 @@ export interface ReadyRow {
   readonly outstanding: number;
   /** Stock on the line's job pallets plus free stock of the part. */
   readonly available: number;
-  /** What would ship now: the outstanding quantity, capped at the stock available. */
+  /**
+   * What would ship now: the outstanding quantity, capped at the stock available, or all of it
+   * when the supplier ships it direct.
+   */
   readonly shipQty: number;
+  /**
+   * The supplier ships it straight to the customer on its back-to-back PO (no stock of ours):
+   * the default for such a line with nothing in stock.
+   */
+  readonly dropShip: boolean;
   /**
    * Selling price per unit, from the order line; null when the line isn't loaded or the user
    * can't see prices.
@@ -79,7 +88,10 @@ export function buildReadyRows(
   const lotCounted = new Set<number>();
   return lines.map((line) => {
     const available = Math.max(0, line.allocatedStock) + Math.max(0, line.freeStock);
-    const shipQty = Math.max(0, Math.min(line.outstanding, available));
+    const dropShip = line.dropShipPoNo !== null && available <= 0;
+    const shipQty = dropShip
+      ? Math.max(0, line.outstanding)
+      : Math.max(0, Math.min(line.outstanding, available));
     const priced = prices.get(line.salesOrderLineId);
     const unitPrice = priced?.unit ?? null;
     const lotValue = priced?.lot ?? null;
@@ -111,6 +123,7 @@ export function buildReadyRows(
       outstanding: line.outstanding,
       available,
       shipQty,
+      dropShip,
       unitPrice,
       lotValue,
       valueReady:
@@ -167,4 +180,19 @@ export const startOfWeek = (iso: string) => {
   const offset = (date.getUTCDay() + 6) % 7;
   date.setUTCDate(date.getUTCDate() - offset);
   return date.toISOString().slice(0, 10);
+};
+
+/** A draft despatch note's number as staff see it: "D12". */
+export const draftLabel = (draftNo: number) => `D${draftNo}`;
+
+export const draftStatusLabels: Record<DraftDespatchStatus, string> = {
+  open: "To confirm",
+  confirmed: "Confirmed",
+  cancelled: "Cancelled",
+};
+
+export const draftStatusTones: Record<DraftDespatchStatus, Tone> = {
+  open: "warning",
+  confirmed: "success",
+  cancelled: "neutral",
 };

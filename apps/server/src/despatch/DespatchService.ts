@@ -89,7 +89,7 @@ const LINE_SELECT = `
                                    ORDER BY dp.pallet_id)
                    FROM despatch_pallets dp WHERE dp.despatch_line_id = dl.id),
                   '[]'::json) AS pallets,
-         dl.pallet_count AS "palletCount"
+         dl.pallet_count AS "palletCount", dl.drop_ship AS "dropShip"
   FROM despatch_lines dl
   JOIN sales_order_lines sol ON sol.id = dl.sales_order_line_id
   JOIN sales_orders so ON so.order_no = sol.order_no
@@ -144,7 +144,7 @@ const decodeAddressOwners = Schema.decodeUnknownEffect(
   ),
 );
 
-const BLIND_NEEDS_ADDRESS =
+export const BLIND_NEEDS_ADDRESS =
   "A blind BOL needs a delivery address with a name: it never shows the customer's own name or address";
 
 const OrderLineRow = Schema.Struct({
@@ -231,8 +231,25 @@ const LOT_BILLED_NOTE = " (lot price already invoiced)";
 
 const decodeIds = Schema.decodeUnknownEffect(Schema.Array(Schema.Struct({ id: Schema.Int })));
 
+/**
+ * The back-to-back PO (not cancelled) whose supplier delivers order line `lineId` straight to
+ * the customer, so the line may ship with no stock (a drop-ship); null when there is none.
+ */
+export const DROP_SHIP_PO = (lineId: string) => `
+  SELECT min(po.po_no) FROM purchase_order_lines pol
+  JOIN purchase_orders po ON po.po_no = pol.po_no
+  WHERE pol.sales_order_line_id = ${lineId} AND po.type = 'back_to_back'
+    AND po.deliver_to = 'customer' AND po.status <> 'cancelled' AND pol.status <> 'cancelled'`;
+
+const decodeDropShip = Schema.decodeUnknownEffect(
+  Schema.Array(Schema.Struct({ id: Schema.Int, poNo: Schema.NullOr(Schema.Int) })),
+);
+const decodeTrips = Schema.decodeUnknownEffect(
+  Schema.Array(Schema.Struct({ status: Schema.String })),
+);
+
 /** Quantities in integer hundredths (the columns are numeric(14, 2)). */
-const cents = (value: number) => Math.round(value * 100);
+export const cents = (value: number) => Math.round(value * 100);
 
 /**
  * The most an order line may ship in all, in hundredths: its quantity plus the over/under
@@ -242,7 +259,7 @@ const shipLimitCents = (quantity: number, overUnderPct: number) =>
   Math.floor((cents(quantity) * (100 + Math.max(0, overUnderPct))) / 100 + 1e-6);
 
 /** What may still ship against a line: its limit less what has shipped, never below 0. */
-const maxQuantityFor = (quantity: number, despatchedQty: number, overUnderPct: number) =>
+export const maxQuantityFor = (quantity: number, despatchedQty: number, overUnderPct: number) =>
   Math.max(0, shipLimitCents(quantity, overUnderPct) - cents(despatchedQty)) / 100;
 /** Despatch notes: stock off pallets, order lines closed, the invoice raised. */
 export class DespatchService extends Context.Service<
@@ -308,11 +325,24 @@ export class DespatchService extends Context.Service<
             : input.deliveryAddressId === null
               ? [sql`so.delivery_address_id IS NULL`]
               : [sql`so.delivery_address_id = ${input.deliveryAddressId}`]),
+          ...(input.tripNo === undefined
+            ? []
+            : [
+                sql`EXISTS (SELECT 1 FROM trip_order_lines tol
+                            WHERE tol.sales_order_line_id = sol.id
+                              AND tol.trip_no = ${input.tripNo})`,
+              ]),
         ];
         const stockFilter =
           input.includeWithoutStock === true
             ? sql`true`
-            : sql`l."allocatedStock" + l."freeStock" > 0`;
+            : sql`(l."allocatedStock" + l."freeStock" > 0 OR l."dropShipPoNo" IS NOT NULL)`;
+        const draftFilter =
+          input.onDraft === undefined
+            ? sql`true`
+            : input.onDraft
+              ? sql`l."draftNo" IS NOT NULL`
+              : sql`l."draftNo" IS NULL`;
         return sql`
           SELECT * FROM (
             SELECT sol.id AS "salesOrderLineId", so.order_no AS "orderNo", sol.line_no AS "lineNo",
@@ -352,7 +382,15 @@ export class DespatchService extends Context.Service<
                    ${sql.literal(VALUE_TO_SHIP("coalesce(d.quantity, 0)", "sol"))}::float8
                      AS "outstandingValue",
                    (SELECT count(*) FROM sales_order_notes n
-                    WHERE n.order_no = so.order_no)::int AS "orderNoteCount"
+                    WHERE n.order_no = so.order_no)::int AS "orderNoteCount",
+                   (SELECT min(dd.draft_no) FROM draft_despatch_lines ddl
+                    JOIN draft_despatches dd ON dd.draft_no = ddl.draft_no AND dd.status = 'open'
+                    WHERE ddl.sales_order_line_id = sol.id
+                      AND (NOT ddl.call_off_named
+                           OR ddl.call_off_id IS NOT DISTINCT FROM d.call_off_id)) AS "draftNo",
+                   (${sql.literal(DROP_SHIP_PO("sol.id"))}) AS "dropShipPoNo",
+                   (SELECT tol.trip_no FROM trip_order_lines tol
+                    WHERE tol.sales_order_line_id = sol.id) AS "tripNo"
             FROM sales_order_lines sol
             JOIN sales_orders so ON so.order_no = sol.order_no
             JOIN customers c ON c.code = so.customer_code
@@ -363,7 +401,7 @@ export class DespatchService extends Context.Service<
             LEFT JOIN LATERAL (${sql.literal(outstandingDeliveries("sol"))}) d ON true
             WHERE ${sql.and(filters)}
           ) l
-          WHERE ${stockFilter}
+          WHERE ${stockFilter} AND ${draftFilter}
           ORDER BY l."dueOn", l."orderNo", l."lineNo", l."callOffSeq"
           LIMIT ${Math.min(input.limit ?? 100, 500)} OFFSET ${input.offset ?? 0}
         `.pipe(
@@ -695,6 +733,38 @@ export class DespatchService extends Context.Service<
       });
 
       /**
+       * Put a new BOL on the trip whose drops it despatches, as its last stop: only a trip
+       * still planned, and only a despatch going on our own truck.
+       */
+      const joinTrip = Effect.fn("DespatchService.joinTrip")(function* (
+        tripNo: number,
+        despatchNo: number,
+        deliveryMethod: string,
+      ) {
+        const [trip] = yield* sql`
+          SELECT status FROM trips WHERE trip_no = ${tripNo} FOR UPDATE
+        `.pipe(Effect.flatMap(decodeTrips), Effect.orDie);
+        if (!trip) return yield* new NotFound({ entity: "Trip", key: String(tripNo) });
+        if (trip.status !== "planned") {
+          return yield* new InvalidState({
+            entity: "Trip",
+            key: String(tripNo),
+            message: "The trip has left: despatch without it and put the BOL on another trip",
+          });
+        }
+        if (deliveryMethod !== "own_truck") {
+          return yield* new ValidationFailed({
+            message: "Only a despatch going on our own truck can go on a trip",
+          });
+        }
+        yield* sql`
+          INSERT INTO trip_stops (trip_no, seq, despatch_no)
+          SELECT ${tripNo}, coalesce(max(seq), 0) + 1, ${despatchNo}
+          FROM trip_stops WHERE trip_no = ${tripNo}
+        `.pipe(Effect.orDie);
+      });
+
+      /**
        * A BOL number keyed by hand: unused, and below the next number the series gives, so the
        * series never runs into it.
        */
@@ -916,6 +986,31 @@ export class DespatchService extends Context.Service<
                 }
               }
 
+              // A drop-ship goes from the supplier straight to the customer: only a line bought on
+              // a back-to-back PO delivered to the customer, and no pallets of ours.
+              const dropShipIds = input.lines
+                .filter((l) => l.dropShip === true)
+                .map((l) => l.salesOrderLineId);
+              if (dropShipIds.length > 0) {
+                const pos = yield* sql`
+                  SELECT sol.id, (${sql.literal(DROP_SHIP_PO("sol.id"))}) AS "poNo"
+                  FROM sales_order_lines sol WHERE sol.id IN ${sql.in(dropShipIds)}
+                `.pipe(Effect.flatMap(decodeDropShip), Effect.orDie);
+                for (const request of input.lines.filter((l) => l.dropShip === true)) {
+                  const line = byId.get(request.salesOrderLineId)!;
+                  if ((pos.find((p) => p.id === line.id)?.poNo ?? null) === null) {
+                    return yield* new ValidationFailed({
+                      message: `Order line ${line.orderNo}/${line.lineNo} is not on a back-to-back PO delivered to the customer, so the supplier can't ship it direct`,
+                    });
+                  }
+                  if (request.pallets !== undefined) {
+                    return yield* new ValidationFailed({
+                      message: `Order line ${line.orderNo}/${line.lineNo} ships direct from the supplier: it takes no pallets of ours`,
+                    });
+                  }
+                }
+              }
+
               // The pallets: groups of one size must add up to what ships, and to the count.
               const totalCents = input.lines.reduce((sum, l) => sum + cents(l.quantity), 0);
               const groups = input.palletGroups ?? [];
@@ -991,9 +1086,10 @@ export class DespatchService extends Context.Service<
                 const callOff = callOffFor.get(line.id) ?? null;
                 const [despatchLine] = yield* sql`
                   INSERT INTO despatch_lines (despatch_no, sales_order_line_id, part_id, quantity,
-                                              complete_line, call_off_id, pallet_count)
+                                              complete_line, call_off_id, pallet_count, drop_ship)
                   VALUES (${despatchNo}, ${line.id}, ${line.partId}, ${request.quantity}, ${closes},
-                          ${callOff?.id ?? null}, ${request.palletCount ?? null})
+                          ${callOff?.id ?? null}, ${request.palletCount ?? null},
+                          ${request.dropShip === true})
                   RETURNING id
                 `.pipe(
                   Effect.flatMap(
@@ -1001,7 +1097,9 @@ export class DespatchService extends Context.Service<
                   ),
                   Effect.orDie,
                 );
-                yield* takeStock(despatchNo, despatchLine!.id, line, request);
+                if (request.dropShip !== true) {
+                  yield* takeStock(despatchNo, despatchLine!.id, line, request);
+                }
                 yield* sql`
                   UPDATE sales_order_lines
                   SET despatched_qty = despatched_qty + ${request.quantity},
@@ -1025,6 +1123,10 @@ export class DespatchService extends Context.Service<
                   AND NOT EXISTS (SELECT 1 FROM sales_order_lines sol
                                   WHERE sol.order_no = so.order_no AND sol.status = 'open')
               `.pipe(Effect.orDie);
+
+              if (input.tripNo !== undefined) {
+                yield* joinTrip(input.tripNo, despatchNo, terms.deliveryMethod);
+              }
 
               yield* raiseInvoice({
                 despatchNo,

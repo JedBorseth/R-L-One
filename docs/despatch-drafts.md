@@ -1,0 +1,57 @@
+# Draft despatch notes, the balance list, trip despatch and drop-ship
+
+What RL One builds for OrderlineBOX's Draft Despatch (`PCKt027`), Confirm Draft Despatch
+(`PCKt028`), Balance List (`PCKt031`), the trip despatch of Despatch By Customer (`PCKt009`)
+and back-to-back despatches (`PCKt018b`/`bc`/`bd`). Where it works differently from
+OrderlineBOX, [orderline-departures.md](orderline-departures.md) says why.
+
+## Draft despatch notes
+
+On the Despatch screen, "Save as draft" in the Create BOL dialog saves the lines, quantities,
+pallets, date, haulier, notes and delivery terms as a **draft note** (D1, D2, …) instead of
+shipping them. Nothing moves: the stock stays on its pallets and no invoice is raised. The
+draft gets the same checks as a despatch where they don't depend on stock (customer on stop,
+open lines of the customer, one delivery address, the over/under allowance, drop-ship).
+
+The draft's page (`/despatches/drafts/<n>`) prints the **draft note** for the warehouse to
+pick and load: one letter page with a column to write in what was loaded. "Confirm
+despatch…" takes what was actually loaded (quantities, pallets, lines left behind) and the
+despatch date, then makes the BOL and its invoice with every check `createDespatch` makes;
+the draft records the BOL it became. A draft not wanted is cancelled with a reason. Open
+drafts are listed on the Despatch screen's "Draft notes" tab.
+
+An order line (or one call-off instalment) is on one open draft at a time.
+
+## Delivery requirements report types
+
+Delivery requirements (`SOPe017`) has OrderlineBOX's report types: all requirements, "despatch
+note not printed" (rows on no open draft) and "despatch not confirmed" (rows on an open
+draft, with the draft's number in the Draft note column).
+
+## Balance list
+
+Despatch and invoicing > Balance list (`/despatch/balance-list`) takes a customer, a delivery
+address (or all) and a due-by date and lists their open order lines due by then, stock or not.
+Tick the lines, adjust each one's despatch quantity, and print: one page with the quantity
+required, what goes, and the balance still owed. Nothing is saved.
+
+## Despatching a trip's drops
+
+A planned trip's card shows "Despatch <customer>" for each customer with order lines planned
+on it. It opens the Despatch screen on those lines (`/despatch?trip=<n>&customer=<code>`), with
+the first delivery address's lines ticked. The BOL made there, or a draft confirmed from
+there, goes on the trip as its last stop; the trip must still be planned and the despatch go
+on our own truck.
+
+## Drop-ship back-to-back lines
+
+An order line bought on a back-to-back PO that delivers to the customer (`deliver_to =
+customer`) is listed as ready to despatch even with no stock, marked "Back-to-back PO <n>".
+In the Create BOL dialog its "Direct" tick (on by default when nothing is in stock) ships it
+straight from the supplier: no stock is taken, and the BOL and invoice are raised as usual.
+The PO line is received or completed on the PO as before.
+
+Code: `packages/domain/src/Despatch.ts`, `apps/server/src/despatch/DraftDespatches.ts`,
+`DespatchService.ts`, `apps/web/src/routes/_staff/despatches/drafts/`,
+`apps/web/src/routes/_staff/despatch/balance-list.tsx`, migration
+`20270101010000_draft_despatches.sql`.

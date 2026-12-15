@@ -372,6 +372,13 @@ export const navSections: ReadonlyArray<NavSection> = [
         keywords: ["due", "reschedule", "order notes", "despatch due"],
       },
       {
+        title: "Balance list",
+        to: "/despatch/balance-list",
+        requires: "despatch.view",
+        icon: ListChecksIcon,
+        keywords: ["outstanding", "owed", "pick list", "balance note"],
+      },
+      {
         title: "Despatch history",
         to: "/despatch/history",
         requires: "despatch.view",

@@ -162,7 +162,7 @@ and proof of delivery.
 | 5.6 | Hurts | Pallets can only split evenly: 1,000 at 300 a pallet becomes 4 of 250, so labels are wrong. | Enter each pallet's quantity. The server accepts it. |
 | 5.7 | Hurts | After shipping in full, the job can still show as in progress on Production and Planning (seen). | Offer to complete the job when its order ships in full. |
 | 5.8 | Hurts | No delivery planning: no trucks, drivers, loads or pick list. Haulier is free text. | Being built, following rl-erp ([transport.md](transport.md)). Delivery terms, trucks and drivers, trips with the load planner, and driver mode with signed proof of delivery are done. No pick list yet. Decision 4 answered. |
-| 5.9 | Hurts | Drop-ship from a supplier has to be received into stock we never had, then despatched. | Deliver-to-customer on the PO, and a supplier-shipped despatch. |
+| 5.9 | Hurts | Drop-ship from a supplier has to be received into stock we never had, then despatched. | Deliver-to-customer on the PO, and a supplier-shipped despatch. Done: a line on a back-to-back PO delivered to the customer despatches direct, with no stock ([despatch-drafts.md](despatch-drafts.md)). |
 | 5.10 | Hurts | Returned goods are only a tick on the credit note. Stock and the order do not change. | A return that restocks or scraps, and can reopen the line. |
 
 ## 6. Invoice to QuickBooks

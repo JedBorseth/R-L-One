@@ -1,7 +1,12 @@
 import { TRIP_STATUS_LABELS } from "@rl-one/domain";
 import { StatusBadge as Badge, type Tone } from "@/components/app/page";
 import { accountTypeMeta, creditStatusMeta } from "@/components/customers/customer-meta";
-import { despatchStatusLabels, despatchStatusTones } from "@/components/despatch/model";
+import {
+  despatchStatusLabels,
+  despatchStatusTones,
+  draftStatusLabels,
+  draftStatusTones,
+} from "@/components/despatch/model";
 import { statusMeta as invoiceStatusMeta } from "@/components/invoices/invoice-meta";
 import { orderStatusLabel, statusTone as orderStatusTone } from "@/components/orders/order-status";
 import { worksOrderStatusLabel, worksOrderStatusTone } from "@/components/production/status";
@@ -32,6 +37,7 @@ const fromLabels = <K extends string>(
 const kinds = {
   invoice: invoiceStatusMeta,
   despatch: fromLabels(despatchStatusLabels, despatchStatusTones),
+  draftDespatch: fromLabels(draftStatusLabels, draftStatusTones),
   order: fromLabels(orderStatusLabel, orderStatusTone),
   purchaseOrderLine: poLineStatus,
   spec: fromLabels(specStatusLabel, specStatusTone),
