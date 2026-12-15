@@ -15,6 +15,7 @@ export const machineAtom = (code: string) =>
 
 export const createMachineMutation = RlOneClient.mutation("createMachine");
 export const updateMachineMutation = RlOneClient.mutation("updateMachine");
+export const applyMachineStandardsMutation = RlOneClient.mutation("applyMachineStandards");
 
 /** Every machine, retired ones too: the choices for a machine's planning resource. */
 export const allMachinesAtom = RlOneClient.query(
@@ -42,6 +43,9 @@ export const upsertFluteMutation = RlOneClient.mutation("upsertFlute");
 
 export const setCalendarDayMutation = RlOneClient.mutation("setCalendarDay");
 export const deleteCalendarDayMutation = RlOneClient.mutation("deleteCalendarDay");
+export const setCalendarDaysMutation = RlOneClient.mutation("setCalendarDays");
+export const clearCalendarDaysMutation = RlOneClient.mutation("clearCalendarDays");
+export const copyMachineCalendarMutation = RlOneClient.mutation("copyMachineCalendar");
 
 export const setNumberSequenceMutation = RlOneClient.mutation("setNumberSequence");
 

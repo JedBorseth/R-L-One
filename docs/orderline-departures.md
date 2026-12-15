@@ -1013,8 +1013,12 @@ for catch-up and overtime, 8 hours for most and 10 for a few (go-live questionna
 2026-12-14), so Monday hours are real but not capacity to plan new work into. The OrderlineBOX
 import leaves a catch-up weekday to the working week (OrderlineBOX shows Mondays closed) and
 gives a machine its own week when its usual hours differ from the company's. Which machines
-run 10-hour Mondays is set per machine on the calendar screen. Migration
-`20261220170000_working_week.sql`; `ProductionCalendar`.
+run 10-hour Mondays is set per machine on the calendar screen. Instead of OrderlineBOX's
+whole-year grid, a range of dated days (up to a year, on chosen weekdays) is set or cleared at
+once, each dated day has a class (normal, closed, holiday, short or catch-up), and "copy to
+every machine" gives every active machine one machine's weekday hours and dated days.
+Migrations `20261220170000_working_week.sql`, `20261230060000_machine_limits_and_day_classes.sql`;
+`ProductionCalendar`.
 
 ## Suggested plan dates
 
@@ -1041,16 +1045,18 @@ drag-and-drop board (go-live questionnaire P12, 2026-12-14). `PlanSuggestions`.
 (`WIPm002`) and a list of up to five alternate machines with their board widths (`WIPm002a`).
 
 **RL One** stores each machine's smallest and largest sheet width (along the deckle) and length
-(along the chop), and works out the alternatives: active machines on the same planning
-resource or with the same operation code that the sheet fits. A job's sheet is its spec's stock
-sheet, else its blank times the number out plus trim. When it does not fit, the planning board
-and the job's route warn and name the machines it fits; planning onto the machine anyway is
-allowed, with a warning. The sheet is not turned.
+(along the chop), panel (a box's length and width panels) and chop (the sheet length it cuts or
+feeds), with its largest order quantity and least board per order, and works out the
+alternatives: active machines on the same planning resource or with the same operation code
+that the job fits. A job's sheet is its spec's stock sheet, else its blank times the number out
+plus trim. When it does not fit, the job's route warns and names the machines it fits, and
+adding a step or changing a step's machine says so and offers them; going ahead with the
+machine anyway is allowed. The planning board checks the sheet size. The sheet is not turned.
 
 Why: the owner wants a warning when a job's board does not fit a machine, with another machine
 suggested (go-live questionnaire P13, 2026-12-14); a derived list stays right as machines
-change. Panel and chop limits wait until a machine needs them. Migration
-`20261220170000_working_week.sql`.
+change. Migrations `20261220170000_working_week.sql`,
+`20261230060000_machine_limits_and_day_classes.sql`; `jobMisfits`.
 
 ## Customers get status links, not portal logons
 

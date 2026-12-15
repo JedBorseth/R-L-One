@@ -12,6 +12,7 @@ import * as Exit from "effect/Exit";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import {
   ArrowLeftIcon,
+  CalendarClockIcon,
   CheckIcon,
   CircleCheckIcon,
   ClipboardListIcon,
@@ -28,6 +29,7 @@ import {
   TagIcon,
   TriangleAlertIcon,
   TruckIcon,
+  XCircleIcon,
 } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { toast } from "sonner";
@@ -59,6 +61,12 @@ import {
   ReopenJobDialog,
   ReturnIssueDialog,
 } from "@/components/production/job-lifecycle-dialogs";
+import {
+  CancelJobDialog,
+  canCancel,
+  canReplan,
+  ReplanJobDialog,
+} from "@/components/production/job-plan-dialogs";
 import { OperationRoute } from "@/components/production/operation-route";
 import {
   AddOperationDialog,
@@ -153,6 +161,8 @@ function JobDetail({ job }: { readonly job: WorksOrder }) {
   const [completeOpen, setCompleteOpen] = useState(false);
   const [reopenOpen, setReopenOpen] = useState(false);
   const [editOpen, setEditOpen] = useState(false);
+  const [replanOpen, setReplanOpen] = useState(false);
+  const [cancelOpen, setCancelOpen] = useState(false);
   const [editingBooking, setEditingBooking] = useState<ProductionBooking | null>(null);
   const [returningIssue, setReturningIssue] = useState<MaterialIssue | null>(null);
   const [assembleOpen, setAssembleOpen] = useState(false);
@@ -195,6 +205,8 @@ function JobDetail({ job }: { readonly job: WorksOrder }) {
   const canComplete = canCall("completeWorksOrder") && (outstanding || needsCloseOut(job));
   const canReopen = canCall("reopenWorksOrder") && job.status === "complete";
   const canEditJob = canCall("updateWorksOrder") && outstanding;
+  const canReplanJob = canCall("replanWorksOrder") && canReplan(job) && bought === undefined;
+  const canCancelJob = canCall("cancelWorksOrder") && canCancel(job);
   // A kit job's steps are done by assembling it.
   const canTickSteps =
     canCall("completeOperation") && outstanding && !AsyncResult.isInitial(kitResult) && !isKitJob;
@@ -315,6 +327,12 @@ function JobDetail({ job }: { readonly job: WorksOrder }) {
                 Edit job
               </Button>
             )}
+            {canReplanJob && (
+              <Button variant="outline" onClick={() => setReplanOpen(true)}>
+                <CalendarClockIcon />
+                Re-plan dates
+              </Button>
+            )}
             {canComplete && (
               <Button variant="outline" onClick={() => setCompleteOpen(true)}>
                 <CircleCheckIcon />
@@ -325,6 +343,12 @@ function JobDetail({ job }: { readonly job: WorksOrder }) {
               <Button variant="outline" onClick={() => setReopenOpen(true)}>
                 <RotateCcwIcon />
                 Reopen job
+              </Button>
+            )}
+            {canCancelJob && (
+              <Button variant="outline" onClick={() => setCancelOpen(true)}>
+                <XCircleIcon />
+                Cancel job
               </Button>
             )}
           </>
@@ -578,6 +602,8 @@ function JobDetail({ job }: { readonly job: WorksOrder }) {
       <CompleteJobDialog job={job} open={completeOpen} onOpenChange={setCompleteOpen} />
       <ReopenJobDialog job={job} open={reopenOpen} onOpenChange={setReopenOpen} />
       <EditJobDialog job={job} open={editOpen} onOpenChange={setEditOpen} />
+      <ReplanJobDialog job={job} open={replanOpen} onOpenChange={setReplanOpen} />
+      <CancelJobDialog job={job} open={cancelOpen} onOpenChange={setCancelOpen} />
       <EditBookingDialog
         job={job}
         booking={editingBooking}

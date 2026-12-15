@@ -60,6 +60,10 @@ export const EstimatingHandlers = EstimatingRpcs.toLayer(
       listCalendarDays: (query) => repo.listCalendarDays(query),
       setCalendarDay: (input) => repo.setCalendarDay(input),
       deleteCalendarDay: ({ id }) => repo.deleteCalendarDay(id),
+      setCalendarDays: (input) => repo.setCalendarDays(input),
+      clearCalendarDays: (input) => repo.clearCalendarDays(input),
+      copyMachineCalendar: (input) => repo.copyMachineCalendar(input),
+      applyMachineStandards: ({ code }) => repo.applyMachineStandards(code),
     };
   }),
 ).pipe(Layer.provide(EstimatingLive));

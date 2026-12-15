@@ -103,8 +103,10 @@ Old programs: `PCKm014`, `PCKm003`/`PCKm003d`, `PCKm001`, `WIPm002`, `WIPm016`, 
 | `listStyles`, `getStyle`, `createStyle`, `updateStyle`, `setStyleRoute` | Styles per flute with flags and the standard process route new specs copy. |
 | `listMaterials`, `createMaterial`, `updateMaterial` | Board grades. |
 | `listSupplierMaterials`, `upsertSupplierMaterial` | A grade from a supplier, with currency and up to 10 ft² price bands. |
-| `listMachines`, `getMachine`, `createMachine`, `updateMachine` | Machines with speeds, crew, rates, limits, capabilities, planning resource. |
-| `listCalendarDays`, `setCalendarDay`, `deleteCalendarDay` | Plant and per-machine working hours exceptions (holidays, closed days, overtime, catch-up days). |
+| `listMachines`, `getMachine`, `createMachine`, `updateMachine` | Machines with speeds, crew (and extra crew above a sheet size), rates, sheet, panel and chop limits, tooling and order limits, capabilities, planning resource. |
+| `applyMachineStandards` | Carry a machine's standards to spec routes that can still change and to open jobs' steps not yet started. |
+| `listCalendarDays`, `setCalendarDay`, `deleteCalendarDay` | Plant and per-machine working hours exceptions, each with a class (normal, closed, holiday, short, catch-up). |
+| `setCalendarDays`, `clearCalendarDays`, `copyMachineCalendar` | Set or clear a range of days at once (up to a year, chosen weekdays), and give every machine one machine's calendar. |
 
 ### Specifications and customer prices: `SpecRpcs`
 
@@ -200,6 +202,7 @@ Old programs: `PCKt024`/`PCKt001ej`/`ejx`/`ejn`, `PCKt003`, `PCKt036`, `PCKt011`
 | `getJobSheet` | What the job sheet prints: the job with its order, customer, spec, scores, board and route. |
 | `addJobOperation`, `updateJobOperation`, `deleteJobOperation` | Edit a job's routing (operations with bookings cannot be deleted). |
 | `planOperation` | Set an operation's planned date and run order; snaps to a working day and can push later operations. |
+| `replanWorksOrder` | Re-plan a job's steps still to do from a start day, each on its machine's next working day. |
 | `machineSchedule` | Planned operations per machine and day with hours and capacity (production plan, works order plan, machine view, work-to list). |
 | `moveOperation` | The planning board's drag and drop: an operation to a machine of the same planning resource or operation, a day and a place in that day's run order. |
 | `unplanOperation`, `unplannedOperations` | Take an operation off the plan; list the operations nobody has planned (new jobs start there). |

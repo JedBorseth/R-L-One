@@ -261,6 +261,14 @@ export class WorksOrder extends Schema.Class<WorksOrder>("WorksOrder")({
   /** The board sheet, sixteenths of an inch; null when the spec does not say. */
   sheetWidth16ths: Schema.NullOr(Schema.Int),
   sheetLength16ths: Schema.NullOr(Schema.Int),
+  /**
+   * The box's length and width panels, sixteenths, for the machines' panel limits; null when
+   * the job is not a box with depth (a pad, a sheet, a bought-in item).
+   */
+  panelLength16ths: Schema.NullOr(Schema.Int),
+  panelWidth16ths: Schema.NullOr(Schema.Int),
+  /** Blanks on a sheet: number out across the deckle times along the chop (1 without a spec). */
+  numberUp: PositiveInt,
   jobNotes: Schema.String,
   specialRequirements: Schema.String,
   operations: Schema.Array(JobOperation),
@@ -757,6 +765,17 @@ export const PlanOperationInput = Schema.Struct({
 });
 export type PlanOperationInput = typeof PlanOperationInput.Type;
 
+export const ReplanWorksOrderInput = Schema.Struct({
+  woNo: PositiveInt,
+  /**
+   * The day the job's first step still to do starts: kept when its machine works then (a
+   * catch-up day too), else its next normal working day. Each later step goes on its
+   * machine's next normal working day after the step before.
+   */
+  startOn: IsoDate,
+});
+export type ReplanWorksOrderInput = typeof ReplanWorksOrderInput.Type;
+
 export const MachineScheduleInput = Schema.Struct({
   /** Omit for every machine. */
   machineCode: Schema.optionalKey(JobMachineCode),
@@ -1019,6 +1038,17 @@ export class ProductionRpcs extends RpcGroup.make(
   }),
   Rpc.make("planOperation", {
     payload: PlanOperationInput,
+    /** The job's operations after the change. */
+    success: Schema.Array(JobOperation),
+    error: Schema.Union([NotFound, InvalidState]),
+  }),
+  /**
+   * Re-plans the job's dates from `startOn` (OrderlineBOX's planned-date change on the job
+   * screen): every in-house step still to do, in order. Locked dates stay and the steps after
+   * them follow on; steps done outside keep their purchase order dates.
+   */
+  Rpc.make("replanWorksOrder", {
+    payload: ReplanWorksOrderInput,
     /** The job's operations after the change. */
     success: Schema.Array(JobOperation),
     error: Schema.Union([NotFound, InvalidState]),

@@ -99,8 +99,12 @@ export const RPC_PERMISSIONS: { readonly [Name in RpcName]: RpcPermission } = {
   getMachine: "signedIn",
   createMachine: "setup.edit",
   updateMachine: "setup.edit",
+  applyMachineStandards: "setup.edit",
   listCalendarDays: "signedIn",
   setCalendarDay: "production.edit",
+  setCalendarDays: "production.edit",
+  clearCalendarDays: "production.edit",
+  copyMachineCalendar: "production.edit",
   deleteCalendarDay: "production.edit",
 
   // Specifications, samples, customer prices
@@ -201,6 +205,7 @@ export const RPC_PERMISSIONS: { readonly [Name in RpcName]: RpcPermission } = {
   updateJobOperation: "production.edit",
   deleteJobOperation: "production.edit",
   planOperation: "production.edit",
+  replanWorksOrder: "production.edit",
   machineSchedule: "production.view",
   moveOperation: "production.edit",
   unplanOperation: "production.edit",
