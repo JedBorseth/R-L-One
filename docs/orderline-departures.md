@@ -76,7 +76,7 @@ used its range", and `setNumberSequence` refuses a value past it.
 
 Why: the owner's word (2026-12-15): one purchase number, with its type beside it. A clear error
 months ahead beats a collision on the day. Raising a ceiling is a deliberate migration.
-Migrations `20261213000100_number_ranges.sql`, `20261229100000_document_number_series.sql`.
+Migrations `20261213000100_number_ranges.sql`, `20261228180000_document_number_series.sql`.
 
 ## BOLs and invoices are numbered apart
 
@@ -90,7 +90,7 @@ it shares with its invoice.
 
 Why: the owner's word (2026-12-15); and a despatch can raise no invoice (make-only lines) or
 have its invoice voided, so one number for both leaves holes in one series or the other.
-Migration `20261229100000_document_number_series.sql`; `DespatchService.create`.
+Migration `20261228180000_document_number_series.sql`; `DespatchService.create`.
 
 ## Job numbers
 
@@ -104,7 +104,7 @@ over from OrderlineBOX, and those RL One numbered order x 100 + line before this
 numbers; the series stops at 299999, below all of them.
 
 Why: the owner's word (2026-12-15). A job number is read, said and typed on the floor all day,
-and five digits beat eight. Migration `20261229100000_document_number_series.sql`;
+and five digits beat eight. Migration `20261228180000_document_number_series.sql`;
 `SalesOrderRepo.insertLine`, `WorksOrderRepo.createStock`, `KitJobs`.
 
 ## Account codes can change
