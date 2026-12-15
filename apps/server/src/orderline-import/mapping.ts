@@ -65,6 +65,13 @@ export const styleNo = (value: string | null | undefined): string | null => {
 export const finishedPartNo = (specNo: number, versionNo: number) =>
   `${specNo}.${String(versionNo).padStart(3, "0")}`;
 
+/**
+ * The same in SQL, of part `t` with its version `v` and spec `s` (left joined): RL One numbers
+ * a finished part by its item, and any other part as OrderlineBOX does.
+ */
+export const ORDERLINE_PART_NO =
+  "coalesce(s.spec_no || '.' || lpad(v.version_no::text, 3, '0'), t.part_no)";
+
 /** Spec and version of a finished part number, or null. */
 export const parseFinishedPartNo = (
   partNo: string | null | undefined,

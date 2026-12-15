@@ -15,6 +15,7 @@ import type { Path } from "effect/Path";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 import type { SqlError } from "effect/sql/SqlError";
+import { ItemNumbers } from "../shared/ItemNumbers.ts";
 import { importCustomers, loadDeliveryAddresses } from "./accounts.ts";
 import {
   importCrmTasks,
@@ -155,6 +156,7 @@ export class OrderlineImport extends Context.Service<
     OrderlineImport,
     Effect.gen(function* () {
       const sql = yield* SqlClient.SqlClient;
+      const itemNumbers = yield* ItemNumbers.make;
 
       const run = Effect.fn("OrderlineImport.run")(function* (options: ImportOptions) {
         const snapshot = yield* readSnapshot(options.input);
@@ -165,7 +167,7 @@ export class OrderlineImport extends Context.Service<
               "Run the extractor again to finish it, or pass --allow-incomplete to load it anyway.",
           });
         }
-        const state = newRun(sql, snapshot);
+        const state = newRun(sql, snapshot, itemNumbers);
 
         const load = Effect.gen(function* () {
           yield* sql`

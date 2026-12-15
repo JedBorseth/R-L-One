@@ -2,6 +2,7 @@
  * Specs (with their current version, quantity breaks and route), and the parts stock and
  * documents refer to: finished parts ("200247.001"), board sheets and anything else.
  */
+import { itemNumber } from "@rl-one/domain";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import type { SqlError } from "effect/sql/SqlError";
@@ -14,6 +15,7 @@ import {
   isoDate,
   joint,
   num,
+  ORDERLINE_PART_NO,
   PSEUDO_MACHINES,
   parseBoardPartNo,
   parseFinishedPartNo,
@@ -56,23 +58,28 @@ const decodeKeyed = Schema.decodeUnknownEffect(
   Schema.Array(Schema.Struct({ key: Schema.String, id: Schema.Int })),
 );
 
+const decodeSpecs = Schema.decodeUnknownEffect(
+  Schema.Array(Schema.Struct({ specNo: Schema.Int, itemNo: Schema.String, id: Schema.Int })),
+);
+
 export const loadSpecIds = (run: Run) =>
   Effect.gen(function* () {
     const sql = run.sql;
-    for (const r of yield* sql`SELECT spec_no::text AS key, id FROM specs`.pipe(
-      Effect.flatMap(decodeKeyed),
-      Effect.orDie,
-    ))
-      run.ids.specs.set(Number(r.key), r.id);
+    for (const r of yield* sql`
+      SELECT spec_no AS "specNo", item_no AS "itemNo", id FROM specs WHERE spec_no IS NOT NULL
+    `.pipe(Effect.flatMap(decodeSpecs), Effect.orDie)) {
+      run.ids.specs.set(r.specNo, r.id);
+      run.ids.itemNos.set(r.specNo, r.itemNo);
+    }
     for (const r of yield* sql`
       SELECT s.spec_no || '/' || v.version_no AS key, v.id
-      FROM spec_versions v JOIN specs s ON s.id = v.spec_id
+      FROM spec_versions v JOIN specs s ON s.id = v.spec_id WHERE s.spec_no IS NOT NULL
     `.pipe(Effect.flatMap(decodeKeyed), Effect.orDie))
       run.ids.specVersions.set(r.key, r.id);
-    for (const r of yield* sql`SELECT part_no AS key, id FROM parts`.pipe(
-      Effect.flatMap(decodeKeyed),
-      Effect.orDie,
-    ))
+    for (const r of yield* sql`
+      SELECT ${sql.literal(ORDERLINE_PART_NO)} AS key, t.id FROM parts t
+      LEFT JOIN spec_versions v ON v.id = t.spec_version_id LEFT JOIN specs s ON s.id = v.spec_id
+    `.pipe(Effect.flatMap(decodeKeyed), Effect.orDie))
       run.ids.parts.set(r.key, r.id);
     for (const r of yield* sql`
       SELECT m.grade || '|' || p.deckle_16ths || '|' || p.chop_16ths AS key, p.id
@@ -276,21 +283,87 @@ const writeQtyBreaks = (run: Run, versionId: number, r: SpecRecord) =>
     }
   });
 
+/**
+ * The letters of customers whose items have old numbers, so their new ones carry on with them.
+ * Letters staff already gave a customer stay, and no two customers share any.
+ */
+const importItemPrefixes = Effect.fn("OrderlineImport.itemPrefixes")(function* (run: Run) {
+  for (const [code, prefix] of run.oldItems.prefixes) {
+    yield* record(
+      run,
+      "customers",
+      code,
+      Effect.gen(function* () {
+        if ((yield* ensureCustomer(run, code)) === null) return;
+        yield* run.sql`
+          UPDATE customers SET item_prefix = ${prefix}
+          WHERE code = ${code} AND item_prefix IS NULL
+            AND NOT EXISTS (SELECT 1 FROM customers WHERE item_prefix = ${prefix})
+        `;
+      }),
+    );
+  }
+});
+
+/**
+ * The item number for a spec: the one staff wrote in OrderlineBOX, else the customer's next
+ * new one. An earlier import's number stays, unless it is only the OrderlineBOX number that
+ * specs had before items had numbers of their own.
+ */
+const itemNoFor = (run: Run, specNo: number, customer: string) =>
+  Effect.gen(function* () {
+    const current = run.ids.itemNos.get(specNo);
+    if (current !== undefined && current !== String(specNo)) return current;
+    const old = run.oldItems.numbers.get(specNo);
+    if (old !== undefined) {
+      const taken = yield* run.sql`
+        SELECT id FROM specs WHERE item_no = ${old}
+        UNION ALL SELECT id FROM quotes WHERE item_no = ${old} OR reference = ${old}
+      `.pipe(Effect.flatMap(decodeIds));
+      if (taken.length === 0) {
+        if (run.oldItems.shared.has(specNo))
+          warn(run, "Specs sharing one old item number (told apart by a suffix)", `${specNo}: ${old}`);
+        return old;
+      }
+    }
+    const next = yield* run.itemNumbers.next(customer);
+    if (old === undefined)
+      warn(run, "Specs with no clear old item number (given a new one)", `${specNo}: ${next}`);
+    else
+      warn(
+        run,
+        "Specs whose old item number is already used in RL One (given a new one)",
+        `${specNo}: ${next}, not ${old}`,
+      );
+    return next;
+  });
+
 /** The spec's row, created or updated; returns its id. */
 const upsertSpec = (run: Run, specNo: number, customer: string, createdOn: string | null) =>
   Effect.gen(function* () {
+    const itemNo = yield* itemNoFor(run, specNo, customer);
     const [r] = yield* run.sql`
       INSERT INTO specs ${run.sql.insert({
+        item_no: itemNo,
         spec_no: specNo,
         customer_code: customer,
         created_by: IMPORT_USER.id,
         ...(createdOn ? { created_at: createdOn } : {}),
       })}
-      ON CONFLICT (spec_no) DO UPDATE SET customer_code = EXCLUDED.customer_code
+      ON CONFLICT (spec_no) DO UPDATE
+        SET customer_code = EXCLUDED.customer_code, item_no = EXCLUDED.item_no
       RETURNING id, (xmax = 0) AS inserted
     `.pipe(Effect.flatMap(decodeIdRows));
     count(run, "specs", r!.inserted ? "inserted" : "updated");
+    // A spec imported before items had numbers: its finished parts take the new one too.
+    if (!r!.inserted && run.ids.itemNos.get(specNo) !== itemNo)
+      yield* run.sql`
+        UPDATE parts p SET part_no = item_number(${itemNo}, v.version_no)
+        FROM spec_versions v
+        WHERE p.spec_version_id = v.id AND v.spec_id = ${r!.id} AND p.kind = 'finished'
+      `;
     run.ids.specs.set(specNo, r!.id);
+    run.ids.itemNos.set(specNo, itemNo);
     yield* remember(run, "spec", String(specNo), r!.id);
     return r!.id;
   });
@@ -329,11 +402,21 @@ const upsertFinishedPart = (
   customer: string,
   description: string,
 ) =>
-  upsertPart(run, finishedPartNo(specNo, versionNo), {
-    kind: "finished",
-    description,
-    spec_version_id: versionId,
-    customer_code: customer,
+  Effect.gen(function* () {
+    const columns = {
+      part_no: itemNumber(run.ids.itemNos.get(specNo)!, versionNo),
+      kind: "finished",
+      description,
+      customer_code: customer,
+    };
+    const [r] = yield* run.sql`
+      INSERT INTO parts ${run.sql.insert({ spec_version_id: versionId, ...columns })}
+      ON CONFLICT (spec_version_id) DO UPDATE SET ${run.sql.update(columns)}
+      RETURNING id, (xmax = 0) AS inserted
+    `.pipe(Effect.flatMap(decodeIdRows));
+    count(run, "parts", r!.inserted ? "inserted" : "updated");
+    run.ids.parts.set(finishedPartNo(specNo, versionNo), r!.id);
+    return r!.id;
   });
 
 export const importSpecs = Effect.fn("OrderlineImport.specs")(function* (run: Run) {
@@ -342,7 +425,15 @@ export const importSpecs = Effect.fn("OrderlineImport.specs")(function* (run: Ru
     const date = isoDate(row.date);
     if (date) created.set(text(row.spec_ref), date);
   }
-  for (const stored of run.snapshot.specs) {
+  yield* importItemPrefixes(run);
+  // Old item numbers first, so no new one takes a number that an old item has.
+  const isOld = (spec: (typeof run.snapshot.specs)[number]) =>
+    run.oldItems.numbers.has(int(spec.data.spec.spec_ref) ?? -1);
+  const ordered = [
+    ...run.snapshot.specs.filter(isOld),
+    ...run.snapshot.specs.filter((s) => !isOld(s)),
+  ];
+  for (const stored of ordered) {
     const r = stored.data;
     const specNo = int(r.spec.spec_ref);
     if (specNo === null) {

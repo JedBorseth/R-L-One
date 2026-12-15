@@ -8,7 +8,7 @@
  */
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
-import { accountCode, boardPartNo, int, num, parseBoardPartNo, text } from "./mapping.ts";
+import { accountCode, boardPartNo, int, num, ORDERLINE_PART_NO, parseBoardPartNo, text } from "./mapping.ts";
 import type { Run } from "./Run.ts";
 import {
   AccountOrderRow,
@@ -417,9 +417,11 @@ export const reconcile = Effect.fn("OrderlineImport.reconcile")(function* (run: 
   const wanted = new Set(stockParts);
   const ourStock = new Map<string, number>();
   for (const r of yield* sql`
-    SELECT t.part_no AS key, coalesce(sum(p.quantity), 0)::float8 AS qty, 0::float8 AS value
+    SELECT ${sql.literal(ORDERLINE_PART_NO)} AS key, coalesce(sum(p.quantity), 0)::float8 AS qty,
+           0::float8 AS value
     FROM parts t JOIN pallets p ON p.part_id = t.id
-    GROUP BY t.part_no
+    LEFT JOIN spec_versions v ON v.id = t.spec_version_id LEFT JOIN specs s ON s.id = v.spec_id
+    GROUP BY 1
   `.pipe(Effect.flatMap(decodeRows(OpenLine)), Effect.orDie)) {
     const key = partKey(r.key);
     if (wanted.has(key)) ourStock.set(key, (ourStock.get(key) ?? 0) + r.qty);
