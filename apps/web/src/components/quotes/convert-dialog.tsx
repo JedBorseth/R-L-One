@@ -54,13 +54,13 @@ import { addDays, formatInteger, formatMoney, todayIso } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { customerAtom, deliveryAddressesAtom } from "@/rpc/customers";
 import { stylesAtom } from "@/rpc/estimating";
-import { convertedItem } from "./converted-spec";
 import {
   conversionPreviewQuery,
   convertQuoteAtom,
   convertQuoteKeys,
   quotingSetupAtom,
 } from "@/rpc/quote-workflow";
+import { convertedItem } from "./converted-spec";
 
 /** Turn a quote into a spec (and optionally an order). OWNER: quote workflow web agent. */
 export interface ConvertQuoteDialogProps {

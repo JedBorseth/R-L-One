@@ -217,6 +217,19 @@ layer(testLayer(SearchHandlers))("global search", (it) => {
     }),
   );
 
+  it.effect("finds an item by its number, one of its versions, or its OrderlineBOX number", () =>
+    Effect.gen(function* () {
+      const sql = yield* SqlClient.SqlClient;
+      const customer = yield* fixtures.customer();
+      const { specId, specNo } = yield* fixtures.spec(customer);
+      const old = 1_000_000_000 + specId;
+      yield* sql`UPDATE specs SET spec_no = ${old}, latest_version = 2 WHERE id = ${specId}`;
+      yield* sql`INSERT INTO spec_versions (spec_id, version_no) VALUES (${specId}, 2)`;
+      for (const query of [specNo, specNo.toLowerCase(), `${specNo}.1`, String(old)])
+        expect((yield* keys({ query, kinds: ["spec"] }))[0], query).toBe(`spec ${specNo}`);
+    }),
+  );
+
   it.effect("finds sizes and phone numbers however they are written", () =>
     Effect.gen(function* () {
       const sql = yield* SqlClient.SqlClient;

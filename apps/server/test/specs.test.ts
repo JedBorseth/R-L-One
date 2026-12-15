@@ -512,7 +512,7 @@ layer(testLayer(SpecHandlers))("spec RPCs", (it) => {
       expect(from).toMatchObject({
         kind: "copied_from",
         otherSpecNo: spec.specNo,
-        note: "From version 1",
+        note: `From ${spec.specNo}`,
         byName: testUser.name,
       });
       const [to] = yield* rpc.listSpecEvents({ specNo: spec.specNo });
