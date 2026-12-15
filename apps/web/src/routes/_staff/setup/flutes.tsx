@@ -9,7 +9,7 @@ import { FluteDialog } from "@/components/setup/flute-dialog";
 import { StatusBadge } from "@/components/status-badge";
 import { Button } from "@/components/ui/button";
 import { useAccess } from "@/lib/access";
-import { inches, qty, text } from "@/lib/format";
+import { formatNumber, inches, qty, text } from "@/lib/format";
 import { flutesAtom } from "@/rpc/setup";
 
 export const Route = createFileRoute("/_staff/setup/flutes")({ component: FlutesPage });
@@ -20,6 +20,18 @@ const baseColumns: ReadonlyArray<Column<Flute>> = [
   { header: "Glue flap", cell: (f) => inches(f.glueFlap16ths), numeric: true },
   { header: "Thickness", cell: (f) => inches(f.thickness16ths), numeric: true },
   { header: "Stack height", cell: (f) => qty(f.stackHeight), numeric: true },
+  {
+    header: "Board flutes",
+    cell: (f) => (f.boardFlutes.length ? f.boardFlutes.join(" + ") : "—"),
+  },
+  { header: "Take-up", cell: (f) => (f.takeUp > 0 ? formatNumber(f.takeUp) : "—"), numeric: true },
+  {
+    header: "End cell",
+    cell: (f) =>
+      f.cellDiffFrom16ths || f.cellDiffTo16ths
+        ? `${inches(f.cellDiffFrom16ths)} – ${inches(f.cellDiffTo16ths)}`
+        : "—",
+  },
   { header: "Status", cell: (f) => <StatusBadge status={f.active ? "live" : "inactive"} /> },
 ];
 
@@ -52,7 +64,7 @@ function FlutesPage() {
   return (
     <Page
       title="Flutes"
-      description="Flute types with their glue flap, thickness and stack height."
+      description="Flute types with their glue flap, thickness, stack height, board flutes, take-up and end cell difference."
       actions={
         canEdit && (
           <Button size="sm" className="h-8" onClick={() => setDialog({ flute: null })}>

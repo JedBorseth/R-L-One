@@ -43,6 +43,8 @@ export interface Row {
   readonly setupMinutes: number | undefined;
   readonly runSpeed: number | undefined;
   readonly operators: number | undefined;
+  /** Fields this editor does not show, kept with the step (a style step's conditions). */
+  readonly extra?: Partial<StyleRouteOpInput>;
 }
 
 let nextKey = 1;
@@ -60,10 +62,14 @@ export type RouteOp = Pick<
 >;
 
 /** Editor rows for saved steps, in sequence order. */
-export const rowsOf = (route: ReadonlyArray<RouteOp>): Array<Row> =>
+export const rowsOf = <O extends RouteOp>(
+  route: ReadonlyArray<O>,
+  carry?: (op: O) => Partial<StyleRouteOpInput>,
+): Array<Row> =>
   [...route]
     .sort((a, b) => a.seq - b.seq)
     .map((op) => ({
+      ...(carry ? { extra: carry(op) } : {}),
       key: nextKey++,
       seq: op.seq,
       machineCode: op.machineCode,
@@ -91,6 +97,7 @@ function routeToSave(
     seen.add(row.seq);
     if (!row.machineCode) return { ok: false, message: `${label}: choose a machine.` };
     route.push({
+      ...row.extra,
       seq: row.seq,
       machineCode: row.machineCode,
       ...(row.operationCode === MACHINE_DEFAULT
@@ -112,15 +119,18 @@ const numberValue = (value: string) => (value === "" ? undefined : Number(value)
  * left blank take the machine's standard. Used for a style's standard route and a spec's
  * route; `onSave` sends it and answers with the server's refusal, or null when saved.
  */
-export function RouteOpsEditor({
+export function RouteOpsEditor<O extends RouteOp = RouteOp>({
   route,
   onSave,
   onDone,
   emptyText,
   hint,
   tools,
+  carry,
 }: {
-  readonly route: ReadonlyArray<RouteOp>;
+  readonly route: ReadonlyArray<O>;
+  /** Fields of a saved step the editor keeps with it without showing them. */
+  readonly carry?: (op: O) => Partial<StyleRouteOpInput>;
   readonly onSave: (route: Array<StyleRouteOpInput>) => Promise<string | null>;
   readonly onDone: () => void;
   readonly emptyText: string;
@@ -131,7 +141,7 @@ export function RouteOpsEditor({
   const machinesResult = useAtomValue(machinesAtom);
   const operationCodes = AsyncResult.getOrElse(useAtomValue(operationCodesAtom), () => []);
   const processes = AsyncResult.getOrElse(useAtomValue(outsideProcessesAtom), () => []);
-  const [rows, setRows] = useState<Array<Row>>(() => rowsOf(route));
+  const [rows, setRows] = useState<Array<Row>>(() => rowsOf(route, carry));
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 

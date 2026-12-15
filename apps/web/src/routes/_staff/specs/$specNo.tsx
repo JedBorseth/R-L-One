@@ -26,6 +26,7 @@ import { OrderStatusBadge, ShippedBar } from "@/components/orders/order-status";
 import { RollNeedsPanel } from "@/components/purchasing/roll-needs-panel";
 import { SpecSourceQuote } from "@/components/quotes/converted-spec";
 import { MinOrderDialog } from "@/components/specs/min-order-dialog";
+import { SpecCostingPanel } from "@/components/specs/spec-costing";
 import {
   QtyBreaks,
   RouteSteps,
@@ -281,6 +282,7 @@ function SpecDetailPage({ spec }: { readonly spec: SpecDetail }) {
             )}
           </Panel>
           <SpecLamination spec={spec} />
+          <SpecCostingPanel spec={spec} />
           <SpecTooling spec={spec} />
           <SpecSamples specNo={spec.specNo} versionNo={spec.versionNo} versions={spec.versions} />
           <Panel title="Versions" description={`${spec.versions.length} on file`}>

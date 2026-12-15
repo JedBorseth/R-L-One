@@ -102,8 +102,9 @@ Old programs: `PCKm014`, `PCKm003`/`PCKm003d`, `PCKm001`, `WIPm002`, `WIPm016`, 
 
 | RPC | What |
 | --- | --- |
-| `listFlutes`, `upsertFlute` | Flutes with glue flap, thickness, stack height. |
-| `listStyles`, `getStyle`, `createStyle`, `updateStyle`, `setStyleRoute` | Styles per flute with flags and the standard process route new specs copy. |
+| `listFlutes`, `upsertFlute` | Flutes with glue flap, thickness, stack height, board flutes, take-up and partition end cell difference. |
+| `listStyles`, `getStyle`, `createStyle`, `updateStyle`, `setStyleRoute` | Styles per flute with flags, dimensions mode, FEFCO blank layout, components, and the standard process route (cost centre and row conditions) new specs copy. |
+| `cloneStyle` | Copy a style with its components and route to a new style number or flute. |
 | `listMaterials`, `createMaterial`, `updateMaterial` | Board grades. |
 | `listSupplierMaterials`, `upsertSupplierMaterial`, `deleteSupplierMaterial` | A grade from a supplier, with currency, a Contract Prices flag and up to 10 ft² price bands; deleted only while no spec uses it. |
 | `listMachines`, `getMachine`, `createMachine`, `updateMachine` | Machines with speeds, crew, rates, limits, capabilities, planning resource. |
@@ -119,13 +120,14 @@ Old programs: `PCKt001` and its sub-screens (`a`, `d`, `dr`, `dcp`, `f`, `x`, `d
 | `listSpecs` | Catalogue by customer, status, text; the approval queue is `status: unapproved`. |
 | `searchSpecsBySize` | Specs within a tolerance of L x W x D, any customer. |
 | `getSpec` | One version (`CPP1000.1` names the second) with quantity breaks, route, charges, and the list of versions. |
-| `createSpec` | The customer's next item number, version 1, status pending; route copied from the style unless given. |
+| `createSpec` | The customer's next item number, version 1, status pending; route copied from the style (rows whose conditions the design meets) unless given; glue flap from the flute and blank and scores from the quote engine when the style lays them out. |
 | `updateSpecVersion` | Patch design fields of a version. Design, prices, route and charges change only on the latest version while it is pending or unapproved and has no orders; an approved or ordered version is frozen. |
 | `raiseSpecVersion` | Copy the latest version to a new one with a reason (existing orders keep theirs). |
 | `cloneSpec` | New pending spec from a version, for the same or another customer: design, route, breaks and charges, not prices or stock. |
 | `moveSpec` | Move a spec to another customer (`PCKs022`); refused while it has open orders, jobs, purchases or stock. |
 | `setSpecQtyBreaks` | Up to 10 breaks: cost snapshot, markup and approved price (either drives the other), and a minimum order value. |
 | `setSpecMinOrderValues` | The minimum order value of each quantity break, in place at any status. |
+| `getSpecCosting`, `costSpec` | Cost a spec on the box quote engine: the inputs saved or worked out from its design, and applying them writes the blank, scores and each break's cost and price. Its own group, `SpecCostingRpcs`. |
 | `setSpecRoute`, `setSpecCharges` | Replace the process route / additional charges of a version. |
 | `setSpecPotentialValue` | Set or clear the spec's estimated value a year (on the spec, every version). |
 | `setSpecStatus` | Pending, unapproved, approved, live, dead (+ lost reason) with allowed transitions; an ordered version cannot go back to pending or unapproved. |

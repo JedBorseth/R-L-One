@@ -43,3 +43,4 @@ export const deleteSupplierMaterialAtom = RlOneClient.mutation("deleteSupplierMa
 export const createStyleAtom = RlOneClient.mutation("createStyle");
 export const updateStyleAtom = RlOneClient.mutation("updateStyle");
 export const setStyleRouteAtom = RlOneClient.mutation("setStyleRoute");
+export const cloneStyleAtom = RlOneClient.mutation("cloneStyle");

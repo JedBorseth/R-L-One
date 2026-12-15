@@ -8,24 +8,21 @@
         "getStyle",
         "createStyle",
         "updateStyle",
-        "setStyleRoute"
+        "setStyleRoute",
+        "cloneStyle"
       ],
       "screens": [
         "apps/web/src/routes/_staff/setup/styles/index.tsx",
         "apps/web/src/routes/_staff/setup/styles/$styleId.tsx"
       ],
       "e2e": [
-        "apps/e2e/tests/styles.spec.ts"
+        "apps/e2e/tests/styles.spec.ts",
+        "apps/e2e/tests/styles-costing.spec.ts"
       ],
       "gaps": [
-        "Style components (up to 5, with description and quantity) and their element formulae are not stored, so blank size cannot be worked out from L x W x D (left for later).",
-        "Style route rows have no conditions (join type, print type, hand holes, component, stock board, die cut, case maker), so a new spec copies every row unfiltered.",
-        "Style route rows have no cost centre or backflush station.",
-        "Styles lack the flags % of flat, print scores, multi depth, divisions, buffers, pads, slits, reverse slits and pallet stack factor %.",
-        "manualDimensions is a boolean, so the third dims mode (Calculated Dims/Manual Scores) is missing.",
-        "A style cannot be cloned to a new style/flute."
+        "Style route rows have no backflush (reporting) station: RL has backflushing off (`autoissue`, docs/functional/02-production-planning.md), so nothing would use it; the owner may drop this."
       ],
-      "notes": "A style route step can be done by a supplier (outside process code); new specs and jobs copy it."
+      "notes": "A style route step can be done by a supplier (outside process code); new specs and jobs copy it. Styles follow FEFCO (owner, 2026-12-15): a style names the FEFCO layout the quote engine draws its blank with (0201 RSC, 0200 HSC, 0203 FOL, sleeve, tray, wrap, pad, die cut) and RL One's per-flute allowance chart, not OrderlineBOX's component element formulae (docs/orderline-departures.md, \"Styles follow FEFCO\"). Its components (up to five, with a quantity a box) are kept. Route rows carry a cost centre and OrderlineBOX's row conditions; specs record no hand holes or case maker yet, so a row that needs either is not copied."
     },
     "PCKm014": {
       "area": "estimating",
@@ -38,13 +35,10 @@
         "apps/web/src/routes/_staff/setup/flutes.tsx"
       ],
       "e2e": [
-        "apps/e2e/tests/flutes.spec.ts"
+        "apps/e2e/tests/flutes.spec.ts",
+        "apps/e2e/tests/styles-costing.spec.ts"
       ],
-      "gaps": [
-        "Flutes have no board flutes 1-3 (`boardflute1..3`).",
-        "Flutes have no take-up (`takeup`) or end cell difference from/to (`celldifffrom`/`celldiffto`) for partitions.",
-        "A new spec's glue flap is not defaulted from its flute's glue flap."
-      ]
+      "gaps": []
     },
     "PCKm001": {
       "area": "estimating",
@@ -678,7 +672,9 @@
         "setSpecMinOrderValues",
         "getSpecKit",
         "setSpecComponents",
-        "globalSearch"
+        "globalSearch",
+        "getSpecCosting",
+        "costSpec"
       ],
       "screens": [
         "apps/web/src/routes/_staff/specs/index.tsx",
@@ -689,7 +685,6 @@
       ],
       "gaps": [
         "The spec editor does not set a spec's delivery address, contact, classification, trims, mill and cross scores or price unit (API only).",
-        "Specs are not costed: no blank size from the style formula, no board cost by area band and exchange rate, no process cost from the route, and no markup to price; staff key in cost snapshots (left for later).",
         "Manual scores per component (`PCKt001ds`, up to three components) are not stored: a spec version has one set of mill and cross scores, set through the API.",
         "Additional charges carry a single price instead of an amount per quantity break (PCKt001dcp multi-price, which RL uses).",
         "Specs lack hand holes, the second component's blank and number out (`dimwidth2`/`dimlength2`/`nodecal2`), and the packing fields: labels per pallet, straps, max pallet height, overhang, shrink wrap, shroud and Fix Pallet Qty.",
@@ -697,7 +692,7 @@
         "Deliver-to prices have no margin, allowance, recost and approve step (`PCKt015a` from `PCKt001dd`); they are set like customer price bands, with a reason in the history.",
         "A kit's bought-in part has one cost each, not a cost per quantity break (`PCKt001db`)."
       ],
-      "notes": "Menu entries Specifications and Archived Specifications. Customer special prices (PCKt001dx/dxa: price bands per customer part, edited on Customer prices and the customer's Prices tab), deliver-to prices (PCKt001dd/dda: price bands per delivery address, brought into phase 1 by the go-live questionnaire S6, 2026-12-14; edited on the same screens and from the delivery address) and Create Order (PCKt001eb) are sub-screens of this program. Copy to the same or another customer, move to another customer (PCKs022), archive and restore one spec, and bulk archive by date (PCKs020) are on the spec page and the catalogue; each is kept in the spec's history. Only approved and live specs can be ordered, on the owner's word (go-live questionnaire Q5, 2026-12-14). Each quantity break can carry a minimum order value; order entry refuses a line below the minimum of the break it falls in unless someone accepts it, which is recorded on the line (go-live questionnaire Q6, 2026-12-14). A first order is priced from the spec's break for its quantity and repeats from the customer's price bands, both raised by customer increases (go-live questionnaire Q2, 2026-12-14). Kits (go-live questionnaire S6): a spec's kit components (other specs, or bought-in parts with their supplier and cost, with a quantity per kit) and its kit cost (components plus assembly labour) are on the spec page; ordering a kit raises its component jobs (Create Component Orders) and proposes a PO for bought-in components on Board to order.",
+      "notes": "Menu entries Specifications and Archived Specifications. Customer special prices (PCKt001dx/dxa: price bands per customer part, edited on Customer prices and the customer's Prices tab), deliver-to prices (PCKt001dd/dda: price bands per delivery address, brought into phase 1 by the go-live questionnaire S6, 2026-12-14; edited on the same screens and from the delivery address) and Create Order (PCKt001eb) are sub-screens of this program. Copy to the same or another customer, move to another customer (PCKs022), archive and restore one spec, and bulk archive by date (PCKs020) are on the spec page and the catalogue; each is kept in the spec's history. Only approved and live specs can be ordered, on the owner's word (go-live questionnaire Q5, 2026-12-14). Each quantity break can carry a minimum order value; order entry refuses a line below the minimum of the break it falls in unless someone accepts it, which is recorded on the line (go-live questionnaire Q6, 2026-12-14). A first order is priced from the spec's break for its quantity and repeats from the customer's price bands, both raised by customer increases (go-live questionnaire Q2, 2026-12-14). Kits (go-live questionnaire S6): a spec's kit components (other specs, or bought-in parts with their supplier and cost, with a quantity per kit) and its kit cost (components plus assembly labour) are on the spec page; ordering a kit raises its component jobs (Create Component Orders) and proposes a PO for bought-in components on Board to order. Costing (docs/quoting.md, \"Costing a spec\"): a spec made without a quote is costed on the box quote engine like a quote, its board from the price books with rl-erp's grade, liner and upgrade dropdowns; a new spec of a style with a FEFCO layout gets its blank and scores from the engine and its glue flap from the flute.",
       "e2e": [
         "apps/e2e/tests/specs.spec.ts",
         "apps/e2e/tests/customer-prices.spec.ts",
@@ -707,7 +702,8 @@
         "apps/e2e/tests/quote-crm.spec.ts",
         "apps/e2e/tests/kits.spec.ts",
         "apps/e2e/tests/spec-editor.spec.ts",
-        "apps/e2e/tests/job-sheets.spec.ts"
+        "apps/e2e/tests/job-sheets.spec.ts",
+        "apps/e2e/tests/styles-costing.spec.ts"
       ]
     },
     "PCKe006": {
