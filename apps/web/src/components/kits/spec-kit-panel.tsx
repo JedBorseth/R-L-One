@@ -161,6 +161,9 @@ function ComponentsTable({ kit }: { readonly kit: SpecKit }) {
                     c.description || c.customerRef || "No description",
                     c.supplierName,
                     c.unitCost !== null && `${formatMoney(c.unitCost)} each`,
+                    c.moq > 0 && `min. ${formatInteger(c.moq)}`,
+                    c.oversPct > 0 && `${formatNumber(c.oversPct)}% overs`,
+                    c.setupCost !== null && c.setupCost > 0 && `${formatMoney(c.setupCost)} set-up`,
                   ]
                     .filter(Boolean)
                     .join(" · ")}
@@ -212,8 +215,8 @@ function KitCosting({ kit }: { readonly kit: SpecKit }) {
       </div>
       <p className="text-muted-foreground text-xs">
         Each component at its own item's costing for the quantity the kits need, or the bought-in
-        part's cost, plus the assembly steps on this item's route (set-up and run time, crew and
-        labour rate).
+        parts bought for them (at least the minimum, with overs, plus any set-up), plus the assembly
+        steps on this item's route (set-up and run time, crew and labour rate).
         {uncosted.length > 0 && ` Not costed yet, counted as nothing: ${uncosted.join(", ")}.`}
       </p>
     </div>
@@ -229,6 +232,10 @@ interface Row {
   partId: number;
   supplierCode: string;
   unitCost: string;
+  /** A bought-in part's minimum order, overs % and set-up (rl-erp's kit template). */
+  moq: string;
+  oversPct: string;
+  setupCost: string;
   qtyPerKit: string;
   notes: string;
 }
@@ -240,6 +247,9 @@ const newRow = (kind: Row["kind"] = "spec"): Row => ({
   partId: 0,
   supplierCode: NO_SUPPLIER,
   unitCost: "",
+  moq: "",
+  oversPct: "",
+  setupCost: "",
   qtyPerKit: "1",
   notes: "",
 });
@@ -285,6 +295,9 @@ function EditComponents({
           partId: c.partId ?? 0,
           supplierCode: c.supplierCode ?? NO_SUPPLIER,
           unitCost: c.unitCost === null ? "" : String(c.unitCost),
+          moq: c.moq > 0 ? String(c.moq) : "",
+          oversPct: c.oversPct > 0 ? String(c.oversPct) : "",
+          setupCost: c.setupCost === null || c.setupCost === 0 ? "" : String(c.setupCost),
           qtyPerKit: String(c.qtyPerKit),
           notes: c.notes,
         }))
@@ -322,11 +335,31 @@ function EditComponents({
       if (!Number.isFinite(unitCost) || unitCost < 0) {
         return setError(`Row ${index + 1}: enter what one costs, or leave it empty.`);
       }
+      const terms: Record<"moq" | "oversPct" | "setupCost", number> = {
+        moq: 0,
+        oversPct: 0,
+        setupCost: 0,
+      };
+      for (const [field, label] of [
+        ["moq", "the minimum order"],
+        ["oversPct", "the overs %"],
+        ["setupCost", "the set-up"],
+      ] as const) {
+        const text = row[field].trim();
+        const value = text === "" ? 0 : Number(text);
+        if (!Number.isFinite(value) || value < 0) {
+          return setError(`Row ${index + 1}: enter ${label} as a number, or leave it empty.`);
+        }
+        terms[field] = value;
+      }
       components.push({
         componentPartId: row.partId,
         ...common,
         ...(row.supplierCode === NO_SUPPLIER ? {} : { supplierCode: row.supplierCode }),
         ...(row.unitCost.trim() === "" ? {} : { unitCost }),
+        moq: terms.moq,
+        oversPct: terms.oversPct,
+        ...(seesCosts ? { setupCost: terms.setupCost } : {}),
       });
     }
     setSaving(true);
@@ -442,6 +475,41 @@ function EditComponents({
                     ))}
                   </SelectContent>
                 </Select>
+              )}
+              {row.kind === "part" && (
+                <div className="grid grid-cols-3 gap-2">
+                  <Input
+                    aria-label={`Component ${n} minimum order`}
+                    type="number"
+                    min={0}
+                    step="any"
+                    value={row.moq}
+                    onChange={(e) => update(row.key, { moq: e.target.value })}
+                    placeholder="Min. order"
+                    className="tabular"
+                  />
+                  <Input
+                    aria-label={`Component ${n} overs %`}
+                    type="number"
+                    min={0}
+                    step="any"
+                    value={row.oversPct}
+                    onChange={(e) => update(row.key, { oversPct: e.target.value })}
+                    placeholder="Overs %"
+                    className="tabular"
+                  />
+                  <Input
+                    aria-label={`Component ${n} set-up`}
+                    type="number"
+                    min={0}
+                    step="any"
+                    value={row.setupCost}
+                    onChange={(e) => update(row.key, { setupCost: e.target.value })}
+                    placeholder="$ set-up"
+                    disabled={!seesCosts}
+                    className="tabular"
+                  />
+                </div>
               )}
             </div>
           );

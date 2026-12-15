@@ -1,11 +1,10 @@
 import { useAtomSet, useAtomValue } from "@effect/atom-react";
-import {
-  type JobOperation,
-  type Machine,
-  type OutworkItem,
-  type PlanSuggestion,
-  sheetMisfits,
-  type WorksOrder,
+import type {
+  JobOperation,
+  Machine,
+  OutworkItem,
+  PlanSuggestion,
+  WorksOrder,
 } from "@rl-one/domain";
 import * as Exit from "effect/Exit";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
@@ -26,7 +25,6 @@ import {
 import { useMemo, useState } from "react";
 import { toast } from "sonner";
 import { StatusBadge, type Tone } from "@/components/app/page";
-import { fittingAlternatives, misfitText, sheetText } from "@/components/planning/model";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -45,6 +43,8 @@ import {
   productionKey,
 } from "@/rpc/production";
 import { isBookable } from "./book-production-dialog";
+import { BoardRequirement } from "./issue-material-dialog";
+import { jobFitOf, machineCheck, misfitSentence } from "./machine-fit";
 import { isOperationEditable, isRouteEditable } from "./route-editor";
 import { Meter } from "./status";
 
@@ -126,10 +126,7 @@ export function OperationRoute({
     () => new Map(machines.map((m) => [m.code, m.description] as const)),
     [machines],
   );
-  const sheet =
-    job.sheetWidth16ths === null || job.sheetLength16ths === null
-      ? null
-      : { width16ths: job.sheetWidth16ths, length16ths: job.sheetLength16ths };
+  const fit = jobFitOf(job);
   const suggestionsResult = useAtomValue(planSuggestionsQuery(job.woNo));
   const suggestions: ReadonlyArray<PlanSuggestion> =
     canPlan && AsyncResult.isSuccess(suggestionsResult) ? suggestionsResult.value : [];
@@ -145,14 +142,12 @@ export function OperationRoute({
         const behind = op.plannedOn !== null && op.plannedOn < today && state !== "done";
         const { label, tone } = stateLabel[state];
         const machine = machines.find((m) => m.code === op.machineCode);
-        const misfits =
-          machine && state !== "done" && op.outsideProcessCode === null
-            ? sheetMisfits(machine, sheet)
-            : [];
-        const fitsOn =
-          misfits.length > 0
-            ? fittingAlternatives(op.machineCode, op.operationCode, sheet, machines)
-            : [];
+        const check =
+          state !== "done" && op.outsideProcessCode === null
+            ? machineCheck(machine, op.operationCode, fit, machines)
+            : { misfits: [], fitsOn: [] };
+        const misfits = check.misfits;
+        const fitsOn = check.fitsOn.map((m) => m.code);
         const suggestion = suggestionOf.get(op.id);
         const outside = op.outsideProcessCode !== null;
         const items = outwork.filter((i) => i.operationId === op.id);
@@ -279,14 +274,14 @@ export function OperationRoute({
                   )}
                 </div>
               )}
-              {misfits.length > 0 && sheet && (
+              {misfits.length > 0 && (
                 <div
                   role="alert"
                   className="bg-critical-soft text-critical-ink mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 rounded-md px-2.5 py-1.5 text-xs"
                 >
                   <TriangleAlertIcon className="size-3.5 shrink-0" />
                   <span>
-                    The {sheetText(sheet)} sheet is {misfitText(misfits)} for {op.machineCode}.{" "}
+                    {misfitSentence(op.machineCode, fit, misfits)}{" "}
                     {fitsOn.length > 0
                       ? `It fits ${fitsOn.join(", ")}.`
                       : "No other machine for this work takes it."}
@@ -316,6 +311,19 @@ export function OperationRoute({
                   {op.scrappedQty > 0 && (
                     <span className="text-serious-ink ml-2">
                       {formatInteger(op.scrappedQty)} scrap
+                    </span>
+                  )}
+                  {/* OrderlineBOX's loading: printing the sheet loads the first step, each
+                      booking the next. Shown, not enforced (docs/orderline-departures.md). */}
+                  {op.completedAt === null && op.outsideProcessCode === null && (
+                    <span
+                      className={cn(
+                        "ml-2",
+                        op.bookable ? "text-muted-foreground" : "text-warning-ink",
+                      )}
+                    >
+                      {formatInteger(op.loadedQty)} loaded ·{" "}
+                      {op.bookable ? "bookable" : "not bookable"}
                     </span>
                   )}
                 </span>
@@ -458,6 +466,7 @@ function MaterialStep({
             </Button>
           )}
         </div>
+        <BoardRequirement job={job} className="text-muted-foreground mt-1 text-xs" />
         <p className="text-muted-foreground mt-1 text-xs">
           {job.materialIssues.length > 0
             ? `${job.materialIssues.length} material movement${job.materialIssues.length === 1 ? "" : "s"} on this job`

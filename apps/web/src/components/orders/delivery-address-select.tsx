@@ -25,9 +25,11 @@ export const useDeliveryAddresses = (customerCode: string) => {
   return AsyncResult.isSuccess(result) ? result.value : undefined;
 };
 
-/** "2 · ZZ depot", with its town when it has one. */
+/** "2 · ZZ depot" (its short name, if it has one), with its town when it has one. */
 export const addressLabel = (address: DeliveryAddress) =>
-  [`${address.number} · ${address.name || "Unnamed"}`, address.city].filter(Boolean).join(", ");
+  [`${address.number} · ${address.shortName || address.name || "Unnamed"}`, address.city]
+    .filter(Boolean)
+    .join(", ");
 
 /** Where an order is delivered: one of the customer's addresses, or the account's own. */
 export function DeliveryAddressSelect({

@@ -697,6 +697,9 @@ function AddressCard({
             {a.number}
           </span>
           <h3 className="truncate text-sm font-semibold">{a.name || "Unnamed address"}</h3>
+          {a.shortName && a.shortName !== a.name && (
+            <span className="text-muted-foreground truncate text-xs">{a.shortName}</span>
+          )}
         </div>
         <div className="flex shrink-0 items-center gap-1">
           {showPrices && <AddressPricesButton address={a} />}

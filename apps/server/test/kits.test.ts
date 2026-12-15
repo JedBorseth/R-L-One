@@ -20,7 +20,7 @@ import { ProductionHandlers } from "../src/production/handlers.ts";
 import { PurchasingHandlers } from "../src/purchasing/handlers.ts";
 import { SalesOrderHandlers } from "../src/sales/handlers.ts";
 import { StockLedger } from "../src/shared/index.ts";
-import { fixtures, testLayer, zz } from "./support.ts";
+import { asRoles, fixtures, testLayer, zz } from "./support.ts";
 
 const day = (s: string) => s as IsoDate;
 const decodePallets = Schema.decodeUnknownEffect(
@@ -932,6 +932,53 @@ layer(TestLive)("kit RPCs", (it) => {
       // The started job carries on as a stock job: the rest is free stock too.
       yield* production.bookToStock({ woNo: boxJob, quantity: 60 });
       expect(yield* stockOf(boxPart)).toEqual([{ worksOrderNo: null, quantity: 100 }]);
+    }),
+  );
+  it.effect("costs a bought-in part per break from its minimum, overs and set-up", () =>
+    Effect.gen(function* () {
+      const { customerCode, kits } = yield* kitSpecs;
+      const supplierCode = yield* fixtures.supplier();
+      const foam = yield* boughtInPart;
+      // The kit's breaks are the fixture's, 500 and 1000 kits.
+      const pack = yield* fixtures.spec(customerCode, { status: "pending" });
+      const entered = yield* kits.setSpecComponents({
+        specNo: pack.specNo,
+        components: [
+          {
+            componentPartId: foam.partId,
+            qtyPerKit: 2,
+            supplierCode,
+            unitCost: 0.25,
+            moq: 1500,
+            oversPct: 5,
+            setupCost: 50,
+          },
+        ],
+      });
+      expect(entered.components[0]).toMatchObject({
+        unitCost: 0.25,
+        moq: 1500,
+        oversPct: 5,
+        setupCost: 50,
+      });
+      // 500 kits need 1,000 (1,050 with overs), so the minimum of 1,500 is bought:
+      // (1,500 x 0.25 + 50) / 500. 1,000 kits buy 2,100: (2,100 x 0.25 + 50) / 1,000.
+      expect(entered.costs.map((c) => [c.quantity, c.componentsEach])).toEqual([
+        [500, 0.85],
+        [1000, 0.575],
+      ]);
+
+      // Someone who may not see costs sees no set-up, and saving keeps it.
+      const hidden = yield* kits.getSpecKit({ specNo: pack.specNo }).pipe(asRoles(["sales"]));
+      expect(hidden.components[0]).toMatchObject({ unitCost: null, setupCost: null, moq: 1500 });
+      yield* kits
+        .setSpecComponents({
+          specNo: pack.specNo,
+          components: [{ componentPartId: foam.partId, qtyPerKit: 2, moq: 1500, oversPct: 5 }],
+        })
+        .pipe(asRoles(["sales"]));
+      const kept = yield* kits.getSpecKit({ specNo: pack.specNo });
+      expect(kept.components[0]).toMatchObject({ unitCost: 0.25, setupCost: 50 });
     }),
   );
 });

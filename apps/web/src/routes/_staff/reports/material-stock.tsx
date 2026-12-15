@@ -5,6 +5,11 @@ import { CheckboxFilter, FilterBar, SearchFilter, SelectFilter } from "@/compone
 import { PartLink } from "@/components/links";
 import { QueryView } from "@/components/query-view";
 import {
+  PartRangeFilter,
+  partRangeCriteria,
+  partRangePayload,
+} from "@/components/report/stock-filters";
+import {
   type StockReportColumn,
   StockReportPage,
   StockReportResult,
@@ -19,6 +24,8 @@ const reportSearch = searchParams({
   kind: literal(materialKinds),
   stockBoard: boolean,
   q: string,
+  from: string,
+  to: string,
 });
 
 export const Route = createFileRoute("/_staff/reports/material-stock")({
@@ -65,6 +72,7 @@ function MaterialStockPage() {
       ...(search.kind ? { kind: search.kind } : {}),
       ...(search.stockBoard ? { stockBoardOnly: true } : {}),
       ...(search.q ? { search: search.q } : {}),
+      ...partRangePayload(search, false),
     },
     { reactivityKeys: [stockKey] },
   );
@@ -73,6 +81,7 @@ function MaterialStockPage() {
     ...(search.kind ? [label(search.kind)] : []),
     ...(search.stockBoard ? ["Stock board only"] : []),
     ...(search.q ? [`Matching “${search.q}”`] : []),
+    ...partRangeCriteria(search, false),
   ];
 
   return (
@@ -103,6 +112,7 @@ function MaterialStockPage() {
             placeholder="Part number or description"
             onChange={(value) => setSearch({ q: value || undefined })}
           />
+          <PartRangeFilter value={search} onChange={setSearch} />
           <CheckboxFilter
             label="Stock board only"
             checked={search.stockBoard ?? false}

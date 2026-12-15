@@ -580,6 +580,33 @@ customer's own name is left off too, since the end customer receiving the goods 
 who the customer buys from; the customer's PO identifies the order to them. Migration
 `20261220920000_despatch_blind_and_proofs.sql`; `despatch-note-document.tsx`.
 
+## Despatch narrative starts empty
+
+**OrderlineBOX** pre-fills a new despatch's narrative from the customer, so the customer's
+standing text prints on the despatch note.
+
+**RL One** prints the customer's standing delivery instructions on every BOL anyway (under
+"Delivery"), and the despatch dialog shows them above the notes box. The narrative ("Notes")
+starts empty and holds only what is particular to this despatch, so the instructions never
+print twice.
+
+Why: RL One already carries the customer's delivery instructions onto every BOL, which is
+what the pre-fill was for. If the owner wants a separate customer narrative that staff edit
+per despatch, it needs a field of its own on the customer. `create-despatch-dialog.tsx`.
+
+## Despatch history weight is the despatch's, shared by quantity
+
+**OrderlineBOX** shows despatch history by value or by weight (`valueorweight`).
+
+**RL One** records weight on the despatch, not per item, so the history's weight for a line is
+its share of the despatch's net weight (gross when no net was keyed) by quantity; a despatch
+with no weight shows none. A line's on-time result is early, on time or late against its due
+date (a call-off instalment's own date), and the history's on-time share counts early and on
+time together, as the morning numbers do.
+
+Why: specs carry no weight per box, and staff key the consignment's weight when they despatch.
+`DespatchHistory.list`.
+
 ## Proof of delivery is kept with the despatch
 
 **OrderlineBOX** keeps no proof of delivery: the signed bill of lading stays on paper.
@@ -789,6 +816,12 @@ a separate, unused screen.
 
 - Every booking names an operator from the operator codes; the database refuses a new booking
   without one (bookings made before the rule keep theirs empty).
+- Steps are loaded as in OrderlineBOX: printing the job sheet loads the first step of each piece
+  with its planned quantity, and each booking loads the next step with its good quantity. Every
+  step shows what is loaded and whether OrderlineBOX would take a booking on it (`loadedQty`,
+  `bookable`, on the job, the booking dialog and each machine's outstanding jobs), but a booking
+  is not refused when the sheet is not printed or the step is not loaded. Whether to refuse is
+  waiting on the owner (see "Waiting on a decision").
 - A booking can give a downtime reason (with down hours) and a waste reason (with scrap), each
   from its own code table seeded with the owner's lists. Both are optional.
 - No booking (good, scrap, time or finished stock) until board is issued to a job whose spec names a board: a
@@ -966,15 +999,18 @@ twice. A count taken before such a movement would undo it, though, so a line who
 since the freeze is flagged ("Now" differs from "Book", and the "Moved" filter) and posting
 refuses until the supervisor confirms the moved lines were counted, or recounted, after the
 movement. Counts from a scanner that stores them, or a spreadsheet, are imported as rows of code,
-quantity and location.
+quantity and location. The count list is split into numbered count sheets, as OrderlineBOX's
+are (each location starts a sheet, optionally of at most so many lines), so a supervisor can
+print a sheet for each counter or area; the counts still come in by scan or import, not sheet
+by sheet.
 
 Why: the owner wants stocktakes counted on a scanner or tablet (go-live questionnaire K1,
 2026-12-14). A scanner acting as a keyboard types into the count screen's code field, so no
 barcode on the pallet label is needed (pallets still carry none; see "Pallet labels fold into
-the pallet and carry no barcode"). Count sheet numbers, per-row posting and stocktake reason
-codes are left out: adjustment reasons (K4) and approval of shared-stock adjustments (K6) are
+the pallet and carry no barcode"). Entering counts by sheet, per-row posting and stocktake
+reason codes are left out: adjustment reasons (K4) and approval of shared-stock adjustments (K6) are
 still open, so posting needs no approval; it needs the stock adjustment permission. Migration
-`20261220160000_stocktakes.sql`; `StocktakeRepo` in `apps/server/src/stock`.
+`20261220160000_stocktakes.sql` (count sheets: `20261230020000_stock_parity.sql`); `StocktakeRepo` in `apps/server/src/stock`.
 
 ## Stock reports value stock at pallet cost
 
@@ -1013,8 +1049,12 @@ for catch-up and overtime, 8 hours for most and 10 for a few (go-live questionna
 2026-12-14), so Monday hours are real but not capacity to plan new work into. The OrderlineBOX
 import leaves a catch-up weekday to the working week (OrderlineBOX shows Mondays closed) and
 gives a machine its own week when its usual hours differ from the company's. Which machines
-run 10-hour Mondays is set per machine on the calendar screen. Migration
-`20261220170000_working_week.sql`; `ProductionCalendar`.
+run 10-hour Mondays is set per machine on the calendar screen. Instead of OrderlineBOX's
+whole-year grid, a range of dated days (up to a year, on chosen weekdays) is set or cleared at
+once, each dated day has a class (normal, closed, holiday, short or catch-up), and "copy to
+every machine" gives every active machine one machine's weekday hours and dated days.
+Migrations `20261220170000_working_week.sql`, `20261230060000_machine_limits_and_day_classes.sql`;
+`ProductionCalendar`.
 
 ## Suggested plan dates
 
@@ -1041,16 +1081,18 @@ drag-and-drop board (go-live questionnaire P12, 2026-12-14). `PlanSuggestions`.
 (`WIPm002`) and a list of up to five alternate machines with their board widths (`WIPm002a`).
 
 **RL One** stores each machine's smallest and largest sheet width (along the deckle) and length
-(along the chop), and works out the alternatives: active machines on the same planning
-resource or with the same operation code that the sheet fits. A job's sheet is its spec's stock
-sheet, else its blank times the number out plus trim. When it does not fit, the planning board
-and the job's route warn and name the machines it fits; planning onto the machine anyway is
-allowed, with a warning. The sheet is not turned.
+(along the chop), panel (a box's length and width panels) and chop (the sheet length it cuts or
+feeds), with its largest order quantity and least board per order, and works out the
+alternatives: active machines on the same planning resource or with the same operation code
+that the job fits. A job's sheet is its spec's stock sheet, else its blank times the number out
+plus trim. When it does not fit, the job's route warns and names the machines it fits, and
+adding a step or changing a step's machine says so and offers them; going ahead with the
+machine anyway is allowed. The planning board checks the sheet size. The sheet is not turned.
 
 Why: the owner wants a warning when a job's board does not fit a machine, with another machine
 suggested (go-live questionnaire P13, 2026-12-14); a derived list stays right as machines
-change. Panel and chop limits wait until a machine needs them. Migration
-`20261220170000_working_week.sql`.
+change. Migrations `20261220170000_working_week.sql`,
+`20261230060000_machine_limits_and_day_classes.sql`; `jobMisfits`.
 
 ## Customers get status links, not portal logons
 
@@ -1290,6 +1332,16 @@ components follow the owner's "RL One proposes POs and a buyer confirms" (U1), a
 follow "options to adjust the job quantity" (S2). Migrations `20261221010000_kits.sql` and
 `20261223300000_kit_gaps.sql`; `KitJobs`, `KitRepo`, `KitPartPurchasing`, `kitCosting.ts`.
 
+A bought-in part's cost per quantity break: **OrderlineBOX** keys a cost per break on the
+component (`PCKt001db`). **RL One** keeps the buying terms rl-erp's kit template prices one
+with (`legacy/js/templates/kit.js`): the cost of one, the supplier's minimum order, the overs
+bought on top and a one-time set-up. The kit's cost at each break buys max(minimum, ⌈need × (1
++ overs)⌉) parts at the unit cost, plus the set-up, spread over the kits, so a small run
+carries its minimum and set-up. Why: rl-erp is the owner's source for how prices are built
+(2026-12-15), the terms are what the supplier quotes, and a kitted quote and a kit made on the
+spec cost alike. The PO line is still priced at the unit cost; the buyer rounds up to the
+minimum. Migration `20261230050000_spec_packing_and_charge_breaks.sql`; `boughtInEach`.
+
 ## Outwork
 
 **OrderlineBOX** routes a supplier's step through a work centre made for it (RL's `OP1`, outside
@@ -1384,7 +1436,10 @@ blanked on the server for users without permission to see them, which replaces S
 Access. So are customer contact details (addresses, phone numbers, emails, contact people,
 payment terms and credit standing) for the Shop floor role, which OrderlineBOX shows to
 anyone who can open the screen: the plant owner's rule is that operators see a customer's
-name, to label skids, and nothing else about it ([auth.md](auth.md)). Nobody signs in with a password: a new Microsoft 365 sign-in waits for an admin to
+name, to label skids, and nothing else about it ([auth.md](auth.md)). Approving prices
+(OrderlineBOX's Approve Prices, `PCKt015`, limited by Spec Pricing Access) needs
+`quotes.approve`: moving a spec to approved is refused without it (`setSpecStatus`), and a quote
+approver must both be named in the quoting settings and hold it. Nobody signs in with a password: a new Microsoft 365 sign-in waits for an admin to
 give a role. There are no screen passwords.
 
 Why: owner decision (2026-12-14). A few fixed roles are easier to reason about and test than
@@ -1501,6 +1556,40 @@ panel to be reduced by about the board's thickness (December 2026 docket review)
 already on file keep the scores they were made with; the drawing follows the spec, so the
 CAD always matches what the slotter is set to, and a docket whose glue tab joins a length panel
 says to check the spec. `blankOf`, `scoreLayout` (quoting geometry).
+
+## Styles follow FEFCO
+
+**OrderlineBOX** works a spec's blank out from its style's components and their element
+formulae (`PCKm003b`/`PCKm003c`: up to twelve elements per component, each a sum of factors of
+L, B, H, F and other elements plus an allowance), a formula set per style and flute.
+
+**RL One** gives a style the FEFCO family the quote engine lays out (`blank_layout`: 0201 RSC,
+0200 HSC, 0203 FOL, sleeve, tray, 5-panel wrap, pad, die cut) and works the blank and scores out
+from that and RL One's per-flute allowance chart (the quoting rates' `allow` table), the same
+geometry quotes use. A style keeps its components (up to five, with a quantity a box) and
+OrderlineBOX's three dimensions modes; no formula language is stored. A style with no layout,
+or with manual dimensions, has its blank keyed. FEFCO styles the engine does not draw (0204
+CSSC and others) have no layout until it does.
+
+Why: the owner decided (2026-12-15) that box styles follow FEFCO with RL One's allowance chart,
+with the glue tab on the smaller width panel ("Slotted blanks" above); one geometry for quotes
+and specs keeps a spec's blank equal to the quote's. Migration
+`20261230040000_styles_flutes_spec_costing.sql`; `seedSpecCosting`, `SpecCostingRepo.fillNew`.
+
+## Specs are costed on the quote engine
+
+**OrderlineBOX** costs a spec from its board's price per 1000 ft² band (in the supplier's
+currency at the spec's exchange rate), the route's machine labour and overhead rates
+(`WIPm002`), cost centre percentages, and a standard markup on cost (`stdmargin`).
+
+**RL One** costs a spec made without a quote on the quote engine (docs/quoting.md, "Costing a
+spec"): the board from the supplier price books (tiers, adders and upgrades, US$ books at the
+quoting FX), process cost from the quoting rates' machine rows that the route's machines map to,
+and the price from the engine's gross-profit margin, rounded as a quote's unit price. The machine
+rates on Setup › Machines and the cost centre on a route row are not used for costing.
+
+Why: rl-erp is the source of truth for prices, rates and formulas (owner, 2026-12-15), and a
+spec costed differently from the quote that won it would disagree with it.
 
 ## Die and plate locations come from the tooling register
 
@@ -1657,8 +1746,8 @@ despatch copies them, and they can be changed on the despatch; the despatch note
 The haulier stays as the carrier's name. Zones, post codes and collection trips are not built.
 
 Trips are also rl-erp's. A trip's stops are despatches going on our own truck, made when the
-goods are loaded, not order lines planned before they ship; a trip does not raise its own
-despatches. A trip is planned, out or done, where OrderlineBOX steps through planning,
+goods are loaded; order lines can be planned onto a trip before they ship (from the delivery
+schedule), but a trip does not raise its own despatches. A trip is planned, out or done, where OrderlineBOX steps through planning,
 picking, loading, ready, en route, drops made, drops confirmed and complete. The load is
 checked against the truck's floor spots (a pallet takes one unless set by hand) and maximum
 weight, and Plan the day packs the day into the fewest trips, morning deliveries first, each
@@ -1675,9 +1764,29 @@ decisions made in rl-erp: most deliveries go on RL's own truck, some customers n
 before the truck arrives, and trips are planned by truck spots and weight rather than by zone.
 Despatches made before this read their method from the haulier text ("pickup" means pickup,
 another name a carrier, none our truck). Migrations `20261229010100_delivery_terms.sql` and `20261229010330_driver_mode.sql`. The
-owner has yet to say whether trips should be planned from order lines before the despatch is
-made ([transport.md](transport.md), "Decisions still open"); until then the shipper makes the
-day's despatches, then builds the trips.
+owner has yet to say whether trips should raise the despatches of the order lines planned on
+them ([transport.md](transport.md), "Decisions still open"); until then the shipper makes the
+day's despatches, then puts them on the trips.
+
+## Delivery notes over several POs, and back-to-back orders
+
+**OrderlineBOX** books one supplier delivery note against lines of several POs on `PCKt029` as
+one receipt, and enters a back-to-back sales order and its PO on `PCKt018` together, with later
+changes to the sales line's quantity carried to the PO line.
+
+**RL One** does the same, with three differences:
+
+- **One GRN per PO.** Receive by supplier books the delivery note in one transaction, but as one
+  goods receipt per PO, each carrying the delivery note number. A GRN belongs to one PO
+  everywhere else in RL One (cancelling a receipt, the supplier's credit flags, costing), so
+  keeping that rule is simpler than a receipt that spans orders.
+- **Only an unchanged PO line follows.** A sales-line quantity change flows to its back-to-back
+  PO line only while the PO line still has the old sales quantity and has not received more
+  than the new one. A PO line the buyer has changed (another unit, a different quantity) is left
+  for the buyer, so a sales change never undoes a deal agreed with the supplier.
+- **Foreign-currency costing uses the PO's rate.** Stock received on a foreign-currency PO is
+  costed at the PO price times the exchange rate held on the PO; a PO with no rate is costed
+  unconverted. Whether RL Packaging buys in US dollars at all is still an open question.
 
 ## Looked at and kept
 
@@ -1692,8 +1801,28 @@ day's despatches, then builds the trips.
   its documents print them in fixed boxes. RL One does not copy those caps; it will set limits
   from its own document layouts when they are designed.
 
+## Fixed pallet quantity is a mark, not a lock on a calculation
+
+**OrderlineBOX** works a spec's pallet quantity out from the style's stack factor and the
+flute's stack height unless "Fix Pallet Qty?" is ticked.
+
+**RL One** has staff enter the quantity per pallet, so the spec's "Fixed pallet quantity" says
+the quantity is the customer's: the job sheet prints "(fixed)" beside it so the floor does not
+change it. The other packing fields (labels and straps per pallet, maximum pallet height,
+overhang, shrink wrap, shroud) and hand holes print on the job sheet, and pallet labels print
+the spec's labels per pallet by default.
+
+Why: OrderlineBOX's stack-factor formula is not known (docs/functional/01-sales-estimating.md
+section 4, "stack factor" [?]), and a calculated quantity nobody can check would be worse than
+the one the estimator enters. Migration `20261230050000_spec_packing_and_charge_breaks.sql`.
+
 ## Waiting on a decision
 
+- **Booking a step that is not loaded.** OrderlineBOX refuses a booking when the job sheet is
+  not printed ("WORKS DOCUMENTS HAVE NOT BEEN PRINTED") or the step is not loaded ("OPERATION
+  IS NOT LOADED"). RL One works out both and shows them, and books anyway: refusing would stop
+  the floor booking a step before the step ahead of it is booked, and stop jobs whose sheet went
+  to the floor without being marked printed. The owner decides whether RL One should refuse them.
 - **Credit status codes.** RL One keeps OrderlineBOX's keyed credit statuses (clear, refer,
   on stop). Working credit out from the balance and limit needs customer balances from
   accounting (left for later in [api-phase-1.md](api-phase-1.md)).

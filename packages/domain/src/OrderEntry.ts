@@ -18,6 +18,7 @@ import {
 } from "./Common.ts";
 import { ItemNo } from "./ItemNumber.ts";
 import {
+  OrderLineFlagsInput,
   PriceSource,
   SalesOrder,
   SalesOrderChargeInput,
@@ -185,6 +186,7 @@ export const NewOrderLineInput = Schema.Struct({
   description: Schema.optionalKey(Schema.String),
   /** A kit: hold free component stock for it before raising component jobs (default true). */
   useComponentStock: Schema.optionalKey(Schema.Boolean),
+  ...OrderLineFlagsInput,
   /** Planned instalments; together no more than the line's quantity. */
   callOffs: Schema.optionalKey(Schema.Array(NewCallOffInput).check(Schema.isMaxLength(200))),
 });

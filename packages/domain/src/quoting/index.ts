@@ -25,6 +25,7 @@ export * from "./board.ts";
 export * from "./board-breaks.ts";
 export * from "./common.ts";
 export * from "./pallet.ts";
+export * from "./spec-costing.ts";
 export * from "./stock-sheets.ts";
 export * from "./types/boxes.ts";
 export * from "./types/custom.ts";

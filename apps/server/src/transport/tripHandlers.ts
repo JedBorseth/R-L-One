@@ -27,7 +27,13 @@ const stopFor = <S extends TripStop>(user: StaffUser, stop: S): S =>
       };
 
 export const tripFor = (user: StaffUser, trip: Trip): Trip =>
-  seesContacts(user) ? trip : { ...trip, stops: trip.stops.map((s) => stopFor(user, s)) };
+  seesContacts(user)
+    ? trip
+    : {
+        ...trip,
+        stops: trip.stops.map((s) => stopFor(user, s)),
+        lines: trip.lines.map((l) => ({ ...l, deliverTo: nameOnly(l.deliverTo) })),
+      };
 
 export const visible = <E, R>(effect: Effect.Effect<Trip, E, R>) =>
   Effect.gen(function* () {
@@ -58,6 +64,18 @@ export const TripHandlers = TripRpcs.toLayer(
         visible(trips.setCalled(tripNo, despatchNo, called)),
       deleteTrip: ({ tripNo }) => trips.remove(tripNo),
       planTrips: (input) => trips.plan(input),
+      listTrips: (input) =>
+        Effect.gen(function* () {
+          const user = yield* CurrentUser;
+          return (yield* trips.list(input)).map((t) => tripFor(user, t));
+        }),
+      planOrderLines: (input) => trips.planLines(input),
+      getTripSheet: ({ tripNo }) =>
+        Effect.gen(function* () {
+          const user = yield* CurrentUser;
+          const sheet = yield* trips.sheet(tripNo);
+          return { ...sheet, trip: tripFor(user, sheet.trip) };
+        }),
     };
   }),
 ).pipe(Layer.provide(TripService.layer.pipe(Layer.provide(TransportSetupRepo.layer))));

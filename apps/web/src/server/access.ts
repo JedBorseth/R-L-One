@@ -4,6 +4,7 @@ import {
   parseEmailList,
   type ResolvedAccess,
   resolveAccess,
+  withinAccessHours,
 } from "@rl-one/domain";
 import type { Pool } from "pg";
 
@@ -21,7 +22,8 @@ export const previewRoleFrom = (headers: Headers): string | undefined => {
 };
 
 /**
- * Looks up a signed-in user's roles and disabled flag and works out what they may do.
+ * Looks up a signed-in user's roles, disabled flag and access hours and works out what they
+ * may do. Outside their access hours (Setup › Users and roles) they may do nothing.
  * Runs on every `/rpc` call and every server-side staff page load, so role changes and
  * disables take effect at once (not after the session cookie cache expires).
  *
@@ -33,13 +35,25 @@ export async function lookUpAccess(
   user: { readonly id: string; readonly email: string },
   previewRole: string | undefined,
 ): Promise<ResolvedAccess> {
-  const { rows } = await pool.query<{ disabled: boolean; roles: Array<string> }>(
+  const { rows } = await pool.query<{
+    disabled: boolean;
+    roles: Array<string>;
+    access_from: string | null;
+    access_until: string | null;
+  }>(
     `SELECT
        EXISTS (SELECT 1 FROM staff_disabled WHERE user_id = $1) AS disabled,
-       COALESCE((SELECT array_agg(role) FROM staff_roles WHERE user_id = $1), '{}') AS roles`,
+       COALESCE((SELECT array_agg(role) FROM staff_roles WHERE user_id = $1), '{}') AS roles,
+       (SELECT to_char(access_from, 'HH24:MI') FROM staff_preferences WHERE user_id = $1)
+         AS access_from,
+       (SELECT to_char(access_until, 'HH24:MI') FROM staff_preferences WHERE user_id = $1)
+         AS access_until`,
     [user.id],
   );
   const disabled = rows[0]?.disabled ?? false;
+  const from = rows[0]?.access_from ?? null;
+  const until = rows[0]?.access_until ?? null;
+  const hours = from !== null && until !== null ? { from, until } : null;
   const roles = [...(rows[0]?.roles ?? [])];
 
   if (!disabled && !roles.includes("admin") && configuredAdmins().includes(user.email)) {
@@ -55,5 +69,10 @@ export async function lookUpAccess(
     }
     roles.push("admin");
   }
-  return resolveAccess({ roles, disabled, previewRole });
+  return resolveAccess({
+    roles,
+    disabled,
+    previewRole,
+    outsideHours: hours !== null && !withinAccessHours(hours, new Date()) ? hours : undefined,
+  });
 }

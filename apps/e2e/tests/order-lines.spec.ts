@@ -1,6 +1,6 @@
 import { type APIRequestContext, expect, type Page, test } from "@playwright/test";
 import { STAFF_STATE } from "./auth.ts";
-import { businessDaysFromToday } from "./dates.ts";
+import { businessDaysFromToday, businessToday } from "./dates.ts";
 
 test.use({ storageState: STAFF_STATE });
 // Several RPCs and two despatches; a busy dev server can take a while.
@@ -82,6 +82,10 @@ async function despatch(
       .fill(String(line.quantity));
   }
   await dialog.getByLabel("Despatch date").fill(date);
+  // A date other than today has to be confirmed: the invoice takes it too.
+  if (date !== businessToday()) {
+    await dialog.getByRole("checkbox", { name: `Use ${date} anyway` }).check();
+  }
   await dialog.getByRole("button", { name: "Despatch and invoice" }).click();
   await expect(page.getByText(/^BOL \d+ created$/)).toBeVisible();
 }

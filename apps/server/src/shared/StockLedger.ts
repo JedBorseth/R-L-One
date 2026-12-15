@@ -43,6 +43,8 @@ export interface ReceiveInput extends MovementNote {
   readonly quantity: number;
   readonly unitCost: number;
   readonly locationCode?: string | undefined;
+  /** The pallet's warehouse; `null` = the default one. */
+  readonly warehouseCode?: string | null | undefined;
   readonly palletTypeCode?: string | null | undefined;
   /** Allocate the new pallet to this works order (finished stock booked from a job). */
   readonly worksOrderNo?: number | null | undefined;
@@ -160,6 +162,7 @@ export class StockLedger extends Context.Service<
           INSERT INTO pallets ${sql.insert({
             part_id: input.partId,
             location_code: input.locationCode ?? "WHSE",
+            warehouse_code: input.warehouseCode ?? null,
             pallet_type_code: input.palletTypeCode ?? null,
             reference: input.palletReference ?? input.reference,
             quantity: input.quantity,

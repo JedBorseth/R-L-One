@@ -17,6 +17,7 @@ import {
   emptyAttributes,
 } from "@/components/setup/code-attributes";
 import { OperatorAccounts } from "@/components/setup/operator-accounts";
+import { OutsideProcessContracts } from "@/components/setup/outside-process-contracts";
 import { StaffInput } from "@/components/staff-input";
 import { StatusBadge } from "@/components/status-badge";
 import { Button } from "@/components/ui/button";
@@ -205,6 +206,7 @@ function CodesPage() {
         </QueryView>
       </Section>
       {kind === "operator" && <OperatorAccounts />}
+      {kind === "outside_process" && <OutsideProcessContracts />}
     </Page>
   );
 }

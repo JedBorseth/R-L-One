@@ -16,6 +16,7 @@ import { toast } from "sonner";
 import { type Column, DataTable } from "@/components/data-table";
 import { Page, Section } from "@/components/page";
 import { QueryView } from "@/components/query-view";
+import { StaffPreferencesDialog } from "@/components/setup/staff-preferences-dialog";
 import { StatusBadge } from "@/components/status-badge";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -47,6 +48,8 @@ const roleLabel = (role: Role) => ROLE_DEFINITIONS[role].label;
 function UsersPage() {
   const [editing, setEditing] = useState<StaffMember | null>(null);
   const [toggling, setToggling] = useState<StaffMember | null>(null);
+  const [preferring, setPreferring] = useState<StaffMember | null>(null);
+  const { user } = useAccess();
 
   return (
     <Page
@@ -55,6 +58,11 @@ function UsersPage() {
     >
       <RolesDialog member={editing} onClose={() => setEditing(null)} />
       <DisableDialog member={toggling} onClose={() => setToggling(null)} />
+      <StaffPreferencesDialog
+        member={preferring}
+        isSelf={preferring?.id === user.id}
+        onClose={() => setPreferring(null)}
+      />
       <Tabs defaultValue="users">
         <TabsList>
           <TabsTrigger value="users">Users</TabsTrigger>
@@ -64,7 +72,12 @@ function UsersPage() {
         <TabsContent value="users" className="mt-4">
           <QueryView atom={staffMembersAtom}>
             {(members) => (
-              <UsersTable members={members} onEdit={setEditing} onToggle={setToggling} />
+              <UsersTable
+                members={members}
+                onEdit={setEditing}
+                onToggle={setToggling}
+                onPreferences={setPreferring}
+              />
             )}
           </QueryView>
         </TabsContent>
@@ -90,10 +103,12 @@ function UsersTable({
   members,
   onEdit,
   onToggle,
+  onPreferences,
 }: {
   readonly members: ReadonlyArray<StaffMember>;
   readonly onEdit: (member: StaffMember) => void;
   readonly onToggle: (member: StaffMember) => void;
+  readonly onPreferences: (member: StaffMember) => void;
 }) {
   const { user } = useAccess();
   const pending = members.filter((m) => m.status === "pending").length;
@@ -154,6 +169,14 @@ function UsersTable({
             aria-label={`Edit roles for ${m.email}`}
           >
             {m.status === "pending" ? "Give a role" : "Edit roles"}
+          </Button>
+          <Button
+            variant="ghost"
+            size="sm"
+            onClick={() => onPreferences(m)}
+            aria-label={`Preferences for ${m.email}`}
+          >
+            Preferences
           </Button>
           {m.id !== user.id && (
             <Button

@@ -47,12 +47,14 @@ export const EstimatingHandlers = EstimatingRpcs.toLayer(
       createStyle: (input) => style(repo.createStyle(input)),
       updateStyle: (input) => style(repo.updateStyle(input)),
       setStyleRoute: ({ id, route }) => style(repo.setStyleRoute(id, route)),
+      cloneStyle: (input) => style(repo.cloneStyle(input)),
       listMaterials: (query) => repo.listMaterials(query),
       createMaterial: (input) => repo.createMaterial(input),
       updateMaterial: (input) => repo.updateMaterial(input),
       listSupplierMaterials: (query) =>
         seenAll(redactSupplierMaterial)(repo.listSupplierMaterials(query)),
       upsertSupplierMaterial: (input) => supplierMaterial(repo.upsertSupplierMaterial(input)),
+      deleteSupplierMaterial: ({ id }) => repo.deleteSupplierMaterial(id),
       listMachines: (query) => seenAll(redactMachine)(repo.listMachines(query)),
       getMachine: ({ code }) => machine(repo.getMachine(code)),
       createMachine: (input) => machine(repo.createMachine(input)),
@@ -60,6 +62,10 @@ export const EstimatingHandlers = EstimatingRpcs.toLayer(
       listCalendarDays: (query) => repo.listCalendarDays(query),
       setCalendarDay: (input) => repo.setCalendarDay(input),
       deleteCalendarDay: ({ id }) => repo.deleteCalendarDay(id),
+      setCalendarDays: (input) => repo.setCalendarDays(input),
+      clearCalendarDays: (input) => repo.clearCalendarDays(input),
+      copyMachineCalendar: (input) => repo.copyMachineCalendar(input),
+      applyMachineStandards: ({ code }) => repo.applyMachineStandards(code),
     };
   }),
 ).pipe(Layer.provide(EstimatingLive));

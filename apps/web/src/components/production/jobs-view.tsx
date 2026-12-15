@@ -36,6 +36,7 @@ import { JobsTable } from "./jobs-table";
 /** Which jobs the Production list shows. */
 export const jobListViews = [
   "outstanding",
+  "to-print",
   "to-stock",
   "late",
   "open",
@@ -48,6 +49,7 @@ export type JobListView = (typeof jobListViews)[number];
 
 const viewLabel: Record<JobListView, string> = {
   outstanding: "Outstanding",
+  "to-print": "Job sheets to print",
   "to-stock": "To book to stock",
   late: "Late",
   open: "Open",
@@ -65,6 +67,8 @@ const viewFilter = (view: JobListView, today: string): ListWorksOrdersInput => {
   switch (view) {
     case "outstanding":
       return { outstandingOnly: true };
+    case "to-print":
+      return { outstandingOnly: true, jobSheetPrinted: false };
     case "to-stock":
       return { toBookToStock: true };
     case "late":
@@ -165,6 +169,8 @@ function JobPage({
   readonly today: string;
   readonly onChange: (next: JobListState) => void;
 }) {
+  // Jobs picked for one print run, kept while paging through the list.
+  const [picked, setPicked] = useState<ReadonlySet<number>>(new Set());
   // One row more than a page says whether there is a next page.
   const result = useAtomValue(
     worksOrdersQuery({
@@ -207,9 +213,40 @@ function JobPage({
               Open one to book its stock.
             </p>
           )}
+          {state.view === "to-print" && shown.length > 0 && (
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <p className="text-muted-foreground text-sm">
+                Outstanding jobs whose job sheet is not printed, due first. Pick the ones to print
+                (up to {MAX_JOB_SHEETS} at a time).
+              </p>
+              <div className="flex items-center gap-2">
+                {picked.size > 0 && (
+                  <Button variant="ghost" size="sm" onClick={() => setPicked(new Set())}>
+                    Clear
+                  </Button>
+                )}
+                {picked.size > 0 ? (
+                  <Button size="sm" asChild>
+                    <Link to="/production/print" search={{ wos: [...picked].join(",") }}>
+                      <PrinterIcon />
+                      Print {picked.size} picked
+                    </Link>
+                  </Button>
+                ) : (
+                  <Button size="sm" disabled>
+                    <PrinterIcon />
+                    Print picked
+                  </Button>
+                )}
+              </div>
+            </div>
+          )}
           <JobsTable
             rows={shown}
             emptyTitle={state.search ? "No jobs match" : `No jobs: ${viewLabel[state.view]}`}
+            {...(state.view === "to-print"
+              ? { picking: { picked, onChange: setPicked, max: MAX_JOB_SHEETS } }
+              : {})}
           />
           <nav
             aria-label="Pages"
@@ -342,14 +379,23 @@ function Stats({
         value={formatInteger(counts.sheetsToPrint)}
         footer={
           toPrint.length > 0 ? (
-            <Link
-              to="/production/print"
-              search={{ wos: toPrint.join(",") }}
-              className="text-brand inline-flex items-center gap-1 font-medium hover:underline"
-            >
-              <PrinterIcon className="size-3.5" />
-              Print {toPrint.length === counts.sheetsToPrint ? "all" : `first ${toPrint.length}`}
-            </Link>
+            <span className="inline-flex flex-wrap items-center gap-x-2">
+              <Link
+                to="/production/print"
+                search={{ wos: toPrint.join(",") }}
+                className="text-brand inline-flex items-center gap-1 font-medium hover:underline"
+              >
+                <PrinterIcon className="size-3.5" />
+                Print {toPrint.length === counts.sheetsToPrint ? "all" : `first ${toPrint.length}`}
+              </Link>
+              <Link
+                to="/production"
+                search={{ list: "to-print" }}
+                className="text-brand font-medium hover:underline"
+              >
+                or pick
+              </Link>
+            </span>
           ) : (
             <span>outstanding jobs</span>
           )

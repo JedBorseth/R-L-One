@@ -32,6 +32,7 @@ import { InvoiceHandlers } from "./invoicing/handlers.ts";
 import { KitHandlers } from "./kits/handlers.ts";
 import { OutworkHandlers } from "./outwork/handlers.ts";
 import { ProductionHandlers } from "./production/handlers.ts";
+import { ProductionPlanHandlers } from "./production/ProductionPlanRepo.ts";
 import { ProductionReportHandlers } from "./production/reportHandlers.ts";
 import { PurchasingHandlers } from "./purchasing/handlers.ts";
 import { QueueHandlers } from "./queues/handlers.ts";
@@ -46,6 +47,7 @@ import { customerCodes, seedUserId, supplierCodes } from "./seed/catalogue.ts";
 import { loadSeed, ORDER_CONCURRENCY } from "./seed/load.ts";
 import { countSeeded, resetSeeded } from "./seed/reset.ts";
 import { SharedLive } from "./shared/index.ts";
+import { SpecCostingHandlers } from "./specs/costing-handlers.ts";
 import { SpecHandlers } from "./specs/handlers.ts";
 import { OrderStatusHandlers, StatusLinkHandlers } from "./status-links/handlers.ts";
 import { StockHandlers, StockReportHandlers, StocktakeHandlers } from "./stock/handlers.ts";
@@ -53,6 +55,7 @@ import { SummaryHandlers } from "./summaries/handlers.ts";
 import { SupplierHandlers } from "./suppliers/handlers.ts";
 import { ToolingHandlers } from "./tooling/handlers.ts";
 import { DriverHandlers } from "./transport/driverHandlers.ts";
+import { ScheduleHandlers } from "./transport/scheduleHandlers.ts";
 import { TransportSetupHandlers } from "./transport/setupHandlers.ts";
 import { TripHandlers } from "./transport/tripHandlers.ts";
 
@@ -78,6 +81,7 @@ const SeedHandlers = Layer.mergeAll(
   OrderEntryHandlers,
   CallOffHandlers,
   ProductionHandlers,
+  ProductionPlanHandlers,
   ProductionReportHandlers,
   PurchasingHandlers,
   StockHandlers,
@@ -100,7 +104,9 @@ const SeedHandlers = Layer.mergeAll(
   SearchHandlers,
   TransportSetupHandlers,
   TripHandlers,
+  ScheduleHandlers,
   DriverHandlers,
+  SpecCostingHandlers,
 ).pipe(
   Layer.provide(SharedLive),
   Layer.merge(

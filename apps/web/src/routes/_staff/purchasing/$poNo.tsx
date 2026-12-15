@@ -34,7 +34,7 @@ import {
   MarkSentDialog,
   sendMethodLabels,
 } from "@/components/purchasing/po-actions";
-import { EditPoHeaderDialog } from "@/components/purchasing/po-header-dialog";
+import { deliverToLabel, EditPoHeaderDialog } from "@/components/purchasing/po-header-dialog";
 import {
   AddPoLineDialog,
   entersLines,
@@ -426,9 +426,7 @@ function DetailsPanel({ order }: { readonly order: PurchaseOrder }) {
         </Row>
         <Row label="Type">{poTypeLabels[order.type]}</Row>
         <Row label="Category">{poCategoryLabels[order.category]}</Row>
-        <Row label="Deliver to">
-          {order.deliverTo === "customer" ? "Customer's address" : "Our works"}
-        </Row>
+        <Row label="Deliver to">{deliverToLabel[order.deliverTo]}</Row>
         {order.currencyCode !== HOME_CURRENCY && (
           <Row label="Exchange rate">
             {order.exchangeRate === null

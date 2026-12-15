@@ -126,10 +126,13 @@ test("adds, edits, defaults and deactivates a delivery address on the customer",
   await page.getByRole("menuitem", { name: "Edit" }).click();
   const edit = page.getByRole("dialog", { name: "Edit address 1" });
   await edit.getByLabel("Name", { exact: true }).fill("ZZ East Depot");
+  await edit.getByLabel("Short name").fill("ZZ East");
   await choose(page, edit, "Tax code", tax.label);
   await edit.getByRole("button", { name: "Save" }).click();
   await expect(edit).toBeHidden();
   await expect(card).toContainText("ZZ East Depot");
+  // OrderlineBOX's short name shows beside the name.
+  await expect(card).toContainText("ZZ East");
   await expect(card).toContainText(`Tax ${tax.code}`);
 
   await card.getByRole("button", { name: "Actions for ZZ East Depot" }).click();
@@ -147,6 +150,7 @@ test("adds, edits, defaults and deactivates a delivery address on the customer",
   });
   expect(row).toMatchObject({
     name: "ZZ East Depot",
+    shortName: "ZZ East",
     city: "Zedton",
     taxCode: tax.code,
     isDefault: false,

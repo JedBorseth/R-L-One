@@ -1,10 +1,34 @@
 import { useAtomSet } from "@effect/atom-react";
-import type { StyleDetail } from "@rl-one/domain";
+import type { StyleDetail, StyleRouteOp, StyleRouteOpInput } from "@rl-one/domain";
 import * as Exit from "effect/Exit";
 import { toast } from "sonner";
 import { describeExit } from "@/lib/errors";
 import { estimatingKey, setStyleRouteAtom } from "@/rpc/estimating";
 import { RouteOpsEditor } from "./route-ops-editor";
+
+/** What a style step keeps beyond what the route editor shows: its cost centre and conditions. */
+export const styleStepExtras = (op: StyleRouteOp): Partial<StyleRouteOpInput> => ({
+  costCentreCode: op.costCentreCode,
+  joinCondition: op.joinCondition,
+  printColours: op.printColours,
+  handHoles: op.handHoles,
+  componentNo: op.componentNo,
+  stockBoard: op.stockBoard,
+  dieCut: op.dieCut,
+  caseMaker: op.caseMaker,
+});
+
+/** A saved style step as the input that saves it unchanged. */
+export const styleStepInput = (op: StyleRouteOp): StyleRouteOpInput => ({
+  seq: op.seq,
+  machineCode: op.machineCode,
+  operationCode: op.operationCode,
+  setupMinutes: op.setupMinutes,
+  runSpeed: op.runSpeed,
+  operators: op.operators,
+  outsideProcessCode: op.outsideProcessCode,
+  ...styleStepExtras(op),
+});
 
 /**
  * Edits a style's standard route in place: the machines new specs of the style go through,
@@ -21,6 +45,7 @@ export function StyleRouteEditor({
   return (
     <RouteOpsEditor
       route={style.route}
+      carry={styleStepExtras}
       onDone={onDone}
       emptyText="No steps. New items of this style start with an empty route."
       hint="Steps run in sequence order. Leave setup, speed or operators blank to use the machine's standard. A step a supplier does keeps the machine it would run on in-house; jobs of the style ask for its purchase order."

@@ -1,7 +1,7 @@
 import * as Rpc from "effect/rpc/Rpc";
 import * as RpcGroup from "effect/rpc/RpcGroup";
 import * as Schema from "effect/Schema";
-import { Authentication } from "./Auth.ts";
+import { Authentication, Forbidden } from "./Auth.ts";
 import {
   AddressLines,
   AddressPlace,
@@ -22,6 +22,7 @@ import { DeliveryTerms, DeliveryTermsInput } from "./Delivery.ts";
 import { GeoPoint } from "./Geo.ts";
 import { ItemNo, ItemPrefix, ItemPrefixTaken } from "./ItemNumber.ts";
 import { crmTaskStatuses } from "./literals.ts";
+import { SpecStatus } from "./Spec.ts";
 
 /** Account code, e.g. "ACME01". Upper-case letters and digits, 1–10 chars. */
 export const CustomerCode = Schema.String.pipe(
@@ -354,6 +355,8 @@ export class DeliveryAddress extends Schema.Class<DeliveryAddress>("DeliveryAddr
   customerCode: CustomerCode,
   number: Schema.Int,
   name: Schema.String,
+  /** What pickers show to tell the customer's addresses apart (OrderlineBOX `shortname`); "" for none. */
+  shortName: Schema.String,
   addressLines: AddressLines(4),
   ...AddressPlace,
   postcode: Schema.String,
@@ -372,6 +375,7 @@ export class DeliveryAddress extends Schema.Class<DeliveryAddress>("DeliveryAddr
 
 const DeliveryAddressFields = {
   name: Schema.optionalKey(Schema.String),
+  shortName: Schema.optionalKey(Schema.String),
   addressLines: Schema.optionalKey(AddressLines(4)),
   ...AddressPlaceInput,
   postcode: Schema.optionalKey(Schema.String),
@@ -462,16 +466,30 @@ export const CrmFollowUpInput = Schema.Struct({
   assignedTo: Schema.optionalKey(Schema.NullOr(StaffEmail)),
 });
 
+/**
+ * What completing a spec task does to its spec (OrderlineBOX's completion actions E and B):
+ * set the spec's latest version live (it must be approved) or dead (from any status but
+ * dead). Needs `estimating.edit`, as `setSpecStatus` does.
+ */
+export const CrmTaskSpecOutcome = Schema.Literals(["live", "dead"]);
+export type CrmTaskSpecOutcome = typeof CrmTaskSpecOutcome.Type;
+
 export const CompleteCrmTaskInput = Schema.Struct({
   id: RowId,
   completionNote: Schema.optionalKey(Schema.String),
   followUp: Schema.optionalKey(CrmFollowUpInput),
+  /** A spec task only: set its spec live or dead in the same transaction. */
+  specStatus: Schema.optionalKey(CrmTaskSpecOutcome),
+  /** With `specStatus: dead`: why it was lost (a `lost_reason` code). */
+  lostReasonCode: Schema.optionalKey(Code),
 });
 export type CompleteCrmTaskInput = typeof CompleteCrmTaskInput.Type;
 
 export class CrmTaskCompletion extends Schema.Class<CrmTaskCompletion>("CrmTaskCompletion")({
   completed: CrmTask,
   followUp: Schema.NullOr(CrmTask),
+  /** The spec's status after completing, when `specStatus` changed it; else null. */
+  specStatus: Schema.NullOr(SpecStatus),
 }) {}
 
 export const CrmTaskStatus = Schema.Literals(crmTaskStatuses);
@@ -663,10 +681,13 @@ export class CustomerRpcs extends RpcGroup.make(
     success: CrmTask,
     error: Schema.Union([NotFound, InvalidState, UnknownReference]),
   }),
-  /** Complete a task and, with `followUp`, raise the next one in the same transaction. */
+  /**
+   * Complete a task and, in the same transaction, raise the next one (`followUp`) and set its
+   * spec live or dead (`specStatus`, which also needs `estimating.edit`: `Forbidden`).
+   */
   Rpc.make("completeCrmTask", {
     payload: CompleteCrmTaskInput,
     success: CrmTaskCompletion,
-    error: Schema.Union([NotFound, InvalidState, UnknownReference]),
+    error: Schema.Union([Forbidden, NotFound, InvalidState, UnknownReference, ValidationFailed]),
   }),
 ).middleware(Authentication) {}

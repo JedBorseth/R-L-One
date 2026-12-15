@@ -17,7 +17,14 @@ import {
 } from "@/components/ui/dialog";
 import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
 import { formatNumber } from "@/lib/format";
-import { partPalletsAtom, partsOfKindAtom, stockKey, transferStockAtom } from "@/rpc/stock";
+import {
+  locationCodesAtom,
+  partPalletsAtom,
+  partsOfKindAtom,
+  stockKey,
+  transferStockAtom,
+  warehouseCodesAtom,
+} from "@/rpc/stock";
 import { FormAlert } from "./form-alert";
 import { kindLabels } from "./model";
 import { PartPicker } from "./part-picker";
@@ -39,6 +46,8 @@ const TransferForm = Schema.Struct({
     Schema.isGreaterThan(0, { message: "Choose the part to move the stock to" }),
   ),
   reference: Schema.String,
+  locationCode: Schema.String,
+  warehouseCode: Schema.String,
 });
 
 interface TransferValues {
@@ -46,6 +55,8 @@ interface TransferValues {
   quantity: number | undefined;
   toPartId: number;
   reference: string;
+  locationCode: string;
+  warehouseCode: string;
 }
 
 /**
@@ -82,12 +93,16 @@ function TransferFormBody({
   const freePallets = pallets.filter((p) => p.worksOrderNo === null && p.quantity > 0);
   const allParts = AsyncResult.getOrElse(useAtomValue(partsOfKindAtom(part.kind)), () => []);
   const targets = useMemo(() => allParts.filter((p) => p.id !== part.id), [allParts, part.id]);
+  const locations = AsyncResult.getOrElse(useAtomValue(locationCodesAtom), () => []);
+  const warehouses = AsyncResult.getOrElse(useAtomValue(warehouseCodesAtom), () => []);
 
   const defaultValues: TransferValues = {
     palletId: "",
     quantity: undefined,
     toPartId: 0,
     reference: "",
+    locationCode: "",
+    warehouseCode: "",
   };
 
   const form = useAppForm({
@@ -104,6 +119,8 @@ function TransferFormBody({
           quantity,
           toPartId: value.toPartId,
           ...(reference ? { reference } : {}),
+          ...(value.locationCode ? { locationCode: value.locationCode } : {}),
+          ...(value.warehouseCode ? { warehouseCode: value.warehouseCode } : {}),
         },
         reactivityKeys: [stockKey],
       });
@@ -212,6 +229,41 @@ function TransferFormBody({
             />
           )}
         </form.AppField>
+
+        {(locations.length > 1 || warehouses.length > 0) && (
+          <div className="grid gap-5 sm:grid-cols-2">
+            {locations.length > 1 ? (
+              <form.AppField name="locationCode">
+                {(f) => (
+                  <f.SelectField
+                    label="To location"
+                    placeholder="Same as the pallet"
+                    options={locations.map((l) => ({
+                      value: l.code,
+                      label: l.description || l.code,
+                    }))}
+                  />
+                )}
+              </form.AppField>
+            ) : (
+              <div />
+            )}
+            {warehouses.length > 0 && (
+              <form.AppField name="warehouseCode">
+                {(f) => (
+                  <f.SelectField
+                    label="To warehouse"
+                    placeholder="Same as the pallet"
+                    options={warehouses.map((w) => ({
+                      value: w.code,
+                      label: w.description || w.code,
+                    }))}
+                  />
+                )}
+              </form.AppField>
+            )}
+          </div>
+        )}
 
         <FormAlert message={serverError} />
       </div>

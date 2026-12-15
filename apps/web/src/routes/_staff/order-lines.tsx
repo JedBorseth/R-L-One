@@ -29,6 +29,8 @@ const orderLinesSearch = searchParams({
   dueTo: string,
   orderedFrom: string,
   orderedTo: string,
+  /** Converted quotes only. */
+  converted: boolean,
 });
 
 export const Route = createFileRoute("/_staff/order-lines")({
@@ -80,6 +82,7 @@ function OrderLinesPage() {
     ...(search.dueTo ? { dueTo: search.dueTo as IsoDate } : {}),
     ...(search.orderedFrom ? { orderedFrom: search.orderedFrom as IsoDate } : {}),
     ...(search.orderedTo ? { orderedTo: search.orderedTo as IsoDate } : {}),
+    ...(search.converted ? { convertedQuotesOnly: true } : {}),
     limit: LIMIT,
   });
 
@@ -127,6 +130,11 @@ function OrderLinesPage() {
               label="Outstanding only"
               checked={outstandingOnly}
               onChange={(checked) => setSearch({ outstanding: checked ? undefined : false })}
+            />
+            <CheckboxFilter
+              label="Converted quotes only"
+              checked={search.converted ?? false}
+              onChange={(checked) => setSearch({ converted: checked ? true : undefined })}
             />
           </FilterBar>
           <QueryView atom={atom}>

@@ -595,4 +595,232 @@ layer(testLayer(IncreaseHandlers))("price increase RPCs", (it) => {
       yield* rpc.deletePriceIncrease({ id: inc.id });
     }),
   );
+
+  it.effect("limits a supplier increase to some grades and rounds their prices", () =>
+    Effect.gen(function* () {
+      const rpc = yield* client;
+      const sql = yield* SqlClient.SqlClient;
+      const code = zz("B");
+      const body = {
+        ...bookBody,
+        grades: [
+          { ...bookBody.grades[0]!, id: "g1", label: "ZZ 32", prices: [100.2, 90] },
+          { ...bookBody.grades[0]!, id: "g2", label: "ZZ 44", prices: [120, null] },
+        ],
+      };
+      yield* sql`
+        INSERT INTO board_price_books (code, name, effective_date, body)
+        VALUES (${code}, 'ZZ two grades', '2026-01-01', ${JSON.stringify(body)}::jsonb)
+      `;
+
+      const unknownGrade = yield* rpc
+        .savePriceIncrease({
+          kind: "supplier",
+          name: "ZZ",
+          effectiveDate: day("2026-11-01"),
+          defaultPct: 5,
+          bookCode: code,
+          gradeIds: ["nope"],
+        })
+        .pipe(Effect.flip);
+      expect(unknownGrade).toMatchObject({ _tag: "UnknownReference", field: "gradeIds" });
+      const withSetup = yield* rpc
+        .savePriceIncrease({
+          kind: "supplier",
+          name: "ZZ",
+          effectiveDate: day("2026-11-01"),
+          defaultPct: 5,
+          bookCode: code,
+          gradeIds: ["g1"],
+          includeSetup: true,
+        })
+        .pipe(Effect.flip);
+      expect(withSetup._tag).toBe("ValidationFailed");
+
+      const inc = yield* rpc.savePriceIncrease({
+        kind: "supplier",
+        name: "ZZ 32 only, up",
+        effectiveDate: day("2026-11-01"),
+        defaultPct: 5,
+        bookCode: code,
+        gradeIds: ["g1"],
+        rounding: "up",
+      });
+      expect(inc).toMatchObject({ gradeIds: ["g1"], rounding: "up" });
+
+      // 100.2 × 1.05 = 105.21 → 106; 90 × 1.05 = 94.5 → 95. ZZ 44 is not in the range.
+      const preview = yield* rpc.priceIncreaseImpact({ id: inc.id });
+      expect(preview.tierLabels).toEqual(["Tier 1", "Tier 2"]);
+      expect(preview.grades.map((g) => ({ ...g }))).toEqual([
+        { gradeId: "g1", label: "ZZ 32", oldPrices: [100.2, 90], newPrices: [106, 95] },
+      ]);
+      const hidden = yield* rpc.priceIncreaseImpact({ id: inc.id }).pipe(asRoles(["sales"]));
+      expect(hidden.grades).toEqual([]);
+
+      yield* rpc.applyPriceIncrease({ id: inc.id });
+      const raised = yield* bookState(code);
+      expect(raised.body.grades.map((g) => g.prices)).toEqual([
+        [106, 95],
+        [120, null],
+      ]);
+      // A grade range leaves the adders and size adders alone.
+      expect(raised.body.adders[0]!.perMSF).toBe(10);
+      expect(raised.body.sizeAdders[0]!.SW).toBe(5);
+      const applied = yield* rpc.priceIncreaseImpact({ id: inc.id });
+      expect(applied.grades[0]!.newPrices).toEqual([106, 95]);
+
+      yield* rpc.undoPriceIncrease({ id: inc.id });
+      expect((yield* bookState(code)).body).toEqual(body);
+
+      // Nearest and down, over the whole book.
+      for (const [rounding, expected] of [
+        ["nearest", [105, 95]],
+        ["down", [105, 94]],
+      ] as const) {
+        yield* rpc.savePriceIncrease({
+          id: inc.id,
+          kind: "supplier",
+          name: `ZZ ${rounding}`,
+          effectiveDate: day("2026-11-01"),
+          defaultPct: 5,
+          bookCode: code,
+          rounding,
+        });
+        yield* rpc.applyPriceIncrease({ id: inc.id });
+        const book = yield* bookState(code);
+        expect(book.body.grades[0]!.prices).toEqual(expected);
+        expect(book.body.adders[0]!.perMSF).toBe(10.5);
+        yield* rpc.undoPriceIncrease({ id: inc.id });
+      }
+      expect((yield* bookState(code)).body).toEqual(body);
+    }),
+  );
+
+  it.effect("limits a customer increase by style, product type, stock, status and date", () =>
+    Effect.gen(function* () {
+      const rpc = yield* client;
+      const sql = yield* SqlClient.SqlClient;
+      const a = yield* fixtures.customer();
+      const flute = zz().slice(0, 6);
+      yield* sql`INSERT INTO flutes (code) VALUES (${flute})`;
+      const styleNo = zz("S");
+      const [rsc] = yield* sql<{ id: number }>`
+        INSERT INTO styles (style_no, flute_code, description) VALUES (${styleNo}, ${flute}, 'ZZ RSC')
+        RETURNING id
+      `;
+      const [chip] = yield* sql<{ id: number }>`
+        INSERT INTO styles (style_no, flute_code, description, non_corrugated)
+        VALUES (${zz("N")}, ${flute}, 'ZZ chipboard', true)
+        RETURNING id
+      `;
+      const styled = yield* fixtures.spec(a);
+      const chipboard = yield* fixtures.spec(a);
+      const plain = yield* fixtures.spec(a, { status: "live" });
+      const pending = yield* fixtures.spec(a, { status: "unapproved" });
+      yield* sql`UPDATE spec_versions SET style_id = ${rsc!.id} WHERE id = ${styled.specVersionId}`;
+      yield* sql`UPDATE spec_versions SET style_id = ${chip!.id} WHERE id = ${chipboard.specVersionId}`;
+      yield* sql`UPDATE specs SET created_at = '2020-06-01' WHERE id = ${plain.specId}`;
+      const stockPart = yield* fixtures.finishedPart(chipboard.specVersionId, a);
+      yield* sql`INSERT INTO pallets (part_id, quantity) VALUES (${stockPart}, 250)`;
+      const bandStyled = yield* customerPrice(styled.specVersionId, a);
+      const orphanPart = yield* sql<{ id: number }>`
+        INSERT INTO parts (part_no, kind, description, customer_code)
+        VALUES (${zz("P")}, 'other', 'ZZ no spec', ${a}) RETURNING id
+      `;
+      const [orphanPrice] = yield* sql<{ id: number }>`
+        INSERT INTO customer_prices (customer_code, part_id) VALUES (${a}, ${orphanPart[0]!.id})
+        RETURNING id
+      `;
+      yield* sql`
+        INSERT INTO customer_price_bands (customer_price_id, from_qty, price_each)
+        VALUES (${orphanPrice!.id}, 0, 5)
+      `;
+
+      const unknownStyle = yield* rpc
+        .savePriceIncrease({
+          kind: "customer",
+          name: "ZZ",
+          effectiveDate: day("2020-01-01"),
+          defaultPct: 10,
+          styleNo: "ZZNOSTYLE",
+        })
+        .pipe(Effect.flip);
+      expect(unknownStyle).toMatchObject({ _tag: "UnknownReference", field: "styleNo" });
+
+      const firstPrices = () =>
+        Effect.gen(function* () {
+          const out: Record<string, number> = {};
+          for (const [k, spec] of Object.entries({ styled, chipboard, plain, pending })) {
+            out[k] = (yield* breaks(spec.specVersionId))[0]!.priceEach;
+          }
+          out.band = (yield* bands(bandStyled))[0]!;
+          out.orphan = (yield* bands(orphanPrice!.id))[0]!;
+          return out;
+        });
+      const untouched = { styled: 2, chipboard: 2, plain: 2, pending: 2, band: 12.34, orphan: 5 };
+
+      const cases: ReadonlyArray<
+        readonly [string, Record<string, unknown>, Record<string, number>, number]
+      > = [
+        ["no limits", {}, { styled: 2.2, chipboard: 2.2, plain: 2.2, band: 13.57, orphan: 5.5 }, 3],
+        ["style", { styleNo: styleNo.toLowerCase() }, { styled: 2.2, band: 13.57 }, 1],
+        ["corrugated", { productType: "corrugated" }, { styled: 2.2, plain: 2.2, band: 13.57 }, 2],
+        ["non-corrugated", { productType: "non_corrugated" }, { chipboard: 2.2 }, 1],
+        ["stocked", { stockedOnly: true }, { chipboard: 2.2 }, 1],
+        ["live", { specStatus: "live" }, { plain: 2.2 }, 1],
+        ["pending", { specStatus: "pending" }, { pending: 2.2 }, 1],
+        ["raised before", { raisedBefore: "2021-01-01" }, { plain: 2.2 }, 1],
+      ];
+      for (const [label, limits, raised, specCount] of cases) {
+        const inc = yield* rpc.savePriceIncrease({
+          kind: "customer",
+          name: `ZZ ${label}`,
+          effectiveDate: day("2020-01-01"),
+          defaultPct: 10,
+          customers: [{ customerCode: a, pct: 10, reason: "" }],
+          ...limits,
+        });
+        const impact = yield* rpc.priceIncreaseImpact({ id: inc.id });
+        expect(impact.rows[0]!.specCount, label).toBe(specCount);
+        const letters = yield* rpc.priceIncreaseLetters({ id: inc.id });
+        yield* rpc.applyPriceIncrease({ id: inc.id });
+        expect(yield* firstPrices(), label).toEqual({ ...untouched, ...raised });
+        const after = yield* rpc.priceIncreaseLetters({ id: inc.id });
+        expect(
+          after[0]!.items.map((i) => [i.partNo, i.basis, i.quantity, i.newPrice]),
+          label,
+        ).toEqual(letters[0]!.items.map((i) => [i.partNo, i.basis, i.quantity, i.newPrice]));
+        yield* rpc.undoPriceIncrease({ id: inc.id });
+        expect(yield* firstPrices(), label).toEqual(untouched);
+        yield* rpc.deletePriceIncrease({ id: inc.id });
+      }
+    }),
+  );
+
+  it.effect("covers prospects only when the increase includes them", () =>
+    Effect.gen(function* () {
+      const rpc = yield* client;
+      const sql = yield* SqlClient.SqlClient;
+      const prospect = yield* fixtures.customer(zz("C"), { name: "ZZ Prospect" });
+      yield* sql`UPDATE customers SET account_type = 'prospect' WHERE code = ${prospect}`;
+      const spec = yield* fixtures.spec(prospect);
+      const base = {
+        kind: "customer" as const,
+        name: "ZZ prospects",
+        effectiveDate: day("2020-01-01"),
+        defaultPct: 10,
+        customers: [{ customerCode: prospect, pct: 10, reason: "" }],
+      };
+      const refused = yield* rpc.savePriceIncrease(base).pipe(Effect.flip);
+      expect(refused._tag).toBe("ValidationFailed");
+      const inc = yield* rpc.savePriceIncrease({ ...base, includeProspects: true });
+      expect(inc).toMatchObject({
+        includeProspects: true,
+        customers: [{ customerCode: prospect, prospect: true }],
+      });
+      yield* rpc.applyPriceIncrease({ id: inc.id });
+      expect((yield* breaks(spec.specVersionId))[0]!.priceEach).toBe(2.2);
+      yield* rpc.undoPriceIncrease({ id: inc.id });
+    }),
+  );
 });

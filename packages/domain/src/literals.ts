@@ -6,6 +6,9 @@
  * every page loads, so they must not pull in Effect Schema or the rest of the contract.
  */
 
+/** A board grade's wall: single, double or triple wall, or other (OrderlineBOX `boardtype`). */
+export const boardTypes = ["single", "double", "triple", "other"] as const;
+
 export const crmTaskStatuses = ["open", "completed", "all"] as const;
 
 export const despatchStatuses = ["confirmed", "cancelled"] as const;
@@ -23,6 +26,9 @@ export const machineCapabilities = [
   "assembler",
   "stripper",
   "hand_work",
+  "slit_scorer",
+  /** Feeds a sheet with the flutes either way (turned), not only one way. */
+  "flute_feed_either",
 ] as const;
 
 /** Work done by hand, by a crew: an operation on such a work centre is booked by crew. */
@@ -103,6 +109,9 @@ export const stockMovementTypes = [
  * `roll` = a roll of chipboard, stocked in pounds (unit LB) and bought by the ton.
  */
 export const stockPartKinds = ["finished", "board", "other", "roll"] as const;
+
+/** Finished spec parts, or material (board, rolls and other bought-in parts). */
+export const stockClasses = ["finished", "material"] as const;
 
 /** A tool still in use is good, worn or damaged; a retired one is kept for the record only. */
 export const toolingConditions = ["good", "worn", "damaged", "retired"] as const;

@@ -52,6 +52,57 @@ test.describe("an admin", () => {
     await newcomer.close();
   });
 
+  test("restricts a user's hours and sets their preferences", async ({ page, browser }) => {
+    const email = `zz-e2e-hours-${Date.now()}@rlpackaging.ca`;
+    const worker = await browser.newContext({ storageState: { cookies: [], origins: [] } });
+    const workerPage = await worker.newPage();
+    await signIn(workerPage.request, email, ["sales"]);
+    await workerPage.goto("/customers");
+    await expect(workerPage.getByRole("heading", { name: "Customers" })).toBeVisible();
+
+    // A window two hours from now, in the plant's time zone, so now is outside it.
+    const hour = Number(
+      new Intl.DateTimeFormat("en-GB", {
+        timeZone: "America/Vancouver",
+        hour: "2-digit",
+        hourCycle: "h23",
+      }).format(new Date()),
+    );
+    const at = (h: number) => `${String(h % 24).padStart(2, "0")}:00`;
+    const [from, until] = [at(hour + 2), at(hour + 3)];
+
+    await page.goto("/setup/users");
+    await page.getByRole("button", { name: `Preferences for ${email}` }).click();
+    const dialog = page.getByRole("dialog");
+    await dialog.getByLabel("Print immediately").check();
+    await dialog.getByLabel("Restricted access hours").check();
+    await dialog.getByLabel("From").fill(from);
+    await dialog.getByLabel("Until").fill(until);
+    await dialog.getByRole("button", { name: "Save preferences" }).click();
+    await expect(dialog).toBeHidden();
+
+    // Outside their hours they can't use RL One, and the backend refuses their calls.
+    await workerPage.goto("/customers");
+    await expect(workerPage.getByTestId("no-access-title")).toHaveText("Outside your access hours");
+    await expect(workerPage.getByText(`from ${from} to ${until}`)).toBeVisible();
+    const refused = await workerPage.request.post("/rpc", {
+      headers: { "content-type": "application/json" },
+      data: { _tag: "Request", id: "1", tag: "listCustomers", payload: {}, headers: [] },
+    });
+    expect(await refused.text()).toContain('"_tag":"Forbidden"');
+
+    // Lifting the restriction lets them back in; the other preferences stay.
+    await page.getByRole("button", { name: `Preferences for ${email}` }).click();
+    await expect(dialog.getByLabel("Print immediately")).toBeChecked();
+    await expect(dialog.getByLabel("From")).toHaveValue(from);
+    await dialog.getByLabel("Restricted access hours").uncheck();
+    await dialog.getByRole("button", { name: "Save preferences" }).click();
+    await expect(dialog).toBeHidden();
+    await workerPage.goto("/customers");
+    await expect(workerPage.getByRole("heading", { name: "Customers" })).toBeVisible();
+    await worker.close();
+  });
+
   test("previews RL One as a role", async ({ browser }) => {
     // Its own admin session: the preview cookie must not leak into other tests.
     const page = await pageAs(browser, ["admin"]);

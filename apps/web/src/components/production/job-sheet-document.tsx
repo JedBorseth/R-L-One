@@ -9,6 +9,7 @@ import {
   outerOperations,
 } from "@/components/production/laminate-inner";
 import { printMethodText, specFacts } from "@/components/production/spec-facts";
+import { packingText } from "@/components/specs/spec-detail";
 import { formatDate, formatInteger } from "@/lib/format";
 import { inchText, scoresInches, scoresMm, sizeInches, sizeMm } from "@/lib/units";
 import { cn } from "@/lib/utils";
@@ -663,9 +664,13 @@ function PackingBlock({ sheet }: { readonly sheet: JobSheet }) {
             <span className="text-muted-foreground font-normal">
               {" "}
               · {pallets} of {formatInteger(sheet.palletQty)}
+              {sheet.packing.palletQtyFixed && " (fixed)"}
             </span>
           )}
         </Row>
+        {packingText({ ...sheet.packing, palletQtyFixed: false }) !== "" && (
+          <Row label="Packing">{packingText({ ...sheet.packing, palletQtyFixed: false })}</Row>
+        )}
         {sheet.bundled && (
           <Row label="Bundles">
             {sheet.bundleQty > 0 ? `${formatInteger(sheet.bundleQty)} each` : "Bundled"}

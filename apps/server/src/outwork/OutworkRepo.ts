@@ -399,6 +399,7 @@ export class OutworkRepo extends Context.Service<
                 price: input.price,
                 dueOn: input.dueOn,
                 ...(input.description?.trim() ? { description: input.description.trim() } : {}),
+                ...(input.supplierRef?.trim() ? { supplierRef: input.supplierRef.trim() } : {}),
                 ...(hasJob && line.woNo !== null ? { worksOrderNo: line.woNo } : {}),
               },
             ],

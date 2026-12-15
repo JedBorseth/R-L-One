@@ -4,9 +4,14 @@ import {
   type InsufficientStock,
   InvalidState,
   type IsoDate,
+  isSharedStock,
+  LocationStockLine,
   MinimumStockLine,
   type MinimumStockMode,
+  type NewPalletsInput,
   NotFound,
+  type PalletQuantityChange,
+  type StockClass,
   StockMovement,
   type StockMovementType,
   StockPallet,
@@ -28,7 +33,7 @@ import { BOARD_TO_ISSUE } from "../queues/boardSql.ts";
 import { decodeJsonRows } from "../shared/JsonRows.ts";
 import { References } from "../shared/References.ts";
 import { StockLedger } from "../shared/StockLedger.ts";
-import { partFigures } from "./figures.ts";
+import { type PartRangeInput, partFigures, partRangeWhere } from "./figures.ts";
 
 export interface ListPartsInput {
   readonly kind?: StockPartKind;
@@ -37,6 +42,7 @@ export interface ListPartsInput {
   readonly materialId?: number;
   readonly includeInactive?: boolean;
   readonly inStockOnly?: boolean;
+  readonly stockBoardOnly?: boolean;
   readonly limit?: number;
   readonly offset?: number;
 }
@@ -74,6 +80,7 @@ export interface ListPalletsInput {
   readonly partId?: number;
   readonly worksOrderNo?: number;
   readonly locationCode?: string;
+  readonly stockClass?: StockClass;
   readonly freeOnly?: boolean;
   readonly boardToIssue?: boolean;
   readonly includeClosed?: boolean;
@@ -90,6 +97,18 @@ export interface AdjustStockInput {
   readonly reasonText: string;
   readonly locationCode?: string;
   readonly palletTypeCode?: string;
+  readonly reference?: string;
+  readonly worksOrderNo?: number;
+  readonly confirmSharedStock?: boolean;
+}
+
+export interface AdjustPalletStockInput {
+  readonly partId: number;
+  readonly pallets: ReadonlyArray<PalletQuantityChange>;
+  readonly add?: NewPalletsInput;
+  readonly reasonCode?: string;
+  readonly reasonText: string;
+  readonly confirmSharedStock?: boolean;
 }
 
 export interface TransferStockInput {
@@ -97,6 +116,18 @@ export interface TransferStockInput {
   readonly quantity: number;
   readonly toPartId: number;
   readonly reference?: string;
+  readonly locationCode?: string;
+  readonly warehouseCode?: string;
+}
+
+export interface LocationStockInput {
+  readonly stockClass?: StockClass;
+  readonly locationCode?: string;
+  readonly partId?: number;
+  readonly customerCode?: string;
+  readonly search?: string;
+  readonly limit?: number;
+  readonly offset?: number;
 }
 
 export interface ListMovementsInput {
@@ -109,7 +140,7 @@ export interface ListMovementsInput {
   readonly offset?: number;
 }
 
-export interface MinimumStockInput {
+export interface MinimumStockInput extends PartRangeInput {
   readonly kind?: StockPartKind;
   readonly mode?: MinimumStockMode;
   readonly customerCode?: string;
@@ -131,6 +162,7 @@ const decodePallets = Schema.decodeUnknownEffect(Schema.Array(StockPallet));
 const decodeMovements = Schema.decodeUnknownEffect(Schema.Array(StockMovement));
 const decodeJsonValuationLines = decodeJsonRows(StockValuationLine);
 const decodeMinimumLines = Schema.decodeUnknownEffect(Schema.Array(MinimumStockLine));
+const decodeLocationLines = Schema.decodeUnknownEffect(Schema.Array(LocationStockLine));
 const decodeMaterials = Schema.decodeUnknownEffect(
   Schema.Array(Schema.Struct({ id: Schema.Int, grade: Schema.String })),
 );
@@ -169,14 +201,21 @@ export class StockRepo extends Context.Service<
       input: AdjustStockInput,
     ) => Effect.Effect<
       StockPallet,
-      NotFound | UnknownReference | ValidationFailed | InsufficientStock,
+      NotFound | UnknownReference | ValidationFailed | InsufficientStock | InvalidState,
+      CurrentUser
+    >;
+    readonly adjustPalletStock: (
+      input: AdjustPalletStockInput,
+    ) => Effect.Effect<
+      StockPartDetail,
+      NotFound | UnknownReference | ValidationFailed | InsufficientStock | InvalidState,
       CurrentUser
     >;
     readonly transferStock: (
       input: TransferStockInput,
     ) => Effect.Effect<
       StockTransferResult,
-      NotFound | InvalidState | ValidationFailed | InsufficientStock,
+      NotFound | InvalidState | ValidationFailed | InsufficientStock | UnknownReference,
       CurrentUser
     >;
     readonly allocatePallet: (
@@ -190,6 +229,9 @@ export class StockRepo extends Context.Service<
     readonly minimumStockList: (
       input: MinimumStockInput,
     ) => Effect.Effect<ReadonlyArray<MinimumStockLine>>;
+    readonly locationStock: (
+      input: LocationStockInput,
+    ) => Effect.Effect<ReadonlyArray<LocationStockLine>>;
   }
 >()("rl-one/stock/StockRepo") {
   static readonly layer = Layer.effect(
@@ -230,12 +272,54 @@ export class StockRepo extends Context.Service<
       `;
       const palletSelect = sql`
         SELECT pl.id, pl.part_id AS "partId", p.part_no AS "partNo",
-               pl.location_code AS "locationCode", pl.pallet_type_code AS "palletTypeCode",
+               coalesce(nullif(p.description, ''), pv.description, '') AS "partDescription",
+               p.kind AS "partKind", pl.location_code AS "locationCode",
+               pl.warehouse_code AS "warehouseCode", pl.pallet_type_code AS "palletTypeCode",
                pl.reference, pl.quantity::float8 AS quantity, pl.unit_cost::float8 AS "unitCost",
                pl.works_order_no AS "worksOrderNo", pl.source_grn_line_id AS "sourceGrnLineId",
                pl.created_at AS "createdAt", pl.closed_at AS "closedAt"
         FROM pallets pl JOIN parts p ON p.id = pl.part_id
+        LEFT JOIN spec_versions pv ON pv.id = p.spec_version_id
       `;
+
+      /** Finished stock, or material (every other kind). */
+      const classWhere = (stockClass: StockClass | undefined) =>
+        stockClass === "finished"
+          ? [sql`p.kind = 'finished'`]
+          : stockClass === "material"
+            ? [sql`p.kind <> 'finished'`]
+            : [];
+
+      /** Shared stock (board, rolls, bought-in parts) is adjusted only when confirmed. */
+      const checkShared = (
+        part: { readonly kind: StockPartKind; readonly partNo: string },
+        confirmed: boolean | undefined,
+      ) =>
+        isSharedStock(part.kind) && !confirmed
+          ? Effect.fail(
+              new ValidationFailed({
+                message: `${part.partNo} is shared stock (board and bought-in parts any job may use): confirm the adjustment`,
+              }),
+            )
+          : Effect.void;
+
+      /** A job stock can be allocated to: it exists and is neither complete nor cancelled. */
+      const checkOpenJob = (worksOrderNo: number) =>
+        Effect.gen(function* () {
+          const [job] = yield* sql`
+            SELECT wo_no AS "woNo", status FROM works_orders WHERE wo_no = ${worksOrderNo}
+          `.pipe(Effect.flatMap(decodeWorksOrders), Effect.orDie);
+          if (!job) {
+            return yield* new NotFound({ entity: "WorksOrder", key: String(worksOrderNo) });
+          }
+          if (job.status === "complete" || job.status === "cancelled") {
+            return yield* new InvalidState({
+              entity: "WorksOrder",
+              key: String(worksOrderNo),
+              message: `The job is ${job.status}`,
+            });
+          }
+        });
 
       const findPart = (id: number) =>
         sql`${partSelect} WHERE p.id = ${id}`.pipe(
@@ -267,6 +351,7 @@ export class StockRepo extends Context.Service<
           ...(input.customerCode ? [sql`p.customer_code = ${input.customerCode}`] : []),
           ...(input.materialId ? [sql`p.material_id = ${input.materialId}`] : []),
           ...(input.inStockOnly ? [sql`s.physical > 0`] : []),
+          ...(input.stockBoardOnly ? [sql`p.is_stock_board`, sql`p.kind = 'board'`] : []),
           ...(input.search
             ? [
                 sql`(p.part_no ILIKE ${`%${input.search}%`} OR p.description ILIKE ${`%${input.search}%`})`,
@@ -416,6 +501,7 @@ export class StockRepo extends Context.Service<
             ? [sql`pl.works_order_no = ${input.worksOrderNo}`]
             : []),
           ...(input.locationCode ? [sql`pl.location_code = ${input.locationCode}`] : []),
+          ...classWhere(input.stockClass),
           ...(input.freeOnly ? [sql`pl.works_order_no IS NULL`] : []),
           ...(input.boardToIssue ? [sql.literal(BOARD_TO_ISSUE("pl"))] : []),
         ];
@@ -440,6 +526,15 @@ export class StockRepo extends Context.Service<
             ["palletTypeCode", "pallet_type", input.palletTypeCode],
           ]);
           const part = yield* findPart(input.partId);
+          yield* checkShared(part, input.confirmSharedStock);
+          if (
+            input.palletId !== undefined &&
+            (input.reference !== undefined || input.worksOrderNo !== undefined)
+          ) {
+            return yield* new ValidationFailed({
+              message: "A reference and a job are given to a new pallet, not an existing one",
+            });
+          }
           const note = {
             reference: "Adjustment",
             reasonCode: input.reasonCode ?? null,
@@ -474,6 +569,8 @@ export class StockRepo extends Context.Service<
               message: "Removing stock needs the pallet to take it from",
             });
           }
+          if (input.worksOrderNo !== undefined) yield* checkOpenJob(input.worksOrderNo);
+          const reference = input.reference?.trim();
           const palletId = yield* ledger.receive({
             ...note,
             type: "adjustment",
@@ -482,6 +579,8 @@ export class StockRepo extends Context.Service<
             unitCost: input.unitCost ?? part.sheetCost ?? 0,
             locationCode: input.locationCode,
             palletTypeCode: input.palletTypeCode ?? null,
+            worksOrderNo: input.worksOrderNo ?? null,
+            ...(reference ? { palletReference: reference } : {}),
           });
           return yield* findPallet(palletId);
         },
@@ -489,8 +588,92 @@ export class StockRepo extends Context.Service<
         Effect.catchTag("SqlError", Effect.die),
       );
 
+      const adjustPalletStock = Effect.fn("StockRepo.adjustPalletStock")(
+        function* (input: AdjustPalletStockInput) {
+          const reasonText = input.reasonText.trim();
+          if (reasonText === "") {
+            return yield* new ValidationFailed({ message: "A stock adjustment needs a reason" });
+          }
+          const ids = input.pallets.map((change) => change.palletId);
+          if (new Set(ids).size !== ids.length) {
+            return yield* new ValidationFailed({ message: "A pallet is listed twice" });
+          }
+          const add = input.add;
+          yield* references.checkAll([
+            ["reasonCode", "reason", input.reasonCode],
+            ["locationCode", "location", add?.locationCode],
+            ["palletTypeCode", "pallet_type", add?.palletTypeCode],
+          ]);
+          const part = yield* findPart(input.partId);
+          yield* checkShared(part, input.confirmSharedStock);
+          const note = {
+            reference: "Adjustment",
+            reasonCode: input.reasonCode ?? null,
+            reasonText,
+          };
+          let changed = 0;
+          // Lock in id order, so two adjustments of the same pallets cannot deadlock.
+          for (const change of [...input.pallets].sort((a, b) => a.palletId - b.palletId)) {
+            const pallet = yield* ledger.lockPallet(change.palletId);
+            if (pallet.partId !== part.id) {
+              return yield* new ValidationFailed({
+                message: `Pallet ${pallet.id} holds part ${pallet.partNo}, not ${part.partNo}`,
+              });
+            }
+            const delta = Math.round((change.quantity - pallet.quantity) * 100) / 100;
+            if (delta === 0) continue;
+            changed++;
+            if (delta < 0) {
+              yield* ledger.take({
+                ...note,
+                type: "adjustment",
+                palletId: pallet.id,
+                quantity: -delta,
+              });
+            } else {
+              yield* ledger.addToPallet({
+                ...note,
+                type: "adjustment",
+                palletId: pallet.id,
+                quantity: delta,
+              });
+            }
+          }
+          if (add) {
+            if (add.worksOrderNo !== undefined) yield* checkOpenJob(add.worksOrderNo);
+            const reference = add.reference?.trim();
+            for (let i = 0; i < add.pallets; i++) {
+              yield* ledger.receive({
+                ...note,
+                type: "adjustment",
+                partId: part.id,
+                quantity: add.quantity,
+                unitCost: add.unitCost ?? part.sheetCost ?? 0,
+                locationCode: add.locationCode,
+                palletTypeCode: add.palletTypeCode ?? null,
+                worksOrderNo: add.worksOrderNo ?? null,
+                ...(reference ? { palletReference: reference } : {}),
+              });
+              changed++;
+            }
+          }
+          if (changed === 0) {
+            return yield* new ValidationFailed({
+              message: "Nothing to adjust: no pallet's quantity changed and none were added",
+            });
+          }
+          return yield* getPart(part.id);
+        },
+        sql.withTransaction,
+        Effect.catchTag("SqlError", Effect.die),
+      );
+
       const transferStock = Effect.fn("StockRepo.transferStock")(
         function* (input: TransferStockInput) {
+          yield* references.checkAll([
+            ["locationCode", "location", input.locationCode],
+            ["warehouseCode", "warehouse", input.warehouseCode],
+          ]);
           yield* ledger.lockPallet(input.palletId);
           const pallet = yield* findPallet(input.palletId);
           if (pallet.worksOrderNo !== null) {
@@ -521,7 +704,8 @@ export class StockRepo extends Context.Service<
             partId: to.id,
             quantity: input.quantity,
             unitCost: pallet.unitCost ?? 0,
-            locationCode: pallet.locationCode,
+            locationCode: input.locationCode ?? pallet.locationCode,
+            warehouseCode: input.warehouseCode ?? pallet.warehouseCode,
             palletTypeCode: pallet.palletTypeCode,
             reference: `FROM ${from.partNo}`,
             palletReference: input.reference ?? `FROM ${from.partNo}`,
@@ -547,19 +731,7 @@ export class StockRepo extends Context.Service<
           }
           if (pallet.worksOrderNo === worksOrderNo) return yield* findPallet(palletId);
           if (worksOrderNo !== null) {
-            const [job] = yield* sql`
-              SELECT wo_no AS "woNo", status FROM works_orders WHERE wo_no = ${worksOrderNo}
-            `.pipe(Effect.flatMap(decodeWorksOrders), Effect.orDie);
-            if (!job) {
-              return yield* new NotFound({ entity: "WorksOrder", key: String(worksOrderNo) });
-            }
-            if (job.status === "complete" || job.status === "cancelled") {
-              return yield* new InvalidState({
-                entity: "WorksOrder",
-                key: String(worksOrderNo),
-                message: `The job is ${job.status}`,
-              });
-            }
+            yield* checkOpenJob(worksOrderNo);
             if (pallet.worksOrderNo !== null) {
               return yield* new InvalidState({
                 entity: "Pallet",
@@ -641,21 +813,69 @@ export class StockRepo extends Context.Service<
           available: sql`(s.physical - s.allocated) + o.on_order`,
           availableLessOrders: sql`(s.physical - s.allocated) + o.on_order - r.required`,
         }[input.mode ?? "available"];
+        // Below the minimum, or at or below the re-order level when the part has one.
+        const toReorder = sql`((${measure}) < p.min_stock
+                               OR (p.reorder_level > 0 AND (${measure}) <= p.reorder_level))`;
+        const where = [
+          sql`p.active`,
+          sql`(p.min_stock > 0 OR p.reorder_level > 0)`,
+          ...(input.mode === "all" ? [] : [toReorder]),
+          ...(input.kind ? [sql`p.kind = ${input.kind}`] : []),
+          ...(input.customerCode ? [sql`p.customer_code = ${input.customerCode}`] : []),
+          ...partRangeWhere(sql, input),
+        ];
         return yield* sql`
-          SELECT p.id AS "partId", p.part_no AS "partNo", p.kind, p.description,
+          SELECT p.id AS "partId", p.part_no AS "partNo", p.kind,
+                 coalesce(nullif(p.description, ''), v.description, '') AS description,
                  p.customer_code AS "customerCode", p.unit_code AS "unitCode",
                  p.min_stock::float8 AS "minStock", p.reorder_level::float8 AS "reorderLevel",
                  s.physical::float8 AS physical, (s.physical - s.allocated)::float8 AS free,
                  o.on_order::float8 AS "onOrder", r.required::float8 AS required,
-                 (p.min_stock - (${measure}))::float8 AS shortfall
+                 (p.min_stock - (${measure}))::float8 AS shortfall,
+                 ${toReorder} AS "toReorder"
           FROM parts p
+          LEFT JOIN spec_versions v ON v.id = p.spec_version_id
           ${partFigures(sql)}
-          WHERE p.active AND p.min_stock > 0
-            ${input.mode === "all" ? sql`` : sql`AND (${measure}) < p.min_stock`}
-            ${input.kind ? sql`AND p.kind = ${input.kind}` : sql``}
-            ${input.customerCode ? sql`AND p.customer_code = ${input.customerCode}` : sql``}
+          WHERE ${sql.and(where)}
           ORDER BY p.part_no
         `.pipe(Effect.flatMap(decodeMinimumLines), Effect.orDie);
+      });
+
+      const locationStock = Effect.fn("StockRepo.locationStock")(function* (
+        input: LocationStockInput,
+      ) {
+        const { limit, offset } = pageOf(input);
+        const where = [
+          sql`pl.quantity > 0`,
+          ...classWhere(input.stockClass),
+          ...(input.locationCode ? [sql`pl.location_code = ${input.locationCode}`] : []),
+          ...(input.partId ? [sql`p.id = ${input.partId}`] : []),
+          ...(input.customerCode ? [sql`p.customer_code = ${input.customerCode}`] : []),
+          ...(input.search
+            ? [
+                sql`(p.part_no ILIKE ${`%${input.search}%`} OR p.description ILIKE ${`%${input.search}%`}
+                     OR v.description ILIKE ${`%${input.search}%`})`,
+              ]
+            : []),
+        ];
+        return yield* sql`
+          SELECT p.id AS "partId", p.part_no AS "partNo", p.kind,
+                 coalesce(nullif(p.description, ''), v.description, '') AS description,
+                 p.customer_code AS "customerCode", p.unit_code AS "unitCode",
+                 pl.location_code AS "locationCode", count(*)::int AS pallets,
+                 sum(pl.quantity)::float8 AS physical,
+                 coalesce(sum(pl.quantity) FILTER (WHERE pl.works_order_no IS NOT NULL), 0)::float8
+                   AS allocated,
+                 coalesce(sum(pl.quantity) FILTER (WHERE pl.works_order_no IS NULL), 0)::float8
+                   AS free
+          FROM pallets pl
+          JOIN parts p ON p.id = pl.part_id
+          LEFT JOIN spec_versions v ON v.id = p.spec_version_id
+          WHERE ${sql.and(where)}
+          GROUP BY p.id, v.description, pl.location_code
+          ORDER BY p.part_no, pl.location_code
+          LIMIT ${limit} OFFSET ${offset}
+        `.pipe(Effect.flatMap(decodeLocationLines), Effect.orDie);
       });
 
       return StockRepo.of({
@@ -665,11 +885,13 @@ export class StockRepo extends Context.Service<
         updatePart,
         listPallets,
         adjustStock,
+        adjustPalletStock,
         transferStock,
         allocatePallet,
         listMovements,
         valuation,
         minimumStockList,
+        locationStock,
       });
     }),
   );

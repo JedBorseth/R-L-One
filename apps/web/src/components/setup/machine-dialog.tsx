@@ -28,6 +28,7 @@ import { describeExit } from "@/lib/errors";
 import { label } from "@/lib/format";
 import {
   allMachinesAtom,
+  applyMachineStandardsMutation,
   costCentreCodesAtom,
   createMachineMutation,
   machineAtom,
@@ -63,6 +64,34 @@ const sheetLimit = Schema.String.check(
 );
 const inchesText = (sixteenths: number | null) =>
   sixteenths === null ? "" : frac(sixteenths / 16);
+/** A trim in inches as typed; blank is none (0). */
+const trimLimit = Schema.String.check(
+  Schema.makeFilter((v) => {
+    if (v.trim() === "") return undefined;
+    const inches = parseInches(v);
+    return Number.isFinite(inches) && inches >= 0
+      ? undefined
+      : "Enter inches, e.g. 1/2, or leave blank";
+  }),
+);
+const toTrim = (value: string) =>
+  value.trim() === "" ? 0 : Math.max(0, Math.round(parseInches(value) * 16));
+const trimText = (sixteenths: number) => (sixteenths === 0 ? "" : frac(sixteenths / 16));
+/** A whole number or blank (no limit). */
+const optionalWhole = Schema.String.check(
+  Schema.makeFilter((v) =>
+    v.trim() === "" || /^\d+$/.test(v.trim()) ? undefined : "Use a whole number, or leave blank",
+  ),
+);
+const optionalNumber = Schema.String.check(
+  Schema.makeFilter((v) =>
+    v.trim() === "" || (Number.isFinite(Number(v)) && Number(v) >= 0)
+      ? undefined
+      : "Enter a number, or leave blank",
+  ),
+);
+const blankOr = (value: string) => (value.trim() === "" ? null : Number(value));
+const textOf = (value: number | null) => (value === null ? "" : String(value));
 
 /** What the dialog checks before saving (the server checks again). */
 const MachineForm = Schema.Struct({
@@ -85,6 +114,26 @@ const MachineForm = Schema.Struct({
   maxSheetWidth: sheetLimit,
   minSheetLength: sheetLimit,
   maxSheetLength: sheetLimit,
+  minPanel: sheetLimit,
+  maxPanel: sheetLimit,
+  minChop: sheetLimit,
+  maxChop: sheetLimit,
+  deckleTrim: trimLimit,
+  chopTrim: trimLimit,
+  extraOperators: whole("the extra crew"),
+  extraOperatorsWidth: sheetLimit,
+  extraOperatorsLength: sheetLimit,
+  dayStart: Schema.String.check(
+    Schema.makeFilter((v) =>
+      v === "" || /^([01][0-9]|2[0-3]):[0-5][0-9]$/.test(v) ? undefined : "Enter a time",
+    ),
+  ),
+  maxTools: optionalWhole,
+  maxKnives: optionalWhole,
+  maxReverseTools: optionalWhole,
+  minBoardFt2: optionalNumber,
+  maxOrderQty: optionalWhole,
+  applyStandards: Schema.Boolean,
   capabilities: Schema.Array(MachineCapability),
   planning: Schema.String,
   planningSeq: Schema.Number.annotate({ message: "Enter the board sequence" }).check(
@@ -112,6 +161,25 @@ interface MachineValues {
   maxSheetWidth: string;
   minSheetLength: string;
   maxSheetLength: string;
+  minPanel: string;
+  maxPanel: string;
+  minChop: string;
+  maxChop: string;
+  deckleTrim: string;
+  chopTrim: string;
+  extraOperators: number | undefined;
+  extraOperatorsWidth: string;
+  extraOperatorsLength: string;
+  /** "HH:MM", or blank. */
+  dayStart: string;
+  /** Whole numbers as typed; blank = no limit. */
+  maxTools: string;
+  maxKnives: string;
+  maxReverseTools: string;
+  minBoardFt2: string;
+  maxOrderQty: string;
+  /** After saving, carry the standards to spec routes and open jobs (`applyMachineStandards`). */
+  applyStandards: boolean;
   capabilities: ReadonlyArray<MachineCapability>;
   /** OWN_LINE, NONE, or the code of the machine whose board line carries this one. */
   planning: string;
@@ -138,6 +206,22 @@ const newMachine: MachineValues = {
   maxSheetWidth: "",
   minSheetLength: "",
   maxSheetLength: "",
+  minPanel: "",
+  maxPanel: "",
+  minChop: "",
+  maxChop: "",
+  deckleTrim: "",
+  chopTrim: "",
+  extraOperators: 0,
+  extraOperatorsWidth: "",
+  extraOperatorsLength: "",
+  dayStart: "",
+  maxTools: "",
+  maxKnives: "",
+  maxReverseTools: "",
+  minBoardFt2: "",
+  maxOrderQty: "",
+  applyStandards: false,
   capabilities: [],
   planning: NONE,
   planningSeq: 0,
@@ -163,6 +247,22 @@ const valuesOf = (m: Machine): MachineValues => ({
   maxSheetWidth: inchesText(m.maxSheetWidth16ths),
   minSheetLength: inchesText(m.minSheetLength16ths),
   maxSheetLength: inchesText(m.maxSheetLength16ths),
+  minPanel: inchesText(m.minPanel16ths),
+  maxPanel: inchesText(m.maxPanel16ths),
+  minChop: inchesText(m.minChop16ths),
+  maxChop: inchesText(m.maxChop16ths),
+  deckleTrim: trimText(m.deckleTrim16ths),
+  chopTrim: trimText(m.chopTrim16ths),
+  extraOperators: m.extraOperators,
+  extraOperatorsWidth: inchesText(m.extraOperatorsWidth16ths),
+  extraOperatorsLength: inchesText(m.extraOperatorsLength16ths),
+  dayStart: m.dayStart ?? "",
+  maxTools: textOf(m.maxTools),
+  maxKnives: textOf(m.maxKnives),
+  maxReverseTools: textOf(m.maxReverseTools),
+  minBoardFt2: textOf(m.minBoardFt2),
+  maxOrderQty: textOf(m.maxOrderQty),
+  applyStandards: false,
   capabilities: [...m.capabilities],
   planning: m.isPlanningResource ? OWN_LINE : (m.planningResourceCode ?? NONE),
   planningSeq: m.planningSeq,
@@ -195,6 +295,22 @@ const settingsOf = (v: MachineValues, seeCosts: boolean) => ({
   maxSheetWidth16ths: toSixteenths(v.maxSheetWidth) ?? null,
   minSheetLength16ths: toSixteenths(v.minSheetLength) ?? null,
   maxSheetLength16ths: toSixteenths(v.maxSheetLength) ?? null,
+  minPanel16ths: toSixteenths(v.minPanel) ?? null,
+  maxPanel16ths: toSixteenths(v.maxPanel) ?? null,
+  minChop16ths: toSixteenths(v.minChop) ?? null,
+  maxChop16ths: toSixteenths(v.maxChop) ?? null,
+  deckleTrim16ths: toTrim(v.deckleTrim),
+  chopTrim16ths: toTrim(v.chopTrim),
+  extraOperators: v.extraOperators ?? 0,
+  extraOperatorsWidth16ths: toSixteenths(v.extraOperatorsWidth) ?? null,
+  extraOperatorsLength16ths: toSixteenths(v.extraOperatorsLength) ?? null,
+  dayStart: v.dayStart === "" ? null : v.dayStart,
+  maxTools: blankOr(v.maxTools),
+  maxKnives: blankOr(v.maxKnives),
+  maxReverseTools: blankOr(v.maxReverseTools),
+  minBoardFt2: blankOr(v.minBoardFt2),
+  maxOrderQty:
+    v.maxOrderQty.trim() === "" || Number(v.maxOrderQty) <= 0 ? null : Number(v.maxOrderQty),
   capabilities: v.capabilities,
   isPlanningResource: v.planning === OWN_LINE,
   planningResourceCode: v.planning === OWN_LINE || v.planning === NONE ? null : v.planning,
@@ -253,6 +369,7 @@ function MachineFormBody({
 }) {
   const create = useAtomSet(createMachineMutation, { mode: "promiseExit" });
   const update = useAtomSet(updateMachineMutation, { mode: "promiseExit" });
+  const apply = useAtomSet(applyMachineStandardsMutation, { mode: "promiseExit" });
   const [serverError, setServerError] = useState<string | null>(null);
   const operations = AsyncResult.getOrElse(useAtomValue(operationCodesAtom), () => []);
   const costCentres = AsyncResult.getOrElse(useAtomValue(costCentreCodesAtom), () => []);
@@ -270,6 +387,22 @@ function MachineFormBody({
         : await update({ payload, reactivityKeys: [machinesKey] });
       if (Exit.isSuccess(exit)) {
         toast.success(isNew ? `Machine ${value.code} added` : `Machine ${value.code} saved`);
+        if (!isNew && value.applyStandards) {
+          const applied = await apply({
+            payload: { code: value.code },
+            reactivityKeys: [machinesKey],
+          });
+          if (Exit.isSuccess(applied)) {
+            const { specRouteOps, jobOperations } = applied.value;
+            toast.success(`${value.code}'s standards carried over`, {
+              description: `${specRouteOps} spec route step${specRouteOps === 1 ? "" : "s"} and ${jobOperations} job step${jobOperations === 1 ? "" : "s"} changed`,
+            });
+          } else {
+            toast.error("Couldn't carry the standards over", {
+              description: describeExit(applied) ?? undefined,
+            });
+          }
+        }
         onDone();
       } else {
         setServerError(describeExit(exit));
@@ -362,6 +495,22 @@ function MachineFormBody({
             <form.AppField name="operators">
               {(f) => <f.NumberField label="Crew" min={0} step={1} />}
             </form.AppField>
+            <form.AppField name="extraOperators">
+              {(f) => <f.NumberField label="Extra operators" min={0} step={1} />}
+            </form.AppField>
+            <form.AppField name="extraOperatorsWidth">
+              {(f) => (
+                <f.TextField label="On sheets wider than" autoComplete="off" placeholder="inches" />
+              )}
+            </form.AppField>
+            <form.AppField name="extraOperatorsLength">
+              {(f) => (
+                <f.TextField label="Or longer than" autoComplete="off" placeholder="inches" />
+              )}
+            </form.AppField>
+            <form.AppField name="dayStart">
+              {(f) => <f.TextField label="Day starts" type="time" />}
+            </form.AppField>
           </div>
           <p className="text-muted-foreground text-xs">
             Working hours come from the working week and calendar
@@ -402,7 +551,29 @@ function MachineFormBody({
             <form.AppField name="maxSheetLength">
               {(f) => <f.TextField label="Length to" autoComplete="off" />}
             </form.AppField>
+            <form.AppField name="minPanel">
+              {(f) => <f.TextField label="Panel from" autoComplete="off" />}
+            </form.AppField>
+            <form.AppField name="maxPanel">
+              {(f) => <f.TextField label="Panel to" autoComplete="off" />}
+            </form.AppField>
+            <form.AppField name="minChop">
+              {(f) => <f.TextField label="Chop from" autoComplete="off" />}
+            </form.AppField>
+            <form.AppField name="maxChop">
+              {(f) => <f.TextField label="Chop to" autoComplete="off" />}
+            </form.AppField>
+            <form.AppField name="deckleTrim">
+              {(f) => <f.TextField label="Trim across deckle" autoComplete="off" />}
+            </form.AppField>
+            <form.AppField name="chopTrim">
+              {(f) => <f.TextField label="Trim across chop" autoComplete="off" />}
+            </form.AppField>
           </div>
+          <p className="text-muted-foreground text-xs">
+            Panels are a box's length and width panels; the chop is the sheet length it cuts or
+            feeds. Trims are what a machine that does not die-cut takes off the sheet.
+          </p>
         </FieldSet>
 
         {seeCosts && (
@@ -436,7 +607,29 @@ function MachineFormBody({
             <form.AppField name="boardWastePct">
               {(f) => <f.NumberField label="Board waste (%)" step="any" />}
             </form.AppField>
+            <form.AppField name="minBoardFt2">
+              {(f) => <f.TextField label="Least board per order (ft²)" autoComplete="off" />}
+            </form.AppField>
+            <form.AppField name="maxOrderQty">
+              {(f) => <f.TextField label="Largest order quantity" autoComplete="off" />}
+            </form.AppField>
           </div>
+        </FieldSet>
+
+        <FieldSet>
+          <FieldLegend>Tooling</FieldLegend>
+          <div className="grid gap-4 sm:grid-cols-3">
+            <form.AppField name="maxTools">
+              {(f) => <f.TextField label="Most tools" autoComplete="off" />}
+            </form.AppField>
+            <form.AppField name="maxKnives">
+              {(f) => <f.TextField label="Most knives" autoComplete="off" />}
+            </form.AppField>
+            <form.AppField name="maxReverseTools">
+              {(f) => <f.TextField label="Most reverse tools" autoComplete="off" />}
+            </form.AppField>
+          </div>
+          <p className="text-muted-foreground text-xs">Blank is no limit.</p>
         </FieldSet>
 
         <form.Field name="capabilities">
@@ -489,6 +682,16 @@ function MachineFormBody({
         </FieldSet>
 
         <form.AppField name="active">{(f) => <f.CheckboxField label="Active" />}</form.AppField>
+        {!isNew && (
+          <form.AppField name="applyStandards">
+            {(f) => (
+              <f.CheckboxField
+                label="Update spec routes and open jobs"
+                description="Carries the setup, speed and crew to spec routes that can still change and to steps of open jobs not yet started."
+              />
+            )}
+          </form.AppField>
+        )}
 
         {serverError && (
           <div

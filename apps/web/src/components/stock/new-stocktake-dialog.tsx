@@ -39,6 +39,7 @@ export function NewStocktakeDialog({
   const [location, setLocation] = useState<string | undefined>(undefined);
   const [customer, setCustomer] = useState<string | undefined>(undefined);
   const [description, setDescription] = useState("");
+  const [linesPerSheet, setLinesPerSheet] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
 
@@ -49,6 +50,16 @@ export function NewStocktakeDialog({
       setError("A customer account code is letters and digits only.");
       return;
     }
+    const perSheet = linesPerSheet.trim();
+    if (perSheet !== "" && !/^\d+$/.test(perSheet)) {
+      setError("Lines per count sheet is a whole number.");
+      return;
+    }
+    const sheetSize = perSheet === "" ? undefined : Number(perSheet);
+    if (sheetSize !== undefined && (sheetSize < 1 || sheetSize > 500)) {
+      setError("A count sheet holds from 1 to 500 lines.");
+      return;
+    }
     setSaving(true);
     const exit = await create({
       payload: {
@@ -56,13 +67,14 @@ export function NewStocktakeDialog({
         ...(description.trim() ? { description: description.trim() } : {}),
         ...(location ? { locationCode: location as typeof Code.Type } : {}),
         ...(customerCode ? { customerCode: customerCode as never } : {}),
+        ...(sheetSize ? { linesPerSheet: sheetSize } : {}),
       },
       reactivityKeys: [stocktakeKey],
     });
     setSaving(false);
     if (Exit.isSuccess(exit)) {
       toast.success(`Stocktake ${exit.value.id} frozen`, {
-        description: `${qty(exit.value.lineCount)} lines to count.`,
+        description: `${qty(exit.value.lineCount)} lines to count on ${qty(exit.value.sheets)} count sheets.`,
       });
       onOpenChange(false);
       void navigate({
@@ -127,6 +139,21 @@ export function NewStocktakeDialog({
                 />
               </div>
             )}
+          </div>
+          <div className="grid gap-1.5">
+            <Label htmlFor="stocktake-sheet-lines">Lines per count sheet</Label>
+            <Input
+              id="stocktake-sheet-lines"
+              className="w-40"
+              inputMode="numeric"
+              placeholder="One per location"
+              value={linesPerSheet}
+              onChange={(event) => setLinesPerSheet(event.target.value)}
+            />
+            <p className="text-muted-foreground text-xs">
+              Splits the count list into numbered sheets to hand out, each location starting a new
+              one.
+            </p>
           </div>
           <div className="grid gap-1.5">
             <Label htmlFor="stocktake-description">Description</Label>

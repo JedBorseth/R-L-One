@@ -2423,6 +2423,24 @@ layer(TestLayer)("quote RPCs", (it) => {
       const q = { quoteNo: quote.quoteNo };
       expect((yield* rpc.getQuote(q).pipe(as(salesApprover))).canApprove).toBe(false);
       expect((yield* rpc.getQuote(q).pipe(as(estimatingApprover))).canApprove).toBe(true);
+
+      // A named approver without the permission is treated as anyone else: no queue, and no
+      // editing or withdrawing someone else's quote while it waits for approval.
+      yield* rpc.submitQuote({ ...q, note: "ZZ check" });
+      const salesQueue = yield* rpc
+        .listQuotes({ awaitingMyApproval: true })
+        .pipe(as(salesApprover));
+      expect(salesQueue.map((w) => w.quoteNo)).not.toContain(quote.quoteNo);
+      const estQueue = yield* rpc
+        .listQuotes({ awaitingMyApproval: true })
+        .pipe(as(estimatingApprover));
+      expect(estQueue.map((w) => w.quoteNo)).toContain(quote.quoteNo);
+      const edit = yield* rpc
+        .saveQuote({ ...q, title: "ZZ edited" })
+        .pipe(as(salesApprover), Effect.flip);
+      expect(edit._tag).toBe("InvalidState");
+      const withdraw = yield* rpc.withdrawQuote(q).pipe(as(salesApprover), Effect.flip);
+      expect(withdraw._tag).toBe("InvalidState");
     }).pipe(withSettings(approvalBy([salesApprover.email, estimatingApprover.email]))),
   );
 });

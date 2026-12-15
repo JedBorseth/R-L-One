@@ -83,6 +83,7 @@ export function PlanningWorkspace({
   crew,
   operators,
   showAllMachines,
+  weeks = 1,
   refreshing,
   toolbar,
 }: {
@@ -96,6 +97,8 @@ export function PlanningWorkspace({
   readonly crew: ReadonlyArray<CrewAssignment>;
   readonly operators: ReadonlyArray<ReferenceCode>;
   readonly showAllMachines: boolean;
+  /** Weeks on the board: 1, or 2 for ten working days. */
+  readonly weeks?: number;
   /** The schedule or the drawer is being fetched again. */
   readonly refreshing: boolean;
   /** Week navigation and view switches, shown on the board panel. */
@@ -138,8 +141,9 @@ export function PlanningWorkspace({
         unplanned,
         pending,
         showAllMachines,
+        weeks,
       }),
-    [weekOf, today, machines, schedule, unplanned, pending, showAllMachines],
+    [weekOf, today, machines, schedule, unplanned, pending, showAllMachines, weeks],
   );
 
   const sensors = useSensors(
@@ -408,7 +412,9 @@ export function PlanningWorkspace({
               <div className="flex flex-wrap items-center justify-between gap-3 px-5 pt-4">
                 <div className="min-w-0">
                   <h2 className="text-sm font-semibold tracking-[-0.01em]">
-                    Week of {formatDayMonth(weekOf)}
+                    {weeks > 1
+                      ? `${formatDayMonth(weekOf)} – ${formatDayMonth(addDays(weekOf, 7 * weeks - 1))}`
+                      : `Week of ${formatDayMonth(weekOf)}`}
                   </h2>
                   <p className="text-muted-foreground mt-0.5 text-xs">
                     {canMove

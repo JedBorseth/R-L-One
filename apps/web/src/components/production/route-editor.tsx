@@ -3,7 +3,7 @@ import type { JobOperation, Machine, WorksOrder } from "@rl-one/domain";
 import * as Exit from "effect/Exit";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Schema from "effect/Schema";
-import { AlertCircleIcon } from "lucide-react";
+import { AlertCircleIcon, TriangleAlertIcon } from "lucide-react";
 import { useMemo, useState } from "react";
 import { toast } from "sonner";
 import { useAppForm } from "@/components/form";
@@ -24,6 +24,7 @@ import {
   productionKey,
   updateJobOperationAtom,
 } from "@/rpc/production";
+import { jobFitOf, machineCheck, misfitSentence } from "./machine-fit";
 import { describeFailure } from "./status";
 
 /**
@@ -117,6 +118,62 @@ function ServerError({ message }: { readonly message: string | null }) {
     >
       <AlertCircleIcon className="mt-0.5 size-4 shrink-0" />
       {message}
+    </div>
+  );
+}
+
+/**
+ * The machine tolerance check (OrderlineBOX's "Outside machine tolerances, use X?"): when the
+ * job is outside the chosen machine's limits, says how and offers the machines it fits. Staff
+ * can still go ahead with the machine they chose.
+ */
+function ToleranceCheck({
+  job,
+  machineCode,
+  operationCode,
+  machines,
+  onPick,
+}: {
+  readonly job: WorksOrder;
+  readonly machineCode: string;
+  readonly operationCode: string | null;
+  readonly machines: ReadonlyArray<Machine>;
+  readonly onPick: (code: string) => void;
+}) {
+  const machine = machines.find((m) => m.code === machineCode);
+  const fit = jobFitOf(job);
+  const { misfits, fitsOn } = machineCheck(machine, operationCode, fit, machines);
+  if (!machine || misfits.length === 0) return null;
+  return (
+    <div
+      role="alert"
+      className="bg-warning-soft text-warning-ink grid gap-2 rounded-lg px-3 py-2 text-sm"
+    >
+      <p className="flex items-start gap-2">
+        <TriangleAlertIcon className="mt-0.5 size-4 shrink-0" />
+        <span>
+          Outside machine tolerances. {misfitSentence(machine.code, fit, misfits)}{" "}
+          {fitsOn.length > 0
+            ? "Use another machine?"
+            : "No other machine for this work takes it; you can still use it."}
+        </span>
+      </p>
+      {fitsOn.length > 0 && (
+        <div className="flex flex-wrap gap-2 pl-6">
+          {fitsOn.map((m) => (
+            <Button
+              key={m.code}
+              type="button"
+              size="sm"
+              variant="outline"
+              className="h-7"
+              onClick={() => onPick(m.code)}
+            >
+              Use {m.code}
+            </Button>
+          ))}
+        </div>
+      )}
     </div>
   );
 }
@@ -245,6 +302,19 @@ function AddOperationForm({
               />
             )}
           </form.AppField>
+          <form.Subscribe selector={(s) => s.values}>
+            {(values) =>
+              values.process !== IN_HOUSE || values.machineCode === "" ? null : (
+                <ToleranceCheck
+                  job={job}
+                  machineCode={values.machineCode}
+                  operationCode={null}
+                  machines={machines}
+                  onPick={(code) => form.setFieldValue("machineCode", code)}
+                />
+              )
+            }
+          </form.Subscribe>
           <form.AppField name="seq">
             {(f) => (
               <f.SelectField
@@ -312,6 +382,13 @@ function ChangeMachineForm({
   const { machines, loading, failed } = useMachines();
   const [serverError, setServerError] = useState<string | null>(null);
   const others = machines.filter((m) => m.code !== operation.machineCode);
+  const current = machines.find((m) => m.code === operation.machineCode);
+  const { fitsOn: fitsHere } = machineCheck(
+    current,
+    operation.operationCode,
+    jobFitOf(job),
+    machines,
+  );
 
   const form = useAppForm({
     defaultValues: { machineCode: "" },
@@ -345,22 +422,44 @@ function ChangeMachineForm({
         <DialogTitle>Change machine</DialogTitle>
         <DialogDescription>
           Step {operation.seq} on job {job.woNo} runs on {operation.machineCode}. It takes the new
-          machine's standard setup, speed and crew; its planned date stays.
+          machine's standard setup, speed and crew; a planned date moves to a day the new machine
+          works.
         </DialogDescription>
       </DialogHeader>
 
       {failed ? (
         <ServerError message="Couldn't load the machines. Reload to try again." />
       ) : (
-        <form.AppField name="machineCode">
-          {(f) => (
-            <f.SelectField
-              label="New machine"
-              placeholder={loading ? "Loading machines…" : "Choose a machine"}
-              options={others.map((m) => ({ value: m.code, label: machineLabel(m) }))}
-            />
+        <>
+          <form.AppField name="machineCode">
+            {(f) => (
+              <f.SelectField
+                label="New machine"
+                placeholder={loading ? "Loading machines…" : "Choose a machine"}
+                options={others.map((m) => ({ value: m.code, label: machineLabel(m) }))}
+              />
+            )}
+          </form.AppField>
+          <form.Subscribe selector={(s) => s.values.machineCode}>
+            {(code) =>
+              code === "" ? null : (
+                <ToleranceCheck
+                  job={job}
+                  machineCode={code}
+                  operationCode={operation.operationCode}
+                  machines={others}
+                  onPick={(next) => form.setFieldValue("machineCode", next)}
+                />
+              )
+            }
+          </form.Subscribe>
+          {fitsHere.length > 0 && (
+            <p className="text-muted-foreground text-xs">
+              The job is outside {operation.machineCode}'s limits; it fits{" "}
+              {fitsHere.map((m) => m.code).join(", ")}.
+            </p>
           )}
-        </form.AppField>
+        </>
       )}
 
       <ServerError message={serverError} />

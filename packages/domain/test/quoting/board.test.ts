@@ -214,6 +214,26 @@ describe("resolve", () => {
     expect(r.grade?.id).toBe("a48");
   });
 
+  it("warns when the sheet is under the grade's minimum deckle or chop (PCKm011)", () => {
+    const limited = book("ZZL", "ZZ Board L", "CAD", "2026-12-01", {
+      ...ZZA.body,
+      grades: ZZA.body.grades.map((g) =>
+        g.id === "a32" ? { ...g, limits: { minDeckle: 20, minChop: 30, maxScores: 4 } } : g,
+      ),
+    });
+    const p = makeBoardPricer([limited], settings, "2026-12-12");
+    const small = p.resolve(spec({ supplier: "ZZL", sheetW: 18.5, sheetL: 25 }), 5);
+    expect(small.ok).toBe(true);
+    expect(small.perMSF).toBe(100);
+    expect(small.warnings).toEqual([
+      "ZZ Board L: the ZZ 32 sheet is 18.5″ wide, under its minimum deckle of 20″.",
+      "ZZ Board L: the ZZ 32 sheet is 25″ long, under its minimum chop of 30″.",
+    ]);
+    expect(p.resolve(spec({ supplier: "ZZL", sheetW: 20, sheetL: 40 }), 5).warnings).toEqual([]);
+    // Without a sheet size there is nothing to check.
+    expect(p.resolve(spec({ supplier: "ZZL" }), 5).warnings).toEqual([]);
+  });
+
   it("falls back to the nearest lower listed tier with a warning", () => {
     const r = pricer.resolve(spec({ grade: "ECT44" }), 20);
     expect(r).toMatchObject({ ok: true, bookCode: "ZZA", tier: { key: "t1" }, perMSF: 120 });

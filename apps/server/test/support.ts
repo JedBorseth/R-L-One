@@ -253,6 +253,18 @@ export const fixtures = {
       `);
     }),
 
+  /** The supplier supplies the board grade (`supplier_materials`), so board POs may order it. */
+  supplies: (supplierCode: string, materialId: number) =>
+    Effect.gen(function* () {
+      const sql = yield* SqlClient.SqlClient;
+      return yield* firstId(sql`
+        INSERT INTO supplier_materials (material_id, supplier_code)
+        VALUES (${materialId}, ${supplierCode})
+        ON CONFLICT (material_id, supplier_code) DO UPDATE SET active = true
+        RETURNING id
+      `);
+    }),
+
   /** A board material and a stock-board part of it (48" x 80" by default). */
   boardPart: (grade = zz("G"), deckle16 = 768, chop16 = 1280) =>
     Effect.gen(function* () {

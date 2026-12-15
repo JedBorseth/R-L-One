@@ -262,6 +262,20 @@ function BookProductionForm({
                     </span>{" "}
                     scrapped so far
                   </span>
+                  <span>
+                    <span className="text-foreground font-medium tabular">
+                      {formatInteger(op.loadedQty)}
+                    </span>{" "}
+                    loaded
+                  </span>
+                  {/* OrderlineBOX would refuse this booking; RL One shows it and books it. */}
+                  {!op.bookable && (
+                    <span role="status" className="text-warning-ink w-full">
+                      {job.jobSheetPrintedAt === null
+                        ? "The job sheet has not been printed."
+                        : "Nothing has reached this step from the one before it yet."}
+                    </span>
+                  )}
                 </div>
               );
             }}

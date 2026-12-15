@@ -5,6 +5,11 @@ import { CheckboxFilter, DateFilter, FilterBar, SelectFilter } from "@/component
 import { PartLink } from "@/components/links";
 import { QueryView } from "@/components/query-view";
 import {
+  PartRangeFilter,
+  partRangeCriteria,
+  partRangePayload,
+} from "@/components/report/stock-filters";
+import {
   ReportFigure,
   type StockReportColumn,
   StockReportPage,
@@ -20,6 +25,8 @@ const reportSearch = searchParams({
   kind: literal(materialKinds),
   include: literal(materialValuationIncludes),
   detailed: boolean,
+  from: string,
+  to: string,
 });
 
 export const Route = createFileRoute("/_staff/reports/material-stock-valuation")({
@@ -125,6 +132,7 @@ function MaterialValuationPage() {
       ...(search.kind ? { kind: search.kind } : {}),
       ...(search.include ? { include: search.include } : {}),
       ...(detailed ? { detailed: true } : {}),
+      ...partRangePayload(search, false),
     },
     { reactivityKeys: [stockKey] },
   );
@@ -158,6 +166,7 @@ function MaterialValuationPage() {
             checked={detailed}
             onChange={(checked) => setSearch({ detailed: checked || undefined })}
           />
+          <PartRangeFilter value={search} onChange={setSearch} />
         </FilterBar>
       }
     >
@@ -172,6 +181,7 @@ function MaterialValuationPage() {
               `As at ${date(valuation.asAt)}`,
               includeLabels[search.include ?? "all"],
               ...(search.kind ? [label(search.kind)] : []),
+              ...partRangeCriteria(search, false),
             ]}
             summary={
               <div className="space-y-2">

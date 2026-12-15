@@ -66,6 +66,7 @@ const AddressForm = Schema.Struct({
   name: Schema.String.check(
     Schema.makeFilter((s: string) => s.trim() !== "", { message: "Enter the site's name" }),
   ),
+  shortName: Schema.String,
   address: Schema.String.check(
     Schema.makeFilter((s: string) => s.split("\n").filter((l) => l.trim()).length <= 4, {
       message: "At most 4 lines",
@@ -94,6 +95,7 @@ const decodeUpdate = Schema.decodeUnknownSync(UpdateDeliveryAddressInput);
 
 const valuesOf = (a: DeliveryAddress | undefined): AddressForm => ({
   name: a?.name ?? "",
+  shortName: a?.shortName ?? "",
   address: a?.addressLines.join("\n") ?? "",
   city: a?.city ?? "",
   region: a?.region ?? "",
@@ -113,6 +115,7 @@ const valuesOf = (a: DeliveryAddress | undefined): AddressForm => ({
 /** The fields both create and update send. */
 const fieldsOf = (value: AddressForm) => ({
   name: value.name.trim(),
+  shortName: value.shortName.trim(),
   addressLines: value.address
     .split("\n")
     .map((l) => l.trim())
@@ -254,6 +257,16 @@ function AddressFields({
             autoComplete="off"
             placeholder="ZZ Warehouse"
             description="The site or consignee. A blind BOL shows only this name and address."
+          />
+        )}
+      </form.AppField>
+      <form.AppField name="shortName">
+        {(f) => (
+          <f.TextField
+            label="Short name"
+            autoComplete="off"
+            placeholder="ZZ North"
+            description="Optional. Shown in place of the name when picking an address for an order."
           />
         )}
       </form.AppField>

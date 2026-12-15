@@ -147,6 +147,12 @@ base grade + liner + upgrades and the pricer composes the price. `supplier: "aut
 cheapest book that can make it, in CAD (USD books × `settings.fxUSDCAD`). Every change to a book
 keeps the previous version in `board_price_book_history`.
 
+A grade row can carry the supplier's sheet limits (`PriceGrade.limits`, OrderlineBOX's Adjust
+Material Prices `PCKm011`): minimum deckle and chop, maximum number of scores and minimum gap
+between scores, in inches, edited on the book's **Sheet limits** tab. The pricer warns when a
+quote's sheet is under the grade's minimum deckle (sheet width) or chop (sheet length); it never
+refuses. The score limits are kept for reference: the board spec carries no scores to check.
+
 ### Board prices by supplier
 
 Owner (December 2026, as relayed): he wants every big board supplier's price breakdown on
@@ -244,7 +250,10 @@ customer, or converted. The author submits it (with a note); an approver approve
 with comments, or rejects it. While submitted, only an approver can edit it. Editing an approved
 quote's inputs or prices as a non-approver puts it back to `none` (event
 `edited_after_approval`). Approvers see each break's margin and a warning under
-`minMarginPct`. With no approvers named, nothing needs approval.
+`minMarginPct`. With no approvers named, nothing needs approval. An approver is someone named
+in the settings **who also holds `quotes.approve`** (docs/auth.md): a named user whose roles
+lack it can neither decide, edit or withdraw a submitted quote nor see the "awaiting my
+approval" queue. (An author named as an approver still needs no approval for their own quotes.)
 
 **Sending and requoting** (rl-erp round 26). Staff email the quote from their own mailbox
 (printed to PDF, or "Copy quote text" in the send dialog) and record the send: Mark sent asks
@@ -429,6 +438,34 @@ The hand-off to the order follows rl-erp's CONTRACT-10 round 22:
   over/under % (`overUnderPct`). Copy text pastes it into an email; Mark sent records when and by
   whom (`markOrderAcknowledgementSent`).
 
+### Costing a spec
+
+OrderlineBOX costs every spec from its style formula, board price bands and route
+(PCKt001). RL One costs a spec made without a quote the way it costs a quote
+(`SpecCostingRpcs`, `SpecCostingRepo`, `quoting/spec-costing.ts`, the spec page's Costing panel):
+
+- **Starting inputs** (`seedSpecCosting`). The style's FEFCO layout picks the box quote type
+  (`rsc`/`hsc`/`fol`/`sleeve` slotted with those flaps, `tray`, `wrap`, `pad`, `die_cut`); a
+  style with no layout or manual dimensions is costed as Specialty › Manual blank from the keyed
+  blank. Inside L × W × D, the glue flap, the number out and ordered sheet, the print colours and
+  the die come from the spec; the board from its grade text (`parseStockGrade`: grade, liner,
+  flute and wall), priced from its supplier's price book when it has one, else the cheapest; the
+  machines from the route steps whose machine a boxes rate row names; the columns from the
+  spec's quantity breaks. What it cannot read comes back as notes for staff to set.
+- **The form.** The dialog shows the quote type's own form (`QUOTE_TYPE_UI`): the board picker
+  with every grade, liner, upgrade and extra the active books offer, print, gluing difficulty,
+  extras, die and margin, with the live price table, all running the engine in the browser.
+- **Applying** (`costSpec`, an editable version only). The server runs the engine again and
+  writes the first column's blank, scores and glue flap (a style with manual dimensions keeps
+  its blank and scores; manual scores keeps its scores), and turns each column into a quantity
+  break: cost per 1000 = the engine's unit cost × 1000, price each = the engine's rounded unit
+  price, except a pinned price, which stays (its markup follows the new cost); a break's minimum
+  order value stays. The inputs are kept (`spec_costings`), reopen next time, and travel with a
+  new version or a copy.
+- **New specs.** `createSpec` with a style and no blank gets the blank and scores from the same
+  engine (`fillNew`), its glue flap from the flute when the style has a glue tab, and the style's
+  route rows whose conditions its design meets.
+
 ### Stock sheets
 
 Owner (rl-erp round 21): "Is there an option at quoting to see what our stock material list
@@ -561,6 +598,15 @@ prices). This is OrderlineBOX's "Selling Prices - Global Change" done rl-erp's w
 each customer, with their prices before and after, prints from the increase, and order lines can
 be rolled back to the old price as an exception (docs/orderline-departures.md, "Price increases
 can be undone, and take effect on their date").
+
+The limits OrderlineBOX's global changes offer are kept. A supplier increase (`PCKs005`) can
+raise only some of its book's grades (`gradeIds`; adders, size adders and set-ups then stay) and
+round the new grade prices to whole currency units, nearest, up or down (`rounding`); the impact
+lists each grade's prices before and after. A customer increase (`PCKm004`) can be limited to
+one style, corrugated or non-corrugated products (the style's flag), live or pending specs
+(`specStatus`), specs with stock on hand, and specs raised before a date; a customer price list
+follows its part's spec, and with any limit a list for a part with no spec is left alone.
+Prospects can be covered only when the increase includes them (`includeProspects`).
 
 ## Working on quoting
 

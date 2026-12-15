@@ -58,6 +58,8 @@ export interface SessionUser {
   readonly permissions: ReadonlyArray<Permission>;
   /** Set while an admin previews RL One as this role. */
   readonly previewRole?: Role;
+  /** The hours a `restricted` user may use RL One. */
+  readonly accessHours?: { readonly from: string; readonly until: string };
 }
 
 /**

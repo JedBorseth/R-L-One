@@ -29,6 +29,7 @@ import { CALL_OFF_DESPATCHED } from "../sales/CallOffRepo.ts";
 import { hasSchedule, outstandingDeliveries } from "../sales/deliveries.ts";
 import { actorId } from "../shared/Actor.ts";
 import { decodeJsonRows, jsonRows } from "../shared/JsonRows.ts";
+import { VALUE_TO_SHIP } from "../shared/LineValue.ts";
 import { Sequences } from "../shared/Sequences.ts";
 import { StockLedger } from "../shared/StockLedger.ts";
 import {
@@ -48,6 +49,7 @@ const SUMMARY_COLUMNS = `
   d.call_ahead_note AS "callAheadNote",
   d.gross_weight::float8 AS "grossWeight", d.net_weight::float8 AS "netWeight",
   d.volume::float8 AS volume,
+  d.pallet_count AS "palletCount", d.pallet_groups AS "palletGroups",
   coalesce(t.qty, 0)::float8 AS "totalQuantity", coalesce(t.lines, 0)::int AS "lineCount",
   i.invoice_no AS "invoiceNo", i.status AS "invoiceStatus",
   i.total::float8 AS "invoiceTotal", d.created_at AS "createdAt", d.blind,
@@ -73,7 +75,7 @@ const LINE_SELECT = `
          coalesce(nullif(sol.description, ''), p.description) AS description,
          sol.due_on::text AS "dueOn", sol.quantity::float8 AS "orderedQty",
          dl.quantity::float8 AS quantity,
-         dl.complete_line AS "completeLine",
+         dl.complete_line AS "completeLine", sol.disposable_pallets AS "disposablePallets",
          CASE WHEN co.id IS NULL THEN NULL
               ELSE json_build_object('id', co.id, 'seq', co.seq, 'dueOn', co.due_on::text,
                                      'reference', co.reference)
@@ -82,7 +84,8 @@ const LINE_SELECT = `
                                                      'quantity', dp.quantity::float8)
                                    ORDER BY dp.pallet_id)
                    FROM despatch_pallets dp WHERE dp.despatch_line_id = dl.id),
-                  '[]'::json) AS pallets
+                  '[]'::json) AS pallets,
+         dl.pallet_count AS "palletCount"
   FROM despatch_lines dl
   JOIN sales_order_lines sol ON sol.id = dl.sales_order_line_id
   JOIN sales_orders so ON so.order_no = sol.order_no
@@ -157,6 +160,8 @@ const OrderLineRow = Schema.Struct({
   status: Schema.String,
   worksOrderNo: Schema.NullOr(Schema.Int),
   deliveryAddressId: Schema.NullOr(Schema.Int),
+  /** Exact Qty?: no over/under allowance. */
+  exactQty: Schema.Boolean,
 });
 type OrderLineRow = typeof OrderLineRow.Type;
 const decodeOrderLines = Schema.decodeUnknownEffect(Schema.Array(OrderLineRow));
@@ -276,9 +281,17 @@ export class DespatchService extends Context.Service<
           ...(input.customerCode === undefined
             ? []
             : [sql`so.customer_code = ${input.customerCode}`]),
+          ...(input.dueFrom === undefined
+            ? []
+            : [sql`coalesce(d.due_on, sol.due_on) >= ${input.dueFrom}::date`]),
           ...(input.dueTo === undefined
             ? []
             : [sql`coalesce(d.due_on, sol.due_on) <= ${input.dueTo}::date`]),
+          ...(input.deliveryAddressId === undefined
+            ? []
+            : input.deliveryAddressId === null
+              ? [sql`so.delivery_address_id IS NULL`]
+              : [sql`so.delivery_address_id = ${input.deliveryAddressId}`]),
         ];
         const stockFilter =
           input.includeWithoutStock === true
@@ -296,6 +309,7 @@ export class DespatchService extends Context.Service<
                    coalesce(d.due_on, sol.due_on)::text AS "dueOn",
                    sol.quantity::float8 AS quantity,
                    sol.despatched_qty::float8 AS "despatchedQty",
+                   sol.exact_qty AS "exactQty",
                    coalesce(d.quantity, 0)::float8 AS outstanding,
                    wo.wo_no AS "worksOrderNo",
                    coalesce((SELECT sum(pa.quantity) FROM pallets pa
@@ -308,11 +322,21 @@ export class DespatchService extends Context.Service<
                    da.city AS "deliveryAddressCity",
                    d.call_off_id AS "callOffId", d.seq AS "callOffSeq",
                    d.reference AS "callOffReference",
-                   (d.call_off_id IS NULL AND ${sql.literal(hasSchedule("sol"))}) AS unscheduled
+                   (d.call_off_id IS NULL AND ${sql.literal(hasSchedule("sol"))}) AS unscheduled,
+                   coalesce(da.postcode, c.postcode, '') AS postcode,
+                   coalesce(v.customer_ref, '') AS "customerRef",
+                   CASE WHEN coalesce(v.pallet_qty, 0) > 0
+                        THEN ceil(coalesce(d.quantity, 0) / v.pallet_qty)::int
+                   END AS "palletsRequired",
+                   ${sql.literal(VALUE_TO_SHIP("coalesce(d.quantity, 0)", "sol"))}::float8
+                     AS "outstandingValue",
+                   (SELECT count(*) FROM sales_order_notes n
+                    WHERE n.order_no = so.order_no)::int AS "orderNoteCount"
             FROM sales_order_lines sol
             JOIN sales_orders so ON so.order_no = sol.order_no
             JOIN customers c ON c.code = so.customer_code
             JOIN parts p ON p.id = sol.part_id
+            LEFT JOIN spec_versions v ON v.id = p.spec_version_id
             LEFT JOIN delivery_addresses da ON da.id = so.delivery_address_id
             LEFT JOIN works_orders wo ON wo.sales_order_line_id = sol.id
             LEFT JOIN LATERAL (${sql.literal(outstandingDeliveries("sol"))}) d ON true
@@ -329,8 +353,12 @@ export class DespatchService extends Context.Service<
             lines.map(
               (line): DespatchableLine => ({
                 ...line,
-                maxQuantity: maxQuantityFor(line.quantity, line.despatchedQty, pct),
-                overUnderPct: pct,
+                maxQuantity: maxQuantityFor(
+                  line.quantity,
+                  line.despatchedQty,
+                  line.exactQty ? 0 : pct,
+                ),
+                overUnderPct: line.exactQty ? 0 : pct,
               }),
             ),
           ),
@@ -633,6 +661,28 @@ export class DespatchService extends Context.Service<
         yield* invoices.refreshTotals(invoiceId);
       });
 
+      /**
+       * A BOL number keyed by hand: unused, and below the next number the series gives, so the
+       * series never runs into it.
+       */
+      const manualNumber = Effect.fn("DespatchService.manualNumber")(function* (no: number) {
+        const [taken] = yield* sql`
+          SELECT despatch_no AS "despatchNo" FROM despatch_notes WHERE despatch_no = ${no}
+        `.pipe(Effect.flatMap(decodeNos), Effect.orDie);
+        if (taken) {
+          return yield* new ValidationFailed({ message: `BOL ${no} is already used` });
+        }
+        const [series] = yield* sql`
+          SELECT next_value AS "despatchNo" FROM number_sequences WHERE name = 'bol'
+        `.pipe(Effect.flatMap(decodeNos), Effect.orDie);
+        if (series && no >= series.despatchNo) {
+          return yield* new ValidationFailed({
+            message: `BOL numbers from ${series.despatchNo} on are given automatically: key a lower number or leave it blank`,
+          });
+        }
+        return no;
+      });
+
       const create = Effect.fn("DespatchService.create")(
         function* (input: CreateDespatchPayload) {
           const despatchNo = yield* sql.withTransaction(
@@ -684,7 +734,7 @@ export class DespatchService extends Context.Service<
                        sol.price::float8 AS price, sol.price_unit_code AS "priceUnitCode",
                        sol.cost_price::float8 AS "costPrice", sol.status,
                        wo.wo_no AS "worksOrderNo",
-                       so.delivery_address_id AS "deliveryAddressId"
+                       so.delivery_address_id AS "deliveryAddressId", sol.exact_qty AS "exactQty"
                 FROM sales_order_lines sol
                 JOIN sales_orders so ON so.order_no = sol.order_no
                 JOIN parts p ON p.id = sol.part_id
@@ -698,7 +748,16 @@ export class DespatchService extends Context.Service<
               // One despatch goes to one place: every line's order must deliver to the same
               // address (or all to the account's own), and the note and its invoice go there.
               const lineAddresses = [...new Set(orderLines.map((l) => l.deliveryAddressId))];
-              if (lineAddresses.length > 1) {
+              const lineAddress = lineAddresses[0] ?? null;
+              // Moving the orders to the despatch's address: whatever they delivered to before.
+              const moving =
+                input.moveOrdersToAddress === true && input.deliveryAddressId !== undefined;
+              if (input.moveOrdersToAddress === true && input.deliveryAddressId === undefined) {
+                return yield* new ValidationFailed({
+                  message: "Name the delivery address to move the orders to",
+                });
+              }
+              if (lineAddresses.length > 1 && !moving) {
                 const [a, b] = lineAddresses.map(
                   (address) => orderLines.find((l) => l.deliveryAddressId === address)!,
                 );
@@ -706,8 +765,8 @@ export class DespatchService extends Context.Service<
                   message: `Order lines ${a!.orderNo}/${a!.lineNo} and ${b!.orderNo}/${b!.lineNo} go to different delivery addresses: despatch them separately`,
                 });
               }
-              const lineAddress = lineAddresses[0] ?? null;
               if (
+                !moving &&
                 input.deliveryAddressId !== undefined &&
                 lineAddress !== null &&
                 input.deliveryAddressId !== lineAddress
@@ -808,8 +867,10 @@ export class DespatchService extends Context.Service<
                     message: `Order line ${request.salesOrderLineId} is not an open order line of ${customer.code}`,
                   });
                 }
-                // A line may ship over its order quantity by the over/under %, no further.
-                const allowed = maxQuantityFor(line.quantity, line.despatchedQty, pct);
+                // A line may ship over its order quantity by the over/under %, no further; an
+                // exact-quantity line not at all.
+                const linePct = line.exactQty ? 0 : pct;
+                const allowed = maxQuantityFor(line.quantity, line.despatchedQty, linePct);
                 if (cents(request.quantity) > cents(allowed)) {
                   return yield* new OverShipment({
                     orderNo: line.orderNo,
@@ -817,12 +878,51 @@ export class DespatchService extends Context.Service<
                     requested: request.quantity,
                     allowed,
                     orderedQty: line.quantity,
-                    overUnderPct: pct,
+                    overUnderPct: linePct,
                   });
                 }
               }
 
-              const despatchNo = yield* sequences.next("bol");
+              // The pallets: groups of one size must add up to what ships, and to the count.
+              const totalCents = input.lines.reduce((sum, l) => sum + cents(l.quantity), 0);
+              const groups = input.palletGroups ?? [];
+              const groupPallets = groups.reduce((sum, g) => sum + g.pallets, 0);
+              if (groups.length > 0) {
+                const grouped = groups.reduce((sum, g) => sum + g.pallets * cents(g.quantity), 0);
+                if (grouped !== totalCents) {
+                  return yield* new ValidationFailed({
+                    message: `The pallet groups hold ${grouped / 100}, not the ${totalCents / 100} despatched`,
+                  });
+                }
+                if (input.palletCount !== undefined && input.palletCount !== groupPallets) {
+                  return yield* new ValidationFailed({
+                    message: `The pallet groups make ${groupPallets} pallets, not ${input.palletCount}`,
+                  });
+                }
+              }
+              const linePallets = input.lines.flatMap((l) =>
+                l.palletCount === undefined ? [] : [l.palletCount],
+              );
+              const palletCount =
+                input.palletCount ??
+                (groups.length > 0
+                  ? groupPallets
+                  : linePallets.length > 0
+                    ? linePallets.reduce((sum, n) => sum + n, 0)
+                    : null);
+
+              const despatchNo =
+                input.despatchNo === undefined
+                  ? yield* sequences.next("bol")
+                  : yield* manualNumber(input.despatchNo);
+              if (moving) {
+                const orderNos = [...new Set(orderLines.map((l) => l.orderNo))];
+                yield* sql`
+                  UPDATE sales_orders SET delivery_address_id = ${deliveryAddressId},
+                                          updated_at = now()
+                  WHERE order_no IN ${sql.in(orderNos)}
+                `.pipe(Effect.orDie);
+              }
               const createdBy = yield* actorId;
               const terms: DeliveryTerms = {
                 deliveryMethod: input.deliveryMethod ?? customer.deliveryMethod,
@@ -836,14 +936,16 @@ export class DespatchService extends Context.Service<
                                             despatch_date, narrative, haulier, idempotency_key,
                                             created_by, blind, gross_weight, net_weight, volume,
                                             delivery_method, delivery_window, freight_terms,
-                                            call_ahead, call_ahead_note)
+                                            call_ahead, call_ahead_note, pallet_count,
+                                            pallet_groups)
                 VALUES (${despatchNo}, ${customer.code}, ${deliveryAddressId},
                         coalesce(${input.despatchDate ?? null}::date, current_date),
                         ${input.narrative ?? ""}, ${input.haulier ?? ""},
                         ${input.idempotencyKey ?? null}, ${createdBy}, ${input.blind ?? false},
                         ${input.grossWeight ?? null}, ${input.netWeight ?? null},
                         ${input.volume ?? null}, ${terms.deliveryMethod}, ${terms.deliveryWindow},
-                        ${terms.freightTerms}, ${terms.callAhead}, ${terms.callAheadNote})
+                        ${terms.freightTerms}, ${terms.callAhead}, ${terms.callAheadNote},
+                        ${palletCount}, ${JSON.stringify(groups)}::jsonb)
                 RETURNING despatch_no AS "despatchNo", status, despatch_date::text AS "despatchDate"
               `.pipe(Effect.flatMap(decodeHeads), Effect.orDie);
 
@@ -856,9 +958,9 @@ export class DespatchService extends Context.Service<
                 const callOff = callOffFor.get(line.id) ?? null;
                 const [despatchLine] = yield* sql`
                   INSERT INTO despatch_lines (despatch_no, sales_order_line_id, part_id, quantity,
-                                              complete_line, call_off_id)
+                                              complete_line, call_off_id, pallet_count)
                   VALUES (${despatchNo}, ${line.id}, ${line.partId}, ${request.quantity}, ${closes},
-                          ${callOff?.id ?? null})
+                          ${callOff?.id ?? null}, ${request.palletCount ?? null})
                   RETURNING id
                 `.pipe(
                   Effect.flatMap(

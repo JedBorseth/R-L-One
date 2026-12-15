@@ -7,10 +7,13 @@ export const specsKey = "specs";
 
 export const SPEC_PAGE_LIMIT = 500;
 
-export const specsQuery = (archived: boolean) =>
+/** The catalogue; `stockedOnly` keeps specs with finished stock on hand. */
+export const specsQuery = (archived: boolean, stockedOnly = false) =>
   RlOneClient.query(
     "listSpecs",
-    { archived, limit: SPEC_PAGE_LIMIT },
+    stockedOnly
+      ? { archived, stockedOnly, limit: SPEC_PAGE_LIMIT }
+      : { archived, limit: SPEC_PAGE_LIMIT },
     { reactivityKeys: [specsKey] },
   );
 
@@ -35,6 +38,14 @@ export const specSummaryQuery = (specNo: string, archived: boolean) =>
     { reactivityKeys: [specsKey] },
   );
 
+/** The unapproved items a member of staff created: "My unapproved specs" on My CRM. */
+export const unapprovedSpecsCreatedByQuery = (email: string) =>
+  RlOneClient.query(
+    "listSpecs",
+    { createdBy: email, status: "unapproved", limit: 200 },
+    { reactivityKeys: [specsKey] },
+  );
+
 /** Sample lists refetch on this key after a request is made or answered. */
 export const specSamplesKey = "spec-samples";
 
@@ -55,6 +66,7 @@ export const specSearchQuery = (search: string) =>
   });
 
 export const createSpecSampleMutation = RlOneClient.mutation("createSpecSample");
+export const updateSpecSampleMutation = RlOneClient.mutation("updateSpecSample");
 export const replySpecSampleMutation = RlOneClient.mutation("replySpecSample");
 
 /** A spec's history: copies, moves, archiving and restoring. */
@@ -86,3 +98,18 @@ export const setSpecChargesMutation = RlOneClient.mutation("setSpecCharges");
 
 /** Pallet types, for a spec's packing. */
 export const palletTypesAtom = RlOneClient.query("listReferenceCodes", { kind: "pallet_type" });
+
+/** A spec version's costing inputs (saved, or worked out from its design when `fresh`). */
+export const specCostingQuery = (specNo: string, versionNo: number, fresh = false) =>
+  RlOneClient.query(
+    "getSpecCosting",
+    { specNo, versionNo, ...(fresh ? { fresh } : {}) },
+    { reactivityKeys: [specsKey] },
+  );
+export const costSpecMutation = RlOneClient.mutation("costSpec");
+
+/** Classifications (Setup > Codes), for a spec's classification. */
+export const classificationsAtom = RlOneClient.query("listReferenceCodes", {
+  kind: "classification",
+  limit: 500,
+});

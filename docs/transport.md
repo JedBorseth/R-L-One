@@ -50,9 +50,12 @@ Setup > Transport (`/setup/transport`, `setup.view` to see, `setup.edit` to chan
 - **Trucks**: a code, a name, **floor spots** (pallets on the floor; a 48×96 sheet pallet
   takes two), the **maximum weight** in lb, the **usual driver** and notes. New trips on a
   truck start with its usual driver (the owner asked for this after walking a delivery end
-  to end in rl-erp). OrderlineBOX's vehicle also has a registration, height, gross weight,
-  tail lift and rear loading; RL One leaves them out until trips are checked against
-  delivery restrictions.
+  to end in rl-erp). Like OrderlineBOX's vehicles (PCKm026), a truck also keeps its
+  **registration**, **vehicle type**, **height** (ft), **maximum gross weight** (lb), whether
+  it has a **tail lift**, **rear loading** and is a **short vehicle**, and its **pallet
+  configuration**: the standard pallet's length, width and height (inches) and how many
+  **high** its pallets stack. A truck takes floor spots × stack pallets; the load check and
+  Plan the day count that.
 - **Drivers**: a code, a name, a mobile and the **work email** they sign in with, so driver
   mode can show them their own trips. An email belongs to one driver.
 - **Trip settings**: where the plant is, when the first trip leaves (07:30), average speed
@@ -95,6 +98,28 @@ Anyone with `despatch.view` sees it; `despatch.edit` builds trips.
   plant. A trip with no stops can't leave, and only a planned trip can be deleted.
 - **Call ahead.** A stop whose despatch says to call ahead has a tick for when the customer
   was rung.
+- **Delivery restrictions.** Each stop and planned line carries its ship-to's restrictions
+  (the delivery address's, else the account's). The trip warns when its truck doesn't meet a
+  site that needs a **tail lift** or a **short vehicle**. A 40 ft trailer, pallet truck or
+  24-hour booking shows on the stop for the office to arrange, but is not checked.
+- **Planned order lines.** An open order line can be planned onto a planned trip before it
+  ships (from the delivery schedule, as OrderlineBOX's PCKm028s does), with the whole of what
+  it still owes. It counts in the trip's load (its quantity over the spec's pallet quantity,
+  at least one pallet), shows under the stops, and is on the pick list with the pallets to
+  pick. It leaves the trip once it is despatched in full; its BOL then waits for a trip, marked
+  "Planned for RT-…", to go on as a stop. Deleting the trip or marking it done puts lines that
+  didn't ship back to unplanned (OrderlineBOX's Complete). A line on a trip that has left
+  stays there.
+- **Documents.** Each trip prints a **pick list**, its goods in loading order (the last drop
+  first) with the pallets each BOL line was despatched from and where they are, then the
+  planned lines with the pallets to pick (the job's first, then free stock, oldest first),
+  and a **drop list**, the stops in driving order with estimated arrival, address, window,
+  call-ahead and restrictions, PO and BOL, pallets, weight and a column for who received it.
+  Each fits one letter page (`/trips/<trip>/print?doc=pick|drop`, `getTripSheet`).
+
+**All trips** (`/trips/list`, `listTrips`) lists trips across days, as OrderlineBOX's trips
+summary does: outstanding (planned or out) by default, or any status, by truck and driver,
+with each trip's pallets against the truck's, drops and weight.
 
 **Plan the day** packs the day's waiting despatches and those on planned trips into the
 fewest trips, the way rl-erp's planner does (`packages/domain/src/TripPlanner.ts`):
@@ -118,7 +143,34 @@ The dialog shows the plan first, and which trucks run (all active ones unless so
 out). Using it replaces the day's planned trips; trips already out or done stay.
 
 Code: `packages/domain/src/Trip.ts` (contract), `TripPlanner.ts` (clock and planner),
-`apps/server/src/transport/TripService.ts`, `apps/web/src/routes/_staff/trips/index.tsx`.
+`apps/server/src/transport/TripService.ts`, `apps/web/src/routes/_staff/trips/index.tsx`,
+`list.tsx` and `$tripNo.print.tsx`, migration `20261230100000_transport_planning.sql`.
+
+## Delivery schedule
+
+Despatch and invoicing > Delivery schedule (`/trips/schedule`, `deliverySchedule`) is
+OrderlineBOX's Delivery Schedule (PCKe014): open order lines due between two dates, a row per
+delivery still owed (a call-off line has one per instalment). Each row shows the customer,
+where it goes (name, town, post code and zone: the delivery address's, else the account's),
+the customer PO, the item, the quantity, the pallets it should take, the job's and the free
+stock (red when they don't cover the line), where the job is (its last machine with goods
+booked), late and board flags, and the trip it is planned on. It filters by planned or
+unplanned and by sufficient or insufficient stock, sorts by due date, customer, zone or trip,
+prints landscape and downloads as CSV. Staff who build trips (`despatch.edit`) plan a line
+onto a planned trip from its row.
+
+A line is **late** when its day has passed, or when stock doesn't cover it and its job's last
+step is planned after the due date. The board flag is the board status's (to order, on
+order, late).
+
+**By day** (`/trips/by-day`, `deliveryScheduleByDay`) is OrderlineBOX's Delivery Schedule By
+Day (PCKe016): ten of the plant's working days from a date (a day works when the plant
+calendar, else the company's week, gives it hours), a table a day with the order, customer,
+zone, quantity and the late and board flags; a line stock covers is shaded. A line due on a
+day the plant is shut shows on the working day before.
+
+Code: `packages/domain/src/DeliverySchedule.ts`, `apps/server/src/transport/ScheduleRepo.ts`,
+`apps/web/src/components/trips/schedule.tsx`.
 
 ## Driver mode
 
@@ -161,10 +213,13 @@ Code: `packages/domain/src/DriverMode.ts` (contract), `apps/server/src/transport
 These go to the owner. RL One uses the default shown until they answer.
 
 - **When trips are built.** RL One makes the despatch (stock off, invoice raised) when goods
-  are loaded, so a trip is built from despatches already made. rl-erp plans packing slips
-  before they ship.
-- **Floor spots.** RL One has no pallet footprint, so each pallet counts as one floor spot,
-  and a stop's count can be changed by hand (a 48×96 sheet pallet takes two).
+  are loaded, so a trip's stops are despatches already made; order lines can be planned onto
+  a trip beforehand, but the trip does not raise their despatches and invoices
+  (OrderlineBOX's despatch by trip, PCKt009). rl-erp plans packing slips before they ship.
+- **Floor spots.** RL One has no pallet footprint, so each pallet counts as one pallet space
+  (a truck has floor spots × stack of them), and a stop's count can be changed by hand (a
+  48×96 sheet pallet takes two). A planned line's pallets come from the spec's pallet
+  quantity.
 - **Emailing the signed bill of lading.** rl-erp planned to email it to the customer but never
   sent it. Default: RL One keeps it on the despatch only.
 - **A shared phone per truck.** Driver mode assumes each driver has their own account and

@@ -1,0 +1,69 @@
+import * as Schema from "effect/Schema";
+import { IsoDate } from "./Common.ts";
+
+/**
+ * Where a job's board is, from its POs, goods in and issues:
+ *
+ * - `not_needed`: its spec names no board (bought in, labour only), it is a kit job made from
+ *   its components, or it came over from OrderlineBOX;
+ * - `issued`: board has gone to the job;
+ * - `received`: board is in and held for the job, none issued yet;
+ * - `ordered` / `late`: on a PO not yet in, due on or after / before today;
+ * - `from_stock`: cut from a stock sheet, none issued yet;
+ * - `to_order`: none ordered, held or issued.
+ */
+export const JobBoardState = Schema.Literals([
+  "not_needed",
+  "to_order",
+  "from_stock",
+  "ordered",
+  "late",
+  "received",
+  "issued",
+]);
+export type JobBoardState = typeof JobBoardState.Type;
+
+/**
+ * The board a job runs on and where it is, for the planning rows, the Production Plan and the
+ * machines' work-to lists (OrderlineBOX PCKe026, PCKe012, PCKt037). The outer board only; a
+ * laminated box's inner sleeve is on the job sheet.
+ *
+ * It says where the board is and reserves nothing (reserving board for a job waits on the
+ * owner): free stock board shows as free, so the same sheets can show against several jobs.
+ */
+export class JobBoard extends Schema.Class<JobBoard>("JobBoard")({
+  state: JobBoardState,
+  /** `stock`: cut from a stocked board sheet; `mill`: a grade bought for the job. */
+  source: Schema.Literals(["stock", "mill"]),
+  /** The grade, e.g. "ECT 32"; empty when the material names none. */
+  grade: Schema.String,
+  fluteCode: Schema.NullOr(Schema.String),
+  /** The stock board part, for a stock sheet. */
+  partNo: Schema.NullOr(Schema.String),
+  /** The supplier of the earliest open board PO, else the spec's board supplier. */
+  supplierCode: Schema.NullOr(Schema.String),
+  supplierName: Schema.NullOr(Schema.String),
+  /** The open board PO due first, for the job or its order line. */
+  poNo: Schema.NullOr(Schema.Int),
+  /** When the board still on order is due; null when none is on order. */
+  dueOn: Schema.NullOr(IsoDate),
+  /** Sheets the quantity needs: quantity x pieces per box / number up, rounded up, no overs. */
+  sheetsRequired: Schema.Int,
+  onOrderQty: Schema.Number,
+  /** Sheets on pallets held for the job. */
+  heldQty: Schema.Number,
+  /** Sheets issued to the job, net of returns. */
+  issuedQty: Schema.Number,
+  /** Free stock of the stock board part (held for no job); 0 for a mill board. */
+  stockQty: Schema.Number,
+  /**
+   * Where the board is: the locations of the pallets held for the job, else, for a stock
+   * sheet, of the stock board part's free pallets, most sheets first.
+   */
+  locations: Schema.Array(Schema.String),
+  /**
+   * The board the job still needs is here: issued, held for it, or in free stock of its
+   * stock sheet. False is OrderlineBOX's "board short" (red cross). True when none is needed.
+   */
+  inStock: Schema.Boolean,
+}) {}

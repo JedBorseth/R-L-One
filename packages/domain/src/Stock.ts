@@ -12,12 +12,13 @@ import {
   NotFound,
   Paging,
   Positive,
+  PositiveInt,
   RowId,
   Sixteenths,
   UnknownReference,
   ValidationFailed,
 } from "./Common.ts";
-import { minimumStockModes, stockMovementTypes, stockPartKinds } from "./literals.ts";
+import { minimumStockModes, stockClasses, stockMovementTypes, stockPartKinds } from "./literals.ts";
 
 /**
  * Stock: parts (finished spec parts, board sheets, other stocked items), the pallets that
@@ -34,6 +35,29 @@ export type StockPartKind = typeof StockPartKind.Type;
 
 export const StockMovementType = Schema.Literals(stockMovementTypes);
 export type StockMovementType = typeof StockMovementType.Type;
+
+/** `finished` = finished spec parts; `material` = board, rolls and other bought-in parts. */
+export const StockClass = Schema.Literals(stockClasses);
+export type StockClass = typeof StockClass.Type;
+
+/**
+ * Board, rolls and other bought-in parts are shared stock: any job may use them, so adjusting
+ * them needs an explicit confirmation (`confirmSharedStock`). Finished parts belong to one
+ * customer's spec.
+ */
+export const isSharedStock = (kind: StockPartKind) => kind !== "finished";
+
+/**
+ * A part number range, as OrderlineBOX's reports take it: from this part number, to this one
+ * (both inclusive, case ignored; `partTo` also takes every part number that starts with it).
+ */
+export const PartRangeFields = {
+  partFrom: Schema.optionalKey(Schema.String),
+  partTo: Schema.optionalKey(Schema.String),
+};
+
+/** Only finished parts whose spec is in this box style (style number, e.g. "0201"). */
+export const StyleField = { styleNo: Schema.optionalKey(Schema.String) };
 
 const stockPartFields = {
   id: RowId,
@@ -79,7 +103,12 @@ export class StockPallet extends Schema.Class<StockPallet>("StockPallet")({
   id: RowId,
   partId: RowId,
   partNo: Schema.String,
+  /** The part's description (a finished part's spec description when it has none). */
+  partDescription: Schema.String,
+  partKind: StockPartKind,
   locationCode: Schema.String,
+  /** Set when the pallet was put in a warehouse other than the default (a transfer). */
+  warehouseCode: Schema.NullOr(Schema.String),
   palletTypeCode: Schema.NullOr(Schema.String),
   reference: Schema.String,
   quantity: Schema.Number,
@@ -157,7 +186,51 @@ export class MinimumStockLine extends Schema.Class<MinimumStockLine>("MinimumSto
   required: Schema.Number,
   /** `minStock` less the figure the mode compares (free + on order by default); may be <= 0. */
   shortfall: Schema.Number,
+  /**
+   * Time to re-order: the figure the mode compares is below the minimum, or at or below the
+   * re-order level when the part has one.
+   */
+  toReorder: Schema.Boolean,
 }) {}
+
+/** One part's stock at one location (Location Stock, `PCKp046`). */
+export class LocationStockLine extends Schema.Class<LocationStockLine>("LocationStockLine")({
+  partId: RowId,
+  partNo: Schema.String,
+  kind: StockPartKind,
+  description: Schema.String,
+  customerCode: Schema.NullOr(Schema.String),
+  unitCode: Schema.String,
+  locationCode: Schema.String,
+  /** Open pallets of the part at the location. */
+  pallets: Schema.Int,
+  physical: Schema.Number,
+  /** On pallets allocated to a job. */
+  allocated: Schema.Number,
+  free: Schema.Number,
+}) {}
+
+/** A pallet row of Adjust Pallet Stock and its new quantity (0 empties it). */
+export const PalletQuantityChange = Schema.Struct({
+  palletId: RowId,
+  quantity: NonNegative,
+});
+export type PalletQuantityChange = typeof PalletQuantityChange.Type;
+
+/** New pallets to add: `pallets` of `quantity` each. */
+export const NewPalletsInput = Schema.Struct({
+  pallets: PositiveInt.pipe(Schema.check(Schema.isLessThanOrEqualTo(100))),
+  quantity: Positive,
+  /** Cost per unit; defaults to the part's sheet cost. */
+  unitCost: Schema.optionalKey(NonNegative),
+  locationCode: Schema.optionalKey(Code),
+  palletTypeCode: Schema.optionalKey(Code),
+  /** The pallets' reference; defaults to "Adjustment". */
+  reference: Schema.optionalKey(Schema.String),
+  /** Allocate the new pallets to this open job. */
+  worksOrderNo: Schema.optionalKey(Schema.Int),
+});
+export type NewPalletsInput = typeof NewPalletsInput.Type;
 
 export class StockTransferResult extends Schema.Class<StockTransferResult>("StockTransferResult")({
   from: StockPallet,
@@ -176,6 +249,8 @@ export class StockRpcs extends RpcGroup.make(
       includeInactive: Schema.optionalKey(Schema.Boolean),
       /** Only parts with physical stock. */
       inStockOnly: Schema.optionalKey(Schema.Boolean),
+      /** Only stock-board sizes, leaving out board bought for one job. */
+      stockBoardOnly: Schema.optionalKey(Schema.Boolean),
       ...Paging,
     },
     success: Schema.Array(StockPart),
@@ -233,6 +308,8 @@ export class StockRpcs extends RpcGroup.make(
       partId: Schema.optionalKey(RowId),
       worksOrderNo: Schema.optionalKey(Schema.Int),
       locationCode: Schema.optionalKey(Code),
+      /** Only finished stock, or only material stock. */
+      stockClass: Schema.optionalKey(StockClass),
       /** Only pallets not allocated to a job. */
       freeOnly: Schema.optionalKey(Schema.Boolean),
       /**
@@ -259,9 +336,45 @@ export class StockRpcs extends RpcGroup.make(
       reasonText: Schema.String,
       locationCode: Schema.optionalKey(Code),
       palletTypeCode: Schema.optionalKey(Code),
+      /** Reference of a new pallet; defaults to "Adjustment". */
+      reference: Schema.optionalKey(Schema.String),
+      /** Allocate a new pallet to this open job. */
+      worksOrderNo: Schema.optionalKey(Schema.Int),
+      /** Required to adjust shared stock (board, rolls, other bought-in parts). */
+      confirmSharedStock: Schema.optionalKey(Schema.Boolean),
     },
     success: StockPallet,
-    error: Schema.Union([NotFound, UnknownReference, ValidationFailed, InsufficientStock]),
+    error: Schema.Union([
+      NotFound,
+      UnknownReference,
+      ValidationFailed,
+      InsufficientStock,
+      InvalidState,
+    ]),
+  }),
+  /**
+   * Adjust Pallet Stock (`PCKt010`): set new quantities on several of a part's pallets and add
+   * new pallets, with one reason, all or nothing. Returns the part with its open pallets.
+   */
+  Rpc.make("adjustPalletStock", {
+    payload: {
+      partId: RowId,
+      /** Pallets whose quantity changes; a pallet given its current quantity is left alone. */
+      pallets: Schema.Array(PalletQuantityChange),
+      add: Schema.optionalKey(NewPalletsInput),
+      reasonCode: Schema.optionalKey(Code),
+      reasonText: Schema.String,
+      /** Required to adjust shared stock (board, rolls, other bought-in parts). */
+      confirmSharedStock: Schema.optionalKey(Schema.Boolean),
+    },
+    success: StockPartDetail,
+    error: Schema.Union([
+      NotFound,
+      UnknownReference,
+      ValidationFailed,
+      InsufficientStock,
+      InvalidState,
+    ]),
   }),
   Rpc.make("transferStock", {
     payload: {
@@ -270,9 +383,19 @@ export class StockRpcs extends RpcGroup.make(
       toPartId: RowId,
       /** Reference of the new pallet. */
       reference: Schema.optionalKey(Schema.String),
+      /** Where the new pallet goes; defaults to the source pallet's location. */
+      locationCode: Schema.optionalKey(Code),
+      /** The new pallet's warehouse; defaults to the source pallet's. */
+      warehouseCode: Schema.optionalKey(Code),
     },
     success: StockTransferResult,
-    error: Schema.Union([NotFound, InvalidState, ValidationFailed, InsufficientStock]),
+    error: Schema.Union([
+      NotFound,
+      InvalidState,
+      ValidationFailed,
+      InsufficientStock,
+      UnknownReference,
+    ]),
   }),
   Rpc.make("allocatePallet", {
     payload: {
@@ -309,7 +432,22 @@ export class StockRpcs extends RpcGroup.make(
       /** Defaults to `available`. */
       mode: Schema.optionalKey(MinimumStockMode),
       customerCode: Schema.optionalKey(Schema.String),
+      ...PartRangeFields,
+      ...StyleField,
     },
     success: Schema.Array(MinimumStockLine),
+  }),
+  /** Location Stock (`PCKp046`): each part's stock summed per location. */
+  Rpc.make("locationStock", {
+    payload: {
+      stockClass: Schema.optionalKey(StockClass),
+      locationCode: Schema.optionalKey(Code),
+      partId: Schema.optionalKey(RowId),
+      customerCode: Schema.optionalKey(Schema.String),
+      /** Part number or description contains. */
+      search: Schema.optionalKey(Schema.String),
+      ...Paging,
+    },
+    success: Schema.Array(LocationStockLine),
   }),
 ).middleware(Authentication) {}

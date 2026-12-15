@@ -1,0 +1,148 @@
+import {
+  NotFound,
+  type SetStaffPreferencesInput,
+  StaffPreferences,
+  UnknownReference,
+  ValidationFailed,
+} from "@rl-one/domain";
+import * as Context from "effect/Context";
+import * as Effect from "effect/Effect";
+import * as Layer from "effect/Layer";
+import * as Schema from "effect/Schema";
+import * as SqlClient from "effect/sql/SqlClient";
+
+const PreferenceRow = Schema.Struct({
+  defaultLocationCode: Schema.NullOr(Schema.String),
+  salesCoordinatorCode: Schema.NullOr(Schema.String),
+  printImmediately: Schema.Boolean,
+  accessFrom: Schema.NullOr(Schema.String),
+  accessUntil: Schema.NullOr(Schema.String),
+});
+const decodeRows = Schema.decodeUnknownEffect(Schema.Array(PreferenceRow));
+
+const DEFAULTS = new StaffPreferences({
+  defaultLocationCode: null,
+  salesCoordinatorCode: null,
+  printImmediately: false,
+  accessHours: null,
+});
+
+/**
+ * Per-user preferences and access hours (`staff_preferences`, OrderlineBOX `UTLm001`). The
+ * website's `/rpc` proxy reads the access hours on every call (`apps/web/src/server/access.ts`).
+ */
+export class PreferencesRepo extends Context.Service<
+  PreferencesRepo,
+  {
+    /** The user's preferences, or the defaults; NotFound when there is no such user. */
+    readonly get: (userId: string) => Effect.Effect<StaffPreferences, NotFound>;
+    /** The signed-in user's own: the defaults when none are kept. */
+    readonly mine: (userId: string) => Effect.Effect<StaffPreferences>;
+    readonly set: (
+      actorId: string,
+      input: SetStaffPreferencesInput,
+    ) => Effect.Effect<StaffPreferences, NotFound | UnknownReference | ValidationFailed>;
+  }
+>()("rl-one/PreferencesRepo") {
+  static readonly layer = Layer.effect(
+    PreferencesRepo,
+    Effect.gen(function* () {
+      const sql = yield* SqlClient.SqlClient;
+
+      const read = (userId: string) =>
+        sql`
+          SELECT default_location_code AS "defaultLocationCode",
+                 sales_coordinator_code AS "salesCoordinatorCode",
+                 print_immediately AS "printImmediately",
+                 to_char(access_from, 'HH24:MI') AS "accessFrom",
+                 to_char(access_until, 'HH24:MI') AS "accessUntil"
+          FROM staff_preferences WHERE user_id = ${userId}
+        `.pipe(
+          Effect.flatMap(decodeRows),
+          Effect.map(([row]) =>
+            row === undefined
+              ? DEFAULTS
+              : new StaffPreferences({
+                  defaultLocationCode: row.defaultLocationCode,
+                  salesCoordinatorCode: row.salesCoordinatorCode,
+                  printImmediately: row.printImmediately,
+                  accessHours:
+                    row.accessFrom === null || row.accessUntil === null
+                      ? null
+                      : { from: row.accessFrom, until: row.accessUntil },
+                }),
+          ),
+          Effect.orDie,
+        );
+
+      const ensureUser = (userId: string) =>
+        sql`SELECT 1 AS ok FROM auth_user WHERE id = ${userId}`.pipe(
+          Effect.orDie,
+          Effect.flatMap((rows) =>
+            rows.length === 0
+              ? Effect.fail(new NotFound({ entity: "user", key: userId }))
+              : Effect.void,
+          ),
+        );
+
+      const get = Effect.fn("PreferencesRepo.get")(function* (userId: string) {
+        yield* ensureUser(userId);
+        return yield* read(userId);
+      });
+
+      const checkCode = Effect.fn("PreferencesRepo.checkCode")(function* (
+        field: string,
+        kind: string,
+        code: string | null,
+      ) {
+        if (code === null) return;
+        const rows = yield* sql`
+          SELECT 1 AS ok FROM reference_codes WHERE kind = ${kind} AND code = ${code} AND active
+        `.pipe(Effect.orDie);
+        if (rows.length === 0) return yield* new UnknownReference({ field, value: code });
+      });
+
+      const set = Effect.fn("PreferencesRepo.set")(
+        function* (actorId: string, input: SetStaffPreferencesInput) {
+          yield* ensureUser(input.userId);
+          yield* checkCode("defaultLocationCode", "location", input.defaultLocationCode);
+          yield* checkCode("salesCoordinatorCode", "sales_coordinator", input.salesCoordinatorCode);
+          const before = yield* read(input.userId);
+          const hours = input.accessHours;
+          const sameHours =
+            (hours === null && before.accessHours === null) ||
+            (hours !== null &&
+              before.accessHours !== null &&
+              hours.from === before.accessHours.from &&
+              hours.until === before.accessHours.until);
+          if (input.userId === actorId && hours !== null && !sameHours) {
+            return yield* new ValidationFailed({
+              message: "You can't restrict your own access hours. Ask another admin.",
+            });
+          }
+          yield* sql`
+            INSERT INTO staff_preferences (user_id, default_location_code, sales_coordinator_code,
+                                           print_immediately, access_from, access_until,
+                                           updated_by)
+            VALUES (${input.userId}, ${input.defaultLocationCode}, ${input.salesCoordinatorCode},
+                    ${input.printImmediately}, ${hours?.from ?? null}::time,
+                    ${hours?.until ?? null}::time, ${actorId})
+            ON CONFLICT (user_id) DO UPDATE
+              SET default_location_code = EXCLUDED.default_location_code,
+                  sales_coordinator_code = EXCLUDED.sales_coordinator_code,
+                  print_immediately = EXCLUDED.print_immediately,
+                  access_from = EXCLUDED.access_from,
+                  access_until = EXCLUDED.access_until,
+                  updated_by = EXCLUDED.updated_by,
+                  updated_at = now()
+          `.pipe(Effect.orDie);
+          return yield* read(input.userId);
+        },
+        sql.withTransaction,
+        Effect.catchTag("SqlError", Effect.die),
+      );
+
+      return PreferencesRepo.of({ get, mine: read, set });
+    }),
+  );
+}

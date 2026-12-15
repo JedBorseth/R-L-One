@@ -119,6 +119,28 @@ layer(testLayer(PriceBookHandlers))("price book RPCs", (it) => {
     }),
   );
 
+  it.effect("keeps each grade's sheet limits, and books without them stay as they were", () =>
+    Effect.gen(function* () {
+      const rpc = yield* client;
+      const code = zz("PB");
+      const plain = yield* rpc.upsertPriceBook(book(code));
+      expect(plain.body.grades[0]?.limits).toBeUndefined();
+      const limits = { minDeckle: 20, minChop: 30.5, maxScores: 4, minScoreGap: 1.25 };
+      const limited = body();
+      const saved = yield* rpc.upsertPriceBook({
+        ...book(code),
+        body: { ...limited, grades: limited.grades.map((g) => ({ ...g, limits })) },
+        reason: "ZZ sheet limits",
+      });
+      expect(saved.body.grades[0]?.limits).toEqual(limits);
+      const [listed] = (yield* rpc.listPriceBooks({})).filter((b) => b.code === code);
+      expect(listed?.body.grades[0]?.limits).toEqual(limits);
+      const [previous] = yield* rpc.listPriceBookHistory({ code });
+      expect(previous?.reason).toBe("ZZ sheet limits");
+      expect(previous?.body.grades[0]?.limits).toBeUndefined();
+    }),
+  );
+
   it.effect("restores a version, keeping the current one in the history", () =>
     Effect.gen(function* () {
       const rpc = yield* client;

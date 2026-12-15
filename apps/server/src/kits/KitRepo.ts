@@ -25,7 +25,13 @@ import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 import { completeJob } from "../production/jobCompletion.ts";
 import { COSTED_BREAKS } from "../production/KitJobs.ts";
-import { componentsFor, costEachAt, labourEach, round4 } from "../production/kitCosting.ts";
+import {
+  boughtInEach,
+  componentsFor,
+  costEachAt,
+  labourEach,
+  round4,
+} from "../production/kitCosting.ts";
 import { freeHeldComponents } from "../production/kitLeftovers.ts";
 import {
   HELD_QTY,
@@ -246,7 +252,8 @@ export class KitRepo extends Context.Service<
                    AS "partNo",
                  (bp.id IS NOT NULL OR coalesce(cv.bought_in, false)) AS "boughtIn",
                  c.supplier_code AS "supplierCode", su.name AS "supplierName",
-                 c.unit_cost::float8 AS "unitCost",
+                 c.unit_cost::float8 AS "unitCost", c.moq::float8 AS moq,
+                 c.overs_pct::float8 AS "oversPct", c.setup_cost::float8 AS "setupCost",
                  coalesce(cv.customer_ref, '') AS "customerRef",
                  coalesce(bp.description, cv.description, '') AS description,
                  c.qty_per_kit::float8 AS "qtyPerKit", c.notes,
@@ -286,14 +293,25 @@ export class KitRepo extends Context.Service<
           const uncostedSpecNos: Array<string> = [];
           const uncostedPartNos: Array<string> = [];
           for (const row of rows) {
-            const each =
-              row.specNo === null
-                ? row.unitCost
-                : costEachAt(row.breaks, componentsFor(quantity, row.qtyPerKit));
-            if (each === null) {
-              if (row.specNo === null) uncostedPartNos.push(row.partNo);
-              else uncostedSpecNos.push(row.specNo);
+            if (row.specNo === null) {
+              // A bought-in part: its minimum, overs and set-up make the cost per break.
+              if (row.unitCost === null && !(row.setupCost ?? 0)) {
+                uncostedPartNos.push(row.partNo);
+              }
+              componentsEach += boughtInEach(
+                {
+                  unitCost: row.unitCost ?? 0,
+                  qtyPerKit: row.qtyPerKit,
+                  moq: row.moq,
+                  oversPct: row.oversPct,
+                  setupCost: row.setupCost ?? 0,
+                },
+                quantity,
+              );
+              continue;
             }
+            const each = costEachAt(row.breaks, componentsFor(quantity, row.qtyPerKit));
+            if (each === null) uncostedSpecNos.push(row.specNo);
             componentsEach += (each ?? 0) * row.qtyPerKit;
           }
           const labour = labourEach(version.route, quantity);
@@ -390,6 +408,9 @@ export class KitRepo extends Context.Service<
               component_part_id: null as number | null,
               supplier_code: null as string | null,
               unit_cost: null as number | null,
+              moq: 0,
+              overs_pct: 0,
+              setup_cost: 0,
               qty_per_kit: component.qtyPerKit,
               notes: component.notes ?? "",
             };
@@ -416,6 +437,9 @@ export class KitRepo extends Context.Service<
               }
               row.component_part_id = part.id;
               row.unit_cost = component.unitCost ?? null;
+              row.moq = component.moq ?? 0;
+              row.overs_pct = component.oversPct ?? 0;
+              row.setup_cost = component.setupCost ?? 0;
               continue;
             }
             const candidate = bySpecNo.get(component.componentSpecNo);

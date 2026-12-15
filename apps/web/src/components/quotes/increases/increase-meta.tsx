@@ -1,4 +1,10 @@
-import type { PriceIncrease, PriceIncreaseCustomer } from "@rl-one/domain";
+import type {
+  PriceIncrease,
+  PriceIncreaseCustomer,
+  PriceIncreaseProductType,
+  PriceIncreaseRounding,
+  PriceIncreaseSpecStatus,
+} from "@rl-one/domain";
 import { type ReactNode, useId } from "react";
 import { StatusBadge } from "@/components/app/page";
 import { QField } from "@/components/quotes/fields";
@@ -16,6 +22,57 @@ export const differs = (a: number, b: number) => Math.abs(a - b) > 1e-9;
 /** A customer at a % other than the default with no reason given. */
 export const needsReason = (c: PriceIncreaseCustomer, defaultPct: number) =>
   differs(c.pct, defaultPct) && c.reason.trim() === "";
+
+/** A supplier increase's rounding of the new grade prices (OrderlineBOX PCKs005). */
+export const roundingOptions: ReadonlyArray<{
+  readonly value: PriceIncreaseRounding;
+  readonly label: string;
+}> = [
+  { value: "none", label: "None" },
+  { value: "nearest", label: "To the nearest dollar" },
+  { value: "up", label: "Up to the next dollar" },
+  { value: "down", label: "Down to the dollar" },
+];
+
+export const productTypeOptions: ReadonlyArray<{
+  readonly value: PriceIncreaseProductType;
+  readonly label: string;
+}> = [
+  { value: "all", label: "All products" },
+  { value: "corrugated", label: "Corrugated only" },
+  { value: "non_corrugated", label: "Non-corrugated only" },
+];
+
+export const specStatusOptions: ReadonlyArray<{
+  readonly value: PriceIncreaseSpecStatus;
+  readonly label: string;
+}> = [
+  { value: "current", label: "Live and approved" },
+  { value: "live", label: "Live only" },
+  { value: "pending", label: "Pending only" },
+];
+
+/** The customer increase's limits in words, e.g. "Style 201 · corrugated only"; "" for none. */
+export const limitsText = (i: {
+  readonly styleNo: string | null;
+  readonly productType: PriceIncreaseProductType;
+  readonly specStatus: PriceIncreaseSpecStatus;
+  readonly stockedOnly: boolean;
+  readonly raisedBefore: string | null;
+}) =>
+  [
+    i.styleNo ? `style ${i.styleNo}` : null,
+    i.productType === "all"
+      ? null
+      : productTypeOptions.find((o) => o.value === i.productType)?.label.toLowerCase(),
+    i.specStatus === "current"
+      ? null
+      : specStatusOptions.find((o) => o.value === i.specStatus)?.label.toLowerCase(),
+    i.stockedOnly ? "with stock" : null,
+    i.raisedBefore ? `raised before ${i.raisedBefore}` : null,
+  ]
+    .filter(Boolean)
+    .join(" · ");
 
 export const kindLabel = (kind: PriceIncrease["kind"]) =>
   kind === "supplier" ? "Supplier" : "Customer";

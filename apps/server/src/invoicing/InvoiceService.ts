@@ -9,7 +9,13 @@ import type {
   ManualInvoiceLineDefaultsPayload,
   UpdatePendingInvoicePayload,
 } from "@rl-one/domain";
-import { InvalidState, NotFound, type UnknownReference, ValidationFailed } from "@rl-one/domain";
+import {
+  InsufficientStock,
+  InvalidState,
+  NotFound,
+  type UnknownReference,
+  ValidationFailed,
+} from "@rl-one/domain";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -18,7 +24,22 @@ import * as SqlClient from "effect/sql/SqlClient";
 import { OrderPricing } from "../sales/OrderPricing.ts";
 import { References } from "../shared/References.ts";
 import { Sequences } from "../shared/Sequences.ts";
+import { StockLedger } from "../shared/StockLedger.ts";
 import { type InvoiceLineInput, InvoiceStore, type LockedInvoice } from "./InvoiceStore.ts";
+
+const decodeFreePallets = Schema.decodeUnknownEffect(
+  Schema.Array(Schema.Struct({ id: Schema.Int, quantity: Schema.Number })),
+);
+const decodeLinePallets = Schema.decodeUnknownEffect(
+  Schema.Array(
+    Schema.Struct({
+      palletId: Schema.Int,
+      quantity: Schema.Number,
+      lineNo: Schema.Int,
+      partNo: Schema.String,
+    }),
+  ),
+);
 
 const CustomerRow = Schema.Struct({
   code: Schema.String,
@@ -104,10 +125,18 @@ export class InvoiceService extends Context.Service<
     ) => Effect.Effect<ManualInvoiceLineDefaults, NotFound | ValidationFailed>;
     readonly createManualInvoice: (
       input: CreateManualInvoicePayload,
-    ) => Effect.Effect<InvoiceDetail, NotFound | ValidationFailed | UnknownReference, CurrentUser>;
+    ) => Effect.Effect<
+      InvoiceDetail,
+      NotFound | ValidationFailed | UnknownReference | InsufficientStock,
+      CurrentUser
+    >;
     readonly createCreditNote: (
       input: CreateCreditNotePayload,
-    ) => Effect.Effect<InvoiceDetail, NotFound | InvalidState | ValidationFailed, CurrentUser>;
+    ) => Effect.Effect<
+      InvoiceDetail,
+      NotFound | InvalidState | ValidationFailed | UnknownReference,
+      CurrentUser
+    >;
     readonly issue: (
       invoiceNos: ReadonlyArray<number>,
       invoiceDate?: string,
@@ -119,7 +148,7 @@ export class InvoiceService extends Context.Service<
     readonly voidInvoice: (
       invoiceNo: number,
       reason: string,
-    ) => Effect.Effect<InvoiceDetail, NotFound | InvalidState>;
+    ) => Effect.Effect<InvoiceDetail, NotFound | InvalidState, CurrentUser>;
     readonly updatePending: (
       input: UpdatePendingInvoicePayload,
     ) => Effect.Effect<
@@ -136,6 +165,111 @@ export class InvoiceService extends Context.Service<
       const references = yield* References;
       const sequences = yield* Sequences;
       const pricing = yield* OrderPricing;
+      const ledger = yield* StockLedger;
+
+      const recordPallet = (invoiceLineId: number, palletId: number, quantity: number) =>
+        sql`
+          INSERT INTO invoice_line_pallets (invoice_line_id, pallet_id, quantity)
+          VALUES (${invoiceLineId}, ${palletId}, ${quantity})
+        `.pipe(Effect.asVoid, Effect.orDie);
+
+      /**
+       * A manual invoice that also despatches: issue the line's quantity from the named free
+       * pallets of its part, else from its free pallets oldest first, and record them.
+       */
+      const issueStock = Effect.fn("InvoiceService.issueStock")(function* (
+        invoiceNo: number,
+        invoiceLineId: number,
+        line: {
+          readonly lineNo: number;
+          readonly partId: number;
+          readonly partNo: string;
+          readonly quantity: number;
+          readonly pallets?: ReadonlyArray<{
+            readonly palletId: number;
+            readonly quantity: number;
+          }>;
+        },
+      ) {
+        const note = { reference: `Manual invoice ${invoiceNo}` };
+        let picks: ReadonlyArray<{ readonly palletId: number; readonly quantity: number }>;
+        if (line.pallets !== undefined) {
+          const named = line.pallets.reduce((sum, p) => sum + cents(p.quantity), 0);
+          if (named !== cents(line.quantity)) {
+            return yield* new ValidationFailed({
+              message: `Line ${line.lineNo}: the pallets add up to ${named / 100}, not the ${line.quantity} invoiced`,
+            });
+          }
+          for (const pick of line.pallets) {
+            const pallet = yield* ledger
+              .lockPallet(pick.palletId)
+              .pipe(
+                Effect.catchTag("NotFound", () =>
+                  Effect.fail(
+                    new ValidationFailed({ message: `Pallet ${pick.palletId} does not exist` }),
+                  ),
+                ),
+              );
+            if (pallet.partId !== line.partId) {
+              return yield* new ValidationFailed({
+                message: `Line ${line.lineNo}: pallet ${pallet.id} holds ${pallet.partNo}, not ${line.partNo}`,
+              });
+            }
+            if (pallet.worksOrderNo !== null) {
+              return yield* new ValidationFailed({
+                message: `Line ${line.lineNo}: pallet ${pallet.id} is allocated to job ${pallet.worksOrderNo}`,
+              });
+            }
+          }
+          picks = line.pallets;
+        } else {
+          const free = yield* sql`
+            SELECT id, quantity::float8 AS quantity FROM pallets
+            WHERE part_id = ${line.partId} AND works_order_no IS NULL AND quantity > 0
+            ORDER BY created_at, id
+            FOR UPDATE
+          `.pipe(Effect.flatMap(decodeFreePallets), Effect.orDie);
+          const chosen: Array<{ palletId: number; quantity: number }> = [];
+          let left = cents(line.quantity);
+          for (const pallet of free) {
+            if (left <= 0) break;
+            const take = Math.min(left, cents(pallet.quantity));
+            chosen.push({ palletId: pallet.id, quantity: take / 100 });
+            left -= take;
+          }
+          if (left > 0) {
+            return yield* new InsufficientStock({
+              partNo: line.partNo,
+              requested: line.quantity,
+              available: free.reduce((sum, p) => sum + cents(p.quantity), 0) / 100,
+            });
+          }
+          picks = chosen;
+        }
+        for (const pick of picks) {
+          yield* ledger
+            .take({
+              type: "despatch_issue",
+              palletId: pick.palletId,
+              quantity: pick.quantity,
+              ...note,
+            })
+            .pipe(Effect.catchTag("NotFound", Effect.die));
+          yield* recordPallet(invoiceLineId, pick.palletId, pick.quantity);
+        }
+      });
+
+      /** The pallets an invoice's lines moved stock on, with the line and part, for a void. */
+      const linePallets = (invoiceId: number) =>
+        sql`
+          SELECT ilp.pallet_id AS "palletId", ilp.quantity::float8 AS quantity,
+                 l.line_no AS "lineNo", coalesce(p.part_no, '') AS "partNo"
+          FROM invoice_line_pallets ilp
+          JOIN invoice_lines l ON l.id = ilp.invoice_line_id
+          LEFT JOIN parts p ON p.id = l.part_id
+          WHERE l.invoice_id = ${invoiceId}
+          ORDER BY ilp.id
+        `.pipe(Effect.flatMap(decodeLinePallets), Effect.orDie);
 
       const findPart = Effect.fn("InvoiceService.findPart")(function* (
         partId: number,
@@ -271,7 +405,16 @@ export class InvoiceService extends Context.Service<
             }
           }
 
+          const invoiceOnly = input.invoiceOnly ?? true;
           const lines: Array<Omit<InvoiceLineInput, "invoiceId" | "lineNo" | "isCharge">> = [];
+          const stock: Array<{
+            readonly index: number;
+            readonly lineNo: number;
+            readonly partId: number;
+            readonly partNo: string;
+            readonly quantity: number;
+            readonly pallets?: ReadonlyArray<{ palletId: number; quantity: number }>;
+          }> = [];
           for (const [index, line] of input.lines.entries()) {
             yield* references.check(`lines[${index}].priceUnitCode`, "unit", line.priceUnitCode);
             yield* references.check(`lines[${index}].taxCode`, "tax_code", line.taxCode);
@@ -279,8 +422,23 @@ export class InvoiceService extends Context.Service<
             let price = line.price;
             let priceUnitCode = line.priceUnitCode ?? "EAC";
             let costPrice = line.costPrice ?? 0;
+            if (line.pallets !== undefined && (invoiceOnly || line.partId === undefined)) {
+              return yield* new ValidationFailed({
+                message: `Line ${index + 1}: pallets are only named for a part on an invoice that also despatches`,
+              });
+            }
             if (line.partId !== undefined) {
               const part = yield* findPart(line.partId, customer.code);
+              if (!invoiceOnly) {
+                stock.push({
+                  index,
+                  lineNo: index + 1,
+                  partId: part.id,
+                  partNo: part.partNo,
+                  quantity: line.quantity,
+                  ...(line.pallets !== undefined ? { pallets: line.pallets } : {}),
+                });
+              }
               const defaults = yield* defaultsFor(
                 part,
                 customer.code,
@@ -346,9 +504,21 @@ export class InvoiceService extends Context.Service<
                 returnGoods: false,
                 haulier: input.haulier?.trim() ?? "",
                 noteNo: input.noteNo?.trim() ?? "",
+                invoiceOnly,
               });
+              const lineIds: Array<number> = [];
               for (const [index, line] of lines.entries()) {
-                yield* store.insertLine({ ...line, invoiceId, lineNo: index + 1, isCharge: false });
+                lineIds.push(
+                  yield* store.insertLine({
+                    ...line,
+                    invoiceId,
+                    lineNo: index + 1,
+                    isCharge: false,
+                  }),
+                );
+              }
+              for (const line of stock) {
+                yield* issueStock(invoiceNo, lineIds[line.index]!, line);
               }
               yield* store.refreshTotals(invoiceId);
               return invoiceNo;
@@ -361,6 +531,13 @@ export class InvoiceService extends Context.Service<
 
       const createCreditNote = Effect.fn("InvoiceService.createCreditNote")(
         function* (input: CreateCreditNotePayload) {
+          const returnGoods = input.returnGoods ?? false;
+          if (input.returnLocationCode !== undefined && !returnGoods) {
+            return yield* new ValidationFailed({
+              message: "A return location is only given when the goods come back",
+            });
+          }
+          yield* references.check("returnLocationCode", "location", input.returnLocationCode);
           const creditNoteNo = yield* sql.withTransaction(
             Effect.gen(function* () {
               const invoice = yield* store.lock(input.invoiceNo);
@@ -521,11 +698,30 @@ export class InvoiceService extends Context.Service<
                 customerPo: input.customerPo?.trim() ?? invoice.customerPo,
                 narrative: input.narrative,
                 currencyCode: invoice.currencyCode,
-                returnGoods: input.returnGoods ?? false,
+                returnGoods,
                 creditRef: input.creditRef?.trim() ?? "",
               });
               for (const [index, line] of creditLines.entries()) {
-                yield* store.insertLine({ ...line, invoiceId: creditId, lineNo: index + 1 });
+                const lineId = yield* store.insertLine({
+                  ...line,
+                  invoiceId: creditId,
+                  lineNo: index + 1,
+                });
+                // 'Return Goods': the quantity credited comes back on a new pallet at the
+                // line's cost. Price credits and charges return nothing.
+                if (!returnGoods || line.priceCredit || line.isCharge || line.partId === null) {
+                  continue;
+                }
+                const palletId = yield* ledger.receive({
+                  type: "adjustment",
+                  partId: line.partId,
+                  quantity: line.quantity,
+                  unitCost: line.costPrice,
+                  locationCode: input.returnLocationCode ?? "WHSE",
+                  reference: `Credit note ${creditNoteNo}`,
+                  reasonText: "Goods returned",
+                });
+                yield* recordPallet(lineId, palletId, line.quantity);
               }
               yield* store.refreshTotals(creditId);
               return creditNoteNo;
@@ -608,6 +804,42 @@ export class InvoiceService extends Context.Service<
                   key: String(invoiceNo),
                   message: `Only a pending invoice can be voided; this one is ${statusLabel[invoice.status]}`,
                 });
+              }
+              // Stock the invoice moved goes back: a manual invoice's issued stock returns to
+              // its pallets; a credit note's returned goods come off theirs again.
+              const moved = yield* linePallets(invoice.id);
+              const note = { reference: `Void ${invoice.invoiceNo}`, reasonText: reason };
+              for (const row of moved) {
+                if (invoice.type === "credit_note") {
+                  yield* ledger
+                    .take({
+                      type: "adjustment",
+                      palletId: row.palletId,
+                      quantity: row.quantity,
+                      ...note,
+                    })
+                    .pipe(
+                      Effect.catchTag("NotFound", Effect.die),
+                      Effect.catchTag("InsufficientStock", () =>
+                        Effect.fail(
+                          new InvalidState({
+                            entity: "Invoice",
+                            key: String(invoiceNo),
+                            message: `Line ${row.lineNo}: the ${row.quantity} ${row.partNo} returned to pallet ${row.palletId} is no longer all there`,
+                          }),
+                        ),
+                      ),
+                    );
+                } else {
+                  yield* ledger
+                    .addToPallet({
+                      type: "adjustment",
+                      palletId: row.palletId,
+                      quantity: row.quantity,
+                      ...note,
+                    })
+                    .pipe(Effect.catchTag("NotFound", Effect.die));
+                }
               }
               yield* sql`
                 UPDATE invoices

@@ -2,6 +2,7 @@ import { AccessRpcs } from "./Access.ts";
 import { CallOffRpcs } from "./CallOff.ts";
 import { CompanyRpcs } from "./Company.ts";
 import { CustomerRpcs } from "./Customer.ts";
+import { DeliveryScheduleRpcs } from "./DeliverySchedule.ts";
 import { DespatchRpcs } from "./Despatch.ts";
 import { DriverRpcs } from "./DriverMode.ts";
 import { EstimatingRpcs } from "./Estimating.ts";
@@ -12,6 +13,7 @@ import { OrderEntryRpcs } from "./OrderEntry.ts";
 import { OrderReportRpcs } from "./OrderReport.ts";
 import { OutworkRpcs } from "./Outwork.ts";
 import { ProductionRpcs } from "./Production.ts";
+import { ProductionPlanRpcs } from "./ProductionPlan.ts";
 import { ProductionReportRpcs } from "./ProductionReport.ts";
 import { PurchasingRpcs } from "./Purchasing.ts";
 import { QueueRpcs } from "./Queues.ts";
@@ -20,6 +22,7 @@ import { ReferenceRpcs } from "./Reference.ts";
 import { SalesOrderRpcs } from "./SalesOrder.ts";
 import { SearchRpcs } from "./Search.ts";
 import { SpecRpcs } from "./Spec.ts";
+import { SpecCostingRpcs } from "./SpecCosting.ts";
 import { OrderStatusRpcs, StatusLinkRpcs } from "./StatusLink.ts";
 import { StockRpcs } from "./Stock.ts";
 import { StockReportRpcs } from "./StockReport.ts";
@@ -47,6 +50,7 @@ export const RlOneRpcs = ReferenceRpcs.merge(
   OrderEntryRpcs,
   CallOffRpcs,
   ProductionRpcs,
+  ProductionPlanRpcs,
   ProductionReportRpcs,
   PurchasingRpcs,
   StockRpcs,
@@ -69,5 +73,7 @@ export const RlOneRpcs = ReferenceRpcs.merge(
   SearchRpcs,
   TransportSetupRpcs,
   TripRpcs,
+  DeliveryScheduleRpcs,
   DriverRpcs,
+  SpecCostingRpcs,
 );

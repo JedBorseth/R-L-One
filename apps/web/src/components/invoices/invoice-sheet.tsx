@@ -27,6 +27,7 @@ import {
   InvoiceStatusBadge,
   InvoiceTypeBadge,
   lineAdjustments,
+  linePallets,
   SignedMoney,
   shipmentFacts,
   typeMeta,
@@ -329,6 +330,7 @@ function Lines({
                     )}
                     {line.isCharge && <span>Charge</span>}
                     {lineAdjustments(line) && <span>{lineAdjustments(line)}</span>}
+                    {linePallets(line) && <span>{linePallets(line)}</span>}
                   </div>
                 </td>
                 <td className="px-3 py-2.5 text-right tabular">{formatNumber(line.quantity)}</td>

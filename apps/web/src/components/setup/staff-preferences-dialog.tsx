@@ -1,0 +1,266 @@
+import { useAtomSet, useAtomValue } from "@effect/atom-react";
+import type { StaffMember, StaffPreferences } from "@rl-one/domain";
+import * as Exit from "effect/Exit";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
+import { AlertCircleIcon } from "lucide-react";
+import { useState } from "react";
+import { toast } from "sonner";
+import { QueryView } from "@/components/query-view";
+import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import { describeExit } from "@/lib/errors";
+import { setStaffPreferencesMutation, staffKey, staffPreferencesAtom } from "@/rpc/access";
+import { keys, RlOneClient } from "@/rpc-client";
+
+const NONE = "__none";
+const TIME = /^([01]\d|2[0-3]):[0-5]\d$/;
+
+const locationsAtom = RlOneClient.query(
+  "listReferenceCodes",
+  { kind: "location", limit: 500 },
+  { reactivityKeys: [keys.referenceCodes] },
+);
+const coordinatorsAtom = RlOneClient.query(
+  "listReferenceCodes",
+  { kind: "sales_coordinator", limit: 500 },
+  { reactivityKeys: [keys.referenceCodes] },
+);
+
+/**
+ * A user's preferences and the hours they may use RL One (OrderlineBOX `UTLm001`): the stock
+ * location and sales coordinator screens start from, and whether a document opens the print
+ * dialog as soon as it is ready.
+ */
+export function StaffPreferencesDialog({
+  member,
+  isSelf,
+  onClose,
+}: {
+  readonly member: StaffMember | null;
+  readonly isSelf: boolean;
+  readonly onClose: () => void;
+}) {
+  return (
+    <Dialog open={member !== null} onOpenChange={(open) => !open && onClose()}>
+      <DialogContent className="sm:max-w-lg">
+        {member && (
+          <QueryView atom={staffPreferencesAtom(member.id)}>
+            {(preferences) => (
+              <PreferencesForm
+                key={member.id}
+                member={member}
+                isSelf={isSelf}
+                preferences={preferences}
+                onDone={onClose}
+              />
+            )}
+          </QueryView>
+        )}
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+function CodeChoice({
+  id,
+  label,
+  atom,
+  value,
+  onChange,
+}: {
+  readonly id: string;
+  readonly label: string;
+  readonly atom: typeof locationsAtom;
+  readonly value: string;
+  readonly onChange: (value: string) => void;
+}) {
+  const codes = AsyncResult.getOrElse(useAtomValue(atom), () => []);
+  const known = codes.some((c) => c.code === value);
+  return (
+    <div className="grid gap-2">
+      <Label htmlFor={id}>{label}</Label>
+      <Select
+        value={value === "" ? NONE : value}
+        onValueChange={(v) => onChange(v === NONE ? "" : v)}
+      >
+        <SelectTrigger id={id} className="w-full">
+          <SelectValue />
+        </SelectTrigger>
+        <SelectContent>
+          <SelectItem value={NONE}>None</SelectItem>
+          {value !== "" && !known && <SelectItem value={value}>{value}</SelectItem>}
+          {codes.map((c) => (
+            <SelectItem key={c.code} value={c.code}>
+              {c.description ? `${c.code} · ${c.description}` : c.code}
+            </SelectItem>
+          ))}
+        </SelectContent>
+      </Select>
+    </div>
+  );
+}
+
+function PreferencesForm({
+  member,
+  isSelf,
+  preferences,
+  onDone,
+}: {
+  readonly member: StaffMember;
+  readonly isSelf: boolean;
+  readonly preferences: StaffPreferences;
+  readonly onDone: () => void;
+}) {
+  const save = useAtomSet(setStaffPreferencesMutation, { mode: "promiseExit" });
+  const [location, setLocation] = useState(preferences.defaultLocationCode ?? "");
+  const [coordinator, setCoordinator] = useState(preferences.salesCoordinatorCode ?? "");
+  const [printImmediately, setPrintImmediately] = useState(preferences.printImmediately);
+  const [restricted, setRestricted] = useState(preferences.accessHours !== null);
+  const [from, setFrom] = useState(preferences.accessHours?.from ?? "07:00");
+  const [until, setUntil] = useState(preferences.accessHours?.until ?? "17:00");
+  const [pending, setPending] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const who = member.name || member.email;
+
+  const submit = async () => {
+    setError(null);
+    if (restricted && (!TIME.test(from) || !TIME.test(until))) {
+      return setError("Enter the start and end times, like 07:00.");
+    }
+    if (restricted && from === until) return setError("The end time must differ from the start.");
+    setPending(true);
+    const exit = await save({
+      payload: {
+        userId: member.id,
+        defaultLocationCode: location === "" ? null : location,
+        salesCoordinatorCode: coordinator === "" ? null : coordinator,
+        printImmediately,
+        accessHours: restricted ? { from, until } : null,
+      },
+      reactivityKeys: [staffKey],
+    });
+    setPending(false);
+    if (Exit.isSuccess(exit)) {
+      toast.success(`Saved preferences for ${who}`);
+      onDone();
+      return;
+    }
+    setError(describeExit(exit));
+  };
+
+  return (
+    <div className="grid gap-5">
+      <DialogHeader>
+        <DialogTitle>Preferences for {who}</DialogTitle>
+        <DialogDescription>
+          Where their screens start from, and when they may use RL One.
+        </DialogDescription>
+      </DialogHeader>
+      <div className="grid gap-4 sm:grid-cols-2">
+        <CodeChoice
+          id="pref-location"
+          label="Default stock location"
+          atom={locationsAtom}
+          value={location}
+          onChange={setLocation}
+        />
+        <CodeChoice
+          id="pref-coordinator"
+          label="Sales coordinator"
+          atom={coordinatorsAtom}
+          value={coordinator}
+          onChange={setCoordinator}
+        />
+      </div>
+      <div className="flex items-start gap-3">
+        <Checkbox
+          id="pref-print"
+          className="mt-0.5"
+          checked={printImmediately}
+          onCheckedChange={(next) => setPrintImmediately(next === true)}
+        />
+        <label htmlFor="pref-print" className="grid cursor-pointer gap-0.5">
+          <span className="text-sm font-medium">Print immediately</span>
+          <span className="text-muted-foreground text-xs">
+            Open the print dialog as soon as a document is ready.
+          </span>
+        </label>
+      </div>
+      <fieldset className="grid gap-3">
+        <div className="flex items-start gap-3">
+          <Checkbox
+            id="pref-restricted"
+            className="mt-0.5"
+            checked={restricted}
+            disabled={isSelf && preferences.accessHours === null}
+            onCheckedChange={(next) => setRestricted(next === true)}
+          />
+          <label htmlFor="pref-restricted" className="grid cursor-pointer gap-0.5">
+            <span className="text-sm font-medium">Restricted access hours</span>
+            <span className="text-muted-foreground text-xs">
+              {isSelf && preferences.accessHours === null
+                ? "You can't restrict your own hours."
+                : "They can use RL One only between these times (Vancouver time). An end before the start runs past midnight."}
+            </span>
+          </label>
+        </div>
+        {restricted && (
+          <div className="grid grid-cols-2 gap-4 sm:w-72">
+            <div className="grid gap-2">
+              <Label htmlFor="pref-from">From</Label>
+              <Input
+                id="pref-from"
+                type="time"
+                value={from}
+                onChange={(e) => setFrom(e.target.value)}
+              />
+            </div>
+            <div className="grid gap-2">
+              <Label htmlFor="pref-until">Until</Label>
+              <Input
+                id="pref-until"
+                type="time"
+                value={until}
+                onChange={(e) => setUntil(e.target.value)}
+              />
+            </div>
+          </div>
+        )}
+      </fieldset>
+      {error && (
+        <div
+          role="alert"
+          className="bg-critical-soft text-critical-ink flex items-start gap-2 rounded-lg px-3 py-2.5 text-sm"
+        >
+          <AlertCircleIcon className="mt-0.5 size-4 shrink-0" />
+          {error}
+        </div>
+      )}
+      <DialogFooter>
+        <Button type="button" variant="ghost" onClick={onDone}>
+          Cancel
+        </Button>
+        <Button type="button" onClick={submit} disabled={pending}>
+          Save preferences
+        </Button>
+      </DialogFooter>
+    </div>
+  );
+}

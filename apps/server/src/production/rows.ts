@@ -9,7 +9,7 @@ import {
 import { handWorkCapabilities } from "@rl-one/domain/literals";
 import * as Schema from "effect/Schema";
 import { IMPORT_USER } from "../orderline-import/Run.ts";
-import { dueBack, placeOf } from "./outworkSql.ts";
+import { dueBack, placeOf, WHOLE_ITEM_PO } from "./outworkSql.ts";
 
 /**
  * SQL select lists and row decoders shared by the production services. Each select list
@@ -40,6 +40,33 @@ export const ESTIMATED_HOURS = `(CASE WHEN o.completed_at IS NOT NULL
        + CASE WHEN o.run_speed > 0 THEN ${REMAINING} / o.run_speed * o.operators ELSE 0 END
   END)::float8`;
 
+/**
+ * What has reached operation `o` to run (OrderlineBOX's loaded quantity): nothing until its
+ * job's sheet is printed, then the planned quantity on the piece's first step and, on a later
+ * step, the good quantity booked on the step before it of the same piece (a step done outside
+ * counts what came back).
+ */
+export const LOADED_QTY = `(CASE
+  WHEN NOT EXISTS (SELECT 1 FROM works_orders lw
+                   WHERE lw.wo_no = o.wo_no AND lw.job_sheet_printed_at IS NOT NULL) THEN 0
+  ELSE coalesce((SELECT lp.booked_qty FROM job_operations lp
+                 WHERE lp.wo_no = o.wo_no AND lp.piece = o.piece AND lp.seq < o.seq
+                 ORDER BY lp.seq DESC LIMIT 1), o.planned_qty)
+END)::float8`;
+
+/**
+ * Operation `o` is bookable as OrderlineBOX has it: the job sheet is printed, the job and the
+ * step are open, the step is run here (not outwork, not a kit's assembly, not a whole item
+ * bought in) and something is loaded on it.
+ */
+export const BOOKABLE = `(o.completed_at IS NULL AND o.outside_process_code IS NULL
+  AND ${WHOLE_ITEM_PO.replaceAll("w.wo_no", "o.wo_no")} IS NULL
+  AND EXISTS (SELECT 1 FROM works_orders bw
+              WHERE bw.wo_no = o.wo_no AND bw.job_sheet_printed_at IS NOT NULL
+                AND bw.status IN ('open', 'in_progress'))
+  AND NOT EXISTS (SELECT 1 FROM kit_job_components bk WHERE bk.kit_wo_no = o.wo_no)
+  AND ${LOADED_QTY} > 0)`;
+
 export const OPERATION_COLUMNS = `
   o.id, o.wo_no AS "woNo", o.seq, o.machine_code AS "machineCode",
   o.operation_code AS "operationCode", o.setup_minutes AS "setupMinutes",
@@ -47,6 +74,7 @@ export const OPERATION_COLUMNS = `
   o.planned_on::text AS "plannedOn", o.sequence_on_day AS "sequenceOnDay",
   o.date_locked AS "dateLocked", o.booked_qty::float8 AS "bookedQty",
   o.scrapped_qty::float8 AS "scrappedQty", ${REMAINING}::float8 AS "remainingQty",
+  ${LOADED_QTY} AS "loadedQty", ${BOOKABLE} AS bookable,
   o.setup_hours::float8 AS "setupHours", o.run_hours::float8 AS "runHours",
   o.down_hours::float8 AS "downHours", ${ESTIMATED_HOURS} AS "estimatedHours",
   (SELECT count(*) FROM production_bookings pb WHERE pb.job_operation_id = o.id)::int
@@ -136,6 +164,21 @@ export const BOARD_ISSUED = `coalesce((
     SELECT sum(i.quantity) FROM material_issues i JOIN parts ip ON ip.id = i.part_id
     WHERE i.wo_no = w.wo_no AND ip.kind IN ${BOARD_KINDS}), 0)::float8`;
 
+/**
+ * Sheets of board job `w` (spec version `v`, part `p`) needs: its quantity times the pieces
+ * per box over the number up, rounded up, with no overs (RL orders no extra board), plus one
+ * inner-sleeve sheet a box on a laminated job, as the job sheet works them out
+ * (`JobSheetRepo`, `piecesPerBoxOf`). Null when the job needs no board.
+ */
+export const BOARD_REQUIRED = `(CASE WHEN ${NEEDS_BOARD} THEN
+    ceil(w.quantity
+         * (CASE WHEN concat_ws(' ', (SELECT st.description FROM styles st WHERE st.id = v.style_id),
+                                v.description, p.description)
+                      ~* '\\y(two|2)[- ]?(piece|pce|pc)s?\\y' THEN 2 ELSE 1 END)
+         / greatest(coalesce(v.number_out_deckle, 1) * coalesce(v.number_out_chop, 1), 1))
+    + (CASE WHEN coalesce(v.inner_sleeve, false) THEN ceil(w.quantity) ELSE 0 END)
+  END)::int`;
+
 /** Good quantity booked on job `w`'s last operation: what it has made (0 with no route). */
 export const MADE_QTY = `coalesce((
     SELECT mo.booked_qty FROM job_operations mo WHERE mo.wo_no = w.wo_no
@@ -145,6 +188,7 @@ export const MADE_QTY = `coalesce((
 export const WORKS_ORDER_COLUMNS = `
   w.wo_no AS "woNo", w.sales_order_line_id AS "salesOrderLineId", l.order_no AS "orderNo",
   l.line_no AS "lineNo", coalesce(nullif(l.customer_po, ''), so.customer_po, '') AS "customerPo",
+  coalesce(v.customer_ref, '') AS "customerRef",
   c.code AS "customerCode", c.name AS "customerName",
   w.part_id AS "partId", p.part_no AS "partNo", s.item_no AS "specNo",
   v.version_no AS "versionNo",

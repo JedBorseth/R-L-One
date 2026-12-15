@@ -5,6 +5,7 @@ import { useId, useState } from "react";
 import { toast } from "sonner";
 import { Code } from "@/components/app/page";
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
 import {
   Dialog,
   DialogContent,
@@ -19,7 +20,10 @@ import { describeExit } from "@/lib/errors";
 import { despatchKey } from "@/rpc/despatch";
 import { salesOrdersKey, updateOrderLineAtom } from "@/rpc/orders";
 
-/** Change what an open line says on documents: its PO, delivery reference and description. */
+/**
+ * Change what an open line says on documents (its PO, delivery reference and description) and
+ * its flags: exact quantity, disposable pallets, V on flats.
+ */
 export function LineDetailsDialog({
   line,
   open,
@@ -56,6 +60,9 @@ function DetailsForm({
   const [customerPo, setCustomerPo] = useState(line.customerPo);
   const [deliveryRef, setDeliveryRef] = useState(line.deliveryRef);
   const [description, setDescription] = useState(line.description);
+  const [exactQty, setExactQty] = useState(line.exactQty);
+  const [disposablePallets, setDisposablePallets] = useState(line.disposablePallets);
+  const [vOnFlats, setVOnFlats] = useState(line.vOnFlats);
   const [pending, setPending] = useState(false);
 
   const save = async () => {
@@ -66,6 +73,9 @@ function DetailsForm({
         customerPo: customerPo.trim(),
         deliveryRef: deliveryRef.trim(),
         description: description.trim(),
+        exactQty,
+        disposablePallets,
+        vOnFlats,
       },
       reactivityKeys: [salesOrdersKey, despatchKey],
     });
@@ -116,6 +126,28 @@ function DetailsForm({
           onChange={(e) => setDescription(e.target.value)}
         />
       </div>
+      <fieldset className="grid gap-2.5">
+        <legend className="mb-2 text-sm font-medium">Flags</legend>
+        <FlagField
+          id={`${id}-exact`}
+          label="Exact quantity"
+          hint="Ship no more than ordered: no over/under allowance."
+          checked={exactQty}
+          onChange={setExactQty}
+        />
+        <FlagField
+          id={`${id}-disposable`}
+          label="Disposable pallets"
+          checked={disposablePallets}
+          onChange={setDisposablePallets}
+        />
+        <FlagField
+          id={`${id}-flats`}
+          label="V on flats"
+          checked={vOnFlats}
+          onChange={setVOnFlats}
+        />
+      </fieldset>
       <DialogFooter>
         <Button type="button" variant="outline" onClick={onDone} disabled={pending}>
           Cancel
@@ -125,5 +157,31 @@ function DetailsForm({
         </Button>
       </DialogFooter>
     </form>
+  );
+}
+
+function FlagField({
+  id,
+  label,
+  hint,
+  checked,
+  onChange,
+}: {
+  readonly id: string;
+  readonly label: string;
+  readonly hint?: string;
+  readonly checked: boolean;
+  readonly onChange: (checked: boolean) => void;
+}) {
+  return (
+    <div className="flex items-start gap-2.5">
+      <Checkbox id={id} checked={checked} onCheckedChange={(c) => onChange(c === true)} />
+      <div className="grid gap-0.5">
+        <Label htmlFor={id} className="font-normal">
+          {label}
+        </Label>
+        {hint && <span className="text-muted-foreground text-xs">{hint}</span>}
+      </div>
+    </div>
   );
 }

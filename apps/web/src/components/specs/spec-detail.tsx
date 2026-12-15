@@ -2,9 +2,11 @@ import type {
   SpecCharge,
   SpecClosure,
   SpecDetail,
+  SpecHandHoles,
   SpecJoint,
   SpecQtyBreak,
   SpecRouteOp,
+  SpecShroud,
   SpecSummary,
   SpecVersionSummary,
 } from "@rl-one/domain";
@@ -46,6 +48,44 @@ export const closureLabel: Record<SpecClosure, string> = {
   tape: "Taped",
   hot_glue: "Hot glue",
 };
+
+export const handHolesLabel: Record<SpecHandHoles, string> = {
+  none: "None",
+  full_cut: "Full cut",
+  cut_and_creased: "Cut and creased",
+  slits: "Slits",
+};
+
+export const shroudLabel: Record<SpecShroud, string> = {
+  none: "None",
+  base: "Base",
+  top: "Top",
+  both: "Base and top",
+};
+
+/** The packing a spec asks for beyond pallet and bundle quantities, in a line; "" for none. */
+export const packingText = (p: {
+  readonly palletQtyFixed: boolean;
+  readonly labelsPerPallet: number;
+  readonly straps: number;
+  readonly maxPalletHeight16ths: number;
+  readonly overhang: boolean;
+  readonly shrinkWrap: boolean;
+  readonly shroud: SpecShroud;
+}) =>
+  [
+    p.palletQtyFixed ? "fixed quantity" : null,
+    p.labelsPerPallet > 0
+      ? `${p.labelsPerPallet} label${p.labelsPerPallet === 1 ? "" : "s"}`
+      : null,
+    p.straps > 0 ? `${p.straps} strap${p.straps === 1 ? "" : "s"}` : null,
+    p.maxPalletHeight16ths > 0 ? `max ${formatSixteenths(p.maxPalletHeight16ths)} high` : null,
+    p.overhang ? "overhang allowed" : null,
+    p.shrinkWrap ? "shrink wrap" : null,
+    p.shroud !== "none" ? `${shroudLabel[p.shroud].toLowerCase()} shroud` : null,
+  ]
+    .filter(Boolean)
+    .join(" · ");
 
 export const printLabel = {
   flexo: "Flexo",
@@ -139,6 +179,19 @@ export function SpecFacts({
       <Fact label="Bundles">
         {spec.bundled && spec.bundleQty > 0 ? `${formatInteger(spec.bundleQty)} each` : <None />}
       </Fact>
+      {spec.handHoles !== "none" && (
+        <Fact label="Hand holes">{handHolesLabel[spec.handHoles]}</Fact>
+      )}
+      {packingText(spec) !== "" && (
+        <Fact label="Packing" wide>
+          {packingText(spec)}
+        </Fact>
+      )}
+      {spec.classificationCode && (
+        <Fact label="Classification">
+          <Code>{spec.classificationCode}</Code>
+        </Fact>
+      )}
       {spec.customerRef && <Fact label="Customer ref">{spec.customerRef}</Fact>}
       {spec.altRef && <Fact label="Alt ref">{spec.altRef}</Fact>}
       {spec.boughtIn && (
@@ -153,9 +206,17 @@ export function SpecFacts({
   );
 }
 
-function Fact({ label, children }: { readonly label: string; readonly children: ReactNode }) {
+function Fact({
+  label,
+  wide = false,
+  children,
+}: {
+  readonly label: string;
+  readonly wide?: boolean;
+  readonly children: ReactNode;
+}) {
   return (
-    <div className="min-w-0">
+    <div className={cn("min-w-0", wide && "col-span-2")}>
       <dt className="text-muted-foreground text-xs">{label}</dt>
       <dd className="mt-0.5 truncate">{children}</dd>
     </div>
@@ -334,16 +395,25 @@ export function SpecCharges({ charges }: { readonly charges: ReadonlyArray<SpecC
   return (
     <ul className="divide-border/70 -my-1.5 divide-y">
       {charges.map((c) => (
-        <li key={c.id} className="flex items-center justify-between gap-3 py-1.5 text-sm">
-          <span className="truncate">{c.description}</span>
-          {/* Null for users without `prices.view`. */}
-          {c.price !== null && (
-            <span className="font-medium tabular">
-              {formatMoney(c.price)}{" "}
-              <span className="text-muted-foreground text-xs font-normal">
-                {c.unitCode === "LOT" ? "per order" : c.unitCode === "EAC" ? "each" : c.unitCode}
+        <li key={c.id} className="py-1.5 text-sm">
+          <div className="flex items-center justify-between gap-3">
+            <span className="truncate">{c.description}</span>
+            {/* Null for users without `prices.view`. */}
+            {c.price !== null && (
+              <span className="font-medium tabular">
+                {formatMoney(c.price)}{" "}
+                <span className="text-muted-foreground text-xs font-normal">
+                  {c.unitCode === "LOT" ? "per order" : c.unitCode === "EAC" ? "each" : c.unitCode}
+                </span>
               </span>
-            </span>
+            )}
+          </div>
+          {c.amounts.length > 0 && (
+            <div className="text-muted-foreground mt-0.5 text-xs tabular">
+              {c.amounts
+                .map((a) => `${formatInteger(a.quantity)}+ ${formatMoney(a.amount)}`)
+                .join(" · ")}
+            </div>
           )}
         </li>
       ))}

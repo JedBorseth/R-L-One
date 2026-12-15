@@ -1,20 +1,24 @@
-import { CurrentUser, type SpecDetail, SpecRpcs, SpecSizeMatch } from "@rl-one/domain";
+import { CurrentUser, Forbidden, type SpecDetail, SpecRpcs, SpecSizeMatch } from "@rl-one/domain";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import { RouteOps } from "../estimating/RouteOps.ts";
 import { CustomerPriceRepo } from "./CustomerPriceRepo.ts";
 import { redactSample, redactSpec, redactSpecSummary } from "./redact.ts";
+import { SpecCostingRepo } from "./SpecCostingRepo.ts";
 import { SpecRepo } from "./SpecRepo.ts";
 
 /** Specs and customer prices. Requires `SqlClient`, `References` and `Sequences`. */
 export const SpecsLive = Layer.mergeAll(SpecRepo.layer, CustomerPriceRepo.layer).pipe(
   Layer.provide(RouteOps.layer),
+  // What a new spec takes from its style, and costing on the quote engine.
+  (specs) => Layer.provideMerge(SpecCostingRepo.live, specs),
 );
 
 export const SpecHandlers = SpecRpcs.toLayer(
   Effect.gen(function* () {
     const specs = yield* SpecRepo;
     const prices = yield* CustomerPriceRepo;
+    const costing = yield* SpecCostingRepo;
     /** Blanks the prices and costs the caller may not see. */
     const visible = <E, R>(spec: Effect.Effect<SpecDetail, E, R>) =>
       Effect.gen(function* () {
@@ -37,7 +41,8 @@ export const SpecHandlers = SpecRpcs.toLayer(
           );
         }),
       getSpec: (ref) => visible(specs.get(ref)),
-      createSpec: (input) => visible(specs.create(input)),
+      // A spec made from a style takes its glue flap, blank, scores and route from it.
+      createSpec: (input) => visible(costing.fillNew(input).pipe(Effect.flatMap(specs.create))),
       updateSpecVersion: (input) => visible(specs.update(input)),
       raiseSpecVersion: ({ specNo, versionReason }) =>
         visible(specs.raiseVersion(specNo, versionReason)),
@@ -72,7 +77,18 @@ export const SpecHandlers = SpecRpcs.toLayer(
         visible(specs.setMinOrderValues(ref, minimums)),
       setSpecRoute: ({ route, ...ref }) => visible(specs.setRoute(ref, route)),
       setSpecCharges: ({ charges, ...ref }) => visible(specs.setCharges(ref, charges)),
-      setSpecStatus: (input) => visible(specs.setStatus(input)),
+      /**
+       * Approving a spec's prices needs `quotes.approve`, as approving a quote does
+       * (OrderlineBOX limits it to the users of Spec Pricing Access, PCKs026).
+       */
+      setSpecStatus: (input) =>
+        Effect.gen(function* () {
+          const user = yield* CurrentUser;
+          if (input.status === "approved" && !user.can("quotes.approve")) {
+            return yield* new Forbidden({ permission: "quotes.approve" });
+          }
+          return yield* visible(specs.setStatus(input));
+        }),
       setSpecPotentialValue: ({ specNo, potentialValue }) =>
         visible(specs.setPotentialValue(specNo, potentialValue)),
       moveSpec: (input) => visible(specs.move(input)),
@@ -88,6 +104,7 @@ export const SpecHandlers = SpecRpcs.toLayer(
           return rows.map((row) => redactSample(user, row));
         }),
       createSpecSample: (input) => specs.createSample(input),
+      updateSpecSample: (input) => specs.updateSample(input),
       replySpecSample: (input) => specs.replySample(input),
       listCustomerPrices: (query) => prices.list(query),
       setCustomerPriceBands: (input) => prices.setBands(input),

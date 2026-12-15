@@ -40,12 +40,20 @@ const scaled = (line: PurchaseOrderBookLine, from: number, to: number) =>
 
 /**
  * `element` goes in the dialog; `apply` runs after the order line was saved and changes the
- * ticked PO lines, reporting any it could not.
+ * ticked PO lines, reporting any it could not. For a cancel, `decision` is what to pass as
+ * `cancelOrderLine`'s `boardPo` instead (the server then deals with the board in the same
+ * transaction): `cancel` when every line still to come is ticked, else `keep`, and undefined
+ * with no board on order (or none shown); `reportCancelled` then says which lines went.
  */
 export function useBoardPoFollowOn(
   woNo: number | null,
   change: BoardChange,
-): { readonly element: ReactNode; readonly apply: () => Promise<void> } {
+): {
+  readonly element: ReactNode;
+  readonly apply: () => Promise<void>;
+  readonly decision: () => "cancel" | "keep" | undefined;
+  readonly reportCancelled: () => void;
+} {
   const { canCall } = useAccess();
   const allowed =
     woNo !== null &&
@@ -96,6 +104,17 @@ export function useBoardPoFollowOn(
     }
   };
 
+  const toCancel = () => lines.filter((line) => line.receivedQty === 0);
+  const decision = () => {
+    if (!allowed || lines.length === 0) return undefined;
+    const open = toCancel();
+    return open.length > 0 && open.every((line) => choiceOf(line).apply) ? "cancel" : "keep";
+  };
+  const reportCancelled = () => {
+    for (const line of toCancel())
+      toast.success(`Board PO ${line.poNo} line ${line.lineNo} cancelled`);
+  };
+
   const element =
     allowed && active ? (
       <BoardLines
@@ -108,7 +127,7 @@ export function useBoardPoFollowOn(
         }
       />
     ) : null;
-  return { element, apply };
+  return { element, apply, decision, reportCancelled };
 }
 
 function BoardLines({

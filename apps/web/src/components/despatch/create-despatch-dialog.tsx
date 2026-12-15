@@ -1,10 +1,17 @@
 import { useAtomSet, useAtomValue } from "@effect/atom-react";
-import type { Customer, IsoDate } from "@rl-one/domain";
+import type { Customer, DeliveryAddress, IsoDate, PalletGroup } from "@rl-one/domain";
 import * as Exit from "effect/Exit";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Atom from "effect/reactivity/Atom";
 import * as Schema from "effect/Schema";
-import { AlertCircleIcon, BanIcon, ReceiptTextIcon, TriangleAlertIcon } from "lucide-react";
+import {
+  AlertCircleIcon,
+  BanIcon,
+  PlusIcon,
+  ReceiptTextIcon,
+  Trash2Icon,
+  TriangleAlertIcon,
+} from "lucide-react";
 import { useMemo, useState } from "react";
 import { toast } from "sonner";
 import { Code } from "@/components/app/page";
@@ -31,12 +38,24 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { useAccess } from "@/lib/access";
 import { formatMoney, formatNumber, todayIso } from "@/lib/format";
 import { cn } from "@/lib/utils";
-import { createDespatchAtom, despatchCustomerAtom, despatchKey } from "@/rpc/despatch";
+import {
+  createDespatchAtom,
+  despatchAddressesAtom,
+  despatchCustomerAtom,
+  despatchKey,
+} from "@/rpc/despatch";
 import { stockKey } from "@/rpc/stock";
-import { canShipBlind, type ReadyRow } from "./model";
+import { canShipBlind, deliverToLabel, type ReadyRow } from "./model";
 
 const CreateDespatchForm = Schema.Struct({
   despatchDate: Schema.String.check(
@@ -101,12 +120,29 @@ function CreateDespatchBody({
   const first = rows[0];
   const mixedAddresses = new Set(rows.map((r) => r.line.deliveryAddressId)).size > 1;
   const deliveryAddressId = first?.line.deliveryAddressId ?? null;
+  const addresses = useDespatchAddresses(first?.customerCode);
+  // Where the goods go: the lines' address unless staff pick another, which moves the order.
+  const [shipTo, setShipTo] = useState<number | null>(deliveryAddressId);
+  const [moveOrders, setMoveOrders] = useState(false);
+  const shipToAddress = addresses.find((a) => a.id === shipTo) ?? null;
+  const elsewhere = shipTo !== null && shipTo !== deliveryAddressId;
   // A blind note names only the consignee, so it needs a delivery address with a name.
-  const blindAllowed = first !== undefined && canShipBlind(first.line);
+  const blindAllowed = elsewhere
+    ? (shipToAddress?.name.trim() ?? "") !== ""
+    : first !== undefined && canShipBlind(first.line);
+  const [palletGroups, setPalletGroups] = useState<
+    Array<{ pallets: number | undefined; quantity: number | undefined }>
+  >([]);
+  const today = todayIso();
 
   const form = useAppForm({
     defaultValues: {
-      despatchDate: todayIso(),
+      despatchDate: today,
+      /** A date other than today needs confirming: it may move the invoice between reports. */
+      dateConfirmed: false,
+      despatchNo: undefined as number | undefined,
+      palletCount: undefined as number | undefined,
+      linePallets: rows.map(() => undefined) as Array<number | undefined>,
       haulier: "",
       narrative: "",
       grossWeight: undefined as number | undefined,
@@ -120,17 +156,19 @@ function CreateDespatchBody({
       onChange: ({ value }) =>
         Schema.decodeUnknownExit(CreateDespatchForm)(value)._tag === "Failure"
           ? "Pick the despatch date"
-          : value.quantities.some((q) => q === undefined || q <= 0)
-            ? "Enter a quantity above 0 on every line"
-            : [value.grossWeight, value.netWeight, value.volume].some(
-                  (v) => v !== undefined && (Number.isNaN(v) || v < 0),
-                )
-              ? "Weights and volume must be 0 or more"
-              : value.delivery !== null &&
-                  Schema.decodeUnknownExit(DeliveryTermsDraftSchema)(value.delivery)._tag ===
-                    "Failure"
-                ? "Give the delivery window's start and end, the end after the start"
-                : undefined,
+          : value.despatchDate !== today && !value.dateConfirmed
+            ? "Tick “Use this date anyway” under the despatch date, or set it to today"
+            : value.quantities.some((q) => q === undefined || q <= 0)
+              ? "Enter a quantity above 0 on every line"
+              : [value.grossWeight, value.netWeight, value.volume].some(
+                    (v) => v !== undefined && (Number.isNaN(v) || v < 0),
+                  )
+                ? "Weights and volume must be 0 or more"
+                : value.delivery !== null &&
+                    Schema.decodeUnknownExit(DeliveryTermsDraftSchema)(value.delivery)._tag ===
+                      "Failure"
+                  ? "Give the delivery window's start and end, the end after the start"
+                  : undefined,
     },
     onSubmit: async ({ value }) => {
       setServerError(null);
@@ -148,6 +186,15 @@ function CreateDespatchBody({
         setServerError(overLimitMessage(overLimit));
         return;
       }
+      if (elsewhere && !moveOrders) {
+        setServerError(
+          "The orders deliver somewhere else: tick “Move the orders to this address” to ship there.",
+        );
+        return;
+      }
+      const groups = palletGroups.filter(
+        (g): g is PalletGroup => (g.pallets ?? 0) > 0 && (g.quantity ?? 0) > 0,
+      );
       const over = rows.find((r, i) => (value.quantities[i] ?? 0) > r.available);
       if (over) {
         setServerError(
@@ -167,8 +214,13 @@ function CreateDespatchBody({
             ...(r.line.callOffId !== null || r.line.unscheduled
               ? { callOffId: r.line.callOffId }
               : {}),
+            ...(value.linePallets[i] !== undefined ? { palletCount: value.linePallets[i] } : {}),
           })),
-          ...(deliveryAddressId !== null ? { deliveryAddressId } : {}),
+          ...(shipTo !== null ? { deliveryAddressId: shipTo } : {}),
+          ...(elsewhere ? { moveOrdersToAddress: true } : {}),
+          ...(value.despatchNo !== undefined ? { despatchNo: value.despatchNo } : {}),
+          ...(value.palletCount !== undefined ? { palletCount: value.palletCount } : {}),
+          ...(groups.length > 0 ? { palletGroups: groups } : {}),
           ...(value.haulier.trim() ? { haulier: value.haulier.trim() } : {}),
           ...(value.delivery !== null ? termsOf(value.delivery) : {}),
           ...(value.narrative.trim() ? { narrative: value.narrative.trim() } : {}),
@@ -242,7 +294,8 @@ function CreateDespatchBody({
                 <th className="text-left">Line</th>
                 <th className="text-right">Outstanding</th>
                 <th className="text-right">In stock</th>
-                <th className="w-32 text-right">Ship</th>
+                <th className="w-28 text-right">Ship</th>
+                <th className="w-20 text-right">Pallets</th>
               </tr>
             </thead>
             <tbody>
@@ -295,20 +348,109 @@ function CreateDespatchBody({
                       }}
                     </form.Field>
                   </td>
+                  <td className="text-right">
+                    <form.Field name={`linePallets[${i}]`}>
+                      {(field) => (
+                        <Input
+                          type="number"
+                          inputMode="numeric"
+                          aria-label={`Pallets for line ${r.orderRef}`}
+                          className="h-8 text-right tabular"
+                          min={0}
+                          step={1}
+                          placeholder="—"
+                          value={field.state.value ?? ""}
+                          onBlur={field.handleBlur}
+                          onChange={(e) =>
+                            field.handleChange(
+                              e.target.value === "" ? undefined : e.target.valueAsNumber,
+                            )
+                          }
+                        />
+                      )}
+                    </form.Field>
+                  </td>
                 </tr>
               ))}
             </tbody>
           </table>
         </div>
 
-        <div className="grid gap-5 sm:grid-cols-2">
+        <div className="grid gap-5 sm:grid-cols-3">
           <form.AppField name="despatchDate">
             {(f) => <f.TextField label="Despatch date" type="date" />}
           </form.AppField>
           <form.AppField name="haulier">
             {(f) => <f.TextField label="Haulier" placeholder="Optional" />}
           </form.AppField>
+          <form.AppField name="despatchNo">
+            {(f) => <f.NumberField label="BOL number" placeholder="Automatic" min={1} step={1} />}
+          </form.AppField>
         </div>
+        <form.Subscribe selector={(s) => s.values.despatchDate}>
+          {(despatchDate) =>
+            despatchDate !== today && despatchDate !== "" ? (
+              <form.Field name="dateConfirmed">
+                {(field) => (
+                  <div className="bg-warning-soft text-warning-ink flex items-start gap-3 rounded-lg px-3.5 py-3 text-sm">
+                    <TriangleAlertIcon className="mt-0.5 size-4 shrink-0" />
+                    <div className="grid gap-2">
+                      <p>
+                        <span className="font-medium">The despatch date is not today.</span> The
+                        invoice takes the same date, so changing it may affect invoicing reports.
+                      </p>
+                      <Label className="text-sm font-normal">
+                        <Checkbox
+                          checked={field.state.value}
+                          onCheckedChange={(v) => field.handleChange(v === true)}
+                        />
+                        Use {despatchDate} anyway
+                      </Label>
+                      {!field.state.value && (
+                        <p className="text-xs">Tick this to despatch on that date.</p>
+                      )}
+                    </div>
+                  </div>
+                )}
+              </form.Field>
+            ) : null
+          }
+        </form.Subscribe>
+        {addresses.length > 0 && (
+          <div className="grid gap-2">
+            <Label htmlFor="despatch-ship-to">Deliver to</Label>
+            <Select
+              value={shipTo === null ? "account" : String(shipTo)}
+              onValueChange={(next) => {
+                setShipTo(next === "account" ? null : Number(next));
+                setMoveOrders(false);
+              }}
+            >
+              <SelectTrigger id="despatch-ship-to" className="w-full">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {deliveryAddressId === null && (
+                  <SelectItem value="account">Account address</SelectItem>
+                )}
+                {addresses.map((a) => (
+                  <SelectItem key={a.id} value={String(a.id)}>
+                    {a.name.trim() || `Address ${a.number}`}
+                    {a.city ? ` · ${a.city}` : ""}
+                    {a.postcode ? ` · ${a.postcode}` : ""}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+            {elsewhere && (
+              <Label className="text-sm font-normal">
+                <Checkbox checked={moveOrders} onCheckedChange={(v) => setMoveOrders(v === true)} />
+                Move the {new Set(rows.map((r) => r.line.orderNo)).size === 1 ? "order" : "orders"}{" "}
+                to this address (now {first ? deliverToLabel(first.line) : ""})
+              </Label>
+            )}
+          </div>
+        )}
         <form.AppField name="delivery">
           {(f) =>
             f.state.value === null ? (
@@ -351,6 +493,95 @@ function CreateDespatchBody({
             {(f) => <f.NumberField label="Volume (ft³)" placeholder="Optional" min={0} />}
           </form.AppField>
         </div>
+        <div className="grid gap-3 rounded-lg border px-3.5 py-3">
+          <div className="flex items-end gap-3">
+            <form.AppField name="palletCount">
+              {(f) => <f.NumberField label="Pallets" placeholder="Optional" min={0} step={1} />}
+            </form.AppField>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() =>
+                setPalletGroups((groups) => [
+                  ...groups,
+                  { pallets: undefined, quantity: undefined },
+                ])
+              }
+            >
+              <PlusIcon />
+              Pallet breakdown
+            </Button>
+          </div>
+          {palletGroups.map((group, index) => (
+            <div key={index} className="flex items-center gap-2 text-sm">
+              <Input
+                type="number"
+                min={1}
+                step={1}
+                className="h-8 w-20 text-right tabular"
+                aria-label={`Pallets in group ${index + 1}`}
+                value={group.pallets ?? ""}
+                onChange={(e) =>
+                  setPalletGroups((groups) =>
+                    groups.map((g, i) =>
+                      i === index
+                        ? {
+                            ...g,
+                            pallets: e.target.value === "" ? undefined : e.target.valueAsNumber,
+                          }
+                        : g,
+                    ),
+                  )
+                }
+              />
+              <span className="text-muted-foreground">pallets of</span>
+              <Input
+                type="number"
+                min={0}
+                step="any"
+                className="h-8 w-28 text-right tabular"
+                aria-label={`Quantity per pallet in group ${index + 1}`}
+                value={group.quantity ?? ""}
+                onChange={(e) =>
+                  setPalletGroups((groups) =>
+                    groups.map((g, i) =>
+                      i === index
+                        ? {
+                            ...g,
+                            quantity: e.target.value === "" ? undefined : e.target.valueAsNumber,
+                          }
+                        : g,
+                    ),
+                  )
+                }
+              />
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon"
+                className="size-8"
+                aria-label={`Remove pallet group ${index + 1}`}
+                onClick={() => setPalletGroups((groups) => groups.filter((_, i) => i !== index))}
+              >
+                <Trash2Icon />
+              </Button>
+            </div>
+          ))}
+          {palletGroups.length > 0 && (
+            <p className="text-muted-foreground text-xs">
+              The groups must hold everything despatched.
+            </p>
+          )}
+        </div>
+        {customer?.deliveryInstructions && (
+          <div className="text-sm">
+            <p className="text-muted-foreground text-xs">
+              The customer's delivery instructions (printed on every BOL)
+            </p>
+            <p className="whitespace-pre-line">{customer.deliveryInstructions}</p>
+          </div>
+        )}
         <form.AppField name="narrative">
           {(f) => <f.TextareaField label="Notes" placeholder="Optional" rows={2} />}
         </form.AppField>
@@ -409,6 +640,21 @@ function CreateDespatchBody({
       </div>
 
       <DialogFooter className="bg-muted/30 border-t px-6 py-4">
+        {/* Why the button is disabled, beside it: the first thing still to fix. */}
+        <form.Subscribe selector={(s) => s.errors}>
+          {(errors) => {
+            const reason = errors.find((e) => typeof e === "string");
+            return reason ? (
+              <p
+                role="status"
+                className="text-warning-ink mr-auto self-center text-sm"
+                data-testid="despatch-blocked-reason"
+              >
+                {reason}
+              </p>
+            ) : null;
+          }}
+        </form.Subscribe>
         <Button type="button" variant="ghost" onClick={onCancel}>
           Cancel
         </Button>
@@ -438,6 +684,18 @@ function useDespatchCustomer(customerCode: string | undefined): Customer | null 
     customerCode && allowed ? despatchCustomerAtom(customerCode) : noCustomer,
   );
   return AsyncResult.getOrElse(result, () => null) ?? null;
+}
+
+const noAddresses: Atom.Atom<AsyncResult.AsyncResult<ReadonlyArray<DeliveryAddress>, unknown>> =
+  Atom.make(AsyncResult.success([]));
+
+/** The customer's active delivery addresses, to ship somewhere else; empty without access. */
+function useDespatchAddresses(customerCode: string | undefined): ReadonlyArray<DeliveryAddress> {
+  const allowed = useAccess().canCall("listDeliveryAddresses");
+  const result = useAtomValue(
+    customerCode && allowed ? despatchAddressesAtom(customerCode) : noAddresses,
+  );
+  return AsyncResult.getOrElse(result, () => []);
 }
 
 /** Why a line's quantity is refused: more than the order plus its over/under allowance. */

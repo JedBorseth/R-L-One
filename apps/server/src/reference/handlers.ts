@@ -1,12 +1,23 @@
-import { CurrentUser, ReferenceRpcs } from "@rl-one/domain";
+import { CurrentUser, OutsideProcessContract, ReferenceRpcs } from "@rl-one/domain";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
+import { ContractRepo } from "./ContractRepo.ts";
 import { ReferenceRepo } from "./ReferenceRepo.ts";
 import { keepHiddenAttributes, redactReferenceCode } from "./redact.ts";
 
 export const ReferenceHandlers = ReferenceRpcs.toLayer(
   Effect.gen(function* () {
     const repo = yield* ReferenceRepo;
+    const contracts = yield* ContractRepo;
+    /** Supplier costs are blanked for staff without `costs.view`. */
+    const redactContract = Effect.fn("ReferenceHandlers.redactContract")(function* (
+      contract: OutsideProcessContract,
+    ) {
+      const user = yield* CurrentUser;
+      return user.can("costs.view")
+        ? contract
+        : new OutsideProcessContract({ ...contract, cost: null });
+    });
     return {
       listReferenceCodes: (input) =>
         Effect.gen(function* () {
@@ -40,8 +51,14 @@ export const ReferenceHandlers = ReferenceRpcs.toLayer(
           const saved = yield* repo.setActive(kind, code, active);
           return redactReferenceCode(yield* CurrentUser, saved);
         }),
+      listOutsideProcessContracts: ({ processCode }) =>
+        contracts.list(processCode).pipe(Effect.flatMap(Effect.forEach(redactContract))),
+      upsertOutsideProcessContract: (input) =>
+        contracts.upsert(input).pipe(Effect.flatMap(redactContract)),
+      deleteOutsideProcessContract: ({ processCode, supplierCode }) =>
+        contracts.remove(processCode, supplierCode),
       listNumberSequences: () => repo.listSequences,
       setNumberSequence: ({ name, nextValue }) => repo.setSequence(name, nextValue),
     };
   }),
-).pipe(Layer.provide(ReferenceRepo.layer));
+).pipe(Layer.provide([ReferenceRepo.layer, ContractRepo.layer]));

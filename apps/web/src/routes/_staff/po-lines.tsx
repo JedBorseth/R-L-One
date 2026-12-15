@@ -3,6 +3,7 @@ import { type IsoDate, type PurchaseOrderBookLine, PurchaseOrderType } from "@rl
 import { purchaseOrderCategories, purchaseOrderTypes } from "@rl-one/domain/literals";
 import { createFileRoute } from "@tanstack/react-router";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
+import { DownloadIcon } from "lucide-react";
 import { type Column, DataTable } from "@/components/data-table";
 import {
   CheckboxFilter,
@@ -14,6 +15,7 @@ import {
 import {
   CustomerLink,
   JobLink,
+  OrderLink,
   PartLink,
   PurchaseOrderLink,
   SpecLink,
@@ -23,7 +25,9 @@ import { Page, Section } from "@/components/page";
 import { AcknowledgedToggle, ExpectedValueInput } from "@/components/purchasing/order-book";
 import { QueryView } from "@/components/query-view";
 import { StatusBadge } from "@/components/status-badge";
+import { Button } from "@/components/ui/button";
 import { useAccess } from "@/lib/access";
+import { downloadCsv, toCsv } from "@/lib/csv";
 import { date, label, money, qty, text } from "@/lib/format";
 import { boolean, literal, searchParams, string } from "@/lib/search-params";
 import { purchasingKey } from "@/rpc/purchasing";
@@ -93,6 +97,21 @@ const baseColumns: ReadonlyArray<Column<PurchaseOrderBookLine>> = [
         "—"
       ),
   },
+  {
+    header: "Sales order",
+    cell: (l) =>
+      l.linkedOrderNo === null ? (
+        "—"
+      ) : (
+        <span>
+          <OrderLink orderNo={l.linkedOrderNo}>
+            {l.linkedOrderNo}
+            {l.linkedOrderLineNo === null ? "" : `/${l.linkedOrderLineNo}`}
+          </OrderLink>
+          {l.customerPo ? <span className="text-muted-foreground"> · {l.customerPo}</span> : null}
+        </span>
+      ),
+  },
   { header: "Ordered", cell: (l) => date(l.orderDate) },
   { header: "Due", cell: (l) => date(l.dueOn) },
   { header: "Qty", cell: (l) => qty(l.quantity), numeric: true },
@@ -126,6 +145,63 @@ const columnsFor = (
   { header: "Ack", cell: (l) => <AcknowledgedToggle line={l} canEdit={canEdit} /> },
   statusColumn,
 ];
+
+/** The order book as CSV (OrderlineBOX `Export`): values only for staff who see costs. */
+const orderBookCsv = (rows: ReadonlyArray<PurchaseOrderBookLine>, showCosts: boolean) =>
+  toCsv(
+    [
+      "PO",
+      "Line",
+      "Supplier",
+      "Supplier name",
+      "Buyer",
+      "Type",
+      "Category",
+      "Part",
+      "Description",
+      "Customer",
+      "Item",
+      "Sales order",
+      "SO line",
+      "Customer PO",
+      "Job",
+      "Ordered",
+      "Due",
+      "Quantity",
+      "Unit",
+      "Received",
+      "Outstanding",
+      ...(showCosts ? ["Value", "Expected value", "Received value"] : []),
+      "Acknowledged",
+      "Status",
+    ],
+    rows.map((l) => [
+      l.poNo,
+      l.lineNo,
+      l.supplierCode,
+      l.supplierName,
+      l.buyerCode,
+      l.poType,
+      l.category,
+      l.partNo,
+      l.description,
+      l.customerCode,
+      l.specNo,
+      l.linkedOrderNo,
+      l.linkedOrderLineNo,
+      l.customerPo,
+      l.worksOrderNo,
+      l.orderDate,
+      l.dueOn,
+      l.quantity,
+      l.unitCode,
+      l.receivedQty,
+      l.outstandingQty,
+      ...(showCosts ? [l.value, l.expectedValue, l.receivedValue] : []),
+      l.acknowledgedAt ? "Yes" : "No",
+      l.status,
+    ]),
+  );
 
 function PoLinesPage() {
   const access = useAccess();
@@ -242,13 +318,26 @@ function PoLinesPage() {
           </FilterBar>
           <QueryView atom={atom}>
             {(rows) => (
-              <DataTable
-                rows={rows}
-                columns={columnsFor(showCosts, canEdit)}
-                rowKey={(l) => l.id}
-                limit={LIMIT}
-                empty="No purchase order lines match."
-              />
+              <div className="space-y-3">
+                <div className="flex justify-end">
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    disabled={rows.length === 0}
+                    onClick={() => downloadCsv("po-order-book.csv", orderBookCsv(rows, showCosts))}
+                  >
+                    <DownloadIcon />
+                    Download CSV
+                  </Button>
+                </div>
+                <DataTable
+                  rows={rows}
+                  columns={columnsFor(showCosts, canEdit)}
+                  rowKey={(l) => l.id}
+                  limit={LIMIT}
+                  empty="No purchase order lines match."
+                />
+              </div>
             )}
           </QueryView>
         </div>

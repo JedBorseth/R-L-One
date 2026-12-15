@@ -566,4 +566,208 @@ layer(testLayer(SalesOrderHandlers))("sales order RPCs", (it) => {
       expect(charges).toMatchObject({ _tag: "Forbidden", permission: "orders.edit" });
     }),
   );
+  it.effect("lists only lines placed by converted quotes (orders by date)", () =>
+    Effect.gen(function* () {
+      const sql = yield* SqlClient.SqlClient;
+      const client = yield* RpcTest.makeClient(SalesOrderRpcs);
+      const withOrder = yield* setup();
+      const customerCode = withOrder.customerCode;
+      const withoutOrder = yield* fixtures.spec(customerCode);
+      const neverQuoted = yield* fixtures.spec(customerCode);
+      const orderedOn = day("2033-04-02");
+      const place = (specNo: string, orderNo?: number) =>
+        client.createOrderFromSpec({
+          specNo,
+          quantity: 500,
+          dueOn: day("2033-05-01"),
+          orderDate: orderedOn,
+          ...(orderNo === undefined ? {} : { orderNo }),
+        });
+      const converted = yield* place(withOrder.specNo);
+      const firstOrder = yield* place(withoutOrder.specNo);
+      const repeat = yield* place(withoutOrder.specNo, firstOrder.order.orderNo);
+      const plain = yield* place(neverQuoted.specNo);
+      const quote = (specId: number, orderNo: number | null) =>
+        sql`
+          INSERT INTO quotes (quote_no, quote_type, customer_code, status, spec_id, sales_order_no)
+          VALUES (900000 + nextval(pg_get_serial_sequence('quotes', 'id')), 'custom',
+                  ${customerCode}, 'won', ${specId}, ${orderNo})
+        `.pipe(Effect.orDie);
+      yield* quote(withOrder.specId, converted.order.orderNo);
+      yield* quote(withoutOrder.specId, null);
+
+      const all = yield* client.listOrderLines({ customerCode, orderedFrom: orderedOn });
+      expect(all).toHaveLength(4);
+      const quoted = yield* client.listOrderLines({
+        customerCode,
+        orderedFrom: orderedOn,
+        orderedTo: orderedOn,
+        convertedQuotesOnly: true,
+      });
+      expect(quoted.map((l) => l.id).sort()).toEqual(
+        [converted.line.id, firstOrder.line.id].sort(),
+      );
+      expect(quoted.map((l) => l.id)).not.toContain(repeat.line.id);
+      expect(quoted.map((l) => l.id)).not.toContain(plain.line.id);
+    }),
+  );
+  it.effect("keeps the exact quantity, disposable pallets and V on flats flags on a line", () =>
+    Effect.gen(function* () {
+      const sql = yield* SqlClient.SqlClient;
+      const client = yield* RpcTest.makeClient(SalesOrderRpcs);
+      const { specNo } = yield* setup();
+      const { order, line } = yield* client.createOrderFromSpec({
+        specNo,
+        quantity: 500,
+        dueOn: day("2033-03-04"),
+        exactQty: true,
+        disposablePallets: true,
+      });
+      expect(line).toMatchObject({ exactQty: true, disposablePallets: true, vOnFlats: false });
+      const changed = yield* client.updateOrderLine({
+        lineId: line.id,
+        vOnFlats: true,
+        exactQty: false,
+      });
+      expect(changed).toMatchObject({ exactQty: false, disposablePallets: true, vOnFlats: true });
+      const [job] = yield* rows(sql<{ disposable: boolean; vOnFlats: boolean }>`
+        SELECT l.disposable_pallets AS disposable, l.v_on_flats AS "vOnFlats"
+        FROM works_orders w JOIN sales_order_lines l ON l.id = w.sales_order_line_id
+        WHERE w.wo_no = ${line.worksOrderNo!}
+      `);
+      expect(job).toEqual({ disposable: true, vOnFlats: true });
+      const reread = yield* client.getSalesOrder({ orderNo: order.orderNo });
+      expect(reread.lines[0]).toMatchObject({ disposablePallets: true, vOnFlats: true });
+    }),
+  );
+
+  it.effect("cancelling a line deals with board on order for its job", () =>
+    Effect.gen(function* () {
+      const sql = yield* SqlClient.SqlClient;
+      const client = yield* RpcTest.makeClient(SalesOrderRpcs);
+      const supplier = yield* fixtures.supplier();
+      const board = yield* fixtures.boardPart();
+      /** A line with a job, and a board PO line for that job with `received` already in. */
+      const lineWithBoard = (received: number) =>
+        Effect.gen(function* () {
+          const { specNo } = yield* setup();
+          const { line } = yield* client.createOrderFromSpec({
+            specNo,
+            quantity: 500,
+            dueOn: day("2033-03-04"),
+          });
+          const [po] = yield* rows(sql<{ poNo: number }>`
+            INSERT INTO purchase_orders (po_no, type, category, supplier_code)
+            VALUES (next_number('purchase'), 'board', 'raw_material', ${supplier})
+            RETURNING po_no AS "poNo"
+          `);
+          const [poLine] = yield* rows(sql<{ id: number }>`
+            INSERT INTO purchase_order_lines (po_no, line_no, part_id, description, quantity,
+                                              works_order_no, received_qty, status)
+            VALUES (${po!.poNo}, 1, ${board.partId}, 'Board', 300, ${line.worksOrderNo!},
+                    ${received}, ${received > 0 ? "part_received" : "open"})
+            RETURNING id
+          `);
+          return { line, poNo: po!.poNo, poLineId: poLine!.id };
+        });
+      const poLine = (id: number) =>
+        rows(sql<{ status: string; woNo: number | null }>`
+          SELECT status, works_order_no AS "woNo" FROM purchase_order_lines WHERE id = ${id}
+        `).pipe(Effect.map((r) => r[0]!));
+      const poStatus = (poNo: number) =>
+        rows(
+          sql<{ status: string }>`SELECT status FROM purchase_orders WHERE po_no = ${poNo}`,
+        ).pipe(Effect.map((r) => r[0]!.status));
+
+      // Without a decision the line stays: the board on order is named.
+      const first = yield* lineWithBoard(0);
+      const refused = yield* client.cancelOrderLine({ lineId: first.line.id }).pipe(Effect.flip);
+      expect(refused).toMatchObject({
+        _tag: "BoardOnOrder",
+        worksOrderNo: first.line.worksOrderNo,
+        lines: [{ poNo: first.poNo, lineNo: 1, quantity: 300, receivedQty: 0 }],
+      });
+      // Cancelling the board needs purchasing.edit.
+      const forbidden = yield* client
+        .cancelOrderLine({ lineId: first.line.id, boardPo: "cancel" })
+        .pipe(asRoles(["sales"]), Effect.flip);
+      expect(forbidden).toMatchObject({ _tag: "Forbidden", permission: "purchasing.edit" });
+      const order = yield* client.getSalesOrder({ orderNo: first.line.orderNo });
+      expect(order.lines[0]!.status).toBe("open");
+
+      // Cancel: the board line goes, and its PO with it.
+      const cancelled = yield* client.cancelOrderLine({ lineId: first.line.id, boardPo: "cancel" });
+      expect(cancelled.status).toBe("cancelled");
+      expect((yield* poLine(first.poLineId)).status).toBe("cancelled");
+      expect(yield* poStatus(first.poNo)).toBe("cancelled");
+
+      // Keep: the board still comes, as free stock; board already received is freed.
+      const second = yield* lineWithBoard(0);
+      const [pallet] = yield* rows(sql<{ id: number }>`
+        INSERT INTO pallets (part_id, quantity, works_order_no)
+        VALUES (${board.partId}, 40, ${second.line.worksOrderNo!}) RETURNING id
+      `);
+      yield* client.cancelOrderLine({ lineId: second.line.id, boardPo: "keep" });
+      expect(yield* poLine(second.poLineId)).toEqual({ status: "open", woNo: null });
+      expect(yield* poStatus(second.poNo)).toBe("open");
+      const [freed] = yield* rows(sql<{ woNo: number | null }>`
+        SELECT works_order_no AS "woNo" FROM pallets WHERE id = ${pallet!.id}
+      `);
+      expect(freed!.woNo).toBeNull();
+
+      // A line part received cannot be cancelled: it is unlinked and left to purchasing.
+      const third = yield* lineWithBoard(100);
+      yield* client.cancelOrderLine({ lineId: third.line.id, boardPo: "cancel" });
+      expect(yield* poLine(third.poLineId)).toEqual({ status: "part_received", woNo: null });
+    }),
+  );
+  it.effect("prints and marks acknowledgements for a range of orders", () =>
+    Effect.gen(function* () {
+      const client = yield* RpcTest.makeClient(SalesOrderRpcs);
+      const { specNo } = yield* setup();
+      const place = () =>
+        client.createOrderFromSpec({ specNo, quantity: 500, dueOn: day("2033-03-04") });
+      const first = yield* place();
+      const second = yield* place();
+      const third = yield* place();
+      yield* client.cancelOrderLine({ lineId: second.line.id });
+      const range = { fromOrderNo: first.order.orderNo, toOrderNo: third.order.orderNo };
+
+      // Cancelled orders are left out; lowest number first.
+      const batch = yield* client.listOrderAcknowledgements(range);
+      const ours = batch.filter((a) =>
+        [first.order.orderNo, third.order.orderNo].includes(a.orderNo),
+      );
+      expect(ours.map((a) => a.orderNo)).toEqual([first.order.orderNo, third.order.orderNo]);
+      expect(batch.map((a) => a.orderNo)).not.toContain(second.order.orderNo);
+      expect(ours[0]!.lines).toHaveLength(1);
+
+      // Mark them sent in one go: none awaits any more.
+      const marked = yield* client.markOrderAcknowledgementsSent({
+        orderNos: [third.order.orderNo, first.order.orderNo],
+      });
+      expect(marked.map((a) => [a.orderNo, a.ackSentAt !== null])).toEqual([
+        [first.order.orderNo, true],
+        [third.order.orderNo, true],
+      ]);
+      const awaiting = yield* client.listOrderAcknowledgements({ ...range, awaitingOnly: true });
+      expect(awaiting.map((a) => a.orderNo)).not.toContain(first.order.orderNo);
+      expect(awaiting.map((a) => a.orderNo)).not.toContain(third.order.orderNo);
+
+      // A cancelled order refuses, and nothing in the batch is marked.
+      const fourth = yield* place();
+      const refused = yield* client
+        .markOrderAcknowledgementsSent({ orderNos: [fourth.order.orderNo, second.order.orderNo] })
+        .pipe(Effect.flip);
+      expect(refused._tag).toBe("InvalidState");
+      const [stillUnsent] = yield* client.listOrderAcknowledgements({
+        fromOrderNo: fourth.order.orderNo,
+        toOrderNo: fourth.order.orderNo,
+      });
+      expect(stillUnsent!.ackSentAt).toBeNull();
+
+      const noRange = yield* client.listOrderAcknowledgements({}).pipe(Effect.flip);
+      expect(noRange._tag).toBe("ValidationFailed");
+    }),
+  );
 });

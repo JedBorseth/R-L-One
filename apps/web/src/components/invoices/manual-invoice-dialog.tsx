@@ -11,6 +11,7 @@ import { CustomerPicker } from "@/components/quotes/quote-header";
 import { PartPicker } from "@/components/stock/part-picker";
 import { mutationErrorMessage } from "@/components/stock/rpc-errors";
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
 import {
   Dialog,
   DialogContent,
@@ -21,6 +22,7 @@ import {
 } from "@/components/ui/dialog";
 import { Field, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import {
   Select,
   SelectContent,
@@ -39,6 +41,7 @@ import {
   lineDefaultsMutation,
   priceUnitsAtom,
 } from "@/rpc/invoices";
+import { stockKey } from "@/rpc/stock";
 
 /** Select values for "no override": the account address, the default tax code. */
 const ACCOUNT_ADDRESS = "account";
@@ -69,6 +72,8 @@ interface ManualInvoiceValues {
   salesOrderNo: number | undefined;
   haulier: string;
   noteNo: string;
+  /** PCKt007 'Invoice Only?': unticked also issues the parts' stock from free pallets. */
+  invoiceOnly: boolean;
   narrative: string;
   lines: Array<LineValues>;
 }
@@ -170,6 +175,7 @@ function useManualInvoiceForm(onSubmit: (value: ManualInvoiceValues) => Promise<
       salesOrderNo: undefined,
       haulier: "",
       noteNo: "",
+      invoiceOnly: true,
       narrative: "",
       lines: [blankLine()],
     } as ManualInvoiceValues,
@@ -208,6 +214,7 @@ function ManualInvoiceBody({
         ...(value.salesOrderNo !== undefined ? { salesOrderNo: value.salesOrderNo } : {}),
         ...(value.haulier.trim() ? { haulier: value.haulier.trim() } : {}),
         ...(value.noteNo.trim() ? { noteNo: value.noteNo.trim() } : {}),
+        ...(value.invoiceOnly ? {} : { invoiceOnly: false }),
         lines: value.lines.map((line) => ({
           description: line.description.trim(),
           quantity: line.quantity ?? 0,
@@ -218,7 +225,7 @@ function ManualInvoiceBody({
           ...(line.taxCode !== DEFAULT_TAX ? { taxCode: line.taxCode } : {}),
         })),
       },
-      reactivityKeys: [invoicesKey],
+      reactivityKeys: value.invoiceOnly ? [invoicesKey] : [invoicesKey, stockKey],
     });
     if (Exit.isSuccess(exit)) {
       toast.success(`Manual invoice ${exit.value.invoiceNo} raised`, {
@@ -304,6 +311,26 @@ function ManualInvoiceBody({
             )}
           </form.AppField>
         </div>
+
+        <form.Field name="invoiceOnly">
+          {(field) => (
+            <div className="flex items-start gap-3">
+              <Checkbox
+                id="manual-invoice-only"
+                checked={field.state.value}
+                onCheckedChange={(checked) => field.handleChange(checked === true)}
+                className="mt-0.5"
+              />
+              <div className="grid gap-0.5">
+                <Label htmlFor="manual-invoice-only">Invoice only</Label>
+                <p className="text-muted-foreground text-xs">
+                  Untick when the goods ship with this invoice: each part's quantity comes off its
+                  free pallets, oldest first.
+                </p>
+              </div>
+            </div>
+          )}
+        </form.Field>
 
         <form.Subscribe selector={(s) => s.values.customerCode}>
           {(code) =>

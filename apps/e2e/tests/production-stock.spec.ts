@@ -183,6 +183,7 @@ test("reverses an untouched stock receipt, and refuses one whose pallet has move
   });
   // Ten off the second receipt's pallet: it is no longer as the receipt left it.
   await rpc(request, "adjustStock", {
+    confirmSharedStock: true,
     partId,
     palletId: moved.palletIds[0],
     quantityDelta: -10,
@@ -271,6 +272,7 @@ test.describe("at the tablet", () => {
       sheetCost: 1.25,
     });
     const pallet = await rpc<{ id: number }>(request, "adjustStock", {
+      confirmSharedStock: true,
       partId: sheet.id,
       quantityDelta: 300,
       reasonText: "ZZ e2e board",
@@ -340,7 +342,7 @@ test.describe("at the tablet", () => {
     await issue.getByRole("spinbutton", { name: "Sheets issued" }).fill("120");
     await issue.getByRole("button", { name: "Issue", exact: true }).click();
     await expect(issue).toBeHidden();
-    await expect(job).toContainText("120 sheets issued");
+    await expect(job).toContainText("100 sheets needed · 120 issued · 20 over");
     await expect(controls.getByRole("button", { name: "Start run" })).toBeVisible();
 
     // The run finishes the job; what is left at the machine is its stock and labels.

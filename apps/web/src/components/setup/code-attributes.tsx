@@ -6,6 +6,7 @@ import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Schema from "effect/Schema";
 import { PlusIcon, XIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import {
@@ -20,16 +21,32 @@ import { RlOneClient } from "@/rpc-client";
 
 /**
  * The extra values some code tables carry (a unit's pricing quantity, a tax code's rate, a
- * classification's margin range, a delivery price), as the add/change form edits them.
- * Other kinds keep whatever they hold: the form leaves their attributes alone.
+ * classification's margin range and nominal, a delivery price, a pallet's weight, the default
+ * warehouse, a cost centre's costing and budgets, an operation's flags, an outside process's
+ * expense codes), as the add/change form edits them. Other kinds keep whatever they hold:
+ * the form leaves their attributes alone.
  */
-export type AttributeKind = "unit" | "tax_code" | "classification" | "delivery";
+export type AttributeKind =
+  | "unit"
+  | "tax_code"
+  | "classification"
+  | "delivery"
+  | "pallet_type"
+  | "warehouse"
+  | "cost_centre"
+  | "operation_code"
+  | "outside_process";
 
 export const attributeKindOf = (kind: ReferenceCodeKind): AttributeKind | null => {
   switch (kind) {
     case "unit":
     case "tax_code":
     case "classification":
+    case "pallet_type":
+    case "warehouse":
+    case "cost_centre":
+    case "operation_code":
+    case "outside_process":
       return kind;
     case "delivery_code":
     case "zone":
@@ -54,8 +71,21 @@ export interface AttributeDraft {
   components: Array<TaxComponentDraft>;
   marginFromPct: string;
   marginToPct: string;
+  nominal: string;
   price: string;
   priceUnit: string;
+  weightKg: string;
+  isDefault: boolean;
+  locationCode: string;
+  materialPct: string;
+  overheadPct: string;
+  subcontractPct: string;
+  dailyOrderBudget: string;
+  dailyDespatchBudget: string;
+  manualTime: boolean;
+  multiOp: boolean;
+  outsideProcess: boolean;
+  expenseCodes: [string, string, string];
 }
 
 export const emptyAttributes: AttributeDraft = {
@@ -66,8 +96,21 @@ export const emptyAttributes: AttributeDraft = {
   components: [],
   marginFromPct: "",
   marginToPct: "",
+  nominal: "",
   price: "",
   priceUnit: "",
+  weightKg: "",
+  isDefault: false,
+  locationCode: "",
+  materialPct: "",
+  overheadPct: "",
+  subcontractPct: "",
+  dailyOrderBudget: "",
+  dailyDespatchBudget: "",
+  manualTime: false,
+  multiOp: false,
+  outsideProcess: false,
+  expenseCodes: ["", "", ""],
 };
 
 const NO_UNIT = "__none";
@@ -76,7 +119,23 @@ const unitTypes = [
   { value: "quantity", label: "Quantity" },
   { value: "measure", label: "Measure" },
   { value: "weight", label: "Weight" },
+  { value: "volume", label: "Volume" },
   { value: "pallet", label: "Pallet" },
+  { value: "pcent", label: "Percent" },
+] as const;
+
+/** The operation code flags, as the form and the table name them. */
+const operationFlags = [
+  { key: "manualTime", label: "Manual time", hint: "Time is entered by hand, not timed" },
+  { key: "multiOp", label: "Multi-op", hint: "Several can be booked at once" },
+  { key: "outsideProcess", label: "Outside process", hint: "Done by a supplier" },
+] as const;
+
+/** The cost centre's numbers, as the form and the table name them. */
+const costCentreNumbers = [
+  { key: "materialPct", label: "Material (%)", short: "material" },
+  { key: "overheadPct", label: "Overhead (%)", short: "overhead" },
+  { key: "subcontractPct", label: "Subcontract (%)", short: "subcontract" },
 ] as const;
 
 const str = (value: unknown) =>
@@ -99,8 +158,23 @@ export function attributeDraftOf(attributes: Readonly<Record<string, unknown>>):
     components,
     marginFromPct: str(attributes.marginFromPct),
     marginToPct: str(attributes.marginToPct),
+    nominal: str(attributes.nominal),
     price: str(attributes.price),
     priceUnit: str(attributes.priceUnit),
+    weightKg: str(attributes.weightKg),
+    isDefault: attributes.isDefault === true,
+    locationCode: str(attributes.locationCode),
+    materialPct: str(attributes.materialPct),
+    overheadPct: str(attributes.overheadPct),
+    subcontractPct: str(attributes.subcontractPct),
+    dailyOrderBudget: str(attributes.dailyOrderBudget),
+    dailyDespatchBudget: str(attributes.dailyDespatchBudget),
+    manualTime: attributes.manualTime === true,
+    multiOp: attributes.multiOp === true,
+    outsideProcess: attributes.outsideProcess === true,
+    expenseCodes: [0, 1, 2].map((i) =>
+      Array.isArray(attributes.expenseCodes) ? str(attributes.expenseCodes[i]) : "",
+    ) as [string, string, string],
   };
 }
 
@@ -163,7 +237,48 @@ export function buildAttributes(kind: ReferenceCodeKind, draft: AttributeDraft):
       const to = numberOf(draft.marginToPct);
       if (!isAmount(from) || !isAmount(to)) return { error: "Enter the margin range." };
       if (from > to) return { error: "The margin range runs from the lower to the higher %." };
-      attributes = { marginFromPct: from, marginToPct: to };
+      const nominal = draft.nominal.trim();
+      attributes = { marginFromPct: from, marginToPct: to, ...(nominal ? { nominal } : {}) };
+      break;
+    }
+    case "pallet_type": {
+      const weight = numberOf(draft.weightKg);
+      if (weight !== undefined && (!Number.isFinite(weight) || weight < 0)) {
+        return { error: "Enter the pallet's weight in kg, or leave it blank." };
+      }
+      attributes = weight === undefined ? {} : { weightKg: weight };
+      break;
+    }
+    case "warehouse":
+      attributes = draft.isDefault ? { isDefault: true } : {};
+      break;
+    case "cost_centre": {
+      attributes = draft.isDefault ? { isDefault: true } : {};
+      const location = draft.locationCode.trim();
+      if (location) attributes.locationCode = location;
+      const numbers = [
+        ...costCentreNumbers.map((n) => [n.key, n.label] as const),
+        ["dailyOrderBudget", "Daily order intake budget"] as const,
+        ["dailyDespatchBudget", "Daily despatches budget"] as const,
+      ];
+      for (const [key, label] of numbers) {
+        const value = numberOf(draft[key]);
+        if (value === undefined) continue;
+        if (!Number.isFinite(value) || value < 0) {
+          return { error: `${label.replace(" (%)", "")} is a number, 0 or more.` };
+        }
+        attributes[key] = value;
+      }
+      break;
+    }
+    case "operation_code":
+      attributes = Object.fromEntries(
+        operationFlags.filter((f) => draft[f.key]).map((f) => [f.key, true]),
+      );
+      break;
+    case "outside_process": {
+      const codes = draft.expenseCodes.map((c) => c.trim()).filter(Boolean);
+      attributes = codes.length > 0 ? { expenseCodes: codes } : {};
       break;
     }
     case "delivery": {
@@ -212,8 +327,38 @@ export function describeAttributes(
     }
     case "classification":
       return a.marginFromPct === undefined
-        ? "—"
-        : `Margin ${percent(a.marginFromPct)} to ${percent(a.marginToPct)}`;
+        ? a.nominal
+          ? `Nominal ${String(a.nominal)}`
+          : "—"
+        : `Margin ${percent(a.marginFromPct)} to ${percent(a.marginToPct)}${a.nominal ? ` · Nominal ${String(a.nominal)}` : ""}`;
+    case "pallet_type":
+      return a.weightKg === undefined ? "—" : `${formatNumber(Number(a.weightKg))} kg`;
+    case "warehouse":
+      return a.isDefault === true ? "Default" : "—";
+    case "cost_centre": {
+      const parts = [
+        ...(a.isDefault === true ? ["Default"] : []),
+        ...(a.locationCode ? [`Location ${String(a.locationCode)}`] : []),
+        ...costCentreNumbers
+          .filter((n) => a[n.key] !== undefined)
+          .map((n) => `${percent(a[n.key])} ${n.short}`),
+        ...(a.dailyOrderBudget !== undefined
+          ? [`Orders ${formatMoney(Number(a.dailyOrderBudget))}/day`]
+          : []),
+        ...(a.dailyDespatchBudget !== undefined
+          ? [`Despatches ${formatMoney(Number(a.dailyDespatchBudget))}/day`]
+          : []),
+      ];
+      return parts.length === 0 ? "—" : parts.join(" · ");
+    }
+    case "operation_code": {
+      const flags = operationFlags.filter((f) => a[f.key] === true).map((f) => f.label);
+      return flags.length === 0 ? "—" : flags.join(" · ");
+    }
+    case "outside_process":
+      return Array.isArray(a.expenseCodes) && a.expenseCodes.length > 0
+        ? `Expense ${(a.expenseCodes as ReadonlyArray<unknown>).map(String).join(", ")}`
+        : "—";
     case "delivery":
       return a.price === undefined
         ? "—"
@@ -287,6 +432,128 @@ export function AttributeFields({
       );
     case "tax_code":
       return <TaxFields value={value} set={set} />;
+    case "pallet_type":
+      return (
+        <div className="flex flex-col gap-4 sm:flex-row sm:items-end">
+          <div className="grid gap-2 sm:w-36">
+            <Label htmlFor="code-weight">Weight (kg)</Label>
+            <Input
+              id="code-weight"
+              inputMode="decimal"
+              value={value.weightKg}
+              onChange={(e) => set({ weightKg: e.target.value })}
+            />
+          </div>
+          <p className="text-muted-foreground text-sm sm:pb-2">What an empty pallet weighs.</p>
+        </div>
+      );
+    case "warehouse":
+      return (
+        <FlagField
+          id="code-default"
+          label="Default warehouse"
+          hint="Exactly one warehouse is the default; ticking this moves it here."
+          checked={value.isDefault}
+          onChange={(isDefault) => set({ isDefault })}
+        />
+      );
+    case "cost_centre":
+      return (
+        <div className="grid gap-4">
+          <div className="flex flex-col gap-4 sm:flex-row sm:items-end">
+            <div className="grid gap-2 sm:w-56">
+              <Label htmlFor="code-location">Default stock location</Label>
+              <ClientOnly
+                fallback={<Input id="code-location" disabled value={value.locationCode} />}
+              >
+                <LocationSelect
+                  id="code-location"
+                  none="None"
+                  value={value.locationCode}
+                  onChange={(locationCode) => set({ locationCode })}
+                />
+              </ClientOnly>
+            </div>
+            {costCentreNumbers.map((n) => (
+              <div key={n.key} className="grid gap-2 sm:w-32">
+                <Label htmlFor={`code-${n.key}`}>{n.label}</Label>
+                <Input
+                  id={`code-${n.key}`}
+                  inputMode="decimal"
+                  value={value[n.key]}
+                  onChange={(e) => set({ [n.key]: e.target.value })}
+                />
+              </div>
+            ))}
+          </div>
+          <div className="flex flex-col gap-4 sm:flex-row sm:items-end">
+            <div className="grid gap-2 sm:w-48">
+              <Label htmlFor="code-order-budget">Daily order intake budget</Label>
+              <Input
+                id="code-order-budget"
+                inputMode="decimal"
+                value={value.dailyOrderBudget}
+                onChange={(e) => set({ dailyOrderBudget: e.target.value })}
+              />
+            </div>
+            <div className="grid gap-2 sm:w-48">
+              <Label htmlFor="code-despatch-budget">Daily despatches budget</Label>
+              <Input
+                id="code-despatch-budget"
+                inputMode="decimal"
+                value={value.dailyDespatchBudget}
+                onChange={(e) => set({ dailyDespatchBudget: e.target.value })}
+              />
+            </div>
+            <FlagField
+              id="code-default"
+              label="Default cost centre"
+              hint="One cost centre is the default; ticking this moves it here."
+              checked={value.isDefault}
+              onChange={(isDefault) => set({ isDefault })}
+            />
+          </div>
+        </div>
+      );
+    case "operation_code":
+      return (
+        <div className="flex flex-col gap-4 sm:flex-row sm:flex-wrap sm:items-start">
+          {operationFlags.map((f) => (
+            <FlagField
+              key={f.key}
+              id={`code-${f.key}`}
+              label={f.label}
+              hint={f.hint}
+              checked={value[f.key]}
+              onChange={(checked) => set({ [f.key]: checked })}
+            />
+          ))}
+        </div>
+      );
+    case "outside_process":
+      return (
+        <div className="flex flex-col gap-4 sm:flex-row sm:items-end">
+          {value.expenseCodes.map((code, index) => (
+            <div key={index} className="grid gap-2 sm:w-36">
+              <Label htmlFor={`code-expense-${index + 1}`}>Expense code {index + 1}</Label>
+              <Input
+                id={`code-expense-${index + 1}`}
+                value={code}
+                onChange={(e) =>
+                  set({
+                    expenseCodes: value.expenseCodes.map((c, i) =>
+                      i === index ? e.target.value : c,
+                    ) as [string, string, string],
+                  })
+                }
+              />
+            </div>
+          ))}
+          <p className="text-muted-foreground text-sm sm:pb-2">
+            The nominal codes its purchases post to.
+          </p>
+        </div>
+      );
     case "classification":
       return (
         <div className="flex flex-col gap-4 sm:flex-row sm:items-end">
@@ -306,6 +573,14 @@ export function AttributeFields({
               inputMode="decimal"
               value={value.marginToPct}
               onChange={(e) => set({ marginToPct: e.target.value })}
+            />
+          </div>
+          <div className="grid gap-2 sm:w-36">
+            <Label htmlFor="code-nominal">Nominal code</Label>
+            <Input
+              id="code-nominal"
+              value={value.nominal}
+              onChange={(e) => set({ nominal: e.target.value })}
             />
           </div>
         </div>
@@ -334,6 +609,70 @@ export function AttributeFields({
 }
 
 const unitCodesAtom = RlOneClient.query("listReferenceCodes", { kind: "unit", limit: 500 });
+const locationCodesAtom = RlOneClient.query("listReferenceCodes", {
+  kind: "location",
+  limit: 500,
+});
+
+/** A tick box with its label and a line saying what it means. */
+function FlagField({
+  id,
+  label,
+  hint,
+  checked,
+  onChange,
+}: {
+  readonly id: string;
+  readonly label: string;
+  readonly hint: string;
+  readonly checked: boolean;
+  readonly onChange: (checked: boolean) => void;
+}) {
+  return (
+    <div className="flex items-start gap-2 sm:pb-2">
+      <Checkbox id={id} checked={checked} onCheckedChange={(next) => onChange(next === true)} />
+      <div className="grid gap-0.5">
+        <Label htmlFor={id}>{label}</Label>
+        <span className="text-muted-foreground text-xs">{hint}</span>
+      </div>
+    </div>
+  );
+}
+
+/** One of the active stock locations, or none. */
+function LocationSelect({
+  id,
+  none,
+  value,
+  onChange,
+}: {
+  readonly id: string;
+  readonly none: string;
+  readonly value: string;
+  readonly onChange: (value: string) => void;
+}) {
+  const codes = AsyncResult.getOrElse(useAtomValue(locationCodesAtom), () => []);
+  const known = codes.some((c) => c.code === value);
+  return (
+    <Select
+      value={value === "" ? NO_UNIT : value}
+      onValueChange={(next) => onChange(next === NO_UNIT ? "" : next)}
+    >
+      <SelectTrigger id={id} className="w-full">
+        <SelectValue />
+      </SelectTrigger>
+      <SelectContent>
+        <SelectItem value={NO_UNIT}>{none}</SelectItem>
+        {value !== "" && !known && <SelectItem value={value}>{value}</SelectItem>}
+        {codes.map((c) => (
+          <SelectItem key={c.code} value={c.code}>
+            {c.description ? `${c.code} · ${c.description}` : c.code}
+          </SelectItem>
+        ))}
+      </SelectContent>
+    </Select>
+  );
+}
 
 function UnitSelect({
   value,

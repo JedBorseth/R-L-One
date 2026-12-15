@@ -2,6 +2,7 @@ import type { FloorJob, FloorMachine } from "@rl-one/domain";
 import { ChevronRightIcon, KeyboardIcon, ScanBarcodeIcon } from "lucide-react";
 import { useState } from "react";
 import { sheetText } from "@/components/planning/model";
+import { BoardStockFlag, boardSummaryText } from "@/components/production/job-board";
 import { dueTone } from "@/components/production/status";
 import { Button } from "@/components/ui/button";
 import { daysBetween, formatDue, formatInteger } from "@/lib/format";
@@ -171,6 +172,12 @@ function JobCard({
             </>
           )}
         </span>
+        {job.board && job.board.state !== "not_needed" && (
+          <span className="text-muted-foreground flex items-center gap-2 truncate text-base">
+            <BoardStockFlag board={job.board} className="size-5" />
+            <span className="truncate">Board {boardSummaryText(job.board)}</span>
+          </span>
+        )}
         <JobFlags job={job} today={today} />
       </span>
       <span className="shrink-0 text-right">

@@ -1,4 +1,4 @@
-import { type CrmTask, CrmTaskStatus, type IsoDate } from "@rl-one/domain";
+import { type CrmTask, CrmTaskStatus, type IsoDate, type SpecSummary } from "@rl-one/domain";
 import { crmTaskStatuses } from "@rl-one/domain/literals";
 import { createFileRoute } from "@tanstack/react-router";
 import { CrmTaskActions, NewCrmTaskButton } from "@/components/crm/crm-task-dialogs";
@@ -9,9 +9,10 @@ import { Page, Section } from "@/components/page";
 import { QueryView } from "@/components/query-view";
 import { StatusBadge } from "@/components/status-badge";
 import { useAccess } from "@/lib/access";
-import { date, money, text } from "@/lib/format";
+import { date, formatDate, money, text } from "@/lib/format";
 import { literal, searchParams, string } from "@/lib/search-params";
 import { crmTasksKey } from "@/rpc/customers";
+import { unapprovedSpecsCreatedByQuery } from "@/rpc/specs";
 import { RlOneClient } from "@/rpc-client";
 
 const LIMIT = 200;
@@ -60,6 +61,54 @@ const columns: ReadonlyArray<Column<CrmTask>> = [
   },
 ];
 
+const specColumns: ReadonlyArray<Column<SpecSummary>> = [
+  { header: "Item", cell: (s) => <SpecLink specNo={s.specNo} versionNo={s.versionNo} /> },
+  {
+    header: "Customer",
+    cell: (s) => (
+      <span className="flex flex-col">
+        <CustomerLink code={s.customerCode} />
+        <span className="text-muted-foreground text-xs">{s.customerName}</span>
+      </span>
+    ),
+  },
+  {
+    header: "Description",
+    cell: (s) => text(s.description || s.customerRef),
+    className: "max-w-sm truncate",
+  },
+  { header: "Created", cell: (s) => formatDate(s.createdAt) },
+  { header: "Potential / yr", cell: (s) => money(s.potentialValue), numeric: true },
+];
+
+/**
+ * "My unapproved specs" (OrderlineBOX's My CRM): the unapproved items the person whose tasks
+ * are shown created, so they can chase them to approval.
+ */
+function UnapprovedSpecs({ email, showMoney }: { email: string; showMoney: boolean }) {
+  const atom = unapprovedSpecsCreatedByQuery(email);
+  return (
+    <Section
+      title="Unapproved items"
+      description={`Items ${email} created that are waiting for approval.`}
+    >
+      <QueryView atom={atom}>
+        {(rows) => (
+          <DataTable
+            rows={rows}
+            columns={
+              showMoney ? specColumns : specColumns.filter((c) => c.header !== "Potential / yr")
+            }
+            rowKey={(s) => s.specNo}
+            limit={200}
+            empty="No unapproved items."
+          />
+        )}
+      </QueryView>
+    </Section>
+  );
+}
+
 /** Edit and Complete, for users who may change tasks. */
 const actionsColumn: Column<CrmTask> = {
   header: <span className="sr-only">Actions</span>,
@@ -70,7 +119,7 @@ const actionsColumn: Column<CrmTask> = {
 function CrmPage() {
   const search = Route.useSearch();
   const navigate = Route.useNavigate();
-  const { can, canCall } = useAccess();
+  const { can, canCall, user } = useAccess();
   // The potential value a year is a selling value: blank from the server without `prices.view`.
   const shown = can("prices.view") ? columns : columns.filter((c) => c.header !== "Potential / yr");
   const canChange = canCall("updateCrmTask") || canCall("completeCrmTask");
@@ -128,6 +177,12 @@ function CrmPage() {
           </QueryView>
         </div>
       </Section>
+      {canCall("listSpecs") && (
+        <UnapprovedSpecs
+          email={search.assignedTo ?? user.email.toLowerCase()}
+          showMoney={can("prices.view")}
+        />
+      )}
     </Page>
   );
 }

@@ -1,0 +1,184 @@
+import {
+  businessDate,
+  type DeliverySchedulePayload,
+  IsoDate,
+  SCHEDULE_LIMIT,
+  SCHEDULE_MAX_DAYS,
+  SCHEDULE_WORKING_DAYS,
+  type ScheduleDay,
+  ScheduleRow,
+  ValidationFailed,
+} from "@rl-one/domain";
+import * as Context from "effect/Context";
+import * as Effect from "effect/Effect";
+import * as Layer from "effect/Layer";
+import * as Schema from "effect/Schema";
+import * as SqlClient from "effect/sql/SqlClient";
+import type * as Statement from "effect/sql/Statement";
+import { BOARD_FIGURES, boardState } from "../queues/boardSql.ts";
+import { outstandingDeliveries } from "../sales/deliveries.ts";
+import { estimatedPallets } from "./planningSql.ts";
+
+const decodeRows = Schema.decodeUnknownEffect(Schema.Array(ScheduleRow));
+const decodeDays = Schema.decodeUnknownEffect(
+  Schema.Array(Schema.Struct({ day: IsoDate, working: Schema.Boolean })),
+);
+
+const daysBetween = (from: string, to: string) =>
+  Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / 86_400_000);
+
+/**
+ * Open order lines due between two dates, one row per delivery still owed (a call-off line
+ * has a row per instalment), with the stock that could cover the line, where its job and
+ * board are, and the trip it is planned on. The stock rule is Delivery requirements' (the
+ * job's pallets and the part's free pallets), and the board's is the board status's.
+ */
+const SCHEDULE_SELECT = (today: string) => `
+  SELECT * FROM (
+    SELECT sol.id AS "salesOrderLineId", so.order_no AS "orderNo", sol.line_no AS "lineNo",
+           d.seq AS "callOffSeq", d.due_on::text AS "dueOn",
+           so.customer_code AS "customerCode", c.name AS "customerName",
+           c.delivery_method AS "deliveryMethod",
+           coalesce(nullif(da.name, ''), c.name) AS "deliverToName",
+           CASE WHEN da.id IS NULL THEN c.city ELSE da.city END AS city,
+           CASE WHEN da.id IS NULL THEN c.postcode ELSE da.postcode END AS postcode,
+           CASE WHEN da.id IS NULL THEN c.zone_code ELSE coalesce(da.zone_code, c.zone_code) END
+             AS "zoneCode",
+           coalesce(nullif(sol.customer_po, ''), so.customer_po) AS "customerPo",
+           p.part_no AS "partNo",
+           coalesce(nullif(sol.description, ''), p.description) AS description,
+           d.quantity::float8 AS quantity,
+           ${estimatedPallets("d.quantity")} AS pallets,
+           st.allocated::float8 AS "allocatedStock", st.free::float8 AS "freeStock",
+           (st.allocated + st.free >= sol.quantity - sol.despatched_qty) AS covered,
+           w.wo_no AS "worksOrderNo", w.status AS "jobStatus",
+           (SELECT o.machine_code FROM job_operations o
+            WHERE o.wo_no = w.wo_no AND (o.booked_qty > 0 OR o.completed_at IS NOT NULL)
+            ORDER BY o.seq DESC LIMIT 1) AS "lastMachine",
+           CASE WHEN w.wo_no IS NULL THEN NULL ELSE ${boardState(today)} END AS board,
+           coalesce(d.due_on < ${today}
+             OR (st.allocated + st.free < sol.quantity - sol.despatched_qty
+                 AND (SELECT max(o.planned_on) FROM job_operations o
+                      WHERE o.wo_no = w.wo_no AND o.completed_at IS NULL) > d.due_on),
+             false) AS late,
+           tol.trip_no AS "tripNo", tr.trip_date::text AS "tripDate", tr.status AS "tripStatus"
+    FROM sales_order_lines sol
+    JOIN sales_orders so ON so.order_no = sol.order_no
+    JOIN customers c ON c.code = so.customer_code
+    JOIN parts p ON p.id = sol.part_id
+    LEFT JOIN spec_versions v ON v.id = p.spec_version_id
+    LEFT JOIN delivery_addresses da ON da.id = so.delivery_address_id
+    LEFT JOIN works_orders w ON w.sales_order_line_id = sol.id
+    LEFT JOIN trip_order_lines tol ON tol.sales_order_line_id = sol.id
+    LEFT JOIN trips tr ON tr.trip_no = tol.trip_no
+    CROSS JOIN LATERAL (${outstandingDeliveries("sol")}) d
+    CROSS JOIN LATERAL (
+      SELECT coalesce((SELECT sum(pa.quantity) FROM pallets pa
+                       WHERE w.wo_no IS NOT NULL AND pa.works_order_no = w.wo_no
+                         AND pa.part_id = sol.part_id AND pa.quantity > 0), 0) AS allocated,
+             coalesce((SELECT sum(pa.quantity) FROM pallets pa
+                       WHERE pa.part_id = sol.part_id AND pa.works_order_no IS NULL
+                         AND pa.quantity > 0), 0) AS free
+    ) st
+    ${BOARD_FIGURES}
+    WHERE sol.status = 'open'`;
+
+/** The delivery schedule and the schedule by day (docs/transport.md, "Delivery schedule"). */
+export class ScheduleRepo extends Context.Service<
+  ScheduleRepo,
+  {
+    readonly schedule: (
+      input: DeliverySchedulePayload,
+    ) => Effect.Effect<ReadonlyArray<ScheduleRow>, ValidationFailed>;
+    readonly byDay: (from: IsoDate) => Effect.Effect<ReadonlyArray<ScheduleDay>>;
+  }
+>()("rl-one/transport/ScheduleRepo") {
+  static readonly layer = Layer.effect(
+    ScheduleRepo,
+    Effect.gen(function* () {
+      const sql = yield* SqlClient.SqlClient;
+
+      const rows = (
+        from: string,
+        to: string,
+        filters: ReadonlyArray<Statement.Fragment>,
+        order: Statement.Fragment,
+      ) =>
+        sql`
+          ${sql.literal(SCHEDULE_SELECT(`'${businessDate()}'::date`))}
+            AND d.due_on BETWEEN ${from}::date AND ${to}::date
+          ) l
+          WHERE ${sql.and(filters)}
+          ORDER BY ${order}
+          LIMIT ${SCHEDULE_LIMIT}
+        `.pipe(Effect.flatMap(decodeRows), Effect.orDie);
+
+      const schedule = Effect.fn("ScheduleRepo.schedule")(function* (
+        input: DeliverySchedulePayload,
+      ) {
+        if (input.to < input.from)
+          return yield* new ValidationFailed({ message: "The last due date is before the first" });
+        if (daysBetween(input.from, input.to) >= SCHEDULE_MAX_DAYS)
+          return yield* new ValidationFailed({
+            message: `A schedule covers at most ${SCHEDULE_MAX_DAYS} days`,
+          });
+        const filters = [
+          ...(input.planned === "planned" ? [sql`l."tripNo" IS NOT NULL`] : []),
+          ...(input.planned === "unplanned" ? [sql`l."tripNo" IS NULL`] : []),
+          ...(input.stock === "sufficient" ? [sql`l.covered`] : []),
+          ...(input.stock === "insufficient" ? [sql`NOT l.covered`] : []),
+        ];
+        const then = sql`l."dueOn", l."customerCode", l."orderNo", l."lineNo", l."callOffSeq"`;
+        const order =
+          input.sortBy === "customer"
+            ? sql`l."customerCode", ${then}`
+            : input.sortBy === "zone"
+              ? sql`l."zoneCode" NULLS LAST, ${then}`
+              : input.sortBy === "trip"
+                ? sql`l."tripNo" NULLS LAST, ${then}`
+                : then;
+        return yield* rows(input.from, input.to, filters, order);
+      });
+
+      /**
+       * The plant's working days from `from`: a day works when the plant calendar gives it
+       * hours, else when the company's week does.
+       */
+      const byDay = Effect.fn("ScheduleRepo.byDay")(function* (from: IsoDate) {
+        const calendar = yield* sql`
+          SELECT g.day::date::text AS day,
+                 coalesce(cd.hours, ww.hours, 0) > 0 AS working
+          FROM generate_series(${from}::date, ${from}::date + 40, interval '1 day') AS g(day)
+          LEFT JOIN calendar_days cd ON cd.machine_code IS NULL AND cd.day = g.day::date
+          LEFT JOIN working_week_days ww
+            ON ww.machine_code IS NULL AND ww.weekday = extract(isodow FROM g.day)::int
+          ORDER BY g.day
+        `.pipe(Effect.flatMap(decodeDays), Effect.orDie);
+        const working = calendar.filter((d) => d.working).map((d) => d.day);
+        const days = working.slice(0, SCHEDULE_WORKING_DAYS);
+        if (days.length === 0) return [];
+        // Up to the day before the next working day: a line due on a shut day shows on the
+        // working day before it.
+        const next = working[SCHEDULE_WORKING_DAYS];
+        const last = next
+          ? calendar[calendar.findIndex((d) => d.day === next) - 1]!.day
+          : calendar[calendar.length - 1]!.day;
+        const found = yield* rows(
+          from,
+          last,
+          [sql`true`],
+          sql`l."dueOn", l."customerCode", l."orderNo", l."lineNo", l."callOffSeq"`,
+        );
+        return days.map((date, i) => ({
+          date,
+          rows: found.filter(
+            (r) =>
+              (i === 0 || r.dueOn >= date) && (i === days.length - 1 || r.dueOn < days[i + 1]!),
+          ),
+        }));
+      });
+
+      return ScheduleRepo.of({ schedule, byDay });
+    }),
+  );
+}

@@ -26,7 +26,9 @@ const visible = <E, R>(effect: Effect.Effect<SpecKit, E, R>) =>
       : new SpecKit({
           ...kit,
           costs: [],
-          components: kit.components.map((c) => new SpecComponent({ ...c, unitCost: null })),
+          components: kit.components.map(
+            (c) => new SpecComponent({ ...c, unitCost: null, setupCost: null }),
+          ),
         });
   });
 
@@ -37,9 +39,13 @@ const visible = <E, R>(effect: Effect.Effect<SpecKit, E, R>) =>
 const keepCosts = (components: ReadonlyArray<SpecComponentInput>, current: SpecKit) =>
   components.map((component): SpecComponentInput => {
     if (!("componentPartId" in component)) return component;
-    const { unitCost: _, ...rest } = component;
-    const cost = current.components.find((c) => c.partId === component.componentPartId)?.unitCost;
-    return cost == null ? rest : { ...rest, unitCost: cost };
+    const { unitCost: _, setupCost: __, ...rest } = component;
+    const was = current.components.find((c) => c.partId === component.componentPartId);
+    return {
+      ...rest,
+      ...(was?.unitCost == null ? {} : { unitCost: was.unitCost }),
+      ...(was?.setupCost == null ? {} : { setupCost: was.setupCost }),
+    };
   });
 
 export const KitHandlers = KitRpcs.toLayer(

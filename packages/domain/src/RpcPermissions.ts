@@ -32,6 +32,10 @@ export const RPC_PERMISSIONS: { readonly [Name in RpcName]: RpcPermission } = {
   listReferenceCodes: "signedIn",
   upsertReferenceCode: "setup.edit",
   setReferenceCodeActive: "setup.edit",
+  // Outside process contracts: costs are blanked without `costs.view`.
+  listOutsideProcessContracts: "signedIn",
+  upsertOutsideProcessContract: "setup.edit",
+  deleteOutsideProcessContract: "setup.edit",
   listNumberSequences: "setup.view",
   // The company's own details print on every document (invoices, despatch notes, quotes).
   getCompanySettings: "signedIn",
@@ -90,17 +94,23 @@ export const RPC_PERMISSIONS: { readonly [Name in RpcName]: RpcPermission } = {
   createStyle: "setup.edit",
   updateStyle: "setup.edit",
   setStyleRoute: "setup.edit",
+  cloneStyle: "setup.edit",
   listMaterials: "signedIn",
   createMaterial: "setup.edit",
   updateMaterial: "setup.edit",
   listSupplierMaterials: "setup.view",
   upsertSupplierMaterial: "setup.edit",
+  deleteSupplierMaterial: "setup.edit",
   listMachines: "signedIn",
   getMachine: "signedIn",
   createMachine: "setup.edit",
   updateMachine: "setup.edit",
+  applyMachineStandards: "setup.edit",
   listCalendarDays: "signedIn",
   setCalendarDay: "production.edit",
+  setCalendarDays: "production.edit",
+  clearCalendarDays: "production.edit",
+  copyMachineCalendar: "production.edit",
   deleteCalendarDay: "production.edit",
 
   // Specifications, samples, customer prices
@@ -108,6 +118,10 @@ export const RPC_PERMISSIONS: { readonly [Name in RpcName]: RpcPermission } = {
   searchSpecsBySize: "estimating.view",
   getSpec: "estimating.view",
   createSpec: "estimating.edit",
+  // Costing a spec on the quote engine: the inputs are a quote's workings (blanked by the
+  // handler for staff who may not see them, as `getQuote`).
+  getSpecCosting: "estimating.view",
+  costSpec: "estimating.edit",
   updateSpecVersion: "estimating.edit",
   raiseSpecVersion: "estimating.edit",
   cloneSpec: "estimating.edit",
@@ -131,6 +145,7 @@ export const RPC_PERMISSIONS: { readonly [Name in RpcName]: RpcPermission } = {
   listSpecEvents: "estimating.view",
   listSpecSamples: "estimating.view",
   createSpecSample: "estimating.edit",
+  updateSpecSample: "estimating.edit",
   replySpecSample: "estimating.edit",
   listCustomerPrices: "prices.view",
   setCustomerPriceBands: "prices.edit",
@@ -172,6 +187,8 @@ export const RPC_PERMISSIONS: { readonly [Name in RpcName]: RpcPermission } = {
   setOrderCharges: "orders.edit",
   getOrderAcknowledgement: "orders.view",
   markOrderAcknowledgementSent: "orders.edit",
+  listOrderAcknowledgements: "orders.view",
+  markOrderAcknowledgementsSent: "orders.edit",
   // Outstanding orders reports (PCKp050, SOPp022): values are blanked without `prices.view`.
   outstandingOrdersReport: "orders.view",
 
@@ -201,7 +218,10 @@ export const RPC_PERMISSIONS: { readonly [Name in RpcName]: RpcPermission } = {
   updateJobOperation: "production.edit",
   deleteJobOperation: "production.edit",
   planOperation: "production.edit",
+  replanWorksOrder: "production.edit",
   machineSchedule: "production.view",
+  machineJobs: "production.view",
+  productionPlan: "production.view",
   moveOperation: "production.edit",
   unplanOperation: "production.edit",
   unplannedOperations: "production.view",
@@ -273,6 +293,9 @@ export const RPC_PERMISSIONS: { readonly [Name in RpcName]: RpcPermission } = {
   upsertSupplierPartPrice: "purchasing.edit",
   deleteSupplierPartPrice: "purchasing.edit",
   receiveGoods: "purchasing.edit",
+  receiveSupplierDelivery: "purchasing.edit",
+  // Makes a sales order too: the handler also needs `orders.edit`.
+  enterBackToBackOrder: "purchasing.edit",
   // Supplier follow-ups raised at goods-in: quantities, no costs.
   listPurchaseFollowUps: "purchasing.view",
   clearPurchaseFollowUp: "purchasing.edit",
@@ -298,6 +321,7 @@ export const RPC_PERMISSIONS: { readonly [Name in RpcName]: RpcPermission } = {
   updatePart: "stock.edit",
   listPallets: "stock.view",
   adjustStock: "stock.adjust",
+  adjustPalletStock: "stock.adjust",
   transferStock: "stock.edit",
   allocatePallet: "stock.edit",
   listStockMovements: "stock.view",
@@ -319,6 +343,7 @@ export const RPC_PERMISSIONS: { readonly [Name in RpcName]: RpcPermission } = {
   customerStockStatus: "stock.view",
   customerStockRetention: "stock.view",
   minimumStockList: "stock.view",
+  locationStock: "stock.view",
 
   // Despatch
   listDespatchableLines: "despatch.view",
@@ -348,6 +373,12 @@ export const RPC_PERMISSIONS: { readonly [Name in RpcName]: RpcPermission } = {
   setStopCalled: "despatch.edit",
   deleteTrip: "despatch.edit",
   planTrips: "despatch.edit",
+  listTrips: "despatch.view",
+  planOrderLines: "despatch.edit",
+  getTripSheet: "despatch.view",
+  // The delivery schedule: open order lines due, for whoever plans despatches.
+  deliverySchedule: "despatch.view",
+  deliveryScheduleByDay: "despatch.view",
   // Driver mode: a driver (`deliveries.drive`) reaches their own trips, despatch staff
   // (`despatch.edit`) any driver's. The handlers check which, so the gate here is signed in.
   getDriverDay: "signedIn",
@@ -356,6 +387,11 @@ export const RPC_PERMISSIONS: { readonly [Name in RpcName]: RpcPermission } = {
   // A signed proof of delivery: the drivers' paperwork, filed by despatch staff.
   uploadProofOfDelivery: "despatch.edit",
   getProofOfDelivery: "despatch.view",
+  listDespatchHistory: "despatch.view",
+  // Delivery requirements (SOPe017): despatch staff move due dates and note orders.
+  rescheduleDeliveries: "despatch.edit",
+  listOrderNotes: "despatch.view",
+  addOrderNote: "despatch.edit",
 
   // Invoicing
   listInvoices: "invoicing.view",
@@ -427,6 +463,9 @@ export const RPC_PERMISSIONS: { readonly [Name in RpcName]: RpcPermission } = {
   listStaffDirectory: "signedIn",
   setStaffRoles: "users.manage",
   setStaffDisabled: "users.manage",
+  getStaffPreferences: "users.manage",
+  setStaffPreferences: "users.manage",
+  getMyPreferences: "signedIn",
   listAccessAudit: "users.manage",
 };
 

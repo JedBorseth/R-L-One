@@ -3,7 +3,14 @@ import { createFileRoute } from "@tanstack/react-router";
 import { DateFilter, FilterBar } from "@/components/filters";
 import { CustomerLink, JobLink, PartLink } from "@/components/links";
 import { QueryView } from "@/components/query-view";
-import { accountCode, CustomerCodeFilter } from "@/components/report/stock-filters";
+import {
+  accountCode,
+  CustomerCodeFilter,
+  PartRangeFilter,
+  partRangeCriteria,
+  partRangePayload,
+  StyleFilter,
+} from "@/components/report/stock-filters";
 import {
   ReportFigure,
   type StockReportColumn,
@@ -19,6 +26,9 @@ import { RlOneClient } from "@/rpc-client";
 const reportSearch = searchParams({
   before: string,
   customer: string,
+  from: string,
+  to: string,
+  style: string,
 });
 
 export const Route = createFileRoute("/_staff/reports/customer-stock-retention")({
@@ -73,7 +83,11 @@ function CustomerStockRetentionPage() {
   const customerCode = accountCode(search.customer);
   const atom = RlOneClient.query(
     "customerStockRetention",
-    { bookedBefore: before, ...(customerCode ? { customerCode } : {}) },
+    {
+      bookedBefore: before,
+      ...(customerCode ? { customerCode } : {}),
+      ...partRangePayload(search),
+    },
     { reactivityKeys: [stockKey] },
   );
 
@@ -92,6 +106,8 @@ function CustomerStockRetentionPage() {
             value={search.customer}
             onChange={(value) => setSearch({ customer: value })}
           />
+          <PartRangeFilter value={search} onChange={setSearch} />
+          <StyleFilter value={search.style} onChange={(style) => setSearch({ style })} />
         </FilterBar>
       }
     >
@@ -105,6 +121,7 @@ function CustomerStockRetentionPage() {
             criteria={[
               `Booked on or before ${date(before)}`,
               ...(customerCode ? [`Customer ${customerCode}`] : []),
+              ...partRangeCriteria(search),
             ]}
             summary={
               <div className="flex flex-wrap gap-8">

@@ -1,10 +1,13 @@
+import { useAtomValue } from "@effect/atom-react";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { PrinterIcon } from "lucide-react";
-import { type ReactNode, useLayoutEffect, useRef } from "react";
+import { type ReactNode, useEffect, useLayoutEffect, useRef } from "react";
 import { BrandLogo } from "@/components/app/brand";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { code128Bars } from "@/lib/barcode";
 import { cn } from "@/lib/utils";
+import { myPreferencesAtom } from "@/rpc/access";
 
 /**
  * Pieces every printed document shares: print CSS that hides the app chrome, the page
@@ -89,24 +92,47 @@ export function PrintShell({
   );
 }
 
-/** Prints the page; `onPrint` runs first (to record the print) and may be async. */
+/**
+ * The page last printed on opening, and when: several Print buttons on one page, or React
+ * running an effect twice, open the print dialog once.
+ */
+let lastAutoPrint: { readonly page: string; readonly at: number } | undefined;
+
+/**
+ * Prints the page; `onPrint` runs first (to record the print) and may be async. For a user
+ * whose preferences say "print immediately" (Setup › Users and roles), the first Print button
+ * on a document presses itself once it is enabled, unless `printOnOpen` is false.
+ */
 export function PrintButton({
   disabled,
   onPrint,
   label = "Print",
+  printOnOpen = true,
 }: {
   readonly disabled?: boolean;
   readonly onPrint?: () => void | Promise<void>;
   readonly label?: string;
+  readonly printOnOpen?: boolean;
 }) {
+  const preferences = useAtomValue(myPreferencesAtom);
+  const printImmediately = AsyncResult.isSuccess(preferences) && preferences.value.printImmediately;
+  const print = async () => {
+    await onPrint?.();
+    window.print();
+  };
+  const printRef = useRef(print);
+  printRef.current = print;
+  useEffect(() => {
+    if (!printOnOpen || !printImmediately || disabled) return;
+    const page = window.location.pathname + window.location.search;
+    const now = Date.now();
+    if (lastAutoPrint?.page === page && now - lastAutoPrint.at < 5000) return;
+    lastAutoPrint = { page, at: now };
+    // Let the document finish laying out (one-page fitting) before the dialog opens.
+    setTimeout(() => void printRef.current(), 400);
+  }, [printOnOpen, printImmediately, disabled]);
   return (
-    <Button
-      onClick={async () => {
-        await onPrint?.();
-        window.print();
-      }}
-      disabled={disabled}
-    >
+    <Button onClick={print} disabled={disabled}>
       <PrinterIcon />
       {label}
     </Button>

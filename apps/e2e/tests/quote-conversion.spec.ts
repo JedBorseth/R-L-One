@@ -162,6 +162,16 @@ test("a converted slotted quote's job shows on Board to order, with its board, s
     .filter({ has: page.getByRole("checkbox", { name: `Order board for job ${woNo}` }) });
   await expect(card).toBeVisible({ timeout: 30_000 });
   await expect(card).toContainText(grade);
+
+  // Orders by date can be limited to lines placed by converted quotes (PCKe005).
+  await page.goto(`/order-lines?customer=${customer.code}&outstanding=false`);
+  // The box follows the URL, so it shows ticked once the search has changed, not at the click.
+  const converted = page.getByLabel("Converted quotes only");
+  await expect(page.getByRole("link", { name: /ZZ-PO-JOB/ })).toBeVisible({ timeout: 20_000 });
+  await converted.click();
+  await expect(page).toHaveURL(/converted=true/);
+  await expect(converted).toBeChecked();
+  await expect(page.getByRole("link", { name: /ZZ-PO-JOB/ })).toBeVisible({ timeout: 20_000 });
 });
 
 test("estimating converts without an order: the item is marked as waiting for approval", async ({

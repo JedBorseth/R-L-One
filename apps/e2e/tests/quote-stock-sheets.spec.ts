@@ -55,6 +55,7 @@ async function stockSheet(
   });
   partsToRetire.push(part.id);
   await rpc(request, "adjustStock", {
+    confirmSharedStock: true,
     partId: part.id,
     quantityDelta: onHand,
     reasonText: "ZZ e2e stock sheets",

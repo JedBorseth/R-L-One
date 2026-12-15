@@ -11,6 +11,7 @@ import {
   NotFound,
   Paging,
   Positive,
+  PositiveInt,
   PrintedAddress,
   RowId,
   ValidationFailed,
@@ -81,15 +82,34 @@ export const DespatchableLine = Schema.Struct({
    * its quantity plus the over/under allowance (`overUnderPct`, from the quoting settings).
    */
   maxQuantity: Schema.Number,
-  /** How far over the order quantity a line may ship, in percent. */
+  /** How far over the order quantity a line may ship, in percent: 0 for an exact-quantity line. */
   overUnderPct: Schema.Number,
+  /** The delivery address's post code, else the account's ("" for staff without `contacts.view`). */
+  postcode: Schema.String,
+  /** The customer's own reference for the item. */
+  customerRef: Schema.String,
+  /** Pallets the outstanding quantity needs at the item's quantity per pallet; null when it has none. */
+  palletsRequired: Schema.NullOr(Schema.Int),
+  /**
+   * What the outstanding quantity is worth at the line's price (a lot price counts whole until
+   * the line first ships). Null for staff without `prices.view`.
+   */
+  outstandingValue: Schema.NullOr(Schema.Number),
+  /** How many notes the line's order has (`addOrderNote`). */
+  orderNoteCount: Schema.Int,
+  /** The customer takes exactly the quantity ordered (the order line's Exact Qty?). */
+  exactQty: Schema.Boolean,
 });
 export type DespatchableLine = typeof DespatchableLine.Type;
 
 export const ListDespatchableLinesPayload = Schema.Struct({
   customerCode: Schema.optionalKey(AccountCode),
+  /** Lines due on or after this date. */
+  dueFrom: Schema.optionalKey(IsoDate),
   /** Lines due on or before this date. */
   dueTo: Schema.optionalKey(IsoDate),
+  /** Lines whose order delivers to this address; null for the account's own address. */
+  deliveryAddressId: Schema.optionalKey(Schema.NullOr(RowId)),
   /** Also list lines with no stock to ship. Default false. */
   includeWithoutStock: Schema.optionalKey(Schema.Boolean),
   ...Paging,
@@ -116,8 +136,17 @@ export const DespatchLineInput = Schema.Struct({
    * take the line's job pallets first, then free pallets of the part, oldest first.
    */
   pallets: Schema.optionalKey(Schema.Array(DespatchPalletInput).check(Schema.isMinLength(1))),
+  /** How many pallets the line went on (`nopallets`). */
+  palletCount: Schema.optionalKey(Schema.Int.check(Schema.isGreaterThanOrEqualTo(0))),
 });
 export type DespatchLineInput = typeof DespatchLineInput.Type;
+
+/** Pallets of one size in a consignment: `pallets` pallets of `quantity` each. */
+export const PalletGroup = Schema.Struct({
+  pallets: PositiveInt,
+  quantity: Positive,
+});
+export type PalletGroup = typeof PalletGroup.Type;
 
 export const CreateDespatchPayload = Schema.Struct({
   customerCode: AccountCode,
@@ -127,6 +156,16 @@ export const CreateDespatchPayload = Schema.Struct({
    * this must be it.
    */
   deliveryAddressId: Schema.optionalKey(RowId),
+  /**
+   * Move the lines' orders to `deliveryAddressId` (all their lines), so the order follows
+   * where the goods go. Without it the lines must already deliver there.
+   */
+  moveOrdersToAddress: Schema.optionalKey(Schema.Boolean),
+  /**
+   * A BOL number keyed by hand, for a note written out on paper. It must be unused and below
+   * the next number the BOL series gives. Omit to number it automatically.
+   */
+  despatchNo: Schema.optionalKey(PositiveInt),
   /** Defaults to today. Also the invoice date. */
   despatchDate: Schema.optionalKey(IsoDate),
   narrative: Schema.optionalKey(Schema.String),
@@ -146,6 +185,13 @@ export const CreateDespatchPayload = Schema.Struct({
   grossWeight: Schema.optionalKey(NonNegative),
   netWeight: Schema.optionalKey(NonNegative),
   volume: Schema.optionalKey(NonNegative),
+  /** How many pallets the consignment went on. Defaults to the groups' or the lines' pallets. */
+  palletCount: Schema.optionalKey(Schema.Int.check(Schema.isGreaterThanOrEqualTo(0))),
+  /**
+   * The pallets by size. Their pallets times quantity must add up to the quantity despatched,
+   * and their pallets to `palletCount` when both are given.
+   */
+  palletGroups: Schema.optionalKey(Schema.Array(PalletGroup)),
   /** A retried request with the same key returns the despatch already made. */
   idempotencyKey: Schema.optionalKey(Schema.NonEmptyString),
   lines: Schema.Array(DespatchLineInput).check(Schema.isMinLength(1)),
@@ -178,7 +224,11 @@ export const DespatchLine = Schema.Struct({
   callOff: Schema.NullOr(
     Schema.Struct({ id: RowId, seq: Schema.Int, dueOn: IsoDate, reference: Schema.String }),
   ),
+  /** The order line's Disposable Pallets?: the goods go on one-way pallets. */
+  disposablePallets: Schema.Boolean,
   pallets: Schema.Array(DespatchPallet),
+  /** How many pallets the line went on; null when not recorded. */
+  palletCount: Schema.NullOr(Schema.Int),
 });
 export type DespatchLine = typeof DespatchLine.Type;
 
@@ -198,6 +248,9 @@ export const DespatchSummary = Schema.Struct({
   grossWeight: Schema.NullOr(Schema.Number),
   netWeight: Schema.NullOr(Schema.Number),
   volume: Schema.NullOr(Schema.Number),
+  /** How many pallets it went on; null when not recorded. */
+  palletCount: Schema.NullOr(Schema.Int),
+  palletGroups: Schema.Array(PalletGroup),
   totalQuantity: Schema.Number,
   lineCount: Schema.Int,
   /** The invoice raised with the despatch, if any. */
@@ -323,9 +376,97 @@ export const SetDespatchDeliveryPayload = Schema.Struct({
 });
 export type SetDespatchDeliveryPayload = typeof SetDespatchDeliveryPayload.Type;
 
+/** Despatched before, on or after the date it was due. */
+export const DespatchTiming = Schema.Literals(["early", "on_time", "late"]);
+export type DespatchTiming = typeof DespatchTiming.Type;
+
+/** One line of a despatch, for the despatch history (SOPe018). */
+export const DespatchHistoryLine = Schema.Struct({
+  despatchLineId: RowId,
+  despatchNo: DespatchNo,
+  despatchDate: IsoDate,
+  status: DespatchStatus,
+  customerCode: Schema.String,
+  customerName: Schema.String,
+  orderNo: RowId,
+  lineNo: RowId,
+  customerPo: Schema.String,
+  partNo: Schema.String,
+  customerRef: Schema.String,
+  description: Schema.String,
+  /** The box style of the item's spec; null when it has none. */
+  styleNo: Schema.NullOr(Schema.String),
+  boughtIn: Schema.Boolean,
+  /** When it was due: the call-off instalment's date, else the order line's. */
+  dueOn: IsoDate,
+  quantity: Schema.Number,
+  timing: DespatchTiming,
+  /** Days after the due date it went (negative when early). */
+  daysLate: Schema.Int,
+  /** The invoice line's goods value; null with no invoice line, or without `prices.view`. */
+  value: Schema.NullOr(Schema.Number),
+  /**
+   * The line's share of the despatch's net weight (gross when no net was recorded), by
+   * quantity, in lb; null when the despatch has no weight.
+   */
+  weight: Schema.NullOr(Schema.Number),
+});
+export type DespatchHistoryLine = typeof DespatchHistoryLine.Type;
+
+export const ListDespatchHistoryPayload = Schema.Struct({
+  /** Despatch dates from/to, inclusive. */
+  from: Schema.optionalKey(IsoDate),
+  to: Schema.optionalKey(IsoDate),
+  customerCode: Schema.optionalKey(AccountCode),
+  orderNo: Schema.optionalKey(RowId),
+  despatchNo: Schema.optionalKey(RowId),
+  /** Items of this box style. */
+  styleNo: Schema.optionalKey(Schema.String),
+  /** Only bought-in items. */
+  boughtInOnly: Schema.optionalKey(Schema.Boolean),
+  /** Only lines despatched after their due date. */
+  lateOnly: Schema.optionalKey(Schema.Boolean),
+  /** Cancelled despatches too. Default false. */
+  includeCancelled: Schema.optionalKey(Schema.Boolean),
+  /** `date` (newest first, the default), `note` (by BOL) or `order` (by order and line). */
+  sort: Schema.optionalKey(Schema.Literals(["date", "note", "order"])),
+  ...Paging,
+});
+export type ListDespatchHistoryPayload = typeof ListDespatchHistoryPayload.Type;
+
+/** A delivery requirement row to move: an order line, or one call-off instalment of it. */
+export const RescheduleTarget = Schema.Struct({
+  salesOrderLineId: RowId,
+  /** The instalment to move; omit (or null) to move the order line's own due date. */
+  callOffId: Schema.optionalKey(Schema.NullOr(RowId)),
+});
+export type RescheduleTarget = typeof RescheduleTarget.Type;
+
+/**
+ * Move several delivery requirements to a new due date in one go. An order line's job moves
+ * with it when it can, as when the line is amended; each move is recorded on the line.
+ */
+export const RescheduleDeliveriesPayload = Schema.Struct({
+  targets: Schema.Array(RescheduleTarget).check(Schema.isMinLength(1)),
+  dueOn: IsoDate,
+});
+export type RescheduleDeliveriesPayload = typeof RescheduleDeliveriesPayload.Type;
+
+/** A note on a sales order. */
+export const OrderNote = Schema.Struct({
+  id: RowId,
+  orderNo: RowId,
+  note: Schema.String,
+  /** The name of the member of staff who added it. */
+  createdBy: Schema.NullOr(Schema.String),
+  createdAt: Schema.Date,
+});
+export type OrderNote = typeof OrderNote.Type;
+
 /**
  * Despatch notes: what can ship, shipping it (with its invoice), cancelling, printing blind,
- * and the signed proof of delivery.
+ * and the signed proof of delivery; the despatch history line by line; and from the delivery
+ * requirements, moving due dates and noting orders.
  */
 export class DespatchRpcs extends RpcGroup.make(
   Rpc.make("listDespatchableLines", {
@@ -376,5 +517,27 @@ export class DespatchRpcs extends RpcGroup.make(
     payload: { despatchNo: DespatchNo },
     success: ProofOfDeliveryFile,
     error: NotFound,
+  }),
+  Rpc.make("listDespatchHistory", {
+    payload: ListDespatchHistoryPayload,
+    success: Schema.Array(DespatchHistoryLine),
+  }),
+  Rpc.make("rescheduleDeliveries", {
+    payload: RescheduleDeliveriesPayload,
+    /** How many rows moved. */
+    success: Schema.Struct({ moved: Schema.Int }),
+    error: Schema.Union([NotFound, InvalidState, ValidationFailed]),
+  }),
+  Rpc.make("listOrderNotes", {
+    payload: { orderNo: RowId },
+    success: Schema.Array(OrderNote),
+  }),
+  Rpc.make("addOrderNote", {
+    payload: {
+      orderNo: RowId,
+      note: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(2000)),
+    },
+    success: OrderNote,
+    error: Schema.Union([NotFound, ValidationFailed]),
   }),
 ).middleware(Authentication) {}

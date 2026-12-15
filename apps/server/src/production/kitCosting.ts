@@ -46,6 +46,33 @@ export const labourEach = (steps: ReadonlyArray<LabourStep>, quantity: number) =
   return total / quantity;
 };
 
+/** A kit's bought-in part as costed: rl-erp's kit template terms. */
+export interface BoughtInTerms {
+  readonly unitCost: number;
+  readonly qtyPerKit: number;
+  /** The fewest the supplier sells; 0 for no minimum. */
+  readonly moq: number;
+  /** Overs bought on top of what the kits need, %. */
+  readonly oversPct: number;
+  /** One-time set-up per order. */
+  readonly setupCost: number;
+}
+
+/**
+ * What one kit carries for a bought-in part at `kits` kits (rl-erp
+ * `legacy/js/templates/kit.js`): max(moq, ⌈need × (1 + overs)⌉) parts at the unit cost plus
+ * the set-up, spread over the kits. So a small run pays more each for its minimum and set-up.
+ */
+export const boughtInEach = (terms: BoughtInTerms, kits: number) => {
+  if (kits <= 0) return 0;
+  const need = kits * terms.qtyPerKit;
+  const bought = Math.max(
+    Math.round(terms.moq),
+    Math.ceil(need * (1 + terms.oversPct / 100) - 1e-9),
+  );
+  return (bought * terms.unitCost + terms.setupCost) / kits;
+};
+
 /** Rounds a cost per each to 4 decimals, as costs are stored. */
 export const round4 = (value: number) => Math.round(value * 10_000) / 10_000;
 

@@ -11,6 +11,7 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
+import { JOB_BOARD_JSON } from "../production/jobBoardSql.ts";
 import { IN_HOUSE, WHOLE_ITEM_PO } from "../production/outworkSql.ts";
 import {
   BOARD_ISSUED,
@@ -59,7 +60,8 @@ const FLOOR_JOB_COLUMNS = `
     AS "lastOperation",
   (${NEEDS_BOARD} AND ${BOARD_ISSUED} <= 0) AS "boardMissing",
   EXISTS (SELECT 1 FROM kit_job_components k WHERE k.kit_wo_no = w.wo_no) AS "kitJob",
-  ${HAND_WORK} AS "handWork"`;
+  ${HAND_WORK} AS "handWork",
+  ${JOB_BOARD_JSON} AS board`;
 
 /** What the shop floor reads: a machine's jobs for the day and the days after, a scanned job, and the timers. */
 export class FloorRepo extends Context.Service<

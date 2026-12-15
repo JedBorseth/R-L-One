@@ -1,7 +1,7 @@
 import * as Rpc from "effect/rpc/Rpc";
 import * as RpcGroup from "effect/rpc/RpcGroup";
 import * as Schema from "effect/Schema";
-import { Authentication } from "./Auth.ts";
+import { Authentication, Forbidden } from "./Auth.ts";
 import {
   AccountCode,
   Code,
@@ -13,6 +13,7 @@ import {
   PositiveInt,
   RowId,
   Sixteenths,
+  StaffEmail,
   UnknownReference,
   ValidationFailed,
 } from "./Common.ts";
@@ -61,6 +62,14 @@ export const SpecBoughtInType = Schema.Literals(["receive_to_stock", "supplier_d
 export const SpecRoutePiece = Schema.Literals(["outer", "inner"]);
 export type SpecRoutePiece = typeof SpecRoutePiece.Type;
 export type SpecBoughtInType = typeof SpecBoughtInType.Type;
+
+/** Hand holes in the blank (OrderlineBOX `handholes`). */
+export const SpecHandHoles = Schema.Literals(["none", "full_cut", "cut_and_creased", "slits"]);
+export type SpecHandHoles = typeof SpecHandHoles.Type;
+
+/** A cardboard shroud on the pallet: under the stack, over it, or both. */
+export const SpecShroud = Schema.Literals(["none", "base", "top", "both"]);
+export type SpecShroud = typeof SpecShroud.Type;
 
 const Colours = Schema.Array(Schema.String).pipe(Schema.check(Schema.isMaxLength(5)));
 
@@ -130,6 +139,22 @@ const SpecDesignFields = {
   palletQty: NonNegativeInt,
   bundled: Schema.Boolean,
   bundleQty: NonNegativeInt,
+  /**
+   * The quantity per pallet is the customer's and must not change (OrderlineBOX "Fix Pallet
+   * Qty"); the job sheet marks it fixed.
+   */
+  palletQtyFixed: Schema.Boolean,
+  /** Labels on each pallet; 0 when the spec does not say. Pallet labels print this many. */
+  labelsPerPallet: NonNegativeInt,
+  /** Straps round each pallet; 0 when the spec does not say. */
+  straps: NonNegativeInt,
+  /** Tallest a loaded pallet may be, sixteenths; 0 for no limit. */
+  maxPalletHeight16ths: Sixteenths,
+  /** The product may overhang the pallet. */
+  overhang: Schema.Boolean,
+  shrinkWrap: Schema.Boolean,
+  shroud: SpecShroud,
+  handHoles: SpecHandHoles,
   boughtIn: Schema.Boolean,
   boughtInType: Schema.NullOr(SpecBoughtInType),
   /** Selling price unit, default EAC. */
@@ -211,15 +236,23 @@ export const SpecRouteOpInput = Schema.Struct({
 });
 export type SpecRouteOpInput = typeof SpecRouteOpInput.Type;
 
+/** A charge's amount at a quantity break and above (OrderlineBOX `PCKt001dcp`). */
+export class SpecChargeAmount extends Schema.Class<SpecChargeAmount>("SpecChargeAmount")({
+  quantity: PositiveInt,
+  amount: NonNegative,
+}) {}
+
 /**
  * An additional charge: a LOT charge is a fixed sum per order, a per-unit one multiplies.
- * `price` is null for callers without `prices.view`.
+ * `price` applies below the first of `amounts`, which give the charge per quantity break.
+ * `price` is null and `amounts` empty for callers without `prices.view`.
  */
 export class SpecCharge extends Schema.Class<SpecCharge>("SpecCharge")({
   id: RowId,
   description: Schema.String,
   unitCode: Code,
   price: Schema.NullOr(NonNegative),
+  amounts: Schema.Array(SpecChargeAmount),
 }) {}
 
 export const SpecChargeInput = Schema.Struct({
@@ -227,8 +260,32 @@ export const SpecChargeInput = Schema.Struct({
   /** Defaults to LOT. */
   unitCode: Schema.optionalKey(Code),
   price: NonNegative,
+  /** The charge per quantity break; quantities unique. Defaults to none (`price` throughout). */
+  amounts: Schema.optionalKey(
+    Schema.Array(Schema.Struct({ quantity: PositiveInt, amount: NonNegative })).pipe(
+      Schema.check(Schema.isMaxLength(10)),
+    ),
+  ),
 });
 export type SpecChargeInput = typeof SpecChargeInput.Type;
+
+/**
+ * A charge at `quantity`: the amount of the largest break at or below it, else its price.
+ * Null when the caller may not see prices.
+ */
+export const specChargeAt = (
+  charge: {
+    readonly price: number | null;
+    readonly amounts: ReadonlyArray<{ readonly quantity: number; readonly amount: number }>;
+  },
+  quantity: number,
+): number | null => {
+  let best: { readonly quantity: number; readonly amount: number } | undefined;
+  for (const a of charge.amounts) {
+    if (a.quantity <= quantity && (best === undefined || a.quantity > best.quantity)) best = a;
+  }
+  return best?.amount ?? charge.price;
+};
 
 export class SpecVersionSummary extends Schema.Class<SpecVersionSummary>("SpecVersionSummary")({
   versionNo: PositiveInt,
@@ -302,6 +359,11 @@ export class SpecSummary extends Schema.Class<SpecSummary>("SpecSummary")({
   depth16ths: Sixteenths,
   /** Board grade, from the supplier material or the stock board. */
   grade: Schema.NullOr(Schema.String),
+  /** The flat blank, sixteenths; 0 when not worked out yet (shown on the approval queue). */
+  blankWidth16ths: Sixteenths,
+  blankLength16ths: Sixteenths,
+  /** Finished stock on hand: open pallets of every version's part. */
+  stock: Schema.Number,
   archived: Schema.Boolean,
   /** Estimated value of the spec's business a year, CAD. */
   potentialValue: Schema.NullOr(NonNegative),
@@ -390,6 +452,14 @@ export class SpecSample extends Schema.Class<SpecSample>("SpecSample")({
   sampleNo: PositiveInt,
   versionNo: PositiveInt,
   customerCode: AccountCode,
+  /** The sample's spec version, as OrderlineBOX's Samples List shows it. */
+  customerRef: Schema.String,
+  styleNo: Schema.NullOr(Schema.String),
+  /** Board grade, from the supplier material or the stock board. */
+  grade: Schema.NullOr(Schema.String),
+  length16ths: Sixteenths,
+  width16ths: Sixteenths,
+  depth16ths: Sixteenths,
   requestedBy: Schema.String,
   requestedOn: IsoDate,
   dueOn: Schema.NullOr(IsoDate),
@@ -466,6 +536,10 @@ export class SpecRpcs extends RpcGroup.make(
       search: Schema.optionalKey(Schema.String),
       /** List archived specs instead of current ones. */
       archived: Schema.optionalKey(Schema.Boolean),
+      /** Only specs with finished stock on hand (OrderlineBOX "Specs With Stock"). */
+      stockedOnly: Schema.optionalKey(Schema.Boolean),
+      /** Specs this member of staff created ("My unapproved specs" on My CRM). */
+      createdBy: Schema.optionalKey(StaffEmail),
       ...Paging,
     },
     success: Schema.Array(SpecSummary),
@@ -569,7 +643,7 @@ export class SpecRpcs extends RpcGroup.make(
   Rpc.make("setSpecCharges", {
     payload: { ...SpecRef, charges: Schema.Array(SpecChargeInput) },
     success: SpecDetail,
-    error: Schema.Union([NotFound, InvalidState, UnknownReference]),
+    error: Schema.Union([NotFound, InvalidState, UnknownReference, ValidationFailed]),
   }),
   /**
    * Sets or clears the spec's potential value: the estimated value of its business a year,
@@ -588,7 +662,8 @@ export class SpecRpcs extends RpcGroup.make(
       lostReasonCode: Schema.optionalKey(Code),
     },
     success: SpecDetail,
-    error: SpecWriteError,
+    /** `Forbidden` when approving without `quotes.approve` (OrderlineBOX's PCKs026). */
+    error: Schema.Union([NotFound, InvalidState, UnknownReference, ValidationFailed, Forbidden]),
   }),
   /**
    * Record where a die or print plate is kept, by its reference, in the tooling register;
@@ -657,6 +732,19 @@ export class SpecRpcs extends RpcGroup.make(
     },
     success: SpecSample,
     error: NotFound,
+  }),
+  /** Change a sample request still waiting for the customer's reply. */
+  Rpc.make("updateSpecSample", {
+    payload: {
+      id: RowId,
+      requestedBy: Schema.optionalKey(Schema.String),
+      /** Null clears the due date. */
+      dueOn: Schema.optionalKey(Schema.NullOr(IsoDate)),
+      quantity: Schema.optionalKey(NonNegativeInt),
+      notes: Schema.optionalKey(Schema.String),
+    },
+    success: SpecSample,
+    error: Schema.Union([NotFound, InvalidState]),
   }),
   Rpc.make("replySpecSample", {
     payload: {

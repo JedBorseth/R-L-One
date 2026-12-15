@@ -1,0 +1,116 @@
+import * as Rpc from "effect/rpc/Rpc";
+import * as RpcGroup from "effect/rpc/RpcGroup";
+import * as Schema from "effect/Schema";
+import { Authentication } from "./Auth.ts";
+import { IsoDate, RowId, ValidationFailed } from "./Common.ts";
+import { DeliveryMethod } from "./Delivery.ts";
+import { JobBoardState } from "./JobBoard.ts";
+import { TripStatus } from "./Trip.ts";
+
+/**
+ * The delivery schedule: open order lines due between two dates, with the stock that covers
+ * them, where the job is and the trip each is planned on (OrderlineBOX's Delivery Schedule,
+ * PCKe014), and the same lines over ten working days, a table a day (Delivery Schedule By
+ * Day, PCKe016). docs/transport.md, "Delivery schedule".
+ */
+
+export const ScheduleRow = Schema.Struct({
+  salesOrderLineId: RowId,
+  orderNo: RowId,
+  lineNo: RowId,
+  /** The call-off instalment the row is for; null for a line without a schedule. */
+  callOffSeq: Schema.NullOr(Schema.Int),
+  /** The instalment's date, else the line's. */
+  dueOn: IsoDate,
+  customerCode: Schema.String,
+  customerName: Schema.String,
+  /** How the customer's goods usually go. */
+  deliveryMethod: DeliveryMethod,
+  /** The delivery address's name, else the account's. */
+  deliverToName: Schema.String,
+  /** "" for staff without `contacts.view`. */
+  city: Schema.String,
+  postcode: Schema.String,
+  /** The delivery address's zone, else the account's. */
+  zoneCode: Schema.NullOr(Schema.String),
+  customerPo: Schema.String,
+  partNo: Schema.String,
+  description: Schema.String,
+  /** Still to deliver on this row. */
+  quantity: Schema.Number,
+  /** Pallets it should take: the quantity over the spec's pallet quantity, at least one. */
+  pallets: Schema.Int,
+  /** On open pallets of the line's job. */
+  allocatedStock: Schema.Number,
+  /** On open pallets of the part held for no job. */
+  freeStock: Schema.Number,
+  /** The job's stock and the free stock cover the line's whole outstanding quantity. */
+  covered: Schema.Boolean,
+  worksOrderNo: Schema.NullOr(RowId),
+  jobStatus: Schema.NullOr(Schema.String),
+  /** Where the job is: the machine of its latest operation with goods booked; null before. */
+  lastMachine: Schema.NullOr(Schema.String),
+  /** Where the job's board is; null without a job. */
+  board: Schema.NullOr(JobBoardState),
+  /**
+   * Late: due before today and not delivered, or not covered by stock with the job's last
+   * operation planned after the due date.
+   */
+  late: Schema.Boolean,
+  tripNo: Schema.NullOr(Schema.Int),
+  tripDate: Schema.NullOr(IsoDate),
+  tripStatus: Schema.NullOr(TripStatus),
+});
+export type ScheduleRow = typeof ScheduleRow.Type;
+
+export const SchedulePlanned = Schema.Literals(["planned", "unplanned"]);
+export type SchedulePlanned = typeof SchedulePlanned.Type;
+
+export const ScheduleStock = Schema.Literals(["sufficient", "insufficient"]);
+export type ScheduleStock = typeof ScheduleStock.Type;
+
+export const ScheduleSort = Schema.Literals(["due", "customer", "zone", "trip"]);
+export type ScheduleSort = typeof ScheduleSort.Type;
+
+/** A schedule covers at most this many days. */
+export const SCHEDULE_MAX_DAYS = 92;
+/** At most this many rows come back. */
+export const SCHEDULE_LIMIT = 1000;
+
+export const DeliverySchedulePayload = Schema.Struct({
+  /** Due dates, inclusive. */
+  from: IsoDate,
+  to: IsoDate,
+  /** On a trip or not; omitted, both. */
+  planned: Schema.optionalKey(SchedulePlanned),
+  /** Covered by stock or not; omitted, both. */
+  stock: Schema.optionalKey(ScheduleStock),
+  /** Default `due`. */
+  sortBy: Schema.optionalKey(ScheduleSort),
+});
+export type DeliverySchedulePayload = typeof DeliverySchedulePayload.Type;
+
+export const ScheduleDay = Schema.Struct({
+  date: IsoDate,
+  rows: Schema.Array(ScheduleRow),
+});
+export type ScheduleDay = typeof ScheduleDay.Type;
+
+/** How many working days the by-day schedule shows. */
+export const SCHEDULE_WORKING_DAYS = 10;
+
+export class DeliveryScheduleRpcs extends RpcGroup.make(
+  Rpc.make("deliverySchedule", {
+    payload: DeliverySchedulePayload,
+    success: Schema.Array(ScheduleRow),
+    error: ValidationFailed,
+  }),
+  /**
+   * Ten of the plant's working days from `from`, a table a day. A line due on a day the plant
+   * is shut shows on the working day before it.
+   */
+  Rpc.make("deliveryScheduleByDay", {
+    payload: { from: IsoDate },
+    success: Schema.Array(ScheduleDay),
+  }),
+).middleware(Authentication) {}

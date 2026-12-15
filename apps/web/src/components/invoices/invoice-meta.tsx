@@ -117,3 +117,14 @@ export const lineAdjustments = (line: InvoiceLine): string | null => {
   ].filter((p): p is string => p !== null);
   return parts.length === 0 ? null : parts.join(" · ");
 };
+
+/**
+ * The pallets a line moved stock on, for staff screens (not the printed invoice): "Pallets
+ * 12 (300), 13 (200)", or null when it moved none.
+ */
+export const linePallets = (line: InvoiceLine): string | null =>
+  line.pallets.length === 0
+    ? null
+    : `${line.pallets.length === 1 ? "Pallet" : "Pallets"} ${line.pallets
+        .map((p) => `${p.palletId} (${formatNumber(p.quantity)})`)
+        .join(", ")}`;

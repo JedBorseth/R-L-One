@@ -5,7 +5,7 @@ import * as Exit from "effect/Exit";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Schema from "effect/Schema";
 import { AlertCircleIcon } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { useAppForm } from "@/components/form";
 import { describeFailure } from "@/components/production/status";
@@ -20,6 +20,7 @@ import {
 } from "@/components/ui/dialog";
 import { formatInteger } from "@/lib/format";
 import {
+  outsideProcessContractsAtom,
   outsideProcessesAtom,
   outworkKeys,
   raiseLineOrderAtom,
@@ -56,6 +57,7 @@ const RaiseForm = Schema.Struct({
   processCode: Schema.String,
   supplierCode: required("Choose the supplier"),
   description: Schema.String,
+  supplierRef: Schema.String,
   quantity: Schema.Number.annotate({ message: "Enter the quantity" }).check(
     Schema.isGreaterThan(0, { message: "Enter the quantity" }),
   ),
@@ -99,6 +101,7 @@ interface RaiseValues {
   processCode: string;
   supplierCode: string;
   description: string;
+  supplierRef: string;
   quantity: number | undefined;
   unitCode: string;
   price: number | undefined;
@@ -120,6 +123,7 @@ function RaiseOutworkForm({
   const suppliers = AsyncResult.getOrElse(useAtomValue(suppliersAtom), () => [])
     .filter((s) => !s.inactive)
     .sort((a, b) => a.name.localeCompare(b.name));
+  const contracts = AsyncResult.getOrElse(useAtomValue(outsideProcessContractsAtom), () => []);
   const [serverError, setServerError] = useState<string | null>(null);
   const step = target.kind === "step";
 
@@ -127,6 +131,7 @@ function RaiseOutworkForm({
     processCode: target.kind === "step" ? (target.processCode ?? "") : "",
     supplierCode: "",
     description: "",
+    supplierRef: "",
     quantity: target.quantity > 0 ? target.quantity : undefined,
     unitCode: "EAC",
     price: undefined,
@@ -158,7 +163,11 @@ function RaiseOutworkForm({
               reactivityKeys: outworkKeys,
             })
           : await raiseLine({
-              payload: { salesOrderLineId: target.salesOrderLineId, ...order },
+              payload: {
+                salesOrderLineId: target.salesOrderLineId,
+                ...order,
+                ...(value.supplierRef.trim() ? { supplierRef: value.supplierRef.trim() } : {}),
+              },
               reactivityKeys: outworkKeys,
             });
       if (Exit.isSuccess(exit)) {
@@ -176,6 +185,40 @@ function RaiseOutworkForm({
       }
     },
   });
+
+  /**
+   * Fills the supplier, unit and price from the process's supplier contract: the given
+   * supplier's, or else the preferred one's (or the only one's). Costs hidden from the user
+   * (`costs.view`) leave the price alone.
+   */
+  const fillFromContract = (processCode: string, supplierCode?: string) => {
+    if (!step || processCode === "") return;
+    const ofProcess = contracts.filter((c) => c.processCode === processCode);
+    const contract =
+      supplierCode !== undefined
+        ? ofProcess.find((c) => c.supplierCode === supplierCode)
+        : (ofProcess.find((c) => c.preferred) ??
+          (ofProcess.length === 1 ? ofProcess[0] : undefined));
+    if (!contract) return;
+    if (supplierCode === undefined) form.setFieldValue("supplierCode", contract.supplierCode);
+    form.setFieldValue("unitCode", contract.unitCode);
+    if (contract.cost !== null) form.setFieldValue("price", contract.cost);
+  };
+  // A step that already names its process starts from its contract, once they have loaded.
+  const filled = useRef(false);
+  useEffect(() => {
+    if (filled.current || contracts.length === 0) return;
+    filled.current = true;
+    if (form.getFieldValue("supplierCode") === "") {
+      fillFromContract(form.getFieldValue("processCode"));
+    }
+  });
+  const unitOptions = [
+    ...units,
+    ...[...new Set(contracts.map((c) => c.unitCode))]
+      .filter((code) => !units.some((u) => u.value === code))
+      .map((code) => ({ value: code, label: code })),
+  ];
 
   return (
     <form
@@ -206,7 +249,10 @@ function RaiseOutworkForm({
 
       <div className="grid gap-4">
         {step && (
-          <form.AppField name="processCode">
+          <form.AppField
+            name="processCode"
+            listeners={{ onChange: ({ value }) => fillFromContract(value) }}
+          >
             {(f) => (
               <f.SelectField
                 label="What they do"
@@ -216,7 +262,12 @@ function RaiseOutworkForm({
             )}
           </form.AppField>
         )}
-        <form.AppField name="supplierCode">
+        <form.AppField
+          name="supplierCode"
+          listeners={{
+            onChange: ({ value }) => fillFromContract(form.getFieldValue("processCode"), value),
+          }}
+        >
           {(f) => (
             <f.SelectField
               label="Supplier"
@@ -234,6 +285,16 @@ function RaiseOutworkForm({
             />
           )}
         </form.AppField>
+        {!step && (
+          <form.AppField name="supplierRef">
+            {(f) => (
+              <f.TextField
+                label="Supplier's part ref."
+                description="The supplier's own code for the item, printed on the PO. Blank takes the one on file."
+              />
+            )}
+          </form.AppField>
+        )}
         <div className="grid grid-cols-3 gap-4">
           <form.AppField name="quantity">
             {(f) => <f.NumberField label="Quantity" min={0} step="any" />}
@@ -242,7 +303,7 @@ function RaiseOutworkForm({
             {(f) => <f.NumberField label="Price" min={0} step="any" placeholder="0.00" />}
           </form.AppField>
           <form.AppField name="unitCode">
-            {(f) => <f.SelectField label="Priced" options={units} />}
+            {(f) => <f.SelectField label="Priced" options={unitOptions} />}
           </form.AppField>
         </div>
         {step && (

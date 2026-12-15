@@ -1,0 +1,183 @@
+import { useAtomValue } from "@effect/atom-react";
+import {
+  type IsoDate,
+  SCHEDULE_LIMIT,
+  type SchedulePlanned,
+  type ScheduleRow,
+  type ScheduleSort,
+  type ScheduleStock,
+} from "@rl-one/domain";
+import { ClientOnly, createFileRoute } from "@tanstack/react-router";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
+import { DateFilter, FilterBar, SelectFilter } from "@/components/filters";
+import { Page, Section } from "@/components/page";
+import { QueryView } from "@/components/query-view";
+import { ReportActions, ReportParameters, ReportTable } from "@/components/report/report";
+import { scheduleColumns } from "@/components/trips/schedule";
+import { TripsNav } from "@/components/trips/trips-nav";
+import { useAccess } from "@/lib/access";
+import { addDays, formatDate, todayIso } from "@/lib/format";
+import { literal, searchParams, string } from "@/lib/search-params";
+import { deliveryScheduleAtom, tripListAtom } from "@/rpc/trips";
+
+const scheduleSearch = searchParams({
+  from: string,
+  to: string,
+  planned: literal(["planned", "unplanned"] as const),
+  stock: literal(["sufficient", "insufficient"] as const),
+  sort: literal(["customer", "zone", "trip"] as const),
+});
+
+export const Route = createFileRoute("/_staff/trips/schedule")({
+  validateSearch: scheduleSearch,
+  component: SchedulePage,
+});
+
+const PLANNED_LABELS: Record<SchedulePlanned, string> = {
+  planned: "Planned",
+  unplanned: "Unplanned",
+};
+const STOCK_LABELS: Record<ScheduleStock, string> = {
+  sufficient: "Sufficient",
+  insufficient: "Insufficient",
+};
+const SORT_LABELS: Record<ScheduleSort, string> = {
+  due: "Due date",
+  customer: "Customer",
+  zone: "Zone",
+  trip: "Trip",
+};
+
+/**
+ * OrderlineBOX's Delivery Schedule (PCKe014): open order lines due between two dates, with
+ * the stock that covers them, where the job is, and the trip each is planned on. Staff who
+ * build trips plan a line onto one from here before it ships.
+ */
+function SchedulePage() {
+  const search = Route.useSearch();
+  const navigate = Route.useNavigate();
+  const setSearch = (patch: Partial<typeof search>) =>
+    navigate({ search: (prev) => ({ ...prev, ...patch }), replace: true });
+  const canPlan = useAccess().canCall("planOrderLines");
+  const from = search.from ?? todayIso();
+  const to = search.to ?? addDays(from, 14);
+  const atom = deliveryScheduleAtom({
+    from: from as IsoDate,
+    to: to as IsoDate,
+    ...(search.planned ? { planned: search.planned } : {}),
+    ...(search.stock ? { stock: search.stock } : {}),
+    ...(search.sort ? { sortBy: search.sort } : {}),
+  });
+  // Planned trips a line can go on: from a week before the first due date to the last.
+  const trips = AsyncResult.getOrElse(
+    useAtomValue(
+      tripListAtom({
+        from: addDays(from, -7) as IsoDate,
+        to: to as IsoDate,
+        status: "planned",
+      }),
+    ),
+    () => [],
+  );
+  const columns = scheduleColumns(canPlan ? trips : null);
+  const name = `delivery-schedule-${todayIso()}`;
+
+  return (
+    <Page
+      title="Delivery schedule"
+      description="Open order lines due for delivery, with their stock, where the job is and their trip."
+      actions={
+        <>
+          <TripsNav current="schedule" />
+          <ClientOnly
+            fallback={<ReportActions filename={name} columns={columns} rows={undefined} />}
+          >
+            <LoadedActions atom={atom} filename={name} columns={columns} />
+          </ClientOnly>
+        </>
+      }
+    >
+      <ReportParameters
+        facts={[
+          ["Due", `${formatDate(from)} to ${formatDate(to)}`],
+          ["Trips", search.planned ? PLANNED_LABELS[search.planned] : "Planned or unplanned"],
+          ["Stock", search.stock ? STOCK_LABELS[search.stock] : "Sufficient or insufficient"],
+          ["Sorted by", SORT_LABELS[search.sort ?? "due"]],
+          ["Printed", formatDate(todayIso())],
+        ]}
+      />
+      <Section title="Orders due for delivery" className="print:shadow-none">
+        <div className="print:hidden">
+          <FilterBar>
+            <DateFilter label="Due from" value={from} onChange={(v) => setSearch({ from: v })} />
+            <DateFilter label="Due to" value={to} onChange={(v) => setSearch({ to: v })} />
+            <SelectFilter
+              label="Trips"
+              value={search.planned}
+              allLabel="Planned or unplanned"
+              options={[
+                ["planned", "Planned"],
+                ["unplanned", "Unplanned"],
+              ]}
+              onChange={(planned) => setSearch({ planned })}
+            />
+            <SelectFilter
+              label="Stock"
+              value={search.stock}
+              allLabel="Sufficient or insufficient"
+              options={[
+                ["sufficient", "Sufficient"],
+                ["insufficient", "Insufficient"],
+              ]}
+              onChange={(stock) => setSearch({ stock })}
+            />
+            <SelectFilter
+              label="Sort by"
+              value={search.sort}
+              allLabel="Due date"
+              options={[
+                ["customer", "Customer"],
+                ["zone", "Zone"],
+                ["trip", "Trip"],
+              ]}
+              onChange={(sort) => setSearch({ sort })}
+            />
+          </FilterBar>
+        </div>
+        <QueryView atom={atom}>
+          {(rows) => (
+            <>
+              <ReportTable
+                label="Delivery schedule"
+                rows={rows}
+                columns={columns}
+                rowKey={(r) => `${r.salesOrderLineId}-${r.callOffSeq ?? 0}`}
+                empty="No order lines are due for delivery between these dates."
+              />
+              {rows.length >= SCHEDULE_LIMIT && (
+                <p className="text-muted-foreground text-xs">
+                  Showing the first {SCHEDULE_LIMIT} lines: narrow the dates to see the rest.
+                </p>
+              )}
+            </>
+          )}
+        </QueryView>
+      </Section>
+    </Page>
+  );
+}
+
+function LoadedActions({
+  atom,
+  filename,
+  columns,
+}: {
+  readonly atom: ReturnType<typeof deliveryScheduleAtom>;
+  readonly filename: string;
+  readonly columns: ReturnType<typeof scheduleColumns>;
+}) {
+  const rows = AsyncResult.getOrElse(useAtomValue(atom), () => undefined) as
+    | ReadonlyArray<ScheduleRow>
+    | undefined;
+  return <ReportActions filename={filename} columns={columns} rows={rows} />;
+}

@@ -19,6 +19,7 @@ describe("matching the menu's screens", () => {
   it("puts Production first for “produ”, then the other production screens in menu order", () => {
     expect(titles("produ")).toEqual([
       "Production",
+      "Production plan",
       "Production report",
       "Production efficiency",
       "Production valuation",

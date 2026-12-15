@@ -33,6 +33,7 @@ import {
   kindLabel,
   needsReason,
   pctText,
+  roundingOptions,
 } from "@/components/quotes/increases/increase-meta";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -221,6 +222,20 @@ function SupplierIncrease({ increase }: { readonly increase: PriceIncrease }) {
           <Fact label="Set-up charges">
             {increase.recordOnly ? "—" : increase.includeSetup ? "Raised too" : "Not changed"}
           </Fact>
+          <Fact label="Grades">
+            {increase.recordOnly
+              ? "—"
+              : increase.gradeIds.length === 0
+                ? "Every grade"
+                : increase.gradeIds
+                    .map((id) => book?.body.grades.find((g) => g.id === id)?.label ?? id)
+                    .join(", ")}
+          </Fact>
+          <Fact label="Rounding">
+            {increase.recordOnly
+              ? "—"
+              : (roundingOptions.find((o) => o.value === increase.rounding)?.label ?? "None")}
+          </Fact>
           <Fact label="Note">{increase.notes || "—"}</Fact>
         </dl>
       </Panel>
@@ -268,6 +283,12 @@ function CustomerIncrease({ increase }: { readonly increase: PriceIncrease }) {
         effectiveDate: draft.effectiveDate as IsoDate,
         defaultPct: draft.defaultPct,
         notes: draft.notes,
+        styleNo: draft.styleNo,
+        productType: draft.productType,
+        specStatus: draft.specStatus,
+        stockedOnly: draft.stockedOnly,
+        raisedBefore: draft.raisedBefore as IsoDate | null,
+        includeProspects: draft.includeProspects,
         customers: draft.customers.map((c) => ({
           customerCode: c.customerCode,
           pct: c.pct,

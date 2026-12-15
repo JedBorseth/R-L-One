@@ -54,14 +54,17 @@ The small code tables (reps, areas, classifications, sectors, enquiry sources, l
 reasons, outcomes, delivery codes, zones, CRM task types, units, pallet types, currencies, tax
 codes, operation codes, cost centres, outside processes, reasons, operators, warehouses,
 locations, standard PO notes, charge types) in one table keyed by `(kind, code)`, with typed
-attributes per kind (unit `perValue`, tax `ratePct`, classification margin range, delivery
-code price).
+attributes per kind (unit type and `perValue`, tax `ratePct`, classification margin range and
+nominal, delivery code and zone price with a checked unit, pallet weight, default warehouse and
+cost centre, cost centre costing and budgets, operation code flags, outside process expense
+codes).
 
 | RPC | What |
 | --- | --- |
 | `listReferenceCodes` | Codes of one kind (active only unless asked). |
 | `upsertReferenceCode` | Add or change a code and its attributes. |
 | `setReferenceCodeActive` | Retire or restore a code (codes are never deleted). |
+| `listOutsideProcessContracts`, `upsertOutsideProcessContract`, `deleteOutsideProcessContract` | Which suppliers do an outside process, at what cost per unit, which is preferred, and any blanket PO (OrderlineBOX `WIPm007l`). |
 | `listNumberSequences`, `setNumberSequence` | See and raise the next document numbers (to continue OrderlineBOX's series at cut-over; never lowered). |
 
 ### Customers, prospects and CRM: `CustomerRpcs`
@@ -80,7 +83,7 @@ Old programs: `SLPm010`, `PCKm006`, `PCKm008`, `SLPm011`, `PCKm015`, `PCKt001na`
 | `listContacts`, `createContact`, `updateContact`, `deleteContact` | Contacts (surrogate ids, so renames are edits). |
 | `listDeliveryAddresses`, `createDeliveryAddress`, `updateDeliveryAddress` | Numbered delivery addresses with restrictions, delivery code, zone and an optional tax code (overrides the account's for goods sent there). |
 | `listCustomerActivities`, `logCustomerActivity` | The contact log: one row per call or visit (contact, outcome, notes, who logged it); logging can raise a follow-up task. |
-| `listCrmTasks`, `createCrmTask`, `updateCrmTask`, `completeCrmTask` | Follow-up tasks per account or spec, assigned to a member of staff by work email (default: whoever raises it); completing can raise the next task. "My CRM" is `listCrmTasks` by assignee. |
+| `listCrmTasks`, `createCrmTask`, `updateCrmTask`, `completeCrmTask` | Follow-up tasks per account or spec, assigned to a member of staff by work email (default: whoever raises it); completing can raise the next task. "My CRM" is `listCrmTasks` by assignee, with `listSpecs` by creator for the person's unapproved items. Completing a task about a spec can set the spec live or dead (with a lost reason; needs `estimating.edit`) in the same transaction. |
 
 ### Suppliers: `SupplierRpcs`
 
@@ -99,12 +102,15 @@ Old programs: `PCKm014`, `PCKm003`/`PCKm003d`, `PCKm001`, `WIPm002`, `WIPm016`, 
 
 | RPC | What |
 | --- | --- |
-| `listFlutes`, `upsertFlute` | Flutes with glue flap, thickness, stack height. |
-| `listStyles`, `getStyle`, `createStyle`, `updateStyle`, `setStyleRoute` | Styles per flute with flags and the standard process route new specs copy. |
+| `listFlutes`, `upsertFlute` | Flutes with glue flap, thickness, stack height, board flutes, take-up and partition end cell difference. |
+| `listStyles`, `getStyle`, `createStyle`, `updateStyle`, `setStyleRoute` | Styles per flute with flags, dimensions mode, FEFCO blank layout, components, and the standard process route (cost centre and row conditions) new specs copy. |
+| `cloneStyle` | Copy a style with its components and route to a new style number or flute. |
 | `listMaterials`, `createMaterial`, `updateMaterial` | Board grades. |
-| `listSupplierMaterials`, `upsertSupplierMaterial` | A grade from a supplier, with currency and up to 10 ft² price bands. |
-| `listMachines`, `getMachine`, `createMachine`, `updateMachine` | Machines with speeds, crew, rates, limits, capabilities, planning resource. |
-| `listCalendarDays`, `setCalendarDay`, `deleteCalendarDay` | Plant and per-machine working hours exceptions (holidays, closed days, overtime, catch-up days). |
+| `listSupplierMaterials`, `upsertSupplierMaterial`, `deleteSupplierMaterial` | A grade from a supplier, with currency, a Contract Prices flag and up to 10 ft² price bands; deleted only while no spec uses it. |
+| `listMachines`, `getMachine`, `createMachine`, `updateMachine` | Machines with speeds, crew (and extra crew above a sheet size), rates, sheet, panel and chop limits, tooling and order limits, capabilities, planning resource. |
+| `applyMachineStandards` | Carry a machine's standards to spec routes that can still change and to open jobs' steps not yet started. |
+| `listCalendarDays`, `setCalendarDay`, `deleteCalendarDay` | Plant and per-machine working hours exceptions, each with a class (normal, closed, holiday, short, catch-up). |
+| `setCalendarDays`, `clearCalendarDays`, `copyMachineCalendar` | Set or clear a range of days at once (up to a year, chosen weekdays), and give every machine one machine's calendar. |
 
 ### Specifications and customer prices: `SpecRpcs`
 
@@ -113,16 +119,17 @@ Old programs: `PCKt001` and its sub-screens (`a`, `d`, `dr`, `dcp`, `f`, `x`, `d
 
 | RPC | What |
 | --- | --- |
-| `listSpecs` | Catalogue by customer, status, text; the approval queue is `status: unapproved`. |
+| `listSpecs` | Catalogue by customer, status, text, creator; the approval queue is `status: unapproved`. |
 | `searchSpecsBySize` | Specs within a tolerance of L x W x D, any customer. |
 | `getSpec` | One version (`CPP1000.1` names the second) with quantity breaks, route, charges, and the list of versions. |
-| `createSpec` | The customer's next item number, version 1, status pending; route copied from the style unless given. |
+| `createSpec` | The customer's next item number, version 1, status pending; route copied from the style (rows whose conditions the design meets) unless given; glue flap from the flute and blank and scores from the quote engine when the style lays them out. |
 | `updateSpecVersion` | Patch design fields of a version. Design, prices, route and charges change only on the latest version while it is pending or unapproved and has no orders; an approved or ordered version is frozen. |
 | `raiseSpecVersion` | Copy the latest version to a new one with a reason (existing orders keep theirs). |
 | `cloneSpec` | New pending spec from a version, for the same or another customer: design, route, breaks and charges, not prices or stock. |
 | `moveSpec` | Move a spec to another customer (`PCKs022`); refused while it has open orders, jobs, purchases or stock. |
 | `setSpecQtyBreaks` | Up to 10 breaks: cost snapshot, markup and approved price (either drives the other), and a minimum order value. |
 | `setSpecMinOrderValues` | The minimum order value of each quantity break, in place at any status. |
+| `getSpecCosting`, `costSpec` | Cost a spec on the box quote engine: the inputs saved or worked out from its design, and applying them writes the blank, scores and each break's cost and price. Its own group, `SpecCostingRpcs`. |
 | `setSpecRoute`, `setSpecCharges` | Replace the process route / additional charges of a version. |
 | `setSpecPotentialValue` | Set or clear the spec's estimated value a year (on the spec, every version). |
 | `setSpecStatus` | Pending, unapproved, approved, live, dead (+ lost reason) with allowed transitions; an ordered version cannot go back to pending or unapproved. |
@@ -130,7 +137,7 @@ Old programs: `PCKt001` and its sub-screens (`a`, `d`, `dr`, `dcp`, `f`, `x`, `d
 | `previewSpecArchive`, `archiveOldSpecs` | Archive specs not ordered since a date, optionally one customer's (`PCKs020`): preview, then archive the previewed list. |
 | `listSpecEvents` | A spec's history of copies, moves, archiving and restoring. |
 | `setToolLocation` | Where a cutting die or print plate is kept, by its reference on the spec, in the tooling register; shown on every spec using it and printed on the job sheet. Any spec status. |
-| `listSpecSamples`, `createSpecSample`, `replySpecSample` | Sample requests and replies. |
+| `listSpecSamples`, `createSpecSample`, `updateSpecSample`, `replySpecSample` | Sample requests (changed until the customer replies) and replies. |
 | `listCustomerPrices`, `setCustomerPriceBands`, `listCustomerPriceHistory` | Per-customer price bands for a part, with a reasoned history. A list can name one of the customer's delivery addresses: a deliver-to price (`PCKt001dd`), which orders delivered there use before the default list. |
 
 ### Sales orders: `SalesOrderRpcs`
@@ -141,7 +148,7 @@ Old programs: `PCKt001eb`, `PCKt014`/`PCKt014a`/`PCKt014x`, `PCKp033`, `PCKt030`
 | RPC | What |
 | --- | --- |
 | `listSalesOrders` | Orders by customer, status, date, or open orders whose acknowledgement was never sent or changed since; each with where its acknowledgement stands. |
-| `listOrderLines` | Lines across orders: by customer, part/spec, outstanding only, due or entry dates. Covers orders by customer / by date, order history by spec, outstanding orders. |
+| `listOrderLines` | Lines across orders: by customer, part/spec, outstanding only, due or entry dates, converted quotes only. Covers orders by customer / by date, order history by spec, outstanding orders. |
 | `getSalesOrder` | Header, lines (with despatched quantity and works order), charges. |
 | `createOrderFromSpec` | Turn a quote into an order line in one transaction: new or existing order, line priced from the spec break or customer price as they stood on the order date, refused below the break's minimum order value unless accepted, part and customer price created on the first order, works order number order x 100 + line with the spec route (sales + works / works only), spec set live, credit check (on stop refuses). |
 | `listOrderItems` | What a customer can order: their approved and live specs that are not archived, most recently ordered first, with the breaks, and the quote's one-time charges until the first order. |
@@ -153,11 +160,12 @@ Old programs: `PCKt001eb`, `PCKt014`/`PCKt014a`/`PCKt014x`, `PCKp033`, `PCKt030`
 | `updateOrderLine` | Quantity, price, dates, customer PO; quantity and due date flow to an unstarted works order. Quantity, due date and price changes are recorded as amendments. Refused below the minimum order value unless accepted. |
 | `previewOrderLineAmendment` | What amending a line to a new quantity or due date would do: the re-priced price, the new cost price, and whether its works order can follow. |
 | `amendOrderLine` | Amend a line's quantity, due date or price with options: whether the job's quantity and due date follow, and whether the price is kept, re-priced or typed. The cost price follows; the change is kept on the line's history. Refused below the minimum order value unless accepted. |
-| `cancelOrderLine` | Cancel a line with nothing despatched; cancels its unstarted works order. |
+| `cancelOrderLine` | Cancel a line with nothing despatched; cancels its unstarted works order. Board on order for the job fails with `BoardOnOrder` unless `boardPo` says to cancel the PO lines not yet received (`purchasing.edit`) or keep them as free stock. |
 | `setOrderCharges` | Extra charges (tooling, pallets, carriage), one-off or recurring. |
 | `rollBackOrderLinePrices` | Put open lines back to their price before the customer increase they carry, with a reason (an exception after the increase took effect). |
 | `getOrderAcknowledgement` | What the order acknowledgement prints (`Prt Ackn`, `PCKp033`): bill-to and ship-to, customer PO, our quote, ship date, terms, lines and charges with prices, total, the over/under %. |
 | `markOrderAcknowledgementSent` | Record when (and by whom) the acknowledgement went to the customer. |
+| `listOrderAcknowledgements`, `markOrderAcknowledgementsSent` | The batch run: acknowledgements of up to 100 orders by order number or date range (optionally only those not sent or changed since), and mark them all sent. |
 
 ### Order-status links: `StatusLinkRpcs`, `OrderStatusRpcs`
 
@@ -200,7 +208,9 @@ Old programs: `PCKt024`/`PCKt001ej`/`ejx`/`ejn`, `PCKt003`, `PCKt036`, `PCKt011`
 | `getJobSheet` | What the job sheet prints: the job with its order, customer, spec, scores, board and route. |
 | `addJobOperation`, `updateJobOperation`, `deleteJobOperation` | Edit a job's routing (operations with bookings cannot be deleted). |
 | `planOperation` | Set an operation's planned date and run order; snaps to a working day and can push later operations. |
-| `machineSchedule` | Planned operations per machine and day with hours and capacity (production plan, works order plan, machine view, work-to list). |
+| `replanWorksOrder` | Re-plan a job's steps still to do from a start day, each on its machine's next working day. |
+| `machineSchedule` | Planned operations per machine and day with hours and capacity, each with its job's route and board (where it is, its stock and location, in stock or short) (works order plan, machine view, work-to list). |
+| `machineJobs` | One machine's outstanding operations planned on or before a day, arrears included, with loaded quantity, bookable flag, customer PO and reference (Bookings By Machine / Jobs By Machine). |
 | `moveOperation` | The planning board's drag and drop: an operation to a machine of the same planning resource or operation, a day and a place in that day's run order. |
 | `unplanOperation`, `unplannedOperations` | Take an operation off the plan; list the operations nobody has planned (new jobs start there). |
 | `weekCrew`, `setMachineCrew`, `copyWeekCrew` | Which operators run which machine in a week; copy a week's crew to another. |
@@ -215,6 +225,14 @@ Old programs: `PCKt024`/`PCKt001ej`/`ejx`/`ejn`, `PCKt003`, `PCKt036`, `PCKt011`
 | `issueMaterial`, `reverseMaterialIssue` | Issue board from a pallet to a job, or return it. |
 | `completeOperation`, `completeWorksOrder`, `reopenWorksOrder`, `cancelWorksOrder` | Close out operations and jobs, and reopen a complete job. |
 
+### Production plan: `ProductionPlanRpcs`
+
+Old program: `PCKe026` (Production Plan / Production Planning).
+
+| RPC | What |
+| --- | --- |
+| `productionPlan` | Jobs due in a range with their order line (customer PO and reference), route, next machine and pallets, and their board: grade, supplier, board PO and when it is due, sheets needed, board in stock and where. Filters on whether the board is in stock (the material availability view). |
+
 ### Purchasing: `PurchasingRpcs`
 
 Old programs: `POPt001`, `PCKt005`, `PCKt016`, `PCKt018`, `PCKt006`, `PCKt008`, `PCKe007`,
@@ -223,24 +241,26 @@ Old programs: `POPt001`, `PCKt005`, `PCKt016`, `PCKt018`, `PCKt006`, `PCKt008`, 
 | RPC | What |
 | --- | --- |
 | `listPurchaseOrders` | POs by supplier, type, outstanding, date. |
-| `listPurchaseOrderLines` | Lines across POs: by supplier, part, job, category, order or due date, outstanding, unacknowledged; sorted by due or order date (PO order book, chase list, collection schedule). Each line carries its acknowledgement, expected and received values, and the customer and spec it is for. |
+| `listPurchaseOrderLines` | Lines across POs: by supplier, part, job, category, order or due date, outstanding, unacknowledged; sorted by due or order date (PO order book, chase list, collection schedule). Each line carries its acknowledgement, expected and received values, the customer and spec it is for, the sales order line it is bought for (with its due date and the customer's PO), and the pallets and area still to come. |
 | `setPurchaseOrderLineAcknowledged`, `setPurchaseOrderLineExpectedValue` | PO order book entries (`PCKt008`): the supplier's acknowledgement of a line (who and when), and the value the buyer expects to be invoiced (needs `costs.view` too). |
 | `getPurchaseOrder` | Header (with who raised it), lines with values and received quantities, receipts, and each time it was sent. |
-| `createPurchaseOrder` | Sundry, board (job or stock; sheets per MSF, chipboard rolls in pounds per ton), stocked-product and back-to-back POs, numbered by type. |
+| `createPurchaseOrder` | Sundry, board (job or stock; sheets per MSF, chipboard rolls in pounds per ton; board only of a grade the supplier supplies), stocked-product and back-to-back POs, numbered by type; delivered to our works, the customer, or blank (no address). |
 | `updatePurchaseOrder` | Notes, delivery, supplier address, exchange rate (foreign POs). |
 | `addPurchaseOrderLine`, `updatePurchaseOrderLine`, `completePurchaseOrderLine`, `cancelPurchaseOrderLine` | Line maintenance with the open / part received / complete states; expense coding on sundry lines, pack size and supplier ref on bought-in lines, local price on foreign POs. |
 | `cancelPurchaseOrder` | Cancels every line of a PO; refused once anything has been received on it. |
 | `recordPurchaseOrderSent` | Records that a PO went to the supplier: how (email, phone, post, other), to whom, a note, who and when. Each send is kept. |
 | `listPurchasableParts` | Bought-in, receive-to-stock parts a supplier can be sent a stocked-product PO for, with the price on file. |
 | `listSupplierPartPrices`, `upsertSupplierPartPrice`, `deleteSupplierPartPrice` | A supplier's price, unit, pack size and reference per bought-in product. |
-| `receiveGoods` | A GRN against PO lines; stocked lines become pallets at the PO price, job board is allocated to its job. Up to 10% over the ordered quantity is booked once confirmed (`acceptOverReceipt`); more is refused with `OverReceiptRefused`, except on roll (`per_ton`) lines, which are booked over 10% once confirmed and flagged. Records damaged quantities with a note. |
+| `receiveGoods` | A GRN against PO lines; stocked lines become pallets at the PO price, job board is allocated to its job. Up to 10% over the ordered quantity is booked once confirmed (`acceptOverReceipt`); more is refused with `OverReceiptRefused`, except on roll (`per_ton`) lines, which are booked over 10% once confirmed and flagged. Records damaged quantities with a note. A complete line takes a receipt only once confirmed (`acceptCompleteLine`). A foreign PO's stock is costed at its exchange rate. |
+| `receiveSupplierDelivery` | One supplier delivery note over lines of several of the supplier's POs: one GRN per PO, each with the delivery note number, all booked or none. |
+| `enterBackToBackOrder` | A back-to-back order: the sales order and the supplier's back-to-back PO for its lines (sales line n on PO line n), in one transaction. Needs `orders.edit` too. |
 | `listGoodsReceipts`, `getGoodsReceipt` | Receipt history. |
 | `cancelGoodsReceipt` | Cancels a GRN booked by mistake: its pallets are emptied, its quantities come off the PO lines (which reopen), its follow-ups are cleared, and outwork it booked comes off the job step, which reopens. Refused once its stock has been issued, moved, allocated, adjusted or despatched, or when its job is no longer open. The GRN is kept, marked cancelled. |
 | `listPurchaseFollowUps`, `clearPurchaseFollowUp` | What to take up with suppliers: damaged or over-received goods (ask for credit) and lines closed more than 10% short (ask them to send the rest); cleared by staff, recording who and when. |
 | `rollNeeds` | The chipboard rolls a won partition quote (or the spec made from it) needs, by grade and roll width, in MSF, linear feet, pounds and tons, with the roll part's free stock and stock on order. |
 | `raiseRollPurchaseOrder` | A board PO for those rolls in one action: MSF converted to pounds at each roll part's basis weight (adding missing roll parts), priced per ton, for general stock. |
 | `listJobBoardProposals` | Jobs on mill board short of board, each with a proposed board PO line (the spec's sheet size, the sheets needed less those still on order, held or issued, the spec's supplier at its band price; a job with some board is proposed as a top-up once short by more than the supplier's tolerance) and hints: the supplier's minimum, a price break, a cheaper supplier, a cheaper stock sheet, the shipping tolerance (go-live questionnaire U1, U2). |
-| `listJobsWithoutBoard` | Open jobs on mill board whose spec names no board, and nothing ordered, held or issued for them: Board to order cannot propose them. |
+| `listJobsWithoutBoard` | Open jobs on mill board whose spec names no board, and nothing ordered, held or issued for them: Board to order cannot propose them. Both lists take a job due-date range. |
 | `raiseJobBoardPurchaseOrders` | The lines a buyer confirmed, as one board PO per supplier with each line for its job (adding the board part of the grade and size when missing). |
 | `listKitPartProposals` | Bought-in components open kit jobs are short of, less what is used, held or on order for the kit, each with a proposed PO line (the kit spec's supplier, at that supplier's price on file, else the kit spec's cost). |
 | `raiseKitPartPurchaseOrders` | The kit part lines a buyer confirmed, as one bought-in PO per supplier (bought-in specs apart from other parts) with each line for its kit job, so goods-in holds the parts for the kit. |
@@ -284,13 +304,15 @@ Old programs: `PCKp046`, `PCKt001s`, `STKw002`, `PCKt010`, `PCKt012`, `PCKm007`.
 | --- | --- |
 | `listParts`, `getPart` | Parts (finished, board, other) with physical, free, allocated and on-order quantities, and pallets. |
 | `createPart`, `updatePart` | Board sizes, chipboard rolls (width and basis weight, stocked in pounds) and other stocked items; minimum and re-order levels, sheet cost. |
-| `listPallets` | Pallets by part, job, location; free only; board held for an outstanding job with none issued yet. |
-| `adjustStock` | Add or remove stock with a reason. |
-| `transferStock` | Move stock from one part to another (e.g. to a new spec version). |
+| `listPallets` | Pallets by part, job, location, finished or material stock; free only; board held for an outstanding job with none issued yet. Each pallet carries its part's description and kind. |
+| `adjustStock` | Add or remove stock with a reason; a new pallet can take a reference and a job. Shared stock (board, rolls, bought-in parts) needs `confirmSharedStock`. |
+| `adjustPalletStock` | Adjust Pallet Stock (`PCKt010`): new quantities for several of a part's pallets and new pallets (number × quantity, location, reference, job, cost), with one reason, all or nothing. |
+| `transferStock` | Move stock from one part to another (e.g. to a new spec version), onto a new pallet at a chosen location and warehouse. |
 | `allocatePallet` | Reserve a pallet for a job, or free it. |
 | `listStockMovements` | The stock audit. |
 | `stockValuation` | Quantity and value per part as at a date. |
-| `minimumStockList` | Parts against their minimum: all with one, or physical, free + on order, or free + on order − open requirements below it (`PCKp042`). |
+| `minimumStockList` | Parts against their minimum and re-order level: all with one, or physical, free + on order, or free + on order − open requirements below the minimum or at or below the re-order level, flagged to re-order; by part range and style (`PCKp042`). |
+| `locationStock` | Location Stock (`PCKp046`): each part's physical, allocated and free stock per location, finished or material. |
 
 ### Stocktakes: `StocktakeRpcs`
 
@@ -299,7 +321,7 @@ taken on a scanner or tablet (go-live questionnaire K1, 2026-12-14).
 
 | RPC | What |
 | --- | --- |
-| `createStocktake` | Freeze a count list: the book stock of every part in scope (finished, material or all; a location; a customer) per part and location. A part and location is on one open stocktake at a time. |
+| `createStocktake` | Freeze a count list: the book stock of every part in scope (finished, material or all; a location; a customer) per part and location, split into numbered count sheets (each location starts one; optionally at most so many lines each). A part and location is on one open stocktake at a time. |
 | `listStocktakes`, `getStocktake` | Stocktakes with progress, and the count list with book, current, counted, variance and variance value per line. |
 | `recordStocktakeCount` | Add a count to a line by a scanned or typed part or pallet number (or a line picked from the list); stock found off the list gets a line with a book of 0. Several counters count at once. |
 | `importStocktakeCounts` | Counts from a scanner file or spreadsheet, row by row, with each refused row's reason. |
@@ -315,11 +337,11 @@ screen prints and exports CSV.
 
 | RPC | What |
 | --- | --- |
-| `materialStockList` | Material parts: stock, allocated, free, on order, sheets open jobs still need, available. |
-| `materialStockValuation` | Material quantity and value as at a date at pallet cost; stock board or bespoke; per pallet when detailed. |
-| `finishedStockValuation` | Finished stock quantity and value as at a date at pallet cost, by customer and location, with the last movement date. |
+| `materialStockList` | Material parts: stock, allocated, free, on order, sheets open jobs still need, available; by part range. |
+| `materialStockValuation` | Material quantity and value as at a date at pallet cost; stock board or bespoke; by part range; per pallet when detailed. |
+| `finishedStockValuation` | Finished stock quantity and value as at a date at pallet cost, by customer, location, part range and style, with the last movement date. |
 | `customerStockStatus` | Customer finished stock against open order lines and work in production. |
-| `customerStockRetention` | Customer pallets held since on or before a date, with their age and value. |
+| `customerStockRetention` | Customer pallets held since on or before a date, with their age and value; by part range and style. |
 
 ### Despatch and invoicing: `DespatchRpcs`, `InvoiceRpcs`
 
@@ -328,17 +350,20 @@ Old programs: `PCKt004`, `PCKt009`, `SOPe017`, `SOPe018`, `PCKm012`, `PCKe013`, 
 
 | RPC | What |
 | --- | --- |
-| `listDespatchableLines` | Open order lines with their job's stock, the part's free stock and the customer's credit status (delivery requirements); a line with a call-off schedule shows one row per instalment still to deliver, on its date, and one for the quantity no instalment calls off. |
-| `createDespatch` | Ship lines of one customer on one note; takes stock from pallets, closes lines, invoices goods and order charges with tax (the delivery address's tax code, else the account's), each invoice line with its order and customer PO, all in one transaction; make-only (`works_only`) lines get no invoice line, and a despatch with nothing to bill raises none. On-stop customers are refused. A line with a call-off schedule records the instalment delivered (the one named, else its earliest outstanding). A line may ship over its order quantity by up to the over/under % (quoting settings), no more (`OverShipment`); `listDespatchableLines` gives each line's `maxQuantity`. |
+| `listDespatchableLines` | Open order lines with their job's stock, the part's free stock and the customer's credit status (delivery requirements); a line with a call-off schedule shows one row per instalment still to deliver, on its date, and one for the quantity no instalment calls off. Filters by customer, due-from and due-to dates and delivery address; each row gives the post code, customer reference, pallets required, its value (with `prices.view`) and how many notes its order has. |
+| `createDespatch` | Ship lines of one customer on one note; takes stock from pallets, closes lines, invoices goods and order charges with tax (the delivery address's tax code, else the account's), each invoice line with its order and customer PO, all in one transaction; make-only (`works_only`) lines get no invoice line, and a despatch with nothing to bill raises none. On-stop customers are refused. A line with a call-off schedule records the instalment delivered (the one named, else its earliest outstanding). A line may ship over its order quantity by up to the over/under % (quoting settings), no more (`OverShipment`); `listDespatchableLines` gives each line's `maxQuantity`. Records the pallet count, the pallets by size (which must hold what ships) and each line's pallets; takes a BOL number keyed by hand (unused, below the series); `moveOrdersToAddress` ships to another delivery address and moves the orders there. |
 | `cancelDespatch` | Undo a despatch whose invoice is still pending, with a reason: stock back on its pallets, each order line's despatched quantity worked out again from its other live despatches (reopened while anything is left to ship), one-off charges back on the order, invoice void. Refused once the invoice is issued (credit it instead). |
 | `listDespatches`, `getDespatch` | Despatch history and one note: what the bill of lading prints (sold-to and ship-to addresses, delivery instructions, lines with ordered and shipped quantities and pallets). `missingProof` lists confirmed notes still without a proof of delivery. |
 | `setDespatchBlind` | Print the note blind (no RL Packaging name, logo or address) or not; also settable on `createDespatch`. |
 | `setDespatchDelivery` | Change a confirmed despatch's delivery method, window, freight terms, call-ahead and carrier; `createDespatch` copies them from the customer ([transport.md](transport.md)). |
 | `uploadProofOfDelivery`, `getProofOfDelivery` | Store the signed proof of delivery (PDF or photo, up to 5 MB, replacing any earlier one) and fetch it to view or download. |
+| `listDespatchHistory` | Despatched lines across despatches (SOPe018): order, customer PO, item, customer reference, due date, quantity, value or weight, and early, on time or late; filters by dates, customer, order, BOL, box style, bought-in only and late only. |
+| `rescheduleDeliveries` | Move several delivery requirements (order lines or call-off instalments) to one new due date; an order line moves as when amended. |
+| `listOrderNotes`, `addOrderNote` | An order's notes, and adding one from the delivery requirements. |
 | `listInvoices`, `getInvoice` | Invoices and credit notes by customer, type, status, date, sales order, part and number range (by date or by number); one with what it prints (addresses, terms and the due date they give, each line's order and PO, price units, tax by component, and the despatch's haulier, weights, volume, stillages and date). |
 | `manualInvoiceLineDefaults` | What a manual invoice line for a part starts from: description, price (spec break, else customer price), price unit and cost. |
-| `createManualInvoice` | An invoice with no despatch: free-text or part lines (price and cost defaulted from the part), optionally linked to one of the customer's orders, with haulier and note number. |
-| `createCreditNote` | Credit lines of an invoice (never more than was invoiced), at the invoiced price or at a price of their own (an overcharge), with its own reference and PO. |
+| `createManualInvoice` | An invoice with no despatch: free-text or part lines (price and cost defaulted from the part), optionally linked to one of the customer's orders, with haulier and note number. Not invoice-only, it also issues each part line's quantity from free pallets (oldest first or named); a void puts it back. |
+| `createCreditNote` | Credit lines of an invoice (never more than was invoiced), at the invoiced price or at a price of their own (an overcharge), with its own reference and PO. Return goods puts each credited part quantity back on a new pallet. |
 | `issueInvoices`, `markInvoicesPosted` | Move invoices along pending, issued (sent to the customer, however accounting sends it; optionally dated), posted (to accounting). |
 | `getCompanySettings`, `updateCompanySettings` | RL Packaging's name, address, contact details, tax registrations and payment instructions, printed on invoices and despatch notes (Setup > Company), and the morning numbers' revenue-per-labour-hour target (null without `prices.view`). |
 | `voidInvoice` | Void a pending manual invoice or credit note. |
@@ -371,6 +396,17 @@ Old programs: `PCKt004`, `PCKt009`, `SOPe017`, `SOPe018`, `PCKm012`, `PCKe013`, 
 | `setStopCalled` | The call-ahead tick on a stop. |
 | `deleteTrip` | Delete a planned trip; its despatches wait for another. |
 | `planTrips` | The day packed into the fewest trips by floor spots and weight, morning stops first; applied, it replaces the day's planned trips. |
+| `listTrips` | Trips across days, by status (outstanding, planned, out, done), truck and driver. |
+| `planOrderLines` | Plan open order lines onto a planned trip before they ship, or take them off. |
+| `getTripSheet` | A trip with its goods and the pallets to pick, for its pick list and drop list. |
+
+**Delivery schedule** (`DeliveryScheduleRpcs`, [transport.md](transport.md), "Delivery
+schedule"). Needs `despatch.view`; without `contacts.view` a row has no town or post code.
+
+| RPC | What it does |
+| --- | --- |
+| `deliverySchedule` | Open order lines due between two dates with stock, job, zone and trip; planned/unplanned and stock filters. |
+| `deliveryScheduleByDay` | The same over ten of the plant's working days, a list a day. |
 
 **Driver mode** (`DriverRpcs`, [transport.md](transport.md)). A driver (`deliveries.drive`,
 the Driver role) reaches the trips they drive, found by their work email; `despatch.edit`
@@ -517,6 +553,8 @@ Who may use RL One and what they may do. Every RPC needs `users.manage`, except
 | `setStaffRoles` | Replace a user's roles. Refuses removing your own admin role or the last active admin. |
 | `setStaffDisabled` | Disable a user (ending their sessions) or re-enable them. Refuses disabling yourself or the last active admin. |
 | `listAccessAudit` | Every grant, revoke, disable and enable, newest first, optionally for one user. |
+| `getStaffPreferences`, `setStaffPreferences` | A user's preferences (default stock location, sales coordinator, print immediately) and restricted access hours. Refuses restricting your own hours. |
+| `getMyPreferences` | The signed-in user's own preferences, for the screens that use them. |
 
 ## Left for later
 

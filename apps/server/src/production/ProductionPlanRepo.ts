@@ -1,0 +1,99 @@
+import {
+  type ProductionPlanInput,
+  ProductionPlanRow,
+  ProductionPlanRpcs,
+  ValidationFailed,
+} from "@rl-one/domain";
+import * as Context from "effect/Context";
+import * as Effect from "effect/Effect";
+import * as Layer from "effect/Layer";
+import * as Schema from "effect/Schema";
+import * as SqlClient from "effect/sql/SqlClient";
+import { JOB_BOARD_JSON, ROUTE_TEXT } from "./jobBoardSql.ts";
+import { placeOf } from "./outworkSql.ts";
+import { WORKS_ORDER_FROM } from "./rows.ts";
+
+/**
+ * The Production Plan (OrderlineBOX PCKe026): jobs due in a range with their order line,
+ * route and board. Filtering on the board is the material availability view.
+ */
+
+const decodeRows = Schema.decodeUnknownEffect(Schema.Array(ProductionPlanRow));
+
+/** Rows on one call; the plan is a working list, not a report over years. */
+const MAX_ROWS = 500;
+
+export class ProductionPlanRepo extends Context.Service<
+  ProductionPlanRepo,
+  {
+    readonly plan: (
+      input: ProductionPlanInput,
+    ) => Effect.Effect<ReadonlyArray<ProductionPlanRow>, ValidationFailed>;
+  }
+>()("rl-one/production/ProductionPlanRepo") {
+  static readonly layer = Layer.effect(
+    ProductionPlanRepo,
+    Effect.gen(function* () {
+      const sql = yield* SqlClient.SqlClient;
+
+      const plan = Effect.fn("ProductionPlanRepo.plan")(function* (input: ProductionPlanInput) {
+        if (input.dueFrom !== undefined && input.dueFrom > input.dueTo) {
+          return yield* new ValidationFailed({ message: "`dueTo` is before `dueFrom`" });
+        }
+        const where = [
+          sql`w.due_on <= ${input.dueTo}::date`,
+          input.includeComplete
+            ? sql`w.status <> 'cancelled'`
+            : sql`w.status IN ('open', 'in_progress')`,
+        ];
+        if (input.dueFrom !== undefined) where.push(sql`w.due_on >= ${input.dueFrom}::date`);
+        if (input.customerCode !== undefined) where.push(sql`c.code = ${input.customerCode}`);
+        const board = input.board ?? "all";
+        const boardWhere =
+          board === "all"
+            ? sql`true`
+            : board === "in_stock"
+              ? sql`(j.board IS NULL OR (j.board ->> 'inStock')::boolean)`
+              : sql`(j.board IS NOT NULL AND NOT (j.board ->> 'inStock')::boolean)`;
+        return yield* sql`
+          SELECT j.* FROM (
+            SELECT w.wo_no AS "woNo", w.status, l.order_no AS "orderNo", l.line_no AS "lineNo",
+                   coalesce(nullif(l.customer_po, ''), so.customer_po, '') AS "customerPo",
+                   coalesce(v.customer_ref, '') AS "customerRef",
+                   c.code AS "customerCode", c.name AS "customerName",
+                   p.part_no AS "partNo", s.item_no AS "specNo", v.version_no AS "versionNo",
+                   coalesce(nullif(l.description, ''), nullif(p.description, ''),
+                            v.description, '') AS description,
+                   coalesce(v.printed, false) AS printed,
+                   coalesce(v.closure, 'none') AS closure,
+                   w.quantity::float8 AS quantity, w.due_on::text AS "dueOn",
+                   (SELECT min(o.planned_on)::text FROM job_operations o
+                    WHERE o.wo_no = w.wo_no AND o.completed_at IS NULL) AS "plannedOn",
+                   ${sql.literal(ROUTE_TEXT)} AS route,
+                   (SELECT ${sql.literal(placeOf("o"))} FROM job_operations o
+                    WHERE o.wo_no = w.wo_no AND o.completed_at IS NULL
+                    ORDER BY o.seq LIMIT 1) AS "nextMachineCode",
+                   CASE WHEN v.pallet_qty > 0 THEN ceil(w.quantity / v.pallet_qty)::int END
+                     AS pallets,
+                   w.job_sheet_printed_at IS NOT NULL AS "jobSheetPrinted",
+                   ${sql.literal(JOB_BOARD_JSON)} AS board
+            FROM ${sql.literal(WORKS_ORDER_FROM)}
+            WHERE ${sql.and(where)}
+          ) j
+          WHERE ${boardWhere}
+          ORDER BY j."dueOn", j."woNo"
+          LIMIT ${Math.min(input.limit ?? MAX_ROWS, MAX_ROWS)} OFFSET ${input.offset ?? 0}
+        `.pipe(Effect.flatMap(decodeRows), Effect.orDie);
+      });
+
+      return { plan };
+    }),
+  );
+}
+
+export const ProductionPlanHandlers = ProductionPlanRpcs.toLayer(
+  Effect.gen(function* () {
+    const repo = yield* ProductionPlanRepo;
+    return { productionPlan: (input) => repo.plan(input) };
+  }),
+).pipe(Layer.provide(ProductionPlanRepo.layer));

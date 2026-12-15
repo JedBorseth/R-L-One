@@ -181,7 +181,11 @@ export class CrmTaskRepo extends Context.Service<
             `).pipe(Effect.orDie);
             followUp = (yield* find(id))!;
           }
-          return new CrmTaskCompletion({ completed: (yield* find(input.id))!, followUp });
+          return new CrmTaskCompletion({
+            completed: (yield* find(input.id))!,
+            followUp,
+            specStatus: null,
+          });
         },
         sql.withTransaction,
         Effect.catchTag("SqlError", Effect.die),

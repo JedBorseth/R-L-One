@@ -160,3 +160,56 @@ test("manages tasks and logs activity on the customer record", async ({ page, re
     page.getByRole("tabpanel").getByRole("row").filter({ hasText: "ZZ call back with prices" }),
   ).toContainText("Open");
 });
+
+test("My CRM lists my unapproved items, and completing a task can set its item dead", async ({
+  page,
+  request,
+}) => {
+  const type = await newTaskType(request);
+  const customer = await newCustomer(request);
+  const lostCode = testCode();
+  await rpc(request, "upsertReferenceCode", {
+    kind: "lost_reason",
+    code: lostCode,
+    description: `ZZ Lost ${lostCode}`,
+  });
+  const spec = await rpc<{ specNo: string }>(request, "createSpec", {
+    customerCode: customer.code,
+    description: `ZZ CRM carton ${customer.code}`,
+    length16ths: 192,
+    width16ths: 160,
+    depth16ths: 128,
+  });
+  await rpc(request, "setSpecStatus", { specNo: spec.specNo, status: "unapproved" });
+  const notes = `ZZ chase the item ${customer.code}`;
+  await rpc(request, "createCrmTask", {
+    customerCode: customer.code,
+    taskTypeCode: type.code,
+    dueOn: businessDaysFromToday(3),
+    specNo: spec.specNo,
+    assignedTo: TEST_EMAIL,
+    notes,
+  });
+
+  // The item this user created waits for approval, so My CRM lists it.
+  await page.goto(`/crm?assignedTo=${encodeURIComponent(TEST_EMAIL)}`);
+  await expect(page.getByRole("heading", { name: "Unapproved items" })).toBeVisible({
+    timeout: 20_000,
+  });
+  const item = page.getByRole("row").filter({ hasText: `ZZ CRM carton ${customer.code}` });
+  await expect(item).toBeVisible({ timeout: 20_000 });
+
+  // Completing the task sets the item dead with a reason; it leaves the unapproved list.
+  const row = page.getByRole("row").filter({ hasText: notes });
+  await taskAction(page, row, "Complete");
+  const complete = page.getByRole("dialog", { name: "Complete task" });
+  await complete.getByLabel("Outcome").fill("ZZ went with another supplier");
+  await choose(page, complete, "Then", "Set the item dead (lost)");
+  await complete.getByRole("button", { name: "Complete task" }).click();
+  await expect(complete.getByRole("alert")).toHaveText("Choose why the item was lost");
+  await choose(page, complete, "Lost reason", `ZZ Lost ${lostCode}`);
+  await complete.getByRole("button", { name: "Complete task" }).click();
+  await expect(complete).toBeHidden();
+  await expect(page.getByText(`item ${spec.specNo} is now dead`)).toBeVisible();
+  await expect(item).toHaveCount(0);
+});

@@ -15,6 +15,7 @@ import {
   ValidationFailed,
 } from "./Common.ts";
 import { ItemNo } from "./ItemNumber.ts";
+import { JobBoardState } from "./JobBoard.ts";
 import type { Permission } from "./Permissions.ts";
 import { WorksOrderStatus } from "./Production.ts";
 import { PurchaseOrder } from "./Purchasing.ts";
@@ -83,28 +84,6 @@ export const QUEUE_PERMISSIONS = {
 
 // ---------------------------------------------------------------------------
 // A job's board
-
-/**
- * Where a job's board is, from its POs, goods in and issues:
- *
- * - `not_needed`: its spec names no board (bought in, labour only), it is a kit job made from
- *   its components, or it came over from OrderlineBOX;
- * - `issued`: board has gone to the job;
- * - `received`: board is in and held for the job, none issued yet;
- * - `ordered` / `late`: on a PO not yet in, due on or after / before today;
- * - `from_stock`: cut from a stock sheet, none issued yet;
- * - `to_order`: none ordered, held or issued.
- */
-export const JobBoardState = Schema.Literals([
-  "not_needed",
-  "to_order",
-  "from_stock",
-  "ordered",
-  "late",
-  "received",
-  "issued",
-]);
-export type JobBoardState = typeof JobBoardState.Type;
 
 export const JobBoardStatus = Schema.Struct({
   woNo: Schema.Int,

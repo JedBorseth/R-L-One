@@ -452,6 +452,14 @@ function Muted({ children }: { readonly children: ReactNode }) {
 /* Lines                                                                                      */
 /* ------------------------------------------------------------------------------------------ */
 
+/** The order line flags that are set, as staff read them. */
+const lineFlags = (line: SalesOrderLine) =>
+  [
+    line.exactQty && "Exact quantity",
+    line.disposablePallets && "Disposable pallets",
+    line.vOnFlats && "V on flats",
+  ].filter((f): f is string => typeof f === "string");
+
 const lineHelper = createDataTableColumns<SalesOrderLine>();
 
 function UnitLabel({ code }: { readonly code: string }) {
@@ -498,6 +506,11 @@ const lineColumns = lineHelper.columns([
           <span className="text-muted-foreground mt-0.5 truncate text-[13px]">
             {line.description || "No description"}
           </span>
+          {lineFlags(line).length > 0 && (
+            <span className="text-muted-foreground mt-0.5 text-xs">
+              {lineFlags(line).join(" · ")}
+            </span>
+          )}
         </div>
       );
     },
