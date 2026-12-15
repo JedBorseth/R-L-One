@@ -1,0 +1,123 @@
+import type { FloorJob, TimerKind } from "@rl-one/domain";
+import { ArrowRightIcon, PauseIcon, PlayIcon, WrenchIcon } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { useAccess } from "@/lib/access";
+import { cn } from "@/lib/utils";
+import { blockedBy } from "./job-flags";
+import { kindSolid } from "./kinds";
+import { minutesText } from "./pace";
+import { BookedHours, Rail, RailButtons } from "./rail";
+import { bigButton, ControlButton, card } from "./touch";
+
+/** The controls while no timer runs: start one on the open job, or open the next job. */
+export function IdleRail({
+  job,
+  nextJob,
+  disabled,
+  starting,
+  onOpen,
+  onStart,
+}: {
+  /** The job open beside the controls. */
+  readonly job: FloorJob | null;
+  readonly nextJob: FloorJob | null;
+  readonly disabled: boolean;
+  /** The timer asked for, until it shows. */
+  readonly starting: TimerKind | null;
+  readonly onOpen: (job: FloorJob) => void;
+  readonly onStart: (job: FloorJob, kind: TimerKind) => void;
+}) {
+  const { canCall } = useAccess();
+  if (job === null) {
+    return (
+      <Rail>
+        <section
+          aria-label="Machine"
+          className={cn(card, "flex flex-1 flex-col justify-center gap-5 p-6")}
+        >
+          <div>
+            <h2 className="text-3xl font-semibold tracking-[-0.02em]">No timer is running</h2>
+            <p className="text-muted-foreground mt-1 text-lg">
+              {nextJob ? "Open a job to start its setup or run." : "Scan a job sheet to start."}
+            </p>
+          </div>
+          {nextJob && (
+            <Button
+              className={cn(bigButton, "h-auto min-h-20 justify-between py-3 text-left")}
+              onClick={() => onOpen(nextJob)}
+            >
+              <span>
+                <span className="block text-base font-normal opacity-80">Next job</span>
+                <span className="block font-mono text-2xl">{nextJob.woNo}</span>
+              </span>
+              <ArrowRightIcon className="size-8" />
+            </Button>
+          )}
+        </section>
+      </Rail>
+    );
+  }
+  const blocked = canCall("startTimer")
+    ? blockedBy(job, canCall("issueMaterial"))
+    : "You can look at jobs here, but your account can't book production. Ask an admin for the Shop floor role.";
+  const runMinutes = job.runSpeed > 0 ? (job.remainingQty / job.runSpeed) * 60 : null;
+  return (
+    <Rail>
+      <section aria-label="Machine" className={cn(card, "flex flex-1 flex-col gap-4 p-5")}>
+        <div className="flex-1">
+          <h2 className="text-2xl font-semibold tracking-[-0.02em]">
+            {blocked ? "Can't start this job" : "Ready to start"}
+          </h2>
+          <p className="text-muted-foreground text-lg">
+            Job <span className="font-mono">{job.woNo}</span>
+          </p>
+        </div>
+        <BookedHours job={job} />
+      </section>
+      {blocked ? (
+        <p
+          role="status"
+          className="bg-critical-soft text-critical-ink rounded-2xl p-5 text-xl font-medium"
+        >
+          {blocked}
+        </p>
+      ) : (
+        <RailButtons className="wide:max-h-128 wide:min-h-72 wide:flex-[3] wide:grid-rows-[1fr_1fr_auto]">
+          <ControlButton
+            icon={WrenchIcon}
+            label="Start setup"
+            detail={job.setupMinutes > 0 ? `${minutesText(job.setupMinutes)} planned` : undefined}
+            busy={starting === "setup"}
+            disabled={disabled}
+            className={cn(
+              kindSolid.setup,
+              "hover:bg-floor-setup/90 col-span-2 min-h-24 short:min-h-18",
+            )}
+            onClick={() => onStart(job, "setup")}
+          />
+          <ControlButton
+            icon={PlayIcon}
+            label="Start run"
+            detail={runMinutes === null ? undefined : `${minutesText(runMinutes)} planned`}
+            busy={starting === "run"}
+            disabled={disabled}
+            className={cn(
+              kindSolid.run,
+              "hover:bg-floor-run/90 col-span-2 min-h-24 short:min-h-18",
+            )}
+            onClick={() => onStart(job, "run")}
+          />
+          <ControlButton
+            icon={PauseIcon}
+            label="Start downtime"
+            busy={starting === "down"}
+            disabled={disabled}
+            variant="outline"
+            className="bg-card col-span-2 [&>svg]:text-floor-down dark:[&>svg]:text-critical-ink"
+            onClick={() => onStart(job, "down")}
+          />
+        </RailButtons>
+      )}
+    </Rail>
+  );
+}

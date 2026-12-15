@@ -13,7 +13,7 @@ import { useAccess } from "@/lib/access";
 import { formatInteger } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { worksOrderQuery } from "@/rpc/production";
-import { bigButton } from "./touch";
+import { bigButton, card } from "./touch";
 
 /**
  * Board in and stock out at the machine: issue the job's board, book what came off to stock
@@ -29,7 +29,7 @@ export function FloorJobActions({
 }) {
   const result = useAtomValue(worksOrderQuery(woNo));
   return AsyncResult.builder(result)
-    .onInitial(() => <Skeleton className="h-16 rounded-xl" />)
+    .onInitial(() => <Skeleton className="h-32 rounded-2xl" />)
     .onFailure(() => null)
     .onSuccess((job) => <Actions job={job} kitJob={kitJob} />)
     .render();
@@ -46,8 +46,8 @@ function Actions({ job, kitJob }: { readonly job: WorksOrder; readonly kitJob: b
   const waiting = job.madeQty - job.bookedToStockQty;
   if (!canIssue && !canStock && !labels) return null;
   return (
-    <section aria-label="Board and stock" className="grid gap-3">
-      <p className="text-muted-foreground text-base tabular">
+    <section aria-label="Board and stock" className={cn(card, "space-y-3 p-5")}>
+      <p className="text-muted-foreground text-lg tabular">
         {job.needsBoard && <>{formatInteger(job.boardIssuedQty)} sheets issued · </>}
         {formatInteger(job.bookedToStockQty)} of {formatInteger(job.quantity)} in stock
         {waiting > 0 && (
@@ -57,7 +57,7 @@ function Actions({ job, kitJob }: { readonly job: WorksOrder; readonly kitJob: b
           </span>
         )}
       </p>
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+      <div className="flex flex-wrap gap-3 *:flex-1">
         {canIssue && (
           <Button
             variant={boardMissing ? "default" : "outline"}

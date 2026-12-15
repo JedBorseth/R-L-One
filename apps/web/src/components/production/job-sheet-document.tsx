@@ -1,11 +1,11 @@
-import type { DocketType, JobSheet, SpecClosure, SpecJoint } from "@rl-one/domain";
+import type { DocketType, JobSheet } from "@rl-one/domain";
 import { itemNumber } from "@rl-one/domain/literals";
 import type { ReactNode } from "react";
 import { Barcode, Letterhead, PrintSheet, SectionHeading } from "@/components/print/print-page";
-import { DocketDrawings, productShape } from "@/components/production/docket-drawings";
-import { closureLabel, jointLabel, printLabel } from "@/components/specs/spec-detail";
+import { DocketDrawings } from "@/components/production/docket-drawings";
+import { specFacts } from "@/components/production/spec-facts";
 import { formatDate, formatInteger } from "@/lib/format";
-import { inchText, scoresInches, scoresMm, sizeInches, sizeMm } from "@/lib/units";
+import { sizeInches, sizeMm } from "@/lib/units";
 import { cn } from "@/lib/utils";
 
 /**
@@ -185,134 +185,23 @@ function Fact({
   );
 }
 
-/** A size in inches with its millimetres under it, for the spec facts. */
-function Size({
-  label,
-  inches,
-  mm,
-}: {
-  readonly label: string;
-  readonly inches: string;
-  readonly mm?: string | undefined;
-}) {
-  return (
-    <div className="min-w-0">
-      <dt className="text-muted-foreground text-[10.5px]">{label}</dt>
-      <dd className="font-medium tabular">
-        {inches || "—"}
-        {mm && <div className="text-muted-foreground text-[10.5px] font-normal">{mm}</div>}
-      </dd>
-    </div>
-  );
-}
-
 /** The numbers the machines are set to, under the drawings; which ones depends on the docket. */
 function SpecFacts({ sheet, docket }: { readonly sheet: JobSheet; readonly docket: DocketType }) {
-  const shape = productShape(sheet, docket);
-  // A pad or strip with no product size on the spec is its blank, as its drawing shows.
-  const dims =
-    shape === "flat" || shape === "partition"
-      ? [sheet.length16ths || sheet.blankLength16ths, sheet.width16ths || sheet.blankWidth16ths]
-      : [sheet.length16ths, sheet.width16ths, sheet.depth16ths];
-  const blank = [sheet.blankWidth16ths, sheet.blankLength16ths];
-  const numberUp = sheet.numberOutDeckle * sheet.numberOutChop;
-  const facts: Array<ReactNode> = [];
-  facts.push(
-    <Size
-      key="size"
-      label={
-        shape === "partition"
-          ? "Strip (L × H)"
-          : shape === "flat"
-            ? "Size (L × W)"
-            : "Inside size (L × W × D)"
-      }
-      inches={sizeInches(dims)}
-      mm={sizeMm(dims)}
-    />,
+  return (
+    <dl className="mt-2 grid grid-cols-4 gap-x-4 gap-y-1.5 border-t pt-1.5">
+      {specFacts(sheet, docket).map((fact) => (
+        <div key={fact.key} className="min-w-0">
+          <dt className="text-muted-foreground text-[10.5px]">{fact.label}</dt>
+          <dd className="font-medium tabular">
+            {fact.value || "—"}
+            {fact.detail && (
+              <div className="text-muted-foreground text-[10.5px] font-normal">{fact.detail}</div>
+            )}
+          </dd>
+        </div>
+      ))}
+    </dl>
   );
-  if (shape !== "flat" && shape !== "partition" && docket !== "labour") {
-    facts.push(
-      <Size key="blank" label="Blank (W × L)" inches={sizeInches(blank)} mm={sizeMm(blank)} />,
-    );
-  }
-  if (shape === "partition") {
-    facts.push(
-      <Size
-        key="slots"
-        label="Slot spacing"
-        inches={scoresInches(sheet.millScores16ths) || "None"}
-        mm={scoresMm(sheet.millScores16ths)}
-      />,
-    );
-  } else if (docket !== "labour") {
-    if (sheet.millScores16ths.length > 0) {
-      facts.push(
-        <Size
-          key="mill"
-          label={shape === "box" ? "Mill scores (flap–depth–flap)" : "Scores"}
-          inches={scoresInches(sheet.millScores16ths)}
-          mm={scoresMm(sheet.millScores16ths)}
-        />,
-      );
-    }
-    if (sheet.crossScores16ths.length > 0) {
-      facts.push(
-        <Size
-          key="cross"
-          label={shape === "box" ? "Cross scores (glue flap, panels)" : "Cross scores"}
-          inches={scoresInches(sheet.crossScores16ths)}
-          mm={scoresMm(sheet.crossScores16ths)}
-        />,
-      );
-    }
-  }
-  if ((shape === "box" || shape === "tray") && docket !== "labour" && sheet.closure !== "none") {
-    const joint =
-      sheet.joint === "none" ? "" : (jointLabel[sheet.joint as SpecJoint] ?? sheet.joint);
-    facts.push(
-      <Size
-        key="closure"
-        label="Closure"
-        inches={closureLabel[sheet.closure as SpecClosure] ?? sheet.closure}
-        mm={[
-          joint && `${joint} joint`,
-          sheet.glueFlap16ths > 0 && `${inchText(sheet.glueFlap16ths)}″ glue flap`,
-        ]
-          .filter(Boolean)
-          .join(" · ")}
-      />,
-    );
-  }
-  if (sheet.dieCut) {
-    facts.push(<Size key="die" label="Die" inches={sheet.dieRef || "Die ref not on the spec"} />);
-  }
-  if (numberUp > 1 && docket !== "labour") {
-    facts.push(
-      <Size
-        key="up"
-        label="Number out"
-        inches={`${sheet.numberOutDeckle} × ${sheet.numberOutChop} = ${numberUp}`}
-      />,
-    );
-  }
-  if (docket === "laminated") {
-    facts.push(<Size key="face" label="Face sheet" inches="See notes" />);
-  }
-  if (sheet.printed) {
-    const method = sheet.printMethod
-      ? (printLabel[sheet.printMethod as keyof typeof printLabel] ?? sheet.printMethod)
-      : "Printed";
-    facts.push(
-      <Size
-        key="print"
-        label={`Print${sheet.printRef ? ` · plate ${sheet.printRef}` : ""}`}
-        inches={method}
-        mm={sheet.colours.join(", ") || undefined}
-      />,
-    );
-  }
-  return <dl className="mt-2 grid grid-cols-4 gap-x-4 gap-y-1.5 border-t pt-1.5">{facts}</dl>;
 }
 
 function BoardBlock({ sheet }: { readonly sheet: JobSheet }) {

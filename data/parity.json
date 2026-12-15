@@ -1282,7 +1282,7 @@
         "runningTimers"
       ],
       "gaps": [
-        "The work-to list (`machineSchedule`, and the tablet's `floorMachine`) does not show the job's board, board stock and location, or board due-in (board readiness). The tablet only says when board has not been issued."
+        "The work-to list (`machineSchedule`, and the tablet's `floorMachine`) does not show each job's board, or its stock and location. The planning cards and the tablet's list say where the board is (to order, due, late, in); the tablet shows the rest once the job is opened, the planning page does not."
       ],
       "screens": [
         "apps/web/src/routes/_staff/floor.tsx",
@@ -1296,7 +1296,7 @@
         "apps/e2e/tests/production-stock.spec.ts",
         "apps/e2e/tests/quote-to-invoice.spec.ts"
       ],
-      "notes": "Owner's go-live answers (questionnaire P4 to P6, 2026-12-14): operators pick a downtime reason (waiting for forklift, machine issues, other) and a waste reason (damaged by supplier, damaged by R&L, set-up, other), both optional (\"not always needed\"), where OrderlineBOX requires a downtime reason; every booking names the operator; no formal quality checks, so the run screen's checkpoints are not built. Shop-floor tablets (P2, P3): /floor shows one machine's jobs for today in run order and keeps setup, run and downtime timers on the server, one per machine; a stopped timer is an ordinary booking. The office sees, corrects, stops and discards running timers on the planning and job screens. See docs/orderline-departures.md (\"Shop-floor timers\")."
+      "notes": "Owner's go-live answers (questionnaire P4 to P6, 2026-12-14): operators pick a downtime reason (waiting for forklift, machine issues, other) and a waste reason (damaged by supplier, damaged by R&L, set-up, other), both optional (\"not always needed\"), where OrderlineBOX requires a downtime reason; every booking names the operator; no formal quality checks, so the run screen's checkpoints are not built. Shop-floor tablets (P2, P3): /floor shows one machine's jobs for today in run order and the next two weeks' by day, the open job's drawing, board, packing, route and bookings, and keeps setup, run and downtime timers on the server, one per machine; a stopped timer is an ordinary booking, and a count can be booked while the run goes on. The office sees, corrects, stops and discards running timers on the planning and job screens. See docs/orderline-departures.md (\"Shop-floor timers\")."
     },
     "PCKt011": {
       "area": "production",

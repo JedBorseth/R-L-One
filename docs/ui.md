@@ -174,6 +174,20 @@ failure. Give touch screens 44px targets (`size-11`).
   screen stale, so a read that runs on demand (a scan, a lookup from a handler) uses
   `RlOneClient.lookup("floorJob")` instead: called the same way, but it counts as a read.
 
+## The shop-floor screen
+
+`/floor` (`apps/web/src/components/floor`) is used at arm's length, often in gloves, so it does
+not follow the office screens' density:
+
+- It fills the screen and the page never scrolls: the job scrolls in its own pane and the
+  controls (`Rail`) are always whole on the screen. `floor.spec.ts` checks this at three sizes.
+- Text and buttons scale with the display (`html:has([data-floor])` in `styles.css`), so size
+  things in rem. Lay out with the `wide:` (controls at the right), `upright:` (controls along
+  the bottom) and `short:` variants, not `lg:` and the like.
+- Use the parts in `touch.tsx` (`ControlButton`, `FloorDialog`, `NumberField`, `Keypad`), and
+  keep anything that is pressed at least 48 px high.
+- Setup, run and downtime have one colour each (`kinds.ts`), always beside their word.
+
 ## Local data
 
 `pnpm db:seed` fills this checkout's database with made-up `ZZ` records (customers, orders over
