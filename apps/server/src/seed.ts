@@ -40,6 +40,7 @@ import { ProductionPlanHandlers } from "./production/ProductionPlanRepo.ts";
 import { ProductionReportHandlers } from "./production/reportHandlers.ts";
 import { PurchasingHandlers } from "./purchasing/handlers.ts";
 import { PurchaseInvoiceHandlers, SupplierReturnHandlers } from "./purchasing/invoiceHandlers.ts";
+import { SupplierRequestHandlers } from "./purchasing/supplierRequestHandlers.ts";
 import { QueueHandlers } from "./queues/handlers.ts";
 import { QuoteHandlers } from "./quoting/handlers.ts";
 import { ReferenceHandlers } from "./reference/handlers.ts";
@@ -124,6 +125,7 @@ const SeedHandlers = Layer.mergeAll(
   PriceChangeHandlers,
   SpecDeletionHandlers,
   FinanceHandlers,
+  SupplierRequestHandlers,
 ).pipe(
   Layer.provide(SharedLive),
   Layer.merge(

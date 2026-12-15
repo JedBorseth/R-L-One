@@ -2015,6 +2015,48 @@ customer increases it carries. A record of every bulk change answers "what did t
 before". Migration `20270101050000_price_changes_and_recosts.sql`; `SpecRecostRepo`,
 `SupplierPriceChangeRepo`, `SpecDeletionRepo`.
 
+## Printed POs lock
+
+**OrderlineBOX** marks a board order printed when `PCKp005` prints it, and a printed PO is
+locked (`orderslocked`) until an administrator clears it on `PCKs016` Unlock Printed PO.
+
+**RL One** locks a PO when Print board orders marks it printed or when it is first recorded as
+sent (printed, emailed or phoned through), since either way the supplier holds a copy. A locked
+PO's header and lines cannot be edited and no line can be added; the PO page says when it was
+printed and offers Unlock. Receiving, completing and cancelling lines stay allowed on a locked
+PO, and outwork can still be called off against a locked blanket PO. Anyone who can edit
+purchase orders can unlock one, and the PO records who unlocked it and when; printing it again
+locks it again.
+
+Why: the lock is there so the supplier's copy and RL One's agree, which only edits break.
+Receiving and cancelling are what happens after the supplier has the order, and a blanket PO is
+sent once and called off many times. RL One has no separate administrator for purchasing, and
+the unlock is recorded. Migration `20270101020000_po_documents.sql`.
+
+## Delete board orders cancels them
+
+**OrderlineBOX** `PCKs003` deletes board orders in bulk by customer ledger and code range and
+order date.
+
+**RL One** cancels them instead, by the same rules as cancelling one line: only open board
+lines with nothing received, ordered before the date, whose job and sales order are finished,
+cancelled or gone. Staff see the list before they confirm. The range is by customer code.
+
+Why: a deleted line takes its history with it, and a line with goods received against it must
+be completed, not removed. RL One keeps one customer ledger, so a ledger range adds nothing.
+
+## Lead times
+
+**OrderlineBOX** keeps a sales and a purchase lead time on `PCKs014` (both 0 at RL).
+
+**RL One** keeps them with the system parameters (Setup › Document numbers), in calendar days.
+A new order line in order entry proposes today plus the sales lead time as its due date, and a
+PO line saved without a due date gets today plus the purchase lead time. 0 leaves the due date
+blank, as before.
+
+Why: due dates elsewhere in RL One are calendar dates the customer or supplier gives; working
+days would need the plant calendar, which a proposal staff can change does not justify.
+
 ## Looked at and kept
 
 - **Despatch note number = invoice number.** One number for both is unusual, but accounting

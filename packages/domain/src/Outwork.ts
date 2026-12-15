@@ -122,6 +122,13 @@ export const RaiseOutworkOrderInput = Schema.Struct({
   outsideProcessCode: Schema.optionalKey(Code),
   /** Default: the process, part and description. */
   description: Schema.optionalKey(Schema.String),
+  /**
+   * Call the work off against this open outwork PO of the supplier (the blanket PO of its
+   * contract for the process, OrderlineBOX `WIPm007`): the step becomes a new line on it
+   * instead of a PO of its own. Must be an open sundry PO of category `out_work` from the
+   * same supplier; a printed one takes the line without unlocking.
+   */
+  blanketPoNo: Schema.optionalKey(PositiveInt),
   ...OrderFields,
 });
 export type RaiseOutworkOrderInput = typeof RaiseOutworkOrderInput.Type;
@@ -157,8 +164,8 @@ export class OutworkRpcs extends RpcGroup.make(
     success: Schema.Array(OutworkItem),
   }),
   /**
-   * Raises the subcontract PO for a job step: a sundry PO (50xxx), category `out_work`. The
-   * step comes off the plan. Refused while the step has an open PO or in-house bookings.
+   * Raises the subcontract PO for a job step: a sundry PO (50xxx), category `out_work`, or a
+   * new line on the blanket PO given (`blanketPoNo`). The step comes off the plan. Refused while the step has an open PO or in-house bookings.
    */
   Rpc.make("raiseOutworkOrder", {
     payload: RaiseOutworkOrderInput,

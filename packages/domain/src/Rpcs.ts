@@ -37,6 +37,7 @@ import { StocktakeRpcs } from "./Stocktake.ts";
 import { SummaryRpcs } from "./Summary.ts";
 import { SupplierRpcs } from "./Supplier.ts";
 import { SupplierReturnRpcs } from "./SupplierReturn.ts";
+import { SupplierRequestRpcs } from "./SupplierRequest.ts";
 import { ToolingRpcs } from "./Tooling.ts";
 import { TransportSetupRpcs } from "./Transport.ts";
 import { TripRpcs } from "./Trip.ts";
@@ -95,4 +96,5 @@ export const RlOneRpcs = ReferenceRpcs.merge(
   PriceChangeRpcs,
   SpecDeletionRpcs,
   FinanceRpcs,
+  SupplierRequestRpcs,
 );

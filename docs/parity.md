@@ -12,12 +12,12 @@ staff screen), `e2e` (a browser test), `done` (browser-tested with no gaps left)
 | | Programs | Share of in scope |
 | --- | ---: | ---: |
 | In scope (not `wont-build`) | 158 of 192 | |
-| Has an API | 144 | 91% |
-| Has a screen | 144 | 91% |
-| Browser-tested | 144 | 91% |
-| Done | 102 | 65% |
+| Has an API | 151 | 96% |
+| Has a screen | 151 | 96% |
+| Browser-tested | 151 | 96% |
+| Done | 105 | 66% |
 
-Plans: `phase-1` 142, `later` 14, `open` 2, `wont-build` 34.
+Plans: `phase-1` 149, `later` 9, `open` 0, `wont-build` 34.
 
 ## sales
 
@@ -80,7 +80,7 @@ Plans: `phase-1` 142, `later` 14, `open` 2, `wont-build` 34.
 | `WIPm001` | Cost Centres | `phase-1` | `done` | 3 |  |
 | `WIPm002` | Machines / Maintain Machines | `phase-1` | `e2e` | 7 | Alternate machines are worked out (active machines on the same planning resource or with the same operation code that the job fits), not kept as a list of up to 5 per machine with board widths (WIPm002a).; The non-die-cut trims (`deckletrim`, `choptrim`) are stored but do not change the sheet a job needs on the machine.; Tooling limits `maxtools`, `maxknives` and `maxrevtools` are stored but not checked: specs do not count the tools, knives or reverse tools a job needs. |
 | `WIPm003` | Operation Codes | `phase-1` | `e2e` | 7 | The multi-op flag is kept but not acted on: a machine still runs one shop-floor timer at a time, whatever the operation, so several jobs run together are timed one after another or booked by hand.; The password-required flag (`passwordreq`) is not kept: RL One has no screen passwords (docs/orderline-departures.md, "Fixed roles, not security groups"). |
-| `WIPm007` | Outside Process Spec's | `phase-1` | `e2e` | 7 | A contract's blanket PO is kept as a reference only: outwork is not called off against it. |
+| `WIPm007` | Outside Process Spec's | `phase-1` | `done` | 8 |  |
 | `WIPm016` | Production Calendar / Maintain Prod Calendar | `phase-1` | `done` | 11 |  |
 | `WIPm019` | Operators / Maintain Operators | `phase-1` | `done` | 7 |  |
 | `WIPm004` | Reasons / Maintain Reasons | `phase-1` | `done` | 3 |  |
@@ -107,22 +107,22 @@ Plans: `phase-1` 142, `later` 14, `open` 2, `wont-build` 34.
 | `POPm004` | Supplier Details | `phase-1` | `done` | 13 |  |
 | `PCKe007` | P/Orders by Supplier | `phase-1` | `done` | 3 |  |
 | `PCKe009` | Board Shortages | `phase-1` | `e2e` | 8 | Board stock and board on order are not netted across jobs per grade and size: jobs on a stock board part are not proposed, because stock board re-ordering and reserving board for its job are waiting on the owner (go-live questionnaire U3, U4). |
-| `PCKe011` | PO Progress Chase List | `open` | `none` | 0 | OrderlineBOX answers "PO progress tracking not in use" at RL. Overdue PO lines are available from listPurchaseOrderLines; decide whether a chase list is wanted. |
+| `PCKe011` | PO Progress Chase List | `phase-1` | `e2e` | 1 | RL One keeps no chase tasks with due dates against a PO (`PCKe011a`): the chase list shows the open lines due or overdue and their acknowledgement, and staff chase from that. |
 | `PCKt018` | Back to Back Order | `phase-1` | `done` | 18 |  |
 | `PCKt005` | Board Stock Orders | `phase-1` | `done` | 17 |  |
 | `PCKt016` | Stocked Products Purchase Orders | `phase-1` | `done` | 12 |  |
-| `POPt001` | Sundry Purchase Orders | `phase-1` | `e2e` | 12 | RL One does not email the PO to the supplier, and printing it does not lock it against changes (`orderslocked`): staff print it or save it as PDF and record how it was sent. |
+| `POPt001` | Sundry Purchase Orders | `phase-1` | `e2e` | 13 | RL One does not email the PO to the supplier: staff print it or save it as PDF and record how it was sent. |
 | `PCKt029` | Receive Orders By Supplier | `phase-1` | `done` | 8 |  |
 | `PCKt006` | Receive Orders | `phase-1` | `done` | 9 |  |
 | `PCKt025` | Receive Orders By Supplier | `phase-1` | `done` | 7 |  |
 | `PCKt008` | PO Order Book | `phase-1` | `done` | 4 |  |
-| `PCKp005` | Board Orders (Batch) | `later` | `none` | 0 | Documents are left for later: Phase 1 stores the data each document prints; rendering PDFs and labels and sending email come later (docs/api-phase-1.md). |
-| `PCKp045` | Board Orders (Select) | `later` | `none` | 0 | Documents are left for later: Phase 1 stores the data each document prints; rendering PDFs and labels and sending email come later (docs/api-phase-1.md). |
-| `PCKp023` | Supplier Requests | `later` | `none` | 0 | Supplier quote requests are left for later (docs/api-phase-1.md, Estimating). |
+| `PCKp005` | Board Orders (Batch) | `phase-1` | `e2e` | 2 | RL One does not email or fax the board orders to the supplier: staff print them or save them as PDF. |
+| `PCKp045` | Board Orders (Select) | `phase-1` | `e2e` | 2 | RL One does not email or fax the selected board orders to the supplier: staff print them or save them as PDF. |
+| `PCKp023` | Supplier Requests | `phase-1` | `e2e` | 7 | RL One does not email the quote request to the supplier: staff print it or copy its text and record how it was sent.; A request has no kit list (`PCKt001dk`): it asks for one item, by spec or description, at up to eight quantities. |
 | `PCKp062` | Supplier Returns | `phase-1` | `e2e` | 3 | No returns note prints to go back to the supplier with the goods (OrderlineBOX `PCKt001err` Return).; A supplier's credit note against a return is not recorded; whether supplier credits are kept in RL One or in QuickBooks Online waits on go-live questionnaire A5. |
 | `PCKe019` | Collection Schedule | `phase-1` | `e2e` | 4 | The schedule does not sort by zone: zones and post codes are not built (PCKm020). |
-| `PCKs003` | Delete Board Orders | `later` | `none` | 0 | Bulk deletion of board orders; single lines can be cancelled with cancelPurchaseOrderLine. |
-| `PCKs016` | Unlock Printed PO | `later` | `none` | 0 | PO approval and locking are left for later (docs/api-phase-1.md, Purchasing and stock). |
+| `PCKs003` | Delete Board Orders | `phase-1` | `e2e` | 2 | The range is by customer code only: OrderlineBOX also takes a customer ledger range. |
+| `PCKs016` | Unlock Printed PO | `phase-1` | `done` | 3 |  |
 
 ## stock
 
@@ -255,7 +255,7 @@ Plans: `phase-1` 142, `later` 14, `open` 2, `wont-build` 34.
 
 | Program | Menu label | Plan | Level | RPCs | Gaps / why |
 | --- | --- | --- | --- | ---: | --- |
-| `PCKs014` | Lead Times | `open` | `none` | 0 | Sales and purchase lead times (both 0 at RL) have no home in Phase 1; decide whether RL One needs them, probably as system parameters (PCKs001). |
+| `PCKs014` | Lead Times | `phase-1` | `done` | 2 |  |
 | `PCKs001` | Maintain Parameters | `later` | `done` | 2 | System parameters belong with the costing engine, which is left for later (docs/api-phase-1.md, Estimating). Number sequences, which continue OrderlineBOX's document numbers at cut-over, are already in the API. |
 | `UTLm001` | Users | `phase-1` | `e2e` | 8 | Language, default printer and maximum search results are not kept (left for later): RL One is in English only, and the browser's print dialog picks the printer.; The Authorise POs and Authorise Invoices flags have no RL One equivalent (both approval modules are off in OrderlineBOX). |
 | `UTLm002` | Programs | `phase-1` | `e2e` | 2 | Programs have no attached help document. |

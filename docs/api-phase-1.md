@@ -66,6 +66,7 @@ codes).
 | `setReferenceCodeActive` | Retire or restore a code (codes are never deleted). |
 | `listOutsideProcessContracts`, `upsertOutsideProcessContract`, `deleteOutsideProcessContract` | Which suppliers do an outside process, at what cost per unit, which is preferred, and any blanket PO (OrderlineBOX `WIPm007l`). |
 | `listNumberSequences`, `setNumberSequence` | See and raise the next document numbers (to continue OrderlineBOX's series at cut-over; never lowered). |
+| `getLeadTimes`, `setLeadTimes` | Sales and purchase lead times in days (`PCKs014`), kept with the system parameters: they propose a new sales order line's due date and the due date of a PO line entered without one. 0, as at RL, proposes nothing. |
 
 ### Customers, prospects and CRM: `CustomerRpcs`
 
@@ -265,10 +266,14 @@ Old programs: `POPt001`, `PCKt005`, `PCKt016`, `PCKt018`, `PCKt006`, `PCKt008`, 
 | `setPurchaseOrderLineAcknowledged`, `setPurchaseOrderLineExpectedValue` | PO order book entries (`PCKt008`): the supplier's acknowledgement of a line (who and when), and the value the buyer expects to be invoiced (needs `costs.view` too). |
 | `getPurchaseOrder` | Header (with who raised it), lines with values and received quantities, receipts, and each time it was sent. |
 | `createPurchaseOrder` | Sundry, board (job or stock; sheets per MSF, chipboard rolls in pounds per ton; board only of a grade the supplier supplies), stocked-product and back-to-back POs, numbered by type; delivered to our works, the customer, or blank (no address). |
-| `updatePurchaseOrder` | Notes, delivery, supplier address, exchange rate (foreign POs). |
+| `updatePurchaseOrder` | Notes, delivery, supplier address, exchange rate (foreign POs). Refused while the PO is printed (locked). |
 | `addPurchaseOrderLine`, `updatePurchaseOrderLine`, `completePurchaseOrderLine`, `cancelPurchaseOrderLine` | Line maintenance with the open / part received / complete states; expense coding on sundry lines, pack size and supplier ref on bought-in lines, local price on foreign POs. |
 | `cancelPurchaseOrder` | Cancels every line of a PO; refused once anything has been received on it. |
-| `recordPurchaseOrderSent` | Records that a PO went to the supplier: how (email, phone, post, other), to whom, a note, who and when. Each send is kept. |
+| `recordPurchaseOrderSent` | Records that a PO went to the supplier: how (email, phone, post, other), to whom, a note, who and when. Each send is kept. The first send locks the PO. |
+| `listPurchaseOrdersToPrint`, `markPurchaseOrdersPrinted` | Board orders in one print run (`PCKp005` batch, `PCKp045` selection): the POs picked, or those of a type, supplier and order dates (not printed yet only, if asked). Marking them printed locks them: the header and lines cannot change, while receiving, completing and cancelling stay open. |
+| `unlockPurchaseOrder` | Unlock Printed PO (`PCKs016`): clears the lock so the PO can be changed and printed again; the last unlock is kept. |
+| `listStaleBoardOrderLines`, `cancelPurchaseOrderLines` | Delete Board Orders (`PCKs003`): open board lines with nothing received, ordered before a date, for no live job or sales order, narrowed by a customer code range; then cancelled together, all or none, by the rules of `cancelPurchaseOrderLine`. |
+| `listSupplierRequests`, `getSupplierRequest`, `createSupplierRequest`, `updateSupplierRequest`, `recordSupplierRequestSent`, `recordSupplierRequestReply`, `cancelSupplierRequest` | Supplier quote requests (`SupplierRequestRpcs`; `PCKt001dq`, `PCKp023`): a supplier, an item or a description, up to eight quantities and a reply-by date; printed from the browser and marked sent (how and to whom), then the supplier's price per quantity entered (needs `costs.view`). Changeable while a draft. |
 | `listPurchasableParts` | Bought-in, receive-to-stock parts a supplier can be sent a stocked-product PO for, with the price on file. |
 | `listSupplierPartPrices`, `upsertSupplierPartPrice`, `deleteSupplierPartPrice` | A supplier's price, unit, pack size and reference per bought-in product. |
 | `receiveGoods` | A GRN against PO lines; stocked lines become pallets at the PO price, job board is allocated to its job. Up to 10% over the ordered quantity is booked once confirmed (`acceptOverReceipt`); more is refused with `OverReceiptRefused`, except on roll (`per_ton`) lines, which are booked over 10% once confirmed and flagged. Records damaged quantities with a note. A complete line takes a receipt only once confirmed (`acceptCompleteLine`). A foreign PO's stock is costed at its exchange rate. |
@@ -319,7 +324,7 @@ docs/orderline-departures.md, "Outwork".
 | RPC | Purpose |
 | --- | --- |
 | `listOutwork` | Steps and whole items with suppliers, for one job, one order or all open: to order, ordered, out, part back, back; what was sent and received; when it is due back. |
-| `raiseOutworkOrder` | The subcontract PO for a job step: a sundry PO (50xxx), category out work, linked to the job and step. |
+| `raiseOutworkOrder` | The subcontract PO for a job step: a sundry PO (50xxx), category out work, linked to the job and step; or, called off against the supplier's blanket PO (`WIPm007`), a new line on that open outwork PO. |
 | `raiseLineOrder` | The back-to-back PO (40xxx) for an order line's whole item; its job, if any, comes off the plan. |
 | `recordOutworkSend` | Pieces sent out to the supplier against the PO line; a negative quantity corrects. |
 
@@ -693,8 +698,9 @@ the functional specs, or depends on something Phase 1 lays down.
   and every change to someone's access is logged. Documents say who created them
   (`created_by`); who changed them later is not recorded, and there is no audit log beyond the
   stock ledger and access changes.
-- **Documents and email** (POs, `PCKz002`). Phase 1 stores the data each document prints;
-  rendering PDFs and sending email come later. Quotations, job sheets and pallet labels
+- **Email** (`PCKz002`). Phase 1 stores the data each document prints; sending email comes
+  later. Purchase orders, board orders in a batch (`PCKp005`, `PCKp045`) and supplier quote
+  requests (`PCKp023`) print from the browser, as do quotations, job sheets and pallet labels
   (`PCKp007`, both from `getJobSheet`), order acknowledgements (`getOrderAcknowledgement`),
   despatch notes (the bill of lading, from `getDespatch`) and invoices and credit notes
   (`getInvoice`) print from the browser.
@@ -712,15 +718,16 @@ the functional specs, or depends on something Phase 1 lays down.
   process cost from the route, charges, markup) and the style formula editor. Phase 1 stores
   the blank size, cost snapshot, markup and approved price that staff enter; the engine fills
   them later. Several of its inputs are unknown (minimum job value, uplift matrix, ink).
-- **System parameters** (`PCKs001`): the costing settings belong with the engine.
+- **System parameters** (`PCKs001`): the costing settings belong with the engine. The lead
+  times (`PCKs014`) are kept with them already (`getLeadTimes`).
 - **Import costs** (`PCKm009`, `PCKm010`) and `PCKs021`'s costing prices are not built: RL
   One's costing has no separate costing price or import-cost adder to keep
   ([orderline-departures.md](orderline-departures.md), "Bulk price changes and recosts"). The
   global price changes are built (price increases, `PriceChangeRpcs`).
 - **Origination** (`PCKt001o`: tooling cost and charge per spec), spec cost history and
-  price audit (`PCKt001c`), board special prices, partition calculator,
-  supplier quote requests (`PCKt001dq`, `PCKp023`, `PCKp026`), bought-in components on specs
-  (`PCKt001db`).
+  price audit (`PCKt001c`), board special prices, partition calculator, the outstanding
+  supplier quotes report (`PCKp026`; the requests themselves are built, `SupplierRequestRpcs`),
+  bought-in components on specs (`PCKt001db`).
 - **Spec drafts** (suspend/resume of an unsaved working copy). `PCKs004` bulk delete,
   `PCKs020` archive by date and `PCKs022` move a spec to another customer are built.
 - **Automatic CRM task on quote** (T1 after 5 days): needs the parameters above.
@@ -746,7 +753,9 @@ the functional specs, or depends on something Phase 1 lays down.
 - **Posting supplier invoices to accounting** (`SAGEpops001`). Matching them to receipts
   (`PCKt017`, `PCKp066`) and supplier returns (`PCKt001err`, `PCKp062`) are built
   (`PurchaseInvoiceRpcs`, `SupplierReturnRpcs`); GRN reversal is `cancelGoodsReceipt`.
-- **PO approval and locking** (`PCKs016`), **PO progress chasing**.
+- **PO approval.** Printing locks a PO and `unlockPurchaseOrder` (`PCKs016`) clears it; the
+  chase list of overdue PO lines (`PCKe011`) is built on `listPurchaseOrderLines`, without
+  OrderlineBOX's chase tasks.
 - Barcode label ids. Customer location stock (`PCKt019`, `PCKp048`, `PCKp078`) is built on
   the stock locations (`StockRpcs`); invoicing stock held at a customer location waits on the
   owner (see orderline-departures.md, "Customer locations are RL's stock at the customer").

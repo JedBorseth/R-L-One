@@ -38,6 +38,9 @@ export const RPC_PERMISSIONS: { readonly [Name in RpcName]: RpcPermission } = {
   upsertOutsideProcessContract: "setup.edit",
   deleteOutsideProcessContract: "setup.edit",
   listNumberSequences: "setup.view",
+  // Lead times propose due dates on order entry and purchase orders: anyone may read them.
+  getLeadTimes: "signedIn",
+  setLeadTimes: "setup.edit",
   // The company's own details print on every document (invoices, despatch notes, quotes).
   getCompanySettings: "signedIn",
   // Only admins change the company's legal details and tax numbers; `users.manage` is the
@@ -304,6 +307,18 @@ export const RPC_PERMISSIONS: { readonly [Name in RpcName]: RpcPermission } = {
   cancelPurchaseOrderLine: "purchasing.edit",
   cancelPurchaseOrder: "purchasing.edit",
   recordPurchaseOrderSent: "purchasing.edit",
+  listPurchaseOrdersToPrint: "purchasing.view",
+  markPurchaseOrdersPrinted: "purchasing.edit",
+  unlockPurchaseOrder: "purchasing.edit",
+  listStaleBoardOrderLines: "purchasing.view",
+  cancelPurchaseOrderLines: "purchasing.edit",
+  listSupplierRequests: "purchasing.view",
+  getSupplierRequest: "purchasing.view",
+  createSupplierRequest: "purchasing.edit",
+  updateSupplierRequest: "purchasing.edit",
+  recordSupplierRequestSent: "purchasing.edit",
+  recordSupplierRequestReply: "purchasing.edit",
+  cancelSupplierRequest: "purchasing.edit",
   // Supplier prices for bought-in products are costs: handlers blank them without `costs.view`.
   listPurchasableParts: "purchasing.view",
   listSupplierPartPrices: "purchasing.view",

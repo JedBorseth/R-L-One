@@ -1,3 +1,4 @@
+import { useAtomValue } from "@effect/atom-react";
 import {
   type CompanySettings,
   LB_PER_TON,
@@ -6,21 +7,26 @@ import {
   type Supplier,
   type SupplierAddress,
 } from "@rl-one/domain";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
+import type { ReactNode } from "react";
 import {
   AddressBlock,
   type AddressLike,
+  DocumentSkeleton,
   FactList,
   Letterhead,
   PrintSheet,
   SectionHeading,
 } from "@/components/print/print-page";
 import { formatDate, formatNumber } from "@/lib/format";
+import { supplierAddressesAtom, supplierAtom } from "@/rpc/suppliers";
 import { formatAmount } from "./po-meta";
 
 /**
  * The purchase order as the supplier gets it: who it is from and to, where to deliver, and
  * each line still wanted with its quantity, due date and price. Cancelled lines are left off.
- * Prices print only for staff who can see costs (the server blanks them otherwise).
+ * Prices print only for staff who can see costs (the server blanks them otherwise). A board
+ * order prints on one page (`onePage`, with `DOCKET_PAGE`), as OrderlineBOX's does.
  */
 
 /** Where the order goes: the PO's order address, else the supplier's own. */
@@ -80,17 +86,23 @@ export function PurchaseOrderDocument({
   supplier,
   addresses,
   company,
+  onePage = false,
 }: {
   readonly order: PurchaseOrder;
   readonly supplier: Supplier | null;
   readonly addresses: ReadonlyArray<SupplierAddress>;
   readonly company: CompanySettings | null;
+  readonly onePage?: boolean;
 }) {
   const lines = order.lines.filter((l) => l.status !== "cancelled");
   const showPrices = order.totalValue !== null;
   const from = companyAddress(company);
   return (
-    <PrintSheet label={`Purchase order ${order.poNo}`} className="space-y-4 text-[12px]">
+    <PrintSheet
+      label={`Purchase order ${order.poNo}`}
+      className="space-y-4 text-[12px]"
+      onePage={onePage}
+    >
       <Letterhead
         title="Purchase order"
         from={
@@ -210,5 +222,27 @@ export function PurchaseOrderDocument({
           : "."}
       </p>
     </PrintSheet>
+  );
+}
+
+/** The supplier and its order addresses; the document prints without them if they fail. */
+export function SupplierDetails({
+  supplierCode,
+  children,
+}: {
+  readonly supplierCode: string;
+  readonly children: (
+    supplier: Supplier | null,
+    addresses: ReadonlyArray<SupplierAddress>,
+  ) => ReactNode;
+}) {
+  const supplier = useAtomValue(supplierAtom(supplierCode));
+  const addresses = useAtomValue(supplierAddressesAtom(supplierCode));
+  if (AsyncResult.isInitial(supplier) || AsyncResult.isInitial(addresses)) {
+    return <DocumentSkeleton />;
+  }
+  return children(
+    AsyncResult.getOrElse(supplier, () => null),
+    AsyncResult.getOrElse(addresses, () => [] as ReadonlyArray<SupplierAddress>),
   );
 }
