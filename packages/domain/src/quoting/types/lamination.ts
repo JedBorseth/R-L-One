@@ -601,7 +601,7 @@ const sleeveNotes = (sheet: OrderSheet | null, boardLabel: string) =>
     ? [
         `  Sleeve, the same size as the outer: ${frac(sheet.sheetW)} × ${frac(sheet.sheetL)} in, scored where the outer's panels are`,
         `  Board: ${boardLabel || "—"}`,
-        `  Order: ${intText(sheet.sheets)} sheets ${frac(sheet.sheetW)} × ${frac(sheet.sheetL)} in (${intText(sheet.sheetsNet)} + ${sheet.oversPct}% overs)`,
+        `  Order: ${intText(sheet.sheets)} sheets ${frac(sheet.sheetW)} × ${frac(sheet.sheetL)} in${sheet.oversPct > 0 ? ` (${intText(sheet.sheetsNet)} + ${sheet.oversPct}% overs)` : ""}`,
       ]
     : ["  Sleeve, the same size as the outer: cut to the outer's blank and cross scores"];
 

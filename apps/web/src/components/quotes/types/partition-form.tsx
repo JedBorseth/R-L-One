@@ -568,7 +568,7 @@ export function PartitionForm({
                 </FieldGrid>
                 <p className="text-muted-foreground text-xs tabular-nums">
                   {os && firstCol
-                    ? `${intText(firstCol.qty)} partitions${l.piecesPerUnit !== 1 ? ` × ${l.piecesPerUnit}` : ""} → ${intText(os.sheetsNet)} sheets (+${os.oversPct}% = ${intText(os.sheets)})`
+                    ? `${intText(firstCol.qty)} partitions${l.piecesPerUnit !== 1 ? ` × ${l.piecesPerUnit}` : ""} → ${intText(os.sheetsNet)} sheets${os.oversPct > 0 ? ` (+${os.oversPct}% = ${intText(os.sheets)})` : ""}`
                     : "Add a quantity to see the sheets."}
                   {os?.yieldPct != null ? ` · yield ${Math.round(os.yieldPct)}%` : ""}
                 </p>

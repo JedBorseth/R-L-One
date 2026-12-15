@@ -10,8 +10,8 @@
  * - **rates**: the quote templates' rate tables, read by running rl-erp's own template JS
  *   (`import-rl-erp/legacy.ts`) and mapped onto RL One's rates keys (`import-rl-erp/rates.ts`),
  *   one `quoting_rates` row each. Fields only RL One has (machine codes) are kept.
- * - **settings**: the shared quoting settings (benefits, FX, US$ selling divisor, overs,
- *   overhead, near-break %), merged key by key into `quoting_settings`.
+ * - **settings**: the shared quoting settings (benefits, FX, US$ selling divisor,
+ *   overhead, near-break %; not overs, which RL does not order), merged key by key into `quoting_settings`.
  *
  * Without `--only` it loads all three. Rates and settings are rl-erp's built-in defaults (the
  * owner's spreadsheet numbers) unless `--backup` gives an rl-erp "Back up" export, whose

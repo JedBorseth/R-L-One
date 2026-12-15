@@ -104,7 +104,9 @@ export const DEFAULT_SETTINGS: QuotingSettingsValue = {
   fxUSDCAD: 1.38,
   usdSell: 1.32,
   overheadPct: 0,
-  oversPct: 3,
+  // RL orders board for quantity ÷ number up, no extra: 0 at RL's request (rl-erp's 3% was
+  // its own code default, not RL's).
+  oversPct: 0,
   nearBreakPct: 15,
   defaultValidDays: 30,
   leadTimeDays: 15,

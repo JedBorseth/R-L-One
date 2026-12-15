@@ -57,7 +57,7 @@ const legacy = (over: Partial<RlErpLegacy> = {}): RlErpLegacy => ({
     overheadPct: 7,
     overUnderPct: 15,
   },
-  shared: { benefits: { cpp: 0.01, ei: 0.02 }, fxBuy: 1.5, usdSell: 1.4, oversPct: 2 },
+  shared: { benefits: { cpp: 0.01, ei: 0.02 }, fxBuy: 1.5, usdSell: 1.4 },
   workcenters: [],
   templates: [],
   errors: [],
@@ -273,12 +273,13 @@ describe("import-rl-erp rates", () => {
     expect(partition.dropped).toEqual(["chipRoll.vendorId"]);
   });
 
-  it("maps the shared settings", () => {
-    expect(rlErpSettingsPatch(legacy()).patch).toEqual({
+  it("maps the shared settings, leaving out rl-erp's overs (RL orders none)", () => {
+    const { patch, notes } = rlErpSettingsPatch(legacy());
+    expect(notes.some((n) => n.startsWith("overs % is not imported"))).toBe(true);
+    expect(patch).toEqual({
       benefits: { cpp: 0.01, ei: 0.02 },
       fxUSDCAD: 1.5,
       usdSell: 1.4,
-      oversPct: 2,
       overheadPct: 7,
       overUnderPct: 15,
       nearBreakPct: 12,

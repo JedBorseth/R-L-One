@@ -156,6 +156,16 @@ table per rates key; the engine merges it over `defaultRates()`, so a table only
 someone changed. A machine row can name an RL One machine (`machineCode`) so a won quote's route
 lands on real machines.
 
+**Overs default to 0, at RL's request.** RL orders board for quantity ÷ number up, with no extra
+on top. rl-erp's 3% was its own code default (`SO_DEFAULT_OVERS`), not RL's, so RL One's
+default `oversPct` is 0 and migration `20261229010500_quoting_overs_zero` set a stored 3 to 0
+(any other stored value was set by hand and stays). A per-line overs typed on a quote still
+works. With no overs, the notes and sheet-to-order lines print the sheets with no "+ 0% overs".
+Overs change only the sheets to order, never a quote price, except on a partition with "Cost
+from ordered sheets" ticked: there material is the ordered sheets (overs included) × $/MSF, so
+dropping overs lowers that cost about in proportion, unless the smaller ordered MSF falls into
+a dearer $/MSF bracket, which can raise it.
+
 ### Quotes
 
 A quote has a number (see "Quote numbers" below), a type, a customer (optional while
@@ -474,7 +484,7 @@ pnpm import:rl-erp -- --from ../rl-erp --backup rl-erp-backup.json --supplier BO
 | --- | --- | --- |
 | `books` | `legacy/data/pricebooks.json` | `board_price_books` (history reason "Imported from rl-erp") |
 | `rates` | each quote template's rate table, read by running rl-erp's template JS in a Node `vm` (what `ERP.qt.rates(id)` returns) | `quoting_rates`: `boxes` (rl-erp `boxpad`), `partition`, `sheeter`, `lamination`, `kitting`, `custom` (app settings + work centres) |
-| `settings` | benefits, USD buy and sell rates, overs %, overhead %, near-break % | `quoting_settings`, merged key by key |
+| `settings` | benefits, USD buy and sell rates, overhead %, near-break % (not overs: rl-erp's default is its own and RL orders none; the output says so) | `quoting_settings`, merged key by key |
 
 Without `--backup` rates and settings are rl-erp's built-in defaults (the owner's spreadsheet
 numbers); with an rl-erp backup export (Settings → Back up) its saved tables, settings and

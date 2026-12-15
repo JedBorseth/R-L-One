@@ -200,6 +200,30 @@ describe("partition engine", () => {
     expect(res.summary.find((s) => s.label === "Sq ft per partition")?.value).toBe(SQFT.toFixed(4));
   });
 
+  it("prints no overs when they are 0 (RL's default), and a per-line overs when one is set", () => {
+    const ctx0: QuotingContext = { ...ctx, settings: { ...ctx.settings, oversPct: 0 } };
+    const res = partitionEngine.calc(partitionEngine.normalize({ ...base }, ctx0), ctx0);
+    const [long] = res.columns[0]!.orderSheets;
+    expect(long).toMatchObject({ sheetsNet: 112, sheets: 112, oversPct: 0 });
+    expect(res.summary.find((s) => s.label === "Order — Long pieces")?.value).toBe(
+      "42 × 72.75 · 18 up · 2 per partition",
+    );
+    expect(JSON.stringify(res)).not.toContain("overs)");
+    // Someone types 5% on the long pieces: it shows again.
+    const typed = partitionEngine.normalize(
+      {
+        ...base,
+        orderSheets: [{ key: "long", auto: true, sheetW: 0, sheetL: 0, up: 1, oversPct: 5 }],
+      },
+      ctx0,
+    );
+    const res5 = partitionEngine.calc(typed, ctx0);
+    expect(res5.columns[0]!.orderSheets[0]).toMatchObject({ sheetsNet: 112, sheets: 118 });
+    expect(res5.summary.find((s) => s.label === "Order — Long pieces")?.value).toContain(
+      "· +5% overs",
+    );
+  });
+
   it("shows the cell size: 40pt = 1/16, corrugated from the flute calipers", () => {
     const cell = (I: PartitionInputs, c = ctx) =>
       partitionEngine.calc(I, c).summary.find((s) => s.label === "Cell size (about)")?.value;

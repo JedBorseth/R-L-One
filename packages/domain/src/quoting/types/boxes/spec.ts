@@ -213,7 +213,7 @@ export const boxesToSpec = (
   );
   if (os.sheets > 0) {
     notes.push(
-      `Order: ${intText(os.sheets)} sheets ${orderLineText(line)} (${intText(os.sheetsNet)} + ${os.oversPct}% overs)${
+      `Order: ${intText(os.sheets)} sheets ${orderLineText(line)} ${os.oversPct > 0 ? ` (${intText(os.sheetsNet)} + ${os.oversPct}% overs)` : ""}${
         os.scores ? ` · scored ${os.scores}` : ""
       }`,
     );

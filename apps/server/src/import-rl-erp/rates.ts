@@ -234,20 +234,24 @@ export const rlErpSettingsPatch = (
 ): { patch: Raw; notes: ReadonlyArray<string> } => {
   const patch: Raw = {};
   const notes: Array<string> = [];
-  const { benefits, fxBuy, usdSell, oversPct } = legacy.shared;
+  const { benefits, fxBuy, usdSell } = legacy.shared;
   const ben: Raw = {};
   for (const k of ["cpp", "ei", "wcb", "holidays", "stat", "misc"])
     if (finite(benefits[k])) ben[k] = benefits[k];
   if (Object.keys(ben).length > 0) patch.benefits = ben;
   if (fxBuy > 0) patch.fxUSDCAD = fxBuy;
   if (usdSell > 0) patch.usdSell = usdSell;
-  patch.oversPct = oversPct;
   if (finite(legacy.settings.overheadPct)) patch.overheadPct = legacy.settings.overheadPct;
   const overUnder = legacy.settings.overUnderPct;
   if (typeof overUnder === "number" && Number.isFinite(overUnder) && overUnder >= 0)
     patch.overUnderPct = overUnder;
   const near = legacy.tables.boxpad?.nearBreakPct;
   if (finite(near)) patch.nearBreakPct = near;
+  // Overs are left out: rl-erp's 3% is its code default (SO_DEFAULT_OVERS), not RL's. RL
+  // orders board for quantity ÷ number up with nothing on top, so RL One's default is 0.
+  notes.push(
+    "overs % is not imported: rl-erp's default is its own, and RL orders no overs (RL One's default is 0)",
+  );
   if (isRecord(legacy.settings.approval))
     notes.push(
       "approval is not imported: rl-erp approves by role, RL One by named approvers (name them in RL One's quoting settings)",
