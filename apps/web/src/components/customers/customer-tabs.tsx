@@ -2,8 +2,8 @@ import type {
   Contact,
   CrmTask,
   CustomerActivity,
+  CustomerCode,
   DeliveryAddress,
-  DeliveryRestriction,
   InvoiceStatus,
   InvoiceSummary,
   InvoiceType,
@@ -31,6 +31,10 @@ import { Code, EmptyMessage, Panel, StatusBadge, type Tone } from "@/components/
 import { TrendChart } from "@/components/charts/charts";
 import { CrmTaskActions } from "@/components/crm/crm-task-dialogs";
 import { ContactActions } from "@/components/customers/add-contact-dialog";
+import {
+  DeliveryAddressActions,
+  restrictionLabels,
+} from "@/components/customers/delivery-address-dialog";
 import {
   DataTable,
   DataTableColumnHeader,
@@ -618,18 +622,21 @@ function ContactLogContent({
 /* Delivery addresses                                                                           */
 /* -------------------------------------------------------------------------------------------- */
 
-const restrictionLabel: Record<DeliveryRestriction, string> = {
-  trailer_40ft: "40ft trailer",
-  short_vehicle: "Short vehicle",
-  tail_lift: "Tail lift",
-  pallet_truck: "Pallet truck",
-  booking_24h: "24h booking",
-};
-
+/**
+ * The account's delivery addresses, deactivated ones last and greyed. `addAddress` is the
+ * "Add address" button, absent for staff who may not add one; `canEdit` shows each card's
+ * actions.
+ */
 export function AddressesTab({
   result,
+  customerCode,
+  addAddress,
+  canEdit,
 }: {
   readonly result: AsyncResult.AsyncResult<ReadonlyArray<DeliveryAddress>, unknown>;
+  readonly customerCode: CustomerCode;
+  readonly addAddress: ReactNode;
+  readonly canEdit: boolean;
 }) {
   return (
     <TabResult result={result} what="delivery addresses">
@@ -640,13 +647,27 @@ export function AddressesTab({
               icon={MapPinIcon}
               title="No delivery addresses"
               description="Goods go to the account's own address."
+              action={addAddress}
             />
           </Panel>
         ) : (
-          <div className="grid gap-4 sm:grid-cols-2 2xl:grid-cols-3">
-            {addresses.map((a) => (
-              <AddressCard key={a.id} address={a} />
-            ))}
+          <div className="grid gap-4">
+            {addAddress && <div className="flex justify-end">{addAddress}</div>}
+            <div className="grid gap-4 sm:grid-cols-2 2xl:grid-cols-3">
+              {[...addresses]
+                .sort((a, b) => Number(b.active) - Number(a.active) || a.number - b.number)
+                .map((a) => (
+                  <AddressCard
+                    key={a.id}
+                    address={a}
+                    actions={
+                      canEdit ? (
+                        <DeliveryAddressActions customerCode={customerCode} address={a} />
+                      ) : null
+                    }
+                  />
+                ))}
+            </div>
           </div>
         )
       }
@@ -654,10 +675,22 @@ export function AddressesTab({
   );
 }
 
-function AddressCard({ address: a }: { readonly address: DeliveryAddress }) {
+function AddressCard({
+  address: a,
+  actions,
+}: {
+  readonly address: DeliveryAddress;
+  readonly actions: ReactNode;
+}) {
   const showPrices = useAccess().can("prices.view");
   return (
-    <section className="bg-card shadow-card flex flex-col gap-3 rounded-xl p-4">
+    <section
+      aria-label={`Address ${a.number}`}
+      className={cn(
+        "bg-card shadow-card flex flex-col gap-3 rounded-xl p-4",
+        !a.active && "opacity-60",
+      )}
+    >
       <div className="flex items-start justify-between gap-3">
         <div className="flex min-w-0 items-center gap-2.5">
           <span className="bg-muted text-muted-foreground flex size-7 shrink-0 items-center justify-center rounded-md font-mono text-xs font-semibold">
@@ -673,6 +706,8 @@ function AddressCard({ address: a }: { readonly address: DeliveryAddress }) {
               Default
             </StatusBadge>
           )}
+          {!a.active && <StatusBadge tone="neutral">Inactive</StatusBadge>}
+          {actions}
         </div>
       </div>
       <address className="text-muted-foreground text-[13px] leading-relaxed not-italic">
@@ -715,7 +750,7 @@ function AddressCard({ address: a }: { readonly address: DeliveryAddress }) {
               key={r}
               className="bg-warning-soft text-warning-ink rounded px-1.5 py-0.5 text-[11px] font-medium"
             >
-              {restrictionLabel[r]}
+              {restrictionLabels[r]}
             </span>
           ))}
         </div>

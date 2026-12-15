@@ -76,7 +76,7 @@ function DespatchDetailView({ despatchNo }: { despatchNo: number }) {
             title={
               <span className="flex flex-wrap items-center gap-2">
                 Despatch note <span className="font-mono">{d.despatchNo}</span>
-                <StatusBadge status={d.status} />
+                <StatusBadge kind="despatch" status={d.status} />
               </span>
             }
             actions={
@@ -133,7 +133,7 @@ function DespatchDetailView({ despatchNo }: { despatchNo: number }) {
                     d.invoiceNo ? (
                       <span key="i" className="flex items-center gap-1">
                         <InvoiceLink invoiceNo={d.invoiceNo} />
-                        {d.invoiceStatus && <StatusBadge status={d.invoiceStatus} />}
+                        {d.invoiceStatus && <StatusBadge kind="invoice" status={d.invoiceStatus} />}
                       </span>
                     ) : (
                       "—"

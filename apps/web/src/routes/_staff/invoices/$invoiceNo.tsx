@@ -56,7 +56,7 @@ const creditColumns: ReadonlyArray<Column<InvoiceSummary>> = [
   { header: "Goods", cell: (c) => money(c.goodsTotal), numeric: true },
   { header: "Tax", cell: (c) => money(c.taxTotal), numeric: true },
   { header: "Total", cell: (c) => money(c.total), numeric: true },
-  { header: "Status", cell: (c) => <StatusBadge status={c.status} /> },
+  { header: "Status", cell: (c) => <StatusBadge kind="invoice" status={c.status} /> },
 ];
 
 /** The money columns, left out for staff without `prices.view` (the server sends none). */
@@ -100,7 +100,7 @@ function InvoiceDetailView({ invoiceNo }: { invoiceNo: number }) {
           title={
             <span className="flex flex-wrap items-center gap-2">
               {label(inv.type)} <span className="font-mono">{inv.invoiceNo}</span>
-              <StatusBadge status={inv.status} />
+              <StatusBadge kind="invoice" status={inv.status} />
             </span>
           }
           description={inv.customerName}

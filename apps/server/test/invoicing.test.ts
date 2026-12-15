@@ -199,6 +199,46 @@ layer(testLayer(Layer.mergeAll(DespatchHandlers, InvoiceHandlers)))("invoice RPC
     }),
   );
 
+  it.effect("won't issue an invoice with no tax code until the customer has one", () =>
+    Effect.gen(function* () {
+      const sql = yield* SqlClient.SqlClient;
+      const client = yield* RpcTest.makeClient(InvoiceRpcs);
+      const customerCode = yield* fixtures.customer(zz("C"));
+      const invoiceNo = yield* despatchInvoice(customerCode);
+      const raised = yield* client.getInvoice({ invoiceNo });
+      expect(raised.lines.map((l) => [l.taxCode, l.taxValue])).toEqual([[null, 0]]);
+
+      const refused = yield* client.issueInvoices({ invoiceNos: [invoiceNo] }).pipe(Effect.flip);
+      expect(refused).toMatchObject({ _tag: "InvalidState", key: String(invoiceNo) });
+      expect(refused.message).toContain(`customer ${customerCode} has none set`);
+      expect((yield* client.getInvoice({ invoiceNo })).status).toBe("pending");
+
+      // Setting the customer's code puts it, and its tax, on the pending invoice at issue.
+      const taxCode = yield* fixtures.referenceCode("tax_code", zz("TX"), { ratePct: 5 });
+      yield* sql`UPDATE customers SET tax_code = ${taxCode} WHERE code = ${customerCode}`;
+      yield* client.issueInvoices({ invoiceNos: [invoiceNo] });
+      const issued = yield* client.getInvoice({ invoiceNo });
+      expect(issued.status).toBe("issued");
+      expect(issued.lines.map((l) => [l.taxCode, l.taxRatePct, l.taxValue])).toEqual([
+        [taxCode, 5, 50],
+      ]);
+      expect([issued.goodsTotal, issued.taxTotal, issued.total]).toEqual([1000, 50, 1050]);
+    }),
+  );
+
+  it.effect("issues an exempt customer's invoice at 0% on its zero-rated code", () =>
+    Effect.gen(function* () {
+      const client = yield* RpcTest.makeClient(InvoiceRpcs);
+      const exempt = yield* fixtures.referenceCode("tax_code", zz("TX"), { ratePct: 0 });
+      const customerCode = yield* fixtures.customer(zz("C"), { taxCode: exempt });
+      const invoiceNo = yield* despatchInvoice(customerCode);
+      const [issued] = yield* client.issueInvoices({ invoiceNos: [invoiceNo] });
+      expect([issued!.status, issued!.taxTotal]).toEqual(["issued", 0]);
+      const detail = yield* client.getInvoice({ invoiceNo });
+      expect(detail.lines.map((l) => l.taxCode)).toEqual([exempt]);
+    }),
+  );
+
   it.effect("credits what was invoiced, pro rata, and never more", () =>
     Effect.gen(function* () {
       const client = yield* RpcTest.makeClient(InvoiceRpcs);

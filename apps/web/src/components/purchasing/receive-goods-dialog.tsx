@@ -10,9 +10,8 @@ import {
   type PurchaseOrderLine,
   refusesBeyondOverReceiptTolerance,
 } from "@rl-one/domain";
-import * as Cause from "effect/Cause";
+import type * as Cause from "effect/Cause";
 import * as Exit from "effect/Exit";
-import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import { CircleAlertIcon, TriangleAlertIcon } from "lucide-react";
 import { useMemo, useRef, useState } from "react";
@@ -37,6 +36,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
+import { describeCause } from "@/lib/errors";
 import { formatNumber, todayIso } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { outworkKeys } from "@/rpc/outwork";
@@ -150,26 +150,16 @@ const checkLine = (
   return { kind: "ok" };
 };
 
-const failureMessage = (cause: Cause.Cause<unknown>) => {
-  const error = Option.getOrUndefined(Cause.findErrorOption(cause)) as
-    | { readonly _tag: string; readonly message?: string; readonly field?: string }
-    | undefined;
-  switch (error?._tag) {
-    case "OverReceiptRefused":
-      return `Refused: ${error.message ?? "more than the supplier's tolerance over the order"}.`;
-    case "InvalidState":
-    case "ValidationFailed":
-      return error.message ?? "The receipt doesn't fit this order any more.";
-    case "NotFound":
-      return "This purchase order or one of its lines no longer exists. Reload the page.";
-    case "UnknownReference":
-      return error.field === "locationCode"
+const failureMessage = (cause: Cause.Cause<unknown>) =>
+  describeCause(cause, {
+    OverReceiptRefused: (e) => `Refused: ${e.message}.`,
+    NotFound: () => "This purchase order or one of its lines no longer exists. Reload the page.",
+    UnknownReference: (e) =>
+      e.field === "locationCode"
         ? "That stock location isn't set up."
-        : "A code on the receipt isn't set up.";
-    default:
-      return "Something went wrong booking the receipt. Try again.";
-  }
-};
+        : "A code on the receipt isn't set up.",
+    unknown: () => "Something went wrong booking the receipt. Try again.",
+  });
 
 export function ReceiveGoodsDialog({
   order,

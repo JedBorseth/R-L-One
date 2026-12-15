@@ -149,7 +149,7 @@
         "apps/web/src/routes/_staff/customers/$code.tsx"
       ],
       "gaps": [],
-      "notes": "Prospects are customers with account type prospect. Staff record the new customer form and credit application, then convert on the prospect's record when its first purchase order arrives, optionally under a new code; conversion warns while a check is missing and needs an explicit override (go-live questionnaire S3, 2026-12-14; docs/orderline-departures.md, \"Prospects become customers at their first purchase order\"). Home/Export, Cash Account and Apply Delivery Charge are stored and shown only (S7); the import does not carry them because the connector does not return them.",
+      "notes": "Prospects are customers with account type prospect. Staff record the new customer form and credit application, then convert on the prospect's record when its first purchase order arrives, optionally under a new code; conversion warns while a check is missing and needs an explicit override (go-live questionnaire S3, 2026-12-14; docs/orderline-departures.md, \"Prospects become customers at their first purchase order\"). The convert box asks for the tax code when the prospect has none, and can change its currency. Home/Export, Cash Account and Apply Delivery Charge are stored and shown only (S7); the import does not carry them because the connector does not return them.",
       "e2e": [
         "apps/e2e/tests/customers.spec.ts"
       ]
@@ -179,12 +179,13 @@
       "e2e": [
         "apps/e2e/tests/customers.spec.ts",
         "apps/e2e/tests/quote-numbers.spec.ts",
-        "apps/e2e/tests/crm.spec.ts"
+        "apps/e2e/tests/crm.spec.ts",
+        "apps/e2e/tests/customer-setup.spec.ts"
       ],
       "gaps": [
         "The customer's balance is not read from accounting, and the credit limit is never checked against it (left for later)."
       ],
-      "notes": "Of OrderlineBOX's account flags only Home/Export, Cash Account and Apply Delivery Charge are kept (go-live questionnaire S7, 2026-12-14); they are stored and shown (a Cash account badge on the account and its orders), and what they change is open (A14, D3). The OrderlineBOX import does not carry them: the connector's get_customer does not return them, so they need setting by hand after go-live."
+      "notes": "Tax code (OrderlineBOX `vat`, chosen from Setup > Codes) and currency are set when the account is added and on its Edit sheet; a customer account (not a prospect) cannot be added without a tax code, and an invoice line with no tax code is not issued until the customer has one (docs/orderline-departures.md, \"Invoices need a tax code\"). A per-customer \"PO number required\" flag makes order entry ask for the customer's PO (docs/orderline-departures.md, \"PO number required\"). Of OrderlineBOX's account flags only Home/Export, Cash Account and Apply Delivery Charge are kept (go-live questionnaire S7, 2026-12-14); they are stored and shown (a Cash account badge on the account and its orders), and what they change is open (A14, D3). The OrderlineBOX import does not carry them: the connector's get_customer does not return them, so they need setting by hand after go-live."
     },
     "PCKm008": {
       "area": "finance",
@@ -351,13 +352,14 @@
         "apps/web/src/routes/_staff/customers/$code.tsx"
       ],
       "gaps": [
-        "Delivery addresses show on the customer page but cannot be added or changed there (API only).",
         "Delivery addresses have no Short Name (`shortname`, 12) field."
       ],
       "e2e": [
         "apps/e2e/tests/customers.spec.ts",
-        "apps/e2e/tests/deliver-to-prices.spec.ts"
-      ]
+        "apps/e2e/tests/deliver-to-prices.spec.ts",
+        "apps/e2e/tests/customer-setup.spec.ts"
+      ],
+      "notes": "Addresses are added, edited, made default, deactivated and reactivated on the customer's Delivery addresses tab, and added from order entry's Deliver to picker. Every address has a name, which a blind despatch note prints instead of the customer's. Zone and delivery code are stored but not edited on screen (transport and delivery charges are left for later)."
     },
     "POPm004": {
       "area": "purchasing",
@@ -1366,9 +1368,10 @@
         "The board required date and the job board PO cannot be set from order entry (left for later)."
       ],
       "e2e": [
-        "apps/e2e/tests/order-entry.spec.ts"
+        "apps/e2e/tests/order-entry.spec.ts",
+        "apps/e2e/tests/customer-setup.spec.ts"
       ],
-      "notes": "Several specs of one customer are entered as lines of one order, saved together. OrderlineBOX's batch number (`batchorder`) is not needed: \"one order with many lines is enough\" (go-live questionnaire S1, 2026-12-14)."
+      "notes": "Several specs of one customer are entered as lines of one order, saved together. A new delivery address can be added from the Deliver to picker without leaving the order; a customer flagged \"PO number required\" is asked for it once before an order is entered without one. OrderlineBOX's batch number (`batchorder`) is not needed: \"one order with many lines is enough\" (go-live questionnaire S1, 2026-12-14)."
     },
     "PCKt014": {
       "area": "sales",
@@ -1479,7 +1482,7 @@
       "gaps": [
         "A despatch dated other than today needs no confirmation (`datechangedok`, 'Changing Date May Affect Invoicing Reports'); any past or future `despatchDate` is taken silently.",
         "The pallet count (`labelqty`) and the pallet groups (pallets x qty, `PCKt001eca`) are not recorded on the despatch; gross and net weight and volume are.",
-        "Cash accounts (`callinvoice=Y`) get no immediate invoice issue on despatch, though the customer record has a cash account flag.",
+        "Cash accounts (`callinvoice=Y`) get no immediate invoice issue on despatch: the customer's Cash account flag is stored and shown only (what it changes is go-live question A14).",
         "The option to move the order to the despatch's delivery address is not supported, and the narrative is not pre-filled from the customer."
       ],
       "e2e": [
@@ -1590,8 +1593,10 @@
       ],
       "e2e": [
         "apps/e2e/tests/invoices.spec.ts",
-        "apps/e2e/tests/invoice-print.spec.ts"
-      ]
+        "apps/e2e/tests/invoice-print.spec.ts",
+        "apps/e2e/tests/customer-setup.spec.ts"
+      ],
+      "notes": "Issuing gives each line with no tax code the delivery address's or customer's code first, and refuses, naming the customer, while neither has one; an exempt customer has a zero-rated code (docs/orderline-departures.md, \"Invoices need a tax code\")."
     },
     "PCKt007": {
       "area": "finance",

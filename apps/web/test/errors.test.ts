@@ -1,0 +1,124 @@
+import {
+  CustomerCode,
+  CustomerCodeTaken,
+  Forbidden,
+  InvalidState,
+  NotFound,
+  NotLatestSpecVersion,
+  OverReceiptRefused,
+  OverShipment,
+  ProspectChecksMissing,
+  QuoteCodeTaken,
+  StatusLinkInvalid,
+  UnknownReference,
+  ValidationFailed,
+} from "@rl-one/domain";
+import * as Cause from "effect/Cause";
+import * as Exit from "effect/Exit";
+import * as Schema from "effect/Schema";
+import { describe, expect, it } from "vitest";
+import { describeError, describeExit } from "../src/lib/errors.ts";
+
+const zz = Schema.decodeUnknownSync(CustomerCode)("ZZTEST");
+const GENERIC = "Something went wrong. Try again, and tell IT if it keeps happening.";
+
+describe("describeError", () => {
+  it("names the record a NotFound is about, as staff call it", () => {
+    expect(describeError(new NotFound({ entity: "WorksOrder", key: "ZZ123" }))).toBe(
+      "Job ZZ123 was not found. It may have been deleted.",
+    );
+  });
+
+  it("has a sentence for the errors that used to fall through", () => {
+    const cases = [
+      new OverShipment({
+        orderNo: 5001,
+        lineNo: 2,
+        requested: 1200,
+        allowed: 1100,
+        orderedQty: 1000,
+        overUnderPct: 10,
+      }),
+      new OverReceiptRefused({
+        poLineId: 1,
+        lineNo: 1,
+        ordered: 100,
+        alreadyReceived: 50,
+        receiving: 80,
+        maxQuantity: 110,
+        tolerancePct: 10,
+        message: "too many",
+      }),
+      new NotLatestSpecVersion({
+        partId: 1,
+        partNo: "ZZ-BOX-1",
+        specNo: 7,
+        versionNo: 1,
+        latestVersionNo: 2,
+        latestPartId: 2,
+        latestPartNo: "ZZ-BOX-1A",
+        message: "not latest",
+      }),
+      new ProspectChecksMissing({ code: zz, missing: ["credit_application"] }),
+      new QuoteCodeTaken({ quoteCode: "ZZQ", customerCode: "ZZTEST" }),
+      new StatusLinkInvalid({}),
+      new Forbidden({ permission: "orders.edit" }),
+    ];
+    for (const error of cases) expect(describeError(error)).not.toBe(GENERIC);
+    expect(describeError(cases[0])).toContain("at most 1,100 more");
+    expect(describeError(cases[1])).toContain("at most 60 more");
+    expect(describeError(cases[2])).toContain("version 2 is the latest (ZZ-BOX-1A)");
+    expect(describeError(cases[3])).toBe(
+      "Not recorded yet: credit application. Record them, or convert anyway.",
+    );
+    expect(describeError(cases[4])).toBe("ZZQ is already on ZZTEST's quotes. Pick other letters.");
+  });
+
+  it("ends a server's sentence with a full stop", () => {
+    expect(describeError(new ValidationFailed({ message: "Quantity must be positive" }))).toBe(
+      "Quantity must be positive.",
+    );
+    expect(
+      describeError(new InvalidState({ entity: "Despatch", key: "1", message: "Already sent." })),
+    ).toBe("Already sent.");
+  });
+
+  it("names the line of an unknown code in a list of lines", () => {
+    expect(describeError(new UnknownReference({ field: "lines[2].taxCode", value: "ZZ" }))).toBe(
+      "Line 3: “ZZ” is not a known tax code. Pick one from the list.",
+    );
+  });
+
+  it("says when the server could not be reached", () => {
+    const offline = "Couldn't reach the server. Check your connection and try again.";
+    expect(describeError(new TypeError("Failed to fetch"))).toBe(offline);
+    expect(describeError({ _tag: "RpcClientError", reason: {} })).toBe(offline);
+  });
+
+  it("falls back to a generic sentence for anything else", () => {
+    expect(describeError(new Error("boom"))).toBe(GENERIC);
+    expect(describeError({ _tag: "SomethingNew" })).toBe(GENERIC);
+    expect(describeError(null)).toBe(GENERIC);
+  });
+
+  it("lets a screen override the wording of one error", () => {
+    const overrides = {
+      CustomerCodeTaken: () => "That account code is already taken",
+      unknown: () => "Couldn't save the customer.",
+    };
+    expect(describeError(new CustomerCodeTaken({ code: zz }), overrides)).toBe(
+      "That account code is already taken",
+    );
+    expect(describeError(new Forbidden({ permission: "x" }), overrides)).toBe(
+      "Your roles don't allow this. Ask an admin if you need it.",
+    );
+    expect(describeError(new Error("boom"), overrides)).toBe("Couldn't save the customer.");
+  });
+
+  it("describes a failed exit and nothing for a successful one", () => {
+    expect(describeExit(Exit.succeed(1))).toBeNull();
+    expect(describeExit(Exit.failCause(Cause.fail(new Forbidden({ permission: "x" }))))).toBe(
+      "Your roles don't allow this. Ask an admin if you need it.",
+    );
+  });
+});

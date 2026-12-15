@@ -536,7 +536,7 @@ export class InvoiceService extends Context.Service<
       const advance = (
         invoiceNos: ReadonlyArray<number>,
         from: InvoiceStatus,
-        apply: (locked: ReadonlyArray<LockedInvoice>) => Effect.Effect<void>,
+        apply: (locked: ReadonlyArray<LockedInvoice>) => Effect.Effect<void, InvalidState>,
       ) =>
         Effect.gen(function* () {
           const unique = [...new Set(invoiceNos)];
@@ -561,15 +561,21 @@ export class InvoiceService extends Context.Service<
           return yield* store.summaries(unique);
         }).pipe(Effect.catchTag("SqlError", Effect.die));
 
-      /** Issue: `invoiceDate` given, every invoice takes it; omitted, each keeps its own. */
+      /**
+       * Issue: `invoiceDate` given, every invoice takes it; omitted, each keeps its own. Lines
+       * with no tax code take the customer's first, and none issue while it has none.
+       */
       const issue = (invoiceNos: ReadonlyArray<number>, invoiceDate?: string) =>
         advance(invoiceNos, "pending", (locked) =>
-          sql`
-            UPDATE invoices
-            SET status = 'issued', issued_at = now(),
-                invoice_date = coalesce(${invoiceDate ?? null}::date, invoice_date)
-            WHERE id IN ${sql.in(locked.map((row) => row.id))}
-          `.pipe(Effect.asVoid, Effect.orDie),
+          Effect.gen(function* () {
+            for (const invoice of locked) yield* store.fillMissingTax(invoice);
+            yield* sql`
+              UPDATE invoices
+              SET status = 'issued', issued_at = now(),
+                  invoice_date = coalesce(${invoiceDate ?? null}::date, invoice_date)
+              WHERE id IN ${sql.in(locked.map((row) => row.id))}
+            `.pipe(Effect.asVoid, Effect.orDie);
+          }),
         ).pipe(Effect.withSpan("InvoiceService.issue"));
 
       const markPosted = (invoiceNos: ReadonlyArray<number>, postingRef: string) =>

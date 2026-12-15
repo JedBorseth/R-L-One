@@ -93,7 +93,11 @@ export class CustomerRepo extends Context.Service<
       input: ConvertProspectInput,
     ) => Effect.Effect<
       Customer,
-      CustomerNotFound | InvalidState | CustomerCodeTaken | ProspectChecksMissing,
+      | CustomerNotFound
+      | InvalidState
+      | CustomerCodeTaken
+      | ProspectChecksMissing
+      | UnknownReference,
       CurrentUser
     >;
     /** Record (or clear) when the new customer form or credit application came in. */
@@ -130,7 +134,7 @@ export class CustomerRepo extends Context.Service<
                tax_number AS "taxNumber", email_invoices AS "emailInvoices",
                payment_terms AS "paymentTerms", alt_code AS "altCode",
                home_or_export AS "homeOrExport", cash_account AS "cashAccount",
-               apply_delivery_charge AS "applyDeliveryCharge",
+               apply_delivery_charge AS "applyDeliveryCharge", po_required AS "poRequired",
                quote_code AS "quoteCode", notes, inactive,
                json_build_object(
                  'lastContactOn', (SELECT max(a.occurred_on)::text FROM customer_activities a
@@ -295,6 +299,10 @@ export class CustomerRepo extends Context.Service<
       const convertProspect = Effect.fn("CustomerRepo.convertProspect")(
         function* (input: ConvertProspectInput) {
           const { code } = input;
+          yield* references.checkAll([
+            ["taxCode", "tax_code", input.taxCode],
+            ["currencyCode", "currency", input.currencyCode],
+          ]);
           const rows = yield* sql`
             SELECT account_type AS "accountType",
                    new_customer_form_on IS NOT NULL AS "newCustomerForm",
@@ -319,6 +327,7 @@ export class CustomerRepo extends Context.Service<
           }
           const newCode = input.newCode ?? code;
           const convertedBy = yield* actorId;
+          const terms = columnsOf({ taxCode: input.taxCode, currencyCode: input.currencyCode });
           yield* sql`
             UPDATE customers
             SET code = ${newCode}, account_type = 'customer', converted_at = now(),
@@ -331,6 +340,9 @@ export class CustomerRepo extends Context.Service<
               () => new CustomerCodeTaken({ code: newCode }),
             ),
           );
+          if (Object.keys(terms).length > 0) {
+            yield* sql`UPDATE customers SET ${sql.update(terms)} WHERE code = ${newCode}`;
+          }
           return (yield* find(newCode))!;
         },
         sql.withTransaction,
