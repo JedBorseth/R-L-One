@@ -106,6 +106,11 @@ test("plans an order line onto a trip from the schedule, and prints its pick and
     await expect(drop).toContainText(`ZZ Truck ${truckCode}`);
     await expect(drop).toContainText(`ZZ Driver ${driverCode}`);
 
+    // A trip has no page of its own, so the breadcrumbs name it without linking to it.
+    const crumbs = page.getByRole("navigation", { name: "breadcrumb" });
+    await expect(crumbs).toContainText(`Trip ${trip.tripNo}`);
+    await expect(crumbs.getByRole("link")).toHaveText(["Trips"]);
+
     // Every trip across days, by truck.
     await page.goto(`/trips/list?from=${due}&to=${due}&truck=${truckCode}`);
     const listed = page.getByRole("row").filter({ hasText: label });

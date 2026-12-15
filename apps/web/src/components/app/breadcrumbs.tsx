@@ -1,12 +1,12 @@
 import type { LinkProps } from "@tanstack/react-router";
-import { useMatches, useRouterState } from "@tanstack/react-router";
+import { useMatches, useRouter, useRouterState } from "@tanstack/react-router";
 import { useEffect, useSyncExternalStore } from "react";
 import type { FileRoutesById } from "@/routeTree.gen";
 import { navItemFor, navSections } from "./nav";
 
 export interface Crumb {
   readonly label: string;
-  /** Where the crumb links to; the last crumb (the current page) has none. */
+  /** Where the crumb links to; the current page and a path that is no page have none. */
   readonly to?: NonNullable<LinkProps["to"]>;
 }
 
@@ -29,6 +29,7 @@ const subPageNames: Partial<Record<keyof FileRoutesById, string>> = {
   "/_staff/despatches/$despatchNo_/print": "Print",
   "/_staff/price-increases/$id_/letters": "Letters",
   "/_staff/stock/stocktakes/$stocktakeId_/count": "Count",
+  "/_staff/trips/$tripNo/print": "Print",
 };
 
 /** What a record in the URL is called, by the route param holding it ("Order 12"). */
@@ -40,6 +41,7 @@ const recordNouns: Readonly<Record<string, string>> = {
   grnNo: "GRN",
   invoiceNo: "Invoice",
   despatchNo: "BOL",
+  tripNo: "Trip",
   specNo: "Item",
   stocktakeId: "Stocktake",
   partId: "Part",
@@ -82,6 +84,9 @@ export function CrumbLabel({ label }: { readonly label: string }) {
   return null;
 }
 
+/** The route behind every address that is no page (the not-found page). */
+const notFoundRouteId: keyof FileRoutesById = "/_staff/$";
+
 const titleCase = (segment: string) => {
   const words = segment.replace(/[-_]+/g, " ");
   return words.charAt(0).toUpperCase() + words.slice(1);
@@ -90,13 +95,15 @@ const titleCase = (segment: string) => {
 /**
  * The trail for the current location, from the screen's section in `nav.ts` down to the
  * page: "Sales › Sales orders › Order 12 › Add lines". Every crumb but the last links, so
- * a sub-page always leads back to its record. Also gives the tab title, most specific part
- * first because tabs truncate: "Add lines · Order 12 · Sales orders · RL One".
+ * a sub-page leads back to its record, unless the record has no page of its own (a trip is
+ * only a card on the trips board). Also gives the tab title, most specific part first
+ * because tabs truncate: "Add lines · Order 12 · Sales orders · RL One".
  */
 export function useBreadcrumbs(): {
   readonly crumbs: ReadonlyArray<Crumb>;
   readonly title: string;
 } {
+  const router = useRouter();
   const pathname = useRouterState({ select: (s) => s.location.pathname });
   const leaf = useMatches({ select: (matches) => matches[matches.length - 1] });
   const label = useSyncExternalStore(
@@ -124,10 +131,12 @@ export function useBreadcrumbs(): {
       const last = index === rest.length - 1;
       const named = last && leaf ? subPageNames[leaf.routeId as keyof FileRoutesById] : undefined;
       const noun = param ? recordNouns[param] : undefined;
+      const route = router.getMatchedRoutes(path)[2];
+      const isPage = route !== undefined && route.id !== notFoundRouteId;
       crumbs.push({
         label: param ? (noun ? `${noun} ${segment}` : segment) : (named ?? titleCase(segment)),
         // Typed routes cannot name a path built at runtime; the router resolves it all the same.
-        to: path as NonNullable<LinkProps["to"]>,
+        ...(isPage ? { to: path as NonNullable<LinkProps["to"]> } : {}),
       });
     });
   }
