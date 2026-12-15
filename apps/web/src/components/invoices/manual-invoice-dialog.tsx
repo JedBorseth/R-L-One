@@ -86,7 +86,7 @@ const blankLine = (): LineValues => ({
 });
 
 const priceSourceLabel: Record<Exclude<PriceSource, null>, string> = {
-  break: "Spec price",
+  break: "Item price",
   band: "Customer price",
   typed: "Typed",
 };

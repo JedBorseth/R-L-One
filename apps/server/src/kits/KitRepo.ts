@@ -346,7 +346,7 @@ export class KitRepo extends Context.Service<
             `.pipe(Effect.flatMap(decodeCount), Effect.orDie);
             if ((uses[0]?.n ?? 0) > 0) {
               return yield* new ValidationFailed({
-                message: "this spec is a component of another kit; kits do not nest",
+                message: "this item is a component of another kit; kits do not nest",
               });
             }
           }
@@ -400,7 +400,7 @@ export class KitRepo extends Context.Service<
               if (part.kind !== "other") {
                 return yield* refuse(
                   part.kind === "finished"
-                    ? `part ${part.partNo} is a spec: list the spec instead`
+                    ? `part ${part.partNo} is an item: list the item instead`
                     : `part ${part.partNo} is board, not a bought-in part`,
                 );
               }
@@ -420,15 +420,15 @@ export class KitRepo extends Context.Service<
             }
             const candidate = bySpecNo.get(component.componentSpecNo);
             if (!candidate) {
-              return yield* refuse(`spec ${component.componentSpecNo} does not exist`);
+              return yield* refuse(`item ${component.componentSpecNo} does not exist`);
             }
             if (candidate.archived || candidate.status === "dead") {
               return yield* refuse(
-                `spec ${candidate.specNo} is ${candidate.archived ? "archived" : "dead"}`,
+                `item ${candidate.specNo} is ${candidate.archived ? "archived" : "dead"}`,
               );
             }
             if (candidate.isKit) {
-              return yield* refuse(`spec ${candidate.specNo} is itself a kit; kits do not nest`);
+              return yield* refuse(`item ${candidate.specNo} is itself a kit; kits do not nest`);
             }
             row.component_spec_id = candidate.specId;
           }

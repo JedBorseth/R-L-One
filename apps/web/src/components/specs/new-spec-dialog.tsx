@@ -45,7 +45,7 @@ export function NewSpecButton({ customerCode }: { readonly customerCode?: string
     <>
       <Button size="sm" onClick={() => setOpen(true)}>
         <PlusIcon />
-        New spec
+        New item
       </Button>
       <Dialog open={open} onOpenChange={setOpen}>
         <DialogContent className="sm:max-w-lg">
@@ -99,7 +99,7 @@ function NewSpecForm({
     });
     setPending(false);
     if (Exit.isFailure(exit)) return setError(describeExit(exit));
-    toast.success(`Spec ${exit.value.specNo} created`, {
+    toast.success(`Item ${exit.value.specNo} created`, {
       description: "Pending: add its board, route and prices.",
     });
     onDone();
@@ -120,9 +120,9 @@ function NewSpecForm({
       }}
     >
       <DialogHeader>
-        <DialogTitle>New spec</DialogTitle>
+        <DialogTitle>New item</DialogTitle>
         <DialogDescription>
-          The spec starts pending. Add its board, route and prices on the spec page, then approve
+          The item starts pending. Add its board, route and prices on the item page, then approve
           it.
         </DialogDescription>
       </DialogHeader>
@@ -197,7 +197,7 @@ function NewSpecForm({
           Cancel
         </Button>
         <Button type="submit" disabled={pending}>
-          {pending ? "Creating…" : "Create spec"}
+          {pending ? "Creating…" : "Create item"}
         </Button>
       </DialogFooter>
     </form>

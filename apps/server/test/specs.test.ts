@@ -77,8 +77,8 @@ const createdOn = (specId: number, date: string) =>
     yield* sql`UPDATE specs SET created_at = ${date}::date WHERE id = ${specId}`;
   }).pipe(Effect.orDie);
 
-layer(testLayer(SpecHandlers))("spec RPCs", (it) => {
-  it.effect("creates a pending spec with the style's route", () =>
+layer(testLayer(SpecHandlers))("item RPCs", (it) => {
+  it.effect("creates a pending item with the style's route", () =>
     Effect.gen(function* () {
       const rpc = yield* client;
       const sql = yield* SqlClient.SqlClient;
@@ -335,7 +335,7 @@ layer(testLayer(SpecHandlers))("spec RPCs", (it) => {
     }),
   );
 
-  it.effect("keeps a potential value on the spec, across versions", () =>
+  it.effect("keeps a potential value on the item, across versions", () =>
     Effect.gen(function* () {
       const rpc = yield* client;
       const customerCode = yield* fixtures.customer();
@@ -469,7 +469,7 @@ layer(testLayer(SpecHandlers))("spec RPCs", (it) => {
     }),
   );
 
-  it.effect("clones a spec for another customer", () =>
+  it.effect("clones an item for another customer", () =>
     Effect.gen(function* () {
       const rpc = yield* client;
       const customerCode = yield* fixtures.customer();
@@ -497,7 +497,7 @@ layer(testLayer(SpecHandlers))("spec RPCs", (it) => {
     }),
   );
 
-  it.effect("records a copy in both specs' history", () =>
+  it.effect("records a copy in both items' history", () =>
     Effect.gen(function* () {
       const rpc = yield* client;
       const customerCode = yield* fixtures.customer();
@@ -523,7 +523,7 @@ layer(testLayer(SpecHandlers))("spec RPCs", (it) => {
     }),
   );
 
-  it.effect("moves a spec to another customer with its parts", () =>
+  it.effect("moves an item to another customer with its parts", () =>
     Effect.gen(function* () {
       const rpc = yield* client;
       const sql = yield* SqlClient.SqlClient;
@@ -573,7 +573,7 @@ layer(testLayer(SpecHandlers))("spec RPCs", (it) => {
     }),
   );
 
-  it.effect("keeps a spec with open orders or stock where it is", () =>
+  it.effect("keeps an item with open orders or stock where it is", () =>
     Effect.gen(function* () {
       const rpc = yield* client;
       const sql = yield* SqlClient.SqlClient;
@@ -604,7 +604,7 @@ layer(testLayer(SpecHandlers))("spec RPCs", (it) => {
     }),
   );
 
-  it.effect("archives specs not ordered since a date, after a preview", () =>
+  it.effect("archives items not ordered since a date, after a preview", () =>
     Effect.gen(function* () {
       const rpc = yield* client;
       const customerCode = yield* fixtures.customer();
@@ -658,7 +658,7 @@ layer(testLayer(SpecHandlers))("spec RPCs", (it) => {
     }),
   );
 
-  it.effect("finds specs by size, closest first", () =>
+  it.effect("finds items by size, closest first", () =>
     Effect.gen(function* () {
       const rpc = yield* client;
       const sql = yield* SqlClient.SqlClient;
@@ -690,7 +690,7 @@ layer(testLayer(SpecHandlers))("spec RPCs", (it) => {
     }),
   );
 
-  it.effect("archives and restores a spec", () =>
+  it.effect("archives and restores an item", () =>
     Effect.gen(function* () {
       const rpc = yield* client;
       const customerCode = yield* fixtures.customer();

@@ -181,7 +181,7 @@ test("adds a delivery address from order entry, warns about the missing PO, and 
   );
 
   await page.getByRole("button", { name: "Add line" }).click();
-  await page.getByPlaceholder("Spec, part number, their reference or description…").fill("ZZ site");
+  await page.getByPlaceholder("Item, part number, their reference or description…").fill("ZZ site");
   await page.getByRole("option").filter({ hasText: "ZZ site carton" }).first().click();
   const line = page.getByRole("region", { name: "Line 1", exact: true });
   await line.getByLabel("Quantity", { exact: true }).fill("1000");

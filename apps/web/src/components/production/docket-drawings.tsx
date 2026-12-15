@@ -641,7 +641,7 @@ export function PlainBlank({ sheet }: { readonly sheet: JobSheet }) {
       caption={
         sheet.millScores16ths.length > 0 || sheet.crossScores16ths.length > 0
           ? "Blank (scores listed below)"
-          : "Blank (no scores on the spec)"
+          : "Blank (no scores on the item)"
       }
       width={p.width}
       height={p.height}
@@ -707,7 +707,7 @@ export function PartitionStrip({ sheet }: { readonly sheet: JobSheet }) {
       caption={
         slots.length > 0
           ? `Partition strip: ${slots.length - 1} slot${slots.length === 2 ? "" : "s"}, cut halfway down`
-          : "Partition strip (no slot positions on the spec)"
+          : "Partition strip (no slot positions on the item)"
       }
       width={p.width}
       height={p.height}

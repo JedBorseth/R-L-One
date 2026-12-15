@@ -680,7 +680,7 @@ function LineActions({ line }: { readonly line: SalesOrderLine }) {
             <DropdownMenuItem asChild>
               <Link to="/specs/$specNo" params={{ specNo: String(line.specNo) }}>
                 <FileTextIcon />
-                Open spec {line.specNo}
+                Open item {line.specNo}
               </Link>
             </DropdownMenuItem>
           )}
@@ -933,7 +933,7 @@ function Related({ order, invoices }: { readonly order: SalesOrder; readonly inv
     <>
       <Panel
         title="Despatches"
-        description="Despatch notes that shipped a line of this order"
+        description="BOLs that shipped a line of this order"
         action={
           <Button variant="ghost" size="sm" className="h-7 text-xs" asChild>
             <Link to="/despatch">All despatches</Link>

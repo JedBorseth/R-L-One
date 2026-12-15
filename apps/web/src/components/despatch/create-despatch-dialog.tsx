@@ -183,7 +183,7 @@ function CreateDespatchBody({
       }}
     >
       <DialogHeader className="border-b px-6 pt-6 pb-4">
-        <DialogTitle>Create despatch note</DialogTitle>
+        <DialogTitle>Create BOL</DialogTitle>
         <DialogDescription>
           {rows.length} {rows.length === 1 ? "line" : "lines"} for{" "}
           <span className="text-foreground font-medium">{first?.customerName}</span>{" "}
@@ -314,7 +314,7 @@ function CreateDespatchBody({
               disabled={!blindAllowed}
               onCheckedChange={(v) => setBlind(v === true)}
             />
-            Blind despatch note (no RL Packaging name, logo or address)
+            Blind BOL (no RL Packaging name, logo or address)
           </Label>
           {!blindAllowed && (
             <p className="text-muted-foreground text-xs">
@@ -341,8 +341,8 @@ function CreateDespatchBody({
                   </p>
                   <p className="opacity-90">
                     The stock comes off its pallets now. Until the invoice is issued the despatch
-                    can be cancelled from its despatch note; after that only a credit note reverses
-                    the invoice.
+                    can be cancelled from its BOL; after that only a credit note reverses the
+                    invoice.
                   </p>
                 </div>
               </div>

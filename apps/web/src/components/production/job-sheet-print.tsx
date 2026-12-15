@@ -143,7 +143,7 @@ export function JobSheetsPrint({
               <SelectContent>
                 <SelectItem value="own">
                   {single !== null && sheets[0]
-                    ? `${docketLabel[sheets[0].docketType]} (from the spec)`
+                    ? `${docketLabel[sheets[0].docketType]} (from the item)`
                     : "Each job's own docket"}
                 </SelectItem>
                 {docketTypes.map((t) => (

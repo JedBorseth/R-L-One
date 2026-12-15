@@ -206,7 +206,7 @@ function CustomerView({ customer }: { readonly customer: Customer }) {
                 {seeInvoices && (
                   <RecordTab value="invoices" label="Invoices" count={count(invoices)} />
                 )}
-                {seeSpecs && <RecordTab value="specs" label="Specifications" count={undefined} />}
+                {seeSpecs && <RecordTab value="specs" label="Items" count={undefined} />}
                 {seePrices && <RecordTab value="prices" label="Prices" count={undefined} />}
                 <RecordTab value="contacts" label="Contacts" count={count(contacts)} />
                 <RecordTab value="log" label="Contact log" count={count(activities)} />

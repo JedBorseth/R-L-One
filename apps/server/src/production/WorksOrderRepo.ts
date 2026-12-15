@@ -551,7 +551,7 @@ export class WorksOrderRepo extends Context.Service<
           if (!part) return yield* new NotFound({ entity: "Part", key: String(input.partId) });
           if (part.kind !== "finished") {
             return yield* new ValidationFailed({
-              message: "a works order needs a finished part (a spec version)",
+              message: "a works order needs a finished part (an item version)",
             });
           }
           const woNo = yield* sequences.next("job");

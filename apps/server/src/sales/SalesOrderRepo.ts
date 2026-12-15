@@ -551,7 +551,7 @@ export class SalesOrderRepo extends Context.Service<
               new InvalidState({
                 entity: "SpecVersion",
                 key: itemNumber(spec.specNo, spec.versionNo),
-                message: `spec is ${state}; only an approved or live spec can be ordered`,
+                message: `item is ${state}; only an approved or live item can be ordered`,
               }),
             );
       };

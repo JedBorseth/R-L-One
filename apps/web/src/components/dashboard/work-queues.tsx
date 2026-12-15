@@ -41,7 +41,7 @@ const queues = (today: string): ReadonlyArray<Queue> => [
   },
   {
     key: "specsToApprove",
-    label: "Specs to approve",
+    label: "Items to approve",
     detail: "pending or unapproved",
     icon: FileCheckIcon,
     link: { to: "/specs", search: { status: "awaiting" } },

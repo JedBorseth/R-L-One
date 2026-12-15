@@ -87,8 +87,8 @@ function StandardDespatchNote({
 }) {
   const pallets = palletCount(d);
   return (
-    <PrintSheet label={`Despatch note ${d.despatchNo}`} className="space-y-4 text-[12px]">
-      <Letterhead title="Despatch note" subtitle="Bill of lading · packing slip">
+    <PrintSheet label={`BOL ${d.despatchNo}`} className="space-y-4 text-[12px]">
+      <Letterhead title="BOL" subtitle="Bill of lading · packing slip">
         <div className="mt-1 flex items-start justify-end gap-4">
           <FactList
             className="text-[12px]"
@@ -200,7 +200,7 @@ function BlindDespatchNote({ despatch: d }: { readonly despatch: DespatchDetail 
   const pallets = palletCount(d);
   const blindTo = blindShipTo(d);
   return (
-    <PrintSheet label={`Despatch note ${d.despatchNo}`} className="space-y-4 text-[12px]">
+    <PrintSheet label={`BOL ${d.despatchNo}`} className="space-y-4 text-[12px]">
       <header className="flex flex-row items-start justify-between gap-4 border-b-2 border-foreground pb-3">
         <div>
           <div className="text-xl font-bold tracking-[0.08em] uppercase">Packing slip</div>

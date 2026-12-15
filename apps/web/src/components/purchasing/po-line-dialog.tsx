@@ -740,7 +740,7 @@ export function PartPicker({
           .onSuccess((parts) =>
             parts.length === 0 ? (
               <p className="text-muted-foreground px-3 py-2 text-sm">
-                No bought-in products match. A spec must be bought in to receive to stock.
+                No bought-in products match. An item must be bought in to receive to stock.
               </p>
             ) : (
               <ul>

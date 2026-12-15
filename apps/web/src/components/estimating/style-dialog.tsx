@@ -148,7 +148,7 @@ function StyleFormBody({
         </DialogTitle>
         <DialogDescription>
           {style
-            ? "New specs of this style take these settings."
+            ? "New items of this style take these settings."
             : "A box style in one flute. The same style number can exist in several flutes."}
         </DialogDescription>
       </DialogHeader>
@@ -211,7 +211,7 @@ function StyleFormBody({
             {(f) => (
               <f.CheckboxField
                 label="Live"
-                description="Retired styles stay on existing specs but are no longer offered."
+                description="Retired styles stay on existing items but are no longer offered."
               />
             )}
           </form.AppField>

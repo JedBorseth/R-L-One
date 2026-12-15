@@ -33,7 +33,7 @@ async function pricedSpec(request: APIRequestContext) {
   await rpc(request, "createCustomer", { code, name: `ZZ Access ${code}` });
   const spec = await rpc<{ specNo: string }>(request, "createSpec", {
     customerCode: code,
-    description: `ZZ access spec ${code}`,
+    description: `ZZ access item ${code}`,
     length16ths: 293,
     width16ths: 200,
     depth16ths: 168,
@@ -78,7 +78,7 @@ test("read-only staff see a customer without edit buttons or prices", async ({
   }
 });
 
-test("read-only staff see a spec's quantities but not its prices or costs", async ({
+test("read-only staff see an item's quantities but not its prices or costs", async ({
   browser,
   request,
 }) => {

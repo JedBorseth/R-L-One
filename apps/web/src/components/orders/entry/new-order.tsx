@@ -411,7 +411,7 @@ function FirstSpec({
   if (!AsyncResult.isSuccess(result) || item || done.current) return null;
   return (
     <p role="note" className="text-warning-ink text-sm">
-      Spec {specNo} has no approved or live version for this customer, so it can't be ordered yet.
+      Item {specNo} has no approved or live version for this customer, so it can't be ordered yet.
     </p>
   );
 }

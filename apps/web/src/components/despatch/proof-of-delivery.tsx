@@ -211,7 +211,7 @@ function ProofViewer({
       <DialogContent className="sm:max-w-3xl">
         <DialogHeader>
           <DialogTitle>Proof of delivery</DialogTitle>
-          <DialogDescription>Despatch note {despatchNo}</DialogDescription>
+          <DialogDescription>BOL {despatchNo}</DialogDescription>
         </DialogHeader>
         {open && <ProofFile despatchNo={despatchNo} />}
       </DialogContent>

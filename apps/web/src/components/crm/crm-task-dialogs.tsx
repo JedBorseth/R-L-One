@@ -272,7 +272,7 @@ export function NewCrmTaskDialog({
           <DialogDescription>
             {customer
               ? `A follow-up on ${customer.name}.`
-              : "A follow-up on an account, or on one of its specs."}
+              : "A follow-up on an account, or on one of its items."}
           </DialogDescription>
         </DialogHeader>
         {open && <TaskFields customer={customer} onDone={() => setOpen(false)} />}
@@ -298,7 +298,7 @@ function EditCrmTaskDialog({
           <DialogTitle>Edit task</DialogTitle>
           <DialogDescription>
             {task.customerName}
-            {task.specNo ? ` · spec ${task.specNo}` : ""}
+            {task.specNo ? ` · item ${task.specNo}` : ""}
             {task.quoteReference ? ` · quote ${task.quoteReference}` : ""} · raised{" "}
             {formatDate(task.createdAt)}
           </DialogDescription>
@@ -425,9 +425,12 @@ function TaskFields({
                   <form.AppField name="specNo">
                     {(f) => (
                       <f.SelectField
-                        label="Spec"
+                        label="Item"
                         className="sm:col-span-2"
-                        options={[{ value: NO_SPEC, label: "The account, not a spec" }, ...options]}
+                        options={[
+                          { value: NO_SPEC, label: "The account, not an item" },
+                          ...options,
+                        ]}
                       />
                     )}
                   </form.AppField>
@@ -553,7 +556,7 @@ function CompleteCrmTaskDialog({
           <DialogTitle>Complete task</DialogTitle>
           <DialogDescription>
             {task.taskTypeCode} for {task.customerName}
-            {task.specNo ? ` · spec ${task.specNo}` : ""}, due {formatDate(task.dueOn)}. A completed
+            {task.specNo ? ` · item ${task.specNo}` : ""}, due {formatDate(task.dueOn)}. A completed
             task can no longer be changed.
           </DialogDescription>
         </DialogHeader>

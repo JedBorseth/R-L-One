@@ -318,7 +318,7 @@ export class BoardPurchasing extends Context.Service<
                 }),
             );
           const problem = !hasBlank
-            ? `Spec ${job.specNo} has no blank size: set it on the spec to work out the sheet.`
+            ? `Item ${job.specNo} has no blank size: set it on the item to work out the sheet.`
             : terms.length === 0
               ? `No active supplier sells ${job.grade}: add a supplier price on Materials.`
               : null;

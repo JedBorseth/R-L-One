@@ -34,7 +34,7 @@ function JobsWithoutRouteList() {
   return (
     <Panel
       title={`Jobs with no route (${formatInteger(jobs.length)})`}
-      description="These jobs have no steps, so they are on no machine and the board above can't show them. Add the steps on the job; set the spec's route so its repeats have them too."
+      description="These jobs have no steps, so they are on no machine and the board above can't show them. Add the steps on the job; set the item's route so its repeats have them too."
       contentClassName="px-2 pb-2"
     >
       <Table aria-label="Jobs with no route">
@@ -43,7 +43,7 @@ function JobsWithoutRouteList() {
             <TableHead>Job</TableHead>
             <TableHead>Customer</TableHead>
             <TableHead>Part</TableHead>
-            <TableHead>Spec</TableHead>
+            <TableHead>Item</TableHead>
             <TableHead className="text-right">Quantity</TableHead>
             <TableHead>Due</TableHead>
           </TableRow>
@@ -76,7 +76,7 @@ function JobsWithoutRouteList() {
                   <span className="text-muted-foreground">—</span>
                 ) : (
                   <SpecLink specNo={job.specNo} versionNo={job.versionNo}>
-                    Spec {itemNumber(job.specNo, job.versionNo)}
+                    Item {itemNumber(job.specNo, job.versionNo)}
                   </SpecLink>
                 )}
               </TableCell>

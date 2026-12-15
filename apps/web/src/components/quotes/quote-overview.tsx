@@ -68,7 +68,7 @@ export function QuoteOverview({ quote }: { readonly quote: Quote }) {
           {quote.specNo !== null && (
             <>
               {" "}
-              to spec{" "}
+              to item{" "}
               <SpecLink specNo={quote.specNo}>{convertedItem(quote, quote.specNo)}</SpecLink>
             </>
           )}

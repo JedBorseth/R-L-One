@@ -143,7 +143,7 @@ function InvoiceDetailView({ invoiceNo }: { invoiceNo: number }) {
                 ],
                 ["Date", date(inv.invoiceDate)],
                 [
-                  "Despatch note",
+                  "BOL",
                   inv.despatchNo ? <DespatchLink key="d" despatchNo={inv.despatchNo} /> : "—",
                 ],
                 [

@@ -121,9 +121,7 @@ export function InvoiceDocument({
             ...(inv.salesOrderNo !== null
               ? [["Our order", String(inv.salesOrderNo)] as const]
               : []),
-            ...(inv.despatchNo !== null
-              ? [["Despatch note", String(inv.despatchNo)] as const]
-              : []),
+            ...(inv.despatchNo !== null ? [["BOL", String(inv.despatchNo)] as const] : []),
             ...(inv.paymentTerms ? [["Terms", inv.paymentTerms] as const] : []),
             ...(inv.dueOn !== null ? [["Due", formatDate(inv.dueOn)] as const] : []),
             ...shipmentFacts(inv),

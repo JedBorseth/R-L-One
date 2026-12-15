@@ -80,7 +80,7 @@ function Header() {
   return (
     <PageHeader
       title="Despatch"
-      description="Ship finished stock against open order lines. Each despatch note raises its invoice."
+      description="Ship finished stock against open order lines. Each BOL raises its invoice."
     />
   );
 }
@@ -117,9 +117,9 @@ const blockedReason = (anchor: ReadyRow | null, row: ReadyRow): string | null =>
   // The server refuses to despatch to an account on stop; say so before anyone tries.
   if (row.line.creditStatus === "on_stop") return "The customer is on stop: despatch is refused";
   if (!anchor) return null;
-  if (anchor.customerCode !== row.customerCode) return "One customer per despatch note";
+  if (anchor.customerCode !== row.customerCode) return "One customer per BOL";
   if (anchor.line.deliveryAddressId !== row.line.deliveryAddressId) {
-    return `One delivery address per despatch note: these lines go to ${anchor.deliverTo}`;
+    return `One delivery address per BOL: these lines go to ${anchor.deliverTo}`;
   }
   return null;
 };
@@ -525,7 +525,7 @@ function DespatchScreen() {
                       <EmptyMessage
                         icon={TruckIcon}
                         title="No despatches yet"
-                        description="Despatch notes appear here as lines ship."
+                        description="BOLs appear here as lines ship."
                       />
                     }
                   />

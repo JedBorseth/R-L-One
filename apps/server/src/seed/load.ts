@@ -489,7 +489,7 @@ export const loadSeed = Effect.gen(function* () {
 
   // ---- specs -----------------------------------------------------------------------------
 
-  yield* Effect.log("Specs with quantity breaks");
+  yield* Effect.log("Items with quantity breaks");
   // Each spec's details are worked out first, in catalogue order, so they are the same every
   // run; then the specs load alongside each other (only their numbers depend on that order).
   const specPlans = customers.flatMap((customer) =>

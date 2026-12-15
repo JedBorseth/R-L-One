@@ -77,7 +77,7 @@ function StylesPage() {
   return (
     <Page
       title="Styles"
-      description="Box styles per flute, with the standard route new specs copy."
+      description="Box styles per flute, with the standard route new items copy."
       actions={
         access.canCall("createStyle") && (
           <Button onClick={() => setCreating(true)}>

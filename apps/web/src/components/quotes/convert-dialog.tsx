@@ -131,9 +131,9 @@ export function ConvertQuoteDialog({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-h-[92vh] overflow-y-auto sm:max-w-2xl">
         <DialogHeader>
-          <DialogTitle>Convert quote {quote.reference} to a spec</DialogTitle>
+          <DialogTitle>Convert quote {quote.reference} to an item</DialogTitle>
           <DialogDescription>
-            The spec gets the board, style, sizes, packing, route and the price breaks you pick
+            The item gets the board, style, sizes, packing, route and the price breaks you pick
             (prices pinned). You can also raise the customer's order for one break.
           </DialogDescription>
         </DialogHeader>
@@ -248,7 +248,7 @@ function ConvertForm({
   const blocked = quote.needsApproval
     ? "This quote needs approval before it can be converted. Submit it for approval first."
     : quote.customerCode === null
-      ? "Pick the customer on the quote first: a spec belongs to a customer."
+      ? "Pick the customer on the quote first: an item belongs to a customer."
       : breaks.length === 0
         ? "This quote has no priced breaks. Add a quantity and save it first."
         : quote.status === "lost"
@@ -268,7 +268,7 @@ function ConvertForm({
 
   const go = async () => {
     if (chosen.size === 0) {
-      toast.error("Pick at least one price break for the spec");
+      toast.error("Pick at least one price break for the item");
       return;
     }
     if (withOrder && (!orderBreak || !qtyOk)) {
@@ -322,7 +322,7 @@ function ConvertForm({
               params={{ specNo: String(r.specNo) }}
               className="underline underline-offset-4"
             >
-              Spec {convertedItem(quote, r.specNo)}
+              Item {convertedItem(quote, r.specNo)}
             </Link>
             {r.salesOrderNo !== null ? (
               <Link
@@ -377,15 +377,15 @@ function ConvertForm({
             params={{ specNo: String(quote.specNo) }}
             className="font-medium underline underline-offset-4"
           >
-            spec {convertedItem(quote, quote.specNo)}
+            item {convertedItem(quote, quote.specNo)}
           </Link>
-          . Converting again makes another spec.
+          . Converting again makes another item.
         </p>
       )}
 
       <fieldset className="grid gap-2">
         <legend className="mb-2 text-sm font-medium">
-          Price breaks for the spec{" "}
+          Price breaks for the item{" "}
           <span className="text-muted-foreground font-normal">
             ({chosen.size} of {breaks.length}
             {breaks.length > MAX_SPEC_BREAKS ? `, at most ${MAX_SPEC_BREAKS}` : ""})
@@ -447,7 +447,7 @@ function ConvertForm({
             </Select>
             {!making && (
               <p className="text-muted-foreground text-xs">
-                A bought-in spec raises no job: its order line goes to purchasing. It gets no board
+                A bought-in item raises no job: its order line goes to purchasing. It gets no board
                 or route.
               </p>
             )}
@@ -517,7 +517,7 @@ function ConvertForm({
           {preview !== null && preview.colours > 0 && making && (
             <p className="text-muted-foreground text-xs sm:col-span-2">
               Printed {preview.colours} colour{preview.colours === 1 ? "" : "s"}: name the colours
-              on the spec.
+              on the item.
             </p>
           )}
         </div>
@@ -546,7 +546,7 @@ function ConvertForm({
               <Link to="/setup/quoting-rates" className="font-medium underline underline-offset-4">
                 Setup › Quoting rates
               </Link>{" "}
-              and convert again, or add the steps on the spec.
+              and convert again, or add the steps on the item.
             </p>
           </div>
         )}
@@ -569,7 +569,7 @@ function ConvertForm({
           )}
           {onStop && canOrder && (
             <p className="bg-critical-soft text-critical-ink rounded-md px-3 py-2 text-sm">
-              {customer?.name} is on stop, so no order can be raised. The spec can still be made
+              {customer?.name} is on stop, so no order can be raised. The item can still be made
               ready.
             </p>
           )}
@@ -694,7 +694,7 @@ function ConvertForm({
           type="submit"
           disabled={pending || chosen.size === 0 || prospect !== null || boardMissing}
         >
-          {pending ? "Converting…" : withOrder ? "Create spec and order" : "Create spec"}
+          {pending ? "Converting…" : withOrder ? "Create item and order" : "Create item"}
         </Button>
       </DialogFooter>
     </form>
@@ -705,8 +705,8 @@ function ConvertForm({
 function WaitsForApproval() {
   return (
     <p className="text-muted-foreground text-sm">
-      The spec starts pending. It waits for Sales or Estimating to approve it on the spec page; then
-      the order can be entered from the spec.
+      The item starts pending. It waits for Sales or Estimating to approve it on the item page; then
+      the order can be entered from the item.
     </p>
   );
 }

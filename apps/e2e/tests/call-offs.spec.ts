@@ -52,7 +52,7 @@ test("schedules call-offs on an order line and despatches one instalment", async
   const later = ready.filter({ hasText: "Call-off 2 · ZZREL-B" });
   await later.getByRole("checkbox").check();
   await page.getByRole("button", { name: "Create despatch…" }).click();
-  const confirm = page.getByRole("dialog", { name: "Create despatch note" });
+  const confirm = page.getByRole("dialog", { name: "Create BOL" });
   await expect(confirm).toContainText("Call-off 2 · ZZREL-B");
   await confirm.getByRole("button", { name: "Despatch and invoice" }).click();
   await expect(page.getByText(/^Despatch \d+ created$/)).toBeVisible();

@@ -91,13 +91,13 @@ test("an item keeps its quote's number and gains a decimal for each version", as
   });
   await openQuote(page, quote);
   await page.getByRole("button", { name: "Convert to order" }).click();
-  const dialog = page.getByRole("dialog", { name: `Convert quote ${quote.reference} to a spec` });
-  await dialog.getByRole("button", { name: "Create spec and order" }).click();
+  const dialog = page.getByRole("dialog", { name: `Convert quote ${quote.reference} to an item` });
+  await dialog.getByRole("button", { name: "Create item and order" }).click();
   await expect(dialog).toHaveCount(0);
 
   // The item is the quote's number, at its own address.
   const item = page
-    .getByText(`Converted to spec ${quote.reference}`)
+    .getByText(`Converted to item ${quote.reference}`)
     .getByRole("link", { name: quote.reference });
   await item.click();
   await expect(page).toHaveURL(new RegExp(`/specs/${quote.reference}$`));

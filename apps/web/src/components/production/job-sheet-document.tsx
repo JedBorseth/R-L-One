@@ -77,7 +77,7 @@ export function JobSheetDocument({
             </span>
           )}
         </Fact>
-        <Fact label="Spec" mono>
+        <Fact label="Item" mono>
           {specRef || sheet.partNo}
         </Fact>
         <Fact label="Order" mono>
@@ -285,7 +285,7 @@ function SpecFacts({ sheet, docket }: { readonly sheet: JobSheet; readonly docke
     );
   }
   if (sheet.dieCut) {
-    facts.push(<Size key="die" label="Die" inches={sheet.dieRef || "Die ref not on the spec"} />);
+    facts.push(<Size key="die" label="Die" inches={sheet.dieRef || "Die ref not on the item"} />);
   }
   if (numberUp > 1 && docket !== "labour") {
     facts.push(
@@ -317,7 +317,7 @@ function SpecFacts({ sheet, docket }: { readonly sheet: JobSheet; readonly docke
 
 function BoardBlock({ sheet }: { readonly sheet: JobSheet }) {
   const board = sheet.board;
-  if (!board) return <p className="text-muted-foreground">No board on the spec.</p>;
+  if (!board) return <p className="text-muted-foreground">No board on the item.</p>;
   const size = [board.sheetDeckle16ths, board.sheetChop16ths];
   return (
     <div className="space-y-1.5">

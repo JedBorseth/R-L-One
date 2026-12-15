@@ -50,7 +50,7 @@ export function SpecPotentialValue({
     });
     setPending(false);
     if (Exit.isSuccess(exit)) {
-      toast.success(`Potential value saved for spec ${spec.specNo}`);
+      toast.success(`Potential value saved for item ${spec.specNo}`);
       setEditing(false);
       return;
     }
@@ -62,7 +62,7 @@ export function SpecPotentialValue({
   return (
     <Panel
       title="Potential value"
-      description="Estimated value of this spec's business a year"
+      description="Estimated value of this item's business a year"
       action={
         canEdit &&
         !editing && (

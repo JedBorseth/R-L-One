@@ -48,7 +48,7 @@ const columns: ReadonlyArray<Column<SalesOrderLine>> = [
   { header: "Customer", cell: (l) => <CustomerLink code={l.customerCode} /> },
   { header: "Part", cell: (l) => <PartLink partId={l.partId}>{l.partNo}</PartLink> },
   {
-    header: "Spec",
+    header: "Item",
     cell: (l) => (l.specNo != null ? <SpecLink specNo={l.specNo} versionNo={l.versionNo} /> : "—"),
   },
   { header: "Description", cell: (l) => text(l.description), className: "max-w-xs truncate" },

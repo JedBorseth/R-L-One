@@ -24,13 +24,13 @@ export function ConvertedSpecWaiting({ specNo }: { readonly specNo: string }) {
   return (
     <>
       {" "}
-      The spec is waiting for approval: approve it on the{" "}
+      The item is waiting for approval: approve it on the{" "}
       <Link
         to="/specs/$specNo"
         params={{ specNo: String(specNo) }}
         className="font-medium underline underline-offset-4"
       >
-        spec page
+        item page
       </Link>
       , then enter the order from it.
     </>

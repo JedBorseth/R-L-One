@@ -90,7 +90,7 @@ function SpecView({ specNo }: { readonly specNo: string }) {
         <Panel>
           <EmptyMessage
             icon={SearchXIcon}
-            title="Couldn't load this spec"
+            title="Couldn't load this item"
             description="The server did not answer. Check your connection and reload the page."
           />
         </Panel>
@@ -106,13 +106,13 @@ function SpecNotFound({ specNo }: { readonly specNo: string }) {
       <Panel>
         <EmptyMessage
           icon={SearchXIcon}
-          title={`Spec ${specNo} doesn't exist`}
+          title={`Item ${specNo} doesn't exist`}
           description="It may have been typed wrong, or that version was never raised."
           action={
             <Button variant="outline" size="sm" asChild>
               <Link to="/specs">
                 <ArrowLeftIcon />
-                All specifications
+                All items
               </Link>
             </Button>
           }
@@ -231,7 +231,7 @@ function SpecDetailPage({ spec }: { readonly spec: SpecDetail }) {
             description={
               can("prices.view")
                 ? "The approved price at each quantity, from the latest costing"
-                : "The quantities this spec is priced at"
+                : "The quantities this item is priced at"
             }
             action={
               <div className="flex gap-2">
@@ -425,7 +425,7 @@ function OrderHistory({ specNo }: { readonly specNo: string }) {
       description={
         rows && rows.length > 0
           ? `${rows.length} order line${rows.length === 1 ? "" : "s"}${showMoney ? ` · ${formatMoneyCompact(total ?? 0)} ordered` : ""} · last on ${formatDate(rows[0]?.orderDate)}`
-          : "Every order line placed for this spec"
+          : "Every order line placed for this item"
       }
       contentClassName="space-y-4"
     >
@@ -449,7 +449,7 @@ function OrderHistory({ specNo }: { readonly specNo: string }) {
                 <EmptyMessage
                   icon={HistoryIcon}
                   title="Never ordered"
-                  description="Orders placed for this spec will show here."
+                  description="Orders placed for this item will show here."
                 />
               }
             />

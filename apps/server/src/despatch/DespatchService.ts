@@ -122,7 +122,7 @@ const decodeAddressOwners = Schema.decodeUnknownEffect(
 );
 
 const BLIND_NEEDS_ADDRESS =
-  "A blind despatch note needs a delivery address with a name: it never shows the customer's own name or address";
+  "A blind BOL needs a delivery address with a name: it never shows the customer's own name or address";
 
 const OrderLineRow = Schema.Struct({
   id: Schema.Int,

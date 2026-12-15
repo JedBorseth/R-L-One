@@ -117,7 +117,7 @@ function MaterialFormBody({
         <DialogTitle>{material ? `Edit ${material.grade}` : "New board grade"}</DialogTitle>
         <DialogDescription>
           {material
-            ? "Specs and board orders that use this grade show the change."
+            ? "Items and board orders that use this grade show the change."
             : "A grade of board you buy in. Add what each supplier charges for it afterwards."}
         </DialogDescription>
       </DialogHeader>

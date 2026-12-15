@@ -62,7 +62,7 @@ test("cancels a despatch: stock back, line reopened, its pending invoice void", 
   await expect(page.getByRole("heading", { level: 1 })).toContainText(/Cancelled/i);
   await expect(page.getByText("Cancelled: ZZ truck did not come")).toBeVisible();
   await expect(page.getByRole("button", { name: "Cancel despatch" })).toHaveCount(0);
-  await expect(page.getByRole("link", { name: "Print despatch note" })).toHaveCount(0);
+  await expect(page.getByRole("link", { name: "Print BOL" })).toHaveCount(0);
   // The 600 can ship again, and the invoice is void.
   expect((await despatchable(request, code))[0]?.outstanding).toBe(1000);
   const invoice = await rpc<{ status: string }>(request, "getInvoice", { invoiceNo });
@@ -227,7 +227,7 @@ test("prints each line's order and PO on a despatch of two orders, the due date 
 
   // The despatch note says where the goods came from.
   await page.goto(`/despatches/${despatchNo}/print`);
-  const note = page.getByRole("article", { name: `Despatch note ${despatchNo}` });
+  const note = page.getByRole("article", { name: `BOL ${despatchNo}` });
   await expect(note.getByTestId("shipped-from")).toContainText(company.name);
 });
 
@@ -248,7 +248,7 @@ test("warns before despatching to an account put on stop after the list loaded",
   // account again when it opens, for one put on stop since the list loaded.
   await rpc(request, "updateCustomer", { code: job.code, creditStatus: "on_stop" });
   await page.getByRole("button", { name: "Create despatch…" }).click();
-  const dialog = page.getByRole("dialog", { name: "Create despatch note" });
+  const dialog = page.getByRole("dialog", { name: "Create BOL" });
   await expect(dialog.getByRole("alert").first()).toContainText("is on stop");
   await expect(dialog.getByRole("button", { name: "Despatch and invoice" })).toBeDisabled();
   await dialog.getByRole("button", { name: "Cancel" }).click();

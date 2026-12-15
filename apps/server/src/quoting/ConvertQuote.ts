@@ -422,7 +422,7 @@ export class ConvertQuote extends Context.Service<
           }
           if (chosen.length > MAX_SPEC_BREAKS) {
             return yield* new ValidationFailed({
-              message: `A spec holds at most ${MAX_SPEC_BREAKS} quantity breaks; choose which to carry`,
+              message: `An item holds at most ${MAX_SPEC_BREAKS} quantity breaks; choose which to carry`,
             });
           }
           const qtyBreaks: Array<SpecQtyBreakInput> = [];
@@ -430,7 +430,7 @@ export class ConvertQuote extends Context.Service<
             const quantity = Math.round(b.quantity);
             if (quantity <= 0 || qtyBreaks.some((q) => q.quantity === quantity)) {
               return yield* new ValidationFailed({
-                message: `Break ${b.seq} (${b.quantity}) cannot be a spec quantity break`,
+                message: `Break ${b.seq} (${b.quantity}) cannot be an item quantity break`,
               });
             }
             qtyBreaks.push({

@@ -121,14 +121,14 @@ export const navSections: ReadonlyArray<NavSection> = [
         keywords: ["quoting", "estimates", "costing", "approvals"],
       },
       {
-        title: "Specifications",
+        title: "Items",
         to: "/specs",
         requires: "estimating.view",
         icon: RulerIcon,
         keywords: ["specs", "designs", "quotes"],
       },
       {
-        title: "Specs by size",
+        title: "Items by size",
         to: "/specs/by-size",
         requires: "estimating.view",
         icon: ShapesIcon,
@@ -299,7 +299,7 @@ export const navSections: ReadonlyArray<NavSection> = [
         keywords: ["delivery", "shipping"],
       },
       {
-        title: "Despatch notes",
+        title: "BOLs",
         to: "/despatches",
         requires: "despatch.view",
         icon: SendIcon,

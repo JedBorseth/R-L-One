@@ -143,7 +143,7 @@ layer(TestLive)("job board proposals", (it) => {
     );
   });
 
-  it.effect("proposes exactly the sheets a job needs from the spec's supplier, with hints", () =>
+  it.effect("proposes exactly the sheets a job needs from the item's supplier, with hints", () =>
     Effect.gen(function* () {
       const preferred = yield* fixtures.supplier();
       const other = yield* fixtures.supplier();
@@ -333,7 +333,7 @@ layer(TestLive)("job board proposals", (it) => {
       ]);
       const noBlank = yield* job(supplierMaterialIds[supplier]!, 700, { blank: false });
       const p = yield* proposalFor(noBlank.woNo);
-      expect(p!.problem).toContain(`Spec ${noBlank.specNo} has no blank size`);
+      expect(p!.problem).toContain(`Item ${noBlank.specNo} has no blank size`);
       expect(p!.hints).toEqual([]);
       const refused = yield* client
         .raiseJobBoardPurchaseOrders({

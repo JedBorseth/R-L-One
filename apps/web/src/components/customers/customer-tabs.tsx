@@ -815,7 +815,7 @@ const taskColumns = taskColumnHelper.columns([
           <div className="font-medium">
             {t.taskTypeCode}
             {t.specNo && (
-              <span className="text-muted-foreground font-normal"> · spec {t.specNo}</span>
+              <span className="text-muted-foreground font-normal"> · item {t.specNo}</span>
             )}
           </div>
           <div className="text-muted-foreground truncate text-xs" title={text}>

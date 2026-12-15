@@ -235,7 +235,7 @@ function PartFormBody({
               stock levels that drive re-ordering.
             </>
           ) : (
-            "A board size, a chipboard roll or a stocked item. Finished parts are added when their spec is ordered."
+            "A board size, a chipboard roll or a stocked item. Finished parts are added when their item is ordered."
           )}
         </DialogDescription>
       </DialogHeader>

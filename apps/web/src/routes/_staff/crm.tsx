@@ -39,7 +39,7 @@ const columns: ReadonlyArray<Column<CrmTask>> = [
     ),
   },
   {
-    header: "Spec or quote",
+    header: "Item or quote",
     cell: (t) =>
       t.specNo ? (
         <SpecLink specNo={t.specNo} />
@@ -91,7 +91,7 @@ function CrmPage() {
   return (
     <Page
       title="CRM tasks"
-      description="Follow-ups on accounts and specs, most urgent first."
+      description="Follow-ups on accounts and items, most urgent first."
       actions={canCall("createCrmTask") ? <NewCrmTaskDialog /> : undefined}
     >
       <Section title="Tasks">

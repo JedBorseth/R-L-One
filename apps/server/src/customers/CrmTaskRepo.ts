@@ -124,7 +124,7 @@ export class CrmTaskRepo extends Context.Service<
           if (!spec) return yield* new NotFound({ entity: "Spec", key: String(input.specNo) });
           if (spec.customerCode !== input.customerCode) {
             return yield* new ValidationFailed({
-              message: `Spec ${input.specNo} belongs to another customer`,
+              message: `Item ${input.specNo} belongs to another customer`,
             });
           }
           specId = spec.id;

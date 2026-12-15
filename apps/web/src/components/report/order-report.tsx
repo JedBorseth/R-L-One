@@ -302,7 +302,7 @@ export const poColumns = {
     cell: (l) => (l.customerCode ? <CustomerLink code={l.customerCode} /> : "—"),
   },
   spec: {
-    header: "Spec",
+    header: "Item",
     value: (l) => (l.specNo === null ? null : itemNumber(l.specNo, l.specVersionNo)),
     cell: (l) =>
       l.specNo === null ? "—" : <SpecLink specNo={l.specNo} versionNo={l.specVersionNo} />,

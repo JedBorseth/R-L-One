@@ -82,7 +82,7 @@ const baseColumns: ReadonlyArray<Column<PurchaseOrderBookLine>> = [
   },
   { header: "Description", cell: (l) => text(l.description), className: "max-w-xs truncate" },
   {
-    header: "Customer / spec",
+    header: "Customer / item",
     cell: (l) =>
       l.customerCode || l.specNo !== null ? (
         <span className="space-x-1">

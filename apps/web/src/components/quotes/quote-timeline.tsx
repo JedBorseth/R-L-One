@@ -40,7 +40,7 @@ export const QUOTE_EVENT_LABELS: Record<QuoteEventAction, ActionLook> = {
   won: { label: "Won", icon: TrophyIcon, tone: "success" },
   lost: { label: "Lost", icon: ThumbsDownIcon, tone: "critical" },
   reopened: { label: "Back to draft", icon: RotateCcwIcon, tone: "neutral" },
-  converted: { label: "Converted to a spec", icon: FileCheck2Icon, tone: "success" },
+  converted: { label: "Converted to an item", icon: FileCheck2Icon, tone: "success" },
   duplicated: { label: "Copied", icon: CopyIcon, tone: "neutral" },
   requoted: { label: "Requoted", icon: CopyIcon, tone: "info" },
 };

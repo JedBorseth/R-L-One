@@ -105,7 +105,7 @@ describe("reading the typed text", () => {
     ["q 7", "quote"],
     ["quote 7", "quote"],
     ["s 7", "spec"],
-    ["spec 7", "spec"],
+    ["item 7", "spec"],
     ["item ZZP1000", "spec"],
     ["bol 600001", "despatch"],
     ["po 7", "purchase_order"],

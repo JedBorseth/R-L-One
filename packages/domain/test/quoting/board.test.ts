@@ -283,7 +283,7 @@ describe("resolve", () => {
 });
 
 describe("catalogue", () => {
-  it("labels a spec", () => {
+  it("labels an item", () => {
     expect(
       pricer.label(
         spec({
@@ -340,7 +340,7 @@ describe("catalogue", () => {
     ]);
   });
 
-  it("reads a stored spec tolerantly", () => {
+  it("reads a stored item tolerantly", () => {
     expect(normalizeBoardSpec({ wall: "XX", liner: "pink", flute: "" })).toEqual({
       wall: "SW",
       flute: null,

@@ -75,7 +75,7 @@ async function despatch(
     await page.getByRole("checkbox", { name: `Select line ${orderNo}/${line.lineNo}` }).check();
   }
   await page.getByRole("button", { name: "Create despatch…" }).click();
-  const dialog = page.getByRole("dialog", { name: "Create despatch note" });
+  const dialog = page.getByRole("dialog", { name: "Create BOL" });
   for (const line of lines) {
     await dialog
       .getByRole("spinbutton", { name: `Quantity to ship for line ${orderNo}/${line.lineNo}` })
@@ -130,7 +130,7 @@ test("one order's lines are made, shipped and invoiced separately, on different 
   await expect(inner).toContainText("500");
 
   // Two despatch notes on two days, each with its own invoice.
-  const despatches = page.locator("section").filter({ hasText: "Despatch notes that shipped" });
+  const despatches = page.locator("section").filter({ hasText: "BOLs that shipped" });
   const shipped = despatches.getByRole("listitem");
   await expect(shipped).toHaveCount(2);
   const dayLabel = (iso: string) =>

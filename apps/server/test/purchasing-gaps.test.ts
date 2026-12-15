@@ -135,7 +135,7 @@ layer(TestLive)("the buyer's part of a job", (it) => {
     }),
   );
 
-  it.effect("lists open jobs whose spec names no board until board is ordered for them", () =>
+  it.effect("lists open jobs whose item names no board until board is ordered for them", () =>
     Effect.gen(function* () {
       const client = yield* RpcTest.makeClient(PurchasingRpcs);
       const supplierCode = yield* fixtures.supplier();

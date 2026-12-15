@@ -56,18 +56,18 @@ async function pickCustomer(page: Page, dialog: Locator, label: string, code: st
   await page.getByRole("option", { name: new RegExp(code) }).click();
 }
 
-test("copies a spec to another customer and opens the copy", async ({ page, request }) => {
+test("copies an item to another customer and opens the copy", async ({ page, request }) => {
   const owner = await newCustomer(request);
   const other = await newCustomer(request);
   const specNo = await newSpec(request, owner.code);
 
   await page.goto(`/specs/${specNo}`);
   await page.getByRole("button", { name: "Copy" }).click();
-  const dialog = page.getByRole("dialog", { name: `Copy spec ${specNo}` });
+  const dialog = page.getByRole("dialog", { name: `Copy item ${specNo}` });
   await expect(dialog.getByRole("combobox", { name: "Customer" })).toContainText(owner.code);
   await pickCustomer(page, dialog, "Customer", other.code);
   await expect(dialog.getByText("the delivery address and contact are left blank")).toBeVisible();
-  await dialog.getByRole("button", { name: "Copy spec" }).click();
+  await dialog.getByRole("button", { name: "Copy item" }).click();
 
   await expect(page).not.toHaveURL(new RegExp(`/specs/${specNo}$`));
   await expect(page).toHaveURL(/\/specs\/[A-Z]{2,5}\d+$/);
@@ -75,15 +75,15 @@ test("copies a spec to another customer and opens the copy", async ({ page, requ
   await expect(header).toContainText(other.name);
   await expect(header).toContainText("Pending");
   await expect(page.getByRole("row").filter({ hasText: "1,000+" })).toContainText("$1.10");
-  const history = page.getByRole("list", { name: "Spec history" });
-  await expect(history).toContainText(`Copied from spec ${specNo}`);
+  const history = page.getByRole("list", { name: "Item history" });
+  await expect(history).toContainText(`Copied from item ${specNo}`);
 
   await history.getByRole("link", { name: String(specNo) }).click();
   await expect(page).toHaveURL(new RegExp(`/specs/${specNo}$`));
-  await expect(page.getByRole("list", { name: "Spec history" })).toContainText("Copied to spec");
+  await expect(page.getByRole("list", { name: "Item history" })).toContainText("Copied to item");
 });
 
-test("moves a spec to another customer, then archives and restores it", async ({
+test("moves an item to another customer, then archives and restores it", async ({
   page,
   request,
 }) => {
@@ -93,24 +93,24 @@ test("moves a spec to another customer, then archives and restores it", async ({
 
   await page.goto(`/specs/${specNo}`);
   await page.getByRole("button", { name: "Move" }).click();
-  const dialog = page.getByRole("dialog", { name: `Move spec ${specNo} to another customer` });
-  await dialog.getByRole("button", { name: "Move spec" }).click();
+  const dialog = page.getByRole("dialog", { name: `Move item ${specNo} to another customer` });
+  await dialog.getByRole("button", { name: "Move item" }).click();
   await expect(dialog.getByRole("alert")).toHaveText("Choose the customer to move it to.");
   await pickCustomer(page, dialog, "New customer", other.code);
   await dialog.getByLabel("Reason").fill("ZZ account merged");
-  await dialog.getByRole("button", { name: "Move spec" }).click();
+  await dialog.getByRole("button", { name: "Move item" }).click();
   await expect(dialog).toBeHidden();
 
   const header = page.locator("header").filter({ has: page.getByRole("heading", { level: 1 }) });
   await expect(header).toContainText(other.name);
-  const history = page.getByRole("list", { name: "Spec history" });
+  const history = page.getByRole("list", { name: "Item history" });
   await expect(history).toContainText(`Moved from ${owner.code} to ${other.code}`);
   await expect(history).toContainText("ZZ account merged");
 
   await page.getByRole("button", { name: "Archive" }).click();
   await page
-    .getByRole("dialog", { name: `Archive spec ${specNo}?` })
-    .getByRole("button", { name: "Archive spec" })
+    .getByRole("dialog", { name: `Archive item ${specNo}?` })
+    .getByRole("button", { name: "Archive item" })
     .click();
   await expect(page.getByText("Specification · archived")).toBeVisible();
   await expect(page.getByRole("button", { name: "Move" })).toHaveCount(0);
@@ -121,7 +121,7 @@ test("moves a spec to another customer, then archives and restores it", async ({
   await expect(history).toContainText("Restored");
 });
 
-test("archives old specs after a preview and restores one from the archive", async ({
+test("archives old items after a preview and restores one from the archive", async ({
   page,
   request,
 }) => {
@@ -130,23 +130,23 @@ test("archives old specs after a preview and restores one from the archive", asy
   const second = await newSpec(request, customer.code);
 
   await page.goto("/specs");
-  await page.getByRole("button", { name: "Archive old specs" }).click();
-  const dialog = page.getByRole("dialog", { name: "Archive old specs" });
+  await page.getByRole("button", { name: "Archive old items" }).click();
+  const dialog = page.getByRole("dialog", { name: "Archive old items" });
   // Specs created today count as old for a cut-off after today.
   await dialog.getByLabel("Not ordered since").fill(businessDaysFromToday(2));
   await pickCustomer(page, dialog, "Customer", customer.code);
   await dialog.getByRole("button", { name: "Preview" }).click();
 
-  await expect(dialog.getByText("2 specs will be archived.")).toBeVisible();
-  const list = dialog.getByRole("table", { name: "Specs to archive" });
+  await expect(dialog.getByText("2 items will be archived.")).toBeVisible();
+  const list = dialog.getByRole("table", { name: "Items to archive" });
   await expect(list.getByRole("row").filter({ hasText: String(first) })).toContainText("Never");
   await expect(list.getByRole("row").filter({ hasText: String(second) })).toBeVisible();
-  await dialog.getByRole("button", { name: "Archive 2 specs" }).click();
+  await dialog.getByRole("button", { name: "Archive 2 items" }).click();
   await expect(dialog).toBeHidden();
-  await expect(page.getByText("Archived 2 specs")).toBeVisible();
+  await expect(page.getByText("Archived 2 items")).toBeVisible();
 
   await page.getByRole("textbox", { name: "Search" }).fill(customer.code);
-  await expect(page.getByText("No specs match")).toBeVisible();
+  await expect(page.getByText("No items match")).toBeVisible();
 
   await page.getByRole("tab", { name: "Archived" }).click();
   await page.getByRole("textbox", { name: "Search" }).fill(customer.code);
@@ -155,7 +155,7 @@ test("archives old specs after a preview and restores one from the archive", asy
   await row.click();
   const sheet = page.getByRole("dialog", { name: String(first) });
   await sheet.getByRole("button", { name: "Restore" }).click();
-  await expect(page.getByText(`Spec ${first} restored`)).toBeVisible();
+  await expect(page.getByText(`Item ${first} restored`)).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(page.getByRole("row").filter({ hasText: String(first) })).toHaveCount(0);
   await expect(page.getByRole("row").filter({ hasText: String(second) })).toBeVisible();

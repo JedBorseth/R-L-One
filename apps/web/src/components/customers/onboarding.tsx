@@ -265,7 +265,7 @@ export function ConvertProspectDialog({
         <DialogHeader>
           <DialogTitle>Convert to customer</DialogTitle>
           <DialogDescription>
-            When {customer.name}'s first purchase order arrives. Contacts, specs, quotes and
+            When {customer.name}'s first purchase order arrives. Contacts, items, quotes and
             settings stay with the account.
           </DialogDescription>
         </DialogHeader>

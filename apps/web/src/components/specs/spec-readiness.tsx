@@ -34,8 +34,8 @@ export const specReadiness = (
       blocks: true,
       why:
         spec.qtyBreaks.length === 0
-          ? "No price breaks yet. A spec is approved at its prices."
-          : "A break has no price. A spec is approved at its prices.",
+          ? "No price breaks yet. An item is approved at its prices."
+          : "A break has no price. An item is approved at its prices.",
     },
   ];
   if (!spec.boughtIn) {
@@ -80,7 +80,7 @@ export function SpecReadinessPanel({ checks }: { readonly checks: ReadonlyArray<
       title="Before approval"
       description={
         missing.length === 0
-          ? "Everything a job needs is on the spec."
+          ? "Everything a job needs is on the item."
           : `${missing.length} thing${missing.length === 1 ? "" : "s"} still missing`
       }
     >

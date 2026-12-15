@@ -57,7 +57,7 @@ test("asks before creating a despatch, since it also invoices", async ({ page })
 
   await boxes.first().check();
   await page.getByRole("button", { name: "Create despatch…" }).click();
-  const dialog = page.getByRole("dialog", { name: "Create despatch note" });
+  const dialog = page.getByRole("dialog", { name: "Create BOL" });
   await expect(dialog.getByText("This also raises the invoice")).toBeVisible();
   await expect(dialog.getByRole("button", { name: "Despatch and invoice" })).toBeEnabled();
   await dialog.getByRole("button", { name: "Cancel" }).click();

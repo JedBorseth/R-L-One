@@ -96,7 +96,7 @@ export function SpecEditSheet({ spec }: { readonly spec: SpecDetail }) {
       <Sheet open={open} onOpenChange={setOpen}>
         <SheetContent className="w-full gap-0 sm:max-w-2xl">
           <SheetHeader className="border-b px-6 py-5">
-            <SheetTitle>Edit spec {itemNumber(spec.specNo, spec.versionNo)}</SheetTitle>
+            <SheetTitle>Edit item {itemNumber(spec.specNo, spec.versionNo)}</SheetTitle>
             <SheetDescription>
               {spec.customerName} · the design, board and packing of this version
             </SheetDescription>
@@ -227,7 +227,7 @@ function SpecDesignFields({
         reactivityKeys: [specsKey],
       });
       if (Exit.isSuccess(exit)) {
-        toast.success(`Spec ${itemNumber(spec.specNo, spec.versionNo)} saved`);
+        toast.success(`Item ${itemNumber(spec.specNo, spec.versionNo)} saved`);
         onDone();
         return;
       }

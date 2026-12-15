@@ -72,7 +72,7 @@ function SpecsPage() {
   return (
     <Page>
       <PageHeader
-        title="Specifications"
+        title="Items"
         description="Every box design on file: its size, board, route and price breaks."
         actions={
           <ClientOnly>
@@ -98,9 +98,9 @@ const columnHelper = createDataTableColumns<SpecSummary>();
 
 const columns = columnHelper.columns([
   columnHelper.accessor("specNo", {
-    header: ({ column }) => <DataTableColumnHeader column={column} title="Spec" />,
+    header: ({ column }) => <DataTableColumnHeader column={column} title="Item" />,
     cell: (info) => <Code>{itemNumber(info.getValue(), info.row.original.versionNo)}</Code>,
-    meta: { label: "Spec" },
+    meta: { label: "Item" },
   }),
   columnHelper.accessor("customerName", {
     id: "customer",
@@ -251,13 +251,13 @@ function SpecCatalogue() {
             </TabsTrigger>
           </TabsList>
         </Tabs>
-        <DataTableToolbar table={table} searchPlaceholder="Search specs, customers, refs…" />
+        <DataTableToolbar table={table} searchPlaceholder="Search items, customers, refs…" />
         {AsyncResult.builder(result)
           .onInitial(() => <DataTableSkeleton columns={7} />)
           .onFailure(() => (
             <EmptyMessage
               icon={RulerIcon}
-              title="Couldn't load specifications"
+              title="Couldn't load items"
               description="The server did not answer. Check your connection and reload the page."
             />
           ))
@@ -273,17 +273,17 @@ function SpecCatalogue() {
                     icon={RulerIcon}
                     title={
                       rows?.length
-                        ? "No specs match"
+                        ? "No items match"
                         : archived
                           ? "Nothing archived"
-                          : "No specs yet"
+                          : "No items yet"
                     }
                     description={
                       rows?.length
                         ? "Try another search or clear the filters."
                         : archived
-                          ? "Archived specs show here."
-                          : "Specs are created from a quote."
+                          ? "Archived items show here."
+                          : "Items are created from a quote."
                     }
                   />
                 }
@@ -292,7 +292,7 @@ function SpecCatalogue() {
                 <DataTablePagination table={table} />
                 {rows && rows.length >= SPEC_PAGE_LIMIT && (
                   <p className="text-muted-foreground text-xs">
-                    Showing the newest {formatInteger(SPEC_PAGE_LIMIT)} specs.
+                    Showing the newest {formatInteger(SPEC_PAGE_LIMIT)} items.
                   </p>
                 )}
               </div>
@@ -349,7 +349,7 @@ function SpecQuickLook({
         </SheetHeader>
         <EmptyMessage
           icon={RulerIcon}
-          title={`Spec ${specNo} couldn't be loaded`}
+          title={`Item ${specNo} couldn't be loaded`}
           description="It may not exist, or the server did not answer."
         />
       </>
@@ -402,7 +402,7 @@ function SpecQuickLook({
           {spec.archived && <RestoreSpecButton specNo={spec.specNo} />}
           <Button asChild>
             <Link to="/specs/$specNo" params={{ specNo: String(spec.specNo) }}>
-              Open full spec
+              Open full item
               <ArrowUpRightIcon />
             </Link>
           </Button>

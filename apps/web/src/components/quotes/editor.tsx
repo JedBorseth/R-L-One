@@ -710,7 +710,7 @@ export function QuoteEditor({
             {saved.specNo !== null && (
               <>
                 {" "}
-                to spec <SpecLink specNo={saved.specNo} />
+                to item <SpecLink specNo={saved.specNo} />
               </>
             )}
             {saved.salesOrderNo !== null && (

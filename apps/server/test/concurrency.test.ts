@@ -381,7 +381,7 @@ layer(TestLive)("two members of staff at once", (it) => {
     }).pipe(Effect.orDie),
   );
 
-  it.effect("does not reopen a spec version ordered while its status was being changed", () =>
+  it.effect("does not reopen an item version ordered while its status was being changed", () =>
     Effect.gen(function* () {
       const sql = yield* SqlClient.SqlClient;
       const specs = yield* RpcTest.makeClient(SpecRpcs);
@@ -408,7 +408,7 @@ layer(TestLive)("two members of staff at once", (it) => {
     }).pipe(Effect.orDie),
   );
 
-  it.effect("enters no order on a spec archived while the order was being entered", () =>
+  it.effect("enters no order on an item archived while the order was being entered", () =>
     Effect.gen(function* () {
       const sql = yield* SqlClient.SqlClient;
       const orders = yield* RpcTest.makeClient(SalesOrderRpcs);

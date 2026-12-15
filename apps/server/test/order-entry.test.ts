@@ -526,7 +526,7 @@ layer(
     }),
   );
 
-  it.effect("refuses archived specs however they are ordered (Q5)", () =>
+  it.effect("refuses archived items however they are ordered (Q5)", () =>
     Effect.gen(function* () {
       const sql = yield* SqlClient.SqlClient;
       const { entry, orders } = yield* clients;

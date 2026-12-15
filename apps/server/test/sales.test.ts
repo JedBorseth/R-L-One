@@ -118,7 +118,7 @@ layer(testLayer(SalesOrderHandlers))("sales order RPCs", (it) => {
     }),
   );
 
-  it.effect("refuses specs and customers that cannot order", () =>
+  it.effect("refuses items and customers that cannot order", () =>
     Effect.gen(function* () {
       const sql = yield* SqlClient.SqlClient;
       const client = yield* RpcTest.makeClient(SalesOrderRpcs);
@@ -159,7 +159,7 @@ layer(testLayer(SalesOrderHandlers))("sales order RPCs", (it) => {
     }),
   );
 
-  it.effect("orders a bought-in spec without a works order", () =>
+  it.effect("orders a bought-in item without a works order", () =>
     Effect.gen(function* () {
       const client = yield* RpcTest.makeClient(SalesOrderRpcs);
       const { specNo } = yield* setup({ boughtIn: true });

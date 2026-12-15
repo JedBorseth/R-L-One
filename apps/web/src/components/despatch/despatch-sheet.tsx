@@ -71,9 +71,7 @@ function DespatchSheetBody({ despatchNo }: { readonly despatchNo: number }) {
     .onFailure(() => (
       <SheetHeader className="px-6 pt-6">
         <SheetTitle className="font-mono text-lg">Despatch {despatchNo}</SheetTitle>
-        <SheetDescription className="text-critical-ink">
-          Couldn't load this despatch note.
-        </SheetDescription>
+        <SheetDescription className="text-critical-ink">Couldn't load this BOL.</SheetDescription>
       </SheetHeader>
     ))
     .onSuccess((d) => <DespatchDetailView despatch={d} />)
@@ -128,7 +126,7 @@ function DespatchDetailView({ despatch: d }: { readonly despatch: DespatchDetail
                 params={{ despatchNo: String(d.despatchNo) }}
               >
                 <PrinterIcon />
-                Print despatch note
+                Print BOL
               </Link>
             </Button>
           )}
@@ -187,7 +185,7 @@ function DespatchDetailView({ despatch: d }: { readonly despatch: DespatchDetail
                   <p>
                     <Code>{d.invoiceNo}</Code>
                   </p>
-                  <p>Same number as the despatch note</p>
+                  <p>Same number as the BOL</p>
                 </>
               ) : (
                 <p>No invoice raised</p>

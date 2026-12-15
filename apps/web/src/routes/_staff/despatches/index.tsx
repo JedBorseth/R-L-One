@@ -96,7 +96,7 @@ function DespatchesPage() {
   });
 
   return (
-    <Page title="Despatch notes" description="Every despatch note, newest first.">
+    <Page title="BOLs" description="Every BOL, newest first.">
       <Section title="Despatches">
         <div className="space-y-4">
           <FilterBar>
