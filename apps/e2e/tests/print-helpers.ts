@@ -29,6 +29,22 @@ export async function rpc<A = unknown>(
   return exit.value as A;
 }
 
+/** A made-up ZZ board grade from a ZZ mill: its supplier material id, for a spec's board. */
+export async function millBoard(request: APIRequestContext) {
+  const mill = testCode();
+  await rpc(request, "createSupplier", { code: mill, name: `ZZ Mill ${mill}` });
+  const grade = await rpc<{ id: number }>(request, "createMaterial", {
+    grade: `ZZ ${testCode()} C`,
+    description: "ZZ e2e board",
+  });
+  const price = await rpc<{ id: number }>(request, "upsertSupplierMaterial", {
+    materialId: grade.id,
+    supplierCode: mill,
+    bands: [{ fromFt2: 0, toFt2: 99999, pricePerMsf: 100 }],
+  });
+  return price.id;
+}
+
 /**
  * Creates a made-up machine and returns its code. Machine codes are at most 6 characters, so
  * a fresh random one ("ZZ" + 4) can still clash with a machine an earlier run left behind:
@@ -51,23 +67,26 @@ export async function createTestMachine(
 }
 
 /**
- * A ZZ customer with an approved 18 5/16 x 12 1/2 x 10 1/2 inch spec (with scores) and an
+ * A ZZ customer with an approved 18.3125 x 12.5 x 10.5 inch spec (with scores) and an
  * order line for 1,000, which raises a works order with one operation on a made-up machine.
+ * `design` adds spec fields, e.g. a die or a print plate.
  */
-export async function newJob(request: APIRequestContext) {
+export async function newJob(request: APIRequestContext, design: Record<string, unknown> = {}) {
   const code = testCode();
   await rpc(request, "createCustomer", { code, name: `ZZ Print ${code}` });
-  const spec = await rpc<{ specNo: number }>(request, "createSpec", {
+  const spec = await rpc<{ specNo: string }>(request, "createSpec", {
     customerCode: code,
     description: "ZZ printed carton",
     length16ths: 293,
     width16ths: 200,
     depth16ths: 168,
     blankWidth16ths: 376,
-    blankLength16ths: 1006,
+    blankLength16ths: 1022,
     millScores16ths: [104, 168, 104],
-    crossScores16ths: [30, 295, 202, 295, 184],
+    // Glue tab on the width panel; the closing length panel a caliper short.
+    crossScores16ths: [30, 202, 295, 202, 293],
     palletQty: 250,
+    ...design,
   });
   await rpc(request, "setSpecQtyBreaks", {
     specNo: spec.specNo,

@@ -13,6 +13,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
+import { useAccess } from "@/lib/access";
 import { formatInteger } from "@/lib/format";
 import { deliveryAddressesAtom } from "@/rpc/customers";
 import type { QuoteCopyValue } from "./editor/draft";
@@ -45,6 +46,8 @@ export function CustomerCopyFields({
   readonly readOnly: boolean;
 }) {
   const id = useId();
+  // Ship to and attention are contact details: hidden for staff without contacts.view.
+  const seesContacts = useAccess().can("contacts.view");
   const f = (name: string) => `${id}-${name}`;
   const text = (key: "ourRef" | "yourRef" | "printed" | "attention" | "approvedBy") => ({
     id: f(key),
@@ -107,22 +110,26 @@ export function CustomerCopyFields({
       </div>
 
       <div className="grid gap-3 sm:grid-cols-3">
-        <QField label="Ship to" htmlFor={f("shipTo")}>
-          {customerCode === null ? (
-            <p className="text-muted-foreground text-sm">Pick a customer first.</p>
-          ) : (
-            <ShipToSelect
-              id={f("shipTo")}
-              customerCode={customerCode}
-              value={value.shipToAddressId}
-              readOnly={readOnly}
-              onChange={(shipToAddressId) => onChange({ shipToAddressId })}
-            />
-          )}
-        </QField>
-        <QField label="Attention" htmlFor={f("attention")}>
-          <Input {...text("attention")} placeholder="Blank prints the quote's contact" />
-        </QField>
+        {seesContacts && (
+          <QField label="Ship to" htmlFor={f("shipTo")}>
+            {customerCode === null ? (
+              <p className="text-muted-foreground text-sm">Pick a customer first.</p>
+            ) : (
+              <ShipToSelect
+                id={f("shipTo")}
+                customerCode={customerCode}
+                value={value.shipToAddressId}
+                readOnly={readOnly}
+                onChange={(shipToAddressId) => onChange({ shipToAddressId })}
+              />
+            )}
+          </QField>
+        )}
+        {seesContacts && (
+          <QField label="Attention" htmlFor={f("attention")}>
+            <Input {...text("attention")} placeholder="Blank prints the quote's contact" />
+          </QField>
+        )}
         <QField label="Approved by" htmlFor={f("approvedBy")}>
           <Input {...text("approvedBy")} placeholder="Blank leaves a line to sign" />
         </QField>

@@ -66,7 +66,7 @@ async function newPart(request: APIRequestContext, onHand = 0) {
 async function newJob(request: APIRequestContext) {
   const code = testCode();
   await rpc(request, "createCustomer", { code, name: `ZZ Stock ${code}` });
-  const spec = await rpc<{ specNo: number }>(request, "createSpec", {
+  const spec = await rpc<{ specNo: string }>(request, "createSpec", {
     customerCode: code,
     description: "ZZ stock allocation carton",
     length16ths: 293,

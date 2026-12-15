@@ -287,7 +287,7 @@ export const seedOrderFeatures = Effect.fn("seed.orderFeatures")(function* (ctx:
       kitWoNo: number,
       from: string,
       to: string,
-      only?: number,
+      only?: string,
     ) {
       const progress = (yield* client.getKitProgress({ woNo: kitWoNo }))!;
       for (const component of progress.components) {

@@ -7,6 +7,7 @@ import {
   type ReferenceCode,
   type StockPart,
 } from "@rl-one/domain";
+import { itemNumber } from "@rl-one/domain/literals";
 import * as Cause from "effect/Cause";
 import * as Exit from "effect/Exit";
 import * as Option from "effect/Option";
@@ -451,8 +452,8 @@ function LineForm({
           <div className="flex items-start gap-2">
             <TriangleAlertIcon className="mt-0.5 size-4 shrink-0" />
             <span>
-              This is version {part.versionNo} of spec {part.specNo}; the latest is version{" "}
-              {part.latestVersionNo}. Order the latest instead?
+              {itemNumber(part.specNo, part.versionNo)} is not the latest version:{" "}
+              {itemNumber(part.specNo, part.latestVersionNo)} is. Order the latest instead?
             </span>
           </div>
           <div className="flex items-center gap-2 pl-6">
@@ -461,7 +462,9 @@ function LineForm({
               checked={acceptOlder}
               onCheckedChange={(c) => setAcceptOlder(c === true)}
             />
-            <label htmlFor={ids.older}>Order version {part.versionNo} anyway</label>
+            <label htmlFor={ids.older}>
+              Order {itemNumber(part.specNo, part.versionNo)} anyway
+            </label>
           </div>
         </div>
       )}

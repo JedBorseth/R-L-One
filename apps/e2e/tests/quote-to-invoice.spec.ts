@@ -184,7 +184,7 @@ test("takes a new job from quote to issued invoice on screen", async ({ page, re
     await page.getByRole("option", { name: new RegExp(code) }).click();
     await page.getByRole("button", { name: /^Slotted boxes/ }).click();
     await expect(page).toHaveURL(/\/quotes\/\d+$/);
-    const heading = page.getByRole("heading", { level: 1, name: /^Quote [A-Z]{3}\d{4,}$/ });
+    const heading = page.getByRole("heading", { level: 1, name: /^Quote [A-Z]{2,5}\d{4,}$/ });
     await expect(heading).toBeVisible();
     reference = ((await heading.textContent()) ?? "").replace(/^Quote/, "").trim();
 
@@ -245,9 +245,9 @@ test("takes a new job from quote to issued invoice on screen", async ({ page, re
       release();
     }
 
-    const banner = page.getByText(/^Converted to spec \d+ with order \d+\.$/);
+    const banner = page.getByText(/^Converted to spec [A-Z]{2,5}\d+ with order \d+\.$/);
     await expect(banner).toBeVisible();
-    const match = /spec (\d+) with order (\d+)/.exec((await banner.textContent()) ?? "");
+    const match = /spec ([A-Z]{2,5}\d+) with order (\d+)/.exec((await banner.textContent()) ?? "");
     specNo = match?.[1] ?? "";
     orderNo = Number(match?.[2]);
     await expect(

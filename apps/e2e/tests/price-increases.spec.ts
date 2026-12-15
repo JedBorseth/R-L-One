@@ -57,7 +57,7 @@ async function newCustomerWithSpec(request: APIRequestContext) {
   const code = testCode();
   const name = `ZZ Increase ${code}`;
   await rpc(request, "createCustomer", { code, name });
-  const spec = await rpc<{ specNo: number }>(request, "createSpec", {
+  const spec = await rpc<{ specNo: string }>(request, "createSpec", {
     customerCode: code,
     description: `ZZ spec ${code}`,
     length16ths: 160,
@@ -311,7 +311,7 @@ test("an approved increase prices new orders, and a line can be rolled back to t
 
   // The order shows the line at the old price, marked rolled back.
   await page.goto(`/orders/${order.orderNo}`);
-  const row = page.getByRole("row").filter({ hasText: `${customer.specNo}.001` });
+  const row = page.getByRole("row").filter({ hasText: customer.specNo });
   await expect(row).toContainText("$2.00");
   await row.getByRole("button", { name: "Rolled back" }).hover();
   await expect(page.getByRole("tooltip")).toContainText("ZZ long-standing order");

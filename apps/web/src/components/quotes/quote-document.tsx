@@ -20,6 +20,7 @@ import { type ReactNode, useId, useMemo, useState } from "react";
 import { BrandLogo } from "@/components/app/brand";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Label } from "@/components/ui/label";
+import { useAccess } from "@/lib/access";
 import { date, formatInteger } from "@/lib/format";
 import { contactsAtom, customerAtom, deliveryAddressesAtom, repCodesAtom } from "@/rpc/customers";
 
@@ -161,6 +162,9 @@ function DocumentBody({
   const usdId = useId();
   const showUsd = usdChoice ?? customer?.currencyCode === "USD";
   const usdSell = ctx.settings.usdSell > 0 ? ctx.settings.usdSell : 1;
+  // Addresses, phone, email and attention are contact details (docs/auth.md); the server
+  // blanks the quote's, and the copy leaves the customer's out, for staff without them.
+  const seesContacts = useAccess().can("contacts.view");
 
   if (!first) return null;
 
@@ -217,19 +221,28 @@ function DocumentBody({
               <p className="text-muted-foreground">No customer picked on this quote.</p>
             ) : (
               <>
-                <AttentionLine
-                  attention={attention}
-                  customerCode={customerCode}
-                  contactId={contactId}
-                />
+                {seesContacts && (
+                  <AttentionLine
+                    attention={attention}
+                    customerCode={customerCode}
+                    contactId={contactId}
+                  />
+                )}
                 <PartyLines
-                  party={customer ? customerParty(customer) : { name: customerName, lines: [] }}
+                  party={
+                    customer && seesContacts
+                      ? customerParty(customer)
+                      : { name: customerName, lines: [] }
+                  }
                 />
               </>
             )}
           </PartyBlock>
           <PartyBlock title="Ship to">
-            {customerCode !== null && (
+            {customerCode !== null && !seesContacts && (
+              <PartyLines party={{ name: customerName, lines: [] }} />
+            )}
+            {customerCode !== null && seesContacts && (
               <ShipTo
                 customerCode={customerCode}
                 customerName={customerName}
@@ -249,10 +262,14 @@ function DocumentBody({
             <AccountRow label="Account number">
               <span className="font-mono">{customerCode ?? ""}</span>
             </AccountRow>
-            <AccountRow label="Phone">{customer?.phone ?? ""}</AccountRow>
-            <AccountRow label="Email">
-              <span className="break-all">{customer?.email ?? ""}</span>
-            </AccountRow>
+            {seesContacts && (
+              <>
+                <AccountRow label="Phone">{customer?.phone ?? ""}</AccountRow>
+                <AccountRow label="Email">
+                  <span className="break-all">{customer?.email ?? ""}</span>
+                </AccountRow>
+              </>
+            )}
             <AccountRow label="Rep">
               <RepName code={customer?.repCode ?? null} />
             </AccountRow>

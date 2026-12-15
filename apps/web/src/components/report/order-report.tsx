@@ -1,5 +1,6 @@
 import { useAtomValue } from "@effect/atom-react";
 import type { OutstandingOrderLine, PurchaseOrderBookLine } from "@rl-one/domain";
+import { itemNumber } from "@rl-one/domain/literals";
 import { ClientOnly } from "@tanstack/react-router";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import type * as Atom from "effect/reactivity/Atom";
@@ -302,7 +303,7 @@ export const poColumns = {
   },
   spec: {
     header: "Spec",
-    value: (l) => (l.specNo === null ? null : `${l.specNo}/${l.specVersionNo}`),
+    value: (l) => (l.specNo === null ? null : itemNumber(l.specNo, l.specVersionNo)),
     cell: (l) =>
       l.specNo === null ? "—" : <SpecLink specNo={l.specNo} versionNo={l.specVersionNo} />,
   },

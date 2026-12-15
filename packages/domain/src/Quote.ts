@@ -17,9 +17,8 @@ import {
   UnknownReference,
   ValidationFailed,
 } from "./Common.ts";
+import { ItemNo } from "./ItemNumber.ts";
 import type { Permission } from "./Permissions.ts";
-import { QuoteCode } from "./QuoteNumber.ts";
-import { SpecNo } from "./Spec.ts";
 
 /**
  * Quoting (docs/quoting.md). A quote is a costing worksheet for one quote type: the
@@ -415,7 +414,7 @@ export class QuoteVersion extends Schema.Class<QuoteVersion>("QuoteVersion")({
   reason: Schema.String,
   /** Its quoted prices; empty for staff without `prices.view`. */
   prices: Schema.Array(SentPrice),
-  specNo: Schema.NullOr(PositiveInt),
+  specNo: Schema.NullOr(ItemNo),
   /** When the customer approved it (marked won or converted); null unless won. */
   wonAt: Schema.NullOr(Schema.Date),
   /** The quantity ordered when it was won with a sales order; null otherwise. */
@@ -457,8 +456,8 @@ export class QuoteSend extends Schema.Class<QuoteSend>("QuoteSend")({
 }) {}
 
 /**
- * The quote's place in the sequence every customer shares, and its key in URLs. Staff and
- * customers see `reference` (QuoteNumber.ts).
+ * The quote's key in URLs and RPCs. Staff and customers see `reference`, its item number
+ * (ItemNumber.ts).
  */
 export const QuoteNo = PositiveInt;
 
@@ -572,12 +571,10 @@ export class QuoteEvent extends Schema.Class<QuoteEvent>("QuoteEvent")({
 const QuoteSummaryFields = {
   quoteNo: QuoteNo,
   /**
-   * The letters stamped on the quote: the customer's quote code (XXX with no customer). They
-   * follow the customer while the quote is a draft and stay once it is sent, won or lost.
-   * Null on quotes numbered before quote codes.
+   * The quote number as shown: the number its item has or will have (CPP1001, CPP1001.1 for
+   * a requote). XXX0001 while the quote has no customer; quotes numbered before item numbers
+   * keep theirs (CPP0001, 10001).
    */
-  quoteCode: Schema.NullOr(QuoteCode),
-  /** The quote number as shown: letters + the number padded to 4 digits (CPP0001). */
   reference: Schema.String,
   quoteType: QuoteTypeId,
   customerCode: Schema.NullOr(AccountCode),
@@ -596,7 +593,7 @@ const QuoteSummaryFields = {
   topTotal: Schema.NullOr(Schema.Number),
   /** Lowest break margin %. Null with no breaks, and for staff without costs and prices. */
   minMarginPct: Schema.NullOr(Schema.Number),
-  specNo: Schema.NullOr(SpecNo),
+  specNo: Schema.NullOr(ItemNo),
   salesOrderNo: Schema.NullOr(PositiveInt),
   createdAt: Schema.Date,
   createdBy: Schema.NullOr(Schema.String),
@@ -673,7 +670,7 @@ export const QuoteFilter = Schema.Struct({
   /** Only lost quotes with this lost reason. */
   lostReasonCode: Schema.optionalKey(Code),
   /** Only the quote converted to this spec. */
-  specNo: Schema.optionalKey(SpecNo),
+  specNo: Schema.optionalKey(ItemNo),
 });
 export type QuoteFilter = typeof QuoteFilter.Type;
 
@@ -776,7 +773,7 @@ export type ConvertQuoteInput = typeof ConvertQuoteInput.Type;
 
 export class ConvertQuoteResult extends Schema.Class<ConvertQuoteResult>("ConvertQuoteResult")({
   quote: Quote,
-  specNo: SpecNo,
+  specNo: ItemNo,
   salesOrderNo: Schema.NullOr(PositiveInt),
 }) {}
 
@@ -923,7 +920,7 @@ export class PriceIncreaseLetterItem extends Schema.Class<PriceIncreaseLetterIte
 )({
   /** The part (spec.version, e.g. 200257.001). */
   partNo: Schema.String,
-  specNo: Schema.NullOr(Schema.Int),
+  specNo: Schema.NullOr(ItemNo),
   description: Schema.String,
   /** The customer's own reference for the part. */
   customerRef: Schema.String,

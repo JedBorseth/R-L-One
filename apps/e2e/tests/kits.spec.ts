@@ -56,7 +56,7 @@ async function componentSpec(
   description: string,
   stockBoardPartId?: number,
 ) {
-  const spec = await rpc<{ specNo: number }>(request, "createSpec", {
+  const spec = await rpc<{ specNo: string }>(request, "createSpec", {
     customerCode: code,
     description,
     length16ths: 293,
@@ -92,7 +92,7 @@ async function newKit(request: APIRequestContext) {
     setupMinutes: 0,
     labourRate: 40,
   });
-  const kit = await rpc<{ specNo: number }>(request, "createSpec", {
+  const kit = await rpc<{ specNo: string }>(request, "createSpec", {
     customerCode: code,
     description: "ZZ shipper kit",
     route: [{ seq: 10, machineCode }],

@@ -86,10 +86,13 @@ permissions they grant are fixed in `packages/domain/src/Permissions.ts`:
 | Sales / CSR | edit customers, CRM, specs, quotes and orders; view the rest; see selling prices |
 | Estimating | edit specs, quotes and samples, customer prices and price increases; approve quotes; see prices and costs |
 | Production / Planning | edit works orders, planning and stock; book production |
-| Shop floor | view jobs, specs, orders, stock and despatch; book production; no prices or costs |
+| Shop floor | view jobs, specs, orders, stock and despatch; book production; no prices, costs or customer contact details |
 | Purchasing / Stores | edit suppliers, purchase orders, goods in and stock (with adjustments); despatch; see costs |
 | Accounts | create invoices, issue and post them, credit notes and voids; see prices and costs |
 | Read-only | view every area; change nothing; no prices or costs |
+
+Every role but Shop floor can see customer contact details (`contacts.view`); see
+[Customer contact details](#customer-contact-details).
 
 A user can hold several roles; their permissions add up. Admins give and take them on
 **Setup > Users and roles**, which also disables accounts and shows the activity log
@@ -116,11 +119,45 @@ How it is enforced:
 2. `RPC_PERMISSIONS` (`packages/domain/src/RpcPermissions.ts`) names the permission each RPC
    needs; its type lists every RPC, so a new RPC doesn't compile without an entry. The
    `Authentication` middleware refuses a call without it with `Forbidden { permission }`.
-3. Handlers blank selling prices for users without `prices.view` and costs, margins and
-   supplier prices for users without `costs.view` (each area's `redact.ts`).
+3. Handlers blank selling prices for users without `prices.view`, costs, margins and
+   supplier prices for users without `costs.view`, and customer contact details for users
+   without `contacts.view` (each area's `redact.ts`).
 4. The web app hides what the user can't do: sidebar and command-menu entries need their
    `requires` permission (`components/app/nav.ts`), a screen the user can't open shows "no
    access", and screens hide buttons with `useAccess().canCall(rpc)` (`lib/access.ts`).
+
+### Customer contact details
+
+The plant owner's rule (from rl-erp) is that machine operators never see money or a
+customer's contact details. They see the customer's **name and code**, because they label
+skids, but not its street addresses, phone numbers, emails, contact people, payment terms,
+credit standing or sales history. Prices and costs were already blanked; `contacts.view`
+does the same for contact details, and every role but Shop floor holds it. To let a shop
+floor user see them (someone loading trucks who needs the address), give them a second
+role, such as Purchasing / Stores, which also lets them despatch.
+
+What a user without it gets (`apps/server/src/shared/Contacts.ts` and each area's redaction):
+
+- **Despatch** (`getDespatch` and the other calls that return a despatch note): the
+  delivery and account addresses with only their names; delivery instructions with any
+  phone number or email replaced by "[contact hidden]". `listDespatchableLines`: the
+  delivery address's name but no city, and no credit status. `getProofOfDelivery` refuses
+  with `Forbidden { permission: "contacts.view" }`, since a signed scan shows the
+  consignee's address and can't be blanked; the screen hides its View button.
+- **Orders**: `getOrderAcknowledgement` with addresses by name only and no payment terms;
+  the order's and acknowledgement's special instructions without phone numbers or emails;
+  `getSalesOrder` without the cash-account flag.
+- **Job sheet** (`getJobSheet`): addresses by name only (the printed sheet shows none; the
+  pallet labels print the delivery address's name), order instructions without phone
+  numbers or emails.
+- **Quotes** (`getQuote` and the calls returning a quote): no recipients on each send, and
+  notes without phone numbers or emails. (Without `prices.view` the prices each send and
+  version went out at are blanked too.)
+- **Samples** (`listSpecSamples`): no "requested by" or "replied by", which are usually the
+  customer's people, and notes without phone numbers or emails.
+
+The customer, contact, delivery address and CRM calls need `sales.view`, which Shop floor
+doesn't hold, and the ⌘K search indexes contact details only for kinds that need it.
 
 ## The @rlpackaging.ca lock
 

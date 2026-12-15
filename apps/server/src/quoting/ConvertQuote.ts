@@ -7,6 +7,7 @@ import {
   type CurrentUser,
   InvalidState,
   type IsoDate,
+  itemNumber,
   type NotFound,
   QuoteConversionPreview,
   QuoteNoteBlock,
@@ -49,12 +50,23 @@ const finiteNonNeg = (v: number) => (Number.isFinite(v) && v > 0 ? v : 0);
 const sixteenths = (inches: number) =>
   Number.isFinite(inches) && inches > 0 ? Math.round(inches * 16) : 0;
 
-/** Score parts in inches to sixteenths, dropping any that round to nothing (at most 12). */
-const scoreParts = (inches: ReadonlyArray<number>) =>
-  inches
-    .map(sixteenths)
-    .filter((v) => v > 0)
-    .slice(0, 12);
+/**
+ * Score parts in inches to sixteenths, dropping any that round to nothing (at most 12).
+ * Each score's position along the blank is rounded, not each part, so the parts still add
+ * up to the blank (and a laminated box's sleeve, cut to the same scores, lines up).
+ */
+const scoreParts = (inches: ReadonlyArray<number>) => {
+  const out: Array<number> = [];
+  let at = 0;
+  let placed = 0;
+  for (const part of inches) {
+    at += Number.isFinite(part) && part > 0 ? part : 0;
+    const next = Math.round(at * 16);
+    if (next - placed > 0) out.push(next - placed);
+    placed = next;
+  }
+  return out.slice(0, 12);
+};
 
 const isRecord = (v: unknown): v is Record<string, unknown> =>
   typeof v === "object" && v !== null && !Array.isArray(v);
@@ -389,7 +401,7 @@ export class ConvertQuote extends Context.Service<
           const refuse = (message: string) =>
             Effect.fail(new InvalidState({ entity: "Quote", key, message }));
           if (row.specId !== null) {
-            return yield* refuse(`The quote is already converted to spec ${row.specNo}`);
+            return yield* refuse(`The quote is already converted to item ${row.specNo}`);
           }
           if (row.status === "lost") return yield* refuse("A lost quote cannot be converted");
           if (row.customerCode === null) {
@@ -522,6 +534,7 @@ export class ConvertQuote extends Context.Service<
               route.push({
                 seq: (route.length + 1) * 10,
                 machineCode: r.machineCode,
+                ...(r.piece ? { piece: r.piece } : {}),
                 setupMinutes: Math.round(finiteNonNeg(r.setupMinutes)),
                 runSpeed: r2(finiteNonNeg(perHour)),
                 operators: Math.round(finiteNonNeg(r.operators)),
@@ -578,8 +591,22 @@ export class ConvertQuote extends Context.Service<
           const printed = draft?.printed ?? false;
           const colourCount = printed ? Math.min(5, Math.max(1, Math.round(draft!.colours))) : 0;
 
+          // A blank with scores is as long and wide as they add up to, so a cut to its
+          // scores (a laminated box's sleeve) is the blank to the 1/16".
+          const mill = draft?.scores ? scoreParts(draft.scores.mill) : [];
+          const cross = draft?.scores ? scoreParts(draft.scores.cross) : [];
+          const sum = (parts: ReadonlyArray<number>) => parts.reduce((a, b) => a + b, 0);
           const spec = yield* specs.create({
             customerCode: row.customerCode,
+            ...(row.itemNo === null
+              ? {}
+              : {
+                  quoted: {
+                    itemNo: row.itemNo,
+                    versionNo: row.itemVersion,
+                    reference: row.reference,
+                  },
+                }),
             description,
             altRef: `Quote ${row.reference}`,
             contactId: row.contactId,
@@ -588,14 +615,9 @@ export class ConvertQuote extends Context.Service<
             length16ths: sixteenths(draft?.lengthIn ?? run.description.dims?.length ?? 0),
             width16ths: sixteenths(draft?.widthIn ?? run.description.dims?.width ?? 0),
             depth16ths: sixteenths(draft?.depthIn ?? run.description.dims?.depth ?? 0),
-            blankWidth16ths: sixteenths(draft?.blankWidthIn ?? 0),
-            blankLength16ths: sixteenths(draft?.blankLengthIn ?? 0),
-            ...(draft?.scores
-              ? {
-                  millScores16ths: scoreParts(draft.scores.mill),
-                  crossScores16ths: scoreParts(draft.scores.cross),
-                }
-              : {}),
+            blankWidth16ths: mill.length ? sum(mill) : sixteenths(draft?.blankWidthIn ?? 0),
+            blankLength16ths: cross.length ? sum(cross) : sixteenths(draft?.blankLengthIn ?? 0),
+            ...(draft?.scores ? { millScores16ths: mill, crossScores16ths: cross } : {}),
             numberOutDeckle: numberUp,
             numberOutChop: 1,
             dieCut: draft?.dieCut ?? false,
@@ -611,12 +633,13 @@ export class ConvertQuote extends Context.Service<
             palletQty: input.palletQty ?? Math.max(0, Math.round(draft?.palletQty ?? 0)),
             boughtIn: boughtIn !== undefined,
             boughtInType: boughtIn ?? null,
+            ...(draft?.innerSleeve ? { innerSleeve: true } : {}),
             jobNotes: notes.join("\n"),
             specialRequirements: requirementsText(row.notesDoc),
             externalNotes: row.customerNotes,
             route,
           });
-          const specRef = { specNo: spec.specNo };
+          const specRef = { specNo: spec.specNo, versionNo: spec.versionNo };
           yield* specs.setQtyBreaks(specRef, qtyBreaks);
           const charges: Array<SpecChargeInput> = results.oneTime
             .filter((c) => Number.isFinite(c.amount) && c.amount > 0)
@@ -631,7 +654,7 @@ export class ConvertQuote extends Context.Service<
             `.pipe(Effect.flatMap(decodeToday), Effect.orDie);
             const created = yield* orders
               .createFromSpec({
-                specNo: spec.specNo,
+                ...specRef,
                 quantity: orderQty,
                 price: r4(Math.max(0, orderBreak.unitPrice)),
                 dueOn: input.order.requiredDate ?? (today!.day as IsoDate),
@@ -662,13 +685,13 @@ export class ConvertQuote extends Context.Service<
             }
           }
 
-          const [specRow] = yield* sql`SELECT id FROM specs WHERE spec_no = ${spec.specNo}`.pipe(
+          const [specRow] = yield* sql`SELECT id FROM specs WHERE item_no = ${spec.specNo}`.pipe(
             Effect.flatMap(decodeIds),
             Effect.orDie,
           );
           yield* quotes.recordConverted(row, {
             specId: specRow!.id,
-            specNo: spec.specNo,
+            item: itemNumber(spec.specNo, spec.versionNo),
             orderNo,
           });
           return { specNo: spec.specNo, orderNo };

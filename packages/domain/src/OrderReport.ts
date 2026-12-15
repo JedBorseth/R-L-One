@@ -3,6 +3,7 @@ import * as RpcGroup from "effect/rpc/RpcGroup";
 import * as Schema from "effect/Schema";
 import { Authentication } from "./Auth.ts";
 import { AccountCode, Code, IsoDate, RowId, ValidationFailed } from "./Common.ts";
+import { ItemNo } from "./ItemNumber.ts";
 import {
   PurchaseOrderBookLine,
   PurchaseOrderCategory,
@@ -77,7 +78,7 @@ export const OutstandingOrderLine = Schema.Struct({
   orderType: SalesOrderType,
   partId: RowId,
   partNo: Schema.String,
-  specNo: Schema.NullOr(Schema.Int),
+  specNo: Schema.NullOr(ItemNo),
   versionNo: Schema.NullOr(Schema.Int),
   description: Schema.String,
   quantity: Schema.Number,

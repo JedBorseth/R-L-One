@@ -107,7 +107,8 @@ layer(testLayer(SpecHandlers))("spec RPCs", (it) => {
         joint: "internal",
         colours: ["Black"],
       });
-      expect(spec.specNo).toBeGreaterThanOrEqual(200000);
+      // The customer's first item: its letters and 1000.
+      expect(spec.specNo).toMatch(/^[A-Z]{2,5}1000$/);
       expect(spec.route.map((op) => [op.seq, op.machineCode, op.runSpeed])).toEqual([
         [10, machine, 900],
         [20, machine, 1000],
@@ -115,7 +116,7 @@ layer(testLayer(SpecHandlers))("spec RPCs", (it) => {
       const [stamp] = yield* sql<{ specBy: string; versionBy: string }>`
         SELECT s.created_by AS "specBy", v.created_by AS "versionBy"
         FROM specs s JOIN spec_versions v ON v.spec_id = s.id
-        WHERE s.spec_no = ${spec.specNo}
+        WHERE s.item_no = ${spec.specNo}
       `;
       expect(stamp).toEqual({ specBy: testUser.id, versionBy: testUser.id });
 
@@ -191,6 +192,77 @@ layer(testLayer(SpecHandlers))("spec RPCs", (it) => {
         stockBoardPartId: null,
       });
       expect(switched).toMatchObject({ supplierMaterialId: sm, stockBoardPartId: null });
+    }),
+  );
+
+  it.effect("keeps a laminated spec's inner sleeve and its board, and copies them", () =>
+    Effect.gen(function* () {
+      const rpc = yield* client;
+      const customerCode = yield* fixtures.customer();
+      const { partId } = yield* fixtures.boardPart();
+      const sm = yield* Effect.gen(function* () {
+        const sql = yield* SqlClient.SqlClient;
+        const supplier = yield* fixtures.supplier();
+        const { materialId } = yield* fixtures.boardPart();
+        const rows = yield* sql<{ id: number }>`
+          INSERT INTO supplier_materials (material_id, supplier_code) VALUES (${materialId}, ${supplier})
+          RETURNING id
+        `;
+        return one(rows).id;
+      }).pipe(Effect.orDie);
+
+      // No inner board without a sleeve.
+      const noSleeve = yield* rpc
+        .createSpec({ customerCode, innerStockBoardPartId: partId })
+        .pipe(Effect.flip);
+      expect(noSleeve._tag).toBe("ValidationFailed");
+
+      const created = yield* rpc.createSpec({
+        customerCode,
+        innerSleeve: true,
+        innerStockBoardPartId: partId,
+      });
+      expect(created).toMatchObject({
+        innerSleeve: true,
+        innerStockBoardPartId: partId,
+        innerSupplierMaterialId: null,
+      });
+      // Either a material or a stock sheet, not both.
+      const both = yield* rpc
+        .updateSpecVersion({ specNo: created.specNo, innerSupplierMaterialId: sm })
+        .pipe(Effect.flip);
+      expect(both._tag).toBe("ValidationFailed");
+      const ordered = yield* rpc.updateSpecVersion({
+        specNo: created.specNo,
+        innerSupplierMaterialId: sm,
+        innerStockBoardPartId: null,
+      });
+      expect(ordered).toMatchObject({ innerSupplierMaterialId: sm, innerStockBoardPartId: null });
+
+      // A route step can make the sleeve; the next version keeps it all.
+      const m1 = yield* fixtures.machine();
+      const m2 = yield* fixtures.machine();
+      const spec = yield* fixtures.spec(customerCode, { machines: [m1, m2], status: "pending" });
+      yield* rpc.updateSpecVersion({
+        specNo: spec.specNo,
+        innerSleeve: true,
+        innerSupplierMaterialId: sm,
+      });
+      const routed = yield* rpc.setSpecRoute({
+        specNo: spec.specNo,
+        route: [
+          { seq: 10, machineCode: m1, piece: "inner" },
+          { seq: 20, machineCode: m2 },
+        ],
+      });
+      expect(routed.route.map((r) => [r.machineCode, r.piece])).toEqual([
+        [m1, "inner"],
+        [m2, "outer"],
+      ]);
+      yield* rpc.setSpecStatus({ specNo: spec.specNo, status: "approved" });
+      const next = yield* rpc.raiseSpecVersion({ specNo: spec.specNo, versionReason: "Again" });
+      expect(next).toMatchObject({ versionNo: 2, innerSleeve: true, innerSupplierMaterialId: sm });
+      expect(next.route.map((r) => r.piece)).toEqual(["inner", "outer"]);
     }),
   );
 
@@ -354,7 +426,7 @@ layer(testLayer(SpecHandlers))("spec RPCs", (it) => {
       });
       expect(cleared.potentialValue).toBeNull();
       const missing = yield* rpc
-        .setSpecPotentialValue({ specNo: 999_999_999, potentialValue: 1 })
+        .setSpecPotentialValue({ specNo: "ZZNONE1", potentialValue: 1 })
         .pipe(Effect.flip);
       expect(missing._tag).toBe("NotFound");
     }),
@@ -511,7 +583,7 @@ layer(testLayer(SpecHandlers))("spec RPCs", (it) => {
       expect(from).toMatchObject({
         kind: "copied_from",
         otherSpecNo: spec.specNo,
-        note: "From version 1",
+        note: `From ${spec.specNo}`,
         byName: testUser.name,
       });
       const [to] = yield* rpc.listSpecEvents({ specNo: spec.specNo });
@@ -707,6 +779,53 @@ layer(testLayer(SpecHandlers))("spec RPCs", (it) => {
     }),
   );
 
+  it.effect("keeps where each die and plate is, for every spec using it, on any status", () =>
+    Effect.gen(function* () {
+      const rpc = yield* client;
+      const sql = yield* SqlClient.SqlClient;
+      const customerCode = yield* fixtures.customer();
+      const die = zz("D");
+      const plate = zz("P");
+      // Two approved specs sharing one die; the first is printed.
+      const first = yield* fixtures.spec(customerCode);
+      const second = yield* fixtures.spec(customerCode);
+      yield* sql`
+        UPDATE spec_versions SET die_cut = true, die_ref = ${die}
+        WHERE id IN (${first.specVersionId}, ${second.specVersionId})
+      `;
+      yield* sql`
+        UPDATE spec_versions SET printed = true, print_ref = ${plate}
+        WHERE id = ${first.specVersionId}
+      `;
+      const before = yield* rpc.getSpec({ specNo: first.specNo });
+      expect([before.dieLocation, before.plateLocation]).toEqual([null, null]);
+
+      const saved = yield* rpc.setToolLocation({
+        kind: "die",
+        ref: ` ${die} `,
+        location: " B-12 ",
+      });
+      expect(saved).toMatchObject({ kind: "die", ref: die, location: "B-12" });
+      yield* rpc.setToolLocation({ kind: "plate", ref: plate, location: "Cabinet 3" });
+      const both = yield* rpc.getSpec({ specNo: first.specNo });
+      expect([both.status, both.dieLocation, both.plateLocation]).toEqual([
+        "approved",
+        "B-12",
+        "Cabinet 3",
+      ]);
+      expect((yield* rpc.getSpec({ specNo: second.specNo })).dieLocation).toBe("B-12");
+
+      // Moving the die is one change; an empty location forgets it.
+      yield* rpc.setToolLocation({ kind: "die", ref: die, location: "C-1" });
+      expect((yield* rpc.getSpec({ specNo: second.specNo })).dieLocation).toBe("C-1");
+      const cleared = yield* rpc.setToolLocation({ kind: "die", ref: die, location: "" });
+      expect(cleared.location).toBeNull();
+      expect((yield* rpc.getSpec({ specNo: second.specNo })).dieLocation).toBeNull();
+      // A die and a plate with the same reference are different tools.
+      expect((yield* rpc.getSpec({ specNo: first.specNo })).plateLocation).toBe("Cabinet 3");
+    }),
+  );
+
   it.effect("tracks sample requests and replies", () =>
     Effect.gen(function* () {
       const rpc = yield* client;
@@ -745,6 +864,16 @@ layer(testLayer(SpecHandlers))("spec RPCs", (it) => {
       expect(pending.map((s) => s.id)).toEqual([second.id]);
       const all = yield* rpc.listSpecSamples({ customerCode });
       expect(all).toHaveLength(2);
+
+      // Who asked and who replied are the customer's people: not for the shop floor.
+      const floor = yield* rpc
+        .listSpecSamples({ specNo: spec.specNo, status: "approved" })
+        .pipe(asRoles(["shopfloor"]));
+      expect(floor[0]).toMatchObject({ id: first.id, requestedBy: "", repliedBy: "" });
+      const office = yield* rpc
+        .listSpecSamples({ specNo: spec.specNo, status: "approved" })
+        .pipe(asRoles(["readonly"]));
+      expect(office[0]).toMatchObject({ requestedBy: "Sales", repliedBy: "Customer" });
     }),
   );
 

@@ -3,6 +3,7 @@ import * as RpcGroup from "effect/rpc/RpcGroup";
 import * as Schema from "effect/Schema";
 import { Authentication } from "./Auth.ts";
 import { AlreadyExists, IsoDate, NotFound, RowId, Sixteenths, ValidationFailed } from "./Common.ts";
+import { ItemNo } from "./ItemNumber.ts";
 import { toolingConditions } from "./literals.ts";
 
 /**
@@ -57,7 +58,7 @@ export class Tooling extends Schema.Class<Tooling>("Tooling")({
   conditionNote: Schema.String,
   retiredOn: Schema.NullOr(IsoDate),
   /** Specs whose current version names this tool (`dieRef` or `printRef`), newest first. */
-  specNos: Schema.Array(Schema.Int),
+  specNos: Schema.Array(ItemNo),
 }) {}
 
 const ToolingPatchFields = {

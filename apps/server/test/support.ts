@@ -210,7 +210,8 @@ export const fixtures = {
     Effect.gen(function* () {
       const sql = yield* SqlClient.SqlClient;
       const specId = yield* firstId(sql`
-        INSERT INTO specs (spec_no, customer_code) VALUES (next_number('spec'), ${customerCode})
+        INSERT INTO specs (item_no, customer_code)
+        VALUES ('ZZS' || (1000 + nextval(pg_get_serial_sequence('specs', 'id'))), ${customerCode})
         RETURNING id
       `);
       const specVersionId = yield* firstId(sql`
@@ -235,19 +236,18 @@ export const fixtures = {
         seq += 10;
       }
       const rows = yield* sql<{
-        specNo: number;
-      }>`SELECT spec_no AS "specNo" FROM specs WHERE id = ${specId}`.pipe(Effect.orDie);
+        specNo: string;
+      }>`SELECT item_no AS "specNo" FROM specs WHERE id = ${specId}`.pipe(Effect.orDie);
       return { specId, specVersionId, specNo: rows[0]!.specNo };
     }),
 
-  /** A finished part for a spec version ("<spec_no>.001"). */
+  /** A finished part for a spec version ("ZZS1001", or "ZZS1001.1" for version 2). */
   finishedPart: (specVersionId: number, customerCode: string) =>
     Effect.gen(function* () {
       const sql = yield* SqlClient.SqlClient;
       return yield* firstId(sql`
         INSERT INTO parts (part_no, kind, description, spec_version_id, customer_code)
-        SELECT s.spec_no::text || '.' || lpad(v.version_no::text, 3, '0'), 'finished',
-               v.description, v.id, ${customerCode}
+        SELECT item_number(s.item_no, v.version_no), 'finished', v.description, v.id, ${customerCode}
         FROM spec_versions v JOIN specs s ON s.id = v.spec_id WHERE v.id = ${specVersionId}
         RETURNING id
       `);

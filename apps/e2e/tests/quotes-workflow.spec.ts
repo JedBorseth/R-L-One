@@ -106,9 +106,9 @@ test("converting a quote wins it and makes a spec and a sales order", async ({ p
   await dialog.getByRole("button", { name: "Create spec and order" }).click();
   await expect(dialog).toHaveCount(0);
 
-  const banner = page.getByText(/^Converted to spec \d+ with order \d+\.$/);
+  const banner = page.getByText(/^Converted to spec [A-Z]{2,5}\d+ with order \d+\.$/);
   await expect(banner).toBeVisible();
-  const match = /spec (\d+) with order (\d+)/.exec((await banner.textContent()) ?? "");
+  const match = /spec ([A-Z]{2,5}\d+) with order (\d+)/.exec((await banner.textContent()) ?? "");
   const specNo = match?.[1] ?? "";
   const orderNo = match?.[2] ?? "";
   expect(specNo).not.toBe("");
@@ -163,7 +163,7 @@ test("converting a prospect's quote converts the prospect before its first order
   await account.getByRole("button", { name: "Convert", exact: true }).click();
   await expect(account).toHaveCount(0);
   await dialog.getByRole("button", { name: "Create spec and order" }).click();
-  await expect(page.getByText(/^Converted to spec \d+ with order \d+\.$/)).toBeVisible();
+  await expect(page.getByText(/^Converted to spec [A-Z]{2,5}\d+ with order \d+\.$/)).toBeVisible();
 });
 
 test("the customer's copy shows prices, never costs or margins", async ({ page, request }) => {

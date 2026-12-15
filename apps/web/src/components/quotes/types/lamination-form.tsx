@@ -63,7 +63,7 @@ function PieceSection({
   const p = inputs[which];
   const setPiece = (patch: Partial<LaminationPiece>) =>
     onChange({ ...inputs, [which]: { ...p, ...patch } });
-  const dims = laminationPieceDims(inputs, ctx)[which];
+  const dims = laminationPieceDims(inputs)[which];
   const blank = summary(result, `${title} blank`);
   const first = firstColumn(result.columns);
   const msf = first?.values[`${which}Msf`];
@@ -77,7 +77,7 @@ function PieceSection({
   const toggleAuto = (auto: boolean) => {
     if (auto) return setPiece({ auto: true });
     // Start the typed size from the size it was using.
-    const was = laminationPieceDims({ ...inputs, [which]: { ...p, auto: true } }, ctx)[which];
+    const was = laminationPieceDims({ ...inputs, [which]: { ...p, auto: true } })[which];
     setPiece({
       auto: false,
       L: n(p.L) > 0 ? p.L : r3(was.L),
@@ -88,17 +88,19 @@ function PieceSection({
   return (
     <QuoteSection
       title={title}
-      hint={which === "outer" ? "fits over the inner by default" : "made to the box inside"}
+      hint={which === "outer" ? "made to the box inside" : "a sleeve, the same size as the outer"}
     >
       <div className="flex flex-wrap items-end gap-3">
-        <QField label="Style">
-          <Segmented
-            label={`${title} style`}
-            value={p.flaps}
-            options={LAMINATION_FLAPS}
-            onChange={(flaps) => setPiece({ flaps })}
-          />
-        </QField>
+        {which === "outer" && (
+          <QField label="Style">
+            <Segmented
+              label={`${title} style`}
+              value={p.flaps}
+              options={LAMINATION_FLAPS}
+              onChange={(flaps) => setPiece({ flaps })}
+            />
+          </QField>
+        )}
         <QField label="Machine">
           <Segmented
             label={`${title} machine`}
@@ -110,10 +112,12 @@ function PieceSection({
       </div>
 
       <div className="space-y-2">
-        <CheckChip checked={p.auto} onChange={toggleAuto}>
-          {which === "outer" ? "Fit over the inner piece" : "Same as the box inside"}
-        </CheckChip>
-        {!p.auto && (
+        {which === "outer" && (
+          <CheckChip checked={p.auto} onChange={toggleAuto}>
+            Same as the box inside
+          </CheckChip>
+        )}
+        {which === "outer" && !p.auto && (
           <FieldGrid cols={3}>
             <InchInput label="Inside length" value={n(p.L)} onChange={(L) => setPiece({ L })} />
             <InchInput label="Inside width" value={n(p.W)} onChange={(W) => setPiece({ W })} />
@@ -127,7 +131,7 @@ function PieceSection({
         )}
         <LiveLine>
           Inside <b>{[dims.L, dims.W, dims.D].map(frac).join(" × ")}</b>
-          {which === "outer" && p.auto ? " (inner outside size)" : ""}
+          {which === "inner" ? " (the outer's size, glue tab and scores)" : ""}
           {blank && (
             <>
               <br />
@@ -148,12 +152,14 @@ function PieceSection({
       />
 
       <FieldGrid cols={3}>
-        <InchInput
-          label="Glue tab"
-          value={p.glueTab}
-          onChange={(glueTab) => setPiece({ glueTab })}
-          hint="Standard 1 5/8"
-        />
+        {which === "outer" && (
+          <InchInput
+            label="Glue tab"
+            value={p.glueTab}
+            onChange={(glueTab) => setPiece({ glueTab })}
+            hint="Standard 1 5/8"
+          />
+        )}
         <NumberInput
           label="Your $/MSF"
           prefix="$"
@@ -220,8 +226,9 @@ export function LaminationForm(props: Props) {
           <InchInput label="Inside depth" value={inputs.D} onChange={(v) => set({ D: v })} />
         </FieldGrid>
         <QuoteHint>
-          The finished box inside. The inner piece is made to it and the outer fits over the inner;
-          each piece has its own board.
+          The finished box inside. The outer is made to it and the inner is a sleeve the same size,
+          glued flat to the back of the outer and scored where its panels are; each piece has its
+          own board.
         </QuoteHint>
       </QuoteSection>
 

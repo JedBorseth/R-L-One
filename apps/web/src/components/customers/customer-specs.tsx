@@ -11,7 +11,7 @@ import { specsKey } from "@/rpc/specs";
 import { RlOneClient } from "@/rpc-client";
 
 const specColumns: ReadonlyArray<Column<SpecSummary>> = [
-  { header: "Spec", cell: (s) => <SpecLink specNo={s.specNo} /> },
+  { header: "Spec", cell: (s) => <SpecLink specNo={s.specNo} versionNo={s.versionNo} /> },
   { header: "Customer ref", cell: (s) => text(s.customerRef) },
   { header: "Description", cell: (s) => text(s.description) },
   { header: "Style", cell: (s) => text(s.styleNo) },

@@ -83,7 +83,10 @@ const jpegName = (name: string) => `${name.replace(/\.[^.]+$/, "")}.jpg`;
 
 export function ProofOfDeliveryPanel({ despatch: d }: { readonly despatch: DespatchDetail }) {
   const upload = useAtomSet(uploadProofOfDeliveryAtom, { mode: "promiseExit" });
-  const canUpload = useAccess().canCall("uploadProofOfDelivery");
+  const access = useAccess();
+  const canUpload = access.canCall("uploadProofOfDelivery");
+  // The signed scan shows the consignee's address: the server sends it only with contacts.view.
+  const canView = access.can("contacts.view");
   const input = useRef<HTMLInputElement>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -165,7 +168,7 @@ export function ProofOfDeliveryPanel({ despatch: d }: { readonly despatch: Despa
         </div>
       )}
       <div className="flex flex-wrap gap-2">
-        {proof && (
+        {proof && canView && (
           <Button type="button" variant="outline" size="sm" onClick={() => setViewing(true)}>
             <EyeIcon />
             View proof of delivery
@@ -192,7 +195,9 @@ export function ProofOfDeliveryPanel({ despatch: d }: { readonly despatch: Despa
           {error}
         </p>
       )}
-      {proof && <ProofViewer despatchNo={d.despatchNo} open={viewing} onOpenChange={setViewing} />}
+      {proof && canView && (
+        <ProofViewer despatchNo={d.despatchNo} open={viewing} onOpenChange={setViewing} />
+      )}
     </div>
   );
 }
