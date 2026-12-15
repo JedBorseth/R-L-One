@@ -37,6 +37,7 @@ import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 import { References } from "../shared/index.ts";
+import { replaceBands } from "./priceHistory.ts";
 import { RouteOps } from "./RouteOps.ts";
 import { decodeRows, toColumns } from "./sqlSupport.ts";
 
@@ -731,21 +732,12 @@ export class EstimatingRepo extends Context.Service<
               `);
             const id = row!.id;
             if (bands) {
-              yield* sql`
-                  DELETE FROM supplier_material_price_bands WHERE supplier_material_id = ${id}
-                `.pipe(Effect.orDie);
-              const rows: Array<Record<string, unknown>> = bands.map((band, i) => ({
-                supplier_material_id: id,
-                band_no: i + 1,
-                from_ft2: band.fromFt2,
-                to_ft2: band.toFt2,
-                price_per_msf: band.pricePerMsf,
-              }));
-              if (Arr.isReadonlyArrayNonEmpty(rows)) {
-                yield* sql`INSERT INTO supplier_material_price_bands ${sql.insert(rows)}`.pipe(
-                  Effect.orDie,
-                );
-              }
+              // Keeps the old and new bands in the price history when they change.
+              yield* replaceBands(sql, {
+                supplierMaterialId: id,
+                bands,
+                reason: input.reason ?? "",
+              });
             }
             return id;
           }),

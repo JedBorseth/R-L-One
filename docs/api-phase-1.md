@@ -445,6 +445,20 @@ against the board price books and quoting rates. [quoting.md](quoting.md) has th
 | `priceIncreaseImpact`, `applyPriceIncrease`, `undoPriceIncrease` | Check, approve (apply) and undo an increase; a customer increase takes effect on its effective date. |
 | `priceIncreaseLetters` | The letter to each customer an increase covers: the %, the date and their prices before and after. |
 
+### Bulk price changes and recosts: `PriceChangeRpcs`, `SpecDeletionRpcs`
+
+Old programs: `PCKs010`, `PCKs008`, the Recost actions of `PCKm007` and `WIPm002`, the price
+history `PCKm001` lacks, and `PCKs004`. Each records who ran it, when, why and the values it
+replaced ([orderline-departures.md](orderline-departures.md), "Bulk price changes and recosts").
+
+| RPC | Notes |
+| --- | --- |
+| `previewSupplierPriceChange`, `applySupplierPriceChange` | Move a supplier's purchase prices (its supplier materials' area price bands) by a % or an amount per MSF, optionally only grades matching a text or a flute, rounded as a supplier increase rounds: preview, then apply with a reason (`PCKs010`). |
+| `listSupplierPriceChanges`, `listSupplierPriceHistory` | Supplier price changes applied, and every replacement of a supplier material's bands (by hand or by a change) with its old and new bands (`PCKm001`). |
+| `previewSpecRecost`, `applySpecRecost` | Cost the latest version of every costed spec in scope (a machine on its route, a stock board, a customer) again on the quote engine from today's books, rates and FX: preview each break's cost and price before and after, then apply with a reason. Approved, live, dead and ordered versions are skipped (`PCKs008`, `PCKm007` Recost, `WIPm002` recostspecs). |
+| `listSpecRecosts`, `getSpecRecost` | Recosts applied, with every break's old and new cost and price. |
+| `previewSpecDeletion`, `deleteSpecs`, `listSpecDeletions` | Delete specs for good (`PCKs004`): refused while an order, job, purchase, stock, price list, converted quote, kit or price increase uses one; each deleted spec is kept in the deletion log with its rows and the reason. |
+
 ### Tooling register: `ToolingRpcs`
 
 Every cutting die (OrderlineBOX forme, `PCKe021`) and printing plate (stereo, `PCKe022`):
@@ -586,15 +600,16 @@ the functional specs, or depends on something Phase 1 lays down.
   the blank size, cost snapshot, markup and approved price that staff enter; the engine fills
   them later. Several of its inputs are unknown (minimum job value, uplift matrix, ink).
 - **System parameters** (`PCKs001`): the costing settings belong with the engine.
-- **Global price changes** (`PCKs005`, `PCKs021`, `PCKs010`, `PCKm004`, `PCKs008`, `PCKm011`)
-  and import costs (`PCKm009`, `PCKm010`).
+- **Import costs** (`PCKm009`, `PCKm010`) and `PCKs021`'s costing prices are not built: RL
+  One's costing has no separate costing price or import-cost adder to keep
+  ([orderline-departures.md](orderline-departures.md), "Bulk price changes and recosts"). The
+  global price changes are built (price increases, `PriceChangeRpcs`).
 - **Origination** (`PCKt001o`: tooling cost and charge per spec), spec cost history and
   price audit (`PCKt001c`), board special prices, partition calculator,
   supplier quote requests (`PCKt001dq`, `PCKp023`, `PCKp026`), bought-in components on specs
   (`PCKt001db`).
-- **Spec drafts** (suspend/resume of an unsaved working copy) and `PCKs004` bulk delete
-  (`PCKs020` archive by date and `PCKs022` move a spec to another customer were brought into
-  phase 1 by the owner's go-live answers).
+- **Spec drafts** (suspend/resume of an unsaved working copy). `PCKs004` bulk delete,
+  `PCKs020` archive by date and `PCKs022` move a spec to another customer are built.
 - **Automatic CRM task on quote** (T1 after 5 days): needs the parameters above.
 
 **Sales**

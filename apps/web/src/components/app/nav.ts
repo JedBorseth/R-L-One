@@ -34,8 +34,10 @@ import {
   PackageCheckIcon,
   PackageOpenIcon,
   PackageSearchIcon,
+  PercentIcon,
   ReceiptIcon,
   ReceiptTextIcon,
+  RefreshCwIcon,
   RouteIcon,
   RulerIcon,
   ScissorsIcon,
@@ -140,6 +142,13 @@ export const navSections: ReadonlyArray<NavSection> = [
         requires: "estimating.view",
         icon: ShapesIcon,
         keywords: ["dimensions"],
+      },
+      {
+        title: "Recost items",
+        to: "/specs/recost",
+        requires: "costs.view",
+        icon: RefreshCwIcon,
+        keywords: ["spec rate change", "recost specs", "exchange rate", "costing"],
       },
       { title: "Samples", to: "/samples", requires: "estimating.view", icon: FlaskConicalIcon },
       {
@@ -528,6 +537,13 @@ export const navSections: ReadonlyArray<NavSection> = [
         requires: "costs.view",
         icon: ReceiptIcon,
         keywords: ["price books", "supplier prices", "msf"],
+      },
+      {
+        title: "Supplier price changes",
+        to: "/setup/supplier-prices",
+        requires: "costs.view",
+        icon: PercentIcon,
+        keywords: ["global change", "purchase prices", "price history", "material prices"],
       },
       {
         title: "Quoting rates",

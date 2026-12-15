@@ -1807,6 +1807,63 @@ changes to the sales line's quantity carried to the PO line.
   costed at the PO price times the exchange rate held on the PO; a PO with no rate is costed
   unconverted. Whether RL Packaging buys in US dollars at all is still an open question.
 
+## Bulk price changes and recosts
+
+**OrderlineBOX** has a Special Routine per kind of bulk change: Supplier Prices - Global
+Change (`PCKs010`) moves bought-in product prices on specs by a %; Costing Material Prices -
+Global Change (`PCKs021`) sets each material's costing price to the dearest supplier's price
+per break; Spec Rate Change (`PCKs008`) writes a new exchange rate on the latest version of
+every spec; Material and Pallet Import Costs (`PCKm009`, `PCKm010`) hold transport cost
+adders; Stock Board Prices (`PCKm007`) and Machines (`WIPm002`) can recost every spec using
+a board or machine; Delete Specifications (`PCKs004`) deletes one spec. None keeps the old
+values.
+
+**RL One** works on what its pricing reads (docs/quoting.md):
+
+- *Supplier price changes* (`PCKs010`) move a supplier's purchase prices, its supplier
+  materials' area bands (what board purchase orders price from), by a % or an amount per MSF,
+  over the grades matching a text or a flute, rounded none, nearest, up or down, previewed
+  first and applied with a reason. RL One's specs carry no bought-in supplier price, so there
+  is nothing on a spec to move, and supplier material prices do not cost specs (the price
+  books do), so "Recalc Sell Price", "Raise Spec Version" and "Set as Unapproved" have no
+  counterpart. Every replacement of a supplier material's bands, by hand or by a change,
+  keeps its old and new bands with who, when and why (`PCKm001` keeps none).
+- *Costing prices* (`PCKs021`) are not built. RL One has no costing price apart from the
+  suppliers': quotes and specs cost from the chosen supplier's price book, or the cheapest
+  one that makes the board (Auto). A whole book is raised by a supplier increase (`PCKs005`).
+- *Spec rate change* (`PCKs008`). RL One has one quoting FX (Quoting rates), not a rate per
+  spec. Changing it, a price book or a quoting rate and then **recosting** does what Spec Rate
+  Change does: the latest version of each costed spec is costed again on the quote engine
+  with its saved inputs, at today's books, rates and FX, without a new version. A recost can
+  cover every costed spec, a customer's, those whose route runs on a machine (Recost specs on
+  the machine screen, `WIPm002`'s `recostspecs`) or those made from a stock board (Recost
+  specs on the board's page, `PCKm007`'s Recost). It previews each break's cost and price
+  before and after, and keeps them with who, when and why.
+- *What a recost touches.* Only a version that can still change: pending or unapproved, never
+  ordered, as `costSpec`. Approved and live versions keep their prices, which follow customer
+  price increases (go-live questionnaire Q1, "Spec versions are frozen" above). A pinned break
+  price stays.
+- *Stock board sheet prices and machine rates* are what RL One values stock at and plans
+  with; specs are costed from the price books and the quoting rates' machine rows, as rl-erp
+  does. So changing a sheet price or a machine's rates on Setup › Machines changes no spec's
+  cost by itself: the Recost action there recosts the specs that use the board or machine
+  from the books and quoting rates.
+- *Import costs* (`PCKm009`, `PCKm010`) are not built. The price books are the suppliers'
+  delivered prices (a book can carry its own freight adder or surcharge), freight to the
+  customer is quoted from pallets and trucks, and rl-erp has no import-cost adder to carry
+  across. A supplier material's transport cost stays on file for reference.
+- *Deleting specs* (`PCKs004`) takes many at once and refuses any spec still in use: an order,
+  job, purchase, stock or price list on any version, a quote converted to it, a kit using it
+  as a component, or a price increase that changed its prices. A deleted spec is kept in the
+  deletion log with every version's rows, who deleted it, when and why. Archiving
+  ("Spec clean-up" above) stays the usual way to retire a spec.
+
+Why: a second store of prices would drift from the price books the quotes use; the owner
+wants pricing to follow rl-erp's data (2026-12-15). Recosting a won price would undo the
+customer increases it carries. A record of every bulk change answers "what did this cost
+before". Migration `20270101050000_price_changes_and_recosts.sql`; `SpecRecostRepo`,
+`SupplierPriceChangeRepo`, `SpecDeletionRepo`.
+
 ## Looked at and kept
 
 - **Despatch note number = invoice number.** One number for both is unusual, but accounting

@@ -1,7 +1,7 @@
 import { useAtomSet, useAtomValue } from "@effect/atom-react";
 import { type Machine, MachineCapability } from "@rl-one/domain";
 import { frac, parseInches } from "@rl-one/domain/quoting";
-import { Link } from "@tanstack/react-router";
+import { Link, useNavigate } from "@tanstack/react-router";
 import * as Exit from "effect/Exit";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Schema from "effect/Schema";
@@ -374,7 +374,10 @@ function MachineFormBody({
   const operations = AsyncResult.getOrElse(useAtomValue(operationCodesAtom), () => []);
   const costCentres = AsyncResult.getOrElse(useAtomValue(costCentreCodesAtom), () => []);
   const machines = AsyncResult.getOrElse(useAtomValue(allMachinesAtom), () => []);
-  const seeCosts = useAccess().can("costs.view");
+  const access = useAccess();
+  const seeCosts = access.can("costs.view");
+  const canRecost = access.canCall("previewSpecRecost");
+  const navigate = useNavigate();
 
   const form = useAppForm({
     defaultValues: initial,
@@ -386,7 +389,19 @@ function MachineFormBody({
         ? await create({ payload, reactivityKeys: [machinesKey] })
         : await update({ payload, reactivityKeys: [machinesKey] });
       if (Exit.isSuccess(exit)) {
-        toast.success(isNew ? `Machine ${value.code} added` : `Machine ${value.code} saved`);
+        toast.success(isNew ? `Machine ${value.code} added` : `Machine ${value.code} saved`, {
+          // Specs are costed from the quoting rates, so a save changes no item's cost: offer
+          // to recost the items that run on it (OrderlineBOX's "recost spec process cost").
+          ...(!isNew && canRecost
+            ? {
+                action: {
+                  label: "Recost items",
+                  onClick: () =>
+                    void navigate({ to: "/specs/recost", search: { machine: value.code } }),
+                },
+              }
+            : {}),
+        });
         if (!isNew && value.applyStandards) {
           const applied = await apply({
             payload: { code: value.code },

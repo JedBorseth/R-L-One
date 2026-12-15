@@ -484,6 +484,13 @@ OrderlineBOX costs every spec from its style formula, board price bands and rout
   price, except a pinned price, which stays (its markup follows the new cost); a break's minimum
   order value stays. The inputs are kept (`spec_costings`), reopen next time, and travel with a
   new version or a copy.
+- **Recosting many** (`previewSpecRecost`, `applySpecRecost`, Sales › Recost items). After a
+  price book, quoting rate or the FX changes, the latest version of every costed spec in scope
+  (all, a customer's, those whose route runs on a machine, those made from a stock board) is
+  costed again with its saved inputs, as `costSpec` does; the preview shows each break's cost
+  and price before and after, and the recost keeps them with who, when and why. Approved,
+  live, dead and ordered versions are left alone (docs/orderline-departures.md, "Bulk price
+  changes and recosts").
 - **New specs.** `createSpec` with a style and no blank gets the blank and scores from the same
   engine (`fillNew`), its glue flap from the flute when the style has a glue tab, and the style's
   route rows whose conditions its design meets: join, print colours, component, stock board, die

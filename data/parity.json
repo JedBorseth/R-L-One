@@ -49,18 +49,19 @@
         "updateMaterial",
         "listSupplierMaterials",
         "upsertSupplierMaterial",
-        "deleteSupplierMaterial"
+        "deleteSupplierMaterial",
+        "listSupplierPriceHistory"
       ],
       "screens": [
         "apps/web/src/routes/_staff/setup/materials.tsx",
-        "apps/web/src/routes/_staff/suppliers/$code.tsx"
+        "apps/web/src/routes/_staff/suppliers/$code.tsx",
+        "apps/web/src/routes/_staff/setup/supplier-prices.tsx"
       ],
       "e2e": [
-        "apps/e2e/tests/materials.spec.ts"
+        "apps/e2e/tests/materials.spec.ts",
+        "apps/e2e/tests/price-changes.spec.ts"
       ],
-      "gaps": [
-        "Replacing a supplier material's price bands keeps no history of old and new prices (left for later)."
-      ]
+      "notes": "Every replacement of a supplier material's price bands, by hand or by a supplier price change (PCKs010), keeps its old and new bands with who, when and why (Setup › Supplier price changes, Price history)."
     },
     "PCKm011": {
       "area": "estimating",
@@ -86,20 +87,22 @@
         "listParts",
         "getPart",
         "createPart",
-        "updatePart"
+        "updatePart",
+        "previewSpecRecost",
+        "applySpecRecost"
       ],
       "screens": [
         "apps/web/src/routes/_staff/stock/index.tsx",
-        "apps/web/src/routes/_staff/stock/$partId.tsx"
-      ],
-      "gaps": [
-        "Changing a stock board's sheet price does not recost the material cost of the specs that use that board (`Recost`)."
+        "apps/web/src/routes/_staff/stock/$partId.tsx",
+        "apps/web/src/routes/_staff/specs/recost.tsx"
       ],
       "e2e": [
         "apps/e2e/tests/stock.spec.ts",
         "apps/e2e/tests/stock-actions.spec.ts",
-        "apps/e2e/tests/chipboard-rolls.spec.ts"
-      ]
+        "apps/e2e/tests/chipboard-rolls.spec.ts",
+        "apps/e2e/tests/price-changes.spec.ts"
+      ],
+      "notes": "Recost: a board's page links to Recost items for the items made from it. Specs are costed from the price books, as rl-erp does, so a sheet price change alone changes no spec's cost (docs/orderline-departures.md, \"Bulk price changes and recosts\")."
     },
     "PCKm013": {
       "area": "purchasing",
@@ -400,22 +403,25 @@
         "getMachine",
         "createMachine",
         "updateMachine",
-        "applyMachineStandards"
+        "applyMachineStandards",
+        "previewSpecRecost",
+        "applySpecRecost"
       ],
       "screens": [
-        "apps/web/src/routes/_staff/setup/machines.tsx"
+        "apps/web/src/routes/_staff/setup/machines.tsx",
+        "apps/web/src/routes/_staff/specs/recost.tsx"
       ],
       "e2e": [
         "apps/e2e/tests/machines.spec.ts",
-        "apps/e2e/tests/machine-limits.spec.ts"
+        "apps/e2e/tests/machine-limits.spec.ts",
+        "apps/e2e/tests/price-changes.spec.ts"
       ],
       "gaps": [
         "Alternate machines are worked out (active machines on the same planning resource or with the same operation code that the job fits), not kept as a list of up to 5 per machine with board widths (WIPm002a).",
         "The non-die-cut trims (`deckletrim`, `choptrim`) are stored but do not change the sheet a job needs on the machine.",
-        "Tooling limits `maxtools`, `maxknives` and `maxrevtools` are stored but not checked: specs do not count the tools, knives or reverse tools a job needs.",
-        "Saving a machine cannot recost the specs that use it (`recostspecs`)."
+        "Tooling limits `maxtools`, `maxknives` and `maxrevtools` are stored but not checked: specs do not count the tools, knives or reverse tools a job needs."
       ],
-      "notes": "Sheet width and length limits (go-live questionnaire P13, 2026-12-14), panel and chop limits, the largest order quantity and the least board per order drive the job route's tolerance warning and the add and change-machine check, with the machines the job fits; the planning board still checks the sheet only. Extra crew above a sheet size is added when a step takes the machine's standards (adding or moving a step, applyMachineStandards). Working hours come from the working week and calendar (WIPm016), not the machine's hours per day or start of day."
+      "notes": "Sheet width and length limits (go-live questionnaire P13, 2026-12-14), panel and chop limits, the largest order quantity and the least board per order drive the job route's tolerance warning and the add and change-machine check, with the machines the job fits; the planning board still checks the sheet only. Extra crew above a sheet size is added when a step takes the machine's standards (adding or moving a step, applyMachineStandards). Working hours come from the working week and calendar (WIPm016), not the machine's hours per day or start of day. Recost spec process cost: each machine's row and its save offer Recost items for the items whose route runs on it, costed again from the quoting rates' machine rows; the rates on Setup › Machines are not what costing reads (docs/orderline-departures.md, \"Bulk price changes and recosts\")."
     },
     "WIPm003": {
       "area": "production",
@@ -2701,28 +2707,52 @@
     },
     "PCKs021": {
       "area": "estimating",
-      "plan": "later",
-      "why": "Global price changes and import costs are left for later (docs/api-phase-1.md, Estimating)."
+      "plan": "wont-build",
+      "why": "RL One has no costing price apart from the suppliers': quotes and specs cost from the chosen supplier's price book or the cheapest (Auto), so there is no dearest-supplier costing price to recalculate; whole books are raised by a supplier increase (PCKs005). docs/orderline-departures.md, \"Bulk price changes and recosts\"."
     },
     "PCKs010": {
       "area": "estimating",
-      "plan": "later",
-      "why": "Global price changes and import costs are left for later (docs/api-phase-1.md, Estimating)."
+      "plan": "phase-1",
+      "rpcs": [
+        "previewSupplierPriceChange",
+        "applySupplierPriceChange",
+        "listSupplierPriceChanges",
+        "listSupplierPriceHistory"
+      ],
+      "screens": [
+        "apps/web/src/routes/_staff/setup/supplier-prices.tsx"
+      ],
+      "e2e": [
+        "apps/e2e/tests/price-changes.spec.ts"
+      ],
+      "notes": "Built on the user's word (2026-12-15: the programs left for later are built now). Changes a supplier's purchase prices (its supplier materials' area bands) by a % or an amount per MSF over the grades matching a text or a flute, with rounding, previewed first and kept with each material's old and new bands. RL One's specs carry no bought-in supplier price, and supplier material prices do not cost specs, so Recalc Sell Price, Raise Spec Version and Set as Unapproved have no counterpart (docs/orderline-departures.md, \"Bulk price changes and recosts\")."
     },
     "PCKm009": {
       "area": "estimating",
-      "plan": "later",
-      "why": "Global price changes and import costs are left for later (docs/api-phase-1.md, Estimating)."
+      "plan": "wont-build",
+      "why": "Import (transport) costs have no place in RL One's pricing: the price books are the suppliers' delivered prices (a book can carry its own freight adder) and rl-erp has no import-cost adder. docs/orderline-departures.md, \"Bulk price changes and recosts\"."
     },
     "PCKm010": {
       "area": "estimating",
-      "plan": "later",
-      "why": "Global price changes and import costs are left for later (docs/api-phase-1.md, Estimating)."
+      "plan": "wont-build",
+      "why": "Pallet and material import costs have no place in RL One's pricing: the price books are the suppliers' delivered prices, freight to the customer is quoted from pallets and trucks, and rl-erp has no import-cost adder. docs/orderline-departures.md, \"Bulk price changes and recosts\"."
     },
     "PCKs008": {
       "area": "estimating",
-      "plan": "later",
-      "why": "Global price changes and import costs are left for later (docs/api-phase-1.md, Estimating)."
+      "plan": "phase-1",
+      "rpcs": [
+        "previewSpecRecost",
+        "applySpecRecost",
+        "listSpecRecosts",
+        "getSpecRecost"
+      ],
+      "screens": [
+        "apps/web/src/routes/_staff/specs/recost.tsx"
+      ],
+      "e2e": [
+        "apps/e2e/tests/price-changes.spec.ts"
+      ],
+      "notes": "Built on the user's word (2026-12-15). RL One keeps one quoting FX, not a rate per spec: after changing it (or a price book or quoting rate), Recost items costs the latest version of each costed spec again on the quote engine without a new version, previewing each break's cost and price before and after and keeping them with who, when and why. Approved, live, dead and ordered versions keep their prices (go-live questionnaire Q1; docs/orderline-departures.md, \"Bulk price changes and recosts\")."
     },
     "PCKm004": {
       "area": "estimating",
@@ -2748,8 +2778,19 @@
     },
     "PCKs004": {
       "area": "estimating",
-      "plan": "later",
-      "why": "Bulk spec housekeeping is left for later (docs/api-phase-1.md, Estimating)."
+      "plan": "phase-1",
+      "rpcs": [
+        "previewSpecDeletion",
+        "deleteSpecs",
+        "listSpecDeletions"
+      ],
+      "screens": [
+        "apps/web/src/routes/_staff/specs/index.tsx"
+      ],
+      "e2e": [
+        "apps/e2e/tests/price-changes.spec.ts"
+      ],
+      "notes": "Built on the user's word (2026-12-15). Deletes many specs at once (Items › Delete items), refusing any an order, job, purchase, stock, price list, converted quote, kit or price increase uses; each deleted spec is kept in the deletion log with its rows, who, when and why (docs/orderline-departures.md, \"Bulk price changes and recosts\")."
     },
     "PCKs003": {
       "area": "purchasing",

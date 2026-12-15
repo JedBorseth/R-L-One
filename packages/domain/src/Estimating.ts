@@ -392,6 +392,8 @@ export const UpsertSupplierMaterialInput = Schema.Struct({
   transportCost: Schema.optionalKey(NonNegative),
   contractPrices: Schema.optionalKey(Schema.Boolean),
   active: Schema.optionalKey(Schema.Boolean),
+  /** Kept with the old and new bands in the price history when the bands change. */
+  reason: Schema.optionalKey(Schema.String.pipe(Schema.check(Schema.isMaxLength(500)))),
   /** Replaces every band when given: ascending, not overlapping, at most 10. */
   bands: Schema.optionalKey(
     Schema.Array(

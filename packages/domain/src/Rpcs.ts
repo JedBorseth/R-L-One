@@ -12,6 +12,7 @@ import { KitRpcs } from "./Kit.ts";
 import { OrderEntryRpcs } from "./OrderEntry.ts";
 import { OrderReportRpcs } from "./OrderReport.ts";
 import { OutworkRpcs } from "./Outwork.ts";
+import { PriceChangeRpcs, SpecDeletionRpcs } from "./PriceChange.ts";
 import { ProductionRpcs } from "./Production.ts";
 import { ProductionPlanRpcs } from "./ProductionPlan.ts";
 import { ProductionReportRpcs } from "./ProductionReport.ts";
@@ -76,4 +77,6 @@ export const RlOneRpcs = ReferenceRpcs.merge(
   DeliveryScheduleRpcs,
   DriverRpcs,
   SpecCostingRpcs,
+  PriceChangeRpcs,
+  SpecDeletionRpcs,
 );

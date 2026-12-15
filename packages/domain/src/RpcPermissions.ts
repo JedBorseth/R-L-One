@@ -457,6 +457,21 @@ export const RPC_PERMISSIONS: { readonly [Name in RpcName]: RpcPermission } = {
   // As `createPurchaseOrder`.
   raiseBoughtInPurchaseOrders: "purchasing.edit",
 
+  // Bulk price changes and recosts (PriceChange.ts). Previews and history show costs;
+  // recosting changes selling prices; supplier prices are purchasing master data.
+  previewSpecRecost: "costs.view",
+  applySpecRecost: "prices.edit",
+  listSpecRecosts: "costs.view",
+  getSpecRecost: "costs.view",
+  previewSupplierPriceChange: "costs.view",
+  applySupplierPriceChange: "setup.edit",
+  listSupplierPriceChanges: "costs.view",
+  listSupplierPriceHistory: "costs.view",
+  // Deleting specs for good (PCKs004): the check is the first step of deleting.
+  previewSpecDeletion: "estimating.edit",
+  deleteSpecs: "estimating.edit",
+  listSpecDeletions: "estimating.view",
+
   // Users and roles
   listStaffMembers: "users.manage",
   // Names and work emails only, suggested in every field that asks for a colleague.

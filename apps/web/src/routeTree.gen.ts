@@ -87,11 +87,13 @@ import { Route as StaffSetupMachinesRouteImport } from './routes/_staff/setup/ma
 import { Route as StaffSetupMaterialsRouteImport } from './routes/_staff/setup/materials'
 import { Route as StaffSetupQuotingRatesRouteImport } from './routes/_staff/setup/quoting-rates'
 import { Route as StaffSetupSequencesRouteImport } from './routes/_staff/setup/sequences'
+import { Route as StaffSetupSupplierPricesRouteImport } from './routes/_staff/setup/supplier-prices'
 import { Route as StaffSetupTransportRouteImport } from './routes/_staff/setup/transport'
 import { Route as StaffSetupUsersRouteImport } from './routes/_staff/setup/users'
 import { Route as StaffSpecsIndexRouteImport } from './routes/_staff/specs/index'
 import { Route as StaffSpecsSpecNoRouteImport } from './routes/_staff/specs/$specNo'
 import { Route as StaffSpecsBySizeRouteImport } from './routes/_staff/specs/by-size'
+import { Route as StaffSpecsRecostRouteImport } from './routes/_staff/specs/recost'
 import { Route as StaffStockIndexRouteImport } from './routes/_staff/stock/index'
 import { Route as StaffStockPartIdRouteImport } from './routes/_staff/stock/$partId'
 import { Route as StaffStockLocationsRouteImport } from './routes/_staff/stock/locations'
@@ -530,6 +532,12 @@ const StaffSetupSequencesRoute = StaffSetupSequencesRouteImport.update({
   path: '/setup/sequences',
   getParentRoute: () => StaffRoute,
 } as any)
+const StaffSetupSupplierPricesRoute =
+  StaffSetupSupplierPricesRouteImport.update({
+    id: '/setup/supplier-prices',
+    path: '/setup/supplier-prices',
+    getParentRoute: () => StaffRoute,
+  } as any)
 const StaffSetupTransportRoute = StaffSetupTransportRouteImport.update({
   id: '/setup/transport',
   path: '/setup/transport',
@@ -553,6 +561,11 @@ const StaffSpecsSpecNoRoute = StaffSpecsSpecNoRouteImport.update({
 const StaffSpecsBySizeRoute = StaffSpecsBySizeRouteImport.update({
   id: '/specs/by-size',
   path: '/specs/by-size',
+  getParentRoute: () => StaffRoute,
+} as any)
+const StaffSpecsRecostRoute = StaffSpecsRecostRouteImport.update({
+  id: '/specs/recost',
+  path: '/specs/recost',
   getParentRoute: () => StaffRoute,
 } as any)
 const StaffStockIndexRoute = StaffStockIndexRouteImport.update({
@@ -788,10 +801,12 @@ export interface FileRoutesByFullPath {
   '/setup/materials': typeof StaffSetupMaterialsRoute
   '/setup/quoting-rates': typeof StaffSetupQuotingRatesRoute
   '/setup/sequences': typeof StaffSetupSequencesRoute
+  '/setup/supplier-prices': typeof StaffSetupSupplierPricesRoute
   '/setup/transport': typeof StaffSetupTransportRoute
   '/setup/users': typeof StaffSetupUsersRoute
   '/specs/$specNo': typeof StaffSpecsSpecNoRoute
   '/specs/by-size': typeof StaffSpecsBySizeRoute
+  '/specs/recost': typeof StaffSpecsRecostRoute
   '/stock/$partId': typeof StaffStockPartIdRoute
   '/stock/locations': typeof StaffStockLocationsRoute
   '/stock/movements': typeof StaffStockMovementsRoute
@@ -903,10 +918,12 @@ export interface FileRoutesByTo {
   '/setup/materials': typeof StaffSetupMaterialsRoute
   '/setup/quoting-rates': typeof StaffSetupQuotingRatesRoute
   '/setup/sequences': typeof StaffSetupSequencesRoute
+  '/setup/supplier-prices': typeof StaffSetupSupplierPricesRoute
   '/setup/transport': typeof StaffSetupTransportRoute
   '/setup/users': typeof StaffSetupUsersRoute
   '/specs/$specNo': typeof StaffSpecsSpecNoRoute
   '/specs/by-size': typeof StaffSpecsBySizeRoute
+  '/specs/recost': typeof StaffSpecsRecostRoute
   '/stock/$partId': typeof StaffStockPartIdRoute
   '/stock/locations': typeof StaffStockLocationsRoute
   '/stock/movements': typeof StaffStockMovementsRoute
@@ -1020,10 +1037,12 @@ export interface FileRoutesById {
   '/_staff/setup/materials': typeof StaffSetupMaterialsRoute
   '/_staff/setup/quoting-rates': typeof StaffSetupQuotingRatesRoute
   '/_staff/setup/sequences': typeof StaffSetupSequencesRoute
+  '/_staff/setup/supplier-prices': typeof StaffSetupSupplierPricesRoute
   '/_staff/setup/transport': typeof StaffSetupTransportRoute
   '/_staff/setup/users': typeof StaffSetupUsersRoute
   '/_staff/specs/$specNo': typeof StaffSpecsSpecNoRoute
   '/_staff/specs/by-size': typeof StaffSpecsBySizeRoute
+  '/_staff/specs/recost': typeof StaffSpecsRecostRoute
   '/_staff/stock/$partId': typeof StaffStockPartIdRoute
   '/_staff/stock/locations': typeof StaffStockLocationsRoute
   '/_staff/stock/movements': typeof StaffStockMovementsRoute
@@ -1137,10 +1156,12 @@ export interface FileRouteTypes {
     | '/setup/materials'
     | '/setup/quoting-rates'
     | '/setup/sequences'
+    | '/setup/supplier-prices'
     | '/setup/transport'
     | '/setup/users'
     | '/specs/$specNo'
     | '/specs/by-size'
+    | '/specs/recost'
     | '/stock/$partId'
     | '/stock/locations'
     | '/stock/movements'
@@ -1252,10 +1273,12 @@ export interface FileRouteTypes {
     | '/setup/materials'
     | '/setup/quoting-rates'
     | '/setup/sequences'
+    | '/setup/supplier-prices'
     | '/setup/transport'
     | '/setup/users'
     | '/specs/$specNo'
     | '/specs/by-size'
+    | '/specs/recost'
     | '/stock/$partId'
     | '/stock/locations'
     | '/stock/movements'
@@ -1368,10 +1391,12 @@ export interface FileRouteTypes {
     | '/_staff/setup/materials'
     | '/_staff/setup/quoting-rates'
     | '/_staff/setup/sequences'
+    | '/_staff/setup/supplier-prices'
     | '/_staff/setup/transport'
     | '/_staff/setup/users'
     | '/_staff/specs/$specNo'
     | '/_staff/specs/by-size'
+    | '/_staff/specs/recost'
     | '/_staff/stock/$partId'
     | '/_staff/stock/locations'
     | '/_staff/stock/movements'
@@ -1975,6 +2000,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof StaffSetupSequencesRouteImport
       parentRoute: typeof StaffRoute
     }
+    '/_staff/setup/supplier-prices': {
+      id: '/_staff/setup/supplier-prices'
+      path: '/setup/supplier-prices'
+      fullPath: '/setup/supplier-prices'
+      preLoaderRoute: typeof StaffSetupSupplierPricesRouteImport
+      parentRoute: typeof StaffRoute
+    }
     '/_staff/setup/transport': {
       id: '/_staff/setup/transport'
       path: '/setup/transport'
@@ -2008,6 +2040,13 @@ declare module '@tanstack/react-router' {
       path: '/specs/by-size'
       fullPath: '/specs/by-size'
       preLoaderRoute: typeof StaffSpecsBySizeRouteImport
+      parentRoute: typeof StaffRoute
+    }
+    '/_staff/specs/recost': {
+      id: '/_staff/specs/recost'
+      path: '/specs/recost'
+      fullPath: '/specs/recost'
+      preLoaderRoute: typeof StaffSpecsRecostRouteImport
       parentRoute: typeof StaffRoute
     }
     '/_staff/stock/': {
@@ -2293,10 +2332,12 @@ interface StaffRouteChildren {
   StaffSetupMaterialsRoute: typeof StaffSetupMaterialsRoute
   StaffSetupQuotingRatesRoute: typeof StaffSetupQuotingRatesRoute
   StaffSetupSequencesRoute: typeof StaffSetupSequencesRoute
+  StaffSetupSupplierPricesRoute: typeof StaffSetupSupplierPricesRoute
   StaffSetupTransportRoute: typeof StaffSetupTransportRoute
   StaffSetupUsersRoute: typeof StaffSetupUsersRoute
   StaffSpecsSpecNoRoute: typeof StaffSpecsSpecNoRoute
   StaffSpecsBySizeRoute: typeof StaffSpecsBySizeRoute
+  StaffSpecsRecostRoute: typeof StaffSpecsRecostRoute
   StaffStockPartIdRoute: typeof StaffStockPartIdRoute
   StaffStockLocationsRoute: typeof StaffStockLocationsRoute
   StaffStockMovementsRoute: typeof StaffStockMovementsRoute
@@ -2410,10 +2451,12 @@ const StaffRouteChildren: StaffRouteChildren = {
   StaffSetupMaterialsRoute: StaffSetupMaterialsRoute,
   StaffSetupQuotingRatesRoute: StaffSetupQuotingRatesRoute,
   StaffSetupSequencesRoute: StaffSetupSequencesRoute,
+  StaffSetupSupplierPricesRoute: StaffSetupSupplierPricesRoute,
   StaffSetupTransportRoute: StaffSetupTransportRoute,
   StaffSetupUsersRoute: StaffSetupUsersRoute,
   StaffSpecsSpecNoRoute: StaffSpecsSpecNoRoute,
   StaffSpecsBySizeRoute: StaffSpecsBySizeRoute,
+  StaffSpecsRecostRoute: StaffSpecsRecostRoute,
   StaffStockPartIdRoute: StaffStockPartIdRoute,
   StaffStockLocationsRoute: StaffStockLocationsRoute,
   StaffStockMovementsRoute: StaffStockMovementsRoute,

@@ -31,6 +31,7 @@ import { FloorHandlers } from "./floor/handlers.ts";
 import { InvoiceHandlers } from "./invoicing/handlers.ts";
 import { KitHandlers } from "./kits/handlers.ts";
 import { OutworkHandlers } from "./outwork/handlers.ts";
+import { PriceChangeHandlers, SpecDeletionHandlers } from "./price-changes/handlers.ts";
 import { ProductionHandlers } from "./production/handlers.ts";
 import { ProductionPlanHandlers } from "./production/ProductionPlanRepo.ts";
 import { ProductionReportHandlers } from "./production/reportHandlers.ts";
@@ -107,6 +108,8 @@ const SeedHandlers = Layer.mergeAll(
   ScheduleHandlers,
   DriverHandlers,
   SpecCostingHandlers,
+  PriceChangeHandlers,
+  SpecDeletionHandlers,
 ).pipe(
   Layer.provide(SharedLive),
   Layer.merge(
