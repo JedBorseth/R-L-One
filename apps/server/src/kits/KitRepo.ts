@@ -21,6 +21,7 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
+import { completeJob } from "../production/jobCompletion.ts";
 import { COSTED_BREAKS } from "../production/KitJobs.ts";
 import { componentsFor, costEachAt, labourEach, round4 } from "../production/kitCosting.ts";
 import { freeHeldComponents } from "../production/kitLeftovers.ts";
@@ -706,14 +707,7 @@ export class KitRepo extends Context.Service<
           }
           // Every kit is assembled: the steps and the job are done (its order line is left to
           // staff, as when any job's last operation is booked).
-          yield* sql`
-            UPDATE job_operations SET completed_at = coalesce(completed_at, now())
-            WHERE wo_no = ${kit.woNo}
-          `;
-          yield* sql`
-            UPDATE works_orders SET status = 'complete', completed_at = now()
-            WHERE wo_no = ${kit.woNo}
-          `;
+          yield* completeJob(sql, kit.woNo);
           yield* freeHeldComponents(sql, ledger, kit.woNo);
         }).pipe(
           sql.withTransaction,

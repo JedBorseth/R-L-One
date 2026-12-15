@@ -1101,7 +1101,8 @@ with the kit job:
 - More kits: free stock is held first, then a component job nobody has started is enlarged,
   else another component job is raised. Fewer kits: unstarted component jobs are cut, newest
   first (down to nothing is cancelled), then stock held for the kit goes back to free stock.
-- A started component job is never resized. The amendment is refused when one would still make
+- A started component job, or one with a step out with a supplier ([Outwork](#outwork)), is
+  never resized. The amendment is refused when one would still make
   more than the kits need, until staff leave the job quantity alone; the plain line edit then
   changes the line only.
 - Component jobs due with the kit move with it. One given a date of its own moves only when it
@@ -1119,7 +1120,9 @@ whoever led it. The lead and crew size are also on the kits' stock receipt, so a
 assembly step keeps them. Crew bookings made before this rule keep their empty operator. A
 kit job's steps cannot be booked or ticked complete any other way, and once the kits assembled
 reach the job's quantity the steps and the job are complete, as booking any job's last
-operation completes it. The kit line is then despatched and invoiced as one item like any
+operation completes it. A kit's step can be sent out to a supplier ([Outwork](#outwork)): its
+work coming back completes the step, never the job, which still waits for its kits to be
+assembled into stock. The kit line is then despatched and invoiced as one item like any
 other line. A kit costs its components (actual pallet costs when assembled; each component
 spec's costed break when estimated) plus the standard assembly labour from its route: set-up and run time x crew x the work centre's
 labour rate. Kits do not nest, and a kit names specs, not versions: an order makes or takes

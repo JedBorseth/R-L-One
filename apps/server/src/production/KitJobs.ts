@@ -16,6 +16,7 @@ import { JobFactory } from "./JobFactory.ts";
 import { type CostedBreak, componentsFor, costEachAt } from "./kitCosting.ts";
 import { freeHeldComponents } from "./kitLeftovers.ts";
 import { HELD_PALLETS, ON_ORDER_QTY, PURCHASE_LINES, USED_QTY } from "./kitRows.ts";
+import { isMaterialLine, OUTWORK_PO_NOS, outworkPoNos } from "./outworkSql.ts";
 
 const CostedBreaks = Schema.Array(
   Schema.Struct({ quantity: Schema.Number, costPer1000: Schema.Number }),
@@ -75,7 +76,9 @@ const ComponentJobRow = Schema.Struct({
   dueOn: Schema.String,
   received: Schema.Number,
   /** Booked, received to stock or issued material. */
+  /** Booked, received or issued to, or with a supplier: its quantity is left alone. */
   started: Schema.Boolean,
+  outworkPoNos: Schema.Array(Schema.Int),
   /** Open POs raised for the job (its board). */
   boardPoNos: Schema.Array(Schema.Int),
 });
@@ -157,7 +160,7 @@ export interface KitChangeRecord {
  * The component jobs and stock for a new kit quantity. More kits: free stock first (unless the
  * order makes everything new), then a component job nobody has started is enlarged, else another
  * is raised. Fewer: unstarted component jobs are cut first, newest first, then stock held for
- * the kit goes back to free stock. A started job is never resized, so the change is `blocked`
+ * the kit goes back to free stock. A started job, or one with a supplier, is never resized, so the change is `blocked`
  * when one would still make more than the kits need. Only the difference between the two
  * quantities moves: a component already short, or over, stays so.
  */
@@ -169,6 +172,11 @@ const resize = (need: typeof NeedRow.Type, before: number, after: number) => {
   const startedJobs = need.jobs.filter((j) => j.started && j.quantity > j.received);
   const unstarted = need.jobs.filter((j) => !j.started).sort((a, b) => b.woNo - a.woNo);
   const started = startedJobs.map((j) => j.woNo).join(", ");
+  const outworkPos = [...new Set(startedJobs.flatMap((j) => j.outworkPoNos))];
+  const underway =
+    outworkPos.length > 0
+      ? `which is with a supplier on PO ${outworkPos.join(", ")}`
+      : "which has started";
   let held = need.held;
   let newJob = 0;
   let blocked: string | null = null;
@@ -185,7 +193,7 @@ const resize = (need: typeof NeedRow.Type, before: number, after: number) => {
         newJob = rest;
         if (startedJobs.length > 0) {
           notes.push(
-            `Component ${need.partNo} is being made on job ${started}, which has started: the extra goes on a new job.`,
+            `Component ${need.partNo} is being made on job ${started}, ${underway}: the extra goes on a new job.`,
           );
         }
       }
@@ -205,10 +213,10 @@ const resize = (need: typeof NeedRow.Type, before: number, after: number) => {
     held = round2(held - freed);
     surplus = round2(surplus - freed);
     if (surplus > 0 && startedJobs.length > 0) {
-      blocked = `Component ${need.partNo} is being made on job ${started}, which has started and would make ${surplus} more than the kits need.`;
+      blocked = `Component ${need.partNo} is being made on job ${started}, ${underway} and would make ${surplus} more than the kits need.`;
     } else if (freed > 0 && startedJobs.length > 0) {
       notes.push(
-        `Component ${need.partNo} is being made on job ${started}, which has started and keeps its quantity: ${freed} on hand goes to free stock instead.`,
+        `Component ${need.partNo} is being made on job ${started}, ${underway} and keeps its quantity: ${freed} on hand goes to free stock instead.`,
       );
     }
   }
@@ -510,10 +518,13 @@ export class KitJobs extends Context.Service<
                                         JOIN job_operations o ON o.id = b.job_operation_id
                                         WHERE o.wo_no = cw.wo_no)
                              OR EXISTS (SELECT 1 FROM job_receipts r WHERE r.wo_no = cw.wo_no)
-                             OR EXISTS (SELECT 1 FROM material_issues i WHERE i.wo_no = cw.wo_no),
+                             OR EXISTS (SELECT 1 FROM material_issues i WHERE i.wo_no = cw.wo_no)
+                             OR cardinality(${sql.literal(outworkPoNos("cw"))}) > 0,
+                     'outworkPoNos', ${sql.literal(outworkPoNos("cw"))},
                      'boardPoNos', ARRAY(SELECT DISTINCT bl.po_no FROM purchase_order_lines bl
                                          WHERE bl.works_order_no = cw.wo_no
                                            AND bl.status IN ('open', 'part_received')
+                                           AND ${sql.literal(isMaterialLine("bl"))}
                                          ORDER BY bl.po_no)) ORDER BY cw.wo_no)
                    FROM works_orders cw
                    WHERE cw.kit_wo_no = w.wo_no AND cw.part_id = k.part_id
@@ -578,6 +589,11 @@ export class KitJobs extends Context.Service<
             if (job.boardPoNos.length > 0) {
               notes.push(
                 `Board was ordered for component job ${job.woNo} on PO ${job.boardPoNos.join(", ")}: check the PO.`,
+              );
+            }
+            if (job.outworkPoNos.length > 0) {
+              notes.push(
+                `Outside work is ordered for component job ${job.woNo} on PO ${job.outworkPoNos.join(", ")}: check the PO's date.`,
               );
             }
           }
@@ -680,13 +696,15 @@ export class KitJobs extends Context.Service<
       });
 
       const release = Effect.fn("KitJobs.release")(function* (kitWoNo: number) {
-        // Component jobs nobody has started are cancelled; started ones carry on as stock jobs.
+        // Component jobs nobody has started are cancelled; started ones, and ones with a supplier,
+        // carry on as stock jobs.
         const componentJobs = yield* sql`
           SELECT w.wo_no AS "woNo",
                  ((SELECT count(*) FROM production_bookings b
                    JOIN job_operations o ON o.id = b.job_operation_id WHERE o.wo_no = w.wo_no)
                   + (SELECT count(*) FROM material_issues i WHERE i.wo_no = w.wo_no)
-                  + (SELECT count(*) FROM job_receipts r WHERE r.wo_no = w.wo_no))::float8
+                  + (SELECT count(*) FROM job_receipts r WHERE r.wo_no = w.wo_no)
+                  + cardinality(${sql.literal(OUTWORK_PO_NOS)}))::float8
                    AS activity
           FROM works_orders w
           WHERE w.kit_wo_no = ${kitWoNo} AND w.status IN ('open', 'in_progress')

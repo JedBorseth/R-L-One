@@ -40,8 +40,8 @@ import { StockLedger } from "../shared/StockLedger.ts";
 import { daysBetween, ProductionCalendar } from "./Calendar.ts";
 import { JobFactory } from "./JobFactory.ts";
 import { completeJob } from "./jobCompletion.ts";
-import { IN_HOUSE, OUTWORK_COST, OUTWORK_PO_NOS } from "./outworkSql.ts";
 import { freeHeldComponents } from "./kitLeftovers.ts";
+import { IN_HOUSE, OUTWORK_COST, OUTWORK_PO_NOS } from "./outworkSql.ts";
 import {
   BOARD_ISSUED,
   BOARD_JOB_COLUMNS,
@@ -892,8 +892,8 @@ export class WorksOrderRepo extends Context.Service<
             yield* requireOpen({ woNo: op.woNo, status: op.jobStatus });
           }
           if (input.complete ?? true) {
-            if (op.isKit && op.jobStatus !== "complete") {
-              // Ticking the last step would complete the job with no kits in stock.
+            if (op.isKit && !op.outside && op.jobStatus !== "complete") {
+              // Assembling books the steps as a crew and puts the kits in stock.
               return yield* opState(op.id, "a kit job's steps are completed with assembleKits");
             }
             yield* requireNoTimer(sql, { woNo: op.woNo, operationId: op.id });
@@ -903,7 +903,8 @@ export class WorksOrderRepo extends Context.Service<
             `;
             // Ticking the last operation complete completes the job, as booking it complete
             // does (questionnaire P8): every operation ticked, the order line left to staff.
-            if (op.last) yield* completeJob(sql, op.woNo);
+            // A kit job is complete once its kits are in stock.
+            if (op.last && !op.isKit) yield* completeJob(sql, op.woNo);
           } else {
             if (op.jobStatus === "complete") {
               return yield* opState(op.id, "the works order is complete");

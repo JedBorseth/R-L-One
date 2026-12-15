@@ -3,6 +3,7 @@ import {
   DespatchRpcs,
   type IsoDate,
   KitRpcs,
+  OutworkRpcs,
   ProductionRpcs,
   PurchasingRpcs,
   SalesOrderRpcs,
@@ -14,6 +15,7 @@ import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 import { DespatchHandlers } from "../src/despatch/handlers.ts";
 import { KitHandlers } from "../src/kits/handlers.ts";
+import { OutworkHandlers } from "../src/outwork/handlers.ts";
 import { ProductionHandlers } from "../src/production/handlers.ts";
 import { PurchasingHandlers } from "../src/purchasing/handlers.ts";
 import { SalesOrderHandlers } from "../src/sales/handlers.ts";
@@ -96,6 +98,7 @@ const boughtInPart = Effect.gen(function* () {
 const TestLive = testLayer(
   Layer.mergeAll(
     KitHandlers,
+    OutworkHandlers,
     SalesOrderHandlers,
     ProductionHandlers,
     PurchasingHandlers,
@@ -632,6 +635,102 @@ layer(TestLive)("kit RPCs", (it) => {
       // The kits are all assembled, so the job is complete and the 10 left over are free.
       expect((yield* production.getWorksOrder({ woNo: kitWoNo })).status).toBe("complete");
       expect(yield* stockOf(foam.partId)).toEqual([{ worksOrderNo: null, quantity: 10 }]);
+    }),
+  );
+
+  it.effect("keeps a kit job open when a supplier's step comes back, until it is assembled", () =>
+    Effect.gen(function* () {
+      const { box, partition, kit, crewLead, kits } = yield* approvedKit;
+      const orders = yield* RpcTest.makeClient(SalesOrderRpcs);
+      const production = yield* RpcTest.makeClient(ProductionRpcs);
+      const purchasing = yield* RpcTest.makeClient(PurchasingRpcs);
+      const outwork = yield* RpcTest.makeClient(OutworkRpcs);
+      const { line } = yield* orders.createOrderFromSpec({
+        specNo: kit.specNo,
+        quantity: 100,
+        price: 9,
+        dueOn: day("2033-04-01"),
+      });
+      const woNo = line.worksOrderNo!;
+      const operationId = (yield* production.getWorksOrder({ woNo })).operations[0]!.id;
+      const po = yield* outwork.raiseOutworkOrder({
+        operationId,
+        outsideProcessCode: "ASSY",
+        supplierCode: yield* fixtures.supplier(),
+        quantity: 100,
+        price: 0.5,
+        dueOn: day("2033-03-20"),
+      });
+      yield* purchasing.receiveGoods({
+        poNo: po.poNo,
+        lines: [{ poLineId: po.lines[0]!.id, quantity: 100 }],
+      });
+      // The kit's only step is done, but no kits are in stock yet.
+      const back = yield* production.getWorksOrder({ woNo });
+      expect(back.operations[0]!.completedAt).not.toBeNull();
+      expect(back.status).toBe("in_progress");
+
+      const progress = (yield* kits.getKitProgress({ woNo }))!;
+      for (const [index, spec] of [box, partition].entries()) {
+        const component = progress.components[index]!;
+        expect(component.specNo).toBe(spec.specNo);
+        yield* production.bookToStock({
+          woNo: component.jobs[0]!.woNo,
+          quantity: component.requiredQty,
+        });
+      }
+      yield* kits.assembleKits({ woNo, quantity: 100, crewLeadCode: crewLead, crewSize: 2 });
+      expect((yield* production.getWorksOrder({ woNo })).status).toBe("complete");
+    }),
+  );
+
+  it.effect("leaves a component job that is with a supplier as it was ordered", () =>
+    Effect.gen(function* () {
+      const { sql, customerCode, kit, kits } = yield* kitSpecs;
+      const orders = yield* RpcTest.makeClient(SalesOrderRpcs);
+      const production = yield* RpcTest.makeClient(ProductionRpcs);
+      const outwork = yield* RpcTest.makeClient(OutworkRpcs);
+      const sleeve = yield* fixtures.spec(customerCode, { machines: [yield* fixtures.machine()] });
+      yield* kits.setSpecComponents({
+        specNo: kit.specNo,
+        components: [{ componentSpecNo: sleeve.specNo, qtyPerKit: 1 }],
+      });
+      yield* sql`UPDATE spec_versions SET status = 'approved' WHERE id = ${kit.specVersionId}`;
+      const { line } = yield* orders.createOrderFromSpec({
+        specNo: kit.specNo,
+        quantity: 100,
+        price: 9,
+        dueOn: day("2033-04-01"),
+      });
+      const progress = (yield* kits.getKitProgress({ woNo: line.worksOrderNo! }))!;
+      const sleeveJob = progress.components[0]!.jobs[0]!.woNo;
+      const job = production.getWorksOrder({ woNo: sleeveJob });
+      const po = yield* outwork.raiseOutworkOrder({
+        operationId: (yield* job).operations[0]!.id,
+        outsideProcessCode: "PRINT",
+        supplierCode: yield* fixtures.supplier(),
+        quantity: 100,
+        price: 0.2,
+        dueOn: day("2033-03-20"),
+      });
+
+      const refused = yield* orders
+        .amendOrderLine({ lineId: line.id, quantity: 80 })
+        .pipe(Effect.flip);
+      expect(refused).toMatchObject({ _tag: "InvalidState" });
+      expect(refused.message).toContain(
+        `job ${sleeveJob}, which is with a supplier on PO ${po.poNo}`,
+      );
+      // More kits go on another job, and the one out with the supplier keeps its quantity.
+      const amended = yield* orders.amendOrderLine({ lineId: line.id, quantity: 120 });
+      expect(amended.amendments[0]!.kitChanges).toMatchObject([
+        { kind: "new_job", quantityFrom: 0, quantityTo: 20 },
+      ]);
+      expect((yield* job).quantity).toBe(100);
+
+      // Cancelling the kit line leaves it to carry on as a stock job.
+      yield* orders.cancelOrderLine({ lineId: line.id });
+      expect((yield* job).status).toBe("open");
     }),
   );
 
