@@ -64,7 +64,7 @@ export const specEventsQuery = (specNo: number) =>
 export const cloneSpecMutation = RlOneClient.mutation("cloneSpec");
 export const moveSpecMutation = RlOneClient.mutation("moveSpec");
 export const archiveSpecMutation = RlOneClient.mutation("archiveSpec");
-export const previewSpecArchiveMutation = RlOneClient.mutation("previewSpecArchive");
+export const previewSpecArchiveMutation = RlOneClient.lookup("previewSpecArchive");
 export const archiveOldSpecsMutation = RlOneClient.mutation("archiveOldSpecs");
 
 /** The minimum order value of each quantity break, in place at any status. */

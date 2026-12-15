@@ -61,6 +61,28 @@ export const deliveryAddressesAtom = (code: CustomerCode) =>
     { reactivityKeys: [customerKeys(code).addresses] },
   );
 
+/** Every address of the account, deactivated ones too, for its record page. */
+export const allDeliveryAddressesAtom = (code: CustomerCode) =>
+  RlOneClient.query(
+    "listDeliveryAddresses",
+    { customerCode: code, includeInactive: true, limit: 500 },
+    { reactivityKeys: [customerKeys(code).addresses] },
+  );
+
+/** Tax codes (Setup > Codes) a customer or delivery address can be given. */
+export const taxCodeChoicesAtom = RlOneClient.query(
+  "listReferenceCodes",
+  { kind: "tax_code", limit: 500 },
+  { timeToLive: "5 minutes" },
+);
+
+/** Currencies a customer can trade in. */
+export const currencyChoicesAtom = RlOneClient.query(
+  "listReferenceCodes",
+  { kind: "currency", limit: 500 },
+  { timeToLive: "5 minutes" },
+);
+
 export const customerOrdersAtom = (code: CustomerCode) =>
   RlOneClient.query(
     "listSalesOrders",
@@ -115,5 +137,7 @@ export const completeCrmTaskMutation = RlOneClient.mutation("completeCrmTask");
 export const logCustomerActivityMutation = RlOneClient.mutation("logCustomerActivity");
 export const updateContactMutation = RlOneClient.mutation("updateContact");
 export const deleteContactMutation = RlOneClient.mutation("deleteContact");
+export const createDeliveryAddressMutation = RlOneClient.mutation("createDeliveryAddress");
+export const updateDeliveryAddressMutation = RlOneClient.mutation("updateDeliveryAddress");
 export const convertProspectMutation = RlOneClient.mutation("convertProspect");
 export const recordOnboardingCheckMutation = RlOneClient.mutation("recordOnboardingCheck");

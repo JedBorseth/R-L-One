@@ -1,4 +1,4 @@
-import { useAtomValue } from "@effect/atom-react";
+import { useAtomMount, useAtomValue } from "@effect/atom-react";
 import {
   type Customer,
   CustomerCode,
@@ -30,6 +30,7 @@ import {
   orderValueByMonth,
   TasksTab,
 } from "@/components/customers/customer-tabs";
+import { DeliveryAddressDialog } from "@/components/customers/delivery-address-dialog";
 import { EditCustomerSheet } from "@/components/customers/edit-customer-sheet";
 import { LogActivityDialog } from "@/components/customers/log-activity-dialog";
 import {
@@ -58,13 +59,13 @@ import {
 import { cn } from "@/lib/utils";
 import { queryIf } from "@/rpc/allowed";
 import {
+  allDeliveryAddressesAtom,
   contactsAtom,
   customerActivitiesAtom,
   customerAtom,
   customerInvoicesAtom,
   customerOrdersAtom,
   customerTasksAtom,
-  deliveryAddressesAtom,
 } from "@/rpc/customers";
 
 export const Route = createFileRoute("/_staff/customers/$code")({ component: CustomerPage });
@@ -109,6 +110,14 @@ function NotFound({ code }: { readonly code: string }) {
 
 function CustomerRecord({ code }: { readonly code: CustomerCode }) {
   const result = useAtomValue(customerAtom(code));
+  // The side panels need only the code: start their queries with the customer's.
+  const { canCall } = useAccess();
+  useAtomMount(queryIf(canCall("listSalesOrders"), () => customerOrdersAtom(code)));
+  useAtomMount(queryIf(canCall("listInvoices"), () => customerInvoicesAtom(code)));
+  useAtomMount(contactsAtom(code));
+  useAtomMount(allDeliveryAddressesAtom(code));
+  useAtomMount(customerTasksAtom(code));
+  useAtomMount(customerActivitiesAtom(code));
   return AsyncResult.builder(result)
     .onInitial(() => <RecordSkeleton />)
     .onErrorTag("CustomerNotFound", () => <NotFound code={code} />)
@@ -162,7 +171,7 @@ function CustomerView({ customer }: { readonly customer: Customer }) {
   const orders = useAtomValue(queryIf(seeOrders, () => customerOrdersAtom(code)));
   const invoices = useAtomValue(queryIf(seeInvoices, () => customerInvoicesAtom(code)));
   const contacts = useAtomValue(contactsAtom(code));
-  const addresses = useAtomValue(deliveryAddressesAtom(code));
+  const addresses = useAtomValue(allDeliveryAddressesAtom(code));
   const tasks = useAtomValue(customerTasksAtom(code));
   const activities = useAtomValue(customerActivitiesAtom(code));
 
@@ -171,6 +180,9 @@ function CustomerView({ customer }: { readonly customer: Customer }) {
   ) : null;
   const logActivity = canCall("logCustomerActivity") ? (
     <LogActivityDialog customerCode={code} customerName={customer.name} />
+  ) : null;
+  const addAddress = canCall("createDeliveryAddress") ? (
+    <DeliveryAddressDialog customerCode={code} />
   ) : null;
   const newTask = canCall("createCrmTask") ? (
     <NewCrmTaskDialog customer={{ code, name: customer.name }} />
@@ -229,7 +241,12 @@ function CustomerView({ customer }: { readonly customer: Customer }) {
               <ContactLogTab result={activities} logActivity={logActivity} />
             </TabsContent>
             <TabsContent value="addresses" className="min-w-0">
-              <AddressesTab result={addresses} />
+              <AddressesTab
+                result={addresses}
+                customerCode={code}
+                addAddress={addAddress}
+                canEdit={canCall("updateDeliveryAddress")}
+              />
             </TabsContent>
             <TabsContent value="tasks" className="min-w-0">
               <TasksTab result={tasks} newTask={newTask} />
@@ -522,6 +539,15 @@ function DetailsPanel({ customer: c }: { readonly customer: Customer }) {
             </span>
           ) : null}
         </Fact>
+        <Fact label="Tax code" mono>
+          {c.taxCode ?? (
+            <span className="text-warning-ink font-sans">Not set: invoices can't be issued</span>
+          )}
+        </Fact>
+        <Fact label="Currency" mono>
+          {c.currencyCode}
+        </Fact>
+        <Fact label="PO number">{c.poRequired ? "Required on every order" : "Optional"}</Fact>
         <Fact label="Tax number" mono>
           {c.taxNumber}
         </Fact>

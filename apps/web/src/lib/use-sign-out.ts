@@ -1,14 +1,17 @@
 import { RegistryContext } from "@effect/atom-react";
 import { useRouter } from "@tanstack/react-router";
 import { useContext } from "react";
-import { authClient } from "@/lib/auth-client";
 import { clearCachedSessionUser } from "@/lib/session-cache";
 
-/** Signs the user out and opens the sign-in page, which returns to `redirect` afterwards. */
+/**
+ * Signs the user out and opens the sign-in page, which returns to `redirect` afterwards.
+ * The Better Auth client loads only when someone signs out, so staff pages don't download it.
+ */
 export function useSignOut(redirect?: string) {
   const router = useRouter();
   const registry = useContext(RegistryContext);
   return async () => {
+    const { authClient } = await import("@/lib/auth-client");
     clearCachedSessionUser();
     registry.reset();
     await authClient.signOut();

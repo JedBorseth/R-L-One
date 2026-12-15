@@ -156,6 +156,9 @@ export class JobFactory extends Context.Service<
       }, Effect.orDie);
 
       const progressOfLine = Effect.fn("JobFactory.progressOfLine")(function* (lineId: number) {
+        // Lock the job, then count what has been done on it: counted in the locking statement,
+        // a booking committed while it waited would be missed and a started job resized.
+        yield* sql`SELECT wo_no FROM works_orders WHERE sales_order_line_id = ${lineId} FOR UPDATE`;
         const rows = yield* sql`
             SELECT w.wo_no AS "woNo", w.status, w.quantity::float8 AS quantity,
                    w.due_on::text AS "dueOn",
@@ -176,7 +179,6 @@ export class JobFactory extends Context.Service<
                    ${sql.literal(OUTWORK_PO_NOS)} AS "outworkPoNos"
             FROM works_orders w
             WHERE w.sales_order_line_id = ${lineId}
-            FOR UPDATE OF w
           `.pipe(Effect.flatMap(decodeProgress));
         const [row] = rows;
         if (!row) return undefined;

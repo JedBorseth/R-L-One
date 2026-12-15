@@ -8,7 +8,7 @@ import {
   PrintSheet,
   SectionHeading,
 } from "@/components/print/print-page";
-import { date, formatNumber, money, price, qty } from "@/lib/format";
+import { amount, date, formatNumber, price, qty } from "@/lib/format";
 
 /**
  * The order acknowledgement as the customer gets it (rl-erp round 22): bill-to and ship-to, their PO (or a request for it), our quote, the ship
@@ -127,7 +127,7 @@ export function AcknowledgementDocument({ ack }: { readonly ack: OrderAcknowledg
                 <span className="text-muted-foreground ml-1 text-[10px]">{l.priceUnitText}</span>
               </td>
               <td className="py-1.5 text-right font-medium whitespace-nowrap tabular">
-                {money(l.lineValue)}
+                {amount(l.lineValue)}
               </td>
             </tr>
           ))}
@@ -140,7 +140,7 @@ export function AcknowledgementDocument({ ack }: { readonly ack: OrderAcknowledg
               <td className="py-1.5 pr-2 text-right tabular">1</td>
               <td className="py-1.5 pr-2 text-right whitespace-nowrap tabular">{price(c.value)}</td>
               <td className="py-1.5 text-right font-medium whitespace-nowrap tabular">
-                {money(c.value)}
+                {amount(c.value)}
                 {c.recurring && (
                   <span className="text-muted-foreground ml-1 text-[10px]">each despatch</span>
                 )}
@@ -170,7 +170,7 @@ export function AcknowledgementDocument({ ack }: { readonly ack: OrderAcknowledg
           <div className="border-foreground border-t-2 pt-1">
             <TotalRow
               label={<span className="font-semibold">Total {ack.currencyCode}</span>}
-              value={<span className="text-[14px] font-bold">{money(ack.total)}</span>}
+              value={<span className="text-[14px] font-bold">{amount(ack.total)}</span>}
             />
           </div>
           <TotalRow label="Taxes" value="extra as applicable" />
@@ -216,14 +216,14 @@ export function acknowledgementText(ack: OrderAcknowledgement): string {
         pad(l.description || l.partNo, 38) +
         pad(qty(l.quantity), 10, true) +
         pad(`${price(l.price)} ${l.priceUnitText}`, 14, true) +
-        pad(money(l.lineValue), 12, true),
+        pad(amount(l.lineValue), 12, true),
     ),
     ...ack.charges.map(
       (c) =>
         pad(`${c.description} (${c.recurring ? "each despatch" : "one-time"})`, 38) +
         pad("1", 10, true) +
         pad(price(c.value), 14, true) +
-        pad(money(c.value), 12, true),
+        pad(amount(c.value), 12, true),
     ),
   ];
   return [
@@ -246,7 +246,7 @@ export function acknowledgementText(ack: OrderAcknowledgement): string {
     rule,
     ...rows,
     rule,
-    pad(`TOTAL ${ack.currencyCode} (taxes extra)`, 62) + pad(money(ack.total), 12, true),
+    pad(`TOTAL ${ack.currencyCode} (taxes extra)`, 62) + pad(amount(ack.total), 12, true),
     "",
     `${overUnderText(ack)} Please tell us within one business day if anything needs to change.`,
   ].join("\n");

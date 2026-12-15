@@ -1,46 +1,98 @@
-import { Badge } from "@/components/ui/badge";
+import { StatusBadge as Badge, type Tone } from "@/components/app/page";
+import { despatchStatusLabels, despatchStatusTones } from "@/components/despatch/model";
+import { statusMeta as invoiceStatusMeta } from "@/components/invoices/invoice-meta";
+import { orderStatusLabel, statusTone as orderStatusTone } from "@/components/orders/order-status";
+import { lineStatus as poLineStatus } from "@/components/purchasing/po-meta";
+import { specStatusLabel, specStatusTone } from "@/components/specs/spec-format";
 import { label } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
-/** Statuses across the contract, by how they read: done, in hand, waiting, stopped. */
-const tones: Record<string, string> = {
-  // done / good
-  complete: "bg-emerald-100 text-emerald-900 dark:bg-emerald-900/40 dark:text-emerald-100",
-  approved: "bg-emerald-100 text-emerald-900 dark:bg-emerald-900/40 dark:text-emerald-100",
-  live: "bg-emerald-100 text-emerald-900 dark:bg-emerald-900/40 dark:text-emerald-100",
-  posted: "bg-emerald-100 text-emerald-900 dark:bg-emerald-900/40 dark:text-emerald-100",
-  confirmed: "bg-emerald-100 text-emerald-900 dark:bg-emerald-900/40 dark:text-emerald-100",
-  clear: "bg-emerald-100 text-emerald-900 dark:bg-emerald-900/40 dark:text-emerald-100",
-  completed: "bg-emerald-100 text-emerald-900 dark:bg-emerald-900/40 dark:text-emerald-100",
-  // in hand
-  open: "bg-sky-100 text-sky-900 dark:bg-sky-900/40 dark:text-sky-100",
-  in_progress: "bg-sky-100 text-sky-900 dark:bg-sky-900/40 dark:text-sky-100",
-  counting: "bg-sky-100 text-sky-900 dark:bg-sky-900/40 dark:text-sky-100",
-  part_received: "bg-sky-100 text-sky-900 dark:bg-sky-900/40 dark:text-sky-100",
-  printed: "bg-sky-100 text-sky-900 dark:bg-sky-900/40 dark:text-sky-100",
-  issued: "bg-sky-100 text-sky-900 dark:bg-sky-900/40 dark:text-sky-100",
-  // waiting
-  pending: "bg-amber-100 text-amber-900 dark:bg-amber-900/40 dark:text-amber-100",
-  unapproved: "bg-amber-100 text-amber-900 dark:bg-amber-900/40 dark:text-amber-100",
-  refer: "bg-amber-100 text-amber-900 dark:bg-amber-900/40 dark:text-amber-100",
-  pro_forma: "bg-amber-100 text-amber-900 dark:bg-amber-900/40 dark:text-amber-100",
-  limit_exceeded: "bg-amber-100 text-amber-900 dark:bg-amber-900/40 dark:text-amber-100",
-  prospect: "bg-violet-100 text-violet-900 dark:bg-violet-900/40 dark:text-violet-100",
-  // stopped
-  cancelled: "bg-zinc-200 text-zinc-700 dark:bg-zinc-800 dark:text-zinc-300",
-  void: "bg-zinc-200 text-zinc-700 dark:bg-zinc-800 dark:text-zinc-300",
-  dead: "bg-zinc-200 text-zinc-700 dark:bg-zinc-800 dark:text-zinc-300",
-  rejected: "bg-red-100 text-red-900 dark:bg-red-900/40 dark:text-red-100",
-  on_stop: "bg-red-100 text-red-900 dark:bg-red-900/40 dark:text-red-100",
-  new_or_closed: "bg-zinc-200 text-zinc-700 dark:bg-zinc-800 dark:text-zinc-300",
-  inactive: "bg-zinc-200 text-zinc-700 dark:bg-zinc-800 dark:text-zinc-300",
+interface Meta {
+  readonly label: string;
+  readonly tone: Tone;
+}
+
+const fromLabels = <K extends string>(
+  labels: Record<K, string>,
+  tones: Record<K, Tone>,
+): Record<K, Meta> =>
+  Object.fromEntries(
+    (Object.keys(labels) as Array<K>).map((k) => [k, { label: labels[k], tone: tones[k] }]),
+  ) as Record<K, Meta>;
+
+/**
+ * The kinds of record whose statuses share words ("pending", "cancelled", "approved") but not
+ * meaning. Each takes its words and tones from the metadata its own screens use, so a status
+ * reads and looks the same everywhere.
+ */
+const kinds = {
+  invoice: invoiceStatusMeta,
+  despatch: fromLabels(despatchStatusLabels, despatchStatusTones),
+  order: fromLabels(orderStatusLabel, orderStatusTone),
+  purchaseOrderLine: poLineStatus,
+  spec: fromLabels(specStatusLabel, specStatusTone),
+} satisfies Record<string, Record<string, Meta>>;
+
+export type StatusKind = keyof typeof kinds;
+
+/**
+ * Statuses that mean one thing whatever record they belong to, plus the generic words the
+ * setup tables pass ("live", "inactive"). By how they read: done, in hand, waiting, stopped.
+ */
+const generic: Record<string, Tone> = {
+  complete: "success",
+  completed: "success",
+  approved: "success",
+  live: "success",
+  active: "success",
+  posted: "success",
+  confirmed: "success",
+  clear: "success",
+  open: "info",
+  in_progress: "info",
+  counting: "info",
+  issued: "info",
+  printed: "info",
+  part_received: "brand",
+  prospect: "brand",
+  pending: "warning",
+  unapproved: "warning",
+  refer: "warning",
+  pro_forma: "warning",
+  limit_exceeded: "warning",
+  rejected: "critical",
+  on_stop: "critical",
+  cancelled: "neutral",
+  void: "neutral",
+  dead: "neutral",
+  disabled: "neutral",
+  inactive: "neutral",
+  new_or_closed: "neutral",
 };
 
-/** A status value from the contract as a coloured badge ("in_progress" → "In progress"). */
-export function StatusBadge({ status, className }: { status: string; className?: string }) {
+const metaFor = (status: string, kind: StatusKind | undefined): Meta => {
+  const byKind = kind ? (kinds[kind] as Record<string, Meta>)[status] : undefined;
+  return byKind ?? { label: label(status), tone: generic[status] ?? "neutral" };
+};
+
+/**
+ * A status value from the contract as the dot-plus-label badge ("in_progress" → "In
+ * progress"). Pass `kind` when the word alone is ambiguous (an invoice's "pending" is "To
+ * issue"; a spec's "approved" is not yet live).
+ */
+export function StatusBadge({
+  status,
+  kind,
+  className,
+}: {
+  status: string;
+  kind?: StatusKind;
+  className?: string;
+}) {
+  const meta = metaFor(status, kind);
   return (
-    <Badge variant="secondary" className={cn("font-normal", tones[status], className)}>
-      {label(status)}
+    <Badge tone={meta.tone} className={cn(className)}>
+      {meta.label}
     </Badge>
   );
 }

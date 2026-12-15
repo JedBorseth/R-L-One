@@ -1,4 +1,4 @@
-import { useAtomValue } from "@effect/atom-react";
+import { useAtomMount, useAtomValue } from "@effect/atom-react";
 import type {
   PurchaseOrderBookLine,
   PurchaseOrderSummary,
@@ -90,6 +90,11 @@ function LoadingState() {
 
 function SupplierContent({ code }: { readonly code: string }) {
   const result = useAtomValue(supplierAtom(code));
+  // The side panels need only the code: start their queries with the supplier's.
+  useAtomMount(supplierPurchaseOrdersAtom(code));
+  useAtomMount(outstandingLinesAtom);
+  useAtomMount(supplierContactsAtom(code));
+  useAtomMount(supplierAddressesAtom(code));
   return AsyncResult.builder(result)
     .onInitial(() => <LoadingState />)
     .onFailure((cause) => (

@@ -1,23 +1,15 @@
-import { areaY, barX, barY, defineChart, lineY } from "@tanstack/charts";
-import { crosshair } from "@tanstack/charts/crosshair";
-import { Chart } from "@tanstack/charts/react";
-import { scaleBand } from "@tanstack/charts/scales/band";
-import { scaleLinear } from "@tanstack/charts/scales/linear";
-import { scalePoint } from "@tanstack/charts/scales/point";
-import { tooltip } from "@tanstack/charts/tooltip";
-import { useMemo } from "react";
-import { formatCompact } from "@/lib/format";
+import { type ComponentProps, type ComponentType, lazy, Suspense } from "react";
 import { cn } from "@/lib/utils";
+import type * as Library from "./chart-library";
 
 /** Plain SVG, without the chart library; re-exported for the pages that import it from here. */
 export { Sparkline } from "./sparkline";
 
 /**
- * Dashboard charts on TanStack Charts. Each wrapper takes plain rows with a string
- * category and numeric value(s), and follows the dataviz mark specs: 2px lines with a
- * ~10% area wash, bars at most 24px thick with 4px rounded data-ends, hairline grids,
- * compact y ticks, and a tooltip on every chart. Series colours come from `--chart-N`
- * in a fixed order (see styles.css); text stays in the muted ink.
+ * The dashboard charts (see `chart-library.tsx`), loaded on demand: the chart library is
+ * about 44 kB gzipped, so pages that show a chart don't wait for it before they render.
+ * Until it arrives, each chart holds its place with an empty box of its own height, so
+ * nothing below it moves.
  */
 
 export interface CategoryPoint {
@@ -31,265 +23,62 @@ export interface SeriesPoint {
   readonly value: number;
 }
 
-type ValueFormat = (value: number) => string;
+/** A rank chart's height: one row per bar plus the axis. */
+export const rankChartHeight = (rows: number, rowHeight: number) =>
+  Math.max(120, rows * rowHeight + 32);
 
-const gridStyle = { stroke: "var(--chart-grid)", strokeWidth: 1 } as const;
+const DEFAULT_HEIGHT = 260;
+
+const library = (): Promise<typeof Library> => import("./chart-library");
+
+function lazyChart<P extends { readonly className?: string }>(
+  load: () => Promise<ComponentType<P>>,
+  heightOf: (props: P) => number,
+) {
+  const Loaded = lazy(() => load().then((Chart) => ({ default: Chart })));
+  return function LazyChart(props: P) {
+    return (
+      <Suspense
+        fallback={
+          <div
+            aria-hidden="true"
+            className={cn("rl-chart", props.className)}
+            style={{ width: "100%", height: heightOf(props) }}
+          />
+        }
+      >
+        {/* biome-ignore lint/suspicious/noExplicitAny: React.lazy loses the generic props. */}
+        <Loaded {...(props as any)} />
+      </Suspense>
+    );
+  };
+}
+
+type Props<K extends keyof typeof Library> = ComponentProps<(typeof Library)[K]>;
 
 /** One measure over ordered categories (months, weeks): line + soft area wash. */
-export function TrendChart({
-  data,
-  ariaLabel,
-  height = 260,
-  format = formatCompact,
-  valueLabel = "Value",
-  color = "var(--chart-1)",
-  className,
-}: {
-  readonly data: ReadonlyArray<CategoryPoint>;
-  readonly ariaLabel: string;
-  readonly height?: number;
-  readonly format?: ValueFormat;
-  readonly valueLabel?: string;
-  readonly color?: string;
-  readonly className?: string;
-}) {
-  const definition = useMemo(
-    () =>
-      defineChart({
-        marks: [
-          areaY(data, {
-            id: "trend-area",
-            x: "label",
-            y: "value",
-            fill: "url(#trend-fill)",
-            fillOpacity: 1,
-          }),
-          lineY(data, {
-            id: "trend-line",
-            x: "label",
-            y: "value",
-            stroke: color,
-            strokeWidth: 2,
-          }),
-          crosshair({ x: { label: false }, y: false }),
-        ],
-        scales: {
-          x: {
-            scale: () => scalePoint<string>().padding(0.02),
-            axis: { ticks: { size: 0 }, line: false },
-          },
-          y: {
-            scale: scaleLinear,
-            nice: true,
-            grid: gridStyle,
-            axis: { ticks: { size: 0, format, count: 4 }, line: false },
-          },
-        },
-        gradients: [
-          {
-            id: "trend-fill",
-            x1: 0,
-            y1: 1,
-            x2: 0,
-            y2: 0,
-            stops: [
-              { offset: 0, color, opacity: 0 },
-              { offset: 1, color, opacity: 0.16 },
-            ],
-          },
-        ],
-        focus: "nearest-x",
-        maxFocusDistance: Number.POSITIVE_INFINITY,
-        tooltip: {
-          use: tooltip,
-          items: [{ channel: "y", label: valueLabel, text: (p) => format(p.yValue as number) }],
-        },
-      }),
-    [data, format, valueLabel, color],
-  );
-
-  return (
-    <Chart
-      definition={definition}
-      height={height}
-      ariaLabel={ariaLabel}
-      className={cn("rl-chart", className)}
-    />
-  );
-}
-
-const columnScales = (format: ValueFormat) => ({
-  x: {
-    scale: () => scaleBand<string>().padding(0.3),
-    axis: { ticks: { size: 0 }, line: false as const },
-  },
-  y: {
-    scale: scaleLinear,
-    nice: true,
-    grid: gridStyle,
-    axis: { ticks: { size: 0, format, count: 4 }, line: false as const },
-  },
-});
+export const TrendChart = lazyChart<Props<"TrendChart">>(
+  () => library().then((m) => m.TrendChart),
+  (p) => p.height ?? DEFAULT_HEIGHT,
+);
 
 /** One measure as columns over ordered categories. */
-export function ColumnChart({
-  data,
-  ariaLabel,
-  height = 260,
-  format = formatCompact,
-  valueLabel = "Value",
-  color = "var(--chart-1)",
-  className,
-}: {
-  readonly data: ReadonlyArray<CategoryPoint>;
-  readonly ariaLabel: string;
-  readonly height?: number;
-  readonly format?: ValueFormat;
-  readonly valueLabel?: string;
-  readonly color?: string;
-  readonly className?: string;
-}) {
-  const definition = useMemo(
-    () =>
-      defineChart({
-        marks: [
-          barY(data, {
-            id: "columns",
-            x: "label",
-            y: "value",
-            fill: color,
-            maxThickness: 24,
-            radius: { end: 4 },
-          }),
-        ],
-        scales: columnScales(format),
-        tooltip: {
-          use: tooltip,
-          items: [{ channel: "y", label: valueLabel, text: (p) => format(p.yValue as number) }],
-        },
-      }),
-    [data, format, valueLabel, color],
-  );
-
-  return (
-    <Chart
-      definition={definition}
-      height={height}
-      ariaLabel={ariaLabel}
-      className={cn("rl-chart", className)}
-    />
-  );
-}
+export const ColumnChart = lazyChart<Props<"ColumnChart">>(
+  () => library().then((m) => m.ColumnChart),
+  (p) => p.height ?? DEFAULT_HEIGHT,
+);
 
 /**
  * Columns stacked by series. Series take `--chart-1..` in the order of `series`, so a
  * series keeps its colour whatever the data holds.
  */
-export function StackedColumnChart({
-  data,
-  series,
-  ariaLabel,
-  height = 260,
-  format = formatCompact,
-  className,
-}: {
-  readonly data: ReadonlyArray<SeriesPoint>;
-  readonly series: ReadonlyArray<string>;
-  readonly ariaLabel: string;
-  readonly height?: number;
-  readonly format?: ValueFormat;
-  readonly className?: string;
-}) {
-  const definition = useMemo(() => {
-    const colorOf = (name: string) => `var(--chart-${(series.indexOf(name) % 8) + 1})`;
-    return defineChart({
-      marks: [
-        barY(data, {
-          id: "stacked-columns",
-          x: "label",
-          y: "value",
-          z: "series",
-          fill: (d) => colorOf(d.series),
-          maxThickness: 24,
-          radius: { end: 4 },
-          stroke: "var(--card)",
-          strokeWidth: 1,
-        }),
-      ],
-      scales: columnScales(format),
-      focus: "group-x",
-      tooltip: {
-        use: tooltip,
-        items: [{ channel: "y", text: (p) => format(p.yValue as number) }],
-      },
-    });
-  }, [data, series, format]);
-
-  return (
-    <Chart
-      definition={definition}
-      height={height}
-      ariaLabel={ariaLabel}
-      className={cn("rl-chart", className)}
-    />
-  );
-}
+export const StackedColumnChart = lazyChart<Props<"StackedColumnChart">>(
+  () => library().then((m) => m.StackedColumnChart),
+  (p) => p.height ?? DEFAULT_HEIGHT,
+);
 
 /** A ranking: horizontal bars, largest first, one colour. */
-export function RankChart({
-  data,
-  ariaLabel,
-  format = formatCompact,
-  valueLabel = "Value",
-  rowHeight = 30,
-  className,
-}: {
-  readonly data: ReadonlyArray<CategoryPoint>;
-  readonly ariaLabel: string;
-  readonly format?: ValueFormat;
-  readonly valueLabel?: string;
-  readonly rowHeight?: number;
-  readonly className?: string;
-}) {
-  const definition = useMemo(
-    () =>
-      defineChart({
-        marks: [
-          barX(data, {
-            id: "rank",
-            x: "value",
-            y: "label",
-            fill: "var(--chart-1)",
-            maxThickness: 16,
-            radius: { end: 4 },
-          }),
-        ],
-        scales: {
-          x: {
-            scale: scaleLinear,
-            nice: true,
-            grid: gridStyle,
-            axis: { ticks: { size: 0, format, count: 4 }, line: false },
-          },
-          y: {
-            scale: () => scaleBand<string>().padding(0.25),
-            axis: { ticks: { size: 0 }, line: false },
-          },
-        },
-        tooltip: {
-          use: tooltip,
-          items: [{ channel: "x", label: valueLabel, text: (p) => format(p.xValue as number) }],
-        },
-      }),
-    [data, format, valueLabel],
-  );
-
-  return (
-    <Chart
-      definition={definition}
-      height={Math.max(120, data.length * rowHeight + 32)}
-      ariaLabel={ariaLabel}
-      className={cn("rl-chart", className)}
-    />
-  );
-}
+export const RankChart = lazyChart<Props<"RankChart">>(
+  () => library().then((m) => m.RankChart),
+  (p) => rankChartHeight(p.data.length, p.rowHeight ?? 30),
+);

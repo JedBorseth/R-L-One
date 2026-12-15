@@ -31,10 +31,12 @@ import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 import { JobFactory } from "../production/JobFactory.ts";
 import { KitJobs } from "../production/KitJobs.ts";
+import { requireNoTimer } from "../production/runningTimers.ts";
 import { actorId } from "../shared/Actor.ts";
 import { decodeJsonRows, jsonRows } from "../shared/JsonRows.ts";
 import { References } from "../shared/References.ts";
 import { Sequences } from "../shared/Sequences.ts";
+import { ACK_CHANGED } from "./ackChanged.ts";
 import { nextDueOn } from "./deliveries.ts";
 import { OrderLineAmendments } from "./OrderLineAmendments.ts";
 import { type LinePricing, manualPrice, OrderPricing } from "./OrderPricing.ts";
@@ -190,8 +192,6 @@ const LineLockRow = Schema.Struct({
   specVersionId: Schema.NullOr(Schema.Int),
   woNo: Schema.NullOr(Schema.Int),
   woStatus: Schema.NullOr(Schema.String),
-  bookings: Schema.Number,
-  issues: Schema.Number,
   outworkPoNos: Schema.Array(Schema.Int),
 });
 const decodeLineLocks = Schema.decodeUnknownEffect(Schema.Array(LineLockRow));
@@ -345,6 +345,7 @@ export class SalesOrderRepo extends Context.Service<
                  h.created_at AS "createdAt", h.updated_at AS "updatedAt",
                  h.ack_sent_at AS "ackSentAt",
                  coalesce(nullif(u.name, ''), u.email) AS "ackSentBy",
+                 ${sql.literal(ACK_CHANGED("h"))} AS "ackChangedSinceSent",
                  ${sql.literal(
                    jsonRows(
                      `SELECT ${LINE_COLUMNS} FROM ${LINE_FROM} WHERE l.order_no = h.order_no`,
@@ -380,13 +381,20 @@ export class SalesOrderRepo extends Context.Service<
         if (input.status !== undefined) where.push(sql`so.status = ${input.status}`);
         if (input.fromDate !== undefined) where.push(sql`so.order_date >= ${input.fromDate}::date`);
         if (input.toDate !== undefined) where.push(sql`so.order_date <= ${input.toDate}::date`);
+        if (input.awaitingAcknowledgement) {
+          where.push(sql`so.status = 'open'`);
+          where.push(sql.literal(`(so.ack_sent_at IS NULL OR ${ACK_CHANGED("so")})`));
+        }
         const rows = yield* sql`
           SELECT so.order_no AS "orderNo", so.customer_code AS "customerCode",
                  c.name AS "customerName", so.order_date::text AS "orderDate",
                  so.customer_po AS "customerPo", so.status,
                  t.line_count AS "lineCount", t.order_value AS "orderValue",
                  t.outstanding_value AS "outstandingValue", t.next_due_on AS "nextDueOn",
-                 so.created_at AS "createdAt"
+                 so.created_at AS "createdAt",
+                 CASE WHEN so.ack_sent_at IS NULL THEN 'not_sent'
+                      WHEN ${sql.literal(ACK_CHANGED("so"))} THEN 'changed'
+                      ELSE 'sent' END AS acknowledgement
           FROM (
             SELECT so.* FROM sales_orders so
             WHERE ${sql.and(where)}
@@ -686,7 +694,9 @@ export class SalesOrderRepo extends Context.Service<
             JOIN spec_versions v ON v.spec_id = s.id
               AND v.version_no = coalesce(${input.versionNo ?? null}::int, s.latest_version)
             WHERE s.spec_no = ${input.specNo}
-            FOR UPDATE OF v
+            -- The spec row as well as the version: changing a spec's status or archiving it locks
+            -- both (SpecRepo.findVersion), spec first, so neither slips past the other.
+            FOR SHARE OF s FOR UPDATE OF v
           `.pipe(Effect.flatMap(decodeSpecVersions), Effect.orDie);
         const [spec] = versions;
         const specKey =
@@ -899,7 +909,7 @@ export class SalesOrderRepo extends Context.Service<
                    s.archived
             FROM spec_versions v JOIN specs s ON s.id = v.spec_id
             WHERE v.id = ${part.specVersionId}
-            FOR UPDATE OF v
+            FOR SHARE OF s FOR UPDATE OF v
           `.pipe(Effect.flatMap(decodeSpecVersions), Effect.orDie);
           const spec = versions[0]!;
           yield* requireOrderable(spec);
@@ -998,10 +1008,6 @@ export class SalesOrderRepo extends Context.Service<
           SELECT l.id, l.order_no AS "orderNo", l.status, l.quantity::float8 AS quantity,
                  l.despatched_qty::float8 AS "despatchedQty", l.part_id AS "partId",
                  p.spec_version_id AS "specVersionId", w.wo_no AS "woNo", w.status AS "woStatus",
-                 (SELECT count(*) FROM production_bookings b
-                  JOIN job_operations o ON o.id = b.job_operation_id
-                  WHERE o.wo_no = w.wo_no)::float8 AS bookings,
-                 (SELECT count(*) FROM material_issues i WHERE i.wo_no = w.wo_no)::float8 AS issues,
                  -- Outwork for its job, or its whole item bought, unless cancelled or closed unused.
                  ARRAY(SELECT DISTINCT ol.po_no FROM purchase_order_lines ol
                        JOIN purchase_orders oo ON oo.po_no = ol.po_no
@@ -1087,11 +1093,30 @@ export class SalesOrderRepo extends Context.Service<
           if (current.despatchedQty > 0) {
             return yield* lineState(current.id, "part of the line has been despatched");
           }
-          if (current.bookings > 0 || current.issues > 0) {
-            return yield* lineState(
-              current.id,
-              `works order ${current.woNo} has bookings or material issued`,
-            );
+          let woStatus = current.woStatus;
+          if (current.woNo !== null) {
+            // Bookings, issues, receipts and timers lock the job row, not the line: lock it too,
+            // then count what has been done in a statement of its own, so the counts include
+            // whatever the holder of that lock committed while this waited for it.
+            const [job] = yield* sql`
+              SELECT status AS value FROM works_orders WHERE wo_no = ${current.woNo} FOR UPDATE
+            `.pipe(Effect.flatMap(decodeTexts), Effect.orDie);
+            woStatus = job?.value ?? null;
+            yield* requireNoTimer(sql, { woNo: current.woNo });
+            const [done] = yield* sql`
+              SELECT ((SELECT count(*) FROM production_bookings b
+                       JOIN job_operations o ON o.id = b.job_operation_id
+                       WHERE o.wo_no = ${current.woNo})
+                    + (SELECT count(*) FROM material_issues i WHERE i.wo_no = ${current.woNo})
+                    + (SELECT count(*) FROM job_receipts r WHERE r.wo_no = ${current.woNo})
+                     )::float8 AS value
+            `.pipe(Effect.flatMap(decodeNumbers), Effect.orDie);
+            if ((done?.value ?? 0) > 0) {
+              return yield* lineState(
+                current.id,
+                `works order ${current.woNo} has bookings, material issued or stock received`,
+              );
+            }
           }
           if (current.outworkPoNos.length > 0) {
             return yield* lineState(
@@ -1100,7 +1125,7 @@ export class SalesOrderRepo extends Context.Service<
             );
           }
           yield* sql`UPDATE sales_order_lines SET status = 'cancelled' WHERE id = ${current.id}`;
-          if (current.woNo !== null && current.woStatus !== "complete") {
+          if (current.woNo !== null && woStatus !== "complete") {
             yield* sql`UPDATE works_orders SET status = 'cancelled' WHERE wo_no = ${current.woNo}`;
             yield* kits.release(current.woNo);
           }

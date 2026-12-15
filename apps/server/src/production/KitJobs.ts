@@ -139,6 +139,7 @@ interface Step {
   readonly partNo: string;
   readonly description: string;
   readonly breaks: ReadonlyArray<CostedBreak>;
+  readonly boughtIn: boolean;
   readonly woNo: number | null;
   readonly from: number;
   readonly to: number;
@@ -556,8 +557,8 @@ export class KitJobs extends Context.Service<
         const planned: Array<Step> = [];
         const notes: Array<string> = [];
         for (const { need, sizes } of sized) {
-          const { partId, partNo, description, breaks } = need;
-          const component = { partId, partNo, description, breaks };
+          const { partId, partNo, description, breaks, boughtIn } = need;
+          const component = { partId, partNo, description, breaks, boughtIn };
           const undated = { dueFrom: null, dueTo: null };
           if (follows) notes.push(...sizes.notes);
           if (follows && sizes.held !== need.held) {
@@ -655,9 +656,15 @@ export class KitJobs extends Context.Service<
         const records: Array<KitChangeRecord> = [];
         for (const step of found?.planned ?? []) {
           let woNo = step.woNo;
+          let quantityTo = step.to;
+          let shortfall = 0;
           if (step.kind === "stock") {
             if (step.to > step.from) {
-              yield* hold(input.kitWoNo, step.partId, round2(step.to - step.from));
+              // Free stock taken since the plan leaves the kit short: make the rest, as `raise` does.
+              const want = round2(step.to - step.from);
+              const held = yield* hold(input.kitWoNo, step.partId, want);
+              quantityTo = round2(step.from + held);
+              shortfall = round2(want - held);
             } else {
               yield* free(input.kitWoNo, step.partId, round2(step.from - step.to));
             }
@@ -689,17 +696,43 @@ export class KitJobs extends Context.Service<
             partId: step.partId,
             woNo,
             quantityFrom: step.from,
-            quantityTo: step.to,
+            quantityTo,
             dueFrom: step.dueFrom,
             dueTo: step.dueTo,
           });
+          // What a bought-in component is short of is proposed to the buyer (KitPartPurchasing).
+          if (shortfall > 0 && !step.boughtIn) {
+            const madeBy = yield* makeComponent({
+              kitWoNo: input.kitWoNo,
+              partId: step.partId,
+              quantity: shortfall,
+              dueOn: found!.dueOn,
+              breaks: step.breaks,
+            });
+            records.push({
+              kind: "new_job",
+              partId: step.partId,
+              woNo: madeBy,
+              quantityFrom: 0,
+              quantityTo: shortfall,
+              dueFrom: null,
+              dueTo: null,
+            });
+          }
         }
         return records;
       });
 
       const release = Effect.fn("KitJobs.release")(function* (kitWoNo: number) {
         // Component jobs nobody has started are cancelled; started ones, and ones with a supplier,
-        // carry on as stock jobs.
+        // carry on as stock jobs. Lock them first and count what was done on them afterwards:
+        // counted in the locking statement, an issue committed while it waited would be missed.
+        yield* sql`
+          SELECT wo_no FROM works_orders
+          WHERE kit_wo_no = ${kitWoNo} AND status IN ('open', 'in_progress')
+          ORDER BY wo_no
+          FOR UPDATE
+        `.pipe(Effect.orDie);
         const componentJobs = yield* sql`
           SELECT w.wo_no AS "woNo",
                  ((SELECT count(*) FROM production_bookings b
@@ -711,7 +744,6 @@ export class KitJobs extends Context.Service<
                    AS activity
           FROM works_orders w
           WHERE w.kit_wo_no = ${kitWoNo} AND w.status IN ('open', 'in_progress')
-          FOR UPDATE
         `.pipe(Effect.flatMap(decodeJobs), Effect.orDie);
         for (const job of componentJobs) {
           if (job.activity === 0) {

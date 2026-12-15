@@ -347,7 +347,10 @@ export class SpecRepo extends Context.Service<
 
       // -- Reading ----------------------------------------------------------------------
 
-      /** Finds a version; `lock` holds the spec row until the transaction ends. */
+      /**
+       * Finds a version; `lock` holds the spec and version rows until the transaction ends.
+       * Entering an order on a version locks the same two rows (SalesOrderRepo.placeLine).
+       */
       const findVersion = Effect.fn("SpecRepo.findVersion")(function* (ref: SpecRef, lock = false) {
         const [row] = yield* decodeRefs(sql`
           SELECT s.id AS "specId", s.spec_no AS "specNo", s.customer_code AS "customerCode",
@@ -358,14 +361,20 @@ export class SpecRepo extends Context.Service<
           JOIN spec_versions v
             ON v.spec_id = s.id AND v.version_no = coalesce(${ref.versionNo ?? null}::int, s.latest_version)
           WHERE s.spec_no = ${ref.specNo}
-          ${lock ? sql`FOR UPDATE OF s` : sql``}
+          ${lock ? sql`FOR UPDATE OF s, v` : sql``}
         `);
         if (!row) {
           const key =
             ref.versionNo === undefined ? String(ref.specNo) : `${ref.specNo}/${ref.versionNo}`;
           return yield* new NotFound({ entity: "Spec", key });
         }
-        return row;
+        if (!lock) return row;
+        // Whether it has been ordered is read again after the lock: the statement that waited
+        // for it still sees the parts as they were before an order committed meanwhile.
+        const [ordered] = yield* sql<{ ordered: boolean }>`
+          SELECT EXISTS (SELECT 1 FROM parts p WHERE p.spec_version_id = ${row.versionId}) AS ordered
+        `.pipe(Effect.orDie);
+        return { ...row, ordered: ordered?.ordered ?? row.ordered };
       });
 
       /**
@@ -1065,7 +1074,7 @@ export class SpecRepo extends Context.Service<
               UPDATE spec_versions
               SET status = ${input.status}, lost_reason_code = ${input.lostReasonCode ?? null},
                   updated_at = now()
-              WHERE id = ${found.versionId}
+              WHERE id = ${found.versionId} AND status = ${from}
             `.pipe(Effect.orDie);
             return found.versionId;
           }),

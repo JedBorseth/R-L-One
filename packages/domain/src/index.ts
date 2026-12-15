@@ -18,6 +18,7 @@ export * from "./Permissions.ts";
 export * from "./Production.ts";
 export * from "./ProductionReport.ts";
 export * from "./Purchasing.ts";
+export * from "./Queues.ts";
 export * from "./Quote.ts";
 export * from "./QuoteNumber.ts";
 export * from "./Reference.ts";

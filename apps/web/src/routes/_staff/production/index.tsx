@@ -6,7 +6,15 @@ import { Button } from "@/components/ui/button";
 import { boolean, searchParams, string } from "@/lib/search-params";
 
 /** `late` lists only outstanding jobs past their due date (the dashboard links here). */
-const productionSearch = searchParams({ late: boolean, view: string });
+const productionSearch = searchParams({
+  late: boolean,
+  view: string,
+  /**
+   * Finished jobs with nothing booked to stock, which the dashboard links to. The list's filter
+   * for it comes with the "to book to stock" list (docs/quote-to-invoice-gaps.md 5.3).
+   */
+  toStock: boolean,
+});
 
 export const Route = createFileRoute("/_staff/production/")({
   validateSearch: productionSearch,

@@ -365,6 +365,15 @@ export const RPC_PERMISSIONS: { readonly [Name in RpcName]: RpcPermission } = {
   undoPriceIncrease: "prices.edit",
   priceIncreaseLetters: "prices.view",
 
+  // Queues: whose turn it is. Each count is null for staff without the permission of the
+  // action that clears it (`QUEUE_PERMISSIONS`), so anyone signed in may ask.
+  workQueues: "signedIn",
+  jobBoardStatus: "production.view",
+  listJobsWithoutRoute: "production.view",
+  listBoughtInLinesToOrder: "purchasing.view",
+  // As `createPurchaseOrder`.
+  raiseBoughtInPurchaseOrders: "purchasing.edit",
+
   // Users and roles
   listStaffMembers: "users.manage",
   setStaffRoles: "users.manage",

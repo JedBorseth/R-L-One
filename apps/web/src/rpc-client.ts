@@ -8,7 +8,11 @@ import type * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Atom from "effect/reactivity/Atom";
 import * as AtomRpc from "effect/reactivity/AtomRpc";
 import { RpcClient, RpcSerialization } from "effect/rpc";
-import { handleForbidden, handleUnauthorizedSession } from "@/lib/session-cache";
+import {
+  clearCachedSessionUser,
+  handleForbidden,
+  handleUnauthorizedSession,
+} from "@/lib/session-cache";
 
 /**
  * How long unmounted query results stay in the browser registry so returning
@@ -43,7 +47,61 @@ const referenceTags: ReadonlySet<string> = new Set([
  * those refetch the next time they mount. Users always see their own changes.
  */
 let lastWriteAt = 0;
+/** The RPCs registered with `RlOneClient.mutation`: only these count as writes. */
 const mutationTags = new Set<string>();
+
+/** Each query atom's RPC and call, so `prefetch` (`lib/atom-registry.tsx`) can check and quiet it. */
+const queryCalls = new WeakMap<
+  object,
+  { readonly tag: string; readonly key: string | undefined }
+>();
+/** Calls a hover prefetch has started (see `quietly`): how many, and the page hovered on. */
+const quietCalls = new Map<string, { count: number; readonly path: string }>();
+const callKey = (tag: string, payload: unknown): string | undefined => {
+  try {
+    return `${tag}:${JSON.stringify(payload)}`;
+  } catch {
+    return undefined;
+  }
+};
+
+/** The RPC a query atom made by `RlOneClient.query` calls. */
+export const queryRpc = (atom: object): string | undefined => queryCalls.get(atom)?.tag;
+
+/**
+ * Marks the call behind a query atom as a background prefetch until the returned function
+ * runs. An `Unauthorized` from it, while the user is still on the page they hovered on, only
+ * forgets the cached user: hovering never opens the sign-in page, and following the link
+ * then checks the session and redirects. Once they have moved on (they clicked, and the
+ * page may be waiting on this very call) it redirects as usual.
+ */
+export const quietly = (atom: object): (() => void) => {
+  const key = queryCalls.get(atom)?.key;
+  if (key === undefined || typeof window === "undefined") return () => {};
+  const entry = quietCalls.get(key) ?? { count: 0, path: window.location.pathname };
+  entry.count += 1;
+  quietCalls.set(key, entry);
+  return () => {
+    entry.count -= 1;
+    if (entry.count <= 0 && quietCalls.get(key) === entry) quietCalls.delete(key);
+  };
+};
+
+const onUnauthorized = (quietOn: string | undefined) => () =>
+  quietOn !== undefined && window.location.pathname === quietOn
+    ? clearCachedSessionUser()
+    : handleUnauthorizedSession();
+
+/** Notes the end of `call` as the last write when `tag` is a mutation. */
+const trackWrites = <A, E, R>(tag: string, call: Effect.Effect<A, E, R>) =>
+  mutationTags.has(tag)
+    ? Effect.ensuring(
+        call,
+        Effect.sync(() => {
+          lastWriteAt = Date.now();
+        }),
+      )
+    : call;
 
 const hasTag = (error: unknown, tag: string): boolean =>
   typeof error === "object" &&
@@ -56,21 +114,16 @@ const makeRlOneRpcClient = RpcClient.make(RlOneRpcs, { flatten: true }).pipe(
     (client) =>
       ((tag, payload, options) => {
         const result = client(tag, payload, options) as Effect.Effect<unknown, unknown>;
+        const quietOn =
+          quietCalls.size > 0 ? quietCalls.get(callKey(tag, payload) ?? "")?.path : undefined;
         const call = Effect.tapError(result, (error) =>
           hasTag(error, "Unauthorized")
-            ? Effect.sync(handleUnauthorizedSession)
+            ? Effect.sync(onUnauthorized(quietOn))
             : hasTag(error, "Forbidden")
               ? Effect.sync(handleForbidden)
               : Effect.void,
         );
-        return mutationTags.has(tag)
-          ? Effect.ensuring(
-              call,
-              Effect.sync(() => {
-                lastWriteAt = Date.now();
-              }),
-            )
-          : call;
+        return trackWrites(tag, call);
       }) as typeof client,
   ),
 );
@@ -168,14 +221,30 @@ export class RlOneClient extends RlOneClientBase {
         : referenceTags.has(tag)
           ? REFERENCE_STALE_MS
           : DEFAULT_STALE_MS;
-    return revalidatingOnce(source, staleMs) as typeof source;
+    const wrapper = revalidatingOnce(source, staleMs);
+    if (!queryCalls.has(wrapper)) queryCalls.set(wrapper, { tag, key: callKey(tag, payload) });
+    return wrapper as typeof source;
   };
 
+  /**
+   * A write, run on demand. Every call marks every cached result stale (see `lastWriteAt`),
+   * so use `lookup` for a read that runs on demand rather than as a live query.
+   */
   static override readonly mutation: typeof RlOneClientBase.mutation = (tag) => {
     mutationTags.add(tag);
     return RlOneClientBase.mutation(tag);
   };
+
+  /**
+   * A read run on demand, such as looking up a scanned job or paging through specs from a
+   * handler. It is used like a `mutation` atom (`useAtomSet(atom, { mode: "promiseExit" })`),
+   * but calling it leaves the cached screens fresh.
+   */
+  static readonly lookup: typeof RlOneClientBase.mutation = (tag) => RlOneClientBase.mutation(tag);
 }
+
+/** The write tracking behind the cache, for unit tests. */
+export const writeTrackingForTests = { trackWrites, isStale } as const;
 
 /**
  * Reactivity keys: a query registered under a key refetches when a mutation passes the same
