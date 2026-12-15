@@ -8,6 +8,7 @@ import {
   NO_CUSTOMER_PREFIX,
   NotFound,
   Quote,
+  type QuoteCopyPatch,
   type QuoteFilter,
   QuoteListSummary,
   type QuoteNoteBlock,
@@ -104,6 +105,7 @@ const BreakRow = Schema.Struct({
   total: Schema.Number,
   marginPct: Schema.Number,
   labourHours: Schema.Number,
+  deliveredUnitPrice: Schema.NullOr(Schema.Number),
 });
 type BreakRow = typeof BreakRow.Type;
 const decodeBreaks = Schema.decodeUnknownEffect(Schema.Array(BreakRow));
@@ -115,7 +117,8 @@ const BREAKS_JSON = jsonRows(
           qb.unit_cost::float8 AS "unitCost", qb.calc_unit_price::float8 AS "calcUnitPrice",
           qb.unit_price::float8 AS "unitPrice", qb.price_override AS "priceOverride",
           qb.total::float8 AS total, qb.margin_pct::float8 AS "marginPct",
-          qb.labour_hours::float8 AS "labourHours"
+          qb.labour_hours::float8 AS "labourHours",
+          qb.delivered_unit_price::float8 AS "deliveredUnitPrice"
    FROM quote_breaks qb WHERE qb.quote_id = q.id`,
   "x.seq",
 );
@@ -174,6 +177,18 @@ const QuoteRowSchema = Schema.Struct({
   updatedBy: Schema.NullOr(Schema.String),
   familyId: Schema.NullOr(Schema.Int),
   requoteOf: Schema.NullOr(Schema.String),
+  ourRef: Schema.String,
+  yourRef: Schema.String,
+  join: Schema.String,
+  printed: Schema.String,
+  priceUnit: Schema.Literals(["each", "per_m"]),
+  shipToAddressId: Schema.NullOr(Schema.Int),
+  hiddenQuantities: Schema.Array(Schema.Number),
+  showDelivered: Schema.Boolean,
+  copyNote: Schema.String,
+  attention: Schema.String,
+  specialInstructions: Schema.String,
+  approvedBy: Schema.String,
 });
 /** A quote as stored, with its customer, spec number and author joined. */
 export type QuoteRow = typeof QuoteRowSchema.Type;
@@ -293,7 +308,13 @@ const QUOTE_SELECT = `
   q.price_overrides AS "priceOverrides", q.customer_notes AS "customerNotes",
   q.internal_notes AS "internalNotes", q.notes_doc AS "notesDoc", q.spec_id AS "specId",
   q.updated_by AS "updatedBy", q.family_id AS "familyId",
-  (SELECT r.reference FROM quotes r WHERE r.id = q.requote_of_id) AS "requoteOf"`;
+  (SELECT r.reference FROM quotes r WHERE r.id = q.requote_of_id) AS "requoteOf",
+  q.our_ref AS "ourRef", q.your_ref AS "yourRef", q.join_type AS join, q.printed,
+  q.price_unit AS "priceUnit", q.ship_to_address_id AS "shipToAddressId",
+  q.copy_hidden_quantities::float8[] AS "hiddenQuantities",
+  q.copy_show_delivered AS "showDelivered", q.copy_note AS "copyNote",
+  q.copy_attention AS attention, q.copy_special_instructions AS "specialInstructions",
+  q.copy_approved_by AS "approvedBy"`;
 
 const QUOTE_FROM = `
   quotes q
@@ -319,6 +340,47 @@ const stable = (v: unknown): string => {
       .join(",")}}`;
   }
   return JSON.stringify(v === undefined ? null : v);
+};
+
+/** The customer's copy fields of a stored quote. */
+const copyOf = (row: QuoteRow) => ({
+  ourRef: row.ourRef,
+  yourRef: row.yourRef,
+  join: row.join,
+  printed: row.printed,
+  priceUnit: row.priceUnit,
+  shipToAddressId: row.shipToAddressId,
+  hiddenQuantities: row.hiddenQuantities,
+  showDelivered: row.showDelivered,
+  note: row.copyNote,
+  attention: row.attention,
+  specialInstructions: row.specialInstructions,
+  approvedBy: row.approvedBy,
+});
+
+/** The `quotes` columns a copy patch sets (text trimmed; hidden quantities to the cent). */
+const copyColumns = (patch: QuoteCopyPatch): Record<string, unknown> => {
+  const out: Record<string, unknown> = {};
+  const text = (column: string, v: string | undefined) => {
+    if (v !== undefined) out[column] = v.trim();
+  };
+  text("our_ref", patch.ourRef);
+  text("your_ref", patch.yourRef);
+  text("join_type", patch.join);
+  text("printed", patch.printed);
+  text("copy_note", patch.note);
+  text("copy_attention", patch.attention);
+  text("copy_special_instructions", patch.specialInstructions);
+  text("copy_approved_by", patch.approvedBy);
+  if (patch.priceUnit !== undefined) out.price_unit = patch.priceUnit;
+  if (patch.shipToAddressId !== undefined) out.ship_to_address_id = patch.shipToAddressId;
+  if (patch.showDelivered !== undefined) out.copy_show_delivered = patch.showDelivered;
+  if (patch.hiddenQuantities !== undefined) {
+    out.copy_hidden_quantities = [
+      ...new Set(patch.hiddenQuantities.map((q) => Math.round(q * 100) / 100)),
+    ].sort((a, b) => a - b);
+  }
+  return out;
 };
 
 const overridesOf = (v: unknown): Record<string, number> => {
@@ -504,7 +566,8 @@ export class QuoteRepo extends Context.Service<
                      unit_cost::float8 AS "unitCost", calc_unit_price::float8 AS "calcUnitPrice",
                      unit_price::float8 AS "unitPrice", price_override AS "priceOverride",
                      total::float8 AS total, margin_pct::float8 AS "marginPct",
-                     labour_hours::float8 AS "labourHours"
+                     labour_hours::float8 AS "labourHours",
+                     delivered_unit_price::float8 AS "deliveredUnitPrice"
               FROM quote_breaks WHERE ${sql.in("quote_id", ids)}
               ORDER BY quote_id, seq
             `.pipe(Effect.flatMap(decodeBreaks), Effect.orDie);
@@ -647,6 +710,7 @@ export class QuoteRepo extends Context.Service<
           customerNotes: row!.customerNotes,
           internalNotes: row!.internalNotes,
           notesDoc: Array.isArray(row!.notesDoc) ? row!.notesDoc : [],
+          copy: copyOf(row!),
           events,
           requoteOf: row!.requoteOf,
           versions: versionRows.map(({ id, ...v }) => ({
@@ -955,6 +1019,17 @@ export class QuoteRepo extends Context.Service<
               Effect.orDie,
             );
 
+      const addressBelongs = (addressId: number, customerCode: string | null) =>
+        customerCode === null
+          ? Effect.succeed(false)
+          : sql`
+              SELECT 1 FROM delivery_addresses
+              WHERE id = ${addressId} AND customer_code = ${customerCode}
+            `.pipe(
+              Effect.map((rows) => rows.length > 0),
+              Effect.orDie,
+            );
+
       /** Runs the engine and stores the inputs, results, description and breaks. */
       const price = Effect.fn("QuoteRepo.price")(function* (
         quoteId: number,
@@ -988,6 +1063,7 @@ export class QuoteRepo extends Context.Service<
           total: b.total,
           margin_pct: clamp(b.marginPct, -999999.99, 999999.99),
           labour_hours: b.labourHours,
+          delivered_unit_price: b.deliveredUnitPrice,
         }));
         if (Arr.isReadonlyArrayNonEmpty(rows)) {
           yield* sql`INSERT INTO quote_breaks ${sql.insert(rows)}`.pipe(Effect.orDie);
@@ -1032,6 +1108,8 @@ export class QuoteRepo extends Context.Service<
         readonly customerNotes?: string;
         readonly internalNotes?: string;
         readonly notesDoc?: ReadonlyArray<QuoteNoteBlock>;
+        /** The customer's copy fields to start with. */
+        readonly copy?: QuoteCopyPatch;
         /** The quote this one replaces: its next version, for the same customer. */
         readonly requoteOf?: QuoteRow;
       }) {
@@ -1056,6 +1134,7 @@ export class QuoteRepo extends Context.Service<
             customer_notes: fields.customerNotes ?? "",
             internal_notes: fields.internalNotes ?? "",
             notes_doc: JSON.stringify(fields.notesDoc ?? []),
+            ...(fields.copy === undefined ? {} : copyColumns(fields.copy)),
             created_by: user.id,
             updated_by: user.id,
           })}
@@ -1148,6 +1227,7 @@ export class QuoteRepo extends Context.Service<
                 input.customerNotes,
                 input.inputs,
                 input.priceOverrides,
+                input.copy,
               ].some((v) => v !== undefined);
               if (keptAsSent) {
                 return yield* new InvalidState({
@@ -1202,6 +1282,21 @@ export class QuoteRepo extends Context.Service<
             if (input.customerNotes !== undefined) patch.customer_notes = input.customerNotes;
             if (input.internalNotes !== undefined) patch.internal_notes = input.internalNotes;
             if (input.notesDoc !== undefined) patch.notes_doc = JSON.stringify(input.notesDoc);
+            if (input.copy !== undefined) Object.assign(patch, copyColumns(input.copy));
+            // Ship to is one of the customer's delivery addresses; a new customer drops the
+            // old customer's.
+            const shipTo =
+              input.copy?.shipToAddressId === undefined
+                ? row.shipToAddressId
+                : input.copy.shipToAddressId;
+            if (shipTo !== null && !(yield* addressBelongs(shipTo, customerCode))) {
+              if (input.copy?.shipToAddressId !== undefined) {
+                return yield* new ValidationFailed({
+                  message: "Ship to must be one of the customer's delivery addresses",
+                });
+              }
+              patch.ship_to_address_id = null;
+            }
 
             // A non-approver's change to customer, inputs or prices after approval clears it.
             const changed =
@@ -1251,6 +1346,11 @@ export class QuoteRepo extends Context.Service<
               notesDoc: Array.isArray(source.notesDoc)
                 ? (source.notesDoc as ReadonlyArray<QuoteNoteBlock>)
                 : [],
+              // For another customer, its ship-to and attention stay with the original.
+              copy:
+                customer === source.customerCode
+                  ? copyOf(source)
+                  : { ...copyOf(source), shipToAddressId: null, attention: "" },
             });
             // Manual prices stay with the original (rl-erp): the copy is priced afresh.
             yield* price(created.id, source.quoteType as QuoteTypeId, source.inputs, {}, ctx);
@@ -1368,6 +1468,7 @@ export class QuoteRepo extends Context.Service<
               notesDoc: Array.isArray(source.notesDoc)
                 ? (source.notesDoc as ReadonlyArray<QuoteNoteBlock>)
                 : [],
+              copy: copyOf(source),
             });
             // "As sent": the sent prices become manual prices, so today's calculated price
             // shows beneath each one. "With the increase": those prices raised by the

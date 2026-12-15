@@ -54,6 +54,8 @@ interface FakeInputs extends BaseInputs {
   readonly gpPct: number;
   /** A one-time die charge when > 0. */
   readonly die: number;
+  /** Freight per piece when > 0 (as the box engine's truck freight). */
+  readonly freightPc: number;
   readonly machineCode: string | null;
   /** A laminated box: scores off the 1/16" grid, an inner sleeve, its step marked inner. */
   readonly laminated?: boolean;
@@ -64,6 +66,7 @@ const FAKE_DEFAULTS: FakeInputs = {
   unitCost: 1,
   gpPct: 50,
   die: 0,
+  freightPc: 0,
   machineCode: null,
 };
 
@@ -90,6 +93,7 @@ const fakeEngine: QuoteEngine<FakeInputs> = {
       unitCost: numberOr(r.unitCost, FAKE_DEFAULTS.unitCost),
       gpPct: numberOr(r.gpPct, FAKE_DEFAULTS.gpPct),
       die: numberOr(r.die, 0),
+      freightPc: numberOr(r.freightPc, 0),
       machineCode: typeof r.machineCode === "string" ? r.machineCode : null,
       ...(r.laminated === true ? { laminated: true } : {}),
     };
@@ -109,7 +113,7 @@ const fakeEngine: QuoteEngine<FakeInputs> = {
         total: price * qty,
         marginPct: marginOf(price, inputs.unitCost),
         labourHrs: qty / 1000,
-        values: {},
+        values: inputs.freightPc > 0 ? { freightPc: inputs.freightPc } : {},
         orderSheets: [
           sheetOrder(
             {
@@ -1734,6 +1738,145 @@ layer(TestLayer)("quote RPCs", (it) => {
         expect(blind.versions.map((v) => v.prices)).toEqual([[], []]);
         expect(blind.sends.map((x) => x.prices)).toEqual([[]]);
       }).pipe(rolledBack, withSettings(APPROVAL_OFF)),
+  );
+
+  it.effect("stores the customer's copy fields, keeps them as sent and carries them on", () =>
+    Effect.gen(function* () {
+      const rpc = yield* quoteClient;
+      const sql = yield* SqlClient.SqlClient;
+      const customerCode = yield* fixtures.customer();
+      const otherCode = yield* fixtures.customer();
+      const address = (code: string, n: number) =>
+        sql<{ id: number }>`
+          INSERT INTO delivery_addresses (customer_code, number, name)
+          VALUES (${code}, ${n}, ${`ZZ dock ${n}`}) RETURNING id
+        `.pipe(Effect.map((r) => r[0]!.id));
+      const dock = yield* address(customerCode, 1);
+      const elsewhere = yield* address(otherCode, 1);
+
+      const draft = yield* rpc.createQuote({ quoteType: "custom", customerCode });
+      expect(draft.copy).toMatchObject({
+        ourRef: "",
+        priceUnit: "each",
+        shipToAddressId: null,
+        hiddenQuantities: [],
+        showDelivered: false,
+      });
+      // 1.37 at 50% GP is 2.74; with 0.0456 freight a piece, 2.7856 → 2.786 delivered.
+      const saved = yield* rpc.saveQuote({
+        quoteNo: draft.quoteNo,
+        inputs: {
+          columns: { mode: "qty", values: [500, 1000] },
+          unitCost: 1.37,
+          gpPct: 50,
+          freightPc: 0.0456,
+        },
+        copy: {
+          ourRef: " ZZ200200.001 ",
+          yourRef: "ZZ-PART-1",
+          join: "Glue",
+          printed: "1 colour",
+          priceUnit: "per_m",
+          shipToAddressId: dock,
+          hiddenQuantities: [500],
+          showDelivered: true,
+          note: "ZZ thanks for the chance to quote",
+          attention: "ZZ Buyer",
+          specialInstructions: "ZZ bundles of 25",
+          approvedBy: "ZZ Estimator",
+        },
+      });
+      expect({ ...saved.copy }).toEqual({
+        ourRef: "ZZ200200.001",
+        yourRef: "ZZ-PART-1",
+        join: "Glue",
+        printed: "1 colour",
+        priceUnit: "per_m",
+        shipToAddressId: dock,
+        hiddenQuantities: [500],
+        showDelivered: true,
+        note: "ZZ thanks for the chance to quote",
+        attention: "ZZ Buyer",
+        specialInstructions: "ZZ bundles of 25",
+        approvedBy: "ZZ Estimator",
+      });
+      expect(saved.breaks.map((b) => [b.quantity, b.unitPrice, b.deliveredUnitPrice])).toEqual([
+        [500, 2.74, 2.786],
+        [1000, 2.74, 2.786],
+      ]);
+      // A patch changes only what it names.
+      const patched = yield* rpc.saveQuote({ quoteNo: draft.quoteNo, copy: { printed: "" } });
+      expect(patched.copy).toMatchObject({ printed: "", ourRef: "ZZ200200.001" });
+
+      // Ship to must be the customer's own address; changing customer drops it.
+      const wrong = yield* rpc
+        .saveQuote({ quoteNo: draft.quoteNo, copy: { shipToAddressId: elsewhere } })
+        .pipe(Effect.flip);
+      expect(wrong._tag).toBe("ValidationFailed");
+
+      // Without prices.view the delivered price goes the way of the other prices.
+      const blind = yield* rpc
+        .getQuote({ quoteNo: draft.quoteNo })
+        .pipe(as(withRoles(["readonly"])));
+      expect(blind.breaks.map((b) => b.deliveredUnitPrice)).toEqual([null, null]);
+
+      // Ship to and attention are contact details: blank without contacts.view (the shop
+      // floor), as are phone numbers and emails in the note and special instructions.
+      const withContact = yield* rpc.saveQuote({
+        quoteNo: draft.quoteNo,
+        copy: { note: "ZZ call 604-555-0100", specialInstructions: "ZZ mail zz@example.com" },
+      });
+      const floor = redactQuote(
+        staffUserWithRoles({ id: testUser.id, email: testUser.email, name: testUser.name }, [
+          "shopfloor",
+        ]),
+        withContact,
+      );
+      expect(floor.copy).toMatchObject({
+        shipToAddressId: null,
+        attention: "",
+        note: "ZZ call [contact hidden]",
+        specialInstructions: "ZZ mail [contact hidden]",
+        ourRef: "ZZ200200.001",
+      });
+      const sales = redactQuote(
+        staffUserWithRoles({ id: testUser.id, email: testUser.email, name: testUser.name }, [
+          "sales",
+        ]),
+        withContact,
+      );
+      expect(sales.copy).toMatchObject({ shipToAddressId: dock, attention: "ZZ Buyer" });
+      yield* rpc.saveQuote({
+        quoteNo: draft.quoteNo,
+        copy: {
+          note: "ZZ thanks for the chance to quote",
+          specialInstructions: "ZZ bundles of 25",
+        },
+      });
+
+      // Kept as sent with the quote, and carried to its requote.
+      const sent = yield* rpc.sendQuote({ quoteNo: draft.quoteNo, recipients: [] });
+      const locked = yield* rpc
+        .saveQuote({ quoteNo: sent.quoteNo, copy: { note: "ZZ changed" } })
+        .pipe(Effect.flip);
+      expect(locked._tag).toBe("InvalidState");
+      const v2 = yield* rpc.requoteQuote({
+        quoteNo: sent.quoteNo,
+        reason: "pricing",
+        prices: "today",
+      });
+      expect({ ...v2.copy }).toEqual({ ...patched.copy });
+
+      // A copy for another customer keeps the refs but not the ship-to or attention.
+      const copied = yield* rpc.duplicateQuote({ quoteNo: sent.quoteNo, customerCode: otherCode });
+      expect(copied.copy).toMatchObject({
+        ourRef: "ZZ200200.001",
+        shipToAddressId: null,
+        attention: "",
+      });
+      const moved = yield* rpc.saveQuote({ quoteNo: v2.quoteNo, customerCode: otherCode });
+      expect(moved.copy.shipToAddressId).toBeNull();
+    }).pipe(withSettings(APPROVAL_OFF)),
   );
 
   it.effect("a won requote is its item's version of the same number", () =>

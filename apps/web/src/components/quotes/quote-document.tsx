@@ -1,22 +1,36 @@
 import { useAtomValue } from "@effect/atom-react";
-import type { Contact, Customer, CustomerCode, Quote } from "@rl-one/domain";
+import type {
+  Contact,
+  Customer,
+  CustomerCode,
+  DeliveryAddress,
+  Quote,
+  QuoteBreak,
+} from "@rl-one/domain";
 import {
   type OneTimeCharge,
   type QuoteDescription,
   type QuotingContext,
   quoteEngine,
+  roundUnitPrice,
   runQuote,
 } from "@rl-one/domain/quoting";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
-import { useId, useMemo, useState } from "react";
+import { type ReactNode, useId, useMemo, useState } from "react";
 import { BrandLogo } from "@/components/app/brand";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Label } from "@/components/ui/label";
+import { useAccess } from "@/lib/access";
 import { date, formatInteger } from "@/lib/format";
-import { contactsAtom, customerAtom } from "@/rpc/customers";
+import { contactsAtom, customerAtom, deliveryAddressesAtom, repCodesAtom } from "@/rpc/customers";
 
 /**
- * The customer's copy of one or more quotes (printable). Never shows costs or margins.
+ * The customer's copy of one or more quotes (printable on letter paper). It carries what
+ * rl-erp's quote PDF carries, which copies the plant's paper quote form: bill to and ship to,
+ * an account block, per item our ref / your ref, the product, join, printed, each break's
+ * price each or per M (and the delivered price when chosen), the note, special instructions
+ * and an "Approved by" line (docs/quoting.md, "The customer's copy"). Never shows costs or
+ * margins; prices come from the server and are null for staff without prices.view.
  * OWNER: quote workflow web agent.
  */
 export interface QuoteDocumentProps {
@@ -78,6 +92,31 @@ const describe = (quote: Quote, ctx: QuotingContext): DocItem => {
   }
 };
 
+/** The breaks a quote prints: those with a quantity that the copy does not leave off. */
+export const copyBreaks = (q: Quote): ReadonlyArray<QuoteBreak> => {
+  const hidden = new Set(q.copy.hiddenQuantities.map((h) => Math.round(h * 100)));
+  return q.breaks.filter((b) => b.quantity > 0 && !hidden.has(Math.round(b.quantity * 100)));
+};
+
+/** What a party block prints: a name and the lines under it. */
+interface Party {
+  readonly name: string;
+  readonly lines: ReadonlyArray<string>;
+}
+
+const placeLine = (a: { city: string; region: string | null; postcode: string }) =>
+  [a.city, a.region ?? "", a.postcode].filter((s) => s.trim() !== "").join(" ");
+
+const customerParty = (c: Customer): Party => ({
+  name: c.name,
+  lines: [...c.addressLines.filter((l) => l.trim() !== ""), placeLine(c)].filter(Boolean),
+});
+
+const addressParty = (customerName: string, a: DeliveryAddress): Party => ({
+  name: a.name.trim() || customerName,
+  lines: [...a.addressLines.filter((l) => l.trim() !== ""), placeLine(a)].filter(Boolean),
+});
+
 export function QuoteDocument({ quotes, ctx }: QuoteDocumentProps) {
   const items = useMemo(() => quotes.map((q) => describe(q, ctx)), [quotes, ctx]);
   const code = quotes[0]?.customerCode ?? null;
@@ -119,11 +158,13 @@ function DocumentBody({
   const quotes = items.map((i) => i.quote);
   const first = quotes[0];
   const customerCode = first?.customerCode ?? null;
-  const contactId = quotes.find((q) => q.contactId !== null)?.contactId ?? null;
   const [usdChoice, setUsdChoice] = useState<boolean | null>(null);
   const usdId = useId();
   const showUsd = usdChoice ?? customer?.currencyCode === "USD";
   const usdSell = ctx.settings.usdSell > 0 ? ctx.settings.usdSell : 1;
+  // Addresses, phone, email and attention are contact details (docs/auth.md); the server
+  // blanks the quote's, and the copy leaves the customer's out, for staff without them.
+  const seesContacts = useAccess().can("contacts.view");
 
   if (!first) return null;
 
@@ -139,6 +180,18 @@ function DocumentBody({
     .split("\n")
     .map((t) => t.trim())
     .filter(Boolean);
+  // Document-level choices come from the first quote that sets each one.
+  const pick = (f: (q: Quote) => string) => quotes.map(f).find((v) => v.trim() !== "") ?? "";
+  const note = pick((q) => q.copy.note);
+  const special = pick((q) => q.copy.specialInstructions);
+  const approvedBy = pick((q) => q.copy.approvedBy);
+  const attention = pick((q) => q.copy.attention);
+  const contactId = quotes.find((q) => q.contactId !== null)?.contactId ?? null;
+  const shipToId = quotes.find((q) => q.copy.shipToAddressId !== null)?.copy.shipToAddressId;
+  const anyDelivered = quotes.some(
+    (q) => q.copy.showDelivered && copyBreaks(q).some((b) => b.deliveredUnitPrice !== null),
+  );
+  const customerName = customer?.name ?? first.customerName ?? customerCode ?? "";
 
   return (
     <div className="space-y-3">
@@ -151,58 +204,136 @@ function DocumentBody({
 
       <article
         aria-label="Customer quotation"
-        className="quote-document bg-card text-card-foreground shadow-card mx-auto w-full max-w-[8.5in] rounded-xl p-5 text-sm leading-relaxed sm:p-10 print:max-w-none print:rounded-none print:p-0 print:shadow-none"
+        className="quote-document bg-card text-card-foreground shadow-card mx-auto w-full max-w-[8.5in] rounded-xl p-5 text-sm leading-relaxed sm:p-10 print:max-w-none print:rounded-none print:p-0 print:text-[9.5pt] print:shadow-none"
       >
         {/* Letterhead */}
         <header className="flex flex-col gap-4 border-b-2 border-foreground pb-4 sm:flex-row sm:items-start sm:justify-between">
           <BrandLogo className="h-16 shrink-0" />
-          <div className="sm:text-right">
-            <div className="text-2xl font-bold tracking-[0.08em] uppercase">Quotation</div>
-            <dl className="mt-1 grid grid-cols-[auto_1fr] gap-x-3 text-sm sm:justify-end sm:[&>dd]:text-right">
-              <dt className="text-muted-foreground">{numbers.length > 1 ? "Quotes" : "Quote"}</dt>
-              <dd className="font-mono font-medium">{numbers.join(", ")}</dd>
-              <dt className="text-muted-foreground">Date</dt>
-              <dd>{date(quoteDate)}</dd>
-              <dt className="text-muted-foreground">Valid until</dt>
-              <dd>{date(validUntil)}</dd>
-            </dl>
+          <div className="text-2xl font-bold tracking-[0.08em] uppercase sm:text-right">
+            Quotation
           </div>
         </header>
 
-        {/* Customer */}
-        <section className="grid gap-4 py-5 sm:grid-cols-2">
-          <div>
-            <h2 className="text-muted-foreground mb-1 text-xs font-semibold tracking-[0.06em] uppercase">
-              Prepared for
-            </h2>
-            <CustomerBlock
-              name={first.customerName}
-              customer={customer}
-              contactId={contactId}
-              customerCode={customerCode}
-            />
-          </div>
+        {/* Bill to, ship to, account */}
+        <section className="grid gap-4 py-5 sm:grid-cols-[1fr_1fr_auto] print:grid-cols-[1fr_1fr_auto]">
+          <PartyBlock title="Bill to">
+            {customerCode === null ? (
+              <p className="text-muted-foreground">No customer picked on this quote.</p>
+            ) : (
+              <>
+                {seesContacts && (
+                  <AttentionLine
+                    attention={attention}
+                    customerCode={customerCode}
+                    contactId={contactId}
+                  />
+                )}
+                <PartyLines
+                  party={
+                    customer && seesContacts
+                      ? customerParty(customer)
+                      : { name: customerName, lines: [] }
+                  }
+                />
+              </>
+            )}
+          </PartyBlock>
+          <PartyBlock title="Ship to">
+            {customerCode !== null && !seesContacts && (
+              <PartyLines party={{ name: customerName, lines: [] }} />
+            )}
+            {customerCode !== null && seesContacts && (
+              <ShipTo
+                customerCode={customerCode}
+                customerName={customerName}
+                shipToId={shipToId ?? null}
+                fallback={customer ? customerParty(customer) : { name: customerName, lines: [] }}
+              />
+            )}
+          </PartyBlock>
+          <dl
+            aria-label="Account"
+            className="grid grid-cols-[auto_1fr] content-start gap-x-3 gap-y-0.5 text-sm sm:min-w-52"
+          >
+            <AccountRow label="Date">{date(quoteDate)}</AccountRow>
+            <AccountRow label={numbers.length > 1 ? "Quotes" : "Quote #"}>
+              <span className="font-mono font-medium">{numbers.join(", ")}</span>
+            </AccountRow>
+            <AccountRow label="Account number">
+              <span className="font-mono">{customerCode ?? ""}</span>
+            </AccountRow>
+            {seesContacts && (
+              <>
+                <AccountRow label="Phone">{customer?.phone ?? ""}</AccountRow>
+                <AccountRow label="Email">
+                  <span className="break-all">{customer?.email ?? ""}</span>
+                </AccountRow>
+              </>
+            )}
+            <AccountRow label="Rep">
+              <RepName code={customer?.repCode ?? null} />
+            </AccountRow>
+            <AccountRow label="Valid until">{date(validUntil)}</AccountRow>
+          </dl>
         </section>
 
+        {note !== "" && <p className="mb-4 whitespace-pre-wrap break-words">{note}</p>}
+
         {/* Items */}
-        <div className="space-y-6">
-          {items.map((item, i) => (
-            <QuoteItem
-              key={item.quote.quoteNo}
-              item={item}
-              index={items.length > 1 ? i + 1 : null}
-              showUsd={showUsd}
-              usdSell={usdSell}
-            />
-          ))}
+        <div className="overflow-x-auto">
+          <table className="w-full border-collapse text-xs print:text-[8.5pt]">
+            <thead>
+              <tr className="border-foreground border-y text-left align-bottom">
+                <th className="py-1.5 pr-2 font-semibold">
+                  Our ref /<br />
+                  Your ref
+                </th>
+                <th className="py-1.5 pr-2 font-semibold">Product</th>
+                <th className="py-1.5 pr-2 font-semibold">Join</th>
+                <th className="py-1.5 pr-2 font-semibold">Printed</th>
+                <th className="py-1.5 pr-2 text-right font-semibold">Quantity</th>
+                <th className="py-1.5 pr-2 text-right font-semibold">Unit price (CAD)</th>
+                {anyDelivered && (
+                  <th className="py-1.5 pr-2 text-right font-semibold">Delivered (CAD)</th>
+                )}
+                {showUsd && <th className="py-1.5 pr-2 text-right font-semibold">Price (US$)</th>}
+                <th className="py-1.5 pr-2 font-semibold">Unit</th>
+                <th className="py-1.5 text-right font-semibold">Total (CAD)</th>
+              </tr>
+            </thead>
+            {items.map((item, i) => (
+              <QuoteItemRows
+                key={item.quote.quoteNo}
+                item={item}
+                index={items.length > 1 ? i + 1 : null}
+                showDelivered={anyDelivered}
+                showUsd={showUsd}
+                usdSell={usdSell}
+              />
+            ))}
+          </table>
         </div>
 
-        {/* Terms */}
-        <section className="mt-8 border-t pt-4 break-inside-avoid">
-          <h2 className="text-muted-foreground mb-2 text-xs font-semibold tracking-[0.06em] uppercase">
+        {/* Approved by, special instructions, terms */}
+        <section className="mt-6 break-inside-avoid">
+          <div className="flex items-end justify-end gap-3 border-t pt-4">
+            <span className="text-sm font-semibold">Approved by:</span>
+            <span className="border-foreground min-w-48 border-b px-1 pb-0.5 text-sm">
+              {approvedBy}
+            </span>
+          </div>
+          {special !== "" && (
+            <div className="mt-4">
+              <h2 className="text-muted-foreground mb-1 text-xs font-semibold tracking-[0.06em] uppercase">
+                Special instructions
+              </h2>
+              <p className="whitespace-pre-wrap break-words">{special}</p>
+            </div>
+          )}
+          <h2 className="text-muted-foreground mt-5 mb-2 text-xs font-semibold tracking-[0.06em] uppercase">
             Terms
           </h2>
-          <ul className="text-muted-foreground list-disc space-y-0.5 pl-5 text-xs">
+          <ul className="text-muted-foreground list-disc space-y-0.5 pl-5 text-xs sm:columns-2 sm:gap-8 print:columns-2">
             {terms.map((t) => (
               <li key={t}>{t}</li>
             ))}
@@ -220,38 +351,73 @@ function DocumentBody({
   );
 }
 
-function CustomerBlock({
-  name,
-  customer,
-  contactId,
-  customerCode,
-}: {
-  readonly name: string | null;
-  readonly customer: Customer | null;
-  readonly contactId: number | null;
-  readonly customerCode: string | null;
-}) {
-  if (customerCode === null) {
-    return <p className="text-muted-foreground">No customer picked on this quote.</p>;
-  }
-  const place = customer
-    ? [customer.city, customer.region, customer.postcode].filter((s) => s !== "").join(" ")
-    : "";
+function PartyBlock({ title, children }: { readonly title: string; readonly children: ReactNode }) {
+  return (
+    <section aria-label={title}>
+      <h2 className="text-muted-foreground mb-1 text-xs font-semibold tracking-[0.06em] uppercase">
+        {title}
+      </h2>
+      {children}
+    </section>
+  );
+}
+
+function PartyLines({ party }: { readonly party: Party }) {
   return (
     <div className="space-y-0.5">
-      <div className="font-semibold">{customer?.name ?? name ?? customerCode}</div>
-      {customer?.addressLines
-        .filter((l) => l.trim() !== "")
-        .map((l) => (
-          <div key={l}>{l}</div>
-        ))}
-      {place !== "" && <div>{place}</div>}
-      {contactId !== null && <ContactLine customerCode={customerCode} contactId={contactId} />}
+      <div className="font-semibold">{party.name}</div>
+      {party.lines.map((l) => (
+        <div key={l}>{l}</div>
+      ))}
     </div>
   );
 }
 
-function ContactLine({
+function AccountRow({ label, children }: { readonly label: string; readonly children: ReactNode }) {
+  return (
+    <>
+      <dt className="text-muted-foreground">{label}</dt>
+      <dd className="sm:text-right">{children}</dd>
+    </>
+  );
+}
+
+/** Ship to: the chosen delivery address, else the default one, else the account address. */
+function ShipTo({
+  customerCode,
+  customerName,
+  shipToId,
+  fallback,
+}: {
+  readonly customerCode: string;
+  readonly customerName: string;
+  readonly shipToId: number | null;
+  readonly fallback: Party;
+}) {
+  const result = useAtomValue(deliveryAddressesAtom(customerCode as CustomerCode));
+  const addresses = AsyncResult.isSuccess(result) ? result.value : [];
+  const address =
+    (shipToId === null ? undefined : addresses.find((a) => a.id === shipToId)) ??
+    addresses.find((a) => a.isDefault);
+  return <PartyLines party={address ? addressParty(customerName, address) : fallback} />;
+}
+
+/** "Attn:" the copy's attention, else the quote's contact. */
+function AttentionLine({
+  attention,
+  customerCode,
+  contactId,
+}: {
+  readonly attention: string;
+  readonly customerCode: string;
+  readonly contactId: number | null;
+}) {
+  if (attention !== "") return <Attn name={attention} />;
+  if (contactId === null) return null;
+  return <ContactAttn customerCode={customerCode} contactId={contactId} />;
+}
+
+function ContactAttn({
   customerCode,
   contactId,
 }: {
@@ -263,23 +429,35 @@ function ContactLine({
   const contact: Contact | undefined = result.value.find((c) => c.id === contactId);
   if (!contact) return null;
   const name = [contact.forename, contact.surname].filter(Boolean).join(" ");
+  return name === "" ? null : <Attn name={name} />;
+}
+
+function Attn({ name }: { readonly name: string }) {
   return (
-    <div className="pt-1">
+    <div className="mb-0.5">
       <span className="text-muted-foreground">Attn: </span>
       {name}
-      {contact.email && <div className="text-muted-foreground text-xs">{contact.email}</div>}
     </div>
   );
 }
 
-function QuoteItem({
+function RepName({ code }: { readonly code: string | null }) {
+  const result = useAtomValue(repCodesAtom);
+  if (code === null) return null;
+  const rep = AsyncResult.isSuccess(result) ? result.value.find((r) => r.code === code) : null;
+  return <>{rep?.description || code}</>;
+}
+
+function QuoteItemRows({
   item,
   index,
+  showDelivered,
   showUsd,
   usdSell,
 }: {
   readonly item: DocItem;
   readonly index: number | null;
+  readonly showDelivered: boolean;
   readonly showUsd: boolean;
   readonly usdSell: number;
 }) {
@@ -289,77 +467,98 @@ function QuoteItem({
     ...(d && d.title !== title ? [d.title] : []),
     ...(d?.lines ?? (q.description && q.description !== title ? [q.description] : [])),
   ].filter((l) => l.trim() !== "" && l !== title);
-  const breaks = q.breaks.filter((b) => b.quantity > 0);
+  const breaks = copyBreaks(q);
+  const perM = q.copy.priceUnit === "per_m";
+  const factor = perM ? 1000 : 1;
+  const unitWord = perM ? "per M" : "each";
+  const delivered = showDelivered && q.copy.showDelivered;
+  const rowCount = Math.max(1, breaks.length + oneTime.length);
+  const empty = breaks.length === 0 && oneTime.length === 0;
+
+  const lead = (
+    <>
+      <td rowSpan={rowCount} className="py-1.5 pr-2 align-top">
+        {q.copy.ourRef !== "" || q.copy.yourRef !== "" ? (
+          <>
+            {q.copy.ourRef !== "" && <div>{q.copy.ourRef}</div>}
+            {q.copy.yourRef !== "" && <div>{q.copy.yourRef}</div>}
+          </>
+        ) : (
+          <span className="font-mono">{q.reference}</span>
+        )}
+      </td>
+      <td rowSpan={rowCount} className="py-1.5 pr-2 align-top">
+        <div className="font-semibold">
+          {index !== null && <span className="text-muted-foreground mr-1.5">{index}.</span>}
+          {title}
+        </div>
+        {lines.map((l, i) => (
+          // Lines can repeat; their position keeps them distinct.
+          <div key={i} className="text-muted-foreground">
+            {l}
+          </div>
+        ))}
+        {q.customerNotes.trim() !== "" && (
+          <div className="mt-1 whitespace-pre-wrap break-words">{q.customerNotes}</div>
+        )}
+      </td>
+      <td rowSpan={rowCount} className="py-1.5 pr-2 align-top">
+        {q.copy.join}
+      </td>
+      <td rowSpan={rowCount} className="py-1.5 pr-2 align-top">
+        {q.copy.printed || "PLAIN"}
+      </td>
+    </>
+  );
+  const scaled = (v: number | null) => (v === null ? null : roundUnitPrice(v * factor));
 
   return (
-    <section className="break-inside-avoid">
-      <div className="mb-2 flex flex-wrap items-baseline justify-between gap-x-3">
-        <h3 className="text-base font-semibold">
-          {index !== null && <span className="text-muted-foreground mr-2">Item {index}</span>}
-          {title}
-        </h3>
-        <span className="text-muted-foreground font-mono text-xs">Quote {q.reference}</span>
-      </div>
-      {lines.length > 0 && (
-        <ul className="text-muted-foreground mb-3 space-y-0.5">
-          {lines.map((l, i) => (
-            // Lines can repeat; their position keeps them distinct.
-            <li key={i}>{l}</li>
-          ))}
-        </ul>
+    <tbody className="border-b tabular-nums break-inside-avoid">
+      {empty && (
+        <tr>
+          {lead}
+          <td
+            colSpan={4 + (showDelivered ? 1 : 0) + (showUsd ? 1 : 0)}
+            className="text-muted-foreground py-1.5"
+          >
+            No prices on this quote yet.
+          </td>
+        </tr>
       )}
-      <div className="overflow-x-auto">
-        <table className="w-full border-collapse text-sm">
-          <thead>
-            <tr className="border-foreground border-b text-xs">
-              <th className="py-1.5 pr-3 text-left font-semibold">Quantity</th>
-              <th className="py-1.5 pr-3 text-right font-semibold">Unit price (CAD)</th>
-              {showUsd && (
-                <th className="py-1.5 pr-3 text-right font-semibold">Unit price (US$)</th>
-              )}
-              <th className="py-1.5 text-right font-semibold">Total (CAD)</th>
-            </tr>
-          </thead>
-          <tbody className="tabular-nums">
-            {breaks.length === 0 && oneTime.length === 0 && (
-              <tr>
-                <td colSpan={showUsd ? 4 : 3} className="text-muted-foreground py-2">
-                  No prices on this quote yet.
-                </td>
-              </tr>
-            )}
-            {breaks.map((b) => (
-              <tr key={b.seq} className="border-b">
-                <td className="py-1.5 pr-3">{formatInteger(b.quantity)}</td>
-                <td className="py-1.5 pr-3 text-right">{cadUnit(b.unitPrice)}</td>
-                {showUsd && (
-                  <td className="py-1.5 pr-3 text-right">
-                    {usdUnit(b.unitPrice === null ? null : b.unitPrice / usdSell)}
-                  </td>
-                )}
-                <td className="py-1.5 text-right">{cadTotal(b.total)}</td>
-              </tr>
-            ))}
-            {oneTime.map((c) => (
-              <tr key={c.key} className="border-b">
-                <td className="py-1.5 pr-3">
-                  {c.label} <span className="text-muted-foreground text-xs">(one-time)</span>
-                </td>
-                <td className="py-1.5 pr-3 text-right">—</td>
-                {showUsd && (
-                  <td className="py-1.5 pr-3 text-right">{usdTotal(c.amount / usdSell)}</td>
-                )}
-                <td className="py-1.5 text-right">{cadTotal(c.amount)}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
-      {q.customerNotes.trim() !== "" && (
-        <p className="bg-muted mt-3 rounded-md px-3 py-2 whitespace-pre-wrap break-words print:bg-transparent print:px-0">
-          {q.customerNotes}
-        </p>
-      )}
-    </section>
+      {breaks.map((b, i) => (
+        <tr key={b.seq}>
+          {i === 0 && lead}
+          <td className="py-1.5 pr-2 text-right">{formatInteger(b.quantity)}</td>
+          <td className="py-1.5 pr-2 text-right">{cadUnit(scaled(b.unitPrice))}</td>
+          {showDelivered && (
+            <td className="py-1.5 pr-2 text-right">
+              {delivered && b.deliveredUnitPrice !== null
+                ? cadUnit(scaled(b.deliveredUnitPrice))
+                : ""}
+            </td>
+          )}
+          {showUsd && (
+            <td className="py-1.5 pr-2 text-right">
+              {usdUnit(b.unitPrice === null ? null : scaled(roundUnitPrice(b.unitPrice / usdSell)))}
+            </td>
+          )}
+          <td className="py-1.5 pr-2">{unitWord}</td>
+          <td className="py-1.5 text-right">{cadTotal(b.total)}</td>
+        </tr>
+      ))}
+      {oneTime.map((c, i) => (
+        <tr key={c.key}>
+          {breaks.length === 0 && i === 0 && lead}
+          <td className="py-1.5 pr-2 text-right">
+            {c.label} <span className="text-muted-foreground">(one-time)</span>
+          </td>
+          <td className="py-1.5 pr-2 text-right">{cadTotal(c.amount)}</td>
+          {showDelivered && <td />}
+          {showUsd && <td className="py-1.5 pr-2 text-right">{usdTotal(c.amount / usdSell)}</td>}
+          <td className="py-1.5 pr-2">lot</td>
+          <td className="py-1.5 text-right">{cadTotal(c.amount)}</td>
+        </tr>
+      ))}
+    </tbody>
   );
 }

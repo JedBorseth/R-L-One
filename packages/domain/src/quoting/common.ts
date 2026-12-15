@@ -299,6 +299,8 @@ export interface PricedBreak {
   readonly total: number;
   readonly marginPct: number;
   readonly labourHours: number;
+  /** Unit price + freight per piece, rounded as a unit price; null with no freight. */
+  readonly deliveredUnitPrice: number | null;
 }
 
 /** Override key for a column: its quantity. */
@@ -316,6 +318,10 @@ export const overrideKey = (col: CalcColumn) => String(round(col.qty, 2));
  * (the custom engine's minimum order charge, or the minimum order value) and there is no
  * override, the exact minimum total is kept and the unit price is minimum ÷ quantity to 4 dp,
  * as rl-erp's calc.js does for its minimum order charge.
+ *
+ * A column that prices freight per piece (`values.freightPc`, the box engine's truck
+ * freight) also gets a delivered price: unit price + freight per piece, rounded as a unit
+ * price (rl-erp's `unitPriceFreight`), whatever price was typed.
  */
 export const priceBreaks = (
   result: CalcResult,
@@ -328,6 +334,7 @@ export const priceBreaks = (
     const calcUnitPrice = minApplied ? r4(col.pricePerPc) : roundUnitPrice(col.pricePerPc);
     const unitPrice = hasOverride ? roundUnitPrice(o) : calcUnitPrice;
     const total = minApplied ? r2(col.total) : r2(unitPrice * col.qty);
+    const freightPc = col.values.freightPc;
     return {
       seq: i + 1,
       quantity: col.qty,
@@ -340,6 +347,10 @@ export const priceBreaks = (
         minApplied ? marginOf(total, col.costPerPc * col.qty) : marginOf(unitPrice, col.costPerPc),
       ),
       labourHours: r2(col.labourHrs),
+      deliveredUnitPrice:
+        typeof freightPc === "number" && Number.isFinite(freightPc) && freightPc > 0
+          ? roundUnitPrice(unitPrice + freightPc)
+          : null,
     };
   });
 

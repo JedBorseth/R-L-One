@@ -66,6 +66,7 @@ import {
 import { ApprovalBar } from "./approval-bar";
 import { ColumnsEditor } from "./columns-editor";
 import { ConvertQuoteDialog } from "./convert-dialog";
+import { CustomerCopyFields } from "./copy-fields";
 import { ApprovalBadge, isExpired, QuoteStatusBadge } from "./editor/badges";
 import { changesOf, changesPricing, draftOf, type QuoteDraft } from "./editor/draft";
 import { IncreaseBanner } from "./editor/increase-banner";
@@ -519,6 +520,22 @@ export function QuoteEditor({
             }}
           />
         </QField>
+      </Panel>
+
+      <Panel
+        title="Customer's copy"
+        description="What the printed quote carries besides the prices"
+      >
+        <CustomerCopyFields
+          value={draft.copy}
+          onChange={(patch) => edit((d) => ({ ...d, copy: { ...d.copy, ...patch } }))}
+          customerCode={header.customerCode}
+          quantities={run.result.columns.map((c) => c.qty).filter((q) => q > 0)}
+          hasFreight={run.result.columns.some(
+            (c) => typeof c.values.freightPc === "number" && c.values.freightPc > 0,
+          )}
+          readOnly={readOnly}
+        />
       </Panel>
     </div>
   );
