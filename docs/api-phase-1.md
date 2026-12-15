@@ -340,7 +340,7 @@ Old programs: `PCKt004`, `PCKt009`, `SOPe017`, `SOPe018`, `PCKm012`, `PCKe013`, 
 | `createManualInvoice` | An invoice with no despatch: free-text or part lines (price and cost defaulted from the part), optionally linked to one of the customer's orders, with haulier and note number. |
 | `createCreditNote` | Credit lines of an invoice (never more than was invoiced), at the invoiced price or at a price of their own (an overcharge), with its own reference and PO. |
 | `issueInvoices`, `markInvoicesPosted` | Move invoices along pending, issued (sent to the customer, however accounting sends it; optionally dated), posted (to accounting). |
-| `getCompanySettings`, `updateCompanySettings` | RL Packaging's name, address, contact details, tax registrations and payment instructions, printed on invoices and despatch notes (Setup > Company). |
+| `getCompanySettings`, `updateCompanySettings` | RL Packaging's name, address, contact details, tax registrations and payment instructions, printed on invoices and despatch notes (Setup > Company), and the morning numbers' revenue-per-labour-hour target (null without `prices.view`). |
 | `voidInvoice` | Void a pending manual invoice or credit note. |
 | `updatePendingInvoice` | Correct a pending invoice or manual invoice before it is issued: customer PO and notes, each line's price, tax code and PO; goods, tax and totals worked out again. |
 
@@ -411,6 +411,7 @@ the counts stay.
 | RPC | What |
 | --- | --- |
 | `dashboardSummary` | The dashboard's daily figures in one call (go-live questionnaire R3, "late job, total orders"): open jobs and order lines past their due date (count, value, the oldest named), orders taken today, this week and this month, the open book, jobs in production and the next 14 days' load. |
+| `morningNumbers` | The owner's morning numbers (after rl-erp): on-time shipping this week and month, downtime this week with its top reason and worst machine, quotes won, plant efficiency over the last seven days, and revenue per labour hour month to date against the target on Setup > Company. On-time needs `despatch.view`; quotes won and revenue `prices.view`. |
 | `orderBookSummary` | Orders and intake value by month, the open book (orders, value to despatch, customers), late orders (the oldest named), orders due within a week, overdue lines. |
 | `invoiceSummary` | Invoiced and credited goods by month, last month to the same day, the issue and posting queues, this month by document type, top customers. |
 | `invoiceRegister` | The register in one unpaged call: documents dated from a day on, plus older ones still to issue or post. |
@@ -452,6 +453,9 @@ it corrects. The screens print and export CSV.
 | `productionReport` | Production Report (`PCKp073`): quantities and setup, run and down hours per day, operator, machine and job operation, with board area. |
 | `productionEfficiency` | Production Efficiency (`WIPp028`): the same lines with the route's standard setup and run time, and each machine's working hours from the calendar; by machine or cost centre. |
 | `productionValuation` | Production Valuation (`PCKp063`): standard machine and crew hours per machine and job, valued at the machine's labour and fixed overhead rates; setup with one person or the full crew. |
+| `productionDowntime` | Down hours booked by day, machine, downtime reason and job, with their cost at standard rates (null without `costs.view`). |
+| `productionWaste` | Scrap booked by day, machine, waste reason and job, and each machine's good and scrap. |
+| `productionOee` | Each machine's OEE (availability x performance x quality) over the working calendar, and the plant's. |
 
 ### Order book reports: `OrderReportRpcs`
 

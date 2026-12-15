@@ -652,6 +652,73 @@ original day keeps a past week's figures right after it is put straight. `Produc
 `apps/web/src/routes/_staff/reports/`; migration
 `20261219210000_production_report_indexes.sql`.
 
+## Downtime, waste and OEE
+
+**OrderlineBOX** records down hours and scrap on each booking but reports them only as
+columns of the production reports, with one reason code per booking and no OEE.
+
+**RL One** has three more report screens over the bookings, in the same style (date range,
+machine, grouping, print, CSV), following the reference app rl-erp:
+
+- **Downtime**: down hours by reason and by machine, biggest first, with the bookings behind
+  them. Staff with `costs.view` also see their cost: the hours at the operation's crew times the
+  machine's labour rate, plus its fixed rate.
+- **Waste**: scrap by machine and by waste reason, with each machine's scrap rate (scrap over
+  good plus scrap).
+- **OEE by machine**: availability x performance x quality, weighted by planned hours for the
+  plant, as rl-erp defines each factor, worked out on RL One's data:
+  - Planned hours are the working calendar's hours (not rl-erp's 10-hour shift) on each day
+    the machine had setup, run or down hours booked, so a catch-up Monday counts only when it
+    ran; on a day the calendar has closed, the hours booked; never less than all hours booked.
+  - Availability is (planned - down) / planned.
+  - Performance is good plus scrap at each operation's run speed over the run hours booked.
+    rl-erp has one clocked time per entry and takes an estimated setup off it, and uses the
+    work centre's standard rate; RL One books setup and run apart and keeps a speed on each
+    operation. Operations without a speed are left out. Over 100% counts as 100% in OEE.
+  - Quality is good / (good + scrap). Work booked by crew has no hours and is left out.
+
+A correction counts on the day, and for the reason, of the booking it corrects.
+
+Why: the owner's morning numbers in rl-erp include downtime by reason and efficiency, and
+rl-erp's Efficiency screen has OEE and a downtime pareto; RL One follows rl-erp's decisions.
+As in rl-erp, setup and idle time on a staffed day are not counted against availability or
+performance. `productionDowntime`, `productionWaste`, `productionOee` in
+`packages/domain/src/ProductionReport.ts`; `machineOee` in `ProductionReportRepo`.
+
+## Morning numbers on the dashboard
+
+**OrderlineBOX** has no home screen of figures.
+
+**RL One**'s dashboard shows the owner's morning numbers under the work queues, as rl-erp's
+home screen does, each linking to the list or report behind it:
+
+- **On-time shipping**, this week and this month: deliveries whose latest despatch fell in the
+  period, on or before their due date. A delivery is an order line, or an instalment of a line
+  called off in instalments (rl-erp counts jobs against the job's due date; RL One's due dates
+  are on the order line and its call-offs). Cancelled despatch notes are left out.
+- **Downtime this week** (Monday to today, the catch-up Monday included), with the reason and
+  the machine with the most down hours, from the Downtime report.
+- **Quotes won** this week and this month: quotes marked won (the customer accepted) on those
+  days, valued at each quote's largest break as the quote pipeline values it (rl-erp takes the
+  first break).
+- **Efficiency**, last seven days: standard hours over hours booked on the job steps finished
+  in that time (a step counts on the day of its last booking). A step's standard is its setup
+  plus its planned quantity at its run speed, where rl-erp uses the step's estimated hours.
+- **Revenue per labour hour**, month to date: issued and posted invoices less credit notes, over
+  the setup, run and down hours booked, against a target an admin sets on Setup > Company
+  (none until set; rl-erp defaults it). Booked hours stand in for rl-erp's clocked labour
+  time, so a crew's hours count once.
+
+Everyone who sees production gets downtime and efficiency (operators included, as in rl-erp);
+on-time shipping needs `despatch.view`; quotes won, revenue per labour hour and its target need
+`prices.view`, so the shop floor, production, purchasing and read-only roles never get them.
+
+Why: the owner named these morning numbers in rl-erp (sales, on-time %, downtime, approved
+quotes, efficiency, and a revenue-per-labour-hour target); RL One follows rl-erp's decisions.
+Sales were already on the dashboard. `morningNumbers` (`packages/domain/src/Summary.ts`),
+`MorningNumbersRepo`, `components/dashboard/morning-numbers.tsx`; migration
+`20261229010300_revenue_target.sql`.
+
 ## Job board is proposed, then confirmed
 
 **OrderlineBOX** raises job board with the sales order: the Create Order screen's board section

@@ -1,6 +1,7 @@
 import type { Permission } from "@rl-one/domain";
 import type { LinkProps } from "@tanstack/react-router";
 import {
+  ActivityIcon,
   BadgeDollarSignIcon,
   BanknoteIcon,
   BookMarkedIcon,
@@ -43,6 +44,8 @@ import {
   TabletIcon,
   TagsIcon,
   TimerIcon,
+  TimerOffIcon,
+  Trash2Icon,
   TrendingUpIcon,
   TriangleAlertIcon,
   TruckIcon,
@@ -358,6 +361,27 @@ export const navSections: ReadonlyArray<NavSection> = [
         requires: "production.view",
         icon: GaugeIcon,
         keywords: ["utilisation", "standard time", "machines", "wipp028"],
+      },
+      {
+        title: "Downtime",
+        to: "/reports/downtime",
+        requires: "production.view",
+        icon: TimerOffIcon,
+        keywords: ["down hours", "stoppages", "reasons", "pareto"],
+      },
+      {
+        title: "OEE by machine",
+        to: "/reports/oee",
+        requires: "production.view",
+        icon: ActivityIcon,
+        keywords: ["overall equipment effectiveness", "availability", "performance", "quality"],
+      },
+      {
+        title: "Waste",
+        to: "/reports/waste",
+        requires: "production.view",
+        icon: Trash2Icon,
+        keywords: ["scrap", "waste reasons", "spoilage"],
       },
       {
         title: "Production valuation",

@@ -56,10 +56,12 @@ import { Route as StaffQuotesNewRouteImport } from './routes/_staff/quotes/new'
 import { Route as StaffQuotesPrintRouteImport } from './routes/_staff/quotes/print'
 import { Route as StaffReportsCustomerStockRetentionRouteImport } from './routes/_staff/reports/customer-stock-retention'
 import { Route as StaffReportsCustomerStockStatusRouteImport } from './routes/_staff/reports/customer-stock-status'
+import { Route as StaffReportsDowntimeRouteImport } from './routes/_staff/reports/downtime'
 import { Route as StaffReportsFinishedStockValuationRouteImport } from './routes/_staff/reports/finished-stock-valuation'
 import { Route as StaffReportsMaterialStockRouteImport } from './routes/_staff/reports/material-stock'
 import { Route as StaffReportsMaterialStockValuationRouteImport } from './routes/_staff/reports/material-stock-valuation'
 import { Route as StaffReportsMinimumStockRouteImport } from './routes/_staff/reports/minimum-stock'
+import { Route as StaffReportsOeeRouteImport } from './routes/_staff/reports/oee'
 import { Route as StaffReportsOutstandingOrdersRouteImport } from './routes/_staff/reports/outstanding-orders'
 import { Route as StaffReportsOutstandingOrdersByCustomerRouteImport } from './routes/_staff/reports/outstanding-orders-by-customer'
 import { Route as StaffReportsOutstandingPurchaseOrdersRouteImport } from './routes/_staff/reports/outstanding-purchase-orders'
@@ -67,6 +69,7 @@ import { Route as StaffReportsProductionRouteImport } from './routes/_staff/repo
 import { Route as StaffReportsProductionEfficiencyRouteImport } from './routes/_staff/reports/production-efficiency'
 import { Route as StaffReportsProductionValuationRouteImport } from './routes/_staff/reports/production-valuation'
 import { Route as StaffReportsPurchaseOrdersBySupplierRouteImport } from './routes/_staff/reports/purchase-orders-by-supplier'
+import { Route as StaffReportsWasteRouteImport } from './routes/_staff/reports/waste'
 import { Route as StaffSetupBoardPricesRouteImport } from './routes/_staff/setup/board-prices'
 import { Route as StaffSetupCalendarRouteImport } from './routes/_staff/setup/calendar'
 import { Route as StaffSetupCodesRouteImport } from './routes/_staff/setup/codes'
@@ -345,6 +348,11 @@ const StaffReportsCustomerStockStatusRoute =
     path: '/reports/customer-stock-status',
     getParentRoute: () => StaffRoute,
   } as any)
+const StaffReportsDowntimeRoute = StaffReportsDowntimeRouteImport.update({
+  id: '/reports/downtime',
+  path: '/reports/downtime',
+  getParentRoute: () => StaffRoute,
+} as any)
 const StaffReportsFinishedStockValuationRoute =
   StaffReportsFinishedStockValuationRouteImport.update({
     id: '/reports/finished-stock-valuation',
@@ -369,6 +377,11 @@ const StaffReportsMinimumStockRoute =
     path: '/reports/minimum-stock',
     getParentRoute: () => StaffRoute,
   } as any)
+const StaffReportsOeeRoute = StaffReportsOeeRouteImport.update({
+  id: '/reports/oee',
+  path: '/reports/oee',
+  getParentRoute: () => StaffRoute,
+} as any)
 const StaffReportsOutstandingOrdersRoute =
   StaffReportsOutstandingOrdersRouteImport.update({
     id: '/reports/outstanding-orders',
@@ -410,6 +423,11 @@ const StaffReportsPurchaseOrdersBySupplierRoute =
     path: '/reports/purchase-orders-by-supplier',
     getParentRoute: () => StaffRoute,
   } as any)
+const StaffReportsWasteRoute = StaffReportsWasteRouteImport.update({
+  id: '/reports/waste',
+  path: '/reports/waste',
+  getParentRoute: () => StaffRoute,
+} as any)
 const StaffSetupBoardPricesRoute = StaffSetupBoardPricesRouteImport.update({
   id: '/setup/board-prices',
   path: '/setup/board-prices',
@@ -647,10 +665,12 @@ export interface FileRoutesByFullPath {
   '/quotes/print': typeof StaffQuotesPrintRoute
   '/reports/customer-stock-retention': typeof StaffReportsCustomerStockRetentionRoute
   '/reports/customer-stock-status': typeof StaffReportsCustomerStockStatusRoute
+  '/reports/downtime': typeof StaffReportsDowntimeRoute
   '/reports/finished-stock-valuation': typeof StaffReportsFinishedStockValuationRoute
   '/reports/material-stock': typeof StaffReportsMaterialStockRoute
   '/reports/material-stock-valuation': typeof StaffReportsMaterialStockValuationRoute
   '/reports/minimum-stock': typeof StaffReportsMinimumStockRoute
+  '/reports/oee': typeof StaffReportsOeeRoute
   '/reports/outstanding-orders': typeof StaffReportsOutstandingOrdersRoute
   '/reports/outstanding-orders-by-customer': typeof StaffReportsOutstandingOrdersByCustomerRoute
   '/reports/outstanding-purchase-orders': typeof StaffReportsOutstandingPurchaseOrdersRoute
@@ -658,6 +678,7 @@ export interface FileRoutesByFullPath {
   '/reports/production-efficiency': typeof StaffReportsProductionEfficiencyRoute
   '/reports/production-valuation': typeof StaffReportsProductionValuationRoute
   '/reports/purchase-orders-by-supplier': typeof StaffReportsPurchaseOrdersBySupplierRoute
+  '/reports/waste': typeof StaffReportsWasteRoute
   '/setup/board-prices': typeof StaffSetupBoardPricesRoute
   '/setup/calendar': typeof StaffSetupCalendarRoute
   '/setup/codes': typeof StaffSetupCodesRoute
@@ -744,10 +765,12 @@ export interface FileRoutesByTo {
   '/quotes/print': typeof StaffQuotesPrintRoute
   '/reports/customer-stock-retention': typeof StaffReportsCustomerStockRetentionRoute
   '/reports/customer-stock-status': typeof StaffReportsCustomerStockStatusRoute
+  '/reports/downtime': typeof StaffReportsDowntimeRoute
   '/reports/finished-stock-valuation': typeof StaffReportsFinishedStockValuationRoute
   '/reports/material-stock': typeof StaffReportsMaterialStockRoute
   '/reports/material-stock-valuation': typeof StaffReportsMaterialStockValuationRoute
   '/reports/minimum-stock': typeof StaffReportsMinimumStockRoute
+  '/reports/oee': typeof StaffReportsOeeRoute
   '/reports/outstanding-orders': typeof StaffReportsOutstandingOrdersRoute
   '/reports/outstanding-orders-by-customer': typeof StaffReportsOutstandingOrdersByCustomerRoute
   '/reports/outstanding-purchase-orders': typeof StaffReportsOutstandingPurchaseOrdersRoute
@@ -755,6 +778,7 @@ export interface FileRoutesByTo {
   '/reports/production-efficiency': typeof StaffReportsProductionEfficiencyRoute
   '/reports/production-valuation': typeof StaffReportsProductionValuationRoute
   '/reports/purchase-orders-by-supplier': typeof StaffReportsPurchaseOrdersBySupplierRoute
+  '/reports/waste': typeof StaffReportsWasteRoute
   '/setup/board-prices': typeof StaffSetupBoardPricesRoute
   '/setup/calendar': typeof StaffSetupCalendarRoute
   '/setup/codes': typeof StaffSetupCodesRoute
@@ -843,10 +867,12 @@ export interface FileRoutesById {
   '/_staff/quotes/print': typeof StaffQuotesPrintRoute
   '/_staff/reports/customer-stock-retention': typeof StaffReportsCustomerStockRetentionRoute
   '/_staff/reports/customer-stock-status': typeof StaffReportsCustomerStockStatusRoute
+  '/_staff/reports/downtime': typeof StaffReportsDowntimeRoute
   '/_staff/reports/finished-stock-valuation': typeof StaffReportsFinishedStockValuationRoute
   '/_staff/reports/material-stock': typeof StaffReportsMaterialStockRoute
   '/_staff/reports/material-stock-valuation': typeof StaffReportsMaterialStockValuationRoute
   '/_staff/reports/minimum-stock': typeof StaffReportsMinimumStockRoute
+  '/_staff/reports/oee': typeof StaffReportsOeeRoute
   '/_staff/reports/outstanding-orders': typeof StaffReportsOutstandingOrdersRoute
   '/_staff/reports/outstanding-orders-by-customer': typeof StaffReportsOutstandingOrdersByCustomerRoute
   '/_staff/reports/outstanding-purchase-orders': typeof StaffReportsOutstandingPurchaseOrdersRoute
@@ -854,6 +880,7 @@ export interface FileRoutesById {
   '/_staff/reports/production-efficiency': typeof StaffReportsProductionEfficiencyRoute
   '/_staff/reports/production-valuation': typeof StaffReportsProductionValuationRoute
   '/_staff/reports/purchase-orders-by-supplier': typeof StaffReportsPurchaseOrdersBySupplierRoute
+  '/_staff/reports/waste': typeof StaffReportsWasteRoute
   '/_staff/setup/board-prices': typeof StaffSetupBoardPricesRoute
   '/_staff/setup/calendar': typeof StaffSetupCalendarRoute
   '/_staff/setup/codes': typeof StaffSetupCodesRoute
@@ -942,10 +969,12 @@ export interface FileRouteTypes {
     | '/quotes/print'
     | '/reports/customer-stock-retention'
     | '/reports/customer-stock-status'
+    | '/reports/downtime'
     | '/reports/finished-stock-valuation'
     | '/reports/material-stock'
     | '/reports/material-stock-valuation'
     | '/reports/minimum-stock'
+    | '/reports/oee'
     | '/reports/outstanding-orders'
     | '/reports/outstanding-orders-by-customer'
     | '/reports/outstanding-purchase-orders'
@@ -953,6 +982,7 @@ export interface FileRouteTypes {
     | '/reports/production-efficiency'
     | '/reports/production-valuation'
     | '/reports/purchase-orders-by-supplier'
+    | '/reports/waste'
     | '/setup/board-prices'
     | '/setup/calendar'
     | '/setup/codes'
@@ -1039,10 +1069,12 @@ export interface FileRouteTypes {
     | '/quotes/print'
     | '/reports/customer-stock-retention'
     | '/reports/customer-stock-status'
+    | '/reports/downtime'
     | '/reports/finished-stock-valuation'
     | '/reports/material-stock'
     | '/reports/material-stock-valuation'
     | '/reports/minimum-stock'
+    | '/reports/oee'
     | '/reports/outstanding-orders'
     | '/reports/outstanding-orders-by-customer'
     | '/reports/outstanding-purchase-orders'
@@ -1050,6 +1082,7 @@ export interface FileRouteTypes {
     | '/reports/production-efficiency'
     | '/reports/production-valuation'
     | '/reports/purchase-orders-by-supplier'
+    | '/reports/waste'
     | '/setup/board-prices'
     | '/setup/calendar'
     | '/setup/codes'
@@ -1137,10 +1170,12 @@ export interface FileRouteTypes {
     | '/_staff/quotes/print'
     | '/_staff/reports/customer-stock-retention'
     | '/_staff/reports/customer-stock-status'
+    | '/_staff/reports/downtime'
     | '/_staff/reports/finished-stock-valuation'
     | '/_staff/reports/material-stock'
     | '/_staff/reports/material-stock-valuation'
     | '/_staff/reports/minimum-stock'
+    | '/_staff/reports/oee'
     | '/_staff/reports/outstanding-orders'
     | '/_staff/reports/outstanding-orders-by-customer'
     | '/_staff/reports/outstanding-purchase-orders'
@@ -1148,6 +1183,7 @@ export interface FileRouteTypes {
     | '/_staff/reports/production-efficiency'
     | '/_staff/reports/production-valuation'
     | '/_staff/reports/purchase-orders-by-supplier'
+    | '/_staff/reports/waste'
     | '/_staff/setup/board-prices'
     | '/_staff/setup/calendar'
     | '/_staff/setup/codes'
@@ -1540,6 +1576,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof StaffReportsCustomerStockStatusRouteImport
       parentRoute: typeof StaffRoute
     }
+    '/_staff/reports/downtime': {
+      id: '/_staff/reports/downtime'
+      path: '/reports/downtime'
+      fullPath: '/reports/downtime'
+      preLoaderRoute: typeof StaffReportsDowntimeRouteImport
+      parentRoute: typeof StaffRoute
+    }
     '/_staff/reports/finished-stock-valuation': {
       id: '/_staff/reports/finished-stock-valuation'
       path: '/reports/finished-stock-valuation'
@@ -1566,6 +1609,13 @@ declare module '@tanstack/react-router' {
       path: '/reports/minimum-stock'
       fullPath: '/reports/minimum-stock'
       preLoaderRoute: typeof StaffReportsMinimumStockRouteImport
+      parentRoute: typeof StaffRoute
+    }
+    '/_staff/reports/oee': {
+      id: '/_staff/reports/oee'
+      path: '/reports/oee'
+      fullPath: '/reports/oee'
+      preLoaderRoute: typeof StaffReportsOeeRouteImport
       parentRoute: typeof StaffRoute
     }
     '/_staff/reports/outstanding-orders': {
@@ -1615,6 +1665,13 @@ declare module '@tanstack/react-router' {
       path: '/reports/purchase-orders-by-supplier'
       fullPath: '/reports/purchase-orders-by-supplier'
       preLoaderRoute: typeof StaffReportsPurchaseOrdersBySupplierRouteImport
+      parentRoute: typeof StaffRoute
+    }
+    '/_staff/reports/waste': {
+      id: '/_staff/reports/waste'
+      path: '/reports/waste'
+      fullPath: '/reports/waste'
+      preLoaderRoute: typeof StaffReportsWasteRouteImport
       parentRoute: typeof StaffRoute
     }
     '/_staff/setup/board-prices': {
@@ -1918,10 +1975,12 @@ interface StaffRouteChildren {
   StaffQuotesPrintRoute: typeof StaffQuotesPrintRoute
   StaffReportsCustomerStockRetentionRoute: typeof StaffReportsCustomerStockRetentionRoute
   StaffReportsCustomerStockStatusRoute: typeof StaffReportsCustomerStockStatusRoute
+  StaffReportsDowntimeRoute: typeof StaffReportsDowntimeRoute
   StaffReportsFinishedStockValuationRoute: typeof StaffReportsFinishedStockValuationRoute
   StaffReportsMaterialStockRoute: typeof StaffReportsMaterialStockRoute
   StaffReportsMaterialStockValuationRoute: typeof StaffReportsMaterialStockValuationRoute
   StaffReportsMinimumStockRoute: typeof StaffReportsMinimumStockRoute
+  StaffReportsOeeRoute: typeof StaffReportsOeeRoute
   StaffReportsOutstandingOrdersRoute: typeof StaffReportsOutstandingOrdersRoute
   StaffReportsOutstandingOrdersByCustomerRoute: typeof StaffReportsOutstandingOrdersByCustomerRoute
   StaffReportsOutstandingPurchaseOrdersRoute: typeof StaffReportsOutstandingPurchaseOrdersRoute
@@ -1929,6 +1988,7 @@ interface StaffRouteChildren {
   StaffReportsProductionEfficiencyRoute: typeof StaffReportsProductionEfficiencyRoute
   StaffReportsProductionValuationRoute: typeof StaffReportsProductionValuationRoute
   StaffReportsPurchaseOrdersBySupplierRoute: typeof StaffReportsPurchaseOrdersBySupplierRoute
+  StaffReportsWasteRoute: typeof StaffReportsWasteRoute
   StaffSetupBoardPricesRoute: typeof StaffSetupBoardPricesRoute
   StaffSetupCalendarRoute: typeof StaffSetupCalendarRoute
   StaffSetupCodesRoute: typeof StaffSetupCodesRoute
@@ -2012,12 +2072,14 @@ const StaffRouteChildren: StaffRouteChildren = {
   StaffReportsCustomerStockRetentionRoute:
     StaffReportsCustomerStockRetentionRoute,
   StaffReportsCustomerStockStatusRoute: StaffReportsCustomerStockStatusRoute,
+  StaffReportsDowntimeRoute: StaffReportsDowntimeRoute,
   StaffReportsFinishedStockValuationRoute:
     StaffReportsFinishedStockValuationRoute,
   StaffReportsMaterialStockRoute: StaffReportsMaterialStockRoute,
   StaffReportsMaterialStockValuationRoute:
     StaffReportsMaterialStockValuationRoute,
   StaffReportsMinimumStockRoute: StaffReportsMinimumStockRoute,
+  StaffReportsOeeRoute: StaffReportsOeeRoute,
   StaffReportsOutstandingOrdersRoute: StaffReportsOutstandingOrdersRoute,
   StaffReportsOutstandingOrdersByCustomerRoute:
     StaffReportsOutstandingOrdersByCustomerRoute,
@@ -2028,6 +2090,7 @@ const StaffRouteChildren: StaffRouteChildren = {
   StaffReportsProductionValuationRoute: StaffReportsProductionValuationRoute,
   StaffReportsPurchaseOrdersBySupplierRoute:
     StaffReportsPurchaseOrdersBySupplierRoute,
+  StaffReportsWasteRoute: StaffReportsWasteRoute,
   StaffSetupBoardPricesRoute: StaffSetupBoardPricesRoute,
   StaffSetupCalendarRoute: StaffSetupCalendarRoute,
   StaffSetupCodesRoute: StaffSetupCodesRoute,

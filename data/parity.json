@@ -867,7 +867,8 @@
         "orderBookSummary",
         "dashboardSummary",
         "workQueues",
-        "globalSearch"
+        "globalSearch",
+        "morningNumbers"
       ],
       "screens": [
         "apps/web/src/routes/_staff/orders/index.tsx",
@@ -882,7 +883,8 @@
         "apps/e2e/tests/dashboard.spec.ts",
         "apps/e2e/tests/queues.spec.ts",
         "apps/e2e/tests/global-search.spec.ts",
-        "apps/e2e/tests/command-actions.spec.ts"
+        "apps/e2e/tests/command-actions.spec.ts",
+        "apps/e2e/tests/morning-numbers.spec.ts"
       ]
     },
     "PCKe005": {
@@ -2495,18 +2497,23 @@
       "area": "reports",
       "plan": "phase-1",
       "rpcs": [
-        "productionEfficiency"
+        "productionEfficiency",
+        "productionDowntime",
+        "productionWaste",
+        "productionOee"
       ],
       "screens": [
-        "apps/web/src/routes/_staff/reports/production-efficiency.tsx"
+        "apps/web/src/routes/_staff/reports/production-efficiency.tsx",
+        "apps/web/src/routes/_staff/reports/downtime.tsx",
+        "apps/web/src/routes/_staff/reports/waste.tsx",
+        "apps/web/src/routes/_staff/reports/oee.tsx"
       ],
-      "gaps": [
-        "Down time is not split by downtime or waste reason code: bookings carry one reason code, and the reason codes for downtime and waste (go-live questionnaire P4) were not on main when this report was built."
-      ],
+      "gaps": [],
       "e2e": [
-        "apps/e2e/tests/production-reports.spec.ts"
+        "apps/e2e/tests/production-reports.spec.ts",
+        "apps/e2e/tests/production-losses.spec.ts"
       ],
-      "notes": "Moved to phase-1 on the owner's answer to go-live questionnaire R1, 2026-12-14 (one of the reports anyone uses)."
+      "notes": "Moved to phase-1 on the owner's answer to go-live questionnaire R1, 2026-12-14 (one of the reports anyone uses). Down time and scrap by their reason codes, and OEE by machine, are separate report screens (Downtime, Waste, OEE by machine), after rl-erp (docs/orderline-departures.md, \"Downtime, waste and OEE\")."
     },
     "PCKp019": {
       "area": "reports",
