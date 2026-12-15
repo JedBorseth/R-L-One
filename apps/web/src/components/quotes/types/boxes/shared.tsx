@@ -9,11 +9,13 @@ import {
   type CalcResult,
   frac,
   gpOptions,
+  intText,
   type QuotingContext,
   round16,
   stockSheetOnBox,
 } from "@rl-one/domain/quoting";
 import type { ReactNode } from "react";
+import { Button } from "@/components/ui/button";
 import { formatMoney } from "@/lib/format";
 import { BoardPicker } from "../../board-picker.tsx";
 import {
@@ -31,6 +33,7 @@ import {
 } from "../../fields.tsx";
 import { StockSheetsCard } from "../../stock-sheets-card.tsx";
 import type { QuoteFormProps } from "../form-types.ts";
+import { PalletCard } from "./pallet-card.tsx";
 
 /**
  * Pieces the box quote forms share (boxes-form.tsx). They edit `BoxesInputs` immutably
@@ -500,7 +503,7 @@ export function SmallRunFields({
   );
 }
 
-/** Gross profit and freight. */
+/** Gross profit, freight, and how the job goes on pallets and trucks. */
 export function MarginSection({
   inputs,
   set,
@@ -516,6 +519,13 @@ export function MarginSection({
   const cur = String(inputs.gpPct);
   if (!opts.some((o) => o.value === cur)) opts.push({ value: cur, label: `${cur}%` });
   const freightPc = result.columns[0]?.values.freightPc;
+  const R = ratesFor(ctx);
+  const st = BOX_STYLES[inputs.style];
+  const pallet = result.pallet;
+  const worked = pallet?.load.perPallet ?? 0;
+  const typed = inputs.freight.perPallet > 0;
+  const setFreight = (patch: Partial<BoxesInputs["freight"]>) =>
+    set({ freight: { ...inputs.freight, ...patch } });
   return (
     <QuoteSection title="Margin & freight">
       <FieldGrid cols={4}>
@@ -534,9 +544,26 @@ export function MarginSection({
         />
         <NumberInput
           label="Qty per pallet"
+          allowBlank
           min={0}
-          value={inputs.freight.perPallet}
-          onChange={(v) => set({ freight: { ...inputs.freight, perPallet: v ?? 0 } })}
+          value={typed ? inputs.freight.perPallet : null}
+          placeholder={worked > 0 ? `auto ${intText(worked)}` : "auto"}
+          onChange={(v) => setFreight({ perPallet: v && v > 0 ? v : 0 })}
+          hint={
+            typed ? (
+              <Button
+                type="button"
+                variant="link"
+                size="xs"
+                className="h-auto p-0 text-[11px]"
+                onClick={() => setFreight({ perPallet: 0 })}
+              >
+                Use the worked-out {worked > 0 ? intText(worked) : "quantity"}
+              </Button>
+            ) : (
+              "Blank = worked out"
+            )
+          }
         />
         <NumberInput
           label="Order qty (freight ÷)"
@@ -551,6 +578,40 @@ export function MarginSection({
           hint="Blank = each column's quantity"
         />
       </FieldGrid>
+      <FieldGrid cols={4}>
+        <NumberInput
+          label="Pallet W"
+          suffix="in"
+          allowBlank
+          min={0}
+          value={inputs.freight.palletW}
+          placeholder={String(R.palletWidthIn)}
+          onChange={(v) => setFreight({ palletW: v && v > 0 ? v : null })}
+          hint="This job only"
+        />
+        <NumberInput
+          label="Pallet L"
+          suffix="in"
+          allowBlank
+          min={0}
+          value={inputs.freight.palletL}
+          placeholder={String(R.palletLengthIn)}
+          onChange={(v) => setFreight({ palletL: v && v > 0 ? v : null })}
+        />
+        <NumberInput
+          label="Max stack"
+          suffix="in"
+          allowBlank
+          min={0}
+          value={inputs.freight.loadHeight}
+          placeholder={String(R.palletLoadHeightIn)}
+          onChange={(v) => setFreight({ loadHeight: v && v > 0 ? v : null })}
+          hint="Blank = the rates"
+        />
+      </FieldGrid>
+      {pallet && (
+        <PalletCard pallet={pallet} columns={result.columns} unit={st.many} one={st.one} />
+      )}
       {inputs.freight.truck > 0 && typeof freightPc === "number" && (
         <LiveLine>
           Freight {money4(freightPc)} each on the first column ({formatMoney(inputs.freight.truck)}{" "}

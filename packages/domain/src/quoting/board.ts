@@ -123,6 +123,15 @@ export interface BoardPricer {
   resolve(spec: BoardSpec, msf: number): BoardResolution;
   /** resolve() in every active book, cheapest CAD first; books that cannot make it last. */
   compare(spec: BoardSpec, msf: number): ReadonlyArray<BoardResolution>;
+  /**
+   * One book's every tier, in the book's order, each resolved for `spec` at the MSF where the
+   * tier starts (the "Board prices by supplier" ladder, board-breaks.ts). Empty for an unknown
+   * book. Optional so hand-built pricers in tests stay valid.
+   */
+  priceTiers?(
+    spec: BoardSpec,
+    bookCode: string,
+  ): ReadonlyArray<{ readonly tier: BoardTier; readonly res: BoardResolution }>;
   /** "C flute 32 ECT · white top · 33# medium". */
   label(spec: BoardSpec): string;
   /** Grades any active book sells for a wall. */
@@ -978,7 +987,17 @@ export const makeBoardPricer = (
     return out;
   };
 
-  return { books, resolve, compare: compareAll, label, grades, flutes, upgrades };
+  const priceTiers = (spec: BoardSpec, bookCode: string) => {
+    const book = byCode.get(bookCode);
+    if (!book) return [];
+    const s = normalizeBoardSpec(spec);
+    return book.tiers.map((t, index) => ({
+      tier: { key: t.key, label: t.label, minMsf: Number(t.minMsf) || 0, index },
+      res: safeResolve(book, s, Number(t.minMsf) || 0) as BoardResolution,
+    }));
+  };
+
+  return { books, resolve, compare: compareAll, priceTiers, label, grades, flutes, upgrades };
 };
 
 // ---------------------------------------------------------------------------------------

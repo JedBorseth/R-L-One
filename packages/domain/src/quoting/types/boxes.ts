@@ -61,6 +61,8 @@ export {
   type MachineCost as BoxMachineCost,
   machineCalc as boxMachineCost,
 } from "./boxes/rates.ts";
+export type { ShippedPiece } from "./boxes/shipping.ts";
+export { boxPallet, shippedPiece } from "./boxes/shipping.ts";
 
 const RATES_KEY = "boxes";
 
@@ -246,12 +248,13 @@ export const priceSlottedPiece = (
           ctx,
         )
       : slottedPieceInputs(piece, qtys, ctx);
-  const built = calcBoxes(inputs, R, ctx, { near: false, alt: false });
+  // A piece of a laminated box is not what ships: no worked-out pallet for it.
+  const built = calcBoxes(inputs, R, ctx, { near: false, alt: false, pallet: false });
   return {
     inputs,
     result: built.result,
     columns: built.result.columns,
     geometry: built.geometry,
-    toSpec: (column) => boxesToSpec(inputs, column, R, ctx),
+    toSpec: (column) => boxesToSpec(inputs, column, R, ctx, { autoPallet: false }),
   };
 };

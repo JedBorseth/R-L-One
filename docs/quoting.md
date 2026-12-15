@@ -147,6 +147,46 @@ base grade + liner + upgrades and the pricer composes the price. `supplier: "aut
 cheapest book that can make it, in CAD (USD books × `settings.fxUSDCAD`). Every change to a book
 keeps the previous version in `board_price_book_history`.
 
+### Board prices by supplier
+
+Owner (December 2026, as relayed): he wants every big board supplier's price breakdown on
+screen at once, and to see a supplier's price break when ordering a bit more board would reach
+it: order 1,000 sheets with a price break at 1,010, and he should probably just order the 10
+extra. This is about the board RL buys from the supplier, not the boxes it sells.
+
+The quote editor's **Board prices** panel shows it without a click, for the quote types that
+price one corrugated board from the books: the box types (slotted, pads, trays, wraps,
+specialty, die cut) and corrugated partitions. Chipboard partitions buy rolls, laminated quotes
+price two boards and custom quotes a board per line, so they have no panel. Supplier prices are
+costs: the panel needs `prices.view` and `costs.view`.
+
+- **Every supplier's prices.** Each active book that can make the board, cheapest first (the
+  ranking Auto uses), with every one of its tiers: label, $/MSF in CAD (and US$ for USD books)
+  and set-up charge. The tier each quantity column lands in is marked, and so is the cheapest
+  book at each quantity. **Use** sets the board's supplier to that book. Books that cannot make
+  the board are listed with the reason. A sent quote shows the prices without Use.
+- **Price breaks for each quantity.** For each column, the sheets it orders and their MSF, and
+  for each book every higher tier: the sheets that reach it, the extra sheets, and the board bill
+  now and at the break. A break is reached at ⌈tier minimum MSF × 1000 ÷ sq ft per sheet⌉
+  sheets. With several sheet lines (partitions' long and short pieces) every line is scaled in
+  proportion and rounded up, so the pieces still pair up, and the panel gives each line's count.
+- **The board bill** is what the supplier charges: MSF ordered × $/MSF in CAD + the book's
+  set-up charges at that tier. The MSF is the column's ordered sheets, priced at their size. It
+  is not the quote's material cost, which adds waste and spreads set-ups over the run.
+- **Worth ordering.** A break is worth ordering when the bill at the break is less than that
+  book's bill now, and less than the quote's board bill now. The panel shows these in green,
+  with what the extra sheets save; another book's break also says to use that book. A break
+  within `settings.nearBreakPct` of the order (the near-break rule) that costs more shows
+  quietly, with what the extra board costs. Breaks further away are not listed as advice; the
+  tiers show them.
+- The advice is for whoever buys the board. The quote's prices and sheets to order stay as they
+  are, and the near-break suggestions (add a quantity column) work as before.
+
+rl-erp has only "Compare suppliers", a link in the board picker that opens a table of one
+$/MSF per supplier at the order's size. In the quote editor the panel replaces it for these
+types; the picker keeps it elsewhere (laminated, custom, the price check under Setup › Board
+prices). The maths is `boardLadder` and `boardOrderBreaks` in `quoting/board-breaks.ts`.
+
 ### Rates and settings
 
 `quoting_settings` (one JSON row) holds what every type shares: benefits on wages, FX, US$
@@ -426,6 +466,59 @@ orders its own blank there. Chipboard partitions have none: chipboard comes off 
   (`orderSheets[0]` = not auto, that size, that number up). Partitions lay the pieces out on
   it (`sheet` = stock, that size).
 
+### Pallets and trucks
+
+Owner (December 2026, as relayed): he wants a total per pallet of items. A 22 × 44 box takes up
+less space folded, so the app should work out that about 4 fit per layer on a 40 × 48 pallet,
+a bit of overhang being fine; with the pallet total, the total for a truck follows. The box
+quote types work out the quantity per pallet and per truck
+(`quoting/pallet.ts`, general so other engines can use it; `types/boxes/shipping.ts` for boxes).
+
+- **What ships folded** (`shippedPiece`). A box with a manufacturer's joint ships knocked down:
+  slotted boxes (RSC, HSC, FOL, sleeves) and the specialty FOL top RSC bottom, the same rule as
+  the spec's glue flap (`hasJoint`). Glued into a tube and folded flat, it is the blank width by
+  one length panel plus one width panel, two boards thick. The FOL top RSC bottom has no panels,
+  so it folds at (blank length − glue tab) ÷ 2. Pads, trays, wraps, die cut (glued or not) and
+  the two-piece and manual specialty blanks ship flat at the blank size, one board thick. The
+  board's thickness is the caliper in the flute allowance table (double wall uses its own row).
+- **The layer** (`layerPattern`). The most pieces that fit within the pallet plus the overhang
+  allowed on each side: a plain grid either way round, and two blocks, one straight and one
+  turned in the strip the first leaves, split across or along. Among equal counts the pattern
+  with the least overhang wins, then the plain grid. The load is centred on the pallet. A piece
+  bigger than the pallet plus the overhang ships one a layer, with a warning. The owner's 22 × 44
+  glued box folds to about 22 × 22 and lays 2 × 2: 44 × 44 on the 40 × 48 pallet, 2 in over each
+  side of the 40.
+- **The pallet** (`palletLoad`). Layers = ⌊max stack ÷ thickness per piece⌋, at least one;
+  quantity per pallet = per layer × layers.
+- **The truck** (`truckLoad`). Pallets per truck = the loaded pallets (pallet plus the overhang
+  used) on the trailer floor, whichever way round fits more, × pallets stacked high. Pieces per
+  truck = pallets per truck × quantity per pallet.
+- **The rates** (boxes table, "Small runs, waste and freight"; RL One only, so the importer
+  keeps their stored values): pallet 40 × 48 in, 2 in overhang per side, 48 in max stack (pieces
+  only, not the pallet), trailer 98 in wide inside (and rl-erp's 636 in long), 1 pallet high.
+  These defaults are placeholders for the plant to confirm. A quote can set its own pallet size
+  and max stack for one job (Pallet W, Pallet L, Max stack; blank = the rates).
+- **A typed quantity wins.** "Qty per pallet" blank (0) means work it out; a number typed there
+  is used instead, so a quote that typed one keeps it. The form shows the worked-out number while
+  it is blank and offers to go back to it after typing.
+- **Where it shows.** The result carries the pallet facts (`CalcResult.pallet`: the pattern's
+  count and text, not each piece's position, which the card works out again to draw). Each column
+  gets its pallets (⌈quantity ÷ per pallet⌉) and truck loads (a fraction under one) in the
+  bottom table's Shipping rows, with "Per pallet" and "Truck" summary lines and the pallet card
+  under the freight fields (a top view of one layer). None of it is a price, so it shows with no
+  truck rate, and none of it reaches the customer's copy.
+- **Freight.** rl-erp's freight per piece is unchanged (truck ÷ order qty when set, else
+  ⌈quantity ÷ pieces per truck⌉ × truck ÷ quantity), with the pieces per truck above.
+- **Convert.** The spec's pallet quantity and the job notes' pallet and freight lines take the
+  quantity in use, typed or worked out. A laminated box's pieces work out none: only a typed
+  quantity reaches its spec.
+
+Pallets per truck depart from rl-erp on purpose: rl-erp's is ⌊636 ÷ blank width⌋ × 2 (its
+jumbo.xlsm D7), which reads the blank as if it were the pallet, so a narrow blank gave more
+pallets than a trailer holds. RL One lays real pallets on the trailer floor. A quote with a
+typed quantity per pallet keeps its prices, but its freight per piece (and delivered price) can
+change on the next save.
+
 ### Chipboard rolls
 
 Owner (go-live questionnaire Q11): "we order rolls for stock and can use that stock - we order
@@ -476,7 +569,7 @@ can be undone, and take effect on their date").
   price ≥ cost, total = unit × qty, unit price never rising with quantity, a valid spec);
   `QUOTE_FUZZ_N=1000` runs a large batch. A failure prints the inputs that broke it. Server tests:
   `apps/server/test/quoting-*.test.ts` (need the database). Browser tests:
-  `apps/e2e/tests/{quotes,quotes-workflow,quote-history,quote-customer-copy,item-numbers,quote-stock-sheets,board-prices,quoting-rates,price-increases}.spec.ts`;
+  `apps/e2e/tests/{quotes,quotes-workflow,quote-history,quote-customer-copy,item-numbers,quote-stock-sheets,quote-board-prices,quote-pallets,board-prices,quoting-rates,price-increases}.spec.ts`;
   the approval and rates specs change the shared quoting settings and put them back afterwards.
 - Changing an engine's maths: compare with rl-erp first. Run its legacy JS in Node (a `vm`
   context with a stub `window`, `ERP.ui` and `ERP.store`) on a handful of inputs, outside the
