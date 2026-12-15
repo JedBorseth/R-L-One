@@ -1,5 +1,6 @@
 import { Link } from "@tanstack/react-router";
 import type { ReactNode } from "react";
+import { prefetchOn } from "@/lib/prefetch-routes";
 
 /**
  * Links to one record's page, so every list can jump to the record a row names. Each takes
@@ -12,7 +13,12 @@ type Key = string | number;
 
 export function CustomerLink({ code, children }: { code: string; children?: ReactNode }) {
   return (
-    <Link to="/customers/$code" params={{ code }} className={linkClass}>
+    <Link
+      to="/customers/$code"
+      params={{ code }}
+      className={linkClass}
+      {...prefetchOn("/customers/$code", { code })}
+    >
       {children ?? code}
     </Link>
   );
@@ -20,7 +26,12 @@ export function CustomerLink({ code, children }: { code: string; children?: Reac
 
 export function SupplierLink({ code, children }: { code: string; children?: ReactNode }) {
   return (
-    <Link to="/suppliers/$code" params={{ code }} className={linkClass}>
+    <Link
+      to="/suppliers/$code"
+      params={{ code }}
+      className={linkClass}
+      {...prefetchOn("/suppliers/$code", { code })}
+    >
       {children ?? code}
     </Link>
   );
@@ -50,7 +61,12 @@ export function SpecLink({
 /** A quote by its number, shown as its reference (CPP0001) when given. */
 export function QuoteLink({ quoteNo, children }: { quoteNo: Key; children?: ReactNode }) {
   return (
-    <Link to="/quotes/$quoteNo" params={{ quoteNo: String(quoteNo) }} className={linkClass}>
+    <Link
+      to="/quotes/$quoteNo"
+      params={{ quoteNo: String(quoteNo) }}
+      className={linkClass}
+      {...prefetchOn("/quotes/$quoteNo", { quoteNo: String(quoteNo) })}
+    >
       {children ?? quoteNo}
     </Link>
   );
@@ -58,7 +74,12 @@ export function QuoteLink({ quoteNo, children }: { quoteNo: Key; children?: Reac
 
 export function OrderLink({ orderNo, children }: { orderNo: Key; children?: ReactNode }) {
   return (
-    <Link to="/orders/$orderNo" params={{ orderNo: String(orderNo) }} className={linkClass}>
+    <Link
+      to="/orders/$orderNo"
+      params={{ orderNo: String(orderNo) }}
+      className={linkClass}
+      {...prefetchOn("/orders/$orderNo", { orderNo: String(orderNo) })}
+    >
       {children ?? orderNo}
     </Link>
   );
@@ -90,7 +111,12 @@ export function GoodsReceiptLink({ grnNo, children }: { grnNo: Key; children?: R
 
 export function PartLink({ partId, children }: { partId: Key; children: ReactNode }) {
   return (
-    <Link to="/stock/$partId" params={{ partId: String(partId) }} className={linkClass}>
+    <Link
+      to="/stock/$partId"
+      params={{ partId: String(partId) }}
+      className={linkClass}
+      {...prefetchOn("/stock/$partId", { partId: String(partId) })}
+    >
       {children}
     </Link>
   );
@@ -110,7 +136,12 @@ export function DespatchLink({ despatchNo, children }: { despatchNo: Key; childr
 
 export function InvoiceLink({ invoiceNo, children }: { invoiceNo: Key; children?: ReactNode }) {
   return (
-    <Link to="/invoices/$invoiceNo" params={{ invoiceNo: String(invoiceNo) }} className={linkClass}>
+    <Link
+      to="/invoices/$invoiceNo"
+      params={{ invoiceNo: String(invoiceNo) }}
+      className={linkClass}
+      {...prefetchOn("/invoices/$invoiceNo", { invoiceNo: String(invoiceNo) })}
+    >
       {children ?? invoiceNo}
     </Link>
   );
