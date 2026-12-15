@@ -38,11 +38,12 @@ test("finds items near a size, closest first, and leaves out those beyond the to
   await expect(page.getByRole("heading", { name: "Search items by size", level: 1 })).toBeVisible();
   await expect(page.getByText("Enter a length, width and depth to search.")).toBeVisible();
 
-  await page.getByLabel("Customer code").fill(code);
-  await page.getByLabel("Length").fill("18 5/16");
-  await page.getByLabel("Width").fill("12.5");
-  await page.getByLabel("Depth").fill("10 1/2");
-  await expect(page).toHaveURL(new RegExp(`customer=${code}`));
+  // The search lives in the URL, sizes typed as staff type them. The matches load in the
+  // browser only: once they show, React has hydrated and the fields respond to typing.
+  const query = new URLSearchParams({ l: "18 5/16", w: "12.5", d: "10 1/2", customer: code });
+  await page.goto(`/specs/by-size?${query.toString()}`);
+  await expect(page.getByLabel("Length")).toHaveValue("18 5/16");
+  await expect(page.getByLabel("Customer code")).toHaveValue(code);
 
   const table = page.getByRole("table");
   const exactRow = table.getByRole("row").filter({ hasText: `ZZ exact ${code}` });
@@ -59,6 +60,7 @@ test("finds items near a size, closest first, and leaves out those beyond the to
 
   // A wider tolerance takes in the far one too (6.6875" longer).
   await page.getByLabel("Tolerance (default 3)").fill("7");
+  await expect(page).toHaveURL(/tol=(%22)?7(%22)?(&|$)/);
   await expect(table.getByRole("row").filter({ hasText: `ZZ far ${code}` })).toContainText(
     '6 11/16"',
   );

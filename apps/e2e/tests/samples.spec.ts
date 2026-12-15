@@ -133,7 +133,8 @@ test("changes a pending sample request and shows the item's reference and size",
   await page.goto(`/samples?customer=${code}`);
   const row = page.getByRole("row").filter({ hasText: code });
   await expect(row).toContainText(`REF-${code}`);
-  await expect(row).toContainText("18 5/16");
+  // Sized as the item list and item page print it.
+  await expect(row).toContainText("18.3125″ × 12.5″ × 10.5″");
 
   await row.getByRole("button", { name: /Change sample/ }).click();
   const dialog = page.getByRole("dialog", { name: "Change sample request" });

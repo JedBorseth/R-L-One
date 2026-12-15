@@ -28,7 +28,11 @@ test("prints several of a customer's quotes on one copy and marks them sent toge
 
   await page.goto(`/quotes/${first.quoteNo}/print`);
   await page.getByRole("link", { name: "Add more quotes" }).click();
-  await expect(page).toHaveURL(new RegExp(`/quotes/print\\?nos=${first.quoteNo}$`));
+  // A lone number is written as a quoted JSON string (`nos=%2213%22`).
+  await expect(page).toHaveURL(new RegExp(`/quotes/print\\?nos=(%22)?${first.quoteNo}(%22)?$`));
+  const doc = page.getByRole("article", { name: "Customer quotation" });
+  await expect(doc).toContainText(first.reference);
+  await expect(doc).not.toContainText(second.reference);
 
   // Add the customer's other open quote from the picker.
   await page.getByRole("combobox", { name: "Add another quote" }).click();
@@ -36,7 +40,6 @@ test("prints several of a customer's quotes on one copy and marks them sent toge
   await expect(page).toHaveURL(new RegExp(`nos=${first.quoteNo}(%2C|,)${second.quoteNo}$`));
   await expect(page.getByText("No other approved open quotes for this customer.")).toBeVisible();
 
-  const doc = page.getByRole("article", { name: "Customer quotation" });
   await expect(doc).toContainText(first.reference);
   await expect(doc).toContainText(second.reference);
   await expect(doc).toContainText(customer.name);
@@ -58,7 +61,7 @@ test("prints several of a customer's quotes on one copy and marks them sent toge
 
   // Removing one leaves a single-quote copy, which cannot lose its last item.
   await page.getByRole("button", { name: `Remove quote ${first.reference}` }).click();
-  await expect(page).toHaveURL(new RegExp(`nos=${second.quoteNo}$`));
+  await expect(page).toHaveURL(new RegExp(`nos=(%22)?${second.quoteNo}(%22)?$`));
   await expect(doc).not.toContainText(first.reference);
   await expect(
     page.getByRole("button", { name: `Remove quote ${second.reference}` }),
