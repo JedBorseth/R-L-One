@@ -1403,7 +1403,7 @@ in place would leave the customer's copy and ours different. Amending issued inv
 invoice line keeps its sales order and the customer's PO for it (the order line's, else the
 order's). The header names the order when there is only one, and the PO when every line shares
 it; the printed invoice then shows each line's order and PO under it. Migration
-`20261223500000_invoice_corrections.sql` fills both for existing lines.
+`20261224160000_invoice_corrections.sql` fills both for existing lines.
 
 Why: an invoice for two orders had no PO and no order number on it at all, which the customer
 needs to match it (docs/quote-to-invoice-gaps.md 6.4).
