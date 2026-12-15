@@ -90,7 +90,7 @@ export const specFacts = (
     });
   }
   if (sheet.dieCut) {
-    facts.push({ key: "die", label: "Die", value: sheet.dieRef || "Die ref not on the spec" });
+    facts.push({ key: "die", label: "Die", value: sheet.dieRef || "Die ref not on the item" });
   }
   if (numberUp > 1 && !labour) {
     facts.push({

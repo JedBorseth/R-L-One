@@ -294,7 +294,7 @@ function SpecCatalogue() {
               />
               <DataTablePagination
                 table={table}
-                truncated={{ at: SPEC_PAGE_LIMIT, noun: "specs" }}
+                truncated={{ at: SPEC_PAGE_LIMIT, noun: "items" }}
               />
             </>
           ))
