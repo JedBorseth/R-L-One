@@ -1060,6 +1060,43 @@ duplicate Setup › Codes. RL One has no chart of accounts to pick a nominal cod
 address added by mistake should not stay on the list forever, but one a PO names must stay
 so the PO still reads true. Migration `20261222000000_supplier_details.sql`.
 
+## Sundry and stocked-product purchase orders
+
+**OrderlineBOX** raises a sundry PO on `POPt001` and a stocked-product PO on `PCKt016`, then
+adds lines on `POPt001b` and `PCKt016a`. A sundry line takes a department, cost centre and
+nominal (`expdept`, `expcc`, `exp1`) and, on a foreign PO, a local price next to the currency
+price. A stocked-product line asks "THIS IS NOT LATEST VERSION - USE LATEST INSTEAD??" for an
+older spec version, and resets the price to the supplier's price on file (0.00 when there is
+none) every time the quantity changes. Pack size is ignored on a new line, and saving a
+completed line reopens it.
+
+**RL One** uses one New PO dialog for both types: it raises the header, then lines are added
+on the PO's page.
+
+- **Expense coding:** department, cost centre and nominal are free text on sundry lines
+  only. The nominal defaults to the supplier's default nominal code.
+- **Exchange rate:** a foreign PO holds one optional rate (home currency per supplier
+  currency, CAD today) on its header. RL One shows each line's local price and value from
+  that rate. It keeps no rate table, and refuses a rate on a CAD PO.
+- **Stocked-product lines:** a line must be a bought-in, receive-to-stock spec's finished
+  part ("not a purchased product" otherwise). An older version is refused with
+  `NotLatestSpecVersion`, which names the latest part, until the buyer passes
+  `acceptOlderVersion` ("Order version N anyway" on screen).
+- **Product prices:** they are kept per supplier and part, on the supplier's Product prices
+  tab. A new line takes the price, unit, pack size and supplier reference on file only for
+  fields the buyer leaves blank. The price is taken only when its unit matches the line's
+  unit. A quantity change never resets the price.
+- **Pack size and supplier reference:** these exist on stocked-product and back-to-back lines
+  only, and are saved on a new line too.
+- **Completed lines:** saving one leaves it complete unless its quantity is raised above what
+  was received, which reopens it.
+
+Why: one dialog keeps the entry flow the same for every PO type. RL One has no chart of
+accounts or department table to check codes against, since the ledger lives in QuickBooks.
+A per-PO rate records what the buyer agreed without building currency tables. Asking once
+about an older version, and keeping prices the buyer typed, avoids silently changing what was
+ordered. Migration `20261222020000_sundry_and_stocked_pos.sql`.
+
 ## Looked at and kept
 
 - **Despatch note number = invoice number.** One number for both is unusual, but accounting

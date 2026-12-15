@@ -475,15 +475,18 @@ export class BoardPurchasing extends Context.Service<
               ...(input.notes?.trim() ? [input.notes.trim()] : []),
             ].join("\n");
             orders.push(
-              yield* purchasing.createPurchaseOrder({
-                type: "board",
-                supplierCode,
-                notes,
-                ...(group.orders.size === 1 && typeof salesOrderNo === "number"
-                  ? { salesOrderNo }
-                  : {}),
-                lines: group.lines,
-              }),
+              yield* purchasing
+                .createPurchaseOrder({
+                  type: "board",
+                  supplierCode,
+                  notes,
+                  ...(group.orders.size === 1 && typeof salesOrderNo === "number"
+                    ? { salesOrderNo }
+                    : {}),
+                  lines: group.lines,
+                })
+                // Only stocked-product lines check spec versions; a board PO never does.
+                .pipe(Effect.catchTag("NotLatestSpecVersion", Effect.die)),
             );
           }
           return orders;

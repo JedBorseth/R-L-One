@@ -220,6 +220,11 @@ export const RPC_PERMISSIONS: { readonly [Name in RpcName]: RpcPermission } = {
   updatePurchaseOrderLine: "purchasing.edit",
   completePurchaseOrderLine: "purchasing.edit",
   cancelPurchaseOrderLine: "purchasing.edit",
+  // Supplier prices for bought-in products are costs: handlers blank them without `costs.view`.
+  listPurchasableParts: "purchasing.view",
+  listSupplierPartPrices: "purchasing.view",
+  upsertSupplierPartPrice: "purchasing.edit",
+  deleteSupplierPartPrice: "purchasing.edit",
   receiveGoods: "purchasing.edit",
   // Supplier follow-ups raised at goods-in: quantities, no costs.
   listPurchaseFollowUps: "purchasing.view",

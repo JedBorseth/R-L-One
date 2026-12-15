@@ -1,6 +1,7 @@
 import { useAtomValue } from "@effect/atom-react";
 import {
   type GoodsReceiptSummary,
+  HOME_CURRENCY,
   LB_PER_TON,
   type PurchaseOrder,
   type PurchaseOrderLine,
@@ -15,10 +16,18 @@ import {
   FileSearchIcon,
   PackageCheckIcon,
   PackageOpenIcon,
+  PencilIcon,
+  PlusIcon,
 } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { Code, EmptyMessage, Page, PageHeader, Panel } from "@/components/app/page";
 import { FollowUpFlag, FollowUpList } from "@/components/purchasing/follow-ups";
+import { EditPoHeaderDialog } from "@/components/purchasing/po-header-dialog";
+import {
+  AddPoLineDialog,
+  entersLines,
+  PoLineActions,
+} from "@/components/purchasing/po-line-dialog";
 import {
   DueDate,
   displayStatus,
@@ -120,8 +129,15 @@ function PurchaseOrderContent({ poNo }: { readonly poNo: number }) {
 }
 
 function PurchaseOrderView({ order }: { readonly order: PurchaseOrder }) {
-  const canReceive = useAccess().canCall("receiveGoods");
+  const { canCall } = useAccess();
+  const canReceive = canCall("receiveGoods");
+  const notCancelled = order.status !== "cancelled";
+  const canAddLine = entersLines(order) && notCancelled && canCall("addPurchaseOrderLine");
+  const canEditLines = entersLines(order) && canCall("updatePurchaseOrderLine");
+  const canEdit = notCancelled && canCall("updatePurchaseOrder");
   const [receiving, setReceiving] = useState(false);
+  const [adding, setAdding] = useState(false);
+  const [editing, setEditing] = useState(false);
   const live = order.lines.filter((l) => l.status !== "cancelled");
   const outstanding = live.filter((l) => l.status === "open" || l.status === "part_received");
   const anyReceived = order.lines.some((l) => l.receivedQty > 0);
@@ -155,13 +171,26 @@ function PurchaseOrderView({ order }: { readonly order: PurchaseOrder }) {
           </span>
         }
         actions={
-          canReceive &&
-          outstanding.length > 0 && (
-            <Button onClick={() => setReceiving(true)}>
-              <PackageCheckIcon />
-              Receive goods
-            </Button>
-          )
+          <>
+            {canEdit && (
+              <Button variant="outline" onClick={() => setEditing(true)}>
+                <PencilIcon />
+                Edit
+              </Button>
+            )}
+            {canAddLine && (
+              <Button variant="outline" onClick={() => setAdding(true)}>
+                <PlusIcon />
+                Add line
+              </Button>
+            )}
+            {canReceive && outstanding.length > 0 && (
+              <Button onClick={() => setReceiving(true)}>
+                <PackageCheckIcon />
+                Receive goods
+              </Button>
+            )}
+          </>
         }
       />
 
@@ -188,6 +217,8 @@ function PurchaseOrderView({ order }: { readonly order: PurchaseOrder }) {
             contentClassName="px-0 pb-1"
           >
             <LinesTable
+              order={order}
+              canEditLines={canEditLines}
               lines={order.lines}
               currency={order.currencyCode}
               showValues={order.totalValue !== null}
@@ -216,6 +247,8 @@ function PurchaseOrderView({ order }: { readonly order: PurchaseOrder }) {
       {canReceive && (
         <ReceiveGoodsDialog order={order} open={receiving} onOpenChange={setReceiving} />
       )}
+      {canAddLine && <AddPoLineDialog order={order} open={adding} onOpenChange={setAdding} />}
+      {canEdit && <EditPoHeaderDialog order={order} open={editing} onOpenChange={setEditing} />}
     </Page>
   );
 }
@@ -321,6 +354,13 @@ function DetailsPanel({ order }: { readonly order: PurchaseOrder }) {
         <Row label="Deliver to">
           {order.deliverTo === "customer" ? "Customer's address" : "Our works"}
         </Row>
+        {order.currencyCode !== HOME_CURRENCY && (
+          <Row label="Exchange rate">
+            {order.exchangeRate === null
+              ? "Not entered"
+              : `${formatNumber(order.exchangeRate)} ${HOME_CURRENCY} per ${order.currencyCode}`}
+          </Row>
+        )}
         {order.salesOrderNo !== null && (
           <Row label="Sales order">
             <Code>{order.salesOrderNo}</Code>
@@ -352,11 +392,16 @@ function Row({ label, children }: { readonly label: string; readonly children: R
 }
 
 function LinesTable({
+  order,
+  canEditLines,
   lines,
   currency,
   showValues,
   openFollowUps,
 }: {
+  readonly order: PurchaseOrder;
+  /** Show the edit / complete / cancel menu on each line. */
+  readonly canEditLines: boolean;
   readonly lines: ReadonlyArray<PurchaseOrderLine>;
   readonly currency: string;
   /** False for staff who can't see costs: no prices or values. */
@@ -383,7 +428,8 @@ function LinesTable({
             <Th>Due</Th>
             <Th>Received</Th>
             {showValues && <Th className="text-right">Value</Th>}
-            <Th className="pr-5">Status</Th>
+            <Th className={canEditLines ? "" : "pr-5"}>Status</Th>
+            {canEditLines && <Th className="w-10 pr-5" />}
           </tr>
         </thead>
         <tbody>
@@ -408,7 +454,17 @@ function LinesTable({
                     )}
                     {line.worksOrderNo !== null && <span>Job {line.worksOrderNo}</span>}
                     {line.discountPct > 0 && <span>{formatNumber(line.discountPct)}% off</span>}
+                    {line.supplierRef && <span>Ref {line.supplierRef}</span>}
+                    {line.packSize !== null && <span>Packs of {formatNumber(line.packSize)}</span>}
                   </div>
+                  {(line.expenseDepartment || line.expenseCostCentre || line.expenseNominal) && (
+                    <div className="text-muted-foreground text-xs">
+                      Charge to{" "}
+                      {[line.expenseDepartment, line.expenseCostCentre, line.expenseNominal]
+                        .map((c) => c || "—")
+                        .join(" / ")}
+                    </div>
+                  )}
                 </Td>
                 <Td>
                   <DueDate dueOn={line.dueOn} settled={settled} stacked />
@@ -450,6 +506,11 @@ function LinesTable({
                 {showValues && (
                   <Td className="text-right tabular">
                     <div className="font-medium">{formatAmount(line.value, currency)}</div>
+                    {line.localValue !== null && (
+                      <div className="text-muted-foreground text-[11px]">
+                        {formatAmount(line.localValue, HOME_CURRENCY)} {HOME_CURRENCY}
+                      </div>
+                    )}
                     <div className="text-muted-foreground text-[11px]">
                       {formatAmount(line.price, currency)}{" "}
                       {line.priceBasis === "per_msf"
@@ -470,6 +531,11 @@ function LinesTable({
                     <FollowUpFlag count={openFollowUps.filter((id) => id === line.id).length} />
                   </div>
                 </Td>
+                {canEditLines && (
+                  <Td className="pr-5">
+                    <PoLineActions order={order} line={line} />
+                  </Td>
+                )}
               </tr>
             );
           })}

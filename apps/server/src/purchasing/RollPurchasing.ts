@@ -309,12 +309,15 @@ export class RollPurchasing extends Context.Service<
             `Chipboard rolls for ${source} (${intText(need.quantity)} off), for general stock.`,
             ...(input.notes?.trim() ? [input.notes.trim()] : []),
           ].join("\n");
-          return yield* purchasing.createPurchaseOrder({
-            type: "board",
-            supplierCode: input.supplierCode,
-            notes,
-            lines,
-          });
+          return yield* purchasing
+            .createPurchaseOrder({
+              type: "board",
+              supplierCode: input.supplierCode,
+              notes,
+              lines,
+            })
+            // Only stocked-product lines check spec versions; a board PO never does.
+            .pipe(Effect.catchTag("NotLatestSpecVersion", Effect.die));
         },
         sql.withTransaction,
         Effect.catchTag("SqlError", Effect.die),

@@ -9,13 +9,25 @@ import { StockRepo } from "../stock/StockRepo.ts";
 import { BoardPurchasing } from "./BoardPurchasing.ts";
 import { PurchasingRepo } from "./PurchasingRepo.ts";
 import { RollPurchasing } from "./RollPurchasing.ts";
-import { blankBookLine, blankLine, blankOrder, blankSummary } from "./redact.ts";
+import {
+  blankBookLine,
+  blankLine,
+  blankOrder,
+  blankPurchasablePart,
+  blankSummary,
+  blankSupplierPartPrice,
+} from "./redact.ts";
+import { SupplierPartPrices } from "./SupplierPartPrices.ts";
 
 /**
  * Purchasing over an engine registry (`QuoteEngines`), which the caller provides: roll
  * purchasing re-runs a quote's engine for the rolls it needs.
  */
-export const PurchasingServices = Layer.merge(RollPurchasing.layer, BoardPurchasing.layer).pipe(
+export const PurchasingServices = Layer.mergeAll(
+  RollPurchasing.layer,
+  BoardPurchasing.layer,
+  SupplierPartPrices.layer,
+).pipe(
   Layer.provideMerge(PurchasingRepo.layer),
   Layer.provide(StockRepo.layer),
   Layer.provide(QuoteRepo.layer.pipe(Layer.provide(QuotingSetupRepo.layer))),
@@ -26,6 +38,7 @@ export const PurchasingHandlers = PurchasingRpcs.toLayer(
     const repo = yield* PurchasingRepo;
     const rolls = yield* RollPurchasing;
     const board = yield* BoardPurchasing;
+    const partPrices = yield* SupplierPartPrices;
     return {
       listPurchaseOrders: (input) =>
         repo.listPurchaseOrders(input).pipe(withCosts(eachOf(blankSummary))),
@@ -42,6 +55,13 @@ export const PurchasingHandlers = PurchasingRpcs.toLayer(
         repo.completePurchaseOrderLine(id).pipe(withCosts(blankLine)),
       cancelPurchaseOrderLine: ({ id }) =>
         repo.cancelPurchaseOrderLine(id).pipe(withCosts(blankLine)),
+      listPurchasableParts: (input) =>
+        partPrices.purchasable(input).pipe(withCosts(eachOf(blankPurchasablePart))),
+      listSupplierPartPrices: (input) =>
+        partPrices.list(input).pipe(withCosts(eachOf(blankSupplierPartPrice))),
+      upsertSupplierPartPrice: (input) =>
+        partPrices.upsert(input).pipe(withCosts(blankSupplierPartPrice)),
+      deleteSupplierPartPrice: ({ id }) => partPrices.remove(id),
       // Goods receipts carry quantities only.
       receiveGoods: (input) => repo.receiveGoods(input),
       listGoodsReceipts: (input) => repo.listGoodsReceipts(input),

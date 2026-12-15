@@ -75,3 +75,28 @@ export const purchaseFollowUpsAtom = (filter: {
   );
 
 export const clearPurchaseFollowUpAtom = RlOneClient.mutation("clearPurchaseFollowUp");
+
+export const updatePurchaseOrderAtom = RlOneClient.mutation("updatePurchaseOrder");
+export const addPurchaseOrderLineAtom = RlOneClient.mutation("addPurchaseOrderLine");
+export const updatePurchaseOrderLineAtom = RlOneClient.mutation("updatePurchaseOrderLine");
+export const completePurchaseOrderLineAtom = RlOneClient.mutation("completePurchaseOrderLine");
+export const cancelPurchaseOrderLineAtom = RlOneClient.mutation("cancelPurchaseOrderLine");
+
+/** Bought-in products a stocked-product PO from this supplier can order, priced ones first. */
+export const purchasablePartsAtom = (supplierCode: string, search: string) =>
+  RlOneClient.query(
+    "listPurchasableParts",
+    { supplierCode, ...(search.trim() ? { search: search.trim() } : {}), limit: 30 },
+    { reactivityKeys: [purchasingKey] },
+  );
+
+/** What a supplier charges for each bought-in product. */
+export const supplierPartPricesAtom = (supplierCode: string) =>
+  RlOneClient.query(
+    "listSupplierPartPrices",
+    { supplierCode, limit: 500 },
+    { reactivityKeys: [purchasingKey] },
+  );
+
+export const upsertSupplierPartPriceAtom = RlOneClient.mutation("upsertSupplierPartPrice");
+export const deleteSupplierPartPriceAtom = RlOneClient.mutation("deleteSupplierPartPrice");
