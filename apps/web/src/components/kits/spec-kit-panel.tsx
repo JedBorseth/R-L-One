@@ -70,7 +70,7 @@ export function SpecKitPanel({ spec }: { readonly spec: SpecDetail }) {
       description={
         isKit
           ? "Sold as one item: each component is made on its own job or bought in, then assembled"
-          : "Make this spec a kit by listing the specs and bought-in parts that go into it"
+          : "Make this item a kit by listing the items and bought-in parts that go into it"
       }
       action={
         editable && (
@@ -93,7 +93,7 @@ export function SpecKitPanel({ spec }: { readonly spec: SpecDetail }) {
           <EmptyMessage
             icon={BoxesIcon}
             title="Not a kit"
-            description="A kit is sold as one item and made of other specs and bought-in parts: a box with its partitions and pads, or boxes packed together."
+            description="A kit is sold as one item and made of other items and bought-in parts: a box with its partitions and pads, or boxes packed together."
           />
         )
       )}
@@ -144,16 +144,14 @@ function ComponentsTable({ kit }: { readonly kit: SpecKit }) {
                   {c.specNo === null ? (
                     <Code>{c.partNo}</Code>
                   ) : (
-                    <>
-                      <Link
-                        to="/specs/$specNo"
-                        params={{ specNo: String(c.specNo) }}
-                        search={{}}
-                        className="hover:text-brand underline-offset-4 hover:underline"
-                      >
-                        <Code>{itemNumber(c.specNo, c.versionNo)}</Code>
-                      </Link>
-                    </>
+                    <Link
+                      to="/specs/$specNo"
+                      params={{ specNo: String(c.specNo) }}
+                      search={{}}
+                      className="hover:text-brand underline-offset-4 hover:underline"
+                    >
+                      <Code>{itemNumber(c.specNo, c.versionNo)}</Code>
+                    </Link>
                   )}
                   {c.status !== null && <SpecStatusBadge status={c.status} />}
                   {c.boughtIn && <StatusBadge tone="info">Bought in</StatusBadge>}
@@ -213,8 +211,8 @@ function KitCosting({ kit }: { readonly kit: SpecKit }) {
         </Table>
       </div>
       <p className="text-muted-foreground text-xs">
-        Each component at its own spec's costing for the quantity the kits need, or the bought-in
-        part's cost, plus the assembly steps on this spec's route (set-up and run time, crew and
+        Each component at its own item's costing for the quantity the kits need, or the bought-in
+        part's cost, plus the assembly steps on this item's route (set-up and run time, crew and
         labour rate).
         {uncosted.length > 0 && ` Not costed yet, counted as nothing: ${uncosted.join(", ")}.`}
       </p>
@@ -340,8 +338,8 @@ function EditComponents({
     if (Exit.isSuccess(exit)) {
       toast.success(
         components.length > 0
-          ? `Spec ${spec.specNo} is a kit of ${components.length} ${components.length === 1 ? "component" : "components"}`
-          : `Spec ${spec.specNo} is no longer a kit`,
+          ? `Item ${spec.specNo} is a kit of ${components.length} ${components.length === 1 ? "component" : "components"}`
+          : `Item ${spec.specNo} is no longer a kit`,
       );
       onDone();
     } else {
@@ -354,8 +352,8 @@ function EditComponents({
       <DialogHeader>
         <DialogTitle>Kit components</DialogTitle>
         <DialogDescription>
-          The specs and bought-in parts that go into one {spec.description || `spec ${spec.specNo}`}
-          , and how many of each. Ordering the kit makes each spec on its own job, proposes a
+          The items and bought-in parts that go into one {spec.description || `item ${spec.specNo}`}
+          , and how many of each. Ordering the kit makes each item on its own job, proposes a
           purchase order for bought-in parts, or takes them from stock.
         </DialogDescription>
       </DialogHeader>
@@ -383,7 +381,7 @@ function EditComponents({
               <div className="grid grid-cols-[7rem_5.5rem_1fr_2.25rem] gap-2">
                 {row.kind === "spec" ? (
                   <Input
-                    aria-label={`Component ${n} spec`}
+                    aria-label={`Component ${n} item`}
                     autoCapitalize="characters"
                     value={row.specNo}
                     onChange={(e) => update(row.key, { specNo: e.target.value })}

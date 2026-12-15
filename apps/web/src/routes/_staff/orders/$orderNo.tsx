@@ -223,7 +223,16 @@ function OrderDetail({ order }: { readonly order: SalesOrder }) {
         }
         title={
           <span className="flex items-center gap-3">
-            <span className="font-mono tracking-tight">{order.orderNo}</span>
+            {order.customerPo ? (
+              <span className="tracking-tight">
+                PO {order.customerPo}{" "}
+                <span className="text-muted-foreground font-mono text-base font-normal">
+                  {order.orderNo}
+                </span>
+              </span>
+            ) : (
+              <span className="font-mono tracking-tight">{order.orderNo}</span>
+            )}
             <OrderStatusBadge status={order.status} late={late} />
           </span>
         }
@@ -240,14 +249,6 @@ function OrderDetail({ order }: { readonly order: SalesOrder }) {
             {order.customerCashAccount && <CashAccountBadge />}
             <span aria-hidden>·</span>
             <span>Ordered {formatDate(order.orderDate)}</span>
-            {order.customerPo && (
-              <>
-                <span aria-hidden>·</span>
-                <span>
-                  PO <span className="text-foreground">{order.customerPo}</span>
-                </span>
-              </>
-            )}
           </span>
         }
       />
@@ -680,7 +681,7 @@ function LineActions({ line }: { readonly line: SalesOrderLine }) {
             <DropdownMenuItem asChild>
               <Link to="/specs/$specNo" params={{ specNo: String(line.specNo) }}>
                 <FileTextIcon />
-                Open spec {line.specNo}
+                Open item {line.specNo}
               </Link>
             </DropdownMenuItem>
           )}
@@ -814,8 +815,8 @@ function AmendmentRow({ amendment: a }: { readonly amendment: SalesOrderLineAmen
   if (a.worksOrderNo !== null) {
     details.push(
       job.length > 0
-        ? `Works order ${a.worksOrderNo} ${job.join(", ")}`
-        : `Works order ${a.worksOrderNo} left as it was`,
+        ? `Job ${a.worksOrderNo} ${job.join(", ")}`
+        : `Job ${a.worksOrderNo} left as it was`,
     );
   }
   if (a.oldCostPrice !== null && a.newCostPrice !== null && a.oldCostPrice !== a.newCostPrice) {
@@ -933,7 +934,7 @@ function Related({ order, invoices }: { readonly order: SalesOrder; readonly inv
     <>
       <Panel
         title="Despatches"
-        description="Despatch notes that shipped a line of this order"
+        description="BOLs that shipped a line of this order"
         action={
           <Button variant="ghost" size="sm" className="h-7 text-xs" asChild>
             <Link to="/despatch">All despatches</Link>

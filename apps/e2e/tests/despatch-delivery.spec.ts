@@ -37,7 +37,7 @@ test("ships over the order quantity up to the over/under allowance, no further",
   await page.getByPlaceholder("Search lines…").fill(code);
   await page.getByRole("checkbox", { name: `Select line ${ref}` }).check();
   await page.getByRole("button", { name: "Create despatch…" }).click();
-  const dialog = page.getByRole("dialog", { name: "Create despatch note" });
+  const dialog = page.getByRole("dialog", { name: "Create BOL" });
   if (allowed > 1000) {
     await expect(dialog.getByText(`up to ${allowed.toLocaleString("en-CA")}`)).toBeVisible();
   }
@@ -165,19 +165,19 @@ test("picks lines for one delivery address per despatch, and blind only to a nam
   await page.getByRole("checkbox", { name: `Select line ${homeRef}` }).check();
   await expect(page.getByRole("checkbox", { name: `Select line ${awayRef}` })).toBeDisabled();
   await page.getByRole("button", { name: "Create despatch…" }).click();
-  let dialog = page.getByRole("dialog", { name: "Create despatch note" });
+  let dialog = page.getByRole("dialog", { name: "Create BOL" });
   await expect(dialog).toContainText("Account address");
   // A blind note never names the customer, so it needs a named delivery address.
-  await expect(dialog.getByRole("checkbox", { name: /Blind despatch note/ })).toBeDisabled();
+  await expect(dialog.getByRole("checkbox", { name: /Blind BOL/ })).toBeDisabled();
   await dialog.getByRole("button", { name: "Cancel" }).click();
   await page.getByRole("button", { name: "Clear selection" }).click();
 
   await page.getByRole("checkbox", { name: `Select line ${awayRef}` }).check();
   await expect(page.getByRole("checkbox", { name: `Select line ${homeRef}` })).toBeDisabled();
   await page.getByRole("button", { name: "Create despatch…" }).click();
-  dialog = page.getByRole("dialog", { name: "Create despatch note" });
+  dialog = page.getByRole("dialog", { name: "Create BOL" });
   await expect(dialog).toContainText("ZZ Site · Othertown");
-  await dialog.getByRole("checkbox", { name: /Blind despatch note/ }).check();
+  await dialog.getByRole("checkbox", { name: /Blind BOL/ }).check();
   await dialog.getByRole("button", { name: "Despatch and invoice" }).click();
   await expect(dialog).toBeHidden();
   const [despatch] = await rpc<ReadonlyArray<{ despatchNo: number; blind: boolean }>>(

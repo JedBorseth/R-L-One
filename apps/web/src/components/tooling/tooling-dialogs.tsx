@@ -189,8 +189,8 @@ function ToolingFormBody({
               ? `Retired. Pick a condition to put this ${name} back in use.`
               : `Where this ${name} is and the state it is in.`
             : isDie
-              ? "A cutting die you keep. Specs name it by number in their die reference."
-              : "A printing plate set you keep. Specs name it by number in their print reference."}
+              ? "A cutting die you keep. Items name it by number in their die reference."
+              : "A printing plate set you keep. Items name it by number in their print reference."}
         </DialogDescription>
       </DialogHeader>
 
@@ -345,7 +345,7 @@ function RetireBody({ tool, onDone }: { readonly tool: Tooling; readonly onDone:
           The {name} stays on record but leaves the list, and its number can be used for a new{" "}
           {name}.
           {tool.specNos.length > 0 &&
-            ` ${tool.specNos.length === 1 ? "1 spec still names" : `${tool.specNos.length} specs still name`} it.`}
+            ` ${tool.specNos.length === 1 ? "1 item still names" : `${tool.specNos.length} items still name`} it.`}
         </DialogDescription>
       </DialogHeader>
       <div className="grid gap-2">

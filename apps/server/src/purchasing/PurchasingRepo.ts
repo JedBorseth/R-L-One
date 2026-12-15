@@ -931,7 +931,7 @@ export class PurchasingRepo extends Context.Service<
             // OrderlineBOX: "NOT A PURCHASED PRODUCT".
             if (!spec?.boughtIn || spec.boughtInType !== "receive_to_stock") {
               return yield* refuse(
-                `${part.partNo} is not a purchased product: its spec is not bought in to receive to stock`,
+                `${part.partNo} is not a purchased product: its item is not bought in to receive to stock`,
               );
             }
             if (spec.versionNo < spec.latestVersionNo && !line.acceptOlderVersion) {

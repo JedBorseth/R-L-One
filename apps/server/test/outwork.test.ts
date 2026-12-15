@@ -442,7 +442,7 @@ layer(
     }),
   );
 
-  it.effect("carries an outside step from the spec, and suggests days around it", () =>
+  it.effect("carries an outside step from the item, and suggests days around it", () =>
     Effect.gen(function* () {
       const t = yield* newJob({ job: false });
       yield* t.sql`

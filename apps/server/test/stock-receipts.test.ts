@@ -33,7 +33,7 @@ const stockJob = (quantity = 1000, dueOn = "2034-05-01") =>
   });
 
 layer(testLayer(ProductionHandlers))("production list, stock jobs and stock receipts", (it) => {
-  it.effect("values a stock job's stock at the spec's cost", () =>
+  it.effect("values a stock job's stock at the item's cost", () =>
     Effect.gen(function* () {
       const { client, job, book } = yield* stockJob(1000);
       yield* book(1000);

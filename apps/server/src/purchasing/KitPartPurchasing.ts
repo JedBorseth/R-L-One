@@ -67,6 +67,7 @@ export class KitPartPurchasing extends Context.Service<
       ) {
         const needs = yield* sql`
           SELECT k.kit_wo_no AS "kitWoNo", l.order_no AS "salesOrderNo", l.line_no AS "lineNo",
+                 coalesce(nullif(l.customer_po, ''), so.customer_po, '') AS "customerPo",
                  c.code AS "customerCode", c.name AS "customerName", kp.part_no AS "kitPartNo",
                  coalesce(nullif(l.description, ''), nullif(kp.description, ''), kv.description, '')
                    AS "kitDescription",

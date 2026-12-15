@@ -189,7 +189,7 @@ function InvoiceView({
                 <Muted>—</Muted>
               )}
             </Fact>
-            <Fact label="Despatch note">
+            <Fact label="BOL">
               {invoice.despatchNo !== null ? <Code>{invoice.despatchNo}</Code> : <Muted>—</Muted>}
             </Fact>
             {credit && (

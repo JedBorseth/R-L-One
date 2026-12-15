@@ -183,6 +183,7 @@ export class QueueRepo extends Context.Service<
       ) {
         return yield* sql`
           SELECT l.id AS "salesOrderLineId", l.order_no AS "orderNo", l.line_no AS "lineNo",
+                 coalesce(nullif(l.customer_po, ''), so.customer_po, '') AS "customerPo",
                  so.customer_code AS "customerCode", c.name AS "customerName",
                  l.part_id AS "partId", p.part_no AS "partNo",
                  coalesce(nullif(l.description, ''), nullif(p.description, ''), v.description, '')

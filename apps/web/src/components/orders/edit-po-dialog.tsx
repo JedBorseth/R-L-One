@@ -38,7 +38,7 @@ export function EditPoDialog({
           <DialogTitle>Customer PO for order {order.orderNo}</DialogTitle>
           <DialogDescription>
             Their purchase order number. It is copied onto the open lines and printed on the
-            acknowledgement, despatch notes and invoices from now on.
+            acknowledgement, BOLs and invoices from now on.
           </DialogDescription>
         </DialogHeader>
         {open && <PoForm order={order} onDone={() => onOpenChange(false)} />}

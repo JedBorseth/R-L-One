@@ -128,7 +128,7 @@ export class RollPurchasing extends Context.Service<
 
       const quoteNoOf = Effect.fn("RollPurchasing.quoteNoOf")(function* (input: RollSourceInput) {
         if ((input.quoteNo === undefined) === (input.specNo === undefined)) {
-          return yield* new ValidationFailed({ message: "Give either a quote or a spec" });
+          return yield* new ValidationFailed({ message: "Give either a quote or an item" });
         }
         if (input.quoteNo !== undefined) return input.quoteNo;
         const [row] = yield* sql`
@@ -140,7 +140,7 @@ export class RollPurchasing extends Context.Service<
           return yield* new InvalidState({
             entity: "Spec",
             key: input.specNo!,
-            message: "The spec was not made from a quote: order its rolls from purchasing",
+            message: "The item was not made from a quote: order its rolls from purchasing",
           });
         }
         return row.quoteNo;
@@ -303,7 +303,7 @@ export class RollPurchasing extends Context.Service<
           }
           const source = [
             `quote ${need.quoteReference}`,
-            ...(need.specNo === null ? [] : [`spec ${need.specNo}`]),
+            ...(need.specNo === null ? [] : [`item ${need.specNo}`]),
             ...(need.salesOrderNo === null ? [] : [`sales order ${need.salesOrderNo}`]),
           ].join(", ");
           const notes = [

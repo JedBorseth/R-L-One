@@ -526,7 +526,7 @@ layer(
     }),
   );
 
-  it.effect("refuses archived specs however they are ordered (Q5)", () =>
+  it.effect("refuses archived items however they are ordered (Q5)", () =>
     Effect.gen(function* () {
       const sql = yield* SqlClient.SqlClient;
       const { entry, orders } = yield* clients;
@@ -632,9 +632,10 @@ layer(
       `;
       yield* sql`
         INSERT INTO quotes (quote_no, quote_type, customer_code, status, spec_id)
-        VALUES (next_number('quote'), 'box', ${customerCode}, 'won', ${a.specId})
+        VALUES (next_number('quote'), 'custom', ${customerCode}, 'won', ${a.specId})
       `;
-      // The quote list cannot read a quote without its inputs: leave none behind.
+      // Its type must be a real one: test files share the database, and the quote list reads it.
+      // The quote has no inputs, so its page could not open: leave none behind.
       yield* Effect.addFinalizer(() =>
         sql`DELETE FROM quotes WHERE customer_code = ${customerCode}`.pipe(Effect.orDie),
       );

@@ -59,7 +59,7 @@ async function newCustomerWithSpec(request: APIRequestContext) {
   await rpc(request, "createCustomer", { code, name });
   const spec = await rpc<{ specNo: string }>(request, "createSpec", {
     customerCode: code,
-    description: `ZZ spec ${code}`,
+    description: `ZZ item ${code}`,
     length16ths: 160,
     width16ths: 160,
     depth16ths: 160,
@@ -175,7 +175,7 @@ test("board prices shows a supplier increase applied after navigating in the app
   await expect(history).toContainText(`Price increase: ZZ ${book.code} 5%`);
 });
 
-test("a customer increase raises a customer's spec prices, prints letters, and undoes", async ({
+test("a customer increase raises a customer's item prices, prints letters, and undoes", async ({
   page,
   request,
 }) => {
@@ -236,7 +236,7 @@ test("a customer increase raises a customer's spec prices, prints letters, and u
 
   await page.getByRole("button", { name: "Approve increase" }).click();
   const apply = page.getByRole("dialog", { name: `Approve "${name}"?` });
-  await expect(apply).toContainText("(1 specs)");
+  await expect(apply).toContainText("(1 items)");
   await expect(apply).toContainText("orders dated before then are priced at the old prices");
   await apply.getByRole("button", { name: "Approve increase" }).click();
   await expect(apply).toBeHidden();
@@ -317,7 +317,7 @@ test("an approved increase prices new orders, and a line can be rolled back to t
   await expect(page.getByRole("tooltip")).toContainText("ZZ long-standing order");
 });
 
-test("a spec's breaks carry a minimum order value", async ({ page, request }) => {
+test("an item's breaks carry a minimum order value", async ({ page, request }) => {
   const customer = await newCustomerWithSpec(request);
   await page.goto(`/specs/${customer.specNo}`);
   const breaks = page.getByRole("table").filter({ hasText: "Min. order" });

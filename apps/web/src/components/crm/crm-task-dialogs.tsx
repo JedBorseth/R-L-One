@@ -18,6 +18,7 @@ import { toast } from "sonner";
 import { describeCustomerError, failureOf } from "@/components/customers/customer-meta";
 import { useAppForm } from "@/components/form";
 import { CustomerPicker } from "@/components/quotes/quote-header";
+import { StaffInput } from "@/components/staff-input";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
@@ -86,8 +87,6 @@ const isAssignee = (value: string) => staffEmailPattern.test(value.trim());
 const IsoDateField = Schema.String.check(
   Schema.isPattern(/^\d{4}-\d{2}-\d{2}$/, { message: "Enter a date" }),
 );
-
-const lower = (value: string) => value.toLowerCase();
 
 /** Task type codes as select options, keeping a retired code a task still uses. */
 const typeOptions = (types: ReadonlyArray<ReferenceCode>, current?: string) => [
@@ -204,13 +203,12 @@ export function FollowUpFields({
           </Field>
           <Field className="sm:col-span-2">
             <FieldLabel htmlFor={`${id}-assignee`}>Follow-up assigned to</FieldLabel>
-            <Input
+            <StaffInput
               id={`${id}-assignee`}
-              type="email"
-              autoComplete="off"
+              fill="email"
               placeholder={`name@${STAFF_EMAIL_DOMAIN}`}
               value={value.assignedTo}
-              onChange={(e) => set({ assignedTo: lower(e.target.value) })}
+              onChange={(assignedTo) => set({ assignedTo })}
             />
           </Field>
           <Field className="sm:col-span-2">
@@ -292,7 +290,7 @@ export function NewCrmTaskDialog({
           <DialogDescription>
             {customer
               ? `A follow-up on ${customer.name}.`
-              : "A follow-up on an account, or on one of its specs."}
+              : "A follow-up on an account, or on one of its items."}
           </DialogDescription>
         </DialogHeader>
         {open && <TaskFields customer={customer} onDone={() => onOpenChange(false)} />}
@@ -318,7 +316,7 @@ function EditCrmTaskDialog({
           <DialogTitle>Edit task</DialogTitle>
           <DialogDescription>
             {task.customerName}
-            {task.specNo ? ` · spec ${task.specNo}` : ""}
+            {task.specNo ? ` · item ${task.specNo}` : ""}
             {task.quoteReference ? ` · quote ${task.quoteReference}` : ""} · raised{" "}
             {formatDate(task.createdAt)}
           </DialogDescription>
@@ -445,9 +443,12 @@ function TaskFields({
                   <form.AppField name="specNo">
                     {(f) => (
                       <f.SelectField
-                        label="Spec"
+                        label="Item"
                         className="sm:col-span-2"
-                        options={[{ value: NO_SPEC, label: "The account, not a spec" }, ...options]}
+                        options={[
+                          { value: NO_SPEC, label: "The account, not an item" },
+                          ...options,
+                        ]}
                       />
                     )}
                   </form.AppField>
@@ -468,13 +469,11 @@ function TaskFields({
         <form.AppField name="dueOn">{(f) => <f.TextField label="Due" type="date" />}</form.AppField>
         <form.AppField name="assignedTo">
           {(f) => (
-            <f.TextField
+            <f.StaffField
               label="Assigned to"
-              type="email"
-              autoComplete="off"
+              fill="email"
               placeholder={`name@${STAFF_EMAIL_DOMAIN}`}
               description="Leave blank to leave the task unassigned."
-              transform={lower}
               className="sm:col-span-2"
             />
           )}
@@ -573,7 +572,7 @@ function CompleteCrmTaskDialog({
           <DialogTitle>Complete task</DialogTitle>
           <DialogDescription>
             {task.taskTypeCode} for {task.customerName}
-            {task.specNo ? ` · spec ${task.specNo}` : ""}, due {formatDate(task.dueOn)}. A completed
+            {task.specNo ? ` · item ${task.specNo}` : ""}, due {formatDate(task.dueOn)}. A completed
             task can no longer be changed.
           </DialogDescription>
         </DialogHeader>

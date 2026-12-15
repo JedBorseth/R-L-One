@@ -26,7 +26,7 @@ under `apps/web/src/routes/_staff/`.
     uses most, then `nav.ts` order.
   - Then the "New …" actions (`create-commands.ts`), left out for users who can't call their
     RPC. They open the same form as the screen's own button, over whatever page is showing;
-    on a customer's page, a new quote, order or spec starts for that customer. "Add",
+    on a customer's page, a new quote, order or item starts for that customer. "Add",
     "create" and "raise" mean "new". A new create form gets an entry there and, if it is a
     dialog, one in `create-dialogs.tsx` (it doesn't compile without one), so write it as a
     component taking `open` and `onOpenChange`, outside the route file.
@@ -61,6 +61,9 @@ under `apps/web/src/routes/_staff/`.
   retry; both are in `components/app/page.tsx`.
 - **Type**: Inter (UI) and JetBrains Mono (codes, order numbers). Page titles are 24px semibold
   with tight tracking; panel titles 14px semibold; table text 14px; secondary text muted.
+- **Names**: say item, job and BOL, never spec, works order or despatch note. Name an order with
+  `OrderRef` (`components/links.tsx`), or `orderText` (`lib/order-ref.ts`) in a sentence: the
+  customer's PO first, then our number. In a table with both columns, Customer PO comes first.
 - **Colour**: neutral warm greys, ink-black primary buttons, and one brand colour, kraft amber
   (`text-brand`, `bg-brand`, `bg-brand-soft`), used sparingly: active nav icon, the logo, focus.
   Status colours (`success`, `warning`, `serious`, `critical`, `info`, each with `-soft` and

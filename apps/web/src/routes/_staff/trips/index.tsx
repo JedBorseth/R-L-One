@@ -149,7 +149,7 @@ function BoardView({
       },
       reactivityKeys: [tripsKey],
     });
-    if (Exit.isSuccess(exit)) toast.success(`Despatch ${despatchNo} on ${tripLabel(trip.tripNo)}`);
+    if (Exit.isSuccess(exit)) toast.success(`BOL ${despatchNo} on ${tripLabel(trip.tripNo)}`);
     else toast.error(describeExit(exit) ?? "Could not add it");
   };
 
@@ -170,7 +170,7 @@ function BoardView({
                       <Button
                         variant="outline"
                         size="sm"
-                        aria-label={`Add despatch ${stop.despatchNo} to a trip`}
+                        aria-label={`Add BOL ${stop.despatchNo} to a trip`}
                       >
                         Add to trip
                       </Button>

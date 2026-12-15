@@ -1,10 +1,10 @@
 import { useAtomValue } from "@effect/atom-react";
 import type { PriceIncrease, SalesOrderLine } from "@rl-one/domain";
-import { Link } from "@tanstack/react-router";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { Undo2Icon } from "lucide-react";
 import { useState } from "react";
 import { Code, Panel } from "@/components/app/page";
+import { OrderRef } from "@/components/links";
 import { LinePriceNotes } from "@/components/orders/price-notes";
 import { RollBackDialog } from "@/components/orders/roll-back-dialog";
 import { Button } from "@/components/ui/button";
@@ -78,7 +78,7 @@ export function IncreaseLinesPanel({ increase }: { readonly increase: PriceIncre
               </TableHead>
               <TableHead>Order</TableHead>
               <TableHead>Customer</TableHead>
-              <TableHead>Part</TableHead>
+              <TableHead>Item</TableHead>
               <TableHead>Ordered</TableHead>
               <TableHead className="text-right">Quantity</TableHead>
               <TableHead className="text-right">Price</TableHead>
@@ -96,14 +96,7 @@ export function IncreaseLinesPanel({ increase }: { readonly increase: PriceIncre
                   />
                 </TableCell>
                 <TableCell>
-                  <Link
-                    to="/orders/$orderNo"
-                    params={{ orderNo: String(l.orderNo) }}
-                    className="hover:text-brand font-medium hover:underline"
-                  >
-                    {l.orderNo}
-                  </Link>
-                  <span className="text-muted-foreground"> / {l.lineNo}</span>
+                  <OrderRef customerPo={l.customerPo} orderNo={l.orderNo} lineNo={l.lineNo} link />
                 </TableCell>
                 <TableCell>
                   <Code>{l.customerCode}</Code>

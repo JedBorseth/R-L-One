@@ -10,7 +10,7 @@ const entityNames: Record<string, string> = {
   JobOperation: "job step",
   SalesOrder: "order",
   SalesOrderLine: "order line",
-  Despatch: "despatch note",
+  Despatch: "BOL",
   CrmTask: "CRM task",
   SpecSample: "sample",
   ProductionBooking: "booking",

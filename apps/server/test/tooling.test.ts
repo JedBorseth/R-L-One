@@ -119,7 +119,7 @@ layer(testLayer(ToolingHandlers))("tooling RPCs", (it) => {
     }),
   );
 
-  it.effect("lists the specs whose current version names the die or plate", () =>
+  it.effect("lists the items whose current version names the die or plate", () =>
     Effect.gen(function* () {
       const rpc = yield* client;
       const sql = yield* SqlClient.SqlClient;

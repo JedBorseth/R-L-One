@@ -135,7 +135,7 @@ export class DriverService extends Context.Service<
         );
 
       const stopNotFound = (tripNo: number, despatchNo: number) =>
-        new NotFound({ entity: "Trip stop", key: `${tripLabel(tripNo)} despatch ${despatchNo}` });
+        new NotFound({ entity: "Trip stop", key: `${tripLabel(tripNo)} BOL ${despatchNo}` });
 
       const record = Effect.fn("DriverService.record")(function* (input: RecordDeliveryPayload) {
         const user = yield* CurrentUser;

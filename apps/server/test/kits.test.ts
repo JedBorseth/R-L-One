@@ -107,7 +107,7 @@ const TestLive = testLayer(
 );
 
 layer(TestLive)("kit RPCs", (it) => {
-  it.effect("enters a kit's components on its spec and costs components plus labour", () =>
+  it.effect("enters a kit's components on its item and costs components plus labour", () =>
     Effect.gen(function* () {
       const { sql, box, partition, kit, kits } = yield* kitSpecs;
       const entered = yield* kits.setSpecComponents({
@@ -770,7 +770,7 @@ layer(TestLive)("kit RPCs", (it) => {
     }),
   );
 
-  it.effect("buys a bought-in spec at the version the kit was ordered with", () =>
+  it.effect("buys a bought-in item at the version the kit was ordered with", () =>
     Effect.gen(function* () {
       const { sql, customerCode, kit, kits } = yield* kitSpecs;
       const orders = yield* RpcTest.makeClient(SalesOrderRpcs);

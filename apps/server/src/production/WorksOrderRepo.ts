@@ -473,7 +473,7 @@ export class WorksOrderRepo extends Context.Service<
               new InvalidState({
                 entity: "WorksOrder",
                 key: String(job.woNo),
-                message: `works order is ${job.status}`,
+                message: `job is ${job.status}`,
               }),
             )
           : Effect.void;
@@ -551,7 +551,7 @@ export class WorksOrderRepo extends Context.Service<
           if (!part) return yield* new NotFound({ entity: "Part", key: String(input.partId) });
           if (part.kind !== "finished") {
             return yield* new ValidationFailed({
-              message: "a works order needs a finished part (a spec version)",
+              message: "a job needs a finished part (an item version)",
             });
           }
           const woNo = yield* sequences.next("job");
@@ -1041,7 +1041,7 @@ export class WorksOrderRepo extends Context.Service<
             if (op.last && !op.isKit) yield* completeJob(sql, op.woNo);
           } else {
             if (op.jobStatus === "complete") {
-              return yield* opState(op.id, "the works order is complete: reopen it first");
+              return yield* opState(op.id, "the job is complete: reopen it first");
             }
             yield* sql`UPDATE job_operations SET completed_at = NULL WHERE id = ${op.id}`;
           }
@@ -1212,10 +1212,7 @@ export class WorksOrderRepo extends Context.Service<
             return yield* new InvalidState({
               entity: "WorksOrder",
               key: String(woNo),
-              message:
-                job.status === "cancelled"
-                  ? "works order is cancelled"
-                  : "works order is not complete",
+              message: job.status === "cancelled" ? "job is cancelled" : "job is not complete",
             });
           }
           yield* reopenJob(sql, woNo);
@@ -1241,8 +1238,7 @@ export class WorksOrderRepo extends Context.Service<
             return yield* new InvalidState({
               entity: "WorksOrder",
               key: String(woNo),
-              message:
-                "a works order with bookings, material issued or stock received cannot be cancelled",
+              message: "a job with bookings, material issued or stock received cannot be cancelled",
             });
           }
           const outwork = counts[0]?.outworkPoNos ?? [];

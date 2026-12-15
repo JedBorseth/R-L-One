@@ -134,7 +134,7 @@ function CustomerImpact({
                 <TableHead className="text-right">Increase</TableHead>
                 <TableHead className="text-right">Sales, 12 months</TableHead>
                 <TableHead className="text-right">Revenue increase</TableHead>
-                <TableHead className="text-right">Live specs raised</TableHead>
+                <TableHead className="text-right">Live items raised</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>

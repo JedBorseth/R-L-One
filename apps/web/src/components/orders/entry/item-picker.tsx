@@ -82,19 +82,19 @@ function ItemSearch({
   return (
     <Command shouldFilter={false}>
       <CommandInput
-        placeholder="Spec, part number, their reference or description…"
+        placeholder="Item, part number, their reference or description…"
         value={search}
         onValueChange={setSearch}
       />
       <CommandList>
         <CommandEmpty className="px-4">
           {AsyncResult.isFailure(result)
-            ? "Couldn't load the specs. Check your connection and try again."
+            ? "Couldn't load the items. Check your connection and try again."
             : !AsyncResult.isSuccess(result)
-              ? "Loading specs…"
+              ? "Loading items…"
               : settled
-                ? "No approved or live spec matches."
-                : "This customer has no approved or live spec. Approve one first."}
+                ? "No approved or live item matches."
+                : "This customer has no approved or live item. Approve one first."}
         </CommandEmpty>
         <CommandGroup>
           {items.map((item) => {

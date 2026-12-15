@@ -76,7 +76,7 @@ export function CancelDespatchDialog({
     });
     setBusy(false);
     if (Exit.isSuccess(exit)) {
-      toast.success(`Despatch ${d.despatchNo} cancelled`, {
+      toast.success(`BOL ${d.despatchNo} cancelled`, {
         description:
           d.invoiceNo === null ? undefined : `Invoice ${d.invoiceNo} was voided with it.`,
       });
@@ -91,7 +91,7 @@ export function CancelDespatchDialog({
     <Dialog open={open} onOpenChange={(next) => !next && close()}>
       <DialogContent className="sm:max-w-md">
         <DialogHeader>
-          <DialogTitle>Cancel despatch {d.despatchNo}?</DialogTitle>
+          <DialogTitle>Cancel BOL {d.despatchNo}?</DialogTitle>
           <DialogDescription>
             {allowed
               ? "Use this when the goods did not go, or went on the wrong note. It cannot be undone."
@@ -165,7 +165,7 @@ export function CancelDespatchDialog({
           {allowed && (
             <Button variant="destructive" onClick={confirm} disabled={busy}>
               {busy && <Loader2Icon className="animate-spin" />}
-              Cancel despatch
+              Cancel BOL
             </Button>
           )}
         </DialogFooter>

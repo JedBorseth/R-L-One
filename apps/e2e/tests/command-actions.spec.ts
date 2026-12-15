@@ -20,20 +20,20 @@ async function runFromMenu(page: Page, text: string, option: string) {
   await expect(input).toBeHidden();
 }
 
-test("starts a spec for the customer whose page is open", async ({ page, request }) => {
+test("starts an item for the customer whose page is open", async ({ page, request }) => {
   const code = testCode();
   await rpc(request, "createCustomer", { code, name: `ZZ Actions ${code}` });
   await page.goto(`/customers/${code}`);
 
-  await runFromMenu(page, "new spec", `New spec for ${code}`);
-  const form = page.getByRole("dialog", { name: "New spec" });
+  await runFromMenu(page, "new item", `New item for ${code}`);
+  const form = page.getByRole("dialog", { name: "New item" });
   await expect(form).toBeVisible();
   // Still on the customer's page, with the form ready to type in.
   await expect(page).toHaveURL(new RegExp(`/customers/${code}$`));
   await expect(form.locator(":focus")).toHaveCount(1);
 
   await form.getByLabel("Description").fill("ZZ menu shipper");
-  await form.getByRole("button", { name: "Create spec" }).click();
+  await form.getByRole("button", { name: "Create item" }).click();
   await expect(page).toHaveURL(/\/specs\/[A-Z]{2,5}\d+$/);
   await expect(form).toBeHidden();
 });

@@ -47,12 +47,12 @@ export type Permission = typeof Permission.Type;
 export const PERMISSION_LABELS: Record<Permission, string> = {
   "sales.view": "View customers and CRM",
   "sales.edit": "Edit customers and CRM",
-  "estimating.view": "View specs, quotes and samples",
-  "estimating.edit": "Edit specs, quotes and samples",
+  "estimating.view": "View items, quotes and samples",
+  "estimating.edit": "Edit items, quotes and samples",
   "orders.view": "View sales orders",
   "orders.edit": "Edit sales orders",
-  "production.view": "View works orders and planning",
-  "production.edit": "Edit works orders and planning",
+  "production.view": "View jobs and planning",
+  "production.edit": "Edit jobs and planning",
   "production.book": "Book production",
   "purchasing.view": "View suppliers and purchase orders",
   "purchasing.edit": "Edit suppliers, purchase orders and goods in",
@@ -129,12 +129,12 @@ export const ROLE_DEFINITIONS: Record<Role, RoleDefinition> = {
   },
   sales: {
     label: "Sales / CSR",
-    description: "Customers, CRM, specs, quotes and orders. Sees selling prices.",
+    description: "Customers, CRM, items, quotes and orders. Sees selling prices.",
     permissions: [...views, "sales.edit", "estimating.edit", "orders.edit", "prices.view"],
   },
   estimating: {
     label: "Estimating",
-    description: "Specs, quotes, samples and customer prices. Sees prices and costs.",
+    description: "Items, quotes, samples and customer prices. Sees prices and costs.",
     permissions: [
       ...views,
       "estimating.edit",
@@ -146,13 +146,13 @@ export const ROLE_DEFINITIONS: Record<Role, RoleDefinition> = {
   },
   production: {
     label: "Production / Planning",
-    description: "Works orders, planning, bookings and stock.",
+    description: "Jobs, planning, bookings and stock.",
     permissions: [...views, "production.edit", "production.book", "stock.edit"],
   },
   shopfloor: {
     label: "Shop floor",
     description:
-      "Sees jobs, specs and stock, and books production. No prices or customer contact details.",
+      "Sees jobs, items and stock, and books production. No prices or customer contact details.",
     permissions: [
       "estimating.view",
       "orders.view",

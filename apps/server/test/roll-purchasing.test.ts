@@ -277,7 +277,7 @@ layer(TestLive)("chipboard rolls", (it) => {
     }),
   );
 
-  it.effect("finds the rolls from the spec a quote was converted to", () =>
+  it.effect("finds the rolls from the item a quote was converted to", () =>
     Effect.gen(function* () {
       const client = yield* RpcTest.makeClient(PurchasingRpcs);
       const quotes = yield* RpcTest.makeClient(QuoteRpcs);

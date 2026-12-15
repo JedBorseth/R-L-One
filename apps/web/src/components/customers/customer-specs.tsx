@@ -11,7 +11,7 @@ import { specsKey } from "@/rpc/specs";
 import { RlOneClient } from "@/rpc-client";
 
 const specColumns: ReadonlyArray<Column<SpecSummary>> = [
-  { header: "Spec", cell: (s) => <SpecLink specNo={s.specNo} versionNo={s.versionNo} /> },
+  { header: "Item", cell: (s) => <SpecLink specNo={s.specNo} versionNo={s.versionNo} /> },
   { header: "Customer ref", cell: (s) => text(s.customerRef) },
   { header: "Description", cell: (s) => text(s.description) },
   { header: "Style", cell: (s) => text(s.styleNo) },
@@ -32,8 +32,8 @@ export function CustomerSpecs({ code }: { readonly code: CustomerCode }) {
   const showPrices = useAccess().can("prices.view");
   return (
     <Panel
-      title="Specifications"
-      description="Every spec on file for this account"
+      title="Items"
+      description="Every item on file for this account"
       action={<NewSpecButton customerCode={code} />}
     >
       <QueryView atom={atom}>
@@ -45,7 +45,7 @@ export function CustomerSpecs({ code }: { readonly code: CustomerCode }) {
             }
             rowKey={(s) => s.specNo}
             limit={200}
-            empty="No specifications."
+            empty="No items."
           />
         )}
       </QueryView>

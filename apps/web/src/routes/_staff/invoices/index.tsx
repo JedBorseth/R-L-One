@@ -567,7 +567,7 @@ function RegisterTable({
               By customer
             </ToggleGroupItem>
             <ToggleGroupItem value="despatchNo" className="px-2.5 text-xs">
-              By despatch no.
+              By BOL no.
             </ToggleGroupItem>
           </ToggleGroup>
         )}

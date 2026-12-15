@@ -95,8 +95,9 @@ export function JobView({
             </h2>
             <p className="truncate text-xl font-medium">{job.customerName ?? "Stock job"}</p>
             <p className="text-muted-foreground text-lg">
-              {job.description && <>{job.description} · </>}
-              <span className="font-mono">{job.partNo}</span>
+              <span className="text-foreground font-mono">{job.partNo}</span>
+              {job.description && <> · {job.description}</>}
+              {sheet?.customerPo && <> · PO {sheet.customerPo}</>}
               {sheet?.customerRef && <> · {sheet.customerRef}</>}
             </p>
           </div>
@@ -282,7 +283,7 @@ function BoardCard({ sheet }: { readonly sheet: JobSheet }) {
   if (!board) {
     return (
       <Card title="Board">
-        <p className="text-muted-foreground text-lg">No board on the spec.</p>
+        <p className="text-muted-foreground text-lg">No board on the item.</p>
       </Card>
     );
   }

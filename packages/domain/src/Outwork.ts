@@ -61,6 +61,8 @@ export class OutworkItem extends Schema.Class<OutworkItem>("OutworkItem")({
   /** Null for a whole item on an order line with no job. */
   woNo: Schema.NullOr(Schema.Int),
   orderNo: Schema.NullOr(Schema.Int),
+  /** The line's customer PO, or the order's; empty with neither. */
+  customerPo: Schema.String,
   lineNo: Schema.NullOr(Schema.Int),
   customerCode: Schema.NullOr(Schema.String),
   customerName: Schema.NullOr(Schema.String),

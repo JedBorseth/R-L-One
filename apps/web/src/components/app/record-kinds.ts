@@ -68,7 +68,7 @@ export const recordKinds: { readonly [Kind in SearchKind]: RecordKind } = {
     open: (navigate, { key }) => navigate({ to: "/quotes/$quoteNo", params: { quoteNo: key } }),
   },
   spec: {
-    heading: "Specs",
+    heading: "Items",
     icon: RulerIcon,
     statusKind: "spec",
     open: (navigate, { key }) => navigate({ to: "/specs/$specNo", params: { specNo: key } }),
@@ -79,7 +79,7 @@ export const recordKinds: { readonly [Kind in SearchKind]: RecordKind } = {
     open: (navigate, { key }) => navigate({ to: "/purchasing/$poNo", params: { poNo: key } }),
   },
   despatch: {
-    heading: "Despatch notes",
+    heading: "BOLs",
     icon: SendIcon,
     statusKind: "despatch",
     open: (navigate, { key }) =>

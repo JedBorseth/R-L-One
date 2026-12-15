@@ -54,7 +54,7 @@ function parseInches(input: string | undefined): number | null {
 
 const columns: ReadonlyArray<Column<SpecSizeMatch>> = [
   { header: "Difference", cell: (m) => inches(m.difference16ths), numeric: true },
-  { header: "Spec", cell: (m) => <SpecLink specNo={m.spec.specNo} /> },
+  { header: "Item", cell: (m) => <SpecLink specNo={m.spec.specNo} /> },
   { header: "Customer", cell: (m) => <CustomerLink code={m.spec.customerCode} /> },
   { header: "Customer ref", cell: (m) => text(m.spec.customerRef) },
   { header: "Description", cell: (m) => text(m.spec.description), className: "max-w-xs truncate" },
@@ -109,8 +109,8 @@ function BySizePage() {
 
   return (
     <Page
-      title="Search specs by size"
-      description="Specs of any customer within a tolerance of a size. Type inches as 18, 18.3125 or 18 5/16."
+      title="Search items by size"
+      description="Items of any customer within a tolerance of a size. Type inches as 18, 18.3125 or 18 5/16."
     >
       <Section title="Size">
         <div className="space-y-4">
@@ -199,7 +199,7 @@ function Matches({
           columns={columns}
           rowKey={(m) => m.spec.specNo}
           limit={LIMIT}
-          empty="No specs within the tolerance."
+          empty="No items within the tolerance."
         />
       )}
     </QueryView>

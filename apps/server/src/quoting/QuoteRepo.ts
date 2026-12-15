@@ -243,7 +243,7 @@ const decodeReferences = Schema.decodeUnknownEffect(
 const REQUOTE_REASON: Record<RequoteReason, string> = {
   pricing: "Pricing missed the mark",
   price_increase: "Price increase",
-  spec_changed: "Customer changed the spec or quantities",
+  spec_changed: "Customer changed the design or quantities",
   expired: "Quote expired",
   other: "Other",
 };
@@ -1574,7 +1574,7 @@ export class QuoteRepo extends Context.Service<
               return yield* new InvalidState({
                 entity: "Quote",
                 key,
-                message: "The quote has been converted to a spec and stays won",
+                message: "The quote has been converted to an item and stays won",
               });
             }
 

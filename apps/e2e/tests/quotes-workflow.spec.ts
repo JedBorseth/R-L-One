@@ -89,7 +89,10 @@ test("sends a quote with a log, keeps it as sent, loses it and requotes it", asy
   await expect(page.getByRole("button", { name: "Requote" })).toHaveCount(0);
 });
 
-test("converting a quote wins it and makes a spec and a sales order", async ({ page, request }) => {
+test("converting a quote wins it and makes an item and a sales order", async ({
+  page,
+  request,
+}) => {
   const customer = await newCustomer(request);
   const quote = await newQuote(request, {
     quoteType: "partition",
@@ -99,16 +102,16 @@ test("converting a quote wins it and makes a spec and a sales order", async ({ p
   await openQuote(page, quote);
   // Converting is what wins the quote (there is no separate Won step).
   await page.getByRole("button", { name: "Convert to order" }).click();
-  const dialog = page.getByRole("dialog", { name: `Convert quote ${quote.reference} to a spec` });
+  const dialog = page.getByRole("dialog", { name: `Convert quote ${quote.reference} to an item` });
   await expect(dialog.getByRole("checkbox", { name: /^1,000 @/ })).toBeChecked();
   await expect(dialog.getByRole("checkbox", { name: "Also raise a sales order" })).toBeChecked();
   await dialog.getByRole("textbox", { name: "Customer PO / reference" }).fill("ZZ-PO-1");
-  await dialog.getByRole("button", { name: "Create spec and order" }).click();
+  await dialog.getByRole("button", { name: "Create item and order" }).click();
   await expect(dialog).toHaveCount(0);
 
-  const banner = page.getByText(/^Converted to spec [A-Z]{2,5}\d+ with order \d+\.$/);
+  const banner = page.getByText(/^Converted to item [A-Z]{2,5}\d+ with order \d+\.$/);
   await expect(banner).toBeVisible();
-  const match = /spec ([A-Z]{2,5}\d+) with order (\d+)/.exec((await banner.textContent()) ?? "");
+  const match = /item ([A-Z]{2,5}\d+) with order (\d+)/.exec((await banner.textContent()) ?? "");
   const specNo = match?.[1] ?? "";
   const orderNo = match?.[2] ?? "";
   expect(specNo).not.toBe("");
@@ -152,18 +155,18 @@ test("converting a prospect's quote converts the prospect before its first order
   });
   await openQuote(page, quote);
   await page.getByRole("button", { name: "Convert to order" }).click();
-  const dialog = page.getByRole("dialog", { name: `Convert quote ${quote.reference} to a spec` });
+  const dialog = page.getByRole("dialog", { name: `Convert quote ${quote.reference} to an item` });
   await expect(dialog.getByRole("checkbox", { name: "Also raise a sales order" })).toBeChecked();
   await expect(dialog).toContainText(`${name} is a prospect.`);
-  await expect(dialog.getByRole("button", { name: "Create spec and order" })).toBeDisabled();
+  await expect(dialog.getByRole("button", { name: "Create item and order" })).toBeDisabled();
 
   await dialog.getByRole("button", { name: "Convert to customer" }).click();
   const account = page.getByRole("dialog", { name: "Convert to customer" });
   await account.getByLabel("Convert without them").check();
   await account.getByRole("button", { name: "Convert", exact: true }).click();
   await expect(account).toHaveCount(0);
-  await dialog.getByRole("button", { name: "Create spec and order" }).click();
-  await expect(page.getByText(/^Converted to spec [A-Z]{2,5}\d+ with order \d+\.$/)).toBeVisible();
+  await dialog.getByRole("button", { name: "Create item and order" }).click();
+  await expect(page.getByText(/^Converted to item [A-Z]{2,5}\d+ with order \d+\.$/)).toBeVisible();
 });
 
 test("the customer's copy shows prices, never costs or margins", async ({ page, request }) => {

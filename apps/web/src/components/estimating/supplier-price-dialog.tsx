@@ -355,7 +355,7 @@ function SupplierPriceFormBody({
             {(f) => (
               <f.CheckboxField
                 label="Active"
-                description="Inactive prices stay on existing specs but are no longer offered."
+                description="Inactive prices stay on existing items but are no longer offered."
               />
             )}
           </form.AppField>

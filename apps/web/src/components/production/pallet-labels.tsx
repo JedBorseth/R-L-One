@@ -112,6 +112,7 @@ export function PalletLabel({
 
         <section className="grid grid-cols-3 gap-x-2">
           {!blind && <Field label="Job" value={String(sheet.woNo)} mono />}
+          {!blind && <Field label="Item" value={pallet.partNo} mono />}
           {!blind && (
             <Field
               label="Order"
@@ -119,7 +120,6 @@ export function PalletLabel({
               mono
             />
           )}
-          {!blind && <Field label="Part" value={pallet.partNo} mono />}
           <Field label="Customer ref" value={sheet.customerRef || "—"} />
           <Field label="Made" value={formatDate(pallet.createdAt)} />
         </section>

@@ -9,7 +9,7 @@ import { useState } from "react";
 import { toast } from "sonner";
 import { Code, Panel, StatusBadge } from "@/components/app/page";
 import { useAppForm } from "@/components/form";
-import { PurchaseOrderLink } from "@/components/links";
+import { OrderRef, PurchaseOrderLink } from "@/components/links";
 import { splitPallets } from "@/components/production/book-to-stock-dialog";
 import {
   describeFailure,
@@ -99,9 +99,9 @@ export function KitProgressPanel({
           <Link
             to="/orders/$orderNo"
             params={{ orderNo: String(kit.orderNo) }}
-            className="text-muted-foreground hover:text-foreground font-mono text-xs underline-offset-4 hover:underline"
+            className="text-muted-foreground hover:text-foreground text-xs underline-offset-4 hover:underline"
           >
-            Order {kit.orderNo}/{kit.lineNo}
+            <OrderRef customerPo={kit.customerPo} orderNo={kit.orderNo} lineNo={kit.lineNo} />
           </Link>
         )}
         {short.length > 0 && (

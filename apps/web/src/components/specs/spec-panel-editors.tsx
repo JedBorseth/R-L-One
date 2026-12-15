@@ -284,7 +284,7 @@ export function SpecRouteDialog({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-5xl">
         <DialogHeader>
-          <DialogTitle>Route of spec {itemNumber(spec.specNo, spec.versionNo)}</DialogTitle>
+          <DialogTitle>Route of item {itemNumber(spec.specNo, spec.versionNo)}</DialogTitle>
           <DialogDescription>
             The machines its jobs go through. New jobs copy this route; jobs already raised keep
             theirs.
@@ -294,7 +294,7 @@ export function SpecRouteDialog({
           <RouteOpsEditor
             route={spec.route}
             onDone={() => onOpenChange(false)}
-            emptyText="No steps: jobs of this spec would have nothing to plan."
+            emptyText="No steps: jobs of this item would have nothing to plan."
             hint="Steps run in sequence order. Leave setup, speed or operators blank to use the machine's standard. A step a supplier does keeps the machine it would run on in-house."
             tools={(replace) =>
               styleId !== null && <StyleRouteButton styleId={styleId} replace={replace} />
@@ -439,7 +439,7 @@ function ChargesForm({ spec, onDone }: { readonly spec: SpecDetail; readonly onD
       <DialogHeader>
         <DialogTitle>Additional charges</DialogTitle>
         <DialogDescription>
-          Plates, dies and other one-off costs the customer pays. Orders for this spec carry them.
+          Plates, dies and other one-off costs the customer pays. Orders for this item carry them.
         </DialogDescription>
       </DialogHeader>
       <div className="overflow-hidden rounded-md border">

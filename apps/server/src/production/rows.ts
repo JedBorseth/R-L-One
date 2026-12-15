@@ -144,7 +144,8 @@ export const MADE_QTY = `coalesce((
 /** Select list for `works_orders w` with `WORKS_ORDER_JOINS`. */
 export const WORKS_ORDER_COLUMNS = `
   w.wo_no AS "woNo", w.sales_order_line_id AS "salesOrderLineId", l.order_no AS "orderNo",
-  l.line_no AS "lineNo", c.code AS "customerCode", c.name AS "customerName",
+  l.line_no AS "lineNo", coalesce(nullif(l.customer_po, ''), so.customer_po, '') AS "customerPo",
+  c.code AS "customerCode", c.name AS "customerName",
   w.part_id AS "partId", p.part_no AS "partNo", s.item_no AS "specNo",
   v.version_no AS "versionNo",
   coalesce(nullif(l.description, ''), nullif(p.description, ''), v.description, '') AS description,
@@ -215,7 +216,8 @@ const PREVIOUS_OPERATION_COLUMNS = `
  */
 export const BOARD_JOB_COLUMNS = `
   w.status AS "jobStatus", w.due_on::text AS "jobDueOn",
-  l.order_no AS "orderNo", l.line_no AS "lineNo", c.code AS "customerCode",
+  l.order_no AS "orderNo", l.line_no AS "lineNo",
+  coalesce(nullif(l.customer_po, ''), so.customer_po, '') AS "customerPo", c.code AS "customerCode",
   c.name AS "customerName", p.part_no AS "partNo",
   coalesce(nullif(l.description, ''), nullif(p.description, ''), v.description, '')
     AS description,

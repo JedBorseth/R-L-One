@@ -40,6 +40,7 @@ const MAX_ORDERS = 200;
 /** A link with its state and the names of who created and revoked it (`sl`). */
 const linkSelect = `
   SELECT sl.id, sl.customer_code AS "customerCode", sl.order_no AS "orderNo",
+         coalesce(so.customer_po, '') AS "customerPo",
          sl.token_hint AS "tokenHint", sl.expires_on::text AS "expiresOn",
          CASE WHEN sl.revoked_at IS NOT NULL THEN 'revoked'
               WHEN sl.expires_on < current_date THEN 'expired'
@@ -50,6 +51,7 @@ const linkSelect = `
          coalesce(nullif(ru.name, ''), ru.email) AS "revokedBy",
          sl.last_viewed_at AS "lastViewedAt", sl.view_count AS "viewCount"
   FROM status_links sl
+  LEFT JOIN sales_orders so ON so.order_no = sl.order_no
   LEFT JOIN auth_user cu ON cu.id = sl.created_by
   LEFT JOIN auth_user ru ON ru.id = sl.revoked_by`;
 

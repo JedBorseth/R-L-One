@@ -899,7 +899,7 @@ export function PlainBlank({ sheet }: { readonly sheet: JobSheet }) {
       caption={
         sheet.millScores16ths.length > 0 || sheet.crossScores16ths.length > 0
           ? "Blank (scores listed below)"
-          : "Blank (no scores on the spec)"
+          : "Blank (no scores on the item)"
       }
       width={p.width}
       height={p.height}
@@ -1051,7 +1051,7 @@ export function PartitionStrip({ sheet }: { readonly sheet: JobSheet }) {
       caption={
         slots.length > 0
           ? `Partition strip: ${slots.length - 1} slot${slots.length === 2 ? "" : "s"}, cut halfway down`
-          : "Partition strip (no slot positions on the spec)"
+          : "Partition strip (no slot positions on the item)"
       }
       width={p.width}
       height={p.height}
@@ -1158,7 +1158,7 @@ export function LaminateLayers({
     {
       label: inner
         ? ["Inner sleeve", flute(inner.board?.fluteCode)].filter(Boolean).join(" · ")
-        : "Inner (not on the spec)",
+        : "Inner (not on the item)",
       sub: "",
       h: 20,
       fill: FACE_TOP,
@@ -1239,7 +1239,7 @@ export function InnerSleeveDrawings({
       ) : (
         <div className="flex h-[150px] max-w-[420px] items-center rounded-md border-2 border-dashed border-black p-3 text-[13px] font-semibold">
           No sleeve drawing: the outer box has no flap, depth and flap mill scores, or its cross
-          scores do not add up to its blank length. Fix the spec's scores before making the sleeve.
+          scores do not add up to its blank length. Fix the item's scores before making the sleeve.
         </div>
       )}
     </div>

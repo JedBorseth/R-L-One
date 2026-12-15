@@ -506,12 +506,14 @@ Every row a report covers, unpaged (up to 5,000). The screens print and export C
 
 ### Users and roles: `AccessRpcs`
 
-Who may use RL One and what they may do. Every RPC needs `users.manage`. Roles are fixed in
+Who may use RL One and what they may do. Every RPC needs `users.manage`, except
+`listStaffDirectory`, which any active user may call. Roles are fixed in
 `packages/domain/src/Permissions.ts`; see [auth.md](auth.md).
 
 | RPC | Purpose |
 | --- | --- |
 | `listStaffMembers` | Everyone who has signed in, with roles, status (active, pending, disabled), last seen and open sessions. |
+| `listStaffDirectory` | Name and work email of everyone who has signed in and is not disabled, suggested in fields that ask for a colleague. |
 | `setStaffRoles` | Replace a user's roles. Refuses removing your own admin role or the last active admin. |
 | `setStaffDisabled` | Disable a user (ending their sessions) or re-enable them. Refuses disabling yourself or the last active admin. |
 | `listAccessAudit` | Every grant, revoke, disable and enable, newest first, optionally for one user. |

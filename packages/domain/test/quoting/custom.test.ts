@@ -425,7 +425,7 @@ describe("custom engine: tooling, freight, price", () => {
   });
 });
 
-describe("custom engine: inputs, rates, describe, spec", () => {
+describe("custom engine: inputs, rates, describe, item", () => {
   it("defaults come from the rate table", () => {
     const { ctx } = makeCtx();
     const d = customEngine.defaults(ctx);
@@ -496,7 +496,7 @@ describe("custom engine: inputs, rates, describe, spec", () => {
     expect(customOutsOnSheet({ w: 18.375, l: 45.75 }, 48, 96)).toBe(5);
   });
 
-  it("describes the quote and turns a column into a spec", () => {
+  it("describes the quote and turns a column into an item", () => {
     const { ctx } = makeCtx();
     const I = inputs(ctx, {
       style: "Display",

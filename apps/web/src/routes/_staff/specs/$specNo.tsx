@@ -21,6 +21,7 @@ import {
 } from "@/components/data-table/data-table";
 import { createDataTableColumns } from "@/components/data-table/features";
 import { SpecKitPanel } from "@/components/kits/spec-kit-panel";
+import { OrderRef } from "@/components/links";
 import { OrderStatusBadge, ShippedBar } from "@/components/orders/order-status";
 import { RollNeedsPanel } from "@/components/purchasing/roll-needs-panel";
 import { SpecSourceQuote } from "@/components/quotes/converted-spec";
@@ -92,7 +93,7 @@ function SpecView({ specNo }: { readonly specNo: string }) {
         <Panel>
           <EmptyMessage
             icon={SearchXIcon}
-            title="Couldn't load this spec"
+            title="Couldn't load this item"
             description="The server did not answer. Check your connection and reload the page."
           />
         </Panel>
@@ -108,13 +109,13 @@ function SpecNotFound({ specNo }: { readonly specNo: string }) {
       <Panel>
         <EmptyMessage
           icon={SearchXIcon}
-          title={`Spec ${specNo} doesn't exist`}
+          title={`Item ${specNo} doesn't exist`}
           description="It may have been typed wrong, or that version was never raised."
           action={
             <Button variant="outline" size="sm" asChild>
               <Link to="/specs">
                 <ArrowLeftIcon />
-                All specifications
+                All items
               </Link>
             </Button>
           }
@@ -233,7 +234,7 @@ function SpecDetailPage({ spec }: { readonly spec: SpecDetail }) {
             description={
               can("prices.view")
                 ? "The approved price at each quantity, from the latest costing"
-                : "The quantities this spec is priced at"
+                : "The quantities this item is priced at"
             }
             action={
               <div className="flex gap-2">
@@ -355,12 +356,11 @@ const historyColumns = lineHelper.columns([
   lineHelper.accessor("orderNo", {
     header: ({ column }) => <DataTableColumnHeader column={column} title="Order" />,
     cell: (info) => (
-      <span className="inline-flex items-baseline gap-1">
-        <Code>{info.getValue()}</Code>
-        <span className="text-muted-foreground font-mono text-[11px]">
-          /{info.row.original.lineNo}
-        </span>
-      </span>
+      <OrderRef
+        customerPo={info.row.original.customerPo}
+        orderNo={info.getValue()}
+        lineNo={info.row.original.lineNo}
+      />
     ),
     meta: { label: "Order" },
   }),
@@ -429,7 +429,7 @@ function OrderHistory({ specNo }: { readonly specNo: string }) {
       description={
         rows && rows.length > 0
           ? `${rows.length} order line${rows.length === 1 ? "" : "s"}${showMoney ? ` · ${formatMoneyCompact(total ?? 0)} ordered` : ""} · last on ${formatDate(rows[0]?.orderDate)}`
-          : "Every order line placed for this spec"
+          : "Every order line placed for this item"
       }
       contentClassName="space-y-4"
     >
@@ -453,7 +453,7 @@ function OrderHistory({ specNo }: { readonly specNo: string }) {
                 <EmptyMessage
                   icon={HistoryIcon}
                   title="Never ordered"
-                  description="Orders placed for this spec will show here."
+                  description="Orders placed for this item will show here."
                 />
               }
             />

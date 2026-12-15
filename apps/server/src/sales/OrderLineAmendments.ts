@@ -74,7 +74,7 @@ interface Reprice {
 
 const repriceNote = ({ row, source }: PriceOnFile) =>
   source === "break"
-    ? `The spec's quoted break for ${row.fromQuantity.toLocaleString("en-CA")}.`
+    ? `The item's quoted break for ${row.fromQuantity.toLocaleString("en-CA")}.`
     : row.addressName
       ? `${row.addressName}'s price list.`
       : "The customer's price list.";

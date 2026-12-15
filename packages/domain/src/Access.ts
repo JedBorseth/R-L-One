@@ -20,6 +20,12 @@ export class StaffMember extends Schema.Class<StaffMember>("StaffMember")({
   activeSessions: Schema.Int,
 }) {}
 
+/** A member of staff as other staff look them up: to suggest in fields asking for one. */
+export class StaffDirectoryEntry extends Schema.Class<StaffDirectoryEntry>("StaffDirectoryEntry")({
+  email: Schema.String,
+  name: Schema.String,
+}) {}
+
 export const AccessAuditAction = Schema.Literals(["grant", "revoke", "disable", "enable"]);
 export type AccessAuditAction = typeof AccessAuditAction.Type;
 
@@ -37,7 +43,7 @@ export class AccessAuditEntry extends Schema.Class<AccessAuditEntry>("AccessAudi
 }) {}
 
 /**
- * Users and roles. Every RPC here needs `users.manage` (RPC_PERMISSIONS). An admin can't
+ * Users and roles. Every RPC here but `listStaffDirectory` needs `users.manage` (RPC_PERMISSIONS). An admin can't
  * take away their own admin role or disable themselves, and the last active admin can't
  * be removed, so nobody locks everyone out.
  */
@@ -45,6 +51,10 @@ export class AccessRpcs extends RpcGroup.make(
   /** Everyone who has signed in: pending first, then by name. */
   Rpc.make("listStaffMembers", {
     success: Schema.Array(StaffMember),
+  }),
+  /** The names and emails of everyone who has signed in and isn't disabled, by name. */
+  Rpc.make("listStaffDirectory", {
+    success: Schema.Array(StaffDirectoryEntry),
   }),
   /** Replace a user's roles; an empty list sends them back to pending. */
   Rpc.make("setStaffRoles", {

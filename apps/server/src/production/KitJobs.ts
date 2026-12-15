@@ -428,7 +428,7 @@ export class KitJobs extends Context.Service<
               message:
                 component.specVersionId === null || component.unusable === "archived"
                   ? `kit component ${component.partNo} is ${component.unusable}`
-                  : `kit component ${component.partNo} is ${component.unusable}; only an approved or live spec can be ordered`,
+                  : `kit component ${component.partNo} is ${component.unusable}; only an approved or live item can be ordered`,
             });
           }
           if (component.goesLive) {

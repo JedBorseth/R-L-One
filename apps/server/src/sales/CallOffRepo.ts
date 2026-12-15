@@ -37,6 +37,7 @@ const CALL_OFF_SELECT = `
 /** An order line `l` with its call-off schedule and balances. */
 const SCHEDULE_SELECT = `
   SELECT l.id AS "salesOrderLineId", l.order_no AS "orderNo", l.line_no AS "lineNo",
+         coalesce(nullif(l.customer_po, ''), so.customer_po, '') AS "customerPo",
          p.part_no AS "partNo", coalesce(nullif(l.description, ''), p.description) AS description,
          l.status AS "lineStatus", l.quantity::float8 AS quantity,
          l.despatched_qty::float8 AS "despatchedQty",
@@ -45,6 +46,7 @@ const SCHEDULE_SELECT = `
          greatest(l.quantity - s.qty, 0)::float8 AS "unscheduledQty",
          ${jsonRows(CALL_OFF_SELECT, "x.seq")} AS "callOffs"
   FROM sales_order_lines l
+  JOIN sales_orders so ON so.order_no = l.order_no
   JOIN parts p ON p.id = l.part_id
   CROSS JOIN LATERAL (
     SELECT coalesce(sum(quantity), 0) AS qty FROM sales_order_call_offs

@@ -181,7 +181,7 @@ layer(testLayer(Layer.mergeAll(ProductionHandlers, ReferenceHandlers)))("booking
     }),
   );
 
-  it.effect("refuses bookings until board is issued to a job whose spec names one", () =>
+  it.effect("refuses bookings until board is issued to a job whose item names one", () =>
     Effect.gen(function* () {
       const { client, woNo, op, m1, board, operatorCode, job } = yield* newJob({ board: true });
       expect([job.needsBoard, job.boardPartId, job.boardIssuedQty]).toEqual([
@@ -370,7 +370,7 @@ layer(testLayer(Layer.mergeAll(ProductionHandlers, ReferenceHandlers)))("booking
         palletId: otherPallet,
         quantity: 50,
         substitute: true,
-        notes: "Spec board out of stock",
+        notes: "Item board out of stock",
       });
       expect(substitute).toMatchObject({
         partId: other.partId,

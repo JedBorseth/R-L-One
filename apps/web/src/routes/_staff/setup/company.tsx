@@ -26,7 +26,7 @@ function CompanyPage() {
   return (
     <Page
       title="Company"
-      description="RL Packaging's name, address, contact details, tax registrations and payment details, as printed on invoices, credit notes and despatch notes."
+      description="RL Packaging's name, address, contact details, tax registrations and payment details, as printed on invoices, credit notes and BOLs."
     >
       <QueryView atom={companySettingsAtom}>
         {(settings) => <CompanyForm key={settings.updatedAt.toISOString()} settings={settings} />}

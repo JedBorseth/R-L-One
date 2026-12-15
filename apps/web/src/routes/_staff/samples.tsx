@@ -36,7 +36,7 @@ export const Route = createFileRoute("/_staff/samples")({
 const sampleColumns = (
   onReply: ((sample: SpecSample) => void) | undefined,
 ): ReadonlyArray<Column<SpecSample>> => [
-  { header: "Spec", cell: (s) => <SpecLink specNo={s.specNo} versionNo={s.versionNo} /> },
+  { header: "Item", cell: (s) => <SpecLink specNo={s.specNo} versionNo={s.versionNo} /> },
   { header: "Sample", cell: (s) => s.sampleNo, numeric: true },
   { header: "Customer", cell: (s) => <CustomerLink code={s.customerCode} /> },
   { header: "Requested", cell: (s) => `${date(s.requestedOn)} · ${text(s.requestedBy)}` },

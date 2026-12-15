@@ -139,6 +139,7 @@ layer(
       expect(waiting.map((s) => s.despatchNo)).toEqual([two, one]);
       expect(waiting[0]).toMatchObject({ pallets: 2, spots: 2, spotsSet: false, weightLb: 600 });
       expect(waiting[0]!.deliverTo.lines).toEqual(["1 ZZ Road"]);
+      expect(waiting[0]!.customerPos).toEqual(["PO-ZZ1"]);
 
       const trip = yield* rpc.createTrip({
         tripDate: date,
