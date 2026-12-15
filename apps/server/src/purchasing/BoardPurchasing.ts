@@ -176,7 +176,7 @@ export class BoardPurchasing extends Context.Service<
             AND NOT EXISTS (
               SELECT 1 FROM purchase_order_lines pol
               WHERE pol.status <> 'cancelled'
-                AND (pol.works_order_no = w.wo_no
+                AND ((pol.works_order_no = w.wo_no AND pol.job_operation_id IS NULL)
                      OR (w.sales_order_line_id IS NOT NULL
                          AND pol.sales_order_line_id = w.sales_order_line_id)))
             AND (SELECT coalesce(sum(i.quantity), 0) FROM material_issues i

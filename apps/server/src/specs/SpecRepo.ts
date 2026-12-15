@@ -705,9 +705,10 @@ export class SpecRepo extends Context.Service<
             } else if (input.styleId != null) {
               yield* sql`
                 INSERT INTO spec_route_ops (spec_version_id, seq, machine_code, operation_code,
-                                            setup_minutes, run_speed, operators)
+                                            setup_minutes, run_speed, operators,
+                                            outside_process_code)
                 SELECT ${versionId}, seq, machine_code, operation_code, setup_minutes, run_speed,
-                       operators
+                       operators, outside_process_code
                 FROM style_route_ops WHERE style_id = ${input.styleId}
               `.pipe(Effect.orDie);
             }

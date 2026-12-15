@@ -1,5 +1,5 @@
 import { useAtomSet, useAtomValue } from "@effect/atom-react";
-import type { JobOperation, WorksOrder } from "@rl-one/domain";
+import type { JobCosts, JobOperation, WorksOrder } from "@rl-one/domain";
 import { ClientOnly, createFileRoute, Link } from "@tanstack/react-router";
 import * as Cause from "effect/Cause";
 import * as Exit from "effect/Exit";
@@ -19,11 +19,14 @@ import {
   SearchXIcon,
   TagIcon,
   TriangleAlertIcon,
+  TruckIcon,
 } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { toast } from "sonner";
 import { Code, EmptyMessage, Page, PageHeader, Panel, StatusBadge } from "@/components/app/page";
 import { AssembleKitsDialog, KitProgressPanel } from "@/components/kits/kit-progress";
+import { OutworkPanel } from "@/components/outwork/outwork-panel";
+import { RaiseOutworkDialog } from "@/components/outwork/raise-outwork-dialog";
 import { BookProductionDialog, isBookable } from "@/components/production/book-production-dialog";
 import { BookToStockDialog } from "@/components/production/book-to-stock-dialog";
 import { CompleteJobDialog, hasLeftover } from "@/components/production/complete-job-dialog";
@@ -55,7 +58,13 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { useAccess } from "@/lib/access";
 import { formatDate, formatInteger, formatMoney } from "@/lib/format";
 import { kitProgressQuery } from "@/rpc/kits";
-import { markJobSheetPrintedAtom, productionKey, worksOrderQuery } from "@/rpc/production";
+import { outworkQuery } from "@/rpc/outwork";
+import {
+  markJobSheetPrintedAtom,
+  productionKey,
+  updateJobOperationAtom,
+  worksOrderQuery,
+} from "@/rpc/production";
 
 export const Route = createFileRoute("/_staff/production/$woNo")({
   component: JobPage,
@@ -132,8 +141,17 @@ function JobDetail({ job }: { readonly job: WorksOrder }) {
   const markPrinted = useAtomSet(markJobSheetPrintedAtom, { mode: "promiseExit" });
   const [printing, setPrinting] = useState(false);
   const { can, canCall } = useAccess();
+  const outworkResult = useAtomValue(outworkQuery({ woNo: job.woNo }));
+  const outwork = AsyncResult.isSuccess(outworkResult) ? outworkResult.value : [];
+  const bought = outwork.find((i) => i.kind === "whole_item");
+  const [sendingOutside, setSendingOutside] = useState<JobOperation | null>(null);
+  const updateOperation = useAtomSet(updateJobOperationAtom, { mode: "promiseExit" });
   const outstanding = isOutstanding(job.status);
-  const canBook = canCall("bookProduction") && outstanding && job.operations.some(isBookable);
+  const canBook =
+    canCall("bookProduction") &&
+    outstanding &&
+    bought === undefined &&
+    job.operations.some(isBookable);
   const canIssue = canCall("issueMaterial") && outstanding;
   const canBookToStock = canCall("bookToStock") && job.status !== "cancelled";
   const canAddStep = canCall("addJobOperation") && isRouteEditable(job);
@@ -150,6 +168,15 @@ function JobDetail({ job }: { readonly job: WorksOrder }) {
   const openBook = (op: JobOperation | null) => {
     setBookingOp(op?.id ?? null);
     setBookOpen(true);
+  };
+
+  const onBringInHouse = async (op: JobOperation) => {
+    const exit = await updateOperation({
+      payload: { operationId: op.id, outsideProcessCode: null },
+      reactivityKeys: [productionKey],
+    });
+    if (Exit.isSuccess(exit)) toast.success(`Step ${op.seq} is back on ${op.machineCode}`);
+    else toast.error("Couldn't change the step", { description: describeFailure(exit) });
   };
 
   const onMarkPrinted = async () => {
@@ -235,7 +262,19 @@ function JobDetail({ job }: { readonly job: WorksOrder }) {
 
       <JobFacts job={job} />
 
-      {boardMissing && (
+      {outstanding && bought && (
+        <div
+          role="status"
+          className="bg-info-soft text-info-ink flex flex-wrap items-center gap-3 rounded-xl px-4 py-3 text-sm"
+        >
+          <TruckIcon className="size-4 shrink-0" />
+          <span className="flex-1">
+            {bought.supplierName} makes the whole item on PO {bought.poNo}. There is nothing to plan
+            or book: the job is complete when the goods are received.
+          </span>
+        </div>
+      )}
+      {boardMissing && bought === undefined && (
         <div
           role="status"
           className="bg-warning-soft text-warning-ink flex flex-wrap items-center gap-3 rounded-xl px-4 py-3 text-sm"
@@ -279,14 +318,14 @@ function JobDetail({ job }: { readonly job: WorksOrder }) {
       <div className="grid items-start gap-6 lg:grid-cols-3">
         <Panel
           title="Route"
-          description={`Material in, ${job.operations.length} machine ${job.operations.length === 1 ? "operation" : "operations"}, stock out`}
+          description={`Material in, ${job.operations.length} ${job.operations.length === 1 ? "operation" : "operations"}, stock out`}
           className="lg:col-span-2"
           contentClassName="pt-5"
           action={
             canAddStep && (
               <Button variant="outline" size="sm" onClick={() => setAddOpen(true)}>
                 <PlusIcon />
-                Add machine
+                Add step
               </Button>
             )
           }
@@ -298,9 +337,13 @@ function JobDetail({ job }: { readonly job: WorksOrder }) {
             onBookToStock={openStock}
             onChangeMachine={setMoving}
             onRemove={setRemoving}
+            onSendOutside={setSendingOutside}
+            onBringInHouse={onBringInHouse}
+            outwork={outwork}
           />
         </Panel>
         <div className="flex flex-col gap-6">
+          {job.costs !== null && <CostsPanel costs={job.costs} quantity={job.quantity} />}
           <Panel title="Special requirements">
             {job.specialRequirements.trim() ? (
               <div className="bg-warning-soft text-warning-ink rounded-lg px-3 py-2.5 text-sm whitespace-pre-wrap">
@@ -319,6 +362,11 @@ function JobDetail({ job }: { readonly job: WorksOrder }) {
           </Panel>
         </div>
       </div>
+
+      <OutworkPanel
+        filter={{ woNo: job.woNo }}
+        description="Work suppliers do for this job. Receiving it on the purchase order books the step."
+      />
 
       <Panel
         title="Bookings"
@@ -417,12 +465,58 @@ function JobDetail({ job }: { readonly job: WorksOrder }) {
         operation={moving}
         onOpenChange={(open) => !open && setMoving(null)}
       />
+      <RaiseOutworkDialog
+        target={
+          sendingOutside && {
+            kind: "step",
+            operationId: sendingOutside.id,
+            woNo: job.woNo,
+            seq: sendingOutside.seq,
+            processCode: sendingOutside.outsideProcessCode,
+            quantity: sendingOutside.remainingQty,
+            itemText: `${job.partNo} ${job.description}`.trim(),
+          }
+        }
+        onClose={() => setSendingOutside(null)}
+      />
       <RemoveOperationDialog
         job={job}
         operation={removing}
         onOpenChange={(open) => !open && setRemoving(null)}
       />
     </>
+  );
+}
+
+/** What the job has cost so far, for staff who can see costs. */
+function CostsPanel({ costs, quantity }: { readonly costs: JobCosts; readonly quantity: number }) {
+  const total = costs.material + costs.labour + costs.outwork;
+  return (
+    <Panel title="Cost so far" description="Material issued, labour booked and outwork received">
+      <dl className="grid grid-cols-[auto_1fr] gap-x-6 gap-y-2 text-sm" data-testid="job-costs">
+        {(
+          [
+            ["Material", costs.material],
+            ["Labour", costs.labour],
+            ["Outwork", costs.outwork],
+          ] as const
+        ).map(([label, value]) => (
+          <div key={label} className="contents">
+            <dt className="text-muted-foreground">{label}</dt>
+            <dd className="text-right tabular">{formatMoney(value)}</dd>
+          </div>
+        ))}
+        <dt className="border-t pt-2 font-medium">Total</dt>
+        <dd className="border-t pt-2 text-right font-medium tabular">
+          {formatMoney(total)}
+          {total > 0 && quantity > 0 && (
+            <span className="text-muted-foreground block text-xs font-normal">
+              {formatMoney(total / quantity)} each on {formatInteger(quantity)}
+            </span>
+          )}
+        </dd>
+      </dl>
+    </Panel>
   );
 }
 

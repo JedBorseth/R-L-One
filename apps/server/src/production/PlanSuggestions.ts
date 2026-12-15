@@ -17,6 +17,7 @@ import {
   ProductionCalendar,
   previousNormalDay,
 } from "./Calendar.ts";
+import { dueBack, WHOLE_ITEM_PO } from "./outworkSql.ts";
 
 /** An operation still to do, as the suggester sees it. */
 export interface SuggestOperation {
@@ -26,6 +27,9 @@ export interface SuggestOperation {
   readonly plannedOn: string | null;
   /** Setup plus the remaining quantity at the run speed. */
   readonly machineHours: number;
+  /** A supplier does it: never suggested. `dueBackOn` is when, if it is on order. */
+  readonly outside?: boolean;
+  readonly dueBackOn?: string | null;
 }
 
 /** An open job with at least one unplanned operation, its operations still to do by seq. */
@@ -85,6 +89,9 @@ const later = (a: IsoDate, b: IsoDate): IsoDate => (a > b ? a : b);
  * Then forward from today: no operation is suggested before today or before the operation
  * ahead of it ends, so a job that is already behind is suggested as soon as it can run and
  * flagged `late`.
+ *
+ * A step done outside is not suggested. Once it is on order, the steps before it must be done
+ * by the day it is due back, and the ones after it start later than that day.
  */
 export function suggestJob(
   job: SuggestJob,
@@ -94,7 +101,7 @@ export function suggestJob(
 ): ReadonlyArray<PlanSuggestion> {
   const ops = job.operations;
   const last = ops[ops.length - 1];
-  if (!last || ops.every((o) => o.plannedOn !== null)) return [];
+  if (!last || ops.every((o) => o.outside || o.plannedOn !== null)) return [];
 
   // Backwards: the latest start of each unplanned operation.
   let finishBy = previousNormalDay(view, last.machineCode, job.dueOn);
@@ -105,6 +112,13 @@ export function suggestJob(
   let boundary: IsoDate = finishBy;
   let strict = false;
   for (const op of [...ops].reverse()) {
+    if (op.outside) {
+      if (op.dueBackOn && op.dueBackOn < boundary) {
+        boundary = op.dueBackOn as IsoDate;
+        strict = true;
+      }
+      continue;
+    }
     if (op.plannedOn !== null) {
       boundary = op.plannedOn as IsoDate;
       strict = true;
@@ -123,6 +137,14 @@ export function suggestJob(
   let after = false;
   let finish: IsoDate = today;
   for (const op of ops) {
+    if (op.outside) {
+      if (op.dueBackOn) {
+        earliest = later(earliest, op.dueBackOn as IsoDate);
+        finish = later(finish, op.dueBackOn as IsoDate);
+        after = true;
+      }
+      continue;
+    }
     if (op.plannedOn !== null) {
       finish = spanForward(view, op.machineCode, op.plannedOn as IsoDate, op.machineHours).end;
       earliest = finish;
@@ -165,6 +187,8 @@ const OperationRow = Schema.Struct({
   machineCode: Schema.String,
   plannedOn: Schema.NullOr(Schema.String),
   machineHours: Schema.Number,
+  outside: Schema.Boolean,
+  dueBackOn: Schema.NullOr(Schema.String),
 });
 const decodeOperationRows = Schema.decodeUnknownEffect(Schema.Array(OperationRow));
 
@@ -206,7 +230,9 @@ export class PlanSuggestions extends Context.Service<
           sql`w.status IN ('open', 'in_progress')`,
           sql`o.completed_at IS NULL`,
           sql`EXISTS (SELECT 1 FROM job_operations u
-                      WHERE u.wo_no = w.wo_no AND u.planned_on IS NULL AND u.completed_at IS NULL)`,
+                      WHERE u.wo_no = w.wo_no AND u.planned_on IS NULL AND u.completed_at IS NULL
+                        AND u.outside_process_code IS NULL)`,
+          sql.literal(`${WHOLE_ITEM_PO} IS NULL`),
         ];
         if (filter.woNo !== undefined) where.push(sql`w.wo_no = ${filter.woNo}`);
         if (filter.operationIds !== undefined) {
@@ -216,7 +242,9 @@ export class PlanSuggestions extends Context.Service<
         const rows = yield* sql`
           SELECT w.wo_no AS "woNo", w.due_on::text AS "dueOn", o.id, o.seq,
                  o.machine_code AS "machineCode", o.planned_on::text AS "plannedOn",
-                 ${sql.literal(MACHINE_HOURS)} AS "machineHours"
+                 ${sql.literal(MACHINE_HOURS)} AS "machineHours",
+                 o.outside_process_code IS NOT NULL AS outside,
+                 ${sql.literal(dueBack("o"))}::text AS "dueBackOn"
           FROM works_orders w JOIN job_operations o ON o.wo_no = w.wo_no
           WHERE ${sql.and(where)}
           ORDER BY w.due_on, w.wo_no, o.seq

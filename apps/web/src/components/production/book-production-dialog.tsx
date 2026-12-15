@@ -16,7 +16,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { formatInteger } from "@/lib/format";
+import { formatInteger, formatNumber } from "@/lib/format";
 import {
   bookProductionAtom,
   downtimeReasonsAtom,
@@ -26,8 +26,16 @@ import {
 } from "@/rpc/production";
 import { describeFailure } from "./status";
 
-/** Machine operations that are still open can take bookings. */
-export const isBookable = (op: JobOperation) => op.completedAt === null;
+/**
+ * Operations that are still open can take bookings, unless a supplier does them: that work is
+ * received on its purchase order.
+ */
+export const isBookable = (op: JobOperation) =>
+  op.completedAt === null && op.outsideProcessCode === null;
+
+/** The labour hours a crew's work is costed at; null when the operation has no run speed. */
+export const crewHours = (op: JobOperation, crewSize: number, goodQty: number) =>
+  op.runSpeed > 0 ? (crewSize * goodQty) / op.runSpeed : null;
 
 const nonNegative = (message: string) =>
   Schema.Number.annotate({ message }).check(Schema.isGreaterThanOrEqualTo(0, { message }));
@@ -41,7 +49,13 @@ const codeOptions = (codes: ReadonlyArray<ReferenceCode>) =>
 
 const BookFormSchema = Schema.Struct({
   operationId: Schema.String.check(Schema.isMinLength(1, { message: "Choose the operation" })),
-  operatorCode: Schema.String.check(Schema.isMinLength(1, { message: "Choose the operator" })),
+  operatorCode: Schema.String.check(Schema.isMinLength(1, { message: "Choose who" })),
+  crewSize: Schema.UndefinedOr(
+    Schema.Number.annotate({ message: "Enter how many people" }).check(
+      Schema.isInt({ message: "Whole people only" }),
+      Schema.isGreaterThanOrEqualTo(1, { message: "At least 1 person" }),
+    ),
+  ),
   downtimeReasonCode: Schema.String,
   wasteReasonCode: Schema.String,
   completeOperation: Schema.Boolean,
@@ -56,6 +70,7 @@ const BookFormSchema = Schema.Struct({
 interface BookValues {
   operationId: string;
   operatorCode: string;
+  crewSize: number | undefined;
   downtimeReasonCode: string;
   wasteReasonCode: string;
   completeOperation: boolean;
@@ -121,6 +136,7 @@ function BookProductionForm({
   const defaultValues: BookValues = {
     operationId: initial !== undefined ? String(initial) : "",
     operatorCode: "",
+    crewSize: undefined,
     downtimeReasonCode: NONE,
     wasteReasonCode: NONE,
     completeOperation: false,
@@ -138,6 +154,11 @@ function BookProductionForm({
     onSubmit: async ({ value }) => {
       setServerError(null);
       const op = bookable.find((o) => String(o.id) === value.operationId);
+      const crew = op?.handWork ?? false;
+      if (crew && value.crewSize === undefined) {
+        setServerError("Enter how many people are on the crew.");
+        return;
+      }
       const exit = await book({
         payload: {
           operationId: Number(value.operationId),
@@ -145,16 +166,17 @@ function BookProductionForm({
           operatorCode: value.operatorCode,
           idempotencyKey,
           ...(value.completeOperation ? { completeOperation: true } : {}),
-          ...(value.downHours && value.downtimeReasonCode !== NONE
+          ...(crew && value.crewSize !== undefined ? { crewSize: value.crewSize } : {}),
+          ...(!crew && value.downHours && value.downtimeReasonCode !== NONE
             ? { downtimeReasonCode: value.downtimeReasonCode }
             : {}),
           ...(value.scrapQty && value.wasteReasonCode !== NONE
             ? { wasteReasonCode: value.wasteReasonCode }
             : {}),
           ...(value.scrapQty ? { scrapQty: value.scrapQty } : {}),
-          ...(value.setupHours ? { setupHours: value.setupHours } : {}),
-          ...(value.runHours ? { runHours: value.runHours } : {}),
-          ...(value.downHours ? { downHours: value.downHours } : {}),
+          ...(!crew && value.setupHours ? { setupHours: value.setupHours } : {}),
+          ...(!crew && value.runHours ? { runHours: value.runHours } : {}),
+          ...(!crew && value.downHours ? { downHours: value.downHours } : {}),
           ...(value.notes.trim() ? { notes: value.notes.trim() } : {}),
         },
         reactivityKeys: [productionKey],
@@ -170,6 +192,8 @@ function BookProductionForm({
       }
     },
   });
+
+  const handWorkOf = (id: string) => bookable.find((o) => String(o.id) === id)?.handWork ?? false;
 
   const options = bookable.map((op) => ({
     value: String(op.id),
@@ -228,15 +252,26 @@ function BookProductionForm({
               );
             }}
           </form.Subscribe>
-          <form.AppField name="operatorCode">
-            {(f) => (
-              <f.SelectField
-                label="Operator"
-                placeholder="Who ran it"
-                options={codeOptions(operators)}
-              />
+          <form.Subscribe selector={(s) => handWorkOf(s.values.operationId)}>
+            {(crew) => (
+              <div className={crew ? "grid grid-cols-[1fr_8rem] gap-4" : undefined}>
+                <form.AppField name="operatorCode">
+                  {(f) => (
+                    <f.SelectField
+                      label={crew ? "Crew lead" : "Operator"}
+                      placeholder={crew ? "Who led the crew" : "Who ran it"}
+                      options={codeOptions(operators)}
+                    />
+                  )}
+                </form.AppField>
+                {crew && (
+                  <form.AppField name="crewSize">
+                    {(f) => <f.NumberField label="Crew size" min={1} step="1" placeholder="0" />}
+                  </form.AppField>
+                )}
+              </div>
             )}
-          </form.AppField>
+          </form.Subscribe>
           <div className="grid grid-cols-2 gap-4">
             <form.AppField name="goodQty">
               {(f) => <f.NumberField label="Good" min={0} step="any" placeholder="0" autoFocus />}
@@ -262,18 +297,36 @@ function BookProductionForm({
               )
             }
           </form.Subscribe>
-          <div className="grid grid-cols-3 gap-4">
-            <form.AppField name="setupHours">
-              {(f) => <f.NumberField label="Setup hours" min={0} step="0.25" placeholder="0" />}
-            </form.AppField>
-            <form.AppField name="runHours">
-              {(f) => <f.NumberField label="Run hours" min={0} step="0.25" placeholder="0" />}
-            </form.AppField>
-            <form.AppField name="downHours">
-              {(f) => <f.NumberField label="Down hours" min={0} step="0.25" placeholder="0" />}
-            </form.AppField>
-          </div>
-          <form.Subscribe selector={(s) => (s.values.downHours ?? 0) > 0}>
+          <form.Subscribe
+            selector={(s) => [s.values.operationId, s.values.crewSize, s.values.goodQty] as const}
+          >
+            {([id, crewSize, goodQty]) => {
+              const op = bookable.find((o) => String(o.id) === id);
+              if (op?.handWork) {
+                return <CrewStandard op={op} crewSize={crewSize} goodQty={goodQty} />;
+              }
+              return (
+                <div className="grid grid-cols-3 gap-4">
+                  <form.AppField name="setupHours">
+                    {(f) => (
+                      <f.NumberField label="Setup hours" min={0} step="0.25" placeholder="0" />
+                    )}
+                  </form.AppField>
+                  <form.AppField name="runHours">
+                    {(f) => <f.NumberField label="Run hours" min={0} step="0.25" placeholder="0" />}
+                  </form.AppField>
+                  <form.AppField name="downHours">
+                    {(f) => (
+                      <f.NumberField label="Down hours" min={0} step="0.25" placeholder="0" />
+                    )}
+                  </form.AppField>
+                </div>
+              );
+            }}
+          </form.Subscribe>
+          <form.Subscribe
+            selector={(s) => (s.values.downHours ?? 0) > 0 && !handWorkOf(s.values.operationId)}
+          >
             {(down) =>
               down && (
                 <form.AppField name="downtimeReasonCode">
@@ -301,7 +354,7 @@ function BookProductionForm({
                       description={
                         last
                           ? "This is the last operation: completing it completes the job. It also completes once its good quantity reaches the planned quantity."
-                          : "Tick when the machine has finished its run."
+                          : "Tick when all of it is done."
                       }
                     />
                   )}
@@ -336,5 +389,36 @@ function BookProductionForm({
         )}
       </DialogFooter>
     </form>
+  );
+}
+
+/** What a crew booking is costed at: nobody times the crew (go-live questionnaire P10). */
+function CrewStandard({
+  op,
+  crewSize,
+  goodQty,
+}: {
+  readonly op: JobOperation;
+  readonly crewSize: number | undefined;
+  readonly goodQty: number | undefined;
+}) {
+  const hours = crewHours(op, crewSize ?? 0, goodQty ?? 0);
+  return (
+    <p className="text-muted-foreground text-xs" data-testid="crew-standard">
+      {hours === null ? (
+        <span className="text-warning-ink">
+          {op.machineCode} has no run speed on this step, so its labour is costed at nothing. Set
+          one in Setup, Machines.
+        </span>
+      ) : (
+        <>
+          No hours to enter: at {formatInteger(op.runSpeed)} an hour this is costed at{" "}
+          <span className="text-foreground font-medium tabular">
+            {formatNumber(Math.round(hours * 100) / 100)} labour hours
+          </span>
+          .
+        </>
+      )}
+    </p>
   );
 }

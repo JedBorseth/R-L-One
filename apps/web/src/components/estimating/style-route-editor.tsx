@@ -26,6 +26,7 @@ import {
 import { describeExit } from "@/lib/errors";
 import { formatNumber } from "@/lib/format";
 import { estimatingKey, operationCodesAtom, setStyleRouteAtom } from "@/rpc/estimating";
+import { outsideProcessesAtom } from "@/rpc/outwork";
 import { machinesAtom } from "@/rpc/production";
 import { NONE, ServerError } from "./dialog-parts";
 
@@ -39,6 +40,8 @@ interface Row {
   readonly machineCode: string;
   /** A code, `NONE` or `MACHINE_DEFAULT`. */
   readonly operationCode: string;
+  /** An `outside_process` code when a supplier does the step, else `NONE`. */
+  readonly outsideProcessCode: string;
   /** Blank: the machine's standard. */
   readonly setupMinutes: number | undefined;
   readonly runSpeed: number | undefined;
@@ -53,6 +56,7 @@ const rowsOf = (style: StyleDetail): Array<Row> =>
     seq: op.seq,
     machineCode: op.machineCode,
     operationCode: op.operationCode ?? NONE,
+    outsideProcessCode: op.outsideProcessCode ?? NONE,
     setupMinutes: op.setupMinutes,
     runSpeed: op.runSpeed,
     operators: op.operators,
@@ -80,6 +84,7 @@ export function routeToSave(
       ...(row.operationCode === MACHINE_DEFAULT
         ? {}
         : { operationCode: row.operationCode === NONE ? null : row.operationCode }),
+      outsideProcessCode: row.outsideProcessCode === NONE ? null : row.outsideProcessCode,
       ...(row.setupMinutes !== undefined ? { setupMinutes: Math.round(row.setupMinutes) } : {}),
       ...(row.runSpeed !== undefined ? { runSpeed: row.runSpeed } : {}),
       ...(row.operators !== undefined ? { operators: Math.round(row.operators) } : {}),
@@ -104,6 +109,7 @@ export function StyleRouteEditor({
   const save = useAtomSet(setStyleRouteAtom, { mode: "promiseExit" });
   const machinesResult = useAtomValue(machinesAtom);
   const operationCodes = AsyncResult.getOrElse(useAtomValue(operationCodesAtom), () => []);
+  const processes = AsyncResult.getOrElse(useAtomValue(outsideProcessesAtom), () => []);
   const [rows, setRows] = useState<Array<Row>>(() => rowsOf(style));
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -137,6 +143,14 @@ export function StyleRouteEditor({
     })),
   ];
 
+  const processOptions = (current: string) => [
+    { value: NONE, label: "Us" },
+    ...(current !== NONE && !processes.some((c) => c.code === current)
+      ? [{ value: current, label: current }]
+      : []),
+    ...processes.map((c) => ({ value: c.code, label: `Supplier: ${c.description || c.code}` })),
+  ];
+
   const change = (key: number, patch: Partial<Row>) =>
     setRows((current) => current.map((r) => (r.key === key ? { ...r, ...patch } : r)));
 
@@ -153,6 +167,7 @@ export function StyleRouteEditor({
           seq: insertSeq(last, null) ?? undefined,
           machineCode: "",
           operationCode: MACHINE_DEFAULT,
+          outsideProcessCode: NONE,
           setupMinutes: undefined,
           runSpeed: undefined,
           operators: undefined,
@@ -192,6 +207,7 @@ export function StyleRouteEditor({
               <TableHead className="w-24">Seq</TableHead>
               <TableHead className="min-w-48">Machine</TableHead>
               <TableHead className="min-w-44">Operation</TableHead>
+              <TableHead className="min-w-36">Done by</TableHead>
               <TableHead className="w-28">Setup (min)</TableHead>
               <TableHead className="w-32">Run speed (/h)</TableHead>
               <TableHead className="w-24">Operators</TableHead>
@@ -201,7 +217,7 @@ export function StyleRouteEditor({
           <TableBody>
             {rows.length === 0 && (
               <TableRow>
-                <TableCell colSpan={7} className="text-muted-foreground py-6 text-center">
+                <TableCell colSpan={8} className="text-muted-foreground py-6 text-center">
                   No steps. New specs of this style start with an empty route.
                 </TableCell>
               </TableRow>
@@ -260,6 +276,25 @@ export function StyleRouteEditor({
                       </SelectTrigger>
                       <SelectContent>
                         {operationOptions(row.operationCode).map((o) => (
+                          <SelectItem key={o.value} value={o.value}>
+                            {o.label}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </TableCell>
+                  <TableCell>
+                    <Select
+                      value={row.outsideProcessCode}
+                      onValueChange={(outsideProcessCode) =>
+                        change(row.key, { outsideProcessCode })
+                      }
+                    >
+                      <SelectTrigger className="w-full" aria-label={`${step} done by`}>
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {processOptions(row.outsideProcessCode).map((o) => (
                           <SelectItem key={o.value} value={o.value}>
                             {o.label}
                           </SelectItem>
@@ -327,7 +362,8 @@ export function StyleRouteEditor({
       </div>
       <p className="text-muted-foreground text-xs">
         Steps run in sequence order. Leave setup, speed or operators blank to use the machine's
-        standard.
+        standard. A step a supplier does keeps the machine it would run on in-house; jobs of the
+        style ask for its purchase order.
       </p>
       <ServerError message={error} />
       <div className="flex flex-wrap items-center justify-between gap-2">

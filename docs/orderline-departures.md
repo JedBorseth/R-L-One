@@ -118,7 +118,8 @@ output matching the job they were made for. Migration
 at the start and BTS (book to stock) at the end. Issuing board books quantity against ISM;
 finished stock reaches a pallet by booking quantity against BTS.
 
-**RL One** keeps only real machine operations on a route. Material issued is a
+**RL One** keeps only real work on a route: machine operations, and steps a supplier does
+([Outwork](#outwork)). Material issued is a
 `material_issues` row (as it already was); finished stock received from a job is a
 `job_receipts` row made by the `bookToStock` RPC, which puts the stock on pallets and links each
 pallet to its receipt (`pallets.source_job_receipt_id`). The pallets are allocated to the job
@@ -1041,6 +1042,81 @@ carry their own design, route and stock, so making and stocking them works like 
 job; issuing them on assembly keeps the stock ledger and the kit's cost true. Bought items
 that are not specs, and a supplier PO for a bought-in component, are left for later.
 Migration `20261221010000_kits.sql`; `KitJobs`, `KitRepo`, `kitCosting.ts`.
+
+## Outwork
+
+**OrderlineBOX** routes a supplier's step through a work centre made for it (RL's `OP1`, outside
+digital printing), so the step is planned and booked like a machine's. Its purchase order is an
+ordinary sundry PO (50xxx) with the job number typed on a line, and nothing ties the two
+together: receiving the goods does not touch the step, and someone books it by hand. A bought-in
+product has its own back-to-back PO (40xxx), raised with its sales order line.
+
+**RL One** ties the purchase order to the work:
+
+- **One step.** A route step (on a style, a spec or a job) can name an outside process. It keeps
+  the machine it would run on in-house, so it can come back with its standards. A step done
+  outside is never planned, suggested, timed or booked here. Its PO is raised from the job:
+  supplier, quantity, price and due date, numbered from the sundry series with the category
+  Outwork, as OrderlineBOX numbered it. The supplier may count something else than the job does
+  (sheets that make two boxes, or one lot at one price); the order covers all that is left of
+  the step.
+- **The whole item.** Any open order line can be bought complete from a supplier on a
+  back-to-back PO (40xxx) linked to the line, not only a spec marked bought-in. If the line has
+  a job, the job comes off the plan. It is refused once the job has started, has board on order,
+  or is a kit: send its remaining steps out instead. Cancelling the PO puts the job back on the
+  plan.
+- **Out and back.** Each send-out is recorded against the PO line (a negative quantity corrects),
+  for the record only: it is not capped, and neither board nor earlier steps are checked first.
+  Coming back is the PO's ordinary goods receipt. Received work books the step (damaged pieces
+  as scrap), and the step is complete when its PO line is; if it is the job's last step, so is
+  the job. A bought item goes into stock on pallets allocated to the line's job, which is then
+  complete.
+- **A line with no job** (an order from stock) gets its bought goods as free stock. A despatch
+  takes pallets bought for the line first, and those bought for another line last, but does not
+  refuse them.
+- **Changing the order.** An outwork line can be edited like any sundry line, but stays with its
+  job. Counted in another unit (1 LOT for 1,000 boxes) it still covers as much of the step; the
+  unit is fixed once work has come back.
+- **Cost.** What was received, at the PO price (times the PO's exchange rate, if it has one), shows on the job beside its material and labour.
+  Finished stock still goes in at the order line's cost price, as before.
+- **Due back** shows on the job, the order and the planning screen, and suggested plan dates for
+  the steps after it start no earlier than that day.
+
+The OrderlineBOX import reads a step on a work centre that is also an outside process code as
+outwork.
+
+Why: go-live questionnaire P9 (2026-12-14): work goes out "not often, sometimes the whole box,
+sometimes printed sheets", "we usually need a PO", "sometimes it is the whole item, sometimes a
+step in the process". Linking the PO means receiving the goods is the only thing to do when they
+come back. Approving and emailing POs waits for the owner (U5, U6, U13). Migration
+`20261222100000_outwork_and_crew_labour.sql`; `OutworkRepo`, `outwork/returns.ts`,
+`production/outworkSql.ts`.
+
+## Hand work is booked by crew
+
+**OrderlineBOX** books hand assembly and stripping like a machine, with hours, but RL's work
+centres for them carry a crew of 0 (and stripping a speed and rate of 0), so their time costs
+nothing.
+
+**RL One** books hand work by crew: who led it, how many people, and how many pieces; no hours.
+A work centre whose only capabilities are Assembler, Stripper and Hand work is hand work (the
+import ticks them for RL's "Hand Assembly", "Stripping" and "Labour only" work centres). Its
+labour is worked out, not timed: crew size x (good quantity / the step's run speed) x the work
+centre's labour rate, with no set-up. The booking shows those standard labour hours, the job's
+labour cost uses them, and a correction is costed with the crew it corrects. Kit assembly books
+its crew the same way ([Kits](#kits)).
+
+In the production reports, crew bookings count their quantity but are left out of Production
+efficiency and of good-per-run-hour totals: with no hours booked, the standard hours they earn
+would lift every figure they are in. Production valuation values them with the crew booked and no
+set-up, the same labour as the job shows.
+
+Why: "they have a crew that we can add or subtract labour from. Time would be hard to track from
+them" (go-live questionnaire P10, 2026-12-14). The run speed does not change with the crew, so
+twice the people on the same quantity cost twice as much; a work centre with no run speed or
+labour rate costs nothing until one is set. Migration
+`20261222100000_outwork_and_crew_labour.sql`; `BookingService`, `LABOUR_COST` in
+`production/rows.ts`.
 
 ## Fixed roles, not security groups
 

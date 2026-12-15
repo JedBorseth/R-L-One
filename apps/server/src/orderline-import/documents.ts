@@ -17,7 +17,7 @@ import {
   text,
   unitForPer,
 } from "./mapping.ts";
-import { ensureCode, ensureMachine, ensureSupplier } from "./master.ts";
+import { ensureCode, ensureMachine, ensureSupplier, outsideProcessOf } from "./master.ts";
 import {
   count,
   decodeIdRows,
@@ -306,11 +306,13 @@ export const importJobs = Effect.fn("OrderlineImport.jobs")(function* (run: Run)
           const opCode = referenceCode(op.operation);
           const operation =
             opCode && run.ids.referenceCodes.has(`operation_code|${opCode}`) ? opCode : null;
+          const outside = outsideProcessOf(run, machine);
           const columns = {
             machine_code: machine,
+            outside_process_code: outside,
             operation_code: operation,
             planned_qty: num(op.planned_qty),
-            planned_on: isoDate(op.planned_date),
+            planned_on: outside === null ? isoDate(op.planned_date) : null,
             booked_qty: num(op.booked_qty),
             completed_at: op.completed ? done : null,
           };

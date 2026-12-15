@@ -59,6 +59,8 @@ export class StyleRouteOp extends Schema.Class<StyleRouteOp>("StyleRouteOp")({
   /** Blanks per hour. */
   runSpeed: NonNegative,
   operators: NonNegativeInt,
+  /** Set when a supplier does the step; the machine is where it would run in-house. */
+  outsideProcessCode: Schema.NullOr(Code),
 }) {}
 
 export const StyleRouteOpInput = Schema.Struct({
@@ -72,6 +74,8 @@ export const StyleRouteOpInput = Schema.Struct({
   runSpeed: Schema.optionalKey(NonNegative),
   /** Defaults to the machine's crew. */
   operators: Schema.optionalKey(NonNegativeInt),
+  /** An `outside_process` code when a supplier does the step. */
+  outsideProcessCode: Schema.optionalKey(Schema.NullOr(Code)),
 });
 export type StyleRouteOpInput = typeof StyleRouteOpInput.Type;
 

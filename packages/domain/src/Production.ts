@@ -26,7 +26,8 @@ import { docketTypes } from "./literals.ts";
  * Production: works orders (jobs) with their routing of operations, manual planning per
  * machine and day, production bookings (good, scrap, time) and material issued to jobs.
  *
- * A job's routing holds machine operations only. Board goes to the job with
+ * A job's routing holds machine operations only, each run in-house or done outside by a
+ * supplier (Outwork.ts). Board goes to the job with
  * `issueMaterial`; finished goods come off it with `bookToStock`, which puts them on pallets
  * allocated to the job (docs/orderline-departures.md, "Routing holds machine steps only").
  *
@@ -70,6 +71,16 @@ export class JobOperation extends Schema.Class<JobOperation>("JobOperation")({
   estimatedHours: Schema.Number,
   bookingCount: NonNegativeInt,
   completedAt: Schema.NullOr(Schema.Date),
+  /**
+   * Set when a supplier does the step (an `outside_process` code): it is ordered and received
+   * on a purchase order (Outwork.ts), never planned or booked. `machineCode` is then where it
+   * would run in-house.
+   */
+  outsideProcessCode: Schema.NullOr(Schema.String),
+  /** The outside process in words. */
+  outsideProcess: Schema.NullOr(Schema.String),
+  /** Hand work (assembly, stripping, ...): booked by crew, without hours. */
+  handWork: Schema.Boolean,
 }) {}
 
 export class ProductionBooking extends Schema.Class<ProductionBooking>("ProductionBooking")({
@@ -90,10 +101,18 @@ export class ProductionBooking extends Schema.Class<ProductionBooking>("Producti
   downtimeReasonCode: Schema.NullOr(Schema.String),
   /** Why sheets were scrapped (`waste_reason` code). */
   wasteReasonCode: Schema.NullOr(Schema.String),
-  /** Null only on corrections and on bookings made before every booking named one. */
+  /**
+   * Who ran it; on a crew booking, who led the crew. Null only on corrections and on bookings
+   * made before every booking named one.
+   */
   operatorCode: Schema.NullOr(Schema.String),
-  /** People on the crew, for work booked as a crew (kit assembly) rather than per operator. */
+  /** People on the crew, for hand work booked by crew rather than by hours. */
   crewSize: Schema.NullOr(PositiveInt),
+  /**
+   * On a crew booking, the standard labour hours it is costed at: crew size x good quantity /
+   * the operation's run speed. Null on other bookings.
+   */
+  stdLabourHours: Schema.NullOr(Schema.Number),
   bookedAt: Schema.Date,
   notes: Schema.String,
   /** Set on a correcting booking: the booking it corrects (its values are deltas). */
@@ -189,7 +208,7 @@ const WorksOrderSummaryFields = {
   status: WorksOrderStatus,
   jobSheetPrintedAt: Schema.NullOr(Schema.Date),
   completedAt: Schema.NullOr(Schema.Date),
-  /** Machine of the first incomplete machine operation. */
+  /** Machine of the first incomplete operation; "outwork" when a supplier does it. */
   nextMachineCode: Schema.NullOr(Schema.String),
   /** Earliest planned date of an incomplete operation. */
   plannedOn: Schema.NullOr(IsoDate),
@@ -205,6 +224,19 @@ const WorksOrderSummaryFields = {
 export class WorksOrderSummary extends Schema.Class<WorksOrderSummary>("WorksOrderSummary")(
   WorksOrderSummaryFields,
 ) {}
+
+/** What a job has cost so far. Stock still goes in at the order line's cost price. */
+export class JobCosts extends Schema.Class<JobCosts>("JobCosts")({
+  /** Material issued, net of returns, at the pallets' cost. */
+  material: Schema.Number,
+  /**
+   * Bookings at each work centre's labour rate: crew bookings at their standard labour hours,
+   * the others at the hours booked (setup for one person, running for the operation's crew).
+   */
+  labour: Schema.Number,
+  /** Outwork received, at its purchase order price, in the order's currency. */
+  outwork: Schema.Number,
+}) {}
 
 export class WorksOrder extends Schema.Class<WorksOrder>("WorksOrder")({
   ...WorksOrderSummaryFields,
@@ -235,6 +267,8 @@ export class WorksOrder extends Schema.Class<WorksOrder>("WorksOrder")({
   orderLineStatus: Schema.NullOr(Schema.String),
   /** The order line's quantity still to despatch (0 once closed). */
   orderLineOutstandingQty: Schema.Number,
+  /** Null for staff who may not see costs. */
+  costs: Schema.NullOr(JobCosts),
 }) {}
 
 // ---------------------------------------------------------------------------------------
@@ -263,6 +297,8 @@ export class JobSheetOperation extends Schema.Class<JobSheetOperation>("JobSheet
   operators: NonNegativeInt,
   estimatedHours: Schema.Number,
   completedAt: Schema.NullOr(Schema.Date),
+  /** The outside process in words, when a supplier does the step. */
+  outsideProcess: Schema.NullOr(Schema.String),
 }) {}
 
 /** The board the job runs on and how much of it the quantity needs. */
@@ -370,7 +406,8 @@ export class JobSheet extends Schema.Class<JobSheet>("JobSheet")({
 
 /**
  * The job's previous operation still to do, which should run first. Null when there is none
- * (or, for the date, when it is not planned yet).
+ * (or, for the date, when it is not planned yet). For a step done outside, "outwork" and the
+ * day it is due back.
  */
 const PreviousOperationFields = {
   previousMachineCode: Schema.NullOr(Schema.String),
@@ -594,7 +631,10 @@ export const AddJobOperationInput = Schema.Struct({
   setupMinutes: Schema.optionalKey(NonNegativeInt),
   runSpeed: Schema.optionalKey(NonNegative),
   operators: Schema.optionalKey(NonNegativeInt),
+  /** Not on a step done outside. */
   plannedOn: Schema.optionalKey(IsoDate),
+  /** An `outside_process` code when a supplier does the step. */
+  outsideProcessCode: Schema.optionalKey(Schema.NullOr(Code)),
 });
 export type AddJobOperationInput = typeof AddJobOperationInput.Type;
 
@@ -607,6 +647,11 @@ export const UpdateJobOperationInput = Schema.Struct({
   runSpeed: Schema.optionalKey(NonNegative),
   operators: Schema.optionalKey(NonNegativeInt),
   plannedQty: Schema.optionalKey(NonNegative),
+  /**
+   * An `outside_process` code sends the step out (and takes it off the plan); null brings it
+   * back in-house. Not on an operation with bookings, nor once a purchase order covers it.
+   */
+  outsideProcessCode: Schema.optionalKey(Schema.NullOr(Code)),
 });
 export type UpdateJobOperationInput = typeof UpdateJobOperationInput.Type;
 
@@ -685,8 +730,13 @@ export const BookProductionInput = Schema.Struct({
   downtimeReasonCode: Schema.optionalKey(Code),
   /** Why sheets were scrapped (`waste_reason`); only with a scrap quantity. Optional. */
   wasteReasonCode: Schema.optionalKey(Code),
-  /** Who ran it: every booking names an `operator` code. */
+  /** Who ran it, or who led the crew: every booking names an `operator` code. */
   operatorCode: Code,
+  /**
+   * Hand work only: how many people were on the crew. A crew booking takes no hours; it is
+   * costed at crew size x (good quantity / the operation's run speed) x the labour rate.
+   */
+  crewSize: Schema.optionalKey(PositiveInt),
   /**
    * Tick the operation complete with this booking. Omitted, the job's last operation
    * completes itself once its good quantity reaches the planned quantity; `false` keeps it
@@ -928,7 +978,8 @@ export class ProductionRpcs extends RpcGroup.make(
   }),
   /**
    * Book good, scrap and time against an operation. Refused until board is issued to a job
-   * whose spec names one; booking the last operation complete completes the job.
+   * whose spec names one, and on a step done outside; booking the last operation complete
+   * completes the job. Hand work is booked by crew (`crewSize`), without hours.
    */
   Rpc.make("bookProduction", {
     payload: BookProductionInput,

@@ -18,9 +18,11 @@ import {
   PackageOpenIcon,
   PencilIcon,
   PlusIcon,
+  SendIcon,
 } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { Code, EmptyMessage, Page, PageHeader, Panel } from "@/components/app/page";
+import { SendOutDialog } from "@/components/outwork/send-out-dialog";
 import { FollowUpFlag, FollowUpList } from "@/components/purchasing/follow-ups";
 import { EditPoHeaderDialog } from "@/components/purchasing/po-header-dialog";
 import {
@@ -138,6 +140,11 @@ function PurchaseOrderView({ order }: { readonly order: PurchaseOrder }) {
   const [receiving, setReceiving] = useState(false);
   const [adding, setAdding] = useState(false);
   const [editing, setEditing] = useState(false);
+  const canRecordSend = canCall("recordOutworkSend");
+  const [sending, setSending] = useState<PurchaseOrderLine | null>(null);
+  const canSend =
+    canRecordSend &&
+    (order.type === "back_to_back" || order.lines.some((l) => l.jobOperationId !== null));
   const live = order.lines.filter((l) => l.status !== "cancelled");
   const outstanding = live.filter((l) => l.status === "open" || l.status === "part_received");
   const anyReceived = order.lines.some((l) => l.receivedQty > 0);
@@ -223,6 +230,7 @@ function PurchaseOrderView({ order }: { readonly order: PurchaseOrder }) {
               currency={order.currencyCode}
               showValues={order.totalValue !== null}
               openFollowUps={openFollowUps.map((f) => f.poLineId)}
+              onSendOut={canSend ? setSending : null}
             />
           </Panel>
           <Panel
@@ -244,6 +252,21 @@ function PurchaseOrderView({ order }: { readonly order: PurchaseOrder }) {
         </div>
       </div>
 
+      <SendOutDialog
+        line={
+          sending && {
+            poLineId: sending.id,
+            poNo: order.poNo,
+            supplierName: order.supplierName,
+            sentQty: sending.sentQty,
+            suggestedQty:
+              sending.unitCode === "LOT"
+                ? undefined
+                : Math.max(sending.quantity - sending.sentQty, 0) || undefined,
+          }
+        }
+        onClose={() => setSending(null)}
+      />
       {canReceive && (
         <ReceiveGoodsDialog order={order} open={receiving} onOpenChange={setReceiving} />
       )}
@@ -398,10 +421,13 @@ function LinesTable({
   currency,
   showValues,
   openFollowUps,
+  onSendOut,
 }: {
   readonly order: PurchaseOrder;
   /** Show the edit / complete / cancel menu on each line. */
   readonly canEditLines: boolean;
+  /** Record work going out to the supplier; null when the order is not outwork. */
+  readonly onSendOut: ((line: PurchaseOrderLine) => void) | null;
   readonly lines: ReadonlyArray<PurchaseOrderLine>;
   readonly currency: string;
   /** False for staff who can't see costs: no prices or values. */
@@ -452,7 +478,16 @@ function LinesTable({
                     {line.partNo && (
                       <Code className="text-muted-foreground text-[11.5px]">{line.partNo}</Code>
                     )}
-                    {line.worksOrderNo !== null && <span>Job {line.worksOrderNo}</span>}
+                    {line.worksOrderNo !== null && (
+                      <Link
+                        to="/production/$woNo"
+                        params={{ woNo: String(line.worksOrderNo) }}
+                        className="hover:text-foreground whitespace-nowrap underline-offset-4 hover:underline"
+                      >
+                        Job {line.worksOrderNo}
+                        {line.jobOperationSeq !== null && `, step ${line.jobOperationSeq}`}
+                      </Link>
+                    )}
                     {line.discountPct > 0 && <span>{formatNumber(line.discountPct)}% off</span>}
                     {line.supplierRef && <span>Ref {line.supplierRef}</span>}
                     {line.packSize !== null && <span>Packs of {formatNumber(line.packSize)}</span>}
@@ -502,6 +537,11 @@ function LinesTable({
                       </span>
                     )}
                   </div>
+                  {line.sentQty > 0 && (
+                    <div className="text-muted-foreground mt-0.5 text-[11px] tabular">
+                      {formatNumber(line.sentQty)} sent out
+                    </div>
+                  )}
                 </Td>
                 {showValues && (
                   <Td className="text-right tabular">
@@ -528,6 +568,17 @@ function LinesTable({
                 <Td className="pr-5">
                   <div className="flex flex-col items-start gap-1">
                     <PoLineStatusBadge status={line.status} />
+                    {onSendOut && !settled && (
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        className="-ml-2 h-6 px-2 text-xs"
+                        onClick={() => onSendOut(line)}
+                      >
+                        <SendIcon className="size-3" />
+                        Send out
+                      </Button>
+                    )}
                     <FollowUpFlag count={openFollowUps.filter((id) => id === line.id).length} />
                   </div>
                 </Td>

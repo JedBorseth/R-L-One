@@ -20,11 +20,12 @@
       "gaps": [
         "Style components (up to 5, with description and quantity) and their element formulae are not stored, so blank size cannot be worked out from L x W x D (left for later).",
         "Style route rows have no conditions (join type, print type, hand holes, component, stock board, die cut, case maker), so a new spec copies every row unfiltered.",
-        "Style route rows have no outside process code, cost centre or backflush station.",
+        "Style route rows have no cost centre or backflush station.",
         "Styles lack the flags % of flat, print scores, multi depth, divisions, buffers, pads, slits, reverse slits and pallet stack factor %.",
         "manualDimensions is a boolean, so the third dims mode (Calculated Dims/Manual Scores) is missing.",
         "A style cannot be cloned to a new style/flute."
-      ]
+      ],
+      "notes": "A style route step can be done by a supplier (outside process code); new specs and jobs copy it."
     },
     "PCKm014": {
       "area": "estimating",
@@ -453,18 +454,20 @@
       "rpcs": [
         "listReferenceCodes",
         "upsertReferenceCode",
-        "setReferenceCodeActive"
+        "setReferenceCodeActive",
+        "listOutwork"
       ],
       "screens": [
         "apps/web/src/routes/_staff/setup/codes.tsx"
       ],
       "e2e": [
-        "apps/e2e/tests/codes.spec.ts"
+        "apps/e2e/tests/codes.spec.ts",
+        "apps/e2e/tests/outwork.spec.ts"
       ],
       "gaps": [
         "Supplier contracts per outside process (`suppcode`, `cost`, `stockunit`, `preferred`, `blanket` PO) and the expense codes `expcode1..3` are not stored."
       ],
-      "notes": "Reference code kind outside_process."
+      "notes": "Reference code kind outside_process. A route step names one of these codes when a supplier does it; its PO is raised from the job (docs/orderline-departures.md, \"Outwork\")."
     },
     "PCKm022": {
       "area": "sales",
@@ -1190,7 +1193,9 @@
         "getJobSheet",
         "dashboardSummary",
         "getKitProgress",
-        "assembleKits"
+        "assembleKits",
+        "listOutwork",
+        "raiseOutworkOrder"
       ],
       "screens": [
         "apps/web/src/routes/_staff/production/index.tsx",
@@ -1210,7 +1215,8 @@
         "apps/e2e/tests/production.spec.ts",
         "apps/e2e/tests/job-sheets.spec.ts",
         "apps/e2e/tests/booking-rules.spec.ts",
-        "apps/e2e/tests/kits.spec.ts"
+        "apps/e2e/tests/kits.spec.ts",
+        "apps/e2e/tests/outwork.spec.ts"
       ],
       "notes": "Owner's go-live answer (questionnaire P11, 2026-12-14): completing an order's job with finished stock on hand closes its order line; the stock goes to waste by default, its cost charged to the order, or to free stock. A job its last booking completed is closed out the same way once the order has shipped. See docs/orderline-departures.md (\"Booking rules\")."
     },
@@ -1283,9 +1289,10 @@
       ],
       "e2e": [
         "apps/e2e/tests/production.spec.ts",
-        "apps/e2e/tests/booking-rules.spec.ts"
+        "apps/e2e/tests/booking-rules.spec.ts",
+        "apps/e2e/tests/outwork.spec.ts"
       ],
-      "notes": "Owner's go-live answers (questionnaire P5 and P8, 2026-12-14): every booking names an operator; no booking before board is issued to a job whose spec names a board; booking the last operation complete (or to its planned quantity) completes the job. See docs/orderline-departures.md (\"Booking rules\")."
+      "notes": "Owner's go-live answers (questionnaire P5 and P8, 2026-12-14): every booking names an operator; no booking before board is issued to a job whose spec names a board; booking the last operation complete (or to its planned quantity) completes the job. See docs/orderline-departures.md (\"Booking rules\"). Hand work (assembly, stripping, labour only) is booked by crew size, quantity and lead, with no hours, and costed at the standard rate (go-live questionnaire P10, 2026-12-14; docs/orderline-departures.md, \"Hand work is booked by crew\")."
     },
     "PCKt036": {
       "area": "production",
@@ -1404,23 +1411,27 @@
         "cancelPurchaseOrderLine",
         "createOrderFromSpec",
         "addOrderLine",
-        "updateOrderLine"
+        "updateOrderLine",
+        "raiseLineOrder",
+        "recordOutworkSend",
+        "listOutwork"
       ],
       "gaps": [
         "The back-to-back sales order lines and the PO are not created in one transaction: the SO line and the back_to_back PO need separate calls, so a failure can leave one without the other.",
-        "The PO line quantity is not taken from the sales line's `orderqty`, and a later sales-line quantity change does not flow to the PO line.",
-        "A back-to-back line is not checked to be for a bought-in spec's part.",
+        "A later sales-line quantity change does not flow to the PO line.",
         "Back-to-back despatches (`PCKt018b`/`bc`/`bd`), including drop-ship from the supplier with no stock, are not supported: createDespatch always takes stock from pallets.",
         "Back-to-back lines have no supplier part reference field.",
-        "No screen raises or edits a purchase order yet: the purchasing screens view orders and receive goods only."
+        "Back-to-back purchase orders are raised on screen from an order line (Buy from a supplier); they cannot be changed on screen."
       ],
       "screens": [
         "apps/web/src/routes/_staff/purchasing/index.tsx",
         "apps/web/src/routes/_staff/purchasing/$poNo.tsx"
       ],
       "e2e": [
-        "apps/e2e/tests/purchasing.spec.ts"
-      ]
+        "apps/e2e/tests/purchasing.spec.ts",
+        "apps/e2e/tests/outwork.spec.ts"
+      ],
+      "notes": "Any open order line can be bought whole, not only a bought-in spec's (go-live questionnaire P9, 2026-12-14): its job comes off the plan and completes on receipt. See docs/orderline-departures.md (\"Outwork\")."
     },
     "PCKt004": {
       "area": "despatch",
@@ -1680,7 +1691,9 @@
         "addPurchaseOrderLine",
         "updatePurchaseOrderLine",
         "completePurchaseOrderLine",
-        "cancelPurchaseOrderLine"
+        "cancelPurchaseOrderLine",
+        "raiseOutworkOrder",
+        "recordOutworkSend"
       ],
       "screens": [
         "apps/web/src/routes/_staff/purchasing/index.tsx",
@@ -1692,8 +1705,10 @@
       ],
       "e2e": [
         "apps/e2e/tests/purchasing.spec.ts",
-        "apps/e2e/tests/po-entry.spec.ts"
-      ]
+          "apps/e2e/tests/po-entry.spec.ts",
+        "apps/e2e/tests/outwork.spec.ts"
+      ],
+      "notes": "Outwork (go-live questionnaire P9, 2026-12-14): a job step done by a supplier gets a sundry PO (50xxx, category Outwork) linked to the job and step; send-outs are recorded against it and receiving it books and completes the step."
     },
     "PCKt029": {
       "area": "purchasing",
@@ -1817,7 +1832,8 @@
         "setMachineCrew",
         "copyWeekCrew",
         "planSuggestions",
-        "acceptPlanSuggestions"
+        "acceptPlanSuggestions",
+        "listOutwork"
       ],
       "screens": [
         "apps/web/src/routes/_staff/planning.tsx",
@@ -1830,9 +1846,10 @@
       ],
       "e2e": [
         "apps/e2e/tests/planning.spec.ts",
-        "apps/e2e/tests/planning-suggestions.spec.ts"
+        "apps/e2e/tests/planning-suggestions.spec.ts",
+        "apps/e2e/tests/outwork.spec.ts"
       ],
-      "notes": "The planning board (/planning): drag jobs from the drawer of unplanned operations onto a machine and day, onto another job to run before it, or back to the drawer; one row per planning resource. The weekly crew per machine (weekCrew, setMachineCrew, copyWeekCrew) is RL One's own; see docs/orderline-departures.md (Planning board). Suggested dates (go-live questionnaire P12, 2026-12-14): planSuggestions works back from each job's due date less the planning buffer through its operations' working days; the drawer and the job screen offer them and acceptPlanSuggestions plans one job or every suggested job in the drawer. Nothing is planned automatically. A job whose sheet does not fit its machine is flagged with the machines it fits (P13); planning onto it is allowed."
+      "notes": "The planning board (/planning): drag jobs from the drawer of unplanned operations onto a machine and day, onto another job to run before it, or back to the drawer; one row per planning resource. The weekly crew per machine (weekCrew, setMachineCrew, copyWeekCrew) is RL One's own; see docs/orderline-departures.md (Planning board). Suggested dates (go-live questionnaire P12, 2026-12-14): planSuggestions works back from each job's due date less the planning buffer through its operations' working days; the drawer and the job screen offer them and acceptPlanSuggestions plans one job or every suggested job in the drawer. Nothing is planned automatically. A job whose sheet does not fit its machine is flagged with the machines it fits (P13); planning onto it is allowed. Work with suppliers is listed under the board with the day it is due back; it takes no machine time, and suggested dates wait for it."
     },
     "PCKt022": {
       "area": "sales",

@@ -440,9 +440,15 @@ function RouteTable({ sheet }: { readonly sheet: JobSheet }) {
           <tr key={op.seq} className="h-7 border-t">
             <td>{i + 1}</td>
             <td>
-              <span className="font-mono font-medium">{op.machineCode}</span>
-              {op.machineDescription && (
-                <span className="text-muted-foreground"> {op.machineDescription}</span>
+              {op.outsideProcess !== null ? (
+                <span className="font-medium">Outwork: {op.outsideProcess}</span>
+              ) : (
+                <>
+                  <span className="font-mono font-medium">{op.machineCode}</span>
+                  {op.machineDescription && (
+                    <span className="text-muted-foreground"> {op.machineDescription}</span>
+                  )}
+                </>
               )}
             </td>
             <td>{op.operationDescription || op.operationCode || "—"}</td>

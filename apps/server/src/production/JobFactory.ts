@@ -5,6 +5,7 @@ import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 import { actorId } from "../shared/Actor.ts";
+import { isMaterialLine, OUTWORK_PO_NOS } from "./outworkSql.ts";
 
 const RouteOp = Schema.Struct({
   seq: Schema.Int,
@@ -13,6 +14,7 @@ const RouteOp = Schema.Struct({
   setupMinutes: Schema.Int,
   runSpeed: Schema.Number,
   operators: Schema.Int,
+  outsideProcessCode: Schema.NullOr(Schema.String),
 });
 const decodeRoute = Schema.decodeUnknownEffect(Schema.Array(RouteOp));
 const decodeNotes = Schema.decodeUnknownEffect(
@@ -28,6 +30,7 @@ const JobProgressRow = Schema.Struct({
   receipts: Schema.Int,
   issues: Schema.Int,
   boardPoNos: Schema.Array(Schema.Int),
+  outworkPoNos: Schema.Array(Schema.Int),
 });
 const decodeProgress = Schema.decodeUnknownEffect(Schema.Array(JobProgressRow));
 
@@ -42,6 +45,8 @@ export interface JobProgress {
   readonly issues: number;
   /** Open purchase orders raised against the job (its board). */
   readonly boardPoNos: ReadonlyArray<number>;
+  /** Purchase orders for steps done outside, or for the whole item. */
+  readonly outworkPoNos: ReadonlyArray<number>;
   /** Open or in progress with nothing booked, received or issued: its quantity can change. */
   readonly quantityCanChange: boolean;
   /** Open or in progress: its due date can move. */
@@ -68,6 +73,9 @@ export interface NewWorksOrder {
  * Creates a works order with the part's spec route: one operation per machine step, each
  * with the job quantity. The operations start unplanned (no date): they wait in the
  * planning board's drawer until a planner puts them on a machine and day.
+ *
+ * A step the spec has done outside keeps its outside process: it waits to be ordered from a
+ * supplier (domain Outwork.ts) instead of being planned.
  *
  * Issuing material and booking to stock are not route steps: they are recorded as material
  * issues and job receipts (docs/orderline-departures.md, "Routing holds machine steps only").
@@ -101,7 +109,7 @@ export class JobFactory extends Context.Service<
             SELECT r.seq, r.machine_code AS "machineCode",
                    coalesce(r.operation_code, m.operation_code) AS "operationCode",
                    r.setup_minutes AS "setupMinutes", r.run_speed::float8 AS "runSpeed",
-                   r.operators
+                   r.operators, r.outside_process_code AS "outsideProcessCode"
             FROM parts p
             JOIN spec_route_ops r ON r.spec_version_id = p.spec_version_id
             JOIN machines m ON m.code = r.machine_code
@@ -137,6 +145,7 @@ export class JobFactory extends Context.Service<
           setup_minutes: op.setupMinutes,
           run_speed: op.runSpeed,
           operators: op.operators,
+          outside_process_code: op.outsideProcessCode,
           planned_qty: input.quantity,
         }));
         if (rows.length > 0) {
@@ -156,7 +165,9 @@ export class JobFactory extends Context.Service<
                    coalesce((SELECT array_agg(DISTINCT pl.po_no ORDER BY pl.po_no)
                              FROM purchase_order_lines pl
                              WHERE pl.works_order_no = w.wo_no
-                               AND pl.status IN ('open', 'part_received')), '{}') AS "boardPoNos"
+                               AND pl.status IN ('open', 'part_received')
+                               AND ${sql.literal(isMaterialLine("pl"))}), '{}') AS "boardPoNos",
+                   ${sql.literal(OUTWORK_PO_NOS)} AS "outworkPoNos"
             FROM works_orders w
             WHERE w.sales_order_line_id = ${lineId}
             FOR UPDATE OF w
@@ -181,6 +192,11 @@ export class JobFactory extends Context.Service<
         if (live && row.boardPoNos.length > 0) {
           notes.push(
             `Board was ordered for works order ${row.woNo} on PO ${row.boardPoNos.join(", ")}: check the PO quantity.`,
+          );
+        }
+        if (live && row.outworkPoNos.length > 0) {
+          notes.push(
+            `Outside work is ordered for works order ${row.woNo} on PO ${row.outworkPoNos.join(", ")}: check its quantity and date.`,
           );
         }
         return {

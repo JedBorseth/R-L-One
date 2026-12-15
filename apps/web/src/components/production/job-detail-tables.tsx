@@ -110,6 +110,23 @@ const bookingColumns = bookingHelper.columns([
     cell: (info) => (info.getValue() ? <Code>{info.getValue()}</Code> : "—"),
     meta: { label: "Operator" },
   }),
+  bookingHelper.accessor((r) => r.crewSize ?? 0, {
+    id: "crew",
+    header: ({ column }) => <DataTableColumnHeader column={column} title="Crew" />,
+    cell: ({ row }) => {
+      const { crewSize, stdLabourHours } = row.original;
+      if (crewSize === null) return "—";
+      return (
+        <span className="whitespace-nowrap">
+          {crewSize} {crewSize === 1 ? "person" : "people"}
+          {stdLabourHours !== null && (
+            <span className="text-muted-foreground"> · {hours(stdLabourHours)} std</span>
+          )}
+        </span>
+      );
+    },
+    meta: { label: "Crew" },
+  }),
   bookingHelper.accessor("notes", {
     header: "Notes",
     cell: (info) => (

@@ -10,6 +10,7 @@ import type { SqlError } from "effect/sql/SqlError";
 import {
   accountCode,
   countryCode,
+  handWorkOf,
   num,
   PSEUDO_MACHINES,
   parseAddress,
@@ -242,6 +243,13 @@ export const ensureMachine = (run: Run, value: string | null | undefined) =>
     return code;
   });
 
+/**
+ * The outside process a step on `machine` is: OrderlineBOX routes work a supplier does
+ * through a work centre with the process's own code (RL's OP1). Null for our own machines.
+ */
+export const outsideProcessOf = (run: Run, machine: string) =>
+  run.ids.referenceCodes.has(`outside_process|${machine}`) ? machine : null;
+
 export const loadMasterIds = (run: Run) =>
   Effect.gen(function* () {
     const sql = run.sql;
@@ -332,8 +340,11 @@ export const importMachines = Effect.fn("OrderlineImport.machines")(function* (r
       code,
       Effect.gen(function* () {
         const [r] = yield* run.sql`
-          INSERT INTO machines (code, description) VALUES (${code}, ${description})
-          ON CONFLICT (code) DO UPDATE SET description = EXCLUDED.description
+          INSERT INTO machines (code, description, capabilities)
+          VALUES (${code}, ${description}, ${handWorkOf(description)}::text[])
+          ON CONFLICT (code) DO UPDATE SET description = EXCLUDED.description,
+            capabilities = CASE WHEN machines.capabilities = '{}' THEN EXCLUDED.capabilities
+                                ELSE machines.capabilities END
           RETURNING (xmax = 0) AS inserted
         `.pipe(Effect.flatMap(decodeInserted));
         count(run, "machines", r?.inserted ? "inserted" : "updated");

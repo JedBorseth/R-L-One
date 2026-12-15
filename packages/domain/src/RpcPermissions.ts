@@ -216,6 +216,11 @@ export const RPC_PERMISSIONS: { readonly [Name in RpcName]: RpcPermission } = {
   cancelWorksOrder: "production.edit",
 
   // Purchasing and goods in
+  // Outwork: jobs, orders and the plan show it; its purchase orders are purchasing's.
+  listOutwork: "production.view",
+  raiseOutworkOrder: "purchasing.edit",
+  raiseLineOrder: "purchasing.edit",
+  recordOutworkSend: "purchasing.edit",
   listPurchaseOrders: "purchasing.view",
   listPurchaseOrderLines: "purchasing.view",
   getPurchaseOrder: "purchasing.view",

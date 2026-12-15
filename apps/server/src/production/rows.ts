@@ -6,7 +6,9 @@ import {
   WorksOrderPallet,
   WorksOrderSummary,
 } from "@rl-one/domain";
+import { handWorkCapabilities } from "@rl-one/domain/literals";
 import * as Schema from "effect/Schema";
+import { dueBack, placeOf } from "./outworkSql.ts";
 
 /**
  * SQL select lists and row decoders shared by the production services. Each select list
@@ -16,8 +18,23 @@ import * as Schema from "effect/Schema";
 /** Quantity still to make on an operation `o`. */
 const REMAINING = "greatest(o.planned_qty - o.booked_qty - o.scrapped_qty, 0)";
 
-/** Crew-hours still to do on an operation `o` (0 once complete; guards speed 0). */
-export const ESTIMATED_HOURS = `(CASE WHEN o.completed_at IS NOT NULL THEN 0
+/** The work centre of operation `o` does only hand work (`isHandWork` in the domain). */
+export const HAND_WORK = `coalesce((
+  SELECT hm.capabilities <> '{}'
+         AND hm.capabilities <@ ARRAY[${handWorkCapabilities.map((c) => `'${c}'`).join(", ")}]::text[]
+  FROM machines hm WHERE hm.code = o.machine_code), false)`;
+
+/** An outside process code of operation `o` in words. */
+export const OUTSIDE_PROCESS = `(
+  SELECT coalesce(nullif(xp.description, ''), xp.code) FROM reference_codes xp
+  WHERE xp.kind = 'outside_process' AND xp.code = o.outside_process_code)`;
+
+/**
+ * Crew-hours still to do here on an operation `o` (0 once complete, or when a supplier does
+ * it; guards speed 0).
+ */
+export const ESTIMATED_HOURS = `(CASE WHEN o.completed_at IS NOT NULL
+    OR o.outside_process_code IS NOT NULL THEN 0
   ELSE o.setup_minutes / 60.0
        + CASE WHEN o.run_speed > 0 THEN ${REMAINING} / o.run_speed * o.operators ELSE 0 END
   END)::float8`;
@@ -33,13 +50,33 @@ export const OPERATION_COLUMNS = `
   o.down_hours::float8 AS "downHours", ${ESTIMATED_HOURS} AS "estimatedHours",
   (SELECT count(*) FROM production_bookings pb WHERE pb.job_operation_id = o.id)::int
     AS "bookingCount",
-  o.completed_at AS "completedAt"`;
+  o.completed_at AS "completedAt", o.outside_process_code AS "outsideProcessCode",
+  ${OUTSIDE_PROCESS} AS "outsideProcess", ${HAND_WORK} AS "handWork"`;
 
 export const REMAINING_QTY = `${REMAINING}::float8`;
 
 /** Stock movement reference of a job receipt's pallets. */
 export const receiptReference = (woNo: number, receiptId: number) =>
   `WO ${woNo} receipt ${receiptId}`;
+
+/**
+ * Standard labour hours of crew booking `b` on operation `o`: crew size x good quantity / run
+ * speed, so nobody times the crew (go-live questionnaire P10).
+ */
+const CREW_HOURS = `(CASE WHEN o.run_speed > 0 THEN b.crew_size * b.good_qty / o.run_speed ELSE 0 END)`;
+
+/**
+ * Job `w`'s labour so far at each work centre's labour rate: crew bookings at their standard
+ * hours, the others at the hours booked (setup one person, running the operation's crew).
+ */
+export const LABOUR_COST = `coalesce((
+  SELECT sum((CASE WHEN b.crew_size IS NOT NULL THEN ${CREW_HOURS}
+                   ELSE b.setup_hours + b.run_hours * greatest(o.operators, 1) END)
+             * lm.labour_rate)
+  FROM production_bookings b
+  JOIN job_operations o ON o.id = b.job_operation_id
+  JOIN machines lm ON lm.code = o.machine_code
+  WHERE o.wo_no = w.wo_no), 0)`;
 
 export const BOOKING_COLUMNS = `
   b.id, b.job_operation_id AS "operationId", o.wo_no AS "woNo", o.seq,
@@ -49,7 +86,10 @@ export const BOOKING_COLUMNS = `
   b.down_hours::float8 AS "downHours", b.reason_code AS "reasonCode",
   b.downtime_reason_code AS "downtimeReasonCode", b.waste_reason_code AS "wasteReasonCode",
   b.operator_code AS "operatorCode", b.booked_at AS "bookedAt", b.notes,
-  b.crew_size AS "crewSize", b.corrects_id AS "correctsId",
+  b.crew_size AS "crewSize",
+  (CASE WHEN b.crew_size IS NOT NULL THEN round(${CREW_HOURS}, 4) END)::float8
+    AS "stdLabourHours",
+  b.corrects_id AS "correctsId",
   b.idempotency_key AS "idempotencyKey", b.created_at AS "createdAt"`;
 
 export const RECEIPT_COLUMNS = `
@@ -87,7 +127,7 @@ export const WORKS_ORDER_COLUMNS = `
   coalesce(nullif(l.description, ''), nullif(p.description, ''), v.description, '') AS description,
   w.quantity::float8 AS quantity, w.due_on::text AS "dueOn", w.status,
   w.job_sheet_printed_at AS "jobSheetPrintedAt", w.completed_at AS "completedAt",
-  (SELECT o.machine_code FROM job_operations o
+  (SELECT ${placeOf("o")} FROM job_operations o
    WHERE o.wo_no = w.wo_no AND o.completed_at IS NULL
    ORDER BY o.seq LIMIT 1) AS "nextMachineCode",
   (SELECT min(o.planned_on)::text FROM job_operations o
@@ -126,11 +166,15 @@ export const SHEET_COLUMNS = `
 
 /**
  * Joins an operation `o` to its job's nearest earlier operation still to do (`prev`), which
- * should run first. `BOARD_JOB_COLUMNS` selects from it.
+ * should run first. `BOARD_JOB_COLUMNS` selects from it. A step done outside shows as
+ * "outwork", on the day it is due back.
  */
 export const PREVIOUS_OPERATION_JOIN = `
   LEFT JOIN LATERAL (
-    SELECT po.machine_code, po.planned_on FROM job_operations po
+    SELECT ${placeOf("po")} AS machine_code,
+           CASE WHEN po.outside_process_code IS NULL THEN po.planned_on
+                ELSE ${dueBack("po")} END AS planned_on
+    FROM job_operations po
     WHERE po.wo_no = o.wo_no AND po.seq < o.seq AND po.completed_at IS NULL
     ORDER BY po.seq DESC LIMIT 1
   ) prev ON true`;

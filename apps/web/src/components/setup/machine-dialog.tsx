@@ -465,6 +465,11 @@ function MachineFormBody({
                   );
                 })}
               </div>
+              <p className="text-muted-foreground text-xs">
+                A work centre that only does assembly, stripping or hand work is booked by crew
+                size, without hours. Its labour is costed at the run speed (pieces an hour) and
+                labour rate above, so set both.
+              </p>
             </FieldSet>
           )}
         </form.Field>

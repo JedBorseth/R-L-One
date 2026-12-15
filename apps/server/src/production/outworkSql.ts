@@ -1,0 +1,51 @@
+/**
+ * SQL shared by the production services for work a supplier does (domain Outwork.ts):
+ * steps done outside, and jobs whose whole item is bought.
+ */
+
+/** The purchase order buying job `w`'s whole item, if one is live; null otherwise. */
+export const WHOLE_ITEM_PO = `(
+  SELECT bl.po_no FROM purchase_order_lines bl JOIN purchase_orders bo ON bo.po_no = bl.po_no
+  WHERE bl.works_order_no = w.wo_no AND bo.type = 'back_to_back' AND bl.status <> 'cancelled'
+  ORDER BY bl.id LIMIT 1)`;
+
+/** Operation `o` of job `w` runs on our machines: it is planned, timed and booked here. */
+export const IN_HOUSE = `(o.outside_process_code IS NULL AND ${WHOLE_ITEM_PO} IS NULL)`;
+
+/** When the work of outside operation `<alias>` is due back; null when it is not on order. */
+export const dueBack = (alias: string) => `(
+  SELECT max(dl.due_on) FROM purchase_order_lines dl
+  WHERE dl.job_operation_id = ${alias}.id AND dl.status IN ('open', 'part_received'))`;
+
+/** What screens show in place of a machine for a step done outside. */
+export const placeOf = (alias: string) =>
+  `(CASE WHEN ${alias}.outside_process_code IS NULL THEN ${alias}.machine_code
+         ELSE 'outwork' END)`;
+
+/**
+ * Purchase orders that tie up job `w` with a supplier: open ones, and ones with work already
+ * sent or received. A job they touch is not cancelled from under them.
+ */
+export const OUTWORK_PO_NOS = `ARRAY(
+  SELECT DISTINCT ol.po_no FROM purchase_order_lines ol
+  JOIN purchase_orders oo ON oo.po_no = ol.po_no
+  WHERE ol.works_order_no = w.wo_no AND ol.status <> 'cancelled'
+    AND (ol.job_operation_id IS NOT NULL OR oo.type = 'back_to_back')
+    AND (ol.status <> 'complete' OR ol.received_qty > 0)
+  ORDER BY ol.po_no)`;
+
+/** A PO line `<alias>` that buys the job's material: not outwork, not its whole item. */
+export const isMaterialLine = (alias: string) => `(${alias}.job_operation_id IS NULL
+  AND NOT EXISTS (SELECT 1 FROM purchase_orders mo
+                  WHERE mo.po_no = ${alias}.po_no AND mo.type = 'back_to_back'))`;
+
+/**
+ * Received value of job `w`'s outwork and whole-item lines, at the PO price, in local currency
+ * when the PO has an exchange rate.
+ */
+export const OUTWORK_COST = `coalesce((
+  SELECT sum(priced_value(cl.quantity, cl.price, cl.unit_code) * (1 - cl.discount_pct / 100)
+             * cl.received_qty / cl.quantity * coalesce(co.exchange_rate, 1))
+  FROM purchase_order_lines cl JOIN purchase_orders co ON co.po_no = cl.po_no
+  WHERE cl.works_order_no = w.wo_no
+    AND (cl.job_operation_id IS NOT NULL OR co.type = 'back_to_back')), 0)`;

@@ -1,0 +1,179 @@
+import * as Rpc from "effect/rpc/Rpc";
+import * as RpcGroup from "effect/rpc/RpcGroup";
+import * as Schema from "effect/Schema";
+import { Authentication } from "./Auth.ts";
+import {
+  AccountCode,
+  Code,
+  InvalidState,
+  IsoDate,
+  NonNegative,
+  NotFound,
+  Positive,
+  PositiveInt,
+  RowId,
+  UnknownReference,
+  ValidationFailed,
+} from "./Common.ts";
+import { PurchaseOrder } from "./Purchasing.ts";
+
+/**
+ * Outwork: work a supplier does for us (go-live questionnaire P9).
+ *
+ * - One step of a job, such as printing the sheets. The step names an outside process, and a
+ *   subcontract purchase order is raised for it from the job: a sundry PO (50xxx) of category
+ *   `out_work` whose line points at the job and step.
+ * - A whole item. The order line is bought finished from a supplier on a back-to-back PO
+ *   (40xxx) that points at the order line, and is received into stock for it.
+ *
+ * What goes out is recorded against the PO line (`recordOutworkSend`). What comes back is an
+ * ordinary goods receipt (`receiveGoods`): it books the step, completes it when the line is
+ * complete, and puts the PO's price on the job. See docs/orderline-departures.md ("Outwork").
+ */
+
+export const OutworkKind = Schema.Literals(["step", "whole_item"]);
+export type OutworkKind = typeof OutworkKind.Type;
+
+/**
+ * - `to_order`: a supplier does the step and no purchase order is open for it.
+ * - `ordered`: on order, with nothing recorded as sent.
+ * - `out`: sent to the supplier, nothing back yet.
+ * - `part_back`: some of it is back.
+ * - `back`: the PO line is complete.
+ */
+export const OutworkStatus = Schema.Literals(["to_order", "ordered", "out", "part_back", "back"]);
+export type OutworkStatus = typeof OutworkStatus.Type;
+
+/** One send-out to the supplier. Append-only: a negative quantity corrects an earlier one. */
+export class OutworkSend extends Schema.Class<OutworkSend>("OutworkSend")({
+  id: RowId,
+  poLineId: RowId,
+  quantity: Schema.Number,
+  sentOn: IsoDate,
+  notes: Schema.String,
+  createdAt: Schema.Date,
+}) {}
+
+/** A job step or order line a supplier is doing, with its purchase order line if it has one. */
+export class OutworkItem extends Schema.Class<OutworkItem>("OutworkItem")({
+  kind: OutworkKind,
+  status: OutworkStatus,
+  /** Null for a whole item on an order line with no job. */
+  woNo: Schema.NullOr(Schema.Int),
+  orderNo: Schema.NullOr(Schema.Int),
+  lineNo: Schema.NullOr(Schema.Int),
+  customerCode: Schema.NullOr(Schema.String),
+  customerName: Schema.NullOr(Schema.String),
+  partNo: Schema.String,
+  /** The job or order line in words. */
+  description: Schema.String,
+  /** When the job, or the order line, is due. */
+  jobDueOn: IsoDate,
+  /** The step. Null for a whole item. */
+  operationId: Schema.NullOr(RowId),
+  seq: Schema.NullOr(Schema.Int),
+  processCode: Schema.NullOr(Schema.String),
+  process: Schema.NullOr(Schema.String),
+  /** The step's quantity still to come back. Null for a whole item. */
+  stepRemainingQty: Schema.NullOr(Schema.Number),
+  /** The purchase order line. Null while `to_order`. */
+  poLineId: Schema.NullOr(RowId),
+  poNo: Schema.NullOr(Schema.Int),
+  supplierCode: Schema.NullOr(Schema.String),
+  supplierName: Schema.NullOr(Schema.String),
+  /** Ordered, sent and received, in the PO line's unit. 0 while `to_order`. */
+  quantity: Schema.Number,
+  unitCode: Schema.NullOr(Schema.String),
+  sentQty: Schema.Number,
+  receivedQty: Schema.Number,
+  /** When the supplier is due to have it back. */
+  dueBackOn: Schema.NullOr(IsoDate),
+  /** Every send-out, oldest first. */
+  sends: Schema.Array(OutworkSend),
+}) {}
+
+export const ListOutworkInput = Schema.Struct({
+  /** One job's outwork. */
+  woNo: Schema.optionalKey(PositiveInt),
+  /** The outwork of a sales order's lines and their jobs. */
+  orderNo: Schema.optionalKey(PositiveInt),
+  /** Leave out what is back. */
+  openOnly: Schema.optionalKey(Schema.Boolean),
+});
+export type ListOutworkInput = typeof ListOutworkInput.Type;
+
+const OrderFields = {
+  supplierCode: AccountCode,
+  /** In `unitCode`: pieces, or 1 for a LOT price. */
+  quantity: Positive,
+  /** Default each (EAC). */
+  unitCode: Schema.optionalKey(Code),
+  price: NonNegative,
+  /** When it is due back. */
+  dueOn: IsoDate,
+  notes: Schema.optionalKey(Schema.String),
+};
+
+export const RaiseOutworkOrderInput = Schema.Struct({
+  operationId: RowId,
+  /** Sends an in-house step out first; required unless the step already names a process. */
+  outsideProcessCode: Schema.optionalKey(Code),
+  /** Default: the process, part and description. */
+  description: Schema.optionalKey(Schema.String),
+  ...OrderFields,
+});
+export type RaiseOutworkOrderInput = typeof RaiseOutworkOrderInput.Type;
+
+export const RaiseLineOrderInput = Schema.Struct({
+  salesOrderLineId: RowId,
+  /** Default: the order line's. */
+  description: Schema.optionalKey(Schema.String),
+  ...OrderFields,
+});
+export type RaiseLineOrderInput = typeof RaiseLineOrderInput.Type;
+
+export const RecordOutworkSendInput = Schema.Struct({
+  poLineId: RowId,
+  /** Pieces sent. Negative corrects an earlier send-out; the total never drops below 0. */
+  quantity: Schema.Number,
+  /** Default today. */
+  sentOn: Schema.optionalKey(IsoDate),
+  notes: Schema.optionalKey(Schema.String),
+  /** A retried request with the same key returns the first send-out. */
+  idempotencyKey: Schema.optionalKey(Schema.NonEmptyString),
+});
+export type RecordOutworkSendInput = typeof RecordOutworkSendInput.Type;
+
+const RaiseErrors = Schema.Union([NotFound, UnknownReference, InvalidState, ValidationFailed]);
+
+export class OutworkRpcs extends RpcGroup.make(
+  /** Steps and whole items with suppliers: to order first, then by the day due back. */
+  Rpc.make("listOutwork", {
+    payload: ListOutworkInput,
+    success: Schema.Array(OutworkItem),
+  }),
+  /**
+   * Raises the subcontract PO for a job step: a sundry PO (50xxx), category `out_work`. The
+   * step comes off the plan. Refused while the step has an open PO or in-house bookings.
+   */
+  Rpc.make("raiseOutworkOrder", {
+    payload: RaiseOutworkOrderInput,
+    success: PurchaseOrder,
+    error: RaiseErrors,
+  }),
+  /**
+   * Buys an order line's whole item from a supplier on a back-to-back PO (40xxx). Its job, if
+   * it has one, comes off the plan and completes when the goods are in; refused once the job
+   * has started or has board on order.
+   */
+  Rpc.make("raiseLineOrder", {
+    payload: RaiseLineOrderInput,
+    success: PurchaseOrder,
+    error: RaiseErrors,
+  }),
+  Rpc.make("recordOutworkSend", {
+    payload: RecordOutworkSendInput,
+    success: OutworkSend,
+    error: Schema.Union([NotFound, InvalidState, ValidationFailed]),
+  }),
+).middleware(Authentication) {}

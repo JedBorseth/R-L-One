@@ -1,0 +1,571 @@
+import { expect, layer } from "@effect/vitest";
+import {
+  DespatchRpcs,
+  type IsoDate,
+  OutworkRpcs,
+  ProductionReportRpcs,
+  ProductionRpcs,
+  PurchasingRpcs,
+} from "@rl-one/domain";
+import * as Effect from "effect/Effect";
+import * as Layer from "effect/Layer";
+import { RpcTest } from "effect/rpc";
+import * as Schema from "effect/Schema";
+import * as SqlClient from "effect/sql/SqlClient";
+import { DespatchHandlers } from "../src/despatch/handlers.ts";
+import { OutworkHandlers } from "../src/outwork/handlers.ts";
+import { ProductionHandlers } from "../src/production/handlers.ts";
+import { ProductionReportHandlers } from "../src/production/reportHandlers.ts";
+import { PurchasingHandlers } from "../src/purchasing/handlers.ts";
+import { Sequences, StockLedger } from "../src/shared/index.ts";
+import { asRoles, fixtures, testLayer, zz } from "./support.ts";
+
+/**
+ * Outwork (go-live questionnaire P9): a route step, or a whole order line, done by a supplier
+ * on a purchase order. Crew labour (P10): hand work booked by crew size, costed at the
+ * standard rate.
+ */
+
+const day = (s: string) => s as IsoDate;
+const decodeIds = Schema.decodeUnknownEffect(Schema.Array(Schema.Struct({ id: Schema.Int })));
+const decodeLines = Schema.decodeUnknownEffect(
+  Schema.Array(Schema.Struct({ status: Schema.String })),
+);
+const decodePallets = Schema.decodeUnknownEffect(
+  Schema.Array(Schema.Struct({ quantity: Schema.Number, woNo: Schema.NullOr(Schema.Int) })),
+);
+
+/** A 1000-off job over two machines (m1, then m2), from an order line unless `order: false`. */
+const newJob = (options: { job?: boolean } = {}) =>
+  Effect.gen(function* () {
+    const sql = yield* SqlClient.SqlClient;
+    const production = yield* RpcTest.makeClient(ProductionRpcs);
+    const purchasing = yield* RpcTest.makeClient(PurchasingRpcs);
+    const outwork = yield* RpcTest.makeClient(OutworkRpcs);
+    const customerCode = yield* fixtures.customer();
+    const supplierCode = yield* fixtures.supplier();
+    const m1 = yield* fixtures.machine();
+    const m2 = yield* fixtures.machine();
+    const spec = yield* fixtures.spec(customerCode, { machines: [m1, m2] });
+    const partId = yield* fixtures.finishedPart(spec.specVersionId, customerCode);
+    const operatorCode = yield* fixtures.referenceCode("operator", "ZZOP1");
+    const orderNo = yield* (yield* Sequences).next("sales_order");
+    yield* sql`
+      INSERT INTO sales_orders (order_no, customer_code, customer_po)
+      VALUES (${orderNo}, ${customerCode}, 'PO-ZZ1')
+    `;
+    const [line] = yield* sql`
+      INSERT INTO sales_order_lines (order_no, line_no, part_id, order_type, quantity, price,
+                                     price_unit_code, cost_price, due_on)
+      VALUES (${orderNo}, 1, ${partId}, 'sales_and_works', 1000, 1.5, 'EAC', 0.5, '2033-03-31')
+      RETURNING id
+    `.pipe(Effect.flatMap(decodeIds));
+    const woNo = orderNo * 100 + 1;
+    if (options.job !== false) {
+      yield* sql`
+        INSERT INTO works_orders (wo_no, sales_order_line_id, part_id, quantity, due_on)
+        VALUES (${woNo}, ${line!.id}, ${partId}, 1000, '2033-03-31')
+      `;
+      yield* sql`
+        INSERT INTO job_operations (wo_no, seq, machine_code, planned_qty, setup_minutes,
+                                    run_speed, operators)
+        VALUES (${woNo}, 20, ${m1}, 1000, 30, 1000, 2), (${woNo}, 30, ${m2}, 1000, 30, 1000, 2)
+      `;
+    }
+    const job = production.getWorksOrder({ woNo });
+    const opId = (code: string) =>
+      job.pipe(Effect.map((j) => j.operations.find((o) => o.machineCode === code)!.id));
+    const lineStatus = sql`SELECT status FROM sales_order_lines WHERE id = ${line!.id}`.pipe(
+      Effect.flatMap(decodeLines),
+      Effect.map((rows) => rows[0]!.status),
+    );
+    return {
+      sql,
+      production,
+      purchasing,
+      outwork,
+      customerCode,
+      supplierCode,
+      m1,
+      m2,
+      partId,
+      orderNo,
+      woNo,
+      lineId: line!.id,
+      lineStatus,
+      operatorCode,
+      job,
+      opId,
+    };
+  }).pipe(Effect.orDie);
+
+layer(
+  testLayer(
+    Layer.mergeAll(
+      DespatchHandlers,
+      OutworkHandlers,
+      ProductionHandlers,
+      ProductionReportHandlers,
+      PurchasingHandlers,
+    ),
+  ),
+)("outwork", (it) => {
+  it.effect("an edited outwork line still covers its step, and is costed in local currency", () =>
+    Effect.gen(function* () {
+      const t = yield* newJob();
+      yield* t.sql`UPDATE suppliers SET currency_code = 'USD' WHERE code = ${t.supplierCode}`;
+      const step = yield* t.opId(t.m1);
+      const po = yield* t.outwork.raiseOutworkOrder({
+        operationId: step,
+        outsideProcessCode: "PRINT",
+        supplierCode: t.supplierCode,
+        quantity: 1000,
+        price: 0.2,
+        dueOn: day("2033-03-10"),
+      });
+      const id = po.lines[0]!.id;
+      yield* t.purchasing.updatePurchaseOrder({ poNo: po.poNo, exchangeRate: 1.5 });
+
+      // Two lots at 100 for the lot of them, instead of a thousand pieces.
+      yield* t.purchasing.updatePurchaseOrderLine({
+        id,
+        quantity: 2,
+        unitCode: "LOT",
+        price: 100,
+      });
+      yield* t.purchasing.receiveGoods({
+        poNo: po.poNo,
+        lines: [{ poLineId: id, quantity: 1 }],
+      });
+      const half = yield* t.job;
+      expect(half.operations[0]).toMatchObject({ bookedQty: 500, completedAt: null });
+      expect(half.costs).toMatchObject({ outwork: 75 });
+      const fixed = yield* t.purchasing
+        .updatePurchaseOrderLine({ id, unitCode: "EAC" })
+        .pipe(Effect.flip);
+      expect(fixed._tag).toBe("ValidationFailed");
+
+      yield* t.purchasing.receiveGoods({
+        poNo: po.poNo,
+        lines: [{ poLineId: id, quantity: 1 }],
+      });
+      const back = yield* t.job;
+      expect(back.operations[0]!.bookedQty).toBe(1000);
+      expect(back.operations[0]!.completedAt).not.toBeNull();
+      expect(back.costs).toMatchObject({ outwork: 150 });
+    }),
+  );
+
+  it.effect("raises a PO for one step, sends it out and completes the step when it is back", () =>
+    Effect.gen(function* () {
+      const t = yield* newJob();
+      const step = yield* t.opId(t.m1);
+      yield* t.production.planOperation({ operationId: step, plannedOn: day("2033-03-02") });
+
+      // Nothing says what the supplier is to do.
+      const noProcess = yield* t.outwork
+        .raiseOutworkOrder({
+          operationId: step,
+          supplierCode: t.supplierCode,
+          quantity: 500,
+          price: 0.2,
+          dueOn: day("2033-03-10"),
+        })
+        .pipe(Effect.flip);
+      expect(noProcess._tag).toBe("ValidationFailed");
+
+      // 500 sheets, two boxes a sheet.
+      const po = yield* t.outwork.raiseOutworkOrder({
+        operationId: step,
+        outsideProcessCode: "PRINT",
+        supplierCode: t.supplierCode,
+        quantity: 500,
+        price: 0.2,
+        dueOn: day("2033-03-10"),
+      });
+      expect(po).toMatchObject({ type: "sundry", category: "out_work" });
+      expect(po.poNo).toBeGreaterThanOrEqual(50000);
+      expect(po.poNo).toBeLessThan(70000);
+      const poLine = po.lines[0]!;
+      expect(poLine).toMatchObject({
+        worksOrderNo: t.woNo,
+        jobOperationId: step,
+        jobOperationSeq: 20,
+        sentQty: 0,
+      });
+      expect(poLine.description).toMatch(/^Print/i);
+
+      // The step is off the plan and says where it is; the next step waits for it.
+      const out = yield* t.job;
+      expect(out.operations[0]).toMatchObject({
+        outsideProcessCode: "PRINT",
+        plannedOn: null,
+        estimatedHours: 0,
+      });
+      expect(out.nextMachineCode).toBe("outwork");
+      const unplanned = yield* t.production.unplannedOperations();
+      const mine = unplanned.filter((o) => o.woNo === t.woNo);
+      expect(mine.map((o) => [o.machineCode, o.previousMachineCode, o.previousPlannedOn])).toEqual([
+        [t.m2, "outwork", "2033-03-10"],
+      ]);
+      for (const refused of [
+        t.production.planOperation({ operationId: step, plannedOn: day("2033-03-02") }),
+        t.production.bookProduction({
+          operationId: step,
+          goodQty: 10,
+          operatorCode: t.operatorCode,
+        }),
+        t.production.updateJobOperation({ operationId: step, outsideProcessCode: null }),
+        t.production.deleteJobOperation({ operationId: step }),
+        t.production.cancelWorksOrder({ woNo: t.woNo }),
+        t.outwork.raiseOutworkOrder({
+          operationId: step,
+          supplierCode: t.supplierCode,
+          quantity: 500,
+          price: 0.2,
+          dueOn: day("2033-03-10"),
+        }),
+      ]) {
+        expect(
+          (yield* Effect.flip(refused as Effect.Effect<unknown, unknown>)) as object,
+        ).toMatchObject({ _tag: "InvalidState" });
+      }
+
+      // Sent out in two lots, one corrected; a retry records nothing twice.
+      const key = `send-${zz()}`;
+      const first = yield* t.outwork.recordOutworkSend({
+        poLineId: poLine.id,
+        quantity: 300,
+        sentOn: day("2033-03-03"),
+        idempotencyKey: key,
+      });
+      const again = yield* t.outwork.recordOutworkSend({
+        poLineId: poLine.id,
+        quantity: 300,
+        idempotencyKey: key,
+      });
+      expect(again.id).toBe(first.id);
+      yield* t.outwork.recordOutworkSend({ poLineId: poLine.id, quantity: 210 });
+      yield* t.outwork.recordOutworkSend({ poLineId: poLine.id, quantity: -10 });
+      const tooMany = yield* t.outwork
+        .recordOutworkSend({ poLineId: poLine.id, quantity: -501 })
+        .pipe(Effect.flip);
+      expect(tooMany._tag).toBe("ValidationFailed");
+      const [item] = yield* t.outwork.listOutwork({ woNo: t.woNo });
+      expect(item).toMatchObject({
+        kind: "step",
+        status: "out",
+        process: expect.stringMatching(/print/i),
+        quantity: 500,
+        sentQty: 500,
+        dueBackOn: "2033-03-10",
+        orderNo: t.orderNo,
+      });
+      expect(item!.sends.map((s) => s.quantity)).toEqual([300, 210, -10]);
+      expect((yield* t.job).status).toBe("in_progress");
+
+      // Back in two deliveries; the second brings 10 damaged sheets.
+      yield* t.purchasing.receiveGoods({
+        poNo: po.poNo,
+        lines: [{ poLineId: poLine.id, quantity: 200 }],
+      });
+      const partBack = yield* t.job;
+      expect(partBack.operations[0]).toMatchObject({ bookedQty: 400, completedAt: null });
+      expect((yield* t.outwork.listOutwork({ woNo: t.woNo }))[0]!.status).toBe("part_back");
+      yield* t.purchasing.receiveGoods({
+        poNo: po.poNo,
+        lines: [{ poLineId: poLine.id, quantity: 300, damagedQty: 10, damageNote: "Wet" }],
+      });
+      const back = yield* t.job;
+      expect(back.operations[0]).toMatchObject({ bookedQty: 980, scrappedQty: 20 });
+      expect(back.operations[0]!.completedAt).not.toBeNull();
+      // Not the last step, so the job goes on, carrying what the outwork cost.
+      expect(back.status).toBe("in_progress");
+      expect(back.nextMachineCode).toBe(t.m2);
+      expect(back.costs).toEqual({ material: 0, labour: 0, outwork: 100 });
+      expect(back.bookings).toEqual([]);
+      expect(yield* t.outwork.listOutwork({ woNo: t.woNo, openOnly: true })).toEqual([]);
+
+      const hidden = yield* t.production
+        .getWorksOrder({ woNo: t.woNo })
+        .pipe(asRoles(["production"]));
+      expect(hidden.costs).toBeNull();
+      const refusedRole = yield* t.outwork
+        .raiseOutworkOrder({
+          operationId: step,
+          supplierCode: t.supplierCode,
+          quantity: 1,
+          price: 1,
+          dueOn: day("2033-03-10"),
+        })
+        .pipe(asRoles(["shopfloor"]), Effect.flip);
+      expect(refusedRole).toMatchObject({ _tag: "Forbidden", permission: "purchasing.edit" });
+    }),
+  );
+
+  it.effect("lists a step waiting for a PO, and completes the job when the last step is back", () =>
+    Effect.gen(function* () {
+      const t = yield* newJob();
+      const step = yield* t.opId(t.m2);
+      yield* t.production.updateJobOperation({ operationId: step, outsideProcessCode: "GLUE" });
+      expect(
+        (yield* t.outwork.listOutwork({ orderNo: t.orderNo })).map((i) => [i.status, i.seq]),
+      ).toEqual([["to_order", 30]]);
+
+      // Priced as one lot: the line of 1 covers all 1000.
+      const raise = {
+        operationId: step,
+        supplierCode: t.supplierCode,
+        quantity: 1,
+        unitCode: "LOT",
+        price: 250,
+        dueOn: day("2033-03-20"),
+      };
+      const cancelled = yield* t.outwork.raiseOutworkOrder(raise);
+      yield* t.purchasing.cancelPurchaseOrderLine({ id: cancelled.lines[0]!.id });
+      expect((yield* t.outwork.listOutwork({ woNo: t.woNo }))[0]!.status).toBe("to_order");
+
+      const po = yield* t.outwork.raiseOutworkOrder(raise);
+      yield* t.production.bookProduction({
+        operationId: yield* t.opId(t.m1),
+        goodQty: 1000,
+        runHours: 1,
+        operatorCode: t.operatorCode,
+      });
+      yield* t.purchasing.receiveGoods({
+        poNo: po.poNo,
+        lines: [{ poLineId: po.lines[0]!.id, quantity: 1 }],
+      });
+      const done = yield* t.job;
+      expect(done.operations[1]).toMatchObject({ bookedQty: 1000 });
+      expect(done.status).toBe("complete");
+      // An hour's running for a crew of 2 at 80, and the lot.
+      expect(done.costs).toEqual({ material: 0, labour: 160, outwork: 250 });
+    }),
+  );
+
+  it.effect("buys an order line whole, off the plan, and into stock for it", () =>
+    Effect.gen(function* () {
+      const t = yield* newJob();
+      const step = yield* t.opId(t.m1);
+      yield* t.production.planOperation({ operationId: step, plannedOn: day("2033-03-02") });
+      const po = yield* t.outwork.raiseLineOrder({
+        salesOrderLineId: t.lineId,
+        supplierCode: t.supplierCode,
+        quantity: 1000,
+        price: 0.9,
+        dueOn: day("2033-03-15"),
+      });
+      expect(po.type).toBe("back_to_back");
+      expect(po.poNo).toBeGreaterThanOrEqual(40000);
+      expect(po.poNo).toBeLessThan(50000);
+      expect(po.lines[0]).toMatchObject({
+        partId: t.partId,
+        salesOrderLineId: t.lineId,
+        worksOrderNo: t.woNo,
+      });
+
+      const twice = yield* t.outwork
+        .raiseLineOrder({
+          salesOrderLineId: t.lineId,
+          supplierCode: t.supplierCode,
+          quantity: 1000,
+          price: 0.9,
+          dueOn: day("2033-03-15"),
+        })
+        .pipe(Effect.flip);
+      expect(twice._tag).toBe("InvalidState");
+      expect((yield* t.production.unplannedOperations()).filter((o) => o.woNo === t.woNo)).toEqual(
+        [],
+      );
+      const schedule = yield* t.production.machineSchedule({
+        machineCode: t.m1,
+        from: day("2033-03-01"),
+        to: day("2033-03-07"),
+      });
+      expect(JSON.stringify(schedule)).not.toContain(String(t.woNo));
+      const booking = yield* t.production
+        .bookProduction({ operationId: step, goodQty: 5, operatorCode: t.operatorCode })
+        .pipe(Effect.flip);
+      expect(booking._tag).toBe("InvalidState");
+      const [item] = yield* t.outwork.listOutwork({ orderNo: t.orderNo, openOnly: true });
+      expect(item).toMatchObject({
+        kind: "whole_item",
+        status: "ordered",
+        poNo: po.poNo,
+        dueBackOn: "2033-03-15",
+        operationId: null,
+      });
+
+      yield* t.purchasing.receiveGoods({
+        poNo: po.poNo,
+        lines: [{ poLineId: po.lines[0]!.id, quantity: 1000 }],
+      });
+      const pallets = yield* t.sql`
+        SELECT quantity::float8 AS quantity, works_order_no AS "woNo" FROM pallets
+        WHERE part_id = ${t.partId}
+      `.pipe(Effect.flatMap(decodePallets));
+      expect(pallets).toEqual([{ quantity: 1000, woNo: t.woNo }]);
+      const done = yield* t.job;
+      expect(done.status).toBe("complete");
+      expect(done.costs?.outwork).toBe(900);
+      expect(yield* t.lineStatus).toBe("open");
+    }),
+  );
+
+  it.effect("buys a line with no job, and refuses one whose job has started", () =>
+    Effect.gen(function* () {
+      const bought = yield* newJob({ job: false });
+      const po = yield* bought.outwork.raiseLineOrder({
+        salesOrderLineId: bought.lineId,
+        supplierCode: bought.supplierCode,
+        quantity: 1000,
+        price: 0.9,
+        dueOn: day("2033-03-15"),
+      });
+      expect(po.lines[0]).toMatchObject({ worksOrderNo: null, salesOrderLineId: bought.lineId });
+
+      const started = yield* newJob();
+      yield* started.production.bookProduction({
+        operationId: yield* started.opId(started.m1),
+        goodQty: 10,
+        operatorCode: started.operatorCode,
+      });
+      const refused = yield* started.outwork
+        .raiseLineOrder({
+          salesOrderLineId: started.lineId,
+          supplierCode: started.supplierCode,
+          quantity: 1000,
+          price: 0.9,
+          dueOn: day("2033-03-15"),
+        })
+        .pipe(Effect.flip);
+      expect(refused).toMatchObject({ _tag: "InvalidState", entity: "SalesOrderLine" });
+    }),
+  );
+
+  it.effect("carries an outside step from the spec, and suggests days around it", () =>
+    Effect.gen(function* () {
+      const t = yield* newJob({ job: false });
+      yield* t.sql`
+        UPDATE spec_route_ops SET outside_process_code = 'PRINT'
+        WHERE machine_code = ${t.m1}
+      `;
+      const job = yield* t.production.createStockWorksOrder({
+        partId: t.partId,
+        quantity: 1000,
+        dueOn: day("2033-03-31"),
+      });
+      expect(job.operations.map((o) => o.outsideProcessCode)).toEqual(["PRINT", null]);
+      const po = yield* t.outwork.raiseOutworkOrder({
+        operationId: job.operations[0]!.id,
+        supplierCode: t.supplierCode,
+        quantity: 1000,
+        price: 0.1,
+        dueOn: day("2033-04-05"),
+      });
+      // Due back after the job is due, so what follows can only be suggested after that.
+      const suggested = yield* t.production.planSuggestions({ woNo: job.woNo });
+      expect(suggested.map((s) => s.machineCode)).toEqual([t.m2]);
+      expect(suggested[0]!.suggestedOn >= po.lines[0]!.dueOn!).toBe(true);
+      const sheet = yield* t.production.getJobSheet({ woNo: job.woNo });
+      expect(sheet.operations[0]!.outsideProcess).toMatch(/print/i);
+    }),
+  );
+
+  it.effect("ships goods bought for a line before other free stock of the part", () =>
+    Effect.gen(function* () {
+      const t = yield* newJob({ job: false });
+      const despatches = yield* RpcTest.makeClient(DespatchRpcs);
+      const older = yield* (yield* StockLedger).receive({
+        type: "adjustment",
+        partId: t.partId,
+        quantity: 1000,
+        unitCost: 0.5,
+        reference: "test stock",
+      });
+      const po = yield* t.outwork.raiseLineOrder({
+        salesOrderLineId: t.lineId,
+        supplierCode: t.supplierCode,
+        quantity: 1000,
+        price: 0.9,
+        dueOn: day("2033-03-15"),
+      });
+      yield* t.purchasing.receiveGoods({
+        poNo: po.poNo,
+        lines: [{ poLineId: po.lines[0]!.id, quantity: 1000 }],
+      });
+      yield* despatches.createDespatch({
+        customerCode: t.customerCode,
+        lines: [{ salesOrderLineId: t.lineId, quantity: 1000 }],
+      });
+      const left = yield* t.sql`
+        SELECT id FROM pallets WHERE part_id = ${t.partId} AND quantity > 0
+      `.pipe(Effect.flatMap(decodeIds));
+      expect(left).toEqual([{ id: older }]);
+    }),
+  );
+
+  it.effect("books hand work by crew, costs it at the standard rate and reports it so", () =>
+    Effect.gen(function* () {
+      const t = yield* newJob();
+      const reports = yield* RpcTest.makeClient(ProductionReportRpcs);
+      yield* t.sql`UPDATE machines SET capabilities = '{assembler}' WHERE code = ${t.m2}`;
+      const hand = yield* t.opId(t.m2);
+      const machine = yield* t.opId(t.m1);
+      const { operatorCode } = t;
+      expect((yield* t.job).operations.map((o) => o.handWork)).toEqual([false, true]);
+
+      for (const bad of [
+        { operationId: machine, goodQty: 10, crewSize: 3, operatorCode },
+        { operationId: hand, goodQty: 10, crewSize: 3, runHours: 1, operatorCode },
+      ]) {
+        expect((yield* t.production.bookProduction(bad).pipe(Effect.flip))._tag).toBe(
+          "ValidationFailed",
+        );
+      }
+
+      // A fresh year, so the reports see only this test's bookings.
+      const year = 2200 + Math.floor(Math.random() * 7000);
+      const bookedAt = new Date(`${year}-03-12T18:00:00Z`);
+      yield* t.production.bookProduction({
+        operationId: machine,
+        goodQty: 500,
+        setupHours: 0.5,
+        runHours: 0.5,
+        operatorCode,
+        bookedAt,
+      });
+      // 500 at 1000 an hour is half an hour for each of 5 people.
+      const crew = yield* t.production.bookProduction({
+        operationId: hand,
+        goodQty: 500,
+        crewSize: 5,
+        operatorCode,
+        bookedAt,
+      });
+      expect(crew).toMatchObject({ crewSize: 5, operatorCode, stdLabourHours: 2.5, runHours: 0 });
+      const correction = yield* t.production.correctBooking({ bookingId: crew.id, goodQty: -100 });
+      expect(correction).toMatchObject({ crewSize: 5, stdLabourHours: -0.5 });
+      const job = yield* t.job;
+      // Machine: 0.5 set-up + 0.5 x 2 running; crew: 2 hours; all at 80.
+      expect(job.costs?.labour).toBe(280);
+
+      const range = { from: day(`${year}-03-01`), to: day(`${year}-03-31`) };
+      const lines = yield* reports.productionReport({ ...range, machineCode: t.m2 });
+      expect(lines.map((l) => [l.crewSize, l.goodQty, l.runHours])).toEqual([[5, 400, 0]]);
+
+      // No hours to measure, so the crew earns none in efficiency...
+      const crewOnly = yield* reports.productionEfficiency({ ...range, machineCode: t.m2 });
+      expect(crewOnly).toEqual({ lines: [], machines: [] });
+      const machineOnly = yield* reports.productionEfficiency({ ...range, machineCode: t.m1 });
+      expect(machineOnly.lines.map((l) => [l.stdSetupHours, l.stdRunHours])).toEqual([[0.5, 0.5]]);
+
+      // ...and valuation counts the crew of 5, not the operation's 2, with no set-up.
+      const value = yield* reports.productionValuation({ ...range, machineCode: t.m2 });
+      expect(value.map((v) => [v.stdMachineHours, v.stdLabourHours, v.labourValue])).toEqual([
+        [0.4, 2, 160],
+      ]);
+    }),
+  );
+});

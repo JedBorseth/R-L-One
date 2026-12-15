@@ -47,6 +47,8 @@ import { LineDetailsDialog } from "@/components/orders/line-details-dialog";
 import { OrderStatusBadge, orderTypeLabel, ShippedBar } from "@/components/orders/order-status";
 import { LinePriceNotes } from "@/components/orders/price-notes";
 import { RollBackDialog } from "@/components/orders/roll-back-dialog";
+import { OutworkPanel } from "@/components/outwork/outwork-panel";
+import { RaiseOutworkDialog } from "@/components/outwork/raise-outwork-dialog";
 import { StatusLinksPanel } from "@/components/status-links/status-links-panel";
 import { Button } from "@/components/ui/button";
 import {
@@ -277,11 +279,17 @@ function OrderDetail({ order }: { readonly order: SalesOrder }) {
         lines={order.lines}
         prices={prices}
         actions={
-          (canCall("cancelOrderLine") || canCall("amendOrderLine")) && order.status !== "cancelled"
+          (canCall("cancelOrderLine") || canCall("amendOrderLine") || canCall("raiseLineOrder")) &&
+          order.status !== "cancelled"
         }
       />
       {order.amendments.length > 0 && <AmendmentsPanel amendments={order.amendments} />}
       <OrderKits orderNo={order.orderNo} />
+      <OutworkPanel
+        filter={{ orderNo: order.orderNo }}
+        description="Items, or steps of their jobs, that suppliers do for this order"
+        showJob
+      />
 
       <CallOffsPanel order={order} />
 
@@ -614,6 +622,8 @@ function LineActions({ line }: { readonly line: SalesOrderLine }) {
   const canAmend = line.status === "open" && canCall("amendOrderLine");
   const [describing, setDescribing] = useState(false);
   const mayDescribe = canCall("updateOrderLine");
+  const [buying, setBuying] = useState(false);
+  const canBuy = canCall("raiseLineOrder") && line.status === "open" && line.outstandingQty > 0;
   return (
     <>
       <DropdownMenu>
@@ -651,6 +661,12 @@ function LineActions({ line }: { readonly line: SalesOrderLine }) {
               Edit PO, reference or description…
             </DropdownMenuItem>
           )}
+          {canBuy && (
+            <DropdownMenuItem onSelect={() => setBuying(true)}>
+              <TruckIcon />
+              Buy from a supplier…
+            </DropdownMenuItem>
+          )}
           {canRollBack && (
             <DropdownMenuItem onSelect={() => setRollingBack(true)}>
               <Undo2Icon />
@@ -675,6 +691,24 @@ function LineActions({ line }: { readonly line: SalesOrderLine }) {
       </DropdownMenu>
       {mayCancel && canCancel && (
         <CancelLineDialog line={line} open={confirming} onOpenChange={setConfirming} />
+      )}
+      {canBuy && (
+        <RaiseOutworkDialog
+          target={
+            buying
+              ? {
+                  kind: "line",
+                  salesOrderLineId: line.id,
+                  orderNo: line.orderNo,
+                  lineNo: line.lineNo,
+                  quantity: line.outstandingQty,
+                  itemText: line.description || line.partNo,
+                  hasJob: line.worksOrderNo !== null,
+                }
+              : null
+          }
+          onClose={() => setBuying(false)}
+        />
       )}
       {canAmend && <AmendLineDialog line={line} open={amending} onOpenChange={setAmending} />}
       {mayDescribe && line.status === "open" && (

@@ -21,7 +21,17 @@ export const machineCapabilities = [
   "printer",
   "case_maker",
   "assembler",
+  "stripper",
+  "hand_work",
 ] as const;
+
+/** Work done by hand, by a crew: an operation on such a work centre is booked by crew. */
+export const handWorkCapabilities = ["assembler", "stripper", "hand_work"] as const;
+
+/** Whether a work centre does nothing but hand work (go-live questionnaire P10). */
+export const isHandWork = (capabilities: ReadonlyArray<string>) =>
+  capabilities.length > 0 &&
+  capabilities.every((c) => (handWorkCapabilities as ReadonlyArray<string>).includes(c));
 
 /** How far an order line has got, as the customer status page says it. */
 export const orderProgresses = ["in_production", "ready", "part_shipped", "shipped"] as const;

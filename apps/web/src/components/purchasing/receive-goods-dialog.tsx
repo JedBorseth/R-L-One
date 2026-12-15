@@ -39,7 +39,8 @@ import {
 import { Input } from "@/components/ui/input";
 import { formatNumber, todayIso } from "@/lib/format";
 import { cn } from "@/lib/utils";
-import { purchasingKey, receiveGoodsAtom } from "@/rpc/purchasing";
+import { outworkKeys } from "@/rpc/outwork";
+import { receiveGoodsAtom } from "@/rpc/purchasing";
 
 /**
  * Goods in against one purchase order: how much of each open line arrived, and whether to
@@ -290,7 +291,8 @@ function ReceiveGoodsBody({
             ? { supplierAdviceNo: value.supplierAdviceNo.trim() }
             : {}),
         },
-        reactivityKeys: [purchasingKey],
+        // Work back from a supplier books its job's step.
+        reactivityKeys: outworkKeys,
       });
       if (Exit.isSuccess(exit)) {
         toast.success(`Goods received · GRN ${exit.value.grnNo}`, {
