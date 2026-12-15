@@ -48,8 +48,9 @@ It stops unless it finds exactly one project, one branch and one database. It ma
 connection string before running the seed with `DATABASE_URL`. Production cannot be seeded:
 there is no stage input, and the script refuses any project but `rl-one-staging`.
 
-The seed makes several thousand queries, so from GitHub Actions it takes much longer than the
-minute or so it takes locally.
+The seed makes tens of thousands of small queries, each a round trip from GitHub Actions to
+Neon, so it takes about 50 minutes there against a minute or so locally (the first full run
+took 50 min 22 s). The job's limit is 120 minutes.
 
 ## Credentials and state
 
