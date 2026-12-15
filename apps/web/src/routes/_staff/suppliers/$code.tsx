@@ -16,6 +16,7 @@ import {
   MapPinIcon,
   PencilIcon,
   PhoneIcon,
+  PrinterIcon,
   SmartphoneIcon,
   UserRoundSearchIcon,
   UsersIcon,
@@ -26,6 +27,15 @@ import { DataTable, DataTablePagination, useDataTable } from "@/components/data-
 import { errorTag } from "@/components/purchasing/po-meta";
 import { buildPoRows, poColumns } from "@/components/purchasing/po-table";
 import { BoardPrices } from "@/components/suppliers/board-prices";
+import {
+  AddSupplierAddressDialog,
+  SupplierAddressActions,
+} from "@/components/suppliers/supplier-addresses";
+import {
+  AddSupplierContactDialog,
+  contactName,
+  SupplierContactActions,
+} from "@/components/suppliers/supplier-contacts";
 import { EditSupplierSheet } from "@/components/suppliers/supplier-form";
 import { SupplierMark } from "@/components/suppliers/supplier-mark";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
@@ -190,10 +200,10 @@ function SupplierView({ supplier }: { readonly supplier: Supplier }) {
               <OrdersPanel orders={orders} lines={lines} />
             </TabsContent>
             <TabsContent value="contacts">
-              <ContactsPanel result={contacts} />
+              <ContactsPanel supplier={supplier} result={contacts} />
             </TabsContent>
             <TabsContent value="addresses">
-              <AddressesPanel result={addresses} />
+              <AddressesPanel supplier={supplier} result={addresses} />
             </TabsContent>
             {showPrices && (
               <TabsContent value="prices">
@@ -362,9 +372,31 @@ function OrdersTable({
   );
 }
 
-function ContactsPanel({ result }: { readonly result: Loaded<ReadonlyArray<SupplierContact>> }) {
+function ContactsPanel({
+  supplier,
+  result,
+}: {
+  readonly supplier: Supplier;
+  readonly result: Loaded<ReadonlyArray<SupplierContact>>;
+}) {
+  const { canCall } = useAccess();
+  const canEdit = canCall("updateSupplierContact");
+  const count = AsyncResult.isSuccess(result) ? result.value.length : undefined;
   return (
-    <Panel contentClassName="p-0">
+    <Panel
+      title="Contacts"
+      action={
+        count !== undefined &&
+        canCall("createSupplierContact") && (
+          <AddSupplierContactDialog
+            supplierCode={supplier.code}
+            supplierName={supplier.name}
+            firstContact={count === 0}
+          />
+        )
+      }
+      contentClassName="p-0"
+    >
       {AsyncResult.builder(result)
         .onInitial(() => (
           <div className="space-y-3 p-5">
@@ -383,7 +415,7 @@ function ContactsPanel({ result }: { readonly result: Loaded<ReadonlyArray<Suppl
           ) : (
             <ul className="divide-border/70 divide-y">
               {contacts.map((c) => {
-                const name = [c.salutation, c.forename, c.surname].filter(Boolean).join(" ");
+                const name = contactName(c);
                 return (
                   <li
                     key={c.id}
@@ -395,7 +427,11 @@ function ContactsPanel({ result }: { readonly result: Loaded<ReadonlyArray<Suppl
                       </AvatarFallback>
                     </Avatar>
                     <div className="min-w-40 flex-1">
-                      <div className="text-sm font-medium">{name}</div>
+                      <div className="flex items-center gap-2 text-sm font-medium">
+                        {name}
+                        {c.isMain && <StatusBadge tone="info">Main</StatusBadge>}
+                        {c.contactCode && <Code>{c.contactCode}</Code>}
+                      </div>
                       <div className="text-muted-foreground text-xs">{c.jobTitle || "—"}</div>
                     </div>
                     <div className="text-muted-foreground flex flex-wrap items-center gap-x-4 gap-y-1 text-sm">
@@ -409,12 +445,19 @@ function ContactsPanel({ result }: { readonly result: Loaded<ReadonlyArray<Suppl
                           {c.mobile}
                         </ContactLink>
                       )}
+                      {c.fax && (
+                        <span className="inline-flex items-center gap-1.5 [&_svg]:size-3.5">
+                          <PrinterIcon />
+                          <span className="tabular">{c.fax}</span>
+                        </span>
+                      )}
                       {c.email && (
                         <ContactLink href={`mailto:${c.email}`} icon={<MailIcon />}>
                           {c.email}
                         </ContactLink>
                       )}
                     </div>
+                    {canEdit && <SupplierContactActions contact={c} />}
                   </li>
                 );
               })}
@@ -446,7 +489,33 @@ function ContactLink({
   );
 }
 
-function AddressesPanel({ result }: { readonly result: Loaded<ReadonlyArray<SupplierAddress>> }) {
+function AddressesPanel({
+  supplier,
+  result,
+}: {
+  readonly supplier: Supplier;
+  readonly result: Loaded<ReadonlyArray<SupplierAddress>>;
+}) {
+  const { canCall } = useAccess();
+  return (
+    <div className="flex flex-col gap-4">
+      {canCall("createSupplierAddress") && (
+        <div className="flex justify-end">
+          <AddSupplierAddressDialog supplierCode={supplier.code} supplierName={supplier.name} />
+        </div>
+      )}
+      <AddressCards result={result} canEdit={canCall("updateSupplierAddress")} />
+    </div>
+  );
+}
+
+function AddressCards({
+  result,
+  canEdit,
+}: {
+  readonly result: Loaded<ReadonlyArray<SupplierAddress>>;
+  readonly canEdit: boolean;
+}) {
   return AsyncResult.builder(result)
     .onInitial(() => (
       <div className="grid gap-4 sm:grid-cols-2">
@@ -482,7 +551,10 @@ function AddressesPanel({ result }: { readonly result: Loaded<ReadonlyArray<Supp
                   </span>
                   <span className="truncate text-sm font-semibold">{a.name || "Unnamed"}</span>
                 </div>
-                {!a.active && <StatusBadge tone="neutral">Inactive</StatusBadge>}
+                <div className="flex shrink-0 items-center gap-1">
+                  {!a.active && <StatusBadge tone="neutral">Inactive</StatusBadge>}
+                  {canEdit && <SupplierAddressActions address={a} />}
+                </div>
               </div>
               <address className="text-muted-foreground mt-3 text-sm leading-relaxed not-italic">
                 {[...a.addressLines, ...formatPlace(a)].map((line, i) => (
@@ -530,6 +602,14 @@ function DetailsPanel({ supplier }: { readonly supplier: Supplier }) {
         <Detail label="Tax code">
           {supplier.taxCode ? <Code>{supplier.taxCode}</Code> : null}
         </Detail>
+        <Detail label="Buyer">
+          {supplier.buyerCode ? <Code>{supplier.buyerCode}</Code> : null}
+        </Detail>
+        <Detail label="Home or import">
+          {supplier.homeImport === "import" ? "Import" : "Home"}
+        </Detail>
+        <Detail label="Default nominal">{supplier.defaultNominal || null}</Detail>
+        <Detail label="Main contact">{supplier.mainContactName}</Detail>
         <Detail label="Board orders">
           {`${formatNumber(supplier.boardMinMsf)} MSF minimum${
             supplier.boardSmallOrderPremium === null

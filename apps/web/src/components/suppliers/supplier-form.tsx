@@ -30,6 +30,7 @@ import {
   SheetTitle,
 } from "@/components/ui/sheet";
 import {
+  buyersAtom,
   createSupplierAtom,
   currenciesAtom,
   suppliersKey,
@@ -66,6 +67,9 @@ const SupplierFormValues = Schema.Struct({
     Schema.check(Schema.isPattern(/\S/, { message: "Choose a currency" })),
   ),
   taxCode: Schema.String,
+  buyerCode: Schema.String,
+  homeImport: Schema.Literals(["home", "import"]),
+  defaultNominal: Schema.String,
   phone: Schema.String,
   email: optionalEmail,
   poEmail: optionalEmail,
@@ -95,6 +99,7 @@ type SupplierFormValues = typeof SupplierFormValues.Type;
 const validator = Schema.toStandardSchemaV1(SupplierFormValues);
 
 const NO_TAX = "__none__";
+const NO_BUYER = "__none__";
 
 const emptyValues: SupplierFormValues = {
   code: "",
@@ -103,6 +108,9 @@ const emptyValues: SupplierFormValues = {
   status: "active",
   currencyCode: "CAD",
   taxCode: NO_TAX,
+  buyerCode: NO_BUYER,
+  homeImport: "home",
+  defaultNominal: "",
   phone: "",
   email: "",
   poEmail: "",
@@ -123,6 +131,9 @@ const valuesOf = (s: Supplier): SupplierFormValues => ({
   status: s.inactive ? "inactive" : "active",
   currencyCode: s.currencyCode,
   taxCode: s.taxCode ?? NO_TAX,
+  buyerCode: s.buyerCode ?? NO_BUYER,
+  homeImport: s.homeImport,
+  defaultNominal: s.defaultNominal,
   phone: s.phone,
   email: s.email,
   poEmail: s.poEmail,
@@ -142,6 +153,9 @@ const fieldsOf = (v: SupplierFormValues) => ({
   inactive: v.status === "inactive",
   currencyCode: v.currencyCode,
   taxCode: v.taxCode === NO_TAX ? null : v.taxCode,
+  buyerCode: v.buyerCode === NO_BUYER ? null : v.buyerCode,
+  homeImport: v.homeImport,
+  defaultNominal: v.defaultNominal.trim(),
   phone: v.phone.trim(),
   email: v.email.trim(),
   poEmail: v.poEmail.trim(),
@@ -169,7 +183,7 @@ const failureMessage = (cause: Cause.Cause<unknown>, code: string) => {
       return `A supplier with code ${code} already exists. Pick another code.`;
     case "UnknownReference":
       return `${error.value ?? "That code"} isn't a valid ${
-        error.field === "taxCode" ? "tax code" : "currency"
+        error.field === "taxCode" ? "tax code" : error.field === "buyerCode" ? "buyer" : "currency"
       }.`;
     case "NotFound":
       return `Supplier ${code} no longer exists.`;
@@ -230,6 +244,7 @@ const SupplierFields = withForm({
   render: function SupplierFieldsRender({ form, mode }) {
     const currencies = codeOptions(useAtomValue(currenciesAtom));
     const taxCodes = codeOptions(useAtomValue(taxCodesAtom));
+    const buyers = codeOptions(useAtomValue(buyersAtom));
     const AppField = form.AppField;
 
     return (
@@ -368,7 +383,36 @@ const SupplierFields = withForm({
                   />
                 )}
               </AppField>
+              <AppField name="buyerCode">
+                {(f) => (
+                  <f.SelectField
+                    label="Buyer"
+                    description="Buyers are kept on Setup › Codes."
+                    options={[{ value: NO_BUYER, label: "None" }, ...buyers]}
+                  />
+                )}
+              </AppField>
+              <AppField name="homeImport">
+                {(f) => (
+                  <f.SelectField
+                    label="Home or import"
+                    options={[
+                      { value: "home", label: "Home" },
+                      { value: "import", label: "Import" },
+                    ]}
+                  />
+                )}
+              </AppField>
             </div>
+            <AppField name="defaultNominal">
+              {(f) => (
+                <f.TextField
+                  label="Default nominal code"
+                  autoComplete="off"
+                  description="The ledger account its purchases usually go to."
+                />
+              )}
+            </AppField>
             <AppField name="notes">{(f) => <f.TextareaField label="Notes" rows={3} />}</AppField>
           </>
         )}

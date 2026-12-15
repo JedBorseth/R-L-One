@@ -21,6 +21,7 @@ export const SupplierHandlers = SupplierRpcs.toLayer(
       listSupplierAddresses: (input) => repo.listAddresses(input),
       createSupplierAddress: (input) => repo.createAddress(input),
       updateSupplierAddress: (input) => repo.updateAddress(input),
+      deleteSupplierAddress: ({ id }) => repo.deleteAddress(id),
     };
   }),
 ).pipe(Layer.provide(SupplierRepo.layer));

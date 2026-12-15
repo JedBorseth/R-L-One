@@ -1022,6 +1022,25 @@ a matrix of groups and programs that admins maintain, and permissions in code ca
 at compile time. `packages/domain/src/Permissions.ts` (roles), `RpcPermissions.ts` (what each
 RPC needs), migration `20261221100000_staff_roles.sql`; [auth.md](auth.md) describes it.
 
+## Supplier buyers, nominal codes and order addresses
+
+**OrderlineBOX** gives a supplier a 2-character buyer code checked against its buyer table
+(`ValidateBuyer`), shows the default nominal code (`defnom`) read-only, and never deletes a
+supplier's numbered order address. The PO order book shows a buyer per line.
+
+**RL One** keeps buyers as a reference code list (`buyer`, on Setup › Codes), like reps and
+sales coordinators, and checks a supplier's buyer against the active codes; a buyer is not
+tied to a staff login. The buyer belongs to the supplier, not to each purchase order, so the
+PO order book shows and filters by the supplier's buyer. The default nominal code is free
+text that staff can edit, since the ledger lives in QuickBooks. An order address can be
+deleted while no purchase order uses it; one that is used can only be made inactive. A
+contact is marked main on the contact itself, and marking another clears the old one.
+
+Why: buyers who order but never sign in still need a code, and a separate buyers table would
+duplicate Setup › Codes. RL One has no chart of accounts to pick a nominal code from. An
+address added by mistake should not stay on the list forever, but one a PO names must stay
+so the PO still reads true. Migration `20261222000000_supplier_details.sql`.
+
 ## Looked at and kept
 
 - **Despatch note number = invoice number.** One number for both is unusual, but accounting

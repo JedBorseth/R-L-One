@@ -1,6 +1,8 @@
+import { useAtomValue } from "@effect/atom-react";
 import { type IsoDate, type PurchaseOrderBookLine, PurchaseOrderType } from "@rl-one/domain";
 import { purchaseOrderTypes } from "@rl-one/domain/literals";
 import { createFileRoute } from "@tanstack/react-router";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { type Column, DataTable } from "@/components/data-table";
 import {
   CheckboxFilter,
@@ -16,12 +18,14 @@ import { StatusBadge } from "@/components/status-badge";
 import { useAccess } from "@/lib/access";
 import { date, label, money, qty, text } from "@/lib/format";
 import { boolean, literal, searchParams, string } from "@/lib/search-params";
+import { buyersAtom } from "@/rpc/suppliers";
 import { RlOneClient } from "@/rpc-client";
 
 const LIMIT = 200;
 
 const poLinesSearch = searchParams({
   supplier: string,
+  buyer: string,
   type: literal(purchaseOrderTypes),
   /** Outstanding only is the default; `all: true` lifts it. */
   all: boolean,
@@ -53,6 +57,7 @@ const columns: ReadonlyArray<Column<PurchaseOrderBookLine>> = [
       </span>
     ),
   },
+  { header: "Buyer", cell: (l) => l.buyerCode ?? "—" },
   { header: "Type", cell: (l) => label(l.poType) },
   {
     header: "Part",
@@ -78,9 +83,17 @@ function PoLinesPage() {
   const setSearch = (patch: Partial<typeof search>) =>
     navigate({ search: (prev) => ({ ...prev, ...patch }), replace: true });
 
+  const buyers = useAtomValue(buyersAtom);
+  const buyerOptions = AsyncResult.isSuccess(buyers)
+    ? buyers.value.map(
+        (b) => [b.code, b.description ? `${b.code} · ${b.description}` : b.code] as const,
+      )
+    : [];
+
   const job = Number(search.job);
   const atom = RlOneClient.query("listPurchaseOrderLines", {
     ...(search.supplier ? { supplierCode: search.supplier } : {}),
+    ...(search.buyer ? { buyerCode: search.buyer } : {}),
     ...(search.type ? { type: search.type } : {}),
     ...(search.all ? {} : { outstandingOnly: true }),
     ...(search.dueFrom ? { dueFrom: search.dueFrom as IsoDate } : {}),
@@ -102,6 +115,12 @@ function PoLinesPage() {
               className="grid w-36 gap-1.5"
               value={search.supplier ?? ""}
               onChange={(v) => setSearch({ supplier: v.trim().toUpperCase() || undefined })}
+            />
+            <SelectFilter
+              label="Buyer"
+              value={search.buyer}
+              options={buyerOptions}
+              onChange={(buyer) => setSearch({ buyer })}
             />
             <SelectFilter
               label="Type"

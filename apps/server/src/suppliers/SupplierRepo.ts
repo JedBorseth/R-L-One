@@ -97,6 +97,8 @@ export class SupplierRepo extends Context.Service<
     readonly updateAddress: (
       input: UpdateSupplierAddressInput,
     ) => Effect.Effect<SupplierAddress, NotFound>;
+    /** Refused once a purchase order uses the address. */
+    readonly deleteAddress: (id: number) => Effect.Effect<void, NotFound | InvalidState>;
   }
 >()("rl-one/SupplierRepo") {
   static readonly layer = Layer.effect(
@@ -112,13 +114,19 @@ export class SupplierRepo extends Context.Service<
                is_outworker AS "isOutworker", board_min_msf::float8 AS "boardMinMsf",
                board_small_order_premium::float8 AS "boardSmallOrderPremium",
                board_tolerance_pct::float8 AS "boardTolerancePct",
+               buyer_code AS "buyerCode", home_import AS "homeImport",
+               default_nominal AS "defaultNominal",
+               (SELECT nullif(trim(concat_ws(' ', c.forename, c.surname)), '')
+                FROM supplier_contacts c
+                WHERE c.supplier_code = suppliers.code AND c.is_main) AS "mainContactName",
                notes, inactive, created_at AS "createdAt",
                updated_at AS "updatedAt"
         FROM suppliers
       `;
       const selectContact = sql`
         SELECT id, supplier_code AS "supplierCode", surname, forename, salutation,
-               job_title AS "jobTitle", phone, mobile, email, notes, created_at AS "createdAt"
+               job_title AS "jobTitle", phone, mobile, fax, email, contact_code AS "contactCode",
+               is_main AS "isMain", notes, created_at AS "createdAt"
         FROM supplier_contacts
       `;
       const selectAddress = sql`
@@ -168,9 +176,13 @@ export class SupplierRepo extends Context.Service<
       const checkCodes = Effect.fn("SupplierRepo.checkCodes")(function* (fields: {
         readonly currencyCode?: string;
         readonly taxCode?: string | null;
+        readonly buyerCode?: string | null;
       }) {
-        yield* references.check("currencyCode", "currency", fields.currencyCode);
-        yield* references.check("taxCode", "tax_code", fields.taxCode);
+        yield* references.checkAll([
+          ["currencyCode", "currency", fields.currencyCode],
+          ["taxCode", "tax_code", fields.taxCode],
+          ["buyerCode", "buyer", fields.buyerCode],
+        ]);
       });
 
       const list = Effect.fn("SupplierRepo.list")(function* (input: ListSuppliersInput) {
@@ -184,6 +196,7 @@ export class SupplierRepo extends Context.Service<
         }
         if (input.isOutworker !== undefined) where.push(sql`is_outworker = ${input.isOutworker}`);
         if (input.inactive !== undefined) where.push(sql`inactive = ${input.inactive}`);
+        if (input.buyerCode !== undefined) where.push(sql`buyer_code = ${input.buyerCode}`);
         return yield* sql`
           ${selectSupplier}
           WHERE ${sql.and(where)}
@@ -256,32 +269,51 @@ export class SupplierRepo extends Context.Service<
         const { limit, offset } = pageOf(input);
         return yield* sql`
           ${selectContact} WHERE supplier_code = ${input.supplierCode}
-          ORDER BY surname, forename, id
+          ORDER BY is_main DESC, surname, forename, id
           LIMIT ${limit} OFFSET ${offset}
         `.pipe(Effect.flatMap(decodeContacts), Effect.orDie);
       });
 
-      const createContact = Effect.fn("SupplierRepo.createContact")(function* (
-        input: CreateSupplierContactInput,
-      ) {
-        yield* ensureSupplier(input.supplierCode);
-        const id = yield* insertId("supplier_contacts", columnsOf(input));
-        return (yield* findContact(id))!;
-      });
+      /** Clears the main mark from the supplier's other contacts (before one takes it). */
+      const clearMain = (supplierCode: string, exceptId: number | null) =>
+        sql`
+          UPDATE supplier_contacts SET is_main = false
+          WHERE supplier_code = ${supplierCode} AND is_main AND id IS DISTINCT FROM ${exceptId}
+        `.pipe(Effect.orDie);
 
-      const updateContact = Effect.fn("SupplierRepo.updateContact")(function* (
-        input: UpdateSupplierContactInput,
-      ) {
-        const columns = columnsOf(input, ["id"]);
-        if (Object.keys(columns).length > 0) {
-          yield* sql`UPDATE supplier_contacts SET ${sql.update(columns)} WHERE id = ${input.id}`.pipe(
-            Effect.orDie,
-          );
-        }
-        const contact = yield* findContact(input.id);
-        if (!contact) return yield* notFound("SupplierContact", input.id);
-        return contact;
-      });
+      const createContact = Effect.fn("SupplierRepo.createContact")(
+        function* (input: CreateSupplierContactInput) {
+          // Locking the supplier serialises who becomes its main contact.
+          yield* ensureSupplier(input.supplierCode, true);
+          if (input.isMain) yield* clearMain(input.supplierCode, null);
+          const id = yield* insertId("supplier_contacts", columnsOf(input));
+          return (yield* findContact(id))!;
+        },
+        sql.withTransaction,
+        Effect.catchTag("SqlError", Effect.die),
+      );
+
+      const updateContact = Effect.fn("SupplierRepo.updateContact")(
+        function* (input: UpdateSupplierContactInput) {
+          const [owner] = yield* sql<{ readonly supplierCode: string }>`
+            SELECT supplier_code AS "supplierCode" FROM supplier_contacts WHERE id = ${input.id}
+          `.pipe(Effect.orDie);
+          if (!owner) return yield* notFound("SupplierContact", input.id);
+          if (input.isMain) {
+            yield* ensureSupplier(owner.supplierCode, true);
+            yield* clearMain(owner.supplierCode, input.id);
+          }
+          const columns = columnsOf(input, ["id"]);
+          if (Object.keys(columns).length > 0) {
+            yield* sql`UPDATE supplier_contacts SET ${sql.update(columns)} WHERE id = ${input.id}`.pipe(
+              Effect.orDie,
+            );
+          }
+          return (yield* findContact(input.id))!;
+        },
+        sql.withTransaction,
+        Effect.catchTag("SqlError", Effect.die),
+      );
 
       const deleteContact = Effect.fn("SupplierRepo.deleteContact")(function* (id: number) {
         const rows = yield* sql`DELETE FROM supplier_contacts WHERE id = ${id} RETURNING id`.pipe(
@@ -347,6 +379,22 @@ export class SupplierRepo extends Context.Service<
         return address;
       });
 
+      const deleteAddress = Effect.fn("SupplierRepo.deleteAddress")(function* (id: number) {
+        const rows = yield* sql`DELETE FROM supplier_addresses WHERE id = ${id} RETURNING id`.pipe(
+          Effect.catchIf(
+            (error) => error.reason._tag === "ConstraintError",
+            () =>
+              new InvalidState({
+                entity: "SupplierAddress",
+                key: String(id),
+                message: "A purchase order uses this address; make it inactive instead",
+              }),
+          ),
+          Effect.catchTag("SqlError", Effect.die),
+        );
+        if (rows.length === 0) return yield* notFound("SupplierAddress", id);
+      });
+
       return SupplierRepo.of({
         rename,
         list,
@@ -360,6 +408,7 @@ export class SupplierRepo extends Context.Service<
         listAddresses,
         createAddress,
         updateAddress,
+        deleteAddress,
       });
     }),
   );

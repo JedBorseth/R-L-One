@@ -120,6 +120,119 @@ test("shows a supplier's contacts and addresses", async ({ page, request }) => {
   await expect(page.getByText("ZZ Collection yard")).toBeVisible();
 });
 
+test("maintains a supplier's contacts, addresses, buyer and terms on screen", async ({
+  page,
+  request,
+}) => {
+  const code = testCode();
+  const buyer = `ZZ${Math.random().toString(36).slice(2, 4).toUpperCase()}`;
+  await rpc(request, "upsertReferenceCode", {
+    kind: "buyer",
+    code: buyer,
+    description: "ZZ Test buyer",
+  });
+  await rpc(request, "createSupplier", { code, name: "ZZ Details Test Co" });
+  const other = testCode();
+  await rpc(request, "createSupplier", { code: other, name: "ZZ Other Buyer Co" });
+  for (const supplierCode of [code, other]) {
+    await rpc(request, "createPurchaseOrder", {
+      type: "sundry",
+      supplierCode,
+      lines: [{ description: `ZZ tape for ${supplierCode}`, quantity: 2, price: 3 }],
+    });
+  }
+
+  await page.goto(`/suppliers/${code}`);
+  await expect(page.getByRole("heading", { name: "ZZ Details Test Co" })).toBeVisible({
+    timeout: 30_000,
+  });
+
+  // Contacts: the first one added starts as the main contact.
+  await page.getByRole("tab", { name: /Contacts/ }).click();
+  await page.getByRole("button", { name: "Add contact" }).click();
+  let dialog = page.getByRole("dialog", { name: "Add contact" });
+  await dialog.getByLabel("First name").fill("Robin");
+  await dialog.getByLabel("Last name").fill("Example");
+  await dialog.getByLabel("Fax").fill("555-0142");
+  await dialog.getByLabel("Contact code").fill("ZZRE1");
+  await expect(dialog.getByLabel("Main contact")).toBeChecked();
+  await dialog.getByRole("button", { name: "Add contact" }).click();
+  await expect(dialog).toBeHidden();
+  // Contact rows (toasts are list items too, in an <ol>).
+  const contactRow = (name: string) => page.locator("ul > li").filter({ hasText: name });
+  const robin = contactRow("Robin Example");
+  await expect(robin).toContainText("Main");
+  await expect(robin).toContainText("555-0142");
+  await expect(robin).toContainText("ZZRE1");
+
+  // A second contact marked main takes the mark.
+  await page.getByRole("button", { name: "Add contact" }).click();
+  dialog = page.getByRole("dialog", { name: "Add contact" });
+  await dialog.getByLabel("First name").fill("Sam");
+  await dialog.getByLabel("Last name").fill("Sample");
+  await dialog.getByLabel("Main contact").check();
+  await dialog.getByRole("button", { name: "Add contact" }).click();
+  await expect(dialog).toBeHidden();
+  const sam = contactRow("Sam Sample");
+  await expect(sam).toContainText("Main");
+  await expect(robin).not.toContainText("Main");
+
+  // Edit, then delete.
+  await page.getByRole("button", { name: "Actions for Robin Example" }).click();
+  await page.getByRole("menuitem", { name: "Edit" }).click();
+  dialog = page.getByRole("dialog", { name: "Edit contact" });
+  await dialog.getByLabel("Job title").fill("Order desk");
+  await dialog.getByRole("button", { name: "Save" }).click();
+  await expect(dialog).toBeHidden();
+  await expect(robin).toContainText("Order desk");
+  await page.getByRole("button", { name: "Actions for Robin Example" }).click();
+  await page.getByRole("menuitem", { name: "Delete" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Delete" }).click();
+  await expect(robin).toHaveCount(0);
+
+  // Addresses: add, edit, delete.
+  await page.getByRole("tab", { name: /Addresses/ }).click();
+  await page.getByRole("button", { name: "Add address" }).click();
+  dialog = page.getByRole("dialog", { name: "Add address" });
+  await dialog.getByLabel("Name", { exact: true }).fill("ZZ Collection yard");
+  await dialog.getByLabel("Address", { exact: true }).fill("1 Test Lane");
+  await dialog.getByRole("button", { name: "Add address" }).click();
+  await expect(dialog).toBeHidden();
+  await expect(page.getByText("ZZ Collection yard")).toBeVisible();
+  await page.getByRole("button", { name: "Actions for address 1 · ZZ Collection yard" }).click();
+  await page.getByRole("menuitem", { name: "Edit" }).click();
+  dialog = page.getByRole("dialog", { name: "Edit address" });
+  await dialog.getByLabel("Name", { exact: true }).fill("ZZ Back gate");
+  await dialog.getByRole("button", { name: "Save" }).click();
+  await expect(dialog).toBeHidden();
+  await expect(page.getByText("ZZ Back gate")).toBeVisible();
+  await page.getByRole("button", { name: "Actions for address 1 · ZZ Back gate" }).click();
+  await page.getByRole("menuitem", { name: "Delete" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Delete" }).click();
+  await expect(page.getByText("No order or collection addresses")).toBeVisible();
+
+  // Buyer, home/import and default nominal on the edit sheet.
+  await page.getByRole("button", { name: "Edit", exact: true }).click();
+  const sheet = page.getByRole("dialog", { name: "Edit supplier" });
+  await sheet.getByLabel("Buyer").click();
+  await page.getByRole("option", { name: new RegExp(`^${buyer}`) }).click();
+  await sheet.getByLabel("Home or import").click();
+  await page.getByRole("option", { name: "Import" }).click();
+  await sheet.getByLabel("Default nominal code").fill("5000-ZZ");
+  await sheet.getByRole("button", { name: "Save changes" }).click();
+  await expect(sheet).toBeHidden();
+  const details = page.locator("dl").first();
+  await expect(details).toContainText(buyer);
+  await expect(details).toContainText("Import");
+  await expect(details).toContainText("5000-ZZ");
+  await expect(details).toContainText("Sam Sample");
+
+  // The PO order book filters by the supplier's buyer.
+  await page.goto(`/po-lines?buyer=${buyer}`);
+  await expect(page.getByText(`ZZ tape for ${code}`)).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByText(`ZZ tape for ${other}`)).toBeHidden();
+});
+
 test("explains an unknown supplier code", async ({ page }) => {
   await page.goto("/suppliers/ZZNOSUCH1");
   await expect(page.getByText("Supplier ZZNOSUCH1 not found")).toBeVisible({ timeout: 30_000 });

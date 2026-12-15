@@ -200,6 +200,8 @@ export class PurchaseOrderBookLine extends Schema.Class<PurchaseOrderBookLine>(
   category: PurchaseOrderCategory,
   supplierCode: Schema.String,
   supplierName: Schema.String,
+  /** The supplier's buyer (a `buyer` reference code), if it has one. */
+  buyerCode: Schema.NullOr(Schema.String),
   orderDate: IsoDate,
 }) {}
 
@@ -529,6 +531,8 @@ export class PurchasingRpcs extends RpcGroup.make(
   Rpc.make("listPurchaseOrderLines", {
     payload: {
       supplierCode: Schema.optionalKey(AccountCode),
+      /** Only lines of suppliers this buyer looks after. */
+      buyerCode: Schema.optionalKey(Code),
       poNo: Schema.optionalKey(PositiveInt),
       type: Schema.optionalKey(PurchaseOrderType),
       category: Schema.optionalKey(PurchaseOrderCategory),

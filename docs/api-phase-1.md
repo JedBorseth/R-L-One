@@ -89,10 +89,10 @@ Old programs: `POPm004`, `POPm008`, `PCKt016x`.
 
 | RPC | What |
 | --- | --- |
-| `listSuppliers`, `getSupplier`, `createSupplier`, `updateSupplier` | Supplier accounts, with board-order terms: minimum MSF, small-order premium, shipping tolerance. |
+| `listSuppliers`, `getSupplier`, `createSupplier`, `updateSupplier` | Supplier accounts, with board-order terms (minimum MSF, small-order premium, shipping tolerance), buyer, home/import and default nominal code. |
 | `renameSupplier` | Change a supplier code; every record that names it follows. |
-| `listSupplierContacts`, `createSupplierContact`, `updateSupplierContact`, `deleteSupplierContact` | Contacts. |
-| `listSupplierAddresses`, `createSupplierAddress`, `updateSupplierAddress` | Order / collection addresses. |
+| `listSupplierContacts`, `createSupplierContact`, `updateSupplierContact`, `deleteSupplierContact` | Contacts, with fax, a 6-character contact code and one main contact. |
+| `listSupplierAddresses`, `createSupplierAddress`, `updateSupplierAddress`, `deleteSupplierAddress` | Order / collection addresses; delete only while no PO uses one. |
 
 ### Estimating master data: `EstimatingRpcs`
 
