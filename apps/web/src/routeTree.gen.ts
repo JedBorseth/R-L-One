@@ -27,6 +27,7 @@ import { Route as StaffPricesRouteImport } from './routes/_staff/prices'
 import { Route as StaffProgressRouteImport } from './routes/_staff/progress'
 import { Route as StaffSamplesRouteImport } from './routes/_staff/samples'
 import { Route as StaffScheduleRouteImport } from './routes/_staff/schedule'
+import { Route as ApiLiveRouteImport } from './routes/api/live'
 import { Route as STokenRouteImport } from './routes/s/$token'
 import { Route as StaffCustomersIndexRouteImport } from './routes/_staff/customers/index'
 import { Route as StaffCustomersCodeRouteImport } from './routes/_staff/customers/$code'
@@ -96,6 +97,8 @@ import { Route as StaffSpecsSpecNoRouteImport } from './routes/_staff/specs/$spe
 import { Route as StaffSpecsBySizeRouteImport } from './routes/_staff/specs/by-size'
 import { Route as StaffStockIndexRouteImport } from './routes/_staff/stock/index'
 import { Route as StaffStockPartIdRouteImport } from './routes/_staff/stock/$partId'
+import { Route as StaffStockCustomerLocationsRouteImport } from './routes/_staff/stock/customer-locations'
+import { Route as StaffStockLocatedRouteImport } from './routes/_staff/stock/located'
 import { Route as StaffStockLocationsRouteImport } from './routes/_staff/stock/locations'
 import { Route as StaffStockMovementsRouteImport } from './routes/_staff/stock/movements'
 import { Route as StaffStockPalletsRouteImport } from './routes/_staff/stock/pallets'
@@ -217,6 +220,11 @@ const StaffScheduleRoute = StaffScheduleRouteImport.update({
   id: '/schedule',
   path: '/schedule',
   getParentRoute: () => StaffRoute,
+} as any)
+const ApiLiveRoute = ApiLiveRouteImport.update({
+  id: '/api/live',
+  path: '/api/live',
+  getParentRoute: () => rootRouteImport,
 } as any)
 const STokenRoute = STokenRouteImport.update({
   id: '/s/$token',
@@ -582,6 +590,17 @@ const StaffStockPartIdRoute = StaffStockPartIdRouteImport.update({
   path: '/stock/$partId',
   getParentRoute: () => StaffRoute,
 } as any)
+const StaffStockCustomerLocationsRoute =
+  StaffStockCustomerLocationsRouteImport.update({
+    id: '/stock/customer-locations',
+    path: '/stock/customer-locations',
+    getParentRoute: () => StaffRoute,
+  } as any)
+const StaffStockLocatedRoute = StaffStockLocatedRouteImport.update({
+  id: '/stock/located',
+  path: '/stock/located',
+  getParentRoute: () => StaffRoute,
+} as any)
 const StaffStockLocationsRoute = StaffStockLocationsRouteImport.update({
   id: '/stock/locations',
   path: '/stock/locations',
@@ -774,6 +793,7 @@ export interface FileRoutesByFullPath {
   '/progress': typeof StaffProgressRoute
   '/samples': typeof StaffSamplesRoute
   '/schedule': typeof StaffScheduleRoute
+  '/api/live': typeof ApiLiveRoute
   '/s/$token': typeof STokenRoute
   '/customers/$code': typeof StaffCustomersCodeRoute
   '/despatch/history': typeof StaffDespatchHistoryRoute
@@ -829,6 +849,8 @@ export interface FileRoutesByFullPath {
   '/specs/$specNo': typeof StaffSpecsSpecNoRoute
   '/specs/by-size': typeof StaffSpecsBySizeRoute
   '/stock/$partId': typeof StaffStockPartIdRoute
+  '/stock/customer-locations': typeof StaffStockCustomerLocationsRoute
+  '/stock/located': typeof StaffStockLocatedRoute
   '/stock/locations': typeof StaffStockLocationsRoute
   '/stock/movements': typeof StaffStockMovementsRoute
   '/stock/pallets': typeof StaffStockPalletsRoute
@@ -893,6 +915,7 @@ export interface FileRoutesByTo {
   '/progress': typeof StaffProgressRoute
   '/samples': typeof StaffSamplesRoute
   '/schedule': typeof StaffScheduleRoute
+  '/api/live': typeof ApiLiveRoute
   '/s/$token': typeof STokenRoute
   '/': typeof StaffIndexRoute
   '/customers/$code': typeof StaffCustomersCodeRoute
@@ -949,6 +972,8 @@ export interface FileRoutesByTo {
   '/specs/$specNo': typeof StaffSpecsSpecNoRoute
   '/specs/by-size': typeof StaffSpecsBySizeRoute
   '/stock/$partId': typeof StaffStockPartIdRoute
+  '/stock/customer-locations': typeof StaffStockCustomerLocationsRoute
+  '/stock/located': typeof StaffStockLocatedRoute
   '/stock/locations': typeof StaffStockLocationsRoute
   '/stock/movements': typeof StaffStockMovementsRoute
   '/stock/pallets': typeof StaffStockPalletsRoute
@@ -1015,6 +1040,7 @@ export interface FileRoutesById {
   '/_staff/progress': typeof StaffProgressRoute
   '/_staff/samples': typeof StaffSamplesRoute
   '/_staff/schedule': typeof StaffScheduleRoute
+  '/api/live': typeof ApiLiveRoute
   '/s/$token': typeof STokenRoute
   '/_staff/': typeof StaffIndexRoute
   '/_staff/customers/$code': typeof StaffCustomersCodeRoute
@@ -1071,6 +1097,8 @@ export interface FileRoutesById {
   '/_staff/specs/$specNo': typeof StaffSpecsSpecNoRoute
   '/_staff/specs/by-size': typeof StaffSpecsBySizeRoute
   '/_staff/stock/$partId': typeof StaffStockPartIdRoute
+  '/_staff/stock/customer-locations': typeof StaffStockCustomerLocationsRoute
+  '/_staff/stock/located': typeof StaffStockLocatedRoute
   '/_staff/stock/locations': typeof StaffStockLocationsRoute
   '/_staff/stock/movements': typeof StaffStockMovementsRoute
   '/_staff/stock/pallets': typeof StaffStockPalletsRoute
@@ -1138,6 +1166,7 @@ export interface FileRouteTypes {
     | '/progress'
     | '/samples'
     | '/schedule'
+    | '/api/live'
     | '/s/$token'
     | '/customers/$code'
     | '/despatch/history'
@@ -1193,6 +1222,8 @@ export interface FileRouteTypes {
     | '/specs/$specNo'
     | '/specs/by-size'
     | '/stock/$partId'
+    | '/stock/customer-locations'
+    | '/stock/located'
     | '/stock/locations'
     | '/stock/movements'
     | '/stock/pallets'
@@ -1257,6 +1288,7 @@ export interface FileRouteTypes {
     | '/progress'
     | '/samples'
     | '/schedule'
+    | '/api/live'
     | '/s/$token'
     | '/'
     | '/customers/$code'
@@ -1313,6 +1345,8 @@ export interface FileRouteTypes {
     | '/specs/$specNo'
     | '/specs/by-size'
     | '/stock/$partId'
+    | '/stock/customer-locations'
+    | '/stock/located'
     | '/stock/locations'
     | '/stock/movements'
     | '/stock/pallets'
@@ -1378,6 +1412,7 @@ export interface FileRouteTypes {
     | '/_staff/progress'
     | '/_staff/samples'
     | '/_staff/schedule'
+    | '/api/live'
     | '/s/$token'
     | '/_staff/'
     | '/_staff/customers/$code'
@@ -1434,6 +1469,8 @@ export interface FileRouteTypes {
     | '/_staff/specs/$specNo'
     | '/_staff/specs/by-size'
     | '/_staff/stock/$partId'
+    | '/_staff/stock/customer-locations'
+    | '/_staff/stock/located'
     | '/_staff/stock/locations'
     | '/_staff/stock/movements'
     | '/_staff/stock/pallets'
@@ -1486,6 +1523,7 @@ export interface RootRouteChildren {
   StaffRoute: typeof StaffRouteWithChildren
   RpcRoute: typeof RpcRoute
   SignInRoute: typeof SignInRoute
+  ApiLiveRoute: typeof ApiLiveRoute
   STokenRoute: typeof STokenRoute
   ApiAuthSplatRoute: typeof ApiAuthSplatRoute
   ApiTestSignInRoute: typeof ApiTestSignInRoute
@@ -1618,6 +1656,13 @@ declare module '@tanstack/react-router' {
       fullPath: '/schedule'
       preLoaderRoute: typeof StaffScheduleRouteImport
       parentRoute: typeof StaffRoute
+    }
+    '/api/live': {
+      id: '/api/live'
+      path: '/api/live'
+      fullPath: '/api/live'
+      preLoaderRoute: typeof ApiLiveRouteImport
+      parentRoute: typeof rootRouteImport
     }
     '/s/$token': {
       id: '/s/$token'
@@ -2102,6 +2147,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof StaffStockPartIdRouteImport
       parentRoute: typeof StaffRoute
     }
+    '/_staff/stock/customer-locations': {
+      id: '/_staff/stock/customer-locations'
+      path: '/stock/customer-locations'
+      fullPath: '/stock/customer-locations'
+      preLoaderRoute: typeof StaffStockCustomerLocationsRouteImport
+      parentRoute: typeof StaffRoute
+    }
+    '/_staff/stock/located': {
+      id: '/_staff/stock/located'
+      path: '/stock/located'
+      fullPath: '/stock/located'
+      preLoaderRoute: typeof StaffStockLocatedRouteImport
+      parentRoute: typeof StaffRoute
+    }
     '/_staff/stock/locations': {
       id: '/_staff/stock/locations'
       path: '/stock/locations'
@@ -2399,6 +2458,8 @@ interface StaffRouteChildren {
   StaffSpecsSpecNoRoute: typeof StaffSpecsSpecNoRoute
   StaffSpecsBySizeRoute: typeof StaffSpecsBySizeRoute
   StaffStockPartIdRoute: typeof StaffStockPartIdRoute
+  StaffStockCustomerLocationsRoute: typeof StaffStockCustomerLocationsRoute
+  StaffStockLocatedRoute: typeof StaffStockLocatedRoute
   StaffStockLocationsRoute: typeof StaffStockLocationsRoute
   StaffStockMovementsRoute: typeof StaffStockMovementsRoute
   StaffStockPalletsRoute: typeof StaffStockPalletsRoute
@@ -2522,6 +2583,8 @@ const StaffRouteChildren: StaffRouteChildren = {
   StaffSpecsSpecNoRoute: StaffSpecsSpecNoRoute,
   StaffSpecsBySizeRoute: StaffSpecsBySizeRoute,
   StaffStockPartIdRoute: StaffStockPartIdRoute,
+  StaffStockCustomerLocationsRoute: StaffStockCustomerLocationsRoute,
+  StaffStockLocatedRoute: StaffStockLocatedRoute,
   StaffStockLocationsRoute: StaffStockLocationsRoute,
   StaffStockMovementsRoute: StaffStockMovementsRoute,
   StaffStockPalletsRoute: StaffStockPalletsRoute,
@@ -2576,6 +2639,7 @@ const rootRouteChildren: RootRouteChildren = {
   StaffRoute: StaffRouteWithChildren,
   RpcRoute: RpcRoute,
   SignInRoute: SignInRoute,
+  ApiLiveRoute: ApiLiveRoute,
   STokenRoute: STokenRoute,
   ApiAuthSplatRoute: ApiAuthSplatRoute,
   ApiTestSignInRoute: ApiTestSignInRoute,

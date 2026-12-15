@@ -34,6 +34,7 @@ import {
 import { Textarea } from "@/components/ui/textarea";
 import { describeExit } from "@/lib/errors";
 import { formatMoney } from "@/lib/format";
+import { useHoldLiveUpdates } from "@/lib/live-updates";
 import { crmTaskTypesAtom } from "@/rpc/customers";
 import { quotesKey } from "@/rpc/quotes";
 import { quotingSetupKey, updateQuotingSettingsMutation } from "@/rpc/quoting-setup";
@@ -60,6 +61,7 @@ export function QuotingSettingsCard({
   const [saving, setSaving] = useState(false);
   const save = useAtomSet(updateQuotingSettingsMutation, { mode: "promiseExit" });
   const dirty = JSON.stringify(draft) !== JSON.stringify(value);
+  useHoldLiveUpdates(dirty);
 
   const set = <K extends keyof QuotingSettingsValue>(key: K, v: QuotingSettingsValue[K]) =>
     setDraft((d) => ({ ...d, [key]: v }));

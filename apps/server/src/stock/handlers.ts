@@ -1,6 +1,7 @@
 import { StockReportRpcs, StockRpcs, StocktakeRpcs } from "@rl-one/domain";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
+import { CustomerLocationRepo } from "./CustomerLocationRepo.ts";
 import {
   blankCountResult,
   blankMovement,
@@ -21,6 +22,7 @@ import { StocktakeRepo } from "./StocktakeRepo.ts";
 export const StockHandlers = StockRpcs.toLayer(
   Effect.gen(function* () {
     const repo = yield* StockRepo;
+    const customerLocations = yield* CustomerLocationRepo;
     return {
       listParts: (input) => repo.listParts(input).pipe(withCosts(eachOf(blankPart))),
       getPart: ({ id }) => repo.getPart(id).pipe(withCosts(blankPartDetail)),
@@ -38,9 +40,12 @@ export const StockHandlers = StockRpcs.toLayer(
       stockValuation: (input) => repo.valuation(input),
       minimumStockList: (input) => repo.minimumStockList(input),
       locationStock: (input) => repo.locationStock(input),
+      customerLocationStock: (input) => customerLocations.customerLocationStock(input),
+      locatedStock: (input) => customerLocations.locatedStock(input),
+      transferCustomerLocationStock: (input) => customerLocations.transfer(input),
     };
   }),
-).pipe(Layer.provide(StockRepo.layer));
+).pipe(Layer.provide(Layer.mergeAll(StockRepo.layer, CustomerLocationRepo.layer)));
 
 export const StocktakeHandlers = StocktakeRpcs.toLayer(
   Effect.gen(function* () {
