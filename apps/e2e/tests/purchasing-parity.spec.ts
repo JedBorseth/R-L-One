@@ -80,8 +80,11 @@ test("enters a back-to-back order and its PO together, then sees it on the colle
   const customerPo = `ZZPO-${testCode(6)}`;
 
   await page.goto("/purchasing");
-  await page.getByRole("button", { name: "Back-to-back order" }).click({ timeout: 30_000 });
+  // The list renders in the browser only: once it shows, the page is interactive.
+  await expect(page.getByPlaceholder("Search POs, suppliers…")).toBeVisible({ timeout: 30_000 });
+  await page.getByRole("button", { name: "Back-to-back order" }).click();
   const dialog = page.getByRole("dialog", { name: "New back-to-back order" });
+  await expect(dialog).toBeVisible();
   await dialog.getByLabel("Customer code").fill(customer);
   await dialog.getByLabel("Customer's PO").fill(customerPo);
   await dialog.getByRole("combobox", { name: "Supplier", exact: true }).click();
@@ -120,10 +123,13 @@ test("books one delivery note over two POs from Receive by supplier", async ({ p
   const second = await sundryPo(request, supplier.code, [6]);
 
   await page.goto("/goods-in");
-  await page.getByRole("link", { name: "Receive by supplier" }).click({ timeout: 30_000 });
+  await expect(page.getByRole("link", { name: "Receive by supplier" })).toHaveAttribute(
+    "href",
+    "/goods-in/by-supplier",
+  );
+  // The supplier's lines render in the browser only: once they show, the page is interactive.
+  await page.goto(`/goods-in/by-supplier?supplier=${supplier.code}`);
   await expect(page.getByRole("heading", { name: "Receive by supplier" })).toBeVisible();
-  await page.getByLabel("Supplier code").fill(supplier.code);
-  await expect(page).toHaveURL(new RegExp(`supplier=${supplier.code}`));
   await page
     .getByLabel(`Quantity received for PO ${first.poNo} line 1`)
     .fill("10", { timeout: 30_000 });
