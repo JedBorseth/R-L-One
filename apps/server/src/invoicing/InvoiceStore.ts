@@ -1,5 +1,6 @@
 import type { CurrentUser } from "@rl-one/domain";
 import {
+  InvalidState,
   type InvoiceDetail,
   InvoiceLine,
   InvoiceStatus,
@@ -100,6 +101,10 @@ const StoredLine = Schema.Struct({
 });
 const decodeSummaries = Schema.decodeUnknownEffect(Schema.Array(StoredSummary));
 const decodeLocked = Schema.decodeUnknownEffect(Schema.Array(LockedInvoice));
+const decodeCounts = Schema.decodeUnknownEffect(Schema.Array(Schema.Struct({ count: Schema.Int })));
+const decodeTaxCodes = Schema.decodeUnknownEffect(
+  Schema.Array(Schema.Struct({ taxCode: Schema.NullOr(Schema.String) })),
+);
 const decodePrinted = Schema.decodeUnknownEffect(
   Schema.Array(
     Schema.Struct({
@@ -217,6 +222,14 @@ export class InvoiceStore extends Context.Service<
     readonly insertLine: (input: InvoiceLineInput) => Effect.Effect<number>;
     /** Recompute goods, tax and total from the lines. */
     readonly refreshTotals: (invoiceId: number) => Effect.Effect<void>;
+    /**
+     * Before an invoice is issued: give each line with no tax code the tax code it should
+     * have had (the delivery address's, else the customer's) at that code's rate, and redo
+     * the totals. Fails with `InvalidState` naming the customer when neither has one, so an
+     * invoice never goes out at 0% by accident; an exempt customer has a zero-rated code.
+     * Credit note lines that credit an invoice line keep that line's tax.
+     */
+    readonly fillMissingTax: (invoice: LockedInvoice) => Effect.Effect<void, InvalidState>;
     /** Read and lock invoices by number; missing numbers are absent from the result. */
     readonly lockMany: (
       invoiceNos: ReadonlyArray<number>,
@@ -304,6 +317,38 @@ export class InvoiceStore extends Context.Service<
                 FROM invoice_lines WHERE invoice_id = ${invoiceId}) s
           WHERE id = ${invoiceId}
         `.pipe(Effect.asVoid, Effect.orDie, Effect.withSpan("InvoiceStore.refreshTotals"));
+
+      const fillMissingTax = Effect.fn("InvoiceStore.fillMissingTax")(function* (
+        invoice: LockedInvoice,
+      ) {
+        const [missing] = yield* sql`
+          SELECT count(*)::int AS count FROM invoice_lines
+          WHERE invoice_id = ${invoice.id} AND tax_code IS NULL AND credited_line_id IS NULL
+        `.pipe(Effect.flatMap(decodeCounts), Effect.orDie);
+        if (!missing || missing.count === 0) return;
+        const [account] = yield* sql`
+          SELECT coalesce(a.tax_code, c.tax_code) AS "taxCode"
+          FROM customers c
+          LEFT JOIN delivery_addresses a ON a.id = ${invoice.deliveryAddressId}
+          WHERE c.code = ${invoice.customerCode}
+        `.pipe(Effect.flatMap(decodeTaxCodes), Effect.orDie);
+        const taxCode = account?.taxCode ?? null;
+        if (taxCode === null) {
+          return yield* new InvalidState({
+            entity: "Invoice",
+            key: String(invoice.invoiceNo),
+            message: `Invoice ${invoice.invoiceNo} has no tax code, and customer ${invoice.customerCode} has none set. Set the customer's tax code (a zero-rated one if they are exempt), then issue it again`,
+          });
+        }
+        const rate = yield* taxRate(taxCode);
+        yield* sql`
+          UPDATE invoice_lines
+          SET tax_code = ${taxCode}, tax_rate_pct = ${rate},
+              tax_value = round(goods_value * ${rate}::numeric / 100, 2)
+          WHERE invoice_id = ${invoice.id} AND tax_code IS NULL AND credited_line_id IS NULL
+        `.pipe(Effect.orDie);
+        yield* refreshTotals(invoice.id);
+      });
 
       const lockMany = (invoiceNos: ReadonlyArray<number>) =>
         invoiceNos.length === 0
@@ -463,6 +508,7 @@ export class InvoiceStore extends Context.Service<
         insertHeader,
         insertLine,
         refreshTotals,
+        fillMissingTax,
         lockMany,
         lock,
         summaries,
