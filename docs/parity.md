@@ -11,13 +11,13 @@ staff screen), `e2e` (a browser test), `done` (browser-tested with no gaps left)
 
 | | Programs | Share of in scope |
 | --- | ---: | ---: |
-| In scope (not `wont-build`) | 161 of 192 | |
-| Has an API | 135 | 84% |
-| Has a screen | 135 | 84% |
-| Browser-tested | 135 | 84% |
-| Done | 91 | 57% |
+| In scope (not `wont-build`) | 158 of 192 | |
+| Has an API | 138 | 87% |
+| Has a screen | 138 | 87% |
+| Browser-tested | 138 | 87% |
+| Done | 96 | 61% |
 
-Plans: `phase-1` 133, `later` 26, `open` 2, `wont-build` 31.
+Plans: `phase-1` 136, `later` 20, `open` 2, `wont-build` 34.
 
 ## sales
 
@@ -51,7 +51,7 @@ Plans: `phase-1` 133, `later` 26, `open` 2, `wont-build` 31.
 | --- | --- | --- | --- | ---: | --- |
 | `PCKm003` | Styles | `phase-1` | `e2e` | 6 | Style route rows have no backflush (reporting) station: RL has backflushing off (`autoissue`, docs/functional/02-production-planning.md), so nothing would use it; the owner may drop this. |
 | `PCKm014` | Flutes | `phase-1` | `done` | 2 |  |
-| `PCKm001` | Material Prices | `phase-1` | `e2e` | 6 | Replacing a supplier material's price bands keeps no history of old and new prices (left for later). |
+| `PCKm001` | Material Prices | `phase-1` | `done` | 7 |  |
 | `PCKm011` | Adjust Material Prices | `phase-1` | `done` | 4 |  |
 | `PCKt001` | Specifications / Archived Specifications | `phase-1` | `e2e` | 34 | Ordering a bought-in spec does not raise its supplier PO (40xxx) in the same transaction, as PCKt001ebp does.; Deliver-to prices have no margin, allowance, recost and approve step (`PCKt015a` from `PCKt001dd`); they are set like customer price bands, with a reason in the history. |
 | `PCKe006` | Specifications By Customer | `phase-1` | `done` | 1 |  |
@@ -63,13 +63,13 @@ Plans: `phase-1` 133, `later` 26, `open` 2, `wont-build` 31.
 | `PCKp004` | Quotations | `phase-1` | `e2e` | 21 | A quotation is printed from the browser and emailed from the sender's own mailbox: RL One logs each send (recipients, note, prices as sent) but sends no email itself and stores no PDF (PCKz002). |
 | `PCKp031` | Approved Quotations (Batch) | `phase-1` | `e2e` | 2 | Batch-printed quotations cannot be emailed from RL One. |
 | `PCKs005` | Material Prices - Global Change | `phase-1` | `done` | 6 |  |
-| `PCKs021` | Costing Material Prices - Global Change | `later` | `none` | 0 | Global price changes and import costs are left for later (docs/api-phase-1.md, Estimating). |
-| `PCKs010` | Supplier Prices - Global Change | `later` | `none` | 0 | Global price changes and import costs are left for later (docs/api-phase-1.md, Estimating). |
-| `PCKm009` | Material Import Costs | `later` | `none` | 0 | Global price changes and import costs are left for later (docs/api-phase-1.md, Estimating). |
-| `PCKm010` | Pallet Import Costs | `later` | `none` | 0 | Global price changes and import costs are left for later (docs/api-phase-1.md, Estimating). |
-| `PCKs008` | Spec Rate Change | `later` | `none` | 0 | Global price changes and import costs are left for later (docs/api-phase-1.md, Estimating). |
+| `PCKs021` | Costing Material Prices - Global Change | `wont-build` | `none` | 0 | RL One has no costing price apart from the suppliers': quotes and specs cost from the chosen supplier's price book or the cheapest (Auto), so there is no dearest-supplier costing price to recalculate; whole books are raised by a supplier increase (PCKs005). docs/orderline-departures.md, "Bulk price changes and recosts". |
+| `PCKs010` | Supplier Prices - Global Change | `phase-1` | `done` | 4 |  |
+| `PCKm009` | Material Import Costs | `wont-build` | `none` | 0 | Import (transport) costs have no place in RL One's pricing: the price books are the suppliers' delivered prices (a book can carry its own freight adder) and rl-erp has no import-cost adder. docs/orderline-departures.md, "Bulk price changes and recosts". |
+| `PCKm010` | Pallet Import Costs | `wont-build` | `none` | 0 | Pallet and material import costs have no place in RL One's pricing: the price books are the suppliers' delivered prices, freight to the customer is quoted from pallets and trucks, and rl-erp has no import-cost adder. docs/orderline-departures.md, "Bulk price changes and recosts". |
+| `PCKs008` | Spec Rate Change | `phase-1` | `done` | 4 |  |
 | `PCKm004` | Selling Prices - Global Change | `phase-1` | `done` | 7 |  |
-| `PCKs004` | Delete Specifications | `later` | `none` | 0 | Bulk spec housekeeping is left for later (docs/api-phase-1.md, Estimating). |
+| `PCKs004` | Delete Specifications | `phase-1` | `done` | 3 |  |
 | `PCKs020` | Archive Specifications | `phase-1` | `done` | 4 |  |
 | `PCKs022` | Amend Specification Customer | `phase-1` | `done` | 2 |  |
 
@@ -78,7 +78,7 @@ Plans: `phase-1` 133, `later` 26, `open` 2, `wont-build` 31.
 | Program | Menu label | Plan | Level | RPCs | Gaps / why |
 | --- | --- | --- | --- | ---: | --- |
 | `WIPm001` | Cost Centres | `phase-1` | `done` | 3 |  |
-| `WIPm002` | Machines / Maintain Machines | `phase-1` | `e2e` | 5 | Alternate machines are worked out (active machines on the same planning resource or with the same operation code that the job fits), not kept as a list of up to 5 per machine with board widths (WIPm002a).; The non-die-cut trims (`deckletrim`, `choptrim`) are stored but do not change the sheet a job needs on the machine.; Tooling limits `maxtools`, `maxknives` and `maxrevtools` are stored but not checked: specs do not count the tools, knives or reverse tools a job needs.; Saving a machine cannot recost the specs that use it (`recostspecs`). |
+| `WIPm002` | Machines / Maintain Machines | `phase-1` | `e2e` | 7 | Alternate machines are worked out (active machines on the same planning resource or with the same operation code that the job fits), not kept as a list of up to 5 per machine with board widths (WIPm002a).; The non-die-cut trims (`deckletrim`, `choptrim`) are stored but do not change the sheet a job needs on the machine.; Tooling limits `maxtools`, `maxknives` and `maxrevtools` are stored but not checked: specs do not count the tools, knives or reverse tools a job needs. |
 | `WIPm003` | Operation Codes | `phase-1` | `e2e` | 7 | The multi-op flag is kept but not acted on: a machine still runs one shop-floor timer at a time, whatever the operation, so several jobs run together are timed one after another or booked by hand.; The password-required flag (`passwordreq`) is not kept: RL One has no screen passwords (docs/orderline-departures.md, "Fixed roles, not security groups"). |
 | `WIPm007` | Outside Process Spec's | `phase-1` | `e2e` | 7 | A contract's blanket PO is kept as a reference only: outwork is not called off against it. |
 | `WIPm016` | Production Calendar / Maintain Prod Calendar | `phase-1` | `done` | 11 |  |
@@ -128,7 +128,7 @@ Plans: `phase-1` 133, `later` 26, `open` 2, `wont-build` 31.
 
 | Program | Menu label | Plan | Level | RPCs | Gaps / why |
 | --- | --- | --- | --- | ---: | --- |
-| `PCKm007` | Stock Board Prices | `phase-1` | `e2e` | 4 | Changing a stock board's sheet price does not recost the material cost of the specs that use that board (`Recost`). |
+| `PCKm007` | Stock Board Prices | `phase-1` | `done` | 6 |  |
 | `STKm003` | Units | `phase-1` | `done` | 3 |  |
 | `PCKm041` | Warehouses | `phase-1` | `done` | 3 |  |
 | `PCKm021` | Stock Locations | `phase-1` | `done` | 3 |  |

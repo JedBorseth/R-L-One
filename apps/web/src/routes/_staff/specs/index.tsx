@@ -32,7 +32,11 @@ import {
   SpecStatusBadge,
   specStatusOptions,
 } from "@/components/specs/spec-format";
-import { ArchiveOldSpecsButton, RestoreSpecButton } from "@/components/specs/spec-housekeeping";
+import {
+  ArchiveOldSpecsButton,
+  DeleteSpecsButton,
+  RestoreSpecButton,
+} from "@/components/specs/spec-housekeeping";
 import { Button } from "@/components/ui/button";
 import { Separator } from "@/components/ui/separator";
 import {
@@ -83,6 +87,7 @@ function SpecsPage() {
         actions={
           <ClientOnly>
             <ArchiveOldSpecsButton />
+            <DeleteSpecsButton />
             <NewSpecButton />
           </ClientOnly>
         }

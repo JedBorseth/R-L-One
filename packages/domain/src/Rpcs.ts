@@ -15,6 +15,7 @@ import { OrderEntryRpcs } from "./OrderEntry.ts";
 import { OrderReportRpcs } from "./OrderReport.ts";
 import { OutworkRpcs } from "./Outwork.ts";
 import { CustomerRequestRpcs, PortalRequestRpcs } from "./PortalRequest.ts";
+import { PriceChangeRpcs, SpecDeletionRpcs } from "./PriceChange.ts";
 import { ProductionRpcs } from "./Production.ts";
 import { ProductionPlanRpcs } from "./ProductionPlan.ts";
 import { ProductionReportRpcs } from "./ProductionReport.ts";
@@ -90,4 +91,6 @@ export const RlOneRpcs = ReferenceRpcs.merge(
   SpecCostingRpcs,
   SpecialExportRpcs,
   FreightRpcs,
+  PriceChangeRpcs,
+  SpecDeletionRpcs,
 );
