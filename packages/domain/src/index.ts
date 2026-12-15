@@ -25,6 +25,7 @@ export * from "./Roll.ts";
 export * from "./RpcPermissions.ts";
 export * from "./Rpcs.ts";
 export * from "./SalesOrder.ts";
+export * from "./Search.ts";
 export * from "./Spec.ts";
 export * from "./StatusLink.ts";
 export * from "./Stock.ts";

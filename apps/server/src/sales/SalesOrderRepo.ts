@@ -1,6 +1,5 @@
 import {
   type AddOrderLineInput,
-  AlreadyExists,
   type BelowMinimumOrderValue,
   type CreateOrderFromSpecInput,
   type CurrentUser,
@@ -237,7 +236,6 @@ type LineError =
   | InvalidState
   | ValidationFailed
   | UnknownReference
-  | AlreadyExists
   | BelowMinimumOrderValue;
 
 /**
@@ -556,22 +554,6 @@ export class SalesOrderRepo extends Context.Service<
             );
       };
 
-      const refuseDuplicatePart = Effect.fn("SalesOrderRepo.refuseDuplicatePart")(function* (
-        orderNo: number,
-        partId: number,
-      ) {
-        const rows = yield* sql`
-          SELECT l.id FROM sales_order_lines l
-          WHERE l.order_no = ${orderNo} AND l.part_id = ${partId} AND l.status <> 'cancelled'
-        `.pipe(Effect.flatMap(decodeIds), Effect.orDie);
-        if (rows.length > 0) {
-          return yield* new AlreadyExists({
-            entity: "SalesOrderLine",
-            key: `${orderNo}: part ${partId} is already on the order`,
-          });
-        }
-      });
-
       /** Insert a line on a locked open order and raise its works order. */
       const insertLine = Effect.fn("SalesOrderRepo.insertLine")(function* (input: NewLine) {
         const next = yield* sql`
@@ -610,10 +592,9 @@ export class SalesOrderRepo extends Context.Service<
         `.pipe(Effect.flatMap(decodeIds), Effect.orDie);
         const lineId = inserted[0]!.id;
         if (input.orderType === "sales_and_works" || input.orderType === "works_only") {
-          // One numbering rule for every job: order x 100 + line
-          // (docs/orderline-departures.md, "Job numbers").
+          const woNo = yield* sequences.next("job");
           yield* jobs.create({
-            woNo: input.orderNo * 100 + lineNo,
+            woNo,
             salesOrderLineId: lineId,
             partId: input.partId,
             quantity: input.quantity,
@@ -621,7 +602,7 @@ export class SalesOrderRepo extends Context.Service<
           });
           // A kit's components: held from stock or raised as jobs of their own.
           yield* kits.raise({
-            kitWoNo: input.orderNo * 100 + lineNo,
+            kitWoNo: woNo,
             specVersionId: input.specVersionId,
             quantity: input.quantity,
             dueOn: input.dueOn,
@@ -752,7 +733,6 @@ export class SalesOrderRepo extends Context.Service<
             Effect.map((rows) => rows[0]!.id),
             Effect.orDie,
           ));
-        if (input.orderNo !== undefined) yield* refuseDuplicatePart(orderNo, partId);
 
         // Priced as the spec's break and the customer's bands stood on the order date.
         const asOf = yield* orderDateOf(orderNo);
@@ -915,7 +895,6 @@ export class SalesOrderRepo extends Context.Service<
           `.pipe(Effect.flatMap(decodeSpecVersions), Effect.orDie);
           const spec = versions[0]!;
           yield* requireOrderable(spec);
-          yield* refuseDuplicatePart(order.orderNo, part.id);
           const asOf = yield* orderDateOf(order.orderNo);
           const priced =
             input.price !== undefined

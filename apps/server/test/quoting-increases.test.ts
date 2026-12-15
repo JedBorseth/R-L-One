@@ -129,7 +129,7 @@ const boardReceipt = (supplierCode: string, sheets: number, each: number) =>
     const sql = yield* SqlClient.SqlClient;
     const [po] = yield* sql<{ poNo: number }>`
       INSERT INTO purchase_orders (po_no, type, category, supplier_code)
-      VALUES (next_number('po_board'), 'board', 'raw_material',
+      VALUES (next_number('purchase'), 'board', 'raw_material',
               ${supplierCode})
       RETURNING po_no AS "poNo"
     `;

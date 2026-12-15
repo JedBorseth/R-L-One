@@ -139,11 +139,10 @@ layer(
         [500, 2, "break", DUE, "ZZPO-1"],
         [1000, 1.45, "manual", LATER_DUE, "ZZPO-2"],
       ]);
-      // A job per line, numbered order x 100 + line.
-      expect(order.lines.map((l) => l.worksOrderNo)).toEqual([
-        order.orderNo * 100 + 1,
-        order.orderNo * 100 + 2,
-      ]);
+      // A job per line, numbered in turn.
+      const [job1, job2] = order.lines.map((l) => l.worksOrderNo);
+      expect(job1).toBeGreaterThanOrEqual(10_001);
+      expect(job2).toBeGreaterThan(job1!);
       expect(order.charges.map((c) => [c.description, c.value, c.recurring])).toEqual([
         ["ZZ cutting die", 350, false],
       ]);
@@ -170,8 +169,6 @@ layer(
         line: 2,
         reason: "InvalidState",
       });
-      // One line per part.
-      expect(yield* refuse(line)).toMatchObject({ line: 2, reason: "AlreadyExists" });
       // No break at 300 and no price list: a price must be given.
       expect(yield* refuse({ ...line, specNo: b.specNo, quantity: 300 })).toMatchObject({
         line: 2,
@@ -602,10 +599,14 @@ layer(
       ]);
       expect(after.charges.map((c) => c.description)).toEqual(["ZZ freight", "ZZ plates"]);
 
-      expect(yield* entry.addSalesOrderLines(add).pipe(Effect.flip)).toMatchObject({
-        _tag: "OrderLineRefused",
-        reason: "AlreadyExists",
-      });
+      // The same item again is another line with its own job.
+      const repeated = yield* entry.addSalesOrderLines({ ...add, charges: [] });
+      expect(repeated.lines.map((l) => l.partId)).toEqual([
+        after.lines[0]!.partId,
+        after.lines[1]!.partId,
+        after.lines[1]!.partId,
+      ]);
+      expect(new Set(repeated.lines.map((l) => l.worksOrderNo)).size).toBe(3);
       yield* sql`UPDATE sales_orders SET status = 'complete' WHERE order_no = ${order.orderNo}`;
       expect((yield* entry.addSalesOrderLines(add).pipe(Effect.flip))._tag).toBe("InvalidState");
       const missing = yield* entry

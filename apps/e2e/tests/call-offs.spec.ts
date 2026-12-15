@@ -12,8 +12,7 @@ test("schedules call-offs on an order line and despatches one instalment", async
   request,
 }) => {
   // A made-up ZZ customer's order line of 1,000 with its job, all made up front.
-  const { code, woNo } = await newJob(request);
-  const orderNo = Math.floor(woNo / 100);
+  const { code, orderNo, woNo } = await newJob(request);
   await rpc(request, "bookToStock", { woNo, quantity: 1000 });
 
   await page.goto(`/orders/${orderNo}`);
@@ -85,8 +84,7 @@ test("completing a short job keeps its stock for the call-offs still to ship", a
   page,
   request,
 }) => {
-  const { code, woNo } = await newJob(request);
-  const orderNo = Math.floor(woNo / 100);
+  const { code, orderNo, woNo } = await newJob(request);
   await rpc(request, "bookToStock", { woNo, quantity: 990 });
   const order = await rpc<{ lines: ReadonlyArray<{ id: number }> }>(request, "getSalesOrder", {
     orderNo,

@@ -160,8 +160,8 @@ layer(testLayer(ReferenceHandlers))("reference RPCs", (it) => {
       `;
 
       const sequences = yield* client.listNumberSequences();
-      expect(sequences.find((s) => s.name === "despatch")?.maxValue).toBe(699999);
-      expect(sequences.find((s) => s.name === "stock_job")?.maxValue).toBe(9999999);
+      expect(sequences.find((s) => s.name === "invoice")?.maxValue).toBe(599999);
+      expect(sequences.find((s) => s.name === "job")?.maxValue).toBe(299999);
 
       const past = yield* client.setNumberSequence({ name, nextValue: 101 }).pipe(Effect.flip);
       expect(past._tag).toBe("ValidationFailed");

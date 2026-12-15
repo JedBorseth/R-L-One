@@ -40,6 +40,10 @@ export const RPC_PERMISSIONS: { readonly [Name in RpcName]: RpcPermission } = {
   updateCompanySettings: "users.manage",
   setNumberSequence: "setup.edit",
 
+  // The ⌘K menu: the handler leaves out kinds of record the user can't open
+  // (SEARCH_KIND_PERMISSIONS).
+  globalSearch: "signedIn",
+
   // Customers and CRM
   listCustomers: "sales.view",
   getCustomer: "sales.view",

@@ -74,22 +74,21 @@ export async function newJob(request: APIRequestContext) {
     breaks: [{ quantity: 100, priceEach: 1.5 }],
   });
   await rpc(request, "setSpecStatus", { specNo: spec.specNo, status: "approved" });
-  const created = await rpc<{ line: { worksOrderNo: number | null } }>(
-    request,
-    "createOrderFromSpec",
-    {
-      specNo: spec.specNo,
-      quantity: 1000,
-      price: 1.5,
-      dueOn: businessDaysFromToday(10),
-      customerPo: `PO-${code}`,
-    },
-  );
+  const created = await rpc<{
+    order: { orderNo: number };
+    line: { worksOrderNo: number | null };
+  }>(request, "createOrderFromSpec", {
+    specNo: spec.specNo,
+    quantity: 1000,
+    price: 1.5,
+    dueOn: businessDaysFromToday(10),
+    customerPo: `PO-${code}`,
+  });
   const woNo = created.line.worksOrderNo;
   if (woNo === null) throw new Error("the order line raised no works order");
   const machineCode = await createTestMachine(request, { description: "ZZ test press" });
   await rpc(request, "addJobOperation", { woNo, seq: 10, machineCode });
-  return { code, specNo: spec.specNo, woNo, machineCode };
+  return { code, specNo: spec.specNo, orderNo: created.order.orderNo, woNo, machineCode };
 }
 
 /** Replaces `window.print` so a test can press Print; `printCount` reads how often it ran. */

@@ -224,7 +224,7 @@ test("raises a job for stock from Production", async ({ page, request }) => {
   await dialog.getByRole("spinbutton", { name: "Quantity" }).fill("750");
   await dialog.getByRole("textbox", { name: "Job notes" }).fill("ZZ top up the shelf");
   await dialog.getByRole("button", { name: "Raise job" }).click();
-  await expect(page).toHaveURL(/\/production\/\d{7}$/);
+  await expect(page).toHaveURL(/\/production\/\d+$/);
   const stockWoNo = Number(page.url().split("/").pop());
   await expect(page.getByRole("heading", { name: `Job ${stockWoNo}` })).toBeVisible();
   await expect(page.getByRole("main")).toContainText("Stock job");

@@ -184,8 +184,7 @@ layer(
         dueOn: day("2033-03-10"),
       });
       expect(po).toMatchObject({ type: "sundry", category: "out_work" });
-      expect(po.poNo).toBeGreaterThanOrEqual(50000);
-      expect(po.poNo).toBeLessThan(70000);
+      expect(po.poNo).toBeGreaterThanOrEqual(70000);
       const poLine = po.lines[0]!;
       expect(poLine).toMatchObject({
         worksOrderNo: t.woNo,
@@ -357,8 +356,7 @@ layer(
         dueOn: day("2033-03-15"),
       });
       expect(po.type).toBe("back_to_back");
-      expect(po.poNo).toBeGreaterThanOrEqual(40000);
-      expect(po.poNo).toBeLessThan(50000);
+      expect(po.poNo).toBeGreaterThanOrEqual(70000);
       expect(po.lines[0]).toMatchObject({
         partId: t.partId,
         salesOrderLineId: t.lineId,

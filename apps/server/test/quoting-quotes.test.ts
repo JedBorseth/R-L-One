@@ -1328,8 +1328,8 @@ layer(TestLayer)("quote RPCs", (it) => {
               i.lines.filter((l) => l.isCharge).map((l) => [l.description, l.goodsValue]),
             ),
           );
-      expect(yield* charged(first.despatchNo)).toEqual([["ZZ cutting die", 150]]);
-      expect(yield* charged(second.despatchNo)).toEqual([]);
+      expect(yield* charged(first.invoiceNo!)).toEqual([["ZZ cutting die", 150]]);
+      expect(yield* charged(second.invoiceNo!)).toEqual([]);
       expect((yield* orders.getSalesOrder({ orderNo })).charges[0]!.invoiced).toBe(true);
 
       // A later order from the same spec pays no die again.

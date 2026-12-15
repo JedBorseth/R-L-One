@@ -21,11 +21,11 @@ import { despatchStatuses } from "./literals.ts";
 
 /**
  * Despatch: ship finished stock against open order lines of one customer. A despatch note
- * takes the stock off pallets, closes fully shipped lines and raises the invoice with the
- * same number (500000+) in one transaction.
+ * (the BOL) takes the stock off pallets, closes fully shipped lines and raises its invoice in
+ * one transaction. The two are numbered apart: BOLs 600001+, invoices 500000+.
  */
 
-/** Despatch note number; the invoice it raised has the same number. */
+/** BOL number. One brought over from OrderlineBOX shares its number with its invoice. */
 export const DespatchNo = RowId;
 
 export const DespatchStatus = Schema.Literals(despatchStatuses);
@@ -190,7 +190,7 @@ export const DespatchSummary = Schema.Struct({
   volume: Schema.NullOr(Schema.Number),
   totalQuantity: Schema.Number,
   lineCount: Schema.Int,
-  /** The invoice raised with the despatch (same number), if any. */
+  /** The invoice raised with the despatch, if any. */
   invoiceNo: Schema.NullOr(RowId),
   invoiceStatus: Schema.NullOr(InvoiceStatus),
   /** Null too for staff without `prices.view`. */

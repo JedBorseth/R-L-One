@@ -554,9 +554,7 @@ export class WorksOrderRepo extends Context.Service<
               message: "a works order needs a finished part (a spec version)",
             });
           }
-          // Stock jobs have their own 7-digit series; an order line's job is
-          // order x 100 + line (docs/orderline-departures.md, "Job numbers").
-          const woNo = yield* sequences.next("stock_job");
+          const woNo = yield* sequences.next("job");
           yield* jobs.create({
             woNo,
             salesOrderLineId: null,
