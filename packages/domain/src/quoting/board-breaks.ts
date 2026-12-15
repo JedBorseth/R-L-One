@@ -1,5 +1,15 @@
 import type { BoardSpec, QuotingSettingsValue } from "../Quote.ts";
-import type { BoardPricer, BoardResolution, BoardTier } from "./board.ts";
+import {
+  BOARD_LINERS,
+  type BoardPricer,
+  type BoardResolution,
+  type BoardTier,
+  boardBookOffers,
+  NONSKID_VARIANTS,
+  type NonskidVariant,
+  nonskidVariant,
+  normalizeBoardSpec,
+} from "./board.ts";
 import type { CalcColumn, OrderSheet } from "./types.ts";
 
 /**
@@ -441,4 +451,199 @@ export const boardOrderBreaks = (
   });
 
   return { ...empty, quotedBook, quotedCost, suppliers };
+};
+
+// ---------------------------------------------------------------------------------------
+// Upgrades by supplier
+
+/** What one option adds at one book. */
+export interface BoardUpgradeCell {
+  readonly bookCode: string;
+  /** The book prices the plain board with this option. */
+  readonly ok: boolean;
+  /** Added per MSF over the plain board, in the book's currency and in CAD (surcharges included). */
+  readonly perMSF: number;
+  readonly perMSFCAD: number;
+  /** Added to the per-order set-up charges, CAD. */
+  readonly setupCharge: number;
+  /** What the pricer says about it: "requires … — added", "… per 1000 lineal ft …". */
+  readonly note: string;
+  /** Why the book cannot (when !ok). */
+  readonly reason: string;
+}
+
+/** A liner, upgrade or extra, priced at every book. */
+export interface BoardUpgradeRow {
+  /** 'liner:white', 'up:wra', 'up:nonskid:flaps', 'ex:<book code>:<adder id>'. */
+  readonly key: string;
+  readonly kind: "liner" | "upgrade" | "extra";
+  readonly label: string;
+  /** The quote's board has it. */
+  readonly on: boolean;
+  /** The quote's board with it added. A book's own extra also picks that book when on Auto. */
+  readonly add: BoardSpec;
+  /** One per book, in `books` order; null where the option is another book's own extra. */
+  readonly cells: ReadonlyArray<BoardUpgradeCell | null>;
+}
+
+export interface BoardUpgradeBook {
+  readonly bookCode: string;
+  readonly supplier: string;
+  readonly currency: "CAD" | "USD";
+  /** The book makes the plain board. */
+  readonly ok: boolean;
+  readonly reason: string;
+  /** The plain board per MSF at the order's MSF, and the tier it lands in. */
+  readonly perMSF: number;
+  readonly perMSFCAD: number;
+  readonly tierLabel: string;
+}
+
+export interface BoardUpgradeTable {
+  /** Every active book, in `compare`'s order for the plain board: cheapest first. */
+  readonly books: ReadonlyArray<BoardUpgradeBook>;
+  /** Options at least one book prices for this board, and any the quote has: liners, upgrades, extras. */
+  readonly rows: ReadonlyArray<BoardUpgradeRow>;
+}
+
+/** The spec as stored: no empty `extras`. */
+const storedSpec = (s: BoardSpec & { readonly extras?: ReadonlyArray<string> }): BoardSpec => {
+  const { extras, ...rest } = s;
+  return extras?.length ? { ...rest, extras: [...extras] } : rest;
+};
+
+/**
+ * Every liner, upgrade and extra the active books list, with what each adds per MSF at each
+ * book (the owner's request, December 2026: every supplier "with upgrade options for all of
+ * them").
+ *
+ * Each option is priced on its own over the plain board: the quote's wall, flute and grade
+ * with a kraft liner and nothing else, at `msf`. The figure is the pricer's price with the
+ * option less its price without, so it is what the book really adds (a per-medium adder times
+ * the mediums, the book's % surcharges on top, an adder the option requires). It does not
+ * depend on what else the quote has ticked, so the columns compare like with like.
+ */
+export const boardUpgradeTable = (
+  pricer: BoardPricer,
+  spec: BoardSpec,
+  msf: number,
+): BoardUpgradeTable => {
+  const quote = normalizeBoardSpec(spec);
+  const at = Math.max(0, num(msf));
+  const { whiteTo: _whiteTo, ...rest } = quote;
+  const plain: BoardSpec = { ...rest, liner: "kraft", upgrades: {}, extras: [], supplier: "auto" };
+
+  const ranked = pricer.compare(plain, at);
+  const base = new Map<string, BoardResolution>();
+  const books = ranked.map((r): BoardUpgradeBook => {
+    const code = r.bookCode ?? "";
+    base.set(code, r);
+    return {
+      bookCode: code,
+      supplier: r.supplier,
+      currency: r.currency,
+      ok: r.ok,
+      reason: r.ok ? "" : (r.reason ?? ""),
+      perMSF: r.ok ? r.perMSF : 0,
+      perMSFCAD: r.ok ? r.perMSFCAD : 0,
+      tierLabel: r.ok ? (r.tier?.label ?? "") : "",
+    };
+  });
+
+  /** The plain board with one option, priced in one book, against the plain board there. */
+  const cell = (code: string, withOption: BoardSpec, adderId?: string): BoardUpgradeCell => {
+    const off = base.get(code);
+    const no = (reason: string): BoardUpgradeCell => ({
+      bookCode: code,
+      ok: false,
+      perMSF: 0,
+      perMSFCAD: 0,
+      setupCharge: 0,
+      note: "",
+      reason,
+    });
+    if (!off?.ok) return no(off?.reason ?? "");
+    const on = inBook(pricer, withOption, code, at);
+    if (!on.ok) return no(on.reason ?? "");
+    const note = on.warnings.filter((w) => !off.warnings.includes(w)).join(" ");
+    // An extra the book lists for other grades is skipped by the pricer, with a warning.
+    const priced = adderId === undefined || on.adders.some((a) => a.id === adderId);
+    if (!priced && Math.abs(on.perMSF - off.perMSF) < EPS && !/lineal ft/.test(note))
+      return no(note || "Not for this board.");
+    return {
+      bookCode: code,
+      ok: true,
+      perMSF: on.perMSF - off.perMSF,
+      perMSFCAD: on.perMSFCAD - off.perMSFCAD,
+      setupCharge: num(on.setupCharge) - num(off.setupCharge),
+      note,
+      reason: "",
+    };
+  };
+
+  const rows: Array<BoardUpgradeRow> = [];
+  const push = (row: BoardUpgradeRow) => {
+    if (row.on || row.cells.some((c) => c?.ok)) rows.push(row);
+  };
+  const active = pricer.books.filter((b) => b.active);
+
+  for (const l of BOARD_LINERS) {
+    if (l.value === "kraft") continue;
+    const on = quote.liner === l.value;
+    if (!on && !active.some((b) => boardBookOffers(b, l.value))) continue;
+    const withOption: BoardSpec = { ...plain, liner: l.value };
+    push({
+      key: `liner:${l.value}`,
+      kind: "liner",
+      label: `${l.label} top`,
+      on,
+      add: storedSpec({ ...quote, liner: l.value }),
+      cells: books.map((b) => cell(b.bookCode, withOption)),
+    });
+  }
+
+  const offered = pricer.upgrades();
+  const nonskidOn = nonskidVariant(quote.upgrades.nonskid);
+  for (const u of offered) {
+    if (u.kind !== "upgrade") continue;
+    const variants: ReadonlyArray<NonskidVariant | null> =
+      u.key === "nonskid"
+        ? NONSKID_VARIANTS.map((n) => n.value).filter(
+            (v) => (u.variants ?? []).includes(v) || nonskidOn === v,
+          )
+        : [null];
+    for (const v of variants) {
+      const value = v ?? true;
+      const text = v ? (NONSKID_VARIANTS.find((n) => n.value === v)?.text ?? v) : "";
+      push({
+        key: v ? `up:${u.key}:${v}` : `up:${u.key}`,
+        kind: "upgrade",
+        label: v ? `${u.label}, ${text}` : u.label,
+        on: v ? nonskidOn === v : !!quote.upgrades[u.key],
+        add: storedSpec({ ...quote, upgrades: { ...quote.upgrades, [u.key]: value } }),
+        cells: books.map((b) => cell(b.bookCode, { ...plain, upgrades: { [u.key]: value } })),
+      });
+    }
+  }
+
+  for (const u of offered) {
+    if (u.kind !== "extra") continue;
+    const owner = u.books[0] ?? "";
+    push({
+      key: `ex:${owner}:${u.key}`,
+      kind: "extra",
+      label: u.label,
+      on: quote.extras.includes(u.key),
+      add: storedSpec({
+        ...quote,
+        extras: [...quote.extras.filter((x) => x !== u.key), u.key],
+        supplier: quote.supplier === "auto" && owner ? owner : quote.supplier,
+      }),
+      cells: books.map((b) =>
+        b.bookCode === owner ? cell(owner, { ...plain, extras: [u.key] }, u.key) : null,
+      ),
+    });
+  }
+
+  return { books, rows };
 };

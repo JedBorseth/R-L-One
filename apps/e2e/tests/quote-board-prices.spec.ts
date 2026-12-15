@@ -12,9 +12,10 @@ import {
 
 /**
  * The quote editor's Board prices panel (docs/quoting.md, "Board prices by supplier"): every
- * supplier's tier ladder for the quote's board, and the price breaks a few more sheets would
- * reach. Each test prices a made-up grade (an edge-crush number no real board has) from its
- * own made-up books, so only they can make it, and retires them afterwards.
+ * supplier's tier ladder for the quote's board, the price breaks a few more sheets would
+ * reach, and what each upgrade adds at each supplier. Each test prices a made-up grade (an
+ * edge-crush number no real board has) from its own made-up books, so only they can make it,
+ * and retires them afterwards.
  */
 
 test.use({ storageState: STAFF_STATE });
@@ -39,6 +40,7 @@ const board = (ect: number) => ({
 });
 
 type Tier = { key: string; label: string; minMsf: number };
+type Adder = { id: string; label: string; on: string; perMSF: number };
 
 /** A made-up book for one grade: `prices` per tier, in `currency`; returns its code and name. */
 async function book(
@@ -48,6 +50,7 @@ async function book(
   tiers: ReadonlyArray<Tier>,
   prices: ReadonlyArray<number>,
   wall: "SW" | "DW" = "SW",
+  adders: ReadonlyArray<Adder> = [],
 ) {
   const code = testCode(10);
   const name = `ZZ Board ${code}`;
@@ -71,7 +74,7 @@ async function book(
           prices,
         },
       ],
-      adders: [],
+      adders,
       surcharges: [],
       sizeAdders: [],
       setup: [],
@@ -251,4 +254,58 @@ test("a sent quote shows the prices without Use, and staff without costs see no 
   } finally {
     await sales.context().close();
   }
+});
+
+test("lists every supplier's upgrade options, and Add puts one on the quote", async ({
+  page,
+  request,
+}) => {
+  const quote = await newQuote(request, {
+    quoteType: "slotted",
+    title: `ZZ board upgrades ${testCode()}`,
+  });
+  await rpc(request, "saveQuote", {
+    quoteNo: quote.quoteNo,
+    inputs: {
+      ...(await quoteInputs(request, quote.quoteNo)),
+      board: board(75),
+      columns: { mode: "qty", values: [1000] },
+    },
+  });
+  const all = [{ key: "t1", label: "Every order", minMsf: 0 }];
+  // $200/MSF: white top +$10, WRA +$4.
+  const a = await book(request, 75, "CAD", all, [200], "SW", [
+    { id: "zz-white", label: "ZZ white top", on: "white", perMSF: 10 },
+    { id: "zz-wra", label: "ZZ WRA", on: "wra", perMSF: 4 },
+  ]);
+  // US$250/MSF: white top +US$8, no WRA.
+  const b = await book(request, 75, "USD", all, [250], "SW", [
+    { id: "zz-white", label: "ZZ white", on: "white", perMSF: 8 },
+  ]);
+
+  await openQuote(page, quote);
+  const upgrades = panel(page).getByRole("region", { name: "Upgrades by supplier", exact: true });
+  await expect(upgrades.getByRole("columnheader", { name: a.name })).toBeVisible();
+  await expect(upgrades.getByRole("columnheader", { name: b.name })).toBeVisible();
+  const row = (text: string) => upgrades.getByRole("row").filter({ hasText: text });
+  await expect(row("Plain board")).toContainText("$200.00");
+  await expect(row("Plain board")).toContainText("US$250.00");
+  // White top at both: +$10.00 at the CAD book, US$8.00 (and its CAD figure) at the USD one.
+  await expect(row("White top")).toContainText("+$10.00");
+  await expect(row("White top")).toContainText("US$8.00");
+  // WRA only at the first.
+  const wra = row("Water-resistant adhesive (WRA)");
+  await expect(wra).toContainText("+$4.00");
+  await expect(wra).toContainText("not listed");
+
+  // Add WRA: it goes on the quote's board, and only the first supplier can still make it.
+  await wra.getByRole("button", { name: "Add Water-resistant adhesive (WRA)" }).click();
+  await expect(page.getByText("Unsaved changes")).toBeVisible();
+  await expect(wra).toContainText("On this quote");
+  await expect(wra.getByRole("button", { name: /^Add / })).toHaveCount(0);
+  await expect(
+    panel(page).getByRole("region", { name: "Suppliers that can't make it", exact: true }),
+  ).toContainText(b.name);
+  // The prices are still over the plain board, so the table keeps both suppliers.
+  await expect(row("White top")).toContainText("US$8.00");
 });
