@@ -1,5 +1,6 @@
 import { describe, expect, layer } from "@effect/vitest";
 import {
+  OrderStatusRpcs,
   RlOneRpcs,
   type Role,
   RPC_PERMISSIONS,
@@ -41,8 +42,12 @@ layer(Layer.mergeAll(RpcHandlers, SqlLive).pipe(Layer.provideMerge(SqlLive)))(
   "roles and permissions",
   (it) => {
     describe("enforcement", () => {
-      it("names a permission for every RPC", () => {
-        const missing = [...RlOneRpcs.requests.keys()].filter((name) => !(name in RPC_PERMISSIONS));
+      it("names a permission for every staff RPC", () => {
+        // The customers' order-status group has no sign-in, so no permission.
+        const customer = new Set(OrderStatusRpcs.requests.keys());
+        const missing = [...RlOneRpcs.requests.keys()].filter(
+          (name) => !customer.has(name) && !(name in RPC_PERMISSIONS),
+        );
         expect(missing).toEqual([]);
       });
 
