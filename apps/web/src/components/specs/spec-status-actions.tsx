@@ -65,7 +65,7 @@ type Open = "approve" | "version" | "dead" | null;
 /**
  * Approve, New version and the other status moves: the spec page's status actions. Shown on
  * the latest version of a current spec to staff who may set its status (Sales and
- * Estimating today).
+ * Estimating today); Approve only to those who may approve prices (`quotes.approve`).
  */
 export function SpecStatusActions({
   spec,
@@ -74,13 +74,17 @@ export function SpecStatusActions({
   readonly spec: SpecDetail;
   readonly checks: ReadonlyArray<Readiness>;
 }) {
-  const { canCall } = useAccess();
+  const { can, canCall } = useAccess();
   const setStatus = useAtomSet(setSpecStatusMutation, { mode: "promiseExit" });
   const [open, setOpen] = useState<Open>(null);
   const [busy, setBusy] = useState(false);
   if (spec.archived || spec.versionNo !== spec.latestVersion) return null;
   const canSetStatus = canCall("setSpecStatus");
-  const approvable = canSetStatus && (spec.status === "pending" || spec.status === "unapproved");
+  // Approving prices needs `quotes.approve`, as approving a quote does.
+  const approvable =
+    canSetStatus &&
+    can("quotes.approve") &&
+    (spec.status === "pending" || spec.status === "unapproved");
   const canRaise =
     canCall("raiseSpecVersion") && (spec.status === "approved" || spec.status === "live");
   const moves = canSetStatus ? menuMoves[spec.status] : [];

@@ -62,24 +62,54 @@ export class ToolingRepo extends Context.Service<
       const transaction = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
         sql.withTransaction(effect).pipe(Effect.catchTag("SqlError", Effect.die));
 
-      // The specs whose current version names the tool, matched case-insensitively.
+      // Whether spec version `v` names tool `t`: its die or plate reference, trimmed and
+      // matched case-insensitively.
+      const names = sql`
+        upper(t.number) = CASE t.kind
+          WHEN 'die' THEN CASE WHEN v.die_ref <> '' THEN upper(btrim(v.die_ref)) END
+          ELSE CASE WHEN v.print_ref <> '' THEN upper(btrim(v.print_ref)) END
+        END
+      `;
+
+      // The specs whose current version names the tool, and when a job last ran with it.
       const toolingSelect = sql`
         SELECT t.id, t.kind, t.number, t.description, t.die_type AS "dieType", t.colours,
                t.length_16ths AS "length16ths", t.width_16ths AS "width16ths",
                t.number_up AS "numberUp", t.maker, t.location, t.condition,
                t.condition_note AS "conditionNote", to_char(t.retired_on, 'YYYY-MM-DD') AS "retiredOn",
-               COALESCE(
-                 (SELECT array_agg(s.item_no ORDER BY s.id DESC)
-                  FROM specs s
-                  JOIN spec_versions v ON v.spec_id = s.id AND v.version_no = s.latest_version
-                  WHERE NOT s.archived
-                    AND upper(t.number) = CASE t.kind
-                      WHEN 'die' THEN CASE WHEN v.die_ref <> '' THEN upper(btrim(v.die_ref)) END
-                      ELSE CASE WHEN v.print_ref <> '' THEN upper(btrim(v.print_ref)) END
-                    END),
-                 '{}'
-               ) AS "specNos"
+               COALESCE(u.spec_nos, '{}') AS "specNos",
+               COALESCE(u.specs, '[]'::json) AS specs,
+               to_char(j.last_used, 'YYYY-MM-DD') AS "lastUsedOn"
         FROM tooling t
+        LEFT JOIN LATERAL (
+          SELECT array_agg(s.item_no ORDER BY s.id DESC) AS spec_nos,
+                 json_agg(json_build_object(
+                   'specNo', s.item_no, 'customerCode', s.customer_code,
+                   'customerName', c.name, 'styleNo', st.style_no,
+                   'grade', coalesce(m.grade, bm.grade)
+                 ) ORDER BY s.id DESC) AS specs
+          FROM specs s
+          JOIN spec_versions v ON v.spec_id = s.id AND v.version_no = s.latest_version
+          JOIN customers c ON c.code = s.customer_code
+          LEFT JOIN styles st ON st.id = v.style_id
+          LEFT JOIN supplier_materials sm ON sm.id = v.supplier_material_id
+          LEFT JOIN materials m ON m.id = sm.material_id
+          LEFT JOIN parts bp ON bp.id = v.stock_board_part_id
+          LEFT JOIN materials bm ON bm.id = bp.material_id
+          WHERE NOT s.archived AND ${names}
+        ) u ON true
+        LEFT JOIN LATERAL (
+          SELECT max(coalesce(
+                   (SELECT max(b.booked_at) FROM job_operations o
+                    JOIN production_bookings b ON b.job_operation_id = o.id
+                    WHERE o.wo_no = w.wo_no),
+                   w.completed_at
+                 ))::date AS last_used
+          FROM works_orders w
+          JOIN parts p ON p.id = w.part_id
+          JOIN spec_versions v ON v.id = p.spec_version_id
+          WHERE w.status <> 'cancelled' AND ${names}
+        ) j ON true
       `;
 
       const list = Effect.fn("ToolingRepo.list")(function* (query: ListToolingQuery) {

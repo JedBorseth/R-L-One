@@ -27,12 +27,13 @@ import {
   toDraft,
   toUpsert,
 } from "./draft";
+import { GradeLimits } from "./grade-limits";
 import { HistoryPanel } from "./history";
 import { PasteDialog } from "./paste-dialog";
 import { PriceGrid } from "./price-grid";
 import { RulesEditor } from "./rules";
 
-export type EditorTab = "grid" | "adders" | "rules" | "history";
+export type EditorTab = "grid" | "limits" | "adders" | "rules" | "history";
 
 /** A friendly sentence for a failed save. */
 export const saveFailure = (cause: Cause.Cause<unknown>) => {
@@ -345,6 +346,7 @@ export function BookEditor({
       <Tabs value={tab} onValueChange={(v) => onTab(v as EditorTab)}>
         <TabsList className="max-w-full overflow-x-auto">
           <TabsTrigger value="grid">Base prices</TabsTrigger>
+          <TabsTrigger value="limits">Sheet limits</TabsTrigger>
           <TabsTrigger value="adders">Adders ({draft.body.adders.length})</TabsTrigger>
           <TabsTrigger value="rules">Tiers & rules</TabsTrigger>
           <TabsTrigger value="history">History</TabsTrigger>
@@ -361,6 +363,16 @@ export function BookEditor({
                 onEditGrade={editGrade}
                 onRemoveGrade={removeGrade}
               />
+            </ReadOnlyArea>
+          </Panel>
+        </TabsContent>
+        <TabsContent value="limits">
+          <Panel
+            title="Sheet limits"
+            description="Per grade, what the supplier can run · blank = no limit · quotes warn when a sheet is under a minimum"
+          >
+            <ReadOnlyArea readOnly={readOnly}>
+              <GradeLimits body={draft.body} onEditGrade={editGrade} />
             </ReadOnlyArea>
           </Panel>
         </TabsContent>

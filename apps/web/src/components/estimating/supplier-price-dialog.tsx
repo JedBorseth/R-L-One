@@ -6,6 +6,7 @@ import * as Schema from "effect/Schema";
 import { PlusIcon, Trash2Icon } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
+import { ConfirmButton } from "@/components/confirm";
 import { useAppForm } from "@/components/form";
 import { Button } from "@/components/ui/button";
 import {
@@ -20,7 +21,12 @@ import { Input } from "@/components/ui/input";
 import { useAccess } from "@/lib/access";
 import { describeExit } from "@/lib/errors";
 import { formatNumber } from "@/lib/format";
-import { estimatingKey, materialsAtom, upsertSupplierMaterialAtom } from "@/rpc/estimating";
+import {
+  deleteSupplierMaterialAtom,
+  estimatingKey,
+  materialsAtom,
+  upsertSupplierMaterialAtom,
+} from "@/rpc/estimating";
 import { currenciesAtom } from "@/rpc/suppliers";
 import { ServerError } from "./dialog-parts";
 
@@ -48,6 +54,7 @@ const SupplierPriceForm = Schema.Struct({
       Schema.isGreaterThanOrEqualTo(0, { message: "Transport can't be negative" }),
     ),
   ),
+  contractPrices: Schema.Boolean,
   active: Schema.Boolean,
   bands: Schema.mutable(Schema.Array(Band)),
 });
@@ -136,6 +143,8 @@ function SupplierPriceFormBody({
   readonly onDone: () => void;
 }) {
   const upsert = useAtomSet(upsertSupplierMaterialAtom, { mode: "promiseExit" });
+  const remove = useAtomSet(deleteSupplierMaterialAtom, { mode: "promiseExit" });
+  const canDelete = useAccess().canCall("deleteSupplierMaterial");
   const materials = AsyncResult.getOrElse(useAtomValue(materialsAtom({})), () => []);
   const currencies = AsyncResult.getOrElse(useAtomValue(currenciesAtom), () => []);
   const [serverError, setServerError] = useState<string | null>(null);
@@ -154,6 +163,7 @@ function SupplierPriceFormBody({
       supplierRef: price?.supplierRef ?? "",
       currencyCode: initialCurrency,
       transportCost: price?.transportCost ?? undefined,
+      contractPrices: price?.contractPrices ?? false,
       active: price?.active ?? true,
       bands: (price?.bands.map((b) => ({
         toFt2: b.toFt2,
@@ -175,6 +185,7 @@ function SupplierPriceFormBody({
           supplierRef: value.supplierRef.trim(),
           ...(value.currencyCode !== initialCurrency ? { currencyCode: value.currencyCode } : {}),
           ...(seeCosts ? { transportCost: value.transportCost ?? 0, bands: checked.bands } : {}),
+          contractPrices: value.contractPrices,
           active: value.active,
         },
         reactivityKeys: [estimatingKey],
@@ -350,6 +361,14 @@ function SupplierPriceFormBody({
           </form.Field>
         )}
 
+        <form.AppField name="contractPrices">
+          {(f) => (
+            <f.CheckboxField
+              label="Contract prices"
+              description="These prices are agreed on a contract with the supplier, not taken from its list."
+            />
+          )}
+        </form.AppField>
         {price && (
           <form.AppField name="active">
             {(f) => (
@@ -365,6 +384,30 @@ function SupplierPriceFormBody({
       <ServerError message={serverError} />
 
       <DialogFooter>
+        {price && canDelete && (
+          <ConfirmButton
+            type="button"
+            variant="ghost"
+            className="text-destructive sm:mr-auto"
+            title={`Delete ${price.grade} from ${price.supplierCode}?`}
+            description="The price and its area bands are removed. A price an item uses can't be deleted: make it inactive instead."
+            confirmLabel="Delete price"
+            onConfirm={async () => {
+              const exit = await remove({
+                payload: { id: price.id },
+                reactivityKeys: [estimatingKey],
+              });
+              if (Exit.isSuccess(exit)) {
+                toast.success(`Deleted ${price.grade} prices from ${price.supplierCode}`);
+                onDone();
+              }
+              return exit;
+            }}
+          >
+            <Trash2Icon />
+            Delete
+          </ConfirmButton>
+        )}
         <Button type="button" variant="outline" onClick={onDone}>
           Cancel
         </Button>

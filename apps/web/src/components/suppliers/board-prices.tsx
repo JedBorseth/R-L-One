@@ -17,6 +17,7 @@ const priceColumns = (
   { header: "Grade", cell: (m) => m.grade },
   { header: "Supplier ref", cell: (m) => text(m.supplierRef) },
   { header: "Currency", cell: (m) => m.currencyCode },
+  { header: "Contract", cell: (m) => (m.contractPrices ? "Contract prices" : "—") },
   { header: "Transport", cell: (m) => money(m.transportCost), numeric: true },
   {
     header: "Price per MSF by ft² band",

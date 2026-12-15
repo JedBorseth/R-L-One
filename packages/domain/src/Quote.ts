@@ -57,6 +57,19 @@ export const PriceTier = Schema.Struct({
 });
 export type PriceTier = typeof PriceTier.Type;
 
+/**
+ * What the supplier can run in a grade (OrderlineBOX `PCKm011`): the smallest sheet across
+ * the corrugator (deckle) and along it (chop), in inches, the most scores it puts on a sheet,
+ * and the least gap between two scores, in inches. Each is optional; absent means no limit.
+ */
+export const PriceGradeLimits = Schema.Struct({
+  minDeckle: Schema.optionalKey(NonNegative),
+  minChop: Schema.optionalKey(NonNegative),
+  maxScores: Schema.optionalKey(NonNegativeInt),
+  minScoreGap: Schema.optionalKey(NonNegative),
+});
+export type PriceGradeLimits = typeof PriceGradeLimits.Type;
+
 /** One row of the supplier's base grid. `prices` has one entry per tier; null = not listed. */
 export const PriceGrade = Schema.Struct({
   id: Schema.String,
@@ -85,6 +98,8 @@ export const PriceGrade = Schema.Struct({
   ksm: Schema.optionalKey(Schema.Array(Schema.NullOr(Schema.Number))),
   /** Listed as price on request. */
   onRequest: Schema.optionalKey(Schema.Boolean),
+  /** Sheet and score limits for this grade; warned about when a quote's sheet breaks them. */
+  limits: Schema.optionalKey(PriceGradeLimits),
 });
 export type PriceGrade = typeof PriceGrade.Type;
 
@@ -844,11 +859,52 @@ export type PriceIncreaseKind = typeof PriceIncreaseKind.Type;
 export const PriceIncreaseCustomer = Schema.Struct({
   customerCode: AccountCode,
   customerName: Schema.optionalKey(Schema.String),
+  /** The account is a prospect (read only; set on what the server returns). */
+  prospect: Schema.optionalKey(Schema.Boolean),
   pct: Schema.Number,
   /** Required whenever pct differs from the default. */
   reason: Schema.String,
 });
 export type PriceIncreaseCustomer = typeof PriceIncreaseCustomer.Type;
+
+/**
+ * How a supplier increase rounds the new grade prices (OrderlineBOX PCKs005's rounding): not
+ * at all (4 dp), to the nearest whole unit of the book's currency, up to the next, or down.
+ */
+export const PriceIncreaseRounding = Schema.Literals(["none", "nearest", "up", "down"]);
+export type PriceIncreaseRounding = typeof PriceIncreaseRounding.Type;
+
+/** Which products a customer increase raises: by the style's non-corrugated flag. */
+export const PriceIncreaseProductType = Schema.Literals(["all", "corrugated", "non_corrugated"]);
+export type PriceIncreaseProductType = typeof PriceIncreaseProductType.Type;
+
+/**
+ * Which specs a customer increase raises by status: `current` live and approved (the
+ * default), `live` live only, `pending` pending and unapproved only (their quoted breaks).
+ */
+export const PriceIncreaseSpecStatus = Schema.Literals(["current", "live", "pending"]);
+export type PriceIncreaseSpecStatus = typeof PriceIncreaseSpecStatus.Type;
+
+/**
+ * The limits of an increase (OrderlineBOX PCKs005 and PCKm004). Supplier: `gradeIds` (the
+ * book's grade rows it raises; empty raises the whole book) and `rounding`. Customer: the
+ * specs it raises, and whether prospects may be covered. A customer price list follows its
+ * part's spec; with any spec limit set, a price list for a part with no spec is left alone.
+ */
+const PriceIncreaseScopeFields = {
+  gradeIds: Schema.Array(Schema.String),
+  rounding: PriceIncreaseRounding,
+  /** Only specs of this style number (any flute). */
+  styleNo: Schema.NullOr(Schema.String),
+  productType: PriceIncreaseProductType,
+  specStatus: PriceIncreaseSpecStatus,
+  /** Only specs with stock on hand. */
+  stockedOnly: Schema.Boolean,
+  /** Only specs raised before this date. */
+  raisedBefore: Schema.NullOr(IsoDate),
+  /** Prospects may be among its customers. */
+  includeProspects: Schema.Boolean,
+};
 
 export class PriceIncrease extends Schema.Class<PriceIncrease>("PriceIncrease")({
   id: RowId,
@@ -862,6 +918,7 @@ export class PriceIncrease extends Schema.Class<PriceIncrease>("PriceIncrease")(
   includeSetup: Schema.Boolean,
   notes: Schema.String,
   customers: Schema.Array(PriceIncreaseCustomer),
+  ...PriceIncreaseScopeFields,
   /**
    * When it was approved (status `applied`) and by whom. A customer increase approved before
    * its effective date changes no order price until that date (go-live questionnaire Q7).
@@ -886,6 +943,15 @@ export const SavePriceIncreaseInput = Schema.Struct({
   notes: Schema.optionalKey(Schema.String),
   /** Customer increases: the customers it covers and any that differ from the default. */
   customers: Schema.optionalKey(Schema.Array(PriceIncreaseCustomer)),
+  /** The limits (`PriceIncreaseScopeFields`); each defaults to no limit. */
+  gradeIds: Schema.optionalKey(Schema.Array(Schema.String)),
+  rounding: Schema.optionalKey(PriceIncreaseRounding),
+  styleNo: Schema.optionalKey(Schema.NullOr(Schema.String)),
+  productType: Schema.optionalKey(PriceIncreaseProductType),
+  specStatus: Schema.optionalKey(PriceIncreaseSpecStatus),
+  stockedOnly: Schema.optionalKey(Schema.Boolean),
+  raisedBefore: Schema.optionalKey(Schema.NullOr(IsoDate)),
+  includeProspects: Schema.optionalKey(Schema.Boolean),
 });
 export type SavePriceIncreaseInput = typeof SavePriceIncreaseInput.Type;
 
@@ -903,9 +969,26 @@ export class PriceIncreaseImpactRow extends Schema.Class<PriceIncreaseImpactRow>
   specCount: NonNegativeInt,
 }) {}
 
+/** A supplier increase's change to one grade row of its book: each tier's price before and after. */
+export class PriceIncreaseGradeChange extends Schema.Class<PriceIncreaseGradeChange>(
+  "PriceIncreaseGradeChange",
+)({
+  gradeId: Schema.String,
+  label: Schema.String,
+  oldPrices: Schema.Array(Schema.NullOr(Schema.Number)),
+  newPrices: Schema.Array(Schema.NullOr(Schema.Number)),
+}) {}
+
 export class PriceIncreaseImpact extends Schema.Class<PriceIncreaseImpact>("PriceIncreaseImpact")({
   increaseId: RowId,
   rows: Schema.Array(PriceIncreaseImpactRow),
+  /**
+   * Supplier increases: the book's tier labels and each grade it raises, old and new prices
+   * (for a draft, what applying it now would set). Empty for customer increases, record-only
+   * ones and callers without `costs.view`.
+   */
+  tierLabels: Schema.Array(Schema.String),
+  grades: Schema.Array(PriceIncreaseGradeChange),
   totalRevenueIncrease: Schema.Number,
   /**
    * Estimated yearly board cost increase from the supplier increases since the last customer

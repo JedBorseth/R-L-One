@@ -15,11 +15,15 @@ import { RlOneClient } from "@/rpc-client";
 
 const LIMIT = 200;
 
+/** A size as typed. A URL typed by hand (`?w=12.5`) carries a bare number, read as its text. */
+const sizeText = (value: unknown) =>
+  typeof value === "number" && Number.isFinite(value) ? String(value) : string(value);
+
 const bySizeSearch = searchParams({
-  l: string,
-  w: string,
-  d: string,
-  tol: string,
+  l: sizeText,
+  w: sizeText,
+  d: sizeText,
+  tol: sizeText,
   customer: string,
   archived: boolean,
 });
@@ -33,8 +37,8 @@ export const Route = createFileRoute("/_staff/specs/by-size")({
  * Inches as typed by staff, to sixteenths: "18", "18.3125", "18 5/16", "18-5/16", "5/16".
  * Null when it doesn't read as a non-negative size.
  */
-function parseInches(input: string | undefined): number | null {
-  const value = input?.trim();
+function parseInches(input: string | number | undefined): number | null {
+  const value = input === undefined ? undefined : String(input).trim();
   if (!value) return null;
   const mixed = value.match(/^(\d+)(?:[\s-]+(\d+)\/(\d+))?"?$/);
   const fraction = value.match(/^(\d+)\/(\d+)"?$/);

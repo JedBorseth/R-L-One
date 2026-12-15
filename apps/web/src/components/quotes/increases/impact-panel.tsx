@@ -42,7 +42,7 @@ export function ImpactPanel({
     ))
     .onSuccess((impact) =>
       increase.kind === "supplier" ? (
-        <SupplierImpact impact={impact} />
+        <SupplierImpact impact={impact} increase={increase} />
       ) : (
         <CustomerImpact impact={impact} stale={stale ?? false} />
       ),
@@ -50,19 +50,84 @@ export function ImpactPanel({
     .render();
 }
 
-function SupplierImpact({ impact }: { readonly impact: PriceIncreaseImpact }) {
+function SupplierImpact({
+  impact,
+  increase,
+}: {
+  readonly impact: PriceIncreaseImpact;
+  readonly increase: PriceIncrease;
+}) {
   if (impact.boardCostIncrease === null) return null;
   return (
-    <div className="grid gap-4 sm:grid-cols-2">
-      <StatCard
-        label="Board cost increase"
-        icon={FactoryIcon}
-        value={formatMoneyWhole(impact.boardCostIncrease)}
-        footer={<span>a year, on what this supplier's board cost us in the last 12 months</span>}
-      />
-    </div>
+    <>
+      <div className="grid gap-4 sm:grid-cols-2">
+        <StatCard
+          label="Board cost increase"
+          icon={FactoryIcon}
+          value={formatMoneyWhole(impact.boardCostIncrease)}
+          footer={<span>a year, on what this supplier's board cost us in the last 12 months</span>}
+        />
+      </div>
+      {!increase.recordOnly && (
+        <Panel
+          title="Grade prices"
+          description={
+            increase.status === "applied"
+              ? "Each grade's prices before and after the increase, per MSF."
+              : "What applying it now sets each grade's prices to, per MSF."
+          }
+        >
+          {impact.grades.length === 0 ? (
+            <EmptyMessage title="No grade prices change" />
+          ) : (
+            <div className="overflow-x-auto">
+              <Table>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead>Grade</TableHead>
+                    {impact.tierLabels.map((t) => (
+                      <TableHead key={t} className="text-right">
+                        {t}
+                      </TableHead>
+                    ))}
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {impact.grades.map((g) => (
+                    <TableRow key={g.gradeId}>
+                      <TableCell className="font-medium">{g.label}</TableCell>
+                      {impact.tierLabels.map((t, i) => {
+                        const before = g.oldPrices[i] ?? null;
+                        const after = g.newPrices[i] ?? null;
+                        return (
+                          <TableCell key={t} className="text-right whitespace-nowrap tabular-nums">
+                            {before === null ? (
+                              "—"
+                            ) : (
+                              <>
+                                <span className="text-muted-foreground">{priceText(before)}</span>
+                                {" → "}
+                                {after === null ? "—" : priceText(after)}
+                              </>
+                            )}
+                          </TableCell>
+                        );
+                      })}
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            </div>
+          )}
+        </Panel>
+      )}
+    </>
   );
 }
+
+/** A book price: up to 4 decimals, as the book keeps it. */
+const priceText = (v: number) =>
+  v.toLocaleString("en-CA", { minimumFractionDigits: 2, maximumFractionDigits: 4 });
 
 function CustomerImpact({
   impact,
@@ -134,7 +199,7 @@ function CustomerImpact({
                 <TableHead className="text-right">Increase</TableHead>
                 <TableHead className="text-right">Sales, 12 months</TableHead>
                 <TableHead className="text-right">Revenue increase</TableHead>
-                <TableHead className="text-right">Live items raised</TableHead>
+                <TableHead className="text-right">Items raised</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>

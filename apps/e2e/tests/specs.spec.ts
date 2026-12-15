@@ -1,5 +1,6 @@
 import { type APIRequestContext, expect, test } from "@playwright/test";
-import { STAFF_STATE } from "./auth.ts";
+import { pageAs, STAFF_STATE } from "./auth.ts";
+import { businessDaysFromToday } from "./dates.ts";
 
 test.use({ storageState: STAFF_STATE });
 
@@ -91,6 +92,77 @@ test("filters items by status", async ({ page, request }) => {
   await page.keyboard.press("Escape");
   await expect(row).toHaveCount(0);
   await expect(page.getByText("No items match")).toBeVisible();
+});
+
+test("shows stock on hand and lists only items with stock when asked", async ({
+  page,
+  request,
+}) => {
+  const { code, specNo } = await newSpec(request);
+  const bare = await rpc<{ specNo: string }>(request, "createSpec", {
+    customerCode: code,
+    description: `ZZ bare item ${code}`,
+    length16ths: 160,
+    width16ths: 160,
+    depth16ths: 160,
+  });
+  await rpc(request, "setSpecStatus", { specNo, status: "approved" });
+  const created = await rpc<{ line: { partId: number } }>(request, "createOrderFromSpec", {
+    specNo,
+    quantity: 500,
+    price: 1.25,
+    dueOn: businessDaysFromToday(10),
+  });
+  await rpc(request, "adjustStock", {
+    partId: created.line.partId,
+    quantityDelta: 1200,
+    reasonText: "ZZ e2e stock",
+  });
+
+  await page.goto("/specs");
+  await expect(page.getByRole("table")).toBeVisible();
+  await page.getByRole("textbox", { name: "Search" }).fill(code);
+  const stocked = page.getByRole("row").filter({ hasText: String(specNo) });
+  const empty = page.getByRole("row").filter({ hasText: String(bare.specNo) });
+  await expect(stocked).toContainText("1,200");
+  await expect(empty).toBeVisible();
+
+  await page.getByRole("checkbox", { name: "With stock only" }).check();
+  await expect(page).toHaveURL(/stocked=true/);
+  await expect(stocked).toContainText("1,200");
+  await expect(empty).toHaveCount(0);
+});
+
+test("the approval queue shows each item's blank size", async ({ page, request }) => {
+  const { code, specNo } = await newSpec(request);
+  await rpc(request, "updateSpecVersion", {
+    specNo,
+    blankLength16ths: 1088,
+    blankWidth16ths: 400,
+  });
+  await page.goto("/specs?status=awaiting");
+  await expect(page.getByRole("table")).toBeVisible();
+  await expect(page.getByRole("columnheader", { name: /Blank/ })).toBeVisible();
+  await page.getByRole("textbox", { name: "Search" }).fill(code);
+  const row = page.getByRole("row").filter({ hasText: String(specNo) });
+  await expect(row).toContainText("68″ × 25″");
+});
+
+test("only users who may approve prices see Approve", async ({ browser, page, request }) => {
+  const { specNo } = await newSpec(request);
+  await page.goto(`/specs/${specNo}`);
+  await expect(page.getByRole("button", { name: "Approve", exact: true })).toBeVisible();
+
+  const sales = await pageAs(browser, ["sales"]);
+  try {
+    await sales.goto(`/specs/${specNo}`);
+    await expect(sales.getByRole("button", { name: "Change status" })).toBeVisible({
+      timeout: 30_000,
+    });
+    await expect(sales.getByRole("button", { name: "Approve", exact: true })).toHaveCount(0);
+  } finally {
+    await sales.context().close();
+  }
 });
 
 test("an unknown item number says so", async ({ page }) => {

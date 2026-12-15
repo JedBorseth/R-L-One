@@ -5,6 +5,7 @@ import {
   type CreateMaterialInput,
   type CreateStyleInput,
   Flute,
+  InvalidState,
   type IsoDate,
   Machine,
   type MachineCapability,
@@ -77,6 +78,7 @@ const styleColumns = {
 const materialColumns = {
   grade: "grade",
   fluteCode: "flute_code",
+  boardType: "board_type",
   description: "description",
   lbsPerMsf: "lbs_per_msf",
   active: "active",
@@ -154,6 +156,7 @@ export class EstimatingRepo extends Context.Service<
     readonly upsertSupplierMaterial: (
       input: UpsertSupplierMaterialInput,
     ) => Effect.Effect<SupplierMaterial, Errors>;
+    readonly deleteSupplierMaterial: (id: number) => Effect.Effect<void, NotFound | InvalidState>;
 
     readonly listMachines: (query: {
       readonly includeInactive?: boolean;
@@ -193,6 +196,7 @@ export class EstimatingRepo extends Context.Service<
       const decodeMachines = decodeRows(Machine);
       const decodeCalendarDays = decodeRows(CalendarDay);
       const decodeIds = decodeRows(Schema.Struct({ id: Schema.Int }));
+      const decodeCounts = decodeRows(Schema.Struct({ n: Schema.Int }));
 
       const exists = (statement: Effect.Effect<ReadonlyArray<unknown>, unknown>) =>
         statement.pipe(
@@ -352,7 +356,7 @@ export class EstimatingRepo extends Context.Service<
       // -- Materials ------------------------------------------------------------------
 
       const materialSelect = sql`
-        SELECT id, grade, flute_code AS "fluteCode", description,
+        SELECT id, grade, flute_code AS "fluteCode", board_type AS "boardType", description,
                lbs_per_msf::float8 AS "lbsPerMsf", active
         FROM materials
       `;
@@ -416,7 +420,8 @@ export class EstimatingRepo extends Context.Service<
       const supplierMaterialSelect = sql`
         SELECT sm.id, sm.material_id AS "materialId", m.grade, sm.supplier_code AS "supplierCode",
                sm.supplier_ref AS "supplierRef", sm.currency_code AS "currencyCode",
-               sm.transport_cost::float8 AS "transportCost", sm.active,
+               sm.transport_cost::float8 AS "transportCost",
+               sm.contract_prices AS "contractPrices", sm.active,
                coalesce((
                  SELECT json_agg(json_build_object(
                           'fromFt2', b.from_ft2::float8, 'toFt2', b.to_ft2::float8,
@@ -478,6 +483,7 @@ export class EstimatingRepo extends Context.Service<
               supplierRef: "supplier_ref",
               currencyCode: "currency_code",
               transportCost: "transport_cost",
+              contractPrices: "contract_prices",
               active: "active",
             });
             const onConflict =
@@ -518,6 +524,31 @@ export class EstimatingRepo extends Context.Service<
           sql`${supplierMaterialSelect} WHERE sm.id = ${id}`,
         );
         return result!;
+      });
+
+      /**
+       * Delete a supplier's price for a grade and its bands, unless a spec version uses it
+       * (its board or a laminated inner sleeve's): then it can only be made inactive.
+       */
+      const deleteSupplierMaterial = Effect.fn("EstimatingRepo.deleteSupplierMaterial")(function* (
+        id: number,
+      ) {
+        const [found] = yield* decodeSupplierMaterials(
+          sql`${supplierMaterialSelect} WHERE sm.id = ${id}`,
+        );
+        if (!found) return yield* new NotFound({ entity: "SupplierMaterial", key: String(id) });
+        const inUse = (message: string) =>
+          new InvalidState({ entity: "SupplierMaterial", key: String(id), message });
+        const [use] = yield* decodeCounts(sql`
+            SELECT count(DISTINCT v.spec_id)::int AS n FROM spec_versions v
+            WHERE v.supplier_material_id = ${id} OR v.inner_supplier_material_id = ${id}
+          `);
+        if (use && use.n > 0) {
+          return yield* inUse(
+            `${found.supplierCode}'s price for ${found.grade} is used by ${use.n} item${use.n === 1 ? "" : "s"}; make it inactive instead`,
+          );
+        }
+        yield* sql`DELETE FROM supplier_materials WHERE id = ${id}`.pipe(Effect.orDie);
       });
 
       // -- Machines -------------------------------------------------------------------
@@ -692,6 +723,7 @@ export class EstimatingRepo extends Context.Service<
         updateMaterial,
         listSupplierMaterials,
         upsertSupplierMaterial,
+        deleteSupplierMaterial,
         listMachines,
         getMachine,
         createMachine,

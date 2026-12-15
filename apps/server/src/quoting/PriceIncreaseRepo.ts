@@ -4,11 +4,13 @@ import {
   ItemNo,
   NotFound,
   PriceIncrease,
+  PriceIncreaseGradeChange,
   PriceIncreaseImpact,
   PriceIncreaseImpactRow,
   type PriceIncreaseKind,
   PriceIncreaseLetter,
   PriceIncreaseLetterItem,
+  type PriceIncreaseRounding,
   type SavePriceIncreaseInput,
   UnknownReference,
   ValidationFailed,
@@ -38,6 +40,13 @@ import { actorId } from "../shared/Actor.ts";
  *   spec (the markup is recomputed from the cost snapshot when there is one), and the bands
  *   of their live customer prices (with a `customer_price_history` row each). Unit prices
  *   are rounded like `roundUnitPrice` (3 dp under $10, else cents).
+ *
+ * The limits OrderlineBOX's global changes offer (PCKs005, PCKm004): a supplier increase can
+ * raise only some of its book's grades (`grade_ids`; then adders, size adders and set-ups stay)
+ * and round the new grade prices to whole currency units (`rounding`). A customer increase can
+ * raise only the specs of one style, corrugated or non-corrugated products, specs with stock,
+ * live or pending specs, and specs raised before a date (`specScope`); a price list follows its
+ * part's spec. Prospects can be covered only when the increase says so (`include_prospects`).
  *
  * Every changed price is kept in `price_increase_changes`, so undo restores exactly what was
  * there. Undo refuses (InvalidState) when any of those prices has changed since, which also
@@ -74,16 +83,30 @@ const isRecord = (v: unknown): v is Record<string, unknown> =>
  * A price book body with its prices raised by `pct` %. Works on the raw JSON so every key
  * the book carries survives; only the price fields named in the header change.
  */
-export const raiseBookBody = (body: unknown, pct: number, includeSetup: boolean): unknown => {
+export const raiseBookBody = (
+  body: unknown,
+  pct: number,
+  includeSetup: boolean,
+  limits: {
+    /** Only these grade rows (by `id`); adders, size adders and set-ups then stay. */
+    readonly gradeIds?: ReadonlyArray<string>;
+    readonly rounding?: PriceIncreaseRounding;
+  } = {},
+): unknown => {
   const f = 1 + pct / 100;
   const mul = (v: unknown) => (typeof v === "number" && Number.isFinite(v) ? r4(v * f) : v);
+  const round = roundPrice(limits.rounding ?? "none");
+  const gradePrice = (v: unknown) => (typeof v === "number" ? round(mul(v) as number) : v);
   const out: Record<string, unknown> = isRecord(body) ? structuredClone(body) : {};
   const rows = (key: string) =>
     Array.isArray(out[key]) ? (out[key] as Array<unknown>).filter(isRecord) : [];
+  const only = limits.gradeIds?.length ? new Set(limits.gradeIds) : null;
   for (const g of rows("grades")) {
-    if (Array.isArray(g.prices)) g.prices = g.prices.map(mul);
+    if (only && !(typeof g.id === "string" && only.has(g.id))) continue;
+    if (Array.isArray(g.prices)) g.prices = g.prices.map(gradePrice);
     if (Array.isArray(g.ksm)) g.ksm = g.ksm.map(mul);
   }
+  if (only) return out;
   for (const a of rows("adders")) {
     if (a.perMSF !== undefined) a.perMSF = mul(a.perMSF);
     if (a.per1000lf !== undefined) a.per1000lf = mul(a.per1000lf);
@@ -102,6 +125,27 @@ export const raiseBookBody = (body: unknown, pct: number, includeSetup: boolean)
   return out;
 };
 
+/**
+ * A raised grade price rounded as the increase says: to 4 dp (`none`), or to a whole unit of
+ * the book's currency, nearest, up or down (OrderlineBOX PCKs005's rounding to the pound). The
+ * 4 dp value is rounded, so 105.00000001 from float maths does not go up to 106.
+ */
+export const roundPrice =
+  (rounding: PriceIncreaseRounding) =>
+  (v: number): number => {
+    const x = r4(v);
+    switch (rounding) {
+      case "nearest":
+        return Math.round(x);
+      case "up":
+        return Math.ceil(x);
+      case "down":
+        return Math.floor(x);
+      default:
+        return x;
+    }
+  };
+
 /** Selling price rounding in SQL, the same as `roundUnitPrice` (common.ts). */
 const unitPriceSql = (raw: string) =>
   `CASE WHEN ${raw} < 10 THEN round(${raw}, 3) ELSE round(${raw}, 2) END`;
@@ -116,8 +160,26 @@ const Header = Schema.Struct({
   bookCode: Schema.NullOr(Schema.String),
   recordOnly: Schema.Boolean,
   includeSetup: Schema.Boolean,
+  gradeIds: Schema.Array(Schema.String),
+  rounding: Schema.Literals(["none", "nearest", "up", "down"]),
+  styleNo: Schema.NullOr(Schema.String),
+  productType: Schema.Literals(["all", "corrugated", "non_corrugated"]),
+  specStatus: Schema.Literals(["current", "live", "pending"]),
+  stockedOnly: Schema.Boolean,
+  raisedBefore: Schema.NullOr(Schema.String),
+  includeProspects: Schema.Boolean,
 });
 type Header = typeof Header.Type;
+
+/** The `price_increases` columns of a `Header`. */
+const headerColumns = `
+  id, kind, name, status, effective_date::text AS "effectiveDate",
+  default_pct::float8 AS "defaultPct", book_code AS "bookCode",
+  record_only AS "recordOnly", include_setup AS "includeSetup",
+  grade_ids AS "gradeIds", rounding, style_no AS "styleNo", product_type AS "productType",
+  spec_status AS "specStatus", stocked_only AS "stockedOnly",
+  raised_before::text AS "raisedBefore", include_prospects AS "includeProspects"
+`;
 
 const BookRow = Schema.Struct({
   code: Schema.String,
@@ -134,6 +196,23 @@ const BookChange = Schema.Struct({
 });
 
 const Count = Schema.Struct({ n: Schema.Int });
+const Account = Schema.Struct({ code: Schema.String, accountType: Schema.String });
+
+/** The grade rows of a raw book body, as far as an increase needs them. */
+const gradeRows = (body: unknown) =>
+  (isRecord(body) && Array.isArray(body.grades) ? body.grades : []).filter(isRecord).map((g) => ({
+    id: typeof g.id === "string" ? g.id : "",
+    label: typeof g.label === "string" ? g.label : String(g.id ?? ""),
+    prices: Array.isArray(g.prices)
+      ? g.prices.map((p: unknown) => (typeof p === "number" ? p : null))
+      : [],
+  }));
+
+/** The tier labels of a raw book body. */
+const tierLabels = (body: unknown) =>
+  (isRecord(body) && Array.isArray(body.tiers) ? body.tiers : [])
+    .filter(isRecord)
+    .map((t) => (typeof t.label === "string" ? t.label : String(t.key ?? "")));
 const SupplierPct = Schema.Struct({ supplierCode: Schema.String, pct: Schema.Number });
 const SupplierSpend = Schema.Struct({ supplierCode: Schema.String, spend: Schema.Number });
 const ImpactBase = Schema.Struct({
@@ -217,6 +296,10 @@ export class PriceIncreaseRepo extends Context.Service<
       const decodeBooks = decodeRows(BookRow);
       const decodeBookChanges = decodeRows(BookChange);
       const decodeCounts = decodeRows(Count);
+      const decodeAccounts = decodeRows(Account);
+      const decodeBodies = decodeRows(
+        Schema.Struct({ before: Schema.Unknown, after: Schema.Unknown }),
+      );
       const decodeIds = decodeRows(Schema.Struct({ id: Schema.Int }));
       const decodeCodes = decodeRows(Schema.Struct({ code: Schema.String }));
       const decodeSupplierPcts = decodeRows(SupplierPct);
@@ -235,11 +318,16 @@ export class PriceIncreaseRepo extends Context.Service<
                coalesce((
                  SELECT json_agg(json_build_object(
                           'customerCode', c.customer_code, 'customerName', cu.name,
+                          'prospect', cu.account_type = 'prospect',
                           'pct', c.pct::float8, 'reason', c.reason)
                         ORDER BY cu.name, c.customer_code)
                  FROM price_increase_customers c JOIN customers cu ON cu.code = c.customer_code
                  WHERE c.increase_id = pi.id
                ), '[]'::json) AS customers,
+               pi.grade_ids AS "gradeIds", pi.rounding, pi.style_no AS "styleNo",
+               pi.product_type AS "productType", pi.spec_status AS "specStatus",
+               pi.stocked_only AS "stockedOnly", pi.raised_before::text AS "raisedBefore",
+               pi.include_prospects AS "includeProspects",
                pi.applied_at AS "appliedAt", coalesce(au.name, pi.applied_by) AS "appliedBy",
                (pi.status = 'applied' AND pi.effective_date <= current_date) AS "inEffect",
                pi.created_at AS "createdAt"
@@ -257,13 +345,86 @@ export class PriceIncreaseRepo extends Context.Service<
       const lockHeader = (id: number) =>
         Effect.gen(function* () {
           const [row] = yield* decodeHeaders(sql`
-            SELECT id, kind, name, status, effective_date::text AS "effectiveDate",
-                   default_pct::float8 AS "defaultPct", book_code AS "bookCode",
-                   record_only AS "recordOnly", include_setup AS "includeSetup"
-            FROM price_increases WHERE id = ${id} FOR UPDATE
+            SELECT ${sql.literal(headerColumns)} FROM price_increases WHERE id = ${id} FOR UPDATE
           `);
           if (!row) return yield* new NotFound({ entity: "PriceIncrease", key: String(id) });
           return row;
+        });
+
+      /**
+       * The limits on the specs a customer increase raises, for a spec `s` and its latest
+       * version `v`, without the status limit (OrderlineBOX PCKm004: style, corrugated or not,
+       * stocked specs, specs raised before a date).
+       */
+      const specLimits = (h: Header) =>
+        sql.and([
+          h.styleNo === null
+            ? sql`true`
+            : sql`EXISTS (SELECT 1 FROM styles st WHERE st.id = v.style_id AND st.style_no = ${h.styleNo})`,
+          h.productType === "all"
+            ? sql`true`
+            : sql`${h.productType === "corrugated" ? sql`NOT` : sql``} EXISTS (
+                SELECT 1 FROM styles st WHERE st.id = v.style_id AND st.non_corrugated)`,
+          h.stockedOnly
+            ? sql`EXISTS (SELECT 1 FROM parts sp
+                          JOIN spec_versions sv ON sv.id = sp.spec_version_id
+                          JOIN pallets pa ON pa.part_id = sp.id
+                          WHERE sv.spec_id = s.id AND pa.quantity > 0)`
+            : sql`true`,
+          h.raisedBefore === null ? sql`true` : sql`s.created_at < ${h.raisedBefore}::date`,
+        ]);
+
+      /** The spec statuses a customer increase raises the quoted breaks of. */
+      const statusScope = (h: Header) =>
+        h.specStatus === "live"
+          ? sql`v.status = 'live'`
+          : h.specStatus === "pending"
+            ? sql`v.status IN ('pending', 'unapproved')`
+            : sql`v.status IN ('live', 'approved')`;
+
+      /** Every limit on the specs whose quantity breaks a customer increase raises. */
+      const specScope = (h: Header) => sql`(${statusScope(h)} AND ${specLimits(h)})`;
+
+      const hasSpecLimits = (h: Header) =>
+        h.styleNo !== null ||
+        h.productType !== "all" ||
+        h.stockedOnly ||
+        h.raisedBefore !== null ||
+        h.specStatus !== "current";
+
+      /**
+       * Which live customer price lists `cp` a customer increase raises. With no limits, every
+       * one (as before). With any, only those whose part's spec passes them: a pending-only
+       * increase raises no list (pending specs have never been ordered), a live-only one those
+       * of specs whose latest version is live, and a list for a part with no spec is left alone.
+       */
+      const bandScope = (h: Header) =>
+        !hasSpecLimits(h)
+          ? sql`true`
+          : h.specStatus === "pending"
+            ? sql`false`
+            : sql`EXISTS (
+                SELECT 1 FROM parts bp
+                JOIN spec_versions pv ON pv.id = bp.spec_version_id
+                JOIN specs s ON s.id = pv.spec_id
+                JOIN spec_versions v ON v.spec_id = s.id AND v.version_no = s.latest_version
+                WHERE bp.id = cp.part_id
+                  AND ${h.specStatus === "live" ? sql`v.status = 'live'` : sql`true`}
+                  AND ${specLimits(h)})`;
+
+      /** A prospect among the customers of an increase that does not include prospects. */
+      const prospectProblem = (h: Header) =>
+        Effect.gen(function* () {
+          if (h.includeProspects) return null;
+          const rows = yield* decodeCodes(sql`
+            SELECT c.customer_code AS code FROM price_increase_customers c
+            JOIN customers cu ON cu.code = c.customer_code
+            WHERE c.increase_id = ${h.id} AND cu.account_type = 'prospect'
+            ORDER BY c.customer_code
+          `);
+          return rows.length === 0
+            ? null
+            : `Tick "Include prospects" to cover prospects: ${rows.map((r) => r.code).join(", ")}`;
         });
 
       const stateError = (h: Header, message: string) =>
@@ -315,26 +476,56 @@ export class PriceIncreaseRepo extends Context.Service<
           });
         }
 
+        const gradeIds = supplier ? [...new Set(input.gradeIds ?? [])] : [];
+        const includeSetup = supplier ? (input.includeSetup ?? false) : false;
+        if (gradeIds.length > 0 && includeSetup) {
+          return yield* new ValidationFailed({
+            message:
+              "Set-up charges belong to the whole book: raise every grade to include them, or leave them out",
+          });
+        }
+        const styleNo = supplier ? null : input.styleNo?.trim().toUpperCase() || null;
+        const includeProspects = supplier ? false : (input.includeProspects ?? false);
+
         const createdBy = yield* actorId;
         const id = yield* transaction(
           Effect.gen(function* () {
             if (bookCode !== null) {
-              const book = yield* decodeCodes(
-                sql`SELECT code FROM board_price_books WHERE code = ${bookCode}`,
-              );
-              if (book.length === 0) {
+              const [book] = yield* decodeBooks(sql`
+                SELECT code, name, supplier_code AS "supplierCode", body
+                FROM board_price_books WHERE code = ${bookCode}
+              `);
+              if (!book) {
                 return yield* new UnknownReference({ field: "bookCode", value: bookCode });
+              }
+              const inBook = new Set(gradeRows(book.body).map((g) => g.id));
+              const unknownGrade = gradeIds.find((g) => !inBook.has(g));
+              if (unknownGrade !== undefined) {
+                return yield* new UnknownReference({ field: "gradeIds", value: unknownGrade });
+              }
+            }
+            if (styleNo !== null) {
+              const style = yield* decodeCounts(
+                sql`SELECT count(*)::int AS n FROM styles WHERE style_no = ${styleNo}`,
+              );
+              if (style[0]!.n === 0) {
+                return yield* new UnknownReference({ field: "styleNo", value: styleNo });
               }
             }
             if (Arr.isReadonlyArrayNonEmpty(codes)) {
-              const found = new Set(
-                (yield* decodeCodes(
-                  sql`SELECT code FROM customers WHERE ${sql.in("code", codes)}`,
-                )).map((r) => r.code),
+              const accounts = yield* decodeAccounts(
+                sql`SELECT code, account_type AS "accountType" FROM customers WHERE ${sql.in("code", codes)}`,
               );
+              const found = new Map(accounts.map((r) => [r.code, r.accountType]));
               const unknown = codes.find((c) => !found.has(c));
               if (unknown !== undefined) {
                 return yield* new UnknownReference({ field: "customerCode", value: unknown });
+              }
+              const prospects = codes.filter((c) => found.get(c) === "prospect");
+              if (prospects.length > 0 && !includeProspects) {
+                return yield* new ValidationFailed({
+                  message: `Tick "Include prospects" to cover prospects: ${prospects.join(", ")}`,
+                });
               }
             }
             const columns = {
@@ -344,8 +535,16 @@ export class PriceIncreaseRepo extends Context.Service<
               default_pct: input.defaultPct,
               book_code: bookCode,
               record_only: supplier ? (input.recordOnly ?? false) : false,
-              include_setup: supplier ? (input.includeSetup ?? false) : false,
+              include_setup: includeSetup,
               notes: input.notes ?? "",
+              grade_ids: gradeIds,
+              rounding: supplier ? (input.rounding ?? "none") : "none",
+              style_no: styleNo,
+              product_type: supplier ? "all" : (input.productType ?? "all"),
+              spec_status: supplier ? "current" : (input.specStatus ?? "current"),
+              stocked_only: supplier ? false : (input.stockedOnly ?? false),
+              raised_before: supplier ? null : (input.raisedBefore ?? null),
+              include_prospects: includeProspects,
             };
             let id: number;
             if (input.id !== undefined) {
@@ -483,12 +682,63 @@ export class PriceIncreaseRepo extends Context.Service<
           return r2(total);
         });
 
+      /**
+       * A supplier increase's grade prices before and after: for a draft, what applying it now
+       * would set; once applied, the book before it and what it set. Only the grades it
+       * changes; nothing for a record-only increase.
+       */
+      const bookPreview = (h: Header) =>
+        Effect.gen(function* () {
+          const none = {
+            tierLabels: [] as Array<string>,
+            grades: [] as Array<PriceIncreaseGradeChange>,
+          };
+          if (h.kind !== "supplier" || h.recordOnly) return none;
+          let before: unknown;
+          let after: unknown;
+          if (h.status === "applied") {
+            const [row] = yield* decodeBodies(sql`
+              SELECT hist.body AS "before", ch.new_body AS "after"
+              FROM price_increase_changes ch
+              JOIN board_price_book_history hist ON hist.id = ch.book_history_id
+              WHERE ch.increase_id = ${h.id} AND ch.target = 'price_book'
+            `);
+            if (!row) return none;
+            before = row.before;
+            after = row.after;
+          } else {
+            const [book] = yield* decodeBooks(sql`
+              SELECT code, name, supplier_code AS "supplierCode", body
+              FROM board_price_books WHERE code = ${h.bookCode}
+            `);
+            if (!book) return none;
+            before = book.body;
+            after = raiseBookBody(book.body, h.defaultPct, h.includeSetup, {
+              gradeIds: h.gradeIds,
+              rounding: h.rounding,
+            });
+          }
+          const raised = new Map(gradeRows(after).map((g) => [g.id, g.prices]));
+          const grades = gradeRows(before).flatMap((g) => {
+            const newPrices = raised.get(g.id) ?? g.prices;
+            const changed = newPrices.some((p, i) => p !== (g.prices[i] ?? null));
+            return changed
+              ? [
+                  new PriceIncreaseGradeChange({
+                    gradeId: g.id,
+                    label: g.label,
+                    oldPrices: g.prices,
+                    newPrices,
+                  }),
+                ]
+              : [];
+          });
+          return { tierLabels: tierLabels(before), grades };
+        });
+
       const impact = Effect.fn("PriceIncreaseRepo.impact")(function* (id: number) {
         const [header] = yield* decodeHeaders(sql`
-          SELECT id, kind, name, status, effective_date::text AS "effectiveDate",
-                 default_pct::float8 AS "defaultPct", book_code AS "bookCode",
-                 record_only AS "recordOnly", include_setup AS "includeSetup"
-          FROM price_increases WHERE id = ${id}
+          SELECT ${sql.literal(headerColumns)} FROM price_increases WHERE id = ${id}
         `);
         if (!header) return yield* new NotFound({ entity: "PriceIncrease", key: String(id) });
         const fx = yield* fxUSDCAD;
@@ -513,7 +763,7 @@ export class PriceIncreaseRepo extends Context.Service<
                   JOIN price_increase_customers c
                     ON c.customer_code = s.customer_code AND c.increase_id = ${id}
                   JOIN spec_versions v ON v.spec_id = s.id AND v.version_no = s.latest_version
-                  WHERE NOT s.archived AND v.status IN ('live', 'approved')
+                  WHERE NOT s.archived AND ${specScope(header)}
                     AND EXISTS (SELECT 1 FROM spec_qty_breaks b
                                 WHERE b.spec_version_id = v.id AND b.price_each IS NOT NULL)
                   GROUP BY s.customer_code
@@ -540,9 +790,12 @@ export class PriceIncreaseRepo extends Context.Service<
           .sort(
             (a, b) => b.annualSales - a.annualSales || a.customerName.localeCompare(b.customerName),
           );
+        const book = yield* bookPreview(header);
         return new PriceIncreaseImpact({
           increaseId: id,
           rows,
+          tierLabels: book.tierLabels,
+          grades: book.grades,
           totalRevenueIncrease: r2(rows.reduce((t, r) => t + r.revenueIncrease, 0)),
           boardCostIncrease: yield* boardCostIncrease(header, fx),
         });
@@ -567,7 +820,12 @@ export class PriceIncreaseRepo extends Context.Service<
             FROM board_price_books WHERE code = ${book.code}
             RETURNING id
           `);
-          const raised = JSON.stringify(raiseBookBody(book.body, h.defaultPct, h.includeSetup));
+          const raised = JSON.stringify(
+            raiseBookBody(book.body, h.defaultPct, h.includeSetup, {
+              gradeIds: h.gradeIds,
+              rounding: h.rounding,
+            }),
+          );
           yield* sql`
             UPDATE board_price_books
             SET body = ${raised}::jsonb, effective_date = ${h.effectiveDate}::date,
@@ -600,6 +858,8 @@ export class PriceIncreaseRepo extends Context.Service<
               message: "Give a reason for every customer not at the default %",
             });
           }
+          const prospects = yield* prospectProblem(h);
+          if (prospects !== null) return yield* new ValidationFailed({ message: prospects });
           // Increases take effect in date order: `price_on` reads them that way.
           const later = yield* decodeLater(sql`
             SELECT pi.name, pi.effective_date::text AS "effectiveDate", c.customer_code AS "customerCode"
@@ -632,7 +892,7 @@ export class PriceIncreaseRepo extends Context.Service<
               JOIN specs s ON s.id = v.spec_id AND s.latest_version = v.version_no
               JOIN price_increase_customers c
                 ON c.customer_code = s.customer_code AND c.increase_id = ${h.id}
-              WHERE NOT s.archived AND v.status IN ('live', 'approved')
+              WHERE NOT s.archived AND ${specScope(h)}
                 AND b.price_each IS NOT NULL AND c.pct <> 0
               ORDER BY b.spec_version_id, b.seq
               FOR UPDATE OF b
@@ -663,7 +923,7 @@ export class PriceIncreaseRepo extends Context.Service<
               JOIN customer_prices cp ON cp.id = bd.customer_price_id
               JOIN price_increase_customers c
                 ON c.customer_code = cp.customer_code AND c.increase_id = ${h.id}
-              WHERE cp.live AND c.pct <> 0
+              WHERE cp.live AND c.pct <> 0 AND ${bandScope(h)}
               ORDER BY bd.customer_price_id, bd.from_qty
               FOR UPDATE OF bd
             ), changes AS (
@@ -891,7 +1151,7 @@ export class PriceIncreaseRepo extends Context.Service<
             JOIN parts p ON p.id = cp.part_id
             LEFT JOIN spec_versions v ON v.id = p.spec_version_id
             LEFT JOIN specs s ON s.id = v.spec_id
-            WHERE cp.live AND c.pct <> 0 AND ${newBand} <> bd.price_each
+            WHERE cp.live AND c.pct <> 0 AND ${bandScope(h)} AND ${newBand} <> bd.price_each
             UNION ALL
             SELECT s.customer_code, s.id, ${sql.literal(partNo)}, s.item_no, v.description,
                    v.customer_ref, 'break', b.quantity::float8, b.price_each::float8,
@@ -901,7 +1161,7 @@ export class PriceIncreaseRepo extends Context.Service<
             JOIN specs s ON s.id = v.spec_id AND s.latest_version = v.version_no
             JOIN price_increase_customers c
               ON c.customer_code = s.customer_code AND c.increase_id = ${h.id}
-            WHERE NOT s.archived AND v.status IN ('live', 'approved')
+            WHERE NOT s.archived AND ${specScope(h)}
               AND b.price_each IS NOT NULL AND c.pct <> 0 AND ${newBreak} <> b.price_each
           ) x
           WHERE ${only}
@@ -914,10 +1174,7 @@ export class PriceIncreaseRepo extends Context.Service<
         customerCode?: string,
       ) {
         const [h] = yield* decodeHeaders(sql`
-          SELECT id, kind, name, status, effective_date::text AS "effectiveDate",
-                 default_pct::float8 AS "defaultPct", book_code AS "bookCode",
-                 record_only AS "recordOnly", include_setup AS "includeSetup"
-          FROM price_increases WHERE id = ${id}
+          SELECT ${sql.literal(headerColumns)} FROM price_increases WHERE id = ${id}
         `);
         if (h?.kind !== "customer") {
           return yield* new NotFound({ entity: "PriceIncrease", key: String(id) });

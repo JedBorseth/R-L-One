@@ -1,6 +1,6 @@
 import { expect, type Page, test } from "@playwright/test";
 import { STAFF_STATE } from "./auth.ts";
-import { newPriceBook, retirePriceBook, testCode } from "./quotes-helpers.ts";
+import { newPriceBook, retirePriceBook, rpc, testCode } from "./quotes-helpers.ts";
 
 test.use({ storageState: STAFF_STATE });
 
@@ -161,4 +161,49 @@ test("refuses a book code that is taken", async ({ page, request }) => {
   await create.getByLabel("Supplier name").fill("ZZ duplicate");
   await expect(create.getByText("A book already has this code.")).toBeVisible();
   await expect(create.getByRole("button", { name: "Create book" })).toBeDisabled();
+});
+
+test("keeps a grade's sheet limits on the book (Adjust Material Prices)", async ({
+  page,
+  request,
+}) => {
+  const book = await newPriceBook(request);
+  booksToRetire.push(book.code);
+  await openBoardPrices(page, book.code);
+
+  await page.getByRole("tab", { name: "Sheet limits" }).click();
+  const limits = page.getByRole("tabpanel", { name: "Sheet limits" });
+  await limits.getByRole("textbox", { name: "ZZ 32 Min deckle (in)" }).fill("20");
+  await limits.getByRole("textbox", { name: "ZZ 32 Min chop (in)" }).fill("30.5");
+  await limits.getByRole("textbox", { name: "ZZ 32 Max scores" }).fill("4");
+  await limits.getByRole("textbox", { name: "ZZ 32 Min score gap (in)" }).fill("1.25");
+
+  const unsaved = page.getByRole("status").filter({ hasText: "Unsaved changes" });
+  await unsaved.getByRole("button", { name: "Save prices" }).click();
+  const save = page.getByRole("dialog", { name: /^Save / });
+  await save.getByLabel("Reason").fill("ZZ sheet limits");
+  await save.getByRole("button", { name: "Save prices" }).click();
+  await expect(save).toBeHidden();
+  await expect(unsaved).toBeHidden();
+
+  const books = await rpc<Array<{ code: string; body: { grades: Array<{ limits?: object }> } }>>(
+    request,
+    "listPriceBooks",
+    {},
+  );
+  expect(books.find((b) => b.code === book.code)?.body.grades[0]?.limits).toEqual({
+    minDeckle: 20,
+    minChop: 30.5,
+    maxScores: 4,
+    minScoreGap: 1.25,
+  });
+
+  // The limits come back with the book after a reload.
+  await page.reload();
+  await expect(page.getByRole("heading", { name: "Price check" })).toBeVisible({ timeout: 30_000 });
+  await page.getByRole("tab", { name: "Sheet limits" }).click();
+  const deckle = page
+    .getByRole("tabpanel", { name: "Sheet limits" })
+    .getByRole("textbox", { name: "ZZ 32 Min deckle (in)" });
+  await expect(deckle).toHaveValue("20");
 });

@@ -1,5 +1,6 @@
 import { expect, type Page, test } from "@playwright/test";
 import { STAFF_STATE } from "./auth.ts";
+import { businessDaysFromToday, businessToday } from "./dates.ts";
 import { rpc, testCode } from "./quotes-helpers.ts";
 
 /**
@@ -107,4 +108,80 @@ test("adds a printing plate with its colours and refuses a number in use", async
   await expect(again.getByRole("alert")).toContainText(
     `Printing plate ${number.toLowerCase()} already exists`,
   );
+});
+
+test("shows the items using a die with their customer, and when a job last ran with it", async ({
+  page,
+  request,
+}) => {
+  const number = `${testCode(8)}-0`;
+  added.push(number);
+  await rpc(request, "createTooling", { kind: "die", number, location: "ZZ Shelf 1 A" });
+  const code = testCode();
+  await rpc(request, "createCustomer", { code, name: `ZZ Tooling ${code}` });
+  const spec = await rpc<{ specNo: string }>(request, "createSpec", {
+    customerCode: code,
+    description: "ZZ tooling carton",
+    dieRef: number,
+    length16ths: 293,
+    width16ths: 200,
+    depth16ths: 168,
+  });
+
+  await openRegister(page, "/tooling/dies", "Dies");
+  await page.getByLabel("Search").fill(number);
+  const row = page.getByRole("row").filter({ hasText: number });
+  await expect(row.getByRole("link", { name: String(spec.specNo) })).toBeVisible();
+  await expect(row).toContainText(`ZZ Tooling ${code}`);
+  await expect(row.getByRole("cell").nth(7)).toHaveText("—");
+
+  // A job of the item books production: the die was used today.
+  await rpc(request, "setSpecQtyBreaks", {
+    specNo: spec.specNo,
+    breaks: [{ quantity: 100, priceEach: 1.5 }],
+  });
+  await rpc(request, "setSpecStatus", { specNo: spec.specNo, status: "approved" });
+  const created = await rpc<{ line: { worksOrderNo: number | null } }>(
+    request,
+    "createOrderFromSpec",
+    { specNo: spec.specNo, quantity: 1000, price: 1.5, dueOn: businessDaysFromToday(10) },
+  );
+  const woNo = created.line.worksOrderNo;
+  if (woNo === null) throw new Error("the order line raised no works order");
+  const machineCode = `ZZ${code.slice(-4)}`;
+  await rpc(request, "createMachine", {
+    code: machineCode,
+    description: "ZZ tooling press",
+    operators: 2,
+    runSpeed: 1000,
+    setupMinutes: 30,
+    labourRate: 80,
+  });
+  const operation = await rpc<{ id: number }>(request, "addJobOperation", {
+    woNo,
+    seq: 10,
+    machineCode,
+  });
+  const operatorCode = `ZZOP${code.slice(-4)}`;
+  await rpc(request, "upsertReferenceCode", {
+    kind: "operator",
+    code: operatorCode,
+    description: `ZZ Operator ${code}`,
+  });
+  await rpc(request, "bookProduction", {
+    operationId: operation.id,
+    operatorCode,
+    goodQty: 100,
+    runHours: 0.1,
+  });
+
+  const today = new Date(`${businessToday()}T00:00:00Z`).toLocaleDateString("en-CA", {
+    month: "short",
+    day: "numeric",
+    year: "numeric",
+    timeZone: "UTC",
+  });
+  await page.reload();
+  await page.getByLabel("Search").fill(number);
+  await expect(row).toContainText(today);
 });

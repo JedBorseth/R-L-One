@@ -60,6 +60,7 @@ export interface SpecListQuery {
   readonly status?: SpecStatus;
   readonly search?: string;
   readonly archived?: boolean;
+  readonly stockedOnly?: boolean;
   readonly limit?: number;
   readonly offset?: number;
 }
@@ -99,6 +100,14 @@ export interface SampleRequest extends SpecRef {
   readonly requestedBy?: string;
   readonly requestedOn?: IsoDate;
   readonly dueOn?: IsoDate;
+  readonly quantity?: number;
+  readonly notes?: string;
+}
+
+export interface SampleChange {
+  readonly id: number;
+  readonly requestedBy?: string;
+  readonly dueOn?: IsoDate | null;
   readonly quantity?: number;
   readonly notes?: string;
 }
@@ -329,6 +338,9 @@ export class SpecRepo extends Context.Service<
     }) => Effect.Effect<ToolLocation>;
     readonly listSamples: (query: SampleListQuery) => Effect.Effect<ReadonlyArray<SpecSample>>;
     readonly createSample: (input: SampleRequest) => Effect.Effect<SpecSample, NotFound>;
+    readonly updateSample: (
+      input: SampleChange,
+    ) => Effect.Effect<SpecSample, NotFound | InvalidState>;
     readonly replySample: (
       input: SampleReply,
     ) => Effect.Effect<SpecSample, NotFound | InvalidState>;
@@ -495,6 +507,14 @@ export class SpecRepo extends Context.Service<
         return found;
       });
 
+      /** Finished stock on hand of spec `s`: open pallets of every version's part. */
+      const specStock = sql`(
+        SELECT coalesce(sum(pa.quantity), 0)::float8
+        FROM parts sp JOIN spec_versions sv ON sv.id = sp.spec_version_id
+        JOIN pallets pa ON pa.part_id = sp.id AND pa.quantity > 0
+        WHERE sv.spec_id = s.id AND sp.kind = 'finished'
+      )`;
+
       /** The catalogue columns of a spec's latest version (`s`, `v`, `c` and board joins). */
       const summaryFrom = sql`
         SELECT s.item_no AS "specNo", v.version_no AS "versionNo",
@@ -503,6 +523,8 @@ export class SpecRepo extends Context.Service<
                st.style_no AS "styleNo", st.flute_code AS "fluteCode",
                v.length_16ths AS "length16ths", v.width_16ths AS "width16ths",
                v.depth_16ths AS "depth16ths", coalesce(m.grade, bm.grade) AS grade,
+               v.blank_width_16ths AS "blankWidth16ths",
+               v.blank_length_16ths AS "blankLength16ths", ${specStock} AS stock,
                s.archived, s.potential_value::float8 AS "potentialValue",
                s.created_at AS "createdAt"
       `;
@@ -526,6 +548,7 @@ export class SpecRepo extends Context.Service<
             ? sql`true`
             : sql`s.customer_code = ${query.customerCode}`,
           query.status === undefined ? sql`true` : sql`v.status = ${query.status}`,
+          query.stockedOnly ? sql`${specStock} > 0` : sql`true`,
           !search
             ? sql`true`
             : sql`(item_number(s.item_no, v.version_no) ILIKE ${`%${search}%`}
@@ -1401,11 +1424,20 @@ export class SpecRepo extends Context.Service<
       const sampleSelect = sql`
         SELECT sa.id, s.item_no AS "specNo", sa.sample_no AS "sampleNo",
                sa.version_no AS "versionNo", s.customer_code AS "customerCode",
+               v.customer_ref AS "customerRef", st.style_no AS "styleNo",
+               coalesce(m.grade, bm.grade) AS grade, v.length_16ths AS "length16ths",
+               v.width_16ths AS "width16ths", v.depth_16ths AS "depth16ths",
                sa.requested_by AS "requestedBy", sa.requested_on::text AS "requestedOn",
                sa.due_on::text AS "dueOn", sa.quantity, sa.notes, sa.status,
                sa.replied_by AS "repliedBy", sa.replied_on::text AS "repliedOn",
                sa.reply_notes AS "replyNotes"
         FROM spec_samples sa JOIN specs s ON s.id = sa.spec_id
+        JOIN spec_versions v ON v.spec_id = s.id AND v.version_no = sa.version_no
+        LEFT JOIN styles st ON st.id = v.style_id
+        LEFT JOIN supplier_materials sm ON sm.id = v.supplier_material_id
+        LEFT JOIN materials m ON m.id = sm.material_id
+        LEFT JOIN parts bp ON bp.id = v.stock_board_part_id
+        LEFT JOIN materials bm ON bm.id = bp.material_id
       `;
 
       const getSample = Effect.fn("SpecRepo.getSample")(function* (id: number) {
@@ -1448,6 +1480,35 @@ export class SpecRepo extends Context.Service<
           }),
         );
         return yield* getSample(id).pipe(Effect.orDie);
+      });
+
+      const updateSample = Effect.fn("SpecRepo.updateSample")(function* (input: SampleChange) {
+        const sample = yield* getSample(input.id);
+        if (sample.status !== "pending") {
+          return yield* new InvalidState({
+            entity: "SpecSample",
+            key: String(input.id),
+            message: `The sample was already ${sample.status}; only a pending request can be changed`,
+          });
+        }
+        const dueOn = input.dueOn === undefined ? sample.dueOn : input.dueOn;
+        const rows = yield* sql`
+          UPDATE spec_samples
+          SET requested_by = ${input.requestedBy ?? sample.requestedBy},
+              due_on = ${dueOn}::date,
+              quantity = ${input.quantity ?? sample.quantity},
+              notes = ${input.notes ?? sample.notes}
+          WHERE id = ${input.id} AND status = 'pending'
+          RETURNING id
+        `.pipe(Effect.orDie);
+        if (rows.length === 0) {
+          return yield* new InvalidState({
+            entity: "SpecSample",
+            key: String(input.id),
+            message: "The sample was answered meanwhile; only a pending request can be changed",
+          });
+        }
+        return yield* getSample(input.id);
       });
 
       const replySample = Effect.fn("SpecRepo.replySample")(function* (input: SampleReply) {
@@ -1531,6 +1592,7 @@ export class SpecRepo extends Context.Service<
         setToolLocation,
         listSamples,
         createSample,
+        updateSample,
         replySample,
       });
     }),

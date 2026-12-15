@@ -7,10 +7,13 @@ export const specsKey = "specs";
 
 export const SPEC_PAGE_LIMIT = 500;
 
-export const specsQuery = (archived: boolean) =>
+/** The catalogue; `stockedOnly` keeps specs with finished stock on hand. */
+export const specsQuery = (archived: boolean, stockedOnly = false) =>
   RlOneClient.query(
     "listSpecs",
-    { archived, limit: SPEC_PAGE_LIMIT },
+    stockedOnly
+      ? { archived, stockedOnly, limit: SPEC_PAGE_LIMIT }
+      : { archived, limit: SPEC_PAGE_LIMIT },
     { reactivityKeys: [specsKey] },
   );
 
@@ -55,6 +58,7 @@ export const specSearchQuery = (search: string) =>
   });
 
 export const createSpecSampleMutation = RlOneClient.mutation("createSpecSample");
+export const updateSpecSampleMutation = RlOneClient.mutation("updateSpecSample");
 export const replySpecSampleMutation = RlOneClient.mutation("replySpecSample");
 
 /** A spec's history: copies, moves, archiving and restoring. */

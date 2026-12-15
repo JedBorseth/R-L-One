@@ -1,5 +1,5 @@
 import { useAtomSet, useAtomValue } from "@effect/atom-react";
-import type { IsoDate, PriceIncrease } from "@rl-one/domain";
+import type { IsoDate, PriceIncrease, PriceIncreaseRounding } from "@rl-one/domain";
 import * as Exit from "effect/Exit";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { useState } from "react";
@@ -30,7 +30,7 @@ import {
   priceIncreasesKey,
   savePriceIncreaseMutation,
 } from "@/rpc/price-increases";
-import { LabelledField, pctText } from "./increase-meta";
+import { LabelledField, pctText, roundingOptions } from "./increase-meta";
 
 /** Percentages outside this are a typo (the server refuses them too). */
 const pctOk = (pct: number | null): pct is number => pct !== null && pct > -50 && pct <= 100;
@@ -83,12 +83,18 @@ function SupplierIncreaseForm({
   const [effectiveDate, setEffectiveDate] = useState<string>(increase?.effectiveDate ?? todayIso());
   const [recordOnly, setRecordOnly] = useState(increase?.recordOnly ?? false);
   const [includeSetup, setIncludeSetup] = useState(increase?.includeSetup ?? false);
+  const [gradeIds, setGradeIds] = useState<ReadonlyArray<string>>(increase?.gradeIds ?? []);
+  const [rounding, setRounding] = useState<PriceIncreaseRounding>(increase?.rounding ?? "none");
   const [name, setName] = useState(increase?.name ?? "");
   const [notes, setNotes] = useState(increase?.notes ?? "");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const book = books.find((b) => b.code === bookCode);
+  const grades = book?.body.grades ?? [];
+  const someGrades = gradeIds.length > 0;
+  const toggleGrade = (id: string, on: boolean) =>
+    setGradeIds(on ? [...gradeIds, id] : gradeIds.filter((g) => g !== id));
   const autoName = book && pctOk(pct) ? `${book.name} ${pctText(pct)}` : "";
   const valid = bookCode !== "" && pctOk(pct) && pct !== 0 && effectiveDate !== "";
 
@@ -105,7 +111,9 @@ function SupplierIncreaseForm({
         defaultPct: pct,
         bookCode,
         recordOnly,
-        includeSetup: recordOnly ? false : includeSetup,
+        includeSetup: recordOnly || someGrades ? false : includeSetup,
+        gradeIds: recordOnly ? [] : gradeIds,
+        rounding: recordOnly ? "none" : rounding,
         notes: notes.trim(),
       },
       reactivityKeys: [priceIncreasesKey],
@@ -133,7 +141,10 @@ function SupplierIncreaseForm({
         <SelectInput
           label="Price book"
           value={bookCode}
-          onChange={setBookCode}
+          onChange={(code) => {
+            setBookCode(code);
+            setGradeIds([]);
+          }}
           options={[
             {
               value: "",
@@ -168,17 +179,57 @@ function SupplierIncreaseForm({
             Already in the price list (record only)
           </CheckChip>
           <CheckChip
-            checked={includeSetup && !recordOnly}
+            checked={includeSetup && !recordOnly && !someGrades}
             onChange={setIncludeSetup}
-            disabled={recordOnly}
+            disabled={recordOnly || someGrades}
+            title={someGrades ? "Set-up charges belong to the whole book" : undefined}
           >
             Also raise set-up charges
           </CheckChip>
         </ChipRow>
+        {!recordOnly && (
+          <SelectInput
+            label="Rounding"
+            value={rounding}
+            onChange={setRounding}
+            options={roundingOptions}
+            hint="Applies to the new grade prices."
+          />
+        )}
+        {!recordOnly && grades.length > 0 && (
+          <fieldset className="space-y-2">
+            <legend className="text-muted-foreground text-xs font-medium">
+              Grades{" "}
+              <span className="font-normal">
+                ({someGrades ? `${gradeIds.length} of ${grades.length}` : "all"})
+              </span>
+            </legend>
+            <div className="max-h-40 overflow-y-auto">
+              <ChipRow>
+                {grades.map((g) => (
+                  <CheckChip
+                    key={g.id}
+                    checked={gradeIds.includes(g.id)}
+                    onChange={(on) => toggleGrade(g.id, on)}
+                  >
+                    {g.label}
+                  </CheckChip>
+                ))}
+              </ChipRow>
+            </div>
+            {someGrades && (
+              <Button variant="ghost" size="xs" onClick={() => setGradeIds([])}>
+                Raise every grade
+              </Button>
+            )}
+          </fieldset>
+        )}
         <QuoteHint>
           {recordOnly
             ? "Record only: the book's prices stay as they are. The increase still counts in the board cost of a customer increase's impact check."
-            : "Applying raises the book's grade prices, $/MSF adders and small-sheet adders by this %. Percentage surcharges never change; set-up charges only when ticked. The previous prices are kept for undo."}
+            : someGrades
+              ? "Applying raises only the ticked grades' prices by this %. Adders, small-sheet adders, surcharges and set-up charges stay as they are. The previous prices are kept for undo."
+              : "Applying raises the book's grade prices, $/MSF adders and small-sheet adders by this %. Tick grades to raise only those. Percentage surcharges never change; set-up charges only when ticked. The previous prices are kept for undo."}
         </QuoteHint>
         {pct !== null && !pctOk(pct) && (
           <p className="text-critical-ink text-sm">

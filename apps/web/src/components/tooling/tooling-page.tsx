@@ -1,4 +1,4 @@
-import type { Tooling, ToolingCondition, ToolingKind } from "@rl-one/domain";
+import type { Tooling, ToolingCondition, ToolingKind, ToolingSpecUse } from "@rl-one/domain";
 import { PlusIcon } from "lucide-react";
 import { useState } from "react";
 import { Code, Page, PageHeader, Panel } from "@/components/app/page";
@@ -27,19 +27,29 @@ const conditionFilter: ReadonlyArray<readonly [ToolingCondition, string]> = [
   ["retired", "Retired"],
 ];
 
-/** The specs that name a tool, as links; the first few, then a count. */
-function SpecList({ specNos }: { readonly specNos: ReadonlyArray<string> }) {
-  if (specNos.length === 0) return <span className="text-muted-foreground">—</span>;
-  const shown = specNos.slice(0, 3);
+/**
+ * The specs that name a tool, as links with each one's customer, style and board grade (what
+ * OrderlineBOX's Forme and Stereo lists show); the first few, then a count.
+ */
+function SpecList({ specs }: { readonly specs: ReadonlyArray<ToolingSpecUse> }) {
+  if (specs.length === 0) return <span className="text-muted-foreground">—</span>;
+  const shown = specs.slice(0, 3);
   return (
-    <span className="flex flex-wrap gap-x-2">
-      {shown.map((specNo) => (
-        <SpecLink key={specNo} specNo={specNo} />
+    <div className="space-y-1">
+      {shown.map((spec) => (
+        <div key={spec.specNo} className="leading-tight">
+          <SpecLink specNo={spec.specNo} />
+          <div className="text-muted-foreground max-w-64 truncate text-xs">
+            {[spec.customerName || spec.customerCode, spec.styleNo, spec.grade]
+              .filter(Boolean)
+              .join(" · ")}
+          </div>
+        </div>
       ))}
-      {specNos.length > shown.length && (
-        <span className="text-muted-foreground">+{specNos.length - shown.length} more</span>
+      {specs.length > shown.length && (
+        <div className="text-muted-foreground text-xs">+{specs.length - shown.length} more</div>
       )}
-    </span>
+    </div>
   );
 }
 
@@ -110,7 +120,12 @@ export function ToolingPage({
         </div>
       ),
     },
-    { header: "Items", cell: (t) => <SpecList specNos={t.specNos} /> },
+    {
+      header: "Last used",
+      cell: (t) => (t.lastUsedOn ? date(t.lastUsedOn) : "—"),
+      className: "whitespace-nowrap",
+    },
+    { header: "Items", cell: (t) => <SpecList specs={t.specs} /> },
   ];
   const actionColumn: Column<Tooling> = {
     header: "",
@@ -137,8 +152,8 @@ export function ToolingPage({
         title={isDie ? "Dies" : "Printing plates"}
         description={
           isDie
-            ? "Every cutting die: where it is kept, its condition and the items that use it."
-            : "Every printing plate set: where it is kept, its condition and the items that use it."
+            ? "Every cutting die: where it is kept, its condition, when a job last used it and the items that use it."
+            : "Every printing plate set: where it is kept, its condition, when a job last used it and the items that use it."
         }
         actions={
           canEdit && (

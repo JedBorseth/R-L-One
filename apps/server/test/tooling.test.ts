@@ -145,4 +145,69 @@ layer(testLayer(ToolingHandlers))("tooling RPCs", (it) => {
       expect(plateWithDieNumber.specNos).toEqual([]);
     }),
   );
+
+  it.effect("shows each item's customer, style and grade, and when a job last used the tool", () =>
+    Effect.gen(function* () {
+      const rpc = yield* client;
+      const sql = yield* SqlClient.SqlClient;
+      const customer = yield* fixtures.customer(zz("C"), { name: "ZZ Tooling Customer" });
+      const spec = yield* fixtures.spec(customer);
+      const { partId: boardPartId } = yield* fixtures.boardPart();
+      const dieNumber = zz("D");
+      yield* sql`
+        UPDATE spec_versions SET die_ref = ${dieNumber}, stock_board_part_id = ${boardPartId}
+        WHERE id = ${spec.specVersionId}
+      `.pipe(Effect.orDie);
+
+      const unused = yield* rpc.createTooling({ kind: "die", number: dieNumber });
+      expect(unused.lastUsedOn).toBeNull();
+      expect(unused.specs).toEqual([
+        expect.objectContaining({
+          specNo: spec.specNo,
+          customerCode: customer,
+          customerName: "ZZ Tooling Customer",
+          styleNo: null,
+        }),
+      ]);
+      expect(unused.specs[0]!.grade).toMatch(/^ZZ/);
+
+      const partId = yield* fixtures.finishedPart(spec.specVersionId, customer);
+      const job = (status: string, completedAt: string | null) =>
+        sql<{ woNo: number }>`
+          INSERT INTO works_orders (wo_no, part_id, quantity, due_on, status, completed_at)
+          VALUES (next_number('sales_order'), ${partId}, 1000, '2033-01-01', ${status},
+                  ${completedAt}::timestamptz)
+          RETURNING wo_no AS "woNo"
+        `.pipe(
+          Effect.orDie,
+          Effect.map((rows) => rows[0]!.woNo),
+        );
+      // A completed job with no bookings counts by its completion date.
+      yield* job("complete", "2033-02-10T12:00:00Z");
+      // A cancelled job never counts, whatever it booked.
+      const cancelled = yield* job("cancelled", null);
+      const machine = yield* fixtures.machine();
+      const operator = yield* fixtures.referenceCode("operator", "ZZOPT");
+      yield* sql`
+        INSERT INTO job_operations (wo_no, seq, machine_code) VALUES (${cancelled}, 10, ${machine})
+      `.pipe(Effect.orDie);
+      yield* sql`
+        INSERT INTO production_bookings (job_operation_id, good_qty, booked_at, operator_code)
+        SELECT id, 10, '2033-09-01T12:00:00Z', ${operator} FROM job_operations WHERE wo_no = ${cancelled}
+      `.pipe(Effect.orDie);
+      expect((yield* rpc.getTooling({ id: unused.id })).lastUsedOn).toBe("2033-02-10");
+
+      // A booking on a running job of the tool's spec is a later use.
+      const running = yield* job("in_progress", null);
+      yield* sql`
+        INSERT INTO job_operations (wo_no, seq, machine_code) VALUES (${running}, 10, ${machine})
+      `.pipe(Effect.orDie);
+      yield* sql`
+        INSERT INTO production_bookings (job_operation_id, good_qty, booked_at, operator_code)
+        SELECT id, 10, '2033-03-05T12:00:00Z', ${operator} FROM job_operations WHERE wo_no = ${running}
+      `.pipe(Effect.orDie);
+      const [listed] = yield* rpc.listTooling({ kind: "die", search: dieNumber });
+      expect(listed?.lastUsedOn).toBe("2033-03-05");
+    }),
+  );
 });

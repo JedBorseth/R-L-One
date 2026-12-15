@@ -5,7 +5,7 @@ import { PriceIncreaseRepo } from "./PriceIncreaseRepo.ts";
 
 /**
  * Price increases (docs/quoting.md). OWNER: increases agent. Requires `SqlClient`. The
- * impact's board cost is blanked for callers without `costs.view`; the rest already needs
+ * impact's board cost and a supplier increase's grade prices (supplier prices) are blanked for callers without `costs.view`; the rest already needs
  * `prices.view` to call.
  */
 export const IncreasesLive = PriceIncreaseRepo.layer;
@@ -31,7 +31,12 @@ export const increasesHandlers = Effect.gen(function* () {
         const user = yield* CurrentUser;
         return user.can("costs.view")
           ? impact
-          : new PriceIncreaseImpact({ ...impact, boardCostIncrease: null });
+          : new PriceIncreaseImpact({
+              ...impact,
+              boardCostIncrease: null,
+              tierLabels: [],
+              grades: [],
+            });
       }),
     applyPriceIncrease: ({ id }) => increases.apply(id),
     undoPriceIncrease: ({ id }) => increases.undo(id),

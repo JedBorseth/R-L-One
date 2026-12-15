@@ -1,4 +1,4 @@
-import type { Material, SupplierMaterial } from "@rl-one/domain";
+import { boardTypeLabels, type Material, type SupplierMaterial } from "@rl-one/domain";
 import { createFileRoute } from "@tanstack/react-router";
 import { PlusIcon } from "lucide-react";
 import { useState } from "react";
@@ -50,6 +50,7 @@ const supplierColumns = (
   { header: "Supplier", cell: (m) => <SupplierLink code={m.supplierCode} /> },
   { header: "Supplier ref", cell: (m) => text(m.supplierRef) },
   { header: "Currency", cell: (m) => m.currencyCode },
+  { header: "Contract", cell: (m) => (m.contractPrices ? "Contract prices" : "—") },
   ...(seeCosts
     ? [
         {
@@ -116,6 +117,7 @@ function MaterialsPage() {
   const materialColumns: ReadonlyArray<Column<Material>> = [
     { header: "Grade", cell: (m) => m.grade },
     { header: "Flute", cell: (m) => text(m.fluteCode) },
+    { header: "Board type", cell: (m) => boardTypeLabels[m.boardType] },
     { header: "Description", cell: (m) => text(m.description) },
     { header: "lbs / MSF", cell: (m) => qty(m.lbsPerMsf), numeric: true },
     { header: "Status", cell: (m) => <StatusBadge status={m.active ? "live" : "inactive"} /> },

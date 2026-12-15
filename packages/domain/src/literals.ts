@@ -6,6 +6,9 @@
  * every page loads, so they must not pull in Effect Schema or the rest of the contract.
  */
 
+/** A board grade's wall: single, double or triple wall, or other (OrderlineBOX `boardtype`). */
+export const boardTypes = ["single", "double", "triple", "other"] as const;
+
 export const crmTaskStatuses = ["open", "completed", "all"] as const;
 
 export const despatchStatuses = ["confirmed", "cancelled"] as const;

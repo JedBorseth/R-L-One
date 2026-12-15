@@ -599,7 +599,36 @@ const evalGrade = (
     setup += Number(st.amount) || 0;
   }
   if (g.note && (g.star || g.note.indexOf("confirm") >= 0)) warnings.push(`${g.label}: ${g.note}`);
+  warnings.push(...gradeLimitWarnings(book.name, g, s.sheetW, s.sheetL));
   return { ok: true, g, used, base, adders, pct, surcharges, perMSF, setup, warnings };
+};
+
+/**
+ * Warnings for a sheet under the grade's minimum deckle (sheet width) or chop (sheet length)
+ * in this book (`PriceGrade.limits`). Only when the sheet size is known; never a refusal.
+ */
+const round3 = (n: number) => Math.round(n * 1000) / 1000;
+
+export const gradeLimitWarnings = (
+  bookName: string,
+  g: PriceGrade,
+  sheetW: number | undefined,
+  sheetL: number | undefined,
+): ReadonlyArray<string> => {
+  const limits = g.limits;
+  if (!limits) return [];
+  const out: Array<string> = [];
+  const w = Number(sheetW);
+  const l = Number(sheetL);
+  if (isNum(limits.minDeckle) && limits.minDeckle > 0 && isNum(w) && w > 0 && w < limits.minDeckle)
+    out.push(
+      `${bookName}: the ${g.label} sheet is ${round3(w)}″ wide, under its minimum deckle of ${round3(limits.minDeckle)}″.`,
+    );
+  if (isNum(limits.minChop) && limits.minChop > 0 && isNum(l) && l > 0 && l < limits.minChop)
+    out.push(
+      `${bookName}: the ${g.label} sheet is ${round3(l)}″ long, under its minimum chop of ${round3(limits.minChop)}″.`,
+    );
+  return out;
 };
 
 const gradeInfo = (g: PriceGrade): BoardGradeInfo => ({
