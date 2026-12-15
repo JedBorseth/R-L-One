@@ -12,12 +12,12 @@ staff screen), `e2e` (a browser test), `done` (browser-tested with no gaps left)
 | | Programs | Share of in scope |
 | --- | ---: | ---: |
 | In scope (not `wont-build`) | 161 of 192 | |
-| Has an API | 129 | 80% |
-| Has a screen | 129 | 80% |
-| Browser-tested | 129 | 80% |
-| Done | 83 | 52% |
+| Has an API | 132 | 82% |
+| Has a screen | 132 | 82% |
+| Browser-tested | 132 | 82% |
+| Done | 85 | 53% |
 
-Plans: `phase-1` 127, `later` 32, `open` 2, `wont-build` 31.
+Plans: `phase-1` 130, `later` 29, `open` 2, `wont-build` 31.
 
 ## sales
 
@@ -113,13 +113,13 @@ Plans: `phase-1` 127, `later` 32, `open` 2, `wont-build` 31.
 | `PCKt016` | Stocked Products Purchase Orders | `phase-1` | `done` | 12 |  |
 | `POPt001` | Sundry Purchase Orders | `phase-1` | `e2e` | 12 | RL One does not email the PO to the supplier, and printing it does not lock it against changes (`orderslocked`): staff print it or save it as PDF and record how it was sent. |
 | `PCKt029` | Receive Orders By Supplier | `phase-1` | `done` | 8 |  |
-| `PCKt006` | Receive Orders | `phase-1` | `done` | 8 |  |
+| `PCKt006` | Receive Orders | `phase-1` | `done` | 9 |  |
 | `PCKt025` | Receive Orders By Supplier | `phase-1` | `done` | 7 |  |
-| `PCKt008` | PO Order Book | `phase-1` | `e2e` | 3 | The supplier invoice number (`InvNo`), invoiced value and "Inv Comp" flag per line are not supported (left for later). |
+| `PCKt008` | PO Order Book | `phase-1` | `done` | 4 |  |
 | `PCKp005` | Board Orders (Batch) | `later` | `none` | 0 | Documents are left for later: Phase 1 stores the data each document prints; rendering PDFs and labels and sending email come later (docs/api-phase-1.md). |
 | `PCKp045` | Board Orders (Select) | `later` | `none` | 0 | Documents are left for later: Phase 1 stores the data each document prints; rendering PDFs and labels and sending email come later (docs/api-phase-1.md). |
 | `PCKp023` | Supplier Requests | `later` | `none` | 0 | Supplier quote requests are left for later (docs/api-phase-1.md, Estimating). |
-| `PCKp062` | Supplier Returns | `later` | `none` | 0 | Supplier returns and GRN reversal are left for later (docs/api-phase-1.md, Purchasing and stock). |
+| `PCKp062` | Supplier Returns | `phase-1` | `e2e` | 3 | No returns note prints to go back to the supplier with the goods (OrderlineBOX `PCKt001err` Return).; A supplier's credit note against a return is not recorded; whether supplier credits are kept in RL One or in QuickBooks Online waits on go-live questionnaire A5. |
 | `PCKe019` | Collection Schedule | `phase-1` | `e2e` | 4 | The schedule does not sort by zone: zones and post codes are not built (PCKm020). |
 | `PCKs003` | Delete Board Orders | `later` | `none` | 0 | Bulk deletion of board orders; single lines can be cancelled with cancelPurchaseOrderLine. |
 | `PCKs016` | Unlock Printed PO | `later` | `none` | 0 | PO approval and locking are left for later (docs/api-phase-1.md, Purchasing and stock). |
@@ -187,10 +187,10 @@ Plans: `phase-1` 127, `later` 32, `open` 2, `wont-build` 31.
 | `SAGESOPs001` | Update Invoices | `later` | `none` | 0 | RL Packaging's accounting runs on QuickBooks Online, and invoices are keyed into it by hand today (go-live questionnaire A1/A2, 2026-12-14). What RL One should send to QuickBooks and read back is still open (A3, A4), so the integration waits for that answer; markInvoicesPosted records the hand-off. |
 | `PCKt013` | Create Manual Credit | `phase-1` | `done` | 2 |  |
 | `SAGESOPs008` | Update Credit Notes | `later` | `none` | 0 | RL Packaging's accounting runs on QuickBooks Online, and invoices are keyed into it by hand today (go-live questionnaire A1/A2, 2026-12-14). What RL One should send to QuickBooks and read back is still open (A3, A4), so the integration waits for that answer; markInvoicesPosted records the hand-off. |
-| `PCKt017` | Allocate PO Invoice | `later` | `none` | 0 | Supplier invoice matching and posting are left for later (docs/api-phase-1.md, Purchasing and stock). |
+| `PCKt017` | Allocate PO Invoice | `phase-1` | `e2e` | 6 | Tax on a supplier invoice is not recorded (the total is receipts and charges); it waits on where supplier invoices are matched and posted (go-live questionnaire A5). |
 | `SAGEpops001` | Update PO Invoice to Sage | `later` | `none` | 0 | Supplier invoice matching and posting wait on where matching should happen (A5, open) and what goes to QuickBooks Online (A3, open). Accounting runs on QuickBooks Online (go-live questionnaire A1, 2026-12-14). |
 | `SOPp043` | Reprint Invoices | `phase-1` | `done` | 2 |  |
-| `PCKp066` | Unallocated Purchase Receipts | `later` | `none` | 0 | Supplier invoice matching is left for later (docs/api-phase-1.md, Purchasing and stock). |
+| `PCKp066` | Unallocated Purchase Receipts | `phase-1` | `done` | 1 |  |
 | `PCKs013` | Export Invoice Details | `later` | `none` | 0 | RL Packaging's accounting runs on QuickBooks Online, and invoices are keyed into it by hand today (go-live questionnaire A1/A2, 2026-12-14). What RL One should send to QuickBooks and read back is still open (A3, A4), so the integration waits for that answer; markInvoicesPosted records the hand-off. |
 | `PCKs017` | Override Credit Check | `later` | `none` | 0 | The accounting calendar, period end and credit-check override are left for later (docs/api-phase-1.md). |
 | `SOPs010` | Period End | `later` | `none` | 0 | The accounting calendar, period end and credit-check override are left for later (docs/api-phase-1.md). |

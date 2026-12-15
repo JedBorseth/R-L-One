@@ -18,6 +18,7 @@ import { CustomerRequestRpcs, PortalRequestRpcs } from "./PortalRequest.ts";
 import { ProductionRpcs } from "./Production.ts";
 import { ProductionPlanRpcs } from "./ProductionPlan.ts";
 import { ProductionReportRpcs } from "./ProductionReport.ts";
+import { PurchaseInvoiceRpcs } from "./PurchaseInvoice.ts";
 import { PurchasingRpcs } from "./Purchasing.ts";
 import { QueueRpcs } from "./Queues.ts";
 import { QuoteRpcs } from "./Quote.ts";
@@ -33,6 +34,7 @@ import { StockReportRpcs } from "./StockReport.ts";
 import { StocktakeRpcs } from "./Stocktake.ts";
 import { SummaryRpcs } from "./Summary.ts";
 import { SupplierRpcs } from "./Supplier.ts";
+import { SupplierReturnRpcs } from "./SupplierReturn.ts";
 import { ToolingRpcs } from "./Tooling.ts";
 import { TransportSetupRpcs } from "./Transport.ts";
 import { TripRpcs } from "./Trip.ts";
@@ -58,6 +60,8 @@ export const RlOneRpcs = ReferenceRpcs.merge(
   ProductionPlanRpcs,
   ProductionReportRpcs,
   PurchasingRpcs,
+  SupplierReturnRpcs,
+  PurchaseInvoiceRpcs,
   StockRpcs,
   StocktakeRpcs,
   StockReportRpcs,

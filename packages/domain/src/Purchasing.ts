@@ -112,10 +112,19 @@ export const isShortBeyondTolerance = (
  * Why a PO line needs following up with the supplier: goods arrived damaged, more arrived
  * than was ordered, or the line was closed more than the tolerance short.
  */
-export const PurchaseFollowUpReason = Schema.Literals(["damaged", "over_received", "short"]);
+/** `returned`: goods sent back to the supplier (`returnToSupplier`), for credit. */
+export const PurchaseFollowUpReason = Schema.Literals([
+  "damaged",
+  "over_received",
+  "short",
+  "returned",
+]);
 export type PurchaseFollowUpReason = typeof PurchaseFollowUpReason.Type;
 
-/** What to ask the supplier: damaged and over-received goods for credit, short the rest. */
+/**
+ * What to ask the supplier: damaged, over-received and returned goods for credit, short the
+ * rest.
+ */
 export const PurchaseFollowUpAction = Schema.Literals(["ask_for_credit", "ask_to_send_rest"]);
 export type PurchaseFollowUpAction = typeof PurchaseFollowUpAction.Type;
 
@@ -244,6 +253,20 @@ export class PurchaseOrderBookLine extends Schema.Class<PurchaseOrderBookLine>(
   expectedValue: Schema.NullOr(Schema.Number),
   /** The value of what has been received, at the line's price; `null` without `costs.view`. */
   receivedValue: Schema.NullOr(Schema.Number),
+  /**
+   * The supplier invoices matched to the line's receipts (OrderlineBOX `InvNo`, `PCKt008a`),
+   * oldest first.
+   */
+  invoices: Schema.Array(Schema.Struct({ id: RowId, invoiceNo: Schema.String })),
+  /** Quantity on those invoices. */
+  invoicedQty: Schema.Number,
+  /** What the supplier invoiced for the line; `null` without `costs.view`. */
+  invoicedValue: Schema.NullOr(Schema.Number),
+  /**
+   * OrderlineBOX "Inv Comp": the line is complete and every unit received is on a supplier
+   * invoice.
+   */
+  invoiceComplete: Schema.Boolean,
   /**
    * The customer and spec the line is bought for: through its sales order line or job, the
    * PO's sales order, or the finished part it buys. `null` when it is for no customer.

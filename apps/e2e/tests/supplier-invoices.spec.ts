@@ -1,0 +1,161 @@
+import { type APIRequestContext, expect, test } from "@playwright/test";
+import { STAFF_STATE } from "./auth.ts";
+import { businessDaysFromToday } from "./dates.ts";
+import { rpc, testCode } from "./quotes-helpers.ts";
+
+test.use({ storageState: STAFF_STATE });
+
+/**
+ * Supplier returns (PCKt001err and report PCKp062), supplier invoice matching (PCKt017), the
+ * receipts no invoice covers (PCKp066) and the order book's invoice columns (PCKt008).
+ * ZZ data only.
+ */
+
+interface Received {
+  readonly supplierCode: string;
+  readonly poNo: number;
+  readonly grnNo: number;
+}
+
+/** A new supplier, a sundry PO of 10 at 2.50 from it, and a receipt of all 10. */
+async function receivedPo(request: APIRequestContext): Promise<Received> {
+  const supplierCode = testCode(10);
+  await rpc(request, "createSupplier", { code: supplierCode, name: `ZZ Supplier ${supplierCode}` });
+  const po = await rpc<{ poNo: number; lines: ReadonlyArray<{ id: number }> }>(
+    request,
+    "createPurchaseOrder",
+    {
+      type: "sundry",
+      supplierCode,
+      lines: [
+        {
+          description: "ZZ stretch wrap",
+          quantity: 10,
+          unitCode: "EAC",
+          price: 2.5,
+          dueOn: businessDaysFromToday(3),
+        },
+      ],
+    },
+  );
+  const grn = await rpc<{ grnNo: number }>(request, "receiveGoods", {
+    poNo: po.poNo,
+    supplierAdviceNo: "ZZADV-9",
+    lines: [{ poLineId: po.lines[0]!.id, quantity: 10 }],
+  });
+  return { supplierCode, poNo: po.poNo, grnNo: grn.grnNo };
+}
+
+test("returns goods to the supplier from the receipt, and the PO line is expected again", async ({
+  page,
+  request,
+}) => {
+  const r = await receivedPo(request);
+  await page.goto(`/goods-in/${r.grnNo}`);
+  await expect(page.getByRole("heading", { name: `Goods received note ${r.grnNo}` })).toBeVisible({
+    timeout: 30_000,
+  });
+  // The returns list loads in the browser: once it shows, the page is interactive.
+  await expect(
+    page.getByText("Nothing from this receipt has gone back to the supplier."),
+  ).toBeVisible({ timeout: 30_000 });
+  const dialog = page.getByRole("dialog", { name: "Return to supplier" });
+  await expect(async () => {
+    await page
+      .getByRole("button", { name: "Return PO line 1 to supplier" })
+      .click({ timeout: 1000 });
+    await expect(dialog).toBeVisible({ timeout: 1000 });
+  }).toPass();
+  await dialog.getByLabel("Quantity returned").fill("4");
+  await dialog.getByLabel("Reason").fill("ZZ wrong gauge");
+  await dialog.getByRole("checkbox", { name: "The supplier sends them again" }).click();
+  await dialog.getByRole("button", { name: "Return goods" }).click();
+  await expect(dialog).toBeHidden({ timeout: 30_000 });
+
+  const returned = page.getByRole("row").filter({ hasText: "ZZ wrong gauge" });
+  await expect(returned).toBeVisible({ timeout: 30_000 });
+  await expect(returned).toContainText("To be sent again");
+
+  // The PO line holds 6 now, with 4 to come again.
+  const po = await rpc<{ lines: ReadonlyArray<{ receivedQty: number; outstandingQty: number }> }>(
+    request,
+    "getPurchaseOrder",
+    { poNo: r.poNo },
+  );
+  expect(po.lines[0]).toMatchObject({ receivedQty: 6, outstandingQty: 4 });
+
+  // The Supplier returns report lists it.
+  await page.goto(`/reports/supplier-returns?supplier=${r.supplierCode}`);
+  await expect(page.getByRole("heading", { name: "Supplier returns", level: 1 })).toBeVisible();
+  const row = page.getByRole("row").filter({ hasText: "ZZ wrong gauge" });
+  await expect(row).toBeVisible({ timeout: 30_000 });
+  await expect(row).toContainText(`${r.poNo}/1`);
+  await expect(row).toContainText("$10.00");
+});
+
+test("allocates a supplier invoice to part of a receipt with a delivery charge, then posts it", async ({
+  page,
+  request,
+}) => {
+  const r = await receivedPo(request);
+  const invoiceNo = `ZZINV-${testCode(8)}`;
+
+  await page.goto(`/supplier-invoices/new?supplier=${r.supplierCode}`);
+  await expect(
+    page.getByRole("heading", { name: "Allocate supplier invoice", level: 1 }),
+  ).toBeVisible({
+    timeout: 30_000,
+  });
+  // The receipts render in the browser only: once they show, the page is interactive.
+  const tick = page.getByRole("checkbox", { name: `Allocate GRN ${r.grnNo} line 1` });
+  await expect(tick).toBeVisible({ timeout: 30_000 });
+  await page.getByLabel("Supplier invoice no.").fill(invoiceNo);
+  await page.getByLabel("Internal ref").fill("ZZREF-1");
+  await tick.click();
+  await expect(tick).toBeChecked();
+  await page.getByLabel(`Quantity to allocate, GRN ${r.grnNo} line 1`).fill("4");
+  await page.getByLabel(`Invoiced value, GRN ${r.grnNo} line 1`).fill("10.40");
+  await page.getByRole("button", { name: "Add charge" }).click();
+  await page.getByLabel("Charge description, 1").fill("ZZ delivery");
+  await page.getByLabel("Charge value, 1").fill("15");
+  await expect(page.getByTestId("allocation-totals")).toContainText("$25.40");
+  await page.getByRole("checkbox", { name: "Accept the difference from the PO prices" }).click();
+  await page.getByRole("button", { name: "Allocate invoice" }).click();
+
+  await expect(page.getByRole("heading", { name: `Supplier invoice ${invoiceNo}` })).toBeVisible({
+    timeout: 30_000,
+  });
+  await expect(page.getByRole("row").filter({ hasText: "ZZ delivery" })).toContainText("$15.00");
+  await expect(page.getByRole("row").filter({ hasText: "ZZ stretch wrap" })).toContainText(
+    "$10.40",
+  );
+
+  // 6 of the receipt are still waiting for an invoice.
+  await page.goto(`/reports/unallocated-purchase-receipts?supplier=${r.supplierCode}`);
+  await expect(
+    page.getByRole("heading", { name: "Unallocated purchase receipts", level: 1 }),
+  ).toBeVisible();
+  const waiting = page.getByRole("row").filter({ hasText: `${r.poNo}/1` });
+  await expect(waiting).toBeVisible({ timeout: 30_000 });
+  await expect(waiting).toContainText("$15.00");
+
+  // The order book shows the invoice on the line, not yet complete.
+  await page.goto(`/po-lines?supplier=${r.supplierCode}&all=true`);
+  const bookRow = page.getByRole("row").filter({ hasText: `${r.poNo}/1` });
+  await expect(bookRow).toContainText(invoiceNo, { timeout: 30_000 });
+
+  // Posted once accounting has keyed it: it no longer changes.
+  await bookRow.getByRole("link", { name: invoiceNo }).click();
+  await expect(page.getByRole("heading", { name: `Supplier invoice ${invoiceNo}` })).toBeVisible({
+    timeout: 30_000,
+  });
+  const postDialog = page.getByRole("dialog", { name: `Mark invoice ${invoiceNo} posted?` });
+  await expect(async () => {
+    await page.getByRole("button", { name: "Mark posted" }).first().click({ timeout: 1000 });
+    await expect(postDialog).toBeVisible({ timeout: 1000 });
+  }).toPass();
+  await postDialog.getByLabel("Accounting reference").fill("ZZQBO-7");
+  await postDialog.getByRole("button", { name: "Mark posted" }).click();
+  await expect(page.getByText(/reference ZZQBO-7/)).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByRole("button", { name: /^Clear/ })).toHaveCount(0);
+});

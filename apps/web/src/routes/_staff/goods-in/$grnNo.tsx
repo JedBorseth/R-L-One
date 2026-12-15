@@ -1,6 +1,6 @@
 import type { GoodsReceipt, GoodsReceiptLine } from "@rl-one/domain";
 import { createFileRoute } from "@tanstack/react-router";
-import { Undo2Icon } from "lucide-react";
+import { Undo2Icon, UndoDotIcon } from "lucide-react";
 import { useState } from "react";
 import { type Column, DataTable } from "@/components/data-table";
 import { DetailList } from "@/components/detail-list";
@@ -8,11 +8,16 @@ import { PartLink, PurchaseOrderLink, SupplierLink } from "@/components/links";
 import { Page, Section } from "@/components/page";
 import { FollowUpList } from "@/components/purchasing/follow-ups";
 import { CancelReceiptDialog } from "@/components/purchasing/po-actions";
+import {
+  ReturnToSupplierDialog,
+  SupplierReturnList,
+} from "@/components/purchasing/supplier-returns";
 import { DetailPageSkeleton, ErrorMessage, QueryView } from "@/components/query-view";
 import { Button } from "@/components/ui/button";
 import { useAccess } from "@/lib/access";
 import { date, dateTime, qty, text } from "@/lib/format";
 import { goodsReceiptAtom, purchaseFollowUpsAtom } from "@/rpc/purchasing";
+import { supplierReturnsAtom } from "@/rpc/supplier-invoices";
 
 export const Route = createFileRoute("/_staff/goods-in/$grnNo")({ component: GoodsReceiptPage });
 
@@ -37,6 +42,31 @@ const lineColumns: ReadonlyArray<Column<GoodsReceiptLine>> = [
   },
 ];
 
+/** Sends goods from one receipt line back to the supplier (`PCKt001err`). */
+function ReturnLineAction({
+  grn,
+  line,
+}: {
+  readonly grn: GoodsReceipt;
+  readonly line: GoodsReceiptLine;
+}) {
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      <Button
+        variant="ghost"
+        size="sm"
+        aria-label={`Return PO line ${line.lineNo} to supplier`}
+        onClick={() => setOpen(true)}
+      >
+        <UndoDotIcon />
+        Return
+      </Button>
+      <ReturnToSupplierDialog grnNo={grn.grnNo} line={line} open={open} onOpenChange={setOpen} />
+    </>
+  );
+}
+
 function CancelReceiptAction({ grn }: { readonly grn: GoodsReceipt }) {
   const canCancel = useAccess().canCall("cancelGoodsReceipt");
   const [open, setOpen] = useState(false);
@@ -53,6 +83,9 @@ function CancelReceiptAction({ grn }: { readonly grn: GoodsReceipt }) {
 }
 
 function GoodsReceiptPage() {
+  const access = useAccess();
+  const canReturn = access.canCall("returnToSupplier");
+  const showCosts = access.can("costs.view");
   const { grnNo } = Route.useParams();
   const number = Number(grnNo);
   if (!Number.isInteger(number) || number <= 0) {
@@ -93,10 +126,36 @@ function GoodsReceiptPage() {
           <Section title="Lines">
             <DataTable
               rows={grn.lines}
-              columns={lineColumns}
+              columns={
+                canReturn && grn.cancelledAt === null
+                  ? [
+                      ...lineColumns,
+                      {
+                        header: <span className="sr-only">Actions</span>,
+                        cell: (l) => <ReturnLineAction grn={grn} line={l} />,
+                      },
+                    ]
+                  : lineColumns
+              }
               rowKey={(l) => l.id}
               empty="No lines."
             />
+          </Section>
+          <Section
+            title="Returns to supplier"
+            description="Goods sent back to the supplier from this receipt."
+          >
+            <div className="-mx-6">
+              <QueryView atom={supplierReturnsAtom({ grnNo: grn.grnNo })}>
+                {(returns) => (
+                  <SupplierReturnList
+                    returns={returns}
+                    showCosts={showCosts}
+                    empty="Nothing from this receipt has gone back to the supplier."
+                  />
+                )}
+              </QueryView>
+            </div>
           </Section>
           <Section
             title="Supplier follow-ups"

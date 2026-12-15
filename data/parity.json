@@ -1830,7 +1830,8 @@
         "getPurchaseOrder",
         "listPurchaseFollowUps",
         "clearPurchaseFollowUp",
-        "cancelGoodsReceipt"
+        "cancelGoodsReceipt",
+        "returnToSupplier"
       ],
       "screens": [
         "apps/web/src/routes/_staff/goods-in/index.tsx",
@@ -1842,7 +1843,8 @@
         "apps/e2e/tests/purchasing.spec.ts",
         "apps/e2e/tests/chipboard-rolls.spec.ts",
         "apps/e2e/tests/purchasing-gaps.spec.ts",
-        "apps/e2e/tests/purchasing-parity.spec.ts"
+        "apps/e2e/tests/purchasing-parity.spec.ts",
+        "apps/e2e/tests/supplier-invoices.spec.ts"
       ]
     },
     "PCKt025": {
@@ -1876,24 +1878,44 @@
       "rpcs": [
         "listPurchaseOrderLines",
         "setPurchaseOrderLineAcknowledged",
-        "setPurchaseOrderLineExpectedValue"
+        "setPurchaseOrderLineExpectedValue",
+        "listPurchaseInvoices"
       ],
       "screens": [
         "apps/web/src/routes/_staff/po-lines.tsx"
       ],
-      "gaps": [
-        "The supplier invoice number (`InvNo`), invoiced value and \"Inv Comp\" flag per line are not supported (left for later)."
-      ],
+      "gaps": [],
       "e2e": [
         "apps/e2e/tests/suppliers.spec.ts",
         "apps/e2e/tests/order-reports.spec.ts",
-        "apps/e2e/tests/purchasing-parity.spec.ts"
-      ]
+        "apps/e2e/tests/purchasing-parity.spec.ts",
+        "apps/e2e/tests/supplier-invoices.spec.ts"
+      ],
+      "notes": "Each line shows its supplier invoices (linked; OrderlineBOX `InvNo`, `PCKt008a`), invoiced value and \"Inv comp\", worked out from matching invoices on Supplier invoices rather than typed on the row (docs/orderline-departures.md, \"Supplier invoice numbers come from matching\")."
     },
     "PCKt017": {
       "area": "finance",
-      "plan": "later",
-      "why": "Supplier invoice matching and posting are left for later (docs/api-phase-1.md, Purchasing and stock)."
+      "plan": "phase-1",
+      "rpcs": [
+        "listUnallocatedReceipts",
+        "allocatePurchaseInvoice",
+        "removePurchaseInvoiceLine",
+        "listPurchaseInvoices",
+        "getPurchaseInvoice",
+        "markPurchaseInvoicesPosted"
+      ],
+      "screens": [
+        "apps/web/src/routes/_staff/supplier-invoices/index.tsx",
+        "apps/web/src/routes/_staff/supplier-invoices/new.tsx",
+        "apps/web/src/routes/_staff/supplier-invoices/$id.tsx"
+      ],
+      "gaps": [
+        "Tax on a supplier invoice is not recorded (the total is receipts and charges); it waits on where supplier invoices are matched and posted (go-live questionnaire A5)."
+      ],
+      "e2e": [
+        "apps/e2e/tests/supplier-invoices.spec.ts"
+      ],
+      "notes": "Moved to phase-1 on the owner's word (2026-12-15: the programs left for later are built now). Matching happens in RL One as OrderlineBOX does: supplier, supplier invoice number, internal ref, invoice and due dates; the supplier's receipts not yet invoiced to tick, all of each or part of it (`PCKt017s` split), the invoiced value where it differs from the PO price (accepted explicitly, OrderlineBOX's match tolerance is 0), and charges with no receipt (`PCKt017d` delivery). Clear from the invoice removes a line. Nothing is posted to an accounting system: Mark posted records that accounting has keyed it, as markInvoicesPosted does for sales invoices (SAGEpops001 is unchanged). Where matching finally happens, RL One or QuickBooks Online, is open (go-live questionnaire A5). Allocating needs purchasing.edit and costs.view; marking posted needs invoices.issue."
     },
     "SAGEpops001": {
       "area": "finance",
@@ -2529,8 +2551,24 @@
     },
     "PCKp062": {
       "area": "purchasing",
-      "plan": "later",
-      "why": "Supplier returns and GRN reversal are left for later (docs/api-phase-1.md, Purchasing and stock)."
+      "plan": "phase-1",
+      "rpcs": [
+        "returnToSupplier",
+        "listSupplierReturns",
+        "cancelGoodsReceipt"
+      ],
+      "screens": [
+        "apps/web/src/routes/_staff/goods-in/$grnNo.tsx",
+        "apps/web/src/routes/_staff/reports/supplier-returns.tsx"
+      ],
+      "gaps": [
+        "No returns note prints to go back to the supplier with the goods (OrderlineBOX `PCKt001err` Return).",
+        "A supplier's credit note against a return is not recorded; whether supplier credits are kept in RL One or in QuickBooks Online waits on go-live questionnaire A5."
+      ],
+      "e2e": [
+        "apps/e2e/tests/supplier-invoices.spec.ts"
+      ],
+      "notes": "Moved to phase-1 on the owner's word (2026-12-15: the programs left for later are built now). Return to supplier (`PCKt001err`) is on each line of a goods received note: quantity, reason, kept in stock for a credit (\"Retain Stock\") or not, and whether the supplier sends the goods again; stock, the PO line and a credit follow-up are put right in one transaction. A whole receipt booked by mistake is reversed with Cancel receipt (`PCKt006` Delete). Returns on outwork and back-to-back job lines are refused (docs/orderline-departures.md, \"Supplier invoice numbers come from matching\")."
     },
     "WIPp028": {
       "area": "reports",
@@ -2604,8 +2642,18 @@
     },
     "PCKp066": {
       "area": "finance",
-      "plan": "later",
-      "why": "Supplier invoice matching is left for later (docs/api-phase-1.md, Purchasing and stock)."
+      "plan": "phase-1",
+      "rpcs": [
+        "listUnallocatedReceipts"
+      ],
+      "screens": [
+        "apps/web/src/routes/_staff/reports/unallocated-purchase-receipts.tsx"
+      ],
+      "gaps": [],
+      "e2e": [
+        "apps/e2e/tests/supplier-invoices.spec.ts"
+      ],
+      "notes": "Moved to phase-1 on the owner's word (2026-12-15: the programs left for later are built now). Receipts no supplier invoice covers, as at a day (receipts, returns and invoices dated on or before it), per supplier, valued at the PO price in the PO's and the home currency: the goods-received-not-invoiced accrual."
     },
     "PCKm025": {
       "area": "transport",

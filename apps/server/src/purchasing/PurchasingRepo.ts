@@ -695,6 +695,17 @@ export class PurchasingRepo extends Context.Service<
                    (CASE WHEN l.quantity > 0
                          THEN round(${lineValue} * l.received_qty / l.quantity, 2)
                          ELSE 0 END)::float8 AS "receivedValue",
+                   coalesce((
+                     SELECT json_agg(json_build_object('id', pi.id, 'invoiceNo', pi.invoice_no)
+                                     ORDER BY pi.invoice_date, pi.id)
+                     FROM purchase_invoices pi
+                     WHERE EXISTS (SELECT 1 FROM purchase_invoice_lines il
+                                   JOIN goods_receipt_lines igl ON igl.id = il.grn_line_id
+                                   WHERE il.invoice_id = pi.id AND igl.po_line_id = l.id)
+                   ), '[]'::json) AS invoices,
+                   iv.qty::float8 AS "invoicedQty", iv.value::float8 AS "invoicedValue",
+                   (l.status = 'complete' AND l.received_qty > 0 AND iv.qty >= l.received_qty)
+                     AS "invoiceComplete",
                    lc.code AS "customerCode", lc.name AS "customerName",
                    ls.item_no AS "specNo", lv.version_no AS "specVersionNo",
                    lso.order_no AS "linkedOrderNo",
@@ -719,6 +730,13 @@ export class PurchasingRepo extends Context.Service<
             LEFT JOIN auth_user au ON au.id = l.acknowledged_by
             LEFT JOIN trip_collections tc ON tc.purchase_order_line_id = l.id
             LEFT JOIN trips ctr ON ctr.trip_no = tc.trip_no
+            -- What supplier invoices have billed for the line's receipts.
+            CROSS JOIN LATERAL (
+              SELECT coalesce(sum(il.quantity), 0) AS qty, coalesce(sum(il.value), 0) AS value
+              FROM purchase_invoice_lines il
+              JOIN goods_receipt_lines igl ON igl.id = il.grn_line_id
+              WHERE igl.po_line_id = l.id
+            ) iv
             LEFT JOIN sales_order_lines sol ON sol.id = l.sales_order_line_id
             LEFT JOIN works_orders lw ON lw.wo_no = l.works_order_no
             LEFT JOIN sales_order_lines wsol ON wsol.id = lw.sales_order_line_id
@@ -1992,6 +2010,36 @@ export class PurchasingRepo extends Context.Service<
           if (!grn) return yield* new NotFound({ entity: "GoodsReceipt", key });
           if (grn.cancelled) return yield* refuse(`GRN ${grnNo} is already cancelled`);
           yield* lockHeader(grn.poNo);
+          // Returns and supplier invoices hang off its lines: they go first.
+          const [hangers] = yield* sql`
+            SELECT (SELECT min(r.id) FROM supplier_returns r
+                    JOIN goods_receipt_lines gl ON gl.id = r.grn_line_id
+                    WHERE gl.grn_no = ${grnNo}) AS "returnId",
+                   (SELECT min(pi.invoice_no) FROM purchase_invoices pi
+                    JOIN purchase_invoice_lines il ON il.invoice_id = pi.id
+                    JOIN goods_receipt_lines gl ON gl.id = il.grn_line_id
+                    WHERE gl.grn_no = ${grnNo}) AS "invoiceNo"
+          `.pipe(
+            Effect.flatMap(
+              rowsOf(
+                Schema.Struct({
+                  returnId: Schema.NullOr(Schema.Int),
+                  invoiceNo: Schema.NullOr(Schema.String),
+                }),
+              ),
+            ),
+            Effect.orDie,
+          );
+          if (hangers?.invoiceNo != null) {
+            return yield* refuse(
+              `GRN ${grnNo} is on supplier invoice ${hangers.invoiceNo}: take it off the invoice before cancelling the receipt`,
+            );
+          }
+          if (hangers?.returnId != null) {
+            return yield* refuse(
+              `Goods from GRN ${grnNo} have been returned to the supplier (return ${hangers.returnId}): the receipt can no longer be cancelled`,
+            );
+          }
           const grnLines = yield* sql`
             SELECT id, po_line_id AS "poLineId", quantity::float8 AS quantity,
                    damaged_qty::float8 AS "damagedQty"

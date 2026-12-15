@@ -19,6 +19,7 @@ export const blankBookLine = (line: PurchaseOrderBookLine) =>
     ...noLinePrices,
     expectedValue: null,
     receivedValue: null,
+    invoicedValue: null,
   });
 
 export const blankSummary = (summary: PurchaseOrderSummary) =>
