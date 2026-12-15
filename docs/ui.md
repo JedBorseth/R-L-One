@@ -18,10 +18,12 @@ under `apps/web/src/routes/_staff/`.
 - **⌘K menu** (`command-menu.tsx`, loaded on demand) goes to screens, finds records and
   runs actions:
   - Screens always come first: every one that matches is listed above every record, so "produ"
-    and Enter opens Production whatever the customers are called. `command-search.ts` matches
-    them itself (cmdk's scorer is off, because it matches scattered letters): each typed word
-    must start a word of the title or `keywords`. Whole titles and `aliases` ("po")
-    come first, then titles starting with the text, then words in the title, then keywords, then `nav.ts` order.
+    and Enter opens Production (or the production report the user opens more) whatever the
+    customers are called. `command-search.ts` matches them itself (cmdk's scorer is off,
+    because it matches scattered letters): each typed word must start a word of the title or
+    `keywords`. Whole titles and `aliases` ("po") come first, then titles starting with the
+    text, then words in the title, then keywords. Equally good matches go by what the user
+    uses most, then `nav.ts` order.
   - Then the "New …" actions (`create-commands.ts`), left out for users who can't call their
     RPC. They open the same form as the screen's own button, over whatever page is showing;
     on a customer's page, a new quote, order or spec starts for that customer. "Add",
@@ -39,6 +41,13 @@ under `apps/web/src/routes/_staff/`.
   - Opened empty, it starts with the last six records opened from it (`recent-records.ts`,
     kept in the browser for the signed-in user). Pages visited another way aren't added: the
     URL has no name to show.
+  - Above those go the five screens and actions the user uses most (`menu-usage.ts`, kept in
+    the browser under their user id), moved up from their own groups. A screen counts each time
+    they go to it, from the menu, the sidebar or a link, but not when they press Back, reload or
+    sign in on it; an action counts when run from the menu. A use halves in weight every two
+    weeks, and one use alone isn't enough. The screen they are on is left out, and "Sign out"
+    and the role previews never count. Once something is typed, use only orders equally good
+    matches.
   - To add a kind of record: add it to `SEARCH_KINDS` and `SEARCH_KIND_PERMISSIONS` in
     `packages/domain/src/Search.ts`, then give it a heading, icon and page in
     `record-kinds.ts` (it doesn't compile without one) and, if it has a short name people
