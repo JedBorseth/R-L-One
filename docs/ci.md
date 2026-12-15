@@ -7,17 +7,38 @@ Every pull request, merge queue entry, and push to `main` runs one GitHub Action
 
 | Job | Runs on | What it does |
 | --- | --- | --- |
-| Lint, typecheck, test | every run | Biome (`pnpm lint`), `tsc` in every package (`pnpm typecheck`), applies the migrations to a Postgres 17 service container, then runs every package's Vitest suite |
-| Browser tests (alchemy dev) | every run | Applies the migrations, boots both workers with `alchemy dev` (workerd, Hyperdrive emulated against the service container, local state), then runs the Playwright tests in `apps/e2e` against it (`.github/scripts/e2e.sh`). The HTML report is uploaded when it fails |
-| CI passed | every run | Passes only when every job above passed or was skipped |
-| Deploy staging | pushes to `main`, after CI passed | `.github/scripts/deploy.sh staging` (Neon branch and migrations, Hyperdrive, both workers), and waits for the site to answer. The browser tests are not run again here: the job above already ran them on the same commit, and running all of them against staging after every merge took 6–11 minutes and went over the Workers CPU limits |
+| Lint, typecheck, test | every run | On pull requests, first checks migration file names (`.github/scripts/check-migrations.sh`, below). Then Biome (`pnpm lint`), `tsc` in every package (`pnpm typecheck`), applies the migrations to a Postgres 17 service container, and runs every package's Vitest suite |
+| Browser tests (alchemy dev, shard 1/3 to 3/3) | every run | Three parallel jobs, each running a third of the suite (`--shard`; every shard runs the `setup` project first). Each applies the migrations, boots both workers with `alchemy dev` (workerd, Hyperdrive emulated against the service container, local state), then runs its Playwright tests in `apps/e2e` against it (`.github/scripts/e2e.sh`). Playwright stops itself after 10 minutes (`E2E_GLOBAL_TIMEOUT_MINUTES`) so it reports what it finished before the 15-minute job limit. The job summary lists failed, flaky (passed only on the retry) and slowest tests (`.github/scripts/e2e-summary.mjs`). The HTML report and `results.json` are uploaded, as `playwright-report-dev-<shard>`, whenever the job does not succeed |
+| Demo-data seed | every run | Applies the migrations to its own Postgres service and runs `pnpm db:seed`, so a change that breaks the seed fails here rather than on staging (about 2–3 minutes) |
+| CI passed | every run | Passes only when every job above passed or was skipped, and fails if any failed or was cancelled |
+| Deploy staging | pushes to `main`, after CI passed | First checks that no newer commit is already on staging (`.github/scripts/deploy-guard.sh`, below). Then `.github/scripts/deploy.sh staging` (Neon branch and migrations, Hyperdrive, both workers), and waits for the site to answer. The browser tests are not run again here: the jobs above already ran them on the same commit, and running all of them against staging after every merge took 6–11 minutes and went over the Workers CPU limits |
 
 `CI passed` is the one check branch protection should require, so jobs can be added, split, or
 renamed without changing the rule. Rulesets need GitHub Pro (or a Team organization) for a
 private repository; until then no rule is set and agents check CI themselves before merging.
 
-A new push to a pull request cancels that pull request's older run; runs on `main` always
-finish, and deploys to one stage never overlap.
+A new push to a pull request cancels that pull request's older run. Every push to `main` gets
+its own run (the concurrency group is keyed on the commit), so each commit on `main` is tested
+and no run waits for another. Only the Deploy staging job is serialised, in the
+`deploy-staging` concurrency group, so deploys to staging never overlap.
+
+Because runs on `main` can finish out of order, the deploy job's first step skips the deploy
+(and says so in the log and job summary) when staging already runs a newer commit, one that has
+this commit as an ancestor. It still deploys when `main` has moved on but nothing newer has
+reached staging yet, because the newer run may fail; staging so ends up on the newest commit
+that passed. GitHub keeps at most one pending job per concurrency group, so when three deploys
+queue up the older pending one is cancelled; the next push to `main` deploys again.
+
+### Migration file names
+
+A deploy refuses a migration that sorts before one already applied
+(`NonLinearMigrationHistoryError`), and CI migrates a fresh database so the tests cannot see
+it. On pull requests the first job runs `.github/scripts/check-migrations.sh HEAD^1` (in the
+merge commit, `HEAD^1` is the base branch's tip). It fails when the pull request adds a
+migration whose name does not sort after every migration on the base branch, or edits, renames
+or deletes one that is already there; rename the new file with a later timestamp. It is skipped
+on pushes to `main` and merge queue entries. Locally: `git fetch origin &&
+.github/scripts/check-migrations.sh` (compares with `origin/main`).
 
 ## Production
 
@@ -33,6 +54,12 @@ they create records.
 Actions → **Seed staging** → Run workflow (`.github/workflows/seed-staging.yml`) loads the
 made-up `ZZ` demo data from `pnpm db:seed` into staging's database. It runs in the `staging`
 environment, never alongside a staging deploy, and takes the `NEON_API_KEY` secret.
+
+It shares the `deploy-staging` concurrency group with ci.yml's Deploy staging job, and only that
+job: a deploy that would migrate staging under a running seed waits for the seed, but the tests
+for later commits on `main` do not. GitHub keeps one pending job per group, so a seed started
+while a deploy is queued replaces (cancels) that deploy, and a deploy queued behind a running
+deploy replaces a pending seed; start the seed when no deploy is running.
 
 - **dry_run** only prints the Neon project, branch and database it would seed. Run it first
   after anything changes in Neon.
@@ -81,6 +108,9 @@ head branch is deleted. GitHub auto-merge turns on with branch protection. Agent
 pnpm db:up && pnpm db:migrate
 pnpm lint && pnpm typecheck && pnpm test
 pnpm e2e                      # Playwright against alchemy dev; args go to playwright
+pnpm e2e --shard=2/3          # one third of the suite, as one CI job runs it
+pnpm e2e --only-changed=origin/main   # only spec files changed since main (and files they import)
+.github/scripts/check-migrations.sh   # migration names, after `git fetch origin`
 ```
 
 Every worktree's `pnpm e2e` boots its own stack, and several agents on one machine ran it out

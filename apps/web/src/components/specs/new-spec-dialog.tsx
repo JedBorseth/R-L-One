@@ -1,0 +1,205 @@
+import { useAtomSet, useAtomValue } from "@effect/atom-react";
+import type { CustomerCode } from "@rl-one/domain";
+import { useNavigate } from "@tanstack/react-router";
+import * as Exit from "effect/Exit";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
+import { PlusIcon } from "lucide-react";
+import { useState } from "react";
+import { toast } from "sonner";
+import { NONE, ServerError } from "@/components/estimating/dialog-parts";
+import { CustomerPicker } from "@/components/quotes/quote-header";
+import { Button } from "@/components/ui/button";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
+import { Input } from "@/components/ui/input";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import { useAccess } from "@/lib/access";
+import { describeExit } from "@/lib/errors";
+import { stylesAtom } from "@/rpc/estimating";
+import { createSpecMutation, specsKey } from "@/rpc/specs";
+import { parseSixteenths } from "./spec-format";
+
+/**
+ * "New spec": a pending spec for a customer, from the spec list or the customer's page. It
+ * asks for what identifies the box; the spec page takes the rest (board, route, prices).
+ * A style brings its standard route.
+ */
+export function NewSpecButton({ customerCode }: { readonly customerCode?: string }) {
+  const { canCall } = useAccess();
+  const [open, setOpen] = useState(false);
+  if (!canCall("createSpec")) return null;
+  return (
+    <>
+      <Button size="sm" onClick={() => setOpen(true)}>
+        <PlusIcon />
+        New spec
+      </Button>
+      <Dialog open={open} onOpenChange={setOpen}>
+        <DialogContent className="sm:max-w-lg">
+          {open && <NewSpecForm customerCode={customerCode} onDone={() => setOpen(false)} />}
+        </DialogContent>
+      </Dialog>
+    </>
+  );
+}
+
+function NewSpecForm({
+  customerCode: fixedCustomer,
+  onDone,
+}: {
+  readonly customerCode?: string | undefined;
+  readonly onDone: () => void;
+}) {
+  const navigate = useNavigate();
+  const create = useAtomSet(createSpecMutation, { mode: "promiseExit" });
+  const styles = AsyncResult.getOrElse(useAtomValue(stylesAtom({})), () => []);
+  const [customerCode, setCustomerCode] = useState<string | null>(fixedCustomer ?? null);
+  const [description, setDescription] = useState("");
+  const [customerRef, setCustomerRef] = useState("");
+  const [styleId, setStyleId] = useState(NONE);
+  const [size, setSize] = useState({ length: "", width: "", depth: "" });
+  const [pending, setPending] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const submit = async () => {
+    if (!customerCode) return setError("Choose the customer.");
+    if (!description.trim()) return setError("Describe the product.");
+    const length16ths = parseSixteenths(size.length);
+    const width16ths = parseSixteenths(size.width);
+    const depth16ths = parseSixteenths(size.depth);
+    if (length16ths === undefined || width16ths === undefined || depth16ths === undefined) {
+      return setError("Enter the sizes in inches, e.g. 18 5/16.");
+    }
+    setPending(true);
+    setError(null);
+    const exit = await create({
+      payload: {
+        customerCode: customerCode as CustomerCode,
+        description: description.trim(),
+        customerRef: customerRef.trim(),
+        ...(styleId === NONE ? {} : { styleId: Number(styleId) }),
+        length16ths,
+        width16ths,
+        depth16ths,
+      },
+      reactivityKeys: [specsKey],
+    });
+    setPending(false);
+    if (Exit.isFailure(exit)) return setError(describeExit(exit));
+    toast.success(`Spec ${exit.value.specNo} created`, {
+      description: "Pending: add its board, route and prices.",
+    });
+    onDone();
+    void navigate({
+      to: "/specs/$specNo",
+      params: { specNo: String(exit.value.specNo) },
+      search: {},
+    });
+  };
+
+  return (
+    <form
+      noValidate
+      className="grid gap-5"
+      onSubmit={(e) => {
+        e.preventDefault();
+        void submit();
+      }}
+    >
+      <DialogHeader>
+        <DialogTitle>New spec</DialogTitle>
+        <DialogDescription>
+          The spec starts pending. Add its board, route and prices on the spec page, then approve
+          it.
+        </DialogDescription>
+      </DialogHeader>
+      {!fixedCustomer && (
+        <Field>
+          <FieldLabel htmlFor="new-spec-customer">Customer</FieldLabel>
+          <CustomerPicker
+            id="new-spec-customer"
+            value={customerCode}
+            onChange={setCustomerCode}
+            allowNone={false}
+            customersOnly
+            placeholder="Choose a customer"
+          />
+        </Field>
+      )}
+      <Field>
+        <FieldLabel htmlFor="new-spec-description">Description</FieldLabel>
+        <Input
+          id="new-spec-description"
+          autoFocus={!!fixedCustomer}
+          value={description}
+          onChange={(e) => setDescription(e.target.value)}
+          placeholder="RSC shipper, 1 colour"
+        />
+      </Field>
+      <Field>
+        <FieldLabel htmlFor="new-spec-ref">Customer ref</FieldLabel>
+        <Input
+          id="new-spec-ref"
+          value={customerRef}
+          onChange={(e) => setCustomerRef(e.target.value)}
+        />
+      </Field>
+      <Field>
+        <FieldLabel htmlFor="new-spec-style">Style and flute</FieldLabel>
+        <Select value={styleId} onValueChange={setStyleId}>
+          <SelectTrigger id="new-spec-style" className="w-full">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value={NONE}>No style yet</SelectItem>
+            {styles
+              .filter((s) => s.live)
+              .map((s) => (
+                <SelectItem key={s.id} value={String(s.id)}>
+                  {s.styleNo} {s.fluteCode}
+                  {s.description ? ` · ${s.description}` : ""}
+                </SelectItem>
+              ))}
+          </SelectContent>
+        </Select>
+        <FieldDescription>A style brings its standard route.</FieldDescription>
+      </Field>
+      <div className="grid grid-cols-3 gap-3">
+        {(["length", "width", "depth"] as const).map((dim) => (
+          <Field key={dim}>
+            <FieldLabel htmlFor={`new-spec-${dim}`} className="capitalize">
+              {dim} (in)
+            </FieldLabel>
+            <Input
+              id={`new-spec-${dim}`}
+              value={size[dim]}
+              onChange={(e) => setSize((s) => ({ ...s, [dim]: e.target.value }))}
+            />
+          </Field>
+        ))}
+      </div>
+      <ServerError message={error} />
+      <DialogFooter>
+        <Button type="button" variant="ghost" onClick={onDone} disabled={pending}>
+          Cancel
+        </Button>
+        <Button type="submit" disabled={pending}>
+          {pending ? "Creating…" : "Create spec"}
+        </Button>
+      </DialogFooter>
+    </form>
+  );
+}

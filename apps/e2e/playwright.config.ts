@@ -18,11 +18,23 @@ export default defineConfig({
   // CI keeps the default.
   ...(process.env.CI ? {} : { workers: Number(process.env.E2E_WORKERS ?? 6) }),
   forbidOnly: !!process.env.CI,
+  // CI retries once; .github/scripts/e2e-summary.mjs lists what only passed on retry.
   retries: process.env.CI ? 1 : 0,
+  // CI sets this a few minutes below the job's timeout, so Playwright stops and reports what it
+  // finished instead of the job being killed with no report.
+  ...(process.env.E2E_GLOBAL_TIMEOUT_MINUTES
+    ? { globalTimeout: Number(process.env.E2E_GLOBAL_TIMEOUT_MINUTES) * 60_000 }
+    : {}),
   // A cold dev server compiles each page on its first visit, and many workers hit it at once:
   // the first loads can take several seconds before React hydrates.
   expect: { timeout: 15_000 },
-  reporter: process.env.CI ? [["github"], ["html", { open: "never" }]] : "list",
+  reporter: process.env.CI
+    ? [
+        ["github"],
+        ["html", { open: "never" }],
+        ["json", { outputFile: "test-results/results.json" }],
+      ]
+    : "list",
   use: {
     baseURL,
     trace: "retain-on-failure",
