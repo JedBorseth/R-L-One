@@ -4,7 +4,7 @@ import * as Schema from "effect/Schema";
 import { Authentication } from "./Auth.ts";
 import { IsoDate, RowId, ValidationFailed } from "./Common.ts";
 import { DeliveryMethod } from "./Delivery.ts";
-import { JobBoardState } from "./Queues.ts";
+import { JobBoardState } from "./JobBoard.ts";
 import { TripStatus } from "./Trip.ts";
 
 /**
