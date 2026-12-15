@@ -3,6 +3,7 @@
 import { XIcon } from "lucide-react";
 import { Dialog as DialogPrimitive } from "radix-ui";
 import type * as React from "react";
+import { DirtyDialogProvider, useDirtyGuard } from "@/components/confirm";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 
@@ -42,10 +43,16 @@ function DialogContent({
   className,
   children,
   showCloseButton = true,
+  dirty = false,
+  onEscapeKeyDown,
+  onInteractOutside,
   ...props
 }: React.ComponentProps<typeof DialogPrimitive.Content> & {
   showCloseButton?: boolean;
+  /** Unsaved changes: Escape, a click outside and × ask before closing (`useDirtyGuard`). */
+  dirty?: boolean;
 }) {
+  const guard = useDirtyGuard(dirty, { onEscapeKeyDown, onInteractOutside });
   return (
     <DialogPortal data-slot="dialog-portal">
       <DialogOverlay />
@@ -56,11 +63,15 @@ function DialogContent({
           className,
         )}
         {...props}
+        {...guard.contentProps}
       >
-        {children}
+        <DirtyDialogProvider report={guard.report}>{children}</DirtyDialogProvider>
+        <DialogPrimitive.Close ref={guard.closeRef} hidden tabIndex={-1} aria-hidden />
+        {guard.discardDialog}
         {showCloseButton && (
           <DialogPrimitive.Close
             data-slot="dialog-close"
+            onClick={guard.onCloseClick}
             className="absolute top-4 right-4 rounded-xs opacity-70 ring-offset-background transition-opacity hover:opacity-100 focus:ring-2 focus:ring-ring focus:ring-offset-2 focus:outline-hidden disabled:pointer-events-none data-[state=open]:bg-accent data-[state=open]:text-muted-foreground [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4"
           >
             <XIcon />

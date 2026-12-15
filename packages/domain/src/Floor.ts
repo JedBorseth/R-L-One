@@ -121,6 +121,8 @@ export class FloorMachine extends Schema.Class<FloorMachine>("FloorMachine")({
    * board's order: day, then run order.
    */
   jobs: Schema.Array(FloorJob),
+  /** The same for the next two weeks, so the machine can look ahead or start early. */
+  upcoming: Schema.Array(FloorJob),
 }) {}
 
 /** The operator the signed-in account is linked to; nulls when it is linked to none. */

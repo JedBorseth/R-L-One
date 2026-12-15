@@ -45,7 +45,7 @@ layer(testLayer(SalesOrderHandlers))("sales order RPCs", (it) => {
       expect(line.orderType).toBe("sales_and_works");
       expect(line.planOn).toBe("2033-03-04");
       // Every job is order x 100 + line, line 1 included.
-      expect(line.worksOrderNo).toBe(order.orderNo * 100 + 1);
+      expect(line.worksOrderNo).toBeGreaterThanOrEqual(10_001);
 
       const ops = yield* rows(sql<{
         seq: number;
@@ -111,7 +111,7 @@ layer(testLayer(SalesOrderHandlers))("sales order RPCs", (it) => {
         dueOn: day("2033-03-10"),
       });
       expect(second.line.lineNo).toBe(2);
-      expect(second.line.worksOrderNo).toBe(order.orderNo * 100 + 2);
+      expect(second.line.worksOrderNo).toBeGreaterThan(line.worksOrderNo!);
       // Cost from the nearest lower break (500 at 1300 per 1000).
       expect(second.line.costPrice).toBe(1.3);
       expect(second.order.lines).toHaveLength(2);
@@ -201,17 +201,19 @@ layer(testLayer(SalesOrderHandlers))("sales order RPCs", (it) => {
       expect(repeat.line.price).toBe(1.5);
       expect(repeat.line.lineNo).toBe(2);
       expect(repeat.line.orderType).toBe("sales_and_works");
-      expect(repeat.line.worksOrderNo).toBe(second.order.orderNo * 100 + 2);
+      expect(repeat.line.worksOrderNo).toBeGreaterThan(second.line.worksOrderNo!);
 
-      const duplicate = yield* client
-        .addOrderLine({
-          orderNo: second.order.orderNo,
-          partId,
-          quantity: 10,
-          dueOn: day("2033-03-08"),
-        })
-        .pipe(Effect.flip);
-      expect(duplicate._tag).toBe("AlreadyExists");
+      // The same item again on another date is another line with a job of its own.
+      const later = yield* client.addOrderLine({
+        orderNo: second.order.orderNo,
+        partId,
+        quantity: 600,
+        price: 2,
+        dueOn: day("2033-03-15"),
+        createWorksOrder: true,
+      });
+      expect(later.line).toMatchObject({ partId, quantity: 600, dueOn: "2033-03-15", lineNo: 3 });
+      expect(later.line.worksOrderNo).toBeGreaterThan(repeat.line.worksOrderNo!);
 
       // A part without customer prices needs a typed price; another customer's part is refused.
       const unpriced = yield* fixtures.spec(customerCode);
@@ -254,16 +256,18 @@ layer(testLayer(SalesOrderHandlers))("sales order RPCs", (it) => {
 
       const lines = yield* client.listOrderLines({ customerCode, outstandingOnly: true });
       expect(lines.map((l) => l.id).sort()).toEqual(
-        [first.line.id, second.line.id, repeat.line.id, stockLine.line.id].sort(),
+        [first.line.id, second.line.id, repeat.line.id, later.line.id, stockLine.line.id].sort(),
       );
       const bySpec = yield* client.listOrderLines({ specNo });
-      expect(bySpec.map((l) => l.id).sort()).toEqual([first.line.id, repeat.line.id].sort());
+      expect(bySpec.map((l) => l.id).sort()).toEqual(
+        [first.line.id, repeat.line.id, later.line.id].sort(),
+      );
       const orders = yield* client.listSalesOrders({ customerCode });
       expect(orders).toHaveLength(2);
       const summary = orders.find((o) => o.orderNo === second.order.orderNo)!;
-      expect(summary.lineCount).toBe(3);
-      expect(summary.orderValue).toBe(1000 + 3000 + 30);
-      expect(summary.outstandingValue).toBe(1000 + 3000 + 30);
+      expect(summary.lineCount).toBe(4);
+      expect(summary.orderValue).toBe(1000 + 3000 + 1200 + 30);
+      expect(summary.outstandingValue).toBe(1000 + 3000 + 1200 + 30);
       expect(summary.nextDueOn).toBe("2033-03-08");
 
       // A cancelled line still counts as a line but adds no value.
@@ -271,16 +275,17 @@ layer(testLayer(SalesOrderHandlers))("sales order RPCs", (it) => {
       const [after] = yield* client.listSalesOrders({ customerCode, limit: 1 });
       expect(after).toMatchObject({
         orderNo: second.order.orderNo,
-        lineCount: 3,
-        orderValue: 4000,
-        outstandingValue: 4000,
+        lineCount: 4,
+        orderValue: 5200,
+        outstandingValue: 5200,
         nextDueOn: "2033-03-08",
       });
       const order = yield* client.getSalesOrder({ orderNo: second.order.orderNo });
       expect(order.lines.map((l) => [l.lineNo, l.id, l.status])).toEqual([
         [1, second.line.id, "open"],
         [2, repeat.line.id, "open"],
-        [3, stockLine.line.id, "cancelled"],
+        [3, later.line.id, "open"],
+        [4, stockLine.line.id, "cancelled"],
       ]);
       expect(order.lines[1]!.createdAt).toBeInstanceOf(Date);
     }),
@@ -309,7 +314,7 @@ layer(testLayer(SalesOrderHandlers))("sales order RPCs", (it) => {
       const job = yield* rows(sql<{ quantity: number; dueOn: string; planned: number }>`
         SELECT w.quantity::float8 AS quantity, w.due_on::text AS "dueOn",
                (SELECT min(planned_qty)::float8 FROM job_operations WHERE wo_no = w.wo_no) AS planned
-        FROM works_orders w WHERE w.wo_no = ${order.orderNo * 100 + 1}
+        FROM works_orders w WHERE w.wo_no = ${line.worksOrderNo}
       `);
       expect(job[0]).toEqual({ quantity: 1200, dueOn: "2033-03-11", planned: 1200 });
 
@@ -318,11 +323,11 @@ layer(testLayer(SalesOrderHandlers))("sales order RPCs", (it) => {
       yield* sql`
         INSERT INTO production_bookings (job_operation_id, good_qty, operator_code)
         SELECT id, 10, ${operator} FROM job_operations
-        WHERE wo_no = ${order.orderNo * 100 + 1} AND seq = 20
+        WHERE wo_no = ${line.worksOrderNo} AND seq = 20
       `;
       yield* client.updateOrderLine({ lineId: line.id, quantity: 1300 });
       const after = yield* rows(sql<{ quantity: number }>`
-        SELECT quantity::float8 AS quantity FROM works_orders WHERE wo_no = ${order.orderNo * 100 + 1}
+        SELECT quantity::float8 AS quantity FROM works_orders WHERE wo_no = ${line.worksOrderNo}
       `);
       expect(after[0]!.quantity).toBe(1200);
 
@@ -355,7 +360,7 @@ layer(testLayer(SalesOrderHandlers))("sales order RPCs", (it) => {
       const cancelled = yield* client.cancelOrderLine({ lineId: line.id });
       expect(cancelled.status).toBe("cancelled");
       const job = yield* rows(sql<{ status: string }>`
-        SELECT status FROM works_orders WHERE wo_no = ${order.orderNo * 100 + 1}
+        SELECT status FROM works_orders WHERE wo_no = ${line.worksOrderNo}
       `);
       expect(job[0]!.status).toBe("cancelled");
       const fetched = yield* client.getSalesOrder({ orderNo: order.orderNo });

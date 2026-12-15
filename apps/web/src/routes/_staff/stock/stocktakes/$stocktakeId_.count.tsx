@@ -331,7 +331,12 @@ function CountView({ stocktake }: { readonly stocktake: StocktakeDetail }) {
         <h2 className="text-base font-semibold">My latest counts</h2>
         <QueryView atom={myCountsAtom(stocktake.id)}>
           {(counts) => (
-            <CountsTable counts={counts} canDelete empty="You have not counted anything yet." />
+            <CountsTable
+              counts={counts}
+              canDelete
+              touch
+              empty="You have not counted anything yet."
+            />
           )}
         </QueryView>
       </section>

@@ -42,6 +42,7 @@ import { redactQuoteListSummary } from "../src/quoting/redact.ts";
 import { SalesOrderHandlers } from "../src/sales/handlers.ts";
 import { SharedLive, StockLedger } from "../src/shared/index.ts";
 import { SpecHandlers } from "../src/specs/handlers.ts";
+import { quoteConversionSuite } from "./quote-conversion.suite.ts";
 import { fixtures, rolledBack, SqlLive, testUser, zz } from "./support.ts";
 
 // ---------------------------------------------------------------------------------------
@@ -1366,8 +1367,8 @@ layer(TestLayer)("quote RPCs", (it) => {
               i.lines.filter((l) => l.isCharge).map((l) => [l.description, l.goodsValue]),
             ),
           );
-      expect(yield* charged(first.despatchNo)).toEqual([["ZZ cutting die", 150]]);
-      expect(yield* charged(second.despatchNo)).toEqual([]);
+      expect(yield* charged(first.invoiceNo!)).toEqual([["ZZ cutting die", 150]]);
+      expect(yield* charged(second.invoiceNo!)).toEqual([]);
       expect((yield* orders.getSalesOrder({ orderNo })).charges[0]!.invoiced).toBe(true);
 
       // A later order from the same spec pays no die again.
@@ -1966,3 +1967,7 @@ layer(TestLayer)("quote RPCs", (it) => {
     }).pipe(withSettings(approvalBy([salesApprover.email, estimatingApprover.email]))),
   );
 });
+
+// Converting each quote type with the real engines: run here, after the tests above, because
+// both change the shared quoting settings and rate tables (see quote-conversion.suite.ts).
+quoteConversionSuite();

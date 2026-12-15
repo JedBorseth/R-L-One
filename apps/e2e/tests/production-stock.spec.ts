@@ -224,7 +224,7 @@ test("raises a job for stock from Production", async ({ page, request }) => {
   await dialog.getByRole("spinbutton", { name: "Quantity" }).fill("750");
   await dialog.getByRole("textbox", { name: "Job notes" }).fill("ZZ top up the shelf");
   await dialog.getByRole("button", { name: "Raise job" }).click();
-  await expect(page).toHaveURL(/\/production\/\d{7}$/);
+  await expect(page).toHaveURL(/\/production\/\d+$/);
   const stockWoNo = Number(page.url().split("/").pop());
   await expect(page.getByRole("heading", { name: `Job ${stockWoNo}` })).toBeVisible();
   await expect(page.getByRole("main")).toContainText("Stock job");
@@ -328,9 +328,10 @@ test.describe("at the tablet", () => {
     await expect(page.getByRole("heading", { level: 1 })).toHaveText(machineCode, {
       timeout: 30_000,
     });
-    await page.getByRole("list", { name: "Jobs for today" }).getByRole("button").first().click();
-    const job = page.getByRole("region", { name: `Job ${woNo}` });
-    await expect(job).toContainText("Issue it first");
+    await page.getByRole("region", { name: "To run now" }).getByRole("button").first().click();
+    const job = page.getByRole("article", { name: `Job ${woNo}` });
+    const controls = page.getByRole("complementary", { name: "Controls" });
+    await expect(controls).toContainText("Issue it first");
 
     // The board is issued at the machine, with the office's dialog.
     await job.getByRole("button", { name: "Issue board" }).click();
@@ -340,7 +341,7 @@ test.describe("at the tablet", () => {
     await issue.getByRole("button", { name: "Issue", exact: true }).click();
     await expect(issue).toBeHidden();
     await expect(job).toContainText("120 sheets issued");
-    await expect(job.getByRole("button", { name: "Start run" })).toBeVisible();
+    await expect(controls.getByRole("button", { name: "Start run" })).toBeVisible();
 
     // The run finishes the job; what is left at the machine is its stock and labels.
     await rpc(request, "startTimer", { machineCode, operationId, kind: "run", operatorCode });

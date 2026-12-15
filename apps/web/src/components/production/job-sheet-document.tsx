@@ -1,20 +1,15 @@
-import type { DocketType, JobSheet, SpecClosure, SpecJoint } from "@rl-one/domain";
+import type { DocketType, JobSheet } from "@rl-one/domain";
 import type { ReactNode } from "react";
 import { Barcode, PrintSheet, SectionHeading } from "@/components/print/print-page";
-import {
-  DocketDrawings,
-  InnerSleeveDrawings,
-  productShape,
-} from "@/components/production/docket-drawings";
+import { DocketDrawings, InnerSleeveDrawings } from "@/components/production/docket-drawings";
 import {
   type LaminatedInner,
   laminatedInner,
   outerOperations,
 } from "@/components/production/laminate-inner";
-import { type PartitionPiece, partitionPieces } from "@/components/production/partition-pieces";
-import { closureLabel, jointLabel, printLabel } from "@/components/specs/spec-detail";
+import { printMethodText, specFacts } from "@/components/production/spec-facts";
 import { formatDate, formatInteger } from "@/lib/format";
-import { inchText, scoresInches, scoresMm, sizeInches, sizeMm, toMm } from "@/lib/units";
+import { inchText, scoresInches, scoresMm, sizeInches, sizeMm } from "@/lib/units";
 import { cn } from "@/lib/utils";
 
 /**
@@ -463,7 +458,7 @@ function Size({
   readonly inches: string;
   readonly mm?: string | undefined;
   /** Two columns wide, for a long run of scores. */
-  readonly wide?: boolean;
+  readonly wide?: boolean | undefined;
 }) {
   return (
     <div className={cn("min-w-0", wide && "col-span-2")}>
@@ -486,157 +481,22 @@ function SpecFacts({
   readonly docket: DocketType;
   readonly inner?: LaminatedInner | undefined;
 }) {
-  const shape = productShape(sheet, docket);
-  // A pad or strip with no product size on the spec is its blank, as its drawing shows.
-  const dims =
-    shape === "flat" || shape === "partition"
-      ? [sheet.length16ths || sheet.blankLength16ths, sheet.width16ths || sheet.blankWidth16ths]
-      : [sheet.length16ths, sheet.width16ths, sheet.depth16ths];
-  const blank = [sheet.blankWidth16ths, sheet.blankLength16ths];
-  const numberUp = sheet.numberOutDeckle * sheet.numberOutChop;
-  const pieces = shape === "partition" ? partitionPieces(sheet) : null;
-  if (pieces) {
-    const total = pieces.cellsAlong * pieces.cellsAcross;
-    const inside = [sheet.length16ths, sheet.width16ths, sheet.depth16ths];
-    return (
-      <dl className="mt-2 grid grid-cols-4 gap-x-4 gap-y-1.5 border-t pt-1.5">
-        <Size label="Inside size (L × W × H)" inches={sizeInches(inside)} mm={sizeMm(inside)} />
-        <Size label="Cells" inches={`${pieces.cellsAlong} × ${pieces.cellsAcross} = ${total}`} />
-        <PieceFacts piece={pieces.long} cells={pieces.cellsAlong} />
-        <PieceFacts piece={pieces.short} cells={pieces.cellsAcross} />
-      </dl>
-    );
-  }
-  const facts: Array<ReactNode> = [];
-  facts.push(
-    <Size
-      key="size"
-      label={
-        shape === "partition"
-          ? "Strip (L × H)"
-          : shape === "flat"
-            ? "Size (L × W)"
-            : "Inside size (L × W × D)"
-      }
-      inches={sizeInches(dims)}
-      mm={sizeMm(dims)}
-    />,
-  );
-  if (shape !== "flat" && shape !== "partition" && docket !== "labour") {
-    facts.push(
-      <Size key="blank" label="Blank (W × L)" inches={sizeInches(blank)} mm={sizeMm(blank)} />,
-    );
-  }
-  if (shape === "partition") {
-    facts.push(
-      <Size
-        key="slots"
-        label="Slot spacing"
-        inches={scoresInches(sheet.millScores16ths) || "None"}
-        mm={scoresMm(sheet.millScores16ths)}
-      />,
-    );
-  } else if (docket !== "labour") {
-    // A slotted blank is drawn turned half a turn (glue flap on the right): list its scores
-    // in the order they are drawn, left to right and top to bottom.
-    const asDrawn = shape === "box" && !sheet.dieCut;
-    const mill = asDrawn ? [...sheet.millScores16ths].reverse() : sheet.millScores16ths;
-    const cross = asDrawn ? [...sheet.crossScores16ths].reverse() : sheet.crossScores16ths;
-    if (sheet.millScores16ths.length > 0) {
-      facts.push(
-        <Size
-          key="mill"
-          label={shape === "box" ? "Mill scores (flap–depth–flap)" : "Scores"}
-          inches={scoresInches(mill)}
-          mm={scoresMm(mill)}
-        />,
-      );
-    }
-    if (sheet.crossScores16ths.length > 0) {
-      facts.push(
-        <Size
-          key="cross"
-          wide={sheet.crossScores16ths.length > 3}
-          label={
-            asDrawn
-              ? "Cross scores (panels, glue flap)"
-              : shape === "box"
-                ? "Cross scores (glue flap, panels)"
-                : "Cross scores"
-          }
-          inches={scoresInches(cross)}
-          mm={scoresMm(cross)}
-        />,
-      );
-    }
-  }
-  if ((shape === "box" || shape === "tray") && docket !== "labour" && sheet.closure !== "none") {
-    const joint =
-      sheet.joint === "none" ? "" : (jointLabel[sheet.joint as SpecJoint] ?? sheet.joint);
-    facts.push(
-      <Size
-        key="closure"
-        label="Closure"
-        inches={closureLabel[sheet.closure as SpecClosure] ?? sheet.closure}
-        mm={[
-          joint && `${joint} joint`,
-          sheet.glueFlap16ths > 0 && `${inchText(sheet.glueFlap16ths)}″ glue flap`,
-        ]
-          .filter(Boolean)
-          .join(" · ")}
-      />,
-    );
-  }
-  if (numberUp > 1 && docket !== "labour") {
-    facts.push(
-      <Size
-        key="up"
-        label="Number out"
-        inches={`${sheet.numberOutDeckle} × ${sheet.numberOutChop} = ${numberUp}`}
-      />,
-    );
-  }
-  if (docket === "laminated" && !inner) {
-    facts.push(<Size key="inner" label="Inner" inches="Not on the spec" />);
-  }
-  if (docket === "labour" && sheet.printed) {
-    facts.push(<Size key="print" label="Print" inches={printMethodText(sheet)} />);
-  }
-  return <dl className="mt-2 grid grid-cols-4 gap-x-4 gap-y-1.5 border-t pt-1.5">{facts}</dl>;
-}
-
-/** A partition piece's count and size, and how far apart its slots are. */
-function PieceFacts({
-  piece,
-  cells,
-}: {
-  readonly piece: PartitionPiece;
-  /** Cells along the piece: one more than its slots. */
-  readonly cells: number;
-}) {
-  const size = [piece.length16ths, piece.height16ths];
-  const every = piece.length16ths / cells;
-  const name = piece.kind === "long" ? "Long pieces" : "Short pieces";
+  // The die and plate print in their own bands above.
+  const facts = specFacts(sheet, docket, { tooling: false, hasInner: inner !== undefined });
   return (
-    <>
-      <Size
-        label={`${name} (L × H)`}
-        inches={`${piece.count} × ${sizeInches(size)}`}
-        mm={sizeMm(size)}
-      />
-      <Size
-        label={`${name}: slots from the ${piece.slotFrom}`}
-        inches={`${cells - 1} slots, every ${inchText(every)}″`}
-        mm={`${toMm(every)} mm apart, cut halfway`}
-      />
-    </>
+    <dl className="mt-2 grid grid-cols-4 gap-x-4 gap-y-1.5 border-t pt-1.5">
+      {facts.map((fact) => (
+        <Size
+          key={fact.key}
+          label={fact.label}
+          inches={fact.value}
+          mm={fact.detail}
+          wide={fact.wide}
+        />
+      ))}
+    </dl>
   );
 }
-
-const printMethodText = (sheet: JobSheet) =>
-  sheet.printMethod
-    ? (printLabel[sheet.printMethod as keyof typeof printLabel] ?? sheet.printMethod)
-    : "Printed";
 
 /**
  * A bold band per tool the job needs, under the heading so nobody misses it: DIE CUT with the

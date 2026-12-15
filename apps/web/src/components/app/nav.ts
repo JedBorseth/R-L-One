@@ -60,6 +60,11 @@ export interface NavItem {
   /** Extra words the command palette matches on. */
   readonly keywords?: ReadonlyArray<string>;
   /**
+   * Short names that mean this screen and no other ("po"): typed whole, the command palette
+   * lists it as if its title had been typed, above longer titles that start the same way.
+   */
+  readonly aliases?: ReadonlyArray<string>;
+  /**
    * What a user needs to see the entry and open its screens (the route and every path
    * under it). Without it, any active member of staff can.
    */
@@ -150,6 +155,7 @@ export const navSections: ReadonlyArray<NavSection> = [
         requires: "orders.view",
         icon: ShoppingCartIcon,
         keywords: ["order book"],
+        aliases: ["order", "so"],
       },
       {
         title: "Order lines",
@@ -222,7 +228,8 @@ export const navSections: ReadonlyArray<NavSection> = [
         to: "/purchasing",
         requires: "purchasing.view",
         icon: PackageCheckIcon,
-        keywords: ["po", "board"],
+        keywords: ["board"],
+        aliases: ["po", "pos"],
       },
       {
         title: "Board to order",

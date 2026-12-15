@@ -1,4 +1,4 @@
-import type { SalesOrderLine } from "@rl-one/domain";
+import type { CustomerCode, SalesOrderLine } from "@rl-one/domain";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Atom from "effect/reactivity/Atom";
 import { RlOneClient } from "@/rpc-client";
@@ -38,6 +38,17 @@ export const despatchAtom = (despatchNo: number) =>
   RlOneClient.query("getDespatch", { despatchNo }, keys);
 
 export const createDespatchAtom = RlOneClient.mutation("createDespatch");
+
+/** Cancel a despatch: stock back on its pallets, its lines reopened, its pending invoice void. */
+export const cancelDespatchAtom = RlOneClient.mutation("cancelDespatch");
+
+/** The customer being despatched to, for its credit status (on stop is refused). */
+export const despatchCustomerAtom = (code: string) =>
+  RlOneClient.query(
+    "getCustomer",
+    { code: code as CustomerCode },
+    { reactivityKeys: [despatchKey], timeToLive: "1 minute" },
+  );
 
 /** Print a despatch note blind (without RL Packaging's details), or not. */
 export const setDespatchBlindAtom = RlOneClient.mutation("setDespatchBlind");

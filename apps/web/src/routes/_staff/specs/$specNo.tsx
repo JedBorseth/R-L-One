@@ -22,6 +22,7 @@ import { createDataTableColumns } from "@/components/data-table/features";
 import { SpecKitPanel } from "@/components/kits/spec-kit-panel";
 import { OrderStatusBadge, ShippedBar } from "@/components/orders/order-status";
 import { RollNeedsPanel } from "@/components/purchasing/roll-needs-panel";
+import { SpecSourceQuote } from "@/components/quotes/converted-spec";
 import { MinOrderDialog } from "@/components/specs/min-order-dialog";
 import {
   QtyBreaks,
@@ -196,6 +197,7 @@ function SpecDetailPage({ spec }: { readonly spec: SpecDetail }) {
               {spec.customerName}
             </Link>
             <Code className="text-muted-foreground">{spec.customerCode}</Code>
+            <SpecSourceQuote specNo={spec.specNo} />
             {spec.versionNo !== spec.latestVersion && (
               <>
                 <span aria-hidden>·</span>

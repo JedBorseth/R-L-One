@@ -177,7 +177,7 @@ layer(testLayer(Layer.mergeAll(InvoiceHandlers, SummaryHandlers)))("summary RPCs
       // A job past its due date and one due the day after tomorrow, neither planned.
       const sequences = yield* Sequences;
       for (const dueOn of [`${y}-03-01`, String(addDays(asOf, 2))]) {
-        const woNo = yield* sequences.next("stock_job");
+        const woNo = yield* sequences.next("job");
         yield* sql`
           INSERT INTO works_orders (wo_no, part_id, quantity, due_on)
           VALUES (${woNo}, ${partId}, 100, ${dueOn}::date)
@@ -262,7 +262,7 @@ layer(testLayer(Layer.mergeAll(InvoiceHandlers, SummaryHandlers)))("summary RPCs
       const onTime = yield* blanket(at(-30), 0, [at(10), at(40), at(70)]);
       // Its own due date is far off, but the first call-off is missed: 1,000 of it is late.
       const missed = yield* blanket(at(300), 0, [at(-5), at(40), at(70)]);
-      const woNo = yield* (yield* Sequences).next("stock_job");
+      const woNo = yield* (yield* Sequences).next("job");
       yield* sql`
         INSERT INTO works_orders (wo_no, part_id, quantity, due_on, sales_order_line_id)
         VALUES (${woNo}, ${partId}, 3000, ${at(300)}::date, ${missed.lineId})

@@ -51,6 +51,9 @@ export const updateSalesOrderAtom = RlOneClient.mutation("updateSalesOrder");
 
 export const updateOrderLineAtom = RlOneClient.mutation("updateOrderLine");
 
+/** Replaces an order's charges not yet invoiced (invoiced one-off charges are kept). */
+export const setOrderChargesAtom = RlOneClient.mutation("setOrderCharges");
+
 /** What the order acknowledgement prints (prices blank without `prices.view`). */
 export const orderAcknowledgementQuery = (orderNo: number) =>
   RlOneClient.query("getOrderAcknowledgement", { orderNo }, { reactivityKeys: [salesOrdersKey] });

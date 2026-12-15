@@ -40,6 +40,10 @@ export const RPC_PERMISSIONS: { readonly [Name in RpcName]: RpcPermission } = {
   updateCompanySettings: "users.manage",
   setNumberSequence: "setup.edit",
 
+  // The ⌘K menu: the handler leaves out kinds of record the user can't open
+  // (SEARCH_KIND_PERMISSIONS).
+  globalSearch: "signedIn",
+
   // Customers and CRM
   listCustomers: "sales.view",
   getCustomer: "sales.view",
@@ -328,6 +332,7 @@ export const RPC_PERMISSIONS: { readonly [Name in RpcName]: RpcPermission } = {
   getInvoice: "invoicing.view",
   manualInvoiceLineDefaults: "invoicing.edit",
   createManualInvoice: "invoicing.edit",
+  updatePendingInvoice: "invoicing.edit",
   createCreditNote: "invoices.credit",
   issueInvoices: "invoices.issue",
   markInvoicesPosted: "invoices.issue",
@@ -363,6 +368,7 @@ export const RPC_PERMISSIONS: { readonly [Name in RpcName]: RpcPermission } = {
   submitQuote: "estimating.edit",
   withdrawQuote: "estimating.edit",
   decideQuote: "quotes.approve",
+  previewQuoteConversion: "estimating.edit",
   convertQuote: "estimating.edit",
   listStockSheets: "estimating.view",
   listPriceIncreases: "prices.view",

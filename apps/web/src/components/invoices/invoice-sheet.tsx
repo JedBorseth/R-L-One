@@ -6,6 +6,7 @@ import {
   BookCheckIcon,
   CircleAlertIcon,
   CircleSlashIcon,
+  ExternalLinkIcon,
   FilePlus2Icon,
   LockIcon,
   PrinterIcon,
@@ -129,6 +130,12 @@ function InvoiceView({
             </div>
           </div>
           <div className="flex flex-wrap justify-end gap-2">
+            <Button size="sm" variant="outline" asChild>
+              <Link to="/invoices/$invoiceNo" params={{ invoiceNo: String(invoice.invoiceNo) }}>
+                <ExternalLinkIcon />
+                Open full page
+              </Link>
+            </Button>
             <Button size="sm" variant="outline" asChild>
               <Link
                 to="/invoices/$invoiceNo/print"
@@ -275,7 +282,13 @@ function BillTo({ invoice }: { readonly invoice: InvoiceSummary }) {
           {customer.addressLines.filter(Boolean).map((line) => (
             <div key={line}>{line}</div>
           ))}
-          {customer.postcode && <div>{customer.postcode}</div>}
+          {(customer.city || customer.region || customer.postcode) && (
+            <div>
+              {[[customer.city, customer.region].filter(Boolean).join(" "), customer.postcode]
+                .filter(Boolean)
+                .join("  ")}
+            </div>
+          )}
         </address>
       ) : null}
     </div>

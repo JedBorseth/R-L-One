@@ -48,7 +48,7 @@ layer(testLayer(Layer.mergeAll(SalesOrderHandlers, DespatchHandlers, InvoiceHand
           quantity: 1000,
           dueOn: day("2033-03-04"),
         });
-        const woNo = order.orderNo * 100 + 1;
+        const woNo = line.worksOrderNo!;
         expect([line.price, line.costPrice]).toEqual([1.5, 1]);
 
         const preview = yield* client.previewOrderLineAmendment({
@@ -166,7 +166,7 @@ layer(testLayer(Layer.mergeAll(SalesOrderHandlers, DespatchHandlers, InvoiceHand
           quantity: 1000,
           dueOn: day("2033-05-02"),
         });
-        const woNo = order.orderNo * 100 + 1;
+        const woNo = line.worksOrderNo!;
         const operator = yield* fixtures.referenceCode("operator", "ZZOP1");
         yield* sql`
           INSERT INTO production_bookings (job_operation_id, good_qty, operator_code)
@@ -304,11 +304,12 @@ layer(testLayer(Layer.mergeAll(SalesOrderHandlers, DespatchHandlers, InvoiceHand
 
           // Each line is its own job, due when its line is.
           expect(added.order.lines.map((l) => [l.worksOrderNo, l.dueOn])).toEqual([
-            [orderNo * 100 + 1, "2033-03-04"],
-            [orderNo * 100 + 2, "2033-04-01"],
+            [first.line.worksOrderNo, "2033-03-04"],
+            [added.line.worksOrderNo, "2033-04-01"],
           ]);
-          expect((yield* jobOf(orderNo * 100 + 1)).dueOn).toBe("2033-03-04");
-          expect((yield* jobOf(orderNo * 100 + 2)).dueOn).toBe("2033-04-01");
+          expect(added.line.worksOrderNo).not.toBe(first.line.worksOrderNo);
+          expect((yield* jobOf(first.line.worksOrderNo!)).dueOn).toBe("2033-03-04");
+          expect((yield* jobOf(added.line.worksOrderNo!)).dueOn).toBe("2033-04-01");
 
           for (const line of [line1!, line2!]) {
             yield* ledger.receive({

@@ -1,4 +1,5 @@
-import type { DespatchDetail } from "@rl-one/domain";
+import type { CompanySettings, DespatchDetail } from "@rl-one/domain";
+import { companyAddressLines } from "@/components/invoices/invoice-document";
 import {
   AddressBlock,
   type AddressLike,
@@ -13,7 +14,7 @@ import { formatDate, formatInteger, formatNumber } from "@/lib/format";
 /**
  * The despatch note, which is also the bill of lading and packing slip: who shipped what to
  * where, on which pallets, with room for the carrier's and the consignee's signatures. It
- * carries no prices (the invoice with the same number does).
+ * carries no prices (the invoice does).
  *
  * A blind note (`despatch.blind`) is for goods shipped on a customer's behalf: like a blind
  * pallet label it leaves off RL Packaging's logo and name and its own references (invoice and
@@ -62,11 +63,28 @@ export const canPrintBlind = (d: DespatchDetail) => blindShipTo(d) !== null;
 export const palletCount = (d: DespatchDetail) =>
   new Set(d.lines.flatMap((l) => l.pallets.map((p) => p.palletId))).size;
 
-export function DespatchNoteDocument({ despatch: d }: { readonly despatch: DespatchDetail }) {
-  return d.blind ? <BlindDespatchNote despatch={d} /> : <StandardDespatchNote despatch={d} />;
+export function DespatchNoteDocument({
+  despatch: d,
+  company = null,
+}: {
+  readonly despatch: DespatchDetail;
+  /** RL Packaging's details (Setup > Company) for "Shipped from"; never on a blind note. */
+  readonly company?: CompanySettings | null;
+}) {
+  return d.blind ? (
+    <BlindDespatchNote despatch={d} />
+  ) : (
+    <StandardDespatchNote despatch={d} company={company} />
+  );
 }
 
-function StandardDespatchNote({ despatch: d }: { readonly despatch: DespatchDetail }) {
+function StandardDespatchNote({
+  despatch: d,
+  company,
+}: {
+  readonly despatch: DespatchDetail;
+  readonly company: CompanySettings | null;
+}) {
   const pallets = palletCount(d);
   return (
     <PrintSheet label={`Despatch note ${d.despatchNo}`} className="space-y-4 text-[12px]">
@@ -88,7 +106,17 @@ function StandardDespatchNote({ despatch: d }: { readonly despatch: DespatchDeta
       <div className="grid grid-cols-3 gap-4">
         <div>
           <SectionHeading>Shipped from</SectionHeading>
-          <div className="font-medium">RL Packaging</div>
+          <address className="not-italic" data-testid="shipped-from">
+            <div className="font-medium">{company?.name || "RL Packaging"}</div>
+            {company && (
+              <>
+                {companyAddressLines(company).map((line) => (
+                  <div key={line}>{line}</div>
+                ))}
+                {company.phone && <div>Tel. {company.phone}</div>}
+              </>
+            )}
+          </address>
         </div>
         <div>
           <SectionHeading>Sold to</SectionHeading>

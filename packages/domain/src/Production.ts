@@ -32,8 +32,8 @@ import { SpecRoutePiece } from "./Spec.ts";
  * `issueMaterial`; finished goods come off it with `bookToStock`, which puts them on pallets
  * allocated to the job (docs/orderline-departures.md, "Routing holds machine steps only").
  *
- * Job numbers: an order line's job is order number x 100 + line (300146 line 1 = 30014601);
- * a stock job has its own 7-digit series.
+ * Job numbers: every job, for an order line or for stock, takes the next number of one series
+ * (10001, 10002, ...). Jobs brought over from OrderlineBOX keep theirs (300052, 30005202).
  */
 
 const NonNegativeInt = Schema.Int.pipe(Schema.check(Schema.isGreaterThanOrEqualTo(0)));

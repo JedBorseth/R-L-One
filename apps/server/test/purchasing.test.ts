@@ -236,8 +236,7 @@ layer(TestLive)("purchasing RPCs", (it) => {
           { description: "Ink", quantity: 10, price: 4 },
         ],
       });
-      expect(po.poNo).toBeGreaterThanOrEqual(50000);
-      expect(po.poNo).toBeLessThan(70000);
+      expect(po.poNo).toBeGreaterThanOrEqual(70000);
       expect(po.category).toBe("out_work");
       expect(po.lines.map((l) => l.value)).toEqual([90, 250, 40]);
       expect(po.lines[0]!.partId).toBeNull();
@@ -325,7 +324,7 @@ layer(TestLive)("purchasing RPCs", (it) => {
     }),
   );
 
-  it.effect("raises stocked-product and back-to-back POs in the bought-in series", () =>
+  it.effect("raises stocked-product and back-to-back POs in the one purchase series", () =>
     Effect.gen(function* () {
       const client = yield* RpcTest.makeClient(PurchasingRpcs);
       const supplierCode = yield* fixtures.supplier();
@@ -346,8 +345,7 @@ layer(TestLive)("purchasing RPCs", (it) => {
         supplierCode,
         lines: [{ partId: order.partId, quantity: 1000, unitCode: "THO", price: 450 }],
       });
-      expect(stocked.poNo).toBeGreaterThanOrEqual(40000);
-      expect(stocked.poNo).toBeLessThan(50000);
+      expect(stocked.poNo).toBeGreaterThanOrEqual(70000);
       expect(stocked.category).toBe("bought_in");
       expect(stocked.lines[0]!.value).toBe(450);
 

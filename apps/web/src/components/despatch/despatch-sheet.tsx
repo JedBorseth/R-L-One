@@ -2,7 +2,13 @@ import { useAtomValue } from "@effect/atom-react";
 import type { DespatchDetail } from "@rl-one/domain";
 import { Link } from "@tanstack/react-router";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
-import { MapPinIcon, PrinterIcon, ReceiptTextIcon, TruckIcon } from "lucide-react";
+import {
+  ExternalLinkIcon,
+  MapPinIcon,
+  PrinterIcon,
+  ReceiptTextIcon,
+  TruckIcon,
+} from "lucide-react";
 import type { ReactNode } from "react";
 import { Code, StatusBadge } from "@/components/app/page";
 import { Button } from "@/components/ui/button";
@@ -108,13 +114,29 @@ function DespatchDetailView({ despatch: d }: { readonly despatch: DespatchDetail
             {formatDate(d.despatchDate)}
           </SheetDescription>
         </div>
-        {d.status === "confirmed" && (
-          <Button size="sm" variant="outline" className="self-start" asChild>
-            <Link to="/despatches/$despatchNo/print" params={{ despatchNo: String(d.despatchNo) }}>
-              <PrinterIcon />
-              Print despatch note
+        <div className="flex flex-wrap gap-2">
+          <Button size="sm" variant="outline" asChild>
+            <Link to="/despatches/$despatchNo" params={{ despatchNo: String(d.despatchNo) }}>
+              <ExternalLinkIcon />
+              Open full page
             </Link>
           </Button>
+          {d.status === "confirmed" && (
+            <Button size="sm" variant="outline" asChild>
+              <Link
+                to="/despatches/$despatchNo/print"
+                params={{ despatchNo: String(d.despatchNo) }}
+              >
+                <PrinterIcon />
+                Print despatch note
+              </Link>
+            </Button>
+          )}
+        </div>
+        {d.status === "confirmed" && !d.proofOfDelivery && (
+          <p className="text-muted-foreground text-xs">
+            Upload the signed proof of delivery on the full page.
+          </p>
         )}
       </SheetHeader>
       <ScrollArea className="min-h-0 flex-1">

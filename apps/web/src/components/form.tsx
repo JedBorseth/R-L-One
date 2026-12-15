@@ -1,4 +1,4 @@
-import { createFormHook, createFormHookContexts } from "@tanstack/react-form";
+import { createFormHook, createFormHookContexts, useStore } from "@tanstack/react-form";
 import { Loader2Icon } from "lucide-react";
 import type { ComponentProps, ReactNode } from "react";
 import { Button } from "@/components/ui/button";
@@ -245,3 +245,13 @@ export const { useAppForm, withForm } = createFormHook({
   fieldComponents: { TextField, NumberField, TextareaField, SelectField, CheckboxField },
   formComponents: { SubmitButton },
 });
+
+/**
+ * Whether the user has changed a form from its defaults: feed it to `DialogContent` or
+ * `SheetContent`'s `dirty` prop so Escape or a click outside asks before discarding.
+ */
+export function useFormDirty<
+  TState extends { readonly isDirty: boolean; readonly isDefaultValue: boolean },
+>(form: { readonly store: Parameters<typeof useStore<TState, boolean>>[0] }): boolean {
+  return useStore(form.store, (s) => s.isDirty && !s.isDefaultValue);
+}

@@ -614,18 +614,18 @@ const toSpec = (I: LaminationInputs, column: CalcColumn, ctx: QuotingContext): S
   const route: Array<SpecRouteDraft> = [];
   const sheets: Array<OrderSheet> = [];
   const notes: Array<string> = [];
-  let outerScores: SpecDraft["scores"];
+  let outerDraft: SpecDraft | null = null;
   for (const { key, label } of LAMINATION_PIECES) {
     const p = P[key];
     const col = p.columns[0];
     if (!col) continue;
     const s = p.toSpec(col);
-    if (key === "outer") outerScores = s.scores;
+    if (key === "outer") outerDraft = s;
     for (const r of s.route) route.push({ ...r, label: `${label}: ${r.label}`, piece: key });
     if (key === "inner") {
       // The sleeve is cut to the outer's blank and cross scores, never to a size of its own.
       const sleeve = sleeveSheet(
-        outerScores,
+        outerDraft?.scores,
         // The depth the spec keeps, so the docket finds the same body.
         I.D,
         s.sheets[0],
@@ -677,8 +677,14 @@ const toSpec = (I: LaminationInputs, column: CalcColumn, ctx: QuotingContext): S
     sheets,
     jobNotes: notes,
     // The sleeve is cut to the outer's blank and scores, so only the outer's are kept.
-    ...(outerScores ? { scores: outerScores } : {}),
+    ...(outerDraft?.scores ? { scores: outerDraft.scores } : {}),
     innerSleeve: true,
+    // The outer piece is the box: its joint, closure, pallet quantity and die.
+    ...(outerDraft?.joint ? { joint: outerDraft.joint } : {}),
+    ...(outerDraft?.closure ? { closure: outerDraft.closure } : {}),
+    ...(outerDraft?.palletQty ? { palletQty: outerDraft.palletQty } : {}),
+    ...(outerDraft?.dieRef ? { dieRef: outerDraft.dieRef } : {}),
+    ...(printed ? { printMethod: "flexo" as const } : {}),
   };
 };
 

@@ -26,7 +26,8 @@ export const itemSize = (item: OrderItem) =>
 
 /**
  * "Add line": searches the customer's approved and live specs, last ordered first. A part
- * already on the order cannot be picked again: it takes one line, called off in instalments.
+ * already on the order says so but can be picked again: the same item on another date is
+ * another line, with a job of its own.
  */
 export function ItemPicker({
   customerCode,
@@ -102,7 +103,6 @@ function ItemSearch({
               <CommandItem
                 key={item.partNo}
                 value={item.partNo}
-                disabled={used}
                 onSelect={() => onPick(item)}
                 className="items-start gap-3 py-2"
               >

@@ -126,12 +126,18 @@ layer(
       yield* plan(c.op(a.m1), daysFrom(today, -3), 5);
       yield* plan(d.op(a.m1), daysFrom(today, 1), 1);
       yield* plan(e.op(a.m1), today, 3);
+      const f = yield* newJob({ machines });
+      const g = yield* newJob({ machines });
+      yield* plan(f.op(a.m1), daysFrom(today, 14), null);
+      yield* plan(g.op(a.m1), daysFrom(today, 15), null);
       yield* e.production.completeOperation({ operationId: e.op(a.m1) });
 
       const machine = yield* a.floor.floorMachine({ machineCode: a.m1 });
       expect(machine.today).toBe(today);
       expect(machine.timer).toBeNull();
       expect(machine.jobs.map((j) => j.woNo)).toEqual([c.woNo, b.woNo, a.woNo]);
+      // Two weeks ahead, so the operator can get ready for what is next.
+      expect(machine.upcoming.map((j) => j.woNo)).toEqual([d.woNo, f.woNo]);
       expect(machine.jobs[0]).toMatchObject({
         plannedQty: 1000,
         remainingQty: 1000,

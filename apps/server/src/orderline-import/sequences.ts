@@ -13,22 +13,20 @@ const SERIES: ReadonlyArray<{
 }> = [
   { name: "spec", query: "SELECT max(spec_no) AS n FROM specs" },
   { name: "sales_order", query: "SELECT max(order_no) AS n FROM sales_orders" },
-  {
-    name: "po_bought_in",
-    query: "SELECT max(po_no) AS n FROM purchase_orders WHERE po_no BETWEEN 40000 AND 49999",
-  },
-  {
-    name: "po_sundry",
-    query: "SELECT max(po_no) AS n FROM purchase_orders WHERE po_no BETWEEN 50000 AND 69999",
-  },
-  { name: "po_board", query: "SELECT max(po_no) AS n FROM purchase_orders WHERE po_no >= 70000" },
+  { name: "purchase", query: "SELECT max(po_no) AS n FROM purchase_orders" },
   { name: "grn", query: "SELECT max(grn_no) AS n FROM goods_receipts" },
   {
-    name: "despatch",
+    // OrderlineBOX numbers a despatch note and its invoice alike, so the note counts too.
+    name: "invoice",
     query: `SELECT greatest(
-      (SELECT max(despatch_no) FROM despatch_notes WHERE despatch_no BETWEEN 500000 AND 699999),
+      (SELECT max(despatch_no) FROM despatch_notes WHERE despatch_no BETWEEN 500000 AND 599999),
       (SELECT max(invoice_no) FROM invoices
-        WHERE type = 'invoice' AND invoice_no BETWEEN 500000 AND 699999)) AS n`,
+        WHERE type = 'invoice' AND invoice_no BETWEEN 500000 AND 599999)) AS n`,
+  },
+  {
+    name: "bol",
+    query:
+      "SELECT max(despatch_no) AS n FROM despatch_notes WHERE despatch_no BETWEEN 600000 AND 699999",
   },
   {
     name: "manual_invoice",
@@ -39,9 +37,8 @@ const SERIES: ReadonlyArray<{
     query: "SELECT max(invoice_no) AS n FROM invoices WHERE invoice_no >= 900000",
   },
   {
-    name: "stock_job",
-    query: `SELECT max(wo_no) AS n FROM works_orders
-      WHERE sales_order_line_id IS NULL AND wo_no BETWEEN 1000000 AND 9999999`,
+    name: "job",
+    query: "SELECT max(wo_no) AS n FROM works_orders WHERE wo_no BETWEEN 10001 AND 299999",
   },
 ];
 

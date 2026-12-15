@@ -97,6 +97,15 @@ test("opens an invoice in a side sheet, with no way to send it to the customer",
   await expect(page).not.toHaveURL(/invoice=/);
 });
 
+test("links from the invoice sheet to the invoice's own page", async ({ page }) => {
+  const { code, invoiceNos } = await makeInvoices(page.request);
+  const [first] = invoiceNos as [number, number];
+  await openRegister(page, code);
+  await rowOf(page, first).click();
+  await page.getByRole("dialog").getByRole("link", { name: "Open full page" }).click();
+  await expect(page).toHaveURL(new RegExp(`/invoices/${first}$`));
+});
+
 test("issues a batch, then marks it posted to QuickBooks", async ({ page }) => {
   const { code, invoiceNos } = await makeInvoices(page.request);
   await openRegister(page, code);

@@ -84,10 +84,10 @@ const makeIds = Effect.gen(function* () {
     grade: zz("G"),
     specNo: yield* ahead("spec"),
     orderNo: yield* ahead("sales_order"),
-    boardPo: yield* ahead("po_board"),
+    boardPo: yield* ahead("purchase"),
     grnNo: yield* ahead("grn"),
-    sundryPo: yield* reserve("po_sundry"),
-    despatchNo: yield* reserve("despatch"),
+    sundryPo: yield* Effect.sync(() => 50_000 + Math.floor(Math.random() * 20_000)),
+    despatchNo: yield* reserve("invoice"),
     manualInvoiceNo: yield* reserve("manual_invoice"),
   };
 });
@@ -652,7 +652,7 @@ layer(testLayer(Handlers), { timeout: 60_000 })("OrderlineBOX import", (it) => {
       expect(refused(report)).toEqual([]);
       expect(yield* nextValue("spec")).toBeGreaterThan(ids.specNo);
       expect(yield* nextValue("sales_order")).toBeGreaterThan(ids.orderNo);
-      expect(yield* nextValue("po_board")).toBeGreaterThan(ids.boardPo);
+      expect(yield* nextValue("purchase")).toBeGreaterThan(ids.boardPo);
       expect(yield* nextValue("grn")).toBeGreaterThan(ids.grnNo);
       // The next number each series hands out is free.
       const sql = yield* SqlClient.SqlClient;

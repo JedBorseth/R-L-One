@@ -4,7 +4,6 @@ import * as Schema from "effect/Schema";
 import { Authentication, Forbidden } from "./Auth.ts";
 import {
   AccountCode,
-  AlreadyExists,
   Code,
   InvalidState,
   IsoDate,
@@ -573,7 +572,6 @@ const OrderWriteError = Schema.Union([
   InvalidState,
   ValidationFailed,
   UnknownReference,
-  AlreadyExists,
   BelowMinimumOrderValue,
 ]);
 

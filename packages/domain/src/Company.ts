@@ -5,8 +5,8 @@ import { Authentication } from "./Auth.ts";
 import { ValidationFailed } from "./Common.ts";
 
 /**
- * RL Packaging's own details, printed on invoices and credit notes: one record, edited on
- * Setup > Company.
+ * RL Packaging's own details, printed on invoices, credit notes and despatch notes: one
+ * record, edited on Setup > Company.
  */
 
 /** A tax registration printed on documents, e.g. GST and its business number. */
@@ -29,13 +29,21 @@ const companyFields = {
   taxRegistrations: Schema.Array(TaxRegistration).check(Schema.isMaxLength(6)),
 };
 
+/** How customers pay: bank details, who cheques are payable to. Printed under "Remit to". */
+const PaymentInstructions = Schema.String.check(Schema.isMaxLength(500));
+
 export const CompanySettings = Schema.Struct({
   ...companyFields,
+  paymentInstructions: Schema.String,
   updatedAt: Schema.Date,
 });
 export type CompanySettings = typeof CompanySettings.Type;
 
-export const UpdateCompanySettingsPayload = Schema.Struct(companyFields);
+export const UpdateCompanySettingsPayload = Schema.Struct({
+  ...companyFields,
+  /** Omitted keeps the instructions already saved. */
+  paymentInstructions: Schema.optionalKey(PaymentInstructions),
+});
 export type UpdateCompanySettingsPayload = typeof UpdateCompanySettingsPayload.Type;
 
 export class CompanyRpcs extends RpcGroup.make(

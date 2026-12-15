@@ -5,6 +5,7 @@ import { CheckboxFilter, FilterBar, SearchFilter } from "@/components/filters";
 import { JobLink, PartLink } from "@/components/links";
 import { Page, Section } from "@/components/page";
 import { QueryView } from "@/components/query-view";
+import { PartFilter } from "@/components/stock/part-filter";
 import { useAccess } from "@/lib/access";
 import { dateTime, money, price, qty, text } from "@/lib/format";
 import { boolean, number, searchParams, string } from "@/lib/search-params";
@@ -83,19 +84,13 @@ function PalletsPage() {
               onChange={(location) => setSearch({ location: location || undefined })}
             />
             <SearchFilter
-              label="Works order"
+              label="Job"
               placeholder="Job number"
               className="grid w-full gap-1.5 sm:w-36"
               value={search.job ? String(search.job) : ""}
               onChange={(job) => setSearch({ job: positiveInt(job) })}
             />
-            <SearchFilter
-              label="Part id"
-              placeholder="Part id"
-              className="grid w-full gap-1.5 sm:w-28"
-              value={search.part ? String(search.part) : ""}
-              onChange={(part) => setSearch({ part: positiveInt(part) })}
-            />
+            <PartFilter value={search.part} onChange={(part) => setSearch({ part })} />
             <CheckboxFilter
               label="Free only"
               checked={search.free ?? false}
