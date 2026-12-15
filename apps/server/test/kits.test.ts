@@ -635,6 +635,51 @@ layer(TestLive)("kit RPCs", (it) => {
     }),
   );
 
+  it.effect("buys a bought-in spec at the version the kit was ordered with", () =>
+    Effect.gen(function* () {
+      const { sql, customerCode, kit, kits } = yield* kitSpecs;
+      const orders = yield* RpcTest.makeClient(SalesOrderRpcs);
+      const purchasing = yield* RpcTest.makeClient(PurchasingRpcs);
+      const supplierCode = yield* fixtures.supplier();
+      const tray = yield* fixtures.spec(customerCode, { boughtIn: true });
+      yield* kits.setSpecComponents({
+        specNo: kit.specNo,
+        components: [{ componentSpecNo: tray.specNo, qtyPerKit: 1 }],
+      });
+      yield* sql`UPDATE spec_versions SET status = 'approved' WHERE id = ${kit.specVersionId}`;
+      const { line } = yield* orders.createOrderFromSpec({
+        specNo: kit.specNo,
+        quantity: 100,
+        price: 9,
+        dueOn: day("2033-04-01"),
+      });
+      const kitWoNo = line.worksOrderNo!;
+      yield* sql`
+        UPDATE kit_job_components SET supplier_code = ${supplierCode} WHERE kit_wo_no = ${kitWoNo}
+      `;
+      const proposal = purchasing
+        .listKitPartProposals({})
+        .pipe(Effect.map((all) => all.find((p) => p.kitWoNo === kitWoNo)!));
+      const { partId } = yield* proposal;
+
+      // The supplier's price on file is proposed, and a later version does not stop the order.
+      yield* purchasing.upsertSupplierPartPrice({ supplierCode, partId, price: 0.85 });
+      yield* sql`
+        INSERT INTO spec_versions (spec_id, version_no, status, description, bought_in, bought_in_type)
+        VALUES (${tray.specId}, 2, 'approved', 'ZZ tray v2', true, 'receive_to_stock')
+      `;
+      yield* sql`UPDATE specs SET latest_version = 2 WHERE id = ${tray.specId}`;
+      expect(yield* proposal).toMatchObject({ supplierCode, unitCost: 0.85, quantity: 100 });
+      const [po] = yield* purchasing.raiseKitPartPurchaseOrders({
+        lines: [{ kitWoNo, partId, supplierCode, quantity: 100 }],
+      });
+      expect(po).toMatchObject({ type: "stocked_product", category: "bought_in" });
+      expect(po!.lines.map((l) => [l.partId, l.price, l.worksOrderNo])).toEqual([
+        [partId, 0.85, kitWoNo],
+      ]);
+    }),
+  );
+
   it.effect("leaves the buyer's PO alone when a kit with bought-in parts is cancelled", () =>
     Effect.gen(function* () {
       const { sql, customerCode, crewLead, kits } = yield* kitSpecs;

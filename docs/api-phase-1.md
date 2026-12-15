@@ -236,7 +236,7 @@ Old programs: `POPt001`, `PCKt005`, `PCKt016`, `PCKt018`, `PCKt006`, `PCKt008`, 
 | `raiseRollPurchaseOrder` | A board PO for those rolls in one action: MSF converted to pounds at each roll part's basis weight (adding missing roll parts), priced per ton, for general stock. |
 | `listJobBoardProposals` | Jobs on mill board with no board ordered, issued or allocated, each with a proposed board PO line (the spec's sheet size, exactly the sheets needed, the spec's supplier at its band price) and hints: the supplier's minimum, a price break, a cheaper supplier, a cheaper stock sheet, the shipping tolerance (go-live questionnaire U1, U2). |
 | `raiseJobBoardPurchaseOrders` | The lines a buyer confirmed, as one board PO per supplier with each line for its job (adding the board part of the grade and size when missing). |
-| `listKitPartProposals` | Bought-in components open kit jobs are short of, less what is used, held or on order for the kit, each with a proposed PO line (the kit spec's supplier and cost). |
+| `listKitPartProposals` | Bought-in components open kit jobs are short of, less what is used, held or on order for the kit, each with a proposed PO line (the kit spec's supplier, at that supplier's price on file, else the kit spec's cost). |
 | `raiseKitPartPurchaseOrders` | The kit part lines a buyer confirmed, as one bought-in PO per supplier (bought-in specs apart from other parts) with each line for its kit job, so goods-in holds the parts for the kit. |
 
 ### Outwork: `OutworkRpcs`

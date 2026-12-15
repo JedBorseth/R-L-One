@@ -1091,7 +1091,9 @@ of kind `other`) with their usual supplier and what one costs. Ordering the kit 
   quantity, price and date. The PO line names the kit job, so goods-in holds the parts for it,
   and the kit shows the PO and what has come in. The buyer may round up; what the kits leave
   over becomes free stock when the kit job is completed. Cancelling the kit line frees the
-  parts and leaves the PO to the buyer.
+  parts and leaves the PO to the buyer. A bought-in spec goes on a stocked-product PO, so it
+  must be bought in to receive to stock; the PO orders the version the kit job was raised with
+  without asking about a later one, and proposes the supplier's price on file when there is one.
 
 Amending a kit line's quantity or due date ("Order line amendments") carries to its components
 with the kit job:
@@ -1115,11 +1117,11 @@ per operator), and puts the kits on pallets allocated to the kit job. The crew l
 operator code and is required: every booking names its operator (P5), and for a crew that is
 whoever led it. The lead and crew size are also on the kits' stock receipt, so a kit with no
 assembly step keeps them. Crew bookings made before this rule keep their empty operator. A
-kit job's steps cannot be booked or ticked complete any other way, and once the kits assembled reach the job's
-quantity the steps and the job are complete, as booking any job's last operation completes it.
-The kit line is then despatched and invoiced as one item like any other line. A kit costs its components (actual
-pallet costs when assembled; each component spec's costed break when estimated) plus the
-standard assembly labour from its route: set-up and run time x crew x the work centre's
+kit job's steps cannot be booked or ticked complete any other way, and once the kits assembled
+reach the job's quantity the steps and the job are complete, as booking any job's last
+operation completes it. The kit line is then despatched and invoiced as one item like any
+other line. A kit costs its components (actual pallet costs when assembled; each component
+spec's costed break when estimated) plus the standard assembly labour from its route: set-up and run time x crew x the work centre's
 labour rate. Kits do not nest, and a kit names specs, not versions: an order makes or takes
 each component's latest version. Components follow the rule for any order (Q5): only approved
 or live specs are ordered, so a kit with a component still to approve is refused, and an

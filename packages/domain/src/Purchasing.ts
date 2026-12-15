@@ -657,7 +657,10 @@ export class KitPartProposal extends Schema.Class<KitPartProposal>("KitPartPropo
   quantity: Schema.Number,
   /** When it is wanted: the kit job's first planned operation, else its due date. */
   requiredBy: IsoDate,
-  /** The usual supplier and the cost of one; null when the kit's spec gives none. */
+  /**
+   * The usual supplier, and what one costs: the supplier's price on file, else the cost on the
+   * kit's spec. Null when there is none.
+   */
   supplierCode: Schema.NullOr(Schema.String),
   unitCost: Schema.NullOr(Schema.Number),
 }) {}

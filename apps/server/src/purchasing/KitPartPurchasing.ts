@@ -77,13 +77,18 @@ export class KitPartPurchasing extends Context.Service<
                  coalesce((SELECT min(o.planned_on) FROM job_operations o
                            WHERE o.wo_no = w.wo_no AND o.completed_at IS NULL), w.due_on)::text
                    AS "requiredBy",
-                 k.supplier_code AS "supplierCode", k.unit_cost::float8 AS "unitCost",
+                 k.supplier_code AS "supplierCode",
+                 -- What the supplier charges for one today, else the cost the kit was made up at.
+                 coalesce(sp.price, k.unit_cost)::float8 AS "unitCost",
                  ${sql.literal(USED_QTY)} AS used, ${sql.literal(HELD_QTY)} AS held,
                  ${sql.literal(ON_ORDER_QTY)} AS "onOrder"
           FROM kit_job_components k
           JOIN works_orders w ON w.wo_no = k.kit_wo_no
           JOIN parts p ON p.id = k.part_id
           LEFT JOIN spec_versions v ON v.id = p.spec_version_id
+          LEFT JOIN supplier_part_prices sp
+            ON sp.part_id = k.part_id AND sp.supplier_code = k.supplier_code
+               AND sp.unit_code = 'EAC'
           JOIN parts kp ON kp.id = w.part_id
           LEFT JOIN spec_versions kv ON kv.id = kp.spec_version_id
           LEFT JOIN sales_order_lines l ON l.id = w.sales_order_line_id
@@ -171,6 +176,8 @@ export class KitPartPurchasing extends Context.Service<
               price,
               worksOrderNo: line.kitWoNo,
               dueOn: line.dueOn ?? proposal.requiredBy,
+              // The kit job fixed the version when it was ordered, so that is the one to buy.
+              ...(type === "stocked_product" ? { acceptOlderVersion: true } : {}),
             });
             group.kits.add(line.kitWoNo);
             group.orders.add(proposal.salesOrderNo);
@@ -182,19 +189,22 @@ export class KitPartPurchasing extends Context.Service<
             const [salesOrderNo] = group.orders;
             const kits = [...group.kits];
             orders.push(
-              yield* purchasing.createPurchaseOrder({
-                type: group.type,
-                category: "bought_in",
-                supplierCode: group.supplierCode,
-                notes: [
-                  `Parts for kit ${kits.length === 1 ? "job" : "jobs"} ${kits.join(", ")}.`,
-                  ...(input.notes?.trim() ? [input.notes.trim()] : []),
-                ].join("\n"),
-                ...(group.orders.size === 1 && typeof salesOrderNo === "number"
-                  ? { salesOrderNo }
-                  : {}),
-                lines: group.lines,
-              }),
+              yield* purchasing
+                .createPurchaseOrder({
+                  type: group.type,
+                  category: "bought_in",
+                  supplierCode: group.supplierCode,
+                  notes: [
+                    `Parts for kit ${kits.length === 1 ? "job" : "jobs"} ${kits.join(", ")}.`,
+                    ...(input.notes?.trim() ? [input.notes.trim()] : []),
+                  ].join("\n"),
+                  ...(group.orders.size === 1 && typeof salesOrderNo === "number"
+                    ? { salesOrderNo }
+                    : {}),
+                  lines: group.lines,
+                })
+                // Every stocked-product line above accepts the kit's own version.
+                .pipe(Effect.catchTag("NotLatestSpecVersion", Effect.die)),
             );
           }
           return orders;
