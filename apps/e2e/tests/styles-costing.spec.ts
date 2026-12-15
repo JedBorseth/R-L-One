@@ -33,11 +33,11 @@ test("records a flute's board flutes, take-up and end cell difference", async ({
   await expect(page.locator('[aria-busy="true"]')).toHaveCount(0);
   await page.getByRole("button", { name: "New flute" }).click();
   const dialog = page.getByRole("dialog");
-  await dialog.getByLabel("Code").fill(code);
-  await dialog.getByLabel("Board flutes").fill("b c");
-  await dialog.getByLabel("Take-up").fill("1.43");
-  await dialog.getByLabel("End cell from (in)").fill("1/8");
-  await dialog.getByLabel("End cell to (in)").fill("1/4");
+  await dialog.getByLabel("Code", { exact: true }).fill(code);
+  await dialog.getByLabel("Board flutes", { exact: true }).fill("b c");
+  await dialog.getByLabel("Take-up", { exact: true }).fill("1.43");
+  await dialog.getByLabel("End cell from (in)", { exact: true }).fill("1/8");
+  await dialog.getByLabel("End cell to (in)", { exact: true }).fill("1/4");
   await dialog.getByRole("button", { name: "Add flute" }).click();
   await expect(dialog).toBeHidden();
   const row = page.getByRole("row").filter({ hasText: code });
@@ -71,10 +71,10 @@ test("gives a style components and route conditions, and copies it", async ({ pa
   const edit = page.getByRole("dialog");
   await choose(page, "Blank layout (FEFCO)", "0201 Regular slotted (RSC)");
   await choose(page, "Dimensions", "Calculated blank, manual scores");
-  await edit.getByLabel("Slits").click();
+  await edit.getByLabel("Slits", { exact: true }).click();
   await edit.getByRole("button", { name: "Add component" }).click();
-  await edit.getByLabel("Component 1 description").fill("Half box");
-  await edit.getByLabel("Component 1 quantity").fill("2");
+  await edit.getByLabel("Component 1 description", { exact: true }).fill("Half box");
+  await edit.getByLabel("Component 1 quantity", { exact: true }).fill("2");
   await edit.getByRole("button", { name: "Save style" }).click();
   await expect(edit).toBeHidden();
   await expect(detail(page, "Blank layout")).toContainText("0201 Regular slotted (RSC)");
@@ -92,7 +92,7 @@ test("gives a style components and route conditions, and copies it", async ({ pa
 
   // Editing the route keeps the step's conditions.
   await page.getByRole("button", { name: "Edit route" }).click();
-  await page.getByLabel("Step 1 operators").fill("3");
+  await page.getByLabel("Step 1 operators", { exact: true }).fill("3");
   await page.getByRole("button", { name: "Save route" }).press("Enter");
   await expect(page.getByRole("button", { name: "Edit route" })).toBeVisible();
   await expect(page.getByRole("row").filter({ hasText: machine })).toContainText("Glued job");
