@@ -57,7 +57,10 @@ export class DeliveryAddressRepo extends Context.Service<
         SELECT id, customer_code AS "customerCode", number, name, address_lines AS "addressLines",
                city, region, country, postcode, phone, is_default AS "isDefault", trade_delivery AS "tradeDelivery",
                delivery_restrictions AS "deliveryRestrictions", delivery_code AS "deliveryCode",
-               zone_code AS "zoneCode", tax_code AS "taxCode", active
+               zone_code AS "zoneCode", tax_code AS "taxCode", active,
+               CASE WHEN latitude IS NULL THEN NULL
+                    ELSE json_build_object('lat', latitude::float8, 'lng', longitude::float8)
+               END AS location
         FROM delivery_addresses
       `;
 

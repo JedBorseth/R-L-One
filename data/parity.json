@@ -182,12 +182,13 @@
         "apps/e2e/tests/customers.spec.ts",
         "apps/e2e/tests/item-numbers.spec.ts",
         "apps/e2e/tests/crm.spec.ts",
-        "apps/e2e/tests/customer-setup.spec.ts"
+        "apps/e2e/tests/customer-setup.spec.ts",
+        "apps/e2e/tests/delivery-terms.spec.ts"
       ],
       "gaps": [
         "The customer's balance is not read from accounting, and the credit limit is never checked against it (left for later)."
       ],
-      "notes": "Tax code (OrderlineBOX `vat`, chosen from Setup > Codes) and currency are set when the account is added and on its Edit sheet; a customer account (not a prospect) cannot be added without a tax code, and an invoice line with no tax code is not issued until the customer has one (docs/orderline-departures.md, \"Invoices need a tax code\"). A per-customer \"PO number required\" flag makes order entry ask for the customer's PO (docs/orderline-departures.md, \"PO number required\"). Of OrderlineBOX's account flags only Home/Export, Cash Account and Apply Delivery Charge are kept (go-live questionnaire S7, 2026-12-14); they are stored and shown (a Cash account badge on the account and its orders), and what they change is open (A14, D3). The OrderlineBOX import does not carry them: the connector's get_customer does not return them, so they need setting by hand after go-live."
+      "notes": "Tax code (OrderlineBOX `vat`, chosen from Setup > Codes) and currency are set when the account is added and on its Edit sheet; a customer account (not a prospect) cannot be added without a tax code, and an invoice line with no tax code is not issued until the customer has one (docs/orderline-departures.md, \"Invoices need a tax code\"). A per-customer \"PO number required\" flag makes order entry ask for the customer's PO (docs/orderline-departures.md, \"PO number required\"). Of OrderlineBOX's account flags only Home/Export, Cash Account and Apply Delivery Charge are kept (go-live questionnaire S7, 2026-12-14); they are stored and shown (a Cash account badge on the account and its orders), and what they change is open (A14, D3). The OrderlineBOX import does not carry them: the connector's get_customer does not return them, so they need setting by hand after go-live. Each customer has its delivery terms (our truck, carrier or customer pickup; a delivery window; freight terms; call ahead with a note), set on the Edit sheet and copied onto each despatch (docs/transport.md)."
     },
     "PCKm008": {
       "area": "finance",
@@ -337,7 +338,7 @@
     "PCKm020": {
       "area": "transport",
       "plan": "later",
-      "why": "Transport (drivers, vehicles, zones, delivery and collection trips) is left for later: the owner wants it, but it is switched off in OrderlineBOX today (docs/api-phase-1.md)."
+      "why": "Left for later: delivery post codes feed zone pricing, which waits on the freight decision (docs/quote-to-invoice-gaps.md, decision 2). The rest of transport is phase 1 (docs/transport.md)."
     },
     "PCKm015": {
       "area": "sales",
@@ -866,7 +867,8 @@
         "orderBookSummary",
         "dashboardSummary",
         "workQueues",
-        "globalSearch"
+        "globalSearch",
+        "morningNumbers"
       ],
       "screens": [
         "apps/web/src/routes/_staff/orders/index.tsx",
@@ -880,7 +882,9 @@
         "apps/e2e/tests/customers.spec.ts",
         "apps/e2e/tests/dashboard.spec.ts",
         "apps/e2e/tests/queues.spec.ts",
-        "apps/e2e/tests/global-search.spec.ts"
+        "apps/e2e/tests/global-search.spec.ts",
+        "apps/e2e/tests/command-actions.spec.ts",
+        "apps/e2e/tests/morning-numbers.spec.ts"
       ]
     },
     "PCKe005": {
@@ -1064,7 +1068,9 @@
         "apps/e2e/tests/kits.spec.ts",
         "apps/e2e/tests/purchasing-gaps.spec.ts",
         "apps/e2e/tests/queues.spec.ts",
-        "apps/e2e/tests/quote-to-invoice.spec.ts"
+        "apps/e2e/tests/quote-to-invoice.spec.ts",
+        "apps/e2e/tests/quote-history.spec.ts",
+        "apps/e2e/tests/quote-customer-copy.spec.ts"
       ],
       "gaps": [
         "The shortage enquiry's due-date range and its material stock list (PCKp015: stock, on order, requirement, available per grade and size) are not offered; Board to order lists every open job on mill board short of board, and the jobs whose spec names no board.",
@@ -1511,6 +1517,7 @@
         "listDespatches",
         "getSalesOrder",
         "setDespatchBlind",
+        "setDespatchDelivery",
         "uploadProofOfDelivery",
         "getProofOfDelivery"
       ],
@@ -1534,9 +1541,10 @@
         "apps/e2e/tests/despatch-delivery.spec.ts",
         "apps/e2e/tests/despatch-corrections.spec.ts",
         "apps/e2e/tests/queues.spec.ts",
-        "apps/e2e/tests/quote-to-invoice.spec.ts"
+        "apps/e2e/tests/quote-to-invoice.spec.ts",
+        "apps/e2e/tests/delivery-terms.spec.ts"
       ],
-      "notes": "A line may ship over its order quantity up to the over/under % (quoting settings, 10%); more is refused with OverShipment, with no confirmation step (go-live questionnaire D4, 2026-12-14; docs/orderline-departures.md). A signed proof of delivery (PDF or photo, up to 5 MB) is stored against each despatch note, which OrderlineBOX does not do (go-live questionnaire D6, 2026-12-14)."
+      "notes": "A line may ship over its order quantity up to the over/under % (quoting settings, 10%); more is refused with OverShipment, with no confirmation step (go-live questionnaire D4, 2026-12-14; docs/orderline-departures.md). A signed proof of delivery (PDF or photo, up to 5 MB) is stored against each despatch note, which OrderlineBOX does not do (go-live questionnaire D6, 2026-12-14). A despatch carries the customer's delivery terms (method, window, freight terms, call-ahead), which the despatch dialog and \"Change delivery\" on the note can change; the note prints them (docs/transport.md). A delivery signed in driver mode shows on the note (who received it, any exception) and its receipt becomes the proof of delivery unless one was uploaded by hand."
     },
     "PCKt009": {
       "area": "despatch",
@@ -1547,7 +1555,8 @@
         "cancelDespatch",
         "getDespatch",
         "updateOrderLine",
-        "setDespatchBlind"
+        "setDespatchBlind",
+        "setDespatchDelivery"
       ],
       "screens": [
         "apps/web/src/routes/_staff/despatch/index.tsx",
@@ -2001,7 +2010,7 @@
         "A quotation is printed from the browser and emailed from the sender's own mailbox: RL One logs each send (recipients, note, prices as sent) but sends no email itself and stores no PDF (PCKz002).",
         "Quote approvers are set by staff email in quoting settings; approval is not tied to permitted users (PCKs026)."
       ],
-      "notes": "Moved to phase-1 on the owner's request (2026-12-12): build the quoting of the owner's earlier app rl-erp into RL One (docs/quoting.md). A quote takes the number its item will have (docs/orderline-departures.md, \"Item numbers\"). Ported through rl-erp CONTRACT-10 round 24, except rl-erp's chipboard roll purchase orders by the ton (docs/quoting.md, Rounds ported)."
+      "notes": "Moved to phase-1 on the owner's request (2026-12-12): build the quoting of the owner's earlier app rl-erp into RL One (docs/quoting.md). A quote takes the number its item will have (docs/orderline-departures.md, \"Item numbers\"). Ported through rl-erp CONTRACT-10 round 24, except rl-erp's chipboard roll purchase orders by the ton (docs/quoting.md, Rounds ported); round 26's requotes (with the customer's price increase) and quote history are ported too."
     },
     "PCKp031": {
       "area": "estimating",
@@ -2489,18 +2498,23 @@
       "area": "reports",
       "plan": "phase-1",
       "rpcs": [
-        "productionEfficiency"
+        "productionEfficiency",
+        "productionDowntime",
+        "productionWaste",
+        "productionOee"
       ],
       "screens": [
-        "apps/web/src/routes/_staff/reports/production-efficiency.tsx"
+        "apps/web/src/routes/_staff/reports/production-efficiency.tsx",
+        "apps/web/src/routes/_staff/reports/downtime.tsx",
+        "apps/web/src/routes/_staff/reports/waste.tsx",
+        "apps/web/src/routes/_staff/reports/oee.tsx"
       ],
-      "gaps": [
-        "Down time is not split by downtime or waste reason code: bookings carry one reason code, and the reason codes for downtime and waste (go-live questionnaire P4) were not on main when this report was built."
-      ],
+      "gaps": [],
       "e2e": [
-        "apps/e2e/tests/production-reports.spec.ts"
+        "apps/e2e/tests/production-reports.spec.ts",
+        "apps/e2e/tests/production-losses.spec.ts"
       ],
-      "notes": "Moved to phase-1 on the owner's answer to go-live questionnaire R1, 2026-12-14 (one of the reports anyone uses)."
+      "notes": "Moved to phase-1 on the owner's answer to go-live questionnaire R1, 2026-12-14 (one of the reports anyone uses). Down time and scrap by their reason codes, and OEE by machine, are separate report screens (Downtime, Waste, OEE by machine), after rl-erp (docs/orderline-departures.md, \"Downtime, waste and OEE\")."
     },
     "PCKp019": {
       "area": "reports",
@@ -2557,13 +2571,42 @@
     },
     "PCKm025": {
       "area": "transport",
-      "plan": "later",
-      "why": "Transport (drivers, vehicles, zones, delivery and collection trips) is left for later: the owner wants it, but it is switched off in OrderlineBOX today (docs/api-phase-1.md)."
+      "plan": "phase-1",
+      "notes": "The owner decided on 2026-12-15 to build transport in RL One, following the reference app rl-erp: trucks, trips with ordered stops and driver mode (docs/transport.md). Drivers (code, name, mobile) are kept on Setup > Transport, with the work email they sign in to driver mode with; a driver is retired rather than deleted, and not while they are the usual driver of an active truck (docs/transport.md).",
+      "rpcs": [
+        "listDrivers",
+        "saveDriver",
+        "setDriverActive"
+      ],
+      "screens": [
+        "apps/web/src/routes/_staff/setup/transport.tsx"
+      ],
+      "e2e": [
+        "apps/e2e/tests/transport-setup.spec.ts"
+      ],
+      "gaps": []
     },
     "PCKm026": {
       "area": "transport",
-      "plan": "later",
-      "why": "Transport (drivers, vehicles, zones, delivery and collection trips) is left for later: the owner wants it, but it is switched off in OrderlineBOX today (docs/api-phase-1.md)."
+      "plan": "phase-1",
+      "notes": "The owner decided on 2026-12-15 to build transport in RL One, following the reference app rl-erp: trucks, trips with ordered stops and driver mode (docs/transport.md). Trucks are kept on Setup > Transport with floor spots, maximum load weight (lb), the usual (default) driver and notes; \"unavailable\" is retiring the truck. The same page holds the trip settings: the plant on the map, when the first trip leaves, average speed, road factor, minutes per stop and to reload (docs/transport.md).",
+      "rpcs": [
+        "listTrucks",
+        "saveTruck",
+        "setTruckActive",
+        "getTransportSettings",
+        "updateTransportSettings"
+      ],
+      "screens": [
+        "apps/web/src/routes/_staff/setup/transport.tsx"
+      ],
+      "e2e": [
+        "apps/e2e/tests/transport-setup.spec.ts"
+      ],
+      "gaps": [
+        "Registration, vehicle type, height, gross weight, tail lift and rear loading are not kept, so a trip is not checked against a delivery address's restrictions (tail lift, short vehicle).",
+        "The pallet configuration (length x width x depth) is one number of floor spots; stacking is not counted."
+      ]
     },
     "PCKm027": {
       "area": "transport",
@@ -2587,18 +2630,70 @@
     },
     "PCKe014": {
       "area": "transport",
-      "plan": "later",
-      "why": "Transport (drivers, vehicles, zones, delivery and collection trips) is left for later: the owner wants it, but it is switched off in OrderlineBOX today (docs/api-phase-1.md)."
+      "plan": "phase-1",
+      "notes": "The owner decided on 2026-12-15 to build transport in RL One, following the reference app rl-erp: trucks, trips with ordered stops and driver mode (docs/transport.md). The trips board shows a day's own-truck despatches waiting for a trip beside the day's trips, with each stop's town, window, spots and weight.",
+      "rpcs": [
+        "getTripBoard"
+      ],
+      "screens": [
+        "apps/web/src/routes/_staff/trips/index.tsx"
+      ],
+      "e2e": [
+        "apps/e2e/tests/trips.spec.ts"
+      ],
+      "gaps": [
+        "No schedule of order lines due between dates with planned/unplanned and stock filters, zone, free stock or where the job is; the board shows despatches already made.",
+        "No print or export of the schedule."
+      ]
     },
     "PCKe016": {
       "area": "transport",
-      "plan": "later",
-      "why": "Transport (drivers, vehicles, zones, delivery and collection trips) is left for later: the owner wants it, but it is switched off in OrderlineBOX today (docs/api-phase-1.md)."
+      "plan": "phase-1",
+      "notes": "The owner decided on 2026-12-15 to build transport in RL One, following the reference app rl-erp: trucks, trips with ordered stops and driver mode (docs/transport.md). The trips board shows one day's trips and waiting despatches, stepping a day at a time.",
+      "rpcs": [
+        "getTripBoard"
+      ],
+      "screens": [
+        "apps/web/src/routes/_staff/trips/index.tsx"
+      ],
+      "e2e": [
+        "apps/e2e/tests/trips.spec.ts"
+      ],
+      "gaps": [
+        "No ten-working-day view with a table per day, late and material flags, or stock cover shown."
+      ]
     },
     "PCKm028": {
       "area": "transport",
-      "plan": "later",
-      "why": "Transport (drivers, vehicles, zones, delivery and collection trips) is left for later: the owner wants it, but it is switched off in OrderlineBOX today (docs/api-phase-1.md)."
+      "plan": "phase-1",
+      "notes": "The owner decided on 2026-12-15 to build transport in RL One, following the reference app rl-erp: trucks, trips with ordered stops and driver mode (docs/transport.md). A trip (RT-101 on) is a truck, a driver, a departure time and ordered stops, each a despatch going on our own truck; the board checks floor spots and weight against the truck (red when over), estimates arrival times and gives Google Maps directions. Plan the day packs the day's despatches into the fewest trips, morning deliveries first, each in driving order (route optimisation without a map service). Statuses are planned, out and done (docs/orderline-departures.md, \"Transport follows the reference app\"). Driver mode (`/driver`) is the driver's phone: their trips for the day with navigate, call and the call-ahead tick, then the receiver's name, all good or short, damaged or refused with a note, a finger signature, a photo and the phone's location. The signed receipt becomes the despatch's proof of delivery, and a delivery made without signal waits on the phone and sends itself later (docs/transport.md, \"Driver mode\").",
+      "rpcs": [
+        "getTripBoard",
+        "getTrip",
+        "createTrip",
+        "updateTrip",
+        "setTripStops",
+        "setTripStatus",
+        "setStopCalled",
+        "deleteTrip",
+        "planTrips",
+        "getDriverDay",
+        "recordDelivery",
+        "markStopCalled"
+      ],
+      "screens": [
+        "apps/web/src/routes/_staff/trips/index.tsx",
+        "apps/web/src/routes/_staff/driver.tsx"
+      ],
+      "e2e": [
+        "apps/e2e/tests/trips.spec.ts",
+        "apps/e2e/tests/driver-mode.spec.ts"
+      ],
+      "gaps": [
+        "No pick list or drop list document prints for a trip.",
+        "Trips are listed one day at a time; there is no list of trips across days filtered by status, vehicle or driver.",
+        "A trip holds despatches already made at loading: order lines can't be planned onto a trip before they ship, and a trip does not raise its own despatches and invoices (despatch by trip)."
+      ]
     },
     "PCKe019": {
       "area": "purchasing",
@@ -2617,7 +2712,7 @@
     "PCKm031": {
       "area": "transport",
       "plan": "later",
-      "why": "Transport (drivers, vehicles, zones, delivery and collection trips) is left for later: the owner wants it, but it is switched off in OrderlineBOX today (docs/api-phase-1.md)."
+      "why": "Left for later: collection trips fetch goods from suppliers, which was not part of the transport the owner asked for on 2026-12-15 (docs/transport.md)."
     },
     "PCKs001": {
       "area": "admin",

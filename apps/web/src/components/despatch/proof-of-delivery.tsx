@@ -1,5 +1,6 @@
 import { useAtomSet, useAtomValue } from "@effect/atom-react";
 import {
+  DELIVERY_OUTCOME_LABELS,
   type DespatchDetail,
   PROOF_MAX_BYTES,
   type ProofContentType,
@@ -148,6 +149,7 @@ export function ProofOfDeliveryPanel({ despatch: d }: { readonly despatch: Despa
         tabIndex={-1}
         onChange={(e) => void onFile(e.target.files?.[0])}
       />
+      {d.delivery && <DriverRecord delivery={d.delivery} />}
       {proof ? (
         <div className="flex flex-wrap items-start gap-3">
           <FileCheckIcon className="text-success-ink mt-0.5 size-5 shrink-0" />
@@ -199,6 +201,46 @@ export function ProofOfDeliveryPanel({ despatch: d }: { readonly despatch: Despa
         <ProofViewer despatchNo={d.despatchNo} open={viewing} onOpenChange={setViewing} />
       )}
     </div>
+  );
+}
+
+/** What the driver recorded at the door in driver mode (docs/transport.md, "Driver mode"). */
+function DriverRecord({
+  delivery,
+}: {
+  readonly delivery: NonNullable<DespatchDetail["delivery"]>;
+}) {
+  const exception = delivery.outcome !== "delivered";
+  return (
+    <section aria-label="Delivery" className="bg-muted/50 space-y-1 rounded-md px-3 py-2 text-sm">
+      <p className="flex flex-wrap items-center gap-2">
+        <StatusBadge tone={exception ? "warning" : "success"}>
+          {DELIVERY_OUTCOME_LABELS[delivery.outcome]}
+        </StatusBadge>
+        <span>
+          Received by <span className="font-medium">{delivery.receiverName}</span>
+        </span>
+      </p>
+      {delivery.note && <p className="whitespace-pre-wrap">{delivery.note}</p>}
+      <p className="text-muted-foreground text-xs">
+        Signed {dateTime(delivery.capturedAt)}
+        {delivery.recordedBy && <> · by {delivery.recordedBy}</>}
+        {delivery.tripNo !== null && <> · RT-{delivery.tripNo}</>}
+        {delivery.location && (
+          <>
+            {" · "}
+            <a
+              className="underline"
+              href={`https://www.google.com/maps/search/?api=1&query=${delivery.location.lat},${delivery.location.lng}`}
+              target="_blank"
+              rel="noreferrer"
+            >
+              where it was signed
+            </a>
+          </>
+        )}
+      </p>
+    </section>
   );
 }
 

@@ -29,7 +29,7 @@ const resultOf = (...columns: ReadonlyArray<CalcColumn>): CalcResult => ({
 });
 
 describe("priceBreaks", () => {
-  it("computes totals from the rounded printed unit price (4 dp under $10, 2 dp at $10+)", () => {
+  it("rounds unit prices as rl-erp does (3 dp under $10, cents at $10+) and totals from them", () => {
     const breaks = priceBreaks(
       resultOf(
         col({ key: "q500", qty: 500, pricePerPc: 2.70146, total: 2.70146 * 500 }),
@@ -39,10 +39,10 @@ describe("priceBreaks", () => {
     );
     expect(breaks[0]).toMatchObject({
       quantity: 500,
-      calcUnitPrice: 2.7015,
-      unitPrice: 2.7015,
+      calcUnitPrice: 2.701,
+      unitPrice: 2.701,
       priceOverride: false,
-      total: 1350.75,
+      total: 1350.5,
     });
     expect(breaks[1]).toMatchObject({
       quantity: 100,
@@ -62,15 +62,40 @@ describe("priceBreaks", () => {
       { "500": 1.23456, "100": 15.678 },
     );
     expect(breaks[0]).toMatchObject({
-      unitPrice: 1.2346,
+      unitPrice: 1.235,
       priceOverride: true,
-      total: 617.3,
+      total: 617.5,
     });
     expect(breaks[1]).toMatchObject({
       unitPrice: 15.68,
       priceOverride: true,
       total: 1568,
     });
+  });
+
+  it("rounds half up at the boundary and switches to cents at exactly $10", () => {
+    const breaks = priceBreaks(
+      resultOf(
+        col({ key: "a", qty: 1000, pricePerPc: 0.4565 }),
+        col({ key: "b", qty: 1000, pricePerPc: 9.9996 }),
+        col({ key: "c", qty: 1000, pricePerPc: 10.005 }),
+      ),
+      {},
+    );
+    expect(breaks.map((b) => b.unitPrice)).toEqual([0.457, 10, 10.01]);
+    expect(breaks.map((b) => b.total)).toEqual([457, 10000, 10010]);
+  });
+
+  it("prices delivered as unit price + freight per piece, rounded as a unit price", () => {
+    const breaks = priceBreaks(
+      resultOf(
+        col({ key: "a", qty: 1000, pricePerPc: 0.8123, values: { freightPc: 0.04567 } }),
+        col({ key: "b", qty: 2000, pricePerPc: 0.75, values: { freightPc: 0 } }),
+      ),
+      { "1000": 0.9 },
+    );
+    // A typed price still gets its freight: 0.9 + 0.04567 = 0.94567 → 0.946.
+    expect(breaks.map((b) => b.deliveredUnitPrice)).toEqual([0.946, null]);
   });
 
   it("preserves exact minimum order total when custom minApplied is set without an override", () => {

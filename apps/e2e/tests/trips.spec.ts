@@ -1,0 +1,133 @@
+import { expect, test } from "@playwright/test";
+import { STAFF_STATE } from "./auth.ts";
+import { rpc, testCode } from "./print-helpers.ts";
+import { delivery, testDate } from "./transport-helpers.ts";
+
+test.use({ storageState: STAFF_STATE });
+test.describe.configure({ timeout: 180_000 });
+
+test("plans the day's deliveries into a trip, morning stop first, and sends it out", async ({
+  page,
+  request,
+}) => {
+  const date = testDate();
+  const driverCode = testCode().slice(0, 8);
+  const truckCode = testCode().slice(0, 8);
+  await rpc(request, "saveDriver", { code: driverCode, name: `ZZ Driver ${driverCode}` });
+  await rpc(request, "saveTruck", {
+    code: truckCode,
+    name: `ZZ Truck ${truckCode}`,
+    floorSpots: 2,
+    maxWeightLb: 2000,
+    usualDriverCode: driverCode,
+  });
+  const anyTime = await delivery(request, date, { lat: 49.1, lng: -122.3 });
+  const morning = await delivery(
+    request,
+    date,
+    { lat: 49.2, lng: -122.6 },
+    { deliveryWindow: "am" },
+  );
+  // Trips start from the plant: put it on the map if nobody has yet.
+  const settings = await rpc<{ plantLocation: unknown }>(request, "getTransportSettings", null);
+  if (!settings.plantLocation) {
+    await rpc(request, "updateTransportSettings", {
+      ...settings,
+      plantLocation: { lat: 49.05, lng: -122.38 },
+    });
+  }
+
+  await page.goto(`/trips?date=${date}`);
+  await expect(page.getByRole("heading", { name: "Waiting for a trip (2)" })).toBeVisible();
+  await expect(page.getByRole("link", { name: String(anyTime.despatchNo) })).toBeVisible();
+  await expect(page.getByRole("link", { name: String(morning.despatchNo) })).toBeVisible();
+
+  // Only our truck runs today (other tests' trucks may be about); it takes both pallets in
+  // one trip, the morning stop first.
+  await page.getByRole("button", { name: "Plan the day" }).click();
+  const plan = page.getByRole("dialog", { name: "Plan the day" });
+  for (const box of await plan.getByRole("checkbox").all()) {
+    const name = await box.evaluate((el) => el.closest("label")?.textContent ?? "");
+    if (!name.includes(truckCode)) await box.uncheck();
+  }
+  const ours = plan.getByRole("region", { name: "Planned trip 1" });
+  await expect(ours).toContainText(`ZZ Truck ${truckCode}`);
+  await expect(plan.getByRole("region", { name: "Planned trip 2" })).toHaveCount(0);
+  await expect(ours.getByRole("listitem").first()).toContainText(String(morning.despatchNo));
+  await plan.getByRole("button", { name: "Use this plan" }).click();
+  await expect(plan).toBeHidden();
+  await expect(page.getByRole("heading", { name: /Waiting for a trip/ })).toBeHidden();
+
+  const trip = page.getByRole("article").filter({ hasText: String(morning.despatchNo) });
+  await expect(trip).toContainText(String(anyTime.despatchNo));
+  await expect(trip.getByRole("link", { name: /Google Maps/ }).first()).toHaveAttribute(
+    "href",
+    /^https:\/\/www\.google\.com\/maps\/dir\/\?api=1/,
+  );
+  const stops = trip.getByRole("listitem");
+  await expect(stops.first()).toContainText(String(morning.despatchNo));
+  await expect(stops.first()).toContainText("Morning");
+  await expect(stops.first()).toContainText(/ETA \d\d:\d\d/);
+
+  // Reorder by hand: the other stop first.
+  await trip.getByRole("button", { name: `Move despatch ${anyTime.despatchNo} up` }).click();
+  await expect(stops.first()).toContainText(String(anyTime.despatchNo));
+
+  // It fits a phone.
+  await page.setViewportSize({ width: 375, height: 800 });
+  await expect(trip).toBeVisible();
+  expect(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+    ),
+  ).toBeLessThanOrEqual(0);
+
+  // Out on the road it is locked.
+  await trip.getByRole("button", { name: "Send out" }).click();
+  await expect(trip).toContainText("Out");
+  await expect(
+    trip.getByRole("button", { name: `Move despatch ${anyTime.despatchNo} up` }),
+  ).toHaveCount(0);
+  await trip.getByRole("button", { name: "Mark done" }).click();
+  await expect(trip).toContainText("Done");
+  await rpc(request, "setTruckActive", { code: truckCode, active: false });
+});
+
+test("starts a trip by hand from a waiting despatch, with the truck's usual driver", async ({
+  page,
+  request,
+}) => {
+  const date = testDate();
+  const driverCode = testCode().slice(0, 8);
+  const truckCode = testCode().slice(0, 8);
+  await rpc(request, "saveDriver", { code: driverCode, name: `ZZ Driver ${driverCode}` });
+  await rpc(request, "saveTruck", {
+    code: truckCode,
+    name: `ZZ Truck ${truckCode}`,
+    floorSpots: 1,
+    maxWeightLb: 2000,
+    usualDriverCode: driverCode,
+  });
+  const stop = await delivery(request, date, { lat: 49.1, lng: -122.3 });
+
+  await page.goto(`/trips?date=${date}`);
+  await page.getByRole("button", { name: `Add despatch ${stop.despatchNo} to a trip` }).click();
+  await page.getByRole("menuitem", { name: "New trip" }).click();
+  const dialog = page.getByRole("dialog", { name: "New trip" });
+  await dialog.getByRole("combobox", { name: "Truck", exact: true }).click();
+  await page.getByRole("option", { name: new RegExp(`ZZ Truck ${truckCode}`) }).click();
+  await dialog.getByRole("button", { name: "Save" }).click();
+  await expect(dialog).toBeHidden();
+
+  const trip = page.getByRole("article").filter({ hasText: `ZZ Truck ${truckCode}` });
+  await expect(trip).toContainText(`ZZ Driver ${driverCode}`);
+  await expect(trip).toContainText(String(stop.despatchNo));
+  await expect(trip).toContainText("1 / 1");
+
+  // A sheet pallet takes two floor spots: the truck is over.
+  await trip.getByLabel(`Spots for despatch ${stop.despatchNo}`).fill("2");
+  await trip.getByLabel(`Spots for despatch ${stop.despatchNo}`).blur();
+  await expect(trip).toContainText("2 / 1 · over");
+  await trip.getByRole("button", { name: /^Delete RT-/ }).click();
+  await rpc(request, "setTruckActive", { code: truckCode, active: false });
+});

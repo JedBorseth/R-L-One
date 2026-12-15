@@ -1,4 +1,5 @@
 import {
+  type DowntimeLine,
   JobLeftover,
   JobReceipt,
   JobSheet,
@@ -29,6 +30,10 @@ export const redactWorksOrder = (user: StaffUser, job: WorksOrder): WorksOrder =
         // A leftover's unit cost is not nullable: zero stands for "not shown".
         leftovers: job.leftovers.map((l) => new JobLeftover({ ...l, unitCost: 0 })),
       });
+
+/** Downtime at standard rates is a cost: null without `costs.view`. */
+export const redactDowntimeLine = (user: StaffUser, line: DowntimeLine): DowntimeLine =>
+  user.can("costs.view") ? line : { ...line, downCost: null };
 
 /**
  * The job sheet without the customer's addresses (their names stay: the pallet labels print

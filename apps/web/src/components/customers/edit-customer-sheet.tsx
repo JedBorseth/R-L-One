@@ -10,6 +10,18 @@ import * as Schema from "effect/Schema";
 import { PencilIcon } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { toast } from "sonner";
+import {
+  DeliveryTermsDraftSchema,
+  DeliveryTermsField,
+  draftOf,
+  termsOf,
+} from "@/components/delivery/delivery-terms";
+import {
+  LocationField,
+  LocationText,
+  locationOf,
+  locationText,
+} from "@/components/delivery/location-field";
 import { useAppForm } from "@/components/form";
 import { Button } from "@/components/ui/button";
 import {
@@ -84,6 +96,8 @@ const EditCustomerForm = Schema.Struct({
       }),
     ),
   ),
+  delivery: DeliveryTermsDraftSchema,
+  location: LocationText,
   deliveryInstructions: Schema.String,
   notes: Schema.String,
 });
@@ -168,6 +182,8 @@ function EditCustomerFields({
       cashAccount: customer.cashAccount,
       applyDeliveryCharge: customer.applyDeliveryCharge,
       itemPrefix: customer.itemPrefix ?? "",
+      delivery: draftOf(customer),
+      location: locationText(customer.location),
       deliveryInstructions: customer.deliveryInstructions,
       notes: customer.notes,
     },
@@ -201,6 +217,8 @@ function EditCustomerFields({
         cashAccount: value.cashAccount,
         applyDeliveryCharge: value.applyDeliveryCharge,
         itemPrefix: value.itemPrefix.trim() === "" ? null : value.itemPrefix.trim().toUpperCase(),
+        ...termsOf(value.delivery),
+        location: locationOf(value.location),
         deliveryInstructions: value.deliveryInstructions.trim(),
         notes: value.notes.trim(),
       });
@@ -398,10 +416,23 @@ function EditCustomerFields({
           </form.AppField>
         </Section>
 
-        <Section title="Notes">
-          <form.AppField name="deliveryInstructions">
-            {(f) => <f.TextareaField label="Delivery instructions" rows={2} />}
+        <Section title="Delivery">
+          <form.AppField name="delivery">{() => <DeliveryTermsField />}</form.AppField>
+          <form.AppField name="location">
+            {() => <LocationField label="Account address on the map" />}
           </form.AppField>
+          <form.AppField name="deliveryInstructions">
+            {(f) => (
+              <f.TextareaField
+                label="Delivery instructions"
+                description="Printed on every despatch note."
+                rows={2}
+              />
+            )}
+          </form.AppField>
+        </Section>
+
+        <Section title="Notes">
           <form.AppField name="notes">
             {(f) => <f.TextareaField label="Account notes" rows={3} />}
           </form.AppField>

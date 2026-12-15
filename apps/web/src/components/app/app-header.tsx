@@ -92,18 +92,20 @@ const preloadCommandMenu = () => {
 };
 
 /**
- * ⌘K / Ctrl+K: go to any staff screen, find a record or switch theme. The dialog (and cmdk)
+ * ⌘K / Ctrl+K: go to any staff screen, find a record or run an action. The dialog (and cmdk)
  * is its own chunk: it loads when the browser is idle or the menu first opens, whichever is first.
  */
 export function CommandMenu({
   open,
   onOpenChange,
   user,
+  onSignOut,
 }: {
   readonly open: boolean;
   readonly onOpenChange: (open: boolean) => void;
   /** Only what this user's permissions open is listed. */
   readonly user: SessionUser;
+  readonly onSignOut: () => void;
 }) {
   const [mounted, setMounted] = useState(open);
   if (open && !mounted) setMounted(true);
@@ -123,7 +125,12 @@ export function CommandMenu({
 
   return mounted ? (
     <Suspense fallback={null}>
-      <CommandMenuDialog open={open} onOpenChange={onOpenChange} user={user} />
+      <CommandMenuDialog
+        open={open}
+        onOpenChange={onOpenChange}
+        user={user}
+        onSignOut={onSignOut}
+      />
     </Suspense>
   ) : null;
 }

@@ -13,7 +13,8 @@ export type Role =
   | "shopfloor"
   | "purchasing"
   | "accounts"
-  | "readonly";
+  | "readonly"
+  | "driver";
 
 /** The made-up staff user the tests sign in as. An admin. */
 export const TEST_EMAIL = "zz-e2e@rlpackaging.ca";

@@ -1,0 +1,231 @@
+import { useAtomSet, useAtomValue } from "@effect/atom-react";
+import { type Trip, type TripBoard, tripLabel } from "@rl-one/domain";
+import { createFileRoute } from "@tanstack/react-router";
+import * as Exit from "effect/Exit";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
+import { ChevronLeftIcon, ChevronRightIcon, PlusIcon, RouteIcon, SparklesIcon } from "lucide-react";
+import { useState } from "react";
+import { toast } from "sonner";
+import { EmptyMessage } from "@/components/app/page";
+import { Page, Section } from "@/components/page";
+import { QueryView } from "@/components/query-view";
+import { StopSummary, TripCard } from "@/components/trips/trip-card";
+import { PlanDialog, TripDialog, type TripTarget } from "@/components/trips/trip-dialogs";
+import { Button } from "@/components/ui/button";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+import { Input } from "@/components/ui/input";
+import { useAccess } from "@/lib/access";
+import { describeExit } from "@/lib/errors";
+import { addDays, formatDate, todayIso } from "@/lib/format";
+import { searchParams, string } from "@/lib/search-params";
+import { transportSettingsAtom } from "@/rpc/transport";
+import { setTripStopsMutation, tripBoardAtom, tripsKey } from "@/rpc/trips";
+
+const ISO = /^\d{4}-\d{2}-\d{2}$/;
+const tripsSearch = searchParams({
+  date: (value) => {
+    const s = string(value);
+    return s && ISO.test(s) ? s : undefined;
+  },
+});
+
+export const Route = createFileRoute("/_staff/trips/")({
+  validateSearch: tripsSearch,
+  component: TripsPage,
+});
+
+function TripsPage() {
+  const search = Route.useSearch();
+  const navigate = Route.useNavigate();
+  const date = search.date ?? todayIso();
+  const { canCall } = useAccess();
+  const canEdit = canCall("setTripStops");
+  const [target, setTarget] = useState<TripTarget | null>(null);
+  const [planning, setPlanning] = useState(false);
+  const board = useAtomValue(tripBoardAtom(date));
+  const stops = AsyncResult.match(board, {
+    onInitial: () => [],
+    onFailure: () => [],
+    onSuccess: ({ value }) => [...value.waiting, ...value.trips.flatMap((t) => t.stops)],
+  });
+
+  const goTo = (next: string) =>
+    navigate({ search: (prev) => ({ ...prev, date: next === todayIso() ? undefined : next }) });
+
+  return (
+    <Page
+      title="Trips"
+      description="Our own truck's deliveries, day by day: what goes on each trip, in what order, and whether it fits."
+      actions={
+        canEdit && (
+          <>
+            <Button size="sm" variant="outline" onClick={() => setPlanning(true)}>
+              <SparklesIcon />
+              Plan the day
+            </Button>
+            <Button size="sm" onClick={() => setTarget({ kind: "new", date })}>
+              <PlusIcon />
+              New trip
+            </Button>
+          </>
+        )
+      }
+    >
+      <TripDialog target={target} onOpenChange={(open) => !open && setTarget(null)} />
+      <PlanDialog date={date} open={planning} onOpenChange={setPlanning} stops={stops} />
+      <div className="flex flex-wrap items-center gap-2">
+        <Button
+          variant="outline"
+          size="icon"
+          className="size-9"
+          aria-label="Day before"
+          onClick={() => goTo(addDays(date, -1))}
+        >
+          <ChevronLeftIcon />
+        </Button>
+        <Input
+          type="date"
+          aria-label="Day"
+          className="h-9 w-40"
+          value={date}
+          onChange={(e) => ISO.test(e.currentTarget.value) && goTo(e.currentTarget.value)}
+        />
+        <Button
+          variant="outline"
+          size="icon"
+          className="size-9"
+          aria-label="Day after"
+          onClick={() => goTo(addDays(date, 1))}
+        >
+          <ChevronRightIcon />
+        </Button>
+        {date !== todayIso() && (
+          <Button variant="ghost" size="sm" onClick={() => goTo(todayIso())}>
+            Today
+          </Button>
+        )}
+        <span className="text-muted-foreground text-sm">{formatDate(date)}</span>
+      </div>
+      <QueryView atom={tripBoardAtom(date)}>
+        {(data) => (
+          <BoardView
+            board={data}
+            canEdit={canEdit}
+            onEdit={(trip) => setTarget({ kind: "edit", trip })}
+            onNewWith={(despatchNo) => setTarget({ kind: "new", date, despatchNos: [despatchNo] })}
+          />
+        )}
+      </QueryView>
+    </Page>
+  );
+}
+
+function BoardView({
+  board,
+  canEdit,
+  onEdit,
+  onNewWith,
+}: {
+  readonly board: TripBoard;
+  readonly canEdit: boolean;
+  readonly onEdit: (trip: Trip) => void;
+  readonly onNewWith: (despatchNo: number) => void;
+}) {
+  const settings = AsyncResult.getOrElse(useAtomValue(transportSettingsAtom), () => null);
+  const setStops = useAtomSet(setTripStopsMutation, { mode: "promiseExit" });
+  const planned = board.trips.filter((t) => t.status === "planned");
+
+  const addTo = async (trip: Trip, despatchNo: number) => {
+    const exit = await setStops({
+      payload: {
+        tripNo: trip.tripNo,
+        stops: [...trip.stops.map((s) => ({ despatchNo: s.despatchNo })), { despatchNo }],
+      },
+      reactivityKeys: [tripsKey],
+    });
+    if (Exit.isSuccess(exit)) toast.success(`Despatch ${despatchNo} on ${tripLabel(trip.tripNo)}`);
+    else toast.error(describeExit(exit) ?? "Could not add it");
+  };
+
+  return (
+    <div className="grid gap-4">
+      {board.waiting.length > 0 && (
+        <Section
+          title={`Waiting for a trip (${board.waiting.length})`}
+          description="Despatches of this day going on our own truck."
+        >
+          <ul className="divide-y">
+            {board.waiting.map((stop) => (
+              <li key={stop.despatchNo} className="flex flex-wrap items-center gap-3 py-2">
+                <StopSummary stop={stop} />
+                {canEdit && (
+                  <DropdownMenu>
+                    <DropdownMenuTrigger asChild>
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        aria-label={`Add despatch ${stop.despatchNo} to a trip`}
+                      >
+                        Add to trip
+                      </Button>
+                    </DropdownMenuTrigger>
+                    <DropdownMenuContent align="end">
+                      {planned.map((trip) => (
+                        <DropdownMenuItem
+                          key={trip.tripNo}
+                          onSelect={() => void addTo(trip, stop.despatchNo)}
+                        >
+                          {tripLabel(trip.tripNo)} · {trip.truckName}
+                        </DropdownMenuItem>
+                      ))}
+                      {planned.length > 0 && <DropdownMenuSeparator />}
+                      <DropdownMenuItem onSelect={() => onNewWith(stop.despatchNo)}>
+                        New trip
+                      </DropdownMenuItem>
+                    </DropdownMenuContent>
+                  </DropdownMenu>
+                )}
+              </li>
+            ))}
+          </ul>
+        </Section>
+      )}
+      {board.trips.length === 0 ? (
+        <Section title="Trips">
+          <EmptyMessage
+            icon={RouteIcon}
+            title="No trips this day"
+            description={
+              board.waiting.length > 0
+                ? "Plan the day to build trips from the despatches waiting, or start one by hand."
+                : "Despatches going on our own truck show up here on their despatch date."
+            }
+          />
+        </Section>
+      ) : (
+        <div className="grid gap-4 xl:grid-cols-2">
+          {board.trips.map((trip) => (
+            <TripCard
+              key={trip.tripNo}
+              trip={trip}
+              plant={settings?.plantLocation ?? null}
+              canEdit={canEdit}
+              onEdit={() => onEdit(trip)}
+            />
+          ))}
+        </div>
+      )}
+      {!settings?.plantLocation && (
+        <p className="text-muted-foreground text-sm">
+          Put the plant on the map in Setup &gt; Transport for drive times and Google Maps links.
+        </p>
+      )}
+    </div>
+  );
+}

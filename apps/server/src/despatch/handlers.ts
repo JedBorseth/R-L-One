@@ -27,8 +27,9 @@ const visible = <E, R>(effect: Effect.Effect<DespatchDetail, E, R>) =>
 
 /**
  * Staff without `contacts.view` (the shop floor) see where the goods went by name only: no
- * street, city, post code or phone, and no phone numbers or emails in the delivery
- * instructions. The pallet label needs only the delivery address's name.
+ * street, city, post code or phone, no phone numbers or emails in the delivery instructions
+ * or the call-ahead note, and not where the driver signed. The pallet label needs only the
+ * delivery address's name.
  */
 const withoutContactDetails = (user: StaffUser, d: DespatchDetail): DespatchDetail =>
   seesContacts(user)
@@ -46,6 +47,12 @@ const withoutContactDetails = (user: StaffUser, d: DespatchDetail): DespatchDeta
         },
         invoiceAddress: nameOnly(d.invoiceAddress),
         deliveryInstructions: withoutContacts(d.deliveryInstructions),
+        callAheadNote: withoutContacts(d.callAheadNote),
+        delivery: d.delivery && {
+          ...d.delivery,
+          location: null,
+          note: withoutContacts(d.delivery.note),
+        },
       };
 
 /** Without `contacts.view`, a line names its delivery address but not the city or credit. */
@@ -60,12 +67,19 @@ const visibleLines = <E, R>(effect: Effect.Effect<ReadonlyArray<DespatchableLine
     }));
   });
 
+/** Without `prices.view` no invoice total; without `contacts.view` no number in the call-ahead note. */
 const visibleAll = <E, R>(effect: Effect.Effect<ReadonlyArray<DespatchSummary>, E, R>) =>
   Effect.gen(function* () {
     const despatches = yield* effect;
-    return (yield* CurrentUser).can("prices.view")
-      ? despatches
-      : despatches.map((d) => ({ ...d, invoiceTotal: null }));
+    const user = yield* CurrentUser;
+    const prices = user.can("prices.view");
+    const contacts = seesContacts(user);
+    if (prices && contacts) return despatches;
+    return despatches.map((d) => ({
+      ...d,
+      ...(prices ? {} : { invoiceTotal: null }),
+      ...(contacts ? {} : { callAheadNote: withoutContacts(d.callAheadNote) }),
+    }));
   });
 
 export const DespatchHandlers = DespatchRpcs.toLayer(
@@ -79,6 +93,7 @@ export const DespatchHandlers = DespatchRpcs.toLayer(
       listDespatches: (input) => visibleAll(despatches.list(input)),
       getDespatch: ({ despatchNo }) => visible(despatches.get(despatchNo)),
       setDespatchBlind: ({ despatchNo, blind }) => visible(despatches.setBlind(despatchNo, blind)),
+      setDespatchDelivery: (input) => visible(despatches.setDelivery(input)),
       uploadProofOfDelivery: (input) => proofs.upload(input),
       /**
        * The signed scan shows the consignee's address and signature, which a file can't be

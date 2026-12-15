@@ -25,6 +25,7 @@ export const PERMISSIONS = [
   "stock.adjust",
   "despatch.view",
   "despatch.edit",
+  "deliveries.drive",
   "invoicing.view",
   "invoicing.edit",
   "invoices.issue",
@@ -60,6 +61,7 @@ export const PERMISSION_LABELS: Record<Permission, string> = {
   "stock.adjust": "Adjust stock quantities",
   "despatch.view": "View despatches",
   "despatch.edit": "Despatch and cancel despatches",
+  "deliveries.drive": "Driver mode: their own trips, and recording deliveries",
   "invoicing.view": "View invoices",
   "invoicing.edit": "Create manual invoices and correct pending ones",
   "invoices.issue": "Issue invoices and mark them posted",
@@ -89,6 +91,7 @@ export const ROLES = [
   "purchasing",
   "accounts",
   "readonly",
+  "driver",
 ] as const;
 
 export const Role = Schema.Literals(ROLES);
@@ -187,6 +190,12 @@ export const ROLE_DEFINITIONS: Record<Role, RoleDefinition> = {
     label: "Read-only",
     description: "Can look at every area and change nothing. No prices or costs.",
     permissions: views,
+  },
+  driver: {
+    label: "Driver",
+    description:
+      "Driver mode on a phone: their own trips, the customers' addresses and phone numbers, and recording deliveries. No prices.",
+    permissions: ["deliveries.drive", "contacts.view"],
   },
 };
 

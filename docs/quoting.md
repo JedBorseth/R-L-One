@@ -26,7 +26,7 @@ behaviour rl-erp keeps for quotes saved before a change: RL One has no such quot
 | Laminated, kitted | `legacy/js/templates/laminate.js` | CONTRACT-10 round 19 |
 | Custom (free-form) | `legacy/js/calc.js`, the custom editor in `legacy/js/modules/quotes.js` | CONTRACT.md |
 | Quotes list and editor, approvals, notes | `legacy/js/modules/quotes.js`, `roles.js`, `sales.js` | CONTRACT-5, -8 |
-| Customer's copy (PDF) | `legacy/js/quotepdf.js` | CONTRACT.md, -5 |
+| Customer's copy (PDF) | `legacy/js/quotepdf.js`, the "On the quote PDF" fields in `modules/quotes.js` | CONTRACT.md, -5 |
 | Quoting rates | `legacy/js/modules/quoterates.js` | CONTRACT-2 |
 | Price increases | `legacy/js/modules/increases.js` | CONTRACT-8 |
 
@@ -113,6 +113,27 @@ editor from it) and, if they use corrugated board, a `BoardSpec` priced with
 warning and uses the manual $/MSF override field the form offers, as rl-erp does. A margin is a
 gross-profit % on the inputs (`gpPct`); selling price = cost ÷ (1 − gp).
 
+**Unit prices** are rounded as rl-erp rounds them (`roundUnit` in its `calc.js` and
+`modules/quotes.js`; `roundUnitPrice` in `common.ts`): to 3 decimals under $10 and to the cent
+from $10, so $2.70146 is $2.701 and $12.3456 is $12.35. `priceBreaks` rounds every break's price
+that way and totals it as unit × quantity to the cent, and the customer's copy and "Copy quote
+text" print unit prices the same way (rl-erp's PDF `m4`: 3 decimals under $10, else 2). The
+same rounding applies to:
+
+- a price typed over the engine's (RL One rounds it; rl-erp keeps what was typed, which can
+  print a unit price that does not multiply out to its total);
+- a break raised to a minimum (the custom engine's minimum order charge, the minimum order
+  value): the total is the exact minimum and the unit price minimum ÷ quantity to 4 decimals,
+  as rl-erp's `calc.js` does;
+- price increases on spec breaks and price bands (`PriceIncreaseRepo`) and a requote with the
+  increase;
+- the US$ price on the customer's copy: CAD unit ÷ the US$ selling divisor, printed at 3
+  decimals under $10 (rl-erp rounds `usdUnitPrice` with `roundUnit`).
+
+A converted spec's break price and the order line price take the quote's already-rounded unit
+price (`ConvertQuote.ts` stores it to 4 decimals, which keeps it unchanged). Staff screens show
+costs and engine prices to 4 decimals under $10, as rl-erp's editor does.
+
 `runQuote(id, raw, ctx)` normalizes, prices and describes a quote and never throws: an engine
 error comes back as a warning on an empty result.
 
@@ -190,6 +211,68 @@ increases). The original records "Requoted as …" and shows "Replaced by …"; 
 the family with each version's reason and prices, and the quotes list shows "Version n of m".
 A won or lost quote is requoted the same way instead of being reopened (`setQuoteStatus` still
 accepts `draft` for the API).
+
+- *The increase since a quote* (`Quote.priceIncreaseSince`, rl-erp's `incForQuote`): for a
+  sent, won or lost quote with a customer, every approved customer increase for that customer
+  whose effective date is after the quote date and on or before today, each at that customer's
+  %, compounded in date order. An increase still waiting for its date does not count yet, and an
+  undone one is a draft again and never counts (docs/orderline-departures.md, "Price increases
+  can be undone, and take effect on their date"). `with_increase` raises each price sent by the
+  compound factor and rounds it once as a unit price (2.74 × 1.155 → 3.165), as rl-erp's
+  `raise` does; with no increase since it is refused (`InvalidState`) and the dialog does not
+  offer it.
+- *The banner.* A sent or won quote that such an increase post-dates, and that no requote has
+  replaced, shows "Price increase since this quote: +x% (from date)", what a reorder would cost
+  now at the quantity won (else the largest break), and **Requote with the increase**, which
+  opens the requote dialog with reason "Price increase" and the increase picked. The quote
+  itself is unchanged.
+- *The history* (Records → Versions; rl-erp's "Quote history", owner's request in round 26).
+  Each version shows the date it was quoted and the date it was sent, its reason ("First
+  quote" for the first), its prices and its status. The version the customer approved (won) is
+  tinted green and tagged "Approved by customer" with the date it was won
+  (`QuoteVersion.wonAt`, `quotes.decided_at`) and, when it was won with a sales order, the
+  quantity ordered (`wonQuantity`, the order's first line); the version being viewed is
+  outlined. Version and send prices reach only staff with `prices.view`.
+
+**The customer's copy** (rl-erp's quote PDF, `legacy/js/quotepdf.js`, which copies the plant's
+paper quote form; its fields are set in `modules/quotes.js` "On the quote PDF"). The print page
+(`/quotes/<no>/print`, or several quotes at `/quotes/print`) is RL One's own layout on letter
+paper, carrying the same information as rl-erp's form:
+
+- **Bill to** (the account address, with "Attn:"), **Ship to** (the delivery address picked on
+  the quote, else the customer's default delivery address, else the account address) and an
+  **account block**: date, quote number, account number (the customer code), phone, email,
+  rep (the customer's rep code's name) and valid until.
+- **Per item**: Our ref (our item number) and Your ref (the customer's part number), or the
+  quote number when neither is set; the product (title, `describe()` lines, the notes for the
+  customer); Join; Printed (PLAIN when blank); one row per break with quantity, unit price,
+  the delivered price when chosen, the US$ price when ticked, the unit (each or per M) and the
+  total; one-time charges as "lot" rows. Per M prints the unit price × 1,000.
+- **Choices made for the copy**: which breaks print (`hiddenQuantities`, keyed by quantity like
+  manual prices), "Show delivered price" (offered when the quote prices freight), a note to the
+  customer (top of the copy), attention (blank prints the quote's contact), special
+  instructions, and the name on the **Approved by** line (blank leaves a line to sign).
+
+They are stored on the quote (`Quote.copy`, `QuoteCopy`; `quotes.our_ref`, `your_ref`,
+`join_type`, `printed`, `price_unit`, `ship_to_address_id`, `copy_*`), edited in the editor's
+"Customer's copy" panel and saved with `saveQuote` (`copy`, a patch). Once sent they are kept as
+sent like the rest of the quote; a requote carries them, and a copy for another customer drops
+the ship-to and attention. When several quotes print together, the note, attention, special
+instructions, signer and ship-to come from the first quote that sets each.
+
+The **delivered price** is rl-erp's `unitPriceFreight`: the quoted unit price plus freight per
+piece (`values.freightPc`, the box engine's truck freight), rounded as a unit price, computed
+by `priceBreaks` and stored per break (`quote_breaks.delivered_unit_price`,
+`QuoteBreak.deliveredUnitPrice`). Like every price, it reaches only staff with `prices.view`.
+The ship-to address, attention, and the customer's addresses, phone and email are contact
+details: the server blanks the quote's ship-to and attention (and phone numbers and emails in
+the note and special instructions) for staff without `contacts.view`, and the copy and the
+editor leave them out for them (docs/auth.md).
+
+Where RL One differs from rl-erp's form, on purpose: these choices live on the quote rather
+than in a separate saved PDF record (so a reprint matches what was sent); the US$ column is a
+tick on the print page, as before; each break also prints its total; the signer is per quote
+rather than one letterhead setting; and the terms come from the quoting settings.
 
 **CRM** (go-live questionnaire S4; docs/orderline-departures.md, "Quote follow-ups, win
 chance and potential value").
@@ -364,7 +447,7 @@ can be undone, and take effect on their date").
   price ≥ cost, total = unit × qty, unit price never rising with quantity, a valid spec);
   `QUOTE_FUZZ_N=1000` runs a large batch. A failure prints the inputs that broke it. Server tests:
   `apps/server/test/quoting-*.test.ts` (need the database). Browser tests:
-  `apps/e2e/tests/{quotes,quotes-workflow,item-numbers,quote-stock-sheets,board-prices,quoting-rates,price-increases}.spec.ts`;
+  `apps/e2e/tests/{quotes,quotes-workflow,quote-history,quote-customer-copy,item-numbers,quote-stock-sheets,board-prices,quoting-rates,price-increases}.spec.ts`;
   the approval and rates specs change the shared quoting settings and put them back afterwards.
 - Changing an engine's maths: compare with rl-erp first. Run its legacy JS in Node (a `vm`
   context with a stub `window`, `ERP.ui` and `ERP.store`) on a handful of inputs, outside the

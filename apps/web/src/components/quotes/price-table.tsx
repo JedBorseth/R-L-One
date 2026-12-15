@@ -21,9 +21,24 @@ const money4Format = new Intl.NumberFormat("en-CA", {
   maximumFractionDigits: 4,
 });
 
-/** A unit price: 3-4 decimals under $10, else cents. */
+const money3Format = new Intl.NumberFormat("en-CA", {
+  style: "currency",
+  currency: "CAD",
+  currencyDisplay: "narrowSymbol",
+  minimumFractionDigits: 3,
+  maximumFractionDigits: 3,
+});
+
+/** A unit price or cost on staff screens: 3-4 decimals under $10, else cents. */
 export const formatUnitPrice = (v: number) =>
   Math.abs(v) < 10 ? money4Format.format(v) : formatMoney(v);
+
+/**
+ * A unit price as the customer gets it (rl-erp's quote PDF): 3 decimals under $10, else
+ * cents.
+ */
+export const formatQuotedUnitPrice = (v: number) =>
+  Math.abs(v) < 10 ? money3Format.format(v) : formatMoney(v);
 
 /** A bottom-table cell as its row's `CellFormat` says. */
 export const formatCell = (v: number | string | null | undefined, fmt: CellFormat): string => {

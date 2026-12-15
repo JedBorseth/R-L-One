@@ -1,9 +1,12 @@
 import type { DespatchLine } from "@rl-one/domain";
+import { deliveryWindowLabel, FREIGHT_TERMS_LABELS } from "@rl-one/domain";
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { CircleSlashIcon, PrinterIcon } from "lucide-react";
+import { CircleSlashIcon, PrinterIcon, TruckIcon } from "lucide-react";
 import { useState } from "react";
 import { type Column, DataTable } from "@/components/data-table";
+import { deliveryMethodText } from "@/components/delivery/delivery-terms";
 import { CancelDespatchDialog } from "@/components/despatch/cancel-despatch-dialog";
+import { DespatchDeliveryDialog } from "@/components/despatch/despatch-delivery-dialog";
 import { ProofOfDeliveryPanel } from "@/components/despatch/proof-of-delivery";
 import { DetailList } from "@/components/detail-list";
 import { CustomerLink, InvoiceLink, OrderLink, PartLink } from "@/components/links";
@@ -55,7 +58,9 @@ function DespatchDetailView({ despatchNo }: { despatchNo: number }) {
   const { can, canCall } = useAccess();
   const prices = can("prices.view");
   const mayCancel = canCall("cancelDespatch");
+  const mayChangeDelivery = canCall("setDespatchDelivery");
   const [cancelling, setCancelling] = useState(false);
+  const [changingDelivery, setChangingDelivery] = useState(false);
   const atom = despatchAtom(despatchNo);
   return (
     <QueryView
@@ -83,6 +88,12 @@ function DespatchDetailView({ despatchNo }: { despatchNo: number }) {
             actions={
               d.status === "confirmed" && (
                 <div className="flex flex-wrap gap-2">
+                  {mayChangeDelivery && (
+                    <Button variant="outline" onClick={() => setChangingDelivery(true)}>
+                      <TruckIcon />
+                      Change delivery
+                    </Button>
+                  )}
                   {mayCancel && (
                     <Button variant="outline" onClick={() => setCancelling(true)}>
                       <CircleSlashIcon />
@@ -102,6 +113,13 @@ function DespatchDetailView({ despatchNo }: { despatchNo: number }) {
               )
             }
           >
+            {mayChangeDelivery && (
+              <DespatchDeliveryDialog
+                despatch={d}
+                open={changingDelivery}
+                onOpenChange={setChangingDelivery}
+              />
+            )}
             {mayCancel && (
               <CancelDespatchDialog despatch={d} open={cancelling} onOpenChange={setCancelling} />
             )}
@@ -115,7 +133,10 @@ function DespatchDetailView({ despatchNo }: { despatchNo: number }) {
                     </span>,
                   ],
                   ["Despatch date", date(d.despatchDate)],
-                  ["Haulier", text(d.haulier)],
+                  ["Delivery", deliveryMethodText(d.deliveryMethod, d.haulier)],
+                  ["Delivery window", deliveryWindowLabel(d.deliveryWindow)],
+                  ["Freight terms", FREIGHT_TERMS_LABELS[d.freightTerms]],
+                  ["Call ahead", d.callAhead ? d.callAheadNote || "Yes" : "No"],
                   [
                     "Deliver to",
                     address

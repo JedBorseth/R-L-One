@@ -299,22 +299,29 @@ export interface PricedBreak {
   readonly total: number;
   readonly marginPct: number;
   readonly labourHours: number;
+  /** Unit price + freight per piece, rounded as a unit price; null with no freight. */
+  readonly deliveredUnitPrice: number | null;
 }
 
 /** Override key for a column: its quantity. */
 export const overrideKey = (col: CalcColumn) => String(round(col.qty, 2));
 
-/** Rounds a break unit price to what the quote prints: 4 dp under $10, else cents. */
-const roundBreakUnit = (v: number) => (Math.abs(v) < 10 ? r4(v) : r2(v));
-
 /**
  * The quote's breaks: each column's price, or the manual price typed for its quantity
  * (overrides follow the quantity, so they survive a recalculation).
  *
- * Unit prices are rounded to what the customer's copy prints (up to 4 dp under $10, cents at
- * $10+) and totals are `r2(unitPrice * qty)` so every printed line multiplies out (matching
- * rl-erp's calc.js and modules/quotes.js). When the custom engine's minimum order charge
- * applies (and there is no override), its exact minimum total is kept.
+ * Unit prices are rounded as rl-erp rounds them (`roundUnit` in its calc.js and
+ * modules/quotes.js): 3 dp under $10, cents from $10, which is also what the customer's copy
+ * prints. A manual price is rounded the same way (rl-erp keeps it as typed; RL One rounds it so
+ * the customer's copy shows the price it bills). Totals are `r2(unitPrice * qty)` so every
+ * printed line multiplies out. When a minimum applies
+ * (the custom engine's minimum order charge, or the minimum order value) and there is no
+ * override, the exact minimum total is kept and the unit price is minimum ÷ quantity to 4 dp,
+ * as rl-erp's calc.js does for its minimum order charge.
+ *
+ * A column that prices freight per piece (`values.freightPc`, the box engine's truck
+ * freight) also gets a delivered price: unit price + freight per piece, rounded as a unit
+ * price (rl-erp's `unitPriceFreight`), whatever price was typed.
  */
 export const priceBreaks = (
   result: CalcResult,
@@ -323,10 +330,11 @@ export const priceBreaks = (
   result.columns.map((col, i) => {
     const o = overrides[overrideKey(col)];
     const hasOverride = o !== undefined && Number.isFinite(o) && o >= 0;
-    const calcUnitPrice = roundBreakUnit(col.pricePerPc);
-    const unitPrice = hasOverride ? roundBreakUnit(o) : calcUnitPrice;
     const minApplied = !hasOverride && col.values.minApplied === 1;
+    const calcUnitPrice = minApplied ? r4(col.pricePerPc) : roundUnitPrice(col.pricePerPc);
+    const unitPrice = hasOverride ? roundUnitPrice(o) : calcUnitPrice;
     const total = minApplied ? r2(col.total) : r2(unitPrice * col.qty);
+    const freightPc = col.values.freightPc;
     return {
       seq: i + 1,
       quantity: col.qty,
@@ -339,6 +347,10 @@ export const priceBreaks = (
         minApplied ? marginOf(total, col.costPerPc * col.qty) : marginOf(unitPrice, col.costPerPc),
       ),
       labourHours: r2(col.labourHrs),
+      deliveredUnitPrice:
+        typeof freightPc === "number" && Number.isFinite(freightPc) && freightPc > 0
+          ? roundUnitPrice(unitPrice + freightPc)
+          : null,
     };
   });
 

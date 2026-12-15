@@ -1,0 +1,31 @@
+import { CurrentUser, DriverRpcs } from "@rl-one/domain";
+import * as Effect from "effect/Effect";
+import * as Layer from "effect/Layer";
+import { DriverService } from "./DriverService.ts";
+import { TransportSetupRepo } from "./TransportSetupRepo.ts";
+import { TripService } from "./TripService.ts";
+import { tripFor, visible } from "./tripHandlers.ts";
+
+export const DriverHandlers = DriverRpcs.toLayer(
+  Effect.gen(function* () {
+    const drivers = yield* DriverService;
+    return {
+      getDriverDay: (input) =>
+        Effect.gen(function* () {
+          const user = yield* CurrentUser;
+          const day = yield* drivers.day(input);
+          return { ...day, trips: day.trips.map((t) => tripFor(user, t)) };
+        }),
+      recordDelivery: (input) => visible(drivers.record(input)),
+      markStopCalled: ({ tripNo, despatchNo, called }) =>
+        visible(drivers.markCalled(tripNo, despatchNo, called)),
+    };
+  }),
+).pipe(
+  Layer.provide(
+    DriverService.layer.pipe(
+      Layer.provideMerge(TripService.layer),
+      Layer.provideMerge(TransportSetupRepo.layer),
+    ),
+  ),
+);

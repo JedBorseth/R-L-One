@@ -32,11 +32,7 @@ import { stylesAtom } from "@/rpc/estimating";
 import { createSpecMutation, specsKey } from "@/rpc/specs";
 import { parseSixteenths } from "./spec-format";
 
-/**
- * "New spec": a pending spec for a customer, from the spec list or the customer's page. It
- * asks for what identifies the box; the spec page takes the rest (board, route, prices).
- * A style brings its standard route.
- */
+/** "New spec" on the spec list or a customer's page, and the dialog it opens. */
 export function NewSpecButton({ customerCode }: { readonly customerCode?: string }) {
   const { canCall } = useAccess();
   const [open, setOpen] = useState(false);
@@ -47,12 +43,31 @@ export function NewSpecButton({ customerCode }: { readonly customerCode?: string
         <PlusIcon />
         New item
       </Button>
-      <Dialog open={open} onOpenChange={setOpen}>
-        <DialogContent className="sm:max-w-lg">
-          {open && <NewSpecForm customerCode={customerCode} onDone={() => setOpen(false)} />}
-        </DialogContent>
-      </Dialog>
+      <NewSpecDialog open={open} onOpenChange={setOpen} customerCode={customerCode} />
     </>
+  );
+}
+
+/**
+ * Creates a pending spec, for `customerCode` or a customer to pick, and opens it. It asks for
+ * what identifies the box; the spec page takes the rest (board, route, prices). A style
+ * brings its standard route.
+ */
+export function NewSpecDialog({
+  open,
+  onOpenChange,
+  customerCode,
+}: {
+  readonly open: boolean;
+  readonly onOpenChange: (open: boolean) => void;
+  readonly customerCode?: string | undefined;
+}) {
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className="sm:max-w-lg">
+        {open && <NewSpecForm customerCode={customerCode} onDone={() => onOpenChange(false)} />}
+      </DialogContent>
+    </Dialog>
   );
 }
 

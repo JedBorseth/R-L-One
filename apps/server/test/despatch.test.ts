@@ -787,6 +787,96 @@ layer(testLayer(Layer.mergeAll(DespatchHandlers, InvoiceHandlers)))("despatch RP
     }),
   );
 
+  it.effect("copies the customer's delivery terms onto a despatch, and changes them there", () =>
+    Effect.gen(function* () {
+      const client = yield* RpcTest.makeClient(DespatchRpcs);
+      const sql = yield* SqlClient.SqlClient;
+      const { customerCode, partId } = yield* customerWithPart();
+      yield* sql`
+        UPDATE customers
+        SET delivery_method = 'carrier', delivery_window = '07:00-11:30',
+            freight_terms = 'collect', call_ahead = true,
+            call_ahead_note = 'Call the ZZ dock 30 min out'
+        WHERE code = ${customerCode}
+      `;
+      const order = yield* salesOrder(customerCode, [
+        { partId, quantity: 100, price: 1 },
+        { partId, quantity: 100, price: 1 },
+      ]);
+      yield* pallet(partId, 200);
+      const copied = yield* client.createDespatch({
+        customerCode,
+        haulier: "ZZ Freight",
+        lines: [{ salesOrderLineId: order.lines[0]!.lineId, quantity: 100 }],
+      });
+      expect(copied).toMatchObject({
+        haulier: "ZZ Freight",
+        deliveryMethod: "carrier",
+        deliveryWindow: "07:00-11:30",
+        freightTerms: "collect",
+        callAhead: true,
+        callAheadNote: "Call the ZZ dock 30 min out",
+      });
+      // The despatch can go another way than the customer's usual one.
+      const own = yield* client.createDespatch({
+        customerCode,
+        deliveryMethod: "own_truck",
+        deliveryWindow: "am",
+        callAhead: false,
+        lines: [{ salesOrderLineId: order.lines[1]!.lineId, quantity: 100 }],
+      });
+      expect(own).toMatchObject({
+        deliveryMethod: "own_truck",
+        deliveryWindow: "am",
+        freightTerms: "collect",
+        callAhead: false,
+      });
+      const ownOnly = yield* client.listDespatches({ customerCode, deliveryMethod: "own_truck" });
+      expect(ownOnly.map((d) => d.despatchNo)).toEqual([own.despatchNo]);
+
+      const changed = yield* client.setDespatchDelivery({
+        despatchNo: copied.despatchNo,
+        deliveryMethod: "pickup",
+        freightTerms: "prepaid",
+        haulier: "  ",
+      });
+      expect(changed).toMatchObject({
+        deliveryMethod: "pickup",
+        freightTerms: "prepaid",
+        haulier: "",
+        deliveryWindow: "07:00-11:30",
+        callAhead: true,
+      });
+      // The shop floor sees that a call is needed, not the number.
+      yield* client.setDespatchDelivery({
+        despatchNo: copied.despatchNo,
+        callAheadNote: "Call 604-555-0199 first",
+      });
+      const floor = yield* client
+        .getDespatch({ despatchNo: copied.despatchNo })
+        .pipe(asRoles(["shopfloor"]));
+      expect(floor.callAheadNote).toBe("Call [contact hidden] first");
+      const [floorRow] = yield* client
+        .listDespatches({ customerCode, deliveryMethod: "pickup" })
+        .pipe(asRoles(["shopfloor"]));
+      expect(floorRow?.callAheadNote).toBe("Call [contact hidden] first");
+      const refused = yield* client
+        .setDespatchDelivery({ despatchNo: copied.despatchNo, deliveryMethod: "carrier" })
+        .pipe(asRoles(["shopfloor"]), Effect.flip);
+      expect(refused).toMatchObject({ _tag: "Forbidden", permission: "despatch.edit" });
+
+      yield* client.cancelDespatch({ despatchNo: own.despatchNo, reason: "ZZ test" });
+      const cancelled = yield* client
+        .setDespatchDelivery({ despatchNo: own.despatchNo, deliveryWindow: "pm" })
+        .pipe(Effect.flip);
+      expect(cancelled._tag).toBe("InvalidState");
+      const missing = yield* client
+        .setDespatchDelivery({ despatchNo: 1, deliveryWindow: "pm" })
+        .pipe(Effect.flip);
+      expect(missing._tag).toBe("NotFound");
+    }),
+  );
+
   it.effect("refuses a blind note that would name the customer", () =>
     Effect.gen(function* () {
       const client = yield* RpcTest.makeClient(DespatchRpcs);

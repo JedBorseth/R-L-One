@@ -1,4 +1,10 @@
-import type { CompanySettings, DespatchDetail } from "@rl-one/domain";
+import {
+  type CompanySettings,
+  DELIVERY_METHOD_LABELS,
+  type DespatchDetail,
+  deliveryWindowLabel,
+  FREIGHT_TERMS_LABELS,
+} from "@rl-one/domain";
 import { companyAddressLines } from "@/components/invoices/invoice-document";
 import {
   AddressBlock,
@@ -278,7 +284,12 @@ function ShippingFacts({
       <FactList
         className="text-[12px]"
         facts={[
-          ["Carrier", d.haulier || "—"],
+          ["Delivery", DELIVERY_METHOD_LABELS[d.deliveryMethod]],
+          ...(d.haulier ? [["Carrier", d.haulier] as const] : []),
+          ["Freight", FREIGHT_TERMS_LABELS[d.freightTerms]],
+          ...(d.deliveryWindow !== "any"
+            ? [["Window", deliveryWindowLabel(d.deliveryWindow)] as const]
+            : []),
           ["Pallets", formatInteger(pallets)],
           ...(d.grossWeight !== null
             ? [["Gross weight", `${formatNumber(d.grossWeight)} lb`] as const]
@@ -301,6 +312,12 @@ function ShippingFacts({
           <p>
             <span className="text-muted-foreground">Delivery: </span>
             {d.deliveryInstructions}
+          </p>
+        )}
+        {d.callAhead && (
+          <p>
+            <span className="text-muted-foreground">Call ahead: </span>
+            {d.callAheadNote || "phone before arriving"}
           </p>
         )}
         {d.narrative && (

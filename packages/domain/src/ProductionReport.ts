@@ -15,6 +15,10 @@ import { AccountCode, IsoDate, ValidationFailed } from "./Common.ts";
  *   hours from the production calendar.
  * - `productionValuation` (Production Valuation, PCKp063): the standard labour and fixed
  *   overhead value of what was made, per machine and job.
+ * - `productionDowntime`, `productionWaste` and `productionOee`: the down hours booked, by
+ *   reason and machine; the scrap booked, by waste reason and machine; and each machine's
+ *   OEE (availability x performance x quality). OrderlineBOX has none of these; they follow
+ *   the reference app rl-erp (docs/orderline-departures.md, "Downtime, waste and OEE").
  *
  * A booking's day is its business date (Vancouver). A correction counts on the day of the
  * booking it corrects, so a report for a past week stays right after a later correction.
@@ -142,6 +146,109 @@ export const ValuationLine = Schema.Struct({
 });
 export type ValuationLine = typeof ValuationLine.Type;
 
+/** Down hours booked on one day by one operator against one operation, for one reason. */
+export const DowntimeLine = Schema.Struct({
+  day: IsoDate,
+  machineCode: Schema.String,
+  machineDescription: Schema.String,
+  /** The downtime reason on the booking; null when none was given. */
+  reasonCode: Schema.NullOr(Schema.String),
+  reasonDescription: Schema.NullOr(Schema.String),
+  operatorCode: Schema.NullOr(Schema.String),
+  operatorName: Schema.NullOr(Schema.String),
+  woNo: Schema.Int,
+  seq: Schema.Int,
+  operationCode: Schema.NullOr(Schema.String),
+  partNo: Schema.String,
+  downHours: Schema.Number,
+  /** Bookings with down time (a booking and its corrections count once). */
+  stops: Schema.Int,
+  /**
+   * The down hours at the machine's standard rates: the operation's crew at the labour rate
+   * plus the fixed overhead rate. Null for staff without `costs.view`.
+   */
+  downCost: Schema.NullOr(Schema.Number),
+});
+export type DowntimeLine = typeof DowntimeLine.Type;
+
+/** Scrap booked on one day by one operator against one operation, for one waste reason. */
+export const WasteLine = Schema.Struct({
+  day: IsoDate,
+  machineCode: Schema.String,
+  machineDescription: Schema.String,
+  /** The waste reason on the booking; null when none was given. */
+  reasonCode: Schema.NullOr(Schema.String),
+  reasonDescription: Schema.NullOr(Schema.String),
+  operatorCode: Schema.NullOr(Schema.String),
+  operatorName: Schema.NullOr(Schema.String),
+  woNo: Schema.Int,
+  seq: Schema.Int,
+  operationCode: Schema.NullOr(Schema.String),
+  partNo: Schema.String,
+  scrapQty: Schema.Number,
+  /** Board area of the scrap: blank size x scrap quantity, square feet. */
+  scrapAreaSqFt: Schema.Number,
+});
+export type WasteLine = typeof WasteLine.Type;
+
+/** What one machine made over the range, good and scrap, for scrap rates. */
+export const MachineOutput = Schema.Struct({
+  machineCode: Schema.String,
+  machineDescription: Schema.String,
+  goodQty: Schema.Number,
+  scrapQty: Schema.Number,
+});
+export type MachineOutput = typeof MachineOutput.Type;
+
+export const ProductionWaste = Schema.Struct({
+  /** Lines with scrap, by day, machine and job. */
+  lines: Schema.Array(WasteLine),
+  /** Every machine with a booking in the range, scrap or not. */
+  machines: Schema.Array(MachineOutput),
+});
+export type ProductionWaste = typeof ProductionWaste.Type;
+
+/**
+ * One machine's OEE over the range, as rl-erp defines it (docs/orderline-departures.md,
+ * "Downtime, waste and OEE"). Work booked by crew has no hours, so it is left out.
+ */
+export const MachineOee = Schema.Struct({
+  machineCode: Schema.String,
+  machineDescription: Schema.String,
+  /** Working hours from `from` to `to` (catch-up days only when the machine ran). */
+  availableHours: Schema.Number,
+  /** Days with setup, run or down hours booked. */
+  daysWorked: Schema.Int,
+  /**
+   * The working calendar's hours on each day worked (the hours booked, on a day the calendar
+   * has closed), and never less than the hours booked.
+   */
+  plannedHours: Schema.Number,
+  setupHours: Schema.Number,
+  runHours: Schema.Number,
+  downHours: Schema.Number,
+  goodQty: Schema.Number,
+  scrapQty: Schema.Number,
+  /** Good plus scrap at each operation's run speed; operations without a speed left out. */
+  standardRunHours: Schema.Number,
+  /** (Planned - down) / planned; null with nothing planned. */
+  availability: Schema.NullOr(Schema.Number),
+  /** Standard run hours / run hours booked on operations with a speed; null without either. */
+  performance: Schema.NullOr(Schema.Number),
+  /** Good / (good + scrap); null with nothing made. */
+  quality: Schema.NullOr(Schema.Number),
+  /** Availability x performance (at most 1) x quality; null when any of them is. */
+  oee: Schema.NullOr(Schema.Number),
+});
+export type MachineOee = typeof MachineOee.Type;
+
+export const ProductionOee = Schema.Struct({
+  machines: Schema.Array(MachineOee),
+  /** The machines' OEE weighted by planned hours; null when no machine has one. */
+  plantOee: Schema.NullOr(Schema.Number),
+});
+export type ProductionOee = typeof ProductionOee.Type;
+
 export class ProductionReportRpcs extends RpcGroup.make(
   Rpc.make("productionReport", {
     payload: ProductionReportInput,
@@ -156,6 +263,21 @@ export class ProductionReportRpcs extends RpcGroup.make(
   Rpc.make("productionValuation", {
     payload: ProductionValuationInput,
     success: Schema.Array(ValuationLine),
+    error: ValidationFailed,
+  }),
+  Rpc.make("productionDowntime", {
+    payload: ProductionReportInput,
+    success: Schema.Array(DowntimeLine),
+    error: ValidationFailed,
+  }),
+  Rpc.make("productionWaste", {
+    payload: ProductionReportInput,
+    success: ProductionWaste,
+    error: ValidationFailed,
+  }),
+  Rpc.make("productionOee", {
+    payload: ProductionReportInput,
+    success: ProductionOee,
     error: ValidationFailed,
   }),
 ).middleware(Authentication) {}

@@ -3,6 +3,7 @@ import {
   LostReasonCount,
   Quote,
   QuoteBreak,
+  QuoteCopy,
   QuoteListSummary,
   QuoteSend,
   QuoteSummary,
@@ -40,6 +41,7 @@ const redactBreak = (b: QuoteBreak, sight: Sight): QuoteBreak =>
     unitPrice: sight.prices ? b.unitPrice : null,
     total: sight.prices ? b.total : null,
     marginPct: sight.margins ? b.marginPct : null,
+    deliveredUnitPrice: sight.prices ? b.deliveredUnitPrice : null,
   });
 
 const isRecord = (v: unknown): v is Record<string, unknown> =>
@@ -84,8 +86,9 @@ export const redactQuoteListSummary = (user: StaffUser, s: QuoteListSummary): Qu
  * only to staff who see the workings (`seesQuoteWorkings`), the results trimmed to their
  * one-time charges without `costs.view`, and manual prices and the prices each send and
  * version went out at only with `prices.view`. Who each send went to (customer emails)
- * needs `contacts.view`, as do phone numbers and emails in its notes. `canApprove` also
- * needs `quotes.approve`.
+ * needs `contacts.view`, as do phone numbers and emails in its notes, and the customer's
+ * copy's ship-to address and attention (and phone numbers and emails in its note and special
+ * instructions). `canApprove` also needs `quotes.approve`.
  */
 export const redactQuote = (user: StaffUser, q: Quote): Quote => {
   const sight = sightOf(user);
@@ -120,6 +123,15 @@ export const redactQuote = (user: StaffUser, q: Quote): Quote => {
     notesDoc: contacts
       ? q.notesDoc
       : q.notesDoc.map((b) => ({ ...b, text: withoutContacts(b.text) })),
+    copy: contacts
+      ? q.copy
+      : new QuoteCopy({
+          ...q.copy,
+          shipToAddressId: null,
+          attention: "",
+          note: withoutContacts(q.copy.note),
+          specialInstructions: withoutContacts(q.copy.specialInstructions),
+        }),
     canApprove,
   });
 };

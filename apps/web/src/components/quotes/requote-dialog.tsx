@@ -22,6 +22,7 @@ import {
 } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 import { describeExit } from "@/lib/errors";
+import { formatDate } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { quoteKeys, requoteQuoteMutation } from "@/rpc/quotes";
 import { defaultRequoteReason } from "./requote-reason";
@@ -34,19 +35,25 @@ export const REQUOTE_REASONS: ReadonlyArray<{ value: RequoteReason; label: strin
   { value: "other", label: "Other" },
 ];
 
+/** "+8.2%": a price increase as rl-erp shows it, to one decimal. */
+export const increasePctText = (pct: number) => `+${Math.round(pct * 10) / 10}%`;
+
 /**
  * Requote: a sent quote stays as it was sent, so a change makes a new version (a new draft
- * with the next number, linked to this one). Priced from the prices sent, or from today's
- * costs.
+ * with the next number, linked to this one). Priced, as in rl-erp, from the prices sent, from
+ * those prices plus the customer's price increases since (when one has taken effect), or from
+ * today's costs. `withIncrease` opens it set up for the increase (the banner's button).
  */
 export function RequoteDialog({
   quote,
   open,
+  withIncrease = false,
   onOpenChange,
   onDone,
 }: {
   readonly quote: Quote;
   readonly open: boolean;
+  readonly withIncrease?: boolean;
   readonly onOpenChange: (open: boolean) => void;
   readonly onDone: (quote: Quote) => void;
 }) {
@@ -60,7 +67,14 @@ export function RequoteDialog({
             customer got it.
           </DialogDescription>
         </DialogHeader>
-        {open && <RequoteForm quote={quote} onCancel={() => onOpenChange(false)} onDone={onDone} />}
+        {open && (
+          <RequoteForm
+            quote={quote}
+            withIncrease={withIncrease && quote.priceIncreaseSince !== null}
+            onCancel={() => onOpenChange(false)}
+            onDone={onDone}
+          />
+        )}
       </DialogContent>
     </Dialog>
   );
@@ -68,16 +82,21 @@ export function RequoteDialog({
 
 function RequoteForm({
   quote,
+  withIncrease,
   onCancel,
   onDone,
 }: {
   readonly quote: Quote;
+  readonly withIncrease: boolean;
   readonly onCancel: () => void;
   readonly onDone: (quote: Quote) => void;
 }) {
   const requote = useAtomSet(requoteQuoteMutation, { mode: "promiseExit" });
-  const [reason, setReason] = useState<RequoteReason>(() => defaultRequoteReason(quote));
-  const [prices, setPrices] = useState<RequotePrices>("today");
+  const increase = quote.priceIncreaseSince;
+  const [reason, setReason] = useState<RequoteReason>(() =>
+    withIncrease ? "price_increase" : defaultRequoteReason(quote),
+  );
+  const [prices, setPrices] = useState<RequotePrices>(withIncrease ? "with_increase" : "as_sent");
   const [detail, setDetail] = useState("");
   const [pending, setPending] = useState(false);
   const reasonId = useId();
@@ -130,16 +149,28 @@ function RequoteForm({
       <fieldset className="m-0 grid gap-2 border-0 p-0">
         <legend className="mb-2 text-sm font-medium">Start from</legend>
         <PriceChoice
-          checked={prices === "today"}
-          onSelect={() => setPrices("today")}
-          title="Today's costs"
-          hint="Reprices with today's board and labour costs (picks up price increases)."
-        />
-        <PriceChoice
           checked={prices === "as_sent"}
           onSelect={() => setPrices("as_sent")}
           title="The prices sent"
           hint="Keeps the prices the customer has, as typed prices, to adjust from."
+        />
+        {increase !== null && (
+          <PriceChoice
+            checked={prices === "with_increase"}
+            onSelect={() => setPrices("with_increase")}
+            title={`The prices sent plus the price increase since (${increasePctText(increase.pct)})`}
+            hint={`Raises each price sent by ${increase.increases
+              .map(
+                (i) => `${i.name} (${increasePctText(i.pct)} from ${formatDate(i.effectiveDate)})`,
+              )
+              .join(", ")}, as typed prices.`}
+          />
+        )}
+        <PriceChoice
+          checked={prices === "today"}
+          onSelect={() => setPrices("today")}
+          title="Today's costs"
+          hint="Reprices with today's board and labour costs and rates."
         />
       </fieldset>
       <div className="grid gap-2">

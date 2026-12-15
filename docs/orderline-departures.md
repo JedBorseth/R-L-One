@@ -678,6 +678,73 @@ original day keeps a past week's figures right after it is put straight. `Produc
 `apps/web/src/routes/_staff/reports/`; migration
 `20261219210000_production_report_indexes.sql`.
 
+## Downtime, waste and OEE
+
+**OrderlineBOX** records down hours and scrap on each booking but reports them only as
+columns of the production reports, with one reason code per booking and no OEE.
+
+**RL One** has three more report screens over the bookings, in the same style (date range,
+machine, grouping, print, CSV), following the reference app rl-erp:
+
+- **Downtime**: down hours by reason and by machine, biggest first, with the bookings behind
+  them. Staff with `costs.view` also see their cost: the hours at the operation's crew times the
+  machine's labour rate, plus its fixed rate.
+- **Waste**: scrap by machine and by waste reason, with each machine's scrap rate (scrap over
+  good plus scrap).
+- **OEE by machine**: availability x performance x quality, weighted by planned hours for the
+  plant, as rl-erp defines each factor, worked out on RL One's data:
+  - Planned hours are the working calendar's hours (not rl-erp's 10-hour shift) on each day
+    the machine had setup, run or down hours booked, so a catch-up Monday counts only when it
+    ran; on a day the calendar has closed, the hours booked; never less than all hours booked.
+  - Availability is (planned - down) / planned.
+  - Performance is good plus scrap at each operation's run speed over the run hours booked.
+    rl-erp has one clocked time per entry and takes an estimated setup off it, and uses the
+    work centre's standard rate; RL One books setup and run apart and keeps a speed on each
+    operation. Operations without a speed are left out. Over 100% counts as 100% in OEE.
+  - Quality is good / (good + scrap). Work booked by crew has no hours and is left out.
+
+A correction counts on the day, and for the reason, of the booking it corrects.
+
+Why: the owner's morning numbers in rl-erp include downtime by reason and efficiency, and
+rl-erp's Efficiency screen has OEE and a downtime pareto; RL One follows rl-erp's decisions.
+As in rl-erp, setup and idle time on a staffed day are not counted against availability or
+performance. `productionDowntime`, `productionWaste`, `productionOee` in
+`packages/domain/src/ProductionReport.ts`; `machineOee` in `ProductionReportRepo`.
+
+## Morning numbers on the dashboard
+
+**OrderlineBOX** has no home screen of figures.
+
+**RL One**'s dashboard shows the owner's morning numbers under the work queues, as rl-erp's
+home screen does, each linking to the list or report behind it:
+
+- **On-time shipping**, this week and this month: deliveries whose latest despatch fell in the
+  period, on or before their due date. A delivery is an order line, or an instalment of a line
+  called off in instalments (rl-erp counts jobs against the job's due date; RL One's due dates
+  are on the order line and its call-offs). Cancelled despatch notes are left out.
+- **Downtime this week** (Monday to today, the catch-up Monday included), with the reason and
+  the machine with the most down hours, from the Downtime report.
+- **Quotes won** this week and this month: quotes marked won (the customer accepted) on those
+  days, valued at each quote's largest break as the quote pipeline values it (rl-erp takes the
+  first break).
+- **Efficiency**, last seven days: standard hours over hours booked on the job steps finished
+  in that time (a step counts on the day of its last booking). A step's standard is its setup
+  plus its planned quantity at its run speed, where rl-erp uses the step's estimated hours.
+- **Revenue per labour hour**, month to date: issued and posted invoices less credit notes, over
+  the setup, run and down hours booked, against a target an admin sets on Setup > Company
+  (none until set; rl-erp defaults it). Booked hours stand in for rl-erp's clocked labour
+  time, so a crew's hours count once.
+
+Everyone who sees production gets downtime and efficiency (operators included, as in rl-erp);
+on-time shipping needs `despatch.view`; quotes won, revenue per labour hour and its target need
+`prices.view`, so the shop floor, production, purchasing and read-only roles never get them.
+
+Why: the owner named these morning numbers in rl-erp (sales, on-time %, downtime, approved
+quotes, efficiency, and a revenue-per-labour-hour target); RL One follows rl-erp's decisions.
+Sales were already on the dashboard. `morningNumbers` (`packages/domain/src/Summary.ts`),
+`MorningNumbersRepo`, `components/dashboard/morning-numbers.tsx`; migration
+`20261229010300_revenue_target.sql`.
+
 ## Job board is proposed, then confirmed
 
 **OrderlineBOX** raises job board with the sales order: the Create Order screen's board section
@@ -1308,9 +1375,9 @@ with it. Spec Pricing Access (`PCKs026`) is a separate per-user setting, and som
 
 **RL One** has a fixed list of permissions (each area's view and edit, plus actions such as
 seeing prices, seeing costs, approving quotes, booking production, adjusting stock, issuing
-invoices and managing users) and nine fixed roles built from them: Admin, Manager,
-Sales/CSR, Estimating, Production/Planning, Shop floor, Purchasing/Stores, Accounts and
-Read-only. Admins give roles on Setup > Users and roles; a user can hold several and their
+invoices and managing users) and ten fixed roles built from them: Admin, Manager,
+Sales/CSR, Estimating, Production/Planning, Shop floor, Purchasing/Stores, Accounts,
+Read-only and Driver (driver mode only, added with transport). Admins give roles on Setup > Users and roles; a user can hold several and their
 permissions add up. Every RPC names the permission it needs, and the server refuses the call
 without it, so locking a menu entry is never the only protection. Prices and costs are
 blanked on the server for users without permission to see them, which replaces Spec Pricing
@@ -1574,6 +1641,43 @@ invoice. Order charges are billed with an order's lines that are invoiced.
 Why: the order type exists to make goods that are not billed through the order
 (docs/quote-to-invoice-gaps.md 6.6). Check this against OrderlineBOX's live behaviour when a
 works-only order is next despatched there. `DespatchService.raiseInvoice`.
+
+## Transport follows the reference app, not OrderlineBOX's zones
+
+**OrderlineBOX** has a transport module (drivers, vehicles, zones, post codes, delivery and
+collection trips) that RL Packaging has switched off. A despatch records its haulier as free
+text, and an account has a delivery code, a zone and delivery restrictions but no delivery
+method, window, freight terms or call-ahead.
+
+**RL One** builds transport the way the reference app rl-erp, written with the owner, does
+([transport.md](transport.md)). Each customer has delivery terms: how its goods go (our truck,
+a carrier, or customer pickup), a delivery window (any time, morning, afternoon or set times),
+freight terms (prepaid, collect, third party) and whether to call ahead, with a note. A new
+despatch copies them, and they can be changed on the despatch; the despatch note prints them.
+The haulier stays as the carrier's name. Zones, post codes and collection trips are not built.
+
+Trips are also rl-erp's. A trip's stops are despatches going on our own truck, made when the
+goods are loaded, not order lines planned before they ship; a trip does not raise its own
+despatches. A trip is planned, out or done, where OrderlineBOX steps through planning,
+picking, loading, ready, en route, drops made, drops confirmed and complete. The load is
+checked against the truck's floor spots (a pallet takes one unless set by hand) and maximum
+weight, and Plan the day packs the day into the fewest trips, morning deliveries first, each
+in driving order. Distances are straight lines times a road factor; RL One calls no map
+service, and links to Google Maps for directions.
+
+Deliveries are confirmed by the driver at the door, on their phone, where OrderlineBOX's
+office confirms drops after the trip. Driver mode records who received the goods, whether any
+were short, damaged or refused, a signature, a photo and where it was signed, and the signed
+receipt becomes the despatch's proof of delivery. It works without signal and sends later.
+
+Why: the owner decided on 2026-12-15 to build transport, and wants RL One to follow the
+decisions made in rl-erp: most deliveries go on RL's own truck, some customers need a call
+before the truck arrives, and trips are planned by truck spots and weight rather than by zone.
+Despatches made before this read their method from the haulier text ("pickup" means pickup,
+another name a carrier, none our truck). Migrations `20261229010100_delivery_terms.sql` and `20261229010330_driver_mode.sql`. The
+owner has yet to say whether trips should be planned from order lines before the despatch is
+made ([transport.md](transport.md), "Decisions still open"); until then the shipper makes the
+day's despatches, then builds the trips.
 
 ## Looked at and kept
 

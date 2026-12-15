@@ -16,7 +16,9 @@ const decodeSettings = Schema.decodeUnknownEffect(Schema.Array(CompanySettings))
 const SELECT = `
   SELECT name, address_lines AS "addressLines", city, region, postcode, country, phone, email,
          tax_registrations AS "taxRegistrations",
-         payment_instructions AS "paymentInstructions", updated_at AS "updatedAt"
+         payment_instructions AS "paymentInstructions",
+         revenue_per_labour_hour_target::float8 AS "revenuePerLabourHourTarget",
+         updated_at AS "updatedAt"
   FROM company_settings WHERE id`;
 
 /** RL Packaging's own details for printed documents: one row (migration 20261221000000). */
@@ -62,13 +64,14 @@ export class CompanyRepo extends Context.Service<
         yield* sql`
           INSERT INTO company_settings (id, name, address_lines, city, region, postcode, country,
                                         phone, email, tax_registrations, payment_instructions,
-                                        updated_at, updated_by)
+                                        revenue_per_labour_hour_target, updated_at, updated_by)
           VALUES (true, ${name},
                   ${input.addressLines.map((l) => l.trim()).filter((l) => l !== "")},
                   ${input.city.trim()}, ${input.region.trim()}, ${input.postcode.trim()},
                   ${input.country.trim()}, ${input.phone.trim()}, ${input.email.trim()},
                   ${JSON.stringify(registrations)}::jsonb,
-                  ${input.paymentInstructions?.trim() ?? ""}, now(), ${updatedBy})
+                  ${input.paymentInstructions?.trim() ?? ""},
+                  ${input.revenuePerLabourHourTarget ?? null}, now(), ${updatedBy})
           ON CONFLICT (id) DO UPDATE SET
             name = excluded.name, address_lines = excluded.address_lines, city = excluded.city,
             region = excluded.region, postcode = excluded.postcode, country = excluded.country,
@@ -77,6 +80,10 @@ export class CompanyRepo extends Context.Service<
             payment_instructions = CASE WHEN ${input.paymentInstructions === undefined}
                                         THEN company_settings.payment_instructions
                                         ELSE excluded.payment_instructions END,
+            revenue_per_labour_hour_target =
+              CASE WHEN ${input.revenuePerLabourHourTarget === undefined}
+                   THEN company_settings.revenue_per_labour_hour_target
+                   ELSE excluded.revenue_per_labour_hour_target END,
             updated_at = excluded.updated_at,
             updated_by = excluded.updated_by
         `.pipe(Effect.orDie);

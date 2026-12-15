@@ -66,8 +66,10 @@ import {
 import { ApprovalBar } from "./approval-bar";
 import { ColumnsEditor } from "./columns-editor";
 import { ConvertQuoteDialog } from "./convert-dialog";
+import { CustomerCopyFields } from "./copy-fields";
 import { ApprovalBadge, isExpired, QuoteStatusBadge } from "./editor/badges";
 import { changesOf, changesPricing, draftOf, type QuoteDraft } from "./editor/draft";
+import { IncreaseBanner } from "./editor/increase-banner";
 import { LeaveGuard } from "./editor/leave-guard";
 import { PriceStrip } from "./editor/price-strip";
 import {
@@ -283,7 +285,12 @@ export function QuoteEditor({
   /** Saves first when there are changes; null when the save failed. */
   const ensureSaved = async () => (dirtyRef.current || inFlightSaveRef.current ? save() : saved);
 
-  const openDialog = async (which: "lost" | "convert" | "send" | "requote") => {
+  const [requoteWithIncrease, setRequoteWithIncrease] = useState(false);
+  const openDialog = async (
+    which: "lost" | "convert" | "send" | "requote",
+    withIncrease = false,
+  ) => {
+    setRequoteWithIncrease(withIncrease);
     if (await ensureSaved()) setDialog(which);
   };
 
@@ -514,6 +521,22 @@ export function QuoteEditor({
           />
         </QField>
       </Panel>
+
+      <Panel
+        title="Customer's copy"
+        description="What the printed quote carries besides the prices"
+      >
+        <CustomerCopyFields
+          value={draft.copy}
+          onChange={(patch) => edit((d) => ({ ...d, copy: { ...d.copy, ...patch } }))}
+          customerCode={header.customerCode}
+          quantities={run.result.columns.map((c) => c.qty).filter((q) => q > 0)}
+          hasFreight={run.result.columns.some(
+            (c) => typeof c.values.freightPc === "number" && c.values.freightPc > 0,
+          )}
+          readOnly={readOnly}
+        />
+      </Panel>
     </div>
   );
 
@@ -677,6 +700,11 @@ export function QuoteEditor({
           </span>
         </Banner>
       )}
+      <IncreaseBanner
+        quote={saved}
+        canRequote={access.canCall("requoteQuote")}
+        onRequote={() => void openDialog("requote", true)}
+      />
       {saved.status === "sent" && !replacement && (
         <Banner tone="neutral">
           <LockIcon className="size-4 shrink-0" />
@@ -818,6 +846,7 @@ export function QuoteEditor({
       <RequoteDialog
         quote={saved}
         open={dialog === "requote"}
+        withIncrease={requoteWithIncrease}
         onOpenChange={(o) => setDialog(o ? "requote" : null)}
         onDone={(q) => void onRequoted(q)}
       />

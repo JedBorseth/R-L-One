@@ -369,8 +369,12 @@ export const RequoteReason = Schema.Literals([
 ]);
 export type RequoteReason = typeof RequoteReason.Type;
 
-/** How the new version is priced: the prices sent (as manual prices) or today's costs. */
-export const RequotePrices = Schema.Literals(["as_sent", "today"]);
+/**
+ * How the new version is priced (rl-erp round 26): the prices sent (as manual prices), those
+ * prices raised by the customer's price increases that took effect since the quote date (as
+ * manual prices), or today's costs.
+ */
+export const RequotePrices = Schema.Literals(["as_sent", "with_increase", "today"]);
 export type RequotePrices = typeof RequotePrices.Type;
 
 /** A price as it went to the customer. */
@@ -408,8 +412,37 @@ export class QuoteVersion extends Schema.Class<QuoteVersion>("QuoteVersion")({
   status: Schema.Literals(["draft", "sent", "won", "lost"]),
   /** Why it was requoted ("" for the first quote). */
   reason: Schema.String,
+  /** Its quoted prices; empty for staff without `prices.view`. */
   prices: Schema.Array(SentPrice),
   specNo: Schema.NullOr(ItemNo),
+  /** When the customer approved it (marked won or converted); null unless won. */
+  wonAt: Schema.NullOr(Schema.Date),
+  /** The quantity ordered when it was won with a sales order; null otherwise. */
+  wonQuantity: Schema.NullOr(NonNegative),
+}) {}
+
+/** A customer price increase that took effect after a quote's date. */
+export class QuoteIncreaseApplied extends Schema.Class<QuoteIncreaseApplied>(
+  "QuoteIncreaseApplied",
+)({
+  id: RowId,
+  name: Schema.String,
+  effectiveDate: IsoDate,
+  /** This customer's % on that increase. */
+  pct: Schema.Number,
+}) {}
+
+/**
+ * The customer's price increases since a quote was dated (rl-erp's `incForQuote`): every
+ * approved customer increase for its customer whose effective date is after the quote date
+ * and on or before today, compounded. An undone increase is a draft again and does not count.
+ */
+export class QuotePriceIncrease extends Schema.Class<QuotePriceIncrease>("QuotePriceIncrease")({
+  /** The compound multiplier, e.g. 1.0815 for +5% then +3%. */
+  factor: Schema.Number,
+  /** (factor − 1) × 100. */
+  pct: Schema.Number,
+  increases: Schema.Array(QuoteIncreaseApplied),
 }) {}
 
 /** A send recorded on the quote: who it went to and the prices as sent. */
@@ -454,7 +487,77 @@ export class QuoteBreak extends Schema.Class<QuoteBreak>("QuoteBreak")({
   total: Schema.NullOr(Schema.Number),
   marginPct: Schema.NullOr(Schema.Number),
   labourHours: Schema.Number,
+  /**
+   * The delivered price per piece: the quoted price plus freight per piece, rounded as a unit
+   * price (rl-erp's `unitPriceFreight`). Null when the quote prices no freight, and for staff
+   * without `prices.view`.
+   */
+  deliveredUnitPrice: Schema.NullOr(Schema.Number),
 }) {}
+
+/** How the customer's copy prints a price: each, or per thousand (per M). */
+export const QuotePriceUnit = Schema.Literals(["each", "per_m"]);
+export type QuotePriceUnit = typeof QuotePriceUnit.Type;
+
+/** The joins rl-erp's quote form offers; the field takes any text. */
+export const QUOTE_JOINS = [
+  "Glue",
+  "Stitch",
+  "Tape",
+  "Glue & stitch",
+  "None",
+  "Lock / no join",
+] as const;
+
+/**
+ * What the customer's copy carries besides the prices (rl-erp's quote PDF, a copy of the
+ * plant's paper quote form; docs/quoting.md, "The customer's copy"). Stored on the quote and
+ * kept as sent with it.
+ */
+export class QuoteCopy extends Schema.Class<QuoteCopy>("QuoteCopy")({
+  /** Our ref: our item number. */
+  ourRef: Schema.String,
+  /** Your ref: the customer's part number. */
+  yourRef: Schema.String,
+  /** How the box is joined (Glue, Stitch, ...); free text. */
+  join: Schema.String,
+  /** The print; blank prints PLAIN. */
+  printed: Schema.String,
+  priceUnit: QuotePriceUnit,
+  /**
+   * Ship to: one of the customer's delivery addresses; null = its default delivery address,
+   * else the account address. Null for staff without `contacts.view`.
+   */
+  shipToAddressId: Schema.NullOr(RowId),
+  /** Break quantities left off the copy (they follow the quantity, like manual prices). */
+  hiddenQuantities: Schema.Array(NonNegative),
+  /** Print the delivered price beside the price (when the quote prices freight). */
+  showDelivered: Schema.Boolean,
+  /** A note to the customer, at the top of the copy. */
+  note: Schema.String,
+  /** Attention; blank = the quote's contact. Empty for staff without `contacts.view`. */
+  attention: Schema.String,
+  specialInstructions: Schema.String,
+  /** The name on the "Approved by" line; blank leaves the line to sign. */
+  approvedBy: Schema.String,
+}) {}
+
+/** A change to the customer's copy fields: only the fields given change. */
+export const QuoteCopyPatch = Schema.Struct({
+  ourRef: Schema.optionalKey(Schema.String),
+  yourRef: Schema.optionalKey(Schema.String),
+  join: Schema.optionalKey(Schema.String),
+  printed: Schema.optionalKey(Schema.String),
+  priceUnit: Schema.optionalKey(QuotePriceUnit),
+  shipToAddressId: Schema.optionalKey(Schema.NullOr(RowId)),
+  hiddenQuantities: Schema.optionalKey(Schema.Array(NonNegative)),
+  showDelivered: Schema.optionalKey(Schema.Boolean),
+  note: Schema.optionalKey(Schema.String),
+  attention: Schema.optionalKey(Schema.String),
+  specialInstructions: Schema.optionalKey(Schema.String),
+  approvedBy: Schema.optionalKey(Schema.String),
+});
+export type QuoteCopyPatch = typeof QuoteCopyPatch.Type;
 
 export class QuoteEvent extends Schema.Class<QuoteEvent>("QuoteEvent")({
   id: RowId,
@@ -528,12 +631,19 @@ export class Quote extends Schema.Class<Quote>("Quote")({
   customerNotes: Schema.String,
   internalNotes: Schema.String,
   notesDoc: Schema.Array(QuoteNoteBlock),
+  /** What the customer's copy carries besides the prices. */
+  copy: QuoteCopy,
   events: Schema.Array(QuoteEvent),
   /** The quote this one requotes, and every version of the family (this one included). */
   requoteOf: Schema.NullOr(Schema.String),
   versions: Schema.Array(QuoteVersion),
-  /** Each time it was sent, newest last. */
+  /** Each time it was sent, newest last. Their prices are empty without `prices.view`. */
   sends: Schema.Array(QuoteSend),
+  /**
+   * The customer's price increases since the quote date, for a sent, won or lost quote with a
+   * customer; null for a draft and when none has taken effect.
+   */
+  priceIncreaseSince: Schema.NullOr(QuotePriceIncrease),
   /** The open follow-up task raised when it was sent, if any. */
   followUp: Schema.NullOr(QuoteFollowUp),
   /** Who may decide its approval now (empty when nobody needs to). */
@@ -618,6 +728,8 @@ export const SaveQuoteInput = Schema.Struct({
   customerNotes: Schema.optionalKey(Schema.String),
   internalNotes: Schema.optionalKey(Schema.String),
   notesDoc: Schema.optionalKey(Schema.Array(QuoteNoteBlock)),
+  /** The customer's copy fields to change (kept as sent once the quote is sent). */
+  copy: Schema.optionalKey(QuoteCopyPatch),
 });
 export type SaveQuoteInput = typeof SaveQuoteInput.Type;
 

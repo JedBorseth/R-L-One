@@ -18,6 +18,8 @@ import {
   UnknownReference,
   ValidationFailed,
 } from "./Common.ts";
+import { DeliveryTerms, DeliveryTermsInput } from "./Delivery.ts";
+import { GeoPoint } from "./Geo.ts";
 import { ItemNo, ItemPrefix, ItemPrefixTaken } from "./ItemNumber.ts";
 import { crmTaskStatuses } from "./literals.ts";
 
@@ -144,6 +146,10 @@ export class Customer extends Schema.Class<Customer>("Customer")({
   currencyCode: Code,
   deliveryInstructions: Schema.String,
   deliveryRestrictions: DeliveryRestrictions,
+  /** How its goods usually go, copied onto each despatch (docs/transport.md). */
+  ...DeliveryTerms.fields,
+  /** Where the account's own address is on the map; null until set. */
+  location: Schema.NullOr(GeoPoint),
   creditLimit: Schema.Number,
   creditStatus: CreditStatus,
   taxNumber: Schema.String,
@@ -211,6 +217,8 @@ const CustomerFields = {
   currencyCode: Schema.optionalKey(Code),
   deliveryInstructions: Schema.optionalKey(Schema.String),
   deliveryRestrictions: Schema.optionalKey(DeliveryRestrictions),
+  ...DeliveryTermsInput,
+  location: Schema.optionalKey(Schema.NullOr(GeoPoint)),
   creditLimit: Schema.optionalKey(NonNegative),
   creditStatus: Schema.optionalKey(CreditStatus),
   taxNumber: Schema.optionalKey(Schema.String),
@@ -358,6 +366,8 @@ export class DeliveryAddress extends Schema.Class<DeliveryAddress>("DeliveryAddr
   /** Tax code for goods shipped here; null = the customer's. */
   taxCode: Schema.NullOr(Code),
   active: Schema.Boolean,
+  /** Where it is on the map, for trip planning (docs/transport.md); null until set. */
+  location: Schema.NullOr(GeoPoint),
 }) {}
 
 const DeliveryAddressFields = {
@@ -374,6 +384,7 @@ const DeliveryAddressFields = {
   zoneCode: Schema.optionalKey(Schema.NullOr(Code)),
   /** Overrides the customer's tax code for goods shipped here; `null` clears. */
   taxCode: Schema.optionalKey(Schema.NullOr(Code)),
+  location: Schema.optionalKey(Schema.NullOr(GeoPoint)),
 };
 
 /** Takes the customer's next free number (1, 2, ...). */

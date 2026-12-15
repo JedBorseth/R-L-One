@@ -12,12 +12,12 @@ staff screen), `e2e` (a browser test), `done` (browser-tested with no gaps left)
 | | Programs | Share of in scope |
 | --- | ---: | ---: |
 | In scope (not `wont-build`) | 161 of 192 | |
-| Has an API | 112 | 70% |
-| Has a screen | 111 | 69% |
-| Browser-tested | 108 | 67% |
-| Done | 31 | 19% |
+| Has an API | 117 | 73% |
+| Has a screen | 116 | 72% |
+| Browser-tested | 113 | 70% |
+| Done | 33 | 20% |
 
-Plans: `phase-1` 110, `later` 49, `open` 2, `wont-build` 31.
+Plans: `phase-1` 115, `later` 44, `open` 2, `wont-build` 31.
 
 ## sales
 
@@ -35,7 +35,7 @@ Plans: `phase-1` 110, `later` 49, `open` 2, `wont-build` 31.
 | `PCKm015` | Delivery Addresses | `phase-1` | `e2e` | 5 | Delivery addresses have no Short Name (`shortname`, 12) field. |
 | `PCKm022` | CRM Tasks | `phase-1` | `e2e` | 3 | The task type's Initial Default Task flag (`defaulttask`) is not a typed attribute and drives nothing: no task is raised when a spec is quoted (left for later). |
 | `PCKm029` | Portal Customers | `later` | `e2e` | 4 | Customers have no portal logons: they cannot sign in, see past orders, quotes or invoices, or send order and quote requests (the portal stays later, go-live questionnaire S5). |
-| `PCKe004` | Orders by Customer | `phase-1` | `done` | 8 |  |
+| `PCKe004` | Orders by Customer | `phase-1` | `done` | 9 |  |
 | `PCKe005` | Orders by Date | `phase-1` | `e2e` | 1 | Lines entered in a date range cannot be limited to converted quotes only: listOrderLines has no filter for lines created from a spec quote. |
 | `PCKe010` | Customer Order History By Spec | `phase-1` | `e2e` | 3 | The order history by spec shows the sell value only, with no cost, so sell against cost cannot be compared. |
 | `PCKe008d` | My CRM | `phase-1` | `e2e` | 9 | Completing a task cannot set its spec Live or Dead (actions E/B) or start an order from it (action C); completeCrmTask can only raise a follow-up task.; 'My Unapproved specs' cannot be listed: specs record who created them, but listSpecs cannot filter by it.; A task is assigned by typing a staff email: there is no list of staff users to pick the assignee from. |
@@ -154,8 +154,8 @@ Plans: `phase-1` 110, `later` 49, `open` 2, `wont-build` 31.
 | `PCKm019` | Default Delivery Costs | `later` | `none` | 0 | Despatch charges by delivery code or zone are left for later (docs/api-phase-1.md, Despatch). |
 | `SOPe018` | Despatch History | `phase-1` | `e2e` | 2 | Despatch history can only be listed per note: no line-level list across despatches gives order, customer PO, product, customer reference, due date and despatched quantity per row.; No on-time, early or late (OTIF) result is computed from despatch date against due date, and there is no late-only filter.; History cannot be filtered by box style or to bought-in lines only.; Despatches carry no net or gross weight, so the history cannot be shown by weight instead of value (`valueorweight`). |
 | `SOPe017` | Delivery Requirements | `phase-1` | `e2e` | 2 | Delivery requirements can only be bounded by `dueTo`; `listDespatchableLines` has no due-from date, but the screen filters a from-to range (`fromdue`).; Rows lack the delivery post code, customer reference and pallets required that the screen shows.; There is no order value option (`orderval`): `DespatchableLine` has no price or line value.; Several selected lines cannot be rescheduled to a new due date in one action (`Update` with `RescheduleDate`); `updateOrderLine` changes one line at a time.; No order note can be added from the list, and there is no note flag column (`Note` action).; The 'Despatch Note Not Printed' and 'Despatch Not Confirmed' report types need draft despatch notes (left for later). |
-| `PCKt004` | Despatch Order | `phase-1` | `e2e` | 9 | A despatch dated other than today needs no confirmation (`datechangedok`, 'Changing Date May Affect Invoicing Reports'); any past or future `despatchDate` is taken silently.; The pallet count (`labelqty`) and the pallet groups (pallets x qty, `PCKt001eca`) are not recorded on the despatch; gross and net weight and volume are.; Cash accounts (`callinvoice=Y`) get no immediate invoice issue on despatch: the customer's Cash account flag is stored and shown only (what it changes is go-live question A14).; The option to move the order to the despatch's delivery address is not supported, and the narrative is not pre-filled from the customer. |
-| `PCKt009` | Despatch By Customer | `phase-1` | `e2e` | 6 | `listDespatchableLines` cannot be filtered by delivery address on the server; the despatch screen filters and groups the rows by it.; The number of pallets per row (`nopallets`) is not recorded on despatch lines.; A manually keyed despatch note number (`mandespnote`) cannot be entered, though the functional spec's rebuild note asks for it.; Despatching all of a trip's drops for one customer (`trip`, ValidateTrip) is not supported (left for later). |
+| `PCKt004` | Despatch Order | `phase-1` | `e2e` | 10 | A despatch dated other than today needs no confirmation (`datechangedok`, 'Changing Date May Affect Invoicing Reports'); any past or future `despatchDate` is taken silently.; The pallet count (`labelqty`) and the pallet groups (pallets x qty, `PCKt001eca`) are not recorded on the despatch; gross and net weight and volume are.; Cash accounts (`callinvoice=Y`) get no immediate invoice issue on despatch: the customer's Cash account flag is stored and shown only (what it changes is go-live question A14).; The option to move the order to the despatch's delivery address is not supported, and the narrative is not pre-filled from the customer. |
+| `PCKt009` | Despatch By Customer | `phase-1` | `e2e` | 7 | `listDespatchableLines` cannot be filtered by delivery address on the server; the despatch screen filters and groups the rows by it.; The number of pallets per row (`nopallets`) is not recorded on despatch lines.; A manually keyed despatch note number (`mandespnote`) cannot be entered, though the functional spec's rebuild note asks for it.; Despatching all of a trip's drops for one customer (`trip`, ValidateTrip) is not supported (left for later). |
 | `PCKt027` | Draft Despatch | `later` | `none` | 0 | Draft despatch and its confirmation are left for later (docs/api-phase-1.md, Despatch). |
 | `PCKt028` | Confirm Draft Despatch | `later` | `none` | 0 | Draft despatch and its confirmation are left for later (docs/api-phase-1.md, Despatch). |
 | `PCKt031` | Balance List | `later` | `none` | 0 | The balance list is left for later (docs/api-phase-1.md, Despatch). |
@@ -164,14 +164,14 @@ Plans: `phase-1` 110, `later` 49, `open` 2, `wont-build` 31.
 
 | Program | Menu label | Plan | Level | RPCs | Gaps / why |
 | --- | --- | --- | --- | ---: | --- |
-| `PCKm020` | Delivery Post Codes | `later` | `none` | 0 | Transport (drivers, vehicles, zones, delivery and collection trips) is left for later: the owner wants it, but it is switched off in OrderlineBOX today (docs/api-phase-1.md). |
-| `PCKm025` | Maintain Drivers | `later` | `none` | 0 | Transport (drivers, vehicles, zones, delivery and collection trips) is left for later: the owner wants it, but it is switched off in OrderlineBOX today (docs/api-phase-1.md). |
-| `PCKm026` | Maintain Vehicles | `later` | `none` | 0 | Transport (drivers, vehicles, zones, delivery and collection trips) is left for later: the owner wants it, but it is switched off in OrderlineBOX today (docs/api-phase-1.md). |
+| `PCKm020` | Delivery Post Codes | `later` | `none` | 0 | Left for later: delivery post codes feed zone pricing, which waits on the freight decision (docs/quote-to-invoice-gaps.md, decision 2). The rest of transport is phase 1 (docs/transport.md). |
+| `PCKm025` | Maintain Drivers | `phase-1` | `done` | 3 |  |
+| `PCKm026` | Maintain Vehicles | `phase-1` | `e2e` | 5 | Registration, vehicle type, height, gross weight, tail lift and rear loading are not kept, so a trip is not checked against a delivery address's restrictions (tail lift, short vehicle).; The pallet configuration (length x width x depth) is one number of floor spots; stacking is not counted. |
 | `PCKm027` | Maintain Zones | `phase-1` | `e2e` | 3 | The zone price unit (`priceUnit` attribute) is not checked against the unit codes (ValidateUnit/SERdsunits).; Zone prices are never charged on a despatch or invoice (left for later). |
-| `PCKe014` | Delivery Schedule | `later` | `none` | 0 | Transport (drivers, vehicles, zones, delivery and collection trips) is left for later: the owner wants it, but it is switched off in OrderlineBOX today (docs/api-phase-1.md). |
-| `PCKe016` | Delivery Schedule By Day | `later` | `none` | 0 | Transport (drivers, vehicles, zones, delivery and collection trips) is left for later: the owner wants it, but it is switched off in OrderlineBOX today (docs/api-phase-1.md). |
-| `PCKm028` | Delivery Trips | `later` | `none` | 0 | Transport (drivers, vehicles, zones, delivery and collection trips) is left for later: the owner wants it, but it is switched off in OrderlineBOX today (docs/api-phase-1.md). |
-| `PCKm031` | Collection Trips | `later` | `none` | 0 | Transport (drivers, vehicles, zones, delivery and collection trips) is left for later: the owner wants it, but it is switched off in OrderlineBOX today (docs/api-phase-1.md). |
+| `PCKe014` | Delivery Schedule | `phase-1` | `e2e` | 1 | No schedule of order lines due between dates with planned/unplanned and stock filters, zone, free stock or where the job is; the board shows despatches already made.; No print or export of the schedule. |
+| `PCKe016` | Delivery Schedule By Day | `phase-1` | `e2e` | 1 | No ten-working-day view with a table per day, late and material flags, or stock cover shown. |
+| `PCKm028` | Delivery Trips | `phase-1` | `e2e` | 12 | No pick list or drop list document prints for a trip.; Trips are listed one day at a time; there is no list of trips across days filtered by status, vehicle or driver.; A trip holds despatches already made at loading: order lines can't be planned onto a trip before they ship, and a trip does not raise its own despatches and invoices (despatch by trip). |
+| `PCKm031` | Collection Trips | `later` | `none` | 0 | Left for later: collection trips fetch goods from suppliers, which was not part of the transport the owner asked for on 2026-12-15 (docs/transport.md). |
 
 ## finance
 
@@ -239,7 +239,7 @@ Plans: `phase-1` 110, `later` 49, `open` 2, `wont-build` 31.
 | `PCKp049` | Customer Sales Volume | `wont-build` | `none` | 0 | Not used at RL Packaging: the owner listed the reports anyone uses and this is not one (go-live questionnaire R1, 2026-12-14). |
 | `PCKp068` | Sales Comparison | `wont-build` | `none` | 0 | Not used at RL Packaging: the owner listed the reports anyone uses and this is not one (go-live questionnaire R1, 2026-12-14). |
 | `PCKp051` | Valuation By Rep | `wont-build` | `none` | 0 | Not used at RL Packaging: the owner listed the reports anyone uses and this is not one (go-live questionnaire R1, 2026-12-14). |
-| `WIPp028` | Production Efficiency | `phase-1` | `e2e` | 1 | Down time is not split by downtime or waste reason code: bookings carry one reason code, and the reason codes for downtime and waste (go-live questionnaire P4) were not on main when this report was built. |
+| `WIPp028` | Production Efficiency | `phase-1` | `done` | 4 |  |
 | `PCKp019` | Quote Conversion Analysis | `wont-build` | `none` | 0 | Not used at RL Packaging: the owner listed the reports anyone uses and this is not one (go-live questionnaire R1, 2026-12-14). |
 | `PCKp063` | Production Valuation | `phase-1` | `done` | 1 |  |
 | `PCKp073` | Production Report | `phase-1` | `done` | 1 |  |

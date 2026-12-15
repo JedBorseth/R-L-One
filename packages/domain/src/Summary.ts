@@ -217,11 +217,120 @@ export const InvoiceRegisterSummary = Schema.Struct({
 });
 export type InvoiceRegisterSummary = typeof InvoiceRegisterSummary.Type;
 
+// ---------------------------------------------------------------------------
+// Morning numbers
+
+/**
+ * Deliveries made in a period against their due dates. A delivery is an order line, or one
+ * instalment of a line called off in instalments, counted once in the period of its latest
+ * despatch (cancelled despatch notes left out). It is on time when that despatch was on or
+ * before its due date.
+ */
+export const OnTimeShipping = Schema.Struct({
+  /** First day of the period; it runs to `asOf`. */
+  from: IsoDate,
+  delivered: Schema.Int,
+  onTime: Schema.Int,
+  /** On time / delivered; null when nothing was delivered. */
+  rate: Schema.NullOr(Schema.Number),
+});
+export type OnTimeShipping = typeof OnTimeShipping.Type;
+
+/** Down hours on one reason or machine. */
+export const DowntimeShare = Schema.Struct({
+  /** The reason or machine code; null for down hours booked without a reason. */
+  code: Schema.NullOr(Schema.String),
+  description: Schema.String,
+  hours: Schema.Number,
+});
+export type DowntimeShare = typeof DowntimeShare.Type;
+
+/** Down hours booked from the Monday of `asOf`'s week to `asOf`. */
+export const WeekDowntime = Schema.Struct({
+  from: IsoDate,
+  hours: Schema.Number,
+  stops: Schema.Int,
+  /** The reason with the most down hours; null with none. */
+  topReason: Schema.NullOr(DowntimeShare),
+  /** The machine with the most down hours; null with none. */
+  worstMachine: Schema.NullOr(DowntimeShare),
+});
+export type WeekDowntime = typeof WeekDowntime.Type;
+
+/** Quotes the customer accepted (marked won) in a period, and their value. */
+export const QuotesWon = Schema.Struct({
+  from: IsoDate,
+  count: Schema.Int,
+  /** Each quote's largest quantity break, as the quote pipeline values it. */
+  value: Schema.Number,
+});
+export type QuotesWon = typeof QuotesWon.Type;
+
+/**
+ * Standard hours against hours booked on the job steps finished in the last seven days (a
+ * step counts on the day of its last booking), as rl-erp's Efficiency screen works it out.
+ * A step's standard is its setup plus its planned quantity (the good booked, without one) at
+ * its run speed; its hours are the setup and run hours booked on it. Steps without a
+ * standard or without hours are left out.
+ */
+export const PlantEfficiency = Schema.Struct({
+  from: IsoDate,
+  to: IsoDate,
+  operations: Schema.Int,
+  standardHours: Schema.Number,
+  actualHours: Schema.Number,
+  /** Standard / actual; null without hours. */
+  rate: Schema.NullOr(Schema.Number),
+});
+export type PlantEfficiency = typeof PlantEfficiency.Type;
+
+/**
+ * Invoiced goods (issued and posted invoices less credit notes) from the first of `asOf`'s
+ * month, over the setup, run and down hours booked in that time.
+ */
+export const RevenuePerLabourHour = Schema.Struct({
+  from: IsoDate,
+  revenue: Schema.Number,
+  labourHours: Schema.Number,
+  /** Revenue / labour hours; null without hours. */
+  value: Schema.NullOr(Schema.Number),
+  /** Setup > Company; null until an admin sets one. */
+  target: Schema.NullOr(Schema.Number),
+});
+export type RevenuePerLabourHour = typeof RevenuePerLabourHour.Type;
+
+/**
+ * The owner's morning numbers (rl-erp's home screen): on-time shipping, downtime, quotes
+ * won, plant efficiency and revenue per labour hour against its target. Sections a user may
+ * not see are null: on-time shipping needs `despatch.view`, quotes won and revenue
+ * `prices.view`.
+ */
+export const MorningNumbers = Schema.Struct({
+  onTime: Schema.NullOr(
+    Schema.Struct({
+      /** From the Monday of `asOf`'s week. */
+      week: OnTimeShipping,
+      /** From the first of `asOf`'s month. */
+      month: OnTimeShipping,
+    }),
+  ),
+  downtime: WeekDowntime,
+  quotesWon: Schema.NullOr(Schema.Struct({ week: QuotesWon, month: QuotesWon })),
+  efficiency: PlantEfficiency,
+  revenuePerLabourHour: Schema.NullOr(RevenuePerLabourHour),
+});
+export type MorningNumbers = typeof MorningNumbers.Type;
+
 export class SummaryRpcs extends RpcGroup.make(
   /** The dashboard's daily figures in one call. */
   Rpc.make("dashboardSummary", {
     payload: DashboardSummaryInput,
     success: DashboardSummary,
+  }),
+  /** The owner's morning numbers, for the dashboard. */
+  Rpc.make("morningNumbers", {
+    payload: DashboardSummaryInput,
+    success: MorningNumbers,
   }),
   /** Order intake by month and the state of the open order book. */
   Rpc.make("orderBookSummary", {

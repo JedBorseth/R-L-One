@@ -11,7 +11,7 @@ import * as Schema from "effect/Schema";
 import { ArrowLeftIcon, CircleAlertIcon, SearchXIcon, ShoppingCartIcon } from "lucide-react";
 import type { ReactNode } from "react";
 import { Code, EmptyMessage, Page, Panel, StatusBadge } from "@/components/app/page";
-import { NewCrmTaskDialog } from "@/components/crm/crm-task-dialogs";
+import { NewCrmTaskButton } from "@/components/crm/crm-task-dialogs";
 import { AddContactDialog } from "@/components/customers/add-contact-dialog";
 import {
   AccountTypeBadge,
@@ -39,6 +39,7 @@ import {
   showOnboarding,
 } from "@/components/customers/onboarding";
 import { RepLabel } from "@/components/customers/rep-label";
+import { deliveryTermsText } from "@/components/delivery/delivery-terms";
 import { StatusLinksPanel } from "@/components/status-links/status-links-panel";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -185,7 +186,7 @@ function CustomerView({ customer }: { readonly customer: Customer }) {
     <DeliveryAddressDialog customerCode={code} />
   ) : null;
   const newTask = canCall("createCrmTask") ? (
-    <NewCrmTaskDialog customer={{ code, name: customer.name }} />
+    <NewCrmTaskButton customer={{ code, name: customer.name }} />
   ) : null;
   const count = (r: AsyncResult.AsyncResult<ReadonlyArray<unknown> | null, unknown>) =>
     AsyncResult.isSuccess(r) ? r.value?.length : undefined;
@@ -529,6 +530,10 @@ function DetailsPanel({ customer: c }: { readonly customer: Customer }) {
         )}
         <Fact label="Home or export">{c.homeOrExport === "export" ? "Export" : "Home"}</Fact>
         <Fact label="Cash account">{c.cashAccount ? "Yes" : "No"}</Fact>
+        <Fact label="Delivery">{deliveryTermsText(c)}</Fact>
+        {c.callAhead && (
+          <Fact label="Call ahead">{c.callAheadNote || "Phone before arriving"}</Fact>
+        )}
         <Fact label="Delivery charge">{c.applyDeliveryCharge ? "Applies" : "No"}</Fact>
         <Fact label="Payment terms">{c.paymentTerms}</Fact>
         <Fact label="Credit limit">

@@ -46,13 +46,17 @@ interface CompanyValues {
   email: string;
   taxRegistrations: Array<{ name: string; number: string }>;
   paymentInstructions: string;
+  revenueTarget: string;
 }
 
 const ADDRESS_LINES = 4;
 
 function CompanyForm({ settings }: { readonly settings: CompanySettings }) {
   const save = useAtomSet(updateCompanySettingsMutation, { mode: "promiseExit" });
-  const canEdit = useAccess().canCall("updateCompanySettings");
+  const { can, canCall } = useAccess();
+  const canEdit = canCall("updateCompanySettings");
+  // The target is a money figure; staff without `prices.view` neither see nor send it.
+  const showTarget = can("prices.view");
   const [error, setError] = useState<string | null>(null);
   const form = useAppForm({
     defaultValues: {
@@ -66,6 +70,10 @@ function CompanyForm({ settings }: { readonly settings: CompanySettings }) {
       email: settings.email,
       taxRegistrations: settings.taxRegistrations.map((r) => ({ ...r })),
       paymentInstructions: settings.paymentInstructions,
+      revenueTarget:
+        settings.revenuePerLabourHourTarget === null
+          ? ""
+          : String(settings.revenuePerLabourHourTarget),
     } as CompanyValues,
     onSubmit: async ({ value }) => {
       setError(null);
@@ -80,6 +88,12 @@ function CompanyForm({ settings }: { readonly settings: CompanySettings }) {
         setError("Each tax registration needs a name (such as GST) and a number.");
         return;
       }
+      const targetText = value.revenueTarget.trim().replace(/^\$/, "").replaceAll(",", "");
+      const target = targetText === "" ? null : Number(targetText);
+      if (target !== null && !(Number.isFinite(target) && target >= 1 && target <= 100_000)) {
+        setError("The revenue target is an amount per labour hour, such as 150.");
+        return;
+      }
       const exit = await save({
         payload: {
           name: value.name.trim(),
@@ -92,6 +106,7 @@ function CompanyForm({ settings }: { readonly settings: CompanySettings }) {
           email: value.email,
           taxRegistrations: registrations as CompanySettings["taxRegistrations"],
           paymentInstructions: value.paymentInstructions.trim(),
+          ...(showTarget ? { revenuePerLabourHourTarget: target } : {}),
         },
         reactivityKeys: [companyKey],
       });
@@ -210,6 +225,25 @@ function CompanyForm({ settings }: { readonly settings: CompanySettings }) {
             </form.AppField>
           </div>
         </Section>
+
+        {showTarget && (
+          <Section
+            title="Morning numbers"
+            description="The dashboard compares invoiced goods per labour hour booked, month to date, with this target. Leave it empty for no target."
+          >
+            <div className="max-w-xs">
+              <form.AppField name="revenueTarget">
+                {(f) => (
+                  <f.TextField
+                    label="Revenue per labour hour target ($)"
+                    inputMode="decimal"
+                    autoComplete="off"
+                  />
+                )}
+              </form.AppField>
+            </div>
+          </Section>
+        )}
 
         {error && (
           <p
