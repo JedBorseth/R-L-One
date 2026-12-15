@@ -1,0 +1,99 @@
+import { ROLE_DEFINITIONS, ROLES, type Role } from "@rl-one/domain";
+import {
+  EyeIcon,
+  EyeOffIcon,
+  LinkIcon,
+  LogOutIcon,
+  type LucideIcon,
+  MonitorIcon,
+  MoonIcon,
+  PanelLeftIcon,
+  SunIcon,
+} from "lucide-react";
+import type { ThemePreference } from "@/lib/theme";
+import type { SessionUser } from "@/server/session";
+import type { MenuEntry } from "./command-search";
+
+type AppActionRun =
+  | { readonly do: "theme"; readonly preference: ThemePreference }
+  | { readonly do: "toggle-sidebar" }
+  | { readonly do: "copy-link" }
+  /** `undefined` goes back to the admin's own access. */
+  | { readonly do: "preview"; readonly role: Role | undefined }
+  | { readonly do: "sign-out" };
+
+export interface AppAction extends MenuEntry {
+  readonly icon: LucideIcon;
+  readonly run: AppActionRun;
+  /** Its keyboard shortcut, shown beside it. */
+  readonly shortcut?: string;
+  /** Left out until something is typed: one of many alike. */
+  readonly searchOnly?: true;
+}
+
+/** What the ⌘K menu does to the app itself, rather than to a record. */
+export const appActionsFor = (
+  user: Pick<SessionUser, "roles"> & { readonly previewRole?: Role | undefined },
+): ReadonlyArray<AppAction> => [
+  // First, so an admin who forgot they were previewing finds the way out.
+  ...(user.previewRole
+    ? [
+        {
+          title: "Stop preview",
+          icon: EyeOffIcon,
+          run: { do: "preview", role: undefined },
+          keywords: ["preview as myself", "role"],
+        } as const,
+      ]
+    : []),
+  {
+    title: "Copy link to this page",
+    icon: LinkIcon,
+    run: { do: "copy-link" },
+    keywords: ["url", "share"],
+    aliases: ["copy link"],
+  },
+  {
+    title: "Toggle sidebar",
+    icon: PanelLeftIcon,
+    run: { do: "toggle-sidebar" },
+    keywords: ["hide", "show", "menu"],
+    shortcut: "⌘B",
+  },
+  {
+    title: "Light theme",
+    icon: SunIcon,
+    run: { do: "theme", preference: "light" },
+    aliases: ["light mode"],
+  },
+  {
+    title: "Dark theme",
+    icon: MoonIcon,
+    run: { do: "theme", preference: "dark" },
+    aliases: ["dark mode"],
+  },
+  {
+    title: "System theme",
+    icon: MonitorIcon,
+    run: { do: "theme", preference: "system" },
+    keywords: ["mode", "auto"],
+  },
+  // The server honours a preview only for an admin.
+  ...(user.roles.includes("admin")
+    ? ROLES.filter((role) => role !== user.previewRole).map(
+        (role): AppAction => ({
+          title: `Preview as ${ROLE_DEFINITIONS[role].label}`,
+          icon: EyeIcon,
+          run: { do: "preview", role },
+          keywords: ["role", "permissions"],
+          searchOnly: true,
+        }),
+      )
+    : []),
+  {
+    title: "Sign out",
+    icon: LogOutIcon,
+    run: { do: "sign-out" },
+    aliases: ["log out", "logout", "log off", "logoff", "signout"],
+  },
+];

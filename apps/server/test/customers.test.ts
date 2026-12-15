@@ -159,6 +159,36 @@ layer(testLayer(CustomerHandlers))("customer RPCs", (it) => {
     }),
   );
 
+  it.effect("keeps a customer's delivery terms, defaulting to our own truck", () =>
+    Effect.gen(function* () {
+      const client = yield* RpcTest.makeClient(CustomerRpcs);
+      const code = newCode();
+      const created = yield* client.createCustomer({ code, name: "ZZ Deliveries" });
+      expect(created).toMatchObject({
+        deliveryMethod: "own_truck",
+        deliveryWindow: "any",
+        freightTerms: "prepaid",
+        callAhead: false,
+        callAheadNote: "",
+      });
+      const updated = yield* client.updateCustomer({
+        code,
+        deliveryMethod: "carrier",
+        deliveryWindow: "13:00-16:30",
+        freightTerms: "third_party",
+        callAhead: true,
+        callAheadNote: "Ask for the ZZ dock",
+      });
+      expect(updated).toMatchObject({
+        deliveryMethod: "carrier",
+        deliveryWindow: "13:00-16:30",
+        freightTerms: "third_party",
+        callAhead: true,
+        callAheadNote: "Ask for the ZZ dock",
+      });
+    }),
+  );
+
   it.effect("sets tax code, currency and PO required, on the account and at conversion", () =>
     Effect.gen(function* () {
       const client = yield* RpcTest.makeClient(CustomerRpcs);

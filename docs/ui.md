@@ -15,13 +15,23 @@ under `apps/web/src/routes/_staff/`.
   new sub-page (`/orders/$orderNo/add-lines`) in its `subPageNames` table and a new record
   param in `recordNouns`. A page that knows a better name than its URL once loaded (a part
   number for `/stock/42`) renders `<CrumbLabel label={part.partNo} />`.
-- **⌘K menu** (`command-menu.tsx`, loaded on demand) goes to screens and finds records:
+- **⌘K menu** (`command-menu.tsx`, loaded on demand) goes to screens, finds records and
+  runs actions:
   - Screens always come first: every one that matches is listed above every record, so "produ"
     and Enter opens Production whatever the customers are called. `command-search.ts` matches
     them itself (cmdk's scorer is off, because it matches scattered letters): each typed word
     must start a word of the title or `keywords`. Whole titles and `aliases` ("po")
     come first, then titles starting with the text, then words in the title, then keywords, then `nav.ts` order.
-  - Records come from the `globalSearch` RPC in the server's order, then the theme actions.
+  - Then the "New …" actions (`create-commands.ts`), left out for users who can't call their
+    RPC. They open the same form as the screen's own button, over whatever page is showing;
+    on a customer's page, a new quote, order or spec starts for that customer. "Add",
+    "create" and "raise" mean "new". A new create form gets an entry there and, if it is a
+    dialog, one in `create-dialogs.tsx` (it doesn't compile without one), so write it as a
+    component taking `open` and `onOpenChange`, outside the route file.
+  - Records come from the `globalSearch` RPC in the server's order, then the app's own actions
+    (`app-actions.ts`: copy link, sidebar, theme, preview as a role, sign out). One of those
+    typed in full ("logout") goes above the records instead; a partial match never does, or
+    "sign" and Enter would sign out someone looking for Signature Foods.
     Typing highlights the first row, and results arriving later never move the highlight.
     Results for text that has since changed stay on screen dimmed and can't be opened.
   - A prefix narrows it to one kind ("inv 1042", "customer acme"); one-letter prefixes need a
