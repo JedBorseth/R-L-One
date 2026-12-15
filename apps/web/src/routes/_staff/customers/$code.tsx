@@ -11,7 +11,7 @@ import * as Schema from "effect/Schema";
 import { ArrowLeftIcon, CircleAlertIcon, SearchXIcon, ShoppingCartIcon } from "lucide-react";
 import type { ReactNode } from "react";
 import { Code, EmptyMessage, Page, Panel, StatusBadge } from "@/components/app/page";
-import { NewCrmTaskDialog } from "@/components/crm/crm-task-dialogs";
+import { NewCrmTaskButton } from "@/components/crm/crm-task-dialogs";
 import { AddContactDialog } from "@/components/customers/add-contact-dialog";
 import {
   AccountTypeBadge,
@@ -186,7 +186,7 @@ function CustomerView({ customer }: { readonly customer: Customer }) {
     <DeliveryAddressDialog customerCode={code} />
   ) : null;
   const newTask = canCall("createCrmTask") ? (
-    <NewCrmTaskDialog customer={{ code, name: customer.name }} />
+    <NewCrmTaskButton customer={{ code, name: customer.name }} />
   ) : null;
   const count = (r: AsyncResult.AsyncResult<ReadonlyArray<unknown> | null, unknown>) =>
     AsyncResult.isSuccess(r) ? r.value?.length : undefined;

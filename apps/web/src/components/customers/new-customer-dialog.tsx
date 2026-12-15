@@ -3,7 +3,7 @@ import { CreateCustomerInput, type Customer } from "@rl-one/domain";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Schema from "effect/Schema";
 import { PlusIcon } from "lucide-react";
-import { useRef, useState } from "react";
+import { type ReactNode, useRef, useState } from "react";
 import { toast } from "sonner";
 import { useAppForm } from "@/components/form";
 import { Button } from "@/components/ui/button";
@@ -41,21 +41,44 @@ const NewCustomerForm = Schema.Struct({
 
 const decodeInput = Schema.decodeUnknownSync(CreateCustomerInput);
 
-/** "New customer" in the page header: a dialog that creates the account and opens it. */
-export function NewCustomerDialog({
+/** "New customer" in the page header, and the dialog it opens. */
+export function NewCustomerButton({
   onCreated,
 }: {
   readonly onCreated: (customer: Customer) => void;
 }) {
   const [open, setOpen] = useState(false);
   return (
-    <Dialog open={open} onOpenChange={setOpen}>
-      <DialogTrigger asChild>
+    <NewCustomerDialog
+      open={open}
+      onOpenChange={setOpen}
+      onCreated={onCreated}
+      trigger={
         <Button size="sm" className="h-8">
           <PlusIcon />
           New customer
         </Button>
-      </DialogTrigger>
+      }
+    />
+  );
+}
+
+/** Creates an account or a prospect. */
+export function NewCustomerDialog({
+  open,
+  onOpenChange,
+  onCreated,
+  trigger,
+}: {
+  readonly open: boolean;
+  readonly onOpenChange: (open: boolean) => void;
+  readonly onCreated: (customer: Customer) => void;
+  /** The button that opens it, which takes the focus back when it closes. */
+  readonly trigger?: ReactNode;
+}) {
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      {trigger && <DialogTrigger asChild>{trigger}</DialogTrigger>}
       <DialogContent className="sm:max-w-lg">
         <DialogHeader>
           <DialogTitle>New customer</DialogTitle>
@@ -65,9 +88,9 @@ export function NewCustomerDialog({
         </DialogHeader>
         {open && (
           <NewCustomerFields
-            onCancel={() => setOpen(false)}
+            onCancel={() => onOpenChange(false)}
             onCreated={(customer) => {
-              setOpen(false);
+              onOpenChange(false);
               onCreated(customer);
             }}
           />

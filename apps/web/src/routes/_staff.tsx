@@ -88,7 +88,7 @@ function StaffShell() {
         <AppHeader onSearch={() => setSearchOpen(true)} />
         <div className="flex-1">{allowed ? <Outlet /> : <NoAccess />}</div>
       </SidebarInset>
-      <CommandMenu open={searchOpen} onOpenChange={setSearchOpen} user={user} />
+      <CommandMenu open={searchOpen} onOpenChange={setSearchOpen} user={user} onSignOut={signOut} />
     </SidebarProvider>
   );
 }
