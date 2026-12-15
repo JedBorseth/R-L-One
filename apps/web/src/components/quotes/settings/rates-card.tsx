@@ -8,6 +8,7 @@ import { Panel, StatusBadge } from "@/components/app/page";
 import { RATES_EDITORS } from "@/components/quotes/types";
 import { Button } from "@/components/ui/button";
 import { describeExit } from "@/lib/errors";
+import { useHoldLiveUpdates } from "@/lib/live-updates";
 import { quotingSetupKey, setQuotingRatesMutation } from "@/rpc/quoting-setup";
 
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
@@ -40,6 +41,7 @@ export function RatesCard({
   const Editor = RATES_EDITORS[ratesKey];
   const draftJson = useMemo(() => JSON.stringify(draft), [draft]);
   const dirty = draftJson !== currentJson;
+  useHoldLiveUpdates(dirty);
   const atDefaults = draftJson === defaultsJson;
   // An empty table is what "Reset to defaults" saves: nothing of its own, all placeholders.
   const stored = ctx.savedRates(ratesKey);

@@ -9,6 +9,7 @@ import { SidebarInset, SidebarProvider } from "@/components/ui/sidebar";
 import { Toaster } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { AppRegistryProvider } from "@/lib/atom-registry";
+import { useLiveUpdates } from "@/lib/live-updates";
 import { getCachedSessionUser, setCachedSessionUser } from "@/lib/session-cache";
 import { useSignOut } from "@/lib/use-sign-out";
 import { getSessionUser } from "@/server/session";
@@ -67,6 +68,7 @@ function StaffShell() {
   const [searchOpen, setSearchOpen] = useState(false);
   const pathname = useRouterState({ select: (s) => s.location.pathname });
   useCountScreens(user.id);
+  useLiveUpdates(user.status === "active");
   const required = navItemFor(pathname)?.requires;
   // Driver mode is for drivers, and for despatch staff covering for one.
   const allowed =

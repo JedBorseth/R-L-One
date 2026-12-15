@@ -1886,6 +1886,34 @@ Why: OrderlineBOX's stack-factor formula is not known (docs/functional/01-sales-
 section 4, "stack factor" [?]), and a calculated quantity nobody can check would be worse than
 the one the estimator enters. Migration `20261230050000_spec_packing_and_charge_breaks.sql`.
 
+## Customer locations are RL's stock at the customer
+
+**OrderlineBOX** moves a customer's finished stock between "customer locations" with Transfer
+Customer Location Stock (`PCKt019`) and reports it by location and sales area (`PCKp048`) and by
+warehouse bin (`PCKp078`). At RL multi-location stock was off and the location lookups empty, so
+how OrderlineBOX invoices such stock (on transfer or on use) cannot be read from the docs.
+
+**RL One** keeps one stock system. A customer location is a stock location (Setup, Code tables,
+Locations) with "Customer site of" set to the customer's account: a site of the customer's own
+where RL keeps that customer's finished stock. Transfer Customer Location Stock moves pallets
+between any location and the customer's locations, free pallets first and oldest first; a whole
+pallet moves and keeps its history and job, part of a pallet splits onto a new pallet. Stock at a
+customer location:
+
+- holds only that customer's finished parts (Transfer Spec Stock and Transfer Customer Location
+  Stock refuse anything else);
+- stays RL's stock: it is in physical stock, the stock valuation and the finished-stock
+  valuation, and a transfer changes neither quantity nor value;
+- is left out of despatch: Despatch does not count it as stock to ship and does not pick it
+  automatically, nor does an invoice raised from stock, since it is already at the customer.
+  Staff can still choose such a pallet by hand on a despatch.
+
+Why: the brief for this work asked for customer locations as a kind of location the stock screens
+already understand, not a second stock system. Invoicing is not built: whether RL invoices stock
+when it goes to the customer's site or when the customer uses it is the owner's decision (see
+"Waiting on a decision"). No migration: the customer is a `customerCode` attribute on the
+location code.
+
 ## Waiting on a decision
 
 - **Booking a step that is not loaded.** OrderlineBOX refuses a booking when the job sheet is
@@ -1900,3 +1928,8 @@ the one the estimator enters. Migration `20261230050000_spec_packing_and_charge_
   time of day belongs with the scheduler (left for later).
 - **Province to tax code.** A delivery address can name its tax code; choosing it from the
   region automatically needs the owner's tax table.
+- **Invoicing stock at a customer location.** RL One moves stock to and from a customer's own
+  site and keeps it in RL's stock and valuation until it is despatched. Whether RL invoices it
+  when it is transferred to the site or when the customer reports using it (and then how use is
+  recorded) is for the owner; until then a customer location's stock is invoiced only through a
+  despatch that picks its pallets by hand.
