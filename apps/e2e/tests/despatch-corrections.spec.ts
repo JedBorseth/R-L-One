@@ -229,10 +229,12 @@ test("prints each line's order and PO on a despatch of two orders, the due date 
   await expect(note.getByTestId("shipped-from")).toContainText(company.name);
 });
 
-test("warns before despatching to an account on stop", async ({ page, request }) => {
+test("warns before despatching to an account put on stop after the list loaded", async ({
+  page,
+  request,
+}) => {
   const job = await newJob(request);
   await rpc(request, "bookToStock", { woNo: job.woNo, quantity: 100 });
-  await rpc(request, "updateCustomer", { code: job.code, creditStatus: "on_stop" });
 
   await page.goto("/despatch");
   const search = page.getByPlaceholder("Search lines…");
@@ -240,6 +242,9 @@ test("warns before despatching to an account on stop", async ({ page, request })
   await search.fill(job.code);
   const box = page.getByRole("checkbox", { name: /Select line/ }).first();
   await box.check();
+  // The list does not let an on-stop line be ticked (queues.spec.ts); the dialog reads the
+  // account again when it opens, for one put on stop since the list loaded.
+  await rpc(request, "updateCustomer", { code: job.code, creditStatus: "on_stop" });
   await page.getByRole("button", { name: "Create despatch…" }).click();
   const dialog = page.getByRole("dialog", { name: "Create despatch note" });
   await expect(dialog.getByRole("alert").first()).toContainText("is on stop");
