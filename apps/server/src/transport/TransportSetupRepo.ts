@@ -21,7 +21,12 @@ const decodeSettings = Schema.decodeUnknownEffect(Schema.Array(TransportSettings
 const DRIVER_SELECT = `SELECT code, name, mobile, email, active FROM drivers`;
 const TRUCK_SELECT = `
   SELECT t.code, t.name, t.floor_spots AS "floorSpots", t.max_weight_lb::float8 AS "maxWeightLb",
-         t.usual_driver_code AS "usualDriverCode", d.name AS "usualDriverName", t.notes, t.active
+         t.usual_driver_code AS "usualDriverCode", d.name AS "usualDriverName", t.notes, t.active,
+         t.registration, t.vehicle_type AS "vehicleType", t.height_ft::float8 AS "heightFt",
+         t.gross_weight_lb::float8 AS "grossWeightLb", t.tail_lift AS "tailLift",
+         t.rear_loading AS "rearLoading", t.short_vehicle AS "shortVehicle",
+         t.pallet_length_in AS "palletLengthIn", t.pallet_width_in AS "palletWidthIn",
+         t.pallet_height_in AS "palletHeightIn", t.stack_high AS "stackHigh"
   FROM trucks t LEFT JOIN drivers d ON d.code = t.usual_driver_code`;
 
 /** Drivers, trucks and trip timings (docs/transport.md). */
@@ -104,10 +109,8 @@ export class TransportSetupRepo extends Context.Service<
         if (!found) return yield* new NotFound({ entity: "Driver", key: code });
         if (!active) {
           const usual = yield* sql`
-            SELECT code, name, floor_spots AS "floorSpots", max_weight_lb::float8 AS "maxWeightLb",
-                   usual_driver_code AS "usualDriverCode", NULL AS "usualDriverName", notes, active
-            FROM trucks WHERE usual_driver_code = ${code} AND active
-            ORDER BY code
+            ${sql.literal(TRUCK_SELECT)} WHERE t.usual_driver_code = ${code} AND t.active
+            ORDER BY t.code
           `.pipe(Effect.flatMap(decodeTrucks), Effect.orDie);
           if (usual.length > 0) {
             return yield* new InvalidState({
@@ -157,6 +160,27 @@ export class TransportSetupRepo extends Context.Service<
                          ELSE excluded.notes END,
             updated_at = now()
         `.pipe(Effect.orDie);
+        // The vehicle's details: only those given change.
+        const vehicle = {
+          ...(input.registration === undefined
+            ? {}
+            : { registration: input.registration.trim().toUpperCase() }),
+          ...(input.vehicleType === undefined ? {} : { vehicle_type: input.vehicleType.trim() }),
+          ...(input.heightFt === undefined ? {} : { height_ft: input.heightFt }),
+          ...(input.grossWeightLb === undefined ? {} : { gross_weight_lb: input.grossWeightLb }),
+          ...(input.tailLift === undefined ? {} : { tail_lift: input.tailLift }),
+          ...(input.rearLoading === undefined ? {} : { rear_loading: input.rearLoading }),
+          ...(input.shortVehicle === undefined ? {} : { short_vehicle: input.shortVehicle }),
+          ...(input.palletLengthIn === undefined ? {} : { pallet_length_in: input.palletLengthIn }),
+          ...(input.palletWidthIn === undefined ? {} : { pallet_width_in: input.palletWidthIn }),
+          ...(input.palletHeightIn === undefined ? {} : { pallet_height_in: input.palletHeightIn }),
+          ...(input.stackHigh === undefined ? {} : { stack_high: input.stackHigh }),
+        };
+        if (Object.keys(vehicle).length > 0) {
+          yield* sql`UPDATE trucks SET ${sql.update(vehicle)} WHERE code = ${input.code}`.pipe(
+            Effect.orDie,
+          );
+        }
         return (yield* truck(input.code))!;
       });
 

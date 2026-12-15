@@ -40,8 +40,27 @@ export const Route = createFileRoute("/_staff/setup/transport")({
 const truckColumns: ReadonlyArray<Column<Truck>> = [
   { header: "Code", cell: (t) => <span className="font-mono">{t.code}</span> },
   { header: "Name", cell: (t) => t.name },
-  { header: "Floor spots", cell: (t) => qty(t.floorSpots), numeric: true },
+  { header: "Registration", cell: (t) => text(t.registration || null) },
+  { header: "Type", cell: (t) => text(t.vehicleType || null) },
+  {
+    header: "Pallets",
+    cell: (t) => (t.stackHigh > 1 ? `${t.floorSpots} × ${t.stackHigh}` : qty(t.floorSpots)),
+    numeric: true,
+  },
   { header: "Max weight (lb)", cell: (t) => qty(t.maxWeightLb), numeric: true },
+  {
+    header: "Restrictions met",
+    cell: (t) =>
+      text(
+        [
+          t.tailLift && "Tail lift",
+          t.shortVehicle && "Short vehicle",
+          t.rearLoading && "Rear loading",
+        ]
+          .filter(Boolean)
+          .join(", ") || null,
+      ),
+  },
   { header: "Usual driver", cell: (t) => text(t.usualDriverName) },
   { header: "Status", cell: (t) => <StatusBadge status={t.active ? "live" : "inactive"} /> },
 ];

@@ -2590,7 +2590,7 @@
     "PCKm026": {
       "area": "transport",
       "plan": "phase-1",
-      "notes": "The owner decided on 2026-12-15 to build transport in RL One, following the reference app rl-erp: trucks, trips with ordered stops and driver mode (docs/transport.md). Trucks are kept on Setup > Transport with floor spots, maximum load weight (lb), the usual (default) driver and notes; \"unavailable\" is retiring the truck. The same page holds the trip settings: the plant on the map, when the first trip leaves, average speed, road factor, minutes per stop and to reload (docs/transport.md).",
+      "notes": "The owner decided on 2026-12-15 to build transport in RL One, following the reference app rl-erp: trucks, trips with ordered stops and driver mode (docs/transport.md). Trucks are kept on Setup > Transport with floor spots, maximum load weight (lb), the usual (default) driver and notes; \"unavailable\" is retiring the truck. The same page holds the trip settings: the plant on the map, when the first trip leaves, average speed, road factor, minutes per stop and to reload (docs/transport.md). A truck also keeps its registration, vehicle type, height (ft), maximum gross weight (lb), tail lift, rear loading, whether it is a short vehicle, and its pallet configuration (standard pallet length x width x height and how many high it stacks: it takes floor spots x stack pallets, which the load check and Plan the day use). A trip warns when its truck doesn't meet a stop's or planned line's tail-lift or short-vehicle restriction.",
       "rpcs": [
         "listTrucks",
         "saveTruck",
@@ -2602,12 +2602,10 @@
         "apps/web/src/routes/_staff/setup/transport.tsx"
       ],
       "e2e": [
-        "apps/e2e/tests/transport-setup.spec.ts"
+        "apps/e2e/tests/transport-setup.spec.ts",
+        "apps/e2e/tests/transport-planning.spec.ts"
       ],
-      "gaps": [
-        "Registration, vehicle type, height, gross weight, tail lift and rear loading are not kept, so a trip is not checked against a delivery address's restrictions (tail lift, short vehicle).",
-        "The pallet configuration (length x width x depth) is one number of floor spots; stacking is not counted."
-      ]
+      "gaps": []
     },
     "PCKm027": {
       "area": "transport",
@@ -2632,42 +2630,45 @@
     "PCKe014": {
       "area": "transport",
       "plan": "phase-1",
-      "notes": "The owner decided on 2026-12-15 to build transport in RL One, following the reference app rl-erp: trucks, trips with ordered stops and driver mode (docs/transport.md). The trips board shows a day's own-truck despatches waiting for a trip beside the day's trips, with each stop's town, window, spots and weight.",
+      "notes": "The owner decided on 2026-12-15 to build transport in RL One, following the reference app rl-erp: trucks, trips with ordered stops and driver mode (docs/transport.md). The trips board shows a day's own-truck despatches waiting for a trip beside the day's trips, with each stop's town, window, spots and weight. The delivery schedule (`/trips/schedule`) lists open order lines due between two dates, a row per delivery still owed, with planned/unplanned and stock filters, zone, post code, pallets, the job's and free stock, where the job is (its last machine) and its trip; sorted by due date, customer, zone or trip; a line is planned onto a trip from its row; Print and Download CSV.",
       "rpcs": [
-        "getTripBoard"
+        "getTripBoard",
+        "deliverySchedule",
+        "planOrderLines",
+        "listTrips"
       ],
       "screens": [
-        "apps/web/src/routes/_staff/trips/index.tsx"
+        "apps/web/src/routes/_staff/trips/index.tsx",
+        "apps/web/src/routes/_staff/trips/schedule.tsx"
       ],
       "e2e": [
-        "apps/e2e/tests/trips.spec.ts"
+        "apps/e2e/tests/trips.spec.ts",
+        "apps/e2e/tests/transport-planning.spec.ts"
       ],
-      "gaps": [
-        "No schedule of order lines due between dates with planned/unplanned and stock filters, zone, free stock or where the job is; the board shows despatches already made.",
-        "No print or export of the schedule."
-      ]
+      "gaps": []
     },
     "PCKe016": {
       "area": "transport",
       "plan": "phase-1",
-      "notes": "The owner decided on 2026-12-15 to build transport in RL One, following the reference app rl-erp: trucks, trips with ordered stops and driver mode (docs/transport.md). The trips board shows one day's trips and waiting despatches, stepping a day at a time.",
+      "notes": "The owner decided on 2026-12-15 to build transport in RL One, following the reference app rl-erp: trucks, trips with ordered stops and driver mode (docs/transport.md). The trips board shows one day's trips and waiting despatches, stepping a day at a time. By day (`/trips/by-day`) shows ten of the plant's working days from a date (the plant calendar and working week), a table a day with order, customer, zone and quantity, late and board (material) flags, and lines stock covers shaded; a line due on a shut day shows on the working day before.",
       "rpcs": [
-        "getTripBoard"
+        "getTripBoard",
+        "deliveryScheduleByDay"
       ],
       "screens": [
-        "apps/web/src/routes/_staff/trips/index.tsx"
+        "apps/web/src/routes/_staff/trips/index.tsx",
+        "apps/web/src/routes/_staff/trips/by-day.tsx"
       ],
       "e2e": [
-        "apps/e2e/tests/trips.spec.ts"
+        "apps/e2e/tests/trips.spec.ts",
+        "apps/e2e/tests/transport-planning.spec.ts"
       ],
-      "gaps": [
-        "No ten-working-day view with a table per day, late and material flags, or stock cover shown."
-      ]
+      "gaps": []
     },
     "PCKm028": {
       "area": "transport",
       "plan": "phase-1",
-      "notes": "The owner decided on 2026-12-15 to build transport in RL One, following the reference app rl-erp: trucks, trips with ordered stops and driver mode (docs/transport.md). A trip (RT-101 on) is a truck, a driver, a departure time and ordered stops, each a despatch going on our own truck; the board checks floor spots and weight against the truck (red when over), estimates arrival times and gives Google Maps directions. Plan the day packs the day's despatches into the fewest trips, morning deliveries first, each in driving order (route optimisation without a map service). Statuses are planned, out and done (docs/orderline-departures.md, \"Transport follows the reference app\"). Driver mode (`/driver`) is the driver's phone: their trips for the day with navigate, call and the call-ahead tick, then the receiver's name, all good or short, damaged or refused with a note, a finger signature, a photo and the phone's location. The signed receipt becomes the despatch's proof of delivery, and a delivery made without signal waits on the phone and sends itself later (docs/transport.md, \"Driver mode\").",
+      "notes": "The owner decided on 2026-12-15 to build transport in RL One, following the reference app rl-erp: trucks, trips with ordered stops and driver mode (docs/transport.md). A trip (RT-101 on) is a truck, a driver, a departure time and ordered stops, each a despatch going on our own truck; the board checks floor spots and weight against the truck (red when over), estimates arrival times and gives Google Maps directions. Plan the day packs the day's despatches into the fewest trips, morning deliveries first, each in driving order (route optimisation without a map service). Statuses are planned, out and done (docs/orderline-departures.md, \"Transport follows the reference app\"). Driver mode (`/driver`) is the driver's phone: their trips for the day with navigate, call and the call-ahead tick, then the receiver's name, all good or short, damaged or refused with a note, a finger signature, a photo and the phone's location. The signed receipt becomes the despatch's proof of delivery, and a delivery made without signal waits on the phone and sends itself later (docs/transport.md, \"Driver mode\"). Each trip prints a pick list (in loading order, the last drop first, with the pallets and their locations) and a drop list (stops in driving order with ETAs, addresses, windows and a receipt column). All trips (`/trips/list`) lists trips across days by status (outstanding, planned, out, done), truck and driver. Open order lines can be planned onto a planned trip before they ship (from the delivery schedule); they count in its load, show on its pick list, leave it once despatched in full, and go back to unplanned when the trip is done or deleted.",
       "rpcs": [
         "getTripBoard",
         "getTrip",
@@ -2680,20 +2681,25 @@
         "planTrips",
         "getDriverDay",
         "recordDelivery",
-        "markStopCalled"
+        "markStopCalled",
+        "listTrips",
+        "planOrderLines",
+        "getTripSheet"
       ],
       "screens": [
         "apps/web/src/routes/_staff/trips/index.tsx",
-        "apps/web/src/routes/_staff/driver.tsx"
+        "apps/web/src/routes/_staff/driver.tsx",
+        "apps/web/src/routes/_staff/trips/list.tsx",
+        "apps/web/src/routes/_staff/trips/$tripNo.print.tsx",
+        "apps/web/src/routes/_staff/trips/schedule.tsx"
       ],
       "e2e": [
         "apps/e2e/tests/trips.spec.ts",
-        "apps/e2e/tests/driver-mode.spec.ts"
+        "apps/e2e/tests/driver-mode.spec.ts",
+        "apps/e2e/tests/transport-planning.spec.ts"
       ],
       "gaps": [
-        "No pick list or drop list document prints for a trip.",
-        "Trips are listed one day at a time; there is no list of trips across days filtered by status, vehicle or driver.",
-        "A trip holds despatches already made at loading: order lines can't be planned onto a trip before they ship, and a trip does not raise its own despatches and invoices (despatch by trip)."
+        "A trip does not raise its own despatches and invoices (despatch by trip): RL One makes the despatch when goods are loaded, and whether trips should be built before that is an open owner decision (docs/transport.md, \"When trips are built\")."
       ]
     },
     "PCKe019": {

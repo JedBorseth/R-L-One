@@ -186,7 +186,35 @@ const TruckForm = Schema.Struct({
   ),
   usualDriverCode: Schema.String,
   notes: Schema.String,
+  registration: Schema.String.check(Schema.isMaxLength(20)),
+  vehicleType: Schema.String.check(Schema.isMaxLength(40)),
+  heightFt: optionalBetween(1, 20, "Height in feet, 1 to 20"),
+  grossWeightLb: Schema.UndefinedOr(Schema.Number).check(
+    Schema.makeFilter((n) => (n === undefined || n > 0 ? undefined : "Gross weight in lb")),
+  ),
+  tailLift: Schema.Boolean,
+  rearLoading: Schema.Boolean,
+  shortVehicle: Schema.Boolean,
+  palletLengthIn: optionalBetween(1, 200, "Inches, 1 to 200", true),
+  palletWidthIn: optionalBetween(1, 200, "Inches, 1 to 200", true),
+  palletHeightIn: optionalBetween(1, 200, "Inches, 1 to 200", true),
+  stackHigh: Schema.UndefinedOr(Schema.Number).check(
+    Schema.makeFilter((n) =>
+      n !== undefined && Number.isInteger(n) && n >= 1 && n <= 4 ? undefined : "1 to 4 high",
+    ),
+  ),
 });
+
+/** An optional number between `min` and `max` (whole when `whole`). */
+function optionalBetween(min: number, max: number, message: string, whole = false) {
+  return Schema.UndefinedOr(Schema.Number).check(
+    Schema.makeFilter((n) =>
+      n === undefined || (n >= min && n <= max && (!whole || Number.isInteger(n)))
+        ? undefined
+        : message,
+    ),
+  );
+}
 
 export function TruckDialog({
   target,
@@ -197,7 +225,7 @@ export function TruckDialog({
 }) {
   return (
     <Dialog open={target !== null} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-md">
+      <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-lg">
         <DialogHeader>
           <DialogTitle>
             {target?.kind === "edit" ? `Edit truck ${target.row.code}` : "New truck"}
@@ -231,6 +259,35 @@ function TruckFields({
       maxWeightLb: row?.maxWeightLb as number | undefined,
       usualDriverCode: row?.usualDriverCode ?? NO_DRIVER,
       notes: row?.notes ?? "",
+      registration: row?.registration ?? "",
+      vehicleType: row?.vehicleType ?? "",
+      heightFt: row?.heightFt ?? undefined,
+      grossWeightLb: row?.grossWeightLb ?? undefined,
+      tailLift: row?.tailLift ?? false,
+      rearLoading: row?.rearLoading ?? false,
+      shortVehicle: row?.shortVehicle ?? false,
+      palletLengthIn: row?.palletLengthIn ?? undefined,
+      palletWidthIn: row?.palletWidthIn ?? undefined,
+      palletHeightIn: row?.palletHeightIn ?? undefined,
+      stackHigh: (row?.stackHigh ?? 1) as number | undefined,
+    } as {
+      code: string;
+      name: string;
+      floorSpots: number | undefined;
+      maxWeightLb: number | undefined;
+      usualDriverCode: string;
+      notes: string;
+      registration: string;
+      vehicleType: string;
+      heightFt: number | undefined;
+      grossWeightLb: number | undefined;
+      tailLift: boolean;
+      rearLoading: boolean;
+      shortVehicle: boolean;
+      palletLengthIn: number | undefined;
+      palletWidthIn: number | undefined;
+      palletHeightIn: number | undefined;
+      stackHigh: number | undefined;
     },
     validators: { onChange: Schema.toStandardSchemaV1(TruckForm) },
     onSubmit: async ({ value }) => {
@@ -243,6 +300,17 @@ function TruckFields({
           maxWeightLb: value.maxWeightLb ?? 0,
           usualDriverCode: value.usualDriverCode === NO_DRIVER ? null : value.usualDriverCode,
           notes: value.notes.trim(),
+          registration: value.registration.trim(),
+          vehicleType: value.vehicleType.trim(),
+          heightFt: value.heightFt ?? null,
+          grossWeightLb: value.grossWeightLb ?? null,
+          tailLift: value.tailLift,
+          rearLoading: value.rearLoading,
+          shortVehicle: value.shortVehicle,
+          palletLengthIn: value.palletLengthIn ?? null,
+          palletWidthIn: value.palletWidthIn ?? null,
+          palletHeightIn: value.palletHeightIn ?? null,
+          stackHigh: value.stackHigh ?? 1,
         },
         reactivityKeys: [transportKey],
       });
@@ -295,6 +363,58 @@ function TruckFields({
           {(f) => <f.NumberField label="Maximum weight (lb)" min={0} step="100" />}
         </form.AppField>
       </div>
+      <div className="grid gap-4 sm:grid-cols-2">
+        <form.AppField name="registration">
+          {(f) => <f.TextField label="Registration" transform={(v) => v.toUpperCase()} />}
+        </form.AppField>
+        <form.AppField name="vehicleType">
+          {(f) => <f.TextField label="Vehicle type" placeholder="Straight truck" />}
+        </form.AppField>
+        <form.AppField name="heightFt">
+          {(f) => <f.NumberField label="Vehicle height (ft)" min={1} step="0.5" />}
+        </form.AppField>
+        <form.AppField name="grossWeightLb">
+          {(f) => <f.NumberField label="Maximum gross weight (lb)" min={0} step="100" />}
+        </form.AppField>
+      </div>
+      <fieldset className="grid gap-2">
+        <legend className="mb-2 text-sm font-medium">Pallet configuration</legend>
+        <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
+          <form.AppField name="palletLengthIn">
+            {(f) => <f.NumberField label="Length (in)" min={1} step="1" />}
+          </form.AppField>
+          <form.AppField name="palletWidthIn">
+            {(f) => <f.NumberField label="Width (in)" min={1} step="1" />}
+          </form.AppField>
+          <form.AppField name="palletHeightIn">
+            {(f) => <f.NumberField label="Height (in)" min={1} step="1" />}
+          </form.AppField>
+          <form.AppField name="stackHigh">
+            {(f) => <f.NumberField label="Stacked high" min={1} max={4} step="1" />}
+          </form.AppField>
+        </div>
+        <form.Subscribe selector={(state) => [state.values.floorSpots, state.values.stackHigh]}>
+          {([spots, high]) => (
+            <p className="text-muted-foreground text-xs">
+              {spots && high
+                ? `Takes ${spots * high} pallets: ${spots} on the floor, ${high} high.`
+                : "Floor spots times how many high its pallets stack."}
+            </p>
+          )}
+        </form.Subscribe>
+      </fieldset>
+      <fieldset className="grid gap-2">
+        <legend className="mb-2 text-sm font-medium">Delivery restrictions it meets</legend>
+        <form.AppField name="tailLift">
+          {(f) => <f.CheckboxField label="Tail lift" />}
+        </form.AppField>
+        <form.AppField name="shortVehicle">
+          {(f) => <f.CheckboxField label="Short vehicle" />}
+        </form.AppField>
+        <form.AppField name="rearLoading">
+          {(f) => <f.CheckboxField label="Rear loading" />}
+        </form.AppField>
+      </fieldset>
       <form.AppField name="usualDriverCode">
         {(f) => (
           <f.SelectField

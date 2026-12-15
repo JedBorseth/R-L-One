@@ -4,23 +4,32 @@ import {
   deliveryWindowRange,
   InvalidState,
   IsoDate,
+  type ListTripsPayload,
   minutesOfDay,
   NotFound,
+  type PlanOrderLinesPayload,
   type PlanStop,
   type PlanTripsPayload,
   planTrips,
+  type RestrictionProblem,
   type SetTripStopsPayload,
+  TRIP_LIST_LIMIT,
   type TransportSettings,
   type Trip,
   type TripBoard,
+  TripLine,
   type TripPlanResult,
+  type TripSheet,
+  TripSheetItem,
   TripStatus,
   TripStop,
   type TripStopOnTrip,
   timeOfDay,
   tripLabel,
   tripTimeline,
+  truckPallets,
   type UpdateTripPayload,
+  unmetRestrictions,
   ValidationFailed,
 } from "@rl-one/domain";
 import * as Context from "effect/Context";
@@ -29,8 +38,10 @@ import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 import type * as Statement from "effect/sql/Statement";
+import { nextDueOn } from "../sales/deliveries.ts";
 import { actorId } from "../shared/Actor.ts";
 import { Sequences } from "../shared/Sequences.ts";
+import { estimatedPallets, SHIP_TO_ADDRESS, SHIP_TO_RESTRICTIONS } from "./planningSql.ts";
 import { DELIVERY_COLUMNS, DELIVERY_JOIN, DeliveryFields, deliveryOf } from "./stopDeliveries.ts";
 import { TransportSetupRepo } from "./TransportSetupRepo.ts";
 
@@ -41,6 +52,9 @@ const TripRow = Schema.Struct({
   truckCode: Schema.String,
   truckName: Schema.String,
   floorSpots: Schema.Int,
+  stackHigh: Schema.Int,
+  tailLift: Schema.Boolean,
+  shortVehicle: Schema.Boolean,
   maxWeightLb: Schema.Number,
   driverCode: Schema.NullOr(Schema.String),
   driverName: Schema.NullOr(Schema.String),
@@ -64,10 +78,19 @@ const StopRow = Schema.Struct({
 type StopRow = typeof StopRow.Type;
 const decodeStops = Schema.decodeUnknownEffect(Schema.Array(StopRow));
 
+const LineRow = Schema.Struct({ ...TripLine.fields, tripNo: Schema.Int });
+const decodeLines = Schema.decodeUnknownEffect(Schema.Array(LineRow));
+const decodeSheetItems = Schema.decodeUnknownEffect(
+  Schema.Array(
+    Schema.Struct({ ...TripSheetItem.fields, tripNo: Schema.NullOr(Schema.Int), seq: Schema.Int }),
+  ),
+);
+
 const TRIP_SELECT = `
   SELECT r.trip_no AS "tripNo", r.trip_date::text AS "tripDate", r.status,
          r.truck_code AS "truckCode", t.name AS "truckName", t.floor_spots AS "floorSpots",
-         t.max_weight_lb::float8 AS "maxWeightLb", r.driver_code AS "driverCode",
+         t.stack_high AS "stackHigh", t.tail_lift AS "tailLift",
+         t.short_vehicle AS "shortVehicle", t.max_weight_lb::float8 AS "maxWeightLb", r.driver_code AS "driverCode",
          dr.name AS "driverName", r.depart_at AS "departAt", r.notes,
          r.dispatched_at AS "dispatchedAt", r.done_at AS "doneAt"
   FROM trips r
@@ -90,16 +113,7 @@ const STOP_SELECT = `
             JOIN sales_orders so ON so.order_no = sol.order_no
             WHERE dl.despatch_no = d.despatch_no
           ) pos WHERE po <> '') AS "customerPos",
-         CASE WHEN da.id IS NULL
-              THEN json_build_object('name', c.name, 'lines', c.address_lines, 'city', c.city,
-                                     'region', c.region, 'postcode', c.postcode,
-                                     'country', c.country, 'phone', c.phone)
-              ELSE json_build_object('name', coalesce(nullif(da.name, ''), c.name),
-                                     'lines', da.address_lines, 'city', da.city,
-                                     'region', da.region, 'postcode', da.postcode,
-                                     'country', da.country,
-                                     'phone', coalesce(nullif(da.phone, ''), c.phone))
-         END AS "deliverTo",
+         ${SHIP_TO_ADDRESS} AS "deliverTo",
          CASE WHEN da.id IS NOT NULL AND da.latitude IS NOT NULL
                 THEN json_build_object('lat', da.latitude::float8, 'lng', da.longitude::float8)
               WHEN da.id IS NULL AND c.latitude IS NOT NULL
@@ -112,6 +126,11 @@ const STOP_SELECT = `
          ts.spots IS NOT NULL AS "spotsSet",
          d.gross_weight::float8 AS "weightLb", ts.called_at AS "calledAt",
          ts.trip_no AS "tripNo", ts.seq, d.status, d.delivery_method AS "deliveryMethod",
+         ${SHIP_TO_RESTRICTIONS} AS restrictions,
+         (SELECT min(tol.trip_no) FROM despatch_lines pdl
+          JOIN trip_order_lines tol ON tol.sales_order_line_id = pdl.sales_order_line_id
+          JOIN trips ptr ON ptr.trip_no = tol.trip_no AND ptr.status = 'planned'
+          WHERE pdl.despatch_no = d.despatch_no) AS "plannedTripNo",
          ${DELIVERY_COLUMNS}
   FROM despatch_notes d
   JOIN customers c ON c.code = d.customer_code
@@ -142,7 +161,60 @@ const toStop = (row: StopRow): TripStop => ({
   weightLb: row.weightLb,
   calledAt: row.calledAt,
   delivery: deliveryOf(row),
+  restrictions: row.restrictions,
+  plannedTripNo: row.plannedTripNo,
 });
+
+/**
+ * Open order lines planned onto trips that still have something to ship, with their trip
+ * (`tol`). Lines despatched in full drop off by themselves.
+ */
+const LINE_SELECT = `
+  SELECT tol.trip_no AS "tripNo", sol.id AS "salesOrderLineId", sol.order_no AS "orderNo",
+         sol.line_no AS "lineNo", so.customer_code AS "customerCode",
+         c.name AS "customerName",
+         coalesce(nullif(sol.customer_po, ''), so.customer_po) AS "customerPo",
+         ${SHIP_TO_ADDRESS} AS "deliverTo",
+         p.part_no AS "partNo", coalesce(nullif(sol.description, ''), p.description) AS description,
+         (${nextDueOn("sol")})::text AS "dueOn",
+         (sol.quantity - sol.despatched_qty)::float8 AS quantity,
+         ${estimatedPallets("sol.quantity - sol.despatched_qty")} AS pallets,
+         w.wo_no AS "worksOrderNo", ${SHIP_TO_RESTRICTIONS} AS restrictions
+  FROM trip_order_lines tol
+  JOIN sales_order_lines sol ON sol.id = tol.sales_order_line_id
+  JOIN sales_orders so ON so.order_no = sol.order_no
+  JOIN customers c ON c.code = so.customer_code
+  JOIN parts p ON p.id = sol.part_id
+  LEFT JOIN spec_versions v ON v.id = p.spec_version_id
+  LEFT JOIN delivery_addresses da ON da.id = so.delivery_address_id
+  LEFT JOIN works_orders w ON w.sales_order_line_id = sol.id
+  WHERE sol.status = 'open' AND sol.quantity > sol.despatched_qty`;
+
+const toLine = ({ tripNo: _tripNo, ...line }: typeof LineRow.Type): TripLine => line;
+
+/** The stops and planned lines whose site restrictions the truck doesn't meet. */
+const restrictionProblems = (
+  truck: { tailLift: boolean; shortVehicle: boolean },
+  stops: ReadonlyArray<TripStop>,
+  lines: ReadonlyArray<TripLine>,
+): Array<RestrictionProblem> => [
+  ...stops.flatMap((s) =>
+    unmetRestrictions(truck, s.restrictions).map((restriction) => ({
+      despatchNo: s.despatchNo,
+      salesOrderLineId: null,
+      customerName: s.customerName,
+      restriction,
+    })),
+  ),
+  ...lines.flatMap((l) =>
+    unmetRestrictions(truck, l.restrictions).map((restriction) => ({
+      despatchNo: null,
+      salesOrderLineId: l.salesOrderLineId,
+      customerName: l.customerName,
+      restriction,
+    })),
+  ),
+];
 
 const planStop = (s: TripStop): PlanStop => ({
   id: s.despatchNo,
@@ -167,6 +239,7 @@ const timingOf = (settings: TransportSettings) =>
 const buildTrip = (
   row: TripRow,
   stops: ReadonlyArray<TripStop>,
+  lines: ReadonlyArray<TripLine>,
   settings: TransportSettings,
 ): Trip => {
   const timing = timingOf(settings);
@@ -189,15 +262,18 @@ const buildTrip = (
     truckCode: row.truckCode,
     truckName: row.truckName,
     floorSpots: row.floorSpots,
+    stackHigh: row.stackHigh,
     maxWeightLb: row.maxWeightLb,
     driverCode: row.driverCode,
     driverName: row.driverName,
     departAt: row.departAt,
     notes: row.notes,
     stops: onTrip,
-    spotsUsed: stops.reduce((n, s) => n + s.spots, 0),
+    lines,
+    spotsUsed: stops.reduce((n, s) => n + s.spots, 0) + lines.reduce((n, l) => n + l.pallets, 0),
     weightLb: Math.round(stops.reduce((n, s) => n + (s.weightLb ?? 0), 0) * 10) / 10,
     stopsWithoutWeight: stops.filter((s) => s.weightLb === null).length,
+    restrictionProblems: restrictionProblems(row, stops, lines),
     estimate:
       timeline && stops.length > 0
         ? {
@@ -243,6 +319,11 @@ export class TripService extends Context.Service<
     readonly plan: (
       input: PlanTripsPayload,
     ) => Effect.Effect<TripPlanResult, ValidationFailed, CurrentUser>;
+    readonly list: (input: ListTripsPayload) => Effect.Effect<ReadonlyArray<Trip>>;
+    readonly planLines: (
+      input: PlanOrderLinesPayload,
+    ) => Effect.Effect<void, NotFound | InvalidState>;
+    readonly sheet: (tripNo: number) => Effect.Effect<TripSheet, NotFound>;
   }
 >()("rl-one/transport/TripService") {
   static readonly layer = Layer.effect(
@@ -280,11 +361,35 @@ export class TripService extends Context.Service<
               }),
             );
 
+      const linesOf = (tripNos: ReadonlyArray<number>) =>
+        tripNos.length === 0
+          ? Effect.succeed(new Map<number, Array<TripLine>>())
+          : sql`
+              ${sql.literal(LINE_SELECT)} AND tol.trip_no IN ${sql.in(tripNos)}
+              ORDER BY tol.trip_no, tol.seq
+            `.pipe(
+              Effect.flatMap(decodeLines),
+              Effect.orDie,
+              Effect.map((rows) => {
+                const byTrip = new Map<number, Array<TripLine>>();
+                for (const row of rows) {
+                  const list = byTrip.get(row.tripNo) ?? [];
+                  list.push(toLine(row));
+                  byTrip.set(row.tripNo, list);
+                }
+                return byTrip;
+              }),
+            );
+
       const tripsWhere = Effect.fn("TripService.trips")(function* (where: Statement.Fragment) {
         const rows = yield* tripRows(where);
-        const stops = yield* stopsOf(rows.map((r) => r.tripNo));
+        const tripNos = rows.map((r) => r.tripNo);
+        const stops = yield* stopsOf(tripNos);
+        const lines = yield* linesOf(tripNos);
         const settings = yield* setup.settings;
-        return rows.map((r) => buildTrip(r, stops.get(r.tripNo) ?? [], settings));
+        return rows.map((r) =>
+          buildTrip(r, stops.get(r.tripNo) ?? [], lines.get(r.tripNo) ?? [], settings),
+        );
       });
 
       /** Own-truck despatches of the date on no trip. */
@@ -516,6 +621,13 @@ export class TripService extends Context.Service<
                     updated_at = now()
                 WHERE trip_no = ${tripNo}
               `.pipe(Effect.orDie);
+              // Done: the order lines planned on it that did not ship go back to unplanned,
+              // as OrderlineBOX's Complete releases items not despatched.
+              if (status === "done") {
+                yield* sql`DELETE FROM trip_order_lines WHERE trip_no = ${tripNo}`.pipe(
+                  Effect.orDie,
+                );
+              }
             }),
           )
           .pipe(Effect.catchTag("SqlError", (e) => Effect.die(e)));
@@ -584,7 +696,8 @@ export class TripService extends Context.Service<
         }
         const result = planTrips({
           stops: stops.map(planStop),
-          trucks: fleet,
+          // A truck that stacks takes its floor spots times how many high.
+          trucks: fleet.map((t) => ({ ...t, floorSpots: truckPallets(t) })),
           timing,
           startMin: minutesOfDay(settings.departAt),
           freeAt,
@@ -656,7 +769,172 @@ export class TripService extends Context.Service<
         };
       });
 
+      const list = Effect.fn("TripService.list")(function* (input: ListTripsPayload) {
+        const statuses: ReadonlyArray<TripStatus> | null =
+          input.status === undefined
+            ? null
+            : input.status === "outstanding"
+              ? ["planned", "dispatched"]
+              : [input.status];
+        const filters = [
+          ...(input.from === undefined ? [] : [sql`r.trip_date >= ${input.from}::date`]),
+          ...(input.to === undefined ? [] : [sql`r.trip_date <= ${input.to}::date`]),
+          ...(statuses === null ? [] : [sql`r.status IN ${sql.in(statuses)}`]),
+          ...(input.truckCode === undefined ? [] : [sql`r.truck_code = ${input.truckCode}`]),
+          ...(input.driverCode === undefined ? [] : [sql`r.driver_code = ${input.driverCode}`]),
+        ];
+        const nos = yield* sql<{ tripNo: number }>`
+          SELECT r.trip_no AS "tripNo" FROM trips r
+          WHERE ${sql.and(filters)}
+          ORDER BY r.trip_date DESC, r.trip_no DESC
+          LIMIT ${TRIP_LIST_LIMIT}
+        `.pipe(Effect.orDie);
+        if (nos.length === 0) return [];
+        return yield* tripsWhere(sql`r.trip_no IN ${sql.in(nos.map((n) => n.tripNo))}`);
+      });
+
+      const planLines = Effect.fn("TripService.planLines")(function* (
+        input: PlanOrderLinesPayload,
+      ) {
+        const ids = [...new Set(input.salesOrderLineIds)];
+        yield* sql
+          .withTransaction(
+            Effect.gen(function* () {
+              if (input.tripNo !== null) {
+                const row = yield* lockTrip(input.tripNo);
+                if (row.status !== "planned")
+                  return yield* tripState(
+                    row.tripNo,
+                    "The trip has left: put it back to planned to plan lines onto it",
+                  );
+              }
+              const lines = yield* sql<{
+                id: number;
+                orderNo: number;
+                lineNo: number;
+                open: boolean;
+                tripNo: number | null;
+                tripStatus: string | null;
+              }>`
+                SELECT sol.id, sol.order_no AS "orderNo", sol.line_no AS "lineNo",
+                       (sol.status = 'open' AND sol.quantity > sol.despatched_qty) AS open,
+                       tol.trip_no AS "tripNo", tr.status AS "tripStatus"
+                FROM sales_order_lines sol
+                LEFT JOIN trip_order_lines tol ON tol.sales_order_line_id = sol.id
+                LEFT JOIN trips tr ON tr.trip_no = tol.trip_no
+                WHERE sol.id IN ${sql.in(ids)}
+                FOR UPDATE OF sol
+              `.pipe(Effect.orDie);
+              const byId = new Map(lines.map((l) => [l.id, l]));
+              for (const id of ids) {
+                const line = byId.get(id);
+                if (!line) return yield* new NotFound({ entity: "Order line", key: String(id) });
+                const name = `Order ${line.orderNo}/${line.lineNo}`;
+                if (line.tripNo !== null && line.tripNo === input.tripNo) continue;
+                if (line.tripNo !== null && line.tripStatus !== "planned")
+                  return yield* new InvalidState({
+                    entity: "Order line",
+                    key: name,
+                    message: `${name} is on ${tripLabel(line.tripNo)}, which has left`,
+                  });
+                if (input.tripNo !== null && !line.open)
+                  return yield* new InvalidState({
+                    entity: "Order line",
+                    key: name,
+                    message: `${name} has nothing left to ship`,
+                  });
+              }
+              const moving = ids.filter((id) => byId.get(id)!.tripNo !== input.tripNo);
+              if (moving.length === 0) return;
+              yield* sql`
+                DELETE FROM trip_order_lines WHERE sales_order_line_id IN ${sql.in(moving)}
+              `.pipe(Effect.orDie);
+              if (input.tripNo === null) return;
+              const [last] = yield* sql<{ seq: number }>`
+                SELECT coalesce(max(seq), 0)::int AS seq FROM trip_order_lines
+                WHERE trip_no = ${input.tripNo}
+              `.pipe(Effect.orDie);
+              let seq = last?.seq ?? 0;
+              for (const id of moving) {
+                yield* sql`
+                  INSERT INTO trip_order_lines (trip_no, sales_order_line_id, seq)
+                  VALUES (${input.tripNo}, ${id}, ${++seq})
+                `.pipe(Effect.orDie);
+              }
+              yield* touch(input.tripNo);
+            }),
+          )
+          .pipe(Effect.catchTag("SqlError", (e) => Effect.die(e)));
+      });
+
+      /**
+       * The trip with its goods: each BOL's lines with the pallets they were despatched from,
+       * then each planned line with the pallets to pick, its job's first, then free pallets
+       * of its part, oldest first, until they cover what it still owes.
+       */
+      const sheet = Effect.fn("TripService.sheet")(function* (tripNo: number) {
+        const trip = yield* get(tripNo);
+        const despatched = yield* sql`
+          SELECT ts.trip_no AS "tripNo", ts.seq, dl.despatch_no AS "despatchNo",
+                 sol.id AS "salesOrderLineId", sol.order_no AS "orderNo", sol.line_no AS "lineNo",
+                 p.part_no AS "partNo",
+                 coalesce(nullif(sol.description, ''), p.description) AS description,
+                 dl.quantity::float8 AS quantity,
+                 coalesce((SELECT json_agg(json_build_object(
+                             'palletId', pa.id, 'locationCode', pa.location_code,
+                             'quantity', dp.quantity::float8) ORDER BY pa.id)
+                           FROM despatch_pallets dp JOIN pallets pa ON pa.id = dp.pallet_id
+                           WHERE dp.despatch_line_id = dl.id), '[]'::json) AS pallets
+          FROM trip_stops ts
+          JOIN despatch_lines dl ON dl.despatch_no = ts.despatch_no
+          JOIN sales_order_lines sol ON sol.id = dl.sales_order_line_id
+          JOIN parts p ON p.id = dl.part_id
+          WHERE ts.trip_no = ${tripNo}
+          ORDER BY ts.seq, dl.id
+        `.pipe(Effect.flatMap(decodeSheetItems), Effect.orDie);
+        const planned = yield* sql`
+          SELECT NULL::int AS "tripNo", tol.seq, NULL::int AS "despatchNo",
+                 sol.id AS "salesOrderLineId", sol.order_no AS "orderNo", sol.line_no AS "lineNo",
+                 p.part_no AS "partNo",
+                 coalesce(nullif(sol.description, ''), p.description) AS description,
+                 (sol.quantity - sol.despatched_qty)::float8 AS quantity,
+                 coalesce((SELECT json_agg(json_build_object(
+                             'palletId', pa.id, 'locationCode', pa.location_code,
+                             'quantity', pa.quantity::float8)
+                             ORDER BY (pa.works_order_no IS NULL), pa.created_at, pa.id)
+                           FROM pallets pa
+                           WHERE pa.quantity > 0
+                             AND ((w.wo_no IS NOT NULL AND pa.works_order_no = w.wo_no)
+                                  OR (pa.part_id = sol.part_id AND pa.works_order_no IS NULL))),
+                          '[]'::json) AS pallets
+          FROM trip_order_lines tol
+          JOIN sales_order_lines sol ON sol.id = tol.sales_order_line_id
+          JOIN parts p ON p.id = sol.part_id
+          LEFT JOIN works_orders w ON w.sales_order_line_id = sol.id
+          WHERE tol.trip_no = ${tripNo} AND sol.status = 'open'
+            AND sol.quantity > sol.despatched_qty
+          ORDER BY tol.seq
+        `.pipe(Effect.flatMap(decodeSheetItems), Effect.orDie);
+        const items = [...despatched, ...planned].map(
+          ({ tripNo: _t, seq: _s, ...item }): TripSheet["items"][number] => {
+            if (item.despatchNo !== null) return item;
+            const pick: Array<(typeof item.pallets)[number]> = [];
+            let left = item.quantity;
+            for (const pallet of item.pallets) {
+              if (left <= 0) break;
+              pick.push(pallet);
+              left -= pallet.quantity;
+            }
+            return { ...item, pallets: pick };
+          },
+        );
+        return { trip, items };
+      });
+
       return TripService.of({
+        list,
+        planLines,
+        sheet,
         board,
         get,
         create,

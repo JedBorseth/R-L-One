@@ -6,6 +6,7 @@ export * from "./Common.ts";
 export * from "./Company.ts";
 export * from "./Customer.ts";
 export * from "./Delivery.ts";
+export * from "./DeliverySchedule.ts";
 export * from "./Despatch.ts";
 export * from "./DriverMode.ts";
 export * from "./Estimating.ts";

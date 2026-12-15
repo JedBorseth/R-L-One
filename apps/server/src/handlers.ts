@@ -27,6 +27,7 @@ import { SummaryHandlers } from "./summaries/handlers.ts";
 import { SupplierHandlers } from "./suppliers/handlers.ts";
 import { ToolingHandlers } from "./tooling/handlers.ts";
 import { DriverHandlers } from "./transport/driverHandlers.ts";
+import { ScheduleHandlers } from "./transport/scheduleHandlers.ts";
 import { TransportSetupHandlers } from "./transport/setupHandlers.ts";
 import { TripHandlers } from "./transport/tripHandlers.ts";
 
@@ -66,5 +67,6 @@ export const RpcHandlers = Layer.mergeAll(
   SearchHandlers,
   TransportSetupHandlers,
   TripHandlers,
+  ScheduleHandlers,
   DriverHandlers,
 ).pipe(Layer.provide(SharedLive), Layer.merge(AuthenticationLive));

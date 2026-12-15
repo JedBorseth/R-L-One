@@ -5,15 +5,19 @@ import {
   type MapStop,
   mapsRouteUrls,
   type Trip,
+  type TripLine,
   type TripStatus,
   type TripStop,
   tripLabel,
+  truckPallets,
 } from "@rl-one/domain";
 import { Link } from "@tanstack/react-router";
 import * as Exit from "effect/Exit";
 import {
   ArrowDownIcon,
   ArrowUpIcon,
+  ClipboardListIcon,
+  ListOrderedIcon,
   MapIcon,
   PencilIcon,
   PhoneIcon,
@@ -24,17 +28,19 @@ import {
 } from "lucide-react";
 import type { ReactNode } from "react";
 import { toast } from "sonner";
-import { DespatchLink } from "@/components/links";
+import { restrictionLabels } from "@/components/customers/delivery-address-dialog";
+import { DespatchLink, OrderLink } from "@/components/links";
 import { StatusBadge } from "@/components/status-badge";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { describeExit } from "@/lib/errors";
-import { formatPlace, qty } from "@/lib/format";
+import { formatDate, formatPlace, qty } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import {
   deleteTripMutation,
+  planOrderLinesMutation,
   setStopCalledMutation,
   setTripStatusMutation,
   setTripStopsMutation,
@@ -81,6 +87,9 @@ export function StopSummary({
             Not on the map
           </span>
         )}
+        {stop.restrictions.map((r) => (
+          <span key={r}>{restrictionLabels[r]}</span>
+        ))}
         {extra}
       </p>
     </div>
@@ -144,6 +153,7 @@ export function TripCard({
   const setStatus = useAtomSet(setTripStatusMutation, { mode: "promiseExit" });
   const setCalled = useAtomSet(setStopCalledMutation, { mode: "promiseExit" });
   const remove = useAtomSet(deleteTripMutation, { mode: "promiseExit" });
+  const planLines = useAtomSet(planOrderLinesMutation, { mode: "promiseExit" });
   const label = tripLabel(trip.tripNo);
   const editable = canEdit && trip.status === "planned";
 
@@ -210,7 +220,16 @@ export function TripCard({
       </header>
 
       <div className="flex flex-wrap gap-4">
-        <LoadMeter label="Floor spots" used={trip.spotsUsed} of={trip.floorSpots} unit="" />
+        <LoadMeter
+          label={
+            trip.stackHigh > 1
+              ? `Pallets (${trip.floorSpots} × ${trip.stackHigh} high)`
+              : "Floor spots"
+          }
+          used={trip.spotsUsed}
+          of={truckPallets(trip)}
+          unit=""
+        />
         <LoadMeter label="Weight" used={trip.weightLb} of={trip.maxWeightLb} unit="lb" />
       </div>
       {trip.stopsWithoutWeight > 0 && (
@@ -218,6 +237,21 @@ export function TripCard({
           {trip.stopsWithoutWeight} stop{trip.stopsWithoutWeight === 1 ? " has" : "s have"} no
           weight recorded.
         </p>
+      )}
+      {trip.restrictionProblems.length > 0 && (
+        <ul className="text-destructive space-y-0.5 text-xs" aria-label="Delivery restrictions">
+          {trip.restrictionProblems.map((p) => (
+            <li
+              key={`${p.despatchNo ?? ""}-${p.salesOrderLineId ?? ""}-${p.restriction}`}
+              className="flex items-center gap-1"
+            >
+              <TriangleAlertIcon className="size-3 shrink-0" />
+              {p.despatchNo !== null ? `BOL ${p.despatchNo}` : "A planned line"} for{" "}
+              {p.customerName} needs {restrictionLabels[p.restriction].toLowerCase()}:{" "}
+              {trip.truckName} doesn't have one.
+            </li>
+          ))}
+        </ul>
       )}
       {trip.estimate && trip.estimate.lateStops > 0 && (
         <p className="text-destructive text-xs">
@@ -337,7 +371,60 @@ export function TripCard({
         </ol>
       )}
 
+      {trip.lines.length > 0 && (
+        <section aria-label={`Order lines planned on ${label}`} className="grid gap-1">
+          <h3 className="text-muted-foreground text-xs font-semibold tracking-[0.06em] uppercase">
+            Planned, not shipped yet ({trip.lines.length})
+          </h3>
+          <ul className="divide-y">
+            {trip.lines.map((line) => (
+              <li key={line.salesOrderLineId} className="flex flex-wrap items-center gap-3 py-2">
+                <PlannedLineSummary line={line} />
+                {editable && (
+                  <Button
+                    variant="ghost"
+                    size="icon"
+                    className="size-8"
+                    aria-label={`Take order ${line.orderNo}/${line.lineNo} off ${label}`}
+                    onClick={async () =>
+                      report(
+                        await planLines({
+                          payload: { tripNo: null, salesOrderLineIds: [line.salesOrderLineId] },
+                          reactivityKeys: [tripsKey],
+                        }),
+                      )
+                    }
+                  >
+                    <XIcon />
+                  </Button>
+                )}
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+
       <footer className="flex flex-wrap items-center gap-2">
+        <Button variant="outline" size="sm" asChild>
+          <Link
+            to="/trips/$tripNo/print"
+            params={{ tripNo: String(trip.tripNo) }}
+            search={{ doc: "pick" }}
+          >
+            <ClipboardListIcon />
+            Pick list
+          </Link>
+        </Button>
+        <Button variant="outline" size="sm" asChild>
+          <Link
+            to="/trips/$tripNo/print"
+            params={{ tripNo: String(trip.tripNo) }}
+            search={{ doc: "drop" }}
+          >
+            <ListOrderedIcon />
+            Drop list
+          </Link>
+        </Button>
         {canEdit && trip.driverCode && (
           <Button variant="outline" size="sm" asChild>
             <Link to="/driver" search={{ driver: trip.driverCode, date: trip.tripDate }}>
@@ -391,5 +478,35 @@ export function TripCard({
         )}
       </footer>
     </article>
+  );
+}
+
+/** An order line planned onto a trip: who, what, how much, due when. */
+export function PlannedLineSummary({ line }: { readonly line: TripLine }) {
+  const shipTo = line.deliverTo.name !== line.customerName ? line.deliverTo.name : "";
+  const place = formatPlace(line.deliverTo)[0] ?? "";
+  return (
+    <div className="min-w-0 flex-1">
+      <p className="truncate font-medium">
+        {line.customerName}
+        {shipTo && <span className="text-muted-foreground font-normal"> · {shipTo}</span>}
+      </p>
+      <p className="text-muted-foreground flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs">
+        {line.customerPo && <span>PO {line.customerPo}</span>}
+        <OrderLink orderNo={line.orderNo}>
+          Order {line.orderNo}/{line.lineNo}
+        </OrderLink>
+        <span>{line.partNo}</span>
+        {place && <span>{place}</span>}
+        <span>Due {formatDate(line.dueOn)}</span>
+        <span className="tabular">{qty(line.quantity)}</span>
+        <span className="tabular">
+          {line.pallets} pallet{line.pallets === 1 ? "" : "s"}
+        </span>
+        {line.restrictions.map((r) => (
+          <span key={r}>{restrictionLabels[r]}</span>
+        ))}
+      </p>
+    </div>
   );
 }

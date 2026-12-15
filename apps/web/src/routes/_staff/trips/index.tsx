@@ -11,6 +11,7 @@ import { Page, Section } from "@/components/page";
 import { QueryView } from "@/components/query-view";
 import { StopSummary, TripCard } from "@/components/trips/trip-card";
 import { PlanDialog, TripDialog, type TripTarget } from "@/components/trips/trip-dialogs";
+import { TripsNav } from "@/components/trips/trips-nav";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -63,18 +64,21 @@ function TripsPage() {
       title="Trips"
       description="Our own truck's deliveries, day by day: what goes on each trip, in what order, and whether it fits."
       actions={
-        canEdit && (
-          <>
-            <Button size="sm" variant="outline" onClick={() => setPlanning(true)}>
-              <SparklesIcon />
-              Plan the day
-            </Button>
-            <Button size="sm" onClick={() => setTarget({ kind: "new", date })}>
-              <PlusIcon />
-              New trip
-            </Button>
-          </>
-        )
+        <>
+          <TripsNav current="day" />
+          {canEdit && (
+            <>
+              <Button size="sm" variant="outline" onClick={() => setPlanning(true)}>
+                <SparklesIcon />
+                Plan the day
+              </Button>
+              <Button size="sm" onClick={() => setTarget({ kind: "new", date })}>
+                <PlusIcon />
+                New trip
+              </Button>
+            </>
+          )}
+        </>
       }
     >
       <TripDialog target={target} onOpenChange={(open) => !open && setTarget(null)} />
@@ -163,7 +167,16 @@ function BoardView({
           <ul className="divide-y">
             {board.waiting.map((stop) => (
               <li key={stop.despatchNo} className="flex flex-wrap items-center gap-3 py-2">
-                <StopSummary stop={stop} />
+                <StopSummary
+                  stop={stop}
+                  extra={
+                    stop.plannedTripNo !== null && (
+                      <span className="text-foreground font-medium">
+                        Planned for {tripLabel(stop.plannedTripNo)}
+                      </span>
+                    )
+                  }
+                />
                 {canEdit && (
                   <DropdownMenu>
                     <DropdownMenuTrigger asChild>

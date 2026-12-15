@@ -11,6 +11,7 @@ import {
   CalculatorIcon,
   CalendarCheckIcon,
   CalendarDaysIcon,
+  CalendarRangeIcon,
   ClipboardCheckIcon,
   ClipboardListIcon,
   CogIcon,
@@ -316,6 +317,13 @@ export const navSections: ReadonlyArray<NavSection> = [
         requires: "despatch.view",
         icon: RouteIcon,
         keywords: ["delivery", "routes", "loads", "trucks", "drivers", "load planner"],
+      },
+      {
+        title: "Delivery schedule",
+        to: "/trips/schedule",
+        requires: "despatch.view",
+        icon: CalendarRangeIcon,
+        keywords: ["due", "deliveries", "zone", "by day", "trip planning", "pick list"],
       },
       {
         title: "Driver mode",
