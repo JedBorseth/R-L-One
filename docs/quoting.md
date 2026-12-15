@@ -367,7 +367,7 @@ can be undone, and take effect on their date").
   price ≥ cost, total = unit × qty, unit price never rising with quantity, a valid spec);
   `QUOTE_FUZZ_N=1000` runs a large batch. A failure prints the inputs that broke it. Server tests:
   `apps/server/test/quoting-*.test.ts` (need the database). Browser tests:
-  `apps/e2e/tests/{quotes,quotes-workflow,quote-numbers,quote-stock-sheets,board-prices,quoting-rates,price-increases}.spec.ts`;
+  `apps/e2e/tests/{quotes,quotes-workflow,item-numbers,quote-stock-sheets,board-prices,quoting-rates,price-increases}.spec.ts`;
   the approval and rates specs change the shared quoting settings and put them back afterwards.
 - Changing an engine's maths: compare with rl-erp first. Run its legacy JS in Node (a `vm`
   context with a stub `window`, `ERP.ui` and `ERP.store`) on a handful of inputs, outside the

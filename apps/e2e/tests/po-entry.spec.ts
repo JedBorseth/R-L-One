@@ -92,7 +92,7 @@ test("prices a bought-in product for a supplier and orders it on a stocked-produ
 }) => {
   const customer = testCode("C");
   await rpc(request, "createCustomer", { code: customer, name: `ZZ Bought In ${customer}` });
-  const spec = await rpc<{ specNo: number }>(request, "createSpec", {
+  const spec = await rpc<{ specNo: string }>(request, "createSpec", {
     customerCode: customer,
     description: "ZZ bought-in tray",
     length16ths: 192,
@@ -113,7 +113,7 @@ test("prices a bought-in product for a supplier and orders it on a stocked-produ
     price: 2,
     dueOn: businessDaysFromToday(15),
   });
-  const partNo = `${spec.specNo}.001`;
+  const partNo = spec.specNo;
 
   const supplier = testCode("S");
   const name = `ZZ Tray Maker ${supplier}`;

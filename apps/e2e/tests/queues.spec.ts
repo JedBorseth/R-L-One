@@ -29,7 +29,7 @@ async function newOrder(
 ) {
   const code = testCode();
   await rpc(request, "createCustomer", { code, name: `ZZ ${label} ${code}` });
-  const spec = await rpc<{ specNo: number }>(request, "createSpec", {
+  const spec = await rpc<{ specNo: string }>(request, "createSpec", {
     customerCode: code,
     description: `ZZ ${label.toLowerCase()} carton`,
     length16ths: 293,
@@ -171,14 +171,14 @@ test("each person sees only the queues they act on", async ({ browser }) => {
 test("specs waiting for approval open filtered", async ({ page, request }) => {
   const code = testCode();
   await rpc(request, "createCustomer", { code, name: `ZZ Spec Queue ${code}` });
-  const pending = await rpc<{ specNo: number }>(request, "createSpec", {
+  const pending = await rpc<{ specNo: string }>(request, "createSpec", {
     customerCode: code,
     description: "ZZ pending carton",
     length16ths: 293,
     width16ths: 200,
     depth16ths: 168,
   });
-  const approved = await rpc<{ specNo: number }>(request, "createSpec", {
+  const approved = await rpc<{ specNo: string }>(request, "createSpec", {
     customerCode: code,
     description: "ZZ approved carton",
     length16ths: 293,

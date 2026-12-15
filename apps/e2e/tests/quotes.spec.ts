@@ -210,7 +210,7 @@ test("duplicates a quote", async ({ page, request }) => {
   await openQuote(page, quote);
   await page.getByRole("button", { name: "More actions" }).click();
   await page.getByRole("menuitem", { name: "Duplicate" }).click();
-  await expect(page.getByText(/^Copied to quote [A-Z]{3}\d{4,}$/)).toBeVisible();
+  await expect(page.getByText(/^Copied to quote [A-Z]{2,5}\d{4,}$/)).toBeVisible();
   await expect(page).not.toHaveURL(new RegExp(`/quotes/${quote.quoteNo}$`));
   const copy = await referenceOf(page);
   // Same customer, same letters, the next number.

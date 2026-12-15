@@ -179,7 +179,7 @@
       ],
       "e2e": [
         "apps/e2e/tests/customers.spec.ts",
-        "apps/e2e/tests/quote-numbers.spec.ts",
+        "apps/e2e/tests/item-numbers.spec.ts",
         "apps/e2e/tests/crm.spec.ts",
         "apps/e2e/tests/customer-setup.spec.ts"
       ],
@@ -1966,7 +1966,7 @@
         "apps/e2e/tests/quotes-workflow.spec.ts",
         "apps/e2e/tests/quoting-rates.spec.ts",
         "apps/e2e/tests/quote-stock-sheets.spec.ts",
-        "apps/e2e/tests/quote-numbers.spec.ts",
+        "apps/e2e/tests/item-numbers.spec.ts",
         "apps/e2e/tests/quote-crm.spec.ts",
         "apps/e2e/tests/quote-conversion.spec.ts"
       ],

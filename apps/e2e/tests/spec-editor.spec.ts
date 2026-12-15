@@ -12,7 +12,7 @@ import { rpc, testCode } from "./quotes-helpers.ts";
 test.use({ storageState: STAFF_STATE });
 
 interface SpecDetail {
-  readonly specNo: number;
+  readonly specNo: string;
   readonly versionNo: number;
   readonly status: string;
   readonly supplierMaterialId: number | null;
@@ -49,7 +49,7 @@ async function setupData(request: APIRequestContext) {
   return { grade, supplierMaterialId: price.id, machine };
 }
 
-const specNoOf = (page: Page) => Number(/\/specs\/(\d+)/.exec(page.url())?.[1]);
+const specNoOf = (page: Page) => /\/specs\/([A-Z0-9.-]+)/.exec(page.url())?.[1] ?? "";
 
 const readiness = (page: Page) => page.getByRole("list", { name: "Before approval" });
 
@@ -66,7 +66,7 @@ async function createSpecInDialog(page: Page, description: string) {
   await dialog.getByLabel("Width (in)").fill("12 1/2");
   await dialog.getByLabel("Depth (in)").fill("10 1/2");
   await dialog.getByRole("button", { name: "Create spec" }).click();
-  await expect(page).toHaveURL(/\/specs\/\d+$/);
+  await expect(page).toHaveURL(/\/specs\/[A-Z]{2,5}\d+$/);
   await expect(page.getByRole("heading", { level: 1 })).toContainText("Pending");
 }
 
@@ -194,7 +194,7 @@ test("raises a new version of an approved spec and changes it", async ({ page, r
   await dialog.getByRole("button", { name: "Raise version" }).click();
   await expect(dialog).toBeHidden();
   const heading = page.getByRole("heading", { level: 1 });
-  await expect(heading).toContainText("v2");
+  await expect(heading).toContainText(`${specNo}.1`);
   await expect(heading).toContainText("Pending");
 
   await page.getByRole("button", { name: "Edit", exact: true }).click();

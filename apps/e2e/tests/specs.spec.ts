@@ -31,7 +31,7 @@ async function rpc<A = unknown>(
 async function newSpec(request: APIRequestContext) {
   const code = testCode();
   await rpc(request, "createCustomer", { code, name: `ZZ Specs ${code}` });
-  const spec = await rpc<{ specNo: number }>(request, "createSpec", {
+  const spec = await rpc<{ specNo: string }>(request, "createSpec", {
     customerCode: code,
     description: `ZZ spec ${code}`,
     customerRef: `REF-${code}`,

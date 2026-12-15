@@ -73,7 +73,7 @@ test("a spec's potential value shows on the spec, the spec list and the customer
   request,
 }) => {
   const customer = await newCustomer(request);
-  const spec = await rpc<{ specNo: number }>(request, "createSpec", {
+  const spec = await rpc<{ specNo: string }>(request, "createSpec", {
     customerCode: customer.code,
     description: "ZZ potential",
   });

@@ -54,6 +54,7 @@ import { addDays, formatInteger, formatMoney, todayIso } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { customerAtom, deliveryAddressesAtom } from "@/rpc/customers";
 import { stylesAtom } from "@/rpc/estimating";
+import { convertedItem } from "./converted-spec";
 import {
   conversionPreviewQuery,
   convertQuoteAtom,
@@ -321,7 +322,7 @@ function ConvertForm({
               params={{ specNo: String(r.specNo) }}
               className="underline underline-offset-4"
             >
-              Spec {r.specNo}
+              Spec {convertedItem(quote, r.specNo)}
             </Link>
             {r.salesOrderNo !== null ? (
               <Link
@@ -376,7 +377,7 @@ function ConvertForm({
             params={{ specNo: String(quote.specNo) }}
             className="font-medium underline underline-offset-4"
           >
-            spec {quote.specNo}
+            spec {convertedItem(quote, quote.specNo)}
           </Link>
           . Converting again makes another spec.
         </p>

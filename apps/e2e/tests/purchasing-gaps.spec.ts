@@ -53,7 +53,7 @@ async function boardFor(request: APIRequestContext, supplierCode: string) {
 async function newJob(request: APIRequestContext, supplierMaterialId: number | null) {
   const customer = testCode();
   await rpc(request, "createCustomer", { code: customer, name: `ZZ Buyer ${customer}` });
-  const spec = await rpc<{ specNo: number }>(request, "createSpec", {
+  const spec = await rpc<{ specNo: string }>(request, "createSpec", {
     customerCode: customer,
     description: "ZZ buyer carton",
     length16ths: 293,

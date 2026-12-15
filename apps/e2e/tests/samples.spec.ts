@@ -32,7 +32,7 @@ async function rpc<A = unknown>(
 async function newSpec(request: APIRequestContext) {
   const code = testCode();
   await rpc(request, "createCustomer", { code, name: `ZZ Samples ${code}` });
-  const spec = await rpc<{ specNo: number }>(request, "createSpec", {
+  const spec = await rpc<{ specNo: string }>(request, "createSpec", {
     customerCode: code,
     description: `ZZ sample spec ${code}`,
     customerRef: `REF-${code}`,
@@ -76,7 +76,7 @@ test("requests a sample from the samples list and records the customer's approva
 
   await row.getByRole("button", { name: /Record reply/ }).click();
   const reply = page.getByRole("dialog", { name: "Record reply" });
-  await expect(reply).toContainText(`Sample 1 of spec ${specNo} version 1 (3 off)`);
+  await expect(reply).toContainText(`Sample 1 of spec ${specNo} (3 off)`);
   await reply.getByRole("button", { name: "Save reply" }).click();
   await expect(reply.getByText("Choose approved or rejected")).toBeVisible();
   await reply.getByRole("radio", { name: "Approved" }).click();

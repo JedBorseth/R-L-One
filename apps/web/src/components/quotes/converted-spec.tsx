@@ -6,6 +6,13 @@ import { specSourceQuoteQuery } from "@/rpc/quote-workflow";
 import { specQuery } from "@/rpc/specs";
 
 /**
+ * The item a quote became, with the version it made: the quote's own number. A quote from
+ * before item numbers kept a number of its own, so it shows the item's.
+ */
+export const convertedItem = (quote: { readonly reference: string }, specNo: string) =>
+  quote.reference.startsWith(`${specNo}.`) ? quote.reference : specNo;
+
+/**
  * After "Converted to spec N" on a quote converted without an order: says the spec waits for
  * approval while it is pending (gaps 1.3), so whoever converted it knows where it went.
  */
