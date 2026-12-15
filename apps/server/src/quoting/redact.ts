@@ -39,6 +39,7 @@ const redactBreak = (b: QuoteBreak, sight: Sight): QuoteBreak =>
     unitPrice: sight.prices ? b.unitPrice : null,
     total: sight.prices ? b.total : null,
     marginPct: sight.margins ? b.marginPct : null,
+    deliveredUnitPrice: sight.prices ? b.deliveredUnitPrice : null,
   });
 
 const isRecord = (v: unknown): v is Record<string, unknown> =>

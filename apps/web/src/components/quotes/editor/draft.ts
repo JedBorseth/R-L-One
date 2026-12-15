@@ -1,4 +1,11 @@
-import type { IsoDate, Quote, QuoteNoteBlock, SaveQuoteInput } from "@rl-one/domain";
+import type {
+  IsoDate,
+  Quote,
+  QuoteCopy,
+  QuoteCopyPatch,
+  QuoteNoteBlock,
+  SaveQuoteInput,
+} from "@rl-one/domain";
 import { type BaseInputs, type QuotingContext, quoteEngine } from "@rl-one/domain/quoting";
 import type { QuoteHeaderValue } from "../quote-header";
 
@@ -13,7 +20,12 @@ export interface QuoteDraft {
   readonly notesDoc: ReadonlyArray<QuoteNoteBlock>;
   readonly customerNotes: string;
   readonly internalNotes: string;
+  /** What the customer's copy carries besides the prices. */
+  readonly copy: QuoteCopyValue;
 }
+
+/** The customer's copy fields as the editor holds them. */
+export type QuoteCopyValue = { readonly [K in keyof QuoteCopy]: QuoteCopy[K] };
 
 /** Normalizes stored inputs without running the full pricing calculation. */
 const normalizeInputs = (
@@ -43,6 +55,7 @@ export const draftOf = (q: Quote, ctx: QuotingContext): QuoteDraft => ({
   notesDoc: q.notesDoc,
   customerNotes: q.customerNotes,
   internalNotes: q.internalNotes,
+  copy: { ...q.copy },
 });
 
 /** JSON with object keys sorted, so two equal values compare equal whatever their key order. */
@@ -81,6 +94,13 @@ export const changesOf = (d: QuoteDraft, saved: QuoteDraft): Changes => {
   }
   if (d.customerNotes !== saved.customerNotes) out.customerNotes = d.customerNotes;
   if (d.internalNotes !== saved.internalNotes) out.internalNotes = d.internalNotes;
+  if (d.copy !== saved.copy) {
+    const patch: Record<string, unknown> = {};
+    for (const key of Object.keys(d.copy) as Array<keyof QuoteCopyValue>) {
+      if (stableJson(d.copy[key]) !== stableJson(saved.copy[key])) patch[key] = d.copy[key];
+    }
+    if (Object.keys(patch).length > 0) out.copy = patch as QuoteCopyPatch;
+  }
   return out;
 };
 

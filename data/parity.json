@@ -1063,7 +1063,8 @@
         "apps/e2e/tests/purchasing-gaps.spec.ts",
         "apps/e2e/tests/queues.spec.ts",
         "apps/e2e/tests/quote-to-invoice.spec.ts",
-        "apps/e2e/tests/quote-history.spec.ts"
+        "apps/e2e/tests/quote-history.spec.ts",
+        "apps/e2e/tests/quote-customer-copy.spec.ts"
       ],
       "gaps": [
         "The shortage enquiry's due-date range and its material stock list (PCKp015: stock, on order, requirement, available per grade and size) are not offered; Board to order lists every open job on mill board short of board, and the jobs whose spec names no board.",

@@ -86,6 +86,18 @@ describe("priceBreaks", () => {
     expect(breaks.map((b) => b.total)).toEqual([457, 10000, 10010]);
   });
 
+  it("prices delivered as unit price + freight per piece, rounded as a unit price", () => {
+    const breaks = priceBreaks(
+      resultOf(
+        col({ key: "a", qty: 1000, pricePerPc: 0.8123, values: { freightPc: 0.04567 } }),
+        col({ key: "b", qty: 2000, pricePerPc: 0.75, values: { freightPc: 0 } }),
+      ),
+      { "1000": 0.9 },
+    );
+    // A typed price still gets its freight: 0.9 + 0.04567 = 0.94567 → 0.946.
+    expect(breaks.map((b) => b.deliveredUnitPrice)).toEqual([0.946, null]);
+  });
+
   it("preserves exact minimum order total when custom minApplied is set without an override", () => {
     const res = resultOf(
       col({
