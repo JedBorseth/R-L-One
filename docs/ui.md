@@ -44,6 +44,7 @@ under `apps/web/src/routes/_staff/`.
 | Lists | TanStack Table via `components/data-table/` (below) |
 | Charts | TanStack Charts via `components/charts/charts.tsx` (below) |
 | Forms | TanStack Form via `components/form.tsx` (below) |
+| Destructive or hard-to-undo action | `ConfirmButton` / `ConfirmDialog` from `components/confirm.tsx` (below) |
 | Formatting | `lib/format.ts`: `formatMoney` ("$1,234.50"; `money` is the same), `formatMoneyCompact`, `formatDate`, `formatDue`, …; printed documents use the bare `amount` with the currency code on the total |
 | Server errors in words | `describeError` / `describeExit` in `lib/errors.ts` (every tagged error in the contract; pass overrides for screen-specific wording) |
 | Primitives | shadcn in `components/ui/` (Dialog, Sheet, Tabs, DropdownMenu, Select, Tooltip, …). Add more with `pnpm --filter @rl-one/web exec shadcn add <name>`; then replace any `from "cn"` import it writes with `from "@/lib/utils"` and run `pnpm format`. |
@@ -125,6 +126,19 @@ Field components: `TextField`, `NumberField`, `TextareaField`, `SelectField`. Va
 an Effect Schema converted by `Schema.toStandardSchemaV1`; show server failures (tagged errors
 from the RPC) with `toast.error` from `sonner` or inline under the form. Put create/edit forms
 in a `Dialog` or `Sheet` opened from the page header.
+
+**Unsaved changes.** A create/edit form in a `Dialog` or `Sheet` guards what was typed: call
+`useDirtyDialog(useFormDirty(form))` inside the dialog (or pass `dirty` to `DialogContent` /
+`SheetContent`). While the form differs from its defaults, Escape, a click outside and the
+corner × ask "Discard changes?" instead of closing; the form's own Cancel button is a
+deliberate choice and closes without asking.
+
+**Confirming destructive actions.** Deleting, cancelling, removing or replacing something
+goes through `ConfirmButton` (a button that opens the confirmation) or `ConfirmDialog` (when
+a menu opens it), never `window.confirm` or a bare click. Return the mutation's exit from
+`onConfirm`: both buttons are disabled while it runs, so a double tap sends one request; it
+closes on success (show a `toast.success` there) and shows the error in the dialog on
+failure. Give touch screens 44px targets (`size-11`).
 
 ## Data
 
