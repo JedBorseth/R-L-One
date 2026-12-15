@@ -56,9 +56,9 @@ X4): `/s/<token>` (`apps/web/src/routes/s/$token.tsx`), read through `OrderStatu
   ship, part shipped, shipped), the dates and quantities shipped, its call-offs (each with its
   quantity, the customer's reference, progress and ETA), and an ETA. The **ETA** is the day the
   next delivery is due: the line's due date, or its next call-off's. While the goods are still to
-  be made it is later if the plan says so: the day the job's last operation finishes, plus the
-  planning buffer, counted in the plant's normal working days (closed days and catch-up Mondays
-  don't count). Once the job is complete or stock covers the delivery, the plan no longer
+  be made it is later if the plan says so: the day the job's last in-house operation finishes,
+  plus the planning buffer, counted in the plant's normal working days (closed days and catch-up
+  Mondays don't count), or the day a supplier's work on it is due back if that is later. Once the job is complete or stock covers the delivery, the plan no longer
   matters. A day that has passed reads "to be confirmed" ("soon" when the goods are ready). Never
   prices, costs, notes, account details, staff
   names or another customer's orders: every order is selected by the link's customer as well

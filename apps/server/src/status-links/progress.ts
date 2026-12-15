@@ -25,7 +25,10 @@ export interface LineFacts {
   readonly dueOn: IsoDate;
   /** The line's works order status; null when it has none (sold from stock, bought in). */
   readonly jobStatus: string | null;
-  /** The day the job's plan has it ready (`plannedReadyOn`); null if its last step is unplanned. */
+  /**
+   * The day it should be ready: when the job's plan has it ready (`plannedReadyOn`) or a
+   * supplier's work on it is due back, whichever is later; null with neither.
+   */
   readonly readyOn: IsoDate | null;
   /** Finished stock that could ship on it: the job's pallets, or free stock without a job. */
   readonly stockOnHand: number;
@@ -33,7 +36,7 @@ export interface LineFacts {
   readonly callOffs: ReadonlyArray<CallOffFacts>;
 }
 
-/** The job's last operation as planned. */
+/** The last operation the job runs here, as planned. */
 export interface PlannedOperation {
   readonly machineCode: string;
   readonly plannedOn: IsoDate;
@@ -59,6 +62,10 @@ export const plannedReadyOn = (
 };
 
 const later = (a: IsoDate, b: IsoDate): IsoDate => (a > b ? a : b);
+
+/** The later of two days that may not be known. */
+export const latest = (a: IsoDate | null, b: IsoDate | null): IsoDate | null =>
+  a === null ? b : b === null ? a : later(a, b);
 
 /**
  * When a delivery due on `dueOn` should ship. Goods that are ready wait for that day; goods

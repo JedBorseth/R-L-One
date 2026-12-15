@@ -4,6 +4,7 @@ import {
   CallOffRpcs,
   type IsoDate,
   OrderStatusRpcs,
+  OutworkRpcs,
   SalesOrderRpcs,
   StatusLinkRpcs,
 } from "@rl-one/domain";
@@ -11,6 +12,7 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import { RpcTest } from "effect/rpc";
 import * as SqlClient from "effect/sql/SqlClient";
+import { OutworkHandlers } from "../src/outwork/handlers.ts";
 import { addDays, type CalendarView, isoWeekday } from "../src/production/Calendar.ts";
 import { CallOffHandlers } from "../src/sales/call-off-handlers.ts";
 import { SalesOrderHandlers } from "../src/sales/handlers.ts";
@@ -43,7 +45,13 @@ const orderFor = (customerCode?: string) =>
 
 layer(
   testLayer(
-    Layer.mergeAll(StatusLinkHandlers, OrderStatusHandlers, SalesOrderHandlers, CallOffHandlers),
+    Layer.mergeAll(
+      StatusLinkHandlers,
+      OrderStatusHandlers,
+      SalesOrderHandlers,
+      CallOffHandlers,
+      OutworkHandlers,
+    ),
   ),
 )("order-status links", (it) => {
   it.effect("creates a link whose token is stored only as a hash", () =>
@@ -286,6 +294,50 @@ layer(
       const done = (yield* status.getOrderStatus({ token })).orders[0]!.lines[0]!;
       expect(done.progress).toBe("shipped");
       expect(done.eta).toBeNull();
+    }),
+  );
+
+  it.effect("waits for a supplier's work that is due back after the due date", () =>
+    Effect.gen(function* () {
+      const sql = yield* SqlClient.SqlClient;
+      const links = yield* RpcTest.makeClient(StatusLinkRpcs);
+      const status = yield* RpcTest.makeClient(OrderStatusRpcs);
+      const outwork = yield* RpcTest.makeClient(OutworkRpcs);
+      const supplierCode = yield* fixtures.supplier();
+      const etaOf = (orderNo: number) =>
+        Effect.gen(function* () {
+          const { token } = yield* links.createStatusLink({ orderNo });
+          return (yield* status.getOrderStatus({ token })).orders[0]!.lines[0]!.eta;
+        });
+
+      // The job's last step goes out and is due back after the order's 2033-03-04.
+      const step = yield* orderFor();
+      const [last] = yield* rows(sql<{ id: number }>`
+          SELECT id FROM job_operations WHERE wo_no = ${step.line.worksOrderNo!}
+          ORDER BY seq DESC LIMIT 1
+        `);
+      yield* outwork.raiseOutworkOrder({
+        operationId: last!.id,
+        outsideProcessCode: "PRINT",
+        supplierCode,
+        quantity: 1000,
+        price: 0.2,
+        dueOn: day("2033-03-17"),
+      });
+      expect(yield* etaOf(step.orderNo)).toBe("2033-03-17");
+
+      // The whole item is bought; due back early, it still ships on the due date.
+      const bought = yield* orderFor();
+      const po = yield* outwork.raiseLineOrder({
+        salesOrderLineId: bought.line.id,
+        supplierCode,
+        quantity: 1000,
+        price: 1,
+        dueOn: day("2033-02-10"),
+      });
+      expect(yield* etaOf(bought.orderNo)).toBe("2033-03-04");
+      yield* sql`UPDATE purchase_order_lines SET due_on = '2033-03-22' WHERE po_no = ${po.poNo}`;
+      expect(yield* etaOf(bought.orderNo)).toBe("2033-03-22");
     }),
   );
 

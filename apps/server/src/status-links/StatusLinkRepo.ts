@@ -24,10 +24,11 @@ import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 import { addDays, type CalendarView, ProductionCalendar } from "../production/Calendar.ts";
+import { IN_HOUSE, LINE_DUE_BACK } from "../production/outworkSql.ts";
 import { CALL_OFF_DESPATCHED } from "../sales/CallOffRepo.ts";
 import { actorId } from "../shared/Actor.ts";
 import { decodeJsonRows, jsonRows } from "../shared/JsonRows.ts";
-import { describeLine, plannedReadyOn } from "./progress.ts";
+import { describeLine, latest, plannedReadyOn } from "./progress.ts";
 import { hashToken, isTokenShaped, newToken, TOKEN_HINT_LENGTH } from "./token.ts";
 
 /** Days of dated calendar rows read past the last planned day; further out, the week alone. */
@@ -79,6 +80,8 @@ const LineRow = Schema.Struct({
       machineHours: Schema.Number,
     }),
   ),
+  /** When a supplier's work for it is due back; null with none on order. */
+  dueBackOn: Schema.NullOr(IsoDate),
   stockOnHand: Schema.Number,
   callOffs: Schema.Array(
     Schema.Struct({
@@ -115,8 +118,9 @@ const linesJson = jsonRows(
                     'machineHours', (o.setup_minutes / 60.0
                       + CASE WHEN o.run_speed > 0 THEN o.planned_qty / o.run_speed
                              ELSE 0 END)::float8)
-           FROM job_operations o
-           WHERE o.wo_no = wo.wo_no ORDER BY o.seq DESC LIMIT 1) AS "lastOp",
+           FROM job_operations o JOIN works_orders w ON w.wo_no = o.wo_no
+           WHERE o.wo_no = wo.wo_no AND ${IN_HOUSE} ORDER BY o.seq DESC LIMIT 1) AS "lastOp",
+          ${LINE_DUE_BACK}::text AS "dueBackOn",
           CASE WHEN wo.wo_no IS NOT NULL
                THEN coalesce((SELECT sum(pa.quantity) FROM pallets pa
                               WHERE pa.works_order_no = wo.wo_no AND pa.part_id = l.part_id
@@ -312,10 +316,11 @@ export class StatusLinkRepo extends Context.Service<
               status: row.status,
               lines: row.lines.map((l) => {
                 const op = l.lastOp;
-                const readyOn =
+                const runOn =
                   view !== null && op !== null && op.plannedOn !== null
                     ? plannedReadyOn(view, { ...op, plannedOn: op.plannedOn }, bufferDays)
                     : null;
+                const readyOn = latest(runOn, l.dueBackOn);
                 const { progress, eta, callOffs } = describeLine({ ...l, readyOn }, today);
                 return new OrderStatusLine({
                   lineNo: l.lineNo,
