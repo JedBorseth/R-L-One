@@ -127,7 +127,9 @@ test("enters a two-line order with different due dates from the order book", asy
     [600, 2, "break", second],
   ]);
   // A job for each line.
-  expect(order.lines.map((l) => l.worksOrderNo)).toEqual([orderNo * 100 + 1, orderNo * 100 + 2]);
+  const jobs = order.lines.map((l) => l.worksOrderNo);
+  expect(jobs[0]).toBeGreaterThanOrEqual(10_001);
+  expect(jobs[1]).toBeGreaterThan(jobs[0] as number);
 
   await page.getByRole("link", { name: "Order acknowledgement" }).click();
   await expect(page).toHaveURL(new RegExp(`/orders/${orderNo}/acknowledgement$`));

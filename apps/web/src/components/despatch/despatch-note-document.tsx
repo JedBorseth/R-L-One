@@ -14,7 +14,7 @@ import { formatDate, formatInteger, formatNumber } from "@/lib/format";
 /**
  * The despatch note, which is also the bill of lading and packing slip: who shipped what to
  * where, on which pallets, with room for the carrier's and the consignee's signatures. It
- * carries no prices (the invoice with the same number does).
+ * carries no prices (the invoice does).
  *
  * A blind note (`despatch.blind`) is for goods shipped on a customer's behalf: like a blind
  * pallet label it leaves off RL Packaging's logo and name and its own references (invoice and

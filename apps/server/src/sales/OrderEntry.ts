@@ -332,9 +332,7 @@ export class OrderEntry extends Context.Service<
                       ? `${error.entity} ${error.key} was not found`
                       : error._tag === "UnknownReference"
                         ? `"${error.value}" is not a known ${error.field}`
-                        : error._tag === "AlreadyExists"
-                          ? `spec ${line.specNo} is already on the order; change that line, or call it off in instalments`
-                          : error.message,
+                        : error.message,
                 }),
             ),
           );

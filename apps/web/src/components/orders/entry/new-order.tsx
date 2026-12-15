@@ -43,7 +43,7 @@ import { useEntryLines } from "./use-entry-lines";
 
 /**
  * Enter a customer's order (docs/sales.md, "Order entry"): the customer and their PO, then a
- * line per spec. `customer` and `specNo` start it from the customer's record or a spec.
+ * line per job. `customer` and `specNo` start it from the customer's record or a spec.
  */
 export function NewOrder({
   customer: initialCustomer,

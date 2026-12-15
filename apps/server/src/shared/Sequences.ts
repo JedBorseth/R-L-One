@@ -8,12 +8,11 @@ import * as SqlClient from "effect/sql/SqlClient";
 export type SequenceName =
   | "spec"
   | "sales_order"
-  | "stock_job"
-  | "po_bought_in"
-  | "po_sundry"
-  | "po_board"
+  | "job"
+  | "purchase"
   | "grn"
-  | "despatch"
+  | "bol"
+  | "invoice"
   | "manual_invoice"
   | "credit_note"
   | "quote";
@@ -23,9 +22,9 @@ const decodeRows = Schema.decodeUnknownEffect(Schema.Array(Row));
 
 /**
  * Gap-free document numbers. A series with a ceiling (`max_value`) refuses to go past it, so
- * the PO and invoice ranges never run into each other; that failure is a defect. `next` locks the sequence row until the surrounding
- * transaction ends, so call it inside the `sql.withTransaction` that writes the document:
- * a rollback then gives the number back.
+ * BOL, invoice and credit note ranges never run into each other; that failure is a defect.
+ * `next` locks the sequence row until the surrounding transaction ends, so call it inside the
+ * `sql.withTransaction` that writes the document: a rollback then gives the number back.
  */
 export class Sequences extends Context.Service<
   Sequences,

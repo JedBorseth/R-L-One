@@ -190,7 +190,7 @@ export const NewOrderLineInput = Schema.Struct({
 });
 export type NewOrderLineInput = typeof NewOrderLineInput.Type;
 
-/** An order holds at most 99 lines: a job is numbered order x 100 + line. */
+/** An order holds at most 99 lines. */
 const NewOrderLines = Schema.NonEmptyArray(NewOrderLineInput).pipe(
   Schema.check(Schema.isMaxLength(99)),
 );
@@ -225,7 +225,6 @@ export class OrderLineRefused extends Schema.TaggedError<OrderLineRefused>()("Or
     "InvalidState",
     "ValidationFailed",
     "UnknownReference",
-    "AlreadyExists",
     "BelowMinimumOrderValue",
   ]),
   message: Schema.String,

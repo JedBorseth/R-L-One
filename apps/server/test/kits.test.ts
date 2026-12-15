@@ -206,7 +206,7 @@ layer(TestLive)("kit RPCs", (it) => {
       expect(partitions).toMatchObject({ requiredQty: 1000, onHandQty: 0, toMakeQty: 1000 });
       const boxJob = boxes!.jobs[0]!.woNo;
       const partitionJob = partitions!.jobs[0]!.woNo;
-      expect(boxJob).toBeGreaterThanOrEqual(1_000_000);
+      expect(boxJob).toBeGreaterThan(kitWoNo);
       const job = yield* production.getWorksOrder({ woNo: boxJob });
       expect(job.kitWoNo).toBe(kitWoNo);
       expect((yield* kits.getKitProgress({ woNo: boxJob }))!.woNo).toBe(kitWoNo);
