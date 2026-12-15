@@ -19,7 +19,7 @@ export * from "./ProductionReport.ts";
 export * from "./Purchasing.ts";
 export * from "./Queues.ts";
 export * from "./Quote.ts";
-export * from "./QuoteNumber.ts";
+export * from "./ItemNumber.ts";
 export * from "./Reference.ts";
 export * from "./Roll.ts";
 export * from "./RpcPermissions.ts";

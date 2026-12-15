@@ -20,6 +20,7 @@ import {
   UnknownReference,
   ValidationFailed,
 } from "./Common.ts";
+import { ItemNo } from "./ItemNumber.ts";
 import { docketTypes } from "./literals.ts";
 
 /**
@@ -212,7 +213,7 @@ const WorksOrderSummaryFields = {
   customerName: Schema.NullOr(Schema.String),
   partId: RowId,
   partNo: Schema.String,
-  specNo: Schema.NullOr(Schema.Int),
+  specNo: Schema.NullOr(ItemNo),
   versionNo: Schema.NullOr(Schema.Int),
   description: Schema.String,
   quantity: Schema.Number,
@@ -402,7 +403,7 @@ export class JobSheet extends Schema.Class<JobSheet>("JobSheet")({
   /** The order's delivery address, else the spec's; null means the invoice address. */
   deliveryAddress: Schema.NullOr(PrintedAddress),
   partNo: Schema.String,
-  specNo: Schema.NullOr(Schema.Int),
+  specNo: Schema.NullOr(ItemNo),
   versionNo: Schema.NullOr(Schema.Int),
   description: Schema.String,
   customerRef: Schema.String,

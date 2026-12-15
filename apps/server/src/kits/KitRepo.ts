@@ -61,7 +61,7 @@ const LabourStepRow = Schema.Struct({
 
 const VersionRow = Schema.Struct({
   specId: Schema.Int,
-  specNo: Schema.Int,
+  specNo: ItemNo,
   versionId: Schema.Int,
   versionNo: Schema.Int,
   breakQuantities: Schema.Array(Schema.Number),
@@ -78,7 +78,7 @@ const decodeUses = Schema.decodeUnknownEffect(Schema.Array(KitUse));
 
 const CandidateRow = Schema.Struct({
   specId: Schema.Int,
-  specNo: Schema.Int,
+  specNo: ItemNo,
   archived: Schema.Boolean,
   status: Schema.String,
   isKit: Schema.Boolean,
@@ -152,7 +152,7 @@ const JOB_STEPS = `
 
 /** A kit job `w`'s components with their progress, as JSON. */
 const COMPONENT_PROGRESS = jsonRows(
-  `SELECT k.seq, k.part_id AS "partId", p.part_no AS "partNo", s.spec_no AS "specNo",
+  `SELECT k.seq, k.part_id AS "partId", p.part_no AS "partNo", s.item_no AS "specNo",
           coalesce(nullif(p.description, ''), v.description, '') AS description,
           k.qty_per_kit::float8 AS "qtyPerKit",
           (w.quantity * k.qty_per_kit)::float8 AS "requiredQty",
@@ -217,7 +217,7 @@ export class KitRepo extends Context.Service<
 
       const specKit = Effect.fn("KitRepo.specKit")(function* (ref: SpecRef) {
         const [version] = yield* sql`
-          SELECT s.id AS "specId", s.spec_no AS "specNo", v.id AS "versionId",
+          SELECT s.id AS "specId", s.item_no AS "specNo", v.id AS "versionId",
                  v.version_no AS "versionNo",
                  ARRAY(SELECT b.quantity::float8 FROM spec_qty_breaks b
                        WHERE b.spec_version_id = v.id ORDER BY b.quantity) AS "breakQuantities",
@@ -230,7 +230,7 @@ export class KitRepo extends Context.Service<
           FROM specs s
           JOIN spec_versions v
             ON v.spec_id = s.id AND v.version_no = coalesce(${ref.versionNo ?? null}::int, s.latest_version)
-          WHERE s.spec_no = ${ref.specNo}
+          WHERE s.item_no = ${ref.specNo}
         `.pipe(Effect.flatMap(decodeVersions), Effect.orDie);
         if (!version) {
           const key =
@@ -239,9 +239,9 @@ export class KitRepo extends Context.Service<
         }
 
         const rows = yield* sql`
-          SELECT c.seq, cs.spec_no AS "specNo", cv.version_no AS "versionNo", cv.status,
+          SELECT c.seq, cs.item_no AS "specNo", cv.version_no AS "versionNo", cv.status,
                  bp.id AS "partId",
-                 coalesce(bp.part_no, cs.spec_no || '.' || lpad(cv.version_no::text, 3, '0'))
+                 coalesce(bp.part_no, item_number(cs.item_no, cv.version_no))
                    AS "partNo",
                  (bp.id IS NOT NULL OR coalesce(cv.bought_in, false)) AS "boughtIn",
                  c.supplier_code AS "supplierCode", su.name AS "supplierName",
@@ -265,13 +265,13 @@ export class KitRepo extends Context.Service<
         `.pipe(Effect.flatMap(decodeComponents), Effect.orDie);
 
         const usedIn = yield* sql`
-          SELECT ks.spec_no AS "specNo", kv.version_no AS "versionNo", kv.description,
+          SELECT ks.item_no AS "specNo", kv.version_no AS "versionNo", kv.description,
                  c.qty_per_kit::float8 AS "qtyPerKit"
           FROM spec_components c
           JOIN spec_versions kv ON kv.id = c.spec_version_id
           JOIN specs ks ON ks.id = kv.spec_id AND kv.version_no = ks.latest_version
           WHERE c.component_spec_id = ${version.specId} AND NOT ks.archived
-          ORDER BY ks.spec_no
+          ORDER BY ks.item_no
         `.pipe(Effect.flatMap(decodeUses), Effect.orDie);
 
         const quantities =
@@ -353,12 +353,12 @@ export class KitRepo extends Context.Service<
             specNos.length === 0
               ? []
               : yield* sql`
-                  SELECT s.id AS "specId", s.spec_no AS "specNo", s.archived, v.status,
+                  SELECT s.id AS "specId", s.item_no AS "specNo", s.archived, v.status,
                          EXISTS (SELECT 1 FROM spec_components c WHERE c.spec_version_id = v.id)
                            AS "isKit"
                   FROM specs s
                   JOIN spec_versions v ON v.spec_id = s.id AND v.version_no = s.latest_version
-                  WHERE s.spec_no IN ${sql.in(specNos)}
+                  WHERE s.item_no IN ${sql.in(specNos)}
                 `.pipe(Effect.flatMap(decodeCandidates), Effect.orDie);
           const bySpecNo = new Map(candidates.map((c) => [c.specNo, c]));
           const parts =
@@ -439,12 +439,12 @@ export class KitRepo extends Context.Service<
           return found.versionId;
         }).pipe(sql.withTransaction, Effect.catchTag("SqlError", Effect.die));
         const [row] = yield* sql`
-          SELECT s.spec_no AS "specNo", v.version_no AS "versionNo"
+          SELECT s.item_no AS "specNo", v.version_no AS "versionNo"
           FROM spec_versions v JOIN specs s ON s.id = v.spec_id WHERE v.id = ${versionNo}
         `.pipe(
           Effect.flatMap(
             Schema.decodeUnknownEffect(
-              Schema.Array(Schema.Struct({ specNo: Schema.Int, versionNo: Schema.Int })),
+              Schema.Array(Schema.Struct({ specNo: ItemNo, versionNo: Schema.Int })),
             ),
           ),
           Effect.orDie,
@@ -458,7 +458,7 @@ export class KitRepo extends Context.Service<
         const [row] = yield* sql`
           SELECT w.wo_no AS "woNo", w.status, w.sales_order_line_id AS "salesOrderLineId",
                  l.order_no AS "orderNo", l.line_no AS "lineNo", p.part_no AS "partNo",
-                 s.spec_no AS "specNo",
+                 s.item_no AS "specNo",
                  coalesce(nullif(l.description, ''), nullif(p.description, ''), v.description, '')
                    AS description,
                  w.quantity::float8 AS quantity,

@@ -109,8 +109,8 @@ export const customerActivitiesAtom = (code: CustomerCode) =>
   );
 
 /** The letters the customer's next quote takes (its quote code, or one picked for it). */
-export const quoteCodeSuggestionAtom = (code: CustomerCode) =>
-  RlOneClient.query("suggestQuoteCode", { code }, { reactivityKeys: [customerKeys(code).record] });
+export const itemPrefixSuggestionAtom = (code: CustomerCode) =>
+  RlOneClient.query("suggestItemPrefix", { code }, { reactivityKeys: [customerKeys(code).record] });
 
 export const crmTaskTypesAtom = RlOneClient.query(
   "listReferenceCodes",

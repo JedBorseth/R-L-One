@@ -8,7 +8,7 @@ import {
   OverReceiptRefused,
   OverShipment,
   ProspectChecksMissing,
-  QuoteCodeTaken,
+  ItemPrefixTaken,
   StatusLinkInvalid,
   UnknownReference,
   ValidationFailed,
@@ -60,7 +60,7 @@ describe("describeError", () => {
         message: "not latest",
       }),
       new ProspectChecksMissing({ code: zz, missing: ["credit_application"] }),
-      new QuoteCodeTaken({ quoteCode: "ZZQ", customerCode: "ZZTEST" }),
+      new ItemPrefixTaken({ itemPrefix: "ZZQ", customerCode: "ZZTEST" }),
       new StatusLinkInvalid({}),
       new Forbidden({ permission: "orders.edit" }),
     ];

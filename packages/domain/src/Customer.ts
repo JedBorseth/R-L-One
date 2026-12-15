@@ -19,7 +19,7 @@ import {
   ValidationFailed,
 } from "./Common.ts";
 import { crmTaskStatuses } from "./literals.ts";
-import { QuoteCode, QuoteCodeTaken } from "./QuoteNumber.ts";
+import { ItemNo, ItemPrefix, ItemPrefixTaken } from "./ItemNumber.ts";
 
 /** Account code, e.g. "ACME01". Upper-case letters and digits, 1–10 chars. */
 export const CustomerCode = Schema.String.pipe(
@@ -159,10 +159,11 @@ export class Customer extends Schema.Class<Customer>("Customer")({
   /** Every order needs the customer's PO number: order entry warns when it is left empty. */
   poRequired: Schema.Boolean,
   /**
-   * The three letters on this customer's quote numbers (CPP0001). Null until staff set one
-   * or the customer's first quote picks one from the name (docs/quoting.md, "Quote numbers").
+   * The letters this customer's item and quote numbers start with (CPP1001). Null until staff
+   * set them or its first quote or item picks some (docs/orderline-departures.md, "Item
+   * numbers").
    */
-  quoteCode: Schema.NullOr(QuoteCode),
+  itemPrefix: Schema.NullOr(ItemPrefix),
   notes: Schema.String,
   inactive: Schema.Boolean,
   sales: CustomerSalesStatus,
@@ -221,11 +222,11 @@ const CustomerFields = {
   applyDeliveryCharge: Schema.optionalKey(Schema.Boolean),
   poRequired: Schema.optionalKey(Schema.Boolean),
   /**
-   * Three letters A-Z, not XXX, that no other customer uses (`ValidationFailed`,
-   * `QuoteCodeTaken`); lower case is accepted. `null` or "" clears it. The customer's draft
-   * quotes take the new letters at once; sent, won and lost quotes keep theirs.
+   * Two to five letters A-Z, not XXX, that no other customer uses (`ValidationFailed`,
+   * `ItemPrefixTaken`); lower case is accepted. `null` or "" clears them. The customer's draft
+   * quotes take the new letters at once; its items and its other quotes keep theirs.
    */
-  quoteCode: Schema.optionalKey(Schema.NullOr(Schema.String)),
+  itemPrefix: Schema.optionalKey(Schema.NullOr(Schema.String)),
   notes: Schema.optionalKey(Schema.String),
   inactive: Schema.optionalKey(Schema.Boolean),
   noFurtherContact: Schema.optionalKey(Schema.Boolean),
@@ -396,7 +397,7 @@ export class CrmTask extends Schema.Class<CrmTask>("CrmTask")({
   id: RowId,
   customerCode: CustomerCode,
   customerName: Schema.String,
-  specNo: Schema.NullOr(PositiveInt),
+  specNo: Schema.NullOr(ItemNo),
   /** The spec's potential value a year (spec tasks; read-only here, set on the spec). */
   potentialValue: Schema.NullOr(Schema.Number),
   /** The quote a follow-up chases (raised when the quote was sent), as number and reference. */
@@ -419,7 +420,7 @@ const RatingPct = Schema.Int.pipe(Schema.check(Schema.isBetween({ minimum: 0, ma
 export const CreateCrmTaskInput = Schema.Struct({
   customerCode: CustomerCode,
   /** Makes it a spec task; the spec must belong to the customer. */
-  specNo: Schema.optionalKey(PositiveInt),
+  specNo: Schema.optionalKey(ItemNo),
   taskTypeCode: Code,
   /** Staff email. Defaults to the signed-in user; `null` leaves it unassigned. */
   assignedTo: Schema.optionalKey(Schema.NullOr(StaffEmail)),
@@ -466,7 +467,7 @@ export const CrmTaskStatus = Schema.Literals(crmTaskStatuses);
 
 export const ListCrmTasksInput = Schema.Struct({
   customerCode: Schema.optionalKey(CustomerCode),
-  specNo: Schema.optionalKey(PositiveInt),
+  specNo: Schema.optionalKey(ItemNo),
   /** "My CRM": tasks assigned to this staff email. */
   assignedTo: Schema.optionalKey(StaffEmail),
   /** Defaults to `open`. */
@@ -535,20 +536,20 @@ export class CustomerRpcs extends RpcGroup.make(
   Rpc.make("createCustomer", {
     payload: CreateCustomerInput,
     success: Customer,
-    error: Schema.Union([CustomerCodeTaken, UnknownReference, ValidationFailed, QuoteCodeTaken]),
+    error: Schema.Union([CustomerCodeTaken, UnknownReference, ValidationFailed, ItemPrefixTaken]),
   }),
   Rpc.make("updateCustomer", {
     payload: UpdateCustomerInput,
     success: Customer,
-    error: Schema.Union([CustomerNotFound, UnknownReference, ValidationFailed, QuoteCodeTaken]),
+    error: Schema.Union([CustomerNotFound, UnknownReference, ValidationFailed, ItemPrefixTaken]),
   }),
   /**
    * The letters the customer's next quote takes: its quote code, else the letters on its
    * latest quote, else a code suggested from its name that no other customer uses.
    */
-  Rpc.make("suggestQuoteCode", {
+  Rpc.make("suggestItemPrefix", {
     payload: { code: CustomerCode },
-    success: QuoteCode,
+    success: ItemPrefix,
     error: CustomerNotFound,
   }),
   /** Change an account's code on every record that uses it. */

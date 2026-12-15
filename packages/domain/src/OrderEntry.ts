@@ -22,7 +22,7 @@ import {
   SalesOrderChargeInput,
   SalesOrderEntryType,
 } from "./SalesOrder.ts";
-import { SpecNo } from "./Spec.ts";
+import { ItemNo } from "./ItemNumber.ts";
 
 /**
  * Order entry: one customer order with its lines, call-off schedules and charges, saved as a
@@ -52,7 +52,7 @@ export class OrderItemCharge extends Schema.Class<OrderItemCharge>("OrderItemCha
  * (only those can be ordered, go-live questionnaire Q5). Its part exists from the first order.
  */
 export class OrderItem extends Schema.Class<OrderItem>("OrderItem")({
-  specNo: SpecNo,
+  specNo: ItemNo,
   versionNo: PositiveInt,
   /** The spec's newest version; higher than `versionNo` while a newer one is not approved. */
   latestVersion: PositiveInt,
@@ -84,7 +84,7 @@ export const ListOrderItemsInput = Schema.Struct({
   /** Spec or part number, customer reference, customer part number or description. */
   search: Schema.optionalKey(Schema.String),
   /** Only this spec. */
-  specNo: Schema.optionalKey(SpecNo),
+  specNo: Schema.optionalKey(ItemNo),
   ...Paging,
 });
 export type ListOrderItemsInput = typeof ListOrderItemsInput.Type;
@@ -112,7 +112,7 @@ export class LinePriceOption extends Schema.Class<LinePriceOption>("LinePriceOpt
  * (go-live questionnaire Q2 and S6). Both as they stand on the order date.
  */
 export class OrderLinePreview extends Schema.Class<OrderLinePreview>("OrderLinePreview")({
-  specNo: SpecNo,
+  specNo: ItemNo,
   versionNo: PositiveInt,
   quantity: Schema.Number,
   priceUnitCode: Code,
@@ -133,7 +133,7 @@ export class OrderLinePreview extends Schema.Class<OrderLinePreview>("OrderLineP
 }) {}
 
 export const PreviewOrderLineInput = Schema.Struct({
-  specNo: SpecNo,
+  specNo: ItemNo,
   versionNo: PositiveInt,
   quantity: Positive,
   /** Value the line at this price instead of the proposed one. */
@@ -156,7 +156,7 @@ export const NewCallOffInput = Schema.Struct({
 export type NewCallOffInput = typeof NewCallOffInput.Type;
 
 export const NewOrderLineInput = Schema.Struct({
-  specNo: SpecNo,
+  specNo: ItemNo,
   /** Defaults to the latest version. */
   versionNo: Schema.optionalKey(PositiveInt),
   quantity: Positive,

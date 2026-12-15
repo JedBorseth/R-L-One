@@ -16,6 +16,7 @@ import {
   UnknownReference,
   ValidationFailed,
 } from "./Common.ts";
+import { ItemNo } from "./ItemNumber.ts";
 import { purchaseOrderCategories, purchaseOrderTypes } from "./literals.ts";
 
 /**
@@ -243,7 +244,7 @@ export class PurchaseOrderBookLine extends Schema.Class<PurchaseOrderBookLine>(
    */
   customerCode: Schema.NullOr(Schema.String),
   customerName: Schema.NullOr(Schema.String),
-  specNo: Schema.NullOr(Schema.Int),
+  specNo: Schema.NullOr(ItemNo),
   specVersionNo: Schema.NullOr(Schema.Int),
 }) {}
 
@@ -441,7 +442,7 @@ export class NotLatestSpecVersion extends Schema.TaggedError<NotLatestSpecVersio
   {
     partId: RowId,
     partNo: Schema.String,
-    specNo: Schema.Int,
+    specNo: ItemNo,
     versionNo: Schema.Int,
     latestVersionNo: Schema.Int,
     latestPartId: Schema.NullOr(RowId),
@@ -459,7 +460,7 @@ export class PurchasablePart extends Schema.Class<PurchasablePart>("PurchasableP
   partNo: Schema.String,
   description: Schema.String,
   customerCode: Schema.NullOr(Schema.String),
-  specNo: Schema.Int,
+  specNo: ItemNo,
   versionNo: Schema.Int,
   latestVersionNo: Schema.Int,
   /** The part's own stock unit. */
@@ -525,7 +526,7 @@ export class RollNeedsBreak extends Schema.Class<RollNeedsBreak>("RollNeedsBreak
 export class RollNeeds extends Schema.Class<RollNeeds>("RollNeeds")({
   quoteNo: PositiveInt,
   quoteReference: Schema.String,
-  specNo: Schema.NullOr(PositiveInt),
+  specNo: Schema.NullOr(ItemNo),
   salesOrderNo: Schema.NullOr(PositiveInt),
   /** The break the rolls are for, and every break that could be chosen instead. */
   breakSeq: PositiveInt,
@@ -537,7 +538,7 @@ export class RollNeeds extends Schema.Class<RollNeeds>("RollNeeds")({
 /** Which quote's rolls: give the quote, or the spec it was converted to. */
 const RollSource = {
   quoteNo: Schema.optionalKey(PositiveInt),
-  specNo: Schema.optionalKey(PositiveInt),
+  specNo: Schema.optionalKey(ItemNo),
   /** Defaults to the break that was ordered, else the first. */
   breakSeq: Schema.optionalKey(PositiveInt),
 };
@@ -616,7 +617,7 @@ export class BoardProposal extends Schema.Class<BoardProposal>("BoardProposal")(
   lineNo: Schema.NullOr(Schema.Int),
   customerCode: Schema.NullOr(Schema.String),
   customerName: Schema.NullOr(Schema.String),
-  specNo: Schema.Int,
+  specNo: ItemNo,
   versionNo: Schema.Int,
   partNo: Schema.String,
   description: Schema.String,
@@ -670,7 +671,7 @@ export class JobWithoutBoard extends Schema.Class<JobWithoutBoard>("JobWithoutBo
   lineNo: Schema.NullOr(Schema.Int),
   customerCode: Schema.NullOr(Schema.String),
   customerName: Schema.NullOr(Schema.String),
-  specNo: Schema.Int,
+  specNo: ItemNo,
   versionNo: Schema.Int,
   partNo: Schema.String,
   description: Schema.String,

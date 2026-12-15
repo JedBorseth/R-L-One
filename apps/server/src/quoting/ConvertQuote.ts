@@ -662,7 +662,7 @@ export class ConvertQuote extends Context.Service<
             }
           }
 
-          const [specRow] = yield* sql`SELECT id FROM specs WHERE spec_no = ${spec.specNo}`.pipe(
+          const [specRow] = yield* sql`SELECT id FROM specs WHERE item_no = ${spec.specNo}`.pipe(
             Effect.flatMap(decodeIds),
             Effect.orDie,
           );

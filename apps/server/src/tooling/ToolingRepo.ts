@@ -69,7 +69,7 @@ export class ToolingRepo extends Context.Service<
                t.number_up AS "numberUp", t.maker, t.location, t.condition,
                t.condition_note AS "conditionNote", to_char(t.retired_on, 'YYYY-MM-DD') AS "retiredOn",
                COALESCE(
-                 (SELECT array_agg(s.spec_no ORDER BY s.spec_no DESC)
+                 (SELECT array_agg(s.item_no ORDER BY s.item_no DESC)
                   FROM specs s
                   JOIN spec_versions v ON v.spec_id = s.id AND v.version_no = s.latest_version
                   WHERE NOT s.archived

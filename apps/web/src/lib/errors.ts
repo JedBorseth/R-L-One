@@ -78,8 +78,8 @@ const messages: { readonly [K in ContractErrorTag]: MessageFor<K> } = {
   CustomerNotFound: (e) => `Customer ${e.code} was not found. It may have been deleted.`,
   CustomerCodeTaken: (e) => `Customer code ${e.code} is already taken. Pick another code.`,
   AlreadyExists: (e) => `${EntityName(e.entity)} ${e.key} already exists.`,
-  QuoteCodeTaken: (e) =>
-    `${e.quoteCode} is already on ${e.customerCode}'s quotes. Pick other letters.`,
+  ItemPrefixTaken: (e) =>
+    `${e.itemPrefix} is already on ${e.customerCode}'s quotes. Pick other letters.`,
   UnknownReference: (e) => unknownReference(e.field, e.value),
   InvalidState: (e) => sentence(e.message),
   ValidationFailed: (e) => sentence(e.message),

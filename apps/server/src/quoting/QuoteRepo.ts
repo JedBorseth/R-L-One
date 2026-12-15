@@ -134,7 +134,7 @@ const QuoteSummaryRowFields = {
   validUntil: Schema.String,
   status: Schema.Literals(["draft", "sent", "won", "lost"]),
   approvalStatus: Schema.Literals(["none", "submitted", "approved", "changes", "rejected"]),
-  specNo: Schema.NullOr(Schema.Int),
+  specNo: Schema.NullOr(ItemNo),
   salesOrderNo: Schema.NullOr(Schema.Int),
   createdAt: Schema.Date,
   createdBy: Schema.NullOr(Schema.String),
@@ -192,7 +192,7 @@ const VersionRow = Schema.Struct({
   sentAt: Schema.NullOr(Schema.Date),
   status: Schema.String,
   reason: Schema.String,
-  specNo: Schema.NullOr(Schema.Int),
+  specNo: Schema.NullOr(ItemNo),
 });
 const decodeVersions = Schema.decodeUnknownEffect(Schema.Array(VersionRow));
 const SendRow = Schema.Struct({
@@ -257,7 +257,7 @@ const QUOTE_SUMMARY_SELECT = `
   q.title, q.description, q.quote_date::text AS "quoteDate",
   (q.quote_date + q.valid_days)::text AS "validUntil", q.status,
   q.approval_status AS "approvalStatus",
-  s.spec_no AS "specNo", q.sales_order_no AS "salesOrderNo", q.created_at AS "createdAt",
+  s.item_no AS "specNo", q.sales_order_no AS "salesOrderNo", q.created_at AS "createdAt",
   q.created_by AS "createdBy", cu.name AS "createdByName", cu.email AS "createdByEmail",
   q.updated_at AS "updatedAt",
   (SELECT count(*)::int FROM quotes f
@@ -560,7 +560,7 @@ export class QuoteRepo extends Context.Service<
         const versionRows = yield* sql`
           SELECT f.id, f.quote_no AS "quoteNo", f.reference, f.quote_date::text AS "quoteDate",
                  f.sent_at AS "sentAt", f.status, f.requote_reason AS reason,
-                 s.spec_no AS "specNo"
+                 s.item_no AS "specNo"
           FROM quotes f LEFT JOIN specs s ON s.id = f.spec_id
           WHERE coalesce(f.family_id, f.id) = ${row!.familyId ?? row!.id}
           ORDER BY f.quote_no
@@ -643,7 +643,7 @@ export class QuoteRepo extends Context.Service<
             : sql`q.status = 'lost' AND q.lost_reason_code = ${filter.lostReasonCode}`,
           filter.specNo === undefined
             ? sql`true`
-            : sql`q.spec_id = (SELECT id FROM specs WHERE spec_no = ${filter.specNo})`,
+            : sql`q.spec_id = (SELECT id FROM specs WHERE item_no = ${filter.specNo})`,
           !search
             ? sql`true`
             : sql`(${exact}

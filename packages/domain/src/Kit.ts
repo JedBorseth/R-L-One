@@ -18,7 +18,8 @@ import {
 } from "./Common.ts";
 import { BookingPalletInput, WorksOrderStatus } from "./Production.ts";
 import { PurchaseOrderLineStatus } from "./Purchasing.ts";
-import { SpecNo, SpecStatus } from "./Spec.ts";
+import { ItemNo } from "./ItemNumber.ts";
+import { SpecStatus } from "./Spec.ts";
 
 /**
  * Kits (go-live questionnaire S6): a product sold as one item and made of several
@@ -51,7 +52,7 @@ export const QtyPerKit = Positive;
 export class SpecComponent extends Schema.Class<SpecComponent>("SpecComponent")({
   seq: PositiveInt,
   /** Null for a bought-in part. */
-  specNo: Schema.NullOr(SpecNo),
+  specNo: Schema.NullOr(ItemNo),
   /** The component's latest version: what an order makes or takes from stock. */
   versionNo: Schema.NullOr(PositiveInt),
   status: Schema.NullOr(SpecStatus),
@@ -86,21 +87,21 @@ export class KitCostBreak extends Schema.Class<KitCostBreak>("KitCostBreak")({
   labourEach: Schema.Number,
   totalEach: Schema.Number,
   /** Components with no costing on file, counted as 0. */
-  uncostedSpecNos: Schema.Array(SpecNo),
+  uncostedSpecNos: Schema.Array(ItemNo),
   /** Bought-in parts with no unit cost, counted as 0. */
   uncostedPartNos: Schema.Array(Schema.String),
 }) {}
 
 /** A kit that uses a spec as one of its components. */
 export class KitUse extends Schema.Class<KitUse>("KitUse")({
-  specNo: SpecNo,
+  specNo: ItemNo,
   versionNo: PositiveInt,
   description: Schema.String,
   qtyPerKit: QtyPerKit,
 }) {}
 
 export class SpecKit extends Schema.Class<SpecKit>("SpecKit")({
-  specNo: SpecNo,
+  specNo: ItemNo,
   versionNo: PositiveInt,
   /** Empty when the spec is not a kit. */
   components: Schema.Array(SpecComponent),
@@ -112,7 +113,7 @@ export class SpecKit extends Schema.Class<SpecKit>("SpecKit")({
 
 export const SpecComponentInput = Schema.Union([
   Schema.Struct({
-    componentSpecNo: SpecNo,
+    componentSpecNo: ItemNo,
     qtyPerKit: QtyPerKit,
     notes: Schema.optionalKey(Schema.String),
   }),
@@ -160,7 +161,7 @@ export class KitComponentProgress extends Schema.Class<KitComponentProgress>(
   seq: PositiveInt,
   partId: RowId,
   partNo: Schema.String,
-  specNo: Schema.NullOr(SpecNo),
+  specNo: Schema.NullOr(ItemNo),
   description: Schema.String,
   qtyPerKit: QtyPerKit,
   /** Kits on the job x quantity per kit. */
@@ -192,7 +193,7 @@ export class KitProgress extends Schema.Class<KitProgress>("KitProgress")({
   orderNo: Schema.NullOr(Schema.Int),
   lineNo: Schema.NullOr(Schema.Int),
   partNo: Schema.String,
-  specNo: Schema.NullOr(SpecNo),
+  specNo: Schema.NullOr(ItemNo),
   description: Schema.String,
   /** Kits on the job. */
   quantity: Schema.Number,
@@ -234,7 +235,7 @@ export type AssembleKitsInput = typeof AssembleKitsInput.Type;
 // The group
 
 const SpecRef = {
-  specNo: SpecNo,
+  specNo: ItemNo,
   /** Defaults to the latest version. */
   versionNo: Schema.optionalKey(PositiveInt),
 };

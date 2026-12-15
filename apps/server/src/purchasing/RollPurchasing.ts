@@ -133,7 +133,7 @@ export class RollPurchasing extends Context.Service<
         if (input.quoteNo !== undefined) return input.quoteNo;
         const [row] = yield* sql`
           SELECT q.quote_no AS "quoteNo" FROM quotes q JOIN specs s ON s.id = q.spec_id
-          WHERE s.spec_no = ${input.specNo!}
+          WHERE s.item_no = ${input.specNo!}
         `.pipe(Effect.flatMap(decodeQuoteNos), Effect.orDie);
         if (!row) {
           return yield* new InvalidState({

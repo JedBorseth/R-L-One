@@ -52,7 +52,7 @@ const NEXT_DUE = `(CASE WHEN l.status = 'open' THEN ${nextDueOn("l")} ELSE l.due
 
 const LINE_COLUMNS = `
   l.id, l.order_no AS "orderNo", l.line_no AS "lineNo", so.customer_code AS "customerCode",
-  l.part_id AS "partId", p.part_no AS "partNo", s.spec_no AS "specNo",
+  l.part_id AS "partId", p.part_no AS "partNo", s.item_no AS "specNo",
   v.version_no AS "versionNo", l.description, l.order_type AS "orderType",
   l.quantity::float8 AS quantity, l.price::float8 AS price,
   l.price_unit_code AS "priceUnitCode", l.cost_price::float8 AS "costPrice",
@@ -144,7 +144,7 @@ const decodeRollbackLocks = Schema.decodeUnknownEffect(Schema.Array(RollbackLock
 
 const SpecVersionRow = Schema.Struct({
   specVersionId: Schema.Int,
-  specNo: Schema.Int,
+  specNo: ItemNo,
   versionNo: Schema.Int,
   status: Schema.String,
   customerCode: Schema.String,
@@ -424,7 +424,7 @@ export class SalesOrderRepo extends Context.Service<
           where.push(sql`so.customer_code = ${input.customerCode}`);
         }
         if (input.partId !== undefined) where.push(sql`l.part_id = ${input.partId}`);
-        if (input.specNo !== undefined) where.push(sql`s.spec_no = ${input.specNo}`);
+        if (input.specNo !== undefined) where.push(sql`s.item_no = ${input.specNo}`);
         if (input.status !== undefined) where.push(sql`l.status = ${input.status}`);
         if (input.outstandingOnly) {
           where.push(sql`l.status = 'open' AND l.quantity > l.despatched_qty`);
@@ -664,7 +664,7 @@ export class SalesOrderRepo extends Context.Service<
         chosen?: ChosenPrice,
       ) {
         const versions = yield* sql`
-            SELECT v.id AS "specVersionId", s.spec_no AS "specNo", v.version_no AS "versionNo",
+            SELECT v.id AS "specVersionId", s.item_no AS "specNo", v.version_no AS "versionNo",
                    v.status, s.customer_code AS "customerCode", v.description,
                    v.bought_in AS "boughtIn", v.price_unit_code AS "priceUnitCode",
                    v.delivery_address_id AS "deliveryAddressId", v.customer_ref AS "customerRef",
@@ -672,7 +672,7 @@ export class SalesOrderRepo extends Context.Service<
             FROM specs s
             JOIN spec_versions v ON v.spec_id = s.id
               AND v.version_no = coalesce(${input.versionNo ?? null}::int, s.latest_version)
-            WHERE s.spec_no = ${input.specNo}
+            WHERE s.item_no = ${input.specNo}
             -- The spec row as well as the version: changing a spec's status or archiving it locks
             -- both (SpecRepo.findVersion), spec first, so neither slips past the other.
             FOR SHARE OF s FOR UPDATE OF v
@@ -884,7 +884,7 @@ export class SalesOrderRepo extends Context.Service<
             });
           }
           const versions = yield* sql`
-            SELECT v.id AS "specVersionId", s.spec_no AS "specNo", v.version_no AS "versionNo",
+            SELECT v.id AS "specVersionId", s.item_no AS "specNo", v.version_no AS "versionNo",
                    v.status, s.customer_code AS "customerCode", v.description,
                    v.bought_in AS "boughtIn", v.price_unit_code AS "priceUnitCode",
                    v.delivery_address_id AS "deliveryAddressId", v.customer_ref AS "customerRef",

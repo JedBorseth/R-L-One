@@ -169,7 +169,7 @@
         "renameCustomer",
         "listCustomerActivities",
         "logCustomerActivity",
-        "suggestQuoteCode",
+        "suggestItemPrefix",
         "recordOnboardingCheck",
         "globalSearch"
       ],
@@ -1952,7 +1952,7 @@
         "previewQuoteConversion",
         "convertQuote",
         "listStockSheets",
-        "suggestQuoteCode"
+        "suggestItemPrefix"
       ],
       "screens": [
         "apps/web/src/routes/_staff/quotes/index.tsx",
