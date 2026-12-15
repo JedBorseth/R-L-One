@@ -52,3 +52,6 @@ ALTER TABLE despatch_notes
   ADD CONSTRAINT despatch_notes_freight_check
     CHECK ((freight_amount IS NULL) = (freight_method IS NULL)
            AND (freight_amount IS NULL) = (freight_description IS NULL));
+
+-- Both new tables are shown on Setup > Freight (docs/live-updates.md).
+SELECT track_live_changes();

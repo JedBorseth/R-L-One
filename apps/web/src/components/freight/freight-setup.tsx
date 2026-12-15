@@ -10,7 +10,7 @@ import * as Exit from "effect/Exit";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { useState } from "react";
 import { toast } from "sonner";
-import { useAppForm } from "@/components/form";
+import { useAppForm, useFormDirty } from "@/components/form";
 import {
   Dialog,
   DialogContent,
@@ -20,6 +20,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { describeExit } from "@/lib/errors";
+import { useHoldLiveUpdates } from "@/lib/live-updates";
 import {
   freightKey,
   saveDeliveryPostCodeMutation,
@@ -102,6 +103,8 @@ export function FreightSettingsForm({
       else setError(describeExit(exit));
     },
   });
+  // Somebody else's save never throws away what is being typed (docs/live-updates.md).
+  useHoldLiveUpdates(useFormDirty(form));
   return (
     <form
       noValidate

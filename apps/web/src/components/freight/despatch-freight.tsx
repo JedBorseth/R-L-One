@@ -22,6 +22,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { describeExit } from "@/lib/errors";
 import { formatMoney } from "@/lib/format";
+import { useHoldLiveUpdates } from "@/lib/live-updates";
 import { freightDespatchKeys, setDespatchFreightMutation } from "@/rpc/freight";
 import { RlOneClient } from "@/rpc-client";
 
@@ -232,6 +233,8 @@ export function DespatchFreightDialog({
   const [amount, setAmount] = useState<number | undefined>(despatch.freight?.amount ?? undefined);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  // The amount being typed stays while the dialog is open (docs/live-updates.md).
+  useHoldLiveUpdates(open);
   useEffect(() => {
     if (open) {
       setDescription(despatch.freight?.description ?? "Freight");
