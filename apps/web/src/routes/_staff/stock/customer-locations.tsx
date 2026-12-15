@@ -24,6 +24,7 @@ import {
 } from "@/components/ui/select";
 import { useAccess } from "@/lib/access";
 import { formatNumber, qty, text } from "@/lib/format";
+import { useHoldLiveUpdates } from "@/lib/live-updates";
 import { boolean, searchParams, string } from "@/lib/search-params";
 import { locationCodesAtom, stockKey } from "@/rpc/stock";
 import { RlOneClient } from "@/rpc-client";
@@ -232,6 +233,8 @@ function TransferTable({
   const transfer = useAtomSet(transferAtom, { mode: "promiseExit" });
   const [drafts, setDrafts] = useState<Record<string, Draft>>({});
   const [confirming, setConfirming] = useState(false);
+  // The lines being confirmed stay as listed until the dialog closes.
+  useHoldLiveUpdates(confirming);
 
   // A row's stock can go to RL's own locations and this customer's sites.
   const targets = locations.filter((l) => {
