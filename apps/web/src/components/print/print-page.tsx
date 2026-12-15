@@ -217,8 +217,11 @@ export function PrintSheet({
 
 /** The printable area of a `DOCKET_PAGE`, in CSS pixels (96 per inch). */
 const DOCKET_CONTENT = { width: 7.5 * 96, height: 10.5 * 96 };
-/** Room left for rounding between the screen layout and the printed one. */
-const FIT_SLACK = 0.985;
+/**
+ * Room left for rounding between the screen layout and the printed one: a sheet printed
+ * scaled down wraps its text a little differently, and 1.5% was not enough for a long one.
+ */
+const FIT_SLACK = 0.97;
 
 function OnePage({
   className,

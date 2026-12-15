@@ -151,6 +151,10 @@ test("a two-piece box draws one piece and makes two for each box", async ({ page
   await expect(sheet).toContainText("LinerKraft");
   // Room on the board box to write in the sheets as they come in.
   await expect(sheet.getByText("Sheets received")).toBeVisible();
+  // A short docket is stretched to the page's height and still prints on one page.
+  await page.emulateMedia({ media: "print" });
+  const pdf = await page.pdf({ format: "Letter", preferCSSPageSize: true, printBackground: true });
+  expect(pdf.toString("latin1").match(/\/Type\s*\/Page\b/g)).toHaveLength(1);
 });
 
 test("an item with its glue tab on a length panel is flagged on the docket", async ({
