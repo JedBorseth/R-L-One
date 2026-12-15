@@ -31,7 +31,11 @@ acquire_slot() {
 acquire_slot
 
 log="$(mktemp)"
-stage="${ALCHEMY_STAGE:-e2e}"
+# Each checkout gets its own stage. Local workers find each other by name across every
+# `alchemy dev` on the machine, so two worktrees on one stage name had one's website calling
+# the other's backend (and database).
+checkout_id="$(pwd -P | sha1sum | cut -c1-6)"
+stage="${ALCHEMY_STAGE:-e2e-$checkout_id}"
 
 # The stack must not inherit the slot's lock, or a stray worker would hold it.
 ALCHEMY_STATE=local ALCHEMY_STAGE="$stage" pnpm exec alchemy dev --no-input --stage "$stage" >"$log" 2>&1 {lock_fd}>&- &
