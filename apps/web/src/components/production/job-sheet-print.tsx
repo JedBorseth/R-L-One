@@ -8,6 +8,7 @@ import { ArrowLeftIcon } from "lucide-react";
 import { Fragment, useMemo, useState } from "react";
 import { toast } from "sonner";
 import {
+  DOCKET_PAGE,
   DocumentSkeleton,
   PrintButton,
   PrintNotice,
@@ -140,6 +141,7 @@ export function JobSheetsPrint({
     <PrintShell
       title={title}
       back={back}
+      page={DOCKET_PAGE}
       actions={
         printable.length > 0 && (
           <>
