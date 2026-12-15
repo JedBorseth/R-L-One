@@ -71,3 +71,15 @@ export const archiveOldSpecsMutation = RlOneClient.mutation("archiveOldSpecs");
 export const setSpecMinOrderValuesMutation = RlOneClient.mutation("setSpecMinOrderValues");
 
 export const setSpecPotentialValueMutation = RlOneClient.mutation("setSpecPotentialValue");
+
+/* The spec editor: design, status, versions, route, price breaks and charges. */
+export const createSpecMutation = RlOneClient.mutation("createSpec");
+export const updateSpecVersionMutation = RlOneClient.mutation("updateSpecVersion");
+export const setSpecStatusMutation = RlOneClient.mutation("setSpecStatus");
+export const raiseSpecVersionMutation = RlOneClient.mutation("raiseSpecVersion");
+export const setSpecRouteMutation = RlOneClient.mutation("setSpecRoute");
+export const setSpecQtyBreaksMutation = RlOneClient.mutation("setSpecQtyBreaks");
+export const setSpecChargesMutation = RlOneClient.mutation("setSpecCharges");
+
+/** Pallet types, for a spec's packing. */
+export const palletTypesAtom = RlOneClient.query("listReferenceCodes", { kind: "pallet_type" });

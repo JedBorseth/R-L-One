@@ -69,9 +69,9 @@ const PoLineRow = Schema.Struct({
   status: Schema.String,
   outwork: Schema.Boolean,
   woNo: Schema.NullOr(Schema.Int),
-  sentQty: Schema.Number,
 });
 const decodePoLines = Schema.decodeUnknownEffect(Schema.Array(PoLineRow));
+const decodeSent = Schema.decodeUnknownEffect(Schema.Array(Schema.Struct({ qty: Schema.Number })));
 const decodeText = Schema.decodeUnknownEffect(
   Schema.Array(Schema.Struct({ description: Schema.String })),
 );
@@ -414,9 +414,7 @@ export class OutworkRepo extends Context.Service<
             );
           const [line] = yield* sql`
             SELECT pol.id, pol.status, pol.works_order_no AS "woNo",
-                   (pol.job_operation_id IS NOT NULL OR po.type = 'back_to_back') AS outwork,
-                   coalesce((SELECT sum(s.quantity) FROM outwork_sends s
-                             WHERE s.po_line_id = pol.id), 0)::float8 AS "sentQty"
+                   (pol.job_operation_id IS NOT NULL OR po.type = 'back_to_back') AS outwork
             FROM purchase_order_lines pol JOIN purchase_orders po ON po.po_no = pol.po_no
             WHERE pol.id = ${input.poLineId}
             FOR UPDATE OF pol
@@ -448,9 +446,16 @@ export class OutworkRepo extends Context.Service<
           if (input.quantity === 0) {
             return yield* new ValidationFailed({ message: "enter the quantity sent" });
           }
-          if (line.sentQty + input.quantity < 0) {
+          // Summed after the lock: summed in the locking statement, a take-back committed while
+          // it waited would be missed and two could take back more than was sent.
+          const [sent] = yield* sql`
+            SELECT coalesce(sum(quantity), 0)::float8 AS qty FROM outwork_sends
+            WHERE po_line_id = ${line.id}
+          `.pipe(Effect.flatMap(decodeSent), Effect.orDie);
+          const sentQty = sent?.qty ?? 0;
+          if (sentQty + input.quantity < 0) {
             return yield* new ValidationFailed({
-              message: `only ${line.sentQty} was sent, so no more than that can be taken back`,
+              message: `only ${sentQty} was sent, so no more than that can be taken back`,
             });
           }
           const inserted = yield* sql<{ id: number }>`

@@ -284,6 +284,33 @@ layer(testLayer(ProductionHandlers))("working week and suggestions", (it) => {
     }),
   );
 
+  it.effect("plans several accepted suggestions in one call", () =>
+    Effect.gen(function* () {
+      const client = yield* RpcTest.makeClient(ProductionRpcs);
+      const before = yield* client.planningSettings();
+      yield* client.updatePlanningSettings({ bufferDays: 1 });
+      const m1 = yield* fixtures.machine();
+      const m2 = yield* fixtures.machine();
+      const { job, ops } = yield* stockJob([m1, m2], "2040-03-07");
+      const other = yield* stockJob([m1], "2040-03-07");
+
+      const accepted = yield* client.acceptPlanSuggestions({
+        operationIds: [ops[0]!.id, ops[1]!.id],
+      });
+      expect(accepted.map((s) => [s.operationId, s.suggestedOn])).toEqual([
+        [ops[0]!.id, "2040-03-02"],
+        [ops[1]!.id, "2040-03-06"],
+      ]);
+      const after = yield* client.getWorksOrder({ woNo: job.woNo });
+      expect(after.operations.map((o) => o.plannedOn)).toEqual(["2040-03-02", "2040-03-06"]);
+      // An operation not asked for stays unplanned.
+      const untouched = yield* client.getWorksOrder({ woNo: other.job.woNo });
+      expect(untouched.operations.map((o) => o.plannedOn)).toEqual([null]);
+
+      yield* client.updatePlanningSettings({ bufferDays: before.bufferDays });
+    }),
+  );
+
   it.effect("flags a job whose suggested start has passed and suggests it from today", () =>
     Effect.gen(function* () {
       const m1 = yield* fixtures.machine();

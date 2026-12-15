@@ -2,7 +2,13 @@ import { useAtomValue } from "@effect/atom-react";
 import type { SalesOrderLine, SpecDetail } from "@rl-one/domain";
 import { ClientOnly, createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
-import { ArrowLeftIcon, HistoryIcon, SearchXIcon, ShoppingCartIcon } from "lucide-react";
+import {
+  ArrowLeftIcon,
+  HistoryIcon,
+  PencilIcon,
+  SearchXIcon,
+  ShoppingCartIcon,
+} from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { Code, EmptyMessage, Page, PageHeader, Panel } from "@/components/app/page";
 import {
@@ -25,10 +31,22 @@ import {
   SpecSize,
   VersionList,
 } from "@/components/specs/spec-detail";
+import { SpecEditSheet } from "@/components/specs/spec-edit-sheet";
 import { SpecStatusBadge } from "@/components/specs/spec-format";
 import { SpecHistory, SpecHousekeepingActions } from "@/components/specs/spec-housekeeping";
+import {
+  QtyBreaksDialog,
+  SpecChargesDialog,
+  SpecRouteDialog,
+} from "@/components/specs/spec-panel-editors";
 import { SpecPotentialValue } from "@/components/specs/spec-potential";
+import {
+  isSpecEditable,
+  SpecReadinessPanel,
+  specReadiness,
+} from "@/components/specs/spec-readiness";
 import { SpecSamples } from "@/components/specs/spec-samples";
+import { SpecStatusActions } from "@/components/specs/spec-status-actions";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useAccess } from "@/lib/access";
@@ -105,7 +123,19 @@ function SpecNotFound({ specNo }: { readonly specNo: string }) {
 function SpecDetailPage({ spec }: { readonly spec: SpecDetail }) {
   const navigate = useNavigate({ from: Route.fullPath });
   const [minimums, setMinimums] = useState(false);
+  const [editing, setEditing] = useState<"breaks" | "route" | "charges" | null>(null);
   const { can, canCall } = useAccess();
+  const seesPrices = can("prices.view");
+  const checks = specReadiness(spec, { seesPrices });
+  // Only the latest pending or unapproved version changes; an approved one needs a new version.
+  const editable = isSpecEditable(spec);
+  const canEditDesign = editable && canCall("updateSpecVersion");
+  const canEditBreaks = editable && seesPrices && canCall("setSpecQtyBreaks");
+  const canEditRoute = editable && canCall("setSpecRoute");
+  const canEditCharges = editable && seesPrices && canCall("setSpecCharges");
+  const closeEditor = (open: boolean) => {
+    if (!open) setEditing(null);
+  };
   const canSetMinimums = can("prices.view") && canCall("setSpecMinOrderValues");
   // Only an approved or live spec can be ordered (go-live questionnaire Q5).
   const orderable =
@@ -130,6 +160,8 @@ function SpecDetailPage({ spec }: { readonly spec: SpecDetail }) {
         eyebrow={spec.archived ? "Specification · archived" : "Specification"}
         actions={
           <>
+            <SpecStatusActions spec={spec} checks={checks} />
+            {canEditDesign && <SpecEditSheet spec={spec} />}
             {orderable && (
               <Button size="sm" asChild>
                 <Link to="/orders/new" search={{ customer: spec.customerCode, spec: spec.specNo }}>
@@ -195,14 +227,22 @@ function SpecDetailPage({ spec }: { readonly spec: SpecDetail }) {
                 : "The quantities this spec is priced at"
             }
             action={
-              spec.qtyBreaks.length > 0 && !spec.archived && canSetMinimums ? (
-                <Button variant="outline" size="sm" onClick={() => setMinimums(true)}>
-                  Minimums
-                </Button>
-              ) : undefined
+              <div className="flex gap-2">
+                {canEditBreaks && (
+                  <EditButton label="Edit price breaks" onClick={() => setEditing("breaks")} />
+                )}
+                {spec.qtyBreaks.length > 0 && !spec.archived && canSetMinimums && (
+                  <Button variant="outline" size="sm" onClick={() => setMinimums(true)}>
+                    Minimums
+                  </Button>
+                )}
+              </div>
             }
           >
             <QtyBreaks breaks={spec.qtyBreaks} priceUnitCode={spec.priceUnitCode} />
+            {canEditBreaks && (
+              <QtyBreaksDialog spec={spec} open={editing === "breaks"} onOpenChange={closeEditor} />
+            )}
             {canSetMinimums && (
               <MinOrderDialog spec={spec} open={minimums} onOpenChange={setMinimums} />
             )}
@@ -214,11 +254,21 @@ function SpecDetailPage({ spec }: { readonly spec: SpecDetail }) {
           {canCall("listOrderLines") && <OrderHistory specNo={spec.specNo} />}
         </div>
         <div className="min-w-0 space-y-6">
+          {editable && <SpecReadinessPanel checks={checks} />}
           {can("prices.view") && (
             <SpecPotentialValue spec={spec} canEdit={canCall("setSpecPotentialValue")} />
           )}
-          <Panel title="Route" description="How the job runs through the factory">
+          <Panel
+            title="Route"
+            description="How the job runs through the factory"
+            action={
+              canEditRoute && <EditButton label="Edit route" onClick={() => setEditing("route")} />
+            }
+          >
             <RouteSteps route={spec.route} />
+            {canEditRoute && (
+              <SpecRouteDialog spec={spec} open={editing === "route"} onOpenChange={closeEditor} />
+            )}
           </Panel>
           <SpecSamples specNo={spec.specNo} versionNo={spec.versionNo} versions={spec.versions} />
           <Panel title="Versions" description={`${spec.versions.length} on file`}>
@@ -231,8 +281,22 @@ function SpecDetailPage({ spec }: { readonly spec: SpecDetail }) {
             />
           </Panel>
           <SpecHistory specNo={spec.specNo} />
-          <Panel title="Additional charges">
+          <Panel
+            title="Additional charges"
+            action={
+              canEditCharges && (
+                <EditButton label="Edit charges" onClick={() => setEditing("charges")} />
+              )
+            }
+          >
             <SpecCharges charges={spec.charges} />
+            {canEditCharges && (
+              <SpecChargesDialog
+                spec={spec}
+                open={editing === "charges"}
+                onOpenChange={closeEditor}
+              />
+            )}
           </Panel>
           {notes.length > 0 && (
             <Panel title="Notes">
@@ -248,6 +312,15 @@ function SpecDetailPage({ spec }: { readonly spec: SpecDetail }) {
         </div>
       </div>
     </Page>
+  );
+}
+
+function EditButton({ label, onClick }: { readonly label: string; readonly onClick: () => void }) {
+  return (
+    <Button variant="outline" size="sm" onClick={onClick} aria-label={label}>
+      <PencilIcon />
+      Edit
+    </Button>
   );
 }
 
