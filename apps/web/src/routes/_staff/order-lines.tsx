@@ -58,7 +58,7 @@ const columns: ReadonlyArray<Column<SalesOrderLine>> = [
   { header: "Value", cell: (l) => money(l.lineValue), numeric: true },
   { header: "Due", cell: (l) => date(l.nextDueOn) },
   { header: "Job", cell: (l) => (l.worksOrderNo ? <JobLink woNo={l.worksOrderNo} /> : "—") },
-  { header: "Status", cell: (l) => <StatusBadge status={l.status} /> },
+  { header: "Status", cell: (l) => <StatusBadge kind="order" status={l.status} /> },
 ];
 
 /** Without `prices.view` the server sends no line values. */

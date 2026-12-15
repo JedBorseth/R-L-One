@@ -578,8 +578,17 @@ export class LostReasonCount extends Schema.Class<LostReasonCount>("LostReasonCo
  * Totals for the quotes a filter matches (no list limit). The pipeline is the sent quotes not
  * replaced by a requote: their value is each one's largest break total, weighted by its win
  * rating (an unrated quote adds its value but nothing weighted).
+ *
+ * The status counts take every matching quote, requoted ones included: `sentValue` sums each
+ * sent quote's largest break total and `expiredCount` counts the sent quotes whose
+ * `validUntil` is before today on the business calendar.
  */
 export class QuoteListSummary extends Schema.Class<QuoteListSummary>("QuoteListSummary")({
+  draftCount: NonNegativeInt,
+  sentCount: NonNegativeInt,
+  sentValue: Schema.Number,
+  expiredCount: NonNegativeInt,
+  wonCount: NonNegativeInt,
   openCount: NonNegativeInt,
   openValue: Schema.Number,
   weightedValue: Schema.Number,

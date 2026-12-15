@@ -338,8 +338,13 @@ function OrderDetail({ order }: { readonly order: SalesOrder }) {
               </Term>
               <Term label="Acknowledgement">
                 {order.ackSentAt ? (
-                  <span title={order.ackSentBy ? `By ${order.ackSentBy}` : undefined}>
-                    Sent {dateTime(order.ackSentAt)}
+                  <span className="inline-flex flex-wrap items-center justify-end gap-x-2 gap-y-1">
+                    <span title={order.ackSentBy ? `By ${order.ackSentBy}` : undefined}>
+                      Sent {dateTime(order.ackSentAt)}
+                    </span>
+                    {order.ackChangedSinceSent && order.status === "open" && (
+                      <StatusBadge tone="warning">Changed since sent</StatusBadge>
+                    )}
                   </span>
                 ) : (
                   <Muted>Not sent</Muted>

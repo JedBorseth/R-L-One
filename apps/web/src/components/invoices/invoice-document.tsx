@@ -7,7 +7,7 @@ import {
   PrintSheet,
   SectionHeading,
 } from "@/components/print/print-page";
-import { formatDate, formatInteger, formatNumber, money, price } from "@/lib/format";
+import { amount, formatDate, formatInteger, formatNumber, price } from "@/lib/format";
 import { lineAdjustments, shipmentFacts } from "./invoice-meta";
 
 /**
@@ -169,7 +169,7 @@ export function InvoiceDocument({
                 {l.taxRatePct === 0 && l.taxValue === 0 ? "—" : `${formatNumber(l.taxRatePct)}%`}
               </td>
               <td className="py-1.5 text-right font-medium whitespace-nowrap tabular">
-                {money(l.goodsValue)}
+                {amount(l.goodsValue)}
               </td>
             </tr>
           ))}
@@ -187,7 +187,7 @@ export function InvoiceDocument({
           {credit && inv.returnGoods && <p>Goods returned.</p>}
         </div>
         <dl className="ml-auto w-72 space-y-1">
-          <TotalRow label="Goods" value={money(inv.goodsTotal)} />
+          <TotalRow label="Goods" value={amount(inv.goodsTotal)} />
           {inv.taxes.map((t) => (
             <TotalRow
               key={`${t.taxCode}-${t.name}-${t.ratePct}`}
@@ -195,11 +195,11 @@ export function InvoiceDocument({
                 <>
                   {t.name === "No tax" ? t.name : `${t.name} ${formatNumber(t.ratePct)}%`}
                   <span className="text-muted-foreground ml-1 text-[10px]">
-                    on {money(t.goodsValue)}
+                    on {amount(t.goodsValue)}
                   </span>
                 </>
               }
-              value={money(t.taxValue)}
+              value={amount(t.taxValue)}
             />
           ))}
           <div className="border-foreground border-t-2 pt-1">
@@ -207,7 +207,7 @@ export function InvoiceDocument({
               label={<span className="font-semibold">{credit ? "Total credit" : "Total due"}</span>}
               value={
                 <span className="text-[14px] font-bold">
-                  {money(inv.total)} {inv.currencyCode}
+                  {amount(inv.total)} {inv.currencyCode}
                 </span>
               }
             />

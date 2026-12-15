@@ -34,6 +34,7 @@ import { OutworkHandlers } from "./outwork/handlers.ts";
 import { ProductionHandlers } from "./production/handlers.ts";
 import { ProductionReportHandlers } from "./production/reportHandlers.ts";
 import { PurchasingHandlers } from "./purchasing/handlers.ts";
+import { QueueHandlers } from "./queues/handlers.ts";
 import { QuoteHandlers } from "./quoting/handlers.ts";
 import { ReferenceHandlers } from "./reference/handlers.ts";
 import { OrderReportHandlers } from "./reports/handlers.ts";
@@ -91,6 +92,7 @@ const SeedHandlers = Layer.mergeAll(
   OutworkHandlers,
   OrderReportHandlers,
   FloorHandlers,
+  QueueHandlers,
 ).pipe(
   Layer.provide(SharedLive),
   Layer.merge(
