@@ -197,6 +197,13 @@ export const count = (run: Run, entity: string, outcome: Outcome, n = 1) => {
   run.tallies.set(entity, tally);
 };
 
+/** Warnings about item numbers. Staff need to see every one, so they are listed in full. */
+export const ITEM_NUMBER_WARNINGS = {
+  unclear: "Specs with no clear old item number (given a new one)",
+  shared: "Specs sharing one old item number (told apart by a suffix)",
+  taken: "Specs whose old item number is already used in RL One (given a new one)",
+} as const;
+
 export const warn = (run: Run, category: string, detail: string) => {
   const list = run.warnings.get(category) ?? [];
   list.push(detail);

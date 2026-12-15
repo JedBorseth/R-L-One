@@ -70,7 +70,7 @@ test("copies a spec to another customer and opens the copy", async ({ page, requ
   await dialog.getByRole("button", { name: "Copy spec" }).click();
 
   await expect(page).not.toHaveURL(new RegExp(`/specs/${specNo}$`));
-  await expect(page).toHaveURL(/\/specs\/\d+$/);
+  await expect(page).toHaveURL(/\/specs\/[A-Z]{2,5}\d+$/);
   const header = page.locator("header").filter({ has: page.getByRole("heading", { level: 1 }) });
   await expect(header).toContainText(other.name);
   await expect(header).toContainText("Pending");

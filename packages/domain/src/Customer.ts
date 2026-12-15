@@ -544,8 +544,8 @@ export class CustomerRpcs extends RpcGroup.make(
     error: Schema.Union([CustomerNotFound, UnknownReference, ValidationFailed, ItemPrefixTaken]),
   }),
   /**
-   * The letters the customer's next quote takes: its quote code, else the letters on its
-   * latest quote, else a code suggested from its name that no other customer uses.
+   * The letters the customer's next item or quote takes: its own, else those its account code
+   * starts with, else some suggested from its name that no other customer uses.
    */
   Rpc.make("suggestItemPrefix", {
     payload: { code: CustomerCode },

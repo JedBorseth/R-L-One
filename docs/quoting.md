@@ -36,7 +36,7 @@ The engines follow rl-erp up to CONTRACT-10 **round 24**: round 22's box route o
 print first, glue last), chipboard roll lines on a won partition and "Create roll PO" ("Chipboard
 rolls" below), and round 24's specialty small-run fix with its randomized test
 (`test/quoting/fuzz.test.ts`). Round 21 (stock sheets on quotes) is the stock sheets card
-("Stock sheets" below); round 22's quote numbers are under "Quotes" below, and its
+("Stock sheets" below); round 22's quote numbers are replaced by item numbers ("Quotes" below), and its
 quote-to-order hand-off is separate work outside the engines; round 23 (rl-erp saving to a
 server) has no RL One counterpart. Round 26's requotes are ported ("Sending and requoting"
 below).
@@ -143,30 +143,27 @@ customer and for staff, a requirements page (blocks), a status (`draft`, `sent`,
 and an approval status (`none`, `submitted`, `approved`, `changes`, `rejected`). `quote_events`
 records each step with who and when.
 
-**Quote numbers** (rl-erp CONTRACT-10 round 22). A quote number is the customer's three
-letters + one sequence every customer shares, padded to at least four digits: CPP0001, then
-AWP0002, then CPP0003 (CPP12345 past 9999). With no customer yet the letters are XXX.
+**Quote numbers.** A quote takes the number its item will have: the customer's letters + that
+customer's own count from 1000, shared with items entered without a quote (CPP1000, CPP1001). The
+rules are in [the departures](orderline-departures.md#item-numbers); rl-erp's one sequence for
+every customer (CONTRACT-10 round 22) is gone.
 
-- `quotes.quote_no` is the shared sequence (`number_sequences` row `quote`, restarted at 1 by
-  `20261217000000_quote_codes.sql`) and stays the key in URLs and RPCs. A new number skips
-  any number an older quote holds.
-- `quotes.quote_code` holds the letters the quote shows, and the generated column
-  `quotes.reference` the whole number (`reference` on `QuoteSummary`; `quoteReference()` in
-  `packages/domain/src/QuoteNumber.ts` formats it the same way). Every screen, toast, event
-  note, spec reference and customer copy shows `reference`; `listQuotes` search matches it
-  (CPP0001, CPP, 0001 or 1, the exact quote first).
-- The letters follow the customer while the quote is a draft (create, save, duplicate,
-  a requote, and a change to the customer's code) and stay once it is sent, won or lost.
-- A customer's letters are its **quote code** (`customers.quote_code`, "Quote code (3
-  letters)" in the customer editor): three letters A-Z, not XXX, used by no other customer as
-  its code or on its quotes (`ValidationFailed`, `QuoteCodeTaken`). A customer with none gets
-  one with its first quote, as rl-erp picks it: the letters on its latest quote, else one
-  suggested from its name (`suggestQuoteCode()`: each word's first letter, all of a short
-  acronym's, so "CP Packaging" is CPP; never a code in use). RL One keeps the picked code on
-  the customer, so the unique index guards it and staff see it; `suggestQuoteCode` (RPC)
-  previews it. `QuoteCodes` (`apps/server/src/shared/`) picks and checks codes under an
-  advisory lock.
-- Quotes made before quote codes keep their bare numbers (10001) and never take letters.
+- `quotes.item_no` and `item_version` hold the number, and the generated column
+  `quotes.reference` the whole of it (`reference` on `QuoteSummary`). Every screen, toast, event
+  note and customer copy shows `reference`; `listQuotes` search matches it, the exact quote first.
+- `quotes.quote_no` (`number_sequences` row `quote`) is the key in URLs and RPCs and is shown
+  nowhere else.
+- With no customer yet a quote has no item number: `quote_code` is XXX and `reference` is XXX and
+  the key, padded to four digits. Picking a customer gives the draft that customer's next number,
+  and so does changing it. A copy is a new item, so it takes a new number.
+- A requote is the next version of the same item (CPP1001.1), counting the item's own versions
+  too, so a decimal names one design whether it was quoted, made or both.
+- Converting makes the item with the quote's number. A requote won on an item already made
+  becomes that item's next version.
+- New letters for a customer (`ItemPrefixTaken` when another has them) carry over to its drafts;
+  sent, won and lost quotes keep theirs, even when reopened.
+- Quotes made before item numbers keep what they were sent as (CPP0001, 10001), in `quote_code`
+  and `quote_no`.
 
 **Approval.** With `approval.required = "all"` and at least one approver named, a quote needs
 approval unless its author is an approver or its largest break total is under

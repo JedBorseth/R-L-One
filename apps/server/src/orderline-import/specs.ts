@@ -39,6 +39,7 @@ import {
   decodeIdRows,
   decodeIds,
   IMPORT_USER,
+  ITEM_NUMBER_WARNINGS,
   ownership,
   type Run,
   record,
@@ -322,23 +323,13 @@ const itemNoFor = (run: Run, specNo: number, customer: string) =>
       `.pipe(Effect.flatMap(decodeIds));
       if (taken.length === 0) {
         if (run.oldItems.shared.has(specNo))
-          warn(
-            run,
-            "Specs sharing one old item number (told apart by a suffix)",
-            `${specNo}: ${old}`,
-          );
+          warn(run, ITEM_NUMBER_WARNINGS.shared, `${specNo}: ${old}`);
         return old;
       }
     }
     const next = yield* run.itemNumbers.next(customer);
-    if (old === undefined)
-      warn(run, "Specs with no clear old item number (given a new one)", `${specNo}: ${next}`);
-    else
-      warn(
-        run,
-        "Specs whose old item number is already used in RL One (given a new one)",
-        `${specNo}: ${next}, not ${old}`,
-      );
+    if (old === undefined) warn(run, ITEM_NUMBER_WARNINGS.unclear, `${specNo}: ${next}`);
+    else warn(run, ITEM_NUMBER_WARNINGS.taken, `${specNo}: ${next}, not ${old}`);
     return next;
   });
 

@@ -39,7 +39,7 @@ import {
   loadReferenceCodes,
   REFERENCE_NOT_IMPORTED,
 } from "./master.ts";
-import { IMPORT_USER, loadKeys, newRun, type Run } from "./Run.ts";
+import { IMPORT_USER, ITEM_NUMBER_WARNINGS, loadKeys, newRun, type Run } from "./Run.ts";
 import { type Reconciliation, reconcile } from "./reconcile.ts";
 import { readSnapshot, type Snapshot, type SnapshotError } from "./Snapshot.ts";
 import {
@@ -119,6 +119,8 @@ export const NOT_IMPORTED: ReadonlyArray<string> = [
   "Archive reports other than those used to check the load (other_reports: valuations, price lists, contacts export)",
   "CRM task assignees (kept as a note; assign them to RL One users)",
 ];
+
+const LISTED_IN_FULL = new Set<string>(Object.values(ITEM_NUMBER_WARNINGS));
 
 /** Rolls a dry run back with its report. */
 class DryRun extends Schema.TaggedError<DryRun>()("DryRun", {}) {}
@@ -259,7 +261,7 @@ const report = (options: ImportOptions, run: Run, result: LoadResult): ImportRep
   warnings: [...run.warnings.entries()].map(([category, list]) => ({
     category,
     count: list.length,
-    examples: list.slice(0, 5),
+    examples: LISTED_IN_FULL.has(category) ? list : list.slice(0, 5),
   })),
   sequences: result.sequences,
   totals: result.totals,

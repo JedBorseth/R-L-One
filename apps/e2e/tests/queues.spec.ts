@@ -197,7 +197,7 @@ test("specs waiting for approval open filtered", async ({ page, request }) => {
   await page.getByRole("textbox", { name: "Search" }).fill(code);
   await expect(page.getByRole("row").filter({ hasText: "ZZ pending carton" })).toBeVisible();
   await expect(page.getByRole("row").filter({ hasText: "ZZ approved carton" })).toHaveCount(0);
-  expect(pending.specNo).toBeGreaterThan(0);
+  expect(pending.specNo).toMatch(/^[A-Z]{2,5}1000$/);
 });
 
 test("a job's board shows on the job, the planning board and the tablet", async ({
