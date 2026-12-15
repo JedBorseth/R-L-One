@@ -432,6 +432,32 @@ export const navSections: ReadonlyArray<NavSection> = [
     ],
   },
   {
+    label: "Finance",
+    items: [
+      {
+        title: "Accounting periods",
+        to: "/finance/calendar",
+        requires: "invoicing.view",
+        icon: CalendarRangeIcon,
+        keywords: ["period end", "accounting calendar", "fiscal year", "close period"],
+      },
+      {
+        title: "Invoice export",
+        to: "/finance/export",
+        requires: "invoicing.view",
+        icon: FileSpreadsheetIcon,
+        keywords: ["csv", "invoice details", "quickbooks", "accounting feed"],
+      },
+      {
+        title: "Credit overrides",
+        to: "/finance/credit-overrides",
+        requires: "sales.view",
+        icon: BanknoteIcon,
+        keywords: ["on stop", "credit check", "override"],
+      },
+    ],
+  },
+  {
     label: "Reports",
     items: [
       {

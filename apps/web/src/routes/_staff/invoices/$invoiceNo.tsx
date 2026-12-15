@@ -1,4 +1,4 @@
-import type { InvoiceLine, InvoiceSummary } from "@rl-one/domain";
+import type { InvoiceAmendment, InvoiceLine, InvoiceSummary } from "@rl-one/domain";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { PrinterIcon } from "lucide-react";
 import { type Column, DataTable } from "@/components/data-table";
@@ -12,6 +12,7 @@ import { StatusBadge } from "@/components/status-badge";
 import { Button } from "@/components/ui/button";
 import { useAccess } from "@/lib/access";
 import { date, dateTime, label, money, price, qty, text } from "@/lib/format";
+import { invoiceAmendmentsAtom, periodLabel } from "@/rpc/finance";
 import { invoiceAtom } from "@/rpc/invoices";
 
 export const Route = createFileRoute("/_staff/invoices/$invoiceNo")({ component: InvoicePage });
@@ -61,6 +62,43 @@ const creditColumns: ReadonlyArray<Column<InvoiceSummary>> = [
   { header: "Total", cell: (c) => money(c.total), numeric: true },
   { header: "Status", cell: (c) => <StatusBadge kind="invoice" status={c.status} /> },
 ];
+
+const amendmentFields: Record<InvoiceAmendment["field"], string> = {
+  customerPo: "Customer PO",
+  narrative: "Notes",
+  invoiceDate: "Invoice date",
+  price: "Price",
+  priceUnit: "Per",
+  taxCode: "Tax code",
+  costPrice: "Cost",
+};
+
+const amendmentColumns: ReadonlyArray<Column<InvoiceAmendment>> = [
+  { header: "When", cell: (a) => dateTime(a.amendedAt) },
+  { header: "Who", cell: (a) => text(a.amendedBy) },
+  {
+    header: "What",
+    cell: (a) => `${amendmentFields[a.field]}${a.lineNo === null ? "" : `, line ${a.lineNo}`}`,
+  },
+  { header: "Was", cell: (a) => text(a.oldValue) },
+  { header: "Now", cell: (a) => text(a.newValue) },
+  { header: "Reason", cell: (a) => a.reason, className: "max-w-sm whitespace-normal" },
+];
+
+/** PCKs025: what was amended on an issued invoice, by whom and why. Hidden when nothing was. */
+function AmendmentHistory({ invoiceNo }: { readonly invoiceNo: number }) {
+  return (
+    <QueryView atom={invoiceAmendmentsAtom(invoiceNo)} loading={null}>
+      {(rows) =>
+        rows.length === 0 ? null : (
+          <Section title="Amendments">
+            <DataTable rows={rows} columns={amendmentColumns} rowKey={(a) => a.id} />
+          </Section>
+        )
+      }
+    </QueryView>
+  );
+}
 
 /** The money columns, left out for staff without `prices.view` (the server sends none). */
 const MONEY = new Set(["Price", "Goods", "Tax", "Total"]);
@@ -171,6 +209,12 @@ function InvoiceDetailView({ invoiceNo }: { invoiceNo: number }) {
                 ],
                 ["Issued", dateTime(inv.issuedAt)],
                 ["Posted", dateTime(inv.postedAt)],
+                [
+                  "Accounting period",
+                  inv.periodYearNo !== null && inv.periodNo !== null
+                    ? periodLabel(inv.periodYearNo, inv.periodNo)
+                    : "—",
+                ],
                 ["Posting reference", text(inv.postingRef)],
                 ["Narrative", text(inv.narrative)],
                 ...shipmentFacts(inv),
@@ -194,6 +238,7 @@ function InvoiceDetailView({ invoiceNo }: { invoiceNo: number }) {
               empty="No lines."
             />
           </Section>
+          <AmendmentHistory invoiceNo={inv.invoiceNo} />
           {inv.creditNotes.length > 0 && (
             <Section title="Credit notes against this invoice">
               <DataTable

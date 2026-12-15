@@ -466,6 +466,21 @@ export const RPC_PERMISSIONS: { readonly [Name in RpcName]: RpcPermission } = {
   markInvoicesPosted: "invoices.issue",
   voidInvoice: "invoices.credit",
 
+  // Finance routines (docs/finance.md)
+  getAccountingCalendar: "invoicing.view",
+  createAccountingYear: "periods.close",
+  updateAccountingYear: "periods.close",
+  createNextAccountingYear: "periods.close",
+  closeAccountingPeriod: "periods.close",
+  // The accounting feed: prices and costs are blanked as everywhere else.
+  exportInvoiceLines: "invoicing.view",
+  amendIssuedInvoice: "invoices.amend",
+  listInvoiceAmendments: "invoicing.view",
+  // Who let which account on stop through is a credit-control matter.
+  listCreditOverrides: "sales.view",
+  createCreditOverride: "credit.override",
+  cancelCreditOverride: "credit.override",
+
   // Quoting: setup, supplier price books, quotes, price increases.
   // The quote editor prices live in the browser from `getQuotingSetup` (rate tables and price
   // books, which are costs), so it stays at `estimating.view` for the settings every quote

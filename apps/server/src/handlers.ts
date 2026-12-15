@@ -5,6 +5,7 @@ import { CompanyHandlers } from "./company/handlers.ts";
 import { CustomerHandlers } from "./customers/handlers.ts";
 import { DespatchHandlers } from "./despatch/handlers.ts";
 import { EstimatingHandlers } from "./estimating/handlers.ts";
+import { FinanceHandlers } from "./finance/handlers.ts";
 import { FloorHandlers } from "./floor/handlers.ts";
 import { FreightHandlers } from "./freight/handlers.ts";
 import { InvoiceHandlers } from "./invoicing/handlers.ts";
@@ -88,4 +89,5 @@ export const RpcHandlers = Layer.mergeAll(
   FreightHandlers,
   PriceChangeHandlers,
   SpecDeletionHandlers,
+  FinanceHandlers,
 ).pipe(Layer.provide(SharedLive), Layer.merge(AuthenticationLive));

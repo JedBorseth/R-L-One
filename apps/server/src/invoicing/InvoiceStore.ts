@@ -151,7 +151,8 @@ export const SUMMARY_COLUMNS = `
   i.customer_po AS "customerPo", i.currency_code AS "currencyCode",
   i.goods_total::float8 AS "goodsTotal", i.tax_total::float8 AS "taxTotal",
   i.total::float8 AS total, i.issued_at AS "issuedAt", i.posted_at AS "postedAt",
-  i.posting_ref AS "postingRef", i.created_at AS "createdAt",
+  i.posting_ref AS "postingRef", i.period_year_no AS "periodYearNo", i.period_no AS "periodNo",
+  i.created_at AS "createdAt",
   c.email AS "customerEmail", c.email_invoices AS "emailInvoices",
   coalesce(il.items, 0)::int AS "itemCount", coalesce(il.charges, 0)::float8 AS "chargesTotal"`;
 

@@ -1759,22 +1759,38 @@ crediting it leaves the stock and order wrong (docs/quote-to-invoice-gaps.md 5.1
 issued invoice has gone to the customer, so it is corrected the way any issued invoice is.
 `DespatchService.cancel`; `cancel-despatch-dialog.tsx`.
 
-## Invoices are corrected before they are issued
+## Invoices are corrected before they are issued, and amended with a reason until posted
 
 **OrderlineBOX** amends a printed invoice on Maintain Printed/Updated Invoices (`PCKs025`):
-customer PO, price, per, VAT code, cost price, date and narrative, each behind a confirm.
+customer PO, price, per, VAT code, cost price, date and narrative, each behind a confirm, and
+keeps no record of what changed.
 
-**RL One** corrects a pending invoice or manual invoice ("Edit" on the invoice,
+**RL One** corrects a pending invoice or manual invoice freely ("Edit" on the invoice,
 `updatePendingInvoice`, the `invoicing.edit` permission that raises manual invoices): the
-customer PO and notes, and each line's price, tax code and PO. Goods, tax and the totals are
-worked out again as when the line was raised. The invoice date is set when it is issued
-(`issueInvoices`). An issued invoice is final and is corrected by a credit note, and a credit
-note is voided and raised again.
+customer PO and notes, and each line's price, tax code and PO. The invoice date is set when it
+is issued (`issueInvoices`). Once issued and until posted, it is amended ("Amend",
+`amendIssuedInvoice`, the `invoices.amend` permission) with the same values as `PCKs025`, and
+a reason is required: every changed value is kept with the old and new value, who and when
+(`invoice_amendments`). A posted invoice is corrected by a credit note, a credit note is
+voided and raised again, and a credited line keeps its price, per and tax code.
 
 Why: in RL One the pending state is the one OrderlineBOX's "printed, not updated" stands for,
-and an issued invoice has reached the customer ("Invoices are issued, not printed"). Changing it
-in place would leave the customer's copy and ours different. Amending issued invoices
-(`PCKs025`) stays left for later.
+and an issued invoice has reached the customer ("Invoices are issued, not printed"). Amending it
+leaves the customer's copy and ours different, so RL One says who changed what and why, and
+stops once accounting has posted it ([finance.md](finance.md)).
+
+## A credit override lets one order or one despatch through
+
+**OrderlineBOX** keeps a password-protected list of customers whose credit check is overridden
+(`PCKs017`: customer, user, date), which stays until someone deletes it.
+
+**RL One** gives an override for one order (and the lines later added to it) or one despatch,
+with a reason, to staff with `credit.override`. The order or despatch it lets through uses it
+up and is recorded with it; an unused one can be cancelled. Nothing is deleted.
+
+Why: the task is letting one shipment or order through for an account on stop; an override
+that stays open lets every later order through unnoticed. Keeping the reason and what it let
+through is the record credit control needs ([finance.md](finance.md)).
 
 ## Each invoice line carries its own order and PO
 

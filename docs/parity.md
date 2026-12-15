@@ -12,12 +12,12 @@ staff screen), `e2e` (a browser test), `done` (browser-tested with no gaps left)
 | | Programs | Share of in scope |
 | --- | ---: | ---: |
 | In scope (not `wont-build`) | 158 of 192 | |
-| Has an API | 138 | 87% |
-| Has a screen | 138 | 87% |
-| Browser-tested | 138 | 87% |
-| Done | 96 | 61% |
+| Has an API | 144 | 91% |
+| Has a screen | 144 | 91% |
+| Browser-tested | 144 | 91% |
+| Done | 102 | 65% |
 
-Plans: `phase-1` 136, `later` 20, `open` 2, `wont-build` 34.
+Plans: `phase-1` 142, `later` 14, `open` 2, `wont-build` 34.
 
 ## sales
 
@@ -178,8 +178,8 @@ Plans: `phase-1` 136, `later` 20, `open` 2, `wont-build` 34.
 | Program | Menu label | Plan | Level | RPCs | Gaps / why |
 | --- | --- | --- | --- | ---: | --- |
 | `PCKm008` | Sage Customer Details | `later` | `none` | 0 | RL Packaging's accounting runs on QuickBooks Online, and invoices are keyed into it by hand today (go-live questionnaire A1/A2, 2026-12-14). What RL One should send to QuickBooks and read back is still open (A3, A4), so the integration waits for that answer; markInvoicesPosted records the hand-off. |
-| `SOPe002` | Invoice/Credit Notes | `phase-1` | `e2e` | 6 | The customer PO of an issued invoice cannot be edited (`CustOrder`) (left for later). |
-| `PCKe013` | Invoices Not Updated | `phase-1` | `e2e` | 4 | Invoices carry no accounting period, so posting cannot be limited to the current period ('Only Update Where Period Matches') (left for later).; Posting produces no export file for the accounting system (`OPT=sage`); `markInvoicesPosted` only records a reference (left for later). |
+| `SOPe002` | Invoice/Credit Notes | `phase-1` | `done` | 7 |  |
+| `PCKe013` | Invoices Not Updated | `phase-1` | `done` | 6 |  |
 | `PCKt021` | Approve Proformas | `later` | `none` | 0 | Pro-forma orders and their approval are left for later; the pro-forma module is off at RL (docs/api-phase-1.md, Sales). |
 | `SOPp016` | Print Invoice Batch / Print Invoices | `phase-1` | `e2e` | 6 | Printing does not email invoices to customers with `emailInvoices` set (left for later). |
 | `PCKm012` | Print Invoices | `phase-1` | `e2e` | 5 | Issuing invoices does not email them to customers with `emailInvoices` set (left for later); the invoice prints from the browser on its own. |
@@ -191,12 +191,12 @@ Plans: `phase-1` 136, `later` 20, `open` 2, `wont-build` 34.
 | `SAGEpops001` | Update PO Invoice to Sage | `later` | `none` | 0 | Supplier invoice matching and posting wait on where matching should happen (A5, open) and what goes to QuickBooks Online (A3, open). Accounting runs on QuickBooks Online (go-live questionnaire A1, 2026-12-14). |
 | `SOPp043` | Reprint Invoices | `phase-1` | `done` | 2 |  |
 | `PCKp066` | Unallocated Purchase Receipts | `phase-1` | `done` | 1 |  |
-| `PCKs013` | Export Invoice Details | `later` | `none` | 0 | RL Packaging's accounting runs on QuickBooks Online, and invoices are keyed into it by hand today (go-live questionnaire A1/A2, 2026-12-14). What RL One should send to QuickBooks and read back is still open (A3, A4), so the integration waits for that answer; markInvoicesPosted records the hand-off. |
-| `PCKs017` | Override Credit Check | `later` | `none` | 0 | The accounting calendar, period end and credit-check override are left for later (docs/api-phase-1.md). |
-| `SOPs010` | Period End | `later` | `none` | 0 | The accounting calendar, period end and credit-check override are left for later (docs/api-phase-1.md). |
-| `UTLm009` | Create Accounting Calendar | `later` | `none` | 0 | The accounting calendar, period end and credit-check override are left for later (docs/api-phase-1.md). |
-| `UTLm009a` | Update Accounting Calendar | `later` | `none` | 0 | The accounting calendar, period end and credit-check override are left for later (docs/api-phase-1.md). |
-| `PCKs025` | Maintain Printed/Updated Invoices | `later` | `none` | 0 | Amending issued invoices is left for later (docs/api-phase-1.md, Despatch, transport and finance). |
+| `PCKs013` | Export Invoice Details | `phase-1` | `done` | 1 |  |
+| `PCKs017` | Override Credit Check | `phase-1` | `e2e` | 3 | Overrides answer the keyed 'on stop' status only; checking a balance against the credit limit waits on accounting's balances (go-live questionnaire A15). |
+| `SOPs010` | Period End | `phase-1` | `e2e` | 2 | Period end's 'Re-number Retained Items' and 'Clearing Periods' options are not built: what they do is undocumented and RL One has no retained-items ledger. |
+| `UTLm009` | Create Accounting Calendar | `phase-1` | `done` | 3 |  |
+| `UTLm009a` | Update Accounting Calendar | `phase-1` | `done` | 2 |  |
+| `PCKs025` | Maintain Printed/Updated Invoices | `phase-1` | `done` | 3 |  |
 
 ## reports
 

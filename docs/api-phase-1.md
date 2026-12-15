@@ -399,7 +399,7 @@ screen prints and exports CSV.
 ### Despatch and invoicing: `DespatchRpcs`, `InvoiceRpcs`
 
 Old programs: `PCKt004`, `PCKt009`, `PCKt027`, `PCKt028`, `PCKt031`, `SOPe017`, `SOPe018`,
-`PCKm012`, `PCKe013`, `SOPe002`, `PCKt007`, `PCKt013`, `PCKs025`.
+`PCKm012`, `PCKe013`, `SOPe002`, `PCKt007`, `PCKt013`.
 
 | RPC | What |
 | --- | --- |
@@ -422,10 +422,23 @@ Old programs: `PCKt004`, `PCKt009`, `PCKt027`, `PCKt028`, `PCKt031`, `SOPe017`, 
 | `manualInvoiceLineDefaults` | What a manual invoice line for a part starts from: description, price (spec break, else customer price), price unit and cost. |
 | `createManualInvoice` | An invoice with no despatch: free-text or part lines (price and cost defaulted from the part), optionally linked to one of the customer's orders, with haulier and note number. Not invoice-only, it also issues each part line's quantity from free pallets (oldest first or named); a void puts it back. |
 | `createCreditNote` | Credit lines of an invoice (never more than was invoiced), at the invoiced price or at a price of their own (an overcharge), with its own reference and PO. Return goods puts each credited part quantity back on a new pallet. |
-| `issueInvoices`, `markInvoicesPosted` | Move invoices along pending, issued (sent to the customer, however accounting sends it; optionally dated), posted (to accounting). |
+| `issueInvoices`, `markInvoicesPosted` | Move invoices along pending, issued (sent to the customer, however accounting sends it; optionally dated; given the accounting period it is issued in), posted (to accounting; optionally only those issued in the current period, OrderlineBOX's 'Only Update Where Period Matches'). |
 | `getCompanySettings`, `updateCompanySettings` | RL Packaging's name, address, contact details, tax registrations and payment instructions, printed on invoices and despatch notes (Setup > Company), and the morning numbers' revenue-per-labour-hour target (null without `prices.view`). |
 | `voidInvoice` | Void a pending manual invoice or credit note. |
 | `updatePendingInvoice` | Correct a pending invoice or manual invoice before it is issued: customer PO and notes, each line's price, tax code and PO; goods, tax and totals worked out again. |
+
+**Finance routines** (`FinanceRpcs`, [finance.md](finance.md)). Old programs: `UTLm009`,
+`UTLm009a`, `SOPs010`, `PCKs013`, `PCKs025`, `PCKs017`.
+
+| RPC | What it does |
+| --- | --- |
+| `getAccountingCalendar` | The account years with their periods (closed, current, future; who closed each and what was left unposted), the current and next period, and the next year's proposed number. |
+| `createAccountingYear`, `updateAccountingYear` | An account year (2627) of up to 13 periods of whole weeks, or twelve calendar months; the first sets the current period. A year with a closed period no longer changes. |
+| `createNextAccountingYear` | The next year, shaped like the last and starting the day after it. |
+| `closeAccountingPeriod` | Period end: close the current period (named) and move to the next; needs the next year's calendar to close a year's last period. Recorded with who closed it. |
+| `exportInvoiceLines` | Issued and posted invoices and credit notes, one row per line with the header's values, by invoice or posting date or by number (a posting batch); credit notes negative. The web app saves it as a CSV file. |
+| `amendIssuedInvoice`, `listInvoiceAmendments` | Amend an issued, not yet posted invoice (customer PO, notes, date, each line's price, price unit, tax code, cost and PO) with a reason; each changed value is kept with who changed it, and the history read back. |
+| `listCreditOverrides`, `createCreditOverride`, `cancelCreditOverride` | Credit-check overrides: one lets one order (with the lines later added to it) or one despatch through for an account on stop, with the reason, who gave it and what it let through; an unused one can be cancelled. |
 
 **Transport setup** (`TransportSetupRpcs`, [transport.md](transport.md))
 
@@ -686,8 +699,9 @@ the functional specs, or depends on something Phase 1 lays down.
   despatch notes (the bill of lading, from `getDespatch`) and invoices and credit notes
   (`getInvoice`) print from the browser.
 - **Attachments** (`PCKt001g` spec documents, artwork).
-- **Reports** (49 report screens and the CSV export `PCKs013`). The list RPCs cover the
-  enquiry screens; the spec and contact exports are built (`SpecialExportRpcs`). The production reports people use
+- **Reports** (49 report screens). The list RPCs cover the enquiry screens; the spec and
+  contact exports (`SpecialExportRpcs`) and the invoice export (`PCKs013`,
+  `exportInvoiceLines`) are built. The production reports people use
   are built (`ProductionReportRpcs`); the other reports come later.
 - **Data migration from OrderlineBOX** (customers, specs with versions and prices, open orders,
   stock). `setNumberSequence` is there so numbering can continue.
@@ -746,10 +760,13 @@ the functional specs, or depends on something Phase 1 lays down.
   delivery code, zone or default delivery cost are built, off until the owner picks a method.
   Draft despatch notes (`PCKt027`/`PCKt028`) and the balance list (`PCKt031`) moved into
   phase 1 on 2026-12-15 ([despatch-drafts.md](despatch-drafts.md)).
-- **Accounting integration** (`SAGESOPs001`, `SAGESOPs008`, `PCKm008`, `PCKs013`): accounting
+- **Accounting integration** (`SAGESOPs001`, `SAGESOPs008`, `PCKm008`): accounting
   runs on QuickBooks Online and invoices are keyed into it by hand today (go-live questionnaire
   A1, A2); what RL One sends to QuickBooks and reads back is still open (A3, A4).
-  `markInvoicesPosted` records the hand-off.
+  `markInvoicesPosted` records the hand-off, and `exportInvoiceLines` (PCKs013) gives a plain
+  CSV of the invoice lines, not a QuickBooks link.
   Customer balances from accounting, automatic credit control.
-- **Accounting calendar and period end** (`UTLm009`, `SOPe010`), **credit-check override**
-  (`PCKs017`), amending issued invoices (`PCKs025`).
+  The accounting calendar and period end (`UTLm009`, `UTLm009a`, `SOPs010`), the credit-check
+  override (`PCKs017`) and amending issued invoices (`PCKs025`) are built (`FinanceRpcs`
+  above, [finance.md](finance.md)); period end's renumbering of retained items and clearing
+  periods are not.

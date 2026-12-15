@@ -24,6 +24,7 @@ import {
   draftOf,
   termsOf,
 } from "@/components/delivery/delivery-terms";
+import { useOpenCreditOverride } from "@/components/finance/use-credit-override";
 import { useAppForm } from "@/components/form";
 import {
   DespatchFreightField,
@@ -148,7 +149,10 @@ function CreateDespatchBody({
   const [serverError, setServerError] = useState<string | null>(null);
   const customer = useDespatchCustomer(rows[0]?.customerCode);
   const creditStatus = customer?.creditStatus ?? null;
-  const onStop = creditStatus === "on_stop";
+  const stopped = creditStatus === "on_stop";
+  // A credit override (PCKs017) lets one despatch through; the server uses it up.
+  const override = useOpenCreditOverride(rows[0]?.customerCode, "despatch", stopped);
+  const onStop = stopped && override === null;
   const [blind, setBlind] = useState(false);
   // Freight: what the freight settings propose unless the shipper changes or removes it.
   const [freight, setFreight] = useState<FreightChoice>({ kind: "proposed" });
@@ -353,6 +357,22 @@ function CreateDespatchBody({
       </DialogHeader>
 
       <div className="grid max-h-[60vh] gap-5 overflow-y-auto px-6 py-5">
+        {stopped && override !== null && (
+          <div
+            role="status"
+            className="bg-warning-soft text-warning-ink flex items-start gap-3 rounded-lg px-3.5 py-3 text-sm"
+          >
+            <TriangleAlertIcon className="mt-0.5 size-4 shrink-0" />
+            <div>
+              <p className="font-medium">
+                {first?.customerName} is on stop: a credit override lets this despatch through
+              </p>
+              <p className="opacity-90">
+                Given by {override.createdBy || "accounts"}: {override.reason}
+              </p>
+            </div>
+          </div>
+        )}
         {onStop ? (
           <div
             role="alert"
@@ -368,6 +388,7 @@ function CreateDespatchBody({
           </div>
         ) : (
           creditStatus !== null &&
+          !stopped &&
           creditStatus !== "clear" &&
           creditStatus !== "new_or_closed" && (
             <div className="bg-warning-soft text-warning-ink flex items-start gap-3 rounded-lg px-3.5 py-3 text-sm">

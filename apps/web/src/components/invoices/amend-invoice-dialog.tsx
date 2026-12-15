@@ -1,0 +1,366 @@
+import { useAtomSet, useAtomValue } from "@effect/atom-react";
+import type { InvoiceDetail, IsoDate } from "@rl-one/domain";
+import * as Exit from "effect/Exit";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
+import { Loader2Icon } from "lucide-react";
+import { useState } from "react";
+import { toast } from "sonner";
+import { FormAlert } from "@/components/stock/form-alert";
+import { Button } from "@/components/ui/button";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import { Textarea } from "@/components/ui/textarea";
+import { describeExit } from "@/lib/errors";
+import { formatMoney, formatNumber } from "@/lib/format";
+import { amendIssuedInvoiceMutation, amendmentsKey } from "@/rpc/finance";
+import { invoiceKey, invoicesKey, invoiceTaxCodesAtom, priceUnitsAtom } from "@/rpc/invoices";
+
+/**
+ * An issued invoice that accounting has not posted yet can be amended in place (PCKs025):
+ * customer PO, notes, date, and each line's price, per, tax code, cost and PO. Each change is
+ * kept with the reason. Credit notes are raised again instead, and a posted invoice is
+ * corrected by a credit note.
+ */
+export const canAmendInvoice = (invoice: InvoiceDetail) =>
+  invoice.type !== "credit_note" && invoice.status === "issued";
+
+interface LineDraft {
+  price: string;
+  priceUnitCode: string;
+  taxCode: string;
+  costPrice: string;
+  customerPo: string;
+}
+
+const NO_TAX = "__none__";
+const numberText = (n: number | null) => (n === null ? "" : String(n));
+
+export function AmendInvoiceDialog({
+  invoice,
+  open,
+  onOpenChange,
+}: {
+  readonly invoice: InvoiceDetail;
+  readonly open: boolean;
+  readonly onOpenChange: (open: boolean) => void;
+}) {
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className="sm:max-w-4xl">
+        <DialogHeader>
+          <DialogTitle>Amend invoice {invoice.invoiceNo}</DialogTitle>
+          <DialogDescription>
+            Issued and not yet posted. Every change is recorded with your reason; goods, tax and the
+            total are worked out again. The customer already has the issued copy, so send them the
+            amended one.
+          </DialogDescription>
+        </DialogHeader>
+        {open && <AmendForm invoice={invoice} onDone={() => onOpenChange(false)} />}
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+function AmendForm({
+  invoice,
+  onDone,
+}: {
+  readonly invoice: InvoiceDetail;
+  readonly onDone: () => void;
+}) {
+  const amend = useAtomSet(amendIssuedInvoiceMutation, { mode: "promiseExit" });
+  const taxCodes = AsyncResult.getOrElse(useAtomValue(invoiceTaxCodesAtom), () => []);
+  const units = AsyncResult.getOrElse(useAtomValue(priceUnitsAtom), () => []);
+  const [customerPo, setCustomerPo] = useState(invoice.customerPo);
+  const [narrative, setNarrative] = useState(invoice.narrative);
+  const [invoiceDate, setInvoiceDate] = useState<string>(invoice.invoiceDate);
+  const [reason, setReason] = useState("");
+  const [lines, setLines] = useState<Record<number, LineDraft>>(() =>
+    Object.fromEntries(
+      invoice.lines.map((l) => [
+        l.id,
+        {
+          price: numberText(l.price),
+          priceUnitCode: l.priceUnitCode,
+          taxCode: l.taxCode ?? NO_TAX,
+          costPrice: numberText(l.costPrice),
+          customerPo: l.customerPo,
+        },
+      ]),
+    ),
+  );
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const setLine = (id: number, change: Partial<LineDraft>) =>
+    setLines((current) => ({ ...current, [id]: { ...current[id]!, ...change } }));
+
+  const submit = async () => {
+    setError(null);
+    if (reason.trim() === "") {
+      setError("Say why the invoice is amended.");
+      return;
+    }
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(invoiceDate)) {
+      setError("Enter the invoice date.");
+      return;
+    }
+    const changes = [];
+    for (const line of invoice.lines) {
+      const draft = lines[line.id]!;
+      const price = Number(draft.price);
+      const cost = Number(draft.costPrice);
+      if (draft.price.trim() === "" || !Number.isFinite(price) || price < 0) {
+        setError(`Line ${line.lineNo} needs a price of 0 or more.`);
+        return;
+      }
+      if (line.costPrice !== null && (!Number.isFinite(cost) || cost < 0)) {
+        setError(`Line ${line.lineNo} needs a cost of 0 or more.`);
+        return;
+      }
+      const change = {
+        invoiceLineId: line.id,
+        ...(price !== line.price ? { price } : {}),
+        ...(draft.priceUnitCode !== line.priceUnitCode
+          ? { priceUnitCode: draft.priceUnitCode }
+          : {}),
+        ...(draft.taxCode !== (line.taxCode ?? NO_TAX) && draft.taxCode !== NO_TAX
+          ? { taxCode: draft.taxCode }
+          : {}),
+        ...(line.costPrice !== null && cost !== line.costPrice ? { costPrice: cost } : {}),
+        ...(draft.customerPo.trim() !== line.customerPo
+          ? { customerPo: draft.customerPo.trim() }
+          : {}),
+      };
+      if (Object.keys(change).length > 1) changes.push(change);
+    }
+    setBusy(true);
+    const exit = await amend({
+      payload: {
+        invoiceNo: invoice.invoiceNo,
+        reason: reason.trim(),
+        ...(customerPo.trim() !== invoice.customerPo ? { customerPo: customerPo.trim() } : {}),
+        ...(narrative.trim() !== invoice.narrative ? { narrative: narrative.trim() } : {}),
+        ...(invoiceDate !== invoice.invoiceDate ? { invoiceDate: invoiceDate as IsoDate } : {}),
+        ...(changes.length > 0 ? { lines: changes } : {}),
+      },
+      reactivityKeys: [
+        invoicesKey,
+        invoiceKey(invoice.invoiceNo),
+        amendmentsKey(invoice.invoiceNo),
+      ],
+    });
+    setBusy(false);
+    if (Exit.isSuccess(exit)) {
+      toast.success(`Invoice ${invoice.invoiceNo} amended`, {
+        description: `Total ${formatMoney(exit.value.total)} ${exit.value.currencyCode}`,
+      });
+      onDone();
+    } else {
+      setError(describeExit(exit));
+    }
+  };
+
+  return (
+    <form
+      noValidate
+      className="grid gap-4"
+      onSubmit={(e) => {
+        e.preventDefault();
+        void submit();
+      }}
+    >
+      <div className="grid gap-4 sm:grid-cols-3">
+        <div className="grid gap-2">
+          <Label htmlFor="amend-customer-po">Customer PO</Label>
+          <Input
+            id="amend-customer-po"
+            value={customerPo}
+            maxLength={60}
+            autoComplete="off"
+            onChange={(e) => setCustomerPo(e.target.value)}
+          />
+        </div>
+        <div className="grid gap-2">
+          <Label htmlFor="amend-date">Invoice date</Label>
+          <Input
+            id="amend-date"
+            type="date"
+            value={invoiceDate}
+            onChange={(e) => setInvoiceDate(e.target.value)}
+          />
+        </div>
+        <div className="grid gap-2">
+          <Label htmlFor="amend-notes">Notes</Label>
+          <Input
+            id="amend-notes"
+            value={narrative}
+            onChange={(e) => setNarrative(e.target.value)}
+          />
+        </div>
+      </div>
+
+      <div className="max-h-[40vh] overflow-auto rounded-lg border">
+        <table className="w-full text-sm">
+          <thead className="bg-muted/40 text-muted-foreground text-xs">
+            <tr className="[&>th]:h-8 [&>th]:px-2 [&>th]:font-medium">
+              <th className="text-left">Line</th>
+              <th className="text-right">Quantity</th>
+              <th className="w-24 text-right">Price</th>
+              <th className="w-24 text-left">Per</th>
+              <th className="w-32 text-left">Tax code</th>
+              <th className="w-24 text-right">Cost</th>
+              <th className="w-32 text-left">PO</th>
+            </tr>
+          </thead>
+          <tbody>
+            {invoice.lines.map((line) => {
+              const draft = lines[line.id]!;
+              return (
+                <tr key={line.id} className="border-t align-top [&>td]:px-2 [&>td]:py-1.5">
+                  <td className="max-w-48">
+                    <div className="truncate">{line.description || "—"}</div>
+                    <div className="text-muted-foreground text-xs">
+                      {[`Line ${line.lineNo}`, line.partNo, line.isCharge && "Charge"]
+                        .filter(Boolean)
+                        .join(" · ")}
+                    </div>
+                  </td>
+                  <td className="text-muted-foreground text-right tabular">
+                    {formatNumber(line.quantity)}
+                  </td>
+                  <td>
+                    <Input
+                      aria-label={`Price, line ${line.lineNo}`}
+                      type="number"
+                      inputMode="decimal"
+                      min={0}
+                      step="any"
+                      className="h-8 text-right tabular"
+                      value={draft.price}
+                      onChange={(e) => setLine(line.id, { price: e.target.value })}
+                    />
+                  </td>
+                  <td>
+                    <Select
+                      value={draft.priceUnitCode}
+                      onValueChange={(priceUnitCode) => setLine(line.id, { priceUnitCode })}
+                    >
+                      <SelectTrigger
+                        aria-label={`Per, line ${line.lineNo}`}
+                        size="sm"
+                        className="w-full"
+                      >
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {!units.some((u) => u.code === line.priceUnitCode) && (
+                          <SelectItem value={line.priceUnitCode}>{line.priceUnitCode}</SelectItem>
+                        )}
+                        {units.map((u) => (
+                          <SelectItem key={u.code} value={u.code}>
+                            {u.code}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </td>
+                  <td>
+                    <Select
+                      value={draft.taxCode}
+                      onValueChange={(taxCode) => setLine(line.id, { taxCode })}
+                    >
+                      <SelectTrigger
+                        aria-label={`Tax code, line ${line.lineNo}`}
+                        size="sm"
+                        className="w-full"
+                      >
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {line.taxCode === null && (
+                          <SelectItem value={NO_TAX} disabled>
+                            No tax code
+                          </SelectItem>
+                        )}
+                        {line.taxCode !== null &&
+                          !taxCodes.some((t) => t.code === line.taxCode) && (
+                            <SelectItem value={line.taxCode}>{line.taxCode}</SelectItem>
+                          )}
+                        {taxCodes.map((t) => (
+                          <SelectItem key={t.code} value={t.code}>
+                            {t.code}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </td>
+                  <td>
+                    {line.costPrice === null ? (
+                      <span className="text-muted-foreground">—</span>
+                    ) : (
+                      <Input
+                        aria-label={`Cost, line ${line.lineNo}`}
+                        type="number"
+                        inputMode="decimal"
+                        min={0}
+                        step="any"
+                        className="h-8 text-right tabular"
+                        value={draft.costPrice}
+                        onChange={(e) => setLine(line.id, { costPrice: e.target.value })}
+                      />
+                    )}
+                  </td>
+                  <td>
+                    <Input
+                      aria-label={`PO, line ${line.lineNo}`}
+                      className="h-8"
+                      maxLength={60}
+                      value={draft.customerPo}
+                      onChange={(e) => setLine(line.id, { customerPo: e.target.value })}
+                    />
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
+
+      <div className="grid gap-2">
+        <Label htmlFor="amend-reason">Reason for the amendment</Label>
+        <Textarea
+          id="amend-reason"
+          rows={2}
+          value={reason}
+          onChange={(e) => setReason(e.target.value)}
+        />
+      </div>
+
+      <FormAlert message={error} />
+      <DialogFooter>
+        <Button type="button" variant="outline" onClick={onDone} disabled={busy}>
+          Cancel
+        </Button>
+        <Button type="submit" disabled={busy}>
+          {busy && <Loader2Icon className="animate-spin" />}
+          Save amendment
+        </Button>
+      </DialogFooter>
+    </form>
+  );
+}

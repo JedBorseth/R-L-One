@@ -27,6 +27,7 @@ import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 import { FreightService } from "../freight/FreightService.ts";
+import { bindCreditOverrides, claimCreditOverride } from "../finance/CreditOverrides.ts";
 import { InvoiceStore } from "../invoicing/InvoiceStore.ts";
 import { CALL_OFF_DESPATCHED } from "../sales/CallOffRepo.ts";
 import { hasSchedule, outstandingDeliveries } from "../sales/deliveries.ts";
@@ -812,7 +813,11 @@ export class DespatchService extends Context.Service<
               if (!customer) {
                 return yield* new NotFound({ entity: "Customer", key: input.customerCode });
               }
-              if (customer.creditStatus === "on_stop") {
+              // On stop: only with a credit override (PCKs017), used up by this despatch.
+              if (
+                customer.creditStatus === "on_stop" &&
+                !(yield* claimCreditOverride(sql, customer.code, "despatch"))
+              ) {
                 return yield* new InvalidState({
                   entity: "Customer",
                   key: customer.code,
@@ -1076,6 +1081,7 @@ export class DespatchService extends Context.Service<
                         ${palletCount}, ${JSON.stringify(groups)}::jsonb)
                 RETURNING despatch_no AS "despatchNo", status, despatch_date::text AS "despatchDate"
               `.pipe(Effect.flatMap(decodeHeads), Effect.orDie);
+              yield* bindCreditOverrides(sql, customer.code, "despatch", despatchNo);
 
               const shipped: Array<ShippedLine> = [];
               for (const request of input.lines) {

@@ -37,7 +37,7 @@ import {
 /**
  * A pending despatch or manual invoice can be corrected before accounting issues it: the
  * customer's PO and notes, and each line's price, tax code and PO. An issued invoice is
- * corrected with a credit note, and a credit note is voided and raised again.
+ * amended (`amend-invoice-dialog.tsx`) or credited, and a credit note is voided and raised again.
  */
 export const canEditInvoice = (invoice: InvoiceDetail) =>
   invoice.type !== "credit_note" && invoice.status === "pending";
@@ -67,7 +67,8 @@ export function EditInvoiceDialog({
           <DialogTitle>Edit invoice {invoice.invoiceNo}</DialogTitle>
           <DialogDescription>
             Not issued yet, so it can still be corrected. Goods, tax and the total are worked out
-            again when you save. Once issued, only a credit note changes it.
+            again when you save. Once issued it is amended with a reason until it is posted, and
+            after that corrected by a credit note.
           </DialogDescription>
         </DialogHeader>
         {open && <EditInvoiceForm invoice={invoice} onDone={() => onOpenChange(false)} />}

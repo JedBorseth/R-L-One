@@ -21,8 +21,9 @@ import {
 /**
  * Sales invoices and credit notes. A despatch raises an invoice (500000+, not the
  * BOL's number); manual invoices (700000+) and credit notes (900000+) have their own series.
- * Lifecycle: pending (raised, not yet sent) -> issued (final: corrections only by credit note)
- * -> posted (handed to accounting); void cancels a pending one (docs/orderline-departures.md).
+ * Lifecycle: pending (raised, not yet sent) -> issued (sent; amended only with a reason,
+ * `amendIssuedInvoice`) -> posted (handed to accounting; corrections only by credit note); void
+ * cancels a pending one (docs/orderline-departures.md).
  */
 
 /** Invoice, manual invoice or credit note number. Unique across the three series. */
@@ -111,6 +112,12 @@ export const InvoiceSummary = Schema.Struct({
   issuedAt: Schema.NullOr(Schema.Date),
   postedAt: Schema.NullOr(Schema.Date),
   postingRef: Schema.String,
+  /**
+   * The accounting period it was issued in (UTLm009 calendar): year 2627, period 4. Null
+   * while pending, and for documents issued before a calendar was set up.
+   */
+  periodYearNo: Schema.NullOr(Schema.Int),
+  periodNo: Schema.NullOr(Schema.Int),
   createdAt: Schema.Date,
   /** The customer's email, where an invoice goes when `emailInvoices` is set. */
   customerEmail: Schema.String,
@@ -410,8 +417,17 @@ export class InvoiceRpcs extends RpcGroup.make(
     success: InvoiceDetail,
     error: Schema.Union([NotFound, InvalidState, ValidationFailed, UnknownReference]),
   }),
+  /**
+   * Record that accounting has posted issued invoices. `currentPeriodOnly` (OrderlineBOX's
+   * 'Only Update Where Period Matches') refuses any not issued in the current period.
+   * docs/finance.md: the export file for the batch comes from `exportInvoiceLines`.
+   */
   Rpc.make("markInvoicesPosted", {
-    payload: { invoiceNos: InvoiceNos, postingRef: Schema.String },
+    payload: {
+      invoiceNos: InvoiceNos,
+      postingRef: Schema.String,
+      currentPeriodOnly: Schema.optionalKey(Schema.Boolean),
+    },
     success: Schema.Array(InvoiceSummary),
     error: Schema.Union([NotFound, InvalidState]),
   }),

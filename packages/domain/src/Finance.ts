@@ -1,0 +1,314 @@
+import * as Rpc from "effect/rpc/Rpc";
+import * as RpcGroup from "effect/rpc/RpcGroup";
+import * as Schema from "effect/Schema";
+import { Authentication } from "./Auth.ts";
+import {
+  AccountCode,
+  Code,
+  InvalidState,
+  IsoDate,
+  NonNegative,
+  NotFound,
+  RowId,
+  UnknownReference,
+  ValidationFailed,
+} from "./Common.ts";
+import { InvoiceDetail, InvoiceNo, InvoiceStatus, InvoiceType } from "./Invoice.ts";
+
+/**
+ * Finance routines: the accounting calendar and period end (UTLm009, UTLm009a, SOPs010),
+ * the invoice export file (PCKs013), amending issued invoices (PCKs025) and credit-check
+ * overrides (PCKs017). docs/finance.md describes them.
+ */
+
+// ---- Accounting calendar --------------------------------------------------------------------
+
+/** An account year as OrderlineBOX numbers it: 2627 is the year 2026-27. */
+export const AccountYearNo = Schema.Int.check(Schema.isBetween({ minimum: 1000, maximum: 9999 }));
+export const PeriodNo = Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 13 }));
+
+/** `weeks`: periods of whole weeks (4-4-5, 13 x 4), as OrderlineBOX. `months`: calendar months. */
+export const AccountYearStructure = Schema.Literals(["weeks", "months"]);
+export type AccountYearStructure = typeof AccountYearStructure.Type;
+
+/** `closed` before the current period, `current` the open one, `future` after it. */
+export const AccountingPeriodStatus = Schema.Literals(["closed", "current", "future"]);
+export type AccountingPeriodStatus = typeof AccountingPeriodStatus.Type;
+
+export const AccountingPeriod = Schema.Struct({
+  yearNo: AccountYearNo,
+  periodNo: PeriodNo,
+  startsOn: IsoDate,
+  endsOn: IsoDate,
+  /** Weeks in the period; null for a calendar month. */
+  weeks: Schema.NullOr(Schema.Int),
+  status: AccountingPeriodStatus,
+  /** Set when a period end closed it; null for periods closed before RL One kept a record. */
+  closedAt: Schema.NullOr(Schema.Date),
+  closedBy: Schema.NullOr(Schema.String),
+  /** Invoices and credit notes issued in the period that are not posted yet. */
+  unposted: Schema.Int,
+});
+export type AccountingPeriod = typeof AccountingPeriod.Type;
+
+export const AccountingYear = Schema.Struct({
+  yearNo: AccountYearNo,
+  structure: AccountYearStructure,
+  beginsOn: IsoDate,
+  endsOn: IsoDate,
+  /** OrderlineBOX 'Calendar Year/Week Number For Week 1'; null for months. */
+  week1Year: Schema.NullOr(Schema.Int),
+  week1No: Schema.NullOr(Schema.Int),
+  /** True until one of its periods is closed. */
+  editable: Schema.Boolean,
+  periods: Schema.Array(AccountingPeriod),
+});
+export type AccountingYear = typeof AccountingYear.Type;
+
+export const AccountingCalendar = Schema.Struct({
+  /** Oldest first. */
+  years: Schema.Array(AccountingYear),
+  /** The open period invoices are issued into; null until the first year is made. */
+  current: Schema.NullOr(AccountingPeriod),
+  /** The period a period end moves to; null when next year's calendar is not made yet. */
+  next: Schema.NullOr(AccountingPeriod),
+  /** What 'Update Accounting Calendar' proposes for the next year (2627 -> 2728). */
+  nextYearNo: Schema.NullOr(AccountYearNo),
+  /** Pending (not yet issued) invoices dated on or before the current period's last day. */
+  pendingInCurrent: Schema.Int,
+});
+export type AccountingCalendar = typeof AccountingCalendar.Type;
+
+const Weeks = Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 53 }));
+
+/**
+ * UTLm009: an account year. `weeks` needs `periodWeeks` (up to 13 periods, adding up to the
+ * weeks in the year) and starts on any day; `months` starts on the first of a month and has
+ * twelve periods.
+ */
+export const SaveAccountingYearPayload = Schema.Struct({
+  yearNo: AccountYearNo,
+  structure: AccountYearStructure,
+  beginsOn: IsoDate,
+  periodWeeks: Schema.optionalKey(
+    Schema.Array(Weeks).check(Schema.isMinLength(1), Schema.isMaxLength(13)),
+  ),
+  week1Year: Schema.optionalKey(
+    Schema.Int.check(Schema.isBetween({ minimum: 1900, maximum: 2999 })),
+  ),
+  week1No: Schema.optionalKey(Weeks),
+});
+export type SaveAccountingYearPayload = typeof SaveAccountingYearPayload.Type;
+
+// ---- Invoice export --------------------------------------------------------------------------
+
+/**
+ * PCKs013: issued and posted invoices and credit notes, one row per line. Dates are
+ * inclusive. `dateUsed` `posting` reads the day they were marked posted, so only posted ones.
+ * `invoiceNos` instead names the documents (a posting batch).
+ */
+export const InvoiceExportPayload = Schema.Struct({
+  from: Schema.optionalKey(IsoDate),
+  to: Schema.optionalKey(IsoDate),
+  dateUsed: Schema.optionalKey(Schema.Literals(["invoice", "posting"])),
+  invoiceNos: Schema.optionalKey(Schema.Array(InvoiceNo).check(Schema.isMinLength(1))),
+});
+export type InvoiceExportPayload = typeof InvoiceExportPayload.Type;
+
+/**
+ * One invoice line with its header's values. Money on credit notes is negative here, so the
+ * file adds up. Prices, goods and tax are null without `prices.view`, the cost without
+ * `costs.view`.
+ */
+export const InvoiceExportRow = Schema.Struct({
+  invoiceNo: InvoiceNo,
+  type: InvoiceType,
+  status: InvoiceStatus,
+  invoiceDate: IsoDate,
+  postedOn: Schema.NullOr(IsoDate),
+  postingRef: Schema.String,
+  periodYearNo: Schema.NullOr(Schema.Int),
+  periodNo: Schema.NullOr(Schema.Int),
+  customerCode: Schema.String,
+  customerName: Schema.String,
+  currencyCode: Schema.String,
+  despatchNo: Schema.NullOr(RowId),
+  creditedInvoiceNo: Schema.NullOr(RowId),
+  narrative: Schema.String,
+  lineNo: RowId,
+  orderNo: Schema.NullOr(RowId),
+  /** The line's customer PO, else the invoice's. */
+  customerPo: Schema.String,
+  partNo: Schema.String,
+  description: Schema.String,
+  isCharge: Schema.Boolean,
+  quantity: Schema.Number,
+  price: Schema.NullOr(Schema.Number),
+  priceUnitCode: Schema.String,
+  goodsValue: Schema.NullOr(Schema.Number),
+  taxCode: Schema.String,
+  taxRatePct: Schema.Number,
+  taxValue: Schema.NullOr(Schema.Number),
+  costPrice: Schema.NullOr(Schema.Number),
+  invoiceGoods: Schema.NullOr(Schema.Number),
+  invoiceTax: Schema.NullOr(Schema.Number),
+  invoiceTotal: Schema.NullOr(Schema.Number),
+});
+export type InvoiceExportRow = typeof InvoiceExportRow.Type;
+
+// ---- Amending issued invoices ----------------------------------------------------------------
+
+export const InvoiceAmendmentField = Schema.Literals([
+  "customerPo",
+  "narrative",
+  "invoiceDate",
+  "price",
+  "priceUnit",
+  "taxCode",
+  "costPrice",
+]);
+export type InvoiceAmendmentField = typeof InvoiceAmendmentField.Type;
+
+/** A change to one line of an issued invoice; omitted fields stay as they are. */
+export const IssuedInvoiceLineChange = Schema.Struct({
+  invoiceLineId: RowId,
+  price: Schema.optionalKey(NonNegative),
+  priceUnitCode: Schema.optionalKey(Code),
+  taxCode: Schema.optionalKey(Code),
+  costPrice: Schema.optionalKey(NonNegative),
+  customerPo: Schema.optionalKey(Schema.String.check(Schema.isMaxLength(60))),
+});
+export type IssuedInvoiceLineChange = typeof IssuedInvoiceLineChange.Type;
+
+/**
+ * PCKs025: amend an issued (not yet posted) invoice or manual invoice. Every value that
+ * changes is recorded with the reason and who changed it; goods, tax and totals are worked
+ * out again. A posted invoice is corrected by a credit note.
+ */
+export const AmendIssuedInvoicePayload = Schema.Struct({
+  invoiceNo: InvoiceNo,
+  reason: Schema.String.check(Schema.isTrimmed(), Schema.isMinLength(1)),
+  customerPo: Schema.optionalKey(Schema.String.check(Schema.isMaxLength(60))),
+  narrative: Schema.optionalKey(Schema.String),
+  invoiceDate: Schema.optionalKey(IsoDate),
+  lines: Schema.optionalKey(Schema.Array(IssuedInvoiceLineChange)),
+});
+export type AmendIssuedInvoicePayload = typeof AmendIssuedInvoicePayload.Type;
+
+/**
+ * One value changed on an issued invoice. Price values are blank without `prices.view` and
+ * cost values without `costs.view`.
+ */
+export const InvoiceAmendment = Schema.Struct({
+  id: RowId,
+  invoiceLineId: Schema.NullOr(RowId),
+  lineNo: Schema.NullOr(Schema.Int),
+  field: InvoiceAmendmentField,
+  oldValue: Schema.String,
+  newValue: Schema.String,
+  reason: Schema.String,
+  amendedBy: Schema.String,
+  amendedAt: Schema.Date,
+});
+export type InvoiceAmendment = typeof InvoiceAmendment.Type;
+
+// ---- Credit-check overrides ------------------------------------------------------------------
+
+export const CreditOverrideKind = Schema.Literals(["order", "despatch"]);
+export type CreditOverrideKind = typeof CreditOverrideKind.Type;
+
+export const CreditOverrideStatus = Schema.Literals(["open", "used", "cancelled"]);
+export type CreditOverrideStatus = typeof CreditOverrideStatus.Type;
+
+/**
+ * PCKs017: lets one sales order (and the lines later added to it) or one despatch through
+ * for a customer on stop. Used once; the order or BOL it let through is kept with it.
+ */
+export const CreditOverride = Schema.Struct({
+  id: RowId,
+  customerCode: Schema.String,
+  customerName: Schema.String,
+  /** The customer's credit status now. */
+  creditStatus: Schema.String,
+  kind: CreditOverrideKind,
+  reason: Schema.String,
+  status: CreditOverrideStatus,
+  createdBy: Schema.String,
+  createdAt: Schema.Date,
+  usedAt: Schema.NullOr(Schema.Date),
+  /** The sales order or BOL it let through. */
+  usedRef: Schema.NullOr(Schema.Int),
+  cancelledAt: Schema.NullOr(Schema.Date),
+  cancelledBy: Schema.NullOr(Schema.String),
+});
+export type CreditOverride = typeof CreditOverride.Type;
+
+export const ListCreditOverridesPayload = Schema.Struct({
+  customerCode: Schema.optionalKey(AccountCode),
+  status: Schema.optionalKey(CreditOverrideStatus),
+});
+export type ListCreditOverridesPayload = typeof ListCreditOverridesPayload.Type;
+
+export const CreateCreditOverridePayload = Schema.Struct({
+  customerCode: AccountCode,
+  kind: CreditOverrideKind,
+  reason: Schema.String.check(Schema.isTrimmed(), Schema.isMinLength(1)),
+});
+export type CreateCreditOverridePayload = typeof CreateCreditOverridePayload.Type;
+
+export class FinanceRpcs extends RpcGroup.make(
+  Rpc.make("getAccountingCalendar", { success: AccountingCalendar }),
+  /** UTLm009: make an account year. The first one also sets the current period. */
+  Rpc.make("createAccountingYear", {
+    payload: SaveAccountingYearPayload,
+    success: AccountingCalendar,
+    error: Schema.Union([ValidationFailed, InvalidState]),
+  }),
+  /** UTLm009: change a year none of whose periods is closed yet. */
+  Rpc.make("updateAccountingYear", {
+    payload: SaveAccountingYearPayload,
+    success: AccountingCalendar,
+    error: Schema.Union([NotFound, ValidationFailed, InvalidState]),
+  }),
+  /** UTLm009a: the next year, shaped like the last one and starting the day after it. */
+  Rpc.make("createNextAccountingYear", {
+    payload: { yearNo: Schema.optionalKey(AccountYearNo) },
+    success: AccountingCalendar,
+    error: Schema.Union([ValidationFailed, InvalidState]),
+  }),
+  /** SOPs010: close the current period (named, so a second click closes nothing more). */
+  Rpc.make("closeAccountingPeriod", {
+    payload: { yearNo: AccountYearNo, periodNo: PeriodNo },
+    success: AccountingCalendar,
+    error: InvalidState,
+  }),
+  Rpc.make("exportInvoiceLines", {
+    payload: InvoiceExportPayload,
+    success: Schema.Array(InvoiceExportRow),
+    error: ValidationFailed,
+  }),
+  Rpc.make("amendIssuedInvoice", {
+    payload: AmendIssuedInvoicePayload,
+    success: InvoiceDetail,
+    error: Schema.Union([NotFound, InvalidState, ValidationFailed, UnknownReference]),
+  }),
+  Rpc.make("listInvoiceAmendments", {
+    payload: { invoiceNo: InvoiceNo },
+    success: Schema.Array(InvoiceAmendment),
+    error: NotFound,
+  }),
+  Rpc.make("listCreditOverrides", {
+    payload: ListCreditOverridesPayload,
+    success: Schema.Array(CreditOverride),
+  }),
+  Rpc.make("createCreditOverride", {
+    payload: CreateCreditOverridePayload,
+    success: CreditOverride,
+    error: Schema.Union([NotFound, InvalidState]),
+  }),
+  Rpc.make("cancelCreditOverride", {
+    payload: { id: RowId },
+    success: CreditOverride,
+    error: Schema.Union([NotFound, InvalidState]),
+  }),
+).middleware(Authentication) {}
