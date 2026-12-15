@@ -12,9 +12,12 @@ import {
   type CurrentUser,
   InvalidState,
   type IsoDate,
+  isShortBeyondTolerance,
+  JobWithoutBoard,
   type NewPurchaseOrderLine,
   type NotFound,
   type PurchaseOrder,
+  RECEIPT_TOLERANCE_PCT,
   sheetFt2Of,
   type UnknownReference,
   ValidationFailed,
@@ -57,6 +60,22 @@ const JobRow = Schema.Struct({
   trimDeckle16ths: Schema.Int,
   trimChop16ths: Schema.Int,
   dieCut: Schema.Boolean,
+  orderedSheets: Schema.Number,
+  heldSheets: Schema.Number,
+  issuedSheets: Schema.Number,
+});
+const NoBoardRow = Schema.Struct({
+  worksOrderNo: Schema.Int,
+  salesOrderNo: Schema.NullOr(Schema.Int),
+  lineNo: Schema.NullOr(Schema.Int),
+  customerCode: Schema.NullOr(Schema.String),
+  customerName: Schema.NullOr(Schema.String),
+  specNo: Schema.Int,
+  versionNo: Schema.Int,
+  partNo: Schema.String,
+  description: Schema.String,
+  jobQuantity: Schema.Number,
+  jobDueOn: Schema.String,
 });
 const SupplierRow = Schema.Struct({
   materialId: Schema.Int,
@@ -88,6 +107,7 @@ const StockRow = Schema.Struct({
   unitCost: Schema.Number,
 });
 const decodeJobs = Schema.decodeUnknownEffect(Schema.Array(JobRow));
+const decodeNoBoard = Schema.decodeUnknownEffect(Schema.Array(NoBoardRow));
 const decodeSuppliers = Schema.decodeUnknownEffect(Schema.Array(SupplierRow));
 const decodeBoardParts = Schema.decodeUnknownEffect(Schema.Array(BoardPartRow));
 const decodeStock = Schema.decodeUnknownEffect(Schema.Array(StockRow));
@@ -114,8 +134,10 @@ const sameBoard = (
 
 /**
  * Job board purchasing (go-live questionnaire U1 and U2, 2026-12-14): RL One proposes a board
- * PO line for every job that needs corrugated sheets and has none ordered, issued or allocated,
- * and a buyer confirms the lines to raise. A proposal orders exactly the sheets the job needs at
+ * PO line for every job that needs corrugated sheets and is short of them, and a buyer confirms
+ * the lines to raise. A job with nothing on order, held or issued is proposed in full; a job
+ * that has some is proposed for the rest (a top-up) once it is short by more than the
+ * supplier's tolerance, so a delivery a few sheets short does not keep it on the list. A proposal orders exactly the sheets the job needs at
  * the spec's sheet size from the spec's board supplier (else the cheapest that sells the grade),
  * priced from that supplier's area bands; `boardOrderHints` tells the buyer when the supplier's
  * minimum, a price break, another supplier or a stock sheet would change that. Nothing is
@@ -125,6 +147,8 @@ export class BoardPurchasing extends Context.Service<
   BoardPurchasing,
   {
     readonly proposals: () => Effect.Effect<ReadonlyArray<BoardProposal>>;
+    /** Open jobs on mill board whose spec names no board, so none can be proposed. */
+    readonly withoutBoard: () => Effect.Effect<ReadonlyArray<JobWithoutBoard>>;
     readonly raise: (
       input: RaiseJobBoardInput,
     ) => Effect.Effect<
@@ -141,7 +165,29 @@ export class BoardPurchasing extends Context.Service<
       const stock = yield* StockRepo;
       const purchasing = yield* PurchasingRepo;
 
-      /** Proposals for open jobs needing board, or for the given jobs only. */
+      // What already covers a job `w`'s board, in sheets of whatever size: still to come on its
+      // board PO lines, on pallets held for it, and issued to it net of returns.
+      const coverColumns = sql`
+        coalesce((SELECT sum(greatest(pol.quantity - pol.received_qty, 0))
+                  FROM purchase_order_lines pol JOIN parts bp ON bp.id = pol.part_id
+                  WHERE pol.works_order_no = w.wo_no AND pol.job_operation_id IS NULL
+                    AND pol.status IN ('open', 'part_received') AND bp.kind = 'board'), 0)::float8
+          AS "orderedSheets",
+        coalesce((SELECT sum(pl.quantity) FROM pallets pl JOIN parts bp ON bp.id = pl.part_id
+                  WHERE pl.works_order_no = w.wo_no AND pl.quantity > 0
+                    AND bp.kind = 'board'), 0)::float8 AS "heldSheets",
+        coalesce((SELECT sum(i.quantity) FROM material_issues i JOIN parts bp ON bp.id = i.part_id
+                  WHERE i.wo_no = w.wo_no AND bp.kind = 'board'), 0)::float8 AS "issuedSheets"
+      `;
+      // A job whose order line is bought in whole (back-to-back) needs no board.
+      const notBoughtWhole = sql`
+        NOT EXISTS (
+          SELECT 1 FROM purchase_order_lines pol
+          WHERE pol.status <> 'cancelled' AND w.sales_order_line_id IS NOT NULL
+            AND pol.sales_order_line_id = w.sales_order_line_id)
+      `;
+
+      /** Proposals for open jobs short of board, or for the given jobs only. */
       const build = Effect.fn("BoardPurchasing.build")(function* (woNos?: ReadonlyArray<number>) {
         const jobs = yield* sql`
           SELECT w.wo_no AS "worksOrderNo", l.order_no AS "salesOrderNo", l.line_no AS "lineNo",
@@ -159,7 +205,7 @@ export class BoardPurchasing extends Context.Service<
                  v.blank_length_16ths AS "blankLength16ths",
                  v.number_out_deckle AS "numberOutDeckle", v.number_out_chop AS "numberOutChop",
                  v.trim_deckle_16ths AS "trimDeckle16ths", v.trim_chop_16ths AS "trimChop16ths",
-                 v.die_cut AS "dieCut"
+                 v.die_cut AS "dieCut", ${coverColumns}
           FROM works_orders w
           JOIN parts p ON p.id = w.part_id
           JOIN spec_versions v ON v.id = p.spec_version_id
@@ -175,17 +221,7 @@ export class BoardPurchasing extends Context.Service<
             -- A kit job is made from its components and needs no board.
             AND NOT EXISTS (SELECT 1 FROM kit_job_components k WHERE k.kit_wo_no = w.wo_no)
             ${woNos === undefined ? sql`` : sql`AND w.wo_no IN ${sql.in(woNos)}`}
-            AND NOT EXISTS (
-              SELECT 1 FROM purchase_order_lines pol
-              WHERE pol.status <> 'cancelled'
-                AND ((pol.works_order_no = w.wo_no AND pol.job_operation_id IS NULL)
-                     OR (w.sales_order_line_id IS NOT NULL
-                         AND pol.sales_order_line_id = w.sales_order_line_id)))
-            AND (SELECT coalesce(sum(i.quantity), 0) FROM material_issues i
-                  WHERE i.wo_no = w.wo_no) <= 0
-            AND NOT EXISTS (
-              SELECT 1 FROM pallets pl JOIN parts bp ON bp.id = pl.part_id
-              WHERE pl.works_order_no = w.wo_no AND pl.quantity > 0 AND bp.kind = 'board')
+            AND ${notBoughtWhole}
           ORDER BY "requiredBy", w.wo_no
         `.pipe(Effect.flatMap(decodeJobs), Effect.orDie);
         if (jobs.length === 0) return [];
@@ -234,9 +270,22 @@ export class BoardPurchasing extends Context.Service<
           ORDER BY p.part_no
         `.pipe(Effect.flatMap(decodeStock), Effect.orDie);
 
-        return jobs.map((job) => {
+        return jobs.flatMap((job) => {
           const numberUp = Math.max(1, job.numberOutDeckle * job.numberOutChop);
-          const sheets = Math.ceil(job.jobQuantity / numberUp);
+          const neededSheets = Math.ceil(job.jobQuantity / numberUp);
+          const covered = job.orderedSheets + job.heldSheets + job.issuedSheets;
+          const tolerancePct =
+            suppliers.find(
+              (s) =>
+                s.materialId === job.materialId && s.supplierCode === job.preferredSupplierCode,
+            )?.tolerancePct ?? RECEIPT_TOLERANCE_PCT;
+          if (covered > 0 && !isShortBeyondTolerance(neededSheets, covered, tolerancePct)) {
+            return [];
+          }
+          const sheets = Math.max(Math.ceil(neededSheets - covered - 1e-6), 0);
+          if (sheets <= 0) return [];
+          // Hints about stock sheets cover what is still short, not the whole job.
+          const shortQuantity = Math.min(job.jobQuantity, sheets * numberUp);
           const hasBlank = job.blankWidth16ths > 0 && job.blankLength16ths > 0;
           const deckle = hasBlank
             ? job.blankWidth16ths * job.numberOutDeckle + job.trimDeckle16ths
@@ -277,7 +326,7 @@ export class BoardPurchasing extends Context.Service<
               ? boardOrderHints({
                   sheets,
                   sheetFt2,
-                  jobQuantity: job.jobQuantity,
+                  jobQuantity: shortQuantity,
                   blankW: job.blankWidth16ths / 16,
                   blankL: job.blankLength16ths / 16,
                   rotate: job.dieCut,
@@ -287,6 +336,10 @@ export class BoardPurchasing extends Context.Service<
                 })
               : [];
           return new BoardProposal({
+            neededSheets,
+            orderedSheets: job.orderedSheets,
+            heldSheets: job.heldSheets,
+            issuedSheets: job.issuedSheets,
             worksOrderNo: job.worksOrderNo,
             salesOrderNo: job.salesOrderNo,
             lineNo: job.lineNo,
@@ -341,6 +394,35 @@ export class BoardPurchasing extends Context.Service<
 
       const proposals = Effect.fn("BoardPurchasing.proposals")(function* () {
         return yield* build();
+      });
+
+      const withoutBoard = Effect.fn("BoardPurchasing.withoutBoard")(function* () {
+        const rows = yield* sql`
+          SELECT w.wo_no AS "worksOrderNo", l.order_no AS "salesOrderNo", l.line_no AS "lineNo",
+                 c.code AS "customerCode", c.name AS "customerName",
+                 s.spec_no AS "specNo", v.version_no AS "versionNo", p.part_no AS "partNo",
+                 coalesce(nullif(l.description, ''), nullif(p.description, ''), v.description)
+                   AS description,
+                 w.quantity::float8 AS "jobQuantity", w.due_on::text AS "jobDueOn"
+          FROM works_orders w
+          JOIN parts p ON p.id = w.part_id
+          JOIN spec_versions v ON v.id = p.spec_version_id
+          JOIN specs s ON s.id = v.spec_id
+          LEFT JOIN sales_order_lines l ON l.id = w.sales_order_line_id
+          LEFT JOIN sales_orders so ON so.order_no = l.order_no
+          LEFT JOIN customers c ON c.code = coalesce(so.customer_code, p.customer_code)
+          CROSS JOIN LATERAL (SELECT ${coverColumns}) cover
+          WHERE w.status IN ('open', 'in_progress')
+            AND NOT v.bought_in
+            AND v.supplier_material_id IS NULL
+            AND v.stock_board_part_id IS NULL
+            AND NOT EXISTS (SELECT 1 FROM kit_job_components k WHERE k.kit_wo_no = w.wo_no)
+            AND ${notBoughtWhole}
+            -- Board ordered, held or issued by hand: the job has its board.
+            AND cover."orderedSheets" + cover."heldSheets" + cover."issuedSheets" <= 0
+          ORDER BY w.due_on, w.wo_no
+        `.pipe(Effect.flatMap(decodeNoBoard), Effect.orDie);
+        return rows.map((r) => new JobWithoutBoard({ ...r, jobDueOn: r.jobDueOn as IsoDate }));
       });
 
       const PartNoRow = Schema.Struct({
@@ -429,7 +511,7 @@ export class BoardPurchasing extends Context.Service<
                 entity: "WorksOrder",
                 key: String(line.worksOrderNo),
                 message:
-                  "The job no longer needs board: it is closed, has board ordered, issued or allocated, or takes stock board",
+                  "The job is no longer short of board: it is closed, has its board ordered, issued or held, or takes stock board",
               });
             }
             if (proposal.problem !== null) {
@@ -497,7 +579,7 @@ export class BoardPurchasing extends Context.Service<
         Effect.catchTag("SqlError", Effect.die),
       );
 
-      return BoardPurchasing.of({ proposals, raise });
+      return BoardPurchasing.of({ proposals, withoutBoard, raise });
     }),
   );
 }

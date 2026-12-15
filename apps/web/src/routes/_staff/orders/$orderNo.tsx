@@ -37,10 +37,11 @@ import { CashAccountBadge } from "@/components/customers/customer-meta";
 import { DataTable, DataTableColumnHeader, useDataTable } from "@/components/data-table/data-table";
 import { createDataTableColumns } from "@/components/data-table/features";
 import { KitProgressPanel } from "@/components/kits/kit-progress";
-import { AmendLineDialog, kitChangeText, unitPrice } from "@/components/orders/amend-line-dialog";
+import { AmendLineDialog, kitChangeText } from "@/components/orders/amend-line-dialog";
 import { CallOffsPanel } from "@/components/orders/call-offs-panel";
 import { CancelLineDialog } from "@/components/orders/cancel-line-dialog";
 import { addressLabel, useDeliveryAddresses } from "@/components/orders/delivery-address-select";
+import { EditChargesDialog } from "@/components/orders/edit-charges-dialog";
 import { EditOrderDialog } from "@/components/orders/edit-order-dialog";
 import { EditPoDialog } from "@/components/orders/edit-po-dialog";
 import { LineDetailsDialog } from "@/components/orders/line-details-dialog";
@@ -59,6 +60,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
+import { type PriceUnits, usePriceUnits } from "@/hooks/use-price-units";
 import { useAccess } from "@/lib/access";
 import {
   dateTime,
@@ -145,17 +147,27 @@ const isLineLate = (line: SalesOrderLine) =>
   line.status === "open" && line.outstandingQty > 0 && daysBetween(todayIso(), line.nextDueOn) < 0;
 
 /**
+ * The value still to ship on a line: its share by quantity, except that a lot price is billed
+ * whole on the line's first despatch, so a lot line owes nothing once anything has shipped.
+ */
+const outstandingValue = (l: SalesOrderLine, units: PriceUnits) => {
+  if (l.quantity <= 0) return 0;
+  if (units.isLot(l.priceUnitCode)) return l.despatchedQty > 0 ? 0 : (l.lineValue ?? 0);
+  return ((l.lineValue ?? 0) * l.outstandingQty) / l.quantity;
+};
+
+/**
  * How much of the order is still to ship, by value, or by quantity for staff who can't see
  * prices (the server sends them no line values).
  */
-const orderFigures = (lines: ReadonlyArray<SalesOrderLine>, prices: boolean) => {
+const orderFigures = (lines: ReadonlyArray<SalesOrderLine>, prices: boolean, units: PriceUnits) => {
   const live = lines.filter((l) => l.status !== "cancelled");
   const open = live.filter((l) => l.status === "open");
   const sum = (rows: ReadonlyArray<SalesOrderLine>, f: (l: SalesOrderLine) => number) =>
     rows.reduce((s, l) => s + f(l), 0);
   const total = prices ? sum(live, (l) => l.lineValue ?? 0) : sum(live, (l) => l.quantity);
   const outstanding = prices
-    ? sum(open, (l) => (l.quantity > 0 ? ((l.lineValue ?? 0) * l.outstandingQty) / l.quantity : 0))
+    ? sum(open, (l) => outstandingValue(l, units))
     : sum(open, (l) => l.outstandingQty);
   return {
     live,
@@ -168,7 +180,8 @@ const orderFigures = (lines: ReadonlyArray<SalesOrderLine>, prices: boolean) => 
 function OrderDetail({ order }: { readonly order: SalesOrder }) {
   const { can, canCall } = useAccess();
   const prices = can("prices.view");
-  const { live, total, outstanding, shippedPct } = orderFigures(order.lines, prices);
+  const units = usePriceUnits();
+  const { live, total, outstanding, shippedPct } = orderFigures(order.lines, prices, units);
   const chargesValue = order.charges.reduce((s, c) => s + (c.value ?? 0), 0);
   const openLines = order.lines.filter((l) => l.status === "open");
   const late = openLines.some(isLineLate);
@@ -440,8 +453,9 @@ function Muted({ children }: { readonly children: ReactNode }) {
 
 const lineHelper = createDataTableColumns<SalesOrderLine>();
 
-const unitLabel = (code: string) =>
-  code === "EAC" ? "ea" : code === "THO" ? "/ 1,000" : code === "LOT" ? "lot" : code;
+function UnitLabel({ code }: { readonly code: string }) {
+  return usePriceUnits().label(code);
+}
 
 const lineColumns = lineHelper.columns([
   lineHelper.accessor("lineNo", {
@@ -515,7 +529,7 @@ const lineColumns = lineHelper.columns([
         <span>
           {formatMoney(info.getValue())}{" "}
           <span className="text-muted-foreground text-xs">
-            {unitLabel(info.row.original.priceUnitCode)}
+            <UnitLabel code={info.row.original.priceUnitCode} />
           </span>
         </span>
         <LinePriceNotes line={info.row.original} />
@@ -759,6 +773,7 @@ function AmendmentsPanel({
 }
 
 function AmendmentRow({ amendment: a }: { readonly amendment: SalesOrderLineAmendment }) {
+  const { unitPrice } = usePriceUnits();
   const changes: Array<string> = [];
   if (a.oldQuantity !== a.newQuantity) {
     changes.push(`Qty ${formatInteger(a.oldQuantity)} → ${formatInteger(a.newQuantity)}`);
@@ -830,8 +845,24 @@ function AmendmentRow({ amendment: a }: { readonly amendment: SalesOrderLineAmen
 /* ------------------------------------------------------------------------------------------ */
 
 function ChargesPanel({ order }: { readonly order: SalesOrder }) {
+  const { can, canCall } = useAccess();
+  // Charge values are selling prices: editing them needs `prices.view` as well.
+  const mayEdit = canCall("setOrderCharges") && can("prices.view") && order.status !== "cancelled";
+  const [editing, setEditing] = useState(false);
   return (
-    <Panel title="Charges" description="Tooling, pallets and other extras billed with the order">
+    <Panel
+      title="Charges"
+      description="Tooling, pallets and other extras billed with the order"
+      action={
+        mayEdit && (
+          <Button size="sm" variant="ghost" onClick={() => setEditing(true)}>
+            <PencilIcon />
+            Edit charges
+          </Button>
+        )
+      }
+    >
+      {mayEdit && <EditChargesDialog order={order} open={editing} onOpenChange={setEditing} />}
       {order.charges.length === 0 ? (
         <p className="text-muted-foreground text-sm">No extra charges.</p>
       ) : (

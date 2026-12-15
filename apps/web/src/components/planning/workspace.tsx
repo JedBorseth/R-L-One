@@ -83,6 +83,7 @@ export function PlanningWorkspace({
   crew,
   operators,
   showAllMachines,
+  refreshing,
   toolbar,
 }: {
   readonly weekOf: string;
@@ -95,6 +96,8 @@ export function PlanningWorkspace({
   readonly crew: ReadonlyArray<CrewAssignment>;
   readonly operators: ReadonlyArray<ReferenceCode>;
   readonly showAllMachines: boolean;
+  /** The schedule or the drawer is being fetched again. */
+  readonly refreshing: boolean;
   /** Week navigation and view switches, shown on the board panel. */
   readonly toolbar: React.ReactNode;
 }) {
@@ -216,14 +219,7 @@ export function PlanningWorkspace({
   };
 
   const copyLastWeek = async () => {
-    if (
-      crew.length > 0 &&
-      !window.confirm(
-        `Replace this week's crew with the week of ${formatDayMonth(addDays(weekOf, -7))}?`,
-      )
-    ) {
-      return;
-    }
+    // The drawer's button asks first when there is a crew to replace.
     setCrewBusy(true);
     const exit = await copyCrew({
       payload: { fromWeek: addDays(weekOf, -7) as IsoDate, toWeek: weekOf as IsoDate },
@@ -405,6 +401,8 @@ export function PlanningWorkspace({
           <div className="flex flex-col gap-6 lg:flex-row lg:items-start">
             <section
               aria-label="Planning board"
+              // Busy from a drop until the server's fresh plan has replaced it.
+              aria-busy={refreshing || pending.size > 0}
               className="bg-card text-card-foreground shadow-card min-w-0 flex-1 rounded-xl"
             >
               <div className="flex flex-wrap items-center justify-between gap-3 px-5 pt-4">
@@ -449,12 +447,10 @@ export function PlanningWorkspace({
                 weekOf={weekOf}
                 canMove={canMove}
                 canCrew={canCrew}
-                onCopyCrew={canCall("copyWeekCrew") ? () => void copyLastWeek() : null}
+                onCopyCrew={canCall("copyWeekCrew") ? copyLastWeek : null}
                 crewBusy={crewBusy}
                 suggestions={suggestions}
-                onAcceptSuggestions={
-                  canCall("acceptPlanSuggestions") ? (ids) => void acceptSuggested(ids) : null
-                }
+                onAcceptSuggestions={canCall("acceptPlanSuggestions") ? acceptSuggested : null}
                 accepting={accepting}
               />
             )}

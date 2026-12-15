@@ -2,10 +2,11 @@ import { type IsoDate, type StockMovement, StockMovementType } from "@rl-one/dom
 import { stockMovementTypes } from "@rl-one/domain/literals";
 import { createFileRoute } from "@tanstack/react-router";
 import { type Column, DataTable } from "@/components/data-table";
-import { DateFilter, FilterBar, SearchFilter, SelectFilter } from "@/components/filters";
+import { DateFilter, FilterBar, SelectFilter } from "@/components/filters";
 import { PartLink } from "@/components/links";
 import { Page, Section } from "@/components/page";
 import { QueryView } from "@/components/query-view";
+import { PartFilter } from "@/components/stock/part-filter";
 import { useAccess } from "@/lib/access";
 import { dateTime, label, price, qty, text } from "@/lib/format";
 import { literal, number, searchParams, string } from "@/lib/search-params";
@@ -79,16 +80,7 @@ function MovementsPage() {
             />
             <DateFilter label="From" value={search.from} onChange={(from) => setSearch({ from })} />
             <DateFilter label="To" value={search.to} onChange={(to) => setSearch({ to })} />
-            <SearchFilter
-              label="Part id"
-              placeholder="Part id"
-              className="grid w-full gap-1.5 sm:w-28"
-              value={search.part ? String(search.part) : ""}
-              onChange={(part) => {
-                const n = Number(part);
-                setSearch({ part: Number.isInteger(n) && n > 0 ? n : undefined });
-              }}
-            />
+            <PartFilter value={search.part} onChange={(part) => setSearch({ part })} />
           </FilterBar>
           <QueryView atom={atom}>
             {(rows) => (

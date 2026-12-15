@@ -295,6 +295,8 @@ const toSpec = (I: KittingInputs, column: CalcColumn, ctx: QuotingContext): Spec
     colours: 0,
     board: null,
     boardLabel: null,
+    joint: "none",
+    closure: "none",
     route,
     sheets: [],
     jobNotes: [

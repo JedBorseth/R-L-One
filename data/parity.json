@@ -973,7 +973,8 @@
         "listInvoices",
         "getInvoice",
         "invoiceSummary",
-        "invoiceRegister"
+        "invoiceRegister",
+        "updatePendingInvoice"
       ],
       "screens": [
         "apps/web/src/routes/_staff/invoices/index.tsx",
@@ -984,7 +985,8 @@
       ],
       "e2e": [
         "apps/e2e/tests/invoices.spec.ts",
-        "apps/e2e/tests/invoicing-parity.spec.ts"
+        "apps/e2e/tests/invoicing-parity.spec.ts",
+        "apps/e2e/tests/despatch-corrections.spec.ts"
       ]
     },
     "PCKe013": {
@@ -1034,6 +1036,7 @@
         "raiseJobBoardPurchaseOrders",
         "listKitPartProposals",
         "raiseKitPartPurchaseOrders",
+        "listJobsWithoutBoard",
         "listBoughtInLinesToOrder",
         "raiseBoughtInPurchaseOrders"
       ],
@@ -1043,10 +1046,11 @@
       "e2e": [
         "apps/e2e/tests/board-to-order.spec.ts",
         "apps/e2e/tests/kits.spec.ts",
+        "apps/e2e/tests/purchasing-gaps.spec.ts",
         "apps/e2e/tests/queues.spec.ts"
       ],
       "gaps": [
-        "The shortage enquiry's due-date range and its material stock list (PCKp015: stock, on order, requirement, available per grade and size) are not offered; Board to order lists every open job on mill board with none ordered, issued or allocated.",
+        "The shortage enquiry's due-date range and its material stock list (PCKp015: stock, on order, requirement, available per grade and size) are not offered; Board to order lists every open job on mill board short of board, and the jobs whose spec names no board.",
         "Board stock and board on order are not netted across jobs per grade and size: jobs on a stock board part are not proposed, because stock board re-ordering and reserving board for its job are waiting on the owner (go-live questionnaire U3, U4)."
       ],
       "notes": "Moved to phase-1 by the owner's answer \"RL One proposes POs and a buyer confirms\" (go-live questionnaire U1, 2026-12-14). Board to order proposes a board PO line per job (exact sheets, no waste allowance, go-live questionnaire U2, 2026-12-14) with hints for the supplier minimum, price breaks, a cheaper supplier, a cheaper stock sheet and the shipping tolerance; the buyer confirms and RL One raises one board PO per supplier (docs/orderline-departures.md, \"Job board is proposed, then confirmed\")."
@@ -1429,6 +1433,7 @@
         "apps/e2e/tests/order-lines.spec.ts",
         "apps/e2e/tests/kits.spec.ts",
         "apps/e2e/tests/order-entry.spec.ts",
+        "apps/e2e/tests/despatch-corrections.spec.ts",
         "apps/e2e/tests/queues.spec.ts"
       ],
       "notes": "Changing a line's price never changes the customer's price bands or the spec's breaks, where OrderlineBOX asks 'Update Customer Special Price?' (go-live questionnaire Q3, 2026-12-14). A line priced at a customer increase can be rolled back to the pre-increase price, with who, when and why shown on the line (go-live questionnaire Q7, 2026-12-14). Call-off delivery schedules (PCKt001es: dated instalments per line) were brought into phase 1 by the go-live questionnaire (S6, 2026-12-14): the order page's Call-off schedules panel; docs/sales.md has the rules. One order holds many lines, each with its own job, due date, despatches and invoices (go-live questionnaire S1, 2026-12-14). Amending a line's quantity or due date lets staff choose whether the job's quantity and due date follow and whether the price is kept, re-priced or typed; the cost price follows the quantity and each change is kept on the line's history (go-live questionnaire S2, 2026-12-14; docs/orderline-departures.md, \"Order line amendments\"). Orders are entered on screen with all their lines, call-offs and charges at once, and lines are added to open orders; every line is priced by one rule (docs/sales.md, \"How a line is priced\"), amendments included (go-live questionnaire S1, Q2, Q6 and S6, 2026-12-14). Amending a kit line carries to its component jobs and the stock held for it (docs/orderline-departures.md, \"Kits\")."
@@ -1450,14 +1455,14 @@
         "updateOrderLine",
         "raiseLineOrder",
         "recordOutworkSend",
-        "listOutwork"
+        "listOutwork",
+        "cancelPurchaseOrder"
       ],
       "gaps": [
         "The back-to-back sales order lines and the PO are not created in one transaction: the SO line and the back_to_back PO need separate calls, so a failure can leave one without the other.",
         "A later sales-line quantity change does not flow to the PO line.",
         "Back-to-back despatches (`PCKt018b`/`bc`/`bd`), including drop-ship from the supplier with no stock, are not supported: createDespatch always takes stock from pallets.",
-        "Back-to-back lines have no supplier part reference field.",
-        "Back-to-back purchase orders are raised on screen from an order line (Buy from a supplier); they cannot be changed on screen."
+        "Back-to-back lines have no supplier part reference field."
       ],
       "screens": [
         "apps/web/src/routes/_staff/purchasing/index.tsx",
@@ -1490,12 +1495,10 @@
         "apps/web/src/routes/_staff/despatches/$despatchNo_.print.tsx"
       ],
       "gaps": [
-        "A despatch cannot be cancelled on screen (cancelDespatch is API only).",
         "A despatch dated other than today needs no confirmation (`datechangedok`, 'Changing Date May Affect Invoicing Reports'); any past or future `despatchDate` is taken silently.",
         "The pallet count (`labelqty`) and the pallet groups (pallets x qty, `PCKt001eca`) are not recorded on the despatch; gross and net weight and volume are.",
         "Cash accounts (`callinvoice=Y`) get no immediate invoice issue on despatch: the customer's Cash account flag is stored and shown only (what it changes is go-live question A14).",
-        "The option to move the order to the despatch's delivery address is not supported, and the narrative is not pre-filled from the customer.",
-        "The despatch note prints RL Packaging's name but not the company address and contact details kept on Setup > Company."
+        "The option to move the order to the despatch's delivery address is not supported, and the narrative is not pre-filled from the customer."
       ],
       "e2e": [
         "apps/e2e/tests/despatch.spec.ts",
@@ -1503,6 +1506,7 @@
         "apps/e2e/tests/call-offs.spec.ts",
         "apps/e2e/tests/order-lines.spec.ts",
         "apps/e2e/tests/despatch-delivery.spec.ts",
+        "apps/e2e/tests/despatch-corrections.spec.ts",
         "apps/e2e/tests/queues.spec.ts"
       ],
       "notes": "A line may ship over its order quantity up to the over/under % (quoting settings, 10%); more is refused with OverShipment, with no confirmation step (go-live questionnaire D4, 2026-12-14; docs/orderline-departures.md). A signed proof of delivery (PDF or photo, up to 5 MB) is stored against each despatch note, which OrderlineBOX does not do (go-live questionnaire D6, 2026-12-14)."
@@ -1533,7 +1537,8 @@
       "e2e": [
         "apps/e2e/tests/despatch.spec.ts",
         "apps/e2e/tests/despatch-note.spec.ts",
-        "apps/e2e/tests/despatch-delivery.spec.ts"
+        "apps/e2e/tests/despatch-delivery.spec.ts",
+        "apps/e2e/tests/despatch-corrections.spec.ts"
       ],
       "notes": "'No Company Details?' (`nocompanyadd`) is the blind despatch note: ticked when creating the despatch or on its print page, and saved on the despatch (go-live questionnaire D7, 2026-12-14; docs/orderline-departures.md). It needs a delivery address with a name, since a blind note never shows the customer's name or account address. One despatch goes to one delivery address: the screen only lets staff pick lines for one address at a time, and `createDespatch` refuses lines whose orders deliver to different addresses and defaults to theirs."
     },
@@ -1579,7 +1584,8 @@
       ],
       "e2e": [
         "apps/e2e/tests/invoice-print.spec.ts",
-        "apps/e2e/tests/invoicing-parity.spec.ts"
+        "apps/e2e/tests/invoicing-parity.spec.ts",
+        "apps/e2e/tests/despatch-corrections.spec.ts"
       ],
       "notes": "Moved to phase-1 on the owner's request (2026-12-14): print the floor's and office's documents from RL One instead of OrderlineBOX and the Excel dockets. Printing does not issue: accounting issues invoices as their own step (docs/orderline-departures.md)."
     },
@@ -1674,6 +1680,7 @@
         "raiseJobBoardPurchaseOrders",
         "listKitPartProposals",
         "raiseKitPartPurchaseOrders",
+        "cancelPurchaseOrder",
         "listBoughtInLinesToOrder",
         "raiseBoughtInPurchaseOrders"
       ],
@@ -1685,7 +1692,6 @@
         "apps/web/src/routes/_staff/board-to-order.tsx"
       ],
       "gaps": [
-        "Stock board sheet purchase orders are shown but cannot be raised or changed on screen (API only); job board POs are raised from Board to order, and chipboard roll POs on screen (New roll PO, and from a won partition quote or its spec).",
         "A board line added through createPurchaseOrder or addPurchaseOrderLine is not checked against the grades the supplier supplies (the \"INVALID MATERIAL ENTERED\" rule); only job board raised from Board to order is.",
         "Deliver-to blank (`podeladdress` B) is not supported; `deliverTo` is only company or customer."
       ],
@@ -1694,6 +1700,7 @@
         "apps/e2e/tests/chipboard-rolls.spec.ts",
         "apps/e2e/tests/board-to-order.spec.ts",
         "apps/e2e/tests/kits.spec.ts",
+        "apps/e2e/tests/purchasing-gaps.spec.ts",
         "apps/e2e/tests/queues.spec.ts"
       ]
     },
@@ -1738,20 +1745,23 @@
         "completePurchaseOrderLine",
         "cancelPurchaseOrderLine",
         "raiseOutworkOrder",
-        "recordOutworkSend"
+        "recordOutworkSend",
+        "cancelPurchaseOrder",
+        "recordPurchaseOrderSent"
       ],
       "screens": [
         "apps/web/src/routes/_staff/purchasing/index.tsx",
-        "apps/web/src/routes/_staff/purchasing/$poNo.tsx"
+        "apps/web/src/routes/_staff/purchasing/$poNo.tsx",
+        "apps/web/src/routes/_staff/purchasing/$poNo_.print.tsx"
       ],
       "gaps": [
-        "The PO document (PDF or email to the supplier, `POPt001e`) and the lock set when it is printed (`orderslocked`) are not built (left for later).",
-        "The PO does not record its originator, the user who raised it (left for later)."
+        "RL One does not email the PO to the supplier, and printing it does not lock it against changes (`orderslocked`): staff print it or save it as PDF and record how it was sent."
       ],
       "e2e": [
         "apps/e2e/tests/purchasing.spec.ts",
         "apps/e2e/tests/po-entry.spec.ts",
-        "apps/e2e/tests/outwork.spec.ts"
+        "apps/e2e/tests/outwork.spec.ts",
+        "apps/e2e/tests/purchasing-gaps.spec.ts"
       ],
       "notes": "Outwork (go-live questionnaire P9, 2026-12-14): a job step done by a supplier gets a sundry PO (50xxx, category Outwork) linked to the job and step; send-outs are recorded against it and receiving it books and completes the step."
     },
@@ -1792,7 +1802,8 @@
         "getGoodsReceipt",
         "getPurchaseOrder",
         "listPurchaseFollowUps",
-        "clearPurchaseFollowUp"
+        "clearPurchaseFollowUp",
+        "cancelGoodsReceipt"
       ],
       "screens": [
         "apps/web/src/routes/_staff/goods-in/index.tsx",
@@ -1801,13 +1812,13 @@
         "apps/web/src/routes/_staff/purchasing/$poNo.tsx"
       ],
       "gaps": [
-        "Cancelling a GRN (`PCKt006` Delete, \"CANCEL Receipt\"), which reverses its pallets and the line's received quantity, is not supported (left for later).",
         "Receiving against a complete line is refused outright instead of allowed after confirmation (\"ITEM ALREADY COMPLETE - RECEIVE ARE YOU SURE?\"); the line must be reopened first.",
         "Pallets received on a foreign-currency PO are costed at the PO price with no conversion to local currency."
       ],
       "e2e": [
         "apps/e2e/tests/purchasing.spec.ts",
-        "apps/e2e/tests/chipboard-rolls.spec.ts"
+        "apps/e2e/tests/chipboard-rolls.spec.ts",
+        "apps/e2e/tests/purchasing-gaps.spec.ts"
       ]
     },
     "PCKt025": {
@@ -1932,6 +1943,7 @@
         "submitQuote",
         "withdrawQuote",
         "decideQuote",
+        "previewQuoteConversion",
         "convertQuote",
         "listStockSheets",
         "suggestQuoteCode"
@@ -1949,7 +1961,8 @@
         "apps/e2e/tests/quoting-rates.spec.ts",
         "apps/e2e/tests/quote-stock-sheets.spec.ts",
         "apps/e2e/tests/quote-numbers.spec.ts",
-        "apps/e2e/tests/quote-crm.spec.ts"
+        "apps/e2e/tests/quote-crm.spec.ts",
+        "apps/e2e/tests/quote-conversion.spec.ts"
       ],
       "gaps": [
         "A quotation is printed from the browser and emailed from the sender's own mailbox: RL One logs each send (recipients, note, prices as sent) but sends no email itself and stores no PDF (PCKz002).",

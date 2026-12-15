@@ -117,3 +117,23 @@ export const setPurchaseOrderLineAcknowledgedAtom = RlOneClient.mutation(
 export const setPurchaseOrderLineExpectedValueAtom = RlOneClient.mutation(
   "setPurchaseOrderLineExpectedValue",
 );
+
+/** The buyer's part of a job: cancel a PO, record that it was sent, cancel a receipt. */
+export const cancelPurchaseOrderAtom = RlOneClient.mutation("cancelPurchaseOrder");
+export const recordPurchaseOrderSentAtom = RlOneClient.mutation("recordPurchaseOrderSent");
+export const cancelGoodsReceiptAtom = RlOneClient.mutation("cancelGoodsReceipt");
+
+/** Open jobs whose spec names no board, which Board to order cannot propose. */
+export const jobsWithoutBoardAtom = RlOneClient.query(
+  "listJobsWithoutBoard",
+  {},
+  { reactivityKeys: [purchasingKey] },
+);
+
+/** A job's board PO lines still to come, to change with its order line. */
+export const jobBoardLinesAtom = (worksOrderNo: number) =>
+  RlOneClient.query(
+    "listPurchaseOrderLines",
+    { worksOrderNo, type: "board", outstandingOnly: true, limit: 50 },
+    { reactivityKeys: [purchasingKey] },
+  );

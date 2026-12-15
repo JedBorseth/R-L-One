@@ -60,11 +60,36 @@ export const manualPrice = (price: number): LinePricing => ({
   row: null,
 });
 
-export const pricedFrom = (row: PricedRow, source: "break" | "band"): PriceOnFile => ({
-  price: row.price,
+/** Prices are kept to 4 decimals. */
+const round4 = (n: number) => Math.round(n * 10_000) / 10_000;
+
+/**
+ * Breaks and bands hold a price per piece, whatever the spec's price unit (`setQtyBreaks`
+ * works it out as cost per 1,000 / 1,000 x markup); an order or invoice line holds its price
+ * per its price unit. `per` is the unit's `perValue`: 1 each, 100 per hundred, 1,000 per
+ * thousand, and 0 for a lot, whose price is the whole quantity's.
+ */
+export const toUnitPrice = (perPiece: number, per: number, quantity: number) =>
+  round4(per === 0 ? perPiece * quantity : perPiece * per);
+
+/** A line's price per its unit back to a price per piece, for a price list. */
+export const toPiecePrice = (price: number, per: number, quantity: number) =>
+  round4(per === 0 ? (quantity > 0 ? price / quantity : 0) : price / per);
+
+/** A break or band (per piece) as a line's price per its unit. */
+const pricedFrom = (
+  row: PricedRow,
+  source: "break" | "band",
+  per: number,
+  quantity: number,
+): PriceOnFile => ({
+  price: toUnitPrice(row.price, per, quantity),
   source,
   increaseId: row.increaseId,
-  beforePrice: row.increaseId === null ? null : row.beforePrice,
+  beforePrice:
+    row.increaseId === null || row.beforePrice === null
+      ? null
+      : toUnitPrice(row.beforePrice, per, quantity),
   row,
 });
 
@@ -85,6 +110,8 @@ export interface PriceQuery {
   /** The order's or invoice's date; null for today. */
   readonly asOf: string | null;
   readonly deliveryAddressId: number | null;
+  /** The line's price unit: the price comes back per this unit. */
+  readonly priceUnitCode: string;
 }
 
 /**
@@ -99,7 +126,7 @@ export class OrderPricing extends Context.Service<
      * The price: the spec's break quoted for exactly the quantity, else the customer's band,
      * from the deliver-to list of the delivery address if it has one that applies, else from
      * the default list (go-live questionnaire Q2 and S6, 2026-12-14). Null when neither
-     * prices the quantity.
+     * prices the quantity. Per the query's price unit; the row keeps the price per piece.
      */
     readonly price: (query: PriceQuery) => Effect.Effect<PriceOnFile | null>;
     /**
@@ -135,6 +162,15 @@ export class OrderPricing extends Context.Service<
       price: number,
       priceUnitCode: string,
     ) => Effect.Effect<number>;
+    /**
+     * A line's price per its unit as the price per piece a price list holds. A price on file
+     * keeps its own figure, so converting back loses nothing.
+     */
+    readonly piecePrice: (
+      pricing: LinePricing,
+      priceUnitCode: string,
+      quantity: number,
+    ) => Effect.Effect<number>;
     /** Cost per each from the matching or nearest lower quantity break; 0 if unknown. */
     readonly cost: (specVersionId: number, quantity: number) => Effect.Effect<number>;
   }
@@ -145,6 +181,17 @@ export class OrderPricing extends Context.Service<
       const sql = yield* SqlClient.SqlClient;
 
       const first = (rows: ReadonlyArray<PricedRow>) => rows[0] ?? null;
+
+      /** A unit's `perValue`; an unknown unit counts as each, as in `priced_value`. */
+      const perValue = (priceUnitCode: string) =>
+        sql`
+          SELECT coalesce((SELECT (attributes->>'perValue')::float8 FROM reference_codes
+                           WHERE kind = 'unit' AND code = ${priceUnitCode}), 1)::float8 AS value
+        `.pipe(
+          Effect.flatMap(decodeNumbers),
+          Effect.map((rows) => rows[0]?.value ?? 1),
+          Effect.orDie,
+        );
 
       const breakAt = (
         specVersionId: number,
@@ -186,26 +233,28 @@ export class OrderPricing extends Context.Service<
           ORDER BY cp.delivery_address_id IS NULL, b.from_qty DESC, cp.id LIMIT 1
         `.pipe(Effect.flatMap(decodePriced), Effect.map(first), Effect.orDie);
 
-      const bandPrice = (query: PriceQuery) =>
+      const bandPrice = (query: PriceQuery, per: number) =>
         query.partId === null
           ? Effect.succeed(null)
           : band({ ...query, partId: query.partId }).pipe(
-              Effect.map((row) => row && pricedFrom(row, "band")),
+              Effect.map((row) => row && pricedFrom(row, "band", per, query.quantity)),
             );
-      const breakPrice = (query: PriceQuery, exact: boolean) =>
+      const breakPrice = (query: PriceQuery, per: number, exact: boolean) =>
         query.specVersionId === null
           ? Effect.succeed(null)
           : breakAt(query.specVersionId, query.quantity, query.asOf, exact).pipe(
-              Effect.map((row) => row && pricedFrom(row, "break")),
+              Effect.map((row) => row && pricedFrom(row, "break", per, query.quantity)),
             );
 
       const price = Effect.fn("OrderPricing.price")(function* (query: PriceQuery) {
-        return (yield* breakPrice(query, true)) ?? (yield* bandPrice(query));
+        const per = yield* perValue(query.priceUnitCode);
+        return (yield* breakPrice(query, per, true)) ?? (yield* bandPrice(query, per));
       });
 
       const options = Effect.fn("OrderPricing.options")(function* (query: PriceQuery) {
-        const fromBand = yield* bandPrice(query);
-        const fromBreak = yield* breakPrice(query, false);
+        const per = yield* perValue(query.priceUnitCode);
+        const fromBand = yield* bandPrice(query, per);
+        const fromBreak = yield* breakPrice(query, per, false);
         const exact = fromBreak?.row.fromQuantity === query.quantity;
         return {
           proposed: exact ? fromBreak : fromBand,
@@ -272,7 +321,24 @@ export class OrderPricing extends Context.Service<
           Effect.orDie,
         );
 
-      return OrderPricing.of({ price, options, minimum, checkMinimum, value, cost });
+      const piecePrice = Effect.fn("OrderPricing.piecePrice")(function* (
+        pricing: LinePricing,
+        priceUnitCode: string,
+        quantity: number,
+      ) {
+        if (pricing.row !== null) return pricing.row.price;
+        return toPiecePrice(pricing.price, yield* perValue(priceUnitCode), quantity);
+      });
+
+      return OrderPricing.of({
+        price,
+        options,
+        minimum,
+        checkMinimum,
+        value,
+        piecePrice,
+        cost,
+      });
     }),
   );
 }

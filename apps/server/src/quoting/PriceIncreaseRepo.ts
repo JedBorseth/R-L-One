@@ -429,7 +429,7 @@ export class PriceIncreaseRepo extends Context.Service<
             JOIN goods_receipts g ON g.grn_no = r.grn_no
             JOIN purchase_order_lines l ON l.id = r.po_line_id
             JOIN purchase_orders po ON po.po_no = l.po_no
-            WHERE po.type = 'board'
+            WHERE po.type = 'board' AND g.cancelled_at IS NULL
               AND g.received_on > current_date - 365 AND g.received_on <= current_date
               AND ${supplierCode === undefined ? sql`true` : sql`po.supplier_code = ${supplierCode}`}
             GROUP BY po.supplier_code

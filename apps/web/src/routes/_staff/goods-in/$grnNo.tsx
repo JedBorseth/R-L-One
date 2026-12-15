@@ -1,14 +1,18 @@
-import type { GoodsReceiptLine } from "@rl-one/domain";
+import type { GoodsReceipt, GoodsReceiptLine } from "@rl-one/domain";
 import { createFileRoute } from "@tanstack/react-router";
+import { Undo2Icon } from "lucide-react";
+import { useState } from "react";
 import { type Column, DataTable } from "@/components/data-table";
 import { DetailList } from "@/components/detail-list";
 import { PartLink, PurchaseOrderLink, SupplierLink } from "@/components/links";
 import { Page, Section } from "@/components/page";
 import { FollowUpList } from "@/components/purchasing/follow-ups";
+import { CancelReceiptDialog } from "@/components/purchasing/po-actions";
 import { DetailPageSkeleton, ErrorMessage, QueryView } from "@/components/query-view";
+import { Button } from "@/components/ui/button";
+import { useAccess } from "@/lib/access";
 import { date, dateTime, qty, text } from "@/lib/format";
-import { purchaseFollowUpsAtom } from "@/rpc/purchasing";
-import { RlOneClient } from "@/rpc-client";
+import { goodsReceiptAtom, purchaseFollowUpsAtom } from "@/rpc/purchasing";
 
 export const Route = createFileRoute("/_staff/goods-in/$grnNo")({ component: GoodsReceiptPage });
 
@@ -33,6 +37,21 @@ const lineColumns: ReadonlyArray<Column<GoodsReceiptLine>> = [
   },
 ];
 
+function CancelReceiptAction({ grn }: { readonly grn: GoodsReceipt }) {
+  const canCancel = useAccess().canCall("cancelGoodsReceipt");
+  const [open, setOpen] = useState(false);
+  if (!canCancel || grn.cancelledAt !== null) return null;
+  return (
+    <>
+      <Button variant="outline" onClick={() => setOpen(true)}>
+        <Undo2Icon />
+        Cancel receipt
+      </Button>
+      <CancelReceiptDialog grnNo={grn.grnNo} poNo={grn.poNo} open={open} onOpenChange={setOpen} />
+    </>
+  );
+}
+
 function GoodsReceiptPage() {
   const { grnNo } = Route.useParams();
   const number = Number(grnNo);
@@ -43,7 +62,7 @@ function GoodsReceiptPage() {
       </Page>
     );
   }
-  const atom = RlOneClient.query("getGoodsReceipt", { grnNo: number });
+  const atom = goodsReceiptAtom(number);
 
   return (
     <QueryView
@@ -51,7 +70,15 @@ function GoodsReceiptPage() {
       loading={<DetailPageSkeleton title={`Goods received note ${number}`} fields={5} />}
     >
       {(grn) => (
-        <Page title={`Goods received note ${grn.grnNo}`}>
+        <Page
+          title={`Goods received note ${grn.grnNo}`}
+          description={
+            grn.cancelledAt !== null
+              ? `Cancelled ${dateTime(grn.cancelledAt)}${grn.cancelledByName ? ` by ${grn.cancelledByName}` : ""}${grn.cancelReason ? `: ${grn.cancelReason}` : ""}. It counts for nothing.`
+              : undefined
+          }
+          actions={<CancelReceiptAction grn={grn} />}
+        >
           <Section title="Receipt">
             <DetailList
               items={[

@@ -253,7 +253,7 @@ test("a job's board shows on the job, the planning board and the tablet", async 
   await page.getByRole("link", { name: /^Board in, not issued: [1-9]/ }).click();
   await expect(page).toHaveURL(/\/stock\/pallets\?boardToIssue=true$/);
   await expect(page.getByRole("checkbox", { name: "Board to issue" })).toBeChecked();
-  await page.getByRole("textbox", { name: "Works order" }).fill(String(job.woNo));
+  await page.getByRole("textbox", { name: "Job", exact: true }).fill(String(job.woNo));
   await expect(page.getByRole("row").filter({ hasText: String(job.woNo) })).toHaveCount(1);
 });
 

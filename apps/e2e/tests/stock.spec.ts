@@ -1,12 +1,13 @@
 import { type APIRequestContext, expect, type Page, test } from "@playwright/test";
 import { STAFF_STATE } from "./auth.ts";
+import { testCode } from "./test-codes.ts";
 
 test.use({ storageState: STAFF_STATE });
 // The lists load several RPCs; a busy dev server can take a while.
 test.describe.configure({ timeout: 120_000 });
 
 /** A made-up part number (tests only use codes starting with ZZ). */
-const testPartNo = () => `ZZE2E-${Date.now().toString(36).toUpperCase()}`;
+const testPartNo = () => testCode("E2E-", 14);
 
 /** Calls one RPC the way the web app does (JSON over POST /rpc) and returns its value. */
 async function rpc<A>(request: APIRequestContext, tag: string, payload: unknown): Promise<A> {

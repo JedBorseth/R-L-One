@@ -190,6 +190,23 @@ export interface SpecDraft {
    * width and slotter panels along its length. Only for blanks laid out from allowances.
    */
   readonly scores?: { readonly mill: ReadonlyArray<number>; readonly cross: ReadonlyArray<number> };
+  /**
+   * What the quote says about the joint and how the box is closed, where it says anything:
+   * flat work (pads, sheets, partitions, die-cut blanks) has no joint; a glued or stitched box
+   * is closed that way. Omitted when the quote does not say.
+   */
+  readonly joint?: "internal" | "external" | "both" | "none";
+  readonly closure?: "none" | "stitch" | "glue";
+  /** Pieces per pallet, when the quote holds it (box freight). */
+  readonly palletQty?: number;
+  /** The existing cutting die the quote uses. */
+  readonly dieRef?: string;
+  readonly printMethod?: "flexo";
+  /**
+   * A stock sheet the quote cuts the job from (pads cut from a stock sheet, partitions laid
+   * out on one), inches: conversion prefers a stock board part of this size.
+   */
+  readonly stockSheet?: { readonly w: number; readonly l: number };
 }
 
 /** Everything an engine reads besides its inputs. Built by `makeQuotingContext`. */

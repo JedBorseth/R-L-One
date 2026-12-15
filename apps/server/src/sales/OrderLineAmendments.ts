@@ -199,6 +199,7 @@ export class OrderLineAmendments extends Context.Service<
           quantity,
           asOf: line.orderDate,
           deliveryAddressId: line.deliveryAddressId,
+          priceUnitCode: line.priceUnitCode,
         });
         return {
           pricing,

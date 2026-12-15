@@ -30,6 +30,9 @@ An order line's lot price is **billed once, on its first despatch invoice**. Whe
 in parts (or call-offs), each later invoice lists what shipped at 0, marked "(lot price already
 invoiced)". Cancelling the despatch that billed it moves the sum to the line's earliest invoice
 still pending; with none pending, the line's next despatch bills it.
+So the value still to ship on a lot line (order book, dashboard, Outstanding orders report,
+order page) is the whole sum until anything ships, then nothing (`OUTSTANDING_VALUE` in
+`apps/server/src/shared/LineValue.ts`).
 
 Why: a value is a business rule, and a rule written twice drifts; and one sum for the lot is
 owed once, however many deliveries it takes. Migration `20261213000000_priced_value.sql`;
@@ -1436,6 +1439,42 @@ buyer who spoke to the supplier. Supplier invoice matching (`InvNo`, invoiced va
 `OrderReportRepo`, `apps/web/src/routes/_staff/reports/`, `po-lines.tsx`; migration
 `20261223000000_po_order_book.sql`.
 
+## Board top-ups, cancelled receipts and PO sends
+
+**OrderlineBOX** shows a job's board shortage on Board Shortages (`PCKe009`) until it is
+covered, deletes a goods receipt with "CANCEL Receipt" on `PCKt006`, and locks a PO once it is
+printed (`orderslocked`).
+
+**RL One**:
+
+- **Top-ups.** Board to order counts what already covers a job, in sheets: still to come on its
+  board PO lines, on pallets held for it, and issued to it net of returns. A job with none is
+  proposed in full; a job with some is proposed for the rest only once it is short by more
+  than its board supplier's shipping tolerance (default 10%). Sheets are counted whatever their
+  size, so board ordered at another sheet size is taken at face value.
+- **Jobs with no board.** A job whose spec names no grade or stock sheet cannot be proposed;
+  Board to order lists it apart, linking to the spec, so the page never reads as if every job
+  had its board.
+- **Cancelling a receipt** keeps the GRN, marked cancelled with who, when and why, and undoes
+  what it did: its pallets are emptied with a `goods_receipt` movement the other way, its
+  quantities come off the PO lines (which reopen), its supplier follow-ups are cleared, and
+  outwork it booked comes off the job step, which reopens. It is refused once any of its stock
+  has been issued, moved, allocated, adjusted or despatched, or when the job it booked onto is
+  no longer open (reopen the job first).
+- **A whole PO** can be cancelled while nothing has been received on it.
+- **Sending.** A PO prints (or saves as PDF) from its own page and is never locked. "Mark as
+  sent" records how it went (email, phone, post, other), to whom, a note, who and when; a PO
+  can be sent again after a change, and each send is kept, as quotes do.
+
+Why: a job that got part of its board (a short delivery, a quantity raised later) has to be
+ordered again, but a few sheets short within the supplier's tolerance is normal and would keep
+the job on the list for good. Deleting a receipt loses the record of what happened; refusing
+when stock has moved keeps the ledger true. RL One keeps no change history yet, so a lock on
+print would stop corrections without saying why; the send log tells the buyer whether the
+supplier has the latest version. Migration `20261228150000_purchasing_gaps.sql`;
+`BoardPurchasing`, `PurchasingRepo.cancelGoodsReceipt`, `cancelPurchaseOrder`, `recordSent`;
+`apps/web/src/routes/_staff/purchasing/$poNo_.print.tsx`.
+
 ## Whose turn it is
 
 **OrderlineBOX** has no queue of work per person: each step has its own enquiry (unapproved
@@ -1461,6 +1500,67 @@ Why: each person should see when it is their turn without checking every list
 (docs/quote-to-invoice-gaps.md, "Across every step"). Bought-in POs follow job board, which the
 owner asked to be proposed and confirmed by a buyer (go-live questionnaire U1). Migration
 `20261228100000_order_ack_digest.sql`; `packages/domain/src/Queues.ts`, `apps/server/src/queues/`.
+
+## A despatch can be cancelled until its invoice is issued
+
+**OrderlineBOX** has no screen that undoes a confirmed despatch: a wrong one is invoiced, then
+credited, and the stock and order are put right by hand.
+
+**RL One** cancels a despatch with a reason ("Cancel despatch" on the despatch note, the
+`despatch.edit` permission that creates one) while its invoice is still pending. The stock
+goes back on the pallets it came from, each order line's despatched quantity is worked out
+again from its other live despatches and the line (and its order) reopens whenever anything
+is left to ship, whichever despatch closed it; one-off order charges go back on the order and
+the pending invoice is voided. Once the invoice is issued the despatch stands: the screen says
+so and points to a credit note, and the server refuses.
+
+Why: a despatch typed against the wrong line or a truck that never came is common, and
+crediting it leaves the stock and order wrong (docs/quote-to-invoice-gaps.md 5.1, 5.2). An
+issued invoice has gone to the customer, so it is corrected the way any issued invoice is.
+`DespatchService.cancel`; `cancel-despatch-dialog.tsx`.
+
+## Invoices are corrected before they are issued
+
+**OrderlineBOX** amends a printed invoice on Maintain Printed/Updated Invoices (`PCKs025`):
+customer PO, price, per, VAT code, cost price, date and narrative, each behind a confirm.
+
+**RL One** corrects a pending invoice or manual invoice ("Edit" on the invoice,
+`updatePendingInvoice`, the `invoicing.edit` permission that raises manual invoices): the
+customer PO and notes, and each line's price, tax code and PO. Goods, tax and the totals are
+worked out again as when the line was raised. The invoice date is set when it is issued
+(`issueInvoices`). An issued invoice is final and is corrected by a credit note, and a credit
+note is voided and raised again.
+
+Why: in RL One the pending state is the one OrderlineBOX's "printed, not updated" stands for,
+and an issued invoice has reached the customer ("Invoices are issued, not printed"). Changing it
+in place would leave the customer's copy and ours different. Amending issued invoices
+(`PCKs025`) stays left for later.
+
+## Each invoice line carries its own order and PO
+
+**OrderlineBOX** prints one customer order and PO per invoice, from the despatch's order.
+
+**RL One** lets one despatch ship several orders of a customer to one address, so each
+invoice line keeps its sales order and the customer's PO for it (the order line's, else the
+order's). The header names the order when there is only one, and the PO when every line shares
+it; the printed invoice then shows each line's order and PO under it. Migration
+`20261228160000_invoice_corrections.sql` fills both for existing lines.
+
+Why: an invoice for two orders had no PO and no order number on it at all, which the customer
+needs to match it (docs/quote-to-invoice-gaps.md 6.4).
+
+## Make-only lines ship without an invoice line
+
+**OrderlineBOX** has the order type W "Works Only" (made without invoicing); the functional
+docs do not record what its despatch does.
+
+**RL One** despatches a make-only (`works_only`) line like any other (stock off its pallets,
+the line closed) but gives it no invoice line, and a despatch with nothing to bill raises no
+invoice. Order charges are billed with an order's lines that are invoiced.
+
+Why: the order type exists to make goods that are not billed through the order
+(docs/quote-to-invoice-gaps.md 6.6). Check this against OrderlineBOX's live behaviour when a
+works-only order is next despatched there. `DespatchService.raiseInvoice`.
 
 ## Looked at and kept
 

@@ -6,6 +6,7 @@ import * as Option from "effect/Option";
 import { useState } from "react";
 import { toast } from "sonner";
 import { Code } from "@/components/app/page";
+import { useBoardPoFollowOn } from "@/components/purchasing/board-po-follow-on";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -33,6 +34,7 @@ export function CancelLineDialog({
 }) {
   const cancel = useAtomSet(cancelOrderLineAtom, { mode: "promiseExit" });
   const [pending, setPending] = useState(false);
+  const board = useBoardPoFollowOn(line.worksOrderNo, { kind: "cancel" });
 
   const confirm = async () => {
     setPending(true);
@@ -40,6 +42,7 @@ export function CancelLineDialog({
       payload: { lineId: line.id },
       reactivityKeys: [salesOrdersKey, specsKey, kitsKey, purchasingKey],
     });
+    if (Exit.isSuccess(exit)) await board.apply();
     setPending(false);
     if (Exit.isSuccess(exit)) {
       toast.success(`Line ${line.lineNo} cancelled`);
@@ -73,6 +76,7 @@ export function CancelLineDialog({
             This can't be undone.
           </DialogDescription>
         </DialogHeader>
+        {open && board.element}
         <DialogFooter>
           <Button variant="outline" onClick={() => onOpenChange(false)} disabled={pending}>
             Keep line

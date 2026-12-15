@@ -15,6 +15,7 @@ import { type ReactNode, useId, useState } from "react";
 import { toast } from "sonner";
 import { Code } from "@/components/app/page";
 import { MinimumWarning } from "@/components/orders/minimum-warning";
+import { useBoardPoFollowOn } from "@/components/purchasing/board-po-follow-on";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
@@ -29,6 +30,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { Skeleton } from "@/components/ui/skeleton";
+import { usePriceUnits } from "@/hooks/use-price-units";
 import { useSettled } from "@/hooks/use-settled";
 import { useAccess } from "@/lib/access";
 import { formatDate, formatInteger, price as formatPrice } from "@/lib/format";
@@ -40,9 +42,6 @@ import { purchasingKey } from "@/rpc/purchasing";
 import { stockKey } from "@/rpc/stock";
 
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
-
-export const unitPrice = (value: number, unitCode: string) =>
-  `$${formatPrice(value)}${unitCode === "THO" ? " / 1,000" : unitCode === "LOT" ? " lot" : " ea"}`;
 
 /** One thing an amendment does, or did, to a kit's component. */
 export function kitChangeText(c: KitComponentChange): string {
@@ -143,6 +142,7 @@ function AmendForm({
   readonly onDone: () => void;
 }) {
   const id = useId();
+  const { unitPrice } = usePriceUnits();
   const amend = useAtomSet(amendOrderLineAtom, { mode: "promiseExit" });
   const [quantityText, setQuantityText] = useState(String(line.quantity));
   const [dueOn, setDueOn] = useState<string>(line.dueOn);
@@ -169,6 +169,11 @@ function AmendForm({
   const current = AsyncResult.isSuccess(preview) ? preview.value : undefined;
 
   const quantityChanged = quantityValid && quantity !== line.quantity;
+  const board = useBoardPoFollowOn(line.worksOrderNo, {
+    kind: "quantity",
+    from: line.quantity,
+    to: quantityChanged ? quantity : null,
+  });
   const dueChanged = dueValid && dueOn !== line.dueOn;
   const typedPrice = Number(priceText);
   const priceValid =
@@ -226,6 +231,7 @@ function AmendForm({
         stockKey,
       ],
     });
+    if (Exit.isSuccess(exit)) await board.apply();
     setPending(false);
     if (Exit.isSuccess(exit)) {
       toast.success(`Line ${line.lineNo} amended`);
@@ -295,6 +301,8 @@ function AmendForm({
           onMoveJobDue={setMoveJobDue}
         />
       )}
+
+      {board.element}
 
       <fieldset className="grid gap-3">
         <legend className="mb-2 text-sm font-medium">Price</legend>
