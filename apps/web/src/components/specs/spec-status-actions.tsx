@@ -1,0 +1,375 @@
+import { useAtomSet, useAtomValue } from "@effect/atom-react";
+import type { SpecDetail, SpecStatus } from "@rl-one/domain";
+import { useNavigate } from "@tanstack/react-router";
+import * as Exit from "effect/Exit";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
+import { CheckIcon, ChevronDownIcon, GitBranchPlusIcon, TriangleAlertIcon } from "lucide-react";
+import { useState } from "react";
+import { toast } from "sonner";
+import { NONE, ServerError } from "@/components/estimating/dialog-parts";
+import { Button } from "@/components/ui/button";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
+import { Input } from "@/components/ui/input";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import { useAccess } from "@/lib/access";
+import { describeExit } from "@/lib/errors";
+import { lostReasonsAtom } from "@/rpc/quote-workflow";
+import { raiseSpecVersionMutation, setSpecStatusMutation, specsKey } from "@/rpc/specs";
+import { specStatusLabel } from "./spec-format";
+import type { Readiness } from "./spec-readiness";
+
+/**
+ * The status moves the menu offers beside Approve, as the server allows them
+ * (`transitions` in SpecRepo). Approval has its own button; a first order makes a spec live.
+ */
+const menuMoves: Record<SpecStatus, ReadonlyArray<{ to: SpecStatus; label: string }>> = {
+  pending: [
+    { to: "unapproved", label: "Mark unapproved" },
+    { to: "dead", label: "Mark dead (lost)" },
+  ],
+  unapproved: [
+    { to: "pending", label: "Back to pending" },
+    { to: "dead", label: "Mark dead (lost)" },
+  ],
+  approved: [
+    { to: "unapproved", label: "Back to unapproved" },
+    { to: "dead", label: "Mark dead (lost)" },
+  ],
+  live: [{ to: "dead", label: "Mark dead (lost)" }],
+  dead: [{ to: "pending", label: "Revive as pending" }],
+};
+
+type Open = "approve" | "version" | "dead" | null;
+
+/**
+ * Approve, New version and the other status moves: the spec page's status actions. Shown on
+ * the latest version of a current spec to staff who may set its status (Sales and
+ * Estimating today).
+ */
+export function SpecStatusActions({
+  spec,
+  checks,
+}: {
+  readonly spec: SpecDetail;
+  readonly checks: ReadonlyArray<Readiness>;
+}) {
+  const { canCall } = useAccess();
+  const setStatus = useAtomSet(setSpecStatusMutation, { mode: "promiseExit" });
+  const [open, setOpen] = useState<Open>(null);
+  const [busy, setBusy] = useState(false);
+  if (spec.archived || spec.versionNo !== spec.latestVersion) return null;
+  const canSetStatus = canCall("setSpecStatus");
+  const approvable = canSetStatus && (spec.status === "pending" || spec.status === "unapproved");
+  const canRaise =
+    canCall("raiseSpecVersion") && (spec.status === "approved" || spec.status === "live");
+  const moves = canSetStatus ? menuMoves[spec.status] : [];
+  const missing = checks.filter((c) => !c.ok);
+
+  const move = async (to: SpecStatus) => {
+    setBusy(true);
+    const exit = await setStatus({
+      payload: { specNo: spec.specNo, versionNo: spec.versionNo, status: to },
+      reactivityKeys: [specsKey],
+    });
+    setBusy(false);
+    if (Exit.isSuccess(exit)) toast.success(`Spec ${spec.specNo} is ${specStatusLabel[to]}`);
+    else toast.error("Couldn't change the status", { description: describeExit(exit) });
+  };
+
+  return (
+    <>
+      {approvable && (
+        <Button
+          size="sm"
+          disabled={busy}
+          onClick={() => (missing.length === 0 ? void move("approved") : setOpen("approve"))}
+        >
+          <CheckIcon />
+          Approve
+        </Button>
+      )}
+      {canRaise && (
+        <Button size="sm" variant="outline" onClick={() => setOpen("version")}>
+          <GitBranchPlusIcon />
+          New version
+        </Button>
+      )}
+      {moves.length > 0 && (
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <Button size="sm" variant="outline" disabled={busy}>
+              Change status
+              <ChevronDownIcon />
+            </Button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end">
+            {moves.map((m) => (
+              <DropdownMenuItem
+                key={m.to}
+                onSelect={() => (m.to === "dead" ? setOpen("dead") : void move(m.to))}
+              >
+                {m.label}
+              </DropdownMenuItem>
+            ))}
+          </DropdownMenuContent>
+        </DropdownMenu>
+      )}
+      <Dialog open={open === "approve"} onOpenChange={(next) => !next && setOpen(null)}>
+        <DialogContent className="sm:max-w-md">
+          {open === "approve" && (
+            <ApproveForm spec={spec} missing={missing} onDone={() => setOpen(null)} />
+          )}
+        </DialogContent>
+      </Dialog>
+      <Dialog open={open === "version"} onOpenChange={(next) => !next && setOpen(null)}>
+        <DialogContent className="sm:max-w-md">
+          {open === "version" && <NewVersionForm spec={spec} onDone={() => setOpen(null)} />}
+        </DialogContent>
+      </Dialog>
+      <Dialog open={open === "dead"} onOpenChange={(next) => !next && setOpen(null)}>
+        <DialogContent className="sm:max-w-md">
+          {open === "dead" && <DeadForm spec={spec} onDone={() => setOpen(null)} />}
+        </DialogContent>
+      </Dialog>
+    </>
+  );
+}
+
+/** Approval with something missing: refused without prices, a warning for the rest. */
+function ApproveForm({
+  spec,
+  missing,
+  onDone,
+}: {
+  readonly spec: SpecDetail;
+  readonly missing: ReadonlyArray<Readiness>;
+  readonly onDone: () => void;
+}) {
+  const setStatus = useAtomSet(setSpecStatusMutation, { mode: "promiseExit" });
+  const [pending, setPending] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const blocked = missing.some((c) => c.blocks);
+
+  const approve = async () => {
+    setPending(true);
+    setError(null);
+    const exit = await setStatus({
+      payload: { specNo: spec.specNo, versionNo: spec.versionNo, status: "approved" },
+      reactivityKeys: [specsKey],
+    });
+    setPending(false);
+    if (Exit.isFailure(exit)) {
+      setError(describeExit(exit));
+      return;
+    }
+    toast.success(`Spec ${spec.specNo} is Approved`);
+    onDone();
+  };
+
+  return (
+    <>
+      <DialogHeader>
+        <DialogTitle>
+          Approve spec {spec.specNo} v{spec.versionNo}?
+        </DialogTitle>
+        <DialogDescription>
+          {blocked
+            ? "A spec is approved at its prices. Set them first."
+            : "It can be approved, but its jobs will be missing these:"}
+        </DialogDescription>
+      </DialogHeader>
+      <ul className="space-y-2">
+        {missing.map((c) => (
+          <li key={c.key} className="flex items-start gap-2 text-sm">
+            <TriangleAlertIcon
+              className={
+                c.blocks
+                  ? "text-critical-ink mt-0.5 size-4 shrink-0"
+                  : "text-warning-ink mt-0.5 size-4 shrink-0"
+              }
+              aria-hidden
+            />
+            <span>
+              <span className="font-medium">{c.label}.</span>{" "}
+              <span className="text-muted-foreground">{c.why}</span>
+            </span>
+          </li>
+        ))}
+      </ul>
+      <ServerError message={error} />
+      <DialogFooter>
+        <Button variant="ghost" onClick={onDone} disabled={pending}>
+          Cancel
+        </Button>
+        <Button onClick={approve} disabled={pending || blocked}>
+          {pending ? "Approving…" : "Approve anyway"}
+        </Button>
+      </DialogFooter>
+    </>
+  );
+}
+
+/** A new pending version of an approved or live spec, to change it. */
+function NewVersionForm({
+  spec,
+  onDone,
+}: {
+  readonly spec: SpecDetail;
+  readonly onDone: () => void;
+}) {
+  const navigate = useNavigate();
+  const raise = useAtomSet(raiseSpecVersionMutation, { mode: "promiseExit" });
+  const [reason, setReason] = useState("");
+  const [pending, setPending] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const submit = async () => {
+    if (!reason.trim()) {
+      setError("Say why the spec is changing.");
+      return;
+    }
+    setPending(true);
+    setError(null);
+    const exit = await raise({
+      payload: { specNo: spec.specNo, versionReason: reason.trim() },
+      reactivityKeys: [specsKey],
+    });
+    setPending(false);
+    if (Exit.isFailure(exit)) {
+      setError(describeExit(exit));
+      return;
+    }
+    toast.success(`Version ${exit.value.versionNo} raised`, { description: "Pending: edit it." });
+    onDone();
+    void navigate({
+      to: "/specs/$specNo",
+      params: { specNo: String(spec.specNo) },
+      search: {},
+    });
+  };
+
+  return (
+    <form
+      noValidate
+      className="grid gap-5"
+      onSubmit={(e) => {
+        e.preventDefault();
+        void submit();
+      }}
+    >
+      <DialogHeader>
+        <DialogTitle>New version of spec {spec.specNo}</DialogTitle>
+        <DialogDescription>
+          Version {spec.versionNo} stays as it was approved, with its orders. Version{" "}
+          {spec.latestVersion + 1} starts pending as a copy of it, ready to change and approve.
+        </DialogDescription>
+      </DialogHeader>
+      <Field>
+        <FieldLabel htmlFor="version-reason">Reason</FieldLabel>
+        <Input
+          id="version-reason"
+          autoFocus
+          value={reason}
+          onChange={(e) => setReason(e.target.value)}
+          placeholder="Customer asked for a deeper box"
+        />
+        <FieldDescription>Kept in the version list.</FieldDescription>
+      </Field>
+      <ServerError message={error} />
+      <DialogFooter>
+        <Button type="button" variant="ghost" onClick={onDone} disabled={pending}>
+          Cancel
+        </Button>
+        <Button type="submit" disabled={pending}>
+          {pending ? "Raising…" : "Raise version"}
+        </Button>
+      </DialogFooter>
+    </form>
+  );
+}
+
+/** Dead: the quote was lost, with an optional reason (Setup › Codes, lost reasons). */
+function DeadForm({ spec, onDone }: { readonly spec: SpecDetail; readonly onDone: () => void }) {
+  const setStatus = useAtomSet(setSpecStatusMutation, { mode: "promiseExit" });
+  const reasons = AsyncResult.getOrElse(useAtomValue(lostReasonsAtom), () => []);
+  const [reason, setReason] = useState(NONE);
+  const [pending, setPending] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const submit = async () => {
+    setPending(true);
+    setError(null);
+    const exit = await setStatus({
+      payload: {
+        specNo: spec.specNo,
+        versionNo: spec.versionNo,
+        status: "dead",
+        ...(reason === NONE ? {} : { lostReasonCode: reason }),
+      },
+      reactivityKeys: [specsKey],
+    });
+    setPending(false);
+    if (Exit.isFailure(exit)) {
+      setError(describeExit(exit));
+      return;
+    }
+    toast.success(`Spec ${spec.specNo} is Dead`);
+    onDone();
+  };
+
+  return (
+    <>
+      <DialogHeader>
+        <DialogTitle>Mark spec {spec.specNo} dead?</DialogTitle>
+        <DialogDescription>
+          A dead spec cannot be ordered. It can be revived as pending later.
+        </DialogDescription>
+      </DialogHeader>
+      <Field>
+        <FieldLabel htmlFor="lost-reason">Lost reason</FieldLabel>
+        <Select value={reason} onValueChange={setReason}>
+          <SelectTrigger id="lost-reason" className="w-full">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value={NONE}>No reason given</SelectItem>
+            {reasons.map((r) => (
+              <SelectItem key={r.code} value={r.code}>
+                {r.description || r.code}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+      </Field>
+      <ServerError message={error} />
+      <DialogFooter>
+        <Button variant="ghost" onClick={onDone} disabled={pending}>
+          Cancel
+        </Button>
+        <Button variant="destructive" onClick={submit} disabled={pending}>
+          {pending ? "Saving…" : "Mark dead"}
+        </Button>
+      </DialogFooter>
+    </>
+  );
+}
