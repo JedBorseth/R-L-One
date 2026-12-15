@@ -66,6 +66,8 @@ const line = (page: Page, n: number) =>
 
 /** Picks a spec in "Add line". */
 async function addLine(page: Page, search: string) {
+  // The customer list hands focus back as it closes, which would close this one if it were open.
+  await expect(page.getByPlaceholder("Search customer name or code…")).toBeHidden();
   await page.getByRole("button", { name: "Add line" }).click();
   await page.getByPlaceholder("Item, part number, their reference or description…").fill(search);
   await page.getByRole("option").filter({ hasText: search }).first().click();

@@ -118,7 +118,7 @@ test("the production report lists today's booking and downloads it as CSV", asyn
   const csv = await readFile((await download.path())!, "utf8");
   const [header, ...lines] = csv.replace(/^﻿/, "").trim().split("\r\n");
   expect(header).toBe(
-    "Date,Operator,Crew,Machine,Job,Op,Order,Part,Customer ref,Customer,Setup h,Run h,Down h,Good,Scrap,Good per run h,Sq ft",
+    "Date,Operator,Crew,Machine,Job,Op,Customer PO,Order,Item,Customer ref,Customer,Setup h,Run h,Down h,Good,Scrap,Good per run h,Sq ft",
   );
   expect(lines.some((line) => line.includes(`,${machineCode},${woNo},`))).toBe(true);
 });
