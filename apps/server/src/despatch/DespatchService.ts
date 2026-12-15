@@ -1,6 +1,7 @@
 import {
   type CreateDespatchPayload,
   type CurrentUser,
+  DeliveryTerms,
   DespatchAddress,
   DespatchableLine,
   type DespatchDetail,
@@ -14,6 +15,7 @@ import {
   OverShipment,
   PrintedAddress,
   ProofContentType,
+  type SetDespatchDeliveryPayload,
   ValidationFailed,
 } from "@rl-one/domain";
 import { quotingSettings } from "@rl-one/domain/quoting";
@@ -35,6 +37,9 @@ const SUMMARY_COLUMNS = `
   d.despatch_no AS "despatchNo", d.status, d.customer_code AS "customerCode",
   c.name AS "customerName", d.delivery_address_id AS "deliveryAddressId",
   d.despatch_date::text AS "despatchDate", d.narrative, d.haulier,
+  d.delivery_method AS "deliveryMethod", d.delivery_window AS "deliveryWindow",
+  d.freight_terms AS "freightTerms", d.call_ahead AS "callAhead",
+  d.call_ahead_note AS "callAheadNote",
   d.gross_weight::float8 AS "grossWeight", d.net_weight::float8 AS "netWeight",
   d.volume::float8 AS volume,
   coalesce(t.qty, 0)::float8 AS "totalQuantity", coalesce(t.lines, 0)::int AS "lineCount",
@@ -109,6 +114,7 @@ const CustomerRow = Schema.Struct({
   creditStatus: Schema.String,
   taxCode: Schema.NullOr(Schema.String),
   currencyCode: Schema.String,
+  ...DeliveryTerms.fields,
 });
 const decodeCustomers = Schema.decodeUnknownEffect(Schema.Array(CustomerRow));
 const decodeAddressOwners = Schema.decodeUnknownEffect(
@@ -243,6 +249,10 @@ export class DespatchService extends Context.Service<
       despatchNo: number,
       blind: boolean,
     ) => Effect.Effect<DespatchDetail, NotFound | InvalidState>;
+    /** Change a confirmed despatch's delivery terms and carrier. */
+    readonly setDelivery: (
+      input: SetDespatchDeliveryPayload,
+    ) => Effect.Effect<DespatchDetail, NotFound | InvalidState>;
   }
 >()("rl-one/despatch/DespatchService") {
   static readonly layer = Layer.effect(
@@ -334,6 +344,9 @@ export class DespatchService extends Context.Service<
           ...(input.missingProof === true
             ? [sql`d.status = 'confirmed' AND pr.despatch_no IS NULL`]
             : []),
+          ...(input.deliveryMethod === undefined
+            ? []
+            : [sql`d.delivery_method = ${input.deliveryMethod}`]),
           ...(input.orderNo === undefined
             ? []
             : [
@@ -628,7 +641,9 @@ export class DespatchService extends Context.Service<
 
               const [customer] = yield* sql`
                 SELECT code, credit_status AS "creditStatus", tax_code AS "taxCode",
-                       currency_code AS "currencyCode"
+                       currency_code AS "currencyCode", delivery_method AS "deliveryMethod",
+                       delivery_window AS "deliveryWindow", freight_terms AS "freightTerms",
+                       call_ahead AS "callAhead", call_ahead_note AS "callAheadNote"
                 FROM customers WHERE code = ${input.customerCode}
               `.pipe(Effect.flatMap(decodeCustomers), Effect.orDie);
               if (!customer) {
@@ -799,16 +814,26 @@ export class DespatchService extends Context.Service<
 
               const despatchNo = yield* sequences.next("bol");
               const createdBy = yield* actorId;
+              const terms: DeliveryTerms = {
+                deliveryMethod: input.deliveryMethod ?? customer.deliveryMethod,
+                deliveryWindow: input.deliveryWindow ?? customer.deliveryWindow,
+                freightTerms: input.freightTerms ?? customer.freightTerms,
+                callAhead: input.callAhead ?? customer.callAhead,
+                callAheadNote: input.callAheadNote ?? customer.callAheadNote,
+              };
               const [head] = yield* sql`
                 INSERT INTO despatch_notes (despatch_no, customer_code, delivery_address_id,
                                             despatch_date, narrative, haulier, idempotency_key,
-                                            created_by, blind, gross_weight, net_weight, volume)
+                                            created_by, blind, gross_weight, net_weight, volume,
+                                            delivery_method, delivery_window, freight_terms,
+                                            call_ahead, call_ahead_note)
                 VALUES (${despatchNo}, ${customer.code}, ${deliveryAddressId},
                         coalesce(${input.despatchDate ?? null}::date, current_date),
                         ${input.narrative ?? ""}, ${input.haulier ?? ""},
                         ${input.idempotencyKey ?? null}, ${createdBy}, ${input.blind ?? false},
                         ${input.grossWeight ?? null}, ${input.netWeight ?? null},
-                        ${input.volume ?? null})
+                        ${input.volume ?? null}, ${terms.deliveryMethod}, ${terms.deliveryWindow},
+                        ${terms.freightTerms}, ${terms.callAhead}, ${terms.callAheadNote})
                 RETURNING despatch_no AS "despatchNo", status, despatch_date::text AS "despatchDate"
               `.pipe(Effect.flatMap(decodeHeads), Effect.orDie);
 
@@ -1070,7 +1095,53 @@ export class DespatchService extends Context.Service<
         return yield* get(despatchNo).pipe(Effect.orDie);
       });
 
-      return DespatchService.of({ listDespatchable, create, cancel, list, get, setBlind });
+      const setDelivery = Effect.fn("DespatchService.setDelivery")(function* (
+        input: SetDespatchDeliveryPayload,
+      ) {
+        const { despatchNo, ...fields } = input;
+        const [head] = yield* sql`
+          SELECT despatch_no AS "despatchNo", status, despatch_date::text AS "despatchDate"
+          FROM despatch_notes WHERE despatch_no = ${despatchNo}
+        `.pipe(Effect.flatMap(decodeHeads), Effect.orDie);
+        if (!head) return yield* new NotFound({ entity: "Despatch", key: String(despatchNo) });
+        if (head.status !== "confirmed") {
+          return yield* new InvalidState({
+            entity: "Despatch",
+            key: String(despatchNo),
+            message: "The despatch is cancelled",
+          });
+        }
+        const columns = {
+          ...(fields.deliveryMethod === undefined
+            ? {}
+            : { delivery_method: fields.deliveryMethod }),
+          ...(fields.deliveryWindow === undefined
+            ? {}
+            : { delivery_window: fields.deliveryWindow }),
+          ...(fields.freightTerms === undefined ? {} : { freight_terms: fields.freightTerms }),
+          ...(fields.callAhead === undefined ? {} : { call_ahead: fields.callAhead }),
+          ...(fields.callAheadNote === undefined
+            ? {}
+            : { call_ahead_note: fields.callAheadNote.trim() }),
+          ...(fields.haulier === undefined ? {} : { haulier: fields.haulier.trim() }),
+        };
+        if (Object.keys(columns).length > 0) {
+          yield* sql`
+            UPDATE despatch_notes SET ${sql.update(columns)} WHERE despatch_no = ${despatchNo}
+          `.pipe(Effect.orDie);
+        }
+        return yield* get(despatchNo).pipe(Effect.orDie);
+      });
+
+      return DespatchService.of({
+        listDespatchable,
+        create,
+        cancel,
+        list,
+        get,
+        setBlind,
+        setDelivery,
+      });
     }),
   );
 }

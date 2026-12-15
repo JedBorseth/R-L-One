@@ -182,12 +182,13 @@
         "apps/e2e/tests/customers.spec.ts",
         "apps/e2e/tests/item-numbers.spec.ts",
         "apps/e2e/tests/crm.spec.ts",
-        "apps/e2e/tests/customer-setup.spec.ts"
+        "apps/e2e/tests/customer-setup.spec.ts",
+        "apps/e2e/tests/delivery-terms.spec.ts"
       ],
       "gaps": [
         "The customer's balance is not read from accounting, and the credit limit is never checked against it (left for later)."
       ],
-      "notes": "Tax code (OrderlineBOX `vat`, chosen from Setup > Codes) and currency are set when the account is added and on its Edit sheet; a customer account (not a prospect) cannot be added without a tax code, and an invoice line with no tax code is not issued until the customer has one (docs/orderline-departures.md, \"Invoices need a tax code\"). A per-customer \"PO number required\" flag makes order entry ask for the customer's PO (docs/orderline-departures.md, \"PO number required\"). Of OrderlineBOX's account flags only Home/Export, Cash Account and Apply Delivery Charge are kept (go-live questionnaire S7, 2026-12-14); they are stored and shown (a Cash account badge on the account and its orders), and what they change is open (A14, D3). The OrderlineBOX import does not carry them: the connector's get_customer does not return them, so they need setting by hand after go-live."
+      "notes": "Tax code (OrderlineBOX `vat`, chosen from Setup > Codes) and currency are set when the account is added and on its Edit sheet; a customer account (not a prospect) cannot be added without a tax code, and an invoice line with no tax code is not issued until the customer has one (docs/orderline-departures.md, \"Invoices need a tax code\"). A per-customer \"PO number required\" flag makes order entry ask for the customer's PO (docs/orderline-departures.md, \"PO number required\"). Of OrderlineBOX's account flags only Home/Export, Cash Account and Apply Delivery Charge are kept (go-live questionnaire S7, 2026-12-14); they are stored and shown (a Cash account badge on the account and its orders), and what they change is open (A14, D3). The OrderlineBOX import does not carry them: the connector's get_customer does not return them, so they need setting by hand after go-live. Each customer has its delivery terms (our truck, carrier or customer pickup; a delivery window; freight terms; call ahead with a note), set on the Edit sheet and copied onto each despatch (docs/transport.md)."
     },
     "PCKm008": {
       "area": "finance",
@@ -337,7 +338,7 @@
     "PCKm020": {
       "area": "transport",
       "plan": "later",
-      "why": "Transport (drivers, vehicles, zones, delivery and collection trips) is left for later: the owner wants it, but it is switched off in OrderlineBOX today (docs/api-phase-1.md)."
+      "why": "Left for later: delivery post codes feed zone pricing, which waits on the freight decision (docs/quote-to-invoice-gaps.md, decision 2). The rest of transport is phase 1 (docs/transport.md)."
     },
     "PCKm015": {
       "area": "sales",
@@ -1510,6 +1511,7 @@
         "listDespatches",
         "getSalesOrder",
         "setDespatchBlind",
+        "setDespatchDelivery",
         "uploadProofOfDelivery",
         "getProofOfDelivery"
       ],
@@ -1533,9 +1535,10 @@
         "apps/e2e/tests/despatch-delivery.spec.ts",
         "apps/e2e/tests/despatch-corrections.spec.ts",
         "apps/e2e/tests/queues.spec.ts",
-        "apps/e2e/tests/quote-to-invoice.spec.ts"
+        "apps/e2e/tests/quote-to-invoice.spec.ts",
+        "apps/e2e/tests/delivery-terms.spec.ts"
       ],
-      "notes": "A line may ship over its order quantity up to the over/under % (quoting settings, 10%); more is refused with OverShipment, with no confirmation step (go-live questionnaire D4, 2026-12-14; docs/orderline-departures.md). A signed proof of delivery (PDF or photo, up to 5 MB) is stored against each despatch note, which OrderlineBOX does not do (go-live questionnaire D6, 2026-12-14)."
+      "notes": "A line may ship over its order quantity up to the over/under % (quoting settings, 10%); more is refused with OverShipment, with no confirmation step (go-live questionnaire D4, 2026-12-14; docs/orderline-departures.md). A signed proof of delivery (PDF or photo, up to 5 MB) is stored against each despatch note, which OrderlineBOX does not do (go-live questionnaire D6, 2026-12-14). A despatch carries the customer's delivery terms (method, window, freight terms, call-ahead), which the despatch dialog and \"Change delivery\" on the note can change; the note prints them (docs/transport.md)."
     },
     "PCKt009": {
       "area": "despatch",
@@ -1546,7 +1549,8 @@
         "cancelDespatch",
         "getDespatch",
         "updateOrderLine",
-        "setDespatchBlind"
+        "setDespatchBlind",
+        "setDespatchDelivery"
       ],
       "screens": [
         "apps/web/src/routes/_staff/despatch/index.tsx",
@@ -2556,13 +2560,13 @@
     },
     "PCKm025": {
       "area": "transport",
-      "plan": "later",
-      "why": "Transport (drivers, vehicles, zones, delivery and collection trips) is left for later: the owner wants it, but it is switched off in OrderlineBOX today (docs/api-phase-1.md)."
+      "plan": "phase-1",
+      "notes": "The owner decided on 2026-12-15 to build transport in RL One, following the reference app rl-erp: trucks, trips with ordered stops and driver mode (docs/transport.md). Drivers come with transport stage 2 (docs/transport.md)."
     },
     "PCKm026": {
       "area": "transport",
-      "plan": "later",
-      "why": "Transport (drivers, vehicles, zones, delivery and collection trips) is left for later: the owner wants it, but it is switched off in OrderlineBOX today (docs/api-phase-1.md)."
+      "plan": "phase-1",
+      "notes": "The owner decided on 2026-12-15 to build transport in RL One, following the reference app rl-erp: trucks, trips with ordered stops and driver mode (docs/transport.md). Trucks (floor spots, maximum weight, usual driver) come with transport stage 2 (docs/transport.md)."
     },
     "PCKm027": {
       "area": "transport",
@@ -2586,18 +2590,18 @@
     },
     "PCKe014": {
       "area": "transport",
-      "plan": "later",
-      "why": "Transport (drivers, vehicles, zones, delivery and collection trips) is left for later: the owner wants it, but it is switched off in OrderlineBOX today (docs/api-phase-1.md)."
+      "plan": "phase-1",
+      "notes": "The owner decided on 2026-12-15 to build transport in RL One, following the reference app rl-erp: trucks, trips with ordered stops and driver mode (docs/transport.md). The day's trips and the despatches waiting for one come with transport stage 3 (docs/transport.md)."
     },
     "PCKe016": {
       "area": "transport",
-      "plan": "later",
-      "why": "Transport (drivers, vehicles, zones, delivery and collection trips) is left for later: the owner wants it, but it is switched off in OrderlineBOX today (docs/api-phase-1.md)."
+      "plan": "phase-1",
+      "notes": "The owner decided on 2026-12-15 to build transport in RL One, following the reference app rl-erp: trucks, trips with ordered stops and driver mode (docs/transport.md). The day's trips and the despatches waiting for one come with transport stage 3 (docs/transport.md)."
     },
     "PCKm028": {
       "area": "transport",
-      "plan": "later",
-      "why": "Transport (drivers, vehicles, zones, delivery and collection trips) is left for later: the owner wants it, but it is switched off in OrderlineBOX today (docs/api-phase-1.md)."
+      "plan": "phase-1",
+      "notes": "The owner decided on 2026-12-15 to build transport in RL One, following the reference app rl-erp: trucks, trips with ordered stops and driver mode (docs/transport.md). Trips with ordered stops built from despatches on our own truck come with transport stage 3 (docs/transport.md)."
     },
     "PCKe019": {
       "area": "purchasing",
@@ -2616,7 +2620,7 @@
     "PCKm031": {
       "area": "transport",
       "plan": "later",
-      "why": "Transport (drivers, vehicles, zones, delivery and collection trips) is left for later: the owner wants it, but it is switched off in OrderlineBOX today (docs/api-phase-1.md)."
+      "why": "Left for later: collection trips fetch goods from suppliers, which was not part of the transport the owner asked for on 2026-12-15 (docs/transport.md)."
     },
     "PCKs001": {
       "area": "admin",

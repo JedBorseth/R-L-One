@@ -53,6 +53,9 @@ export const despatchCustomerAtom = (code: string) =>
 /** Print a despatch note blind (without RL Packaging's details), or not. */
 export const setDespatchBlindAtom = RlOneClient.mutation("setDespatchBlind");
 
+/** Change how a despatch goes: its delivery method, window, freight terms, call-ahead, carrier. */
+export const setDespatchDeliveryAtom = RlOneClient.mutation("setDespatchDelivery");
+
 /** Upload (or replace) a despatch's signed proof of delivery. */
 export const uploadProofOfDeliveryAtom = RlOneClient.mutation("uploadProofOfDelivery");
 
