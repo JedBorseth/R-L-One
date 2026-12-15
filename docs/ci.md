@@ -99,7 +99,10 @@ set `ALCHEMY_STATE=local` and keep their state in `.alchemy/` instead.
 ## Merging
 
 Pull requests are squash-merged (the only method enabled) once `CI passed` succeeds, and the
-head branch is deleted. GitHub auto-merge turns on with branch protection. Agents follow the
+head branch is deleted. A passing pull request may merge while it is behind `main`, unless it
+conflicts, adds a migration, or `main` has since changed files it also changes; those are
+updated and tested again first. The run on `main` catches pull requests that pass alone but
+break together, and staging deploys only if it passes. GitHub auto-merge turns on with branch protection. Agents follow the
 [ship-pr](../.agents/skills/ship-pr/SKILL.md) skill.
 
 ## Running it locally

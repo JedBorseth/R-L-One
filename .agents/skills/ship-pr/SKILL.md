@@ -1,6 +1,6 @@
 ---
 name: ship-pr
-description: Publish and land finished work in this repo. Use at the end of every task that changes files here, without being asked; skip it only for read-only work or when the user says not to push, not to merge, draft only, or local only. Commits to a branch, opens a pull request, waits for every CI check to pass, fixes failures, rebases onto main, and squash-merges.
+description: Publish and land finished work in this repo. Use at the end of every task that changes files here, without being asked; skip it only for read-only work or when the user says not to push, not to merge, draft only, or local only. Commits to a branch, opens a pull request, waits for every CI check to pass, fixes failures, updates the branch if it needs it, and squash-merges.
 ---
 
 # Ship a pull request
@@ -32,8 +32,9 @@ In those cases, say in the final reply what you left unpublished.
   [docs/ci.md](../../../docs/ci.md) describes the pipeline.
 - The repository holds RL Packaging's business documentation. Never put secrets, customer
   names, prices, or other live business data in commits, PR titles, or PR bodies.
-- Other agents work in parallel and land their own PRs. Without a merge queue, merge one PR
-  at a time and rebase onto the latest `main` before you merge.
+- Other agents work in parallel and land their own PRs. Every rebase reruns all of CI, and the
+  account runs only 20 jobs at once, so a PR that is merely behind `main` is merged as it is;
+  step 7 says when it must be updated first.
 
 ## Steps
 
@@ -123,22 +124,38 @@ real.
 Never disable, skip, or weaken a check, lint rule, or test to get green. If a check is broken
 on `main` itself, fix it in this PR and say so in the body.
 
-### 7. Make sure the PR is current, then merge
+### 7. Check whether the PR needs updating, then merge
 
-Before you merge, check that `main` has not moved since your last push:
+If someone has said they are merging the open PRs, leave the merge and any update to them.
+
+A PR whose checks passed may merge while it is behind `main`. Update it first, and wait for CI
+on the new commit, only when one of these is true:
+
+- it conflicts with `main`;
+- it adds a database migration and `main` has moved;
+- `main` has since changed a file the PR also changes.
 
 ```sh
 git fetch origin
-git merge-base --is-ancestor origin/main HEAD && echo current || echo behind
+base=$(git merge-base origin/main HEAD)
+git rev-list --count HEAD..origin/main      # commits behind; 0 means current
+git diff --name-only "$base" HEAD -- apps/server/migrations   # migrations it adds
+comm -12 <(git diff --name-only "$base" HEAD | sort) \
+  <(git diff --name-only "$base" origin/main | sort)          # files both changed
 ```
 
-If it is behind, go back to step 3. CI must pass on the rebased commit. If someone else pushed
-to your branch, run `git pull --ff-only` first and look at what they changed.
+If it needs updating, go back to step 3. PRs that add migrations merge one at a time, in the
+order of their file names. If someone else pushed to your branch, run `git pull --ff-only`
+first and look at what they changed.
+
+Two PRs can each pass and still break together. CI tests every commit on `main` and staging
+deploys only if it passes, so after a merge check that run (step 8). If it fails, fixing `main`
+comes before any other merge.
 
 Do not merge if the PR is a draft, has a "changes requested" review, or the user asked you to
 hold it.
 
-Once the PR is current and every check has passed, merge it:
+Once every check on the head commit has passed, merge it:
 
 ```sh
 gh pr merge <number> --squash --match-head-commit "$(git rev-parse HEAD)"
@@ -154,8 +171,9 @@ Run `gh pr view <number> --json state,mergeCommit` and confirm the state is `MER
 
 The merge starts a `CI` run on `main` that ends with **Deploy staging**. Find it with
 `gh run list --branch main --workflow CI --limit 1`. If you changed anything that deploys
-(app code, infra, migrations), watch it finish (`gh run watch <run-id> --exit-status`). If the
-deploy fails, fix it in a new pull request. In T3
+(app code, infra, migrations), or merged while behind `main`, watch it finish
+(`gh run watch <run-id> --exit-status`). If the tests or the deploy fail, fix them in a new
+pull request. In T3
 Code, call `unwatch_pull_request` on the PR.
 
 In the final reply, give the PR URL, the merge commit, and one line on what CI ran. If you
