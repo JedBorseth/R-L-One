@@ -584,7 +584,7 @@ layer(TestLayer)("quote RPCs", (it) => {
       const extreme = yield* rpc.saveQuote({
         quoteNo: quote.quoteNo,
         inputs: { columns: { mode: "qty", values: [100] }, unitCost: 100, gpPct: 50 },
-        priceOverrides: { "100": 0.0001 },
+        priceOverrides: { "100": 0.001 },
       });
       expect(extreme.breaks[0]!.marginPct).toBe(-999999.99);
     }).pipe(withSettings(APPROVAL_OFF)),
@@ -1627,6 +1627,113 @@ layer(TestLayer)("quote RPCs", (it) => {
       expect(v3.versions.map((v) => v.quoteNo)).toEqual([sent.quoteNo, v2.quoteNo, v3.quoteNo]);
       expect(v3.versions[1]!.status).toBe("sent");
     }).pipe(withSettings(APPROVAL_OFF)),
+  );
+
+  it.effect(
+    "requotes with the customer's price increases since, only those applied and in effect",
+    () =>
+      Effect.gen(function* () {
+        const rpc = yield* quoteClient;
+        const sql = yield* SqlClient.SqlClient;
+        const customerCode = yield* fixtures.customer();
+        const otherCode = yield* fixtures.customer();
+        const day = (offset: number) =>
+          sql<{ d: string }>`SELECT (${businessDate()}::date + ${offset}::int)::text AS d`.pipe(
+            Effect.map((r) => r[0]!.d),
+          );
+        const increase = (
+          name: string,
+          effective: number,
+          status: "applied" | "draft",
+          pcts: ReadonlyArray<readonly [string, number]>,
+        ) =>
+          Effect.gen(function* () {
+            const [row] = yield* sql<{ id: number }>`
+            INSERT INTO price_increases (kind, name, status, effective_date, default_pct)
+            VALUES ('customer', ${name}, ${status}, ${yield* day(effective)}::date, 0)
+            RETURNING id
+          `;
+            for (const [code, pct] of pcts) {
+              yield* sql`
+              INSERT INTO price_increase_customers (increase_id, customer_code, pct)
+              VALUES (${row!.id}, ${code}, ${pct})
+            `;
+            }
+            return row!.id;
+          });
+
+        // 1.37 a piece at 50% GP sells at 2.74.
+        const draft = yield* rpc.createQuote({ quoteType: "custom", customerCode });
+        yield* rpc.saveQuote({
+          quoteNo: draft.quoteNo,
+          title: "ZZ cartons",
+          inputs: { columns: { mode: "qty", values: [500] }, unitCost: 1.37, gpPct: 50 },
+        });
+        expect((yield* rpc.getQuote({ quoteNo: draft.quoteNo })).priceIncreaseSince).toBeNull();
+        const sent = yield* rpc.sendQuote({ quoteNo: draft.quoteNo, recipients: [] });
+        expect(prices(sent)).toEqual([[500, 2.74, 1370]]);
+        expect(sent.priceIncreaseSince).toBeNull();
+        const noIncrease = yield* rpc
+          .requoteQuote({
+            quoteNo: sent.quoteNo,
+            reason: "price_increase",
+            prices: "with_increase",
+          })
+          .pipe(Effect.flip);
+        expect(noIncrease._tag).toBe("InvalidState");
+
+        // Quoted 60 days ago. Counted: two approved increases dated after it and by today.
+        // Not counted: one dated before the quote, one not yet in effect, an undone one (a
+        // draft again), and another customer's.
+        yield* sql`UPDATE quotes SET quote_date = ${yield* day(-60)}::date WHERE quote_no = ${sent.quoteNo}`;
+        const first = yield* increase("ZZ spring increase", -40, "applied", [[customerCode, 10]]);
+        const second = yield* increase("ZZ fall increase", 0, "applied", [
+          [customerCode, 5],
+          [otherCode, 30],
+        ]);
+        yield* increase("ZZ older increase", -90, "applied", [[customerCode, 7]]);
+        yield* increase("ZZ next increase", 10, "applied", [[customerCode, 20]]);
+        yield* increase("ZZ undone increase", -20, "draft", [[customerCode, 50]]);
+        yield* increase("ZZ other increase", -20, "applied", [[otherCode, 15]]);
+
+        const since = (yield* rpc.getQuote({ quoteNo: sent.quoteNo })).priceIncreaseSince;
+        expect(since?.increases.map((i) => [i.id, i.pct])).toEqual([
+          [first, 10],
+          [second, 5],
+        ]);
+        expect(since?.factor).toBeCloseTo(1.155, 9);
+        expect(since?.pct).toBeCloseTo(15.5, 9);
+
+        // The prices sent, raised once by the compound increase and rounded as a unit price:
+        // 2.74 × 1.155 = 3.1647 → 3.165.
+        const v2 = yield* rpc.requoteQuote({
+          quoteNo: sent.quoteNo,
+          reason: "price_increase",
+          prices: "with_increase",
+        });
+        expect(prices(v2)).toEqual([[500, 3.165, 1582.5]]);
+        expect(v2.breaks[0]!.priceOverride).toBe(true);
+        expect(v2.priceIncreaseSince).toBeNull();
+        expect(v2.versions[1]!.reason).toBe("Price increase");
+
+        // The version the customer approves carries the date it was won; won with no order, no
+        // quantity. Staff without prices.view get no version or send prices.
+        yield* rpc.sendQuote({ quoteNo: v2.quoteNo, recipients: [] });
+        yield* rpc.setQuoteStatus({ quoteNo: v2.quoteNo, status: "won" });
+        const won = yield* rpc.getQuote({ quoteNo: sent.quoteNo });
+        expect(won.versions.map((v) => [v.status, v.wonAt !== null, v.wonQuantity])).toEqual([
+          ["sent", false, null],
+          ["won", true, null],
+        ]);
+        expect(won.versions[1]!.prices).toEqual([
+          { quantity: 500, unitPrice: 3.165, total: 1582.5 },
+        ]);
+        const blind = yield* rpc
+          .getQuote({ quoteNo: sent.quoteNo })
+          .pipe(as(withRoles(["readonly"])));
+        expect(blind.versions.map((v) => v.prices)).toEqual([[], []]);
+        expect(blind.sends.map((x) => x.prices)).toEqual([[]]);
+      }).pipe(rolledBack, withSettings(APPROVAL_OFF)),
   );
 
   it.effect("a won requote is its item's version of the same number", () =>

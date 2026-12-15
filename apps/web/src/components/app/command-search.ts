@@ -1,7 +1,7 @@
 import type { SearchHit, SearchKind } from "@rl-one/domain";
 
 /**
- * What the ⌘K menu makes of the text typed into it: which screens it names, in what order,
+ * What the ⌘K menu makes of the text typed into it: which screens and actions it names, in what order,
  * and what to ask the server for. Pure, so the rules are unit tested
  * (`apps/web/test/command-search.test.ts`).
  */
@@ -60,9 +60,12 @@ export const isSearchable = (query: string) => query.length >= 2 || /^\d$/.test(
 const wordsOf = (text: string): ReadonlyArray<string> =>
   text.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? [];
 
-interface Screen {
+/** A screen or action the menu lists. */
+export interface MenuEntry {
   readonly title: string;
+  /** Extra words it is found by. */
   readonly keywords?: ReadonlyArray<string>;
+  /** Short names that mean this entry: typed whole, they count as its title. */
   readonly aliases?: ReadonlyArray<string>;
 }
 
@@ -72,7 +75,7 @@ interface Screen {
  * starts no word of either. Only word starts count: matching inside words put nonsense
  * screens ("acme" in "machine...") above the customer being looked for.
  */
-const rankOf = (typed: ReadonlyArray<string>, screen: Screen): number | null => {
+const rankOf = (typed: ReadonlyArray<string>, screen: MenuEntry): number | null => {
   if (typed.length === 0) return null;
   const title = wordsOf(screen.title);
   const text = typed.join(" ");
@@ -86,19 +89,42 @@ const rankOf = (typed: ReadonlyArray<string>, screen: Screen): number | null => 
   return typed.every(startsOneOf(all)) ? 3 : null;
 };
 
+const ranked = <E extends MenuEntry>(typed: string, entries: ReadonlyArray<E>) => {
+  const words = wordsOf(typed);
+  return entries
+    .flatMap((entry) => {
+      const rank = rankOf(words, entry);
+      return rank === null ? [] : [{ entry, rank }];
+    })
+    .sort((a, b) => a.rank - b.rank);
+};
+
 /** The screens `typed` names, best match first; equally good ones keep their given order. */
-export const matchScreens = <S extends Screen>(
+export const matchScreens = <S extends MenuEntry>(
   typed: string,
   screens: ReadonlyArray<S>,
-): ReadonlyArray<S> => {
-  const words = wordsOf(typed);
-  return screens
-    .flatMap((screen) => {
-      const rank = rankOf(words, screen);
-      return rank === null ? [] : [{ screen, rank }];
-    })
-    .sort((a, b) => a.rank - b.rank)
-    .map(({ screen }) => screen);
+): ReadonlyArray<S> => ranked(typed, screens).map(({ entry }) => entry);
+
+/** The "New …" actions `typed` names, ordered as screens are. "Add" and "create" mean "new". */
+export const matchCreates = <C extends MenuEntry>(
+  typed: string,
+  creates: ReadonlyArray<C>,
+): ReadonlyArray<C> => matchScreens(typed.replace(/^(add|create|raise) /i, "new "), creates);
+
+/**
+ * The app's own actions (theme, sign out) `typed` names. Only one typed in full is `named`,
+ * and may go above the records: someone typing "sign" may be after Signature Foods, and
+ * Enter must not sign them out.
+ */
+export const matchAppActions = <A extends MenuEntry>(
+  typed: string,
+  actions: ReadonlyArray<A>,
+): { readonly named: ReadonlyArray<A>; readonly others: ReadonlyArray<A> } => {
+  const found = ranked(typed, actions);
+  return {
+    named: found.filter(({ rank }) => rank === 0).map(({ entry }) => entry),
+    others: found.filter(({ rank }) => rank > 0).map(({ entry }) => entry),
+  };
 };
 
 /** The hits under one heading per kind, both in the order the server sent them. */

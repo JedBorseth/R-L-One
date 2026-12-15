@@ -1,34 +1,41 @@
 import type { Quote, SentPrice } from "@rl-one/domain";
 import { Link } from "@tanstack/react-router";
-import { MailIcon } from "lucide-react";
+import { BadgeCheckIcon, MailIcon } from "lucide-react";
 import { Code } from "@/components/app/page";
 import { formatDate, formatInteger } from "@/lib/format";
 import { cn } from "@/lib/utils";
-import { formatUnitPrice } from "../price-table";
+import { formatQuotedUnitPrice } from "../price-table";
 import { QuoteStatusBadge } from "./badges";
 
 /** "1,000 @ $3.250 · 5,000 @ $2.100" */
 const pricesLine = (prices: ReadonlyArray<SentPrice>) =>
   prices
     .filter((p) => p.quantity > 0)
-    .map((p) => `${formatInteger(p.quantity)} @ ${formatUnitPrice(p.unitPrice)}`)
+    .map((p) => `${formatInteger(p.quantity)} @ ${formatQuotedUnitPrice(p.unitPrice)}`)
     .join(" · ");
 
 /**
- * Every version of the quote (the first and each requote), oldest first, with the prices each
- * went out at. Shown once the quote has been requoted.
+ * Every version of the quote (the first and each requote), oldest first, with the date each
+ * was quoted and sent and the prices it went out at. As in rl-erp's quote history (round 26),
+ * the version the customer approved (won) is tinted and tagged "Approved by customer" with
+ * the date it was won and the quantity ordered; the version being viewed is outlined. Shown
+ * once the quote has been requoted.
  */
 export function QuoteVersions({ quote }: { readonly quote: Quote }) {
   return (
     <ol className="grid gap-2" aria-label="Versions">
       {quote.versions.map((v, i) => {
         const current = v.quoteNo === quote.quoteNo;
+        const won = v.status === "won";
+        const next = quote.versions[i + 1];
         return (
           <li
             key={v.quoteNo}
+            aria-current={current ? "page" : undefined}
             className={cn(
               "grid gap-1 rounded-lg border px-3 py-2 text-sm",
-              current && "border-primary/40 bg-primary/5",
+              won && "border-success/40 bg-success-soft",
+              current && "ring-primary/50 ring-2",
             )}
           >
             <div className="flex flex-wrap items-center gap-2">
@@ -44,12 +51,36 @@ export function QuoteVersions({ quote }: { readonly quote: Quote }) {
                   <Code>{v.reference}</Code>
                 </Link>
               )}
-              <QuoteStatusBadge status={v.status} />
+              {current && <span className="text-muted-foreground text-xs">this one</span>}
+              {won ? (
+                <span className="text-success-ink inline-flex items-center gap-1 text-xs font-semibold">
+                  <BadgeCheckIcon className="size-3.5" />
+                  Approved by customer
+                  {(v.wonAt !== null || v.wonQuantity !== null) && (
+                    <span className="font-normal">
+                      {[
+                        v.wonAt !== null ? formatDate(v.wonAt) : null,
+                        v.wonQuantity !== null ? `${formatInteger(v.wonQuantity)} pcs` : null,
+                      ]
+                        .filter(Boolean)
+                        .join(" · ")}
+                    </span>
+                  )}
+                </span>
+              ) : (
+                <QuoteStatusBadge status={v.status} />
+              )}
+              {!won && next && v.status !== "draft" && (
+                <span className="text-muted-foreground text-xs">replaced by {next.reference}</span>
+              )}
               <span className="text-muted-foreground ml-auto text-xs">
-                {v.sentAt ? `Sent ${formatDate(v.sentAt)}` : formatDate(v.quoteDate)}
+                Quoted {formatDate(v.quoteDate)} ·{" "}
+                {v.sentAt ? `Sent ${formatDate(v.sentAt)}` : "Not sent"}
               </span>
             </div>
-            {v.reason && <p className="text-muted-foreground text-xs">{v.reason}</p>}
+            <p className="text-muted-foreground text-xs">
+              {v.reason || (i === 0 ? "First quote" : "")}
+            </p>
             {v.prices.length > 0 && <p className="text-xs tabular-nums">{pricesLine(v.prices)}</p>}
           </li>
         );

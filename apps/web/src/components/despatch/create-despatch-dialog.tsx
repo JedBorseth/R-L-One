@@ -1,5 +1,5 @@
 import { useAtomSet, useAtomValue } from "@effect/atom-react";
-import type { CreditStatus, IsoDate } from "@rl-one/domain";
+import type { Customer, IsoDate } from "@rl-one/domain";
 import * as Exit from "effect/Exit";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Atom from "effect/reactivity/Atom";
@@ -9,6 +9,14 @@ import { useMemo, useState } from "react";
 import { toast } from "sonner";
 import { Code } from "@/components/app/page";
 import { creditStatusMeta } from "@/components/customers/customer-meta";
+import {
+  type DeliveryTermsDraft,
+  DeliveryTermsDraftSchema,
+  DeliveryTermsField,
+  deliveryTermsText,
+  draftOf,
+  termsOf,
+} from "@/components/delivery/delivery-terms";
 import { useAppForm } from "@/components/form";
 import { mutationErrorMessage } from "@/components/stock/rpc-errors";
 import { Button } from "@/components/ui/button";
@@ -84,7 +92,8 @@ function CreateDespatchBody({
 }) {
   const create = useAtomSet(createDespatchAtom, { mode: "promiseExit" });
   const [serverError, setServerError] = useState<string | null>(null);
-  const creditStatus = useCreditStatus(rows[0]?.customerCode);
+  const customer = useDespatchCustomer(rows[0]?.customerCode);
+  const creditStatus = customer?.creditStatus ?? null;
   const onStop = creditStatus === "on_stop";
   const [blind, setBlind] = useState(false);
   // One key per dialog: a double submit or a retry returns the despatch already made.
@@ -104,6 +113,8 @@ function CreateDespatchBody({
       netWeight: undefined as number | undefined,
       volume: undefined as number | undefined,
       quantities: rows.map((r) => r.shipQty) as Array<number | undefined>,
+      /** Null keeps the customer's delivery terms; "Change" fills it in to edit them. */
+      delivery: null as DeliveryTermsDraft | null,
     },
     validators: {
       onChange: ({ value }) =>
@@ -115,7 +126,11 @@ function CreateDespatchBody({
                   (v) => v !== undefined && (Number.isNaN(v) || v < 0),
                 )
               ? "Weights and volume must be 0 or more"
-              : undefined,
+              : value.delivery !== null &&
+                  Schema.decodeUnknownExit(DeliveryTermsDraftSchema)(value.delivery)._tag ===
+                    "Failure"
+                ? "Give the delivery window's start and end, the end after the start"
+                : undefined,
     },
     onSubmit: async ({ value }) => {
       setServerError(null);
@@ -155,6 +170,7 @@ function CreateDespatchBody({
           })),
           ...(deliveryAddressId !== null ? { deliveryAddressId } : {}),
           ...(value.haulier.trim() ? { haulier: value.haulier.trim() } : {}),
+          ...(value.delivery !== null ? termsOf(value.delivery) : {}),
           ...(value.narrative.trim() ? { narrative: value.narrative.trim() } : {}),
           ...(value.grossWeight !== undefined ? { grossWeight: value.grossWeight } : {}),
           ...(value.netWeight !== undefined ? { netWeight: value.netWeight } : {}),
@@ -293,6 +309,37 @@ function CreateDespatchBody({
             {(f) => <f.TextField label="Haulier" placeholder="Optional" />}
           </form.AppField>
         </div>
+        <form.AppField name="delivery">
+          {(f) =>
+            f.state.value === null ? (
+              <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border px-3.5 py-2.5 text-sm">
+                <div>
+                  <p className="text-muted-foreground text-xs">Delivery</p>
+                  <p>{customer ? deliveryTermsText(customer) : "The customer's usual terms"}</p>
+                  {customer?.callAhead && (
+                    <p className="text-muted-foreground text-xs">
+                      Call ahead{customer.callAheadNote ? `: ${customer.callAheadNote}` : ""}
+                    </p>
+                  )}
+                </div>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  disabled={customer === null}
+                  onClick={() => customer && f.handleChange(draftOf(customer))}
+                >
+                  Change
+                </Button>
+              </div>
+            ) : (
+              <fieldset className="grid gap-3 rounded-lg border px-3.5 py-3">
+                <legend className="text-muted-foreground px-1 text-xs">Delivery</legend>
+                <DeliveryTermsField />
+              </fieldset>
+            )
+          }
+        </form.AppField>
         <div className="grid gap-5 sm:grid-cols-3">
           <form.AppField name="grossWeight">
             {(f) => <f.NumberField label="Gross weight (lb)" placeholder="Optional" min={0} />}
@@ -376,21 +423,21 @@ function CreateDespatchBody({
 const onStopMessage = (name: string | undefined) =>
   `${name ?? "The customer"} is on stop: nothing can be despatched to it.`;
 
-const noCustomer: Atom.Atom<
-  AsyncResult.AsyncResult<{ readonly creditStatus: CreditStatus } | null, unknown>
-> = Atom.make(AsyncResult.success(null));
+const noCustomer: Atom.Atom<AsyncResult.AsyncResult<Customer | null, unknown>> = Atom.make(
+  AsyncResult.success(null),
+);
 
 /**
- * The customer's credit status, read when the dialog opens so an account on stop is
- * flagged before anyone presses the button (the server refuses it too). Null while loading
- * or for staff who can't read customers.
+ * The customer being despatched to, read when the dialog opens: its credit status, so an
+ * account on stop is flagged before anyone presses the button (the server refuses it too),
+ * and its usual delivery terms. Null while loading or for staff who can't read customers.
  */
-function useCreditStatus(customerCode: string | undefined): CreditStatus | null {
+function useDespatchCustomer(customerCode: string | undefined): Customer | null {
   const allowed = useAccess().canCall("getCustomer");
   const result = useAtomValue(
     customerCode && allowed ? despatchCustomerAtom(customerCode) : noCustomer,
   );
-  return AsyncResult.getOrElse(result, () => null)?.creditStatus ?? null;
+  return AsyncResult.getOrElse(result, () => null) ?? null;
 }
 
 /** Why a line's quantity is refused: more than the order plus its over/under allowance. */
