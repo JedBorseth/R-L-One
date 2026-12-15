@@ -236,6 +236,16 @@ export class SpecRepo extends Context.Service<
     readonly list: (query: SpecListQuery) => Effect.Effect<ReadonlyArray<SpecSummary>>;
     readonly searchBySize: (query: SpecSizeQuery) => Effect.Effect<ReadonlyArray<SpecSizeMatch>>;
     readonly get: (ref: SpecRef) => Effect.Effect<SpecDetail, NotFound>;
+    /**
+     * Locks a version for a design change, inside the caller's transaction: the latest
+     * version of a current spec, not yet approved and never ordered.
+     */
+    readonly findEditable: (
+      ref: SpecRef,
+    ) => Effect.Effect<
+      { readonly specId: number; readonly versionId: number; readonly customerCode: string },
+      NotFound | InvalidState
+    >;
     readonly create: (
       input: SpecDesignPatch & {
         readonly customerCode: string;
@@ -629,7 +639,7 @@ export class SpecRepo extends Context.Service<
         }
       });
 
-      /** Copies breaks, route and charges from one version to another. */
+      /** Copies breaks, route, charges and kit components from one version to another. */
       const copyChildren = (fromVersionId: number, toVersionId: number) =>
         Effect.all([
           sql`
@@ -650,6 +660,12 @@ export class SpecRepo extends Context.Service<
             INSERT INTO spec_charges (spec_version_id, description, unit_code, price)
             SELECT ${toVersionId}, description, unit_code, price
             FROM spec_charges WHERE spec_version_id = ${fromVersionId} ORDER BY id
+          `,
+          sql`
+            INSERT INTO spec_components (spec_version_id, seq, component_spec_id, qty_per_kit,
+                                         notes)
+            SELECT ${toVersionId}, seq, component_spec_id, qty_per_kit, notes
+            FROM spec_components WHERE spec_version_id = ${fromVersionId}
           `,
         ]).pipe(Effect.asVoid, Effect.orDie);
 
@@ -1342,6 +1358,7 @@ export class SpecRepo extends Context.Service<
         setPotentialValue,
         searchBySize,
         get,
+        findEditable,
         create,
         update,
         raiseVersion,

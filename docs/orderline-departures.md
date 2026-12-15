@@ -963,6 +963,41 @@ a manual invoice has none.
 Why: RL One holds no box weights to work them out from. Migration
 `20261221000000_invoicing_parity.sql`.
 
+## Kits
+
+**OrderlineBOX** lists a spec's bought-in components (`PCKt001db`: another spec or a bought
+item, quantity off, supplier, cost per break) and folds their cost into the spec's cost per
+1000. Create Order offers "Create Component Orders" for a multi-component spec. The
+assembled product is one works order.
+
+**RL One** makes a kit a spec whose version lists component **specs** with a quantity per kit
+(`spec_components`, entered on the spec page). Ordering the kit raises:
+
+- the order line's job as the **kit job**: its route is the kit's hand assembly (none when the
+  components are only packed together);
+- for each component, free stock of the component's latest version held for the kit job
+  (allocated, or split off a pallet), and a **component job** for the rest, numbered from the
+  stock job series and tied to the kit job (`works_orders.kit_wo_no`). Each component is made
+  on its own job, as the owner asked (S1). The order can say to make every component new.
+
+`assembleKits` is the only way kits reach stock: it issues each component (quantity per kit x
+kits) to the kit job from the pallets held for it, refuses when one is short, books the kits
+against each assembly step as a **crew** (kits done and the crew size, which a crew booking
+names in place of the operator every other booking names; no hours per operator), and puts the kits on pallets allocated to the kit job. The kit line is then
+despatched and invoiced as one item like any other line. A kit costs its components (actual
+pallet costs when assembled; each component spec's costed break when estimated) plus the
+standard assembly labour from its route: set-up and run time x crew x the work centre's
+labour rate. Kits do not nest, and a kit names specs, not versions: an order makes or takes
+each component's latest version.
+
+Why: the owner needs kits (go-live questionnaire S6), each item produced separately (S1),
+and said the assembly crew's time "would be hard to track" as labour is added to or taken off
+it (P10), so labour is costed from the route rather than timed. Components that are specs
+carry their own design, route and stock, so making and stocking them works like any other
+job; issuing them on assembly keeps the stock ledger and the kit's cost true. Bought items
+that are not specs, and a supplier PO for a bought-in component, are left for later.
+Migration `20261221010000_kits.sql`; `KitJobs`, `KitRepo`, `kitCosting.ts`.
+
 ## Looked at and kept
 
 - **Despatch note number = invoice number.** One number for both is unusual, but accounting

@@ -23,6 +23,7 @@ import {
 import { type ReactNode, useState } from "react";
 import { toast } from "sonner";
 import { Code, EmptyMessage, Page, PageHeader, Panel, StatusBadge } from "@/components/app/page";
+import { AssembleKitsDialog, KitProgressPanel } from "@/components/kits/kit-progress";
 import { BookProductionDialog, isBookable } from "@/components/production/book-production-dialog";
 import { BookToStockDialog } from "@/components/production/book-to-stock-dialog";
 import { CompleteJobDialog, hasLeftover } from "@/components/production/complete-job-dialog";
@@ -52,6 +53,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { formatDate, formatInteger, formatMoney } from "@/lib/format";
+import { kitProgressQuery } from "@/rpc/kits";
 import { markJobSheetPrintedAtom, productionKey, worksOrderQuery } from "@/rpc/production";
 
 export const Route = createFileRoute("/_staff/production/$woNo")({
@@ -117,6 +119,12 @@ function JobDetail({ job }: { readonly job: WorksOrder }) {
   const [stockOpen, setStockOpen] = useState(false);
   const [issueOpen, setIssueOpen] = useState(false);
   const [completeOpen, setCompleteOpen] = useState(false);
+  const [assembleOpen, setAssembleOpen] = useState(false);
+  const kitResult = useAtomValue(kitProgressQuery(job.woNo));
+  const kit = AsyncResult.isSuccess(kitResult) ? kitResult.value : null;
+  // A kit job's stock comes from assembling its components, not from booking to stock.
+  const isKitJob = kit !== null && kit.woNo === job.woNo;
+  const openStock = () => (isKitJob ? setAssembleOpen(true) : setStockOpen(true));
   const [addOpen, setAddOpen] = useState(false);
   const [moving, setMoving] = useState<JobOperation | null>(null);
   const [removing, setRemoving] = useState<JobOperation | null>(null);
@@ -195,9 +203,9 @@ function JobDetail({ job }: { readonly job: WorksOrder }) {
               </Button>
             )}
             {job.status !== "cancelled" && (
-              <Button variant="outline" onClick={() => setStockOpen(true)}>
+              <Button variant="outline" onClick={openStock}>
                 <PackageCheckIcon />
-                Book to stock
+                {isKitJob ? "Assemble kits" : "Book to stock"}
               </Button>
             )}
             {canBook && (
@@ -247,6 +255,13 @@ function JobDetail({ job }: { readonly job: WorksOrder }) {
           </Button>
         </div>
       )}
+      {kit !== null && (
+        <KitProgressPanel
+          kit={kit}
+          currentWoNo={job.woNo}
+          onAssemble={() => setAssembleOpen(true)}
+        />
+      )}
 
       <div className="grid items-start gap-6 lg:grid-cols-3">
         <Panel
@@ -267,7 +282,7 @@ function JobDetail({ job }: { readonly job: WorksOrder }) {
             job={job}
             onBook={openBook}
             onIssue={() => setIssueOpen(true)}
-            onBookToStock={() => setStockOpen(true)}
+            onBookToStock={openStock}
             onChangeMachine={setMoving}
             onRemove={setRemoving}
           />
@@ -378,6 +393,9 @@ function JobDetail({ job }: { readonly job: WorksOrder }) {
       <BookToStockDialog job={job} open={stockOpen} onOpenChange={setStockOpen} />
       <IssueMaterialDialog job={job} open={issueOpen} onOpenChange={setIssueOpen} />
       <CompleteJobDialog job={job} open={completeOpen} onOpenChange={setCompleteOpen} />
+      {isKitJob && kit !== null && (
+        <AssembleKitsDialog kit={kit} open={assembleOpen} onOpenChange={setAssembleOpen} />
+      )}
       <AddOperationDialog job={job} open={addOpen} onOpenChange={setAddOpen} />
       <ChangeMachineDialog
         job={job}

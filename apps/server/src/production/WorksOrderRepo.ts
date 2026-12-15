@@ -106,6 +106,7 @@ const DETAIL_LISTS = `
   )} AS leftovers,
   (v.id IS NOT NULL AND NOT v.bought_in
    AND (v.stock_board_part_id IS NOT NULL OR v.supplier_material_id IS NOT NULL)
+   AND NOT EXISTS (SELECT 1 FROM kit_job_components k WHERE k.kit_wo_no = w.wo_no)
    AND w.created_by IS DISTINCT FROM '${IMPORT_USER.id}') AS "needsBoard",
   v.stock_board_part_id AS "boardPartId",
   coalesce((SELECT sum(i.quantity) FROM material_issues i JOIN parts ip ON ip.id = i.part_id

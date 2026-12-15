@@ -92,6 +92,8 @@ export class ProductionBooking extends Schema.Class<ProductionBooking>("Producti
   wasteReasonCode: Schema.NullOr(Schema.String),
   /** Null only on corrections and on bookings made before every booking named one. */
   operatorCode: Schema.NullOr(Schema.String),
+  /** People on the crew, for work booked as a crew (kit assembly) rather than per operator. */
+  crewSize: Schema.NullOr(PositiveInt),
   bookedAt: Schema.Date,
   notes: Schema.String,
   /** Set on a correcting booking: the booking it corrects (its values are deltas). */
@@ -194,6 +196,8 @@ const WorksOrderSummaryFields = {
   bookedToStockQty: Schema.Number,
   /** Material issued to the job, net of returns (all parts). */
   issuedQty: Schema.Number,
+  /** A kit component's job: the kit job it makes the component for. */
+  kitWoNo: Schema.NullOr(Schema.Int),
   createdAt: Schema.Date,
 };
 

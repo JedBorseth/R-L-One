@@ -49,8 +49,8 @@ export const BOOKING_COLUMNS = `
   b.down_hours::float8 AS "downHours", b.reason_code AS "reasonCode",
   b.downtime_reason_code AS "downtimeReasonCode", b.waste_reason_code AS "wasteReasonCode",
   b.operator_code AS "operatorCode", b.booked_at AS "bookedAt", b.notes,
-  b.corrects_id AS "correctsId", b.idempotency_key AS "idempotencyKey",
-  b.created_at AS "createdAt"`;
+  b.crew_size AS "crewSize", b.corrects_id AS "correctsId",
+  b.idempotency_key AS "idempotencyKey", b.created_at AS "createdAt"`;
 
 export const RECEIPT_COLUMNS = `
   r.id, r.wo_no AS "woNo", r.quantity::float8 AS quantity, r.unit_cost::float8 AS "unitCost",
@@ -96,7 +96,7 @@ export const WORKS_ORDER_COLUMNS = `
     AS "bookedToStockQty",
   coalesce((SELECT sum(i.quantity) FROM material_issues i WHERE i.wo_no = w.wo_no), 0)::float8
     AS "issuedQty",
-  w.created_at AS "createdAt", w.job_notes AS "jobNotes",
+  w.kit_wo_no AS "kitWoNo", w.created_at AS "createdAt", w.job_notes AS "jobNotes",
   w.special_requirements AS "specialRequirements"`;
 
 /** Joins from `works_orders w` to its part, spec, order line and customer. */

@@ -64,6 +64,7 @@ const ReceivingJob = Schema.Struct({
   status: Schema.String,
   partId: Schema.Int,
   costPrice: Schema.Number,
+  isKit: Schema.Boolean,
 });
 const decodeReceivingJobs = Schema.decodeUnknownEffect(Schema.Array(ReceivingJob));
 
@@ -200,12 +201,14 @@ export class BookingService extends Context.Service<
 
       /**
        * The board the job's spec names and the board issued to it. A bought-in or
-       * labour-only spec (no mill board, no stock sheet) needs none.
+       * labour-only spec (no mill board, no stock sheet) needs none, nor does a kit job, which
+       * is made from its components.
        */
       const jobBoard = (woNo: number) =>
         sql`
           SELECT (v.id IS NOT NULL AND NOT v.bought_in
-                  AND (v.stock_board_part_id IS NOT NULL OR v.supplier_material_id IS NOT NULL))
+                  AND (v.stock_board_part_id IS NOT NULL OR v.supplier_material_id IS NOT NULL)
+                  AND NOT EXISTS (SELECT 1 FROM kit_job_components k WHERE k.kit_wo_no = w.wo_no))
                    AS "needsBoard",
                  v.stock_board_part_id AS "boardPartId", sm.material_id AS "millMaterialId",
                  coalesce((SELECT sum(i.quantity) FROM material_issues i
@@ -578,7 +581,9 @@ export class BookingService extends Context.Service<
           }
           const jobs = yield* sql`
             SELECT w.wo_no AS "woNo", w.status, w.part_id AS "partId",
-                   coalesce(l.cost_price, 0)::float8 AS "costPrice"
+                   coalesce(l.cost_price, w.unit_cost, 0)::float8 AS "costPrice",
+                   EXISTS (SELECT 1 FROM kit_job_components k WHERE k.kit_wo_no = w.wo_no)
+                     AS "isKit"
             FROM works_orders w
             LEFT JOIN sales_order_lines l ON l.id = w.sales_order_line_id
             WHERE w.wo_no = ${input.woNo}
@@ -589,6 +594,10 @@ export class BookingService extends Context.Service<
           // A complete job still takes stock: booking its last operation completed it.
           if (job.status === "cancelled") {
             return yield* jobState(job.woNo, "works order is cancelled");
+          }
+          if (job.isKit) {
+            // Kits reach stock with their components issued (docs/orderline-departures.md, "Kits").
+            return yield* jobState(job.woNo, "a kit job's kits go to stock with assembleKits");
           }
           const pallets = input.pallets ?? [{ quantity: input.quantity }];
           for (const [index, pallet] of pallets.entries()) {
