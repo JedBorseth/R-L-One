@@ -280,7 +280,7 @@ test("cancelling or amending an order line offers to change its board PO", async
   await page.getByRole("button", { name: "Actions for line 1" }).click({ timeout: 30_000 });
   await page.getByRole("menuitem", { name: "Amend quantity, date or price…" }).click();
   let dialog = page.getByRole("dialog", { name: "Amend line 1" });
-  await dialog.getByLabel("Quantity").fill("1400");
+  await dialog.getByRole("textbox", { name: "Quantity", exact: true }).fill("1400");
   const label = `PO ${amendPo!.poNo} line 1`;
   await expect(dialog.getByLabel(`New sheets for ${label}`)).toHaveValue("700");
   await expect(
