@@ -14,6 +14,7 @@ import {
   useDataTable,
 } from "@/components/data-table/data-table";
 import { createDataTableColumns } from "@/components/data-table/features";
+import { NewSpecButton } from "@/components/specs/new-spec-dialog";
 import {
   QtyBreaks,
   RouteSteps,
@@ -71,6 +72,7 @@ function SpecsPage() {
         actions={
           <ClientOnly>
             <ArchiveOldSpecsButton />
+            <NewSpecButton />
           </ClientOnly>
         }
       />

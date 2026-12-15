@@ -271,6 +271,53 @@ layer(testLayer(Layer.mergeAll(DespatchHandlers, InvoiceHandlers, CompanyHandler
         }),
     );
 
+    it.effect("finds an invoice of several orders by either order, and by its header", () =>
+      Effect.gen(function* () {
+        const client = yield* RpcTest.makeClient(InvoiceRpcs);
+        const ledger = yield* StockLedger;
+        const { customerCode } = yield* customer();
+        const first = yield* order(customerCode);
+        const second = yield* order(customerCode);
+        const untouched = yield* order(customerCode);
+        for (const { partId } of [first, second]) {
+          yield* ledger
+            .receive({
+              type: "production_receipt",
+              partId,
+              quantity: 400,
+              unitCost: 1,
+              reference: "test stock",
+            })
+            .pipe(Effect.orDie);
+        }
+        const despatch = yield* (yield* RpcTest.makeClient(DespatchRpcs)).createDespatch({
+          customerCode,
+          despatchDate: "2026-12-03" as IsoDate,
+          lines: [
+            { salesOrderLineId: first.lineId, quantity: 400 },
+            { salesOrderLineId: second.lineId, quantity: 400 },
+          ],
+        });
+        const both = yield* client.getInvoice({ invoiceNo: despatch.despatchNo });
+        expect(both.salesOrderNo).toBeNull();
+        // Linked to the first order on its header only, with no order lines.
+        const manual = yield* client.createManualInvoice({
+          customerCode,
+          salesOrderNo: first.orderNo,
+          lines: [{ description: "ZZ plates", quantity: 1, price: 75, costPrice: 10 }],
+        });
+
+        const byFirst = yield* client.listInvoices({ salesOrderNo: first.orderNo });
+        expect(byFirst.map((i) => i.invoiceNo).sort((a, b) => a - b)).toEqual([
+          despatch.despatchNo,
+          manual.invoiceNo,
+        ]);
+        const bySecond = yield* client.listInvoices({ salesOrderNo: second.orderNo });
+        expect(bySecond.map((i) => i.invoiceNo)).toEqual([despatch.despatchNo]);
+        expect(yield* client.listInvoices({ salesOrderNo: untouched.orderNo })).toEqual([]);
+      }),
+    );
+
     it.effect("issues with an optional invoice date", () =>
       Effect.gen(function* () {
         const client = yield* RpcTest.makeClient(InvoiceRpcs);

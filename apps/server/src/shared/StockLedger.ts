@@ -143,7 +143,7 @@ export class StockLedger extends Context.Service<
                     ${input.unitCost}, ${input.note.reference}, ${input.note.reasonCode ?? null},
                     ${input.note.reasonText ?? ""},
                     (SELECT coalesce(sum(quantity), 0) FROM pallets
-                     WHERE part_id = ${input.partId}),
+                     WHERE part_id = ${input.partId} AND quantity > 0),
                     ${createdBy})
           `,
         ).pipe(Effect.asVoid, Effect.orDie);
