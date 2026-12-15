@@ -465,7 +465,7 @@ layer(testLayer(SearchHandlers))("global search", (it) => {
       const lineId = yield* orderLine(orderNo, partId, "Carton");
       const woNo = yield* job(lineId, partId);
       yield* quote(customer, "Tray");
-      const bolNo = yield* number("despatch");
+      const despatchNo = yield* number("bol");
       const poNo = yield* number("purchase");
       const grnNo = yield* number("grn");
       const die = zz("D");
