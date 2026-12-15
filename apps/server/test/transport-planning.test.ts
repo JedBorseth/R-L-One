@@ -297,6 +297,33 @@ layer(
     ),
   );
 
+  it.effect("counts a stop's pallets from the BOL's recorded count, else its stock pallets", () =>
+    rolledBack(
+      Effect.gen(function* () {
+        const rpc = yield* RpcTest.makeClient(TripRpcs);
+        const date = testWednesday();
+        const c = yield* customer();
+        const counted = yield* orderLine(c, date, 30);
+        const uncounted = yield* orderLine(c, date, 20);
+        // Taken from three stock pallets of 10, but loaded on five.
+        const countedNo = yield* shipLine(c, counted.lineId, date, 30, { palletCount: 5 });
+        // Taken from two stock pallets, no count recorded.
+        const uncountedNo = yield* shipLine(c, uncounted.lineId, date, 20);
+        const lorry = yield* truck(10);
+        const trip = yield* rpc.createTrip({ tripDate: date, truckCode: lorry.code });
+        const loaded = yield* rpc.setTripStops({
+          tripNo: trip.tripNo,
+          stops: [{ despatchNo: countedNo }, { despatchNo: uncountedNo }],
+        });
+        expect(loaded.stops.map((s) => [s.despatchNo, s.pallets, s.spots])).toEqual([
+          [countedNo, 5, 5],
+          [uncountedNo, 2, 2],
+        ]);
+        expect(loaded.spotsUsed).toBe(7);
+      }),
+    ),
+  );
+
   it.effect("lists the lines due with their stock, job, zone and trip, and by working day", () =>
     rolledBack(
       Effect.gen(function* () {
@@ -405,6 +432,7 @@ function shipLine(
   lineId: number,
   date: IsoDate,
   quantity: number,
+  extra: { readonly palletCount?: number } = {},
 ) {
   return Effect.gen(function* () {
     const pallets = yield* stock(c.partId, Math.ceil(quantity / 10));
@@ -414,6 +442,7 @@ function shipLine(
       customerCode: c.customerCode,
       despatchDate: date,
       deliveryMethod: "own_truck",
+      ...extra,
       lines: [
         {
           salesOrderLineId: lineId,

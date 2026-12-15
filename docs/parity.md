@@ -257,6 +257,6 @@ Plans: `phase-1` 115, `later` 44, `open` 2, `wont-build` 31.
 | --- | --- | --- | --- | ---: | --- |
 | `PCKs014` | Lead Times | `open` | `none` | 0 | Sales and purchase lead times (both 0 at RL) have no home in Phase 1; decide whether RL One needs them, probably as system parameters (PCKs001). |
 | `PCKs001` | Maintain Parameters | `later` | `done` | 2 | System parameters belong with the costing engine, which is left for later (docs/api-phase-1.md, Estimating). Number sequences, which continue OrderlineBOX's document numbers at cut-over, are already in the API. |
-| `UTLm001` | Users | `phase-1` | `e2e` | 8 | The default stock location and sales coordinator preferences are kept, but no screen starts from them yet.; Language, default printer and maximum search results are not kept (left for later): RL One is in English only, and the browser's print dialog picks the printer.; The Authorise POs and Authorise Invoices flags have no RL One equivalent (both approval modules are off in OrderlineBOX). |
+| `UTLm001` | Users | `phase-1` | `e2e` | 8 | Language, default printer and maximum search results are not kept (left for later): RL One is in English only, and the browser's print dialog picks the printer.; The Authorise POs and Authorise Invoices flags have no RL One equivalent (both approval modules are off in OrderlineBOX). |
 | `UTLm002` | Programs | `phase-1` | `e2e` | 2 | Programs have no attached help document. |
 | `PCKs026` | Spec Pricing Access | `phase-1` | `done` | 5 |  |

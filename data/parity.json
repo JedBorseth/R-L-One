@@ -390,7 +390,7 @@
         "apps/e2e/tests/codes.spec.ts"
       ],
       "gaps": [],
-      "notes": "Reference code kind cost_centre: default stock location (checked against the stock locations), material/overhead/subcontract percentages (costs, hidden without costs.view), daily order-intake and despatch budgets, and the default flag (one default kept, as for warehouses). Nothing reads the budgets or percentages yet; all are 0 at RL."
+      "notes": "Reference code kind cost_centre: default stock location (checked against the stock locations), material/overhead/subcontract percentages (costs, hidden without costs.view), daily order-intake and despatch budgets, and the default flag (one default kept, as for warehouses). A location field that puts stock somewhere starts at the default cost centre's location when the user has no default location of their own. Nothing reads the budgets or percentages yet: no screen shows order intake or despatches per day to set the budgets against. All are 0 at RL."
     },
     "WIPm002": {
       "area": "production",
@@ -604,7 +604,7 @@
         "apps/e2e/tests/codes.spec.ts"
       ],
       "gaps": [],
-      "notes": "Reference code kind pallet_type, with the empty pallet's weight in kg (weightKg). Despatch weights do not add it yet."
+      "notes": "Reference code kind pallet_type, with the empty pallet's weight in kg (weightKg). A BOL's gross weight is typed in, so Create BOL says what its empty pallets weigh beside it (in lb) when the lines' items share a pallet type with a weight and the pallet count is given; it never changes the weight typed."
     },
     "WIPm019": {
       "area": "production",
@@ -2532,7 +2532,7 @@
     "PCKm026": {
       "area": "transport",
       "plan": "phase-1",
-      "notes": "The owner decided on 2026-12-15 to build transport in RL One, following the reference app rl-erp: trucks, trips with ordered stops and driver mode (docs/transport.md). Trucks are kept on Setup > Transport with floor spots, maximum load weight (lb), the usual (default) driver and notes; \"unavailable\" is retiring the truck. The same page holds the trip settings: the plant on the map, when the first trip leaves, average speed, road factor, minutes per stop and to reload (docs/transport.md). A truck also keeps its registration, vehicle type, height (ft), maximum gross weight (lb), tail lift, rear loading, whether it is a short vehicle, and its pallet configuration (standard pallet length x width x height and how many high it stacks: it takes floor spots x stack pallets, which the load check and Plan the day use). A trip warns when its truck doesn't meet a stop's or planned line's tail-lift or short-vehicle restriction.",
+      "notes": "The owner decided on 2026-12-15 to build transport in RL One, following the reference app rl-erp: trucks, trips with ordered stops and driver mode (docs/transport.md). Trucks are kept on Setup > Transport with floor spots, maximum load weight (lb), the usual (default) driver and notes; \"unavailable\" is retiring the truck. The same page holds the trip settings: the plant on the map, when the first trip leaves, average speed, road factor, minutes per stop and to reload (docs/transport.md). A truck also keeps its registration, vehicle type, height (ft), maximum gross weight (lb), tail lift, rear loading, whether it is a short vehicle, and its pallet configuration (standard pallet length x width x height and how many high it stacks: it takes floor spots x stack pallets, which the load check and Plan the day use). A trip warns when its truck doesn't meet a stop's or planned line's tail-lift or short-vehicle restriction. A 40 ft trailer, pallet truck or 24-hour booking restriction shows on the stop but is not checked: a truck records no length, no pallet truck, and a booking is not a truck's detail.",
       "rpcs": [
         "listTrucks",
         "saveTruck",
@@ -2609,7 +2609,7 @@
     "PCKm028": {
       "area": "transport",
       "plan": "phase-1",
-      "notes": "The owner decided on 2026-12-15 to build transport in RL One, following the reference app rl-erp: trucks, trips with ordered stops and driver mode (docs/transport.md). A trip (RT-101 on) is a truck, a driver, a departure time and ordered stops, each a despatch going on our own truck; the board checks floor spots and weight against the truck (red when over), estimates arrival times and gives Google Maps directions. Plan the day packs the day's despatches into the fewest trips, morning deliveries first, each in driving order (route optimisation without a map service). Statuses are planned, out and done (docs/orderline-departures.md, \"Transport follows the reference app\"). Driver mode (`/driver`) is the driver's phone: their trips for the day with navigate, call and the call-ahead tick, then the receiver's name, all good or short, damaged or refused with a note, a finger signature, a photo and the phone's location. The signed receipt becomes the despatch's proof of delivery, and a delivery made without signal waits on the phone and sends itself later (docs/transport.md, \"Driver mode\"). Each trip prints a pick list (in loading order, the last drop first, with the pallets and their locations) and a drop list (stops in driving order with ETAs, addresses, windows and a receipt column). All trips (`/trips/list`) lists trips across days by status (outstanding, planned, out, done), truck and driver. Open order lines can be planned onto a planned trip before they ship (from the delivery schedule); they count in its load, show on its pick list, leave it once despatched in full, and go back to unplanned when the trip is done or deleted.",
+      "notes": "The owner decided on 2026-12-15 to build transport in RL One, following the reference app rl-erp: trucks, trips with ordered stops and driver mode (docs/transport.md). A trip (RT-101 on) is a truck, a driver, a departure time and ordered stops, each a despatch going on our own truck; the board checks floor spots and weight against the truck (red when over), estimates arrival times and gives Google Maps directions. Plan the day packs the day's despatches into the fewest trips, morning deliveries first, each in driving order (route optimisation without a map service). Statuses are planned, out and done (docs/orderline-departures.md, \"Transport follows the reference app\"). Driver mode (`/driver`) is the driver's phone: their trips for the day with navigate, call and the call-ahead tick, then the receiver's name, all good or short, damaged or refused with a note, a finger signature, a photo and the phone's location. The signed receipt becomes the despatch's proof of delivery, and a delivery made without signal waits on the phone and sends itself later (docs/transport.md, \"Driver mode\"). Each trip prints a pick list (in loading order, the last drop first, with the pallets and their locations) and a drop list (stops in driving order with ETAs, addresses, windows and a receipt column). All trips (`/trips/list`) lists trips across days by status (outstanding, planned, out, done), truck and driver. Open order lines can be planned onto a planned trip before they ship (from the delivery schedule); they count in its load, show on its pick list, leave it once despatched in full, and go back to unplanned when the trip is done or deleted. A stop counts the pallets recorded on its BOL (Create BOL's pallet count, breakdown or lines' pallets), else the stock pallets it was taken from.",
       "rpcs": [
         "getTripBoard",
         "getTrip",
@@ -2907,14 +2907,14 @@
         "apps/web/src/routes/_staff/setup/users.tsx"
       ],
       "e2e": [
-        "apps/e2e/tests/users.spec.ts"
+        "apps/e2e/tests/users.spec.ts",
+        "apps/e2e/tests/user-defaults.spec.ts"
       ],
       "gaps": [
-        "The default stock location and sales coordinator preferences are kept, but no screen starts from them yet.",
         "Language, default printer and maximum search results are not kept (left for later): RL One is in English only, and the browser's print dialog picks the printer.",
         "The Authorise POs and Authorise Invoices flags have no RL One equivalent (both approval modules are off in OrderlineBOX)."
       ],
-      "notes": "Admins set each user's preferences (default stock location, sales coordinator, print immediately) and restricted access hours on Setup › Users and roles. Outside their hours a user gets no permissions: the /rpc proxy checks on every call. A document's Print button presses itself for a user who prints immediately."
+      "notes": "Admins set each user's preferences (default stock location, sales coordinator, print immediately) and restricted access hours on Setup › Users and roles. Outside their hours a user gets no permissions: the /rpc proxy checks on every call. A document's Print button presses itself for a user who prints immediately. Book to stock, Adjust stock (a new pallet) and Adjust pallets (pallets added) start their location at the user's default location, else the default cost centre's, else the main warehouse; a new customer starts with the user's sales coordinator. A part-to-part transfer keeps the pallet's location unless one is picked, and goods in has no location field."
     },
     "UTLm002": {
       "area": "admin",

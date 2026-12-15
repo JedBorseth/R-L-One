@@ -85,8 +85,9 @@ Anyone with `despatch.view` sees it; `despatch.edit` builds trips.
   despatch, or one moved to a carrier or pickup while its trip is planned, comes off it.
 - **The load check** adds up the stops' floor spots and gross weight against the truck's,
   and shows the trip red when it is over. A stop takes one floor spot per pallet on the
-  despatch (at least one); the count can be set by hand on the trip, for a 48×96 sheet pallet
-  that takes two. A despatch with no gross weight counts as none, and the trip says how many
+  despatch (at least one): the pallet count recorded on the BOL (Create BOL's Pallets, its
+  pallet breakdown or its lines' pallets), else the stock pallets the goods were taken from.
+  The spots can be set by hand on the trip, for a 48×96 sheet pallet that takes two. A despatch with no gross weight counts as none, and the trip says how many
   stops have no weight.
 - **Estimates.** With the plant on the map, each stop gets an estimated arrival from the trip
   settings, the trip its return time and kilometres, and a stop that will miss its delivery
@@ -101,7 +102,9 @@ Anyone with `despatch.view` sees it; `despatch.edit` builds trips.
 - **Delivery restrictions.** Each stop and planned line carries its ship-to's restrictions
   (the delivery address's, else the account's). The trip warns when its truck doesn't meet a
   site that needs a **tail lift** or a **short vehicle**. A 40 ft trailer, pallet truck or
-  24-hour booking shows on the stop for the office to arrange, but is not checked.
+  24-hour booking shows on the stop for the office to arrange, but is not checked: a truck
+  records no length and no pallet truck, and a booking is made with the site, not a detail
+  of the truck.
 - **Planned order lines.** An open order line can be planned onto a planned trip before it
   ships (from the delivery schedule, as OrderlineBOX's PCKm028s does), with the whole of what
   it still owes. It counts in the trip's load (its quantity over the spec's pallet quantity,

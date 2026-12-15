@@ -4,6 +4,7 @@ import * as Exit from "effect/Exit";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { useState } from "react";
 import { toast } from "sonner";
+import { useDefaultLocation } from "@/components/app/use-my-defaults";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
@@ -86,7 +87,10 @@ function AdjustPalletsBody({
   );
   const [addCount, setAddCount] = useState("");
   const [addQty, setAddQty] = useState("");
-  const [addLocation, setAddLocation] = useState("");
+  // New pallets start at the user's default location, else the default cost centre's.
+  const defaultLocation = useDefaultLocation();
+  const [chosenLocation, setAddLocation] = useState<string | null>(null);
+  const addLocation = chosenLocation ?? defaultLocation ?? "";
   const [addReference, setAddReference] = useState("");
   const [addJob, setAddJob] = useState("");
   const [addCost, setAddCost] = useState("");

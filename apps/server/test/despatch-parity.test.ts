@@ -291,6 +291,7 @@ layer(testLayer(DespatchHandlers))("despatch parity", (it) => {
           palletsRequired: 3,
           outstandingValue: 3000,
           orderNoteCount: 0,
+          palletTypeCode: null,
         });
         expect(all[1]).toMatchObject({
           postcode: "V2Z 1Z1",
@@ -322,6 +323,21 @@ layer(testLayer(DespatchHandlers))("despatch parity", (it) => {
           .listDespatchableLines({ customerCode, includeWithoutStock: true })
           .pipe(asRoles(["shopfloor"]));
         expect(floor[0]).toMatchObject({ outstandingValue: null, postcode: "" });
+
+        // The item's pallet type, which Create BOL weighs the pallets by.
+        const sql = yield* SqlClient.SqlClient;
+        const palletType = yield* fixtures.referenceCode("pallet_type", zz("P").slice(0, 8), {
+          weightKg: 20,
+        });
+        yield* sql`
+          UPDATE spec_versions v SET pallet_type_code = ${palletType}
+          FROM parts p WHERE p.id = ${partId} AND v.id = p.spec_version_id
+        `.pipe(Effect.orDie);
+        const typed = yield* client.listDespatchableLines({
+          customerCode,
+          includeWithoutStock: true,
+        });
+        expect(typed[0]!.palletTypeCode).toBe(palletType);
       }),
   );
 

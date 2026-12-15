@@ -6,6 +6,7 @@ import * as Schema from "effect/Schema";
 import { MinusIcon, PlusIcon } from "lucide-react";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
+import { useDefaultLocation } from "@/components/app/use-my-defaults";
 import { useAppForm } from "@/components/form";
 import { Button } from "@/components/ui/button";
 import {
@@ -154,6 +155,14 @@ function AdjustStockFormBody({
       setServerError(mutationErrorMessage(exit.cause));
     }
   });
+
+  // A new pallet starts at the user's default location, else the default cost centre's,
+  // once they load, unless someone has picked one already.
+  const defaultLocation = useDefaultLocation();
+  useEffect(() => {
+    if (defaultLocation === undefined || form.getFieldValue("locationCode") !== "") return;
+    form.setFieldValue("locationCode", defaultLocation, { dontUpdateMeta: true });
+  }, [defaultLocation]);
 
   return (
     <form
