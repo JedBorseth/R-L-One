@@ -1,0 +1,51 @@
+# Live updates
+
+Every staff screen refreshes itself when anybody changes something, usually within a second or
+two. Nothing has to be added to a screen for this: a mounted `RlOneClient.query` is live.
+
+## How it works
+
+1. **The feed.** A trigger on every table staff can see adds the transaction's number to
+   `live_changes`, once per transaction (`apps/server/migrations/20261231090000_live_changes.sql`).
+   Rows older than five minutes are cleared now and then by later writes.
+2. **Hearing about it.** `GET /api/live` checks the session and returns a query over
+   `live_changes`, sealed for a minute. The browser follows it over
+   [Neon Realtime](https://neon.com/docs/realtime/overview)'s WebSocket and asks for a new one
+   before the old one lapses, so someone who signs out or is disabled stops hearing within a
+   minute. Only transaction numbers cross that socket, never business data.
+3. **Catching up.** The browser fetches what is on screen again through `/rpc`, where every call
+   checks permissions as usual (`apps/web/src/lib/live-queries.ts`, `rpc-client.ts`).
+
+Without the live connection (local development, CI, an outage) the browser asks `/api/live`
+every ten seconds whether the feed has moved, and refreshes only if it has. A hidden tab asks
+nothing and catches up when it is shown.
+
+A refetch nobody asked for stays out of the way: it does not show as loading, an answer equal to
+the one shown changes nothing, a network failure keeps what is on screen, and a slow report
+rests for four times what it took before it runs again.
+
+## When you change things
+
+- **A migration that creates a table** ends with `SELECT track_live_changes();`. A server test
+  fails otherwise. A table no screen shows can go in `live_changes_ignores` instead.
+- **A read must not write** to a tracked table: each refetch would cause the next.
+- **A form that starts again when its record changes** (keyed on the saved record) must call
+  `useHoldLiveUpdates(dirty)`, so somebody else's change never throws away what is being typed.
+- **Rows with state** (a selection, an open menu) need keys from the record, not its position:
+  rows move while someone is looking at them.
+
+## Neon Realtime
+
+It is in public beta, free during the beta, and needs Postgres 18. It is switched on per Neon
+branch, for that stage's own website address only. Turning it on cannot be undone in one
+respect: the project keeps logical replication.
+
+| Stage | Neon project | Allowed origin |
+| --- | --- | --- |
+| staging | `rl-one-db-staging` | `https://rl-one-staging.rlpackaging.workers.dev` |
+| production | `rl-one-db` | `https://rl-one.rlpackaging.workers.dev` |
+
+Each deploy looks up the address and secret in Neon (`.github/scripts/realtime-env.sh`) and gives
+them to the website, so the secret is stored nowhere else. A new address for a site (a custom
+domain) must be added to the branch's allowed origins, or its browsers fall back to asking. After
+rotating the secret, or on a new Neon project, turn Realtime on and deploy again.

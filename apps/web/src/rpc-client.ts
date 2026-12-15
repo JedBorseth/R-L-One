@@ -1,13 +1,16 @@
 import { RlOneRpcs } from "@rl-one/domain";
+import * as Cause from "effect/Cause";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
+import * as Equal from "effect/Equal";
 import * as FetchHttpClient from "effect/http/FetchHttpClient";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
-import type * as AsyncResult from "effect/reactivity/AsyncResult";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Atom from "effect/reactivity/Atom";
 import * as AtomRpc from "effect/reactivity/AtomRpc";
 import { RpcClient, RpcSerialization } from "effect/rpc";
+import { liveChangedAt, pokeLiveQueries, registerLiveQuery } from "@/lib/live-queries";
 import {
   clearCachedSessionUser,
   handleForbidden,
@@ -23,7 +26,8 @@ const DEFAULT_QUERY_TTL = "5 minutes" as const;
 
 /**
  * How long a result counts as fresh: mounting a screen again within this time shows the
- * cached result without asking the server. Other people's changes show up after this.
+ * cached result without asking the server, unless the database has changed since
+ * (`lib/live-queries.ts`).
  */
 const DEFAULT_STALE_MS = 30_000;
 
@@ -143,9 +147,34 @@ const isStale = (result: AsyncResult.AsyncResult<unknown, unknown>, staleMs: num
 };
 
 /**
+ * A refetch nobody asked for failed in a way that says nothing about the record: the server
+ * could not be reached or broke, or the session ended. The screen keeps what it shows. An
+ * error the RPC declares (the record is gone, access was taken away) is shown.
+ */
+const saysNothing = (cause: Cause.Cause<unknown>): boolean => {
+  const error = Cause.findErrorOption(cause);
+  return (
+    Option.isNone(error) ||
+    hasTag(error.value, "RpcClientError") ||
+    hasTag(error.value, "Unauthorized")
+  );
+};
+
+/** How long after such a failure to try again. */
+const LIVE_RETRY_MS = 15_000;
+/** The least time between two live refetches of a query. */
+const MIN_LIVE_GAP_MS = 1_000;
+
+/**
  * Stale-while-revalidate over a retained query atom, like `Atom.swr`, but also stale after
  * any write (see `lastWriteAt`). Mounting shows the cached result at once and refetches in
  * the background when it is stale.
+ *
+ * While mounted it is also live (`lib/live-queries.ts`): when the database changes it is
+ * fetched again without showing as `waiting`, at most every tenth of its stale time (3 seconds;
+ * 30 for setup tables) and never spending more than a fifth of the time fetching, so a slow
+ * report is not run over and over. An answer equal to the one shown keeps the same value, so
+ * nothing that depends on it runs again.
  */
 const revalidating = <A extends Atom.Atom<AsyncResult.AsyncResult<unknown, unknown>>>(
   source: A,
@@ -154,8 +183,57 @@ const revalidating = <A extends Atom.Atom<AsyncResult.AsyncResult<unknown, unkno
   Atom.transform(
     source,
     (get) => {
-      get.subscribe(source, (value) => get.setSelf(value));
       const current = get.once(source);
+      let shown: AsyncResult.AsyncResult<unknown, unknown> = current;
+      let startedAt = fetchedAt(current) ?? 0;
+      let notBefore = 0;
+      /** Set while a live refetch is running; ends the quiet it asked for. */
+      let unquiet: (() => void) | undefined;
+
+      const live = {
+        due: false,
+        readyAt: () =>
+          get.once(source).waiting
+            ? Number.POSITIVE_INFINITY
+            : Math.max(notBefore, startedAt + Math.max(MIN_LIVE_GAP_MS, staleMs / 10)),
+        refresh: () => {
+          startedAt = Date.now();
+          unquiet = quietly(source);
+          get.refresh(source);
+        },
+      };
+
+      get.subscribe(source, (value) => {
+        if (value.waiting) {
+          if (unquiet === undefined) {
+            shown = value;
+            get.setSelf(value);
+          }
+          return;
+        }
+        if (unquiet !== undefined) {
+          unquiet();
+          unquiet = undefined;
+          const now = Date.now();
+          notBefore = now + (now - startedAt) * 4;
+          if (
+            value._tag === "Failure" &&
+            saysNothing(value.cause) &&
+            AsyncResult.isSuccess(shown)
+          ) {
+            live.due = true;
+            notBefore = now + LIVE_RETRY_MS;
+            pokeLiveQueries();
+            return;
+          }
+        }
+        shown = keepingValue(shown, value);
+        get.setSelf(shown);
+        // Changes that arrived while it was being fetched.
+        if (live.due) pokeLiveQueries();
+      });
+
+      const at = fetchedAt(current);
       if (isStale(current, staleMs)) {
         let active = true;
         get.addFinalizer(() => {
@@ -164,11 +242,27 @@ const revalidating = <A extends Atom.Atom<AsyncResult.AsyncResult<unknown, unkno
         setTimeout(() => {
           if (active && isStale(get.once(source), staleMs)) get.refresh(source);
         }, 0);
+      } else if (at !== undefined && at < liveChangedAt()) {
+        live.due = true;
       }
+      get.addFinalizer(registerLiveQuery(live));
+      get.addFinalizer(() => unquiet?.());
       return current;
     },
     { initialValueTarget: source },
   ) as unknown as A;
+
+/** `next`, with the value already shown when they are equal. */
+const keepingValue = (
+  shown: AsyncResult.AsyncResult<unknown, unknown>,
+  next: AsyncResult.AsyncResult<unknown, unknown>,
+) => {
+  if (next._tag !== "Success") return next;
+  const previous = AsyncResult.value(shown);
+  return Option.isSome(previous) && Equal.equals(previous.value, next.value)
+    ? AsyncResult.success(previous.value, { timestamp: next.timestamp, waiting: next.waiting })
+    : next;
+};
 
 /** One wrapper per retained query atom and stale time, so equal queries share an atom. */
 const wrappers = new WeakMap<object, Map<number, unknown>>();
@@ -206,7 +300,8 @@ const RlOneClientBase = AtomRpc.Service<RlOneClient>()("RlOneClient", {
  * atom. By default, queries retain their last value for 5 minutes across route
  * transitions. Mounted again, they show it at once and refetch in the background when
  * it is older than 30 seconds (5 minutes for setup tables) or older than the last write
- * made in this browser. Pass `staleTime` to choose another freshness.
+ * made in this browser. While mounted they also refetch when anybody changes the database.
+ * Pass `staleTime` to choose another freshness.
  */
 export class RlOneClient extends RlOneClientBase {
   static override readonly query: typeof RlOneClientBase.query = (tag, payload, options) => {
@@ -222,7 +317,11 @@ export class RlOneClient extends RlOneClientBase {
           ? REFERENCE_STALE_MS
           : DEFAULT_STALE_MS;
     const wrapper = revalidatingOnce(source, staleMs);
-    if (!queryCalls.has(wrapper)) queryCalls.set(wrapper, { tag, key: callKey(tag, payload) });
+    if (!queryCalls.has(wrapper)) {
+      const call = { tag, key: callKey(tag, payload) };
+      queryCalls.set(wrapper, call);
+      queryCalls.set(source, call);
+    }
     return wrapper as typeof source;
   };
 
@@ -245,6 +344,9 @@ export class RlOneClient extends RlOneClientBase {
 
 /** The write tracking behind the cache, for unit tests. */
 export const writeTrackingForTests = { trackWrites, isStale } as const;
+
+/** The live, revalidating wrapper round a query atom, for unit tests. */
+export const revalidatingForTests = revalidating;
 
 /**
  * Reactivity keys: a query registered under a key refetches when a mutation passes the same
