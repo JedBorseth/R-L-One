@@ -204,7 +204,7 @@ function LaminationForm({
       }
     }
     toast.success(
-      on ? `Spec ${spec.specNo} has an inner sleeve` : `Spec ${spec.specNo} is not laminated`,
+      on ? `Item ${spec.specNo} has an inner sleeve` : `Item ${spec.specNo} is not laminated`,
     );
     onDone();
   };
@@ -221,7 +221,7 @@ function LaminationForm({
       <DialogHeader>
         <DialogTitle>Lamination</DialogTitle>
         <DialogDescription>
-          The inner sleeve is cut to this spec's blank length and cross scores and is as tall as its
+          The inner sleeve is cut to this item's blank length and cross scores and is as tall as its
           depth score, so it lines up with the outer. It has no size of its own to set.
         </DialogDescription>
       </DialogHeader>
@@ -252,7 +252,7 @@ function LaminationForm({
           <fieldset className="grid gap-2">
             <legend className="mb-1 text-sm font-medium">Steps that make the sleeve</legend>
             {spec.route.length === 0 && (
-              <p className="text-muted-foreground text-sm">This spec has no route yet.</p>
+              <p className="text-muted-foreground text-sm">This item has no route yet.</p>
             )}
             {spec.route.map((op) => (
               <div key={op.seq} className="flex items-center gap-2.5">

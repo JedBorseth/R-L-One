@@ -67,7 +67,7 @@ test("prints a job sheet in inches and millimetres and records the print", async
   // Laminated without an inner sleeve on the spec: one page, and it says so.
   await expect(sheet.getByText("Laminated docket")).toBeVisible();
   await expect(sheet.getByRole("img", { name: "Laminate, side on" })).toContainText(
-    "Inner (not on the spec)",
+    "Inner (not on the item)",
   );
   await expect(page.getByRole("article", { name: `Job sheet ${woNo}, inner sleeve` })).toHaveCount(
     0,
@@ -150,7 +150,7 @@ test("a two-piece box draws one piece and makes two for each box", async ({ page
   await expect(sheet.getByText("Sheets received")).toBeVisible();
 });
 
-test("a spec with its glue tab on a length panel is flagged on the docket", async ({
+test("an item with its glue tab on a length panel is flagged on the docket", async ({
   page,
   request,
 }) => {
@@ -160,7 +160,7 @@ test("a spec with its glue tab on a length panel is flagged on the docket", asyn
   });
   await page.goto(`/production/${woNo}/print`);
   const sheet = page.getByRole("article", { name: `Job sheet ${woNo}` });
-  await expect(sheet).toContainText("Check the spec: its glue tab is on a length panel.");
+  await expect(sheet).toContainText("Check the item: its glue tab is on a length panel.");
 });
 
 test("prints several job sheets in one run", async ({ page, request }) => {

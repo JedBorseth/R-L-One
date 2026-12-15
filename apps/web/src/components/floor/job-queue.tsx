@@ -162,7 +162,8 @@ function JobCard({
           <span className="truncate text-xl font-medium">{job.customerName ?? "Stock job"}</span>
         </span>
         <span className="text-muted-foreground block truncate text-base">
-          {job.description || job.partNo}
+          <span className="text-foreground font-mono">{job.partNo}</span>
+          {job.description && <> · {job.description}</>}
           {job.sheetWidth16ths !== null && job.sheetLength16ths !== null && (
             <>
               {" · sheet "}

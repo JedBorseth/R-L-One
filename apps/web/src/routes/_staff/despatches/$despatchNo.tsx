@@ -16,6 +16,7 @@ import { StatusBadge } from "@/components/status-badge";
 import { Button } from "@/components/ui/button";
 import { useAccess } from "@/lib/access";
 import { date, dateTime, money, qty, text } from "@/lib/format";
+import { orderNumber } from "@/lib/order-ref";
 import { despatchAtom } from "@/rpc/despatch";
 
 export const Route = createFileRoute("/_staff/despatches/$despatchNo")({
@@ -23,12 +24,12 @@ export const Route = createFileRoute("/_staff/despatches/$despatchNo")({
 });
 
 const lineColumns: ReadonlyArray<Column<DespatchLine>> = [
+  { header: "Customer PO", cell: (l) => text(l.customerPo) },
   {
     header: "Order / line",
-    cell: (l) => <OrderLink orderNo={l.orderNo}>{`${l.orderNo}/${l.lineNo}`}</OrderLink>,
+    cell: (l) => <OrderLink orderNo={l.orderNo}>{orderNumber(l)}</OrderLink>,
   },
-  { header: "Customer PO", cell: (l) => text(l.customerPo) },
-  { header: "Part", cell: (l) => <PartLink partId={l.partId}>{l.partNo}</PartLink> },
+  { header: "Item", cell: (l) => <PartLink partId={l.partId}>{l.partNo}</PartLink> },
   { header: "Description", cell: (l) => text(l.description), className: "max-w-xs truncate" },
   { header: "Due", cell: (l) => date(l.dueOn) },
   { header: "Quantity", cell: (l) => qty(l.quantity), numeric: true },
@@ -45,8 +46,8 @@ function DespatchNotePage() {
   const no = Number(despatchNo);
   if (!Number.isInteger(no) || no <= 0) {
     return (
-      <Page title="Despatch note">
-        <ErrorMessage message={`"${despatchNo}" is not a despatch note number.`} />
+      <Page title="BOL">
+        <ErrorMessage message={`"${despatchNo}" is not a BOL number.`} />
       </Page>
     );
   }
@@ -68,7 +69,7 @@ function DespatchDetailView({ despatchNo }: { despatchNo: number }) {
         <DetailPageSkeleton
           title={
             <span className="flex flex-wrap items-center gap-2">
-              Despatch note <span className="font-mono">{despatchNo}</span>
+              BOL <span className="font-mono">{despatchNo}</span>
             </span>
           }
         />
@@ -80,7 +81,7 @@ function DespatchDetailView({ despatchNo }: { despatchNo: number }) {
           <Page
             title={
               <span className="flex flex-wrap items-center gap-2">
-                Despatch note <span className="font-mono">{d.despatchNo}</span>
+                BOL <span className="font-mono">{d.despatchNo}</span>
                 <StatusBadge kind="despatch" status={d.status} />
               </span>
             }
@@ -96,7 +97,7 @@ function DespatchDetailView({ despatchNo }: { despatchNo: number }) {
                   {mayCancel && (
                     <Button variant="outline" onClick={() => setCancelling(true)}>
                       <CircleSlashIcon />
-                      Cancel despatch
+                      Cancel BOL
                     </Button>
                   )}
                   <Button asChild>
@@ -105,7 +106,7 @@ function DespatchDetailView({ despatchNo }: { despatchNo: number }) {
                       params={{ despatchNo: String(d.despatchNo) }}
                     >
                       <PrinterIcon />
-                      Print despatch note
+                      Print BOL
                     </Link>
                   </Button>
                 </div>
@@ -122,7 +123,7 @@ function DespatchDetailView({ despatchNo }: { despatchNo: number }) {
             {mayCancel && (
               <CancelDespatchDialog despatch={d} open={cancelling} onOpenChange={setCancelling} />
             )}
-            <Section title="Despatch">
+            <Section title="BOL">
               <DetailList
                 items={[
                   [
@@ -164,7 +165,7 @@ function DespatchDetailView({ despatchNo }: { despatchNo: number }) {
                   ["Lines", d.lineCount],
                   ["Total quantity", qty(d.totalQuantity)],
                   ["Narrative", text(d.narrative)],
-                  ["Despatch note", d.blind ? "Blind (no RL Packaging details)" : "Standard"],
+                  ["BOL", d.blind ? "Blind (no RL Packaging details)" : "Standard"],
                   ["Created", dateTime(d.createdAt)],
                 ]}
               />

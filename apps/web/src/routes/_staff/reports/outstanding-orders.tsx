@@ -57,10 +57,10 @@ function OutstandingOrdersPage() {
   const columns: ReadonlyArray<ReportColumn<OutstandingOrderLine>> = [
     search.sort === "ordered" ? c.ordered : c.due,
     search.sort === "ordered" ? c.due : c.ordered,
+    c.customerPo,
     c.order,
     c.customer,
     c.customerName,
-    c.customerPo,
     c.part,
     c.description,
     c.quantity,

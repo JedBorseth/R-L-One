@@ -179,7 +179,7 @@ layer(testLayer(Layer.mergeAll(SalesOrderHandlers, DespatchHandlers, InvoiceHand
         });
         expect(preview.jobQuantityCanFollow).toBe(false);
         expect(preview.jobDueCanFollow).toBe(true);
-        expect(preview.jobNotes[0]).toContain(`Works order ${woNo} has started (1 booking)`);
+        expect(preview.jobNotes[0]).toContain(`Job ${woNo} has started (1 booking)`);
 
         const refused = yield* client
           .amendOrderLine({ lineId: line.id, quantity: 1500 })

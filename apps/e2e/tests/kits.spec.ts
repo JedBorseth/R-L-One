@@ -110,7 +110,7 @@ async function newKit(request: APIRequestContext) {
   return { code, box, pad, kit: kit.specNo, boardPalletId: board.palletId, crewLead };
 }
 
-test("enters a kit's components on its spec, orders it, and assembles it", async ({
+test("enters a kit's components on its item, orders it, and assembles it", async ({
   page,
   request,
 }) => {
@@ -123,9 +123,9 @@ test("enters a kit's components on its spec, orders it, and assembles it", async
   await expect(panel.getByText("Not a kit")).toBeVisible();
   await panel.getByRole("button", { name: "Add components" }).click();
   const dialog = page.getByRole("dialog");
-  await dialog.getByRole("textbox", { name: "Component 1 spec" }).fill(String(box));
+  await dialog.getByRole("textbox", { name: "Component 1 item" }).fill(String(box));
   await dialog.getByRole("button", { name: "Add component" }).click();
-  await dialog.getByRole("textbox", { name: "Component 2 spec" }).fill(String(pad));
+  await dialog.getByRole("textbox", { name: "Component 2 item" }).fill(String(pad));
   await dialog.getByRole("spinbutton", { name: "Component 2 per kit" }).fill("2");
   await dialog.getByRole("button", { name: "Save components" }).click();
   await expect(dialog).toBeHidden();
@@ -218,7 +218,7 @@ test("buys a kit's bought-in part on a purchase order the buyer confirms", async
   const panel = page.locator("section").filter({ hasText: "Kit components" });
   await panel.getByRole("button", { name: "Add components" }).click();
   const dialog = page.getByRole("dialog");
-  await dialog.getByRole("textbox", { name: "Component 1 spec" }).fill(String(box));
+  await dialog.getByRole("textbox", { name: "Component 1 item" }).fill(String(box));
   await dialog.getByRole("button", { name: "Add bought-in part" }).click();
   await dialog.getByRole("combobox").filter({ hasText: "Choose bought-in part 2" }).click();
   await page

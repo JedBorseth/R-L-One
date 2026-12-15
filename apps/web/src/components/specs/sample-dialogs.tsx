@@ -169,7 +169,7 @@ function NewSampleForm({
     });
     if (Exit.isSuccess(exit)) {
       toast.success(`Sample ${exit.value.sampleNo} requested`, {
-        description: `Spec ${itemNumber(exit.value.specNo, exit.value.versionNo)}`,
+        description: `Item ${itemNumber(exit.value.specNo, exit.value.versionNo)}`,
       });
       onDone();
       return;
@@ -190,8 +190,8 @@ function NewSampleForm({
         <DialogTitle>New sample request</DialogTitle>
         <DialogDescription>
           {spec
-            ? `A sample of spec ${spec.specNo} for the customer to approve or reject.`
-            : "A sample of a spec for the customer to approve or reject."}
+            ? `A sample of item ${spec.specNo} for the customer to approve or reject.`
+            : "A sample of an item for the customer to approve or reject."}
         </DialogDescription>
       </DialogHeader>
 
@@ -210,7 +210,7 @@ function NewSampleForm({
                 const invalid = field.state.meta.isTouched && field.state.meta.errors.length > 0;
                 return (
                   <Field data-invalid={invalid || undefined} className="sm:col-span-2">
-                    <FieldLabel htmlFor="sample-spec">Spec</FieldLabel>
+                    <FieldLabel htmlFor="sample-spec">Item</FieldLabel>
                     <SpecPicker
                       id="sample-spec"
                       value={picked}
@@ -221,7 +221,7 @@ function NewSampleForm({
                         form.setFieldValue("versionNo", String(s.versionNo));
                       }}
                     />
-                    {invalid && <FieldError>Choose a spec</FieldError>}
+                    {invalid && <FieldError>Choose an item</FieldError>}
                   </Field>
                 );
               }}
@@ -233,9 +233,7 @@ function NewSampleForm({
           {(f) => <f.NumberField label="Quantity" min={0} step={1} placeholder="0" />}
         </form.AppField>
         <form.AppField name="requestedBy">
-          {(f) => (
-            <f.TextField label="Requested by" placeholder="Who asked for it" autoComplete="off" />
-          )}
+          {(f) => <f.StaffField label="Requested by" fill="name" placeholder="Who asked for it" />}
         </form.AppField>
         <form.AppField name="requestedOn">
           {(f) => <f.TextField label="Requested on" type="date" />}
@@ -364,7 +362,7 @@ function SpecPicker({
               </span>
             </span>
           ) : (
-            <span className="text-muted-foreground">Choose a spec…</span>
+            <span className="text-muted-foreground">Choose an item…</span>
           )}
           <ChevronsUpDownIcon className="text-muted-foreground size-4 shrink-0" />
         </Button>
@@ -372,13 +370,13 @@ function SpecPicker({
       <PopoverContent className="w-(--radix-popover-trigger-width) min-w-80 p-0" align="start">
         <Command shouldFilter={false}>
           <CommandInput
-            placeholder="Spec no., customer ref or description…"
+            placeholder="Item no., customer ref or description…"
             value={draft}
             onValueChange={setDraft}
           />
           <CommandList>
             <CommandEmpty>
-              {AsyncResult.isSuccess(result) ? "No specs match." : "Searching…"}
+              {AsyncResult.isSuccess(result) ? "No items match." : "Searching…"}
             </CommandEmpty>
             <CommandGroup>
               {rows.map((s) => (
@@ -487,7 +485,7 @@ function SampleReplyFields({
       });
       if (Exit.isSuccess(exit)) {
         toast.success(`Sample ${exit.value.sampleNo} ${exit.value.status}`, {
-          description: `Spec ${itemNumber(exit.value.specNo, exit.value.versionNo)}`,
+          description: `Item ${itemNumber(exit.value.specNo, exit.value.versionNo)}`,
         });
         onDone();
         return;
@@ -508,7 +506,7 @@ function SampleReplyFields({
       <DialogHeader>
         <DialogTitle>Record reply</DialogTitle>
         <DialogDescription>
-          Sample {sample.sampleNo} of spec {itemNumber(sample.specNo, sample.versionNo)}
+          Sample {sample.sampleNo} of item {itemNumber(sample.specNo, sample.versionNo)}
           {sample.quantity > 0 ? ` (${formatInteger(sample.quantity)} off)` : ""}, requested{" "}
           {date(sample.requestedOn)}.
         </DialogDescription>
@@ -545,11 +543,7 @@ function SampleReplyFields({
         </form.Field>
         <form.AppField name="repliedBy">
           {(f) => (
-            <f.TextField
-              label="Approved or rejected by"
-              placeholder="Who replied"
-              autoComplete="off"
-            />
+            <f.StaffField label="Approved or rejected by" fill="name" placeholder="Who replied" />
           )}
         </form.AppField>
         <form.AppField name="repliedOn">
@@ -613,7 +607,7 @@ export function RecordReplyButton({
       size="sm"
       className="h-7"
       onClick={() => onClick(sample)}
-      aria-label={`Record reply to sample ${sample.sampleNo} of spec ${sample.specNo}`}
+      aria-label={`Record reply to sample ${sample.sampleNo} of item ${sample.specNo}`}
     >
       Record reply
     </Button>

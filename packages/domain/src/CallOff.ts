@@ -43,6 +43,8 @@ export class CallOff extends Schema.Class<CallOff>("CallOff")({
 export class CallOffSchedule extends Schema.Class<CallOffSchedule>("CallOffSchedule")({
   salesOrderLineId: RowId,
   orderNo: Schema.Int,
+  /** The line's customer PO, or the order's; empty with neither. */
+  customerPo: Schema.String,
   lineNo: Schema.Int,
   partNo: Schema.String,
   description: Schema.String,

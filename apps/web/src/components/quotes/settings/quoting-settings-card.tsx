@@ -22,8 +22,8 @@ import {
   Segmented,
 } from "@/components/quotes/fields";
 import { LabelledField } from "@/components/quotes/increases/increase-meta";
+import { StaffInput } from "@/components/staff-input";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
 import {
   Select,
   SelectContent,
@@ -362,12 +362,14 @@ function ApproversEditor({
         ))}
       </div>
       <div className="mt-1.5 flex gap-2">
-        <Input
+        <StaffInput
+          fill="email"
+          exclude={value}
           value={text}
           placeholder={`name@${STAFF_EMAIL_DOMAIN}`}
           aria-label="Approver email"
           className="h-9"
-          onChange={(e) => setText(e.target.value)}
+          onChange={setText}
           onKeyDown={(e) => {
             if (e.key === "Enter") {
               e.preventDefault();

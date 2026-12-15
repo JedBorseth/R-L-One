@@ -149,7 +149,7 @@ function DocketPage({
         </div>
         {glueTabOnLength(sheet) && (
           <p className="mt-1 rounded-sm border-2 border-black px-2 py-0.5 text-[12px] font-bold">
-            Check the spec: its glue tab is on a length panel. RL Packaging puts the glue tab on the
+            Check the item: its glue tab is on a length panel. RL Packaging puts the glue tab on the
             smaller width panel.
           </p>
         )}
@@ -327,11 +327,11 @@ function DocketHeader({
           <Fact label="Due" size="lg">
             {formatDate(sheet.dueOn)}
           </Fact>
-          <Fact label="Order" mono>
-            {sheet.orderNo !== null ? `${sheet.orderNo}/${sheet.lineNo}` : "Stock"}
-          </Fact>
-          <Fact label="Spec" mono>
+          <Fact label="Item" mono>
             {specRef || sheet.partNo}
+          </Fact>
+          <Fact label="Our order" mono>
+            {sheet.orderNo !== null ? `${sheet.orderNo}/${sheet.lineNo}` : "Stock"}
           </Fact>
           <Fact label="Customer ref">{sheet.customerRef || "—"}</Fact>
         </div>
@@ -381,7 +381,7 @@ function LaminatedBand({
   const note =
     "The sleeve is drawn mirrored, as it lies on the back of the outer: glue tab over glue tab, scores lined up, so the laminated blank still folds as a box.";
   const board = !inner.board
-    ? "Not on the spec"
+    ? "Not on the item"
     : inner.board.source === "stock"
       ? `Stock sheet ${inner.board.partNo ?? ""}`.trim()
       : "Sheets ordered for the job";
@@ -510,7 +510,7 @@ function ToolingBands({ sheet }: { readonly sheet: JobSheet }) {
       {sheet.dieCut && (
         <Band label="Die cut">
           <BandFact label="Die">
-            {sheet.dieRef || <Missing>Die ref not on the spec</Missing>}
+            {sheet.dieRef || <Missing>Die ref not on the item</Missing>}
           </BandFact>
           <BandFact label="Kept at">
             {sheet.dieLocation ?? <Missing>Location not recorded</Missing>}
@@ -527,13 +527,13 @@ function ToolingBands({ sheet }: { readonly sheet: JobSheet }) {
           } match the CAD before running or the print won't line up.`}
         >
           <BandFact label="Plate">
-            {sheet.printRef || <Missing>Plate ref not on the spec</Missing>}
+            {sheet.printRef || <Missing>Plate ref not on the item</Missing>}
           </BandFact>
           <BandFact label="Kept at">
             {sheet.plateLocation ?? <Missing>Location not recorded</Missing>}
           </BandFact>
           <BandFact label={printMethodText(sheet)}>
-            {sheet.colours.join(", ") || "Colours not on the spec"}
+            {sheet.colours.join(", ") || "Colours not on the item"}
           </BandFact>
         </Band>
       )}
@@ -612,7 +612,7 @@ function BoardBlock({
   readonly issuedQty?: number;
   readonly orders?: JobSheet["boardOrders"];
 }) {
-  if (!board) return <p className="text-muted-foreground">No board on the spec.</p>;
+  if (!board) return <p className="text-muted-foreground">No board on the item.</p>;
   const size = [board.sheetDeckle16ths, board.sheetChop16ths];
   return (
     <div className="space-y-1.5">

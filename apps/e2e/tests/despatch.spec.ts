@@ -40,7 +40,7 @@ test("shows lines ready to ship and the despatch history", async ({ page }) => {
   if (await empty.isVisible()) return;
   const despatchNo = ((await firstDespatch.getByRole("cell").first().textContent()) ?? "").trim();
   await firstDespatch.click();
-  const sheet = page.getByRole("dialog", { name: `Despatch ${despatchNo}` });
+  const sheet = page.getByRole("dialog", { name: `BOL ${despatchNo}` });
   await expect(sheet).toBeVisible();
   await expect(sheet.getByRole("heading", { name: "Lines" })).toBeVisible();
   // The full note (proof of delivery upload and all) is one click away.
@@ -57,7 +57,7 @@ test("asks before creating a despatch, since it also invoices", async ({ page })
 
   await boxes.first().check();
   await page.getByRole("button", { name: "Create despatch…" }).click();
-  const dialog = page.getByRole("dialog", { name: "Create despatch note" });
+  const dialog = page.getByRole("dialog", { name: "Create BOL" });
   await expect(dialog.getByText("This also raises the invoice")).toBeVisible();
   await expect(dialog.getByRole("button", { name: "Despatch and invoice" })).toBeEnabled();
   await dialog.getByRole("button", { name: "Cancel" }).click();

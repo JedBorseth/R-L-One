@@ -94,7 +94,7 @@ export class ContactRepo extends Context.Service<
               new InvalidState({
                 entity: "Contact",
                 key: String(id),
-                message: "The contact is named on a spec",
+                message: "The contact is named on an item",
               }),
           ),
           Effect.catchTag("SqlError", Effect.die),

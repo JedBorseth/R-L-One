@@ -73,7 +73,7 @@ layer(
   ),
 )("price units", (it) => {
   for (const c of cases) {
-    it.effect(`prices a ${c.unit} spec's order line in its unit, worth the same in dollars`, () =>
+    it.effect(`prices a ${c.unit} item's order line in its unit, worth the same in dollars`, () =>
       Effect.gen(function* () {
         const { entry, orders, invoices } = yield* clients;
         const { customerCode, specNo } = yield* specIn(c.unit);
@@ -163,7 +163,7 @@ layer(
     }),
   );
 
-  it.effect("takes a price unit given on the line over the spec's", () =>
+  it.effect("takes a price unit given on the line over the item's", () =>
     Effect.gen(function* () {
       const { orders } = yield* clients;
       const { specNo } = yield* specIn("EAC");

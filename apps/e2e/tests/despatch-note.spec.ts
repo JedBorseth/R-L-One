@@ -4,10 +4,7 @@ import { newJob, printCount, rpc, stubPrint } from "./print-helpers.ts";
 
 test.use({ storageState: STAFF_STATE });
 
-test("prints a despatch note with both addresses, the pallets and signatures", async ({
-  page,
-  request,
-}) => {
+test("prints a BOL with both addresses, the pallets and signatures", async ({ page, request }) => {
   // A made-up ZZ customer's job, booked to stock on two pallets and shipped to a site.
   const { code, woNo } = await newJob(request);
   await rpc(request, "updateCustomer", {
@@ -48,10 +45,10 @@ test("prints a despatch note with both addresses, the pallets and signatures", a
 
   await stubPrint(page);
   await page.goto(`/despatches/${no}`);
-  await page.getByRole("link", { name: "Print despatch note" }).click();
+  await page.getByRole("link", { name: "Print BOL" }).click();
   await expect(page).toHaveURL(new RegExp(`/despatches/${no}/print$`));
 
-  const note = page.getByRole("article", { name: `Despatch note ${no}` });
+  const note = page.getByRole("article", { name: `BOL ${no}` });
   await expect(note.getByRole("img", { name: `Barcode ${no}` })).toBeVisible();
   // Sold to the account address, shipped to the site.
   await expect(note).toContainText("1 ZZ Mill Road");
@@ -92,12 +89,12 @@ test("a cancelled despatch has no note to print", async ({ page, request }) => {
   await rpc(request, "cancelDespatch", { despatchNo, reason: "ZZ test" });
   await page.goto(`/despatches/${despatchNo}`);
   await expect(page.getByRole("heading", { name: new RegExp(`${despatchNo}`) })).toBeVisible();
-  await expect(page.getByRole("link", { name: "Print despatch note" })).toHaveCount(0);
+  await expect(page.getByRole("link", { name: "Print BOL" })).toHaveCount(0);
   await page.goto(`/despatches/${despatchNo}/print`);
   await expect(page.getByText(/is cancelled: nothing was shipped on it/)).toBeVisible();
 });
 
-test("prints a blind despatch note without RL Packaging's details, and keeps it blind", async ({
+test("prints a blind BOL without RL Packaging's details, and keeps it blind", async ({
   page,
   request,
 }) => {
@@ -132,7 +129,7 @@ test("prints a blind despatch note without RL Packaging's details, and keeps it 
 
   await stubPrint(page);
   await page.goto(`/despatches/${no}/print`);
-  const note = page.getByRole("article", { name: `Despatch note ${no}` });
+  const note = page.getByRole("article", { name: `BOL ${no}` });
   await expect(note.getByRole("img", { name: "R&L Packaging" })).toBeVisible();
 
   await page.getByRole("checkbox", { name: "Blind (no RL Packaging)" }).click();
@@ -176,7 +173,7 @@ test("never prints blind to the customer's own address", async ({ page, request 
   });
 
   await page.goto(`/despatches/${no}/print`);
-  await expect(page.getByRole("article", { name: `Despatch note ${no}` })).toBeVisible();
+  await expect(page.getByRole("article", { name: `BOL ${no}` })).toBeVisible();
   // A blind note names only the consignee; this one went to the account address.
   await expect(page.getByRole("checkbox", { name: "Blind (no RL Packaging)" })).toBeDisabled();
 });

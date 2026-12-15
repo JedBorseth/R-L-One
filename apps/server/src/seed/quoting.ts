@@ -507,7 +507,7 @@ export const loadQuotingSeed = Effect.gen(function* () {
         status = "won";
         if (q.convert) {
           const converted = yield* client.convertQuote({ quoteNo: saved.quoteNo });
-          status = `won (spec ${converted.specNo})`;
+          status = `won (item ${converted.specNo})`;
         }
       }
     }

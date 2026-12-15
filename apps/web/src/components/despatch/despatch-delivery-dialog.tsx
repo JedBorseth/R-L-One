@@ -42,7 +42,7 @@ export function DespatchDeliveryDialog({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-lg">
         <DialogHeader>
-          <DialogTitle>Delivery for despatch {despatch.despatchNo}</DialogTitle>
+          <DialogTitle>Delivery for BOL {despatch.despatchNo}</DialogTitle>
           <DialogDescription>
             How these goods reach {despatch.customerName}. The customer's own terms don't change.
           </DialogDescription>

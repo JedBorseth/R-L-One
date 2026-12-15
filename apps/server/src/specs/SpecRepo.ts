@@ -405,7 +405,7 @@ export class SpecRepo extends Context.Service<
         const found = yield* findVersion(ref, true);
         const key = itemNumber(found.specNo, found.versionNo);
         if (found.archived) {
-          return yield* new InvalidState({ entity: "Spec", key, message: "The spec is archived" });
+          return yield* new InvalidState({ entity: "Spec", key, message: "The item is archived" });
         }
         if (found.versionNo !== found.latestVersion) {
           return yield* new InvalidState({
@@ -468,7 +468,7 @@ export class SpecRepo extends Context.Service<
 
       const detail = Effect.fn("SpecRepo.detail")(function* (versionId: number) {
         const found = yield* readDetail(sql`v.id = ${versionId}`);
-        return found ?? (yield* Effect.die(new Error(`spec version ${versionId} is missing`)));
+        return found ?? (yield* Effect.die(new Error(`item version ${versionId} is missing`)));
       });
 
       const get = Effect.fn("SpecRepo.get")(function* (ref: SpecRef) {
@@ -680,7 +680,7 @@ export class SpecRepo extends Context.Service<
         }
         if (inner && !inner.innerSleeve && (inner.material !== null || inner.part !== null)) {
           return yield* new ValidationFailed({
-            message: "Only a laminated spec with an inner sleeve has an inner board",
+            message: "Only a laminated item with an inner sleeve has an inner board",
           });
         }
       });
@@ -874,7 +874,7 @@ export class SpecRepo extends Context.Service<
               return yield* new InvalidState({
                 entity: "Spec",
                 key: specNo,
-                message: "The spec is archived",
+                message: "The item is archived",
               });
             }
             const versionNo = yield* itemNumbers.nextVersion(latest.specNo);
@@ -945,7 +945,7 @@ export class SpecRepo extends Context.Service<
         breaks: ReadonlyArray<SpecQtyBreakInput>,
       ) {
         if (breaks.length > 10) {
-          return yield* new ValidationFailed({ message: "A spec has at most 10 quantity breaks" });
+          return yield* new ValidationFailed({ message: "An item has at most 10 quantity breaks" });
         }
         const rows: Array<Record<string, unknown>> = [];
         for (const [i, b] of breaks.entries()) {
@@ -1026,7 +1026,7 @@ export class SpecRepo extends Context.Service<
               return yield* new InvalidState({
                 entity: "Spec",
                 key: itemNumber(found.specNo, found.versionNo),
-                message: "The spec is archived",
+                message: "The item is archived",
               });
             }
             const existing = yield* sql<{ quantity: number }>`
@@ -1106,7 +1106,7 @@ export class SpecRepo extends Context.Service<
               return yield* new InvalidState({
                 entity: "Spec",
                 key,
-                message: "The spec is archived",
+                message: "The item is archived",
               });
             }
             const from = found.status as SpecStatus;
@@ -1114,12 +1114,12 @@ export class SpecRepo extends Context.Service<
               return yield* new InvalidState({
                 entity: "Spec",
                 key,
-                message: `A ${from} spec cannot become ${input.status}`,
+                message: `A ${from} item cannot become ${input.status}`,
               });
             }
             if (input.lostReasonCode !== undefined && input.status !== "dead") {
               return yield* new ValidationFailed({
-                message: "A lost reason is only given when a spec becomes dead",
+                message: "A lost reason is only given when an item becomes dead",
               });
             }
             yield* references.check("lostReasonCode", "lost_reason", input.lostReasonCode);
@@ -1137,7 +1137,7 @@ export class SpecRepo extends Context.Service<
               `.pipe(Effect.orDie);
               if (!counts || counts.total === 0 || counts.unpriced > 0) {
                 return yield* new ValidationFailed({
-                  message: `Every quantity break needs a price before the spec is ${input.status}`,
+                  message: `Every quantity break needs a price before the item is ${input.status}`,
                 });
               }
             }
@@ -1195,7 +1195,7 @@ export class SpecRepo extends Context.Service<
         const h = holds!;
         const reasons: Array<string> = [];
         if (h.openLines > 0) reasons.push(plural(h.openLines, "open order line"));
-        if (h.openJobs > 0) reasons.push(plural(h.openJobs, "open works order"));
+        if (h.openJobs > 0) reasons.push(plural(h.openJobs, "open job"));
         if (h.openPurchases > 0) reasons.push(plural(h.openPurchases, "open purchase order line"));
         if (h.stock > 0) reasons.push(`${h.stock.toLocaleString("en-CA")} in stock`);
         return listing(reasons);
@@ -1233,12 +1233,12 @@ export class SpecRepo extends Context.Service<
               return yield* new InvalidState({
                 entity: "Spec",
                 key,
-                message: "The spec is archived; restore it before moving it",
+                message: "The item is archived; restore it before moving it",
               });
             }
             if (input.customerCode === found.customerCode) {
               return yield* new ValidationFailed({
-                message: `Spec ${key} already belongs to ${found.customerCode}`,
+                message: `Item ${key} already belongs to ${found.customerCode}`,
               });
             }
             yield* requireCustomer(input.customerCode);
@@ -1247,7 +1247,7 @@ export class SpecRepo extends Context.Service<
               return yield* new InvalidState({
                 entity: "Spec",
                 key,
-                message: `Spec ${key} has ${holds}; finish, cancel or transfer them before moving it`,
+                message: `Item ${key} has ${holds}; finish, cancel or transfer them before moving it`,
               });
             }
             const parts = sql`
@@ -1292,7 +1292,7 @@ export class SpecRepo extends Context.Service<
                 return yield* new InvalidState({
                   entity: "Spec",
                   key: specNo,
-                  message: `Spec ${specNo} has ${holds}; it stays current until they are done`,
+                  message: `Item ${specNo} has ${holds}; it stays current until they are done`,
                 });
               }
             }

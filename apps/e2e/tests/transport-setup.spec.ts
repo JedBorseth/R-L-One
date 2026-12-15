@@ -77,7 +77,11 @@ test("keeps the plant's location from a pasted Google Maps link", async ({ page 
       stopMinutes: 15,
     });
   } finally {
-    await rpc(page.request, "updateTransportSettings", before);
+    // trips.spec.ts may be planning from the plant: never leave it off the map.
+    await rpc(page.request, "updateTransportSettings", {
+      ...before,
+      plantLocation: before.plantLocation ?? { lat: 49.0523, lng: -122.3787 },
+    });
   }
 });
 

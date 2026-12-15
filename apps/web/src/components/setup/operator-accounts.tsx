@@ -6,8 +6,8 @@ import { type FormEvent, useState } from "react";
 import { type Column, DataTable } from "@/components/data-table";
 import { Section } from "@/components/page";
 import { ErrorMessage, QueryView } from "@/components/query-view";
+import { StaffInput } from "@/components/staff-input";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
 import { useAccess } from "@/lib/access";
 import { describeExit } from "@/lib/errors";
 import { operatorAccountKeys, operatorAccountsAtom, setOperatorAccountAtom } from "@/rpc/floor";
@@ -80,13 +80,13 @@ function AccountForm({
   return (
     <form onSubmit={submit} className="grid gap-1">
       <div className="flex items-center gap-2">
-        <Input
-          type="email"
+        <StaffInput
+          fill="email"
           aria-label={`Account of ${operator.description || operator.code}`}
           placeholder="Not linked"
           className="h-8 w-72"
           value={text}
-          onChange={(e) => setText(e.target.value)}
+          onChange={setText}
         />
         <Button
           type="submit"

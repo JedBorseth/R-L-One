@@ -89,8 +89,8 @@ function NewStockJobFields({ onDone }: { readonly onDone: () => void }) {
       <DialogHeader>
         <DialogTitle>New stock job</DialogTitle>
         <DialogDescription>
-          Make a part for stock, with no order. The job takes the spec's route, and its stock goes
-          in at the spec's cost.
+          Make a part for stock, with no order. The job takes the item's route, and its stock goes
+          in at the item's cost.
         </DialogDescription>
       </DialogHeader>
       <FinishedPartSearch selected={part} onPick={setPart} />

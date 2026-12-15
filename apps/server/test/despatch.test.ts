@@ -741,7 +741,7 @@ layer(testLayer(Layer.mergeAll(DespatchHandlers, InvoiceHandlers)))("despatch RP
     }),
   );
 
-  it.effect("prints a despatch note blind when asked, and remembers it", () =>
+  it.effect("prints a BOL blind when asked, and remembers it", () =>
     Effect.gen(function* () {
       const client = yield* RpcTest.makeClient(DespatchRpcs);
       const { customerCode, partId } = yield* customerWithPart();
@@ -1063,7 +1063,7 @@ layer(testLayer(Layer.mergeAll(DespatchHandlers, InvoiceHandlers)))("despatch RP
     }),
   );
 
-  it.effect("shows despatch notes without the invoice total to staff who can't see prices", () =>
+  it.effect("shows BOLs without the invoice total to staff who can't see prices", () =>
     Effect.gen(function* () {
       const client = yield* RpcTest.makeClient(DespatchRpcs);
       const { customerCode, partId } = yield* customerWithPart();

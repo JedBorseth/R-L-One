@@ -91,7 +91,7 @@ function StyleDetail({ id }: { id: number }) {
           </Section>
           <Section
             title="Standard route"
-            description="New specs of this style copy this route."
+            description="New items of this style copy this route."
             actions={
               editingRoute || !canEditRoute ? null : (
                 <Button variant="outline" size="sm" onClick={() => setEditingRoute(true)}>

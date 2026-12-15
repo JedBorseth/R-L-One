@@ -88,7 +88,7 @@ async function slottedQuote(
   return quote;
 }
 
-test("a converted slotted quote's job shows on Board to order, with its board, style and pallet on the spec", async ({
+test("a converted slotted quote's job shows on Board to order, with its board, style and pallet on the item", async ({
   page,
   request,
 }) => {
@@ -104,7 +104,7 @@ test("a converted slotted quote's job shows on Board to order, with its board, s
 
   await openQuote(page, quote);
   await page.getByRole("button", { name: "Convert to order" }).click();
-  const dialog = page.getByRole("dialog", { name: `Convert quote ${quote.reference} to a spec` });
+  const dialog = page.getByRole("dialog", { name: `Convert quote ${quote.reference} to an item` });
 
   // What the quote holds comes across; the board is the grade on file that matches it.
   await expect(dialog.getByRole("combobox", { name: "Board" })).toContainText(`${grade} C`);
@@ -124,12 +124,12 @@ test("a converted slotted quote's job shows on Board to order, with its board, s
   // Raising the order is the default for someone who may enter orders.
   await expect(dialog.getByRole("checkbox", { name: "Also raise a sales order" })).toBeChecked();
   await dialog.getByRole("textbox", { name: "Customer PO / reference" }).fill("ZZ-PO-JOB");
-  await dialog.getByRole("button", { name: "Create spec and order" }).click();
+  await dialog.getByRole("button", { name: "Create item and order" }).click();
   await expect(dialog).toHaveCount(0);
 
-  const banner = page.getByText(/^Converted to spec [A-Z]{2,5}\d+ with order \d+\.$/);
+  const banner = page.getByText(/^Converted to item [A-Z]{2,5}\d+ with order \d+\.$/);
   await expect(banner).toBeVisible();
-  const match = /spec ([A-Z]{2,5}\d+) with order (\d+)/.exec((await banner.textContent()) ?? "");
+  const match = /item ([A-Z]{2,5}\d+) with order (\d+)/.exec((await banner.textContent()) ?? "");
   const specNo = match?.[1] ?? "";
   const orderNo = Number(match?.[2]);
   expect(specNo).not.toBe("");
@@ -164,7 +164,7 @@ test("a converted slotted quote's job shows on Board to order, with its board, s
   await expect(card).toContainText(grade);
 });
 
-test("estimating converts without an order: the spec is marked as waiting for approval", async ({
+test("estimating converts without an order: the item is marked as waiting for approval", async ({
   browser,
   request,
 }) => {
@@ -178,16 +178,16 @@ test("estimating converts without an order: the spec is marked as waiting for ap
     await openQuote(page, quote);
     await page.getByRole("button", { name: "Convert to order" }).click();
     const dialog = page.getByRole("dialog", {
-      name: `Convert quote ${quote.reference} to a spec`,
+      name: `Convert quote ${quote.reference} to an item`,
     });
     await expect(dialog.getByRole("checkbox", { name: "Also raise a sales order" })).toHaveCount(0);
-    await expect(dialog).toContainText("The spec starts pending");
-    await dialog.getByRole("button", { name: "Create spec", exact: true }).click();
+    await expect(dialog).toContainText("The item starts pending");
+    await dialog.getByRole("button", { name: "Create item", exact: true }).click();
     await expect(dialog).toHaveCount(0);
 
-    const banner = page.getByText(/^Converted to spec [A-Z]{2,5}\d+\./);
-    await expect(banner).toContainText("The spec is waiting for approval");
-    await banner.getByRole("link", { name: "spec page" }).click();
+    const banner = page.getByText(/^Converted to item [A-Z]{2,5}\d+\./);
+    await expect(banner).toContainText("The item is waiting for approval");
+    await banner.getByRole("link", { name: "item page" }).click();
     await expect(page).toHaveURL(/\/specs\/[A-Z]{2,5}\d+$/);
     await expect(page.getByText("Pending").first()).toBeVisible();
   } finally {

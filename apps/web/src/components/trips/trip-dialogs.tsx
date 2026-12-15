@@ -259,7 +259,7 @@ export function PlanDialog({
   };
 
   const nameOf = (despatchNo: number) =>
-    stops.find((s) => s.despatchNo === despatchNo)?.customerName ?? `Despatch ${despatchNo}`;
+    stops.find((s) => s.despatchNo === despatchNo)?.customerName ?? `BOL ${despatchNo}`;
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>

@@ -469,8 +469,8 @@ const fuzzType = (id: QuoteTypeId): ReadonlyArray<Issue> => {
       try {
         const spec = engine.toSpec(inputs, first, ctx);
         const badSpec = badValues(spec);
-        if (badSpec.length) note("NaN / undefined in the spec", { bad: badSpec.slice(0, 5) });
-        if (!spec.description.trim()) note("spec without a description", {});
+        if (badSpec.length) note("NaN / undefined in the item", { bad: badSpec.slice(0, 5) });
+        if (!spec.description.trim()) note("item without a description", {});
         for (const step of spec.route) {
           if (!(step.runPerHour > 0)) note("route step speed not positive", { step });
           if (!(step.setupMinutes >= 0)) note("route step set-up not a number", { step });
@@ -488,7 +488,7 @@ const fuzzType = (id: QuoteTypeId): ReadonlyArray<Issue> => {
 
 describe(`randomized quotes (${N} of each type, seeded)`, () => {
   for (const id of Object.keys(QUOTE_ENGINES) as Array<QuoteTypeId>) {
-    it(`${id}: every random quote prices, describes and makes a spec`, () => {
+    it(`${id}: every random quote prices, describes and makes an item`, () => {
       const issues = fuzzType(id);
       const byKind: Record<string, number> = {};
       for (const i of issues) byKind[i.kind] = (byKind[i.kind] ?? 0) + 1;

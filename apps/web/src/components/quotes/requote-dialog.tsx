@@ -30,7 +30,7 @@ import { defaultRequoteReason } from "./requote-reason";
 export const REQUOTE_REASONS: ReadonlyArray<{ value: RequoteReason; label: string }> = [
   { value: "pricing", label: "Pricing missed the mark" },
   { value: "price_increase", label: "Price increase" },
-  { value: "spec_changed", label: "Customer changed the spec or quantities" },
+  { value: "spec_changed", label: "Customer changed the design or quantities" },
   { value: "expired", label: "Quote expired" },
   { value: "other", label: "Other" },
 ];

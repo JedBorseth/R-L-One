@@ -159,7 +159,7 @@ function LocationForm({
       <DialogHeader>
         <DialogTitle>Where is {toolRef} kept?</DialogTitle>
         <DialogDescription>
-          {label} {toolRef}. Every spec using it shows this place, and its job sheets print it.
+          {label} {toolRef}. Every item using it shows this place, and its job sheets print it.
           Leave it empty to clear it.
         </DialogDescription>
       </DialogHeader>

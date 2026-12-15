@@ -713,7 +713,7 @@ export const seedOrderFeatures = Effect.fn("seed.orderFeatures")(function* (ctx:
       contentType: "application/pdf",
       data: proofPdf([
         "Proof of delivery (made-up seed data)",
-        `Despatch note ${note.despatchNo}`,
+        `BOL ${note.despatchNo}`,
         `Delivered ${addDays(note.despatchDate, 1)}`,
         `Received in good order, signed ${random.pick(["J. Park", "M. Dube", "L. Ortiz"])}`,
       ]),
@@ -903,7 +903,7 @@ export const seedLateFeatures = Effect.fn("seed.lateFeatures")(function* (ctx: F
   }
 
   yield* Effect.log(
-    `Features: ${sent.length} quotes rated, ${quoted.length} specs valued, ` +
+    `Features: ${sent.length} quotes rated, ${quoted.length} items valued, ` +
       `stocktake ${stores.id} posted (${sundryLines.length} lines)` +
       (big ? `, one counting for ${big.code}` : "") +
       `, timers on ${timed} machines`,

@@ -158,7 +158,7 @@ layer(testLayer(ProductionHandlers))("job lifecycle", (it) => {
     Effect.gen(function* () {
       const { client, woNo, op, m1, m2, operatorCode } = yield* newJob();
       const open = yield* client.reopenWorksOrder({ woNo }).pipe(Effect.flip);
-      expect(open).toMatchObject({ _tag: "InvalidState", message: "works order is not complete" });
+      expect(open).toMatchObject({ _tag: "InvalidState", message: "job is not complete" });
 
       // The first step finished on its own; completing the job ticked the second.
       yield* client.bookProduction({
@@ -187,7 +187,7 @@ layer(testLayer(ProductionHandlers))("job lifecycle", (it) => {
         .pipe(Effect.flip);
       expect(cancelled).toMatchObject({
         _tag: "InvalidState",
-        message: "works order is cancelled",
+        message: "job is cancelled",
       });
     }),
   );

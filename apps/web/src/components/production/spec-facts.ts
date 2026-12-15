@@ -135,7 +135,7 @@ export const specFacts = (
     });
   }
   if (tooling && sheet.dieCut) {
-    facts.push({ key: "die", label: "Die", value: sheet.dieRef || "Die ref not on the spec" });
+    facts.push({ key: "die", label: "Die", value: sheet.dieRef || "Die ref not on the item" });
   }
   if (numberUp > 1 && !labour) {
     facts.push({
@@ -145,7 +145,7 @@ export const specFacts = (
     });
   }
   if (docket === "laminated" && !hasInner) {
-    facts.push({ key: "inner", label: "Inner", value: "Not on the spec" });
+    facts.push({ key: "inner", label: "Inner", value: "Not on the item" });
   }
   if (sheet.printed && (tooling || labour)) {
     facts.push({

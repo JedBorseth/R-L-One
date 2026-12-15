@@ -216,7 +216,7 @@ test("takes a new job from quote to issued invoice on screen", async ({ page, re
   let specNo = "";
   let orderNo = 0;
   let woNo = 0;
-  await test.step("convert to spec and order", async () => {
+  await test.step("convert to item and order", async () => {
     // The route's machines come from the shared quoting rates: hold them while converting.
     const release = await acquireQuotingSettingsLock(test.info().project.use.baseURL);
     let restore: (() => Promise<unknown>) | undefined;
@@ -224,7 +224,7 @@ test("takes a new job from quote to issued invoice on screen", async ({ page, re
       restore = await routeRates(request, setup.printer, setup.gluer);
       await page.reload();
       await page.getByRole("button", { name: "Convert to order" }).click();
-      const dialog = page.getByRole("dialog", { name: `Convert quote ${reference} to a spec` });
+      const dialog = page.getByRole("dialog", { name: `Convert quote ${reference} to an item` });
       await expect(dialog.getByRole("combobox", { name: "Board" })).toContainText(
         `${setup.grade} C`,
       );
@@ -238,16 +238,16 @@ test("takes a new job from quote to issued invoice on screen", async ({ page, re
       await dialog.getByRole("textbox", { name: "Pallet quantity" }).fill("250");
       await choose(page, dialog, "Price break", /^1,000 @/);
       await dialog.getByRole("textbox", { name: "Customer PO / reference" }).fill(po);
-      await dialog.getByRole("button", { name: "Create spec and order" }).click();
+      await dialog.getByRole("button", { name: "Create item and order" }).click();
       await expect(dialog).toHaveCount(0);
     } finally {
       await restore?.();
       release();
     }
 
-    const banner = page.getByText(/^Converted to spec [A-Z]{2,5}\d+ with order \d+\.$/);
+    const banner = page.getByText(/^Converted to item [A-Z]{2,5}\d+ with order \d+\.$/);
     await expect(banner).toBeVisible();
-    const match = /spec ([A-Z]{2,5}\d+) with order (\d+)/.exec((await banner.textContent()) ?? "");
+    const match = /item ([A-Z]{2,5}\d+) with order (\d+)/.exec((await banner.textContent()) ?? "");
     specNo = match?.[1] ?? "";
     orderNo = Number(match?.[2]);
     await expect(
@@ -383,18 +383,18 @@ test("takes a new job from quote to issued invoice on screen", async ({ page, re
     await expect(box).toBeVisible({ timeout: 30_000 });
     await box.check();
     await page.getByRole("button", { name: "Create despatch…" }).click();
-    const dialog = page.getByRole("dialog", { name: "Create despatch note" });
+    const dialog = page.getByRole("dialog", { name: "Create BOL" });
     await expect(dialog.getByRole("spinbutton", { name: /Quantity to ship/ })).toHaveValue("1000");
     await dialog.getByLabel("Haulier").fill("ZZ Haulage");
     await dialog.getByRole("button", { name: "Despatch and invoice" }).click();
     await expect(dialog).toBeHidden();
-    const created = page.getByText(/^Despatch \d+ created$/);
+    const created = page.getByText(/^BOL \d+ created$/);
     await expect(created).toBeVisible();
     despatchNo = Number(/\d+/.exec((await created.textContent()) ?? "")?.[0]);
 
     await page.goto(`/despatches/${despatchNo}`);
-    await page.getByRole("link", { name: "Print despatch note" }).click();
-    const note = page.getByRole("article", { name: `Despatch note ${despatchNo}` });
+    await page.getByRole("link", { name: "Print BOL" }).click();
+    const note = page.getByRole("article", { name: `BOL ${despatchNo}` });
     await expect(note).toBeVisible({ timeout: 30_000 });
     await expect(note).toContainText("ZZ Chain Dock");
     await expect(note).toContainText(po);

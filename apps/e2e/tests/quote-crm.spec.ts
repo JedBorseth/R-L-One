@@ -68,7 +68,7 @@ test("a sent quote raises a follow-up, carries a win chance and is reported by l
   );
 });
 
-test("a spec's potential value shows on the spec, the spec list and the customer", async ({
+test("an item's potential value shows on the item, the item list and the customer", async ({
   page,
   request,
 }) => {
@@ -87,7 +87,7 @@ test("a spec's potential value shows on the spec, the spec list and the customer
 
   await page.goto(`/customers/${customer.code}`);
   await expect(page.getByText("$48,000.00")).toBeVisible();
-  await page.getByRole("tab", { name: /Specifications/ }).click();
+  await page.getByRole("tab", { name: /Items/ }).click();
   await expect(page.getByRole("row").filter({ hasText: "ZZ potential" })).toContainText(
     "48,000.00",
   );

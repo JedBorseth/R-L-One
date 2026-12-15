@@ -379,7 +379,7 @@ layer(testLayer(IncreaseHandlers))("price increase RPCs", (it) => {
     }),
   );
 
-  it.effect("raises customers' current spec and band prices, and undoes them", () =>
+  it.effect("raises customers' current item and band prices, and undoes them", () =>
     Effect.gen(function* () {
       const rpc = yield* client;
       const sql = yield* SqlClient.SqlClient;
@@ -491,7 +491,7 @@ layer(testLayer(IncreaseHandlers))("price increase RPCs", (it) => {
     }),
   );
 
-  it.effect("checks the impact: sales, revenue increase, specs and board cost", () =>
+  it.effect("checks the impact: sales, revenue increase, items and board cost", () =>
     Effect.gen(function* () {
       const rpc = yield* client;
       const a = yield* fixtures.customer(zz("C"), { name: "ZZ Big" });

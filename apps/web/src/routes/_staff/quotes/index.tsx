@@ -46,7 +46,7 @@ function QuotesPage() {
     <Page>
       <PageHeader
         title="Quotes"
-        description="Price work from the board price books and real labour, get it approved, then turn the winner into a spec."
+        description="Price work from the board price books and real labour, get it approved, then turn the winner into an item."
         actions={<NewQuoteButton />}
       />
       <ClientOnly fallback={<QuoteStatsSkeleton />}>

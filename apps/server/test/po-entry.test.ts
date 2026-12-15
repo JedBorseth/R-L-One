@@ -116,7 +116,7 @@ layer(testLayer(PurchasingHandlers))("sundry and stocked-product PO entry", (it)
     }),
   );
 
-  it.effect("orders only bought-in products, and asks before an older spec version", () =>
+  it.effect("orders only bought-in products, and asks before an older item version", () =>
     Effect.gen(function* () {
       const client = yield* RpcTest.makeClient(PurchasingRpcs);
       const supplierCode = yield* fixtures.supplier();

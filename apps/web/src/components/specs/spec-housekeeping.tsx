@@ -90,8 +90,8 @@ export function SpecHousekeepingActions({ spec }: { readonly spec: SpecDetail })
       reactivityKeys: [specsKey],
     });
     setRestoring(false);
-    if (Exit.isSuccess(exit)) toast.success(`Spec ${spec.specNo} restored`);
-    else toast.error("Couldn't restore the spec", { description: failure(exit) });
+    if (Exit.isSuccess(exit)) toast.success(`Item ${spec.specNo} restored`);
+    else toast.error("Couldn't restore the item", { description: failure(exit) });
   };
 
   return (
@@ -173,7 +173,7 @@ function CopyForm({ spec, onDone }: { readonly spec: SpecDetail; readonly onDone
       setError(failure(exit));
       return;
     }
-    toast.success(`Copied to spec ${exit.value.specNo}`, {
+    toast.success(`Copied to item ${exit.value.specNo}`, {
       description: `${exit.value.customerName} · pending`,
     });
     onDone();
@@ -194,10 +194,10 @@ function CopyForm({ spec, onDone }: { readonly spec: SpecDetail; readonly onDone
       }}
     >
       <DialogHeader>
-        <DialogTitle>Copy spec {itemNumber(spec.specNo, spec.versionNo)}</DialogTitle>
+        <DialogTitle>Copy item {itemNumber(spec.specNo, spec.versionNo)}</DialogTitle>
         <DialogDescription>
-          The copy gets a new spec number and starts pending, with this version's design, route,
-          price breaks and charges. Customer prices, stock and orders stay with this spec.
+          The copy gets a new item number and starts pending, with this version's design, route,
+          price breaks and charges. Customer prices, stock and orders stay with this item.
         </DialogDescription>
       </DialogHeader>
       <div className="grid gap-2">
@@ -224,7 +224,7 @@ function CopyForm({ spec, onDone }: { readonly spec: SpecDetail; readonly onDone
           Cancel
         </Button>
         <Button type="submit" disabled={pending}>
-          {pending ? "Copying…" : "Copy spec"}
+          {pending ? "Copying…" : "Copy item"}
         </Button>
       </DialogFooter>
     </form>
@@ -258,7 +258,7 @@ function MoveForm({ spec, onDone }: { readonly spec: SpecDetail; readonly onDone
       setError(failure(exit));
       return;
     }
-    toast.success(`Spec ${spec.specNo} moved to ${exit.value.customerName}`);
+    toast.success(`Item ${spec.specNo} moved to ${exit.value.customerName}`);
     onDone();
   };
 
@@ -272,11 +272,11 @@ function MoveForm({ spec, onDone }: { readonly spec: SpecDetail; readonly onDone
       }}
     >
       <DialogHeader>
-        <DialogTitle>Move spec {spec.specNo} to another customer</DialogTitle>
+        <DialogTitle>Move item {spec.specNo} to another customer</DialogTitle>
         <DialogDescription>
           Every version moves, keeping its number. Past orders stay with {spec.customerName};{" "}
           {spec.customerName}'s prices for it stop being used, and the delivery address and contact
-          are cleared. A spec with open orders, open jobs or stock can't be moved.
+          are cleared. An item with open orders, open jobs or stock can't be moved.
         </DialogDescription>
       </DialogHeader>
       <div className="grid gap-2">
@@ -299,7 +299,7 @@ function MoveForm({ spec, onDone }: { readonly spec: SpecDetail; readonly onDone
           id="move-spec-reason"
           value={reason}
           onChange={(e) => setReason(e.target.value)}
-          placeholder="Optional; kept in the spec's history"
+          placeholder="Optional; kept in the item's history"
           autoComplete="off"
           maxLength={200}
         />
@@ -310,7 +310,7 @@ function MoveForm({ spec, onDone }: { readonly spec: SpecDetail; readonly onDone
           Cancel
         </Button>
         <Button type="submit" disabled={pending}>
-          {pending ? "Moving…" : "Move spec"}
+          {pending ? "Moving…" : "Move item"}
         </Button>
       </DialogFooter>
     </form>
@@ -334,14 +334,14 @@ function ArchiveForm({ spec, onDone }: { readonly spec: SpecDetail; readonly onD
       setError(failure(exit));
       return;
     }
-    toast.success(`Spec ${spec.specNo} archived`);
+    toast.success(`Item ${spec.specNo} archived`);
     onDone();
   };
 
   return (
     <div className="grid gap-5">
       <DialogHeader>
-        <DialogTitle>Archive spec {spec.specNo}?</DialogTitle>
+        <DialogTitle>Archive item {spec.specNo}?</DialogTitle>
         <DialogDescription>
           It leaves the current list and can't be changed while archived. It stays on file under
           Archived and can be restored at any time.
@@ -353,7 +353,7 @@ function ArchiveForm({ spec, onDone }: { readonly spec: SpecDetail; readonly onD
           Cancel
         </Button>
         <Button type="button" onClick={submit} disabled={pending}>
-          {pending ? "Archiving…" : "Archive spec"}
+          {pending ? "Archiving…" : "Archive item"}
         </Button>
       </DialogFooter>
     </div>
@@ -372,8 +372,8 @@ export function RestoreSpecButton({ specNo }: { readonly specNo: string }) {
       reactivityKeys: [specsKey],
     });
     setPending(false);
-    if (Exit.isSuccess(exit)) toast.success(`Spec ${specNo} restored`);
-    else toast.error("Couldn't restore the spec", { description: failure(exit) });
+    if (Exit.isSuccess(exit)) toast.success(`Item ${specNo} restored`);
+    else toast.error("Couldn't restore the item", { description: failure(exit) });
   };
   if (!canRestore) return null;
   return (
@@ -397,7 +397,7 @@ const eventIcon: Record<SpecEvent["kind"], LucideIcon> = {
 };
 
 function SpecLink({ specNo }: { readonly specNo: string | null }) {
-  if (specNo === null) return <span>another spec</span>;
+  if (specNo === null) return <span>another item</span>;
   return (
     <Link
       to="/specs/$specNo"
@@ -415,13 +415,13 @@ function EventText({ event }: { readonly event: SpecEvent }) {
     case "copied_from":
       return (
         <>
-          Copied from spec <SpecLink specNo={event.otherSpecNo} />
+          Copied from item <SpecLink specNo={event.otherSpecNo} />
         </>
       );
     case "copied_to":
       return (
         <>
-          Copied to spec <SpecLink specNo={event.otherSpecNo} />
+          Copied to item <SpecLink specNo={event.otherSpecNo} />
         </>
       );
     case "moved":
@@ -453,7 +453,7 @@ export function SpecHistory({ specNo }: { readonly specNo: string }) {
           Never copied, moved or archived.
         </p>
       ) : (
-        <ol className="space-y-3" aria-label="Spec history">
+        <ol className="space-y-3" aria-label="Item history">
           {events.map((event) => {
             const Icon = eventIcon[event.kind];
             return (
@@ -496,7 +496,7 @@ export function ArchiveOldSpecsButton() {
     <>
       <Button variant="outline" size="sm" onClick={() => setOpen(true)}>
         <ArchiveIcon />
-        Archive old specs
+        Archive old items
       </Button>
       <Dialog open={open} onOpenChange={setOpen}>
         <DialogContent className="sm:max-w-2xl">
@@ -558,7 +558,7 @@ function ArchiveOldSpecsForm({ onDone }: { readonly onDone: () => void }) {
     }
     const done = exit.value.length;
     const kept = specNos.length - done;
-    toast.success(`Archived ${formatInteger(done)} spec${done === 1 ? "" : "s"}`, {
+    toast.success(`Archived ${formatInteger(done)} item${done === 1 ? "" : "s"}`, {
       ...(kept > 0
         ? { description: `${formatInteger(kept)} changed since the preview and stayed current.` }
         : {}),
@@ -578,10 +578,10 @@ function ArchiveOldSpecsForm({ onDone }: { readonly onDone: () => void }) {
       }}
     >
       <DialogHeader>
-        <DialogTitle>Archive old specs</DialogTitle>
+        <DialogTitle>Archive old items</DialogTitle>
         <DialogDescription>
-          Archives specs created before the date that haven't been ordered since. Specs with open
-          orders, open jobs or stock stay current. Archived specs stay on file under Archived and
+          Archives items created before the date that haven't been ordered since. Items with open
+          orders, open jobs or stock stay current. Archived items stay on file under Archived and
           can be restored one by one.
         </DialogDescription>
       </DialogHeader>
@@ -618,8 +618,8 @@ function ArchiveOldSpecsForm({ onDone }: { readonly onDone: () => void }) {
           <p className="text-sm" aria-live="polite">
             <span className="font-medium">
               {count === 0
-                ? "No specs to archive."
-                : `${formatInteger(count)} spec${count === 1 ? "" : "s"} will be archived.`}
+                ? "No items to archive."
+                : `${formatInteger(count)} item${count === 1 ? "" : "s"} will be archived.`}
             </span>
             {preview.held > 0 && (
               <span className="text-muted-foreground">
@@ -631,10 +631,10 @@ function ArchiveOldSpecsForm({ onDone }: { readonly onDone: () => void }) {
           </p>
           {count > 0 && (
             <div className="max-h-72 overflow-y-auto rounded-md border">
-              <Table aria-label="Specs to archive">
+              <Table aria-label="Items to archive">
                 <TableHeader>
                   <TableRow>
-                    <TableHead>Spec</TableHead>
+                    <TableHead>Item</TableHead>
                     <TableHead>Customer</TableHead>
                     <TableHead>Description</TableHead>
                     <TableHead>Status</TableHead>
@@ -682,7 +682,7 @@ function ArchiveOldSpecsForm({ onDone }: { readonly onDone: () => void }) {
           <Button type="submit" variant="destructive" disabled={pending || count === 0}>
             {pending
               ? "Archiving…"
-              : `Archive ${formatInteger(count)} spec${count === 1 ? "" : "s"}`}
+              : `Archive ${formatInteger(count)} item${count === 1 ? "" : "s"}`}
           </Button>
         ) : (
           <Button type="submit" disabled={pending}>

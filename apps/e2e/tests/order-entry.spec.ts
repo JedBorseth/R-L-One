@@ -66,8 +66,10 @@ const line = (page: Page, n: number) =>
 
 /** Picks a spec in "Add line". */
 async function addLine(page: Page, search: string) {
+  // The customer list hands focus back as it closes, which would close this one if it were open.
+  await expect(page.getByPlaceholder("Search customer name or code…")).toBeHidden();
   await page.getByRole("button", { name: "Add line" }).click();
-  await page.getByPlaceholder("Spec, part number, their reference or description…").fill(search);
+  await page.getByPlaceholder("Item, part number, their reference or description…").fill(search);
   await page.getByRole("option").filter({ hasText: search }).first().click();
 }
 
@@ -366,7 +368,7 @@ test("asks before an amendment takes a line below the minimum order value", asyn
   expect(saved.lines[0]).toMatchObject({ quantity: 600, price: 1.5, belowMinOrderValue: 1000 });
 });
 
-test("prices a per-1,000 spec's line per 1,000, worth the same in dollars", async ({
+test("prices a per-1,000 item's line per 1,000, worth the same in dollars", async ({
   page,
   request,
 }) => {

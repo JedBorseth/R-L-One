@@ -208,7 +208,7 @@ function IssueMaterialForm({
           {(f) => (
             <f.CheckboxField
               label="Substitute board"
-              description="Issue board other than the spec's; the job is costed with what is issued."
+              description="Issue board other than the item's; the job is costed with what is issued."
             />
           )}
         </form.AppField>

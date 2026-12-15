@@ -22,7 +22,7 @@ export function StyleRouteEditor({
     <RouteOpsEditor
       route={style.route}
       onDone={onDone}
-      emptyText="No steps. New specs of this style start with an empty route."
+      emptyText="No steps. New items of this style start with an empty route."
       hint="Steps run in sequence order. Leave setup, speed or operators blank to use the machine's standard. A step a supplier does keeps the machine it would run on in-house; jobs of the style ask for its purchase order."
       onSave={async (route) => {
         const exit = await save({

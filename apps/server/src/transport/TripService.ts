@@ -83,6 +83,13 @@ const TRIP_SELECT = `
 const STOP_SELECT = `
   SELECT d.despatch_no AS "despatchNo", d.despatch_date::text AS "despatchDate",
          d.customer_code AS "customerCode", c.name AS "customerName",
+         (SELECT coalesce(json_agg(po ORDER BY po), '[]'::json) FROM (
+            SELECT DISTINCT coalesce(nullif(sol.customer_po, ''), so.customer_po) AS po
+            FROM despatch_lines dl
+            JOIN sales_order_lines sol ON sol.id = dl.sales_order_line_id
+            JOIN sales_orders so ON so.order_no = sol.order_no
+            WHERE dl.despatch_no = d.despatch_no
+          ) pos WHERE po <> '') AS "customerPos",
          CASE WHEN da.id IS NULL
               THEN json_build_object('name', c.name, 'lines', c.address_lines, 'city', c.city,
                                      'region', c.region, 'postcode', c.postcode,
@@ -122,6 +129,7 @@ const toStop = (row: StopRow): TripStop => ({
   despatchDate: row.despatchDate,
   customerCode: row.customerCode,
   customerName: row.customerName,
+  customerPos: row.customerPos,
   deliverTo: row.deliverTo,
   location: row.location,
   deliveryWindow: row.deliveryWindow,
@@ -336,7 +344,7 @@ export class TripService extends Context.Service<
         const nos = stops.map((s) => s.despatchNo);
         const twice = nos.find((no, i) => nos.indexOf(no) !== i);
         if (twice !== undefined)
-          return yield* new ValidationFailed({ message: `Despatch ${twice} is on the trip twice` });
+          return yield* new ValidationFailed({ message: `BOL ${twice} is on the trip twice` });
         const rows =
           nos.length === 0
             ? []
@@ -348,12 +356,11 @@ export class TripService extends Context.Service<
         for (const no of nos) {
           const row = byNo.get(no);
           if (!row) return yield* new NotFound({ entity: "Despatch", key: String(no) });
-          if (row.status !== "confirmed")
-            return yield* tripState(tripNo, `Despatch ${no} is cancelled`);
+          if (row.status !== "confirmed") return yield* tripState(tripNo, `BOL ${no} is cancelled`);
           if (row.deliveryMethod !== "own_truck")
-            return yield* tripState(tripNo, `Despatch ${no} doesn't go on our truck`);
+            return yield* tripState(tripNo, `BOL ${no} doesn't go on our truck`);
           if (row.tripNo !== null && row.tripNo !== tripNo)
-            return yield* tripState(tripNo, `Despatch ${no} is on ${tripLabel(row.tripNo)}`);
+            return yield* tripState(tripNo, `BOL ${no} is on ${tripLabel(row.tripNo)}`);
         }
         yield* sql`DELETE FROM trip_stops WHERE trip_no = ${tripNo}`.pipe(Effect.orDie);
         let seq = 0;
@@ -529,7 +536,7 @@ export class TripService extends Context.Service<
         if (rows.length === 0)
           return yield* new NotFound({
             entity: "Trip stop",
-            key: `${tripLabel(tripNo)} despatch ${despatchNo}`,
+            key: `${tripLabel(tripNo)} BOL ${despatchNo}`,
           });
         return yield* get(tripNo).pipe(Effect.orDie);
       });
