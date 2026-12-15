@@ -5,7 +5,7 @@ import * as Exit from "effect/Exit";
 import { PlusIcon, Trash2Icon } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
-import { useAppForm } from "@/components/form";
+import { useAppForm, useFormDirty } from "@/components/form";
 import { Page, Section } from "@/components/page";
 import { QueryView } from "@/components/query-view";
 import { Button } from "@/components/ui/button";
@@ -13,6 +13,7 @@ import { Input } from "@/components/ui/input";
 import { useAccess } from "@/lib/access";
 import { describeExit } from "@/lib/errors";
 import { dateTime } from "@/lib/format";
+import { useHoldLiveUpdates } from "@/lib/live-updates";
 import { companyKey, companySettingsAtom, updateCompanySettingsMutation } from "@/rpc/invoices";
 
 /**
@@ -114,6 +115,7 @@ function CompanyForm({ settings }: { readonly settings: CompanySettings }) {
       else setError(describeExit(exit) ?? "The company details couldn't be saved.");
     },
   });
+  useHoldLiveUpdates(useFormDirty(form));
 
   return (
     <form

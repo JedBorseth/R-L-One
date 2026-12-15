@@ -322,7 +322,21 @@ export const navSections: ReadonlyArray<NavSection> = [
         to: "/stock/locations",
         requires: "stock.view",
         icon: MapPinnedIcon,
-        keywords: ["stock by location", "bins", "located stock"],
+        keywords: ["stock by location", "bins"],
+      },
+      {
+        title: "Located stock",
+        to: "/stock/located",
+        requires: "stock.view",
+        icon: MapPinnedIcon,
+        keywords: ["bins", "warehouse", "stock by bin"],
+      },
+      {
+        title: "Customer location stock",
+        to: "/stock/customer-locations",
+        requires: "stock.view",
+        icon: MapPinnedIcon,
+        keywords: ["customer site", "consignment", "transfer customer stock", "sales area"],
       },
       {
         title: "Stock audit",

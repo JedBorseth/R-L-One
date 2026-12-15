@@ -22,6 +22,7 @@ import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 import { OrderPricing } from "../sales/OrderPricing.ts";
+import { atCustomerLocation } from "../shared/customerLocations.ts";
 import { References } from "../shared/References.ts";
 import { Sequences } from "../shared/Sequences.ts";
 import { StockLedger } from "../shared/StockLedger.ts";
@@ -226,6 +227,7 @@ export class InvoiceService extends Context.Service<
           const free = yield* sql`
             SELECT id, quantity::float8 AS quantity FROM pallets
             WHERE part_id = ${line.partId} AND works_order_no IS NULL AND quantity > 0
+              AND NOT ${atCustomerLocation(sql, "pallets")}
             ORDER BY created_at, id
             FOR UPDATE
           `.pipe(Effect.flatMap(decodeFreePallets), Effect.orDie);

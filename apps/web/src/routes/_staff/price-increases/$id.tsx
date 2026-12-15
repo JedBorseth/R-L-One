@@ -40,6 +40,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { useAccess } from "@/lib/access";
 import { describeExit } from "@/lib/errors";
 import { dateTime, formatDate } from "@/lib/format";
+import { useHoldLiveUpdates } from "@/lib/live-updates";
 import { queryIf } from "@/rpc/allowed";
 import {
   priceBooksForIncreasesAtom,
@@ -270,6 +271,7 @@ function CustomerIncrease({ increase }: { readonly increase: PriceIncrease }) {
 
   const applied = increase.status === "applied";
   const dirty = JSON.stringify(draft) !== JSON.stringify(draftOf(increase));
+  useHoldLiveUpdates(dirty);
   const missing = draft.customers.filter((c) => needsReason(c, draft.defaultPct)).length;
   const canSave = dirty && missing === 0 && draft.name.trim() !== "" && draft.effectiveDate !== "";
 

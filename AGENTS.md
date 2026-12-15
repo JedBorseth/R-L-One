@@ -81,6 +81,8 @@ sessions are using the server.
 Add a new SQL file to `apps/server/migrations` named `<yyyymmddhhmmss>_<name>.sql`. Never edit
 or delete an applied migration; history is forward-only and a deploy fails on a rewritten
 file. Test against the local database before you ship.
+A migration that creates a table ends with `SELECT track_live_changes();`, so screens update
+when the table changes ([docs/live-updates.md](docs/live-updates.md)).
 CI fails a pull request whose new migration does not sort after every migration on `main`, or
 that changes one already there (`.github/scripts/check-migrations.sh` runs the same check
 locally).
