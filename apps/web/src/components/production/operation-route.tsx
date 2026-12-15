@@ -43,8 +43,8 @@ import {
   productionKey,
 } from "@/rpc/production";
 import { isBookable } from "./book-production-dialog";
-import { jobFitOf, machineCheck, misfitSentence } from "./machine-fit";
 import { BoardRequirement } from "./issue-material-dialog";
+import { jobFitOf, machineCheck, misfitSentence } from "./machine-fit";
 import { isOperationEditable, isRouteEditable } from "./route-editor";
 import { Meter } from "./status";
 
