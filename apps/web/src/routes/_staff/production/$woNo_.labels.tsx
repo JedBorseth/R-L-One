@@ -13,7 +13,7 @@ import {
  * Packaging's name for goods shipped anonymously; `address` prints RL Packaging's (`company`)
  * or the customer's (`customer`) address; `ahead=1` prints labels before production from a
  * number of labels and a pallet quantity; `pallets` picks the pallets to label (a booking's);
- * `blankAddress=1` leaves lines to write the delivery address in; `supplier` is the purchase
+ * `blankAddress=1` leaves a line to write the delivery address in; `supplier` is the purchase
  * order of a supplier label.
  */
 interface PalletLabelsSearch {

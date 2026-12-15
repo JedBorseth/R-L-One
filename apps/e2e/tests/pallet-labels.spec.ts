@@ -138,11 +138,11 @@ test("prints supplier labels, and labels with a blank address to write in", asyn
   // The customer PO and the quantity stay; nothing is pushed off the bottom of the label.
   await expect(label).toContainText(`PO-${code}`);
   await expect(label).toContainText("250");
-  const fits = await label.evaluate((el) => {
-    const bottom = el.getBoundingClientRect().bottom + 0.5;
-    return [...el.querySelectorAll("*")].every((c) => c.getBoundingClientRect().bottom <= bottom);
+  const overflow = await label.evaluate((el) => {
+    const bottom = el.getBoundingClientRect().bottom;
+    return Math.max(...[...el.querySelectorAll("*")].map((c) => c.getBoundingClientRect().bottom)) - bottom;
   });
-  expect(fits).toBe(true);
+  expect(overflow).toBeLessThanOrEqual(0.5);
 
   // Both options survive a reload, so the run can be reprinted from its link.
   await page.reload();

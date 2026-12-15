@@ -51,7 +51,7 @@ import { jobSheetQuery } from "@/rpc/production";
  * can be printed ahead of production too, from a number of labels and a pallet quantity, with
  * the last label carrying what is left of the job (OrderlineBOX's `nolabels`, `palletqty`).
  *
- * Two more of OrderlineBOX's options: a blank address (`blankadd`) leaves ruled lines under the
+ * Two more of OrderlineBOX's options: a blank address (`blankadd`) leaves a ruled line under the
  * customer's name to write the delivery address in by hand, and a supplier label
  * (`supplierlabel`) is for a supplier making or shipping the job's goods (a step done outside,
  * or the whole item bought in) to put on its pallets: it names the supplier and RL Packaging's
@@ -107,7 +107,7 @@ export function PalletLabel({
   readonly address?: LabelAddress | null;
   /** RL Packaging's address, for `address` "company". */
   readonly companyAddress?: AddressLike | null;
-  /** Leave ruled lines to write the delivery address in, instead of printing one. */
+  /** Leave a ruled line to write the delivery address in, instead of printing one. */
   readonly blankAddress?: boolean;
   /** A supplier label: the supplier's purchase order the goods are made or bought on. */
   readonly supplier?: JobSheetSupplierOrder | null;
@@ -163,10 +163,12 @@ export function PalletLabel({
             {sheet.customerName ?? "Stock"}
           </div>
           {blankAddress ? (
-            <div aria-label="Delivery address to write in" className="mt-0.5">
-              <div className="text-[10px] font-semibold uppercase">Deliver to</div>
-              <div className="border-foreground h-[0.26in] border-b" />
-              <div className="border-foreground h-[0.26in] border-b" />
+            // One ruled line in the place of the "Deliver to" line, so the label keeps its room.
+            <div
+              aria-label="Delivery address to write in"
+              className="border-foreground flex h-[0.22in] items-end border-b"
+            >
+              <span className="text-[10px] font-semibold uppercase">Deliver to</span>
             </div>
           ) : address === "customer" && customerAddress ? (
             <div className="line-clamp-2 text-sm font-semibold">
@@ -190,7 +192,8 @@ export function PalletLabel({
           </div>
         </section>
 
-        <section className="grid grid-cols-3 gap-x-2">
+        {/* A supplier label fits its PO and supplier in by taking a fourth column. */}
+        <section className={`grid gap-x-2 ${supplier ? "grid-cols-4" : "grid-cols-3"}`}>
           {!blind && <Field label="Job" value={String(sheet.woNo)} mono />}
           {!blind && <Field label="Item" value={pallet.partNo} mono />}
           {!blind && (
@@ -338,7 +341,7 @@ export interface LabelOptions {
   /** Print ahead of production, from a number of labels and a pallet quantity. */
   readonly ahead: boolean;
   readonly address: LabelAddress | null;
-  /** Ruled lines for the delivery address, written in by hand (OrderlineBOX's `blankadd`). */
+  /** A ruled line for the delivery address, written in by hand (OrderlineBOX's `blankadd`). */
   readonly blankAddress: boolean;
   /** A supplier label for this purchase order (OrderlineBOX's `supplierlabel`); null for none. */
   readonly supplierPo: number | null;
@@ -505,7 +508,7 @@ export function PalletLabelsPrint({
                 onCheckedChange={(v) =>
                   set({
                     blankAddress: v === true,
-                    // The lines take the place of the customer's printed address.
+                    // The line takes the place of the customer's printed address.
                     ...(v === true && options.address === "customer" ? { address: null } : {}),
                   })
                 }
