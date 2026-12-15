@@ -104,17 +104,20 @@ layer(testLayer(ProductionHandlers))("production list, stock jobs and stock rece
       const [listed] = yield* client.listWorksOrders({ search: customerCode });
       expect(listed).toMatchObject({ madeQty: 600, bookedToStockQty: 0 });
       const counted = yield* client.worksOrderCounts({ asOf: day("2034-04-28") });
-      expect(counted.toBookToStock).toBe(before.toBookToStock + 1);
+      // Other test files add jobs to the same database in parallel, so the count can only be
+      // checked to have gone up; the filtered list above is the exact check.
+      expect(counted.toBookToStock).toBeGreaterThanOrEqual(before.toBookToStock + 1);
       expect(counted.dueThisWeek).toBe(before.dueThisWeek);
 
       yield* client.bookToStock({ woNo: job.woNo, quantity: 600 });
       expect(yield* toBook()).toEqual([]);
 
       // Completed with nothing more made: nothing waits. Completed with nothing in stock: it does.
-      yield* client.completeWorksOrder({ woNo: job.woNo });
+      yield* client.completeWorksOrder({ woNo: job.woNo, reason: "ZZ test" });
       expect(yield* toBook()).toEqual([]);
       const empty = yield* stockJob(500);
-      yield* empty.client.completeWorksOrder({ woNo: empty.job.woNo });
+      // Nothing was booked on it, so completing asks for a reason.
+      yield* empty.client.completeWorksOrder({ woNo: empty.job.woNo, reason: "ZZ test" });
       const waiting = yield* empty.client.listWorksOrders({
         search: empty.customerCode,
         toBookToStock: true,
