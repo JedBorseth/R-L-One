@@ -100,3 +100,11 @@ export const supplierPartPricesAtom = (supplierCode: string) =>
 
 export const upsertSupplierPartPriceAtom = RlOneClient.mutation("upsertSupplierPartPrice");
 export const deleteSupplierPartPriceAtom = RlOneClient.mutation("deleteSupplierPartPrice");
+
+/** Order book entries: the supplier's acknowledgement and the expected value of a line. */
+export const setPurchaseOrderLineAcknowledgedAtom = RlOneClient.mutation(
+  "setPurchaseOrderLineAcknowledged",
+);
+export const setPurchaseOrderLineExpectedValueAtom = RlOneClient.mutation(
+  "setPurchaseOrderLineExpectedValue",
+);

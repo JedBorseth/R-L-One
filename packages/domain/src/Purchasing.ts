@@ -16,7 +16,7 @@ import {
   UnknownReference,
   ValidationFailed,
 } from "./Common.ts";
-import { purchaseOrderTypes } from "./literals.ts";
+import { purchaseOrderCategories, purchaseOrderTypes } from "./literals.ts";
 
 /**
  * Purchasing: purchase orders of four types (sundry, board, stocked product, back-to-back),
@@ -30,12 +30,7 @@ export const HOME_CURRENCY = "CAD";
 export const PurchaseOrderType = Schema.Literals(purchaseOrderTypes);
 export type PurchaseOrderType = typeof PurchaseOrderType.Type;
 
-export const PurchaseOrderCategory = Schema.Literals([
-  "raw_material",
-  "out_work",
-  "bought_in",
-  "sundries",
-]);
+export const PurchaseOrderCategory = Schema.Literals(purchaseOrderCategories);
 export type PurchaseOrderCategory = typeof PurchaseOrderCategory.Type;
 
 /** `complete` once every line is complete or cancelled; `cancelled` when all are cancelled. */
@@ -232,7 +227,29 @@ export class PurchaseOrderBookLine extends Schema.Class<PurchaseOrderBookLine>(
   /** The supplier's buyer (a `buyer` reference code), if it has one. */
   buyerCode: Schema.NullOr(Schema.String),
   orderDate: IsoDate,
+  /** When the supplier acknowledged the line (OrderlineBOX `OrderAckn`), and who recorded it. */
+  acknowledgedAt: Schema.NullOr(Schema.Date),
+  acknowledgedBy: Schema.NullOr(Schema.String),
+  /**
+   * The value the buyer expects to be invoiced (OrderlineBOX `Value`); `null` when none was
+   * entered, which means the line's own value, or for staff without `costs.view`.
+   */
+  expectedValue: Schema.NullOr(Schema.Number),
+  /** The value of what has been received, at the line's price; `null` without `costs.view`. */
+  receivedValue: Schema.NullOr(Schema.Number),
+  /**
+   * The customer and spec the line is bought for: through its sales order line or job, the
+   * PO's sales order, or the finished part it buys. `null` when it is for no customer.
+   */
+  customerCode: Schema.NullOr(Schema.String),
+  customerName: Schema.NullOr(Schema.String),
+  specNo: Schema.NullOr(Schema.Int),
+  specVersionNo: Schema.NullOr(Schema.Int),
 }) {}
+
+/** How order-book lines sort: by due date (no due date last) or by the PO's order date. */
+export const PurchaseOrderLineSort = Schema.Literals(["due", "ordered"]);
+export type PurchaseOrderLineSort = typeof PurchaseOrderLineSort.Type;
 
 const purchaseOrderHeaderFields = {
   poNo: PositiveInt,
@@ -650,9 +667,28 @@ export class PurchasingRpcs extends RpcGroup.make(
       dueTo: Schema.optionalKey(IsoDate),
       orderedFrom: Schema.optionalKey(IsoDate),
       orderedTo: Schema.optionalKey(IsoDate),
+      /** Only open and part-received lines the supplier has not acknowledged. */
+      unacknowledgedOnly: Schema.optionalKey(Schema.Boolean),
+      /** Default `due`. */
+      sortBy: Schema.optionalKey(PurchaseOrderLineSort),
       ...Paging,
     },
     success: Schema.Array(PurchaseOrderBookLine),
+  }),
+  /** Record or clear the supplier's acknowledgement of a line (order book, `OrderAckn`). */
+  Rpc.make("setPurchaseOrderLineAcknowledged", {
+    payload: { id: RowId, acknowledged: Schema.Boolean },
+    success: PurchaseOrderBookLine,
+    error: NotFound,
+  }),
+  /**
+   * The value the buyer expects to be invoiced for a line (order book, `Value`); `null` clears
+   * it. A cost: the handler also needs `costs.view`.
+   */
+  Rpc.make("setPurchaseOrderLineExpectedValue", {
+    payload: { id: RowId, expectedValue: Schema.NullOr(NonNegative) },
+    success: PurchaseOrderBookLine,
+    error: NotFound,
   }),
   Rpc.make("getPurchaseOrder", {
     payload: { poNo: PositiveInt },

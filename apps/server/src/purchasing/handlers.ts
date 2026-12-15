@@ -1,4 +1,4 @@
-import { PurchasingRpcs } from "@rl-one/domain";
+import { CurrentUser, Forbidden, PurchasingRpcs } from "@rl-one/domain";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import { QuoteEngines } from "../quoting/QuoteEngines.ts";
@@ -44,6 +44,15 @@ export const PurchasingHandlers = PurchasingRpcs.toLayer(
         repo.listPurchaseOrders(input).pipe(withCosts(eachOf(blankSummary))),
       listPurchaseOrderLines: (input) =>
         repo.listPurchaseOrderLines(input).pipe(withCosts(eachOf(blankBookLine))),
+      setPurchaseOrderLineAcknowledged: (input) =>
+        repo.setLineAcknowledged(input).pipe(withCosts(blankBookLine)),
+      // An expected value is a cost: only staff who can see costs may enter one.
+      setPurchaseOrderLineExpectedValue: (input) =>
+        Effect.gen(function* () {
+          const user = yield* CurrentUser;
+          if (!user.can("costs.view")) return yield* new Forbidden({ permission: "costs.view" });
+          return yield* repo.setLineExpectedValue(input);
+        }),
       getPurchaseOrder: ({ poNo }) => repo.getPurchaseOrder(poNo).pipe(withCosts(blankOrder)),
       createPurchaseOrder: (input) => repo.createPurchaseOrder(input).pipe(withCosts(blankOrder)),
       updatePurchaseOrder: (input) => repo.updatePurchaseOrder(input).pipe(withCosts(blankOrder)),

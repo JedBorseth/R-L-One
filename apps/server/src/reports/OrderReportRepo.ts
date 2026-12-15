@@ -1,0 +1,156 @@
+import {
+  ORDER_REPORT_LIMIT,
+  OutstandingOrderLine,
+  type OutstandingOrdersInput,
+  PURCHASE_ORDER_REPORT_MAX_DAYS,
+  type PurchaseOrderBookLine,
+  type PurchaseOrderReportInput,
+  ValidationFailed,
+} from "@rl-one/domain";
+import * as Context from "effect/Context";
+import * as Effect from "effect/Effect";
+import * as Layer from "effect/Layer";
+import * as Schema from "effect/Schema";
+import * as SqlClient from "effect/sql/SqlClient";
+import { daysBetween } from "../production/Calendar.ts";
+import { PurchasingRepo } from "../purchasing/PurchasingRepo.ts";
+
+const decodeOutstanding = Schema.decodeUnknownEffect(Schema.Array(OutstandingOrderLine));
+
+const fail = (message: string) => Effect.fail(new ValidationFailed({ message }));
+
+/** A range whose end is before its start. */
+const backwards = (from: string | undefined, to: string | undefined) =>
+  from !== undefined && to !== undefined && from > to;
+
+/**
+ * The order book reports (`OrderReportRpcs`): outstanding sales order lines, and purchase
+ * order lines over a date range. Both return every matching row up to `ORDER_REPORT_LIMIT`.
+ */
+export class OrderReportRepo extends Context.Service<
+  OrderReportRepo,
+  {
+    readonly outstandingOrders: (
+      input: OutstandingOrdersInput,
+    ) => Effect.Effect<ReadonlyArray<OutstandingOrderLine>, ValidationFailed>;
+    readonly purchaseOrders: (
+      input: PurchaseOrderReportInput,
+    ) => Effect.Effect<ReadonlyArray<PurchaseOrderBookLine>, ValidationFailed>;
+  }
+>()("rl-one/reports/OrderReportRepo") {
+  static readonly layer = Layer.effect(
+    OrderReportRepo,
+    Effect.gen(function* () {
+      const sql = yield* SqlClient.SqlClient;
+      const purchasing = yield* PurchasingRepo;
+
+      const outstandingOrders = Effect.fn("OrderReportRepo.outstandingOrders")(function* (
+        input: OutstandingOrdersInput,
+      ) {
+        if (backwards(input.dueFrom, input.dueTo))
+          return yield* fail("`dueTo` is before `dueFrom`");
+        if (backwards(input.orderedFrom, input.orderedTo)) {
+          return yield* fail("`orderedTo` is before `orderedFrom`");
+        }
+        if (backwards(input.customerFrom, input.customerTo)) {
+          return yield* fail("`customerTo` comes before `customerFrom`");
+        }
+        const where = [
+          sql`l.status = 'open'`,
+          sql`l.quantity > l.despatched_qty`,
+          ...(input.partDespatchedOnly ? [sql`l.despatched_qty > 0`] : []),
+          ...(input.dueFrom ? [sql`l.due_on >= ${input.dueFrom}::date`] : []),
+          ...(input.dueTo ? [sql`l.due_on <= ${input.dueTo}::date`] : []),
+          ...(input.orderedFrom ? [sql`so.order_date >= ${input.orderedFrom}::date`] : []),
+          ...(input.orderedTo ? [sql`so.order_date <= ${input.orderedTo}::date`] : []),
+          ...(input.customerFrom ? [sql`so.customer_code >= ${input.customerFrom}`] : []),
+          ...(input.customerTo ? [sql`so.customer_code <= ${input.customerTo}`] : []),
+        ];
+        const order =
+          input.sortBy === "ordered"
+            ? sql`so.order_date, so.customer_code, l.order_no, l.line_no`
+            : sql`l.due_on, so.customer_code, l.order_no, l.line_no`;
+        const routing = input.includeRouting
+          ? sql`coalesce((
+              SELECT json_agg(json_build_object(
+                       'seq', o.seq, 'machineCode', o.machine_code,
+                       'operationCode', o.operation_code, 'plannedOn', o.planned_on::text,
+                       'bookedQty', o.booked_qty::float8,
+                       'complete', o.completed_at IS NOT NULL) ORDER BY o.seq)
+              FROM job_operations o WHERE o.wo_no = w.wo_no), '[]'::json)`
+          : sql`'[]'::json`;
+        // Free stock is the part's open pallets not held for a job or kit, as the stock
+        // lists count it (stock/figures.ts).
+        return yield* sql`
+          SELECT l.id AS "lineId", l.order_no AS "orderNo", l.line_no AS "lineNo",
+                 so.order_date::text AS "orderDate", l.due_on::text AS "dueOn",
+                 so.customer_code AS "customerCode", c.name AS "customerName",
+                 coalesce(nullif(l.customer_po, ''), so.customer_po) AS "customerPo",
+                 l.order_type AS "orderType", l.part_id AS "partId", p.part_no AS "partNo",
+                 s.spec_no AS "specNo", v.version_no AS "versionNo", l.description,
+                 l.quantity::float8 AS quantity, l.despatched_qty::float8 AS "despatchedQty",
+                 (l.quantity - l.despatched_qty)::float8 AS "outstandingQty",
+                 l.price::float8 AS price, l.price_unit_code AS "priceUnitCode",
+                 round(priced_value(l.quantity, l.price, l.price_unit_code)
+                       * (l.quantity - l.despatched_qty) / l.quantity, 2)::float8
+                   AS "outstandingValue",
+                 coalesce(fs.free, 0)::float8 AS "freeStock",
+                 w.wo_no AS "worksOrderNo", w.status AS "worksOrderStatus",
+                 ${routing} AS routing
+          FROM sales_order_lines l
+          JOIN sales_orders so ON so.order_no = l.order_no
+          JOIN customers c ON c.code = so.customer_code
+          JOIN parts p ON p.id = l.part_id
+          LEFT JOIN spec_versions v ON v.id = p.spec_version_id
+          LEFT JOIN specs s ON s.id = v.spec_id
+          LEFT JOIN works_orders w ON w.sales_order_line_id = l.id
+          LEFT JOIN LATERAL (
+            SELECT sum(pl.quantity) FILTER (WHERE pl.works_order_no IS NULL) AS free
+            FROM pallets pl WHERE pl.part_id = l.part_id AND pl.quantity > 0
+          ) fs ON true
+          WHERE ${sql.and(where)}
+          ORDER BY ${order}
+          LIMIT ${ORDER_REPORT_LIMIT}
+        `.pipe(Effect.flatMap(decodeOutstanding), Effect.orDie);
+      });
+
+      const purchaseOrders = Effect.fn("OrderReportRepo.purchaseOrders")(function* (
+        input: PurchaseOrderReportInput,
+      ) {
+        if (backwards(input.from, input.to)) return yield* fail("`to` is before `from`");
+        if (!input.outstandingOnly) {
+          if (input.from === undefined || input.to === undefined) {
+            return yield* fail("a report of every line needs a date range");
+          }
+          if (daysBetween(input.from, input.to) >= PURCHASE_ORDER_REPORT_MAX_DAYS) {
+            return yield* fail(
+              `a purchase order report covers at most ${PURCHASE_ORDER_REPORT_MAX_DAYS} days`,
+            );
+          }
+        }
+        const range =
+          input.dateBasis === "ordered"
+            ? {
+                ...(input.from ? { orderedFrom: input.from } : {}),
+                ...(input.to ? { orderedTo: input.to } : {}),
+              }
+            : {
+                ...(input.from ? { dueFrom: input.from } : {}),
+                ...(input.to ? { dueTo: input.to } : {}),
+              };
+        return yield* purchasing.listPurchaseOrderLines({
+          ...range,
+          ...(input.supplierCode ? { supplierCode: input.supplierCode } : {}),
+          ...(input.type ? { type: input.type } : {}),
+          ...(input.category ? { category: input.category } : {}),
+          ...(input.outstandingOnly ? { outstandingOnly: true } : {}),
+          sortBy: input.dateBasis,
+          unpaged: true,
+          limit: ORDER_REPORT_LIMIT,
+        });
+      });
+
+      return OrderReportRepo.of({ outstandingOrders, purchaseOrders });
+    }),
+  );
+}

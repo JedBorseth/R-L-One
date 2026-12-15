@@ -1,0 +1,116 @@
+import { readFile } from "node:fs/promises";
+import { expect, type Page, test } from "@playwright/test";
+import { STAFF_STATE } from "./auth.ts";
+import { businessDaysFromToday } from "./dates.ts";
+import { newJob, printCount, rpc, stubPrint, testCode } from "./print-helpers.ts";
+
+test.use({ storageState: STAFF_STATE });
+// Several RPCs and five screens; a cold dev server compiles each on its first visit.
+test.describe.configure({ timeout: 180_000 });
+
+/** Presses Download CSV and returns the file's name and text. */
+async function downloadCsv(page: Page) {
+  const download = page.waitForEvent("download");
+  await page.getByRole("button", { name: "Download CSV" }).click();
+  const file = await download;
+  return {
+    name: file.suggestedFilename(),
+    text: await readFile((await file.path()) ?? "", "utf8"),
+  };
+}
+
+test("outstanding order reports print and export, with routing and customer totals", async ({
+  page,
+  request,
+}) => {
+  const job = await newJob(request);
+  await stubPrint(page);
+
+  await page.goto(
+    `/reports/outstanding-orders?customerFrom=${job.code}&customerTo=${job.code}&routing=true`,
+  );
+  await expect(page.getByRole("heading", { name: "Outstanding orders", level: 1 })).toBeVisible();
+  const row = page.getByRole("row").filter({ hasText: `PO-${job.code}` });
+  await expect(row).toBeVisible({ timeout: 30_000 });
+  await expect(row).toContainText(`ZZ Print ${job.code}`);
+  await expect(row).toContainText("1,000");
+  await expect(row).toContainText(`10 ${job.machineCode}`);
+
+  await page.getByRole("button", { name: "Print" }).click();
+  expect(await printCount(page)).toBe(1);
+  const csv = await downloadCsv(page);
+  expect(csv.name).toMatch(/^outstanding-orders-\d{4}-\d{2}-\d{2}\.csv$/);
+  expect(csv.text).toContain("Due,Ordered,Order,Customer,Customer name,Customer PO,Part");
+  expect(csv.text).toContain(`${job.code},ZZ Print ${job.code},PO-${job.code}`);
+  expect(csv.text).toContain(`10 ${job.machineCode}`);
+
+  await page.goto(
+    `/reports/outstanding-orders-by-customer?customerFrom=${job.code}&customerTo=${job.code}`,
+  );
+  await expect(
+    page.getByRole("heading", { name: "Outstanding orders by customer", level: 1 }),
+  ).toBeVisible();
+  await expect(page.getByRole("cell", { name: `${job.code} ZZ Print ${job.code}` })).toBeVisible({
+    timeout: 30_000,
+  });
+  // 1,000 at 1.50 outstanding.
+  await expect(page.getByRole("row").filter({ hasText: /^Total/ })).toContainText("1,500.00");
+});
+
+test("the PO order book takes acknowledgements and expected values; PO reports export", async ({
+  page,
+  request,
+}) => {
+  const supplier = testCode();
+  await rpc(request, "createSupplier", { code: supplier, name: `ZZ Order Book ${supplier}` });
+  const po = await rpc<{ poNo: number }>(request, "createPurchaseOrder", {
+    type: "sundry",
+    supplierCode: supplier,
+    lines: [
+      {
+        description: "ZZ corner boards",
+        quantity: 10,
+        unitCode: "EAC",
+        price: 20,
+        dueOn: businessDaysFromToday(5),
+      },
+    ],
+  });
+  const line = `${po.poNo}/1`;
+
+  await page.goto(`/po-lines?supplier=${supplier}&unacked=true`);
+  await expect(page.getByRole("heading", { name: "PO order book", level: 1 })).toBeVisible();
+  const row = page.getByRole("row").filter({ hasText: line });
+  await expect(row).toBeVisible({ timeout: 30_000 });
+
+  const expected = page.getByRole("textbox", { name: `Expected value ${line}` });
+  await expected.fill("180");
+  await expected.press("Enter");
+  await expect(expected).toHaveValue("180");
+
+  // Acknowledged, the line leaves the unacknowledged list (so `check()` can't see it ticked).
+  await page.getByRole("checkbox", { name: `Acknowledged ${line}` }).click();
+  await expect(row).toHaveCount(0);
+  await page.goto(`/po-lines?supplier=${supplier}`);
+  await expect(page.getByRole("checkbox", { name: `Acknowledged ${line}` })).toBeChecked({
+    timeout: 30_000,
+  });
+  await expect(page.getByRole("textbox", { name: `Expected value ${line}` })).toHaveValue("180");
+
+  await page.goto(`/reports/outstanding-purchase-orders?supplier=${supplier}`);
+  await expect(
+    page.getByRole("heading", { name: "Outstanding purchase orders", level: 1 }),
+  ).toBeVisible();
+  await expect(page.getByRole("row").filter({ hasText: line })).toContainText("ZZ corner boards", {
+    timeout: 30_000,
+  });
+  const csv = await downloadCsv(page);
+  expect(csv.name).toMatch(/^outstanding-purchase-orders-\d{4}-\d{2}-\d{2}\.csv$/);
+  expect(csv.text).toContain(`${line},${supplier},ZZ Order Book ${supplier}`);
+
+  await page.goto(`/reports/purchase-orders-by-supplier?supplier=${supplier}`);
+  await expect(
+    page.getByRole("cell", { name: `${supplier} ZZ Order Book ${supplier}` }),
+  ).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByRole("row").filter({ hasText: line })).toContainText("200.00");
+});

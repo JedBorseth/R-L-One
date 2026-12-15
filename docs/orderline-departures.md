@@ -1209,6 +1209,41 @@ A per-PO rate records what the buyer agreed without building currency tables. As
 about an older version, and keeping prices the buyer typed, avoids silently changing what was
 ordered. Migration `20261222020000_sundry_and_stocked_pos.sql`.
 
+## Order book reports and PO acknowledgements
+
+**OrderlineBOX** runs Outstanding Orders (`PCKp050`), Outstanding Orders by Customer
+(`SOPp022`), Outstanding P/Orders (`PCKp025`) and P/Orders by Supplier (`PCKp040`) through
+Print into a CSV or PDF spool file. On the PO Order Book (`PCKt008`) staff toggle a
+supplier acknowledgement (`OrderAckn`) behind a "Change Order Acknowledgment Status?" prompt
+and type an expected value (`Value`) on each row.
+
+**RL One** shows the four reports as screens under Reports that filter, print landscape and
+download CSV, like the production and stock reports.
+
+- **Free stock** on the outstanding orders reports is the part's stock not held for a job or
+  kit right now, as the stock lists count it, not as at a past date.
+- **Routing** lists each operation of the line's job: sequence, machine, operation code, and
+  its planned date or "done".
+- **By customer** shows the outstanding value by default, or free stock when asked; staff
+  without `prices.view` see free stock only.
+- **PO report dates** apply to the date the report sorts by: the due date, or the PO's order
+  date. A report of every line, not only outstanding ones, needs a range of at most 366
+  days. A due-date range leaves out lines with no due date; with no range they sort last.
+- **Acknowledgement** is a tick on each PO line, without a prompt. RL One records who ticked
+  it and when; unticking clears both.
+- **Expected value** left blank means the line's own value. It is a cost, so entering one
+  needs `costs.view` as well as purchasing edit. The received value is the received
+  quantity at the line's price after discount.
+- **Customer and spec** on an order-book line come from its sales order line, else its job,
+  else the finished part it buys; the customer can also come from the PO's sales order.
+
+Why: there is no report runner. The shared report screens print and export the same rows. A
+tick is easy to undo, so a prompt adds a click and protects nothing. Who and when tell the
+buyer who spoke to the supplier. Supplier invoice matching (`InvNo`, invoiced value,
+"Inv Comp") is left for later. `OrderReportRpcs` (`packages/domain/src/OrderReport.ts`),
+`OrderReportRepo`, `apps/web/src/routes/_staff/reports/`, `po-lines.tsx`; migration
+`20261223000000_po_order_book.sql`.
+
 ## Looked at and kept
 
 - **Despatch note number = invoice number.** One number for both is unusual, but accounting

@@ -164,6 +164,8 @@ export const RPC_PERMISSIONS: { readonly [Name in RpcName]: RpcPermission } = {
   setOrderCharges: "orders.edit",
   getOrderAcknowledgement: "orders.view",
   markOrderAcknowledgementSent: "orders.edit",
+  // Outstanding orders reports (PCKp050, SOPp022): values are blanked without `prices.view`.
+  outstandingOrdersReport: "orders.view",
 
   // Production: works orders, planning, crew, shop-floor bookings
   listWorksOrders: "production.view",
@@ -223,6 +225,11 @@ export const RPC_PERMISSIONS: { readonly [Name in RpcName]: RpcPermission } = {
   recordOutworkSend: "purchasing.edit",
   listPurchaseOrders: "purchasing.view",
   listPurchaseOrderLines: "purchasing.view",
+  // PO order book entries; an expected value is a cost, so the handler also needs `costs.view`.
+  setPurchaseOrderLineAcknowledged: "purchasing.edit",
+  setPurchaseOrderLineExpectedValue: "purchasing.edit",
+  // Purchase order reports (PCKp025, PCKp040): values are blanked without `costs.view`.
+  purchaseOrderReport: "purchasing.view",
   getPurchaseOrder: "purchasing.view",
   createPurchaseOrder: "purchasing.edit",
   updatePurchaseOrder: "purchasing.edit",
