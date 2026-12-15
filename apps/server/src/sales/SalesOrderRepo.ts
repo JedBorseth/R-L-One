@@ -35,6 +35,7 @@ import { actorId } from "../shared/Actor.ts";
 import { decodeJsonRows, jsonRows } from "../shared/JsonRows.ts";
 import { References } from "../shared/References.ts";
 import { Sequences } from "../shared/Sequences.ts";
+import { ACK_CHANGED } from "./ackChanged.ts";
 import { nextDueOn } from "./deliveries.ts";
 import { OrderLineAmendments } from "./OrderLineAmendments.ts";
 import { type LinePricing, manualPrice, OrderPricing } from "./OrderPricing.ts";
@@ -345,6 +346,7 @@ export class SalesOrderRepo extends Context.Service<
                  h.created_at AS "createdAt", h.updated_at AS "updatedAt",
                  h.ack_sent_at AS "ackSentAt",
                  coalesce(nullif(u.name, ''), u.email) AS "ackSentBy",
+                 ${sql.literal(ACK_CHANGED("h"))} AS "ackChangedSinceSent",
                  ${sql.literal(
                    jsonRows(
                      `SELECT ${LINE_COLUMNS} FROM ${LINE_FROM} WHERE l.order_no = h.order_no`,
@@ -380,13 +382,20 @@ export class SalesOrderRepo extends Context.Service<
         if (input.status !== undefined) where.push(sql`so.status = ${input.status}`);
         if (input.fromDate !== undefined) where.push(sql`so.order_date >= ${input.fromDate}::date`);
         if (input.toDate !== undefined) where.push(sql`so.order_date <= ${input.toDate}::date`);
+        if (input.awaitingAcknowledgement) {
+          where.push(sql`so.status = 'open'`);
+          where.push(sql.literal(`(so.ack_sent_at IS NULL OR ${ACK_CHANGED("so")})`));
+        }
         const rows = yield* sql`
           SELECT so.order_no AS "orderNo", so.customer_code AS "customerCode",
                  c.name AS "customerName", so.order_date::text AS "orderDate",
                  so.customer_po AS "customerPo", so.status,
                  t.line_count AS "lineCount", t.order_value AS "orderValue",
                  t.outstanding_value AS "outstandingValue", t.next_due_on AS "nextDueOn",
-                 so.created_at AS "createdAt"
+                 so.created_at AS "createdAt",
+                 CASE WHEN so.ack_sent_at IS NULL THEN 'not_sent'
+                      WHEN ${sql.literal(ACK_CHANGED("so"))} THEN 'changed'
+                      ELSE 'sent' END AS acknowledgement
           FROM (
             SELECT so.* FROM sales_orders so
             WHERE ${sql.and(where)}

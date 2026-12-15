@@ -49,6 +49,8 @@ interface SpecsSearch {
   /** The spec open in the quick-look sheet. */
   readonly spec?: number;
   readonly archived?: true;
+  /** `awaiting`: only specs waiting for approval (pending or unapproved), the dashboard's queue. */
+  readonly status?: "awaiting";
 }
 
 export const Route = createFileRoute("/_staff/specs/")({
@@ -57,6 +59,7 @@ export const Route = createFileRoute("/_staff/specs/")({
     return {
       ...(Number.isInteger(spec) && spec > 0 ? { spec } : {}),
       ...(search.archived === true || search.archived === "true" ? { archived: true } : {}),
+      ...(search.status === "awaiting" ? { status: "awaiting" as const } : {}),
     };
   },
   component: SpecsPage,
@@ -222,7 +225,12 @@ function SpecCatalogue() {
     data: rows,
     columns,
     getRowId: (r) => String(r.specNo),
-    initialState: { columnVisibility: { potentialValue: showPrices } },
+    initialState: {
+      columnVisibility: { potentialValue: showPrices },
+      ...(search.status === "awaiting"
+        ? { columnFilters: [{ id: "status", value: ["pending", "unapproved"] }] }
+        : {}),
+    },
   });
   const openSummary = rows?.find((r) => r.specNo === search.spec);
 

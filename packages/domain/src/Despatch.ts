@@ -15,6 +15,7 @@ import {
   RowId,
   ValidationFailed,
 } from "./Common.ts";
+import { CreditStatus } from "./Customer.ts";
 import { InvoiceStatus } from "./Invoice.ts";
 import { despatchStatuses } from "./literals.ts";
 
@@ -37,6 +38,11 @@ export const DespatchableLine = Schema.Struct({
   lineNo: RowId,
   customerCode: Schema.String,
   customerName: Schema.String,
+  /**
+   * The customer's credit status, so the shipper sees an account on stop (despatch refuses it)
+   * or over its limit before choosing its lines (docs/quote-to-invoice-gaps.md 6.7).
+   */
+  creditStatus: CreditStatus,
   /** The line's customer PO, or the order's when the line has none. */
   customerPo: Schema.String,
   /** Where the order delivers; null for the account's own address. */

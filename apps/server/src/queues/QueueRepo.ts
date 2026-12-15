@@ -1,0 +1,223 @@
+import {
+  BoughtInLineToOrder,
+  type IsoDate,
+  JobBoardStatus,
+  type JobBoardStatusInput,
+  JobWithoutRoute,
+  type WorkQueues,
+} from "@rl-one/domain";
+import * as Context from "effect/Context";
+import * as Effect from "effect/Effect";
+import * as Layer from "effect/Layer";
+import * as Schema from "effect/Schema";
+import * as SqlClient from "effect/sql/SqlClient";
+import { IMPORT_USER } from "../orderline-import/Run.ts";
+import { ACK_CHANGED } from "../sales/ackChanged.ts";
+import { BOARD_JOBS_FROM, BOARD_TO_ISSUE, boardState } from "./boardSql.ts";
+
+/** Every queue count but quotes to approve, which follow `QuoteRepo`'s approval rules. */
+export type QueueCounts = Omit<WorkQueues, "quotesToApprove">;
+
+const decodeCounts = Schema.decodeUnknownEffect(
+  Schema.Array(
+    Schema.Struct({
+      specsToApprove: Schema.Int,
+      ordersToAcknowledge: Schema.Int,
+      jobsNeedingBoard: Schema.Int,
+      boughtInToOrder: Schema.Int,
+      latePurchaseOrderLines: Schema.Int,
+      boardToIssue: Schema.Int,
+      jobsToBookToStock: Schema.Int,
+      linesReadyToShip: Schema.Int,
+      despatchesMissingProof: Schema.Int,
+    }),
+  ),
+);
+const decodeBoard = Schema.decodeUnknownEffect(Schema.Array(JobBoardStatus));
+const decodeNoRoute = Schema.decodeUnknownEffect(Schema.Array(JobWithoutRoute));
+const decodeBoughtIn = Schema.decodeUnknownEffect(Schema.Array(BoughtInLineToOrder));
+
+/**
+ * Open bought-in order lines `l` (with order `so`) and what is left to order on each: the
+ * quantity less what is on PO lines for it (received or not) or has shipped, whichever is more.
+ */
+const BOUGHT_IN_FROM = `
+  sales_order_lines l
+  JOIN sales_orders so ON so.order_no = l.order_no
+  CROSS JOIN LATERAL (
+    SELECT coalesce(sum(pol.quantity), 0)::float8 AS ordered
+    FROM purchase_order_lines pol
+    WHERE pol.sales_order_line_id = l.id AND pol.status <> 'cancelled'
+  ) po
+  CROSS JOIN LATERAL (
+    SELECT greatest(l.quantity - greatest(po.ordered, l.despatched_qty), 0)::float8 AS to_order
+  ) t`;
+const BOUGHT_IN_WHERE = `l.order_type = 'bought_in' AND l.status = 'open' AND so.status = 'open'
+  AND t.to_order > 0`;
+
+/**
+ * The queues behind "whose turn is it" (docs/quote-to-invoice-gaps.md, "Across every step"),
+ * each as small as the screen that shows it needs: counts for the dashboard, and the few lists
+ * no other screen gives (a job's board, jobs with no route, bought-in lines to order).
+ */
+export class QueueRepo extends Context.Service<
+  QueueRepo,
+  {
+    readonly counts: (asOf: IsoDate) => Effect.Effect<QueueCounts>;
+    readonly boardStatus: (
+      input: JobBoardStatusInput,
+    ) => Effect.Effect<ReadonlyArray<JobBoardStatus>>;
+    readonly jobsWithoutRoute: () => Effect.Effect<ReadonlyArray<JobWithoutRoute>>;
+    readonly boughtInToOrder: (
+      salesOrderLineIds?: ReadonlyArray<number>,
+    ) => Effect.Effect<ReadonlyArray<BoughtInLineToOrder>>;
+  }
+>()("rl-one/queues/QueueRepo") {
+  static readonly layer = Layer.effect(
+    QueueRepo,
+    Effect.gen(function* () {
+      const sql = yield* SqlClient.SqlClient;
+
+      const counts = Effect.fn("QueueRepo.counts")(function* (asOf: IsoDate) {
+        const [row] = yield* sql`
+          SELECT
+            (SELECT count(*)::int FROM specs s
+             JOIN spec_versions v ON v.spec_id = s.id AND v.version_no = s.latest_version
+             WHERE NOT s.archived AND v.status IN ('pending', 'unapproved'))
+              AS "specsToApprove",
+            (SELECT count(*)::int FROM sales_orders so
+             WHERE so.status = 'open'
+               AND (so.ack_sent_at IS NULL OR ${sql.literal(ACK_CHANGED("so"))}))
+              AS "ordersToAcknowledge",
+            (SELECT count(*)::int FROM ${sql.literal(BOARD_JOBS_FROM)}
+             WHERE w.status IN ('open', 'in_progress')
+               AND ${sql.literal(boardState("CURRENT_DATE"))} = 'to_order')
+              AS "jobsNeedingBoard",
+            (SELECT count(*)::int FROM ${sql.literal(BOUGHT_IN_FROM)}
+             WHERE ${sql.literal(BOUGHT_IN_WHERE)})
+              AS "boughtInToOrder",
+            (SELECT count(*)::int FROM purchase_order_lines pol
+             JOIN purchase_orders po ON po.po_no = pol.po_no
+             WHERE pol.status IN ('open', 'part_received') AND po.status = 'open'
+               AND pol.due_on < ${asOf}::date)
+              AS "latePurchaseOrderLines",
+            (SELECT count(DISTINCT pl.works_order_no)::int FROM pallets pl
+             WHERE ${sql.literal(BOARD_TO_ISSUE("pl"))})
+              AS "boardToIssue",
+            (SELECT count(*)::int FROM works_orders w
+             WHERE w.status = 'complete'
+               AND w.created_by IS DISTINCT FROM ${IMPORT_USER.id}
+               AND EXISTS (SELECT 1 FROM job_operations o
+                           WHERE o.wo_no = w.wo_no AND o.booked_qty > 0)
+               AND NOT EXISTS (SELECT 1 FROM job_receipts r WHERE r.wo_no = w.wo_no)
+               -- Bought whole from a supplier: goods in put it on pallets instead.
+               AND NOT EXISTS (SELECT 1 FROM pallets fp
+                               WHERE fp.works_order_no = w.wo_no AND fp.part_id = w.part_id))
+              AS "jobsToBookToStock",
+            (SELECT count(*)::int FROM sales_order_lines l
+             JOIN sales_orders so ON so.order_no = l.order_no
+             WHERE l.status = 'open' AND so.status = 'open' AND l.quantity > l.despatched_qty
+               AND EXISTS (
+                 SELECT 1 FROM pallets pa
+                 WHERE pa.part_id = l.part_id AND pa.quantity > 0
+                   AND (pa.works_order_no IS NULL
+                        OR pa.works_order_no IN (SELECT wo.wo_no FROM works_orders wo
+                                                 WHERE wo.sales_order_line_id = l.id))))
+              AS "linesReadyToShip",
+            (SELECT count(*)::int FROM despatch_notes d
+             WHERE d.status = 'confirmed'
+               AND NOT EXISTS (SELECT 1 FROM despatch_proofs pr
+                               WHERE pr.despatch_no = d.despatch_no))
+              AS "despatchesMissingProof"
+        `.pipe(Effect.flatMap(decodeCounts), Effect.orDie);
+        return row!;
+      });
+
+      const boardStatus = Effect.fn("QueueRepo.boardStatus")(function* (
+        input: JobBoardStatusInput,
+      ) {
+        return yield* sql`
+          SELECT w.wo_no AS "woNo",
+                 ${sql.literal(boardState("today.d"))} AS state,
+                 CASE WHEN b.on_order > 0 THEN b.due_on::text END AS "dueOn",
+                 b.on_order AS "onOrderQty", b.held AS "heldQty", b.issued AS "issuedQty"
+          FROM (SELECT ${input.asOf}::date AS d) today, ${sql.literal(BOARD_JOBS_FROM)}
+          WHERE ${
+            input.woNo === undefined
+              ? sql`w.status IN ('open', 'in_progress')`
+              : sql`w.wo_no = ${input.woNo}`
+          }
+          ORDER BY w.wo_no
+        `.pipe(Effect.flatMap(decodeBoard), Effect.orDie);
+      });
+
+      const jobsWithoutRoute = Effect.fn("QueueRepo.jobsWithoutRoute")(function* () {
+        return yield* sql`
+          SELECT w.wo_no AS "woNo", w.status, c.code AS "customerCode",
+                 c.name AS "customerName", p.part_no AS "partNo",
+                 coalesce(nullif(l.description, ''), nullif(p.description, ''), v.description, '')
+                   AS description,
+                 s.spec_no AS "specNo", v.version_no AS "versionNo",
+                 w.quantity::float8 AS quantity, w.due_on::text AS "dueOn"
+          FROM works_orders w
+          JOIN parts p ON p.id = w.part_id
+          LEFT JOIN spec_versions v ON v.id = p.spec_version_id
+          LEFT JOIN specs s ON s.id = v.spec_id
+          LEFT JOIN sales_order_lines l ON l.id = w.sales_order_line_id
+          LEFT JOIN sales_orders so ON so.order_no = l.order_no
+          LEFT JOIN customers c ON c.code = coalesce(so.customer_code, p.customer_code)
+          WHERE w.status IN ('open', 'in_progress')
+            AND NOT EXISTS (SELECT 1 FROM job_operations o WHERE o.wo_no = w.wo_no)
+            -- Bought whole from a supplier on a back-to-back PO: no steps of our own to plan.
+            AND NOT EXISTS (
+              SELECT 1 FROM purchase_order_lines bl
+              JOIN purchase_orders bo ON bo.po_no = bl.po_no
+              WHERE bl.works_order_no = w.wo_no AND bo.type = 'back_to_back'
+                AND bl.status <> 'cancelled')
+          ORDER BY w.due_on, w.wo_no
+        `.pipe(Effect.flatMap(decodeNoRoute), Effect.orDie);
+      });
+
+      const boughtInToOrder = Effect.fn("QueueRepo.boughtInToOrder")(function* (
+        salesOrderLineIds?: ReadonlyArray<number>,
+      ) {
+        return yield* sql`
+          SELECT l.id AS "salesOrderLineId", l.order_no AS "orderNo", l.line_no AS "lineNo",
+                 so.customer_code AS "customerCode", c.name AS "customerName",
+                 l.part_id AS "partId", p.part_no AS "partNo",
+                 coalesce(nullif(l.description, ''), nullif(p.description, ''), v.description, '')
+                   AS description,
+                 v.bought_in_type AS "boughtInType",
+                 l.quantity::float8 AS quantity, l.despatched_qty::float8 AS "despatchedQty",
+                 po.ordered AS "orderedQty", t.to_order AS "toOrderQty",
+                 coalesce((SELECT sum(fp.quantity) FROM pallets fp
+                           WHERE fp.part_id = l.part_id AND fp.works_order_no IS NULL
+                             AND fp.quantity > 0), 0)::float8 AS "freeStock",
+                 l.due_on::text AS "dueOn",
+                 coalesce((
+                   SELECT json_agg(json_build_object(
+                            'supplierCode', su.code, 'supplierName', su.name,
+                            'price', spp.price::float8, 'unitCode', spp.unit_code,
+                            'packSize', spp.pack_size::float8, 'supplierRef', spp.supplier_ref)
+                          ORDER BY spp.price, su.code)
+                   FROM supplier_part_prices spp
+                   JOIN suppliers su ON su.code = spp.supplier_code
+                   WHERE spp.part_id = l.part_id AND NOT su.inactive), '[]'::json) AS suppliers
+          FROM ${sql.literal(BOUGHT_IN_FROM)}
+          JOIN customers c ON c.code = so.customer_code
+          JOIN parts p ON p.id = l.part_id
+          LEFT JOIN spec_versions v ON v.id = p.spec_version_id
+          WHERE ${sql.literal(BOUGHT_IN_WHERE)}
+            ${
+              salesOrderLineIds === undefined
+                ? sql``
+                : sql`AND l.id IN ${sql.in(salesOrderLineIds)}`
+            }
+          ORDER BY l.due_on, l.order_no, l.line_no
+        `.pipe(Effect.flatMap(decodeBoughtIn), Effect.orDie);
+      });
+
+      return QueueRepo.of({ counts, boardStatus, jobsWithoutRoute, boughtInToOrder });
+    }),
+  );
+}

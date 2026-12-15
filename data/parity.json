@@ -853,7 +853,8 @@
         "listParts",
         "getPart",
         "orderBookSummary",
-        "dashboardSummary"
+        "dashboardSummary",
+        "workQueues"
       ],
       "screens": [
         "apps/web/src/routes/_staff/orders/index.tsx",
@@ -865,7 +866,8 @@
       "e2e": [
         "apps/e2e/tests/orders.spec.ts",
         "apps/e2e/tests/customers.spec.ts",
-        "apps/e2e/tests/dashboard.spec.ts"
+        "apps/e2e/tests/dashboard.spec.ts",
+        "apps/e2e/tests/queues.spec.ts"
       ]
     },
     "PCKe005": {
@@ -1028,14 +1030,17 @@
         "listJobBoardProposals",
         "raiseJobBoardPurchaseOrders",
         "listKitPartProposals",
-        "raiseKitPartPurchaseOrders"
+        "raiseKitPartPurchaseOrders",
+        "listBoughtInLinesToOrder",
+        "raiseBoughtInPurchaseOrders"
       ],
       "screens": [
         "apps/web/src/routes/_staff/board-to-order.tsx"
       ],
       "e2e": [
         "apps/e2e/tests/board-to-order.spec.ts",
-        "apps/e2e/tests/kits.spec.ts"
+        "apps/e2e/tests/kits.spec.ts",
+        "apps/e2e/tests/queues.spec.ts"
       ],
       "gaps": [
         "The shortage enquiry's due-date range and its material stock list (PCKp015: stock, on order, requirement, available per grade and size) are not offered; Board to order lists every open job on mill board with none ordered, issued or allocated.",
@@ -1204,7 +1209,8 @@
         "getKitProgress",
         "assembleKits",
         "listOutwork",
-        "raiseOutworkOrder"
+        "raiseOutworkOrder",
+        "jobBoardStatus"
       ],
       "screens": [
         "apps/web/src/routes/_staff/production/index.tsx",
@@ -1225,7 +1231,8 @@
         "apps/e2e/tests/booking-rules.spec.ts",
         "apps/e2e/tests/kits.spec.ts",
         "apps/e2e/tests/outwork.spec.ts",
-        "apps/e2e/tests/job-lifecycle.spec.ts"
+        "apps/e2e/tests/job-lifecycle.spec.ts",
+        "apps/e2e/tests/queues.spec.ts"
       ],
       "notes": "Owner's go-live answer (questionnaire P11, 2026-12-14): completing an order's job clears the finished stock its order does not need (on hand less what the line, call-offs included, still has to despatch) to waste by default, its cost charged to the order, or to free stock; a line with nothing left to despatch closes, one still owed stock stays open and keeps it. A job its last booking completed is closed out the same way once the order has shipped. See docs/orderline-departures.md (\"Booking rules\")."
     },
@@ -1410,7 +1417,8 @@
         "apps/e2e/tests/call-offs.spec.ts",
         "apps/e2e/tests/order-lines.spec.ts",
         "apps/e2e/tests/kits.spec.ts",
-        "apps/e2e/tests/order-entry.spec.ts"
+        "apps/e2e/tests/order-entry.spec.ts",
+        "apps/e2e/tests/queues.spec.ts"
       ],
       "notes": "Changing a line's price never changes the customer's price bands or the spec's breaks, where OrderlineBOX asks 'Update Customer Special Price?' (go-live questionnaire Q3, 2026-12-14). A line priced at a customer increase can be rolled back to the pre-increase price, with who, when and why shown on the line (go-live questionnaire Q7, 2026-12-14). Call-off delivery schedules (PCKt001es: dated instalments per line) were brought into phase 1 by the go-live questionnaire (S6, 2026-12-14): the order page's Call-off schedules panel; docs/sales.md has the rules. One order holds many lines, each with its own job, due date, despatches and invoices (go-live questionnaire S1, 2026-12-14). Amending a line's quantity or due date lets staff choose whether the job's quantity and due date follow and whether the price is kept, re-priced or typed; the cost price follows the quantity and each change is kept on the line's history (go-live questionnaire S2, 2026-12-14; docs/orderline-departures.md, \"Order line amendments\"). Orders are entered on screen with all their lines, call-offs and charges at once, and lines are added to open orders; every line is priced by one rule (docs/sales.md, \"How a line is priced\"), amendments included (go-live questionnaire S1, Q2, Q6 and S6, 2026-12-14). Amending a kit line carries to its component jobs and the stock held for it (docs/orderline-departures.md, \"Kits\")."
     },
@@ -1483,7 +1491,8 @@
         "apps/e2e/tests/despatch-note.spec.ts",
         "apps/e2e/tests/call-offs.spec.ts",
         "apps/e2e/tests/order-lines.spec.ts",
-        "apps/e2e/tests/despatch-delivery.spec.ts"
+        "apps/e2e/tests/despatch-delivery.spec.ts",
+        "apps/e2e/tests/queues.spec.ts"
       ],
       "notes": "A line may ship over its order quantity up to the over/under % (quoting settings, 10%); more is refused with OverShipment, with no confirmation step (go-live questionnaire D4, 2026-12-14; docs/orderline-departures.md). A signed proof of delivery (PDF or photo, up to 5 MB) is stored against each despatch note, which OrderlineBOX does not do (go-live questionnaire D6, 2026-12-14)."
     },
@@ -1651,7 +1660,9 @@
         "listJobBoardProposals",
         "raiseJobBoardPurchaseOrders",
         "listKitPartProposals",
-        "raiseKitPartPurchaseOrders"
+        "raiseKitPartPurchaseOrders",
+        "listBoughtInLinesToOrder",
+        "raiseBoughtInPurchaseOrders"
       ],
       "screens": [
         "apps/web/src/routes/_staff/purchasing/index.tsx",
@@ -1669,7 +1680,8 @@
         "apps/e2e/tests/purchasing.spec.ts",
         "apps/e2e/tests/chipboard-rolls.spec.ts",
         "apps/e2e/tests/board-to-order.spec.ts",
-        "apps/e2e/tests/kits.spec.ts"
+        "apps/e2e/tests/kits.spec.ts",
+        "apps/e2e/tests/queues.spec.ts"
       ]
     },
     "PCKt016": {
@@ -1855,14 +1867,15 @@
         "planSuggestions",
         "acceptPlanSuggestions",
         "listOutwork",
-        "runningTimers"
+        "runningTimers",
+        "jobBoardStatus",
+        "listJobsWithoutRoute"
       ],
       "screens": [
         "apps/web/src/routes/_staff/planning.tsx",
         "apps/web/src/routes/_staff/production/$woNo.tsx"
       ],
       "gaps": [
-        "Scheduled operations have no material (board in stock or short) flag.",
         "What-if recalculation without saving and arrears rescheduling (`PCKt020c`) are not supported (left for later).",
         "The per-day work-to print (`WorkTo`) and the CSV export of the board are not available (left for later)."
       ],
@@ -1870,7 +1883,8 @@
         "apps/e2e/tests/planning.spec.ts",
         "apps/e2e/tests/planning-suggestions.spec.ts",
         "apps/e2e/tests/outwork.spec.ts",
-        "apps/e2e/tests/floor.spec.ts"
+        "apps/e2e/tests/floor.spec.ts",
+        "apps/e2e/tests/queues.spec.ts"
       ],
       "notes": "The planning board (/planning): drag jobs from the drawer of unplanned operations onto a machine and day, onto another job to run before it, or back to the drawer; one row per planning resource. The weekly crew per machine (weekCrew, setMachineCrew, copyWeekCrew) is RL One's own; see docs/orderline-departures.md (Planning board). Suggested dates (go-live questionnaire P12, 2026-12-14): planSuggestions works back from each job's due date less the planning buffer through its operations' working days; the drawer and the job screen offer them and acceptPlanSuggestions plans one job or every suggested job in the drawer. Nothing is planned automatically. A job whose sheet does not fit its machine is flagged with the machines it fits (P13); planning onto it is allowed. Work with suppliers is listed under the board with the day it is due back; it takes no machine time, and suggested dates wait for it. Timers running on the shop-floor tablets show above the board."
     },
@@ -1962,7 +1976,8 @@
       ],
       "notes": "Built as rl-erp's order acknowledgement (CONTRACT-10 round 22, the owner's request): bill-to and ship-to, customer PO or a request for it, our quote, ship date, terms F.O.B. our plant, lines and one-time charges with prices, total with taxes extra, the over/under %, and Mark sent.",
       "e2e": [
-        "apps/e2e/tests/order-acknowledgement.spec.ts"
+        "apps/e2e/tests/order-acknowledgement.spec.ts",
+        "apps/e2e/tests/queues.spec.ts"
       ]
     },
     "PCKp005": {
