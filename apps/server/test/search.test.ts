@@ -70,13 +70,14 @@ const job = (lineId: number, partId: number) =>
     return woNo;
   }).pipe(Effect.orDie);
 
+// A real quote type: other tests list quotes while these are there.
 const quote = (customer: string, title: string) =>
   Effect.gen(function* () {
     const sql = yield* SqlClient.SqlClient;
     const quoteNo = yield* number("quote");
     yield* sql`
       INSERT INTO quotes (quote_no, quote_type, quote_code, customer_code, title)
-      VALUES (${quoteNo}, 'box', 'ZZT', ${customer}, ${title})
+      VALUES (${quoteNo}, 'custom', 'ZZT', ${customer}, ${title})
     `;
     return { quoteNo, reference: `ZZT${String(quoteNo).padStart(4, "0")}` };
   }).pipe(Effect.orDie);
@@ -214,6 +215,16 @@ layer(testLayer(SearchHandlers))("global search", (it) => {
       const rpc = yield* client;
       const { hits } = yield* rpc.globalSearch({ query: title });
       expect(hits).toMatchObject([{ number: reference, key: String(quoteNo), status: "draft" }]);
+    }),
+  );
+
+  it.effect("takes a code ending in a digit and an X, then a number, as two words", () =>
+    Effect.gen(function* () {
+      const customer = yield* fixtures.customer(`${zz("C").slice(0, 8)}5X`);
+      const orderNo = yield* order(customer);
+      for (const query of [`${customer} ${orderNo}`, `${orderNo} ${customer}`]) {
+        expect(yield* keys({ query, kinds: ["order"] }), query).toEqual([`order ${orderNo}`]);
+      }
     }),
   );
 

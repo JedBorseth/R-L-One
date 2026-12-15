@@ -25,8 +25,9 @@ const SIMILAR_NAME = 0.4;
 const parseQuery = (query: string) => {
   const text = query
     // As `search_text` does, but before the text is split into words: "21 x 38" is one.
+    // Only after a word that is a size so far, so a code like "ACME5X" keeps its own number.
     .replace(/["″“”]/g, "")
-    .replace(/(?<=\d)\s*[x×]\s*(?=\d)/gi, "x")
+    .replace(/(?<=(?:^|\s)[\d./x×-]*\d)\s*[x×]\s*(?=\d)/gi, "x")
     .trim()
     .replace(/\s+/g, " ");
   const words = text === "" ? [] : [...new Set(text.split(" "))];
