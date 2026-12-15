@@ -6,8 +6,8 @@ import {
   type StockPartDetail,
 } from "@rl-one/domain";
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { ArrowLeftRightIcon, LinkIcon, PencilIcon } from "lucide-react";
-import { useState } from "react";
+import { ArrowLeftRightIcon, LinkIcon, PencilIcon, SlidersHorizontalIcon } from "lucide-react";
+import { useMemo, useState } from "react";
 import { CrumbLabel } from "@/components/app/breadcrumbs";
 import { type Column, DataTable } from "@/components/data-table";
 import { DetailList } from "@/components/detail-list";
@@ -15,7 +15,9 @@ import { CustomerLink, JobLink } from "@/components/links";
 import { Page, Section } from "@/components/page";
 import { DetailPageSkeleton, ErrorMessage, QueryView } from "@/components/query-view";
 import { StatusBadge } from "@/components/status-badge";
+import { AdjustStockDialog } from "@/components/stock/adjust-stock-dialog";
 import { AllocatePalletDialog } from "@/components/stock/allocate-pallet-dialog";
+import { buildStockRows } from "@/components/stock/model";
 import { PartFormDialog } from "@/components/stock/part-form-dialog";
 import {
   formatRollWidth,
@@ -218,13 +220,23 @@ function PartDetail({ id }: { id: number }) {
   );
 }
 
-/** Transfer, allocate and edit, with their dialogs, for the ones the user may do. */
+/**
+ * Adjust, transfer, allocate and edit, with their dialogs, for the ones the user may do: the
+ * same actions as the part's sheet on the stock list.
+ */
 function PartActions({ part }: { readonly part: StockPartDetail }) {
   const { canCall } = useAccess();
-  const [open, setOpen] = useState<"transfer" | "allocate" | "edit" | null>(null);
+  const [open, setOpen] = useState<"adjust" | "transfer" | "allocate" | "edit" | null>(null);
   const close = (isOpen: boolean) => !isOpen && setOpen(null);
+  const row = useMemo(() => buildStockRows([part], undefined, undefined), [part]);
   return (
     <>
+      {canCall("adjustStock") && (
+        <Button variant="outline" onClick={() => setOpen("adjust")}>
+          <SlidersHorizontalIcon />
+          Adjust stock
+        </Button>
+      )}
       {canCall("transferStock") && (
         <Button variant="outline" onClick={() => setOpen("transfer")} disabled={part.free <= 0}>
           <ArrowLeftRightIcon />
@@ -247,6 +259,12 @@ function PartActions({ part }: { readonly part: StockPartDetail }) {
           Edit part
         </Button>
       )}
+      <AdjustStockDialog
+        open={open === "adjust"}
+        onOpenChange={close}
+        rows={row}
+        part={row[0] ?? null}
+      />
       <TransferStockDialog part={open === "transfer" ? part : null} onOpenChange={close} />
       <AllocatePalletDialog part={open === "allocate" ? part : null} onOpenChange={close} />
       <PartFormDialog mode={open === "edit" ? { kind: "edit", part } : null} onOpenChange={close} />

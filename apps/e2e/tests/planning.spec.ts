@@ -184,7 +184,6 @@ test("crews a machine for the week and copies it to the next", async ({ page, re
   await expect(row.getByRole("button", { name: `Crew for ${machineCode}` })).toHaveText("1/2");
 
   // The week after starts empty; copy this week's crew into it.
-  page.on("dialog", (dialog) => void dialog.accept());
   await page.getByRole("button", { name: "Next week" }).click();
   await expect(page).toHaveURL(/week=/);
   const nextRow = machineRow(page, machineCode);
@@ -192,5 +191,10 @@ test("crews a machine for the week and copies it to the next", async ({ page, re
   const drawer = page.getByRole("complementary", { name: "Planning drawer" });
   await drawer.getByRole("tab", { name: "Crew" }).click();
   await drawer.getByRole("button", { name: "Copy last week" }).click();
-  await expect(nextRow.getByText(operator, { exact: true })).toBeVisible();
+  // Another run may have crewed that week already: then it asks before replacing the crew.
+  const replace = page.getByRole("alertdialog").getByRole("button", { name: "Replace crew" });
+  const copied = nextRow.getByText(operator, { exact: true });
+  await expect(replace.or(copied)).toBeVisible();
+  if (await replace.isVisible()) await replace.click();
+  await expect(copied).toBeVisible();
 });

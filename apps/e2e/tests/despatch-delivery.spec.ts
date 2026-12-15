@@ -71,6 +71,8 @@ test("stores a signed proof of delivery and lists despatches still without one",
 
   // Waiting for its proof of delivery.
   await page.goto(`/despatches?customer=${code}&proof=missing`);
+  // The customer filter is a picker that shows the account the link chose.
+  await expect(page.getByRole("combobox", { name: "Customer" })).toContainText(code);
   const row = page.getByRole("row").filter({ hasText: String(despatchNo) });
   await expect(row).toContainText("Missing");
 
