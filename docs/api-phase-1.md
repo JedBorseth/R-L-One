@@ -241,7 +241,7 @@ Old programs: `POPt001`, `PCKt005`, `PCKt016`, `PCKt018`, `PCKt006`, `PCKt008`, 
 | RPC | What |
 | --- | --- |
 | `listPurchaseOrders` | POs by supplier, type, outstanding, date. |
-| `listPurchaseOrderLines` | Lines across POs: by supplier, part, job, category, order or due date, outstanding, unacknowledged; sorted by due or order date (PO order book, chase list, collection schedule). Each line carries its acknowledgement, expected and received values, the customer and spec it is for, the sales order line it is bought for (with its due date and the customer's PO), and the pallets and area still to come. |
+| `listPurchaseOrderLines` | Lines across POs: by supplier, part, job, category, order or due date, outstanding, unacknowledged; sorted by due or order date (PO order book, chase list, collection schedule), or by collection status. Each line carries its acknowledgement, expected and received values, the customer and spec it is for, the sales order line it is bought for (with its due date and the customer's PO), the pallets and area still to come, its collection status and the collection trip it is on (with that trip's date). |
 | `setPurchaseOrderLineAcknowledged`, `setPurchaseOrderLineExpectedValue` | PO order book entries (`PCKt008`): the supplier's acknowledgement of a line (who and when), and the value the buyer expects to be invoiced (needs `costs.view` too). |
 | `getPurchaseOrder` | Header (with who raised it), lines with values and received quantities, receipts, and each time it was sent. |
 | `createPurchaseOrder` | Sundry, board (job or stock; sheets per MSF, chipboard rolls in pounds per ton; board only of a grade the supplier supplies), stocked-product and back-to-back POs, numbered by type; delivered to our works, the customer, or blank (no address). |
@@ -408,6 +408,24 @@ Old programs: `PCKt004`, `PCKt009`, `SOPe017`, `SOPe018`, `PCKm012`, `PCKe013`, 
 | `listTrips` | Trips across days, by status (outstanding, planned, out, done), truck and driver. |
 | `planOrderLines` | Plan open order lines onto a planned trip before they ship, or take them off. |
 | `getTripSheet` | A trip with its goods and the pallets to pick, for its pick list and drop list. |
+
+**Collection trips** (`CollectionTripRpcs`, [transport.md](transport.md), "Collection trips").
+A collection trip is a trip (same trucks, drivers, RT- numbers and statuses) that fetches PO
+lines from suppliers. Reading needs `despatch.view`, changing `despatch.edit`; without
+`contacts.view` a collection shows its supplier by name only. Collection statuses are
+purchasing's (`purchasing.edit`).
+
+| RPC | What it does |
+| --- | --- |
+| `listCollectionTrips` | Collection trips across days, by status (outstanding, planned, out, done), truck and driver. |
+| `getCollectionTrip` | One collection trip with its PO lines in collection order, pallets, suppliers and area. |
+| `createCollectionTrip` | A collection trip on a truck, with the truck's usual driver unless another is given, and PO lines if given. |
+| `updateCollectionTrip` | Change a planned collection trip's day, truck, driver, departure time or notes. |
+| `setTripCollections` | A planned trip's PO lines in order, with pallets set by hand; replaces those it had. |
+| `setCollectionTripStatus` | Planned, out or done; done marks its lines collected. |
+| `deleteCollectionTrip` | Delete a planned collection trip; its lines can go on another. |
+| `planCollections` | Put outstanding PO lines on a planned collection trip from the collection schedule, or take them off. |
+| `setCollectionStatuses` | The collection schedule's Update Status: each line's On order, Ready, Collected or Late. |
 
 **Delivery schedule** (`DeliveryScheduleRpcs`, [transport.md](transport.md), "Delivery
 schedule"). Needs `despatch.view`; without `contacts.view` a row has no town or post code.
@@ -625,16 +643,17 @@ the functional specs, or depends on something Phase 1 lays down.
 
 - **Supplier invoice matching and posting** (`PCKt017`, `SAGEpops001`, `PCKp066`).
 - **Supplier returns and GRN reversal** (`PCKt001err`, `PCKt006` delete), **PO approval and
-  locking** (`PCKs016`), **PO progress chasing**, **collection trips**.
+  locking** (`PCKs016`), **PO progress chasing**.
 - Barcode label ids. Customer location stock (`PCKt019`, `PCKp048`, `PCKp078`) is built on
   the stock locations (`StockRpcs`); invoicing stock held at a customer location waits on the
   owner (see orderline-departures.md, "Customer locations are RL's stock at the customer").
 
 **Despatch, transport and finance**
 
-- **Zones, post codes and collection trips** (`PCKm020`, `PCKm031`, `PCKe019`). The rest of
-  transport (drivers, trucks, delivery trips, driver mode) moved into phase 1 on 2026-12-15,
-  following the reference app rl-erp ([transport.md](transport.md)).
+- **Zones and post codes** (`PCKm020`). The rest of transport (drivers, trucks, delivery
+  trips, driver mode) moved into phase 1 on 2026-12-15, following the reference app rl-erp
+  ([transport.md](transport.md)), and collection trips with the collection status of PO lines
+  (`PCKm031`, `PCKe019`) followed on the same day.
 - **Draft despatch** (`PCKt027`/`PCKt028`), **balance list** (`PCKt031`), despatch charges by
   delivery code or zone.
 - **Accounting integration** (`SAGESOPs001`, `SAGESOPs008`, `PCKm008`, `PCKs013`): accounting

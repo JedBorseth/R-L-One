@@ -1762,7 +1762,7 @@ method, window, freight terms or call-ahead.
 a carrier, or customer pickup), a delivery window (any time, morning, afternoon or set times),
 freight terms (prepaid, collect, third party) and whether to call ahead, with a note. A new
 despatch copies them, and they can be changed on the despatch; the despatch note prints them.
-The haulier stays as the carrier's name. Zones, post codes and collection trips are not built.
+The haulier stays as the carrier's name. Zones and post codes are not built.
 
 Trips are also rl-erp's. A trip's stops are despatches going on our own truck, made when the
 goods are loaded; order lines can be planned onto a trip before they ship (from the delivery
@@ -1786,6 +1786,26 @@ another name a carrier, none our truck). Migrations `20261229010100_delivery_ter
 owner has yet to say whether trips should raise the despatches of the order lines planned on
 them ([transport.md](transport.md), "Decisions still open"); until then the shipper makes the
 day's despatches, then puts them on the trips.
+
+## Collection trips are trips, planned, out or done
+
+**OrderlineBOX** runs collection trips (PCKm031) beside delivery trips, with their own
+statuses: planning, en route, collections made, booking in and complete. The quantity on a
+trip's line opens goods-in, and the collection schedule (PCKe019) keeps each PO line's
+collection status.
+
+**RL One** makes a collection trip a trip of kind collection in the same table as delivery
+trips: the same trucks, drivers, RT- numbers and three statuses, planned, out and done
+([transport.md](transport.md), "Collection trips"). Done marks the trip's lines Collected.
+Booking in is not a trip status: the goods are received on goods-in as before, and the trip's
+page links to Receive by supplier for each of its suppliers. A PO line is on one collection
+trip at most and stays on it once the trip is done. A collection trip has no estimated times
+or Google Maps route: suppliers are not on the map. The collection statuses are OrderlineBOX's
+four, set by staff; Late is not worked out from the due date.
+
+Why: the owner asked on 2026-12-15 for the programs left for later to be built, and transport
+already follows rl-erp's three trip statuses. Keeping booking in on goods-in means one way to
+receive goods. Migration `20270101080000_collection_trips.sql`.
 
 ## Delivery notes over several POs, and back-to-back orders
 

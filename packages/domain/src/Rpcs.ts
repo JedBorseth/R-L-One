@@ -1,5 +1,6 @@
 import { AccessRpcs } from "./Access.ts";
 import { CallOffRpcs } from "./CallOff.ts";
+import { CollectionTripRpcs } from "./CollectionTrip.ts";
 import { CompanyRpcs } from "./Company.ts";
 import { CustomerRpcs } from "./Customer.ts";
 import { DeliveryScheduleRpcs } from "./DeliverySchedule.ts";
@@ -73,6 +74,7 @@ export const RlOneRpcs = ReferenceRpcs.merge(
   SearchRpcs,
   TransportSetupRpcs,
   TripRpcs,
+  CollectionTripRpcs,
   DeliveryScheduleRpcs,
   DriverRpcs,
   SpecCostingRpcs,

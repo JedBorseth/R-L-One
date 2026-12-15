@@ -2,6 +2,7 @@ import * as Rpc from "effect/rpc/Rpc";
 import * as RpcGroup from "effect/rpc/RpcGroup";
 import * as Schema from "effect/Schema";
 import { Authentication } from "./Auth.ts";
+import { CollectionStatus } from "./CollectionTrip.ts";
 import {
   AccountCode,
   Code,
@@ -271,6 +272,11 @@ export class PurchaseOrderBookLine extends Schema.Class<PurchaseOrderBookLine>(
    * items times the item's blank area on finished parts; `null` when neither is known.
    */
   areaFt2: Schema.NullOr(Schema.Number),
+  /** The collection schedule's status (OrderlineBOX On Order / Ready / Collected / Late). */
+  collectionStatus: CollectionStatus,
+  /** The collection trip the line is on, and that trip's date; null when on none. */
+  collectionTripNo: Schema.NullOr(Schema.Int),
+  collectionTripDate: Schema.NullOr(IsoDate),
 }) {}
 
 /** How order-book lines sort: by due date (no due date last) or by the PO's order date. */
@@ -898,6 +904,8 @@ export class PurchasingRpcs extends RpcGroup.make(
       orderedTo: Schema.optionalKey(IsoDate),
       /** Only open and part-received lines the supplier has not acknowledged. */
       unacknowledgedOnly: Schema.optionalKey(Schema.Boolean),
+      /** Only lines with one of these collection statuses (the collection schedule). */
+      collectionStatuses: Schema.optionalKey(Schema.Array(CollectionStatus)),
       /** Default `due`. */
       sortBy: Schema.optionalKey(PurchaseOrderLineSort),
       ...Paging,

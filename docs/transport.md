@@ -15,6 +15,9 @@ It is built in four stages, each its own pull request:
    the load planner. Done.
 4. **Driver mode** on a phone: stops, signature, receiver, exception and photo, offline. Done.
 
+Collection trips, which fetch goods from suppliers on the same trucks, followed
+([Collection trips](#collection-trips)).
+
 ## Delivery terms
 
 Each customer has delivery terms, set on its Edit sheet (Delivery):
@@ -210,6 +213,51 @@ phone (375 px wide) first.
 
 Code: `packages/domain/src/DriverMode.ts` (contract), `apps/server/src/transport/DriverService.ts`,
 `apps/web/src/components/driver/`, migration `20261229010330_driver_mode.sql`.
+
+## Collection trips
+
+Despatch and invoicing > Collection trips (`/trips/collections`, `listCollectionTrips`) is
+OrderlineBOX's Collection Trips (PCKm031): runs on our own trucks to fetch purchase order
+lines from suppliers. A collection trip is a trip like a delivery trip, not a second
+transport system: the same trucks and drivers, numbered RT-… with the delivery trips, and
+planned, out or done. The delivery screens (day board, all trips, Plan the day, driver mode)
+show only delivery trips.
+
+- **A collection trip** has a day, a truck, a driver (the truck's usual one unless changed), a
+  departure time and notes. What it carries is PO lines in collection order, each from its
+  PO's supplier address (else the supplier's own). A line is on one collection trip at most,
+  and only a line still to come goes on one.
+- **The load.** A line takes the pallets set by hand on the trip, else its quantity still to
+  come over the bought item's pallet quantity, at least one. The trip shows its pallets
+  against the truck's (red when over), how many suppliers it calls at, and the area (ft²) of
+  board or blanks it fetches. Weight is not counted: PO lines carry none.
+- **Planning.** A line goes on a planned trip from its row on the collection schedule
+  (OrderlineBOX's PCKm031s), at the end; the trip's page reorders its lines, sets pallets and
+  takes lines off.
+- **Status.** Planned: it can change. Out: the truck has left and the trip is locked; back
+  to planned to change it. Done: the truck is back, and every line on it becomes
+  **Collected**. A trip with nothing to collect can't leave, and only a planned trip can be
+  deleted. A done trip keeps its lines: that is each line's trip and trip date on the
+  schedule.
+- **Booking in.** The goods come in on goods-in as before: once the trip has left, its page
+  links to Receive by supplier for each supplier on it.
+- **Collection sheet.** Each trip prints a collection sheet for the driver, on one letter page
+  (`/trips/collections/<trip>/print`, `?supplier=` for one supplier's): the suppliers in the
+  order the truck calls, what to collect at each, its pallets, and a column for who handed
+  it over.
+
+**The collection schedule** (Purchasing > Collection schedule, PCKe019) gives each PO line a
+**collection status**: On order (the default), Ready, Collected or Late. Staff change the
+statuses on the rows and save them with **Update statuses** (OrderlineBOX's "Update Amended
+Statuses?", `setCollectionStatuses`, `purchasing.edit`); the schedule shows lines with the
+statuses ticked and the collection trip and trip date of each, sorts by trip, and downloads
+them in its CSV. Late is a status staff set, as in OrderlineBOX, not worked out from the due
+date.
+
+Code: `packages/domain/src/CollectionTrip.ts` (contract),
+`apps/server/src/transport/CollectionTripService.ts`,
+`apps/web/src/routes/_staff/trips/collections/`, `apps/web/src/components/trips/collection-trip.tsx`,
+migration `20270101080000_collection_trips.sql`.
 
 ## Decisions still open
 

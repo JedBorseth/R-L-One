@@ -379,6 +379,17 @@ export const RPC_PERMISSIONS: { readonly [Name in RpcName]: RpcPermission } = {
   listTrips: "despatch.view",
   planOrderLines: "despatch.edit",
   getTripSheet: "despatch.view",
+  // Collection trips share the trip engine: the same staff plan them. The collection status
+  // of a PO line is purchasing's (the collection schedule's UpdateStatus).
+  listCollectionTrips: "despatch.view",
+  getCollectionTrip: "despatch.view",
+  createCollectionTrip: "despatch.edit",
+  updateCollectionTrip: "despatch.edit",
+  setTripCollections: "despatch.edit",
+  setCollectionTripStatus: "despatch.edit",
+  deleteCollectionTrip: "despatch.edit",
+  planCollections: "despatch.edit",
+  setCollectionStatuses: "purchasing.edit",
   // The delivery schedule: open order lines due, for whoever plans despatches.
   deliverySchedule: "despatch.view",
   deliveryScheduleByDay: "despatch.view",
