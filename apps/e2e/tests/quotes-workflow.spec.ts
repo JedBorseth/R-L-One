@@ -4,6 +4,7 @@ import {
   acquireQuotingSettingsLock,
   newCustomer,
   newQuote,
+  newTaxCode,
   openQuote,
   rpc,
   testCode,
@@ -136,7 +137,14 @@ test("converting a prospect's quote converts the prospect before its first order
 }) => {
   const code = testCode();
   const name = `ZZ Prospect ${code}`;
-  await rpc(request, "createCustomer", { code, name, accountType: "prospect" });
+  // Its tax code fills in the convert box, which asks for one.
+  const taxCode = await newTaxCode(request);
+  await rpc(request, "createCustomer", {
+    code,
+    name,
+    accountType: "prospect",
+    taxCode: taxCode.code,
+  });
   const quote = await newQuote(request, {
     quoteType: "partition",
     customerCode: code,

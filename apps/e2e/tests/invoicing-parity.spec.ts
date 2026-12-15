@@ -2,6 +2,7 @@ import { expect, test } from "@playwright/test";
 import { STAFF_STATE } from "./auth.ts";
 import { businessDaysFromToday } from "./dates.ts";
 import { rpc, testCode } from "./print-helpers.ts";
+import { newTaxCode } from "./quotes-helpers.ts";
 
 test.use({ storageState: STAFF_STATE });
 test.describe.configure({ timeout: 120_000 });
@@ -12,7 +13,9 @@ test.describe.configure({ timeout: 120_000 });
  */
 async function customerWithPart(request: Parameters<typeof rpc>[0]) {
   const code = testCode();
-  await rpc(request, "createCustomer", { code, name: `ZZ Parity ${code}` });
+  // Zero-rated: an invoice cannot be issued without a tax code.
+  const tax = await newTaxCode(request, 0);
+  await rpc(request, "createCustomer", { code, name: `ZZ Parity ${code}`, taxCode: tax.code });
   const spec = await rpc<{ specNo: number }>(request, "createSpec", {
     customerCode: code,
     description: "ZZ parity carton",

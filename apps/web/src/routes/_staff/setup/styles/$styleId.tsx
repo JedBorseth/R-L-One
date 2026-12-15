@@ -2,6 +2,7 @@ import type { StyleRouteOp } from "@rl-one/domain";
 import { createFileRoute } from "@tanstack/react-router";
 import { PencilIcon } from "lucide-react";
 import { useState } from "react";
+import { CrumbLabel } from "@/components/app/breadcrumbs";
 import { type Column, DataTable } from "@/components/data-table";
 import { DetailList } from "@/components/detail-list";
 import { StyleDialog } from "@/components/estimating/style-dialog";
@@ -70,6 +71,7 @@ function StyleDetail({ id }: { id: number }) {
             )
           }
         >
+          <CrumbLabel label={`Style ${style.styleNo}`} />
           <Section title="Style">
             <DetailList
               items={[

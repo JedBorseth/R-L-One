@@ -8,6 +8,7 @@ import {
   staffUserWithRoles,
 } from "@rl-one/domain";
 import * as Config from "effect/Config";
+import * as Data from "effect/Data";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import { RpcClient } from "effect/rpc";
@@ -98,6 +99,27 @@ export const testLayer = <A, E>(handlers: Layer.Layer<A, E, SqlClient.SqlClient 
     Layer.succeed(CurrentUser, testUser),
     TestUserRow,
   ).pipe(Layer.provideMerge(SharedLive), Layer.provideMerge(SqlLive));
+
+class RollBack extends Data.TaggedError("RollBack")<{ readonly value: unknown }> {}
+
+/**
+ * Runs `effect` in a transaction that is always rolled back. For a test that changes a
+ * company-wide setting other test files read in parallel (they share one database): no
+ * other connection ever sees the change, and it is undone even when an assertion fails.
+ * Make RPC clients inside it, so their handlers run in the transaction too.
+ */
+export const rolledBack = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
+  Effect.gen(function* () {
+    const sql = yield* SqlClient.SqlClient;
+    return yield* effect.pipe(
+      Effect.flatMap((value) => Effect.fail(new RollBack({ value }))),
+      sql.withTransaction,
+      Effect.catchIf(
+        (error): error is RollBack => error instanceof RollBack,
+        (rollBack) => Effect.succeed(rollBack.value as A),
+      ),
+    );
+  });
 
 const alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 /** A fresh test code: "ZZ" + `prefix` + random characters, 10 chars total. */

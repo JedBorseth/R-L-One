@@ -1,12 +1,10 @@
 import { type APIRequestContext, expect, test } from "@playwright/test";
 import { STAFF_STATE } from "./auth.ts";
 import { businessDaysFromToday } from "./dates.ts";
+import { createTestMachine } from "./print-helpers.ts";
+import { testCode } from "./test-codes.ts";
 
 test.use({ storageState: STAFF_STATE });
-
-/** A made-up account code (tests only use codes starting with ZZ). */
-const testCode = () =>
-  `ZZ${(Date.now().toString(36) + Math.random().toString(36).slice(2, 4)).toUpperCase().slice(-6)}`;
 
 /** Calls a staff RPC with the signed-in cookies and returns its success value. */
 async function rpc<A = unknown>(
@@ -51,9 +49,8 @@ async function newJob(request: APIRequestContext) {
   );
   const woNo = created.line.worksOrderNo;
   if (woNo === null) throw new Error("the order line raised no works order");
-  // A made-up machine for the job's one operation (machine codes are at most 6 characters).
-  const machineCode = `ZZ${code.slice(-4)}`;
-  await rpc(request, "createMachine", { code: machineCode, description: "ZZ test press" });
+  // A made-up machine for the job's one operation.
+  const machineCode = await createTestMachine(request, { description: "ZZ test press" });
   await rpc(request, "addJobOperation", { woNo, seq: 10, machineCode });
   // Every booking names an operator.
   await rpc(request, "upsertReferenceCode", {
@@ -71,6 +68,8 @@ test("lists outstanding jobs and opens one", async ({ page, request }) => {
   await expect(page.getByText("Job sheets to print")).toBeVisible();
 
   await page.getByRole("textbox", { name: "Search" }).fill(code);
+  // The search reaches the server (and the URL) after a pause.
+  await expect(page).toHaveURL(new RegExp(`[?&]q=${code}`));
   const row = page.getByRole("row").filter({ hasText: String(woNo) });
   await expect(row).toBeVisible();
   await expect(row).toContainText(`ZZ Production ${code}`);
@@ -116,11 +115,15 @@ test("books production, then to stock, and marks the job sheet printed", async (
   await expect(page.getByText("No pallets yet")).toBeVisible();
 
   // What came off the machine goes to stock, split over two pallets.
+  await expect(page.getByText("250 made and not booked to stock yet.")).toBeVisible();
   await page.getByRole("button", { name: "Book to stock" }).first().click();
   const stock = page.getByRole("dialog");
   await expect(stock.getByRole("heading", { name: "Book to stock" })).toBeVisible();
   await expect(stock.getByRole("spinbutton", { name: "Quantity" })).toHaveValue("250");
-  await stock.getByRole("spinbutton", { name: "Pallets" }).fill("2");
+  await expect(stock.getByRole("spinbutton", { name: "Pallet 1" })).toHaveValue("250");
+  await stock.getByRole("spinbutton", { name: "Pallet 1" }).fill("150");
+  await stock.getByRole("button", { name: "Add pallet" }).click();
+  await expect(stock.getByRole("spinbutton", { name: "Pallet 2" })).toHaveValue("100");
   await stock.getByRole("button", { name: "Book to stock" }).click();
 
   await expect(stock).toBeHidden();
@@ -133,9 +136,8 @@ test("routes a job to another machine: add, change and remove a step", async ({
   page,
   request,
 }) => {
-  const { code, woNo, machineCode } = await newJob(request);
-  const rotary = `ZZR${code.slice(-3)}`;
-  await rpc(request, "createMachine", { code: rotary, description: "ZZ test rotary" });
+  const { woNo, machineCode } = await newJob(request);
+  const rotary = await createTestMachine(request, { description: "ZZ test rotary" });
   await page.goto(`/production/${woNo}`);
   const route = page.getByRole("list").filter({ hasText: "Material issued" });
   await expect(route).toContainText(machineCode);

@@ -1,4 +1,4 @@
-import { useAtomValue } from "@effect/atom-react";
+import { useAtomMount, useAtomValue } from "@effect/atom-react";
 import type {
   DespatchSummary,
   InvoiceStatus,
@@ -72,6 +72,7 @@ import {
   todayIso,
 } from "@/lib/format";
 import { cn } from "@/lib/utils";
+import { queryIf } from "@/rpc/allowed";
 import { orderKitsQuery } from "@/rpc/kits";
 import { orderDespatchesQuery, orderInvoicesQuery, salesOrderQuery } from "@/rpc/orders";
 
@@ -92,6 +93,12 @@ function OrderPage() {
 
 function OrderView({ orderNo }: { readonly orderNo: number }) {
   const result = useAtomValue(salesOrderQuery(orderNo));
+  // The side panels need only the number: start their queries with the order's, not after it.
+  const { canCall } = useAccess();
+  useAtomMount(orderKitsQuery(orderNo));
+  const related = canCall("listDespatches");
+  useAtomMount(queryIf(related, () => orderDespatchesQuery(orderNo)));
+  useAtomMount(queryIf(related && canCall("listInvoices"), () => orderInvoicesQuery(orderNo)));
   return AsyncResult.builder(result)
     .onInitial(() => <OrderSkeleton />)
     .onErrorTag("NotFound", () => <OrderNotFound orderNo={String(orderNo)} />)
@@ -331,8 +338,13 @@ function OrderDetail({ order }: { readonly order: SalesOrder }) {
               </Term>
               <Term label="Acknowledgement">
                 {order.ackSentAt ? (
-                  <span title={order.ackSentBy ? `By ${order.ackSentBy}` : undefined}>
-                    Sent {dateTime(order.ackSentAt)}
+                  <span className="inline-flex flex-wrap items-center justify-end gap-x-2 gap-y-1">
+                    <span title={order.ackSentBy ? `By ${order.ackSentBy}` : undefined}>
+                      Sent {dateTime(order.ackSentAt)}
+                    </span>
+                    {order.ackChangedSinceSent && order.status === "open" && (
+                      <StatusBadge tone="warning">Changed since sent</StatusBadge>
+                    )}
                   </span>
                 ) : (
                   <Muted>Not sent</Muted>

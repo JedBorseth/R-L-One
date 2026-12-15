@@ -614,6 +614,7 @@ export class StocktakeRepo extends Context.Service<
                 "recount them, then confirm the moved lines to post",
             });
           }
+          const posted: Array<{ readonly id: number; readonly applied: number }> = [];
           for (const line of toPost) {
             const counted = line.counted ?? 0;
             const delta = round2(counted - line.currentQty);
@@ -675,8 +676,14 @@ export class StocktakeRepo extends Context.Service<
               }
               applied = round2(delta + remaining);
             }
+            posted.push({ id: line.id, applied });
+          }
+          if (posted.length > 0) {
             yield* sql`
-              UPDATE stocktake_lines SET posted_delta = ${applied} WHERE id = ${line.id}
+              UPDATE stocktake_lines l SET posted_delta = x.applied
+              FROM unnest(${posted.map((p) => p.id)}::int[],
+                          ${posted.map((p) => p.applied)}::numeric[]) AS x(id, applied)
+              WHERE l.id = x.id
             `.pipe(Effect.orDie);
           }
           const postedBy = yield* actorId;

@@ -1,5 +1,6 @@
 import {
   type ApprovalStatus,
+  businessDate,
   type CreateQuoteInput,
   CurrentUser,
   InvalidState,
@@ -237,13 +238,14 @@ const decodeFollowUps = Schema.decodeUnknownEffect(
   ),
 );
 const SummaryRow = Schema.Struct({
-  kind: Schema.Literals(["open", "lost"]),
+  kind: Schema.Literals(["open", "lost", "status"]),
   code: Schema.NullOr(Schema.String),
   description: Schema.String,
   count: Schema.Int,
   value: Schema.Number,
   weighted: Schema.Number,
   unrated: Schema.Int,
+  expired: Schema.Int,
 });
 const decodeSummaryRows = Schema.decodeUnknownEffect(Schema.Array(SummaryRow));
 const isStaffEmail = Schema.is(StaffEmail);
@@ -685,31 +687,45 @@ export class QuoteRepo extends Context.Service<
         const user = yield* CurrentUser;
         const { where } = filterWhere(filter, user.id);
         // The pipeline: sent quotes not replaced by a requote, each worth its largest break.
+        // The status counts take every quote; a quote expires after its valid-until date.
         const rows = yield* sql`
           WITH m AS (
             SELECT q.status, q.win_rating_pct AS rating, q.lost_reason_code AS code,
                    lr.description AS "codeDescription",
                    coalesce((SELECT max(qb.total) FROM quote_breaks qb WHERE qb.quote_id = q.id),
                             0)::float8 AS top,
-                   EXISTS (SELECT 1 FROM quotes r WHERE r.requote_of_id = q.id) AS replaced
+                   EXISTS (SELECT 1 FROM quotes r WHERE r.requote_of_id = q.id) AS replaced,
+                   q.quote_date + q.valid_days < ${businessDate()}::date AS expired
             FROM ${from} WHERE ${where}
           )
           SELECT 'open' AS kind, NULL::text AS code, '' AS description, count(*)::int AS count,
                  coalesce(sum(top), 0)::float8 AS value,
                  coalesce(sum(top * rating / 100.0), 0)::float8 AS weighted,
-                 (count(*) FILTER (WHERE rating IS NULL))::int AS unrated
+                 (count(*) FILTER (WHERE rating IS NULL))::int AS unrated, 0 AS expired
           FROM m WHERE status = 'sent' AND NOT replaced
           UNION ALL
           SELECT 'lost', code, coalesce(nullif(max("codeDescription"), ''), code, 'No reason given'),
-                 count(*)::int, coalesce(sum(top), 0)::float8, 0, 0
+                 count(*)::int, coalesce(sum(top), 0)::float8, 0, 0, 0
           FROM m WHERE status = 'lost'
           GROUP BY code
+          UNION ALL
+          SELECT 'status', status, '', count(*)::int, coalesce(sum(top), 0)::float8, 0, 0,
+                 (count(*) FILTER (WHERE expired))::int
+          FROM m
+          GROUP BY status
         `.pipe(Effect.flatMap(decodeSummaryRows), Effect.orDie);
+        const byStatus = (status: QuoteStatus) =>
+          rows.find((r) => r.kind === "status" && r.code === status);
         const open = rows.find((r) => r.kind === "open");
         const lost = rows
           .filter((r) => r.kind === "lost")
           .sort((a, b) => b.count - a.count || a.description.localeCompare(b.description));
         return new QuoteListSummary({
+          draftCount: byStatus("draft")?.count ?? 0,
+          sentCount: byStatus("sent")?.count ?? 0,
+          sentValue: byStatus("sent")?.value ?? 0,
+          expiredCount: byStatus("sent")?.expired ?? 0,
+          wonCount: byStatus("won")?.count ?? 0,
           openCount: open?.count ?? 0,
           openValue: open?.value ?? 0,
           weightedValue: open?.weighted ?? 0,

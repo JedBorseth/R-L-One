@@ -67,7 +67,7 @@ const columns: ReadonlyArray<Column<SpecSizeMatch>> = [
     cell: (m) => size(m.spec.length16ths, m.spec.width16ths, m.spec.depth16ths),
   },
   { header: "Grade", cell: (m) => text(m.spec.grade) },
-  { header: "Status", cell: (m) => <StatusBadge status={m.spec.status} /> },
+  { header: "Status", cell: (m) => <StatusBadge kind="spec" status={m.spec.status} /> },
 ];
 
 function SizeInput({

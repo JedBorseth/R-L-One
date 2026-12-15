@@ -1,8 +1,16 @@
 import { useAtomSet } from "@effect/atom-react";
-import type { Code, StocktakeCount, StocktakeImportRow, StocktakeScope } from "@rl-one/domain";
+import {
+  type Code,
+  RowId,
+  type StocktakeCount,
+  type StocktakeImportRow,
+  type StocktakeScope,
+} from "@rl-one/domain";
 import * as Exit from "effect/Exit";
+import * as Schema from "effect/Schema";
 import { Trash2Icon } from "lucide-react";
 import { toast } from "sonner";
+import { RecordNotFound } from "@/components/app/page";
 import { type Column, DataTable } from "@/components/data-table";
 import { Button } from "@/components/ui/button";
 import { dateTime, qty } from "@/lib/format";
@@ -10,6 +18,25 @@ import { deleteCountAtom, stocktakeKey } from "@/rpc/stocktakes";
 import { mutationErrorMessage } from "./rpc-errors";
 
 /** What a stocktake counts, in words. */
+const isRowId = Schema.is(RowId);
+
+/** The stocktake id in a URL, or null when it can't be one ("abc", "0", "1.5"). */
+export const parseStocktakeId = (param: string): number | null => {
+  const id = Number(param);
+  return /^\d+$/.test(param) && isRowId(id) ? id : null;
+};
+
+/** A stocktake URL whose id names no stocktake. */
+export function StocktakeNotFound({ id }: { readonly id: string }) {
+  return (
+    <RecordNotFound
+      kind="Stocktake"
+      id={id}
+      back={{ to: "/stock/stocktakes", label: "All stocktakes" }}
+    />
+  );
+}
+
 export const scopeLabels: Record<StocktakeScope, string> = {
   all: "Everything",
   finished: "Finished parts",

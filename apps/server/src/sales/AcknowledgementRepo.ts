@@ -16,6 +16,7 @@ import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 import { actorId } from "../shared/Actor.ts";
+import { ACK_CHANGED } from "./ackChanged.ts";
 
 /** An address row as a `PrintedAddress` JSON object (null when the join found no row). */
 const addressJson = (alias: string, key: string, name: string) => `
@@ -38,6 +39,7 @@ const Header = Schema.Struct({
   specialInstructions: Schema.String,
   ackSentAt: Schema.NullOr(Schema.Date),
   ackSentBy: Schema.NullOr(Schema.String),
+  changedSinceSent: Schema.Boolean,
 });
 const decodeHeaders = Schema.decodeUnknownEffect(Schema.Array(Header));
 const decodeLines = Schema.decodeUnknownEffect(Schema.Array(AcknowledgementLine));
@@ -84,7 +86,8 @@ export class AcknowledgementRepo extends Context.Service<
                  c.currency_code AS "currencyCode",
                  so.special_instructions AS "specialInstructions",
                  so.ack_sent_at AS "ackSentAt",
-                 coalesce(nullif(u.name, ''), u.email) AS "ackSentBy"
+                 coalesce(nullif(u.name, ''), u.email) AS "ackSentBy",
+                 ${sql.literal(ACK_CHANGED("so"))} AS "changedSinceSent"
           FROM sales_orders so
           JOIN customers c ON c.code = so.customer_code
           LEFT JOIN delivery_addresses da ON da.id = so.delivery_address_id
@@ -166,7 +169,8 @@ export class AcknowledgementRepo extends Context.Service<
       const markSent = Effect.fn("AcknowledgementRepo.markSent")(function* (orderNo: number) {
         const by = yield* actorId;
         const [row] = yield* sql`
-          UPDATE sales_orders SET ack_sent_at = now(), ack_sent_by = ${by}
+          UPDATE sales_orders
+          SET ack_sent_at = now(), ack_sent_by = ${by}, ack_sent_digest = order_ack_digest(order_no)
           WHERE order_no = ${orderNo} AND status <> 'cancelled'
           RETURNING status
         `.pipe(Effect.flatMap(decodeStatus), Effect.orDie);

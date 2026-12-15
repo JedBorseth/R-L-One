@@ -32,6 +32,7 @@ import {
 import { operatorsAtom } from "@/rpc/production";
 import { rememberedMachine, rememberedOperator, rememberMachine, rememberOperator } from "./device";
 import { JobDetail, JobList, JobNumberField } from "./idle-view";
+import { FloorJobActions } from "./job-actions";
 import { lastKnown, usePolling, useScanner } from "./live";
 import { MachinePicker } from "./machine-picker";
 import { OperatorDialog } from "./operator-dialog";
@@ -222,6 +223,8 @@ function MachineBody({
   const find = useAtomSet(findFloorJobAtom, { mode: "promiseExit" });
   const start = useAtomSet(startTimerAtom, { mode: "promiseExit" });
   const [selected, setSelected] = useState<FloorJob | null>(null);
+  // A job with nothing left to run here (just finished, or scanned once done): its stock.
+  const [finished, setFinished] = useState<number | null>(null);
   const [downtime, setDowntime] = useState<FloorJob | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -236,7 +239,14 @@ function MachineBody({
 
   const findJob = async (woNo: number) => {
     const exit = await find({ payload: { machineCode: machine.machineCode, woNo } });
-    if (Exit.isSuccess(exit)) setSelected(exit.value);
+    if (Exit.isSuccess(exit)) {
+      setSelected(exit.value);
+      setFinished(null);
+    } else if (isTagged(Cause.squash(exit.cause), "InvalidState")) {
+      // Finished here or complete: what is left is its board and stock.
+      setSelected(null);
+      setFinished(woNo);
+    }
     return exit;
   };
 
@@ -257,12 +267,7 @@ function MachineBody({
     }
     const exit = await findJob(woNo);
     if (Exit.isFailure(exit)) {
-      const failure = Cause.squash(exit.cause);
-      const missing =
-        typeof failure === "object" &&
-        failure !== null &&
-        "_tag" in failure &&
-        failure._tag === "NotFound";
+      const missing = isTagged(Cause.squash(exit.cause), "NotFound");
       setError(missing ? `Job ${woNo} was not found.` : describeFailure(exit));
     }
   };
@@ -335,6 +340,7 @@ function MachineBody({
               ))}
             </section>
           )}
+          <FloorJobActions woNo={timer.woNo} kitJob={machine.timedJob?.kitJob ?? false} />
         </RunningView>
       </>
     );
@@ -353,6 +359,7 @@ function MachineBody({
             onSelect={(picked) => {
               setError(null);
               setSelected(picked);
+              setFinished(null);
               // Upright, the job and its buttons are above the list.
               if (window.innerWidth < 1024) window.scrollTo({ top: 0 });
             }}
@@ -365,7 +372,12 @@ function MachineBody({
               today={machine.today}
               disabled={busy || locked || !operator.ready}
               onStart={(kind) => onStart(job, kind)}
+              actions={<FloorJobActions woNo={job.woNo} kitJob={job.kitJob} />}
             />
+          </div>
+        ) : finished !== null ? (
+          <div className="order-first flex lg:order-none">
+            <FinishedJob woNo={finished} onClose={() => setFinished(null)} />
           </div>
         ) : (
           <section className="bg-card shadow-card flex min-h-72 items-center justify-center rounded-2xl">
@@ -389,5 +401,33 @@ function MachineBody({
         />
       )}
     </>
+  );
+}
+
+const isTagged = (failure: unknown, tag: string) =>
+  typeof failure === "object" && failure !== null && "_tag" in failure && failure._tag === tag;
+
+/** A job with nothing left to run on this machine: book its stock and print its labels. */
+function FinishedJob({ woNo, onClose }: { readonly woNo: number; readonly onClose: () => void }) {
+  return (
+    <section
+      aria-label={`Job ${woNo} finished`}
+      className="bg-card shadow-card flex flex-1 flex-col gap-5 rounded-2xl p-5"
+    >
+      <div className="flex items-start justify-between gap-3">
+        <div>
+          <h2 className="text-3xl font-semibold tracking-[-0.02em]">
+            Job <span className="font-mono">{woNo}</span>
+          </h2>
+          <p className="text-muted-foreground mt-1 text-lg">
+            Nothing left to run on this machine. Book what came off to stock and label the pallets.
+          </p>
+        </div>
+        <Button variant="outline" className="h-12 rounded-xl text-base" onClick={onClose}>
+          Done
+        </Button>
+      </div>
+      <FloorJobActions woNo={woNo} />
+    </section>
   );
 }

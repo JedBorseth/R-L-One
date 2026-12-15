@@ -1,6 +1,7 @@
 import { expect, layer } from "@effect/vitest";
 import {
   Authentication,
+  businessDate,
   CurrentUser,
   CustomerRpcs,
   DespatchRpcs,
@@ -41,7 +42,7 @@ import { SalesOrderHandlers } from "../src/sales/handlers.ts";
 import { SharedLive, StockLedger } from "../src/shared/index.ts";
 import { SpecHandlers } from "../src/specs/handlers.ts";
 import { quoteConversionSuite } from "./quote-conversion.suite.ts";
-import { fixtures, SqlLive, testUser, zz } from "./support.ts";
+import { fixtures, rolledBack, SqlLive, testUser, zz } from "./support.ts";
 
 // ---------------------------------------------------------------------------------------
 // A tiny engine with known prices: every column costs `unitCost` a piece and sells at
@@ -418,7 +419,8 @@ layer(TestLayer)("quote RPCs", (it) => {
         expect(error._tag).toBe("ValidationFailed");
       }
       expect((yield* rpc.getQuotingSetup()).settings.fxUSDCAD).toBe(1.5);
-    }).pipe(withSettings({})),
+      // Rolled back: the roll-purchasing tests price partitions with the shared overs %.
+    }).pipe(rolledBack),
   );
 
   it.effect("saves rate tables only for keys an engine uses", () =>
@@ -1728,6 +1730,76 @@ layer(TestLayer)("quote RPCs", (it) => {
       );
       expect(blind).toMatchObject({ openCount: 3, openValue: 0, weightedValue: 0, lostCount: 3 });
       expect(blind.lostByReason.every((r) => r.value === 0)).toBe(true);
+    }).pipe(withSettings(APPROVAL_OFF)),
+  );
+
+  it.effect("counts quotes by status for the stat tiles, as the full list would", () =>
+    Effect.gen(function* () {
+      const rpc = yield* quoteClient;
+      const sql = yield* SqlClient.SqlClient;
+      const customerCode = yield* fixtures.customer();
+      const make = () => rpc.createQuote({ quoteType: "custom", customerCode });
+      const send = (quoteNo: number) => rpc.sendQuote({ quoteNo, recipients: [] });
+
+      yield* make();
+      yield* make();
+      const sent = yield* make();
+      yield* send(sent.quoteNo);
+      // Expired: valid until yesterday.
+      const stale = yield* make();
+      yield* send(stale.quoteNo);
+      yield* sql`
+        UPDATE quotes SET quote_date = current_date - valid_days - 1
+        WHERE quote_no = ${stale.quoteNo}
+      `;
+      // A requoted quote and its requote both count as sent.
+      const requoted = yield* make();
+      yield* send(requoted.quoteNo);
+      const requote = yield* rpc.requoteQuote({
+        quoteNo: requoted.quoteNo,
+        reason: "pricing",
+        prices: "as_sent",
+      });
+      yield* send(requote.quoteNo);
+      const won = yield* make();
+      yield* send(won.quoteNo);
+      yield* rpc.setQuoteStatus({ quoteNo: won.quoteNo, status: "won" });
+      const lost = yield* make();
+      yield* rpc.setQuoteStatus({ quoteNo: lost.quoteNo, status: "lost", lostReasonCode: "PRICE" });
+
+      const summary = yield* rpc.summarizeQuotes({ customerCode });
+      // What the tiles used to work out from the whole list.
+      const list = yield* rpc.listQuotes({ customerCode });
+      const today = businessDate();
+      const listSent = list.filter((q) => q.status === "sent");
+      expect(summary).toMatchObject({
+        draftCount: list.filter((q) => q.status === "draft").length,
+        sentCount: listSent.length,
+        expiredCount: listSent.filter((q) => q.validUntil < today).length,
+        wonCount: list.filter((q) => q.status === "won").length,
+        lostCount: list.filter((q) => q.status === "lost").length,
+      });
+      expect(summary.sentValue).toBeCloseTo(
+        listSent.reduce((a, q) => a + (q.topTotal ?? 0), 0),
+        2,
+      );
+      expect(summary).toMatchObject({
+        draftCount: 2,
+        sentCount: 4,
+        expiredCount: 1,
+        wonCount: 1,
+        lostCount: 1,
+      });
+      expect(sent.topTotal).toBeGreaterThan(0);
+      expect(summary.sentValue).toBeCloseTo((sent.topTotal ?? 0) * 4, 2);
+
+      const blind = redactQuoteListSummary(
+        staffUserWithRoles({ id: testUser.id, email: testUser.email, name: testUser.name }, [
+          "readonly",
+        ]),
+        summary,
+      );
+      expect(blind).toMatchObject({ sentCount: 4, sentValue: 0 });
     }).pipe(withSettings(APPROVAL_OFF)),
   );
 

@@ -3,6 +3,11 @@ import { PauseIcon, PlayIcon, ScanBarcodeIcon, WrenchIcon } from "lucide-react";
 import { type FormEvent, type ReactNode, useState } from "react";
 import { StatusBadge } from "@/components/app/page";
 import { sheetText } from "@/components/planning/model";
+import {
+  BoardStatusBadge,
+  BoardStatusProvider,
+  useBoardStatus,
+} from "@/components/production/board-status";
 import { dueTone, Meter } from "@/components/production/status";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -47,6 +52,7 @@ const flags = (job: FloorJob, today: string) => (
       <StatusBadge tone="warning">Behind, from {formatDayMonth(job.plannedOn)}</StatusBadge>
     )}
     {job.boardMissing && <StatusBadge tone="critical">No board issued</StatusBadge>}
+    <TabletBoardStatus woNo={job.woNo} />
     {job.kitJob && <StatusBadge tone="neutral">Kit</StatusBadge>}
     {job.handWork && !job.kitJob && <StatusBadge tone="neutral">Hand work</StatusBadge>}
     {job.previousMachineCode !== null && (
@@ -75,39 +81,47 @@ export function JobList({
     );
   }
   return (
-    <ol className="grid gap-3" aria-label="Jobs for today">
-      {jobs.map((job, i) => (
-        <li key={job.operationId}>
-          <button
-            type="button"
-            aria-pressed={job.operationId === selectedId}
-            onClick={() => onSelect(job)}
-            className={cn(
-              "bg-card shadow-card focus-visible:ring-ring/50 flex w-full items-start gap-4 rounded-xl border-2 border-transparent p-4 text-left outline-none focus-visible:ring-[3px]",
-              job.operationId === selectedId && "border-primary",
-            )}
-          >
-            <span className="bg-muted flex size-10 shrink-0 items-center justify-center rounded-lg text-lg font-semibold tabular">
-              {i + 1}
-            </span>
-            <span className="min-w-0 flex-1">
-              <span className="flex items-baseline justify-between gap-3">
-                <span className="font-mono text-xl font-semibold">{job.woNo}</span>
-                <span className="text-lg font-medium tabular">
-                  {formatInteger(job.remainingQty)}
+    <BoardStatusProvider>
+      <ol className="grid gap-3" aria-label="Jobs for today">
+        {jobs.map((job, i) => (
+          <li key={job.operationId}>
+            <button
+              type="button"
+              aria-pressed={job.operationId === selectedId}
+              onClick={() => onSelect(job)}
+              className={cn(
+                "bg-card shadow-card focus-visible:ring-ring/50 flex w-full items-start gap-4 rounded-xl border-2 border-transparent p-4 text-left outline-none focus-visible:ring-[3px]",
+                job.operationId === selectedId && "border-primary",
+              )}
+            >
+              <span className="bg-muted flex size-10 shrink-0 items-center justify-center rounded-lg text-lg font-semibold tabular">
+                {i + 1}
+              </span>
+              <span className="min-w-0 flex-1">
+                <span className="flex items-baseline justify-between gap-3">
+                  <span className="font-mono text-xl font-semibold">{job.woNo}</span>
+                  <span className="text-lg font-medium tabular">
+                    {formatInteger(job.remainingQty)}
+                  </span>
                 </span>
+                <span className="block truncate text-base">{job.customerName ?? "Stock job"}</span>
+                <span className="text-muted-foreground block truncate text-sm">
+                  {job.description || job.partNo}
+                </span>
+                <span className="mt-2 flex flex-wrap gap-2 empty:hidden">{flags(job, today)}</span>
               </span>
-              <span className="block truncate text-base">{job.customerName ?? "Stock job"}</span>
-              <span className="text-muted-foreground block truncate text-sm">
-                {job.description || job.partNo}
-              </span>
-              <span className="mt-2 flex flex-wrap gap-2 empty:hidden">{flags(job, today)}</span>
-            </span>
-          </button>
-        </li>
-      ))}
-    </ol>
+            </button>
+          </li>
+        ))}
+      </ol>
+    </BoardStatusProvider>
   );
+}
+
+/** Where the job's board is, when it needs watching (ordered, late, in, to order). */
+function TabletBoardStatus({ woNo }: { readonly woNo: number }) {
+  const status = useBoardStatus(woNo);
+  return status && status.state !== "issued" ? <BoardStatusBadge status={status} /> : null;
 }
 
 const minutesText = (minutes: number) =>
@@ -130,11 +144,14 @@ export function JobDetail({
   today,
   disabled,
   onStart,
+  actions,
 }: {
   readonly job: FloorJob;
   readonly today: string;
   readonly disabled: boolean;
   readonly onStart: (kind: TimerKind) => void;
+  /** Board and stock for the job (`FloorJobActions`). */
+  readonly actions?: ReactNode;
 }) {
   const tone = dueTone(job.jobDueOn, job.jobStatus, today);
   const runMinutes = job.runSpeed > 0 ? (job.remainingQty / job.runSpeed) * 60 : null;
@@ -142,7 +159,9 @@ export function JobDetail({
   const blocked = !canCall("startTimer")
     ? "You can look at jobs here, but your account can't book production. Ask an admin for the Shop floor role."
     : job.boardMissing
-      ? "The board for this job has not been issued, so it can't be started. Ask the office to issue it."
+      ? canCall("issueMaterial")
+        ? "The board for this job has not been issued, so it can't be started. Issue it first."
+        : "The board for this job has not been issued, so it can't be started. Ask the office to issue it."
       : job.kitJob
         ? "Kits are put together by a crew. The office books them on the job's page."
         : job.handWork
@@ -236,6 +255,7 @@ export function JobDetail({
           </Button>
         </div>
       )}
+      {actions}
     </section>
   );
 }

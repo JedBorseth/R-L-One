@@ -92,3 +92,52 @@ export const returnWholeItem = Effect.fn("Outwork.returnWholeItem")(function* (
   yield* startJob(sql, input.woNo);
   if (input.complete) yield* completeJob(sql, input.woNo);
 }, Effect.orDie);
+
+const TakeBackRow = Schema.Struct({
+  woNo: Schema.Int,
+  status: Schema.String,
+});
+const decodeTakeBacks = Schema.decodeUnknownEffect(Schema.Array(TakeBackRow));
+
+/**
+ * Undoes `returnWork` for a goods receipt that is being cancelled: the work comes off the job
+ * step's totals and the step is open again. Joins the caller's transaction.
+ *
+ * Returns the job's number and status when the job is no longer open (complete, closed or
+ * cancelled) and nothing was changed: reopening a job is not the receipt's to do.
+ */
+export const takeBackWork = Effect.fn("Outwork.takeBackWork")(
+  function* (
+    sql: SqlClient.SqlClient,
+    input: { readonly operationId: number; readonly goodQty: number; readonly scrapQty: number },
+  ) {
+    const [step] = yield* sql`
+      SELECT w.wo_no AS "woNo", w.status
+      FROM job_operations o JOIN works_orders w ON w.wo_no = o.wo_no
+      WHERE o.id = ${input.operationId}
+      FOR UPDATE OF o, w
+    `.pipe(Effect.flatMap(decodeTakeBacks));
+    if (!step) return null;
+    if (step.status !== "open" && step.status !== "in_progress") return step;
+    yield* sql`
+      UPDATE job_operations
+      SET booked_qty = greatest(booked_qty - ${input.goodQty}, 0),
+          scrapped_qty = greatest(scrapped_qty - ${input.scrapQty}, 0),
+          completed_at = NULL
+      WHERE id = ${input.operationId}
+    `;
+    return null;
+  },
+  Effect.catchTag(["SqlError", "SchemaError"], Effect.die),
+);
+
+/** The job a whole-item (back-to-back) line buys, when it is no longer open. */
+export const closedWholeItemJob = Effect.fn("Outwork.closedWholeItemJob")(
+  function* (sql: SqlClient.SqlClient, woNo: number) {
+    const [job] = yield* sql`
+      SELECT wo_no AS "woNo", status FROM works_orders WHERE wo_no = ${woNo} FOR UPDATE
+    `.pipe(Effect.flatMap(decodeTakeBacks));
+    return job && job.status !== "open" && job.status !== "in_progress" ? job : null;
+  },
+  Effect.catchTag(["SqlError", "SchemaError"], Effect.die),
+);

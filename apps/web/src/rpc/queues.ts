@@ -1,0 +1,64 @@
+import type { IsoDate } from "@rl-one/domain";
+import { despatchKey } from "@/rpc/despatch";
+import { salesOrdersKey } from "@/rpc/orders";
+import { productionKey } from "@/rpc/production";
+import { purchasingKey } from "@/rpc/purchasing";
+import { quotesKey } from "@/rpc/quotes";
+import { specsKey } from "@/rpc/specs";
+import { stockKey } from "@/rpc/stock";
+import { RlOneClient } from "@/rpc-client";
+
+/**
+ * Whose turn it is: the dashboard's queue counts, a job's board, the jobs Planning cannot
+ * see and the bought-in order lines still to order. Each refetches when anything that moves
+ * it changes.
+ */
+
+const boardKeys = [productionKey, purchasingKey, stockKey];
+
+export const workQueuesQuery = (today: string) =>
+  RlOneClient.query(
+    "workQueues",
+    { asOf: today as IsoDate },
+    {
+      reactivityKeys: [
+        quotesKey,
+        specsKey,
+        salesOrdersKey,
+        productionKey,
+        purchasingKey,
+        stockKey,
+        despatchKey,
+      ],
+    },
+  );
+
+/** Where the board is for every outstanding job (planning, the tablet). */
+export const boardStatusesQuery = (today: string) =>
+  RlOneClient.query(
+    "jobBoardStatus",
+    { asOf: today as IsoDate },
+    { reactivityKeys: boardKeys, staleTime: "15 seconds" },
+  );
+
+/** Where the board is for one job, whatever its status. */
+export const jobBoardStatusQuery = (today: string, woNo: number) =>
+  RlOneClient.query(
+    "jobBoardStatus",
+    { asOf: today as IsoDate, woNo },
+    { reactivityKeys: boardKeys },
+  );
+
+export const jobsWithoutRouteAtom = RlOneClient.query(
+  "listJobsWithoutRoute",
+  {},
+  { reactivityKeys: [productionKey] },
+);
+
+export const boughtInLinesToOrderAtom = RlOneClient.query(
+  "listBoughtInLinesToOrder",
+  {},
+  { reactivityKeys: [purchasingKey, salesOrdersKey] },
+);
+
+export const raiseBoughtInPurchaseOrdersAtom = RlOneClient.mutation("raiseBoughtInPurchaseOrders");

@@ -1,0 +1,149 @@
+import { CustomerCode, type RpcName } from "@rl-one/domain";
+import type * as AsyncResult from "effect/reactivity/AsyncResult";
+import type * as Atom from "effect/reactivity/Atom";
+import * as Schema from "effect/Schema";
+import { accessOf } from "@/lib/access";
+import { prefetch } from "@/lib/atom-registry";
+import { todayIso } from "@/lib/format";
+import { getCachedSessionUser } from "@/lib/session-cache";
+import {
+  contactsAtom,
+  customerActivitiesAtom,
+  customerAtom,
+  customerInvoicesAtom,
+  customerListAtom,
+  customerOrdersAtom,
+  customerTasksAtom,
+  deliveryAddressesAtom,
+} from "@/rpc/customers";
+import { invoiceAtom, invoiceRegisterAtom, invoiceSummaryAtom } from "@/rpc/invoices";
+import { orderKitsQuery } from "@/rpc/kits";
+import {
+  orderBookSummaryQuery,
+  orderDespatchesQuery,
+  orderInvoicesQuery,
+  salesOrderQuery,
+  salesOrdersQuery,
+} from "@/rpc/orders";
+import {
+  outstandingLinesAtom,
+  purchaseOrdersAtom,
+  supplierPurchaseOrdersAtom,
+} from "@/rpc/purchasing";
+import { quoteQuery, quotesQuery } from "@/rpc/quotes";
+import {
+  minimumStockAtom,
+  openPalletsAtom,
+  partDetailAtom,
+  partMovementsAtom,
+  stockPartsAtom,
+} from "@/rpc/stock";
+import {
+  supplierAddressesAtom,
+  supplierAtom,
+  supplierContactsAtom,
+  suppliersAtom,
+} from "@/rpc/suppliers";
+import { queryRpc } from "@/rpc-client";
+
+type Query = Atom.Atom<AsyncResult.AsyncResult<unknown, unknown>>;
+
+/** The URL parameter of a record page (`$orderNo`, `$code`, …). */
+type Params = Readonly<Record<string, string>>;
+
+const positive = (value: string | undefined): number | undefined => {
+  const n = Number(value);
+  return Number.isInteger(n) && n > 0 ? n : undefined;
+};
+const isCustomerCode = Schema.is(CustomerCode);
+
+/**
+ * What each page reads first, by its route: hovering a link to it starts these queries
+ * (see `prefetch`). Each must build the same query, with the same arguments, as the page
+ * itself, or the page asks again. Pages left out simply load when opened; job, spec and
+ * purchase order pages are left out while they are being rewritten.
+ */
+const pageQueries: Readonly<Record<string, (params: Params) => ReadonlyArray<Query>>> = {
+  "/customers": () => [customerListAtom],
+  "/customers/$code": ({ code = "" }) => {
+    const c = code.toUpperCase();
+    if (!isCustomerCode(c)) return [];
+    return [
+      customerAtom(c),
+      customerOrdersAtom(c),
+      customerInvoicesAtom(c),
+      contactsAtom(c),
+      deliveryAddressesAtom(c),
+      customerTasksAtom(c),
+      customerActivitiesAtom(c),
+    ];
+  },
+  "/suppliers": () => [suppliersAtom, purchaseOrdersAtom, outstandingLinesAtom],
+  "/suppliers/$code": ({ code = "" }) => {
+    const c = code.toUpperCase();
+    return [
+      supplierAtom(c),
+      supplierPurchaseOrdersAtom(c),
+      outstandingLinesAtom,
+      supplierContactsAtom(c),
+      supplierAddressesAtom(c),
+    ];
+  },
+  "/orders": () => [salesOrdersQuery({ status: "open" }), orderBookSummaryQuery(todayIso(), 12)],
+  "/orders/$orderNo": ({ orderNo }) => {
+    const n = positive(orderNo);
+    if (n === undefined) return [];
+    return [salesOrderQuery(n), orderKitsQuery(n), orderDespatchesQuery(n), orderInvoicesQuery(n)];
+  },
+  "/quotes": () => [quotesQuery({}), quotesQuery({ awaitingMyApproval: true })],
+  "/quotes/$quoteNo": ({ quoteNo }) => {
+    const n = positive(quoteNo);
+    return n === undefined ? [] : [quoteQuery(n)];
+  },
+  "/invoices": () => [invoiceRegisterAtom(todayIso()), invoiceSummaryAtom(todayIso())],
+  "/invoices/$invoiceNo": ({ invoiceNo }) => {
+    const n = positive(invoiceNo);
+    return n === undefined ? [] : [invoiceAtom(n)];
+  },
+  "/stock": () => [stockPartsAtom, minimumStockAtom, openPalletsAtom],
+  "/stock/$partId": ({ partId }) => {
+    const n = positive(partId);
+    return n === undefined ? [] : [partDetailAtom(n), partMovementsAtom(n, 50)];
+  },
+};
+
+/**
+ * Starts the queries of the page at `to` (a route path such as `/orders/$orderNo`), each
+ * only when the signed-in user may call its RPC, so hovering never asks for what the user
+ * can't see. Does nothing for pages not in {@link pageQueries}.
+ */
+export function prefetchRoute(to: string, params: Params = {}): void {
+  const queries = pageQueries[to];
+  const user = getCachedSessionUser();
+  if (queries === undefined || user === undefined || user.status !== "active") return;
+  const { canCall } = accessOf(user);
+  for (const query of queries(params)) {
+    const rpc = queryRpc(query);
+    if (rpc !== undefined && canCall(rpc as RpcName)) prefetch(query);
+  }
+}
+
+/** Matches the router's `defaultPreloadDelay`: a pointer passing over a link fetches nothing. */
+const HOVER_DELAY_MS = 50;
+let pending: ReturnType<typeof setTimeout> | undefined;
+
+/**
+ * Hover and focus handlers for a link to `to` that prefetch its page's data, as the router
+ * already preloads its code. Spread them onto the `Link`.
+ */
+export function prefetchOn(to: string, params?: Params) {
+  const start = () => {
+    clearTimeout(pending);
+    pending = setTimeout(() => prefetchRoute(to, params), HOVER_DELAY_MS);
+  };
+  return {
+    onMouseEnter: start,
+    onFocus: start,
+    onMouseLeave: () => clearTimeout(pending),
+  };
+}

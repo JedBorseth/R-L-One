@@ -1,0 +1,373 @@
+import { expect, layer } from "@effect/vitest";
+import {
+  DespatchRpcs,
+  type IsoDate,
+  PurchasingRpcs,
+  QueueRpcs,
+  SalesOrderRpcs,
+  StockRpcs,
+} from "@rl-one/domain";
+import * as Effect from "effect/Effect";
+import * as Layer from "effect/Layer";
+import { RpcTest } from "effect/rpc";
+import * as Schema from "effect/Schema";
+import * as SqlClient from "effect/sql/SqlClient";
+import { DespatchHandlers } from "../src/despatch/handlers.ts";
+import { addDays } from "../src/production/Calendar.ts";
+import { PurchasingHandlers } from "../src/purchasing/handlers.ts";
+import { QueueHandlers } from "../src/queues/handlers.ts";
+import { SalesOrderHandlers } from "../src/sales/handlers.ts";
+import { Sequences } from "../src/shared/index.ts";
+import { StockHandlers } from "../src/stock/handlers.ts";
+import { asRoles, fixtures, testLayer, zz } from "./support.ts";
+
+const TestLive = testLayer(
+  Layer.mergeAll(
+    QueueHandlers,
+    SalesOrderHandlers,
+    PurchasingHandlers,
+    StockHandlers,
+    DespatchHandlers,
+  ),
+);
+
+const today = new Date().toISOString().slice(0, 10) as IsoDate;
+
+const decodeIds = Schema.decodeUnknownEffect(Schema.Array(Schema.Struct({ id: Schema.Int })));
+const firstId = <E, R>(rows: Effect.Effect<ReadonlyArray<unknown>, E, R>) =>
+  rows.pipe(
+    Effect.flatMap(decodeIds),
+    Effect.map((r) => r[0]!.id),
+    Effect.orDie,
+  );
+
+/**
+ * An open job for a spec on mill board from `supplierCode` (or cut from a stock sheet, or
+ * bought in), with no operations unless `machine` is given. Returns the job and its board part.
+ */
+const boardJob = (
+  options: {
+    readonly supplierCode?: string;
+    readonly stockSheet?: boolean;
+    readonly boughtIn?: boolean;
+    readonly machine?: string;
+  } = {},
+) =>
+  Effect.gen(function* () {
+    const sql = yield* SqlClient.SqlClient;
+    const customerCode = yield* fixtures.customer();
+    const { specVersionId, specNo } = yield* fixtures.spec(customerCode, {
+      boughtIn: options.boughtIn ?? false,
+    });
+    const board = yield* fixtures.boardPart();
+    if (options.stockSheet) {
+      yield* sql`
+        UPDATE spec_versions SET stock_board_part_id = ${board.partId} WHERE id = ${specVersionId}
+      `.pipe(Effect.orDie);
+    } else if (!options.boughtIn) {
+      const supplierCode = options.supplierCode ?? (yield* fixtures.supplier());
+      const supplierMaterialId = yield* firstId(sql`
+        INSERT INTO supplier_materials (material_id, supplier_code)
+        VALUES (${board.materialId}, ${supplierCode}) RETURNING id
+      `);
+      yield* sql`
+        UPDATE spec_versions SET supplier_material_id = ${supplierMaterialId}
+        WHERE id = ${specVersionId}
+      `.pipe(Effect.orDie);
+    }
+    const partId = yield* fixtures.finishedPart(specVersionId, customerCode);
+    const woNo = yield* firstId(sql`
+      INSERT INTO works_orders (wo_no, part_id, quantity, due_on)
+      VALUES (next_number('sales_order'), ${partId}, 1000, current_date + 14)
+      RETURNING wo_no AS id
+    `);
+    if (options.machine) {
+      yield* sql`
+        INSERT INTO job_operations (wo_no, seq, machine_code, planned_qty)
+        VALUES (${woNo}, 10, ${options.machine}, 1000)
+      `.pipe(Effect.orDie);
+    }
+    return { woNo, specNo, customerCode, boardPartId: board.partId };
+  });
+
+/** An open order dated today for `partId` with one line of `orderType`. */
+const order = (
+  customerCode: string,
+  partId: number,
+  orderType: "sales_only" | "bought_in" = "sales_only",
+) =>
+  Effect.gen(function* () {
+    const sql = yield* SqlClient.SqlClient;
+    const orderNo = yield* (yield* Sequences).next("sales_order");
+    yield* sql`
+      INSERT INTO sales_orders (order_no, customer_code, customer_po)
+      VALUES (${orderNo}, ${customerCode}, 'ZZ-PO-1')
+    `.pipe(Effect.orDie);
+    const lineId = yield* firstId(sql`
+      INSERT INTO sales_order_lines (order_no, line_no, part_id, order_type, quantity, price, due_on)
+      VALUES (${orderNo}, 1, ${partId}, ${orderType}, 500, 2, current_date + 10)
+      RETURNING id
+    `);
+    return { orderNo, lineId };
+  });
+
+layer(TestLive)("queues", (it) => {
+  it.effect("follows a job's board from to order to issued", () =>
+    Effect.gen(function* () {
+      const sql = yield* SqlClient.SqlClient;
+      const client = yield* RpcTest.makeClient(QueueRpcs);
+      const purchasing = yield* RpcTest.makeClient(PurchasingRpcs);
+      const stock = yield* RpcTest.makeClient(StockRpcs);
+      const supplierCode = yield* fixtures.supplier();
+      const job = yield* boardJob({ supplierCode });
+      const stateOf = (asOf: IsoDate = today) =>
+        client.jobBoardStatus({ asOf, woNo: job.woNo }).pipe(Effect.map((rows) => rows[0]!));
+
+      expect((yield* stateOf()).state).toBe("to_order");
+      const all = yield* client.jobBoardStatus({ asOf: today });
+      expect(all.find((s) => s.woNo === job.woNo)?.state).toBe("to_order");
+
+      // On a board PO due in a week: ordered; a week later it is late.
+      const dueOn = addDays(today, 7) as IsoDate;
+      yield* purchasing.createPurchaseOrder({
+        type: "board",
+        supplierCode: supplierCode as never,
+        lines: [
+          {
+            partId: job.boardPartId,
+            quantity: 600,
+            price: 100,
+            priceBasis: "per_msf",
+            worksOrderNo: job.woNo,
+            dueOn,
+          },
+        ],
+      });
+      expect(yield* stateOf()).toMatchObject({ state: "ordered", dueOn, onOrderQty: 600 });
+      expect((yield* stateOf(addDays(today, 8) as IsoDate)).state).toBe("late");
+
+      // Board in and held for the job: received; once some is issued: issued.
+      const palletId = yield* firstId(sql`
+        INSERT INTO pallets (part_id, quantity, works_order_no) VALUES (${job.boardPartId}, 600, ${job.woNo})
+        RETURNING id
+      `);
+      expect(yield* stateOf()).toMatchObject({ state: "received", heldQty: 600 });
+      const toIssue = yield* stock.listPallets({ boardToIssue: true, worksOrderNo: job.woNo });
+      expect(toIssue.map((p) => p.id)).toEqual([palletId]);
+
+      yield* sql`
+        INSERT INTO material_issues (wo_no, pallet_id, part_id, quantity)
+        VALUES (${job.woNo}, ${palletId}, ${job.boardPartId}, 600)
+      `.pipe(Effect.orDie);
+      yield* sql`UPDATE pallets SET quantity = 0 WHERE id = ${palletId}`.pipe(Effect.orDie);
+      expect(yield* stateOf()).toMatchObject({ state: "issued", issuedQty: 600 });
+      expect(yield* stock.listPallets({ boardToIssue: true, worksOrderNo: job.woNo })).toHaveLength(
+        0,
+      );
+    }),
+  );
+
+  it.effect("needs no board for a bought-in spec, and cuts a stock-sheet job from stock", () =>
+    Effect.gen(function* () {
+      const client = yield* RpcTest.makeClient(QueueRpcs);
+      const boughtIn = yield* boardJob({ boughtIn: true });
+      const stockSheet = yield* boardJob({ stockSheet: true });
+      const [a] = yield* client.jobBoardStatus({ asOf: today, woNo: boughtIn.woNo });
+      const [b] = yield* client.jobBoardStatus({ asOf: today, woNo: stockSheet.woNo });
+      expect(a?.state).toBe("not_needed");
+      expect(b?.state).toBe("from_stock");
+      // The tablet's shop floor staff see it too.
+      const [floor] = yield* client
+        .jobBoardStatus({ asOf: today, woNo: stockSheet.woNo })
+        .pipe(asRoles(["shopfloor"]));
+      expect(floor?.state).toBe("from_stock");
+    }),
+  );
+
+  it.effect("lists outstanding jobs with no route", () =>
+    Effect.gen(function* () {
+      const client = yield* RpcTest.makeClient(QueueRpcs);
+      const machine = yield* fixtures.machine();
+      const bare = yield* boardJob();
+      const routed = yield* boardJob({ machine });
+      const jobs = yield* client.listJobsWithoutRoute({});
+      const listed = jobs.find((j) => j.woNo === bare.woNo);
+      expect(listed).toMatchObject({ specNo: bare.specNo, versionNo: 1, quantity: 1000 });
+      expect(jobs.some((j) => j.woNo === routed.woNo)).toBe(false);
+    }),
+  );
+
+  it.effect("shows orders waiting for an acknowledgement, and orders changed since", () =>
+    Effect.gen(function* () {
+      const sql = yield* SqlClient.SqlClient;
+      const orders = yield* RpcTest.makeClient(SalesOrderRpcs);
+      const queues = yield* RpcTest.makeClient(QueueRpcs);
+      const customerCode = yield* fixtures.customer();
+      const { specVersionId } = yield* fixtures.spec(customerCode);
+      const partId = yield* fixtures.finishedPart(specVersionId, customerCode);
+      const { orderNo, lineId } = yield* order(customerCode, partId);
+
+      const awaiting = () =>
+        orders
+          .listSalesOrders({ customerCode: customerCode as never, awaitingAcknowledgement: true })
+          .pipe(Effect.map((rows) => rows.map((r) => [r.orderNo, r.acknowledgement])));
+      expect(yield* awaiting()).toEqual([[orderNo, "not_sent"]]);
+      const before = (yield* queues.workQueues({ asOf: today })).ordersToAcknowledge!;
+      expect(before).toBeGreaterThanOrEqual(1);
+
+      yield* orders.markOrderAcknowledgementSent({ orderNo });
+      expect(yield* awaiting()).toEqual([]);
+      const [sent] = yield* orders.listSalesOrders({ customerCode: customerCode as never });
+      expect(sent?.acknowledgement).toBe("sent");
+      expect((yield* orders.getSalesOrder({ orderNo })).ackChangedSinceSent).toBe(false);
+
+      // A new quantity is not what the customer was told.
+      yield* sql`UPDATE sales_order_lines SET quantity = 600 WHERE id = ${lineId}`.pipe(
+        Effect.orDie,
+      );
+      expect(yield* awaiting()).toEqual([[orderNo, "changed"]]);
+      expect((yield* orders.getSalesOrder({ orderNo })).ackChangedSinceSent).toBe(true);
+      expect((yield* orders.getOrderAcknowledgement({ orderNo })).changedSinceSent).toBe(true);
+
+      // Sending it again puts it right; shipping some changes nothing it prints.
+      const again = yield* orders.markOrderAcknowledgementSent({ orderNo });
+      expect(again.changedSinceSent).toBe(false);
+      yield* sql`UPDATE sales_order_lines SET despatched_qty = 100 WHERE id = ${lineId}`.pipe(
+        Effect.orDie,
+      );
+      expect(yield* awaiting()).toEqual([]);
+    }),
+  );
+
+  it.effect("lists bought-in order lines to order and raises their POs", () =>
+    Effect.gen(function* () {
+      const sql = yield* SqlClient.SqlClient;
+      const client = yield* RpcTest.makeClient(QueueRpcs);
+      const customerCode = yield* fixtures.customer();
+      const { specVersionId } = yield* fixtures.spec(customerCode, { boughtIn: true });
+      const partId = yield* fixtures.finishedPart(specVersionId, customerCode);
+      const cheap = yield* fixtures.supplier();
+      const dear = yield* fixtures.supplier();
+      yield* sql`
+        INSERT INTO supplier_part_prices (supplier_code, part_id, price, unit_code, supplier_ref)
+        VALUES (${dear}, ${partId}, 1.25, 'EAC', 'D-1'), (${cheap}, ${partId}, 0.9, 'EAC', 'C-1')
+      `.pipe(Effect.orDie);
+      const { orderNo, lineId } = yield* order(customerCode, partId, "bought_in");
+
+      const listed = (yield* client.listBoughtInLinesToOrder({})).find(
+        (l) => l.salesOrderLineId === lineId,
+      );
+      expect(listed).toMatchObject({ orderNo, toOrderQty: 500, orderedQty: 0 });
+      expect(listed?.suppliers.map((s) => [s.supplierCode, s.price])).toEqual([
+        [cheap, 0.9],
+        [dear, 1.25],
+      ]);
+      // Supplier prices are costs.
+      const blind = yield* client
+        .listBoughtInLinesToOrder({})
+        .pipe(asRoles(["shopfloor"]), Effect.flip);
+      expect(blind._tag).toBe("Forbidden");
+      const noCosts = (yield* client.listBoughtInLinesToOrder({}).pipe(asRoles(["readonly"]))).find(
+        (l) => l.salesOrderLineId === lineId,
+      );
+      expect(noCosts?.suppliers.every((s) => s.price === null)).toBe(true);
+
+      const queued = (yield* client.workQueues({ asOf: today })).boughtInToOrder!;
+      expect(queued).toBeGreaterThanOrEqual(1);
+
+      // Ordering 300 of the 500 from the cheapest supplier at its price on file.
+      const [po] = yield* client.raiseBoughtInPurchaseOrders({
+        lines: [{ salesOrderLineId: lineId, supplierCode: cheap as never, quantity: 300 }],
+      });
+      expect(po).toMatchObject({
+        type: "back_to_back",
+        supplierCode: cheap,
+        salesOrderNo: orderNo,
+      });
+      expect(po?.lines.map((l) => [l.quantity, l.price, l.salesOrderLineId])).toEqual([
+        [300, 0.9, lineId],
+      ]);
+      const left = (yield* client.listBoughtInLinesToOrder({})).find(
+        (l) => l.salesOrderLineId === lineId,
+      );
+      expect(left).toMatchObject({ toOrderQty: 200, orderedQty: 300 });
+
+      // The rest from the dearer one; then nothing is left and a second try is refused.
+      yield* client.raiseBoughtInPurchaseOrders({
+        lines: [{ salesOrderLineId: lineId, supplierCode: dear as never, quantity: 200 }],
+      });
+      expect(
+        (yield* client.listBoughtInLinesToOrder({})).some((l) => l.salesOrderLineId === lineId),
+      ).toBe(false);
+      const refused = yield* client
+        .raiseBoughtInPurchaseOrders({
+          lines: [{ salesOrderLineId: lineId, supplierCode: dear as never, quantity: 1 }],
+        })
+        .pipe(Effect.flip);
+      expect(refused._tag).toBe("InvalidState");
+    }),
+  );
+
+  it.effect("shows each queue only to the staff who act on it", () =>
+    Effect.gen(function* () {
+      const client = yield* RpcTest.makeClient(QueueRpcs);
+      const admin = yield* client.workQueues({ asOf: today });
+      expect(Object.values(admin).every((v) => typeof v === "number")).toBe(true);
+
+      const readonly = yield* client.workQueues({ asOf: today }).pipe(asRoles(["readonly"]));
+      expect(Object.values(readonly).every((v) => v === null)).toBe(true);
+
+      const buyer = yield* client.workQueues({ asOf: today }).pipe(asRoles(["purchasing"]));
+      expect(buyer.jobsNeedingBoard).not.toBeNull();
+      expect(buyer.latePurchaseOrderLines).not.toBeNull();
+      expect(buyer.linesReadyToShip).not.toBeNull();
+      expect(buyer.quotesToApprove).toBeNull();
+      expect(buyer.ordersToAcknowledge).toBeNull();
+
+      const estimator = yield* client.workQueues({ asOf: today }).pipe(asRoles(["estimating"]));
+      expect(estimator.quotesToApprove).not.toBeNull();
+      expect(estimator.specsToApprove).not.toBeNull();
+      expect(estimator.jobsToBookToStock).toBeNull();
+    }),
+  );
+
+  it.effect("counts finished jobs with nothing booked to stock", () =>
+    Effect.gen(function* () {
+      const sql = yield* SqlClient.SqlClient;
+      const client = yield* RpcTest.makeClient(QueueRpcs);
+      const machine = yield* fixtures.machine();
+      const job = yield* boardJob({ machine });
+      const count = () =>
+        client.workQueues({ asOf: today }).pipe(Effect.map((q) => q.jobsToBookToStock!));
+      const before = yield* count();
+      yield* sql`UPDATE job_operations SET booked_qty = 1000 WHERE wo_no = ${job.woNo}`.pipe(
+        Effect.orDie,
+      );
+      yield* sql`UPDATE works_orders SET status = 'complete' WHERE wo_no = ${job.woNo}`.pipe(
+        Effect.orDie,
+      );
+      // Other test files add finished jobs to the same database in parallel, so the count can
+      // only be checked to have gone up by at least this one.
+      expect(yield* count()).toBeGreaterThanOrEqual(before + 1);
+    }),
+  );
+
+  it.effect("shows the customer's credit status on lines ready to ship", () =>
+    Effect.gen(function* () {
+      const sql = yield* SqlClient.SqlClient;
+      const despatch = yield* RpcTest.makeClient(DespatchRpcs);
+      const customerCode = yield* fixtures.customer(zz("C"));
+      yield* sql`UPDATE customers SET credit_status = 'on_stop' WHERE code = ${customerCode}`.pipe(
+        Effect.orDie,
+      );
+      const { specVersionId } = yield* fixtures.spec(customerCode);
+      const partId = yield* fixtures.finishedPart(specVersionId, customerCode);
+      yield* order(customerCode, partId);
+      yield* sql`INSERT INTO pallets (part_id, quantity) VALUES (${partId}, 500)`.pipe(
+        Effect.orDie,
+      );
+      const lines = yield* despatch.listDespatchableLines({ customerCode });
+      expect(lines.map((l) => l.creditStatus)).toEqual(["on_stop"]);
+    }),
+  );
+});
