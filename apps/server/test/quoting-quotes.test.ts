@@ -36,6 +36,7 @@ import { InvoiceHandlers } from "../src/invoicing/handlers.ts";
 import { todo } from "../src/quoting/handler-types.ts";
 import { QuoteEngines } from "../src/quoting/QuoteEngines.ts";
 import { QuotesServices, quotesHandlers } from "../src/quoting/quotes-handlers.ts";
+import { redactQuoteListSummary } from "../src/quoting/redact.ts";
 import { SalesOrderHandlers } from "../src/sales/handlers.ts";
 import { SharedLive, StockLedger } from "../src/shared/index.ts";
 import { SpecHandlers } from "../src/specs/handlers.ts";
@@ -1716,6 +1717,16 @@ layer(TestLayer)("quote RPCs", (it) => {
       expect(
         (yield* rpc.summarizeQuotes({ customerCode, lostReasonCode: "PRICE" })).lostCount,
       ).toBe(2);
+
+      // Without `prices.view` the pipeline keeps its counts but not its values.
+      const blind = redactQuoteListSummary(
+        staffUserWithRoles({ id: testUser.id, email: testUser.email, name: testUser.name }, [
+          "readonly",
+        ]),
+        yield* rpc.summarizeQuotes({ customerCode }),
+      );
+      expect(blind).toMatchObject({ openCount: 3, openValue: 0, weightedValue: 0, lostCount: 3 });
+      expect(blind.lostByReason.every((r) => r.value === 0)).toBe(true);
     }).pipe(withSettings(APPROVAL_OFF)),
   );
 
