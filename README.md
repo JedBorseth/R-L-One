@@ -42,7 +42,7 @@ Requires Node 24+, pnpm, and Docker (or Podman).
 ```sh
 pnpm install
 cp .env.example .env
-pnpm db:up            # Postgres 17 on localhost:5432, one server for every worktree
+pnpm db:up            # Postgres 18 on localhost:5432, one server for every worktree
 pnpm db:migrate       # create this checkout's database (rlone_<dir>) and migrate it
 pnpm db:seed          # optional: a year of made-up ZZ trading data (--reset reloads it)
 pnpm dev              # alchemy dev: runs both workers locally, prints the website URL

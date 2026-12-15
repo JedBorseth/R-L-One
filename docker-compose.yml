@@ -5,8 +5,8 @@
 name: rl-one
 services:
   postgres:
-    image: postgres:17
-    container_name: rl-one-postgres
+    image: postgres:18
+    container_name: rl-one-postgres18
     environment:
       POSTGRES_USER: rlone
       POSTGRES_PASSWORD: rlone
@@ -14,6 +14,6 @@ services:
     ports:
       - "5432:5432"
     volumes:
-      - pgdata:/var/lib/postgresql
+      - pgdata18:/var/lib/postgresql
 volumes:
-  pgdata:
+  pgdata18:

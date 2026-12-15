@@ -13,8 +13,8 @@
 # and exactly one staging branch.
 set -euo pipefail
 
-# Staging's Neon project (infra/database.ts names it `rl-one-<stage>`; production is `rl-one`).
-readonly PROJECT_NAME="rl-one-staging"
+# Staging's Neon project (infra/database.ts names it `rl-one-db-<stage>`; production is `rl-one-db`).
+readonly PROJECT_NAME="rl-one-db-staging"
 readonly NEON_ORG_ID="org-lucky-mountain-97660665"
 readonly NEON_REGION="aws-us-east-2"
 # The branch the staging app uses. Alchemy creates it as `Neon.Branch("Branch", ...)` in the

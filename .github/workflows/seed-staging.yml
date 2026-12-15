@@ -2,7 +2,7 @@ name: Seed staging
 
 # Load the made-up ZZ demo data (`pnpm db:seed`) into the staging database, by hand.
 # Staging only: there is no stage input, and .github/scripts/seed-staging.sh refuses any
-# Neon project but rl-one-staging. See docs/ci.md, "Demo data on staging".
+# Neon project but rl-one-db-staging. See docs/ci.md, "Demo data on staging".
 
 on:
   workflow_dispatch:

@@ -7,7 +7,7 @@ Every pull request, merge queue entry, and push to `main` runs one GitHub Action
 
 | Job | Runs on | What it does |
 | --- | --- | --- |
-| Lint, typecheck, test | every run | On pull requests, first checks migration file names (`.github/scripts/check-migrations.sh`, below). Then Biome (`pnpm lint`), `tsc` in every package (`pnpm typecheck`), applies the migrations to a Postgres 17 service container, and runs every package's Vitest suite |
+| Lint, typecheck, test | every run | On pull requests, first checks migration file names (`.github/scripts/check-migrations.sh`, below). Then Biome (`pnpm lint`), `tsc` in every package (`pnpm typecheck`), applies the migrations to a Postgres 18 service container, and runs every package's Vitest suite |
 | Browser tests (alchemy dev, shard 1/3 to 3/3) | every run | Three parallel jobs, each running a third of the suite (`--shard`; every shard runs the `setup` project first). Each applies the migrations, boots both workers with `alchemy dev` (workerd, Hyperdrive emulated against the service container, local state), then runs its Playwright tests in `apps/e2e` against it (`.github/scripts/e2e.sh`). Playwright stops itself after 10 minutes (`E2E_GLOBAL_TIMEOUT_MINUTES`) so it reports what it finished before the 15-minute job limit. The job summary lists failed, flaky (passed only on the retry) and slowest tests (`.github/scripts/e2e-summary.mjs`). The HTML report and `results.json` are uploaded, as `playwright-report-dev-<shard>`, whenever the job does not succeed |
 | Demo-data seed | every run | Applies the migrations to its own Postgres service and runs `pnpm db:seed`, so a change that breaks the seed fails here rather than on staging (about 2–3 minutes) |
 | CI passed | every run | Passes only when every job above passed or was skipped, and fails if any failed or was cancelled |
@@ -67,17 +67,46 @@ deploy replaces a pending seed; start the seed when no deploy is running.
   records), then loads again. Without it, a database that already has the seed's accounts is
   left as it is.
 
-`.github/scripts/seed-staging.sh` finds the project named `rl-one-staging` through the Neon API,
+`.github/scripts/seed-staging.sh` finds the project named `rl-one-db-staging` through the Neon API,
 then the one branch the deployed app uses: the branch Alchemy creates for the staging stage,
 named `Orderline-Branch-staging-<16 base32 characters>`. Neon's default branch and the
 pull-request preview branches (`Orderline-Branch-pr-<n>-…`) in the same project are left out.
 It stops unless it finds exactly one project, one branch and one database. It masks the
 connection string before running the seed with `DATABASE_URL`. Production cannot be seeded:
-there is no stage input, and the script refuses any project but `rl-one-staging`.
+there is no stage input, and the script refuses any project but `rl-one-db-staging`.
 
 The seed makes tens of thousands of small queries, each a round trip from GitHub Actions to
 Neon, so it takes about 50 minutes there against a minute or so locally (the first full run
 took 50 min 22 s). The job's limit is 120 minutes.
+
+## Changing the Postgres version
+
+Local development, CI, staging and production all run the same Postgres major version. It is
+set in `infra/database.ts` (`PG_VERSION`), `docker-compose.yml`, `tools/db-up.sh` and the
+service containers in `ci.yml`.
+
+Neon cannot upgrade a project in place, so a new version means a new, empty project.
+`infra/database.ts` gives it a new name, so Alchemy creates it before it lets go of the old
+one, and marks the project and branch `retain`, so the old database stays in Neon. Nothing
+copies the data on its own: after the deploy the site runs on an empty, migrated database
+until the copy below has run.
+
+**From 17 to 18.** The Postgres 17 projects are `rl-one-staging` and `rl-one`; the Postgres 18
+ones are `rl-one-db-staging` and `rl-one-db`. Actions → **Copy database** → Run workflow
+(`.github/workflows/copy-database.yml`, `.github/scripts/copy-database.sh`) copies a stage
+from the first to the second and compares every table's row count. It only reads the old
+database. It stops, changing nothing, if the new one already has customers in it or the two
+have had different migrations. Run it with **dry_run** first.
+
+For production the migrations match only if production is first brought up to date on
+Postgres 17: deploy `prod` from the last commit before the change (Deploy takes a branch or
+tag), then from the commit that made it, then run the copy, and only then deploy newer
+commits.
+
+Delete the old projects in the Neon console once both stages have run on 18 for a while.
+
+A machine's shared dev server moves to 18 the next time `pnpm db:up` has to start it. The new
+server is empty, so run `pnpm db:migrate` in each checkout again. Until then 17 keeps working.
 
 ## Credentials and state
 
