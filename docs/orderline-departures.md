@@ -607,9 +607,10 @@ filling the label from top to bottom, on a 4 x 6 inch label.
 the label is laid out at 4 x 6 inches (as the screen shows it) and printed 1.7 times larger,
 6.8 x 10.2 inches. Its top quarter (about 2.5 inches on paper) is left blank, with a dashed
 fold line, and it prints no barcode. A regular label carries R&L Packaging's logo; a blind
-label carries none. Everything prints large and bold, to read from a forklift and through
-shrink wrap: the pallet count ("1 of 4"), the customer, and in a box at the bottom the
-customer PO and the quantity, the same size, centred. A bundled product shows its whole
+label carries none, nor a "Customer" heading over the customer's name. Everything prints
+large and bold, to read from a forklift and through shrink wrap: the pallet count ("1 of 4"),
+the customer and the customer PO, and in a box at the bottom the product with its size and
+the quantity, centred. A bundled product shows its whole
 bundles under the quantity ("32 bundles of 25"); a pallet that is not whole bundles shows no
 count.
 

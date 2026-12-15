@@ -21,8 +21,8 @@ import { jobSheetQuery } from "@/rpc/production";
 
 /**
  * Pallet labels (load tags): one label per pallet of finished stock a job made,
- * with RL Packaging's logo, the customer, the product and its size, the job and order, the
- * quantity on the pallet and the date it was made. The pallet's quantity is what is on it now
+ * with RL Packaging's logo, the customer and its PO, the job and order, the product and its
+ * size, the quantity on the pallet and the date it was made. The pallet's quantity is what is on it now
  * (less anything despatched or issued since).
  *
  * Labels print on regular office printers (go-live questionnaire E6), one to a US Letter page:
@@ -89,7 +89,8 @@ export function PalletLabel({
         </header>
 
         <section>
-          <Caption>Customer</Caption>
+          {/* A blind label goes on to the customer's own customer: the name speaks for itself. */}
+          {!blind && <Caption>Customer</Caption>}
           <div
             className={`${customerText(sheet.customerName ?? "Stock")} leading-[1.1] font-extrabold`}
           >
@@ -102,16 +103,11 @@ export function PalletLabel({
           )}
         </section>
 
-        {/* The product needs no caption: its size under it says what it is. */}
         <section>
-          <div className="line-clamp-2 text-lg leading-tight font-bold">
-            {sheet.description || sheet.partNo}
+          <Caption>Customer PO</Caption>
+          <div className="truncate text-[26px] leading-[1.1] font-extrabold">
+            {sheet.customerPo || "—"}
           </div>
-          {hasSize && (
-            <div className="text-sm font-semibold tabular">
-              {sizeInches(dims)} <span className="font-medium">({sizeMm(dims)})</span>
-            </div>
-          )}
         </section>
 
         <section className="grid grid-cols-3 gap-x-2">
@@ -128,13 +124,21 @@ export function PalletLabel({
           <Field label="Made" value={formatDate(pallet.createdAt)} />
         </section>
 
-        {/* The PO and the count, the same size, centred: what receiving checks first. */}
+        {/* What is on the pallet and how many, centred: what receiving checks first. */}
         <section className="border-foreground mt-auto divide-foreground divide-y-2 rounded-sm border-[3px] text-center">
           <div className="px-1 pt-0.5 pb-1">
-            <div className="text-[11px] font-bold tracking-[0.06em] uppercase">Customer PO</div>
-            <div className={`${bigText(sheet.customerPo || "—")} leading-none font-extrabold`}>
-              {sheet.customerPo || "—"}
+            <div
+              className={`${productText(sheet.description || sheet.partNo)} leading-[1.1] font-extrabold`}
+            >
+              {sheet.description || sheet.partNo}
             </div>
+            {/* Millimetres beside the inches, or under them when a long size fills the line. */}
+            {hasSize && (
+              <div className="flex flex-wrap items-baseline justify-center gap-x-2 leading-tight tabular">
+                <span className="text-2xl font-extrabold">{sizeInches(dims)}</span>
+                <span className="text-sm font-semibold">{sizeMm(dims)}</span>
+              </div>
+            )}
           </div>
           <div className="px-1 pt-0.5 pb-1">
             <div className="text-[11px] font-bold tracking-[0.06em] uppercase">
@@ -160,15 +164,9 @@ export function PalletLabel({
 const customerText = (name: string) =>
   name.length <= 22 ? "text-[26px]" : name.length <= 30 ? "text-[21px]" : "line-clamp-2 text-lg";
 
-/** As large as the quantity, smaller only when a long PO would not fit across the label. */
-const bigText = (text: string) =>
-  text.length <= 7
-    ? "text-6xl"
-    : text.length <= 10
-      ? "text-5xl"
-      : text.length <= 14
-        ? "text-4xl"
-        : "text-2xl";
+/** The product on one line where it fits; a long name drops a size and may take two. */
+const productText = (name: string) =>
+  name.length <= 20 ? "text-[26px]" : name.length <= 28 ? "text-xl" : "line-clamp-2 text-base";
 
 function Caption({ children }: { readonly children: string }) {
   return <div className="text-[11px] font-bold tracking-[0.06em] uppercase">{children}</div>;
