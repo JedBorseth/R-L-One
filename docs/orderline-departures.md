@@ -426,7 +426,8 @@ workbooks for jobs the OrderlineBOX sheet does not fit.
 `getJobSheet` suggests one from the spec and route (partition or laminating in the
 descriptions, hand work only, die cut or no depth, else box) and the print page can switch it.
 Every size prints in decimal inches, to four places (18.3125″, not 18 5/16″), with
-millimetres beside it (1 in = 25.4 mm, to 1 mm); the spec screens show decimal inches too. Scores are
+millimetres beside it (1 in = 25.4 mm, to 1 mm); the spec screens and the tooling register show
+decimal inches too. Scores are
 stored as parts in sixteenths (`mill_scores_16ths`, `cross_scores_16ths`) so they can print in
 both units; a quote converted to a spec carries its corrugator scores and slotter panels.
 Printing records the print on jobs not printed before; a reprint keeps the first date.
