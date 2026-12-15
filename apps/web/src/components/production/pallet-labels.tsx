@@ -1,9 +1,10 @@
 import { useAtomValue } from "@effect/atom-react";
-import type { JobSheet, WorksOrderPallet } from "@rl-one/domain";
+import type { JobSheet } from "@rl-one/domain";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { type CSSProperties, Fragment, useState } from "react";
 import { BrandLogo } from "@/components/app/brand";
 import {
+  type AddressLike,
   DocumentSkeleton,
   LABEL_PAGE,
   LABEL_PRINT_SCALE,
@@ -15,8 +16,16 @@ import { BackToJob } from "@/components/production/job-sheet-print";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { formatDate, formatInteger } from "@/lib/format";
 import { sizeInches, sizeMm } from "@/lib/units";
+import { companySettingsAtom } from "@/rpc/invoices";
 import { jobSheetQuery } from "@/rpc/production";
 
 /**
@@ -36,7 +45,36 @@ import { jobSheetQuery } from "@/rpc/production";
  * A blind label is for goods shipped without RL Packaging's name (a customer reselling them,
  * or shipping them on to its own customer): it leaves off RL Packaging's logo and its own
  * references (part, job and order numbers) and keeps the customer's.
+ *
+ * As OrderlineBOX's `printadd` does, a label can also print an address: RL Packaging's under
+ * the logo (not on a blind label), or the customer's delivery address under its name. Labels
+ * can be printed ahead of production too, from a number of labels and a pallet quantity, with
+ * the last label carrying what is left of the job (OrderlineBOX's `nolabels`, `palletqty`).
  */
+
+/** The address a label prints, besides the logo: RL Packaging's or the customer's. */
+export type LabelAddress = "company" | "customer";
+
+/** What a label is for: a pallet booked to stock, or one labelled ahead of production. */
+export interface LabelPallet {
+  /** The booked pallet; null on a label printed ahead of production. */
+  readonly palletId: number | null;
+  readonly partNo: string;
+  readonly quantity: number;
+  /** When the pallet was made; null ahead of production (the floor writes it in). */
+  readonly createdAt: Date | null;
+}
+
+/** "12 Main St, Abbotsford BC  V2T 1A1" on one line. */
+const oneLine = (address: AddressLike) =>
+  [
+    ...address.lines.filter(Boolean),
+    [[address.city, address.region].filter(Boolean).join(" "), address.postcode]
+      .filter(Boolean)
+      .join("  "),
+  ]
+    .filter(Boolean)
+    .join(", ");
 
 /** The blank flap at the top of a label that folds into the pallet (about 2.5 in on paper). */
 const FOLD_FLAP = "h-[1.5in]";
@@ -47,15 +85,22 @@ export function PalletLabel({
   index,
   count,
   blind = false,
+  address = null,
+  companyAddress = null,
 }: {
   readonly sheet: JobSheet;
-  readonly pallet: WorksOrderPallet;
+  readonly pallet: LabelPallet;
   /** 1-based position of this pallet among the job's pallets. */
   readonly index: number;
   readonly count: number;
   /** Leave off RL Packaging's name and its own references. */
   readonly blind?: boolean;
+  /** Print an address as well: RL Packaging's (not on a blind label) or the customer's. */
+  readonly address?: LabelAddress | null;
+  /** RL Packaging's address, for `address` "company". */
+  readonly companyAddress?: AddressLike | null;
 }) {
+  const customerAddress = sheet.deliveryAddress ?? sheet.invoiceAddress;
   const dims = [sheet.length16ths, sheet.width16ths, sheet.depth16ths];
   const hasSize = dims.some((d) => d > 0);
   // Whole bundles only: a part bundle would print a count nobody can check.
@@ -65,7 +110,11 @@ export function PalletLabel({
       : null;
   return (
     <article
-      aria-label={`Pallet label ${pallet.palletId}`}
+      aria-label={
+        pallet.palletId !== null
+          ? `Pallet label ${pallet.palletId}`
+          : `Pallet label ${index} of ${count}`
+      }
       className="print-document bg-card text-card-foreground shadow-card flex h-[6in] w-[4in] shrink-0 flex-col overflow-hidden rounded-md text-[11px] leading-tight print:mx-auto print:rounded-none print:shadow-none print:[zoom:var(--label-scale)]"
       style={{ "--label-scale": LABEL_PRINT_SCALE } as CSSProperties}
     >
@@ -87,6 +136,11 @@ export function PalletLabel({
             </div>
           </div>
         </header>
+        {address === "company" && !blind && companyAddress && (
+          <div className="truncate text-[10px] font-semibold">
+            {[companyAddress.name, oneLine(companyAddress)].filter(Boolean).join(" · ")}
+          </div>
+        )}
 
         <section>
           {/* A blind label goes on to the customer's own customer: the name speaks for itself. */}
@@ -96,10 +150,18 @@ export function PalletLabel({
           >
             {sheet.customerName ?? "Stock"}
           </div>
-          {sheet.deliveryAddress && sheet.deliveryAddress.name !== sheet.customerName && (
-            <div className="truncate text-sm font-semibold">
-              Deliver to {sheet.deliveryAddress.name}
+          {address === "customer" && customerAddress ? (
+            <div className="line-clamp-2 text-sm font-semibold">
+              {customerAddress.name !== sheet.customerName && <>{customerAddress.name}, </>}
+              {oneLine(customerAddress)}
             </div>
+          ) : (
+            sheet.deliveryAddress &&
+            sheet.deliveryAddress.name !== sheet.customerName && (
+              <div className="truncate text-sm font-semibold">
+                Deliver to {sheet.deliveryAddress.name}
+              </div>
+            )
           )}
         </section>
 
@@ -121,7 +183,8 @@ export function PalletLabel({
             />
           )}
           <Field label="Customer ref" value={sheet.customerRef || "—"} />
-          <Field label="Made" value={formatDate(pallet.createdAt)} />
+          {/* Ahead of production the floor writes the date in. */}
+          <Field label="Made" value={pallet.createdAt ? formatDate(pallet.createdAt) : " "} />
         </section>
 
         {/* What is on the pallet and how many, centred: what receiving checks first. */}
@@ -189,32 +252,42 @@ function Field({
   );
 }
 
-/** Labels for `pallets`, `copies` of each, one per printed page. */
+/**
+ * Labels for `pallets`, `copies` of each, one per printed page, numbered among `all` (the
+ * job's pallets, or the run printed ahead of production).
+ */
 export function PalletLabels({
   sheet,
   pallets,
+  all,
   copies,
   blind = false,
+  address = null,
+  companyAddress = null,
 }: {
   readonly sheet: JobSheet;
-  readonly pallets: ReadonlyArray<WorksOrderPallet>;
+  readonly pallets: ReadonlyArray<LabelPallet>;
+  readonly all: ReadonlyArray<LabelPallet>;
   readonly copies: number;
   readonly blind?: boolean;
+  readonly address?: LabelAddress | null;
+  readonly companyAddress?: AddressLike | null;
 }) {
-  const all = sheet.pallets;
   const labels = pallets.flatMap((p) =>
     Array.from({ length: copies }, (_, copy) => ({ pallet: p, copy })),
   );
   return (
     <div className="flex flex-wrap justify-center gap-4 print:block">
       {labels.map(({ pallet, copy }, i) => (
-        <Fragment key={`${pallet.palletId}-${copy}`}>
+        <Fragment key={`${pallet.palletId ?? `ahead-${i}`}-${copy}`}>
           <PalletLabel
             sheet={sheet}
             pallet={pallet}
-            index={all.findIndex((p) => p.palletId === pallet.palletId) + 1}
+            index={all.indexOf(pallet) + 1}
             count={all.length}
             blind={blind}
+            address={address}
+            companyAddress={companyAddress}
           />
           {i < labels.length - 1 && <div className="print-page-break hidden print:block" />}
         </Fragment>
@@ -226,25 +299,72 @@ export function PalletLabels({
 /** Copies of each label, at most. */
 export const MAX_COPIES = 4;
 
+/** Labels printed ahead of production in one run, at most (OrderlineBOX crashed at 100). */
+export const MAX_AHEAD_LABELS = 99;
+
+/** The options a label run is printed with (kept in the page's link). */
+export interface LabelOptions {
+  readonly blind: boolean;
+  /** Print ahead of production, from a number of labels and a pallet quantity. */
+  readonly ahead: boolean;
+  readonly address: LabelAddress | null;
+}
+
 /**
- * The pallet label page for one job: pick the pallets (those with stock on them, by default
- * all of them) and how many copies of each, then print one label a letter page.
+ * Labels ahead of production: `count` pallets of `perPallet`, the last carrying `last`
+ * (what is left of the job when it is less than a full pallet).
+ */
+export const aheadPallets = (
+  partNo: string,
+  count: number,
+  perPallet: number,
+  last: number,
+): ReadonlyArray<LabelPallet> =>
+  Array.from({ length: count }, (_, i) => ({
+    palletId: null,
+    partNo,
+    quantity: i === count - 1 ? last : perPallet,
+    createdAt: null,
+  }));
+
+/** The default run ahead of production: full pallets of the spec's quantity and the rest. */
+export const aheadDefaults = (quantity: number, palletQty: number) => {
+  const perPallet = palletQty > 0 ? Math.min(palletQty, quantity) : quantity;
+  const count = Math.min(MAX_AHEAD_LABELS, Math.max(1, Math.ceil(quantity / perPallet)));
+  const rest = quantity - (count - 1) * perPallet;
+  return { count, perPallet, last: rest > 0 && rest <= perPallet ? rest : perPallet };
+};
+
+const wholeNumber = (text: string, min: number, max: number) =>
+  Math.min(max, Math.max(min, Math.trunc(Number(text)) || min));
+
+/**
+ * The pallet label page for one job: label the pallets it booked to stock (those with stock
+ * on them, by default all of them, or the ones a booking made), or print labels ahead of
+ * production; how many copies of each, which address; then one label a letter page.
  */
 export function PalletLabelsPrint({
   woNo,
-  blind,
-  onBlindChange,
+  options,
+  palletIds,
+  onOptionsChange,
 }: {
   readonly woNo: number;
-  readonly blind: boolean;
-  readonly onBlindChange: (blind: boolean) => void;
+  readonly options: LabelOptions;
+  /** Label only these pallets (a booking's); null for every pallet with stock on it. */
+  readonly palletIds: ReadonlyArray<number> | null;
+  readonly onOptionsChange: (options: LabelOptions) => void;
 }) {
   const result = useAtomValue(jobSheetQuery(woNo));
+  const company = AsyncResult.getOrElse(useAtomValue(companySettingsAtom), () => null);
   const back = <BackToJob woNo={woNo} />;
   const title = `Pallet labels for job ${woNo}`;
-  const [excluded, setExcluded] = useState<ReadonlySet<number>>(() => new Set());
+  const [excluded, setExcluded] = useState<ReadonlySet<number> | null>(null);
   // Null until someone changes it: the item's labels per pallet, else one.
   const [chosenCopies, setCopies] = useState<number | null>(null);
+  const [ahead, setAhead] = useState<{ count: string; perPallet: string; last: string } | null>(
+    null,
+  );
 
   if (AsyncResult.isFailure(result)) {
     return (
@@ -262,15 +382,46 @@ export function PalletLabelsPrint({
   }
   const sheet = result.value;
   const copies = chosenCopies ?? Math.min(MAX_COPIES, Math.max(1, sheet.packing.labelsPerPallet));
+  const companyAddress: AddressLike | null = company
+    ? {
+        name: company.name,
+        lines: company.addressLines,
+        city: company.city,
+        region: company.region,
+        postcode: company.postcode,
+      }
+    : null;
   const onHand = sheet.pallets.filter((p) => p.quantity > 0);
-  const chosen = onHand.filter((p) => !excluded.has(p.palletId));
-  const toggle = (id: number, on: boolean) =>
-    setExcluded((prev) => {
-      const next = new Set(prev);
-      if (on) next.delete(id);
-      else next.add(id);
-      return next;
-    });
+  // A booking's pallets are picked; the others start unticked.
+  const skipped =
+    excluded ??
+    new Set(
+      palletIds === null
+        ? []
+        : onHand.filter((p) => !palletIds.includes(p.palletId)).map((p) => p.palletId),
+    );
+  const toggle = (id: number, on: boolean) => {
+    const next = new Set(skipped);
+    if (on) next.delete(id);
+    else next.add(id);
+    setExcluded(next);
+  };
+
+  const defaults = aheadDefaults(sheet.quantity, sheet.palletQty);
+  const run = ahead ?? {
+    count: String(defaults.count),
+    perPallet: String(defaults.perPallet),
+    last: String(defaults.last),
+  };
+  const aheadCount = wholeNumber(run.count, 1, MAX_AHEAD_LABELS);
+  const aheadQty = wholeNumber(run.perPallet, 1, 10_000_000);
+  const aheadLast = run.last.trim() === "" ? aheadQty : wholeNumber(run.last, 1, 10_000_000);
+  const aheadRun = options.ahead ? aheadPallets(sheet.partNo, aheadCount, aheadQty, aheadLast) : [];
+
+  const all = options.ahead ? aheadRun : sheet.pallets;
+  const chosen = options.ahead ? aheadRun : onHand.filter((p) => !skipped.has(p.palletId));
+  const printable = options.ahead || onHand.length > 0;
+  const set = (patch: Partial<LabelOptions>) => onOptionsChange({ ...options, ...patch });
 
   return (
     <PrintShell
@@ -278,11 +429,38 @@ export function PalletLabelsPrint({
       back={back}
       page={LABEL_PAGE}
       actions={
-        onHand.length > 0 && (
+        printable && (
           <>
             <Label className="text-sm font-normal">
-              <Checkbox checked={blind} onCheckedChange={(v) => onBlindChange(v === true)} />
+              <Checkbox
+                checked={options.blind}
+                onCheckedChange={(v) =>
+                  set({
+                    blind: v === true,
+                    // RL Packaging's address would give the name away.
+                    ...(v === true && options.address === "company" ? { address: null } : {}),
+                  })
+                }
+              />
               Blind (no RL Packaging)
+            </Label>
+            <Label className="text-sm font-normal">
+              Address
+              <Select
+                value={options.address ?? "none"}
+                onValueChange={(v) =>
+                  set({ address: v === "company" || v === "customer" ? v : null })
+                }
+              >
+                <SelectTrigger aria-label="Address" className="h-8 w-40">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="none">No address</SelectItem>
+                  {!options.blind && <SelectItem value="company">Company address</SelectItem>}
+                  <SelectItem value="customer">Customer address</SelectItem>
+                </SelectContent>
+              </Select>
             </Label>
             <Label className="text-sm font-normal">
               Copies of each
@@ -291,11 +469,7 @@ export function PalletLabelsPrint({
                 min={1}
                 max={MAX_COPIES}
                 value={copies}
-                onChange={(e) =>
-                  setCopies(
-                    Math.min(MAX_COPIES, Math.max(1, Math.trunc(Number(e.target.value)) || 1)),
-                  )
-                }
+                onChange={(e) => setCopies(wholeNumber(e.target.value, 1, MAX_COPIES))}
                 className="w-16"
               />
             </Label>
@@ -311,38 +485,103 @@ export function PalletLabelsPrint({
         )
       }
     >
-      {onHand.length === 0 ? (
+      {options.ahead ? (
+        <fieldset className="bg-card shadow-card flex flex-wrap items-end gap-4 rounded-xl p-4 print:hidden">
+          <legend className="sr-only">Labels ahead of production</legend>
+          <Label className="grid gap-1.5 text-sm font-normal">
+            Labels
+            <Input
+              type="number"
+              min={1}
+              max={MAX_AHEAD_LABELS}
+              value={run.count}
+              onChange={(e) => setAhead({ ...run, count: e.target.value })}
+              className="w-24 tabular"
+            />
+          </Label>
+          <Label className="grid gap-1.5 text-sm font-normal">
+            Pallet quantity
+            <Input
+              type="number"
+              min={1}
+              value={run.perPallet}
+              onChange={(e) => setAhead({ ...run, perPallet: e.target.value })}
+              className="w-28 tabular"
+            />
+          </Label>
+          <Label className="grid gap-1.5 text-sm font-normal">
+            Last pallet
+            <Input
+              type="number"
+              min={1}
+              value={run.last}
+              onChange={(e) => setAhead({ ...run, last: e.target.value })}
+              className="w-28 tabular"
+            />
+          </Label>
+          <span className="text-muted-foreground pb-2 text-sm tabular">
+            {formatInteger((aheadCount - 1) * aheadQty + aheadLast)} of{" "}
+            {formatInteger(sheet.quantity)} on the job
+          </span>
+          {onHand.length > 0 && (
+            <button
+              type="button"
+              className="text-primary ml-auto pb-2 text-sm underline-offset-4 hover:underline"
+              onClick={() => set({ ahead: false })}
+            >
+              Label booked pallets instead
+            </button>
+          )}
+        </fieldset>
+      ) : onHand.length === 0 ? (
         <PrintNotice
           title="Nothing to print"
           reasons={[
             sheet.pallets.length === 0
-              ? `Job ${woNo} has not put any stock on pallets yet. Book it to stock first.`
+              ? `Job ${woNo} has not put any stock on pallets yet. Book it to stock first, or print labels ahead of production.`
               : `Every pallet job ${woNo} made has been shipped or used.`,
           ]}
         />
       ) : (
-        <>
-          <fieldset className="bg-card shadow-card rounded-xl p-4 print:hidden">
-            <legend className="sr-only">Pallets to label</legend>
-            <ul className="flex flex-wrap gap-x-6 gap-y-2 text-sm">
-              {onHand.map((p) => (
-                <li key={p.palletId}>
-                  <Label className="font-normal">
-                    <Checkbox
-                      checked={!excluded.has(p.palletId)}
-                      onCheckedChange={(v) => toggle(p.palletId, v === true)}
-                    />
-                    Pallet {p.palletId}
-                    <span className="text-muted-foreground tabular">
-                      {formatInteger(p.quantity)}
-                    </span>
-                  </Label>
-                </li>
-              ))}
-            </ul>
-          </fieldset>
-          <PalletLabels sheet={sheet} pallets={chosen} copies={copies} blind={blind} />
-        </>
+        <fieldset className="bg-card shadow-card rounded-xl p-4 print:hidden">
+          <legend className="sr-only">Pallets to label</legend>
+          <ul className="flex flex-wrap gap-x-6 gap-y-2 text-sm">
+            {onHand.map((p) => (
+              <li key={p.palletId}>
+                <Label className="font-normal">
+                  <Checkbox
+                    checked={!skipped.has(p.palletId)}
+                    onCheckedChange={(v) => toggle(p.palletId, v === true)}
+                  />
+                  Pallet {p.palletId}
+                  <span className="text-muted-foreground tabular">{formatInteger(p.quantity)}</span>
+                </Label>
+              </li>
+            ))}
+          </ul>
+        </fieldset>
+      )}
+      {!options.ahead && (
+        <div className="flex justify-center print:hidden">
+          <button
+            type="button"
+            className="text-primary text-sm underline-offset-4 hover:underline"
+            onClick={() => set({ ahead: true })}
+          >
+            Print labels ahead of production
+          </button>
+        </div>
+      )}
+      {printable && (
+        <PalletLabels
+          sheet={sheet}
+          pallets={chosen}
+          all={all}
+          copies={copies}
+          blind={options.blind}
+          address={options.address}
+          companyAddress={companyAddress}
+        />
       )}
     </PrintShell>
   );

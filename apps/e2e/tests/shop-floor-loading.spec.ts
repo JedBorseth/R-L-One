@@ -1,0 +1,204 @@
+import { expect, type Page, test } from "@playwright/test";
+import { STAFF_STATE } from "./auth.ts";
+import { businessDaysFromToday } from "./dates.ts";
+import { newJob, printCount, rpc, stubPrint, testCode } from "./print-helpers.ts";
+
+test.use({ storageState: STAFF_STATE });
+// The job screen loads several RPCs; a cold dev server can take a while.
+test.describe.configure({ timeout: 120_000 });
+
+/**
+ * Shop-floor loading: each machine's outstanding jobs with their loaded quantity and whether
+ * they are bookable (PCKt036, PCKt024), the board a job needs against what was issued and the
+ * issue date (PCKt011), the stock location and labels at booking (PCKt003), and pallet labels
+ * printed ahead of production with an address (PCKp007).
+ */
+
+async function openJob(page: Page, woNo: number) {
+  await page.goto(`/production/${woNo}`);
+  await expect(page.getByRole("heading", { name: `Job ${woNo}` })).toBeVisible({
+    timeout: 30_000,
+  });
+  await expect(page.getByText("Loading…", { exact: true })).toBeHidden({ timeout: 30_000 });
+}
+
+test("lists a machine's outstanding jobs, late ones included, loaded once the sheet is printed", async ({
+  page,
+  request,
+}) => {
+  const { code, woNo, machineCode } = await newJob(request, { customerRef: "ZZ-REF-36" });
+  const job = await rpc<{ operations: ReadonlyArray<{ id: number }> }>(request, "getWorksOrder", {
+    woNo,
+  });
+  // Planned weeks ago and never run: still on the machine's list.
+  await rpc(request, "planOperation", {
+    operationId: job.operations[0]!.id,
+    plannedOn: businessDaysFromToday(-30),
+  });
+
+  await page.goto(`/bookings?machine=${machineCode}`);
+  await expect(page.getByText(`Outstanding on ${machineCode}`)).toBeVisible();
+  const row = page.getByRole("row").filter({ hasText: `PO-${code}` });
+  await expect(row).toContainText(`PO-${code}`);
+  await expect(row).toContainText("ZZ-REF-36");
+  await expect(row).toContainText("Sheet not printed");
+
+  await rpc(request, "markJobSheetPrinted", { woNo });
+  await page.reload();
+  await expect(row).toContainText("Bookable");
+  await expect(row).toContainText("1,000");
+
+  // Nothing planned later than the day asked for.
+  await page.getByLabel("Planned through").fill(businessDaysFromToday(-60));
+  await expect(page.getByText(`Nothing outstanding on ${machineCode}`)).toBeVisible();
+
+  // The job's route shows the same.
+  await openJob(page, woNo);
+  await expect(page.getByText("1,000 loaded · bookable")).toBeVisible();
+});
+
+test("issues board against what the job needs, on a chosen date, and books pallets to a location", async ({
+  page,
+  request,
+}) => {
+  const code = testCode();
+  const material = await rpc<{ id: number }>(request, "createMaterial", {
+    grade: `${code}B`,
+    description: "ZZ e2e loading board",
+  });
+  const sheet = await rpc<{ id: number; partNo: string }>(request, "createPart", {
+    kind: "board",
+    materialId: material.id,
+    deckle16ths: 480,
+    chop16ths: 960,
+    sheetCost: 1.25,
+  });
+  const pallet = await rpc<{ id: number }>(request, "adjustStock", {
+    partId: sheet.id,
+    quantityDelta: 300,
+    reasonText: "ZZ e2e board",
+  });
+  const { woNo } = await newJob(request, {
+    stockBoardPartId: sheet.id,
+    numberOutDeckle: 2,
+  });
+  const location = `ZZL${code.slice(-3)}`;
+  await rpc(request, "upsertReferenceCode", {
+    kind: "location",
+    code: location,
+    description: `ZZ Bay ${code}`,
+  });
+  const operator = `ZZOP${code.slice(-4)}`;
+  await rpc(request, "upsertReferenceCode", {
+    kind: "operator",
+    code: operator,
+    description: `ZZ Operator ${code}`,
+  });
+
+  await openJob(page, woNo);
+  // 1,000 boxes two up: 500 sheets, no overs.
+  await expect(
+    page.getByText(/500\s*sheets needed\s*·\s*0\s*issued\s*·\s*500\s*to issue/),
+  ).toBeVisible();
+  await page.getByRole("button", { name: "Issue", exact: true }).first().click();
+  const issue = page.getByRole("dialog");
+  await expect(issue.getByRole("heading", { name: "Issue material" })).toBeVisible();
+  await issue.getByRole("spinbutton", { name: "Pallet" }).fill(String(pallet.id));
+  await issue.getByRole("spinbutton", { name: "Sheets issued" }).fill("200");
+  const issuedOn = businessDaysFromToday(-2);
+  await issue.getByLabel("Issue date").fill(issuedOn);
+  await issue.getByRole("button", { name: "Issue", exact: true }).click();
+  await expect(issue).toBeHidden();
+  await expect(
+    page.getByText(/500\s*sheets needed\s*·\s*200\s*issued\s*·\s*300\s*to issue/),
+  ).toBeVisible();
+  const issued = await rpc<{ materialIssues: ReadonlyArray<{ issuedAt: string }> }>(
+    request,
+    "getWorksOrder",
+    { woNo },
+  );
+  expect(new Date(issued.materialIssues[0]!.issuedAt).toISOString().slice(0, 10)).toBe(issuedOn);
+
+  // Book the machine, then put the stock to the bay and go straight to its labels.
+  const job = await rpc<{ operations: ReadonlyArray<{ id: number }> }>(request, "getWorksOrder", {
+    woNo,
+  });
+  await rpc(request, "bookProduction", {
+    operationId: job.operations[0]!.id,
+    goodQty: 400,
+    operatorCode: operator,
+    completeOperation: false,
+  });
+  await page.reload();
+  await page.getByRole("button", { name: "Book to stock" }).first().click();
+  const stock = page.getByRole("dialog");
+  await expect(stock.getByRole("spinbutton", { name: "Quantity" })).toHaveValue("400");
+  await stock.getByRole("combobox", { name: "Location" }).click();
+  await page.getByRole("option", { name: `ZZ Bay ${code}` }).click();
+  await stock.getByRole("checkbox", { name: "Print pallet labels" }).check();
+  await stock.getByRole("button", { name: "Book to stock" }).click();
+
+  await expect(page).toHaveURL(new RegExp(`/production/${woNo}/labels\\?pallets=`));
+  await expect(page.getByRole("article", { name: /^Pallet label \d+$/ })).toHaveCount(2);
+  const pallets = await rpc<ReadonlyArray<{ locationCode: string; partNo: string }>>(
+    request,
+    "listPallets",
+    { worksOrderNo: woNo, limit: 10 },
+  );
+  expect(pallets.filter((p) => p.partNo !== sheet.partNo).map((p) => p.locationCode)).toEqual([
+    location,
+    location,
+  ]);
+});
+
+test("prints pallet labels ahead of production, with the customer's or the company's address", async ({
+  page,
+  request,
+}) => {
+  const { code, woNo } = await newJob(request);
+  await rpc(request, "updateCustomer", {
+    code,
+    addressLines: ["ZZ 12 Test Road"],
+    city: "Abbotsford",
+    region: "BC",
+    postcode: "V2T 1A1",
+  });
+  const company = await rpc<{ name: string }>(request, "getCompanySettings", null);
+  await stubPrint(page);
+  await openJob(page, woNo);
+  await page.getByRole("link", { name: "Print labels ahead" }).click();
+  await expect(page).toHaveURL(/ahead=true/);
+
+  // 1,000 at the spec's 250 a pallet: four labels.
+  await expect(page.getByRole("spinbutton", { name: "Labels" })).toHaveValue("4");
+  await expect(page.getByRole("spinbutton", { name: "Pallet quantity" })).toHaveValue("250");
+  await expect(page.getByRole("article", { name: /^Pallet label \d of 4$/ })).toHaveCount(4);
+
+  // Three pallets of 300 and a last of 400.
+  await page.getByRole("spinbutton", { name: "Labels" }).fill("3");
+  await page.getByRole("spinbutton", { name: "Pallet quantity" }).fill("300");
+  await page.getByRole("spinbutton", { name: "Last pallet" }).fill("400");
+  await expect(page.getByRole("article", { name: /^Pallet label \d of 3$/ })).toHaveCount(3);
+  const last = page.getByRole("article", { name: "Pallet label 3 of 3" });
+  await expect(last).toContainText("400");
+  await expect(last).toContainText(`PO-${code}`);
+  await expect(page.getByRole("article", { name: "Pallet label 1 of 3" })).toContainText("300");
+
+  await page.getByRole("combobox", { name: "Address" }).click();
+  await page.getByRole("option", { name: "Customer address" }).click();
+  await expect(page).toHaveURL(/address=customer/);
+  await expect(last).toContainText("ZZ 12 Test Road, Abbotsford BC");
+
+  await page.getByRole("combobox", { name: "Address" }).click();
+  await page.getByRole("option", { name: "Company address" }).click();
+  await expect(last).toContainText(company.name);
+  await expect(last).not.toContainText("ZZ 12 Test Road");
+
+  // A blind label cannot carry RL Packaging's address.
+  await page.getByRole("checkbox", { name: "Blind (no RL Packaging)" }).click();
+  await expect(page).not.toHaveURL(/address=company/);
+  await expect(last.getByRole("img", { name: "R&L Packaging" })).toHaveCount(0);
+
+  await page.getByRole("button", { name: "Print 3 labels" }).click();
+  expect(await printCount(page)).toBe(1);
+});

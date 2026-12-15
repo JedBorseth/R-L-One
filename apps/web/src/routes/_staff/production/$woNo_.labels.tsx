@@ -1,27 +1,48 @@
 import { ClientOnly, createFileRoute } from "@tanstack/react-router";
 import { DocumentSkeleton, PrintNotice, PrintShell } from "@/components/print/print-page";
 import { BackToJob } from "@/components/production/job-sheet-print";
-import { PalletLabelsPrint } from "@/components/production/pallet-labels";
+import {
+  type LabelAddress,
+  type LabelOptions,
+  PalletLabelsPrint,
+} from "@/components/production/pallet-labels";
 
 /**
- * A job's pallet labels, one to a letter page, outside the job page's layout; `?blind=1`
- * prints them without RL Packaging's name for goods shipped anonymously.
+ * A job's pallet labels, one to a letter page, outside the job page's layout. The options
+ * live in the link, so a run can be reprinted from it: `?blind=1` prints them without RL
+ * Packaging's name for goods shipped anonymously; `address` prints RL Packaging's (`company`)
+ * or the customer's (`customer`) address; `ahead=1` prints labels before production from a
+ * number of labels and a pallet quantity; `pallets` picks the pallets to label (a booking's).
  */
 interface PalletLabelsSearch {
   readonly blind?: boolean;
+  readonly ahead?: boolean;
+  readonly address?: LabelAddress;
+  /** Pallet ids, comma separated. */
+  readonly pallets?: string;
 }
 
+const yes = (value: unknown) => value === true || value === 1 || value === "1" || value === "true";
+
 export const Route = createFileRoute("/_staff/production/$woNo_/labels")({
-  validateSearch: (search: Record<string, unknown>): PalletLabelsSearch =>
-    search.blind === true || search.blind === 1 || search.blind === "1" || search.blind === "true"
-      ? { blind: true }
-      : {},
+  validateSearch: (search: Record<string, unknown>): PalletLabelsSearch => ({
+    ...(yes(search.blind) ? { blind: true } : {}),
+    ...(yes(search.ahead) ? { ahead: true } : {}),
+    ...(search.address === "company" || search.address === "customer"
+      ? { address: search.address }
+      : {}),
+    ...(typeof search.pallets === "string" && /^\d+(,\d+)*$/.test(search.pallets)
+      ? { pallets: search.pallets }
+      : typeof search.pallets === "number"
+        ? { pallets: String(search.pallets) }
+        : {}),
+  }),
   component: PalletLabelsPage,
 });
 
 function PalletLabelsPage() {
   const { woNo } = Route.useParams();
-  const { blind = false } = Route.useSearch();
+  const search = Route.useSearch();
   const navigate = Route.useNavigate();
   const no = Number(woNo);
   if (!Number.isInteger(no) || no <= 0) {
@@ -31,6 +52,11 @@ function PalletLabelsPage() {
       </PrintShell>
     );
   }
+  const options: LabelOptions = {
+    blind: search.blind ?? false,
+    ahead: search.ahead ?? false,
+    address: search.address ?? null,
+  };
   return (
     <ClientOnly
       fallback={
@@ -41,9 +67,18 @@ function PalletLabelsPage() {
     >
       <PalletLabelsPrint
         woNo={no}
-        blind={blind}
-        onBlindChange={(next) =>
-          void navigate({ search: next ? { blind: true } : {}, replace: true })
+        options={options}
+        palletIds={search.pallets?.split(",").map(Number) ?? null}
+        onOptionsChange={(next) =>
+          void navigate({
+            search: (prev) => ({
+              ...(prev.pallets !== undefined && !next.ahead ? { pallets: prev.pallets } : {}),
+              ...(next.blind ? { blind: true } : {}),
+              ...(next.ahead ? { ahead: true } : {}),
+              ...(next.address !== null ? { address: next.address } : {}),
+            }),
+            replace: true,
+          })
         }
       />
     </ClientOnly>

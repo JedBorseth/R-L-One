@@ -11,6 +11,8 @@ import {
   JobOperation,
   JobReceipt,
   type ListWorksOrdersInput,
+  MachineJob,
+  type MachineJobsInput,
   MachineSchedule,
   type MachineScheduleInput,
   MaterialIssue,
@@ -51,6 +53,8 @@ import {
   BOARD_ISSUED,
   BOARD_JOB_COLUMNS,
   BOARD_KINDS,
+  BOARD_REQUIRED,
+  BOOKABLE,
   BOOKING_COLUMNS,
   decodeOperations,
   decodeSummaries,
@@ -58,6 +62,7 @@ import {
   ISSUE_COLUMNS,
   LABOUR_COST,
   LEFTOVER_COLUMNS,
+  LOADED_QTY,
   MADE_QTY,
   NEEDS_BOARD,
   OPERATION_COLUMNS,
@@ -160,6 +165,7 @@ const DETAIL_LISTS = `
   coalesce(v.pallet_qty, 0) AS "palletQty", v.pallet_type_code AS "palletTypeCode",
   ${BOARD_ISSUED}
     AS "boardIssuedQty",
+  ${BOARD_REQUIRED} AS "boardRequiredQty",
   ${ON_HAND_QTY}::float8 AS "onHandQty",
   l.status AS "orderLineStatus",
   ${LINE_OUTSTANDING}::float8 AS "orderLineOutstandingQty",
@@ -174,6 +180,7 @@ const DETAIL_LISTS = `
     'labour', round(${LABOUR_COST}, 2)::float8,
     'outwork', round(${OUTWORK_COST}, 2)::float8) AS costs`;
 const decodeSchedule = Schema.decodeUnknownEffect(MachineSchedule);
+const decodeMachineJobs = Schema.decodeUnknownEffect(Schema.Array(MachineJob));
 const decodeIds = Schema.decodeUnknownEffect(Schema.Array(Schema.Struct({ id: Schema.Int })));
 const decodeUnplanned = Schema.decodeUnknownEffect(Schema.Array(UnplannedOperation));
 
@@ -369,6 +376,10 @@ export class WorksOrderRepo extends Context.Service<
     readonly schedule: (
       input: MachineScheduleInput,
     ) => Effect.Effect<MachineSchedule, ValidationFailed>;
+    /** A machine's outstanding operations planned on or before a day, arrears included. */
+    readonly machineJobs: (
+      input: MachineJobsInput,
+    ) => Effect.Effect<ReadonlyArray<MachineJob>, NotFound>;
     readonly completeOperation: (
       input: CompleteOperationInput,
     ) => Effect.Effect<JobOperation, NotFound | InvalidState>;
@@ -1107,6 +1118,46 @@ export class WorksOrderRepo extends Context.Service<
         }).pipe(Effect.orDie);
       });
 
+      const machineJobs = Effect.fn("WorksOrderRepo.machineJobs")(function* (
+        input: MachineJobsInput,
+      ) {
+        const found = yield* sql`SELECT code FROM machines WHERE code = ${input.machineCode}`.pipe(
+          Effect.flatMap(decodeCodes),
+          Effect.orDie,
+        );
+        if (found.length === 0) {
+          return yield* new NotFound({ entity: "Machine", key: input.machineCode });
+        }
+        // Not ticked and not fully booked, planned on or before the day: arrears stay on it.
+        return yield* sql`
+          SELECT o.id AS "operationId", o.wo_no AS "woNo", o.seq, o.machine_code AS "machineCode",
+                 o.operation_code AS "operationCode", o.planned_on::text AS "plannedOn",
+                 o.sequence_on_day AS "sequenceOnDay", w.due_on::text AS "jobDueOn",
+                 w.status AS "jobStatus", w.job_sheet_printed_at IS NOT NULL AS "jobSheetPrinted",
+                 l.order_no AS "orderNo", l.line_no AS "lineNo",
+                 c.code AS "customerCode", c.name AS "customerName",
+                 coalesce(nullif(l.customer_po, ''), so.customer_po, '') AS "customerPo",
+                 coalesce(v.customer_ref, '') AS "customerRef", p.part_no AS "partNo",
+                 coalesce(nullif(l.description, ''), nullif(p.description, ''), v.description, '')
+                   AS description,
+                 coalesce(l.quantity, w.quantity)::float8 AS "orderQty",
+                 o.planned_qty::float8 AS "plannedQty",
+                 ${sql.literal(LOADED_QTY)} AS "loadedQty",
+                 o.booked_qty::float8 AS "bookedQty",
+                 ${sql.literal(REMAINING_QTY)} AS "remainingQty",
+                 ${sql.literal(BOOKABLE)} AS bookable,
+                 ${sql.literal(ESTIMATED_HOURS)} AS "estimatedHours"
+          FROM job_operations o
+          JOIN works_orders w ON w.wo_no = o.wo_no
+          ${sql.literal(WORKS_ORDER_JOINS)}
+          WHERE o.machine_code = ${input.machineCode}
+            AND o.planned_on <= ${input.through}::date
+            AND o.completed_at IS NULL AND o.booked_qty < o.planned_qty
+            AND w.status IN ('open', 'in_progress') AND ${sql.literal(IN_HOUSE)}
+          ORDER BY o.planned_on, o.sequence_on_day NULLS LAST, o.wo_no, o.seq
+        `.pipe(Effect.flatMap(decodeMachineJobs), Effect.orDie);
+      });
+
       /**
        * Why completing job `woNo` by hand needs a reason: its spec names a board that was never
        * issued, or nothing was booked on it (no production, no outwork back, no finished
@@ -1397,6 +1448,7 @@ export class WorksOrderRepo extends Context.Service<
         unplan,
         unplanned,
         schedule,
+        machineJobs,
         completeOperation,
         complete,
         reopen,

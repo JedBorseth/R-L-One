@@ -55,6 +55,7 @@ export const ProductionHandlers = ProductionRpcs.toLayer(
       planOperation: (input) => jobs.plan(input),
       replanWorksOrder: (input) => jobs.replan(input),
       machineSchedule: (input) => jobs.schedule(input),
+      machineJobs: (input) => jobs.machineJobs(input),
       moveOperation: (input) => jobs.move(input),
       unplanOperation: ({ operationId }) => jobs.unplan(operationId),
       unplannedOperations: () => jobs.unplanned(),

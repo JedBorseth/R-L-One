@@ -209,6 +209,7 @@ Old programs: `PCKt024`/`PCKt001ej`/`ejx`/`ejn`, `PCKt003`, `PCKt036`, `PCKt011`
 | `planOperation` | Set an operation's planned date and run order; snaps to a working day and can push later operations. |
 | `replanWorksOrder` | Re-plan a job's steps still to do from a start day, each on its machine's next working day. |
 | `machineSchedule` | Planned operations per machine and day with hours and capacity (production plan, works order plan, machine view, work-to list). |
+| `machineJobs` | One machine's outstanding operations planned on or before a day, arrears included, with loaded quantity, bookable flag, customer PO and reference (Bookings By Machine / Jobs By Machine). |
 | `moveOperation` | The planning board's drag and drop: an operation to a machine of the same planning resource or operation, a day and a place in that day's run order. |
 | `unplanOperation`, `unplannedOperations` | Take an operation off the plan; list the operations nobody has planned (new jobs start there). |
 | `weekCrew`, `setMachineCrew`, `copyWeekCrew` | Which operators run which machine in a week; copy a week's crew to another. |

@@ -560,13 +560,26 @@ function JobDetail({ job }: { readonly job: WorksOrder }) {
         title="Pallets"
         description="Finished stock this job put on pallets"
         action={
-          job.pallets.some((p) => p.quantity > 0) && (
+          job.pallets.some((p) => p.quantity > 0) ? (
             <Button variant="outline" size="sm" asChild>
               <Link to="/production/$woNo/labels" params={{ woNo: String(job.woNo) }}>
                 <TagIcon />
                 Print labels
               </Link>
             </Button>
+          ) : (
+            outstanding && (
+              <Button variant="outline" size="sm" asChild>
+                <Link
+                  to="/production/$woNo/labels"
+                  params={{ woNo: String(job.woNo) }}
+                  search={{ ahead: true }}
+                >
+                  <TagIcon />
+                  Print labels ahead
+                </Link>
+              </Button>
+            )
           )
         }
       >

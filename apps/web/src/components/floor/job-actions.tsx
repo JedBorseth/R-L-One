@@ -5,7 +5,10 @@ import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { PackageCheckIcon, PackageOpenIcon, TagIcon } from "lucide-react";
 import { useState } from "react";
 import { BookToStockDialog } from "@/components/production/book-to-stock-dialog";
-import { IssueMaterialDialog } from "@/components/production/issue-material-dialog";
+import {
+  BoardRequirement,
+  IssueMaterialDialog,
+} from "@/components/production/issue-material-dialog";
 import { isOutstanding } from "@/components/production/status";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -48,7 +51,14 @@ function Actions({ job, kitJob }: { readonly job: WorksOrder; readonly kitJob: b
   return (
     <section aria-label="Board and stock" className={cn(card, "space-y-3 p-5")}>
       <p className="text-muted-foreground text-lg tabular">
-        {job.needsBoard && <>{formatInteger(job.boardIssuedQty)} sheets issued · </>}
+        {job.needsBoard &&
+          (job.boardRequiredQty === null ? (
+            <>{formatInteger(job.boardIssuedQty)} sheets issued · </>
+          ) : (
+            <>
+              <BoardRequirement job={job} inline /> ·{" "}
+            </>
+          ))}
         {formatInteger(job.bookedToStockQty)} of {formatInteger(job.quantity)} in stock
         {waiting > 0 && (
           <span className="text-warning-ink font-medium">

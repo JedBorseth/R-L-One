@@ -1222,7 +1222,6 @@
         "apps/web/src/routes/_staff/production/print.tsx"
       ],
       "gaps": [
-        "Operations have no loaded quantity: marking the job sheet printed does not load the first machine operation, and a booking does not load the next operation, so 'bookable' is not modelled.",
         "The job sheet prints from the browser; no PDF is stored with the job, and documents attached to the spec (`PCKt001g` \"remind on job sheet\") are not listed on it.",
         "A two-piece box is found from its style or description words (styles have no components yet); its job sheet counts two pieces a box, but board ordering and the stock screen's board demand still count one blank per box."
       ],
@@ -1236,7 +1235,8 @@
         "apps/e2e/tests/production-stock.spec.ts",
         "apps/e2e/tests/queues.spec.ts",
         "apps/e2e/tests/quote-to-invoice.spec.ts",
-        "apps/e2e/tests/machine-limits.spec.ts"
+        "apps/e2e/tests/machine-limits.spec.ts",
+        "apps/e2e/tests/shop-floor-loading.spec.ts"
       ],
       "notes": "Owner's go-live answer (questionnaire P11, 2026-12-14): completing an order's job clears the finished stock its order does not need (on hand less what the line, call-offs included, still has to despatch) to waste by default, its cost charged to the order, or to free stock; a line with nothing left to despatch closes, one still owed stock stays open and keeps it. A job its last booking completed is closed out the same way once the order has shipped. See docs/orderline-departures.md (\"Booking rules\")."
     },
@@ -1284,8 +1284,6 @@
         "allocatePallet"
       ],
       "gaps": [
-        "A job has no material requirements (required sheets against already issued), so nothing lists how much board is still to issue.",
-        "The issue date cannot be given (`issuedd/mm/yy`); it is always the current time.",
         "Issued material does not cost the job: a substitute board is issued at its own pallet cost, but the job's finished stock is still valued at the order line's cost price (or the component job's unit cost)."
       ],
       "screens": [
@@ -1293,7 +1291,8 @@
       ],
       "e2e": [
         "apps/e2e/tests/booking-rules.spec.ts",
-        "apps/e2e/tests/job-lifecycle.spec.ts"
+        "apps/e2e/tests/job-lifecycle.spec.ts",
+        "apps/e2e/tests/shop-floor-loading.spec.ts"
       ],
       "notes": "Owner's go-live answer (questionnaire P7, 2026-12-14): an issue records damaged and short sheets (on record only; stock moves by the quantity issued) and, as an option, a substitute board, which the owner wants the job costed with; for now the substitute is recorded on the issue at its pallet cost and the job's stock keeps the order line's cost price (see gaps). A board pallet that does not hold the spec's board is refused unless issued as a substitute."
     },
@@ -1314,9 +1313,7 @@
       ],
       "gaps": [
         "Booking is not refused when the job sheet is not printed (\"WORKS DOCUMENTS HAVE NOT BEEN PRINTED\") or the operation is not loaded (\"OPERATION IS NOT LOADED\").",
-        "A stock receipt is reversed whole, not amended, and only while its pallets are untouched; otherwise finished stock is put right with adjustStock (OrderlineBOX's amend of a BTS booking moves the booking and the stock together).",
-        "The stock location of booked pallets cannot be given (`location`); it always defaults to WHSE.",
-        "Booking does not print pallet labels (`printlabels`); they are printed afterwards from the job's Pallets panel (PCKp007)."
+        "A stock receipt is reversed whole, not amended, and only while its pallets are untouched; otherwise finished stock is put right with adjustStock (OrderlineBOX's amend of a BTS booking moves the booking and the stock together)."
       ],
       "e2e": [
         "apps/e2e/tests/production.spec.ts",
@@ -1324,7 +1321,8 @@
         "apps/e2e/tests/outwork.spec.ts",
         "apps/e2e/tests/job-lifecycle.spec.ts",
         "apps/e2e/tests/production-stock.spec.ts",
-        "apps/e2e/tests/quote-to-invoice.spec.ts"
+        "apps/e2e/tests/quote-to-invoice.spec.ts",
+        "apps/e2e/tests/shop-floor-loading.spec.ts"
       ],
       "notes": "Owner's go-live answers (questionnaire P5 and P8, 2026-12-14): every booking names an operator; no booking before board is issued to a job whose spec names a board; booking the last operation complete (or to its planned quantity) completes the job. See docs/orderline-departures.md (\"Booking rules\"). Hand work (assembly, stripping, labour only) is booked by crew size, quantity and lead, with no hours, and costed at the standard rate (go-live questionnaire P10, 2026-12-14; docs/orderline-departures.md, \"Hand work is booked by crew\")."
     },
@@ -1334,20 +1332,19 @@
       "rpcs": [
         "machineSchedule",
         "listWorksOrders",
-        "listBookings"
+        "listBookings",
+        "machineJobs"
       ],
       "screens": [
         "apps/web/src/routes/_staff/bookings.tsx",
         "apps/web/src/routes/_staff/production/index.tsx",
         "apps/web/src/routes/_staff/production/$woNo.tsx"
       ],
-      "gaps": [
-        "There is no per-machine list of outstanding operations planned on or before a date that includes all arrears: `machineSchedule` needs a `from` date and covers at most 92 days.",
-        "Rows have no loaded quantity or bookable flag, and no customer PO or customer reference."
-      ],
+      "gaps": [],
       "e2e": [
         "apps/e2e/tests/production.spec.ts",
-        "apps/e2e/tests/quote-to-invoice.spec.ts"
+        "apps/e2e/tests/quote-to-invoice.spec.ts",
+        "apps/e2e/tests/shop-floor-loading.spec.ts"
       ]
     },
     "PCKt033": {
@@ -2042,12 +2039,12 @@
         "apps/web/src/routes/_staff/production/$woNo_.labels.tsx"
       ],
       "gaps": [
-        "Labels print one per pallet already booked to stock; labels cannot be printed ahead of production from a number of labels and a pallet quantity.",
         "One label layout (RL Packaging's own); the customer-specific formats (Macfarlane, Lightning, KAB Seating, Decoma) are not built.",
-        "A label prints RL Packaging's logo, or none on a blind label (`printadd` N); it cannot print the company's or the customer's address (`printadd` Y or C), and there are no supplier or blank-address labels."
+        "There are no supplier labels (`supplierlabel`) or blank-address labels (`blankadd`); a label prints RL Packaging's logo, none when blind, and optionally the company's or the customer's address (`printadd`)."
       ],
       "e2e": [
-        "apps/e2e/tests/pallet-labels.spec.ts"
+        "apps/e2e/tests/pallet-labels.spec.ts",
+        "apps/e2e/tests/shop-floor-loading.spec.ts"
       ],
       "notes": "Moved to phase-1 on the owner's request (2026-12-14): print the floor's and office's documents from RL One instead of OrderlineBOX and the Excel dockets. Labels print one to a US Letter page on regular office printers, not a label printer (go-live questionnaire E6, 2026-12-14; docs/orderline-departures.md)."
     },

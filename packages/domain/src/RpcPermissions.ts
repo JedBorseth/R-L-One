@@ -218,6 +218,7 @@ export const RPC_PERMISSIONS: { readonly [Name in RpcName]: RpcPermission } = {
   planOperation: "production.edit",
   replanWorksOrder: "production.edit",
   machineSchedule: "production.view",
+  machineJobs: "production.view",
   moveOperation: "production.edit",
   unplanOperation: "production.edit",
   unplannedOperations: "production.view",

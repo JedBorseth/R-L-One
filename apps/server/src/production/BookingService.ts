@@ -120,6 +120,8 @@ const decodePalletParts = Schema.decodeUnknownEffect(Schema.Array(PalletPart));
 
 /** Float tolerance for quantities stored with 2 decimals. */
 const EPSILON = 0.000_001;
+/** Clock drift allowed on a date given as "now" by a browser. */
+const FUTURE_SLACK_MS = 5 * 60_000;
 
 /**
  * Production bookings (good, scrap and time against a machine operation), material issued
@@ -544,6 +546,14 @@ export class BookingService extends Context.Service<
               message: `pallet is allocated to job ${pallet.worksOrderNo}`,
             });
           }
+          if (
+            input.issuedAt !== undefined &&
+            input.issuedAt.getTime() > Date.now() + FUTURE_SLACK_MS
+          ) {
+            return yield* new ValidationFailed({
+              message: "the issue date cannot be in the future",
+            });
+          }
           if ((input.damagedQty ?? 0) > input.quantity + EPSILON) {
             return yield* new ValidationFailed({
               message: "damaged sheets cannot be more than the quantity issued",
@@ -584,6 +594,7 @@ export class BookingService extends Context.Service<
               short_qty: input.shortQty ?? 0,
               notes: input.notes?.trim() ?? "",
               substitute,
+              ...(input.issuedAt !== undefined ? { issued_at: input.issuedAt } : {}),
               idempotency_key: input.idempotencyKey ?? null,
               created_by: yield* actorId,
             })}
@@ -716,6 +727,7 @@ export class BookingService extends Context.Service<
               pallet.palletTypeCode,
             );
           }
+          yield* references.check("locationCode", "location", input.locationCode);
           const total = pallets.reduce((sum, pallet) => sum + pallet.quantity, 0);
           if (Math.abs(total - input.quantity) > EPSILON) {
             return yield* new ValidationFailed({
@@ -746,6 +758,7 @@ export class BookingService extends Context.Service<
               // A stock job's stock is free stock; an order's or a kit's is held for it.
               worksOrderNo: job.allocates ? job.woNo : null,
               palletTypeCode: pallet.palletTypeCode ?? null,
+              locationCode: input.locationCode,
               sourceJobReceiptId: receiptId,
               reference: receiptReference(job.woNo, receiptId),
             });
