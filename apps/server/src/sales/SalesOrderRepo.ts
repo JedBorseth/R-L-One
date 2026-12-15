@@ -1121,7 +1121,7 @@ export class SalesOrderRepo extends Context.Service<
           if (current.outworkPoNos.length > 0) {
             return yield* lineState(
               current.id,
-              `a supplier is doing it on PO ${current.outworkPoNos.join(", ")}: cancel that first`,
+              `a supplier is doing it on PO ${current.outworkPoNos.join(", ")}: cancel its line on the PO first`,
             );
           }
           yield* sql`UPDATE sales_order_lines SET status = 'cancelled' WHERE id = ${current.id}`;

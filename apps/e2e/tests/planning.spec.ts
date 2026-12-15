@@ -1,13 +1,11 @@
 import { type APIRequestContext, expect, type Locator, type Page, test } from "@playwright/test";
 import { STAFF_STATE } from "./auth.ts";
 import { businessDaysFromToday, businessToday } from "./dates.ts";
+import { createTestMachine } from "./print-helpers.ts";
+import { testCode } from "./test-codes.ts";
 
 // Wide enough for the whole week and the drawer side by side.
 test.use({ storageState: STAFF_STATE, viewport: { width: 1800, height: 1000 } });
-
-/** A made-up code (tests only use codes starting with ZZ). */
-const testCode = () =>
-  `ZZ${(Date.now().toString(36) + Math.random().toString(36).slice(2, 4)).toUpperCase().slice(-6)}`;
 
 /** Calls a staff RPC with the signed-in cookies and returns its success value. */
 async function rpc<A = unknown>(
@@ -59,16 +57,9 @@ async function newJob(request: APIRequestContext, machineCode: string) {
   return woNo;
 }
 
-/** A made-up machine (codes are at most 6 characters). */
-async function newMachine(request: APIRequestContext) {
-  const machineCode = `ZZ${testCode().slice(-4)}`;
-  await rpc(request, "createMachine", {
-    code: machineCode,
-    description: "ZZ planning press",
-    operators: 2,
-  });
-  return machineCode;
-}
+/** A made-up machine. */
+const newMachine = (request: APIRequestContext) =>
+  createTestMachine(request, { description: "ZZ planning press", operators: 2 });
 
 /** Monday of next week, so every day on the board is in the future. */
 const nextMonday = () => {
@@ -77,8 +68,17 @@ const nextMonday = () => {
   return businessDaysFromToday(dow === 0 ? 1 : 8 - dow);
 };
 
-/** Drags with the mouse in small steps, as a person would (the board needs a 5px move to start). */
+/**
+ * Drags with the mouse in small steps, as a person would (the board needs a 5px move to start).
+ * It first waits for the board to settle: after a drop the board is busy until the server's
+ * fresh plan has replaced the move, and the cards it re-renders then would go stale under
+ * locators found earlier.
+ */
 async function drag(page: Page, source: Locator, target: Locator) {
+  await expect(page.getByRole("region", { name: "Planning board" })).toHaveAttribute(
+    "aria-busy",
+    "false",
+  );
   if ((await target.count()) > 0) await target.scrollIntoViewIfNeeded();
   await source.scrollIntoViewIfNeeded();
   const from = await source.boundingBox();

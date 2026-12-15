@@ -7,6 +7,7 @@ import {
   boardMsf,
   boardOrderHints,
   IsoDate,
+  type JobWithoutBoard,
   type PurchaseOrder,
 } from "@rl-one/domain";
 import { ClientOnly, createFileRoute } from "@tanstack/react-router";
@@ -22,6 +23,7 @@ import {
   LightbulbIcon,
   Loader2Icon,
   PackageCheckIcon,
+  TriangleAlertIcon,
 } from "lucide-react";
 import { useId, useMemo, useState } from "react";
 import { toast } from "sonner";
@@ -46,6 +48,7 @@ import { date, formatMoney, formatNumber, inches, qty } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import {
   jobBoardProposalsAtom,
+  jobsWithoutBoardAtom,
   purchasingKey,
   raiseJobBoardPurchaseOrdersAtom,
 } from "@/rpc/purchasing";
@@ -77,9 +80,10 @@ function BoardToOrderPage() {
     <Page>
       <PageHeader
         title="Board to order"
-        description="Jobs that need corrugated sheets and have none ordered. Each line is the board RL One proposes: exactly the sheets the job needs. Check the hints, change what you need, tick the lines and raise the POs. Bought-in parts for kits are listed below the board."
+        description="Jobs that need corrugated sheets and are short of them. Each line is the board RL One proposes: the sheets the job needs, less any already on order, held or issued (a top-up). Check the hints, change what you need, tick the lines and raise the POs. Bought-in parts for kits are listed below the board."
       />
       <ClientOnly fallback={<LoadingState />}>
+        <JobsWithoutBoardPanel />
         <BoardToOrderContent />
         <KitPartsToOrder />
         <BoughtInLinesToOrder />
@@ -95,6 +99,51 @@ function LoadingState() {
         <Skeleton key={i} className="h-40 rounded-xl" />
       ))}
     </div>
+  );
+}
+
+/** Jobs Board to order cannot propose because their spec names no board (3.1). */
+function JobsWithoutBoardPanel() {
+  const canList = useAccess().canCall("listJobsWithoutBoard");
+  if (!canList) return null;
+  return <JobsWithoutBoardList />;
+}
+
+function JobsWithoutBoardList() {
+  const jobs = AsyncResult.getOrElse(
+    useAtomValue(jobsWithoutBoardAtom),
+    () => [] as ReadonlyArray<JobWithoutBoard>,
+  );
+  if (jobs.length === 0) return null;
+  return (
+    <Panel
+      title="Jobs with no board on the spec"
+      description="These jobs need board, but their spec names no grade or stock sheet, so none can be proposed here. Set the board on the spec, or order it by hand."
+      contentClassName="px-0 pb-1"
+    >
+      <ul className="divide-border/70 divide-y text-sm" aria-label="Jobs with no board on the spec">
+        {jobs.map((j) => (
+          <li
+            key={j.worksOrderNo}
+            className="flex flex-wrap items-baseline gap-x-3 gap-y-1 px-5 py-2.5"
+          >
+            <TriangleAlertIcon className="text-warning-ink size-4 shrink-0 self-center" />
+            <span className="font-medium">
+              Job <JobLink woNo={j.worksOrderNo}>{j.worksOrderNo}</JobLink>
+            </span>
+            {j.customerCode && (
+              <CustomerLink code={j.customerCode}>{j.customerName ?? j.customerCode}</CustomerLink>
+            )}
+            <span className="text-muted-foreground">
+              Spec <SpecLink specNo={j.specNo}>{j.specNo}</SpecLink> · {j.description}
+            </span>
+            <span className="text-muted-foreground ml-auto tabular">
+              {qty(j.jobQuantity)} off · due {date(j.jobDueOn)}
+            </span>
+          </li>
+        ))}
+      </ul>
+    </Panel>
   );
 }
 
@@ -230,7 +279,7 @@ function BoardToOrderLoaded({ proposals }: { readonly proposals: ReadonlyArray<B
           <EmptyMessage
             icon={LayersIcon}
             title="No board to order"
-            description="Every open job on mill board has its board ordered, issued or allocated."
+            description="Every open job whose spec names its board has enough of it ordered, held or issued."
           />
         </Panel>
       ) : (
@@ -339,6 +388,9 @@ function BoardToOrderLoaded({ proposals }: { readonly proposals: ReadonlyArray<B
   );
 }
 
+/** Sheets already on order, held or issued for the job. */
+const covered = (p: BoardProposal) => p.orderedSheets + p.heldSheets + p.issuedSheets;
+
 const hintTone: Record<BoardHint["kind"], string> = {
   no_price: "text-critical-ink",
   below_minimum: "text-warning-ink",
@@ -371,7 +423,8 @@ function ProposalCard({
       ? boardOrderHints({
           sheets: d.sheets ?? 0,
           sheetFt2: p.sheetFt2,
-          jobQuantity: p.jobQuantity,
+          // A top-up only has to cover what the job is still short of.
+          jobQuantity: Math.min(p.jobQuantity, p.sheets * p.numberUp),
           blankW: p.blankW,
           blankL: p.blankL,
           rotate: p.rotate,
@@ -400,6 +453,11 @@ function ProposalCard({
               <span className="font-semibold">
                 Job <JobLink woNo={job}>{job}</JobLink>
               </span>
+              {covered(p) > 0 && (
+                <span className="bg-warning-soft text-warning-ink rounded px-1.5 text-xs font-medium">
+                  Top-up
+                </span>
+              )}
               {p.customerCode && (
                 <CustomerLink code={p.customerCode}>
                   {p.customerName ?? p.customerCode}
@@ -419,7 +477,17 @@ function ProposalCard({
                 Sheet {inches(p.sheetDeckle16ths)} × {inches(p.sheetChop16ths)} ({p.numberUp} up,{" "}
                 {formatNumber(p.sheetFt2)} ft²)
               </span>
-              <span>Needs {qty(p.sheets)} sheets</span>
+              {covered(p) > 0 ? (
+                <span data-testid={`cover-${job}`}>
+                  Needs {qty(p.neededSheets)} sheets
+                  {p.orderedSheets > 0 && `, ${qty(p.orderedSheets)} on order`}
+                  {p.heldSheets > 0 && `, ${qty(p.heldSheets)} held`}
+                  {p.issuedSheets > 0 && `, ${qty(p.issuedSheets)} issued`}:{" "}
+                  <span className="text-warning-ink font-medium">{qty(p.sheets)} short</span>
+                </span>
+              ) : (
+                <span>Needs {qty(p.sheets)} sheets</span>
+              )}
             </div>
           </div>
         </div>
