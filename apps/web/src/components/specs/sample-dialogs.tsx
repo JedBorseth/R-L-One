@@ -233,9 +233,7 @@ function NewSampleForm({
           {(f) => <f.NumberField label="Quantity" min={0} step={1} placeholder="0" />}
         </form.AppField>
         <form.AppField name="requestedBy">
-          {(f) => (
-            <f.TextField label="Requested by" placeholder="Who asked for it" autoComplete="off" />
-          )}
+          {(f) => <f.StaffField label="Requested by" fill="name" placeholder="Who asked for it" />}
         </form.AppField>
         <form.AppField name="requestedOn">
           {(f) => <f.TextField label="Requested on" type="date" />}
@@ -545,11 +543,7 @@ function SampleReplyFields({
         </form.Field>
         <form.AppField name="repliedBy">
           {(f) => (
-            <f.TextField
-              label="Approved or rejected by"
-              placeholder="Who replied"
-              autoComplete="off"
-            />
+            <f.StaffField label="Approved or rejected by" fill="name" placeholder="Who replied" />
           )}
         </form.AppField>
         <form.AppField name="repliedOn">

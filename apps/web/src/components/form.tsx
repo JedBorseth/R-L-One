@@ -1,6 +1,7 @@
 import { createFormHook, createFormHookContexts, useStore } from "@tanstack/react-form";
 import { Loader2Icon } from "lucide-react";
 import type { ComponentProps, ReactNode } from "react";
+import { StaffInput } from "@/components/staff-input";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
@@ -87,6 +88,34 @@ function TextField({
         value={field.state.value ?? ""}
         onBlur={field.handleBlur}
         onChange={(e) => field.handleChange(transform ? transform(e.target.value) : e.target.value)}
+        aria-invalid={invalid || undefined}
+        {...input}
+      />
+    </FieldShell>
+  );
+}
+
+/** A text field for one of our own people, suggesting the staff who have signed in. */
+function StaffField({
+  label,
+  description,
+  className,
+  ...input
+}: {
+  readonly label: ReactNode;
+  readonly description?: ReactNode | undefined;
+  readonly className?: string | undefined;
+} & Omit<ComponentProps<typeof StaffInput>, "value" | "onChange" | "onBlur" | "id" | "name">) {
+  const field = useFieldContext<string>();
+  const invalid = field.state.meta.isTouched && field.state.meta.errors.length > 0;
+  return (
+    <FieldShell label={label} description={description} className={className}>
+      <StaffInput
+        id={field.name}
+        name={field.name}
+        value={field.state.value ?? ""}
+        onBlur={field.handleBlur}
+        onChange={field.handleChange}
         aria-invalid={invalid || undefined}
         {...input}
       />
@@ -242,7 +271,14 @@ function SubmitButton({
 export const { useAppForm, withForm } = createFormHook({
   fieldContext,
   formContext,
-  fieldComponents: { TextField, NumberField, TextareaField, SelectField, CheckboxField },
+  fieldComponents: {
+    TextField,
+    StaffField,
+    NumberField,
+    TextareaField,
+    SelectField,
+    CheckboxField,
+  },
   formComponents: { SubmitButton },
 });
 

@@ -386,7 +386,7 @@ test.describe("an operator's own account", () => {
     await expect(page.getByRole("timer")).toHaveCount(0);
 
     await page.goto("/setup/codes?kind=operator");
-    const account = page.getByRole("textbox", { name: `Account of ${operator}` });
+    const account = page.getByRole("combobox", { name: `Account of ${operator}` });
     await expect(account).toHaveValue(email, { timeout: 30_000 });
     await page
       .getByRole("row")

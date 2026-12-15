@@ -3,6 +3,7 @@ import {
   NotFound,
   ROLES,
   type Role,
+  StaffDirectoryEntry,
   StaffMember,
   ValidationFailed,
 } from "@rl-one/domain";
@@ -13,6 +14,7 @@ import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 
 const decodeMembers = Schema.decodeUnknownEffect(Schema.Array(StaffMember));
+const decodeDirectory = Schema.decodeUnknownEffect(Schema.Array(StaffDirectoryEntry));
 const decodeAudit = Schema.decodeUnknownEffect(Schema.Array(AccessAuditEntry));
 const decodeCount = Schema.decodeUnknownEffect(Schema.Array(Schema.Struct({ count: Schema.Int })));
 
@@ -31,6 +33,7 @@ export class AccessRepo extends Context.Service<
   AccessRepo,
   {
     readonly list: Effect.Effect<ReadonlyArray<StaffMember>>;
+    readonly directory: Effect.Effect<ReadonlyArray<StaffDirectoryEntry>>;
     readonly setRoles: (
       actorId: string,
       userId: string,
@@ -79,6 +82,12 @@ export class AccessRepo extends Context.Service<
           ),
           Effect.orDie,
         );
+
+      const directory = sql`
+        SELECT u.email, u.name FROM auth_user u
+        WHERE NOT EXISTS (SELECT 1 FROM staff_disabled d WHERE d.user_id = u.id)
+        ORDER BY lower(u.name), u.email
+      `.pipe(Effect.flatMap(decodeDirectory), Effect.orDie);
 
       const find = (userId: string) =>
         members(userId).pipe(
@@ -195,7 +204,7 @@ export class AccessRepo extends Context.Service<
         `.pipe(Effect.flatMap(decodeAudit), Effect.orDie);
       });
 
-      return { list: members(undefined), setRoles, setDisabled, audit };
+      return { list: members(undefined), directory, setRoles, setDisabled, audit };
     }),
   );
 }

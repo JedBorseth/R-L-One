@@ -2948,6 +2948,7 @@
       "plan": "phase-1",
       "rpcs": [
         "listStaffMembers",
+        "listStaffDirectory",
         "setStaffRoles",
         "setStaffDisabled",
         "listAccessAudit"

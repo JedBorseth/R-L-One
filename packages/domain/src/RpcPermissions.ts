@@ -423,6 +423,8 @@ export const RPC_PERMISSIONS: { readonly [Name in RpcName]: RpcPermission } = {
 
   // Users and roles
   listStaffMembers: "users.manage",
+  // Names and work emails only, suggested in every field that asks for a colleague.
+  listStaffDirectory: "signedIn",
   setStaffRoles: "users.manage",
   setStaffDisabled: "users.manage",
   listAccessAudit: "users.manage",
