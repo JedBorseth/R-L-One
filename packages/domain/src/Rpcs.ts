@@ -20,6 +20,7 @@ import { ReferenceRpcs } from "./Reference.ts";
 import { SalesOrderRpcs } from "./SalesOrder.ts";
 import { SearchRpcs } from "./Search.ts";
 import { SpecRpcs } from "./Spec.ts";
+import { SpecCostingRpcs } from "./SpecCosting.ts";
 import { OrderStatusRpcs, StatusLinkRpcs } from "./StatusLink.ts";
 import { StockRpcs } from "./Stock.ts";
 import { StockReportRpcs } from "./StockReport.ts";
@@ -70,4 +71,5 @@ export const RlOneRpcs = ReferenceRpcs.merge(
   TransportSetupRpcs,
   TripRpcs,
   DriverRpcs,
+  SpecCostingRpcs,
 );

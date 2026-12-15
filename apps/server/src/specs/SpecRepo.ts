@@ -754,6 +754,12 @@ export class SpecRepo extends Context.Service<
                    unit_cost, qty_per_kit, notes
             FROM spec_components WHERE spec_version_id = ${fromVersionId}
           `,
+          // The quote-engine inputs the version was costed with (SpecCostingRepo).
+          sql`
+            INSERT INTO spec_costings (spec_version_id, quote_type, inputs, costed_at, costed_by)
+            SELECT ${toVersionId}, quote_type, inputs, costed_at, costed_by
+            FROM spec_costings WHERE spec_version_id = ${fromVersionId}
+          `,
         ]).pipe(Effect.asVoid, Effect.orDie);
 
       // -- Writing ----------------------------------------------------------------------

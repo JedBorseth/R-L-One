@@ -12,6 +12,8 @@ import {
   NotFound,
   Style,
   StyleDetail,
+  StyleComponent,
+  type StyleComponentInput,
   StyleRouteOp,
   type StyleRouteOpInput,
   SupplierMaterial,
@@ -39,6 +41,10 @@ export interface FlutePatch {
   readonly thickness16ths?: number;
   readonly stackHeight?: number;
   readonly active?: boolean;
+  readonly boardFlutes?: ReadonlyArray<string>;
+  readonly takeUp?: number;
+  readonly cellDiffFrom16ths?: number;
+  readonly cellDiffTo16ths?: number;
 }
 
 export interface CalendarDayInput {
@@ -62,6 +68,10 @@ const fluteColumns = {
   thickness16ths: "thickness_16ths",
   stackHeight: "stack_height",
   active: "active",
+  boardFlutes: "board_flutes",
+  takeUp: "take_up",
+  cellDiffFrom16ths: "cell_diff_from_16ths",
+  cellDiffTo16ths: "cell_diff_to_16ths",
 };
 
 const styleColumns = {
@@ -72,6 +82,28 @@ const styleColumns = {
   nonCorrugated: "non_corrugated",
   minJobValue: "min_job_value",
   live: "live",
+  dimsMode: "dims_mode",
+  blankLayout: "blank_layout",
+  flatPct: "flat_pct",
+  printScores: "print_scores",
+  multiDepth: "multi_depth",
+  divisions: "divisions",
+  buffers: "buffers",
+  pads: "pads",
+  slits: "slits",
+  reverseSlits: "reverse_slits",
+  stackFactorPct: "stack_factor_pct",
+};
+
+/** A style's columns from a create or update: `dimsMode` and `manualDimensions` kept in step. */
+const styleRow = (input: Omit<UpdateStyleInput, "id">): Record<string, unknown> => {
+  const row = toColumns(input, styleColumns);
+  if (input.dimsMode !== undefined) {
+    row.manual_dimensions = input.dimsMode === "manual";
+  } else if (input.manualDimensions !== undefined) {
+    row.dims_mode = input.manualDimensions ? "manual" : "calculated";
+  }
+  return row;
 };
 
 const materialColumns = {
@@ -133,6 +165,12 @@ export class EstimatingRepo extends Context.Service<
       id: number,
       route: ReadonlyArray<StyleRouteOpInput>,
     ) => Effect.Effect<StyleDetail, Errors>;
+    readonly cloneStyle: (input: {
+      readonly id: number;
+      readonly styleNo: string;
+      readonly fluteCode: string;
+      readonly description?: string;
+    }) => Effect.Effect<StyleDetail, AlreadyExists | NotFound>;
 
     readonly listMaterials: (query: {
       readonly search?: string;
@@ -188,6 +226,7 @@ export class EstimatingRepo extends Context.Service<
       const decodeFlutes = decodeRows(Flute);
       const decodeStyles = decodeRows(Style);
       const decodeRouteOps = decodeRows(StyleRouteOp);
+      const decodeComponents = decodeRows(StyleComponent);
       const decodeMaterials = decodeRows(Material);
       const decodeSupplierMaterials = decodeRows(SupplierMaterial);
       const decodeMachines = decodeRows(Machine);
@@ -204,7 +243,9 @@ export class EstimatingRepo extends Context.Service<
 
       const fluteSelect = sql`
         SELECT code, description, glue_flap_16ths AS "glueFlap16ths",
-               thickness_16ths AS "thickness16ths", stack_height AS "stackHeight", active
+               thickness_16ths AS "thickness16ths", stack_height AS "stackHeight", active,
+               board_flutes AS "boardFlutes", take_up::float8 AS "takeUp",
+               cell_diff_from_16ths AS "cellDiffFrom16ths", cell_diff_to_16ths AS "cellDiffTo16ths"
         FROM flutes
       `;
 
@@ -223,6 +264,7 @@ export class EstimatingRepo extends Context.Service<
 
       const upsertFlute = Effect.fn("EstimatingRepo.upsertFlute")(function* (input: FlutePatch) {
         const patch = toColumns(input, fluteColumns);
+        if (input.boardFlutes !== undefined) patch.board_flutes = [...input.boardFlutes];
         const onConflict =
           Object.keys(patch).length === 0
             ? sql`DO NOTHING`
@@ -241,7 +283,11 @@ export class EstimatingRepo extends Context.Service<
         SELECT id, style_no AS "styleNo", flute_code AS "fluteCode", description,
                flap_required AS "flapRequired", two_dimensional AS "twoDimensional",
                manual_dimensions AS "manualDimensions", non_corrugated AS "nonCorrugated",
-               min_job_value::float8 AS "minJobValue", live
+               min_job_value::float8 AS "minJobValue", live, dims_mode AS "dimsMode",
+               blank_layout AS "blankLayout", flat_pct::float8 AS "flatPct",
+               print_scores AS "printScores", multi_depth AS "multiDepth", divisions, buffers,
+               pads, slits, reverse_slits AS "reverseSlits",
+               stack_factor_pct::float8 AS "stackFactorPct"
         FROM styles
       `;
 
@@ -265,11 +311,35 @@ export class EstimatingRepo extends Context.Service<
         if (!style) return yield* new NotFound({ entity: "Style", key: String(id) });
         const route = yield* decodeRouteOps(sql`
           SELECT seq, machine_code AS "machineCode", operation_code AS "operationCode",
+                 cost_centre_code AS "costCentreCode",
                  setup_minutes AS "setupMinutes", run_speed::float8 AS "runSpeed", operators,
-                 outside_process_code AS "outsideProcessCode"
+                 outside_process_code AS "outsideProcessCode",
+                 join_condition AS "joinCondition", print_colours AS "printColours",
+                 hand_holes AS "handHoles", component_no AS "componentNo",
+                 stock_board AS "stockBoard", die_cut AS "dieCut", case_maker AS "caseMaker"
           FROM style_route_ops WHERE style_id = ${id} ORDER BY seq
         `);
-        return new StyleDetail({ ...style, route });
+        const components = yield* decodeComponents(sql`
+          SELECT component_no AS "componentNo", description, quantity
+          FROM style_components WHERE style_id = ${id} ORDER BY component_no
+        `);
+        return new StyleDetail({ ...style, components, route });
+      });
+
+      const writeComponents = Effect.fn("EstimatingRepo.writeComponents")(function* (
+        id: number,
+        components: ReadonlyArray<StyleComponentInput>,
+      ) {
+        yield* sql`DELETE FROM style_components WHERE style_id = ${id}`.pipe(Effect.orDie);
+        const rows: Array<Record<string, unknown>> = components.map((c, i) => ({
+          style_id: id,
+          component_no: i + 1,
+          description: c.description.trim(),
+          quantity: c.quantity,
+        }));
+        if (Arr.isReadonlyArrayNonEmpty(rows)) {
+          yield* sql`INSERT INTO style_components ${sql.insert(rows)}`.pipe(Effect.orDie);
+        }
       });
 
       const writeStyleRoute = Effect.fn("EstimatingRepo.writeStyleRoute")(function* (
@@ -277,17 +347,45 @@ export class EstimatingRepo extends Context.Service<
         route: ReadonlyArray<StyleRouteOpInput>,
       ) {
         const ops = yield* routeOps.resolve(route);
+        const given = new Map(route.map((op) => [op.seq, op]));
+        const codes = [...new Set(ops.map((op) => op.machine_code))];
+        const centres = new Map(
+          (codes.length === 0
+            ? []
+            : yield* sql<{ code: string; costCentreCode: string | null }>`
+                SELECT code, cost_centre_code AS "costCentreCode"
+                FROM machines WHERE ${sql.in("code", codes)}
+              `.pipe(Effect.orDie)
+          ).map((m) => [m.code, m.costCentreCode]),
+        );
+        const rows: Array<Record<string, unknown>> = [];
+        for (const op of ops) {
+          const input = given.get(op.seq);
+          const costCentre =
+            input?.costCentreCode === undefined
+              ? (centres.get(op.machine_code) ?? null)
+              : input.costCentreCode;
+          yield* references.check("route.costCentreCode", "cost_centre", costCentre);
+          rows.push({
+            style_id: id,
+            seq: op.seq,
+            machine_code: op.machine_code,
+            operation_code: op.operation_code,
+            cost_centre_code: costCentre,
+            setup_minutes: op.setup_minutes,
+            run_speed: op.run_speed,
+            operators: op.operators,
+            outside_process_code: op.outside_process_code,
+            join_condition: input?.joinCondition ?? "any",
+            print_colours: input?.printColours ?? null,
+            hand_holes: input?.handHoles ?? false,
+            component_no: input?.componentNo ?? null,
+            stock_board: input?.stockBoard ?? "any",
+            die_cut: input?.dieCut ?? "any",
+            case_maker: input?.caseMaker ?? "any",
+          });
+        }
         yield* sql`DELETE FROM style_route_ops WHERE style_id = ${id}`.pipe(Effect.orDie);
-        const rows: Array<Record<string, unknown>> = ops.map((op) => ({
-          style_id: id,
-          seq: op.seq,
-          machine_code: op.machine_code,
-          operation_code: op.operation_code,
-          setup_minutes: op.setup_minutes,
-          run_speed: op.run_speed,
-          operators: op.operators,
-          outside_process_code: op.outside_process_code,
-        }));
         if (Arr.isReadonlyArrayNonEmpty(rows)) {
           yield* sql`INSERT INTO style_route_ops ${sql.insert(rows)}`.pipe(Effect.orDie);
         }
@@ -312,10 +410,11 @@ export class EstimatingRepo extends Context.Service<
               INSERT INTO styles ${sql.insert({
                 style_no: input.styleNo,
                 flute_code: input.fluteCode,
-                ...toColumns(input, styleColumns),
+                ...styleRow(input),
               })}
               RETURNING id
             `);
+            if (input.components) yield* writeComponents(row!.id, input.components);
             if (input.route) yield* writeStyleRoute(row!.id, input.route);
             return row!.id;
           }),
@@ -326,13 +425,78 @@ export class EstimatingRepo extends Context.Service<
       const updateStyle = Effect.fn("EstimatingRepo.updateStyle")(function* (
         input: UpdateStyleInput,
       ) {
-        const patch = toColumns(input, styleColumns);
-        if (Object.keys(patch).length > 0) {
-          yield* sql`UPDATE styles SET ${sql.update(patch)} WHERE id = ${input.id}`.pipe(
-            Effect.orDie,
-          );
-        }
+        const patch = styleRow(input);
+        yield* transaction(
+          Effect.gen(function* () {
+            const found = yield* exists(
+              sql`SELECT 1 FROM styles WHERE id = ${input.id} FOR UPDATE`,
+            );
+            if (!found) return yield* new NotFound({ entity: "Style", key: String(input.id) });
+            if (Object.keys(patch).length > 0) {
+              yield* sql`UPDATE styles SET ${sql.update(patch)} WHERE id = ${input.id}`.pipe(
+                Effect.orDie,
+              );
+            }
+            if (input.components) yield* writeComponents(input.id, input.components);
+          }),
+        );
         return yield* getStyle(input.id);
+      });
+
+      const cloneStyle = Effect.fn("EstimatingRepo.cloneStyle")(function* (input: {
+        readonly id: number;
+        readonly styleNo: string;
+        readonly fluteCode: string;
+        readonly description?: string;
+      }) {
+        const id = yield* transaction(
+          Effect.gen(function* () {
+            const source = yield* exists(sql`SELECT 1 FROM styles WHERE id = ${input.id}`);
+            if (!source) return yield* new NotFound({ entity: "Style", key: String(input.id) });
+            yield* requireFlute(input.fluteCode);
+            const taken = yield* exists(sql`
+              SELECT 1 FROM styles
+              WHERE style_no = ${input.styleNo} AND flute_code = ${input.fluteCode}
+            `);
+            if (taken) {
+              return yield* new AlreadyExists({
+                entity: "Style",
+                key: `${input.styleNo}/${input.fluteCode}`,
+              });
+            }
+            const copied = sql.literal(
+              "flap_required, two_dimensional, manual_dimensions, non_corrugated, min_job_value, " +
+                "dims_mode, blank_layout, flat_pct, print_scores, multi_depth, divisions, " +
+                "buffers, pads, slits, reverse_slits, stack_factor_pct",
+            );
+            const [row] = yield* decodeIds(sql`
+              INSERT INTO styles (style_no, flute_code, description, live, ${copied})
+              SELECT ${input.styleNo}, ${input.fluteCode},
+                     coalesce(${input.description ?? null}::text, description), true, ${copied}
+              FROM styles WHERE id = ${input.id}
+              RETURNING id
+            `);
+            const newId = row!.id;
+            yield* sql`
+              INSERT INTO style_components (style_id, component_no, description, quantity)
+              SELECT ${newId}, component_no, description, quantity
+              FROM style_components WHERE style_id = ${input.id}
+            `.pipe(Effect.orDie);
+            yield* sql`
+              INSERT INTO style_route_ops (style_id, seq, machine_code, operation_code,
+                                           cost_centre_code, setup_minutes, run_speed, operators,
+                                           outside_process_code, join_condition, print_colours,
+                                           hand_holes, component_no, stock_board, die_cut,
+                                           case_maker)
+              SELECT ${newId}, seq, machine_code, operation_code, cost_centre_code, setup_minutes,
+                     run_speed, operators, outside_process_code, join_condition, print_colours,
+                     hand_holes, component_no, stock_board, die_cut, case_maker
+              FROM style_route_ops WHERE style_id = ${input.id}
+            `.pipe(Effect.orDie);
+            return newId;
+          }),
+        );
+        return yield* getStyle(id).pipe(Effect.orDie);
       });
 
       const setStyleRoute = Effect.fn("EstimatingRepo.setStyleRoute")(function* (
@@ -687,6 +851,7 @@ export class EstimatingRepo extends Context.Service<
         createStyle,
         updateStyle,
         setStyleRoute,
+        cloneStyle,
         listMaterials,
         createMaterial,
         updateMaterial,

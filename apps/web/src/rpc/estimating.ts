@@ -42,3 +42,4 @@ export const upsertSupplierMaterialAtom = RlOneClient.mutation("upsertSupplierMa
 export const createStyleAtom = RlOneClient.mutation("createStyle");
 export const updateStyleAtom = RlOneClient.mutation("updateStyle");
 export const setStyleRouteAtom = RlOneClient.mutation("setStyleRoute");
+export const cloneStyleAtom = RlOneClient.mutation("cloneStyle");

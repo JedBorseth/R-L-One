@@ -90,6 +90,7 @@ export const RPC_PERMISSIONS: { readonly [Name in RpcName]: RpcPermission } = {
   createStyle: "setup.edit",
   updateStyle: "setup.edit",
   setStyleRoute: "setup.edit",
+  cloneStyle: "setup.edit",
   listMaterials: "signedIn",
   createMaterial: "setup.edit",
   updateMaterial: "setup.edit",
@@ -108,6 +109,10 @@ export const RPC_PERMISSIONS: { readonly [Name in RpcName]: RpcPermission } = {
   searchSpecsBySize: "estimating.view",
   getSpec: "estimating.view",
   createSpec: "estimating.edit",
+  // Costing a spec on the quote engine: the inputs are a quote's workings (blanked by the
+  // handler for staff who may not see them, as `getQuote`).
+  getSpecCosting: "estimating.view",
+  costSpec: "estimating.edit",
   updateSpecVersion: "estimating.edit",
   raiseSpecVersion: "estimating.edit",
   cloneSpec: "estimating.edit",

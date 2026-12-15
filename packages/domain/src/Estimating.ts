@@ -23,6 +23,7 @@ import { machineCapabilities } from "./literals.ts";
  */
 
 const NonNegativeInt = Schema.Int.pipe(Schema.check(Schema.isGreaterThanOrEqualTo(0)));
+const PositiveQty = Schema.Int.pipe(Schema.check(Schema.isBetween({ minimum: 1, maximum: 99 })));
 const PositiveSixteenths = Sixteenths.pipe(Schema.check(Schema.isGreaterThan(0)));
 
 /** Flute code, e.g. "B", "BC". Upper-case letters and digits, 1-6 chars. */
@@ -45,23 +46,138 @@ export class Flute extends Schema.Class<Flute>("Flute")({
   /** Blanks per stack, used for pallet quantities. */
   stackHeight: NonNegativeInt,
   active: Schema.Boolean,
+  /** The board flutes it is made of, up to three (OrderlineBOX `boardflute1..3`): BC is B and C. */
+  boardFlutes: Schema.Array(FluteCode),
+  /** Take-up factor of the fluted medium (OrderlineBOX `takeup`), e.g. 1.43; 0 when not set. */
+  takeUp: NonNegative,
+  /** Partitions: the end cell difference from and to, sixteenths (`celldifffrom`/`celldiffto`). */
+  cellDiffFrom16ths: Sixteenths,
+  cellDiffTo16ths: Sixteenths,
 }) {}
+
+const BoardFlutes = Schema.Array(FluteCode).pipe(Schema.check(Schema.isMaxLength(3)));
 
 // ---------------------------------------------------------------------------------------
 // Styles
+
+/**
+ * How a style's sizes are worked out (OrderlineBOX `manualdims`): `calculated` works out the
+ * blank and its scores from L x W x D; `manual_scores` works out the blank but the scores are
+ * keyed; `manual` keys both.
+ */
+export const StyleDimsMode = Schema.Literals(["calculated", "manual", "manual_scores"]);
+export type StyleDimsMode = typeof StyleDimsMode.Type;
+
+/**
+ * The FEFCO family the quoting engine lays a style's blank out as (docs/orderline-departures.md,
+ * "Styles follow FEFCO"): `rsc` 0201, `hsc` 0200, `fol` 0203, `sleeve`, `tray`, `wrap`
+ * (5-panel), `pad` and `die_cut` (a flat blank from the CAD). Null: the engine has no layout
+ * for it, so its blank is keyed.
+ */
+export const StyleBlankLayout = Schema.Literals([
+  "rsc",
+  "hsc",
+  "fol",
+  "sleeve",
+  "tray",
+  "wrap",
+  "pad",
+  "die_cut",
+]);
+export type StyleBlankLayout = typeof StyleBlankLayout.Type;
+
+/** A route-row condition that is met by a yes, a no, or anything. */
+export const RouteCondition = Schema.Literals(["any", "yes", "no"]);
+export type RouteCondition = typeof RouteCondition.Type;
+
+/** The join a route row needs: glued, stitched, joined (any joint), unjoined, or any. */
+export const RouteJoinCondition = Schema.Literals(["any", "glued", "stitched", "joined", "unjoined"]);
+export type RouteJoinCondition = typeof RouteJoinCondition.Type;
+
+const ComponentNo = Schema.Int.pipe(Schema.check(Schema.isBetween({ minimum: 1, maximum: 5 })));
+const PrintColours = Schema.Int.pipe(Schema.check(Schema.isBetween({ minimum: 0, maximum: 5 })));
+
+/** The conditions of a style route row (OrderlineBOX PCKm003da). */
+const RouteConditionFields = {
+  joinCondition: RouteJoinCondition,
+  /** null = any print; 0 = plain only; 1-5 = only that many colours. */
+  printColours: Schema.NullOr(PrintColours),
+  /** Only for items with hand holes. */
+  handHoles: Schema.Boolean,
+  /** null = every component; else only the component that number (1-5) of the style. */
+  componentNo: Schema.NullOr(ComponentNo),
+  /** Cut from stock board (yes), from board bought for the job (no), or either. */
+  stockBoard: RouteCondition,
+  dieCut: RouteCondition,
+  caseMaker: RouteCondition,
+};
 
 /** One operation of a style's standard route. New specs of the style copy it. */
 export class StyleRouteOp extends Schema.Class<StyleRouteOp>("StyleRouteOp")({
   seq: Schema.Int,
   machineCode: MachineCode,
   operationCode: Schema.NullOr(Code),
+  /** The cost centre the step is costed to (`cost_centre` codes). */
+  costCentreCode: Schema.NullOr(Code),
   setupMinutes: NonNegativeInt,
   /** Blanks per hour. */
   runSpeed: NonNegative,
   operators: NonNegativeInt,
   /** Set when a supplier does the step; the machine is where it would run in-house. */
   outsideProcessCode: Schema.NullOr(Code),
+  ...RouteConditionFields,
 }) {}
+
+/** What a new spec's design says, for deciding which style route rows it copies. */
+export interface RouteDesignFacts {
+  readonly joint: "internal" | "external" | "both" | "none";
+  readonly closure: string;
+  readonly printed: boolean;
+  readonly colourCount: number;
+  readonly dieCut: boolean;
+  readonly stockBoard: boolean;
+  /** RL One specs record neither yet: rows that need them are left out. */
+  readonly handHoles?: boolean;
+  readonly caseMaker?: boolean;
+  /** The style's component count (1 when it has none recorded). */
+  readonly components: number;
+}
+
+const yesNo = (condition: RouteCondition, value: boolean) =>
+  condition === "any" || (condition === "yes") === value;
+
+/**
+ * Whether a new spec copies a style route row (OrderlineBOX copies the style route "filtered
+ * by route-row conditions"). Glued means a glued closure (glue, stitch and glue, hot glue),
+ * stitched a stitched one (stitch, stitch and glue); joined is any joint, unjoined none.
+ */
+export const styleRouteApplies = (
+  op: Pick<StyleRouteOp, keyof typeof RouteConditionFields>,
+  facts: RouteDesignFacts,
+): boolean => {
+  const glued = ["glue", "stitch_and_glue", "hot_glue"].includes(facts.closure);
+  const stitched = ["stitch", "stitch_and_glue"].includes(facts.closure);
+  const joined = facts.joint !== "none";
+  const join = {
+    any: true,
+    glued,
+    stitched,
+    joined,
+    unjoined: !joined,
+  }[op.joinCondition];
+  const colours = facts.printed ? Math.max(1, facts.colourCount) : 0;
+  const print = op.printColours === null || op.printColours === colours;
+  const component = op.componentNo === null || op.componentNo <= Math.max(1, facts.components);
+  return (
+    join &&
+    print &&
+    component &&
+    (!op.handHoles || facts.handHoles === true) &&
+    yesNo(op.stockBoard, facts.stockBoard) &&
+    yesNo(op.dieCut, facts.dieCut) &&
+    yesNo(op.caseMaker, facts.caseMaker ?? false)
+  );
+};
 
 export const StyleRouteOpInput = Schema.Struct({
   seq: RowId,
@@ -76,6 +192,16 @@ export const StyleRouteOpInput = Schema.Struct({
   operators: Schema.optionalKey(NonNegativeInt),
   /** An `outside_process` code when a supplier does the step. */
   outsideProcessCode: Schema.optionalKey(Schema.NullOr(Code)),
+  /** Defaults to the machine's cost centre. */
+  costCentreCode: Schema.optionalKey(Schema.NullOr(Code)),
+  /** Conditions default to any (the row is always copied). */
+  joinCondition: Schema.optionalKey(RouteJoinCondition),
+  printColours: Schema.optionalKey(Schema.NullOr(PrintColours)),
+  handHoles: Schema.optionalKey(Schema.Boolean),
+  componentNo: Schema.optionalKey(Schema.NullOr(ComponentNo)),
+  stockBoard: Schema.optionalKey(RouteCondition),
+  dieCut: Schema.optionalKey(RouteCondition),
+  caseMaker: Schema.optionalKey(RouteCondition),
 });
 export type StyleRouteOpInput = typeof StyleRouteOpInput.Type;
 
@@ -86,29 +212,74 @@ const StyleFields = {
   description: Schema.String,
   flapRequired: Schema.Boolean,
   twoDimensional: Schema.Boolean,
+  /** True when `dimsMode` is `manual` (kept for older callers). */
   manualDimensions: Schema.Boolean,
   nonCorrugated: Schema.Boolean,
   /** The smallest job value charged (a selling price). Null for staff without `prices.view`. */
   minJobValue: Schema.NullOr(NonNegative),
   live: Schema.Boolean,
+  dimsMode: StyleDimsMode,
+  blankLayout: Schema.NullOr(StyleBlankLayout),
+  /** OrderlineBOX "Percentage of flat". */
+  flatPct: NonNegative,
+  printScores: Schema.Boolean,
+  multiDepth: Schema.Boolean,
+  divisions: Schema.Boolean,
+  buffers: Schema.Boolean,
+  pads: Schema.Boolean,
+  slits: Schema.Boolean,
+  reverseSlits: Schema.Boolean,
+  /** Pallet stack factor, %. */
+  stackFactorPct: NonNegative,
 };
 
 export class Style extends Schema.Class<Style>("Style")(StyleFields) {}
 
-/** A style with its standard process route. */
+/** A piece one box of the style is made of, and how many of it a box takes. */
+export class StyleComponent extends Schema.Class<StyleComponent>("StyleComponent")({
+  componentNo: ComponentNo,
+  description: Schema.String,
+  quantity: PositiveQty,
+}) {}
+
+/** A style with its components and standard process route. */
 export class StyleDetail extends Schema.Class<StyleDetail>("StyleDetail")({
   ...StyleFields,
+  /** Empty: the style is one piece. */
+  components: Schema.Array(StyleComponent),
   route: Schema.Array(StyleRouteOp),
 }) {}
+
+export const StyleComponentInput = Schema.Struct({
+  description: Schema.String,
+  quantity: PositiveQty,
+});
+export type StyleComponentInput = typeof StyleComponentInput.Type;
 
 const StylePatchFields = {
   description: Schema.optionalKey(Schema.String),
   flapRequired: Schema.optionalKey(Schema.Boolean),
   twoDimensional: Schema.optionalKey(Schema.Boolean),
+  /** Sets `dimsMode` to manual (true) or calculated (false) when `dimsMode` is not given. */
   manualDimensions: Schema.optionalKey(Schema.Boolean),
   nonCorrugated: Schema.optionalKey(Schema.Boolean),
   minJobValue: Schema.optionalKey(NonNegative),
   live: Schema.optionalKey(Schema.Boolean),
+  dimsMode: Schema.optionalKey(StyleDimsMode),
+  blankLayout: Schema.optionalKey(Schema.NullOr(StyleBlankLayout)),
+  flatPct: Schema.optionalKey(NonNegative),
+  printScores: Schema.optionalKey(Schema.Boolean),
+  multiDepth: Schema.optionalKey(Schema.Boolean),
+  divisions: Schema.optionalKey(Schema.Boolean),
+  buffers: Schema.optionalKey(Schema.Boolean),
+  pads: Schema.optionalKey(Schema.Boolean),
+  slits: Schema.optionalKey(Schema.Boolean),
+  reverseSlits: Schema.optionalKey(Schema.Boolean),
+  stackFactorPct: Schema.optionalKey(NonNegative),
+  /** Replaces the components, numbered 1-5 in order; empty for a one-piece style. */
+  components: Schema.optionalKey(
+    Schema.Array(StyleComponentInput).pipe(Schema.check(Schema.isMaxLength(5))),
+  ),
 };
 
 export const CreateStyleInput = Schema.Struct({
@@ -343,6 +514,10 @@ export class EstimatingRpcs extends RpcGroup.make(
       thickness16ths: Schema.optionalKey(Sixteenths),
       stackHeight: Schema.optionalKey(NonNegativeInt),
       active: Schema.optionalKey(Schema.Boolean),
+      boardFlutes: Schema.optionalKey(BoardFlutes),
+      takeUp: Schema.optionalKey(NonNegative),
+      cellDiffFrom16ths: Schema.optionalKey(Sixteenths),
+      cellDiffTo16ths: Schema.optionalKey(Sixteenths),
     },
     success: Flute,
   }),
@@ -375,6 +550,21 @@ export class EstimatingRpcs extends RpcGroup.make(
     payload: { id: RowId, route: Schema.Array(StyleRouteOpInput) },
     success: StyleDetail,
     error: Schema.Union([NotFound, UnknownReference, ValidationFailed]),
+  }),
+  /**
+   * Copies a style, with its components and standard route, to a new style number or flute
+   * (OrderlineBOX "Clone to new style/flute"). The copy starts live.
+   */
+  Rpc.make("cloneStyle", {
+    payload: {
+      id: RowId,
+      styleNo: StyleNo,
+      fluteCode: FluteCode,
+      /** Defaults to the original's. */
+      description: Schema.optionalKey(Schema.String),
+    },
+    success: StyleDetail,
+    error: Schema.Union([AlreadyExists, NotFound]),
   }),
 
   Rpc.make("listMaterials", {

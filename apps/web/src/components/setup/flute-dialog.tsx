@@ -45,8 +45,27 @@ const FluteForm = Schema.Struct({
     Schema.isInt({ message: "Use a whole number" }),
     Schema.isGreaterThanOrEqualTo(0, { message: "Can't be below 0" }),
   ),
+  boardFlutes: Schema.String.check(
+    Schema.makeFilter((v) =>
+      boardFlutesOf(v) === undefined ? "Up to three flutes, e.g. B C" : undefined,
+    ),
+  ),
+  takeUp: Schema.Number.annotate({ message: "Enter the take-up" }).check(
+    Schema.isGreaterThanOrEqualTo(0, { message: "Can't be below 0" }),
+  ),
+  cellDiffFrom: InchesText,
+  cellDiffTo: InchesText,
   active: Schema.Boolean,
 });
+
+/** "B C", "B, C" or "BC" as typed into up to three flute codes; undefined when unreadable. */
+const boardFlutesOf = (value: string): Array<string> | undefined => {
+  const codes = value
+    .toUpperCase()
+    .split(/[\s,]+/)
+    .filter((c) => c !== "");
+  return codes.length <= 3 && codes.every((c) => /^[A-Z0-9]{1,6}$/.test(c)) ? codes : undefined;
+};
 
 interface FluteValues {
   code: string;
@@ -54,6 +73,10 @@ interface FluteValues {
   glueFlap: string;
   thickness: string;
   stackHeight: number | undefined;
+  boardFlutes: string;
+  takeUp: number | undefined;
+  cellDiffFrom: string;
+  cellDiffTo: string;
   active: boolean;
 }
 
@@ -63,6 +86,10 @@ const newFlute: FluteValues = {
   glueFlap: "0",
   thickness: "0",
   stackHeight: 0,
+  boardFlutes: "",
+  takeUp: 0,
+  cellDiffFrom: "0",
+  cellDiffTo: "0",
   active: true,
 };
 
@@ -72,6 +99,10 @@ const valuesOf = (f: Flute): FluteValues => ({
   glueFlap: frac(f.glueFlap16ths / 16),
   thickness: frac(f.thickness16ths / 16),
   stackHeight: f.stackHeight,
+  boardFlutes: f.boardFlutes.join(" "),
+  takeUp: f.takeUp,
+  cellDiffFrom: frac(f.cellDiffFrom16ths / 16),
+  cellDiffTo: frac(f.cellDiffTo16ths / 16),
   active: f.active,
 });
 
@@ -119,6 +150,10 @@ function FluteFormBody({
           glueFlap16ths: toSixteenths(value.glueFlap) ?? 0,
           thickness16ths: toSixteenths(value.thickness) ?? 0,
           stackHeight: value.stackHeight ?? 0,
+          boardFlutes: boardFlutesOf(value.boardFlutes) ?? [],
+          takeUp: value.takeUp ?? 0,
+          cellDiffFrom16ths: toSixteenths(value.cellDiffFrom) ?? 0,
+          cellDiffTo16ths: toSixteenths(value.cellDiffTo) ?? 0,
           active: value.active,
         },
         reactivityKeys: [flutesKey],
@@ -143,7 +178,8 @@ function FluteFormBody({
       <DialogHeader className="border-b px-6 pt-6 pb-4">
         <DialogTitle>{isNew ? "New flute" : `Flute ${flute.code}`}</DialogTitle>
         <DialogDescription>
-          The glue flap, the board's thickness, and how many blanks make one stack.
+          The glue flap new items take, the board's thickness and flutes, how many blanks make
+          one stack, and the take-up and end cell difference partitions use.
         </DialogDescription>
       </DialogHeader>
 
@@ -182,6 +218,27 @@ function FluteFormBody({
           </form.AppField>
           <form.AppField name="stackHeight">
             {(f) => <f.NumberField label="Stack height" min={0} step={1} />}
+          </form.AppField>
+        </div>
+        <div className="grid gap-4 sm:grid-cols-4">
+          <form.AppField name="boardFlutes">
+            {(f) => (
+              <f.TextField
+                label="Board flutes"
+                placeholder="e.g. B C"
+                autoComplete="off"
+                transform={(v) => v.toUpperCase()}
+              />
+            )}
+          </form.AppField>
+          <form.AppField name="takeUp">
+            {(f) => <f.NumberField label="Take-up" min={0} step="any" />}
+          </form.AppField>
+          <form.AppField name="cellDiffFrom">
+            {(f) => <f.TextField label="End cell from (in)" inputMode="decimal" autoComplete="off" />}
+          </form.AppField>
+          <form.AppField name="cellDiffTo">
+            {(f) => <f.TextField label="End cell to (in)" inputMode="decimal" autoComplete="off" />}
           </form.AppField>
         </div>
         <form.AppField name="active">{(f) => <f.CheckboxField label="Active" />}</form.AppField>

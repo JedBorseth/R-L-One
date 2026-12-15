@@ -1,0 +1,266 @@
+import type { StyleBlankLayout, StyleDimsMode } from "../Estimating.ts";
+import type { BoardSpec, QuoteTypeId } from "../Quote.ts";
+import { defaultBoardSpec } from "./board.ts";
+import { applyMinimumPerBreak, roundUnitPrice } from "./common.ts";
+import { fluteWall, parseStockGrade } from "./stock-sheets.ts";
+import type { BoxesInputs, BoxStyleId, FlapStyle } from "./types/boxes/inputs.ts";
+import { boxesRatesOf } from "./types/boxes.ts";
+import type { BaseInputs, CalcResult, QuoteEngine, QuotingContext, SpecDraft } from "./types.ts";
+
+/**
+ * Costing a spec made without a quote (OrderlineBOX PCKt001 costs every spec from its style,
+ * board and route). RL One costs it the way a quote is costed: the spec's design becomes the
+ * box quote engine's inputs (a port of rl-erp's boxpad.js), staff adjust the priced choices on
+ * the same form a quote uses (board grade, liner and upgrades, print, gluing, extras, margin),
+ * and the engine's blank, scores and price per break go back on the spec
+ * (docs/quoting.md, "Costing a spec").
+ */
+
+/** What a spec's design says, in inches, for the starting inputs. */
+export interface SpecCostingFacts {
+  readonly blankLayout: StyleBlankLayout | null;
+  readonly dimsMode: StyleDimsMode;
+  readonly lengthIn: number;
+  readonly widthIn: number;
+  readonly depthIn: number;
+  readonly glueFlapIn: number;
+  readonly blankWidthIn: number;
+  readonly blankLengthIn: number;
+  /** The style's flute, else the board grade's. */
+  readonly fluteCode: string | null;
+  /** The board grade's text ("ECT 32 B White"), from the supplier grade or stock board. */
+  readonly grade: string | null;
+  readonly gradeFlute: string | null;
+  /** The price book of the board's supplier, when it has one; else the cheapest. */
+  readonly bookCode: string | null;
+  readonly printed: boolean;
+  readonly colours: number;
+  readonly dieRef: string;
+  readonly numberUp: number;
+  /** The ordered sheet, inches; 0 when none is recorded. */
+  readonly sheetWidthIn: number;
+  readonly sheetLengthIn: number;
+  /** The machine codes on the spec's route. */
+  readonly routeMachineCodes: ReadonlyArray<string>;
+  readonly quantities: ReadonlyArray<number>;
+}
+
+/** The quote type and flaps a style's FEFCO layout is costed as. */
+export const quoteTypeOfLayout = (
+  layout: StyleBlankLayout | null,
+  dimsMode: StyleDimsMode,
+): { readonly type: BoxStyleId; readonly flaps: FlapStyle } => {
+  if (dimsMode === "manual" || layout === null) return { type: "specialty", flaps: "RSC" };
+  switch (layout) {
+    case "rsc":
+      return { type: "slotted", flaps: "RSC" };
+    case "hsc":
+      return { type: "slotted", flaps: "HSC" };
+    case "fol":
+      return { type: "slotted", flaps: "FOL" };
+    case "sleeve":
+      return { type: "slotted", flaps: "SLEEVE" };
+    case "tray":
+      return { type: "tray", flaps: "RSC" };
+    case "wrap":
+      return { type: "wrap", flaps: "RSC" };
+    case "pad":
+      return { type: "pad", flaps: "RSC" };
+    case "die_cut":
+      return { type: "diecut", flaps: "RSC" };
+  }
+};
+
+/** The board a spec's grade reads as, for the price books. */
+export const boardOfGrade = (
+  grade: string | null,
+  gradeFlute: string | null,
+  styleFlute: string | null,
+  bookCode: string | null,
+): { readonly board: BoardSpec; readonly read: boolean } => {
+  const parsed = grade ? parseStockGrade(grade, gradeFlute) : null;
+  const flute = (styleFlute ?? parsed?.flute ?? null)?.toUpperCase() ?? null;
+  const wall = flute ? fluteWall(flute) : (parsed?.wall ?? "SW");
+  const base = defaultBoardSpec(wall);
+  return {
+    board: {
+      ...base,
+      flute: flute ?? base.flute,
+      grade: parsed?.grade ?? base.grade,
+      liner: parsed?.liner ?? base.liner,
+      supplier: bookCode ?? "auto",
+    },
+    read: parsed !== null,
+  };
+};
+
+const DIE_CUTTER_KEYS = ["rotary", "jumbo", "flatbed"] as const;
+
+/**
+ * The starting inputs for costing a spec: its sizes, style, board, print, route machines and
+ * quantity breaks as box quote inputs, normalized by the engine. `notes` say what it could not
+ * read, for staff to set by hand.
+ */
+export const seedSpecCosting = (
+  facts: SpecCostingFacts,
+  engines: Readonly<Record<QuoteTypeId, QuoteEngine<BaseInputs>>>,
+  ctx: QuotingContext,
+): {
+  readonly quoteType: QuoteTypeId;
+  readonly inputs: BaseInputs;
+  readonly notes: ReadonlyArray<string>;
+} => {
+  const notes: Array<string> = [];
+  const { type, flaps } = quoteTypeOfLayout(facts.blankLayout, facts.dimsMode);
+  const R = boxesRatesOf(ctx);
+  const machines: Record<string, boolean> = {};
+  for (const m of R.machines) {
+    if (m.machineCode && facts.routeMachineCodes.includes(m.machineCode)) machines[m.key] = true;
+  }
+  if (facts.routeMachineCodes.length > 0 && Object.keys(machines).length === 0) {
+    notes.push(
+      "No step of the route runs on a machine the quoting rates name, so no machine is ticked: tick the machines that make it.",
+    );
+  }
+  const { board, read } = boardOfGrade(
+    facts.grade,
+    facts.gradeFlute,
+    facts.fluteCode,
+    facts.bookCode,
+  );
+  if (facts.grade && !read) {
+    notes.push(`The board "${facts.grade}" does not read as a price-book grade: pick the board.`);
+  } else if (!facts.grade) {
+    notes.push("The item has no board yet: pick the board.");
+  }
+  const flat = type === "specialty" || type === "diecut";
+  if (flat && !(facts.blankWidthIn > 0 && facts.blankLengthIn > 0)) {
+    notes.push("This style's blank is keyed: enter the blank size from the CAD.");
+  }
+  const up = Math.max(1, Math.round(facts.numberUp) || 1);
+  const sheet = facts.sheetWidthIn > 0 && facts.sheetLengthIn > 0;
+  const cutter = DIE_CUTTER_KEYS.find((k) => machines[k]);
+  const raw: Record<string, unknown> = {
+    columns: {
+      mode: "qty",
+      values: facts.quantities.length > 0 ? [...facts.quantities] : [1000],
+    },
+    flaps,
+    dimsAre: "ID",
+    // A keyed blank (manual dims, flat die cut) is the piece the engine lays out.
+    L: flat ? facts.blankLengthIn : facts.lengthIn,
+    W: flat ? facts.blankWidthIn : facts.widthIn,
+    D: facts.depthIn,
+    glueTab: facts.glueFlapIn,
+    board,
+    machines,
+    print: { colours: Math.max(1, Math.min(6, facts.colours || 1)) },
+    orderSheets: [
+      sheet || up > 1
+        ? {
+            auto: false,
+            sheetW: sheet ? facts.sheetWidthIn : facts.blankWidthIn,
+            sheetL: sheet ? facts.sheetLengthIn : facts.blankLengthIn * up,
+            up,
+          }
+        : { auto: true, sheetW: 0, sheetL: 0, up: 1 },
+    ],
+    padSheet: sheet
+      ? { mode: "stock", stockW: facts.sheetWidthIn, stockL: facts.sheetLengthIn }
+      : { mode: "custom" },
+    ...(type === "specialty" ? { boxType: "manual" } : {}),
+    ...(type === "diecut"
+      ? { dcShape: "flat", dcPrinted: facts.printed, ...(cutter ? { dcMachine: cutter } : {}) }
+      : {}),
+    die: { cost: 0, existingId: facts.dieRef },
+  };
+  return { quoteType: type, inputs: engines[type].normalize(raw, ctx), notes };
+};
+
+/**
+ * Score parts in inches to sixteenths, each score placed on the running total so the parts
+ * add up to the blank (as a won quote's spec), dropping parts that round to nothing.
+ */
+export const scoreParts16ths = (inches: ReadonlyArray<number>): ReadonlyArray<number> => {
+  const out: Array<number> = [];
+  let at = 0;
+  let placed = 0;
+  for (const part of inches) {
+    at += Number.isFinite(part) && part > 0 ? part : 0;
+    const next = Math.round(at * 16);
+    if (next - placed > 0) out.push(next - placed);
+    placed = next;
+  }
+  return out.slice(0, 12);
+};
+
+const sixteenths = (inches: number) =>
+  Number.isFinite(inches) && inches > 0 ? Math.round(inches * 16) : 0;
+
+/** The blank, scores and glue flap the engine works out, in sixteenths. */
+export interface SpecGeometry {
+  readonly blankWidth16ths: number;
+  readonly blankLength16ths: number;
+  /** Empty when the engine lays out no scores (pads, die cut, keyed blanks). */
+  readonly millScores16ths: ReadonlyArray<number>;
+  readonly crossScores16ths: ReadonlyArray<number>;
+  readonly glueFlap16ths: number;
+}
+
+export const geometryOfDraft = (draft: SpecDraft): SpecGeometry => {
+  const mill = draft.scores ? scoreParts16ths(draft.scores.mill) : [];
+  const cross = draft.scores ? scoreParts16ths(draft.scores.cross) : [];
+  const sum = (xs: ReadonlyArray<number>) => xs.reduce((a, b) => a + b, 0);
+  return {
+    blankWidth16ths: mill.length ? sum(mill) : sixteenths(draft.blankWidthIn),
+    blankLength16ths: cross.length ? sum(cross) : sixteenths(draft.blankLengthIn),
+    millScores16ths: mill,
+    crossScores16ths: cross,
+    glueFlap16ths: sixteenths(draft.glueFlapIn ?? 0),
+  };
+};
+
+/** One quantity break as the engine costs it: cost per 1000 and price each, CAD. */
+export interface SpecBreakCost {
+  readonly quantity: number;
+  readonly costPer1000: number;
+  /** The engine's selling price each, rounded as a quote's unit price. */
+  readonly priceEach: number;
+}
+
+/** A spec costed by the engine: the result, the geometry and the breaks. */
+export interface SpecCostingRun {
+  readonly result: CalcResult;
+  readonly geometry: SpecGeometry | null;
+  readonly breaks: ReadonlyArray<SpecBreakCost>;
+}
+
+/**
+ * Costs a spec's inputs on its quote engine: the price table (with the minimum order value,
+ * as a quote), the blank and scores of the first break, and each break's cost and price.
+ * Throws when the engine does (the caller reports it).
+ */
+export const runSpecCosting = (
+  engine: QuoteEngine<BaseInputs>,
+  raw: unknown,
+  ctx: QuotingContext,
+): SpecCostingRun => {
+  const inputs = engine.normalize(raw, ctx);
+  const result = applyMinimumPerBreak(engine.calc(inputs, ctx), ctx.settings.minBreakValue);
+  const first = result.columns[0];
+  const geometry = first ? geometryOfDraft(engine.toSpec(inputs, first, ctx)) : null;
+  const breaks = result.columns
+    .filter((c) => c.qty > 0 && Number.isFinite(c.costPerPc))
+    .map((c) => ({
+      quantity: Math.round(c.qty),
+      costPer1000: Math.round(c.costPerPc * 1000 * 100) / 100,
+      priceEach: roundUnitPrice(c.pricePerPc),
+    }));
+  return { result, geometry, breaks };
+};
+
+/** The engine inputs' quantities, for laying the price table out. */
+export const costingQuantities = (inputs: BaseInputs): ReadonlyArray<number> =>
+  inputs.columns.mode === "qty" ? inputs.columns.values : [];
+
+export type { BoxesInputs };

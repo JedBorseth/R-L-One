@@ -47,6 +47,7 @@ export const EstimatingHandlers = EstimatingRpcs.toLayer(
       createStyle: (input) => style(repo.createStyle(input)),
       updateStyle: (input) => style(repo.updateStyle(input)),
       setStyleRoute: ({ id, route }) => style(repo.setStyleRoute(id, route)),
+      cloneStyle: (input) => style(repo.cloneStyle(input)),
       listMaterials: (query) => repo.listMaterials(query),
       createMaterial: (input) => repo.createMaterial(input),
       updateMaterial: (input) => repo.updateMaterial(input),
