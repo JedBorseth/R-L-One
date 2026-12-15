@@ -1,5 +1,5 @@
 import { useAtomSet } from "@effect/atom-react";
-import { HOME_CURRENCY, type PurchaseOrder } from "@rl-one/domain";
+import { HOME_CURRENCY, type PurchaseDeliverTo, type PurchaseOrder } from "@rl-one/domain";
 import { CircleAlertIcon, Loader2Icon } from "lucide-react";
 import { useId, useState } from "react";
 import { toast } from "sonner";
@@ -14,6 +14,13 @@ import {
 } from "@/components/ui/dialog";
 import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 import { describeExit } from "@/lib/errors";
 import { purchasingKey, updatePurchaseOrderAtom } from "@/rpc/purchasing";
@@ -21,7 +28,14 @@ import { OrderAddressField, OWN_ADDRESS } from "./new-po-dialog";
 
 const RATE = /^\s*\d+(\.\d+)?\s*$/;
 
-/** Change a PO's order address, exchange rate and notes. */
+/** Where the supplier delivers, as the PO page and the printed PO say it. */
+export const deliverToLabel: Record<PurchaseDeliverTo, string> = {
+  company: "Our works",
+  customer: "Customer's address",
+  blank: "No address (arranged with the supplier)",
+};
+
+/** Change a PO's order address, delivery, exchange rate and notes. */
 export function EditPoHeaderDialog({
   order,
   open,
@@ -51,7 +65,7 @@ function HeaderForm({
   readonly order: PurchaseOrder;
   readonly onDone: () => void;
 }) {
-  const ids = { address: useId(), rate: useId(), notes: useId() };
+  const ids = { address: useId(), deliverTo: useId(), rate: useId(), notes: useId() };
   const update = useAtomSet(updatePurchaseOrderAtom, { mode: "promiseExit" });
   const foreign = order.currencyCode !== HOME_CURRENCY;
   const [addressId, setAddressId] = useState(
@@ -59,6 +73,10 @@ function HeaderForm({
   );
   const [rate, setRate] = useState(order.exchangeRate === null ? "" : String(order.exchangeRate));
   const [notes, setNotes] = useState(order.notes);
+  const [deliverTo, setDeliverTo] = useState<PurchaseDeliverTo>(order.deliverTo);
+  // The customer's address needs one picked when the PO is raised; it is kept, not chosen here.
+  const deliverToOptions: ReadonlyArray<PurchaseDeliverTo> =
+    order.deliverTo === "customer" ? ["customer", "company", "blank"] : ["company", "blank"];
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -73,6 +91,7 @@ function HeaderForm({
         poNo: order.poNo,
         notes: notes.trim(),
         supplierAddressId: addressId === OWN_ADDRESS ? null : Number(addressId),
+        ...(deliverTo === order.deliverTo ? {} : { deliverTo }),
         ...(foreign ? { exchangeRate: rate.trim() === "" ? null : Number(rate) } : {}),
       },
       reactivityKeys: [purchasingKey],
@@ -93,6 +112,22 @@ function HeaderForm({
           value={addressId}
           onChange={setAddressId}
         />
+        <Field>
+          <FieldLabel htmlFor={ids.deliverTo}>Deliver to</FieldLabel>
+          <Select value={deliverTo} onValueChange={(v) => setDeliverTo(v as PurchaseDeliverTo)}>
+            <SelectTrigger id={ids.deliverTo}>
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {deliverToOptions.map((option) => (
+                <SelectItem key={option} value={option}>
+                  {deliverToLabel[option]}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+          <FieldDescription>No address leaves the PO without a delivery address.</FieldDescription>
+        </Field>
         {foreign && (
           <Field>
             <FieldLabel htmlFor={ids.rate}>

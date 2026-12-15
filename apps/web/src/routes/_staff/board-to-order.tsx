@@ -28,6 +28,7 @@ import {
 import { useId, useMemo, useState } from "react";
 import { toast } from "sonner";
 import { Code, EmptyMessage, Page, PageHeader, Panel } from "@/components/app/page";
+import { CheckboxFilter, DateFilter, FilterBar } from "@/components/filters";
 import { CustomerLink, JobLink, OrderRef, PurchaseOrderLink, SpecLink } from "@/components/links";
 import { BoughtInLinesToOrder } from "@/components/purchasing/bought-in-to-order";
 import { KitPartsToOrder } from "@/components/purchasing/kit-parts-to-order";
@@ -45,15 +46,37 @@ import {
 import { Skeleton } from "@/components/ui/skeleton";
 import { useAccess } from "@/lib/access";
 import { date, formatMoney, formatNumber, inches, qty } from "@/lib/format";
+import { searchParams, string } from "@/lib/search-params";
 import { cn } from "@/lib/utils";
 import {
-  jobBoardProposalsAtom,
-  jobsWithoutBoardAtom,
+  jobBoardProposalsInRangeAtom,
+  jobsWithoutBoardInRangeAtom,
   purchasingKey,
   raiseJobBoardPurchaseOrdersAtom,
 } from "@/rpc/purchasing";
+import { stockKey } from "@/rpc/stock";
+import { RlOneClient } from "@/rpc-client";
 
-export const Route = createFileRoute("/_staff/board-to-order")({ component: BoardToOrderPage });
+/** Board Shortages' due range (OrderlineBOX `PCKe009`): jobs due between two dates. */
+const boardToOrderSearch = searchParams({ from: string, to: string });
+
+export const Route = createFileRoute("/_staff/board-to-order")({
+  validateSearch: boardToOrderSearch,
+  component: BoardToOrderPage,
+});
+
+type DueRange = { readonly dueFrom?: IsoDate; readonly dueTo?: IsoDate };
+
+const useDueRange = (): DueRange => {
+  const search = Route.useSearch();
+  return useMemo(
+    () => ({
+      ...(search.from ? { dueFrom: search.from as IsoDate } : {}),
+      ...(search.to ? { dueTo: search.to as IsoDate } : {}),
+    }),
+    [search.from, search.to],
+  );
+};
 
 const toIsoDate = Schema.decodeUnknownSync(IsoDate);
 
@@ -82,13 +105,116 @@ function BoardToOrderPage() {
         title="Board to order"
         description="Jobs that need corrugated sheets and are short of them. Each line is the board RL One proposes: the sheets the job needs, less any already on order, held or issued (a top-up). Check the hints, change what you need, tick the lines and raise the POs. Bought-in parts for kits are listed below the board."
       />
+      <DueRangeFilter />
       <ClientOnly fallback={<LoadingState />}>
         <JobsWithoutBoardPanel />
         <BoardToOrderContent />
         <KitPartsToOrder />
         <BoughtInLinesToOrder />
+        <BoardStockPanel />
       </ClientOnly>
     </Page>
+  );
+}
+
+/** Only jobs due in a range: the board they need, and the jobs with no board on the item. */
+function DueRangeFilter() {
+  const search = Route.useSearch();
+  const navigate = Route.useNavigate();
+  const setSearch = (patch: Partial<typeof search>) =>
+    navigate({ search: (prev) => ({ ...prev, ...patch }), replace: true });
+  return (
+    <FilterBar>
+      <DateFilter
+        label="Jobs due from"
+        value={search.from}
+        onChange={(from) => setSearch({ from })}
+      />
+      <DateFilter label="Jobs due to" value={search.to} onChange={(to) => setSearch({ to })} />
+    </FilterBar>
+  );
+}
+
+/**
+ * Board stock, on order, what open jobs need and what is left, per board part (OrderlineBOX's
+ * Material Stock List, `PCKp015`, offered on Board Shortages): the stock report's board rows.
+ */
+function BoardStockPanel() {
+  const canList = useAccess().canCall("materialStockList");
+  const [stockBoardOnly, setStockBoardOnly] = useState(false);
+  if (!canList) return null;
+  return (
+    <Panel
+      title="Board stock"
+      description="Each board grade and sheet size: sheets in stock, on order and needed by every open job, and what is left. Negative is short."
+      action={
+        <CheckboxFilter
+          label="Stock board only"
+          checked={stockBoardOnly}
+          onChange={setStockBoardOnly}
+        />
+      }
+      contentClassName="px-0 pb-1"
+    >
+      <BoardStockTable stockBoardOnly={stockBoardOnly} />
+    </Panel>
+  );
+}
+
+function BoardStockTable({ stockBoardOnly }: { readonly stockBoardOnly: boolean }) {
+  const result = useAtomValue(
+    RlOneClient.query(
+      "materialStockList",
+      { kind: "board", ...(stockBoardOnly ? { stockBoardOnly: true } : {}) },
+      { reactivityKeys: [purchasingKey, stockKey] },
+    ),
+  );
+  const rows = AsyncResult.isSuccess(result) ? result.value : [];
+  if (!AsyncResult.isSuccess(result)) return <Skeleton className="mx-5 h-24 rounded-lg" />;
+  if (rows.length === 0) {
+    return (
+      <p className="text-muted-foreground px-5 py-3 text-sm">
+        No board is in stock, on order or needed.
+      </p>
+    );
+  }
+  return (
+    <div className="overflow-x-auto">
+      <table className="w-full text-sm" aria-label="Board stock">
+        <thead className="text-muted-foreground text-xs">
+          <tr className="border-b text-left">
+            <th className="px-5 py-2 font-medium">Board</th>
+            <th className="px-3 py-2 font-medium">Grade</th>
+            <th className="px-3 py-2 text-right font-medium">Stock</th>
+            <th className="px-3 py-2 text-right font-medium">On order</th>
+            <th className="px-3 py-2 text-right font-medium">Required</th>
+            <th className="px-5 py-2 text-right font-medium">Available</th>
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map((r) => (
+            <tr key={r.partId} className="border-b last:border-b-0">
+              <td className="px-5 py-2">
+                <Code>{r.partNo}</Code>
+                {r.isStockBoard ? <span className="text-muted-foreground"> · stock</span> : null}
+              </td>
+              <td className="px-3 py-2">{r.grade ?? "—"}</td>
+              <td className="px-3 py-2 text-right tabular">{formatNumber(r.physical)}</td>
+              <td className="px-3 py-2 text-right tabular">{formatNumber(r.onOrder)}</td>
+              <td className="px-3 py-2 text-right tabular">{formatNumber(r.required)}</td>
+              <td
+                className={cn(
+                  "px-5 py-2 text-right font-medium tabular",
+                  r.available < 0 && "text-critical-ink",
+                )}
+              >
+                {formatNumber(r.available)}
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
   );
 }
 
@@ -111,7 +237,7 @@ function JobsWithoutBoardPanel() {
 
 function JobsWithoutBoardList() {
   const jobs = AsyncResult.getOrElse(
-    useAtomValue(jobsWithoutBoardAtom),
+    useAtomValue(jobsWithoutBoardInRangeAtom(useDueRange())),
     () => [] as ReadonlyArray<JobWithoutBoard>,
   );
   if (jobs.length === 0) return null;
@@ -151,7 +277,7 @@ function JobsWithoutBoardList() {
 }
 
 function BoardToOrderContent() {
-  const result = useAtomValue(jobBoardProposalsAtom);
+  const result = useAtomValue(jobBoardProposalsInRangeAtom(useDueRange()));
   return AsyncResult.builder(result)
     .onInitial(() => <LoadingState />)
     .onFailure(() => (

@@ -1,11 +1,15 @@
-import { CurrentUser, Forbidden, PurchasingRpcs } from "@rl-one/domain";
+import { BackToBackOrder, CurrentUser, Forbidden, PurchasingRpcs } from "@rl-one/domain";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import { QuoteEngines } from "../quoting/QuoteEngines.ts";
 import { QuoteRepo } from "../quoting/QuoteRepo.ts";
 import { QuotingSetupRepo } from "../quoting/QuotingSetupRepo.ts";
+import { CallOffRepo } from "../sales/CallOffRepo.ts";
+import { SalesOrderLive } from "../sales/handlers.ts";
+import { OrderEntry } from "../sales/OrderEntry.ts";
 import { eachOf, withCosts } from "../stock/redact.ts";
 import { StockRepo } from "../stock/StockRepo.ts";
+import { BackToBackOrders } from "./BackToBackOrders.ts";
 import { BoardPurchasing } from "./BoardPurchasing.ts";
 import { KitPartPurchasing } from "./KitPartPurchasing.ts";
 import { PurchasingRepo } from "./PurchasingRepo.ts";
@@ -35,6 +39,12 @@ export const PurchasingServices = Layer.mergeAll(
   Layer.provide(QuoteRepo.layer.pipe(Layer.provide(QuotingSetupRepo.layer))),
 );
 
+/** Back-to-back orders enter a sales order too, through order entry. */
+const BackToBackLive = BackToBackOrders.layer.pipe(
+  Layer.provide(OrderEntry.layer),
+  Layer.provide(Layer.merge(SalesOrderLive, CallOffRepo.layer)),
+);
+
 export const PurchasingHandlers = PurchasingRpcs.toLayer(
   Effect.gen(function* () {
     const repo = yield* PurchasingRepo;
@@ -42,6 +52,7 @@ export const PurchasingHandlers = PurchasingRpcs.toLayer(
     const board = yield* BoardPurchasing;
     const partPrices = yield* SupplierPartPrices;
     const kitParts = yield* KitPartPurchasing;
+    const backToBack = yield* BackToBackOrders;
     return {
       listPurchaseOrders: (input) =>
         repo.listPurchaseOrders(input).pipe(withCosts(eachOf(blankSummary))),
@@ -78,6 +89,17 @@ export const PurchasingHandlers = PurchasingRpcs.toLayer(
       deleteSupplierPartPrice: ({ id }) => partPrices.remove(id),
       // Goods receipts carry quantities only.
       receiveGoods: (input) => repo.receiveGoods(input),
+      receiveSupplierDelivery: (input) => repo.receiveSupplierDelivery(input),
+      // The sales order it makes needs order entry's permission as well.
+      enterBackToBackOrder: (input) =>
+        Effect.gen(function* () {
+          const user = yield* CurrentUser;
+          if (!user.can("orders.edit")) return yield* new Forbidden({ permission: "orders.edit" });
+          const made = yield* backToBack.enter(input);
+          return user.can("costs.view")
+            ? made
+            : new BackToBackOrder({ ...made, purchaseOrder: blankOrder(made.purchaseOrder) });
+        }),
       listGoodsReceipts: (input) => repo.listGoodsReceipts(input),
       getGoodsReceipt: ({ grnNo }) => repo.getGoodsReceipt(grnNo),
       cancelGoodsReceipt: (input) => repo.cancelGoodsReceipt(input),
@@ -85,8 +107,8 @@ export const PurchasingHandlers = PurchasingRpcs.toLayer(
       clearPurchaseFollowUp: (input) => repo.clearPurchaseFollowUp(input),
       rollNeeds: (input) => rolls.needs(input),
       raiseRollPurchaseOrder: (input) => rolls.raise(input),
-      listJobBoardProposals: () => board.proposals(),
-      listJobsWithoutBoard: () => board.withoutBoard(),
+      listJobBoardProposals: (input) => board.proposals(input),
+      listJobsWithoutBoard: (input) => board.withoutBoard(input),
       raiseJobBoardPurchaseOrders: (input) =>
         board.raise(input).pipe(withCosts(eachOf(blankOrder))),
       listKitPartProposals: () => kitParts.proposals(),
@@ -94,4 +116,8 @@ export const PurchasingHandlers = PurchasingRpcs.toLayer(
         kitParts.raise(input).pipe(withCosts(eachOf(blankOrder))),
     };
   }),
-).pipe(Layer.provide(PurchasingServices), Layer.provide(QuoteEngines.layer));
+).pipe(
+  Layer.provide(BackToBackLive),
+  Layer.provide(PurchasingServices),
+  Layer.provide(QuoteEngines.layer),
+);

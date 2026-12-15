@@ -171,10 +171,26 @@ export function ReceiveGoodsDialog({
   readonly open: boolean;
   readonly onOpenChange: (open: boolean) => void;
 }) {
+  // Complete lines join the form only when asked: receiving on one needs a confirmation.
+  const [includeComplete, setIncludeComplete] = useState(false);
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
+    <Dialog
+      open={open}
+      onOpenChange={(next) => {
+        if (!next) setIncludeComplete(false);
+        onOpenChange(next);
+      }}
+    >
       <DialogContent className="sm:max-w-2xl">
-        {open && <ReceiveGoodsBody order={order} onDone={() => onOpenChange(false)} />}
+        {open && (
+          <ReceiveGoodsBody
+            key={includeComplete ? "with-complete" : "open-only"}
+            order={order}
+            includeComplete={includeComplete}
+            onIncludeCompleteChange={setIncludeComplete}
+            onDone={() => onOpenChange(false)}
+          />
+        )}
       </DialogContent>
     </Dialog>
   );
@@ -182,9 +198,13 @@ export function ReceiveGoodsDialog({
 
 function ReceiveGoodsBody({
   order,
+  includeComplete,
+  onIncludeCompleteChange,
   onDone,
 }: {
   readonly order: PurchaseOrder;
+  readonly includeComplete: boolean;
+  readonly onIncludeCompleteChange: (include: boolean) => void;
   readonly onDone: () => void;
 }) {
   const receiveGoods = useAtomSet(receiveGoodsAtom, { mode: "promiseExit" });
@@ -196,9 +216,16 @@ function ReceiveGoodsBody({
   // One key per dialog: a double submit returns the GRN already made instead of a second one.
   const [idempotencyKey] = useState(() => crypto.randomUUID());
   const openLines = useMemo(
-    () => order.lines.filter((l) => l.status === "open" || l.status === "part_received"),
-    [order.lines],
+    () =>
+      order.lines.filter(
+        (l) =>
+          l.status === "open" ||
+          l.status === "part_received" ||
+          (includeComplete && l.status === "complete"),
+      ),
+    [order.lines, includeComplete],
   );
+  const hasComplete = order.lines.some((l) => l.status === "complete");
 
   const form = useAppForm({
     defaultValues: {
@@ -206,7 +233,10 @@ function ReceiveGoodsBody({
       receivedOn: todayIso(),
       lines: openLines.map((l) => ({
         poLineId: l.id,
-        quantity: isRoll(l) ? undefined : (l.outstandingQty as number | undefined),
+        quantity:
+          isRoll(l) || l.status === "complete"
+            ? undefined
+            : (l.outstandingQty as number | undefined),
         markComplete: false,
         rollWeights: "",
         damagedQty: undefined,
@@ -247,6 +277,9 @@ function ReceiveGoodsBody({
           }
           const check = checkLine(poLine, receipt.quantity, l.markComplete, tolerancePct);
           if (check.kind === "refused") refused = true;
+          // OrderlineBOX: "ITEM ALREADY COMPLETE - RECEIVE ARE YOU SURE?"
+          const wasComplete = poLine.status === "complete";
+          if (wasComplete) overs.push(`Line ${poLine.lineNo} is already complete`);
           if (check.kind === "over") {
             overs.push(
               `Line ${poLine.lineNo}: ${lineQuantityText(poLine, check.extra)} over the order` +
@@ -258,6 +291,7 @@ function ReceiveGoodsBody({
             markComplete: l.markComplete,
             ...receipt,
             ...(check.kind === "over" ? { acceptOverReceipt: true } : {}),
+            ...(wasComplete ? { acceptCompleteLine: true } : {}),
             ...(damagedQty > 0 ? { damagedQty } : {}),
             ...(damagedQty > 0 && l.damageNote.trim() ? { damageNote: l.damageNote.trim() } : {}),
           });
@@ -336,6 +370,19 @@ function ReceiveGoodsBody({
           {(f) => <f.TextField label="Received on" type="date" max={todayIso()} />}
         </form.AppField>
       </div>
+
+      {hasComplete && (
+        <div className="text-muted-foreground flex items-center gap-2 text-sm">
+          <Checkbox
+            id="receive-include-complete"
+            checked={includeComplete}
+            onCheckedChange={(v) => onIncludeCompleteChange(v === true)}
+          />
+          <label htmlFor="receive-include-complete">
+            Show complete lines, to receive against one again
+          </label>
+        </div>
+      )}
 
       <div className="-mx-1 overflow-x-auto px-1">
         <div className="min-w-[520px] overflow-hidden rounded-lg border">
@@ -490,6 +537,9 @@ function ReceiveGoodsBody({
             <TriangleAlertIcon className="mt-0.5 size-4 shrink-0" />
             <div className="grid gap-1">
               <span className="font-medium">
+                {overWarning.some((w) => w.endsWith("already complete"))
+                  ? "Receiving against a complete line: it stays complete. "
+                  : ""}
                 More than ordered. Up to {tolerancePct}% over is allowed (whole rolls can go over),
                 and the line is flagged to ask the supplier for credit.
               </span>
@@ -510,7 +560,9 @@ function ReceiveGoodsBody({
                 form.handleSubmit();
               }}
             >
-              Receive the extra
+              {overWarning.some((w) => w.endsWith("already complete"))
+                ? "Receive anyway"
+                : "Receive the extra"}
             </Button>
           </div>
         </div>

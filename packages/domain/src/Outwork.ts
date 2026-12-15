@@ -130,6 +130,8 @@ export const RaiseLineOrderInput = Schema.Struct({
   salesOrderLineId: RowId,
   /** Default: the order line's. */
   description: Schema.optionalKey(Schema.String),
+  /** The supplier's own part reference for the item. */
+  supplierRef: Schema.optionalKey(Schema.String),
   ...OrderFields,
 });
 export type RaiseLineOrderInput = typeof RaiseLineOrderInput.Type;

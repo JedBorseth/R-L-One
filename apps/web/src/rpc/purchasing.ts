@@ -1,3 +1,4 @@
+import type { IsoDate } from "@rl-one/domain";
 import { RlOneClient } from "@/rpc-client";
 
 /** Mutations that pass this key refetch every purchasing query. */
@@ -59,6 +60,18 @@ export const jobBoardProposalsAtom = RlOneClient.query(
   {},
   { reactivityKeys: [purchasingKey] },
 );
+
+/** Board Shortages' due range: proposals for jobs due between two dates (either may be open). */
+export const jobBoardProposalsInRangeAtom = (range: {
+  readonly dueFrom?: IsoDate;
+  readonly dueTo?: IsoDate;
+}) => RlOneClient.query("listJobBoardProposals", range, { reactivityKeys: [purchasingKey] });
+
+/** Jobs whose item names no board, due in a range. */
+export const jobsWithoutBoardInRangeAtom = (range: {
+  readonly dueFrom?: IsoDate;
+  readonly dueTo?: IsoDate;
+}) => RlOneClient.query("listJobsWithoutBoard", range, { reactivityKeys: [purchasingKey] });
 
 export const raiseJobBoardPurchaseOrdersAtom = RlOneClient.mutation("raiseJobBoardPurchaseOrders");
 

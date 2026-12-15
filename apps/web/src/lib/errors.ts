@@ -85,6 +85,7 @@ const messages: { readonly [K in ContractErrorTag]: MessageFor<K> } = {
   InvalidState: (e) => sentence(e.message),
   ValidationFailed: (e) => sentence(e.message),
   OrderLineRefused: (e) => `Line ${e.line}: ${sentence(e.message)}`,
+  BackToBackLineRefused: (e) => `Line ${e.line}: ${sentence(e.message)}`,
   BelowMinimumOrderValue: () =>
     "The line is below the minimum order value. Accept that to enter it anyway.",
   InsufficientStock: (e) =>

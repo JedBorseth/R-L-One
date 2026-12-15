@@ -32,6 +32,12 @@ import * as SqlClient from "effect/sql/SqlClient";
 import { StockRepo } from "../stock/StockRepo.ts";
 import { PurchasingRepo } from "./PurchasingRepo.ts";
 
+/** Jobs due in a range: either end may be left open. */
+export interface DueRange {
+  readonly dueFrom?: IsoDate;
+  readonly dueTo?: IsoDate;
+}
+
 export interface RaiseJobBoardInput {
   readonly lines: ReadonlyArray<ConfirmedBoardLine>;
   readonly notes?: string;
@@ -151,9 +157,9 @@ const sameBoard = (
 export class BoardPurchasing extends Context.Service<
   BoardPurchasing,
   {
-    readonly proposals: () => Effect.Effect<ReadonlyArray<BoardProposal>>;
+    readonly proposals: (range?: DueRange) => Effect.Effect<ReadonlyArray<BoardProposal>>;
     /** Open jobs on mill board whose spec names no board, so none can be proposed. */
-    readonly withoutBoard: () => Effect.Effect<ReadonlyArray<JobWithoutBoard>>;
+    readonly withoutBoard: (range?: DueRange) => Effect.Effect<ReadonlyArray<JobWithoutBoard>>;
     readonly raise: (
       input: RaiseJobBoardInput,
     ) => Effect.Effect<
@@ -192,8 +198,19 @@ export class BoardPurchasing extends Context.Service<
             AND pol.sales_order_line_id = w.sales_order_line_id)
       `;
 
+      /** Jobs `w` due in the range. */
+      const dueIn = (range: DueRange | undefined) => [
+        ...(range?.dueFrom ? [sql`w.due_on >= ${range.dueFrom}::date`] : []),
+        ...(range?.dueTo ? [sql`w.due_on <= ${range.dueTo}::date`] : []),
+      ];
+      const andDueIn = (range: DueRange | undefined) =>
+        dueIn(range).length === 0 ? sql`` : sql`AND ${sql.and(dueIn(range))}`;
+
       /** Proposals for open jobs short of board, or for the given jobs only. */
-      const build = Effect.fn("BoardPurchasing.build")(function* (woNos?: ReadonlyArray<number>) {
+      const build = Effect.fn("BoardPurchasing.build")(function* (
+        woNos?: ReadonlyArray<number>,
+        range?: DueRange,
+      ) {
         const jobs = yield* sql`
           SELECT w.wo_no AS "worksOrderNo", l.order_no AS "salesOrderNo", l.line_no AS "lineNo",
                  coalesce(nullif(l.customer_po, ''), so.customer_po, '') AS "customerPo",
@@ -228,6 +245,7 @@ export class BoardPurchasing extends Context.Service<
             -- A kit job is made from its components and needs no board.
             AND NOT EXISTS (SELECT 1 FROM kit_job_components k WHERE k.kit_wo_no = w.wo_no)
             ${woNos === undefined ? sql`` : sql`AND w.wo_no IN ${sql.in(woNos)}`}
+            ${andDueIn(range)}
             AND ${notBoughtWhole}
           ORDER BY "requiredBy", w.wo_no
         `.pipe(Effect.flatMap(decodeJobs), Effect.orDie);
@@ -409,11 +427,11 @@ export class BoardPurchasing extends Context.Service<
         });
       });
 
-      const proposals = Effect.fn("BoardPurchasing.proposals")(function* () {
-        return yield* build();
+      const proposals = Effect.fn("BoardPurchasing.proposals")(function* (range?: DueRange) {
+        return yield* build(undefined, range);
       });
 
-      const withoutBoard = Effect.fn("BoardPurchasing.withoutBoard")(function* () {
+      const withoutBoard = Effect.fn("BoardPurchasing.withoutBoard")(function* (range?: DueRange) {
         const rows = yield* sql`
           SELECT w.wo_no AS "worksOrderNo", l.order_no AS "salesOrderNo", l.line_no AS "lineNo",
                  coalesce(nullif(l.customer_po, ''), so.customer_po, '') AS "customerPo",
@@ -436,6 +454,7 @@ export class BoardPurchasing extends Context.Service<
             AND v.stock_board_part_id IS NULL
             AND NOT EXISTS (SELECT 1 FROM kit_job_components k WHERE k.kit_wo_no = w.wo_no)
             AND ${notBoughtWhole}
+            ${andDueIn(range)}
             -- Board ordered, held or issued by hand: the job has its board.
             AND cover."orderedSheets" + cover."heldSheets" + cover."issuedSheets" <= 0
           ORDER BY w.due_on, w.wo_no

@@ -154,6 +154,7 @@ export interface ReceiveGoodsInput {
     readonly quantity: number;
     readonly markComplete?: boolean;
     readonly acceptOverReceipt?: boolean;
+    readonly acceptCompleteLine?: boolean;
     readonly damagedQty?: number;
     readonly damageNote?: string;
     readonly pallets?: ReadonlyArray<{
@@ -162,6 +163,15 @@ export interface ReceiveGoodsInput {
       readonly locationCode?: string;
     }>;
   }>;
+}
+
+/** One supplier delivery note over lines of several of its POs. */
+export interface ReceiveSupplierDeliveryInput {
+  readonly supplierCode: string;
+  readonly supplierAdviceNo?: string;
+  readonly receivedOn?: IsoDate;
+  readonly idempotencyKey?: string;
+  readonly lines: ReceiveGoodsInput["lines"];
 }
 
 export interface ListGoodsReceiptsInput extends Page {
@@ -262,6 +272,8 @@ const LineLockRow = Schema.Struct({
   worksOrderNo: Schema.NullOr(Schema.Int),
   status: Schema.String,
   unitCost: Schema.Number,
+  /** Home-currency value of one unit of the PO's currency: 1 without a rate. */
+  exchangeRate: Schema.Number,
   tolerancePct: Schema.Number,
   unitCode: Schema.String,
   jobOperationId: Schema.NullOr(Schema.Int),
@@ -289,6 +301,7 @@ const GrnPalletRow = Schema.Struct({
   issuedTo: Schema.NullOr(Schema.Int),
   despatched: Schema.Boolean,
 });
+const LinePoRow = Schema.Struct({ id: Schema.Int, poNo: Schema.Int, supplierCode: Schema.String });
 const PoLineStateRow = Schema.Struct({
   lineNo: Schema.Int,
   status: Schema.String,
@@ -314,6 +327,8 @@ const decodeGrnLocks = rowsOf(GrnLockRow);
 const decodeGrnLines = rowsOf(GrnLineRow);
 const decodeGrnPallets = rowsOf(GrnPalletRow);
 const decodePoLineStates = rowsOf(PoLineStateRow);
+const decodeLinePos = rowsOf(LinePoRow);
+const decodeGrades = rowsOf(Schema.Struct({ value: Schema.String, supplied: Schema.Boolean }));
 const decodeLines = rowsOf(PurchaseOrderLine);
 const decodeBookLines = rowsOf(PurchaseOrderBookLine);
 const decodeSummaries = rowsOf(PurchaseOrderSummary);
@@ -393,6 +408,10 @@ export class PurchasingRepo extends Context.Service<
     readonly receiveGoods: (
       input: ReceiveGoodsInput,
     ) => Effect.Effect<GoodsReceipt, Errors | OverReceiptRefused, CurrentUser>;
+    /** One delivery note over several POs of a supplier: a GRN per PO, all or none. */
+    readonly receiveSupplierDelivery: (
+      input: ReceiveSupplierDeliveryInput,
+    ) => Effect.Effect<ReadonlyArray<GoodsReceipt>, Errors | OverReceiptRefused, CurrentUser>;
     readonly listGoodsReceipts: (
       input: ListGoodsReceiptsInput,
     ) => Effect.Effect<ReadonlyArray<GoodsReceiptSummary>>;
@@ -427,6 +446,8 @@ export class PurchasingRepo extends Context.Service<
               WHEN ${perValue} = 0 THEN l.price / l.quantity
               ELSE l.price / ${perValue} END) * (1 - l.discount_pct / 100), 4)`;
       const unitJoin = sql`LEFT JOIN reference_codes u ON u.kind = 'unit' AND u.code = l.unit_code`;
+      const outstanding = sql`(CASE WHEN l.status IN ('open', 'part_received')
+                                    THEN greatest(l.quantity - l.received_qty, 0) ELSE 0 END)`;
 
       const lineColumns = sql`
         l.id, l.po_no AS "poNo", l.line_no AS "lineNo", l.part_id AS "partId",
@@ -670,7 +691,20 @@ export class PurchasingRepo extends Context.Service<
                          THEN round(${lineValue} * l.received_qty / l.quantity, 2)
                          ELSE 0 END)::float8 AS "receivedValue",
                    lc.code AS "customerCode", lc.name AS "customerName",
-                   ls.item_no AS "specNo", lv.version_no AS "specVersionNo"
+                   ls.item_no AS "specNo", lv.version_no AS "specVersionNo",
+                   lso.order_no AS "linkedOrderNo",
+                   coalesce(sol.line_no, wsol.line_no) AS "linkedOrderLineNo",
+                   coalesce(sol.due_on, wsol.due_on)::text AS "linkedDueOn",
+                   coalesce(nullif(coalesce(sol.customer_po, wsol.customer_po), ''),
+                            lso.customer_po, '') AS "customerPo",
+                   (CASE WHEN pv.pallet_qty > 0
+                         THEN ceil(${outstanding} / pv.pallet_qty) END)::int AS pallets,
+                   (CASE WHEN l.price_basis = 'per_msf' AND l.sheet_ft2 IS NOT NULL
+                           THEN round(${outstanding} * l.sheet_ft2, 2)
+                         WHEN pv.blank_width_16ths > 0 AND pv.blank_length_16ths > 0
+                           THEN round(${outstanding} * pv.blank_width_16ths
+                                      * pv.blank_length_16ths / 256.0 / 144, 2) END)::float8
+                     AS "areaFt2"
             ${lineFrom}
             JOIN purchase_orders po ON po.po_no = l.po_no
             JOIN suppliers s ON s.code = po.supplier_code
@@ -685,6 +719,8 @@ export class PurchasingRepo extends Context.Service<
             LEFT JOIN customers lc ON lc.code = coalesce(lso.customer_code, lp.customer_code)
             LEFT JOIN spec_versions lv ON lv.id = lp.spec_version_id
             LEFT JOIN specs ls ON ls.id = lv.spec_id
+            -- The item the line itself buys, for its pallet quantity and blank area.
+            LEFT JOIN spec_versions pv ON pt.kind = 'finished' AND pv.id = pt.spec_version_id
             WHERE ${sql.and(where)}
             ORDER BY ${order} LIMIT ${limit} OFFSET ${offset}
           `.pipe(Effect.flatMap(decodeBookLines), Effect.orDie);
@@ -876,6 +912,28 @@ export class PurchasingRepo extends Context.Service<
         let packSize = line.packSize ?? null;
         let supplierRef = line.supplierRef ?? "";
         let expenseNominal = line.expenseNominal;
+        /** Defaults from the supplier's price on file for a bought-in part (`supplier_part_prices`). */
+        const fromPriceOnFile = (partId: number) =>
+          sql`
+            SELECT price::float8 AS price, unit_code AS "unitCode",
+                   pack_size::float8 AS "packSize", supplier_ref AS "supplierRef"
+            FROM supplier_part_prices
+            WHERE supplier_code = ${supplierCode} AND part_id = ${partId}
+          `.pipe(
+            Effect.flatMap(decodePriceOnFile),
+            Effect.orDie,
+            Effect.map(([onFile]) => {
+              if (!onFile) return { defaultPrice, defaultUnit, packSize, supplierRef };
+              // The price on file is per its own unit: it applies only in that unit.
+              const sameUnit = line.unitCode === undefined || line.unitCode === onFile.unitCode;
+              return {
+                defaultPrice: sameUnit ? onFile.price : defaultPrice,
+                defaultUnit: sameUnit ? onFile.unitCode : defaultUnit,
+                packSize: line.packSize ?? onFile.packSize,
+                supplierRef: line.supplierRef ?? onFile.supplierRef,
+              };
+            }),
+          );
         switch (type) {
           case "board": {
             if (part?.kind === "roll") {
@@ -901,6 +959,21 @@ export class PurchasingRepo extends Context.Service<
             priceBasis = line.priceBasis ?? "per_msf";
             if (priceBasis !== "per_msf") {
               return yield* refuse("Board is priced per MSF");
+            }
+            // OrderlineBOX "INVALID MATERIAL ENTERED": only a grade the supplier supplies.
+            if (part.materialId !== null) {
+              const [grade] = yield* sql`
+                SELECT m.grade AS value,
+                       EXISTS (SELECT 1 FROM supplier_materials sm
+                               WHERE sm.supplier_code = ${supplierCode}
+                                 AND sm.material_id = m.id AND sm.active) AS supplied
+                FROM materials m WHERE m.id = ${part.materialId}
+              `.pipe(Effect.flatMap(decodeGrades), Effect.orDie);
+              if (grade && !grade.supplied) {
+                return yield* refuse(
+                  `${supplierCode} does not supply ${grade.value} (${part.partNo}): add the grade to the supplier on Materials, or order it from a supplier that does`,
+                );
+              }
             }
             sheetFt2 = line.sheetFt2 ?? part.sheetFt2;
             if (line.price === undefined && part.materialId !== null && sheetFt2 !== null) {
@@ -946,21 +1019,9 @@ export class PurchasingRepo extends Context.Service<
                 message: `${part.partNo} is not the latest version of the item; ${itemNumber(spec.specNo, spec.latestVersionNo)} is`,
               });
             }
-            const [onFile] = yield* sql`
-              SELECT price::float8 AS price, unit_code AS "unitCode",
-                     pack_size::float8 AS "packSize", supplier_ref AS "supplierRef"
-              FROM supplier_part_prices
-              WHERE supplier_code = ${supplierCode} AND part_id = ${part.id}
-            `.pipe(Effect.flatMap(decodePriceOnFile), Effect.orDie);
-            if (onFile) {
-              // The price on file is per its own unit: it applies only in that unit.
-              if (line.unitCode === undefined || line.unitCode === onFile.unitCode) {
-                defaultPrice = onFile.price;
-                defaultUnit = onFile.unitCode;
-              }
-              packSize = line.packSize ?? onFile.packSize;
-              supplierRef = line.supplierRef ?? onFile.supplierRef;
-            }
+            ({ defaultPrice, defaultUnit, packSize, supplierRef } = yield* fromPriceOnFile(
+              part.id,
+            ));
             break;
           }
           case "back_to_back": {
@@ -981,6 +1042,12 @@ export class PurchasingRepo extends Context.Service<
                        NULL::float8 AS "sheetFt2", material_id AS "materialId"
                 FROM parts WHERE id = ${soLine.partId}
               `.pipe(Effect.flatMap(decodeParts), Effect.orDie);
+            }
+            // The supplier's price, unit, pack size and part reference on file fill blanks.
+            if (part) {
+              ({ defaultPrice, defaultUnit, packSize, supplierRef } = yield* fromPriceOnFile(
+                part.id,
+              ));
             }
             break;
           }
@@ -1066,6 +1133,7 @@ export class PurchasingRepo extends Context.Service<
                  l.part_id AS "partId", l.quantity::float8 AS quantity,
                  l.received_qty::float8 AS "receivedQty", l.price_basis AS "priceBasis",
                  l.works_order_no AS "worksOrderNo", l.status, ${unitCost}::float8 AS "unitCost",
+                 coalesce(po.exchange_rate, 1)::float8 AS "exchangeRate",
                  su.board_tolerance_pct::float8 AS "tolerancePct",
                  l.unit_code AS "unitCode",
                  l.job_operation_id AS "jobOperationId", l.step_qty_each::float8 AS "stepQtyEach"
@@ -1512,11 +1580,19 @@ export class PurchasingRepo extends Context.Service<
               message: `Line ${line.id} is on PO ${line.poNo}, not ${input.poNo}`,
             });
           }
-          if (line.status === "complete" || line.status === "cancelled") {
+          if (line.status === "cancelled") {
             return yield* new InvalidState({
               entity: "PurchaseOrderLine",
               key: String(line.id),
-              message: `The line is ${line.status}`,
+              message: "The line is cancelled",
+            });
+          }
+          // OrderlineBOX: "ITEM ALREADY COMPLETE - RECEIVE ARE YOU SURE?"
+          if (line.status === "complete" && request.acceptCompleteLine !== true) {
+            return yield* new InvalidState({
+              entity: "PurchaseOrderLine",
+              key: String(line.id),
+              message: `Line ${line.lineNo} is already complete: confirm to receive against it anyway`,
             });
           }
           const total = line.receivedQty + request.quantity;
@@ -1611,7 +1687,8 @@ export class PurchasingRepo extends Context.Service<
                 type: "goods_receipt",
                 partId: line.partId,
                 quantity: pallet.quantity,
-                unitCost: line.unitCost,
+                // Stock is costed in the home currency: a foreign PO's price at its rate.
+                unitCost: Math.round(line.unitCost * line.exchangeRate * 10000) / 10000,
                 locationCode: pallet.locationCode,
                 palletTypeCode: pallet.palletTypeCode ?? null,
                 worksOrderNo: line.worksOrderNo,
@@ -1622,12 +1699,16 @@ export class PurchasingRepo extends Context.Service<
             }
           }
           const received = line.receivedQty + request.quantity;
-          const complete = request.markComplete === true || received >= line.quantity;
+          // A line received against after it was complete stays complete.
+          const complete =
+            line.status === "complete" ||
+            request.markComplete === true ||
+            received >= line.quantity;
           yield* sql`
               UPDATE purchase_order_lines
               SET received_qty = received_qty + ${request.quantity},
                   status = ${complete ? "complete" : "part_received"},
-                  completed_at = ${complete ? new Date() : null}
+                  completed_at = CASE WHEN ${complete} THEN coalesce(completed_at, now()) END
               WHERE id = ${line.id}
             `.pipe(Effect.orDie);
 
@@ -1676,6 +1757,70 @@ export class PurchasingRepo extends Context.Service<
           Effect.catchTag("SqlError", Effect.die),
           Effect.withSpan("PurchasingRepo.receiveGoods"),
         );
+
+      /**
+       * Splits a delivery note's lines by PO and books each PO's receipt in the one transaction.
+       * Each PO's receipt takes the request's key with its PO number, so a retry replays them.
+       */
+      const receiveDeliveryInTransaction = Effect.fn("PurchasingRepo.receiveDelivery")(function* (
+        input: ReceiveSupplierDeliveryInput,
+      ) {
+        const ids = input.lines.map((l) => l.poLineId);
+        if (new Set(ids).size !== ids.length) {
+          return yield* new ValidationFailed({ message: "A PO line appears twice" });
+        }
+        const owners = yield* sql`
+          SELECT l.id, l.po_no AS "poNo", po.supplier_code AS "supplierCode"
+          FROM purchase_order_lines l JOIN purchase_orders po ON po.po_no = l.po_no
+          WHERE l.id IN ${sql.in(ids)}
+        `.pipe(Effect.flatMap(decodeLinePos), Effect.orDie);
+        const poOf = new Map(owners.map((o) => [o.id, o]));
+        const byPo = new Map<number, Array<ReceiveGoodsInput["lines"][number]>>();
+        for (const line of input.lines) {
+          const owner = poOf.get(line.poLineId);
+          if (!owner) {
+            return yield* new NotFound({
+              entity: "PurchaseOrderLine",
+              key: String(line.poLineId),
+            });
+          }
+          if (owner.supplierCode !== input.supplierCode) {
+            return yield* new ValidationFailed({
+              message: `PO ${owner.poNo} is from ${owner.supplierCode}, not ${input.supplierCode}`,
+            });
+          }
+          byPo.set(owner.poNo, [...(byPo.get(owner.poNo) ?? []), line]);
+        }
+        const receipts: Array<GoodsReceipt> = [];
+        for (const poNo of [...byPo.keys()].sort((a, b) => a - b)) {
+          receipts.push(
+            yield* receiveInTransaction({
+              poNo,
+              lines: byPo.get(poNo)!,
+              ...(input.supplierAdviceNo === undefined
+                ? {}
+                : { supplierAdviceNo: input.supplierAdviceNo }),
+              ...(input.receivedOn === undefined ? {} : { receivedOn: input.receivedOn }),
+              ...(input.idempotencyKey === undefined
+                ? {}
+                : { idempotencyKey: `${input.idempotencyKey}/PO ${poNo}` }),
+            }),
+          );
+        }
+        return receipts;
+      });
+
+      const receiveSupplierDelivery = (input: ReceiveSupplierDeliveryInput) => {
+        const once = receiveDeliveryInTransaction(input).pipe(sql.withTransaction);
+        return once.pipe(
+          // A concurrent retry committed first: this run rolled back, so replay its receipts.
+          Effect.catchTag("IdempotentReplay", (error) =>
+            once.pipe(Effect.catchTag("IdempotentReplay", () => Effect.die(error))),
+          ),
+          Effect.catchTag("SqlError", Effect.die),
+          Effect.withSpan("PurchasingRepo.receiveSupplierDelivery"),
+        );
+      };
 
       const listGoodsReceipts = Effect.fn("PurchasingRepo.listGoodsReceipts")(function* (
         input: ListGoodsReceiptsInput,
@@ -1969,6 +2114,7 @@ export class PurchasingRepo extends Context.Service<
         recordSent,
         cancelGoodsReceipt,
         receiveGoods,
+        receiveSupplierDelivery,
         listGoodsReceipts,
         getGoodsReceipt,
         listPurchaseFollowUps,

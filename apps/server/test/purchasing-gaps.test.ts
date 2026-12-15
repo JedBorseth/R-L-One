@@ -148,7 +148,8 @@ layer(TestLive)("the buyer's part of a job", (it) => {
         job.woNo,
       );
 
-      const { partId } = yield* fixtures.boardPart();
+      const { partId, materialId } = yield* fixtures.boardPart();
+      yield* fixtures.supplies(supplierCode, materialId);
       yield* client.createPurchaseOrder({
         type: "board",
         supplierCode,
@@ -164,7 +165,8 @@ layer(TestLive)("the buyer's part of a job", (it) => {
     Effect.gen(function* () {
       const client = yield* RpcTest.makeClient(PurchasingRpcs);
       const supplierCode = yield* fixtures.supplier();
-      const { partId } = yield* fixtures.boardPart();
+      const { partId, materialId } = yield* fixtures.boardPart();
+      yield* fixtures.supplies(supplierCode, materialId);
       const po = yield* client.createPurchaseOrder({
         type: "board",
         supplierCode,

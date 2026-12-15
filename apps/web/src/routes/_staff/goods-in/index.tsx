@@ -1,11 +1,13 @@
 import type { GoodsReceiptSummary, IsoDate } from "@rl-one/domain";
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, Link } from "@tanstack/react-router";
+import { PackageOpenIcon } from "lucide-react";
 import { type Column, DataTable } from "@/components/data-table";
 import { DateFilter, FilterBar, SearchFilter } from "@/components/filters";
 import { GoodsReceiptLink, PurchaseOrderLink, SupplierLink } from "@/components/links";
 import { Page, Section } from "@/components/page";
 import { FollowUpList } from "@/components/purchasing/follow-ups";
 import { QueryView } from "@/components/query-view";
+import { Button } from "@/components/ui/button";
 import { date, qty, text } from "@/lib/format";
 import { searchParams, string } from "@/lib/search-params";
 import { purchaseFollowUpsAtom } from "@/rpc/purchasing";
@@ -51,7 +53,18 @@ function GoodsInPage() {
   });
 
   return (
-    <Page title="Goods received" description="Goods received against purchase orders.">
+    <Page
+      title="Goods received"
+      description="Goods received against purchase orders."
+      actions={
+        <Button variant="outline" asChild>
+          <Link to="/goods-in/by-supplier">
+            <PackageOpenIcon />
+            Receive by supplier
+          </Link>
+        </Button>
+      }
+    >
       <Section
         title="Supplier follow-ups"
         description="Damaged or over-received goods to ask credit for, and lines closed short to ask the supplier to send the rest."

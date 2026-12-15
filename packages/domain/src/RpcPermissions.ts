@@ -273,6 +273,9 @@ export const RPC_PERMISSIONS: { readonly [Name in RpcName]: RpcPermission } = {
   upsertSupplierPartPrice: "purchasing.edit",
   deleteSupplierPartPrice: "purchasing.edit",
   receiveGoods: "purchasing.edit",
+  receiveSupplierDelivery: "purchasing.edit",
+  // Makes a sales order too: the handler also needs `orders.edit`.
+  enterBackToBackOrder: "purchasing.edit",
   // Supplier follow-ups raised at goods-in: quantities, no costs.
   listPurchaseFollowUps: "purchasing.view",
   clearPurchaseFollowUp: "purchasing.edit",

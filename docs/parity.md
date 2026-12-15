@@ -13,9 +13,9 @@ staff screen), `e2e` (a browser test), `done` (browser-tested with no gaps left)
 | --- | ---: | ---: |
 | In scope (not `wont-build`) | 161 of 192 | |
 | Has an API | 117 | 73% |
-| Has a screen | 116 | 72% |
-| Browser-tested | 113 | 70% |
-| Done | 33 | 20% |
+| Has a screen | 117 | 73% |
+| Browser-tested | 114 | 71% |
+| Done | 37 | 23% |
 
 Plans: `phase-1` 115, `later` 44, `open` 2, `wont-build` 31.
 
@@ -106,21 +106,21 @@ Plans: `phase-1` 115, `later` 44, `open` 2, `wont-build` 31.
 | `PCKm013` | Std Order Notes | `phase-1` | `done` | 3 |  |
 | `POPm004` | Supplier Details | `phase-1` | `done` | 13 |  |
 | `PCKe007` | P/Orders by Supplier | `phase-1` | `done` | 3 |  |
-| `PCKe009` | Board Shortages | `phase-1` | `e2e` | 7 | The shortage enquiry's due-date range and its material stock list (PCKp015: stock, on order, requirement, available per grade and size) are not offered; Board to order lists every open job on mill board short of board, and the jobs whose spec names no board.; Board stock and board on order are not netted across jobs per grade and size: jobs on a stock board part are not proposed, because stock board re-ordering and reserving board for its job are waiting on the owner (go-live questionnaire U3, U4). |
+| `PCKe009` | Board Shortages | `phase-1` | `e2e` | 8 | Board stock and board on order are not netted across jobs per grade and size: jobs on a stock board part are not proposed, because stock board re-ordering and reserving board for its job are waiting on the owner (go-live questionnaire U3, U4). |
 | `PCKe011` | PO Progress Chase List | `open` | `none` | 0 | OrderlineBOX answers "PO progress tracking not in use" at RL. Overdue PO lines are available from listPurchaseOrderLines; decide whether a chase list is wanted. |
-| `PCKt018` | Back to Back Order | `phase-1` | `e2e` | 15 | The back-to-back sales order lines and the PO are not created in one transaction: the SO line and the back_to_back PO need separate calls, so a failure can leave one without the other.; A later sales-line quantity change does not flow to the PO line.; Back-to-back despatches (`PCKt018b`/`bc`/`bd`), including drop-ship from the supplier with no stock, are not supported: createDespatch always takes stock from pallets.; Back-to-back lines have no supplier part reference field. |
-| `PCKt005` | Board Stock Orders | `phase-1` | `e2e` | 17 | A board line added through createPurchaseOrder or addPurchaseOrderLine is not checked against the grades the supplier supplies (the "INVALID MATERIAL ENTERED" rule); only job board raised from Board to order is.; Deliver-to blank (`podeladdress` B) is not supported; `deliverTo` is only company or customer. |
+| `PCKt018` | Back to Back Order | `phase-1` | `e2e` | 16 | Back-to-back despatches (`PCKt018b`/`bc`/`bd`), including drop-ship from the supplier with no stock, are not supported: createDespatch always takes stock from pallets. |
+| `PCKt005` | Board Stock Orders | `phase-1` | `done` | 17 |  |
 | `PCKt016` | Stocked Products Purchase Orders | `phase-1` | `done` | 12 |  |
 | `POPt001` | Sundry Purchase Orders | `phase-1` | `e2e` | 12 | RL One does not email the PO to the supplier, and printing it does not lock it against changes (`orderslocked`): staff print it or save it as PDF and record how it was sent. |
-| `PCKt029` | Receive Orders By Supplier | `phase-1` | `e2e` | 7 | One supplier delivery note that covers lines from several POs cannot be booked as one receipt; receiveGoods takes a single PO per GRN.; Lines due in the range do not return their linked jobs' customer or order reference (Linked Jobs, Order Ref). |
-| `PCKt006` | Receive Orders | `phase-1` | `e2e` | 8 | Receiving against a complete line is refused outright instead of allowed after confirmation ("ITEM ALREADY COMPLETE - RECEIVE ARE YOU SURE?"); the line must be reopened first.; Pallets received on a foreign-currency PO are costed at the PO price with no conversion to local currency. |
-| `PCKt025` | Receive Orders By Supplier | `phase-1` | `e2e` | 7 | Supplier PO lines do not return the linked customer, sales order or customer reference shown per line (Customer, Customer Ref). |
-| `PCKt008` | PO Order Book | `phase-1` | `e2e` | 3 | The supplier invoice number (`InvNo`), invoiced value and "Inv Comp" flag per line are not supported (left for later).; The order book itself has no CSV export (`Export`); the Outstanding P/Orders and P/Orders by Supplier reports export PO lines. |
+| `PCKt029` | Receive Orders By Supplier | `phase-1` | `done` | 8 |  |
+| `PCKt006` | Receive Orders | `phase-1` | `done` | 8 |  |
+| `PCKt025` | Receive Orders By Supplier | `phase-1` | `done` | 7 |  |
+| `PCKt008` | PO Order Book | `phase-1` | `e2e` | 3 | The supplier invoice number (`InvNo`), invoiced value and "Inv Comp" flag per line are not supported (left for later). |
 | `PCKp005` | Board Orders (Batch) | `later` | `none` | 0 | Documents are left for later: Phase 1 stores the data each document prints; rendering PDFs and labels and sending email come later (docs/api-phase-1.md). |
 | `PCKp045` | Board Orders (Select) | `later` | `none` | 0 | Documents are left for later: Phase 1 stores the data each document prints; rendering PDFs and labels and sending email come later (docs/api-phase-1.md). |
 | `PCKp023` | Supplier Requests | `later` | `none` | 0 | Supplier quote requests are left for later (docs/api-phase-1.md, Estimating). |
 | `PCKp062` | Supplier Returns | `later` | `none` | 0 | Supplier returns and GRN reversal are left for later (docs/api-phase-1.md, Purchasing and stock). |
-| `PCKe019` | Collection Schedule | `phase-1` | `api` | 1 | PO lines have no collection status (On Order / Ready / Collected / Late), so the schedule cannot filter on it and `UpdateStatus` cannot be recorded (left for later).; Lines do not return the linked sales order line, customer, SO due date or customer reference.; Lines do not return a pallet count or total area (`pallets`, `sqm`).; The collection trip and trip date per line are not supported (left for later). |
+| `PCKe019` | Collection Schedule | `phase-1` | `e2e` | 1 | PO lines have no collection status (On Order / Ready / Collected / Late), so the schedule cannot filter on it and `UpdateStatus` cannot be recorded (left for later).; The collection trip and trip date per line are not supported (left for later). |
 | `PCKs003` | Delete Board Orders | `later` | `none` | 0 | Bulk deletion of board orders; single lines can be cancelled with cancelPurchaseOrderLine. |
 | `PCKs016` | Unlock Printed PO | `later` | `none` | 0 | PO approval and locking are left for later (docs/api-phase-1.md, Purchasing and stock). |
 

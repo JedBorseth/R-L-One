@@ -1679,6 +1679,26 @@ owner has yet to say whether trips should be planned from order lines before the
 made ([transport.md](transport.md), "Decisions still open"); until then the shipper makes the
 day's despatches, then builds the trips.
 
+## Delivery notes over several POs, and back-to-back orders
+
+**OrderlineBOX** books one supplier delivery note against lines of several POs on `PCKt029` as
+one receipt, and enters a back-to-back sales order and its PO on `PCKt018` together, with later
+changes to the sales line's quantity carried to the PO line.
+
+**RL One** does the same, with three differences:
+
+- **One GRN per PO.** Receive by supplier books the delivery note in one transaction, but as one
+  goods receipt per PO, each carrying the delivery note number. A GRN belongs to one PO
+  everywhere else in RL One (cancelling a receipt, the supplier's credit flags, costing), so
+  keeping that rule is simpler than a receipt that spans orders.
+- **Only an unchanged PO line follows.** A sales-line quantity change flows to its back-to-back
+  PO line only while the PO line still has the old sales quantity and has not received more
+  than the new one. A PO line the buyer has changed (another unit, a different quantity) is left
+  for the buyer, so a sales change never undoes a deal agreed with the supplier.
+- **Foreign-currency costing uses the PO's rate.** Stock received on a foreign-currency PO is
+  costed at the PO price times the exchange rate held on the PO; a PO with no rate is costed
+  unconverted. Whether RL Packaging buys in US dollars at all is still an open question.
+
 ## Looked at and kept
 
 - **Despatch note number = invoice number.** One number for both is unusual, but accounting

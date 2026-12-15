@@ -16,6 +16,7 @@ import { Route as StaffIndexRouteImport } from './routes/_staff/index'
 import { Route as StaffSplatRouteImport } from './routes/_staff/$'
 import { Route as StaffBoardToOrderRouteImport } from './routes/_staff/board-to-order'
 import { Route as StaffBookingsRouteImport } from './routes/_staff/bookings'
+import { Route as StaffCollectionScheduleRouteImport } from './routes/_staff/collection-schedule'
 import { Route as StaffCrmRouteImport } from './routes/_staff/crm'
 import { Route as StaffDriverRouteImport } from './routes/_staff/driver'
 import { Route as StaffFloorRouteImport } from './routes/_staff/floor'
@@ -34,6 +35,7 @@ import { Route as StaffDespatchesIndexRouteImport } from './routes/_staff/despat
 import { Route as StaffDespatchesDespatchNoRouteImport } from './routes/_staff/despatches/$despatchNo'
 import { Route as StaffGoodsInIndexRouteImport } from './routes/_staff/goods-in/index'
 import { Route as StaffGoodsInGrnNoRouteImport } from './routes/_staff/goods-in/$grnNo'
+import { Route as StaffGoodsInBySupplierRouteImport } from './routes/_staff/goods-in/by-supplier'
 import { Route as StaffInvoicesIndexRouteImport } from './routes/_staff/invoices/index'
 import { Route as StaffInvoicesInvoiceNoRouteImport } from './routes/_staff/invoices/$invoiceNo'
 import { Route as StaffInvoicesPrintRouteImport } from './routes/_staff/invoices/print'
@@ -146,6 +148,11 @@ const StaffBookingsRoute = StaffBookingsRouteImport.update({
   path: '/bookings',
   getParentRoute: () => StaffRoute,
 } as any)
+const StaffCollectionScheduleRoute = StaffCollectionScheduleRouteImport.update({
+  id: '/collection-schedule',
+  path: '/collection-schedule',
+  getParentRoute: () => StaffRoute,
+} as any)
 const StaffCrmRoute = StaffCrmRouteImport.update({
   id: '/crm',
   path: '/crm',
@@ -235,6 +242,11 @@ const StaffGoodsInIndexRoute = StaffGoodsInIndexRouteImport.update({
 const StaffGoodsInGrnNoRoute = StaffGoodsInGrnNoRouteImport.update({
   id: '/goods-in/$grnNo',
   path: '/goods-in/$grnNo',
+  getParentRoute: () => StaffRoute,
+} as any)
+const StaffGoodsInBySupplierRoute = StaffGoodsInBySupplierRouteImport.update({
+  id: '/goods-in/by-supplier',
+  path: '/goods-in/by-supplier',
   getParentRoute: () => StaffRoute,
 } as any)
 const StaffInvoicesIndexRoute = StaffInvoicesIndexRouteImport.update({
@@ -655,6 +667,7 @@ export interface FileRoutesByFullPath {
   '/$': typeof StaffSplatRoute
   '/board-to-order': typeof StaffBoardToOrderRoute
   '/bookings': typeof StaffBookingsRoute
+  '/collection-schedule': typeof StaffCollectionScheduleRoute
   '/crm': typeof StaffCrmRoute
   '/driver': typeof StaffDriverRoute
   '/floor': typeof StaffFloorRoute
@@ -669,6 +682,7 @@ export interface FileRoutesByFullPath {
   '/customers/$code': typeof StaffCustomersCodeRoute
   '/despatches/$despatchNo': typeof StaffDespatchesDespatchNoRoute
   '/goods-in/$grnNo': typeof StaffGoodsInGrnNoRoute
+  '/goods-in/by-supplier': typeof StaffGoodsInBySupplierRoute
   '/invoices/$invoiceNo': typeof StaffInvoicesInvoiceNoRoute
   '/invoices/print': typeof StaffInvoicesPrintRoute
   '/jobs/$woNo': typeof StaffJobsWoNoRoute
@@ -757,6 +771,7 @@ export interface FileRoutesByTo {
   '/$': typeof StaffSplatRoute
   '/board-to-order': typeof StaffBoardToOrderRoute
   '/bookings': typeof StaffBookingsRoute
+  '/collection-schedule': typeof StaffCollectionScheduleRoute
   '/crm': typeof StaffCrmRoute
   '/driver': typeof StaffDriverRoute
   '/floor': typeof StaffFloorRoute
@@ -772,6 +787,7 @@ export interface FileRoutesByTo {
   '/customers/$code': typeof StaffCustomersCodeRoute
   '/despatches/$despatchNo': typeof StaffDespatchesDespatchNoRoute
   '/goods-in/$grnNo': typeof StaffGoodsInGrnNoRoute
+  '/goods-in/by-supplier': typeof StaffGoodsInBySupplierRoute
   '/invoices/$invoiceNo': typeof StaffInvoicesInvoiceNoRoute
   '/invoices/print': typeof StaffInvoicesPrintRoute
   '/jobs/$woNo': typeof StaffJobsWoNoRoute
@@ -862,6 +878,7 @@ export interface FileRoutesById {
   '/_staff/$': typeof StaffSplatRoute
   '/_staff/board-to-order': typeof StaffBoardToOrderRoute
   '/_staff/bookings': typeof StaffBookingsRoute
+  '/_staff/collection-schedule': typeof StaffCollectionScheduleRoute
   '/_staff/crm': typeof StaffCrmRoute
   '/_staff/driver': typeof StaffDriverRoute
   '/_staff/floor': typeof StaffFloorRoute
@@ -877,6 +894,7 @@ export interface FileRoutesById {
   '/_staff/customers/$code': typeof StaffCustomersCodeRoute
   '/_staff/despatches/$despatchNo': typeof StaffDespatchesDespatchNoRoute
   '/_staff/goods-in/$grnNo': typeof StaffGoodsInGrnNoRoute
+  '/_staff/goods-in/by-supplier': typeof StaffGoodsInBySupplierRoute
   '/_staff/invoices/$invoiceNo': typeof StaffInvoicesInvoiceNoRoute
   '/_staff/invoices/print': typeof StaffInvoicesPrintRoute
   '/_staff/jobs/$woNo': typeof StaffJobsWoNoRoute
@@ -968,6 +986,7 @@ export interface FileRouteTypes {
     | '/$'
     | '/board-to-order'
     | '/bookings'
+    | '/collection-schedule'
     | '/crm'
     | '/driver'
     | '/floor'
@@ -982,6 +1001,7 @@ export interface FileRouteTypes {
     | '/customers/$code'
     | '/despatches/$despatchNo'
     | '/goods-in/$grnNo'
+    | '/goods-in/by-supplier'
     | '/invoices/$invoiceNo'
     | '/invoices/print'
     | '/jobs/$woNo'
@@ -1070,6 +1090,7 @@ export interface FileRouteTypes {
     | '/$'
     | '/board-to-order'
     | '/bookings'
+    | '/collection-schedule'
     | '/crm'
     | '/driver'
     | '/floor'
@@ -1085,6 +1106,7 @@ export interface FileRouteTypes {
     | '/customers/$code'
     | '/despatches/$despatchNo'
     | '/goods-in/$grnNo'
+    | '/goods-in/by-supplier'
     | '/invoices/$invoiceNo'
     | '/invoices/print'
     | '/jobs/$woNo'
@@ -1174,6 +1196,7 @@ export interface FileRouteTypes {
     | '/_staff/$'
     | '/_staff/board-to-order'
     | '/_staff/bookings'
+    | '/_staff/collection-schedule'
     | '/_staff/crm'
     | '/_staff/driver'
     | '/_staff/floor'
@@ -1189,6 +1212,7 @@ export interface FileRouteTypes {
     | '/_staff/customers/$code'
     | '/_staff/despatches/$despatchNo'
     | '/_staff/goods-in/$grnNo'
+    | '/_staff/goods-in/by-supplier'
     | '/_staff/invoices/$invoiceNo'
     | '/_staff/invoices/print'
     | '/_staff/jobs/$woNo'
@@ -1332,6 +1356,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof StaffBookingsRouteImport
       parentRoute: typeof StaffRoute
     }
+    '/_staff/collection-schedule': {
+      id: '/_staff/collection-schedule'
+      path: '/collection-schedule'
+      fullPath: '/collection-schedule'
+      preLoaderRoute: typeof StaffCollectionScheduleRouteImport
+      parentRoute: typeof StaffRoute
+    }
     '/_staff/crm': {
       id: '/_staff/crm'
       path: '/crm'
@@ -1456,6 +1487,13 @@ declare module '@tanstack/react-router' {
       path: '/goods-in/$grnNo'
       fullPath: '/goods-in/$grnNo'
       preLoaderRoute: typeof StaffGoodsInGrnNoRouteImport
+      parentRoute: typeof StaffRoute
+    }
+    '/_staff/goods-in/by-supplier': {
+      id: '/_staff/goods-in/by-supplier'
+      path: '/goods-in/by-supplier'
+      fullPath: '/goods-in/by-supplier'
+      preLoaderRoute: typeof StaffGoodsInBySupplierRouteImport
       parentRoute: typeof StaffRoute
     }
     '/_staff/invoices/': {
@@ -2004,6 +2042,7 @@ interface StaffRouteChildren {
   StaffSplatRoute: typeof StaffSplatRoute
   StaffBoardToOrderRoute: typeof StaffBoardToOrderRoute
   StaffBookingsRoute: typeof StaffBookingsRoute
+  StaffCollectionScheduleRoute: typeof StaffCollectionScheduleRoute
   StaffCrmRoute: typeof StaffCrmRoute
   StaffDriverRoute: typeof StaffDriverRoute
   StaffFloorRoute: typeof StaffFloorRoute
@@ -2018,6 +2057,7 @@ interface StaffRouteChildren {
   StaffCustomersCodeRoute: typeof StaffCustomersCodeRoute
   StaffDespatchesDespatchNoRoute: typeof StaffDespatchesDespatchNoRoute
   StaffGoodsInGrnNoRoute: typeof StaffGoodsInGrnNoRoute
+  StaffGoodsInBySupplierRoute: typeof StaffGoodsInBySupplierRoute
   StaffInvoicesInvoiceNoRoute: typeof StaffInvoicesInvoiceNoRoute
   StaffInvoicesPrintRoute: typeof StaffInvoicesPrintRoute
   StaffJobsWoNoRoute: typeof StaffJobsWoNoRoute
@@ -2103,6 +2143,7 @@ const StaffRouteChildren: StaffRouteChildren = {
   StaffSplatRoute: StaffSplatRoute,
   StaffBoardToOrderRoute: StaffBoardToOrderRoute,
   StaffBookingsRoute: StaffBookingsRoute,
+  StaffCollectionScheduleRoute: StaffCollectionScheduleRoute,
   StaffCrmRoute: StaffCrmRoute,
   StaffDriverRoute: StaffDriverRoute,
   StaffFloorRoute: StaffFloorRoute,
@@ -2117,6 +2158,7 @@ const StaffRouteChildren: StaffRouteChildren = {
   StaffCustomersCodeRoute: StaffCustomersCodeRoute,
   StaffDespatchesDespatchNoRoute: StaffDespatchesDespatchNoRoute,
   StaffGoodsInGrnNoRoute: StaffGoodsInGrnNoRoute,
+  StaffGoodsInBySupplierRoute: StaffGoodsInBySupplierRoute,
   StaffInvoicesInvoiceNoRoute: StaffInvoicesInvoiceNoRoute,
   StaffInvoicesPrintRoute: StaffInvoicesPrintRoute,
   StaffJobsWoNoRoute: StaffJobsWoNoRoute,

@@ -53,7 +53,12 @@ export type PurchaseOrderLineStatus = typeof PurchaseOrderLineStatus.Type;
 export const PurchasePriceBasis = Schema.Literals(["per_unit", "per_msf", "per_ton"]);
 export type PurchasePriceBasis = typeof PurchasePriceBasis.Type;
 
-export const PurchaseDeliverTo = Schema.Literals(["company", "customer"]);
+/**
+ * Where the supplier delivers: our works, the customer's delivery address (back-to-back), or
+ * `blank`, no address printed on the PO (OrderlineBOX `podeladdress` B), for a delivery
+ * arranged with the supplier some other way.
+ */
+export const PurchaseDeliverTo = Schema.Literals(["company", "customer", "blank"]);
 export type PurchaseDeliverTo = typeof PurchaseDeliverTo.Type;
 
 /**
@@ -246,6 +251,26 @@ export class PurchaseOrderBookLine extends Schema.Class<PurchaseOrderBookLine>(
   customerName: Schema.NullOr(Schema.String),
   specNo: Schema.NullOr(ItemNo),
   specVersionNo: Schema.NullOr(Schema.Int),
+  /**
+   * The sales order line the line is bought for: its own (back-to-back), else its job's.
+   * `linkedOrderNo` falls back to the PO's sales order when neither names a line.
+   */
+  linkedOrderNo: Schema.NullOr(Schema.Int),
+  linkedOrderLineNo: Schema.NullOr(Schema.Int),
+  /** That sales order line's due date (OrderlineBOX "SO Due"). */
+  linkedDueOn: Schema.NullOr(IsoDate),
+  /** The customer's PO for that line, else the order's (OrderlineBOX "Customer Ref"); "" none. */
+  customerPo: Schema.String,
+  /**
+   * Pallets still to come: the outstanding quantity over the item's pallet quantity, rounded
+   * up. `null` when the line buys no item with a pallet quantity (board, sundries).
+   */
+  pallets: Schema.NullOr(Schema.Int),
+  /**
+   * Area still to come, ft²: outstanding sheets times the sheet area on board lines, outstanding
+   * items times the item's blank area on finished parts; `null` when neither is known.
+   */
+  areaFt2: Schema.NullOr(Schema.Number),
 }) {}
 
 /** How order-book lines sort: by due date (no due date last) or by the PO's order date. */
@@ -425,6 +450,12 @@ export const GoodsReceiptLineInput = Schema.Struct({
    * allowed once confirmed, and flagged.
    */
   acceptOverReceipt: Schema.optionalKey(Schema.Boolean),
+  /**
+   * Confirms receiving against a line that is already complete (OrderlineBOX "ITEM ALREADY
+   * COMPLETE - RECEIVE ARE YOU SURE?"). The line stays complete; anything above its ordered
+   * quantity is an over-receipt as usual.
+   */
+  acceptCompleteLine: Schema.optionalKey(Schema.Boolean),
   /** How much of `quantity` arrived damaged; flags the line to ask for credit. */
   damagedQty: Schema.optionalKey(Positive),
   damageNote: Schema.optionalKey(Schema.String),
@@ -683,6 +714,67 @@ export class JobWithoutBoard extends Schema.Class<JobWithoutBoard>("JobWithoutBo
   jobDueOn: IsoDate,
 }) {}
 
+/** One line of a back-to-back order: the item sold, and what the supplier is paid for it. */
+export const BackToBackLineInput = Schema.Struct({
+  specNo: ItemNo,
+  /** Defaults to the latest version. */
+  versionNo: Schema.optionalKey(PositiveInt),
+  quantity: Positive,
+  /** The selling price; omit to take the customer's price on file. */
+  sellPrice: Schema.optionalKey(NonNegative),
+  /** When the customer wants it. */
+  dueOn: IsoDate,
+  /** When the supplier must deliver; defaults to the customer's due date. */
+  requiredBy: Schema.optionalKey(IsoDate),
+  /** What the supplier is paid, per `unitCode`; defaults to the supplier's price on file. */
+  supplierPrice: Schema.optionalKey(NonNegative),
+  /** Defaults to the supplier's unit on file, else each (EAC). */
+  unitCode: Schema.optionalKey(Code),
+  /** The supplier's own part reference; defaults to the one on file. */
+  supplierRef: Schema.optionalKey(Schema.String),
+  /** Defaults to the order's. */
+  customerPo: Schema.optionalKey(Schema.String),
+  description: Schema.optionalKey(Schema.String),
+});
+export type BackToBackLineInput = typeof BackToBackLineInput.Type;
+
+/**
+ * A back-to-back order (OrderlineBOX `PCKt018`): a sales order for the customer and the
+ * supplier's PO (40xxx) for the same items, line for line, made together or not at all.
+ */
+export const EnterBackToBackOrderInput = Schema.Struct({
+  customerCode: AccountCode,
+  customerPo: Schema.optionalKey(Schema.String),
+  orderDate: Schema.optionalKey(IsoDate),
+  /** The customer's delivery address; null or omitted: the account's own. */
+  deliveryAddressId: Schema.optionalKey(Schema.NullOr(RowId)),
+  supplierCode: AccountCode,
+  /**
+   * Default `company`. `customer` sends it straight to the order's delivery address, which
+   * must then be one of the customer's delivery addresses.
+   */
+  deliverTo: Schema.optionalKey(PurchaseDeliverTo),
+  notes: Schema.optionalKey(Schema.String),
+  lines: Schema.NonEmptyArray(BackToBackLineInput).pipe(Schema.check(Schema.isMaxLength(99))),
+});
+export type EnterBackToBackOrderInput = typeof EnterBackToBackOrderInput.Type;
+
+/** One line of a back-to-back order could not be entered; nothing was saved. */
+export class BackToBackLineRefused extends Schema.TaggedError<BackToBackLineRefused>()(
+  "BackToBackLineRefused",
+  {
+    /** Its place in `lines`, from 1. */
+    line: PositiveInt,
+    message: Schema.String,
+  },
+) {}
+
+/** What a back-to-back order made: the sales order and its PO. */
+export class BackToBackOrder extends Schema.Class<BackToBackOrder>("BackToBackOrder")({
+  salesOrderNo: PositiveInt,
+  purchaseOrder: PurchaseOrder,
+}) {}
+
 /** A proposed line the buyer confirmed, as reviewed. */
 export const ConfirmedBoardLine = Schema.Struct({
   worksOrderNo: Schema.Int,
@@ -937,6 +1029,45 @@ export class PurchasingRpcs extends RpcGroup.make(
     ]),
   }),
   /**
+   * One supplier delivery note that covers lines of several of the supplier's POs, booked in one
+   * go (OrderlineBOX Receive Orders By Supplier, `PCKt029`): one GRN per PO, each carrying the
+   * delivery note number, all booked or none. Lines are checked as `receiveGoods` checks them.
+   */
+  Rpc.make("receiveSupplierDelivery", {
+    payload: {
+      supplierCode: AccountCode,
+      supplierAdviceNo: Schema.optionalKey(Schema.String),
+      receivedOn: Schema.optionalKey(IsoDate),
+      /** A retried request with the same key returns the GRNs it already made. */
+      idempotencyKey: Schema.optionalKey(Schema.NonEmptyString),
+      lines: Schema.Array(GoodsReceiptLineInput).pipe(Schema.check(Schema.isMinLength(1))),
+    },
+    success: Schema.Array(GoodsReceipt),
+    error: Schema.Union([
+      NotFound,
+      UnknownReference,
+      InvalidState,
+      ValidationFailed,
+      OverReceiptRefused,
+    ]),
+  }),
+  /**
+   * A back-to-back order: the sales order and the supplier's PO for its lines, in one
+   * transaction. Each sales line gets PO line n; a line with a job takes the job off the plan,
+   * as buying a line whole does.
+   */
+  Rpc.make("enterBackToBackOrder", {
+    payload: EnterBackToBackOrderInput,
+    success: BackToBackOrder,
+    error: Schema.Union([
+      NotFound,
+      UnknownReference,
+      InvalidState,
+      ValidationFailed,
+      BackToBackLineRefused,
+    ]),
+  }),
+  /**
    * Bought-in products a stocked-product PO from this supplier can order (by part number),
    * with the supplier's price on file. Matches part number or description.
    */
@@ -1048,12 +1179,19 @@ export class PurchasingRpcs extends RpcGroup.make(
    * PO line (in full, or a top-up) and hints for the buyer (go-live questionnaire U1, U2).
    */
   Rpc.make("listJobBoardProposals", {
-    payload: {},
+    payload: {
+      /** Only jobs due in this range (OrderlineBOX Board Shortages' due dates). */
+      dueFrom: Schema.optionalKey(IsoDate),
+      dueTo: Schema.optionalKey(IsoDate),
+    },
     success: Schema.Array(BoardProposal),
   }),
   /** Open jobs whose spec names no board, which Board to order cannot propose (3.1). */
   Rpc.make("listJobsWithoutBoard", {
-    payload: {},
+    payload: {
+      dueFrom: Schema.optionalKey(IsoDate),
+      dueTo: Schema.optionalKey(IsoDate),
+    },
     success: Schema.Array(JobWithoutBoard),
   }),
   /**

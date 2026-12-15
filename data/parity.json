@@ -1059,7 +1059,8 @@
         "raiseKitPartPurchaseOrders",
         "listJobsWithoutBoard",
         "listBoughtInLinesToOrder",
-        "raiseBoughtInPurchaseOrders"
+        "raiseBoughtInPurchaseOrders",
+        "materialStockList"
       ],
       "screens": [
         "apps/web/src/routes/_staff/board-to-order.tsx"
@@ -1071,10 +1072,10 @@
         "apps/e2e/tests/queues.spec.ts",
         "apps/e2e/tests/quote-to-invoice.spec.ts",
         "apps/e2e/tests/quote-history.spec.ts",
-        "apps/e2e/tests/quote-customer-copy.spec.ts"
+        "apps/e2e/tests/quote-customer-copy.spec.ts",
+        "apps/e2e/tests/purchasing-parity.spec.ts"
       ],
       "gaps": [
-        "The shortage enquiry's due-date range and its material stock list (PCKp015: stock, on order, requirement, available per grade and size) are not offered; Board to order lists every open job on mill board short of board, and the jobs whose spec names no board.",
         "Board stock and board on order are not netted across jobs per grade and size: jobs on a stock board part are not proposed, because stock board re-ordering and reserving board for its job are waiting on the owner (go-live questionnaire U3, U4)."
       ],
       "notes": "Moved to phase-1 by the owner's answer \"RL One proposes POs and a buyer confirms\" (go-live questionnaire U1, 2026-12-14). Board to order proposes a board PO line per job (exact sheets, no waste allowance, go-live questionnaire U2, 2026-12-14) with hints for the supplier minimum, price breaks, a cheaper supplier, a cheaper stock sheet and the shipping tolerance; the buyer confirms and RL One raises one board PO per supplier (docs/orderline-departures.md, \"Job board is proposed, then confirmed\")."
@@ -1489,13 +1490,11 @@
         "raiseLineOrder",
         "recordOutworkSend",
         "listOutwork",
-        "cancelPurchaseOrder"
+        "cancelPurchaseOrder",
+        "enterBackToBackOrder"
       ],
       "gaps": [
-        "The back-to-back sales order lines and the PO are not created in one transaction: the SO line and the back_to_back PO need separate calls, so a failure can leave one without the other.",
-        "A later sales-line quantity change does not flow to the PO line.",
-        "Back-to-back despatches (`PCKt018b`/`bc`/`bd`), including drop-ship from the supplier with no stock, are not supported: createDespatch always takes stock from pallets.",
-        "Back-to-back lines have no supplier part reference field."
+        "Back-to-back despatches (`PCKt018b`/`bc`/`bd`), including drop-ship from the supplier with no stock, are not supported: createDespatch always takes stock from pallets."
       ],
       "screens": [
         "apps/web/src/routes/_staff/purchasing/index.tsx",
@@ -1503,7 +1502,8 @@
       ],
       "e2e": [
         "apps/e2e/tests/purchasing.spec.ts",
-        "apps/e2e/tests/outwork.spec.ts"
+        "apps/e2e/tests/outwork.spec.ts",
+        "apps/e2e/tests/purchasing-parity.spec.ts"
       ],
       "notes": "Any open order line can be bought whole, not only a bought-in spec's (go-live questionnaire P9, 2026-12-14): its job comes off the plan and completes on receipt. See docs/orderline-departures.md (\"Outwork\")."
     },
@@ -1732,10 +1732,6 @@
         "apps/web/src/routes/_staff/specs/$specNo.tsx",
         "apps/web/src/routes/_staff/board-to-order.tsx"
       ],
-      "gaps": [
-        "A board line added through createPurchaseOrder or addPurchaseOrderLine is not checked against the grades the supplier supplies (the \"INVALID MATERIAL ENTERED\" rule); only job board raised from Board to order is.",
-        "Deliver-to blank (`podeladdress` B) is not supported; `deliverTo` is only company or customer."
-      ],
       "e2e": [
         "apps/e2e/tests/purchasing.spec.ts",
         "apps/e2e/tests/chipboard-rolls.spec.ts",
@@ -1743,7 +1739,8 @@
         "apps/e2e/tests/kits.spec.ts",
         "apps/e2e/tests/purchasing-gaps.spec.ts",
         "apps/e2e/tests/queues.spec.ts",
-        "apps/e2e/tests/quote-to-invoice.spec.ts"
+        "apps/e2e/tests/quote-to-invoice.spec.ts",
+        "apps/e2e/tests/purchasing-parity.spec.ts"
       ]
     },
     "PCKt016": {
@@ -1817,21 +1814,20 @@
         "getGoodsReceipt",
         "getPurchaseOrder",
         "listPurchaseFollowUps",
-        "clearPurchaseFollowUp"
+        "clearPurchaseFollowUp",
+        "receiveSupplierDelivery"
       ],
       "screens": [
         "apps/web/src/routes/_staff/goods-in/index.tsx",
         "apps/web/src/routes/_staff/goods-in/$grnNo.tsx",
         "apps/web/src/routes/_staff/purchasing/index.tsx",
-        "apps/web/src/routes/_staff/purchasing/$poNo.tsx"
-      ],
-      "gaps": [
-        "One supplier delivery note that covers lines from several POs cannot be booked as one receipt; receiveGoods takes a single PO per GRN.",
-        "Lines due in the range do not return their linked jobs' customer or order reference (Linked Jobs, Order Ref)."
+        "apps/web/src/routes/_staff/purchasing/$poNo.tsx",
+        "apps/web/src/routes/_staff/goods-in/by-supplier.tsx"
       ],
       "e2e": [
         "apps/e2e/tests/purchasing.spec.ts",
-        "apps/e2e/tests/chipboard-rolls.spec.ts"
+        "apps/e2e/tests/chipboard-rolls.spec.ts",
+        "apps/e2e/tests/purchasing-parity.spec.ts"
       ]
     },
     "PCKt006": {
@@ -1853,14 +1849,11 @@
         "apps/web/src/routes/_staff/purchasing/index.tsx",
         "apps/web/src/routes/_staff/purchasing/$poNo.tsx"
       ],
-      "gaps": [
-        "Receiving against a complete line is refused outright instead of allowed after confirmation (\"ITEM ALREADY COMPLETE - RECEIVE ARE YOU SURE?\"); the line must be reopened first.",
-        "Pallets received on a foreign-currency PO are costed at the PO price with no conversion to local currency."
-      ],
       "e2e": [
         "apps/e2e/tests/purchasing.spec.ts",
         "apps/e2e/tests/chipboard-rolls.spec.ts",
-        "apps/e2e/tests/purchasing-gaps.spec.ts"
+        "apps/e2e/tests/purchasing-gaps.spec.ts",
+        "apps/e2e/tests/purchasing-parity.spec.ts"
       ]
     },
     "PCKt025": {
@@ -1879,13 +1872,13 @@
         "apps/web/src/routes/_staff/goods-in/index.tsx",
         "apps/web/src/routes/_staff/goods-in/$grnNo.tsx",
         "apps/web/src/routes/_staff/purchasing/index.tsx",
-        "apps/web/src/routes/_staff/purchasing/$poNo.tsx"
-      ],
-      "gaps": [
-        "Supplier PO lines do not return the linked customer, sales order or customer reference shown per line (Customer, Customer Ref)."
+        "apps/web/src/routes/_staff/purchasing/$poNo.tsx",
+        "apps/web/src/routes/_staff/po-lines.tsx",
+        "apps/web/src/routes/_staff/collection-schedule.tsx"
       ],
       "e2e": [
-        "apps/e2e/tests/purchasing.spec.ts"
+        "apps/e2e/tests/purchasing.spec.ts",
+        "apps/e2e/tests/purchasing-parity.spec.ts"
       ]
     },
     "PCKt008": {
@@ -1900,12 +1893,12 @@
         "apps/web/src/routes/_staff/po-lines.tsx"
       ],
       "gaps": [
-        "The supplier invoice number (`InvNo`), invoiced value and \"Inv Comp\" flag per line are not supported (left for later).",
-        "The order book itself has no CSV export (`Export`); the Outstanding P/Orders and P/Orders by Supplier reports export PO lines."
+        "The supplier invoice number (`InvNo`), invoiced value and \"Inv Comp\" flag per line are not supported (left for later)."
       ],
       "e2e": [
         "apps/e2e/tests/suppliers.spec.ts",
-        "apps/e2e/tests/order-reports.spec.ts"
+        "apps/e2e/tests/order-reports.spec.ts",
+        "apps/e2e/tests/purchasing-parity.spec.ts"
       ]
     },
     "PCKt017": {
@@ -2704,11 +2697,15 @@
       ],
       "gaps": [
         "PO lines have no collection status (On Order / Ready / Collected / Late), so the schedule cannot filter on it and `UpdateStatus` cannot be recorded (left for later).",
-        "Lines do not return the linked sales order line, customer, SO due date or customer reference.",
-        "Lines do not return a pallet count or total area (`pallets`, `sqm`).",
         "The collection trip and trip date per line are not supported (left for later)."
       ],
-      "notes": "The collection schedule is a filter of PO lines; collection trips (PCKm031) are later."
+      "notes": "The collection schedule is a filter of PO lines; collection trips (PCKm031) are later.",
+      "screens": [
+        "apps/web/src/routes/_staff/collection-schedule.tsx"
+      ],
+      "e2e": [
+        "apps/e2e/tests/purchasing-parity.spec.ts"
+      ]
     },
     "PCKm031": {
       "area": "transport",
