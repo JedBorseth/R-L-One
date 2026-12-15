@@ -8,6 +8,9 @@
 // ---- deterministic randomness and dates -------------------------------------------------
 
 /** mulberry32: a small seeded PRNG, so every run produces the same data. */
+/** The seed's sign-in (`created_by` on what it makes, and how `--reset` finds it). */
+export const seedUserId = "dev-seed";
+
 export const makeRandom = (seed: number) => {
   let state = seed >>> 0;
   const next = () => {
@@ -102,7 +105,8 @@ export interface SeedReferenceCode {
     | "reason"
     | "operator"
     | "location"
-    | "charge_type";
+    | "charge_type"
+    | "buyer";
   readonly code: string;
   readonly description: string;
   readonly attributes?: Record<string, unknown>;
@@ -268,6 +272,10 @@ export const referenceCodes: ReadonlyArray<SeedReferenceCode> = [
     ["TOOL", "Tooling"],
     ["PLATE", "Print plates"],
     ["FREIGHT", "Freight"],
+  ]),
+  ...codes("buyer", [
+    ["BRDBUY", "Board buyer"],
+    ["GENBUY", "General purchasing"],
   ]),
 ];
 
@@ -1580,6 +1588,8 @@ export const customerCodes = customers.map((c) => c.code);
 export const supplierCodes = suppliers.map((s) => s.code);
 export const materialGrades = materials.map((m) => m.grade);
 export const sundryPartNos = sundries.map((s) => s.partNo);
+/** Bought-in kit components the seed makes (a part of kind `other` each). */
+export const kitPartNos: ReadonlyArray<string> = ["KIT-PULP12"];
 
 export const FIRST_NAMES = [
   "Avery",

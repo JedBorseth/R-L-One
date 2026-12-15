@@ -1,0 +1,47 @@
+name: Seed staging
+
+# Load the made-up ZZ demo data (`pnpm db:seed`) into the staging database, by hand.
+# Staging only: there is no stage input, and .github/scripts/seed-staging.sh refuses any
+# Neon project but rl-one-staging. See docs/ci.md, "Demo data on staging".
+
+on:
+  workflow_dispatch:
+    inputs:
+      reset:
+        description: Delete what an earlier seed made first, then load again
+        type: boolean
+        default: false
+      dry_run:
+        description: Only print the Neon project and branch it would seed
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  seed:
+    name: Seed staging${{ inputs.dry_run && ' (dry run)' || '' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    environment:
+      name: staging
+    # Never at the same time as a staging deploy (which migrates this database).
+    concurrency:
+      group: deploy-staging
+      cancel-in-progress: false
+    env:
+      NEON_API_KEY: ${{ secrets.NEON_API_KEY }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .node-version
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Seed
+        run: >-
+          .github/scripts/seed-staging.sh
+          ${{ inputs.dry_run && '--dry-run' || '' }}
+          ${{ inputs.reset && '--reset' || '' }}

@@ -28,13 +28,36 @@ Production is deployed by hand: Actions → **Deploy** → Run workflow → stag
 (`.github/workflows/deploy.yml`). The browser tests are not run against production, because
 they create records.
 
+## Demo data on staging
+
+Actions → **Seed staging** → Run workflow (`.github/workflows/seed-staging.yml`) loads the
+made-up `ZZ` demo data from `pnpm db:seed` into staging's database. It runs in the `staging`
+environment, never alongside a staging deploy, and takes the `NEON_API_KEY` secret.
+
+- **dry_run** only prints the Neon project, branch and database it would seed. Run it first
+  after anything changes in Neon.
+- **reset** deletes what an earlier seed made (only the seed's own `ZZ` accounts and their
+  records), then loads again. Without it, a database that already has the seed's accounts is
+  left as it is.
+
+`.github/scripts/seed-staging.sh` finds the project named `rl-one-staging` through the Neon API,
+then the one branch the deployed app uses: the branch Alchemy creates for the staging stage,
+named `Orderline-Branch-staging-<16 base32 characters>`. Neon's default branch and the
+pull-request preview branches (`Orderline-Branch-pr-<n>-…`) in the same project are left out.
+It stops unless it finds exactly one project, one branch and one database. It masks the
+connection string before running the seed with `DATABASE_URL`. Production cannot be seeded:
+there is no stage input, and the script refuses any project but `rl-one-staging`.
+
+The seed makes several thousand queries, so from GitHub Actions it takes much longer than the
+minute or so it takes locally.
+
 ## Credentials and state
 
 | Name | Kind | Used for |
 | --- | --- | --- |
 | `CLOUDFLARE_API_TOKEN` | secret | Workers Scripts, Hyperdrive and Secrets Store (edit), Account Settings (read) |
 | `CLOUDFLARE_ACCOUNT_ID` | variable | the Cloudflare account to deploy to |
-| `NEON_API_KEY` | secret | creating the Neon project, branches and migrations |
+| `NEON_API_KEY` | secret | creating the Neon project, branches and migrations; finding staging's branch for the Seed staging workflow |
 | `BETTER_AUTH_SECRET` | environment secret (`staging`, `production`) | signs session cookies; a different random value per environment |
 | `MICROSOFT_CLIENT_ID`, `MICROSOFT_TENANT_ID` | variable | the Entra app for Microsoft sign-in ([auth.md](auth.md)) |
 | `MICROSOFT_CLIENT_SECRET` | secret | the Entra app's client secret; Microsoft sign-in stays off until it is set |

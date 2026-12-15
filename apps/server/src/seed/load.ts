@@ -39,6 +39,7 @@ import {
   weekdayOnOrAfter,
   weekdayOnOrBefore,
 } from "./catalogue.ts";
+import { type FeatureContext, seedLateFeatures, seedOrderFeatures } from "./features.ts";
 import { loadQuotingSeed } from "./quoting.ts";
 
 const iso = (day: string) => day as IsoDate;
@@ -80,7 +81,7 @@ const CONTACT_NOTES = [
   "Reviewed open quotes on a call.",
 ];
 
-interface SpecInfo {
+export interface SpecInfo {
   readonly specNo: number;
   readonly customer: SeedCustomer;
   readonly product: SeedProduct;
@@ -227,8 +228,10 @@ export const loadSeed = Effect.gen(function* () {
   // ---- suppliers -------------------------------------------------------------------------
 
   yield* Effect.log(`${suppliers.length} suppliers`);
-  for (const supplier of suppliers) {
+  const boardSuppliers = new Set(materials.flatMap((m) => m.suppliers));
+  for (const [index, supplier] of suppliers.entries()) {
     const domain = `${slug(supplier.name)}.example`;
+    const board = boardSuppliers.has(supplier.code);
     yield* client.createSupplier({
       code: supplier.code,
       name: supplier.name,
@@ -240,6 +243,8 @@ export const loadSeed = Effect.gen(function* () {
       poEmail: `orders@${domain}`,
       taxCode: "HST13",
       isOutworker: supplier.isOutworker ?? false,
+      buyerCode: board ? "BRDBUY" : "GENBUY",
+      defaultNominal: board ? "5000" : supplier.isOutworker ? "5200" : "5300",
       notes: supplier.notes,
     });
     const [surname, forename, jobTitle] = supplier.contact;
@@ -250,7 +255,21 @@ export const loadSeed = Effect.gen(function* () {
       jobTitle,
       phone: supplier.phone,
       email: `${forename.toLowerCase()}@${domain}`,
+      contactCode: forename.slice(0, 1).toUpperCase() + surname.slice(0, 3).toUpperCase(),
+      isMain: true,
     });
+    if (index % 2 === 0) {
+      const [first, last] = contactName();
+      yield* client.createSupplierContact({
+        supplierCode: supplier.code,
+        surname: last,
+        forename: first,
+        jobTitle: "Accounts receivable",
+        phone: supplier.phone,
+        email: `accounts@${domain}`,
+        contactCode: first.slice(0, 1).toUpperCase() + last.slice(0, 3).toUpperCase(),
+      });
+    }
     yield* sql`
       UPDATE suppliers SET created_at = ${at(addDays(start, -random.int(200, 2500)), 10)},
                            updated_at = ${at(addDays(start, -random.int(1, 150)), 10)}
@@ -663,6 +682,34 @@ export const loadSeed = Effect.gen(function* () {
     }
   }
 
+  // ---- a customer price increase, ten weeks ago --------------------------------------
+
+  // Applied before the year's orders go in, so orders from its effective date on are priced
+  // with it (and remember the price before it, for a roll-back).
+  const increaseOn = weekdayOnOrBefore(addDays(today, -70));
+  const increased = customers.filter(
+    (c, i) => c.volume > 0 && c.endDay === undefined && !c.finalCreditStatus && i % 3 === 1,
+  );
+  const increase = yield* client.savePriceIncrease({
+    kind: "customer",
+    name: "Spring board cost increase",
+    effectiveDate: iso(increaseOn),
+    defaultPct: 6,
+    notes: "Mill board prices up; passed on to customers on the 6% default.",
+    customers: increased.map((c, i) => ({
+      customerCode: account(c.code),
+      pct: i === 0 ? 4 : 6,
+      reason: i === 0 ? "Contract caps increases at 4%" : "",
+    })),
+  });
+  yield* client.applyPriceIncrease({ id: increase.id });
+  yield* sql`
+    UPDATE price_increases
+    SET created_at = ${at(addDays(increaseOn, -24), 10)},
+        applied_at = ${at(addDays(increaseOn, -14), 11)}
+    WHERE id = ${increase.id}
+  `.pipe(Effect.orDie);
+
   // ---- plan the year's orders (pure) --------------------------------------------------
 
   const orderable = specs.filter((s) => s.product.quote === undefined && s.customer.volume > 0);
@@ -984,7 +1031,10 @@ export const loadSeed = Effect.gen(function* () {
     return part.id;
   });
 
-  /** Book every operation of a job between `from` and `to`, then complete it. */
+  /**
+   * Book every operation of a job between `from` and `to`, then complete it and book it to
+   * stock. Returns the quantity booked to stock (the order quantity plus any overs).
+   */
   const runJob = Effect.fn("seed.runJob")(function* (
     woNo: number,
     spec: SpecInfo,
@@ -1029,11 +1079,16 @@ export const loadSeed = Effect.gen(function* () {
         operationId: op.id,
         goodQty: good,
         scrapQty: Math.round(good * random.between(0.005, 0.03)),
-        setupHours: round2((op.setupMinutes / 60) * random.between(0.8, 1.3)),
-        runHours: round2((good / Math.max(1, op.runSpeed)) * random.between(0.95, 1.3)),
-        ...(jam
-          ? { downHours: round2(random.between(0.25, 1.5)), downtimeReasonCode: "MACHINE" }
-          : {}),
+        // Hand work is booked by the crew on it, costed at the standard rate, without hours.
+        ...(op.handWork
+          ? { crewSize: random.int(2, 4) }
+          : {
+              setupHours: round2((op.setupMinutes / 60) * random.between(0.8, 1.3)),
+              runHours: round2((good / Math.max(1, op.runSpeed)) * random.between(0.95, 1.3)),
+              ...(jam
+                ? { downHours: round2(random.between(0.25, 1.5)), downtimeReasonCode: "MACHINE" }
+                : {}),
+            }),
         operatorCode: random.pick(OPERATORS),
         bookedAt: ts(day, 7 + random.between(0, 8)),
       });
@@ -1045,7 +1100,7 @@ export const loadSeed = Effect.gen(function* () {
         if (next <= last) day = next;
       }
     }
-    if (options.only === "first") return;
+    if (options.only === "first") return 0;
     const overs = random.chance(0.15) ? Math.round(quantity * random.between(0.01, 0.03)) : 0;
     const total = quantity + overs;
     const palletSize = Math.max(spec.palletQty, Math.ceil(total / 8));
@@ -1061,6 +1116,7 @@ export const loadSeed = Effect.gen(function* () {
       bookedAt,
       client.bookToStock({ woNo, quantity: total, pallets, receivedAt: bookedAt }),
     );
+    return total;
   });
 
   /** Plan a job's machine operations on consecutive working days from `from`. */
@@ -1149,12 +1205,18 @@ export const loadSeed = Effect.gen(function* () {
       continue;
     }
 
-    const despatch = (day: string, lines: ReadonlyArray<{ lineId: number; quantity: number }>) =>
+    // Goods for a named delivery address sometimes ship on a blind note (no RL name on it).
+    const blind = deliveryAddressId !== null && random.chance(0.35);
+    const despatch = (
+      day: string,
+      lines: ReadonlyArray<{ lineId: number; quantity: number; completeLine?: boolean }>,
+    ) =>
       stamped(
         at(day, 13.5),
         client.createDespatch({
           customerCode: order.customer.code,
           ...(deliveryAddressId === null ? {} : { deliveryAddressId }),
+          ...(blind ? { blind: true } : {}),
           despatchDate: iso(day),
           haulier:
             order.customer.delivery === "PICKUP"
@@ -1162,15 +1224,20 @@ export const loadSeed = Effect.gen(function* () {
               : order.customer.delivery === "OWN"
                 ? HAULIERS[0]!
                 : random.pick(HAULIERS.slice(1)),
-          lines: lines.map((l) => ({ salesOrderLineId: l.lineId, quantity: l.quantity })),
+          lines: lines.map((l) => ({
+            salesOrderLineId: l.lineId,
+            quantity: l.quantity,
+            ...(l.completeLine ? { completeLine: true } : {}),
+          })),
         }),
       );
 
     if (order.fate === "shipped") {
       const productionEnd = addWorkingDays(order.shipDate, -1);
+      const made = new Map<number, number>();
       for (const line of placed) {
         yield* client.markJobSheetPrinted({ woNo: line.woNo });
-        yield* runJob(
+        const total = yield* runJob(
           line.woNo,
           line.spec,
           line.quantity,
@@ -1180,6 +1247,7 @@ export const loadSeed = Effect.gen(function* () {
             complete: true,
           },
         );
+        made.set(line.lineId, total);
       }
       if (order.split) {
         const first = placed.map((l) => ({
@@ -1194,9 +1262,21 @@ export const loadSeed = Effect.gen(function* () {
           );
         }
       } else {
+        // Within the over/under allowance (10%): the overs made usually ship too, and now
+        // and then a load goes a little short and closes the line.
         yield* despatch(
           order.shipDate,
-          placed.map((l) => ({ lineId: l.lineId, quantity: l.quantity })),
+          placed.map((l) => {
+            const total = made.get(l.lineId) ?? l.quantity;
+            if (total > l.quantity && random.chance(0.6)) {
+              return { lineId: l.lineId, quantity: total };
+            }
+            if (random.chance(0.06)) {
+              const short = Math.round(l.quantity * random.between(0.93, 0.98));
+              return { lineId: l.lineId, quantity: short, completeLine: true };
+            }
+            return { lineId: l.lineId, quantity: l.quantity };
+          }),
         );
       }
     } else {
@@ -1320,6 +1400,20 @@ export const loadSeed = Effect.gen(function* () {
     if (onHand > target) yield* consume(item.partId, onHand - target, at(yesterday, 16), null);
     yield* item.reorder;
   }
+
+  // ---- call-offs, outwork, bought-in, POs, status links, proofs of delivery -------------
+
+  const features: FeatureContext = {
+    random,
+    today,
+    yesterday,
+    specs,
+    runJob: (woNo, spec, quantity, from, to, options) =>
+      runJob(woNo, spec, quantity, from, to, options).pipe(Effect.orDie),
+    stamped,
+    increaseId: increase.id,
+  };
+  yield* seedOrderFeatures(features).pipe(Effect.orDie);
 
   // ---- invoices: print and post, credit notes, manual invoices --------------------------
 
@@ -1463,6 +1557,7 @@ export const loadSeed = Effect.gen(function* () {
 
   yield* Effect.log("Board price books and quotes");
   yield* loadQuotingSeed;
+  yield* seedLateFeatures(features).pipe(Effect.orDie);
 
   // ---- what the staff screens will read ----------------------------------------------
 
