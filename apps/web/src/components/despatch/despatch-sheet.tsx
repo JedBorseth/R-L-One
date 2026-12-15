@@ -26,6 +26,7 @@ import { useAccess } from "@/lib/access";
 import { formatDate, formatMoney, formatNumber } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { despatchAtom } from "@/rpc/despatch";
+import { palletBreakdown } from "./despatch-note-document";
 import {
   despatchStatusLabels,
   despatchStatusTones,
@@ -187,6 +188,16 @@ function DespatchDetailView({ despatch: d }: { readonly despatch: DespatchDetail
                 <p>No invoice raised</p>
               )}
             </InfoBlock>
+            {d.palletCount !== null && (
+              <InfoBlock icon={TruckIcon} title="Pallets" className="sm:col-span-2">
+                <p className="text-foreground">
+                  {formatNumber(d.palletCount)} {d.palletCount === 1 ? "pallet" : "pallets"}
+                  {d.palletGroups.length > 0 && (
+                    <span className="text-muted-foreground"> · {palletBreakdown(d)}</span>
+                  )}
+                </p>
+              </InfoBlock>
+            )}
             {(d.haulier || d.narrative) && (
               <InfoBlock icon={TruckIcon} title="Haulier and notes" className="sm:col-span-2">
                 {d.haulier && <p className="text-foreground">{d.haulier}</p>}

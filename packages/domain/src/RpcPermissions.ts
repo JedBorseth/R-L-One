@@ -356,6 +356,11 @@ export const RPC_PERMISSIONS: { readonly [Name in RpcName]: RpcPermission } = {
   // A signed proof of delivery: the drivers' paperwork, filed by despatch staff.
   uploadProofOfDelivery: "despatch.edit",
   getProofOfDelivery: "despatch.view",
+  listDespatchHistory: "despatch.view",
+  // Delivery requirements (SOPe017): despatch staff move due dates and note orders.
+  rescheduleDeliveries: "despatch.edit",
+  listOrderNotes: "despatch.view",
+  addOrderNote: "despatch.edit",
 
   // Invoicing
   listInvoices: "invoicing.view",

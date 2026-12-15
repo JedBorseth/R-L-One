@@ -66,8 +66,16 @@ export const blindShipTo = (d: DespatchDetail): AddressLike | null => {
 /** Whether this despatch can print blind: it went to a delivery address with a name. */
 export const canPrintBlind = (d: DespatchDetail) => blindShipTo(d) !== null;
 
+/** The pallets recorded on the despatch, else the stock pallets it was taken from. */
 export const palletCount = (d: DespatchDetail) =>
-  new Set(d.lines.flatMap((l) => l.pallets.map((p) => p.palletId))).size;
+  d.palletCount ?? new Set(d.lines.flatMap((l) => l.pallets.map((p) => p.palletId))).size;
+
+/** The pallets a line went on: as recorded, else the stock pallets it was taken from. */
+const linePallets = (l: DespatchDetail["lines"][number]) => l.palletCount ?? l.pallets.length;
+
+/** "3 × 500, 1 × 120": the consignment's pallets by size. */
+export const palletBreakdown = (d: DespatchDetail) =>
+  d.palletGroups.map((g) => `${formatInteger(g.pallets)} × ${formatNumber(g.quantity)}`).join(", ");
 
 export function DespatchNoteDocument({
   despatch: d,
@@ -181,7 +189,7 @@ function StandardDespatchNote({
                   {l.completeLine ? "Complete" : "Part"}
                 </div>
               </td>
-              <td className="py-1.5 text-right tabular">{formatInteger(l.pallets.length)}</td>
+              <td className="py-1.5 text-right tabular">{formatInteger(linePallets(l))}</td>
             </tr>
           ))}
         </tbody>
@@ -252,7 +260,7 @@ function BlindDespatchNote({ despatch: d }: { readonly despatch: DespatchDetail 
               <td className="py-1.5 pr-2 text-right font-semibold tabular">
                 {formatInteger(l.quantity)}
               </td>
-              <td className="py-1.5 text-right tabular">{formatInteger(l.pallets.length)}</td>
+              <td className="py-1.5 text-right tabular">{formatInteger(linePallets(l))}</td>
             </tr>
           ))}
         </tbody>
@@ -291,6 +299,7 @@ function ShippingFacts({
             ? [["Window", deliveryWindowLabel(d.deliveryWindow)] as const]
             : []),
           ["Pallets", formatInteger(pallets)],
+          ...(d.palletGroups.length > 0 ? [["Pallet sizes", palletBreakdown(d)] as const] : []),
           ...(d.grossWeight !== null
             ? [["Gross weight", `${formatNumber(d.grossWeight)} lb`] as const]
             : []),

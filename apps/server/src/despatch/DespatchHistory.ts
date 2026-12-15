@@ -1,0 +1,97 @@
+import { DespatchHistoryLine, type ListDespatchHistoryPayload } from "@rl-one/domain";
+import * as Context from "effect/Context";
+import * as Effect from "effect/Effect";
+import * as Layer from "effect/Layer";
+import * as Schema from "effect/Schema";
+import * as SqlClient from "effect/sql/SqlClient";
+
+const decodeLines = Schema.decodeUnknownEffect(Schema.Array(DespatchHistoryLine));
+
+/** When the line was due: its call-off instalment's date, else the order line's. */
+const DUE_ON = "coalesce(co.due_on, sol.due_on)";
+
+/**
+ * The despatch history line by line (SOPe018): what went, against which order and PO, when it
+ * was due, and whether it went early, on time or late (despatch date against due date).
+ */
+export class DespatchHistory extends Context.Service<
+  DespatchHistory,
+  {
+    readonly list: (
+      input: ListDespatchHistoryPayload,
+    ) => Effect.Effect<ReadonlyArray<DespatchHistoryLine>>;
+  }
+>()("rl-one/despatch/DespatchHistory") {
+  static readonly layer = Layer.effect(
+    DespatchHistory,
+    Effect.gen(function* () {
+      const sql = yield* SqlClient.SqlClient;
+
+      const list = (input: ListDespatchHistoryPayload) => {
+        const filters = [
+          ...(input.includeCancelled === true ? [] : [sql`d.status = 'confirmed'`]),
+          ...(input.from === undefined ? [] : [sql`d.despatch_date >= ${input.from}::date`]),
+          ...(input.to === undefined ? [] : [sql`d.despatch_date <= ${input.to}::date`]),
+          ...(input.customerCode === undefined
+            ? []
+            : [sql`d.customer_code = ${input.customerCode}`]),
+          ...(input.orderNo === undefined ? [] : [sql`sol.order_no = ${input.orderNo}`]),
+          ...(input.despatchNo === undefined ? [] : [sql`d.despatch_no = ${input.despatchNo}`]),
+          ...(input.styleNo === undefined || input.styleNo.trim() === ""
+            ? []
+            : [sql`st.style_no = ${input.styleNo.trim().toUpperCase()}`]),
+          ...(input.boughtInOnly === true ? [sql`coalesce(v.bought_in, false)`] : []),
+          ...(input.lateOnly === true ? [sql`d.despatch_date > ${sql.literal(DUE_ON)}`] : []),
+        ];
+        const order =
+          input.sort === "note"
+            ? sql`d.despatch_no DESC, dl.id`
+            : input.sort === "order"
+              ? sql`sol.order_no DESC, sol.line_no, d.despatch_date, dl.id`
+              : sql`d.despatch_date DESC, d.despatch_no DESC, dl.id`;
+        return sql`
+          SELECT dl.id AS "despatchLineId", d.despatch_no AS "despatchNo",
+                 d.despatch_date::text AS "despatchDate", d.status,
+                 d.customer_code AS "customerCode", c.name AS "customerName",
+                 sol.order_no AS "orderNo", sol.line_no AS "lineNo",
+                 coalesce(nullif(sol.customer_po, ''), so.customer_po) AS "customerPo",
+                 p.part_no AS "partNo", coalesce(v.customer_ref, '') AS "customerRef",
+                 coalesce(nullif(sol.description, ''), p.description) AS description,
+                 st.style_no AS "styleNo", coalesce(v.bought_in, false) AS "boughtIn",
+                 ${sql.literal(DUE_ON)}::text AS "dueOn",
+                 dl.quantity::float8 AS quantity,
+                 CASE WHEN d.despatch_date < ${sql.literal(DUE_ON)} THEN 'early'
+                      WHEN d.despatch_date > ${sql.literal(DUE_ON)} THEN 'late'
+                      ELSE 'on_time' END AS timing,
+                 (d.despatch_date - ${sql.literal(DUE_ON)})::int AS "daysLate",
+                 il.value::float8 AS value,
+                 CASE WHEN coalesce(d.net_weight, d.gross_weight) IS NULL OR t.qty <= 0 THEN NULL
+                      ELSE round(coalesce(d.net_weight, d.gross_weight) * dl.quantity / t.qty, 2)
+                 END::float8 AS weight
+          FROM despatch_lines dl
+          JOIN despatch_notes d ON d.despatch_no = dl.despatch_no
+          JOIN customers c ON c.code = d.customer_code
+          JOIN sales_order_lines sol ON sol.id = dl.sales_order_line_id
+          JOIN sales_orders so ON so.order_no = sol.order_no
+          JOIN parts p ON p.id = dl.part_id
+          LEFT JOIN spec_versions v ON v.id = p.spec_version_id
+          LEFT JOIN styles st ON st.id = v.style_id
+          LEFT JOIN sales_order_call_offs co ON co.id = dl.call_off_id
+          LEFT JOIN LATERAL (
+            SELECT sum(x.quantity) AS qty FROM despatch_lines x WHERE x.despatch_no = d.despatch_no
+          ) t ON true
+          LEFT JOIN LATERAL (
+            SELECT sum(l.goods_value) AS value FROM invoice_lines l
+            JOIN invoices i ON i.id = l.invoice_id
+            WHERE l.despatch_line_id = dl.id AND i.status <> 'void'
+          ) il ON true
+          WHERE ${sql.and(filters)}
+          ORDER BY ${order}
+          LIMIT ${Math.min(input.limit ?? 200, 1000)} OFFSET ${input.offset ?? 0}
+        `.pipe(Effect.flatMap(decodeLines), Effect.orDie, Effect.withSpan("DespatchHistory.list"));
+      };
+
+      return DespatchHistory.of({ list });
+    }),
+  );
+}

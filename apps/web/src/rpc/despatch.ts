@@ -50,6 +50,14 @@ export const despatchCustomerAtom = (code: string) =>
     { reactivityKeys: [despatchKey], timeToLive: "1 minute" },
   );
 
+/** The customer's active delivery addresses, to despatch somewhere else than the order says. */
+export const despatchAddressesAtom = (code: string) =>
+  RlOneClient.query(
+    "listDeliveryAddresses",
+    { customerCode: code as CustomerCode },
+    { reactivityKeys: [despatchKey], timeToLive: "1 minute" },
+  );
+
 /** Print a despatch note blind (without RL Packaging's details), or not. */
 export const setDespatchBlindAtom = RlOneClient.mutation("setDespatchBlind");
 
