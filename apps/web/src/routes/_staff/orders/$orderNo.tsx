@@ -483,6 +483,16 @@ const lineColumns = lineHelper.columns([
               <Code>{line.partNo}</Code>
             )}
             <span className="text-muted-foreground text-xs">{orderTypeLabel[line.orderType]}</span>
+            {line.worksOrderNo !== null && (
+              <Link
+                to="/production/$woNo"
+                params={{ woNo: String(line.worksOrderNo) }}
+                onClick={(e) => e.stopPropagation()}
+                className="hover:text-brand text-xs underline-offset-4 hover:underline"
+              >
+                Job <Code>{line.worksOrderNo}</Code>
+              </Link>
+            )}
           </span>
           <span className="text-muted-foreground mt-0.5 truncate text-[13px]">
             {line.description || "No description"}
