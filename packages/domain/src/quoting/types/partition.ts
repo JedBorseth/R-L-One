@@ -878,7 +878,7 @@ const calcFull = (I: PartitionInputs, ctx: QuotingContext, nested: boolean): Ful
       label: `Order — ${l.label}`,
       value: `${sizeText(l.sheetW, l.sheetL)} · ${upText(l.up)}${
         l.piecesPerUnit !== 1 ? ` · ${l.piecesPerUnit} per partition` : ""
-      } · +${l.oversPct}% overs`,
+      }${l.oversPct > 0 ? ` · +${l.oversPct}% overs` : ""}`,
     });
   }
   if (!g.cell.pad) {
@@ -1322,7 +1322,7 @@ const partitionToSpec = (
       .filter((s) => s.sheetW > 0 && !rolls.some((r) => r.key === s.key))
       .map(
         (s) =>
-          `Order ${s.label}: Sheet ${sizeText(s.sheetW, s.sheetL)} · ${s.boardLabel} · ${upText(s.up)}: ${intText(s.sheets)} sheets (${intText(s.sheetsNet)} + ${s.oversPct}% overs)`,
+          `Order ${s.label}: Sheet ${sizeText(s.sheetW, s.sheetL)} · ${s.boardLabel} · ${upText(s.up)}: ${intText(s.sheets)} sheets${s.oversPct > 0 ? ` (${intText(s.sheetsNet)} + ${s.oversPct}% overs)` : ""}`,
       ),
   ];
   const jobNotes = [

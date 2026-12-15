@@ -142,7 +142,7 @@ const quote = (
     const sql = yield* SqlClient.SqlClient;
     const [row] = yield* sql<{ id: number }>`
       INSERT INTO quotes (quote_no, quote_type, customer_code, status, decided_at)
-      VALUES (next_number('quote'), 'box', ${customerCode}, ${status},
+      VALUES (next_number('quote'), 'custom', ${customerCode}, ${status},
               ${status === "sent" ? null : at(decidedOn)})
       RETURNING id
     `;

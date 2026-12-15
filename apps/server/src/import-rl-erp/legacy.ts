@@ -41,12 +41,14 @@ export interface RlErpLegacy {
   };
   /** The app settings (rl-erp's defaults, with the backup's settings over them). */
   readonly settings: Raw;
-  /** `ERP.qt.benefits()` (fractions), `fxBuy()`, `usdSell()` and the default overs %. */
+  /**
+   * `ERP.qt.benefits()` (fractions), `fxBuy()` and `usdSell()`. rl-erp's default overs % is not
+   * read: RL orders no overs, so the importer leaves RL One's (0) alone.
+   */
   readonly shared: {
     readonly benefits: Raw;
     readonly fxBuy: number;
     readonly usdSell: number;
-    readonly oversPct: number;
   };
   /** Work centres (custom quotes' costing centres): the backup's, else none. */
   readonly workcenters: ReadonlyArray<Raw>;
@@ -160,7 +162,6 @@ export const loadRlErpLegacy = (cloneDir: string, backup: unknown): RlErpLegacy 
     benefits: isRecord(qt.benefits(s)) ? clone(qt.benefits(s) as Raw) : {},
     fxBuy: num(qt.fxBuy(s), 0),
     usdSell: num(qt.usdSell(s), 0),
-    oversPct: num(qt.sheetOrder?.oversDefault?.(s), 0),
   };
   const templates = (qt.all() as Array<Raw>).map((t) => ({
     id: String(t.id),
