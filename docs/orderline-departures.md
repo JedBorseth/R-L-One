@@ -751,6 +751,35 @@ pallets for months. So the line closes when nothing is left to ship. A line that
 is closed by amending its quantity to what shipped. Migration `20261220110000_booking_rules.sql`;
 `BookingService`, `WorksOrderRepo.complete`.
 
+## Completing and reopening jobs
+
+**OrderlineBOX**'s `Complete` on the job screen toggles the works order between complete and
+open after "Change Order Status - Are You Sure?", whatever was issued or booked. Reopening
+unticks every operation. Board bought for the job stays allocated to it after it is complete.
+
+**RL One**:
+
+- Completing a job whose spec names a board that was never issued, or with nothing booked
+  (no production or time, no outwork back, no finished stock), asks why, and the reason is kept
+  on the job until it is reopened. Ticking the last step complete on such a job is refused while
+  its board is not issued; the job page sends the last step through Complete job. Jobs brought
+  over from OrderlineBOX are exempt.
+- Reopen job puts a complete job back in progress (open if nothing was done on it). It unticks
+  the steps completing the job ticked, and always the last step, so overs can be booked; steps
+  finished before stay ticked. Leftover stock already cleared and an order line already closed
+  stay as they are. It takes the same permission as completing.
+- A job still completes itself when its last step's good quantity reaches the planned quantity
+  (P8). A booking correction that takes that step back below the planned quantity reopens such a
+  job; a job completed or closed out by hand stays complete.
+- Completing a job by hand, or closing it out, puts board still held for it (on pallets
+  allocated to the job) back to free stock, so another job can use it.
+
+Why: a job completed by mistake before its board was issued could take no board, production or
+stock after, and nothing reopened it (seen on 2026-12-15). Auto-completion stays, as the owner
+asked (P8), and Reopen covers the overs booked after it. Unticking every step would put finished
+steps back on the plan. Migration `20261224013000_job_reopen.sql`; `WorksOrderRepo.complete`,
+`WorksOrderRepo.reopen`, `jobCompletion.ts`, `BookingService.correct`.
+
 ## Shop-floor timers
 
 **OrderlineBOX** has a run screen (`PCKt037a`) opened from the machine's work-to list on a PC.

@@ -87,6 +87,7 @@ export function OperationRoute({
   onRemove,
   onSendOutside,
   onBringInHouse,
+  onToggleComplete,
   outwork,
 }: {
   readonly job: WorksOrder;
@@ -103,6 +104,8 @@ export function OperationRoute({
   readonly onRemove: (op: JobOperation) => void;
   readonly onSendOutside: (op: JobOperation) => void;
   readonly onBringInHouse: (op: JobOperation) => void;
+  /** Ticks an in-house step complete, or back; omitted when the office may not. */
+  readonly onToggleComplete?: ((op: JobOperation) => void) | undefined;
 }) {
   const ops = [...job.operations].sort((a, b) => a.seq - b.seq);
   const today = todayIso();
@@ -183,6 +186,17 @@ export function OperationRoute({
                   {canBook && isBookable(op) && (
                     <Button variant="ghost" size="sm" className="h-7" onClick={() => onBook(op)}>
                       Book
+                    </Button>
+                  )}
+                  {onToggleComplete && !outside && (
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      className="h-7"
+                      onClick={() => onToggleComplete(op)}
+                      aria-label={`${state === "done" ? "Reopen" : "Complete"} step ${op.seq} (${op.machineCode})`}
+                    >
+                      {state === "done" ? "Reopen step" : "Complete step"}
                     </Button>
                   )}
                   {canRaisePo && open && outside && state !== "done" && !onOrder && (

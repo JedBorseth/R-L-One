@@ -277,6 +277,22 @@ export class WorksOrder extends Schema.Class<WorksOrder>("WorksOrder")({
    * out the job clears. 0 for a stock job.
    */
   leftoverQty: Schema.Number,
+  /**
+   * Why the job was completed with its board not issued or nothing booked; empty when it was
+   * not (or once it is reopened).
+   */
+  completionReason: Schema.String,
+  /**
+   * Nothing has been booked on the job: no production or time, no outwork back, no finished
+   * stock. Completing it then needs a reason, as it does when its board was never issued
+   * (`needsBoard` with no `boardIssuedQty`). False for a job brought over from OrderlineBOX.
+   */
+  nothingBooked: Schema.Boolean,
+  /**
+   * Board and roll still on pallets held for the job (bought or received for it, or returned
+   * to its pallet). Completing the job by hand puts it back to free stock.
+   */
+  heldBoardQty: Schema.Number,
 }) {}
 
 // ---------------------------------------------------------------------------------------
@@ -838,8 +854,16 @@ export const CompleteWorksOrderInput = Schema.Struct({
    * releases it to free stock. Required when there is some.
    */
   leftover: Schema.optionalKey(LeftoverDisposition),
+  /**
+   * Why the job is complete though its spec's board was never issued, or nothing was booked
+   * on it (no production and no finished stock). Required then; ignored otherwise.
+   */
+  reason: Schema.optionalKey(Schema.String),
 });
 export type CompleteWorksOrderInput = typeof CompleteWorksOrderInput.Type;
+
+export const ReopenWorksOrderInput = Schema.Struct({ woNo: PositiveInt });
+export type ReopenWorksOrderInput = typeof ReopenWorksOrderInput.Type;
 
 export const PlanSuggestionsInput = Schema.Struct({
   /** One job; omit for every job with unplanned operations. */
@@ -1034,12 +1058,24 @@ export class ProductionRpcs extends RpcGroup.make(
    * Complete the job and tick every operation. Stock an order's job holds beyond what its
    * line still has to despatch is cleared (`leftover`), and a line with nothing left to
    * despatch closes; on a job already complete (its last operation was booked) that is all
-   * it does.
+   * it does. Board still held for the job goes back to free stock. Completing a job whose
+   * board was never issued, or with nothing booked, needs a `reason`.
    */
   Rpc.make("completeWorksOrder", {
     payload: CompleteWorksOrderInput,
     success: WorksOrder,
     error: Schema.Union([NotFound, InvalidState, ValidationFailed]),
+  }),
+  /**
+   * Put a complete job back to work, to book overs or put a mistake right: in progress (open
+   * if nothing was done on it), with the operations its completion ticked, and its last one,
+   * unticked. Leftover stock already cleared and an order line already closed stay as they
+   * are. Refused on a job that is not complete.
+   */
+  Rpc.make("reopenWorksOrder", {
+    payload: ReopenWorksOrderInput,
+    success: WorksOrder,
+    error: Schema.Union([NotFound, InvalidState]),
   }),
   Rpc.make("cancelWorksOrder", {
     payload: WoNoPayload,

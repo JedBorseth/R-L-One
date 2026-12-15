@@ -1,7 +1,7 @@
 import { useAtomSet } from "@effect/atom-react";
 import type { LeftoverDisposition, WorksOrder } from "@rl-one/domain";
 import * as Exit from "effect/Exit";
-import { AlertCircleIcon, Loader2Icon } from "lucide-react";
+import { AlertCircleIcon, Loader2Icon, TriangleAlertIcon } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -13,6 +13,8 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import { Label } from "@/components/ui/label";
+import { Textarea } from "@/components/ui/textarea";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { formatInteger } from "@/lib/format";
 import { completeWorksOrderAtom, productionKey } from "@/rpc/production";
@@ -25,6 +27,25 @@ import { describeFailure } from "./status";
  */
 export const needsCloseOut = (job: WorksOrder) =>
   job.status === "complete" && job.orderLineOutstandingQty <= 0 && job.leftoverQty > 0;
+
+/**
+ * Why completing an outstanding job is probably a slip: the server then asks for a reason. A
+ * job completed before its board is issued could take no board or stock after.
+ */
+export const completionProblems = (job: WorksOrder): ReadonlyArray<string> =>
+  job.status === "complete" || job.status === "cancelled"
+    ? []
+    : [
+        ...(job.needsBoard && job.boardIssuedQty <= 0 ? ["Its board has not been issued."] : []),
+        ...(job.nothingBooked ? ["Nothing has been booked on it."] : []),
+      ];
+
+/** An outstanding order's job whose line has shipped in full: there is nothing left to make. */
+export const shippedInFull = (job: WorksOrder) =>
+  (job.status === "open" || job.status === "in_progress") &&
+  job.salesOrderLineId !== null &&
+  job.orderLineStatus !== "cancelled" &&
+  job.orderLineOutstandingQty <= 0;
 
 /** "Complete job", or on a complete job with stock left, "Close out". */
 export function CompleteJobDialog({
@@ -54,6 +75,8 @@ function CompleteJobForm({
 }) {
   const complete = useAtomSet(completeWorksOrderAtom, { mode: "promiseExit" });
   const [leftover, setLeftover] = useState<LeftoverDisposition>("waste");
+  const [reason, setReason] = useState("");
+  const problems = completionProblems(job);
   const [busy, setBusy] = useState(false);
   const [serverError, setServerError] = useState<string | null>(null);
   const hasLeftover = job.leftoverQty > 0;
@@ -62,10 +85,18 @@ function CompleteJobForm({
   const line = `${job.orderNo}/${job.lineNo}`;
 
   const onConfirm = async () => {
+    if (problems.length > 0 && reason.trim() === "") {
+      setServerError("Say why the job is complete.");
+      return;
+    }
     setBusy(true);
     setServerError(null);
     const exit = await complete({
-      payload: { woNo: job.woNo, ...(hasLeftover ? { leftover } : {}) },
+      payload: {
+        woNo: job.woNo,
+        ...(hasLeftover ? { leftover } : {}),
+        ...(problems.length > 0 ? { reason: reason.trim() } : {}),
+      },
       reactivityKeys: [productionKey],
     });
     setBusy(false);
@@ -91,7 +122,40 @@ function CompleteJobForm({
       </DialogHeader>
 
       <div className="grid gap-4 text-sm">
+        {problems.length > 0 && (
+          <div className="grid gap-2">
+            <div
+              role="status"
+              className="bg-warning-soft text-warning-ink flex items-start gap-2 rounded-lg px-3 py-2"
+            >
+              <TriangleAlertIcon className="mt-0.5 size-4 shrink-0" />
+              <span>
+                {problems.join(" ")} A complete job takes no more board or production until it is
+                reopened.
+              </span>
+            </div>
+            <Label htmlFor="complete-reason">Why is it complete?</Label>
+            <Textarea
+              id="complete-reason"
+              rows={2}
+              value={reason}
+              onChange={(e) => setReason(e.target.value)}
+              placeholder="Customer cancelled, made on another job…"
+            />
+          </div>
+        )}
+        {!alreadyComplete && shippedInFull(job) && (
+          <p>
+            Order line <span className="font-mono">{line}</span> has shipped in full.
+          </p>
+        )}
         {!alreadyComplete && <p>Every operation on the job is ticked complete.</p>}
+        {job.heldBoardQty > 0 && (
+          <p>
+            {formatInteger(job.heldBoardQty)} sheets of board still held for the job go back to free
+            stock.
+          </p>
+        )}
         {owed > 0 && (
           <p>
             Order line <span className="font-mono">{line}</span> still has {formatInteger(owed)} to
