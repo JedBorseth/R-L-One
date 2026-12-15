@@ -7,6 +7,7 @@ import Backend from "./apps/server/src/worker.ts";
 import { AuthEnv } from "./infra/auth.ts";
 import { Database, DatabasePlacement, Hyperdrive } from "./infra/database.ts";
 import { resourceName } from "./infra/names.ts";
+import { RealtimeEnv } from "./infra/realtime.ts";
 
 /**
  * Rules for the static assets (Cloudflare's `_headers` format). Vite puts a
@@ -48,6 +49,7 @@ export class Website extends Cloudflare.Website.Vite<Website>()(
         HYPERDRIVE: yield* Hyperdrive,
         BETTER_AUTH_URL: Cloudflare.Workers.URL,
         ...(yield* AuthEnv),
+        ...(yield* RealtimeEnv),
       },
     };
   }),

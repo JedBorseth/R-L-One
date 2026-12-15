@@ -210,6 +210,66 @@ export class LocationStockLine extends Schema.Class<LocationStockLine>("Location
   free: Schema.Number,
 }) {}
 
+/**
+ * A customer's finished stock of one part at one location (Customer Location Stock,
+ * `PCKp048`). `locationCustomerCode` is set when the location is a customer location (a site
+ * of the customer's own); null = one of RL's own locations.
+ */
+export class CustomerLocationStockLine extends Schema.Class<CustomerLocationStockLine>(
+  "CustomerLocationStockLine",
+)({
+  customerCode: Schema.String,
+  customerName: Schema.String,
+  /** The customer's sales area. */
+  areaCode: Schema.NullOr(Schema.String),
+  partId: RowId,
+  partNo: Schema.String,
+  description: Schema.String,
+  /** The customer's own reference for the spec. */
+  customerRef: Schema.String,
+  unitCode: Schema.String,
+  locationCode: Schema.String,
+  locationDescription: Schema.String,
+  locationCustomerCode: Schema.NullOr(Schema.String),
+  pallets: Schema.Int,
+  physical: Schema.Number,
+  allocated: Schema.Number,
+  free: Schema.Number,
+}) {}
+
+/**
+ * One part's stock in one warehouse bin (Located Stock, `PCKp078`): warehouse, then location.
+ * Pallets with no warehouse are in the default warehouse.
+ */
+export class LocatedStockLine extends Schema.Class<LocatedStockLine>("LocatedStockLine")({
+  warehouseCode: Schema.NullOr(Schema.String),
+  locationCode: Schema.String,
+  locationDescription: Schema.String,
+  /** Set when the location is a customer location. */
+  locationCustomerCode: Schema.NullOr(Schema.String),
+  partId: RowId,
+  partNo: Schema.String,
+  kind: StockPartKind,
+  description: Schema.String,
+  customerCode: Schema.NullOr(Schema.String),
+  unitCode: Schema.String,
+  pallets: Schema.Int,
+  physical: Schema.Number,
+  allocated: Schema.Number,
+  free: Schema.Number,
+  /** When the oldest open pallet here was made. */
+  oldestPalletAt: Schema.Date,
+}) {}
+
+/** One row of Transfer Customer Location Stock: move this much of a part to another location. */
+export const CustomerLocationTransferLine = Schema.Struct({
+  partId: RowId,
+  fromLocationCode: Code,
+  toLocationCode: Code,
+  quantity: Positive,
+});
+export type CustomerLocationTransferLine = typeof CustomerLocationTransferLine.Type;
+
 /** A pallet row of Adjust Pallet Stock and its new quantity (0 empties it). */
 export const PalletQuantityChange = Schema.Struct({
   palletId: RowId,
@@ -449,5 +509,49 @@ export class StockRpcs extends RpcGroup.make(
       ...Paging,
     },
     success: Schema.Array(LocationStockLine),
+  }),
+  /**
+   * Customer Location Stock (`PCKp048`): customers' finished stock per part and location, by
+   * customer, sales area range and location range. Ranges are inclusive, case ignored.
+   */
+  Rpc.make("customerLocationStock", {
+    payload: {
+      customerCode: Schema.optionalKey(Schema.String),
+      areaFrom: Schema.optionalKey(Schema.String),
+      areaTo: Schema.optionalKey(Schema.String),
+      locationFrom: Schema.optionalKey(Schema.String),
+      locationTo: Schema.optionalKey(Schema.String),
+      /** Only stock at customer locations. */
+      customerLocationsOnly: Schema.optionalKey(Schema.Boolean),
+      ...Paging,
+    },
+    success: Schema.Array(CustomerLocationStockLine),
+  }),
+  /** Located Stock (`PCKp078`): stock per warehouse and location bin, finished or material. */
+  Rpc.make("locatedStock", {
+    payload: {
+      stockClass: Schema.optionalKey(StockClass),
+      warehouseCode: Schema.optionalKey(Code),
+      locationCode: Schema.optionalKey(Code),
+      ...Paging,
+    },
+    success: Schema.Array(LocatedStockLine),
+  }),
+  /**
+   * Transfer Customer Location Stock (`PCKt019`): move a customer's finished stock between
+   * locations, to and from customer locations, all lines or none. Free pallets move first,
+   * oldest first; a pallet allocated to a job keeps its job. Returns the customer's stock at
+   * the locations afterwards.
+   */
+  Rpc.make("transferCustomerLocationStock", {
+    payload: {
+      customerCode: Schema.String,
+      lines: Schema.Array(CustomerLocationTransferLine).check(
+        Schema.isMinLength(1),
+        Schema.isMaxLength(200),
+      ),
+    },
+    success: Schema.Array(CustomerLocationStockLine),
+    error: Schema.Union([NotFound, UnknownReference, ValidationFailed, InsufficientStock]),
   }),
 ).middleware(Authentication) {}

@@ -22,7 +22,7 @@ import { RlOneClient } from "@/rpc-client";
 /**
  * The extra values some code tables carry (a unit's pricing quantity, a tax code's rate, a
  * classification's margin range and nominal, a delivery price, a pallet's weight, the default
- * warehouse, a cost centre's costing and budgets, an operation's flags, an outside process's
+ * warehouse, a customer location's customer, a cost centre's costing and budgets, an operation's flags, an outside process's
  * expense codes), as the add/change form edits them. Other kinds keep whatever they hold:
  * the form leaves their attributes alone.
  */
@@ -33,6 +33,7 @@ export type AttributeKind =
   | "delivery"
   | "pallet_type"
   | "warehouse"
+  | "location"
   | "cost_centre"
   | "operation_code"
   | "outside_process";
@@ -44,6 +45,7 @@ export const attributeKindOf = (kind: ReferenceCodeKind): AttributeKind | null =
     case "classification":
     case "pallet_type":
     case "warehouse":
+    case "location":
     case "cost_centre":
     case "operation_code":
     case "outside_process":
@@ -76,6 +78,7 @@ export interface AttributeDraft {
   priceUnit: string;
   weightKg: string;
   isDefault: boolean;
+  customerCode: string;
   locationCode: string;
   materialPct: string;
   overheadPct: string;
@@ -101,6 +104,7 @@ export const emptyAttributes: AttributeDraft = {
   priceUnit: "",
   weightKg: "",
   isDefault: false,
+  customerCode: "",
   locationCode: "",
   materialPct: "",
   overheadPct: "",
@@ -163,6 +167,7 @@ export function attributeDraftOf(attributes: Readonly<Record<string, unknown>>):
     priceUnit: str(attributes.priceUnit),
     weightKg: str(attributes.weightKg),
     isDefault: attributes.isDefault === true,
+    customerCode: str(attributes.customerCode),
     locationCode: str(attributes.locationCode),
     materialPct: str(attributes.materialPct),
     overheadPct: str(attributes.overheadPct),
@@ -252,6 +257,14 @@ export function buildAttributes(kind: ReferenceCodeKind, draft: AttributeDraft):
     case "warehouse":
       attributes = draft.isDefault ? { isDefault: true } : {};
       break;
+    case "location": {
+      const customer = draft.customerCode.trim().toUpperCase();
+      if (customer && !/^[A-Z0-9]{1,10}$/.test(customer)) {
+        return { error: "Enter the customer's account code, or leave it blank." };
+      }
+      attributes = customer ? { customerCode: customer } : {};
+      break;
+    }
     case "cost_centre": {
       attributes = draft.isDefault ? { isDefault: true } : {};
       const location = draft.locationCode.trim();
@@ -335,6 +348,8 @@ export function describeAttributes(
       return a.weightKg === undefined ? "—" : `${formatNumber(Number(a.weightKg))} kg`;
     case "warehouse":
       return a.isDefault === true ? "Default" : "—";
+    case "location":
+      return typeof a.customerCode === "string" ? `At customer ${a.customerCode}` : "—";
     case "cost_centre": {
       const parts = [
         ...(a.isDefault === true ? ["Default"] : []),
@@ -456,6 +471,24 @@ export function AttributeFields({
           checked={value.isDefault}
           onChange={(isDefault) => set({ isDefault })}
         />
+      );
+    case "location":
+      return (
+        <div className="flex flex-col gap-4 sm:flex-row sm:items-end">
+          <div className="grid gap-2 sm:w-40">
+            <Label htmlFor="code-customer">Customer site of</Label>
+            <Input
+              id="code-customer"
+              placeholder="Account code"
+              value={value.customerCode}
+              onChange={(e) => set({ customerCode: e.target.value.toUpperCase() })}
+            />
+          </div>
+          <p className="text-muted-foreground text-sm sm:pb-2">
+            For a location at a customer's own site: it holds only that customer's finished stock,
+            and despatch does not pick from it. Leave blank for RL's own locations.
+          </p>
+        </div>
       );
     case "cost_centre":
       return (

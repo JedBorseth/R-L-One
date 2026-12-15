@@ -110,6 +110,15 @@ export class StockLedger extends Context.Service<
       worksOrderNo: number | null,
       reference: string,
     ) => Effect.Effect<void, NotFound, CurrentUser>;
+    /**
+     * Move a whole pallet to another location; its quantity, cost, job and history stay. The
+     * audit gets the move as a transfer out of the old location and into the new one.
+     */
+    readonly relocate: (
+      palletId: number,
+      locationCode: string,
+      note: MovementNote & { readonly toReference: string },
+    ) => Effect.Effect<void, NotFound, CurrentUser>;
     /** Read a pallet and lock it for the rest of the transaction. */
     readonly lockPallet: (palletId: number) => Effect.Effect<PalletRow, NotFound>;
   }
@@ -259,7 +268,38 @@ export class StockLedger extends Context.Service<
         Effect.catchTag("SqlError", Effect.die),
       );
 
-      return StockLedger.of({ receive, addToPallet, take, allocate, lockPallet });
+      const relocate = Effect.fn("StockLedger.relocate")(
+        function* (
+          palletId: number,
+          locationCode: string,
+          note: MovementNote & { readonly toReference: string },
+        ) {
+          const pallet = yield* lockPallet(palletId);
+          yield* writeMovement({
+            partId: pallet.partId,
+            palletId: pallet.id,
+            type: "transfer_out",
+            delta: -pallet.quantity,
+            unitCost: pallet.unitCost,
+            note,
+          });
+          yield* sql`UPDATE pallets SET location_code = ${locationCode} WHERE id = ${pallet.id}`.pipe(
+            Effect.orDie,
+          );
+          yield* writeMovement({
+            partId: pallet.partId,
+            palletId: pallet.id,
+            type: "transfer_in",
+            delta: pallet.quantity,
+            unitCost: pallet.unitCost,
+            note: { ...note, reference: note.toReference },
+          });
+        },
+        sql.withTransaction,
+        Effect.catchTag("SqlError", Effect.die),
+      );
+
+      return StockLedger.of({ receive, addToPallet, take, allocate, relocate, lockPallet });
     }),
   );
 }
