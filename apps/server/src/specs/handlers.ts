@@ -3,7 +3,7 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import { RouteOps } from "../estimating/RouteOps.ts";
 import { CustomerPriceRepo } from "./CustomerPriceRepo.ts";
-import { redactSpec, redactSpecSummary } from "./redact.ts";
+import { redactSample, redactSpec, redactSpecSummary } from "./redact.ts";
 import { SpecRepo } from "./SpecRepo.ts";
 
 /** Specs and customer prices. Requires `SqlClient`, `References` and `Sequences`. */
@@ -80,7 +80,13 @@ export const SpecHandlers = SpecRpcs.toLayer(
       previewSpecArchive: (cutOff) => specs.previewArchive(cutOff),
       archiveOldSpecs: (input) => specs.archiveOld(input),
       listSpecEvents: ({ specNo }) => specs.listEvents(specNo),
-      listSpecSamples: (query) => specs.listSamples(query),
+      setToolLocation: (input) => specs.setToolLocation(input),
+      listSpecSamples: (query) =>
+        Effect.gen(function* () {
+          const rows = yield* specs.listSamples(query);
+          const user = yield* CurrentUser;
+          return rows.map((row) => redactSample(user, row));
+        }),
       createSpecSample: (input) => specs.createSample(input),
       replySpecSample: (input) => specs.replySample(input),
       listCustomerPrices: (query) => prices.list(query),

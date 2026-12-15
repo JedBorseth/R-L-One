@@ -181,7 +181,8 @@ const readyColumns = readyHelper.columns([
             <span className="truncate font-medium">{info.getValue()}</span>
             <Code className="text-muted-foreground">{info.row.original.customerCode}</Code>
           </span>
-          {credit !== "clear" && (
+          {/* Null for staff without contacts.view (the shop floor). */}
+          {credit !== null && credit !== "clear" && (
             <span title={creditStatusMeta[credit].hint}>
               <CreditStatusBadge status={credit} />
             </span>
@@ -529,7 +530,10 @@ function DespatchScreen() {
                       />
                     }
                   />
-                  <DataTablePagination table={historyTable} />
+                  <DataTablePagination
+                    table={historyTable}
+                    truncated={{ at: 500, noun: "despatch notes" }}
+                  />
                 </>
               ))
               .render()}

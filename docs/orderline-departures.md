@@ -191,22 +191,35 @@ price must stay readable afterwards. This is how the owner's earlier quoting app
 works. `packages/domain/src/quoting/`, `QuoteRepo`, `ConvertQuote`; design in
 [quoting.md](quoting.md).
 
-## Quote numbers
+## Item numbers
 
-**OrderlineBOX** has no quote number of its own: a quotation is numbered by its spec (200xxx,
-the spec series) and version.
+**OrderlineBOX** numbers specs from one series for every customer (200247), a version as
+`200247.001`, and a quotation by its spec. It has no field for RL Packaging's own item number,
+so staff typed that into the customer reference ("12-3456 - ZZP238").
 
-**RL One** numbers quotes the way rl-erp does, on the owner's word (rl-erp CONTRACT-10 round
-22): the customer's three letters + one sequence shared by every customer, CPP0001, then
-AWP0002, then CPP0003. The letters are the customer's quote code (XXX while a quote has no
-customer); a draft's letters follow its customer and a sent, won or lost quote keeps them. A
-converted quote's spec still takes the next spec number and names the quote in its alternative
-reference.
+**RL One** numbers an item with the customer's letters and that customer's own count from 1000:
+CPP1000, CPP1001, and AWP1000 for the next customer. The first version is the bare number and
+each later one adds a decimal: CPP1000.1 is the second version, CPP1000.2 the third. A finished
+part carries its version's number.
 
-Why: a quote is its own record, not a spec ("Quotes are worksheets"), and estimators and
-customers tell quotes apart by customer at a glance. `customers.quote_code`,
-`quotes.quote_code`/`reference`, migration `20261217000000_quote_codes.sql`, `QuoteCodes`;
-design in [quoting.md](quoting.md) ("Quote numbers").
+- **Quotes** take the number their item will have. Quote CPP1001 becomes item CPP1001 when it is
+  won; a lost quote leaves a gap. A requote is the next decimal (CPP1001.1), and the item it wins
+  starts at that version. A quote with no customer is XXX and its key until one is picked.
+- **Letters** are two to five, one customer's alone, and editable in the customer editor. They
+  start as the letters of the account code (CPP001 gives CPP), else some suggested from the name.
+  New letters apply to draft quotes and everything numbered after; items and sent quotes keep
+  theirs, as does an item moved to another customer.
+- **Items brought from OrderlineBOX** keep the number staff gave them (CPP252B), read from their
+  references on import; one with no clear number gets the customer's next new one, and the import
+  lists it ([orderline-migration.md](orderline-migration.md)). The OrderlineBOX number stays
+  searchable and shows on the item's page.
+- Quotes numbered before this (CPP0001, 10001) keep the number the customer was sent.
+
+Why: the owner's word (2026-12-15). These are the numbers staff, customers and the floor already
+say, and one number follows a job of work from quote to repeat order. `specs.item_no`,
+`customers.item_prefix` and `next_item_no`, `quotes.item_no` and `item_version`, the SQL function
+`item_number`; `ItemNumbers` (`apps/server/src/shared/`), `packages/domain/src/ItemNumber.ts`;
+migration `20261229010000_item_numbers.sql`. Code, RPCs and URLs still call the number `specNo`.
 
 ## Board prices are supplier price books
 
@@ -331,21 +344,48 @@ workbooks for jobs the OrderlineBOX sheet does not fit.
 **RL One** prints one of five dockets: box, laminated, labour, pad / die cut and partition.
 `getJobSheet` suggests one from the spec and route (partition or laminating in the
 descriptions, hand work only, die cut or no depth, else box) and the print page can switch it.
-Every size prints in inches with millimetres beside it (1 in = 25.4 mm, to 1 mm). Scores are
+Every size prints in decimal inches, to four places (18.3125″, not 18 5/16″), with
+millimetres beside it (1 in = 25.4 mm, to 1 mm); the spec screens and the tooling register show
+decimal inches too. Scores are
 stored as parts in sixteenths (`mill_scores_16ths`, `cross_scores_16ths`) so they can print in
 both units; a quote converted to a spec carries its corrugator scores and slotter panels.
 Printing records the print on jobs not printed before; a reprint keeps the first date.
 
+A die-cut job says so in the docket's title ("Die cut docket", or "Die cut · Box docket" on
+another layout), and a die-cut or printed job carries a bold band under the heading: DIE CUT
+with the die and where it is kept, PRINTED with the plate, where it is kept and the inks, and
+the instruction to take the print from the CAD and check the docket's scores against it. The
+flat blank of a printed box or tray has PRINTED across it under the scores (only the blank:
+the finished box beside it says printed in its caption). Before printing, the print page can replace the
+drawing of the finished box or tray with SEE CAD, for jobs where the CAD is the drawing to
+work from.
+
+A job sheet is always one letter page. It is laid out at the printed width, and one too long
+for the page (long notes, a long route) prints scaled down just enough to fit. It prints in
+solid black with static (not variable) fonts, so a laser printer draws crisp text rather than
+dithered grey and rasterised glyphs. It carries no logo (the docket stays in the plant): the
+docket's title and the job's barcode share the top line, and the customer and customer PO
+print largest under it. The board box has a blank "Sheets received" area for writing in the
+board as it arrives.
+
+A two-piece box (OrderlineBOX style 2201, "RSC 2-piece, 2 x component") is two half-blanks,
+each a glue flap and two panels, glued at the corners. RL One has no style components yet, so
+a job is two-piece when its style or description says two-piece (2-piece, 2pc). Its spec
+describes one piece; the docket prints a TWO PIECE band with the pieces per box and the pieces
+to make, draws one piece, and its sheets needed count two pieces for every box. Board ordering
+and the stock screen's board demand still count one blank per box.
+
 Each docket carries a to-scale drawing made from the spec: a box its finished shape and its
-slotted blank (glue flap, panels, flaps, slots and scores), a die-cut tray its shape and its
+slotted blank (glue flap, panels, flaps, slots and scores; drawn turned half a turn so the glue
+flap is on the right, with the docket's scores listed in the order they are drawn), a die-cut tray its shape and its
 floor-and-walls blank, a pad its piece, a partition its strip with the slots cut halfway down,
-a laminated job its layers (face sheet, adhesive, board) beside its box or pad, and a labour
+a laminated box two pages (below), and a labour
 job the finished product; jobs several out show how the blanks sit on the board sheet. The
 flat drawings are hatched along the flutes, marked "Flute direction": flutes run along the
 deckle, and the blank's width (flap, depth, flap) lies along the deckle, so a box's flutes
 run up its sides. The sheet prints only what the floor works from: no
 addresses, set-up times, run speeds or estimated hours (those stay on the job screen), the
-route has write-ins for good quantity and initials, and the notes box appears only when the
+route has write-ins for good quantity and initials, packing has a blank box for pallet counts, and the notes box appears only when the
 job has notes. A description that says divider pad is a pad, not a partition.
 
 Why: the Jumbo works in metric, and one layout forced the laminated, labour and partition jobs
@@ -353,6 +393,34 @@ back onto the workbooks. Free-text scores cannot be converted. Operators read a 
 than a list of sizes, and a sheet crowded with planning figures and empty boxes hid what they
 need. Migration `20261216002000_spec_scores.sql`; `JobSheetRepo`, `job-sheet-document.tsx`,
 `docket-drawings.tsx`.
+
+## Laminated boxes: an inner sleeve cut to the outer's scores
+
+**OrderlineBOX** has no laminated product: a spec has one board and one set of scores, and the
+floor keeps laminated jobs on an Excel docket workbook. rl-erp's laminated quote priced an
+inner box made to the box inside size with the outer fitted over it, a caliper bigger.
+
+**RL One** makes a laminated box from an outer box and an inner sleeve glued flat to the back
+of the outer's body and folded with it. The spec says only that it has a sleeve
+(`inner_sleeve`), which board the sleeve is cut from (a supplier material ordered for the job,
+or a stock sheet), and which route steps make it (`piece` on the route and the job's
+operations). The sleeve has no size of its own: it is always the outer's blank length with
+the outer's cross scores, part for part, and as tall as the outer's depth score
+(`innerSleeveOf`). The docket prints two pages, each one page: the outer with the sleeve
+hatched on the back of its body, then the sleeve flat with its board and the steps that make
+it. The sleeve is drawn mirrored, as it lies on the back of the outer (the outer printed side
+down): its glue tab on the left, under the outer's, and its cross scores listed glue tab first.
+A spec whose scores do not add up to its blank length gets no sleeve drawing and a warning
+instead. The laminated quote prices both pieces at the same size, the inner always a sleeve
+with the outer's glue tab, and a won quote's spec keeps only the outer's scores (placed on the
+running total, so they add up to the blank) and orders the sleeve's sheets at the outer's
+depth score by blank length. The spec page has a Lamination panel to turn the sleeve on, pick
+its board and mark its steps.
+
+Why: the sleeve is scored where the box is so the laminated blank still folds as a box; any
+size kept apart from the outer's, or worked out with an allowance, can drift from it, and a
+sleeve 1/8" off does not line up. Migration `20261229000000_laminated_inner_sleeve.sql`;
+`Lamination.ts`, `lamination.ts` (quote), `laminate-inner.ts`, `spec-lamination.tsx`.
 
 ## Invoices print each tax on its own line
 
@@ -432,7 +500,12 @@ filling the label from top to bottom, on a 4 x 6 inch label.
 the label is laid out at 4 x 6 inches (as the screen shows it) and printed 1.7 times larger,
 6.8 x 10.2 inches. Its top quarter (about 2.5 inches on paper) is left blank, with a dashed
 fold line, and it prints no barcode. A regular label carries R&L Packaging's logo; a blind
-label carries none.
+label carries none, nor a "Customer" heading over the customer's name. Everything prints
+large and bold, to read from a forklift and through shrink wrap: the pallet count ("1 of 4"),
+the customer and the customer PO, and in a box at the bottom the product with its size and
+the quantity, centred. A bundled product shows its whole
+bundles under the quantity ("32 bundles of 25"); a pallet that is not whole bundles shows no
+count.
 
 Why: the floor folds the top of the label over and tucks it into the stack of material, so
 printing there is wasted, and nothing at RL Packaging scans pallets today (owner decision,
@@ -1282,7 +1355,10 @@ Read-only. Admins give roles on Setup > Users and roles; a user can hold several
 permissions add up. Every RPC names the permission it needs, and the server refuses the call
 without it, so locking a menu entry is never the only protection. Prices and costs are
 blanked on the server for users without permission to see them, which replaces Spec Pricing
-Access. Nobody signs in with a password: a new Microsoft 365 sign-in waits for an admin to
+Access. So are customer contact details (addresses, phone numbers, emails, contact people,
+payment terms and credit standing) for the Shop floor role, which OrderlineBOX shows to
+anyone who can open the screen: the plant owner's rule is that operators see a customer's
+name, to label skids, and nothing else about it ([auth.md](auth.md)). Nobody signs in with a password: a new Microsoft 365 sign-in waits for an admin to
 give a role. There are no screen passwords.
 
 Why: owner decision (2026-12-14). A few fixed roles are easier to reason about and test than
@@ -1380,6 +1456,42 @@ buyer who spoke to the supplier. Supplier invoice matching (`InvNo`, invoiced va
 "Inv Comp") is left for later. `OrderReportRpcs` (`packages/domain/src/OrderReport.ts`),
 `OrderReportRepo`, `apps/web/src/routes/_staff/reports/`, `po-lines.tsx`; migration
 `20261223000000_po_order_book.sql`.
+
+## Slotted blanks: glue tab on the width panel, closing panel short
+
+**OrderlineBOX** lays a regular slotted box out from its style formula (`PCKm003b`), its
+panels in the order width, length, width, length, glue flap, with the end width panel carrying
+1/8" less allowance than the others ([01-sales-estimating.md](functional/01-sales-estimating.md)
+3.3).
+
+**RL One** lays out RSC, HSC, FOL and sleeve blanks from the glue tab as glue tab | W | L | W
+| L: the tab joins a width panel, and the closing length panel, which glues over the tab, is
+one board caliper (the flute's allowance table) shorter than the other length panel. The blank
+length is short by the same amount, and the job sheet draws the blank in that order from the
+spec's stored scores.
+
+Why: the general manager asked for the glue tab on the smaller width panel and for the last
+panel to be reduced by about the board's thickness (December 2026 docket review). Specs
+already on file keep the scores they were made with; the drawing follows the spec, so the
+CAD always matches what the slotter is set to, and a docket whose glue tab joins a length panel
+says to check the spec. `blankOf`, `scoreLayout` (quoting geometry).
+
+## Die and plate locations come from the tooling register
+
+**OrderlineBOX** keeps a location (10 characters) on each spec's origination record
+(`PCKt001o`), one per tool type, beside its status, suppliers and charge.
+
+**RL One** keeps where each cutting die and print plate is kept on its entry in the tooling
+register (`tooling.location`), matched to the spec by the die or plate reference as the
+register matches specs (kind, case and spaces ignored). Every spec and version using a die
+shows its place; it can be set or moved from the register or, on any spec status, from the
+spec's Tooling panel (`setToolLocation`, which adds a reference the register does not have
+yet), and the job sheet prints it in the DIE CUT and PRINTED bands.
+
+Why: the floor asked for the die and plate location on the docket so tooling can be found
+before a run, and a die shared by several specs is in one place. Moving a die is not a design
+change, so it must not need a new spec version. `SpecRepo.setToolLocation`,
+`spec-tooling.tsx`, `JobSheetRepo`, `job-sheet-document.tsx`.
 
 ## Board top-ups, cancelled receipts and PO sends
 

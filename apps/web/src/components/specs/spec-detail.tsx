@@ -8,6 +8,7 @@ import type {
   SpecSummary,
   SpecVersionSummary,
 } from "@rl-one/domain";
+import { itemNumber } from "@rl-one/domain/literals";
 import { PinIcon } from "lucide-react";
 import type { ReactNode } from "react";
 import { Code } from "@/components/app/page";
@@ -268,6 +269,9 @@ export function RouteSteps({ route }: { readonly route: ReadonlyArray<SpecRouteO
                   · outside: {op.outsideProcessCode}
                 </span>
               )}
+              {op.piece === "inner" && (
+                <span className="text-muted-foreground text-xs">· makes the inner sleeve</span>
+              )}
             </div>
             <div className="text-muted-foreground mt-0.5 text-xs tabular">
               {op.setupMinutes} min setup · {formatInteger(op.runSpeed)}/h · {op.operators} crew
@@ -280,10 +284,12 @@ export function RouteSteps({ route }: { readonly route: ReadonlyArray<SpecRouteO
 }
 
 export function VersionList({
+  specNo,
   versions,
   current,
   onSelect,
 }: {
+  readonly specNo: string;
   readonly versions: ReadonlyArray<SpecVersionSummary>;
   readonly current: number;
   readonly onSelect?: (versionNo: number) => void;
@@ -305,7 +311,9 @@ export function VersionList({
                 active ? "bg-muted" : onSelect && "hover:bg-muted/60",
               )}
             >
-              <span className="w-8 shrink-0 font-mono text-xs font-medium">v{v.versionNo}</span>
+              <span className="shrink-0 font-mono text-xs font-medium">
+                {itemNumber(specNo, v.versionNo)}
+              </span>
               <span className="text-muted-foreground min-w-0 flex-1 truncate text-xs">
                 {v.versionReason || (v.versionNo === 1 ? "First version" : "No reason given")}
               </span>

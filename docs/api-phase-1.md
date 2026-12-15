@@ -72,8 +72,8 @@ Old programs: `SLPm010`, `PCKm006`, `PCKm008`, `SLPm011`, `PCKm015`, `PCKt001na`
 | --- | --- |
 | `listCustomers` | Search by code/name/postcode; filter by account type (customer/prospect), rep, inactive. |
 | `getCustomer` | Full account: address (with city, region, country), codes, credit, tax, delivery restrictions, home or export, cash account and apply delivery charge, notes, the account-opening checks, and the last contact, quote and order dates (derived, never typed). |
-| `createCustomer`, `updateCustomer` | Create (code must be free) and patch an account, including its quote code (the three letters on its quote numbers: unique, not XXX). |
-| `suggestQuoteCode` | The letters the customer's next quote takes: its quote code, else the letters on its latest quote, else a free code suggested from its name. |
+| `createCustomer`, `updateCustomer` | Create (code must be free) and patch an account, including the two to five letters its item and quote numbers start with (unique, not XXX). |
+| `suggestItemPrefix` | The letters the customer's next item or quote takes: its own, else those its account code starts with, else free ones suggested from its name. |
 | `renameCustomer` | Change an account code; every record that names it follows. |
 | `convertProspect` | Turn a prospect into a customer account, optionally under a new code. Refuses while the new customer form or credit application is not recorded unless staff override it, and records who converted it and whether they overrode. |
 | `recordOnboardingCheck` | Record (or clear) when the new customer form or credit application came in; who recorded it is stamped. |
@@ -115,8 +115,8 @@ Old programs: `PCKt001` and its sub-screens (`a`, `d`, `dr`, `dcp`, `f`, `x`, `d
 | --- | --- |
 | `listSpecs` | Catalogue by customer, status, text; the approval queue is `status: unapproved`. |
 | `searchSpecsBySize` | Specs within a tolerance of L x W x D, any customer. |
-| `getSpec` | One version with quantity breaks, route, charges, and the list of versions. |
-| `createSpec` | New spec number, version 1, status pending; route copied from the style unless given. |
+| `getSpec` | One version (`CPP1000.1` names the second) with quantity breaks, route, charges, and the list of versions. |
+| `createSpec` | The customer's next item number, version 1, status pending; route copied from the style unless given. |
 | `updateSpecVersion` | Patch design fields of a version. Design, prices, route and charges change only on the latest version while it is pending or unapproved and has no orders; an approved or ordered version is frozen. |
 | `raiseSpecVersion` | Copy the latest version to a new one with a reason (existing orders keep theirs). |
 | `cloneSpec` | New pending spec from a version, for the same or another customer: design, route, breaks and charges, not prices or stock. |
@@ -129,6 +129,7 @@ Old programs: `PCKt001` and its sub-screens (`a`, `d`, `dr`, `dcp`, `f`, `x`, `d
 | `archiveSpec` | Archive or restore; archiving is refused while the spec has open orders, jobs, purchases or stock. |
 | `previewSpecArchive`, `archiveOldSpecs` | Archive specs not ordered since a date, optionally one customer's (`PCKs020`): preview, then archive the previewed list. |
 | `listSpecEvents` | A spec's history of copies, moves, archiving and restoring. |
+| `setToolLocation` | Where a cutting die or print plate is kept, by its reference on the spec, in the tooling register; shown on every spec using it and printed on the job sheet. Any spec status. |
 | `listSpecSamples`, `createSpecSample`, `replySpecSample` | Sample requests and replies. |
 | `listCustomerPrices`, `setCustomerPriceBands`, `listCustomerPriceHistory` | Per-customer price bands for a part, with a reasoned history. A list can name one of the customer's delivery addresses: a deliver-to price (`PCKt001dd`), which orders delivered there use before the default list. |
 

@@ -17,13 +17,14 @@ import {
   ValidationFailed,
 } from "./Common.ts";
 import { MachineCode } from "./Estimating.ts";
+import { ItemNo } from "./ItemNumber.ts";
 import { specSampleStatuses } from "./literals.ts";
 
 /**
  * Specifications (the customer's product design, estimate, price list and production
  * template in one record, versioned), their samples, and per-customer price bands for parts.
  *
- * A spec is named on the wire by `specNo` plus an optional `versionNo` (default: the latest
+ * A spec is named on the wire by `specNo`, its item number (ItemNumber.ts), plus an optional `versionNo` (default: the latest
  * version). Design, price, route and charge edits apply only to the latest version while it
  * is pending or unapproved and has never been ordered. An approved or ordered version is
  * frozen: raise a new version to change it (docs/orderline-departures.md, "Spec versions
@@ -32,9 +33,6 @@ import { specSampleStatuses } from "./literals.ts";
  */
 
 const NonNegativeInt = Schema.Int.pipe(Schema.check(Schema.isGreaterThanOrEqualTo(0)));
-
-/** Spec number, 200000 and up. */
-export const SpecNo = PositiveInt;
 
 export const SpecStatus = Schema.Literals(["pending", "unapproved", "approved", "live", "dead"]);
 export type SpecStatus = typeof SpecStatus.Type;
@@ -58,6 +56,10 @@ export const SpecPrintMethod = Schema.Literals(["flexo", "screen", "litho", "dig
 export type SpecPrintMethod = typeof SpecPrintMethod.Type;
 
 export const SpecBoughtInType = Schema.Literals(["receive_to_stock", "supplier_despatch"]);
+
+/** Which piece a route step makes: the outer box, or a laminated box's inner sleeve. */
+export const SpecRoutePiece = Schema.Literals(["outer", "inner"]);
+export type SpecRoutePiece = typeof SpecRoutePiece.Type;
 export type SpecBoughtInType = typeof SpecBoughtInType.Type;
 
 const Colours = Schema.Array(Schema.String).pipe(Schema.check(Schema.isMaxLength(5)));
@@ -92,6 +94,16 @@ const SpecDesignFields = {
   supplierMaterialId: Schema.NullOr(RowId),
   /** Or board from stock: a `parts` row of kind board. */
   stockBoardPartId: Schema.NullOr(RowId),
+  /**
+   * A laminated box: an inner sleeve glued to the back of the body. The sleeve has no sizes
+   * of its own; it is always the outer's blank length and cross scores, as tall as the
+   * outer's depth (`innerSleeveOf`), so the two line up.
+   */
+  innerSleeve: Schema.Boolean,
+  /** The sleeve's board, bought for the job (a grade from one supplier)... */
+  innerSupplierMaterialId: Schema.NullOr(RowId),
+  /** ...or cut from a stock sheet. */
+  innerStockBoardPartId: Schema.NullOr(RowId),
   blankWidth16ths: Sixteenths,
   blankLength16ths: Sixteenths,
   /**
@@ -170,6 +182,7 @@ export class SpecRouteOp extends Schema.Class<SpecRouteOp>("SpecRouteOp")({
   runSpeed: NonNegative,
   operators: NonNegativeInt,
   outsideProcessCode: Schema.NullOr(Code),
+  piece: SpecRoutePiece,
 }) {}
 
 export const SpecRouteOpInput = Schema.Struct({
@@ -184,6 +197,8 @@ export const SpecRouteOpInput = Schema.Struct({
   /** Defaults to the machine's crew. */
   operators: Schema.optionalKey(NonNegativeInt),
   outsideProcessCode: Schema.optionalKey(Schema.NullOr(Code)),
+  /** Defaults to the outer. */
+  piece: Schema.optionalKey(SpecRoutePiece),
 });
 export type SpecRouteOpInput = typeof SpecRouteOpInput.Type;
 
@@ -214,7 +229,7 @@ export class SpecVersionSummary extends Schema.Class<SpecVersionSummary>("SpecVe
 }) {}
 
 const SpecVersionFields = {
-  specNo: SpecNo,
+  specNo: ItemNo,
   versionNo: PositiveInt,
   latestVersion: PositiveInt,
   customerCode: AccountCode,
@@ -224,15 +239,37 @@ const SpecVersionFields = {
   lostReasonCode: Schema.NullOr(Code),
   /** Estimated value of the spec's business a year, CAD (the spec's, not the version's). */
   potentialValue: Schema.NullOr(NonNegative),
+  /** What OrderlineBOX called it (200247); null for an item made in RL One. */
+  orderlineSpecNo: Schema.NullOr(PositiveInt),
   ...SpecDesignFields,
   versionReason: Schema.String,
   createdAt: Schema.Date,
   updatedAt: Schema.Date,
 };
 
+/** A cutting die or a print plate, named by the reference on the spec. */
+export const ToolKind = Schema.Literals(["die", "plate"]);
+export type ToolKind = typeof ToolKind.Type;
+
+const ToolRef = Schema.String.pipe(
+  Schema.check(Schema.isMinLength(1)),
+  Schema.check(Schema.isMaxLength(30)),
+);
+
+/** Where a die or plate is kept (rack, shelf, bin); null when nobody has recorded it. */
+export class ToolLocation extends Schema.Class<ToolLocation>("ToolLocation")({
+  kind: ToolKind,
+  ref: Schema.String,
+  location: Schema.NullOr(Schema.String),
+}) {}
+
 /** One spec version with its breaks, route, charges and the list of all versions. */
 export class SpecDetail extends Schema.Class<SpecDetail>("SpecDetail")({
   ...SpecVersionFields,
+  /** Where the die named by `dieRef` is kept, from the tool locations; null if not recorded. */
+  dieLocation: Schema.NullOr(Schema.String),
+  /** Where the plate named by `printRef` is kept; null if not recorded. */
+  plateLocation: Schema.NullOr(Schema.String),
   qtyBreaks: Schema.Array(SpecQtyBreak),
   route: Schema.Array(SpecRouteOp),
   charges: Schema.Array(SpecCharge),
@@ -241,7 +278,7 @@ export class SpecDetail extends Schema.Class<SpecDetail>("SpecDetail")({
 
 /** A row of the spec catalogue (latest version). */
 export class SpecSummary extends Schema.Class<SpecSummary>("SpecSummary")({
-  specNo: SpecNo,
+  specNo: ItemNo,
   versionNo: PositiveInt,
   customerCode: AccountCode,
   customerName: Schema.String,
@@ -289,7 +326,7 @@ export class SpecEvent extends Schema.Class<SpecEvent>("SpecEvent")({
   kind: SpecEventKind,
   occurredAt: Schema.Date,
   /** The other spec of a copy. */
-  otherSpecNo: Schema.NullOr(SpecNo),
+  otherSpecNo: Schema.NullOr(ItemNo),
   /** A move: the customer before and after. */
   fromCustomerCode: Schema.NullOr(AccountCode),
   toCustomerCode: Schema.NullOr(AccountCode),
@@ -303,7 +340,7 @@ export class SpecEvent extends Schema.Class<SpecEvent>("SpecEvent")({
 export class SpecArchiveCandidate extends Schema.Class<SpecArchiveCandidate>(
   "SpecArchiveCandidate",
 )({
-  specNo: SpecNo,
+  specNo: ItemNo,
   versionNo: PositiveInt,
   customerCode: AccountCode,
   customerName: Schema.String,
@@ -340,7 +377,7 @@ export type SpecSampleStatus = typeof SpecSampleStatus.Type;
 
 export class SpecSample extends Schema.Class<SpecSample>("SpecSample")({
   id: RowId,
-  specNo: SpecNo,
+  specNo: ItemNo,
   sampleNo: PositiveInt,
   versionNo: PositiveInt,
   customerCode: AccountCode,
@@ -404,7 +441,7 @@ export class CustomerPriceChange extends Schema.Class<CustomerPriceChange>("Cust
 // Group
 
 const SpecRef = {
-  specNo: SpecNo,
+  specNo: ItemNo,
   /** Defaults to the latest version. */
   versionNo: Schema.optionalKey(PositiveInt),
 };
@@ -458,7 +495,7 @@ export class SpecRpcs extends RpcGroup.make(
     error: SpecWriteError,
   }),
   Rpc.make("raiseSpecVersion", {
-    payload: { specNo: SpecNo, versionReason: Schema.NonEmptyString },
+    payload: { specNo: ItemNo, versionReason: Schema.NonEmptyString },
     success: SpecDetail,
     error: Schema.Union([NotFound, InvalidState]),
   }),
@@ -484,7 +521,7 @@ export class SpecRpcs extends RpcGroup.make(
    */
   Rpc.make("moveSpec", {
     payload: {
-      specNo: SpecNo,
+      specNo: ItemNo,
       customerCode: AccountCode,
       /** Why; kept in the spec's history. */
       reason: Schema.optionalKey(Schema.String),
@@ -530,7 +567,7 @@ export class SpecRpcs extends RpcGroup.make(
    * CAD (go-live questionnaire S4). Kept on the spec, so every version shows it.
    */
   Rpc.make("setSpecPotentialValue", {
-    payload: { specNo: SpecNo, potentialValue: Schema.NullOr(NonNegative) },
+    payload: { specNo: ItemNo, potentialValue: Schema.NullOr(NonNegative) },
     success: SpecDetail,
     error: NotFound,
   }),
@@ -545,11 +582,25 @@ export class SpecRpcs extends RpcGroup.make(
     error: SpecWriteError,
   }),
   /**
+   * Record where a die or print plate is kept, by its reference, in the tooling register;
+   * every spec using it shows the place. A reference not in the register yet is added to it;
+   * an empty location clears the place. Allowed on any spec status: moving tooling is not a
+   * design change.
+   */
+  Rpc.make("setToolLocation", {
+    payload: {
+      kind: ToolKind,
+      ref: ToolRef,
+      location: Schema.String.pipe(Schema.check(Schema.isMaxLength(30))),
+    },
+    success: ToolLocation,
+  }),
+  /**
    * Archive or restore one spec. Archiving is refused while it has open order lines, open
    * works orders, open purchase order lines or stock. Recorded in the spec's history.
    */
   Rpc.make("archiveSpec", {
-    payload: { specNo: SpecNo, archived: Schema.Boolean },
+    payload: { specNo: ItemNo, archived: Schema.Boolean },
     success: SpecDetail,
     error: Schema.Union([NotFound, InvalidState]),
   }),
@@ -565,20 +616,20 @@ export class SpecRpcs extends RpcGroup.make(
   Rpc.make("archiveOldSpecs", {
     payload: {
       ...ArchiveCutOff,
-      specNos: Schema.Array(SpecNo).pipe(Schema.check(Schema.isMaxLength(10000))),
+      specNos: Schema.Array(ItemNo).pipe(Schema.check(Schema.isMaxLength(10000))),
     },
-    success: Schema.Array(SpecNo),
+    success: Schema.Array(ItemNo),
   }),
   /** A spec's history: copies, moves, archiving and restoring, newest first. */
   Rpc.make("listSpecEvents", {
-    payload: { specNo: SpecNo },
+    payload: { specNo: ItemNo },
     success: Schema.Array(SpecEvent),
     error: NotFound,
   }),
 
   Rpc.make("listSpecSamples", {
     payload: {
-      specNo: Schema.optionalKey(SpecNo),
+      specNo: Schema.optionalKey(ItemNo),
       customerCode: Schema.optionalKey(AccountCode),
       status: Schema.optionalKey(SpecSampleStatus),
       ...Paging,

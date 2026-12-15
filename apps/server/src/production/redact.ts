@@ -2,10 +2,12 @@ import {
   type DowntimeLine,
   JobLeftover,
   JobReceipt,
+  JobSheet,
   MaterialIssue,
   type StaffUser,
   WorksOrder,
 } from "@rl-one/domain";
+import { nameOnly, seesContacts, withoutContacts } from "../shared/Contacts.ts";
 
 /**
  * Production as `user` may see it. Jobs carry no selling prices; the unit costs of material
@@ -32,3 +34,18 @@ export const redactWorksOrder = (user: StaffUser, job: WorksOrder): WorksOrder =
 /** Downtime at standard rates is a cost: null without `costs.view`. */
 export const redactDowntimeLine = (user: StaffUser, line: DowntimeLine): DowntimeLine =>
   user.can("costs.view") ? line : { ...line, downCost: null };
+
+/**
+ * The job sheet without the customer's addresses (their names stay: the pallet labels print
+ * the delivery address's name) and without phone numbers or emails in the order's
+ * instructions, for staff without `contacts.view`. The printed sheet shows no address.
+ */
+export const redactJobSheet = (user: StaffUser, sheet: JobSheet): JobSheet =>
+  seesContacts(user)
+    ? sheet
+    : new JobSheet({
+        ...sheet,
+        invoiceAddress: sheet.invoiceAddress && nameOnly(sheet.invoiceAddress),
+        deliveryAddress: sheet.deliveryAddress && nameOnly(sheet.deliveryAddress),
+        orderInstructions: withoutContacts(sheet.orderInstructions),
+      });

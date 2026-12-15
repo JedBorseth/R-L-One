@@ -367,7 +367,7 @@ function TaskFields({
         : await createTask({
             payload: decodeCreate({
               customerCode: value.customerCode,
-              ...(specTask ? { specNo: Number(value.specNo) } : {}),
+              ...(specTask ? { specNo: value.specNo } : {}),
               ...common,
             }),
             reactivityKeys: refreshKeys(value.customerCode),

@@ -1,5 +1,5 @@
 import { PrinterIcon } from "lucide-react";
-import type { ReactNode } from "react";
+import { type ReactNode, useLayoutEffect, useRef } from "react";
 import { BrandLogo } from "@/components/app/brand";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -38,6 +38,7 @@ const printCss = (page: string) => `
   [data-slot="sidebar-inset"] { margin: 0 !important; box-shadow: none !important; border-radius: 0 !important; }
   .print-document, .quote-document { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
   .print-page-break { break-after: page; }
+  .one-page { zoom: var(--page-fit, 1); }
 }
 `;
 
@@ -153,22 +154,70 @@ export function DocumentSkeleton() {
 export function PrintSheet({
   label,
   className,
+  onePage = false,
   children,
 }: {
   readonly label: string;
   readonly className?: string;
+  /**
+   * Never print on more than one page: the sheet is laid out at the printed width
+   * (letter with half-inch margins) and, when it is taller than the page, printed scaled
+   * down just enough to fit.
+   */
+  readonly onePage?: boolean;
   readonly children: ReactNode;
 }) {
+  const sheet =
+    "print-document bg-card text-card-foreground shadow-card mx-auto w-full max-w-[8.5in] rounded-xl p-5 text-sm leading-snug sm:p-8 print:max-w-none print:rounded-none print:p-0 print:shadow-none";
+  if (!onePage) {
+    return (
+      <article aria-label={label} className={cn(sheet, className)}>
+        {children}
+      </article>
+    );
+  }
   return (
-    <article
-      aria-label={label}
-      className={cn(
-        "print-document bg-card text-card-foreground shadow-card mx-auto w-full max-w-[8.5in] rounded-xl p-5 text-sm leading-snug sm:p-8 print:max-w-none print:rounded-none print:p-0 print:shadow-none",
-        className,
-      )}
+    <article aria-label={label} className={cn(sheet, "overflow-x-auto print:overflow-visible")}>
+      <OnePage className={className}>{children}</OnePage>
+    </article>
+  );
+}
+
+/** The printable area of a letter page with half-inch margins, in CSS pixels (96 per inch). */
+const LETTER_CONTENT = { width: 7.5 * 96, height: 10 * 96 };
+/** Room left for rounding between the screen layout and the printed one. */
+const FIT_SLACK = 0.97;
+
+function OnePage({
+  className,
+  children,
+}: {
+  readonly className?: string | undefined;
+  readonly children: ReactNode;
+}) {
+  const ref = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const fit = () => {
+      // Measure the screen layout only: in print the sheet is already scaled.
+      if (window.matchMedia("print").matches) return;
+      const scale = Math.min(1, (LETTER_CONTENT.height * FIT_SLACK) / el.scrollHeight);
+      el.style.setProperty("--page-fit", String(scale));
+    };
+    fit();
+    const observer = new ResizeObserver(fit);
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
+  return (
+    <div
+      ref={ref}
+      className={cn("one-page mx-auto", className)}
+      style={{ width: LETTER_CONTENT.width }}
     >
       {children}
-    </article>
+    </div>
   );
 }
 

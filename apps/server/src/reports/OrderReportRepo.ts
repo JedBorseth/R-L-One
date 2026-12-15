@@ -88,7 +88,7 @@ export class OrderReportRepo extends Context.Service<
                  so.customer_code AS "customerCode", c.name AS "customerName",
                  coalesce(nullif(l.customer_po, ''), so.customer_po) AS "customerPo",
                  l.order_type AS "orderType", l.part_id AS "partId", p.part_no AS "partNo",
-                 s.spec_no AS "specNo", v.version_no AS "versionNo", l.description,
+                 s.item_no AS "specNo", v.version_no AS "versionNo", l.description,
                  l.quantity::float8 AS quantity, l.despatched_qty::float8 AS "despatchedQty",
                  (l.quantity - l.despatched_qty)::float8 AS "outstandingQty",
                  l.price::float8 AS price, l.price_unit_code AS "priceUnitCode",

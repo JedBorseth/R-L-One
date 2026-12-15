@@ -7,9 +7,11 @@ import {
   HOME_CURRENCY,
   InvalidState,
   type IsoDate,
+  ItemNo,
   isBeyondOverReceiptTolerance,
   isOverReceived,
   isShortBeyondTolerance,
+  itemNumber,
   LB_PER_TON,
   maxReceivableQty,
   type NewPurchaseOrderLine,
@@ -208,7 +210,7 @@ const SupplierRow = Schema.Struct({
 const BoughtInRow = Schema.Struct({
   boughtIn: Schema.Boolean,
   boughtInType: Schema.NullOr(Schema.String),
-  specNo: Schema.Int,
+  specNo: ItemNo,
   versionNo: Schema.Int,
   latestVersionNo: Schema.Int,
   latestPartId: Schema.NullOr(Schema.Int),
@@ -668,7 +670,7 @@ export class PurchasingRepo extends Context.Service<
                          THEN round(${lineValue} * l.received_qty / l.quantity, 2)
                          ELSE 0 END)::float8 AS "receivedValue",
                    lc.code AS "customerCode", lc.name AS "customerName",
-                   ls.spec_no AS "specNo", lv.version_no AS "specVersionNo"
+                   ls.item_no AS "specNo", lv.version_no AS "specVersionNo"
             ${lineFrom}
             JOIN purchase_orders po ON po.po_no = l.po_no
             JOIN suppliers s ON s.code = po.supplier_code
@@ -916,7 +918,7 @@ export class PurchasingRepo extends Context.Service<
             }
             const [spec] = yield* sql`
               SELECT v.bought_in AS "boughtIn", v.bought_in_type AS "boughtInType",
-                     sp.spec_no AS "specNo", v.version_no AS "versionNo",
+                     sp.item_no AS "specNo", v.version_no AS "versionNo",
                      sp.latest_version AS "latestVersionNo",
                      lp.id AS "latestPartId", lp.part_no AS "latestPartNo"
               FROM parts p
@@ -941,7 +943,7 @@ export class PurchasingRepo extends Context.Service<
                 latestVersionNo: spec.latestVersionNo,
                 latestPartId: spec.latestPartId,
                 latestPartNo: spec.latestPartNo,
-                message: `${part.partNo} is version ${spec.versionNo} of spec ${spec.specNo}; the latest is version ${spec.latestVersionNo}`,
+                message: `${part.partNo} is not the latest version of the item; ${itemNumber(spec.specNo, spec.latestVersionNo)} is`,
               });
             }
             const [onFile] = yield* sql`

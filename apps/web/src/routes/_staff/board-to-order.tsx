@@ -135,7 +135,7 @@ function JobsWithoutBoardList() {
               <CustomerLink code={j.customerCode}>{j.customerName ?? j.customerCode}</CustomerLink>
             )}
             <span className="text-muted-foreground">
-              Spec <SpecLink specNo={j.specNo}>{j.specNo}</SpecLink> · {j.description}
+              Spec <SpecLink specNo={j.specNo} versionNo={j.versionNo} /> · {j.description}
             </span>
             <span className="text-muted-foreground ml-auto tabular">
               {qty(j.jobQuantity)} off · due {date(j.jobDueOn)}
@@ -464,7 +464,7 @@ function ProposalCard({
                 </CustomerLink>
               )}
               <span className="text-muted-foreground text-sm">
-                Spec <SpecLink specNo={p.specNo}>{p.specNo}</SpecLink> · {p.description}
+                Spec <SpecLink specNo={p.specNo} versionNo={p.versionNo} /> · {p.description}
               </span>
             </div>
             <div className="text-muted-foreground flex flex-wrap gap-x-4 gap-y-1 text-sm tabular">

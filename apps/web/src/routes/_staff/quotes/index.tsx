@@ -2,12 +2,13 @@ import { ClientOnly, createFileRoute, Link, useNavigate } from "@tanstack/react-
 import { PlusIcon } from "lucide-react";
 import { Page, PageHeader, Panel } from "@/components/app/page";
 import { DataTableSkeleton } from "@/components/data-table/data-table";
+import { keepTableFilters, type TableSearch, tableSearch } from "@/components/data-table/url-state";
 import { QuoteList, QuoteStats, QuoteStatsSkeleton } from "@/components/quotes/quote-list";
 import { type QuoteTab, quoteTabs } from "@/components/quotes/quote-tabs";
 import { Button } from "@/components/ui/button";
 import { useAccess } from "@/lib/access";
 
-interface QuotesSearch {
+interface QuotesSearch extends TableSearch {
   readonly tab?: QuoteTab;
   /** On the Lost tab: a lost reason code. */
   readonly reason?: string;
@@ -15,11 +16,12 @@ interface QuotesSearch {
 
 export const Route = createFileRoute("/_staff/quotes/")({
   validateSearch: (search: Record<string, unknown>): QuotesSearch => {
-    if (!quoteTabs.includes(search.tab as QuoteTab) || search.tab === "all") return {};
+    const table = tableSearch(search);
+    if (!quoteTabs.includes(search.tab as QuoteTab) || search.tab === "all") return table;
     const tab = search.tab as QuoteTab;
     return tab === "lost" && typeof search.reason === "string" && search.reason !== ""
-      ? { tab, reason: search.reason }
-      : { tab };
+      ? { ...table, tab, reason: search.reason }
+      : { ...table, tab };
   },
   component: QuotesPage,
 });
@@ -59,13 +61,21 @@ function QuotesPage() {
       >
         <QuoteList
           tab={search.tab ?? "all"}
-          onTabChange={(tab) => navigate({ search: tab === "all" ? {} : { tab }, replace: true })}
+          onTabChange={(tab) =>
+            navigate({
+              search: (s) => ({ ...keepTableFilters(s), ...(tab === "all" ? {} : { tab }) }),
+              replace: true,
+            })
+          }
           lostReason={search.reason}
           onLostReasonChange={(reason) =>
-            navigate({ search: reason ? { tab: "lost", reason } : { tab: "lost" }, replace: true })
-          }
-          onOpen={(quoteNo) =>
-            navigate({ to: "/quotes/$quoteNo", params: { quoteNo: String(quoteNo) } })
+            navigate({
+              search: (s) => ({
+                ...keepTableFilters(s),
+                ...(reason ? { tab: "lost" as const, reason } : { tab: "lost" as const }),
+              }),
+              replace: true,
+            })
           }
           newQuoteAction={<NewQuoteButton />}
         />

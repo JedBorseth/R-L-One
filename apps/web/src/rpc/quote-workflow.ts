@@ -32,7 +32,7 @@ export const conversionPreviewQuery = (quoteNo: number) =>
   );
 
 /** The quote a spec was converted from (none for a spec made any other way). */
-export const specSourceQuoteQuery = (specNo: number) =>
+export const specSourceQuoteQuery = (specNo: string) =>
   RlOneClient.query("listQuotes", { specNo }, { reactivityKeys: [quotesKey] });
 
 /** A customer's quotes, for adding more items to a combined customer copy. */

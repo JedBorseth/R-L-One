@@ -34,7 +34,7 @@ import { purchasingKey, raiseRollPurchaseOrderAtom, rollNeedsAtom } from "@/rpc/
 import { stockKey } from "@/rpc/stock";
 import { suppliersAtom } from "@/rpc/suppliers";
 
-type Source = { readonly quoteNo: number } | { readonly specNo: number };
+type Source = { readonly quoteNo: number } | { readonly specNo: string };
 
 const toIsoDate = Schema.decodeUnknownSync(IsoDate);
 

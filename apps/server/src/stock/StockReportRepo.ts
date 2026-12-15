@@ -194,7 +194,7 @@ export class StockReportRepo extends Context.Service<
             SELECT p.id AS "partId", p.part_no AS "partNo",
                    coalesce(nullif(p.description, ''), v.description, '') AS description,
                    p.customer_code AS "customerCode", c.name AS "customerName",
-                   sp.spec_no AS "specNo", sum(pa.qty)::float8 AS quantity,
+                   sp.item_no AS "specNo", sum(pa.qty)::float8 AS quantity,
                    CASE WHEN sum(pa.qty) = 0 THEN 0
                         ELSE round(sum(pa.val) / sum(pa.qty), 4) END::float8 AS "averageCost",
                    round(sum(pa.val), 2)::float8 AS value,
@@ -208,7 +208,7 @@ export class StockReportRepo extends Context.Service<
             LEFT JOIN spec_versions v ON v.id = p.spec_version_id
             LEFT JOIN specs sp ON sp.id = v.spec_id
             WHERE ${sql.and(where)}
-            GROUP BY p.id, c.name, v.description, sp.spec_no
+            GROUP BY p.id, c.name, v.description, sp.item_no
             HAVING sum(pa.qty) <> 0
             ORDER BY p.customer_code, p.part_no
             LIMIT ${REPORT_LIMIT}

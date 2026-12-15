@@ -1,7 +1,9 @@
 import { describe, expect, layer } from "@effect/vitest";
 import {
   OrderStatusRpcs,
+  permissionsFor,
   RlOneRpcs,
+  ROLES,
   type Role,
   RPC_PERMISSIONS,
   STAFF_USER_HEADER,
@@ -49,6 +51,12 @@ layer(Layer.mergeAll(RpcHandlers, SqlLive).pipe(Layer.provideMerge(SqlLive)))(
           (name) => !customer.has(name) && !(name in RPC_PERMISSIONS),
         );
         expect(missing).toEqual([]);
+      });
+
+      it("keeps customer contact details from the shop floor alone", () => {
+        // The plant owner's rule: operators see customer names, not their contact details.
+        const without = ROLES.filter((r) => !permissionsFor([r]).includes("contacts.view"));
+        expect(without).toEqual(["shopfloor"]);
       });
 
       it.effect("lets a role call what it grants and refuses the rest", () =>

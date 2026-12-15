@@ -14,6 +14,7 @@ import {
   UnknownReference,
   ValidationFailed,
 } from "./Common.ts";
+import { ItemNo } from "./ItemNumber.ts";
 import type { Permission } from "./Permissions.ts";
 import { WorksOrderStatus } from "./Production.ts";
 import { PurchaseOrder } from "./Purchasing.ts";
@@ -137,7 +138,7 @@ export const JobWithoutRoute = Schema.Struct({
   customerName: Schema.NullOr(Schema.String),
   partNo: Schema.String,
   description: Schema.String,
-  specNo: Schema.NullOr(Schema.Int),
+  specNo: Schema.NullOr(ItemNo),
   versionNo: Schema.NullOr(Schema.Int),
   quantity: Schema.Number,
   dueOn: IsoDate,

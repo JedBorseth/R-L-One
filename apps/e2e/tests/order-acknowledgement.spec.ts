@@ -21,7 +21,7 @@ async function newOrder(request: Parameters<typeof rpc>[0]) {
     postcode: "V0V 0V0",
     paymentTerms: "Net 30",
   });
-  const spec = await rpc<{ specNo: number }>(request, "createSpec", {
+  const spec = await rpc<{ specNo: string }>(request, "createSpec", {
     customerCode: code,
     description: "ZZ shipper",
   });

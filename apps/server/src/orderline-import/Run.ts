@@ -7,7 +7,8 @@ import * as Predicate from "effect/Predicate";
 import * as Schema from "effect/Schema";
 import type * as SqlClient from "effect/sql/SqlClient";
 import type { SqlError } from "effect/sql/SqlError";
-import { text } from "./mapping.ts";
+import type { ItemNumbers } from "../shared/ItemNumbers.ts";
+import { accountCode, int, type OldItemNumbers, oldItemNumbers, text } from "./mapping.ts";
 import type { Snapshot } from "./Snapshot.ts";
 
 /** The `auth_user` the import writes `created_by` as. It has no sign-in. */
@@ -53,6 +54,10 @@ export type Ownership = "new" | "ours" | "foreign";
 export interface Run {
   readonly sql: SqlClient.SqlClient;
   readonly snapshot: Snapshot;
+  /** Hands out item numbers to specs with no clear old one. */
+  readonly itemNumbers: ItemNumbers["Service"];
+  /** The item numbers staff wrote in the snapshot's specs. */
+  readonly oldItems: OldItemNumbers;
   readonly tallies: Map<string, Tally>;
   readonly warnings: Map<string, Array<string>>;
   /** `entity|source key` -> id, from `orderline_import_keys` and this run. */
@@ -68,7 +73,10 @@ export interface Run {
     readonly suppliers: Set<string>;
     readonly deliveryAddresses: Map<string, number>;
     readonly specs: Map<number, number>;
+    /** Item number by OrderlineBOX spec number. */
+    readonly itemNos: Map<number, string>;
     readonly specVersions: Map<string, number>;
+    /** By OrderlineBOX's part number: "200247.001" for a spec's, not its item number. */
     readonly parts: Map<string, number>;
     readonly boardParts: Map<string, number>;
     readonly salesOrders: Set<number>;
@@ -126,13 +134,34 @@ class JournaledSet<T> extends Set<T> {
 
 const journals = new WeakMap<Run, Journal>();
 
-export const newRun = (sql: SqlClient.SqlClient, snapshot: Snapshot): Run => {
+export const newRun = (
+  sql: SqlClient.SqlClient,
+  snapshot: Snapshot,
+  itemNumbers: ItemNumbers["Service"],
+): Run => {
   const journal = new Journal();
   const map = <K, V>() => new JournaledMap<K, V>(journal);
   const set = <T>() => new JournaledSet<T>(journal);
   const run: Run = {
     sql,
     snapshot,
+    itemNumbers,
+    oldItems: oldItemNumbers(
+      snapshot.specs.flatMap(({ data: { spec } }) => {
+        const specNo = int(spec.spec_ref);
+        const customer = accountCode(spec.customer);
+        return specNo === null || customer === null
+          ? []
+          : [
+              {
+                specNo,
+                customer,
+                customerRef: text(spec.customer_ref),
+                altRef: text(spec.alt_spec_ref),
+              },
+            ];
+      }),
+    ),
     tallies: new Map(),
     warnings: new Map(),
     keys: map(),
@@ -146,6 +175,7 @@ export const newRun = (sql: SqlClient.SqlClient, snapshot: Snapshot): Run => {
       suppliers: set(),
       deliveryAddresses: map(),
       specs: map(),
+      itemNos: map(),
       specVersions: map(),
       parts: map(),
       boardParts: map(),
@@ -166,6 +196,13 @@ export const count = (run: Run, entity: string, outcome: Outcome, n = 1) => {
   tally[outcome] += n;
   run.tallies.set(entity, tally);
 };
+
+/** Warnings about item numbers. Staff need to see every one, so they are listed in full. */
+export const ITEM_NUMBER_WARNINGS = {
+  unclear: "Specs with no clear old item number (given a new one)",
+  shared: "Specs sharing one old item number (told apart by a suffix)",
+  taken: "Specs whose old item number is already used in RL One (given a new one)",
+} as const;
 
 export const warn = (run: Run, category: string, detail: string) => {
   const list = run.warnings.get(category) ?? [];

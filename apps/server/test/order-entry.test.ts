@@ -532,7 +532,7 @@ layer(
       const { entry, orders } = yield* clients;
       const { customerCode, a, b } = yield* setup;
       const c = yield* fixtures.spec(customerCode);
-      const enter = (specNo: number) =>
+      const enter = (specNo: string) =>
         entry.enterSalesOrder({ customerCode, lines: [{ specNo, quantity: 500, dueOn: DUE }] });
       const ordered = yield* enter(a.specNo);
       const open = yield* enter(c.specNo);
@@ -644,7 +644,7 @@ layer(
       const before = yield* list();
       expect(before.map((i) => i.specNo).sort()).toEqual([a.specNo, b.specNo].sort());
       expect(before.find((i) => i.specNo === a.specNo)).toMatchObject({
-        partNo: `${a.specNo}.001`,
+        partNo: a.specNo,
         partId: null,
         status: "approved",
         lastOrderedOn: null,
@@ -655,7 +655,7 @@ layer(
         quoteCharges: [{ description: "ZZ die", value: 350 }],
       });
       expect((yield* list("zzref")).map((i) => i.specNo)).toEqual([b.specNo]);
-      expect((yield* list(`${a.specNo}.001`)).length).toBeLessThanOrEqual(1);
+      expect((yield* list(a.specNo)).length).toBeLessThanOrEqual(1);
       expect(
         (yield* entry.listOrderItems({ customerCode, specNo: a.specNo })).map((i) => i.specNo),
       ).toEqual([a.specNo]);
@@ -668,7 +668,7 @@ layer(
       // Ordered now: first in the list, live, and its die is billed only once.
       expect(top).toMatchObject({ specNo: a.specNo, status: "live", quoteCharges: [] });
       expect(top!.lastOrderedOn).not.toBeNull();
-      expect((yield* list(`${a.specNo}.001`)).map((i) => i.specNo)).toEqual([a.specNo]);
+      expect((yield* list(a.specNo)).map((i) => i.specNo)).toEqual([a.specNo]);
     }),
   );
 });

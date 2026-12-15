@@ -9,8 +9,11 @@ export const stockKey = "stock";
 
 const keys = { reactivityKeys: [stockKey] };
 
-/** Every active part with its stock figures (one 500-row page covers RL's parts list). */
-export const stockPartsAtom = RlOneClient.query("listParts", { limit: 500 }, keys);
+/** The server caps a page at 500 rows. */
+export const PART_PAGE_LIMIT = 500;
+
+/** Active parts by part number, with their stock figures (one page covers RL's parts list). */
+export const stockPartsAtom = RlOneClient.query("listParts", { limit: PART_PAGE_LIMIT }, keys);
 
 /** Active parts of one kind, for choosing where to transfer stock. */
 export const partsOfKindAtom = (kind: StockPartKind) =>

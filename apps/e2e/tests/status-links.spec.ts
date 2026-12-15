@@ -9,7 +9,7 @@ test.use({ storageState: STAFF_STATE });
 async function newOrder(request: Parameters<typeof rpc>[0]) {
   const code = testCode();
   await rpc(request, "createCustomer", { code, name: `ZZ Status ${code}` });
-  const spec = await rpc<{ specNo: number }>(request, "createSpec", {
+  const spec = await rpc<{ specNo: string }>(request, "createSpec", {
     customerCode: code,
     description: "ZZ status carton",
   });

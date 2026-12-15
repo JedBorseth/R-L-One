@@ -16,7 +16,7 @@ async function customerWithPart(request: Parameters<typeof rpc>[0]) {
   // Zero-rated: an invoice cannot be issued without a tax code.
   const tax = await newTaxCode(request, 0);
   await rpc(request, "createCustomer", { code, name: `ZZ Parity ${code}`, taxCode: tax.code });
-  const spec = await rpc<{ specNo: number }>(request, "createSpec", {
+  const spec = await rpc<{ specNo: string }>(request, "createSpec", {
     customerCode: code,
     description: "ZZ parity carton",
     length16ths: 192,
@@ -36,7 +36,7 @@ async function customerWithPart(request: Parameters<typeof rpc>[0]) {
     price: 1.5,
     dueOn: businessDaysFromToday(10),
   });
-  return { code, partNo: `${spec.specNo}.001` };
+  return { code, partNo: spec.specNo };
 }
 
 test("raises a manual invoice from a part at its spec price, then reprints it as a copy", async ({

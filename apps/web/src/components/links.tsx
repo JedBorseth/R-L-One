@@ -1,3 +1,4 @@
+import { itemNumber } from "@rl-one/domain/literals";
 import { Link } from "@tanstack/react-router";
 import type { ReactNode } from "react";
 import { prefetchOn } from "@/lib/prefetch-routes";
@@ -53,7 +54,7 @@ export function SpecLink({
       search={versionNo == null ? {} : { v: Number(versionNo) }}
       className={linkClass}
     >
-      {children ?? (versionNo == null ? specNo : `${specNo}/${versionNo}`)}
+      {children ?? itemNumber(String(specNo), versionNo == null ? null : Number(versionNo))}
     </Link>
   );
 }
