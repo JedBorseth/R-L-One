@@ -13,8 +13,8 @@ staff screen), `e2e` (a browser test), `done` (browser-tested with no gaps left)
 | --- | ---: | ---: |
 | In scope (not `wont-build`) | 161 of 192 | |
 | Has an API | 112 | 70% |
-| Has a screen | 110 | 68% |
-| Browser-tested | 103 | 64% |
+| Has a screen | 111 | 69% |
+| Browser-tested | 104 | 65% |
 | Done | 27 | 17% |
 
 Plans: `phase-1` 110, `later` 49, `open` 2, `wont-build` 31.
@@ -39,8 +39,8 @@ Plans: `phase-1` 110, `later` 49, `open` 2, `wont-build` 31.
 | `PCKe005` | Orders by Date | `phase-1` | `e2e` | 1 | Lines entered in a date range cannot be limited to converted quotes only: listOrderLines has no filter for lines created from a spec quote. |
 | `PCKe010` | Customer Order History By Spec | `phase-1` | `e2e` | 3 | The order history by spec shows the sell value only, with no cost, so sell against cost cannot be compared. |
 | `PCKe008d` | My CRM | `phase-1` | `e2e` | 9 | Completing a task cannot set its spec Live or Dead (actions E/B) or start an order from it (action C); completeCrmTask can only raise a follow-up task.; 'My Unapproved specs' cannot be listed: specs record who created them, but listSpecs cannot filter by it.; A task is assigned by typing a staff email: there is no list of staff users to pick the assignee from. |
-| `PCKt030` | Batch Order Entry | `phase-1` | `api` | 2 | Orders have no batch number (`batchorder`) to group a batch.; Several spec lines cannot be entered for one customer in one atomic call: each line needs its own createOrderFromSpec call.; The board required date and the job board PO cannot be set from order entry (left for later). |
-| `PCKt014` | Sales Order | `phase-1` | `e2e` | 17 | The order screen cannot create an order, edit its delivery address or special instructions, add a line, or change a line's PO, description or delivery reference; it changes the customer PO, amends a line's quantity, due date and price, and cancels a line.; Order lines have no Exact Qty?, Disposable Pallets? or V on Flats? flag.; cancelOrderLine does not check for, or deal with, a board PO raised against the line's works order.; The credit limit is not checked when an order is entered (CheckCreditLimit warns with ignorecreditcheck=W); only on-stop accounts are refused (left for later).; Changing a kit line's quantity or due date does not resize or re-date its component jobs or the stock held for it; staff change each job. |
+| `PCKt030` | Batch Order Entry | `phase-1` | `e2e` | 6 | The board required date and the job board PO cannot be set from order entry (left for later). |
+| `PCKt014` | Sales Order | `phase-1` | `e2e` | 21 | Order lines have no Exact Qty?, Disposable Pallets? or V on Flats? flag.; cancelOrderLine does not check for, or deal with, a board PO raised against the line's works order.; The credit limit is shown when an order is entered but not checked against a balance (CheckCreditLimit warns with ignorecreditcheck=W); only on-stop accounts are refused (go-live questionnaire A15 is still open).; Changing a kit line's quantity or due date does not resize or re-date its component jobs or the stock held for it; staff change each job. |
 | `PCKt022` | Customer Quote Requests | `later` | `none` | 0 | The owner wants a customer portal built for possible future use but not as a priority (go-live questionnaire S5, 2026-12-14). Customers' order status and ETA links under /s/ (X4) come first. |
 | `PCKt023` | Customer Order Requests | `later` | `none` | 0 | The owner wants a customer portal built for possible future use but not as a priority (go-live questionnaire S5, 2026-12-14). Customers' order status and ETA links under /s/ (X4) come first. |
 | `PCKp033` | Order Acknowledgements | `phase-1` | `e2e` | 2 | Acknowledgements print one order at a time from the sales order; there is no batch run over a range of orders.; The acknowledgement is not emailed from RL One (PCKz002, never used at RL); staff print it or copy its text into an email and mark it sent. |

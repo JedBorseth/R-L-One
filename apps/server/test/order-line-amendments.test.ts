@@ -53,11 +53,11 @@ layer(testLayer(Layer.mergeAll(SalesOrderHandlers, DespatchHandlers, InvoiceHand
 
         const preview = yield* client.previewOrderLineAmendment({
           lineId: line.id,
-          quantity: 600,
+          quantity: 500,
           dueOn: day("2033-03-18"),
         });
         expect(preview).toMatchObject({
-          quantity: 600,
+          quantity: 500,
           dueOn: "2033-03-18",
           price: 1.5,
           repricedPrice: 2,
@@ -74,22 +74,22 @@ layer(testLayer(Layer.mergeAll(SalesOrderHandlers, DespatchHandlers, InvoiceHand
 
         const amended = yield* client.amendOrderLine({
           lineId: line.id,
-          quantity: 600,
+          quantity: 500,
           dueOn: day("2033-03-18"),
           priceOption: "reprice",
           note: "Customer cut the order",
         });
         expect(amended.lines[0]).toMatchObject({
-          quantity: 600,
+          quantity: 500,
           dueOn: "2033-03-18",
           price: 2,
           costPrice: 1.3,
           priceSource: "break",
         });
         expect(yield* jobOf(woNo)).toEqual({
-          quantity: 600,
+          quantity: 500,
           dueOn: "2033-03-18",
-          planned: [600, 600],
+          planned: [500, 500],
         });
         expect(amended.amendments).toHaveLength(1);
         expect(amended.amendments[0]).toMatchObject({
@@ -97,7 +97,7 @@ layer(testLayer(Layer.mergeAll(SalesOrderHandlers, DespatchHandlers, InvoiceHand
           lineNo: 1,
           amendedBy: "ZZ Test",
           oldQuantity: 1000,
-          newQuantity: 600,
+          newQuantity: 500,
           oldDueOn: "2033-03-04",
           newDueOn: "2033-03-18",
           oldPrice: 1.5,
@@ -107,7 +107,7 @@ layer(testLayer(Layer.mergeAll(SalesOrderHandlers, DespatchHandlers, InvoiceHand
           newCostPrice: 1.3,
           worksOrderNo: woNo,
           jobQuantityFrom: 1000,
-          jobQuantityTo: 600,
+          jobQuantityTo: 500,
           jobDueFrom: "2033-03-04",
           jobDueTo: "2033-03-18",
           note: "Customer cut the order",
@@ -121,7 +121,7 @@ layer(testLayer(Layer.mergeAll(SalesOrderHandlers, DespatchHandlers, InvoiceHand
           adjustJobQuantity: false,
         });
         expect(kept.lines[0]).toMatchObject({ quantity: 1200, price: 2, costPrice: 1 });
-        expect((yield* jobOf(woNo)).quantity).toBe(600);
+        expect((yield* jobOf(woNo)).quantity).toBe(500);
         expect(kept.amendments[0]).toMatchObject({
           newQuantity: 1200,
           priceOption: "keep",
@@ -382,20 +382,20 @@ layer(testLayer(Layer.mergeAll(SalesOrderHandlers, DespatchHandlers, InvoiceHand
         // Sales/CSR: sees prices, not costs, and may not change a price.
         const sales = asRoles(["sales"]);
         const preview = yield* client
-          .previewOrderLineAmendment({ lineId: line.id, quantity: 600, dueOn: day("2033-05-04") })
+          .previewOrderLineAmendment({ lineId: line.id, quantity: 500, dueOn: day("2033-05-04") })
           .pipe(sales);
         expect(preview).toMatchObject({ price: 1.5, repricedPrice: 2, costPrice: null });
         expect(preview.newCostPrice).toBeNull();
         const refused = yield* client
-          .amendOrderLine({ lineId: line.id, quantity: 600, priceOption: "reprice" })
+          .amendOrderLine({ lineId: line.id, quantity: 500, priceOption: "reprice" })
           .pipe(sales, Effect.flip);
         expect(refused).toMatchObject({ _tag: "Forbidden", permission: "prices.edit" });
         const amended = yield* client
-          .amendOrderLine({ lineId: line.id, quantity: 600, note: "ZZ cut" })
+          .amendOrderLine({ lineId: line.id, quantity: 500, note: "ZZ cut" })
           .pipe(sales);
         expect(amended.amendments[0]).toMatchObject({
           oldQuantity: 1000,
-          newQuantity: 600,
+          newQuantity: 500,
           oldPrice: 1.5,
           newPrice: 1.5,
           oldCostPrice: null,

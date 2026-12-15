@@ -229,8 +229,8 @@ type LineError =
  * order, and raise the works order, all in one transaction.
  *
  * Selling prices (go-live questionnaire Q1-Q3, Q6, Q7, 2026-12-14):
- * - A first order takes the spec's quantity break for its exact quantity; a repeat takes the
- *   customer's price bands. Both as they stood on the order date (`price_on`): a customer
+ * - A line takes the spec's quantity break for its exact quantity, else the customer's price
+ *   bands (`OrderPricing.price`). Both as they stood on the order date (`price_on`): a customer
  *   price increase raises both, and orders dated before its effective date keep the old
  *   price. Nothing recosts a spec: its prices are the won quote's plus increases.
  * - A price keyed on a line (at entry or later) never changes the price bands or breaks.

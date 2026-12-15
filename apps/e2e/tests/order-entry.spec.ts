@@ -316,6 +316,7 @@ test("adds a line and a charge to an open order, and edits its details", async (
   await page.getByRole("option", { name: /ZZ south depot/ }).click();
   await page.getByLabel("Special instructions").fill("ZZ use dock 3");
   await page.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
   await expect(page.getByText("ZZ use dock 3")).toBeVisible();
   await expect(page.getByText(/ZZ south depot/)).toBeVisible();
 
@@ -330,4 +331,31 @@ test("adds a line and a charge to an open order, and edits its details", async (
     [2, 500, 2],
   ]);
   expect(saved.charges.map((c) => [c.description, c.value])).toEqual([["ZZ printing plate", 120]]);
+});
+
+test("asks before an amendment takes a line below the minimum order value", async ({
+  page,
+  request,
+}) => {
+  const { code } = await newAccount(request);
+  const specNo = await approvedSpec(request, code, "ZZ amended box", 1000);
+  const { order } = await rpc<{ order: { orderNo: number } }>(request, "createOrderFromSpec", {
+    specNo,
+    quantity: 1000,
+    dueOn: businessDaysFromToday(5),
+  });
+
+  await page.goto(`/orders/${order.orderNo}`);
+  await page.getByRole("button", { name: "Actions for line 1" }).click();
+  await page.getByRole("menuitem", { name: "Amend quantity, date or price…" }).click();
+  const dialog = page.getByRole("dialog", { name: "Amend line 1" });
+  await dialog.getByLabel("Quantity", { exact: true }).fill("600");
+  await expect(dialog).toContainText("$900.00 is below the $1,000.00 minimum order value at 500.");
+  const save = dialog.getByRole("button", { name: "Save amendment" });
+  await expect(save).toBeDisabled();
+  await dialog.getByLabel("Take the line below the minimum").check();
+  await save.click();
+  await expect(page.getByText("Line 1 amended")).toBeVisible();
+  const saved = await rpc<SavedOrder>(request, "getSalesOrder", { orderNo: order.orderNo });
+  expect(saved.lines[0]).toMatchObject({ quantity: 600, price: 1.5, belowMinOrderValue: 1000 });
 });

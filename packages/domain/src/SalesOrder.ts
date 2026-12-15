@@ -404,7 +404,7 @@ export const AddOrderLineInput = Schema.Struct({
   /** A finished part of the order's customer. */
   partId: RowId,
   quantity: Positive,
-  /** Defaults to the customer's price bands for the part as they stood on the order date. */
+  /** Defaults to the spec's break for exactly this quantity, then the customer's price bands. */
   price: Schema.optionalKey(NonNegative),
   /** Take the line although its value is below the break's minimum order value. */
   acceptBelowMinimum: Schema.optionalKey(Schema.Boolean),
