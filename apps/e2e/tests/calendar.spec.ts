@@ -39,3 +39,44 @@ test("sets, changes and removes a machine's day", async ({ page, request }) => {
   await changed.getByRole("button", { name: "Remove" }).click();
   await expect(changed).toHaveCount(0);
 });
+
+test("gives a machine its own Monday and marks a day as catch-up", async ({ page, request }) => {
+  const code = testCode(6);
+  await rpc(request, "createMachine", { code, description: "ZZ ten-hour Mondays" });
+  const year = 2090 + Math.floor(Math.random() * 9);
+  await page.goto(`/setup/calendar?machine=${code}&from=${year}-01-01&to=${year}-12-31`);
+  await expect(page.locator('[aria-busy="true"]')).toHaveCount(0);
+
+  // The company week: Monday catch-up, Tuesday to Friday 9.5 hours, weekends closed.
+  const monday = page.getByRole("row").filter({ hasText: "Monday" });
+  await expect(monday).toContainText("Catch-up");
+  await expect(monday).toContainText("Company");
+  await expect(page.getByRole("row").filter({ hasText: "Tuesday" })).toContainText("9.5");
+  await expect(page.getByTestId("working-week-total")).toContainText(
+    "38 normal hours a week over 4 days",
+  );
+
+  await page.getByRole("button", { name: "Change Monday" }).click();
+  const dialog = page.getByRole("dialog");
+  await expect(dialog.getByLabel("Catch-up day")).toBeChecked();
+  await dialog.getByLabel("Hours").fill("10");
+  await dialog.getByRole("button", { name: "Save Monday" }).click();
+  await expect(dialog).toBeHidden();
+  await expect(monday).toContainText("10");
+  await expect(monday).toContainText(code);
+
+  await monday.getByRole("button", { name: "Use company hours" }).click();
+  await expect(monday).toContainText("Company");
+
+  // A Saturday overtime shift, marked catch-up.
+  await page.getByRole("button", { name: "Set a day" }).click();
+  await dialog.getByLabel("Day").fill(`${year}-06-07`);
+  await dialog.getByLabel("Hours").fill("5");
+  await dialog.getByLabel("Catch-up or overtime").check();
+  await dialog.getByLabel("Note").fill("ZZ overtime");
+  await dialog.getByRole("button", { name: "Save day" }).click();
+  await expect(dialog).toBeHidden();
+  await expect(page.getByRole("row").filter({ hasText: "ZZ overtime" })).toContainText("Catch-up");
+
+  await expect(page.getByLabel("Buffer (working days before due)")).toBeVisible();
+});

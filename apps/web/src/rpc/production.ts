@@ -1,5 +1,5 @@
 import type { IsoDate } from "@rl-one/domain";
-import { calendarKey, machinesKey } from "@/rpc/setup";
+import { calendarKey, machinesKey, planningSettingsKey } from "@/rpc/setup";
 import { keys, RlOneClient } from "@/rpc-client";
 
 /**
@@ -102,3 +102,10 @@ export const deleteJobOperationAtom = RlOneClient.mutation("deleteJobOperation")
 /** What the job sheet prints for one job. */
 export const jobSheetQuery = (woNo: number) =>
   RlOneClient.query("getJobSheet", { woNo }, { reactivityKeys: [productionKey] });
+
+/** Suggested plan days for unplanned operations: every job, or one job. */
+export const planSuggestionsQuery = (woNo?: number) =>
+  RlOneClient.query("planSuggestions", woNo === undefined ? {} : { woNo }, {
+    reactivityKeys: [productionKey, calendarKey, machinesKey, planningSettingsKey],
+  });
+export const acceptPlanSuggestionsAtom = RlOneClient.mutation("acceptPlanSuggestions");

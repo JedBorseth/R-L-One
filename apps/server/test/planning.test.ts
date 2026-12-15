@@ -173,7 +173,7 @@ layer(testLayer(ProductionHandlers))("planning board RPCs", (it) => {
       ]);
 
       // To the other machine of the resource, which brings its standards; Saturday snaps
-      // to Monday.
+      // past the catch-up Monday to Tuesday.
       const switched = yield* client.moveOperation({
         operationId: opA,
         machineCode: b,
@@ -181,7 +181,7 @@ layer(testLayer(ProductionHandlers))("planning board RPCs", (it) => {
       });
       expect(switched[0]).toMatchObject({
         machineCode: b,
-        plannedOn: "2033-05-09",
+        plannedOn: "2033-05-10",
         sequenceOnDay: 1,
         setupMinutes: 60,
         runSpeed: 500,
@@ -219,7 +219,8 @@ layer(testLayer(ProductionHandlers))("planning board RPCs", (it) => {
       });
       expect(moved.map((o) => [o.machineCode, o.plannedOn])).toEqual([
         [m3, "2033-06-03"],
-        [m5, "2033-06-06"],
+        // Pushed past the catch-up Monday.
+        [m5, "2033-06-07"],
       ]);
       expect(moved[0]).toMatchObject({
         operationCode: cut,

@@ -25,6 +25,7 @@ import {
   decodeIdRows,
   decodeIds,
   decodeInserted,
+  dieOnMismatch,
   IMPORT_USER,
   keyOf,
   ownership,
@@ -344,10 +345,19 @@ export const importMachines = Effect.fn("OrderlineImport.machines")(function* (r
 
 const weekdayOf = (iso: string) => new Date(`${iso}T00:00:00Z`).getUTCDay();
 
+const decodeWeekRows = dieOnMismatch(
+  Schema.Array(
+    Schema.Struct({ weekday: Schema.Int, hours: Schema.Number, catchUp: Schema.Boolean }),
+  ),
+);
+
 /**
- * Production calendars. RL One keeps a machine's usual day length (`hours_per_day`) and a
- * row only for days that differ (holidays, short days, weekend shifts), so the usual hours
- * are the most common of OrderlineBOX's weekday hours and only the exceptions are stored.
+ * Production calendars. RL One keeps a working week (the company's, with per-machine
+ * weekday overrides) and a dated row only for days that differ (holidays, short days,
+ * weekend shifts). A machine's usual hours are the most common of OrderlineBOX's weekday
+ * hours; when they differ from the company's normal days, the machine gets its own week.
+ * OrderlineBOX has no catch-up days, so its hours on RL One's catch-up weekdays (Mondays,
+ * which it shows closed) are left to the working week.
  */
 export const importCalendars = Effect.fn("OrderlineImport.calendars")(function* (run: Run) {
   for (const cal of run.snapshot.calendars) {
@@ -366,13 +376,35 @@ export const importCalendars = Effect.fn("OrderlineImport.calendars")(function* 
       `${machine} ${cal.data.year}`,
       Effect.gen(function* () {
         if ((yield* ensureMachine(run, machine)) === null) return;
-        if (usual !== undefined)
+        const company = yield* run.sql`
+          SELECT weekday, hours::float8 AS hours, catch_up AS "catchUp"
+          FROM working_week_days WHERE machine_code IS NULL
+        `.pipe(Effect.flatMap(decodeWeekRows));
+        const week = new Map(company.map((r) => [r.weekday, r]));
+        if (usual !== undefined) {
           yield* run.sql`UPDATE machines SET hours_per_day = ${usual} WHERE code = ${machine}`;
+          for (const day of company) {
+            if (day.catchUp || day.hours <= 0) continue;
+            if (day.hours === usual) {
+              yield* run.sql`
+                DELETE FROM working_week_days
+                WHERE machine_code = ${machine} AND weekday = ${day.weekday}
+              `;
+              continue;
+            }
+            yield* run.sql`
+              INSERT INTO working_week_days (machine_code, weekday, hours)
+              VALUES (${machine}, ${day.weekday}, ${usual})
+              ON CONFLICT ((coalesce(machine_code, '')), weekday) DO UPDATE
+                SET hours = EXCLUDED.hours, catch_up = false
+            `;
+            week.set(day.weekday, { weekday: day.weekday, hours: usual, catchUp: false });
+          }
+        }
         for (const d of days) {
-          const dow = weekdayOf(d.date);
           const hours = d.working ? num(d.hours) : 0;
-          const weekend = dow === 0 || dow === 6;
-          const exception = weekend ? hours > 0 : hours !== usual;
+          const usualDay = week.get(weekdayOf(d.date) || 7);
+          const exception = usualDay?.catchUp ? false : hours !== (usualDay?.hours ?? 0);
           const sourceKey = `${machine}/${d.date}`;
           const known = keyOf(run, "calendar_day", sourceKey);
           if (!exception) {

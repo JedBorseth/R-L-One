@@ -54,6 +54,7 @@ import {
   PREVIOUS_OPERATION_JOIN,
   RECEIPT_COLUMNS,
   REMAINING_QTY,
+  SHEET_COLUMNS,
   WORKS_ORDER_COLUMNS,
   WORKS_ORDER_FROM,
   WORKS_ORDER_JOINS,
@@ -276,7 +277,7 @@ export class WorksOrderRepo extends Context.Service<
       /** The job with its routing, bookings, issues, receipts and pallets, in one statement. */
       const get = Effect.fn("WorksOrderRepo.get")(function* (woNo: number) {
         const [row] = yield* sql`
-          SELECT ${sql.literal(WORKS_ORDER_COLUMNS)},
+          SELECT ${sql.literal(WORKS_ORDER_COLUMNS)}, ${sql.literal(SHEET_COLUMNS)},
                  ${sql.literal(DETAIL_LISTS)}
           FROM ${sql.literal(WORKS_ORDER_FROM)}
           WHERE w.wo_no = ${woNo}
@@ -473,7 +474,7 @@ export class WorksOrderRepo extends Context.Service<
           const plannedOn =
             input.plannedOn === undefined
               ? null
-              : yield* calendar.nextWorkingDay(input.machineCode, input.plannedOn);
+              : yield* calendar.planDay(input.machineCode, input.plannedOn);
           const rows = yield* sql<{ id: number }>`
             INSERT INTO job_operations ${sql.insert({
               wo_no: job.woNo,
@@ -573,7 +574,7 @@ export class WorksOrderRepo extends Context.Service<
           const op = yield* lockOperation(input.operationId);
           yield* requireOpen({ woNo: op.woNo, status: op.jobStatus });
           if (op.complete) return yield* opState(op.id, "operation is complete");
-          const plannedOn = yield* calendar.nextWorkingDay(op.machineCode, input.plannedOn);
+          const plannedOn = yield* calendar.planDay(op.machineCode, input.plannedOn);
           const patch: Record<string, unknown> = { planned_on: plannedOn };
           if (input.sequenceOnDay !== undefined) patch.sequence_on_day = input.sequenceOnDay;
           if (input.lock !== undefined) patch.date_locked = input.lock;
@@ -624,7 +625,7 @@ export class WorksOrderRepo extends Context.Service<
             machine = target;
             Object.assign(patch, standardsOf(target));
           }
-          const plannedOn = yield* calendar.nextWorkingDay(machine.code, input.plannedOn);
+          const plannedOn = yield* calendar.planDay(machine.code, input.plannedOn);
 
           // The day's run order on the machine's planning resource, without this operation.
           const others = yield* sql`
@@ -761,17 +762,18 @@ export class WorksOrderRepo extends Context.Service<
           operations,
         ).pipe(Effect.orDie);
 
-        const capacities = yield* calendar.hoursByMachine(machines, input.from, input.to);
+        const calendars = yield* calendar.daysByMachine(machines, input.from, input.to);
         const days = [];
         for (const machineCode of machines) {
-          for (const [day, capacityHours] of capacities.get(machineCode) ?? []) {
+          for (const { day, hours, catchUp } of calendars.get(machineCode) ?? []) {
             const onDay = loads.filter((o) => o.machineCode === machineCode && o.plannedOn === day);
             days.push({
               machineCode,
               day,
               operationCount: onDay.length,
               plannedHours: onDay.reduce((sum, o) => sum + o.estimatedHours, 0),
-              capacityHours,
+              capacityHours: hours,
+              catchUp,
             });
           }
         }

@@ -9,7 +9,7 @@ import {
   formatNumber,
 } from "@/lib/format";
 import { cn } from "@/lib/utils";
-import { dueIn, type Flag, flagLabel, flagsOf, type PlanItem } from "./model";
+import { dueIn, type Flag, fitWarning, flagLabel, flagsOf, type PlanItem } from "./model";
 
 const hours = (value: number) => `${formatNumber(Math.round(value * 10) / 10)}h`;
 
@@ -155,6 +155,15 @@ export function DrawerCard({
           </span>
         )}
       </span>
+      {item.misfits.length > 0 && (
+        <span
+          className="text-critical-ink mt-1 block text-[11px] font-medium"
+          title={fitWarning(item) ?? undefined}
+        >
+          Sheet doesn't fit {item.machineCode}
+          {item.fitsOn.length > 0 ? ` · fits ${item.fitsOn.join(", ")}` : ""}
+        </span>
+      )}
     </span>
   );
 }
@@ -198,6 +207,14 @@ export function CardDetails({ item, today }: { readonly item: PlanItem; readonly
       <div key="prev" className="opacity-80">
         After {item.previousMachineCode}
         {item.previousPlannedOn ? ` on ${formatDate(item.previousPlannedOn)}` : " (not planned)"}
+      </div>,
+    );
+  }
+  const fit = fitWarning(item);
+  if (fit) {
+    rows.push(
+      <div key="fit" className="opacity-90">
+        {fit}
       </div>,
     );
   }

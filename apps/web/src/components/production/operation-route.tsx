@@ -1,8 +1,16 @@
-import { useAtomValue } from "@effect/atom-react";
-import type { JobOperation, WorksOrder } from "@rl-one/domain";
+import { useAtomSet, useAtomValue } from "@effect/atom-react";
+import {
+  type JobOperation,
+  type Machine,
+  type PlanSuggestion,
+  sheetMisfits,
+  type WorksOrder,
+} from "@rl-one/domain";
+import * as Exit from "effect/Exit";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import {
   ArrowRightLeftIcon,
+  CalendarCheckIcon,
   CheckIcon,
   LockIcon,
   MoreHorizontalIcon,
@@ -10,9 +18,12 @@ import {
   PackageOpenIcon,
   PlayIcon,
   Trash2Icon,
+  TriangleAlertIcon,
 } from "lucide-react";
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
+import { toast } from "sonner";
 import { StatusBadge, type Tone } from "@/components/app/page";
+import { fittingAlternatives, misfitText, sheetText } from "@/components/planning/model";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -20,9 +31,15 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import { describeExit } from "@/lib/errors";
 import { formatDate, formatInteger, formatNumber, todayIso } from "@/lib/format";
 import { cn } from "@/lib/utils";
-import { machinesAtom } from "@/rpc/production";
+import {
+  acceptPlanSuggestionsAtom,
+  machinesAtom,
+  planSuggestionsQuery,
+  productionKey,
+} from "@/rpc/production";
 import { isBookable } from "./book-production-dialog";
 import { isOperationEditable, isRouteEditable } from "./route-editor";
 import { Meter } from "./status";
@@ -70,17 +87,24 @@ export function OperationRoute({
   const canBook = job.status === "open" || job.status === "in_progress";
   const canEdit = isRouteEditable(job);
   const machinesResult = useAtomValue(machinesAtom);
+  const machines: ReadonlyArray<Machine> = AsyncResult.isSuccess(machinesResult)
+    ? machinesResult.value
+    : [];
   const machineNames = useMemo(
-    () =>
-      new Map(
-        AsyncResult.isSuccess(machinesResult)
-          ? machinesResult.value.map((m) => [m.code, m.description] as const)
-          : [],
-      ),
-    [machinesResult],
+    () => new Map(machines.map((m) => [m.code, m.description] as const)),
+    [machines],
   );
+  const sheet =
+    job.sheetWidth16ths === null || job.sheetLength16ths === null
+      ? null
+      : { width16ths: job.sheetWidth16ths, length16ths: job.sheetLength16ths };
+  const suggestionsResult = useAtomValue(planSuggestionsQuery(job.woNo));
+  const suggestions: ReadonlyArray<PlanSuggestion> =
+    canBook && AsyncResult.isSuccess(suggestionsResult) ? suggestionsResult.value : [];
+  const suggestionOf = new Map(suggestions.map((s) => [s.operationId, s]));
   return (
     <ol className="relative">
+      {suggestions.length > 0 && <SuggestionsBar suggestions={suggestions} />}
       <MaterialStep job={job} canIssue={canBook} onIssue={onIssue} />
       {ops.map((op) => {
         const state = opState(op);
@@ -88,6 +112,13 @@ export function OperationRoute({
         const latePlan = op.plannedOn !== null && op.plannedOn > job.dueOn && state !== "done";
         const behind = op.plannedOn !== null && op.plannedOn < today && state !== "done";
         const { label, tone } = stateLabel[state];
+        const machine = machines.find((m) => m.code === op.machineCode);
+        const misfits = machine && state !== "done" ? sheetMisfits(machine, sheet) : [];
+        const fitsOn =
+          misfits.length > 0
+            ? fittingAlternatives(op.machineCode, op.operationCode, sheet, machines)
+            : [];
+        const suggestion = suggestionOf.get(op.id);
         return (
           <li key={op.id} className="relative flex gap-4 pb-6 last:pb-0">
             <Connector done={state === "done"} />
@@ -153,7 +184,39 @@ export function OperationRoute({
                   </span>
                 )}
                 {op.completedAt && <span>Done {formatDate(op.completedAt)}</span>}
+                {suggestion && (
+                  <span className={cn(suggestion.late && "text-critical-ink font-medium")}>
+                    Suggested {formatDate(suggestion.suggestedOn)}
+                    {suggestion.late
+                      ? ` · behind: should have started ${formatDate(suggestion.latestStart)}`
+                      : ""}
+                  </span>
+                )}
               </div>
+              {misfits.length > 0 && sheet && (
+                <div
+                  role="alert"
+                  className="bg-critical-soft text-critical-ink mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 rounded-md px-2.5 py-1.5 text-xs"
+                >
+                  <TriangleAlertIcon className="size-3.5 shrink-0" />
+                  <span>
+                    The {sheetText(sheet)} sheet is {misfitText(misfits)} for {op.machineCode}.{" "}
+                    {fitsOn.length > 0
+                      ? `It fits ${fitsOn.join(", ")}.`
+                      : "No other machine for this work takes it."}
+                  </span>
+                  {canEdit && isOperationEditable(op) && fitsOn.length > 0 && (
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      className="ml-auto h-6 text-xs"
+                      onClick={() => onChangeMachine(op)}
+                    >
+                      Change machine
+                    </Button>
+                  )}
+                </div>
+              )}
               <div className="mt-2.5 flex max-w-md items-center gap-3">
                 <Meter
                   value={progress}
@@ -177,6 +240,54 @@ export function OperationRoute({
       })}
       <StockStep job={job} canBook={job.status !== "cancelled"} onBookToStock={onBookToStock} />
     </ol>
+  );
+}
+
+/** The job's unplanned steps have suggested days: plan them all in one go. */
+function SuggestionsBar({ suggestions }: { readonly suggestions: ReadonlyArray<PlanSuggestion> }) {
+  const accept = useAtomSet(acceptPlanSuggestionsAtom, { mode: "promiseExit" });
+  const [pending, setPending] = useState(false);
+  const late = suggestions.some((s) => s.late);
+  const afterDue = suggestions.some((s) => s.finishesAfterDue);
+  const onClick = async () => {
+    const [first, ...rest] = suggestions.map((s) => s.operationId);
+    if (first === undefined) return;
+    setPending(true);
+    const exit = await accept({
+      payload: { operationIds: [first, ...rest] },
+      reactivityKeys: [productionKey],
+    });
+    setPending(false);
+    if (Exit.isSuccess(exit)) {
+      toast.success(
+        `Planned ${exit.value.length} step${exit.value.length === 1 ? "" : "s"} on suggested days`,
+      );
+    } else {
+      toast.error("Couldn't plan the suggestions", {
+        description: describeExit(exit) ?? undefined,
+      });
+    }
+  };
+  return (
+    <li
+      className={cn(
+        "mb-5 flex flex-wrap items-center gap-x-3 gap-y-2 rounded-lg border border-dashed px-3 py-2 text-sm",
+        late && "border-critical/40 bg-critical-soft/40",
+      )}
+    >
+      <CalendarCheckIcon className="text-muted-foreground size-4" />
+      <span className="min-w-0 flex-1">
+        {suggestions.length} step{suggestions.length === 1 ? "" : "s"} not planned. Suggested days
+        work back from the due date.
+        {late && <span className="text-critical-ink font-medium"> The job is behind.</span>}
+        {afterDue && (
+          <span className="text-critical-ink font-medium"> It will finish after the due date.</span>
+        )}
+      </span>
+      <Button size="sm" variant="outline" disabled={pending} onClick={onClick}>
+        Plan on suggested days
+      </Button>
+    </li>
   );
 }
 

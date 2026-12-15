@@ -101,7 +101,7 @@ Old programs: `PCKm014`, `PCKm003`/`PCKm003d`, `PCKm001`, `WIPm002`, `WIPm016`, 
 | `listMaterials`, `createMaterial`, `updateMaterial` | Board grades. |
 | `listSupplierMaterials`, `upsertSupplierMaterial` | A grade from a supplier, with currency and up to 10 ft² price bands. |
 | `listMachines`, `getMachine`, `createMachine`, `updateMachine` | Machines with speeds, crew, rates, limits, capabilities, planning resource. |
-| `listCalendarDays`, `setCalendarDay`, `deleteCalendarDay` | Plant and per-machine working hours exceptions (holidays, closed days, overtime). |
+| `listCalendarDays`, `setCalendarDay`, `deleteCalendarDay` | Plant and per-machine working hours exceptions (holidays, closed days, overtime, catch-up days). |
 
 ### Specifications and customer prices: `SpecRpcs`
 
@@ -167,6 +167,9 @@ Old programs: `PCKt024`/`PCKt001ej`/`ejx`/`ejn`, `PCKt003`, `PCKt036`, `PCKt011`
 | `moveOperation` | The planning board's drag and drop: an operation to a machine of the same planning resource or operation, a day and a place in that day's run order. |
 | `unplanOperation`, `unplannedOperations` | Take an operation off the plan; list the operations nobody has planned (new jobs start there). |
 | `weekCrew`, `setMachineCrew`, `copyWeekCrew` | Which operators run which machine in a week; copy a week's crew to another. |
+| `planSuggestions`, `acceptPlanSuggestions` | Suggested days for unplanned operations, worked back from the due date less the planning buffer; plan one job or many on them. |
+| `workingWeek`, `setWorkingWeekDay`, `clearWorkingWeekDay` | The company's hours per weekday (catch-up days included) and each machine's own weekdays. |
+| `planningSettings`, `updatePlanningSettings` | The planning buffer: working days between a suggested plan's finish and the due date. |
 | `bookProduction` | Good and scrap quantity, time and operator against a machine operation. |
 | `bookToStock` | Receive finished stock from a job onto one or more pallets allocated to it, at the order line's cost. |
 | `correctBooking` | A correcting booking (bookings are never edited). |

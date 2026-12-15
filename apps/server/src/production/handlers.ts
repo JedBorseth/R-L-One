@@ -6,6 +6,7 @@ import { ProductionCalendar } from "./Calendar.ts";
 import { CrewRepo } from "./CrewRepo.ts";
 import { JobFactory } from "./JobFactory.ts";
 import { JobSheetRepo } from "./JobSheetRepo.ts";
+import { PlanSuggestions } from "./PlanSuggestions.ts";
 import { WorksOrderRepo } from "./WorksOrderRepo.ts";
 
 /** Production services; require a `SqlClient` and the shared services. */
@@ -14,6 +15,7 @@ export const ProductionLive = Layer.mergeAll(
   BookingService.layer,
   JobSheetRepo.layer,
   CrewRepo.layer,
+  PlanSuggestions.layer,
 ).pipe(Layer.provideMerge(JobFactory.layer), Layer.provideMerge(ProductionCalendar.layer));
 
 export const ProductionHandlers = ProductionRpcs.toLayer(
@@ -22,6 +24,8 @@ export const ProductionHandlers = ProductionRpcs.toLayer(
     const bookings = yield* BookingService;
     const sheets = yield* JobSheetRepo;
     const crew = yield* CrewRepo;
+    const calendar = yield* ProductionCalendar;
+    const suggestions = yield* PlanSuggestions;
     return {
       listWorksOrders: (input) => jobs.list(input),
       getWorksOrder: ({ woNo }) => jobs.get(woNo),
@@ -37,6 +41,14 @@ export const ProductionHandlers = ProductionRpcs.toLayer(
       moveOperation: (input) => jobs.move(input),
       unplanOperation: ({ operationId }) => jobs.unplan(operationId),
       unplannedOperations: () => jobs.unplanned(),
+      planSuggestions: (input) => suggestions.suggest(input),
+      acceptPlanSuggestions: (input) => suggestions.accept(input),
+      workingWeek: ({ machineCode }) => calendar.workingWeek(machineCode),
+      setWorkingWeekDay: (input) => calendar.setWorkingWeekDay(input),
+      clearWorkingWeekDay: ({ machineCode, weekday }) =>
+        calendar.clearWorkingWeekDay(machineCode, weekday),
+      planningSettings: () => calendar.settings(),
+      updatePlanningSettings: (input) => calendar.updateSettings(input),
       weekCrew: ({ weekOf }) => crew.week(weekOf),
       setMachineCrew: (input) => crew.setMachine(input),
       copyWeekCrew: (input) => crew.copyWeek(input),

@@ -1,5 +1,7 @@
 import { useAtomSet, useAtomValue } from "@effect/atom-react";
 import { type Machine, MachineCapability } from "@rl-one/domain";
+import { frac, parseInches } from "@rl-one/domain/quoting";
+import { Link } from "@tanstack/react-router";
 import * as Exit from "effect/Exit";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Schema from "effect/Schema";
@@ -46,6 +48,20 @@ const atLeastZero = (what: string) =>
   );
 const anyNumber = (what: string) => Schema.Number.annotate({ message: `Enter ${what}` });
 
+/** Inches as typed ("34", "18 1/2") to whole sixteenths; blank is no limit (null). */
+const toSixteenths = (value: string): number | null | undefined => {
+  if (value.trim() === "") return null;
+  const inches = parseInches(value);
+  return Number.isFinite(inches) && inches > 0 ? Math.round(inches * 16) : undefined;
+};
+const sheetLimit = Schema.String.check(
+  Schema.makeFilter((v) =>
+    toSixteenths(v) === undefined ? "Enter inches, e.g. 34 1/2, or leave blank" : undefined,
+  ),
+);
+const inchesText = (sixteenths: number | null) =>
+  sixteenths === null ? "" : frac(sixteenths / 16);
+
 /** What the dialog checks before saving (the server checks again). */
 const MachineForm = Schema.Struct({
   code: Schema.String.check(
@@ -66,6 +82,10 @@ const MachineForm = Schema.Struct({
   minOrderQty: whole("the minimum order quantity"),
   minOrderPenalty: anyNumber("the minimum order charge"),
   boardWastePct: anyNumber("the board waste"),
+  minSheetWidth: sheetLimit,
+  maxSheetWidth: sheetLimit,
+  minSheetLength: sheetLimit,
+  maxSheetLength: sheetLimit,
   capabilities: Schema.Array(MachineCapability),
   planning: Schema.String,
   planningSeq: Schema.Number.annotate({ message: "Enter the board sequence" }).check(
@@ -89,6 +109,11 @@ interface MachineValues {
   minOrderQty: number | undefined;
   minOrderPenalty: number | undefined;
   boardWastePct: number | undefined;
+  /** Sheet limits in inches as typed; blank = no limit. */
+  minSheetWidth: string;
+  maxSheetWidth: string;
+  minSheetLength: string;
+  maxSheetLength: string;
   capabilities: ReadonlyArray<MachineCapability>;
   /** OWN_LINE, NONE, or the code of the machine whose board line carries this one. */
   planning: string;
@@ -112,6 +137,10 @@ const newMachine: MachineValues = {
   minOrderQty: 0,
   minOrderPenalty: 0,
   boardWastePct: 0,
+  minSheetWidth: "",
+  maxSheetWidth: "",
+  minSheetLength: "",
+  maxSheetLength: "",
   capabilities: [],
   planning: NONE,
   planningSeq: 0,
@@ -133,6 +162,10 @@ const valuesOf = (m: Machine): MachineValues => ({
   minOrderQty: m.minOrderQty,
   minOrderPenalty: m.minOrderPenalty,
   boardWastePct: m.boardWastePct,
+  minSheetWidth: inchesText(m.minSheetWidth16ths),
+  maxSheetWidth: inchesText(m.maxSheetWidth16ths),
+  minSheetLength: inchesText(m.minSheetLength16ths),
+  maxSheetLength: inchesText(m.maxSheetLength16ths),
   capabilities: [...m.capabilities],
   planning: m.isPlanningResource ? OWN_LINE : (m.planningResourceCode ?? NONE),
   planningSeq: m.planningSeq,
@@ -154,6 +187,10 @@ const settingsOf = (v: MachineValues) => ({
   minOrderQty: v.minOrderQty ?? 0,
   minOrderPenalty: v.minOrderPenalty ?? 0,
   boardWastePct: v.boardWastePct ?? 0,
+  minSheetWidth16ths: toSixteenths(v.minSheetWidth) ?? null,
+  maxSheetWidth16ths: toSixteenths(v.maxSheetWidth) ?? null,
+  minSheetLength16ths: toSixteenths(v.minSheetLength) ?? null,
+  maxSheetLength16ths: toSixteenths(v.maxSheetLength) ?? null,
   capabilities: v.capabilities,
   isPlanningResource: v.planning === OWN_LINE,
   planningResourceCode: v.planning === OWN_LINE || v.planning === NONE ? null : v.planning,
@@ -309,7 +346,7 @@ function MachineFormBody({
 
         <FieldSet>
           <FieldLegend>Speed and crew</FieldLegend>
-          <div className="grid gap-4 sm:grid-cols-4">
+          <div className="grid gap-4 sm:grid-cols-3">
             <form.AppField name="runSpeed">
               {(f) => <f.NumberField label="Run speed (/h)" min={0} step="any" />}
             </form.AppField>
@@ -319,8 +356,45 @@ function MachineFormBody({
             <form.AppField name="operators">
               {(f) => <f.NumberField label="Crew" min={0} step={1} />}
             </form.AppField>
-            <form.AppField name="hoursPerDay">
-              {(f) => <f.NumberField label="Hours per day" min={0} max={24} step="any" />}
+          </div>
+          <p className="text-muted-foreground text-xs">
+            Working hours come from the working week and calendar
+            {isNew ? (
+              " (Setup → Calendar)."
+            ) : (
+              <>
+                :{" "}
+                <Link
+                  to="/setup/calendar"
+                  search={{ machine: initial.code }}
+                  className="underline underline-offset-2"
+                >
+                  {initial.code}'s working week
+                </Link>
+                .
+              </>
+            )}
+          </p>
+        </FieldSet>
+
+        <FieldSet>
+          <FieldLegend>Sheet sizes it takes</FieldLegend>
+          <p className="text-muted-foreground -mt-1 text-xs">
+            Inches; blank is no limit. Width runs along the deckle, length along the chop. Planning
+            warns when a job's sheet is outside these and offers machines it fits.
+          </p>
+          <div className="grid gap-4 sm:grid-cols-4">
+            <form.AppField name="minSheetWidth">
+              {(f) => <f.TextField label="Width from" autoComplete="off" />}
+            </form.AppField>
+            <form.AppField name="maxSheetWidth">
+              {(f) => <f.TextField label="Width to" autoComplete="off" />}
+            </form.AppField>
+            <form.AppField name="minSheetLength">
+              {(f) => <f.TextField label="Length from" autoComplete="off" />}
+            </form.AppField>
+            <form.AppField name="maxSheetLength">
+              {(f) => <f.TextField label="Length to" autoComplete="off" />}
             </form.AppField>
           </div>
         </FieldSet>

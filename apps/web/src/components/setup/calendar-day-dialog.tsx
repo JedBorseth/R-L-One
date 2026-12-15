@@ -28,6 +28,7 @@ const CalendarDayForm = Schema.Struct({
   hours: Schema.Number.annotate({ message: "Enter the hours (0 for closed)" }).check(
     Schema.isBetween({ minimum: 0, maximum: 24 }, { message: "Use 0 to 24 hours" }),
   ),
+  catchUp: Schema.Boolean,
   note: Schema.String,
 });
 
@@ -35,6 +36,7 @@ interface CalendarDayValues {
   machine: string;
   day: string;
   hours: number | undefined;
+  catchUp: boolean;
   note: string;
 }
 
@@ -84,8 +86,14 @@ function CalendarDayFormBody({
   const isNew = day === null;
 
   const defaultValues: CalendarDayValues = day
-    ? { machine: day.machineCode ?? PLANT, day: day.day, hours: day.hours, note: day.note }
-    : { machine: machineCode ?? PLANT, day: todayIso(), hours: 0, note: "" };
+    ? {
+        machine: day.machineCode ?? PLANT,
+        day: day.day,
+        hours: day.hours,
+        catchUp: day.catchUp,
+        note: day.note,
+      }
+    : { machine: machineCode ?? PLANT, day: todayIso(), hours: 0, catchUp: false, note: "" };
 
   const form = useAppForm({
     defaultValues,
@@ -97,6 +105,7 @@ function CalendarDayFormBody({
           ...(value.machine === PLANT ? {} : { machineCode: value.machine }),
           day: value.day as IsoDate,
           hours: value.hours ?? 0,
+          catchUp: (value.hours ?? 0) > 0 && value.catchUp,
           note: value.note.trim(),
         },
         reactivityKeys: [calendarKey],
@@ -164,6 +173,14 @@ function CalendarDayFormBody({
             )}
           </form.AppField>
         </div>
+        <form.AppField name="catchUp">
+          {(f) => (
+            <f.CheckboxField
+              label="Catch-up or overtime"
+              description="Plannable by hand, but not counted when RL One suggests dates."
+            />
+          )}
+        </form.AppField>
 
         {serverError && (
           <div

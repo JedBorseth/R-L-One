@@ -11,13 +11,15 @@ import {
   useSensors,
 } from "@dnd-kit/core";
 import { useAtomSet } from "@effect/atom-react";
-import type {
-  CrewAssignment,
-  IsoDate,
-  Machine,
-  MachineSchedule,
-  ReferenceCode,
-  UnplannedOperation,
+import {
+  type CrewAssignment,
+  type IsoDate,
+  type Machine,
+  type MachineSchedule,
+  type PlanSuggestion,
+  type ReferenceCode,
+  sheetMisfits,
+  type UnplannedOperation,
 } from "@rl-one/domain";
 import * as Exit from "effect/Exit";
 import {
@@ -35,6 +37,7 @@ import { Button } from "@/components/ui/button";
 import { describeExit } from "@/lib/errors";
 import { addDays, formatDayMonth, formatInteger, formatNumber, formatPercent } from "@/lib/format";
 import {
+  acceptPlanSuggestionsAtom,
   copyWeekCrewAtom,
   crewKey,
   moveOperationAtom,
@@ -51,7 +54,15 @@ import {
   planningKeyboardCoordinates,
 } from "./dnd";
 import { OperatorBadge, PlanningDrawer } from "./drawer";
-import { type Board, buildBoard, checkDrop, type PendingMove, type PlanItem } from "./model";
+import {
+  type Board,
+  buildBoard,
+  checkDrop,
+  fittingAlternatives,
+  fitWarning,
+  type PendingMove,
+  type PlanItem,
+} from "./model";
 import { BoardCard } from "./op-card";
 
 /** A move on screen before the server confirms it; `settled` once it has. */
@@ -67,6 +78,7 @@ export function PlanningWorkspace({
   machines,
   schedule,
   unplanned,
+  suggestions,
   crew,
   operators,
   showAllMachines,
@@ -77,6 +89,8 @@ export function PlanningWorkspace({
   readonly machines: ReadonlyArray<Machine>;
   readonly schedule: MachineSchedule;
   readonly unplanned: ReadonlyArray<UnplannedOperation>;
+  /** Suggested days for unplanned operations, offered in the drawer. */
+  readonly suggestions: ReadonlyArray<PlanSuggestion>;
   readonly crew: ReadonlyArray<CrewAssignment>;
   readonly operators: ReadonlyArray<ReferenceCode>;
   readonly showAllMachines: boolean;
@@ -88,6 +102,8 @@ export function PlanningWorkspace({
   const plan = useAtomSet(planOperationAtom, { mode: "promiseExit" });
   const setCrew = useAtomSet(setMachineCrewAtom, { mode: "promiseExit" });
   const copyCrew = useAtomSet(copyWeekCrewAtom, { mode: "promiseExit" });
+  const acceptSuggestions = useAtomSet(acceptPlanSuggestionsAtom, { mode: "promiseExit" });
+  const [accepting, setAccepting] = useState(false);
 
   const [pending, setPending] = useState<ReadonlyMap<number, Pending>>(new Map());
   const [crewBusy, setCrewBusy] = useState(false);
@@ -221,6 +237,31 @@ export function PlanningWorkspace({
     }
   };
 
+  /** Plan operations on their suggested days. */
+  const acceptSuggested = async (operationIds: ReadonlyArray<number>) => {
+    const [first, ...rest] = operationIds;
+    if (first === undefined) return;
+    setAccepting(true);
+    const exit = await acceptSuggestions({
+      payload: { operationIds: [first, ...rest] },
+      reactivityKeys: [productionKey],
+    });
+    setAccepting(false);
+    if (Exit.isSuccess(exit)) {
+      const n = exit.value.length;
+      const jobs = new Set(exit.value.map((s) => s.woNo)).size;
+      toast.success(
+        n === 0
+          ? "Nothing left to plan: the suggestions changed"
+          : `Planned ${n} operation${n === 1 ? "" : "s"} of ${jobs} job${jobs === 1 ? "" : "s"} on suggested days`,
+      );
+    } else {
+      toast.error("Couldn't plan the suggestions", {
+        description: describeExit(exit) ?? undefined,
+      });
+    }
+  };
+
   const onDragStart = (event: DragStartEvent) => {
     setDragged((event.active.data.current as DragData | undefined) ?? null);
   };
@@ -274,6 +315,15 @@ export function PlanningWorkspace({
       const index = cell.items.findIndex((i) => i.operationId === item.operationId);
       const target = position ?? others.length;
       if (index === target) return;
+    }
+    const target = byCode.get(check.machineCode);
+    if (target && sheetMisfits(target, item.sheet).length > 0) {
+      const misfits = sheetMisfits(target, item.sheet);
+      const fitsOn = fittingAlternatives(target.code, item.operationCode, item.sheet, machines);
+      toast.warning(`Job ${item.woNo}'s sheet doesn't fit ${target.code}`, {
+        description:
+          fitWarning({ machineCode: target.code, sheet: item.sheet, misfits, fitsOn }) ?? undefined,
+      });
     }
     const machineChange = check.machineCode !== item.machineCode;
     void send(
@@ -390,6 +440,9 @@ export function PlanningWorkspace({
                 weekOf={weekOf}
                 onCopyCrew={() => void copyLastWeek()}
                 crewBusy={crewBusy}
+                suggestions={suggestions}
+                onAcceptSuggestions={(ids) => void acceptSuggested(ids)}
+                accepting={accepting}
               />
             )}
           </div>
@@ -455,7 +508,7 @@ function PlanningStats({
       for (const cell of row.cells) {
         ops += cell.items.length;
         planned += cell.plannedHours;
-        capacity += cell.capacityHours;
+        if (!cell.catchUp) capacity += cell.capacityHours;
         if (cell.capacityHours > 0 && cell.plannedHours > cell.capacityHours) overloaded += 1;
       }
       if (row.cells.some((c) => c.items.length > 0)) {
@@ -488,7 +541,8 @@ function PlanningStats({
         value={`${formatNumber(Math.round(stats.planned))}h`}
         footer={
           <span>
-            {formatInteger(stats.ops)} operations · {formatInteger(stats.capacity)} machine hours
+            {formatInteger(stats.ops)} operations · {formatInteger(stats.capacity)} normal machine
+            hours
           </span>
         }
       />
@@ -541,6 +595,10 @@ function Legend() {
       <span className="flex items-center gap-1.5">
         <span className="h-3 w-5 rounded-sm border bg-[repeating-linear-gradient(135deg,var(--color-muted-foreground)_0_1px,transparent_1px_4px)] opacity-40" />
         Closed
+      </span>
+      <span className="flex items-center gap-1.5">
+        <span className="bg-muted h-3 w-5 rounded-sm border" />
+        Catch-up day: plan by hand; suggestions skip it
       </span>
     </div>
   );

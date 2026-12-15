@@ -1,7 +1,14 @@
 import { useDndContext, useDraggable, useDroppable } from "@dnd-kit/core";
-import type { CrewAssignment, Machine, ReferenceCode } from "@rl-one/domain";
+import type { CrewAssignment, Machine, PlanSuggestion, ReferenceCode } from "@rl-one/domain";
 import { Link } from "@tanstack/react-router";
-import { CopyIcon, GripVerticalIcon, InboxIcon, SearchIcon, UsersIcon } from "lucide-react";
+import {
+  CalendarCheckIcon,
+  CopyIcon,
+  GripVerticalIcon,
+  InboxIcon,
+  SearchIcon,
+  UsersIcon,
+} from "lucide-react";
 import { useMemo, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -35,6 +42,9 @@ export function PlanningDrawer({
   weekOf,
   onCopyCrew,
   crewBusy,
+  suggestions,
+  onAcceptSuggestions,
+  accepting,
 }: {
   readonly board: Board;
   readonly today: string;
@@ -44,6 +54,9 @@ export function PlanningDrawer({
   readonly weekOf: string;
   readonly onCopyCrew: () => void;
   readonly crewBusy: boolean;
+  readonly suggestions: ReadonlyArray<PlanSuggestion>;
+  readonly onAcceptSuggestions: (operationIds: ReadonlyArray<number>) => void;
+  readonly accepting: boolean;
 }) {
   const [tab, setTab] = useState<"unscheduled" | "crew">("unscheduled");
   const lateCount = board.unplanned.filter((i) => i.jobDueOn < today).length;
@@ -79,7 +92,14 @@ export function PlanningDrawer({
           </TabsList>
         </div>
         <TabsContent value="unscheduled" className="flex min-h-0 flex-1 flex-col">
-          <Unscheduled board={board} today={today} byCode={byCode} />
+          <Unscheduled
+            board={board}
+            today={today}
+            byCode={byCode}
+            suggestions={suggestions}
+            onAccept={onAcceptSuggestions}
+            accepting={accepting}
+          />
         </TabsContent>
         <TabsContent value="crew" className="flex min-h-0 flex-1 flex-col">
           <CrewList
@@ -99,11 +119,21 @@ function Unscheduled({
   board,
   today,
   byCode,
+  suggestions,
+  onAccept,
+  accepting,
 }: {
   readonly board: Board;
   readonly today: string;
   readonly byCode: ReadonlyMap<string, Machine>;
+  readonly suggestions: ReadonlyArray<PlanSuggestion>;
+  readonly onAccept: (operationIds: ReadonlyArray<number>) => void;
+  readonly accepting: boolean;
 }) {
+  const suggested = useMemo(
+    () => new Map(suggestions.map((s) => [s.operationId, s])),
+    [suggestions],
+  );
   const [search, setSearch] = useState("");
   const [machine, setMachine] = useState(ALL);
   const drop = useDroppable({ id: "drawer", data: { kind: "drawer" } satisfies DropData });
@@ -131,6 +161,13 @@ function Unscheduled({
       ].some((v) => v.toLowerCase().includes(needle));
     });
   }, [board.unplanned, byCode, machine, search]);
+  const visibleSuggestions = items.flatMap((i) => {
+    const s = suggested.get(i.operationId);
+    return s ? [s] : [];
+  });
+  /** Every suggested operation of a job, so a job is planned in one go. */
+  const jobSuggestions = (woNo: number) =>
+    suggestions.filter((s) => s.woNo === woNo).map((s) => s.operationId);
 
   return (
     <div
@@ -166,6 +203,36 @@ function Unscheduled({
           </SelectContent>
         </Select>
       </div>
+      {visibleSuggestions.length > 0 && !unplanning && (
+        <div className="mx-4 mb-2 flex items-center justify-between gap-2 rounded-lg border border-dashed px-3 py-2 text-xs">
+          <span className="text-muted-foreground">
+            {visibleSuggestions.length} with suggested days
+            {visibleSuggestions.some((s) => s.late) && (
+              <span className="text-critical-ink font-medium">
+                {" "}
+                · {new Set(visibleSuggestions.filter((s) => s.late).map((s) => s.woNo)).size} behind
+              </span>
+            )}
+          </span>
+          <Button
+            size="sm"
+            variant="outline"
+            className="h-7 text-xs"
+            disabled={accepting}
+            onClick={() => {
+              const n = visibleSuggestions.length;
+              if (
+                window.confirm(`Plan ${n} operation${n === 1 ? "" : "s"} on their suggested days?`)
+              ) {
+                onAccept(visibleSuggestions.map((s) => s.operationId));
+              }
+            }}
+          >
+            <CalendarCheckIcon />
+            Plan all suggested
+          </Button>
+        </div>
+      )}
       {unplanning && (
         <div
           className={cn(
@@ -185,7 +252,14 @@ function Unscheduled({
           </p>
         ) : (
           items.map((item) => (
-            <DraggableDrawerCard key={item.operationId} item={item} today={today} />
+            <DraggableDrawerCard
+              key={item.operationId}
+              item={item}
+              today={today}
+              suggestion={suggested.get(item.operationId)}
+              onAccept={() => onAccept(jobSuggestions(item.woNo))}
+              accepting={accepting}
+            />
           ))
         )}
       </div>
@@ -193,37 +267,105 @@ function Unscheduled({
   );
 }
 
-function DraggableDrawerCard({ item, today }: { readonly item: PlanItem; readonly today: string }) {
+function DraggableDrawerCard({
+  item,
+  today,
+  suggestion,
+  onAccept,
+  accepting,
+}: {
+  readonly item: PlanItem;
+  readonly today: string;
+  readonly suggestion: PlanSuggestion | undefined;
+  readonly onAccept: () => void;
+  readonly accepting: boolean;
+}) {
   const drag = useDraggable({
     id: `op:${item.operationId}`,
     data: { kind: "op", item } satisfies DragData,
   });
   return (
-    <div className="group/drawer relative" data-operation={item.operationId}>
-      <button
-        type="button"
-        ref={drag.setNodeRef}
-        {...drag.listeners}
-        {...drag.attributes}
-        aria-label={`Unscheduled job ${item.woNo} on ${item.machineCode}, due ${item.jobDueOn}`}
-        className={cn(
-          "focus-visible:ring-ring/50 block w-full cursor-grab touch-none rounded-lg text-left outline-none focus-visible:ring-[3px] active:cursor-grabbing",
-          drag.isDragging && "opacity-35",
+    <div data-operation={item.operationId}>
+      <div className="group/drawer relative">
+        <button
+          type="button"
+          ref={drag.setNodeRef}
+          {...drag.listeners}
+          {...drag.attributes}
+          aria-label={`Unscheduled job ${item.woNo} on ${item.machineCode}, due ${item.jobDueOn}`}
+          className={cn(
+            "focus-visible:ring-ring/50 block w-full cursor-grab touch-none rounded-lg text-left outline-none focus-visible:ring-[3px] active:cursor-grabbing",
+            drag.isDragging && "opacity-35",
+          )}
+        >
+          <DrawerCard
+            item={item}
+            today={today}
+            className="hover:border-foreground/25 hover:shadow-sm"
+          />
+        </button>
+        <Link
+          to="/production/$woNo"
+          params={{ woNo: String(item.woNo) }}
+          className="text-muted-foreground hover:text-foreground bg-card absolute right-2 bottom-1.5 rounded px-1 text-[11px] opacity-0 group-hover/drawer:opacity-100 focus-visible:opacity-100"
+        >
+          Open
+        </Link>
+      </div>
+      {suggestion && (
+        <SuggestionBar suggestion={suggestion} onAccept={onAccept} accepting={accepting} />
+      )}
+    </div>
+  );
+}
+
+/** The suggested day under a drawer card, with a button to plan the job on its suggestions. */
+export function SuggestionBar({
+  suggestion,
+  onAccept,
+  accepting,
+}: {
+  readonly suggestion: PlanSuggestion;
+  readonly onAccept: () => void;
+  readonly accepting: boolean;
+}) {
+  return (
+    <div
+      className={cn(
+        "-mt-1.5 flex items-center justify-between gap-2 rounded-b-lg border border-t-0 px-3 pt-2.5 pb-1.5 text-[11px]",
+        suggestion.late ? "bg-critical-soft/50" : "bg-muted/40",
+      )}
+      data-suggestion={suggestion.operationId}
+    >
+      <span className="min-w-0 truncate">
+        <span className="text-muted-foreground">Suggested </span>
+        <span className="font-medium">{formatDayMonth(suggestion.suggestedOn)}</span>
+        {suggestion.days > 1 && (
+          <span className="text-muted-foreground"> · {suggestion.days} days</span>
         )}
+        {suggestion.late && (
+          <span
+            className="text-critical-ink font-semibold"
+            title={`It should have started by ${formatDayMonth(suggestion.latestStart)}`}
+          >
+            {" "}
+            · Behind
+          </span>
+        )}
+        {suggestion.finishesAfterDue && !suggestion.late && (
+          <span className="text-critical-ink font-semibold"> · After due</span>
+        )}
+      </span>
+      <Button
+        size="sm"
+        variant="ghost"
+        className="h-6 px-2 text-[11px]"
+        disabled={accepting}
+        onClick={onAccept}
+        aria-label={`Plan job ${suggestion.woNo} on its suggested days`}
       >
-        <DrawerCard
-          item={item}
-          today={today}
-          className="hover:border-foreground/25 hover:shadow-sm"
-        />
-      </button>
-      <Link
-        to="/production/$woNo"
-        params={{ woNo: String(item.woNo) }}
-        className="text-muted-foreground hover:text-foreground bg-card absolute right-2 bottom-1.5 rounded px-1 text-[11px] opacity-0 group-hover/drawer:opacity-100 focus-visible:opacity-100"
-      >
-        Open
-      </Link>
+        Plan
+      </Button>
     </div>
   );
 }

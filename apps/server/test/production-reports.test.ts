@@ -158,19 +158,20 @@ layer(testLayer(Layer.mergeAll(ProductionHandlers, ProductionReportHandlers)))(
           [mon, 0.5, 0.7],
           [tue, 0, 0.2],
         ]);
-        // No calendar rows that year: 8 hours each weekday.
-        let weekdays = 0;
+        // No calendar rows that year, so the company week applies: Tuesday to Friday at
+        // 9.5 hours, and the 8-hour catch-up Monday only counts on the Monday it ran.
+        let normalDays = 0;
         for (let d = 1; d <= 31; d++) {
           const dow = new Date(Date.UTC(Number(y), 2, d)).getUTCDay();
-          if (dow !== 0 && dow !== 6) weekdays++;
+          if (dow >= 2 && dow <= 5) normalDays++;
         }
         expect(report.machines).toEqual([
           {
             machineCode: m1,
-            availableHours: weekdays * 8,
+            availableHours: normalDays * 9.5 + 8,
             days: [
               { day: mon, hours: 8 },
-              { day: tue, hours: 8 },
+              { day: tue, hours: 9.5 },
             ],
           },
         ]);

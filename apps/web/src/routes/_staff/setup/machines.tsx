@@ -10,7 +10,7 @@ import { QueryView } from "@/components/query-view";
 import { MachineDialog, type MachineDialogTarget } from "@/components/setup/machine-dialog";
 import { StatusBadge } from "@/components/status-badge";
 import { Button } from "@/components/ui/button";
-import { label, money, qty, text } from "@/lib/format";
+import { label, money, qty, sheetLimitsText, text } from "@/lib/format";
 import { boolean, literal, searchParams } from "@/lib/search-params";
 import { machinesKey } from "@/rpc/setup";
 import { RlOneClient } from "@/rpc-client";
@@ -33,7 +33,7 @@ const baseColumns: ReadonlyArray<Column<Machine>> = [
   { header: "Crew", cell: (m) => qty(m.operators), numeric: true },
   { header: "Run speed (/h)", cell: (m) => qty(m.runSpeed), numeric: true },
   { header: "Setup (min)", cell: (m) => qty(m.setupMinutes), numeric: true },
-  { header: "Hours / day", cell: (m) => qty(m.hoursPerDay), numeric: true },
+  { header: "Sheet W × L", cell: (m) => sheetLimitsText(m) },
   { header: "Labour /h", cell: (m) => money(m.labourRate), numeric: true },
   { header: "Variable /h", cell: (m) => money(m.variableRate), numeric: true },
   { header: "Fixed /h", cell: (m) => money(m.fixedRate), numeric: true },

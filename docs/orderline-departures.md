@@ -648,6 +648,68 @@ decided the reports use the cost the system already holds. The six stock reports
 (R1) are screens under `/reports`, next to the production reports, that print and export
 CSV, not a report runner.
 
+## Working week and catch-up Mondays
+
+**OrderlineBOX** stores every day of every machine's year in its production calendar
+(`WIPm016`), next to a factory-wide resource calendar (`PCKm023`) that disagrees with it, and
+an hours-per-day figure on each machine. Its machine calendars show Tuesday to Friday at 9.5
+hours and Mondays closed.
+
+**RL One** keeps one **working week**: the company's hours for each weekday, which a machine
+can override weekday by weekday, and dated rows only for the days that differ (holidays,
+short days, a Saturday shift). The company week is Tuesday to Friday, 6:00 to 16:30 less two
+30-minute breaks (9.5 hours), weekends closed, and Monday a **catch-up day** of 8 hours. A
+machine that runs 10-hour Mondays gets its own Monday. A catch-up day (or a dated day marked
+catch-up) can be planned onto by hand, but suggested dates, the push that moves a job's later
+operations, and a drop on a closed day that snaps forward all skip it, and the board leaves its
+hours out of utilisation. The machine's hours per day no longer sets capacity. The board and
+crew week still runs Monday to Sunday, so the catch-up Monday is the first column of the week
+it starts.
+
+Why: the owner's normal week is Tuesday to Friday, and Mondays are worked by some of the crew
+for catch-up and overtime, 8 hours for most and 10 for a few (go-live questionnaire P1,
+2026-12-14), so Monday hours are real but not capacity to plan new work into. The OrderlineBOX
+import leaves a catch-up weekday to the working week (OrderlineBOX shows Mondays closed) and
+gives a machine its own week when its usual hours differ from the company's. Which machines
+run 10-hour Mondays is set per machine on the calendar screen. Migration
+`20261220170000_working_week.sql`; `ProductionCalendar`.
+
+## Suggested plan dates
+
+**OrderlineBOX** plans a new job's first operation on the order's due date and each later one
+on its machine's next working day, then leaves the planner to drag it.
+
+**RL One** keeps new jobs unplanned (see "Planning board") and **suggests** a day for each
+unplanned operation instead: it works back from the job's due date, less a buffer of working
+days (a setting, 1 by default), through each operation's machine hours (setup plus the
+remaining quantity at the run speed) over its machine's normal working days, so a long run
+spans several days and each operation ends the working day before the next one starts. An
+operation already planned stays where it is and bounds the ones before it. When the latest
+start is already past, the job is flagged as behind and suggested from today. The planner
+accepts the suggestion for one job (drawer card or job screen) or for every suggested job in
+the drawer; nothing is planned automatically. Suggestions do not look at other jobs' load on
+the machine: the board shows that.
+
+Why: the owner wants dates suggested back from the due date with a buffer, keeping the
+drag-and-drop board (go-live questionnaire P12, 2026-12-14). `PlanSuggestions`.
+
+## Sheet sizes are checked against the machine
+
+**OrderlineBOX** stores minimum and maximum board width, length, panel and chop per machine
+(`WIPm002`) and a list of up to five alternate machines with their board widths (`WIPm002a`).
+
+**RL One** stores each machine's smallest and largest sheet width (along the deckle) and length
+(along the chop), and works out the alternatives: active machines on the same planning
+resource or with the same operation code that the sheet fits. A job's sheet is its spec's stock
+sheet, else its blank times the number out plus trim. When it does not fit, the planning board
+and the job's route warn and name the machines it fits; planning onto the machine anyway is
+allowed, with a warning. The sheet is not turned.
+
+Why: the owner wants a warning when a job's board does not fit a machine, with another machine
+suggested (go-live questionnaire P13, 2026-12-14); a derived list stays right as machines
+change. Panel and chop limits wait until a machine needs them. Migration
+`20261220170000_working_week.sql`.
+
 ## Looked at and kept
 
 - **Despatch note number = invoice number.** One number for both is unusual, but accounting

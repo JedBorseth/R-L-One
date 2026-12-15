@@ -15,7 +15,7 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
-import { daysBetween, ProductionCalendar } from "./Calendar.ts";
+import { daysBetween, isNormalDay, ProductionCalendar } from "./Calendar.ts";
 
 /** A booked line with what the reports need beyond the Production Report's columns. */
 const BookedLine = Schema.Struct({
@@ -228,16 +228,23 @@ export class ProductionReportRepo extends Context.Service<
       ) {
         const lines = yield* booked(input);
         const codes = [...new Set(lines.map((l) => l.machineCode))].sort();
-        const hours = yield* calendar.hoursByMachine(codes, input.from, input.to);
+        const calendarDays = yield* calendar.daysByMachine(codes, input.from, input.to);
         const machines = codes.map((machineCode) => {
-          const byDay = hours.get(machineCode) ?? new Map<string, number>();
           const bookedDays = [
             ...new Set(lines.filter((l) => l.machineCode === machineCode).map((l) => l.day)),
           ];
+          const booked = new Set<string>(bookedDays);
+          const byDay = new Map<string, number>(
+            (calendarDays.get(machineCode) ?? []).map((d) => [d.day as string, d.hours]),
+          );
+          // Catch-up days (Mondays, overtime) count as available only when the machine ran.
+          const available = (calendarDays.get(machineCode) ?? []).filter(
+            (d) => isNormalDay(d) || (d.hours > 0 && booked.has(d.day)),
+          );
           return {
             machineCode,
             availableHours: round(
-              [...byDay.values()].reduce((sum, h) => sum + h, 0),
+              available.reduce((sum, d) => sum + d.hours, 0),
               2,
             ),
             days: bookedDays.map((day) => ({ day, hours: byDay.get(day) ?? 0 })),

@@ -44,3 +44,18 @@ export const setCalendarDayMutation = RlOneClient.mutation("setCalendarDay");
 export const deleteCalendarDayMutation = RlOneClient.mutation("deleteCalendarDay");
 
 export const setNumberSequenceMutation = RlOneClient.mutation("setNumberSequence");
+
+/** The working week: the company's, and one machine's overrides when `machineCode` is set. */
+export const workingWeekQuery = (machineCode: string | undefined) =>
+  RlOneClient.query("workingWeek", machineCode ? { machineCode } : {}, {
+    reactivityKeys: [calendarKey],
+  });
+export const setWorkingWeekDayMutation = RlOneClient.mutation("setWorkingWeekDay");
+export const clearWorkingWeekDayMutation = RlOneClient.mutation("clearWorkingWeekDay");
+
+/** Planning settings (the buffer before the due date for suggested dates). */
+export const planningSettingsKey = "planningSettings";
+export const planningSettingsAtom = RlOneClient.query("planningSettings", undefined, {
+  reactivityKeys: [planningSettingsKey],
+});
+export const updatePlanningSettingsMutation = RlOneClient.mutation("updatePlanningSettings");

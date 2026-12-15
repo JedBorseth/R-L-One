@@ -10,6 +10,7 @@ import { DateFilter, FilterBar, SearchFilter } from "@/components/filters";
 import { Page, Section } from "@/components/page";
 import { QueryView } from "@/components/query-view";
 import { CalendarDayDialog } from "@/components/setup/calendar-day-dialog";
+import { PlanningBufferSection, WorkingWeekSection } from "@/components/setup/working-week";
 import { Button } from "@/components/ui/button";
 import { describeExit } from "@/lib/errors";
 import { addDays, date, qty, text, todayIso } from "@/lib/format";
@@ -35,6 +36,7 @@ const baseColumns: ReadonlyArray<Column<CalendarDay>> = [
     cell: (d) => (d.machineCode ? <span className="font-mono">{d.machineCode}</span> : "Plant"),
   },
   { header: "Hours", cell: (d) => (d.hours === 0 ? "Closed" : qty(d.hours)), numeric: true },
+  { header: "Kind", cell: (d) => (d.hours === 0 ? "Closed" : d.catchUp ? "Catch-up" : "Normal") },
   { header: "Note", cell: (d) => text(d.note) },
 ];
 
@@ -79,7 +81,7 @@ function CalendarPage() {
   return (
     <Page
       title="Production calendar"
-      description="Working-hours exceptions: holidays, closed days and overtime, for the plant or one machine. A day without an entry is a normal day."
+      description="The working week, and the days that differ from it: holidays, closed days and overtime, for the plant or one machine."
       actions={
         <Button size="sm" className="h-8" onClick={() => setDialog({ day: null })}>
           <PlusIcon />
@@ -93,7 +95,8 @@ function CalendarPage() {
         machineCode={machineCode}
         onOpenChange={(open) => !open && setDialog(null)}
       />
-      <Section title="Exceptions">
+      <WorkingWeekSection machineCode={machineCode} />
+      <Section title="Days that differ">
         <div className="space-y-4">
           <FilterBar>
             <SearchFilter
@@ -116,17 +119,18 @@ function CalendarPage() {
                 rows={rows}
                 columns={columns}
                 rowKey={(d) => d.id}
-                empty="No exceptions in this range: every day is a normal working day."
+                empty="No exceptions in this range: every day follows the working week."
               />
             )}
           </QueryView>
         </div>
       </Section>
+      <PlanningBufferSection />
     </Page>
   );
 }
 
-/** Removes an exception, so the day goes back to normal hours. */
+/** Removes an exception, so the day follows the working week again. */
 function RemoveButton({ day }: { readonly day: CalendarDay }) {
   const remove = useAtomSet(deleteCalendarDayMutation, { mode: "promiseExit" });
   const [pending, setPending] = useState(false);
@@ -136,7 +140,7 @@ function RemoveButton({ day }: { readonly day: CalendarDay }) {
     setPending(false);
     const who = day.machineCode ?? "the plant";
     if (Exit.isSuccess(exit)) {
-      toast.success(`${date(day.day)} is a normal day again for ${who}`);
+      toast.success(`${date(day.day)} follows the working week again for ${who}`);
     } else {
       toast.error(describeExit(exit) ?? "Could not remove the day.");
     }

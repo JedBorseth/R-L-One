@@ -134,12 +134,14 @@ function DayHeader({
   let planned = 0;
   let capacity = 0;
   let count = 0;
+  let catchUp = false;
   for (const row of board.rows) {
     const cell = row.cells.find((c) => c.day === day);
     if (!cell) continue;
     planned += cell.plannedHours;
     capacity += cell.capacityHours;
     count += cell.items.length;
+    if (cell.catchUp && cell.capacityHours > 0) catchUp = true;
   }
   return (
     <th
@@ -153,10 +155,19 @@ function DayHeader({
         <span className={cn("font-medium", isToday ? "text-foreground" : "text-muted-foreground")}>
           {weekdayOf(day)}
         </span>
-        {isToday && (
+        {isToday ? (
           <span className="bg-brand text-brand-foreground rounded px-1 text-[10px] font-semibold tracking-wide uppercase">
             Today
           </span>
+        ) : (
+          catchUp && (
+            <span
+              className="bg-muted text-muted-foreground rounded px-1 text-[10px] font-semibold tracking-wide uppercase"
+              title="Catch-up day: plan onto it by hand; suggested dates skip it"
+            >
+              Catch-up
+            </span>
+          )
         )}
       </div>
       <div className="flex items-baseline justify-between gap-2">
@@ -286,9 +297,11 @@ function DayCell({
     <td
       ref={setNodeRef}
       data-day={cell.day}
+      data-catch-up={cell.catchUp ? "" : undefined}
       className={cn(
         "h-20 border-b p-1.5 align-top transition-colors",
         isToday && "bg-brand-soft/25",
+        cell.catchUp && !closed && !isToday && "bg-muted/40",
         closed &&
           "bg-[repeating-linear-gradient(135deg,var(--color-muted)_0_1px,transparent_1px_7px)]",
         overHere && !refused && "bg-brand-soft/70 ring-brand/50 ring-2 ring-inset",

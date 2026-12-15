@@ -191,6 +191,29 @@ export const inches = (sixteenths: number | null | undefined) => {
   return whole === 0 ? `${num}/${den}"` : `${whole} ${num}/${den}"`;
 };
 
+/** A range of sixteenths as inches: `18–34"`, `to 34"`, `from 18"`, or "any". */
+export const inchRange = (min: number | null, max: number | null) => {
+  const bare = (v: number) => inches(v).replace('"', "");
+  if (min !== null && max !== null) return `${bare(min)}–${bare(max)}"`;
+  if (max !== null) return `to ${inches(max)}`;
+  if (min !== null) return `from ${inches(min)}`;
+  return "any";
+};
+
+/** A machine's sheet limits, width × length: `18–34" × 35–94"`; "—" when it has none. */
+export const sheetLimitsText = (m: {
+  readonly minSheetWidth16ths: number | null;
+  readonly maxSheetWidth16ths: number | null;
+  readonly minSheetLength16ths: number | null;
+  readonly maxSheetLength16ths: number | null;
+}) =>
+  m.minSheetWidth16ths === null &&
+  m.maxSheetWidth16ths === null &&
+  m.minSheetLength16ths === null &&
+  m.maxSheetLength16ths === null
+    ? "—"
+    : `${inchRange(m.minSheetWidth16ths, m.maxSheetWidth16ths)} × ${inchRange(m.minSheetLength16ths, m.maxSheetLength16ths)}`;
+
 /** L x W x D in inches. */
 export const size = (l: number, w: number, d: number) =>
   [l, w, d].map((v) => inches(v).replace('"', "")).join(" × ");

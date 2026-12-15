@@ -23,6 +23,7 @@ import { machineCapabilities } from "./literals.ts";
  */
 
 const NonNegativeInt = Schema.Int.pipe(Schema.check(Schema.isGreaterThanOrEqualTo(0)));
+const PositiveSixteenths = Sixteenths.pipe(Schema.check(Schema.isGreaterThan(0)));
 
 /** Flute code, e.g. "B", "BC". Upper-case letters and digits, 1-6 chars. */
 export const FluteCode = Schema.String.pipe(Schema.check(Schema.isPattern(/^[A-Z0-9]{1,6}$/)));
@@ -202,6 +203,10 @@ const MachineSettingFields = {
   /** Blanks per hour. */
   runSpeed: NonNegative,
   setupMinutes: NonNegativeInt,
+  /**
+   * OrderlineBOX's usual day length for the machine. Planning capacity comes from the
+   * working week and the calendar instead (`workingWeek`, `listCalendarDays`).
+   */
   hoursPerDay: NonNegative,
   /** Per hour. */
   labourRate: Schema.Number,
@@ -216,12 +221,60 @@ const MachineSettingFields = {
   isPlanningResource: Schema.Boolean,
   planningSeq: Schema.Int,
   active: Schema.Boolean,
+  /**
+   * The board sheets the machine takes, sixteenths of an inch; null = no limit. Width runs
+   * along the deckle, length along the chop. Planning warns when a job's sheet is outside.
+   */
+  minSheetWidth16ths: Schema.NullOr(PositiveSixteenths),
+  maxSheetWidth16ths: Schema.NullOr(PositiveSixteenths),
+  minSheetLength16ths: Schema.NullOr(PositiveSixteenths),
+  maxSheetLength16ths: Schema.NullOr(PositiveSixteenths),
 };
 
 export class Machine extends Schema.Class<Machine>("Machine")({
   code: MachineCode,
   ...MachineSettingFields,
 }) {}
+
+/** A board sheet: width along the deckle, length along the chop, sixteenths of an inch. */
+export interface SheetSize {
+  readonly width16ths: number;
+  readonly length16ths: number;
+}
+
+/** One way a sheet is outside a machine's limits. */
+export interface SheetMisfit {
+  readonly dimension: "width" | "length";
+  readonly limit: "min" | "max";
+  readonly limit16ths: number;
+}
+
+/**
+ * How a sheet is outside a machine's sheet limits; empty when it fits, the machine has no
+ * limits, or the sheet size is unknown. The sheet is not turned: a machine feeds one way.
+ */
+export const sheetMisfits = (
+  machine: Pick<
+    Machine,
+    "minSheetWidth16ths" | "maxSheetWidth16ths" | "minSheetLength16ths" | "maxSheetLength16ths"
+  >,
+  sheet: SheetSize | null,
+): ReadonlyArray<SheetMisfit> => {
+  if (sheet === null || sheet.width16ths <= 0 || sheet.length16ths <= 0) return [];
+  const out: Array<SheetMisfit> = [];
+  const check = (
+    dimension: "width" | "length",
+    size: number,
+    min: number | null,
+    max: number | null,
+  ) => {
+    if (min !== null && size < min) out.push({ dimension, limit: "min", limit16ths: min });
+    if (max !== null && size > max) out.push({ dimension, limit: "max", limit16ths: max });
+  };
+  check("width", sheet.width16ths, machine.minSheetWidth16ths, machine.maxSheetWidth16ths);
+  check("length", sheet.length16ths, machine.minSheetLength16ths, machine.maxSheetLength16ths);
+  return out;
+};
 
 const MachinePatchFields = Object.fromEntries(
   Object.entries(MachineSettingFields).map(([key, schema]) => [key, Schema.optionalKey(schema)]),
@@ -240,14 +293,19 @@ export type UpdateMachineInput = typeof UpdateMachineInput.Type;
 
 /**
  * A working-hours exception for one day: for the whole plant (`machineCode` null) or for one
- * machine, which overrides the plant. 0 hours is a closed day. A day without a row is a
- * normal day (the machine's hours per day).
+ * machine, which overrides the plant. 0 hours is a closed day. A day without a row follows
+ * the working week (`workingWeek`).
  */
 export class CalendarDay extends Schema.Class<CalendarDay>("CalendarDay")({
   id: RowId,
   machineCode: Schema.NullOr(MachineCode),
   day: IsoDate,
   hours: NonNegative,
+  /**
+   * A catch-up or overtime day: planners can plan onto it by hand, but planning suggestions
+   * and automatic pushes skip it.
+   */
+  catchUp: Schema.Boolean,
   note: Schema.String,
 }) {}
 
@@ -380,10 +438,12 @@ export class EstimatingRpcs extends RpcGroup.make(
       machineCode: Schema.optionalKey(MachineCode),
       day: IsoDate,
       hours: Hours,
+      /** Needs hours above 0. Default false. */
+      catchUp: Schema.optionalKey(Schema.Boolean),
       note: Schema.optionalKey(Schema.String),
     },
     success: CalendarDay,
-    error: NotFound,
+    error: Schema.Union([NotFound, ValidationFailed]),
   }),
   Rpc.make("deleteCalendarDay", {
     payload: { id: RowId },
