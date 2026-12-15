@@ -58,7 +58,7 @@ export const displayStatus = (
   anyReceived: boolean,
 ): PoDisplayStatus => (status === "open" && anyReceived ? "part_received" : status);
 
-const lineStatus: Record<PurchaseOrderLineStatus, { label: string; tone: Tone }> = {
+export const lineStatus: Record<PurchaseOrderLineStatus, { label: string; tone: Tone }> = {
   open: { label: "Open", tone: "info" },
   part_received: { label: "Part received", tone: "brand" },
   complete: { label: "Complete", tone: "success" },

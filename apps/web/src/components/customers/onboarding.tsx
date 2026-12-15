@@ -30,6 +30,7 @@ import {
   customersListKey,
   recordOnboardingCheckMutation,
 } from "@/rpc/customers";
+import { useCurrencyOptions, useTaxCodeOptions } from "./code-choices";
 import { describeCustomerError, failureOf, onboardingCheckLabels } from "./customer-meta";
 
 /**
@@ -236,6 +237,8 @@ const ConvertForm = Schema.Struct({
     Schema.isPattern(/^([A-Z0-9]{1,10})?$/, { message: "Use 1–10 letters or digits" }),
   ),
   override: Schema.Boolean,
+  taxCode: Schema.String,
+  currencyCode: Schema.String,
 });
 
 const decodeConvert = Schema.decodeUnknownSync(ConvertProspectInput);
@@ -291,8 +294,17 @@ function ConvertFields({
   const navigate = useNavigate();
   const missing = missingChecks(customer);
   const [formError, setFormError] = useState<string | null>(null);
+  const taxCodes = useTaxCodeOptions(customer.taxCode);
+  const currencies = useCurrencyOptions(customer.currencyCode);
+  const taxCodeError = (taxCode: string) =>
+    taxCode === "" && taxCodes.options.length > 0 ? "Pick the customer's tax code" : undefined;
   const form = useAppForm({
-    defaultValues: { newCode: "", override: false },
+    defaultValues: {
+      newCode: "",
+      override: false,
+      taxCode: customer.taxCode ?? "",
+      currencyCode: customer.currencyCode as string,
+    },
     validators: { onChange: Schema.toStandardSchemaV1(ConvertForm) },
     onSubmit: async ({ value }) => {
       setFormError(null);
@@ -301,6 +313,10 @@ function ConvertFields({
         code: customer.code,
         ...(newCode !== "" && newCode !== customer.code ? { newCode } : {}),
         ...(value.override ? { overrideMissingChecks: true } : {}),
+        ...(value.taxCode && value.taxCode !== customer.taxCode ? { taxCode: value.taxCode } : {}),
+        ...(value.currencyCode !== customer.currencyCode
+          ? { currencyCode: value.currencyCode }
+          : {}),
       });
       const exit = await convert({
         payload,
@@ -366,6 +382,27 @@ function ConvertFields({
           </form.AppField>
         </div>
       )}
+      <div className="grid gap-4 sm:grid-cols-2">
+        <form.AppField
+          name="taxCode"
+          validators={{
+            onChange: ({ value }) => taxCodeError(value),
+            onSubmit: ({ value }) => taxCodeError(value),
+          }}
+        >
+          {(f) => (
+            <f.SelectField
+              label="Tax code"
+              placeholder="Choose…"
+              options={taxCodes.options}
+              description="For its invoices; zero-rated if exempt."
+            />
+          )}
+        </form.AppField>
+        <form.AppField name="currencyCode">
+          {(f) => <f.SelectField label="Currency" options={currencies} />}
+        </form.AppField>
+      </div>
       <form.AppField name="newCode">
         {(f) => (
           <f.TextField

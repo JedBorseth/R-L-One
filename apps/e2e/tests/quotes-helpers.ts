@@ -32,6 +32,22 @@ export async function rpc<A = unknown>(
 }
 
 /** A made-up customer; returns its code and name. */
+/**
+ * A made-up tax code at `ratePct` (Setup > Codes), for accounts that must have one: new
+ * customers and converted prospects. Returns its code and the label the selects show.
+ */
+export async function newTaxCode(request: APIRequestContext, ratePct = 5) {
+  const code = `ZZTX${testCode(8).slice(-6)}`;
+  const description = `ZZ tax ${ratePct}%`;
+  await rpc(request, "upsertReferenceCode", {
+    kind: "tax_code",
+    code,
+    description,
+    attributes: { ratePct },
+  });
+  return { code, label: `${code} · ${description}` };
+}
+
 export async function newCustomer(request: APIRequestContext) {
   const code = testCode();
   const name = `ZZ Quotes ${code}`;
