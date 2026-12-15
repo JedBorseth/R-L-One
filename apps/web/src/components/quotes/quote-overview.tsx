@@ -3,6 +3,7 @@ import { Link } from "@tanstack/react-router";
 import { ArrowLeftIcon } from "lucide-react";
 import { Code, PageHeader, Panel } from "@/components/app/page";
 import { OrderLink, SpecLink } from "@/components/links";
+import { ConvertedSpecWaiting } from "@/components/quotes/converted-spec";
 import { useAccess } from "@/lib/access";
 import { formatDate, formatInteger, formatMoney } from "@/lib/format";
 import { ApprovalBar } from "./approval-bar";
@@ -77,6 +78,9 @@ export function QuoteOverview({ quote }: { readonly quote: Quote }) {
             </>
           )}
           .
+          {quote.specNo !== null && quote.salesOrderNo === null && (
+            <ConvertedSpecWaiting specNo={quote.specNo} />
+          )}
         </p>
       )}
 

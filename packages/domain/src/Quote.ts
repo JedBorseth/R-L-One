@@ -562,6 +562,8 @@ export const QuoteFilter = Schema.Struct({
   to: Schema.optionalKey(IsoDate),
   /** Only lost quotes with this lost reason. */
   lostReasonCode: Schema.optionalKey(Code),
+  /** Only the quote converted to this spec. */
+  specNo: Schema.optionalKey(SpecNo),
 });
 export type QuoteFilter = typeof QuoteFilter.Type;
 
@@ -626,6 +628,27 @@ export const ConvertQuoteInput = Schema.Struct({
   quoteNo: QuoteNo,
   /** Breaks to carry to the spec as its quantity breaks; omit for all. */
   breakSeqs: Schema.optionalKey(Schema.Array(PositiveInt)),
+  /**
+   * The board the job is cut from: a supplier's grade (`supplierMaterialId`) or a stock board
+   * part (`stockBoardPartId`), at most one. Omit both for the board `previewQuoteConversion`
+   * suggests; a quote that priced a board and has no suggestion is refused until one is given.
+   */
+  supplierMaterialId: Schema.optionalKey(RowId),
+  stockBoardPartId: Schema.optionalKey(RowId),
+  /** The RL One style; omit for the suggested one, null for none. */
+  styleId: Schema.optionalKey(Schema.NullOr(RowId)),
+  /** Pieces per pallet; omit for what the quote holds. */
+  palletQty: Schema.optionalKey(NonNegativeInt),
+  /** The cutting die's number; omit for what the quote holds. */
+  dieRef: Schema.optionalKey(Schema.String),
+  /** The spec's (and the order's) delivery address; omit for the customer's default. */
+  deliveryAddressId: Schema.optionalKey(Schema.NullOr(RowId)),
+  /**
+   * Buy the product in rather than make it (`receive_to_stock`: received into stock and
+   * shipped from here; `supplier_despatch`: the supplier ships it). The spec is bought in, so
+   * its order line raises no job and needs no board or route.
+   */
+  boughtIn: Schema.optionalKey(Schema.Literals(["receive_to_stock", "supplier_despatch"])),
   /** Also raise a sales order for one break. */
   order: Schema.optionalKey(
     Schema.Struct({
@@ -643,6 +666,64 @@ export class ConvertQuoteResult extends Schema.Class<ConvertQuoteResult>("Conver
   quote: Quote,
   specNo: SpecNo,
   salesOrderNo: Schema.NullOr(PositiveInt),
+}) {}
+
+/** A board the convert dialog offers: a supplier's grade or a stock board part. */
+export class ConversionBoard extends Schema.Class<ConversionBoard>("ConversionBoard")({
+  kind: Schema.Literals(["supplier", "stock"]),
+  /** The supplier material's id, or the stock board part's. */
+  id: RowId,
+  grade: Schema.String,
+  fluteCode: Schema.NullOr(Schema.String),
+  /** Supplier: who sells it. */
+  supplierCode: Schema.NullOr(AccountCode),
+  supplierName: Schema.NullOr(Schema.String),
+  /** Stock: the part number and the sheet size in inches. */
+  partNo: Schema.NullOr(Schema.String),
+  sheetW: Schema.NullOr(Schema.Number),
+  sheetL: Schema.NullOr(Schema.Number),
+  /** Same grade, flute and liner as the board the quote priced. */
+  matches: Schema.Boolean,
+}) {}
+
+/** A step of the quoted job and whether it reaches the spec's route. */
+export class ConversionStep extends Schema.Class<ConversionStep>("ConversionStep")({
+  label: Schema.String,
+  /** The machine the quoting rate row names, if any. */
+  machineCode: Schema.NullOr(Schema.String),
+  /**
+   * Why it does not reach the route: the rate row names no machine, or names one RL One
+   * does not have (or that is inactive). null when it does.
+   */
+  problem: Schema.NullOr(Schema.Literals(["no_machine", "unknown_machine"])),
+}) {}
+
+/** What converting a quote will write, and what the convert dialog must ask for. */
+export class QuoteConversionPreview extends Schema.Class<QuoteConversionPreview>(
+  "QuoteConversionPreview",
+)({
+  quoteNo: QuoteNo,
+  /** The rate table (Setup > Quoting rates) the quote type's machines are set on. */
+  ratesKey: Schema.String,
+  /** The board the quote priced, in words; null when it priced none. */
+  boardLabel: Schema.NullOr(Schema.String),
+  /** The quote priced a board the job must be cut from, so the spec needs one. */
+  boardRequired: Schema.Boolean,
+  /** Boards that match first, then every other active board. */
+  boards: Schema.Array(ConversionBoard),
+  /** The board conversion uses when none is picked. */
+  suggestedBoard: Schema.NullOr(
+    Schema.Struct({ kind: Schema.Literals(["supplier", "stock"]), id: RowId }),
+  ),
+  /** The quote's style in words ("RSC", "Pad"), and the RL One style that matches it. */
+  style: Schema.String,
+  suggestedStyleId: Schema.NullOr(RowId),
+  palletQty: NonNegativeInt,
+  dieRef: Schema.String,
+  dieCut: Schema.Boolean,
+  /** Print colours the quote priced; 0 when plain. */
+  colours: NonNegativeInt,
+  steps: Schema.Array(ConversionStep),
 }) {}
 
 // ---------------------------------------------------------------------------------------
@@ -934,6 +1015,15 @@ export class QuoteRpcs extends RpcGroup.make(
     },
     success: Quote,
     error: Schema.Union([NotFound, InvalidState]),
+  }),
+  /**
+   * What converting the quote will carry to the spec (board, style, packing, route) and what
+   * the convert dialog has to ask for.
+   */
+  Rpc.make("previewQuoteConversion", {
+    payload: { quoteNo: QuoteNo },
+    success: QuoteConversionPreview,
+    error: NotFound,
   }),
   /** Raising the sales order too (`order`) also needs `orders.edit`. */
   Rpc.make("convertQuote", {

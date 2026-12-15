@@ -60,6 +60,7 @@ export const quotesHandlers = Effect.gen(function* () {
     | "submitQuote"
     | "withdrawQuote"
     | "decideQuote"
+    | "previewQuoteConversion"
     | "convertQuote"
   > = {
     getQuotingSetup: () =>
@@ -112,6 +113,7 @@ export const quotesHandlers = Effect.gen(function* () {
     withdrawQuote: ({ quoteNo, note }) => visible(quotes.withdraw(quoteNo, note)),
     decideQuote: ({ quoteNo, decision, note }) => visible(quotes.decide(quoteNo, decision, note)),
     /** Raising the sales order as well is an order entry, so it also needs `orders.edit`. */
+    previewQuoteConversion: ({ quoteNo }) => converter.preview(quoteNo),
     convertQuote: (input) =>
       Effect.gen(function* () {
         const user = yield* CurrentUser;

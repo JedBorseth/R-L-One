@@ -235,6 +235,36 @@ order, layout and scores as job notes. Optionally it raises a sales order for on
 the existing order service, with the customer's PO from the dialog (editable later on the
 order). The quote keeps the spec and order numbers.
 
+So that the job can be bought for and made (docs/quote-to-invoice-gaps.md 1.1 to 1.3, 1.6,
+2.5), the convert dialog first reads `previewQuoteConversion` and the spec also gets:
+
+- **The board.** A supplier's grade (`supplier_materials`) whose grade text reads as the quote's
+  board (`parseStockGrade` / `stockBoardMatches`, as the Stock sheets card), from the price
+  book's supplier when it sells it; or a stock board part of that grade when the quote cuts the
+  job from a stock sheet of that size (pads, partitions). The dialog lists the matches first and
+  every other active board after; a quote that priced a board with no match on file cannot be
+  converted until one is picked. Kits, chipboard partitions (bought as rolls) and sheeter
+  quotes need none.
+- **Style, packing, die and print.** The RL One style whose number or name matches the quote's
+  style (RSC is 0201, HSC 0200, FOL 0203, ...), on the board's flute; the joint and closure
+  where the quote says (flat work has no joint; glued or stapled boxes are closed that way);
+  pallet quantity from box freight; the existing die's number; flexo print with one
+  placeholder colour name per quoted colour (`Colour 1`, ...) to be named on the spec. The
+  dialog lets the user change each.
+- **Steps with no machine.** The dialog lists route steps whose rate row names no RL One
+  machine, with a link to Setup › Quoting rates; they still go to the job notes.
+- **Notes.** The requirements page becomes the spec's special requirements and the internal
+  notes are added to the job notes, so both reach the job. The spec page links back to the
+  quote (`listQuotes` by `specNo`).
+- **Delivery.** The address picked in the dialog, else the customer's default address; the
+  order raised with it ships there. The dialog shows the customer's credit status and raises
+  no order for an account on stop.
+- **Bought in.** "Buy it in" makes a bought-in spec (receive to stock, or the supplier ships)
+  with no board or route, so its order line raises no job.
+
+"Also raise a sales order" starts ticked for staff who may enter orders. Converting without
+one leaves a pending spec: the quote says it waits for approval and links to it.
+
 The hand-off to the order follows rl-erp's CONTRACT-10 round 22:
 
 - **Plates and dies invoiced.** When Convert raises an order, the quote's one-time charges

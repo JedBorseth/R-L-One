@@ -34,7 +34,7 @@ import { SpecNo } from "./Spec.ts";
 // ---------------------------------------------------------------------------------------
 // What can be ordered
 
-/** A quantity break of an orderable spec, at today's price. */
+/** A quantity break of an orderable spec, at today's price per piece (not per price unit). */
 export class OrderItemBreak extends Schema.Class<OrderItemBreak>("OrderItemBreak")({
   quantity: PositiveInt,
   price: Schema.NullOr(NonNegative),
