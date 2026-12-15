@@ -153,7 +153,7 @@ layer(testLayer(SupplierHandlers))("supplier RPCs", (it) => {
   it.effect("keeps a supplier's buyer, home/import flag and default nominal", () =>
     Effect.gen(function* () {
       const client = yield* RpcTest.makeClient(SupplierRpcs);
-      const buyer = yield* fixtures.referenceCode("buyer", zz("B").slice(0, 4));
+      const buyer = yield* fixtures.referenceCode("buyer", zz("B"));
       const code = zz("S");
 
       const created = yield* client.createSupplier({ code, name: "ZZ Import Mill" });

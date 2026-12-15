@@ -309,7 +309,7 @@ layer(TestLive)("purchasing RPCs", (it) => {
     Effect.gen(function* () {
       const client = yield* RpcTest.makeClient(PurchasingRpcs);
       const sql = yield* SqlClient.SqlClient;
-      const buyer = yield* fixtures.referenceCode("buyer", zz("B").slice(0, 4));
+      const buyer = yield* fixtures.referenceCode("buyer", zz("B"));
       const mine = yield* fixtures.supplier();
       const other = yield* fixtures.supplier();
       yield* sql`UPDATE suppliers SET buyer_code = ${buyer} WHERE code = ${mine}`;
