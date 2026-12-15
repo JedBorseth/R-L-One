@@ -874,7 +874,8 @@
         "apps/e2e/tests/orders.spec.ts",
         "apps/e2e/tests/customers.spec.ts",
         "apps/e2e/tests/dashboard.spec.ts",
-        "apps/e2e/tests/queues.spec.ts"
+        "apps/e2e/tests/queues.spec.ts",
+        "apps/e2e/tests/global-search.spec.ts"
       ]
     },
     "PCKe005": {

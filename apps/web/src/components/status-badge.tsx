@@ -1,8 +1,11 @@
 import { StatusBadge as Badge, type Tone } from "@/components/app/page";
+import { accountTypeMeta, creditStatusMeta } from "@/components/customers/customer-meta";
 import { despatchStatusLabels, despatchStatusTones } from "@/components/despatch/model";
 import { statusMeta as invoiceStatusMeta } from "@/components/invoices/invoice-meta";
 import { orderStatusLabel, statusTone as orderStatusTone } from "@/components/orders/order-status";
+import { worksOrderStatusLabel, worksOrderStatusTone } from "@/components/production/status";
 import { lineStatus as poLineStatus } from "@/components/purchasing/po-meta";
+import { quoteStatusLabel, quoteStatusTone } from "@/components/quotes/quote-status";
 import { specStatusLabel, specStatusTone } from "@/components/specs/spec-format";
 import { label } from "@/lib/format";
 import { cn } from "@/lib/utils";
@@ -31,6 +34,9 @@ const kinds = {
   order: fromLabels(orderStatusLabel, orderStatusTone),
   purchaseOrderLine: poLineStatus,
   spec: fromLabels(specStatusLabel, specStatusTone),
+  job: fromLabels(worksOrderStatusLabel, worksOrderStatusTone),
+  quote: fromLabels(quoteStatusLabel, quoteStatusTone),
+  customer: { ...creditStatusMeta, ...accountTypeMeta },
 } satisfies Record<string, Record<string, Meta>>;
 
 export type StatusKind = keyof typeof kinds;
@@ -68,6 +74,10 @@ const generic: Record<string, Tone> = {
   disabled: "neutral",
   inactive: "neutral",
   new_or_closed: "neutral",
+  good: "success",
+  worn: "warning",
+  damaged: "critical",
+  retired: "neutral",
 };
 
 const metaFor = (status: string, kind: StatusKind | undefined): Meta => {
@@ -86,7 +96,7 @@ export function StatusBadge({
   className,
 }: {
   status: string;
-  kind?: StatusKind;
+  kind?: StatusKind | undefined;
   className?: string;
 }) {
   const meta = metaFor(status, kind);

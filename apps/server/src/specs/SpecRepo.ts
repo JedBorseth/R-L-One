@@ -884,11 +884,11 @@ export class SpecRepo extends Context.Service<
             yield* copyChildren(source.versionId, versionId);
             yield* recordEvent(spec!.id, "copied_from", {
               otherSpecId: source.specId,
-              note: `From version ${source.versionNo}`,
+              note: `From ${itemNumber(source.specNo, source.versionNo)}`,
             });
             yield* recordEvent(source.specId, "copied_to", {
               otherSpecId: spec!.id,
-              note: `Version ${source.versionNo}`,
+              note: itemNumber(source.specNo, source.versionNo),
             });
             return versionId;
           }),

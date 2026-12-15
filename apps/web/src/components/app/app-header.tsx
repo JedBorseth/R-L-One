@@ -1,4 +1,3 @@
-import type { Permission } from "@rl-one/domain";
 import { Link } from "@tanstack/react-router";
 import { MoonIcon, SearchIcon, SunIcon } from "lucide-react";
 import { Fragment, lazy, Suspense, useEffect, useState } from "react";
@@ -15,6 +14,7 @@ import { Kbd } from "@/components/ui/kbd";
 import { Separator } from "@/components/ui/separator";
 import { SidebarTrigger } from "@/components/ui/sidebar";
 import { useTheme } from "@/lib/theme";
+import type { SessionUser } from "@/server/session";
 import { useBreadcrumbs, useDocumentTitle } from "./breadcrumbs";
 
 /** Sticky top bar of the content panel: sidebar toggle, breadcrumbs, search. */
@@ -92,18 +92,18 @@ const preloadCommandMenu = () => {
 };
 
 /**
- * ⌘K / Ctrl+K: jump to any staff screen or switch theme. The dialog (and cmdk) is its own
- * chunk: it loads when the browser is idle or the menu first opens, whichever is first.
+ * ⌘K / Ctrl+K: go to any staff screen, find a record or switch theme. The dialog (and cmdk)
+ * is its own chunk: it loads when the browser is idle or the menu first opens, whichever is first.
  */
 export function CommandMenu({
   open,
   onOpenChange,
-  permissions,
+  user,
 }: {
   readonly open: boolean;
   readonly onOpenChange: (open: boolean) => void;
-  /** Only screens these permissions open are listed. */
-  readonly permissions: ReadonlyArray<Permission>;
+  /** Only what this user's permissions open is listed. */
+  readonly user: SessionUser;
 }) {
   const [mounted, setMounted] = useState(open);
   if (open && !mounted) setMounted(true);
@@ -123,7 +123,7 @@ export function CommandMenu({
 
   return mounted ? (
     <Suspense fallback={null}>
-      <CommandMenuDialog open={open} onOpenChange={onOpenChange} permissions={permissions} />
+      <CommandMenuDialog open={open} onOpenChange={onOpenChange} user={user} />
     </Suspense>
   ) : null;
 }

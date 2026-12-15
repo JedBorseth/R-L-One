@@ -1,11 +1,12 @@
 import type { Tooling, ToolingCondition, ToolingKind } from "@rl-one/domain";
 import { PlusIcon } from "lucide-react";
 import { useState } from "react";
-import { Code, Page, PageHeader, Panel, StatusBadge, type Tone } from "@/components/app/page";
+import { Code, Page, PageHeader, Panel } from "@/components/app/page";
 import { type Column, DataTable } from "@/components/data-table";
 import { CheckboxFilter, FilterBar, SearchFilter, SelectFilter } from "@/components/filters";
 import { SpecLink } from "@/components/links";
 import { QueryView } from "@/components/query-view";
+import { StatusBadge } from "@/components/status-badge";
 import { Button } from "@/components/ui/button";
 import { useAccess } from "@/lib/access";
 import { date, label, text } from "@/lib/format";
@@ -17,17 +18,6 @@ export interface ToolingSearch {
   readonly q?: string | undefined;
   readonly condition?: ToolingCondition | undefined;
   readonly retired?: boolean | undefined;
-}
-
-const conditionTone: Record<ToolingCondition, Tone> = {
-  good: "success",
-  worn: "warning",
-  damaged: "critical",
-  retired: "neutral",
-};
-
-export function ConditionBadge({ condition }: { readonly condition: ToolingCondition }) {
-  return <StatusBadge tone={conditionTone[condition]}>{label(condition)}</StatusBadge>;
 }
 
 const conditionFilter: ReadonlyArray<readonly [ToolingCondition, string]> = [
@@ -108,7 +98,7 @@ export function ToolingPage({
       header: "Condition",
       cell: (t) => (
         <div className="space-y-0.5">
-          <ConditionBadge condition={t.condition} />
+          <StatusBadge status={t.condition} />
           {t.retiredOn && (
             <div className="text-muted-foreground text-xs">on {date(t.retiredOn)}</div>
           )}

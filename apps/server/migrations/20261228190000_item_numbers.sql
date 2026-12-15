@@ -85,7 +85,11 @@ SELECT s.item_no AS id, 'spec' AS kind, s.item_no AS key, s.item_no AS number,
        s.customer_code AS account_code, coalesce(v.status, '') AS status,
        NOT s.archived AND v.status IS DISTINCT FROM 'dead' AS is_open, NULL::date AS doc_date,
        s.id::bigint AS seq, s.spec_no::text AS number_alt,
-       search_text(concat_ws(' ', s.item_no, s.spec_no, c.code, c.name, v.customer_ref, v.alt_ref,
+       search_text(concat_ws(' ', s.item_no,
+                             (SELECT string_agg(item_number(s.item_no, x.version_no), ' '
+                                                ORDER BY x.version_no)
+                              FROM spec_versions x WHERE x.spec_id = s.id AND x.version_no > 1),
+                             s.spec_no, c.code, c.name, v.customer_ref, v.alt_ref,
                              v.description,
                              search_size(v.length_16ths, v.width_16ths, v.depth_16ths),
                              v.die_ref, v.print_ref)) AS haystack

@@ -1,5 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { STAFF_STATE } from "./auth.ts";
+import { openCommandMenu } from "./command-menu.ts";
 import { businessDaysFromToday } from "./dates.ts";
 import { rpc, testCode } from "./print-helpers.ts";
 
@@ -82,14 +83,14 @@ test("the command menu jumps to an order by its number", async ({ page, request 
   const orderNo = await newOrder(request);
   await page.goto("/");
   await expect(page.getByRole("heading", { name: "Recent orders" })).toBeVisible();
-  // The shell is server-rendered: retry until the shortcut lands after hydration.
-  const input = page.getByPlaceholder(/type a number/);
-  await expect(async () => {
-    await page.keyboard.press("ControlOrMeta+k");
-    await expect(input).toBeVisible({ timeout: 1000 });
-  }).toPass();
+  const { menu, input } = await openCommandMenu(page);
   await input.fill(String(orderNo));
-  await page.getByRole("option", { name: `Order ${orderNo}`, exact: true }).click();
+  const orders = menu.getByRole("group", { name: "Sales orders" });
+  await orders
+    .getByRole("option")
+    .filter({ hasText: String(orderNo) })
+    .first()
+    .click();
   await expect(page).toHaveURL(new RegExp(`/orders/${orderNo}$`));
   await expect(
     page.getByRole("heading", { level: 1, name: new RegExp(String(orderNo)) }),
