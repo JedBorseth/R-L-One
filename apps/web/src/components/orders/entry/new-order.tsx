@@ -21,7 +21,6 @@ import {
 } from "@/components/customers/customer-meta";
 import { DeliveryAddressDialog } from "@/components/customers/delivery-address-dialog";
 import { ConvertProspectDialog } from "@/components/customers/onboarding";
-import { unitPrice } from "@/components/orders/amend-line-dialog";
 import {
   DeliveryAddressSelect,
   useDeliveryAddresses,
@@ -32,6 +31,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Textarea } from "@/components/ui/textarea";
+import { usePriceUnits } from "@/hooks/use-price-units";
 import { useAccess } from "@/lib/access";
 import { formatDate, formatInteger, formatMoney, todayIso } from "@/lib/format";
 import { customerAtom } from "@/rpc/customers";
@@ -424,6 +424,7 @@ function OrderEntered({
   readonly order: SalesOrder;
   readonly onAgain: (customerCode: string | null) => void;
 }) {
+  const { unitPrice } = usePriceUnits();
   const params = { orderNo: String(order.orderNo) };
   return (
     <Page>

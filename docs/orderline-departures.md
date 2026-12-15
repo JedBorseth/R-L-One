@@ -30,6 +30,9 @@ An order line's lot price is **billed once, on its first despatch invoice**. Whe
 in parts (or call-offs), each later invoice lists what shipped at 0, marked "(lot price already
 invoiced)". Cancelling the despatch that billed it moves the sum to the line's earliest invoice
 still pending; with none pending, the line's next despatch bills it.
+So the value still to ship on a lot line (order book, dashboard, Outstanding orders report,
+order page) is the whole sum until anything ships, then nothing (`OUTSTANDING_VALUE` in
+`apps/server/src/shared/LineValue.ts`).
 
 Why: a value is a business rule, and a rule written twice drifts; and one sum for the lot is
 owed once, however many deliveries it takes. Migration `20261213000000_priced_value.sql`;
