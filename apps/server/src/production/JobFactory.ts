@@ -5,6 +5,7 @@ import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 import { actorId } from "../shared/Actor.ts";
+import { DEFAULT_OUTSIDE_PROCESS } from "./operationFlags.ts";
 import { isMaterialLine, OUTWORK_PO_NOS } from "./outworkSql.ts";
 
 const RouteOp = Schema.Struct({
@@ -110,7 +111,12 @@ export class JobFactory extends Context.Service<
             SELECT r.seq, r.machine_code AS "machineCode",
                    coalesce(r.operation_code, m.operation_code) AS "operationCode",
                    r.setup_minutes AS "setupMinutes", r.run_speed::float8 AS "runSpeed",
-                   r.operators, r.outside_process_code AS "outsideProcessCode", r.piece
+                   r.operators, r.piece,
+                   -- A supplier's operation (WIPm003 outside process) is outwork even on a
+                   -- route saved before it was flagged.
+                   coalesce(r.outside_process_code,
+                            ${sql.literal(DEFAULT_OUTSIDE_PROCESS("coalesce(r.operation_code, m.operation_code)", "r.machine_code"))})
+                     AS "outsideProcessCode"
             FROM parts p
             JOIN spec_route_ops r ON r.spec_version_id = p.spec_version_id
             JOIN machines m ON m.code = r.machine_code

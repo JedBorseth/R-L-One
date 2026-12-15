@@ -12,7 +12,9 @@ import {
  * live in the link, so a run can be reprinted from it: `?blind=1` prints them without RL
  * Packaging's name for goods shipped anonymously; `address` prints RL Packaging's (`company`)
  * or the customer's (`customer`) address; `ahead=1` prints labels before production from a
- * number of labels and a pallet quantity; `pallets` picks the pallets to label (a booking's).
+ * number of labels and a pallet quantity; `pallets` picks the pallets to label (a booking's);
+ * `blankAddress=1` leaves a line to write the delivery address in; `supplier` is the purchase
+ * order of a supplier label.
  */
 interface PalletLabelsSearch {
   readonly blind?: boolean;
@@ -20,6 +22,9 @@ interface PalletLabelsSearch {
   readonly address?: LabelAddress;
   /** Pallet ids, comma separated. */
   readonly pallets?: string;
+  readonly blankAddress?: boolean;
+  /** The PO number of a supplier label. */
+  readonly supplier?: number;
 }
 
 const yes = (value: unknown) => value === true || value === 1 || value === "1" || value === "true";
@@ -28,6 +33,10 @@ export const Route = createFileRoute("/_staff/production/$woNo_/labels")({
   validateSearch: (search: Record<string, unknown>): PalletLabelsSearch => ({
     ...(yes(search.blind) ? { blind: true } : {}),
     ...(yes(search.ahead) ? { ahead: true } : {}),
+    ...(yes(search.blankAddress) ? { blankAddress: true } : {}),
+    ...(Number.isInteger(Number(search.supplier)) && Number(search.supplier) > 0
+      ? { supplier: Number(search.supplier) }
+      : {}),
     ...(search.address === "company" || search.address === "customer"
       ? { address: search.address }
       : {}),
@@ -56,6 +65,8 @@ function PalletLabelsPage() {
     blind: search.blind ?? false,
     ahead: search.ahead ?? false,
     address: search.address ?? null,
+    blankAddress: search.blankAddress ?? false,
+    supplierPo: search.supplier ?? null,
   };
   return (
     <ClientOnly
@@ -76,6 +87,8 @@ function PalletLabelsPage() {
               ...(next.blind ? { blind: true } : {}),
               ...(next.ahead ? { ahead: true } : {}),
               ...(next.address !== null ? { address: next.address } : {}),
+              ...(next.blankAddress ? { blankAddress: true } : {}),
+              ...(next.supplierPo !== null ? { supplier: next.supplierPo } : {}),
             }),
             replace: true,
           })

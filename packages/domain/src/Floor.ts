@@ -106,6 +106,8 @@ export class FloorJob extends Schema.Class<FloorJob>("FloorJob")({
   kitJob: Schema.Boolean,
   /** The work centre does only hand work: booked by crew from the job, never timed. */
   handWork: Schema.Boolean,
+  /** The step's operation code says its time is entered by hand (WIPm003): never timed. */
+  manualTime: Schema.Boolean,
   /** The job's board, its stock and where it is; null when its spec names no board. */
   board: Schema.optionalKey(Schema.NullOr(JobBoard)),
 }) {}

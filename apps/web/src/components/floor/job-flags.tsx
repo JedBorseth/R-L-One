@@ -25,6 +25,7 @@ export function JobFlags({ job, today }: { readonly job: FloorJob; readonly toda
       )}
       {job.kitJob && <Flag tone="neutral">Kit</Flag>}
       {job.handWork && !job.kitJob && <Flag tone="neutral">Hand work</Flag>}
+      {job.manualTime && !job.handWork && !job.kitJob && <Flag tone="neutral">Time by hand</Flag>}
     </span>
   );
 }
@@ -39,4 +40,6 @@ export const blockedBy = (job: FloorJob, canIssue: boolean): string | null =>
       ? "Kits are put together by a crew. The office books them on the job's page."
       : job.handWork
         ? "Hand work is not timed. The office books the crew on the job's page."
-        : null;
+        : job.manualTime
+          ? "Time on this step is entered by hand, not timed. The office books it on the job's page."
+          : null;

@@ -396,3 +396,30 @@ test.describe("an operator's own account", () => {
     await expect(account).toHaveValue("");
   });
 });
+
+test("leaves a step whose time is entered by hand to the office", async ({ page, request }) => {
+  const { code, woNo, machineCode, operationId } = await floorJob(request);
+  // An operation code whose time is entered by hand (WIPm003), on the job's only step.
+  const operationCode = `ZZMT${code.slice(-4)}`;
+  await rpc(request, "upsertReferenceCode", {
+    kind: "operation_code",
+    code: operationCode,
+    description: `ZZ Manual ${code}`,
+    attributes: { manualTime: true },
+  });
+  await rpc(request, "updateJobOperation", { operationId, operationCode });
+
+  await page.goto(`/floor?machine=${machineCode}`);
+  const list = toRun(page);
+  await expect(list).toContainText(String(woNo));
+  await expect(list).toContainText("Time by hand");
+  await list
+    .getByRole("button")
+    .filter({ hasText: String(woNo) })
+    .click();
+  await expect(page.getByRole("heading", { name: "Can't start this job" })).toBeVisible();
+  await expect(
+    page.getByRole("status").filter({ hasText: "Time on this step is entered by hand" }),
+  ).toBeVisible();
+  await expect(page.getByRole("button", { name: /Start run/ })).toHaveCount(0);
+});

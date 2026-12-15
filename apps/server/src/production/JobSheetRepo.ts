@@ -288,6 +288,22 @@ export class JobSheetRepo extends Context.Service<
           ORDER BY pol.po_no, pol.line_no
         `.pipe(Effect.orDie);
 
+        // One row per PO: a supplier doing a step, or buying in the whole item.
+        const supplierOrders = yield* sql`
+          SELECT DISTINCT ON (po.po_no) po.po_no AS "poNo",
+                 CASE WHEN pol.job_operation_id IS NOT NULL THEN 'outwork' ELSE 'whole_item' END
+                   AS kind,
+                 po.supplier_code AS "supplierCode", su.name AS "supplierName", pol.description
+          FROM purchase_order_lines pol
+          JOIN purchase_orders po ON po.po_no = pol.po_no
+          JOIN suppliers su ON su.code = po.supplier_code
+          WHERE pol.status <> 'cancelled' AND po.status <> 'cancelled'
+            AND (pol.job_operation_id IS NOT NULL OR po.type = 'back_to_back')
+            AND (pol.works_order_no = ${woNo}
+                 OR (${lineId}::int IS NOT NULL AND pol.sales_order_line_id = ${lineId}::int))
+          ORDER BY po.po_no, pol.line_no
+        `.pipe(Effect.orDie);
+
         const pallets = yield* sql`
           SELECT ${sql.literal(PALLET_COLUMNS)}
           FROM pallets pl JOIN parts pp ON pp.id = pl.part_id
@@ -365,6 +381,7 @@ export class JobSheetRepo extends Context.Service<
               }
             : null,
           boardOrders,
+          supplierOrders,
           innerSleeve: facts.innerSleeve
             ? {
                 board: innerBoard
