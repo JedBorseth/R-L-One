@@ -22,6 +22,7 @@ import {
   useDataTable,
 } from "@/components/data-table/data-table";
 import { createDataTableColumns } from "@/components/data-table/features";
+import { tableSearch } from "@/components/data-table/url-state";
 import { outstandingValue, sumValues } from "@/components/purchasing/po-meta";
 import { NewSupplierDialog } from "@/components/suppliers/supplier-form";
 import { SupplierMark } from "@/components/suppliers/supplier-mark";
@@ -33,7 +34,10 @@ import { cn } from "@/lib/utils";
 import { outstandingLinesAtom, purchaseOrdersAtom } from "@/rpc/purchasing";
 import { suppliersAtom } from "@/rpc/suppliers";
 
-export const Route = createFileRoute("/_staff/suppliers/")({ component: SuppliersPage });
+export const Route = createFileRoute("/_staff/suppliers/")({
+  validateSearch: tableSearch,
+  component: SuppliersPage,
+});
 
 /** One row of the supplier list: the account plus what is on order with it. */
 interface SupplierRow {
@@ -239,10 +243,10 @@ function SuppliersLoaded({
   readonly lines: ReadonlyArray<PurchaseOrderBookLine>;
   readonly onCreate: (() => void) | undefined;
 }) {
-  const navigate = useNavigate();
   const showCosts = useAccess().can("costs.view");
   const rows = useMemo(() => buildRows(suppliers, orders, lines), [suppliers, orders, lines]);
   const table = useDataTable({
+    urlState: true,
     data: rows,
     columns: showCosts ? columns : columnsWithoutCosts,
     getRowId: (r) => r.code,
@@ -291,9 +295,7 @@ function SuppliersLoaded({
         <DataTableToolbar table={table} searchPlaceholder="Search suppliers…" />
         <DataTable
           table={table}
-          onRowClick={(row) =>
-            navigate({ to: "/suppliers/$code", params: { code: row.original.code } })
-          }
+          getRowLink={(row) => ({ to: "/suppliers/$code", params: { code: row.code } })}
           emptyState={
             rows.length === 0 ? (
               <EmptyMessage

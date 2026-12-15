@@ -15,6 +15,7 @@ import {
   useDataTable,
 } from "@/components/data-table/data-table";
 import { createDataTableColumns } from "@/components/data-table/features";
+import { type TableSearch, tableSearch } from "@/components/data-table/url-state";
 import { NewSpecButton } from "@/components/specs/new-spec-dialog";
 import {
   QtyBreaks,
@@ -44,11 +45,11 @@ import {
 import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useAccess } from "@/lib/access";
-import { formatDate, formatInteger, formatMoneyWhole } from "@/lib/format";
+import { formatDate, formatMoneyWhole } from "@/lib/format";
 import { itemNo } from "@/lib/search-params";
 import { SPEC_PAGE_LIMIT, specQuery, specsQuery } from "@/rpc/specs";
 
-interface SpecsSearch {
+interface SpecsSearch extends TableSearch {
   /** The spec open in the quick-look sheet. */
   readonly spec?: string;
   readonly archived?: true;
@@ -60,6 +61,7 @@ export const Route = createFileRoute("/_staff/specs/")({
   validateSearch: (search: Record<string, unknown>): SpecsSearch => {
     const spec = itemNo(search.spec);
     return {
+      ...tableSearch(search),
       ...(spec ? { spec } : {}),
       ...(search.archived === true || search.archived === "true" ? { archived: true } : {}),
       ...(search.status === "awaiting" ? { status: "awaiting" as const } : {}),
@@ -217,6 +219,7 @@ function SpecCatalogue() {
   // The potential value a year is a selling value: blank from the server without `prices.view`.
   const showPrices = useAccess().can("prices.view");
   const table = useDataTable({
+    urlState: true,
     data: rows,
     columns,
     getRowId: (r) => String(r.specNo),
@@ -236,7 +239,7 @@ function SpecCatalogue() {
           value={archived ? "archived" : "current"}
           onValueChange={(v) =>
             navigate({
-              search: ({ archived: _, ...s }) =>
+              search: ({ archived: _, page: _page, ...s }) =>
                 v === "archived" ? { ...s, archived: true as const } : s,
               replace: true,
             })
@@ -265,9 +268,10 @@ function SpecCatalogue() {
             <>
               <DataTable
                 table={table}
-                onRowClick={(row) =>
-                  navigate({ search: (s) => ({ ...s, spec: row.original.specNo }) })
-                }
+                getRowLink={(row) => ({
+                  to: "/specs",
+                  search: { ...search, spec: row.specNo },
+                })}
                 emptyState={
                   <EmptyMessage
                     icon={RulerIcon}
@@ -288,14 +292,10 @@ function SpecCatalogue() {
                   />
                 }
               />
-              <div className="space-y-2">
-                <DataTablePagination table={table} />
-                {rows && rows.length >= SPEC_PAGE_LIMIT && (
-                  <p className="text-muted-foreground text-xs">
-                    Showing the newest {formatInteger(SPEC_PAGE_LIMIT)} specs.
-                  </p>
-                )}
-              </div>
+              <DataTablePagination
+                table={table}
+                truncated={{ at: SPEC_PAGE_LIMIT, noun: "specs" }}
+              />
             </>
           ))
           .render()}
