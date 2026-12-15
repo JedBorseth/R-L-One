@@ -50,6 +50,8 @@ export const ProductionReportLine = Schema.Struct({
   operationCode: Schema.NullOr(Schema.String),
   /** Null for a stock job. */
   orderNo: Schema.NullOr(Schema.Int),
+  /** The line's customer PO, or the order's; empty with neither. */
+  customerPo: Schema.String,
   lineNo: Schema.NullOr(Schema.Int),
   partNo: Schema.String,
   /** The order's customer, or the part's for a stock job. */
@@ -120,6 +122,8 @@ export const ValuationLine = Schema.Struct({
   machineDescription: Schema.String,
   woNo: Schema.Int,
   orderNo: Schema.NullOr(Schema.Int),
+  /** The line's customer PO, or the order's; empty with neither. */
+  customerPo: Schema.String,
   lineNo: Schema.NullOr(Schema.Int),
   partNo: Schema.String,
   customerCode: Schema.NullOr(AccountCode),

@@ -132,6 +132,11 @@ const orderStatusMeta: Record<SalesOrderStatus, { label: string; tone: Tone }> =
 
 const orderColumnHelper = createDataTableColumns<SalesOrderSummary>();
 const orderColumns = orderColumnHelper.columns([
+  orderColumnHelper.accessor("customerPo", {
+    header: ({ column }) => <DataTableColumnHeader column={column} title="Customer PO" />,
+    cell: (info) => info.getValue() || <Dash />,
+    enableSorting: false,
+  }),
   orderColumnHelper.accessor("orderNo", {
     header: ({ column }) => <DataTableColumnHeader column={column} title="Order" />,
     cell: (info) => <Code>{info.getValue()}</Code>,
@@ -140,11 +145,6 @@ const orderColumns = orderColumnHelper.columns([
   orderColumnHelper.accessor("orderDate", {
     header: ({ column }) => <DataTableColumnHeader column={column} title="Date" />,
     cell: (info) => <span className="tabular">{formatDate(info.getValue())}</span>,
-  }),
-  orderColumnHelper.accessor("customerPo", {
-    header: ({ column }) => <DataTableColumnHeader column={column} title="Customer PO" />,
-    cell: (info) => muted(info.getValue()),
-    enableSorting: false,
   }),
   orderColumnHelper.accessor("status", {
     header: ({ column }) => <DataTableColumnHeader column={column} title="Status" />,
@@ -311,6 +311,11 @@ const invoiceColumns = invoiceColumnHelper.columns([
       return <StatusBadge tone={meta.tone}>{meta.label}</StatusBadge>;
     },
   }),
+  invoiceColumnHelper.accessor("customerPo", {
+    header: ({ column }) => <DataTableColumnHeader column={column} title="Customer PO" />,
+    cell: (info) => info.getValue() || <Dash />,
+    enableSorting: false,
+  }),
   invoiceColumnHelper.accessor("salesOrderNo", {
     header: ({ column }) => <DataTableColumnHeader column={column} title="Order" />,
     cell: (info) => {
@@ -318,11 +323,6 @@ const invoiceColumns = invoiceColumnHelper.columns([
       return no ? <Code className="text-muted-foreground">{no}</Code> : <Dash />;
     },
     sortFn: "basic",
-  }),
-  invoiceColumnHelper.accessor("customerPo", {
-    header: ({ column }) => <DataTableColumnHeader column={column} title="Customer PO" />,
-    cell: (info) => muted(info.getValue()),
-    enableSorting: false,
   }),
   invoiceColumnHelper.accessor("goodsTotal", {
     header: ({ column }) => <DataTableColumnHeader column={column} title="Goods" />,

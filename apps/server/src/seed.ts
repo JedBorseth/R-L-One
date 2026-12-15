@@ -173,7 +173,7 @@ const report = Effect.gen(function* () {
        WHERE customer_code IN (${accounts}) GROUP BY 1 ORDER BY 1`,
     ],
     [
-      "Works orders",
+      "Jobs",
       `SELECT w.status AS name, count(*)::float8 AS n FROM works_orders w
        JOIN parts p ON p.id = w.part_id WHERE p.customer_code IN (${accounts}) GROUP BY 1 ORDER BY 1`,
     ],

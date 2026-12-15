@@ -13,6 +13,7 @@ import { StatusBadge } from "@/components/status-badge";
 import { Button } from "@/components/ui/button";
 import { useAccess } from "@/lib/access";
 import { date, dateTime, money, qty, text } from "@/lib/format";
+import { orderNumber } from "@/lib/order-ref";
 import { despatchAtom } from "@/rpc/despatch";
 
 export const Route = createFileRoute("/_staff/despatches/$despatchNo")({
@@ -20,12 +21,12 @@ export const Route = createFileRoute("/_staff/despatches/$despatchNo")({
 });
 
 const lineColumns: ReadonlyArray<Column<DespatchLine>> = [
+  { header: "Customer PO", cell: (l) => text(l.customerPo) },
   {
     header: "Order / line",
-    cell: (l) => <OrderLink orderNo={l.orderNo}>{`${l.orderNo}/${l.lineNo}`}</OrderLink>,
+    cell: (l) => <OrderLink orderNo={l.orderNo}>{orderNumber(l)}</OrderLink>,
   },
-  { header: "Customer PO", cell: (l) => text(l.customerPo) },
-  { header: "Part", cell: (l) => <PartLink partId={l.partId}>{l.partNo}</PartLink> },
+  { header: "Item", cell: (l) => <PartLink partId={l.partId}>{l.partNo}</PartLink> },
   { header: "Description", cell: (l) => text(l.description), className: "max-w-xs truncate" },
   { header: "Due", cell: (l) => date(l.dueOn) },
   { header: "Quantity", cell: (l) => qty(l.quantity), numeric: true },
@@ -85,7 +86,7 @@ function DespatchDetailView({ despatchNo }: { despatchNo: number }) {
                   {mayCancel && (
                     <Button variant="outline" onClick={() => setCancelling(true)}>
                       <CircleSlashIcon />
-                      Cancel despatch
+                      Cancel BOL
                     </Button>
                   )}
                   <Button asChild>
@@ -104,7 +105,7 @@ function DespatchDetailView({ despatchNo }: { despatchNo: number }) {
             {mayCancel && (
               <CancelDespatchDialog despatch={d} open={cancelling} onOpenChange={setCancelling} />
             )}
-            <Section title="Despatch">
+            <Section title="BOL">
               <DetailList
                 items={[
                   [

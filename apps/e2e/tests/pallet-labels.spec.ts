@@ -65,7 +65,7 @@ test("prints blind labels without RL Packaging's logo or its own references", as
   await expect(page).toHaveURL(/blind=true/);
   await expect(logo).toHaveCount(0);
   await expect(label).not.toContainText(String(woNo));
-  for (const field of ["Job", "Order", "Part"]) {
+  for (const field of ["Job", "Order", "Item"]) {
     await expect(label.getByText(field, { exact: true })).toHaveCount(0);
   }
   // The customer's own details and the quantity stay.

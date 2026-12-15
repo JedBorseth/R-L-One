@@ -102,6 +102,7 @@ const PO_JOINS = `
 /** Who and what a step of job `w` is for, with `JOB_JOINS`. */
 const JOB_COLUMNS = `
   w.wo_no AS "woNo", l.order_no AS "orderNo", l.line_no AS "lineNo",
+  coalesce(nullif(l.customer_po, ''), so.customer_po, '') AS "customerPo",
   c.code AS "customerCode", c.name AS "customerName", p.part_no AS "partNo",
   coalesce(nullif(l.description, ''), nullif(p.description, ''), v.description, '')
     AS description,
@@ -189,7 +190,9 @@ export class OutworkRepo extends Context.Service<
             UNION ALL
             -- Order lines bought whole.
             SELECT 'whole_item', ${sql.literal(PO_COLUMNS)},
-                   w.wo_no, l.order_no, l.line_no, c.code, c.name, p.part_no,
+                   w.wo_no, l.order_no, l.line_no,
+                   coalesce(nullif(l.customer_po, ''), so.customer_po, ''),
+                   c.code, c.name, p.part_no,
                    coalesce(nullif(l.description, ''), p.description, ''),
                    l.due_on::text, NULL, NULL, NULL, NULL, NULL
             FROM purchase_order_lines pol
@@ -249,7 +252,7 @@ export class OutworkRepo extends Context.Service<
             });
           }
           if (step.jobStatus === "complete" || step.jobStatus === "cancelled") {
-            return yield* jobState(step.woNo, `works order is ${step.jobStatus}`);
+            return yield* jobState(step.woNo, `job is ${step.jobStatus}`);
           }
           if (step.complete) return yield* opState(step.id, "operation is complete");
           if (step.wholeItemPoNo !== null) {
@@ -368,20 +371,20 @@ export class OutworkRepo extends Context.Service<
           }
           const hasJob = line.woNo !== null && line.jobStatus !== "cancelled";
           if (hasJob && line.jobStatus === "complete") {
-            return yield* lineState(`works order ${line.woNo} has already made it`);
+            return yield* lineState(`job ${line.woNo} has already made it`);
           }
           if (hasJob && line.isKit) {
             return yield* lineState("a kit is assembled from its components, not bought whole");
           }
           if (hasJob && line.started) {
             return yield* lineState(
-              `works order ${line.woNo} has started: send its remaining steps out instead`,
+              `job ${line.woNo} has started: send its remaining steps out instead`,
             );
           }
           if (hasJob && line.woNo !== null) yield* requireNoTimer(sql, { woNo: line.woNo });
           if (hasJob && line.jobPoNos.length > 0) {
             return yield* lineState(
-              `works order ${line.woNo} has material or a step on PO ${line.jobPoNos.join(", ")}: cancel those lines on the PO first`,
+              `job ${line.woNo} has material or a step on PO ${line.jobPoNos.join(", ")}: cancel those lines on the PO first`,
             );
           }
           return yield* purchasing.createPurchaseOrder({

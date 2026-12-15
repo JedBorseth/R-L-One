@@ -17,6 +17,7 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { formatInteger } from "@/lib/format";
+import { orderText } from "@/lib/order-ref";
 import { completeWorksOrderAtom, productionKey } from "@/rpc/production";
 import { describeFailure } from "./status";
 
@@ -82,7 +83,7 @@ function CompleteJobForm({
   const hasLeftover = job.leftoverQty > 0;
   const owed = job.orderLineOutstandingQty;
   const alreadyComplete = job.status === "complete";
-  const line = `${job.orderNo}/${job.lineNo}`;
+  const line = job.orderNo === null ? "" : orderText({ ...job, orderNo: job.orderNo });
 
   const onConfirm = async () => {
     if (problems.length > 0 && reason.trim() === "") {
@@ -144,11 +145,7 @@ function CompleteJobForm({
             />
           </div>
         )}
-        {!alreadyComplete && shippedInFull(job) && (
-          <p>
-            Order line <span className="font-mono">{line}</span> has shipped in full.
-          </p>
-        )}
+        {!alreadyComplete && shippedInFull(job) && <p>The line on {line} has shipped in full.</p>}
         {!alreadyComplete && <p>Every operation on the job is ticked complete.</p>}
         {job.heldBoardQty > 0 && (
           <p>
@@ -158,8 +155,7 @@ function CompleteJobForm({
         )}
         {owed > 0 && (
           <p>
-            Order line <span className="font-mono">{line}</span> still has {formatInteger(owed)} to
-            despatch, so it stays open
+            The line on {line} still has {formatInteger(owed)} to despatch, so it stays open
             {job.onHandQty > 0 &&
               ` and keeps ${formatInteger(job.onHandQty - job.leftoverQty)} on the job's pallets`}
             .

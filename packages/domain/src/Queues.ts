@@ -164,6 +164,8 @@ export type BoughtInSupplierPrice = typeof BoughtInSupplierPrice.Type;
 export const BoughtInLineToOrder = Schema.Struct({
   salesOrderLineId: RowId,
   orderNo: Schema.Int,
+  /** The line's customer PO, or the order's; empty with neither. */
+  customerPo: Schema.String,
   lineNo: Schema.Int,
   customerCode: AccountCode,
   customerName: Schema.String,

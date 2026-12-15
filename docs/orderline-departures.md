@@ -221,6 +221,32 @@ say, and one number follows a job of work from quote to repeat order. `specs.ite
 `item_number`; `ItemNumbers` (`apps/server/src/shared/`), `packages/domain/src/ItemNumber.ts`;
 migration `20261228190000_item_numbers.sql`. Code, RPCs and URLs still call the number `specNo`.
 
+## The customer's PO comes first
+
+**OrderlineBOX** leads with its own order number (300052/1) on every screen and document; the
+customer's purchase order number is one more field.
+
+**RL One** shows the customer's PO first wherever an order is named, with RL Packaging's own
+number small beside it: "PO 4521 300052/1". This covers the order book, jobs, planning, buying,
+shipping and invoices, and the job sheet, pallet label, BOL, invoice, acknowledgement and order
+status page. An order with no PO shows the internal number alone. One PO can cover several jobs
+of one item or several items, so a line's own PO, when it has one, wins over its order's.
+
+Why: the owner's word (2026-12-15). The PO is the number the customer quotes and the office
+says; the internal number stays for links and for orders that arrive with no PO.
+`OrderRef` (`apps/web/src/components/links.tsx`), `apps/web/src/lib/order-ref.ts`; `customerPo`
+on the job, planning, buying and summary records.
+
+## Item, job, BOL
+
+**OrderlineBOX** says specification, works order and despatch note.
+
+**RL One** says item, job and BOL on screens and paper, the words the plant uses. A spec number
+is always the item number. Code, RPCs, tables and URLs keep `spec`, `worksOrder` and
+`despatch`, and these docs use both. "Despatch" stays as the name of the shipping screen.
+
+Why: the owner's word (2026-12-15): "I want it to always be item number".
+
 ## Board prices are supplier price books
 
 **OrderlineBOX** holds one price record per supplier and material (grade and flute), each with

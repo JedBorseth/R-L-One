@@ -265,7 +265,7 @@ export class BookingService extends Context.Service<
       ) {
         const op = yield* lockTarget(operationId);
         if (op.jobStatus === "complete" || op.jobStatus === "cancelled") {
-          return yield* jobState(op.woNo, `works order is ${op.jobStatus}`);
+          return yield* jobState(op.woNo, `job is ${op.jobStatus}`);
         }
         if (op.complete) return yield* opState(op.id, "operation is complete");
         if (op.outside) {
@@ -425,7 +425,7 @@ export class BookingService extends Context.Service<
           }
           const op = yield* lockTarget(booking.id);
           if (op.jobStatus === "cancelled") {
-            return yield* jobState(op.woNo, "works order is cancelled");
+            return yield* jobState(op.woNo, "job is cancelled");
           }
           const delta = {
             good: input.goodQty ?? 0,
@@ -534,14 +534,14 @@ export class BookingService extends Context.Service<
           const [job] = jobs;
           if (!job) return yield* new NotFound({ entity: "WorksOrder", key: String(input.woNo) });
           if (job.status === "complete" || job.status === "cancelled") {
-            return yield* jobState(job.woNo, `works order is ${job.status}`);
+            return yield* jobState(job.woNo, `job is ${job.status}`);
           }
           const pallet = yield* ledger.lockPallet(input.palletId);
           if (pallet.worksOrderNo !== null && pallet.worksOrderNo !== job.woNo) {
             return yield* new InvalidState({
               entity: "Pallet",
               key: String(pallet.id),
-              message: `pallet is allocated to works order ${pallet.worksOrderNo}`,
+              message: `pallet is allocated to job ${pallet.worksOrderNo}`,
             });
           }
           if ((input.damagedQty ?? 0) > input.quantity + EPSILON) {
@@ -701,7 +701,7 @@ export class BookingService extends Context.Service<
           if (!job) return yield* new NotFound({ entity: "WorksOrder", key: String(input.woNo) });
           // A complete job still takes stock: booking its last operation completed it.
           if (job.status === "cancelled") {
-            return yield* jobState(job.woNo, "works order is cancelled");
+            return yield* jobState(job.woNo, "job is cancelled");
           }
           if (job.isKit) {
             // Kits reach stock with their components issued (docs/orderline-departures.md, "Kits").

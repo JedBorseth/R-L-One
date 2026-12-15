@@ -11,6 +11,7 @@ import {
 } from "lucide-react";
 import type { ReactNode } from "react";
 import { Code, StatusBadge } from "@/components/app/page";
+import { OrderRef } from "@/components/links";
 import { Button } from "@/components/ui/button";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import {
@@ -58,7 +59,7 @@ function DespatchSheetBody({ despatchNo }: { readonly despatchNo: number }) {
     .onInitial(() => (
       <>
         <SheetHeader className="border-b px-6 pt-6 pb-5">
-          <SheetTitle className="font-mono text-lg">Despatch {despatchNo}</SheetTitle>
+          <SheetTitle className="font-mono text-lg">BOL {despatchNo}</SheetTitle>
           <SheetDescription>Loading…</SheetDescription>
         </SheetHeader>
         <div className="space-y-3 px-6 py-5">
@@ -70,7 +71,7 @@ function DespatchSheetBody({ despatchNo }: { readonly despatchNo: number }) {
     ))
     .onFailure(() => (
       <SheetHeader className="px-6 pt-6">
-        <SheetTitle className="font-mono text-lg">Despatch {despatchNo}</SheetTitle>
+        <SheetTitle className="font-mono text-lg">BOL {despatchNo}</SheetTitle>
         <SheetDescription className="text-critical-ink">Couldn't load this BOL.</SheetDescription>
       </SheetHeader>
     ))
@@ -101,9 +102,7 @@ function DespatchDetailView({ despatch: d }: { readonly despatch: DespatchDetail
           {d.blind && <StatusBadge tone="neutral">Blind note</StatusBadge>}
         </div>
         <div className="space-y-1">
-          <SheetTitle className="font-mono text-lg tracking-tight">
-            Despatch {d.despatchNo}
-          </SheetTitle>
+          <SheetTitle className="font-mono text-lg tracking-tight">BOL {d.despatchNo}</SheetTitle>
           <SheetDescription>
             <span className="text-foreground">{d.customerName}</span>
             {" · "}
@@ -181,12 +180,9 @@ function DespatchDetailView({ despatch: d }: { readonly despatch: DespatchDetail
             </InfoBlock>
             <InfoBlock icon={ReceiptTextIcon} title="Invoice">
               {d.invoiceNo ? (
-                <>
-                  <p>
-                    <Code>{d.invoiceNo}</Code>
-                  </p>
-                  <p>Same number as the BOL</p>
-                </>
+                <p>
+                  <Code>{d.invoiceNo}</Code>
+                </p>
               ) : (
                 <p>No invoice raised</p>
               )}
@@ -206,7 +202,7 @@ function DespatchDetailView({ despatch: d }: { readonly despatch: DespatchDetail
                 <thead className="bg-muted/40 text-muted-foreground text-xs">
                   <tr className="[&>th]:h-8 [&>th]:px-3 [&>th]:font-medium">
                     <th className="text-left">Order</th>
-                    <th className="text-left">Part</th>
+                    <th className="text-left">Item</th>
                     <th className="text-right">Qty</th>
                   </tr>
                 </thead>
@@ -214,12 +210,7 @@ function DespatchDetailView({ despatch: d }: { readonly despatch: DespatchDetail
                   {d.lines.map((l) => (
                     <tr key={l.id} className="border-t [&>td]:px-3 [&>td]:py-2.5 [&>td]:align-top">
                       <td>
-                        <Code>
-                          {l.orderNo}/{l.lineNo}
-                        </Code>
-                        {l.customerPo && (
-                          <p className="text-muted-foreground text-xs">PO {l.customerPo}</p>
-                        )}
+                        <OrderRef customerPo={l.customerPo} orderNo={l.orderNo} lineNo={l.lineNo} />
                       </td>
                       <td>
                         <Code>{l.partNo}</Code>

@@ -388,7 +388,7 @@ test("takes a new job from quote to issued invoice on screen", async ({ page, re
     await dialog.getByLabel("Haulier").fill("ZZ Haulage");
     await dialog.getByRole("button", { name: "Despatch and invoice" }).click();
     await expect(dialog).toBeHidden();
-    const created = page.getByText(/^Despatch \d+ created$/);
+    const created = page.getByText(/^BOL \d+ created$/);
     await expect(created).toBeVisible();
     despatchNo = Number(/\d+/.exec((await created.textContent()) ?? "")?.[0]);
 

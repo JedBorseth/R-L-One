@@ -4,6 +4,7 @@ import { CheckIcon, FactoryIcon } from "lucide-react";
 import { Code, EmptyMessage, StatusBadge } from "@/components/app/page";
 import { DataTable, useDataTable } from "@/components/data-table/data-table";
 import { createDataTableColumns } from "@/components/data-table/features";
+import { OrderRef } from "@/components/links";
 import { formatDate, formatInteger } from "@/lib/format";
 import { DueLabel, isOutstanding, Meter, WorksOrderStatusBadge } from "./status";
 
@@ -22,8 +23,12 @@ const columns = columnHelper.columns([
       <div className="flex max-w-56 flex-col leading-tight">
         <span className="truncate font-medium">{row.original.customerName ?? "Stock job"}</span>
         {row.original.orderNo !== null ? (
-          <span className="text-muted-foreground font-mono text-[11px]">
-            {row.original.orderNo}/{row.original.lineNo}
+          <span className="truncate text-xs">
+            <OrderRef
+              customerPo={row.original.customerPo}
+              orderNo={row.original.orderNo}
+              lineNo={row.original.lineNo}
+            />
           </span>
         ) : (
           <span className="text-muted-foreground text-[11px]">For stock</span>
@@ -33,7 +38,7 @@ const columns = columnHelper.columns([
     meta: { label: "Customer" },
   }),
   columnHelper.accessor("partNo", {
-    header: "Part",
+    header: "Item",
     cell: ({ row }) => (
       <div className="flex max-w-64 flex-col leading-tight">
         <Code>{row.original.partNo}</Code>
@@ -42,7 +47,7 @@ const columns = columnHelper.columns([
         </span>
       </div>
     ),
-    meta: { label: "Part" },
+    meta: { label: "Item" },
   }),
   columnHelper.accessor("quantity", {
     header: "Qty",

@@ -55,7 +55,7 @@ test("schedules call-offs on an order line and despatches one instalment", async
   const confirm = page.getByRole("dialog", { name: "Create BOL" });
   await expect(confirm).toContainText("Call-off 2 · ZZREL-B");
   await confirm.getByRole("button", { name: "Despatch and invoice" }).click();
-  await expect(page.getByText(/^Despatch \d+ created$/)).toBeVisible();
+  await expect(page.getByText(/^BOL \d+ created$/)).toBeVisible();
 
   // The order shows the instalment delivered and what the line has left.
   await page.goto(`/orders/${orderNo}`);
@@ -72,7 +72,7 @@ test("schedules call-offs on an order line and despatches one instalment", async
   await expect(confirm).toContainText("Not scheduled");
   await confirm.getByRole("button", { name: "Despatch and invoice" }).click();
   // The new despatch opens over the list, with a row of its own for the line.
-  const note = page.getByRole("dialog", { name: /^Despatch \d+$/ });
+  const note = page.getByRole("dialog", { name: /^BOL \d+$/ });
   await expect(note).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(note).toBeHidden();

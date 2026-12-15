@@ -191,6 +191,8 @@ export class KitProgress extends Schema.Class<KitProgress>("KitProgress")({
   status: WorksOrderStatus,
   salesOrderLineId: Schema.NullOr(RowId),
   orderNo: Schema.NullOr(Schema.Int),
+  /** The line's customer PO, or the order's; empty with neither. */
+  customerPo: Schema.String,
   lineNo: Schema.NullOr(Schema.Int),
   partNo: Schema.String,
   specNo: Schema.NullOr(ItemNo),

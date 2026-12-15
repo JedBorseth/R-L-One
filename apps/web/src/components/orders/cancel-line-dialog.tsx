@@ -70,10 +70,8 @@ export function CancelLineDialog({
             {formatInteger(line.quantity)} × <Code>{line.partNo}</Code>{" "}
             {line.description && <>({line.description}) </>}
             will no longer be made or shipped.
-            {line.worksOrderNo !== null && (
-              <> Works order {line.worksOrderNo} is cancelled with it.</>
-            )}{" "}
-            This can't be undone.
+            {line.worksOrderNo !== null && <> Job {line.worksOrderNo} is cancelled with it.</>} This
+            can't be undone.
           </DialogDescription>
         </DialogHeader>
         {open && board.element}

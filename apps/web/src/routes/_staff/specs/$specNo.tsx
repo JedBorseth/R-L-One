@@ -21,6 +21,7 @@ import {
 } from "@/components/data-table/data-table";
 import { createDataTableColumns } from "@/components/data-table/features";
 import { SpecKitPanel } from "@/components/kits/spec-kit-panel";
+import { OrderRef } from "@/components/links";
 import { OrderStatusBadge, ShippedBar } from "@/components/orders/order-status";
 import { RollNeedsPanel } from "@/components/purchasing/roll-needs-panel";
 import { SpecSourceQuote } from "@/components/quotes/converted-spec";
@@ -351,12 +352,11 @@ const historyColumns = lineHelper.columns([
   lineHelper.accessor("orderNo", {
     header: ({ column }) => <DataTableColumnHeader column={column} title="Order" />,
     cell: (info) => (
-      <span className="inline-flex items-baseline gap-1">
-        <Code>{info.getValue()}</Code>
-        <span className="text-muted-foreground font-mono text-[11px]">
-          /{info.row.original.lineNo}
-        </span>
-      </span>
+      <OrderRef
+        customerPo={info.row.original.customerPo}
+        orderNo={info.getValue()}
+        lineNo={info.row.original.lineNo}
+      />
     ),
     meta: { label: "Order" },
   }),

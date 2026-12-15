@@ -144,16 +144,14 @@ function ComponentsTable({ kit }: { readonly kit: SpecKit }) {
                   {c.specNo === null ? (
                     <Code>{c.partNo}</Code>
                   ) : (
-                    <>
-                      <Link
-                        to="/specs/$specNo"
-                        params={{ specNo: String(c.specNo) }}
-                        search={{}}
-                        className="hover:text-brand underline-offset-4 hover:underline"
-                      >
-                        <Code>{itemNumber(c.specNo, c.versionNo)}</Code>
-                      </Link>
-                    </>
+                    <Link
+                      to="/specs/$specNo"
+                      params={{ specNo: String(c.specNo) }}
+                      search={{}}
+                      className="hover:text-brand underline-offset-4 hover:underline"
+                    >
+                      <Code>{itemNumber(c.specNo, c.versionNo)}</Code>
+                    </Link>
                   )}
                   {c.status !== null && <SpecStatusBadge status={c.status} />}
                   {c.boughtIn && <StatusBadge tone="info">Bought in</StatusBadge>}

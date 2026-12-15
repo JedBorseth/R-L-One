@@ -163,7 +163,7 @@ function CreateDespatchBody({
         reactivityKeys: [despatchKey, stockKey],
       });
       if (Exit.isSuccess(exit)) {
-        toast.success(`Despatch ${exit.value.despatchNo} created`, {
+        toast.success(`BOL ${exit.value.despatchNo} created`, {
           description: exit.value.invoiceNo
             ? `Invoice ${exit.value.invoiceNo} is waiting for accounting to issue.`
             : undefined,

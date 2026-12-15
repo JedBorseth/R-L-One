@@ -459,6 +459,7 @@ export class KitRepo extends Context.Service<
         const [row] = yield* sql`
           SELECT w.wo_no AS "woNo", w.status, w.sales_order_line_id AS "salesOrderLineId",
                  l.order_no AS "orderNo", l.line_no AS "lineNo", p.part_no AS "partNo",
+                 coalesce(nullif(l.customer_po, ''), so.customer_po, '') AS "customerPo",
                  s.item_no AS "specNo",
                  coalesce(nullif(l.description, ''), nullif(p.description, ''), v.description, '')
                    AS description,
@@ -479,6 +480,7 @@ export class KitRepo extends Context.Service<
           LEFT JOIN spec_versions v ON v.id = p.spec_version_id
           LEFT JOIN specs s ON s.id = v.spec_id
           LEFT JOIN sales_order_lines l ON l.id = w.sales_order_line_id
+          LEFT JOIN sales_orders so ON so.order_no = l.order_no
           WHERE w.wo_no = ${kitWoNo}
         `.pipe(Effect.flatMap(decodeKitRows), Effect.orDie);
         const kit = row!;
@@ -567,7 +569,7 @@ export class KitRepo extends Context.Service<
           `.pipe(Effect.flatMap(decodeCount));
           const assembledQty = assembled?.n ?? 0;
           if (kit.status === "complete" || kit.status === "cancelled") {
-            return yield* kitState(`works order is ${kit.status}`);
+            return yield* kitState(`job is ${kit.status}`);
           }
           // Every booking names its operator (P5): for a crew, the one leading it.
           yield* references.check("crewLeadCode", "operator", input.crewLeadCode);

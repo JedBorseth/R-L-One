@@ -55,7 +55,7 @@ const partColumns: ReadonlyArray<StockReportColumn<Row>> = [
     className: "max-w-[12rem] truncate",
   },
   {
-    header: "Part",
+    header: "Item",
     value: (r) => r.line.partNo,
     cell: (r) => <PartLink partId={r.line.partId}>{r.line.partNo}</PartLink>,
   },
@@ -73,6 +73,7 @@ const summaryColumns: ReadonlyArray<StockReportColumn<Row>> = [
 ];
 
 const orderColumns: ReadonlyArray<StockReportColumn<Row>> = [
+  { header: "Customer PO", value: (r) => r.order?.customerPo ?? null },
   {
     header: "Order",
     value: (r) => (r.order ? `${r.order.orderNo}/${r.order.lineNo}` : null),
@@ -85,7 +86,6 @@ const orderColumns: ReadonlyArray<StockReportColumn<Row>> = [
         "—"
       ),
   },
-  { header: "Customer PO", value: (r) => r.order?.customerPo ?? null },
   { header: "Due", value: (r) => r.order?.dueOn ?? null, format: "date" },
   { header: "Outstanding", value: (r) => r.order?.outstanding ?? null, format: "qty" },
 ];

@@ -226,7 +226,7 @@ layer(testLayer(SearchHandlers))("global search", (it) => {
       yield* sql`UPDATE specs SET spec_no = ${old}, latest_version = 2 WHERE id = ${specId}`;
       yield* sql`INSERT INTO spec_versions (spec_id, version_no) VALUES (${specId}, 2)`;
       for (const query of [specNo, specNo.toLowerCase(), `${specNo}.1`, String(old)])
-        expect((yield* keys({ query, kinds: ["spec"] }))[0], query).toBe(`item ${specNo}`);
+        expect((yield* keys({ query, kinds: ["spec"] }))[0], query).toBe(`spec ${specNo}`);
     }),
   );
 
@@ -243,7 +243,7 @@ layer(testLayer(SearchHandlers))("global search", (it) => {
       `.pipe(Effect.orDie);
       for (const size of ["21 3/8x38x2", "21-3/8x38", "21.375 x 38 x 2", '21 3/8" × 38"']) {
         expect(yield* keys({ query: `${code} ${size}`, kinds: ["spec"] }), size).toEqual([
-          `item ${spec.specNo}`,
+          `spec ${spec.specNo}`,
         ]);
       }
       expect(yield* keys({ query: `${code} 21x38x2`, kinds: ["spec"] })).toEqual([]);
@@ -385,7 +385,7 @@ layer(testLayer(SearchHandlers))("global search", (it) => {
         `order ${orderNo}`,
         `job ${woNo}`,
         `quote ${quoteNo}`,
-        `item ${specNo}`,
+        `spec ${specNo}`,
         `part ${partId}`,
         `contact ${contacts[0]!.id}`,
       ];

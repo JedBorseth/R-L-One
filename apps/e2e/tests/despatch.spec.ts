@@ -40,7 +40,7 @@ test("shows lines ready to ship and the despatch history", async ({ page }) => {
   if (await empty.isVisible()) return;
   const despatchNo = ((await firstDespatch.getByRole("cell").first().textContent()) ?? "").trim();
   await firstDespatch.click();
-  const sheet = page.getByRole("dialog", { name: `Despatch ${despatchNo}` });
+  const sheet = page.getByRole("dialog", { name: `BOL ${despatchNo}` });
   await expect(sheet).toBeVisible();
   await expect(sheet.getByRole("heading", { name: "Lines" })).toBeVisible();
   // The full note (proof of delivery upload and all) is one click away.

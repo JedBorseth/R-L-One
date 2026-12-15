@@ -57,8 +57,8 @@ function OutstandingByCustomerPage() {
 
   const columns: ReadonlyArray<ReportColumn<OutstandingOrderLine>> = [
     c.due,
-    c.order,
     c.customerPo,
+    c.order,
     c.part,
     c.description,
     c.quantity,

@@ -189,7 +189,7 @@ export const outstandingColumns = {
   },
   customerPo: { header: "Customer PO", value: (l) => l.customerPo },
   part: {
-    header: "Part",
+    header: "Item",
     value: (l) => l.partNo,
     cell: (l) => <PartLink partId={l.partId}>{l.partNo}</PartLink>,
   },

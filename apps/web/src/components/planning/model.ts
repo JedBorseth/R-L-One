@@ -35,6 +35,7 @@ export interface PlanItem {
   readonly jobDueOn: string;
   readonly orderNo: number | null;
   readonly lineNo: number | null;
+  readonly customerPo: string;
   readonly customerCode: string | null;
   readonly customerName: string | null;
   readonly partNo: string;
@@ -113,6 +114,7 @@ export const fromScheduled = (op: ScheduledOperation): PlanItem => ({
   jobDueOn: op.jobDueOn,
   orderNo: op.orderNo,
   lineNo: op.lineNo,
+  customerPo: op.customerPo,
   customerCode: op.customerCode,
   customerName: op.customerName,
   partNo: op.partNo,
@@ -141,6 +143,7 @@ export const fromUnplanned = (op: UnplannedOperation): PlanItem => ({
   jobDueOn: op.jobDueOn,
   orderNo: op.orderNo,
   lineNo: op.lineNo,
+  customerPo: op.customerPo,
   customerCode: op.customerCode,
   customerName: op.customerName,
   partNo: op.partNo,

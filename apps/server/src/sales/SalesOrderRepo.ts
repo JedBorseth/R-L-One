@@ -1098,7 +1098,7 @@ export class SalesOrderRepo extends Context.Service<
             if ((done?.value ?? 0) > 0) {
               return yield* lineState(
                 current.id,
-                `works order ${current.woNo} has bookings, material issued or stock received`,
+                `job ${current.woNo} has bookings, material issued or stock received`,
               );
             }
           }

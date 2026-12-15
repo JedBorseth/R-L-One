@@ -83,7 +83,7 @@ async function despatch(
   }
   await dialog.getByLabel("Despatch date").fill(date);
   await dialog.getByRole("button", { name: "Despatch and invoice" }).click();
-  await expect(page.getByText(/^Despatch \d+ created$/)).toBeVisible();
+  await expect(page.getByText(/^BOL \d+ created$/)).toBeVisible();
 }
 
 test("one order's lines are made, shipped and invoiced separately, on different days", async ({
@@ -174,7 +174,7 @@ test("amends a line's quantity and date, moving its job and re-pricing it", asyn
 
   await dialog.getByLabel("Quantity", { exact: true }).fill("500");
   await dialog.getByLabel("Due date", { exact: true }).fill(newDue);
-  await expect(dialog.getByText(`Works order ${woNo}`)).toBeVisible();
+  await expect(dialog.getByText(`Job ${woNo}`)).toBeVisible();
   await expect(
     dialog.getByRole("checkbox", { name: "Change the job quantity to 500" }),
   ).toBeChecked();
@@ -193,7 +193,7 @@ test("amends a line's quantity and date, moving its job and re-pricing it", asyn
   const history = page.getByRole("list", { name: "Line changes" });
   await expect(history).toContainText("Qty 1,000 → 500");
   await expect(history).toContainText("(re-priced)");
-  await expect(history).toContainText(`Works order ${woNo} qty 1,000 → 500`);
+  await expect(history).toContainText(`Job ${woNo} qty 1,000 → 500`);
   await expect(history).toContainText("ZZ customer cut the run");
 
   const job = await rpc<{ quantity: number; dueOn: string }>(request, "getWorksOrder", { woNo });

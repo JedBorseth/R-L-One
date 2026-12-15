@@ -9,7 +9,7 @@ import {
   SearchFilter,
   SelectFilter,
 } from "@/components/filters";
-import { CustomerLink, JobLink, OrderLink, PartLink, SpecLink } from "@/components/links";
+import { CustomerLink, JobLink, OrderRef, PartLink, SpecLink } from "@/components/links";
 import { Page, Section } from "@/components/page";
 import { QueryView } from "@/components/query-view";
 import { StatusBadge } from "@/components/status-badge";
@@ -38,18 +38,18 @@ export const Route = createFileRoute("/_staff/order-lines")({
 
 const columns: ReadonlyArray<Column<SalesOrderLine>> = [
   {
-    header: "Order / line",
-    cell: (l) => (
-      <OrderLink orderNo={l.orderNo}>
-        {l.orderNo}/{l.lineNo}
-      </OrderLink>
-    ),
+    header: "PO / order",
+    cell: (l) => <OrderRef customerPo={l.customerPo} orderNo={l.orderNo} lineNo={l.lineNo} link />,
   },
   { header: "Customer", cell: (l) => <CustomerLink code={l.customerCode} /> },
-  { header: "Part", cell: (l) => <PartLink partId={l.partId}>{l.partNo}</PartLink> },
   {
     header: "Item",
-    cell: (l) => (l.specNo != null ? <SpecLink specNo={l.specNo} versionNo={l.versionNo} /> : "—"),
+    cell: (l) =>
+      l.specNo != null ? (
+        <SpecLink specNo={l.specNo} versionNo={l.versionNo} />
+      ) : (
+        <PartLink partId={l.partId}>{l.partNo}</PartLink>
+      ),
   },
   { header: "Description", cell: (l) => text(l.description), className: "max-w-xs truncate" },
   { header: "Qty", cell: (l) => qty(l.quantity), numeric: true },

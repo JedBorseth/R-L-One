@@ -116,7 +116,7 @@ export function ProofOfDeliveryPanel({ despatch: d }: { readonly despatch: Despa
         reactivityKeys: [despatchKey],
       });
       if (Exit.isSuccess(exit)) {
-        toast.success(`Proof of delivery saved for despatch ${d.despatchNo}`);
+        toast.success(`Proof of delivery saved for BOL ${d.despatchNo}`);
       } else {
         setError(mutationErrorMessage(exit.cause));
       }

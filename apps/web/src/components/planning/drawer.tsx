@@ -171,6 +171,7 @@ function Unscheduled({
         item.description,
         item.machineCode,
         item.orderNo === null ? "" : String(item.orderNo),
+        item.customerPo,
       ].some((v) => v.toLowerCase().includes(needle));
     });
   }, [board.unplanned, byCode, machine, search]);

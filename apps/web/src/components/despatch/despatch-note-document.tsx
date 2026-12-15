@@ -93,7 +93,7 @@ function StandardDespatchNote({
           <FactList
             className="text-[12px]"
             facts={[
-              ["Despatch no.", <span className="font-mono">{d.despatchNo}</span>],
+              ["BOL no.", <span className="font-mono">{d.despatchNo}</span>],
               ["Date", formatDate(d.despatchDate)],
               ["Invoice no.", d.invoiceNo === null ? "—" : String(d.invoiceNo)],
               ["Account", d.customerCode],
@@ -133,8 +133,8 @@ function StandardDespatchNote({
       <table className="w-full border-collapse text-left">
         <thead>
           <tr className="border-foreground border-b-2 text-[11px] tracking-[0.04em] uppercase">
-            <th className="py-1 pr-2 font-semibold">Order</th>
             <th className="py-1 pr-2 font-semibold">Customer PO</th>
+            <th className="py-1 pr-2 font-semibold">Our order</th>
             <th className="py-1 pr-2 font-semibold">Item</th>
             <th className="py-1 pr-2 text-right font-semibold">Ordered</th>
             <th className="py-1 pr-2 text-right font-semibold">Shipped</th>
@@ -144,10 +144,10 @@ function StandardDespatchNote({
         <tbody>
           {d.lines.map((l) => (
             <tr key={l.id} className="border-foreground/20 border-b align-top break-inside-avoid">
-              <td className="py-1.5 pr-2 font-mono">
+              <td className="py-1.5 pr-2 font-medium">{l.customerPo || "—"}</td>
+              <td className="py-1.5 pr-2 font-mono text-[11px]">
                 {l.orderNo}/{l.lineNo}
               </td>
-              <td className="py-1.5 pr-2">{l.customerPo || "—"}</td>
               <td className="py-1.5 pr-2">
                 <div className="font-medium">{l.description}</div>
                 <div className="text-muted-foreground text-[11px]">

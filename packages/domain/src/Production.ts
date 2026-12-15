@@ -207,6 +207,8 @@ const WorksOrderSummaryFields = {
   /** Null for a stock job. */
   salesOrderLineId: Schema.NullOr(RowId),
   orderNo: Schema.NullOr(Schema.Int),
+  /** The line's customer PO, or the order's; empty with neither. */
+  customerPo: Schema.String,
   lineNo: Schema.NullOr(Schema.Int),
   /** The order's customer, or the part's customer for a stock job. */
   customerCode: Schema.NullOr(AccountCode),
@@ -483,6 +485,8 @@ export class ScheduledOperation extends Schema.Class<ScheduledOperation>("Schedu
   /** Planned after the job's due date. */
   late: Schema.Boolean,
   orderNo: Schema.NullOr(Schema.Int),
+  /** The line's customer PO, or the order's; empty with neither. */
+  customerPo: Schema.String,
   lineNo: Schema.NullOr(Schema.Int),
   customerCode: Schema.NullOr(Schema.String),
   customerName: Schema.NullOr(Schema.String),
@@ -510,6 +514,8 @@ export class UnplannedOperation extends Schema.Class<UnplannedOperation>("Unplan
   jobDueOn: IsoDate,
   jobSheetPrinted: Schema.Boolean,
   orderNo: Schema.NullOr(Schema.Int),
+  /** The line's customer PO, or the order's; empty with neither. */
+  customerPo: Schema.String,
   lineNo: Schema.NullOr(Schema.Int),
   customerCode: Schema.NullOr(Schema.String),
   customerName: Schema.NullOr(Schema.String),

@@ -447,9 +447,9 @@ function JobOptions({
   if (woNo === null) return null;
   return (
     <fieldset className="bg-muted/40 grid gap-2.5 rounded-lg border px-4 py-3">
-      <legend className="sr-only">Works order</legend>
+      <legend className="sr-only">Job</legend>
       <div className="text-sm font-medium">
-        Works order {woNo}
+        Job {woNo}
         <span className="text-muted-foreground font-normal">
           {" "}
           · {formatInteger(preview.jobQuantity ?? 0)} due{" "}

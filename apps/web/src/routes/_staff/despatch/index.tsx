@@ -192,6 +192,16 @@ const readyColumns = readyHelper.columns([
     filterFn: "oneOf",
     meta: { label: "Customer", facet: {} },
   }),
+  readyHelper.accessor("customerPo", {
+    header: ({ column }) => <DataTableColumnHeader column={column} title="Customer PO" />,
+    cell: (info) =>
+      info.getValue() ? (
+        <span className="font-medium">{info.getValue()}</span>
+      ) : (
+        <span className="text-muted-foreground/60">—</span>
+      ),
+    meta: { label: "Customer PO" },
+  }),
   readyHelper.accessor("orderRef", {
     header: ({ column }) => <DataTableColumnHeader column={column} title="Order / line" />,
     cell: (info) => {
@@ -207,7 +217,7 @@ const readyColumns = readyHelper.columns([
     meta: { label: "Order / line" },
   }),
   readyHelper.accessor("partNo", {
-    header: ({ column }) => <DataTableColumnHeader column={column} title="Part" />,
+    header: ({ column }) => <DataTableColumnHeader column={column} title="Item" />,
     cell: (info) => (
       <div className="flex max-w-[18rem] flex-col">
         <Code>{info.getValue()}</Code>
@@ -216,17 +226,7 @@ const readyColumns = readyHelper.columns([
         </span>
       </div>
     ),
-    meta: { label: "Part" },
-  }),
-  readyHelper.accessor("customerPo", {
-    header: ({ column }) => <DataTableColumnHeader column={column} title="Customer PO" />,
-    cell: (info) =>
-      info.getValue() ? (
-        <span className="text-muted-foreground">{info.getValue()}</span>
-      ) : (
-        <span className="text-muted-foreground/60">—</span>
-      ),
-    meta: { label: "Customer PO" },
+    meta: { label: "Item" },
   }),
   readyHelper.accessor("deliverTo", {
     header: ({ column }) => <DataTableColumnHeader column={column} title="Deliver to" />,
@@ -324,9 +324,9 @@ const statusOptions = (["confirmed", "cancelled"] as const).map((v) => ({
 
 const historyColumns = historyHelper.columns([
   historyHelper.accessor("despatchNo", {
-    header: ({ column }) => <DataTableColumnHeader column={column} title="Despatch" />,
+    header: ({ column }) => <DataTableColumnHeader column={column} title="BOL" />,
     cell: (info) => <Code>{info.getValue()}</Code>,
-    meta: { label: "Despatch" },
+    meta: { label: "BOL" },
   }),
   historyHelper.accessor("despatchDate", {
     header: ({ column }) => <DataTableColumnHeader column={column} title="Date" />,

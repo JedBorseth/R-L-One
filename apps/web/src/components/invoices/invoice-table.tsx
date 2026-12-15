@@ -119,14 +119,14 @@ const columns = helper.columns([
   }),
   helper.accessor((row) => row.despatchNo ?? -1, {
     id: "despatchNo",
-    header: header("Despatch"),
+    header: header("BOL"),
     cell: (info) =>
       info.row.original.despatchNo === null ? (
         <span className="text-muted-foreground/60">—</span>
       ) : (
         <Code className="text-muted-foreground">{info.row.original.despatchNo}</Code>
       ),
-    meta: { label: "Despatch" },
+    meta: { label: "BOL" },
   }),
   helper.accessor("customerEmail", {
     header: header("Email"),
@@ -237,10 +237,17 @@ function InvoiceRefs({ invoice }: { readonly invoice: InvoiceSummary }) {
       </span>,
     );
   }
+  if (invoice.customerPo) {
+    parts.push(
+      <span key="po" className="max-w-28 truncate text-xs font-medium">
+        PO {invoice.customerPo}
+      </span>,
+    );
+  }
   if (invoice.salesOrderNo !== null) {
     parts.push(
       <span key="order">
-        <span className="text-muted-foreground/80 mr-1 text-[11px]">SO</span>
+        <span className="text-muted-foreground/80 mr-1 text-[11px]">Order</span>
         <Code className="text-muted-foreground">{invoice.salesOrderNo}</Code>
       </span>,
     );
@@ -248,15 +255,8 @@ function InvoiceRefs({ invoice }: { readonly invoice: InvoiceSummary }) {
   if (invoice.despatchNo !== null && invoice.despatchNo !== invoice.invoiceNo) {
     parts.push(
       <span key="despatch">
-        <span className="text-muted-foreground/80 mr-1 text-[11px]">DN</span>
+        <span className="text-muted-foreground/80 mr-1 text-[11px]">BOL</span>
         <Code className="text-muted-foreground">{invoice.despatchNo}</Code>
-      </span>,
-    );
-  }
-  if (invoice.customerPo) {
-    parts.push(
-      <span key="po" className="text-muted-foreground max-w-28 truncate text-xs">
-        PO {invoice.customerPo}
       </span>,
     );
   }

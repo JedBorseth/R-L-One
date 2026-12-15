@@ -215,7 +215,7 @@ const decodeReferences = Schema.decodeUnknownEffect(
 const REQUOTE_REASON: Record<RequoteReason, string> = {
   pricing: "Pricing missed the mark",
   price_increase: "Price increase",
-  spec_changed: "Customer changed the item or quantities",
+  spec_changed: "Customer changed the design or quantities",
   expired: "Quote expired",
   other: "Other",
 };

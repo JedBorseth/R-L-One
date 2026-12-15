@@ -1151,7 +1151,7 @@ export class SpecRepo extends Context.Service<
         const h = holds!;
         const reasons: Array<string> = [];
         if (h.openLines > 0) reasons.push(plural(h.openLines, "open order line"));
-        if (h.openJobs > 0) reasons.push(plural(h.openJobs, "open works order"));
+        if (h.openJobs > 0) reasons.push(plural(h.openJobs, "open job"));
         if (h.openPurchases > 0) reasons.push(plural(h.openPurchases, "open purchase order line"));
         if (h.stock > 0) reasons.push(`${h.stock.toLocaleString("en-CA")} in stock`);
         return listing(reasons);

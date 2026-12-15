@@ -12,7 +12,7 @@ import { CircleAlertIcon, Loader2Icon, PackageCheckIcon } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { Code, Panel, StatusBadge } from "@/components/app/page";
-import { CustomerLink, PurchaseOrderLink } from "@/components/links";
+import { CustomerLink, OrderRef, PurchaseOrderLink } from "@/components/links";
 import { describeFailure } from "@/components/production/status";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -34,6 +34,7 @@ import {
 } from "@/components/ui/table";
 import { useAccess } from "@/lib/access";
 import { date, formatMoney, qty } from "@/lib/format";
+import { orderText } from "@/lib/order-ref";
 import { salesOrdersKey } from "@/rpc/orders";
 import { purchasingKey } from "@/rpc/purchasing";
 import { boughtInLinesToOrderAtom, raiseBoughtInPurchaseOrdersAtom } from "@/rpc/queues";
@@ -120,7 +121,7 @@ function BoughtInLinesList() {
     const confirmed: Array<ConfirmedBoughtInLine> = [];
     for (const l of ticked) {
       const d = draft(l);
-      const what = `${l.partNo} on order ${l.orderNo}/${l.lineNo}`;
+      const what = `${l.partNo} on ${orderText(l)}`;
       const quantity = Number(d.quantity);
       const price = Number(d.price);
       if (d.supplierCode === "") return setError(`Choose a supplier for ${what}.`);
@@ -198,7 +199,7 @@ function BoughtInLinesList() {
                 <TableBody>
                   {lines.map((l) => {
                     const d = draft(l);
-                    const what = `${l.partNo} on order ${l.orderNo}/${l.lineNo}`;
+                    const what = `${l.partNo} on ${orderText(l)}`;
                     const priced = new Set(l.suppliers.map((s) => s.supplierCode));
                     const others = suppliers.filter((s) => !priced.has(s.code));
                     return (
@@ -226,9 +227,11 @@ function BoughtInLinesList() {
                         </TableCell>
                         <TableCell>
                           <div className="flex flex-wrap items-baseline gap-x-2">
-                            <Code>
-                              {l.orderNo}/{l.lineNo}
-                            </Code>
+                            <OrderRef
+                              customerPo={l.customerPo}
+                              orderNo={l.orderNo}
+                              lineNo={l.lineNo}
+                            />
                             <CustomerLink code={l.customerCode}>{l.customerName}</CustomerLink>
                           </div>
                           <div className="text-muted-foreground text-xs tabular">

@@ -313,9 +313,19 @@ function AcknowledgementBadge({ state }: { readonly state: AcknowledgementState 
 const columnHelper = createDataTableColumns<SalesOrderSummary>();
 
 const columns = columnHelper.columns([
+  columnHelper.accessor("customerPo", {
+    header: ({ column }) => <DataTableColumnHeader column={column} title="Customer PO" />,
+    cell: (info) =>
+      info.getValue() ? (
+        <span className="block max-w-[130px] truncate font-medium">{info.getValue()}</span>
+      ) : (
+        <span className="text-muted-foreground/50">—</span>
+      ),
+    meta: { label: "Customer PO" },
+  }),
   columnHelper.accessor("orderNo", {
     header: ({ column }) => <DataTableColumnHeader column={column} title="Order" />,
-    cell: (info) => <Code>{info.getValue()}</Code>,
+    cell: (info) => <Code className="text-muted-foreground">{info.getValue()}</Code>,
     meta: { label: "Order" },
   }),
   columnHelper.accessor("customerName", {
@@ -331,18 +341,6 @@ const columns = columnHelper.columns([
     ),
     filterFn: "oneOf",
     meta: { label: "Customer", facet: {} },
-  }),
-  columnHelper.accessor("customerPo", {
-    header: ({ column }) => <DataTableColumnHeader column={column} title="Customer PO" />,
-    cell: (info) =>
-      info.getValue() ? (
-        <span className="text-muted-foreground block max-w-[130px] truncate">
-          {info.getValue()}
-        </span>
-      ) : (
-        <span className="text-muted-foreground/50">—</span>
-      ),
-    meta: { label: "Customer PO" },
   }),
   columnHelper.accessor("orderDate", {
     header: ({ column }) => <DataTableColumnHeader column={column} title="Ordered" />,

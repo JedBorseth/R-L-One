@@ -184,7 +184,7 @@ export class JobFactory extends Context.Service<
         const started = row.bookings + row.receipts + row.issues > 0;
         const notes: Array<string> = [];
         if (!live) {
-          notes.push(`Works order ${row.woNo} is ${row.status.replace("_", " ")}.`);
+          notes.push(`Job ${row.woNo} is ${row.status.replace("_", " ")}.`);
         } else if (started) {
           const done = [
             row.bookings > 0 ? plural(row.bookings, "booking") : "",
@@ -192,17 +192,17 @@ export class JobFactory extends Context.Service<
             row.issues > 0 ? plural(row.issues, "material issue") : "",
           ].filter(Boolean);
           notes.push(
-            `Works order ${row.woNo} has started (${done.join(", ")}): change its quantity on the job if it must.`,
+            `Job ${row.woNo} has started (${done.join(", ")}): change its quantity on the job if it must.`,
           );
         }
         if (live && row.boardPoNos.length > 0) {
           notes.push(
-            `Board was ordered for works order ${row.woNo} on PO ${row.boardPoNos.join(", ")}: check the PO quantity.`,
+            `Board was ordered for job ${row.woNo} on PO ${row.boardPoNos.join(", ")}: check the PO quantity.`,
           );
         }
         if (live && row.outworkPoNos.length > 0) {
           notes.push(
-            `Outside work is ordered for works order ${row.woNo} on PO ${row.outworkPoNos.join(", ")}: check its quantity and date.`,
+            `Outside work is ordered for job ${row.woNo} on PO ${row.outworkPoNos.join(", ")}: check its quantity and date.`,
           );
         }
         return {

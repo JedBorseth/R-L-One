@@ -80,10 +80,10 @@ export function JobSheetDocument({
         <Fact label="Item" mono>
           {specRef || sheet.partNo}
         </Fact>
-        <Fact label="Order" mono>
+        <Fact label="Customer PO">{sheet.customerPo || "—"}</Fact>
+        <Fact label="Our order" mono>
           {sheet.orderNo !== null ? `${sheet.orderNo}/${sheet.lineNo}` : "Stock"}
         </Fact>
-        <Fact label="Customer PO">{sheet.customerPo || "—"}</Fact>
         <Fact label="Customer ref">{sheet.customerRef || "—"}</Fact>
       </section>
 

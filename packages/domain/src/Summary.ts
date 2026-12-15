@@ -40,6 +40,8 @@ export type OrderMonth = typeof OrderMonth.Type;
 /** An open order with a line past its due date. */
 export const LateOrder = Schema.Struct({
   orderNo: Schema.Int,
+  /** The customer's PO; empty without one. */
+  customerPo: Schema.String,
   customerCode: AccountCode,
   customerName: Schema.String,
   /** Earliest due date of an open line (a line with call-offs: its next unshipped one). */
@@ -86,6 +88,8 @@ export type LateJob = typeof LateJob.Type;
 /** An open order line with quantity left to despatch, past its due date. */
 export const LateOrderLine = Schema.Struct({
   orderNo: Schema.Int,
+  /** The line's customer PO, or the order's; empty with neither. */
+  customerPo: Schema.String,
   lineNo: Schema.Int,
   customerCode: AccountCode,
   customerName: Schema.String,

@@ -40,8 +40,8 @@ test("outstanding order reports print and export, with routing and customer tota
   expect(await printCount(page)).toBe(1);
   const csv = await downloadCsv(page);
   expect(csv.name).toMatch(/^outstanding-orders-\d{4}-\d{2}-\d{2}\.csv$/);
-  expect(csv.text).toContain("Due,Ordered,Order,Customer,Customer name,Customer PO,Part");
-  expect(csv.text).toContain(`${job.code},ZZ Print ${job.code},PO-${job.code}`);
+  expect(csv.text).toContain("Due,Ordered,Customer PO,Order,Customer,Customer name,Item");
+  expect(csv.text).toContain(`,PO-${job.code},${job.orderNo}/1,${job.code},ZZ Print ${job.code},`);
   expect(csv.text).toContain(`10 ${job.machineCode}`);
 
   await page.goto(

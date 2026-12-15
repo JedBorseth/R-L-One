@@ -28,7 +28,7 @@ import {
 import { useId, useMemo, useState } from "react";
 import { toast } from "sonner";
 import { Code, EmptyMessage, Page, PageHeader, Panel } from "@/components/app/page";
-import { CustomerLink, JobLink, PurchaseOrderLink, SpecLink } from "@/components/links";
+import { CustomerLink, JobLink, OrderRef, PurchaseOrderLink, SpecLink } from "@/components/links";
 import { BoughtInLinesToOrder } from "@/components/purchasing/bought-in-to-order";
 import { KitPartsToOrder } from "@/components/purchasing/kit-parts-to-order";
 import { Button } from "@/components/ui/button";
@@ -131,6 +131,9 @@ function JobsWithoutBoardList() {
             <span className="font-medium">
               Job <JobLink woNo={j.worksOrderNo}>{j.worksOrderNo}</JobLink>
             </span>
+            {j.salesOrderNo !== null && (
+              <OrderRef customerPo={j.customerPo} orderNo={j.salesOrderNo} lineNo={j.lineNo} />
+            )}
             {j.customerCode && (
               <CustomerLink code={j.customerCode}>{j.customerName ?? j.customerCode}</CustomerLink>
             )}
@@ -457,6 +460,9 @@ function ProposalCard({
                 <span className="bg-warning-soft text-warning-ink rounded px-1.5 text-xs font-medium">
                   Top-up
                 </span>
+              )}
+              {p.salesOrderNo !== null && (
+                <OrderRef customerPo={p.customerPo} orderNo={p.salesOrderNo} lineNo={p.lineNo} />
               )}
               {p.customerCode && (
                 <CustomerLink code={p.customerCode}>

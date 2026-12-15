@@ -49,8 +49,8 @@ export const PERMISSION_LABELS: Record<Permission, string> = {
   "estimating.edit": "Edit items, quotes and samples",
   "orders.view": "View sales orders",
   "orders.edit": "Edit sales orders",
-  "production.view": "View works orders and planning",
-  "production.edit": "Edit works orders and planning",
+  "production.view": "View jobs and planning",
+  "production.edit": "Edit jobs and planning",
   "production.book": "Book production",
   "purchasing.view": "View suppliers and purchase orders",
   "purchasing.edit": "Edit suppliers, purchase orders and goods in",
@@ -135,7 +135,7 @@ export const ROLE_DEFINITIONS: Record<Role, RoleDefinition> = {
   },
   production: {
     label: "Production / Planning",
-    description: "Works orders, planning, bookings and stock.",
+    description: "Jobs, planning, bookings and stock.",
     permissions: [...views, "production.edit", "production.book", "stock.edit"],
   },
   shopfloor: {

@@ -1,6 +1,7 @@
 import { itemNumber } from "@rl-one/domain/literals";
 import { Link } from "@tanstack/react-router";
 import type { ReactNode } from "react";
+import { type OrderRefParts, orderNumber } from "@/lib/order-ref";
 import { prefetchOn } from "@/lib/prefetch-routes";
 
 /**
@@ -84,6 +85,23 @@ export function OrderLink({ orderNo, children }: { orderNo: Key; children?: Reac
       {children ?? orderNo}
     </Link>
   );
+}
+
+/**
+ * An order or order line by the customer's PO, with RL Packaging's own number small beside it;
+ * without a PO, by that number alone. `link` opens the order.
+ */
+export function OrderRef({ link = false, ...order }: OrderRefParts & { link?: boolean }) {
+  const number = orderNumber(order);
+  const content = order.customerPo ? (
+    <>
+      PO {order.customerPo}{" "}
+      <span className="text-muted-foreground font-mono text-[11px] font-normal">{number}</span>
+    </>
+  ) : (
+    <span className="font-mono text-[0.93em]">{number}</span>
+  );
+  return link ? <OrderLink orderNo={order.orderNo}>{content}</OrderLink> : <span>{content}</span>;
 }
 
 export function JobLink({ woNo, children }: { woNo: Key; children?: ReactNode }) {

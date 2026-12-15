@@ -48,6 +48,7 @@ import {
   useDataTable,
 } from "@/components/data-table/data-table";
 import { createDataTableColumns } from "@/components/data-table/features";
+import { OrderRef } from "@/components/links";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useAccess } from "@/lib/access";
@@ -463,7 +464,7 @@ function attentionItems({
       tone: "critical" as Tone,
       title: (
         <>
-          Order <Code>{o.orderNo}</Code> is late
+          <OrderRef customerPo={o.customerPo} orderNo={o.orderNo} /> is late
         </>
       ),
       detail: `${o.customerName} · ${formatDue(o.nextDueOn, today)}`,
@@ -637,9 +638,11 @@ function LateFigures({
                 params={{ orderNo: String(line.orderNo) }}
                 className={oldestRow}
               >
-                <Code>
-                  {line.orderNo}/{line.lineNo}
-                </Code>
+                <OrderRef
+                  customerPo={line.customerPo}
+                  orderNo={line.orderNo}
+                  lineNo={line.lineNo}
+                />
                 <span className="min-w-0 flex-1 truncate">{line.customerName}</span>
                 <span className="text-critical-ink text-xs tabular">
                   {formatDue(line.dueOn, today)}
@@ -834,7 +837,9 @@ const recentColumns = createDataTableColumns<SalesOrderSummary>();
 const recentOrderColumns = recentColumns.columns([
   recentColumns.accessor("orderNo", {
     header: ({ column }) => <DataTableColumnHeader column={column} title="Order" />,
-    cell: (info) => <Code>{info.getValue()}</Code>,
+    cell: ({ row }) => (
+      <OrderRef customerPo={row.original.customerPo} orderNo={row.original.orderNo} />
+    ),
     meta: { label: "Order" },
   }),
   recentColumns.accessor("customerName", {
