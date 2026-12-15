@@ -9,7 +9,6 @@ import { useState } from "react";
 import { toast } from "sonner";
 import { useAppForm } from "@/components/form";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
 import {
   Dialog,
   DialogContent,
@@ -18,6 +17,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
 import { useAccess } from "@/lib/access";
 import { describeExit } from "@/lib/errors";
 import { createStyleAtom, estimatingKey, flutesAtom, updateStyleAtom } from "@/rpc/estimating";
@@ -319,8 +319,8 @@ function StyleFormBody({
         <fieldset className="grid gap-2">
           <legend className="text-sm font-medium">Components</legend>
           <p className="text-muted-foreground text-xs">
-            The pieces one box is made of, up to five. None: the style is one piece. A two-piece
-            box is one component of quantity 2.
+            The pieces one box is made of, up to five. None: the style is one piece. A two-piece box
+            is one component of quantity 2.
           </p>
           {components.map((c, i) => (
             <div key={c.key} className="flex items-center gap-2">

@@ -91,7 +91,13 @@ export const RouteCondition = Schema.Literals(["any", "yes", "no"]);
 export type RouteCondition = typeof RouteCondition.Type;
 
 /** The join a route row needs: glued, stitched, joined (any joint), unjoined, or any. */
-export const RouteJoinCondition = Schema.Literals(["any", "glued", "stitched", "joined", "unjoined"]);
+export const RouteJoinCondition = Schema.Literals([
+  "any",
+  "glued",
+  "stitched",
+  "joined",
+  "unjoined",
+]);
 export type RouteJoinCondition = typeof RouteJoinCondition.Type;
 
 const ComponentNo = Schema.Int.pipe(Schema.check(Schema.isBetween({ minimum: 1, maximum: 5 })));

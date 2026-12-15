@@ -5,11 +5,7 @@ import { useState } from "react";
 import { CrumbLabel } from "@/components/app/breadcrumbs";
 import { type Column, DataTable } from "@/components/data-table";
 import { DetailList } from "@/components/detail-list";
-import {
-  blankLayoutLabel,
-  DIMS_MODES,
-  StyleDialog,
-} from "@/components/estimating/style-dialog";
+import { blankLayoutLabel, DIMS_MODES, StyleDialog } from "@/components/estimating/style-dialog";
 import { StyleRouteEditor } from "@/components/estimating/style-route-editor";
 import {
   CloneStyleDialog,

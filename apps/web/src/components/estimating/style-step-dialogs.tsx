@@ -1,10 +1,5 @@
 import { useAtomSet, useAtomValue } from "@effect/atom-react";
-import type {
-  RouteCondition,
-  RouteJoinCondition,
-  StyleDetail,
-  StyleRouteOp,
-} from "@rl-one/domain";
+import type { RouteCondition, RouteJoinCondition, StyleDetail, StyleRouteOp } from "@rl-one/domain";
 import { useNavigate } from "@tanstack/react-router";
 import * as Exit from "effect/Exit";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
@@ -22,12 +17,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { describeExit } from "@/lib/errors";
-import {
-  cloneStyleAtom,
-  estimatingKey,
-  flutesAtom,
-  setStyleRouteAtom,
-} from "@/rpc/estimating";
+import { cloneStyleAtom, estimatingKey, flutesAtom, setStyleRouteAtom } from "@/rpc/estimating";
 import { costCentreCodesAtom } from "@/rpc/setup";
 import { fluteOptions, NONE, ServerError } from "./dialog-parts";
 import { styleStepInput } from "./style-route-editor";
@@ -55,8 +45,10 @@ const YES_NO_ANY: ReadonlyArray<{ value: RouteCondition; label: string }> = [
 /** The conditions of a style step in words, "" when it is always copied. */
 export const conditionsText = (op: StyleRouteOp): string => {
   const parts: Array<string> = [];
-  if (op.joinCondition !== "any") parts.push(JOINS.find((j) => j.value === op.joinCondition)!.label);
-  if (op.printColours !== null) parts.push(op.printColours === 0 ? "Plain" : `${op.printColours} colour`);
+  if (op.joinCondition !== "any")
+    parts.push(JOINS.find((j) => j.value === op.joinCondition)!.label);
+  if (op.printColours !== null)
+    parts.push(op.printColours === 0 ? "Plain" : `${op.printColours} colour`);
   if (op.handHoles) parts.push("Hand holes");
   if (op.componentNo !== null) parts.push(`Component ${op.componentNo}`);
   const yn = (label: string, c: RouteCondition) => {
@@ -168,8 +160,8 @@ function StepForm({
           Step {step.seq} · {step.machineCode}
         </DialogTitle>
         <DialogDescription>
-          A new item of this style copies the step only when its design meets every condition.
-          Items record no hand holes or case maker yet, so a step that needs either is left out.
+          A new item of this style copies the step only when its design meets every condition. Items
+          record no hand holes or case maker yet, so a step that needs either is left out.
         </DialogDescription>
       </DialogHeader>
       <div className="grid gap-4 sm:grid-cols-2">
@@ -262,7 +254,13 @@ export function CloneStyleDialog({
   );
 }
 
-function CloneForm_({ style, onDone }: { readonly style: StyleDetail; readonly onDone: () => void }) {
+function CloneForm_({
+  style,
+  onDone,
+}: {
+  readonly style: StyleDetail;
+  readonly onDone: () => void;
+}) {
   const clone = useAtomSet(cloneStyleAtom, { mode: "promiseExit" });
   const flutes = AsyncResult.getOrElse(useAtomValue(flutesAtom), () => []);
   const navigate = useNavigate();

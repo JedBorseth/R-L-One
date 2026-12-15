@@ -26,6 +26,7 @@ import { OrderStatusBadge, ShippedBar } from "@/components/orders/order-status";
 import { RollNeedsPanel } from "@/components/purchasing/roll-needs-panel";
 import { SpecSourceQuote } from "@/components/quotes/converted-spec";
 import { MinOrderDialog } from "@/components/specs/min-order-dialog";
+import { SpecCostingPanel } from "@/components/specs/spec-costing";
 import {
   QtyBreaks,
   RouteSteps,
@@ -37,7 +38,6 @@ import {
 import { SpecEditSheet } from "@/components/specs/spec-edit-sheet";
 import { SpecStatusBadge } from "@/components/specs/spec-format";
 import { SpecHistory, SpecHousekeepingActions } from "@/components/specs/spec-housekeeping";
-import { SpecCostingPanel } from "@/components/specs/spec-costing";
 import { SpecLamination } from "@/components/specs/spec-lamination";
 import {
   QtyBreaksDialog,

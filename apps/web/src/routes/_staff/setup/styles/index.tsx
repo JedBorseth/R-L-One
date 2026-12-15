@@ -30,7 +30,7 @@ function Flags({ style: s }: { style: Style }) {
   const flags = [
     s.flapRequired && "Flap",
     s.twoDimensional && "2D",
-    s.blankLayout && s.blankLayout.toUpperCase().replace("_", " "),
+    s.blankLayout?.toUpperCase().replace("_", " "),
     s.dimsMode === "manual" && "Manual dims",
     s.dimsMode === "manual_scores" && "Manual scores",
     s.nonCorrugated && "Non-corrugated",

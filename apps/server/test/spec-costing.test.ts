@@ -257,8 +257,16 @@ layer(testLayer(Layer.mergeAll(EstimatingHandlers, SpecHandlers, SpecCostingHand
         const rpc = yield* specs;
         const flute = code6();
         yield* est.upsertFlute({ code: flute, glueFlap16ths: 28 });
-        const tabbed = yield* est.createStyle({ styleNo: code6(), fluteCode: flute, flapRequired: true });
-        const flat = yield* est.createStyle({ styleNo: code6(), fluteCode: flute, blankLayout: "pad" });
+        const tabbed = yield* est.createStyle({
+          styleNo: code6(),
+          fluteCode: flute,
+          flapRequired: true,
+        });
+        const flat = yield* est.createStyle({
+          styleNo: code6(),
+          fluteCode: flute,
+          blankLayout: "pad",
+        });
         const customer = yield* fixtures.customer();
         const box = yield* rpc.createSpec({ customerCode: customer, styleId: tabbed.id });
         expect(box.glueFlap16ths).toBe(28);

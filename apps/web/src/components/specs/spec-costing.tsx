@@ -88,7 +88,8 @@ function CostingDialog({
   const engine = quoteEngine(quoteType);
   const Form = QUOTE_TYPE_UI[quoteType].Form;
   const run = useMemo(() => runQuote(quoteType, inputs, ctx), [quoteType, inputs, ctx]);
-  const notes = fresh && AsyncResult.isSuccess(freshResult) ? freshResult.value.notes : initial.notes;
+  const notes =
+    fresh && AsyncResult.isSuccess(freshResult) ? freshResult.value.notes : initial.notes;
 
   const startOver = () => {
     if (!AsyncResult.isSuccess(freshResult) || freshResult.value.inputs === null) return;
@@ -121,8 +122,8 @@ function CostingDialog({
           <DialogTitle>Cost {spec.specNo}</DialogTitle>
           <DialogDescription>
             {engine.title}: the item's sizes, style and board as a quote. Pick the board's grade,
-            liner and upgrades, and the print, gluing and margin, then apply: the blank, scores
-            and each quantity's cost and price go on the item. Pinned prices stay.
+            liner and upgrades, and the print, gluing and margin, then apply: the blank, scores and
+            each quantity's cost and price go on the item. Pinned prices stay.
           </DialogDescription>
         </DialogHeader>
         {notes.length > 0 && (

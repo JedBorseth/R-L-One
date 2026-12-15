@@ -1,9 +1,9 @@
 import { CurrentUser, SpecCosting, SpecCostingRpcs, seesQuoteWorkings } from "@rl-one/domain";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
+import { SpecsLive } from "./handlers.ts";
 import { redactSpec } from "./redact.ts";
 import { SpecCostingRepo } from "./SpecCostingRepo.ts";
-import { SpecsLive } from "./handlers.ts";
 
 /** Costing specs on the quote engine (docs/quoting.md, "Costing a spec"). */
 export const SpecCostingHandlers = SpecCostingRpcs.toLayer(

@@ -23,7 +23,10 @@ async function choose(page: Page, label: string, option: string | RegExp) {
   await page.getByRole("option", { name: option }).click();
 }
 
-test("records a flute's board flutes, take-up and end cell difference", async ({ page, request }) => {
+test("records a flute's board flutes, take-up and end cell difference", async ({
+  page,
+  request,
+}) => {
   const code = testCode(6);
   cleanup.push(() => rpc(request, "upsertFlute", { code, active: false }));
   await page.goto("/setup/flutes");

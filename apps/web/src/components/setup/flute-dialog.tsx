@@ -178,8 +178,8 @@ function FluteFormBody({
       <DialogHeader className="border-b px-6 pt-6 pb-4">
         <DialogTitle>{isNew ? "New flute" : `Flute ${flute.code}`}</DialogTitle>
         <DialogDescription>
-          The glue flap new items take, the board's thickness and flutes, how many blanks make
-          one stack, and the take-up and end cell difference partitions use.
+          The glue flap new items take, the board's thickness and flutes, how many blanks make one
+          stack, and the take-up and end cell difference partitions use.
         </DialogDescription>
       </DialogHeader>
 
@@ -235,7 +235,9 @@ function FluteFormBody({
             {(f) => <f.NumberField label="Take-up" min={0} step="any" />}
           </form.AppField>
           <form.AppField name="cellDiffFrom">
-            {(f) => <f.TextField label="End cell from (in)" inputMode="decimal" autoComplete="off" />}
+            {(f) => (
+              <f.TextField label="End cell from (in)" inputMode="decimal" autoComplete="off" />
+            )}
           </form.AppField>
           <form.AppField name="cellDiffTo">
             {(f) => <f.TextField label="End cell to (in)" inputMode="decimal" autoComplete="off" />}

@@ -4,13 +4,13 @@ import {
   type NotFound,
   type QuoteTypeId,
   SpecCosting,
-  type SpecDetail,
   type SpecDesignPatch,
+  type SpecDetail,
   type SpecQtyBreakInput,
+  type SpecRouteOpInput,
   StyleBlankLayout,
   StyleDimsMode,
   StyleRouteOp,
-  type SpecRouteOpInput,
   styleRouteApplies,
   ValidationFailed,
 } from "@rl-one/domain";
@@ -70,7 +70,9 @@ const TABBED: ReadonlyArray<string> = ["rsc", "hsc", "fol", "sleeve"];
 /** Layouts whose blank the engine works out from L x W x D (die cut and keyed blanks: none). */
 const CALCULATED: ReadonlyArray<string> = ["rsc", "hsc", "fol", "sleeve", "tray", "wrap", "pad"];
 
-const isQuoteType = Schema.is(Schema.Literals(["slotted", "pad", "tray", "wrap", "specialty", "diecut"]));
+const isQuoteType = Schema.is(
+  Schema.Literals(["slotted", "pad", "tray", "wrap", "specialty", "diecut"]),
+);
 
 const inches = (sixteenths: number) => sixteenths / 16;
 
@@ -82,7 +84,9 @@ const inches = (sixteenths: number) => sixteenths / 16;
 export class SpecCostingRepo extends Context.Service<
   SpecCostingRepo,
   {
-    readonly get: (ref: SpecRef & { readonly fresh?: boolean }) => Effect.Effect<SpecCosting, NotFound>;
+    readonly get: (
+      ref: SpecRef & { readonly fresh?: boolean },
+    ) => Effect.Effect<SpecCosting, NotFound>;
     readonly cost: (
       ref: SpecRef & { readonly quoteType: QuoteTypeId; readonly inputs: unknown },
     ) => Effect.Effect<SpecDetail, NotFound | InvalidState | ValidationFailed, CurrentUser>;
@@ -246,7 +250,9 @@ export class SpecCostingRepo extends Context.Service<
         Effect.try({
           try: () => runSpecCosting(registry[type], raw, ctx),
           catch: (error) =>
-            new ValidationFailed({ message: `The engine could not cost this item: ${String(error)}` }),
+            new ValidationFailed({
+              message: `The engine could not cost this item: ${String(error)}`,
+            }),
         });
 
       const cost = Effect.fn("SpecCostingRepo.cost")(function* (
@@ -281,7 +287,8 @@ export class SpecCostingRepo extends Context.Service<
                   ...(g.blankWidth16ths > 0 && g.blankLength16ths > 0
                     ? { blankWidth16ths: g.blankWidth16ths, blankLength16ths: g.blankLength16ths }
                     : {}),
-                  ...(mode === "calculated" && g.millScores16ths.length + g.crossScores16ths.length > 0
+                  ...(mode === "calculated" &&
+                  g.millScores16ths.length + g.crossScores16ths.length > 0
                     ? { millScores16ths: g.millScores16ths, crossScores16ths: g.crossScores16ths }
                     : {}),
                   ...(g.glueFlap16ths > 0 ? { glueFlap16ths: g.glueFlap16ths } : {}),
