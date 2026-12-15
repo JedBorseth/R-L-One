@@ -8,9 +8,11 @@ import * as Schema from "effect/Schema";
 import type { SqlError } from "effect/sql/SqlError";
 import { ensureCustomer } from "./accounts.ts";
 import {
+  blankLayout,
   boardPartNo,
   closure,
   finishedPartNo,
+  handHoles,
   int,
   isoDate,
   joint,
@@ -21,6 +23,8 @@ import {
   parseFinishedPartNo,
   printMethod,
   routingMachines,
+  scores,
+  shroud,
   sixteenths,
   specStatus,
   text,
@@ -44,6 +48,7 @@ import {
   type Run,
   record,
   remember,
+  SPEC_SIZE_WARNING,
   warn,
 } from "./Run.ts";
 import {
@@ -179,6 +184,42 @@ const specDescription = (r: SpecRecord) => {
   return [`${text(s.style)}${text(s.flute)}`, size.join(" x ")].filter(Boolean).join(" ");
 };
 
+/** RL One holds at most this many score parts each way. */
+const MAX_SCORES = 12;
+
+/** A whole number of at least `least`, or `least` when OrderlineBOX has none. */
+const whole = (value: number | null | undefined, least: number) =>
+  Math.max(least, Math.round(num(value, least)));
+
+/** One way's scores, or none when there are more than RL One holds. */
+const blankScores = (
+  run: Run,
+  specRef: string,
+  parts: ReadonlyArray<number> | null | undefined,
+) => {
+  const out = scores(parts);
+  if (out.length <= MAX_SCORES) return out;
+  warn(run, `Specs with more than ${MAX_SCORES} scores one way (left blank)`, specRef);
+  return [];
+};
+
+/** Report scores that don't add up to the blank they are on. A sixteenth out is rounding. */
+const checkScores = (
+  run: Run,
+  specRef: string,
+  way: string,
+  parts: ReadonlyArray<number>,
+  blank16: number,
+) => {
+  const total = parts.reduce((a, b) => a + b, 0);
+  if (total > 0 && Math.abs(total - blank16) > 1)
+    warn(
+      run,
+      SPEC_SIZE_WARNING,
+      `${specRef}: ${way} scores total ${total / 16}", blank is ${blank16 / 16}"`,
+    );
+};
+
 const versionColumns = (run: Run, r: SpecRecord) =>
   Effect.gen(function* () {
     const s = r.spec;
@@ -195,6 +236,36 @@ const versionColumns = (run: Run, r: SpecRecord) =>
     const colours = (s.colours ?? []).map((c) => text(c)).filter((c) => c !== "");
     if (colours.length > 5) warn(run, "Specs with more than 5 colours (first 5 kept)", s.spec_ref);
     const notes = r.notes;
+    const stockBoard = text(s.stock_board);
+    const stockBoardPartId = stockBoard === "" ? null : yield* ensureBoardPart(run, stockBoard);
+    if (stockBoard !== "" && stockBoardPartId === null)
+      warn(run, "Specs whose stock board was not recognised", `${s.spec_ref}: ${stockBoard}`);
+    const mill = blankScores(run, s.spec_ref, s.scores_first_way);
+    const cross = blankScores(run, s.spec_ref, s.scores_second_way);
+    const blank = blankLayout({
+      width: sixteenths(s.blank_width),
+      length: sixteenths(s.blank_length),
+      trimDeckle: sixteenths(s.trim_deckle),
+      trimChop: sixteenths(s.trim_chop),
+      outDeckle: whole(s.number_out_deckle, 1),
+      outChop: whole(s.number_out_chop, 1),
+      blanksPerSheet: whole(s.blanks_per_sheet, 1),
+      millScores: mill,
+      crossScores: cross,
+      stockBoard: parseBoardPartNo(stockBoard),
+    });
+    checkScores(run, s.spec_ref, "width", mill, blank.blankWidth16ths);
+    checkScores(run, s.spec_ref, "length", cross, blank.blankLength16ths);
+    if (!blank.laidOut)
+      warn(
+        run,
+        "Specs whose blanks do not fit their stock board side by side (check the number out)",
+        s.spec_ref,
+      );
+    const holes = handHoles(s.hand_holes);
+    const cover = shroud(s.base_shroud);
+    if (holes === null || cover === null)
+      warn(run, "Unknown hand holes or shroud (set to none)", s.spec_ref);
     return {
       status: status ?? "pending",
       customer_ref: text(s.customer_ref),
@@ -208,6 +279,19 @@ const versionColumns = (run: Run, r: SpecRecord) =>
       closure: closure(s.closure) ?? "none",
       die_cut: s.die_cut === true,
       die_ref: text(s.die_ref),
+      glue_flap_16ths: sixteenths(s.glue_flap),
+      blank_width_16ths: blank.blankWidth16ths,
+      blank_length_16ths: blank.blankLength16ths,
+      mill_scores_16ths: mill,
+      cross_scores_16ths: cross,
+      number_out_deckle: blank.numberOutDeckle,
+      number_out_chop: blank.numberOutChop,
+      sheet_deckle_16ths: blank.sheetDeckle16ths,
+      sheet_chop_16ths: blank.sheetChop16ths,
+      trim_deckle_16ths: sixteenths(s.trim_deckle),
+      trim_chop_16ths: sixteenths(s.trim_chop),
+      stock_board_part_id: stockBoardPartId,
+      hand_holes: holes ?? "none",
       supplier_material_id: supplierMaterialId,
       printed: s.printed === true,
       print_method: printMethod(s.print_method),
@@ -217,6 +301,12 @@ const versionColumns = (run: Run, r: SpecRecord) =>
       pallet_qty: Math.max(0, Math.round(num(s.pallet_qty))),
       bundled: s.bundled === true,
       bundle_qty: Math.max(0, Math.round(num(s.bundle_qty))),
+      labels_per_pallet: whole(s.labels_per_pallet, 0),
+      straps: whole(s.straps, 0),
+      max_pallet_height_16ths: sixteenths(s.max_height_in),
+      overhang: s.overhang === true,
+      shrink_wrap: s.shrinkwrap === true,
+      shroud: cover ?? "none",
       bought_in: s.bought_in === true,
       price_unit_code: (yield* ensureCode(run, "unit", text(s.price_unit) || "EAC")) ?? "EAC",
       job_notes: text(notes?.job_notes),
@@ -513,13 +603,21 @@ export const ensureFinishedPart = (
             die_cut, die_ref, supplier_material_id, stock_board_part_id, blank_width_16ths,
             blank_length_16ths, printed, print_method, print_ref, colours, pallet_type_code,
             pallet_qty, bundled, bundle_qty, bought_in, bought_in_type, price_unit_code,
-            job_notes, special_requirements, external_notes, version_reason, created_by)
+            mill_scores_16ths, cross_scores_16ths, trim_deckle_16ths, trim_chop_16ths,
+            sheet_deckle_16ths, sheet_chop_16ths,
+            hand_holes, labels_per_pallet, straps, max_pallet_height_16ths, overhang,
+            shrink_wrap, shroud, job_notes,
+            special_requirements, external_notes, version_reason, created_by)
           SELECT spec_id, ${versionNo}, status, customer_ref, alt_ref, description,
             classification_code, style_id, length_16ths, width_16ths, depth_16ths, joint,
             closure, glue_flap_16ths, number_out_deckle, number_out_chop, die_cut, die_ref,
             supplier_material_id, stock_board_part_id, blank_width_16ths, blank_length_16ths,
             printed, print_method, print_ref, colours, pallet_type_code, pallet_qty, bundled,
-            bundle_qty, bought_in, bought_in_type, price_unit_code, job_notes,
+            bundle_qty, bought_in, bought_in_type, price_unit_code,
+            mill_scores_16ths, cross_scores_16ths, trim_deckle_16ths, trim_chop_16ths,
+            sheet_deckle_16ths, sheet_chop_16ths,
+            hand_holes, labels_per_pallet, straps, max_pallet_height_16ths, overhang,
+            shrink_wrap, shroud, job_notes,
             special_requirements, external_notes,
             'Imported from OrderlineBOX: an earlier version, details copied from version '
               || version_no,
