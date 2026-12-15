@@ -473,12 +473,12 @@ export class InvoiceStore extends Context.Service<
             ? []
             : [
                 // A despatch of several orders has no single order on its header: match
-                // its lines too.
-                sql`(i.sales_order_no = ${input.salesOrderNo}
-                     OR EXISTS (SELECT 1 FROM invoice_lines ol
-                                JOIN sales_order_lines sol ON sol.id = ol.sales_order_line_id
-                                WHERE ol.invoice_id = i.id
-                                  AND sol.order_no = ${input.salesOrderNo}))`,
+                // its lines too. A UNION, not an OR, so each arm can use its index.
+                sql`i.id IN (SELECT id FROM invoices WHERE sales_order_no = ${input.salesOrderNo}
+                             UNION
+                             SELECT ol.invoice_id FROM sales_order_lines sol
+                             JOIN invoice_lines ol ON ol.sales_order_line_id = sol.id
+                             WHERE sol.order_no = ${input.salesOrderNo})`,
               ]),
           ...(input.partId === undefined
             ? []

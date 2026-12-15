@@ -134,11 +134,19 @@ export class FloorRepo extends Context.Service<
       });
 
       const machine = Effect.fn("FloorRepo.machine")(function* (code: string) {
-        const found = yield* findMachine(code);
         const today = businessDate();
-        const [timer, planned] = yield* Effect.all(
+        // One round of queries: the timed job is found by the running timer's operation
+        // (a machine runs at most one timer), not by waiting for the timer first.
+        const [found, timer, timed, planned] = yield* Effect.all(
           [
+            findMachine(code),
             runningOn(code),
+            jobs(
+              sql.and([
+                sql`o.id = (SELECT job_operation_id FROM production_timers
+                            WHERE machine_code = ${code} AND stopped_at IS NULL)`,
+              ]),
+            ),
             jobs(
               sql.and([
                 sql`o.machine_code = ${code}`,
@@ -151,14 +159,12 @@ export class FloorRepo extends Context.Service<
           ],
           { concurrency: "unbounded" },
         );
-        const timed =
-          timer === null ? [] : yield* jobs(sql.and([sql`o.id = ${timer.operationId}`]));
         return new FloorMachine({
           machineCode: found.code,
           machineDescription: found.description,
           today,
           timer,
-          timedJob: timed[0] ?? null,
+          timedJob: timer === null ? null : (timed[0] ?? null),
           jobs: planned,
         });
       });
