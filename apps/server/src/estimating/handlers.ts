@@ -53,6 +53,7 @@ export const EstimatingHandlers = EstimatingRpcs.toLayer(
       listSupplierMaterials: (query) =>
         seenAll(redactSupplierMaterial)(repo.listSupplierMaterials(query)),
       upsertSupplierMaterial: (input) => supplierMaterial(repo.upsertSupplierMaterial(input)),
+      deleteSupplierMaterial: ({ id }) => repo.deleteSupplierMaterial(id),
       listMachines: (query) => seenAll(redactMachine)(repo.listMachines(query)),
       getMachine: ({ code }) => machine(repo.getMachine(code)),
       createMachine: (input) => machine(repo.createMachine(input)),

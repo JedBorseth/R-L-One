@@ -1,5 +1,5 @@
 import { useAtomSet, useAtomValue } from "@effect/atom-react";
-import type { Material } from "@rl-one/domain";
+import { type BoardType, boardTypeLabels, type Material } from "@rl-one/domain";
 import * as Exit from "effect/Exit";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Schema from "effect/Schema";
@@ -30,6 +30,7 @@ const MaterialForm = Schema.Struct({
     Schema.isMaxLength(20, { message: "Grades are at most 20 characters" }),
   ),
   fluteCode: Schema.String,
+  boardType: Schema.String,
   description: Schema.String,
   lbsPerMsf: Schema.UndefinedOr(
     Schema.Number.check(Schema.isGreaterThanOrEqualTo(0, { message: "Weight can't be negative" })),
@@ -75,6 +76,7 @@ function MaterialFormBody({
     defaultValues: {
       grade: material?.grade ?? "",
       fluteCode: material?.fluteCode ?? NONE,
+      boardType: (material?.boardType ?? "single") as string,
       description: material?.description ?? "",
       lbsPerMsf: material?.lbsPerMsf as number | undefined,
       active: material?.active ?? true,
@@ -86,6 +88,7 @@ function MaterialFormBody({
       const fields = {
         grade,
         fluteCode: value.fluteCode === NONE ? null : value.fluteCode,
+        boardType: value.boardType as BoardType,
         description: value.description.trim(),
         lbsPerMsf: value.lbsPerMsf ?? 0,
         active: value.active,
@@ -142,16 +145,22 @@ function MaterialFormBody({
         <form.AppField name="description">
           {(f) => <f.TextField label="Description" autoComplete="off" />}
         </form.AppField>
-        <form.AppField name="lbsPerMsf">
-          {(f) => (
-            <f.NumberField
-              label="Weight (lbs per 1000 ft²)"
-              min={0}
-              step="any"
-              className="sm:max-w-[50%]"
-            />
-          )}
-        </form.AppField>
+        <div className="grid gap-4 sm:grid-cols-2">
+          <form.AppField name="boardType">
+            {(f) => (
+              <f.SelectField
+                label="Board type"
+                options={Object.entries(boardTypeLabels).map(([value, label]) => ({
+                  value,
+                  label,
+                }))}
+              />
+            )}
+          </form.AppField>
+          <form.AppField name="lbsPerMsf">
+            {(f) => <f.NumberField label="Weight (lbs per 1000 ft²)" min={0} step="any" />}
+          </form.AppField>
+        </div>
         {material && (
           <form.AppField name="active">
             {(f) => (

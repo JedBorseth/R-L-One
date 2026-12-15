@@ -1,4 +1,4 @@
-import { CurrentUser, type SpecDetail, SpecRpcs, SpecSizeMatch } from "@rl-one/domain";
+import { CurrentUser, Forbidden, type SpecDetail, SpecRpcs, SpecSizeMatch } from "@rl-one/domain";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import { RouteOps } from "../estimating/RouteOps.ts";
@@ -72,7 +72,18 @@ export const SpecHandlers = SpecRpcs.toLayer(
         visible(specs.setMinOrderValues(ref, minimums)),
       setSpecRoute: ({ route, ...ref }) => visible(specs.setRoute(ref, route)),
       setSpecCharges: ({ charges, ...ref }) => visible(specs.setCharges(ref, charges)),
-      setSpecStatus: (input) => visible(specs.setStatus(input)),
+      /**
+       * Approving a spec's prices needs `quotes.approve`, as approving a quote does
+       * (OrderlineBOX limits it to the users of Spec Pricing Access, PCKs026).
+       */
+      setSpecStatus: (input) =>
+        Effect.gen(function* () {
+          const user = yield* CurrentUser;
+          if (input.status === "approved" && !user.can("quotes.approve")) {
+            return yield* new Forbidden({ permission: "quotes.approve" });
+          }
+          return yield* visible(specs.setStatus(input));
+        }),
       setSpecPotentialValue: ({ specNo, potentialValue }) =>
         visible(specs.setPotentialValue(specNo, potentialValue)),
       moveSpec: (input) => visible(specs.move(input)),
@@ -88,6 +99,7 @@ export const SpecHandlers = SpecRpcs.toLayer(
           return rows.map((row) => redactSample(user, row));
         }),
       createSpecSample: (input) => specs.createSample(input),
+      updateSpecSample: (input) => specs.updateSample(input),
       replySpecSample: (input) => specs.replySample(input),
       listCustomerPrices: (query) => prices.list(query),
       setCustomerPriceBands: (input) => prices.setBands(input),

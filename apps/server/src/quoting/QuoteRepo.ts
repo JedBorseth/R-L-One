@@ -63,6 +63,16 @@ export const isApprover = (rules: ApprovalRules, email: string | null | undefine
   !!email && rules.approvers.includes(email.trim().toLowerCase());
 
 /**
+ * Whether the signed-in user acts as an approver: named in the quoting settings and holding
+ * `quotes.approve` (docs/orderline-departures.md, "Fixed roles, not security groups"). A named
+ * approver whose roles lack the permission is treated as anyone else.
+ */
+export const actsAsApprover = (
+  rules: ApprovalRules,
+  user: { readonly email: string; readonly can: (permission: "quotes.approve") => boolean },
+) => isApprover(rules, user.email) && user.can("quotes.approve");
+
+/**
  * Whether a quote is subject to approval at all: approval is required for every quote, at
  * least one approver is named, its author is not an approver, and its largest break total
  * is not under the auto-approve limit.
@@ -726,7 +736,7 @@ export class QuoteRepo extends Context.Service<
                 dueOn: followUp.dueOn,
               }
             : null,
-          canApprove: summary.needsApproval && isApprover(rules, user.email),
+          canApprove: summary.needsApproval && actsAsApprover(rules, user),
           updatedBy: row!.updatedBy,
         }).pipe(Effect.orDie);
       });
@@ -790,7 +800,7 @@ export class QuoteRepo extends Context.Service<
                  ) x), '[]'::json) AS rows
         `.pipe(Effect.orDie);
         const rules = approvalRules(yield* settingsFrom(found!.settingsValue));
-        if (filter.awaitingMyApproval && !isApprover(rules, user.email)) return [];
+        if (filter.awaitingMyApproval && !actsAsApprover(rules, user)) return [];
         const rows = yield* decodeJsonListRows(found!.rows);
         const out: Array<QuoteSummary> = [];
         for (const row of rows) {
@@ -1158,10 +1168,14 @@ export class QuoteRepo extends Context.Service<
       });
 
       /** Refuses a change by anyone but an approver while the quote waits for approval. */
-      const refuseWhileSubmitted = (locked: LockedQuote, email: string, doing: string) =>
+      const refuseWhileSubmitted = (
+        locked: LockedQuote,
+        user: Parameters<typeof actsAsApprover>[1],
+        doing: string,
+      ) =>
         locked.row.approvalStatus === "submitted" &&
         locked.needsApproval &&
-        !isApprover(locked.rules, email)
+        !actsAsApprover(locked.rules, user)
           ? Effect.fail(
               new InvalidState({
                 entity: "Quote",
@@ -1242,7 +1256,7 @@ export class QuoteRepo extends Context.Service<
               yield* touch(row.id, notes);
               return;
             }
-            yield* refuseWhileSubmitted(locked, user.email, "change");
+            yield* refuseWhileSubmitted(locked, user, "change");
 
             const customerCode =
               input.customerCode === undefined ? row.customerCode : input.customerCode;
@@ -1306,7 +1320,7 @@ export class QuoteRepo extends Context.Service<
             if (
               row.approvalStatus === "approved" &&
               changed &&
-              !isApprover(locked.rules, user.email) &&
+              !actsAsApprover(locked.rules, user) &&
               !isApprover(locked.rules, row.createdByEmail)
             ) {
               patch.approval_status = "none";
@@ -1374,7 +1388,7 @@ export class QuoteRepo extends Context.Service<
                 message: "Only a draft that was never sent or converted can be deleted",
               });
             }
-            yield* refuseWhileSubmitted(locked, user.email, "delete");
+            yield* refuseWhileSubmitted(locked, user, "delete");
             yield* sql`DELETE FROM quotes WHERE id = ${row.id}`.pipe(Effect.orDie);
           }),
         );
@@ -1417,7 +1431,7 @@ export class QuoteRepo extends Context.Service<
                 Effect.catchTag("UnknownReference", (e) => Effect.die(e)),
               );
             } else {
-              yield* refuseWhileSubmitted(locked, user.email, "send");
+              yield* refuseWhileSubmitted(locked, user, "send");
               yield* touch(row.id);
               yield* event(row.id, "sent", said ? `Sent again. ${said}` : "Sent again");
               yield* raiseFollowUp(row);
@@ -1553,7 +1567,7 @@ export class QuoteRepo extends Context.Service<
                     : `A ${row.status} quote cannot become ${to}`,
               });
             }
-            yield* refuseWhileSubmitted(locked, user.email, "change");
+            yield* refuseWhileSubmitted(locked, user, "change");
             if (to === "sent" || to === "won") {
               if (row.customerCode === null) {
                 return yield* new InvalidState({
@@ -1697,7 +1711,7 @@ export class QuoteRepo extends Context.Service<
             if (row.approvalStatus !== "submitted") {
               return yield* refuse("Only a quote waiting for approval can be withdrawn");
             }
-            if (row.createdBy !== user.id && !isApprover(locked.rules, user.email)) {
+            if (row.createdBy !== user.id && !actsAsApprover(locked.rules, user)) {
               return yield* refuse("Only its author or an approver can withdraw the quote");
             }
             yield* touch(row.id, { approval_status: "none" });
@@ -1720,7 +1734,7 @@ export class QuoteRepo extends Context.Service<
             const key = quoteKey(row);
             const refuse = (message: string) =>
               Effect.fail(new InvalidState({ entity: "Quote", key, message }));
-            if (!isApprover(locked.rules, user.email)) {
+            if (!actsAsApprover(locked.rules, user)) {
               return yield* refuse("Only an approver can decide a quote's approval");
             }
             if (!locked.needsApproval) {

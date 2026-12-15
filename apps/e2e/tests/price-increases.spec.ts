@@ -52,11 +52,14 @@ async function newBook(request: APIRequestContext) {
   return { code, name };
 }
 
-/** A customer with one approved spec: 500+ at $2.00, 2,000+ at $1.50. */
-async function newCustomerWithSpec(request: APIRequestContext) {
+/** A customer (or prospect) with one approved spec: 500+ at $2.00, 2,000+ at $1.50. */
+async function newCustomerWithSpec(
+  request: APIRequestContext,
+  accountType: "customer" | "prospect" = "customer",
+) {
   const code = testCode();
   const name = `ZZ Increase ${code}`;
-  await rpc(request, "createCustomer", { code, name });
+  await rpc(request, "createCustomer", { code, name, accountType });
   const spec = await rpc<{ specNo: string }>(request, "createSpec", {
     customerCode: code,
     description: `ZZ item ${code}`,
@@ -339,4 +342,130 @@ test("an item's breaks carry a minimum order value", async ({ page, request }) =
     (e: unknown) => String(e),
   );
   expect(refused).toContain("BelowMinimumOrderValue");
+});
+
+test("a supplier increase raises only the grades picked, rounded up to the dollar", async ({
+  page,
+  request,
+}) => {
+  test.slow();
+  const code = testCode();
+  const name = `ZZ Board ${code}`;
+  await rpc(request, "upsertPriceBook", {
+    code,
+    name,
+    currency: "CAD",
+    effectiveDate: "2026-01-01",
+    body: {
+      tiers: [{ key: "t1", label: "All orders", minMsf: 0 }],
+      grades: [
+        {
+          id: "g1",
+          key: "ECT32",
+          label: "ZZ 32 ECT",
+          wall: "SW",
+          flutes: null,
+          liner: "kraft",
+          prices: [100.2],
+        },
+        {
+          id: "g2",
+          key: "ECT44",
+          label: "ZZ 44 ECT",
+          wall: "SW",
+          flutes: null,
+          liner: "kraft",
+          prices: [120],
+        },
+      ],
+      adders: [{ id: "a1", label: "ZZ coating", on: "extra", perMSF: 10 }],
+      surcharges: [],
+      sizeAdders: [],
+      setup: [],
+    },
+  });
+  booksToRetire.push(code);
+  await openIncreases(page);
+
+  await page.getByRole("button", { name: "Supplier increase" }).click();
+  const dialog = page.getByRole("dialog", { name: "New supplier increase" });
+  await dialog.getByLabel("Price book").selectOption(code);
+  await dialog.getByRole("textbox", { name: "Increase", exact: true }).fill("5");
+  await dialog.getByLabel("Rounding").selectOption("up");
+  await dialog.getByRole("checkbox", { name: "ZZ 32 ECT" }).check();
+  await expect(dialog.getByText("1 of 2")).toBeVisible();
+  await expect(dialog.getByRole("checkbox", { name: "Also raise set-up charges" })).toBeDisabled();
+  await dialog.getByRole("button", { name: "Create draft" }).click();
+  await expect(page).toHaveURL(/\/price-increases\/\d+$/);
+  const url = page.url();
+  increasesToUndo.push(Number(url.split("/").pop()));
+
+  // The page names the grade and the rounding, and previews the new price: 100.20 × 1.05
+  // = 105.21, up to 106.
+  await expect(page.getByText("Up to the next dollar")).toBeVisible();
+  const grades = page
+    .locator("section")
+    .filter({ has: page.getByRole("heading", { name: "Grade prices" }) });
+  const gradeRow = grades.getByRole("row").filter({ hasText: "ZZ 32 ECT" });
+  await expect(gradeRow).toContainText("100.20 → 106.00");
+  await expect(grades.getByRole("row").filter({ hasText: "ZZ 44 ECT" })).toHaveCount(0);
+
+  await page.getByRole("button", { name: "Apply increase" }).click();
+  const apply = page.getByRole("dialog", { name: `Apply "${name} 5%"?` });
+  await expect(apply).toContainText("The prices of 1 grade");
+  await expect(apply).toContainText("rounded up to the next dollar");
+  await apply.getByRole("button", { name: "Apply increase" }).click();
+  await expect(apply).toBeHidden();
+
+  // Only the picked grade moved; the other grade and the adder kept their prices.
+  await expectBookPrices(page, code, "106", "10");
+  await page.getByRole("tab", { name: "Base prices" }).click();
+  await expect(page.getByRole("textbox", { name: "ZZ 44 ECT All orders" })).toHaveValue("120");
+});
+
+test("a customer increase can include prospects and be limited to live items", async ({
+  page,
+  request,
+}) => {
+  test.slow();
+  const prospect = await newCustomerWithSpec(request, "prospect");
+  const name = `ZZ limits ${prospect.code}`;
+  const increase = await rpc<{ id: number }>(request, "savePriceIncrease", {
+    kind: "customer",
+    name,
+    effectiveDate: "2099-01-01",
+    defaultPct: 10,
+    customers: [],
+  });
+  increasesToUndo.push(increase.id);
+  await page.goto(`/price-increases/${increase.id}`);
+  await expect(page.getByRole("heading", { name, level: 1 })).toBeVisible({ timeout: 30_000 });
+
+  // Prospects are left out of the picker until the increase includes them.
+  await page.getByRole("button", { name: "Add customer" }).click();
+  await page.getByPlaceholder("Search customer name or code…").fill(prospect.code);
+  await expect(page.getByText("No customers match.")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await page.getByRole("checkbox", { name: "Include prospects" }).check();
+  await page.getByRole("button", { name: "Add customer" }).click();
+  await page.getByPlaceholder("Search customer name or code…").fill(prospect.code);
+  await page.getByRole("option", { name: new RegExp(prospect.code) }).click();
+  await page.keyboard.press("Escape");
+  const row = page.getByRole("row").filter({ hasText: prospect.code });
+  await expect(row).toContainText("Prospect");
+
+  // Live items only: the prospect's approved item is not raised.
+  await page.getByLabel("Item status").selectOption("live");
+  await expect(page.getByText("Limited to: live only")).toBeVisible();
+  await page.getByRole("button", { name: "Save draft" }).click();
+  await expect(page.getByText("Draft saved")).toBeVisible();
+  const impact = page
+    .locator("section")
+    .filter({ has: page.getByRole("heading", { name: "Impact by customer" }) });
+  const impactRow = impact.getByRole("row").filter({ hasText: prospect.code });
+  await expect(impactRow.getByRole("cell").last()).toHaveText("0");
+
+  await page.getByLabel("Item status").selectOption("current");
+  await page.getByRole("button", { name: "Save draft" }).click();
+  await expect(impactRow.getByRole("cell").last()).toHaveText("1");
 });

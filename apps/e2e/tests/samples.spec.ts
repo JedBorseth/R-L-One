@@ -121,3 +121,46 @@ test("requests a sample on the item page and records a rejection", async ({ page
   await expect(row).toContainText("Rejected");
   await expect(row).toContainText("ZZ Buyer: Flaps too short");
 });
+
+test("changes a pending sample request and shows the item's reference and size", async ({
+  page,
+  request,
+}) => {
+  const { code, specNo } = await newSpec(request);
+  await rpc(request, "createSpecSample", { specNo, quantity: 2, requestedBy: "ZZ Rep" });
+  const due = businessDaysFromToday(9);
+
+  await page.goto(`/samples?customer=${code}`);
+  const row = page.getByRole("row").filter({ hasText: code });
+  await expect(row).toContainText(`REF-${code}`);
+  await expect(row).toContainText("18 5/16");
+
+  await row.getByRole("button", { name: /Change sample/ }).click();
+  const dialog = page.getByRole("dialog", { name: "Change sample request" });
+  await expect(dialog.getByRole("spinbutton", { name: "Quantity" })).toHaveValue("2");
+  await dialog.getByRole("spinbutton", { name: "Quantity" }).fill("6");
+  await dialog.getByLabel("Due").fill(due);
+  await dialog.getByRole("textbox", { name: "Notes" }).fill("ZZ six printed");
+  await dialog.getByRole("button", { name: "Save changes" }).click();
+  await expect(dialog).toBeHidden();
+  await expect(row.getByRole("cell").filter({ hasText: /^6$/ })).toHaveCount(1);
+
+  // On the item page the panel shows the changed notes.
+  await page.goto(`/specs/${specNo}`);
+  const panel = page.locator("section").filter({
+    has: page.getByRole("heading", { name: "Samples", exact: true }),
+  });
+  await expect(panel.getByRole("row").filter({ hasText: "ZZ Rep" })).toContainText(
+    "ZZ six printed",
+  );
+
+  // Once the customer has answered, the request can no longer be changed.
+  const panelRow = panel.getByRole("row").filter({ hasText: "ZZ Rep" });
+  await panelRow.getByRole("button", { name: /Record reply/ }).click();
+  const reply = page.getByRole("dialog", { name: "Record reply" });
+  await reply.getByRole("radio", { name: "Approved" }).click();
+  await reply.getByRole("button", { name: "Save reply" }).click();
+  await expect(reply).toBeHidden();
+  await expect(panelRow).toContainText("Approved");
+  await expect(panelRow.getByRole("button", { name: /Change sample/ })).toHaveCount(0);
+});

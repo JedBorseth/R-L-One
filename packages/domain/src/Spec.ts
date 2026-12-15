@@ -1,7 +1,7 @@
 import * as Rpc from "effect/rpc/Rpc";
 import * as RpcGroup from "effect/rpc/RpcGroup";
 import * as Schema from "effect/Schema";
-import { Authentication } from "./Auth.ts";
+import { Authentication, Forbidden } from "./Auth.ts";
 import {
   AccountCode,
   Code,
@@ -302,6 +302,11 @@ export class SpecSummary extends Schema.Class<SpecSummary>("SpecSummary")({
   depth16ths: Sixteenths,
   /** Board grade, from the supplier material or the stock board. */
   grade: Schema.NullOr(Schema.String),
+  /** The flat blank, sixteenths; 0 when not worked out yet (shown on the approval queue). */
+  blankWidth16ths: Sixteenths,
+  blankLength16ths: Sixteenths,
+  /** Finished stock on hand: open pallets of every version's part. */
+  stock: Schema.Number,
   archived: Schema.Boolean,
   /** Estimated value of the spec's business a year, CAD. */
   potentialValue: Schema.NullOr(NonNegative),
@@ -390,6 +395,14 @@ export class SpecSample extends Schema.Class<SpecSample>("SpecSample")({
   sampleNo: PositiveInt,
   versionNo: PositiveInt,
   customerCode: AccountCode,
+  /** The sample's spec version, as OrderlineBOX's Samples List shows it. */
+  customerRef: Schema.String,
+  styleNo: Schema.NullOr(Schema.String),
+  /** Board grade, from the supplier material or the stock board. */
+  grade: Schema.NullOr(Schema.String),
+  length16ths: Sixteenths,
+  width16ths: Sixteenths,
+  depth16ths: Sixteenths,
   requestedBy: Schema.String,
   requestedOn: IsoDate,
   dueOn: Schema.NullOr(IsoDate),
@@ -466,6 +479,8 @@ export class SpecRpcs extends RpcGroup.make(
       search: Schema.optionalKey(Schema.String),
       /** List archived specs instead of current ones. */
       archived: Schema.optionalKey(Schema.Boolean),
+      /** Only specs with finished stock on hand (OrderlineBOX "Specs With Stock"). */
+      stockedOnly: Schema.optionalKey(Schema.Boolean),
       ...Paging,
     },
     success: Schema.Array(SpecSummary),
@@ -588,7 +603,8 @@ export class SpecRpcs extends RpcGroup.make(
       lostReasonCode: Schema.optionalKey(Code),
     },
     success: SpecDetail,
-    error: SpecWriteError,
+    /** `Forbidden` when approving without `quotes.approve` (OrderlineBOX's PCKs026). */
+    error: Schema.Union([NotFound, InvalidState, UnknownReference, ValidationFailed, Forbidden]),
   }),
   /**
    * Record where a die or print plate is kept, by its reference, in the tooling register;
@@ -657,6 +673,19 @@ export class SpecRpcs extends RpcGroup.make(
     },
     success: SpecSample,
     error: NotFound,
+  }),
+  /** Change a sample request still waiting for the customer's reply. */
+  Rpc.make("updateSpecSample", {
+    payload: {
+      id: RowId,
+      requestedBy: Schema.optionalKey(Schema.String),
+      /** Null clears the due date. */
+      dueOn: Schema.optionalKey(Schema.NullOr(IsoDate)),
+      quantity: Schema.optionalKey(NonNegativeInt),
+      notes: Schema.optionalKey(Schema.String),
+    },
+    success: SpecSample,
+    error: Schema.Union([NotFound, InvalidState]),
   }),
   Rpc.make("replySpecSample", {
     payload: {

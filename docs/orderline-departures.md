@@ -1384,7 +1384,10 @@ blanked on the server for users without permission to see them, which replaces S
 Access. So are customer contact details (addresses, phone numbers, emails, contact people,
 payment terms and credit standing) for the Shop floor role, which OrderlineBOX shows to
 anyone who can open the screen: the plant owner's rule is that operators see a customer's
-name, to label skids, and nothing else about it ([auth.md](auth.md)). Nobody signs in with a password: a new Microsoft 365 sign-in waits for an admin to
+name, to label skids, and nothing else about it ([auth.md](auth.md)). Approving prices
+(OrderlineBOX's Approve Prices, `PCKt015`, limited by Spec Pricing Access) needs
+`quotes.approve`: moving a spec to approved is refused without it (`setSpecStatus`), and a quote
+approver must both be named in the quoting settings and hold it. Nobody signs in with a password: a new Microsoft 365 sign-in waits for an admin to
 give a role. There are no screen passwords.
 
 Why: owner decision (2026-12-14). A few fixed roles are easier to reason about and test than

@@ -48,6 +48,7 @@ import {
   specQuery,
   specSamplesKey,
   specSearchQuery,
+  updateSpecSampleMutation,
 } from "@/rpc/specs";
 import { formatDimensions } from "./spec-format";
 
@@ -413,6 +414,156 @@ function SpecPicker({
         </Command>
       </PopoverContent>
     </Popover>
+  );
+}
+
+// ---------------------------------------------------------------------------------------
+// Change a pending request
+
+const SampleChangeForm = Schema.Struct({
+  quantity: SampleRequestForm.fields.quantity,
+  requestedBy: Schema.String,
+  dueOn: SampleRequestForm.fields.dueOn,
+  notes: Schema.String,
+});
+
+/** Change the quantity, who asked, the due date or the notes of a pending sample request. */
+export function EditSampleDialog({
+  sample,
+  onOpenChange,
+}: {
+  readonly sample: SpecSample | null;
+  readonly onOpenChange: (open: boolean) => void;
+}) {
+  return (
+    <Dialog open={sample !== null} onOpenChange={onOpenChange}>
+      <DialogContent className="sm:max-w-lg">
+        {sample && <EditSampleFields sample={sample} onDone={() => onOpenChange(false)} />}
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+function EditSampleFields({
+  sample,
+  onDone,
+}: {
+  readonly sample: SpecSample;
+  readonly onDone: () => void;
+}) {
+  const update = useAtomSet(updateSpecSampleMutation, { mode: "promiseExit" });
+  const [serverError, setServerError] = useState<string | null>(null);
+  const form = useAppForm({
+    defaultValues: {
+      quantity: sample.quantity as number | undefined,
+      requestedBy: sample.requestedBy,
+      dueOn: sample.dueOn ?? "",
+      notes: sample.notes,
+    },
+    validators: { onChange: Schema.toStandardSchemaV1(SampleChangeForm) },
+    onSubmit: async ({ value }) => {
+      setServerError(null);
+      if (value.dueOn && value.dueOn < sample.requestedOn) {
+        setServerError("The due date is before the date the sample was asked for.");
+        return;
+      }
+      const requestedBy = value.requestedBy.trim();
+      const exit = await update({
+        payload: {
+          id: sample.id,
+          quantity: value.quantity ?? 0,
+          dueOn: value.dueOn ? toIsoDate(value.dueOn) : null,
+          notes: value.notes.trim(),
+          // Blank for staff who can't see contacts: only send it when it was changed.
+          ...(requestedBy !== sample.requestedBy ? { requestedBy } : {}),
+        },
+        reactivityKeys: [specSamplesKey],
+      });
+      if (Exit.isSuccess(exit)) {
+        toast.success(`Sample ${exit.value.sampleNo} changed`, {
+          description: `Item ${itemNumber(exit.value.specNo, exit.value.versionNo)}`,
+        });
+        onDone();
+        return;
+      }
+      setServerError(describeExit(exit));
+    },
+  });
+
+  return (
+    <form
+      noValidate
+      onSubmit={(e) => {
+        e.preventDefault();
+        void form.handleSubmit();
+      }}
+      className="grid gap-5"
+    >
+      <DialogHeader>
+        <DialogTitle>Change sample request</DialogTitle>
+        <DialogDescription>
+          Sample {sample.sampleNo} of item {itemNumber(sample.specNo, sample.versionNo)}, requested{" "}
+          {date(sample.requestedOn)}.
+        </DialogDescription>
+      </DialogHeader>
+
+      <div className="grid gap-4 sm:grid-cols-2">
+        <form.AppField name="quantity">
+          {(f) => <f.NumberField label="Quantity" min={0} step={1} placeholder="0" />}
+        </form.AppField>
+        <form.AppField name="requestedBy">
+          {(f) => <f.StaffField label="Requested by" fill="name" placeholder="Who asked for it" />}
+        </form.AppField>
+        <form.AppField name="dueOn">{(f) => <f.TextField label="Due" type="date" />}</form.AppField>
+        <form.AppField name="notes">
+          {(f) => <f.TextareaField label="Notes" rows={2} className="sm:col-span-2" />}
+        </form.AppField>
+      </div>
+
+      <ServerError message={serverError} />
+
+      <DialogFooter>
+        <Button type="button" variant="ghost" onClick={onDone}>
+          Cancel
+        </Button>
+        <form.AppForm>
+          <form.SubmitButton>Save changes</form.SubmitButton>
+        </form.AppForm>
+      </DialogFooter>
+    </form>
+  );
+}
+
+/**
+ * What can be done with a pending sample in a samples table: change the request and record
+ * the reply, each only when the user may.
+ */
+export function PendingSampleActions({
+  sample,
+  onEdit,
+  onReply,
+}: {
+  readonly sample: SpecSample;
+  readonly onEdit: ((sample: SpecSample) => void) | undefined;
+  readonly onReply: ((sample: SpecSample) => void) | undefined;
+}) {
+  if (!onEdit && !onReply) return <>Awaiting reply</>;
+  return (
+    <div className="flex flex-wrap gap-1.5">
+      {onEdit && (
+        <Button
+          type="button"
+          variant="ghost"
+          size="sm"
+          className="h-7"
+          onClick={() => onEdit(sample)}
+          aria-label={`Change sample ${sample.sampleNo} of item ${sample.specNo}`}
+        >
+          Change
+        </Button>
+      )}
+      {onReply && <RecordReplyButton sample={sample} onClick={onReply} />}
+    </div>
   );
 }
 

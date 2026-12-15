@@ -16,6 +16,7 @@ import {
 } from "@/components/data-table/data-table";
 import { createDataTableColumns } from "@/components/data-table/features";
 import { type TableSearch, tableSearch } from "@/components/data-table/url-state";
+import { CheckboxFilter } from "@/components/filters";
 import { NewSpecButton } from "@/components/specs/new-spec-dialog";
 import {
   QtyBreaks,
@@ -45,7 +46,7 @@ import {
 import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useAccess } from "@/lib/access";
-import { formatDate, formatMoneyWhole } from "@/lib/format";
+import { formatDate, formatMoneyWhole, formatNumber } from "@/lib/format";
 import { itemNo } from "@/lib/search-params";
 import { SPEC_PAGE_LIMIT, specQuery, specsQuery } from "@/rpc/specs";
 
@@ -55,6 +56,8 @@ interface SpecsSearch extends TableSearch {
   readonly archived?: true;
   /** `awaiting`: only specs waiting for approval (pending or unapproved), the dashboard's queue. */
   readonly status?: "awaiting";
+  /** Only specs with finished stock on hand (OrderlineBOX "Specs With Stock"). */
+  readonly stocked?: true;
 }
 
 export const Route = createFileRoute("/_staff/specs/")({
@@ -65,6 +68,7 @@ export const Route = createFileRoute("/_staff/specs/")({
       ...(spec ? { spec } : {}),
       ...(search.archived === true || search.archived === "true" ? { archived: true } : {}),
       ...(search.status === "awaiting" ? { status: "awaiting" as const } : {}),
+      ...(search.stocked === true || search.stocked === "true" ? { stocked: true } : {}),
     };
   },
   component: SpecsPage,
@@ -177,6 +181,33 @@ const columns = columnHelper.columns([
     enableGlobalFilter: false,
     meta: { label: "Size" },
   }),
+  columnHelper.accessor((row) => row.blankLength16ths * 1e3 + row.blankWidth16ths, {
+    id: "blank",
+    header: ({ column }) => <DataTableColumnHeader column={column} title="Blank (L × W)" />,
+    cell: (info) => {
+      const r = info.row.original;
+      return r.blankLength16ths > 0 || r.blankWidth16ths > 0 ? (
+        <span className="tabular">
+          {formatDimensions(r.blankLength16ths, r.blankWidth16ths, 0)}
+        </span>
+      ) : (
+        <span className="text-muted-foreground/50">—</span>
+      );
+    },
+    enableGlobalFilter: false,
+    meta: { label: "Blank size" },
+  }),
+  columnHelper.accessor("stock", {
+    header: ({ column }) => <DataTableColumnHeader column={column} title="Stock" />,
+    cell: (info) =>
+      info.getValue() > 0 ? (
+        <span className="tabular">{formatNumber(info.getValue())}</span>
+      ) : (
+        <span className="text-muted-foreground/50">—</span>
+      ),
+    enableGlobalFilter: false,
+    meta: { label: "Stock", align: "right" },
+  }),
   columnHelper.accessor("status", {
     header: ({ column }) => <DataTableColumnHeader column={column} title="Status" />,
     cell: (info) => <SpecStatusBadge status={info.getValue()} />,
@@ -214,7 +245,8 @@ function SpecCatalogue() {
   const search = Route.useSearch();
   const navigate = useNavigate({ from: Route.fullPath });
   const archived = search.archived === true;
-  const result = useAtomValue(specsQuery(archived));
+  const stocked = search.stocked === true;
+  const result = useAtomValue(specsQuery(archived, stocked));
   const rows = AsyncResult.isSuccess(result) ? result.value : undefined;
   // The potential value a year is a selling value: blank from the server without `prices.view`.
   const showPrices = useAccess().can("prices.view");
@@ -224,7 +256,8 @@ function SpecCatalogue() {
     columns,
     getRowId: (r) => String(r.specNo),
     initialState: {
-      columnVisibility: { potentialValue: showPrices },
+      // The blank size is for the approval queue (OrderlineBOX Approve Prices, PCKt015).
+      columnVisibility: { potentialValue: showPrices, blank: search.status === "awaiting" },
       ...(search.status === "awaiting"
         ? { columnFilters: [{ id: "status", value: ["pending", "unapproved"] }] }
         : {}),
@@ -235,25 +268,38 @@ function SpecCatalogue() {
   return (
     <>
       <Panel contentClassName="space-y-4">
-        <Tabs
-          value={archived ? "archived" : "current"}
-          onValueChange={(v) =>
-            navigate({
-              search: ({ archived: _, page: _page, ...s }) =>
-                v === "archived" ? { ...s, archived: true as const } : s,
-              replace: true,
-            })
-          }
-        >
-          <TabsList className="h-8">
-            <TabsTrigger value="current" className="px-3 text-[13px]">
-              Current
-            </TabsTrigger>
-            <TabsTrigger value="archived" className="px-3 text-[13px]">
-              Archived
-            </TabsTrigger>
-          </TabsList>
-        </Tabs>
+        <div className="flex flex-wrap items-center gap-4">
+          <Tabs
+            value={archived ? "archived" : "current"}
+            onValueChange={(v) =>
+              navigate({
+                search: ({ archived: _, page: _page, ...s }) =>
+                  v === "archived" ? { ...s, archived: true as const } : s,
+                replace: true,
+              })
+            }
+          >
+            <TabsList className="h-8">
+              <TabsTrigger value="current" className="px-3 text-[13px]">
+                Current
+              </TabsTrigger>
+              <TabsTrigger value="archived" className="px-3 text-[13px]">
+                Archived
+              </TabsTrigger>
+            </TabsList>
+          </Tabs>
+          <CheckboxFilter
+            label="With stock only"
+            checked={stocked}
+            onChange={(checked) =>
+              navigate({
+                search: ({ stocked: _, page: _page, ...s }) =>
+                  checked ? { ...s, stocked: true as const } : s,
+                replace: true,
+              })
+            }
+          />
+        </div>
         <DataTableToolbar table={table} searchPlaceholder="Search items, customers, refs…" />
         {AsyncResult.builder(result)
           .onInitial(() => <DataTableSkeleton columns={7} />)

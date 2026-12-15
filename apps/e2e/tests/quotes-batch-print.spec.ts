@@ -1,0 +1,71 @@
+import { expect, test } from "@playwright/test";
+import { STAFF_STATE } from "./auth.ts";
+import { newCustomer, newQuote, rpc } from "./quotes-helpers.ts";
+
+/**
+ * Approved Quotations (Batch), OrderlineBOX PCKp031: one customer copy carrying several of a
+ * customer's quotes, built from a quote's copy with "Add more quotes", reordered, trimmed and
+ * marked sent together. Made-up ZZ customers and quotes only.
+ */
+
+test.use({ storageState: STAFF_STATE });
+
+test("prints several of a customer's quotes on one copy and marks them sent together", async ({
+  page,
+  request,
+}) => {
+  const customer = await newCustomer(request);
+  const first = await newQuote(request, {
+    quoteType: "partition",
+    customerCode: customer.code,
+    title: "ZZ batch one",
+  });
+  const second = await newQuote(request, {
+    quoteType: "partition",
+    customerCode: customer.code,
+    title: "ZZ batch two",
+  });
+
+  await page.goto(`/quotes/${first.quoteNo}/print`);
+  await page.getByRole("link", { name: "Add more quotes" }).click();
+  await expect(page).toHaveURL(new RegExp(`/quotes/print\\?nos=${first.quoteNo}$`));
+
+  // Add the customer's other open quote from the picker.
+  await page.getByRole("combobox", { name: "Add another quote" }).click();
+  await page.getByRole("option", { name: new RegExp(second.reference) }).click();
+  await expect(page).toHaveURL(new RegExp(`nos=${first.quoteNo}(%2C|,)${second.quoteNo}$`));
+  await expect(page.getByText("No other approved open quotes for this customer.")).toBeVisible();
+
+  const doc = page.getByRole("article", { name: "Customer quotation" });
+  await expect(doc).toContainText(first.reference);
+  await expect(doc).toContainText(second.reference);
+  await expect(doc).toContainText(customer.name);
+
+  // Reorder: the second quote moves first.
+  await page.getByRole("button", { name: `Move quote ${second.reference} earlier` }).click();
+  await expect(page).toHaveURL(new RegExp(`nos=${second.quoteNo}(%2C|,)${first.quoteNo}$`));
+  await expect(
+    page.getByRole("button", { name: `Move quote ${second.reference} earlier` }),
+  ).toBeDisabled();
+
+  // Both drafts are marked sent in one go.
+  await page.getByRole("button", { name: "Mark 2 sent" }).click();
+  await expect(page.getByText("2 quotes marked sent")).toBeVisible();
+  for (const q of [first, second]) {
+    const read = await rpc<{ status: string }>(request, "getQuote", { quoteNo: q.quoteNo });
+    expect(read.status).toBe("sent");
+  }
+
+  // Removing one leaves a single-quote copy, which cannot lose its last item.
+  await page.getByRole("button", { name: `Remove quote ${first.reference}` }).click();
+  await expect(page).toHaveURL(new RegExp(`nos=${second.quoteNo}$`));
+  await expect(doc).not.toContainText(first.reference);
+  await expect(
+    page.getByRole("button", { name: `Remove quote ${second.reference}` }),
+  ).toBeDisabled();
+});
+
+test("with no quotes picked it says how to start", async ({ page }) => {
+  await page.goto("/quotes/print");
+  await expect(page.getByText(/No quotes picked/)).toBeVisible();
+});

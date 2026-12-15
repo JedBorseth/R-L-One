@@ -147,3 +147,44 @@ test("adds and edits a grade price from the supplier record", async ({ page, req
   await expect(row).toContainText("12.50");
   await expect(row).toContainText("Inactive");
 });
+
+test("sets a grade's board type and a supplier's contract prices, then deletes the price", async ({
+  page,
+  request,
+}) => {
+  const { id, grade } = await newGrade(request);
+  const supplier = await newSupplier(request);
+  await rpc(request, "upsertSupplierMaterial", {
+    materialId: id,
+    supplierCode: supplier,
+    bands: [{ fromFt2: 0, toFt2: 9999999, pricePerMsf: 640 }],
+  });
+  await openMaterials(page, `?material=${id}`);
+
+  await page.getByLabel("Search").fill(grade);
+  const gradeRow = page.getByRole("row").filter({ hasText: grade }).first();
+  await expect(gradeRow).toContainText("Single wall");
+  await gradeRow.getByRole("button", { name: "Edit" }).click();
+  const edit = page.getByRole("dialog", { name: `Edit ${grade}` });
+  await edit.getByLabel("Board type").click();
+  await page.getByRole("option", { name: "Double wall" }).click();
+  await edit.getByRole("button", { name: "Save grade" }).click();
+  await expect(edit).toBeHidden();
+  await expect(gradeRow).toContainText("Double wall");
+
+  const priceRow = page.getByRole("row").filter({ hasText: supplier });
+  await priceRow.getByRole("button", { name: "Edit" }).click();
+  const price = page.getByRole("dialog", { name: `${grade} from ${supplier}` });
+  await price.getByLabel("Contract prices", { exact: true }).click();
+  await price.getByRole("button", { name: "Save prices" }).click();
+  await expect(price).toBeHidden();
+  await expect(priceRow).toContainText("Contract prices");
+
+  await priceRow.getByRole("button", { name: "Edit" }).click();
+  await price.getByRole("button", { name: "Delete" }).click();
+  const confirm = page.getByRole("alertdialog", { name: `Delete ${grade} from ${supplier}?` });
+  await confirm.getByRole("button", { name: "Delete price" }).click();
+  await expect(confirm).toBeHidden();
+  await expect(price).toBeHidden();
+  await expect(priceRow).toHaveCount(0);
+});

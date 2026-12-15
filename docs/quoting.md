@@ -147,6 +147,12 @@ base grade + liner + upgrades and the pricer composes the price. `supplier: "aut
 cheapest book that can make it, in CAD (USD books × `settings.fxUSDCAD`). Every change to a book
 keeps the previous version in `board_price_book_history`.
 
+A grade row can carry the supplier's sheet limits (`PriceGrade.limits`, OrderlineBOX's Adjust
+Material Prices `PCKm011`): minimum deckle and chop, maximum number of scores and minimum gap
+between scores, in inches, edited on the book's **Sheet limits** tab. The pricer warns when a
+quote's sheet is under the grade's minimum deckle (sheet width) or chop (sheet length); it never
+refuses. The score limits are kept for reference: the board spec carries no scores to check.
+
 ### Rates and settings
 
 `quoting_settings` (one JSON row) holds what every type shares: benefits on wages, FX, US$
@@ -193,7 +199,10 @@ customer, or converted. The author submits it (with a note); an approver approve
 with comments, or rejects it. While submitted, only an approver can edit it. Editing an approved
 quote's inputs or prices as a non-approver puts it back to `none` (event
 `edited_after_approval`). Approvers see each break's margin and a warning under
-`minMarginPct`. With no approvers named, nothing needs approval.
+`minMarginPct`. With no approvers named, nothing needs approval. An approver is someone named
+in the settings **who also holds `quotes.approve`** (docs/auth.md): a named user whose roles
+lack it can neither decide, edit or withdraw a submitted quote nor see the "awaiting my
+approval" queue. (An author named as an approver still needs no approval for their own quotes.)
 
 **Sending and requoting** (rl-erp round 26). Staff email the quote from their own mailbox
 (printed to PDF, or "Copy quote text" in the send dialog) and record the send: Mark sent asks
@@ -457,6 +466,15 @@ prices). This is OrderlineBOX's "Selling Prices - Global Change" done rl-erp's w
 each customer, with their prices before and after, prints from the increase, and order lines can
 be rolled back to the old price as an exception (docs/orderline-departures.md, "Price increases
 can be undone, and take effect on their date").
+
+The limits OrderlineBOX's global changes offer are kept. A supplier increase (`PCKs005`) can
+raise only some of its book's grades (`gradeIds`; adders, size adders and set-ups then stay) and
+round the new grade prices to whole currency units, nearest, up or down (`rounding`); the impact
+lists each grade's prices before and after. A customer increase (`PCKm004`) can be limited to
+one style, corrugated or non-corrugated products (the style's flag), live or pending specs
+(`specStatus`), specs with stock on hand, and specs raised before a date; a customer price list
+follows its part's spec, and with any limit a list for a part with no spec is left alone.
+Prospects can be covered only when the increase includes them (`includeProspects`).
 
 ## Working on quoting
 

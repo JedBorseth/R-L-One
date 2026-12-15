@@ -36,6 +36,16 @@ export const ToolingNumber = Schema.String.pipe(Schema.check(Schema.isPattern(/^
 
 const Colours = Schema.Array(Schema.NonEmptyString).pipe(Schema.check(Schema.isMaxLength(6)));
 
+/** A spec whose current version names a tool, with what OrderlineBOX's lists show of it. */
+export class ToolingSpecUse extends Schema.Class<ToolingSpecUse>("ToolingSpecUse")({
+  specNo: ItemNo,
+  customerCode: Schema.String,
+  customerName: Schema.String,
+  styleNo: Schema.NullOr(Schema.String),
+  /** Board grade, from the supplier material or the stock board. */
+  grade: Schema.NullOr(Schema.String),
+}) {}
+
 export class Tooling extends Schema.Class<Tooling>("Tooling")({
   id: RowId,
   kind: ToolingKind,
@@ -59,6 +69,14 @@ export class Tooling extends Schema.Class<Tooling>("Tooling")({
   retiredOn: Schema.NullOr(IsoDate),
   /** Specs whose current version names this tool (`dieRef` or `printRef`), newest first. */
   specNos: Schema.Array(ItemNo),
+  /** The same specs with their customer, style and board grade. */
+  specs: Schema.Array(ToolingSpecUse),
+  /**
+   * When a job last ran with this tool: the latest production booking on a job (not
+   * cancelled) whose spec version names it, else the latest such job's completion date.
+   * Null when no job has used it.
+   */
+  lastUsedOn: Schema.NullOr(IsoDate),
 }) {}
 
 const ToolingPatchFields = {

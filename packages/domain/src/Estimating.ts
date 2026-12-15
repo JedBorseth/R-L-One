@@ -6,6 +6,7 @@ import {
   AccountCode,
   AlreadyExists,
   Code,
+  InvalidState,
   IsoDate,
   NonNegative,
   NotFound,
@@ -14,7 +15,7 @@ import {
   UnknownReference,
   ValidationFailed,
 } from "./Common.ts";
-import { machineCapabilities } from "./literals.ts";
+import { boardTypes, machineCapabilities } from "./literals.ts";
 
 /**
  * Estimating master data: flutes, styles with their standard route, board grades and their
@@ -125,11 +126,24 @@ export type UpdateStyleInput = typeof UpdateStyleInput.Type;
 // ---------------------------------------------------------------------------------------
 // Board materials
 
+/** A board grade's wall: single, double or triple wall, or other. */
+export const BoardType = Schema.Literals(boardTypes);
+export type BoardType = typeof BoardType.Type;
+
+/** How staff call each board type. */
+export const boardTypeLabels: Record<BoardType, string> = {
+  single: "Single wall",
+  double: "Double wall",
+  triple: "Triple wall",
+  other: "Other",
+};
+
 /** A board grade, e.g. "ECT 32 B". */
 export class Material extends Schema.Class<Material>("Material")({
   id: RowId,
   grade: Schema.String,
   fluteCode: Schema.NullOr(FluteCode),
+  boardType: BoardType,
   description: Schema.String,
   lbsPerMsf: NonNegative,
   active: Schema.Boolean,
@@ -137,6 +151,8 @@ export class Material extends Schema.Class<Material>("Material")({
 
 const MaterialPatchFields = {
   fluteCode: Schema.optionalKey(Schema.NullOr(FluteCode)),
+  /** Defaults to single wall on create. */
+  boardType: Schema.optionalKey(BoardType),
   description: Schema.optionalKey(Schema.String),
   lbsPerMsf: Schema.optionalKey(NonNegative),
   active: Schema.optionalKey(Schema.Boolean),
@@ -179,6 +195,8 @@ export class SupplierMaterial extends Schema.Class<SupplierMaterial>("SupplierMa
   supplierRef: Schema.String,
   currencyCode: Code,
   transportCost: Schema.NullOr(NonNegative),
+  /** The prices are agreed on a contract with the supplier, not its list (Contract Prices). */
+  contractPrices: Schema.Boolean,
   active: Schema.Boolean,
   bands: Schema.Array(SupplierMaterialPriceBand),
 }) {}
@@ -190,6 +208,7 @@ export const UpsertSupplierMaterialInput = Schema.Struct({
   /** Defaults to CAD on create. */
   currencyCode: Schema.optionalKey(Code),
   transportCost: Schema.optionalKey(NonNegative),
+  contractPrices: Schema.optionalKey(Schema.Boolean),
   active: Schema.optionalKey(Schema.Boolean),
   /** Replaces every band when given: ascending, not overlapping, at most 10. */
   bands: Schema.optionalKey(
@@ -409,6 +428,15 @@ export class EstimatingRpcs extends RpcGroup.make(
     payload: UpsertSupplierMaterialInput,
     success: SupplierMaterial,
     error: Schema.Union([NotFound, UnknownReference, ValidationFailed]),
+  }),
+  /**
+   * Delete a supplier's price for a grade with its price bands. Refused (InvalidState) while a
+   * spec version uses it: make it inactive instead.
+   */
+  Rpc.make("deleteSupplierMaterial", {
+    payload: { id: RowId },
+    success: Schema.Void,
+    error: Schema.Union([NotFound, InvalidState]),
   }),
 
   Rpc.make("listMachines", {

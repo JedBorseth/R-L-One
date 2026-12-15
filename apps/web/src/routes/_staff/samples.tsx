@@ -9,10 +9,12 @@ import { CustomerLink, SpecLink } from "@/components/links";
 import { Page, Section } from "@/components/page";
 import { QueryView } from "@/components/query-view";
 import {
+  EditSampleDialog,
   NewSampleDialog,
-  RecordReplyButton,
+  PendingSampleActions,
   SampleReplyDialog,
 } from "@/components/specs/sample-dialogs";
+import { formatDimensions } from "@/components/specs/spec-format";
 import { StatusBadge } from "@/components/status-badge";
 import { Button } from "@/components/ui/button";
 import { useAccess } from "@/lib/access";
@@ -32,13 +34,22 @@ export const Route = createFileRoute("/_staff/samples")({
   component: SamplesPage,
 });
 
-/** `onReply` is omitted for users who can't record replies. */
+/** `onEdit` and `onReply` are omitted for users who can't change requests or record replies. */
 const sampleColumns = (
+  onEdit: ((sample: SpecSample) => void) | undefined,
   onReply: ((sample: SpecSample) => void) | undefined,
 ): ReadonlyArray<Column<SpecSample>> => [
   { header: "Item", cell: (s) => <SpecLink specNo={s.specNo} versionNo={s.versionNo} /> },
   { header: "Sample", cell: (s) => s.sampleNo, numeric: true },
   { header: "Customer", cell: (s) => <CustomerLink code={s.customerCode} /> },
+  { header: "Ref", cell: (s) => text(s.customerRef) },
+  { header: "Style", cell: (s) => text(s.styleNo) },
+  { header: "Grade", cell: (s) => text(s.grade) },
+  {
+    header: "Size",
+    cell: (s) => formatDimensions(s.length16ths, s.width16ths, s.depth16ths),
+    className: "whitespace-nowrap",
+  },
   { header: "Requested", cell: (s) => `${date(s.requestedOn)} · ${text(s.requestedBy)}` },
   { header: "Due", cell: (s) => date(s.dueOn) },
   { header: "Qty", cell: (s) => qty(s.quantity), numeric: true },
@@ -47,11 +58,7 @@ const sampleColumns = (
     header: "Reply",
     cell: (s) =>
       s.status === "pending" ? (
-        onReply ? (
-          <RecordReplyButton sample={s} onClick={onReply} />
-        ) : (
-          "Awaiting reply"
-        )
+        <PendingSampleActions sample={s} onEdit={onEdit} onReply={onReply} />
       ) : s.repliedOn ? (
         `${date(s.repliedOn)} · ${text(s.repliedBy)}: ${text(s.replyNotes)}`
       ) : (
@@ -69,8 +76,12 @@ function SamplesPage() {
 
   const [creating, setCreating] = useState(false);
   const [replying, setReplying] = useState<SpecSample | null>(null);
+  const [editing, setEditing] = useState<SpecSample | null>(null);
   const { canCall } = useAccess();
-  const columns = sampleColumns(canCall("replySpecSample") ? setReplying : undefined);
+  const columns = sampleColumns(
+    canCall("updateSpecSample") ? setEditing : undefined,
+    canCall("replySpecSample") ? setReplying : undefined,
+  );
 
   const atom = specSamplesQuery({
     ...(search.status ? { status: search.status } : {}),
@@ -93,6 +104,7 @@ function SamplesPage() {
     >
       <NewSampleDialog open={creating} onOpenChange={setCreating} />
       <SampleReplyDialog sample={replying} onOpenChange={(open) => !open && setReplying(null)} />
+      <EditSampleDialog sample={editing} onOpenChange={(open) => !open && setEditing(null)} />
       <Section title="Sample requests">
         <div className="space-y-4">
           <FilterBar>

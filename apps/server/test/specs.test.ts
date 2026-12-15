@@ -406,6 +406,51 @@ layer(testLayer(SpecHandlers))("item RPCs", (it) => {
     }),
   );
 
+  it.effect("lists stock and the blank size, and filters to specs with stock", () =>
+    Effect.gen(function* () {
+      const rpc = yield* client;
+      const customerCode = yield* fixtures.customer();
+      const stocked = yield* fixtures.spec(customerCode, { status: "unapproved" });
+      const bare = yield* fixtures.spec(customerCode, { status: "unapproved" });
+      const partId = yield* fixtures.finishedPart(stocked.specVersionId, customerCode);
+      yield* stockOf(partId, 300);
+      yield* stockOf(partId, 200);
+      yield* stockOf(partId, 0);
+
+      const all = yield* rpc.listSpecs({ customerCode });
+      const row = all.find((s) => s.specNo === stocked.specNo)!;
+      expect(row).toMatchObject({ stock: 500, blankWidth16ths: 293, blankLength16ths: 736 });
+      expect(all.find((s) => s.specNo === bare.specNo)!.stock).toBe(0);
+
+      const withStock = yield* rpc.listSpecs({ customerCode, stockedOnly: true });
+      expect(withStock.map((s) => s.specNo)).toEqual([stocked.specNo]);
+    }),
+  );
+
+  it.effect("approves prices only for users who may approve (quotes.approve)", () =>
+    Effect.gen(function* () {
+      const rpc = yield* client;
+      const customerCode = yield* fixtures.customer();
+      const spec = yield* fixtures.spec(customerCode, { status: "unapproved" });
+      const specNo = spec.specNo;
+
+      // Sales may set a spec's status but not approve its prices.
+      const refused = yield* rpc
+        .setSpecStatus({ specNo, status: "approved" })
+        .pipe(asRoles(["sales"]), Effect.flip);
+      expect(refused).toMatchObject({ _tag: "Forbidden", permission: "quotes.approve" });
+      const moved = yield* rpc
+        .setSpecStatus({ specNo, status: "pending" })
+        .pipe(asRoles(["sales"]));
+      expect(moved.status).toBe("pending");
+
+      const approved = yield* rpc
+        .setSpecStatus({ specNo, status: "approved" })
+        .pipe(asRoles(["estimating"]));
+      expect(approved.status).toBe("approved");
+    }),
+  );
+
   it.effect("keeps a potential value on the item, across versions", () =>
     Effect.gen(function* () {
       const rpc = yield* client;
@@ -845,8 +890,38 @@ layer(testLayer(SpecHandlers))("item RPCs", (it) => {
         dueOn: "2090-01-15",
         repliedOn: null,
       });
+      // The spec's reference and size as the version had them.
+      expect(first).toMatchObject({
+        customerRef: "",
+        styleNo: null,
+        grade: null,
+        length16ths: 192,
+        width16ths: 160,
+        depth16ths: 128,
+      });
       const second = yield* rpc.createSpecSample({ specNo: spec.specNo });
       expect(second.sampleNo).toBe(2);
+
+      // A pending request can be changed; what is not given stays.
+      const changed = yield* rpc.updateSpecSample({
+        id: first.id,
+        dueOn: "2090-01-18" as IsoDate,
+        quantity: 7,
+        notes: "Two printed",
+      });
+      expect(changed).toMatchObject({
+        dueOn: "2090-01-18",
+        quantity: 7,
+        notes: "Two printed",
+        requestedBy: "Sales",
+        status: "pending",
+      });
+      const undated = yield* rpc.updateSpecSample({ id: first.id, dueOn: null });
+      expect(undated).toMatchObject({ dueOn: null, quantity: 7 });
+      const missing = yield* rpc
+        .updateSpecSample({ id: 2_000_000_000, quantity: 1 })
+        .pipe(Effect.flip);
+      expect(missing._tag).toBe("NotFound");
 
       const replied = yield* rpc.replySpecSample({
         id: first.id,
@@ -859,6 +934,9 @@ layer(testLayer(SpecHandlers))("item RPCs", (it) => {
         .replySpecSample({ id: first.id, status: "rejected" })
         .pipe(Effect.flip);
       expect(again._tag).toBe("InvalidState");
+      // Once answered, the request is fixed.
+      const late = yield* rpc.updateSpecSample({ id: first.id, quantity: 9 }).pipe(Effect.flip);
+      expect(late._tag).toBe("InvalidState");
 
       const pending = yield* rpc.listSpecSamples({ specNo: spec.specNo, status: "pending" });
       expect(pending.map((s) => s.id)).toEqual([second.id]);

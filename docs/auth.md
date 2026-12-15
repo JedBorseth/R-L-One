@@ -93,7 +93,7 @@ permissions they grant are fixed in `packages/domain/src/Permissions.ts`:
 | Admin | everything, including users and roles |
 | Manager | everything except managing users |
 | Sales / CSR | edit customers, CRM, specs, quotes and orders; view the rest; see selling prices |
-| Estimating | edit specs, quotes and samples, customer prices and price increases; approve quotes; see prices and costs |
+| Estimating | edit specs, quotes and samples, customer prices and price increases; approve quotes and spec prices; see prices and costs |
 | Production / Planning | edit works orders, planning and stock; book production |
 | Shop floor | view jobs, specs, orders, stock and despatch; book production; no prices, costs or customer contact details |
 | Purchasing / Stores | edit suppliers, purchase orders, goods in and stock (with adjustments); despatch; see costs |

@@ -3,6 +3,7 @@ import type { IsoDate } from "@rl-one/domain";
 import { EstimatingRpcs } from "@rl-one/domain";
 import * as Effect from "effect/Effect";
 import { RpcTest } from "effect/rpc";
+import * as SqlClient from "effect/sql/SqlClient";
 import { EstimatingHandlers } from "../src/estimating/handlers.ts";
 import { asRoles, fixtures, testLayer, zz } from "./support.ts";
 
@@ -146,6 +147,69 @@ layer(testLayer(EstimatingHandlers))("estimating RPCs", (it) => {
 
       const listed = yield* rpc.listSupplierMaterials({ supplierCode });
       expect(listed.map((m) => m.id)).toEqual([priced.id]);
+    }),
+  );
+
+  it.effect("keeps a grade's board type and a supplier's contract prices (PCKm001)", () =>
+    Effect.gen(function* () {
+      const rpc = yield* client;
+      const single = yield* rpc.createMaterial({ grade: zz("G") });
+      expect(single.boardType).toBe("single");
+      const material = yield* rpc.createMaterial({ grade: zz("G"), boardType: "double" });
+      expect(material.boardType).toBe("double");
+      const triple = yield* rpc.updateMaterial({ id: material.id, boardType: "triple" });
+      expect(triple.boardType).toBe("triple");
+
+      const supplierCode = yield* fixtures.supplier();
+      const priced = yield* rpc.upsertSupplierMaterial({ materialId: material.id, supplierCode });
+      expect(priced.contractPrices).toBe(false);
+      const contract = yield* rpc.upsertSupplierMaterial({
+        materialId: material.id,
+        supplierCode,
+        contractPrices: true,
+      });
+      expect(contract).toMatchObject({ id: priced.id, contractPrices: true });
+    }),
+  );
+
+  it.effect("deletes a supplier's price for a grade unless an item uses it", () =>
+    Effect.gen(function* () {
+      const rpc = yield* client;
+      const sql = yield* SqlClient.SqlClient;
+      const material = yield* rpc.createMaterial({ grade: zz("G") });
+      const supplierCode = yield* fixtures.supplier();
+      const otherSupplier = yield* fixtures.supplier();
+      const unused = yield* rpc.upsertSupplierMaterial({
+        materialId: material.id,
+        supplierCode,
+        bands: [{ fromFt2: 0, toFt2: 999, pricePerMsf: 400 }],
+      });
+      const used = yield* rpc.upsertSupplierMaterial({
+        materialId: material.id,
+        supplierCode: otherSupplier,
+      });
+      const customerCode = yield* fixtures.customer();
+      const { specVersionId } = yield* fixtures.spec(customerCode);
+      yield* sql`
+        UPDATE spec_versions SET supplier_material_id = ${used.id} WHERE id = ${specVersionId}
+      `.pipe(Effect.orDie);
+
+      const refused = yield* rpc.deleteSupplierMaterial({ id: used.id }).pipe(Effect.flip);
+      expect(refused).toMatchObject({
+        _tag: "InvalidState",
+        message: expect.stringContaining("make it inactive instead"),
+      });
+
+      yield* rpc.deleteSupplierMaterial({ id: unused.id });
+      const left = yield* rpc.listSupplierMaterials({ materialId: material.id });
+      expect(left.map((m) => m.id)).toEqual([used.id]);
+      const bands = yield* sql<{ n: number }>`
+        SELECT count(*)::int AS n FROM supplier_material_price_bands
+        WHERE supplier_material_id = ${unused.id}
+      `.pipe(Effect.orDie);
+      expect(bands[0]!.n).toBe(0);
+      const gone = yield* rpc.deleteSupplierMaterial({ id: unused.id }).pipe(Effect.flip);
+      expect(gone._tag).toBe("NotFound");
     }),
   );
 

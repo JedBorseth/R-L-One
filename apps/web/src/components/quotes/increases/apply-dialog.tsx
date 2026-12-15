@@ -24,7 +24,14 @@ import {
   priceIncreasesKey,
   undoPriceIncreaseMutation,
 } from "@/rpc/price-increases";
-import { applyLabel, differs, longDate, pctText } from "./increase-meta";
+import {
+  applyLabel,
+  differs,
+  limitsText,
+  longDate,
+  pctText,
+  roundingOptions,
+} from "./increase-meta";
 
 export type IncreaseAction = "apply" | "undo" | "delete";
 
@@ -171,10 +178,17 @@ function SupplierApplyText({ increase }: { readonly increase: PriceIncrease }) {
       />
     );
   }
+  const rounding = roundingOptions.find((o) => o.value === increase.rounding);
+  const graded = increase.gradeIds.length;
   return (
     <List
       items={[
-        `Every grade price, $/MSF adder and small-sheet adder in ${name} goes up ${pct}.`,
+        graded > 0
+          ? `The prices of ${formatInteger(graded)} ${graded === 1 ? "grade" : "grades"} in ${name} go up ${pct}. Adders, small-sheet adders and the other grades stay as they are.`
+          : `Every grade price, $/MSF adder and small-sheet adder in ${name} goes up ${pct}.`,
+        ...(increase.rounding === "none"
+          ? []
+          : [`The new grade prices are rounded ${rounding?.label.toLowerCase() ?? ""}.`]),
         increase.includeSetup
           ? `Set-up charges go up ${pct} too.`
           : "Set-up charges stay as they are.",
@@ -197,7 +211,7 @@ function CustomerApplyText({ increase }: { readonly increase: PriceIncrease }) {
     <List
       items={[
         `Raises the selling prices of ${formatInteger(covered.length)} ${covered.length === 1 ? "customer" : "customers"}: ${pctText(increase.defaultPct)} by default, ${formatInteger(exceptions.length)} at a different %.`,
-        `Sets the new quantity-break prices of the latest version of each of their live or approved items${specs === null ? "" : ` (${formatInteger(specs)} items)`}, and their customer price bands. Prices are rounded to 3 decimals under $10, else to the cent; markups follow the cost on file.`,
+        `Sets the new quantity-break prices of the latest version of each of their ${limitsText(increase) ? `items that are ${limitsText(increase)}${increase.specStatus === "current" ? " (live or approved)" : ""}` : "live or approved items"}${specs === null ? "" : ` (${formatInteger(specs)} items)`}, and ${limitsText(increase) ? "the price bands of those items" : "their customer price bands"}. Prices are rounded to 3 decimals under $10, else to the cent; markups follow the cost on file.`,
         `Takes effect ${longDate(increase.effectiveDate)}: orders dated before then are priced at the old prices, orders dated on or after it at the new ones.`,
         "Orders already entered, quotes and invoices are not changed. A line can be rolled back to its old price afterwards as an exception.",
         "Every changed price is kept, so you can undo it as long as none of those prices has changed since.",

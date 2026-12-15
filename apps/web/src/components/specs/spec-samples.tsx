@@ -9,10 +9,16 @@ import { Button } from "@/components/ui/button";
 import { useAccess } from "@/lib/access";
 import { date, qty, text } from "@/lib/format";
 import { specSamplesQuery } from "@/rpc/specs";
-import { NewSampleDialog, RecordReplyButton, SampleReplyDialog } from "./sample-dialogs";
+import {
+  EditSampleDialog,
+  NewSampleDialog,
+  PendingSampleActions,
+  SampleReplyDialog,
+} from "./sample-dialogs";
 
-/** `onReply` is omitted for users who can't record replies. */
+/** `onEdit` and `onReply` are omitted for users who can't change requests or record replies. */
 const sampleColumns = (
+  onEdit: ((sample: SpecSample) => void) | undefined,
   onReply: ((sample: SpecSample) => void) | undefined,
 ): ReadonlyArray<Column<SpecSample>> => [
   { header: "Sample", cell: (s) => s.sampleNo, numeric: true },
@@ -30,11 +36,7 @@ const sampleColumns = (
     header: "Reply",
     cell: (s) =>
       s.status === "pending" ? (
-        onReply ? (
-          <RecordReplyButton sample={s} onClick={onReply} />
-        ) : (
-          "Awaiting reply"
-        )
+        <PendingSampleActions sample={s} onEdit={onEdit} onReply={onReply} />
       ) : s.repliedOn ? (
         `${[date(s.repliedOn), s.repliedBy].filter(Boolean).join(" · ")}: ${text(s.replyNotes)}`
       ) : (
@@ -57,8 +59,10 @@ export function SpecSamples({
 }) {
   const [creating, setCreating] = useState(false);
   const [replying, setReplying] = useState<SpecSample | null>(null);
+  const [editing, setEditing] = useState<SpecSample | null>(null);
   const { canCall } = useAccess();
   const canReply = canCall("replySpecSample");
+  const canEdit = canCall("updateSpecSample");
   const atom = specSamplesQuery({ specNo });
   return (
     <Panel
@@ -79,11 +83,15 @@ export function SpecSamples({
         spec={{ specNo, versionNo, versions }}
       />
       <SampleReplyDialog sample={replying} onOpenChange={(open) => !open && setReplying(null)} />
+      <EditSampleDialog sample={editing} onOpenChange={(open) => !open && setEditing(null)} />
       <QueryView atom={atom}>
         {(rows) => (
           <DataTable
             rows={rows}
-            columns={sampleColumns(canReply ? setReplying : undefined)}
+            columns={sampleColumns(
+              canEdit ? setEditing : undefined,
+              canReply ? setReplying : undefined,
+            )}
             rowKey={(s) => s.id}
             empty="No samples."
           />

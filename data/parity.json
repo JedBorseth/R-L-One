@@ -54,7 +54,8 @@
         "createMaterial",
         "updateMaterial",
         "listSupplierMaterials",
-        "upsertSupplierMaterial"
+        "upsertSupplierMaterial",
+        "deleteSupplierMaterial"
       ],
       "screens": [
         "apps/web/src/routes/_staff/setup/materials.tsx",
@@ -64,9 +65,7 @@
         "apps/e2e/tests/materials.spec.ts"
       ],
       "gaps": [
-        "Board materials have no board type (single/double/triple wall) and no Contract Prices flag.",
-        "Replacing a supplier material's price bands keeps no history of old and new prices (left for later).",
-        "A supplier's price for a grade cannot be deleted, only made inactive."
+        "Replacing a supplier material's price bands keeps no history of old and new prices (left for later)."
       ]
     },
     "PCKm011": {
@@ -83,9 +82,6 @@
       ],
       "e2e": [
         "apps/e2e/tests/board-prices.spec.ts"
-      ],
-      "gaps": [
-        "Price books hold no minimum deckle or chop, maximum number of scores or minimum gap between scores per grade."
       ],
       "notes": "Moved to phase-1 on the owner's request (2026-12-12): build the quoting of the owner's earlier app rl-erp into RL One (docs/quoting.md). Board prices are kept as supplier price books (docs/orderline-departures.md)."
     },
@@ -734,9 +730,6 @@
         "apps/web/src/routes/_staff/specs/index.tsx",
         "apps/web/src/routes/_staff/specs/$specNo.tsx"
       ],
-      "gaps": [
-        "Specs cannot be filtered to stocked only, and the catalogue rows carry no stock quantity."
-      ],
       "e2e": [
         "apps/e2e/tests/specs.spec.ts"
       ]
@@ -749,6 +742,9 @@
       ],
       "screens": [
         "apps/web/src/routes/_staff/specs/by-size.tsx"
+      ],
+      "e2e": [
+        "apps/e2e/tests/specs-by-size.spec.ts"
       ]
     },
     "PCKe021": {
@@ -766,10 +762,6 @@
       ],
       "e2e": [
         "apps/e2e/tests/tooling.spec.ts"
-      ],
-      "gaps": [
-        "The list does not show when each die or plate was last used on a job, as the OrderlineBOX list does.",
-        "The list does not show the customer, style and board grade of the specs that use each tool, as the OrderlineBOX list does; it links the spec numbers instead."
       ],
       "notes": "Moved to phase-1 on the owner's word (go-live questionnaire Q8, 2026-12-14): track each die and plate by number, location and condition. Ownership, linking tooling to specs, charging for it and tooling purchase orders were not asked for (docs/orderline-departures.md, \"Dies and plates are a register of their own\")."
     },
@@ -789,10 +781,6 @@
       "e2e": [
         "apps/e2e/tests/tooling.spec.ts"
       ],
-      "gaps": [
-        "The list does not show when each die or plate was last used on a job, as the OrderlineBOX list does.",
-        "The list does not show the customer, style and board grade of the specs that use each tool, as the OrderlineBOX list does; it links the spec numbers instead."
-      ],
       "notes": "Moved to phase-1 on the owner's word (go-live questionnaire Q8, 2026-12-14): track each die and plate by number, location and condition. Ownership, linking tooling to specs, charging for it and tooling purchase orders were not asked for (docs/orderline-departures.md, \"Dies and plates are a register of their own\")."
     },
     "PCKe023": {
@@ -801,14 +789,11 @@
       "rpcs": [
         "listSpecSamples",
         "createSpecSample",
-        "replySpecSample"
+        "replySpecSample",
+        "updateSpecSample"
       ],
       "screens": [
         "apps/web/src/routes/_staff/samples.tsx"
-      ],
-      "gaps": [
-        "A sample request cannot be changed after it is created (due date, quantity, notes): there are only create and reply RPCs.",
-        "The samples list does not show each spec's customer reference, style, grade and size, as the OrderlineBOX list does."
       ],
       "notes": "Staff request a sample and record the customer's reply from the samples list and from the Samples panel on a spec's page (the spec's samples sub-screen, PCKt001x).",
       "e2e": [
@@ -1209,11 +1194,8 @@
         "apps/web/src/routes/_staff/specs/$specNo.tsx"
       ],
       "e2e": [
-        "apps/e2e/tests/spec-editor.spec.ts"
-      ],
-      "gaps": [
-        "Anyone signed in can approve prices; approval is not limited to permitted users (PCKs026) (left for later).",
-        "Approval queue rows (SpecSummary) have no blank size, which PCKt015 shows."
+        "apps/e2e/tests/spec-editor.spec.ts",
+        "apps/e2e/tests/specs.spec.ts"
       ]
     },
     "PCKt024": {
@@ -2008,8 +1990,7 @@
         "apps/e2e/tests/quote-to-invoice.spec.ts"
       ],
       "gaps": [
-        "A quotation is printed from the browser and emailed from the sender's own mailbox: RL One logs each send (recipients, note, prices as sent) but sends no email itself and stores no PDF (PCKz002).",
-        "Quote approvers are set by staff email in quoting settings; approval is not tied to permitted users (PCKs026)."
+        "A quotation is printed from the browser and emailed from the sender's own mailbox: RL One logs each send (recipients, note, prices as sent) but sends no email itself and stores no PDF (PCKz002)."
       ],
       "notes": "Moved to phase-1 on the owner's request (2026-12-12): build the quoting of the owner's earlier app rl-erp into RL One (docs/quoting.md). A quote takes the number its item will have (docs/orderline-departures.md, \"Item numbers\"). Ported through rl-erp CONTRACT-10 round 24, except rl-erp's chipboard roll purchase orders by the ton (docs/quoting.md, Rounds ported); round 26's requotes (with the customer's price increase) and quote history are ported too."
     },
@@ -2027,7 +2008,10 @@
       "gaps": [
         "Batch-printed quotations cannot be emailed from RL One."
       ],
-      "notes": "Moved to phase-1 on the owner's request (2026-12-12): build the quoting of the owner's earlier app rl-erp into RL One (docs/quoting.md)."
+      "notes": "Moved to phase-1 on the owner's request (2026-12-12): build the quoting of the owner's earlier app rl-erp into RL One (docs/quoting.md).",
+      "e2e": [
+        "apps/e2e/tests/quotes-batch-print.spec.ts"
+      ]
     },
     "PCKp033": {
       "area": "sales",
@@ -2748,9 +2732,6 @@
       "e2e": [
         "apps/e2e/tests/price-increases.spec.ts"
       ],
-      "gaps": [
-        "A supplier increase has no rounding choice or material range; it raises a whole price book by one percentage."
-      ],
       "notes": "Moved to phase-1 on the owner's request (2026-12-12): build the quoting of the owner's earlier app rl-erp into RL One (docs/quoting.md). Specs are deliberately not recosted when board prices change: the won price plus customer increases is enough (go-live questionnaire Q1, 2026-12-14)."
     },
     "PCKs021": {
@@ -2797,10 +2778,6 @@
       ],
       "e2e": [
         "apps/e2e/tests/price-increases.spec.ts"
-      ],
-      "gaps": [
-        "A customer increase cannot be limited by style, product type, stocked or pending specs, or specs raised before a date; customers are picked by hand.",
-        "Prospects cannot be included."
       ],
       "notes": "Moved to phase-1 on the owner's request (2026-12-12): build the quoting of the owner's earlier app rl-erp into RL One (docs/quoting.md). A customer increase is drafted, approved and takes effect on its effective date: orders dated before it keep the old prices; a printable letter per customer lists their prices before and after; open order lines can be rolled back to the old price as an exception, recorded on the line (go-live questionnaire Q7, 2026-12-14). An increase changes the prices of approved and live spec versions in place and raises no new version, on the owner's word (go-live questionnaire Q1 and Q5, 2026-12-14; docs/orderline-departures.md)."
     },
