@@ -110,7 +110,7 @@ export function ToolingPage({
         </div>
       ),
     },
-    { header: "Specs", cell: (t) => <SpecList specNos={t.specNos} /> },
+    { header: "Items", cell: (t) => <SpecList specNos={t.specNos} /> },
   ];
   const actionColumn: Column<Tooling> = {
     header: "",
@@ -137,8 +137,8 @@ export function ToolingPage({
         title={isDie ? "Dies" : "Printing plates"}
         description={
           isDie
-            ? "Every cutting die: where it is kept, its condition and the specs that use it."
-            : "Every printing plate set: where it is kept, its condition and the specs that use it."
+            ? "Every cutting die: where it is kept, its condition and the items that use it."
+            : "Every printing plate set: where it is kept, its condition and the items that use it."
         }
         actions={
           canEdit && (

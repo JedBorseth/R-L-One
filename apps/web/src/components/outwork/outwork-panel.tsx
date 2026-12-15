@@ -4,6 +4,7 @@ import { Link } from "@tanstack/react-router";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { useState } from "react";
 import { Code, Panel, StatusBadge, type Tone } from "@/components/app/page";
+import { OrderRef } from "@/components/links";
 import { DueDate } from "@/components/purchasing/po-meta";
 import { Button } from "@/components/ui/button";
 import {
@@ -107,9 +108,13 @@ export function OutworkPanel({
                           <Code>{item.woNo}</Code>
                         </Link>
                       ) : (
-                        <Code>
-                          {item.orderNo}/{item.lineNo}
-                        </Code>
+                        item.orderNo !== null && (
+                          <OrderRef
+                            customerPo={item.customerPo}
+                            orderNo={item.orderNo}
+                            lineNo={item.lineNo}
+                          />
+                        )
                       )}
                       <span className="text-muted-foreground text-xs">
                         {item.customerName ?? "Stock job"}

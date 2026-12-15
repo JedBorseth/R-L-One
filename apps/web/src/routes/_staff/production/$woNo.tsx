@@ -31,8 +31,9 @@ import {
 } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { toast } from "sonner";
-import { Code, EmptyMessage, Page, PageHeader, Panel, StatusBadge } from "@/components/app/page";
+import { EmptyMessage, Page, PageHeader, Panel, StatusBadge } from "@/components/app/page";
 import { AssembleKitsDialog, KitProgressPanel } from "@/components/kits/kit-progress";
+import { OrderRef } from "@/components/links";
 import { OutworkPanel } from "@/components/outwork/outwork-panel";
 import { RaiseOutworkDialog } from "@/components/outwork/raise-outwork-dialog";
 import { JobBoardBadge } from "@/components/production/board-status";
@@ -370,8 +371,11 @@ function JobDetail({ job }: { readonly job: WorksOrder }) {
         >
           <TruckIcon className="size-4 shrink-0" />
           <span className="flex-1">
-            Order line {job.orderNo}/{job.lineNo} has shipped in full, but the job is still open.
-            Complete it so it leaves Production and Planning.
+            {job.orderNo !== null && (
+              <OrderRef customerPo={job.customerPo} orderNo={job.orderNo} lineNo={job.lineNo} />
+            )}{" "}
+            has shipped in full, but the job is still open. Complete it so it leaves Production and
+            Planning.
           </span>
           {canComplete && (
             <Button size="sm" variant="outline" onClick={() => setCompleteOpen(true)}>
@@ -681,20 +685,15 @@ function JobFacts({ job }: { readonly job: WorksOrder }) {
         <DueLabel dueOn={job.dueOn} status={job.status} className="mt-0.5 block" />
       </Fact>
       <Fact label="Order">
-        {job.orderNo !== null && !canCall("getSalesOrder") ? (
-          <Code className="text-base">
-            {job.orderNo}/{job.lineNo}
-          </Code>
-        ) : job.orderNo !== null ? (
-          <Link
-            to="/orders/$orderNo"
-            params={{ orderNo: String(job.orderNo) }}
-            className="hover:text-brand underline-offset-4 transition-colors hover:underline"
-          >
-            <Code className="text-base">
-              {job.orderNo}/{job.lineNo}
-            </Code>
-          </Link>
+        {job.orderNo !== null ? (
+          <span className="text-base">
+            <OrderRef
+              customerPo={job.customerPo}
+              orderNo={job.orderNo}
+              lineNo={job.lineNo}
+              link={canCall("getSalesOrder")}
+            />
+          </span>
         ) : (
           <span className="text-muted-foreground text-sm">Stock job</span>
         )}

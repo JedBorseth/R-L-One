@@ -131,7 +131,7 @@ test("edits and cancels board PO lines, then cancels the whole PO", async ({ pag
   await expect(page.getByRole("button", { name: "Mark as sent" })).toBeHidden();
 });
 
-test("tops up a job that is short of board, and lists a job whose spec has none", async ({
+test("tops up a job that is short of board, and lists a job whose item has none", async ({
   page,
   request,
 }) => {
@@ -145,11 +145,11 @@ test("tops up a job that is short of board, and lists a job whose spec has none"
   });
 
   await page.goto("/board-to-order");
-  const missing = page.getByRole("list", { name: "Jobs with no board on the spec" });
+  const missing = page.getByRole("list", { name: "Jobs with no board on the item" });
   await expect(
     missing.getByRole("listitem").filter({ hasText: `Job ${noBoard.woNo}` }),
   ).toBeVisible({ timeout: 30_000 });
-  await expect(missing).toContainText(`Spec ${noBoard.specNo}`);
+  await expect(missing).toContainText(`Item ${noBoard.specNo}`);
 
   const card = page
     .getByRole("list", { name: "Board to order" })

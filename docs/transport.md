@@ -30,9 +30,9 @@ Our truck is the default because most deliveries go on it: the owner put it at a
 truck, 30% carrier and 10% customer pickup.
 
 A new despatch copies the customer's terms. The despatch dialog shows them and can change
-them for that despatch, and **Change delivery** on the despatch note changes them later
+them for that despatch, and **Change delivery** on the BOL changes them later
 (`setDespatchDelivery`, `despatch.edit`). The customer's own terms don't change. The haulier
-field is the carrier's name. The despatch note prints the method, the carrier, the freight
+field is the carrier's name. The BOL prints the method, the carrier, the freight
 terms, the window when it is not "any time", and the call-ahead note. The despatch list
 filters by method (`listDespatches` `deliveryMethod`), which trips use.
 
@@ -141,9 +141,9 @@ phone (375 px wide) first.
   damaged or refused (anything but all good needs a note), a finger signature, a photo if
   they want one, and the phone's location if it gives one. The phone draws these onto one
   JPEG receipt.
-- **Proof of delivery.** The receipt becomes the despatch note's proof of delivery
+- **Proof of delivery.** The receipt becomes the BOL's proof of delivery
   (`delivery-<despatch>.jpg`), unless someone has already uploaded a signed scan by hand,
-  which is kept. The despatch note shows who received it, the outcome and the note. The trip
+  which is kept. The BOL shows who received it, the outcome and the note. The trip
   goes out with its first delivery, and is done when every stop has one; a trip with
   deliveries can't go back to planned.
 - **No signal.** A delivery made offline, or whose send gets no answer within 20 seconds, is

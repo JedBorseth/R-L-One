@@ -1458,6 +1458,7 @@
       ],
       "e2e": [
         "apps/e2e/tests/orders.spec.ts",
+        "apps/e2e/tests/customer-po.spec.ts",
         "apps/e2e/tests/order-acknowledgement.spec.ts",
         "apps/e2e/tests/price-increases.spec.ts",
         "apps/e2e/tests/call-offs.spec.ts",
@@ -2948,6 +2949,7 @@
       "plan": "phase-1",
       "rpcs": [
         "listStaffMembers",
+        "listStaffDirectory",
         "setStaffRoles",
         "setStaffDisabled",
         "listAccessAudit"

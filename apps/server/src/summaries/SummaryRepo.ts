@@ -166,7 +166,9 @@ export class SummaryRepo extends Context.Service<
             WHERE j.due_on < ${asOf}::date
           ),
           open_lines AS (
-            SELECT l.order_no, l.line_no, so.customer_code, c.name AS customer_name,
+            SELECT l.order_no, l.line_no,
+                   coalesce(nullif(l.customer_po, ''), so.customer_po, '') AS customer_po,
+                   so.customer_code, c.name AS customer_name,
                    p.part_no, d.due_on, d.late_qty,
                    ${sql.literal(VALUE_TO_SHIP("d.late_qty"))} AS late_value,
                    ${sql.literal(OUTSTANDING_VALUE())} AS outstanding_value
@@ -203,7 +205,7 @@ export class SummaryRepo extends Context.Service<
             (SELECT coalesce(sum(late_value), 0)::float8 FROM open_lines
              WHERE due_on < ${asOf}::date) AS "lateLineValue",
             (SELECT coalesce(json_agg(x), '[]'::json) FROM (
-               SELECT order_no AS "orderNo", line_no AS "lineNo",
+               SELECT order_no AS "orderNo", line_no AS "lineNo", customer_po AS "customerPo",
                       customer_code AS "customerCode", customer_name AS "customerName",
                       part_no AS "partNo", due_on::text AS "dueOn",
                       late_qty::float8 AS "outstandingQty",
@@ -262,7 +264,7 @@ export class SummaryRepo extends Context.Service<
         const asOf = input.asOf;
         const rows = yield* sql`
           WITH orders AS (
-            SELECT so.order_no, so.customer_code, c.name AS customer_name, so.order_date,
+            SELECT so.order_no, so.customer_po, so.customer_code, c.name AS customer_name, so.order_date,
                    so.status,
                    coalesce(sum(${lineValue}) FILTER (WHERE l.status <> 'cancelled'), 0)::float8
                      AS order_value,
@@ -294,7 +296,7 @@ export class SummaryRepo extends Context.Service<
             (SELECT count(*)::int FROM orders WHERE status = 'open' AND next_due < ${asOf}::date)
               AS "lateCount",
             (SELECT coalesce(json_agg(x), '[]'::json) FROM (
-               SELECT order_no AS "orderNo", customer_code AS "customerCode",
+               SELECT order_no AS "orderNo", customer_po AS "customerPo", customer_code AS "customerCode",
                       customer_name AS "customerName", next_due::text AS "nextDueOn",
                       outstanding AS "outstandingValue"
                FROM orders

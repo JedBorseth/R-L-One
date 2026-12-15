@@ -28,7 +28,7 @@ import {
 import { useId, useMemo, useState } from "react";
 import { toast } from "sonner";
 import { Code, EmptyMessage, Page, PageHeader, Panel } from "@/components/app/page";
-import { CustomerLink, JobLink, PurchaseOrderLink, SpecLink } from "@/components/links";
+import { CustomerLink, JobLink, OrderRef, PurchaseOrderLink, SpecLink } from "@/components/links";
 import { BoughtInLinesToOrder } from "@/components/purchasing/bought-in-to-order";
 import { KitPartsToOrder } from "@/components/purchasing/kit-parts-to-order";
 import { Button } from "@/components/ui/button";
@@ -117,11 +117,11 @@ function JobsWithoutBoardList() {
   if (jobs.length === 0) return null;
   return (
     <Panel
-      title="Jobs with no board on the spec"
-      description="These jobs need board, but their spec names no grade or stock sheet, so none can be proposed here. Set the board on the spec, or order it by hand."
+      title="Jobs with no board on the item"
+      description="These jobs need board, but their item names no grade or stock sheet, so none can be proposed here. Set the board on the item, or order it by hand."
       contentClassName="px-0 pb-1"
     >
-      <ul className="divide-border/70 divide-y text-sm" aria-label="Jobs with no board on the spec">
+      <ul className="divide-border/70 divide-y text-sm" aria-label="Jobs with no board on the item">
         {jobs.map((j) => (
           <li
             key={j.worksOrderNo}
@@ -131,11 +131,14 @@ function JobsWithoutBoardList() {
             <span className="font-medium">
               Job <JobLink woNo={j.worksOrderNo}>{j.worksOrderNo}</JobLink>
             </span>
+            {j.salesOrderNo !== null && (
+              <OrderRef customerPo={j.customerPo} orderNo={j.salesOrderNo} lineNo={j.lineNo} />
+            )}
             {j.customerCode && (
               <CustomerLink code={j.customerCode}>{j.customerName ?? j.customerCode}</CustomerLink>
             )}
             <span className="text-muted-foreground">
-              Spec <SpecLink specNo={j.specNo} versionNo={j.versionNo} /> · {j.description}
+              Item <SpecLink specNo={j.specNo} versionNo={j.versionNo} /> · {j.description}
             </span>
             <span className="text-muted-foreground ml-auto tabular">
               {qty(j.jobQuantity)} off · due {date(j.jobDueOn)}
@@ -279,7 +282,7 @@ function BoardToOrderLoaded({ proposals }: { readonly proposals: ReadonlyArray<B
           <EmptyMessage
             icon={LayersIcon}
             title="No board to order"
-            description="Every open job whose spec names its board has enough of it ordered, held or issued."
+            description="Every open job whose item names its board has enough of it ordered, held or issued."
           />
         </Panel>
       ) : (
@@ -458,13 +461,16 @@ function ProposalCard({
                   Top-up
                 </span>
               )}
+              {p.salesOrderNo !== null && (
+                <OrderRef customerPo={p.customerPo} orderNo={p.salesOrderNo} lineNo={p.lineNo} />
+              )}
               {p.customerCode && (
                 <CustomerLink code={p.customerCode}>
                   {p.customerName ?? p.customerCode}
                 </CustomerLink>
               )}
               <span className="text-muted-foreground text-sm">
-                Spec <SpecLink specNo={p.specNo} versionNo={p.versionNo} /> · {p.description}
+                Item <SpecLink specNo={p.specNo} versionNo={p.versionNo} /> · {p.description}
               </span>
             </div>
             <div className="text-muted-foreground flex flex-wrap gap-x-4 gap-y-1 text-sm tabular">
@@ -522,7 +528,7 @@ function ProposalCard({
                     {p.suppliers.map((s) => (
                       <SelectItem key={s.supplierCode} value={s.supplierCode}>
                         {s.supplierName}
-                        {s.preferred ? " (spec's supplier)" : ""}
+                        {s.preferred ? " (item's supplier)" : ""}
                       </SelectItem>
                     ))}
                   </SelectContent>

@@ -102,7 +102,7 @@ describe("OrderlineBOX value mapping", () => {
       ]);
     });
 
-    it("tells apart specs that share one number", () => {
+    it("tells apart items that share one number", () => {
       const { numbers, shared } = read([
         ["ZZK001", "ZZK3C Side Panel"],
         ["ZZK001", "ZZK3C End Pad"],

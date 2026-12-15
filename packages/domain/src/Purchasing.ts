@@ -614,6 +614,8 @@ export class BoardStockOption extends Schema.Class<BoardStockOption>("BoardStock
 export class BoardProposal extends Schema.Class<BoardProposal>("BoardProposal")({
   worksOrderNo: Schema.Int,
   salesOrderNo: Schema.NullOr(Schema.Int),
+  /** The line's customer PO, or the order's; empty with neither. */
+  customerPo: Schema.String,
   lineNo: Schema.NullOr(Schema.Int),
   customerCode: Schema.NullOr(Schema.String),
   customerName: Schema.NullOr(Schema.String),
@@ -668,6 +670,8 @@ export class BoardProposal extends Schema.Class<BoardProposal>("BoardProposal")(
 export class JobWithoutBoard extends Schema.Class<JobWithoutBoard>("JobWithoutBoard")({
   worksOrderNo: Schema.Int,
   salesOrderNo: Schema.NullOr(Schema.Int),
+  /** The line's customer PO, or the order's; empty with neither. */
+  customerPo: Schema.String,
   lineNo: Schema.NullOr(Schema.Int),
   customerCode: Schema.NullOr(Schema.String),
   customerName: Schema.NullOr(Schema.String),
@@ -700,6 +704,8 @@ export type ConfirmedBoardLine = typeof ConfirmedBoardLine.Type;
 export class KitPartProposal extends Schema.Class<KitPartProposal>("KitPartProposal")({
   kitWoNo: Schema.Int,
   salesOrderNo: Schema.NullOr(Schema.Int),
+  /** The line's customer PO, or the order's; empty with neither. */
+  customerPo: Schema.String,
   lineNo: Schema.NullOr(Schema.Int),
   customerCode: Schema.NullOr(Schema.String),
   customerName: Schema.NullOr(Schema.String),

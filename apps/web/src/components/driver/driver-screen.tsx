@@ -364,6 +364,7 @@ function TripStops({
                     <p className="text-muted-foreground text-sm">{address.join(", ")}</p>
                   )}
                   <p className="text-muted-foreground mt-1 flex flex-wrap gap-x-3 text-sm">
+                    {stop.customerPos.length > 0 && <span>PO {stop.customerPos.join(", ")}</span>}
                     <span>BOL {stop.despatchNo}</span>
                     <span>
                       {stop.pallets} pallet{stop.pallets === 1 ? "" : "s"}
@@ -522,6 +523,7 @@ function DeliveryForm({
         lines: [
           `${stop.customerName}${stop.deliverTo.name !== stop.customerName ? ` · ${stop.deliverTo.name}` : ""}`,
           [...stop.deliverTo.lines, ...formatPlace(stop.deliverTo)].join(", "),
+          stop.customerPos.length > 0 ? `PO ${stop.customerPos.join(", ")}` : "",
           `Received by: ${name}`,
           `Outcome: ${DELIVERY_OUTCOME_LABELS[outcome]}${note.trim() ? ` · ${note.trim()}` : ""}`,
           `Signed: ${capturedAt.toLocaleString("en-CA")}`,
@@ -560,6 +562,7 @@ function DeliveryForm({
       <div className="bg-card shadow-card grid gap-1 rounded-xl p-4">
         <h2 className="text-lg font-semibold">{stop.customerName}</h2>
         <p className="text-muted-foreground text-sm">
+          {stop.customerPos.length > 0 && `PO ${stop.customerPos.join(", ")} · `}
           BOL {stop.despatchNo} · {stop.pallets} pallet{stop.pallets === 1 ? "" : "s"}
           {stop.weightLb !== null && ` · ${Math.round(stop.weightLb)} lb`}
         </p>

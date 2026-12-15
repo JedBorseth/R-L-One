@@ -80,7 +80,7 @@ function Header() {
   return (
     <PageHeader
       title="Despatch"
-      description="Ship finished stock against open order lines. Each despatch note raises its invoice."
+      description="Ship finished stock against open order lines. Each BOL raises its invoice."
     />
   );
 }
@@ -117,9 +117,9 @@ const blockedReason = (anchor: ReadyRow | null, row: ReadyRow): string | null =>
   // The server refuses to despatch to an account on stop; say so before anyone tries.
   if (row.line.creditStatus === "on_stop") return "The customer is on stop: despatch is refused";
   if (!anchor) return null;
-  if (anchor.customerCode !== row.customerCode) return "One customer per despatch note";
+  if (anchor.customerCode !== row.customerCode) return "One customer per BOL";
   if (anchor.line.deliveryAddressId !== row.line.deliveryAddressId) {
-    return `One delivery address per despatch note: these lines go to ${anchor.deliverTo}`;
+    return `One delivery address per BOL: these lines go to ${anchor.deliverTo}`;
   }
   return null;
 };
@@ -193,6 +193,16 @@ const readyColumns = readyHelper.columns([
     filterFn: "oneOf",
     meta: { label: "Customer", facet: {} },
   }),
+  readyHelper.accessor("customerPo", {
+    header: ({ column }) => <DataTableColumnHeader column={column} title="Customer PO" />,
+    cell: (info) =>
+      info.getValue() ? (
+        <span className="font-medium">{info.getValue()}</span>
+      ) : (
+        <span className="text-muted-foreground/60">—</span>
+      ),
+    meta: { label: "Customer PO" },
+  }),
   readyHelper.accessor("orderRef", {
     header: ({ column }) => <DataTableColumnHeader column={column} title="Order / line" />,
     cell: (info) => {
@@ -208,7 +218,7 @@ const readyColumns = readyHelper.columns([
     meta: { label: "Order / line" },
   }),
   readyHelper.accessor("partNo", {
-    header: ({ column }) => <DataTableColumnHeader column={column} title="Part" />,
+    header: ({ column }) => <DataTableColumnHeader column={column} title="Item" />,
     cell: (info) => (
       <div className="flex max-w-[18rem] flex-col">
         <Code>{info.getValue()}</Code>
@@ -217,17 +227,7 @@ const readyColumns = readyHelper.columns([
         </span>
       </div>
     ),
-    meta: { label: "Part" },
-  }),
-  readyHelper.accessor("customerPo", {
-    header: ({ column }) => <DataTableColumnHeader column={column} title="Customer PO" />,
-    cell: (info) =>
-      info.getValue() ? (
-        <span className="text-muted-foreground">{info.getValue()}</span>
-      ) : (
-        <span className="text-muted-foreground/60">—</span>
-      ),
-    meta: { label: "Customer PO" },
+    meta: { label: "Item" },
   }),
   readyHelper.accessor("deliverTo", {
     header: ({ column }) => <DataTableColumnHeader column={column} title="Deliver to" />,
@@ -325,9 +325,9 @@ const statusOptions = (["confirmed", "cancelled"] as const).map((v) => ({
 
 const historyColumns = historyHelper.columns([
   historyHelper.accessor("despatchNo", {
-    header: ({ column }) => <DataTableColumnHeader column={column} title="Despatch" />,
+    header: ({ column }) => <DataTableColumnHeader column={column} title="BOL" />,
     cell: (info) => <Code>{info.getValue()}</Code>,
-    meta: { label: "Despatch" },
+    meta: { label: "BOL" },
   }),
   historyHelper.accessor("despatchDate", {
     header: ({ column }) => <DataTableColumnHeader column={column} title="Date" />,
@@ -526,14 +526,11 @@ function DespatchScreen() {
                       <EmptyMessage
                         icon={TruckIcon}
                         title="No despatches yet"
-                        description="Despatch notes appear here as lines ship."
+                        description="BOLs appear here as lines ship."
                       />
                     }
                   />
-                  <DataTablePagination
-                    table={historyTable}
-                    truncated={{ at: 500, noun: "despatch notes" }}
-                  />
+                  <DataTablePagination table={historyTable} truncated={{ at: 500, noun: "BOLs" }} />
                 </>
               ))
               .render()}

@@ -170,7 +170,7 @@ export function DeliveryAddressDialog({
           </DialogTitle>
           <DialogDescription>
             {editing
-              ? "Orders already going here keep it; changes show on their next despatch note."
+              ? "Orders already going here keep it; changes show on their next BOL."
               : `Another place ${customerCode}'s goods can be delivered.`}
           </DialogDescription>
         </DialogHeader>
@@ -253,7 +253,7 @@ function AddressFields({
             autoFocus
             autoComplete="off"
             placeholder="ZZ Warehouse"
-            description="The site or consignee. A blind despatch note shows only this name and address."
+            description="The site or consignee. A blind BOL shows only this name and address."
           />
         )}
       </form.AppField>

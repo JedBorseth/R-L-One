@@ -25,7 +25,7 @@ interface SpecDetail {
 
 async function newCustomer(request: APIRequestContext) {
   const code = testCode();
-  const name = `ZZ Spec editor ${code}`;
+  const name = `ZZ Item editor ${code}`;
   await rpc(request, "createCustomer", { code, name });
   return { code, name };
 }
@@ -37,7 +37,7 @@ async function setupData(request: APIRequestContext) {
   const grade = `ZZ ${testCode(8)} C`;
   const material = await rpc<{ id: number }>(request, "createMaterial", {
     grade,
-    description: "ZZ spec editor board",
+    description: "ZZ item editor board",
   });
   const price = await rpc<{ id: number }>(request, "upsertSupplierMaterial", {
     materialId: material.id,
@@ -45,7 +45,7 @@ async function setupData(request: APIRequestContext) {
     bands: [{ fromFt2: 0, toFt2: 99999, pricePerMsf: 100 }],
   });
   const machine = `ZZ${testCode(6).slice(-4)}`;
-  await rpc(request, "createMachine", { code: machine, description: "ZZ spec editor press" });
+  await rpc(request, "createMachine", { code: machine, description: "ZZ item editor press" });
   return { grade, supplierMaterialId: price.id, machine };
 }
 
@@ -65,7 +65,7 @@ async function createSpecInDialog(page: Page, description: string) {
   await dialog.getByLabel("Length (in)").fill("18 5/16");
   await dialog.getByLabel("Width (in)").fill("12 1/2");
   await dialog.getByLabel("Depth (in)").fill("10 1/2");
-  await dialog.getByRole("button", { name: "Create spec" }).click();
+  await dialog.getByRole("button", { name: "Create item" }).click();
   await expect(page).toHaveURL(/\/specs\/[A-Z]{2,5}\d+$/);
   await expect(page.getByRole("heading", { level: 1 })).toContainText("Pending");
 }
@@ -84,7 +84,7 @@ async function setBreaks(page: Page, breaks: ReadonlyArray<readonly [string, str
   await expect(dialog).toBeHidden();
 }
 
-test("creates a spec on screen, completes and approves it, and orders it", async ({
+test("creates an item on screen, completes and approves it, and orders it", async ({
   page,
   request,
 }) => {
@@ -94,7 +94,7 @@ test("creates a spec on screen, completes and approves it, and orders it", async
   const description = `ZZ editor carton ${code}`;
 
   await page.goto("/specs");
-  await page.getByRole("button", { name: "New spec" }).click();
+  await page.getByRole("button", { name: "New item" }).click();
   const dialog = page.getByRole("dialog");
   await dialog.getByRole("combobox", { name: "Customer" }).click();
   await page.getByPlaceholder("Search customer name or code…").fill(code);
@@ -144,7 +144,7 @@ test("creates a spec on screen, completes and approves it, and orders it", async
   await charges.getByLabel("Charge 1 price").fill("150");
   await charges.getByRole("button", { name: "Save charges" }).click();
   await expect(charges).toBeHidden();
-  await expect(page.getByText("Everything a job needs is on the spec.")).toBeVisible();
+  await expect(page.getByText("Everything a job needs is on the item.")).toBeVisible();
 
   // Nothing missing: one click approves it, and it is frozen.
   await page.getByRole("button", { name: "Approve", exact: true }).click();
@@ -172,7 +172,7 @@ test("creates a spec on screen, completes and approves it, and orders it", async
   await expect(page.getByRole("heading", { level: 1, name: /Order \d+ entered/ })).toBeVisible();
 });
 
-test("raises a new version of an approved spec and changes it", async ({ page, request }) => {
+test("raises a new version of an approved item and changes it", async ({ page, request }) => {
   test.setTimeout(60_000);
   const { code } = await newCustomer(request);
   const { specNo } = await rpc<SpecDetail>(request, "createSpec", {
@@ -221,20 +221,20 @@ test("raises a new version of an approved spec and changes it", async ({ page, r
   expect([v2.status, v2.depth16ths, v2.qtyBreaks[0]?.priceEach]).toEqual(["approved", 176, 1.65]);
 });
 
-test("a spec made on the customer's page cannot be approved without prices", async ({
+test("an item made on the customer's page cannot be approved without prices", async ({
   page,
   request,
 }) => {
   const { code } = await newCustomer(request);
   await page.goto(`/customers/${code}`);
-  await page.getByRole("tab", { name: "Specifications" }).click();
-  await page.getByRole("button", { name: "New spec" }).click();
+  await page.getByRole("tab", { name: "Items" }).click();
+  await page.getByRole("button", { name: "New item" }).click();
   await createSpecInDialog(page, `ZZ customer carton ${code}`);
   await expect(page.getByRole("heading", { level: 1 })).toContainText("Pending");
 
   await page.getByRole("button", { name: "Approve", exact: true }).click();
   const dialog = page.getByRole("dialog");
-  await expect(dialog).toContainText("A spec is approved at its prices. Set them first.");
+  await expect(dialog).toContainText("An item is approved at its prices. Set them first.");
   await expect(dialog.getByRole("button", { name: "Approve anyway" })).toBeDisabled();
   await dialog.getByRole("button", { name: "Cancel" }).click();
 

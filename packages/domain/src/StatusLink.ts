@@ -36,6 +36,8 @@ export class StatusLink extends Schema.Class<StatusLink>("StatusLink")({
   customerCode: AccountCode,
   /** The order it shows; null shows every open order of the customer. */
   orderNo: Schema.NullOr(Schema.Int),
+  /** The customer's PO; empty without one, or for a customer's link. */
+  customerPo: Schema.String,
   /** The token's first characters, to tell links apart. */
   tokenHint: Schema.String,
   /** The last day it works; null never expires. */

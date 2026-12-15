@@ -786,7 +786,7 @@ export class PriceIncreaseRepo extends Context.Service<
           if (moved!.n > 0) {
             return yield* stateError(
               h,
-              `${moved!.n} of the prices it raised ${moved!.n === 1 ? "has" : "have"} changed since (a later increase, a price edit or a new spec version), so it cannot be undone`,
+              `${moved!.n} of the prices it raised ${moved!.n === 1 ? "has" : "have"} changed since (a later increase, a price edit or a new item version), so it cannot be undone`,
             );
           }
           yield* sql`

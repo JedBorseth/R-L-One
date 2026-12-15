@@ -31,7 +31,7 @@ const termsText = (ack: OrderAcknowledgement) =>
 /** Sub-lines under a line's description: part, their ref, the quote, a PO or date of its own. */
 const lineDetails = (ack: OrderAcknowledgement, line: OrderAcknowledgement["lines"][number]) =>
   [
-    `Part ${line.partNo}`,
+    `Item ${line.partNo}`,
     line.customerRef && `Your ref ${line.customerRef}`,
     line.quoteDescription && line.quoteDescription !== line.description && line.quoteDescription,
     line.customerPo && `Your PO ${line.customerPo}`,
@@ -46,6 +46,14 @@ export function AcknowledgementDocument({ ack }: { readonly ack: OrderAcknowledg
         <FactList
           className="ml-auto w-fit text-[12px]"
           facts={[
+            [
+              "Your PO",
+              ack.customerPo ? (
+                <span className="font-semibold">{ack.customerPo}</span>
+              ) : (
+                <span className="text-brand font-medium italic">{NO_PO_TEXT}</span>
+              ),
+            ],
             ["Our order", <span className="font-mono">{ack.orderNo}</span>],
             ["Order date", date(ack.orderDate)],
             ["Account", ack.customerCode],
@@ -67,7 +75,7 @@ export function AcknowledgementDocument({ ack }: { readonly ack: OrderAcknowledg
         </p>
       )}
 
-      <div className="grid grid-cols-2 gap-6 sm:grid-cols-4 print:grid-cols-4">
+      <div className="grid grid-cols-2 gap-6 sm:grid-cols-3 print:grid-cols-3">
         <div>
           <SectionHeading>Bill to</SectionHeading>
           <AddressBlock address={ack.invoiceAddress} />
@@ -75,16 +83,6 @@ export function AcknowledgementDocument({ ack }: { readonly ack: OrderAcknowledg
         <div>
           <SectionHeading>Ship to</SectionHeading>
           <AddressBlock address={shipTo} />
-        </div>
-        <div className="space-y-3">
-          <div>
-            <SectionHeading>Your PO</SectionHeading>
-            {ack.customerPo ? (
-              <p className="font-medium">{ack.customerPo}</p>
-            ) : (
-              <p className="text-brand font-medium italic">{NO_PO_TEXT}</p>
-            )}
-          </div>
         </div>
         <div className="space-y-3">
           <div>

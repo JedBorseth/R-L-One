@@ -94,7 +94,7 @@ export function SpecStatusActions({
     });
     setBusy(false);
     if (Exit.isSuccess(exit))
-      toast.success(`Spec ${itemNumber(spec.specNo, spec.versionNo)} is ${specStatusLabel[to]}`);
+      toast.success(`Item ${itemNumber(spec.specNo, spec.versionNo)} is ${specStatusLabel[to]}`);
     else toast.error("Couldn't change the status", { description: describeExit(exit) });
   };
 
@@ -184,17 +184,17 @@ function ApproveForm({
       setError(describeExit(exit));
       return;
     }
-    toast.success(`Spec ${itemNumber(spec.specNo, spec.versionNo)} is Approved`);
+    toast.success(`Item ${itemNumber(spec.specNo, spec.versionNo)} is Approved`);
     onDone();
   };
 
   return (
     <>
       <DialogHeader>
-        <DialogTitle>Approve spec {itemNumber(spec.specNo, spec.versionNo)}?</DialogTitle>
+        <DialogTitle>Approve item {itemNumber(spec.specNo, spec.versionNo)}?</DialogTitle>
         <DialogDescription>
           {blocked
-            ? "A spec is approved at its prices. Set them first."
+            ? "An item is approved at its prices. Set them first."
             : "It can be approved, but its jobs will be missing these:"}
         </DialogDescription>
       </DialogHeader>
@@ -245,7 +245,7 @@ function NewVersionForm({
 
   const submit = async () => {
     if (!reason.trim()) {
-      setError("Say why the spec is changing.");
+      setError("Say why the item is changing.");
       return;
     }
     setPending(true);
@@ -280,7 +280,7 @@ function NewVersionForm({
       }}
     >
       <DialogHeader>
-        <DialogTitle>New version of spec {spec.specNo}</DialogTitle>
+        <DialogTitle>New version of item {spec.specNo}</DialogTitle>
         <DialogDescription>
           {itemNumber(spec.specNo, spec.versionNo)} stays as it was approved, with its orders. The
           new version starts pending as a copy of it, ready to change and approve.
@@ -335,16 +335,16 @@ function DeadForm({ spec, onDone }: { readonly spec: SpecDetail; readonly onDone
       setError(describeExit(exit));
       return;
     }
-    toast.success(`Spec ${itemNumber(spec.specNo, spec.versionNo)} is Dead`);
+    toast.success(`Item ${itemNumber(spec.specNo, spec.versionNo)} is Dead`);
     onDone();
   };
 
   return (
     <>
       <DialogHeader>
-        <DialogTitle>Mark spec {itemNumber(spec.specNo, spec.versionNo)} dead?</DialogTitle>
+        <DialogTitle>Mark item {itemNumber(spec.specNo, spec.versionNo)} dead?</DialogTitle>
         <DialogDescription>
-          A dead spec cannot be ordered. It can be revived as pending later.
+          A dead item cannot be ordered. It can be revived as pending later.
         </DialogDescription>
       </DialogHeader>
       <Field>

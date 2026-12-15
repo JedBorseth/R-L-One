@@ -41,6 +41,7 @@ const JobRow = Schema.Struct({
   worksOrderNo: Schema.Int,
   salesOrderNo: Schema.NullOr(Schema.Int),
   lineNo: Schema.NullOr(Schema.Int),
+  customerPo: Schema.String,
   customerCode: Schema.NullOr(Schema.String),
   customerName: Schema.NullOr(Schema.String),
   specNo: ItemNo,
@@ -71,6 +72,7 @@ const NoBoardRow = Schema.Struct({
   worksOrderNo: Schema.Int,
   salesOrderNo: Schema.NullOr(Schema.Int),
   lineNo: Schema.NullOr(Schema.Int),
+  customerPo: Schema.String,
   customerCode: Schema.NullOr(Schema.String),
   customerName: Schema.NullOr(Schema.String),
   specNo: ItemNo,
@@ -194,6 +196,7 @@ export class BoardPurchasing extends Context.Service<
       const build = Effect.fn("BoardPurchasing.build")(function* (woNos?: ReadonlyArray<number>) {
         const jobs = yield* sql`
           SELECT w.wo_no AS "worksOrderNo", l.order_no AS "salesOrderNo", l.line_no AS "lineNo",
+                 coalesce(nullif(l.customer_po, ''), so.customer_po, '') AS "customerPo",
                  c.code AS "customerCode", c.name AS "customerName",
                  s.item_no AS "specNo", v.version_no AS "versionNo", p.part_no AS "partNo",
                  coalesce(nullif(l.description, ''), nullif(p.description, ''), v.description)
@@ -330,7 +333,7 @@ export class BoardPurchasing extends Context.Service<
                 }),
             );
           const problem = !hasBlank
-            ? `Spec ${job.specNo} has no blank size: set it on the spec to work out the sheet.`
+            ? `Item ${job.specNo} has no blank size: set it on the item to work out the sheet.`
             : terms.length === 0
               ? `No active supplier sells ${job.grade}: add a supplier price on Materials.`
               : null;
@@ -356,6 +359,7 @@ export class BoardPurchasing extends Context.Service<
             worksOrderNo: job.worksOrderNo,
             salesOrderNo: job.salesOrderNo,
             lineNo: job.lineNo,
+            customerPo: job.customerPo,
             customerCode: job.customerCode,
             customerName: job.customerName,
             specNo: job.specNo,
@@ -412,6 +416,7 @@ export class BoardPurchasing extends Context.Service<
       const withoutBoard = Effect.fn("BoardPurchasing.withoutBoard")(function* () {
         const rows = yield* sql`
           SELECT w.wo_no AS "worksOrderNo", l.order_no AS "salesOrderNo", l.line_no AS "lineNo",
+                 coalesce(nullif(l.customer_po, ''), so.customer_po, '') AS "customerPo",
                  c.code AS "customerCode", c.name AS "customerName",
                  s.item_no AS "specNo", v.version_no AS "versionNo", p.part_no AS "partNo",
                  coalesce(nullif(l.description, ''), nullif(p.description, ''), v.description)

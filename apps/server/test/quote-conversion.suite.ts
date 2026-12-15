@@ -227,7 +227,7 @@ const machine = fixtures.machine();
 export const quoteConversionSuite = () =>
   layer(TestLive)("converting quotes", (it) => {
     it.effect(
-      "a slotted quote's spec has its board, style, blank, packing and route, and its job reaches Board to order",
+      "a slotted quote's item has its board, style, blank, packing and route, and its job reaches Board to order",
       () =>
         Effect.gen(function* () {
           const sql = yield* SqlClient.SqlClient;
@@ -529,7 +529,7 @@ export const quoteConversionSuite = () =>
     );
 
     it.effect(
-      "a bought-in product gets a bought-in spec and an order line with no job",
+      "a bought-in product gets a bought-in item and an order line with no job",
       () =>
         Effect.gen(function* () {
           const quotes = yield* RpcTest.makeClient(QuoteRpcs);
@@ -561,7 +561,7 @@ export const quoteConversionSuite = () =>
     );
 
     it.effect(
-      "an account on stop gets its spec but no order",
+      "an account on stop gets its item but no order",
       () =>
         Effect.gen(function* () {
           const sql = yield* SqlClient.SqlClient;

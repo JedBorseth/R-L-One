@@ -65,7 +65,8 @@ export function StopSummary({
         {shipTo && <span className="text-muted-foreground font-normal"> · {shipTo}</span>}
       </p>
       <p className="text-muted-foreground flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs">
-        <DespatchLink despatchNo={stop.despatchNo} />
+        {stop.customerPos.length > 0 && <span>PO {stop.customerPos.join(", ")}</span>}
+        <DespatchLink despatchNo={stop.despatchNo}>BOL {stop.despatchNo}</DespatchLink>
         {stopPlace(stop) && <span>{stopPlace(stop)}</span>}
         {stop.deliveryWindow !== "any" && <span>{deliveryWindowLabel(stop.deliveryWindow)}</span>}
         <span className="tabular">
@@ -255,7 +256,7 @@ export function TripCard({
                     <Checkbox
                       checked={stop.calledAt !== null}
                       disabled={!canEdit}
-                      aria-label={`Called ahead for despatch ${stop.despatchNo}`}
+                      aria-label={`Called ahead for BOL ${stop.despatchNo}`}
                       onCheckedChange={async (checked) =>
                         report(
                           await setCalled({
@@ -280,7 +281,7 @@ export function TripCard({
                       min={1}
                       max={60}
                       className="h-8 w-16"
-                      aria-label={`Spots for despatch ${stop.despatchNo}`}
+                      aria-label={`Spots for BOL ${stop.despatchNo}`}
                       defaultValue={stop.spots}
                       key={`${stop.despatchNo}-${stop.spots}`}
                       onBlur={(e) => {
@@ -303,7 +304,7 @@ export function TripCard({
                       variant="ghost"
                       size="icon"
                       className="size-8"
-                      aria-label={`Move despatch ${stop.despatchNo} up`}
+                      aria-label={`Move BOL ${stop.despatchNo} up`}
                       disabled={i === 0}
                       onClick={() => move(i, i - 1)}
                     >
@@ -313,7 +314,7 @@ export function TripCard({
                       variant="ghost"
                       size="icon"
                       className="size-8"
-                      aria-label={`Move despatch ${stop.despatchNo} down`}
+                      aria-label={`Move BOL ${stop.despatchNo} down`}
                       disabled={i === trip.stops.length - 1}
                       onClick={() => move(i, i + 1)}
                     >
@@ -323,7 +324,7 @@ export function TripCard({
                       variant="ghost"
                       size="icon"
                       className="size-8"
-                      aria-label={`Take despatch ${stop.despatchNo} off ${label}`}
+                      aria-label={`Take BOL ${stop.despatchNo} off ${label}`}
                       onClick={() => void saveStops(trip.stops.filter((_, j) => j !== i).map(keep))}
                     >
                       <XIcon />

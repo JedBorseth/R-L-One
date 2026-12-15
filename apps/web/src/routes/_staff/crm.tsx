@@ -3,7 +3,7 @@ import { crmTaskStatuses } from "@rl-one/domain/literals";
 import { createFileRoute } from "@tanstack/react-router";
 import { CrmTaskActions, NewCrmTaskButton } from "@/components/crm/crm-task-dialogs";
 import { type Column, DataTable } from "@/components/data-table";
-import { DateFilter, FilterBar, SearchFilter, SelectFilter } from "@/components/filters";
+import { DateFilter, FilterBar, SelectFilter, StaffFilter } from "@/components/filters";
 import { CustomerLink, QuoteLink, SpecLink } from "@/components/links";
 import { Page, Section } from "@/components/page";
 import { QueryView } from "@/components/query-view";
@@ -39,7 +39,7 @@ const columns: ReadonlyArray<Column<CrmTask>> = [
     ),
   },
   {
-    header: "Spec or quote",
+    header: "Item or quote",
     cell: (t) =>
       t.specNo ? (
         <SpecLink specNo={t.specNo} />
@@ -91,7 +91,7 @@ function CrmPage() {
   return (
     <Page
       title="CRM tasks"
-      description="Follow-ups on accounts and specs, most urgent first."
+      description="Follow-ups on accounts and items, most urgent first."
       actions={canCall("createCrmTask") ? <NewCrmTaskButton /> : undefined}
     >
       <Section title="Tasks">
@@ -104,11 +104,10 @@ function CrmPage() {
               allLabel="All"
               onChange={(status) => setSearch({ status: status ?? "all" })}
             />
-            <SearchFilter
+            <StaffFilter
               label="Assigned to"
-              placeholder="Name or email"
-              value={search.assignedTo ?? ""}
-              onChange={(assignedTo) => setSearch({ assignedTo: assignedTo || undefined })}
+              value={search.assignedTo}
+              onChange={(assignedTo) => setSearch({ assignedTo })}
             />
             <DateFilter
               label="Due on or before"

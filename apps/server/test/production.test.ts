@@ -39,7 +39,7 @@ const stockJob = Effect.gen(function* () {
 });
 
 layer(testLayer(ProductionHandlers))("production RPCs", (it) => {
-  it.effect("creates a stock job with the spec route and lists it", () =>
+  it.effect("creates a stock job with the item route and lists it", () =>
     Effect.gen(function* () {
       const { client, customerCode, m1, m2, job } = yield* stockJob;
       expect(job.salesOrderLineId).toBeNull();
@@ -524,7 +524,7 @@ layer(testLayer(ProductionHandlers))("production RPCs", (it) => {
     }),
   );
 
-  it.effect("prints a job sheet with the spec, board, scores and route", () =>
+  it.effect("prints a job sheet with the item, board, scores and route", () =>
     Effect.gen(function* () {
       const { client, customerCode, m1, m2, job } = yield* stockJob;
       const sql = yield* SqlClient.SqlClient;
@@ -693,7 +693,7 @@ layer(testLayer(ProductionHandlers))("production RPCs", (it) => {
     }),
   );
 
-  it("picks the docket from the spec and route", () => {
+  it("picks the docket from the item and route", () => {
     const base = {
       texts: ["Regular slotted container"],
       dieCut: false,

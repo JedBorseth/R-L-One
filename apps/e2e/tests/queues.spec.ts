@@ -163,14 +163,14 @@ test("each person sees only the queues they act on", async ({ browser }) => {
   await openDashboard(estimator);
   const estimatorQueues = estimator.getByRole("list", { name: "Waiting on you" });
   await expect(estimatorQueues.getByRole("link", { name: /^Quotes to approve: / })).toBeVisible();
-  await expect(estimatorQueues.getByRole("link", { name: /^Specs to approve: / })).toBeVisible();
+  await expect(estimatorQueues.getByRole("link", { name: /^Items to approve: / })).toBeVisible();
   await expect(estimatorQueues.getByRole("link", { name: /^Jobs needing board: / })).toHaveCount(0);
   await estimator.context().close();
 });
 
-test("specs waiting for approval open filtered", async ({ page, request }) => {
+test("items waiting for approval open filtered", async ({ page, request }) => {
   const code = testCode();
-  await rpc(request, "createCustomer", { code, name: `ZZ Spec Queue ${code}` });
+  await rpc(request, "createCustomer", { code, name: `ZZ Item Queue ${code}` });
   const pending = await rpc<{ specNo: string }>(request, "createSpec", {
     customerCode: code,
     description: "ZZ pending carton",
@@ -192,7 +192,7 @@ test("specs waiting for approval open filtered", async ({ page, request }) => {
   await rpc(request, "setSpecStatus", { specNo: approved.specNo, status: "approved" });
 
   await openDashboard(page);
-  await page.getByRole("link", { name: /^Specs to approve: [1-9]/ }).click();
+  await page.getByRole("link", { name: /^Items to approve: [1-9]/ }).click();
   await expect(page).toHaveURL(/\/specs\?status=awaiting$/);
   await page.getByRole("textbox", { name: "Search" }).fill(code);
   await expect(page.getByRole("row").filter({ hasText: "ZZ pending carton" })).toBeVisible();
@@ -263,7 +263,7 @@ test("jobs with no route are listed on the planning page", async ({ page, reques
   const list = page.getByRole("table", { name: "Jobs with no route" });
   const row = list.getByRole("row").filter({ hasText: code });
   await expect(row).toBeVisible({ timeout: 30_000 });
-  await expect(row.getByRole("link", { name: `Spec ${specNo}` })).toBeVisible();
+  await expect(row.getByRole("link", { name: `Item ${specNo}` })).toBeVisible();
   await row.getByRole("link", { name: String(line.worksOrderNo) }).click();
   await expect(page).toHaveURL(new RegExp(`/production/${line.worksOrderNo}$`));
 });
@@ -290,7 +290,7 @@ test("bought-in order lines are ordered from the buyer's list", async ({ page, r
     {},
   );
   const partNo = toOrder.find((l) => l.salesOrderLineId === line.id)?.partNo;
-  if (!partNo) throw new Error(`spec ${specNo}'s line is not on the bought-in list`);
+  if (!partNo) throw new Error(`item ${specNo}'s line is not on the bought-in list`);
 
   await page.goto("/board-to-order#bought-in");
   const table = page.getByRole("table", { name: "Bought-in order lines" });

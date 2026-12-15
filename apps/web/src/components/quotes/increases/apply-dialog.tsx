@@ -197,7 +197,7 @@ function CustomerApplyText({ increase }: { readonly increase: PriceIncrease }) {
     <List
       items={[
         `Raises the selling prices of ${formatInteger(covered.length)} ${covered.length === 1 ? "customer" : "customers"}: ${pctText(increase.defaultPct)} by default, ${formatInteger(exceptions.length)} at a different %.`,
-        `Sets the new quantity-break prices of the latest version of each of their live or approved specs${specs === null ? "" : ` (${formatInteger(specs)} specs)`}, and their customer price bands. Prices are rounded to 3 decimals under $10, else to the cent; markups follow the cost on file.`,
+        `Sets the new quantity-break prices of the latest version of each of their live or approved items${specs === null ? "" : ` (${formatInteger(specs)} items)`}, and their customer price bands. Prices are rounded to 3 decimals under $10, else to the cent; markups follow the cost on file.`,
         `Takes effect ${longDate(increase.effectiveDate)}: orders dated before then are priced at the old prices, orders dated on or after it at the new ones.`,
         "Orders already entered, quotes and invoices are not changed. A line can be rolled back to its old price afterwards as an exception.",
         "Every changed price is kept, so you can undo it as long as none of those prices has changed since.",
@@ -225,8 +225,8 @@ function UndoText({ increase }: { readonly increase: PriceIncrease }) {
   return (
     <List
       items={[
-        "Every spec break price, markup and customer price band it raised goes back to what it was.",
-        "Refused if any of those prices has changed since (a later increase, a price edit or a new spec version).",
+        "Every item break price, markup and customer price band it raised goes back to what it was.",
+        "Refused if any of those prices has changed since (a later increase, a price edit or a new item version).",
         "The increase goes back to a draft.",
       ]}
     />

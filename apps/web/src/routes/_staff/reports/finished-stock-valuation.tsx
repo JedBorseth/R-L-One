@@ -39,7 +39,7 @@ const columns: ReadonlyArray<StockReportColumn<FinishedValuationLine>> = [
     cell: (l) => <PartLink partId={l.partId}>{l.partNo}</PartLink>,
   },
   {
-    header: "Spec",
+    header: "Item",
     value: (l) => l.specNo,
     cell: (l) => (l.specNo ? <SpecLink specNo={l.specNo} /> : "—"),
   },

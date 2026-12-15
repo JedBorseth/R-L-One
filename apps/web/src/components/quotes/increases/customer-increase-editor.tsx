@@ -184,7 +184,7 @@ export function CustomerIncreaseEditor({
           <EmptyMessage
             icon={UsersIcon}
             title="No customers yet"
-            description="Add customers one at a time, or every customer with live specs."
+            description="Add customers one at a time, or every customer with live items."
           />
         ) : (
           <Table>
@@ -273,7 +273,7 @@ export function CustomerIncreaseEditor({
           <div className="mt-3">
             <QuoteHint>
               Applying raises each customer's current selling prices: the quantity-break prices of
-              the latest version of their live or approved specs, and their customer price bands.
+              the latest version of their live or approved items, and their customer price bands.
             </QuoteHint>
           </div>
         )}
@@ -355,7 +355,7 @@ function LiveSpecCustomersButton({
         });
         if (Exit.isFailure(exit)) {
           setBusy(false);
-          toast.error(describeExit(exit) ?? "Couldn't list the specs");
+          toast.error(describeExit(exit) ?? "Couldn't list the items");
           return;
         }
         for (const s of exit.value) found.set(s.customerCode, s.customerName);
@@ -366,14 +366,14 @@ function LiveSpecCustomersButton({
     const added = onFound([...found].map(([code, name]) => ({ code, name })));
     toast.success(
       added === 0
-        ? "Every customer with live specs is already on the list"
-        : `Added ${added} ${added === 1 ? "customer" : "customers"} with live specs`,
+        ? "Every customer with live items is already on the list"
+        : `Added ${added} ${added === 1 ? "customer" : "customers"} with live items`,
     );
   };
   return (
     <Button size="sm" variant="outline" onClick={run} disabled={busy}>
       <ListPlusIcon />
-      {busy ? "Finding…" : "All customers with live specs"}
+      {busy ? "Finding…" : "All customers with live items"}
     </Button>
   );
 }

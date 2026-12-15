@@ -189,7 +189,7 @@ export const outstandingColumns = {
   },
   customerPo: { header: "Customer PO", value: (l) => l.customerPo },
   part: {
-    header: "Part",
+    header: "Item",
     value: (l) => l.partNo,
     cell: (l) => <PartLink partId={l.partId}>{l.partNo}</PartLink>,
   },
@@ -302,7 +302,7 @@ export const poColumns = {
     cell: (l) => (l.customerCode ? <CustomerLink code={l.customerCode} /> : "—"),
   },
   spec: {
-    header: "Spec",
+    header: "Item",
     value: (l) => (l.specNo === null ? null : itemNumber(l.specNo, l.specVersionNo)),
     cell: (l) =>
       l.specNo === null ? "—" : <SpecLink specNo={l.specNo} versionNo={l.specVersionNo} />,

@@ -7,7 +7,7 @@ import { CircleAlertIcon, Loader2Icon, PackageCheckIcon } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { Code, Panel } from "@/components/app/page";
-import { CustomerLink, JobLink, PurchaseOrderLink } from "@/components/links";
+import { CustomerLink, JobLink, OrderRef, PurchaseOrderLink } from "@/components/links";
 import { describeFailure } from "@/components/production/status";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -187,6 +187,13 @@ export function KitPartsToOrder() {
                       <TableCell>
                         <div className="flex flex-wrap items-baseline gap-x-2">
                           <JobLink woNo={p.kitWoNo}>{p.kitWoNo}</JobLink>
+                          {p.salesOrderNo !== null && (
+                            <OrderRef
+                              customerPo={p.customerPo}
+                              orderNo={p.salesOrderNo}
+                              lineNo={p.lineNo}
+                            />
+                          )}
                           {p.customerCode !== null && (
                             <CustomerLink code={p.customerCode}>
                               {p.customerName ?? p.customerCode}

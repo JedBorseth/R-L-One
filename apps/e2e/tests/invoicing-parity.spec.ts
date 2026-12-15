@@ -39,7 +39,7 @@ async function customerWithPart(request: Parameters<typeof rpc>[0]) {
   return { code, partNo: spec.specNo };
 }
 
-test("raises a manual invoice from a part at its spec price, then reprints it as a copy", async ({
+test("raises a manual invoice from a part at its item price, then reprints it as a copy", async ({
   page,
 }) => {
   const { code, partNo } = await customerWithPart(page.request);
@@ -60,7 +60,7 @@ test("raises a manual invoice from a part at its spec price, then reprints it as
   await dialog.getByLabel("Quantity, line 1").fill("500");
   await dialog.getByLabel("Quantity, line 1").blur();
   await expect(dialog.getByLabel("Price, line 1")).toHaveValue("2.25");
-  await expect(dialog.getByTestId("price-source-0")).toHaveText("Spec price");
+  await expect(dialog.getByTestId("price-source-0")).toHaveText("Item price");
   await expect(dialog.getByTestId("manual-invoice-total")).toContainText("1,125.00");
 
   // The part has no cost price, so one is asked for before the invoice is raised.

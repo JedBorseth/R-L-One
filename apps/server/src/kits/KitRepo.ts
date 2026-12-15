@@ -346,7 +346,7 @@ export class KitRepo extends Context.Service<
             `.pipe(Effect.flatMap(decodeCount), Effect.orDie);
             if ((uses[0]?.n ?? 0) > 0) {
               return yield* new ValidationFailed({
-                message: "this spec is a component of another kit; kits do not nest",
+                message: "this item is a component of another kit; kits do not nest",
               });
             }
           }
@@ -400,7 +400,7 @@ export class KitRepo extends Context.Service<
               if (part.kind !== "other") {
                 return yield* refuse(
                   part.kind === "finished"
-                    ? `part ${part.partNo} is a spec: list the spec instead`
+                    ? `part ${part.partNo} is an item: list the item instead`
                     : `part ${part.partNo} is board, not a bought-in part`,
                 );
               }
@@ -420,15 +420,15 @@ export class KitRepo extends Context.Service<
             }
             const candidate = bySpecNo.get(component.componentSpecNo);
             if (!candidate) {
-              return yield* refuse(`spec ${component.componentSpecNo} does not exist`);
+              return yield* refuse(`item ${component.componentSpecNo} does not exist`);
             }
             if (candidate.archived || candidate.status === "dead") {
               return yield* refuse(
-                `spec ${candidate.specNo} is ${candidate.archived ? "archived" : "dead"}`,
+                `item ${candidate.specNo} is ${candidate.archived ? "archived" : "dead"}`,
               );
             }
             if (candidate.isKit) {
-              return yield* refuse(`spec ${candidate.specNo} is itself a kit; kits do not nest`);
+              return yield* refuse(`item ${candidate.specNo} is itself a kit; kits do not nest`);
             }
             row.component_spec_id = candidate.specId;
           }
@@ -459,6 +459,7 @@ export class KitRepo extends Context.Service<
         const [row] = yield* sql`
           SELECT w.wo_no AS "woNo", w.status, w.sales_order_line_id AS "salesOrderLineId",
                  l.order_no AS "orderNo", l.line_no AS "lineNo", p.part_no AS "partNo",
+                 coalesce(nullif(l.customer_po, ''), so.customer_po, '') AS "customerPo",
                  s.item_no AS "specNo",
                  coalesce(nullif(l.description, ''), nullif(p.description, ''), v.description, '')
                    AS description,
@@ -479,6 +480,7 @@ export class KitRepo extends Context.Service<
           LEFT JOIN spec_versions v ON v.id = p.spec_version_id
           LEFT JOIN specs s ON s.id = v.spec_id
           LEFT JOIN sales_order_lines l ON l.id = w.sales_order_line_id
+          LEFT JOIN sales_orders so ON so.order_no = l.order_no
           WHERE w.wo_no = ${kitWoNo}
         `.pipe(Effect.flatMap(decodeKitRows), Effect.orDie);
         const kit = row!;
@@ -567,7 +569,7 @@ export class KitRepo extends Context.Service<
           `.pipe(Effect.flatMap(decodeCount));
           const assembledQty = assembled?.n ?? 0;
           if (kit.status === "complete" || kit.status === "cancelled") {
-            return yield* kitState(`works order is ${kit.status}`);
+            return yield* kitState(`job is ${kit.status}`);
           }
           // Every booking names its operator (P5): for a crew, the one leading it.
           yield* references.check("crewLeadCode", "operator", input.crewLeadCode);

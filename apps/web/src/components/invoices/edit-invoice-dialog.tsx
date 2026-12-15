@@ -26,6 +26,7 @@ import {
 } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 import { formatMoney, formatNumber } from "@/lib/format";
+import { orderText } from "@/lib/order-ref";
 import {
   invoiceKey,
   invoicesKey,
@@ -233,7 +234,8 @@ function EditInvoiceForm({
                       {[
                         `Line ${line.lineNo}`,
                         line.partNo,
-                        line.orderNo !== null && `Order ${line.orderNo}`,
+                        line.orderNo !== null &&
+                          orderText({ customerPo: line.customerPo, orderNo: line.orderNo }),
                         line.isCharge && "Charge",
                       ]
                         .filter(Boolean)

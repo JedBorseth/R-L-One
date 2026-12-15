@@ -386,7 +386,7 @@ layer(testLayer(CustomerHandlers))("customer RPCs", (it) => {
     }),
   );
 
-  it.effect("maintains contacts and refuses to delete one a spec names", () =>
+  it.effect("maintains contacts and refuses to delete one an item names", () =>
     Effect.gen(function* () {
       const sql = yield* SqlClient.SqlClient;
       const client = yield* RpcTest.makeClient(CustomerRpcs);

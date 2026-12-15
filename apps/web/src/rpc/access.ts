@@ -7,6 +7,12 @@ export const staffMembersAtom = RlOneClient.query("listStaffMembers", undefined,
   reactivityKeys: [staffKey],
 });
 
+/** Everyone's name and work email, which any staff may read: what `StaffInput` suggests. */
+export const staffDirectoryAtom = RlOneClient.query("listStaffDirectory", undefined, {
+  reactivityKeys: [staffKey],
+  timeToLive: "5 minutes",
+});
+
 export const accessAuditAtom = RlOneClient.query(
   "listAccessAudit",
   { limit: 200 },

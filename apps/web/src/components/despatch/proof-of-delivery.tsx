@@ -120,7 +120,7 @@ export function ProofOfDeliveryPanel({ despatch: d }: { readonly despatch: Despa
         reactivityKeys: [despatchKey],
       });
       if (Exit.isSuccess(exit)) {
-        toast.success(`Proof of delivery saved for despatch ${d.despatchNo}`);
+        toast.success(`Proof of delivery saved for BOL ${d.despatchNo}`);
       } else {
         setError(mutationErrorMessage(exit.cause));
       }
@@ -258,7 +258,7 @@ function ProofViewer({
       <DialogContent className="sm:max-w-3xl">
         <DialogHeader>
           <DialogTitle>Proof of delivery</DialogTitle>
-          <DialogDescription>Despatch note {despatchNo}</DialogDescription>
+          <DialogDescription>BOL {despatchNo}</DialogDescription>
         </DialogHeader>
         {open && <ProofFile despatchNo={despatchNo} />}
       </DialogContent>

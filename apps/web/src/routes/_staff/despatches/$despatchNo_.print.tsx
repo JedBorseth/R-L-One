@@ -37,7 +37,7 @@ function BackToDespatch({ despatchNo }: { readonly despatchNo: number | null }) 
   return despatchNo === null ? (
     <Link to="/despatches" className={className}>
       <ArrowLeftIcon className="size-3.5" />
-      Despatch notes
+      BOLs
     </Link>
   ) : (
     <Link
@@ -46,7 +46,7 @@ function BackToDespatch({ despatchNo }: { readonly despatchNo: number | null }) 
       className={className}
     >
       <ArrowLeftIcon className="size-3.5" />
-      Despatch note {despatchNo}
+      BOL {despatchNo}
     </Link>
   );
 }
@@ -56,18 +56,15 @@ function DespatchNotePrintPage() {
   const no = Number(despatchNo);
   if (!Number.isInteger(no) || no <= 0) {
     return (
-      <PrintShell title="Despatch note" back={<BackToDespatch despatchNo={null} />}>
-        <PrintNotice
-          title="Can't print"
-          reasons={[`"${despatchNo}" is not a despatch note number.`]}
-        />
+      <PrintShell title="BOL" back={<BackToDespatch despatchNo={null} />}>
+        <PrintNotice title="Can't print" reasons={[`"${despatchNo}" is not a BOL number.`]} />
       </PrintShell>
     );
   }
   return (
     <ClientOnly
       fallback={
-        <PrintShell title={`Despatch note ${no}`} back={<BackToDespatch despatchNo={no} />}>
+        <PrintShell title={`BOL ${no}`} back={<BackToDespatch despatchNo={no} />}>
           <DocumentSkeleton />
         </PrintShell>
       }
@@ -81,12 +78,12 @@ function DespatchNotePrint({ despatchNo }: { readonly despatchNo: number }) {
   const result = useAtomValue(despatchAtom(despatchNo));
   const company = AsyncResult.getOrElse(useAtomValue(companySettingsAtom), () => null);
   const canSetBlind = useAccess().canCall("setDespatchBlind");
-  const title = `Despatch note ${despatchNo}`;
+  const title = `BOL ${despatchNo}`;
   const back = <BackToDespatch despatchNo={despatchNo} />;
   if (AsyncResult.isFailure(result)) {
     return (
       <PrintShell title={title} back={back}>
-        <PrintNotice title="Can't print" reasons={[`Despatch note ${despatchNo} was not found.`]} />
+        <PrintNotice title="Can't print" reasons={[`BOL ${despatchNo} was not found.`]} />
       </PrintShell>
     );
   }
@@ -103,7 +100,7 @@ function DespatchNotePrint({ despatchNo }: { readonly despatchNo: number }) {
       <PrintShell title={title} back={back}>
         <PrintNotice
           title="Can't print"
-          reasons={[`Despatch note ${despatchNo} is cancelled: nothing was shipped on it.`]}
+          reasons={[`BOL ${despatchNo} is cancelled: nothing was shipped on it.`]}
         />
       </PrintShell>
     );

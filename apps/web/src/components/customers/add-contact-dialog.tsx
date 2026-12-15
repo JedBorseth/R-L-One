@@ -141,7 +141,7 @@ export function ContactActions({ contact }: { readonly contact: Contact }) {
           <DialogHeader>
             <DialogTitle>Delete {name}?</DialogTitle>
             <DialogDescription>
-              The contact is removed from the account. A contact named on a spec can't be deleted.
+              The contact is removed from the account. A contact named on an item can't be deleted.
             </DialogDescription>
           </DialogHeader>
           {dialog === "delete" && (

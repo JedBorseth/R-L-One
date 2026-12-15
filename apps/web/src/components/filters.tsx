@@ -1,4 +1,7 @@
+import { StaffEmail } from "@rl-one/domain";
+import * as Schema from "effect/Schema";
 import { type ReactNode, useEffect, useId, useState } from "react";
+import { StaffInput } from "@/components/staff-input";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -46,6 +49,43 @@ export function SearchFilter({
         value={draft}
         placeholder={placeholder}
         onChange={(event) => setDraft(event.target.value)}
+      />
+    </div>
+  );
+}
+
+const isStaffEmail = Schema.is(StaffEmail);
+
+/**
+ * A filter on a member of staff by email, suggesting the staff who have signed in. Typing
+ * part of a name only narrows the suggestions: the list filters on a whole email, or none.
+ */
+export function StaffFilter({
+  label,
+  value,
+  onChange,
+}: {
+  label: string;
+  value: string | undefined;
+  onChange: (value: string | undefined) => void;
+}) {
+  const id = useId();
+  const [draft, setDraft] = useState(value ?? "");
+  useEffect(() => setDraft(value ?? ""), [value]);
+  return (
+    <div className="grid w-full gap-1.5 sm:w-64">
+      <Label htmlFor={id}>{label}</Label>
+      <StaffInput
+        id={id}
+        fill="email"
+        value={draft}
+        placeholder="Name or email"
+        onChange={(next) => {
+          setDraft(next);
+          const email = next.trim();
+          if (email === "") onChange(undefined);
+          else if (isStaffEmail(email)) onChange(email);
+        }}
       />
     </div>
   );

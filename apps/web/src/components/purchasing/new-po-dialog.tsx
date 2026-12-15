@@ -42,7 +42,7 @@ export type EnteredPoType = "sundry" | "stocked_product" | "board";
 
 const typeLabels: Record<EnteredPoType, string> = {
   sundry: "Sundries (non-stocked items)",
-  stocked_product: "Stocked products (bought-in specs)",
+  stocked_product: "Stocked products (bought-in items)",
   board: "Board (stock sheets)",
 };
 

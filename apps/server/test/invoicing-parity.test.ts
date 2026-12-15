@@ -46,7 +46,7 @@ const order = (customerCode: string) =>
 layer(testLayer(Layer.mergeAll(DespatchHandlers, InvoiceHandlers, CompanyHandlers)))(
   "invoicing parity",
   (it) => {
-    it.effect("defaults a manual invoice line from the spec break or the customer price", () =>
+    it.effect("defaults a manual invoice line from the item break or the customer price", () =>
       Effect.gen(function* () {
         const sql = yield* SqlClient.SqlClient;
         const client = yield* RpcTest.makeClient(InvoiceRpcs);

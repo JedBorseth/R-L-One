@@ -66,11 +66,12 @@ test("plans the day's deliveries into a trip, morning stop first, and sends it o
   );
   const stops = trip.getByRole("listitem");
   await expect(stops.first()).toContainText(String(morning.despatchNo));
+  await expect(stops.first()).toContainText(`PO PO-${morning.code}BOL ${morning.despatchNo}`);
   await expect(stops.first()).toContainText("Morning");
   await expect(stops.first()).toContainText(/ETA \d\d:\d\d/);
 
   // Reorder by hand: the other stop first.
-  await trip.getByRole("button", { name: `Move despatch ${anyTime.despatchNo} up` }).click();
+  await trip.getByRole("button", { name: `Move BOL ${anyTime.despatchNo} up` }).click();
   await expect(stops.first()).toContainText(String(anyTime.despatchNo));
 
   // It fits a phone.
@@ -85,9 +86,9 @@ test("plans the day's deliveries into a trip, morning stop first, and sends it o
   // Out on the road it is locked.
   await trip.getByRole("button", { name: "Send out" }).click();
   await expect(trip).toContainText("Out");
-  await expect(
-    trip.getByRole("button", { name: `Move despatch ${anyTime.despatchNo} up` }),
-  ).toHaveCount(0);
+  await expect(trip.getByRole("button", { name: `Move BOL ${anyTime.despatchNo} up` })).toHaveCount(
+    0,
+  );
   await trip.getByRole("button", { name: "Mark done" }).click();
   await expect(trip).toContainText("Done");
   await rpc(request, "setTruckActive", { code: truckCode, active: false });
@@ -111,7 +112,7 @@ test("starts a trip by hand from a waiting despatch, with the truck's usual driv
   const stop = await delivery(request, date, { lat: 49.1, lng: -122.3 });
 
   await page.goto(`/trips?date=${date}`);
-  await page.getByRole("button", { name: `Add despatch ${stop.despatchNo} to a trip` }).click();
+  await page.getByRole("button", { name: `Add BOL ${stop.despatchNo} to a trip` }).click();
   await page.getByRole("menuitem", { name: "New trip" }).click();
   const dialog = page.getByRole("dialog", { name: "New trip" });
   await dialog.getByRole("combobox", { name: "Truck", exact: true }).click();
@@ -125,8 +126,8 @@ test("starts a trip by hand from a waiting despatch, with the truck's usual driv
   await expect(trip).toContainText("1 / 1");
 
   // A sheet pallet takes two floor spots: the truck is over.
-  await trip.getByLabel(`Spots for despatch ${stop.despatchNo}`).fill("2");
-  await trip.getByLabel(`Spots for despatch ${stop.despatchNo}`).blur();
+  await trip.getByLabel(`Spots for BOL ${stop.despatchNo}`).fill("2");
+  await trip.getByLabel(`Spots for BOL ${stop.despatchNo}`).blur();
   await expect(trip).toContainText("2 / 1 · over");
   await trip.getByRole("button", { name: /^Delete RT-/ }).click();
   await rpc(request, "setTruckActive", { code: truckCode, active: false });

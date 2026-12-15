@@ -117,13 +117,21 @@ function OrderCard({ order }: { readonly order: OrderStatusOrder }) {
     >
       <div className="flex flex-wrap items-baseline justify-between gap-x-6 gap-y-1 border-b px-5 py-4">
         <h2 className="text-base font-semibold">
-          Order <span className="font-mono">{order.orderNo}</span>
+          {order.customerPo ? (
+            <>Your PO {order.customerPo}</>
+          ) : (
+            <>
+              Order <span className="font-mono">{order.orderNo}</span>
+            </>
+          )}
         </h2>
         <dl className="text-muted-foreground flex flex-wrap gap-x-4 text-sm">
-          <div className="flex gap-1">
-            <dt>Your PO</dt>
-            <dd className="text-foreground font-medium">{order.customerPo || "—"}</dd>
-          </div>
+          {order.customerPo && (
+            <div className="flex gap-1">
+              <dt>Our order</dt>
+              <dd className="text-foreground font-mono">{order.orderNo}</dd>
+            </div>
+          )}
           <div className="flex gap-1">
             <dt>Ordered</dt>
             <dd className="text-foreground">{date(order.orderDate)}</dd>

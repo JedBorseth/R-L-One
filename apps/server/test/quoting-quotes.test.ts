@@ -1167,7 +1167,7 @@ layer(TestLayer)("quote RPCs", (it) => {
       }).pipe(withSettings(approvalBy([approver.email]))),
   );
 
-  it.effect("converts a quote into a spec and an order", () =>
+  it.effect("converts a quote into an item and an order", () =>
     Effect.gen(function* () {
       const rpc = yield* quoteClient;
       const specs = yield* RpcTest.makeClient(SpecRpcs);

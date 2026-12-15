@@ -13,6 +13,7 @@ import {
   formatInteger,
   formatNumber,
 } from "@/lib/format";
+import { orderText } from "@/lib/order-ref";
 import { cn } from "@/lib/utils";
 import { dueIn, type Flag, fitWarning, flagLabel, flagsOf, type PlanItem } from "./model";
 
@@ -197,6 +198,7 @@ export function CardDetails({ item, today }: { readonly item: PlanItem; readonly
     </div>,
     <div key="customer" className="font-medium">
       {item.customerName ?? "Stock job"}
+      {item.orderNo !== null && ` · ${orderText({ ...item, orderNo: item.orderNo })}`}
     </div>,
     <div key="part" className="opacity-80">
       {item.partNo}

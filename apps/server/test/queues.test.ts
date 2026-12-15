@@ -167,7 +167,7 @@ layer(TestLive)("queues", (it) => {
     }),
   );
 
-  it.effect("needs no board for a bought-in spec, and cuts a stock-sheet job from stock", () =>
+  it.effect("needs no board for a bought-in item, and cuts a stock-sheet job from stock", () =>
     Effect.gen(function* () {
       const client = yield* RpcTest.makeClient(QueueRpcs);
       const boughtIn = yield* boardJob({ boughtIn: true });

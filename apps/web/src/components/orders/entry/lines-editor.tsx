@@ -56,7 +56,7 @@ export function LinesEditor({
             <EmptyMessage
               icon={PackagePlusIcon}
               title="No lines yet"
-              description="Add a line for each approved or live spec the customer is ordering."
+              description="Add a line for each approved or live item the customer is ordering."
               action={picker}
             />
           </div>

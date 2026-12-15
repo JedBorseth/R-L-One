@@ -41,6 +41,7 @@ const downLine = (patch: Partial<DowntimeLine>): DowntimeLine => ({
   woNo: 1,
   seq: 10,
   operationCode: null,
+  customerPo: "",
   partNo: "ZZP",
   downHours: 0,
   stops: 1,

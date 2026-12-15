@@ -16,6 +16,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { formatInteger } from "@/lib/format";
+import { orderText } from "@/lib/order-ref";
 import {
   correctBookingAtom,
   productionKey,
@@ -109,7 +110,8 @@ export function ReopenJobDialog({
             <p className="text-muted-foreground">
               {job.leftovers.length > 0 && "Leftover stock already cleared stays where it went. "}
               {lineClosed &&
-                `Order line ${job.orderNo}/${job.lineNo} stays closed; anything more made goes to the job's pallets.`}
+                job.orderNo !== null &&
+                `The line on ${orderText({ ...job, orderNo: job.orderNo })} stays closed; anything more made goes to the job's pallets.`}
             </p>
           )}
           {job.completionReason && (
