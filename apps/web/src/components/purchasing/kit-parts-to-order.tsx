@@ -273,7 +273,9 @@ export function KitPartsToOrder() {
                           placeholder="No price"
                           className="w-28 tabular"
                           value={d.price}
-                          onChange={(e) => setDraft(p, { price: e.target.value, priceEdited: true })}
+                          onChange={(e) =>
+                            setDraft(p, { price: e.target.value, priceEdited: true })
+                          }
                         />
                       </TableCell>
                       <TableCell>

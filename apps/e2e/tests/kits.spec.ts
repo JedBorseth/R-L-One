@@ -270,6 +270,57 @@ test("buys a kit's bought-in part on a purchase order the buyer confirms", async
   await expect(foamRow).toContainText("0/200 in");
 });
 
+test("proposes a kit's bought-in part on its minimum order, overs and set-up", async ({
+  page,
+  request,
+}) => {
+  const { code, box, kit } = await newKit(request);
+  const { partId, partNo } = await foamPart(request, code);
+  await rpc(request, "createSupplier", { code, name: `ZZ Foam ${code}` });
+  await rpc(request, "setSpecComponents", {
+    specNo: kit,
+    components: [
+      { componentSpecNo: box, qtyPerKit: 1 },
+      {
+        componentPartId: partId,
+        qtyPerKit: 2,
+        supplierCode: code,
+        unitCost: 0.25,
+        moq: 500,
+        oversPct: 10,
+        setupCost: 40,
+      },
+    ],
+  });
+  await rpc(request, "setSpecStatus", { specNo: kit, status: "approved" });
+  const created = await rpc<{ line: { worksOrderNo: number | null } }>(
+    request,
+    "createOrderFromSpec",
+    {
+      specNo: kit,
+      quantity: 100,
+      price: 9,
+      dueOn: businessDaysFromToday(10),
+      useComponentStock: false,
+    },
+  );
+  const what = `${partNo} on job ${created.line.worksOrderNo}`;
+
+  await page.goto("/board-to-order");
+  // 100 kits need 200 (220 with overs): the supplier's minimum of 500 is proposed, its $40
+  // set-up spread over them: 0.25 + 40 / 500 = 0.33 each.
+  const quantity = page.getByRole("spinbutton", { name: `Quantity of ${what}`, exact: true });
+  const price = page.getByRole("spinbutton", { name: `Price of ${what}`, exact: true });
+  await expect(quantity).toHaveValue("500");
+  await expect(price).toHaveValue("0.33");
+  await expect(page.getByRole("row").filter({ hasText: partNo })).toContainText(
+    "Min. order 500 · 10% overs · $40.00 set-up in the price",
+  );
+  // Buying more spreads the set-up thinner.
+  await quantity.fill("1000");
+  await expect(price).toHaveValue("0.29");
+});
+
 test("amending a kit line changes its components and keeps it on the history", async ({
   page,
   request,

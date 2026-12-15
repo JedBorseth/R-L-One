@@ -479,7 +479,9 @@ OrderlineBOX costs every spec from its style formula, board price bands and rout
   new version or a copy.
 - **New specs.** `createSpec` with a style and no blank gets the blank and scores from the same
   engine (`fillNew`), its glue flap from the flute when the style has a glue tab, and the style's
-  route rows whose conditions its design meets.
+  route rows whose conditions its design meets: join, print colours, component, stock board, die
+  cut and hand holes (any kind). Specs record nothing a case-maker condition can test, so a row
+  that needs a case maker is left out.
 
 ### Stock sheets
 

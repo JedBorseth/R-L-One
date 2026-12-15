@@ -5,8 +5,8 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
-import { ESTIMATED_HOURS, OUTSIDE_PROCESS, PALLET_COLUMNS } from "./rows.ts";
 import { PIECES_PER_BOX } from "./pieces.ts";
+import { ESTIMATED_HOURS, OUTSIDE_PROCESS, PALLET_COLUMNS } from "./rows.ts";
 
 /**
  * The job sheet (production docket) of a works order: the job with its order line, customer

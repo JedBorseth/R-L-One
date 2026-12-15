@@ -110,6 +110,25 @@ export async function newJob(request: APIRequestContext, design: Record<string, 
   return { code, specNo: spec.specNo, orderNo: created.order.orderNo, woNo, machineCode };
 }
 
+/**
+ * A live style of a fresh flute with the given components (OrderlineBOX PCKm003a): a two-piece
+ * box is one component of quantity 2. Its name says nothing about pieces.
+ */
+export async function newStyle(
+  request: APIRequestContext,
+  components: ReadonlyArray<{ readonly description: string; readonly quantity: number }>,
+) {
+  const suffix = testCode("", 6).slice(2);
+  const flute = `ZZ${suffix}`;
+  await rpc(request, "upsertFlute", { code: flute, description: "ZZ e2e flute" });
+  return rpc<{ id: number; styleNo: string }>(request, "createStyle", {
+    styleNo: `ZZ${suffix}`,
+    fluteCode: flute,
+    description: "ZZ shipper",
+    components,
+  });
+}
+
 /** Replaces `window.print` so a test can press Print; `printCount` reads how often it ran. */
 export async function stubPrint(page: Page) {
   await page.addInitScript(() => {

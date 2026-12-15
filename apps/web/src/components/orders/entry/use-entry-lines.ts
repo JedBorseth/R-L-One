@@ -93,7 +93,9 @@ export function useEntryLines() {
   const updateCharge = (key: number, patch: Partial<ChargeDraft>) =>
     setCharges((prev) =>
       prev.map((c) =>
-        c.key === key ? { ...c, ...patch, ...(patch.value !== undefined ? { edited: true } : {}) } : c,
+        c.key === key
+          ? { ...c, ...patch, ...(patch.value !== undefined ? { edited: true } : {}) }
+          : c,
       ),
     );
   const removeCharge = (key: number) => setCharges((prev) => prev.filter((c) => c.key !== key));

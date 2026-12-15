@@ -10,7 +10,6 @@ import { BOARD_KINDS, NEEDS_BOARD } from "./rows.ts";
  * agree with each other and with the board status (`boardSql.ts`).
  */
 
-
 /** Sheets job `w` needs: quantity x pieces per box / number up, rounded up, no overs. */
 export const SHEETS_REQUIRED = `ceil(w.quantity * ${PIECES_PER_BOX}
     / greatest(coalesce(v.number_out_deckle, 1) * coalesce(v.number_out_chop, 1), 1))::int`;

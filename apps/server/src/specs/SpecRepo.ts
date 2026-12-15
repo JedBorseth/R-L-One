@@ -744,12 +744,12 @@ export class SpecRepo extends Context.Service<
                   OR cardinality(v.component3_cross_scores_16ths) > 0) AS third
           FROM spec_versions v WHERE v.id = ${versionId}
         `.pipe(Effect.orDie);
-        if (pieces && pieces.third && pieces.components < 3) {
+        if (pieces?.third && pieces.components < 3) {
           return yield* new ValidationFailed({
             message: "Only an item whose style has three components has component 3 scores",
           });
         }
-        if (pieces && pieces.second && pieces.components < 2) {
+        if (pieces?.second && pieces.components < 2) {
           return yield* new ValidationFailed({
             message:
               "Only an item whose style has two or more components has a second component's blank, number out or scores",

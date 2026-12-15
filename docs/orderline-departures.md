@@ -395,11 +395,15 @@ print largest under it. The board box has a blank "Sheets received" area for wri
 board as it arrives.
 
 A two-piece box (OrderlineBOX style 2201, "RSC 2-piece, 2 x component") is two half-blanks,
-each a glue flap and two panels, glued at the corners. RL One has no style components yet, so
-a job is two-piece when its style or description says two-piece (2-piece, 2pc). Its spec
-describes one piece; the docket prints a TWO PIECE band with the pieces per box and the pieces
-to make, draws one piece, and its sheets needed count two pieces for every box. Board ordering
-and the stock screen's board demand still count one blank per box.
+each a glue flap and two panels, glued at the corners. A box takes as many of its spec's blank
+as its style's first component says (a two-piece style is one component of quantity 2; words
+in its names no longer count). Its spec describes one piece; the docket prints a TWO PIECE band
+with the pieces per box and the pieces to make, draws one piece, and its sheets needed, the
+job's board, Board to order and the stock screen's board demand all count that many blanks for
+every box. A spec of a style with more components keeps the second component's blank and number
+out and manual scores for components 2 and 3 (OrderlineBOX `dimwidth2`, `nodecal2`,
+`PCKt001ds`) on the spec page; the docket and the board counts are the first component's
+only.
 
 Each docket carries a to-scale drawing made from the spec: a box its finished shape and its
 slotted blank (glue flap, panels, flaps, slots and scores; drawn turned half a turn so the glue
@@ -1286,6 +1290,9 @@ of kind `other`) with their usual supplier and what one costs. Ordering the kit 
   parts and leaves the PO to the buyer. A bought-in spec goes on a stocked-product PO, so it
   must be bought in to receive to stock; the PO orders the version the kit job was raised with
   without asking about a later one, and proposes the supplier's price on file when there is one.
+  The proposal follows the part's buying terms on the kit's spec, as rl-erp's kit template
+  costs it: the shortfall plus its overs %, rounded up, and at least its minimum order, with its
+  one-time set-up spread over the price each (the PO's notes name it).
 
 Amending a kit line's quantity or due date ("Order line amendments") carries to its components
 with the kit job:

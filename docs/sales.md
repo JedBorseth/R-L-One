@@ -116,6 +116,9 @@ editor.
   matches one on file keeps its source, any other is "manual". Staff who may change prices
   (`prices.edit`) can roll an increase back on the line, with a reason.
 - **Charges.** One-time charges, filled in from the quote's plates, dies and tooling on the
-  spec's first order, and editable.
+  spec's first order, and editable. A charge with amounts per quantity break is offered at the
+  amount for the break the line's quantity falls in (below the first break, its price), and
+  follows the quantity until staff type over it; one that charges nothing at that quantity is
+  left off the order.
 - **Saving.** `enterSalesOrder` and `addSalesOrderLines` save everything or nothing;
   `OrderLineRefused` names the line at fault. The saved page links to the acknowledgement.
