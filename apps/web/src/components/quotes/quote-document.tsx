@@ -24,9 +24,10 @@ export interface QuoteDocumentProps {
   readonly ctx: QuotingContext;
 }
 
+/** Unit prices print as rl-erp's quote PDF prints them: 3 decimals under $10, else cents. */
 const smallNumFormat = new Intl.NumberFormat("en-CA", {
   minimumFractionDigits: 3,
-  maximumFractionDigits: 4,
+  maximumFractionDigits: 3,
 });
 const standardNumFormat = new Intl.NumberFormat("en-CA", {
   minimumFractionDigits: 2,

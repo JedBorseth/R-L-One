@@ -4,7 +4,9 @@ import {
   Quote,
   QuoteBreak,
   QuoteListSummary,
+  QuoteSend,
   QuoteSummary,
+  QuoteVersion,
   QuotingSetup,
   type StaffUser,
   seesQuoteWorkings,
@@ -79,7 +81,8 @@ export const redactQuoteListSummary = (user: StaffUser, s: QuoteListSummary): Qu
 /**
  * A quote as `user` may see it: the break fields as in a summary, the inputs and results
  * only to staff who see the workings (`seesQuoteWorkings`), the results trimmed to their
- * one-time charges without `costs.view`, and manual prices only with `prices.view`.
+ * one-time charges without `costs.view`, and manual prices, the prices on each version and
+ * the prices on each send only with `prices.view`.
  * `canApprove` also needs `quotes.approve`.
  */
 export const redactQuote = (user: StaffUser, q: Quote): Quote => {
@@ -95,6 +98,10 @@ export const redactQuote = (user: StaffUser, q: Quote): Quote => {
     inputs: workings ? q.inputs : null,
     results: workings ? redactResults(q.results, sight) : null,
     priceOverrides: sight.prices ? q.priceOverrides : {},
+    versions: sight.prices
+      ? q.versions
+      : q.versions.map((v) => new QuoteVersion({ ...v, prices: [] })),
+    sends: sight.prices ? q.sends : q.sends.map((x) => new QuoteSend({ ...x, prices: [] })),
     canApprove,
   });
 };

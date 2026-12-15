@@ -26,6 +26,7 @@ import {
   type PricedBreak,
   priceBreaks,
   type QuotingContext,
+  roundUnitPrice,
 } from "@rl-one/domain/quoting";
 import * as Arr from "effect/Array";
 import * as Context from "effect/Context";
@@ -193,6 +194,8 @@ const VersionRow = Schema.Struct({
   status: Schema.String,
   reason: Schema.String,
   specNo: Schema.NullOr(Schema.Int),
+  wonAt: Schema.NullOr(Schema.Date),
+  wonQuantity: Schema.NullOr(Schema.Number),
 });
 const decodeVersions = Schema.decodeUnknownEffect(Schema.Array(VersionRow));
 const SendRow = Schema.Struct({
@@ -204,6 +207,16 @@ const SendRow = Schema.Struct({
   sentByName: Schema.NullOr(Schema.String),
 });
 const decodeSends = Schema.decodeUnknownEffect(Schema.Array(SendRow));
+const decodeIncreases = Schema.decodeUnknownEffect(
+  Schema.Array(
+    Schema.Struct({
+      id: Schema.Int,
+      name: Schema.String,
+      effectiveDate: Schema.String,
+      pct: Schema.Number,
+    }),
+  ),
+);
 const decodeReferences = Schema.decodeUnknownEffect(
   Schema.Array(Schema.Struct({ reference: Schema.String })),
 );
@@ -535,6 +548,33 @@ export class QuoteRepo extends Context.Service<
         return row;
       });
 
+      /**
+       * The customer's price increases since `quoteDate` (rl-erp's `incForQuote`): approved
+       * customer increases for that customer, effective after the quote date and on or before
+       * today, compounded in date order. Undo puts an increase back to draft, so an undone one
+       * never counts. Null when there is none (or no customer).
+       */
+      const increaseSince = Effect.fn("QuoteRepo.increaseSince")(function* (
+        customerCode: string | null,
+        quoteDate: string,
+      ) {
+        if (customerCode === null) return null;
+        const rows = yield* sql`
+          SELECT pi.id, pi.name, pi.effective_date::text AS "effectiveDate", pc.pct::float8 AS pct
+          FROM price_increases pi
+          JOIN price_increase_customers pc ON pc.increase_id = pi.id
+          WHERE pi.kind = 'customer' AND pi.status = 'applied'
+            AND pc.customer_code = ${customerCode} AND pc.pct <> 0
+            AND pi.effective_date > ${quoteDate}::date
+            AND pi.effective_date <= ${businessDate()}::date
+          ORDER BY pi.effective_date, pi.id
+        `.pipe(Effect.flatMap(decodeIncreases), Effect.orDie);
+        if (rows.length === 0) return null;
+        const factor = rows.reduce((f, r) => f * (1 + r.pct / 100), 1);
+        if (Math.abs(factor - 1) < 1e-9) return null;
+        return { factor, pct: (factor - 1) * 100, increases: rows };
+      });
+
       /** The quote with its breaks, events and today's approval rules, in one statement. */
       const get = Effect.fn("QuoteRepo.get")(function* (quoteNo: number) {
         const user = yield* CurrentUser;
@@ -560,7 +600,12 @@ export class QuoteRepo extends Context.Service<
         const versionRows = yield* sql`
           SELECT f.id, f.quote_no AS "quoteNo", f.reference, f.quote_date::text AS "quoteDate",
                  f.sent_at AS "sentAt", f.status, f.requote_reason AS reason,
-                 s.spec_no AS "specNo"
+                 s.spec_no AS "specNo",
+                 CASE WHEN f.status = 'won' THEN f.decided_at END AS "wonAt",
+                 CASE WHEN f.status = 'won' THEN
+                   (SELECT l.quantity::float8 FROM sales_order_lines l
+                    WHERE l.order_no = f.sales_order_no ORDER BY l.line_no LIMIT 1)
+                 END AS "wonQuantity"
           FROM quotes f LEFT JOIN specs s ON s.id = f.spec_id
           WHERE coalesce(f.family_id, f.id) = ${row!.familyId ?? row!.id}
           ORDER BY f.quote_no
@@ -581,6 +626,8 @@ export class QuoteRepo extends Context.Service<
           FROM crm_tasks t WHERE t.quote_id = ${row!.id} AND t.completed_at IS NULL
         `.pipe(Effect.flatMap(decodeFollowUps), Effect.orDie);
         const summary = summaryFields(row!, breaks, rules);
+        const priceIncreaseSince =
+          row!.status === "draft" ? null : yield* increaseSince(row!.customerCode, row!.quoteDate);
         return yield* decodeQuote({
           ...summary,
           contactId: row!.contactId,
@@ -600,6 +647,7 @@ export class QuoteRepo extends Context.Service<
             prices: (versionBreaks[String(id)] ?? []).map(sentPrice),
           })),
           sends,
+          priceIncreaseSince,
           followUp: followUp
             ? {
                 taskId: followUp.taskId,
@@ -1292,13 +1340,30 @@ export class QuoteRepo extends Context.Service<
                 : [],
             });
             // "As sent": the sent prices become manual prices, so today's calculated price
-            // shows beneath each one. "Today": priced afresh.
+            // shows beneath each one. "With the increase": those prices raised by the
+            // customer's increases since the quote date, each rounded once as a unit price
+            // (rl-erp's `raise`). "Today": priced afresh.
+            let factor = 1;
+            if (input.prices === "with_increase") {
+              const since = yield* increaseSince(source.customerCode, source.quoteDate);
+              if (since === null) {
+                return yield* new InvalidState({
+                  entity: "Quote",
+                  key: quoteKey(source),
+                  message: "No customer price increase has taken effect since this quote's date",
+                });
+              }
+              factor = since.factor;
+            }
             const overrides: Record<string, number> =
-              input.prices === "as_sent"
-                ? Object.fromEntries(
-                    breaks.map((b) => [String(Math.round(b.quantity * 100) / 100), b.unitPrice]),
-                  )
-                : {};
+              input.prices === "today"
+                ? {}
+                : Object.fromEntries(
+                    breaks.map((b) => [
+                      String(Math.round(b.quantity * 100) / 100),
+                      factor === 1 ? b.unitPrice : roundUnitPrice(b.unitPrice * factor),
+                    ]),
+                  );
             yield* price(
               created.id,
               source.quoteType as QuoteTypeId,

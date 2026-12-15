@@ -370,8 +370,12 @@ export const RequoteReason = Schema.Literals([
 ]);
 export type RequoteReason = typeof RequoteReason.Type;
 
-/** How the new version is priced: the prices sent (as manual prices) or today's costs. */
-export const RequotePrices = Schema.Literals(["as_sent", "today"]);
+/**
+ * How the new version is priced (rl-erp round 26): the prices sent (as manual prices), those
+ * prices raised by the customer's price increases that took effect since the quote date (as
+ * manual prices), or today's costs.
+ */
+export const RequotePrices = Schema.Literals(["as_sent", "with_increase", "today"]);
 export type RequotePrices = typeof RequotePrices.Type;
 
 /** A price as it went to the customer. */
@@ -409,8 +413,37 @@ export class QuoteVersion extends Schema.Class<QuoteVersion>("QuoteVersion")({
   status: Schema.Literals(["draft", "sent", "won", "lost"]),
   /** Why it was requoted ("" for the first quote). */
   reason: Schema.String,
+  /** Its quoted prices; empty for staff without `prices.view`. */
   prices: Schema.Array(SentPrice),
   specNo: Schema.NullOr(PositiveInt),
+  /** When the customer approved it (marked won or converted); null unless won. */
+  wonAt: Schema.NullOr(Schema.Date),
+  /** The quantity ordered when it was won with a sales order; null otherwise. */
+  wonQuantity: Schema.NullOr(NonNegative),
+}) {}
+
+/** A customer price increase that took effect after a quote's date. */
+export class QuoteIncreaseApplied extends Schema.Class<QuoteIncreaseApplied>(
+  "QuoteIncreaseApplied",
+)({
+  id: RowId,
+  name: Schema.String,
+  effectiveDate: IsoDate,
+  /** This customer's % on that increase. */
+  pct: Schema.Number,
+}) {}
+
+/**
+ * The customer's price increases since a quote was dated (rl-erp's `incForQuote`): every
+ * approved customer increase for its customer whose effective date is after the quote date
+ * and on or before today, compounded. An undone increase is a draft again and does not count.
+ */
+export class QuotePriceIncrease extends Schema.Class<QuotePriceIncrease>("QuotePriceIncrease")({
+  /** The compound multiplier, e.g. 1.0815 for +5% then +3%. */
+  factor: Schema.Number,
+  /** (factor − 1) × 100. */
+  pct: Schema.Number,
+  increases: Schema.Array(QuoteIncreaseApplied),
 }) {}
 
 /** A send recorded on the quote: who it went to and the prices as sent. */
@@ -535,8 +568,13 @@ export class Quote extends Schema.Class<Quote>("Quote")({
   /** The quote this one requotes, and every version of the family (this one included). */
   requoteOf: Schema.NullOr(Schema.String),
   versions: Schema.Array(QuoteVersion),
-  /** Each time it was sent, newest last. */
+  /** Each time it was sent, newest last. Their prices are empty without `prices.view`. */
   sends: Schema.Array(QuoteSend),
+  /**
+   * The customer's price increases since the quote date, for a sent, won or lost quote with a
+   * customer; null for a draft and when none has taken effect.
+   */
+  priceIncreaseSince: Schema.NullOr(QuotePriceIncrease),
   /** The open follow-up task raised when it was sent, if any. */
   followUp: Schema.NullOr(QuoteFollowUp),
   /** Who may decide its approval now (empty when nobody needs to). */

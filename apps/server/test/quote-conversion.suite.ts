@@ -322,6 +322,12 @@ export const quoteConversionSuite = () =>
 
               const order = yield* orders.getSalesOrder({ orderNo: result.salesOrderNo! });
               expect(order.deliveryAddressId).toBe(addressId);
+              // The history tags the version won with its date and the quantity ordered.
+              expect(result.quote.versions.at(-1)).toMatchObject({
+                status: "won",
+                wonAt: expect.any(Date),
+                wonQuantity: order.lines[0]?.quantity,
+              });
               const woNo = order.lines[0]?.worksOrderNo;
               expect(woNo).toBeTypeOf("number");
               const proposals = yield* purchasing.listJobBoardProposals({});

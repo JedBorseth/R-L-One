@@ -113,6 +113,27 @@ editor from it) and, if they use corrugated board, a `BoardSpec` priced with
 warning and uses the manual $/MSF override field the form offers, as rl-erp does. A margin is a
 gross-profit % on the inputs (`gpPct`); selling price = cost ÷ (1 − gp).
 
+**Unit prices** are rounded as rl-erp rounds them (`roundUnit` in its `calc.js` and
+`modules/quotes.js`; `roundUnitPrice` in `common.ts`): to 3 decimals under $10 and to the cent
+from $10, so $2.70146 is $2.701 and $12.3456 is $12.35. `priceBreaks` rounds every break's price
+that way and totals it as unit × quantity to the cent, and the customer's copy and "Copy quote
+text" print unit prices the same way (rl-erp's PDF `m4`: 3 decimals under $10, else 2). The
+same rounding applies to:
+
+- a price typed over the engine's (RL One rounds it; rl-erp keeps what was typed, which can
+  print a unit price that does not multiply out to its total);
+- a break raised to a minimum (the custom engine's minimum order charge, the minimum order
+  value): the total is the exact minimum and the unit price minimum ÷ quantity to 4 decimals,
+  as rl-erp's `calc.js` does;
+- price increases on spec breaks and price bands (`PriceIncreaseRepo`) and a requote with the
+  increase;
+- the US$ price on the customer's copy: CAD unit ÷ the US$ selling divisor, printed at 3
+  decimals under $10 (rl-erp rounds `usdUnitPrice` with `roundUnit`).
+
+A converted spec's break price and the order line price take the quote's already-rounded unit
+price (`ConvertQuote.ts` stores it to 4 decimals, which keeps it unchanged). Staff screens show
+costs and engine prices to 4 decimals under $10, as rl-erp's editor does.
+
 `runQuote(id, raw, ctx)` normalizes, prices and describes a quote and never throws: an engine
 error comes back as a warning on an empty result.
 
@@ -193,6 +214,28 @@ increases). The original records "Requoted as …" and shows "Replaced by …"; 
 the family with each version's reason and prices, and the quotes list shows "Version n of m".
 A won or lost quote is requoted the same way instead of being reopened (`setQuoteStatus` still
 accepts `draft` for the API).
+
+- *The increase since a quote* (`Quote.priceIncreaseSince`, rl-erp's `incForQuote`): for a
+  sent, won or lost quote with a customer, every approved customer increase for that customer
+  whose effective date is after the quote date and on or before today, each at that customer's
+  %, compounded in date order. An increase still waiting for its date does not count yet, and an
+  undone one is a draft again and never counts (docs/orderline-departures.md, "Price increases
+  can be undone, and take effect on their date"). `with_increase` raises each price sent by the
+  compound factor and rounds it once as a unit price (2.74 × 1.155 → 3.165), as rl-erp's
+  `raise` does; with no increase since it is refused (`InvalidState`) and the dialog does not
+  offer it.
+- *The banner.* A sent or won quote that such an increase post-dates, and that no requote has
+  replaced, shows "Price increase since this quote: +x% (from date)", what a reorder would cost
+  now at the quantity won (else the largest break), and **Requote with the increase**, which
+  opens the requote dialog with reason "Price increase" and the increase picked. The quote
+  itself is unchanged.
+- *The history* (Records → Versions; rl-erp's "Quote history", owner's request in round 26).
+  Each version shows the date it was quoted and the date it was sent, its reason ("First
+  quote" for the first), its prices and its status. The version the customer approved (won) is
+  tinted green and tagged "Approved by customer" with the date it was won
+  (`QuoteVersion.wonAt`, `quotes.decided_at`) and, when it was won with a sales order, the
+  quantity ordered (`wonQuantity`, the order's first line); the version being viewed is
+  outlined. Version and send prices reach only staff with `prices.view`.
 
 **CRM** (go-live questionnaire S4; docs/orderline-departures.md, "Quote follow-ups, win
 chance and potential value").
@@ -367,7 +410,7 @@ can be undone, and take effect on their date").
   price ≥ cost, total = unit × qty, unit price never rising with quantity, a valid spec);
   `QUOTE_FUZZ_N=1000` runs a large batch. A failure prints the inputs that broke it. Server tests:
   `apps/server/test/quoting-*.test.ts` (need the database). Browser tests:
-  `apps/e2e/tests/{quotes,quotes-workflow,quote-numbers,quote-stock-sheets,board-prices,quoting-rates,price-increases}.spec.ts`;
+  `apps/e2e/tests/{quotes,quotes-workflow,quote-history,quote-numbers,quote-stock-sheets,board-prices,quoting-rates,price-increases}.spec.ts`;
   the approval and rates specs change the shared quoting settings and put them back afterwards.
 - Changing an engine's maths: compare with rl-erp first. Run its legacy JS in Node (a `vm`
   context with a stub `window`, `ERP.ui` and `ERP.store`) on a handful of inputs, outside the
