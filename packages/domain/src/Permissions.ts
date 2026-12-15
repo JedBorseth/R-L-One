@@ -60,7 +60,7 @@ export const PERMISSION_LABELS: Record<Permission, string> = {
   "despatch.view": "View despatches",
   "despatch.edit": "Despatch and cancel despatches",
   "invoicing.view": "View invoices",
-  "invoicing.edit": "Create manual invoices",
+  "invoicing.edit": "Create manual invoices and correct pending ones",
   "invoices.issue": "Issue invoices and mark them posted",
   "invoices.credit": "Credit notes and voids",
   "setup.view": "View setup tables",
