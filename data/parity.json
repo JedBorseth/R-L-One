@@ -552,7 +552,7 @@
         "apps/e2e/tests/status-links.spec.ts"
       ],
       "gaps": [
-        "Customers have no portal logons: they cannot sign in, see past orders, quotes or invoices, or send order and quote requests (the portal stays later, go-live questionnaire S5)."
+        "Customers have no portal logons: they cannot sign in to see past orders, quotes or invoices (the portal stays later, go-live questionnaire S5); quote and order requests come through status links (PCKt022, PCKt023)."
       ],
       "notes": "Holds the customers' order-status links (go-live questionnaire X4), the closest program to customer access: staff create, copy and revoke a tokenized link from a sales order or a customer, and the customer opens a read-only page under /s/<token> (apps/web/src/routes/s/$token.tsx) with progress, shipments, call-offs and ETA, no prices. See docs/auth.md, Customer pages, and docs/orderline-departures.md."
     },
@@ -1900,13 +1900,51 @@
     },
     "PCKt022": {
       "area": "sales",
-      "plan": "later",
-      "why": "The owner wants a customer portal built for possible future use but not as a priority (go-live questionnaire S5, 2026-12-14). Customers' order status and ETA links under /s/ (X4) come first."
+      "plan": "phase-1",
+      "rpcs": [
+        "getPortalRequests",
+        "requestQuote",
+        "listCustomerRequests",
+        "getCustomerRequest",
+        "acceptQuoteRequest",
+        "declineCustomerRequest"
+      ],
+      "screens": [
+        "apps/web/src/routes/_staff/customer-requests/index.tsx",
+        "apps/web/src/routes/_staff/customer-requests/$id.tsx",
+        "apps/web/src/routes/_staff/customers/$code.tsx"
+      ],
+      "e2e": [
+        "apps/e2e/tests/customer-requests.spec.ts"
+      ],
+      "gaps": [
+        "Accepting, declining or replying to a quote request does not email the customer (RL One has no email service); they see the outcome and reply on their status page."
+      ],
+      "notes": "Built 2026-12-15 on the order-status links: staff create a customer's link with requests allowed, the customer asks for a quote on /s/<token> (description, style, board, size, colours, closure, reference, one to six quantities, notes), and staff start a quote from it or decline it with a reply on Customer requests. New requests count on the dashboard. Style, board and closure are free text, and accepting starts a quote rather than a spec (docs/orderline-departures.md, Customers get status links, not portal logons; docs/auth.md, Customer pages)."
     },
     "PCKt023": {
       "area": "sales",
-      "plan": "later",
-      "why": "The owner wants a customer portal built for possible future use but not as a priority (go-live questionnaire S5, 2026-12-14). Customers' order status and ETA links under /s/ (X4) come first."
+      "plan": "phase-1",
+      "rpcs": [
+        "getPortalRequests",
+        "requestOrder",
+        "listCustomerRequests",
+        "getCustomerRequest",
+        "acceptOrderRequest",
+        "declineCustomerRequest"
+      ],
+      "screens": [
+        "apps/web/src/routes/_staff/customer-requests/index.tsx",
+        "apps/web/src/routes/_staff/customer-requests/$id.tsx",
+        "apps/web/src/routes/_staff/customers/$code.tsx"
+      ],
+      "e2e": [
+        "apps/e2e/tests/customer-requests.spec.ts"
+      ],
+      "gaps": [
+        "Accepting, declining or replying to an order request does not email the customer (RL One has no email service); they see the outcome and reply on their status page."
+      ],
+      "notes": "Built 2026-12-15 on the order-status links: the customer asks to repeat one of their items ordered before, with quantity, PO and wanted date, and staff enter the order from it through order entry (on-stop accounts, prospects, unapproved items and minimum order values refused as usual) or decline it with a reply. No prices on the customer's side (docs/orderline-departures.md, Customers get status links, not portal logons)."
     },
     "PCKp004": {
       "area": "estimating",

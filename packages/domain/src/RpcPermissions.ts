@@ -1,15 +1,16 @@
 import type * as RpcGroup from "effect/rpc/RpcGroup";
 import type { Permission } from "./Permissions.ts";
+import type { PortalRequestRpcs } from "./PortalRequest.ts";
 import type { RlOneRpcs } from "./Rpcs.ts";
 import type { OrderStatusRpcs } from "./StatusLink.ts";
 
 /**
- * The name of every staff RPC in the contract. The customers' order-status group has no
- * `Authentication` middleware (a token opens it), so it needs no permission.
+ * The name of every staff RPC in the contract. The customers' order-status and request groups
+ * have no `Authentication` middleware (a token opens them), so they need no permission.
  */
 export type RpcName = Exclude<
   RpcGroup.Rpcs<typeof RlOneRpcs>["_tag"],
-  RpcGroup.Rpcs<typeof OrderStatusRpcs>["_tag"]
+  RpcGroup.Rpcs<typeof OrderStatusRpcs>["_tag"] | RpcGroup.Rpcs<typeof PortalRequestRpcs>["_tag"]
 >;
 
 /**
@@ -181,6 +182,14 @@ export const RPC_PERMISSIONS: { readonly [Name in RpcName]: RpcPermission } = {
   listStatusLinks: "orders.view",
   createStatusLink: "orders.edit",
   revokeStatusLink: "orders.edit",
+  // Customer quote and order requests sent through status links. Accepting one raises a
+  // quote or an order, so it needs what that does; declining needs the same, by kind,
+  // checked in the handler.
+  listCustomerRequests: "sales.view",
+  getCustomerRequest: "sales.view",
+  acceptQuoteRequest: "estimating.edit",
+  acceptOrderRequest: "orders.edit",
+  declineCustomerRequest: "sales.view",
   createOrderFromSpec: "orders.edit",
   listOrderItems: "orders.edit",
   previewOrderLine: "orders.edit",

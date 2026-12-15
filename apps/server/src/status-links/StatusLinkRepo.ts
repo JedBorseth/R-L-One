@@ -49,7 +49,8 @@ const linkSelect = `
          coalesce(nullif(cu.name, ''), cu.email) AS "createdBy",
          sl.revoked_at AS "revokedAt",
          coalesce(nullif(ru.name, ''), ru.email) AS "revokedBy",
-         sl.last_viewed_at AS "lastViewedAt", sl.view_count AS "viewCount"
+         sl.last_viewed_at AS "lastViewedAt", sl.view_count AS "viewCount",
+         sl.allow_requests AS "allowRequests"
   FROM status_links sl
   LEFT JOIN sales_orders so ON so.order_no = sl.order_no
   LEFT JOIN auth_user cu ON cu.id = sl.created_by
@@ -64,7 +65,13 @@ const decodeCodes = Schema.decodeUnknownEffect(
 );
 const decodeIds = Schema.decodeUnknownEffect(Schema.Array(Schema.Struct({ id: Schema.Int })));
 const decodeGrant = Schema.decodeUnknownEffect(
-  Schema.Array(Schema.Struct({ customerCode: Schema.String, orderNo: Schema.NullOr(Schema.Int) })),
+  Schema.Array(
+    Schema.Struct({
+      customerCode: Schema.String,
+      orderNo: Schema.NullOr(Schema.Int),
+      allowRequests: Schema.Boolean,
+    }),
+  ),
 );
 
 const LineRow = Schema.Struct({
@@ -205,6 +212,11 @@ export class StatusLinkRepo extends Context.Service<
         if (input.expiresOn !== undefined && input.expiresOn < businessDate()) {
           return yield* new ValidationFailed({ message: "The expiry date has passed" });
         }
+        if (input.allowRequests === true && input.orderNo !== undefined) {
+          return yield* new ValidationFailed({
+            message: "Only a customer's link can take quote and order requests",
+          });
+        }
         let customerCode: string;
         if (input.orderNo !== undefined) {
           const [order] = yield* sql`
@@ -237,9 +249,10 @@ export class StatusLinkRepo extends Context.Service<
         const tokenHash = yield* hashToken(token);
         const [row] = yield* sql`
           INSERT INTO status_links (token_hash, token_hint, customer_code, order_no, expires_on,
-                                    created_by)
+                                    created_by, allow_requests)
           VALUES (${tokenHash}, ${token.slice(0, TOKEN_HINT_LENGTH)}, ${customerCode},
-                  ${input.orderNo ?? null}, ${input.expiresOn ?? null}, ${by})
+                  ${input.orderNo ?? null}, ${input.expiresOn ?? null}, ${by},
+                  ${input.allowRequests ?? false})
           RETURNING id
         `.pipe(Effect.flatMap(decodeIds), Effect.orDie);
         const link = yield* one(row!.id);
@@ -266,7 +279,8 @@ export class StatusLinkRepo extends Context.Service<
           UPDATE status_links SET last_viewed_at = now(), view_count = view_count + 1
           WHERE token_hash = ${tokenHash} AND revoked_at IS NULL
             AND (expires_on IS NULL OR expires_on >= current_date)
-          RETURNING customer_code AS "customerCode", order_no AS "orderNo"
+          RETURNING customer_code AS "customerCode", order_no AS "orderNo",
+                    allow_requests AS "allowRequests"
         `.pipe(Effect.flatMap(decodeGrant), Effect.orDie);
         if (!grant) return yield* invalid;
 
@@ -343,6 +357,7 @@ export class StatusLinkRepo extends Context.Service<
         return new OrderStatusView({
           scope: grant.orderNo !== null ? "order" : "customer",
           orders,
+          requests: grant.allowRequests,
           asOf: today,
         });
       });

@@ -88,6 +88,10 @@ export const salesOrderStatuses = ["open", "complete", "cancelled"] as const;
 
 export const specSampleStatuses = ["pending", "approved", "rejected"] as const;
 
+export const portalRequestKinds = ["quote", "order"] as const;
+
+export const portalRequestStatuses = ["new", "accepted", "declined"] as const;
+
 export const statusLinkStates = ["active", "revoked", "expired"] as const;
 
 export const stockMovementTypes = [

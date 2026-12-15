@@ -61,6 +61,7 @@ export const resetSeeded = Effect.gen(function* () {
     `;
 
     // Customer order-status links.
+    yield* sql`DELETE FROM portal_requests WHERE customer_code IN ${c}`;
     yield* sql`DELETE FROM status_links WHERE customer_code IN ${c}`;
 
     // Quoting: the seed customers' quotes (before their specs), price-increase lines for them,

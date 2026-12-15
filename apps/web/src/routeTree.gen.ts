@@ -29,6 +29,8 @@ import { Route as StaffSamplesRouteImport } from './routes/_staff/samples'
 import { Route as StaffScheduleRouteImport } from './routes/_staff/schedule'
 import { Route as ApiLiveRouteImport } from './routes/api/live'
 import { Route as STokenRouteImport } from './routes/s/$token'
+import { Route as StaffCustomerRequestsIndexRouteImport } from './routes/_staff/customer-requests/index'
+import { Route as StaffCustomerRequestsIdRouteImport } from './routes/_staff/customer-requests/$id'
 import { Route as StaffCustomersIndexRouteImport } from './routes/_staff/customers/index'
 import { Route as StaffCustomersCodeRouteImport } from './routes/_staff/customers/$code'
 import { Route as StaffDespatchIndexRouteImport } from './routes/_staff/despatch/index'
@@ -226,6 +228,17 @@ const STokenRoute = STokenRouteImport.update({
   id: '/s/$token',
   path: '/s/$token',
   getParentRoute: () => rootRouteImport,
+} as any)
+const StaffCustomerRequestsIndexRoute =
+  StaffCustomerRequestsIndexRouteImport.update({
+    id: '/customer-requests/',
+    path: '/customer-requests/',
+    getParentRoute: () => StaffRoute,
+  } as any)
+const StaffCustomerRequestsIdRoute = StaffCustomerRequestsIdRouteImport.update({
+  id: '/customer-requests/$id',
+  path: '/customer-requests/$id',
+  getParentRoute: () => StaffRoute,
 } as any)
 const StaffCustomersIndexRoute = StaffCustomersIndexRouteImport.update({
   id: '/customers/',
@@ -767,6 +780,7 @@ export interface FileRoutesByFullPath {
   '/schedule': typeof StaffScheduleRoute
   '/api/live': typeof ApiLiveRoute
   '/s/$token': typeof STokenRoute
+  '/customer-requests/$id': typeof StaffCustomerRequestsIdRoute
   '/customers/$code': typeof StaffCustomersCodeRoute
   '/despatch/history': typeof StaffDespatchHistoryRoute
   '/despatch/requirements': typeof StaffDespatchRequirementsRoute
@@ -834,6 +848,7 @@ export interface FileRoutesByFullPath {
   '/trips/schedule': typeof StaffTripsScheduleRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/api/test/sign-in': typeof ApiTestSignInRoute
+  '/customer-requests/': typeof StaffCustomerRequestsIndexRoute
   '/customers/': typeof StaffCustomersIndexRoute
   '/despatch/': typeof StaffDespatchIndexRoute
   '/despatches/': typeof StaffDespatchesIndexRoute
@@ -886,6 +901,7 @@ export interface FileRoutesByTo {
   '/api/live': typeof ApiLiveRoute
   '/s/$token': typeof STokenRoute
   '/': typeof StaffIndexRoute
+  '/customer-requests/$id': typeof StaffCustomerRequestsIdRoute
   '/customers/$code': typeof StaffCustomersCodeRoute
   '/despatch/history': typeof StaffDespatchHistoryRoute
   '/despatch/requirements': typeof StaffDespatchRequirementsRoute
@@ -953,6 +969,7 @@ export interface FileRoutesByTo {
   '/trips/schedule': typeof StaffTripsScheduleRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/api/test/sign-in': typeof ApiTestSignInRoute
+  '/customer-requests': typeof StaffCustomerRequestsIndexRoute
   '/customers': typeof StaffCustomersIndexRoute
   '/despatch': typeof StaffDespatchIndexRoute
   '/despatches': typeof StaffDespatchesIndexRoute
@@ -1007,6 +1024,7 @@ export interface FileRoutesById {
   '/api/live': typeof ApiLiveRoute
   '/s/$token': typeof STokenRoute
   '/_staff/': typeof StaffIndexRoute
+  '/_staff/customer-requests/$id': typeof StaffCustomerRequestsIdRoute
   '/_staff/customers/$code': typeof StaffCustomersCodeRoute
   '/_staff/despatch/history': typeof StaffDespatchHistoryRoute
   '/_staff/despatch/requirements': typeof StaffDespatchRequirementsRoute
@@ -1074,6 +1092,7 @@ export interface FileRoutesById {
   '/_staff/trips/schedule': typeof StaffTripsScheduleRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/api/test/sign-in': typeof ApiTestSignInRoute
+  '/_staff/customer-requests/': typeof StaffCustomerRequestsIndexRoute
   '/_staff/customers/': typeof StaffCustomersIndexRoute
   '/_staff/despatch/': typeof StaffDespatchIndexRoute
   '/_staff/despatches/': typeof StaffDespatchesIndexRoute
@@ -1128,6 +1147,7 @@ export interface FileRouteTypes {
     | '/schedule'
     | '/api/live'
     | '/s/$token'
+    | '/customer-requests/$id'
     | '/customers/$code'
     | '/despatch/history'
     | '/despatch/requirements'
@@ -1195,6 +1215,7 @@ export interface FileRouteTypes {
     | '/trips/schedule'
     | '/api/auth/$'
     | '/api/test/sign-in'
+    | '/customer-requests/'
     | '/customers/'
     | '/despatch/'
     | '/despatches/'
@@ -1247,6 +1268,7 @@ export interface FileRouteTypes {
     | '/api/live'
     | '/s/$token'
     | '/'
+    | '/customer-requests/$id'
     | '/customers/$code'
     | '/despatch/history'
     | '/despatch/requirements'
@@ -1314,6 +1336,7 @@ export interface FileRouteTypes {
     | '/trips/schedule'
     | '/api/auth/$'
     | '/api/test/sign-in'
+    | '/customer-requests'
     | '/customers'
     | '/despatch'
     | '/despatches'
@@ -1367,6 +1390,7 @@ export interface FileRouteTypes {
     | '/api/live'
     | '/s/$token'
     | '/_staff/'
+    | '/_staff/customer-requests/$id'
     | '/_staff/customers/$code'
     | '/_staff/despatch/history'
     | '/_staff/despatch/requirements'
@@ -1434,6 +1458,7 @@ export interface FileRouteTypes {
     | '/_staff/trips/schedule'
     | '/api/auth/$'
     | '/api/test/sign-in'
+    | '/_staff/customer-requests/'
     | '/_staff/customers/'
     | '/_staff/despatch/'
     | '/_staff/despatches/'
@@ -1618,6 +1643,20 @@ declare module '@tanstack/react-router' {
       fullPath: '/s/$token'
       preLoaderRoute: typeof STokenRouteImport
       parentRoute: typeof rootRouteImport
+    }
+    '/_staff/customer-requests/': {
+      id: '/_staff/customer-requests/'
+      path: '/customer-requests'
+      fullPath: '/customer-requests/'
+      preLoaderRoute: typeof StaffCustomerRequestsIndexRouteImport
+      parentRoute: typeof StaffRoute
+    }
+    '/_staff/customer-requests/$id': {
+      id: '/_staff/customer-requests/$id'
+      path: '/customer-requests/$id'
+      fullPath: '/customer-requests/$id'
+      preLoaderRoute: typeof StaffCustomerRequestsIdRouteImport
+      parentRoute: typeof StaffRoute
     }
     '/_staff/customers/': {
       id: '/_staff/customers/'
@@ -2324,6 +2363,7 @@ interface StaffRouteChildren {
   StaffSamplesRoute: typeof StaffSamplesRoute
   StaffScheduleRoute: typeof StaffScheduleRoute
   StaffIndexRoute: typeof StaffIndexRoute
+  StaffCustomerRequestsIdRoute: typeof StaffCustomerRequestsIdRoute
   StaffCustomersCodeRoute: typeof StaffCustomersCodeRoute
   StaffDespatchHistoryRoute: typeof StaffDespatchHistoryRoute
   StaffDespatchRequirementsRoute: typeof StaffDespatchRequirementsRoute
@@ -2389,6 +2429,7 @@ interface StaffRouteChildren {
   StaffTripsByDayRoute: typeof StaffTripsByDayRoute
   StaffTripsListRoute: typeof StaffTripsListRoute
   StaffTripsScheduleRoute: typeof StaffTripsScheduleRoute
+  StaffCustomerRequestsIndexRoute: typeof StaffCustomerRequestsIndexRoute
   StaffCustomersIndexRoute: typeof StaffCustomersIndexRoute
   StaffDespatchIndexRoute: typeof StaffDespatchIndexRoute
   StaffDespatchesIndexRoute: typeof StaffDespatchesIndexRoute
@@ -2438,6 +2479,7 @@ const StaffRouteChildren: StaffRouteChildren = {
   StaffSamplesRoute: StaffSamplesRoute,
   StaffScheduleRoute: StaffScheduleRoute,
   StaffIndexRoute: StaffIndexRoute,
+  StaffCustomerRequestsIdRoute: StaffCustomerRequestsIdRoute,
   StaffCustomersCodeRoute: StaffCustomersCodeRoute,
   StaffDespatchHistoryRoute: StaffDespatchHistoryRoute,
   StaffDespatchRequirementsRoute: StaffDespatchRequirementsRoute,
@@ -2509,6 +2551,7 @@ const StaffRouteChildren: StaffRouteChildren = {
   StaffTripsByDayRoute: StaffTripsByDayRoute,
   StaffTripsListRoute: StaffTripsListRoute,
   StaffTripsScheduleRoute: StaffTripsScheduleRoute,
+  StaffCustomerRequestsIndexRoute: StaffCustomerRequestsIndexRoute,
   StaffCustomersIndexRoute: StaffCustomersIndexRoute,
   StaffDespatchIndexRoute: StaffDespatchIndexRoute,
   StaffDespatchesIndexRoute: StaffDespatchesIndexRoute,

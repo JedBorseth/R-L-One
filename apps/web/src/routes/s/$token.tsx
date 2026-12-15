@@ -8,6 +8,7 @@ import type {
 import { ClientOnly, createFileRoute } from "@tanstack/react-router";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { BrandLogo } from "@/components/app/brand";
+import { PortalRequests } from "@/components/status-links/portal-requests";
 import { Skeleton } from "@/components/ui/skeleton";
 import { date, qty } from "@/lib/format";
 import { cn } from "@/lib/utils";
@@ -15,9 +16,10 @@ import { orderStatusQuery } from "@/rpc/status-links";
 
 /**
  * The customer's order-status page (docs/auth.md, "Customer pages"): outside the staff
- * layout, no sign-in, opened by the token in the link staff sent. Read-only and minimal:
+ * layout, no sign-in, opened by the token in the link staff sent. Minimal:
  * order number, their PO, and for each line what was ordered and shipped, its progress and
- * the ETA. A token that doesn't open a page, for whatever reason, gets the same neutral
+ * the ETA, and, on a customer's link that takes them, their quote and order requests. A token
+ * that doesn't open a page, for whatever reason, gets the same neutral
  * message. Kept out of search engines, and the token is not sent on as a referrer.
  */
 export const Route = createFileRoute("/s/$token")({
@@ -72,6 +74,7 @@ function StatusView({ token }: { readonly token: string }) {
           view.orders.map((order) => <OrderCard key={order.orderNo} order={order} />)
         )}
         <p className="text-muted-foreground text-xs">As of {date(view.asOf)}.</p>
+        {view.requests && <PortalRequests token={token} />}
       </div>
     ))
     .render();

@@ -12,6 +12,7 @@ import { KitRpcs } from "./Kit.ts";
 import { OrderEntryRpcs } from "./OrderEntry.ts";
 import { OrderReportRpcs } from "./OrderReport.ts";
 import { OutworkRpcs } from "./Outwork.ts";
+import { CustomerRequestRpcs, PortalRequestRpcs } from "./PortalRequest.ts";
 import { ProductionRpcs } from "./Production.ts";
 import { ProductionPlanRpcs } from "./ProductionPlan.ts";
 import { ProductionReportRpcs } from "./ProductionReport.ts";
@@ -39,7 +40,8 @@ import { TripRpcs } from "./Trip.ts";
  * one. Both sides import it; one Schema codec round-trips every value over the wire.
  * RPC names are unique across groups. docs/api-phase-1.md lists them. Staff groups apply
  * `.middleware(Authentication)`; only groups meant for customers leave it off
- * (`OrderStatusRpcs`, the order-status links).
+ * (`OrderStatusRpcs`, the order-status links, and `PortalRequestRpcs`, the requests sent
+ * through them).
  * RPC_PERMISSIONS (RpcPermissions.ts) names the permission each staff RPC needs.
  */
 export const RlOneRpcs = ReferenceRpcs.merge(
@@ -65,6 +67,8 @@ export const RlOneRpcs = ReferenceRpcs.merge(
   SummaryRpcs,
   StatusLinkRpcs,
   OrderStatusRpcs,
+  PortalRequestRpcs,
+  CustomerRequestRpcs,
   AccessRpcs,
   KitRpcs,
   OutworkRpcs,

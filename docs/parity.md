@@ -12,12 +12,12 @@ staff screen), `e2e` (a browser test), `done` (browser-tested with no gaps left)
 | | Programs | Share of in scope |
 | --- | ---: | ---: |
 | In scope (not `wont-build`) | 161 of 192 | |
-| Has an API | 124 | 77% |
-| Has a screen | 124 | 77% |
-| Browser-tested | 124 | 77% |
+| Has an API | 126 | 78% |
+| Has a screen | 126 | 78% |
+| Browser-tested | 126 | 78% |
 | Done | 83 | 52% |
 
-Plans: `phase-1` 122, `later` 37, `open` 2, `wont-build` 31.
+Plans: `phase-1` 124, `later` 35, `open` 2, `wont-build` 31.
 
 ## sales
 
@@ -34,15 +34,15 @@ Plans: `phase-1` 122, `later` 37, `open` 2, `wont-build` 31.
 | `PCKm036` | Lapsed Reason | `phase-1` | `done` | 3 |  |
 | `PCKm015` | Delivery Addresses | `phase-1` | `done` | 5 |  |
 | `PCKm022` | CRM Tasks | `phase-1` | `e2e` | 3 | The task type's Initial Default Task flag (`defaulttask`) is not a typed attribute and drives nothing: no task is raised when a spec is quoted (left for later). |
-| `PCKm029` | Portal Customers | `later` | `e2e` | 4 | Customers have no portal logons: they cannot sign in, see past orders, quotes or invoices, or send order and quote requests (the portal stays later, go-live questionnaire S5). |
+| `PCKm029` | Portal Customers | `later` | `e2e` | 4 | Customers have no portal logons: they cannot sign in to see past orders, quotes or invoices (the portal stays later, go-live questionnaire S5); quote and order requests come through status links (PCKt022, PCKt023). |
 | `PCKe004` | Orders by Customer | `phase-1` | `done` | 9 |  |
 | `PCKe005` | Orders by Date | `phase-1` | `done` | 1 |  |
 | `PCKe010` | Customer Order History By Spec | `phase-1` | `done` | 3 |  |
 | `PCKe008d` | My CRM | `phase-1` | `done` | 11 |  |
 | `PCKt030` | Batch Order Entry | `phase-1` | `e2e` | 6 | The board required date and the job board PO cannot be set from order entry (left for later). |
 | `PCKt014` | Sales Order | `phase-1` | `e2e` | 21 | The credit limit is shown when an order is entered but not checked against a balance (CheckCreditLimit warns with ignorecreditcheck=W); only on-stop accounts are refused (go-live questionnaire A15 is still open). |
-| `PCKt022` | Customer Quote Requests | `later` | `none` | 0 | The owner wants a customer portal built for possible future use but not as a priority (go-live questionnaire S5, 2026-12-14). Customers' order status and ETA links under /s/ (X4) come first. |
-| `PCKt023` | Customer Order Requests | `later` | `none` | 0 | The owner wants a customer portal built for possible future use but not as a priority (go-live questionnaire S5, 2026-12-14). Customers' order status and ETA links under /s/ (X4) come first. |
+| `PCKt022` | Customer Quote Requests | `phase-1` | `e2e` | 6 | Accepting, declining or replying to a quote request does not email the customer (RL One has no email service); they see the outcome and reply on their status page. |
+| `PCKt023` | Customer Order Requests | `phase-1` | `e2e` | 6 | Accepting, declining or replying to an order request does not email the customer (RL One has no email service); they see the outcome and reply on their status page. |
 | `PCKp033` | Order Acknowledgements | `phase-1` | `e2e` | 4 | The acknowledgement is not emailed from RL One (PCKz002, never used at RL); staff print it or copy its text into an email and mark it sent. |
 
 ## estimating

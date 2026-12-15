@@ -8,6 +8,7 @@ import {
   FactoryIcon,
   FileCheckIcon,
   FileSignatureIcon,
+  InboxIcon,
   LayersIcon,
   type LucideIcon,
   MailCheckIcon,
@@ -32,6 +33,13 @@ interface Queue {
 
 /** Every hand-off from quote to invoice, in the order a job meets them. */
 const queues = (today: string): ReadonlyArray<Queue> => [
+  {
+    key: "customerRequests",
+    label: "Customer requests",
+    detail: "quotes and orders asked for",
+    icon: InboxIcon,
+    link: { to: "/customer-requests", search: { status: "new" } },
+  },
   {
     key: "quotesToApprove",
     label: "Quotes to approve",

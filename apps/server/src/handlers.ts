@@ -9,6 +9,7 @@ import { FloorHandlers } from "./floor/handlers.ts";
 import { InvoiceHandlers } from "./invoicing/handlers.ts";
 import { KitHandlers } from "./kits/handlers.ts";
 import { OutworkHandlers } from "./outwork/handlers.ts";
+import { CustomerRequestHandlers, PortalRequestHandlers } from "./portal-requests/handlers.ts";
 import { ProductionHandlers } from "./production/handlers.ts";
 import { ProductionPlanHandlers } from "./production/ProductionPlanRepo.ts";
 import { ProductionReportHandlers } from "./production/reportHandlers.ts";
@@ -62,6 +63,8 @@ export const RpcHandlers = Layer.mergeAll(
   SummaryHandlers,
   StatusLinkHandlers,
   OrderStatusHandlers,
+  PortalRequestHandlers,
+  CustomerRequestHandlers,
   AccessHandlers,
   KitHandlers,
   OutworkHandlers,

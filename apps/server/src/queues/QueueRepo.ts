@@ -15,8 +15,11 @@ import { IMPORT_USER } from "../orderline-import/Run.ts";
 import { ACK_CHANGED } from "../sales/ackChanged.ts";
 import { BOARD_JOBS_FROM, BOARD_TO_ISSUE, boardState } from "./boardSql.ts";
 
-/** Every queue count but quotes to approve, which follow `QuoteRepo`'s approval rules. */
-export type QueueCounts = Omit<WorkQueues, "quotesToApprove">;
+/**
+ * Every queue count but quotes to approve, which follow `QuoteRepo`'s approval rules, and
+ * customer requests, which `PortalRequestRepo` counts.
+ */
+export type QueueCounts = Omit<WorkQueues, "quotesToApprove" | "customerRequests">;
 
 const decodeCounts = Schema.decodeUnknownEffect(
   Schema.Array(

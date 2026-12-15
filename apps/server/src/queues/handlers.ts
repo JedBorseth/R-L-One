@@ -7,6 +7,7 @@ import {
 } from "@rl-one/domain";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
+import { PortalRequestRepo } from "../portal-requests/PortalRequestRepo.ts";
 import { PurchasingRepo } from "../purchasing/PurchasingRepo.ts";
 import { blankOrder } from "../purchasing/redact.ts";
 import { QuoteEngines } from "../quoting/QuoteEngines.ts";
@@ -27,6 +28,7 @@ export const QueueHandlers = QueueRpcs.toLayer(
     const repo = yield* QueueRepo;
     const quotes = yield* QuoteRepo;
     const boughtIn = yield* BoughtInPurchasing;
+    const requests = yield* PortalRequestRepo;
     return {
       workQueues: ({ asOf }) =>
         Effect.gen(function* () {
@@ -36,7 +38,10 @@ export const QueueHandlers = QueueRpcs.toLayer(
           const quotesToApprove = user.can(QUEUE_PERMISSIONS.quotesToApprove)
             ? (yield* quotes.list({ awaitingMyApproval: true })).length
             : null;
-          const all: WorkQueues = { quotesToApprove, ...counts };
+          const customerRequests = user.can(QUEUE_PERMISSIONS.customerRequests)
+            ? yield* requests.countNew()
+            : null;
+          const all: WorkQueues = { quotesToApprove, customerRequests, ...counts };
           const visible = { ...all };
           for (const key of Object.keys(QUEUE_PERMISSIONS) as Array<keyof WorkQueues>) {
             if (!user.can(QUEUE_PERMISSIONS[key])) visible[key] = null;
@@ -59,4 +64,5 @@ export const QueueHandlers = QueueRpcs.toLayer(
   ),
   Layer.provide(QuoteRepo.layer.pipe(Layer.provide(QuotingSetupRepo.layer))),
   Layer.provide(QuoteEngines.layer),
+  Layer.provide(PortalRequestRepo.layer),
 );
