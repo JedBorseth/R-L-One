@@ -404,6 +404,13 @@ export class JobSheet extends Schema.Class<JobSheet>("JobSheet")({
   customerPo: Schema.String,
   deliveryRef: Schema.String,
   orderInstructions: Schema.String,
+  /**
+   * The order line's flags (all false for a job with no order line): exactly the quantity
+   * ordered, disposable pallets, V on flats. Data only: the printed sheet does not show them.
+   */
+  exactQty: Schema.Boolean,
+  disposablePallets: Schema.Boolean,
+  vOnFlats: Schema.Boolean,
   customerCode: Schema.NullOr(AccountCode),
   customerName: Schema.NullOr(Schema.String),
   invoiceAddress: Schema.NullOr(PrintedAddress),

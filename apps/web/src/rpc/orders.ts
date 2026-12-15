@@ -1,4 +1,4 @@
-import type { IsoDate, ListSalesOrdersInput } from "@rl-one/domain";
+import type { IsoDate, ListOrderAcknowledgementsInput, ListSalesOrdersInput } from "@rl-one/domain";
 import { despatchKey } from "@/rpc/despatch";
 import { RlOneClient } from "@/rpc-client";
 
@@ -59,6 +59,12 @@ export const orderAcknowledgementQuery = (orderNo: number) =>
   RlOneClient.query("getOrderAcknowledgement", { orderNo }, { reactivityKeys: [salesOrdersKey] });
 
 export const markAcknowledgementSentAtom = RlOneClient.mutation("markOrderAcknowledgementSent");
+
+/** A batch of acknowledgements over a range of orders (Order Acknowledgements, PCKp033). */
+export const acknowledgementBatchQuery = (input: ListOrderAcknowledgementsInput) =>
+  RlOneClient.query("listOrderAcknowledgements", input, { reactivityKeys: [salesOrdersKey] });
+
+export const markAcknowledgementsSentAtom = RlOneClient.mutation("markOrderAcknowledgementsSent");
 
 /** Puts lines back to their price before the customer increase they carry (an exception). */
 export const rollBackOrderLinePricesAtom = RlOneClient.mutation("rollBackOrderLinePrices");

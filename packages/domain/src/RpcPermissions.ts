@@ -172,6 +172,8 @@ export const RPC_PERMISSIONS: { readonly [Name in RpcName]: RpcPermission } = {
   setOrderCharges: "orders.edit",
   getOrderAcknowledgement: "orders.view",
   markOrderAcknowledgementSent: "orders.edit",
+  listOrderAcknowledgements: "orders.view",
+  markOrderAcknowledgementsSent: "orders.edit",
   // Outstanding orders reports (PCKp050, SOPp022): values are blanked without `prices.view`.
   outstandingOrdersReport: "orders.view",
 

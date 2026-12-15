@@ -395,6 +395,12 @@ const historyColumns = lineHelper.columns([
     cell: (info) => formatMoney(info.getValue()),
     meta: { label: "Value", align: "right" },
   }),
+  lineHelper.accessor((l) => lineCost(l), {
+    id: "lineCost",
+    header: ({ column }) => <DataTableColumnHeader column={column} title="Cost" />,
+    cell: (info) => formatMoney(info.getValue()),
+    meta: { label: "Cost", align: "right" },
+  }),
   lineHelper.accessor("status", {
     header: ({ column }) => <DataTableColumnHeader column={column} title="Status" />,
     cell: (info) => <OrderStatusBadge status={info.getValue()} />,
@@ -402,10 +408,16 @@ const historyColumns = lineHelper.columns([
   }),
 ]);
 
-/** Needs `orders.view`; values show with `prices.view`. */
+/** A line's cost: its cost per each times its quantity; null without `costs.view`. */
+const lineCost = (l: SalesOrderLine) =>
+  l.costPrice === null ? null : Math.round(l.costPrice * l.quantity * 100) / 100;
+
+/** Needs `orders.view`; values show with `prices.view`, costs with `costs.view`. */
 function OrderHistory({ specNo }: { readonly specNo: string }) {
   const navigate = useNavigate();
-  const showMoney = useAccess().can("prices.view");
+  const access = useAccess();
+  const showMoney = access.can("prices.view");
+  const showCost = access.can("costs.view");
   const result = useAtomValue(specOrderLinesQuery(specNo));
   const rows = AsyncResult.isSuccess(result)
     ? [...result.value].sort(
@@ -417,18 +429,18 @@ function OrderHistory({ specNo }: { readonly specNo: string }) {
     columns: historyColumns,
     pageSize: 10,
     getRowId: (l) => String(l.id),
-    initialState: { columnVisibility: { lineValue: showMoney } },
+    initialState: { columnVisibility: { lineValue: showMoney, lineCost: showCost } },
   });
-  const total = rows
-    ?.filter((l) => l.status !== "cancelled")
-    .reduce((s, l) => s + (l.lineValue ?? 0), 0);
+  const live = rows?.filter((l) => l.status !== "cancelled");
+  const total = live?.reduce((s, l) => s + (l.lineValue ?? 0), 0);
+  const totalCost = live?.reduce((s, l) => s + (lineCost(l) ?? 0), 0);
 
   return (
     <Panel
       title="Order history"
       description={
         rows && rows.length > 0
-          ? `${rows.length} order line${rows.length === 1 ? "" : "s"}${showMoney ? ` · ${formatMoneyCompact(total ?? 0)} ordered` : ""} · last on ${formatDate(rows[0]?.orderDate)}`
+          ? `${rows.length} order line${rows.length === 1 ? "" : "s"}${showMoney ? ` · ${formatMoneyCompact(total ?? 0)} ordered` : ""}${showCost ? ` · ${formatMoneyCompact(totalCost ?? 0)} cost` : ""} · last on ${formatDate(rows[0]?.orderDate)}`
           : "Every order line placed for this item"
       }
       contentClassName="space-y-4"

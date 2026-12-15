@@ -73,7 +73,7 @@ const LINE_SELECT = `
          coalesce(nullif(sol.description, ''), p.description) AS description,
          sol.due_on::text AS "dueOn", sol.quantity::float8 AS "orderedQty",
          dl.quantity::float8 AS quantity,
-         dl.complete_line AS "completeLine",
+         dl.complete_line AS "completeLine", sol.disposable_pallets AS "disposablePallets",
          CASE WHEN co.id IS NULL THEN NULL
               ELSE json_build_object('id', co.id, 'seq', co.seq, 'dueOn', co.due_on::text,
                                      'reference', co.reference)
@@ -157,6 +157,8 @@ const OrderLineRow = Schema.Struct({
   status: Schema.String,
   worksOrderNo: Schema.NullOr(Schema.Int),
   deliveryAddressId: Schema.NullOr(Schema.Int),
+  /** Exact Qty?: no over/under allowance. */
+  exactQty: Schema.Boolean,
 });
 type OrderLineRow = typeof OrderLineRow.Type;
 const decodeOrderLines = Schema.decodeUnknownEffect(Schema.Array(OrderLineRow));
@@ -296,6 +298,7 @@ export class DespatchService extends Context.Service<
                    coalesce(d.due_on, sol.due_on)::text AS "dueOn",
                    sol.quantity::float8 AS quantity,
                    sol.despatched_qty::float8 AS "despatchedQty",
+                   sol.exact_qty AS "exactQty",
                    coalesce(d.quantity, 0)::float8 AS outstanding,
                    wo.wo_no AS "worksOrderNo",
                    coalesce((SELECT sum(pa.quantity) FROM pallets pa
@@ -329,8 +332,12 @@ export class DespatchService extends Context.Service<
             lines.map(
               (line): DespatchableLine => ({
                 ...line,
-                maxQuantity: maxQuantityFor(line.quantity, line.despatchedQty, pct),
-                overUnderPct: pct,
+                maxQuantity: maxQuantityFor(
+                  line.quantity,
+                  line.despatchedQty,
+                  line.exactQty ? 0 : pct,
+                ),
+                overUnderPct: line.exactQty ? 0 : pct,
               }),
             ),
           ),
@@ -684,7 +691,7 @@ export class DespatchService extends Context.Service<
                        sol.price::float8 AS price, sol.price_unit_code AS "priceUnitCode",
                        sol.cost_price::float8 AS "costPrice", sol.status,
                        wo.wo_no AS "worksOrderNo",
-                       so.delivery_address_id AS "deliveryAddressId"
+                       so.delivery_address_id AS "deliveryAddressId", sol.exact_qty AS "exactQty"
                 FROM sales_order_lines sol
                 JOIN sales_orders so ON so.order_no = sol.order_no
                 JOIN parts p ON p.id = sol.part_id
@@ -808,8 +815,10 @@ export class DespatchService extends Context.Service<
                     message: `Order line ${request.salesOrderLineId} is not an open order line of ${customer.code}`,
                   });
                 }
-                // A line may ship over its order quantity by the over/under %, no further.
-                const allowed = maxQuantityFor(line.quantity, line.despatchedQty, pct);
+                // A line may ship over its order quantity by the over/under %, no further; an
+                // exact-quantity line not at all.
+                const linePct = line.exactQty ? 0 : pct;
+                const allowed = maxQuantityFor(line.quantity, line.despatchedQty, linePct);
                 if (cents(request.quantity) > cents(allowed)) {
                   return yield* new OverShipment({
                     orderNo: line.orderNo,
@@ -817,7 +826,7 @@ export class DespatchService extends Context.Service<
                     requested: request.quantity,
                     allowed,
                     orderedQty: line.quantity,
-                    overUnderPct: pct,
+                    overUnderPct: linePct,
                   });
                 }
               }

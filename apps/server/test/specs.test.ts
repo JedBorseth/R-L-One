@@ -945,4 +945,31 @@ layer(testLayer(SpecHandlers))("item RPCs", (it) => {
       expect(noPart).toMatchObject({ _tag: "NotFound", entity: "Part" });
     }),
   );
+  it.effect("lists the specs a member of staff created (My unapproved specs)", () =>
+    Effect.gen(function* () {
+      const rpc = yield* client;
+      const customerCode = yield* fixtures.customer();
+      const mine = yield* rpc.createSpec({
+        customerCode,
+        description: "ZZ mine",
+        length16ths: 192,
+        width16ths: 160,
+        depth16ths: 128,
+      });
+      // Someone else's: made outside the RPC, with no creator.
+      const theirs = yield* fixtures.spec(customerCode, { status: "unapproved" });
+      yield* rpc.setSpecStatus({ specNo: mine.specNo, status: "unapproved" });
+
+      const listed = yield* rpc.listSpecs({
+        customerCode,
+        createdBy: testUser.email,
+        status: "unapproved",
+      });
+      expect(listed.map((s) => s.specNo)).toEqual([mine.specNo]);
+      const everyone = yield* rpc.listSpecs({ customerCode, status: "unapproved" });
+      expect(everyone.map((s) => s.specNo).sort()).toEqual([mine.specNo, theirs.specNo].sort());
+      const nobody = yield* rpc.listSpecs({ customerCode, createdBy: "zz-nobody@rlpackaging.ca" });
+      expect(nobody).toEqual([]);
+    }),
+  );
 });

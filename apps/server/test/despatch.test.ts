@@ -704,6 +704,32 @@ layer(testLayer(Layer.mergeAll(DespatchHandlers, InvoiceHandlers)))("despatch RP
     }),
   );
 
+  it.effect("ships an exact-quantity line no further than its order quantity", () =>
+    Effect.gen(function* () {
+      const sql = yield* SqlClient.SqlClient;
+      const client = yield* RpcTest.makeClient(DespatchRpcs);
+      const { customerCode, partId } = yield* customerWithPart();
+      const order = yield* salesOrder(customerCode, [{ partId, quantity: 100, price: 1 }]);
+      const lineId = order.lines[0]!.lineId;
+      yield* sql`
+        UPDATE sales_order_lines SET exact_qty = true, disposable_pallets = true
+        WHERE id = ${lineId}
+      `;
+      yield* pallet(partId, 200);
+      const [ready] = yield* client.listDespatchableLines({ customerCode });
+      expect(ready).toMatchObject({ exactQty: true, overUnderPct: 0, maxQuantity: 100 });
+      const over = yield* client
+        .createDespatch({ customerCode, lines: [{ salesOrderLineId: lineId, quantity: 101 }] })
+        .pipe(Effect.flip);
+      expect(over).toMatchObject({ _tag: "OverShipment", allowed: 100, overUnderPct: 0 });
+      const shipped = yield* client.createDespatch({
+        customerCode,
+        lines: [{ salesOrderLineId: lineId, quantity: 100 }],
+      });
+      expect(shipped.lines[0]).toMatchObject({ completeLine: true, disposablePallets: true });
+    }),
+  );
+
   it.effect("keeps a lot price billed when its first despatch is cancelled", () =>
     Effect.gen(function* () {
       const client = yield* RpcTest.makeClient(DespatchRpcs);

@@ -26,6 +26,7 @@ export const redactCrmTaskCompletion = (
   new CrmTaskCompletion({
     completed: redactCrmTask(user, result.completed),
     followUp: result.followUp && redactCrmTask(user, result.followUp),
+    specStatus: result.specStatus,
   });
 
 export const redactLoggedActivity = (user: StaffUser, result: LoggedActivity): LoggedActivity =>

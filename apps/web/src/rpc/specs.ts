@@ -35,6 +35,14 @@ export const specSummaryQuery = (specNo: string, archived: boolean) =>
     { reactivityKeys: [specsKey] },
   );
 
+/** The unapproved items a member of staff created: "My unapproved specs" on My CRM. */
+export const unapprovedSpecsCreatedByQuery = (email: string) =>
+  RlOneClient.query(
+    "listSpecs",
+    { createdBy: email, status: "unapproved", limit: 200 },
+    { reactivityKeys: [specsKey] },
+  );
+
 /** Sample lists refetch on this key after a request is made or answered. */
 export const specSamplesKey = "spec-samples";
 

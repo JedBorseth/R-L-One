@@ -38,6 +38,8 @@ export interface InvoiceHeaderInput {
   readonly haulier?: string;
   readonly noteNo?: string;
   readonly creditRef?: string;
+  /** Manual invoices: false when it also issued stock (default true). */
+  readonly invoiceOnly?: boolean;
 }
 
 export interface InvoiceLineInput {
@@ -179,7 +181,12 @@ const DETAIL_LISTS = `
             l.tax_rate_pct::float8 AS "taxRatePct", l.tax_value::float8 AS "taxValue",
             l.cost_price::float8 AS "costPrice", l.is_charge AS "isCharge",
             l.plussage_pct::float8 AS "plussagePct", l.discount_pct::float8 AS "discountPct",
-            l.price_credit AS "priceCredit"
+            l.price_credit AS "priceCredit",
+            coalesce((SELECT json_agg(json_build_object('palletId', ilp.pallet_id,
+                                                        'quantity', ilp.quantity::float8)
+                                      ORDER BY ilp.id)
+                      FROM invoice_line_pallets ilp WHERE ilp.invoice_line_id = l.id),
+                     '[]'::json) AS pallets
      FROM invoice_lines l LEFT JOIN parts p ON p.id = l.part_id
      WHERE l.invoice_id = h.id`,
     `x."lineNo"`,
@@ -203,6 +210,7 @@ const DetailExtra = Schema.Struct({
   deliveryAddressId: Schema.NullOr(Schema.Int),
   narrative: Schema.String,
   returnGoods: Schema.Boolean,
+  invoiceOnly: Schema.Boolean,
   haulier: Schema.String,
   noteNo: Schema.String,
   creditRef: Schema.String,
@@ -272,13 +280,14 @@ export class InvoiceStore extends Context.Service<
           INSERT INTO invoices (invoice_no, type, customer_code, delivery_address_id, despatch_no,
                                 sales_order_no, credited_invoice_id, invoice_date, customer_po,
                                 narrative, currency_code, return_goods, created_by, haulier,
-                                note_no, credit_ref)
+                                note_no, credit_ref, invoice_only)
           VALUES (${input.invoiceNo}, ${input.type}, ${input.customerCode},
                   ${input.deliveryAddressId}, ${input.despatchNo}, ${input.salesOrderNo},
                   ${input.creditedInvoiceId},
                   coalesce(${input.invoiceDate}::date, current_date), ${input.customerPo},
                   ${input.narrative}, ${input.currencyCode}, ${input.returnGoods}, ${createdBy},
-                  ${input.haulier ?? ""}, ${input.noteNo ?? ""}, ${input.creditRef ?? ""})
+                  ${input.haulier ?? ""}, ${input.noteNo ?? ""}, ${input.creditRef ?? ""},
+                  ${input.invoiceOnly ?? true})
           RETURNING id
         `.pipe(Effect.flatMap(decodeIds), Effect.orDie);
         return rows[0]!.id;
@@ -395,7 +404,7 @@ export class InvoiceStore extends Context.Service<
           WITH h AS (SELECT id FROM invoices WHERE invoice_no = ${invoiceNo})
           SELECT ${sql.literal(SUMMARY_COLUMNS)},
                  i.id, i.delivery_address_id AS "deliveryAddressId", i.narrative,
-                 i.return_goods AS "returnGoods",
+                 i.return_goods AS "returnGoods", i.invoice_only AS "invoiceOnly",
                  coalesce(nullif(i.haulier, ''), d.haulier, '') AS haulier,
                  i.note_no AS "noteNo", i.credit_ref AS "creditRef",
                  d.despatch_date::text AS "despatchedOn",
@@ -458,6 +467,7 @@ export class InvoiceStore extends Context.Service<
           deliveryAddressId: extra!.deliveryAddressId,
           narrative: extra!.narrative,
           returnGoods: extra!.returnGoods,
+          invoiceOnly: extra!.invoiceOnly,
           haulier: extra!.haulier,
           noteNo: extra!.noteNo,
           creditRef: extra!.creditRef,

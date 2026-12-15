@@ -15,7 +15,7 @@ staff screen), `e2e` (a browser test), `done` (browser-tested with no gaps left)
 | Has an API | 117 | 73% |
 | Has a screen | 116 | 72% |
 | Browser-tested | 113 | 70% |
-| Done | 33 | 20% |
+| Done | 38 | 24% |
 
 Plans: `phase-1` 115, `later` 44, `open` 2, `wont-build` 31.
 
@@ -36,14 +36,14 @@ Plans: `phase-1` 115, `later` 44, `open` 2, `wont-build` 31.
 | `PCKm022` | CRM Tasks | `phase-1` | `e2e` | 3 | The task type's Initial Default Task flag (`defaulttask`) is not a typed attribute and drives nothing: no task is raised when a spec is quoted (left for later). |
 | `PCKm029` | Portal Customers | `later` | `e2e` | 4 | Customers have no portal logons: they cannot sign in, see past orders, quotes or invoices, or send order and quote requests (the portal stays later, go-live questionnaire S5). |
 | `PCKe004` | Orders by Customer | `phase-1` | `done` | 9 |  |
-| `PCKe005` | Orders by Date | `phase-1` | `e2e` | 1 | Lines entered in a date range cannot be limited to converted quotes only: listOrderLines has no filter for lines created from a spec quote. |
-| `PCKe010` | Customer Order History By Spec | `phase-1` | `e2e` | 3 | The order history by spec shows the sell value only, with no cost, so sell against cost cannot be compared. |
-| `PCKe008d` | My CRM | `phase-1` | `e2e` | 9 | Completing a task cannot set its spec Live or Dead (actions E/B) or start an order from it (action C); completeCrmTask can only raise a follow-up task.; 'My Unapproved specs' cannot be listed: specs record who created them, but listSpecs cannot filter by it.; A task is assigned by typing a staff email: there is no list of staff users to pick the assignee from. |
+| `PCKe005` | Orders by Date | `phase-1` | `done` | 1 |  |
+| `PCKe010` | Customer Order History By Spec | `phase-1` | `done` | 3 |  |
+| `PCKe008d` | My CRM | `phase-1` | `done` | 11 |  |
 | `PCKt030` | Batch Order Entry | `phase-1` | `e2e` | 6 | The board required date and the job board PO cannot be set from order entry (left for later). |
-| `PCKt014` | Sales Order | `phase-1` | `e2e` | 21 | Order lines have no Exact Qty?, Disposable Pallets? or V on Flats? flag.; cancelOrderLine does not check for, or deal with, a board PO raised against the line's works order.; The credit limit is shown when an order is entered but not checked against a balance (CheckCreditLimit warns with ignorecreditcheck=W); only on-stop accounts are refused (go-live questionnaire A15 is still open). |
+| `PCKt014` | Sales Order | `phase-1` | `e2e` | 21 | The credit limit is shown when an order is entered but not checked against a balance (CheckCreditLimit warns with ignorecreditcheck=W); only on-stop accounts are refused (go-live questionnaire A15 is still open). |
 | `PCKt022` | Customer Quote Requests | `later` | `none` | 0 | The owner wants a customer portal built for possible future use but not as a priority (go-live questionnaire S5, 2026-12-14). Customers' order status and ETA links under /s/ (X4) come first. |
 | `PCKt023` | Customer Order Requests | `later` | `none` | 0 | The owner wants a customer portal built for possible future use but not as a priority (go-live questionnaire S5, 2026-12-14). Customers' order status and ETA links under /s/ (X4) come first. |
-| `PCKp033` | Order Acknowledgements | `phase-1` | `e2e` | 2 | Acknowledgements print one order at a time from the sales order; there is no batch run over a range of orders.; The acknowledgement is not emailed from RL One (PCKz002, never used at RL); staff print it or copy its text into an email and mark it sent. |
+| `PCKp033` | Order Acknowledgements | `phase-1` | `e2e` | 4 | The acknowledgement is not emailed from RL One (PCKz002, never used at RL); staff print it or copy its text into an email and mark it sent. |
 
 ## estimating
 
@@ -183,9 +183,9 @@ Plans: `phase-1` 115, `later` 44, `open` 2, `wont-build` 31.
 | `PCKt021` | Approve Proformas | `later` | `none` | 0 | Pro-forma orders and their approval are left for later; the pro-forma module is off at RL (docs/api-phase-1.md, Sales). |
 | `SOPp016` | Print Invoice Batch / Print Invoices | `phase-1` | `e2e` | 6 | Printing does not email invoices to customers with `emailInvoices` set (left for later). |
 | `PCKm012` | Print Invoices | `phase-1` | `e2e` | 5 | Issuing invoices does not email them to customers with `emailInvoices` set (left for later); the invoice prints from the browser on its own. |
-| `PCKt007` | Create Manual Invoice | `phase-1` | `e2e` | 3 | A manual invoice cannot also despatch, i.e. issue stock from pallets with 'Invoice Only?' unticked. |
+| `PCKt007` | Create Manual Invoice | `phase-1` | `done` | 3 |  |
 | `SAGESOPs001` | Update Invoices | `later` | `none` | 0 | RL Packaging's accounting runs on QuickBooks Online, and invoices are keyed into it by hand today (go-live questionnaire A1/A2, 2026-12-14). What RL One should send to QuickBooks and read back is still open (A3, A4), so the integration waits for that answer; markInvoicesPosted records the hand-off. |
-| `PCKt013` | Create Manual Credit | `phase-1` | `e2e` | 2 | 'Return Goods' is only recorded: no stock goes back to a bin or pallet (`PCKt013a.bin`). |
+| `PCKt013` | Create Manual Credit | `phase-1` | `done` | 2 |  |
 | `SAGESOPs008` | Update Credit Notes | `later` | `none` | 0 | RL Packaging's accounting runs on QuickBooks Online, and invoices are keyed into it by hand today (go-live questionnaire A1/A2, 2026-12-14). What RL One should send to QuickBooks and read back is still open (A3, A4), so the integration waits for that answer; markInvoicesPosted records the hand-off. |
 | `PCKt017` | Allocate PO Invoice | `later` | `none` | 0 | Supplier invoice matching and posting are left for later (docs/api-phase-1.md, Purchasing and stock). |
 | `SAGEpops001` | Update PO Invoice to Sage | `later` | `none` | 0 | Supplier invoice matching and posting wait on where matching should happen (A5, open) and what goes to QuickBooks Online (A3, open). Accounting runs on QuickBooks Online (go-live questionnaire A1, 2026-12-14). |

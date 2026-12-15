@@ -1,7 +1,18 @@
-import { CurrentUser, CustomerRpcs, type StaffUser } from "@rl-one/domain";
+import {
+  type CompleteCrmTaskInput,
+  CrmTaskCompletion,
+  CurrentUser,
+  CustomerRpcs,
+  Forbidden,
+  type StaffUser,
+  ValidationFailed,
+} from "@rl-one/domain";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
+import * as SqlClient from "effect/sql/SqlClient";
+import { RouteOps } from "../estimating/RouteOps.ts";
 import { ItemNumbers } from "../shared/index.ts";
+import { SpecRepo } from "../specs/SpecRepo.ts";
 import { ActivityRepo } from "./ActivityRepo.ts";
 import { ContactRepo } from "./ContactRepo.ts";
 import { CrmTaskRepo } from "./CrmTaskRepo.ts";
@@ -43,6 +54,46 @@ export const CustomerHandlers = CustomerRpcs.toLayer(
     const tasks = yield* CrmTaskRepo;
     const activities = yield* ActivityRepo;
     const itemNumbers = yield* ItemNumbers;
+    const specs = yield* SpecRepo;
+    const sql = yield* SqlClient.SqlClient;
+
+    /**
+     * Completes a task and, with `specStatus`, sets its spec live or dead in the same
+     * transaction (OrderlineBOX's completion actions E and B). That changes the spec, so it
+     * also needs `estimating.edit`.
+     */
+    const completeTask = Effect.fn("CustomerHandlers.completeCrmTask")(function* (
+      input: CompleteCrmTaskInput,
+    ) {
+      const { specStatus, lostReasonCode } = input;
+      if (specStatus === undefined) {
+        if (lostReasonCode !== undefined) {
+          return yield* new ValidationFailed({
+            message: "A lost reason is only given when the item is set dead",
+          });
+        }
+        return yield* tasks.complete(input);
+      }
+      if (!(yield* CurrentUser).can("estimating.edit")) {
+        return yield* new Forbidden({ permission: "estimating.edit" });
+      }
+      return yield* Effect.gen(function* () {
+        const done = yield* tasks.complete(input);
+        const specNo = done.completed.specNo;
+        if (specNo === null) {
+          return yield* new ValidationFailed({
+            message: "Only a task on an item can set the item live or dead",
+          });
+        }
+        const spec = yield* specs.setStatus({
+          specNo,
+          status: specStatus,
+          ...(lostReasonCode === undefined ? {} : { lostReasonCode }),
+        });
+        return new CrmTaskCompletion({ ...done, specStatus: spec.status });
+      }).pipe(sql.withTransaction, Effect.catchTag("SqlError", Effect.die));
+    });
+
     return {
       listCustomers: (input) => customers.list(input),
       getCustomer: ({ code }) => customers.get(code).pipe(visible(redactCustomer)),
@@ -68,7 +119,9 @@ export const CustomerHandlers = CustomerRpcs.toLayer(
       listCrmTasks: (input) => tasks.list(input).pipe(visible(each(redactCrmTask))),
       createCrmTask: (input) => tasks.create(input).pipe(visible(redactCrmTask)),
       updateCrmTask: (input) => tasks.update(input).pipe(visible(redactCrmTask)),
-      completeCrmTask: (input) => tasks.complete(input).pipe(visible(redactCrmTaskCompletion)),
+      completeCrmTask: (input) => completeTask(input).pipe(visible(redactCrmTaskCompletion)),
     };
   }),
-).pipe(Layer.provide(CustomerReposLive));
+).pipe(
+  Layer.provide(Layer.merge(CustomerReposLive, SpecRepo.layer.pipe(Layer.provide(RouteOps.layer)))),
+);

@@ -22,6 +22,9 @@ interface SavedOrder {
     readonly dueOn: string;
     readonly worksOrderNo: number | null;
     readonly belowMinOrderValue: number | null;
+    readonly exactQty: boolean;
+    readonly disposablePallets: boolean;
+    readonly vOnFlats: boolean;
   }>;
 }
 
@@ -331,14 +334,23 @@ test("adds a line and a charge to an open order, and edits its details", async (
   await page.getByRole("button", { name: "Actions for line 2" }).click();
   await page.getByRole("menuitem", { name: /Edit PO, reference or description/ }).click();
   await page.getByLabel("Description on documents").fill("ZZ second box, printed");
+  // The line's flags (PCKt014 Exact Qty?, V on Flats?).
+  await page.getByLabel("Exact quantity").check();
+  await page.getByLabel("V on flats").check();
   await page.getByRole("button", { name: "Save", exact: true }).click();
-  await expect(page.getByRole("row").filter({ hasText: "ZZ second box, printed" })).toBeVisible();
+  const described = page.getByRole("row").filter({ hasText: "ZZ second box, printed" });
+  await expect(described).toBeVisible();
+  await expect(described).toContainText("Exact quantity · V on flats");
   const saved = await rpc<SavedOrder>(request, "getSalesOrder", { orderNo: order.orderNo });
   expect(saved.lines.map((l) => [l.lineNo, l.quantity, l.price])).toEqual([
     [1, 1000, 1.5],
     [2, 500, 2],
   ]);
   expect(saved.charges.map((c) => [c.description, c.value])).toEqual([["ZZ printing plate", 120]]);
+  expect(saved.lines.map((l) => [l.lineNo, l.exactQty, l.disposablePallets, l.vOnFlats])).toEqual([
+    [1, false, false, false],
+    [2, true, false, true],
+  ]);
 });
 
 test("asks before an amendment takes a line below the minimum order value", async ({

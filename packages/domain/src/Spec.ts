@@ -13,6 +13,7 @@ import {
   PositiveInt,
   RowId,
   Sixteenths,
+  StaffEmail,
   UnknownReference,
   ValidationFailed,
 } from "./Common.ts";
@@ -466,6 +467,8 @@ export class SpecRpcs extends RpcGroup.make(
       search: Schema.optionalKey(Schema.String),
       /** List archived specs instead of current ones. */
       archived: Schema.optionalKey(Schema.Boolean),
+      /** Specs this member of staff created ("My unapproved specs" on My CRM). */
+      createdBy: Schema.optionalKey(StaffEmail),
       ...Paging,
     },
     success: Schema.Array(SpecSummary),
