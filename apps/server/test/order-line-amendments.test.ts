@@ -8,7 +8,7 @@ import { DespatchHandlers } from "../src/despatch/handlers.ts";
 import { InvoiceHandlers } from "../src/invoicing/handlers.ts";
 import { SalesOrderHandlers } from "../src/sales/handlers.ts";
 import { StockLedger } from "../src/shared/index.ts";
-import { fixtures, testLayer } from "./support.ts";
+import { asRoles, fixtures, testLayer } from "./support.ts";
 
 const day = (s: string) => s as IsoDate;
 
@@ -367,6 +367,51 @@ layer(testLayer(Layer.mergeAll(SalesOrderHandlers, DespatchHandlers, InvoiceHand
           ]);
           expect(new Set(notes.map((n) => n.invoiceNo)).size).toBe(3);
         }),
+    );
+
+    it.effect("blanks amendment prices and costs, and keeps re-pricing to prices.edit", () =>
+      Effect.gen(function* () {
+        const client = yield* RpcTest.makeClient(SalesOrderRpcs);
+        const { specNo } = yield* setup;
+        const { order, line } = yield* client.createOrderFromSpec({
+          specNo,
+          quantity: 1000,
+          dueOn: day("2033-05-04"),
+        });
+
+        // Sales/CSR: sees prices, not costs, and may not change a price.
+        const sales = asRoles(["sales"]);
+        const preview = yield* client
+          .previewOrderLineAmendment({ lineId: line.id, quantity: 600, dueOn: day("2033-05-04") })
+          .pipe(sales);
+        expect(preview).toMatchObject({ price: 1.5, repricedPrice: 2, costPrice: null });
+        expect(preview.newCostPrice).toBeNull();
+        const refused = yield* client
+          .amendOrderLine({ lineId: line.id, quantity: 600, priceOption: "reprice" })
+          .pipe(sales, Effect.flip);
+        expect(refused).toMatchObject({ _tag: "Forbidden", permission: "prices.edit" });
+        const amended = yield* client
+          .amendOrderLine({ lineId: line.id, quantity: 600, note: "ZZ cut" })
+          .pipe(sales);
+        expect(amended.amendments[0]).toMatchObject({
+          oldQuantity: 1000,
+          newQuantity: 600,
+          oldPrice: 1.5,
+          newPrice: 1.5,
+          oldCostPrice: null,
+          newCostPrice: null,
+        });
+
+        // Read-only staff see the history without prices or costs.
+        const seen = yield* client
+          .getSalesOrder({ orderNo: order.orderNo })
+          .pipe(asRoles(["readonly"]));
+        expect(seen.amendments[0]).toMatchObject({
+          oldPrice: null,
+          newPrice: null,
+          newCostPrice: null,
+        });
+      }),
     );
   },
 );
