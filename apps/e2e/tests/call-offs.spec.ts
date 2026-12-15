@@ -43,11 +43,13 @@ test("schedules call-offs on an order line and despatches one instalment", async
   await expect(panel.getByText("Unscheduled")).toBeVisible();
   await expect(panel).toContainText("Remaining1,000");
 
-  // Each instalment is its own row in the despatch list; ship the later one first.
+  // Each instalment is its own row in the despatch list, and so is the 200 not scheduled.
   await page.goto("/despatch");
   await page.getByPlaceholder("Search lines…").fill(code, { timeout: 30_000 });
   const ready = page.getByRole("row").filter({ hasText: code });
-  await expect(ready).toHaveCount(2);
+  await expect(ready).toHaveCount(3);
+  await expect(ready.filter({ hasText: "Not scheduled" })).toContainText("200");
+  // Ship the later one first.
   const later = ready.filter({ hasText: "Call-off 2 · ZZREL-B" });
   await later.getByRole("checkbox").check();
   await page.getByRole("button", { name: "Create despatch…" }).click();
@@ -61,4 +63,54 @@ test("schedules call-offs on an order line and despatches one instalment", async
   await expect(rows.nth(2)).toContainText("Despatched", { timeout: 30_000 });
   await expect(rows.nth(1)).toContainText("To deliver");
   await expect(panel).toContainText("Remaining600");
+
+  // Then the part no instalment calls off; the instalment still to deliver stays as it is.
+  await page.goto("/despatch");
+  await page.getByPlaceholder("Search lines…").fill(code, { timeout: 30_000 });
+  await expect(ready).toHaveCount(2);
+  await ready.filter({ hasText: "Not scheduled" }).getByRole("checkbox").check();
+  await page.getByRole("button", { name: "Create despatch…" }).click();
+  await expect(confirm).toContainText("Not scheduled");
+  await confirm.getByRole("button", { name: "Despatch and invoice" }).click();
+  await expect(confirm).toBeHidden();
+  await expect(ready).toHaveCount(1);
+  await expect(ready).toContainText("Call-off 1 · ZZREL-A");
+});
+
+test("completing a short job keeps its stock for the call-offs still to ship", async ({
+  page,
+  request,
+}) => {
+  const { code, woNo } = await newJob(request);
+  const orderNo = Math.floor(woNo / 100);
+  await rpc(request, "bookToStock", { woNo, quantity: 990 });
+  const order = await rpc<{ lines: ReadonlyArray<{ id: number }> }>(request, "getSalesOrder", {
+    orderNo,
+  });
+  const lineId = order.lines[0]?.id;
+  await rpc(request, "setCallOffs", {
+    lineId,
+    callOffs: [
+      { dueOn: businessDaysFromToday(-3), quantity: 500, reference: "ZZREL-A" },
+      { dueOn: businessDaysFromToday(90), quantity: 500, reference: "ZZREL-B" },
+    ],
+  });
+
+  await page.goto(`/production/${woNo}`);
+  await page.getByRole("button", { name: "Complete job" }).click({ timeout: 30_000 });
+  const dialog = page.getByRole("dialog");
+  await expect(dialog).toContainText("still has 1,000 to despatch, so it stays open and keeps 990");
+  await expect(dialog.getByRole("radio", { name: "Write off to waste" })).toHaveCount(0);
+  await dialog.getByRole("button", { name: "Complete job" }).click();
+  await expect(dialog).toBeHidden();
+  await expect(page.getByRole("heading", { name: `Job ${woNo}` })).toContainText("Complete");
+  await expect(page.getByRole("button", { name: "Close out" })).toHaveCount(0);
+
+  // The line is late by its first call-off, though its own due date is still to come.
+  await page.goto(`/orders/${orderNo}`);
+  await expect(page.getByText(/^Next delivery .*3 days/)).toBeVisible({ timeout: 30_000 });
+  await page.goto(`/order-lines?customer=${code}&dueTo=${businessDaysFromToday(-1)}`);
+  await expect(page.getByRole("row").filter({ hasText: `${orderNo}/1` })).toBeVisible({
+    timeout: 30_000,
+  });
 });

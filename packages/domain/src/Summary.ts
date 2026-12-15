@@ -42,7 +42,7 @@ export const LateOrder = Schema.Struct({
   orderNo: Schema.Int,
   customerCode: AccountCode,
   customerName: Schema.String,
-  /** Earliest due date of an open line. */
+  /** Earliest due date of an open line (a line with call-offs: its next unshipped one). */
   nextDueOn: IsoDate,
   outstandingValue: Schema.Number,
 });
@@ -62,7 +62,10 @@ export const OrderBookSummary = Schema.Struct({
   late: Schema.Struct({ count: Schema.Int, oldest: Schema.Array(LateOrder) }),
   /** Open orders whose earliest open line is due from `asOf` to seven days on. */
   dueThisWeek: Schema.Int,
-  /** Open lines with quantity left to despatch, due before `asOf`. */
+  /**
+   * Open lines with quantity due before `asOf` and not shipped, and that quantity's value.
+   * A line with call-offs counts its instalments on their own dates.
+   */
   overdueLines: Schema.Struct({ count: Schema.Int, value: Schema.Number }),
 });
 export type OrderBookSummary = typeof OrderBookSummary.Type;
@@ -87,7 +90,9 @@ export const LateOrderLine = Schema.Struct({
   customerCode: AccountCode,
   customerName: Schema.String,
   partNo: Schema.String,
+  /** The oldest date missed: the line's due date, or its next unshipped call-off's. */
   dueOn: IsoDate,
+  /** What was due by now and has not shipped: of a blanket line, only the overdue call-offs. */
   outstandingQty: Schema.Number,
   outstandingValue: Schema.Number,
 });

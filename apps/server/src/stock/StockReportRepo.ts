@@ -17,6 +17,7 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
+import { nextDueOn } from "../sales/deliveries.ts";
 import { partFigures } from "./figures.ts";
 
 export interface MaterialStockListInput {
@@ -249,12 +250,12 @@ export class StockReportRepo extends Context.Service<
             FROM pallets pl WHERE pl.part_id = p.id AND pl.quantity > 0
           ) s
           LEFT JOIN LATERAL (
-            SELECT sum(l.quantity - l.despatched_qty) AS qty, min(l.due_on) AS next_due,
+            SELECT sum(l.quantity - l.despatched_qty) AS qty, min(${sql.literal(nextDueOn("l"))}) AS next_due,
                    json_agg(json_build_object(
                      'orderNo', l.order_no, 'lineNo', l.line_no, 'customerPo', coalesce(nullif(l.customer_po, ''), so.customer_po),
-                     'dueOn', l.due_on::text,
+                     'dueOn', (${sql.literal(nextDueOn("l"))})::text,
                      'outstanding', (l.quantity - l.despatched_qty)::float8)
-                     ORDER BY l.due_on, l.order_no, l.line_no) AS orders
+                     ORDER BY ${sql.literal(nextDueOn("l"))}, l.order_no, l.line_no) AS orders
             FROM sales_order_lines l JOIN sales_orders so ON so.order_no = l.order_no
             WHERE l.part_id = p.id AND l.status = 'open' AND l.quantity > l.despatched_qty
             HAVING count(*) > 0

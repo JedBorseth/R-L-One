@@ -29,12 +29,17 @@ import {
   SUMMARY_FROM as INVOICE_SUMMARY_FROM,
 } from "../invoicing/InvoiceStore.ts";
 import { addDays, weekday } from "../production/Calendar.ts";
+import { hasSchedule, nextDueOn, outstandingDeliveries } from "../sales/deliveries.ts";
 
 /**
  * Value of a sales order line `l`, as `SalesOrderRepo` works it out (the `priced_value`
  * rule the invoice uses).
  */
 const LINE_VALUE = `round(priced_value(l.quantity, l.price, l.price_unit_code), 2)`;
+
+/** When a line `l` is next due, and what it still owes by when: call-offs on their own dates. */
+const NEXT_DUE = nextDueOn("l");
+const DELIVERIES = outstandingDeliveries("l");
 
 /** How many late orders `orderBookSummary` names. */
 const LATE_ORDERS_LISTED = 5;
@@ -139,7 +144,11 @@ export class SummaryRepo extends Context.Service<
         const loadEnd = addDays(asOf, DASHBOARD_LOAD_DAYS - 1);
         const rows = yield* sql`
           WITH outstanding_jobs AS (
-            SELECT w.wo_no, w.status, w.due_on, w.part_id, w.sales_order_line_id,
+            SELECT w.wo_no, w.status, w.part_id, w.sales_order_line_id,
+                   -- A line called off in instalments needs its job by the next of them.
+                   coalesce((SELECT ${sql.literal(NEXT_DUE)} FROM sales_order_lines l
+                             WHERE l.id = w.sales_order_line_id AND l.status = 'open'
+                               AND ${sql.literal(hasSchedule("l"))}), w.due_on) AS due_on,
                    coalesce((SELECT min(o.planned_on) FROM job_operations o
                              WHERE o.wo_no = w.wo_no AND o.completed_at IS NULL),
                             w.due_on) AS load_on
@@ -157,13 +166,19 @@ export class SummaryRepo extends Context.Service<
           ),
           open_lines AS (
             SELECT l.order_no, l.line_no, so.customer_code, c.name AS customer_name,
-                   p.part_no, l.due_on, (l.quantity - l.despatched_qty) AS outstanding_qty,
+                   p.part_no, d.due_on, d.late_qty,
+                   (${lineValue} * d.late_qty / l.quantity) AS late_value,
                    (${lineValue} * (l.quantity - l.despatched_qty) / l.quantity)
                      AS outstanding_value
             FROM sales_order_lines l
             JOIN sales_orders so ON so.order_no = l.order_no
             JOIN customers c ON c.code = so.customer_code
             JOIN parts p ON p.id = l.part_id
+            CROSS JOIN LATERAL (
+              SELECT min(due_on) AS due_on,
+                     coalesce(sum(quantity) FILTER (WHERE due_on < ${asOf}::date), 0) AS late_qty
+              FROM (${sql.literal(DELIVERIES)}) owed
+            ) d
             WHERE l.status = 'open' AND so.status = 'open' AND l.quantity > l.despatched_qty
           ),
           taken AS (
@@ -185,14 +200,14 @@ export class SummaryRepo extends Context.Service<
              ) x) AS "lateJobs",
             (SELECT count(*)::int FROM open_lines WHERE due_on < ${asOf}::date)
               AS "lateLineCount",
-            (SELECT coalesce(sum(outstanding_value), 0)::float8 FROM open_lines
+            (SELECT coalesce(sum(late_value), 0)::float8 FROM open_lines
              WHERE due_on < ${asOf}::date) AS "lateLineValue",
             (SELECT coalesce(json_agg(x), '[]'::json) FROM (
                SELECT order_no AS "orderNo", line_no AS "lineNo",
                       customer_code AS "customerCode", customer_name AS "customerName",
                       part_no AS "partNo", due_on::text AS "dueOn",
-                      outstanding_qty::float8 AS "outstandingQty",
-                      round(outstanding_value, 2)::float8 AS "outstandingValue"
+                      late_qty::float8 AS "outstandingQty",
+                      round(late_value, 2)::float8 AS "outstandingValue"
                FROM open_lines WHERE due_on < ${asOf}::date
                ORDER BY due_on, order_no, line_no LIMIT ${DASHBOARD_LATE_LISTED}
              ) x) AS "lateLines",
@@ -256,7 +271,7 @@ export class SummaryRepo extends Context.Service<
                                           * greatest(l.quantity - l.despatched_qty, 0) / l.quantity
                                      ELSE 0 END) FILTER (WHERE l.status = 'open'), 0)::float8
                      AS outstanding,
-                   min(l.due_on) FILTER (WHERE l.status = 'open') AS next_due
+                   min(CASE WHEN l.status = 'open' THEN ${sql.literal(NEXT_DUE)} END) AS next_due
             FROM sales_orders so
             JOIN customers c ON c.code = so.customer_code
             LEFT JOIN sales_order_lines l ON l.order_no = so.order_no
@@ -294,11 +309,13 @@ export class SummaryRepo extends Context.Service<
                AND next_due <= ${asOf}::date + 7) AS "dueThisWeek",
             (SELECT json_build_object(
                       'count', count(*)::int,
-                      'value', coalesce(sum(${lineValue} * (l.quantity - l.despatched_qty)
-                                            / l.quantity), 0)::float8)
+                      'value', coalesce(sum(${lineValue} * d.late_qty / l.quantity), 0)::float8)
              FROM sales_order_lines l
-             WHERE l.status = 'open' AND l.quantity > l.despatched_qty
-               AND l.due_on < ${asOf}::date) AS "overdueLines"
+             CROSS JOIN LATERAL (
+               SELECT sum(quantity) AS late_qty FROM (${sql.literal(DELIVERIES)}) owed
+               WHERE due_on < ${asOf}::date
+             ) d
+             WHERE l.status = 'open' AND d.late_qty > 0) AS "overdueLines"
         `.pipe(Effect.orDie);
         const row = yield* decodeOrderBook(rows[0]).pipe(Effect.orDie);
         return {

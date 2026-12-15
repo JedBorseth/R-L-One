@@ -112,6 +112,20 @@ export class OrderStatusShipment extends Schema.Class<OrderStatusShipment>("Orde
   quantity: Schema.Number,
 }) {}
 
+/** One call-off of a line delivered in instalments, in date order. */
+export class OrderStatusCallOff extends Schema.Class<OrderStatusCallOff>("OrderStatusCallOff")({
+  /** 1, 2, 3 ... in date order. */
+  seq: PositiveInt,
+  dueOn: IsoDate,
+  quantity: Schema.Number,
+  /** The customer's own call-off reference; empty if they gave none. */
+  reference: Schema.String,
+  despatchedQty: Schema.Number,
+  progress: OrderProgress,
+  /** As the line's `eta`, for this instalment. */
+  eta: Schema.NullOr(IsoDate),
+}) {}
+
 export class OrderStatusLine extends Schema.Class<OrderStatusLine>("OrderStatusLine")({
   lineNo: Schema.Int,
   description: Schema.String,
@@ -119,11 +133,13 @@ export class OrderStatusLine extends Schema.Class<OrderStatusLine>("OrderStatusL
   despatchedQty: Schema.Number,
   progress: OrderProgress,
   /**
-   * When the rest should ship: the planned day of the job's last operation plus
-   * `ETA_BUFFER_WORKING_DAYS`, else the due date. Null once it has all shipped, or when that
-   * day has passed (to be confirmed).
+   * When the next delivery should ship: the day it is due (the line's due date, or its next
+   * call-off's), or later if the job's plan finishes too late for that. Null once it has all
+   * shipped, or when that day has passed (to be confirmed).
    */
   eta: Schema.NullOr(IsoDate),
+  /** The line's call-offs; empty when it ships as one. */
+  callOffs: Schema.Array(OrderStatusCallOff),
   shipments: Schema.Array(OrderStatusShipment),
 }) {}
 
@@ -146,9 +162,6 @@ export class OrderStatusView extends Schema.Class<OrderStatusView>("OrderStatusV
   /** The business day the ETAs were worked out on. */
   asOf: IsoDate,
 }) {}
-
-/** Working days added to the job's last planned operation for the ETA (packing, transport). */
-export const ETA_BUFFER_WORKING_DAYS = 2;
 
 /** The one answer for a token that doesn't open a page, whatever the reason. */
 export class StatusLinkInvalid extends Schema.TaggedError<StatusLinkInvalid>()(

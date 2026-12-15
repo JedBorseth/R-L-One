@@ -229,6 +229,76 @@ layer(testLayer(Layer.mergeAll(InvoiceHandlers, SummaryHandlers)))("summary RPCs
     }).pipe(Effect.orDie),
   );
 
+  it.effect("judges a line with call-offs late by its next unshipped one", () =>
+    Effect.gen(function* () {
+      const sql = yield* SqlClient.SqlClient;
+      const client = yield* RpcTest.makeClient(SummaryRpcs);
+      const customerCode = yield* fixtures.customer(zz("C"));
+      const { specVersionId } = yield* fixtures.spec(customerCode);
+      const partId = yield* fixtures.finishedPart(specVersionId, customerCode);
+      // Dates before any other open line's, so the late ones come first in the lists.
+      const asOf = day(`1${String(Math.floor(Math.random() * 800) + 100)}-06-15`);
+      const at = (offset: number) => String(addDays(asOf, offset));
+      const blanket = (dueOn: string, despatched: number, callOffs: ReadonlyArray<string>) =>
+        Effect.gen(function* () {
+          const orderNo = yield* order(customerCode, partId, at(-60), "open", [
+            { quantity: 3000, price: 2, dueOn, despatched },
+          ]);
+          const [line] = yield* sql<{ id: number }>`
+            SELECT id FROM sales_order_lines WHERE order_no = ${orderNo}
+          `;
+          for (const [i, due] of callOffs.entries()) {
+            yield* sql`
+              INSERT INTO sales_order_call_offs (sales_order_line_id, seq, due_on, quantity)
+              VALUES (${line!.id}, ${i + 1}, ${due}::date, 1000)
+            `;
+          }
+          return { orderNo, lineId: line!.id };
+        });
+      const before = yield* client.dashboardSummary({ asOf });
+      const bookBefore = yield* client.orderBookSummary({ asOf, months: 1 });
+
+      // Its own due date has passed, but every call-off is still to come: not late.
+      const onTime = yield* blanket(at(-30), 0, [at(10), at(40), at(70)]);
+      // Its own due date is far off, but the first call-off is missed: 1,000 of it is late.
+      const missed = yield* blanket(at(300), 0, [at(-5), at(40), at(70)]);
+      const woNo = yield* (yield* Sequences).next("stock_job");
+      yield* sql`
+        INSERT INTO works_orders (wo_no, part_id, quantity, due_on, sales_order_line_id)
+        VALUES (${woNo}, ${partId}, 3000, ${at(300)}::date, ${missed.lineId})
+      `;
+
+      const after = yield* client.dashboardSummary({ asOf });
+      expect(after.lateLines.count - before.lateLines.count).toBe(1);
+      expect(after.lateLines.value - before.lateLines.value).toBe(2000);
+      expect(after.lateLines.oldest.filter((l) => l.customerCode === customerCode)).toMatchObject([
+        { orderNo: missed.orderNo, dueOn: at(-5), outstandingQty: 1000, outstandingValue: 2000 },
+      ]);
+      // Its job makes the lot up front, so it is needed by that call-off too.
+      expect(after.lateJobs.oldest.filter((j) => j.woNo === woNo)).toMatchObject([
+        { dueOn: at(-5) },
+      ]);
+
+      const book = yield* client.orderBookSummary({ asOf, months: 1 });
+      expect(book.late.count - bookBefore.late.count).toBe(1);
+      expect(
+        book.late.oldest
+          .filter((o) => o.customerCode === customerCode)
+          .map((o) => [o.orderNo, o.nextDueOn]),
+      ).toEqual([[missed.orderNo, at(-5)]]);
+      expect(book.overdueLines.count - bookBefore.overdueLines.count).toBe(1);
+      expect(book.overdueLines.value - bookBefore.overdueLines.value).toBe(2000);
+      expect(onTime.orderNo).not.toBe(missed.orderNo);
+
+      // Closed, so later runs don't find them late.
+      for (const { orderNo } of [onTime, missed]) {
+        yield* sql`UPDATE sales_order_lines SET status = 'complete' WHERE order_no = ${orderNo}`;
+        yield* sql`UPDATE sales_orders SET status = 'complete' WHERE order_no = ${orderNo}`;
+      }
+      yield* sql`UPDATE works_orders SET status = 'complete' WHERE wo_no = ${woNo}`;
+    }).pipe(Effect.orDie),
+  );
+
   it.effect("sums invoiced and credited goods by month, the queues and the top customers", () =>
     Effect.gen(function* () {
       const y = randomYear();

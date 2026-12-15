@@ -5,10 +5,12 @@ import {
   InvalidState,
   IsoDate,
   NotFound,
+  OrderStatusCallOff,
   OrderStatusLine,
   OrderStatusOrder,
   OrderStatusShipment,
   OrderStatusView,
+  PositiveInt,
   SalesOrderStatus,
   StatusLink,
   StatusLinkCreated,
@@ -21,10 +23,15 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
+import { addDays, type CalendarView, ProductionCalendar } from "../production/Calendar.ts";
+import { CALL_OFF_DESPATCHED } from "../sales/CallOffRepo.ts";
 import { actorId } from "../shared/Actor.ts";
 import { decodeJsonRows, jsonRows } from "../shared/JsonRows.ts";
-import { lineEta, lineProgress } from "./progress.ts";
+import { describeLine, plannedReadyOn } from "./progress.ts";
 import { hashToken, isTokenShaped, newToken, TOKEN_HINT_LENGTH } from "./token.ts";
+
+/** Days of dated calendar rows read past the last planned day; further out, the week alone. */
+const LOOK_AHEAD = 240;
 
 /** The most orders a customer-wide link lists. */
 const MAX_ORDERS = 200;
@@ -65,8 +72,23 @@ const LineRow = Schema.Struct({
   status: SalesOrderStatus,
   dueOn: IsoDate,
   jobStatus: Schema.NullOr(Schema.String),
-  lastOpPlannedOn: Schema.NullOr(IsoDate),
+  lastOp: Schema.NullOr(
+    Schema.Struct({
+      machineCode: Schema.String,
+      plannedOn: Schema.NullOr(IsoDate),
+      machineHours: Schema.Number,
+    }),
+  ),
   stockOnHand: Schema.Number,
+  callOffs: Schema.Array(
+    Schema.Struct({
+      seq: PositiveInt,
+      dueOn: IsoDate,
+      quantity: Schema.Number,
+      reference: Schema.String,
+      despatchedQty: Schema.Number,
+    }),
+  ),
   shipments: Schema.Array(OrderStatusShipment),
 });
 const OrderRow = Schema.Struct({
@@ -88,8 +110,13 @@ const linesJson = jsonRows(
           coalesce(nullif(l.description, ''), nullif(p.description, ''), '') AS description,
           l.quantity::float8 AS quantity, l.despatched_qty::float8 AS "despatchedQty",
           l.status, l.due_on::text AS "dueOn", wo.status AS "jobStatus",
-          (SELECT o.planned_on::text FROM job_operations o
-           WHERE o.wo_no = wo.wo_no ORDER BY o.seq DESC LIMIT 1) AS "lastOpPlannedOn",
+          (SELECT json_build_object(
+                    'machineCode', o.machine_code, 'plannedOn', o.planned_on::text,
+                    'machineHours', (o.setup_minutes / 60.0
+                      + CASE WHEN o.run_speed > 0 THEN o.planned_qty / o.run_speed
+                             ELSE 0 END)::float8)
+           FROM job_operations o
+           WHERE o.wo_no = wo.wo_no ORDER BY o.seq DESC LIMIT 1) AS "lastOp",
           CASE WHEN wo.wo_no IS NOT NULL
                THEN coalesce((SELECT sum(pa.quantity) FROM pallets pa
                               WHERE pa.works_order_no = wo.wo_no AND pa.part_id = l.part_id
@@ -98,6 +125,12 @@ const linesJson = jsonRows(
                               WHERE pa.part_id = l.part_id AND pa.works_order_no IS NULL
                                 AND pa.quantity > 0), 0)
           END::float8 AS "stockOnHand",
+          ${jsonRows(
+            `SELECT co.seq, co.due_on::text AS "dueOn", co.quantity::float8 AS quantity,
+                    co.reference, ${CALL_OFF_DESPATCHED}::float8 AS "despatchedQty"
+             FROM sales_order_call_offs co WHERE co.sales_order_line_id = l.id`,
+            "x.seq",
+          )} AS "callOffs",
           ${jsonRows(
             `SELECT dn.despatch_date::text AS date, sum(dl.quantity)::float8 AS quantity
              FROM despatch_lines dl
@@ -134,6 +167,7 @@ export class StatusLinkRepo extends Context.Service<
     StatusLinkRepo,
     Effect.gen(function* () {
       const sql = yield* SqlClient.SqlClient;
+      const calendar = yield* ProductionCalendar;
 
       const one = (id: number) =>
         sql`${sql.literal(linkSelect)} WHERE sl.id = ${id}`.pipe(
@@ -247,27 +281,53 @@ export class StatusLinkRepo extends Context.Service<
         `.pipe(Effect.flatMap(decodeOrders), Effect.orDie);
 
         const today = businessDate();
+        const decoded = [];
+        for (const row of rows) decoded.push({ ...row, lines: yield* decodeLines(row.lines) });
+
+        // When each planned job should be ready, on its machine's working calendar.
+        const planned = decoded
+          .flatMap((row) => row.lines)
+          .flatMap((l) => (l.lastOp?.plannedOn ? [{ ...l.lastOp, day: l.lastOp.plannedOn }] : []));
+        const days = planned.map((op) => op.day).sort();
+        const first = days[0];
+        const last = days[days.length - 1];
+        const machines = [...new Set(planned.map((op) => op.machineCode))];
+        const [view, { bufferDays }] = yield* Effect.all(
+          [
+            first !== undefined && last !== undefined
+              ? calendar.view(machines, first, addDays(last, LOOK_AHEAD))
+              : Effect.succeed<CalendarView | null>(null),
+            calendar.settings(),
+          ],
+          { concurrency: "unbounded" },
+        );
+
         const orders: Array<OrderStatusOrder> = [];
-        for (const row of rows) {
-          const lines = yield* decodeLines(row.lines);
+        for (const row of decoded) {
           orders.push(
             new OrderStatusOrder({
               orderNo: row.orderNo,
               customerPo: row.customerPo,
               orderDate: row.orderDate,
               status: row.status,
-              lines: lines.map(
-                (l) =>
-                  new OrderStatusLine({
-                    lineNo: l.lineNo,
-                    description: l.description,
-                    quantity: l.quantity,
-                    despatchedQty: l.despatchedQty,
-                    progress: lineProgress(l),
-                    eta: lineEta(l, today),
-                    shipments: l.shipments,
-                  }),
-              ),
+              lines: row.lines.map((l) => {
+                const op = l.lastOp;
+                const readyOn =
+                  view !== null && op !== null && op.plannedOn !== null
+                    ? plannedReadyOn(view, { ...op, plannedOn: op.plannedOn }, bufferDays)
+                    : null;
+                const { progress, eta, callOffs } = describeLine({ ...l, readyOn }, today);
+                return new OrderStatusLine({
+                  lineNo: l.lineNo,
+                  description: l.description,
+                  quantity: l.quantity,
+                  despatchedQty: l.despatchedQty,
+                  progress,
+                  eta,
+                  callOffs: callOffs.map((c) => new OrderStatusCallOff(c)),
+                  shipments: l.shipments,
+                });
+              }),
             }),
           );
         }

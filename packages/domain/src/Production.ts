@@ -265,10 +265,15 @@ export class WorksOrder extends Schema.Class<WorksOrder>("WorksOrder")({
   onHandQty: Schema.Number,
   /** The order line's status; null for a stock job. */
   orderLineStatus: Schema.NullOr(Schema.String),
-  /** The order line's quantity still to despatch (0 once closed). */
+  /** The order line's quantity still to despatch, call-offs included (0 once closed). */
   orderLineOutstandingQty: Schema.Number,
   /** Null for staff who may not see costs. */
   costs: Schema.NullOr(JobCosts),
+  /**
+   * Stock on hand beyond what the order line still has to despatch: what completing or closing
+   * out the job clears. 0 for a stock job.
+   */
+  leftoverQty: Schema.Number,
 }) {}
 
 // ---------------------------------------------------------------------------------------
@@ -824,9 +829,9 @@ export type CompleteOperationInput = typeof CompleteOperationInput.Type;
 export const CompleteWorksOrderInput = Schema.Struct({
   woNo: PositiveInt,
   /**
-   * Where finished stock still on the job goes when its order line closes: `waste` writes
-   * it off with its cost charged to the order (the default the screen offers), `stock`
-   * releases it to free stock. Required when an order's job has stock on hand.
+   * Where finished stock the order does not need (`WorksOrder.leftoverQty`) goes: `waste`
+   * writes it off with its cost charged to the order (the default the screen offers), `stock`
+   * releases it to free stock. Required when there is some.
    */
   leftover: Schema.optionalKey(LeftoverDisposition),
 });
@@ -1020,9 +1025,10 @@ export class ProductionRpcs extends RpcGroup.make(
     error: Schema.Union([NotFound, InvalidState]),
   }),
   /**
-   * Complete the job and tick every operation. An order's job with finished stock on hand
-   * also closes its order line and clears the stock (`leftover`); on a job already complete
-   * (its last operation was booked) that is all it does.
+   * Complete the job and tick every operation. Stock an order's job holds beyond what its
+   * line still has to despatch is cleared (`leftover`), and a line with nothing left to
+   * despatch closes; on a job already complete (its last operation was booked) that is all
+   * it does.
    */
   Rpc.make("completeWorksOrder", {
     payload: CompleteWorksOrderInput,

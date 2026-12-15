@@ -60,11 +60,14 @@ export const DespatchableLine = Schema.Struct({
   /**
    * The call-off instalment this row is for. A line with a call-off schedule shows one row
    * per instalment still to deliver, with that instalment's date as `dueOn` and its
-   * balance (capped at the line's) as `outstanding`; a line without one shows one row.
+   * balance (capped at the line's) as `outstanding`, then one row (`unscheduled`) for any
+   * quantity no instalment calls off; a line without a schedule shows one row.
    */
   callOffId: Schema.NullOr(RowId),
   callOffSeq: Schema.NullOr(Schema.Int),
   callOffReference: Schema.NullOr(Schema.String),
+  /** The part of a line with a call-off schedule that no instalment calls off. */
+  unscheduled: Schema.Boolean,
   /**
    * The most that may ship against the order line now (whatever the call-off): what is left of
    * its quantity plus the over/under allowance (`overUnderPct`, from the quoting settings).
@@ -97,9 +100,9 @@ export const DespatchLineInput = Schema.Struct({
   completeLine: Schema.optionalKey(Schema.Boolean),
   /**
    * The call-off instalment this delivers. Omit for a line with a schedule to deliver its
-   * earliest instalment still outstanding.
+   * earliest instalment still outstanding; null delivers quantity no instalment calls off.
    */
-  callOffId: Schema.optionalKey(RowId),
+  callOffId: Schema.optionalKey(Schema.NullOr(RowId)),
   /**
    * Pallets to take the stock from; their quantities must add up to `quantity`. Omit to
    * take the line's job pallets first, then free pallets of the part, oldest first.

@@ -446,7 +446,7 @@ layer(testLayer(Layer.mergeAll(DespatchHandlers, InvoiceHandlers)))("despatch RP
     }),
   );
 
-  it.effect("invoices a lot price as a fixed sum, taxed where the goods go", () =>
+  it.effect("bills a lot price once, on the line's first despatch, taxed where the goods go", () =>
     Effect.gen(function* () {
       const sql = yield* SqlClient.SqlClient;
       const client = yield* RpcTest.makeClient(DespatchRpcs);
@@ -471,7 +471,7 @@ layer(testLayer(Layer.mergeAll(DespatchHandlers, InvoiceHandlers)))("despatch RP
       const homeInvoice = yield* invoices.getInvoice({ invoiceNo: home.despatchNo });
       expect(homeInvoice.lines[0]).toMatchObject({ goodsValue: 250, taxCode, taxValue: 32.5 });
 
-      // To the delivery address: its own tax code wins.
+      // To the delivery address: its own tax code wins. The lot is already billed.
       const away = yield* client.createDespatch({
         customerCode,
         deliveryAddressId: address!.id,
@@ -479,10 +479,14 @@ layer(testLayer(Layer.mergeAll(DespatchHandlers, InvoiceHandlers)))("despatch RP
       });
       const awayInvoice = yield* invoices.getInvoice({ invoiceNo: away.despatchNo });
       expect(awayInvoice.lines[0]).toMatchObject({
-        goodsValue: 250,
+        quantity: 60,
+        price: 0,
+        goodsValue: 0,
         taxCode: lowTax,
-        taxValue: 12.5,
+        taxValue: 0,
       });
+      expect(awayInvoice.lines[0]!.description).toContain("(lot price already invoiced)");
+      expect([homeInvoice.goodsTotal, awayInvoice.goodsTotal]).toEqual([250, 0]);
       expect(awayInvoice).toMatchObject({ status: "pending", issuedAt: null });
 
       const [stamp] = yield* sql`
@@ -541,6 +545,43 @@ layer(testLayer(Layer.mergeAll(DespatchHandlers, InvoiceHandlers)))("despatch RP
       expect(yield* lineState(lineId)).toEqual({ qty: 1050, status: "complete" });
       // The invoice charges what shipped, over the order quantity included.
       expect(rest.invoiceTotal).toBeCloseTo(650 * 1.13, 2);
+    }),
+  );
+
+  it.effect("keeps a lot price billed when its first despatch is cancelled", () =>
+    Effect.gen(function* () {
+      const client = yield* RpcTest.makeClient(DespatchRpcs);
+      const invoices = yield* RpcTest.makeClient(InvoiceRpcs);
+      const { customerCode, partId } = yield* customerWithPart();
+      const order = yield* salesOrder(customerCode, [
+        { partId, quantity: 100, price: 250, priceUnitCode: "LOT" },
+      ]);
+      const lineId = order.lines[0]!.lineId;
+      yield* pallet(partId, 100);
+      const ship = (quantity: number) =>
+        client.createDespatch({ customerCode, lines: [{ salesOrderLineId: lineId, quantity }] });
+      const goods = (invoiceNo: number) =>
+        invoices
+          .getInvoice({ invoiceNo })
+          .pipe(Effect.map((i) => [i.lines[0]!.price, i.lines[0]!.goodsValue, i.goodsTotal]));
+
+      const first = yield* ship(30);
+      const second = yield* ship(20);
+      expect(yield* goods(first.despatchNo)).toEqual([250, 250, 250]);
+      expect(yield* goods(second.despatchNo)).toEqual([0, 0, 0]);
+
+      // The lot moves to the delivery still going out, taxed at its own rate.
+      yield* client.cancelDespatch({ despatchNo: first.despatchNo, reason: "ZZ test" });
+      expect(yield* goods(second.despatchNo)).toEqual([250, 250, 250]);
+      const moved = yield* invoices.getInvoice({ invoiceNo: second.despatchNo });
+      expect(moved.lines[0]).toMatchObject({ taxValue: 32.5 });
+      expect(moved.lines[0]!.description).not.toContain("already invoiced");
+      expect(moved.total).toBe(282.5);
+
+      // With no other delivery to carry it, the next one bills it.
+      yield* client.cancelDespatch({ despatchNo: second.despatchNo, reason: "ZZ test" });
+      const third = yield* ship(100);
+      expect(yield* goods(third.despatchNo)).toEqual([250, 250, 250]);
     }),
   );
 

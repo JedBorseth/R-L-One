@@ -361,7 +361,7 @@ layer(testLayer(Layer.mergeAll(ProductionHandlers, ReferenceHandlers)))("booking
     }),
   );
 
-  it.effect("closes the order line when a job completes with stock on hand", () =>
+  it.effect("clears only what the order doesn't need, and closes a line with nothing to ship", () =>
     Effect.gen(function* () {
       const sql = yield* SqlClient.SqlClient;
       const ledger = yield* StockLedger;
@@ -375,42 +375,42 @@ layer(testLayer(Layer.mergeAll(ProductionHandlers, ReferenceHandlers)))("booking
           reference: "test stock",
           worksOrderNo: woNo,
         });
-      const first = yield* onPallet(30);
-      const second = yield* onPallet(20);
+      const figures = (j: typeof job) => [
+        j.onHandQty,
+        j.orderLineOutstandingQty,
+        j.leftoverQty,
+        j.orderLineStatus,
+      ];
+      // 1,050 made for an order of 1,000: 50 are left over, off the newest pallet.
+      const first = yield* onPallet(800);
+      const second = yield* onPallet(250);
       let job = yield* client.getWorksOrder({ woNo });
-      expect([job.onHandQty, job.orderLineStatus, job.orderLineOutstandingQty]).toEqual([
-        50,
-        "open",
-        1000,
-      ]);
+      expect(figures(job)).toEqual([1050, 1000, 50, "open"]);
 
-      // With stock on hand the caller says where it goes.
+      // With stock left over the caller says where it goes.
       const undecided = yield* client.completeWorksOrder({ woNo }).pipe(Effect.flip);
       expect(undecided._tag).toBe("ValidationFailed");
 
       job = yield* client.completeWorksOrder({ woNo, leftover: "waste" });
       expect(job.status).toBe("complete");
-      expect([job.onHandQty, job.orderLineStatus, job.orderLineOutstandingQty]).toEqual([
-        0,
-        "complete",
-        0,
-      ]);
+      expect(figures(job)).toEqual([1000, 1000, 0, "open"]);
       expect(job.leftovers.map((l) => [l.palletId, l.quantity, l.unitCost, l.disposition])).toEqual(
-        [
-          [first, 30, 0.5, "waste"],
-          [second, 20, 0.5, "waste"],
-        ],
+        [[second, 50, 0.5, "waste"]],
       );
-      expect((yield* ledger.lockPallet(first)).quantity).toBe(0);
+      expect((yield* ledger.lockPallet(first)).quantity).toBe(800);
+
+      // Once nothing is left to ship, closing the job out clears the rest and closes the line.
+      yield* sql`UPDATE sales_order_lines SET despatched_qty = 1000 WHERE id = ${lineId}`;
+      job = yield* client.completeWorksOrder({ woNo, leftover: "waste" });
+      expect(figures(job)).toEqual([0, 0, 0, "complete"]);
       const [order] = yield* sql`SELECT status FROM sales_orders WHERE order_no = ${orderNo}`.pipe(
         Effect.flatMap(Rows(Schema.Struct({ status: Schema.String }))),
       );
       expect(order!.status).toBe("complete");
-      expect(lineId).not.toBeNull();
 
       // Completing again with nothing on hand changes nothing.
       const again = yield* client.completeWorksOrder({ woNo });
-      expect(again.leftovers).toHaveLength(2);
+      expect(again.leftovers).toHaveLength(3);
 
       // Or the leftover goes to free stock, on a job its last booking already completed.
       const kept = yield* newJob({ order: true });
@@ -419,14 +419,45 @@ layer(testLayer(Layer.mergeAll(ProductionHandlers, ReferenceHandlers)))("booking
         goodQty: 1000,
         operatorCode: kept.operatorCode,
       });
-      const receipt = yield* kept.client.bookToStock({ woNo: kept.woNo, quantity: 40 });
+      const receipt = yield* kept.client.bookToStock({ woNo: kept.woNo, quantity: 1040 });
       const before = yield* kept.client.getWorksOrder({ woNo: kept.woNo });
-      expect([before.status, before.orderLineStatus]).toEqual(["complete", "open"]);
-      const closed = yield* kept.client.completeWorksOrder({ woNo: kept.woNo, leftover: "stock" });
-      expect(closed.orderLineStatus).toBe("complete");
-      expect(closed.leftovers.map((l) => [l.quantity, l.disposition])).toEqual([[40, "stock"]]);
+      expect(before.status).toBe("complete");
+      expect(figures(before)).toEqual([1040, 1000, 40, "open"]);
+      const split = yield* kept.client.completeWorksOrder({ woNo: kept.woNo, leftover: "stock" });
+      expect(figures(split)).toEqual([1000, 1000, 0, "open"]);
+      expect(split.leftovers.map((l) => [l.quantity, l.disposition])).toEqual([[40, "stock"]]);
+      // Split off its pallet: the 40 are free, the 1,000 still the job's.
+      const freed = yield* ledger.lockPallet(split.leftovers[0]!.palletId);
+      expect([freed.quantity, freed.worksOrderNo, freed.unitCost]).toEqual([
+        40,
+        null,
+        split.leftovers[0]!.unitCost,
+      ]);
       const pallet = yield* ledger.lockPallet(receipt.palletIds[0]!);
-      expect([pallet.quantity, pallet.worksOrderNo]).toEqual([40, null]);
+      expect([pallet.quantity, pallet.worksOrderNo]).toEqual([1000, kept.woNo]);
+    }),
+  );
+
+  it.effect("keeps a short job's stock and line for the call-offs still to ship", () =>
+    Effect.gen(function* () {
+      const sql = yield* SqlClient.SqlClient;
+      const { client, woNo, lineId, op, m2, operatorCode } = yield* newJob({ order: true });
+      yield* sql`
+        INSERT INTO sales_order_call_offs (sales_order_line_id, seq, due_on, quantity)
+        VALUES (${lineId}, 1, '2033-04-01', 500), (${lineId}, 2, '2033-07-01', 500)
+      `;
+      // 990 of 1,000 booked: the job doesn't complete itself, so staff complete it.
+      yield* client.bookProduction({ operationId: op(m2).id, goodQty: 990, operatorCode });
+      yield* client.bookToStock({ woNo, quantity: 990 });
+      const job = yield* client.completeWorksOrder({ woNo, leftover: "waste" });
+      expect(job).toMatchObject({
+        status: "complete",
+        onHandQty: 990,
+        leftoverQty: 0,
+        orderLineStatus: "open",
+        orderLineOutstandingQty: 1000,
+        leftovers: [],
+      });
     }),
   );
 });

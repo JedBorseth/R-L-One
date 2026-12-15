@@ -26,8 +26,14 @@ as quantity x price, so the invoice could be a thousand times the order.
 sales order lines and order totals, invoice lines, and purchase order lines. A lot price is the
 line's value whatever the quantity.
 
-Why: a value is a business rule, and a rule written twice drifts. Migration
-`20261213000000_priced_value.sql`.
+An order line's lot price is **billed once, on its first despatch invoice**. When the line ships
+in parts (or call-offs), each later invoice lists what shipped at 0, marked "(lot price already
+invoiced)". Cancelling the despatch that billed it moves the sum to the line's earliest invoice
+still pending; with none pending, the line's next despatch bills it.
+
+Why: a value is a business rule, and a rule written twice drifts; and one sum for the lot is
+owed once, however many deliveries it takes. Migration `20261213000000_priced_value.sql`;
+`DespatchService.create`, `DespatchService.cancel`.
 
 ## Account codes
 
@@ -719,10 +725,13 @@ a separate, unused screen.
 - Booking the job's last operation complete completes the job: ticked on the booking, or by
   itself once its good quantity reaches the planned quantity. It does not touch the order line
   or the stock, and finished stock can still be booked to stock on the complete job.
-- Completing an order's job (or closing out a complete one) with finished stock on its pallets
-  closes the order line and clears the stock: written off to waste with its cost charged to the
-  order (the screen's default), or released to free stock. The call must say which. A stock
-  job keeps its stock.
+- Completing an order's job (or closing out a complete one) clears the stock its order does not
+  need: what is on the job's pallets beyond what the line still has to despatch, call-offs not
+  yet shipped included. It is written off to waste with its cost charged to the order (the
+  screen's default), or released to free stock; the call must say which. It comes off the newest
+  pallets, splitting one if need be. A line with nothing left to despatch closes; a line still
+  owed stock stays open and keeps it. The job screen offers the close-out only once the order
+  needs nothing more. A stock job keeps its stock.
 - An issue records damaged and short sheets with a note (on record only: stock moves by the
   quantity issued) and can be a substitute board. A board pallet that does not hold the spec's
   board is refused unless issued as a substitute. The issue records the substitute at its own
@@ -736,7 +745,9 @@ a substitute "as an option" (P7); no booking before board is issued, and booking
 operation completes it (P8); a job completed with stock on hand closes its line, the product
 going to waste by default with its cost set towards the order, or to stock (P11). Completing
 the job on the last booking cannot also close the line, or the stock about to ship would be
-written off, so closing the line waits for staff. Migration `20261220110000_booking_rules.sql`;
+written off; nor can completing it by hand, for a blanket line's stock waits on the job's
+pallets for months. So the line closes when nothing is left to ship. A line that will ship short
+is closed by amending its quantity to what shipped. Migration `20261220110000_booking_rules.sql`;
 `BookingService`, `WorksOrderRepo.complete`.
 
 ## Stocktakes are counted live and posted in one step
@@ -854,8 +865,8 @@ off (`portalinuse=N`).
 **RL One** gives customers no logons at all: only `@rlpackaging.ca` staff sign in. Staff create
 an order-status link from a sales order, or one per customer for all their open orders, and
 email it themselves. The link opens a read-only page under `/s/<token>` with each line's
-progress, shipments and ETA, and no prices; staff can revoke it or give it a last day.
-[auth.md](auth.md), "Customer pages", has the token rules.
+progress, shipments, call-offs and ETA, and no prices; staff can revoke it or give it a last day.
+[auth.md](auth.md), "Customer pages", has the token and ETA rules.
 
 Why: the owner wants only RL Packaging staff to sign in, and customers to see order status and
 ETAs (go-live questionnaire X4); a full portal is for later (S5). Migration

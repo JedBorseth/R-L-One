@@ -64,7 +64,7 @@ const spanBack = (view: CalendarView, machine: string, end: IsoDate, hours: numb
  * The last day of an operation of `hours` that starts on `start` (which may be a catch-up
  * day it was planned on by hand), going forward over normal working days.
  */
-const spanForward = (view: CalendarView, machine: string, start: IsoDate, hours: number) => {
+export const spanForward = (view: CalendarView, machine: string, start: IsoDate, hours: number) => {
   let day = start;
   let left = hours;
   let days = 1;

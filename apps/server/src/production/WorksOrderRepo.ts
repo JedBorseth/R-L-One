@@ -82,6 +82,17 @@ const ON_HAND_WHERE = `pl.part_id = w.part_id AND pl.quantity > 0
            AND EXISTS (SELECT 1 FROM job_receipts r
                        WHERE r.id = pl.source_job_receipt_id AND r.wo_no = w.wo_no)))`;
 
+/** Finished stock on job `w`'s pallets. */
+const ON_HAND_QTY = `
+  coalesce((SELECT sum(pl.quantity) FROM pallets pl WHERE ${ON_HAND_WHERE}), 0)`;
+
+/**
+ * What order line `l` still has to despatch, its unshipped call-offs included (a schedule is
+ * never more than the line). Nothing once the line is closed.
+ */
+const LINE_OUTSTANDING = `
+  (CASE WHEN l.status = 'open' THEN greatest(l.quantity - l.despatched_qty, 0) ELSE 0 END)`;
+
 /** A job's lists as JSON columns, for `works_orders w`. */
 const DETAIL_LISTS = `
   ${jsonRows(`SELECT ${OPERATION_COLUMNS} FROM job_operations o WHERE o.wo_no = w.wo_no`, "x.seq")}
@@ -123,11 +134,11 @@ const DETAIL_LISTS = `
   coalesce((SELECT sum(i.quantity) FROM material_issues i JOIN parts ip ON ip.id = i.part_id
             WHERE i.wo_no = w.wo_no AND ip.kind IN ${BOARD_KINDS}), 0)::float8
     AS "boardIssuedQty",
-  coalesce((SELECT sum(pl.quantity) FROM pallets pl WHERE ${ON_HAND_WHERE}), 0)::float8
-    AS "onHandQty",
+  ${ON_HAND_QTY}::float8 AS "onHandQty",
   l.status AS "orderLineStatus",
-  (CASE WHEN l.status = 'open' THEN greatest(l.quantity - l.despatched_qty, 0) ELSE 0 END)::float8
-    AS "orderLineOutstandingQty",
+  ${LINE_OUTSTANDING}::float8 AS "orderLineOutstandingQty",
+  (CASE WHEN l.id IS NULL THEN 0
+        ELSE greatest(${ON_HAND_QTY} - ${LINE_OUTSTANDING}, 0) END)::float8 AS "leftoverQty",
   json_build_object(
     'material', round(coalesce((SELECT sum(i.quantity * i.unit_cost) FROM material_issues i
                                 WHERE i.wo_no = w.wo_no), 0), 2)::float8,
@@ -211,8 +222,16 @@ const OnHandPallet = Schema.Struct({
   partId: Schema.Int,
   quantity: Schema.Number,
   unitCost: Schema.Number,
+  locationCode: Schema.String,
+  palletTypeCode: Schema.NullOr(Schema.String),
 });
 const decodeOnHand = Schema.decodeUnknownEffect(Schema.Array(OnHandPallet));
+
+const OrderLineLockRow = Schema.Struct({ status: Schema.String, outstanding: Schema.Number });
+const decodeOrderLineLocks = Schema.decodeUnknownEffect(Schema.Array(OrderLineLockRow));
+
+/** Quantities in integer hundredths (the columns are numeric(14, 2)). */
+const cents = (value: number) => Math.round(value * 100);
 
 const closed = (status: string) => status === "complete" || status === "cancelled";
 
@@ -885,14 +904,23 @@ export class WorksOrderRepo extends Context.Service<
       });
 
       /**
-       * Completes the job. An order's job with finished stock on hand also closes its order
-       * line and clears the stock to waste or to free stock (go-live questionnaire P11).
+       * Completes the job. Stock on an order's job beyond what its line still has to despatch
+       * (call-offs included) is left over: it goes to waste or to free stock, and a line with
+       * nothing left to despatch closes (go-live questionnaire P11). A line still owed stock
+       * stays open and keeps it.
        */
       const complete = Effect.fn("WorksOrderRepo.complete")(function* (
         input: CompleteWorksOrderInput,
       ) {
         const woNo = input.woNo;
         yield* Effect.gen(function* () {
+          // The order line first, as a despatch or an amendment locks it before the rest.
+          const [line] = yield* sql`
+            SELECT l.status, ${sql.literal(LINE_OUTSTANDING)}::float8 AS outstanding
+            FROM sales_order_lines l
+            WHERE l.id = (SELECT sales_order_line_id FROM works_orders WHERE wo_no = ${woNo})
+            FOR UPDATE
+          `.pipe(Effect.flatMap(decodeOrderLineLocks));
           const job = yield* lockJob(woNo);
           if (job.status === "cancelled") yield* requireOpen(job);
           // A stock job's stock is what it was for: it stays.
@@ -901,45 +929,68 @@ export class WorksOrderRepo extends Context.Service<
               ? []
               : yield* sql`
                   SELECT pl.id, pl.part_id AS "partId", pl.quantity::float8 AS quantity,
-                         pl.unit_cost::float8 AS "unitCost"
+                         pl.unit_cost::float8 AS "unitCost", pl.location_code AS "locationCode",
+                         pl.pallet_type_code AS "palletTypeCode"
                   FROM pallets pl JOIN works_orders w ON w.wo_no = ${woNo}
                   WHERE ${sql.literal(ON_HAND_WHERE)}
-                  ORDER BY pl.id
+                  ORDER BY pl.created_at DESC, pl.id DESC
                   FOR UPDATE OF pl
                 `.pipe(Effect.flatMap(decodeOnHand));
-          if (onHand.length > 0) {
+          // What the order line still needs stays on the pallets; the rest is left over. It
+          // comes off the newest pallets, as despatches take the oldest first.
+          let leftover =
+            onHand.reduce((sum, p) => sum + cents(p.quantity), 0) - cents(line?.outstanding ?? 0);
+          if (leftover > 0) {
             if (input.leftover === undefined) {
-              const total = onHand.reduce((sum, p) => sum + p.quantity, 0);
               return yield* new ValidationFailed({
-                message: `job ${woNo} has ${total} on hand: say whether it goes to waste or to stock`,
+                message: `job ${woNo} has ${leftover / 100} on hand that its order does not need: say whether it goes to waste or to stock`,
               });
             }
             const createdBy = yield* actorId;
             for (const pallet of onHand) {
+              if (leftover <= 0) break;
+              const quantity = Math.min(leftover, cents(pallet.quantity)) / 100;
+              leftover -= cents(quantity);
+              let palletId = pallet.id;
               if (input.leftover === "waste") {
                 yield* ledger.take({
                   type: "adjustment",
-                  palletId: pallet.id,
-                  quantity: pallet.quantity,
+                  palletId,
+                  quantity,
                   reference: `WO ${woNo} leftover`,
                   reasonText: "Leftover written off to waste, cost charged to the order",
                 });
+              } else if (quantity === pallet.quantity) {
+                yield* ledger.allocate(palletId, null, `WO ${woNo} leftover to stock`);
               } else {
-                yield* ledger.allocate(pallet.id, null, `WO ${woNo} leftover to stock`);
+                // Split off the surplus; the rest of the pallet stays with the order.
+                const reference = `WO ${woNo} leftover to stock`;
+                yield* ledger.take({ type: "transfer_out", palletId, quantity, reference });
+                palletId = yield* ledger.receive({
+                  type: "transfer_in",
+                  partId: pallet.partId,
+                  quantity,
+                  unitCost: pallet.unitCost,
+                  locationCode: pallet.locationCode,
+                  palletTypeCode: pallet.palletTypeCode,
+                  reference,
+                });
               }
               yield* sql`
                 INSERT INTO job_leftovers ${sql.insert({
                   wo_no: woNo,
-                  pallet_id: pallet.id,
+                  pallet_id: palletId,
                   part_id: pallet.partId,
-                  quantity: pallet.quantity,
+                  quantity,
                   unit_cost: pallet.unitCost,
                   disposition: input.leftover,
                   created_by: createdBy,
                 })}
               `;
             }
-            // Close the order line (clearing what was still to despatch), then the order.
+          }
+          if (line?.status === "open" && line.outstanding <= 0) {
+            // Nothing left to despatch: close the order line, then the order.
             yield* sql`
               UPDATE sales_order_lines SET status = 'complete'
               WHERE id = ${job.salesOrderLineId} AND status = 'open'

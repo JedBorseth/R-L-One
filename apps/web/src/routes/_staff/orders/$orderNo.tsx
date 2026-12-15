@@ -135,7 +135,7 @@ function OrderNotFound({ orderNo }: { readonly orderNo: string }) {
 /* ------------------------------------------------------------------------------------------ */
 
 const isLineLate = (line: SalesOrderLine) =>
-  line.status === "open" && line.outstandingQty > 0 && daysBetween(todayIso(), line.dueOn) < 0;
+  line.status === "open" && line.outstandingQty > 0 && daysBetween(todayIso(), line.nextDueOn) < 0;
 
 /**
  * How much of the order is still to ship, by value, or by quantity for staff who can't see
@@ -167,7 +167,7 @@ function OrderDetail({ order }: { readonly order: SalesOrder }) {
   const late = openLines.some(isLineLate);
   const nextDue = openLines
     .filter((l) => l.outstandingQty > 0)
-    .map((l) => l.dueOn)
+    .map((l) => l.nextDueOn)
     .sort()[0];
   const [editingPo, setEditingPo] = useState(false);
   const canEdit = canCall("updateSalesOrder") && order.status !== "cancelled";
@@ -537,7 +537,9 @@ const lineColumns = lineHelper.columns([
           </span>
           {line.status === "open" && line.outstandingQty > 0 && (
             <span className={cn("text-xs", late ? "text-warning-ink" : "text-muted-foreground")}>
-              {formatDue(info.getValue())}
+              {line.nextDueOn === line.dueOn
+                ? formatDue(line.dueOn)
+                : `Next delivery ${formatDate(line.nextDueOn)}, ${formatDue(line.nextDueOn)}`}
             </span>
           )}
         </span>
