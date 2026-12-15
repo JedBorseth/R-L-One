@@ -1,6 +1,6 @@
 import { useAtomValue } from "@effect/atom-react";
 import type { PurchaseOrderBookLine, PurchaseOrderSummary } from "@rl-one/domain";
-import { ClientOnly, createFileRoute, useNavigate } from "@tanstack/react-router";
+import { ClientOnly, createFileRoute } from "@tanstack/react-router";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import {
   AlarmClockIcon,
@@ -22,6 +22,7 @@ import {
   DataTableToolbar,
   useDataTable,
 } from "@/components/data-table/data-table";
+import { tableSearch } from "@/components/data-table/url-state";
 import { NewPurchaseOrderDialog } from "@/components/purchasing/new-po-dialog";
 import { NewRollPoDialog } from "@/components/purchasing/new-roll-po-dialog";
 import { outstandingValue } from "@/components/purchasing/po-meta";
@@ -38,9 +39,16 @@ import {
   todayIso,
 } from "@/lib/format";
 import { cn } from "@/lib/utils";
-import { outstandingLinesAtom, purchaseOrdersAtom } from "@/rpc/purchasing";
+import {
+  outstandingLinesAtom,
+  PURCHASE_ORDER_PAGE_LIMIT,
+  purchaseOrdersAtom,
+} from "@/rpc/purchasing";
 
-export const Route = createFileRoute("/_staff/purchasing/")({ component: PurchasingPage });
+export const Route = createFileRoute("/_staff/purchasing/")({
+  validateSearch: tableSearch,
+  component: PurchasingPage,
+});
 
 function PurchasingPage() {
   return (
@@ -158,12 +166,12 @@ function PurchasingLoaded({
   readonly orders: ReadonlyArray<PurchaseOrderSummary>;
   readonly lines: ReadonlyArray<PurchaseOrderBookLine>;
 }) {
-  const navigate = useNavigate();
   // Supplier prices are costs: without `costs.view` the server sends them blank.
   const showCosts = useAccess().can("costs.view");
   const today = todayIso();
   const rows = useMemo(() => buildPoRows(orders, lines, today), [orders, lines, today]);
   const table = useDataTable({
+    urlState: true,
     data: rows,
     columns: poColumns(showCosts),
     getRowId: (r) => String(r.poNo),
@@ -276,9 +284,7 @@ function PurchasingLoaded({
         <DataTableToolbar table={table} searchPlaceholder="Search POs, suppliers…" />
         <DataTable
           table={table}
-          onRowClick={(row) =>
-            navigate({ to: "/purchasing/$poNo", params: { poNo: String(row.original.poNo) } })
-          }
+          getRowLink={(row) => ({ to: "/purchasing/$poNo", params: { poNo: String(row.poNo) } })}
           emptyState={
             rows.length === 0 ? (
               <EmptyMessage
@@ -294,7 +300,10 @@ function PurchasingLoaded({
             )
           }
         />
-        <DataTablePagination table={table} />
+        <DataTablePagination
+          table={table}
+          truncated={{ at: PURCHASE_ORDER_PAGE_LIMIT, noun: "purchase orders" }}
+        />
       </Panel>
     </>
   );

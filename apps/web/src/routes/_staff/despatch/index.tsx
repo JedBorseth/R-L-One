@@ -527,7 +527,10 @@ function DespatchScreen() {
                       />
                     }
                   />
-                  <DataTablePagination table={historyTable} />
+                  <DataTablePagination
+                    table={historyTable}
+                    truncated={{ at: 500, noun: "despatch notes" }}
+                  />
                 </>
               ))
               .render()}
