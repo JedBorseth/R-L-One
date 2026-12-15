@@ -59,7 +59,7 @@ export const createManualInvoiceMutation = RlOneClient.mutation("createManualInv
 export const createCreditNoteMutation = RlOneClient.mutation("createCreditNote");
 export const voidInvoiceMutation = RlOneClient.mutation("voidInvoice");
 /** What a manual invoice line for a part starts from (price, unit, cost); read on demand. */
-export const lineDefaultsMutation = RlOneClient.mutation("manualInvoiceLineDefaults");
+export const lineDefaultsMutation = RlOneClient.lookup("manualInvoiceLineDefaults");
 
 /** The customer's parts, to pick manual invoice lines from. */
 export const customerPartsAtom = (customerCode: string) =>
