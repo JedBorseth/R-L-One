@@ -100,7 +100,7 @@ test("converting a quote wins it and makes a spec and a sales order", async ({ p
   await page.getByRole("button", { name: "Convert to order" }).click();
   const dialog = page.getByRole("dialog", { name: `Convert quote ${quote.reference} to a spec` });
   await expect(dialog.getByRole("checkbox", { name: /^1,000 @/ })).toBeChecked();
-  await dialog.getByRole("checkbox", { name: "Also raise a sales order" }).click();
+  await expect(dialog.getByRole("checkbox", { name: "Also raise a sales order" })).toBeChecked();
   await dialog.getByRole("textbox", { name: "Customer PO / reference" }).fill("ZZ-PO-1");
   await dialog.getByRole("button", { name: "Create spec and order" }).click();
   await expect(dialog).toHaveCount(0);
@@ -145,7 +145,7 @@ test("converting a prospect's quote converts the prospect before its first order
   await openQuote(page, quote);
   await page.getByRole("button", { name: "Convert to order" }).click();
   const dialog = page.getByRole("dialog", { name: `Convert quote ${quote.reference} to a spec` });
-  await dialog.getByRole("checkbox", { name: "Also raise a sales order" }).click();
+  await expect(dialog.getByRole("checkbox", { name: "Also raise a sales order" })).toBeChecked();
   await expect(dialog).toContainText(`${name} is a prospect.`);
   await expect(dialog.getByRole("button", { name: "Create spec and order" })).toBeDisabled();
 

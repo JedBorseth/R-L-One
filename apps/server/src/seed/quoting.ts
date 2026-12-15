@@ -5,6 +5,7 @@ import {
   type QuoteTypeId,
   type UpsertPriceBookInput,
 } from "@rl-one/domain";
+import { mergeRates, quoteEngines } from "@rl-one/domain/quoting";
 import * as Effect from "effect/Effect";
 import { RpcTest } from "effect/rpc";
 import { addDays } from "./catalogue.ts";
@@ -14,7 +15,8 @@ import { addDays } from "./catalogue.ts";
  * across the quote types, in every status, for the seed's customers. Everything goes in
  * through the quoting RPCs as the seed user. Prices come from whatever rate tables and
  * settings the database has (the engine's placeholders, or rates imported from rl-erp): the
- * seed never changes them.
+ * seed never changes a price. It only links rate rows that name no machine to the seed's
+ * machines, so a converted quote gets its route (docs/quote-to-invoice-gaps.md 1.2).
  *
  * Every price here is invented (round numbers); the books are coded `ZZSEED...`.
  */
@@ -101,6 +103,130 @@ const board = (bookCode: string, wall: "SW" | "DW" = "SW", flute = wall === "SW"
   liner: "kraft",
   upgrades: {},
   supplier: bookCode,
+});
+
+/**
+ * The seed's machine for each rate row that runs on one, by rates key: rows of a keyed array
+ * (`arrays`), entries of a keyed object (`objects`), and plain machine-code fields (`fields`).
+ */
+const RATE_MACHINES: Readonly<
+  Record<
+    string,
+    {
+      readonly arrays?: Readonly<Record<string, Readonly<Record<string, string>>>>;
+      readonly objects?: Readonly<Record<string, Readonly<Record<string, string>>>>;
+      readonly fields?: Readonly<Record<string, string>>;
+    }
+  >
+> = {
+  boxes: {
+    arrays: {
+      machines: {
+        sheeter: "SLIT1",
+        guillotine: "SLIT1",
+        slitter: "SLIT1",
+        aopack: "ASSY1",
+        jumbo: "FFG66",
+        jumboprint: "FFG66",
+        rotary: "RDC66",
+        flatbed: "FDC1",
+        laminator: "ASSY1",
+        stapling: "STCH1",
+        gluing: "GLUE1",
+      },
+    },
+    fields: { stripMachineCode: "ASSY1" },
+  },
+  partition: {
+    objects: {
+      machines: {
+        sheeter: "SLIT1",
+        guillotine: "SLIT1",
+        slotter: "SLOT1",
+        rotary: "RDC66",
+        flatbed: "FDC1",
+      },
+    },
+    fields: { manualMachineCode: "ASSY1", stripMachineCode: "ASSY1" },
+  },
+  sheeter: { fields: { sheeterMachineCode: "SLIT1", laminatorMachineCode: "ASSY1" } },
+  lamination: { fields: { machineCode: "ASSY1" } },
+  kitting: { fields: { machineCode: "ASSY1" } },
+  custom: {
+    arrays: {
+      workcenters: {
+        wc_cnc: "FDC1",
+        wc_laser: "FDC1",
+        wc_flatbed: "FDC1",
+        wc_rotary: "RDC66",
+        wc_ffg: "FFG66",
+        wc_slitter: "SLIT1",
+        wc_stitch: "STCH1",
+        wc_partition: "ASSY1",
+        wc_glue: "GLUE1",
+        wc_assembly: "ASSY1",
+        wc_pack: "ASSY1",
+      },
+    },
+  },
+};
+
+const isObject = (v: unknown): v is Record<string, unknown> =>
+  typeof v === "object" && v !== null && !Array.isArray(v);
+const codeOf = (v: unknown) =>
+  isObject(v) && typeof v.machineCode === "string" ? v.machineCode : null;
+
+/**
+ * Links every rate row the seed knows a machine for, and that names none, to that machine.
+ * Rows that already name one (the owner's, or rl-erp's) are left as they are.
+ */
+const linkRateMachines = Effect.gen(function* () {
+  const client = yield* RpcTest.makeClient(QuoteRpcs);
+  const setup = yield* client.getQuotingSetup();
+  let linked = 0;
+  for (const [ratesKey, plan] of Object.entries(RATE_MACHINES)) {
+    const engine = quoteEngines().find((e) => e.ratesKey === ratesKey);
+    if (!engine) continue;
+    const saved: Record<string, unknown> = isObject(setup.rates[ratesKey])
+      ? { ...(setup.rates[ratesKey] as Record<string, unknown>) }
+      : {};
+    const now = mergeRates(engine.defaultRates(), saved) as Record<string, unknown>;
+    let changed = 0;
+    for (const [field, byKey] of Object.entries(plan.arrays ?? {})) {
+      const rows = Array.isArray(now[field]) ? (now[field] as Array<unknown>) : [];
+      const out = Array.isArray(saved[field]) ? [...(saved[field] as Array<unknown>)] : [];
+      for (const [key, machineCode] of Object.entries(byKey)) {
+        const row = rows.find((r) => isObject(r) && r.key === key);
+        if (!row || codeOf(row) !== null) continue;
+        const i = out.findIndex((r) => isObject(r) && r.key === key);
+        const entry = { ...(i >= 0 ? (out[i] as object) : {}), key, machineCode };
+        if (i >= 0) out[i] = entry;
+        else out.push(entry);
+        changed += 1;
+      }
+      saved[field] = out;
+    }
+    for (const [field, byKey] of Object.entries(plan.objects ?? {})) {
+      const rows = isObject(now[field]) ? now[field] : {};
+      const out: Record<string, unknown> = isObject(saved[field]) ? { ...saved[field] } : {};
+      for (const [key, machineCode] of Object.entries(byKey)) {
+        if (!(key in rows) || codeOf(rows[key]) !== null) continue;
+        out[key] = { ...(isObject(out[key]) ? out[key] : {}), machineCode };
+        changed += 1;
+      }
+      saved[field] = out;
+    }
+    for (const [field, machineCode] of Object.entries(plan.fields ?? {})) {
+      if (!(field in now) || typeof now[field] === "string") continue;
+      saved[field] = machineCode;
+      changed += 1;
+    }
+    if (changed > 0) {
+      yield* client.setQuotingRates({ ratesKey, value: saved });
+      linked += changed;
+    }
+  }
+  return linked;
 });
 
 interface SeedQuote {
@@ -324,6 +450,8 @@ export const loadQuotingSeed = Effect.gen(function* () {
   const client = yield* RpcTest.makeClient(QuoteRpcs);
   const today = businessDate();
 
+  const linked = yield* linkRateMachines;
+  if (linked > 0) yield* Effect.log(`Quoting rates: ${linked} steps linked to the seed's machines`);
   yield* client.upsertPriceBook(book(CAD_BOOK, "ZZ Seed Board (CAD)", "ZZPINEMIL", "CAD", 10));
   yield* client.upsertPriceBook(book(USD_BOOK, "ZZ Seed Board (USD)", "ZZNORGATE", "USD", 5));
 

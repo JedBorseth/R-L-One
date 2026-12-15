@@ -356,7 +356,8 @@ against the board price books and quoting rates. [quoting.md](quoting.md) has th
 | `rateQuote` | Set or clear the win chance of a draft or sent quote (copied to its follow-up task). |
 | `summarizeQuotes` | For a quote filter: the weighted pipeline of open quotes and lost quotes by reason. |
 | `submitQuote`, `withdrawQuote`, `decideQuote` | Approval: submit with a note; the author or an approver withdraws a submitted quote; approve, send back or reject. |
-| `convertQuote` | A won quote becomes a spec with its price breaks, and optionally a sales order. |
+| `previewQuoteConversion` | What converting a quote will carry to the spec (board, style, packing, route steps without a machine) and what the convert dialog must ask for. |
+| `convertQuote` | A won quote becomes a spec with its board, style, packing, route and price breaks, and optionally a sales order. |
 | `listStockSheets` | Full stock sheets with free stock whose grade matches a quote's board, for the editor's Stock sheets card. |
 | `listPriceIncreases`, `savePriceIncrease`, `deletePriceIncrease` | Supplier and customer price increases, drafted. |
 | `priceIncreaseImpact`, `applyPriceIncrease`, `undoPriceIncrease` | Check, approve (apply) and undo an increase; a customer increase takes effect on its effective date. |

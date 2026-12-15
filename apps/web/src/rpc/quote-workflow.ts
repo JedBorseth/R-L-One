@@ -1,5 +1,6 @@
+import { estimatingKey } from "@/rpc/estimating";
 import { salesOrdersKey } from "@/rpc/orders";
-import { quoteKeys, quotesKey } from "@/rpc/quotes";
+import { quoteKey, quoteKeys, quotesKey } from "@/rpc/quotes";
 import { specsKey } from "@/rpc/specs";
 import { RlOneClient } from "@/rpc-client";
 
@@ -21,6 +22,18 @@ export const convertQuoteKeys = (quoteNo: number) => [
   specsKey,
   salesOrdersKey,
 ];
+
+/** What converting a quote will carry to the spec, and what the convert dialog must ask. */
+export const conversionPreviewQuery = (quoteNo: number) =>
+  RlOneClient.query(
+    "previewQuoteConversion",
+    { quoteNo },
+    { reactivityKeys: [quoteKey(quoteNo), estimatingKey] },
+  );
+
+/** The quote a spec was converted from (none for a spec made any other way). */
+export const specSourceQuoteQuery = (specNo: number) =>
+  RlOneClient.query("listQuotes", { specNo }, { reactivityKeys: [quotesKey] });
 
 /** A customer's quotes, for adding more items to a combined customer copy. */
 export const customerQuotesQuery = (customerCode: string) =>

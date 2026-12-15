@@ -561,11 +561,13 @@ const toSpec = (I: LaminationInputs, column: CalcColumn, ctx: QuotingContext): S
   const route: Array<SpecRouteDraft> = [];
   const sheets: Array<OrderSheet> = [];
   const notes: Array<string> = [];
+  let outerDraft: SpecDraft | null = null;
   for (const { key, label } of LAMINATION_PIECES) {
     const p = P[key];
     const col = p.columns[0];
     if (!col) continue;
     const s = p.toSpec(col);
+    if (key === "outer") outerDraft = s;
     for (const r of s.route) route.push({ ...r, label: `${label}: ${r.label}` });
     for (const x of s.sheets) sheets.push(relabelSheet(x, key, label));
     notes.push(
@@ -607,6 +609,12 @@ const toSpec = (I: LaminationInputs, column: CalcColumn, ctx: QuotingContext): S
     route,
     sheets,
     jobNotes: notes,
+    // The outer piece is the box: its joint, closure, pallet quantity and die.
+    ...(outerDraft?.joint ? { joint: outerDraft.joint } : {}),
+    ...(outerDraft?.closure ? { closure: outerDraft.closure } : {}),
+    ...(outerDraft?.palletQty ? { palletQty: outerDraft.palletQty } : {}),
+    ...(outerDraft?.dieRef ? { dieRef: outerDraft.dieRef } : {}),
+    ...(printed ? { printMethod: "flexo" as const } : {}),
   };
 };
 

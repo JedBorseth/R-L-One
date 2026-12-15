@@ -1357,6 +1357,11 @@ const partitionToSpec = (
     sheets,
     ...(rolls.length > 0 ? { rolls } : {}),
     jobNotes,
+    joint: "none",
+    closure: "none",
+    ...(g.mode === "stock" && I.sheet.stockW > 0 && I.sheet.stockL > 0
+      ? { stockSheet: { w: I.sheet.stockW, l: I.sheet.stockL } }
+      : {}),
   };
 };
 
