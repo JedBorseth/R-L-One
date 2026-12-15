@@ -35,7 +35,9 @@ export const RPC_PERMISSIONS: { readonly [Name in RpcName]: RpcPermission } = {
   listNumberSequences: "setup.view",
   // The company's own details print on every document (invoices, despatch notes, quotes).
   getCompanySettings: "signedIn",
-  updateCompanySettings: "setup.edit",
+  // Only admins change the company's legal details and tax numbers; `users.manage` is the
+  // admin-only permission (managers hold every other one).
+  updateCompanySettings: "users.manage",
   setNumberSequence: "setup.edit",
 
   // Customers and CRM
