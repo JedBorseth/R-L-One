@@ -140,6 +140,8 @@ describe("matching the app's own actions", () => {
     for (const typed of ["sign out", "logout", "Log out"]) {
       expect(match(typed)).toEqual({ named: ["Sign out"], others: [] });
     }
+    expect(match("confetti")).toEqual({ named: ["Throw confetti"], others: [] });
+    expect(match("box rain")).toEqual({ named: ["Rain boxes"], others: [] });
     // "sign" may be the start of a customer's name.
     expect(match("sign")).toEqual({ named: [], others: ["Sign out"] });
     expect(match("dark")).toEqual({ named: [], others: ["Dark theme"] });

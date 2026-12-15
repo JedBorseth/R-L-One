@@ -7,9 +7,12 @@ import {
   type LucideIcon,
   MonitorIcon,
   MoonIcon,
+  PackageIcon,
   PanelLeftIcon,
+  PartyPopperIcon,
   SunIcon,
 } from "lucide-react";
+import type { Celebration } from "@/lib/confetti";
 import type { ThemePreference } from "@/lib/theme";
 import type { SessionUser } from "@/server/session";
 import type { MenuEntry } from "./command-search";
@@ -18,6 +21,7 @@ type AppActionRun =
   | { readonly do: "theme"; readonly preference: ThemePreference }
   | { readonly do: "toggle-sidebar" }
   | { readonly do: "copy-link" }
+  | { readonly do: "celebrate"; readonly celebration: Celebration }
   /** `undefined` goes back to the admin's own access. */
   | { readonly do: "preview"; readonly role: Role | undefined }
   | { readonly do: "sign-out" };
@@ -90,6 +94,20 @@ export const appActionsFor = (
         }),
       )
     : []),
+  {
+    title: "Throw confetti",
+    icon: PartyPopperIcon,
+    run: { do: "celebrate", celebration: "confetti" },
+    keywords: ["celebrate", "party", "fun", "hooray"],
+    aliases: ["confetti"],
+  },
+  {
+    title: "Rain boxes",
+    icon: PackageIcon,
+    run: { do: "celebrate", celebration: "boxes" },
+    keywords: ["celebrate", "party", "fun", "cardboard", "box rain"],
+    aliases: ["box rain", "rain boxes", "make it rain"],
+  },
   {
     title: "Sign out",
     icon: LogOutIcon,
