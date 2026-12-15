@@ -1020,7 +1020,7 @@ give a role. There are no screen passwords.
 Why: owner decision (2026-12-14). A few fixed roles are easier to reason about and test than
 a matrix of groups and programs that admins maintain, and permissions in code can be checked
 at compile time. `packages/domain/src/Permissions.ts` (roles), `RpcPermissions.ts` (what each
-RPC needs), migration `20261221000000_staff_roles.sql`; [auth.md](auth.md) describes it.
+RPC needs), migration `20261221100000_staff_roles.sql`; [auth.md](auth.md) describes it.
 
 ## Looked at and kept
 
