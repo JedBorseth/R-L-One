@@ -919,16 +919,15 @@
         "apps/web/src/routes/_staff/despatch/index.tsx",
         "apps/web/src/routes/_staff/despatch/requirements.tsx"
       ],
-      "gaps": [
-        "The 'Despatch Note Not Printed' and 'Despatch Not Confirmed' report types need draft despatch notes (left for later)."
-      ],
+      "gaps": [],
       "e2e": [
         "apps/e2e/tests/despatch.spec.ts",
         "apps/e2e/tests/call-offs.spec.ts",
         "apps/e2e/tests/quote-to-invoice.spec.ts",
-        "apps/e2e/tests/despatch-parity.spec.ts"
+        "apps/e2e/tests/despatch-parity.spec.ts",
+        "apps/e2e/tests/despatch-drafts.spec.ts"
       ],
-      "notes": "Delivery requirements (/despatch/requirements) lists open order lines (one row per call-off instalment) due between two dates, stock or not, with post code, customer reference, pallets required (at the item's quantity per pallet) and, on request, the order value. Selected rows move to a new due date in one action: an order line as when amended (its job follows when it can, recorded on the line), a call-off instalment alone. A note can be added to the order from its row; the Note column shows how many it has."
+      "notes": "Delivery requirements (/despatch/requirements) lists open order lines (one row per call-off instalment) due between two dates, stock or not, with post code, customer reference, pallets required (at the item's quantity per pallet) and, on request, the order value. Selected rows move to a new due date in one action: an order line as when amended (its job follows when it can, recorded on the line), a call-off instalment alone. A note can be added to the order from its row; the Note column shows how many it has. The report type filters to rows on no open draft despatch note ('Despatch Note Not Printed') or on one not yet confirmed ('Despatch Not Confirmed'), whose number shows in the Draft note column (`listDespatchableLines` `onDraft`, `draftNo`)."
     },
     "SOPe011": {
       "area": "reports",
@@ -1447,21 +1446,23 @@
         "recordOutworkSend",
         "listOutwork",
         "cancelPurchaseOrder",
-        "enterBackToBackOrder"
+        "enterBackToBackOrder",
+        "listDespatchableLines",
+        "createDespatch"
       ],
-      "gaps": [
-        "Back-to-back despatches (`PCKt018b`/`bc`/`bd`), including drop-ship from the supplier with no stock, are not supported: createDespatch always takes stock from pallets."
-      ],
+      "gaps": [],
       "screens": [
         "apps/web/src/routes/_staff/purchasing/index.tsx",
-        "apps/web/src/routes/_staff/purchasing/$poNo.tsx"
+        "apps/web/src/routes/_staff/purchasing/$poNo.tsx",
+        "apps/web/src/routes/_staff/despatch/index.tsx"
       ],
       "e2e": [
         "apps/e2e/tests/purchasing.spec.ts",
         "apps/e2e/tests/outwork.spec.ts",
-        "apps/e2e/tests/purchasing-parity.spec.ts"
+        "apps/e2e/tests/purchasing-parity.spec.ts",
+        "apps/e2e/tests/despatch-drafts.spec.ts"
       ],
-      "notes": "Any open order line can be bought whole, not only a bought-in spec's (go-live questionnaire P9, 2026-12-14): its job comes off the plan and completes on receipt. See docs/orderline-departures.md (\"Outwork\")."
+      "notes": "Any open order line can be bought whole, not only a bought-in spec's (go-live questionnaire P9, 2026-12-14): its job comes off the plan and completes on receipt. See docs/orderline-departures.md (\"Outwork\"). Back-to-back lines despatch from the Despatch screen; one whose PO delivers to the customer is listed with no stock and can ship direct from the supplier (`dropShip`), taking no stock (docs/orderline-departures.md, \"Drop-ship despatches take no stock\"). The PO line is received or completed on the PO as before."
     },
     "PCKt004": {
       "area": "despatch",
@@ -1518,35 +1519,75 @@
         "apps/web/src/routes/_staff/despatch/index.tsx",
         "apps/web/src/routes/_staff/despatches/index.tsx",
         "apps/web/src/routes/_staff/despatches/$despatchNo.tsx",
-        "apps/web/src/routes/_staff/despatches/$despatchNo_.print.tsx"
+        "apps/web/src/routes/_staff/despatches/$despatchNo_.print.tsx",
+        "apps/web/src/routes/_staff/trips/index.tsx"
       ],
-      "gaps": [
-        "Despatching all of a trip's drops for one customer (`trip`, ValidateTrip) is not supported (left for later)."
-      ],
+      "gaps": [],
       "e2e": [
         "apps/e2e/tests/despatch.spec.ts",
         "apps/e2e/tests/despatch-note.spec.ts",
         "apps/e2e/tests/despatch-delivery.spec.ts",
         "apps/e2e/tests/despatch-corrections.spec.ts",
         "apps/e2e/tests/quote-to-invoice.spec.ts",
-        "apps/e2e/tests/despatch-parity.spec.ts"
+        "apps/e2e/tests/despatch-parity.spec.ts",
+        "apps/e2e/tests/despatch-drafts.spec.ts"
       ],
-      "notes": "'No Company Details?' (`nocompanyadd`) is the blind despatch note: ticked when creating the despatch or on its print page, and saved on the despatch (go-live questionnaire D7, 2026-12-14; docs/orderline-departures.md). It needs a delivery address with a name, since a blind note never shows the customer's name or account address. One despatch goes to one delivery address: the screen only lets staff pick lines for one address at a time, and `createDespatch` refuses lines whose orders deliver to different addresses and defaults to theirs. `listDespatchableLines` filters by delivery address (`deliveryAddressId`, null for the account's own). Each despatch line records its pallets (`palletCount`), printed on the BOL. A BOL number can be keyed by hand (`despatchNo`) when it is unused and below the next number the BOL series gives."
+      "notes": "'No Company Details?' (`nocompanyadd`) is the blind despatch note: ticked when creating the despatch or on its print page, and saved on the despatch (go-live questionnaire D7, 2026-12-14; docs/orderline-departures.md). It needs a delivery address with a name, since a blind note never shows the customer's name or account address. One despatch goes to one delivery address: the screen only lets staff pick lines for one address at a time, and `createDespatch` refuses lines whose orders deliver to different addresses and defaults to theirs. `listDespatchableLines` filters by delivery address (`deliveryAddressId`, null for the account's own). Each despatch line records its pallets (`palletCount`), printed on the BOL. A BOL number can be keyed by hand (`despatchNo`) when it is unused and below the next number the BOL series gives. A trip's drops for one customer despatch together: the trip card's \"Despatch <customer>\" opens the Despatch screen on the order lines planned on it (`listDespatchableLines` `tripNo`), and the BOL goes on the trip as its last stop (`createDespatch` `tripNo`; the trip must be planned and the despatch on our own truck)."
     },
     "PCKt027": {
       "area": "despatch",
-      "plan": "later",
-      "why": "Draft despatch and its confirmation are left for later (docs/api-phase-1.md, Despatch)."
+      "plan": "phase-1",
+      "rpcs": [
+        "listDespatchableLines",
+        "createDraftDespatch",
+        "listDraftDespatches",
+        "getDraftDespatch",
+        "cancelDraftDespatch"
+      ],
+      "screens": [
+        "apps/web/src/routes/_staff/despatch/index.tsx",
+        "apps/web/src/routes/_staff/despatches/drafts/$draftNo.tsx",
+        "apps/web/src/routes/_staff/despatches/drafts/$draftNo_.print.tsx"
+      ],
+      "gaps": [],
+      "e2e": [
+        "apps/e2e/tests/despatch-drafts.spec.ts"
+      ],
+      "notes": "\"Save as draft\" in the Create BOL dialog saves a draft note (D1 on) with the despatch's lines, quantities, pallets and header, checked as a despatch is except for stock, moving no stock and raising no invoice; its page prints the one-page draft note for picking. A line (or call-off instalment) is on one open draft at a time, and a draft is cancelled with a reason (docs/orderline-departures.md, docs/despatch-drafts.md)."
     },
     "PCKt028": {
       "area": "despatch",
-      "plan": "later",
-      "why": "Draft despatch and its confirmation are left for later (docs/api-phase-1.md, Despatch)."
+      "plan": "phase-1",
+      "rpcs": [
+        "confirmDraftDespatch",
+        "getDraftDespatch",
+        "listDraftDespatches"
+      ],
+      "screens": [
+        "apps/web/src/routes/_staff/despatch/index.tsx",
+        "apps/web/src/routes/_staff/despatches/drafts/$draftNo.tsx"
+      ],
+      "gaps": [],
+      "e2e": [
+        "apps/e2e/tests/despatch-drafts.spec.ts"
+      ],
+      "notes": "Open drafts are on the Despatch screen's Draft notes tab. Confirming a draft takes what was loaded (quantities, pallets, lines left out) and the despatch date, then runs createDespatch on it with every check that makes; the draft records its BOL, and a retry with the same key returns it."
     },
     "PCKt031": {
       "area": "despatch",
-      "plan": "later",
-      "why": "The balance list is left for later (docs/api-phase-1.md, Despatch)."
+      "plan": "phase-1",
+      "rpcs": [
+        "listDespatchableLines",
+        "listDeliveryAddresses"
+      ],
+      "screens": [
+        "apps/web/src/routes/_staff/despatch/balance-list.tsx"
+      ],
+      "gaps": [],
+      "e2e": [
+        "apps/e2e/tests/despatch-drafts.spec.ts"
+      ],
+      "notes": "Balance list (/despatch/balance-list): one customer's open order lines due by a date, for one delivery address or all, stock or not; the lines ticked, with their despatch quantities, print on one page with the quantity required, what goes and the balance owed. Print-only, as in OrderlineBOX."
     },
     "PCKt021": {
       "area": "finance",

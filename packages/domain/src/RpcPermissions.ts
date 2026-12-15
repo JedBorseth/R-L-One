@@ -353,6 +353,12 @@ export const RPC_PERMISSIONS: { readonly [Name in RpcName]: RpcPermission } = {
   getDespatch: "despatch.view",
   setDespatchBlind: "despatch.edit",
   setDespatchDelivery: "despatch.edit",
+  // Draft despatch notes: prepared and confirmed by whoever despatches.
+  createDraftDespatch: "despatch.edit",
+  listDraftDespatches: "despatch.view",
+  getDraftDespatch: "despatch.view",
+  confirmDraftDespatch: "despatch.edit",
+  cancelDraftDespatch: "despatch.edit",
   // Transport setup: drivers, trucks and trip timings are setup tables. Trip screens read
   // the lists, so despatch staff can too.
   listDrivers: "signedIn",

@@ -5,6 +5,7 @@ import {
   type DespatchHistoryLine,
   DespatchRpcs,
   type DespatchSummary,
+  type DraftDespatch,
   Forbidden,
   type StaffUser,
 } from "@rl-one/domain";
@@ -19,6 +20,7 @@ import { nameOnly, seesContacts, withoutContacts } from "../shared/Contacts.ts";
 import { DeliveryRequirements } from "./DeliveryRequirements.ts";
 import { DespatchHistory } from "./DespatchHistory.ts";
 import { DespatchService } from "./DespatchService.ts";
+import { DraftDespatches } from "./DraftDespatches.ts";
 import { ProofOfDeliveryStore } from "./ProofOfDeliveryStore.ts";
 
 /**
@@ -61,6 +63,34 @@ const withoutContactDetails = (user: StaffUser, d: DespatchDetail): DespatchDeta
           note: withoutContacts(d.delivery.note),
         },
       };
+
+/** As a despatch note, a draft shows staff without `contacts.view` its addresses by name only. */
+const visibleDraft = <E, R>(effect: Effect.Effect<DraftDespatch, E, R>) =>
+  Effect.gen(function* () {
+    const draft = yield* effect;
+    const user = yield* CurrentUser;
+    if (seesContacts(user)) return draft;
+    return {
+      ...draft,
+      deliveryAddress: draft.deliveryAddress && {
+        ...draft.deliveryAddress,
+        addressLines: [],
+        city: "",
+        region: "",
+        postcode: "",
+        country: "",
+        phone: "",
+      },
+      invoiceAddress: nameOnly(draft.invoiceAddress),
+      deliveryInstructions: withoutContacts(draft.deliveryInstructions),
+      deliveryTerms: {
+        ...draft.deliveryTerms,
+        ...(draft.deliveryTerms.callAheadNote === undefined
+          ? {}
+          : { callAheadNote: withoutContacts(draft.deliveryTerms.callAheadNote) }),
+      },
+    };
+  });
 
 /**
  * Without `contacts.view`, a line names its delivery address but not the city, post code or
@@ -115,6 +145,7 @@ export const DespatchHandlers = DespatchRpcs.toLayer(
     const proofs = yield* ProofOfDeliveryStore;
     const history = yield* DespatchHistory;
     const requirements = yield* DeliveryRequirements;
+    const drafts = yield* DraftDespatches;
     return {
       listDespatchableLines: (input) => visibleLines(despatches.listDespatchable(input)),
       createDespatch: (input) => visible(despatches.create(input)),
@@ -140,12 +171,19 @@ export const DespatchHandlers = DespatchRpcs.toLayer(
         requirements.reschedule(input).pipe(Effect.map((moved) => ({ moved }))),
       listOrderNotes: ({ orderNo }) => requirements.listNotes(orderNo),
       addOrderNote: ({ orderNo, note }) => requirements.addNote(orderNo, note),
+      createDraftDespatch: (input) => visibleDraft(drafts.create(input)),
+      listDraftDespatches: (input) => drafts.list(input),
+      getDraftDespatch: ({ draftNo }) => visibleDraft(drafts.get(draftNo)),
+      confirmDraftDespatch: (input) => visible(drafts.confirm(input)),
+      cancelDraftDespatch: ({ draftNo, reason }) => visibleDraft(drafts.cancel(draftNo, reason)),
     };
   }),
 ).pipe(
   Layer.provide(
     Layer.mergeAll(
-      DespatchService.layer.pipe(Layer.provide(InvoiceStore.layer)),
+      DraftDespatches.layer.pipe(
+        Layer.provideMerge(DespatchService.layer.pipe(Layer.provide(InvoiceStore.layer))),
+      ),
       ProofOfDeliveryStore.layer,
       DespatchHistory.layer,
       DeliveryRequirements.layer.pipe(

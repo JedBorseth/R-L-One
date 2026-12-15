@@ -1,0 +1,331 @@
+import { expect, layer } from "@effect/vitest";
+import { DespatchRpcs, type IsoDate, TransportSetupRpcs, TripRpcs } from "@rl-one/domain";
+import * as Effect from "effect/Effect";
+import * as Layer from "effect/Layer";
+import { RpcTest } from "effect/rpc";
+import * as Schema from "effect/Schema";
+import * as SqlClient from "effect/sql/SqlClient";
+import { DespatchHandlers } from "../src/despatch/handlers.ts";
+import { Sequences, StockLedger } from "../src/shared/index.ts";
+import { TransportSetupHandlers } from "../src/transport/setupHandlers.ts";
+import { TripHandlers } from "../src/transport/tripHandlers.ts";
+import { asRoles, fixtures, testLayer, zz } from "./support.ts";
+
+const Rows = <S extends Schema.Top>(schema: S) => Schema.decodeUnknownEffect(Schema.Array(schema));
+const decodeIds = Rows(Schema.Struct({ id: Schema.Int }));
+const date = (value: string) => value as IsoDate;
+
+/** A customer with a finished part and an open order line of `quantity`. */
+const orderLine = (quantity: number) =>
+  Effect.gen(function* () {
+    const sql = yield* SqlClient.SqlClient;
+    const taxCode = yield* fixtures.referenceCode("tax_code", zz("TX"), { ratePct: 5 });
+    const customerCode = yield* fixtures.customer(zz("C"), { taxCode });
+    const { specVersionId } = yield* fixtures.spec(customerCode);
+    const partId = yield* fixtures.finishedPart(specVersionId, customerCode);
+    const orderNo = yield* (yield* Sequences).next("sales_order");
+    yield* sql`
+      INSERT INTO sales_orders (order_no, customer_code, customer_po)
+      VALUES (${orderNo}, ${customerCode}, 'PO-ZZ9')
+    `;
+    const [line] = yield* sql`
+      INSERT INTO sales_order_lines (order_no, line_no, part_id, order_type, quantity, price,
+                                     price_unit_code, cost_price, due_on)
+      VALUES (${orderNo}, 1, ${partId}, 'sales_and_works', ${quantity}, 2, 'EAC', 1,
+              '2026-12-20'::date)
+      RETURNING id
+    `.pipe(Effect.flatMap(decodeIds));
+    return { customerCode, partId, orderNo, lineId: line!.id };
+  }).pipe(Effect.orDie);
+
+const stock = (partId: number, quantity: number) =>
+  Effect.gen(function* () {
+    return yield* (yield* StockLedger).receive({
+      type: "production_receipt",
+      partId,
+      quantity,
+      unitCost: 0.5,
+      reference: "test stock",
+      worksOrderNo: null,
+    });
+  });
+
+const palletQty = (palletId: number) =>
+  Effect.gen(function* () {
+    return (yield* (yield* StockLedger).lockPallet(palletId)).quantity;
+  }).pipe(Effect.orDie);
+
+/** A back-to-back PO for the order line, delivered to the customer's delivery address or to us. */
+const backToBackPo = (
+  line: { customerCode: string; orderNo: number; lineId: number; partId: number },
+  deliverTo: "customer" | "company",
+) =>
+  Effect.gen(function* () {
+    const sql = yield* SqlClient.SqlClient;
+    const supplierCode = yield* fixtures.supplier(zz("S"));
+    const [address] = yield* sql`
+      INSERT INTO delivery_addresses (customer_code, number, name, address_lines, city, region)
+      VALUES (${line.customerCode}, 1, 'ZZ Site', ${["1 ZZ Road"]}, 'Testville', 'BC')
+      RETURNING id
+    `.pipe(Effect.flatMap(decodeIds));
+    yield* sql`UPDATE sales_orders SET delivery_address_id = ${address!.id} WHERE order_no = ${line.orderNo}`;
+    const poNo = yield* (yield* Sequences).next("purchase");
+    yield* sql`
+      INSERT INTO purchase_orders (po_no, type, category, supplier_code, deliver_to,
+                                   customer_delivery_address_id, sales_order_no)
+      VALUES (${poNo}, 'back_to_back', 'bought_in', ${supplierCode}, ${deliverTo},
+              ${deliverTo === "customer" ? address!.id : null}, ${line.orderNo})
+    `;
+    yield* sql`
+      INSERT INTO purchase_order_lines (po_no, line_no, part_id, quantity, sales_order_line_id)
+      VALUES (${poNo}, 1, ${line.partId}, 100, ${line.lineId})
+    `;
+    return poNo;
+  }).pipe(Effect.orDie);
+
+layer(testLayer(Layer.mergeAll(DespatchHandlers, TripHandlers, TransportSetupHandlers)))(
+  "draft despatch notes",
+  (it) => {
+    it.effect("drafts without moving stock, then confirms with the despatch's checks", () =>
+      Effect.gen(function* () {
+        const client = yield* RpcTest.makeClient(DespatchRpcs);
+        const line = yield* orderLine(100);
+        const palletId = yield* stock(line.partId, 60);
+
+        const draft = yield* client.createDraftDespatch({
+          customerCode: line.customerCode as never,
+          despatchDate: date("2026-12-18"),
+          haulier: "ZZ Haulage",
+          lines: [{ salesOrderLineId: line.lineId, quantity: 50, palletCount: 2 }],
+        });
+        expect(draft).toMatchObject({
+          status: "open",
+          despatchDate: "2026-12-18",
+          haulier: "ZZ Haulage",
+          totalQuantity: 50,
+          lineCount: 1,
+          palletCount: 2,
+          despatchNo: null,
+        });
+        expect(draft.lines[0]).toMatchObject({ quantity: 50, outstanding: 100, inStock: 60 });
+        // Nothing moved: the stock is still on its pallet and the line still owes it all.
+        expect(yield* palletQty(palletId)).toBe(60);
+
+        // The delivery requirements tell drafted rows from the rest.
+        const onDraft = yield* client.listDespatchableLines({
+          customerCode: line.customerCode as never,
+          onDraft: true,
+        });
+        expect(onDraft.map((l) => [l.salesOrderLineId, l.draftNo])).toEqual([
+          [line.lineId, draft.draftNo],
+        ]);
+        const notPrinted = yield* client.listDespatchableLines({
+          customerCode: line.customerCode as never,
+          onDraft: false,
+        });
+        expect(notPrinted).toEqual([]);
+
+        // A line is on one open draft at a time.
+        const twice = yield* client
+          .createDraftDespatch({
+            customerCode: line.customerCode as never,
+            lines: [{ salesOrderLineId: line.lineId, quantity: 10 }],
+          })
+          .pipe(Effect.flip);
+        expect(twice._tag).toBe("ValidationFailed");
+
+        const listed = yield* client.listDraftDespatches({
+          customerCode: line.customerCode as never,
+        });
+        expect(listed.map((d) => d.draftNo)).toEqual([draft.draftNo]);
+
+        // Confirming checks the stock as createDespatch does: 70 picked, 60 on hand.
+        const short = yield* client
+          .confirmDraftDespatch({
+            draftNo: draft.draftNo,
+            lines: [{ salesOrderLineId: line.lineId, quantity: 70 }],
+          })
+          .pipe(Effect.flip);
+        expect(short._tag).toBe("InsufficientStock");
+        expect((yield* client.getDraftDespatch({ draftNo: draft.draftNo })).status).toBe("open");
+
+        const key = `zz-draft-${zz()}`;
+        const despatch = yield* client.confirmDraftDespatch({
+          draftNo: draft.draftNo,
+          lines: [{ salesOrderLineId: line.lineId, quantity: 55 }],
+          idempotencyKey: key,
+        });
+        expect(despatch).toMatchObject({
+          despatchDate: "2026-12-18",
+          haulier: "ZZ Haulage",
+          totalQuantity: 55,
+          status: "confirmed",
+        });
+        expect(despatch.invoiceNo).not.toBeNull();
+        expect(despatch.lines[0]).toMatchObject({ quantity: 55, palletCount: 2, dropShip: false });
+        expect(yield* palletQty(palletId)).toBe(5);
+
+        const confirmed = yield* client.getDraftDespatch({ draftNo: draft.draftNo });
+        expect(confirmed).toMatchObject({ status: "confirmed", despatchNo: despatch.despatchNo });
+        // A retry returns the same despatch; a second confirmation is refused.
+        const retry = yield* client.confirmDraftDespatch({
+          draftNo: draft.draftNo,
+          idempotencyKey: key,
+        });
+        expect(retry.despatchNo).toBe(despatch.despatchNo);
+        const again = yield* client
+          .confirmDraftDespatch({ draftNo: draft.draftNo })
+          .pipe(Effect.flip);
+        expect(again._tag).toBe("InvalidState");
+      }),
+    );
+
+    it.effect("cancels a draft and refuses more than the line may take", () =>
+      Effect.gen(function* () {
+        const client = yield* RpcTest.makeClient(DespatchRpcs);
+        const line = yield* orderLine(100);
+        const over = yield* client
+          .createDraftDespatch({
+            customerCode: line.customerCode as never,
+            lines: [{ salesOrderLineId: line.lineId, quantity: 500 }],
+          })
+          .pipe(Effect.flip);
+        expect(over._tag).toBe("OverShipment");
+
+        const draft = yield* client.createDraftDespatch({
+          customerCode: line.customerCode as never,
+          lines: [{ salesOrderLineId: line.lineId, quantity: 40 }],
+        });
+        const cancelled = yield* client.cancelDraftDespatch({
+          draftNo: draft.draftNo,
+          reason: "Customer rang to wait",
+        });
+        expect(cancelled).toMatchObject({
+          status: "cancelled",
+          cancelReason: "Customer rang to wait",
+        });
+        const confirm = yield* client
+          .confirmDraftDespatch({ draftNo: draft.draftNo })
+          .pipe(Effect.flip);
+        expect(confirm._tag).toBe("InvalidState");
+        // Off the draft, the line is back in the "note not printed" list (it lists without
+        // stock only when asked).
+        const notPrinted = yield* client.listDespatchableLines({
+          customerCode: line.customerCode as never,
+          onDraft: false,
+          includeWithoutStock: true,
+        });
+        expect(notPrinted.map((l) => l.draftNo)).toEqual([null]);
+
+        // Staff who only view despatches can't draft.
+        const forbidden = yield* client
+          .createDraftDespatch({
+            customerCode: line.customerCode as never,
+            lines: [{ salesOrderLineId: line.lineId, quantity: 1 }],
+          })
+          .pipe(asRoles(["shopfloor"]), Effect.flip);
+        expect(forbidden._tag).toBe("Forbidden");
+      }),
+    );
+
+    it.effect("ships a back-to-back line direct from the supplier with no stock", () =>
+      Effect.gen(function* () {
+        const client = yield* RpcTest.makeClient(DespatchRpcs);
+        const line = yield* orderLine(100);
+        const poNo = yield* backToBackPo(line, "customer");
+
+        // Listed although nothing is in stock, with the PO that delivers it.
+        const [ready] = yield* client.listDespatchableLines({
+          customerCode: line.customerCode as never,
+        });
+        expect(ready).toMatchObject({ salesOrderLineId: line.lineId, dropShipPoNo: poNo });
+
+        const despatch = yield* client.createDespatch({
+          customerCode: line.customerCode as never,
+          lines: [{ salesOrderLineId: line.lineId, quantity: 100, dropShip: true }],
+        });
+        expect(despatch.lines[0]).toMatchObject({
+          quantity: 100,
+          dropShip: true,
+          pallets: [],
+          completeLine: true,
+        });
+        expect(despatch.invoiceNo).not.toBeNull();
+
+        // Without drop-ship it needs stock like any other line.
+        const other = yield* orderLine(10);
+        yield* backToBackPo(other, "company");
+        const refused = yield* client
+          .createDespatch({
+            customerCode: other.customerCode as never,
+            lines: [{ salesOrderLineId: other.lineId, quantity: 10, dropShip: true }],
+          })
+          .pipe(Effect.flip);
+        expect(refused._tag).toBe("ValidationFailed");
+        const noStock = yield* client
+          .createDespatch({
+            customerCode: other.customerCode as never,
+            lines: [{ salesOrderLineId: other.lineId, quantity: 10 }],
+          })
+          .pipe(Effect.flip);
+        expect(noStock._tag).toBe("InsufficientStock");
+      }),
+    );
+
+    it.effect("despatches a trip's planned lines for one customer onto the trip", () =>
+      Effect.gen(function* () {
+        const client = yield* RpcTest.makeClient(DespatchRpcs);
+        const trips = yield* RpcTest.makeClient(TripRpcs);
+        const setup = yield* RpcTest.makeClient(TransportSetupRpcs);
+        const driver = yield* setup.saveDriver({ code: zz("D"), name: "ZZ Driver" });
+        const truck = yield* setup.saveTruck({
+          code: zz("T"),
+          name: "ZZ Truck",
+          floorSpots: 10,
+          maxWeightLb: 10000,
+          usualDriverCode: driver.code,
+        });
+        const line = yield* orderLine(30);
+        yield* stock(line.partId, 30);
+        const tripDate = date(`20${40 + Math.floor(Math.random() * 50)}-03-14`);
+        const trip = yield* trips.createTrip({ tripDate, truckCode: truck.code });
+        yield* trips.planOrderLines({ tripNo: trip.tripNo, salesOrderLineIds: [line.lineId] });
+
+        const onTrip = yield* client.listDespatchableLines({
+          tripNo: trip.tripNo,
+          customerCode: line.customerCode as never,
+        });
+        expect(onTrip.map((l) => [l.salesOrderLineId, l.tripNo])).toEqual([
+          [line.lineId, trip.tripNo],
+        ]);
+
+        // Drafted for the trip, confirmed onto it.
+        const draft = yield* client.createDraftDespatch({
+          customerCode: line.customerCode as never,
+          despatchDate: tripDate,
+          tripNo: trip.tripNo,
+          lines: onTrip.map((l) => ({ salesOrderLineId: l.salesOrderLineId, quantity: 30 })),
+        });
+        expect(draft.tripNo).toBe(trip.tripNo);
+        const despatch = yield* client.confirmDraftDespatch({ draftNo: draft.draftNo });
+        const after = yield* trips.getTrip({ tripNo: trip.tripNo });
+        expect(after.stops.map((s) => s.despatchNo)).toEqual([despatch.despatchNo]);
+        // Shipped in full, the line leaves the trip's planned lines.
+        expect(after.lines).toEqual([]);
+
+        // A trip that has left takes no more BOLs.
+        yield* trips.setTripStatus({ tripNo: trip.tripNo, status: "dispatched" });
+        const late = yield* orderLine(5);
+        yield* stock(late.partId, 5);
+        const refused = yield* client
+          .createDespatch({
+            customerCode: late.customerCode as never,
+            tripNo: trip.tripNo,
+            lines: [{ salesOrderLineId: late.lineId, quantity: 5 }],
+          })
+          .pipe(Effect.flip);
+        expect(refused._tag).toBe("InvalidState");
+      }),
+    );
+  },
+);

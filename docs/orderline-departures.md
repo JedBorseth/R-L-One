@@ -634,6 +634,36 @@ token cannot create an R2 bucket. If general attachments or a PDF archive (quest
 bring in object storage, `ProofOfDeliveryStore` moves there. Migration
 `20261220920000_despatch_blind_and_proofs.sql`.
 
+## Draft despatch notes can be cancelled, and hold their lines
+
+**OrderlineBOX** saves a draft despatch note from the Despatch By Customer layout (PCKt027) and
+confirms it by reopening that screen on the draft (PCKt028). No screen deletes a draft, and
+nothing stops the same line going on two drafts.
+
+**RL One** keeps drafts in their own table, numbered D1 on, apart from BOLs and invoices. A
+draft is cancelled with a reason when it is not wanted. An order line (or one call-off
+instalment of it) is on one open draft at a time, so the warehouse never picks it twice.
+Confirming runs `createDespatch` on the draft, so it gets every check a new despatch gets.
+
+Why: a draft that can't be removed would sit on the delivery requirements' "despatch not
+confirmed" report forever, and two drafts of one line would pick its goods twice. Migration
+`20270101010000_draft_despatches.sql`; [despatch-drafts.md](despatch-drafts.md).
+
+## Drop-ship despatches take no stock
+
+**OrderlineBOX** lists back-to-back despatches on their own screens (PCKt018b/bc/bd). Whether
+they issue stock or ship straight from the supplier is not recorded (docs/functional,
+"Back-to-back orders").
+
+**RL One** despatches a back-to-back line from the ordinary despatch screen. When its PO
+delivers to the customer, the line can be marked to ship direct from the supplier: it takes no
+stock off pallets, and the BOL and invoice are raised as for any despatch. A back-to-back PO
+delivered to us is received into stock and despatched from it like anything else.
+
+Why: one despatch screen for everything that ships, and drop-ship without receiving stock RL
+never held (docs/quote-to-invoice-gaps.md 5.9). The PO line stays open until it is received
+or completed on the PO, as before.
+
 ## Dies and plates are a register of their own
 
 **OrderlineBOX** keeps a forme (cutting die) and a stereo (printing plate) as part of a spec's

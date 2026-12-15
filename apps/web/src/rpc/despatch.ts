@@ -70,3 +70,26 @@ export const uploadProofOfDeliveryAtom = RlOneClient.mutation("uploadProofOfDeli
 /** A despatch's proof of delivery with its content; loaded only when someone opens it. */
 export const proofOfDeliveryAtom = (despatchNo: number) =>
   RlOneClient.query("getProofOfDelivery", { despatchNo }, { ...keys, timeToLive: "1 minute" });
+
+/** Open order lines planned on one trip for one customer, to despatch the trip's drops. */
+export const tripDespatchableLinesAtom = (tripNo: number, customerCode: string) =>
+  RlOneClient.query(
+    "listDespatchableLines",
+    { tripNo, customerCode: customerCode as CustomerCode, limit: 500 },
+    keys,
+  );
+
+/** Draft despatch notes still to confirm, by date. */
+export const openDraftsAtom = RlOneClient.query("listDraftDespatches", { limit: 500 }, keys);
+
+/** One draft despatch note with its lines. */
+export const draftDespatchAtom = (draftNo: number) =>
+  RlOneClient.query("getDraftDespatch", { draftNo }, keys);
+
+/** Save the despatch as a draft note: no stock moves and nothing is invoiced. */
+export const createDraftDespatchAtom = RlOneClient.mutation("createDraftDespatch");
+
+/** Confirm a draft: the real despatch, its stock and its invoice. */
+export const confirmDraftDespatchAtom = RlOneClient.mutation("confirmDraftDespatch");
+
+export const cancelDraftDespatchAtom = RlOneClient.mutation("cancelDraftDespatch");
