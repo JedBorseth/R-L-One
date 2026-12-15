@@ -37,6 +37,7 @@ import {
 import { SpecEditSheet } from "@/components/specs/spec-edit-sheet";
 import { SpecStatusBadge } from "@/components/specs/spec-format";
 import { SpecHistory, SpecHousekeepingActions } from "@/components/specs/spec-housekeeping";
+import { SpecCostingPanel } from "@/components/specs/spec-costing";
 import { SpecLamination } from "@/components/specs/spec-lamination";
 import {
   QtyBreaksDialog,
@@ -281,6 +282,7 @@ function SpecDetailPage({ spec }: { readonly spec: SpecDetail }) {
             )}
           </Panel>
           <SpecLamination spec={spec} />
+          <SpecCostingPanel spec={spec} />
           <SpecTooling spec={spec} />
           <SpecSamples specNo={spec.specNo} versionNo={spec.versionNo} versions={spec.versions} />
           <Panel title="Versions" description={`${spec.versions.length} on file`}>

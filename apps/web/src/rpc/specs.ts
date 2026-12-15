@@ -86,3 +86,12 @@ export const setSpecChargesMutation = RlOneClient.mutation("setSpecCharges");
 
 /** Pallet types, for a spec's packing. */
 export const palletTypesAtom = RlOneClient.query("listReferenceCodes", { kind: "pallet_type" });
+
+/** A spec version's costing inputs (saved, or worked out from its design when `fresh`). */
+export const specCostingQuery = (specNo: string, versionNo: number, fresh = false) =>
+  RlOneClient.query(
+    "getSpecCosting",
+    { specNo, versionNo, ...(fresh ? { fresh } : {}) },
+    { reactivityKeys: [specsKey] },
+  );
+export const costSpecMutation = RlOneClient.mutation("costSpec");
