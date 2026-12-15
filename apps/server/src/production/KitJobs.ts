@@ -376,8 +376,7 @@ export class KitJobs extends Context.Service<
         readonly dueOn: IsoDate;
         readonly breaks: ReadonlyArray<CostedBreak>;
       }) {
-        // Component jobs take the stock job series; the order line's job is the kit's.
-        const woNo = yield* sequences.next("stock_job");
+        const woNo = yield* sequences.next("job");
         yield* jobs.create({
           woNo,
           salesOrderLineId: null,

@@ -18,11 +18,10 @@ each old program did. "Left for later" at the end lists what Phase 1 does not bu
   latest); orders, works orders, POs, GRNs, despatches and invoices by their document numbers;
   everything else by a numeric `id`.
 - **Numbers.** Document numbers come from `Sequences.next` inside the transaction that writes
-  the document, so they are gap-free: spec 200000+, sales order 300000+, POs 40000-49999
-  (bought-in), 50000-69999 (sundry), 70000+ (board), despatch note = invoice 500000-699999,
-  manual invoice 700000-899999, credit note 900000+, stock job 1000000-9999999. A series with
-  a ceiling refuses to run into the next one. An order line's job is order x 100 + line
-  (lines 1-99). See [orderline-departures.md](orderline-departures.md).
+  the document, so they are gap-free: job 10001-299999, spec 200000+, sales order 300000+,
+  purchase 70000+, invoice 500000-599999, BOL 600001-699999, manual invoice 700000-899999,
+  credit note 900000+. A series with a ceiling refuses to run into the next one. See
+  [orderline-departures.md](orderline-departures.md#number-ranges).
 - **Who.** Documents record the member of staff who created them (`created_by`, from
   `CurrentUser`).
 - **Wire types.** Dates are `IsoDate` strings, instants are `Date`, money and quantities are
@@ -194,7 +193,7 @@ Old programs: `PCKt024`/`PCKt001ej`/`ejx`/`ejn`, `PCKt003`, `PCKt036`, `PCKt011`
 | `listWorksOrders` | Jobs by status, customer, machine, due dates (outstanding job sheets, job status), jobs to book to stock, and a search; paged. |
 | `worksOrderCounts` | The Production list's figures: open, in progress, due this week, late, job sheets to print, jobs to book to stock. |
 | `getWorksOrder` | Job with operations (machine steps, and steps a supplier does), bookings, what it has cost, material issued, stock receipts and the pallets they made. |
-| `createStockWorksOrder` | A job for stock (no order line), numbered from the 7-digit stock job series; its stock goes in at the spec's cost. |
+| `createStockWorksOrder` | A job for stock (no order line), numbered from the job series; its stock goes in at the spec's cost. |
 | `updateWorksOrder` | Notes, special requirements, quantity, due date. |
 | `markJobSheetPrinted` | Record that the job sheet went to the floor. |
 | `getJobSheet` | What the job sheet prints: the job with its order, customer, spec, scores, board and route. |

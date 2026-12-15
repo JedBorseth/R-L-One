@@ -204,13 +204,14 @@ layer(testLayer(Layer.mergeAll(DespatchHandlers, InvoiceHandlers)))("despatch RP
           { salesOrderLineId: order.lines[1]!.lineId, quantity: 200 },
         ],
       });
-      expect(despatch.despatchNo).toBeGreaterThanOrEqual(500000);
+      expect(despatch.despatchNo).toBeGreaterThanOrEqual(600001);
+      expect(despatch.invoiceNo).toBeGreaterThanOrEqual(500000);
+      expect(despatch.invoiceNo).toBeLessThan(600000);
       expect(despatch).toMatchObject({
         status: "confirmed",
         despatchDate: "2026-12-11",
         totalQuantity: 1200,
         lineCount: 2,
-        invoiceNo: despatch.despatchNo,
         invoiceStatus: "pending",
       });
       // Job pallet first, then the oldest free pallet.
@@ -228,7 +229,7 @@ layer(testLayer(Layer.mergeAll(DespatchHandlers, InvoiceHandlers)))("despatch RP
       expect(yield* lineState(order.lines[1]!.lineId)).toEqual({ qty: 200, status: "open" });
       expect(yield* orderStatus(order.orderNo)).toBe("open");
 
-      const invoice = yield* invoices.getInvoice({ invoiceNo: despatch.despatchNo });
+      const invoice = yield* invoices.getInvoice({ invoiceNo: despatch.invoiceNo! });
       expect(invoice).toMatchObject({
         type: "invoice",
         despatchNo: despatch.despatchNo,
@@ -256,7 +257,7 @@ layer(testLayer(Layer.mergeAll(DespatchHandlers, InvoiceHandlers)))("despatch RP
         lines: [{ salesOrderLineId: order.lines[1]!.lineId, quantity: 300 }],
       });
       expect(yield* orderStatus(order.orderNo)).toBe("complete");
-      const secondInvoice = yield* invoices.getInvoice({ invoiceNo: second.despatchNo });
+      const secondInvoice = yield* invoices.getInvoice({ invoiceNo: second.invoiceNo! });
       expect(secondInvoice.lines.map((l) => l.description)).toEqual(["Test RSC", "Carriage"]);
       expect(secondInvoice.goodsTotal).toBe(790);
 
@@ -437,7 +438,7 @@ layer(testLayer(Layer.mergeAll(DespatchHandlers, InvoiceHandlers)))("despatch RP
         lines: [{ salesOrderLineId: order.lines[0]!.lineId, quantity: 100 }],
       });
       expect(redo.invoiceTotal).toBeCloseTo((100 + 75) * 1.13, 2);
-      yield* invoices.issueInvoices({ invoiceNos: [redo.despatchNo] });
+      yield* invoices.issueInvoices({ invoiceNos: [redo.invoiceNo!] });
       const issued = yield* client
         .cancelDespatch({ despatchNo: redo.despatchNo, reason: "late" })
         .pipe(Effect.flip);
@@ -509,7 +510,7 @@ layer(testLayer(Layer.mergeAll(DespatchHandlers, InvoiceHandlers)))("despatch RP
           { salesOrderLineId: two.lines[0]!.lineId, quantity: 100 },
         ],
       });
-      const invoice = yield* invoices.getInvoice({ invoiceNo: despatch.despatchNo });
+      const invoice = yield* invoices.getInvoice({ invoiceNo: despatch.invoiceNo! });
       expect(invoice).toMatchObject({ salesOrderNo: null, customerPo: "" });
       expect(
         invoice.lines.map((l) => ({ orderNo: l.orderNo, customerPo: l.customerPo, c: l.isCharge })),
@@ -526,7 +527,7 @@ layer(testLayer(Layer.mergeAll(DespatchHandlers, InvoiceHandlers)))("despatch RP
         customerCode,
         lines: [{ salesOrderLineId: three.lines[0]!.lineId, quantity: 10 }],
       });
-      const header = yield* invoices.getInvoice({ invoiceNo: single.despatchNo });
+      const header = yield* invoices.getInvoice({ invoiceNo: single.invoiceNo! });
       expect(header).toMatchObject({ salesOrderNo: three.orderNo, customerPo: "PO-ZZ1" });
       expect(header.lines[0]).toMatchObject({ orderNo: three.orderNo, customerPo: "PO-ZZ1" });
     }),
@@ -557,7 +558,7 @@ layer(testLayer(Layer.mergeAll(DespatchHandlers, InvoiceHandlers)))("despatch RP
         ],
       });
       expect(mixed.lines).toHaveLength(2);
-      const invoice = yield* invoices.getInvoice({ invoiceNo: mixed.despatchNo });
+      const invoice = yield* invoices.getInvoice({ invoiceNo: mixed.invoiceNo! });
       expect(invoice.lines.map((l) => l.salesOrderLineId)).toEqual([order.lines[1]!.lineId]);
       expect(invoice.goodsTotal).toBe(200);
       expect(yield* lineState(order.lines[0]!.lineId)).toEqual({ qty: 100, status: "complete" });
@@ -623,7 +624,7 @@ layer(testLayer(Layer.mergeAll(DespatchHandlers, InvoiceHandlers)))("despatch RP
         customerCode,
         lines: [{ salesOrderLineId: order.lines[0]!.lineId, quantity: 40 }],
       });
-      const homeInvoice = yield* invoices.getInvoice({ invoiceNo: home.despatchNo });
+      const homeInvoice = yield* invoices.getInvoice({ invoiceNo: home.invoiceNo! });
       expect(homeInvoice.lines[0]).toMatchObject({ goodsValue: 250, taxCode, taxValue: 32.5 });
 
       // To the delivery address: its own tax code wins. The lot is already billed.
@@ -632,7 +633,7 @@ layer(testLayer(Layer.mergeAll(DespatchHandlers, InvoiceHandlers)))("despatch RP
         deliveryAddressId: address!.id,
         lines: [{ salesOrderLineId: order.lines[0]!.lineId, quantity: 60 }],
       });
-      const awayInvoice = yield* invoices.getInvoice({ invoiceNo: away.despatchNo });
+      const awayInvoice = yield* invoices.getInvoice({ invoiceNo: away.invoiceNo! });
       expect(awayInvoice.lines[0]).toMatchObject({
         quantity: 60,
         price: 0,
@@ -722,13 +723,13 @@ layer(testLayer(Layer.mergeAll(DespatchHandlers, InvoiceHandlers)))("despatch RP
 
       const first = yield* ship(30);
       const second = yield* ship(20);
-      expect(yield* goods(first.despatchNo)).toEqual([250, 250, 250]);
-      expect(yield* goods(second.despatchNo)).toEqual([0, 0, 0]);
+      expect(yield* goods(first.invoiceNo!)).toEqual([250, 250, 250]);
+      expect(yield* goods(second.invoiceNo!)).toEqual([0, 0, 0]);
 
       // The lot moves to the delivery still going out, taxed at its own rate.
       yield* client.cancelDespatch({ despatchNo: first.despatchNo, reason: "ZZ test" });
-      expect(yield* goods(second.despatchNo)).toEqual([250, 250, 250]);
-      const moved = yield* invoices.getInvoice({ invoiceNo: second.despatchNo });
+      expect(yield* goods(second.invoiceNo!)).toEqual([250, 250, 250]);
+      const moved = yield* invoices.getInvoice({ invoiceNo: second.invoiceNo! });
       expect(moved.lines[0]).toMatchObject({ taxValue: 32.5 });
       expect(moved.lines[0]!.description).not.toContain("already invoiced");
       expect(moved.total).toBe(282.5);
@@ -736,7 +737,7 @@ layer(testLayer(Layer.mergeAll(DespatchHandlers, InvoiceHandlers)))("despatch RP
       // With no other delivery to carry it, the next one bills it.
       yield* client.cancelDespatch({ despatchNo: second.despatchNo, reason: "ZZ test" });
       const third = yield* ship(100);
-      expect(yield* goods(third.despatchNo)).toEqual([250, 250, 250]);
+      expect(yield* goods(third.invoiceNo!)).toEqual([250, 250, 250]);
     }),
   );
 
@@ -890,7 +891,7 @@ layer(testLayer(Layer.mergeAll(DespatchHandlers, InvoiceHandlers)))("despatch RP
         lines: [{ salesOrderLineId: toDepot.lines[0]!.lineId, quantity: 10 }],
       });
       expect(shipped.deliveryAddressId).toBe(depot);
-      const invoice = yield* invoices.getInvoice({ invoiceNo: shipped.despatchNo });
+      const invoice = yield* invoices.getInvoice({ invoiceNo: shipped.invoiceNo! });
       expect(invoice.lines[0]).toMatchObject({ taxCode: lowTax });
       expect(invoice.lines[0]!.taxCode).not.toBe(taxCode);
     }),

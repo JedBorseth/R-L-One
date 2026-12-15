@@ -45,7 +45,7 @@ const despatchInvoice = (customerCode: string) =>
       customerCode,
       lines: [{ salesOrderLineId: line!.id, quantity: 400 }],
     });
-    return despatch.despatchNo;
+    return despatch.invoiceNo!;
   }).pipe(Effect.orDie);
 
 layer(testLayer(Layer.mergeAll(DespatchHandlers, InvoiceHandlers)))("invoice RPCs", (it) => {
