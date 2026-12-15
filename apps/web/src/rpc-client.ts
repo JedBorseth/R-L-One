@@ -8,7 +8,11 @@ import type * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Atom from "effect/reactivity/Atom";
 import * as AtomRpc from "effect/reactivity/AtomRpc";
 import { RpcClient, RpcSerialization } from "effect/rpc";
-import { handleForbidden, handleUnauthorizedSession } from "@/lib/session-cache";
+import {
+  clearCachedSessionUser,
+  handleForbidden,
+  handleUnauthorizedSession,
+} from "@/lib/session-cache";
 
 /**
  * How long unmounted query results stay in the browser registry so returning
@@ -45,6 +49,48 @@ const referenceTags: ReadonlySet<string> = new Set([
 let lastWriteAt = 0;
 const mutationTags = new Set<string>();
 
+/** Each query atom's RPC and call, so `prefetch` (`lib/atom-registry.tsx`) can check and quiet it. */
+const queryCalls = new WeakMap<
+  object,
+  { readonly tag: string; readonly key: string | undefined }
+>();
+/** Calls a hover prefetch has started (see `quietly`): how many, and the page hovered on. */
+const quietCalls = new Map<string, { count: number; readonly path: string }>();
+const callKey = (tag: string, payload: unknown): string | undefined => {
+  try {
+    return `${tag}:${JSON.stringify(payload)}`;
+  } catch {
+    return undefined;
+  }
+};
+
+/** The RPC a query atom made by `RlOneClient.query` calls. */
+export const queryRpc = (atom: object): string | undefined => queryCalls.get(atom)?.tag;
+
+/**
+ * Marks the call behind a query atom as a background prefetch until the returned function
+ * runs. An `Unauthorized` from it, while the user is still on the page they hovered on, only
+ * forgets the cached user: hovering never opens the sign-in page, and following the link
+ * then checks the session and redirects. Once they have moved on (they clicked, and the
+ * page may be waiting on this very call) it redirects as usual.
+ */
+export const quietly = (atom: object): (() => void) => {
+  const key = queryCalls.get(atom)?.key;
+  if (key === undefined || typeof window === "undefined") return () => {};
+  const entry = quietCalls.get(key) ?? { count: 0, path: window.location.pathname };
+  entry.count += 1;
+  quietCalls.set(key, entry);
+  return () => {
+    entry.count -= 1;
+    if (entry.count <= 0 && quietCalls.get(key) === entry) quietCalls.delete(key);
+  };
+};
+
+const onUnauthorized = (quietOn: string | undefined) => () =>
+  quietOn !== undefined && window.location.pathname === quietOn
+    ? clearCachedSessionUser()
+    : handleUnauthorizedSession();
+
 const hasTag = (error: unknown, tag: string): boolean =>
   typeof error === "object" &&
   error !== null &&
@@ -56,9 +102,11 @@ const makeRlOneRpcClient = RpcClient.make(RlOneRpcs, { flatten: true }).pipe(
     (client) =>
       ((tag, payload, options) => {
         const result = client(tag, payload, options) as Effect.Effect<unknown, unknown>;
+        const quietOn =
+          quietCalls.size > 0 ? quietCalls.get(callKey(tag, payload) ?? "")?.path : undefined;
         const call = Effect.tapError(result, (error) =>
           hasTag(error, "Unauthorized")
-            ? Effect.sync(handleUnauthorizedSession)
+            ? Effect.sync(onUnauthorized(quietOn))
             : hasTag(error, "Forbidden")
               ? Effect.sync(handleForbidden)
               : Effect.void,
@@ -168,7 +216,9 @@ export class RlOneClient extends RlOneClientBase {
         : referenceTags.has(tag)
           ? REFERENCE_STALE_MS
           : DEFAULT_STALE_MS;
-    return revalidatingOnce(source, staleMs) as typeof source;
+    const wrapper = revalidatingOnce(source, staleMs);
+    if (!queryCalls.has(wrapper)) queryCalls.set(wrapper, { tag, key: callKey(tag, payload) });
+    return wrapper as typeof source;
   };
 
   static override readonly mutation: typeof RlOneClientBase.mutation = (tag) => {

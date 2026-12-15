@@ -121,8 +121,6 @@ const LockedKit = Schema.Struct({
   partId: Schema.Int,
   status: Schema.String,
   quantity: Schema.Number,
-  /** Kits assembled before this call. */
-  assembledQty: Schema.Number,
   isKit: Schema.Boolean,
 });
 const decodeLockedKits = Schema.decodeUnknownEffect(Schema.Array(LockedKit));
@@ -551,8 +549,6 @@ export class KitRepo extends Context.Service<
           const [kit] = yield* sql`
             SELECT w.wo_no AS "woNo", w.part_id AS "partId", w.status,
                    w.quantity::float8 AS quantity,
-                   coalesce((SELECT sum(r.quantity) FROM job_receipts r
-                             WHERE r.wo_no = w.wo_no), 0)::float8 AS "assembledQty",
                    EXISTS (SELECT 1 FROM kit_job_components k WHERE k.kit_wo_no = w.wo_no)
                      AS "isKit"
             FROM works_orders w WHERE w.wo_no = ${input.woNo}
@@ -562,6 +558,13 @@ export class KitRepo extends Context.Service<
           const kitState = (message: string) =>
             new InvalidState({ entity: "WorksOrder", key: String(kit.woNo), message });
           if (!kit.isKit) return yield* kitState("not a kit job");
+          // Kits assembled before this call, counted once the lock is held: counted in the
+          // locking statement, a crew that assembled while this waited would be missed and the
+          // kit job would never complete.
+          const [assembled] = yield* sql`
+            SELECT coalesce(sum(quantity), 0)::float8 AS n FROM job_receipts WHERE wo_no = ${kit.woNo}
+          `.pipe(Effect.flatMap(decodeCount));
+          const assembledQty = assembled?.n ?? 0;
           if (kit.status === "complete" || kit.status === "cancelled") {
             return yield* kitState(`works order is ${kit.status}`);
           }
@@ -698,7 +701,7 @@ export class KitRepo extends Context.Service<
               reference: receiptReference(kit.woNo, receipt!.id),
             });
           }
-          if (kit.assembledQty + input.quantity < kit.quantity - EPSILON) {
+          if (assembledQty + input.quantity < kit.quantity - EPSILON) {
             yield* sql`
               UPDATE works_orders SET status = 'in_progress'
               WHERE wo_no = ${kit.woNo} AND status = 'open'

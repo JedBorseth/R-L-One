@@ -1,3 +1,4 @@
+import { useAtomMount } from "@effect/atom-react";
 import {
   LB_PER_TON,
   type StockMovement,
@@ -78,6 +79,8 @@ function PartPage() {
 function PartDetail({ id }: { id: number }) {
   const atom = partDetailAtom(id);
   const movementsAtom = partMovementsAtom(id, 50);
+  // Start the movements query with the part's, not once the part has loaded.
+  useAtomMount(movementsAtom);
   const showCosts = useAccess().can("costs.view");
 
   return (
