@@ -222,6 +222,29 @@ export const UpsertOutsideProcessContractInput = Schema.Struct({
 });
 export type UpsertOutsideProcessContractInput = typeof UpsertOutsideProcessContractInput.Type;
 
+/** The most days a lead time may be. */
+export const MAX_LEAD_DAYS = 365;
+
+const LeadDays = Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: MAX_LEAD_DAYS }));
+
+/**
+ * Lead times (OrderlineBOX PCKs014), kept with the system parameters: the days added to today
+ * to propose the due date of a new sales order line (`salesDays`) and of a purchase order line
+ * entered without one (`purchaseDays`). 0 proposes nothing, as at RL Packaging.
+ */
+export class LeadTimes extends Schema.Class<LeadTimes>("LeadTimes")({
+  salesDays: Schema.Int,
+  purchaseDays: Schema.Int,
+  updatedAt: Schema.Date,
+}) {}
+
+/** `from` plus `days` calendar days, as an ISO date. */
+export const addLeadDays = (from: string, days: number): string => {
+  const d = new Date(`${from}T00:00:00Z`);
+  d.setUTCDate(d.getUTCDate() + days);
+  return d.toISOString().slice(0, 10);
+};
+
 export class ReferenceRpcs extends RpcGroup.make(
   /** Codes of one kind by sort order, active only unless `includeInactive`. */
   Rpc.make("listReferenceCodes", {
@@ -272,6 +295,13 @@ export class ReferenceRpcs extends RpcGroup.make(
     payload: { processCode: Code, supplierCode: AccountCode },
     success: Schema.Void,
     error: NotFound,
+  }),
+  Rpc.make("getLeadTimes", {
+    success: LeadTimes,
+  }),
+  Rpc.make("setLeadTimes", {
+    payload: { salesDays: LeadDays, purchaseDays: LeadDays },
+    success: LeadTimes,
   }),
   Rpc.make("listNumberSequences", {
     success: Schema.Array(NumberSequence),

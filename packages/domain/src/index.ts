@@ -41,6 +41,7 @@ export * from "./StockReport.ts";
 export * from "./Stocktake.ts";
 export * from "./Summary.ts";
 export * from "./Supplier.ts";
+export * from "./SupplierRequest.ts";
 export * from "./Tooling.ts";
 export * from "./Transport.ts";
 export * from "./Trip.ts";

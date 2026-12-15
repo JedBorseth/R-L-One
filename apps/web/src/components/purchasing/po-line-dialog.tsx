@@ -162,7 +162,9 @@ export function PoLineActions({
   const [dialog, setDialog] = useState<"edit" | "complete" | "cancel" | null>(null);
   const close = (open: boolean) => !open && setDialog(null);
   const live = line.status === "open" || line.status === "part_received";
-  if (line.status === "cancelled") return null;
+  // A printed PO is locked: its lines can still be completed or cancelled, not edited.
+  const locked = order.printedAt !== null;
+  if (line.status === "cancelled" || (locked && !live)) return null;
   return (
     <>
       <DropdownMenu modal={false}>
@@ -178,10 +180,12 @@ export function PoLineActions({
           </Button>
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end" className="w-44">
-          <DropdownMenuItem onSelect={() => setDialog("edit")}>
-            <PencilIcon />
-            Edit
-          </DropdownMenuItem>
+          {!locked && (
+            <DropdownMenuItem onSelect={() => setDialog("edit")}>
+              <PencilIcon />
+              Edit
+            </DropdownMenuItem>
+          )}
           {live && (
             <DropdownMenuItem onSelect={() => setDialog("complete")}>
               <CheckCheckIcon />

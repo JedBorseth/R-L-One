@@ -292,27 +292,33 @@ export class OutworkRepo extends Context.Service<
           // The line covers what is left of the step, whatever it is counted in: sheets that
           // make two boxes each, or one LOT.
           const covers = step.remainingQty > 0 ? step.remainingQty : step.plannedQty;
+          const line = {
+            description:
+              input.description?.trim() || `${process?.description ?? processCode}: ${step.item}`,
+            quantity: input.quantity,
+            unitCode: input.unitCode ?? "EAC",
+            price: input.price,
+            dueOn: input.dueOn,
+            worksOrderNo: step.woNo,
+            jobOperation: {
+              id: step.id,
+              qtyEach: covers > 0 ? covers / input.quantity : 1,
+            },
+          };
+          // Called off against the supplier's blanket PO: a new line on it (WIPm007).
+          if (input.blanketPoNo !== undefined) {
+            return yield* purchasing.addCallOffLine({
+              poNo: input.blanketPoNo,
+              supplierCode: input.supplierCode,
+              line,
+            });
+          }
           return yield* purchasing.createPurchaseOrder({
             type: "sundry",
             category: "out_work",
             supplierCode: input.supplierCode,
             ...(input.notes === undefined ? {} : { notes: input.notes }),
-            lines: [
-              {
-                description:
-                  input.description?.trim() ||
-                  `${process?.description ?? processCode}: ${step.item}`,
-                quantity: input.quantity,
-                unitCode: input.unitCode ?? "EAC",
-                price: input.price,
-                dueOn: input.dueOn,
-                worksOrderNo: step.woNo,
-                jobOperation: {
-                  id: step.id,
-                  qtyEach: covers > 0 ? covers / input.quantity : 1,
-                },
-              },
-            ],
+            lines: [line],
           });
         },
         sql.withTransaction,

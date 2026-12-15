@@ -507,5 +507,5 @@ layer(testLayer(ReferenceHandlers))("reference RPCs", (it) => {
 });
 
 describe("schema", () => {
-  it("has every reference RPC", () => expect(ReferenceRpcs.requests.size).toBe(8));
+  it("has every reference RPC", () => expect(ReferenceRpcs.requests.size).toBe(10));
 });

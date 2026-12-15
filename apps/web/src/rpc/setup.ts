@@ -49,6 +49,13 @@ export const copyMachineCalendarMutation = RlOneClient.mutation("copyMachineCale
 
 export const setNumberSequenceMutation = RlOneClient.mutation("setNumberSequence");
 
+/** Lead times (PCKs014): they propose due dates on order entry and purchase orders. */
+export const leadTimesKey = "leadTimes";
+export const leadTimesAtom = RlOneClient.query("getLeadTimes", undefined, {
+  reactivityKeys: [leadTimesKey],
+});
+export const setLeadTimesMutation = RlOneClient.mutation("setLeadTimes");
+
 /** The working week: the company's, and one machine's overrides when `machineCode` is set. */
 export const workingWeekQuery = (machineCode: string | undefined) =>
   RlOneClient.query("workingWeek", machineCode ? { machineCode } : {}, {

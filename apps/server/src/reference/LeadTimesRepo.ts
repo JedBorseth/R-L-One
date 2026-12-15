@@ -1,0 +1,53 @@
+import { LeadTimes } from "@rl-one/domain";
+import * as Context from "effect/Context";
+import * as Effect from "effect/Effect";
+import * as Layer from "effect/Layer";
+import * as Schema from "effect/Schema";
+import * as SqlClient from "effect/sql/SqlClient";
+
+const decodeRows = Schema.decodeUnknownEffect(Schema.Array(LeadTimes));
+
+/**
+ * Lead times (OrderlineBOX PCKs014), one row of `system_parameters`. Purchasing reads the
+ * purchase lead time itself when it proposes a line's due date; order entry reads the sales
+ * lead time through `getLeadTimes`.
+ */
+export class LeadTimesRepo extends Context.Service<
+  LeadTimesRepo,
+  {
+    readonly get: Effect.Effect<LeadTimes>;
+    readonly set: (input: {
+      readonly salesDays: number;
+      readonly purchaseDays: number;
+    }) => Effect.Effect<LeadTimes>;
+  }
+>()("rl-one/reference/LeadTimesRepo") {
+  static readonly layer = Layer.effect(
+    LeadTimesRepo,
+    Effect.gen(function* () {
+      const sql = yield* SqlClient.SqlClient;
+      const columns = sql`sales_lead_days AS "salesDays", purchase_lead_days AS "purchaseDays",
+                          updated_at AS "updatedAt"`;
+      const get = sql`SELECT ${columns} FROM system_parameters`.pipe(
+        Effect.flatMap(decodeRows),
+        Effect.orDie,
+        Effect.map((rows) => rows[0]!),
+      );
+      const set = Effect.fn("LeadTimesRepo.set")(function* (input: {
+        readonly salesDays: number;
+        readonly purchaseDays: number;
+      }) {
+        const [row] = yield* sql`
+          INSERT INTO system_parameters (id, sales_lead_days, purchase_lead_days, updated_at)
+          VALUES (true, ${input.salesDays}, ${input.purchaseDays}, now())
+          ON CONFLICT (id) DO UPDATE
+          SET sales_lead_days = excluded.sales_lead_days,
+              purchase_lead_days = excluded.purchase_lead_days, updated_at = now()
+          RETURNING ${columns}
+        `.pipe(Effect.flatMap(decodeRows), Effect.orDie);
+        return row!;
+      });
+      return LeadTimesRepo.of({ get, set });
+    }),
+  );
+}

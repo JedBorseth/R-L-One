@@ -454,19 +454,19 @@
         "listOutwork",
         "listOutsideProcessContracts",
         "upsertOutsideProcessContract",
-        "deleteOutsideProcessContract"
+        "deleteOutsideProcessContract",
+        "raiseOutworkOrder"
       ],
       "screens": [
         "apps/web/src/routes/_staff/setup/codes.tsx"
       ],
       "e2e": [
         "apps/e2e/tests/codes.spec.ts",
-        "apps/e2e/tests/outwork.spec.ts"
+        "apps/e2e/tests/outwork.spec.ts",
+        "apps/e2e/tests/po-documents.spec.ts"
       ],
-      "gaps": [
-        "A contract's blanket PO is kept as a reference only: outwork is not called off against it."
-      ],
-      "notes": "Reference code kind outside_process, with up to three expense codes. Supplier contracts (supplier, cost per unit, preferred, blanket PO) are kept per process on Setup › Code tables › Outside processes; the preferred contract fills in the supplier, unit and price of a new outwork PO. A route step names one of these codes when a supplier does it; its PO is raised from the job (docs/orderline-departures.md, \"Outwork\")."
+      "gaps": [],
+      "notes": "Reference code kind outside_process, with up to three expense codes. Supplier contracts (supplier, cost per unit, preferred, blanket PO) are kept per process on Setup › Code tables › Outside processes; the preferred contract fills in the supplier, unit and price of a new outwork PO. A route step names one of these codes when a supplier does it; its PO is raised from the job (docs/orderline-departures.md, \"Outwork\"). Raising outwork for a contract with a numeric blanket PO calls it off as a new line on that PO instead of raising a new one."
     },
     "PCKm022": {
       "area": "sales",
@@ -489,8 +489,19 @@
     },
     "PCKs014": {
       "area": "admin",
-      "plan": "open",
-      "why": "Sales and purchase lead times (both 0 at RL) have no home in Phase 1; decide whether RL One needs them, probably as system parameters (PCKs001)."
+      "plan": "phase-1",
+      "rpcs": [
+        "getLeadTimes",
+        "setLeadTimes"
+      ],
+      "screens": [
+        "apps/web/src/routes/_staff/setup/sequences.tsx"
+      ],
+      "e2e": [
+        "apps/e2e/tests/po-documents.spec.ts"
+      ],
+      "gaps": [],
+      "notes": "Kept with the system parameters on Setup › Document numbers. The sales lead time proposes a new order line's due date; the purchase lead time a PO line's when none is given. Both 0 at RL, which changes nothing (docs/orderline-departures.md, \"Lead times\")."
     },
     "WIPm016": {
       "area": "production",
@@ -1101,8 +1112,20 @@
     },
     "PCKe011": {
       "area": "purchasing",
-      "plan": "open",
-      "why": "OrderlineBOX answers \"PO progress tracking not in use\" at RL. Overdue PO lines are available from listPurchaseOrderLines; decide whether a chase list is wanted."
+      "plan": "phase-1",
+      "rpcs": [
+        "listPurchaseOrderLines"
+      ],
+      "screens": [
+        "apps/web/src/routes/_staff/purchasing/chase.tsx"
+      ],
+      "e2e": [
+        "apps/e2e/tests/po-documents.spec.ts"
+      ],
+      "gaps": [
+        "RL One keeps no chase tasks with due dates against a PO (`PCKe011a`): the chase list shows the open lines due or overdue and their acknowledgement, and staff chase from that."
+      ],
+      "notes": "Purchasing › PO chase list: open PO lines due within a few days or overdue, by supplier, optionally only those the supplier has not acknowledged. OrderlineBOX has progress tracking switched off at RL."
     },
     "PCKe026": {
       "area": "production",
@@ -1736,7 +1759,8 @@
         "raiseOutworkOrder",
         "recordOutworkSend",
         "cancelPurchaseOrder",
-        "recordPurchaseOrderSent"
+        "recordPurchaseOrderSent",
+        "unlockPurchaseOrder"
       ],
       "screens": [
         "apps/web/src/routes/_staff/purchasing/index.tsx",
@@ -1744,13 +1768,14 @@
         "apps/web/src/routes/_staff/purchasing/$poNo_.print.tsx"
       ],
       "gaps": [
-        "RL One does not email the PO to the supplier, and printing it does not lock it against changes (`orderslocked`): staff print it or save it as PDF and record how it was sent."
+        "RL One does not email the PO to the supplier: staff print it or save it as PDF and record how it was sent."
       ],
       "e2e": [
         "apps/e2e/tests/purchasing.spec.ts",
         "apps/e2e/tests/po-entry.spec.ts",
         "apps/e2e/tests/outwork.spec.ts",
-        "apps/e2e/tests/purchasing-gaps.spec.ts"
+        "apps/e2e/tests/purchasing-gaps.spec.ts",
+        "apps/e2e/tests/po-documents.spec.ts"
       ],
       "notes": "Outwork (go-live questionnaire P9, 2026-12-14): a job step done by a supplier gets a sundry PO (50xxx, category Outwork) linked to the job and step; send-outs are recorded against it and receiving it books and completes the step."
     },
@@ -2001,18 +2026,65 @@
     },
     "PCKp005": {
       "area": "purchasing",
-      "plan": "later",
-      "why": "Documents are left for later: Phase 1 stores the data each document prints; rendering PDFs and labels and sending email come later (docs/api-phase-1.md)."
+      "plan": "phase-1",
+      "rpcs": [
+        "listPurchaseOrdersToPrint",
+        "markPurchaseOrdersPrinted"
+      ],
+      "screens": [
+        "apps/web/src/routes/_staff/purchasing/print.tsx"
+      ],
+      "e2e": [
+        "apps/e2e/tests/po-documents.spec.ts"
+      ],
+      "gaps": [
+        "RL One does not email or fax the board orders to the supplier: staff print them or save them as PDF."
+      ],
+      "notes": "Purchasing › Print board orders lists the board POs not yet printed (filtered by supplier and order date), one order to a page; \"Mark printed\" records them as printed, which locks them (PCKs016)."
     },
     "PCKp045": {
       "area": "purchasing",
-      "plan": "later",
-      "why": "Documents are left for later: Phase 1 stores the data each document prints; rendering PDFs and labels and sending email come later (docs/api-phase-1.md)."
+      "plan": "phase-1",
+      "rpcs": [
+        "listPurchaseOrdersToPrint",
+        "getPurchaseOrder"
+      ],
+      "screens": [
+        "apps/web/src/routes/_staff/purchasing/print.tsx",
+        "apps/web/src/routes/_staff/purchasing/$poNo_.print.tsx"
+      ],
+      "e2e": [
+        "apps/e2e/tests/po-documents.spec.ts"
+      ],
+      "gaps": [
+        "RL One does not email or fax the selected board orders to the supplier: staff print them or save them as PDF."
+      ],
+      "notes": "The same screen as PCKp005: ticking orders narrows the batch to those POs, printed again whether or not they were printed before."
     },
     "PCKp023": {
       "area": "purchasing",
-      "plan": "later",
-      "why": "Supplier quote requests are left for later (docs/api-phase-1.md, Estimating)."
+      "plan": "phase-1",
+      "rpcs": [
+        "listSupplierRequests",
+        "getSupplierRequest",
+        "createSupplierRequest",
+        "updateSupplierRequest",
+        "recordSupplierRequestSent",
+        "recordSupplierRequestReply",
+        "cancelSupplierRequest"
+      ],
+      "screens": [
+        "apps/web/src/routes/_staff/purchasing/supplier-requests/index.tsx",
+        "apps/web/src/routes/_staff/purchasing/supplier-requests/$requestNo.tsx"
+      ],
+      "e2e": [
+        "apps/e2e/tests/po-documents.spec.ts"
+      ],
+      "gaps": [
+        "RL One does not email the quote request to the supplier: staff print it or copy its text and record how it was sent.",
+        "A request has no kit list (`PCKt001dk`): it asks for one item, by spec or description, at up to eight quantities."
+      ],
+      "notes": "Purchasing › Supplier quote requests: a request names a supplier, optionally a spec, and quantity breaks; it is printed or copied, recorded as sent (method and to whom), and the supplier's prices are entered against each break when they reply."
     },
     "PCKp007": {
       "area": "production",
@@ -2753,8 +2825,21 @@
     },
     "PCKs003": {
       "area": "purchasing",
-      "plan": "later",
-      "why": "Bulk deletion of board orders; single lines can be cancelled with cancelPurchaseOrderLine."
+      "plan": "phase-1",
+      "rpcs": [
+        "listStaleBoardOrderLines",
+        "cancelPurchaseOrderLines"
+      ],
+      "screens": [
+        "apps/web/src/routes/_staff/purchasing/delete-board-orders.tsx"
+      ],
+      "e2e": [
+        "apps/e2e/tests/po-documents.spec.ts"
+      ],
+      "gaps": [
+        "The range is by customer code only: OrderlineBOX also takes a customer ledger range."
+      ],
+      "notes": "Purchasing › Delete board orders cancels, in bulk, open board lines ordered before a date with nothing received whose job or sales order is finished or gone, by the rules of cancelPurchaseOrderLine (docs/orderline-departures.md, \"Delete board orders cancels them\")."
     },
     "PCKt010": {
       "area": "stock",
@@ -2865,8 +2950,20 @@
     },
     "PCKs016": {
       "area": "purchasing",
-      "plan": "later",
-      "why": "PO approval and locking are left for later (docs/api-phase-1.md, Purchasing and stock)."
+      "plan": "phase-1",
+      "rpcs": [
+        "unlockPurchaseOrder",
+        "markPurchaseOrdersPrinted",
+        "recordPurchaseOrderSent"
+      ],
+      "screens": [
+        "apps/web/src/routes/_staff/purchasing/$poNo.tsx"
+      ],
+      "e2e": [
+        "apps/e2e/tests/po-documents.spec.ts"
+      ],
+      "gaps": [],
+      "notes": "A PO is locked once printed (Print board orders) or recorded as sent; the PO page says so and offers Unlock to purchasing staff (docs/orderline-departures.md, \"Printed POs lock\")."
     },
     "PCKs017": {
       "area": "finance",

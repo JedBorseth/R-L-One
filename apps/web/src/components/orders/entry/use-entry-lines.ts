@@ -1,8 +1,12 @@
+import { useAtomValue } from "@effect/atom-react";
 import type { OrderItem, OrderLinePreview } from "@rl-one/domain";
 import * as Cause from "effect/Cause";
 import * as Exit from "effect/Exit";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { useCallback, useRef, useState } from "react";
 import { describeError } from "@/lib/errors";
+import { addDays, todayIso } from "@/lib/format";
+import { leadTimesAtom } from "@/rpc/setup";
 import {
   awaitsPrice,
   type ChargeDraft,
@@ -37,10 +41,14 @@ export function useEntryLines() {
     readonly message: string;
   } | null>(null);
   const [error, setError] = useState<string | null>(null);
+  // The sales lead time (PCKs014) proposes a new line's due date; 0 proposes none.
+  const leadTimes = useAtomValue(leadTimesAtom);
+  const salesDays = AsyncResult.isSuccess(leadTimes) ? leadTimes.value.salesDays : 0;
 
   const add = (item: OrderItem) => {
     const key = nextKey.current++;
-    setLines((prev) => [...prev, newLine(key, item)]);
+    const dueOn = salesDays > 0 ? addDays(todayIso(), salesDays) : "";
+    setLines((prev) => [...prev, { ...newLine(key, item), dueOn }]);
     const quoted = item.quoteCharges.map(
       (charge): ChargeDraft => ({
         key: nextKey.current++,
