@@ -269,6 +269,57 @@ describe("number up on a sheet", () => {
   });
 });
 
+describe("the sheet a won quote hands the job (rl-erp toJob materials)", () => {
+  const specOf = (engine: typeof padEngine, inp: BoxesInputs) => {
+    const col = engine.calc(inp, ctx).columns[0];
+    if (!col) throw new Error("no column");
+    return engine.toSpec(inp, col, ctx);
+  };
+  it("pads: columns × rows on the stock sheet, or the custom no-trim sheet", () => {
+    const inp = padEngine.normalize({ ...padEngine.defaults(ctx), board: C_SW }, ctx);
+    expect(specOf(padEngine, inp)).toMatchObject({
+      numberUp: 28,
+      layout: { across: 4, along: 7, turned: false },
+      orderedSheet: { widthIn: 48, lengthIn: 80, custom: false },
+    });
+    const custom = padEngine.normalize(
+      { ...inp, padSheet: { mode: "custom", stockW: 48, stockL: 80 } },
+      ctx,
+    );
+    expect(specOf(padEngine, custom)).toMatchObject({
+      layout: { across: 4, along: 7 },
+      orderedSheet: { widthIn: 44, lengthIn: 77, custom: true },
+    });
+    // Laid turned: the 12" length runs across the 48" width, 4 × 3.
+    const turned = padEngine.normalize({ ...inp, L: 12, W: 25 }, ctx);
+    expect(specOf(padEngine, turned)).toMatchObject({
+      numberUp: 12,
+      layout: { across: 4, along: 3, turned: true },
+    });
+    expect(specOf(padEngine, inp).glueFlapIn).toBeUndefined();
+  });
+  it("die cut: the common-line layout", () => {
+    const inp = diecutEngine.normalize({ ...diecutEngine.defaults(ctx), board: C_SW }, ctx);
+    expect(specOf(diecutEngine, inp)).toMatchObject({
+      numberUp: 16,
+      layout: { across: 4, along: 4, turned: false },
+      orderedSheet: { widthIn: 48, lengthIn: 80, custom: false },
+    });
+  });
+  it("slotted: the blank ordered to size, no layout, the glue tab and how it is closed", () => {
+    const spec = specOf(slottedEngine, slotted());
+    expect(spec.layout).toBeUndefined();
+    expect(spec.orderedSheet).toEqual({
+      widthIn: spec.blankWidthIn,
+      lengthIn: spec.blankLengthIn,
+      custom: true,
+    });
+    expect([spec.glueFlapIn, spec.closure]).toEqual([1.625, "glue"]);
+    const unglued = specOf(slottedEngine, slotted({ machines: { aopack: true } }));
+    expect([unglued.glueFlapIn, unglued.closure]).toEqual([1.625, undefined]);
+  });
+});
+
 describe("a full price column", () => {
   // RSC ordered on a 36 × 48 sheet, 1 up: 12 sq ft a box. AOpack only. 30% GP.
   const inp = slotted({

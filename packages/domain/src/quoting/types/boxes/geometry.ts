@@ -493,6 +493,8 @@ export interface SheetLayout {
   readonly up: number;
   readonly cols: number;
   readonly rows: number;
+  /** The piece is laid turned: its length (`piece.l`) runs across the sheet width. */
+  readonly turned: boolean;
   /** The sheet for the mode asked: stock, or the no-trim custom size. */
   readonly sheetW: number;
   readonly sheetL: number;
@@ -533,6 +535,7 @@ export const padLayout = (
       up: 0,
       cols: 0,
       rows: 0,
+      turned: false,
       sheetW: SW,
       sheetL: SL,
       custom: stock,
@@ -555,6 +558,7 @@ export const padLayout = (
     up,
     cols: best.cols,
     rows: best.rows,
+    turned: best === b,
     sheetW: sheet.sheetW,
     sheetL: sheet.sheetL,
     custom,

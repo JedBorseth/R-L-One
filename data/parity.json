@@ -884,7 +884,8 @@
         "apps/e2e/tests/queues.spec.ts",
         "apps/e2e/tests/global-search.spec.ts",
         "apps/e2e/tests/command-actions.spec.ts",
-        "apps/e2e/tests/morning-numbers.spec.ts"
+        "apps/e2e/tests/morning-numbers.spec.ts",
+        "apps/e2e/tests/menu-usage.spec.ts"
       ]
     },
     "PCKe005": {

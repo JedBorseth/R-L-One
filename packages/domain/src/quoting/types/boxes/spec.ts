@@ -244,6 +244,27 @@ export const boxesToSpec = (
         ? "Die cut"
         : boxType(inp.boxType).style;
   const printed = st.dieCut ? dcPrinted : !!inp.machines.jumboprint;
+
+  // The sheet the job's blanks are ordered on (rl-erp `toJob` materials) and how they sit on
+  // it: pads and die cut use the sheet layout's columns × rows (rl-erp "28 up (4 × 7)"). The
+  // spec is the regular job, so a small run's actual sheet stays in the notes.
+  const ol = g.orderLine;
+  const lay = g.layout;
+  const laidOut = st.padSheet && lay !== null && lay.up > 0 && lay.up === ol.up;
+  const orderedSheet =
+    ol.sheetW > 0 && ol.sheetL > 0
+      ? {
+          widthIn: ol.sheetW,
+          lengthIn: ol.sheetL,
+          custom: !(laidOut && inp.padSheet.mode === "stock"),
+        }
+      : undefined;
+  // A slotted box or sleeve is joined on its glue tab; pads, trays, wraps and die cuts have none.
+  const bt = boxType(inp.boxType);
+  const tabbed =
+    g.blank.kind === "slotted" ||
+    (g.blank.kind === "formula" && bt.f(1, 1, 1, 1).l !== bt.f(1, 1, 1, 0).l);
+  const glueFlapIn = tabbed ? Math.max(0, num(inp.glueTab)) : 0;
   return {
     style: styleName,
     description: [d.title, ...d.lines.slice(1)].join(", "),
@@ -253,6 +274,11 @@ export const boxesToSpec = (
     blankWidthIn: g.blank.w,
     blankLengthIn: g.blank.l,
     numberUp: g.orderLine.up,
+    ...(laidOut && lay
+      ? { layout: { across: lay.cols, along: lay.rows, turned: lay.turned } }
+      : {}),
+    ...(orderedSheet ? { orderedSheet } : {}),
+    ...(glueFlapIn > 0 ? { glueFlapIn } : {}),
     dieCut: st.dieCut,
     printed,
     colours: printed ? Math.max(1, colours) : 0,

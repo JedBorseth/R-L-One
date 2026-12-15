@@ -668,6 +668,10 @@ const toSpec = (I: LaminationInputs, column: CalcColumn, ctx: QuotingContext): S
     blankWidthIn: outer.geometry.blank.w,
     blankLengthIn: outer.geometry.blank.l,
     numberUp: outer.geometry.orderLine.up,
+    // The spec's blank, sheet and glue flap are the outer's.
+    ...(outerDraft?.layout ? { layout: outerDraft.layout } : {}),
+    ...(outerDraft?.orderedSheet ? { orderedSheet: outerDraft.orderedSheet } : {}),
+    ...(outerDraft?.glueFlapIn ? { glueFlapIn: outerDraft.glueFlapIn } : {}),
     dieCut: false,
     printed,
     colours: printed ? Math.max(1, Math.round(num(I.outer.print.colours)) || 1) : 0,

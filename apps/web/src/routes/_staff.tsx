@@ -3,6 +3,7 @@ import { useState } from "react";
 import { NoAccess, NoAccessYet, PreviewBanner } from "@/components/app/access-gate";
 import { AppHeader, CommandMenu } from "@/components/app/app-header";
 import { AppSidebar } from "@/components/app/app-sidebar";
+import { useCountScreens } from "@/components/app/menu-usage";
 import { navItemFor } from "@/components/app/nav";
 import { SidebarInset, SidebarProvider } from "@/components/ui/sidebar";
 import { Toaster } from "@/components/ui/sonner";
@@ -65,6 +66,7 @@ function StaffShell() {
   const signOut = useSignOut();
   const [searchOpen, setSearchOpen] = useState(false);
   const pathname = useRouterState({ select: (s) => s.location.pathname });
+  useCountScreens(user.id);
   const required = navItemFor(pathname)?.requires;
   // Driver mode is for drivers, and for despatch staff covering for one.
   const allowed =

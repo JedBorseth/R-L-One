@@ -606,6 +606,36 @@ layer(testLayer(ProductionHandlers))("production RPCs", (it) => {
     }),
   );
 
+  it.effect("prints the sheet ordered for the job before the stock sheet", () =>
+    Effect.gen(function* () {
+      const { client, job } = yield* stockJob;
+      const sql = yield* SqlClient.SqlClient;
+      const board = yield* fixtures.boardPart(zz("ECT"), 244, 1004);
+      const setSpec = (sheet: readonly [number, number]) => sql`
+        UPDATE spec_versions v SET stock_board_part_id = ${board.partId},
+               blank_width_16ths = 176, blank_length_16ths = 176,
+               number_out_deckle = 4, number_out_chop = 7,
+               sheet_deckle_16ths = ${sheet[0]}, sheet_chop_16ths = ${sheet[1]}
+        FROM parts p WHERE p.id = ${job.partId} AND v.id = p.spec_version_id
+      `;
+      // 11" pads 4 × 7 on a 48" × 80" sheet: 1,000 ÷ 28 = 36 sheets.
+      yield* setSpec([768, 1280]);
+      expect((yield* client.getJobSheet({ woNo: job.woNo })).board).toMatchObject({
+        sheetDeckle16ths: 768,
+        sheetChop16ths: 1280,
+        numberUp: 28,
+        sheetsRequired: 36,
+      });
+      // No ordered sheet: the stock sheet.
+      yield* setSpec([0, 0]);
+      expect((yield* client.getJobSheet({ woNo: job.woNo })).board).toMatchObject({
+        sheetDeckle16ths: 244,
+        sheetChop16ths: 1004,
+        sheetsRequired: 36,
+      });
+    }),
+  );
+
   it.effect("prints a laminated job's inner sleeve, cut to the outer's scores", () =>
     Effect.gen(function* () {
       const client = yield* RpcTest.makeClient(ProductionRpcs);
