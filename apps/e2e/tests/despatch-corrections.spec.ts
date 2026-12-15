@@ -1,6 +1,7 @@
 import { type APIRequestContext, expect, test } from "@playwright/test";
 import { STAFF_STATE } from "./auth.ts";
 import { newJob, rpc, stubPrint } from "./print-helpers.ts";
+import { newTaxCode } from "./quotes-helpers.ts";
 
 test.use({ storageState: STAFF_STATE });
 test.describe.configure({ timeout: 120_000 });
@@ -26,6 +27,9 @@ const despatchable = (request: APIRequestContext, customerCode: string) =>
 /** A job's stock booked and part of it shipped; returns the despatch and the order line. */
 async function shipped(request: APIRequestContext, quantity: number) {
   const job = await newJob(request);
+  // Zero-rated: an invoice is not issued without a tax code, and these totals carry no tax.
+  const tax = await newTaxCode(request, 0);
+  await rpc(request, "updateCustomer", { code: job.code, taxCode: tax.code });
   await rpc(request, "bookToStock", { woNo: job.woNo, quantity: 1000 });
   const [line] = await despatchable(request, job.code);
   if (!line) throw new Error("the job's order line is not ready to ship");
