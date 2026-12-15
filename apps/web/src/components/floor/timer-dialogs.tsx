@@ -45,6 +45,7 @@ const useQuantities = (timer: ProductionTimer) => {
     setWasteReason,
     goodQty,
     scrapQty,
+    typed: good !== "" || scrap !== "",
     quantities: {
       goodQty,
       scrapQty,
@@ -186,6 +187,7 @@ export function StopRunDialog({
       title="What did the run make?"
       description={`${soFar(timer)}. The clock stopped when you pressed Stop.`}
       onClose={onClose}
+      dirty={q.typed}
       className="sm:max-w-4xl"
     >
       <form
@@ -289,6 +291,7 @@ export function AddCountDialog({
       title="Add a count"
       description={`${soFar(timer)}. The run keeps going.`}
       onClose={onClose}
+      dirty={q.typed}
       className="sm:max-w-4xl"
     >
       <form
@@ -415,6 +418,7 @@ function DowntimeFromRun({
         title="What has the run made so far?"
         description={`${soFar(timer)}. The clock stopped when you pressed Downtime.`}
         onClose={onClose}
+        dirty={q.typed}
         className="sm:max-w-4xl"
       >
         <form
@@ -438,6 +442,7 @@ function DowntimeFromRun({
       title="Why is the machine down?"
       description="Press the reason to start the downtime clock."
       onClose={onClose}
+      dirty={q.typed}
     >
       {error && <Alert>{error}</Alert>}
       <Reasons busy={busy} onPick={(reason) => onStart(reason, q.quantities)} />

@@ -81,12 +81,15 @@ export function FloorDialog({
   title,
   description,
   onClose,
+  dirty = false,
   className,
   children,
 }: {
   readonly title: string;
   readonly description?: ReactNode;
   readonly onClose: () => void;
+  /** Something was typed: a stray touch outside asks before it closes. */
+  readonly dirty?: boolean;
   readonly className?: string | undefined;
   readonly children: ReactNode;
 }) {
@@ -94,6 +97,7 @@ export function FloorDialog({
     <Dialog open onOpenChange={(open) => !open && onClose()}>
       <DialogContent
         showCloseButton={false}
+        dirty={dirty}
         className={cn(
           "touch-manipulation content-start gap-5 rounded-2xl p-5 select-none sm:max-w-2xl sm:p-6",
           className,

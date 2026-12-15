@@ -213,6 +213,10 @@ test("books counts while the run keeps going, and looks ahead at another job", a
   const dialog = page.getByRole("dialog");
   await expect(dialog.getByRole("button", { name: "Book and keep running" })).toBeDisabled();
   await dialog.getByRole("textbox", { name: "Good" }).fill("250");
+  // A stray touch beside the dialog does not throw the count away.
+  await page.mouse.click(5, 5);
+  await page.getByRole("button", { name: "Keep editing" }).click();
+  await expect(dialog.getByRole("textbox", { name: "Good" })).toHaveValue("250");
   await dialog.getByRole("button", { name: "Book and keep running" }).click();
   await expect(dialog).toBeHidden();
   await expect(panel.getByRole("heading")).toHaveText("Run");
