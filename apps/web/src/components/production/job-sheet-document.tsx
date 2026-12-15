@@ -340,9 +340,9 @@ function DocketFooter({ sheet }: { readonly sheet: JobSheet }) {
 }
 
 /**
- * LAMINATED under the heading of both pages of a laminated box: the outer names the sleeve
- * glued to its back, the sleeve names the outer it goes on, and both say to line the scores
- * up so the laminated blank folds as a box.
+ * LAMINATED under the heading of both pages of a laminated box: the outer points to the sleeve
+ * on page 2, the sleeve names its board, and both say to line the scores up so the laminated
+ * blank folds as a box. No "glued to" line: the floor found it confusing.
  */
 function LaminatedBand({
   side,
@@ -361,12 +361,10 @@ function LaminatedBand({
   return side === "outer" ? (
     <Band label="Laminated" note={note}>
       <BandFact label="Inner">Sleeve · page 2</BandFact>
-      <BandFact label="Glued to">Back of the body</BandFact>
     </Band>
   ) : (
     <Band label="Laminated" note={note}>
       <BandFact label="This page">Inner sleeve</BandFact>
-      <BandFact label="Glued to">Back of the outer · page 1</BandFact>
       <BandFact label="Board">{board}</BandFact>
     </Band>
   );
