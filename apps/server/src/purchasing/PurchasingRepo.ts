@@ -25,8 +25,9 @@ import {
   type PurchaseOrderStatus,
   PurchaseOrderSummary,
   type PurchaseOrderType,
-  type PurchasePriceBasis,
+  PurchasePriceBasis,
   RECEIPT_TOLERANCE_PCT,
+  refusesBeyondOverReceiptTolerance,
   type UnknownReference,
   ValidationFailed,
 } from "@rl-one/domain";
@@ -203,7 +204,7 @@ const LineLockRow = Schema.Struct({
   partId: Schema.NullOr(Schema.Int),
   quantity: Schema.Number,
   receivedQty: Schema.Number,
-  priceBasis: Schema.String,
+  priceBasis: PurchasePriceBasis,
   worksOrderNo: Schema.NullOr(Schema.Int),
   status: Schema.String,
   unitCost: Schema.Number,
@@ -1125,7 +1126,11 @@ export class PurchasingRepo extends Context.Service<
             });
           }
           const total = line.receivedQty + request.quantity;
-          if (isBeyondOverReceiptTolerance(line.quantity, total)) {
+          // Whole rolls are never refused; beyond the tolerance they need the same confirmation.
+          if (
+            refusesBeyondOverReceiptTolerance(line.priceBasis) &&
+            isBeyondOverReceiptTolerance(line.quantity, total)
+          ) {
             const maxQuantity = maxReceivableQty(line.quantity);
             return yield* new OverReceiptRefused({
               poLineId: line.id,
@@ -1249,7 +1254,11 @@ export class PurchasingRepo extends Context.Service<
               grnLineId,
               reason: "over_received",
               quantity: received - Math.max(line.quantity, line.receivedQty),
-              note: `${qty(received)} received against ${line.quantity} ordered`,
+              note:
+                `${qty(received)} received against ${line.quantity} ordered` +
+                (isBeyondOverReceiptTolerance(line.quantity, received)
+                  ? `, more than the ${RECEIPT_TOLERANCE_PCT}% tolerance (whole rolls)`
+                  : ""),
             });
           }
           if (complete) {

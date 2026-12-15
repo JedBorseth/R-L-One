@@ -61,10 +61,20 @@ export type PurchaseDeliverTo = typeof PurchaseDeliverTo.Type;
  * How far, in percent of the ordered quantity, a delivery may differ from a PO line before
  * goods-in treats it as a problem (owner, go-live questionnaire U14 and U9, 2026-12-14).
  * Over: up to this much over the ordered quantity is received after a warning; more is
- * refused (`OverReceiptRefused`). Short: a line closed more than this short is flagged to ask
- * the supplier to send the rest.
+ * refused (`OverReceiptRefused`), except on roll lines (`refusesBeyondOverReceiptTolerance`).
+ * Short: a line closed more than this short is flagged to ask the supplier to send the rest.
  */
 export const RECEIPT_TOLERANCE_PCT = 10;
+
+/**
+ * Whether a line priced this way is refused beyond `RECEIPT_TOLERANCE_PCT` over. Chipboard
+ * rolls (`per_ton`) are bought by weight and arrive whole, so a full roll often lands well
+ * over the order: beyond the tolerance they take the same confirmation as any over-receipt
+ * and are flagged, never refused (docs/orderline-departures.md, "Whole rolls can be received
+ * over the PO tolerance").
+ */
+export const refusesBeyondOverReceiptTolerance = (priceBasis: PurchasePriceBasis) =>
+  priceBasis !== "per_ton";
 
 /** Below this, a difference in quantity is rounding (quantities are kept to 2 decimals). */
 const QUANTITY_EPSILON = 0.005;
@@ -127,7 +137,10 @@ export class PurchaseFollowUp extends Schema.Class<PurchaseFollowUp>("PurchaseFo
   clearNote: Schema.String,
 }) {}
 
-/** A receipt would take a line beyond `RECEIPT_TOLERANCE_PCT` over its ordered quantity. */
+/**
+ * A receipt would take a line beyond `RECEIPT_TOLERANCE_PCT` over its ordered quantity. Never
+ * raised for roll lines (`refusesBeyondOverReceiptTolerance`).
+ */
 export class OverReceiptRefused extends Schema.TaggedError<OverReceiptRefused>()(
   "OverReceiptRefused",
   {
@@ -311,7 +324,8 @@ export const GoodsReceiptLineInput = Schema.Struct({
   /**
    * Confirms a quantity above what is outstanding. Needed whenever the line would receive
    * more than ordered; up to `RECEIPT_TOLERANCE_PCT` over is allowed and flagged to ask the
-   * supplier for credit, more is refused.
+   * supplier for credit, more is refused. Roll lines are never refused: any amount over is
+   * allowed once confirmed, and flagged.
    */
   acceptOverReceipt: Schema.optionalKey(Schema.Boolean),
   /** How much of `quantity` arrived damaged; flags the line to ask for credit. */
