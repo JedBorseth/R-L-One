@@ -3,6 +3,8 @@ import { STAFF_STATE } from "./auth.ts";
 import { businessDaysFromToday } from "./dates.ts";
 
 test.use({ storageState: STAFF_STATE });
+// The job screen loads several RPCs; a cold dev server can take a while.
+test.describe.configure({ timeout: 120_000 });
 
 /**
  * The booking rules from the owner's go-live questionnaire (2026-12-14): issue board before
@@ -102,6 +104,8 @@ async function openJob(page: Page, woNo: number) {
   await expect(page.getByRole("heading", { name: `Job ${woNo}` })).toBeVisible({
     timeout: 30_000,
   });
+  // The skeleton has the heading too; a cold dev server can take a while to load the job.
+  await expect(page.getByText("Loading…", { exact: true })).toBeHidden({ timeout: 30_000 });
 }
 
 test("issues board before booking, books with an operator and reason, and closes out", async ({
