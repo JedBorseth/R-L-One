@@ -77,6 +77,7 @@ test("issues board against what the job needs, on a chosen date, and books palle
     partId: sheet.id,
     quantityDelta: 300,
     reasonText: "ZZ e2e board",
+    confirmSharedStock: true,
   });
   const { woNo } = await newJob(request, {
     stockBoardPartId: sheet.id,
