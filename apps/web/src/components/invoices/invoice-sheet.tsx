@@ -6,6 +6,7 @@ import {
   BookCheckIcon,
   CircleAlertIcon,
   CircleSlashIcon,
+  ExternalLinkIcon,
   FilePlus2Icon,
   LockIcon,
   PrinterIcon,
@@ -129,6 +130,12 @@ function InvoiceView({
             </div>
           </div>
           <div className="flex flex-wrap justify-end gap-2">
+            <Button size="sm" variant="outline" asChild>
+              <Link to="/invoices/$invoiceNo" params={{ invoiceNo: String(invoice.invoiceNo) }}>
+                <ExternalLinkIcon />
+                Open full page
+              </Link>
+            </Button>
             <Button size="sm" variant="outline" asChild>
               <Link
                 to="/invoices/$invoiceNo/print"

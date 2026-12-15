@@ -15,7 +15,8 @@ const decodeSettings = Schema.decodeUnknownEffect(Schema.Array(CompanySettings))
 
 const SELECT = `
   SELECT name, address_lines AS "addressLines", city, region, postcode, country, phone, email,
-         tax_registrations AS "taxRegistrations", updated_at AS "updatedAt"
+         tax_registrations AS "taxRegistrations",
+         payment_instructions AS "paymentInstructions", updated_at AS "updatedAt"
   FROM company_settings WHERE id`;
 
 /** RL Packaging's own details for printed documents: one row (migration 20261221000000). */
@@ -60,17 +61,23 @@ export class CompanyRepo extends Context.Service<
         const updatedBy = yield* actorId;
         yield* sql`
           INSERT INTO company_settings (id, name, address_lines, city, region, postcode, country,
-                                        phone, email, tax_registrations, updated_at, updated_by)
+                                        phone, email, tax_registrations, payment_instructions,
+                                        updated_at, updated_by)
           VALUES (true, ${name},
                   ${input.addressLines.map((l) => l.trim()).filter((l) => l !== "")},
                   ${input.city.trim()}, ${input.region.trim()}, ${input.postcode.trim()},
                   ${input.country.trim()}, ${input.phone.trim()}, ${input.email.trim()},
-                  ${JSON.stringify(registrations)}::jsonb, now(), ${updatedBy})
+                  ${JSON.stringify(registrations)}::jsonb,
+                  ${input.paymentInstructions?.trim() ?? ""}, now(), ${updatedBy})
           ON CONFLICT (id) DO UPDATE SET
             name = excluded.name, address_lines = excluded.address_lines, city = excluded.city,
             region = excluded.region, postcode = excluded.postcode, country = excluded.country,
             phone = excluded.phone, email = excluded.email,
-            tax_registrations = excluded.tax_registrations, updated_at = excluded.updated_at,
+            tax_registrations = excluded.tax_registrations,
+            payment_instructions = CASE WHEN ${input.paymentInstructions === undefined}
+                                        THEN company_settings.payment_instructions
+                                        ELSE excluded.payment_instructions END,
+            updated_at = excluded.updated_at,
             updated_by = excluded.updated_by
         `.pipe(Effect.orDie);
         return yield* get;

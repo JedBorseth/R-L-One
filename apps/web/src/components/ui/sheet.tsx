@@ -1,6 +1,7 @@
 import { XIcon } from "lucide-react";
 import { Dialog as SheetPrimitive } from "radix-ui";
 import type * as React from "react";
+import { DirtyDialogProvider, useDirtyGuard } from "@/components/confirm";
 import { cn } from "@/lib/utils";
 
 function Sheet({ ...props }: React.ComponentProps<typeof SheetPrimitive.Root>) {
@@ -40,11 +41,17 @@ function SheetContent({
   children,
   side = "right",
   showCloseButton = true,
+  dirty = false,
+  onEscapeKeyDown,
+  onInteractOutside,
   ...props
 }: React.ComponentProps<typeof SheetPrimitive.Content> & {
   side?: "top" | "right" | "bottom" | "left";
   showCloseButton?: boolean;
+  /** Unsaved changes: Escape, a click outside and × ask before closing (`useDirtyGuard`). */
+  dirty?: boolean;
 }) {
+  const guard = useDirtyGuard(dirty, { onEscapeKeyDown, onInteractOutside });
   return (
     <SheetPortal>
       <SheetOverlay />
@@ -63,10 +70,16 @@ function SheetContent({
           className,
         )}
         {...props}
+        {...guard.contentProps}
       >
-        {children}
+        <DirtyDialogProvider report={guard.report}>{children}</DirtyDialogProvider>
+        <SheetPrimitive.Close ref={guard.closeRef} hidden tabIndex={-1} aria-hidden />
+        {guard.discardDialog}
         {showCloseButton && (
-          <SheetPrimitive.Close className="absolute top-4 right-4 rounded-xs opacity-70 ring-offset-background transition-opacity hover:opacity-100 focus:ring-2 focus:ring-ring focus:ring-offset-2 focus:outline-hidden disabled:pointer-events-none data-[state=open]:bg-secondary">
+          <SheetPrimitive.Close
+            onClick={guard.onCloseClick}
+            className="absolute top-4 right-4 rounded-xs opacity-70 ring-offset-background transition-opacity hover:opacity-100 focus:ring-2 focus:ring-ring focus:ring-offset-2 focus:outline-hidden disabled:pointer-events-none data-[state=open]:bg-secondary"
+          >
             <XIcon className="size-4" />
             <span className="sr-only">Close</span>
           </SheetPrimitive.Close>

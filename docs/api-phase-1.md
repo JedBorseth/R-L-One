@@ -329,18 +329,19 @@ Old programs: `PCKt004`, `PCKt009`, `SOPe017`, `SOPe018`, `PCKm012`, `PCKe013`, 
 | RPC | What |
 | --- | --- |
 | `listDespatchableLines` | Open order lines with their job's stock, the part's free stock and the customer's credit status (delivery requirements); a line with a call-off schedule shows one row per instalment still to deliver, on its date, and one for the quantity no instalment calls off. |
-| `createDespatch` | Ship lines of one customer on one note; takes stock from pallets, closes lines, invoices goods and order charges with tax (the delivery address's tax code, else the account's), all in one transaction. On-stop customers are refused. A line with a call-off schedule records the instalment delivered (the one named, else its earliest outstanding). A line may ship over its order quantity by up to the over/under % (quoting settings), no more (`OverShipment`); `listDespatchableLines` gives each line's `maxQuantity`. |
-| `cancelDespatch` | Undo a despatch whose invoice is still pending: stock back, invoice void. |
+| `createDespatch` | Ship lines of one customer on one note; takes stock from pallets, closes lines, invoices goods and order charges with tax (the delivery address's tax code, else the account's), each invoice line with its order and customer PO, all in one transaction; make-only (`works_only`) lines get no invoice line, and a despatch with nothing to bill raises none. On-stop customers are refused. A line with a call-off schedule records the instalment delivered (the one named, else its earliest outstanding). A line may ship over its order quantity by up to the over/under % (quoting settings), no more (`OverShipment`); `listDespatchableLines` gives each line's `maxQuantity`. |
+| `cancelDespatch` | Undo a despatch whose invoice is still pending, with a reason: stock back on its pallets, each order line's despatched quantity worked out again from its other live despatches (reopened while anything is left to ship), one-off charges back on the order, invoice void. Refused once the invoice is issued (credit it instead). |
 | `listDespatches`, `getDespatch` | Despatch history and one note: what the bill of lading prints (sold-to and ship-to addresses, delivery instructions, lines with ordered and shipped quantities and pallets). `missingProof` lists confirmed notes still without a proof of delivery. |
 | `setDespatchBlind` | Print the note blind (no RL Packaging name, logo or address) or not; also settable on `createDespatch`. |
 | `uploadProofOfDelivery`, `getProofOfDelivery` | Store the signed proof of delivery (PDF or photo, up to 5 MB, replacing any earlier one) and fetch it to view or download. |
-| `listInvoices`, `getInvoice` | Invoices and credit notes by customer, type, status, date, sales order, part and number range (by date or by number); one with what it prints (addresses, terms, price units, tax by component, and the despatch's haulier, weights, volume, stillages and date). |
+| `listInvoices`, `getInvoice` | Invoices and credit notes by customer, type, status, date, sales order, part and number range (by date or by number); one with what it prints (addresses, terms and the due date they give, each line's order and PO, price units, tax by component, and the despatch's haulier, weights, volume, stillages and date). |
 | `manualInvoiceLineDefaults` | What a manual invoice line for a part starts from: description, price (spec break, else customer price), price unit and cost. |
 | `createManualInvoice` | An invoice with no despatch: free-text or part lines (price and cost defaulted from the part), optionally linked to one of the customer's orders, with haulier and note number. |
 | `createCreditNote` | Credit lines of an invoice (never more than was invoiced), at the invoiced price or at a price of their own (an overcharge), with its own reference and PO. |
 | `issueInvoices`, `markInvoicesPosted` | Move invoices along pending, issued (sent to the customer, however accounting sends it; optionally dated), posted (to accounting). |
-| `getCompanySettings`, `updateCompanySettings` | RL Packaging's name, address, contact details and tax registrations, printed on invoices (Setup > Company). |
+| `getCompanySettings`, `updateCompanySettings` | RL Packaging's name, address, contact details, tax registrations and payment instructions, printed on invoices and despatch notes (Setup > Company). |
 | `voidInvoice` | Void a pending manual invoice or credit note. |
+| `updatePendingInvoice` | Correct a pending invoice or manual invoice before it is issued: customer PO and notes, each line's price, tax code and PO; goods, tax and totals worked out again. |
 
 ### Quoting: `QuoteRpcs`
 
@@ -417,7 +418,7 @@ the counts stay.
 One box that finds any record, where OrderlineBOX has a lookup popup per screen. It reads
 `search_documents`, one row per record, which database triggers write in the same transaction
 as the record, whatever changed it (a screen, the importers, the seed). The view
-`search_<kind>_docs` in `20261228160000_search_documents.sql` says what each kind is found by:
+`search_<kind>_docs` in `20261228170000_search_documents.sql` says what each kind is found by:
 its numbers, names, references, customer POs and descriptions, never prices or notes.
 
 | RPC | What |

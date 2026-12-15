@@ -53,7 +53,7 @@ const escapeLike = (text: string) => text.replace(/[\\%_]/g, "\\$&");
 
 /**
  * Searches `search_documents`, which triggers keep in step with the records
- * (migrations/20261228160000_search_documents.sql).
+ * (migrations/20261228170000_search_documents.sql).
  */
 export class SearchRepo extends Context.Service<
   SearchRepo,

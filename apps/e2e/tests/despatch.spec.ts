@@ -43,6 +43,9 @@ test("shows lines ready to ship and the despatch history", async ({ page }) => {
   const sheet = page.getByRole("dialog", { name: `Despatch ${despatchNo}` });
   await expect(sheet).toBeVisible();
   await expect(sheet.getByRole("heading", { name: "Lines" })).toBeVisible();
+  // The full note (proof of delivery upload and all) is one click away.
+  await sheet.getByRole("link", { name: "Open full page" }).click();
+  await expect(page).toHaveURL(new RegExp(`/despatches/${despatchNo}$`));
 });
 
 test("asks before creating a despatch, since it also invoices", async ({ page }) => {

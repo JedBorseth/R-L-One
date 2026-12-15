@@ -7,6 +7,7 @@ import type {
   InvoiceSummary,
   ManualInvoiceLineDefaults,
   ManualInvoiceLineDefaultsPayload,
+  UpdatePendingInvoicePayload,
 } from "@rl-one/domain";
 import { InvalidState, NotFound, type UnknownReference, ValidationFailed } from "@rl-one/domain";
 import * as Context from "effect/Context";
@@ -53,6 +54,8 @@ const decodeAddressRows = Schema.decodeUnknownEffect(
 const CreditableLine = Schema.Struct({
   id: Schema.Int,
   lineNo: Schema.Int,
+  salesOrderNo: Schema.NullOr(Schema.Int),
+  customerPo: Schema.String,
   salesOrderLineId: Schema.NullOr(Schema.Int),
   partId: Schema.NullOr(Schema.Int),
   description: Schema.String,
@@ -72,6 +75,9 @@ const CreditableLine = Schema.Struct({
   creditedTax: Schema.Number,
 });
 const decodeCreditable = Schema.decodeUnknownEffect(Schema.Array(CreditableLine));
+const decodeEditableLines = Schema.decodeUnknownEffect(
+  Schema.Array(Schema.Struct({ id: Schema.Int, lineNo: Schema.Int, isCharge: Schema.Boolean })),
+);
 
 /** Money and quantities in integer hundredths, to compare and split without float drift. */
 const cents = (value: number) => Math.round(value * 100);
@@ -114,6 +120,12 @@ export class InvoiceService extends Context.Service<
       invoiceNo: number,
       reason: string,
     ) => Effect.Effect<InvoiceDetail, NotFound | InvalidState>;
+    readonly updatePending: (
+      input: UpdatePendingInvoicePayload,
+    ) => Effect.Effect<
+      InvoiceDetail,
+      NotFound | InvalidState | ValidationFailed | UnknownReference
+    >;
   }
 >()("rl-one/invoicing/InvoiceService") {
   static readonly layer = Layer.effect(
@@ -373,6 +385,7 @@ export class InvoiceService extends Context.Service<
 
               const creditable = yield* sql`
                 SELECT l.id, l.line_no AS "lineNo", l.sales_order_line_id AS "salesOrderLineId",
+                       l.sales_order_no AS "salesOrderNo", l.customer_po AS "customerPo",
                        l.part_id AS "partId", l.description, l.quantity::float8 AS quantity,
                        l.price::float8 AS price, l.price_unit_code AS "priceUnitCode",
                        l.goods_value::float8 AS "goodsValue", l.tax_code AS "taxCode",
@@ -435,6 +448,8 @@ export class InvoiceService extends Context.Service<
                   creditLines.push({
                     creditedLineId: line.id,
                     salesOrderLineId: line.salesOrderLineId,
+                    salesOrderNo: line.salesOrderNo,
+                    customerPo: line.customerPo,
                     partId: line.partId,
                     description: line.description,
                     quantity: request.quantity,
@@ -470,6 +485,8 @@ export class InvoiceService extends Context.Service<
                 creditLines.push({
                   creditedLineId: line.id,
                   salesOrderLineId: line.salesOrderLineId,
+                  salesOrderNo: line.salesOrderNo,
+                  customerPo: line.customerPo,
                   partId: line.partId,
                   description: line.description,
                   quantity: request.quantity,
@@ -601,7 +618,99 @@ export class InvoiceService extends Context.Service<
         Effect.catchTag("SqlError", Effect.die),
       );
 
+      /**
+       * Correct a pending invoice or manual invoice before it is issued: header PO and notes,
+       * each line's price, tax code and PO. Goods and tax are worked out again as when the
+       * line was raised (price unit, plussage and discount; a charge is its price), then the
+       * totals. A credit note is voided and raised again instead: its values are capped by
+       * what is left to credit.
+       */
+      const updatePending = Effect.fn("InvoiceService.updatePending")(
+        function* (input: UpdatePendingInvoicePayload) {
+          const changes = input.lines ?? [];
+          for (const [index, change] of changes.entries()) {
+            yield* references.check(`lines[${index}].taxCode`, "tax_code", change.taxCode);
+          }
+          yield* sql.withTransaction(
+            Effect.gen(function* () {
+              const invoice = yield* store.lock(input.invoiceNo);
+              if (invoice.type === "credit_note") {
+                return yield* new InvalidState({
+                  entity: "Invoice",
+                  key: String(invoice.invoiceNo),
+                  message: "A credit note cannot be changed: void it and raise another",
+                });
+              }
+              if (invoice.status !== "pending") {
+                return yield* new InvalidState({
+                  entity: "Invoice",
+                  key: String(invoice.invoiceNo),
+                  message: `Invoice ${invoice.invoiceNo} is ${statusLabel[invoice.status]}: correct it with a credit note`,
+                });
+              }
+              const lines = yield* sql`
+                SELECT id, line_no AS "lineNo", is_charge AS "isCharge"
+                FROM invoice_lines WHERE invoice_id = ${invoice.id}
+              `.pipe(Effect.flatMap(decodeEditableLines), Effect.orDie);
+              const byId = new Map(lines.map((line) => [line.id, line]));
+              const seen = new Set<number>();
+              for (const change of changes) {
+                const line = byId.get(change.invoiceLineId);
+                if (!line) {
+                  return yield* new ValidationFailed({
+                    message: `Invoice line ${change.invoiceLineId} is not on invoice ${invoice.invoiceNo}`,
+                  });
+                }
+                if (seen.has(line.id)) {
+                  return yield* new ValidationFailed({
+                    message: `Invoice line ${line.lineNo} is listed more than once`,
+                  });
+                }
+                seen.add(line.id);
+                const rate =
+                  change.taxCode === undefined ? null : yield* store.taxRate(change.taxCode);
+                yield* sql`
+                  UPDATE invoice_lines l
+                  SET price = v.price, tax_code = v.tax_code, tax_rate_pct = v.rate,
+                      customer_po = v.customer_po, goods_value = v.goods,
+                      tax_value = round(v.goods * v.rate / 100, 2)
+                  FROM (
+                    SELECT x.id, x.price, x.tax_code, x.rate, x.customer_po,
+                           CASE WHEN x.is_charge THEN round(x.quantity * x.price, 2)
+                                ELSE round(priced_value(x.quantity, x.price, x.price_unit_code)
+                                           * (1 + x.plussage_pct / 100)
+                                           * (1 - x.discount_pct / 100), 2)
+                           END AS goods
+                    FROM (
+                      SELECT id, quantity, price_unit_code, is_charge, plussage_pct,
+                             discount_pct,
+                             coalesce(${change.price ?? null}::numeric, price) AS price,
+                             coalesce(${change.taxCode ?? null}::text, tax_code) AS tax_code,
+                             coalesce(${rate}::numeric, tax_rate_pct) AS rate,
+                             coalesce(${change.customerPo?.trim() ?? null}::text, customer_po)
+                               AS customer_po
+                      FROM invoice_lines WHERE id = ${line.id}
+                    ) x
+                  ) v
+                  WHERE l.id = v.id
+                `.pipe(Effect.orDie);
+              }
+              yield* sql`
+                UPDATE invoices
+                SET customer_po = coalesce(${input.customerPo?.trim() ?? null}::text, customer_po),
+                    narrative = coalesce(${input.narrative?.trim() ?? null}::text, narrative)
+                WHERE id = ${invoice.id}
+              `.pipe(Effect.orDie);
+              yield* store.refreshTotals(invoice.id);
+            }),
+          );
+          return yield* store.get(input.invoiceNo).pipe(Effect.orDie);
+        },
+        Effect.catchTag("SqlError", Effect.die),
+      );
+
       return InvoiceService.of({
+        updatePending,
         lineDefaults,
         createManualInvoice,
         createCreditNote,
