@@ -879,24 +879,23 @@
       "plan": "phase-1",
       "rpcs": [
         "listDespatches",
-        "getDespatch"
+        "getDespatch",
+        "listDespatchHistory"
       ],
       "screens": [
         "apps/web/src/routes/_staff/despatches/index.tsx",
         "apps/web/src/routes/_staff/despatches/$despatchNo.tsx",
-        "apps/web/src/routes/_staff/despatch/index.tsx"
+        "apps/web/src/routes/_staff/despatch/index.tsx",
+        "apps/web/src/routes/_staff/despatch/history.tsx"
       ],
-      "gaps": [
-        "Despatch history can only be listed per note: no line-level list across despatches gives order, customer PO, product, customer reference, due date and despatched quantity per row.",
-        "No on-time, early or late (OTIF) result is computed from despatch date against due date, and there is no late-only filter.",
-        "History cannot be filtered by box style or to bought-in lines only.",
-        "Despatches carry no net or gross weight, so the history cannot be shown by weight instead of value (`valueorweight`)."
-      ],
+      "gaps": [],
       "e2e": [
         "apps/e2e/tests/despatch.spec.ts",
         "apps/e2e/tests/despatch-delivery.spec.ts",
-        "apps/e2e/tests/quote-to-invoice.spec.ts"
-      ]
+        "apps/e2e/tests/quote-to-invoice.spec.ts",
+        "apps/e2e/tests/despatch-parity.spec.ts"
+      ],
+      "notes": "Despatch history (/despatch/history) lists despatched lines with order, customer PO, item, customer reference, due date and quantity, early, on time or late against the due date (a call-off's own date), with late-only, box style, bought-in, BOL and order filters, by date, BOL or order. Weight is each line's share of the despatch's net weight (gross when no net was recorded) by quantity; staff without prices.view see weight only."
     },
     "SOPe016": {
       "area": "reports",
@@ -908,24 +907,25 @@
       "plan": "phase-1",
       "rpcs": [
         "listDespatchableLines",
-        "updateOrderLine"
+        "updateOrderLine",
+        "rescheduleDeliveries",
+        "listOrderNotes",
+        "addOrderNote"
       ],
       "screens": [
-        "apps/web/src/routes/_staff/despatch/index.tsx"
+        "apps/web/src/routes/_staff/despatch/index.tsx",
+        "apps/web/src/routes/_staff/despatch/requirements.tsx"
       ],
       "gaps": [
-        "Delivery requirements can only be bounded by `dueTo`; `listDespatchableLines` has no due-from date, but the screen filters a from-to range (`fromdue`).",
-        "Rows lack the delivery post code, customer reference and pallets required that the screen shows.",
-        "There is no order value option (`orderval`): `DespatchableLine` has no price or line value.",
-        "Several selected lines cannot be rescheduled to a new due date in one action (`Update` with `RescheduleDate`); `updateOrderLine` changes one line at a time.",
-        "No order note can be added from the list, and there is no note flag column (`Note` action).",
         "The 'Despatch Note Not Printed' and 'Despatch Not Confirmed' report types need draft despatch notes (left for later)."
       ],
       "e2e": [
         "apps/e2e/tests/despatch.spec.ts",
         "apps/e2e/tests/call-offs.spec.ts",
-        "apps/e2e/tests/quote-to-invoice.spec.ts"
-      ]
+        "apps/e2e/tests/quote-to-invoice.spec.ts",
+        "apps/e2e/tests/despatch-parity.spec.ts"
+      ],
+      "notes": "Delivery requirements (/despatch/requirements) lists open order lines (one row per call-off instalment) due between two dates, stock or not, with post code, customer reference, pallets required (at the item's quantity per pallet) and, on request, the order value. Selected rows move to a new due date in one action: an order line as when amended (its job follows when it can, recorded on the line), a call-off instalment alone. A note can be added to the order from its row; the Note column shows how many it has."
     },
     "SOPe011": {
       "area": "reports",
@@ -1478,7 +1478,8 @@
         "setDespatchBlind",
         "setDespatchDelivery",
         "uploadProofOfDelivery",
-        "getProofOfDelivery"
+        "getProofOfDelivery",
+        "listDeliveryAddresses"
       ],
       "screens": [
         "apps/web/src/routes/_staff/despatch/index.tsx",
@@ -1487,10 +1488,7 @@
         "apps/web/src/routes/_staff/despatches/$despatchNo_.print.tsx"
       ],
       "gaps": [
-        "A despatch dated other than today needs no confirmation (`datechangedok`, 'Changing Date May Affect Invoicing Reports'); any past or future `despatchDate` is taken silently.",
-        "The pallet count (`labelqty`) and the pallet groups (pallets x qty, `PCKt001eca`) are not recorded on the despatch; gross and net weight and volume are.",
-        "Cash accounts (`callinvoice=Y`) get no immediate invoice issue on despatch: the customer's Cash account flag is stored and shown only (what it changes is go-live question A14).",
-        "The option to move the order to the despatch's delivery address is not supported, and the narrative is not pre-filled from the customer."
+        "Cash accounts (`callinvoice=Y`) get no immediate invoice issue on despatch: the customer's Cash account flag is stored and shown only (what it changes is go-live question A14)."
       ],
       "e2e": [
         "apps/e2e/tests/despatch.spec.ts",
@@ -1501,9 +1499,10 @@
         "apps/e2e/tests/despatch-corrections.spec.ts",
         "apps/e2e/tests/queues.spec.ts",
         "apps/e2e/tests/quote-to-invoice.spec.ts",
-        "apps/e2e/tests/delivery-terms.spec.ts"
+        "apps/e2e/tests/delivery-terms.spec.ts",
+        "apps/e2e/tests/despatch-parity.spec.ts"
       ],
-      "notes": "A line may ship over its order quantity up to the over/under % (quoting settings, 10%); more is refused with OverShipment, with no confirmation step (go-live questionnaire D4, 2026-12-14; docs/orderline-departures.md). A signed proof of delivery (PDF or photo, up to 5 MB) is stored against each despatch note, which OrderlineBOX does not do (go-live questionnaire D6, 2026-12-14). A despatch carries the customer's delivery terms (method, window, freight terms, call-ahead), which the despatch dialog and \"Change delivery\" on the note can change; the note prints them (docs/transport.md). A delivery signed in driver mode shows on the note (who received it, any exception) and its receipt becomes the proof of delivery unless one was uploaded by hand."
+      "notes": "A line may ship over its order quantity up to the over/under % (quoting settings, 10%); more is refused with OverShipment, with no confirmation step (go-live questionnaire D4, 2026-12-14; docs/orderline-departures.md). A signed proof of delivery (PDF or photo, up to 5 MB) is stored against each despatch note, which OrderlineBOX does not do (go-live questionnaire D6, 2026-12-14). A despatch carries the customer's delivery terms (method, window, freight terms, call-ahead), which the despatch dialog and \"Change delivery\" on the note can change; the note prints them (docs/transport.md). A delivery signed in driver mode shows on the note (who received it, any exception) and its receipt becomes the proof of delivery unless one was uploaded by hand. A despatch dated other than today must be confirmed in the despatch dialog (\"Use <date> anyway\"), since the invoice takes the same date. The pallet count and the pallet sizes (pallets x quantity, which must hold everything despatched) are saved on the despatch and print on the BOL. The dialog can ship to another of the customer's delivery addresses and move the orders there (`moveOrdersToAddress`). The narrative starts empty: the customer's standing delivery instructions print on every BOL and show in the dialog instead (docs/orderline-departures.md, \"Despatch narrative\")."
     },
     "PCKt009": {
       "area": "despatch",
@@ -1524,9 +1523,6 @@
         "apps/web/src/routes/_staff/despatches/$despatchNo_.print.tsx"
       ],
       "gaps": [
-        "`listDespatchableLines` cannot be filtered by delivery address on the server; the despatch screen filters and groups the rows by it.",
-        "The number of pallets per row (`nopallets`) is not recorded on despatch lines.",
-        "A manually keyed despatch note number (`mandespnote`) cannot be entered, though the functional spec's rebuild note asks for it.",
         "Despatching all of a trip's drops for one customer (`trip`, ValidateTrip) is not supported (left for later)."
       ],
       "e2e": [
@@ -1534,9 +1530,10 @@
         "apps/e2e/tests/despatch-note.spec.ts",
         "apps/e2e/tests/despatch-delivery.spec.ts",
         "apps/e2e/tests/despatch-corrections.spec.ts",
-        "apps/e2e/tests/quote-to-invoice.spec.ts"
+        "apps/e2e/tests/quote-to-invoice.spec.ts",
+        "apps/e2e/tests/despatch-parity.spec.ts"
       ],
-      "notes": "'No Company Details?' (`nocompanyadd`) is the blind despatch note: ticked when creating the despatch or on its print page, and saved on the despatch (go-live questionnaire D7, 2026-12-14; docs/orderline-departures.md). It needs a delivery address with a name, since a blind note never shows the customer's name or account address. One despatch goes to one delivery address: the screen only lets staff pick lines for one address at a time, and `createDespatch` refuses lines whose orders deliver to different addresses and defaults to theirs."
+      "notes": "'No Company Details?' (`nocompanyadd`) is the blind despatch note: ticked when creating the despatch or on its print page, and saved on the despatch (go-live questionnaire D7, 2026-12-14; docs/orderline-departures.md). It needs a delivery address with a name, since a blind note never shows the customer's name or account address. One despatch goes to one delivery address: the screen only lets staff pick lines for one address at a time, and `createDespatch` refuses lines whose orders deliver to different addresses and defaults to theirs. `listDespatchableLines` filters by delivery address (`deliveryAddressId`, null for the account's own). Each despatch line records its pallets (`palletCount`), printed on the BOL. A BOL number can be keyed by hand (`despatchNo`) when it is unused and below the next number the BOL series gives."
     },
     "PCKt027": {
       "area": "despatch",

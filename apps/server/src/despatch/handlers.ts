@@ -2,6 +2,7 @@ import {
   CurrentUser,
   type DespatchableLine,
   type DespatchDetail,
+  type DespatchHistoryLine,
   DespatchRpcs,
   type DespatchSummary,
   Forbidden,
@@ -10,7 +11,13 @@ import {
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import { InvoiceStore } from "../invoicing/InvoiceStore.ts";
+import { JobFactory } from "../production/JobFactory.ts";
+import { KitJobs } from "../production/KitJobs.ts";
+import { OrderLineAmendments } from "../sales/OrderLineAmendments.ts";
+import { OrderPricing } from "../sales/OrderPricing.ts";
 import { nameOnly, seesContacts, withoutContacts } from "../shared/Contacts.ts";
+import { DeliveryRequirements } from "./DeliveryRequirements.ts";
+import { DespatchHistory } from "./DespatchHistory.ts";
 import { DespatchService } from "./DespatchService.ts";
 import { ProofOfDeliveryStore } from "./ProofOfDeliveryStore.ts";
 
@@ -55,16 +62,36 @@ const withoutContactDetails = (user: StaffUser, d: DespatchDetail): DespatchDeta
         },
       };
 
-/** Without `contacts.view`, a line names its delivery address but not the city or credit. */
+/**
+ * Without `contacts.view`, a line names its delivery address but not the city, post code or
+ * credit; without `prices.view`, no value.
+ */
 const visibleLines = <E, R>(effect: Effect.Effect<ReadonlyArray<DespatchableLine>, E, R>) =>
   Effect.gen(function* () {
     const lines = yield* effect;
-    if (seesContacts(yield* CurrentUser)) return lines;
+    const user = yield* CurrentUser;
+    const contacts = seesContacts(user);
+    const prices = user.can("prices.view");
+    if (contacts && prices) return lines;
     return lines.map((l) => ({
       ...l,
-      creditStatus: null,
-      deliveryAddressCity: l.deliveryAddressCity === null ? null : "",
+      ...(prices ? {} : { outstandingValue: null }),
+      ...(contacts
+        ? {}
+        : {
+            creditStatus: null,
+            deliveryAddressCity: l.deliveryAddressCity === null ? null : "",
+            postcode: "",
+          }),
     }));
+  });
+
+/** Without `prices.view`, the history gives no values. */
+const visibleHistory = <E, R>(effect: Effect.Effect<ReadonlyArray<DespatchHistoryLine>, E, R>) =>
+  Effect.gen(function* () {
+    const lines = yield* effect;
+    if ((yield* CurrentUser).can("prices.view")) return lines;
+    return lines.map((l) => ({ ...l, value: null }));
   });
 
 /** Without `prices.view` no invoice total; without `contacts.view` no number in the call-ahead note. */
@@ -86,6 +113,8 @@ export const DespatchHandlers = DespatchRpcs.toLayer(
   Effect.gen(function* () {
     const despatches = yield* DespatchService;
     const proofs = yield* ProofOfDeliveryStore;
+    const history = yield* DespatchHistory;
+    const requirements = yield* DeliveryRequirements;
     return {
       listDespatchableLines: (input) => visibleLines(despatches.listDespatchable(input)),
       createDespatch: (input) => visible(despatches.create(input)),
@@ -106,6 +135,11 @@ export const DespatchHandlers = DespatchRpcs.toLayer(
           }
           return yield* proofs.get(despatchNo);
         }),
+      listDespatchHistory: (input) => visibleHistory(history.list(input)),
+      rescheduleDeliveries: (input) =>
+        requirements.reschedule(input).pipe(Effect.map((moved) => ({ moved }))),
+      listOrderNotes: ({ orderNo }) => requirements.listNotes(orderNo),
+      addOrderNote: ({ orderNo, note }) => requirements.addNote(orderNo, note),
     };
   }),
 ).pipe(
@@ -113,6 +147,13 @@ export const DespatchHandlers = DespatchRpcs.toLayer(
     Layer.mergeAll(
       DespatchService.layer.pipe(Layer.provide(InvoiceStore.layer)),
       ProofOfDeliveryStore.layer,
+      DespatchHistory.layer,
+      DeliveryRequirements.layer.pipe(
+        Layer.provide(OrderLineAmendments.layer),
+        Layer.provide(OrderPricing.layer),
+        Layer.provide(KitJobs.layer),
+        Layer.provide(JobFactory.layer),
+      ),
     ),
   ),
 );

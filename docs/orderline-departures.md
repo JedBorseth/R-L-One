@@ -580,6 +580,33 @@ customer's own name is left off too, since the end customer receiving the goods 
 who the customer buys from; the customer's PO identifies the order to them. Migration
 `20261220920000_despatch_blind_and_proofs.sql`; `despatch-note-document.tsx`.
 
+## Despatch narrative starts empty
+
+**OrderlineBOX** pre-fills a new despatch's narrative from the customer, so the customer's
+standing text prints on the despatch note.
+
+**RL One** prints the customer's standing delivery instructions on every BOL anyway (under
+"Delivery"), and the despatch dialog shows them above the notes box. The narrative ("Notes")
+starts empty and holds only what is particular to this despatch, so the instructions never
+print twice.
+
+Why: RL One already carries the customer's delivery instructions onto every BOL, which is
+what the pre-fill was for. If the owner wants a separate customer narrative that staff edit
+per despatch, it needs a field of its own on the customer. `create-despatch-dialog.tsx`.
+
+## Despatch history weight is the despatch's, shared by quantity
+
+**OrderlineBOX** shows despatch history by value or by weight (`valueorweight`).
+
+**RL One** records weight on the despatch, not per item, so the history's weight for a line is
+its share of the despatch's net weight (gross when no net was keyed) by quantity; a despatch
+with no weight shows none. A line's on-time result is early, on time or late against its due
+date (a call-off instalment's own date), and the history's on-time share counts early and on
+time together, as the morning numbers do.
+
+Why: specs carry no weight per box, and staff key the consignment's weight when they despatch.
+`DespatchHistory.list`.
+
 ## Proof of delivery is kept with the despatch
 
 **OrderlineBOX** keeps no proof of delivery: the signed bill of lading stays on paper.

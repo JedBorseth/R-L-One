@@ -1,0 +1,205 @@
+import { expect, type Page, test } from "@playwright/test";
+import { STAFF_STATE } from "./auth.ts";
+import { businessDaysFromToday } from "./dates.ts";
+import { newJob, rpc } from "./print-helpers.ts";
+
+test.use({ storageState: STAFF_STATE });
+test.describe.configure({ timeout: 120_000 });
+
+/**
+ * Despatch as OrderlineBOX does it: pallets and a back-dated despatch on the BOL (PCKt004,
+ * PCKt009), the delivery requirements' reschedule and notes (SOPe017) and the despatch
+ * history line by line (SOPe018). Every record is a made-up ZZ one.
+ */
+
+type Ready = {
+  salesOrderLineId: number;
+  orderNo: number;
+  lineNo: number;
+  palletsRequired: number | null;
+};
+
+/**
+ * A made-up customer's order line for 1,000 at $1.50 (250 a pallet), due in 10 days, with
+ * `stock` booked to stock.
+ */
+async function readyLine(page: Page, stock: number) {
+  const job = await newJob(page.request);
+  if (stock > 0) await rpc(page.request, "bookToStock", { woNo: job.woNo, quantity: stock });
+  const [line] = await rpc<ReadonlyArray<Ready>>(page.request, "listDespatchableLines", {
+    customerCode: job.code,
+    includeWithoutStock: true,
+  });
+  if (!line) throw new Error("the job's order line is not ready to ship");
+  return { ...job, line };
+}
+
+async function openDialog(page: Page, code: string, ref: string) {
+  await page.goto("/despatch");
+  // The first load in a cold dev server compiles the page, so allow it some time.
+  await page.getByPlaceholder("Search lines…").fill(code);
+  await page.getByRole("checkbox", { name: `Select line ${ref}` }).check({ timeout: 30_000 });
+  await page.getByRole("button", { name: "Create despatch…" }).click();
+  return page.getByRole("dialog", { name: "Create BOL" });
+}
+
+test("records pallets, a pallet breakdown, a keyed BOL number and a confirmed back date", async ({
+  page,
+}) => {
+  const { code, line } = await readyLine(page, 1000);
+  const ref = `${line.orderNo}/${line.lineNo}`;
+  const dialog = await openDialog(page, code, ref);
+  const despatchNo = 100000 + Math.floor(Math.random() * 390000);
+  const yesterday = businessDaysFromToday(-1);
+
+  await dialog.getByRole("spinbutton", { name: `Quantity to ship for line ${ref}` }).fill("620");
+  await dialog.getByRole("spinbutton", { name: `Pallets for line ${ref}` }).fill("3");
+  await dialog.getByLabel("BOL number").fill(String(despatchNo));
+  await dialog.getByLabel("Pallets", { exact: true }).fill("3");
+  await dialog.getByRole("button", { name: "Pallet breakdown" }).click();
+  await dialog.getByLabel("Pallets in group 1").fill("2");
+  await dialog.getByLabel("Quantity per pallet in group 1").fill("250");
+  await dialog.getByRole("button", { name: "Pallet breakdown" }).click();
+  await dialog.getByLabel("Pallets in group 2").fill("1");
+  await dialog.getByLabel("Quantity per pallet in group 2").fill("120");
+
+  // A date other than today has to be confirmed first.
+  await dialog.getByLabel("Despatch date").fill(yesterday);
+  await expect(dialog.getByText("The despatch date is not today.")).toBeVisible();
+  const submit = dialog.getByRole("button", { name: "Despatch and invoice" });
+  await expect(submit).toBeDisabled();
+  // The dialog says why, beside the button.
+  await expect(dialog.getByTestId("despatch-blocked-reason")).toContainText("Use this date anyway");
+  await dialog.getByRole("checkbox", { name: `Use ${yesterday} anyway` }).check();
+  await expect(submit).toBeEnabled();
+  await submit.click();
+  await expect(dialog).toBeHidden();
+
+  const despatch = await rpc<{
+    despatchNo: number;
+    despatchDate: string;
+    palletCount: number;
+    palletGroups: ReadonlyArray<{ pallets: number; quantity: number }>;
+    lines: ReadonlyArray<{ palletCount: number }>;
+  }>(page.request, "getDespatch", { despatchNo });
+  expect(despatch).toMatchObject({ despatchNo, despatchDate: yesterday, palletCount: 3 });
+  expect(despatch.palletGroups).toEqual([
+    { pallets: 2, quantity: 250 },
+    { pallets: 1, quantity: 120 },
+  ]);
+  expect(despatch.lines[0]?.palletCount).toBe(3);
+
+  // The BOL shows them.
+  const sheet = page.getByRole("dialog", { name: `BOL ${despatchNo}` });
+  await expect(sheet).toContainText("3 pallets");
+  await expect(sheet).toContainText("2 × 250, 1 × 120");
+});
+
+test("ships to another delivery address and moves the order there", async ({ page }) => {
+  const { code, orderNo, line } = await readyLine(page, 300);
+  const site = await rpc<{ id: number }>(page.request, "createDeliveryAddress", {
+    customerCode: code,
+    name: "ZZ New Site",
+    addressLines: ["5 ZZ Lane"],
+    city: "Othertown",
+  });
+  const dialog = await openDialog(page, code, `${line.orderNo}/${line.lineNo}`);
+  await dialog.getByRole("spinbutton", { name: /Quantity to ship/ }).fill("100");
+  await dialog.getByRole("combobox", { name: "Deliver to" }).click();
+  await page.getByRole("option", { name: /ZZ New Site/ }).click();
+  const submit = dialog.getByRole("button", { name: "Despatch and invoice" });
+  await submit.click();
+  await expect(dialog.getByRole("alert")).toContainText("Move the orders to this address");
+  await dialog.getByRole("checkbox", { name: /Move the order to this address/ }).check();
+  await submit.click();
+  await expect(dialog).toBeHidden();
+
+  const order = await rpc<{ deliveryAddressId: number | null }>(page.request, "getSalesOrder", {
+    orderNo,
+  });
+  expect(order.deliveryAddressId).toBe(site.id);
+});
+
+test("reschedules delivery requirements and notes an order from the list", async ({ page }) => {
+  const { code, orderNo, line } = await readyLine(page, 0);
+  expect(line.palletsRequired).toBe(4);
+  const later = businessDaysFromToday(20);
+
+  await page.goto(
+    `/despatch/requirements?customer=${code}&from=${businessDaysFromToday(5)}&to=${businessDaysFromToday(15)}&value=true`,
+  );
+  await expect(
+    page.getByRole("heading", { name: "Delivery requirements", level: 1 }),
+  ).toBeVisible();
+  const row = page.getByRole("row").filter({ hasText: `PO-${code}` });
+  await expect(row).toBeVisible({ timeout: 30_000 });
+  // 1,000 at 250 a pallet, worth $1,500.00.
+  await expect(row).toContainText("1,000");
+  await expect(row.getByRole("cell").nth(10)).toHaveText("4");
+  await expect(row).toContainText("$1,500.00");
+
+  // A due-from date after it leaves it out.
+  await page.goto(`/despatch/requirements?customer=${code}&from=${businessDaysFromToday(11)}`);
+  await expect(page.getByText("No open order lines are due in these dates.")).toBeVisible();
+
+  // Note the order, then see its flag.
+  await page.goto(`/despatch/requirements?customer=${code}`);
+  await page.getByRole("button", { name: `Notes on order ${orderNo}` }).click();
+  const notes = page.getByRole("dialog", { name: `Notes on order ${orderNo}` });
+  await expect(notes).toContainText("No notes yet.");
+  await notes.getByLabel("Add a note").fill("ZZ customer asks for a morning drop");
+  await notes.getByRole("button", { name: "Add note" }).click();
+  await expect(notes).toBeHidden();
+  await expect(page.getByRole("button", { name: `Notes on order ${orderNo}` })).toContainText("1");
+
+  // Reschedule the selected line.
+  await page.getByRole("checkbox", { name: `Select ${line.orderNo}/${line.lineNo}` }).check();
+  await page.getByLabel("New due date").fill(later);
+  await page.getByRole("button", { name: "Reschedule" }).click();
+  await expect(page.getByText("1 line rescheduled")).toBeVisible();
+  const [moved] = await rpc<ReadonlyArray<{ dueOn: string }>>(
+    page.request,
+    "listDespatchableLines",
+    { customerCode: code, includeWithoutStock: true },
+  );
+  expect(moved?.dueOn).toBe(later);
+});
+
+test("lists despatch history line by line, late ones flagged, by value or weight", async ({
+  page,
+}) => {
+  const { code, line } = await readyLine(page, 1000);
+  // Due in 10 days: one part shipped after the line's due date, one before it.
+  await rpc(page.request, "createDespatch", {
+    customerCode: code,
+    despatchDate: businessDaysFromToday(12),
+    netWeight: 400,
+    lines: [{ salesOrderLineId: line.salesOrderLineId, quantity: 400 }],
+  });
+  await rpc(page.request, "createDespatch", {
+    customerCode: code,
+    lines: [{ salesOrderLineId: line.salesOrderLineId, quantity: 100 }],
+  });
+
+  await page.goto(`/despatch/history?customer=${code}`);
+  await expect(page.getByRole("heading", { name: "Despatch history", level: 1 })).toBeVisible();
+  const rows = page.getByRole("row").filter({ hasText: `PO-${code}` });
+  await expect(rows).toHaveCount(2, { timeout: 30_000 });
+  await expect(page.getByTestId("timing-summary")).toContainText("1 early, 0 on time, 1 late");
+  const late = rows.filter({ hasText: "Late" });
+  await expect(late).toContainText("400");
+  await expect(late).toContainText("2 days");
+  await expect(late).toContainText("$600.00");
+
+  await page.getByRole("checkbox", { name: "Late only" }).check();
+  await expect(rows).toHaveCount(1);
+  await expect(page).toHaveURL(/late=true/);
+
+  await page.getByRole("combobox", { name: "Show" }).click();
+  await page.getByRole("option", { name: "Weight" }).click();
+  await expect(page.getByRole("columnheader", { name: "Weight (lb)" })).toBeVisible();
+  await expect(rows.first()).toContainText("400");
+
+  await page.getByRole("checkbox", { name: "Bought-in only" }).check();
+  await expect(page.getByText("No despatched lines match.")).toBeVisible();
+});
