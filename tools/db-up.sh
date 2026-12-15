@@ -25,15 +25,16 @@ if port_open; then
 fi
 
 if docker info >/dev/null 2>&1; then
-  docker compose up -d postgres
+  # -V: never hand an older Postgres container's data volume to this one.
+  docker compose up -d -V postgres
 elif command -v podman >/dev/null 2>&1; then
-  if podman container exists rl-one-postgres; then
-    podman start rl-one-postgres >/dev/null
+  if podman container exists rl-one-postgres18; then
+    podman start rl-one-postgres18 >/dev/null
   else
-    podman run -d --name rl-one-postgres -p 5432:5432 \
+    podman run -d --name rl-one-postgres18 -p 5432:5432 \
       -e POSTGRES_USER=rlone -e POSTGRES_PASSWORD=rlone -e POSTGRES_DB=rlone \
-      -v rl-one_pgdata:/var/lib/postgresql \
-      docker.io/library/postgres:17 >/dev/null
+      -v rl-one_pgdata18:/var/lib/postgresql \
+      docker.io/library/postgres:18 >/dev/null
   fi
 else
   echo "Neither Docker nor Podman is available; cannot start Postgres." >&2

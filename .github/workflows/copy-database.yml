@@ -1,0 +1,39 @@
+name: Copy database
+
+# Copy a stage's data from its Postgres 17 Neon project to the Postgres 18 one that replaced
+# it, by hand, once, right after the deploy that made the new project. It refuses to overwrite
+# a database in use. See docs/ci.md, "Changing the Postgres version".
+
+on:
+  workflow_dispatch:
+    inputs:
+      stage:
+        description: Stage to copy
+        type: choice
+        options: [staging, prod]
+        default: staging
+      dry_run:
+        description: Only find both databases and run the checks
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+jobs:
+  copy:
+    name: Copy ${{ inputs.stage }}${{ inputs.dry_run && ' (dry run)' || '' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    environment:
+      name: ${{ inputs.stage == 'prod' && 'production' || 'staging' }}
+    # Never at the same time as a deploy of the stage (which migrates this database).
+    concurrency:
+      group: deploy-${{ inputs.stage }}
+      cancel-in-progress: false
+    env:
+      NEON_API_KEY: ${{ secrets.NEON_API_KEY }}
+    steps:
+      - uses: actions/checkout@v7
+      - name: Copy
+        run: .github/scripts/copy-database.sh "${{ inputs.stage }}" ${{ inputs.dry_run && '--dry-run' || '' }}

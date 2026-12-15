@@ -21,6 +21,13 @@ const NEON_REGION = "aws-us-east-2";
  */
 export const DatabasePlacement = { region: "aws:us-east-2" } as const;
 
+/**
+ * The Postgres major version, everywhere: keep `docker-compose.yml`, `tools/db-up.sh` and
+ * the CI service containers on the same one. Neon cannot upgrade a project in place, so
+ * changing this makes a new, empty project; see docs/ci.md, "Changing the Postgres version".
+ */
+const PG_VERSION = 18;
+
 /** The Neon organization that owns the projects (not a secret). */
 const NEON_ORG_ID = "org-lucky-mountain-97660665";
 
@@ -78,15 +85,24 @@ export const Database = Effect.gen(function* () {
   }
 
   const { stage } = yield* Alchemy.Stack;
-  const project = stage.startsWith("pr-")
+  const preview = stage.startsWith("pr-");
+  // Retained, the branch as well as the project: when a change here replaces either, the
+  // old one and its data stay in Neon until someone deletes them by hand. The name matters
+  // too. Alchemy deletes a project before replacing it when both have the same name, so a
+  // new Postgres version needs a new name here (the Postgres 17 projects were `rl-one`
+  // and `rl-one-staging`).
+  const project = preview
     ? yield* Neon.Project.ref("Database", { stage: "staging" })
     : yield* Neon.Project("Database", {
-        name: yield* resourceName(),
+        name: yield* resourceName("db"),
         region: NEON_REGION,
         orgId: NEON_ORG_ID,
-      });
+        pgVersion: PG_VERSION,
+      }).pipe(Alchemy.RemovalPolicy.retain());
 
-  const branch = yield* Neon.Branch("Branch", { project, migrations: MIGRATIONS });
+  const branch = yield* Neon.Branch("Branch", { project, migrations: MIGRATIONS }).pipe(
+    Alchemy.RemovalPolicy.retain(!preview),
+  );
 
   const hyperdrive = yield* Cloudflare.Hyperdrive.Connection("Hyperdrive", {
     name: yield* resourceName(),
