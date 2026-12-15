@@ -212,7 +212,8 @@ it also shows what the database would refuse. Read the report:
 
   A difference here is either an import bug or something OrderlineBOX itself disagrees
   about; say which in the cut-over notes.
-- **Warnings**, grouped, with examples: codes created because records use them, placeholder
+- **Warnings**, grouped, with examples (specs whose scores do not add up to their blank are listed
+  in full, to be put right in OrderlineBOX or RL One before they run): codes created because records use them, placeholder
   accounts for records naming a customer or supplier the snapshot lacks, addresses whose
   province was not recognised, records the database refused (with Postgres's reason), and
   so on.
@@ -299,6 +300,16 @@ A few OrderlineBOX values mean something else in RL One:
   is per one unit in RL One.
 - An account code with a leading mark RL One's codes can't hold loses it (`#ZZ100` becomes
   `ZZ100`) and is reported; if that code is taken by another account, it is not imported.
+- A spec's blank. OrderlineBOX's is the whole piece of board bought for the spec, with every box
+  cut from it and the trim; RL One's is one box, multiplied by the number out. So for a spec
+  several out (or with trim) OrderlineBOX's blank becomes the ordered sheet, and one box's blank is
+  its scores' total, or the blank less trim shared between the boxes when it has none. On stock
+  board the number out counts every box from a stock sheet (OrderlineBOX's blanks per sheet times
+  its number out). `blankLayout` in `mapping.ts` does this. Checked on the December 2026 snapshot:
+  of 64 board POs for a single order line, the 46 that bought OrderlineBOX's blank get the same
+  sheet from RL One; the other 18 bought a size that is not on the spec in OrderlineBOX either.
+- A one-off order charge at 0 has been invoiced (OrderlineBOX clears its value then); one with a
+  value is still to bill, and RL One bills it with the order's next despatch.
 - A minimum stock set in OrderlineBOX (customer stock status report) becomes the part's
   minimum stock.
 
@@ -308,19 +319,26 @@ stages) and `other_reports` (the reconciliation, and minimum stock).
 
 ## What it does not import
 
-All of the following is in the snapshot and the archive; RL One has no table for it yet, or
-the import does not map it yet.
+All of the following is in the snapshot and the archive. RL One has tables for most of it now
+(they came after the importer), so these are still to be mapped before go-live, or left behind on
+purpose:
 
-- Code tables RL One has no table for yet: delivery post codes, default delivery costs,
-  drivers, vehicles, lead times, pallet transport costs.
-- Formes, stereos and samples.
-- Customer-specific prices (the Spec Price List's special prices) and sales order charges.
-- Production bookings (`jobs` records hold each operation's bookings): job operations keep
-  their booked totals.
-- Stages RL One has no table for: `trips` (delivery and collection trips, with their
-  drops), `quality` (quality reports), `live` (open production runs and portal order and
-  quote requests) and `history_reports` (reports over past years: RL One works its reports
-  out from its own records). The report counts their records.
+- Customer-specific prices (`prices.customer_prices` of each spec, to `customer_prices`). Most are
+  marked GBP in OrderlineBOX, which RL does not sell in, so their currency has to be settled first.
+- Customers' currency: the snapshot has none, so every customer arrives as CAD.
+- Formes and stereos (to `tooling`). Many have no real number ("On File"), and RL One wants one
+  number per die or plate.
+- Samples (to `spec_samples`).
+- Production bookings and material issues (`jobs` records hold both): job operations keep their
+  booked totals.
+- Drivers and vehicles (to `drivers` and `trucks`), and `trips` (delivery and collection trips,
+  with their drops).
+- A partition's slots and a two-piece box's second blank.
+- Code tables RL One has no table for: delivery post codes, default delivery costs, lead times,
+  pallet transport costs.
+- Stages RL One has no table for: `quality` (quality reports), `live` (open production runs and
+  portal order and quote requests) and `history_reports` (reports over past years: RL One works its
+  reports out from its own records). The report counts their records.
 - Credit notes: OrderlineBOX's reads do not say which invoice a credit note credits, and RL
   One requires that link.
 - Stock movement history (each part's last 100 movements, in `stock` and `stock_history`):

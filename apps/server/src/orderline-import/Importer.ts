@@ -39,7 +39,14 @@ import {
   loadReferenceCodes,
   REFERENCE_NOT_IMPORTED,
 } from "./master.ts";
-import { IMPORT_USER, ITEM_NUMBER_WARNINGS, loadKeys, newRun, type Run } from "./Run.ts";
+import {
+  IMPORT_USER,
+  ITEM_NUMBER_WARNINGS,
+  loadKeys,
+  newRun,
+  type Run,
+  SPEC_SIZE_WARNING,
+} from "./Run.ts";
 import { type Reconciliation, reconcile } from "./reconcile.ts";
 import { readSnapshot, type Snapshot, type SnapshotError } from "./Snapshot.ts";
 import {
@@ -76,7 +83,7 @@ export interface ImportReport {
       readonly count: number;
       readonly examples: ReadonlyArray<string>;
     }>;
-    /** Stages read but not imported: RL One has no table for them. */
+    /** Stages read but not imported. */
     readonly archiveOnly: ReadonlyArray<{ readonly stage: string; readonly records: number }>;
   };
   readonly tallies: ReadonlyArray<{
@@ -108,11 +115,12 @@ export class OrderlineImportError extends Schema.TaggedError<OrderlineImportErro
 
 /** What OrderlineBOX holds that this import leaves behind, and why. */
 export const NOT_IMPORTED: ReadonlyArray<string> = [
-  `Code tables with no RL One table yet: ${REFERENCE_NOT_IMPORTED.join(", ")}`,
-  "Stages with no RL One table: trips (delivery and collection trips), quality (quality reports), live (open production runs, portal order and quote requests), history_reports (reports over past years; RL One works its reports out from its own records)",
+  `Code tables: ${REFERENCE_NOT_IMPORTED.join(", ")}`,
+  "Stages: trips (delivery and collection trips), quality (quality reports), live (open production runs, portal order and quote requests), history_reports (reports over past years; RL One works its reports out from its own records)",
   "Formes, stereos and samples (listed in the snapshot for reference)",
-  "Customer-specific prices and sales order charges",
-  "Production bookings (job operations keep their booked totals)",
+  "Customer-specific prices, and customers' currency (every customer arrives as CAD)",
+  "Production bookings and material issues (job operations keep their booked totals)",
+  "A partition's slots, and a two-piece box's second blank",
   "Despatch pallets",
   "Credit notes (OrderlineBOX does not say which invoice a credit note credits)",
   "Stock movement history, from stock and stock_history (OrderlineBOX's movements name no pallet; each pallet starts with an opening balance)",
@@ -120,7 +128,7 @@ export const NOT_IMPORTED: ReadonlyArray<string> = [
   "CRM task assignees (kept as a note; assign them to RL One users)",
 ];
 
-const LISTED_IN_FULL = new Set<string>(Object.values(ITEM_NUMBER_WARNINGS));
+const LISTED_IN_FULL = new Set<string>([...Object.values(ITEM_NUMBER_WARNINGS), SPEC_SIZE_WARNING]);
 
 /** Rolls a dry run back with its report. */
 class DryRun extends Schema.TaggedError<DryRun>()("DryRun", {}) {}

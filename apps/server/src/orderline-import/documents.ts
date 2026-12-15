@@ -241,6 +241,46 @@ const importOrder = (
       count(run, "sales_order_lines", r!.inserted ? "inserted" : "updated");
       run.ids.salesLines.set(`${orderNo}/${l.line}`, { id: r!.id, partId, quantity });
     }
+    yield* writeOrderCharges(run, orderNo, o.charges ?? []);
+  });
+
+/**
+ * An order's extra charges (pallets, dies, plates, delivery), billed by RL One with the
+ * order's next despatch. OrderlineBOX clears a one-off charge's value once it is invoiced, so
+ * one still holding a value is yet to be billed, and one at 0 has been. A charge RL One has
+ * since billed stays billed on a later load.
+ */
+const writeOrderCharges = (
+  run: Run,
+  orderNo: number,
+  charges: NonNullable<SalesOrder["charges"]>,
+) =>
+  Effect.gen(function* () {
+    for (const [i, c] of charges.entries()) {
+      const key = `${orderNo}/${i + 1}`;
+      const value = num(c.value);
+      const recurring = c.recurring === true;
+      const columns = { description: text(c.description) || "Charge", value, recurring };
+      const invoiced = !recurring && value === 0;
+      const known = keyOf(run, "sales_order_charge", key);
+      if (known !== undefined) {
+        const updated = yield* run.sql`
+          UPDATE sales_order_charges SET ${run.sql.update(columns)},
+                 invoiced = invoiced OR ${invoiced}
+          WHERE id = ${known} RETURNING id
+        `.pipe(Effect.flatMap(decodeIds));
+        // Gone: staff have taken it off the order, or replaced it, in RL One.
+        count(run, "sales_order_charges", updated.length > 0 ? "updated" : "skipped");
+        continue;
+      }
+      const [r] = yield* run.sql`
+        INSERT INTO sales_order_charges
+          ${run.sql.insert({ order_no: orderNo, ...columns, invoiced })}
+        RETURNING id
+      `.pipe(Effect.flatMap(decodeIds));
+      yield* remember(run, "sales_order_charge", key, r!.id);
+      count(run, "sales_order_charges", "inserted");
+    }
   });
 
 // ---- jobs ------------------------------------------------------------------------------
@@ -291,6 +331,8 @@ export const importJobs = Effect.fn("OrderlineImport.jobs")(function* (run: Run)
               : "open",
           job_sheet_printed_at: job.job_sheet_printed ? done : null,
           completed_at: job.completed ? done : null,
+          job_notes: text(job.job_notes),
+          special_requirements: text(job.special_requirements),
         };
         const [r] = yield* run.sql`
           INSERT INTO works_orders ${run.sql.insert({ wo_no: woNo, ...columns, created_by: IMPORT_USER.id })}

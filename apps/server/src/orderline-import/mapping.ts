@@ -25,6 +25,94 @@ export const int = (value: string | number | null | undefined): number | null =>
 export const sixteenths = (inches: number | null | undefined): number =>
   Math.max(0, Math.round(num(inches) * 16));
 
+/**
+ * A blank's scores in sixteenths, as its parts in order. OrderlineBOX keeps a lone 0 for a
+ * blank with none; RL One's parts are all more than 0.
+ */
+export const scores = (parts: ReadonlyArray<number> | null | undefined): Array<number> =>
+  (parts ?? []).map(sixteenths).filter((p) => p > 0);
+
+/** One spec's blank as OrderlineBOX holds it, in sixteenths; `stockBoard` when it has one. */
+export interface OrderlineBlank {
+  readonly width: number;
+  readonly length: number;
+  readonly trimDeckle: number;
+  readonly trimChop: number;
+  readonly outDeckle: number;
+  readonly outChop: number;
+  readonly blanksPerSheet: number;
+  readonly millScores: ReadonlyArray<number>;
+  readonly crossScores: ReadonlyArray<number>;
+  readonly stockBoard: { readonly deckle16: number; readonly chop16: number } | null;
+}
+
+const total = (parts: ReadonlyArray<number>) => parts.reduce((a, b) => a + b, 0);
+
+/** One box's share of a blank `out` boxes across: its scores' total when they fit, else worked out. */
+const oneBox = (blank: number, out: number, trim: number, parts: ReadonlyArray<number>) => {
+  if (out === 1 && trim === 0) return blank;
+  const scored = total(parts);
+  // Each box may be rounded by a sixteenth.
+  if (scored > 0 && Math.abs(scored * out + trim - blank) <= out) return scored;
+  if (scored > 0 && Math.abs(scored * out - blank) <= out) return scored;
+  return Math.max(0, Math.round((blank - trim) / out));
+};
+
+/** How `count` blanks lie on a stock sheet: across its deckle, and along its chop. */
+const layOut = (blank: OrderlineBlank, count: number) => {
+  const { stockBoard: sheet, width, length } = blank;
+  if (sheet === null || width === 0 || length === 0) return null;
+  for (let across = count; across >= 1; across--) {
+    if (count % across !== 0) continue;
+    if (across * width <= sheet.deckle16 && (count / across) * length <= sheet.chop16)
+      return { across, along: count / across };
+  }
+  return null;
+};
+
+/**
+ * A spec's blank the way RL One holds it. OrderlineBOX's blank is the whole piece of board
+ * bought for the spec: every box cut from it (its number out), trim included. RL One's is one
+ * box, which it multiplies by the number out and adds trim to. So OrderlineBOX's blank is
+ * RL One's ordered sheet, and one box's blank is worked out from it.
+ *
+ * On stock board, OrderlineBOX also counts the blanks cut from each sheet; RL One's number out
+ * is every box from the sheet. `laidOut` is false when those blanks don't fit the sheet side
+ * by side as they are (they may be turned or nested): the number from a sheet is still right.
+ */
+export const blankLayout = (b: OrderlineBlank) => {
+  const stocked = b.stockBoard !== null;
+  const perSheet = stocked ? b.blanksPerSheet : 1;
+  const placed = perSheet === 1 ? { across: 1, along: 1 } : layOut(b, perSheet);
+  const several = b.outDeckle * b.outChop > 1 || b.trimDeckle > 0 || b.trimChop > 0;
+  const ordered = !stocked && several && b.width > 0 && b.length > 0;
+  return {
+    blankWidth16ths: oneBox(b.width, b.outDeckle, b.trimDeckle, b.millScores),
+    blankLength16ths: oneBox(b.length, b.outChop, b.trimChop, b.crossScores),
+    numberOutDeckle: b.outDeckle * (placed?.across ?? 1),
+    numberOutChop: b.outChop * (placed?.along ?? perSheet),
+    sheetDeckle16ths: ordered ? b.width : 0,
+    sheetChop16ths: ordered ? b.length : 0,
+    laidOut: placed !== null,
+  };
+};
+
+export const handHoles = (value: string | null | undefined): string | null => {
+  const v = text(value).toLowerCase();
+  return v === ""
+    ? "none"
+    : ["none", "full_cut", "cut_and_creased", "slits"].includes(v)
+      ? v
+      : null;
+};
+
+export const shroud = (value: string | null | undefined): string | null => {
+  const v = text(value).toLowerCase();
+  if (v === "") return "none";
+  if (v === "base_and_top") return "both";
+  return ["none", "base", "top", "both"].includes(v) ? v : null;
+};
+
 /** An ISO date (YYYY-MM-DD) or null. Snapshot dates are ISO already. */
 export const isoDate = (value: string | null | undefined): string | null => {
   const s = text(value);

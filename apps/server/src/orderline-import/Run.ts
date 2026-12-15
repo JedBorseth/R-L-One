@@ -204,6 +204,9 @@ export const ITEM_NUMBER_WARNINGS = {
   taken: "Specs whose old item number is already used in RL One (given a new one)",
 } as const;
 
+/** Staff must fix each of these before the spec runs, so they are listed in full too. */
+export const SPEC_SIZE_WARNING = "Specs whose scores do not add up to the blank (check them)";
+
 export const warn = (run: Run, category: string, detail: string) => {
   const list = run.warnings.get(category) ?? [];
   list.push(detail);

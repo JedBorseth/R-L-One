@@ -33,6 +33,7 @@ import { CustomerHandlers } from "../src/customers/handlers.ts";
 import { DespatchHandlers } from "../src/despatch/handlers.ts";
 import { InvoiceHandlers } from "../src/invoicing/handlers.ts";
 import { type ImportOptions, OrderlineImport } from "../src/orderline-import/Importer.ts";
+import { SPEC_SIZE_WARNING } from "../src/orderline-import/Run.ts";
 import { ProductionHandlers } from "../src/production/handlers.ts";
 import { PurchasingHandlers } from "../src/purchasing/handlers.ts";
 import { SalesOrderHandlers } from "../src/sales/handlers.ts";
@@ -67,14 +68,13 @@ const ahead = (name: string) =>
 /** Codes and numbers of one made-up snapshot. */
 const makeIds = Effect.gen(function* () {
   const digits = (n: number) => String(Math.floor(Math.random() * 10 ** n)).padStart(n, "0");
-  const letters = `ZZ${zz("")
-    .replace(/[^A-Z]/g, "")
-    .slice(2, 4)
-    .padEnd(2, "Q")}`;
+  // Both at random: customers of earlier runs stay, and no two may share letters.
+  const letter = () => String.fromCharCode(65 + Math.floor(Math.random() * 26));
+  const letters = `ZZ${letter()}${letter()}${letter()}`;
   return {
     /** The letters RL Packaging numbered this customer's items with; its code starts with them. */
     letters,
-    customer: `${letters}${digits(6)}`,
+    customer: `${letters}${digits(5)}`,
     /** The item number staff wrote in the spec's customer reference. */
     itemNo: `${letters}${1 + Math.floor(Math.random() * 99_999)}B`,
     prospect: zz("P"),
@@ -237,6 +237,26 @@ const writeSnapshot = (ids: Ids, options: { complete?: boolean; customerName?: s
       routing: `${ids.machine} ~ ISM ~ ${ids.outside}`,
       quantities: [500, 1000],
       price_unit: "EAC",
+      // Two boxes across, trim included; two such blanks from each 48 x 80 sheet.
+      blank_width: 37.625,
+      blank_length: 39.1875,
+      blanks_per_sheet: 2,
+      glue_flap: 1.625,
+      trim_deckle: 1,
+      trim_chop: 1.1875,
+      number_out_deckle: 2,
+      number_out_chop: 1,
+      scores_first_way: [5.125, 8.0625, 5.125],
+      // An inch short of the blank: imported as it is, and reported.
+      scores_second_way: [1.625, 8, 10, 8, 9.375],
+      stock_board: board,
+      hand_holes: "full_cut",
+      labels_per_pallet: 2,
+      straps: 4,
+      max_height_in: 60,
+      overhang: true,
+      shrinkwrap: true,
+      base_shroud: "base_and_top",
     },
     prices: {
       prices: [
@@ -252,6 +272,12 @@ const writeSnapshot = (ids: Ids, options: { complete?: boolean; customerName?: s
     order_date: "2033-01-02",
     customer_order: "ZZPO-1",
     delivery_address_no: 1,
+    charges: [
+      { description: "ZZ pallets", recurring: true, value: 12 },
+      { description: "ZZ steel die", recurring: false, value: 465 },
+      // OrderlineBOX clears a one-off charge once it is invoiced.
+      { description: "ZZ print plate", recurring: false, value: 0 },
+    ],
     lines: [
       {
         line: 1,
@@ -282,6 +308,8 @@ const writeSnapshot = (ids: Ids, options: { complete?: boolean; customerName?: s
     job: {
       works_order: String(job1),
       job_sheet_printed: true,
+      job_notes: "ZZ run on the night shift",
+      special_requirements: "ZZ no strapping",
       operations: [
         {
           sequence: 10,
@@ -561,6 +589,30 @@ layer(testLayer(Handlers), { timeout: 60_000 })("OrderlineBOX import", (it) => {
         [ids.outside, ids.outside],
       ]);
 
+      // Its blank, scores (in sixteenths), stock board and packing.
+      expect(spec).toMatchObject({
+        blankWidth16ths: 293,
+        blankLength16ths: 608,
+        glueFlap16ths: 26,
+        trimDeckle16ths: 16,
+        trimChop16ths: 19,
+        numberOutDeckle: 2,
+        numberOutChop: 2,
+        sheetDeckle16ths: 0,
+        millScores16ths: [82, 129, 82],
+        crossScores16ths: [26, 128, 160, 128, 150],
+        handHoles: "full_cut",
+        labelsPerPallet: 2,
+        straps: 4,
+        maxPalletHeight16ths: 960,
+        overhang: true,
+        shrinkWrap: true,
+        shroud: "both",
+      });
+      expect(spec.stockBoardPartId).not.toBeNull();
+      const sizes = report.warnings.find((w) => w.category === SPEC_SIZE_WARNING)?.examples ?? [];
+      expect(sizes).toEqual([`${ids.specNo}: length scores total 37", blank is 38"`]);
+
       // The order keeps OrderlineBOX's number, prices, despatched quantities and jobs.
       const orders = yield* RpcTest.makeClient(SalesOrderRpcs);
       const order = yield* orders.getSalesOrder({ orderNo: ids.orderNo as never });
@@ -580,9 +632,28 @@ layer(testLayer(Handlers), { timeout: 60_000 })("OrderlineBOX import", (it) => {
         [1, ids.itemNo, 1000, 1.5, 400, ids.orderNo],
         [2, ids.itemNo, 500, 2, 0, ids.orderNo * 100 + 2],
       ]);
+      // Its charges: the one-off with a value is still to bill, the one at 0 has been.
+      const charges = () =>
+        Effect.map(orders.getSalesOrder({ orderNo: ids.orderNo as never }), (o) =>
+          o.charges.map((c) => [c.description, c.value, c.recurring, c.invoiced]),
+        );
+      expect(yield* charges()).toEqual([
+        ["ZZ pallets", 12, true, false],
+        ["ZZ steel die", 465, false, false],
+        ["ZZ print plate", 0, false, true],
+      ]);
+      // RL One bills the die; loading the snapshot again must not make it billable twice.
+      yield* sql`UPDATE sales_order_charges SET invoiced = true
+                 WHERE order_no = ${ids.orderNo} AND description = 'ZZ steel die'`.pipe(
+        Effect.orDie,
+      );
       const production = yield* RpcTest.makeClient(ProductionRpcs);
       const job = yield* production.getWorksOrder({ woNo: ids.orderNo } as never);
       expect(job.status).toBe("in_progress");
+      expect([job.jobNotes, job.specialRequirements]).toEqual([
+        "ZZ run on the night shift",
+        "ZZ no strapping",
+      ]);
       expect(
         job.operations.map((op) => [op.seq, op.machineCode, op.bookedQty, op.outsideProcessCode]),
       ).toEqual([
@@ -653,6 +724,20 @@ layer(testLayer(Handlers), { timeout: 60_000 })("OrderlineBOX import", (it) => {
         "invoices",
       ])
         expect(inserted(entity)).toBe(0);
+      // The die RL One billed stays billed.
+      expect(yield* charges()).toEqual([
+        ["ZZ pallets", 12, true, false],
+        ["ZZ steel die", 465, false, true],
+        ["ZZ print plate", 0, false, true],
+      ]);
+      // A charge staff take off the order stays off.
+      yield* sql`DELETE FROM sales_order_charges
+                 WHERE order_no = ${ids.orderNo} AND description = 'ZZ pallets'`.pipe(Effect.orDie);
+      yield* runImport({ input });
+      expect((yield* charges()).map(([description]) => description)).toEqual([
+        "ZZ steel die",
+        "ZZ print plate",
+      ]);
     }),
   );
 
