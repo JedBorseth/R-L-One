@@ -10,6 +10,7 @@ import { InvoiceHandlers } from "./invoicing/handlers.ts";
 import { KitHandlers } from "./kits/handlers.ts";
 import { OutworkHandlers } from "./outwork/handlers.ts";
 import { ProductionHandlers } from "./production/handlers.ts";
+import { ProductionPlanHandlers } from "./production/ProductionPlanRepo.ts";
 import { ProductionReportHandlers } from "./production/reportHandlers.ts";
 import { PurchasingHandlers } from "./purchasing/handlers.ts";
 import { QueueHandlers } from "./queues/handlers.ts";
@@ -44,6 +45,7 @@ export const RpcHandlers = Layer.mergeAll(
   OrderEntryHandlers,
   CallOffHandlers,
   ProductionHandlers,
+  ProductionPlanHandlers,
   ProductionReportHandlers,
   PurchasingHandlers,
   StockHandlers,

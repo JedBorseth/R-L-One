@@ -1,0 +1,148 @@
+import { type APIRequestContext, expect, test } from "@playwright/test";
+import { STAFF_STATE } from "./auth.ts";
+import { businessDaysFromToday, businessToday } from "./dates.ts";
+import { millBoard, newJob, rpc, testCode } from "./print-helpers.ts";
+
+/**
+ * Each job's board on the planning screens (OrderlineBOX PCKe026, PCKe012, PCKt020,
+ * PCKt020x, PCKt037, PCKe002): the Production Plan, the planning board's board flag, ten
+ * days, work-to print and CSV, the tablet's work-to list, and picking job sheets to print.
+ */
+test.use({ storageState: STAFF_STATE, viewport: { width: 1800, height: 1000 } });
+
+/** A job on mill board still to order, for a spec with the customer's reference `ref`. */
+async function boardJob(request: APIRequestContext) {
+  const ref = `ZZ-REF-${testCode()}`;
+  const job = await newJob(request, {
+    customerRef: ref,
+    supplierMaterialId: await millBoard(request),
+  });
+  const details = await rpc<{ operations: ReadonlyArray<{ id: number }> }>(
+    request,
+    "getWorksOrder",
+    { woNo: job.woNo },
+  );
+  return { ...job, ref, operationId: details.operations[0]!.id };
+}
+
+/** Plans an operation on or after `day`; the server moves it on to a working day. */
+async function plan(request: APIRequestContext, operationId: number, day: string) {
+  const operations = await rpc<ReadonlyArray<{ id: number; plannedOn: string | null }>>(
+    request,
+    "planOperation",
+    { operationId, plannedOn: day },
+  );
+  const plannedOn = operations.find((o) => o.id === operationId)?.plannedOn;
+  if (!plannedOn) throw new Error("the operation was not planned");
+  return plannedOn;
+}
+
+/** Monday of next week. */
+const nextMonday = () => {
+  const dow = new Date(`${businessToday()}T00:00:00Z`).getUTCDay();
+  return businessDaysFromToday(dow === 0 ? 1 : 8 - dow);
+};
+
+test("the production plan shows each job's board, route and order line", async ({
+  page,
+  request,
+}) => {
+  const job = await boardJob(request);
+  await page.goto(`/production/plan?to=${businessDaysFromToday(30)}`);
+  await expect(page.getByRole("heading", { name: "Production plan", level: 1 })).toBeVisible();
+
+  const table = page.getByRole("table", { name: "Production plan" });
+  const row = table.getByRole("row").filter({ hasText: String(job.woNo) });
+  await expect(row).toContainText(`PO-${job.code}`);
+  await expect(row).toContainText(job.ref);
+  await expect(row).toContainText("ZZ Mill");
+  await expect(row).toContainText(job.machineCode);
+  await expect(row).toContainText("To order");
+  await expect(row.getByRole("img", { name: "Board short" })).toBeVisible();
+
+  // The material availability view: short of board, not in stock.
+  await page.getByRole("combobox", { name: "Board" }).click();
+  await page.getByRole("option", { name: "Board short" }).click();
+  await expect(page).toHaveURL(/board=short/);
+  await expect(row).toBeVisible();
+  await page.getByRole("combobox", { name: "Board" }).click();
+  await page.getByRole("option", { name: "Board in stock" }).click();
+  await expect(page).toHaveURL(/board=in_stock/);
+  await expect(table.getByRole("row").filter({ hasText: String(job.woNo) })).toHaveCount(0);
+
+  // Export.
+  const download = page.waitForEvent("download");
+  await page.getByRole("button", { name: "Download CSV" }).click();
+  expect((await download).suggestedFilename()).toMatch(/^production-plan-to-.*\.csv$/);
+});
+
+test("the planning board flags short board, shows ten days, prints the work-to list and exports", async ({
+  page,
+  request,
+}) => {
+  test.setTimeout(60_000);
+  const job = await boardJob(request);
+  // A day in the week after next: only the ten-day board shows it.
+  const monday = nextMonday();
+  const later = await plan(
+    request,
+    job.operationId,
+    new Date(new Date(`${monday}T00:00:00Z`).getTime() + 8 * 86_400_000).toISOString().slice(0, 10),
+  );
+
+  await page.goto(`/planning?week=${monday}`);
+  await expect(page.getByRole("heading", { name: "Planning", level: 1 })).toBeVisible();
+  const card = page.getByRole("button", { name: `Job ${job.woNo} on ${job.machineCode} ${later}` });
+  await expect(card).toHaveCount(0);
+
+  await page.getByRole("checkbox", { name: "Ten days" }).check();
+  await expect(page).toHaveURL(/ten=true/);
+  await expect(card).toBeVisible();
+  await expect(card.getByRole("img", { name: "Board short" })).toBeVisible();
+
+  // The board as CSV.
+  const download = page.waitForEvent("download");
+  await page.getByRole("button", { name: "CSV" }).click();
+  expect((await download).suggestedFilename()).toMatch(/^planning-.*\.csv$/);
+
+  // The day's work-to list, from the day's heading.
+  await page.locator(`a[aria-label^="Print the work-to list"][href*="day=${later}"]`).click();
+  await expect(page).toHaveURL(new RegExp(`/planning/work-to\\?day=${later}`));
+  const sheet = page.getByRole("article", { name: `Work-to list ${job.machineCode}` });
+  await expect(sheet).toContainText(String(job.woNo));
+  await expect(sheet).toContainText(`PO-${job.code}`);
+  await expect(sheet).toContainText(job.ref);
+  await expect(sheet).toContainText("To order");
+  await expect(page.getByRole("button", { name: "Print", exact: true })).toBeEnabled();
+});
+
+test("the tablet's work-to list shows each job's board and where it is", async ({
+  page,
+  request,
+}) => {
+  const job = await boardJob(request);
+  await plan(request, job.operationId, businessToday());
+  await page.goto(`/floor?machine=${job.machineCode}`);
+  const card = page.getByRole("button").filter({ hasText: String(job.woNo) });
+  await expect(card.first()).toContainText(/Board ZZ .* C · To order/);
+  await expect(card.first().getByRole("img", { name: "Board short" })).toBeVisible();
+});
+
+test("outstanding job sheets show the customer's reference and print the jobs picked", async ({
+  page,
+  request,
+}) => {
+  const job = await boardJob(request);
+  await page.goto(`/production?list=to-print&q=${job.code}`);
+  const row = page.getByRole("row").filter({ hasText: String(job.woNo) });
+  await expect(row).toContainText(`Ref ${job.ref}`);
+  await expect(row).toContainText(`PO-${job.code}`);
+  await expect(page.getByRole("button", { name: "Print picked" })).toBeDisabled();
+
+  await row.getByRole("checkbox", { name: `Pick job ${job.woNo}` }).check();
+  // Picking does not open the job.
+  await expect(page).toHaveURL(/\/production\?/);
+  await page.getByRole("link", { name: "Print 1 picked" }).click();
+  await expect(page).toHaveURL(new RegExp(`/production/print\\?wos=${job.woNo}`));
+  await expect(page.getByRole("article", { name: `Job sheet ${job.woNo}` })).toBeVisible();
+});

@@ -14,6 +14,7 @@ import {
   UnknownReference,
   ValidationFailed,
 } from "./Common.ts";
+import { JobBoard } from "./JobBoard.ts";
 import { ProductionBooking, WorksOrderStatus } from "./Production.ts";
 
 /**
@@ -105,6 +106,8 @@ export class FloorJob extends Schema.Class<FloorJob>("FloorJob")({
   kitJob: Schema.Boolean,
   /** The work centre does only hand work: booked by crew from the job, never timed. */
   handWork: Schema.Boolean,
+  /** The job's board, its stock and where it is; null when its spec names no board. */
+  board: Schema.optionalKey(Schema.NullOr(JobBoard)),
 }) {}
 
 /** What a machine's tablet shows. */

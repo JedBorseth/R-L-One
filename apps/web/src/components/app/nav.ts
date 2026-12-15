@@ -189,6 +189,13 @@ export const navSections: ReadonlyArray<NavSection> = [
         keywords: ["schedule", "works order plan", "machine plan", "crew", "operators", "board"],
       },
       {
+        title: "Production plan",
+        to: "/production/plan",
+        requires: "production.view",
+        icon: ListOrderedIcon,
+        keywords: ["production planning", "board availability", "material", "board due", "route"],
+      },
+      {
         title: "Shop floor",
         to: "/floor",
         requires: "production.view",

@@ -41,6 +41,7 @@ import { Sequences } from "../shared/Sequences.ts";
 import { StockLedger } from "../shared/StockLedger.ts";
 import { daysBetween, ProductionCalendar } from "./Calendar.ts";
 import { JobFactory } from "./JobFactory.ts";
+import { JOB_BOARD_JSON, ROUTE_TEXT } from "./jobBoardSql.ts";
 import { completeJob, reopenJob } from "./jobCompletion.ts";
 import { freeHeldComponents } from "./kitLeftovers.ts";
 import { IN_HOUSE, OUTWORK_COST, OUTWORK_PO_NOS, WHOLE_ITEM_PO } from "./outworkSql.ts";
@@ -931,7 +932,9 @@ export class WorksOrderRepo extends Context.Service<
                  ${sql.literal(REMAINING_QTY)} AS "remainingQty",
                  ${sql.literal(ESTIMATED_HOURS)} AS "estimatedHours",
                  o.completed_at AS "completedAt", o.planned_on > w.due_on AS late,
-                 ${sql.literal(BOARD_JOB_COLUMNS)}
+                 ${sql.literal(BOARD_JOB_COLUMNS)},
+                 coalesce(v.customer_ref, '') AS "customerRef",
+                 ${sql.literal(JOB_BOARD_JSON)} AS board, ${sql.literal(ROUTE_TEXT)} AS route
           FROM job_operations o
           JOIN works_orders w ON w.wo_no = o.wo_no
           ${sql.literal(WORKS_ORDER_JOINS)}

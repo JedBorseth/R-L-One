@@ -1,5 +1,5 @@
 import { ClientOnly, createFileRoute, Link, redirect, useRouter } from "@tanstack/react-router";
-import { CalendarRangeIcon, PlusIcon } from "lucide-react";
+import { CalendarRangeIcon, ListOrderedIcon, PlusIcon } from "lucide-react";
 import { useState } from "react";
 import { Page, PageHeader } from "@/components/app/page";
 import { type JobListView, JobsSkeleton, JobsView } from "@/components/production/jobs-view";
@@ -15,6 +15,7 @@ import { boolean, literal, number, searchParams, string } from "@/lib/search-par
 const productionSearch = searchParams({
   list: literal([
     "outstanding",
+    "to-print",
     "to-stock",
     "late",
     "open",
@@ -58,6 +59,12 @@ function ProductionPage() {
         description="Jobs on the shop floor: what to print, what is running and what is done."
         actions={
           <>
+            <Button variant="outline" size="sm" asChild>
+              <Link to="/production/plan">
+                <ListOrderedIcon />
+                Production plan
+              </Link>
+            </Button>
             <Button variant="outline" size="sm" asChild>
               <Link to="/planning">
                 <CalendarRangeIcon />

@@ -21,6 +21,7 @@ import {
   ValidationFailed,
 } from "./Common.ts";
 import { ItemNo } from "./ItemNumber.ts";
+import { JobBoard } from "./JobBoard.ts";
 import { docketTypes } from "./literals.ts";
 import { SpecRoutePiece } from "./Spec.ts";
 
@@ -210,6 +211,8 @@ const WorksOrderSummaryFields = {
   orderNo: Schema.NullOr(Schema.Int),
   /** The line's customer PO, or the order's; empty with neither. */
   customerPo: Schema.String,
+  /** The customer's own reference for the part (the spec's customer ref); empty with none. */
+  customerRef: Schema.String,
   lineNo: Schema.NullOr(Schema.Int),
   /** The order's customer, or the part's customer for a stock job. */
   customerCode: Schema.NullOr(AccountCode),
@@ -512,6 +515,12 @@ export class ScheduledOperation extends Schema.Class<ScheduledOperation>("Schedu
   description: Schema.String,
   ...PreviousOperationFields,
   ...SheetFields,
+  /** The customer's own reference for the part; empty with none. */
+  customerRef: Schema.optionalKey(Schema.String),
+  /** The job's board and where it is; null when its spec names no board. */
+  board: Schema.optionalKey(Schema.NullOr(JobBoard)),
+  /** The job's machines in route order, e.g. "JLP GL1" (OrderlineBOX's route text). */
+  route: Schema.optionalKey(Schema.String),
 }) {}
 
 /**

@@ -1,4 +1,5 @@
 import {
+  type JobBoard,
   type Machine,
   type MachineSchedule,
   type ScheduledOperation,
@@ -48,6 +49,12 @@ export interface PlanItem {
   readonly misfits: ReadonlyArray<SheetMisfit>;
   /** Other machines for the same work that the sheet fits (when it does not fit its own). */
   readonly fitsOn: ReadonlyArray<string>;
+  /** The job's board and where it is (planned operations); null in the drawer or with none. */
+  readonly board?: JobBoard | null;
+  /** The customer's reference for the part; empty when unknown. */
+  readonly customerRef?: string;
+  /** The job's machines in route order, e.g. "JLP GL1"; empty when unknown. */
+  readonly route?: string;
 }
 
 const sheetOf = (op: {
@@ -124,6 +131,9 @@ export const fromScheduled = (op: ScheduledOperation): PlanItem => ({
   sheet: sheetOf(op),
   misfits: [],
   fitsOn: [],
+  board: op.board ?? null,
+  customerRef: op.customerRef ?? "",
+  route: op.route ?? "",
 });
 
 export const fromUnplanned = (op: UnplannedOperation): PlanItem => ({
@@ -178,9 +188,9 @@ export const mondayOf = (iso: string): string => {
 export const isMonday = (iso: string): boolean =>
   /^\d{4}-\d{2}-\d{2}$/.test(iso) && new Date(`${iso}T00:00:00Z`).getUTCDay() === 1;
 
-/** Monday to Sunday of the week that starts on `weekOf`. */
-export const weekDays = (weekOf: string): ReadonlyArray<string> =>
-  Array.from({ length: 7 }, (_, i) => addDays(weekOf, i));
+/** Monday to Sunday of the week that starts on `weekOf`, or of `weeks` weeks from it. */
+export const weekDays = (weekOf: string, weeks = 1): ReadonlyArray<string> =>
+  Array.from({ length: 7 * weeks }, (_, i) => addDays(weekOf, i));
 
 const isWeekend = (iso: string) => {
   const dow = new Date(`${iso}T00:00:00Z`).getUTCDay();
@@ -249,12 +259,17 @@ export interface BuildBoardInput {
   readonly pending: ReadonlyMap<number, PendingMove>;
   /** Every active machine gets a row, not only planning resources and machines with work. */
   readonly showAllMachines: boolean;
+  /**
+   * Weeks shown from `weekOf`: 1, or 2 for OrderlineBOX's ten working days on one screen
+   * (Machine View). Default 1.
+   */
+  readonly weeks?: number;
 }
 
 export function buildBoard(input: BuildBoardInput): Board {
   const { weekOf, today, machines, schedule, pending } = input;
   const byCode = new Map(machines.map((m) => [m.code, m]));
-  const allDays = weekDays(weekOf);
+  const allDays = weekDays(weekOf, input.weeks ?? 1);
   const lastDay = allDays[allDays.length - 1] ?? weekOf;
   const showBehind = weekOf <= today;
 
