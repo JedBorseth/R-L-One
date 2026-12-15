@@ -11,6 +11,7 @@ import {
   isBeyondOverReceiptTolerance,
   isOverReceived,
   isShortBeyondTolerance,
+  itemNumber,
   LB_PER_TON,
   maxReceivableQty,
   type NewPurchaseOrderLine,
@@ -34,7 +35,7 @@ import {
   PurchasePriceBasis,
   refusesBeyondOverReceiptTolerance,
   type UnknownReference,
-  ValidationFailed, itemNumber
+  ValidationFailed,
 } from "@rl-one/domain";
 import * as Context from "effect/Context";
 import * as Data from "effect/Data";

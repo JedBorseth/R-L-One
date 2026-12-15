@@ -279,7 +279,8 @@ function SpecDetailPage({ spec }: { readonly spec: SpecDetail }) {
           </Panel>
           <SpecSamples specNo={spec.specNo} versionNo={spec.versionNo} versions={spec.versions} />
           <Panel title="Versions" description={`${spec.versions.length} on file`}>
-            <VersionList specNo={spec.specNo}
+            <VersionList
+              specNo={spec.specNo}
               versions={spec.versions}
               current={spec.versionNo}
               onSelect={(v) =>

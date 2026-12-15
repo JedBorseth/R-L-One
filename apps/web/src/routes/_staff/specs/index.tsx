@@ -390,7 +390,12 @@ function SpecQuickLook({
           </section>
           <section>
             <SectionTitle>Versions</SectionTitle>
-            <VersionList specNo={spec.specNo} versions={spec.versions} current={spec.versionNo} onSelect={setVersion} />
+            <VersionList
+              specNo={spec.specNo}
+              versions={spec.versions}
+              current={spec.versionNo}
+              onSelect={setVersion}
+            />
           </section>
         </div>
         <SheetFooter className="bg-background/90 sticky bottom-0 mt-auto border-t p-4 backdrop-blur">

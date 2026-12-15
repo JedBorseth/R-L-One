@@ -41,7 +41,7 @@ layer(testLayer(SalesOrderHandlers))("sales order RPCs", (it) => {
       expect(line.price).toBe(1.5);
       expect(line.costPrice).toBe(1);
       expect(line.lineValue).toBe(1500);
-      expect(line.partNo).toBe(`${specNo}.001`);
+      expect(line.partNo).toBe(specNo);
       expect(line.orderType).toBe("sales_and_works");
       expect(line.planOn).toBe("2033-03-04");
       // Every job is order x 100 + line, line 1 included.
@@ -145,7 +145,7 @@ layer(testLayer(SalesOrderHandlers))("sales order RPCs", (it) => {
       expect(e3).toMatchObject({ _tag: "InvalidState", entity: "Customer" });
 
       const e4 = yield* client
-        .createOrderFromSpec({ specNo: 1, quantity: 500, dueOn })
+        .createOrderFromSpec({ specNo: "ZZNONE1", quantity: 500, dueOn })
         .pipe(Effect.flip);
       expect(e4._tag).toBe("NotFound");
 

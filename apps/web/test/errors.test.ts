@@ -67,11 +67,13 @@ describe("describeError", () => {
     for (const error of cases) expect(describeError(error)).not.toBe(GENERIC);
     expect(describeError(cases[0])).toContain("at most 1,100 more");
     expect(describeError(cases[1])).toContain("at most 60 more");
-    expect(describeError(cases[2])).toContain("version 2 is the latest (ZZ-BOX-1A)");
+    expect(describeError(cases[2])).toContain("ZZB1000.1 is");
     expect(describeError(cases[3])).toBe(
       "Not recorded yet: credit application. Record them, or convert anyway.",
     );
-    expect(describeError(cases[4])).toBe("ZZQ is already on ZZTEST's quotes. Pick other letters.");
+    expect(describeError(cases[4])).toBe(
+      "ZZQ is already on ZZTEST's item numbers. Pick other letters.",
+    );
   });
 
   it("ends a server's sentence with a full stop", () => {

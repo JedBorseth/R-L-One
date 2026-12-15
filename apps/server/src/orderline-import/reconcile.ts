@@ -8,7 +8,15 @@
  */
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
-import { accountCode, boardPartNo, int, num, ORDERLINE_PART_NO, parseBoardPartNo, text } from "./mapping.ts";
+import {
+  accountCode,
+  boardPartNo,
+  int,
+  num,
+  ORDERLINE_PART_NO,
+  parseBoardPartNo,
+  text,
+} from "./mapping.ts";
 import type { Run } from "./Run.ts";
 import {
   AccountOrderRow,

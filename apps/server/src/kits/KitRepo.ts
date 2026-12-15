@@ -4,6 +4,7 @@ import {
   InsufficientStock,
   InvalidState,
   ItemNo,
+  itemNumber,
   KitComponentJob,
   KitComponentProgress,
   KitComponentPurchase,
@@ -15,7 +16,8 @@ import {
   type SpecComponentInput,
   SpecKit,
   type UnknownReference,
-  ValidationFailed, itemNumber } from "@rl-one/domain";
+  ValidationFailed,
+} from "@rl-one/domain";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -233,8 +235,7 @@ export class KitRepo extends Context.Service<
           WHERE s.item_no = ${ref.specNo}
         `.pipe(Effect.flatMap(decodeVersions), Effect.orDie);
         if (!version) {
-          const key =
-            itemNumber(ref.specNo, ref.versionNo);
+          const key = itemNumber(ref.specNo, ref.versionNo);
           return yield* new NotFound({ entity: "Spec", key });
         }
 

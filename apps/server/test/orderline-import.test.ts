@@ -66,8 +66,17 @@ const ahead = (name: string) =>
 
 /** Codes and numbers of one made-up snapshot. */
 const makeIds = Effect.gen(function* () {
+  const digits = (n: number) => String(Math.floor(Math.random() * 10 ** n)).padStart(n, "0");
+  const letters = `ZZ${zz("")
+    .replace(/[^A-Z]/g, "")
+    .slice(2, 4)
+    .padEnd(2, "Q")}`;
   return {
-    customer: zz("C"),
+    /** The letters RL Packaging numbered this customer's items with; its code starts with them. */
+    letters,
+    customer: `${letters}${digits(6)}`,
+    /** The item number staff wrote in the spec's customer reference. */
+    itemNo: `${letters}${1 + Math.floor(Math.random() * 99_999)}B`,
     prospect: zz("P"),
     supplier: zz("S"),
     rep: zz("R"),
@@ -82,7 +91,7 @@ const makeIds = Effect.gen(function* () {
     flute: zz("F").slice(0, 6),
     style: zz("Y"),
     grade: zz("G"),
-    specNo: yield* ahead("spec"),
+    specNo: 300_000_000 + Math.floor(Math.random() * 600_000_000),
     orderNo: yield* ahead("sales_order"),
     boardPo: yield* ahead("purchase"),
     grnNo: yield* ahead("grn"),
@@ -216,6 +225,7 @@ const writeSnapshot = (ids: Ids, options: { complete?: boolean; customerName?: s
       spec_ref: String(ids.specNo),
       version: 1,
       customer: ids.customer,
+      customer_ref: `12-3456 - ${ids.itemNo}`,
       status: "Live",
       style: ids.style,
       flute: ids.flute,
@@ -457,10 +467,10 @@ const footprint = (ids: Ids) =>
       ),
       pallets: yield* q(sql`
         SELECT count(*)::int AS n FROM pallets p JOIN parts t ON t.id = p.part_id
-        WHERE t.part_no IN (${`${ids.specNo}.001`}, ${`${ids.grade}-0768x1280`})`),
+        WHERE t.part_no IN (${ids.itemNo}, ${`${ids.grade}-0768x1280`})`),
       movements: yield* q(sql`
         SELECT count(*)::int AS n FROM stock_movements m JOIN parts t ON t.id = m.part_id
-        WHERE t.part_no IN (${`${ids.specNo}.001`}, ${`${ids.grade}-0768x1280`})`),
+        WHERE t.part_no IN (${ids.itemNo}, ${`${ids.grade}-0768x1280`})`),
       despatchLines: yield* q(
         sql`SELECT count(*)::int AS n FROM despatch_lines WHERE despatch_no = ${ids.despatchNo}`,
       ),
@@ -540,7 +550,8 @@ layer(testLayer(Handlers), { timeout: 60_000 })("OrderlineBOX import", (it) => {
 
       // The spec, its prices and route (the ISM pseudo-machine is dropped).
       const specs = yield* RpcTest.makeClient(SpecRpcs);
-      const spec = yield* specs.getSpec({ specNo: ids.specNo } as never);
+      const spec = yield* specs.getSpec({ specNo: ids.itemNo });
+      expect(spec.orderlineSpecNo).toBe(ids.specNo);
       expect(spec.qtyBreaks.map((b) => [b.quantity, b.priceEach])).toEqual([
         [500, 2],
         [1000, 1.5],
@@ -566,8 +577,8 @@ layer(testLayer(Handlers), { timeout: 60_000 })("OrderlineBOX import", (it) => {
           l.worksOrderNo,
         ]),
       ).toEqual([
-        [1, `${ids.specNo}.001`, 1000, 1.5, 400, ids.orderNo],
-        [2, `${ids.specNo}.001`, 500, 2, 0, ids.orderNo * 100 + 2],
+        [1, ids.itemNo, 1000, 1.5, 400, ids.orderNo],
+        [2, ids.itemNo, 500, 2, 0, ids.orderNo * 100 + 2],
       ]);
       const production = yield* RpcTest.makeClient(ProductionRpcs);
       const job = yield* production.getWorksOrder({ woNo: ids.orderNo } as never);
@@ -650,7 +661,6 @@ layer(testLayer(Handlers), { timeout: 60_000 })("OrderlineBOX import", (it) => {
       const ids = yield* makeIds;
       const report = yield* runImport({ input: writeSnapshot(ids) });
       expect(refused(report)).toEqual([]);
-      expect(yield* nextValue("spec")).toBeGreaterThan(ids.specNo);
       expect(yield* nextValue("sales_order")).toBeGreaterThan(ids.orderNo);
       expect(yield* nextValue("purchase")).toBeGreaterThan(ids.boardPo);
       expect(yield* nextValue("grn")).toBeGreaterThan(ids.grnNo);
@@ -662,6 +672,81 @@ layer(testLayer(Handlers), { timeout: 60_000 })("OrderlineBOX import", (it) => {
       );
       expect(taken).toEqual([]);
     }),
+  );
+
+  it.effect(
+    "numbers specs with no clear old item number, and leaves every number alone after",
+    () =>
+      Effect.gen(function* () {
+        const ids = yield* makeIds;
+        const input = writeSnapshot(ids);
+        const addSpec = (specNo: number, version: number, customerRef: string) =>
+          NodeFs.writeFileSync(
+            NodePath.join(input, "specs", `${specNo}.json`),
+            JSON.stringify({
+              key: String(specNo),
+              fetched_at: "",
+              complete: true,
+              data: {
+                spec: {
+                  spec_ref: String(specNo),
+                  version,
+                  customer: ids.customer,
+                  customer_ref: customerRef,
+                },
+                prices: { prices: [] },
+              },
+            }),
+          );
+        // Two parts of one set share a number, and one spec has only the customer's own.
+        const [plain, top, bottom] = [1, 2, 3].map((n) => ids.specNo + n) as [
+          number,
+          number,
+          number,
+        ];
+        addSpec(plain, 3, "98765 Pad");
+        addSpec(top, 1, `${ids.letters}7C Top`);
+        addSpec(bottom, 1, `${ids.letters}7C Bottom`);
+
+        const sql = yield* SqlClient.SqlClient;
+        const numbers = sql<{ specNo: number; itemNo: string; partNo: string }>`
+        SELECT s.spec_no AS "specNo", s.item_no AS "itemNo", p.part_no AS "partNo"
+        FROM specs s JOIN spec_versions v ON v.spec_id = s.id
+        JOIN parts p ON p.spec_version_id = v.id
+        WHERE s.spec_no BETWEEN ${ids.specNo} AND ${bottom} ORDER BY s.spec_no
+      `.pipe(Effect.orDie);
+        const expected = [
+          { specNo: ids.specNo, itemNo: ids.itemNo, partNo: ids.itemNo },
+          // Version 3 is the second decimal.
+          { specNo: plain, itemNo: `${ids.letters}1000`, partNo: `${ids.letters}1000.2` },
+          { specNo: top, itemNo: `${ids.letters}7C-001`, partNo: `${ids.letters}7C-001` },
+          { specNo: bottom, itemNo: `${ids.letters}7C-002`, partNo: `${ids.letters}7C-002` },
+        ];
+        const report = yield* runImport({ input });
+        expect(refused(report)).toEqual([]);
+        expect(yield* numbers).toEqual(expected);
+        const listed = (category: string) =>
+          report.warnings.find((w) => w.category.startsWith(category))?.examples;
+        expect(listed("Specs with no clear old item number")).toEqual([
+          `${plain}: ${ids.letters}1000`,
+        ]);
+        expect(listed("Specs sharing one old item number")).toHaveLength(2);
+
+        // New items carry on with the customer's letters, past the number just given.
+        const specs = yield* RpcTest.makeClient(SpecRpcs);
+        const next = yield* specs.createSpec({ customerCode: ids.customer as never });
+        expect(next.specNo).toBe(`${ids.letters}1001`);
+
+        // Loading again changes no number, and one left from before items had numbers gets its own.
+        yield* sql`UPDATE specs SET item_no = spec_no::text WHERE spec_no = ${top}`.pipe(
+          Effect.orDie,
+        );
+        yield* sql`UPDATE parts SET part_no = ${`${top}`} WHERE part_no = ${`${ids.letters}7C-001`}`.pipe(
+          Effect.orDie,
+        );
+        expect(refused(yield* runImport({ input }))).toEqual([]);
+        expect(yield* numbers).toEqual(expected);
+      }),
   );
 
   it.effect("a dry run reports the load and leaves nothing behind", () =>
@@ -830,12 +915,12 @@ layer(testLayer(Handlers), { timeout: 60_000 })("OrderlineBOX import", (it) => {
       );
       const parts = yield* sql`
         SELECT part_no, min_stock::float8 AS min_stock FROM parts
-        WHERE part_no IN (${part}, ${`${ids.grade}-0640x0768`}) ORDER BY part_no`.pipe(
+        WHERE part_no IN (${ids.itemNo}, ${`${ids.grade}-0640x0768`}) ORDER BY min_stock DESC`.pipe(
         Effect.flatMap(Schema.decodeUnknownEffect(Part)),
         Effect.orDie,
       );
       expect(parts).toEqual([
-        { part_no: part, min_stock: 250 },
+        { part_no: ids.itemNo, min_stock: 250 },
         { part_no: `${ids.grade}-0640x0768`, min_stock: 0 },
       ]);
 

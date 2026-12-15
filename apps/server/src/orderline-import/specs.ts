@@ -322,7 +322,11 @@ const itemNoFor = (run: Run, specNo: number, customer: string) =>
       `.pipe(Effect.flatMap(decodeIds));
       if (taken.length === 0) {
         if (run.oldItems.shared.has(specNo))
-          warn(run, "Specs sharing one old item number (told apart by a suffix)", `${specNo}: ${old}`);
+          warn(
+            run,
+            "Specs sharing one old item number (told apart by a suffix)",
+            `${specNo}: ${old}`,
+          );
         return old;
       }
     }

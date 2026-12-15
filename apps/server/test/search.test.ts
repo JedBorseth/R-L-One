@@ -76,7 +76,7 @@ const quote = (customer: string, title: string) =>
     const quoteNo = yield* number("quote");
     yield* sql`
       INSERT INTO quotes (quote_no, quote_type, quote_code, customer_code, title)
-      VALUES (${quoteNo}, 'box', 'ZZT', ${customer}, ${title})
+      VALUES (${quoteNo}, 'custom', 'ZZT', ${customer}, ${title})
     `;
     return { quoteNo, reference: `ZZT${String(quoteNo).padStart(4, "0")}` };
   }).pipe(Effect.orDie);
@@ -502,7 +502,7 @@ layer(testLayer(SearchHandlers))("global search", (it) => {
             WHERE id = ${specVersionId}`,
         sql`UPDATE parts SET part_no = part_no || '-Z', description = 'Part again' WHERE id = ${partId}`,
         sql`UPDATE works_orders SET status = 'complete', due_on = due_on + 3 WHERE wo_no = ${woNo}`,
-        sql`UPDATE quotes SET status = 'won', quote_code = 'ZZU' WHERE customer_code = ${customer}`,
+        sql`UPDATE quotes SET status = 'won', item_no = 'ZZU' || quote_no WHERE customer_code = ${customer}`,
         sql`UPDATE invoice_lines SET sales_order_no = ${orderNo}, customer_po = 'ZZ-4'
             WHERE sales_order_line_id = ${lineId}`,
         sql`UPDATE invoices SET status = 'posted' WHERE invoice_no = ${despatchNo}`,
