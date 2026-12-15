@@ -157,7 +157,7 @@ function CreateDespatchBody({
         Schema.decodeUnknownExit(CreateDespatchForm)(value)._tag === "Failure"
           ? "Pick the despatch date"
           : value.despatchDate !== today && !value.dateConfirmed
-            ? "Confirm the despatch date: it is not today"
+            ? "Tick “Use this date anyway” under the despatch date, or set it to today"
             : value.quantities.some((q) => q === undefined || q <= 0)
               ? "Enter a quantity above 0 on every line"
               : [value.grossWeight, value.netWeight, value.volume].some(
@@ -406,6 +406,9 @@ function CreateDespatchBody({
                         />
                         Use {despatchDate} anyway
                       </Label>
+                      {!field.state.value && (
+                        <p className="text-xs">Tick this to despatch on that date.</p>
+                      )}
                     </div>
                   </div>
                 )}
@@ -637,6 +640,21 @@ function CreateDespatchBody({
       </div>
 
       <DialogFooter className="bg-muted/30 border-t px-6 py-4">
+        {/* Why the button is disabled, beside it: the first thing still to fix. */}
+        <form.Subscribe selector={(s) => s.errors}>
+          {(errors) => {
+            const reason = errors.find((e): e is string => typeof e === "string");
+            return reason ? (
+              <p
+                role="status"
+                className="text-warning-ink mr-auto self-center text-sm"
+                data-testid="despatch-blocked-reason"
+              >
+                {reason}
+              </p>
+            ) : null;
+          }}
+        </form.Subscribe>
         <Button type="button" variant="ghost" onClick={onCancel}>
           Cancel
         </Button>

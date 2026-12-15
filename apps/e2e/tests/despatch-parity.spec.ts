@@ -68,6 +68,10 @@ test("records pallets, a pallet breakdown, a keyed BOL number and a confirmed ba
   await expect(dialog.getByText("The despatch date is not today.")).toBeVisible();
   const submit = dialog.getByRole("button", { name: "Despatch and invoice" });
   await expect(submit).toBeDisabled();
+  // The dialog says why, beside the button.
+  await expect(dialog.getByTestId("despatch-blocked-reason")).toContainText(
+    "Use this date anyway",
+  );
   await dialog.getByRole("checkbox", { name: `Use ${yesterday} anyway` }).check();
   await expect(submit).toBeEnabled();
   await submit.click();
