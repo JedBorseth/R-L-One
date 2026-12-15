@@ -17,7 +17,7 @@ async function newCustomer(request: APIRequestContext, name: string) {
 /** A ZZ customer with an order placed under its own PO number. */
 async function newOrder(request: APIRequestContext) {
   const { code, name } = await newCustomer(request, "ZZ Search");
-  const spec = await rpc<{ specNo: number }>(request, "createSpec", {
+  const spec = await rpc<{ specNo: string }>(request, "createSpec", {
     customerCode: code,
     description: "ZZ search shipper",
   });

@@ -107,7 +107,7 @@ const columns = columnHelper.columns([
         </div>
       );
     },
-    // The shared sequence, not the letters: CPP0003 comes after AWP0002.
+    // In the order they were raised, whichever customer's letters they start with.
     sortFn: (a: QuoteRow, b: QuoteRow) => a.original.quoteNo - b.original.quoteNo,
     meta: { label: "Quote" },
   }),

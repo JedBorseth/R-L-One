@@ -1,5 +1,6 @@
 import { useAtomSet, useAtomValue } from "@effect/atom-react";
 import type { SpecComponentInput, SpecDetail, SpecKit } from "@rl-one/domain";
+import { isItemNo, itemNumber } from "@rl-one/domain/literals";
 import { Link } from "@tanstack/react-router";
 import * as Exit from "effect/Exit";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
@@ -108,7 +109,7 @@ export function SpecKitPanel({ spec }: { readonly spec: SpecDetail }) {
                 search={{}}
                 className="hover:text-brand underline-offset-4 hover:underline"
               >
-                <Code>{use.specNo}</Code>
+                <Code>{itemNumber(use.specNo, use.versionNo)}</Code>
               </Link>{" "}
               <span className="text-muted-foreground">
                 ({formatNumber(use.qtyPerKit)} per kit
@@ -150,11 +151,8 @@ function ComponentsTable({ kit }: { readonly kit: SpecKit }) {
                         search={{}}
                         className="hover:text-brand underline-offset-4 hover:underline"
                       >
-                        <Code>{c.specNo}</Code>
+                        <Code>{itemNumber(c.specNo, c.versionNo)}</Code>
                       </Link>
-                      <span className="text-muted-foreground font-mono text-xs">
-                        v{c.versionNo}
-                      </span>
                     </>
                   )}
                   {c.status !== null && <SpecStatusBadge status={c.status} />}
@@ -315,9 +313,9 @@ function EditComponents({
       }
       const common = { qtyPerKit, ...(row.notes.trim() ? { notes: row.notes.trim() } : {}) };
       if (row.kind === "spec") {
-        const specNo = Number(row.specNo);
-        if (!Number.isInteger(specNo) || specNo <= 0) {
-          return setError(`Row ${index + 1}: enter a spec number.`);
+        const specNo = row.specNo.trim().toUpperCase();
+        if (!isItemNo(specNo)) {
+          return setError(`Row ${index + 1}: enter an item number, like CPP1001.`);
         }
         components.push({ componentSpecNo: specNo, ...common });
         continue;
@@ -386,7 +384,7 @@ function EditComponents({
                 {row.kind === "spec" ? (
                   <Input
                     aria-label={`Component ${n} spec`}
-                    inputMode="numeric"
+                    autoCapitalize="characters"
                     value={row.specNo}
                     onChange={(e) => update(row.key, { specNo: e.target.value })}
                     className="font-mono"

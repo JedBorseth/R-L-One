@@ -79,7 +79,7 @@ export const createCommands: ReadonlyArray<CreateCommand> = [
     rpc: "createSpec",
     opens: { dialog: "spec" },
     takesCustomer: true,
-    keywords: ["specification", "design"],
+    keywords: ["specification", "design", "item"],
   },
   {
     title: "New sample request",

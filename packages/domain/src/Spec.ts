@@ -17,13 +17,14 @@ import {
   ValidationFailed,
 } from "./Common.ts";
 import { MachineCode } from "./Estimating.ts";
+import { ItemNo } from "./ItemNumber.ts";
 import { specSampleStatuses } from "./literals.ts";
 
 /**
  * Specifications (the customer's product design, estimate, price list and production
  * template in one record, versioned), their samples, and per-customer price bands for parts.
  *
- * A spec is named on the wire by `specNo` plus an optional `versionNo` (default: the latest
+ * A spec is named on the wire by `specNo`, its item number (ItemNumber.ts), plus an optional `versionNo` (default: the latest
  * version). Design, price, route and charge edits apply only to the latest version while it
  * is pending or unapproved and has never been ordered. An approved or ordered version is
  * frozen: raise a new version to change it (docs/orderline-departures.md, "Spec versions
@@ -32,9 +33,6 @@ import { specSampleStatuses } from "./literals.ts";
  */
 
 const NonNegativeInt = Schema.Int.pipe(Schema.check(Schema.isGreaterThanOrEqualTo(0)));
-
-/** Spec number, 200000 and up. */
-export const SpecNo = PositiveInt;
 
 export const SpecStatus = Schema.Literals(["pending", "unapproved", "approved", "live", "dead"]);
 export type SpecStatus = typeof SpecStatus.Type;
@@ -231,7 +229,7 @@ export class SpecVersionSummary extends Schema.Class<SpecVersionSummary>("SpecVe
 }) {}
 
 const SpecVersionFields = {
-  specNo: SpecNo,
+  specNo: ItemNo,
   versionNo: PositiveInt,
   latestVersion: PositiveInt,
   customerCode: AccountCode,
@@ -241,6 +239,8 @@ const SpecVersionFields = {
   lostReasonCode: Schema.NullOr(Code),
   /** Estimated value of the spec's business a year, CAD (the spec's, not the version's). */
   potentialValue: Schema.NullOr(NonNegative),
+  /** What OrderlineBOX called it (200247); null for an item made in RL One. */
+  orderlineSpecNo: Schema.NullOr(PositiveInt),
   ...SpecDesignFields,
   versionReason: Schema.String,
   createdAt: Schema.Date,
@@ -278,7 +278,7 @@ export class SpecDetail extends Schema.Class<SpecDetail>("SpecDetail")({
 
 /** A row of the spec catalogue (latest version). */
 export class SpecSummary extends Schema.Class<SpecSummary>("SpecSummary")({
-  specNo: SpecNo,
+  specNo: ItemNo,
   versionNo: PositiveInt,
   customerCode: AccountCode,
   customerName: Schema.String,
@@ -326,7 +326,7 @@ export class SpecEvent extends Schema.Class<SpecEvent>("SpecEvent")({
   kind: SpecEventKind,
   occurredAt: Schema.Date,
   /** The other spec of a copy. */
-  otherSpecNo: Schema.NullOr(SpecNo),
+  otherSpecNo: Schema.NullOr(ItemNo),
   /** A move: the customer before and after. */
   fromCustomerCode: Schema.NullOr(AccountCode),
   toCustomerCode: Schema.NullOr(AccountCode),
@@ -340,7 +340,7 @@ export class SpecEvent extends Schema.Class<SpecEvent>("SpecEvent")({
 export class SpecArchiveCandidate extends Schema.Class<SpecArchiveCandidate>(
   "SpecArchiveCandidate",
 )({
-  specNo: SpecNo,
+  specNo: ItemNo,
   versionNo: PositiveInt,
   customerCode: AccountCode,
   customerName: Schema.String,
@@ -377,7 +377,7 @@ export type SpecSampleStatus = typeof SpecSampleStatus.Type;
 
 export class SpecSample extends Schema.Class<SpecSample>("SpecSample")({
   id: RowId,
-  specNo: SpecNo,
+  specNo: ItemNo,
   sampleNo: PositiveInt,
   versionNo: PositiveInt,
   customerCode: AccountCode,
@@ -441,7 +441,7 @@ export class CustomerPriceChange extends Schema.Class<CustomerPriceChange>("Cust
 // Group
 
 const SpecRef = {
-  specNo: SpecNo,
+  specNo: ItemNo,
   /** Defaults to the latest version. */
   versionNo: Schema.optionalKey(PositiveInt),
 };
@@ -495,7 +495,7 @@ export class SpecRpcs extends RpcGroup.make(
     error: SpecWriteError,
   }),
   Rpc.make("raiseSpecVersion", {
-    payload: { specNo: SpecNo, versionReason: Schema.NonEmptyString },
+    payload: { specNo: ItemNo, versionReason: Schema.NonEmptyString },
     success: SpecDetail,
     error: Schema.Union([NotFound, InvalidState]),
   }),
@@ -521,7 +521,7 @@ export class SpecRpcs extends RpcGroup.make(
    */
   Rpc.make("moveSpec", {
     payload: {
-      specNo: SpecNo,
+      specNo: ItemNo,
       customerCode: AccountCode,
       /** Why; kept in the spec's history. */
       reason: Schema.optionalKey(Schema.String),
@@ -567,7 +567,7 @@ export class SpecRpcs extends RpcGroup.make(
    * CAD (go-live questionnaire S4). Kept on the spec, so every version shows it.
    */
   Rpc.make("setSpecPotentialValue", {
-    payload: { specNo: SpecNo, potentialValue: Schema.NullOr(NonNegative) },
+    payload: { specNo: ItemNo, potentialValue: Schema.NullOr(NonNegative) },
     success: SpecDetail,
     error: NotFound,
   }),
@@ -600,7 +600,7 @@ export class SpecRpcs extends RpcGroup.make(
    * works orders, open purchase order lines or stock. Recorded in the spec's history.
    */
   Rpc.make("archiveSpec", {
-    payload: { specNo: SpecNo, archived: Schema.Boolean },
+    payload: { specNo: ItemNo, archived: Schema.Boolean },
     success: SpecDetail,
     error: Schema.Union([NotFound, InvalidState]),
   }),
@@ -616,20 +616,20 @@ export class SpecRpcs extends RpcGroup.make(
   Rpc.make("archiveOldSpecs", {
     payload: {
       ...ArchiveCutOff,
-      specNos: Schema.Array(SpecNo).pipe(Schema.check(Schema.isMaxLength(10000))),
+      specNos: Schema.Array(ItemNo).pipe(Schema.check(Schema.isMaxLength(10000))),
     },
-    success: Schema.Array(SpecNo),
+    success: Schema.Array(ItemNo),
   }),
   /** A spec's history: copies, moves, archiving and restoring, newest first. */
   Rpc.make("listSpecEvents", {
-    payload: { specNo: SpecNo },
+    payload: { specNo: ItemNo },
     success: Schema.Array(SpecEvent),
     error: NotFound,
   }),
 
   Rpc.make("listSpecSamples", {
     payload: {
-      specNo: Schema.optionalKey(SpecNo),
+      specNo: Schema.optionalKey(ItemNo),
       customerCode: Schema.optionalKey(AccountCode),
       status: Schema.optionalKey(SpecSampleStatus),
       ...Paging,

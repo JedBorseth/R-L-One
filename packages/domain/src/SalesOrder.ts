@@ -17,6 +17,7 @@ import {
   UnknownReference,
   ValidationFailed,
 } from "./Common.ts";
+import { ItemNo } from "./ItemNumber.ts";
 import { salesOrderStatuses } from "./literals.ts";
 
 /**
@@ -86,7 +87,7 @@ export class SalesOrderLine extends Schema.Class<SalesOrderLine>("SalesOrderLine
   partId: RowId,
   partNo: Schema.String,
   /** The spec and version the part was made from; null for non-finished parts. */
-  specNo: Schema.NullOr(Schema.Int),
+  specNo: Schema.NullOr(ItemNo),
   versionNo: Schema.NullOr(Schema.Int),
   description: Schema.String,
   orderType: SalesOrderType,
@@ -397,7 +398,7 @@ export const ListOrderLinesInput = Schema.Struct({
   customerCode: Schema.optionalKey(AccountCode),
   partId: Schema.optionalKey(RowId),
   /** Every version of a spec (order history by spec). */
-  specNo: Schema.optionalKey(PositiveInt),
+  specNo: Schema.optionalKey(ItemNo),
   status: Schema.optionalKey(SalesOrderStatus),
   /** Open lines with quantity left to despatch. */
   outstandingOnly: Schema.optionalKey(Schema.Boolean),
@@ -413,7 +414,7 @@ export const ListOrderLinesInput = Schema.Struct({
 export type ListOrderLinesInput = typeof ListOrderLinesInput.Type;
 
 export const CreateOrderFromSpecInput = Schema.Struct({
-  specNo: PositiveInt,
+  specNo: ItemNo,
   /** Defaults to the latest version. */
   versionNo: Schema.optionalKey(PositiveInt),
   /** Add the line to this open order of the spec's customer; omit for a new order. */

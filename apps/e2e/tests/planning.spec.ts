@@ -34,7 +34,7 @@ async function rpc<A = unknown>(
 async function newJob(request: APIRequestContext, machineCode: string) {
   const code = testCode();
   await rpc(request, "createCustomer", { code, name: `ZZ Planning ${code}` });
-  const spec = await rpc<{ specNo: number }>(request, "createSpec", {
+  const spec = await rpc<{ specNo: string }>(request, "createSpec", {
     customerCode: code,
     description: "ZZ planning carton",
     length16ths: 293,

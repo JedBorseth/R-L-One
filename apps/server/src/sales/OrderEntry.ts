@@ -113,10 +113,11 @@ export class OrderEntry extends Context.Service<
         const where = [
           sql`s.customer_code = ${input.customerCode}`,
           sql`NOT s.archived`,
-          ...(input.specNo === undefined ? [] : [sql`s.spec_no = ${input.specNo}`]),
+          ...(input.specNo === undefined ? [] : [sql`s.item_no = ${input.specNo}`]),
           ...(search
             ? [
-                sql`(s.spec_no::text LIKE ${`${search}%`} OR p.part_no LIKE ${`${search}%`}
+                sql`(item_number(s.item_no, v.version_no) ILIKE ${`%${search}%`}
+                     OR s.spec_no::text LIKE ${`${search}%`}
                      OR v.customer_ref ILIKE ${like} OR v.alt_ref ILIKE ${like}
                      OR v.description ILIKE ${like}
                      OR EXISTS (SELECT 1 FROM customer_prices cp
@@ -128,10 +129,10 @@ export class OrderEntry extends Context.Service<
         // the approved one before it.
         const rows = yield* sql`
           WITH item AS (
-            SELECT v.id AS version_id, s.id AS spec_id, s.spec_no AS "specNo",
+            SELECT v.id AS version_id, s.id AS spec_id, s.item_no AS "specNo",
                    v.version_no AS "versionNo", s.latest_version AS "latestVersion",
                    p.id AS "partId",
-                   s.spec_no::text || '.' || lpad(v.version_no::text, 3, '0') AS "partNo",
+                   item_number(s.item_no, v.version_no) AS "partNo",
                    v.status, v.description, v.customer_ref AS "customerRef",
                    v.length_16ths AS "length16ths", v.width_16ths AS "width16ths",
                    v.depth_16ths AS "depth16ths", v.price_unit_code AS "priceUnitCode",
@@ -147,7 +148,7 @@ export class OrderEntry extends Context.Service<
             ) v
             LEFT JOIN parts p ON p.spec_version_id = v.id
             WHERE ${sql.and(where)}
-            ORDER BY ordered_on DESC NULLS LAST, s.spec_no DESC
+            ORDER BY ordered_on DESC NULLS LAST, s.id DESC
             LIMIT ${Math.min(input.limit ?? 50, 500)} OFFSET ${input.offset ?? 0}
           )
           SELECT ${sql.literal(
@@ -194,7 +195,7 @@ export class OrderEntry extends Context.Service<
 
       /** The spec version a line names, with its customer, part and the date it is priced on. */
       const specOf = Effect.fn("OrderEntry.specOf")(function* (
-        specNo: number,
+        specNo: string,
         versionNo: number | undefined,
         orderDate: string | undefined,
       ) {
@@ -209,7 +210,7 @@ export class OrderEntry extends Context.Service<
           JOIN spec_versions v ON v.spec_id = s.id
             AND v.version_no = coalesce(${versionNo ?? null}::int, s.latest_version)
           LEFT JOIN parts p ON p.spec_version_id = v.id
-          WHERE s.spec_no = ${specNo}
+          WHERE s.item_no = ${specNo}
         `.pipe(Effect.flatMap(decodeSpecs), Effect.orDie);
         if (!spec) {
           return yield* new NotFound({

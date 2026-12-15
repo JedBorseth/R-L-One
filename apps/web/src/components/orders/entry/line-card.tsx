@@ -6,6 +6,7 @@ import type {
   PreviewOrderLineInput,
   SalesOrderEntryType,
 } from "@rl-one/domain";
+import { itemNumber } from "@rl-one/domain/literals";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Atom from "effect/reactivity/Atom";
 import { ChevronDownIcon, Trash2Icon, Undo2Icon } from "lucide-react";
@@ -144,8 +145,8 @@ export function LineCard({
           </p>
           {item.latestVersion > item.versionNo && (
             <p className="text-muted-foreground text-xs">
-              Version {item.latestVersion} is not approved yet; this orders version {item.versionNo}
-              .
+              {itemNumber(item.specNo, item.latestVersion)} is not approved yet; this orders{" "}
+              {itemNumber(item.specNo, item.versionNo)}.
             </p>
           )}
         </div>

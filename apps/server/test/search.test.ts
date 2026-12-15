@@ -228,6 +228,19 @@ layer(testLayer(SearchHandlers))("global search", (it) => {
     }),
   );
 
+  it.effect("finds an item by its number, one of its versions, or its OrderlineBOX number", () =>
+    Effect.gen(function* () {
+      const sql = yield* SqlClient.SqlClient;
+      const customer = yield* fixtures.customer();
+      const { specId, specNo } = yield* fixtures.spec(customer);
+      const old = 1_000_000_000 + specId;
+      yield* sql`UPDATE specs SET spec_no = ${old}, latest_version = 2 WHERE id = ${specId}`;
+      yield* sql`INSERT INTO spec_versions (spec_id, version_no) VALUES (${specId}, 2)`;
+      for (const query of [specNo, specNo.toLowerCase(), `${specNo}.1`, String(old)])
+        expect((yield* keys({ query, kinds: ["spec"] }))[0], query).toBe(`spec ${specNo}`);
+    }),
+  );
+
   it.effect("finds sizes and phone numbers however they are written", () =>
     Effect.gen(function* () {
       const sql = yield* SqlClient.SqlClient;
@@ -289,6 +302,16 @@ layer(testLayer(SearchHandlers))("global search", (it) => {
     }),
   );
 
+  it.effect("does not take a code ending in X and a number for a size", () =>
+    Effect.gen(function* () {
+      const customer = yield* fixtures.customer(`${zz("S").slice(0, 7)}12X`);
+      const orderNo = yield* order(customer);
+      expect(yield* keys({ query: `${customer} ${orderNo}`, kinds: ["order"] })).toEqual([
+        `order ${orderNo}`,
+      ]);
+    }),
+  );
+
   it.effect("leaves out kinds the caller may not open", () =>
     Effect.gen(function* () {
       const rpc = yield* client;
@@ -312,7 +335,8 @@ layer(testLayer(SearchHandlers))("global search", (it) => {
       // The shop floor has no customers, suppliers or purchase orders.
       expect(yield* kindsFor(shared, "shopfloor")).toEqual(["order", "spec", "part"]);
       // Nor does a typing mistake show it their names.
-      expect(yield* kindsFor(`${shared.slice(0, 8)}q`, "shopfloor")).toEqual([]);
+      const typo = `${shared.slice(0, 8)}${shared[8] === "q" ? "k" : "q"}`;
+      expect(yield* kindsFor(typo, "shopfloor")).toEqual([]);
     }),
   );
 
@@ -393,7 +417,9 @@ layer(testLayer(SearchHandlers))("global search", (it) => {
         Effect.orDie,
       );
       expect(yield* keys({ query: after })).toEqual([`customer ${code}`, ...records]);
-      expect(yield* keys({ query: before, kinds: ["order", "job", "customer"] })).toEqual([]);
+      // Nothing has the old name any more; names like it may still be offered.
+      const old = yield* rpc.globalSearch({ query: before, kinds: ["order", "job", "customer"] });
+      expect(old.approximate || old.hits.length === 0).toBe(true);
 
       const newCode = zz("N");
       yield* sql`UPDATE customers SET code = ${newCode} WHERE code = ${code}`.pipe(Effect.orDie);
@@ -513,7 +539,7 @@ layer(testLayer(SearchHandlers))("global search", (it) => {
             WHERE id = ${specVersionId}`,
         sql`UPDATE parts SET part_no = part_no || '-Z', description = 'Part again' WHERE id = ${partId}`,
         sql`UPDATE works_orders SET status = 'complete', due_on = due_on + 3 WHERE wo_no = ${woNo}`,
-        sql`UPDATE quotes SET status = 'won', quote_code = 'ZZU' WHERE customer_code = ${customer}`,
+        sql`UPDATE quotes SET status = 'won', item_no = 'ZZU' || quote_no WHERE customer_code = ${customer}`,
         sql`UPDATE invoice_lines SET sales_order_no = ${orderNo}, customer_po = 'ZZ-4'
             WHERE sales_order_line_id = ${lineId}`,
         sql`UPDATE invoices SET status = 'posted' WHERE invoice_no = ${despatchNo}`,

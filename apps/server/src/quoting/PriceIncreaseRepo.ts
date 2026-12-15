@@ -1,6 +1,7 @@
 import {
   type CurrentUser,
   InvalidState,
+  ItemNo,
   NotFound,
   PriceIncrease,
   PriceIncreaseImpact,
@@ -168,7 +169,7 @@ const LetterItemRow = Schema.Struct({
   customerCode: Schema.String,
   specId: Schema.NullOr(Schema.Int),
   partNo: Schema.String,
-  specNo: Schema.NullOr(Schema.Int),
+  specNo: Schema.NullOr(ItemNo),
   description: Schema.String,
   customerRef: Schema.String,
   basis: Schema.Literals(["band", "break"]),
@@ -833,7 +834,7 @@ export class PriceIncreaseRepo extends Context.Service<
       // -- Letters ----------------------------------------------------------------------
 
       /** Spec and part columns of a letter item, for `spec_versions v`, `specs s`. */
-      const partNo = `s.spec_no::text || '.' || lpad(v.version_no::text, 3, '0')`;
+      const partNo = `item_number(s.item_no, v.version_no)`;
 
       /**
        * Each price the increase changed (approved) or would change now (draft), per
@@ -846,7 +847,7 @@ export class PriceIncreaseRepo extends Context.Service<
           return decodeLetterItems(sql`
             SELECT * FROM (
               SELECT ch.customer_code AS "customerCode", s.id AS "specId",
-                     p.part_no AS "partNo", s.spec_no AS "specNo",
+                     p.part_no AS "partNo", s.item_no AS "specNo",
                      coalesce(nullif(cp.description, ''), nullif(p.description, ''), v.description, '') AS description,
                      coalesce(nullif(cp.customer_part_no, ''), v.customer_ref, '') AS "customerRef",
                      'band' AS basis, ch.from_qty::float8 AS quantity,
@@ -859,7 +860,7 @@ export class PriceIncreaseRepo extends Context.Service<
               LEFT JOIN specs s ON s.id = v.spec_id
               WHERE ch.increase_id = ${h.id} AND ch.target = 'customer_band'
               UNION ALL
-              SELECT ch.customer_code, s.id, ${sql.literal(partNo)}, s.spec_no, v.description,
+              SELECT ch.customer_code, s.id, ${sql.literal(partNo)}, s.item_no, v.description,
                      v.customer_ref, 'break', b.quantity::float8, ch.old_price::float8,
                      ch.new_price::float8, v.price_unit_code
               FROM price_increase_changes ch
@@ -877,7 +878,7 @@ export class PriceIncreaseRepo extends Context.Service<
         return decodeLetterItems(sql`
           SELECT * FROM (
             SELECT cp.customer_code AS "customerCode", s.id AS "specId",
-                   p.part_no AS "partNo", s.spec_no AS "specNo",
+                   p.part_no AS "partNo", s.item_no AS "specNo",
                    coalesce(nullif(cp.description, ''), nullif(p.description, ''), v.description, '') AS description,
                    coalesce(nullif(cp.customer_part_no, ''), v.customer_ref, '') AS "customerRef",
                    'band' AS basis, bd.from_qty::float8 AS quantity,
@@ -892,7 +893,7 @@ export class PriceIncreaseRepo extends Context.Service<
             LEFT JOIN specs s ON s.id = v.spec_id
             WHERE cp.live AND c.pct <> 0 AND ${newBand} <> bd.price_each
             UNION ALL
-            SELECT s.customer_code, s.id, ${sql.literal(partNo)}, s.spec_no, v.description,
+            SELECT s.customer_code, s.id, ${sql.literal(partNo)}, s.item_no, v.description,
                    v.customer_ref, 'break', b.quantity::float8, b.price_each::float8,
                    (${newBreak})::float8, v.price_unit_code
             FROM spec_qty_breaks b

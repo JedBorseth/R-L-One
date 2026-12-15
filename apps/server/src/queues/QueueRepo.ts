@@ -157,7 +157,7 @@ export class QueueRepo extends Context.Service<
                  c.name AS "customerName", p.part_no AS "partNo",
                  coalesce(nullif(l.description, ''), nullif(p.description, ''), v.description, '')
                    AS description,
-                 s.spec_no AS "specNo", v.version_no AS "versionNo",
+                 s.item_no AS "specNo", v.version_no AS "versionNo",
                  w.quantity::float8 AS quantity, w.due_on::text AS "dueOn"
           FROM works_orders w
           JOIN parts p ON p.id = w.part_id

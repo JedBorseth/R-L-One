@@ -34,7 +34,7 @@ test("starts a spec for the customer whose page is open", async ({ page, request
 
   await form.getByLabel("Description").fill("ZZ menu shipper");
   await form.getByRole("button", { name: "Create spec" }).click();
-  await expect(page).toHaveURL(/\/specs\/\d+/);
+  await expect(page).toHaveURL(/\/specs\/[A-Z]{2,5}\d+$/);
   await expect(form).toBeHidden();
 });
 

@@ -32,7 +32,7 @@ async function rpc<A = unknown>(
 
 /** An approved spec of the customer quoted at 2.00 for 500 and 1.50 for 1,000. */
 async function approvedSpec(request: APIRequestContext, customerCode: string, name: string) {
-  const spec = await rpc<{ specNo: number }>(request, "createSpec", {
+  const spec = await rpc<{ specNo: string }>(request, "createSpec", {
     customerCode,
     description: name,
     length16ths: 293,

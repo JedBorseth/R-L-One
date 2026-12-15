@@ -4,6 +4,8 @@ import {
   type CreateQuoteInput,
   CurrentUser,
   InvalidState,
+  ItemNo,
+  NO_CUSTOMER_PREFIX,
   NotFound,
   Quote,
   type QuoteFilter,
@@ -34,7 +36,7 @@ import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 import { containsPattern } from "../customers/sqlHelpers.ts";
-import { QuoteCodes, References, Sequences } from "../shared/index.ts";
+import { ItemNumbers, References, Sequences } from "../shared/index.ts";
 import { decodeJsonRows, jsonRows } from "../shared/JsonRows.ts";
 import { QuoteEngines } from "./QuoteEngines.ts";
 import { QuotingSetupRepo, settingsFrom } from "./QuotingSetupRepo.ts";
@@ -123,7 +125,8 @@ const SETTINGS_VALUE = "(SELECT value FROM quoting_settings WHERE id = 1)";
 const QuoteSummaryRowFields = {
   id: Schema.Int,
   quoteNo: Schema.Int,
-  quoteCode: Schema.NullOr(Schema.String),
+  itemNo: Schema.NullOr(Schema.String),
+  itemVersion: Schema.Int,
   reference: Schema.String,
   quoteType: Schema.String,
   customerCode: Schema.NullOr(Schema.String),
@@ -134,7 +137,7 @@ const QuoteSummaryRowFields = {
   validUntil: Schema.String,
   status: Schema.Literals(["draft", "sent", "won", "lost"]),
   approvalStatus: Schema.Literals(["none", "submitted", "approved", "changes", "rejected"]),
-  specNo: Schema.NullOr(Schema.Int),
+  specNo: Schema.NullOr(ItemNo),
   salesOrderNo: Schema.NullOr(Schema.Int),
   createdAt: Schema.Date,
   createdBy: Schema.NullOr(Schema.String),
@@ -192,7 +195,7 @@ const VersionRow = Schema.Struct({
   sentAt: Schema.NullOr(Schema.Date),
   status: Schema.String,
   reason: Schema.String,
-  specNo: Schema.NullOr(Schema.Int),
+  specNo: Schema.NullOr(ItemNo),
 });
 const decodeVersions = Schema.decodeUnknownEffect(Schema.Array(VersionRow));
 const SendRow = Schema.Struct({
@@ -251,13 +254,13 @@ const decodeSummaryRows = Schema.decodeUnknownEffect(Schema.Array(SummaryRow));
 const isStaffEmail = Schema.is(StaffEmail);
 
 const QUOTE_SUMMARY_SELECT = `
-  q.id, q.quote_no AS "quoteNo", q.quote_code AS "quoteCode", q.reference,
+  q.id, q.quote_no AS "quoteNo", q.item_no AS "itemNo", q.item_version AS "itemVersion", q.reference,
   q.quote_type AS "quoteType",
   q.customer_code AS "customerCode", c.name AS "customerName",
   q.title, q.description, q.quote_date::text AS "quoteDate",
   (q.quote_date + q.valid_days)::text AS "validUntil", q.status,
   q.approval_status AS "approvalStatus",
-  s.spec_no AS "specNo", q.sales_order_no AS "salesOrderNo", q.created_at AS "createdAt",
+  s.item_no AS "specNo", q.sales_order_no AS "salesOrderNo", q.created_at AS "createdAt",
   q.created_by AS "createdBy", cu.name AS "createdByName", cu.email AS "createdByEmail",
   q.updated_at AS "updatedAt",
   (SELECT count(*)::int FROM quotes f
@@ -448,7 +451,12 @@ export class QuoteRepo extends Context.Service<
     /** Records a conversion: won (if not already), the spec and order, and the events. */
     readonly recordConverted: (
       row: QuoteRow,
-      result: { readonly specId: number; readonly specNo: number; readonly orderNo: number | null },
+      result: {
+        readonly specId: number;
+        /** The item version it became, as shown (CPP1001.1). */
+        readonly item: string;
+        readonly orderNo: number | null;
+      },
     ) => Effect.Effect<void, never, CurrentUser>;
     /** The engine's context for today's setup. */
     readonly context: () => Effect.Effect<QuotingContext>;
@@ -461,7 +469,7 @@ export class QuoteRepo extends Context.Service<
       const sequences = yield* Sequences;
       const references = yield* References;
       const engines = yield* QuoteEngines;
-      const quoteCodes = yield* QuoteCodes;
+      const itemNumbers = yield* ItemNumbers;
       const setup = yield* QuotingSetupRepo;
 
       const transaction = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
@@ -496,7 +504,6 @@ export class QuoteRepo extends Context.Service<
         const topTotal = topTotalOf(breaks);
         return {
           quoteNo: row.quoteNo,
-          quoteCode: row.quoteCode,
           reference: row.reference,
           quoteType: row.quoteType,
           customerCode: row.customerCode,
@@ -560,7 +567,7 @@ export class QuoteRepo extends Context.Service<
         const versionRows = yield* sql`
           SELECT f.id, f.quote_no AS "quoteNo", f.reference, f.quote_date::text AS "quoteDate",
                  f.sent_at AS "sentAt", f.status, f.requote_reason AS reason,
-                 s.spec_no AS "specNo"
+                 s.item_no AS "specNo"
           FROM quotes f LEFT JOIN specs s ON s.id = f.spec_id
           WHERE coalesce(f.family_id, f.id) = ${row!.familyId ?? row!.id}
           ORDER BY f.quote_no
@@ -615,13 +622,13 @@ export class QuoteRepo extends Context.Service<
       /** The filter's conditions on `QUOTE_FROM`, and the exact-number match for ordering. */
       const filterWhere = (filter: QuoteFilter, userId: string) => {
         const search = filter.search?.trim();
-        // A quote number as typed: CPP0001, 0001 or 1 (the letters are optional).
-        const number = search ? /^([A-Za-z]{3})?(\d{1,9})$/.exec(search) : null;
-        const exact = number
-          ? sql`(q.quote_no = ${Number(number[2])}${
-              number[1] ? sql` AND q.quote_code = ${number[1].toUpperCase()}` : sql``
-            })`
-          : sql`false`;
+        // A quote number as typed: CPP1001.1, CPP1001, or 1001 (the letters are optional).
+        const number = search ? /^([A-Za-z]{2,5})?0*(\d{1,9})(\.\d{1,3})?$/.exec(search) : null;
+        const exact = !number
+          ? sql`false`
+          : number[1]
+            ? sql`upper(q.reference) = ${search!.toUpperCase()}`
+            : sql`(q.reference ~ ${`^[A-Z]*0*${number[2]}${(number[3] ?? "").replace(".", "\\.")}$`})`;
         const where = sql.and([
           sql`true`,
           filter.status === undefined ? sql`true` : sql`q.status = ${filter.status}`,
@@ -643,7 +650,7 @@ export class QuoteRepo extends Context.Service<
             : sql`q.status = 'lost' AND q.lost_reason_code = ${filter.lostReasonCode}`,
           filter.specNo === undefined
             ? sql`true`
-            : sql`q.spec_id = (SELECT id FROM specs WHERE spec_no = ${filter.specNo})`,
+            : sql`q.spec_id = (SELECT id FROM specs WHERE item_no = ${filter.specNo})`,
           !search
             ? sql`true`
             : sql`(${exact}
@@ -940,6 +947,34 @@ export class QuoteRepo extends Context.Service<
         return { inputs: run.inputs, result: run.result as CalcResult, breaks };
       });
 
+      /**
+       * The number a quote takes (shared/ItemNumbers.ts): the customer's next item number, or
+       * for a requote the next decimal of the quote it replaces. A quote with no customer
+       * shows XXX and its key until it has one.
+       */
+      const numberFor = Effect.fn("QuoteRepo.numberFor")(function* (
+        customerCode: string | null,
+        requoteOf?: QuoteRow,
+      ) {
+        if (customerCode === null) {
+          return { item_no: null, item_version: 1, quote_code: NO_CUSTOMER_PREFIX };
+        }
+        // An item moved to another customer since is no longer this customer's to version.
+        const itemNo = requoteOf?.itemNo ?? null;
+        const moved =
+          itemNo !== null &&
+          (yield* sql`
+            SELECT 1 FROM specs WHERE item_no = ${itemNo} AND customer_code <> ${customerCode}
+          `.pipe(Effect.orDie)).length > 0;
+        return itemNo !== null && !moved
+          ? {
+              item_no: itemNo,
+              item_version: yield* itemNumbers.nextVersion(itemNo),
+              quote_code: null,
+            }
+          : { item_no: yield* itemNumbers.next(customerCode), item_version: 1, quote_code: null };
+      });
+
       const insertQuote = Effect.fn("QuoteRepo.insertQuote")(function* (fields: {
         readonly quoteType: QuoteTypeId;
         readonly customerCode: string | null;
@@ -949,9 +984,11 @@ export class QuoteRepo extends Context.Service<
         readonly customerNotes?: string;
         readonly internalNotes?: string;
         readonly notesDoc?: ReadonlyArray<QuoteNoteBlock>;
+        /** The quote this one replaces: its next version, for the same customer. */
+        readonly requoteOf?: QuoteRow;
       }) {
         const user = yield* CurrentUser;
-        // The shared sequence, past any number a quote from before quote codes holds.
+        // The quote's key, past any number a quote from before item numbers holds.
         let quoteNo = yield* sequences.next("quote");
         while (
           (yield* sql`SELECT 1 FROM quotes WHERE quote_no = ${quoteNo}`.pipe(Effect.orDie)).length >
@@ -959,11 +996,10 @@ export class QuoteRepo extends Context.Service<
         ) {
           quoteNo = yield* sequences.next("quote");
         }
-        const quoteCode = yield* quoteCodes.forQuote(fields.customerCode);
         const [row] = yield* sql`
           INSERT INTO quotes ${sql.insert({
             quote_no: quoteNo,
-            quote_code: quoteCode,
+            ...(yield* numberFor(fields.customerCode, fields.requoteOf)),
             quote_type: fields.quoteType,
             customer_code: fields.customerCode,
             contact_id: fields.contactId,
@@ -981,14 +1017,6 @@ export class QuoteRepo extends Context.Service<
       });
 
       const quoteKey = (row: QuoteRow) => row.reference;
-
-      /** A draft's letters follow its customer; a quote from before quote codes has none. */
-      const stampCode = (row: QuoteRow, customerCode: string | null) =>
-        Effect.gen(function* () {
-          if (row.quoteCode === null) return {};
-          const code = yield* quoteCodes.forQuote(customerCode);
-          return code === row.quoteCode ? {} : { quote_code: code };
-        });
 
       const lock = Effect.fn("QuoteRepo.lock")(function* (quoteNo: number) {
         const row = yield* findRow(quoteNo, true);
@@ -1117,7 +1145,8 @@ export class QuoteRepo extends Context.Service<
             const patch: Record<string, unknown> = {
               customer_code: customerCode,
               contact_id: contactId,
-              ...(row.status === "draft" ? yield* stampCode(row, customerCode) : {}),
+              // Another customer's number: the quote takes the next one of its new customer.
+              ...(customerCode === row.customerCode ? {} : yield* numberFor(customerCode)),
             };
             if (input.title !== undefined) patch.title = input.title;
             if (input.quoteDate !== undefined) patch.quote_date = input.quoteDate;
@@ -1281,6 +1310,7 @@ export class QuoteRepo extends Context.Service<
             const { ctx } = yield* setup.context();
             const created = yield* insertQuote({
               quoteType: source.quoteType as QuoteTypeId,
+              requoteOf: source,
               customerCode: source.customerCode,
               contactId: source.contactId,
               title: source.title,
@@ -1435,7 +1465,6 @@ export class QuoteRepo extends Context.Service<
                 status: "draft",
                 lost_reason_code: null,
                 lost_note: "",
-                ...(yield* stampCode(row, row.customerCode)),
               });
               yield* sql`UPDATE quotes SET decided_at = NULL WHERE id = ${row.id}`.pipe(
                 Effect.orDie,
@@ -1559,7 +1588,7 @@ export class QuoteRepo extends Context.Service<
         row: QuoteRow,
         result: {
           readonly specId: number;
-          readonly specNo: number;
+          readonly item: string;
           readonly orderNo: number | null;
         },
       ) {
@@ -1577,8 +1606,8 @@ export class QuoteRepo extends Context.Service<
           row.id,
           "converted",
           result.orderNo === null
-            ? `Spec ${result.specNo}`
-            : `Spec ${result.specNo}, sales order ${result.orderNo}`,
+            ? `Item ${result.item}`
+            : `Item ${result.item}, sales order ${result.orderNo}`,
         );
       });
 

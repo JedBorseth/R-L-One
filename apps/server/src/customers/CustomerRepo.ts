@@ -9,10 +9,10 @@ import {
   CustomerOnboarding,
   CustomerSummary,
   InvalidState,
+  type ItemPrefixTaken,
   type ListCustomersInput,
   type OnboardingCheck,
   ProspectChecksMissing,
-  type QuoteCodeTaken,
   type RecordOnboardingCheckInput,
   type RenameCustomerInput,
   type UnknownReference,
@@ -25,7 +25,7 @@ import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 import { actorId } from "../shared/Actor.ts";
-import { QuoteCodes, References } from "../shared/index.ts";
+import { ItemNumbers, References } from "../shared/index.ts";
 import { columnsOf, containsPattern, pageOf } from "./sqlHelpers.ts";
 
 /** A customer row: the conversion time comes out of `json_build_object` as text. */
@@ -72,14 +72,14 @@ export class CustomerRepo extends Context.Service<
       input: CreateCustomerInput,
     ) => Effect.Effect<
       Customer,
-      CustomerCodeTaken | UnknownReference | ValidationFailed | QuoteCodeTaken,
+      CustomerCodeTaken | UnknownReference | ValidationFailed | ItemPrefixTaken,
       CurrentUser
     >;
     readonly update: (
       input: UpdateCustomerInput,
     ) => Effect.Effect<
       Customer,
-      CustomerNotFound | UnknownReference | ValidationFailed | QuoteCodeTaken
+      CustomerNotFound | UnknownReference | ValidationFailed | ItemPrefixTaken
     >;
     /** Change the code; foreign keys cascade it to every record that uses it. */
     readonly rename: (
@@ -119,7 +119,7 @@ export class CustomerRepo extends Context.Service<
     Effect.gen(function* () {
       const sql = yield* SqlClient.SqlClient;
       const references = yield* References;
-      const quoteCodes = yield* QuoteCodes;
+      const itemNumbers = yield* ItemNumbers;
 
       const select = sql`
         SELECT code, name, account_type AS "accountType", address_lines AS "addressLines",
@@ -135,7 +135,7 @@ export class CustomerRepo extends Context.Service<
                payment_terms AS "paymentTerms", alt_code AS "altCode",
                home_or_export AS "homeOrExport", cash_account AS "cashAccount",
                apply_delivery_charge AS "applyDeliveryCharge", po_required AS "poRequired",
-               quote_code AS "quoteCode", notes, inactive,
+               item_prefix AS "itemPrefix", notes, inactive,
                json_build_object(
                  'lastContactOn', (SELECT max(a.occurred_on)::text FROM customer_activities a
                                    WHERE a.customer_code = customers.code),
@@ -233,8 +233,8 @@ export class CustomerRepo extends Context.Service<
           yield* checkCodes(input);
           const createdBy = yield* actorId;
           const columns = accountColumns(input);
-          if (input.quoteCode !== undefined) {
-            columns.quote_code = yield* quoteCodes.check(input.quoteCode, input.code);
+          if (input.itemPrefix !== undefined) {
+            columns.item_prefix = yield* itemNumbers.checkPrefix(input.itemPrefix, input.code);
           }
           yield* sql`INSERT INTO customers ${sql.insert({ code: input.code, ...columns, created_by: createdBy })}`.pipe(
             Effect.catchIf(
@@ -252,11 +252,11 @@ export class CustomerRepo extends Context.Service<
         function* (input: UpdateCustomerInput) {
           yield* checkCodes(input);
           const columns = accountColumns(input);
-          const quoteCode =
-            input.quoteCode === undefined
+          const itemPrefix =
+            input.itemPrefix === undefined
               ? undefined
-              : yield* quoteCodes.check(input.quoteCode, input.code);
-          if (quoteCode !== undefined) columns.quote_code = quoteCode;
+              : yield* itemNumbers.checkPrefix(input.itemPrefix, input.code);
+          if (itemPrefix !== undefined) columns.item_prefix = itemPrefix;
           if (Object.keys(columns).length > 0) {
             yield* sql`
               UPDATE customers SET ${sql.update(columns)}, updated_at = now()
@@ -265,7 +265,7 @@ export class CustomerRepo extends Context.Service<
           }
           const customer = yield* find(input.code);
           if (!customer) return yield* new CustomerNotFound({ code: input.code });
-          if (quoteCode) yield* quoteCodes.followCustomer(input.code, quoteCode);
+          if (itemPrefix) yield* itemNumbers.followCustomer(input.code, itemPrefix);
           return customer;
         },
         sql.withTransaction,

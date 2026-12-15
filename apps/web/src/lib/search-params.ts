@@ -3,12 +3,15 @@
  *
  * A route's `validateSearch` stays in the router's route tree, which ships in the entry chunk
  * every page loads (the sign-in page included), so it must not import Effect Schema, the RPC
- * contract or any component. These parsers have no dependencies: a value of the wrong type
+ * contract or any component. These parsers have no dependencies beyond
+ * `@rl-one/domain/literals`: a value of the wrong type
  * is dropped, and the page treats it as not given.
  *
  * The router has already JSON-decoded each value (`?all=true` is `true`, `?order=12` is `12`,
  * and a string that looks like a number arrives quoted), so a parser only checks the type.
  */
+
+import { isItemNo } from "@rl-one/domain/literals";
 
 type Parser<A> = (value: unknown) => A | undefined;
 
@@ -32,6 +35,12 @@ export const boolean: Parser<boolean> = (value) => (typeof value === "boolean" ?
 
 export const number: Parser<number> = (value) =>
   typeof value === "number" && Number.isFinite(value) ? value : undefined;
+
+/** An item number. An old one that is all digits (200247) arrives from the URL as a number. */
+export const itemNo: Parser<string> = (value) => {
+  const text = typeof value === "number" ? String(value) : value;
+  return typeof text === "string" && isItemNo(text) ? text : undefined;
+};
 
 /** One of `values`. */
 export const literal =

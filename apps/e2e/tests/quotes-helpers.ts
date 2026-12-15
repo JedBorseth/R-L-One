@@ -121,7 +121,7 @@ export const quoteNoOf = (page: Page) => Number(new URL(page.url()).pathname.spl
 
 /** The quote number the editor's heading shows, once it shows one (CPP0001, XXX0002). */
 export async function referenceOf(page: Page) {
-  const heading = page.getByRole("heading", { level: 1, name: /^Quote [A-Z]{3}\d{4,}$/ });
+  const heading = page.getByRole("heading", { level: 1, name: /^Quote [A-Z]{2,5}\d{4,}(\.\d+)?$/ });
   await expect(heading).toBeVisible();
   return ((await heading.textContent()) ?? "").replace(/^Quote/, "").trim();
 }

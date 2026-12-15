@@ -1,5 +1,6 @@
 import { useAtomValue } from "@effect/atom-react";
 import type { SalesOrderLine, SpecDetail } from "@rl-one/domain";
+import { isItemNo, itemNumber } from "@rl-one/domain/literals";
 import { ClientOnly, createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import {
@@ -71,21 +72,21 @@ export const Route = createFileRoute("/_staff/specs/$specNo")({
 
 function SpecPage() {
   const { specNo } = Route.useParams();
-  const parsed = Number(specNo);
-  if (!Number.isInteger(parsed) || parsed <= 0) return <SpecNotFound specNo={specNo} />;
+  const itemNo = specNo.toUpperCase();
+  if (!isItemNo(itemNo)) return <SpecNotFound specNo={specNo} />;
   return (
     <ClientOnly fallback={<SpecSkeleton />}>
-      <SpecView specNo={parsed} />
+      <SpecView specNo={itemNo} />
     </ClientOnly>
   );
 }
 
-function SpecView({ specNo }: { readonly specNo: number }) {
+function SpecView({ specNo }: { readonly specNo: string }) {
   const { v } = Route.useSearch();
   const result = useAtomValue(specQuery(specNo, v));
   return AsyncResult.builder(result)
     .onInitial(() => <SpecSkeleton />)
-    .onErrorTag("NotFound", () => <SpecNotFound specNo={String(specNo)} />)
+    .onErrorTag("NotFound", () => <SpecNotFound specNo={specNo} />)
     .onFailure(() => (
       <Page>
         <Panel>
@@ -178,9 +179,8 @@ function SpecDetailPage({ spec }: { readonly spec: SpecDetail }) {
         }
         title={
           <span className="flex items-center gap-3">
-            <span className="font-mono tracking-tight">{spec.specNo}</span>
-            <span className="text-muted-foreground font-mono text-base font-normal">
-              v{spec.versionNo}
+            <span className="font-mono tracking-tight">
+              {itemNumber(spec.specNo, spec.versionNo)}
             </span>
             <SpecStatusBadge status={spec.status} />
           </span>
@@ -197,6 +197,11 @@ function SpecDetailPage({ spec }: { readonly spec: SpecDetail }) {
               {spec.customerName}
             </Link>
             <Code className="text-muted-foreground">{spec.customerCode}</Code>
+            {spec.orderlineSpecNo !== null && (
+              <span className="text-muted-foreground">
+                OrderlineBOX <Code>{spec.orderlineSpecNo}</Code>
+              </span>
+            )}
             <SpecSourceQuote specNo={spec.specNo} />
             {spec.versionNo !== spec.latestVersion && (
               <>
@@ -279,6 +284,7 @@ function SpecDetailPage({ spec }: { readonly spec: SpecDetail }) {
           <SpecSamples specNo={spec.specNo} versionNo={spec.versionNo} versions={spec.versions} />
           <Panel title="Versions" description={`${spec.versions.length} on file`}>
             <VersionList
+              specNo={spec.specNo}
               versions={spec.versions}
               current={spec.versionNo}
               onSelect={(v) =>
@@ -397,7 +403,7 @@ const historyColumns = lineHelper.columns([
 ]);
 
 /** Needs `orders.view`; values show with `prices.view`. */
-function OrderHistory({ specNo }: { readonly specNo: number }) {
+function OrderHistory({ specNo }: { readonly specNo: string }) {
   const navigate = useNavigate();
   const showMoney = useAccess().can("prices.view");
   const result = useAtomValue(specOrderLinesQuery(specNo));

@@ -59,7 +59,7 @@ async function boardJob(request: APIRequestContext) {
     reasonText: "ZZ e2e board",
   });
   await rpc(request, "createCustomer", { code, name: `ZZ Bookings ${code}` });
-  const spec = await rpc<{ specNo: number }>(request, "createSpec", {
+  const spec = await rpc<{ specNo: string }>(request, "createSpec", {
     customerCode: code,
     description: "ZZ booking carton",
     length16ths: 293,

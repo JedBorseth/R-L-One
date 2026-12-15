@@ -93,8 +93,8 @@ export const describeCustomerError = (error: unknown): string =>
   describeError(error, {
     CustomerCodeTaken: () => "That account code is already taken",
     AlreadyExists: () => "That account code is already taken",
-    QuoteCodeTaken: (e) =>
-      `${e.quoteCode} is already on ${e.customerCode}'s quotes: pick other letters`,
+    ItemPrefixTaken: (e) =>
+      `${e.itemPrefix} is already on ${e.customerCode}'s item numbers: pick other letters`,
     CustomerNotFound: () => "This account no longer exists",
     ProspectChecksMissing: (e) =>
       `Not recorded yet: ${e.missing
