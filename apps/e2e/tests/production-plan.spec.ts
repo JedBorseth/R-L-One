@@ -143,6 +143,7 @@ test("outstanding job sheets show the customer's reference and print the jobs pi
   // Picking does not open the job.
   await expect(page).toHaveURL(/\/production\?/);
   await page.getByRole("link", { name: "Print 1 picked" }).click();
-  await expect(page).toHaveURL(new RegExp(`/production/print\\?wos=${job.woNo}`));
+  // One job number alone is written as a quoted string (`%22...%22`); the route reads both.
+  await expect(page).toHaveURL(new RegExp(`/production/print\\?wos=(%22)?${job.woNo}(%22)?$`));
   await expect(page.getByRole("article", { name: `Job sheet ${job.woNo}` })).toBeVisible();
 });
