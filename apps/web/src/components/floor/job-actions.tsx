@@ -48,7 +48,13 @@ function Actions({ job, kitJob }: { readonly job: WorksOrder; readonly kitJob: b
   return (
     <section aria-label="Board and stock" className={cn(card, "space-y-3 p-5")}>
       <p className="text-muted-foreground text-lg tabular">
-        {job.needsBoard && <>{formatInteger(job.boardIssuedQty)} sheets issued · </>}
+        {job.needsBoard && (
+          <>
+            {formatInteger(job.boardIssuedQty)}
+            {job.boardRequiredQty !== null && <> of {formatInteger(job.boardRequiredQty)}</>} sheets
+            issued ·{" "}
+          </>
+        )}
         {formatInteger(job.bookedToStockQty)} of {formatInteger(job.quantity)} in stock
         {waiting > 0 && (
           <span className="text-warning-ink font-medium">

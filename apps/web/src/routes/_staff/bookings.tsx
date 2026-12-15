@@ -1,12 +1,14 @@
-import type { IsoDate, ProductionBooking } from "@rl-one/domain";
-import { createFileRoute } from "@tanstack/react-router";
+import type { IsoDate, MachineJob, ProductionBooking } from "@rl-one/domain";
+import { createFileRoute, Link } from "@tanstack/react-router";
+import { StatusBadge } from "@/components/app/page";
 import { type Column, DataTable } from "@/components/data-table";
 import { DateFilter, FilterBar, SearchFilter } from "@/components/filters";
 import { JobLink } from "@/components/links";
 import { Page, Section } from "@/components/page";
 import { QueryView } from "@/components/query-view";
-import { dateTime, qty, text } from "@/lib/format";
+import { date, dateTime, qty, text, todayIso } from "@/lib/format";
 import { searchParams, string } from "@/lib/search-params";
+import { productionKey } from "@/rpc/production";
 import { RlOneClient } from "@/rpc-client";
 
 const LIMIT = 200;
@@ -16,6 +18,8 @@ const bookingsSearch = searchParams({
   job: string,
   from: string,
   to: string,
+  /** A machine's outstanding jobs planned on or before this day (default today). */
+  through: string,
 });
 
 export const Route = createFileRoute("/_staff/bookings")({
@@ -44,6 +48,95 @@ const columns: ReadonlyArray<Column<ProductionBooking>> = [
   },
 ];
 
+/** Whether an operation could be booked as OrderlineBOX has it, and why not. */
+const bookableText = (j: MachineJob) =>
+  j.bookable ? "Bookable" : !j.jobSheetPrinted ? "Sheet not printed" : "Not loaded";
+
+const machineJobColumns = (today: string): ReadonlyArray<Column<MachineJob>> => [
+  {
+    header: "Planned",
+    cell: (j) => (
+      <span className={j.plannedOn < today ? "text-critical-ink font-medium" : undefined}>
+        {date(j.plannedOn)}
+      </span>
+    ),
+  },
+  { header: "Due", cell: (j) => date(j.jobDueOn) },
+  { header: "Job", cell: (j) => <JobLink woNo={j.woNo} /> },
+  { header: "Seq", cell: (j) => j.seq, numeric: true },
+  { header: "Customer", cell: (j) => text(j.customerName), className: "max-w-48 truncate" },
+  { header: "Customer PO", cell: (j) => text(j.customerPo) },
+  { header: "Customer ref", cell: (j) => text(j.customerRef) },
+  { header: "Item", cell: (j) => j.partNo },
+  { header: "Order qty", cell: (j) => qty(j.orderQty), numeric: true },
+  { header: "Planned qty", cell: (j) => qty(j.plannedQty), numeric: true },
+  { header: "Loaded", cell: (j) => qty(j.loadedQty), numeric: true },
+  { header: "Booked", cell: (j) => qty(j.bookedQty), numeric: true },
+  {
+    header: "Bookable",
+    cell: (j) => (
+      <StatusBadge tone={j.bookable ? "success" : "warning"}>{bookableText(j)}</StatusBadge>
+    ),
+  },
+  {
+    header: "Labels",
+    cell: (j) => (
+      <Link
+        to="/production/$woNo/labels"
+        params={{ woNo: String(j.woNo) }}
+        search={{ ahead: true }}
+        className="text-primary underline-offset-4 hover:underline"
+      >
+        Labels
+      </Link>
+    ),
+  },
+];
+
+/**
+ * Bookings By Machine / Jobs By Machine: what is still to run on one machine, planned on or
+ * before a day, arrears included, in plan order.
+ */
+function MachineJobs({
+  machineCode,
+  through,
+  onThroughChange,
+}: {
+  readonly machineCode: string;
+  readonly through: string | undefined;
+  readonly onThroughChange: (through: string | undefined) => void;
+}) {
+  const today = todayIso();
+  const day = through ?? today;
+  const atom = RlOneClient.query(
+    "machineJobs",
+    { machineCode, through: day as IsoDate },
+    { reactivityKeys: [productionKey] },
+  );
+  return (
+    <Section
+      title={`Outstanding on ${machineCode}`}
+      description="Operations planned on or before the day, late ones included, not yet fully booked or ticked complete."
+    >
+      <div className="space-y-4">
+        <FilterBar>
+          <DateFilter label="Planned through" value={day} onChange={onThroughChange} />
+        </FilterBar>
+        <QueryView atom={atom}>
+          {(rows) => (
+            <DataTable
+              rows={rows}
+              columns={machineJobColumns(today)}
+              rowKey={(j) => j.operationId}
+              empty={`Nothing outstanding on ${machineCode} through ${date(day)}.`}
+            />
+          )}
+        </QueryView>
+      </div>
+    </Section>
+  );
+}
+
 function BookingsPage() {
   const search = Route.useSearch();
   const navigate = Route.useNavigate();
@@ -62,8 +155,15 @@ function BookingsPage() {
   return (
     <Page
       title="Production bookings"
-      description="Good, scrap and time booked against job operations."
+      description="Good, scrap and time booked against job operations; pick a machine for its outstanding jobs."
     >
+      {search.machine && /^[A-Z0-9]{1,6}$/.test(search.machine) && (
+        <MachineJobs
+          machineCode={search.machine}
+          through={search.through}
+          onThroughChange={(through) => setSearch({ through })}
+        />
+      )}
       <Section title="Bookings">
         <div className="space-y-4">
           <FilterBar>

@@ -45,6 +45,7 @@ import {
   productionKey,
 } from "@/rpc/production";
 import { isBookable } from "./book-production-dialog";
+import { BoardRequirement } from "./issue-material-dialog";
 import { isOperationEditable, isRouteEditable } from "./route-editor";
 import { Meter } from "./status";
 
@@ -318,6 +319,19 @@ export function OperationRoute({
                       {formatInteger(op.scrappedQty)} scrap
                     </span>
                   )}
+                  {/* OrderlineBOX's loading: printing the sheet loads the first step, each
+                      booking the next. Shown, not enforced (docs/orderline-departures.md). */}
+                  {op.completedAt === null && op.outsideProcessCode === null && (
+                    <span
+                      className={cn(
+                        "ml-2",
+                        op.bookable ? "text-muted-foreground" : "text-warning-ink",
+                      )}
+                    >
+                      {formatInteger(op.loadedQty)} loaded ·{" "}
+                      {op.bookable ? "bookable" : "not bookable"}
+                    </span>
+                  )}
                 </span>
               </div>
             </div>
@@ -458,6 +472,7 @@ function MaterialStep({
             </Button>
           )}
         </div>
+        <BoardRequirement job={job} className="text-muted-foreground mt-1 text-xs" />
         <p className="text-muted-foreground mt-1 text-xs">
           {job.materialIssues.length > 0
             ? `${job.materialIssues.length} material movement${job.materialIssues.length === 1 ? "" : "s"} on this job`

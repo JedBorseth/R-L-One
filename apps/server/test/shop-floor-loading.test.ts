@@ -1,0 +1,213 @@
+import { expect, layer } from "@effect/vitest";
+import { type IsoDate, ProductionRpcs } from "@rl-one/domain";
+import * as Effect from "effect/Effect";
+import { RpcTest } from "effect/rpc";
+import * as Schema from "effect/Schema";
+import * as SqlClient from "effect/sql/SqlClient";
+import { ProductionHandlers } from "../src/production/handlers.ts";
+import { Sequences, StockLedger } from "../src/shared/index.ts";
+import { fixtures, testLayer } from "./support.ts";
+
+/**
+ * Shop-floor loading (PCKt024, PCKt003, PCKt036): the loaded quantity and the bookable flag
+ * of each operation, a machine's list of outstanding jobs with arrears, the board a job
+ * needs against what was issued (PCKt011), issue dates, and where booked pallets go.
+ */
+
+const decodeIds = Schema.decodeUnknownEffect(Schema.Array(Schema.Struct({ id: Schema.Int })));
+
+/** An order's job for 1000 over two machines (m1 at seq 20, m2 at seq 30). */
+const newJob = (options: { board?: boolean } = {}) =>
+  Effect.gen(function* () {
+    const sql = yield* SqlClient.SqlClient;
+    const client = yield* RpcTest.makeClient(ProductionRpcs);
+    const customerCode = yield* fixtures.customer();
+    const m1 = yield* fixtures.machine();
+    const m2 = yield* fixtures.machine();
+    const spec = yield* fixtures.spec(customerCode, { machines: [m1, m2] });
+    yield* sql`UPDATE spec_versions SET customer_ref = 'ZZ-REF-9' WHERE id = ${spec.specVersionId}`;
+    const partId = yield* fixtures.finishedPart(spec.specVersionId, customerCode);
+    const board = yield* fixtures.boardPart();
+    if (options.board) {
+      yield* sql`
+        UPDATE spec_versions
+        SET stock_board_part_id = ${board.partId}, number_out_deckle = 2, number_out_chop = 1
+        WHERE id = ${spec.specVersionId}
+      `;
+    }
+    const orderNo = yield* (yield* Sequences).next("sales_order");
+    yield* sql`
+      INSERT INTO sales_orders (order_no, customer_code, customer_po)
+      VALUES (${orderNo}, ${customerCode}, 'ZZPO-77')
+    `;
+    const [line] = yield* sql`
+      INSERT INTO sales_order_lines (order_no, line_no, part_id, order_type, quantity, price,
+                                     price_unit_code, cost_price, due_on)
+      VALUES (${orderNo}, 1, ${partId}, 'sales_and_works', 1200, 1.5, 'EAC', 0.5,
+              '2033-03-03'::date)
+      RETURNING id
+    `.pipe(Effect.flatMap(decodeIds));
+    const woNo = orderNo * 100 + 1;
+    yield* sql`
+      INSERT INTO works_orders (wo_no, sales_order_line_id, part_id, quantity, due_on)
+      VALUES (${woNo}, ${line!.id}, ${partId}, 1000, '2033-03-03')
+    `;
+    yield* sql`
+      INSERT INTO job_operations (wo_no, seq, machine_code, planned_qty, planned_on)
+      VALUES (${woNo}, 20, ${m1}, 1000, '2026-01-05'), (${woNo}, 30, ${m2}, 1000, '2033-02-01')
+    `;
+    const operatorCode = yield* fixtures.referenceCode("operator", "ZZOP1");
+    const ops = Effect.map(client.getWorksOrder({ woNo }), (job) => ({
+      job,
+      first: job.operations.find((o) => o.seq === 20)!,
+      second: job.operations.find((o) => o.seq === 30)!,
+    }));
+    return { client, woNo, m1, m2, partId, board, operatorCode, ops };
+  }).pipe(Effect.orDie);
+
+layer(testLayer(ProductionHandlers))("shop-floor loading", (it) => {
+  it.effect("printing loads the first operation and each booking loads the next", () =>
+    Effect.gen(function* () {
+      const { client, woNo, operatorCode, ops } = yield* newJob();
+      const before = yield* ops;
+      expect([before.first.loadedQty, before.first.bookable]).toEqual([0, false]);
+      expect([before.second.loadedQty, before.second.bookable]).toEqual([0, false]);
+
+      yield* client.markJobSheetPrinted({ woNo });
+      const printed = yield* ops;
+      expect([printed.first.loadedQty, printed.first.bookable]).toEqual([1000, true]);
+      expect([printed.second.loadedQty, printed.second.bookable]).toEqual([0, false]);
+
+      yield* client.bookProduction({ operationId: printed.first.id, goodQty: 400, operatorCode });
+      const booked = yield* ops;
+      expect([booked.second.loadedQty, booked.second.bookable]).toEqual([400, true]);
+
+      // A step ticked complete is no longer bookable, whatever is loaded on it.
+      yield* client.completeOperation({ operationId: booked.first.id });
+      const ticked = yield* ops;
+      expect([ticked.first.loadedQty, ticked.first.bookable]).toEqual([1000, false]);
+    }),
+  );
+
+  it.effect("does not refuse a booking that is not loaded (an owner decision)", () =>
+    Effect.gen(function* () {
+      const { client, operatorCode, ops } = yield* newJob();
+      const { second } = yield* ops;
+      // The sheet is not printed and nothing reached the second step: shown, not enforced.
+      const booking = yield* client.bookProduction({
+        operationId: second.id,
+        goodQty: 5,
+        operatorCode,
+      });
+      expect(booking.goodQty).toBe(5);
+    }),
+  );
+
+  it.effect("lists a machine's outstanding jobs through a day, arrears included", () =>
+    Effect.gen(function* () {
+      const { client, woNo, m1, m2, operatorCode, ops } = yield* newJob();
+      yield* client.markJobSheetPrinted({ woNo });
+      const today = "2026-12-15" as IsoDate;
+
+      const onFirst = yield* client.machineJobs({ machineCode: m1, through: today });
+      expect(onFirst).toHaveLength(1);
+      expect(onFirst[0]).toMatchObject({
+        woNo,
+        seq: 20,
+        plannedOn: "2026-01-05",
+        customerPo: "ZZPO-77",
+        customerRef: "ZZ-REF-9",
+        orderQty: 1200,
+        plannedQty: 1000,
+        loadedQty: 1000,
+        bookedQty: 0,
+        bookable: true,
+        jobSheetPrinted: true,
+      });
+
+      // The second machine's step is planned later: off the list until the day reaches it.
+      expect(yield* client.machineJobs({ machineCode: m2, through: today })).toEqual([]);
+      const later = yield* client.machineJobs({
+        machineCode: m2,
+        through: "2033-02-01" as IsoDate,
+      });
+      expect(later.map((j) => [j.seq, j.loadedQty, j.bookable])).toEqual([[30, 0, false]]);
+
+      // Fully booked, it drops off the list.
+      const { first } = yield* ops;
+      yield* client.bookProduction({
+        operationId: first.id,
+        goodQty: 1000,
+        operatorCode,
+        completeOperation: false,
+      });
+      expect(yield* client.machineJobs({ machineCode: m1, through: today })).toEqual([]);
+
+      const unknown = yield* client
+        .machineJobs({ machineCode: "ZZNONE", through: today })
+        .pipe(Effect.flip);
+      expect(unknown._tag).toBe("NotFound");
+    }),
+  );
+
+  it.effect("gives the sheets a job needs against the board issued, on a chosen date", () =>
+    Effect.gen(function* () {
+      const { client, woNo, board, ops } = yield* newJob({ board: true });
+      const { job } = yield* ops;
+      // 1000 boxes, two up: 500 sheets, no overs.
+      expect([job.boardRequiredQty, job.boardIssuedQty]).toEqual([500, 0]);
+
+      const palletId = yield* (yield* StockLedger).receive({
+        type: "adjustment",
+        partId: board.partId,
+        quantity: 600,
+        unitCost: 3.22,
+        reference: "test board",
+      });
+      const issuedAt = new Date("2026-12-10T14:00:00Z");
+      const issue = yield* client.issueMaterial({ woNo, palletId, quantity: 300, issuedAt });
+      expect(issue.issuedAt.toISOString()).toBe(issuedAt.toISOString());
+      const after = yield* client.getWorksOrder({ woNo });
+      expect([after.boardRequiredQty, after.boardIssuedQty]).toEqual([500, 300]);
+
+      const future = yield* client
+        .issueMaterial({
+          woNo,
+          palletId,
+          quantity: 10,
+          issuedAt: new Date(Date.now() + 86_400_000),
+        })
+        .pipe(Effect.flip);
+      expect(future._tag).toBe("ValidationFailed");
+
+      // A job whose spec names no board needs none.
+      const plain = yield* newJob();
+      expect((yield* plain.ops).job.boardRequiredQty).toBeNull();
+    }),
+  );
+
+  it.effect("books finished pallets to the stock location given", () =>
+    Effect.gen(function* () {
+      const sql = yield* SqlClient.SqlClient;
+      const { client, woNo, operatorCode, ops } = yield* newJob();
+      const location = yield* fixtures.referenceCode("location", "ZZBAY2");
+      const { second } = yield* ops;
+      yield* client.bookProduction({ operationId: second.id, goodQty: 300, operatorCode });
+      const receipt = yield* client.bookToStock({
+        woNo,
+        quantity: 300,
+        pallets: [{ quantity: 200 }, { quantity: 100 }],
+        locationCode: location,
+      });
+      const rows = yield* sql<{ location: string }>`
+        SELECT location_code AS location FROM pallets WHERE source_job_receipt_id = ${receipt.id}
+      `;
+      expect(rows.map((r) => r.location)).toEqual(["ZZBAY2", "ZZBAY2"]);
+
+      const unknown = yield* client
+        .bookToStock({ woNo, quantity: 1, locationCode: "ZZNOWHERE" })
+        .pipe(Effect.flip);
+      expect(unknown).toMatchObject({ _tag: "UnknownReference", field: "locationCode" });
+    }),
+  );
+});

@@ -1,7 +1,8 @@
-import { useAtomSet } from "@effect/atom-react";
+import { useAtomSet, useAtomValue } from "@effect/atom-react";
 import type { WorksOrder } from "@rl-one/domain";
 import { useNavigate } from "@tanstack/react-router";
 import * as Exit from "effect/Exit";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
 import {
   AlertCircleIcon,
   PackageCheckIcon,
@@ -12,6 +13,7 @@ import {
 import { type FormEvent, useEffect, useState } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
 import {
   Dialog,
   DialogContent,
@@ -22,10 +24,19 @@ import {
 } from "@/components/ui/dialog";
 import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 import { formatInteger } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { bookToStockAtom, productionKey } from "@/rpc/production";
+import { locationCodesAtom } from "@/rpc/stock";
 import { describeFailure } from "./status";
 
 /** At most this many pallets in one booking. */
@@ -126,6 +137,17 @@ export function BookToStockDialog({
 
 const toNumber = (text: string) => (text.trim() === "" ? 0 : Number(text));
 
+/** Where this browser remembers "Print pallet labels" (OrderlineBOX's `printlabels`). */
+const PRINT_LABELS_KEY = "rl-one.bookToStock.printLabels";
+
+const readPrintLabels = () => {
+  try {
+    return localStorage.getItem(PRINT_LABELS_KEY) === "1";
+  } catch {
+    return false;
+  }
+};
+
 function BookToStockFields({
   job,
   onDone,
@@ -146,6 +168,19 @@ function BookToStockFields({
   const [ownPallets, setOwnPallets] = useState(false);
   const [notes, setNotes] = useState("");
   const [reason, setReason] = useState("");
+  // Empty: the main warehouse (WHSE).
+  const [locationCode, setLocationCode] = useState("");
+  // Kept per browser: a station that labels pallets as they come off keeps it ticked.
+  const [printLabels, setPrintLabelsState] = useState(readPrintLabels);
+  const setPrintLabels = (on: boolean) => {
+    setPrintLabelsState(on);
+    try {
+      localStorage.setItem(PRINT_LABELS_KEY, on ? "1" : "0");
+    } catch {
+      // Storage blocked: the choice lasts for this dialog only.
+    }
+  };
+  const locations = AsyncResult.getOrElse(useAtomValue(locationCodesAtom), () => []);
   // Opened straight after a booking, the job may still be refetching: until someone types a
   // quantity, it follows what is waiting.
   const [ownQuantity, setOwnQuantity] = useState(false);
@@ -204,6 +239,7 @@ function BookToStockFields({
         idempotencyKey,
         ...(notes.trim() ? { notes: notes.trim() } : {}),
         ...(warning !== null ? { reason: reason.trim() } : {}),
+        ...(locationCode ? { locationCode } : {}),
       },
       reactivityKeys: [productionKey],
     });
@@ -212,15 +248,18 @@ function BookToStockFields({
       setError(describeFailure(exit));
       return;
     }
+    const toLabels = () =>
+      void navigate({
+        to: "/production/$woNo/labels",
+        params: { woNo: String(job.woNo) },
+        search: { pallets: exit.value.palletIds.join(",") },
+      });
     toast.success(`Booked ${formatInteger(qty)} to stock`, {
       description: `Job ${job.woNo} · ${pallets.length} ${pallets.length === 1 ? "pallet" : "pallets"}`,
-      action: {
-        label: "Print labels",
-        onClick: () =>
-          void navigate({ to: "/production/$woNo/labels", params: { woNo: String(job.woNo) } }),
-      },
+      ...(printLabels ? {} : { action: { label: "Print labels", onClick: toLabels } }),
     });
     onDone();
+    if (printLabels) toLabels();
   };
 
   return (
@@ -369,6 +408,30 @@ function BookToStockFields({
           </Field>
         </div>
       )}
+
+      <div className="flex flex-wrap items-end gap-4">
+        {locations.length > 0 && (
+          <Field className="w-56">
+            <FieldLabel htmlFor="stock-location">Location</FieldLabel>
+            <Select value={locationCode} onValueChange={setLocationCode}>
+              <SelectTrigger id="stock-location" className="w-full">
+                <SelectValue placeholder="Main warehouse" />
+              </SelectTrigger>
+              <SelectContent>
+                {locations.map((l) => (
+                  <SelectItem key={l.code} value={l.code}>
+                    {l.description || l.code}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </Field>
+        )}
+        <Label className="pb-2 text-sm font-normal">
+          <Checkbox checked={printLabels} onCheckedChange={(v) => setPrintLabels(v === true)} />
+          Print pallet labels
+        </Label>
+      </div>
 
       <Field>
         <FieldLabel htmlFor="stock-notes">Notes</FieldLabel>

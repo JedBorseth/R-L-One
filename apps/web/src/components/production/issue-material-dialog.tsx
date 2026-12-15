@@ -16,7 +16,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { formatInteger } from "@/lib/format";
+import { formatInteger, todayIso } from "@/lib/format";
 import {
   issueMaterialAtom,
   jobPalletsQuery,
@@ -42,6 +42,7 @@ const IssueFormSchema = Schema.Struct({
   shortQty: nonNegative("Short can't be negative"),
   substitute: Schema.Boolean,
   notes: Schema.String,
+  issuedOn: Schema.String.check(Schema.isMinLength(1, { message: "Enter the issue date" })),
 });
 
 interface IssueValues {
@@ -51,6 +52,40 @@ interface IssueValues {
   shortQty: number | undefined;
   substitute: boolean;
   notes: string;
+  /** ISO date; today issues it now. */
+  issuedOn: string;
+}
+
+/**
+ * The board a job needs against what is issued: sheets required (quantity over the number up,
+ * no overs), issued, and still to issue. Null when the job needs no board.
+ */
+export function boardRequirement(job: WorksOrder) {
+  if (job.boardRequiredQty === null) return null;
+  const toIssue = Math.max(0, job.boardRequiredQty - job.boardIssuedQty);
+  return { required: job.boardRequiredQty, issued: job.boardIssuedQty, toIssue };
+}
+
+/** "500 sheets needed · 300 issued · 200 to issue", or null when the job needs no board. */
+export function BoardRequirement({
+  job,
+  className,
+}: {
+  readonly job: WorksOrder;
+  readonly className?: string;
+}) {
+  const need = boardRequirement(job);
+  if (need === null) return null;
+  return (
+    <p className={className}>
+      <span className="text-foreground font-medium tabular">{formatInteger(need.required)}</span>{" "}
+      sheets needed ·{" "}
+      <span className="text-foreground font-medium tabular">{formatInteger(need.issued)}</span>{" "}
+      issued ·{" "}
+      <span className="text-foreground font-medium tabular">{formatInteger(need.toIssue)}</span> to
+      issue
+    </p>
+  );
 }
 
 /** "Issue material" on a job: board off a pallet to the job, with damaged or short sheets. */
@@ -131,6 +166,7 @@ function IssueMaterialForm({
     shortQty: undefined,
     substitute: false,
     notes: "",
+    issuedOn: todayIso(),
   };
 
   const form = useAppForm({
@@ -138,6 +174,8 @@ function IssueMaterialForm({
     validators: { onChange: Schema.toStandardSchemaV1(IssueFormSchema) },
     onSubmit: async ({ value }) => {
       setServerError(null);
+      // A day before today is issued at midday that day; today is issued now.
+      const backdated = value.issuedOn !== todayIso();
       const exit = await issue({
         payload: {
           woNo: job.woNo,
@@ -148,6 +186,7 @@ function IssueMaterialForm({
           ...(value.shortQty ? { shortQty: value.shortQty } : {}),
           ...(value.substitute ? { substitute: true } : {}),
           ...(value.notes.trim() ? { notes: value.notes.trim() } : {}),
+          ...(backdated ? { issuedAt: new Date(`${value.issuedOn}T12:00:00`) } : {}),
         },
         reactivityKeys: [productionKey],
       });
@@ -179,6 +218,10 @@ function IssueMaterialForm({
       </DialogHeader>
 
       <div className="grid gap-4">
+        <BoardRequirement
+          job={job}
+          className="bg-muted/60 text-muted-foreground rounded-lg px-3 py-2 text-xs"
+        />
         {job.needsBoard && (
           <PalletSuggestions
             job={job}
@@ -204,6 +247,9 @@ function IssueMaterialForm({
             {(f) => <f.NumberField label="Short" min={0} step="any" placeholder="0" />}
           </form.AppField>
         </div>
+        <form.AppField name="issuedOn">
+          {(f) => <f.TextField label="Issue date" type="date" max={todayIso()} className="w-44" />}
+        </form.AppField>
         <form.AppField name="substitute">
           {(f) => (
             <f.CheckboxField

@@ -66,6 +66,18 @@ export class JobOperation extends Schema.Class<JobOperation>("JobOperation")({
   scrappedQty: Schema.Number,
   /** max(planned - booked - scrapped, 0). */
   remainingQty: Schema.Number,
+  /**
+   * What has reached this step to run: nothing until the job sheet is printed; then the
+   * planned quantity on the piece's first step, and on a later step the good quantity booked
+   * on the step before it (of the same piece), so each booking loads the next step.
+   */
+  loadedQty: Schema.Number,
+  /**
+   * OrderlineBOX's "bookable": the job sheet is printed, the job and step are open, the step
+   * is run in-house (not outwork, not a kit's assembly) and something is loaded on it. Shown,
+   * not enforced: RL One's own booking rules decide what is refused.
+   */
+  bookable: Schema.Boolean,
   setupHours: Schema.Number,
   runHours: Schema.Number,
   downHours: Schema.Number,
@@ -283,6 +295,12 @@ export class WorksOrder extends Schema.Class<WorksOrder>("WorksOrder")({
   palletTypeCode: Schema.NullOr(Schema.String),
   /** Board (and roll) issued to the job, net of returns. */
   boardIssuedQty: Schema.Number,
+  /**
+   * Sheets of board the job needs: the quantity (times pieces per box) over the number up,
+   * rounded up, with no overs, plus one inner-sleeve sheet a box on a laminated job. Null when
+   * the job needs no board (`needsBoard` false). Still to issue is this less `boardIssuedQty`.
+   */
+  boardRequiredQty: Schema.NullOr(NonNegativeInt),
   /** Finished stock of the job's part on pallets allocated to the job. */
   onHandQty: Schema.Number,
   /** The order line's status; null for a stock job. */
@@ -640,6 +658,50 @@ export class PlanSuggestion extends Schema.Class<PlanSuggestion>("PlanSuggestion
   days: PositiveInt,
 }) {}
 
+/**
+ * One outstanding operation on a machine's list of jobs (Bookings By Machine / Jobs By
+ * Machine): planned on or before the date asked for, arrears included, not ticked complete
+ * and not fully booked.
+ */
+export class MachineJob extends Schema.Class<MachineJob>("MachineJob")({
+  operationId: RowId,
+  woNo: Schema.Int,
+  seq: Schema.Int,
+  machineCode: Schema.String,
+  operationCode: Schema.NullOr(Schema.String),
+  plannedOn: IsoDate,
+  sequenceOnDay: Schema.NullOr(Schema.Int),
+  /** The job's due date: the date the customer needs it. */
+  jobDueOn: IsoDate,
+  jobStatus: WorksOrderStatus,
+  jobSheetPrinted: Schema.Boolean,
+  orderNo: Schema.NullOr(Schema.Int),
+  lineNo: Schema.NullOr(Schema.Int),
+  customerCode: Schema.NullOr(Schema.String),
+  customerName: Schema.NullOr(Schema.String),
+  /** The line's customer PO, or the order's; empty with neither. */
+  customerPo: Schema.String,
+  /** The spec's customer reference; empty when it has none. */
+  customerRef: Schema.String,
+  partNo: Schema.String,
+  description: Schema.String,
+  /** The order line's quantity; the job's for a stock job. */
+  orderQty: Schema.Number,
+  plannedQty: Schema.Number,
+  loadedQty: Schema.Number,
+  bookedQty: Schema.Number,
+  remainingQty: Schema.Number,
+  bookable: Schema.Boolean,
+  estimatedHours: Schema.Number,
+}) {}
+
+export const MachineJobsInput = Schema.Struct({
+  machineCode: JobMachineCode,
+  /** Operations planned on or before this day, however far back. */
+  through: IsoDate,
+});
+export type MachineJobsInput = typeof MachineJobsInput.Type;
+
 export class MachineSchedule extends Schema.Class<MachineSchedule>("MachineSchedule")({
   from: IsoDate,
   to: IsoDate,
@@ -853,6 +915,8 @@ export const BookToStockInput = Schema.Struct({
    * ask for it; the receipt keeps it.
    */
   reason: Schema.optionalKey(Schema.String),
+  /** The stock location the pallets go to (a `location` code). Default WHSE. */
+  locationCode: Schema.optionalKey(Code),
   /** A retried request with the same key returns the first receipt. */
   idempotencyKey: Schema.optionalKey(Schema.NonEmptyString),
 });
@@ -903,6 +967,8 @@ export const IssueMaterialInput = Schema.Struct({
    * costed with. Required for a board pallet that does not hold the spec's board.
    */
   substitute: Schema.optionalKey(Schema.Boolean),
+  /** When the board went to the job; default now. Not in the future. */
+  issuedAt: Schema.optionalKey(Schema.Date),
   idempotencyKey: Schema.optionalKey(Schema.NonEmptyString),
 });
 export type IssueMaterialInput = typeof IssueMaterialInput.Type;
@@ -1027,6 +1093,16 @@ export class ProductionRpcs extends RpcGroup.make(
     payload: MachineScheduleInput,
     success: MachineSchedule,
     error: ValidationFailed,
+  }),
+  /**
+   * A machine's outstanding operations planned on or before `through`, arrears included, in
+   * plan order: with loaded quantity, whether each is bookable, and the customer's PO and
+   * reference.
+   */
+  Rpc.make("machineJobs", {
+    payload: MachineJobsInput,
+    success: Schema.Array(MachineJob),
+    error: NotFound,
   }),
   /** The planning board's drag and drop: machine, day and place in the day's run order. */
   Rpc.make("moveOperation", {
