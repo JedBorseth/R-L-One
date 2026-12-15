@@ -1,4 +1,4 @@
-import { ClientOnly, createFileRoute, Link, redirect } from "@tanstack/react-router";
+import { ClientOnly, createFileRoute, Link, redirect, useRouter } from "@tanstack/react-router";
 import { CalendarRangeIcon, PlusIcon } from "lucide-react";
 import { useState } from "react";
 import { Page, PageHeader } from "@/components/app/page";
@@ -43,6 +43,7 @@ export const Route = createFileRoute("/_staff/production/")({
 function ProductionPage() {
   const search = Route.useSearch();
   const navigate = Route.useNavigate();
+  const router = useRouter();
   const { canCall } = useAccess();
   const [newOpen, setNewOpen] = useState(false);
   const state = {
@@ -75,16 +76,19 @@ function ProductionPage() {
       <ClientOnly fallback={<JobsSkeleton />}>
         <JobsView
           state={state}
-          onChange={(next) =>
-            navigate({
+          onChange={(next) => {
+            // The search box applies after a pause. If a row was clicked in that pause the router
+            // is already on its way to the job, and this must not pull it back to the list.
+            if (router.state.location.pathname !== "/production") return;
+            void navigate({
               search: {
                 ...(next.view === "outstanding" ? {} : { list: next.view }),
                 ...(next.search ? { q: next.search } : {}),
                 ...(next.page > 0 ? { page: next.page } : {}),
               },
               replace: true,
-            })
-          }
+            });
+          }}
         />
       </ClientOnly>
       <NewStockJobDialog open={newOpen} onOpenChange={setNewOpen} />

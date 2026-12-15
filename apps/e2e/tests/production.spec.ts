@@ -71,6 +71,8 @@ test("lists outstanding jobs and opens one", async ({ page, request }) => {
   await expect(page.getByText("Job sheets to print")).toBeVisible();
 
   await page.getByRole("textbox", { name: "Search" }).fill(code);
+  // The search reaches the server (and the URL) after a pause.
+  await expect(page).toHaveURL(new RegExp(`[?&]q=${code}`));
   const row = page.getByRole("row").filter({ hasText: String(woNo) });
   await expect(row).toBeVisible();
   await expect(row).toContainText(`ZZ Production ${code}`);
