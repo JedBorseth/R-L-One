@@ -54,8 +54,11 @@ Fix failures before you push.
   (`pnpm db:up` and `pnpm db:migrate`; `db:up` reuses the shared server if it is running and
   `db:migrate` creates this checkout's own database on it). If neither Docker nor Podman can
   start it, say so and leave the tests to CI. Never start a Postgres of your own.
-- Anything a user sees, worker wiring, infra, or the RPC path changed: `pnpm e2e` (needs the
-  migrated database and Chromium: `pnpm --filter @rl-one/e2e exec playwright install
+- Browser tests: do not run the suite locally before you push. CI runs all of it, in parallel
+  shards, on every push to the pull request, and nothing merges until it passes, so a local run
+  only repeats it and uses up the machine other agents are working on. Run `pnpm e2e` locally
+  only to write or debug a test, and name the spec files (`pnpm e2e quotes.spec.ts`); it needs
+  the migrated database and Chromium (`pnpm --filter @rl-one/e2e exec playwright install
   chromium`).
 
 ### 3. Rebase and push
