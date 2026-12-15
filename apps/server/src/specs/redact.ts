@@ -30,7 +30,9 @@ export const redactSpec = (user: StaffUser, spec: SpecDetail): SpecDetail => {
     ),
     // The estimated value of the spec's business a year is a selling value.
     potentialValue: prices ? spec.potentialValue : null,
-    charges: prices ? spec.charges : spec.charges.map((c) => new SpecCharge({ ...c, price: null })),
+    charges: prices
+      ? spec.charges
+      : spec.charges.map((c) => new SpecCharge({ ...c, price: null, amounts: [] })),
   });
 };
 

@@ -1,10 +1,13 @@
 import { useAtomSet, useAtomValue } from "@effect/atom-react";
 import type {
+  CustomerCode,
   SpecBoughtInType,
   SpecClosure,
   SpecDetail,
+  SpecHandHoles,
   SpecJoint,
   SpecPrintMethod,
+  SpecShroud,
 } from "@rl-one/domain";
 import { itemNumber } from "@rl-one/domain/literals";
 import * as Exit from "effect/Exit";
@@ -25,10 +28,17 @@ import {
   SheetTitle,
 } from "@/components/ui/sheet";
 import { describeExit } from "@/lib/errors";
+import { contactsAtom, deliveryAddressesAtom } from "@/rpc/customers";
 import { stylesAtom } from "@/rpc/estimating";
-import { palletTypesAtom, specsKey, updateSpecVersionMutation } from "@/rpc/specs";
+import {
+  classificationsAtom,
+  palletTypesAtom,
+  specsKey,
+  updateSpecVersionMutation,
+} from "@/rpc/specs";
+import { unitCodesAtom } from "@/rpc/stock";
 import { type BoardSource, boardPatch, SpecBoardPicker } from "./spec-board-picker";
-import { closureLabel, jointLabel, printLabel } from "./spec-detail";
+import { closureLabel, handHolesLabel, jointLabel, printLabel, shroudLabel } from "./spec-detail";
 import { InchesField, parseSixteenths, sixteenthsText } from "./spec-format";
 
 const WholeNumber = (min: number, message: string) =>
@@ -39,11 +49,33 @@ const WholeNumber = (min: number, message: string) =>
     ),
   );
 
+/** Score parts typed as inches, separated by commas: "2 1/8, 18 5/16, 2 1/8". */
+const parseScores = (text: string): Array<number> | undefined => {
+  const parts = text
+    .split(/[,|–]/)
+    .map((p) => p.trim())
+    .filter(Boolean);
+  const scores = parts.map((p) => parseSixteenths(p));
+  return scores.every((s): s is number => s !== undefined && s > 0) ? scores : undefined;
+};
+const scoresText = (scores: ReadonlyArray<number>) => scores.map(sixteenthsText).join(", ");
+const ScoresField = Schema.String.check(
+  Schema.makeFilter((v: string) => {
+    const scores = parseScores(v);
+    if (scores === undefined) return "Enter each part in inches, separated by commas";
+    return scores.length > 12 ? "At most 12 parts" : undefined;
+  }),
+);
+
 /** What the sheet checks before it calls `updateSpecVersion` (the server checks again). */
 const SpecDesignForm = Schema.Struct({
   description: Schema.String,
   customerRef: Schema.String,
   altRef: Schema.String,
+  deliveryAddressId: Schema.String,
+  contactId: Schema.String,
+  classificationCode: Schema.String,
+  priceUnitCode: Schema.String,
   styleId: Schema.String,
   length: InchesField,
   width: InchesField,
@@ -55,6 +87,10 @@ const SpecDesignForm = Schema.Struct({
   blankLength: InchesField,
   numberOutDeckle: WholeNumber(1, "At least 1"),
   numberOutChop: WholeNumber(1, "At least 1"),
+  trimDeckle: InchesField,
+  trimChop: InchesField,
+  millScores: ScoresField,
+  crossScores: ScoresField,
   boardSource: Schema.String,
   supplierMaterialId: Schema.NullOr(Schema.Number),
   stockBoardPartId: Schema.NullOr(Schema.Number),
@@ -68,10 +104,18 @@ const SpecDesignForm = Schema.Struct({
   ),
   dieCut: Schema.Boolean,
   dieRef: Schema.String,
+  handHoles: Schema.String,
   palletTypeCode: Schema.String,
   palletQty: WholeNumber(0, "Can't be negative"),
+  palletQtyFixed: Schema.Boolean,
   bundled: Schema.Boolean,
   bundleQty: WholeNumber(0, "Can't be negative"),
+  labelsPerPallet: WholeNumber(0, "Can't be negative"),
+  straps: WholeNumber(0, "Can't be negative"),
+  maxPalletHeight: InchesField,
+  overhang: Schema.Boolean,
+  shrinkWrap: Schema.Boolean,
+  shroud: Schema.String,
   boughtIn: Schema.Boolean,
   boughtInType: Schema.String,
   jobNotes: Schema.String,
@@ -129,6 +173,14 @@ function SpecDesignFields({
   const update = useAtomSet(updateSpecVersionMutation, { mode: "promiseExit" });
   const styles = AsyncResult.getOrElse(useAtomValue(stylesAtom({})), () => []);
   const palletTypes = AsyncResult.getOrElse(useAtomValue(palletTypesAtom), () => []);
+  const customerCode = spec.customerCode as CustomerCode;
+  const addresses = AsyncResult.getOrElse(
+    useAtomValue(deliveryAddressesAtom(customerCode)),
+    () => [],
+  );
+  const contacts = AsyncResult.getOrElse(useAtomValue(contactsAtom(customerCode)), () => []);
+  const classifications = AsyncResult.getOrElse(useAtomValue(classificationsAtom), () => []);
+  const units = AsyncResult.getOrElse(useAtomValue(unitCodesAtom), () => []);
   const [formError, setFormError] = useState<string | null>(null);
 
   const form = useAppForm({
@@ -136,6 +188,10 @@ function SpecDesignFields({
       description: spec.description,
       customerRef: spec.customerRef,
       altRef: spec.altRef,
+      deliveryAddressId: spec.deliveryAddressId === null ? NONE : String(spec.deliveryAddressId),
+      contactId: spec.contactId === null ? NONE : String(spec.contactId),
+      classificationCode: spec.classificationCode ?? NONE,
+      priceUnitCode: spec.priceUnitCode as string,
       styleId: spec.styleId === null ? NONE : String(spec.styleId),
       length: sixteenthsText(spec.length16ths),
       width: sixteenthsText(spec.width16ths),
@@ -147,6 +203,10 @@ function SpecDesignFields({
       blankLength: sixteenthsText(spec.blankLength16ths),
       numberOutDeckle: spec.numberOutDeckle as number | undefined,
       numberOutChop: spec.numberOutChop as number | undefined,
+      trimDeckle: sixteenthsText(spec.trimDeckle16ths),
+      trimChop: sixteenthsText(spec.trimChop16ths),
+      millScores: scoresText(spec.millScores16ths),
+      crossScores: scoresText(spec.crossScores16ths),
       boardSource: (spec.stockBoardPartId !== null
         ? "stock"
         : spec.supplierMaterialId !== null
@@ -160,10 +220,18 @@ function SpecDesignFields({
       colours: spec.colours.join(", "),
       dieCut: spec.dieCut,
       dieRef: spec.dieRef,
+      handHoles: spec.handHoles as string,
       palletTypeCode: spec.palletTypeCode ?? NONE,
       palletQty: spec.palletQty as number | undefined,
+      palletQtyFixed: spec.palletQtyFixed,
       bundled: spec.bundled,
       bundleQty: spec.bundleQty as number | undefined,
+      labelsPerPallet: spec.labelsPerPallet as number | undefined,
+      straps: spec.straps as number | undefined,
+      maxPalletHeight: sixteenthsText(spec.maxPalletHeight16ths),
+      overhang: spec.overhang,
+      shrinkWrap: spec.shrinkWrap,
+      shroud: spec.shroud as string,
       boughtIn: spec.boughtIn,
       boughtInType: (spec.boughtInType ?? "receive_to_stock") as string,
       jobNotes: spec.jobNotes,
@@ -186,6 +254,24 @@ function SpecDesignFields({
         setFormError("Choose the stock board, or set Board from to No board yet.");
         return;
       }
+      const millScores = parseScores(value.millScores) ?? [];
+      const crossScores = parseScores(value.crossScores) ?? [];
+      const blankWidth = sixteenths(value.blankWidth);
+      const blankLength = sixteenths(value.blankLength);
+      const sum = (parts: ReadonlyArray<number>) => parts.reduce((a, b) => a + b, 0);
+      // Scores divide the blank: they add up to it (docs/functional 2.7, "Scores").
+      if (millScores.length > 0 && sum(millScores) !== blankWidth) {
+        setFormError(
+          `The mill scores add up to ${sixteenthsText(sum(millScores)) || 0}", not the blank width of ${sixteenthsText(blankWidth) || 0}".`,
+        );
+        return;
+      }
+      if (crossScores.length > 0 && sum(crossScores) !== blankLength) {
+        setFormError(
+          `The cross scores add up to ${sixteenthsText(sum(crossScores)) || 0}", not the blank length of ${sixteenthsText(blankLength) || 0}".`,
+        );
+        return;
+      }
       const exit = await update({
         payload: {
           specNo: spec.specNo,
@@ -193,6 +279,11 @@ function SpecDesignFields({
           description: value.description.trim(),
           customerRef: value.customerRef.trim(),
           altRef: value.altRef.trim(),
+          deliveryAddressId:
+            value.deliveryAddressId === NONE ? null : Number(value.deliveryAddressId),
+          contactId: value.contactId === NONE ? null : Number(value.contactId),
+          classificationCode: value.classificationCode === NONE ? null : value.classificationCode,
+          priceUnitCode: value.priceUnitCode,
           styleId: value.styleId === NONE ? null : Number(value.styleId),
           length16ths: sixteenths(value.length),
           width16ths: sixteenths(value.width),
@@ -200,10 +291,14 @@ function SpecDesignFields({
           joint: value.joint as SpecJoint,
           closure: value.closure as SpecClosure,
           glueFlap16ths: sixteenths(value.glueFlap),
-          blankWidth16ths: sixteenths(value.blankWidth),
-          blankLength16ths: sixteenths(value.blankLength),
+          blankWidth16ths: blankWidth,
+          blankLength16ths: blankLength,
           numberOutDeckle: value.numberOutDeckle ?? 1,
           numberOutChop: value.numberOutChop ?? 1,
+          trimDeckle16ths: sixteenths(value.trimDeckle),
+          trimChop16ths: sixteenths(value.trimChop),
+          millScores16ths: millScores,
+          crossScores16ths: crossScores,
           ...board,
           printed: value.printed,
           printMethod: value.printMethod === NONE ? null : (value.printMethod as SpecPrintMethod),
@@ -214,10 +309,18 @@ function SpecDesignFields({
             .filter(Boolean),
           dieCut: value.dieCut,
           dieRef: value.dieRef.trim(),
+          handHoles: value.handHoles as SpecHandHoles,
           palletTypeCode: value.palletTypeCode === NONE ? null : value.palletTypeCode,
           palletQty: value.palletQty ?? 0,
+          palletQtyFixed: value.palletQtyFixed,
           bundled: value.bundled,
           bundleQty: value.bundleQty ?? 0,
+          labelsPerPallet: value.labelsPerPallet ?? 0,
+          straps: value.straps ?? 0,
+          maxPalletHeight16ths: sixteenths(value.maxPalletHeight),
+          overhang: value.overhang,
+          shrinkWrap: value.shrinkWrap,
+          shroud: value.shroud as SpecShroud,
           boughtIn: value.boughtIn,
           boughtInType: value.boughtIn ? (value.boughtInType as SpecBoughtInType) : null,
           jobNotes: value.jobNotes,
@@ -243,6 +346,35 @@ function SpecDesignFields({
         value: String(s.id),
         label: `${s.styleNo} ${s.fluteCode}${s.description ? ` · ${s.description}` : ""}`,
       })),
+  ];
+  const addressOptions = [
+    { value: NONE, label: "The customer's invoice address" },
+    ...addresses.map((a) => ({ value: String(a.id), label: `${a.number} · ${a.name}` })),
+    ...(spec.deliveryAddressId !== null && !addresses.some((a) => a.id === spec.deliveryAddressId)
+      ? [{ value: String(spec.deliveryAddressId), label: `Address ${spec.deliveryAddressId}` }]
+      : []),
+  ];
+  const contactOptions = [
+    { value: NONE, label: "No contact" },
+    ...contacts.map((c) => ({
+      value: String(c.id),
+      label: [c.forename, c.surname].filter(Boolean).join(" ") || c.email || `Contact ${c.id}`,
+    })),
+    ...(spec.contactId !== null && !contacts.some((c) => c.id === spec.contactId)
+      ? [{ value: String(spec.contactId), label: `Contact ${spec.contactId}` }]
+      : []),
+  ];
+  const codeOptions = (
+    codes: ReadonlyArray<{ readonly code: string; readonly description: string }>,
+    current: string | null,
+  ) => [
+    ...codes.map((c) => ({
+      value: c.code,
+      label: c.description ? `${c.code} · ${c.description}` : c.code,
+    })),
+    ...(current !== null && !codes.some((c) => c.code === current)
+      ? [{ value: current, label: current }]
+      : []),
   ];
   const palletOptions = [
     { value: NONE, label: "No pallet type" },
@@ -274,6 +406,45 @@ function SpecDesignFields({
               {(f) => <f.TextField label="Customer ref" />}
             </form.AppField>
             <form.AppField name="altRef">{(f) => <f.TextField label="Alt ref" />}</form.AppField>
+          </div>
+          <div className="grid gap-4 sm:grid-cols-2">
+            <form.AppField name="classificationCode">
+              {(f) => (
+                <f.SelectField
+                  label="Classification"
+                  options={[
+                    { value: NONE, label: "None" },
+                    ...codeOptions(classifications, spec.classificationCode),
+                  ]}
+                />
+              )}
+            </form.AppField>
+            <form.AppField name="priceUnitCode">
+              {(f) => (
+                <f.SelectField
+                  label="Selling price unit"
+                  description="What the price breaks are per."
+                  options={codeOptions(units, spec.priceUnitCode)}
+                />
+              )}
+            </form.AppField>
+          </div>
+        </Section>
+
+        <Section title="Customer">
+          <div className="grid gap-4 sm:grid-cols-2">
+            <form.AppField name="deliveryAddressId">
+              {(f) => (
+                <f.SelectField
+                  label="Deliver to"
+                  description="Where orders go unless the order says otherwise."
+                  options={addressOptions}
+                />
+              )}
+            </form.AppField>
+            <form.AppField name="contactId">
+              {(f) => <f.SelectField label="Contact" options={contactOptions} />}
+            </form.AppField>
           </div>
         </Section>
 
@@ -338,7 +509,31 @@ function SpecDesignFields({
             <form.AppField name="numberOutChop">
               {(f) => <f.NumberField label="Number out along" min={1} step={1} />}
             </form.AppField>
+            <form.AppField name="trimDeckle">
+              {(f) => <f.TextField label="Trim across, deckle (in)" />}
+            </form.AppField>
+            <form.AppField name="trimChop">
+              {(f) => <f.TextField label="Trim along, chop (in)" />}
+            </form.AppField>
           </div>
+          <form.AppField name="millScores">
+            {(f) => (
+              <f.TextField
+                label="Mill scores (in)"
+                description="Across the blank width, in order, separated by commas. They add up to the blank width."
+                placeholder="2 1/8, 14 1/16, 2 1/8"
+              />
+            )}
+          </form.AppField>
+          <form.AppField name="crossScores">
+            {(f) => (
+              <f.TextField
+                label="Cross scores (in)"
+                description="Along the blank length, glue flap first. They add up to the blank length."
+                placeholder="1 5/8, 12 1/8, 10 1/8, 12 1/8, 10"
+              />
+            )}
+          </form.AppField>
         </Section>
 
         <Section title="Board">
@@ -397,6 +592,18 @@ function SpecDesignFields({
             </form.AppField>
             <form.AppField name="dieRef">{(f) => <f.TextField label="Die number" />}</form.AppField>
           </div>
+          <form.AppField name="handHoles">
+            {(f) => (
+              <f.SelectField
+                label="Hand holes"
+                className="sm:max-w-72"
+                options={Object.entries(handHolesLabel).map(([value, label]) => ({
+                  value,
+                  label,
+                }))}
+              />
+            )}
+          </form.AppField>
         </Section>
 
         <Section title="Packing">
@@ -408,12 +615,50 @@ function SpecDesignFields({
               {(f) => <f.NumberField label="Quantity per pallet" min={0} step={1} />}
             </form.AppField>
           </div>
+          <form.AppField name="palletQtyFixed">
+            {(f) => (
+              <f.CheckboxField
+                label="Fixed pallet quantity"
+                description="The customer's quantity per pallet: the floor must not change it."
+              />
+            )}
+          </form.AppField>
           <div className="grid gap-4 sm:grid-cols-[auto_1fr] sm:items-end">
             <form.AppField name="bundled">
               {(f) => <f.CheckboxField label="Bundled" className="sm:mb-2.5" />}
             </form.AppField>
             <form.AppField name="bundleQty">
               {(f) => <f.NumberField label="Quantity per bundle" min={0} step={1} />}
+            </form.AppField>
+          </div>
+          <div className="grid gap-4 sm:grid-cols-3">
+            <form.AppField name="labelsPerPallet">
+              {(f) => <f.NumberField label="Labels per pallet" min={0} step={1} />}
+            </form.AppField>
+            <form.AppField name="straps">
+              {(f) => <f.NumberField label="Straps" min={0} step={1} />}
+            </form.AppField>
+            <form.AppField name="maxPalletHeight">
+              {(f) => <f.TextField label="Max pallet height (in)" placeholder="48" />}
+            </form.AppField>
+          </div>
+          <div className="grid gap-4 sm:grid-cols-3 sm:items-end">
+            <form.AppField name="overhang">
+              {(f) => <f.CheckboxField label="Overhang allowed" className="sm:mb-2.5" />}
+            </form.AppField>
+            <form.AppField name="shrinkWrap">
+              {(f) => <f.CheckboxField label="Shrink wrap" className="sm:mb-2.5" />}
+            </form.AppField>
+            <form.AppField name="shroud">
+              {(f) => (
+                <f.SelectField
+                  label="Shroud"
+                  options={Object.entries(shroudLabel).map(([value, label]) => ({
+                    value,
+                    label,
+                  }))}
+                />
+              )}
             </form.AppField>
           </div>
         </Section>

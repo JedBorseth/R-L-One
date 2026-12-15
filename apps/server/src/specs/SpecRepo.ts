@@ -161,6 +161,14 @@ const designColumns = {
   palletQty: "pallet_qty",
   bundled: "bundled",
   bundleQty: "bundle_qty",
+  palletQtyFixed: "pallet_qty_fixed",
+  labelsPerPallet: "labels_per_pallet",
+  straps: "straps",
+  maxPalletHeight16ths: "max_pallet_height_16ths",
+  overhang: "overhang",
+  shrinkWrap: "shrink_wrap",
+  shroud: "shroud",
+  handHoles: "hand_holes",
   boughtIn: "bought_in",
   boughtInType: "bought_in_type",
   priceUnitCode: "price_unit_code",
@@ -235,7 +243,8 @@ const DETAIL_LISTS = `
     "x.seq",
   )} AS route,
   ${jsonRows(
-    `SELECT sc.id, sc.description, sc.unit_code AS "unitCode", sc.price::float8 AS price
+    `SELECT sc.id, sc.description, sc.unit_code AS "unitCode", sc.price::float8 AS price,
+            sc.amounts
      FROM spec_charges sc WHERE sc.spec_version_id = v.id`,
     "x.id",
   )} AS charges,
@@ -310,7 +319,7 @@ export class SpecRepo extends Context.Service<
     readonly setCharges: (
       ref: SpecRef,
       charges: ReadonlyArray<SpecChargeInput>,
-    ) => Effect.Effect<SpecDetail, NotFound | InvalidState | UnknownReference>;
+    ) => Effect.Effect<SpecDetail, NotFound | InvalidState | UnknownReference | ValidationFailed>;
     /** Sets or clears the spec's potential value a year (on the spec, every version). */
     readonly setPotentialValue: (
       specNo: string,
@@ -765,16 +774,16 @@ export class SpecRepo extends Context.Service<
             FROM spec_route_ops WHERE spec_version_id = ${fromVersionId}
           `,
           sql`
-            INSERT INTO spec_charges (spec_version_id, description, unit_code, price)
-            SELECT ${toVersionId}, description, unit_code, price
+            INSERT INTO spec_charges (spec_version_id, description, unit_code, price, amounts)
+            SELECT ${toVersionId}, description, unit_code, price, amounts
             FROM spec_charges WHERE spec_version_id = ${fromVersionId} ORDER BY id
           `,
           sql`
             INSERT INTO spec_components (spec_version_id, seq, component_spec_id,
                                          component_part_id, supplier_code, unit_cost,
-                                         qty_per_kit, notes)
+                                         qty_per_kit, notes, moq, overs_pct, setup_cost)
             SELECT ${toVersionId}, seq, component_spec_id, component_part_id, supplier_code,
-                   unit_cost, qty_per_kit, notes
+                   unit_cost, qty_per_kit, notes, moq, overs_pct, setup_cost
             FROM spec_components WHERE spec_version_id = ${fromVersionId}
           `,
           // The quote-engine inputs the version was costed with (SpecCostingRepo).
@@ -1111,11 +1120,24 @@ export class SpecRepo extends Context.Service<
             yield* sql`DELETE FROM spec_charges WHERE spec_version_id = ${found.versionId}`.pipe(
               Effect.orDie,
             );
+            for (const [i, charge] of charges.entries()) {
+              const quantities = (charge.amounts ?? []).map((a) => a.quantity);
+              if (new Set(quantities).size !== quantities.length) {
+                return yield* new ValidationFailed({
+                  message: `Charge ${i + 1} (${charge.description}) has a quantity break twice`,
+                });
+              }
+            }
             const rows: Array<Record<string, unknown>> = charges.map((charge) => ({
               spec_version_id: found.versionId,
               description: charge.description,
               unit_code: charge.unitCode ?? "LOT",
               price: charge.price,
+              amounts: JSON.stringify(
+                [...(charge.amounts ?? [])]
+                  .sort((a, b) => a.quantity - b.quantity)
+                  .map((a) => ({ quantity: a.quantity, amount: a.amount })),
+              ),
             }));
             if (Arr.isReadonlyArrayNonEmpty(rows)) {
               yield* sql`INSERT INTO spec_charges ${sql.insert(rows)}`.pipe(Effect.orDie);

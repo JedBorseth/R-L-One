@@ -1293,6 +1293,16 @@ components follow the owner's "RL One proposes POs and a buyer confirms" (U1), a
 follow "options to adjust the job quantity" (S2). Migrations `20261221010000_kits.sql` and
 `20261223300000_kit_gaps.sql`; `KitJobs`, `KitRepo`, `KitPartPurchasing`, `kitCosting.ts`.
 
+A bought-in part's cost per quantity break: **OrderlineBOX** keys a cost per break on the
+component (`PCKt001db`). **RL One** keeps the buying terms rl-erp's kit template prices one
+with (`legacy/js/templates/kit.js`): the cost of one, the supplier's minimum order, the overs
+bought on top and a one-time set-up. The kit's cost at each break buys max(minimum, ⌈need × (1
++ overs)⌉) parts at the unit cost, plus the set-up, spread over the kits, so a small run
+carries its minimum and set-up. Why: rl-erp is the owner's source for how prices are built
+(2026-12-15), the terms are what the supplier quotes, and a kitted quote and a kit made on the
+spec cost alike. The PO line is still priced at the unit cost; the buyer rounds up to the
+minimum. Migration `20261230050000_spec_packing_and_charge_breaks.sql`; `boughtInEach`.
+
 ## Outwork
 
 **OrderlineBOX** routes a supplier's step through a work centre made for it (RL's `OP1`, outside
@@ -1731,6 +1741,21 @@ day's despatches, then builds the trips.
 - **Field lengths.** OrderlineBOX caps many fields (names, references, address lines) because
   its documents print them in fixed boxes. RL One does not copy those caps; it will set limits
   from its own document layouts when they are designed.
+
+## Fixed pallet quantity is a mark, not a lock on a calculation
+
+**OrderlineBOX** works a spec's pallet quantity out from the style's stack factor and the
+flute's stack height unless "Fix Pallet Qty?" is ticked.
+
+**RL One** has staff enter the quantity per pallet, so the spec's "Fixed pallet quantity" says
+the quantity is the customer's: the job sheet prints "(fixed)" beside it so the floor does not
+change it. The other packing fields (labels and straps per pallet, maximum pallet height,
+overhang, shrink wrap, shroud) and hand holes print on the job sheet, and pallet labels print
+the spec's labels per pallet by default.
+
+Why: OrderlineBOX's stack-factor formula is not known (docs/functional/01-sales-estimating.md
+section 4, "stack factor" [?]), and a calculated quantity nobody can check would be worse than
+the one the estimator enters. Migration `20261230050000_spec_packing_and_charge_breaks.sql`.
 
 ## Waiting on a decision
 

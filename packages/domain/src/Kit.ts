@@ -67,6 +67,16 @@ export class SpecComponent extends Schema.Class<SpecComponent>("SpecComponent")(
   supplierName: Schema.NullOr(Schema.String),
   /** What one bought-in part costs; null when not entered, and for a spec. */
   unitCost: Schema.NullOr(Schema.Number),
+  /**
+   * A bought-in part's buying terms, as rl-erp's kit template has them: the fewest the
+   * supplier sells (0 for no minimum), the overs bought on top of what the kits need (%), and
+   * a one-time set-up charge per order (null without `costs.view`). The kit's cost at each
+   * quantity break buys max(moq, ⌈need × (1 + overs)⌉) parts at the unit cost, plus the
+   * set-up. All 0 for a spec.
+   */
+  moq: NonNegative,
+  oversPct: NonNegative,
+  setupCost: Schema.NullOr(Schema.Number),
   customerRef: Schema.String,
   description: Schema.String,
   qtyPerKit: QtyPerKit,
@@ -88,7 +98,7 @@ export class KitCostBreak extends Schema.Class<KitCostBreak>("KitCostBreak")({
   totalEach: Schema.Number,
   /** Components with no costing on file, counted as 0. */
   uncostedSpecNos: Schema.Array(ItemNo),
-  /** Bought-in parts with no unit cost, counted as 0. */
+  /** Bought-in parts with no unit cost and no set-up, counted as 0. */
   uncostedPartNos: Schema.Array(Schema.String),
 }) {}
 
@@ -126,6 +136,12 @@ export const SpecComponentInput = Schema.Union([
     supplierCode: Schema.optionalKey(AccountCode),
     /** What one costs, for the kit's cost and as the PO line's price. */
     unitCost: Schema.optionalKey(NonNegative),
+    /** The fewest the supplier sells; default 0 (no minimum). */
+    moq: Schema.optionalKey(NonNegative),
+    /** Overs bought on top of what the kits need, %; default 0. */
+    oversPct: Schema.optionalKey(NonNegative),
+    /** A one-time set-up charge per order, spread over the kits; default 0. */
+    setupCost: Schema.optionalKey(NonNegative),
   }),
 ]);
 export type SpecComponentInput = typeof SpecComponentInput.Type;

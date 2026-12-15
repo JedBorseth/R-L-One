@@ -99,3 +99,9 @@ export const specCostingQuery = (specNo: string, versionNo: number, fresh = fals
     { reactivityKeys: [specsKey] },
   );
 export const costSpecMutation = RlOneClient.mutation("costSpec");
+
+/** Classifications (Setup > Codes), for a spec's classification. */
+export const classificationsAtom = RlOneClient.query("listReferenceCodes", {
+  kind: "classification",
+  limit: 500,
+});

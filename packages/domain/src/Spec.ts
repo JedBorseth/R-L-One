@@ -62,6 +62,14 @@ export const SpecRoutePiece = Schema.Literals(["outer", "inner"]);
 export type SpecRoutePiece = typeof SpecRoutePiece.Type;
 export type SpecBoughtInType = typeof SpecBoughtInType.Type;
 
+/** Hand holes in the blank (OrderlineBOX `handholes`). */
+export const SpecHandHoles = Schema.Literals(["none", "full_cut", "cut_and_creased", "slits"]);
+export type SpecHandHoles = typeof SpecHandHoles.Type;
+
+/** A cardboard shroud on the pallet: under the stack, over it, or both. */
+export const SpecShroud = Schema.Literals(["none", "base", "top", "both"]);
+export type SpecShroud = typeof SpecShroud.Type;
+
 const Colours = Schema.Array(Schema.String).pipe(Schema.check(Schema.isMaxLength(5)));
 
 /** Score parts in order, each in sixteenths of an inch; they add up to the blank. */
@@ -130,6 +138,22 @@ const SpecDesignFields = {
   palletQty: NonNegativeInt,
   bundled: Schema.Boolean,
   bundleQty: NonNegativeInt,
+  /**
+   * The quantity per pallet is the customer's and must not change (OrderlineBOX "Fix Pallet
+   * Qty"); the job sheet marks it fixed.
+   */
+  palletQtyFixed: Schema.Boolean,
+  /** Labels on each pallet; 0 when the spec does not say. Pallet labels print this many. */
+  labelsPerPallet: NonNegativeInt,
+  /** Straps round each pallet; 0 when the spec does not say. */
+  straps: NonNegativeInt,
+  /** Tallest a loaded pallet may be, sixteenths; 0 for no limit. */
+  maxPalletHeight16ths: Sixteenths,
+  /** The product may overhang the pallet. */
+  overhang: Schema.Boolean,
+  shrinkWrap: Schema.Boolean,
+  shroud: SpecShroud,
+  handHoles: SpecHandHoles,
   boughtIn: Schema.Boolean,
   boughtInType: Schema.NullOr(SpecBoughtInType),
   /** Selling price unit, default EAC. */
@@ -211,15 +235,23 @@ export const SpecRouteOpInput = Schema.Struct({
 });
 export type SpecRouteOpInput = typeof SpecRouteOpInput.Type;
 
+/** A charge's amount at a quantity break and above (OrderlineBOX `PCKt001dcp`). */
+export class SpecChargeAmount extends Schema.Class<SpecChargeAmount>("SpecChargeAmount")({
+  quantity: PositiveInt,
+  amount: NonNegative,
+}) {}
+
 /**
  * An additional charge: a LOT charge is a fixed sum per order, a per-unit one multiplies.
- * `price` is null for callers without `prices.view`.
+ * `price` applies below the first of `amounts`, which give the charge per quantity break.
+ * `price` is null and `amounts` empty for callers without `prices.view`.
  */
 export class SpecCharge extends Schema.Class<SpecCharge>("SpecCharge")({
   id: RowId,
   description: Schema.String,
   unitCode: Code,
   price: Schema.NullOr(NonNegative),
+  amounts: Schema.Array(SpecChargeAmount),
 }) {}
 
 export const SpecChargeInput = Schema.Struct({
@@ -227,8 +259,32 @@ export const SpecChargeInput = Schema.Struct({
   /** Defaults to LOT. */
   unitCode: Schema.optionalKey(Code),
   price: NonNegative,
+  /** The charge per quantity break; quantities unique. Defaults to none (`price` throughout). */
+  amounts: Schema.optionalKey(
+    Schema.Array(Schema.Struct({ quantity: PositiveInt, amount: NonNegative })).pipe(
+      Schema.check(Schema.isMaxLength(10)),
+    ),
+  ),
 });
 export type SpecChargeInput = typeof SpecChargeInput.Type;
+
+/**
+ * A charge at `quantity`: the amount of the largest break at or below it, else its price.
+ * Null when the caller may not see prices.
+ */
+export const specChargeAt = (
+  charge: {
+    readonly price: number | null;
+    readonly amounts: ReadonlyArray<{ readonly quantity: number; readonly amount: number }>;
+  },
+  quantity: number,
+): number | null => {
+  let best: { readonly quantity: number; readonly amount: number } | undefined;
+  for (const a of charge.amounts) {
+    if (a.quantity <= quantity && (best === undefined || a.quantity > best.quantity)) best = a;
+  }
+  return best?.amount ?? charge.price;
+};
 
 export class SpecVersionSummary extends Schema.Class<SpecVersionSummary>("SpecVersionSummary")({
   versionNo: PositiveInt,
@@ -584,7 +640,7 @@ export class SpecRpcs extends RpcGroup.make(
   Rpc.make("setSpecCharges", {
     payload: { ...SpecRef, charges: Schema.Array(SpecChargeInput) },
     success: SpecDetail,
-    error: Schema.Union([NotFound, InvalidState, UnknownReference]),
+    error: Schema.Union([NotFound, InvalidState, UnknownReference, ValidationFailed]),
   }),
   /**
    * Sets or clears the spec's potential value: the estimated value of its business a year,

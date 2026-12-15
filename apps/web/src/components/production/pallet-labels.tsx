@@ -243,7 +243,8 @@ export function PalletLabelsPrint({
   const back = <BackToJob woNo={woNo} />;
   const title = `Pallet labels for job ${woNo}`;
   const [excluded, setExcluded] = useState<ReadonlySet<number>>(() => new Set());
-  const [copies, setCopies] = useState(1);
+  // Null until someone changes it: the item's labels per pallet, else one.
+  const [chosenCopies, setCopies] = useState<number | null>(null);
 
   if (AsyncResult.isFailure(result)) {
     return (
@@ -260,6 +261,7 @@ export function PalletLabelsPrint({
     );
   }
   const sheet = result.value;
+  const copies = chosenCopies ?? Math.min(MAX_COPIES, Math.max(1, sheet.packing.labelsPerPallet));
   const onHand = sheet.pallets.filter((p) => p.quantity > 0);
   const chosen = onHand.filter((p) => !excluded.has(p.palletId));
   const toggle = (id: number, on: boolean) =>
