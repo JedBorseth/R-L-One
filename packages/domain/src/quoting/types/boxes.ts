@@ -10,7 +10,7 @@ import {
   type FlapStyle,
   normalizeBoxes,
 } from "./boxes/inputs.ts";
-import { type BoxesRates, boxesRates, defaultBoxesRates } from "./boxes/rates.ts";
+import { BOXES_RATES_KEY, type BoxesRates, boxesRates, defaultBoxesRates } from "./boxes/rates.ts";
 import { boxesToSpec, describeBoxes } from "./boxes/spec.ts";
 
 /**
@@ -64,7 +64,7 @@ export {
 export type { ShippedPiece } from "./boxes/shipping.ts";
 export { boxPallet, shippedPiece } from "./boxes/shipping.ts";
 
-const RATES_KEY = "boxes";
+const RATES_KEY = BOXES_RATES_KEY;
 
 /** The boxes rate table in use: saved values merged over the placeholders. */
 export const boxesRatesOf = (ctx: QuotingContext): BoxesRates =>

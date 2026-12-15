@@ -254,11 +254,15 @@ export function BoxesRates({ value, onChange, ctx }: RatesEditorProps) {
         </QuoteHint>
       </QuoteSection>
 
-      <QuoteSection title="Printing, extras and pads">
+      <QuoteSection title="Margin, printing, extras and pads">
         <FieldGrid cols={4}>
           {rule("printSetupMinPerColour", "Print set-up / colour", { suffix: "min" })}
           {rule("inkPerMSF", "Ink $/MSF per colour", { prefix: "$", hint: "at 100% coverage" })}
           {rule("printMaterialPct", "Printing: % of material", { suffix: "%" })}
+          {rule("gpPct", "Starting gross profit", {
+            suffix: "%",
+            hint: "new box quotes and spec costing",
+          })}
           {rule("bandPerPc", "Pads: count & band", { prefix: "$", hint: "per piece" })}
           {rule("padCustomSetup", "No-trim sheet, one-time", {
             prefix: "$",

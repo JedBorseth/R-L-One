@@ -4,6 +4,7 @@ import {
   createTestMachine,
   millBoard,
   newJob,
+  newStyle,
   printCount,
   rpc,
   stubPrint,
@@ -128,8 +129,11 @@ test("prints a laminated box on two pages, the sleeve cut to the outer's scores"
 });
 
 test("a two-piece box draws one piece and makes two for each box", async ({ page, request }) => {
+  // Two-piece from its style's components (one half box, two a box), not from its words.
+  const style = await newStyle(request, [{ description: "Half box", quantity: 2 }]);
   const { woNo } = await newJob(request, {
-    description: "ZZ two-piece shipper",
+    description: "ZZ shipper",
+    styleId: style.id,
     blankWidth16ths: 360,
     blankLength16ths: 475,
     millScores16ths: [98, 164, 98],

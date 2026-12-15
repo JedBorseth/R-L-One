@@ -53,7 +53,7 @@ Plans: `phase-1` 115, `later` 44, `open` 2, `wont-build` 31.
 | `PCKm014` | Flutes | `phase-1` | `done` | 2 |  |
 | `PCKm001` | Material Prices | `phase-1` | `e2e` | 6 | Replacing a supplier material's price bands keeps no history of old and new prices (left for later). |
 | `PCKm011` | Adjust Material Prices | `phase-1` | `done` | 4 |  |
-| `PCKt001` | Specifications / Archived Specifications | `phase-1` | `e2e` | 34 | Manual scores per component (`PCKt001ds`, up to three components) are not stored: a spec version has one set of mill and cross scores, set through the API.; Specs lack the second component's blank and number out (`dimwidth2`/`dimlength2`/`nodecal2`).; Ordering a bought-in spec does not raise its supplier PO (40xxx) in the same transaction, as PCKt001ebp does.; Deliver-to prices have no margin, allowance, recost and approve step (`PCKt015a` from `PCKt001dd`); they are set like customer price bands, with a reason in the history. |
+| `PCKt001` | Specifications / Archived Specifications | `phase-1` | `e2e` | 34 | Ordering a bought-in spec does not raise its supplier PO (40xxx) in the same transaction, as PCKt001ebp does.; Deliver-to prices have no margin, allowance, recost and approve step (`PCKt015a` from `PCKt001dd`); they are set like customer price bands, with a reason in the history. |
 | `PCKe006` | Specifications By Customer | `phase-1` | `done` | 1 |  |
 | `PCKe027` | Search Specifications By Size | `phase-1` | `done` | 1 |  |
 | `PCKe021` | Forme List | `phase-1` | `done` | 5 |  |
@@ -89,7 +89,7 @@ Plans: `phase-1` 115, `later` 44, `open` 2, `wont-build` 31.
 | `PCKe026` | Production Plan / Production Planning | `phase-1` | `done` | 3 |  |
 | `PCKe012` | Works Order Plan | `phase-1` | `done` | 1 |  |
 | `PCKt020x` | Works Order Plan by MC / Machine View | `phase-1` | `done` | 1 |  |
-| `PCKt024` | Job Status | `phase-1` | `e2e` | 27 | The job sheet prints from the browser; no PDF is stored with the job, and documents attached to the spec (`PCKt001g` "remind on job sheet") are not listed on it.; A two-piece box is found from its style or description words (styles have no components yet); its job sheet counts two pieces a box, but board ordering and the stock screen's board demand still count one blank per box. |
+| `PCKt024` | Job Status | `phase-1` | `e2e` | 27 | The job sheet prints from the browser; no PDF is stored with the job, and documents attached to the spec (`PCKt001g` "remind on job sheet") are not listed on it.; A second component's blank (`dimwidth2`/`nodecal2`, kept on the spec) is not printed on the job sheet nor counted in the job's sheets, Board to order or the stock screen's board demand: only the first component's blanks, times its quantity, are. |
 | `PCKt037` | Shopfloor Data Collection | `phase-1` | `done` | 13 |  |
 | `PCKt011` | Issue Material | `phase-1` | `e2e` | 3 | Issued material does not cost the job: a substitute board is issued at its own pallet cost, but the job's finished stock is still valued at the order line's cost price (or the component job's unit cost). |
 | `PCKt003` | Production Bookings | `phase-1` | `e2e` | 5 | Booking is not refused when the job sheet is not printed ("WORKS DOCUMENTS HAVE NOT BEEN PRINTED") or the operation is not loaded ("OPERATION IS NOT LOADED").; A stock receipt is reversed whole, not amended, and only while its pallets are untouched; otherwise finished stock is put right with adjustStock (OrderlineBOX's amend of a BTS booking moves the booking and the stock together). |

@@ -1,0 +1,140 @@
+import { describe, expect, it } from "vitest";
+import type { BoardPricer } from "../../src/quoting/board.ts";
+import { DEFAULT_SETTINGS } from "../../src/quoting/common.ts";
+import { QUOTE_ENGINES } from "../../src/quoting/index.ts";
+import { type SpecCostingFacts, seedSpecCosting } from "../../src/quoting/spec-costing.ts";
+import { defaultBoxesRates } from "../../src/quoting/types/boxes/rates.ts";
+import type { QuotingContext } from "../../src/quoting/types.ts";
+
+/**
+ * The machines a spec's starting costing inputs tick from its route. Made-up machine codes on
+ * the placeholder rates: the Jumbo runs plain and printing (one machine, two rate rows), and
+ * one slitter code is shared by the sheeter and the guillotine.
+ */
+const CODES: Readonly<Record<string, string>> = {
+  jumbo: "ZZJUMB",
+  jumboprint: "ZZJUMB",
+  gluing: "ZZGLUE",
+  aopack: "ZZAOPK",
+  laminator: "ZZAOPK",
+  sheeter: "ZZSLIT",
+  guillotine: "ZZSLIT",
+  slitter: "ZZSLIT",
+  rotary: "ZZROTA",
+};
+
+const rates = {
+  ...defaultBoxesRates(),
+  machines: defaultBoxesRates().machines.map((m) => ({ ...m, machineCode: CODES[m.key] ?? null })),
+};
+
+const ctx: QuotingContext = {
+  settings: DEFAULT_SETTINGS,
+  savedRates: (key) => (key === "boxes" ? rates : undefined),
+  board: {
+    books: [],
+    resolve: () => {
+      throw new Error("not priced here");
+    },
+    compare: () => [],
+    label: () => "",
+    grades: () => [],
+    flutes: () => [],
+    upgrades: () => [],
+  } as unknown as BoardPricer,
+  today: "2026-12-15",
+};
+
+const facts = (patch: Partial<SpecCostingFacts>): SpecCostingFacts => ({
+  blankLayout: "rsc",
+  dimsMode: "calculated",
+  lengthIn: 12,
+  widthIn: 10,
+  depthIn: 8,
+  glueFlapIn: 1.25,
+  blankWidthIn: 0,
+  blankLengthIn: 0,
+  fluteCode: "C",
+  grade: null,
+  gradeFlute: null,
+  bookCode: null,
+  printed: false,
+  colours: 0,
+  dieRef: "",
+  numberUp: 1,
+  sheetWidthIn: 0,
+  sheetLengthIn: 0,
+  routeMachineCodes: [],
+  quantities: [1000],
+  ...patch,
+});
+
+const ticked = (patch: Partial<SpecCostingFacts>) => {
+  const seed = seedSpecCosting(facts(patch), QUOTE_ENGINES, ctx);
+  const machines = (seed.inputs as unknown as { readonly machines: Record<string, boolean> })
+    .machines;
+  return {
+    machines: Object.keys(machines)
+      .filter((k) => machines[k])
+      .sort(),
+    notes: seed.notes,
+  };
+};
+
+describe("seedSpecCosting machines", () => {
+  it("ticks the Jumbo's plain row for a plain box and its printing row for a printed one", () => {
+    const route = { routeMachineCodes: ["ZZJUMB", "ZZGLUE"] };
+    expect(ticked(route).machines).toEqual(["gluing", "jumbo"]);
+    expect(ticked({ ...route, printed: true, colours: 2 }).machines).toEqual([
+      "gluing",
+      "jumboprint",
+    ]);
+  });
+
+  it("never ticks a row the quote type does not run, and one row per shared machine", () => {
+    // The laminator shares the AO pack's code, but slotted boxes do not use it.
+    expect(ticked({ routeMachineCodes: ["ZZAOPK"] }).machines).toEqual(["aopack"]);
+    // A pad: the guillotine and the sheeter share the slitter's code; the first is ticked.
+    expect(ticked({ blankLayout: "pad", routeMachineCodes: ["ZZSLIT"] }).machines).toEqual([
+      "guillotine",
+    ]);
+    // A die-cut piece still takes its die cutter.
+    expect(
+      ticked({
+        blankLayout: "die_cut",
+        blankWidthIn: 20,
+        blankLengthIn: 30,
+        routeMachineCodes: ["ZZROTA"],
+      }).machines,
+    ).toEqual(["rotary"]);
+  });
+
+  it("says when the item has no route to tick machines from", () => {
+    expect(ticked({}).notes).toContain(
+      "The item has no route, so no machine is ticked: tick the machines that make it.",
+    );
+  });
+});
+
+describe("seedSpecCosting margin", () => {
+  it("starts from the gross profit a new quote of the same type starts from", () => {
+    // A made-up starting gross profit on the boxes rate table, as `pnpm import:rl-erp` stores it.
+    const withGp: QuotingContext = {
+      ...ctx,
+      savedRates: (key) => (key === "boxes" ? { ...rates, gpPct: 22.5 } : undefined),
+    };
+    const gp = (patch: Partial<SpecCostingFacts>, c: QuotingContext) => {
+      const seed = seedSpecCosting(facts(patch), QUOTE_ENGINES, c);
+      const engine = QUOTE_ENGINES[seed.quoteType];
+      return {
+        spec: (seed.inputs as unknown as { readonly gpPct: number }).gpPct,
+        quote: (engine.defaults(c) as unknown as { readonly gpPct: number }).gpPct,
+      };
+    };
+    expect(gp({}, withGp)).toEqual({ spec: 22.5, quote: 22.5 });
+    expect(gp({ blankLayout: "pad" }, withGp)).toEqual({ spec: 22.5, quote: 22.5 });
+    // Nothing set: both start from the placeholder.
+    const placeholder = defaultBoxesRates().gpPct;
+    expect(gp({}, ctx)).toEqual({ spec: placeholder, quote: placeholder });
+  });
+});

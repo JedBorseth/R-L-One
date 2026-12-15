@@ -3,6 +3,7 @@ import type { BoardSpec, QuoteTypeId } from "../Quote.ts";
 import { defaultBoardSpec } from "./board.ts";
 import { applyMinimumPerBreak, roundUnitPrice } from "./common.ts";
 import { fluteWall, parseStockGrade } from "./stock-sheets.ts";
+import { BOX_STYLES, type BoxStyle } from "./types/boxes/geometry.ts";
 import type { BoxesInputs, BoxStyleId, FlapStyle } from "./types/boxes/inputs.ts";
 import { boxesRatesOf } from "./types/boxes.ts";
 import type { BaseInputs, CalcResult, QuoteEngine, QuotingContext, SpecDraft } from "./types.ts";
@@ -97,6 +98,40 @@ export const boardOfGrade = (
 const DIE_CUTTER_KEYS = ["rotary", "jumbo", "flatbed"] as const;
 
 /**
+ * The quote type's machines (its rate rows) the route's steps run on, one row per route
+ * machine. Several rate rows can name one machine: the Jumbo runs plain (`jumbo`) and printing
+ * (`jumboprint`), so a printed item takes the printing row and a plain one the plain row; any
+ * other shared machine takes the first of the type's rows, in the type's order. Rows the type
+ * does not use are never ticked, as the engine would charge them.
+ */
+const routeMachines = (
+  type: QuoteTypeId,
+  facts: Pick<SpecCostingFacts, "routeMachineCodes" | "printed">,
+  rows: ReadonlyArray<{ readonly key: string; readonly machineCode?: string | null | undefined }>,
+): Record<string, boolean> => {
+  const style = (BOX_STYLES as Readonly<Record<string, BoxStyle | undefined>>)[type];
+  // A die-cut piece also runs on its die cutter (`dcMachine`), which is one of the rows.
+  const keys = [
+    ...(style?.dieCut ? DIE_CUTTER_KEYS : []),
+    ...(style?.machineKeys ?? rows.map((r) => r.key)),
+  ];
+  const skip = facts.printed ? "jumbo" : "jumboprint";
+  const machines: Record<string, boolean> = {};
+  const taken = new Set<string>();
+  for (const key of keys) {
+    const code = rows.find((r) => r.key === key)?.machineCode;
+    if (!code || !facts.routeMachineCodes.includes(code) || taken.has(code)) continue;
+    const shared = rows.some(
+      (r) => r.key !== key && r.machineCode === code && keys.includes(r.key),
+    );
+    if (key === skip && shared) continue;
+    machines[key] = true;
+    taken.add(code);
+  }
+  return machines;
+};
+
+/**
  * The starting inputs for costing a spec: its sizes, style, board, print, route machines and
  * quantity breaks as box quote inputs, normalized by the engine. `notes` say what it could not
  * read, for staff to set by hand.
@@ -112,12 +147,10 @@ export const seedSpecCosting = (
 } => {
   const notes: Array<string> = [];
   const { type, flaps } = quoteTypeOfLayout(facts.blankLayout, facts.dimsMode);
-  const R = boxesRatesOf(ctx);
-  const machines: Record<string, boolean> = {};
-  for (const m of R.machines) {
-    if (m.machineCode && facts.routeMachineCodes.includes(m.machineCode)) machines[m.key] = true;
-  }
-  if (facts.routeMachineCodes.length > 0 && Object.keys(machines).length === 0) {
+  const machines = routeMachines(type, facts, boxesRatesOf(ctx).machines);
+  if (facts.routeMachineCodes.length === 0) {
+    notes.push("The item has no route, so no machine is ticked: tick the machines that make it.");
+  } else if (Object.keys(machines).length === 0) {
     notes.push(
       "No step of the route runs on a machine the quoting rates name, so no machine is ticked: tick the machines that make it.",
     );

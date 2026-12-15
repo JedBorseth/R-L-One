@@ -71,6 +71,11 @@ export interface BoxesRates {
   readonly smallPriceX: number;
   /** Jumbo printing adds this % of material to the selling price. */
   readonly printMaterialPct: number;
+  /**
+   * The gross profit % a new box quote, and a spec's costing, starts from (rl-erp keeps it as
+   * `gp` in boxpad.js's quote defaults; the importer carries it here).
+   */
+  readonly gpPct: number;
   /** Trailer inside length, inches (pallets per truck). */
   readonly truckLengthIn: number;
   /** Trailer inside width, inches (RL One only). */
@@ -176,6 +181,8 @@ export const defaultBoxesRates = (): BoxesRates => ({
   wasteSmall: 1.2,
   smallPriceX: 1.2,
   printMaterialPct: 5,
+  // Made-up placeholder: `pnpm import:rl-erp` brings in rl-erp's starting gross profit.
+  gpPct: 30,
   truckLengthIn: 636,
   // Pallets and trucks (docs/quoting.md): placeholders for the plant to confirm.
   truckWidthIn: 98,
@@ -208,6 +215,9 @@ export const defaultBoxesRates = (): BoxesRates => ({
  * The saved table merged over the defaults. As rl-erp does: perforation and extra-score
  * extras are dropped (round 10) and handholes are always Jumbo-only.
  */
+/** The quoting rates key the box engines share. */
+export const BOXES_RATES_KEY = "boxes";
+
 export const boxesRates = (saved: unknown): BoxesRates => {
   const r = mergeRates(defaultBoxesRates(), saved);
   const extras: Record<string, BoxExtraRate> = {};

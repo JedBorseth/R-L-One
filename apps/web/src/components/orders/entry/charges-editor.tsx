@@ -5,7 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { chargeProblem } from "./line-draft";
+import { chargeProblem, parseQuantity, quotedChargeNote } from "./line-draft";
 import type { EntryLines } from "./use-entry-lines";
 
 /**
@@ -78,6 +78,13 @@ export function ChargesEditor({ entry }: { readonly entry: EntryLines }) {
                 {line >= 0 && (
                   <p className="text-muted-foreground text-xs">
                     One-time charge from the quote for line {line + 1}
+                    {(() => {
+                      const note = quotedChargeNote(
+                        charge,
+                        parseQuantity(entry.lines[line]?.quantity ?? ""),
+                      );
+                      return note ? ` · ${note}` : "";
+                    })()}
                   </p>
                 )}
                 {problem && (

@@ -350,6 +350,8 @@ export class SpecCostingRepo extends Context.Service<
             colourCount: out.colours?.length ?? 0,
             dieCut: out.dieCut ?? false,
             stockBoard: out.stockBoardPartId != null,
+            // Any hand holes: full cut, cut and creased or slits.
+            handHoles: (out.handHoles ?? "none") !== "none",
             components: Math.max(1, style.components),
           };
           const route: Array<SpecRouteOpInput> = rows

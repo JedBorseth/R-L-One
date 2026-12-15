@@ -144,8 +144,12 @@ export interface RouteDesignFacts {
   readonly colourCount: number;
   readonly dieCut: boolean;
   readonly stockBoard: boolean;
-  /** RL One specs record neither yet: rows that need them are left out. */
+  /** The spec has hand holes of any kind; rows that need them are left out without. */
   readonly handHoles?: boolean;
+  /**
+   * RL One specs record nothing a case-maker condition can test yet, so it is never given and
+   * rows that need a case maker are left out.
+   */
   readonly caseMaker?: boolean;
   /** The style's component count (1 when it has none recorded). */
   readonly components: number;

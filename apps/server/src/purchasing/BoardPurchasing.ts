@@ -29,6 +29,7 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
+import { PIECES_PER_BOX } from "../production/pieces.ts";
 import { StockRepo } from "../stock/StockRepo.ts";
 import { PurchasingRepo } from "./PurchasingRepo.ts";
 
@@ -65,6 +66,7 @@ const JobRow = Schema.Struct({
   blankLength16ths: Schema.Int,
   numberOutDeckle: Schema.Int,
   numberOutChop: Schema.Int,
+  piecesPerBox: Schema.Int,
   trimDeckle16ths: Schema.Int,
   trimChop16ths: Schema.Int,
   sheetDeckle16ths: Schema.Int,
@@ -227,6 +229,7 @@ export class BoardPurchasing extends Context.Service<
                  v.blank_width_16ths AS "blankWidth16ths",
                  v.blank_length_16ths AS "blankLength16ths",
                  v.number_out_deckle AS "numberOutDeckle", v.number_out_chop AS "numberOutChop",
+                 ${sql.literal(PIECES_PER_BOX)}::int AS "piecesPerBox",
                  v.trim_deckle_16ths AS "trimDeckle16ths", v.trim_chop_16ths AS "trimChop16ths",
                  v.sheet_deckle_16ths AS "sheetDeckle16ths", v.sheet_chop_16ths AS "sheetChop16ths",
                  v.die_cut AS "dieCut", ${coverColumns}
@@ -297,7 +300,9 @@ export class BoardPurchasing extends Context.Service<
 
         return jobs.flatMap((job) => {
           const numberUp = Math.max(1, job.numberOutDeckle * job.numberOutChop);
-          const neededSheets = Math.ceil(job.jobQuantity / numberUp);
+          // Blanks the boxes take (two a box for a two-piece box) over the number up, no overs.
+          const blanks = job.jobQuantity * Math.max(1, job.piecesPerBox);
+          const neededSheets = Math.ceil(blanks / numberUp);
           const covered = job.orderedSheets + job.heldSheets + job.issuedSheets;
           const tolerancePct =
             suppliers.find(
@@ -310,7 +315,7 @@ export class BoardPurchasing extends Context.Service<
           const sheets = Math.max(Math.ceil(neededSheets - covered - 1e-6), 0);
           if (sheets <= 0) return [];
           // Hints about stock sheets cover what is still short, not the whole job.
-          const shortQuantity = Math.min(job.jobQuantity, sheets * numberUp);
+          const shortQuantity = Math.min(blanks, sheets * numberUp);
           const hasBlank = job.blankWidth16ths > 0 && job.blankLength16ths > 0;
           // The sheet ordered for the job (carried from the quote), else the blank times the
           // number out plus trim, as the job sheet works it out.

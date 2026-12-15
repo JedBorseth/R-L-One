@@ -216,6 +216,20 @@ layer(testLayer(Layer.mergeAll(EstimatingHandlers, SpecHandlers, SpecCostingHand
         });
         expect(spec.route.map((op) => op.seq)).toEqual([10, 20, 40]);
 
+        // Hand holes of any kind bring in the hand-hole step.
+        const holed = yield* rpc.createSpec({
+          customerCode: customer,
+          styleId: style.id,
+          length16ths: 192,
+          width16ths: 160,
+          depth16ths: 128,
+          glueFlap16ths: 26,
+          closure: "glue",
+          handHoles: "cut_and_creased",
+        });
+        expect(holed.handHoles).toBe("cut_and_creased");
+        expect(holed.route.map((op) => op.seq)).toEqual([10, 20, 40, 60]);
+
         // A keyed blank is kept; the route is the one given.
         const keyed = yield* rpc.createSpec({
           customerCode: customer,
