@@ -1,4 +1,4 @@
-import type { InvoiceDetail, InvoicePriceUnit } from "@rl-one/domain";
+import type { CompanySettings, InvoiceDetail, InvoicePriceUnit } from "@rl-one/domain";
 import type { ReactNode } from "react";
 import {
   AddressBlock,
@@ -8,12 +8,14 @@ import {
   SectionHeading,
 } from "@/components/print/print-page";
 import { formatDate, formatInteger, formatNumber, money, price } from "@/lib/format";
+import { lineAdjustments, shipmentFacts } from "./invoice-meta";
 
 /**
  * An invoice or credit note as the customer gets it: the account and delivery addresses, the
  * lines with their prices, goods, each tax on its own line (GST and PST apart) and the
- * total. Printing it changes nothing: an invoice is issued, not printed
- * (docs/orderline-departures.md).
+ * total, under RL Packaging's own address and tax registrations (Setup > Company). Printing
+ * it changes nothing: an invoice is issued, not printed (docs/orderline-departures.md). A
+ * reprint is marked "Copy".
  */
 
 export const documentTitle = (type: InvoiceDetail["type"]) =>
@@ -34,24 +36,64 @@ const statusBanner = (inv: InvoiceDetail) => {
   return null;
 };
 
-export function InvoiceDocument({ invoice: inv }: { readonly invoice: InvoiceDetail }) {
+export function InvoiceDocument({
+  invoice: inv,
+  company = null,
+  copy = false,
+}: {
+  readonly invoice: InvoiceDetail;
+  /** RL Packaging's details; null prints the logo and name only. */
+  readonly company?: CompanySettings | null;
+  /** A reprint: marked "Copy" so it is not taken for a second original. */
+  readonly copy?: boolean;
+}) {
   const title = documentTitle(inv.type);
   const credit = inv.type === "credit_note";
   const units = new Map(inv.priceUnits.map((u) => [u.code, u]));
   const banner = statusBanner(inv);
-  const registrations = [
-    ...new Map(
-      inv.taxes.filter((t) => t.registrationNo).map((t) => [t.name, t.registrationNo]),
-    ).entries(),
-  ];
+  // The tax codes' registration numbers, then the company's for any tax they don't name.
+  const byName = new Map(
+    inv.taxes.filter((t) => t.registrationNo).map((t) => [t.name, t.registrationNo]),
+  );
+  for (const r of company?.taxRegistrations ?? []) {
+    if (!byName.has(r.name)) byName.set(r.name, r.number);
+  }
+  const registrations = [...byName.entries()];
+  const companyName = company?.name || "RL Packaging";
+  const companyLines = company
+    ? [
+        ...company.addressLines,
+        [company.city, company.region, company.postcode].filter(Boolean).join(" "),
+        company.country,
+        [company.phone && `Tel. ${company.phone}`, company.email].filter(Boolean).join(" · "),
+      ].filter(Boolean)
+    : [];
   return (
-    <PrintSheet label={`${title} ${inv.invoiceNo}`} className="space-y-5 text-[12px]">
+    <PrintSheet label={`${title} ${inv.invoiceNo}`} className="relative space-y-5 text-[12px]">
+      {copy && (
+        <p
+          className="border-foreground absolute top-0 left-1/2 -translate-x-1/2 rounded-sm border-2 px-4 py-0.5 text-[15px] font-bold tracking-[0.3em] uppercase"
+          data-testid="copy-mark"
+        >
+          Copy
+        </p>
+      )}
       <Letterhead
-        title={title}
+        title={copy ? `${title} (copy)` : title}
         subtitle={
           credit && inv.creditedInvoiceNo !== null
             ? `Against invoice ${inv.creditedInvoiceNo}`
             : undefined
+        }
+        from={
+          companyLines.length > 0 ? (
+            <address className="text-muted-foreground text-[11px] leading-snug not-italic">
+              <div className="text-foreground font-semibold">{companyName}</div>
+              {companyLines.map((line) => (
+                <div key={line}>{line}</div>
+              ))}
+            </address>
+          ) : undefined
         }
       >
         <FactList
@@ -68,6 +110,7 @@ export function InvoiceDocument({ invoice: inv }: { readonly invoice: InvoiceDet
               ? [["Despatch note", String(inv.despatchNo)] as const]
               : []),
             ...(inv.paymentTerms ? [["Terms", inv.paymentTerms] as const] : []),
+            ...shipmentFacts(inv),
           ]}
         />
       </Letterhead>
@@ -107,9 +150,11 @@ export function InvoiceDocument({ invoice: inv }: { readonly invoice: InvoiceDet
             <tr key={l.id} className="border-foreground/20 border-b align-top break-inside-avoid">
               <td className="py-1.5 pr-2">
                 <div className="font-medium">{l.description || "—"}</div>
-                {(l.partNo || l.isCharge) && (
+                {(l.partNo || l.isCharge || lineAdjustments(l)) && (
                   <div className="text-muted-foreground text-[11px]">
-                    {[l.partNo, l.isCharge && "Charge"].filter(Boolean).join(" · ")}
+                    {[l.partNo, l.isCharge && "Charge", lineAdjustments(l)]
+                      .filter(Boolean)
+                      .join(" · ")}
                   </div>
                 )}
               </td>
@@ -175,7 +220,8 @@ export function InvoiceDocument({ invoice: inv }: { readonly invoice: InvoiceDet
           <p>{registrations.map(([name, no]) => `${name} registration no. ${no}`).join(" · ")}</p>
         )}
         <p>
-          RL Packaging · {title} {inv.invoiceNo} · {formatDate(inv.invoiceDate)}
+          {companyName} · {title} {inv.invoiceNo} · {formatDate(inv.invoiceDate)}
+          {copy && " · Copy"}
         </p>
       </footer>
     </PrintSheet>

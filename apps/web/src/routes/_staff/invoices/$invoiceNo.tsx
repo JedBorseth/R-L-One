@@ -4,6 +4,7 @@ import { PrinterIcon } from "lucide-react";
 import { type Column, DataTable } from "@/components/data-table";
 import { DetailList } from "@/components/detail-list";
 import { InvoiceActions } from "@/components/invoices/invoice-actions";
+import { lineAdjustments, shipmentFacts } from "@/components/invoices/invoice-meta";
 import { CustomerLink, DespatchLink, InvoiceLink, OrderLink, PartLink } from "@/components/links";
 import { Page, Section } from "@/components/page";
 import { DetailPageSkeleton, ErrorMessage, QueryView } from "@/components/query-view";
@@ -26,6 +27,9 @@ const lineColumns: ReadonlyArray<Column<InvoiceLine>> = [
       <span>
         {text(l.description)}
         {l.isCharge && <span className="text-muted-foreground ml-1 text-xs">(charge)</span>}
+        {lineAdjustments(l) && (
+          <span className="text-muted-foreground ml-1 text-xs">({lineAdjustments(l)})</span>
+        )}
       </span>
     ),
     className: "max-w-sm whitespace-normal",
@@ -145,6 +149,7 @@ function InvoiceDetailView({ invoiceNo }: { invoiceNo: number }) {
                 ["Posted", dateTime(inv.postedAt)],
                 ["Posting reference", text(inv.postingRef)],
                 ["Narrative", text(inv.narrative)],
+                ...shipmentFacts(inv),
                 ...(inv.type === "credit_note"
                   ? ([["Goods returned", inv.returnGoods ? "Yes" : "No"]] as const)
                   : []),

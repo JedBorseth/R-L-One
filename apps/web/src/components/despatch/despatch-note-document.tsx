@@ -8,7 +8,7 @@ import {
   PrintSheet,
   SectionHeading,
 } from "@/components/print/print-page";
-import { formatDate, formatInteger } from "@/lib/format";
+import { formatDate, formatInteger, formatNumber } from "@/lib/format";
 
 /**
  * The despatch note, which is also the bill of lading and packing slip: who shipped what to
@@ -229,6 +229,13 @@ function ShippingFacts({
         facts={[
           ["Carrier", d.haulier || "—"],
           ["Pallets", formatInteger(pallets)],
+          ...(d.grossWeight !== null
+            ? [["Gross weight", `${formatNumber(d.grossWeight)} lb`] as const]
+            : []),
+          ...(d.netWeight !== null
+            ? [["Net weight", `${formatNumber(d.netWeight)} lb`] as const]
+            : []),
+          ...(d.volume !== null ? [["Volume", `${formatNumber(d.volume)} ft³`] as const] : []),
         ]}
       />
       <FactList

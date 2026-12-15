@@ -7,6 +7,7 @@ import {
   InsufficientStock,
   InvalidState,
   IsoDate,
+  NonNegative,
   NotFound,
   Paging,
   Positive,
@@ -114,6 +115,10 @@ export const CreateDespatchPayload = Schema.Struct({
    * shipped on the customer's behalf. Default false; `setDespatchBlind` changes it later.
    */
   blind: Schema.optionalKey(Schema.Boolean),
+  /** The consignment's gross and net weight (lb) and volume (ft³), printed on the invoice. */
+  grossWeight: Schema.optionalKey(NonNegative),
+  netWeight: Schema.optionalKey(NonNegative),
+  volume: Schema.optionalKey(NonNegative),
   /** A retried request with the same key returns the despatch already made. */
   idempotencyKey: Schema.optionalKey(Schema.NonEmptyString),
   lines: Schema.Array(DespatchLineInput).check(Schema.isMinLength(1)),
@@ -159,6 +164,10 @@ export const DespatchSummary = Schema.Struct({
   despatchDate: IsoDate,
   narrative: Schema.String,
   haulier: Schema.String,
+  /** Weights in lb and volume in ft³; null when not recorded. */
+  grossWeight: Schema.NullOr(Schema.Number),
+  netWeight: Schema.NullOr(Schema.Number),
+  volume: Schema.NullOr(Schema.Number),
   totalQuantity: Schema.Number,
   lineCount: Schema.Int,
   /** The invoice raised with the despatch (same number), if any. */

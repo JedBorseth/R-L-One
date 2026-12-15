@@ -55,6 +55,15 @@ export const InvoiceLine = Schema.Struct({
   taxValue: Schema.Number,
   costPrice: Schema.Number,
   isCharge: Schema.Boolean,
+  /** Percentage added to the priced value (SOPe002 'Plussage'). */
+  plussagePct: Schema.Number,
+  /** Percentage taken off the priced value (SOPe002 'Discount'). */
+  discountPct: Schema.Number,
+  /**
+   * Credit notes: the line credits a price difference at its own price (an overcharge)
+   * rather than returning quantity, so it leaves the quantity left to credit alone.
+   */
+  priceCredit: Schema.Boolean,
 });
 export type InvoiceLine = typeof InvoiceLine.Type;
 
@@ -78,6 +87,13 @@ export const InvoiceSummary = Schema.Struct({
   postedAt: Schema.NullOr(Schema.Date),
   postingRef: Schema.String,
   createdAt: Schema.Date,
+  /** The customer's email, where an invoice goes when `emailInvoices` is set. */
+  customerEmail: Schema.String,
+  emailInvoices: Schema.Boolean,
+  /** Goods lines (charges not counted). */
+  itemCount: Schema.Int,
+  /** The part of `goodsTotal` that is charges (pallets, carriage, tooling). */
+  chargesTotal: Schema.Number,
 });
 export type InvoiceSummary = typeof InvoiceSummary.Type;
 
@@ -124,6 +140,20 @@ export const InvoiceDetail = Schema.Struct({
   narrative: Schema.String,
   /** Credit notes: whether the goods come back (recorded only in Phase 1). */
   returnGoods: Schema.Boolean,
+  /** The despatch's haulier, or the one typed on a manual invoice. */
+  haulier: Schema.String,
+  /** Manual invoices: the delivery note number typed with it (PCKt007 'Note No'). */
+  noteNo: Schema.String,
+  /** Credit notes: their own reference (PCKt013 'creditref'). */
+  creditRef: Schema.String,
+  /** The despatch date ('Despatched On'); null without a despatch. */
+  despatchedOn: Schema.NullOr(IsoDate),
+  /** The despatch's weights (lb) and volume (ft³); null when not recorded. */
+  grossWeight: Schema.NullOr(Schema.Number),
+  netWeight: Schema.NullOr(Schema.Number),
+  volume: Schema.NullOr(Schema.Number),
+  /** Pallets (stillages) on the despatch; null without a despatch. */
+  stillages: Schema.NullOr(Schema.Int),
   lines: Schema.Array(InvoiceLine),
   /** Credit notes raised against this invoice (any status). */
   creditNotes: Schema.Array(InvoiceSummary),
@@ -137,21 +167,43 @@ export const ListInvoicesPayload = Schema.Struct({
   /** Invoice dates from/to, inclusive. */
   from: Schema.optionalKey(IsoDate),
   to: Schema.optionalKey(IsoDate),
+  /** Raised against this sales order (despatch invoices, linked manual invoices, credits). */
+  salesOrderNo: Schema.optionalKey(RowId),
+  /** With a line for this part. */
+  partId: Schema.optionalKey(RowId),
+  /** Invoice numbers from/to, inclusive. */
+  fromInvoiceNo: Schema.optionalKey(InvoiceNo),
+  toInvoiceNo: Schema.optionalKey(InvoiceNo),
+  /** `date` (newest first, the default) or `invoiceNo` (lowest first, for print runs). */
+  order: Schema.optionalKey(Schema.Literals(["date", "invoiceNo"])),
   ...Paging,
 });
 export type ListInvoicesPayload = typeof ListInvoicesPayload.Type;
+
+const Percent = NonNegative.check(Schema.isLessThanOrEqualTo(100));
 
 export const ManualInvoiceLineInput = Schema.Struct({
   /** Defaults to the part's description when a part is given. */
   description: Schema.String,
   quantity: Positive,
-  price: NonNegative,
-  /** Defaults to EAC (each). */
+  /**
+   * Omit with a part to take the price `manualInvoiceLineDefaults` gives (the spec's
+   * quantity break, else the customer's price); required without a part, or when neither
+   * has a price.
+   */
+  price: Schema.optionalKey(NonNegative),
+  /** Defaults to the part's spec price unit with a part, else EAC (each). */
   priceUnitCode: Schema.optionalKey(Code),
   /** Defaults to the customer's tax code. */
   taxCode: Schema.optionalKey(Code),
   partId: Schema.optionalKey(RowId),
+  /**
+   * Defaults to the part's cost. Required for a part that has none ('ENTER COST PRICE');
+   * 0 for a line without a part.
+   */
   costPrice: Schema.optionalKey(NonNegative),
+  plussagePct: Schema.optionalKey(NonNegative),
+  discountPct: Schema.optionalKey(Percent),
 });
 export type ManualInvoiceLineInput = typeof ManualInvoiceLineInput.Type;
 
@@ -162,6 +214,11 @@ export const CreateManualInvoicePayload = Schema.Struct({
   customerPo: Schema.optionalKey(Schema.String),
   narrative: Schema.optionalKey(Schema.String),
   deliveryAddressId: Schema.optionalKey(RowId),
+  /** One of our sales orders for the same customer ('our order no'). */
+  salesOrderNo: Schema.optionalKey(RowId),
+  haulier: Schema.optionalKey(Schema.String),
+  /** The delivery note number the goods went on ('Note No'). */
+  noteNo: Schema.optionalKey(Schema.String),
   lines: Schema.Array(ManualInvoiceLineInput).check(Schema.isMinLength(1)),
 });
 export type CreateManualInvoicePayload = typeof CreateManualInvoicePayload.Type;
@@ -169,6 +226,12 @@ export type CreateManualInvoicePayload = typeof CreateManualInvoicePayload.Type;
 export const CreditNoteLineInput = Schema.Struct({
   invoiceLineId: RowId,
   quantity: Positive,
+  /**
+   * Credit `quantity` at this price (per the invoice line's price unit) instead of the
+   * invoiced price: a price credit, e.g. for an overcharge. It does not use up the quantity
+   * left to credit; its value cannot exceed the line's value left to credit.
+   */
+  price: Schema.optionalKey(NonNegative),
 });
 export type CreditNoteLineInput = typeof CreditNoteLineInput.Type;
 
@@ -179,11 +242,48 @@ export const CreateCreditNotePayload = Schema.Struct({
   /** Defaults to today. */
   creditDate: Schema.optionalKey(IsoDate),
   returnGoods: Schema.optionalKey(Schema.Boolean),
+  /** The credit note's own reference ('creditref'). */
+  creditRef: Schema.optionalKey(Schema.String),
+  /** Defaults to the credited invoice's PO. */
+  customerPo: Schema.optionalKey(Schema.String),
   lines: Schema.Array(CreditNoteLineInput).check(Schema.isMinLength(1)),
 });
 export type CreateCreditNotePayload = typeof CreateCreditNotePayload.Type;
 
 const InvoiceNos = Schema.Array(InvoiceNo).check(Schema.isMinLength(1));
+
+export const ManualInvoiceLineDefaultsPayload = Schema.Struct({
+  customerCode: AccountCode,
+  partId: RowId,
+  quantity: Positive,
+  /** Prices as they stood on this date; defaults to today. */
+  invoiceDate: Schema.optionalKey(IsoDate),
+  /** A deliver-to price for this address wins over the customer's default list. */
+  deliveryAddressId: Schema.optionalKey(RowId),
+});
+export type ManualInvoiceLineDefaultsPayload = typeof ManualInvoiceLineDefaultsPayload.Type;
+
+/** What a manual invoice line for a part starts from; every value stays editable. */
+export const ManualInvoiceLineDefaults = Schema.Struct({
+  partId: RowId,
+  partNo: Schema.String,
+  description: Schema.String,
+  /** Null when neither the spec nor the customer has a price for the quantity. */
+  price: Schema.NullOr(Schema.Number),
+  /** `break` = the spec's quantity break; `band` = the customer's price list. */
+  priceSource: Schema.NullOr(Schema.Literals(["break", "band"])),
+  priceUnitCode: Schema.String,
+  /** Null when the part has no cost: the line then needs one typed. */
+  costPrice: Schema.NullOr(Schema.Number),
+});
+export type ManualInvoiceLineDefaults = typeof ManualInvoiceLineDefaults.Type;
+
+export const IssueInvoicesPayload = Schema.Struct({
+  invoiceNos: InvoiceNos,
+  /** The invoice date to give them all; omitted, each keeps its own (a despatch's date). */
+  invoiceDate: Schema.optionalKey(IsoDate),
+});
+export type IssueInvoicesPayload = typeof IssueInvoicesPayload.Type;
 
 /**
  * Invoices and credit notes: lists, manual invoices, credits and the issue/post hand-off.
@@ -199,6 +299,11 @@ export class InvoiceRpcs extends RpcGroup.make(
     success: InvoiceDetail,
     error: NotFound,
   }),
+  Rpc.make("manualInvoiceLineDefaults", {
+    payload: ManualInvoiceLineDefaultsPayload,
+    success: ManualInvoiceLineDefaults,
+    error: Schema.Union([NotFound, ValidationFailed]),
+  }),
   Rpc.make("createManualInvoice", {
     payload: CreateManualInvoicePayload,
     success: InvoiceDetail,
@@ -211,7 +316,7 @@ export class InvoiceRpcs extends RpcGroup.make(
   }),
   /** Issue pending invoices: they become final (sent to the customer). */
   Rpc.make("issueInvoices", {
-    payload: { invoiceNos: InvoiceNos },
+    payload: IssueInvoicesPayload,
     success: Schema.Array(InvoiceSummary),
     error: Schema.Union([NotFound, InvalidState]),
   }),

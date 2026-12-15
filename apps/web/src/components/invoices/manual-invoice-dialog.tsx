@@ -7,6 +7,7 @@ import { useState } from "react";
 import { toast } from "sonner";
 import { useAppForm } from "@/components/form";
 import { CustomerPicker } from "@/components/quotes/quote-header";
+import { PartPicker } from "@/components/stock/part-picker";
 import { mutationErrorMessage } from "@/components/stock/rpc-errors";
 import { Button } from "@/components/ui/button";
 import {
@@ -30,9 +31,11 @@ import { formatMoney, formatNumber, formatPlace, todayIso } from "@/lib/format";
 import { deliveryAddressesAtom } from "@/rpc/customers";
 import {
   createManualInvoiceMutation,
+  customerPartsAtom,
   invoiceCustomerAtom,
   invoicesKey,
   invoiceTaxCodesAtom,
+  lineDefaultsMutation,
   priceUnitsAtom,
 } from "@/rpc/invoices";
 
@@ -40,12 +43,21 @@ import {
 const ACCOUNT_ADDRESS = "account";
 const DEFAULT_TAX = "default";
 
+/** Where a line's price came from: the spec's break, the customer's price list, or typed. */
+type PriceSource = "break" | "band" | "typed" | null;
+
 interface LineValues {
+  /** 0 = a free-text line with no part. */
+  partId: number;
   description: string;
   quantity: number | undefined;
   price: number | undefined;
+  priceSource: PriceSource;
   priceUnitCode: string;
   taxCode: string;
+  costPrice: number | undefined;
+  /** The part has no cost of its own, so one must be typed ('ENTER COST PRICE'). */
+  costRequired: boolean;
 }
 
 interface ManualInvoiceValues {
@@ -53,17 +65,30 @@ interface ManualInvoiceValues {
   deliveryAddressId: string;
   invoiceDate: string;
   customerPo: string;
+  salesOrderNo: number | undefined;
+  haulier: string;
+  noteNo: string;
   narrative: string;
   lines: Array<LineValues>;
 }
 
 const blankLine = (): LineValues => ({
+  partId: 0,
   description: "",
   quantity: undefined,
   price: undefined,
+  priceSource: null,
   priceUnitCode: "EAC",
   taxCode: DEFAULT_TAX,
+  costPrice: undefined,
+  costRequired: false,
 });
+
+const priceSourceLabel: Record<Exclude<PriceSource, null>, string> = {
+  break: "Spec price",
+  band: "Customer price",
+  typed: "Typed",
+};
 
 const round2 = (value: number) => Math.round(value * 100) / 100;
 
@@ -97,13 +122,24 @@ const checkInvoice = (value: ManualInvoiceValues): string | null => {
       return `Line ${i + 1} needs a quantity above 0.`;
     if (line.price === undefined || Number.isNaN(line.price) || line.price < 0)
       return `Line ${i + 1} needs a price (0 or more).`;
+    if (line.costPrice !== undefined && (Number.isNaN(line.costPrice) || line.costPrice < 0))
+      return `Line ${i + 1}: the cost price must be 0 or more.`;
+    if (line.costRequired && line.costPrice === undefined)
+      return `Line ${i + 1}: the part has no cost price; enter one.`;
   }
+  if (
+    value.salesOrderNo !== undefined &&
+    (!Number.isInteger(value.salesOrderNo) || value.salesOrderNo <= 0)
+  )
+    return "Our order number must be a whole number.";
   return null;
 };
 
 /**
  * Raises an invoice that no despatch made: tooling, a one-off charge, a price
- * correction. It joins the register as pending, for accounting to issue like any other.
+ * correction, goods sent outside a despatch. A line can be one of the customer's parts: its
+ * price then starts at the spec's break or the customer's price, and its cost at the part's.
+ * It joins the register as pending, for accounting to issue like any other.
  */
 export function ManualInvoiceDialog({
   open,
@@ -116,7 +152,7 @@ export function ManualInvoiceDialog({
 }) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="gap-0 p-0 sm:max-w-[900px]">
+      <DialogContent className="gap-0 p-0 sm:max-w-[1100px]">
         {open && <ManualInvoiceBody onCancel={() => onOpenChange(false)} onCreated={onCreated} />}
       </DialogContent>
     </Dialog>
@@ -130,6 +166,9 @@ function useManualInvoiceForm(onSubmit: (value: ManualInvoiceValues) => Promise<
       deliveryAddressId: ACCOUNT_ADDRESS,
       invoiceDate: todayIso(),
       customerPo: "",
+      salesOrderNo: undefined,
+      haulier: "",
+      noteNo: "",
       narrative: "",
       lines: [blankLine()],
     } as ManualInvoiceValues,
@@ -165,11 +204,16 @@ function ManualInvoiceBody({
         ...(value.deliveryAddressId !== ACCOUNT_ADDRESS
           ? { deliveryAddressId: Number(value.deliveryAddressId) }
           : {}),
+        ...(value.salesOrderNo !== undefined ? { salesOrderNo: value.salesOrderNo } : {}),
+        ...(value.haulier.trim() ? { haulier: value.haulier.trim() } : {}),
+        ...(value.noteNo.trim() ? { noteNo: value.noteNo.trim() } : {}),
         lines: value.lines.map((line) => ({
           description: line.description.trim(),
           quantity: line.quantity ?? 0,
           price: line.price ?? 0,
           priceUnitCode: line.priceUnitCode,
+          ...(line.partId > 0 ? { partId: line.partId } : {}),
+          ...(line.costPrice !== undefined ? { costPrice: line.costPrice } : {}),
           ...(line.taxCode !== DEFAULT_TAX ? { taxCode: line.taxCode } : {}),
         })),
       },
@@ -195,8 +239,9 @@ function ManualInvoiceBody({
       <DialogHeader className="border-b px-6 pt-6 pb-4">
         <DialogTitle>New manual invoice</DialogTitle>
         <DialogDescription>
-          For anything not invoiced by a despatch, such as tooling or a one-off charge. It waits for
-          accounting to issue, like any other invoice.
+          For anything not invoiced by a despatch, such as tooling, a one-off charge or goods sent
+          another way. Pick a part to start from its price. It waits for accounting to issue, like
+          any other invoice.
         </DialogDescription>
       </DialogHeader>
 
@@ -226,6 +271,35 @@ function ManualInvoiceBody({
           </form.AppField>
           <form.AppField name="customerPo">
             {(f) => <f.TextField label="Customer PO" placeholder="Optional" autoComplete="off" />}
+          </form.AppField>
+        </div>
+
+        <div className="grid gap-5 sm:grid-cols-3">
+          <form.Field name="salesOrderNo">
+            {(field) => (
+              <Field>
+                <FieldLabel htmlFor="manual-invoice-order">Our order no.</FieldLabel>
+                <Input
+                  id="manual-invoice-order"
+                  type="number"
+                  inputMode="numeric"
+                  placeholder="Optional"
+                  value={field.state.value ?? ""}
+                  onBlur={field.handleBlur}
+                  onChange={(e) =>
+                    field.handleChange(e.target.value === "" ? undefined : e.target.valueAsNumber)
+                  }
+                />
+              </Field>
+            )}
+          </form.Field>
+          <form.AppField name="haulier">
+            {(f) => <f.TextField label="Haulier" placeholder="Optional" autoComplete="off" />}
+          </form.AppField>
+          <form.AppField name="noteNo">
+            {(f) => (
+              <f.TextField label="Delivery note no." placeholder="Optional" autoComplete="off" />
+            )}
           </form.AppField>
         </div>
 
@@ -320,6 +394,7 @@ function CustomerSection({
             <>
               <Lines
                 form={form}
+                code={code}
                 units={units}
                 unitOptions={unitOptions}
                 taxCodes={taxCodes}
@@ -375,17 +450,56 @@ interface UnitOption {
 
 function Lines({
   form,
+  code,
   units,
   unitOptions,
   taxCodes,
   defaultTax,
 }: {
   readonly form: ManualInvoiceForm;
+  readonly code: CustomerCode;
   readonly units: ReadonlyArray<ReferenceCode>;
   readonly unitOptions: ReadonlyArray<UnitOption>;
   readonly taxCodes: ReadonlyArray<ReferenceCode>;
   readonly defaultTax: string | null;
 }) {
+  const parts = AsyncResult.getOrElse(useAtomValue(customerPartsAtom(code)), () => []);
+  const loadDefaults = useAtomSet(lineDefaultsMutation, { mode: "promiseExit" });
+
+  /**
+   * Fill a part's line from what the server defaults: description (if blank), price (unless
+   * typed), unit and cost. Every value stays editable.
+   */
+  const applyDefaults = async (i: number) => {
+    const line = form.getFieldValue(`lines[${i}]`);
+    if (!line || line.partId <= 0) return;
+    const invoiceDate = form.getFieldValue("invoiceDate");
+    const addressId = form.getFieldValue("deliveryAddressId");
+    const exit = await loadDefaults({
+      payload: {
+        customerCode: code,
+        partId: line.partId,
+        quantity: line.quantity !== undefined && line.quantity > 0 ? line.quantity : 1,
+        ...(/^\d{4}-\d{2}-\d{2}$/.test(invoiceDate) ? { invoiceDate: invoiceDate as IsoDate } : {}),
+        ...(addressId !== ACCOUNT_ADDRESS ? { deliveryAddressId: Number(addressId) } : {}),
+      },
+    });
+    if (!Exit.isSuccess(exit)) return;
+    const d = exit.value;
+    const current = form.getFieldValue(`lines[${i}]`);
+    if (!current || current.partId !== d.partId) return;
+    if (current.description.trim() === "")
+      form.setFieldValue(`lines[${i}].description`, d.description);
+    if (current.priceSource !== "typed") {
+      form.setFieldValue(`lines[${i}].price`, d.price ?? undefined);
+      form.setFieldValue(`lines[${i}].priceSource`, d.priceSource);
+      form.setFieldValue(`lines[${i}].priceUnitCode`, d.priceUnitCode);
+    }
+    form.setFieldValue(`lines[${i}].costRequired`, d.costPrice === null);
+    if (current.costPrice === undefined && d.costPrice !== null)
+      form.setFieldValue(`lines[${i}].costPrice`, d.costPrice);
+  };
+
   const taxOptions = [
     {
       value: DEFAULT_TAX,
@@ -409,11 +523,13 @@ function Lines({
             <table className="w-full text-sm">
               <thead className="bg-muted/40 text-muted-foreground text-xs">
                 <tr className="[&>th]:h-8 [&>th]:px-2 [&>th]:font-medium">
-                  <th className="pl-3 text-left">Description</th>
+                  <th className="w-48 pl-3 text-left">Part</th>
+                  <th className="text-left">Description</th>
                   <th className="w-24 text-right">Quantity</th>
                   <th className="w-28 text-right">Price</th>
                   <th className="w-28 text-left">Per</th>
                   <th className="w-36 text-left">Tax</th>
+                  <th className="w-24 text-right">Cost</th>
                   <th className="w-24 text-right">Amount</th>
                   <th className="w-10" />
                 </tr>
@@ -422,8 +538,32 @@ function Lines({
                 {linesField.state.value.map((_, i) => {
                   const n = i + 1;
                   return (
-                    <tr key={i} className="border-t [&>td]:px-2 [&>td]:py-1.5">
+                    <tr key={i} className="border-t align-top [&>td]:px-2 [&>td]:py-1.5">
                       <td className="pl-3">
+                        <form.Field name={`lines[${i}].partId`}>
+                          {(field) => (
+                            <>
+                              <label htmlFor={`manual-invoice-part-${i}`} className="sr-only">
+                                Part, line {n}
+                              </label>
+                              <PartPicker
+                                id={`manual-invoice-part-${i}`}
+                                parts={parts}
+                                value={field.state.value}
+                                placeholder="No part"
+                                onChange={(id) => {
+                                  field.handleChange(id);
+                                  form.setFieldValue(`lines[${i}].priceSource`, null);
+                                  form.setFieldValue(`lines[${i}].costPrice`, undefined);
+                                  form.setFieldValue(`lines[${i}].description`, "");
+                                  void applyDefaults(i);
+                                }}
+                              />
+                            </>
+                          )}
+                        </form.Field>
+                      </td>
+                      <td>
                         <form.Field name={`lines[${i}].description`}>
                           {(field) => (
                             <Input
@@ -442,6 +582,7 @@ function Lines({
                           form={form}
                           name={`lines[${i}].quantity`}
                           label={`Quantity, line ${n}`}
+                          onBlur={() => void applyDefaults(i)}
                         />
                       </td>
                       <td>
@@ -449,7 +590,20 @@ function Lines({
                           form={form}
                           name={`lines[${i}].price`}
                           label={`Price, line ${n}`}
+                          onChange={() => form.setFieldValue(`lines[${i}].priceSource`, "typed")}
                         />
+                        <form.Subscribe selector={(s) => s.values.lines[i]?.priceSource ?? null}>
+                          {(source) =>
+                            source && source !== "typed" ? (
+                              <div
+                                className="text-muted-foreground mt-0.5 text-right text-[11px]"
+                                data-testid={`price-source-${i}`}
+                              >
+                                {priceSourceLabel[source]}
+                              </div>
+                            ) : null
+                          }
+                        </form.Subscribe>
                       </td>
                       <td>
                         <form.Field name={`lines[${i}].priceUnitCode`}>
@@ -495,7 +649,30 @@ function Lines({
                           )}
                         </form.Field>
                       </td>
-                      <td className="text-right whitespace-nowrap tabular">
+                      <td>
+                        <NumberCell
+                          form={form}
+                          name={`lines[${i}].costPrice`}
+                          label={`Cost, line ${n}`}
+                        />
+                        <form.Subscribe
+                          selector={(s) =>
+                            Boolean(
+                              s.values.lines[i]?.costRequired &&
+                                s.values.lines[i]?.costPrice === undefined,
+                            )
+                          }
+                        >
+                          {(missing) =>
+                            missing ? (
+                              <div className="text-critical-ink mt-0.5 text-right text-[11px]">
+                                Enter a cost
+                              </div>
+                            ) : null
+                          }
+                        </form.Subscribe>
+                      </td>
+                      <td className="pt-3 text-right whitespace-nowrap tabular">
                         <form.Subscribe selector={(s) => s.values.lines[i]}>
                           {(line) => (line ? formatMoney(lineGoods(units, line)) : "—")}
                         </form.Subscribe>
@@ -538,10 +715,17 @@ function NumberCell({
   form,
   name,
   label,
+  onBlur,
+  onChange,
 }: {
   readonly form: ManualInvoiceForm;
-  readonly name: `lines[${number}].quantity` | `lines[${number}].price`;
+  readonly name:
+    | `lines[${number}].quantity`
+    | `lines[${number}].price`
+    | `lines[${number}].costPrice`;
   readonly label: string;
+  readonly onBlur?: () => void;
+  readonly onChange?: () => void;
 }) {
   return (
     <form.Field name={name}>
@@ -555,10 +739,14 @@ function NumberCell({
           step="any"
           placeholder="0"
           value={field.state.value ?? ""}
-          onBlur={field.handleBlur}
-          onChange={(e) =>
-            field.handleChange(e.target.value === "" ? undefined : e.target.valueAsNumber)
-          }
+          onBlur={() => {
+            field.handleBlur();
+            onBlur?.();
+          }}
+          onChange={(e) => {
+            field.handleChange(e.target.value === "" ? undefined : e.target.valueAsNumber);
+            onChange?.();
+          }}
         />
       )}
     </form.Field>

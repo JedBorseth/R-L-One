@@ -24,6 +24,10 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
+import {
+  SUMMARY_COLUMNS as INVOICE_SUMMARY_COLUMNS,
+  SUMMARY_FROM as INVOICE_SUMMARY_FROM,
+} from "../invoicing/InvoiceStore.ts";
 import { addDays, weekday } from "../production/Calendar.ts";
 
 /**
@@ -382,20 +386,11 @@ export class SummaryRepo extends Context.Service<
         };
       });
 
-      // The columns of `InvoiceStore`'s summaries, so the register matches `listInvoices`.
+      // `InvoiceStore`'s summary columns, so the register matches `listInvoices`.
       const invoiceRegister = (from: IsoDate) =>
         sql`
-          SELECT i.invoice_no AS "invoiceNo", i.type, i.status,
-                 i.customer_code AS "customerCode", c.name AS "customerName",
-                 i.invoice_date::text AS "invoiceDate", i.despatch_no AS "despatchNo",
-                 i.sales_order_no AS "salesOrderNo", ci.invoice_no AS "creditedInvoiceNo",
-                 i.customer_po AS "customerPo", i.currency_code AS "currencyCode",
-                 i.goods_total::float8 AS "goodsTotal", i.tax_total::float8 AS "taxTotal",
-                 i.total::float8 AS total, i.issued_at AS "issuedAt", i.posted_at AS "postedAt",
-                 i.posting_ref AS "postingRef", i.created_at AS "createdAt"
-          FROM invoices i
-          JOIN customers c ON c.code = i.customer_code
-          LEFT JOIN invoices ci ON ci.id = i.credited_invoice_id
+          SELECT ${sql.literal(INVOICE_SUMMARY_COLUMNS)}
+          FROM ${sql.literal(INVOICE_SUMMARY_FROM)}
           WHERE i.invoice_date >= ${from}::date OR i.status IN ('pending', 'issued')
           ORDER BY i.invoice_date DESC, i.created_at DESC, i.invoice_no DESC
         `.pipe(

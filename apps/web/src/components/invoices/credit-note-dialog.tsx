@@ -30,38 +30,51 @@ const round2 = (value: number) => Math.round(value * 100) / 100;
 
 /**
  * The share of a line's goods and tax a credit of `quantity` takes. The server gives the
- * last credit of a line whatever is left, so this is the figure to within a cent.
+ * last credit of a line whatever is left, so this is the figure to within a cent. With its
+ * own `price` (a price credit, per the line's unit of `per`), the quantity at that price.
  */
-const creditValue = (line: InvoiceLine, quantity: number) =>
-  line.quantity === 0
+const creditValue = (line: InvoiceLine, quantity: number, price?: number, per = 1) => {
+  if (price !== undefined && !Number.isNaN(price)) {
+    const goods = round2(per === 0 ? price : (quantity / per) * price);
+    return { goods, tax: round2((goods * line.taxRatePct) / 100) };
+  }
+  return line.quantity === 0
     ? { goods: 0, tax: 0 }
     : {
         goods: round2((line.goodsValue * quantity) / line.quantity),
         tax: round2((line.taxValue * quantity) / line.quantity),
       };
+};
 
 interface CreditValues {
   quantities: Array<number | undefined>;
+  /** Blank = the invoiced price; a price makes the line a price credit. */
+  prices: Array<number | undefined>;
   narrative: string;
   creditDate: string;
   returnGoods: boolean;
+  creditRef: string;
+  customerPo: string;
 }
 
 /** What stops the credit note being raised, checked when it is submitted. */
 const checkCredit = (value: CreditValues) =>
   value.quantities.some((q) => q !== undefined && (Number.isNaN(q) || q < 0))
     ? "Quantities to credit must be 0 or more."
-    : value.quantities.every((q) => q === undefined || q === 0)
-      ? "Enter a quantity to credit on at least one line."
-      : value.narrative.trim() === ""
-        ? "Say why the customer is being credited."
-        : !/^\d{4}-\d{2}-\d{2}$/.test(value.creditDate)
-          ? "Pick the credit date."
-          : null;
+    : value.prices.some((p) => p !== undefined && (Number.isNaN(p) || p < 0))
+      ? "Prices must be 0 or more."
+      : value.quantities.every((q) => q === undefined || q === 0)
+        ? "Enter a quantity to credit on at least one line."
+        : value.narrative.trim() === ""
+          ? "Say why the customer is being credited."
+          : !/^\d{4}-\d{2}-\d{2}$/.test(value.creditDate)
+            ? "Pick the credit date."
+            : null;
 
 /**
  * Raises a credit note against an issued or posted invoice: how much of each line to
- * credit (at the invoiced price), the reason printed on it, and whether the goods come back.
+ * credit, at the invoiced price or a price of its own (an overcharge), the reason printed on
+ * it, its own reference and PO, and whether the goods come back.
  */
 export function CreditNoteDialog({
   invoice,
@@ -106,13 +119,18 @@ function CreditNoteBody({
   const remaining = (line: InvoiceLine) =>
     Math.max(0, cents(line.quantity) - cents(credited?.get(line.id) ?? 0)) / 100;
   const nothingLeft = credited !== undefined && lines.every((l) => remaining(l) === 0);
+  const perOf = (line: InvoiceLine) =>
+    invoice.priceUnits.find((u) => u.code === line.priceUnitCode)?.perValue ?? 1;
 
   const form = useAppForm({
     defaultValues: {
       quantities: lines.map(() => undefined),
+      prices: lines.map(() => undefined),
       narrative: "",
       creditDate: todayIso(),
       returnGoods: false,
+      creditRef: "",
+      customerPo: invoice.customerPo,
     } as CreditValues,
     onSubmit: async ({ value }) => {
       setServerError(null);
@@ -121,10 +139,18 @@ function CreditNoteBody({
         setServerError(problem);
         return;
       }
-      const over = lines.find((l, i) => cents(value.quantities[i] ?? 0) > cents(remaining(l)));
+      // A price credit may cover up to the quantity invoiced; a quantity credit what is left.
+      const over = lines.find((l, i) =>
+        value.prices[i] === undefined
+          ? cents(value.quantities[i] ?? 0) > cents(remaining(l))
+          : cents(value.quantities[i] ?? 0) > cents(l.quantity),
+      );
       if (over) {
+        const i = lines.indexOf(over);
         setServerError(
-          `Line ${over.lineNo} has only ${formatNumber(remaining(over))} left to credit.`,
+          value.prices[i] === undefined
+            ? `Line ${over.lineNo} has only ${formatNumber(remaining(over))} left to credit.`
+            : `Line ${over.lineNo} was invoiced for ${formatNumber(over.quantity)}.`,
         );
         return;
       }
@@ -134,9 +160,14 @@ function CreditNoteBody({
           narrative: value.narrative.trim(),
           creditDate: value.creditDate as IsoDate,
           returnGoods: value.returnGoods,
+          ...(value.creditRef.trim() ? { creditRef: value.creditRef.trim() } : {}),
+          customerPo: value.customerPo.trim(),
           lines: lines.flatMap((l, i) => {
             const quantity = value.quantities[i] ?? 0;
-            return quantity > 0 ? [{ invoiceLineId: l.id, quantity }] : [];
+            const price = value.prices[i];
+            return quantity > 0
+              ? [{ invoiceLineId: l.id, quantity, ...(price === undefined ? {} : { price }) }]
+              : [];
           }),
         },
         reactivityKeys: [invoicesKey],
@@ -171,7 +202,8 @@ function CreditNoteBody({
         <DialogDescription>
           Against {typeMeta[invoice.type].label.toLowerCase()} <Code>{invoice.invoiceNo}</Code> for{" "}
           <span className="text-foreground font-medium">{invoice.customerName}</span>. Lines are
-          credited at the price they were invoiced at.
+          credited at the price they were invoiced at, unless you give a price: then that quantity
+          is credited at that price (an overcharge) and stays available to credit.
         </DialogDescription>
       </DialogHeader>
 
@@ -196,7 +228,8 @@ function CreditNoteBody({
                   <th className="text-left">Item</th>
                   <th className="text-right">Invoiced</th>
                   <th className="text-right">Left to credit</th>
-                  <th className="w-32 text-right">Credit</th>
+                  <th className="w-28 text-right">Credit</th>
+                  <th className="w-28 text-right">At price</th>
                   <th className="text-right">Amount</th>
                 </tr>
               </thead>
@@ -222,38 +255,70 @@ function CreditNoteBody({
                         {credited === undefined ? "…" : formatNumber(left)}
                       </td>
                       <td className="text-right">
-                        <form.Field name={`quantities[${i}]`}>
-                          {(field) => {
-                            const value = field.state.value;
-                            const invalid =
-                              value !== undefined &&
-                              (value < 0 || (credited !== undefined && cents(value) > cents(left)));
-                            return (
-                              <Input
-                                type="number"
-                                inputMode="decimal"
-                                aria-label={`Quantity to credit on line ${line.lineNo}`}
-                                className="h-8 text-right tabular"
-                                aria-invalid={invalid || undefined}
-                                min={0}
-                                step="any"
-                                placeholder="0"
-                                disabled={credited !== undefined && left === 0}
-                                value={value ?? ""}
-                                onBlur={field.handleBlur}
-                                onChange={(e) =>
-                                  field.handleChange(
-                                    e.target.value === "" ? undefined : e.target.valueAsNumber,
-                                  )
-                                }
-                              />
-                            );
-                          }}
+                        <form.Subscribe selector={(s) => s.values.prices[i] !== undefined}>
+                          {(priced) => (
+                            <form.Field name={`quantities[${i}]`}>
+                              {(field) => {
+                                const value = field.state.value;
+                                const cap = priced ? line.quantity : left;
+                                const invalid =
+                                  value !== undefined &&
+                                  (value < 0 ||
+                                    (credited !== undefined && cents(value) > cents(cap)));
+                                return (
+                                  <Input
+                                    type="number"
+                                    inputMode="decimal"
+                                    aria-label={`Quantity to credit on line ${line.lineNo}`}
+                                    className="h-8 text-right tabular"
+                                    aria-invalid={invalid || undefined}
+                                    min={0}
+                                    step="any"
+                                    placeholder="0"
+                                    disabled={credited !== undefined && left === 0 && !priced}
+                                    value={value ?? ""}
+                                    onBlur={field.handleBlur}
+                                    onChange={(e) =>
+                                      field.handleChange(
+                                        e.target.value === "" ? undefined : e.target.valueAsNumber,
+                                      )
+                                    }
+                                  />
+                                );
+                              }}
+                            </form.Field>
+                          )}
+                        </form.Subscribe>
+                      </td>
+                      <td className="text-right">
+                        <form.Field name={`prices[${i}]`}>
+                          {(field) => (
+                            <Input
+                              type="number"
+                              inputMode="decimal"
+                              aria-label={`Price to credit at on line ${line.lineNo}`}
+                              className="h-8 text-right tabular"
+                              min={0}
+                              step="any"
+                              placeholder={formatNumber(line.price)}
+                              value={field.state.value ?? ""}
+                              onBlur={field.handleBlur}
+                              onChange={(e) =>
+                                field.handleChange(
+                                  e.target.value === "" ? undefined : e.target.valueAsNumber,
+                                )
+                              }
+                            />
+                          )}
                         </form.Field>
                       </td>
                       <td className="text-right whitespace-nowrap tabular">
-                        <form.Subscribe selector={(s) => s.values.quantities[i]}>
-                          {(q) => (q ? formatMoney(creditValue(line, q).goods) : "—")}
+                        <form.Subscribe
+                          selector={(s) => [s.values.quantities[i], s.values.prices[i]] as const}
+                        >
+                          {([q, p]) =>
+                            q ? formatMoney(creditValue(line, q, p, perOf(line)).goods) : "—"
+                          }
                         </form.Subscribe>
                       </td>
                     </tr>
@@ -267,6 +332,23 @@ function CreditNoteBody({
               Every line of this invoice has been credited in full.
             </p>
           )}
+        </div>
+
+        <div className="grid gap-5 sm:grid-cols-2">
+          <form.AppField name="creditRef">
+            {(f) => (
+              <f.TextField label="Credit reference" placeholder="Optional" autoComplete="off" />
+            )}
+          </form.AppField>
+          <form.AppField name="customerPo">
+            {(f) => (
+              <f.TextField
+                label="Customer PO"
+                description="Starts as the invoice's PO."
+                autoComplete="off"
+              />
+            )}
+          </form.AppField>
         </div>
 
         <div className="grid gap-5 sm:grid-cols-[1fr_200px]">
@@ -304,11 +386,11 @@ function CreditNoteBody({
           )}
         </form.Field>
 
-        <form.Subscribe selector={(s) => s.values.quantities}>
-          {(quantities) => {
+        <form.Subscribe selector={(s) => [s.values.quantities, s.values.prices] as const}>
+          {([quantities, prices]) => {
             const totals = lines.reduce(
               (sum, line, i) => {
-                const v = creditValue(line, quantities[i] ?? 0);
+                const v = creditValue(line, quantities[i] ?? 0, prices[i], perOf(line));
                 return { goods: sum.goods + v.goods, tax: sum.tax + v.tax };
               },
               { goods: 0, tax: 0 },
