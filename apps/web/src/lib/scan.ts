@@ -28,8 +28,8 @@ export const scanBuffer = () => {
 };
 
 /**
- * The job number in a scan of the job sheet's barcode, or typed by hand ("30014601",
- * "Job 30014601"); null when it is not one.
+ * The job number in a scan of the job sheet's barcode, or typed by hand ("10001",
+ * "Job 10001"); null when it is not one.
  */
 export const parseJobNumber = (text: string): number | null => {
   const match = /^(?:JOB|WO)?\s*#?\s*(\d{4,9})$/i.exec(text.trim());

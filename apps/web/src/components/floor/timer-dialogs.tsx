@@ -8,6 +8,7 @@ import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { formatInteger } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { downtimeReasonsAtom, jobSheetQuery, wasteReasonsAtom } from "@/rpc/production";
+import { countDoubt } from "./count-check";
 import { lastKnown } from "./live";
 import { Alert, bigButton, ChoiceButtons, digits, FloorDialog, Keypad, NumberField } from "./touch";
 
@@ -17,13 +18,7 @@ export interface RunQuantities {
   readonly wasteReasonCode: string | null;
 }
 
-/**
- * More than this many times what is planned is asked about first. It catches a job number
- * scanned into the quantity as well as a slipped digit.
- */
-const SUSPICIOUS = 1.5;
-
-/** Good and scrap typed on the tablet, with the second look at a quantity that is too high. */
+/** Good and scrap typed on the tablet, with the second look at a count that looks wrong. */
 const useQuantities = (timer: ProductionTimer) => {
   const [good, setGood] = useState("");
   const [scrap, setScrap] = useState("");
@@ -32,10 +27,13 @@ const useQuantities = (timer: ProductionTimer) => {
   const goodQty = Number(good || 0);
   const scrapQty = Number(scrap || 0);
   const typed = `${goodQty}/${scrapQty}`;
-  const tooMany =
-    timer.plannedQty > 0 &&
-    timer.bookedQty + goodQty + scrapQty > timer.plannedQty * SUSPICIOUS &&
-    goodQty + scrapQty > 0;
+  const doubt = countDoubt({
+    woNo: timer.woNo,
+    plannedQty: timer.plannedQty,
+    bookedQty: timer.bookedQty,
+    goodQty,
+    scrapQty,
+  });
   return {
     good,
     setGood,
@@ -53,13 +51,13 @@ const useQuantities = (timer: ProductionTimer) => {
     } satisfies RunQuantities,
     /** False the first time a quantity that looks wrong is sent. */
     check: () => {
-      if (!tooMany || confirmed === typed) return true;
+      if (doubt === null || confirmed === typed) return true;
       setConfirmed(typed);
       return false;
     },
     warning:
-      tooMany && confirmed === typed
-        ? `That is a lot more than the ${formatInteger(timer.plannedQty)} planned. Check the numbers, then press again if they are right.`
+      doubt !== null && confirmed === typed
+        ? `${doubt} Check the numbers, then press again if they are right.`
         : null,
   };
 };

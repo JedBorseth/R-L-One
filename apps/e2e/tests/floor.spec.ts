@@ -166,6 +166,9 @@ test("times setup, run and downtime on a tablet and books them", async ({ page, 
   await expect(good).toBeFocused();
   await good.fill(String(woNo));
   await stop.getByRole("button", { name: "Stop and book" }).click();
+  await expect(stop.getByRole("alert")).toContainText(`${woNo} is this job's number`);
+  await good.fill("4000");
+  await stop.getByRole("button", { name: "Stop and book" }).click();
   await expect(stop.getByRole("alert")).toContainText("more than the 1,000 planned");
   await good.fill("100");
   await expect(stop.getByRole("radio", { name: "More to run" })).toBeChecked();
