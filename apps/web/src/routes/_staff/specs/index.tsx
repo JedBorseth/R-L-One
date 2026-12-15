@@ -1,5 +1,6 @@
 import { useAtomValue } from "@effect/atom-react";
 import type { SpecSummary } from "@rl-one/domain";
+import { itemNumber } from "@rl-one/domain/literals";
 import { ClientOnly, createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { ArrowUpRightIcon, RulerIcon } from "lucide-react";
@@ -14,6 +15,7 @@ import {
   useDataTable,
 } from "@/components/data-table/data-table";
 import { createDataTableColumns } from "@/components/data-table/features";
+import { type TableSearch, tableSearch } from "@/components/data-table/url-state";
 import { NewSpecButton } from "@/components/specs/new-spec-dialog";
 import {
   QtyBreaks,
@@ -43,12 +45,13 @@ import {
 import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useAccess } from "@/lib/access";
-import { formatDate, formatInteger, formatMoneyWhole } from "@/lib/format";
+import { formatDate, formatMoneyWhole } from "@/lib/format";
+import { itemNo } from "@/lib/search-params";
 import { SPEC_PAGE_LIMIT, specQuery, specsQuery } from "@/rpc/specs";
 
-interface SpecsSearch {
+interface SpecsSearch extends TableSearch {
   /** The spec open in the quick-look sheet. */
-  readonly spec?: number;
+  readonly spec?: string;
   readonly archived?: true;
   /** `awaiting`: only specs waiting for approval (pending or unapproved), the dashboard's queue. */
   readonly status?: "awaiting";
@@ -56,9 +59,10 @@ interface SpecsSearch {
 
 export const Route = createFileRoute("/_staff/specs/")({
   validateSearch: (search: Record<string, unknown>): SpecsSearch => {
-    const spec = Number(search.spec);
+    const spec = itemNo(search.spec);
     return {
-      ...(Number.isInteger(spec) && spec > 0 ? { spec } : {}),
+      ...tableSearch(search),
+      ...(spec ? { spec } : {}),
       ...(search.archived === true || search.archived === "true" ? { archived: true } : {}),
       ...(search.status === "awaiting" ? { status: "awaiting" as const } : {}),
     };
@@ -97,16 +101,7 @@ const columnHelper = createDataTableColumns<SpecSummary>();
 const columns = columnHelper.columns([
   columnHelper.accessor("specNo", {
     header: ({ column }) => <DataTableColumnHeader column={column} title="Spec" />,
-    cell: (info) => (
-      <span className="inline-flex items-baseline gap-1">
-        <Code>{info.getValue()}</Code>
-        {info.row.original.versionNo > 1 && (
-          <span className="text-muted-foreground font-mono text-[11px]">
-            v{info.row.original.versionNo}
-          </span>
-        )}
-      </span>
-    ),
+    cell: (info) => <Code>{itemNumber(info.getValue(), info.row.original.versionNo)}</Code>,
     meta: { label: "Spec" },
   }),
   columnHelper.accessor("customerName", {
@@ -224,6 +219,7 @@ function SpecCatalogue() {
   // The potential value a year is a selling value: blank from the server without `prices.view`.
   const showPrices = useAccess().can("prices.view");
   const table = useDataTable({
+    urlState: true,
     data: rows,
     columns,
     getRowId: (r) => String(r.specNo),
@@ -243,7 +239,7 @@ function SpecCatalogue() {
           value={archived ? "archived" : "current"}
           onValueChange={(v) =>
             navigate({
-              search: ({ archived: _, ...s }) =>
+              search: ({ archived: _, page: _page, ...s }) =>
                 v === "archived" ? { ...s, archived: true as const } : s,
               replace: true,
             })
@@ -272,9 +268,10 @@ function SpecCatalogue() {
             <>
               <DataTable
                 table={table}
-                onRowClick={(row) =>
-                  navigate({ search: (s) => ({ ...s, spec: row.original.specNo }) })
-                }
+                getRowLink={(row) => ({
+                  to: "/specs",
+                  search: { ...search, spec: row.specNo },
+                })}
                 emptyState={
                   <EmptyMessage
                     icon={RulerIcon}
@@ -295,14 +292,10 @@ function SpecCatalogue() {
                   />
                 }
               />
-              <div className="space-y-2">
-                <DataTablePagination table={table} />
-                {rows && rows.length >= SPEC_PAGE_LIMIT && (
-                  <p className="text-muted-foreground text-xs">
-                    Showing the newest {formatInteger(SPEC_PAGE_LIMIT)} specs.
-                  </p>
-                )}
-              </div>
+              <DataTablePagination
+                table={table}
+                truncated={{ at: SPEC_PAGE_LIMIT, noun: "specs" }}
+              />
             </>
           ))
           .render()}
@@ -327,7 +320,7 @@ function SpecQuickLook({
   specNo,
   summary,
 }: {
-  readonly specNo: number;
+  readonly specNo: string;
   readonly summary: SpecSummary | undefined;
 }) {
   const [version, setVersion] = useState<number | undefined>(undefined);
@@ -365,11 +358,14 @@ function SpecQuickLook({
       <>
         <SheetHeader className="space-y-1 border-b p-5 pr-12">
           <div className="flex items-center gap-2.5">
-            <SheetTitle className="font-mono text-lg tracking-tight">{spec.specNo}</SheetTitle>
-            <span className="text-muted-foreground font-mono text-xs">
-              v{spec.versionNo}
-              {spec.versionNo !== spec.latestVersion && ` of ${spec.latestVersion}`}
-            </span>
+            <SheetTitle className="font-mono text-lg tracking-tight">
+              {itemNumber(spec.specNo, spec.versionNo)}
+            </SheetTitle>
+            {spec.versionNo !== spec.latestVersion && (
+              <span className="text-muted-foreground font-mono text-xs">
+                latest {itemNumber(spec.specNo, spec.latestVersion)}
+              </span>
+            )}
             <SpecStatusBadge status={spec.status} />
           </div>
           <SheetDescription className="text-foreground text-sm">
@@ -394,7 +390,12 @@ function SpecQuickLook({
           </section>
           <section>
             <SectionTitle>Versions</SectionTitle>
-            <VersionList versions={spec.versions} current={spec.versionNo} onSelect={setVersion} />
+            <VersionList
+              specNo={spec.specNo}
+              versions={spec.versions}
+              current={spec.versionNo}
+              onSelect={setVersion}
+            />
           </section>
         </div>
         <SheetFooter className="bg-background/90 sticky bottom-0 mt-auto border-t p-4 backdrop-blur">

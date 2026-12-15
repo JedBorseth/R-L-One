@@ -23,10 +23,13 @@ export const customerKeys = (code: string) => ({
   activities: `customer:${code}:activities`,
 });
 
-/** Every account, newest first. The server caps a page at 500 rows. */
+/** The server caps a page at 500 rows. */
+export const CUSTOMER_PAGE_LIMIT = 500;
+
+/** Every account, newest first, up to `CUSTOMER_PAGE_LIMIT`. */
 export const customerListAtom = RlOneClient.query(
   "listCustomers",
-  { limit: 500 },
+  { limit: CUSTOMER_PAGE_LIMIT },
   { reactivityKeys: [customersListKey] },
 );
 
@@ -108,9 +111,9 @@ export const customerActivitiesAtom = (code: CustomerCode) =>
     { reactivityKeys: [customerKeys(code).activities] },
   );
 
-/** The letters the customer's next quote takes (its quote code, or one picked for it). */
-export const quoteCodeSuggestionAtom = (code: CustomerCode) =>
-  RlOneClient.query("suggestQuoteCode", { code }, { reactivityKeys: [customerKeys(code).record] });
+/** The letters the customer's next quote takes (its own, or ones picked for it). */
+export const itemPrefixSuggestionAtom = (code: CustomerCode) =>
+  RlOneClient.query("suggestItemPrefix", { code }, { reactivityKeys: [customerKeys(code).record] });
 
 export const crmTaskTypesAtom = RlOneClient.query(
   "listReferenceCodes",

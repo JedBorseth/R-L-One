@@ -145,7 +145,7 @@ export const MADE_QTY = `coalesce((
 export const WORKS_ORDER_COLUMNS = `
   w.wo_no AS "woNo", w.sales_order_line_id AS "salesOrderLineId", l.order_no AS "orderNo",
   l.line_no AS "lineNo", c.code AS "customerCode", c.name AS "customerName",
-  w.part_id AS "partId", p.part_no AS "partNo", s.spec_no AS "specNo",
+  w.part_id AS "partId", p.part_no AS "partNo", s.item_no AS "specNo",
   v.version_no AS "versionNo",
   coalesce(nullif(l.description, ''), nullif(p.description, ''), v.description, '') AS description,
   w.quantity::float8 AS quantity, w.due_on::text AS "dueOn", w.status,

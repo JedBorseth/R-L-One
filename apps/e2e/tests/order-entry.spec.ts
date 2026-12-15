@@ -42,7 +42,7 @@ async function approvedSpec(
   minOrderValue: number | null = null,
   priceUnitCode = "EAC",
 ) {
-  const { specNo } = await rpc<{ specNo: number }>(request, "createSpec", {
+  const { specNo } = await rpc<{ specNo: string }>(request, "createSpec", {
     customerCode,
     description,
     priceUnitCode,

@@ -50,7 +50,7 @@ export const RPC_PERMISSIONS: { readonly [Name in RpcName]: RpcPermission } = {
   createCustomer: "sales.edit",
   updateCustomer: "sales.edit",
   recordOnboardingCheck: "sales.edit",
-  suggestQuoteCode: "estimating.edit",
+  suggestItemPrefix: "estimating.edit",
   renameCustomer: "sales.edit",
   convertProspect: "sales.edit",
   listContacts: "sales.view",
@@ -124,6 +124,7 @@ export const RPC_PERMISSIONS: { readonly [Name in RpcName]: RpcPermission } = {
   setSpecPotentialValue: "prices.edit",
   moveSpec: "estimating.edit",
   archiveSpec: "estimating.edit",
+  setToolLocation: "production.edit",
   // The preview only counts, but it is the first step of archiving.
   previewSpecArchive: "estimating.edit",
   archiveOldSpecs: "estimating.edit",

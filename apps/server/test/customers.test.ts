@@ -608,10 +608,10 @@ layer(testLayer(CustomerHandlers))("customer RPCs", (it) => {
       const db = yield* SqlClient.SqlClient;
       const a = yield* fixtures.spec(code);
       const b = yield* fixtures.spec(code);
-      yield* db`UPDATE specs SET potential_value = 1200.5 WHERE spec_no = ${a.specNo}`;
-      yield* db`UPDATE specs SET potential_value = 800 WHERE spec_no = ${b.specNo}`;
+      yield* db`UPDATE specs SET potential_value = 1200.5 WHERE item_no = ${a.specNo}`;
+      yield* db`UPDATE specs SET potential_value = 800 WHERE item_no = ${b.specNo}`;
       expect((yield* client.getCustomer({ code })).sales.potentialValue).toBe(2000.5);
-      yield* db`UPDATE specs SET archived = true WHERE spec_no = ${b.specNo}`;
+      yield* db`UPDATE specs SET archived = true WHERE item_no = ${b.specNo}`;
       expect((yield* client.getCustomer({ code })).sales.potentialValue).toBe(1200.5);
 
       const wrongContact = yield* client

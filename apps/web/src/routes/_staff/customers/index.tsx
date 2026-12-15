@@ -23,13 +23,17 @@ import {
   useDataTable,
 } from "@/components/data-table/data-table";
 import { createDataTableColumns } from "@/components/data-table/features";
+import { tableSearch } from "@/components/data-table/url-state";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useAccess } from "@/lib/access";
 import { formatDate, formatInteger, initials, monthKey, todayIso } from "@/lib/format";
 import { cn } from "@/lib/utils";
-import { customerListAtom } from "@/rpc/customers";
+import { CUSTOMER_PAGE_LIMIT, customerListAtom } from "@/rpc/customers";
 
-export const Route = createFileRoute("/_staff/customers/")({ component: CustomersPage });
+export const Route = createFileRoute("/_staff/customers/")({
+  validateSearch: tableSearch,
+  component: CustomersPage,
+});
 
 function CustomersPage() {
   const navigate = useNavigate();
@@ -106,6 +110,8 @@ function CustomersContent() {
 const attentionStatuses = new Set(["on_stop", "limit_exceeded", "refer"]);
 
 function CustomerStats({ customers }: { readonly customers: ReadonlyArray<CustomerSummary> }) {
+  // Counted over the rows the server sent: past its cap there may be more, so "at least".
+  const atLeast = customers.length >= CUSTOMER_PAGE_LIMIT ? "+" : "";
   const stats = useMemo(() => {
     const today = todayIso();
     const months = Array.from({ length: 12 }, (_, i) => monthKey(today, i - 11));
@@ -139,7 +145,7 @@ function CustomerStats({ customers }: { readonly customers: ReadonlyArray<Custom
       <StatCard
         label="Active accounts"
         icon={UsersIcon}
-        value={formatInteger(stats.active)}
+        value={`${formatInteger(stats.active)}${atLeast}`}
         footer={
           <span>
             {stats.inactive > 0 ? `${formatInteger(stats.inactive)} inactive` : "None inactive"}
@@ -149,13 +155,13 @@ function CustomerStats({ customers }: { readonly customers: ReadonlyArray<Custom
       <StatCard
         label="Prospects"
         icon={SparklesIcon}
-        value={formatInteger(stats.prospects)}
+        value={`${formatInteger(stats.prospects)}${atLeast}`}
         footer={<span>Not trading yet</span>}
       />
       <StatCard
         label="Credit attention"
         icon={CircleAlertIcon}
-        value={formatInteger(stats.attention)}
+        value={`${formatInteger(stats.attention)}${atLeast}`}
         footer={
           <span>
             {stats.onStop > 0
@@ -280,8 +286,8 @@ const columns = columnHelper.columns([
 ]);
 
 function CustomerTable({ customers }: { readonly customers: ReadonlyArray<CustomerSummary> }) {
-  const navigate = useNavigate();
   const table = useDataTable({
+    urlState: true,
     data: customers,
     columns,
     getRowId: (row) => row.code,
@@ -305,14 +311,15 @@ function CustomerTable({ customers }: { readonly customers: ReadonlyArray<Custom
       <DataTableToolbar table={table} searchPlaceholder="Search code, name, postcode…" />
       <DataTable
         table={table}
-        onRowClick={(row) =>
-          navigate({ to: "/customers/$code", params: { code: row.original.code } })
-        }
+        getRowLink={(row) => ({ to: "/customers/$code", params: { code: row.code } })}
         emptyState={
           <EmptyMessage title="No matching customers" description="Try a different search." />
         }
       />
-      <DataTablePagination table={table} />
+      <DataTablePagination
+        table={table}
+        truncated={{ at: CUSTOMER_PAGE_LIMIT, noun: "accounts" }}
+      />
     </Panel>
   );
 }

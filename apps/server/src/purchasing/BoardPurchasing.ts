@@ -12,6 +12,7 @@ import {
   type CurrentUser,
   InvalidState,
   type IsoDate,
+  ItemNo,
   isShortBeyondTolerance,
   JobWithoutBoard,
   type NewPurchaseOrderLine,
@@ -42,7 +43,7 @@ const JobRow = Schema.Struct({
   lineNo: Schema.NullOr(Schema.Int),
   customerCode: Schema.NullOr(Schema.String),
   customerName: Schema.NullOr(Schema.String),
-  specNo: Schema.Int,
+  specNo: ItemNo,
   versionNo: Schema.Int,
   partNo: Schema.String,
   description: Schema.String,
@@ -70,7 +71,7 @@ const NoBoardRow = Schema.Struct({
   lineNo: Schema.NullOr(Schema.Int),
   customerCode: Schema.NullOr(Schema.String),
   customerName: Schema.NullOr(Schema.String),
-  specNo: Schema.Int,
+  specNo: ItemNo,
   versionNo: Schema.Int,
   partNo: Schema.String,
   description: Schema.String,
@@ -192,7 +193,7 @@ export class BoardPurchasing extends Context.Service<
         const jobs = yield* sql`
           SELECT w.wo_no AS "worksOrderNo", l.order_no AS "salesOrderNo", l.line_no AS "lineNo",
                  c.code AS "customerCode", c.name AS "customerName",
-                 s.spec_no AS "specNo", v.version_no AS "versionNo", p.part_no AS "partNo",
+                 s.item_no AS "specNo", v.version_no AS "versionNo", p.part_no AS "partNo",
                  coalesce(nullif(l.description, ''), nullif(p.description, ''), v.description)
                    AS description,
                  w.quantity::float8 AS "jobQuantity", w.due_on::text AS "jobDueOn",
@@ -400,7 +401,7 @@ export class BoardPurchasing extends Context.Service<
         const rows = yield* sql`
           SELECT w.wo_no AS "worksOrderNo", l.order_no AS "salesOrderNo", l.line_no AS "lineNo",
                  c.code AS "customerCode", c.name AS "customerName",
-                 s.spec_no AS "specNo", v.version_no AS "versionNo", p.part_no AS "partNo",
+                 s.item_no AS "specNo", v.version_no AS "versionNo", p.part_no AS "partNo",
                  coalesce(nullif(l.description, ''), nullif(p.description, ''), v.description)
                    AS description,
                  w.quantity::float8 AS "jobQuantity", w.due_on::text AS "jobDueOn"

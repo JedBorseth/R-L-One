@@ -101,7 +101,7 @@ async function rpc<A = unknown>(
 async function lateOrderToday(request: APIRequestContext) {
   const code = testCode();
   await rpc(request, "createCustomer", { code, name: `ZZ Dashboard ${code}` });
-  const spec = await rpc<{ specNo: number }>(request, "createSpec", {
+  const spec = await rpc<{ specNo: string }>(request, "createSpec", {
     customerCode: code,
     description: "ZZ dashboard carton",
     length16ths: 293,

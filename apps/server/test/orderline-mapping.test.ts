@@ -5,6 +5,7 @@ import {
   handWorkOf,
   int,
   invoiceStatus,
+  oldItemNumbers,
   parseAddress,
   parseBoardPartNo,
   parseFinishedPartNo,
@@ -40,6 +41,77 @@ describe("OrderlineBOX value mapping", () => {
     expect(unitPerValue(0)).toBe(1); // pallet, case: per one
     expect(unitPerValue(1000)).toBe(1000);
     expect(unitPerValue(null)).toBe(1);
+  });
+
+  describe("old item numbers", () => {
+    const read = (
+      specs: ReadonlyArray<readonly [customer: string, customerRef: string, altRef?: string]>,
+    ) => {
+      const items = specs.map(([customer, customerRef, altRef = ""], i) => ({
+        specNo: i + 1,
+        customer,
+        customerRef,
+        altRef,
+      }));
+      const { numbers, prefixes, shared } = oldItemNumbers(items);
+      return { numbers: items.map((i) => numbers.get(i.specNo) ?? null), prefixes, shared };
+    };
+
+    it("finds the customer's number anywhere in the references", () => {
+      const refs = [
+        ["ZZP001", "232130 - ZZP238"],
+        ["ZZP001", "zzp349"],
+        ["ZZP001", "4395-ZZP56B"],
+        ["ZZP001", "800009 - ZZP5.3A"],
+        ["ZZP001", "R760", "ZZP240"],
+        ["ZZP001", "ZZP2-VAN - 9pc"],
+      ] as const;
+      expect(read(refs).numbers).toEqual([
+        "ZZP238",
+        "ZZP349",
+        "ZZP56B",
+        "ZZP5.3A",
+        "ZZP240",
+        "ZZP2-VAN",
+      ]);
+    });
+
+    it("leaves out other people's references and numbers that were cut short", () => {
+      expect(
+        read([
+          ["ZZP001", "BOX-522608"],
+          ["ZZP001", "24269102 - CP146"],
+          ["ZZP001", "191178 12 Cell Partition"],
+          ["ZZP001", "Triple Wall Sleeve - ZZP2"],
+          ["12001", "ZZP9"],
+        ]).numbers,
+      ).toEqual([null, null, null, null, null]);
+    });
+
+    it("takes letters an account uses that are not its code's", () => {
+      const { numbers, prefixes } = read([
+        ["ZDEV01", "ZVG5A 3 Tier Pad"],
+        ["ZDEV01", "ZVG5B 4 Tier Pad"],
+        ["ZH0001", "Staple Strips - ZHW2B"],
+        ["ZK0001", "ZQ7"],
+      ]);
+      expect(numbers).toEqual(["ZVG5A", "ZVG5B", "ZHW2B", null]);
+      expect([...prefixes]).toEqual([
+        ["ZDEV01", "ZVG"],
+        ["ZH0001", "ZHW"],
+      ]);
+    });
+
+    it("tells apart specs that share one number", () => {
+      const { numbers, shared } = read([
+        ["ZZK001", "ZZK3C Side Panel"],
+        ["ZZK001", "ZZK3C End Pad"],
+        ["ZZK001", "ZZK3D Side Panel", "ZZK3D-001"],
+        ["ZZK001", "ZZK3D End Pad", "ZZK3D-002"],
+      ]);
+      expect(numbers).toEqual(["ZZK3C-001", "ZZK3C-002", "ZZK3D-001", "ZZK3D-002"]);
+      expect([...shared]).toEqual([1, 2]);
+    });
   });
 
   it("names parts the way RL One does", () => {

@@ -1,7 +1,8 @@
 import type { DocketType, JobSheet, SpecClosure, SpecJoint } from "@rl-one/domain";
 import { productShape } from "@/components/production/docket-drawings";
+import { type PartitionPiece, partitionPieces } from "@/components/production/partition-pieces";
 import { closureLabel, jointLabel, printLabel } from "@/components/specs/spec-detail";
-import { inchText, scoresInches, scoresMm, sizeInches, sizeMm } from "@/lib/units";
+import { inchText, scoresInches, scoresMm, sizeInches, sizeMm, toMm } from "@/lib/units";
 
 export interface SpecFact {
   readonly key: string;
@@ -9,18 +10,52 @@ export interface SpecFact {
   /** Sizes are in inches here, with the millimetres in `detail`. Empty when unknown. */
   readonly value: string;
   readonly detail?: string | undefined;
+  /** Two columns wide, for a long run of scores. */
+  readonly wide?: boolean;
 }
+
+export const printMethodText = (sheet: JobSheet) =>
+  sheet.printMethod
+    ? (printLabel[sheet.printMethod as keyof typeof printLabel] ?? sheet.printMethod)
+    : "Printed";
 
 /**
  * The numbers the machines are set to, for the printed job sheet and the shop-floor tablet;
- * which ones depends on the docket.
+ * which ones depends on the docket. The job sheet prints the die and plate in bands of their
+ * own (`tooling: false`); the tablet lists them here.
  */
 export const specFacts = (
   sheet: JobSheet,
   docket: DocketType = sheet.docketType,
+  options: {
+    /** List the die and print. */
+    readonly tooling?: boolean;
+    /** A laminated job whose spec has its inner sleeve. */
+    readonly hasInner?: boolean;
+  } = {},
 ): ReadonlyArray<SpecFact> => {
+  const { tooling = true, hasInner = false } = options;
   const shape = productShape(sheet, docket);
   const labour = docket === "labour";
+  const pieces = shape === "partition" ? partitionPieces(sheet) : null;
+  if (pieces) {
+    const inside = [sheet.length16ths, sheet.width16ths, sheet.depth16ths];
+    return [
+      {
+        key: "size",
+        label: "Inside size (L × W × H)",
+        value: sizeInches(inside),
+        detail: sizeMm(inside),
+      },
+      {
+        key: "cells",
+        label: "Cells",
+        value: `${pieces.cellsAlong} × ${pieces.cellsAcross} = ${pieces.cellsAlong * pieces.cellsAcross}`,
+      },
+      ...pieceFacts(pieces.long, pieces.cellsAlong),
+      ...pieceFacts(pieces.short, pieces.cellsAcross),
+    ];
+  }
   // A pad or strip with no product size on the spec is its blank, as its drawing shows.
   const dims =
     shape === "flat" || shape === "partition"
@@ -57,20 +92,30 @@ export const specFacts = (
       detail: scoresMm(sheet.millScores16ths),
     });
   } else if (!labour) {
-    if (sheet.millScores16ths.length > 0) {
+    // A slotted blank is drawn turned half a turn (glue flap on the right): list its scores
+    // in the order they are drawn, left to right and top to bottom.
+    const asDrawn = shape === "box" && !sheet.dieCut;
+    const mill = asDrawn ? [...sheet.millScores16ths].reverse() : sheet.millScores16ths;
+    const cross = asDrawn ? [...sheet.crossScores16ths].reverse() : sheet.crossScores16ths;
+    if (mill.length > 0) {
       facts.push({
         key: "mill",
         label: shape === "box" ? "Mill scores (flap–depth–flap)" : "Scores",
-        value: scoresInches(sheet.millScores16ths),
-        detail: scoresMm(sheet.millScores16ths),
+        value: scoresInches(mill),
+        detail: scoresMm(mill),
       });
     }
-    if (sheet.crossScores16ths.length > 0) {
+    if (cross.length > 0) {
       facts.push({
         key: "cross",
-        label: shape === "box" ? "Cross scores (glue flap, panels)" : "Cross scores",
-        value: scoresInches(sheet.crossScores16ths),
-        detail: scoresMm(sheet.crossScores16ths),
+        label: asDrawn
+          ? "Cross scores (panels, glue flap)"
+          : shape === "box"
+            ? "Cross scores (glue flap, panels)"
+            : "Cross scores",
+        value: scoresInches(cross),
+        detail: scoresMm(cross),
+        wide: cross.length > 3,
       });
     }
   }
@@ -89,7 +134,7 @@ export const specFacts = (
         .join(" · "),
     });
   }
-  if (sheet.dieCut) {
+  if (tooling && sheet.dieCut) {
     facts.push({ key: "die", label: "Die", value: sheet.dieRef || "Die ref not on the spec" });
   }
   if (numberUp > 1 && !labour) {
@@ -99,18 +144,37 @@ export const specFacts = (
       value: `${sheet.numberOutDeckle} × ${sheet.numberOutChop} = ${numberUp}`,
     });
   }
-  if (docket === "laminated") {
-    facts.push({ key: "face", label: "Face sheet", value: "See notes" });
+  if (docket === "laminated" && !hasInner) {
+    facts.push({ key: "inner", label: "Inner", value: "Not on the spec" });
   }
-  if (sheet.printed) {
+  if (sheet.printed && (tooling || labour)) {
     facts.push({
       key: "print",
-      label: `Print${sheet.printRef ? ` · plate ${sheet.printRef}` : ""}`,
-      value: sheet.printMethod
-        ? (printLabel[sheet.printMethod as keyof typeof printLabel] ?? sheet.printMethod)
-        : "Printed",
-      detail: sheet.colours.join(", ") || undefined,
+      label: `Print${tooling && sheet.printRef ? ` · plate ${sheet.printRef}` : ""}`,
+      value: printMethodText(sheet),
+      detail: (tooling && sheet.colours.join(", ")) || undefined,
     });
   }
   return facts;
+};
+
+/** A partition piece's count and size, and how far apart its slots are. */
+const pieceFacts = (piece: PartitionPiece, cells: number): ReadonlyArray<SpecFact> => {
+  const size = [piece.length16ths, piece.height16ths];
+  const every = piece.length16ths / cells;
+  const name = piece.kind === "long" ? "Long pieces" : "Short pieces";
+  return [
+    {
+      key: `${piece.kind}-size`,
+      label: `${name} (L × H)`,
+      value: `${piece.count} × ${sizeInches(size)}`,
+      detail: sizeMm(size),
+    },
+    {
+      key: `${piece.kind}-slots`,
+      label: `${name}: slots from the ${piece.slotFrom}`,
+      value: `${cells - 1} slots, every ${inchText(every)}″`,
+      detail: `${toMm(every)} mm apart, cut halfway`,
+    },
+  ];
 };

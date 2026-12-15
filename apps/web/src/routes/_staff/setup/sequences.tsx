@@ -30,8 +30,7 @@ export const Route = createFileRoute("/_staff/setup/sequences")({ component: Seq
 
 /** What each series numbers, as staff call it. */
 const seriesNames: Record<string, string> = {
-  spec: "Specs",
-  quote: "Quotes",
+  quote: "Quotes with no customer (XXX)",
   sales_order: "Sales orders",
   job: "Jobs",
   purchase: "Purchases",

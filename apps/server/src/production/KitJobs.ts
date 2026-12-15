@@ -399,7 +399,7 @@ export class KitJobs extends Context.Service<
                           CASE WHEN cv.bought_in THEN sm.supplier_code END) AS "supplierCode",
                  c.unit_cost::float8 AS "unitCost",
                  coalesce(c.component_part_id, sp.id) AS "partId",
-                 coalesce(bp.part_no, cs.spec_no || '.' || lpad(cv.version_no::text, 3, '0'))
+                 coalesce(bp.part_no, item_number(cs.item_no, cv.version_no))
                    AS "partNo",
                  (CASE WHEN NOT bp.active THEN 'inactive' WHEN cs.archived THEN 'archived'
                        WHEN cv.status NOT IN ('approved', 'live') THEN cv.status END)

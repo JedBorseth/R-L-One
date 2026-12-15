@@ -26,7 +26,8 @@ const parseQuery = (query: string) => {
   const text = query
     // As `search_text` does, but before the text is split into words: "21 x 38" is one.
     .replace(/["″“”]/g, "")
-    .replace(/(?<=\d)\s*[x×]\s*(?=\d)/gi, "x")
+    // Only between plain numbers: "ZZP12X 4471" is a code and a number, not a size.
+    .replace(/(?<=(?:^|\s)[\dx×./-]*\d)\s*[x×]\s*(?=\d)/gi, "x")
     .trim()
     .replace(/\s+/g, " ");
   const words = text === "" ? [] : [...new Set(text.split(" "))];

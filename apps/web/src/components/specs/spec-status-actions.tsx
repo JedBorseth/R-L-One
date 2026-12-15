@@ -1,5 +1,6 @@
 import { useAtomSet, useAtomValue } from "@effect/atom-react";
 import type { SpecDetail, SpecStatus } from "@rl-one/domain";
+import { itemNumber } from "@rl-one/domain/literals";
 import { useNavigate } from "@tanstack/react-router";
 import * as Exit from "effect/Exit";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
@@ -92,7 +93,8 @@ export function SpecStatusActions({
       reactivityKeys: [specsKey],
     });
     setBusy(false);
-    if (Exit.isSuccess(exit)) toast.success(`Spec ${spec.specNo} is ${specStatusLabel[to]}`);
+    if (Exit.isSuccess(exit))
+      toast.success(`Spec ${itemNumber(spec.specNo, spec.versionNo)} is ${specStatusLabel[to]}`);
     else toast.error("Couldn't change the status", { description: describeExit(exit) });
   };
 
@@ -182,16 +184,14 @@ function ApproveForm({
       setError(describeExit(exit));
       return;
     }
-    toast.success(`Spec ${spec.specNo} is Approved`);
+    toast.success(`Spec ${itemNumber(spec.specNo, spec.versionNo)} is Approved`);
     onDone();
   };
 
   return (
     <>
       <DialogHeader>
-        <DialogTitle>
-          Approve spec {spec.specNo} v{spec.versionNo}?
-        </DialogTitle>
+        <DialogTitle>Approve spec {itemNumber(spec.specNo, spec.versionNo)}?</DialogTitle>
         <DialogDescription>
           {blocked
             ? "A spec is approved at its prices. Set them first."
@@ -259,7 +259,9 @@ function NewVersionForm({
       setError(describeExit(exit));
       return;
     }
-    toast.success(`Version ${exit.value.versionNo} raised`, { description: "Pending: edit it." });
+    toast.success(`${itemNumber(exit.value.specNo, exit.value.versionNo)} raised`, {
+      description: "Pending: edit it.",
+    });
     onDone();
     void navigate({
       to: "/specs/$specNo",
@@ -280,8 +282,8 @@ function NewVersionForm({
       <DialogHeader>
         <DialogTitle>New version of spec {spec.specNo}</DialogTitle>
         <DialogDescription>
-          Version {spec.versionNo} stays as it was approved, with its orders. Version{" "}
-          {spec.latestVersion + 1} starts pending as a copy of it, ready to change and approve.
+          {itemNumber(spec.specNo, spec.versionNo)} stays as it was approved, with its orders. The
+          new version starts pending as a copy of it, ready to change and approve.
         </DialogDescription>
       </DialogHeader>
       <Field>
@@ -333,14 +335,14 @@ function DeadForm({ spec, onDone }: { readonly spec: SpecDetail; readonly onDone
       setError(describeExit(exit));
       return;
     }
-    toast.success(`Spec ${spec.specNo} is Dead`);
+    toast.success(`Spec ${itemNumber(spec.specNo, spec.versionNo)} is Dead`);
     onDone();
   };
 
   return (
     <>
       <DialogHeader>
-        <DialogTitle>Mark spec {spec.specNo} dead?</DialogTitle>
+        <DialogTitle>Mark spec {itemNumber(spec.specNo, spec.versionNo)} dead?</DialogTitle>
         <DialogDescription>
           A dead spec cannot be ordered. It can be revived as pending later.
         </DialogDescription>

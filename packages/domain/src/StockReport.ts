@@ -3,6 +3,7 @@ import * as RpcGroup from "effect/rpc/RpcGroup";
 import * as Schema from "effect/Schema";
 import { Authentication } from "./Auth.ts";
 import { AccountCode, Code, IsoDate, RowId } from "./Common.ts";
+import { ItemNo } from "./ItemNumber.ts";
 import { materialKinds, materialStockShows, materialValuationIncludes } from "./literals.ts";
 
 /**
@@ -100,7 +101,7 @@ export class FinishedValuationLine extends Schema.Class<FinishedValuationLine>(
   description: Schema.String,
   customerCode: Schema.NullOr(Schema.String),
   customerName: Schema.NullOr(Schema.String),
-  specNo: Schema.NullOr(Schema.Int),
+  specNo: Schema.NullOr(ItemNo),
   quantity: Schema.Number,
   averageCost: Schema.Number,
   value: Schema.Number,

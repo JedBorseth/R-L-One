@@ -1,3 +1,4 @@
+import { innerSleeveOf } from "../../Lamination.ts";
 import type { BoardSpec } from "../../Quote.ts";
 import { normalizeBoardSpec } from "../board.ts";
 import {
@@ -27,8 +28,6 @@ import type {
 } from "../types.ts";
 import {
   type BoxesInputs,
-  boxCaliper,
-  FLAP_LAYERS,
   type FlapStyle,
   type PricedPiece,
   priceSlottedPiece,
@@ -53,9 +52,12 @@ import {
  *   price       = (pieces + set-up + laminating + glue) ÷ (1 − margin) + both pieces' print add-on × f
  *   labour hrs  = (set-up min ÷ 60 + made ÷ pieces/hr) × crew + both pieces' labour hours
  *
- * Sizes: the inner piece is the box inside size; the outer fits over it (inner + 2 × the inner
- * board's caliper on L and W, depth + the inner's flap layers × caliper). Either can be typed
- * instead. Plates are a one-time charge. rl-erp's lamination has no kitting add-on (kitting is
+ * Sizes: both pieces are the same size, so they line up when laminated. The outer is the box
+ * inside (or a typed size); the inner is always a sleeve made to the outer's size with the
+ * outer's glue tab, glued flat to the back of the outer's body and scored where its panels
+ * are (rl-erp fitted the outer over an inner box: docs/orderline-departures.md). A won quote's
+ * spec keeps only the outer's blank and scores; the sleeve is cut to them. Plates are a
+ * one-time charge. rl-erp's lamination has no kitting add-on (kitting is
  * its own quote type).
  *
  * RL One additions: a manual $/MSF per piece (as on boxes, for a board the books can't price)
@@ -69,8 +71,8 @@ export interface LaminationPiece {
   readonly flaps: FlapStyle;
   readonly board: BoardSpec;
   /**
-   * The size follows the box: the inner is the box inside, the outer fits over the inner. When
-   * false and L, W (and D, unless a sleeve) are typed, the typed inside size is used.
+   * The outer's size follows the box inside. When false and L, W (and D, unless a sleeve) are
+   * typed, the typed inside size is used. The inner always follows the outer.
    */
   readonly auto: boolean;
   /** Typed inside size, inches; null = blank. */
@@ -288,7 +290,7 @@ const normalize = (raw: unknown, ctx: QuotingContext): LaminationInputs => {
     W: Math.max(0, numOr(raw.W, d.W)),
     D: Math.max(0, numOr(raw.D, d.D)),
     outer: normalizePiece(raw.outer, "outer"),
-    inner: normalizePiece(raw.inner, "inner"),
+    inner: { ...normalizePiece(raw.inner, "inner"), flaps: "SLEEVE", auto: true },
     lam: {
       setupMin: Math.max(0, numOr(lam.setupMin, d.lam.setupMin)),
       crew: Math.max(0, numOr(lam.crew, d.lam.crew)),
@@ -313,29 +315,24 @@ export interface LaminationDims {
 /** The inside size each piece is made to (rl-erp `pieceDims`). */
 export const laminationPieceDims = (
   I: LaminationInputs,
-  ctx: QuotingContext,
 ): {
   readonly inner: LaminationDims;
   readonly outer: LaminationDims;
-  /** The outer size that fits over the inner. */
-  readonly fit: LaminationDims;
-  /** The inner board's caliper, inches. */
-  readonly innerCal: number;
 } => {
   const box = { L: I.L, W: I.W, D: I.D };
-  const typed = (p: LaminationPiece) =>
-    num(p.L) > 0 && num(p.W) > 0 && (num(p.D) > 0 || p.flaps === "SLEEVE");
-  const own = (p: LaminationPiece) => ({ L: num(p.L), W: num(p.W), D: num(p.D) });
-  const inner = !I.inner.auto && typed(I.inner) ? own(I.inner) : box;
-  const c = boxCaliper(I.inner.board, ctx);
-  const fit = {
-    L: inner.L + 2 * c,
-    W: inner.W + 2 * c,
-    D: inner.D + (FLAP_LAYERS[I.inner.flaps] ?? 0) * c,
-  };
-  const outer = !I.outer.auto && typed(I.outer) ? own(I.outer) : fit;
-  return { inner, outer, fit, innerCal: c };
+  const p = I.outer;
+  const typed = num(p.L) > 0 && num(p.W) > 0 && (num(p.D) > 0 || p.flaps === "SLEEVE");
+  const outer = !p.auto && typed ? { L: num(p.L), W: num(p.W), D: num(p.D) } : box;
+  // The sleeve is glued to the outer and folds with it: always the outer's size.
+  return { outer, inner: outer };
 };
+
+/** The inner as priced: a sleeve with the outer's glue tab, whatever an old quote saved. */
+const innerSleevePiece = (I: LaminationInputs): LaminationPiece => ({
+  ...I.inner,
+  flaps: "SLEEVE",
+  glueTab: I.outer.glueTab,
+});
 
 const slottedPiece = (p: LaminationPiece, which: LaminationPieceKey, dims: LaminationDims) =>
   ({
@@ -358,9 +355,13 @@ const madeOf = (I: LaminationInputs) => {
 
 /** Each piece priced on the Slotted boxes engine at the made quantities. */
 const pricePieces = (I: LaminationInputs, made: ReadonlyArray<number>, ctx: QuotingContext) => {
-  const dims = laminationPieceDims(I, ctx);
+  const dims = laminationPieceDims(I);
   const outer = priceSlottedPiece(slottedPiece(I.outer, "outer", dims.outer), made, ctx);
-  const inner = priceSlottedPiece(slottedPiece(I.inner, "inner", dims.inner), made, ctx);
+  const inner = priceSlottedPiece(
+    slottedPiece(innerSleevePiece(I), "inner", dims.inner),
+    made,
+    ctx,
+  );
   return { dims, outer, inner } as const;
 };
 
@@ -490,7 +491,7 @@ const calc = (I: LaminationInputs, ctx: QuotingContext): CalcResult => {
     summary.push({
       label,
       value: `${flapLabel(I[key].flaps)} · ${ctx.board.label(I[key].board) || "—"} · inside ${dimTxt(dims[key])}${
-        key === "outer" && I.outer.auto ? " (fits over the inner)" : ""
+        key === "inner" ? " (same as the outer)" : ""
       }`,
     });
     const per = pieceSummaryValue(p, "$/MSF");
@@ -552,6 +553,58 @@ const describe = (I: LaminationInputs, ctx: QuotingContext): QuoteDescription =>
   };
 };
 
+/**
+ * The sheets to order for the inner sleeve, worked out as the docket does (`innerSleeveOf`):
+ * as tall as the outer's depth score and as long as the outer's blank, one per sheet, scored
+ * across where the outer's panels are. Null when the outer has no scores to cut it to.
+ */
+const sleeveSheet = (
+  outer: SpecDraft["scores"],
+  depthIn: number,
+  priced: OrderSheet | undefined,
+  made: number,
+  boardLabel: string,
+): OrderSheet | null => {
+  const s16 = (v: number) => Math.round(v * 16);
+  const cross = (outer?.cross ?? []).map(s16);
+  const sleeve = innerSleeveOf({
+    depth16ths: s16(depthIn),
+    blankLength16ths: cross.reduce((a, b) => a + b, 0),
+    millScores16ths: (outer?.mill ?? []).map(s16),
+    crossScores16ths: cross,
+  });
+  if (!sleeve) return null;
+  const depth = sleeve.blankWidth16ths / 16;
+  const length = sleeve.blankLength16ths / 16;
+  const panels = sleeve.crossScores16ths.map((p) => p / 16);
+  const oversPct = priced?.oversPct ?? 0;
+  const sheets = Math.ceil(made * (1 + oversPct / 100) - 1e-9);
+  return {
+    key: "inner-sleeve",
+    label: "Inner sleeve",
+    sheetW: depth,
+    sheetL: length,
+    up: 1,
+    piecesPerUnit: 1,
+    oversPct,
+    sheetsNet: made,
+    sheets,
+    msf: (sheets * depth * length) / 144 / 1000,
+    boardLabel,
+    yieldPct: null,
+    scores: `across at the outer's panels ${panels.map(frac).join(" | ")}`,
+  };
+};
+
+const sleeveNotes = (sheet: OrderSheet | null, boardLabel: string) =>
+  sheet
+    ? [
+        `  Sleeve, the same size as the outer: ${frac(sheet.sheetW)} × ${frac(sheet.sheetL)} in, scored where the outer's panels are`,
+        `  Board: ${boardLabel || "—"}`,
+        `  Order: ${intText(sheet.sheets)} sheets ${frac(sheet.sheetW)} × ${frac(sheet.sheetL)} in (${intText(sheet.sheetsNet)} + ${sheet.oversPct}% overs)`,
+      ]
+    : ["  Sleeve, the same size as the outer: cut to the outer's blank and cross scores"];
+
 const toSpec = (I: LaminationInputs, column: CalcColumn, ctx: QuotingContext): SpecDraft => {
   const R = laminationRates(ctx);
   const q = num(column.qty);
@@ -568,7 +621,21 @@ const toSpec = (I: LaminationInputs, column: CalcColumn, ctx: QuotingContext): S
     if (!col) continue;
     const s = p.toSpec(col);
     if (key === "outer") outerDraft = s;
-    for (const r of s.route) route.push({ ...r, label: `${label}: ${r.label}` });
+    for (const r of s.route) route.push({ ...r, label: `${label}: ${r.label}`, piece: key });
+    if (key === "inner") {
+      // The sleeve is cut to the outer's blank and cross scores, never to a size of its own.
+      const sleeve = sleeveSheet(
+        outerDraft?.scores,
+        // The depth the spec keeps, so the docket finds the same body.
+        I.D,
+        s.sheets[0],
+        made,
+        ctx.board.label(I.inner.board),
+      );
+      if (sleeve) sheets.push(sleeve);
+      notes.push(`${label} —`, ...sleeveNotes(sleeve, ctx.board.label(I.inner.board)));
+      continue;
+    }
     for (const x of s.sheets) sheets.push(relabelSheet(x, key, label));
     notes.push(
       `${label} —`,
@@ -609,6 +676,9 @@ const toSpec = (I: LaminationInputs, column: CalcColumn, ctx: QuotingContext): S
     route,
     sheets,
     jobNotes: notes,
+    // The sleeve is cut to the outer's blank and scores, so only the outer's are kept.
+    ...(outerDraft?.scores ? { scores: outerDraft.scores } : {}),
+    innerSleeve: true,
     // The outer piece is the box: its joint, closure, pallet quantity and die.
     ...(outerDraft?.joint ? { joint: outerDraft.joint } : {}),
     ...(outerDraft?.closure ? { closure: outerDraft.closure } : {}),

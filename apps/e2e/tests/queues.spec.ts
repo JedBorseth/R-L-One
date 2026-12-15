@@ -29,7 +29,7 @@ async function newOrder(
 ) {
   const code = testCode();
   await rpc(request, "createCustomer", { code, name: `ZZ ${label} ${code}` });
-  const spec = await rpc<{ specNo: number }>(request, "createSpec", {
+  const spec = await rpc<{ specNo: string }>(request, "createSpec", {
     customerCode: code,
     description: `ZZ ${label.toLowerCase()} carton`,
     length16ths: 293,
@@ -171,14 +171,14 @@ test("each person sees only the queues they act on", async ({ browser }) => {
 test("specs waiting for approval open filtered", async ({ page, request }) => {
   const code = testCode();
   await rpc(request, "createCustomer", { code, name: `ZZ Spec Queue ${code}` });
-  const pending = await rpc<{ specNo: number }>(request, "createSpec", {
+  const pending = await rpc<{ specNo: string }>(request, "createSpec", {
     customerCode: code,
     description: "ZZ pending carton",
     length16ths: 293,
     width16ths: 200,
     depth16ths: 168,
   });
-  const approved = await rpc<{ specNo: number }>(request, "createSpec", {
+  const approved = await rpc<{ specNo: string }>(request, "createSpec", {
     customerCode: code,
     description: "ZZ approved carton",
     length16ths: 293,
@@ -197,7 +197,7 @@ test("specs waiting for approval open filtered", async ({ page, request }) => {
   await page.getByRole("textbox", { name: "Search" }).fill(code);
   await expect(page.getByRole("row").filter({ hasText: "ZZ pending carton" })).toBeVisible();
   await expect(page.getByRole("row").filter({ hasText: "ZZ approved carton" })).toHaveCount(0);
-  expect(pending.specNo).toBeGreaterThan(0);
+  expect(pending.specNo).toMatch(/^[A-Z]{2,5}1000$/);
 });
 
 test("a job's board shows on the job, the planning board and the tablet", async ({
