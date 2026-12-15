@@ -16,6 +16,7 @@ import {
   ValidationFailed,
 } from "./Common.ts";
 import { CreditStatus } from "./Customer.ts";
+import { DeliveryMethod, DeliveryTerms, DeliveryTermsInput } from "./Delivery.ts";
 import { InvoiceStatus } from "./Invoice.ts";
 import { despatchStatuses } from "./literals.ts";
 
@@ -131,6 +132,11 @@ export const CreateDespatchPayload = Schema.Struct({
   narrative: Schema.optionalKey(Schema.String),
   haulier: Schema.optionalKey(Schema.String),
   /**
+   * The delivery method, window, freight terms and call-ahead. Each defaults to the
+   * customer's.
+   */
+  ...DeliveryTermsInput,
+  /**
    * Print the despatch note blind: without RL Packaging's name, logo or address, for goods
    * shipped on the customer's behalf. Default false; `setDespatchBlind` changes it later.
    * Needs a delivery address with a name: a blind note never names the customer.
@@ -184,7 +190,10 @@ export const DespatchSummary = Schema.Struct({
   deliveryAddressId: Schema.NullOr(RowId),
   despatchDate: IsoDate,
   narrative: Schema.String,
+  /** The carrier's name when a carrier takes it. */
   haulier: Schema.String,
+  /** How it goes, copied from the customer when it was made (docs/transport.md). */
+  ...DeliveryTerms.fields,
   /** Weights in lb and volume in ft³; null when not recorded. */
   grossWeight: Schema.NullOr(Schema.Number),
   netWeight: Schema.NullOr(Schema.Number),
@@ -296,9 +305,21 @@ export const ListDespatchesPayload = Schema.Struct({
   to: Schema.optionalKey(IsoDate),
   /** Only confirmed despatches with no proof of delivery uploaded yet. */
   missingProof: Schema.optionalKey(Schema.Boolean),
+  deliveryMethod: Schema.optionalKey(DeliveryMethod),
   ...Paging,
 });
 export type ListDespatchesPayload = typeof ListDespatchesPayload.Type;
+
+/**
+ * Change how a confirmed despatch goes: its delivery terms and carrier. Fields left out stay
+ * as they are.
+ */
+export const SetDespatchDeliveryPayload = Schema.Struct({
+  despatchNo: RowId,
+  ...DeliveryTermsInput,
+  haulier: Schema.optionalKey(Schema.String.check(Schema.isMaxLength(200))),
+});
+export type SetDespatchDeliveryPayload = typeof SetDespatchDeliveryPayload.Type;
 
 /**
  * Despatch notes: what can ship, shipping it (with its invoice), cancelling, printing blind,
@@ -336,6 +357,11 @@ export class DespatchRpcs extends RpcGroup.make(
   }),
   Rpc.make("setDespatchBlind", {
     payload: { despatchNo: DespatchNo, blind: Schema.Boolean },
+    success: DespatchDetail,
+    error: Schema.Union([NotFound, InvalidState]),
+  }),
+  Rpc.make("setDespatchDelivery", {
+    payload: SetDespatchDeliveryPayload,
     success: DespatchDetail,
     error: Schema.Union([NotFound, InvalidState]),
   }),

@@ -12,7 +12,7 @@ import {
   CreditStatusBadge,
   creditStatusOptions,
 } from "@/components/customers/customer-meta";
-import { NewCustomerDialog } from "@/components/customers/new-customer-dialog";
+import { NewCustomerButton } from "@/components/customers/new-customer-dialog";
 import { RepLabel } from "@/components/customers/rep-label";
 import {
   DataTable,
@@ -46,7 +46,7 @@ function CustomersPage() {
         actions={
           canCall("createCustomer") ? (
             <ClientOnly>
-              <NewCustomerDialog
+              <NewCustomerButton
                 onCreated={(customer) =>
                   navigate({ to: "/customers/$code", params: { code: customer.code } })
                 }
