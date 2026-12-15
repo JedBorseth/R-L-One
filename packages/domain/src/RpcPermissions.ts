@@ -142,6 +142,9 @@ export const RPC_PERMISSIONS: { readonly [Name in RpcName]: RpcPermission } = {
   orderBookSummary: "orders.view",
   // Its job and order figures are left out for staff without production.view / orders.view.
   dashboardSummary: "orders.view",
+  // On-time shipping is null without `despatch.view`, quotes won and revenue without
+  // `prices.view`.
+  morningNumbers: "production.view",
   listOrderLines: "orders.view",
   getSalesOrder: "orders.view",
   // Amending a line: quantity and due date are order entry; re-pricing or typing a price
@@ -179,6 +182,10 @@ export const RPC_PERMISSIONS: { readonly [Name in RpcName]: RpcPermission } = {
   productionReport: "production.view",
   productionEfficiency: "production.view",
   productionValuation: "costs.view",
+  // The downtime cost is null for staff without `costs.view`.
+  productionDowntime: "production.view",
+  productionWaste: "production.view",
+  productionOee: "production.view",
   // Dies and plates.
   listTooling: "production.view",
   getTooling: "production.view",
@@ -321,6 +328,31 @@ export const RPC_PERMISSIONS: { readonly [Name in RpcName]: RpcPermission } = {
   getDespatch: "despatch.view",
   setDespatchBlind: "despatch.edit",
   setDespatchDelivery: "despatch.edit",
+  // Transport setup: drivers, trucks and trip timings are setup tables. Trip screens read
+  // the lists, so despatch staff can too.
+  listDrivers: "signedIn",
+  saveDriver: "setup.edit",
+  setDriverActive: "setup.edit",
+  listTrucks: "signedIn",
+  saveTruck: "setup.edit",
+  setTruckActive: "setup.edit",
+  getTransportSettings: "signedIn",
+  updateTransportSettings: "setup.edit",
+  // Trips are despatch work: whoever sees despatches sees the trips, whoever edits them plans.
+  getTripBoard: "despatch.view",
+  getTrip: "despatch.view",
+  createTrip: "despatch.edit",
+  updateTrip: "despatch.edit",
+  setTripStops: "despatch.edit",
+  setTripStatus: "despatch.edit",
+  setStopCalled: "despatch.edit",
+  deleteTrip: "despatch.edit",
+  planTrips: "despatch.edit",
+  // Driver mode: a driver (`deliveries.drive`) reaches their own trips, despatch staff
+  // (`despatch.edit`) any driver's. The handlers check which, so the gate here is signed in.
+  getDriverDay: "signedIn",
+  recordDelivery: "signedIn",
+  markStopCalled: "signedIn",
   // A signed proof of delivery: the drivers' paperwork, filed by despatch staff.
   uploadProofOfDelivery: "despatch.edit",
   getProofOfDelivery: "despatch.view",

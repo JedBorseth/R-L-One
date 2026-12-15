@@ -3,6 +3,7 @@ import { CallOffRpcs } from "./CallOff.ts";
 import { CompanyRpcs } from "./Company.ts";
 import { CustomerRpcs } from "./Customer.ts";
 import { DespatchRpcs } from "./Despatch.ts";
+import { DriverRpcs } from "./DriverMode.ts";
 import { EstimatingRpcs } from "./Estimating.ts";
 import { FloorRpcs } from "./Floor.ts";
 import { InvoiceRpcs } from "./Invoice.ts";
@@ -26,6 +27,8 @@ import { StocktakeRpcs } from "./Stocktake.ts";
 import { SummaryRpcs } from "./Summary.ts";
 import { SupplierRpcs } from "./Supplier.ts";
 import { ToolingRpcs } from "./Tooling.ts";
+import { TransportSetupRpcs } from "./Transport.ts";
+import { TripRpcs } from "./Trip.ts";
 
 /**
  * The RPC contract between the web app and the backend worker: every group merged into
@@ -64,4 +67,7 @@ export const RlOneRpcs = ReferenceRpcs.merge(
   FloorRpcs,
   QueueRpcs,
   SearchRpcs,
+  TransportSetupRpcs,
+  TripRpcs,
+  DriverRpcs,
 );

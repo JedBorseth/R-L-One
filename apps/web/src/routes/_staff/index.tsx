@@ -13,6 +13,7 @@ import {
   createFileRoute,
   Link,
   type LinkProps,
+  redirect,
   useNavigate,
 } from "@tanstack/react-router";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
@@ -40,6 +41,7 @@ import {
   type Tone,
 } from "@/components/app/page";
 import { ColumnChart, RankChart, Sparkline, TrendChart } from "@/components/charts/charts";
+import { MorningNumbersSection } from "@/components/dashboard/morning-numbers";
 import { WorkQueuesPanel } from "@/components/dashboard/work-queues";
 import {
   DataTable,
@@ -75,7 +77,14 @@ import {
 import { invoiceSummaryAtom } from "@/rpc/invoices";
 import { orderBookSummaryQuery } from "@/rpc/orders";
 
-export const Route = createFileRoute("/_staff/")({ component: DashboardPage });
+export const Route = createFileRoute("/_staff/")({
+  // A driver's home is driver mode.
+  beforeLoad: ({ context }) => {
+    const can = (p: string) => context.user.permissions.some((q) => q === p);
+    if (can("deliveries.drive") && !can("despatch.view")) throw redirect({ to: "/driver" });
+  },
+  component: DashboardPage,
+});
 
 function DashboardPage() {
   const { user } = Route.useRouteContext();
@@ -239,6 +248,7 @@ function DashboardBody() {
         </Panel>
       )}
       <WorkQueuesPanel today={today} />
+      <MorningNumbersSection today={today} allowed={canCall("morningNumbers")} />
       {daily !== null && (
         <div className="grid gap-6 lg:grid-cols-2">
           <Panel title="Late" description="Open jobs and order lines past their due date">

@@ -39,6 +39,7 @@ const seriesNames: Record<string, string> = {
   invoice: "Invoices",
   manual_invoice: "Manual invoices",
   credit_note: "Credit notes",
+  trip: "Trips (RT-)",
 };
 const seriesName = (name: string) => seriesNames[name] ?? label(name);
 

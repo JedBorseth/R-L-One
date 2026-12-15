@@ -27,8 +27,9 @@ const visible = <E, R>(effect: Effect.Effect<DespatchDetail, E, R>) =>
 
 /**
  * Staff without `contacts.view` (the shop floor) see where the goods went by name only: no
- * street, city, post code or phone, and no phone numbers or emails in the delivery
- * instructions or the call-ahead note. The pallet label needs only the delivery address's name.
+ * street, city, post code or phone, no phone numbers or emails in the delivery instructions
+ * or the call-ahead note, and not where the driver signed. The pallet label needs only the
+ * delivery address's name.
  */
 const withoutContactDetails = (user: StaffUser, d: DespatchDetail): DespatchDetail =>
   seesContacts(user)
@@ -47,6 +48,11 @@ const withoutContactDetails = (user: StaffUser, d: DespatchDetail): DespatchDeta
         invoiceAddress: nameOnly(d.invoiceAddress),
         deliveryInstructions: withoutContacts(d.deliveryInstructions),
         callAheadNote: withoutContacts(d.callAheadNote),
+        delivery: d.delivery && {
+          ...d.delivery,
+          location: null,
+          note: withoutContacts(d.delivery.note),
+        },
       };
 
 /** Without `contacts.view`, a line names its delivery address but not the city or credit. */

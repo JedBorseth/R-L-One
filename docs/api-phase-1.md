@@ -340,9 +340,47 @@ Old programs: `PCKt004`, `PCKt009`, `SOPe017`, `SOPe018`, `PCKm012`, `PCKe013`, 
 | `createManualInvoice` | An invoice with no despatch: free-text or part lines (price and cost defaulted from the part), optionally linked to one of the customer's orders, with haulier and note number. |
 | `createCreditNote` | Credit lines of an invoice (never more than was invoiced), at the invoiced price or at a price of their own (an overcharge), with its own reference and PO. |
 | `issueInvoices`, `markInvoicesPosted` | Move invoices along pending, issued (sent to the customer, however accounting sends it; optionally dated), posted (to accounting). |
-| `getCompanySettings`, `updateCompanySettings` | RL Packaging's name, address, contact details, tax registrations and payment instructions, printed on invoices and despatch notes (Setup > Company). |
+| `getCompanySettings`, `updateCompanySettings` | RL Packaging's name, address, contact details, tax registrations and payment instructions, printed on invoices and despatch notes (Setup > Company), and the morning numbers' revenue-per-labour-hour target (null without `prices.view`). |
 | `voidInvoice` | Void a pending manual invoice or credit note. |
 | `updatePendingInvoice` | Correct a pending invoice or manual invoice before it is issued: customer PO and notes, each line's price, tax code and PO; goods, tax and totals worked out again. |
+
+**Transport setup** (`TransportSetupRpcs`, [transport.md](transport.md))
+
+| RPC | What it does |
+| --- | --- |
+| `listDrivers` | Drivers, active ones unless asked for all. |
+| `saveDriver` | Add a driver or change one: name, mobile, the work email they sign in with. |
+| `setDriverActive` | Retire or reinstate a driver; not the usual driver of an active truck. |
+| `listTrucks` | Trucks with floor spots, maximum weight and usual driver. |
+| `saveTruck` | Add a truck or change one. |
+| `setTruckActive` | Retire or reinstate a truck. |
+| `getTransportSettings` | The plant's location and how trips are timed. |
+| `updateTransportSettings` | Change them. |
+
+**Trips** (`TripRpcs`, [transport.md](transport.md)). Reading needs `despatch.view`, changing
+`despatch.edit`; without `contacts.view` a stop shows its address by name only and no location.
+
+| RPC | What it does |
+| --- | --- |
+| `getTripBoard` | One day: its trips, with load and estimated times, and the own-truck despatches waiting for one. |
+| `getTrip` | One trip with its stops in order. |
+| `createTrip` | A trip on a truck, with the truck's usual driver unless another is given, and stops if given. |
+| `updateTrip` | Change a planned trip's truck, driver, departure time or notes. |
+| `setTripStops` | A planned trip's stops in driving order, with floor spots set by hand; replaces the stops it had. |
+| `setTripStatus` | Planned, out (dispatched) or done; out goes back to planned to change it. |
+| `setStopCalled` | The call-ahead tick on a stop. |
+| `deleteTrip` | Delete a planned trip; its despatches wait for another. |
+| `planTrips` | The day packed into the fewest trips by floor spots and weight, morning stops first; applied, it replaces the day's planned trips. |
+
+**Driver mode** (`DriverRpcs`, [transport.md](transport.md)). A driver (`deliveries.drive`,
+the Driver role) reaches the trips they drive, found by their work email; `despatch.edit`
+reaches any driver's.
+
+| RPC | What it does |
+| --- | --- |
+| `getDriverDay` | A driver's trips for a day with their stops; the signed-in driver's own unless despatch staff name another. |
+| `recordDelivery` | Who signed, how it went (all good, short, damaged, refused), a note, where the phone was, and the receipt image, which becomes the proof of delivery unless one was uploaded by hand. Retries with the same key record it once. |
+| `markStopCalled` | The call-ahead tick, from the driver's phone. |
 
 ### Quoting: `QuoteRpcs`
 
@@ -411,6 +449,7 @@ the counts stay.
 | RPC | What |
 | --- | --- |
 | `dashboardSummary` | The dashboard's daily figures in one call (go-live questionnaire R3, "late job, total orders"): open jobs and order lines past their due date (count, value, the oldest named), orders taken today, this week and this month, the open book, jobs in production and the next 14 days' load. |
+| `morningNumbers` | The owner's morning numbers (after rl-erp): on-time shipping this week and month, downtime this week with its top reason and worst machine, quotes won, plant efficiency over the last seven days, and revenue per labour hour month to date against the target on Setup > Company. On-time needs `despatch.view`; quotes won and revenue `prices.view`. |
 | `orderBookSummary` | Orders and intake value by month, the open book (orders, value to despatch, customers), late orders (the oldest named), orders due within a week, overdue lines. |
 | `invoiceSummary` | Invoiced and credited goods by month, last month to the same day, the issue and posting queues, this month by document type, top customers. |
 | `invoiceRegister` | The register in one unpaged call: documents dated from a day on, plus older ones still to issue or post. |
@@ -452,6 +491,9 @@ it corrects. The screens print and export CSV.
 | `productionReport` | Production Report (`PCKp073`): quantities and setup, run and down hours per day, operator, machine and job operation, with board area. |
 | `productionEfficiency` | Production Efficiency (`WIPp028`): the same lines with the route's standard setup and run time, and each machine's working hours from the calendar; by machine or cost centre. |
 | `productionValuation` | Production Valuation (`PCKp063`): standard machine and crew hours per machine and job, valued at the machine's labour and fixed overhead rates; setup with one person or the full crew. |
+| `productionDowntime` | Down hours booked by day, machine, downtime reason and job, with their cost at standard rates (null without `costs.view`). |
+| `productionWaste` | Scrap booked by day, machine, waste reason and job, and each machine's good and scrap. |
+| `productionOee` | Each machine's OEE (availability x performance x quality) over the working calendar, and the plant's. |
 
 ### Order book reports: `OrderReportRpcs`
 

@@ -1,3 +1,4 @@
+import { TRIP_STATUS_LABELS } from "@rl-one/domain";
 import { StatusBadge as Badge, type Tone } from "@/components/app/page";
 import { accountTypeMeta, creditStatusMeta } from "@/components/customers/customer-meta";
 import { despatchStatusLabels, despatchStatusTones } from "@/components/despatch/model";
@@ -37,6 +38,7 @@ const kinds = {
   job: fromLabels(worksOrderStatusLabel, worksOrderStatusTone),
   quote: fromLabels(quoteStatusLabel, quoteStatusTone),
   customer: { ...creditStatusMeta, ...accountTypeMeta },
+  trip: fromLabels(TRIP_STATUS_LABELS, { planned: "warning", dispatched: "info", done: "success" }),
 } satisfies Record<string, Record<string, Meta>>;
 
 export type StatusKind = keyof typeof kinds;

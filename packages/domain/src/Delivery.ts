@@ -1,4 +1,5 @@
 import * as Schema from "effect/Schema";
+import { GeoPoint } from "./Geo.ts";
 
 /**
  * How goods reach the customer, set on the customer and copied onto each despatch, where it
@@ -95,3 +96,37 @@ export const DEFAULT_DELIVERY_TERMS: DeliveryTerms = {
   callAhead: false,
   callAheadNote: "",
 };
+
+/**
+ * How a delivery went, as the driver records it at the door: all good, or short, damaged or
+ * refused (rl-erp's exceptions).
+ */
+export const DeliveryOutcome = Schema.Literals(["delivered", "short", "damaged", "refused"]);
+export type DeliveryOutcome = typeof DeliveryOutcome.Type;
+
+export const DELIVERY_OUTCOME_LABELS: Record<DeliveryOutcome, string> = {
+  delivered: "All good",
+  short: "Short",
+  damaged: "Damaged",
+  refused: "Refused",
+};
+
+/**
+ * A despatch's delivery as the driver recorded it (driver mode, docs/transport.md). The
+ * signature and photo go into the despatch's proof of delivery.
+ */
+export const StopDelivery = Schema.Struct({
+  tripNo: Schema.NullOr(Schema.Int),
+  outcome: DeliveryOutcome,
+  /** Who signed for it. */
+  receiverName: Schema.String,
+  /** What was wrong, or where it was left. */
+  note: Schema.String,
+  /** Where the phone was when it was signed; null without a fix. */
+  location: Schema.NullOr(GeoPoint),
+  /** When it was signed, by the phone's clock. */
+  capturedAt: Schema.Date,
+  /** The member of staff who sent it in. */
+  recordedBy: Schema.NullOr(Schema.String),
+});
+export type StopDelivery = typeof StopDelivery.Type;

@@ -66,12 +66,16 @@ function StaffShell() {
   const [searchOpen, setSearchOpen] = useState(false);
   const pathname = useRouterState({ select: (s) => s.location.pathname });
   const required = navItemFor(pathname)?.requires;
-  const allowed = required === undefined || user.permissions.includes(required);
+  // Driver mode is for drivers, and for despatch staff covering for one.
+  const allowed =
+    pathname === "/driver"
+      ? user.permissions.includes("deliveries.drive") || user.permissions.includes("despatch.edit")
+      : required === undefined || user.permissions.includes(required);
 
   if (user.status !== "active") return <NoAccessYet user={user} onSignOut={signOut} />;
 
-  // A machine's tablet shows its jobs and clock on the whole screen.
-  if (pathname === "/floor" && allowed) {
+  // A machine's tablet shows its jobs and clock on the whole screen; so does a driver's phone.
+  if ((pathname === "/floor" || pathname === "/driver") && allowed) {
     return (
       <>
         {user.previewRole && <PreviewBanner role={user.previewRole} />}

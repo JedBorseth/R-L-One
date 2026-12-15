@@ -1,6 +1,7 @@
 import type {
   DashboardSummary,
   InvoiceRegisterSummary,
+  MorningNumbers,
   OrderBookSummary,
   StaffUser,
 } from "@rl-one/domain";
@@ -72,3 +73,15 @@ export const redactDashboard = (user: StaffUser, s: DashboardSummary): Dashboard
         : { ...s.openBook, value: 0 },
   };
 };
+
+/**
+ * The morning numbers as `user` may see them: on-time shipping needs `despatch.view`; quotes
+ * won and revenue per labour hour are sales figures and need `prices.view`. Downtime and
+ * efficiency are hours, for anyone who sees production (the RPC needs `production.view`).
+ */
+export const redactMorningNumbers = (user: StaffUser, m: MorningNumbers): MorningNumbers => ({
+  ...m,
+  onTime: user.can("despatch.view") ? m.onTime : null,
+  quotesWon: user.can("prices.view") ? m.quotesWon : null,
+  revenuePerLabourHour: user.can("prices.view") ? m.revenuePerLabourHour : null,
+});
