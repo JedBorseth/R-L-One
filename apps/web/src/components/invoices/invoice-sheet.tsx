@@ -282,7 +282,13 @@ function BillTo({ invoice }: { readonly invoice: InvoiceSummary }) {
           {customer.addressLines.filter(Boolean).map((line) => (
             <div key={line}>{line}</div>
           ))}
-          {customer.postcode && <div>{customer.postcode}</div>}
+          {(customer.city || customer.region || customer.postcode) && (
+            <div>
+              {[[customer.city, customer.region].filter(Boolean).join(" "), customer.postcode]
+                .filter(Boolean)
+                .join("  ")}
+            </div>
+          )}
         </address>
       ) : null}
     </div>
