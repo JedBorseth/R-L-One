@@ -10,6 +10,7 @@ export * from "./Estimating.ts";
 export * from "./Floor.ts";
 export * from "./Invoice.ts";
 export * from "./Kit.ts";
+export * from "./Lamination.ts";
 export * from "./OrderEntry.ts";
 export * from "./OrderReport.ts";
 export * from "./Outwork.ts";

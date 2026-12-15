@@ -80,6 +80,7 @@ export const SpecHandlers = SpecRpcs.toLayer(
       previewSpecArchive: (cutOff) => specs.previewArchive(cutOff),
       archiveOldSpecs: (input) => specs.archiveOld(input),
       listSpecEvents: ({ specNo }) => specs.listEvents(specNo),
+      setToolLocation: (input) => specs.setToolLocation(input),
       listSpecSamples: (query) =>
         Effect.gen(function* () {
           const rows = yield* specs.listSamples(query);

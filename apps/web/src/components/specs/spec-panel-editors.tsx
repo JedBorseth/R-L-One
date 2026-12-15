@@ -301,8 +301,15 @@ export function SpecRouteDialog({
               styleId !== null && <StyleRouteButton styleId={styleId} replace={replace} />
             }
             onSave={async (route) => {
+              // The editor knows nothing of a laminated box's inner sleeve: keep each step's
+              // piece by its sequence (the Laminated panel says which steps make the sleeve).
+              const pieces = new Map(spec.route.map((op) => [op.seq, op.piece]));
               const exit = await save({
-                payload: { specNo: spec.specNo, versionNo: spec.versionNo, route },
+                payload: {
+                  specNo: spec.specNo,
+                  versionNo: spec.versionNo,
+                  route: route.map((op) => ({ ...op, piece: pieces.get(op.seq) ?? "outer" })),
+                },
                 reactivityKeys: [specsKey],
               });
               if (Exit.isFailure(exit)) return describeExit(exit);
