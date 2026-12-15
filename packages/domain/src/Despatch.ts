@@ -16,7 +16,7 @@ import {
   ValidationFailed,
 } from "./Common.ts";
 import { CreditStatus } from "./Customer.ts";
-import { DeliveryMethod, DeliveryTerms, DeliveryTermsInput } from "./Delivery.ts";
+import { DeliveryMethod, DeliveryTerms, DeliveryTermsInput, StopDelivery } from "./Delivery.ts";
 import { InvoiceStatus } from "./Invoice.ts";
 import { despatchStatuses } from "./literals.ts";
 
@@ -292,6 +292,8 @@ export const DespatchDetail = Schema.Struct({
   deliveryInstructions: Schema.String,
   lines: Schema.Array(DespatchLine),
   proofOfDelivery: Schema.NullOr(ProofOfDelivery),
+  /** The driver's record of the delivery, from driver mode; null until then. */
+  delivery: Schema.NullOr(StopDelivery),
 });
 export type DespatchDetail = typeof DespatchDetail.Type;
 

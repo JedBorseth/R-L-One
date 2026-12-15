@@ -31,6 +31,12 @@ import { actorId } from "../shared/Actor.ts";
 import { decodeJsonRows, jsonRows } from "../shared/JsonRows.ts";
 import { Sequences } from "../shared/Sequences.ts";
 import { StockLedger } from "../shared/StockLedger.ts";
+import {
+  DELIVERY_COLUMNS,
+  DELIVERY_JOIN,
+  DeliveryFields,
+  deliveryOf,
+} from "../transport/stopDeliveries.ts";
 
 /** A despatch note's summary columns over `SUMMARY_FROM`. */
 const SUMMARY_COLUMNS = `
@@ -99,6 +105,7 @@ const decodePrinted = Schema.decodeUnknownEffect(
       proofContentType: Schema.NullOr(ProofContentType),
       proofSizeBytes: Schema.NullOr(Schema.Int),
       proofUploadedBy: Schema.NullOr(Schema.String),
+      ...DeliveryFields,
     }),
   ),
 );
@@ -384,11 +391,13 @@ export class DespatchService extends Context.Service<
                  c.delivery_instructions AS "deliveryInstructions",
                  pr.file_name AS "proofFileName", pr.content_type AS "proofContentType",
                  pr.size_bytes AS "proofSizeBytes", pu.name AS "proofUploadedBy",
+                 ${sql.literal(DELIVERY_COLUMNS)},
                  ${sql.literal(jsonRows(`${LINE_SELECT} WHERE dl.despatch_no = d.despatch_no`, "x.id"))}
                    AS lines
           FROM ${sql.literal(SUMMARY_FROM)}
           LEFT JOIN delivery_addresses da ON da.id = d.delivery_address_id
           LEFT JOIN auth_user pu ON pu.id = pr.uploaded_by
+          ${sql.literal(DELIVERY_JOIN)}
           WHERE d.despatch_no = ${despatchNo}
         `.pipe(Effect.orDie);
         if (!row) return yield* new NotFound({ entity: "Despatch", key: String(despatchNo) });
@@ -415,6 +424,7 @@ export class DespatchService extends Context.Service<
                   uploadedAt: summary!.proofUploadedAt,
                 }
               : null,
+          delivery: deliveryOf(proof),
         };
         return detail;
       });
@@ -1034,6 +1044,10 @@ export class DespatchService extends Context.Service<
                 `.pipe(Effect.orDie);
                 yield* moveLotPrices(locked.id);
               }
+              // A cancelled despatch goes nowhere: it comes off its trip.
+              yield* sql`DELETE FROM trip_stops WHERE despatch_no = ${despatchNo}`.pipe(
+                Effect.orDie,
+              );
               yield* sql`
                 UPDATE despatch_notes
                 SET status = 'cancelled',
@@ -1128,6 +1142,15 @@ export class DespatchService extends Context.Service<
         if (Object.keys(columns).length > 0) {
           yield* sql`
             UPDATE despatch_notes SET ${sql.update(columns)} WHERE despatch_no = ${despatchNo}
+          `.pipe(Effect.orDie);
+        }
+        // Only our own trucks run trips: a despatch moved to a carrier or a pickup comes off a
+        // trip that has not left yet.
+        if (fields.deliveryMethod !== undefined && fields.deliveryMethod !== "own_truck") {
+          yield* sql`
+            DELETE FROM trip_stops ts USING trips t
+            WHERE ts.despatch_no = ${despatchNo} AND t.trip_no = ts.trip_no
+              AND t.status = 'planned'
           `.pipe(Effect.orDie);
         }
         return yield* get(despatchNo).pipe(Effect.orDie);

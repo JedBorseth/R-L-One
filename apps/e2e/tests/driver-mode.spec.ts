@@ -1,0 +1,173 @@
+import { expect, type Locator, type Page, test } from "@playwright/test";
+import { emailForRoles, pageAs, STAFF_STATE } from "./auth.ts";
+import { rpc, testCode } from "./print-helpers.ts";
+import { delivery, testDate } from "./transport-helpers.ts";
+
+test.use({ storageState: STAFF_STATE });
+test.describe.configure({ timeout: 180_000 });
+
+/** A 1×1 PNG, standing in for the camera. */
+const PHOTO = Buffer.from(
+  "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==",
+  "base64",
+);
+
+const today = () =>
+  new Intl.DateTimeFormat("en-CA", { timeZone: "America/Vancouver" }).format(new Date());
+
+/** A squiggle on the signature pad. */
+async function sign(page: Page, pad: Locator) {
+  const box = await pad.boundingBox();
+  if (!box) throw new Error("no signature pad");
+  await page.mouse.move(box.x + 30, box.y + box.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(box.x + 90, box.y + 30, { steps: 5 });
+  await page.mouse.move(box.x + 160, box.y + box.height - 30, { steps: 5 });
+  await page.mouse.up();
+}
+
+test("a driver sees their stops on a phone and signs for deliveries, even offline", async ({
+  browser,
+  page: office,
+  request,
+}) => {
+  // The driver signs in with their own work account; the office links it to their driver.
+  const email = emailForRoles(["driver"]);
+  const drivers = await rpc<ReadonlyArray<{ code: string; email: string | null }>>(
+    request,
+    "listDrivers",
+    { includeInactive: true },
+  );
+  const driverCode = drivers.find((d) => d.email === email)?.code ?? testCode().slice(0, 8);
+  await rpc(request, "saveDriver", { code: driverCode, name: "ZZ Phone Driver", email });
+  await rpc(request, "setDriverActive", { code: driverCode, active: true });
+  const truckCode = testCode().slice(0, 8);
+  await rpc(request, "saveTruck", {
+    code: truckCode,
+    name: `ZZ Truck ${truckCode}`,
+    floorSpots: 10,
+    maxWeightLb: 5000,
+    usualDriverCode: driverCode,
+  });
+  const date = testDate();
+  const first = await delivery(
+    request,
+    date,
+    { lat: 49.1, lng: -122.3 },
+    { callAheadNote: "Ring the ZZ dock 30 min out", phone: "604-555-0142" },
+  );
+  const second = await delivery(request, date, { lat: 49.2, lng: -122.4 });
+  const trip = await rpc<{ tripNo: number }>(request, "createTrip", {
+    tripDate: today(),
+    truckCode,
+    despatchNos: [first.despatchNo, second.despatchNo],
+  });
+
+  const page = await pageAs(browser, ["driver"]);
+  try {
+    await page.setViewportSize({ width: 375, height: 800 });
+    // A driver's home is driver mode, on the whole screen.
+    await page.goto("/");
+    await expect(page).toHaveURL(/\/driver$/);
+    await expect(page.getByRole("heading", { name: "Driver mode" })).toBeVisible();
+    const tripSection = page.getByRole("region", { name: `RT-${trip.tripNo}` });
+    const stop1 = tripSection.getByRole("listitem", { name: `Stop 1: ${first.name}` });
+    await expect(stop1).toContainText("1 ZZ Road");
+    await expect(stop1.getByRole("link", { name: "Call" })).toHaveAttribute(
+      "href",
+      "tel:6045550142",
+    );
+    await expect(stop1.getByRole("link", { name: "Navigate" })).toHaveAttribute(
+      "href",
+      /google\.com\/maps\/dir/,
+    );
+    await expect(stop1).toContainText("Ring the ZZ dock 30 min out");
+    await stop1.getByRole("checkbox", { name: `Called ${first.name}` }).check();
+    await expect(stop1.getByRole("checkbox", { name: `Called ${first.name}` })).toBeChecked();
+    expect(
+      await page.evaluate(
+        () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+      ),
+    ).toBeLessThanOrEqual(0);
+
+    // At the door: short by a pallet, with a photo.
+    await stop1.getByRole("button", { name: `Deliver to ${first.name}` }).click();
+    const form = page.getByRole("region", { name: `Deliver to ${first.name}` });
+    await form.getByLabel("Received by").fill("ZZ Receiver");
+    await form.getByRole("radio", { name: "Short" }).click();
+    await form.getByRole("button", { name: "Confirm delivery" }).click();
+    await expect(form.getByRole("alert")).toContainText("Add a short note");
+    await form.getByLabel("What happened? (required)").fill("ZZ one pallet short");
+    await form.getByRole("button", { name: "Confirm delivery" }).click();
+    await expect(form.getByRole("alert")).toContainText("Get a signature first");
+    await sign(page, form.getByLabel(/^Signature: sign/));
+    await form.getByLabel("Photo of the delivery").setInputFiles({
+      name: "delivery.png",
+      mimeType: "image/png",
+      buffer: PHOTO,
+    });
+    await expect(form.getByRole("img", { name: "Delivery" })).toBeVisible();
+    await form.getByRole("button", { name: "Confirm delivery" }).click();
+    await expect(page.getByRole("heading", { name: "Delivered" })).toBeVisible();
+    await expect(page.getByText("Signed and sent to the office.")).toBeVisible();
+
+    // It is on the despatch, and the receipt is its proof of delivery.
+    const despatch = await rpc<{
+      delivery: { outcome: string; receiverName: string } | null;
+      proofOfDelivery: { fileName: string; contentType: string } | null;
+    }>(request, "getDespatch", { despatchNo: first.despatchNo });
+    expect(despatch.delivery).toMatchObject({ outcome: "short", receiverName: "ZZ Receiver" });
+    expect(despatch.proofOfDelivery).toMatchObject({
+      fileName: `delivery-${first.despatchNo}.jpg`,
+      contentType: "image/jpeg",
+    });
+
+    // No signal at the next stop: the signature waits on the phone.
+    await page.context().setOffline(true);
+    await page.getByRole("button", { name: `Next stop: ${second.name}` }).click();
+    const next = page.getByRole("region", { name: `Deliver to ${second.name}` });
+    await next.getByLabel("Received by").fill("ZZ Second Receiver");
+    await sign(page, next.getByLabel(/^Signature: sign/));
+    await next.getByRole("button", { name: "Confirm delivery" }).click();
+    await expect(page.getByText("Saved on this phone.")).toBeVisible();
+    await expect(page.getByText("1 signed delivery waiting to send.")).toBeVisible();
+    await page.getByRole("button", { name: "All stops" }).click();
+    await expect(page.getByRole("listitem", { name: `Stop 2: ${second.name}` })).toContainText(
+      "waiting to send",
+    );
+
+    // Back in signal, it goes by itself.
+    await page.context().setOffline(false);
+    await expect(page.getByText("1 signed delivery waiting to send.")).toBeHidden({
+      timeout: 45_000,
+    });
+    await expect(page.getByRole("listitem", { name: `Stop 2: ${second.name}` })).toContainText(
+      "signed by ZZ Second Receiver",
+    );
+    const done = await rpc<{ status: string }>(request, "getTrip", { tripNo: trip.tripNo });
+    expect(done.status).toBe("done");
+
+    // The office sees what the driver recorded on the despatch note.
+    await office.goto(`/despatches/${first.despatchNo}`);
+    const record = office.getByRole("region", { name: "Delivery" });
+    await expect(record).toContainText("Short");
+    await expect(record).toContainText("Received by ZZ Receiver");
+    await expect(record).toContainText("ZZ one pallet short");
+    await expect(office.getByText(`delivery-${first.despatchNo}.jpg`)).toBeVisible();
+  } finally {
+    await page.context().close();
+    await rpc(request, "setTruckActive", { code: truckCode, active: false });
+  }
+});
+
+test("someone who is neither a driver nor despatch staff can't open driver mode", async ({
+  browser,
+}) => {
+  const page = await pageAs(browser, ["sales"]);
+  try {
+    await page.goto("/driver");
+    await expect(page.getByText(/don't have access|no access/i).first()).toBeVisible();
+  } finally {
+    await page.context().close();
+  }
+});

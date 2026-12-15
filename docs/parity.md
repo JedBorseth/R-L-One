@@ -12,10 +12,10 @@ staff screen), `e2e` (a browser test), `done` (browser-tested with no gaps left)
 | | Programs | Share of in scope |
 | --- | ---: | ---: |
 | In scope (not `wont-build`) | 161 of 192 | |
-| Has an API | 112 | 70% |
-| Has a screen | 111 | 69% |
-| Browser-tested | 108 | 67% |
-| Done | 32 | 20% |
+| Has an API | 117 | 73% |
+| Has a screen | 116 | 72% |
+| Browser-tested | 113 | 70% |
+| Done | 33 | 20% |
 
 Plans: `phase-1` 115, `later` 44, `open` 2, `wont-build` 31.
 
@@ -165,12 +165,12 @@ Plans: `phase-1` 115, `later` 44, `open` 2, `wont-build` 31.
 | Program | Menu label | Plan | Level | RPCs | Gaps / why |
 | --- | --- | --- | --- | ---: | --- |
 | `PCKm020` | Delivery Post Codes | `later` | `none` | 0 | Left for later: delivery post codes feed zone pricing, which waits on the freight decision (docs/quote-to-invoice-gaps.md, decision 2). The rest of transport is phase 1 (docs/transport.md). |
-| `PCKm025` | Maintain Drivers | `phase-1` | `none` | 0 |  |
-| `PCKm026` | Maintain Vehicles | `phase-1` | `none` | 0 |  |
+| `PCKm025` | Maintain Drivers | `phase-1` | `done` | 3 |  |
+| `PCKm026` | Maintain Vehicles | `phase-1` | `e2e` | 5 | Registration, vehicle type, height, gross weight, tail lift and rear loading are not kept, so a trip is not checked against a delivery address's restrictions (tail lift, short vehicle).; The pallet configuration (length x width x depth) is one number of floor spots; stacking is not counted. |
 | `PCKm027` | Maintain Zones | `phase-1` | `e2e` | 3 | The zone price unit (`priceUnit` attribute) is not checked against the unit codes (ValidateUnit/SERdsunits).; Zone prices are never charged on a despatch or invoice (left for later). |
-| `PCKe014` | Delivery Schedule | `phase-1` | `none` | 0 |  |
-| `PCKe016` | Delivery Schedule By Day | `phase-1` | `none` | 0 |  |
-| `PCKm028` | Delivery Trips | `phase-1` | `none` | 0 |  |
+| `PCKe014` | Delivery Schedule | `phase-1` | `e2e` | 1 | No schedule of order lines due between dates with planned/unplanned and stock filters, zone, free stock or where the job is; the board shows despatches already made.; No print or export of the schedule. |
+| `PCKe016` | Delivery Schedule By Day | `phase-1` | `e2e` | 1 | No ten-working-day view with a table per day, late and material flags, or stock cover shown. |
+| `PCKm028` | Delivery Trips | `phase-1` | `e2e` | 12 | No pick list or drop list document prints for a trip.; Trips are listed one day at a time; there is no list of trips across days filtered by status, vehicle or driver.; A trip holds despatches already made at loading: order lines can't be planned onto a trip before they ship, and a trip does not raise its own despatches and invoices (despatch by trip). |
 | `PCKm031` | Collection Trips | `later` | `none` | 0 | Left for later: collection trips fetch goods from suppliers, which was not part of the transport the owner asked for on 2026-12-15 (docs/transport.md). |
 
 ## finance

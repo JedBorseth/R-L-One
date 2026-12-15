@@ -35,6 +35,15 @@ one to one, so their timers are booked to them without asking. An operator can l
 account once, on the tablet; changing or removing a link is done on Setup > Code tables >
 Operators. An account with no link still works: it picks the operator on the tablet.
 
+## Drivers
+
+Drivers sign in to driver mode (`/driver`) on their own phone with their own Microsoft 365
+account, and hold only the Driver role. The email on the driver's record (Setup > Transport)
+says which driver they are; an account with the role but no driver sees no trips. Their home
+page is driver mode, and they can call only the driver-mode RPCs, which return their own
+trips: `getDriverDay` refuses another driver's code to anyone without `despatch.edit`
+([transport.md](transport.md), "Driver mode").
+
 ## Customer pages
 
 Customers never sign in. The pages meant for them go under `/s/` outside the `_staff`
@@ -90,6 +99,7 @@ permissions they grant are fixed in `packages/domain/src/Permissions.ts`:
 | Purchasing / Stores | edit suppliers, purchase orders, goods in and stock (with adjustments); despatch; see costs |
 | Accounts | create invoices, issue and post them, credit notes and voids; see prices and costs |
 | Read-only | view every area; change nothing; no prices or costs |
+| Driver | driver mode only: their own trips, with addresses and phones, and recording deliveries; no prices |
 
 Every role but Shop floor can see customer contact details (`contacts.view`); see
 [Customer contact details](#customer-contact-details).
