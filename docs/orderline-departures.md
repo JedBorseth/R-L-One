@@ -860,7 +860,7 @@ Why: the walk from quote to invoice (2026-12-15) found finished jobs dropping ou
 with their stock unbooked, 500 boxes booked to stock with nothing made, labels wrong on evenly
 split pallets, and no way to undo a receipt. Reversing whole receipts while their pallets are
 untouched keeps the stock and its ledger in step without moving stock that has since gone
-elsewhere. Migration `20261224134650_stock_receipt_reversal.sql`; `StockReceipts`,
+elsewhere. Migration `20261228134650_stock_receipt_reversal.sql`; `StockReceipts`,
 `WorksOrderRepo.list` and `counts`; `apps/web/src/components/production`,
 `apps/web/src/components/floor/job-actions.tsx`.
 
